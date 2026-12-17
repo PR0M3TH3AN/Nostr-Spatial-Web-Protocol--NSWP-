@@ -1,4 +1,5 @@
-import { defaults as bindings } from "./input-map.js";
+import { UseBadge, controllerHint, obstacle } from "./use-badge.js";
+import { DeviceInputs, defaults as bindings } from "./input-map.js";
 import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { Circuits } from "./circuits.js";
@@ -83,6 +84,14 @@ export class Displays {
   private machines = new Map<T.Object3D, { channel: number; kind: string }>();
   private focus?: T.Object3D;
   private prompt?: HTMLButtonElement;
+  private badge?: UseBadge;
+  readonly device = new DeviceInputs();
+  get inputs() {
+    return this.device.resolve(this.b.state.inputs);
+  }
+  get controllerPrompt() {
+    return this.badge?.mesh.visible ? this.badge.mesh.userData.prompt : undefined;
+  }
   private eye = new T.Vector3();
   private rayOrigin = new T.Vector3();
   private forward = new T.Vector3();
@@ -231,6 +240,10 @@ export class Displays {
       (state === "LOCKED" || state === "NO TRACK") &&
       (this.machines.has(t) || this.list[t.userData.index]?.action !== "level")
     ) {
+      const m = this.machines.get(t),
+        panel = this.list[t.userData.index];
+      const ch = m?.channel ?? panel?.channel;
+      if (ch) this.signals.refused(ch, m?.kind ?? panel.id, state);
       this.kit.controls.say(state === "LOCKED" ? "Gate locked" : "Gate has no motion track");
       return;
     }
@@ -308,6 +321,27 @@ export class Displays {
         if ((t === previous || t === this.focus) && t.userData.cap !== undefined) this.tintCap(t);
       }
     }
+    if (this.focus && ray) {
+      const target = this.focus;
+      const crate = target.userData.crate !== undefined;
+      const held = crate && this.carrying?.held === target.userData.crate;
+      const key = controllerHint(
+        this.inputs,
+        crate,
+        held,
+        this.gripHold,
+        !!(this.itemUse && (crate || target.userData.impactTarget)),
+      );
+      target.getWorldPosition(this.point);
+      this.group.worldToLocal(this.point);
+      (this.badge ??= new UseBadge(this.group)).show(
+        this.point,
+        this.eye,
+        key,
+        this.title(target),
+        this.travel(target),
+      );
+    } else this.badge?.hide();
     if (!this.focus || ray) {
       if (this.prompt && !this.prompt.hidden) this.prompt.hidden = true;
       return;
@@ -325,7 +359,7 @@ export class Displays {
       };
       document.body.append(b);
     }
-    const input = this.b.state.inputs ?? bindings;
+    const input = this.inputs;
     const placement = input.placement ?? bindings.placement;
     if (this.prompt.dataset.placement !== placement) {
       this.prompt.dataset.placement = placement;
@@ -337,7 +371,8 @@ export class Displays {
       ? (input.touch ?? bindings.touch)
       : (input.desktop ?? bindings.desktop);
     const state = this.travel(this.focus);
-    const text = hint + "   ·   " + this.title(this.focus) + (state ? " · " + state : "");
+    const why = obstacle(state);
+    const text = hint + "   ·   " + this.title(this.focus) + (state ? " · " + (why ?? state) : "");
     if (this.prompt.textContent !== text) this.prompt.textContent = text;
     if (this.prompt.hidden) this.prompt.hidden = false;
   }
@@ -351,13 +386,16 @@ export class Displays {
     this.means?.done();
     this.means = undefined;
     this.focus = undefined;
+    this.badge?.hide();
     if (this.prompt) this.prompt.hidden = true;
     this.itemUse = !!this.kit.itemUsesPress?.();
     this.all = [...this.targets, ...this.machines.keys()];
     if (!this.playing || !this.all.length) return;
     // A 'use' ray takes precedence over firing and can even walk toward
     // an out-of-reach crate. Keep keyboard, touch prompt and grip separate.
-    const clickable = this.itemUse ? this.all.filter(t => t.userData.crate === undefined && !t.userData.impactTarget) : this.all;
+    const clickable = this.itemUse
+      ? this.all.filter((t) => t.userData.crate === undefined && !t.userData.impactTarget)
+      : this.all;
     if (!clickable.length) return;
     const means = (this.means = this.kit.controls.means(
       clickable.map((t) => ({

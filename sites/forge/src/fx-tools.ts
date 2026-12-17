@@ -723,7 +723,7 @@ export function effectTools(
   let tracing = false;
   row(
     "trace",
-    () => "Last play · " + f.displays.signals.trace.length + " signals",
+    () => "Last play · " + f.displays.signals.trace.length + " events",
     () => {
       tracing = !tracing;
       c.add();
@@ -743,6 +743,7 @@ export function effectTools(
           b.state.signs?.find((s) => s.id === e.source)?.text ??
           b.state.zones?.find((z) => z.id === e.source)?.kind ??
           e.source;
+        if(e.reason)return title.slice(0,18)+" → "+e.channel+" · "+e.reason;
         const to = fx.list.filter((s) => s.channel === e.channel).map((s) => s.kind);
         return (
           title.slice(0, 18) +

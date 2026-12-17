@@ -7,7 +7,8 @@ This is a snapshot of the alpha, based on the [editor guide](../../sites/forge/R
 Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.json) and [dusk workshop](https://forge.bitblocks.network/?recipe=/pump-dusk.json). The [workshop guide](../../sites/forge/effects.md) describes the limits and authoring steps. Checked entries are implemented slices. Unchecked entries still need development or device evidence.
 
 - [x] Visible switch caps, current status and next verb, clickable gates and valves, signal links, reachable Use prompt and shared World Settings / HUD bindings for USER_ACTION.
-- [ ] Author more named actions, hold and release, remap conflicts, local overrides, VR prompt glyphs and richer tracing. Show why a receiver refused an action.
+- [x] Override Use bindings on one device, show controller cues on reachable targets, distinguish a player blockage from a jammed crate and record lock or missing-track refusals in the local playtest log.
+- [ ] Author more named actions, hold and release, detect remap conflicts across actions and trace other receiver failures.
 - [x] Paint fire with spread, masks, wind and extinguishing. Share particle recipes with sound and stains. Model the updraft with smaller curling tongues, embers and heat shimmer in the existing 256-particle pool.
 - [x] Route local item hits into fixture reactions, crate impulses and optional circuit toggles. Test the signed dart blaster in Pump House.
 - [x] Ground painted fire on terrain, brush floors, traced architecture and fixed Studio models. Stop at walls and water. Share one light across simultaneous fires and burning crates. Offer optional Health damage and test overlap, contact and quenching.

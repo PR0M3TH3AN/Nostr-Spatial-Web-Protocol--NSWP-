@@ -27,3 +27,41 @@ export function desktopUse(inputs: Inputs | undefined, code: string) {
   const key = inputs?.desktop ?? defaults.desktop;
   return (code === "KeyE" && key !== "F") || (code === "KeyF" && key !== "E");
 }
+
+// Player preferences must not dirty the project, cross devices with a save,
+// or alter the controls shown to other people in the same room.
+export class DeviceInputs {
+  private static key = "forge.useBindings.v1";
+  private local: Inputs = {};
+  private resolved: Inputs = {};
+  private last?: Inputs;
+  private dirty = true;
+  constructor() {
+    try {
+      this.local = readInputs(JSON.parse(localStorage.getItem(DeviceInputs.key) ?? "{}"));
+    } catch {
+      /* missing storage or a stale/invalid preference */
+    }
+  }
+  get overrides(): Readonly<Inputs> {
+    return this.local;
+  }
+  resolve(world?: Inputs) {
+    if (this.dirty || this.last !== world) {
+      this.last = world;
+      this.dirty = false;
+      this.resolved = { ...defaults, ...world, ...this.local };
+    }
+    return this.resolved;
+  }
+  set(next: Inputs) {
+    this.local = readInputs(next);
+    this.dirty = true;
+    try {
+      if (Object.keys(this.local).length) localStorage.setItem(DeviceInputs.key, JSON.stringify(this.local));
+      else localStorage.removeItem(DeviceInputs.key);
+    } catch {
+      /* use for this session when storage is unavailable */
+    }
+  }
+}

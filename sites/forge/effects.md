@@ -24,6 +24,10 @@ Under **Rigging**, set **Item push** from 0 to 8 for a crate. The default is 6. 
 
 **World Settings → Use controls** maps USER_ACTION to E, F or both, the controller trigger or A plus trigger, and the touch prompt. **HUD → Use controls** (on the wrist, **Use prompt**) edits the same touch label and positions the prompt left, center or right. Test with Explore. Aim at a reachable button, valve or gate. Toggle a signal to change the action text. Volumes still react automatically when entered.
 
+**My controls** applies only to this browser. Find it under World Settings in the editor or Travel in a published world. Choose a keyboard binding, a VR binding, touch wording or prompt position. Select a custom choice again to release just that override. **Use world defaults** clears all four. Device choices persist locally when browser storage is available. They never change a saved world, a shared HUD or another player's controls.
+
+In VR, point at a reachable control to see a short label above it. Grip picks up crates. Release that grip to drop one. A remains an alternative to trigger when enabled. When a held item needs the trigger and A is unbound, stow the item first. The badge disappears off target or when the editor opens. A blocked gate asks the player to step clear and a jam indicates a crate. A locked gate or missing motion track leaves an entry in **Timeline → Last play** without firing a signal.
+
 The tree quality switch in Settings is a device preference. Visitors can find it in Travel. It does not change the design. Plain oaks now use the realistic style up close. Previously customized forms and explicit styles keep their design. At most five nearby detailed oaks use the highest tier, up to 24 use either of the two closer tiers and the rest use distant meshes.
 
 ## Give players feedback

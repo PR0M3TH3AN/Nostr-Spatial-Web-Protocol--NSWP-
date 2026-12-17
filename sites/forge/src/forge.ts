@@ -132,7 +132,7 @@ export class Forge {
   // Only reserve A in worlds that opted in. X remains jump, including when
   // pointing at a panel. The kit asks before it dispatches the jump edge.
   get usingPrimary() {
-    return this.inXR && this.blockout.state.inputs?.vr === "A" &&
+    return this.inXR && this.displays.inputs.vr === "A" &&
       !!this.hands[this.rightHand]?.gamepad?.buttons[4]?.pressed;
   }
   updateEffects(dt:number){
@@ -418,7 +418,7 @@ export class Forge {
     this.displays=new Displays(this.group,kit,this.blockout,this.mechanics);
     if(typeof window!=="undefined")window.addEventListener("keydown",e=>{
       if(!this.playing||this.switching||this.inXR||kit.editorCovered?.()||e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||
-        !desktopUse(this.blockout.state.inputs,e.code)||e.composedPath().some(el=>el instanceof HTMLElement&&(el.isContentEditable||el.matches("input,textarea,select,[role=textbox]"))))return;
+        !desktopUse(this.displays.inputs,e.code)||e.composedPath().some(el=>el instanceof HTMLElement&&(el.isContentEditable||el.matches("input,textarea,select,[role=textbox]"))))return;
       if(!e.repeat&&this.displays.activate()){e.preventDefault();e.stopImmediatePropagation()}
     },true);
     this.volumes=new Volumes(this.group,kit,this.displays.signals);

@@ -18,6 +18,7 @@ import { arrival } from "nswp-sdk";
 import type { UiAction } from "nswp-sdk/ui";
 import { Coop } from "./coop.js";
 import { startWorld } from "../../shared/world.js";
+import { deviceInputRows } from "./input-tools.js";
 import { Forge, WELCOME_AT } from "./forge.js";
 import { sculpt } from "./catalog.js";
 import { toolbar } from "./toolbar.js";
@@ -193,6 +194,7 @@ void startWorld({
       .then(async (o) => {
         forge = new Forge(kit, o.recipe, hands);
         forge.published = !!level;
+        kit.controls.add(...deviceInputRows(forge,!!level,()=>kit.controls.add()));
         const trees = forge.blockout.planting;
         const preference = "forge.lowPolyTrees";
         try { trees.lowPoly = localStorage.getItem(preference) === "1"; } catch { /* session only */ }
@@ -265,7 +267,7 @@ void startWorld({
     // A trial's: the terrain's digest, and where a point of the terrain (the recipe's frame, m) is on the screen.
     Object.assign(window, {
       __forge: {
-        effects:()=> forge?{voices:forge.fx.sound.voices,stains:forge.stickers.stains,trace:forge.displays.signals.trace,travel:Object.fromEntries(forge.fx.travel),selected:forge.fx.selected,firelight:forge.fx.lightSource,heatRate:forge.fx.heatRate,shared:forge.mechanics.status,lifts:[...forge.fx.fixtures.entries()].filter(([id])=>forge!.fx.list[id].kind==='Lift').map(([,m])=>m.position.y),physics:forge.mechanics.running,held:forge.mechanics.held,burning:[...forge.fx.fixtures.values()].filter(m=>m.userData.burning).length,boxes:[...forge.fx.fixtures.entries()].filter(([id])=>forge!.fx.list[id].kind==="Crate").map(([,m])=>m.visible?m.position.toArray():null),quenched:forge.fx.extinguished,faces:forge.fx.probe.faces,bakes:forge.fx.probe.completed,status:forge.fx.probe.status,particles:forge.fx.batch.count,shadow:forge.blockout.atmosphere.localShadow,sites:forge.fx.list.length}:null,
+        effects:()=> forge?{vrPrompt:forge.displays.controllerPrompt,voices:forge.fx.sound.voices,stains:forge.stickers.stains,trace:forge.displays.signals.trace,travel:Object.fromEntries(forge.fx.travel),selected:forge.fx.selected,firelight:forge.fx.lightSource,heatRate:forge.fx.heatRate,shared:forge.mechanics.status,lifts:[...forge.fx.fixtures.entries()].filter(([id])=>forge!.fx.list[id].kind==='Lift').map(([,m])=>m.position.y),physics:forge.mechanics.running,held:forge.mechanics.held,burning:[...forge.fx.fixtures.values()].filter(m=>m.userData.burning).length,boxes:[...forge.fx.fixtures.entries()].filter(([id])=>forge!.fx.list[id].kind==="Crate").map(([,m])=>m.visible?m.position.toArray():null),quenched:forge.fx.extinguished,faces:forge.fx.probe.faces,bakes:forge.fx.probe.completed,status:forge.fx.probe.status,particles:forge.fx.batch.count,shadow:forge.blockout.atmosphere.localShadow,sites:forge.fx.list.length}:null,
         wind: () => forge ? { ...forge.blockout.wind.target, force:forge.blockout.wind.sample(0,0),
           visual:forge.blockout.wind.vector.value.z, clock:forge.blockout.wind.clock.value } : null,
         performance: () => {

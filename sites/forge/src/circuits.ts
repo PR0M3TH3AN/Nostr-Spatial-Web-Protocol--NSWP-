@@ -80,7 +80,14 @@ export class Circuits {
     );
     this.director.begin();
   }
-  readonly trace: Signal[] = [];
+  readonly trace: (Signal & { reason?: string })[] = [];
+  // Refused actions belong in the local playtest log only. They must never
+  // notify a listener, change a channel, travel, or become room messages.
+  refused(channel: number, source: string, reason: "LOCKED" | "NO TRACK") {
+    if (!Number.isInteger(channel) || channel < 1 || channel > 16) return;
+    this.trace.unshift({ channel, on: this.active(channel), source, action: "director", reason });
+    if (this.trace.length > 16) this.trace.pop();
+  }
   private channels = new Set<number>();
   private listeners = new Set<(s: Signal) => void>();
   onSignal(listener: (s: Signal) => void) {

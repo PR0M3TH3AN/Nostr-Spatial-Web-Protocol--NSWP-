@@ -762,6 +762,15 @@ async function worldTrials() {
       await ev(()=>document.querySelector("#forge-use")?.dataset.placement==="Right"),label);
     await page.keyboard.press("f");await frames(5);
     check("F still activates the panel",(await promptText())!==label,await promptText());
+    await run("fg-access-device-open");await run("fg-access-device-desktop-e");await frames(6);
+    check("player override updates hint only",/^E\s+·/.test(await promptText())&&await ev(()=>window.__forge.recipe().studio.inputs?.desktop==="F"),await promptText());
+    const beforeOverride=(await fx()).trace[0]?.on;
+    await page.keyboard.press("f");await frames(4);
+    check("overridden F ignored",(await fx()).trace[0]?.on===beforeOverride,await fx());
+    await page.keyboard.press("e");await frames(4);
+    check("device E works",(await fx()).trace[0]?.on!==beforeOverride,await fx());
+    await run("fg-access-device-reset");await frames(3);
+    check("world default restored",/^F\s+·/.test(await promptText()),await promptText());
     check("pump render clean",!h.errors.length,h.errors.slice(0,4));
     const sample=JSON.parse(readFileSync(join(DIST,"pump-dusk.json"),"utf8"));
     sample.studio.effects.find(s=>s.kind==="Paint").damage=18;
@@ -769,12 +778,18 @@ async function worldTrials() {
     const crane=sample.studio.effects.find(s=>s.kind==="Cable");
     const load=sample.studio.effects.findIndex(s=>s.kind==="Crate")+3;
     Object.assign(crane,{x:6600,y:5000,z:-3500,pinB:load+1,pulley:2700,second:[1400,2700,0],slack:0,tension:100,winch:1450,speed:1500,channel:7});
+    sample.studio.effects.find(s=>s.kind==="Gate").unlock=2;
     Object.assign(sample.studio.effects.find(s=>s.kind==="Gate").track,{keys:[{at:50,dx:0,dy:1500,dz:0,signal:7}]});
     sample.studio.zones=[1,2].map(channel=>({id:"bbbbbbbbbbb"+channel,kind:"trigger",x:1500,y:3900,z:1000,w:1500,h:2500,d:1500,yaw:0,channel}));
     files.set("/recipes/pump.json",JSON.stringify(sample));
     const trigger=await open(ctx,"?recipe=/recipes/pump.json");
     await trigger.page.keyboard.press("F2");await trigger.frames(6);
     const hot=()=>trigger.ev(()=>window.__forge.effects());
+    await trigger.ev(()=>{window.__nswpTest.teleport(1.77,-1.24);window.__nswpTest.face(0,0)});
+    await trigger.frames(6);
+    check("locked panel explains refusal",await trigger.ev(()=>/Locked/i.test(document.querySelector("#forge-use:not([hidden])")?.textContent)),await hot());
+    await trigger.page.keyboard.press("e");await trigger.frames(4);
+    check("locked input traced without activating", (await hot()).trace.some(e=>e.reason==="LOCKED"&&e.channel===1&&!e.on) && (await hot()).travel[1]==="LOCKED",await hot());
     await trigger.ev(()=>{window.__nswpTest.teleport(-2.7,-4.8);window.__nswpTest.face(0,-22)});
     check("painted fire ignites crate",await trigger.until(async()=> (await hot()).burning===1,5000),await hot());
     await trigger.frames(7);
@@ -826,6 +841,8 @@ async function worldTrials() {
           const r=window.__xr.controllers.right;
           r.position.set(0,y,-.23);r.quaternion.set(0,0,0,1);
         },[x,z,y]);await stereo.frames(8);
+        const hint=await stereo.ev(()=>window.__forge.effects().vrPrompt);
+        check("controller prompt for "+key,hint?.startsWith("A\n")&&(key==="trigger"?/turn valve/i:/open gate/i).test(hint),hint);
         await stereo.ev(k=>window.__xr.controllers.right.updateButtonValue(k,1),key);await stereo.frames(4);
         const jumped=await stereo.ev(()=>window.__nswpTest.jump.airborne);
         await stereo.ev(k=>window.__xr.controllers.right.updateButtonValue(k,0),key);await stereo.frames(4);
@@ -836,10 +853,12 @@ async function worldTrials() {
       const boxes=()=>stereo.ev(()=>window.__forge.effects());
       await stereo.until(async()=>!!(await boxes()).physics,4500);
       await stereo.frames(8);
+      check("crate shows grip",/Grip\nPick up/.test((await boxes()).vrPrompt),await boxes());
       await stereo.ev(()=>window.__xr.controllers.right.updateButtonValue("squeeze",1));
       await stereo.frames(8);
       await stereo.ev(()=>window.__xr.controllers.right.position.set(0,1.35,-.33));
       check("grip moves a crate",await stereo.until(async()=> (await boxes()).boxes[2]?.[1]>5,3200),await boxes());
+      check("carrying shows release",/Release grip\nDrop/.test((await boxes()).vrPrompt),await boxes());
       await stereo.ev(()=>window.__xr.controllers.right.updateButtonValue("squeeze",0));
       check("grip release settles crate",await stereo.until(async()=> (await boxes()).held===undefined && (await boxes()).boxes[2]?.[1]<4.42,3200),await boxes());
       const jumped=await press(1.77,-1.24,1.45,"a-button");
@@ -849,6 +868,9 @@ async function worldTrials() {
       await stereo.ev(()=>window.__xr.controllers.left.updateButtonValue("x-button",1));await stereo.frames(3);
       check("X remains jump",await stereo.ev(()=>window.__nswpTest.jump.airborne),await stereo.forge());
       await stereo.ev(()=>window.__xr.controllers.left.updateButtonValue("x-button",0));
+      await stereo.ev(()=>window.__xr.controllers.right.quaternion.set(0,1,0,0));
+      await stereo.frames(6);
+      check("prompt clears off target",!(await boxes()).vrPrompt,await boxes());
     }
     check(variant+" stereo render clean",!stereo.errors.length,stereo.errors.slice(0,3));
     await vr.close();

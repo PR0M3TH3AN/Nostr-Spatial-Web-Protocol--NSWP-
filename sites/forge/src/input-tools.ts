@@ -38,3 +38,54 @@ export function inputRows(f: Forge, hud: boolean, hidden: () => boolean): UiActi
   });
   return rows;
 }
+
+// Shown in Travel for visitors and World Settings for creators. Keep the
+// detailed rows collapsed until the player asks to override the world.
+export function deviceInputRows(f: Forge, visitor: boolean, refresh: () => void): UiAction[] {
+  const device = f.displays.device;
+  let open = false;
+  const section = visitor ? "travel" : "world-settings";
+  const id = "fg-access-device-";
+  const rows: UiAction[] = [
+    {
+      id: id + "open",
+      section,
+      label: () => "My controls · " + (Object.keys(device.overrides).length ? "Custom" : "Follow world"),
+      on: () => open,
+      act() {
+        open = !open;
+        refresh();
+      },
+    },
+  ];
+  for (const key of ["desktop", "vr", "touch", "placement"] as const) {
+    const name = { desktop: "Desktop", vr: "VR", touch: "Touch", placement: "Prompt" }[key];
+    for (const value of choices[key]) {
+      rows.push({
+        id: id + key + "-" + value.toLowerCase().replace(/[^a-z]/g, ""),
+        section,
+        hidden: () => !open,
+        label: name + " · " + (value === "A" ? "A + trigger (X jumps)" : value),
+        on: () => f.displays.inputs[key] === value,
+        act() {
+          const next = { ...device.overrides };
+          if (next[key] === value) delete next[key];
+          else Object.assign(next, { [key]: value });
+          device.set(next);
+          refresh();
+        },
+      });
+    }
+  }
+  rows.push({
+    id: id + "reset",
+    section,
+    hidden: () => !open,
+    label: "Use world defaults",
+    act() {
+      device.set({});
+      refresh();
+    },
+  });
+  return rows;
+}
