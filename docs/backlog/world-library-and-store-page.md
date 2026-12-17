@@ -1,0 +1,33 @@
+# A library of worlds on BitPortal's site, with a store page for each
+
+- **Asked:** 2026-12-16, by the owner: "can we have a page on the main bitportal website that does not display the doors
+  like doors but shows them more like a steam library? Sorted by keywords, features, Desktop mode, modile, VR etc. And we
+  requested a steam like store page for door details in game a while back. Not sure what the state of that is. But that
+  same info should be reused here on the site where we can populate that "steam page" with images, video clips,
+  details, pricing etc as well as its link so users can play it. Call it …" (the name was cut off; asked again).
+- **Builds on:** [door-title-and-world-details](door-title-and-world-details.md) (2026-12-08). Its steps 2 to 4 (the
+  `logo` and `media` tags, the in-game details panel, BitPortal and BitRoad taking them) were queued "after the kit
+  release" and never started. Only step 1 (every door alike) shipped, and that look is now being undone
+  ([doors-clear-again](doors-clear-again.md)).
+- **Who:** the NSWP builder (the tags, core's reader, one shared "world details" model and the in-game panel built on
+  it); BitPortal (the library page and the store page on portal.bitblocks.network, from the same model).
+
+## Decided (orchestrator, for UX, 2026-12-16)
+
+- **One source:** a world's signed announcement (kind 37300) is the store page's content, on the site and in game alike.
+  Today it gives title, summary, description (content), the 360 preview, `mode` (immersive-vr, inline-3d), `input`,
+  `comfort`, `perf`, `t` keywords and `status`. Still to add: `logo`, `media` (pictures and clips, hash-checked, limits as
+  in the plan), and a world's `price` (as NSWP-10 has for items).
+- **The library page:** a grid of cover art, not doors. Filters: Desktop, Mobile, VR (from `mode` and `input`), keywords
+  (`t`), features (comfort, multiplayer rooms, free or paid), plus search and sort (new, A to Z, rating once ratings
+  are shown). It works on a phone and in a headset's browser.
+- **The store page:** media first (the 360 preview, then pictures and clips), the description, the details (modes,
+  input, comfort, size and performance, maker), the price and Buy for a paid world, and one big **Play** that opens the
+  world. Whose words they are is said as in [the-door-card](the-door-card.md): "As <the world> describes itself" only
+  when Verified.
+- **First version now, from what announcements carry today;** media, logos and prices come in as the tags land.
+
+## Done when
+
+The owner opens the library on the site, filters to VR, opens a world's store page with its pictures, and presses Play
+into it; and the same page opens from a door in game.
