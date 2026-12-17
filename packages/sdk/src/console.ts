@@ -94,6 +94,8 @@ export function createConsole(
      * doesn't bring the arch up. A hand pressing any of its buttons never does.
      */
     busy?: (hand: "left" | "right") => boolean;
+    /** Keep a non-modal workspace on the same tracked arm until explicitly dismissed. */
+    keepWrist?: (section: string) => boolean;
   },
 ): XrConsole {
   const group = new THREE.Group();
@@ -487,11 +489,14 @@ export function createConsole(
         });
         nowUp = palmUpNow(seen, [head.x, head.y, head.z], [facing.x, facing.y, facing.z], arm);
       }
+      const pinned = armsOn && open && mount === "wrist" && arm && opts.keepWrist?.(sm.section);
+      if (pinned && tracked.some(g => g.hand === arm)) nowUp = arm;
       const step = armKeeper.frame(dt, nowUp);
       arm = step.arm;
       if (step.dropped && open && mount === "wrist") setOpen(false, "wrist");
       const armGrip = arm ? tracked.find((g) => g.hand === arm)?.grip : undefined;
       if (arm && !armGrip) {
+        if (pinned) setOpen(false, "wrist");
         armKeeper.drop();
         arm = "";
       }

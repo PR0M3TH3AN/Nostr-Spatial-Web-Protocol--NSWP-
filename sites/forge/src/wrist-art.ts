@@ -79,8 +79,6 @@ function stamp(path: string) {
   return canvas;
 }
 
-export const readyToDraw = (id: string) =>
-  /^(forge-(add|dig|walk)|fg-(build-(wall|floor|room|path|select)|lighting-(light|select)|plant-.+|land-.+|form-.+|erode|smooth|spawn))$/.test(id);
 export function priority(id: string) {
   if (id==="fg-water-depth" || id==="fg-size-terrain" || id==="fg-size-nature" || id.startsWith("fg-range-")||id.startsWith("fg-tune-")||id==="fg-day-toggle"||id==="fg-day-time"||id==="fg-day-clouds"||id==="fg-day-scale"||id.endsWith("-range")) return 2;
   if (id === "fg-wrist-back" || id === "fg-wrist-home") return 0;

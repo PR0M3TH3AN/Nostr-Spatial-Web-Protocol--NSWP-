@@ -43,6 +43,7 @@ export interface MenuBox {
 /** The sheet, laid out for one tab. */
 export interface SheetLayout {
   workspace?: true;
+  workspacePanels?: readonly {x:number;y:number;w:number;h:number}[];
   width: number;
   /** One size on every tab: what the tallest of them needs, as the flat menu's is (`sizeSheet`, ui/hud.ts). */
   height: number;
@@ -1265,7 +1266,7 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
           };
           const fixed = out.fixed.map(box);
           const blank = {id:"",kind:"line",x:0,y:0,w:0,h:0};
-          sheetLayout = {workspace:true,width,height,section,tabs:fixed,tabsScroll:0,more:{left:false,right:false},
+          sheetLayout = {workspace:true,workspacePanels:out.panels,width,height,section,tabs:fixed,tabsScroll:0,more:{left:false,right:false},
             rowsAt:out.viewport,rowsContent:out.content,rows:out.rows.map(box),note:null,said:null,says:blank,pin:null,
             close:fixed.find(b=>b.id==="close") ?? blank};
           d.rowsScroll = Math.max(0, Math.min(d.rowsScroll, out.content - out.viewport.h));

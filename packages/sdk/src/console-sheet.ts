@@ -312,6 +312,9 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       if (onSheet?.uv) {
         const x = onSheet.uv.x * L.width;
         const y = (1 - onSheet.uv.y) * L.height;
+        // A workspace may have a transparent centre through which the user edits.
+        if (L.workspacePanels && !L.workspacePanels.some(p =>
+          x >= p.x && x <= p.x+p.w && y >= p.y && y <= p.y+p.h)) return null;
         lastPoint = { x, y };
         // What has come forward stays so until the ray is a centimetre clear of it: no flicker as the hand shakes.
         if (aimed?.startsWith("sheet:")) {

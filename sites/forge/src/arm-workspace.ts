@@ -77,7 +77,9 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           g.stroke();
         }
       }
+      const panels: {x:number;y:number;w:number;h:number}[] = [];
       function panel(x: number, y: number, w: number, h: number) {
+        panels.push({x,y,w,h});
         rect(x, y, w, h, 12, "rgba(30,30,30,.975)", "#5a5a5a");
       }
       function text(s: string, x: number, y: number, size = 15, color = ink, weight = 500, max = width, center = false) {
@@ -441,7 +443,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         rect(x + w - 9, start, 4, limit, 2, "#424242");
         rect(x + w - 9, start + ((limit - thumb) * scroll) / (content - limit), 4, thumb, 2, "#aaa");
       }
-      return { fixed, rows, viewport, content };
+      return { panels, fixed, rows, viewport, content };
     },
   };
 }

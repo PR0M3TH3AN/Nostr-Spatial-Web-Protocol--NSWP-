@@ -281,6 +281,8 @@ void startWorld({
         return true;
       },
       jumpEnabled: () => !!level || !!forge?.playing,
+      xrEditor: () => level || !forge || forge.playing ? undefined :
+        forge.view.active ? "overview" : forge.editing ? "tool" : "idle",
       editingCanvas:()=>!level&&!!forge&&(forge.view.active||forge.transitioning),
       freeCursor: level ? undefined : () => forge?.cursorFree ?? true,
       get hideFromPreview() {
@@ -292,7 +294,7 @@ void startWorld({
         forge.bench?.frame();
         refreshTools?.();
         forge.skybox.mesh.visible = !forge.view.active && forge.skybox.triangles > 0;
-        if (!level) forge.headsetFrame();
+        if (!level) forge.headsetFrame(dt);
         forge.follow(kit.head, dt);
         forge.updateDetail(kit.head);
         forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky);

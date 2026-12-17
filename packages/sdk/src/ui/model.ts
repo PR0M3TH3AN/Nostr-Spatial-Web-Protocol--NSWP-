@@ -169,6 +169,8 @@ export interface WorldSheet {
   height: number;
   draw(g: CanvasRenderingContext2D, section: UiSectionView, hot: string | null, scroll: number,
     track: (box: {x:number;w:number}, text:string) => {left:number;wide:number}): {
+    /** Omit for a solid sheet. Only these panels intercept rays on split workspaces. */
+    panels?: readonly {x:number;y:number;w:number;h:number}[];
     fixed: WorldButton[];
     rows: WorldButton[];
     viewport: { y: number; h: number };

@@ -1,7 +1,7 @@
 import { armWorkspace, type ArmTool } from "./arm-workspace.js";
 import { railGroups, topGroups } from "./workspace.js";
 import type { UiAction } from "nswp-sdk/ui";
-import { illustrated, priority, readyToDraw } from "./wrist-art.js";
+import { illustrated, priority } from "./wrist-art.js";
 import type { Forge } from "./forge.js";
 
 // The inspector and wrist run the same registered actions. Assign rows to pages
@@ -92,9 +92,7 @@ export class Wrist {
       if (name === "Tilt") { f.view.tiltTable(); f.note(); return; }
       if (name === "XYZ") return invoke("forge-reference");
       if (name === "Fit" || name === "View" || name === "Walk") {
-        const result = invoke("forge-" + name.toLowerCase());
-        if(name === "Walk" && f.view.landing) this.dismiss?.();
-        return result;
+        return invoke("forge-" + name.toLowerCase());
       }
       this.resetScroll?.();
       if (name === "Explore") {
@@ -186,18 +184,18 @@ export class Wrist {
     if (this.root) return this.f.exploring ? "Exploring on foot" : "";
     if (this.f.panel === "build" && !this.page && !this.f.blockout.selectedBlock) return "Choose a tool, adjust it here, then drag to build.";
     if (this.f.panel === "terrain" && !this.page)
-      return this.f.mode==="erode"&&this.f.transport ? "Sweep a slope. Release to move sediment." : "Trigger to sculpt · A bigger · X smaller · B or Y undo";
+      return this.f.mode==="erode"&&this.f.transport ? "Sweep a slope. Release to move sediment." : "Trigger to sculpt · Left stick ↔ size · B or Y undo";
     if (this.page) return this.page.label;
     if (this.f.panel === "comments" && !this.f.pen.reviews.open)
       return this.f.pen.finishing
         ? "Review your drawing · Private until shared."
-        : "Stored locally, unencrypted. Close to draw. Trigger to mark · Y to undo · B to finish.";
+        : "Stored locally, unencrypted. Trigger to mark · Y to undo · B to finish.";
     if (this.f.panel === "nature") return "Choose water, vegetation, textures or wind.";
   }
 
   // Private reviews, dictation and finishing a drawing have their own back
   // controls. Don't navigate away mid-recording or cover up a confirmation.
-  private get focused() {
+  get focused() {
     const f = this.f;
     if (f.panel === "comments") return f.pen.finishing || f.pen.reviews.open;
     return f.panel === "hud" && !!this.recording && !this.recording.hidden?.();
@@ -338,11 +336,7 @@ export class Wrist {
             if (a.id === "fg-explore") this.home();
           }
           const result = a.act(value, file);
-          // Keep the active tool beside its controls, ready for a second adjustment.
-          const inspect = /^(forge-(add|dig)|fg-(build-(room|wall|floor|path)|plant-.+|land-.+|lighting-light|smooth|erode|form-.+))$/.test(a.id);
-          if (this.f.inXR && ((!inspect && readyToDraw(a.id) && a.on?.()) || (a.id === "fg-explore" && this.f.exploring))) {
-            this.dismiss?.();
-          }
+          if (this.f.inXR && a.id === "fg-explore" && this.f.exploring) this.dismiss?.();
           return result;
         },
       };

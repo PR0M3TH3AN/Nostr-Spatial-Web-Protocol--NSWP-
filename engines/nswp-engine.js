@@ -72243,6 +72243,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             const blank = { id: "", kind: "line", x: 0, y: 0, w: 0, h: 0 };
             sheetLayout = {
               workspace: true,
+              workspacePanels: out.panels,
               width,
               height,
               section,
