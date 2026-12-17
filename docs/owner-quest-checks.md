@@ -81,6 +81,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   wrist. See 108 below.
 - **109. Doors clear again** (three minutes; once the next kit release and BitPortal 568 are live): walk up to three
   doors in Cyberspace; each 360 picture is sharp and still, no water, and the Cyberspace door is as it was. See 109 below.
+- **110. The Agents tab in BitBrowser** (five minutes; BitBrowser 19s is in the update feed): turn on Settings ›
+  BitLogin › "Agents tab", see BitPortal's Agents page open beside you, quit and reopen and it is back once. See 110 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -2210,3 +2212,34 @@ Tried only in made-up graphics. In BitBrowser on the Quest:
 **Say:** whether any door still looked like water, whether one stayed blurry close up, and whether anything stuttered
 as pictures sharpened while you walked.
 
+## 110. The Agents tab in BitBrowser (five minutes; BitBrowser 19s is in the update feed)
+
+Asked 2026-12-16: BitPortal Agents as a tab of its own in BitBrowser, chosen in settings and open each time
+BitBrowser starts. Update BitBrowser to 19s first.
+
+**Before you start:** turn on the debug log (Settings › Developer options › Debug log to a laptop, with the laptop's
+address). Each line below starts with the time, then `agents`.
+
+1. **Turn it on.** Settings › BitLogin, scroll down to "Agents tab: BitPortal's Agents page in a tab of its own, open
+   each time BitBrowser starts". Turn the switch on.
+   - Expect: BitPortal's Agents page opens in a new window to the right of the one you're using, and yours stays in
+     front. If three windows are already open, it opens as a tab instead.
+   - Log: `agents Agents tab turned on`, then `agents Agents tab turned on: a window beside` (or `…: a tab (no room
+     for a window)`).
+2. **Signed in?** If you've signed in with BitLogin in BitBrowser before, the page should show your sessions with no
+   "Sign in". Say what it shows.
+   - Log: `agents page title: …`. Once BitPortal's Agents sign-in fix is live, `page title: Agents` means signed in
+     and `page title: Agents · Sign in` means not. Before that fix the title is the same either way.
+3. **Speech** (no voice buttons are shown; this only checks the headset). Logged once, the first time the tab opens:
+   `agents speech: recognition available (N recognition services); N text-to-speech engines, default <engine>`.
+   - `recognition not available (0 recognition services)` means hold to speak can't work through the browser.
+   - `0 text-to-speech engines, none set as default` means read-aloud can't.
+4. **Start again.** Quit BitBrowser fully and open it again.
+   - Expect: the Agents page is back where you left it, and only once.
+   - Log: `agents Agents tab at start: already in a window` or `…: a window beside`.
+5. **Turn it off.** Same switch.
+   - Expect: the Agents window or tab closes, and it doesn't come back at the next start.
+   - Log: `agents Agents tab turned off`.
+
+**Say:** where it opened, whether it was signed in, the speech line whatever it says, and whether it came back once
+after a restart.
