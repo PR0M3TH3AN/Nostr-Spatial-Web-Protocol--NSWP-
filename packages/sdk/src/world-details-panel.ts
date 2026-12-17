@@ -377,6 +377,14 @@ const DETAILS_MIME: Readonly<Record<string, string>> = { webp: "image/webp", jpe
 
 export interface DetailsPanelOptions {
   panels: Panels;
+  /**
+   * The visitor's camera, and whether they are on a flat screen now (not in a headset). On a flat screen the panel
+   * opens a metre ahead, as wide as the screen lets all of it be seen: full width on a phone, full height at a desk.
+   * In a headset it opens 1.1 m ahead, 0.75 m wide, just below the eyes: its words about 0.9° high, as the crossing
+   * card's. With no camera it opens where panels open.
+   */
+  camera?: THREE.PerspectiveCamera;
+  flat?: () => boolean;
   accent?: string;
   ink?: string;
   glass?: string;
@@ -411,6 +419,39 @@ export interface DetailsPanel {
   /** Open a world's details, in front of the visitor. One at a time: opening another puts the last away. */
   open(d: WorldDetails, on: DetailsOpen): DetailsHandle;
   readonly current: DetailsHandle | null;
+}
+
+/** The panel's bar, its gaps and its frame, as a share of its width, over what it shows (panels.ts). */
+const DETAILS_FRAME = 0.11;
+
+type DetailsPlace = { position: [number, number, number]; yaw: number; pitch: number; width: number };
+
+/** Where the visitor's head is and which way they face, level. */
+const detailsAhead = (camera: THREE.PerspectiveCamera) => {
+  camera.updateMatrixWorld(true);
+  const head = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
+  const dir = new THREE.Vector3(0, 0, -1).transformDirection(camera.matrixWorld);
+  dir.y = 0;
+  if (dir.lengthSq() < 1e-6) dir.set(0, 0, -1);
+  dir.normalize();
+  return { head, dir, yaw: THREE.MathUtils.radToDeg(Math.atan2(-dir.x, -dir.z)) };
+};
+
+/** Where the panel goes in a headset: 1.1 m ahead, 0.75 m wide, its middle just below the eyes. */
+export function detailsHeadsetPlace(camera: THREE.PerspectiveCamera): DetailsPlace {
+  const { head, dir, yaw } = detailsAhead(camera);
+  return { position: [head.x + dir.x * 1.1, head.y - 0.1, head.z + dir.z * 1.1], yaw, pitch: 0, width: 0.75 };
+}
+
+/** Where the panel goes on a flat screen: a metre ahead at eye height, facing the visitor, all of it in view. */
+export function detailsFlatPlace(camera: THREE.PerspectiveCamera, distance = 1): DetailsPlace {
+  const { head, dir, yaw } = detailsAhead(camera);
+  const v = THREE.MathUtils.degToRad(camera.fov) / 2;
+  const h = Math.atan(Math.tan(v) * camera.aspect);
+  const wide = 2 * distance * Math.tan(h) * 0.96;
+  const tall = 2 * distance * Math.tan(v) * 0.92;
+  const width = Math.min(wide, tall / (DETAILS.height / DETAILS.width + DETAILS_FRAME));
+  return { position: [head.x + dir.x * distance, head.y, head.z + dir.z * distance], yaw, pitch: 0, width };
 }
 
 const detailsDecode = async (bytes: Uint8Array, mime: string): Promise<Drawable | null> => {
@@ -489,7 +530,7 @@ export function createDetailsPanel(o: DetailsPanelOptions): DetailsPanel {
     const panel = o.panels.open(
       {
         kind: "custom",
-        title: d.title,
+        title: "World details",
         texture,
         aspect: DETAILS.width / DETAILS.height,
         onPress(x, y) {
@@ -504,7 +545,7 @@ export function createDetailsPanel(o: DetailsPanelOptions): DetailsPanel {
           on.onClose?.();
         },
       },
-      { keep: false },
+      { keep: false, ...(o.camera ? { place: (o.flat?.() ?? true) ? detailsFlatPlace(o.camera) : detailsHeadsetPlace(o.camera) } : {}) },
     );
     const handle: DetailsHandle = {
       panel,

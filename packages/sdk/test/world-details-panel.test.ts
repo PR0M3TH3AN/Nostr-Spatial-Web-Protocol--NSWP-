@@ -2,7 +2,8 @@
 // press does, and that nothing is shown before its bytes are checked.
 import { buildWorldEvent, parseWorldEvent, worldDetails, type Listing, type WorldDetails, type WorldInput } from "@nswp/core";
 import { describe, expect, it, vi } from "vitest";
-import { costWords, createDetailsPanel, detailsAt, detailsFacts, layDetails, markdownToText, priceWords, type DetailsFetch } from "../src/world-details-panel.js";
+import * as THREE from "three";
+import { costWords, createDetailsPanel, DETAILS, detailsAt, detailsFacts, detailsFlatPlace, detailsHeadsetPlace, layDetails, markdownToText, priceWords, type DetailsFetch } from "../src/world-details-panel.js";
 import type { Panels } from "../src/panels.js";
 
 const K = "a".repeat(64);
@@ -214,5 +215,38 @@ describe("the panel in the world", () => {
     expect(h.view().layout.boxes.some((b) => b.id === "buy")).toBe(false);
     h.update(details({ access }, { listings: [listing("day", 500, 86400)] }));
     expect(h.view().layout.boxes.some((b) => b.id === "buy")).toBe(true);
+  });
+});
+
+describe("where the panel opens", () => {
+  const cam = (aspect: number, yaw = 0) => {
+    const c = new THREE.PerspectiveCamera(70, aspect, 0.05, 100);
+    c.position.set(0, 1.6, 0);
+    c.rotation.set(0, yaw, 0);
+    return c;
+  };
+  const tallOf = (width: number) => width * (DETAILS.height / DETAILS.width + 0.11);
+  const fov = (deg: number) => 2 * Math.tan(THREE.MathUtils.degToRad(deg) / 2);
+
+  it("on a phone, as wide as the screen lets it be: its width the screen's", () => {
+    const p = detailsFlatPlace(cam(390 / 844));
+    const wide = fov(70) * (390 / 844);
+    expect(p.width).toBeCloseTo(wide * 0.96, 3);
+    expect(tallOf(p.width)).toBeLessThanOrEqual(fov(70) * 0.92 + 1e-9);
+    expect(p.position.map((x) => Math.round(x * 100) / 100)).toEqual([0, 1.6, -1]);
+  });
+
+  it("at a desk, as tall as the screen lets it be, facing the visitor whichever way they look", () => {
+    const p = detailsFlatPlace(cam(1100 / 700));
+    expect(tallOf(p.width)).toBeCloseTo(fov(70) * 0.92, 3);
+    const turned = detailsFlatPlace(cam(1100 / 700, Math.PI / 2));
+    expect(turned.yaw).toBeCloseTo(90, 5);
+    expect(turned.position[0]).toBeCloseTo(-1, 5);
+  });
+
+  it("in a headset, 1.1 m ahead, 0.75 m wide, just below the eyes", () => {
+    const p = detailsHeadsetPlace(cam(1));
+    expect(p).toMatchObject({ width: 0.75, yaw: 0, pitch: 0 });
+    expect(p.position.map((x) => Math.round(x * 100) / 100)).toEqual([0, 1.5, -1.1]);
   });
 });

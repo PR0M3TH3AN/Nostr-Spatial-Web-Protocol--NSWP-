@@ -21,3 +21,8 @@
   panel.
 - **State (2026-12-16, later):** the shared model built (core `worldDetails`, docs/world-details.md): one source for
   BitPortal's store page and the in-game panel. Next: the panel, in all three modes.
+- **State (2026-12-16, night):** the panel built in the kit (`createDetailsPanel`, docs/world-details.md, "In a world:
+  the details panel"; branch `world-details-panel`), pressed at a desk, on a phone and in a made-up headset
+  (`trials/world-details-panel.mjs`). Next: wiring it into worlds (sites/shared/world.ts and the template's boot.ts):
+  the door card's "More about this world" row and the pressable door title (Astra asked about world.ts, 2026-12-16);
+  then Buy, Save and Rate inside it.
