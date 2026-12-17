@@ -1,7 +1,7 @@
 import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, LinearFilter } from "three";
 import { corners, gauge, pigments, type GamePiece, type GameView, type GameLayout } from "./ui/game-layout.js";
 
-export type GameButton = { id: string; label: string; selected?: boolean; press: () => void };
+export type GameButton = { id: string; key?:string; label: string; selected?: boolean; press: () => void };
 type Move = (id: GamePiece["id"], slot: GamePiece["slot"]) => void;
 const css = [
   ":host{position:fixed;inset:max(64px,env(safe-area-inset-top)) max(82px,env(safe-area-inset-right)) max(157px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:grid;grid-template:1fr 1fr/1fr 1fr;gap:10px;z-index:9;pointer-events:none;color:#faf9ec;font:600 calc(14px * var(--scale,1))/1.25 system-ui;letter-spacing:.01em}",
@@ -17,6 +17,14 @@ const css = [
   ":host([data-preview]) article{pointer-events:auto;touch-action:none;cursor:grab}:host([data-preview]) article:focus-visible{outline:2px solid #fff}",
   "@media(max-width:780px){:host{inset:106px 10px 150px;font-size:12px}:host([data-preview]){inset:8px 71px auto 8px;height:145px;z-index:12;padding:5px;font-size:10px;gap:4px}:host([data-preview]) article{padding:4px 8px}:host([data-preview]) button{min-height:32px}:host([data-preview])::after{display:none}}",
   "@media(max-height:500px){:host{inset:68px 80px 82px;font-size:11px}:host([data-preview]){inset:6px min(430px,55vw) 78px 5px;height:auto}article{padding:4px 9px}}",
+  // Keep both corners usable when several actions share a slot. Reserve
+  // the middle for the reticle and the bottom edge for touch controls.
+  ":host(:not([data-preview])){inset:max(66px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(100px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr));font-size:clamp(12px,calc(14px * var(--scale,1)),18px)}",
+  ":host(:not([data-preview])) nav{flex-wrap:wrap;max-height:100%;scroll-snap-type:y proximity}:host(:not([data-preview])) section:nth-of-type(even) nav{justify-content:flex-end}",
+  "button[data-key]::before{content:attr(data-key);display:inline-block;font:600 .86em monospace;padding:.16em .33em;margin-right:.5em;border:1px solid currentColor;border-radius:5px;opacity:.8}",
+  "@media(pointer:coarse),(max-width:940px){button[data-key]::before{display:none}}",
+  "@media(max-width:940px),(max-height:530px){:host(:not([data-preview])){inset:max(67px,env(safe-area-inset-top)) 8px max(98px,env(safe-area-inset-bottom));font-size:clamp(11px,calc(12px * var(--scale,1)),14px);gap:5px}:host(:not([data-preview])) button{padding:.38em .55em;min-height:40px;max-width:100%}:host(:not([data-preview])) article{padding:5px 7px}:host(:not([data-preview])) section{gap:4px}}",
+  "@media(max-height:530px){:host(:not([data-preview])){inset:58px 76px 42px;grid-template-rows:1fr 1fr}:host(:not([data-preview])) article{padding:3px 6px}:host(:not([data-preview])) button{min-height:36px}:host(:not([data-preview])) nav{gap:3px}}",
 ].join("");
 const icon = { health: "✚", stamina: "ϟ", other: "◉" };
 function meter(piece: GamePiece, move?: Move) {
@@ -154,21 +162,22 @@ export function createGameHud(layout: GameLayout, move?: Move) {
         .filter((p) => p.value)
         .map((p) => ({ p, v: gauge(p, view) }))
         .filter((l) => l.v);
-      if (!lines.length) {
+      const hint = buttons.length ? "Game  ›  " + buttons.slice(0,2).map(b=>b.label).join("  ·  ")+(buttons.length>2?"  …":"") : "";
+      if (!lines.length && !hint) {
         if (panel) panel.visible = false;
         return;
       }
       if (!panel) {
         const canvas = document.createElement("canvas");
         canvas.width = 448;
-        canvas.height = 192;
+        canvas.height = 248;
         ctx = canvas.getContext("2d")!;
         const texture = new CanvasTexture(canvas);
         texture.colorSpace = SRGBColorSpace;
         texture.generateMipmaps = false;
         texture.minFilter = LinearFilter;
         panel = new Mesh(
-          new PlaneGeometry(0.21, 0.09),
+          new PlaneGeometry(0.21, 0.116),
           new MeshBasicMaterial({
             map: texture,
             transparent: true,
@@ -179,21 +188,23 @@ export function createGameHud(layout: GameLayout, move?: Move) {
           }),
         );
         panel.name = "game-wrist";
+        panel.position.y=.013;
         panel.renderOrder = 29;
         arm.add(panel);
       }
       panel.visible = true;
-      const key = lines.map(({ p, v }) => p.id + v!.text).join("|");
+      const key = hint+"|"+lines.map(({ p, v }) => p.id + v!.text).join("|");
       if (signature === key) return;
       signature = key;
       const g = ctx!;
-      g.clearRect(0, 0, 448, 192);
+      g.clearRect(0, 0, 448, 248);
       g.fillStyle = "#102825";
       g.beginPath();
-      g.roundRect(0, 192 - lines.length * 64, 448, lines.length * 64, 22);
+      const height = lines.length*64 + (hint?56:0);
+      g.roundRect(0,248-height,448,height,22);
       g.fill();
       lines.forEach(({ p, v }, i) => {
-        const y = 192 - 64 * (lines.length - i);
+        const y = 248-height+64*i;
         g.font = "bold 28px sans-serif";
         g.fillStyle = "#fff";
         g.textAlign = "left";
@@ -207,6 +218,12 @@ export function createGameHud(layout: GameLayout, move?: Move) {
           for (let j = 1; j < 10; j++) g.fillRect(16 + 41.6 * j, y + 44, 4, 9);
         }
       });
+      if(hint){
+        g.fillStyle="#c9f6e7";
+        g.textAlign="left";
+        g.font="bold 25px sans-serif";
+        g.fillText(hint,16,228,416);
+      }
       panel.material.map!.needsUpdate = true;
       return;
     }
@@ -233,6 +250,15 @@ export function createGameHud(layout: GameLayout, move?: Move) {
       const before = nav.children[next[index]++];
       if (b !== before) nav.insertBefore(b, before ?? null);
       if (b.textContent !== a.label) b.textContent = a.label;
+      if(a.key){
+        b.dataset.key=a.key;
+        b.setAttribute("aria-keyshortcuts",a.key);
+      } else {
+        delete b.dataset.key;
+        b.removeAttribute("aria-keyshortcuts");
+      }
+      b.setAttribute("aria-label",a.label);
+      b.title=a.label;
       b.onclick = a.press;
       b.style.setProperty("--ink", pigments[p?.style ?? "mint"]);
       b.style.fontSize = p?.size === "large" ? "1.16em" : p?.size === "small" ? ".88em" : "1em";

@@ -223,6 +223,19 @@ void startWorld({
         }
         if (level) {
           if (level.spawn) forge.arrivePublished(true);
+          // The kit places this gate before the asynchronous recipe is ready.
+          // Parent it exactly once so its visuals and crossing target share the
+          // terrain transform, even when descending into the spring.
+          const gate = kit.scene.getObjectByName("nswp-main-door");
+          if (gate) {
+            const { x, z } = gate.position;
+            const r = forge.recipe();
+            const y = forge.groundBelow(r, x, z, forge.groundOffset + 1.6)
+              ?? forge.groundBelow(r, x, z, r.boundsMm[4] / 1000);
+            gate.position.y = Math.max(y ?? forge.groundOffset,
+              (forge.blockout.plan?.level(x * 1000, z * 1000) ?? -32768) / 1000);
+            forge.group.add(gate);
+          }
           guests = company(kit, forge, level);
           kit.controls.add({
             id: "open-in-forge", section: "travel", icon: "raise", label: "Open in the Forge",
@@ -310,7 +323,7 @@ void startWorld({
         forge.skybox.mesh.visible = !forge.view.active && forge.skybox.triangles > 0;
         if (!level) forge.headsetFrame(dt);
         forge.follow(kit.head, dt);
-        forge.updateDetail(kit.head);
+        forge.updateDetail(kit.head,dt);
         forge.updateEffects(dt);
         forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky);
         const b=forge.blockout;

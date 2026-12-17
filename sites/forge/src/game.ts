@@ -1,3 +1,4 @@
+import { gameKey, gameKeys } from "./input-map.js";
 import { goalBook, goalScope } from "./goal-book.js";
 import { limit as ruleLimit } from "./play-rules.js";
 import { journal, type Progress } from "./journal.js";
@@ -174,13 +175,15 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
     if (!allowed()) return [];
     return (c.view().sections.find((s) => s.id === "bag")?.items ?? [])
       .filter((r) => r.kind === "tile" && r.mark === "bag" && !r.faint && r.on !== null)
-      .map((r) => ({ id: r.id, label: r.short || r.label, selected: !!r.on }));
+      .map((r) => ({ id: r.id, label: r.short || r.label, selected: /, (in your hand|on your head)/.test(r.label.slice(r.short?.length??0)) }));
   }
   function select(item: (typeof bag)[number]) {
     if (!gameOwnsInput() || !allowed() || !(live("inventory") || live("toolbar"))) return;
     if (!bagItems().some((p) => p.id === item.id && p.label === item.label)) return;
+    // The real Bag action already equips or stows the item, including
+    // the explicit second press for scripts. Leave the portal closed.
     c.run(item.id);
-    c.signal("show:bag");
+    bagDirty=true;
   }
   let page = 0;
   function open(id: GameRole) {
@@ -511,9 +514,29 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
     for (const p of stationList()) dot(p.x / 1000, p.z / 1000, 5, "#ffbf60");
     return canvas;
   }
+  function shortcuts(e:KeyboardEvent){
+    if (!attached || !playing || preview || f.inXR || e.repeat || e.isComposing || e.defaultPrevented ||
+        e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || covered() || npc?.open || f.transitioning ||
+        e.composedPath().some(el=>el instanceof HTMLElement &&
+          (el.isContentEditable || el.matches("input,textarea,select,[role=textbox]")))) return;
+    const key=e.key.toUpperCase();
+    const role=(Object.keys(gameKeys) as (keyof typeof gameKeys)[]).find(id=>gameKey(id)===key);
+    const slot=/^[1-9]$/.test(key) ? Number(key)-1 : -1;
+    if(role ? !live(role) : !(slot>=0 && live("toolbar") && allowed() && bag[slot]))return;
+    const controls=c.view();
+    if(controls.keys.menu===e.key || controls.keys.chat===e.key ||
+       (slot>=0 && controls.keys.hotbar && controls.presence==="full"))return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if(role)open(role);
+    else select(bag[slot]);
+  }
   function setWorld(on: boolean) {
     if (attached === on) return;
-    if (on) register();
+    if (on) {
+      register();
+      window.addEventListener("keydown",shortcuts,true);
+    } else window.removeEventListener("keydown",shortcuts,true);
     attached = on;
     c.worldMenu(
       f.published
@@ -688,13 +711,18 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
     }
     const projection = preview && editor ? editor.view : view;
     const buttons: GameButton[] = [];
-    if (!f.inXR)
-      for (const p of layout.pieces) {
-        if (p.value || !displayed(p, projection)) continue;
-        if (!preview && p.id === "toolbar" && bag.length && allowed()) {
-          for (const item of bag.slice(0, 12)) buttons.push({ ...item, press: () => select(item) });
-        } else buttons.push({ id: p.id, label: p.label, press: () => (preview ? editor?.select(p.id) : open(p.id)) });
+    const compact = !f.inXR && (innerWidth<900 || innerHeight<500);
+    for (const p of layout.pieces) {
+      if (p.value || !displayed(p, projection)) continue;
+      if (!preview && !f.inXR && p.id==="toolbar" && bag.length && allowed()) {
+        const count=compact?1:3;
+        for (const [i,item] of bag.slice(0,count).entries())
+          buttons.push({...item,key:gameKey("toolbar",i),press:()=>select(item)});
+        if(bag.length<=count)continue;
       }
+      buttons.push({id:p.id,label:p.label,key:preview?"":gameKey(p.id),
+        press:()=>preview ? editor?.select(p.id) : open(p.id)});
+    }
     hud.update(projection, buttons, f.inXR, kit.gameArm?.(), c.theme.scale);
   };
 }

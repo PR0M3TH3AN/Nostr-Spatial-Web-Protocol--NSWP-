@@ -219,3 +219,30 @@ it("reduces only the rendered indices, keeping seams, paint, support and source 
   terrainDetail(g, far);
   expect(g.drawRange.start).toBe(0);
 });
+
+it("keeps trunk collision independent of detail and lets players exit a newly painted trunk", () => {
+  const batch=new Planting(new T.Group(),new Wind());
+  batch.apply([{kind:"pine",x:0,z:0},{kind:"fern",x:3000,z:0}],()=>4000,original,()=>true);
+  expect(batch.clear(.3,4,0,1.6)).toBe(false);
+  expect(batch.clear(.3,4,0,1.6,{x:.1,z:0})).toBe(true);
+  expect(batch.clear(0,7,0,1.6)).toBe(true);
+  expect(batch.clear(0,1,0,1.6)).toBe(true);
+  expect(batch.clear(3,4,0,1.6)).toBe(true);
+  batch.lowPoly=true;
+  expect(batch.clear(0,4,0,1.6)).toBe(false);
+  batch.apply([],undefined,original,()=>true);
+  expect(batch.clear(0,4,0,1.6)).toBe(true);
+});
+it("pairs both tree tiers for a short dissolve and releases the old tier even at rest",()=>{
+  const b=new Planting(new T.Group(),new Wind());
+  b.apply([{kind:"oak",x:0,z:0,form:{style:3,fixed:1}}],()=>0,original,()=>true);
+  const view=(z:number,dt:number)=>b.viewer(0,z,false,1.6,undefined,dt);
+  const fades=()=>[...b.batches.values()].filter(m=>m.visible).map(m=>m.geometry.getAttribute("forgeFade").getX(0));
+  view(11,.01);
+  view(14,.01);
+  view(16,.01);
+  expect(fades()).toHaveLength(2);
+  expect(fades()[0]).toBe(-fades()[1]);
+  view(16,.35);
+  expect(fades()).toEqual([0]);
+});

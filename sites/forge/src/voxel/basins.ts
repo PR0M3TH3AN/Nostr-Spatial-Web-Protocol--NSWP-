@@ -16,10 +16,21 @@ const size = 257,
   empty = 32767;
 type Plan = { cut: Int16Array; fill?: Int16Array };
 const cache = new WeakMap<Recipe, Plan | null>();
-export const apron = (m: Mark) => (m.natural ? Math.min(2750, Math.max(500, m.radius * 0.48)) : 0);
-// Both the raster and mesh use the same ledge, broken up across the flow.
-export function lip(t: number, side: number, natural?: boolean) {
-  return t > (natural ? 0.55 + 0.095 * Math.sin(side * 0.0033) + 0.066 * Math.sin(side * 0.0091) : 0.55);
+// Earlier worlds predate filled banks. Preserve their flat cuts, but
+// steep channels also need support where they cross above the ground.
+const supported = (m:Mark) => m.natural || (m.kind==="river" && m.points.some(([x,z,y],i)=>{
+  if(!i)return false;
+  const [a,b,h]=m.points[i-1];
+  return drop(h-y,Math.hypot(x-a,z-b));
+}));
+export const apron = (m: Mark) => (supported(m) ? Math.min(2750, Math.max(500, m.radius * 0.48)) : 0);
+// The visible stream, underwater test and cut bed share the same descent.
+// Ease in and out of a cascade. A longer run makes a chute, not a vertical
+// wall. Vary its middle across the channel without moving the endpoints.
+export function cascade(t: number, side: number) {
+  const offset = .044 * Math.sin(side * .0033) + .018 * Math.sin(side * .0091);
+  const u = t + 4 * t * (1 - t) * offset;
+  return u * (.36 + .64 * u * (3 - 2 * u));
 }
 
 // A channel is an implicit subtraction from terrain. Compute its target
@@ -33,7 +44,7 @@ export function basin(r: Recipe) {
     return null;
   }
   const bed = new Int16Array(size * size).fill(empty);
-  const fill = marks.some((m) => m.natural) ? new Int16Array(bed.length).fill(empty) : undefined;
+  const fill = marks.some(supported) ? new Int16Array(bed.length).fill(empty) : undefined;
   // Reuse the scratch maps across strokes. Clear only touched samples.
   const wet = fill ? new Uint8Array(bed.length) : null;
   const closest = fill ? new Float64Array(bed.length).fill(Infinity) : null;
@@ -42,7 +53,7 @@ export function basin(r: Recipe) {
   const touched = new Uint32Array(localCut.length);
   const at = (mm: number) => Math.min(size - 1, Math.max(0, Math.floor((mm + 32000) / cell)));
   for (const m of marks) {
-    const radius = m.radius + apron(m),
+    const shoulder = apron(m), radius = m.radius + shoulder,
       depth = m.depth ?? 350;
     let count = 0;
     for (let i = m.points.length > 1 ? 1 : 0; i < m.points.length; i++) {
@@ -63,13 +74,13 @@ export function basin(r: Recipe) {
           if (distance >= radius) continue;
           const d = distance / m.radius,
             id = j * size + k;
-          if (m.natural && closest && closest[id] <= distance) continue;
+          if (shoulder && closest && closest[id] <= distance) continue;
           const fall = drop(h - w, Math.sqrt(len2));
-          const level = fall ? (lip(t, (px * dz - pz * dx) / Math.sqrt(len2), m.natural) ? w : h) : h + t * (w - h);
+          const level = h + (w - h) * (fall ? cascade(t, (px * dz - pz * dx) / Math.sqrt(len2)) : t);
           // A raised lip of uncut soil hides the perimeter of the level sheet.
           const bank = Math.min(1, Math.max(0, (d - 0.32) / 0.68));
           // Vary the shelf, leaving an unbroken rim above the still water.
-          const uBank = m.natural
+          const uBank = shoulder
             ? Math.max(
                 0,
                 Math.min(
@@ -79,12 +90,12 @@ export function basin(r: Recipe) {
                 ),
               )
             : bank;
-          const y = Math.round(level - depth + (depth + 180) * (m.natural ? uBank * uBank * (3 - 2 * uBank) : bank * bank));
-          if (m.natural && closest && fill) {
+          const y = Math.round(level - depth + (depth + 180) * (shoulder ? uBank * uBank * (3 - 2 * uBank) : bank * bank));
+          if (shoulder && closest && fill) {
             // A minimum bed under the wet footprint and a sloping shoulder.
             // At a bend the nearest segment owns the bank, not its end cap.
             const outside = Math.max(0, distance - m.radius);
-            const rim = Math.min(1, outside / apron(m));
+            const rim = Math.min(1, outside / shoulder);
             const floor = Math.round(y - Math.max(0, rim - 0.16) ** 3 * 55000);
             const ceiling = Math.round(y + rim ** 3 * 36000);
             if (closest[id] === Infinity) touched[count++] = id;
@@ -107,6 +118,8 @@ export function basin(r: Recipe) {
         closest[i] = Infinity;
         // A shoulder can support a neighbouring channel, never displace its bed.
         if (!inside && (wet[i] || (fill[i] !== empty && localFill[i] <= fill[i]))) continue;
+        // Preserve the deeper bed under a legacy pool at the river mouth.
+        if (!m.natural && wet[i] && bed[i]<localCut[i]) continue;
         if (inside) wet[i] = 1;
         bed[i] = localCut[i];
         fill[i] = localFill[i];

@@ -171,9 +171,9 @@ export class Forge {
     if(this.playing && !this.mechanics.following && this.displays.signals.active(channel)!==on)this.displays.signals.send(channel,on,"timeline");
   };
   private fxSignal=(channel:number)=>this.displays.signals.active(channel);
-  updateDetail(head: {x:number;y:number;z:number}) {
+  updateDetail(head: {x:number;y:number;z:number},dt=0) {
     const eye=this.group.worldToLocal(this.localEye.set(head.x,head.y,head.z));
-    this.blockout.planting.viewer(head.x,head.z,this.view.active,head.y,eye);
+    this.blockout.planting.viewer(head.x,head.z,this.view.active,head.y,eye,dt);
     this.blockout.water.coast.viewer(eye);
     this.objects.viewer(eye);
     this.blockout.viewer(eye);
@@ -1352,7 +1352,7 @@ export class Forge {
     const r = this.recipe();
     const ground = this.groundBelow(r, x, z, this.groundOffset + STEP_UP, this.groundOffset + SLAB_STEP);
     return (
-      ground !== null && this.fx.clear(x,ground,z,this.lastHead?.y??1.6) && this.volumes.clear(x,ground,z,this.lastHead?.y??1.6) && this.displays.clear(x,ground,z,this.lastHead?.y??1.6) && this.blockout.clear(x, ground, z, this.lastHead?.y ?? 1.6) && this.eyeClear(r, x, ground + (this.lastHead?.y ?? 1.6), z)
+      ground !== null && this.blockout.planting.clear(x,ground,z,this.lastHead?.y??1.6,this.lastHead) && this.fx.clear(x,ground,z,this.lastHead?.y??1.6) && this.volumes.clear(x,ground,z,this.lastHead?.y??1.6) && this.displays.clear(x,ground,z,this.lastHead?.y??1.6) && this.blockout.clear(x, ground, z, this.lastHead?.y ?? 1.6) && this.eyeClear(r, x, ground + (this.lastHead?.y ?? 1.6), z)
     );
   }
 

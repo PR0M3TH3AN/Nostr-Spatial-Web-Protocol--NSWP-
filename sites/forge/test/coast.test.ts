@@ -182,3 +182,24 @@ it("reuses one weather batch and suppresses it under cover, in overview and with
   expect(update()).toBe(true);
   expect(scene.children.length).toBe(1);
 });
+
+it("grades a steep reach into the shared bed and shares corners down the sloping cascade",()=>{
+  const m:Mark={...river,points:[[-1000,0,6000],[1000,0,3500]]};
+  const l=new Landscape(),recipe=crossed([m]);
+  l.compile(recipe.studio!,[],()=>true);
+  const ys=Array.from({length:8},(_,i)=>l.level(-875+i*250,0));
+  expect(new Set(ys).size).toBe(8);
+  expect(fieldReader(recipe).top(0,0)).toBe(4400);
+  const legacy={...m};
+  delete legacy.natural;
+  expect(fieldReader(crossed([legacy])).top(0,0)).toBe(4400);
+  const g=waterGeometry(l),p=g.getAttribute("position"), samples=new Map<number,number>();
+  for(let i=0;i<p.count;i++){
+    if(p.getZ(i)!==0 || Math.abs(p.getX(i))>.75)continue;
+    const x=p.getX(i);
+    if(samples.has(x))expect(p.getY(i)).toBeCloseTo(samples.get(x)!,4);
+    samples.set(x,p.getY(i));
+  }
+  expect(samples.size).toBe(7);
+  g.dispose();
+});

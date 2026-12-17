@@ -4,6 +4,9 @@ Track the editor, world generator and player together. A passing desktop test is
 
 | Request | Acceptance check |
 | --- | --- |
+| Woodland Dive | Descend the spring while looking back at Mira and the return gate. Check the talk target, voice and crossing from both heights. Walk into trunks and through leaves, then back up slowly. Watch for shimmer in either eye during the 320 ms tree fade. Up to four trees overlap at once. Teleports and overview changes can switch immediately. |
+| Waterfall | Watch the banks and mouth up close, including after a long wait. Look for stretched foam, dry gaps or a floating lip. Compare a level lake and a steep river. |
+| Game HUD | Tap every page in both phone orientations. Use the desktop page keys and select an allowed item twice to equip and stow it. Repeat on the headset through Game. Check refused items, typing, and the arch. |
 | Editor hands | Arrive with a held item, change tools, open the arch, Explore, then edit again. No item or item input in Edit. Explore obeys both door and level. |
 | Studio grips | Enable handheld placement, try both controllers, roll a wrist, switch hands and return to the stand. Confirm the handle stays in the palm, the lamp remains upright and no preview or item actions follow you into the editor. Reopen a private draft on desktop and check the grip before publication. |
 | Shape and paint | Fresh erosion changes height alone. Optional paint exposes rock. Old strokes retain their appearance. Material painting, slope, soil, edge breakup and layering have separate controls. |

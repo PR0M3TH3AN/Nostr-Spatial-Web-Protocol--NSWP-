@@ -1,6 +1,19 @@
-import { actionKeys, faceKeys, slots, readInputs, choices, defaults, USER_ACTION, type Inputs, type ActionBinding } from "./input-map.js";
+import { gameHelp, gameWristHelp, actionKeys, faceKeys, slots, readInputs, choices, defaults, USER_ACTION, type Inputs, type ActionBinding } from "./input-map.js";
 import type { Forge } from "./forge.js";
 import type { UiAction } from "nswp-sdk/ui";
+
+function controlHints(f: Forge, prefix: string, section: string, hidden: () => boolean): UiAction[] {
+  const pages = () => gameHelp(f.blockout.state.game?.pieces);
+  const rows: UiAction[] = [0, 2, 4].map(i => ({
+    id: prefix + "pages-" + i, section, kind: "line",
+    hidden: () => hidden() || pages().length <= i,
+    label: () => pages().slice(i, i + 2).join(" · "),
+    act() {},
+  }));
+  rows.push({id: prefix + "wrist", section, hidden: () => hidden() || !pages().length,
+    kind: "line", label: gameWristHelp, act() {}});
+  return rows;
+}
 
 // These are projections of the same world setting. A reusable HUD skin
 // must never silently remap the player's controls.
@@ -92,6 +105,7 @@ export function inputRows(f: Forge, hud: boolean, hidden: () => boolean): UiActi
       },
     });
   }
+  rows.push(...controlHints(f, prefix, section, hidden));
   rows.unshift({
     id: prefix + "source",
     section,
@@ -122,6 +136,7 @@ export function deviceInputRows(f: Forge, visitor: boolean, refresh: () => void)
       },
     },
   ];
+  rows.push(...controlHints(f, id, section, () => !open));
   for (const key of ["desktop", "vr", "touch", "placement"] as const) {
     const name = { desktop: "Desktop", vr: "VR", touch: "Touch", placement: "Prompt" }[key];
     for (const value of choices[key]) {

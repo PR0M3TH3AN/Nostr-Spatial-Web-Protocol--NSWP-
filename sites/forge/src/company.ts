@@ -64,7 +64,7 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
           h !== null &&
             h >= 3.8 &&
             h <= 4.49 &&
-            dry(x, z, h) &&
+            dry(x, z, h) && f.blockout.planting.clear(x,h,z,1.6) &&
             f.volumes.clear(x, h, z, 1.6) &&
             f.blockout.clear(x, h, z, 1.6),
         );
@@ -79,10 +79,10 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
     const figure = createDocent("forge-" + role, { designation: { emoji: role === "guide" ? "👋" : "⭐", title: role } });
     const body = new Group();
     figure.group.visible = false;
-    kit.scene.add(figure.group);
+    f.group.add(figure.group);
     const target = new Mesh(new BoxGeometry(0.62, 1.8, 0.55), new MeshBasicMaterial());
     target.visible = false;
-    kit.scene.add(target);
+    f.group.add(target);
     const v = {
       figure,
       body,
@@ -106,7 +106,7 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
     let z = role === "guide" ? 0 : 3;
     if (!dry(x, z, floor(x, z) ?? -Infinity)) z = 3.65;
     const base = floor(x, z);
-    if (base === null || !dry(x, z, base) || !f.volumes.clear(x, base, z, 1.6) || !f.blockout.clear(x, base, z, 1.6)) {
+    if (base === null || !dry(x, z, base) || !f.blockout.planting.clear(x,base,z,1.6) || !f.volumes.clear(x, base, z, 1.6) || !f.blockout.clear(x, base, z, 1.6)) {
       c.say("No space for a guide here.");
       return;
     }
@@ -253,8 +253,8 @@ export function company(kit: WorldKit, f: Forge, door: Door) {
         const { x, z } = v.body.position;
         if (!guide) kit.note("forge-follower", [x, z]);
         v.feet = floor(x, z) ?? v.feet;
-        v.target.position.set(x, v.feet + 0.9 - f.groundOffset, z);
-        v.figure.head.position.set(x, v.feet + 1.6 - f.groundOffset, z);
+        v.target.position.set(x, v.feet + 0.9, z);
+        v.figure.head.position.set(x, v.feet + 1.6, z);
         v.figure.head.rotation.y = guide ? Math.atan2(x - kit.head.x, z - kit.head.z) : v.body.rotation.y + Math.PI;
         v.figure.step(seconds, d > 7 ? 1 : 0);
         v.figure.tick(time);

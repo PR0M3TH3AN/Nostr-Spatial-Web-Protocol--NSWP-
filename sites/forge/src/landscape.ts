@@ -1,6 +1,6 @@
 // One bounded plan for water, hand-painted ground and generated planting.
 // Work in recipe space, irrespective of the visitor's scale or origin.
-import { drop,lip } from "./voxel/basins.js";
+import { drop,cascade } from "./voxel/basins.js";
 import { MAX_TREES, MAX_GRASS, type ForestMix, type Studio, type Plant, type Mark } from "./voxel/studio.js";
 export const N = 256,
   CELL = 64000 / N,
@@ -74,11 +74,11 @@ export class Landscape {
           if (!this.best[a]) this.touched[count++] = a;
           this.best[a] = d2 + 1;
           if (water) {
-            // Hold the lip of a fall up to the ledge, then drop in one cell.
+            // Match the sculpted bed, including the curved lip and runout.
             const fall = kind === "river" && drop(h - w, Math.sqrt(len2));
-            this.bank[a] = m.natural?Math.round(255*clamp(Math.sqrt(d2)/r)):0;
+            this.bank[a] = m.natural || kind === "river" || kind === "pond" ?Math.round(255*clamp(Math.sqrt(d2)/r)):0;
             this.grade[a] = kind === "river" ? Math.round(255 * clamp((h - w) / Math.sqrt(len2))) : 0;
-            this.levels[a] = kind === "drain" ? DRY : Math.round(h + (w - h) * (fall ? Number(lip(t,(px*dz-pz*dx)/Math.sqrt(len2),m.natural)) : t));
+            this.levels[a] = kind === "drain" ? DRY : Math.round(h + (w - h) * (fall ? cascade(t,(px*dz-pz*dx)/Math.sqrt(len2)) : t));
             this.rgba[q + 3] = kind === "drain" ? 1 : 0;
             const speed = kind === "river" ? 100 / Math.sqrt(len2) : 0;
             this.flow[2 * a] = Math.round(dx * speed);

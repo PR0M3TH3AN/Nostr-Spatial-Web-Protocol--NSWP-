@@ -387,7 +387,7 @@ export class Displays {
       b.type = "button";
       b.id = "forge-use";
       b.style.cssText =
-        "position:fixed;z-index:9;bottom:max(24%,min(35vh,152px));left:50%;transform:translateX(-50%);padding:10px 16px;max-width:86vw;border-radius:8px;border:1px solid #ffde96;background:#151917ed;color:#fff0cf;font:600 15px system-ui;box-shadow:0 3px 16px #0005;cursor:pointer";
+        "position:fixed;z-index:9;bottom:min(36vh,clamp(192px,26vh,215px));width:max-content;left:50%;transform:translateX(-50%);padding:10px 16px;max-width:86vw;border-radius:8px;border:1px solid #ffde96;background:#151917ed;color:#fff0cf;font:600 15px system-ui;box-shadow:0 3px 16px #0005;cursor:pointer";
       b.style.touchAction = "none";
       b.onpointerdown = (e) => {
         e.stopPropagation();

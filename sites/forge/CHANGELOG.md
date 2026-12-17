@@ -2,6 +2,9 @@
 
 ## Next
 
+- **Woodland Dive.** The return door, Mira and her interaction area stay rooted when you descend the bank. Walk through foliage, around solid trunks and past fading tree detail. Steep channels shape their bed and blend whitewater into the pond.
+- **Game controls.** [HUD shortcuts](../../docs/forge-game-hud.md) follow the world's page titles. The item bar fits small screens, leaves the Bag closed on selection and keeps its permission checks. Raise your wrist for Game guidance in VR.
+
 - **Studio selections and grips.** [Move several elements](kits.md#move-and-combine-selections) in a single edit, weld vertices at their center or the last point, and use both hands to move, turn and resize one part. A continuous gesture takes one undo step.
 
 - **Studio mesh editing.** Pick faces, edges or vertices on a box or plane. Drag with a mouse or trigger, step along an axis, extrude, inset, bevel a cap, cut a loop, flip a normal or remove a face. [Mesh controls](kits.md#shape-a-mesh) share the same recipe across drafts, co-op placements and exports.

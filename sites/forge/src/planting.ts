@@ -217,6 +217,10 @@ interface Instance {
   size: number;
   distance: number;
   detail: Detail;
+  trunk: number;
+  top: number;
+  previous?: Detail;
+  since: number;
 }
 export class Planting {
   readonly batches = new Map<string, T.InstancedMesh>();
@@ -232,9 +236,40 @@ export class Planting {
   private last = new T.Vector3(Infinity, 0, 0);
 
   private scale = new T.Vector3();
-  // A nearby crown must never fill both eyes when walking through a
-  // non-colliding tree. Narrow it around the trunk as the visitor approaches.
-  private eye = { value: new T.Vector2(100, 100) };
+  // Only trunks block artificial movement. Never move the camera to
+  // compensate for physical head motion, foliage, or a change of detail.
+  private trunks: Instance[] = [];
+  clear(x:number,feet:number,z:number,height:number,from?:{x:number;z:number}|null) {
+    for (const p of this.trunks) {
+      const m=p.matrix.elements;
+      if (feet >= p.top || feet+height <= m[13]) continue;
+      const dx=x-m[12], dz=z-m[14], d=dx*dx+dz*dz;
+      if (d >= (p.trunk+.23)**2) continue;
+      // A tree painted over a player must allow them to step out.
+      if (from && (from.x-m[12])*dx+(from.z-m[14])*dz >= 0 &&
+          (from.x-m[12])**2+(from.z-m[14])**2 < d) continue;
+      return false;
+    }
+    return true;
+  }
+  private fadeClock = {value:1};
+  private fading = new Set<Instance>();
+  private change(p:Instance,next:Detail,blend:boolean) {
+    if(p.detail===next)return;
+    // Limit overlap to four extra trees. Snap on teleports, table changes,
+    // bulk rebuilds and explicit quality switches.
+    if (blend && p.trunk && (this.fading.size<4 || this.fading.has(p))) {
+      const now=this.fadeClock.value;
+      p.since=p.previous===next ? now-Math.max(0,.32-(now-p.since)) : now;
+      p.previous=p.detail;
+      this.fading.add(p);
+    } else {
+      this.fading.delete(p);
+      p.previous=undefined;
+    }
+    p.detail=next;
+    this.changedKeys.add(p.key);
+  }
   private viewed = false;
   private simple = false;
   get lowPoly() { return this.simple; }
@@ -244,18 +279,29 @@ export class Planting {
     if (this.lifted.size) this.last.x = Infinity;
     else if (this.selectDetail()) this.draw(true);
   }
-  viewer(x: number, z: number, overview: boolean, y = 1.6, local?: T.Vector3) {
-    this.eye.value.set(overview ? 100 : x, overview ? 100 : z);
+  viewer(x: number, z: number, overview: boolean, y = 1.6, local?: T.Vector3,dt=0) {
+    this.fadeClock.value+=dt;
     if (!this.instances.length) return;
     // Both eyes use the same local head position. This also accounts for the
     // model's orientation and scale when grabbing the table or zooming in.
     if (local) this.head.copy(local);
     else this.group.worldToLocal(this.head.set(x, y, z));
-    if (this.lifted.size || (this.viewed && this.head.distanceToSquared(this.last) < 0.04)) return;
-    this.viewed = true;
-    if (this.selectDetail()) this.draw(true);
+    if (this.lifted.size) return;
+    const movement=this.head.distanceToSquared(this.last);
+    if(this.viewed && movement<.04 && !this.fading.size)return;
+    const moved=!this.viewed || movement>=.04;
+    if(this.selectDetail(!overview && dt>0 && movement<25 && this.viewed, moved))this.draw(true);
+    this.viewed=true;
   }
-  private selectDetail() {
+  private selectDetail(blend=false,moved=true) {
+    this.changedKeys.clear();
+    for(const p of this.fading){
+      if(blend && this.fadeClock.value-p.since<.32) continue;
+      this.fading.delete(p);
+      p.previous=undefined;
+      this.changedKeys.add(p.key);
+    }
+    if(!moved)return this.changedKeys.size>0;
     this.last.copy(this.head);
     for (const p of this.oaks) {
       const m = p.matrix.elements;
@@ -264,7 +310,6 @@ export class Planting {
       p.distance = (range / p.size) * (p.detail === 2 ? 0.86 : p.detail === 1 ? 0.94 : 1);
     }
     this.oaks.sort((a, b) => a.distance - b.distance);
-    this.changedKeys.clear();
     for (const p of this.instances) {
       if (p.form?.style) continue;
       const low = p.kind === "fern" || p.kind === "grass";
@@ -273,18 +318,12 @@ export class Planting {
       const dy = m[13] + (low ? .18 : 2.4) * p.size - this.head.y;
       const next = this.simple && !low ? 0 : this.viewed ? detailAt(dx*dx + dy*dy + dz*dz, p.detail,
         (low ? 5 : 14) * p.size, (low ? 13 : 32) * p.size) : 2;
-      if (next !== p.detail) {
-        p.detail = next;
-        this.changedKeys.add(p.key);
-      }
+      this.change(p,next,blend);
     }
     for (let rank = 0; rank < this.oaks.length; rank++) {
       const p = this.oaks[rank];
       const d = this.simple ? 0 : rank < 5 && p.distance < 13 ? 2 : rank < 24 && p.distance < 25 ? 1 : 0;
-      if (p.detail !== d) {
-        p.detail = d;
-        this.changedKeys.add(p.key);
-      }
+      this.change(p,d,blend);
     }
     return this.changedKeys.size > 0;
   }
@@ -342,16 +381,14 @@ export class Planting {
   }
   constructor(private group: T.Group,wind:Wind) {
     this.material.onBeforeCompile=shader=>{
-      shader.uniforms.forgePlantEye=this.eye;
+      shader.uniforms.forgeFadeClock=this.fadeClock;
       shader.uniforms.forgeWind=wind.vector;
       shader.uniforms.forgeWindClock=wind.clock;
-      shader.vertexShader=windGLSL+"attribute vec2 forgeFlex; uniform vec2 forgePlantEye;\n"+shader.vertexShader.replace(
+      shader.vertexShader=windGLSL+"attribute vec2 forgeFlex; attribute float forgeFade; uniform float forgeFadeClock; varying float vForgeFade;\n"+shader.vertexShader.replace(
         "#include <begin_vertex>",`#include <begin_vertex>
         if(instanceMatrix[3].y < -999.){gl_Position=vec4(2.,2.,2.,1.);return;}
-        float clearance=length(forgePlantEye-instanceMatrix[3].xz);
+        vForgeFade=forgeFade==0.?0.:sign(forgeFade)*clamp(1.-(forgeFadeClock-abs(forgeFade))/.32,.00001,1.);
         float radius=length(instanceMatrix[0].xyz);
-        float thin=smoothstep(.14,.42+radius*1.46,clearance);
-        transformed.xz*=mix(.05,1.,max(thin,step(.99,forgeFlex.y)));
         if(forgeWind.z>0. && forgeFlex.x>0.){
           vec2 root=instanceMatrix[3].xz;
           float power=forgeWindAt(root);
@@ -363,6 +400,13 @@ export class Planting {
           transformed.xz+=vec2(dot(instanceMatrix[0].xz,bend),dot(instanceMatrix[2].xz,bend))/radius;
         }
         `);
+      // Complementary coverage, opaque depth writes and no sorted alpha pass.
+      shader.fragmentShader="varying float vForgeFade;\n"+shader.fragmentShader.replace(
+        "#include <clipping_planes_fragment>",`#include <clipping_planes_fragment>
+        if(vForgeFade!=0.){
+          float threshold=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+          if(vForgeFade>0. ? threshold<vForgeFade : threshold>=-vForgeFade) discard;
+        }`);
     };
   }
   apply(
@@ -372,7 +416,8 @@ export class Planting {
     clear: (x: number, y: number, z: number, head: number) => boolean,
   ) {
     this.restore();
-    this.instances.length = this.oaks.length = 0;
+    this.fading.clear();
+    this.instances.length = this.oaks.length = this.trunks.length = 0;
     this.activeKeys.clear();
     for (const p of plants ?? []) {
       const x = p.x / 1000,
@@ -398,6 +443,7 @@ export class Planting {
         matrix: new T.Matrix4(),
         tint: new T.Color(),
         size: 1,
+        trunk:0, top:0, since:0,
         distance: 0,
         detail: 0,
       });
@@ -412,6 +458,10 @@ export class Planting {
       instance.form = form;
       instance.key = key;
       instance.size = (size * Math.max(form?.height ?? 100, form?.spread ?? 100)) / 100;
+      instance.previous=undefined;
+      instance.trunk=grass?0:(detailed?.25:.16)*size*(form?.spread??100)/100;
+      instance.top=y+2.35*size*(form?.height??100)/100;
+      if(!grass)this.trunks.push(instance);
       this.instances.push(instance);
       if (detailed) this.oaks.push(instance);
     }
@@ -438,25 +488,34 @@ export class Planting {
     }
     for (const p of this.instances) {
       if (partial && !this.changedKeys.has(p.key)) continue;
-      const style = p.form?.style;
-      const key = style || p.detail !== 2 ? p.key + "@" + p.detail : p.key;
-      let mesh = this.batches.get(key);
-      if (!mesh) {
-        const grass = p.kind === "grass" || p.kind === "fern";
-        const material = style && style > 1 ? this.oakMaterial(style === 3 && p.detail > 0) : this.material;
-        mesh = new T.InstancedMesh(template(p.kind, p.form, p.detail), material, grass ? MAX_GRASS : MAX_TREES);
-        mesh.castShadow = !grass;
-        mesh.receiveShadow = true;
-        mesh.name = "forge-" + p.kind;
-        mesh.userData.formKey = p.key;
-        mesh.userData.detail = p.detail;
-        mesh.count = 0;
-        this.group.add(mesh);
-        this.batches.set(key, mesh);
-      }
-      mesh.setMatrixAt(mesh.count, p.matrix);
-      mesh.setColorAt(mesh.count++, p.tint);
+      this.submit(p,p.detail,p.previous===undefined?0:p.since);
+      if(p.previous!==undefined)this.submit(p,p.previous,-p.since);
     }
+    this.flush(partial);
+  }
+  private submit(p:Instance,detail:Detail,fade:number){
+    const style = p.form?.style;
+    const key = style || detail !== 2 ? p.key + "@" + detail : p.key;
+    let mesh = this.batches.get(key);
+    if (!mesh) {
+      const grass = p.kind === "grass" || p.kind === "fern";
+      const material = style && style > 1 ? this.oakMaterial(style === 3 && detail > 0) : this.material;
+      mesh = new T.InstancedMesh(template(p.kind, p.form, detail), material, grass ? MAX_GRASS : MAX_TREES);
+      mesh.geometry.setAttribute("forgeFade",new T.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count),1));
+      mesh.castShadow = !grass;
+      mesh.receiveShadow = true;
+      mesh.name = "forge-" + p.kind;
+      mesh.userData.formKey = p.key;
+      mesh.userData.detail = detail;
+      mesh.count = 0;
+      this.group.add(mesh);
+      this.batches.set(key, mesh);
+    }
+    mesh.geometry.getAttribute("forgeFade").setX(mesh.count,fade);
+    mesh.setMatrixAt(mesh.count, p.matrix);
+    mesh.setColorAt(mesh.count++, p.tint);
+  }
+  private flush(partial:boolean) {
     for (const [key, mesh] of this.batches) {
       if (partial && !this.changedKeys.has(mesh.userData.formKey)) continue;
       mesh.visible = mesh.count > 0;
@@ -469,7 +528,7 @@ export class Planting {
         }
         continue;
       }
-      for (const attr of [mesh.instanceMatrix, mesh.instanceColor!]) {
+      for (const attr of [mesh.instanceMatrix, mesh.instanceColor!,mesh.geometry.getAttribute("forgeFade") as T.InstancedBufferAttribute]) {
         attr.clearUpdateRanges();
         attr.addUpdateRange(0, mesh.count * attr.itemSize);
         attr.needsUpdate = true;

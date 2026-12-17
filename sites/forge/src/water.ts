@@ -35,6 +35,11 @@ export function waterGeometry(plan: Landscape, swell = false) {
   // Still water has a single height right out to the edge. Nearby channel
   // samples share corners along gradients. A drop gets its own vertical face.
   const moving = (i: number) => v[2 * i] !== 0 || v[2 * i + 1] !== 0;
+  // Retain vertical joins at unrelated crossings or genuine cliffs.
+  // Along a steep continuous channel share the same corner on both sheets.
+  const joined = (a:number,b:number) => Math.abs(h[a]-h[b])<=420 ||
+    (Math.abs(h[a]-h[b])<=1650 && (grade[a]===255 || grade[b]===255) &&
+      v[2*a]*v[2*b]+v[2*a+1]*v[2*b+1]>4000);
   function corner(x: number, z: number, i: number) {
     if (!moving(i)) return h[i] / 1000;
     let sum = 0,
@@ -42,7 +47,7 @@ export function waterGeometry(plan: Landscape, swell = false) {
     for (let j = Math.max(0, z - 1); j <= Math.min(N - 1, z); j++)
       for (let k = Math.max(0, x - 1); k <= Math.min(N - 1, x); k++) {
         const a = k + j * N;
-        if (h[a] === DRY || Math.abs(h[i] - h[a]) > 420) continue;
+        if (h[a] === DRY || !joined(i,a)) continue;
         if (!moving(a)) return h[a] / 1000;
         sum += h[a];
         n++;
@@ -51,19 +56,29 @@ export function waterGeometry(plan: Landscape, swell = false) {
   }
   function emit(i: number, wall: boolean) {
     const k = positions.length / 3 - 4;
-    for (let n = 0; n < 4; n++)
-      currents.push(v[i * 2] / 100, v[i * 2 + 1] / 100, wall ? 1 : (grade[i] / 255) * 0.94, wall ? 1 : 0);
     // Resolve the profile at the shared corner, including waterfall lips.
     for (let n = k; n < k + 4; n++) {
       const x = (positions[3 * n]! + 32) * 4,
         z = (positions[3 * n + 2]! + 32) * 4;
-      let channel = 1, edge=0;
+      let channel = 1, edge=0, slope=0, steep=0, samples=0, vx=0,vz=0;
       for (let j = Math.max(z - 1, 0); j <= Math.min(N - 1, z); j++)
         for (let l = Math.max(x - 1, 0); l <= Math.min(N - 1, x); l++) {
           const a = l + j * N;
           if (h[a] !== DRY && !moving(a)) channel = 0;
-          if(h[a]!==DRY)edge=Math.max(edge,plan.bank[a]);
+          if(h[a]===DRY)continue;
+          edge=Math.max(edge,plan.bank[a]);
+          if(!joined(i,a))continue;
+          samples++;
+          slope+=grade[a];
+          if(grade[a]===255)steep++;
+          vx+=v[2*a]; vz+=v[2*a+1];
         }
+      // Interpolate along the stream, even at bends. Keep a single
+      // continuous velocity and spray value on both sides of every seam.
+      // A closing wall can meet a different channel at its lower edge.
+      samples=Math.max(1,samples);
+      const spray=wall ? 1 : Math.max(0,2*steep/samples-1);
+      currents.push(vx/(100*samples),vz/(100*samples),wall?1:slope/(255*samples),spray);
       channels.push(channel); edges.push(edge/255);
     }
     indices.push(k, k + 1, k + 2, k, k + 2, k + 3);
@@ -108,7 +123,7 @@ export function waterGeometry(plan: Landscape, swell = false) {
         const p = x + j * N;
         for (let side = 0; side < 4; side++) {
           const b = side === 0 ? p - 1 : side === 1 ? p + 1 : side === 2 ? p - N : p + N;
-          if ((side === 0 && x === 0) || (side === 1 && x === N - 1) || b < 0 || b >= N * N || h[b] === DRY || h[p] - h[b] <= 420)
+          if ((side === 0 && x === 0) || (side === 1 && x === N - 1) || b < 0 || b >= N * N || h[b] === DRY || h[p] <= h[b] || joined(p,b))
             continue;
           if (!moving(p) && !moving(b)) continue;
           const l = x + Number(side === 1),
@@ -227,18 +242,30 @@ export class Water {
       uniform vec4 basin,stream,surface,sunlight;
       uniform vec2 froth;
       void main(){
-        bool wall=flow.w>.5;
+        float cascade=smoothstep(.0,.98,flow.w);
         float rush=smoothstep(.01,.86,flow.z);
-        float channelMix=step(.01,length(flow.xy));
-        vec4 wave=mix(basin,stream,channelMix);
-        float seconds=clockS*wave.z;
-        float speed=mix(.057,.59,rush);
-        vec2 uv=wall?vec2((p.x+p.z)*.74,p.y*.15+seconds*.83):p.xz*.8/wave.y-flow.xy*seconds*speed;
-        if(!wall)uv-=forgeDrift*wave.z*(1.-min(1.,length(flow.xy)));
-        vec4 a=texture2D(grain,uv+vec2(.023,.011)*seconds);
+        float channelMix=smoothstep(.0,.99,length(flow.xy));
+        // Keep both clocks uniform, even if an author sets very different
+        // wave speeds. Only the short transition at a river mouth needs both.
+        float seconds=clockS*basin.z;
+        float riverTime=clockS*stream.z;
+        // Advection never exceeds one short cycle. Blend two staggered
+        // phases so varying speed at a bend cannot stretch the UVs forever.
+        vec2 base=p.xz*.8/basin.y-forgeDrift*basin.z;
+        vec4 a=vec4(0.);
+        if(channelMix<1.)a=texture2D(grain,base+vec2(.023,.011)*seconds);
+        if(channelMix>0.){
+          vec2 origin=p.xz*.8/stream.y+vec2(.023,.011)*riverTime;
+          vec2 velocity=flow.xy*mix(.057,.59,rush);
+          float phase=fract(riverTime*.5);
+          vec2 uv=origin-velocity*(phase-.5)*2.;
+          vec2 other=origin-velocity*(fract(phase+.5)-.5)*2.;
+          vec4 current=mix(texture2D(grain,uv),texture2D(grain,other),abs(phase*2.-1.));
+          a=mix(a,current,channelMix);
+        }
         // Fade the fine chop as its wave pattern falls below a few pixels.
         // Keep depth, banks, reflections and the large current at every scale.
-        vec2 chop=uv.yx*1.72-vec2(.014,.026)*seconds;
+        vec2 chop=p.zx*1.376/mix(basin.y,stream.y,channelMix)-vec2(.014,.026)*seconds;
         vec2 chopDx=dFdx(chop),chopDy=dFdy(chop);
         float fine=1.-smoothstep(.045,.28,length(abs(chopDx)+abs(chopDy)));
         vec4 b=vec4(.5);
@@ -268,7 +295,7 @@ export class Water {
           spec=pow(sun,mix(220.,12.,surface.y))*surface.z*sunlight.w;
           daylight=clamp((sunlight.y+.17)*3.,0.,1.);
         }
-        float mirror=wall||submerged?0.:min(1.,surface.w*(.27+1.86*rim)*(1.-.42*surface.y));
+        float mirror=submerged?0.:(1.-cascade)*min(1.,surface.w*(.27+1.86*rim)*(1.-.42*surface.y));
         vec3 light=mix(vec3(.06,.09,.18),mix(skyTint,vec3(1.),.76),daylight);
         vec3 c=mix(waterColor,depthColor,absorb)*light*(.83+.22*a.r+.12*b.g);
         c=mix(c,sky,mirror)+skyTint*spec;
@@ -277,20 +304,20 @@ export class Water {
         float streak=smoothstep(.31,.81,lace);
         float foam=rush*(.16+.61*streak+.2*crest);
         foam=max(foam,mix(froth.x,froth.y,channelMix)*smoothstep(.56,.85,lace)*(.45+.55*crest));
-        if(wall){
-          // Ragged, gravity-aligned filaments. Break up the sheet at the lip.
-          float jet=texture2D(grain,vec2((p.x+p.z)*1.31,p.y*.047+seconds*.31)).r;
-          foam=clamp(.02+.72*jet+.31*streak+.24*crest,0.,1.);
-          absorb=.3+.65*smoothstep(.24,.76,jet);
-        }else{
-          float dist=min(coast.y*7.97,depth*5.);
-          float front=dist/optics.z+.37*(lace-.5);
-          float breaker=.5+.5*sin(front*13.+seconds*2.3+lift*3.);
-          float surf=(1.-smoothstep(.0,1.,front))*(.36+.76*breaker);
-          float line=1.-smoothstep(.02,.18+optics.z*.045,dist);
-          float wash=optics.y*(surf+line*.67)*smoothstep(.22,.69,lace);
-          foam=max(foam,wash);
-          c+=light*wash*(.09+channelMix*.19);
+        float dist=min(coast.y*7.97,depth*5.);
+        float front=dist/optics.z+.37*(lace-.5);
+        float breaker=.5+.5*sin(front*13.+seconds*2.3+lift*3.);
+        float surf=(1.-smoothstep(.0,1.,front))*(.36+.76*breaker);
+        float line=1.-smoothstep(.02,.18+optics.z*.045,dist);
+        float wash=optics.y*(surf+line*.67)*smoothstep(.22,.69,lace);
+        foam=max(foam,wash);
+        c+=light*wash*(.09+channelMix*.19);
+        if(cascade>0.){
+          // Moving filaments across the slope. Blend the spray, never
+          // interpolate unrelated UV coordinates or flip whole triangles.
+          float jet=texture2D(grain,vec2((p.x+p.z*.19)*1.31,p.y*.082+riverTime*.41)).r;
+          foam=mix(foam,clamp(.15+.64*jet+.29*streak+.16*crest,0.,1.),cascade);
+          absorb=mix(absorb,.3+.65*smoothstep(.24,.76,jet),cascade);
         }
         foam=clamp(foam,0.,1.);
         c=mix(c,vec3(.91,.99,1.)*light,foam);
@@ -298,7 +325,7 @@ export class Water {
         // Blend over the actual opaque scene once, in each eye.
         float alpha=1.-(1.-absorb)*(1.-mirror)*(1.-foam)*(1.-min(.9,spec))*(.65+.3*optics.x);
         float fringe=bank+(a.r-.5)*.11;
-        float cover=1.-smoothstep(wall?.44:.72,wall?.73:.98,fringe);
+        float cover=1.-smoothstep(.78-.2*cascade,1.-.06*cascade,fringe);
         gl_FragColor=vec4(c,clamp(alpha,.06,.99)*cover);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

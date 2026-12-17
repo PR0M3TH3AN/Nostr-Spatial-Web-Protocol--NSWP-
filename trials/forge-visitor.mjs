@@ -85,7 +85,40 @@ async function profile(mode) {
       await game.getByText("Health").waitFor();
       await page.waitForTimeout(900);
       await page.screenshot({path: "/tmp/woodland-dive-" + mode + ".png"});
+      const size = page.viewportSize();
+      for (const viewport of [size, {width:320,height:568}, {width:844,height:390}]) {
+        await page.setViewportSize(viewport);
+        await page.waitForTimeout(220);
+        const navCheck = await game.evaluate(el => [...el.shadowRoot.querySelectorAll("button")].map(b => {
+          const r = b.getBoundingClientRect(), x = r.x+r.width/2, y = r.y+r.height/2;
+          return [b.dataset.id, r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight &&
+            document.elementFromPoint(x,y)===el && el.shadowRoot.elementFromPoint(x,y)===b];
+        }));
+        assert.ok(navCheck.length>=5 && navCheck.every(([,hit])=>hit),JSON.stringify([viewport,navCheck]));
+      }
+      await page.setViewportSize(size);
+      await page.waitForTimeout(220);
       if (mode === "desk") {
+        // A local tile exercises the same kit dispatch path as a signed
+        // item. The separate forge-play trial covers the actual blaster.
+        await page.evaluate(()=>{
+          window.__picked=0;
+          window.__nswpTest.controls.add({id:"bag-local-probe",section:"bag",mark:"bag",kind:"tile",
+            label:"Trail torch",on:()=>false,hidden:()=>window.__picked>=2,act:()=>{window.__picked++}});
+        });
+        const item=game.getByRole("button",{name:"Trail torch"});
+        await item.click();
+        await page.waitForFunction(()=>window.__picked===1);
+        assert.equal(await page.evaluate(()=>window.__nswpTest.hud.open),false);
+        const key=await item.getAttribute("aria-keyshortcuts");
+        assert.match(key,/^[1-9]$/);
+        await page.keyboard.press(key);
+        await page.waitForFunction(()=>window.__picked===2);
+        assert.equal(await page.evaluate(()=>window.__nswpTest.hud.open),false);
+        await page.keyboard.press("i");
+        await page.waitForFunction(()=>window.__nswpTest.hud.open && window.__nswpTest.controls.menuOf==="world");
+        await page.evaluate(()=>window.__nswpTest.hud.setOpen(false));
+        await game.getByText("Health").waitFor();
         await page.keyboard.press("Backquote");
         await page.waitForFunction(() => window.__nswpTest.hud.open && window.__nswpTest.controls.menuOf === "kit");
         await hud.locator('.sheet button[data-tab="view"]').waitFor({timeout:4000});
@@ -106,6 +139,28 @@ async function profile(mode) {
     assert.ok(await page.evaluate(() => window.__nswpTest.talks()[0]?.lines.includes("How do I refill?")));
     assert.equal(await page.evaluate(() => localStorage.getItem("forge:last")),null);
     console.log(mode, "Woodland Dive HUD and Chimera conversation", await page.evaluate(() => window.__nswpTest.state["forge-speech"]));
+    if(mode==="desk") {
+      const samples=await page.evaluate(async()=>{
+        const t=window.__nswpTest,f=window.__forge;
+        const ys=[];
+        for(const z of [4,3.4,2.5,1.5,0,-1,-2]) {
+          t.teleport(0,z);
+          for(let j=0;j<4;j++) {
+            await new Promise(requestAnimationFrame);
+            ys.push([f.offset(),...["nswp-main-door","forge-station-ranger","forge-station-figure"].map(n=>t.thing(n)?.world[1]+f.offset())]);
+          }
+        }
+        return ys;
+      });
+      const delta=i=>Math.max(...samples.map(p=>p[i]))-Math.min(...samples.map(p=>p[i]));
+      assert.ok(delta(0)>.25,"Walk down the bank "+delta(0));
+      for(let i=1;i<=3;i++)assert.ok(delta(i)<.002,"Moving anchor "+i+" "+delta(i));
+      console.log("Gate, Mira and interaction capsule stayed level across",delta(0),"m");
+      await page.evaluate(()=>window.__nswpTest.teleport(-0.65,-6.25));
+      await page.waitForTimeout(700);
+      await page.screenshot({path:"/tmp/woodland-cascade.png"});
+    }
+    if(process.argv.includes("--dive-only"))return;
     const landscapes = catalog.filter(row => row !== dive);
     for (const row of mode === "desk" ? landscapes : landscapes.slice(0, 1)) {
       await load("/" + row.slug);
@@ -185,7 +240,7 @@ async function profile(mode) {
   }
 }
 try {
-  for (const mode of ["xr", "desk", "mobile"]) await profile(mode);
+  for (const mode of process.argv.includes("--dive-only") ? ["desk","mobile"] : ["xr", "desk", "mobile"]) await profile(mode);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
