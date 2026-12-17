@@ -105,6 +105,14 @@ instead of it ([`doors-come-to-be-seen`](../docs/plans/doors-come-to-be-seen.md)
   degrees of the destination. A client should work out the view as if the
   visitor stood no more than about 1.5 m from the door.
 
+## A world's other files
+
+A world's logo and its pictures and clips ([NSWP-01](01-worlds.md), "Its
+logo, pictures and clips") are fetched and checked by these same rules: the
+hash is required and checked, any mirror may serve the file, a client's own
+copy is always allowed, and ceilings are enforced by the client. Their tags,
+ceilings and when they are fetched are NSWP-01's.
+
 ## Not decided
 
 Where exactly the consent line falls (Q26). Richer forms, such as stereo

@@ -144,6 +144,37 @@ that is only an ordinary web page gives a `flat` instead, added to
 A lobby keeps its own copy, checked against the hash, and shows that, so
 looking at your door never contacts your site.
 
+### A logo, pictures and clips (optional)
+
+A world may give a logo, shown over its doors where its name is now, and up to
+12 pictures and clips for its details, its store page in a world and on the web
+([NSWP-01](../protocol/01-worlds.md), "Its logo, pictures and clips"). Each is
+named by its hash and served from your host, like the picture in the doorway.
+`nswp world-file` hashes a file, reads its size, checks it against the
+ceilings, and writes the entry to add to `world.json`:
+
+```bash
+nswp world-file logo.webp --host https://game.example/media/ --logo --files media/
+nswp world-file courtyard.jpg --host https://game.example/media/ --alt "The courtyard at dusk" --files media/
+nswp world-file trailer.webm --host https://game.example/media/ --size 1920x1080 --alt "A minute of play" --files media/
+```
+
+```json
+"logo": { "url": "https://game.example/media/<sha256>.webp", "type": "webp", "sha256": "<sha256>", "width": 1024, "height": 512 },
+"logoModel": { "url": "https://game.example/media/<sha256>.glb", "type": "glb", "sha256": "<sha256>" },
+"media": [
+  { "url": "https://game.example/media/<sha256>.jpeg", "type": "jpeg", "sha256": "<sha256>", "width": 1920, "height": 1080, "alt": "The courtyard at dusk" }
+]
+```
+
+A 2D logo (png or webp, transparency allowed) is at most 1024 × 512 and 256 KB;
+a 3D one (`logoModel`, a glb) at most 1 MB, under an item's model rules. A
+picture is at most 1920 × 1080 and 1 MB, a clip 1080p and 30 MB, wide or tall.
+Give every picture its `alt`: the words for those who can't see it. `nswp
+sign-world` won't sign one a reader would leave out. Serve `media/` with
+`Access-Control-Allow-Origin: *`. A paid world's price is its listing's, not
+something you add here.
+
 ## 3. Welcome travellers
 
 A visitor who comes through a door arrives with a short note in the address:

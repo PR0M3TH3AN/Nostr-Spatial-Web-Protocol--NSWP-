@@ -12,6 +12,11 @@
 - **Who:** the NSWP builder (the tags, core's reader, one shared "world details" model and the in-game panel built on
   it); BitPortal (the library page and the store page on portal.bitblocks.network, from the same model).
 
+- **State (2026-12-16):** the tags are built on the NSWP side (branch `world-logo-media-price`): `logo` and `media`,
+  read by core with their ceilings. A world's `price` is not a new tag: NSWP-01 already says a paid world's price is
+  its access listings' (`["a", "30078:…", "", "access"]`, NSWP-10's listing, read with `readListing`), "so a price is
+  never copied into two places". The shared details model reads it from there.
+
 ## Decided (orchestrator, for UX, 2026-12-16)
 
 - **One source:** a world's signed announcement (kind 37300) is the store page's content, on the site and in game alike.

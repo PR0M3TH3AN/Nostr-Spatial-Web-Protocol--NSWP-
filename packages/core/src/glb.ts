@@ -66,7 +66,7 @@ export type GlbRead = { ok: true; count: GlbCount } | { ok: false; why: "not-glb
 const u32 = (b: Uint8Array, at: number): number => (b[at]! | (b[at + 1]! << 8) | (b[at + 2]! << 16) | (b[at + 3]! << 24)) >>> 0;
 
 /** How large a picture is, from its own first bytes: PNG, JPEG or WebP. Null for anything else. */
-function pictureSize(b: Uint8Array): [number, number] | null {
+export function pictureSize(b: Uint8Array): [number, number] | null {
   if (b.length >= 24 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) {
     const be = (at: number) => ((b[at]! << 24) | (b[at + 1]! << 16) | (b[at + 2]! << 8) | b[at + 3]!) >>> 0;
     return [be(16), be(20)];
