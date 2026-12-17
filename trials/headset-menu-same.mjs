@@ -120,8 +120,16 @@ const flatBoxes = () => {
     pin: (() => { const p = sheet.querySelector(".pin-it"); return p && !p.hidden ? at(p) : null; })(),
     close: at(sheet.querySelector(".foot .close")),
     keys: [...bar.querySelectorAll(".key")].map((e) => at(e, b)),
-    // The line said now, as the sheet's strip shows it (its newest), for the drawing to give the strip the same height.
-    says: (() => { const l = sheet.querySelector(":scope > .says .say:last-child"); return l && l.getBoundingClientRect().height > 0 ? (l.title || l.textContent || "") : ""; })(),
+    // The line said now, as the sheet's strip shows it (its newest), for the drawing to give the strip the same height:
+    // its words as shown, and whether the rest is behind More. The headset's drawing is given the same (`saidNow`,
+    // `saysMore` in menu-drawing.ts). Not its title, the whole with the rest: that wrapped a line taller than the flat
+    // strip shows, and put the rows and the note 15 to 33 px higher than the flat sheet's (2026-12-16).
+    says: (() => {
+      const l = sheet.querySelector(":scope > .says .say:last-child");
+      if (!l || l.getBoundingClientRect().height <= 0) return null;
+      const more = l.querySelector(":scope > .say-more");
+      return more ? { text: l.querySelector(":scope > span")?.textContent ?? "", more: true } : { text: l.textContent ?? "", more: false };
+    })(),
   };
 };
 
@@ -130,7 +138,7 @@ const drawnBoxes = ([tab, width, before, most, says]) => {
   const g = document.createElement("canvas").getContext("2d");
   const measure = (text, f) => { g.font = f; return g.measureText(text).width; };
   const view = window.__nswpTest.controls.view();
-  const L = window.__menuDrawing.laySheet(view, tab, { measure, width, most, title: view.title, tabsScroll: before, bring: true, ...(says ? { says } : {}) });
+  const L = window.__menuDrawing.laySheet(view, tab, { measure, width, most, title: view.title, tabsScroll: before, bring: true, ...(says?.text ? { says: says.text, ...(says.more ? { saysMore: true } : {}) } : {}) });
   const B = window.__menuDrawing.layBar(view, { measure });
   const pick = (b) => ({ x: b.x, y: b.y, w: b.w, h: b.h });
   return {

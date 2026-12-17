@@ -111,6 +111,27 @@ describe("the headset's menu, laid out as the flat one", () => {
     expect(whole.height).toBe(line.height);
   });
 
+  it("gives More its own line in the strip where it doesn't fit after the words, as the flat strip's button wraps", () => {
+    const v = view((c) => {
+      c.addSection({ id: "bag", label: "Bag" });
+      for (let i = 0; i < 30; i++) c.add({ id: `r${i}`, section: "bag", label: `Row ${i}`, act });
+    });
+    const at = (says: string, saysMore: boolean) => laySheet(v, "bag", { measure, width: 780, most: 600, says, ...(saysMore ? { saysMore } : {}) });
+    // The most words that still fill one line: More, after them, doesn't fit there.
+    let n = 1;
+    while (at(Array(n + 1).fill("word").join(" "), false).says.lines!.length === 1) n++;
+    const full = Array(n).fill("word").join(" ");
+    const one = at(full, false);
+    const more = at(full, true);
+    expect(more.says.lines).toEqual(one.says.lines);
+    expect(more.says.h).toBeGreaterThan(one.says.h + 10);
+    // The strip grows up into the rows' room, and the sheet stays its size (headset-menu-same's note.y, 2026-12-16).
+    expect(more.rowsAt!.h).toBeCloseTo(one.rowsAt!.h - (more.says.h - one.says.h), 5);
+    expect(more.height).toBe(one.height);
+    // A short line has room for More after it: no line more.
+    expect(at("You are in the room", true).says.h).toBe(at("You are in the room", false).says.h);
+  });
+
   it("scrolls a tab that is taller than its room, and says so", () => {
     const v = view((c) => {
       for (let i = 0; i < 40; i++) c.add({ id: `r${i}`, section: "sound", label: `Row ${i}`, act });
