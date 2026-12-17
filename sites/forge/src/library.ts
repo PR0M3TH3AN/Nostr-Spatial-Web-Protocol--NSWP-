@@ -67,13 +67,20 @@ export function checked(input: unknown): Recipe {
   checkBudget(r);
   return r;
 }
-function checkBudget(r: Recipe) {
+// Run the candidate accounting in the scale study only. Existing clients
+// must still be able to reopen everything the live editor accepts.
+export function checkBudget(r: Recipe, studyColumns = false) {
   if (String(r.boundsMm) !== String(DEFAULTS.boundsMm) || r.grid.cellMm !== 250 || r.grid.chunkCells !== 32)
     throw Error("This world needs a different terrain grid.");
   let work = 0;
   for (const s of r.edits) {
     const b = strokeBox(s);
-    work += s.pointsMm.length * [0, 1, 2].reduce((v, i) => v * (1 + Math.ceil((Math.min(r.boundsMm[i+3],b[i+3]) - Math.max(r.boundsMm[i],b[i])) / 250)), 1);
+    const samples = (i: number) => 1 + Math.ceil((Math.min(r.boundsMm[i+3], b[i+3]) - Math.max(r.boundsMm[i], b[i])) / 250);
+    const n = s.pointsMm.length, depth = samples(1), volume = n * depth;
+    // Profile projection walks the path once per column, then updates the
+    // vertical samples. Reserve extra noise work and bound the discount.
+    const cost = studyColumns && s.profile ? Math.min(volume, Math.max(volume/10, n+depth+8)) : volume;
+    work += samples(0) * samples(2) * cost;
     if (work > 600_000_000) throw Error("This landscape exceeds the alpha sculpting budget.");
   }
 }

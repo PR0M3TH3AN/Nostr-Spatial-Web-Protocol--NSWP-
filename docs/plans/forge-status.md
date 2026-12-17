@@ -74,6 +74,13 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 Follow the [eight large-world phases](forge-implementation.md#large-worlds-on-quest-3s) in order. Increase defaults only after the single-world tests. Preserve the earlier work below as parallel product milestones.
 
 - [x] Phase 1 first pass. Surface bounds in the terrain worker, two-eye plant and opaque Studio filtering, retained shadow casters, preview bypass and stereo counters.
+- [x] Phase 2 first pass. Per-chunk stroke lists, bounded checkpoints, filtered profile segments and byte comparisons against full replay. Tenfold profile history stays in the lab until cold replay and save compatibility pass.
+- [x] Phase 3 experiment. Pre-mesh resolution planning, 2:1 neighbour balance and hill border tests with full-resolution protection around edits.
+- [x] Phase 4 experiment. Static spatial groups and individual stereo selection agree with exhaustive visibility for simulated forest bounds.
+- [x] Phase 5 experiment. One terrain recipe at 64, 128, 160 and 320 m. No change to the editor grid.
+- [x] Phase 6 first workloads. [CPU benchmark](../../sites/forge/bench-scaling.mjs), dense and scattered strokes, stereo geometry and multiplayer physics.
+- [x] Phase 7 experiment. Content-addressed local edit pages with a bounded index and cross-border dependencies.
+- [x] Phase 8 experiment. Cancellable local staging with protected active data, verified reads and capacity tests.
 - [ ] Phase 1 follow-up. Measure architecture, water, occlusion candidates, upload costs and native device timing before choosing additional culling methods.
 
 ## Other product milestones

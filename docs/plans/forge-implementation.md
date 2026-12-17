@@ -46,6 +46,27 @@ Treat these as goals for authored content. Budget decoded data, active colliders
 
 Run the [stereo comparison](../../sites/forge/creation-checklist.md#stereo-scene-comparison) and [storage checks](../../sites/forge/storage.md) throughout. Keep results distinct from proposed targets in the [delivery map](forge-status.md).
 
+### First results and limits · 17 December
+
+Run `sh scripts/heavy.sh node --import tsx sites/forge/bench-scaling.mjs` and `npm run test:forge`. Run the stereo comparison separately. Two changes run in the editor build. The rest are isolated experiments.
+
+- **Visibility in the build.** The same unmetered Woodland Dive stereo walk pose now selects 205 of 424 eligible instances. Total submissions fell from 256,382 triangles and 164 calls to 202,874 and 154. Oak Grove fell from 123,574 and 94 to 114,994 and 90. Measure GPU and CPU time on device, including turns and instance buffer uploads. Keep the complete scene for shadows and interactions.
+- **Sculpting in the build.** Each worker keeps up to 1.5 MiB of pre-water fields, a separate bounded hill cache and at most 65,536 stroke references in its spatial index before falling back to full replay. An append advances local checkpoints. Undo or a divergent prefix invalidates them. The air gap around a stroke includes the normal halo. The erosion benchmark compared equal digests over 12 chunks at median 139.2 ms full replay and 16.5 ms cached on the development machine.
+- **Trial histories.** The column estimate allows 1,030 round 4 m radius drags where the live estimate stops at 103. For the scattered case the recipe alone used 762,345 bytes and 72,755 gzip bytes. A repeated central chunk took 7.4 ms median including index preparation. Cold construction still took 194 ms scattered and 567 ms concentrated for that chunk alone. These are local CPU samples. Production import, private sync, the public door and co-op retain the existing guard. Next, bound cold replay with versioned checkpoints, then test all brush profiles on device before allowing larger files.
+- **Adaptive generation.** The study plans one 32-cell cube width at a time with 2:1 neighbours. It pins each edit and its immediate neighbours at 25 cm. Mixed base-hill edges use a shared linear profile. The 4 m setting is an internal sampling interval, never serialized into a recipe. Test proper transition topology, grazing views, normal continuity, projected error and hysteresis before display. Pinning every edited region is conservative and can lose the savings in a heavily authored world. Keep the original mesher for any unknown terrain configuration.
+- **Forest grouping.** Across four headings with 12,000 synthetic tree and fern spheres, 230–251 group tests left 3,685–3,975 individual tests and 2,968–3,226 selected. Every selected ID matched a full two-eye scan. This only measures selection. Benchmark actual instancing, shadows and GPU upload cost before wiring this hierarchy into the live renderer.
+
+| Side | Full patches → adaptive | Full triangles → adaptive | Full buffers → adaptive (MiB) |
+| --- | ---: | ---: | ---: |
+| 64 m | 64 → 52 | 155,810 → 126,458 | 2.86 → 2.32 |
+| 128 m | 256 → 88 | 624,054 → 214,888 | 11.44 → 3.94 |
+| 160 m | 400 → 88 | 975,384 → 213,966 | 17.89 → 3.92 |
+| 320 m | 1,600 → 124 | 3,904,562 → 301,594 | 71.60 → 5.53 |
+
+Seed 7, centered focus, bare rolling hills. These totals count all generated positions, normals, indices and wear once, before view culling. The earlier baseline also counted paint and distant indices. The 320 m CPU generation sample went from 2,309 to 278 ms. Neither run includes rendering, active simulation, loading the studio or a brush stroke. Use the same route with dense mixed scenes and a physical headset before selecting a default.
+
+**Local storage and streaming study.** Keep the existing authoring recipe and join strokes by ID. The lab partitions by a 32 m origin bucket, packs complete records into at most 256 pages of up to 256 KiB each and puts conservative crossing bounds on a verified index of up to 64 KiB. These lab limits do not raise release limits. The in-memory reader reserves space for the old and new bytes together, loads required cells before optional ones and rejects stale, missing or damaged replacements. It does not publish. A public reader would additionally need a signed project root, semantic verification of the generator, strokes and spatial coverage, budgeted decompression and transport, independent collision readiness and a safe transition after all dependencies resolve. Protect private drafts before upload. Prove that disconnected devices can recover the previous version. Keep the original single-file path for worlds that fit.
+
 ## Phase C priority · Spatial comments and agent review
 
 Start here before expanding game logic. Use [Woodland Dive in Edit](https://forge.bitblocks.network/?edit=woodland-dive) and leave its visitor door untouched. The first example is a yellow outline of a proposed ranger station on the bank, an arrow toward the pond and a short request to face the porch toward the water. A second reviewer should be able to tell which bank, which direction and which version the creator saw. Make this available to every author, including a guest working alone. Keep the implementation local to Forge until a second world can reuse it.

@@ -6,6 +6,10 @@ In **My Worlds → Check world size**, Forge measures the current revision on th
 
 On this browser, Forge reads existing local saves and moves new revisions and pointers to IndexedDB when space runs low. Both stores are unencrypted and can be cleared with site data. On desktop **Worlds → Download world** makes an unencrypted JSON backup. Use **Open local world as copy** to verify and edit it separately. A downloaded world includes placed Studio model versions. It excludes the private workbench draft. BitLogin Files remains available for private backups.
 
+## Experimental scale tests
+
+The [large-world study](../../docs/plans/forge-implementation.md#large-worlds-on-quest-3s) has a local, in-memory experiment for splitting stroke history by location and reusing identical bytes. Its page index is internal test data. The editor, private saves, public posts, door loader and Blossom publisher still use the formats and checks below.
+
 ## Current Alpha format
 
 - The recipe describes a 64 × 32 × 64 m volume, a seed and terrain generator, ordered add/dig paths in millimetres, and optional parametric construction and lights. A room is one brush even though it makes seven collision boxes. Moving a light changes the current record. Undo history for layout changes, rendered triangles and the collision cache stay out of the file.

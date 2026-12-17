@@ -1456,8 +1456,9 @@ async function worldTrials() {
     const rootY = () => m.ev(() => {
       let scene = window.__nswpTest.console.group;
       while (scene.parent) scene = scene.parent;
-      const oak = scene.getObjectByName("forge-oak");
-      return oak?.count ? oak.instanceMatrix.array[13] : null;
+      // Detail levels have distinct batches with the same name.
+      const oak = scene.getObjectsByProperty("name","forge-oak").find(o=>o.visible && o.count);
+      return oak?.instanceMatrix.array[13] ?? null;
     });
     await click("Plant");
     await m.page.mouse.click(542, 360);
@@ -1486,7 +1487,12 @@ async function worldTrials() {
     await m.settled(0);
     const placed=await at(), original=(await m.forge()).root;
     check("spawn: drag creates one entrance without meshing",placed?.x>0 && (await m.forge()).meshing.bytes===base.meshing.bytes,placed);
-    await click("Left");
+    const inspector=m.page.getByLabel("Forge inspector");
+    const property=async name=>{
+      await inspector.getByRole("button",{name,exact:true}).click({timeout:4000});
+      await m.frames(4);
+    };
+    await property("Turn left 15°");
     check("spawn: rotate one group",(await at())?.yaw===15,await at());
     await click("Undo");
     check("spawn: undo turn",(await m.forge()).root===original,await m.forge());
@@ -1495,7 +1501,7 @@ async function worldTrials() {
     await m.page.mouse.wheel(0,-670);
     await m.frames(4);
     await m.shot("entrance");
-    await click("Test arrival");
+    await property("Test arrival");
     const landed=await m.until(async()=>(await m.forge()).exploring,4000);
     const [x,z]=await m.ev(()=>window.__nswpTest.where());
     const yaw = await m.ev(() => window.__nswpTest.headLook().yaw);
@@ -1522,13 +1528,18 @@ async function worldTrials() {
     const root=(await m.forge()).root;
     await run("fg-explore");await m.until(async()=>(await m.forge()).exploring,3000);
     await m.frames(5);
-    const signal=await m.ev(()=>{
+    // Buttons now enforce reach from the player's eyes. Walk up to the
+    // authored switch, independently of table framing or the spawn.
+    await m.ev(([x,z])=>window.__nswpTest.teleport(x/1000,z/1000),[sig.x,sig.z]);
+    await m.frames(6);
+    const target=await m.ev(()=>{
       const t=window.__nswpTest;
       const button=t.controls.meantThings().find(r=>r.says==="Press button");
       if(button)t.controls.meanOn("use",button.thing);
-      return t.state["forge-signal"];
+      return [t.where(),button?.thing.position?.toArray(),t.controls.meantThings().map(r=>r.says)];
     });
-    check("panels: kit use triggers the Director without editing",signal?.on&&signal?.channel===1&&root===(await m.forge()).root,[signal,m.errors]);
+    const signal=await m.until(()=>m.ev(()=>window.__nswpTest.state["forge-signal"]),1500);
+    check("panels: kit use triggers the Director without editing",signal?.on&&signal?.channel===1&&root===(await m.forge()).root,[signal,sig,target,await m.ev(()=>window.__forge.effects().trace),m.errors]);
     await m.ev(()=>localStorage.setItem("nswp:full","1"));
     const a=await open(ctx);
     const draft=await a.ev(()=>({last:localStorage.getItem("forge:last"),height:window.__forge.recipe().terrain.heightMm}));
@@ -1997,6 +2008,9 @@ async function worldTrials() {
       { before, after, errors: m.errors },
     );
     await tap("Entities");
+    await m.frames(3);
+    // On phones the properties sheet covers the canvas until Done.
+    await m.page.getByLabel("Forge inspector").getByRole("button",{name:"Close",exact:true}).tap({timeout:3500});
     await m.frames(3);
     await m.page.touchscreen.tap(197,402);
     await m.frames(5);

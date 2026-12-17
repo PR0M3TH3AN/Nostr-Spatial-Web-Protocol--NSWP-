@@ -126,10 +126,11 @@ type Column = { target: number; weight: number; delta: number };
 
 // One stamp for the nearest part of the swept path, independent of input
 // rate. Evaluate path projection and all noise once per horizontal sample.
-export function contact(s: Stroke, x: number, z: number) {
+export function contact(s: Stroke, x: number, z: number, segments?: number[]) {
   const p = s.profile!, radius = s.radiusMm;
   let best = radius * radius, target = 0,side=(x-s.pointsMm[0][0])/radius;
-  for (let n = 0; n < s.pointsMm.length; n++) {
+  for (let q = 0, count = segments?.length ?? s.pointsMm.length; q < count; q++) {
+    const n = segments ? segments[q]! : q;
     const a = s.pointsMm[n ? n-1 : 0]!, b = s.pointsMm[n]!;
     const dx = b[0]-a[0], dz = b[2]-a[2], px = x-a[0], pz = z-a[2];
     const u = saturate((px*dx+pz*dz)/(dx*dx+dz*dz || 1));
@@ -144,8 +145,8 @@ export function contact(s: Stroke, x: number, z: number) {
   const weight = influence(Math.sqrt(best)/radius, p.core, p.curve);
   return {target,weight,side,best};
 }
-function profileColumn(seed: number, s: Stroke, x: number, z: number): Column | undefined {
-  const hit=contact(s,x,z);
+function profileColumn(seed: number, s: Stroke, x: number, z: number, segments?: number[]): Column | undefined {
+  const hit=contact(s,x,z,segments);
   if(!hit)return;
   const {target,weight,side,best}=hit,p=s.profile!,radius=s.radiusMm;
   if(s.flow){
@@ -323,7 +324,8 @@ export class HillCache {
 }
 
 /** One chunk's field, from the recipe alone: the hills, then every stroke that reaches it, in the recipe's order. */
-export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: ChunkField): ChunkField {
+export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: ChunkField,
+  start = prefix ? r.edits.length - 1 : 0, indexed = false): ChunkField {
   const { origin, size } = chunkSpan(r, c);
   const cell = r.grid.cellMm;
   const values = prefix ? prefix.values.slice() : new Int16Array(size * size * size);
@@ -334,7 +336,7 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
       values[i + size * (j + size * k)] = clamp16((origin[1] + j) * cell - heights[i + k * size]!);
   }
   // A cached prefix already contains all edits except the current gesture.
-  for (let e = prefix ? r.edits.length - 1 : 0; e < r.edits.length; e++) {
+  for (let e = start; e < r.edits.length; e++) {
     const s = r.edits[e]!;
     if (!strokeTouches(r, s, c)) continue;
     if (s.op === "erode" && !s.shapeOnly) wear ??= new Uint8Array(values.length);
@@ -342,10 +344,17 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
     const range = (axis: number) => [Math.max(0, Math.ceil(b[axis]! / cell) - origin[axis]!), Math.min(size - 1, Math.floor(b[axis + 3]! / cell) - origin[axis]!)] as const;
     const [i0, i1] = range(0), [j0, j1] = range(1), [k0, k1] = range(2);
     if (s.profile) {
+      // A profile is projected horizontally. Keep original segment IDs,
+      // including the initial point, to preserve the first tie and side.
+      const segments = indexed && s.pointsMm.length >= 8
+        ? profileSegments(s, origin, size, cell) : undefined;
+      if (segments?.length === 0) continue;
       for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
-        const col = profileColumn(r.seed,s,(origin[0]+i)*cell,(origin[2]+k)*cell);
+        const col = profileColumn(r.seed,s,(origin[0]+i)*cell,(origin[2]+k)*cell, segments);
         if (!col) continue;
-        for (let j = j0; j <= j1; j++) {
+        const lo = indexed ? Math.max(j0, Math.ceil((col.target-s.radiusMm)/cell)-origin[1]) : j0;
+        const hi = indexed ? Math.min(j1, Math.floor((col.target+s.radiusMm)/cell)-origin[1]) : j1;
+        for (let j = lo; j <= hi; j++) {
           const at = i + size * (j + size*k);
           values[at] = applyProfile(s,col,values[at]!, (origin[1]+j)*cell,wear,at);
         }
@@ -520,42 +529,94 @@ function terrainTop(r: Recipe, sample: Sample, x: number, z: number, top: number
   return NaN;
 }
 
-/** Keep the field underneath a moving brush immutable. Serialize the actual
- * prior edits once per worker job. Stroke IDs alone can repeat after undo.
- * Cache at most 1.5 MiB of field buffers per worker, including the wear mask. */
+function profileSegments(s: Stroke, origin: number[], size: number, cell: number) {
+  const x = origin[0]! * cell, z = origin[2]! * cell;
+  const span = (size - 1) * cell, r = s.radiusMm;
+  const ids: number[] = [];
+  for (let i = 0; i < s.pointsMm.length; i++) {
+    const a = s.pointsMm[Math.max(0,i-1)]!, b = s.pointsMm[i]!;
+    if (Math.max(a[0],b[0]) < x-r || Math.min(a[0],b[0]) > x+span+r ||
+        Math.max(a[2],b[2]) < z-r || Math.min(a[2],b[2]) > z+span+r) continue;
+    ids.push(i);
+  }
+  return ids;
+}
+
+// Only the worker uses the acceleration path. chunkField with no options
+// remains an independent, complete replay for comparisons and recovery.
+function strokeIndex(r: Recipe) {
+  const buckets = new Map<string, Stroke[]>();
+  let remaining = 65536;
+  for (const s of r.edits) {
+    const keys = chunksTouched(r, s);
+    if ((remaining -= keys.length) < 0) return undefined;
+    for (const c of keys) {
+      const k = keyOf(c);
+      const list = buckets.get(k);
+      if (list) list.push(s);
+      else buckets.set(k, [s]);
+    }
+  }
+  return buckets;
+}
+
+/** Retain only pre-water, pre-gesture fields. Undo and remote branches can
+ * reuse stroke IDs, so compare actual serialized content, never IDs. */
 export class BrushCache {
-  private readonly fields = new Map<string, ChunkField>();
+  private readonly fields = new Map<string, { field: ChunkField; count: number }>();
   private signature = "";
   private bytes = 0;
+  private epoch = 0;
   private readonly hills = new HillCache();
   get hits() { return this.hills.hits; }
-
+  checkpointHits = 0;
   prepare(r: Recipe) {
     const last = r.edits.at(-1);
-    if (last?.op !== "erode" && last?.op !== "smooth") return (c: ChunkKey) => chunkField(r, c, this.hills);
+    if (!last) return (c: ChunkKey) => chunkField(r, c, this.hills);
     const base = { ...r, studio: undefined, edits: r.edits.slice(0, -1) };
-    const signature = JSON.stringify(base);
-    if (signature !== this.signature) {
-      this.signature = signature;
+    // JSON array without the closing bracket gives an exact, append-only
+    // prefix of complete records. An old asynchronous job cannot reuse or
+    // overwrite a newer job's index or checkpoints.
+    const signature = JSON.stringify([base.seed, base.grid, base.boundsMm, base.terrain, ...base.edits]).slice(0,-1);
+    if (!signature.startsWith(this.signature)) {
       this.fields.clear();
       this.bytes = 0;
     }
+    this.signature = signature;
+    const epoch = ++this.epoch;
+    const index = strokeIndex(base);
+    // Share the basin WeakMap across chunks. Never recut an already cut bed.
+    const finish = { ...r, edits: [last] };
     return (c: ChunkKey) => {
-      if (signature !== this.signature || !strokeTouches(r, last, c)) return chunkField(r, c, this.hills);
+      const span = r.grid.cellMm * r.grid.chunkCells;
+      if (epoch !== this.epoch || !index || [c.cx,c.cy,c.cz].some((v,i) =>
+          v*span < r.boundsMm[i] || v*span >= r.boundsMm[i+3])) return chunkField(r, c, this.hills);
       const key = keyOf(c);
-      let f = this.fields.get(key);
-      if (f) this.fields.delete(key);
-      else {
-        f = chunkField(base, c, this.hills);
-        this.bytes += f.values.byteLength + (f.wear?.byteLength ?? 0);
-        while (this.bytes > 1536 * 1024 && this.fields.size) {
+      const prior = this.fields.get(key);
+      const edits = index.get(key) ?? [];
+      if (!edits.length) return chunkField(finish, c, this.hills, undefined, 0, true);
+      if (prior) {
+        this.fields.delete(key);
+        this.bytes -= fieldBytes(prior.field);
+        this.checkpointHits++;
+      }
+      const count = prior?.count ?? 0;
+      const field = prior && count === edits.length ? prior.field
+        : chunkField({ ...base, edits }, c, this.hills, prior?.field, count, true);
+      const size = fieldBytes(field), limit = 1536 * 1024;
+      if (size <= limit && edits.length) {
+        while (this.bytes + size > limit && this.fields.size) {
           const [oldKey, old] = this.fields.entries().next().value!;
           this.fields.delete(oldKey);
-          this.bytes -= old.values.byteLength + (old.wear?.byteLength ?? 0);
+          this.bytes -= fieldBytes(old.field);
         }
+        this.fields.set(key, { field, count: edits.length });
+        this.bytes += size;
       }
-      this.fields.set(key, f);
-      return chunkField(r, c, this.hills, f);
+      return chunkField(finish, c, this.hills, field, 0, true);
     };
   }
+}
+function fieldBytes(f: ChunkField) {
+  return f.values.byteLength + (f.wear?.byteLength ?? 0);
 }
