@@ -61,11 +61,12 @@ export type FinishLayer = {
   reflect?: number;
 };
 export const fronts = ["Rain", "Snow", "Fog", "Ash", "Dust"] as const;
-export type Climate = { kind: (typeof fronts)[number]; amount: number; sound: number; channel: number };
+export type Climate = { kind: (typeof fronts)[number]; fog?:number; amount: number; sound: number; channel: number };
 export function climate(c: Climate) {
-  keys(c, ["kind", "amount", "sound", "channel"]);
+  keys(c, ["kind", "amount", "sound", "channel", "fog"]);
   check(fronts.includes(c.kind));
   bounds(c.amount);
+  if(c.fog!==undefined)bounds(c.fog);
   bounds(c.sound);
   bounds(c.channel, 0, 16);
   return { ...c };

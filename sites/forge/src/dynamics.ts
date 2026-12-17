@@ -138,14 +138,14 @@ export class Dynamics {
       this.world.free();
       throw err;
     }
-    const n = 32,
+    const half=b.halfExtent??32000, n = half/1000,
       heights = new Float32Array((n + 1) ** 2);
     for (let x = 0; x <= n; x++)
       for (let z = 0; z <= n; z++) {
-        const y = b.soil?.(x * 2000 - 32000, z * 2000 - 32000);
+        const y = b.soil?.(x * 2000 - half, z * 2000 - half);
         heights[x * (n + 1) + z] = Number.isFinite(y) ? y! / 1000 : -8;
       }
-    this.world.createCollider(R.ColliderDesc.heightfield(n, n, heights, { x: 64, y: 1, z: 64 }));
+    this.world.createCollider(R.ColliderDesc.heightfield(n, n, heights, { x: n*2, y: 1, z: n*2 }));
     b.fixedShapes((p, s, q) => {
       if (Math.min(s.x, s.y, s.z) > 0)
         this.world.createCollider(

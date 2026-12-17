@@ -170,7 +170,7 @@ function grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,pa
     const shift=(random()-.5)*Math.min(1.16*radius,span/stops);
     const x=edit?.x??Math.round(p.x+p.dz*offset+p.dx*shift);
     const z=edit?.z??Math.round(p.z-p.dx*offset+p.dz*shift);
-    if(Math.max(Math.abs(x),Math.abs(z))>32000)continue;
+    if(Math.max(Math.abs(x),Math.abs(z))>(plan?.half??32000))continue;
     const scale=edit?.scale??100;
     batch.probes++;
     const h=bed(x,z,Infinity);

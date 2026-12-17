@@ -73,9 +73,18 @@ export const drop = (dy: number, run: number) => dy > Math.max(420, run * 0.8);
 export const rasterRadius=(m:Mark)=>m.radius<400 && (m.natural||steepBank(m))?400:m.radius;
 
 export class WaterPlan {
-  levels = new Int16Array(N * N).fill(DRY);
-  grade = new Uint8Array(N * N);
-  bank = new Uint8Array(N*N);
+  constructor(readonly side=N,readonly minX=-side*CELL/2,readonly minZ=-side*CELL/2) {
+    const count=side*side;
+    this.levels=new Int16Array(count).fill(DRY);
+    this.grade=new Uint8Array(count);
+    this.bank=new Uint8Array(count);
+    this.flow=new Int8Array(count*2);
+    this.touched=new Uint32Array(count);
+    this.best=new Float32Array(count);
+  }
+  levels: Int16Array;
+  grade: Uint8Array;
+  bank: Uint8Array;
   // Signed cross-stream distance for falling filaments, independent
   // of the compass direction of a painted channel.
   lateral?: Int16Array;
@@ -83,29 +92,29 @@ export class WaterPlan {
   readonly rivers: Mark[] = [];
   private pools?: Int16Array;
   private rims?: Uint8Array;
-  flow = new Int8Array(N * N * 2);
-  protected touched = new Uint32Array(N * N);
-  protected best = new Float32Array(N * N);
+  flow: Int8Array;
+  protected touched: Uint32Array;
+  protected best: Float32Array;
   protected sweep(m: Mark, hit: (a:number,i:number,j:number,k:number,px:number,pz:number,t:number,d2:number) => void) {
     const { points, radius: r } = m;
     let count = 0;
-    const pixel = (v: number) => Math.max(0, Math.min(N - 1, Math.floor((v + 32000) / CELL)));
+    const pixel = (v:number,origin:number) => Math.max(0, Math.min(this.side - 1, Math.floor((v-origin)/CELL)));
     for (let k = points.length === 1 ? 0 : 1; k < points.length; k++) {
       const [x, z] = points[Math.max(0, k - 1)],
         [u, v] = points[k];
       const dx = u - x,
         dz = v - z,
         len2 = dx * dx + dz * dz || 1;
-      const x1 = pixel(Math.max(x, u) + r),
-        z1 = pixel(Math.max(z, v) + r);
-      const x0 = pixel(Math.min(x, u) - r);
-      for (let j = pixel(Math.min(z, v) - r); j <= z1; j++)
+      const x1 = pixel(Math.max(x, u) + r,this.minX),
+        z1 = pixel(Math.max(z, v) + r,this.minZ);
+      const x0 = pixel(Math.min(x, u) - r,this.minX);
+      for (let j = pixel(Math.min(z, v) - r,this.minZ); j <= z1; j++)
         for (let i = x0; i <= x1; i++) {
-          const px = (i + 0.5) * CELL - 32000 - x,
-            pz = (j + 0.5) * CELL - 32000 - z;
+          const px = (i + 0.5) * CELL + this.minX - x,
+            pz = (j + 0.5) * CELL + this.minZ - z;
           const t = clamp((px * dx + pz * dz) / len2),
             d2 = (px - t * dx) ** 2 + (pz - t * dz) ** 2;
-          const a = i + j * N;
+          const a = i + j * this.side;
           if (d2 >= r * r || (this.best[a] && d2 + 1 >= this.best[a])) continue;
           if (!this.best[a]) this.touched[count++] = a;
           this.best[a] = d2 + 1;
@@ -117,12 +126,12 @@ export class WaterPlan {
   private waterStroke(m:Mark,id:number) {
     const {kind,points,radius:r}=m;
     if (kind==="river") {
-      this.lateral ??= new Int16Array(N*N);
-      this.reach ??= new Uint16Array(N*N);
+      this.lateral ??= new Int16Array(this.side*this.side);
+      this.reach ??= new Uint16Array(this.side*this.side);
     }
     if (kind==="pond") {
-      this.pools ??= new Int16Array(N*N).fill(DRY);
-      this.rims ??= new Uint8Array(N*N);
+      this.pools ??= new Int16Array(this.side*this.side).fill(DRY);
+      this.rims ??= new Uint8Array(this.side*this.side);
     }
     const count=this.sweep(m,(a,_i,_j,k,px,pz,t,d2)=>{
       const [x,z,h]=points[Math.max(0,k-1)], [u,v,w]=points[k];
@@ -172,7 +181,7 @@ export class WaterPlan {
     this.rivers.length=0;
     for (const m of resolveMouths(s.marks ?? [])) {
       if (m.falls?.layer || (m.kind!=="river" && m.kind!=="pond" && m.kind!=="drain")) continue;
-      if(m.kind==="drain")this.drained??=new Uint8Array(N*N);
+      if(m.kind==="drain")this.drained??=new Uint8Array(this.side*this.side);
       if(m.kind==="river") this.rivers.push(m);
       const radius=rasterRadius(m);
       this.waterStroke(radius===m.radius?m:{...m,radius},this.rivers.length);
@@ -188,9 +197,9 @@ export class WaterPlan {
       }
     }
     if(this.rivers.some(steepBank)){
-      const moving=new Uint8Array(N*N);
+      const moving=new Uint8Array(this.side*this.side);
       for(let i=0;i<moving.length;i++)if(this.flow[2*i]||this.flow[2*i+1])moving[i]=1;
-      blendBreaks(this.levels,N,moving,DRY);
+      blendBreaks(this.levels,this.side,moving,DRY);
     }
     return this;
   }

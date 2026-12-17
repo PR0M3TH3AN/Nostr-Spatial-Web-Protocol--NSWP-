@@ -17,7 +17,7 @@ function integer(n: number, low: number, high: number) {
 }
 // Conservative triangles per part, including cylinder caps and capsule poles.
 const cost = { Box: 12, Cylinder: 96, Shade: 96, Cone: 48, Plane: 2, Sphere: 288, Capsule: 480, Ring: 432 };
-export function readAssets(input: Asset[]): Asset[] {
+export function readAssets(input: Asset[],half=32000): Asset[] {
   if (!Array.isArray(input) || !input.length || input.length > 8) throw Error("Use up to eight Studio versions per world.");
   let instances = 0,
     triangles = 0;
@@ -35,9 +35,9 @@ export function readAssets(input: Asset[]): Asset[] {
       ...(p.track?{track:track(p.track),channel:integer(p.channel??0,0,16)}:{}),
       ...(p.solid!==undefined ? {solid:integer(p.solid,0,1)}:{}),
       ...(p.liftMm!==undefined?{liftMm:integer(p.liftMm,-8000,24000)}:{}),
-      x: integer(p.x, -32000, 32000),
+      x: integer(p.x, -half, half),
       y: integer(p.y, -8000, 24000),
-      z: integer(p.z, -32000, 32000),
+      z: integer(p.z, -half, half),
       yaw: integer(p.yaw, 0, 359),
       scale: integer(p.scale, 25, 400),
     }));
@@ -50,7 +50,7 @@ export function putModel(existing: Asset[] | undefined, model: Model, pose: Pose
   const index = versions.findIndex((v) => v.hash === hash);
   if (index < 0) versions.push({ hash, model, poses: [pose] });
   else versions[index] = { hash, model, poses: [...versions[index].poses, pose] };
-  return readAssets(versions);
+  return readAssets(versions,160000);
 }
 
 // A single oriented box per loose copy. Use the authored dimensions at every
@@ -96,9 +96,9 @@ export function fitBodies(effects: Site[], assets?: Asset[]) {
     used.add(p);
     const {x,y,z,w,h,d} = bodyBounds(asset.model, p.scale);
     const angle = p.yaw * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle);
-    body.x = integer(Math.round(p.x + x*c + z*s), -32000, 32000);
+    body.x = integer(Math.round(p.x + x*c + z*s), -160000, 160000);
     body.y = integer(Math.round(p.y + (p.liftMm ?? 0) + y), -8000, 24000);
-    body.z = integer(Math.round(p.z + z*c - x*s), -32000, 32000);
+    body.z = integer(Math.round(p.z + z*c - x*s), -160000, 160000);
     Object.assign(body, {w,h,d,yaw:p.yaw});
   }
 }

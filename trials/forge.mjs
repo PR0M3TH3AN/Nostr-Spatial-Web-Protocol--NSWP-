@@ -955,9 +955,61 @@ async function budgetTrial() {
   }
 }
 
+async function wideTrial() {
+  const ctx=await context();
+  try {
+    const h=await open(ctx,"?size=320");
+    const {page,ev,forge,settled}=h;
+    const run=(id,value)=>ev(([id,value])=>window.__nswpTest.controls.run(id,value),[id,value]);
+    const recipe=()=>ev(()=>window.__forge.recipe());
+    check("wide editor starts at 320 m",(await recipe()).boundsMm[3]===160000,(await recipe()).boundsMm);
+    await h.press(/Add ground/);
+    await page.mouse.move(732,417);
+    await h.frames(6);
+    await drag(page,[732,417],[769,432],6);
+    const first=await settled(1);
+    const point=(await recipe()).edits[0]?.pointsMm[0];
+    check("wide editor sculpts outside the old map",!!first && Math.abs(point?.[0])>32000,{first,point});
+    await run("forge-undo");
+    check("wide undo",!!await settled(0),await forge());
+    await run("forge-redo");
+    check("wide redo",(await settled(1))?.root===first?.root,await forge());
+    await page.getByLabel("Forge workspace").getByRole("button",{name:"Sky",exact:true}).click();
+    if(!(await recipe()).studio?.atmosphere)await run("fg-day-toggle");
+    await h.until(async()=>(await recipe()).studio?.atmosphere,3000);
+    await run("fg-day-weather-Rain");
+    await h.until(async()=>(await recipe()).studio?.climate?.kind==="Rain",3000);
+    await run("fg-day-fog","52");
+    await h.until(async()=>(await recipe()).studio?.climate?.fog===52,3000);
+    const sky=(await recipe()).studio;
+    check("rain and fog together in the editor",!!sky?.atmosphere && sky.climate?.kind==="Rain" && sky.climate.fog===52,sky?.climate);
+    await h.frames(6);
+    await h.shot("wide");
+    const root=(await forge()).root;
+    await run("fg-as","Wide valley");
+    await h.frames(5);
+    const again=await open(ctx,"?root="+root);
+    check("reopening preserves wide edits and atmosphere",(await again.settled(1))?.root===root,await again.forge());
+    await again.page.close();
+    await run("fg-seed","123");
+    check("classic world still fits",!!await settled(0) && (await recipe()).boundsMm[3]===32000,(await recipe()).boundsMm);
+    await h.frames(5);
+    await run("fg-world-size");
+    await run("fg-seed","456");
+    await h.until(async()=>(await recipe()).seed===456,5000);
+    check("map size action creates an editable large world",!!await settled(0) && (await recipe()).boundsMm[3]===160000,(await recipe()).boundsMm);
+    await h.frames(5);
+    await run("fg-bellwater");
+    const pass=await h.until(async()=>{const r=await recipe();return r.seed===1831 && (await forge()).ready && r.studio?.plants?.length>1000;},45000);
+    check("editable Bellwater includes the outer groves",!!pass,await forge());
+    await h.shot("wide-bellwater");
+    check("wide editor runs cleanly",!h.errors.length && !again.errors.length,[...h.errors,...again.errors]);
+  } finally {await ctx.close();}
+}
 let timing = null;
 try {
-  if (process.argv.includes("--welcome")) await welcomeTrial();
+  if (process.argv.includes("--wide")) await wideTrial();
+  else if (process.argv.includes("--welcome")) await welcomeTrial();
   else if (process.argv.includes("--split")) await splitTrial();
   else if (process.argv.includes("--falls")) await fallsTrial();
   else if (process.argv.includes("--highlands")) await highlandTrial();
@@ -2694,11 +2746,12 @@ async function worldTrials() {
       l.quaternion.set(-.270598,-.653281,.270598,.653281);
     });
     await frames(12);
-    await ev(() => window.__nswpTest.console.pressLabelled("Forge"));
+    const auto = await consoleState();
+    check("Forge palette opens automatically on the wrist",auto.open && auto.section==="forge" && auto.mount==="wrist",auto);
     await frames(8);
     const missing = await ev(keys => keys.filter(key => !window.__nswpTest.console.sheet.whereIs(key)), ["Worlds","Comments","Team","HUD","Editor","Explore","Select","Wall","Room","Floor","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Studio","Settings","Done"]);
     check("wrist workspace: all fixed targets visible", !missing.length, missing);
-    async function ray(label) {
+    async function ray(label,drag=0) {
       const ok = await ev(label => {
         const arch = window.__nswpTest.console.sheet.whereIs(label);
         if (!arch) return false;
@@ -2718,8 +2771,26 @@ async function worldTrials() {
       check("wrist ray target " + label, ok, await consoleState());
       if (!ok) return;
       await frames(6);
+      if(label==="Plant") check("Controller guide stops on the wrist workspace",await ev(()=>{
+        const con=window.__nswpTest.console;
+        let scene=con.group; while(scene.parent) scene=scene.parent;
+        const guide=scene.getObjectByName("forge-palette-ray");
+        if (!guide?.visible) return false;
+        const end=scene.position.clone().fromBufferAttribute(guide.geometry.attributes.position,1);
+        return Math.abs(con.workspaceSurface.worldToLocal(end).z)<.005;
+      }),await consoleState());
       await ev(() => window.__xr.controllers.right.updateButtonValue("trigger",1));
       await frames(3);
+      if (drag) {
+        await ev(distance=>{
+          const con=window.__nswpTest.console;
+          const r=window.__xr.controllers.right;
+          const p=con.group.position.clone().setFromMatrixColumn(con.workspaceSurface.matrixWorld,0).normalize();
+          r.position.set(r.position.x+distance*p.x,r.position.y+distance*p.y,r.position.z+distance*p.z);
+          r.quaternion.set(0,0,0,1); // steer the pointer away, keep the physical drag
+        },drag);
+        await frames(6);
+      }
       await ev(() => window.__xr.controllers.right.updateButtonValue("trigger",0));
       await frames(5);
     }
@@ -2755,6 +2826,9 @@ async function worldTrials() {
     await ray("Wall height@0.5");
     const metres = await ev(() => window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.find(i=>i.id==="fg-tune-wall-height")?.slider?.text?.());
     check("controller hits wall slider midpoint", Math.abs(parseFloat(metres)-7.25)<.2,metres);
+    await ray("Wall height@0.5",.032);
+    const dragged = await ev(() => window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.find(i=>i.id==="fg-tune-wall-height")?.slider?.text?.());
+    check("Held slider follows physical hand travel off the row",parseFloat(dragged)>8 && (await forge()).root===m.root,dragged);
     await ev(() => window.__nswpTest.controls.run("fg-tune-wall-height","500"));
     await ray("Raise");
     check("direct Raise", (await forge()).mode==="add", await consoleState());
@@ -2769,6 +2843,18 @@ async function worldTrials() {
     check("Left stick adjusts a spherical Raise preview with the palette open",stickLarge.visible && stickSmall.visible &&
       stickLarge.scale[0]>stickSmall.scale[0] && stickLarge.scale.every(v=>v===stickLarge.scale[0]) &&
       (await consoleState()).open && (await forge()).root===m.root,[stickLarge,stickSmall]);
+    await ev(()=>{void window.__nswpTest.panels.keyboard.ask({title:"Test wrist entry"});});
+    await frames(6);
+    const typing = await ev(()=>{
+      const {panels,console:con}=window.__nswpTest;
+      const g=panels.keyboard.group, mesh=g.children[0];
+      return {visible:g.visible && con.open && con.group.visible, scale:g.scale.x,
+        overlay:!mesh.material.depthTest && !mesh.material.depthWrite && mesh.renderOrder>con.workspaceSurface?.renderOrder};
+    });
+    check("Wrist keyboard fits between panels above the world",typing.visible && typing.scale<.3 && typing.overlay,typing);
+    await ev(()=>window.__nswpTest.panels.keyboard.cancel());
+    await frames(4);
+    check("Releasing the keyboard restores its normal pose",await ev(()=>window.__nswpTest.panels.keyboard.group.scale.x===1),null);
     await ray("Done");
     check("Done keeps brush without editing", !(await consoleState()).open && (await forge()).root===m.root, await consoleState());
     // Reach the monitor through the actual wrist inspector. Count a completed

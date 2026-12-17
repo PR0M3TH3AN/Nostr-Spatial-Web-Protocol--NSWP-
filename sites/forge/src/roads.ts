@@ -29,6 +29,10 @@ export function fair(points: Mark["points"]) {
   });
 }
 export class Roads {
+  constructor(readonly half=32000){}
+  // Cap the wide atlas at 1,280² texels. Keep old lane masks byte-identical.
+  get side(){return this.half===32000?roadSide:1280;}
+  private cell=(v:number)=>Math.max(0,Math.min(this.side-1,Math.floor((v+this.half)*this.side/(2*this.half))));
   version = 0;
   private saved = "";
   data?: Uint8Array;
@@ -38,8 +42,8 @@ export class Roads {
   // Recipe mm. Hand-placed vegetation only avoids the solid road. Forest
   // scattering can use this continuous weight to thin the verge as well.
   verge(x: number, z: number) {
-    if (!this.data || Math.abs(x) > 32000 || Math.abs(z) > 32000) return 1;
-    const coverage = this.data[address(x, z) + 1];
+    if (!this.data || Math.abs(x) > this.half || Math.abs(z) > this.half) return 1;
+    const coverage = this.data[4*(this.cell(x)+this.side*this.cell(z))+1];
     return 1 - ease(coverage / 210);
   }
   update(marks?: Mark[]) {
@@ -52,6 +56,7 @@ export class Roads {
       this.data = undefined;
       return true;
     }
+    const roadSide=this.side, step=this.half*2/roadSide, cell=this.cell;
     const size = roadSide ** 2;
     const pixels = (this.data ??= new Uint8Array(size * 4));
     pixels.fill(0);
@@ -88,9 +93,9 @@ export class Roads {
           endX = cell(Math.max(x, u) + extent),
           endZ = cell(Math.max(z, v) + extent);
         for (let j = cell(Math.min(z, v) - extent); j <= endZ; j++) {
-          const b = (j + 0.5) * step - 32000 - z;
+          const b = (j + 0.5) * step - this.half - z;
           for (let k = cell(Math.min(x, u) - extent); k <= endX; k++) {
-            const a = (k + 0.5) * step - 32000 - x,
+            const a = (k + 0.5) * step - this.half - x,
               t = len ? Math.max(0, Math.min(1, (a * dx + b * dz) / (len * len))) : 0;
             const d = (a - t * dx) ** 2 + (b - t * dz) ** 2,
               idx = j * roadSide + k;

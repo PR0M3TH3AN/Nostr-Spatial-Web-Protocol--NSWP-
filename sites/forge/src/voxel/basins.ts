@@ -30,10 +30,9 @@ export function changedChannels(before: Recipe, after: Recipe) {
 }
 import { blendBreaks, cascade, drop, resolveMouths, rasterRadius, steepBank, WaterPlan, DRY, N } from "./hydrology.js";
 export { blendBreaks, cascade, drop, resolveMouths, steepBank } from "./hydrology.js";
-const size = 257,
-  cell = 250,
+const cell = 250,
   empty = 32767;
-type Plan = { rim?: Int16Array; cut: Int16Array; fill?: Int16Array; banks?: Uint16Array };
+type Plan = Window & { rim?: Int16Array; cut: Int16Array; fill?: Int16Array; banks?: Uint16Array };
 const cache = new WeakMap<Recipe, Plan | null>();
 // Earlier worlds predate filled banks. Preserve their flat cuts, but
 // steep channels also need support where they cross above the ground.
@@ -56,6 +55,26 @@ export function basin(r: Recipe) {
     cache.set(r, null);
     return null;
   }
+  // Bound worker scratch space to the wet region, including a filter halo.
+  // The legacy grid keeps its exact addressing for old worlds.
+  let minX=-32000,minZ=-32000,size=257;
+  if(r.boundsMm[3]===160000){
+    let maxX=-160000,maxZ=-160000;
+    minX=minZ=160000;
+    for(const m of marks){
+      const d=m.radius+blendReach(m,r.terrain.baseMm)+8*cell;
+      for(const [x,z] of m.points){
+        minX=Math.min(minX,x-d); minZ=Math.min(minZ,z-d);
+        maxX=Math.max(maxX,x+d); maxZ=Math.max(maxZ,z+d);
+      }
+    }
+    minX=Math.max(-160000,Math.floor(minX/cell)*cell);
+    minZ=Math.max(-160000,Math.floor(minZ/cell)*cell);
+    const width=Math.ceil(Math.max(Math.min(160000,maxX)-minX,Math.min(160000,maxZ)-minZ)/cell);
+    size=width+1;
+    minX=Math.min(minX,160000-width*cell);
+    minZ=Math.min(minZ,160000-width*cell);
+  }
   const bed = new Int16Array(size * size).fill(empty);
   // Only needed for sculpting after the channel was cut. The upper bits
   // identify the winning stroke, the lower six its distance from the centre.
@@ -72,7 +91,7 @@ export function basin(r: Recipe) {
   const localCut = new Int16Array(fill ? bed.length : 0),
     localFill = new Int16Array(localCut.length);
   const touched = new Uint32Array(localCut.length);
-  const at = (mm: number) => Math.min(size - 1, Math.max(0, Math.floor((mm + 32000) / cell)));
+  const at = (mm: number,origin:number) => Math.min(size - 1, Math.max(0, Math.floor((mm - origin) / cell)));
   const blend=marks.some(steepBank)?new Uint8Array(bed.length):undefined;
   let markId = 0;
   for (const m of marks) {
@@ -87,16 +106,17 @@ export function basin(r: Recipe) {
       const dx = u - x,
         dz = v - z,
         len2 = dx * dx + dz * dz || 1;
-      const x0 = at(Math.min(x, u) - radius),
-        x1 = at(Math.max(x, u) + radius),
-        z1 = at(Math.max(z, v) + radius);
-      for (let j = at(Math.min(z, v) - radius); j <= z1; j++)
+      const x0 = at(Math.min(x, u) - radius,minX),
+        x1 = at(Math.max(x, u) + radius,minX),
+        z1 = at(Math.max(z, v) + radius,minZ);
+      for (let j = at(Math.min(z, v) - radius,minZ); j <= z1; j++)
         for (let k = x0; k <= x1; k++) {
-          const px = k * cell - 32000 - x,
-            pz = j * cell - 32000 - z;
+          const px = k * cell + minX - x,
+            pz = j * cell + minZ - z;
           const t = Math.min(1, Math.max(0, (px * dx + pz * dz) / len2));
           const distance = Math.sqrt((px - t * dx) ** 2 + (pz - t * dz) ** 2);
           if (distance >= radius) continue;
+          const col=k+(minX+32000)/cell, row=j+(minZ+32000)/cell;
           const d = distance / width,
             id = j * size + k;
           if (shoulder && closest && closest[id] <= distance) continue;
@@ -111,7 +131,7 @@ export function basin(r: Recipe) {
                 Math.min(
                   1,
                   (d - 0.14) / 0.86 +
-                    bank * (1 - bank) * 0.34 * (Math.sin(k * 0.29 + j * 0.13) + 0.55 * Math.sin(j * 0.47 - k * 0.21)),
+                    bank * (1 - bank) * 0.34 * (Math.sin(col * 0.29 + row * 0.13) + 0.55 * Math.sin(row * 0.47 - col * 0.21)),
                 ),
               )
             : bank;
@@ -174,17 +194,27 @@ export function basin(r: Recipe) {
     }
   }
   const rim=fill && banks ? new Int16Array(bed.length).fill(empty) : undefined;
-  if(fill)contain(r,bed,fill,rim);
-  const plan = { cut: bed, fill, banks, rim };
+  if(fill)contain(r,bed,fill,size,minX,minZ,rim);
+  const plan = { cut: bed, fill, banks, rim, size, minX, minZ };
+  locateBed(plan);
   cache.set(r, plan);
   return plan;
 }
+type Window = {size:number;minX:number;minZ:number};
+const windows=new WeakMap<Int16Array,Window>();
+export function locateBed(plan:Window & {cut:Int16Array;fill?:Int16Array}){
+  const {size,minX,minZ}=plan;
+  const window={size,minX,minZ};
+  windows.set(plan.cut,window);
+  if(plan.fill)windows.set(plan.fill,window);
+}
 export function bedAt(bed: Int16Array, x: number, z: number, floor = false) {
-  const a = (x + 32000) / cell,
-    b = (z + 32000) / cell;
-  if (a < 0 || b < 0 || a > 256 || b > 256) return empty;
-  const i = Math.min(255, Math.floor(a)),
-    j = Math.min(255, Math.floor(b)),
+  const win=windows.get(bed), size=win?.size??257;
+  const a = (x - (win?.minX??-32000)) / cell,
+    b = (z - (win?.minZ??-32000)) / cell;
+  if (a < 0 || b < 0 || a > size-1 || b > size-1) return empty;
+  const i = Math.min(size-2, Math.floor(a)),
+    j = Math.min(size-2, Math.floor(b)),
     k = j * size + i;
   if (a === i && b === j) return bed[k];
   const u = a - i,
@@ -202,6 +232,7 @@ export function cutBed(f: number, y: number, bed: number, floor = empty) {
 // Water occupies cells, whereas the terrain samples their corners. Both
 // meshes use this same height in mm, also where two still pools meet.
 export function waterCorner(h:Int16Array, v:Int8Array, x:number, z:number, i:number) {
+  const N=Math.sqrt(h.length);
   let sum=0,n=0,still=0,quiet=0;
   for(let j=Math.max(0,z-1);j<=Math.min(N-1,z);j++)
     for(let k=Math.max(0,x-1);k<=Math.min(N-1,x);k++) {
@@ -226,6 +257,7 @@ function across(h:Int16Array,v:Int8Array,a:number,b:number,axis:number) {
   return h[hi];
 }
 export function shoreLift(h:Int16Array,v:Int8Array,x:number,z:number) {
+  const N=Math.sqrt(h.length);
   const a=x+N*z;
   let crest=DRY;
   if(x>0 && x<N){
@@ -244,8 +276,11 @@ export function shoreLift(h:Int16Array,v:Int8Array,x:number,z:number) {
 // Constrain the actual perimeter, including the holes between overlapping
 // strokes, instead of assuming the radius of each pass is still a shore.
 let scratch:WaterPlan|undefined;
-function contain(r:Recipe,cut:Int16Array,fill:Int16Array,rim?:Int16Array) {
-  const {levels:h,flow:v,bank}=(scratch??=new WaterPlan()).waterField(r.studio!);
+function contain(r:Recipe,cut:Int16Array,fill:Int16Array,size:number,minX:number,minZ:number,rim?:Int16Array) {
+  const N=size-1;
+  if(!scratch||scratch.side!==N||scratch.minX!==minX||scratch.minZ!==minZ)
+    scratch=new WaterPlan(N,minX,minZ);
+  const {levels:h,flow:v,bank}=scratch.waterField(r.studio!);
   for (let z=0;z<size;z++) for(let x=0;x<size;x++) {
     const i=x+z*size;
     if(fill[i]===empty)continue;

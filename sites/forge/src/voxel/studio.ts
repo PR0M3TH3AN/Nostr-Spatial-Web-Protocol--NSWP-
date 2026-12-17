@@ -62,7 +62,7 @@ export interface Lamp {
 }
 export type Plant = { detached?:true; form?:Growth; kind:"oak" | "pine" | "grass" | "fern"; x:number; z:number; scale?:number };
 export const MAX_TREES=3072, MAX_GRASS=16384;
-function plants(input:Plant[]|undefined){
+function plants(input:Plant[]|undefined,half:number){
   if(input===undefined)return;
   if(!Array.isArray(input) || input.length>MAX_TREES+MAX_GRASS) throw Error("Too many plantings.");
   let trees=0,grass=0,unique=0;
@@ -71,7 +71,7 @@ function plants(input:Plant[]|undefined){
     if(kind==="grass" || kind==="fern") grass++; else trees++;
     if(detached!==undefined&&(detached!==true||!form))throw Error("Invalid detached plant.");
     if(form!==undefined&&++unique>specimenLimit)throw Error("Up to eight unique plants per world.");
-    return {kind,...(detached?{detached:true as const}:{}),...(form!==undefined?{form:growth(form,kind)}:{}),...(scale===undefined || scale===100 ? {} : {scale:n(scale,form?1:20,250)}),x:n(x,-32000,32000),z:n(z,-32000,32000)};
+    return {kind,...(detached?{detached:true as const}:{}),...(form!==undefined?{form:growth(form,kind)}:{}),...(scale===undefined || scale===100 ? {} : {scale:n(scale,form?1:20,250)}),x:n(x,-half,half),z:n(z,-half,half)};
   });
   if(trees>MAX_TREES || grass>MAX_GRASS) throw Error(`Up to ${MAX_TREES} trees and ${MAX_GRASS} grass patches.`);
   return out.length?out:undefined;
@@ -102,7 +102,7 @@ export type Falls = {
   layer?:true; style?:"silk"|"torrent"|"braid"; rocks?:number; seed?:number; rate?:number;
   edits?:RockEdit[];
 };
-function readFalls(m:Mark):Falls|undefined {
+function readFalls(m:Mark,half:number):Falls|undefined {
   const f=m.falls;
   if(f===undefined)return;
   if(!f || typeof f!=="object" || Array.isArray(f) || m.kind!=="river" ||
@@ -117,7 +117,7 @@ function readFalls(m:Mark):Falls|undefined {
       throw Error("Invalid waterfall rock edit.");
     seen.add(id);
     if(e.hide)return {id,hide:true};
-    return {id,...(e.x===undefined?{}:{x:n(e.x,-32000,32000),z:n(e.z!,-32000,32000)}),
+    return {id,...(e.x===undefined?{}:{x:n(e.x,-half,half),z:n(e.z!,-half,half)}),
       ...(e.scale===undefined?{}:{scale:n(e.scale,25,300)})};
   }).sort((a,b)=>a.id-b.id);
   return {...(f.layer?{layer:true}:{}),style:f.style??"braid",rocks:n(f.rocks??0,0,100),
@@ -126,7 +126,7 @@ function readFalls(m:Mark):Falls|undefined {
 
 // Terrain edit ID at which this watercourse was drawn. Absent on older maps.
 export type Mark = {falls?:Falls;after?:number;mix?:ForestMix;fringe?:number;road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
-function marks(input?:Mark[]){
+function marks(input:Mark[]|undefined,half:number){
   if(input===undefined)return;
   if(!Array.isArray(input)||input.length>512) throw Error("Up to 512 landscape strokes.");
   let budget=0;
@@ -139,11 +139,11 @@ function marks(input?:Mark[]){
       mix=[n(m.mix[0],0,100),n(m.mix[1],0,100),n(m.mix[2],0,100),n(m.mix[3],0,100)];
       if(!mix.some(Boolean))throw Error("A forest needs at least one species.");
     }
-    const falls=readFalls(m);
+    const falls=readFalls(m,half);
     const radius=n(m.radius,250,1_000_000);
     const points=m.points.map((p):[number,number,number]=>{
       if(!Array.isArray(p)||p.length!==3)throw Error("Bad landscape point.");
-      return [n(p[0],-32000,32000),n(p[1],-32000,32000),n(p[2],-8000,24000)];
+      return [n(p[0],-half,half),n(p[1],-half,half),n(p[2],-8000,24000)];
     });
     if(m.after!==undefined && m.kind!=="pond" && m.kind!=="river")throw Error("Unexpected river history.");
     const history=m.after===undefined?{}:{after:n(m.after,0,Number.MAX_SAFE_INTEGER)};
@@ -155,9 +155,9 @@ function marks(input?:Mark[]){
     const width=2*(radius+apron(m)+(road?.walk??0))+500;
     for(let i=0;i<points.length;i++){
       const [x,z]=points[i], [u,v]=points[Math.max(0,i-1)];
-      budget+=Math.min(64500,width+Math.abs(x-u))*Math.min(64500,width+Math.abs(z-v));
+      budget+=Math.min(half*2+500,width+Math.abs(x-u))*Math.min(half*2+500,width+Math.abs(z-v));
     }
-    if(budget>96_000_000_000)throw Error("Landscape brush budget reached. Undo a stroke.");
+    if(budget>(half===32000?96_000_000_000:256_000_000_000))throw Error("Landscape brush budget reached. Undo a stroke.");
     if(m.facing!==undefined){
       if(!surfaces3D.some(k=>m.kind===k)||!Array.isArray(m.facing)||m.facing.length!==points.length)throw Error("Invalid surface stroke.");
       return {kind:m.kind,radius,points,softness:n(m.softness!,0,100),facing:m.facing.map(f=>n(f,0,5))};
@@ -220,15 +220,15 @@ function finish(f: Finish) {
   if (f !== "gray" && f !== "orange") throw Error("Unknown material.");
   return f;
 }
-function point(o: Block | Lamp) {
-  return { x: n(o.x, -32000, 32000), y: n(o.y, -8000, 24000), z: n(o.z, -32000, 32000) };
+function point(o: Block | Lamp,half:number) {
+  return { x: n(o.x, -half, half), y: n(o.y, -8000, 24000), z: n(o.z, -half, half) };
 }
-export function layout(input: unknown): Studio {
+export function layout(input: unknown,half=32000): Studio {
   const s = input as Studio;
   if (!s || !Array.isArray(s.blocks) || s.blocks.length > MAX_BLOCKS || !Array.isArray(s.lights) || s.lights.length > MAX_LIGHTS)
     throw Error("Layout exceeds the editor limits.");
   const lights = s.lights.map((l) => ({
-    ...point(l),
+    ...point(l,half),
     ...(l.aboveSoil===undefined ? {} : {aboveSoil:n(l.aboveSoil,-32000,32000)}),
     color: n(l.color, 0, 0xffffff),
     power: n(l.power, 0, 300),
@@ -238,13 +238,13 @@ export function layout(input: unknown): Studio {
     const type = b.type;
     if (type !== "room" && type !== "wall" && type !== "floor") throw Error("Unknown brush.");
     if (b.cladding!==undefined && !["boards","stone","panels"].includes(b.cladding)) throw Error("Unknown cladding.");
-    const frame = validateFrame(b);
-    const p = frame ? { x:n(b.x,-128000,128000), z:n(b.z,-128000,128000), y:n(b.y,-8000,24000) } : point(b),
+    const frame = validateFrame(b,half);
+    const p = frame ? { x:n(b.x,-4*half,4*half), z:n(b.z,-4*half,4*half), y:n(b.y,-8000,24000) } : point(b,half),
       w = n(b.w, 100, frame ? 91000 : 64000),
       d = n(b.d, 100, frame ? 91000 : 64000),
       h = n(b.h, 100, 12000),
       thickness = n(b.thickness, 100, 500);
-    if ((!b.sketch && !boundsOK(frame,p.x,p.z,w,d)) || p.y + h > 24000 || (type === "room" && (w < 3000 || d < 3000 || h < 2500)))
+    if ((!b.sketch && !boundsOK(frame,p.x,p.z,w,d,half)) || p.y + h > 24000 || (type === "room" && (w < 3000 || d < 3000 || h < 2500)))
       throw Error("Keep the brush inside the map. Rooms need at least 3 × 3 m.");
     if (b.door !== undefined && (type !== "room" || !faces.includes(b.door))) throw Error("Unsupported doorway.");
     if ([b.profile,b.roof,b.windows,b.trim,b.steps,b.base,b.blend].some(v => v !== undefined) && type !== "room")
@@ -259,9 +259,9 @@ export function layout(input: unknown): Studio {
       const across = side.endsWith("X");
       const x = across ? p.x + (side === "+X" ? w : -run) : p.x + w/2-900;
       const z = across ? p.z+d/2-900 : p.z + (side === "+Z" ? d : -run);
-      if ((!b.sketch && !boundsOK(frame,x,z,across ? run : 1800,across ? 1800 : run)) || p.y - b.steps < -8000) throw Error("Keep the stairs inside the map.");
+      if ((!b.sketch && !boundsOK(frame,x,z,across ? run : 1800,across ? 1800 : run,half)) || p.y - b.steps < -8000) throw Error("Keep the stairs inside the map.");
     }
-    const sketch=b.sketch===undefined ? undefined : validateSketch(b);
+    const sketch=b.sketch===undefined ? undefined : validateSketch(b,half);
     return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
       ...(b.cladding ? { cladding:b.cladding } : {}),
       ...(sketch ? { sketch } : {}),
@@ -277,8 +277,8 @@ export function layout(input: unknown): Studio {
       ...(b.door && b.door !== "+Z" ? { door: b.door } : {}) };
   });
   const joints = links(blocks, s.joints);
-  const effects=sites(s.effects);
-  const models=s.models===undefined?undefined:readAssets(s.models);
+  const effects=sites(s.effects,half);
+  const models=s.models===undefined?undefined:readAssets(s.models,half);
   if (effects) fitBodies(effects, models);
   for(const {studioFace: face} of effects??[]) if(face){
     const asset=models?.find(a=>a.hash===face.hash);
@@ -287,7 +287,12 @@ export function layout(input: unknown): Studio {
   }
   const stickers=decals(s.decals);
   const placed=entities(s.entities),panels=signs(s.signs),volumes=zones(s.zones);
-  const planting=plants(s.plants), strokes=marks(s.marks);
+  const planting=plants(s.plants,half), strokes=marks(s.marks,half);
+  // Asset and entity readers accept either world size. Keep legacy worlds bounded.
+  for(const group of [stickers,placed,panels,volumes,effects,...(models??[]).map(m=>m.poses)]) {
+    for(const p of group??[]) if(Math.max(Math.abs(p.x),Math.abs(p.z))>half)
+      throw Error("Place the object inside the map.");
+  }
   const rules=s.rules===undefined?undefined:readRules(s.rules);
   const inputs=s.inputs===undefined?undefined:readInputs(s.inputs);
   if(panels?.some(p=>p.input&&!inputs?.[p.input]))throw Error("Assign a world action to this button.");

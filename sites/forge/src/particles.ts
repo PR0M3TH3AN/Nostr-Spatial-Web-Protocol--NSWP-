@@ -1,9 +1,9 @@
 import type { Motion } from "./timeline.js";
 import * as T from "three";
-import { preset, type Burst, type Effects, type Response } from "./fx-data.js";
+import { maxRate, preset, type Burst, type Effects, type Response } from "./fx-data.js";
 import type { WorldKit } from "../../shared/world.js";
 
-export const capacity = 256;
+export const capacity = 3072;
 const up = new T.Vector3(0, 1, 0);
 const base = Object.fromEntries(
   (["Fire", "Chips", "Dust", "Sparks", "Dirt", "Splash", "Smoke", "Embers", "Steam", "Shards"] as Burst[]).map((k) => [
@@ -48,8 +48,37 @@ function turbulence() {
   return wisps;
 }
 
-export class Particles {
-  private slots = Array.from({ length: capacity }, () => ({
+// One reusable pair of local-space frusta. The brush table can be scaled,
+// moved or tilted. Project its local centers using the transform of each eye.
+class Eye {
+  private clip = new T.Matrix4();
+  private transform = new T.Matrix4();
+  private volume = new T.Frustum();
+  private sphere = new T.Sphere();
+  private magnification = 1;
+  set(camera: T.Camera, model: T.Matrix4) {
+    this.transform.multiplyMatrices(camera.matrixWorldInverse, model);
+    this.clip.multiplyMatrices(camera.projectionMatrix, this.transform);
+    this.volume.setFromProjectionMatrix(this.clip, camera.coordinateSystem, camera.reversedDepth);
+    const projection = camera.projectionMatrix.elements;
+    this.magnification = Math.abs(projection[0] * projection[5]);
+  }
+  // Conservative billboard bounds and a little head-turn margin. Return
+  // projected area in NDC (four units for a whole screen), or -1 offscreen.
+  area(p: T.Vector3, width: number, fire: boolean) {
+    this.sphere.center.copy(p);
+    this.sphere.radius = width * (fire ? 2.5 : 0.72) + 0.15;
+    if (!this.volume.intersectsSphere(this.sphere)) return -1;
+    const m = this.transform.elements;
+    const depth = Math.max(0.001, -(m[2]*p.x + m[6]*p.y + m[10]*p.z + m[14]));
+    const size = Math.min(0.24, width * this.scale / depth);
+    return size * size * this.magnification * (fire ? 3.9 : 1);
+  }
+  scale = 1;
+}
+
+function particle() {
+  return {
     p: new T.Vector3(),
     core: new T.Vector3(),
     v: new T.Vector3(),
@@ -59,7 +88,32 @@ export class Particles {
     ttl: 0,
     style: base.Fire as Pick<typeof base.Fire, "drag" | "gravity" | "wind" | "opacity" | "start" | "end">,
     hard: 0,
-  }));
+    priority: 0,
+    width: 0,
+  };
+}
+
+export class Particles {
+  // Reserve only the compact GPU buffers up front. Grow the CPU pool to
+  // peak use and recycle dead slots immediately, even for very short bursts.
+  private slots: ReturnType<typeof particle>[] = [];
+  private active = 0;
+  private candidates = new Uint16Array(capacity);
+  private eyes = [new Eye(), new Eye()];
+  private eyeCount = 0;
+  configureView(camera?: T.Camera | null) {
+    this.eyeCount = 0;
+    if (!camera) return;
+    this.mesh.updateWorldMatrix(true, false);
+    const cameras = (camera as T.ArrayCamera).cameras;
+    const scale = this.mesh.matrixWorld.getMaxScaleOnAxis();
+    for (let i = 0; i < Math.min(2, cameras?.length ?? 1); i++) {
+      const eye = this.eyes[this.eyeCount++];
+      eye.scale = scale;
+      eye.set(cameras?.[i] ?? camera, this.mesh.matrixWorld);
+    }
+  }
+  get live() { return this.active; }
   private pos = new T.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(T.DynamicDrawUsage);
   private rgba = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage);
   private radius = new T.InstancedBufferAttribute(new Float32Array(capacity * 2), 2).setUsage(T.DynamicDrawUsage);
@@ -74,8 +128,7 @@ export class Particles {
   readonly mesh: T.Mesh;
   count = 0;
   reset() {
-    for (const s of this.slots) s.ttl = 0;
-    this.count = this.cursor = this.time = 0;
+    this.geometry.instanceCount = this.active = this.count = this.cursor = this.time = 0;
     this.mesh.visible = false;
   }
   constructor() {
@@ -147,8 +200,11 @@ export class Particles {
     const f = kit.recipes?.[key] ?? base[key];
     this.q.setFromUnitVectors(up, normal);
     this.seed = Math.imul(f.seed + seed, 2654435761) >>> 0;
-    for (let j = 0; j < Math.min(amount, 72); j++) {
-      const slot = this.slots[this.cursor++ % capacity];
+    for (let j = 0; j < Math.min(amount, maxRate); j++) {
+      const index = this.active < capacity ? this.active++ : this.cursor++ % capacity;
+      const slot = this.slots[index] ??= particle();
+      // Stable across frames and independent of simulation random numbers.
+      slot.priority = (Math.imul(this.seed ^ (this.seed >>> 16), 2654435761) >>> 0) / 4294967296;
       slot.style = f;
       slot.age = 0;
       slot.ttl = f.life * 0.001 * (0.65 + this.random() * 0.55);
@@ -191,9 +247,9 @@ export class Particles {
     signal?: (c: number) => boolean,
   ) {
     this.time += dt;
-    let n = 0;
-    for (const s of this.slots) {
-      if (!s.ttl) continue;
+    let eligible = 0, area = 0, alive = 0;
+    for (let i = 0; i < this.active; i++) {
+      const s = this.slots[i];
       if ((s.age += dt) >= s.ttl) {
         s.ttl = 0;
         continue;
@@ -203,7 +259,7 @@ export class Particles {
       s.v.multiplyScalar(Math.max(0, 1 - f.drag * dt * 0.03));
       s.v.y += f.gravity * dt;
       s.p.addScaledVector(s.v, dt);
-      if (s.hard < 0) {
+      if (s.hard < 0 && dt > 0) {
         // Entrained flow across the plume, then apply external wind and masks.
         const wave = this.time * 6 - s.p.y * 4 + s.core.x;
         const pull = Math.min(1, dt * (2.8 + 4 * t));
@@ -224,6 +280,29 @@ export class Particles {
         s.ttl = 0;
         continue;
       }
+      if (alive !== i) {
+        this.slots[i] = this.slots[alive];
+        this.slots[alive] = s;
+      }
+      s.width = (f.start + (f.end - f.start) * t) * 0.001;
+      let cost = this.eyeCount ? -1 : 0;
+      for (let j = 0; j < this.eyeCount; j++)
+        cost = Math.max(cost, this.eyes[j].area(s.p, s.width, s.hard < 0));
+      if (cost >= 0) {
+        area += cost;
+        this.candidates[eligible++] = alive;
+      }
+      alive++;
+    }
+    this.active = alive;
+    // Thin heavily overlapping quads before upload. One stable selection
+    // for both eyes, aiming at one screen of transparent fill per eye.
+    const fraction = area > 4 ? 4 / area : 1;
+    let n = 0;
+    for (let j = 0; j < eligible; j++) {
+      const s = this.slots[this.candidates[j]];
+      if (s.priority > fraction) continue;
+      const t = s.age / s.ttl, f = s.style;
       this.pos.setXYZ(n, s.p.x, s.p.y, s.p.z);
       this.rgba.setXYZW(
         n,
@@ -232,7 +311,7 @@ export class Particles {
         s.from.b * (1 - t) + s.to.b * t,
         f.opacity * 0.01 * (1 - t * t),
       );
-      this.radius.setXY(n, (f.start + (f.end - f.start) * t) * 0.001, s.hard);
+      this.radius.setXY(n, s.width, s.hard);
       n++;
     }
     this.mesh.visible = n > 0;

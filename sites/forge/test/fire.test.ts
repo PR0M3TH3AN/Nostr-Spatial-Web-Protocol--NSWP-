@@ -13,7 +13,7 @@ import { PlacedModels } from "../src/studio-instances.js";
 import { putModel } from "../src/studio-assets.js";
 import { lantern } from "../src/studio-model.js";
 import { FireSurfaces } from "../src/fire-surfaces.js";
-import { site, sites, readEffects } from "../src/fx-data.js";
+import { site, sites, readEffects, preset } from "../src/fx-data.js";
 import { Expedition } from "../src/dive.js";
 import { Workshop } from "../src/fx.js";
 import { Stickers } from "../src/decals.js";
@@ -117,6 +117,8 @@ it("uses a single visible light for several fires and only the strongest touchin
   b.apply(
     layout({
       ...studio(),
+      // A pre-upgrade recipe keeps its original density under the new pool.
+      paint: { ...pumpHouse().studio!.paint!, effects: { recipes: { Fire: { ...preset("Fire"), rate: 62 } } } },
       effects: sites([0, 200, 4500].map((x, i) => ({ ...paint, x, damage: 10 * (i + 1), path: [] }))),
     }),
   );

@@ -36,7 +36,7 @@
  *   // on select:         if (hit) xrConsole.press(hit);
  */
 import * as THREE from "three";
-import { createSheetMenu } from "./console-sheet.js";
+import { createSheetMenu, type SliderGrab } from "./console-sheet.js";
 import { archSwaps, type Controls, type UiView } from "./ui/model.js";
 import { createSaidLine } from "./said-line.js";
 import { hypot } from "@nswp/core";
@@ -46,6 +46,9 @@ import { ARM_MENU, ARM_TILE, armPlace, createArmKeeper, createHandsInUse, FIND_A
 
 export interface XrConsole {
   readonly gameAnchor?: THREE.Group;
+  /** For opt-in wrist workspaces only. Grab immediately after pick. */
+  readonly workspaceSurface?: THREE.Mesh | null;
+  grabSlider?(hit: string): SliderGrab | null;
   /** Add this to the scene (not to the camera or the rig). */
   group: THREE.Group;
   readonly open: boolean;
@@ -401,6 +404,12 @@ export function createConsole(
 
   const con: XrConsole = {
     group, gameAnchor,
+    get workspaceSurface() {
+      return open && opts.keepWrist?.(sm.section) ? sm.surface : null;
+    },
+    grabSlider(hit) {
+      return con.workspaceSurface ? sm.grabSlider(hit) : null;
+    },
     get open() {
       return open;
     },
@@ -489,14 +498,19 @@ export function createConsole(
         });
         nowUp = palmUpNow(seen, [head.x, head.y, head.z], [facing.x, facing.y, facing.z], arm);
       }
-      const pinned = armsOn && open && mount === "wrist" && arm && opts.keepWrist?.(sm.section);
-      if (pinned && tracked.some(g => g.hand === arm)) nowUp = arm;
+      // A persistent workspace can open before the first palm-up gesture.
+      // Use the existing arm if possible, otherwise prefer the left hand.
+      const pinned = armsOn && open && opts.keepWrist?.(sm.section);
+      if (pinned) {
+        const grip = tracked.find(g => g.hand === arm) ?? tracked.find(g => g.hand === "left") ?? tracked[0];
+        if (grip) nowUp = grip.hand as "left" | "right";
+      }
       const step = armKeeper.frame(dt, nowUp);
       arm = step.arm;
-      if (step.dropped && open && mount === "wrist") setOpen(false, "wrist");
+      if (step.dropped && open && mount === "wrist") setOpen(!!pinned, pinned ? "floating" : "wrist");
       const armGrip = arm ? tracked.find((g) => g.hand === arm)?.grip : undefined;
       if (arm && !armGrip) {
-        if (pinned) setOpen(false, "wrist");
+        if (pinned) setOpen(true, "floating");
         armKeeper.drop();
         arm = "";
       }

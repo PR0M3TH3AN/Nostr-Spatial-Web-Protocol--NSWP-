@@ -30,7 +30,17 @@ const SCALE = 2;
  */
 export const SHEET_MOST = { floating: 520, wrist: LOOK.sheet.tall.narrow } as const;
 
+/** Snapshot at trigger-down, so a hand drag stays on the original axis even as the wrist turns. */
+export interface SliderGrab {
+  id: string;
+  direction: THREE.Vector3;
+  width: number;
+  at: number;
+  max: number;
+}
 export interface SheetMenu {
+  readonly surface: THREE.Mesh;
+  grabSlider(hit: string): SliderGrab | null;
   /** Its meshes, to add to the console's group. */
   readonly root: THREE.Group;
   /** The tab that is up. */
@@ -256,6 +266,22 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     });
   };
   const s: SheetMenu = {
+    surface: sheet,
+    grabSlider(hit) {
+      if (!hit.startsWith("sheet:act:")) return null;
+      const d = drawing();
+      const L = d.sheetLayout;
+      if (!L?.workspace) return null;
+      const b = boxAt(L, hit.slice(6), d.rowsScroll);
+      const item = b?.item;
+      if (!b || !item?.slider) return null;
+      const track = sliderTrack(b, item.slider.text?.() ?? "", measure, controls.theme.scale || 1);
+      const at = THREE.MathUtils.clamp((lastPoint.x - track.left) / Math.max(1, track.wide), 0, 1);
+      sheet.updateWorldMatrix(true, false);
+      const direction = new THREE.Vector3().setFromMatrixColumn(sheet.matrixWorld, 0);
+      const width = direction.length() * track.wide / L.width;
+      return { id: item.id, at, max: item.slider.max(), direction: direction.normalize(), width };
+    },
     root,
     get section() {
       return desk.section;

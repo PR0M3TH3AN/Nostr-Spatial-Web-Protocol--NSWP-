@@ -14,6 +14,7 @@ import { weatherTile } from "./weathering.js";
 // Spread white water down the pool from the foot of a drop. This mask
 // lives only during mesh construction. No per-frame water simulation.
 function landings(plan: Landscape) {
+  const N=plan.side;
   if (!plan.reach) return;
   const {grade,flow,levels,bank}=plan;
   const foam=new Uint8Array(N*N);
@@ -40,6 +41,7 @@ function landings(plan: Landscape) {
 // One mesh, no scene refraction, depth copy, screen-space pass or simulation.
 // Coalesce horizontal runs. Tall steps along a channel make a foamy spill.
 export function waterGeometry(plan: Landscape, swell = false) {
+  const N=plan.side, half=plan.half/1000;
   const positions: number[] = [],
     currents: number[] = [],
     indices: number[] = [],
@@ -48,7 +50,7 @@ export function waterGeometry(plan: Landscape, swell = false) {
   // building 65,536 independent vertices just to animate a level sea.
   const sea = plan.levels[0]!;
   if (swell && sea !== DRY && plan.levels.every((y) => y === sea) && !plan.flow.some((v) => v)) {
-    const grid = new T.PlaneGeometry(64, 64, 64, 64).rotateX(-Math.PI / 2).translate(0, sea / 1000, 0);
+    const grid = new T.PlaneGeometry(half*2, half*2, 64, 64).rotateX(-Math.PI / 2).translate(0, sea / 1000, 0);
     const vertices = grid.attributes.position!.count;
     grid.deleteAttribute("normal");
     grid.deleteAttribute("uv");
@@ -76,8 +78,8 @@ export function waterGeometry(plan: Landscape, swell = false) {
     const k = positions.length / 3 - 4;
     // Resolve the profile at the shared corner, including waterfall lips.
     for (let n = k; n < k + 4; n++) {
-      const x = (positions[3 * n]! + 32) * 4,
-        z = (positions[3 * n + 2]! + 32) * 4;
+      const x = (positions[3 * n]! + half) * 4,
+        z = (positions[3 * n + 2]! + half) * 4;
       let pace=0, style=0, dry=false, rim=0, low=Infinity, high=-Infinity;
       let channel = 1, impact=0, slope=0, steep=0, samples=0, vx=0,vz=0, side=0, count=0;
       for (let j = Math.max(z - 1, 0); j <= Math.min(N - 1, z); j++)
@@ -142,15 +144,15 @@ export function waterGeometry(plan: Landscape, swell = false) {
       // A pond's two outer vertices both carry the bank fade. Do not
       // interpolate that fade over its entire interior on a long strip.
       if (!varied(a) && (!i || (h[a-1]===h[a] && !varied(a-1)))) {
-        while (end < N && (!swell || end % 4 !== 0) && h[j * N + end] === h[a] && !moving(j * N + end)) {
+        while (end < N && (!swell || end % (N===256?4:20) !== 0) && h[j * N + end] === h[a] && !moving(j * N + end)) {
           const next = j * N + end;
           if (varied(next) || (end+1<N && (h[next+1]!==h[a] || varied(next+1)))) break;
           end++;
         }
       }
-      const left = i * 0.25 - 32,
-        right = end * 0.25 - 32,
-        top = j * 0.25 - 32,
+      const left = i * 0.25 - half,
+        right = end * 0.25 - half,
+        top = j * 0.25 - half,
         bottom = top + 0.25;
       positions.push(
         left,
@@ -222,7 +224,7 @@ export class Water {
         heading: { value: this.heading },
         froth: { value: this.foam },
         surface: { value: this.surface },
-        optics:{value:this.optics},shoreMap:{value:null},
+        optics:{value:this.optics},shoreMap:{value:null},waterSpan:{value:64},
         zenith:{value:new T.Color()},skyLight:{value:new T.Vector3()},coverage:{value:0},formation:{value:new T.Vector2(0,1)},drift:{value:new T.Vector2()},
         skyTint: { value: this.sky },
         sunlight: { value: this.sunlight },
@@ -275,6 +277,7 @@ export class Water {
       uniform vec2 forgeDrift,drift,formation;
       varying float lift;
       uniform sampler2D shoreMap;
+      uniform float waterSpan;
       uniform vec3 optics,zenith,skyLight;
       uniform float coverage;
       uniform vec3 waterColor, depthColor,skyTint;
@@ -323,7 +326,7 @@ export class Water {
           }
           b=mix(b,detail,fine);
         }
-        vec2 coast=texture2D(shoreMap,p.xz/64.+.5).rg;
+        vec2 coast=texture2D(shoreMap,p.xz/waterSpan+.5).rg;
         vec3 v=normalize(eye);
         vec3 facet=normalize(vec3((a.r-b.g)*surface.x,1.,(b.r-a.g)*surface.x));
         vec3 r=reflect(-v,facet);
@@ -447,6 +450,7 @@ export class Water {
   }
   rebuild(plan: Landscape | undefined, style: WaterStyle) {
     this.plan = plan;
+    this.mesh.material.uniforms.waterSpan.value=(plan?.half??32000)/500;
     this.mesh.visible = !!plan?.wet;
     this.mesh.geometry.dispose();
     this.mesh.geometry = this.mesh.visible ? waterGeometry(plan!, this.still.x > 0) : new T.BufferGeometry();

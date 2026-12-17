@@ -29,7 +29,8 @@ for (const side of [64,128,160,320]) it("covers "+side+" m once and pins remote 
   expect(cells.get([-side/2,-side/2].join())).toBe(8);
   expect(cells.get([side/2-8,0].join())).toBe(8);
   if (side>64) {
-    expect(()=>checked(r)).toThrow(/grid/);
+    if(side===320) expect(checked(r)).toEqual(r);
+    else expect(()=>checked(r)).toThrow(/grid/);
     expect(plan.length).toBeLessThan(cells.size);
   }
 });
@@ -75,9 +76,10 @@ it("keeps head jitter inside the same focus on either axis",()=>{
   expect(nextFocus(-159,159,moved)).toEqual({x:-160,z:160});
 });
 
-it("keeps village water and cave layers across visits without admitting oversized saves",()=>{
+it("keeps village water and cave layers across visits and admits the 320 m grid",()=>{
   const r=highlands(), initial=tilePlan(r,[nextFocus(0,0)]), edge=tilePlan(r,[nextFocus(149,-143)]);
-  expect(()=>checked(r)).toThrow(/grid/);
+  expect(checked(r)).toEqual(r);
+  expect(()=>checked(landscape(336))).toThrow(/grid/);
   for(const plan of [initial,edge]) {
     for(const key of ["-1,0,-1","-1,-1,-1","-1,1,-3","12,0,8","12,1,8","12,2,8"]) {
       expect(plan.get(key)?.span,key).toBe(8);

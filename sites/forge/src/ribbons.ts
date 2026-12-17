@@ -42,10 +42,11 @@ type Stones = { support: Bed };
 // Sample the two triangles of the real 25 cm channel instead of snapping
 // each row of the overlay to a different cell-centre water height.
 function waterAt(plan: Landscape | undefined, x: number, z: number) {
-  const i = index(x,z);
+  const N=plan?.side??256;
+  const i = index(x,z,N);
   if (!plan || i < 0 || plan.levels[i] === DRY) return -Infinity;
   const col = i % N, row = Math.floor(i/N);
-  const u = (x+32000)/CELL-col, v = (z+32000)/CELL-row;
+  const u = (x+plan.half)/CELL-col, v = (z+plan.half)/CELL-row;
   const {levels:h,flow:f} = plan;
   return (1-Math.max(u,v))*waterCorner(h,f,col,row,i) +
     Math.min(u,v)*waterCorner(h,f,col+1,row+1,i) +
@@ -146,7 +147,7 @@ function strands(marks: Mark[], plan: Landscape|undefined, paths: Map<Mark,T.Vec
         const side = (k-2)*.5;
         const offset = radius * scale * side;
         const x = p.x + tz*offset, z = p.z - tx*offset;
-        const cell = index(x*1000,z*1000);
+        const cell = index(x*1000,z*1000,plan?.side);
         const h = plan?.levels[cell] ?? DRY;
         const wet = h !== DRY;
         const still = wet && !plan!.flow[2*cell] && !plan!.flow[2*cell+1];

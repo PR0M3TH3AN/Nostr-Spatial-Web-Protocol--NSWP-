@@ -212,13 +212,14 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       diffuseColor.rgb=${grid ? "mix(diffuseColor.rgb,groundColor,smoothstep(0.,.26,vLand.w))" : "groundColor"};
       vec4 painted=vPaint;
       if(forgePainted){
-        vec2 landUV=(p.xz+vec2(turf.r-.5,bed.g-.5)*.29)/64.+.5;
+        float worldWidth=float(textureSize(forgeLayers,0).x)*.25;
+        vec2 landUV=(p.xz+vec2(turf.r-.5,bed.g-.5)*.29)/worldWidth+.5;
         ivec2 atlas=textureSize(forgeLayers,0);
         vec2 uv=clamp(landUV,vec2(.5/float(atlas.x)),vec2(1.-.5/float(atlas.x)));
         vec4 mask=texture2D(forgeLayers,vec2(uv.x,uv.y*float(atlas.x)/float(atlas.y)));
-        // Beyond the editable 64 m patch, fade the last texel instead
+        // Beyond the editable patch, fade the last texel instead
         // of stretching an edge stroke or tree litter across distant tiles.
-        float extent=1.-smoothstep(32.,32.25,max(abs(p.x),abs(p.z)));
+        float extent=1.-smoothstep(worldWidth*.5,worldWidth*.5+.25,max(abs(p.x),abs(p.z)));
         // Filter leaf litter but never interpolate a dry cell's height
         // into water. Only wet areas need the exact elevation lookup.
         if(mask.a>0.)mask.a=texelFetch(forgeLayers,ivec2(uv*float(atlas.x)),0).a;
@@ -278,7 +279,8 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       if(forgeRoadOn){
         // Filter lane markings and shoulder weights in hardware. Read
         // categorical finish indices from the same texel only on roads.
-        vec2 roadUV=p.xz/64.+.5;
+        float streetWidth=textureSize(forgeRoads,0).x==512?64.:320.;
+        vec2 roadUV=p.xz/streetWidth+.5;
         vec4 route=texture2D(forgeRoads,roadUV);
         float coverage=route.g*smoothstep(.22,.58,vUp);
         vec2 roadDx=dFdx(p.xz),roadDy=dFdy(p.xz);
@@ -301,7 +303,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
           // Both pure terrain and full pavement remain unchanged.
           float edgeNoise=(id==1||id==2?2.6:.52)*fleck*fadeDetail;
           coverage=code.x==0?0.:clamp(coverage+edgeNoise*coverage*(1.-coverage),0.,1.);
-          coverage*=step(max(abs(p.x),abs(p.z)),32.);
+          coverage*=step(max(abs(p.x),abs(p.z)),streetWidth*.5);
           float relief=0.;
           if(fadeDetail>0.){
             float grain=textureGrad(forgeWeather,p.xz*.91,roadDx*.91,roadDy*.91).g-.5;

@@ -2,7 +2,9 @@
 
 **[Split Falls](kits.md#layered-waterfalls).** Open `/?recipe=/split-falls.json` or select **Split Falls · Layered streams** in Worlds. Try **Water → River & falls → Rocks** and drag a boulder. Switch to **Layer** to draw another stream over it without widening the ravine.
 
-**Bellwater Pass · renderer preview.** Open `/?example=highlands` on a Forge build to explore a 320 × 320 m landscape. From the village, look left for the pier and cascade, then head northwest to the second ridge or southeast for the pass through the hill. Use the arch for VR and the performance monitor. Return to `/` for the editor. This preview runs locally from a bundled seed and never replaces your draft.
+**Large worlds (experimental).** In **Worlds**, change **New world size** to **320 m** before creating a world, open `/?size=320` for a blank map, or choose **Bellwater Pass · Edit 320 m** to edit a copy of the showcase including its trees. The normal default is 64 m. Switching size applies to new maps only. Use a 64 m source for miniature skyboxes.
+
+**Bellwater Pass · walking preview.** Open `/?example=highlands` on a Forge build to explore a 320 × 320 m landscape. From the village, look left for the pier and cascade, then head northwest to the second ridge or southeast for the pass through the hill. Use the arch for VR and the performance monitor. Return to `/` for the editor. This preview runs locally from a bundled seed and never replaces your draft.
 
 
 **Desktop workspace.** The top bar holds Worlds, history, view controls, Comments, Team, HUD, Editor and Explore. The arch stays in the upper right. Select a tool on the left to draw straight away. The right panel shows that tool’s properties. Use the small row above the canvas for snapping, tracing and other frequent adjustments. Close the panel with Done to keep drawing, or open Editor for the full settings. On compact screens the controls fold back into the scrollable strip.
@@ -13,13 +15,13 @@
 
 **First sign-in on desktop** shows a short introduction to playing Forge worlds with [BitBrowser](https://browser.bitblocks.network/). Dismiss it once per account in each browser.
 
-**On a phone** choose **Continue on mobile** to open the editor. Slide the tool strip or choose **Worlds** to browse. **In VR** the blank editor starts in God’s eye with a tabletop landscape and no preset doors. Grip to move it, then spread both grips to zoom. Choose **Ground** to walk. Turn the wrist toward you and choose the Forge tile for Editor or My Worlds. The large wrist tiles use the desktop toolbar icons. Co-op is under Team. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return. A desktop backquote opens the editor.
+**On a phone** choose **Continue on mobile** to open the editor. Slide the tool strip or choose **Worlds** to browse. **In VR** the blank editor starts in God’s eye with a tabletop landscape and no preset doors. Grip to move it, then spread both grips to zoom. Choose **Ground** to walk. The editor palette opens on the wrist. Aim at it to see the ray. Hold the trigger and move your hand sideways to adjust a slider. Text entry opens a compact keyboard with the palette. The large wrist tiles use the desktop toolbar icons. Co-op is under Team. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return.
 
 ## Editor and play
 
 On desktop the **key below Esc** (unshifted backquote) toggles the BitPortal HUD just like the Arch in Edit, Explore and games. Use the toolbar for editing, the wrist in VR and game buttons for actions like the Field journal. **Escape** or **F2** returns from Explore. Escape closes an active dialogue first. **Settings** on the left opens **World Settings**. On the wrist choose **Settings** at the bottom of the tool rail. **Portable items** governs play in this world. Save the world and review its visitor policy before sharing. Explore offers **Bag** when allowed. The editor always stows portable items. The editor reserves A and X for increasing and decreasing brush size. Hold to repeat. At a desk, Shift + wheel adjusts a brush and the wheel alone zooms the overview. Jump is available during play.
 
-Select **Sky** and enable **Sky & clouds** for time, cover, size, stretch, pattern, drift and haze. Choose a weather type directly. On the wrist, tool tiles and their controls share one canvas. Smaller layouts or enlarged type can stack the controls. The Quest system controls its own safety boundary.
+Select **Sky** and enable **Sky & clouds** for time, cover, size, stretch, pattern, drift and haze. Preview the sky and fog while editing. Select rain, snow, dust or ash and adjust **Fog density** independently, or choose Fog alone. **Use weather fog** restores the automatic density. On the wrist, tool tiles and their controls share one canvas. Smaller layouts or enlarged type can stack the controls. The Quest system controls its own safety boundary.
 
 Use **Surfaces** to select a structure and change its finish. **Paint** applies a texture to land. **Materials** adjusts shared recipes. **Water** collects shore, wave, river and sea controls. **Studio** builds [reusable models](kits.md#studio-workbench).
 

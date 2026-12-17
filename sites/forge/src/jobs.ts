@@ -1,4 +1,5 @@
 import type { Tile } from "./voxel/residency.js";
+import { studio as defaults } from "./voxel/studio.js";
 import {channel} from "./voxel/basins.js";
 import type { Recipe,Stroke } from "./voxel/recipe.js";
 import type { MeshAnswer, MeshJob,PaintInput } from "./voxel/worker.js";
@@ -15,6 +16,9 @@ type Batch = {
 export class MeshJobs {
   private readonly workers: Worker[] = [];
   private readonly running = new Map<number, Batch>();
+  // Each worker retains just one immutable spatial revision. Walking and
+  // hovering over the same world only transfer keys and border descriptors.
+  private readonly residents = new Map<Worker,{recipe:Recipe; revision:number}>();
   private jobs = 0;
   private stopped = false;
 
@@ -36,6 +40,7 @@ export class MeshJobs {
       batch.reject(new Error(reason + ". Reload to restart the ground maker."));
     }
     this.running.clear();
+    this.residents.clear();
   }
 
   run(recipe: Recipe, keys: string[], digest = false,transport?:Stroke,repaint?: (key:string)=>PaintInput,preview=false,tiles?:ReadonlyMap<string,Tile>): Promise<MeshAnswer[]> {
@@ -52,14 +57,23 @@ export class MeshJobs {
       try {
         const marks=recipe.studio?.marks?.filter(m=>channel(m)||m.kind==="drain"||m.facing)??[];
         const blocks=recipe.studio?.blocks.filter(b=>b.blend)??[];
-        const studio=blocks.length||marks.length||transport&&recipe.studio?.wind?{...recipe.studio!,blocks,lights:[],plants:undefined,backdrop:undefined,marks}:undefined;
+        const studio=blocks.length||marks.length||transport&&recipe.studio?.wind?
+          {...defaults(),blocks,marks,sea:recipe.studio?.sea,wind:recipe.studio?.wind}:undefined;
         parts.forEach((p,n)=>{
           if(!p.length)return;
           // Only clone the touched chunks into the paint worker. Keep the
           // displayed buffers live until every replacement is ready.
           const inputs=repaint?Object.fromEntries(p.map(key=>[key,repaint(key)])):undefined;
           const patches=tiles?Object.fromEntries(p.map(key=>[key,tiles.get(key)!])):undefined;
-          this.workers[n]!.postMessage({job,patches,recipe:{...recipe,edits:repaint?[]:recipe.edits,studio},keys:p,digest,transport,repaint:inputs,preview} satisfies MeshJob);
+          const worker=this.workers[n]!;
+          const saved=tiles && this.residents.get(worker);
+          const reuse=saved?.recipe===recipe;
+          const revision=tiles ? (reuse ? saved.revision : job) : undefined;
+          worker.postMessage({job,patches,revision,
+            recipe:reuse ? undefined : {...recipe,edits:repaint?[]:recipe.edits,studio},
+            keys:p,digest,transport,repaint:inputs,preview} satisfies MeshJob);
+          if(revision!==undefined)this.residents.set(worker,{recipe,revision});
+          else this.residents.delete(worker);
         });
       } catch (e) {
         this.stop(String(e));

@@ -18,7 +18,8 @@ export type PaintInput={positions:Float32Array;normals:Float32Array};
 export interface MeshJob {
   repaint?:Record<string,PaintInput>;
   job: number;
-  recipe: Recipe;
+  recipe?: Recipe;
+  revision?: number;
   transport?:Stroke;
   keys: string[];
   /** Also give each chunk's field digest (SHA-256 of its samples): for a trial comparing two loads. */
@@ -44,11 +45,22 @@ export interface MeshAnswer {
 
 const fields = new BrushCache();
 
+type Resident = { revision:number; recipe:Recipe; field:ReturnType<BrushCache["prepare"]> };
+let resident:Resident|undefined;
 const scope = self as unknown as { onmessage: ((e: MessageEvent<MeshJob>) => void) | null; postMessage(m: unknown, transfer: Transferable[]): void };
 
 scope.onmessage = async (e) => {
-  const { job, recipe, keys, digest } = e.data;
-  const field = e.data.transport||e.data.repaint ? undefined : fields.prepare(recipe);
+  const { job, revision, keys, digest } = e.data;
+  // A worker's message port is FIFO. Capture the revision before the first
+  // await so a late simplification cannot swap in a newer recipe.
+  const prior=revision!==undefined && resident?.revision===revision ? resident : undefined;
+  const recipe=e.data.recipe??prior?.recipe;
+  if (!recipe) {
+    scope.postMessage({job,key:keys[0],error:"Missing terrain revision",mesh:null,fieldMs:0,meshMs:0,digest:null} satisfies MeshAnswer,[]);
+    return;
+  }
+  const field = e.data.transport||e.data.repaint ? undefined : prior?.field??fields.prepare(recipe);
+  resident=revision!==undefined && field ? {recipe,revision,field} : undefined;
   for (const key of keys) {
     try {
       const input=e.data.repaint?.[key];
@@ -78,7 +90,7 @@ async function make(job: number, recipe: Recipe, key: string, field: ReturnType<
     if (tile && digest) throw Error("Terrain digests require the original field.");
     const chunk = tile ? {cx:tile.x/tile.span,cy:tile.cy,cz:tile.z/tile.span} : parseKey(key);
     const cellMm = tile ? tile.span*1000/32 : recipe.grid.cellMm;
-    // Only base hills can be coarse. The planner pins edited layers.
+    // Coarse profiles use the same signed brush operations. Caves stay exact.
     const f = cellMm===recipe.grid.cellMm ? field(chunk) : undefined;
     const t1 = performance.now();
     const m = !f && tile ? hillGrid(recipe,tile) : !digest && f?.crosses ? meshChunk(f, cellMm,true) : null;
@@ -88,7 +100,7 @@ async function make(job: number, recipe: Recipe, key: string, field: ReturnType<
     if (m && m.indices.length) {
       if(f && tile && tile.edges.some(e=>e>.25)) border(recipe,tile,m);
       const wear = m.wear;
-      const paint=surfaceWeights(recipe.studio?.marks,chunk,m.positions,m.normals);
+      const paint=surfaceWeights(recipe.studio?.marks,chunk,m.positions,m.normals,tile?.span);
       if(m.relief)for(let i=0;i<m.relief.length;i+=2){
         paint[i*4+6]=m.relief[i]!;
         paint[i*4+7]=m.relief[i+1]!;

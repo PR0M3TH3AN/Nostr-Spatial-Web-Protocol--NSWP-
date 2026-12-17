@@ -61,7 +61,7 @@ void startWorld({
   mainDoor: !!level,
   doors: [],
   middle: [0, 0],
-  reach: highlands ? 227 : 31,
+  reach: 227, // Forge.canStand enforces the active recipe bounds after world switches.
   welcome: [WELCOME_AT[0], 2.4, WELCOME_AT[1]],
   // Leave the visitor's mix alone. Only an explicit preview or authored cue starts the playlist.
   manualMusic: true,

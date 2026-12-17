@@ -5,7 +5,7 @@ import type { PlacedModels } from "./studio-instances.js";
 // An effect takes a point sample, not a walking capsule. Use full-resolution
 // fixed geometry, independent of the renderer's cutaways, LOD and stereo view.
 const down = new T.Vector3(0, -1, 0);
-const tile = (x: number, z: number) => x * 128 + z;
+const tile = (x: number, z: number) => x * 512 + z;
 type Facet = { a: T.Vector3; b: T.Vector3; c: T.Vector3; lo: number; hi: number; checked: number };
 export class FireSurfaces {
   private tiles = new Map<number, Facet[]>();
@@ -18,12 +18,13 @@ export class FireSurfaces {
     private b: Blockout,
     models?: PlacedModels,
   ) {
+    const edge = b.halfExtent / 1000;
     const tri = (a: T.Vector3, b: T.Vector3, c: T.Vector3) => {
       if (this.left <= 0 || this.budget <= 0) return;
-      const x0 = Math.max(-32, Math.floor(Math.min(a.x, b.x, c.x))),
-        x1 = Math.min(32, Math.floor(Math.max(a.x, b.x, c.x)));
-      const z0 = Math.max(-32, Math.floor(Math.min(a.z, b.z, c.z))),
-        z1 = Math.min(32, Math.floor(Math.max(a.z, b.z, c.z)));
+      const x0 = Math.max(-edge, Math.floor(Math.min(a.x, b.x, c.x))),
+        x1 = Math.min(edge, Math.floor(Math.max(a.x, b.x, c.x)));
+      const z0 = Math.max(-edge, Math.floor(Math.min(a.z, b.z, c.z))),
+        z1 = Math.min(edge, Math.floor(Math.max(a.z, b.z, c.z)));
       if (x1 < x0 || z1 < z0) return;
       this.left--;
       this.budget -= (x1 - x0 + 1) * (z1 - z0 + 1);
@@ -78,7 +79,7 @@ export class FireSurfaces {
   // A downward ray starts just above the brush trace. Pick the nearest
   // supporting layer so a lower room doesn't acquire a fire on its roof.
   project(p: T.Vector3, outward?: T.Vector3) {
-    if (Math.max(Math.abs(p.x), Math.abs(p.z)) > 32) return false;
+    if (Math.max(Math.abs(p.x), Math.abs(p.z)) > this.b.halfExtent / 1000) return false;
     if (outward) return this.projectWall(p, outward);
     const x = p.x * 1000, z = p.z * 1000;
     const high = this.support(p.x,p.z,p.y+.48);

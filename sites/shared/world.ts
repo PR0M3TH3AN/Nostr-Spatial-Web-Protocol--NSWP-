@@ -1064,6 +1064,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     visitWorld: (url, title, naddr, entryPoint) => void goLink(url, title, naddr, entryPoint),
     editorXR: () => renderer.xr,
     editorRayBlocked: (slot) => {
+      if (sliderDrag?.slot === slot) return true;
       aimFrom(controllers[slot]!);
       return !!(xrConsole.pick(raycaster) || panels?.pick(raycaster) || crossing.pick(raycaster));
     },
@@ -2052,6 +2053,54 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   };
   const controllers: THREE.Group[] = [];
   const controllerLines: THREE.Line[] = [];
+  const typingOnWrist = () => renderer.xr.isPresenting && paletteOpen() && !!panels?.keyboard.open &&
+    !panels.keyboard.isLive && !panels.library.showing && crossing.state === "none";
+  // Only the active workspace gets a guide, terminating on the actual UI plane.
+  // The long game rays and floor reticle remain hidden while painting.
+  let guide: THREE.Line | undefined;
+  const pointAtPalette = (target: THREE.Object3D | undefined) => {
+    const end = target && raycaster.intersectObject(target, false)[0]?.point;
+    if (!end) return;
+    if (!guide) {
+      guide = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+        new THREE.LineBasicMaterial({ transparent: true, opacity: .92, depthTest: false, depthWrite: false }),
+      );
+      guide.name = "forge-palette-ray";
+      guide.renderOrder = 33;
+      guide.frustumCulled = false;
+      scene.add(guide);
+    }
+    const pos = guide.geometry.getAttribute("position");
+    const start = raycaster.ray.origin;
+    pos.setXYZ(0, start.x, start.y, start.z);
+    pos.setXYZ(1, end.x, end.y, end.z);
+    pos.needsUpdate = true;
+    guide.visible = true;
+  };
+  // Capture one slider and its world-space axis on trigger down. Turning the
+  // pointer cannot steer this drag or press a different control on release.
+  type Grab = NonNullable<ReturnType<NonNullable<XrConsole["grabSlider"]>>>;
+  let sliderDrag: { slot: number; pose: THREE.Object3D; start: THREE.Vector3; grab: Grab; last: number; next: number } | undefined;
+  const delta = new THREE.Vector3();
+  const slide = (release = false) => {
+    const drag = sliderDrag;
+    if (!drag) return;
+    if (release || !renderer.xr.isPresenting || !drag.pose.visible || crossing.state !== "none" ||
+        !paletteOpen() || panels?.keyboard.open || panels?.library.showing) {
+      sliderDrag = undefined;
+      if (!release) return;
+    }
+    const now = performance.now();
+    if (!release && now < drag.next) return;
+    const { pose, start, grab } = drag;
+    const distance = pose.getWorldPosition(delta).sub(start).dot(grab.direction);
+    const value = Math.round(grab.max * THREE.MathUtils.clamp(grab.at + distance / Math.max(.10, grab.width), 0, 1));
+    if (value === drag.last) return;
+    drag.next = now + 60; // Limit expensive brush rebuilds, always flush the final position.
+    drag.last = value;
+    controls.run(grab.id, String(value));
+  };
   // Which hand pointing follows when both point (`createLeadHand`): the one that last pressed, or moved of itself.
   const leadHand = createLeadHand();
   for (let i = 0; i < 2; i++) {
@@ -2063,7 +2112,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     line.name = "nswp-controller-ray";
     controllerLines.push(line);
     c.add(line);
-    let capture: "ui" | "tool" | undefined;
+    let capture: "ui" | "tool" | "slider" | undefined;
     // A trigger pressed on a client's Airlock card may drag what scrolls on it, until it is let go.
     c.addEventListener("selectstart", () => {
       // The hand that presses leads: what is lit is what it points at (`createLeadHand`).
@@ -2073,11 +2122,22 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       // The surface under the initial press owns the gesture through release.
       capture = undefined;
       if (handle.xrEditor?.() && crossing.state === "none") {
-        if (xrConsole.pick(raycaster) || panels?.pick(raycaster)) capture = "ui";
+        const hit = xrConsole.pick(raycaster);
+        const grab = hit && !sliderDrag && !panels?.keyboard.open && xrConsole.grabSlider?.(hit);
+        if (grab) {
+          const grip = renderer.xr.getControllerGrip(i);
+          const pose = grip.visible ? grip : c;
+          capture = "slider";
+          sliderDrag = { slot: i, pose, start: pose.getWorldPosition(new THREE.Vector3()), grab, last: -1, next: 0 };
+          slide();
+        } else if (hit || panels?.pick(raycaster)) capture = "ui";
         else if (toolActive() || paletteOpen()) capture = "tool";
       }
     });
-    c.addEventListener("selectend", () => void crossing.dragEnd(i));
+    c.addEventListener("selectend", () => {
+      crossing.dragEnd(i);
+      if (sliderDrag?.slot === i) slide(true);
+    });
     c.addEventListener("select", () => {
       if (input?.claimed(i)) return; // that pinch picked something up; it wasn't a press
       // A drag on the card ends as it is let go: that release is no press.
@@ -2090,9 +2150,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         if (crossing.press(onCard)) input?.pulse(i, 0.5, 30);
         return;
       }
-      if (capture === "tool") return;
+      if (capture === "tool" || capture === "slider") return;
       // While the keyboard is up it is in front of everything, the console's own button included.
       const key = panels!.keyboard.pick(raycaster);
+      if (!key && typingOnWrist()) return;
       const button = key ? null : xrConsole.pick(raycaster);
       const onPanel = key ?? (button ? null : panels!.pick(raycaster));
       if (!button && !onPanel && (capture === "ui" || toolActive() || paletteOpen())) return;
@@ -3011,7 +3072,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       // The keyboard and the library's board come up where the console is: it steps aside for them, and comes back
       // when they have gone, on the same tab and with the chat panel beside it where that was up: what was typed was
       // most often for it.
-      const busy = panels!.keyboard.open || panels!.library.showing;
+      const busy = (panels!.keyboard.open && !typingOnWrist()) || panels!.library.showing;
       if (busy && !wasBusy) {
         steppedAside = xrConsole.open;
         xrConsole.setOpen(false);
@@ -3111,9 +3172,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     let going = null as readonly (readonly [number, number])[] | null;
     let thingAimed = null as ReturnType<typeof meantAt>;
     reticle.visible = false;
+    if (guide) guide.visible = false;
+    if (sliderDrag) guard("wrist slider", slide);
     if (renderer.xr.isPresenting) {
       const editorPointers = !!handle.xrEditor?.() && crossing.state === "none" &&
-        (!xrConsole.open || paletteOpen()) && !panels?.keyboard.open && !panels?.library.showing;
+        (!xrConsole.open || paletteOpen()) && (!panels?.keyboard.open || typingOnWrist()) && !panels?.library.showing;
       for (const line of controllerLines) line.visible = !editorPointers;
       guard("looking", () => dragLook.update(dt, { walking: false, active: false }));
       let button = null as string | null;
@@ -3144,7 +3207,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         guard("pointing at the menu", () => {
           aimFrom(c);
           const key = panels!.keyboard.pick(raycaster);
+          if (!key && typingOnWrist()) return;
           onMenu = key ? null : xrConsole.pick(raycaster);
+          if (editorPointers && paletteOpen() && (onMenu || key)) {
+            pointAtPalette(key ? panels!.keyboard.group.children[0] : xrConsole.workspaceSurface ?? undefined);
+          }
           onPanel = onMenu ? null : (key ?? panels!.pick(raycaster));
         });
         guard("pointing at doors and the floor", () => {
@@ -3252,7 +3319,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       xrConsole.update(dt, camera, renderer.xr.isPresenting);
       lookBeside?.update(dt, xrConsole, camera, rig.position.y);
       // The console's own button sits where the keyboard comes up, and shows through it: away while typing.
-      if (panels!.keyboard.open) xrConsole.group.visible = false;
+      const dock = typingOnWrist() ? xrConsole.workspaceSurface : null;
+      panels!.keyboard.dock?.(dock ?? null);
+      if (panels!.keyboard.open && !dock) xrConsole.group.visible = false;
     });
     guard("what is pointed at", () => {
       const at = gates[aimed];

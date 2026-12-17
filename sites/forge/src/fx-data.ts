@@ -156,6 +156,7 @@ export function site(kind: Site["kind"]): Site {
     mode: "Loop",
   };
 }
+export const maxRate = 576;
 export const emitter = {
   stain: "None" as Decal["kind"] | "None",
   sound: "Silent" as Voice,
@@ -193,11 +194,11 @@ export function preset(id: Burst): typeof emitter {
     sound: id === "Fire" ? ("Fire" as const) : id === "Sparks" ? ("Sizzle" as const) : ("Silent" as const),
     volume: 55,
     tint,
-    rate: id === "Fire" ? 62 : emitter.rate,
+    rate: id === "Fire" ? 192 : emitter.rate,
     fade: id === "Fire" ? 0xcb3109 : hot ? 0xffec89 : fog ? 0xb0b5ba : 0xffffff,
     life: fog ? 2100 : hot ? 860 : 720,
     gravity: fog || hot ? 0 : -7,
-    start: id === "Fire" ? 225 : fog ? 170 : 48,
+    start: id === "Fire" ? 155 : fog ? 170 : 48,
     end: fog ? 570 : 18,
     opacity: fog ? 38 : 90,
     spread: hot ? 24 : 60,
@@ -266,14 +267,16 @@ function pick<T extends string>(names: readonly T[], s: T) {
   if (!names.includes(s)) throw Error("Unknown effect option.");
   return s;
 }
-export function sites(list?: Site[]) {
+const offset = (v: number, axis: number) => axis === 1 ? n(v, -64000, 64000) : n(v, -320000, 320000);
+export function sites(list?: Site[], half = 160000) {
+  const horizontal = (v: number) => n(v, -half, half);
   if (list === undefined) return;
   if (!Array.isArray(list) || list.length > 24) throw Error("Use up to 24 effects.");
   if (!list.length) return;
   for (const k of ["Probe", "Lamp"])
     if (list.filter((p) => p.kind === k).length > 1) throw Error("Move the existing " + k + " first.");
-  if (list.filter((p) => p.kind === "Paint").length > 6 || list.filter((p) => p.kind === "Mask").length > 8)
-    throw Error("Use up to six strokes and eight masks.");
+  if (list.filter((p) => p.kind === "Mask").length > 8)
+    throw Error("Use up to eight masks.");
   if (list.filter((p) => p.kind === "Crate").length > 12) throw Error("Use up to 12 dynamic crates.");
   return list.map((p): Site => {
     if (p.kind === "Cable" && (!Array.isArray(p.end) || p.end.length !== 3)) throw Error("Missing cable endpoint.");
@@ -320,7 +323,7 @@ export function sites(list?: Site[]) {
         : {}),
       ...(p.kind === "Cable"
         ? {
-            end: p.end!.map((v) => n(v, -64000, 64000)),
+            end: p.end!.map(offset),
             pinA: n(p.pinA ?? 0, 0, 24),
             pinB: n(p.pinB ?? 0, 0, 24),
             ...(p.hitchA !== undefined ? { hitchA: n(p.hitchA, -100, 100) } : {}),
@@ -331,7 +334,7 @@ export function sites(list?: Site[]) {
             braid: pick(cables, p.braid ?? "Hemp"),
             color: n(p.color ?? 0xb59968, 0, 0xffffff),
             pulley: n(p.pulley ?? 0, 0, 15000),
-            ...(p.second !== undefined ? { second: p.second.map((x) => n(x, -32000, 32000)) } : {}),
+            ...(p.second !== undefined ? { second: p.second.map((v, i) => i === 1 ? n(v, -32000, 32000) : offset(v, i)) } : {}),
             ...(p.tension !== undefined ? { tension: n(p.tension, 0, 100) } : {}),
             ...(p.winch !== undefined ? { winch: n(p.winch, 0, 16000) } : {}),
             ...(p.speed !== undefined ? { speed: n(p.speed, 50, 5000) } : {}),
@@ -351,12 +354,12 @@ export function sites(list?: Site[]) {
         ? { damage: n(p.damage, 0, 100) }
         : {}),
       ...(p.kind === "Paint"
-        ? { growth: n(p.growth ?? 1200, 0, 10000), path: (p.path ?? []).map((q) => q.map((v) => n(v, -64000, 64000))) }
+        ? { growth: n(p.growth ?? 1200, 0, 10000), path: (p.path ?? []).map((q) => q.map(offset)) }
         : {}),
       kind: pick(types, p.kind),
-      x: n(p.x, -32000, 32000),
+      x: horizontal(p.x),
       y: n(p.y, -8000, 24000),
-      z: n(p.z, -32000, 32000),
+      z: horizontal(p.z),
       yaw: n(p.yaw, 0, 359),
       w: n(p.w, 100, 32000),
       h: n(p.h, 100, 24000),
@@ -409,7 +412,7 @@ export function readEffects(o: Effects) {
         ...(p.sound !== undefined ? { sound: pick(sounds, p.sound) } : {}),
         ...(p.volume !== undefined ? { volume: n(p.volume, 0, 100) } : {}),
         shape: pick(shapes, p.shape),
-        rate: n(p.rate, 1, 72),
+        rate: n(p.rate, 1, maxRate),
         life: n(p.life, 100, 5000),
         speed: n(p.speed, 0, 8000),
         spread: n(p.spread, 0, 100),

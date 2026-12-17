@@ -2,6 +2,10 @@
 
 ## Next
 
+- **Larger editable worlds.** Choose 320 m for a new map or edit Bellwater Pass. The terrain worker follows the viewer and brush. Terrain swaps preserve the previous surface until replacements are ready. Save cards illustrate local recipes without uploading new images.
+- **Atmosphere and effects.** Preview sky and fog on the editing table. Tune fog independently of rain or snow. Fire supports more particles and painted sources within a shared budget.
+- **Wrist palette.** The palette opens on entry with a contextual pointing ray, trigger drag for sliders and compact text entry.
+
 - **Dense forests.** Paint across the entire editable area. Adjust Forest edge for gradual transitions. Near trees facing the viewer get priority for detail, distant trees use simpler crowns and the renderer checks both eyes before skipping instances. The placement limits are now 3,072 trees and 16,384 ground-cover patches.
 - **Terrain transitions.** Smooth repairs isolated spikes and pits. Water follows bank heights more closely after edits. River rocks vary in silhouette, size and grouping and stay individually editable.
 - **Roads, paint and rooms.** Overlapping materials and road shoulders blend with their surroundings. Ground blend grades the soil around a room and follows it when moved.

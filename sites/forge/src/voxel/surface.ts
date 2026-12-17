@@ -18,8 +18,8 @@ export function changedSurfaces(before: Recipe, after: Recipe) {
     for (const m of [a[i], b[i]])
       if (m)
         for (const [x, z, y] of m.points) {
-          const lo = (v: number) => Math.max(-4, Math.floor((v - m.radius - 1) / 8000)),
-            hi = (v: number) => Math.min(3, Math.floor((v + m.radius) / 8000));
+          const lo = (v: number) => Math.max(after.boundsMm[0] / 8000, Math.floor((v - m.radius - 1) / 8000)),
+            hi = (v: number) => Math.min(after.boundsMm[3] / 8000 - 1, Math.floor((v + m.radius) / 8000));
           for (let cx = lo(x); cx <= hi(x); cx++)
             for (let cy = Math.max(-1,lo(y)); cy <= Math.min(2,hi(y)); cy++) for (let cz = lo(z); cz <= hi(z); cz++) keys.add(keyOf({ cx, cy, cz }));
         }
@@ -30,13 +30,13 @@ export function changedSurfaces(before: Recipe, after: Recipe) {
 // A 3D stamp on the contacted side. Never connect a ray jump across a gap.
 // Two normalized vertex attributes preserve mixtures across triangle edges.
 // Channels 0..4 = kit slot weights, 5 = coverage over legacy paint.
-export function surfaceWeights(marks: Mark[] | undefined, c: ChunkKey, pos: Float32Array, normal: Float32Array) {
+export function surfaceWeights(marks: Mark[] | undefined, c: ChunkKey, pos: Float32Array, normal: Float32Array, span = 8) {
   const n = pos.length / 3,
     result = new Uint8Array(n * 8);
   if (!marks?.length) return result;
-  const cx = c.cx * 8 + 4,
+  const cx = (c.cx + .5) * span,
     cy = c.cy * 8 + 4,
-    cz = c.cz * 8 + 4;
+    cz = (c.cz + .5) * span;
   let best: Float32Array | undefined;
   for (const m of marks) {
     if (!m.facing) continue;
@@ -50,8 +50,8 @@ export function surfaceWeights(marks: Mark[] | undefined, c: ChunkKey, pos: Floa
         a = x * 0.001,
         b = y * 0.001,
         d = z * 0.001;
-      const limit = 4 + r;
-      if (Math.abs(cx - a) > limit || Math.abs(cy - b) > limit || Math.abs(cz - d) > limit) continue;
+      const limit = span / 2 + r;
+      if (Math.abs(cx - a) > limit || (span === 8 && Math.abs(cy - b) > limit) || Math.abs(cz - d) > limit) continue;
       if (!touched) {
         best ??= new Float32Array(n);
         best.fill(0);

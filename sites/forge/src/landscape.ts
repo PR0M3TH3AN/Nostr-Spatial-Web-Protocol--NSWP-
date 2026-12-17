@@ -7,10 +7,10 @@ import { MAX_TREES, MAX_GRASS, type ForestMix, type Studio, type Plant, type Mar
 export const materials = ["restore", "grass", "soil", "rock", "sand"] as const;
 export const waterTools = ["pond", "river", "drain"] as const;
 export const small = (p: Plant) => p.kind === "grass" || p.kind === "fern";
-export const index = (x: number, z: number) =>
-  Math.abs(x) > 32000 || Math.abs(z) > 32000
+export const index = (x:number,z:number,side=N) =>
+  Math.abs(x) > (side*CELL/2) || Math.abs(z) > (side*CELL/2)
     ? -1
-    : Math.min(N - 1, Math.floor((x + 32000) / CELL)) + N * Math.min(N - 1, Math.floor((z + 32000) / CELL));
+    : Math.min(side - 1, Math.floor((x + (side*CELL/2)) / CELL)) + side * Math.min(side - 1, Math.floor((z + (side*CELL/2)) / CELL));
 const clamp = (t: number) => Math.min(1, Math.max(0, t));
 const fade=(v:number)=>{const t=clamp(v);return t*t*(3-2*t);};
 const hash = (x: number, z: number, s: number) => {
@@ -24,10 +24,12 @@ const hash = (x: number, z: number, s: number) => {
 // apply the closest sample once, independent of pointer sampling rate.
 import {Roads} from "./roads.js";
 export class Landscape extends WaterPlan {
-  readonly roads=new Roads();
+  readonly half=this.side*CELL/2;
+  private readonly columns=this.side/8;
+  readonly roads=new Roads(this.half);
   // Only older top-down marks need a second page. Keep litter and
   // water level on the first page for filtered and exact reads.
-  atlas = new Uint8Array(N * N * 4);
+  atlas = new Uint8Array(this.side * this.side * 4);
   rgba = this.atlas;
   pigments?: Uint8Array;
   private resetPaint(marks?: Mark[]) {
@@ -36,29 +38,29 @@ export class Landscape extends WaterPlan {
       this.atlas.fill(0);
       return;
     }
-    const bytes = N * N * 4;
+    const bytes = this.side * this.side * 4;
     this.atlas = new Uint8Array(painted ? bytes * 2 : bytes);
     this.rgba = this.atlas.subarray(0, bytes);
     this.pigments = painted ? this.atlas.subarray(bytes) : undefined;
   }
-  private density=new Uint8Array(N*N);
-  private depths = new Uint16Array(N * N);
+  private density=new Uint8Array(this.side*this.side);
+  private depths = new Uint16Array(this.side * this.side);
   // Store a stroke index per cell only when the world has a custom mix.
   private blends?: Uint16Array;
   private recipes: ForestMix[] = [];
-  private sizes = new Uint16Array(N * N);
-  private adjust = new Uint16Array(N * N);
+  private sizes = new Uint16Array(this.side * this.side);
+  private adjust = new Uint16Array(this.side * this.side);
   private candidates = new Set<number>();
   get wet() {
     return this.levels.some((v) => v !== DRY);
   }
   level(x: number, z: number) {
-    return this.levels[index(x, z)] ?? DRY;
+    return this.levels[index(x, z,this.side)] ?? DRY;
   }
   private stamp(m: Mark) {
     const r=m.radius, kind=m.kind;
     const blend = m.mix ? this.recipes.push(m.mix) : 0;
-    if (blend) this.blends ??= new Uint16Array(N*N);
+    if (blend) this.blends ??= new Uint16Array(this.side*this.side);
     const pigment = materials.findIndex(k => k === kind);
     const count=this.sweep(m,(a,i,j,_k,_px,_pz,_t,d2)=>{
       if (kind === "forest") {
@@ -69,7 +71,7 @@ export class Landscape extends WaterPlan {
           const fringe=m.fringe??25;
           this.density[a]=fringe?Math.round(255*fade(depth/(10*fringe))):255;
           this.sizes[a] = m.scale ?? 100;
-          this.candidates.add((i >> 3) + (j >> 3) * 32);
+          this.candidates.add((i >> 3) + (j >> 3) * this.columns);
         }
       } else if (kind === "clear") {
         this.depths[a] = 0;
@@ -123,10 +125,10 @@ export class Landscape extends WaterPlan {
       this.rgba[i * 4 + 3] = 0;
       if (this.levels[i] !== DRY) this.rgba[i * 4 + 3] = Math.max(2, Math.min(255, Math.round((this.levels[i] + 8000) / 125)));
       else if (
-        (i % N > 0 && this.levels[i - 1] !== DRY) ||
-        (i % N < N - 1 && this.levels[i + 1] !== DRY) ||
-        this.levels[i - N] > DRY ||
-        this.levels[i + N] > DRY
+        (i % this.side > 0 && this.levels[i - 1] !== DRY) ||
+        (i % this.side < this.side - 1 && this.levels[i + 1] !== DRY) ||
+        this.levels[i - this.side] > DRY ||
+        this.levels[i + this.side] > DRY
       )
         this.rgba[i * 4 + 3] = 1;
     }
@@ -135,7 +137,7 @@ export class Landscape extends WaterPlan {
     // Spacing and shade only use distances up to 2.35 m times the
     // standing tree scale. Index by 4 m squares, including large crowns.
     const crowns=new Map<number,Plant[]>();
-    const bin=(x:number,z:number)=>Math.floor(x/4000)+64*Math.floor(z/4000);
+    const bin=(x:number,z:number)=>Math.floor(x/4000)+128*Math.floor(z/4000);
     const add = (p: Plant) => {
       if (this.roads.has(p.x,p.z)||!allow(p)) return;
       plants.push(p);
@@ -144,32 +146,35 @@ export class Landscape extends WaterPlan {
         const reach=23.5*(p.scale??100);
         for(let j=Math.floor((p.z-reach)/4000);j<=Math.floor((p.z+reach)/4000);j++)
           for(let i=Math.floor((p.x-reach)/4000);i<=Math.floor((p.x+reach)/4000);i++){
-            const key=i+j*64, bucket=crowns.get(key);
+            const key=i+j*128, bucket=crowns.get(key);
             if(bucket)bucket.push(p);
             else crowns.set(key,[p]);
           }
       }
     };
-    const pinned=new Set(manual.filter(p=>p.form).map(p=>p.x*65536+p.z));
+    const pinned=new Set(manual.filter(p=>p.form).map(p=>p.x*524288+p.z));
     for (const p of manual) add(p);
+    // Distribute the limited near-tree templates across a broad painted
+    // area instead of consuming the entire budget in its first rows.
+    const rank=(k:number)=>this.depths[(k%this.columns*8+4)+(8*Math.floor(k/this.columns)+4)*this.side];
     const canopy = [...this.candidates].sort(
-      (a, b) => this.depths[(b % 32) * 8 + 4 + (8 * (b >> 5) + 4) * N] - this.depths[(a % 32) * 8 + 4 + (8 * (a >> 5) + 4) * N],
+      (a,b)=>this.candidates.size>MAX_TREES ? hash(a,0,41)-hash(b,0,41) : rank(b)-rank(a),
     );
     for (const understory of [false, true]) {
       // Scatter the finite ground cover budget across the full forest.
       const spots = understory ? [...canopy].sort((a, b) => hash(a, 0, 25) - hash(b, 0, 25)) : canopy;
       for (const k of spots) {
         if (understory ? plants.length - trees.length >= MAX_GRASS : trees.length >= MAX_TREES) break;
-        const i = k % 32,
-          j = k >> 5;
+        const i = k % this.columns,
+          j = Math.floor(k/this.columns);
         for (let a = 0; a < (understory ? 4 : 1); a++) {
           const x = Math.round(
-              (i - 16) * 2000 + (understory ? (a % 2) * 1000 + hash(i, j, a + 9) * 1000 : 250 + hash(i, j, 1) * 1500),
+              (i - this.columns/2) * 2000 + (understory ? (a % 2) * 1000 + hash(i, j, a + 9) * 1000 : 250 + hash(i, j, 1) * 1500),
             ),
-            z = Math.round((j - 16) * 2000 + (understory ? (a >> 1) * 1000 + hash(i, j, a + 14) * 1000 : 250 + hash(i, j, 2) * 1500));
-          const at = index(x, z),
+            z = Math.round((j - this.columns/2) * 2000 + (understory ? (a >> 1) * 1000 + hash(i, j, a + 14) * 1000 : 250 + hash(i, j, 2) * 1500));
+          const at = index(x, z,this.side),
             depth = this.depths[at] / 1000;
-          if (!depth||pinned.has(x*65536+z)) continue;
+          if (!depth||pinned.has(x*524288+z)) continue;
           // Thin generated trees before understory. Keep manual specimens
           // independent of the scatter density and all surviving scales stable.
           let cover=this.density[at]/255;
@@ -226,12 +231,12 @@ export class Landscape extends WaterPlan {
     }
     // Needles and broadleaf mulch follow surviving crowns, including lone trees.
     for (const p of trees) {
-      const x = (p.x + 32000) / CELL - 0.5,
-        z = (p.z + 32000) / CELL - 0.5,
+      const x = (p.x + this.half) / CELL - 0.5,
+        z = (p.z + this.half) / CELL - 0.5,
         r = (p.scale ?? 100) * 0.083;
-      for (let j = Math.max(0, Math.floor(z - r)); j <= Math.min(N - 1, z + r); j++)
-        for (let i = Math.max(0, Math.floor(x - r)); i <= Math.min(N - 1, x + r); i++) {
-          const q = (i + j * N) * 4 + 2;
+      for (let j = Math.max(0, Math.floor(z - r)); j <= Math.min(this.side - 1, z + r); j++)
+        for (let i = Math.max(0, Math.floor(x - r)); i <= Math.min(this.side - 1, x + r); i++) {
+          const q = (i + j * this.side) * 4 + 2;
           this.rgba[q] = Math.max(
             this.rgba[q],
             Math.round((p.kind === "oak" ? 178 : 255) * clamp(1 - ((i - x) ** 2 + (j - z) ** 2) / (r * r))),

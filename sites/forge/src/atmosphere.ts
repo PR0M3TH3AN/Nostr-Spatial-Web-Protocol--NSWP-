@@ -156,11 +156,14 @@ export class Atmosphere {
     this.sun.shadow.needsUpdate = true;
   }
   update(dt: number, motion: boolean, overview: boolean, submerged: boolean, fog=0,tint=0x8797af) {
-    this.dome.visible = this.configured && !overview && !submerged;
+    this.dome.visible = this.configured && !submerged;
     if (!submerged) {
-      this.haze.density=this.dry+fog;
+      // The tabletop sits within arm’s reach. Limit preview opacity so a
+      // dense bank of fog does not obscure the terrain and editor tools.
+      const density=this.dry+fog;
+      this.haze.density=overview?Math.min(.38,density/Math.max(.17,this.model.scale.x)):density;
       this.haze.color.setHex(tint).lerp(this.airColor,1-Math.min(.8,fog*12));
-      if (!overview && this.haze.density > 0) {
+      if (this.haze.density > 0) {
         if (this.scene.fog !== this.haze) this.prior = this.scene.fog;
         this.scene.fog = this.haze;
       } else if (this.scene.fog === this.haze) this.scene.fog = this.prior;

@@ -21,6 +21,7 @@ import {
   defaults,
   bursts,
   behaviors,
+  maxRate,
   preset,
   shapes,
   panes,
@@ -149,26 +150,30 @@ export function effectTools(
     const key = group;
     add({ id: "fg-fx-" + id, label, act, on, hidden: () => !open() || tab !== key || !show() });
   };
+  const edge = () => b.halfExtent;
+  const reach = () => 2 * edge();
   const slider = (
     id: string,
     label: UiAction["label"],
     get: () => number,
     set: (n: number) => void | Promise<void>,
-    min: number,
-    max: number,
+    min: number | (() => number),
+    max: number | (() => number),
     unit = "",
     when = () => true,
   ) => {
     const key = group;
+    const lo = () => typeof min === "number" ? min : min();
+    const hi = () => typeof max === "number" ? max : max();
     add({
       id: "fg-fx-" + id,
       label,
       kind: "slider",
       hidden: () => !open() || tab !== key || !when(),
-      slider: { value: () => get() - min, max: () => max - min, text: () => get() + unit },
+      slider: { value: () => get() - lo(), max: () => hi() - lo(), text: () => get() + unit },
       act(value) {
-        const v = Number(value) + min;
-        if (Number.isInteger(v) && v >= min && v <= max) return set(v);
+        const v = Number(value) + lo();
+        if (Number.isInteger(v) && v >= lo() && v <= hi()) return set(v);
       },
     });
   };
@@ -354,8 +359,8 @@ export function effectTools(
       () => (cur().support || cur().studioFace ? "Local " : "Start ") + axis.toUpperCase(),
       () => cur()[axis],
       (v) => edit({ [axis]: v }),
-      axis === "y" ? -8000 : -32000,
-      axis === "y" ? 24000 : 32000,
+      axis === "y" ? -8000 : () => -edge(),
+      axis === "y" ? 24000 : edge,
       " mm",
       () => {
         if (cur().studioFace || cur().studioBody) return false; // Repaint on the actual surface, including curves.
@@ -431,8 +436,8 @@ export function effectTools(
         end[i] = v;
         return edit({ end });
       },
-      -64000,
-      64000,
+      i === 1 ? -64000 : () => -reach(),
+      i === 1 ? 64000 : reach,
       " mm",
       wire,
     );
@@ -515,9 +520,9 @@ export function effectTools(
         second: cur().second
           ? undefined
           : [
-              Math.max(-32000, Math.min(32000, cur().end![0])),
+              cur().end![0],
               cur().pulley!,
-              Math.max(-32000, Math.min(32000, cur().end![2])),
+              cur().end![2],
             ],
       }),
     () => wire() && !!cur().pulley,
@@ -533,8 +538,8 @@ export function effectTools(
         second[i] = v;
         return edit({ second });
       },
-      -32000,
-      32000,
+      i === 1 ? -32000 : () => -reach(),
+      i === 1 ? 32000 : reach,
       " mm",
       () => wire() && !!cur().pulley && !!cur().second,
     );
@@ -799,7 +804,7 @@ export function effectTools(
     emitter,
   );
   for (const [k, label, min, max] of [
-    ["rate", "Rate / burst", 1, 72],
+    ["rate", "Rate / burst", 1, maxRate],
     ["life", "Lifetime (ms)", 100, 5000],
     ["speed", "Speed (mm/s)", 0, 8000],
     ["spread", "Spread", 0, 100],
@@ -888,8 +893,8 @@ export function effectTools(
       axis === "liftMm" ? "Start height above support" : "Start " + axis.toUpperCase(),
       () => fx.pose?.[axis] ?? 0,
       (value) => poseEdit({ [axis]: value }),
-      axis === "liftMm" ? -8000 : -32000,
-      axis === "liftMm" ? 24000 : 32000,
+      axis === "liftMm" ? -8000 : () => -edge(),
+      axis === "liftMm" ? 24000 : edge,
       " mm",
       () => !!fx.pose,
     );
@@ -1006,8 +1011,8 @@ export function effectTools(
       () => caption() + " offset " + k[1].toUpperCase(),
       () => (keyAt() ?? track())[k],
       (v) => adjust({ [k]: v }),
-      -32000,
-      32000,
+      k === "dy" ? -32000 : () => -reach(),
+      k === "dy" ? 32000 : reach,
       " mm",
       editing,
     );

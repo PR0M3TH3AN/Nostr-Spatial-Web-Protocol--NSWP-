@@ -20,16 +20,19 @@ export class Shade {
     this.contacts.set((s?.contact ?? 85) / 100);
     this.amount.set((s?.indoor ?? 92) / 100, (s?.trees ?? 68) / 100);
   }
-  clear() {
+  private width={value:64};
+  clear(width=64) {
+    this.width.value=width;
     this.data.fill(0);
     this.any.value = false;
   }
   canopy(x: number, z: number, r: number) {
     if (!Number.isFinite(r) || r < 0.4) return;
     r = Math.min(8, r);
+    const size=this.width.value/N,cell=(v:number)=>Math.max(0,Math.min(N-1,Math.floor(v/size+N/2)));
     for (let j = cell(z - r); j <= cell(z + r); j++)
       for (let i = cell(x - r); i <= cell(x + r); i++) {
-        const d = ((i / 4 - 31.875 - x) ** 2 + (j / 4 - 31.875 - z) ** 2) / (r * r);
+        const d = (((i+.5-N/2)*size - x) ** 2 + ((j+.5-N/2)*size - z) ** 2) / (r * r);
         if (d >= 1) continue;
         const k = (j * N + i) * 4 + 3;
         this.data[k] += Math.round((255 - this.data[k]) * (1 - d) ** 2 * 0.94);
@@ -37,12 +40,13 @@ export class Shade {
     this.any.value = true;
   }
   cover(bounds: T.Box3, inverse: T.Matrix4, b: { x: number; z: number; w: number; d: number; y: number; h: number }) {
+    const size=this.width.value/N,cell=(v:number)=>Math.max(0,Math.min(N-1,Math.floor(v/size+N/2)));
     const p = new T.Vector3(),
       low = encode(b.y / 1000),
       high = encode((b.y + b.h) / 1000);
     for (let j = cell(bounds.min.z); j <= cell(bounds.max.z); j++)
       for (let i = cell(bounds.min.x); i <= cell(bounds.max.x); i++) {
-        p.set(i / 4 - 31.875, 0, j / 4 - 31.875).applyMatrix4(inverse);
+        p.set((i+.5-N/2)*size, 0, (j+.5-N/2)*size).applyMatrix4(inverse);
         if (p.x * 1000 < b.x || p.z * 1000 < b.z || p.x * 1000 > b.x + b.w || p.z * 1000 > b.z + b.d) continue;
         const k = (j * N + i) * 4;
         this.data[k] = this.data[k + 2] ? Math.min(low, this.data[k]) : low;
@@ -56,6 +60,7 @@ export class Shade {
   }
   bind(shader: T.WebGLProgramParametersWithUniforms, fixture?: T.Matrix4) {
     if (fixture) shader.uniforms.fixtureMatrix = { value: fixture };
+    shader.uniforms.roomWidth=this.width;
     shader.uniforms.roomField = { value: this.texture };
     shader.uniforms.roomShade = { value: this.amount };
     shader.uniforms.roomOn = this.any;
@@ -95,7 +100,7 @@ export class Shade {
       "getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= daylight;",
     );
     shader.fragmentShader =
-      "varying vec3 roomP,contactP;uniform highp sampler3D contactMap;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform sampler2D roomField;uniform vec2 roomShade;uniform bool roomOn;\n" +
+      "varying vec3 roomP,contactP;uniform highp sampler3D contactMap;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform float roomWidth;uniform sampler2D roomField;uniform vec2 roomShade;uniform bool roomOn;\n" +
       shader.fragmentShader
         .replace(
           "#include <lights_fragment_begin>",
@@ -109,7 +114,7 @@ export class Shade {
          }
        }
        if(roomOn){
-         vec4 field=texture2D(roomField,roomP.xz/64.+.5);
+         vec4 field=texture2D(roomField,roomP.xz/roomWidth+.5);
          vec2 story;
          // Blend premultiplied heights only among covered texels. Empty
          // neighbours must not pull ceilings down to -8m at room edges.

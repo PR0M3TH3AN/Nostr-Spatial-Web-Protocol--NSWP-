@@ -17,7 +17,7 @@ import { Particles, playTone } from "./particles.js";
 import { finish, wheel, wheelMaterial } from "./glazing.js";
 import { defaults, glazing, lighting, site, preset, type Site, type Surface, type Effects } from "./fx-data.js";
 
-import { bursts, type Burst } from "./fx-data.js";
+import { bursts, maxRate, type Burst } from "./fx-data.js";
 const fallbacks = Object.fromEntries(bursts.map((k) => [k, preset(k)])) as Record<Burst, ReturnType<typeof preset>>;
 const pos = (s: Site) => new T.Vector3(s.x, s.y, s.z).multiplyScalar(0.001);
 const up = new T.Vector3(0, 1, 0);
@@ -756,6 +756,7 @@ export class Workshop {
     playing: boolean,
     signal: (channel: number) => boolean,
     send?: (channel: number, on: boolean) => void,
+    camera?: T.Camera | null,
   ) {
     if (playing !== this.previous) {
       this.previous = playing;
@@ -765,7 +766,7 @@ export class Workshop {
       this.stickers.transient(this.b);
     }
     this.stickers.tick(this.b, dt);
-    if (!this.nodes.length && !this.batch.count && !this.batch.mesh.visible && !this.root.visible) {
+    if (!this.nodes.length && !this.batch.live && !this.batch.mesh.visible && !this.root.visible) {
       this.time.value += dt;
       return;
     }
@@ -823,7 +824,9 @@ export class Workshop {
       } else m.update(playing ? dt : 0, enabled, playing ? undefined : (preview ?? 0), send);
     }
     if (playing && this.motions.length) for (let ch = 1; ch <= 16; ch++) this.report(ch, this.phases[ch]);
+    this.batch.configureView(camera);
     if (this.paused) {
+      this.batch.tick(0, 0, 0);
       this.heatRate = 0;
       if (this.glow) this.glow.intensity = 0;
       if (this.shimmer) this.shimmer.visible = false;
@@ -951,13 +954,16 @@ export class Workshop {
             ? Math.min(1.86, 1.18 + e.front * 0.018)
             : Math.min(4, 0.24 + e.front * 0.042);
         const distance = cells && !overview ? eye.distanceToSquared(e.core) : dist;
-        e.elapsed += Math.min(0.1, dt) * e.rate * density * (distance > 144 ? 0.3 : 1);
-        const count = distance >= 900 ? 0 : loop ? Math.floor(e.elapsed) : e.active ? 0 : e.rate;
+        // Ease the requested spawn rate into the distance instead of allocating
+        // full-size plumes for a tabletop view or the far edge of the world.
+        const lod = overview ? 0.35 : 1 - T.MathUtils.smoothstep(distance, 64, 900) * 0.92;
+        e.elapsed += Math.min(0.1, dt) * e.rate * density * lod;
+        const count = distance >= 900 ? 0 : loop ? Math.floor(e.elapsed) : e.active ? 0 : Math.ceil(e.rate * lod);
         e.elapsed %= 1;
         if (count && s.burst === "Fire") {
           // Keep each tongue local on long strokes. Sample once per birth,
           // independent of frame batching, even at low frame rates.
-          for (let j = 0; j < Math.min(count, 72); j++) {
+          for (let j = 0; j < Math.min(count, maxRate); j++) {
             const seq = ++this.seq;
             // Consecutive multiplicative hashes modulo small cell counts
             // can revisit a single strip. Select with the high bits instead.
@@ -1003,6 +1009,6 @@ export class Workshop {
     this.sound.finish();
     const wind = this.b.wind.vector.value;
     this.batch.tick(Math.min(dt, 0.1), wind.x * wind.z, wind.y * wind.z, this.allowed, this.gusts, signal);
-    this.root.visible = !!this.nodes.length || !!this.batch.count;
+    this.root.visible = !!this.nodes.length || !!this.batch.live;
   }
 }

@@ -1,6 +1,7 @@
 // Adaptive terrain. All coordinates here are metres in the recipe frame.
 // A patch is a column of 32-cell cubes. Resolve detail before sampling.
-import { foundationChunks,bedChunks,chunkField, hillsHeight, strokeBox } from "./field.js";
+import { profileHeight } from "./profile-height.js";
+import { foundationChunks,bedChunks,chunkField, parseKey, strokeBox } from "./field.js";
 import { meshChunk, type ChunkMesh } from "./mc.js";
 import type { Recipe } from "./recipe.js";
 
@@ -18,25 +19,53 @@ function children({x,z,span}: Rect) {
   return [0,s].flatMap(dx => [0,s].map(dz=>({x:x+dx,z:z+dz,span:s})));
 }
 
+// Cache the expensive spatial dependency scan once per immutable revision.
+// A tunnel can run below another layer, so these contacts always use
+// the actual volume. Ordinary profile strokes and broad lakes can stream.
+function dependencies(r:Recipe) {
+  const boxes = r.edits.map(strokeBox);
+  const pinned=boxes.filter((_,i)=>!r.edits[i].profile);
+  const contacts = new Set<number>();
+  const contactBoxes:typeof boxes=[];
+  for (const {cx,cz} of [...bedChunks(r), ...foundationChunks(r)]) {
+    const id=cx*128+cz;
+    if(contacts.has(id)) continue;
+    contacts.add(id);
+    contactBoxes.push([cx*8000,-8000,cz*8000,(cx+1)*8000,24000,(cz+1)*8000]);
+  }
+  // Preserve a small village or waterfall in full. For an extensive lake
+  // or town use at most 1 m spacing over distant contacts. Otherwise a
+  // single wide stroke could force all 6,400 voxel cubes into the worker.
+  if(contacts.size<=24) pinned.push(...contactBoxes);
+  return {boxes,pinned,contacts};
+}
+const revisions=new WeakMap<Recipe,ReturnType<typeof dependencies>>();
+function index(r:Recipe) {
+  let data=revisions.get(r);
+  if(!data) revisions.set(r,data=dependencies(r));
+  return data;
+}
+
 export function terrainPlan(r: Recipe, focus: Focus[]) {
   const [x0,,z0,x1,,z1] = r.boundsMm.map(n=>n/1000);
   const side = x1-x0;
   if (r.grid.cellMm!==250 || r.grid.chunkCells!==32 || side!==z1-z0 ||
       side>320 || side%base || x0%base || z0%base || !focus.length ||
-      r.terrain.heightMm!==4000 || r.terrain.baseMm!==4000 || r.boundsMm[1]!==-8000 || r.boundsMm[4]!==24000)
+      r.boundsMm[1]!==-8000 || r.boundsMm[4]!==24000)
     throw Error("Adaptive detail requires a square landscape up to 320 m");
-  // Never resample edited volumes or their neighbours. Includes the full
-  // normal halo around holes, overhangs and strokes on negative borders.
-  const boxes = r.edits.map(strokeBox);
-  // The existing authoring masks, water rasters and architecture occupy
-  // the central 64 m. Keep their contact geometry exact in the demo.
-  if (r.studio) boxes.push([-32000,-8000,-32000,32000,24000,32000]);
+  const {pinned:boxes,contacts}=index(r);
+  function wet(x:number,z:number,span:number) {
+    if(span<=32 || contacts.size<=24)return false;
+    for(let i=x/8;i<(x+span)/8;i++)for(let j=z/8;j<(z+span)/8;j++)
+      if(contacts.has(i*128+j))return true;
+    return false;
+  }
   let leaves: Rect[] = [];
   function visit(p: Rect) {
     const {x,z,span} = p;
     if (x>=x1 || z>=z1) return;
     const distance = ranges[Math.log2(span/base)];
-    const refine = x+span>x1 || z+span>z1 ||
+    const refine = x+span>x1 || z+span>z1 || wet(x,z,span) ||
       focus.some(f => Math.hypot(Math.max(x-f.x,f.x-x-span,0), Math.max(z-f.z,f.z-z-span,0)) <= distance+(f.radius??0)) ||
       boxes.some(b => b[0] <= (x+span+base)*1000 && b[3] >= (x-base)*1000 &&
                       b[2] <= (z+span+base)*1000 && b[5] >= (z-base)*1000);
@@ -69,11 +98,12 @@ export function terrainPlan(r: Recipe, focus: Focus[]) {
   return leaves.map(p=>({...p,edges:adjacent(p,0).map(n=>Math.max(p.span,n)/32)}));
 }
 
-// On unedited mixed-resolution borders both marching-cubes runs follow
+// On mixed-resolution borders both meshes follow
 // one piecewise-linear profile, including extra horizontal crossings.
-// Only used for the base hills. Caves retain the ordinary 25 cm mesher.
+// Volumetric caves retain the ordinary 25 cm mesher.
 export function border(r:Recipe,p:Patch,m:ChunkMesh) {
-  const h = (x:number,z:number)=>hillsHeight(r,Math.round(x*1000),Math.round(z*1000))/1000;
+  const sampleHeight=profileHeight(r,p.x,p.z,p.span);
+  const h = (x:number,z:number)=>sampleHeight(Math.round(x*1000),Math.round(z*1000))/1000;
   const {positions:a,normals:n} = m;
   for (let i=0;i<a.length;i+=3) {
     const x=a[i],z=a[i+2];
@@ -83,7 +113,7 @@ export function border(r:Recipe,p:Patch,m:ChunkMesh) {
     const t=(u-start)/step;
     const sample = (dx:number,dz:number) => {
       const at = (v:number)=>h((edge<2?x:v)+dx,(edge<2?v:z)+dz);
-      return (1-t)*at(start)+t*at(start+step);
+      return t ? (1-t)*at(start)+t*at(start+step) : at(start);
     };
     a[i+1]=sample(0,0);
     const nx=sample(-.25,0)-sample(.25,0), nz=sample(0,-.25)-sample(0,.25);
@@ -92,14 +122,15 @@ export function border(r:Recipe,p:Patch,m:ChunkMesh) {
   }
 }
 
-// An unedited column is a height field. A direct grid avoids 35³ density
+// A distant profile is a height field. A direct grid avoids 35³ density
 // samples and extra marching-cubes vertices on distant hills. A one-sample
 // halo supplies gradients. Use the shared profile at all four edges.
 export function hillGrid(r:Recipe,p:Patch):ChunkMesh {
   const step=p.span/32, n=33, stride=n+2;
-  const h=new Int16Array(stride*stride);
+  const sampleHeight=profileHeight(r,p.x,p.z,p.span);
+  const h=new Float64Array(stride*stride);
   for(let z=-1;z<=n;z++) for(let x=-1;x<=n;x++)
-    h[(z+1)*stride+x+1]=hillsHeight(r,(p.x+x*step)*1000,(p.z+z*step)*1000);
+    h[(z+1)*stride+x+1]=sampleHeight((p.x+x*step)*1000,(p.z+z*step)*1000);
   const positions=new Float32Array(n*n*3), normals=new Float32Array(n*n*3);
   const relief=new Uint8Array(n*n*2), indices=new Uint16Array(32*32*6);
   let k=0;
@@ -133,8 +164,6 @@ export function generatePatch(r:Recipe,p:Patch) {
   const out: ChunkMesh[]=[];
   const lo = Math.floor(r.boundsMm[1]/1000/p.span), hi = Math.ceil(r.boundsMm[4]/1000/p.span);
   for (let cy=lo;cy<hi;cy++) {
-    // Skip empty layers for the default 1.5–6.5 m hills.
-    if (cy!==0 && !r.edits.length && !r.studio) continue;
     const field=chunkField(r,{cx:p.x/p.span,cy,cz:p.z/p.span});
     if (!field.crosses) continue;
     const mesh=meshChunk(field,cellMm);
@@ -152,13 +181,17 @@ export function generatePatch(r:Recipe,p:Patch) {
 export type Tile = Patch & { cy:number };
 export function tilePlan(r:Recipe, focus:Focus[]) {
   const tiles=new Map<string,Tile>();
-  const boxes=r.edits.map(strokeBox);
-  const water=new Set([...bedChunks(r),...foundationChunks(r)].map(c=>[c.cx,c.cz].join()));
+  const {boxes,contacts}=index(r);
+  // A flat base exactly at a chunk edge is emitted by the lower layer.
+  const layer=(h:number)=>Math.min(2,Math.max(-1,Math.floor((h-1)/8000)));
+  const reach=Math.ceil(r.terrain.heightMm*5/8);
   for (const p of terrainPlan(r,focus)) {
     const exact=p.span===8 && p.edges.every(e=>e===.25);
     let min=0,max=0;
-    if(exact) {
-      if (water.has([p.x/8,p.z/8].join())) {
+    if(p.span===base) {
+      min=layer(r.terrain.baseMm-reach);
+      max=layer(r.terrain.baseMm+reach);
+      if (contacts.has(p.x/8*128+p.z/8)) {
         min=-1; max=2;
       } else for (const b of boxes) {
         if (b[0]>(p.x+8)*1000+250 || b[3]<p.x*1000-250 ||
@@ -184,4 +217,40 @@ export function nextFocus(x:number,z:number,prior?:Focus):Focus {
     x:prior && Math.abs(x-prior.x)<6 ? prior.x : Math.round(x/8)*8,
     z:prior && Math.abs(z-prior.z)<6 ? prior.z : Math.round(z/8)*8,
   };
+}
+
+// Snap brush and eye positions to the same dead band. The brush gets
+// priority in the editor even when the user is viewing the whole table.
+// A very large brush must never force all 1,600 columns to full detail.
+export function activeFocus(eye:Focus,brush:Focus|undefined,prior?:Focus):Focus {
+  const {x,z}=brush??eye;
+  const focus=nextFocus(x,z,prior);
+  const radius=brush ? Math.min(16,Math.ceil((brush.radius??0)/4)*4) : 0;
+  if (focus===prior && (focus.radius??0)===radius) return focus;
+  return radius ? { x:focus.x,z:focus.z,radius } : {x:focus.x,z:focus.z};
+}
+
+// Dirty keys always refer to exact 8 m cubes. Match them to the patch
+// owning that column, including coarse normal samples on the other side
+// of an edge. Keep the old set visible until all replacements arrive.
+export function streamedPlan(r:Recipe,focus:Focus,prior:ReadonlyMap<string,Tile>|undefined,
+  dirtyKeys:readonly string[],load:boolean) {
+  const tiles=tilePlan(r,[focus]);
+  const removed=prior ? [...prior.keys()].filter(k=>!tiles.has(k)) : [];
+  const dirty=new Set<number>();
+  if(!load)for(const k of dirtyKeys){
+    const {cx,cz}=parseKey(k);
+    dirty.add(cx*128+cz);
+  }
+  function touched(p:Tile) {
+    if(!dirty.size)return false;
+    const halo=p.span>8 || p.edges.some(n=>n>.25) ? 1 : 0;
+    for(let i=p.x/8-halo;i<(p.x+p.span)/8+halo;i++)
+      for(let j=p.z/8-halo;j<(p.z+p.span)/8+halo;j++)
+        if(dirty.has(i*128+j)) return true;
+    return false;
+  }
+  const keys:string[]=[];
+  for (const [k,p] of tiles) if(load || !prior?.has(k) || touched(p)) keys.push(k);
+  return {tiles,keys,removed};
 }

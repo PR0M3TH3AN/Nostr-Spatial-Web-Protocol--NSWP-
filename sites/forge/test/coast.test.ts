@@ -175,7 +175,16 @@ it("reuses one weather batch and suppresses it under cover, in overview and with
   expect(update()).toBe(false);
   roof = false;
   expect(update(true)).toBe(false);
-  expect(weather.fog).toBe(0);
+  expect(weather.fog).toBeGreaterThan(0);
+  for(const kind of ["Snow","Rain","Dust","Ash","Fog"] as const){
+    const w={...climate,kind,fog:70};
+    weather.update(kit as never,.25,w,block as never,true,0);
+    expect(weather.fog).toBeCloseTo(.117*.7);
+    weather.update(kit as never,.25,{...w,fog:0},block as never,false,0);
+    expect(weather.fog).toBe(0);
+    expect(layout({...studio(),climate:w}).climate).toEqual(w);
+    expect(()=>layout({...studio(),climate:{...w,fog:101}})).toThrow();
+  }
   theme.motion = false;
   expect(update()).toBe(false);
   theme.motion = true;

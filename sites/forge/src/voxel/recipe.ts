@@ -160,7 +160,7 @@ export function normalize(input: unknown): Recipe {
     if (o.bank !== undefined && o.bank !== true) throw Error("Invalid bank setting.");
     edits.push({ id, op: o.op, ...weather, ...(o.bank ? {bank:true as const} : {}), radiusMm, pointsMm });
   });
-  return { schema: SCHEMA, seed, units: "mm", boundsMm, grid, terrain, edits, ...(r.studio === undefined ? {} : { studio: layout(r.studio) }) };
+  return { schema: SCHEMA, seed, units: "mm", boundsMm, grid, terrain, edits, ...(r.studio === undefined ? {} : { studio: layout(r.studio, boundsMm[3] === 160000 ? 160000 : 32000) }) };
 }
 
 /** The recipe's canonical bytes (UTF-8 of its JCS text), normalized first. */
@@ -174,6 +174,7 @@ export function stateRoot(r: unknown): Promise<string> {
 }
 
 /** A new, empty recipe from a seed, every default written. */
-export function newRecipe(seed: number): Recipe {
-  return normalize({ seed });
+export const WIDE_BOUNDS: Recipe["boundsMm"] = [-160000,-8000,-160000,160000,24000,160000];
+export function newRecipe(seed: number, side:64|320=64): Recipe {
+  return normalize({ seed, boundsMm:side===320 ? WIDE_BOUNDS : DEFAULTS.boundsMm });
 }

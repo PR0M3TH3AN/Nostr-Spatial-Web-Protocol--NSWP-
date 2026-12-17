@@ -638,6 +638,11 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       () => weather()!.amount,
       (n) => forecast({ amount: n }),
     );
+    slider("fg-day-fog","Fog density",off,
+      ()=>weather()?.fog??Math.round((weather()?.amount??0)*({Rain:33,Snow:42,Ash:59,Dust:87,Fog:117}[weather()?.kind??"Fog"])/117),
+      n=>forecast({fog:n}));
+    add({id:"fg-day-fog-reset",label:"Use weather fog",hidden:()=>weather()?.fog===undefined,
+      act:()=>change(s=>{if(s.climate)delete s.climate.fog;})});
     slider(
       "fg-day-sound",
       "Weather sound",
@@ -706,7 +711,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       on: () => !!d()?.shadows,
       act: () => set({ shadows: !d()!.shadows }),
     });
-    add({ id: "fg-day-info", hidden: hide, label: "Walk to preview the sky and shadows.", kind: "line", act() {} });
+    add({ id: "fg-day-info", hidden: hide, label: "Sky and fog preview here. Walk to see shadows.", kind: "line", act() {} });
   }
   function slopes() {
     const hide = () => state().surface !== "natural";

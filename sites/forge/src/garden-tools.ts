@@ -17,7 +17,7 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
   const current = () => b.selectedPlant?.form ?? b.state.paint?.garden?.[species()] ?? {};
   const write = (patch: Growth) =>
     change((s) => {
-      const p = s.plants?.find((q) => q.form && q.x * 65536 + q.z === b.specimen);
+      const p = s.plants?.find((q) => q.form && q.x * 524288 + q.z === b.specimen);
       const next = { ...current(), ...(species() === "oak" ? { style: oakStyle(current()) } : {}), ...patch };
       if (p) p.form = next;
       else s.paint = { ...(s.paint ?? original), garden: { ...s.paint?.garden, [species()]: next } };
@@ -118,7 +118,7 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
     hidden: () => !b.selectedPlant || disabled(),
     act: () =>
       change((s) => {
-        const p = s.plants?.find((q) => q.form && q.x * 65536 + q.z === b.specimen);
+        const p = s.plants?.find((q) => q.form && q.x * 524288 + q.z === b.specimen);
         if (p?.detached) s.plants = s.plants!.filter((q) => q !== p);
         else if (p) {
           delete p.form;

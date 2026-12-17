@@ -14,7 +14,7 @@ import {foundations, grade, gradeAt, padWeight} from "./foundations.js";
 import {smoothReach} from "./smooth.js";
 import {displacement} from "./flow.js";
 import {shape} from "./forms.js";
-import { basin,blendReach,bedAt,cutBed,channels } from "./basins.js";
+import { basin,locateBed,blendReach,bedAt,cutBed,channels } from "./basins.js";
 import type { Recipe, Stroke } from "./recipe.js";
 import type { Mark, Studio } from "./studio.js";
 
@@ -175,7 +175,7 @@ export function contact(s: Stroke, x: number, z: number, segments?: number[]) {
   }
   return {target,weight:influence(Math.sqrt(best)/radius,p.core,p.curve),side,best};
 }
-function profileColumn(seed: number, s: Stroke, x: number, z: number, segments?: number[]): Column | undefined {
+export function profileColumn(seed: number, s: Stroke, x: number, z: number, segments?: number[]): Column | undefined {
   const hit=contact(s,x,z,segments);
   if(!hit)return;
   const {target,weight,side,best}=hit,p=s.profile!,radius=s.radiusMm;
@@ -211,7 +211,7 @@ function profileColumn(seed: number, s: Stroke, x: number, z: number, segments?:
   return {target, weight, delta};
 }
 
-function applyProfile(s: Stroke, col: Column, f: number, y: number, wear?: Uint8Array, at = 0) {
+export function applyProfile(s: Stroke, col: Column, f: number, y: number, wear?: Uint8Array, at = 0) {
   // Fade with the farther of the sample and the existing ground. The
   // field is a signed offset, so dy-f estimates where that ground lies
   // relative to the stroke. A strong pass grazing a cliff used to move
@@ -289,7 +289,7 @@ function shift(seed:number,s:Stroke,x:number,z:number,y:number) {
 
 // Ignore the entire pre-water history. Keep a two-metre index of only
 // relevant strokes for centreline queries on long or meandering rivers.
-const waterCell = (v:number) => Math.min(31,Math.max(0,Math.floor((v+32000)/2000)));
+const waterCell = (v:number) => Math.min(159,Math.max(0,Math.floor((v+160000)/2000)));
 function bankEdits(r:Recipe, marks:Mark[]) {
   let first = Infinity, legacy = false;
   for (const m of marks) {
@@ -314,7 +314,7 @@ export function adjustedStudio(r:Recipe): Studio | undefined {
   for (const s of edits) {
     const b=strokeBox(s), entry={s,b};
     for (let j=waterCell(b[2]);j<=waterCell(b[5]);j++)
-      for (let i=waterCell(b[0]);i<=waterCell(b[3]);i++) (cells[i+j*32]??=[]).push(entry);
+      for (let i=waterCell(b[0]);i<=waterCell(b[3]);i++) (cells[i+j*160]??=[]).push(entry);
   }
   let changed = false;
   const marks = input.marks.map(m=>{
@@ -332,7 +332,7 @@ export function adjustedStudio(r:Recipe): Studio | undefined {
         const x=Math.round(a+(u-a)*j/steps), z=Math.round(b+(v-b)*j/steps);
         const level=Math.round(h+(w-h)*j/steps);
         let y=level;
-        for (const {s,b} of cells[waterCell(x)+32*waterCell(z)]??[]) {
+        for (const {s,b} of cells[waterCell(x)+160*waterCell(z)]??[]) {
           if (!follows(m,s) || x<b[0] || x>b[3] || z<b[2] || z>b[5] || y-depth<b[1] || y-depth>b[4]) continue;
           // Only a direct hit on the centre moves the surface. Ponds remain level.
           y += Math.round(Math.min(180,Math.max(-180,.2*shift(r.seed,s,x,z,y-depth))));
@@ -354,7 +354,7 @@ export function adjustedStudio(r:Recipe): Studio | undefined {
   return result;
 }
 
-function sculptedBasin(r:Recipe) {
+export function sculptedBasin(r:Recipe) {
   const prior = bedCache.get(r);
   if (prior !== undefined) return prior;
   const studio = adjustedStudio(r);
@@ -365,17 +365,17 @@ function sculptedBasin(r:Recipe) {
   }
   const marks = channels(r);
   const cut = bed.cut.slice(), fill = bed.fill?.slice();
-  const lo = (v:number)=>Math.max(0,Math.ceil((v+32000)/250));
-  const hi = (v:number)=>Math.min(256,Math.floor((v+32000)/250));
+  const lo = (v:number)=>Math.max(0,Math.ceil(v/250));
+  const hi = (v:number)=>Math.min(bed.size-1,Math.floor(v/250));
   for (const s of bankEdits(r,marks)) {
     const b=strokeBox(s);
-    const x1=hi(b[3]), z1=hi(b[5]);
-    for (let j=lo(b[2]); j<=z1; j++) for (let i=lo(b[0]); i<=x1; i++) {
-      const id=i+j*257, owner=bed.banks[id];
+    const x1=hi(b[3]-bed.minX), z1=hi(b[5]-bed.minZ);
+    for (let j=lo(b[2]-bed.minZ); j<=z1; j++) for (let i=lo(b[0]-bed.minX); i<=x1; i++) {
+      const id=i+j*bed.size, owner=bed.banks[id];
       if (!owner || !follows(marks[(owner>>6)-1],s)) continue;
       const y=cut[id];
       if (y<b[1] || y>b[4]) continue;
-      const delta=shift(r.seed,s,i*250-32000,j*250-32000,y);
+      const delta=shift(r.seed,s,i*250+bed.minX,j*250+bed.minZ,y);
       // The channel already follows a fifth of a direct stroke. Keep its
       // centre supported, gradually returning full control toward dry land.
       const width=(owner&63)/63;
@@ -393,7 +393,8 @@ function sculptedBasin(r:Recipe) {
     cut[i]=Math.max(cut[i],y);
     fill[i]=Math.max(fill[i],y);
   }
-  const plan={cut,fill};
+  const plan={cut,fill,minX:bed.minX,minZ:bed.minZ,size:bed.size};
+  locateBed(plan);
   bedCache.set(r,plan);
   return plan;
 }
@@ -597,8 +598,8 @@ export function bedChunks(r:Recipe, marks=channels({ ...r, studio:adjustedStudio
     const margin=m.radius+blendReach(m,r.terrain.baseMm)+halo;
     for(let n=0;n<m.points.length;n++){
       const [x,z]=m.points[n],[u,v]=m.points[Math.max(0,n-1)];
-      const lo=(a:number,b:number)=>Math.max(-32000/span,Math.floor((Math.min(a,b)-margin-1)/span));
-      const hi=(a:number,b:number)=>Math.min(32000/span-1,Math.floor((Math.max(a,b)+margin)/span));
+      const lo=(a:number,b:number)=>Math.max(r.boundsMm[0]/span,Math.floor((Math.min(a,b)-margin-1)/span));
+      const hi=(a:number,b:number)=>Math.min(r.boundsMm[3]/span-1,Math.floor((Math.max(a,b)+margin)/span));
       for(let cx=lo(x,u);cx<=hi(x,u);cx++)for(let cz=lo(z,v);cz<=hi(z,v);cz++)
         for(let cy=-8000/span;cy<24000/span;cy++){
           const c={cx,cy,cz};out.set(keyOf(c),c);

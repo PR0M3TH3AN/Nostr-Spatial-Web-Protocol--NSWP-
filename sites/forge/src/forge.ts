@@ -51,7 +51,7 @@ import { putModel, assetId } from "./studio-assets.js";
 import type { Model } from "./studio-model.js";
 import { device } from "./device.js";
 import { checked, MAX_BYTES, thumbnail } from "./library.js";
-import { tilePlan,nextFocus,type Focus,type Tile } from "./voxel/residency.js";
+import { tilePlan,activeFocus,streamedPlan,nextFocus,type Focus,type Tile } from "./voxel/residency.js";
 import { Planting } from "./planting.js";
 import type { Plant } from "./voxel/studio.js";
 import { MeshJobs } from "./jobs.js";
@@ -159,7 +159,7 @@ export class Forge {
   }
   updateEffects(dt:number){
     this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview,this.trackSignal);
-    this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal,this.trackSignal);
+    this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal,this.trackSignal,this.camera);
     const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
     const ray = this.inXR && this.playing && this.rightHand >= 0
       ? this.renderer!.xr.getController(this.rightHand) : undefined;
@@ -301,7 +301,7 @@ export class Forge {
     if (!this.ready) throw Error("Finish sculpting first.");
     if (this.team?.active) throw Error("End co-op before opening a different world.");
     const r = checked(recipe);
-    const keys = new Set([...candidateChunks(r).map(keyOf), ...this.meshes.keys()]);
+    const keys = r.boundsMm[3]===160000 ? [] : [...new Set([...candidateChunks(r).map(keyOf), ...[...this.meshes.keys()].filter(k=>!k.includes("/"))])];
     this.switching = true;
     const before = this.prefix;
     this.prefix = prefix;
@@ -355,9 +355,19 @@ export class Forge {
       patches:this.tiles?.size,meshes:this.meshes.size,triangles,bytes,levels};
   }
 
+  private detailFocus(eye:THREE.Vector3,prior?:Focus) {
+    if(!this.view.active)return nextFocus(eye.x,eye.z,prior?.radius?undefined:prior);
+    if(this.brush.visible){
+      const {x,z}=this.brush.position;
+      return activeFocus(eye,{x,z,radius:this.brush.scale.x},prior);
+    }
+    // In tabletop mode the head can be hundreds of metres above or beside
+    // the model. Keep the last editing patch warm while using the palette.
+    return prior??{x:0,z:0};
+  }
   private updateAdaptive(eye:THREE.Vector3) {
-    if (!this.built || !this.tiles || this.refining || this.detailError) return;
-    const focus=nextFocus(eye.x,eye.z,this.focus);
+    if (!this.ready || !this.tiles || this.refining || this.detailError) return;
+    const focus=this.detailFocus(eye,this.focus);
     if (focus===this.focus) return;
     const recipe=this.recipe();
     const tiles=tilePlan(recipe,[focus]);
@@ -367,7 +377,7 @@ export class Forge {
     // Keep one job in flight. Discard stale results after a teleport and
     // let the next frame schedule the latest destination.
     void this.jobs.run(recipe,additions,false,undefined,undefined,false,tiles).then(answers=>{
-      if (recipe!==this.recipe() || Math.max(Math.abs(this.localEye.x-focus.x),Math.abs(this.localEye.z-focus.z))>12) return;
+      if (recipe!==this.recipe() || !this.ready || this.detailFocus(this.localEye,focus)!==focus) return;
       this.draw(answers,false,true);
       for (const [k,mesh] of this.meshes) if (!tiles.has(k)) {
         mesh.removeFromParent();
@@ -534,8 +544,8 @@ export class Forge {
     this.fx.failure = (channel, source, reason) => this.displays.signals.refused(channel, source, reason);
     this.volumes.sharedMachines=()=>this.mechanics.sharedPlayback;
     this.blockout.onZonePreview=p=>this.volumes.previewZone(p);
-    this.blockout.soil=(x,z)=>soil(this.meshes,this.previews,x,z);
-    this.blockout.bed=(x,z,ceiling)=>soil(this.meshes,this.previews,x,z,ceiling);
+    this.blockout.soil=(x,z)=>soil(this.meshes,this.previews,x,z,Infinity,this.tiles);
+    this.blockout.bed=(x,z,ceiling)=>soil(this.meshes,this.previews,x,z,ceiling,this.tiles);
     this.blockout.onSpawnPreview=(draft)=>this.showEntrance(draft);
     this.blockout.facingAt=(x,y,z)=>{
       const {x:a,y:b,z:c}=this.paintNormal(x,y,z);
@@ -600,10 +610,9 @@ export class Forge {
 
   async build(save = true, adaptive = false): Promise<boolean> {
     const r = this.recipe();
-    if (adaptive && this.published) {
+    if (r.boundsMm[3]===160000 || (adaptive && this.published)) {
       this.focus=nextFocus(this.kit.head.x,this.kit.head.z);
-      this.tiles=tilePlan(r,[this.focus]);
-      return this.replace(r,r.edits,[...this.tiles.keys()],"load",false);
+      return this.replace(r,r.edits,[],"load",save && !this.published);
     }
     return this.replace(r, r.edits, candidateChunks(r).map(keyOf), "load", save);
   }
@@ -621,7 +630,7 @@ export class Forge {
     g.userData.fullCount=a.mesh.fullCount;
     g.setDrawRange(0,a.mesh.fullCount);
     // Marching Cubes emits positions inside the chunk. Avoid a vertex scan on the XR thread.
-    const tile=this.tiles && a.key.includes("/") ? a.key.split("/") : undefined;
+    const tile=a.key.includes("/") ? a.key.split("/") : undefined;
     const { cx, cy, cz } = parseKey(tile?.[0] ?? a.key);
     const { chunkCells, cellMm } = this.recipe().grid;
     const span = Number(tile?.[1]) || (chunkCells * cellMm) / 1000;
@@ -629,6 +638,7 @@ export class Forge {
     if (a.mesh.bounds) g.boundingBox = new THREE.Box3(
       new THREE.Vector3().fromArray(a.mesh.bounds), new THREE.Vector3().fromArray(a.mesh.bounds, 3),
     ).expandByScalar(.001);
+    if(tile && g.boundingBox)g.boundingBox.getBoundingSphere(g.boundingSphere);
     const m = new TerrainMesh(g, this.blockout.terrainMaterial(a.mesh.worn));
     m.castShadow=m.receiveShadow=true;
     m.userData.worn = a.mesh.worn;
@@ -811,7 +821,11 @@ export class Forge {
   private preview(keys: string[]): void {
     for (const k of keys) if (!this.previewWanted.includes(k)) this.previewWanted.push(k);
     if (this.previewBusy || !this.stroke) return;
-    const send = this.previewWanted.splice(0);
+    const send = this.previewWanted.splice(0).filter(k=>{
+      if(!this.tiles)return true;
+      const {cx,cz}=parseKey(k);
+      return this.tiles.has(cx+",0,"+cz);
+    });
     if (!send.length) return;
     this.previewBusy = true;
     const st = this.stroke;
@@ -833,9 +847,9 @@ export class Forge {
         this.draw(answers, true);
         const columns = new Set(send.map(key => {
           const {cx,cz}=parseKey(key);
-          return cx*8+cz;
+          return cx*64+cz;
         }));
-        this.blockout.planting.preview(columns, this.blockout.soil!);
+        this.blockout.planting.preview(columns, this.blockout.soil!,this.blockout.halfExtent);
         this.blockout.followSoil();
         this.previewField = preview;
         this.stats.previewMs.push(performance.now() - start);
@@ -926,7 +940,7 @@ export class Forge {
     this.switching = true;
     try {
       const r = { ...this.recipe() };
-      if (value) r.studio = layout(value);
+      if (value) r.studio = layout(value,this.blockout.halfExtent);
       else delete r.studio;
       const history = branch ? r.edits : this.displayed.history;
       if (!(await this.replace(r, history, [], "layout"))) return false;
@@ -970,7 +984,7 @@ export class Forge {
   async change(value: Studio) {
     if (!this.ready) return this.refuse("Finish the current edit first.");
     validateClearance(value);
-    if (this.team?.active) return this.team.propose(difference(this.blockout.state,layout(value)));
+    if (this.team?.active) return this.team.propose(difference(this.blockout.state,layout(value,this.blockout.halfExtent)));
     const before = this.recipe().studio;
     if (await this.setLayout(value, true)) {
       this.changes.splice(this.cursor);
@@ -1100,9 +1114,13 @@ export class Forge {
     if (recut) keys = [...new Set([...keys, ...bedChunks(r, cuts).map(keyOf), ...foundationChunks(r,changed).map(keyOf)])];
     if(kind==="layout"&&!interfaceOnly){
       const painted=changedSurfaces(previous,r);
-      if(painted.size)keys=[...new Set([...keys,...[...painted].filter(k=>this.meshes.has(k))])];
+      if(painted.size)keys=[...new Set([...keys,...[...painted].filter(k=>this.tiles||this.meshes.has(k))])];
     }
-    const repaint=kind==="layout"&&!recut&&keys.length?(key:string)=>{
+    const wide=r.boundsMm[3]===160000;
+    const focus=kind==="load" ? nextFocus(this.published?this.kit.head.x:0,this.published?this.kit.head.z:0)
+      : this.detailFocus(this.localEye,this.focus);
+    const plan=wide&&!interfaceOnly ? streamedPlan(r,focus,this.tiles,keys,kind==="load") : undefined;
+    const repaint=!wide&&kind==="layout"&&!recut&&keys.length?(key:string)=>{
       const g=this.meshes.get(key)!.geometry;
       return {positions:g.getAttribute("position").array as Float32Array,normals:g.getAttribute("normal").array as Float32Array};
     }:undefined;
@@ -1110,7 +1128,7 @@ export class Forge {
     try {
       text = recipeText(r);
       if (new TextEncoder().encode(text).length > MAX_BYTES - 4096) throw Error("Keep the landscape and skybox below 1 MiB including save details.");
-      const [answers, hash] = await Promise.all([interfaceOnly ? [] : this.jobs.run(r, keys,false,undefined,repaint,false,this.tiles), sha256Hex(text)]);
+      const [answers, hash] = await Promise.all([interfaceOnly ? [] : this.jobs.run(r, plan?.keys??keys,false,undefined,repaint,false,plan?.tiles), sha256Hex(text)]);
       if (!valid()) return false;
       root = hash;
       if(repaint){
@@ -1127,7 +1145,28 @@ export class Forge {
           g.userData.exactPaint=true;
           this.terrainSample.invalidate();
         }
-      }else if(!interfaceOnly)this.draw(answers, false);
+      }else if(!interfaceOnly){
+        this.draw(answers,false);
+        const obsolete=kind==="load" ? [...this.meshes.keys()].filter(k=>plan?!plan.tiles.has(k):k.includes("/")) : plan?.removed??[];
+        for(const k of obsolete){
+          const mesh=this.meshes.get(k);
+          mesh?.removeFromParent();
+          mesh?.geometry.dispose();
+          this.meshes.delete(k);
+        }
+        this.tiles=plan?.tiles;
+        this.focus=wide?focus:undefined;
+        this.stats.chunks=this.meshes.size;
+        if(kind==="load"){
+          this.detailError=false;
+          this.swaps=0;
+          this.inputBox.min.fromArray(r.boundsMm).multiplyScalar(.001);
+          this.inputBox.max.fromArray(r.boundsMm,3).multiplyScalar(.001);
+          this.blockout.halfExtent=r.boundsMm[3];
+          this.view.side=r.boundsMm[3]/500;
+          if(this.view.active&&this.camera)this.view.fit(this.camera,this.inXR,this.kit.head);
+        }
+      }
     } catch (err) {
       this.clearPreviews();
       this.refuse("Ground unchanged. " + String(err));
@@ -2257,9 +2296,11 @@ export class Forge {
     }
   }
 
+  private offeredPalette = false;
   headsetFrame(dt = 1/72): void {
     const x = this.renderer?.xr;
     if (!x?.isPresenting) {
+      this.offeredPalette = false;
       this.stickSign = 0;
       if (typeof this.hand === "number") this.cancel();
       if (this.grabbing) {
@@ -2267,6 +2308,11 @@ export class Forge {
         this.grabbing = false;
       }
       return;
+    }
+    // Once per session, after arrival. Done must keep it closed until the next manual open.
+    if (!this.offeredPalette && this.ready && !this.playing && !this.kit.crossingActive?.() && !this.kit.editingBlocked?.(true)) {
+      this.offeredPalette = true;
+      if (!this.kit.editorPaletteOpen?.()) this.kit.controls.signal("show:forge");
     }
     const palette = !!this.kit.editorPaletteOpen?.() && !this.wrist.focused;
     const blocked = this.playing || this.switching || this.kit.crossingActive?.() || this.kit.editingBlocked?.(palette);

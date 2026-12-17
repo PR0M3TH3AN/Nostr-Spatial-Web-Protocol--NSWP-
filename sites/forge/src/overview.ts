@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 const up = new THREE.Vector3(0, 1, 0);
 const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
-export const clampScale = (s: number) => THREE.MathUtils.clamp(s, 0.006, 0.4);
+export const clampScale = (s: number, side=64) => THREE.MathUtils.clamp(s, 0.006*64/side, 0.4);
 
 // Three gives the XR array camera a world matrix that includes the player rig,
 // but the camera itself has no parent. Its getters recompute that matrix from
@@ -19,6 +19,7 @@ export function cameraPose(camera: THREE.Camera, position: THREE.Vector3, rotati
 
 /** Move the model around a fixed point in its own coordinates. No edits, jobs or camera transforms. */
 export class Overview {
+  side=64;
   active = false;
   landing = false;
   private mask = 0;
@@ -85,12 +86,12 @@ export class Overview {
       m.position.addScaledVector(forward.normalize(), 0.86);
       m.position.y -= 0.55;
       m.quaternion.setFromAxisAngle(up, Math.atan2(-forward.x, -forward.z));
-      m.scale.setScalar(0.017);
+      m.scale.setScalar(0.017*64/this.side);
     } else {
       m.position.add(this.tmp.set(0, 0, -2).applyQuaternion(m.quaternion));
       m.quaternion.multiply(tilt);
       const p = camera.projectionMatrix.elements;
-      m.scale.setScalar(clampScale(3.24 / (64 * Math.max(1.24*p[0], p[5]))));
+      m.scale.setScalar(clampScale(3.24 / (this.side * Math.max(1.24*p[0], p[5])),this.side));
     }
     m.position.add(this.tmp.set(0, -4 * m.scale.x, 0).applyQuaternion(m.quaternion));
     m.updateMatrixWorld();
@@ -105,7 +106,7 @@ export class Overview {
     const m = this.model;
     const direction = this.tmp.copy(forward).setY(0);
     if (direction.lengthSq() < .01) direction.set(0, 0, -1);
-    m.scale.setScalar(.017);
+    m.scale.setScalar(.017*64/this.side);
     this.arrival = 0;
     m.position.copy(origin).addScaledVector(direction.normalize(), 2.58);
     m.position.y = Math.max(.45, eyeHeight - .75) - 4 * m.scale.x;
@@ -156,7 +157,7 @@ export class Overview {
   }
   private place(anchor: THREE.Vector3, at: THREE.Vector3, scale: number) {
     const m = this.model;
-    m.scale.setScalar(clampScale(scale));
+    m.scale.setScalar(clampScale(scale,this.side));
     m.position.copy(at).sub(this.tmp.copy(anchor).multiplyScalar(m.scale.x).applyQuaternion(m.quaternion));
   }
   // Re-anchor when either hand joins/leaves. Clamp absolute scale while retaining the grabbed point.

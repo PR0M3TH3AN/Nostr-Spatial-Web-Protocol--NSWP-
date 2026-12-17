@@ -84,7 +84,9 @@ export class Weather {
     }
     const amount = hidden || !w ? 0 : w.amount / 100;
     const [color, speed, width, length, haze, hz] = styles[w?.kind ?? "Fog"];
-    this.fog = haze * amount * (this.sheltered ? 0.23 : 1);
+    // Suppress precipitation and audio over the table, but preview the air.
+    const density=w?.fog===undefined ? haze*(w?.amount??0)/100 : .117*w.fog/100;
+    this.fog = density * (!hidden && this.sheltered ? 0.23 : 1);
     this.tint = color;
     if (amount && speed && !this.sheltered && kit.controls.theme.motion) {
       const { mesh, u } = (this.batch ??= precipitation(this.scene));

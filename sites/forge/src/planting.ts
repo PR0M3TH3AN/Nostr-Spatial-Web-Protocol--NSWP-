@@ -413,13 +413,13 @@ export class Planting {
   // The visible plants stay in their existing batches during a stroke.
   // Only changed columns need a new height. The accepted recipe is untouched.
   private readonly lifted = new Map<T.InstancedMesh,Map<number,number>>();
-  preview(columns: Set<number>, support: (x:number,z:number)=>number) {
+  preview(columns: Set<number>, support: (x:number,z:number)=>number,half=32000) {
     for(const mesh of this.batches.values()){
       const data=mesh.instanceMatrix.array;
       let changed=false;
       for(let i=0;i<mesh.count;i++){
         const at=16*i, x=Math.round(data[at+12]*1000), z=Math.round(data[at+14]*1000);
-        if(!columns.has(Math.min(3,Math.floor(x/8000))*8+Math.min(3,Math.floor(z/8000))))continue;
+        if(!columns.has(Math.min(half/8000-1,Math.floor(x/8000))*64+Math.min(half/8000-1,Math.floor(z/8000))))continue;
         const y=support(x,z);
         // Unsupported roots are clipped by the vertex shader until soil returns.
         const next=Number.isFinite(y)?y/1000:-1000;

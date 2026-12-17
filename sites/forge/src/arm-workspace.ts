@@ -278,7 +278,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             ? "Brush"
             : /^fg-(guides|wrist-|cutaway|surface)/.test(k)
               ? "Settings"
-              : /^fg-day-(weather-|amount|sound|signal)/.test(k)
+              : /^fg-day-(weather-|amount|fog|sound|signal)/.test(k)
                 ? "Weather"
                 : /^fg-wave-/.test(k)
                   ? "Waves & banks"

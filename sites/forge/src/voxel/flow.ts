@@ -13,7 +13,8 @@ export function patch(s: Stroke) {
     xs = s.pointsMm.map((p) => p[0]),
     zs = s.pointsMm.map((p) => p[2]);
   // Keep the storm lattice on the map even when the footprint exceeds it.
-  const clip = (q:number) => r<=4000?q:Math.max(-32000,Math.min(32000,q));
+  const half=xs.some(x=>Math.abs(x)>32000)||zs.some(z=>Math.abs(z)>32000)?160000:32000;
+  const clip = (q:number) => r<=4000?q:Math.max(-half,Math.min(half,q));
   const x = clip(Math.min(...xs) - r),
     z = clip(Math.min(...zs) - r);
   return { x, z, dx: (clip(Math.max(...xs) + r) - x) / (N - 1), dz: (clip(Math.max(...zs) + r) - z) / (N - 1) };

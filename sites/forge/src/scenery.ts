@@ -9,6 +9,7 @@ import { waters, original, cliffAngle } from "./catalog.js";
 
 // A self-contained, one-level snapshot. No links to accounts, parent skies or live saves.
 export function asBackdrop(recipe: Recipe): Backdrop {
+  if(recipe.boundsMm[3]>32000) throw Error("Choose a 64 m world for the miniature skybox.");
   const source = structuredClone(recipe);
   if (source.studio) {
     source.studio.lights = [];

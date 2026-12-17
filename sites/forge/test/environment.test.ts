@@ -130,7 +130,10 @@ it("follows a solar arc with warm dawn and dusk, and caches one shadow until a c
   air.before(renderer, false);
   expect(renderer.shadowMap.enabled).toBe(false);
   air.update(0.1, false, true, false);
-  expect(scene.fog).toBeNull();
+  expect(scene.fog).toBeInstanceOf(T.FogExp2);
+  expect(scene.getObjectByName("forge-daylight")?.visible).toBe(true);
+  air.update(.1,false,true,true);
+  expect(scene.getObjectByName("forge-daylight")?.visible).toBe(false);
 });
 it("collects upstream runoff without enlarging the signed displacement grid", () => {
   const r = normalize({ seed: 9 });
