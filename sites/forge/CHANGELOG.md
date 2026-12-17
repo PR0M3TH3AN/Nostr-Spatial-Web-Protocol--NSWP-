@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Valve lighting.** Brass picks up the local lamp, daylight, fire and reflection probe in any world. Fixed mounts shade nearby surfaces. Moving valves leave no baked shadow behind.
+
 - **Woodland Dive.** The return door, Mira and her interaction area stay rooted when you descend the bank. Walk through foliage, around solid trunks and past fading tree detail. Steep channels shape their bed and blend whitewater into the pond.
 - **Game controls.** [HUD shortcuts](../../docs/forge-game-hud.md) follow the world's page titles. The item bar fits small screens, leaves the Bag closed on selection and keeps its permission checks. Raise your wrist for Game guidance in VR.
 

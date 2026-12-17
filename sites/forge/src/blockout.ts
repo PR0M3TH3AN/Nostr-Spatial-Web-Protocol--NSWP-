@@ -489,6 +489,7 @@ export class Blockout {
   structureRevision = 0;
   terrainRevision = 0;
   private structureKey="";
+  private wheelKey="";
   apply(s: Studio) {
     if(JSON.stringify(this.state.paint?.garden)!==JSON.stringify(s.paint?.garden))this.plantingDirty=true;
     if(JSON.stringify(this.state.paint?.grass)!==JSON.stringify(s.paint?.grass))this.plantingDirty=true;
@@ -519,6 +520,15 @@ export class Blockout {
       this.buildStructures(s,palette);
       this.structureRevision++;
       this.structureKey=key;
+    }
+    const wheels = s.effects?.filter(p => p.kind === "Valve" && !p.track) ?? [];
+    const wheelKey = JSON.stringify(wheels.map(p => [p.x, p.y, p.z, p.w, p.h, p.d, p.yaw]));
+    if (changed || this.wheelKey !== wheelKey) {
+      const contacts = this.cladding.shade.contacts;
+      contacts.clear();
+      this.fixedShapes(contacts.add);
+      contacts.bake(wheels);
+      this.wheelKey = wheelKey;
     }
     this.updateLights(s,changed);
     this.lastScale = 0;
@@ -616,10 +626,6 @@ export class Blockout {
       if (hasTrim) this.trim.push({start,end:i,bounds:this.ranges[index].bounds,visible:true});
       this.roofs.add(b,index,accent,plan);
     });
-    const contacts=this.cladding.shade.contacts;
-    contacts.clear();
-    this.fixedShapes(contacts.add);
-    contacts.bake();
     this.roofs.finish();
     this.sketches.finish();
     if (this.slots.length<i) {

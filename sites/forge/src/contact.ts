@@ -1,4 +1,5 @@
 import * as T from "three";
+import type { Site } from "./fx-data.js";
 
 // Bake distance to nearby structural brushes in recipe space. A surface
 // samples a little outside itself, so only a SECOND nearby face should
@@ -44,10 +45,9 @@ export class Contacts {
     this.bounds.expandByPoint(p.clone().sub(extent)).expandByPoint(p.clone().add(extent));
     this.shapes.push({ p: p.clone(), half, cos, sin });
   };
-  bake() {
+  bake(wheels: readonly Site[] = []) {
     if (!this.shapes.length) return;
-    this.bounds.expandByScalar(reach);
-    this.bounds.getSize(this.size).max(new T.Vector3(8, 4, 8));
+    this.bounds.getSize(this.size).addScalar(2 * reach).max(new T.Vector3(8, 4, 8));
     this.bounds.getCenter(this.origin).addScaledVector(this.size, -0.5);
     this.field.fill(0);
     const dx = this.size.x / W,
@@ -86,6 +86,34 @@ export class Contacts {
             this.field[index] = Math.min(255, this.field[index] + Math.round(175 * t * t));
           }
         }
+      }
+    }
+    // Stationary wheels occlude the plate behind them. Approximate
+    // hub and rim, not individual rotating spokes. Never enlarge the
+    // structural field for a distant prop or leave a moving shadow baked in.
+    for (const wheel of wheels) {
+      if (wheel.kind !== "Valve" || wheel.track) continue;
+      const angle = wheel.yaw * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle);
+      const x = wheel.x / 1000 - this.origin.x, y = wheel.y / 1000 - this.origin.y, z = wheel.z / 1000 - this.origin.z;
+      const r = Math.min(wheel.w, wheel.h) * .0005, depth = wheel.d * .00011;
+      const spread = Math.min(.65, r + .15), pad = r + spread, along = depth + spread;
+      const rx = Math.abs(c) * pad + Math.abs(s) * along, rz = Math.abs(s) * pad + Math.abs(c) * along;
+      const x0 = Math.max(0, Math.floor((x-rx)/dx)), x1 = Math.min(W, Math.ceil((x+rx)/dx));
+      const y0 = Math.max(0, Math.floor((y-pad)/dy)), y1 = Math.min(H, Math.ceil((y+pad)/dy));
+      const z0 = Math.max(0, Math.floor((z-rz)/dz)), z1 = Math.min(D, Math.ceil((z+rz)/dz));
+      if (x1<=x0 || y1<=y0 || z1<=z0) continue;
+      const visits = (x1-x0)*(y1-y0)*(z1-z0);
+      if (visits > remaining) continue;
+      remaining -= visits;
+      for (let k=z0; k<z1; k++) for (let j=y0; j<y1; j++) for (let i=x0; i<x1; i++) {
+        const u = (i+.5)*dx-x, v = (k+.5)*dz-z, h = (j+.5)*dy-y;
+        const radius = Math.sqrt((c*u-s*v)**2 + h*h);
+        const radial = Math.max(0, Math.min(radius-.22*r, Math.abs(radius-.84*r)-.1*r));
+        const axial = Math.max(0, Math.abs(s*u+c*v)-depth);
+        const falloff = 1 - (radial*radial + axial*axial)/(spread*spread);
+        if (falloff <= 0) continue;
+        const index = i + W*(j+H*k);
+        this.field[index] = Math.min(255, this.field[index]+Math.round(111*falloff*falloff));
       }
     }
     this.map.needsUpdate = true;

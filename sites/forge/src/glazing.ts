@@ -1,6 +1,7 @@
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { LocalReflection, reflectionGLSL } from "./local-reflection.js";
+import type { Shade } from "./shade.js";
 import { panes, glazing, lighting } from "./fx-data.js";
 
 export function finish(probe: LocalReflection, sky: T.Color, g: typeof glazing, l: typeof lighting, metal = false) {
@@ -82,6 +83,44 @@ export function finish(probe: LocalReflection, sky: T.Color, g: typeof glazing, 
   m.forceSinglePass = true;
   return m;
 }
+// Share Three's existing light list, shadow map and local reflection. Only
+// brass needs a specular lobe. No point-light shadow faces or extra passes.
+export function wheelMaterial(probe: LocalReflection, shade: Shade, l: typeof lighting, fixture?: T.Matrix4) {
+  const polish = l.shine / 100;
+  const m = new T.MeshPhongMaterial({
+    color: l.brass,
+    specular: new T.Color(l.brass).lerp(new T.Color(0xffffff), 0.24).multiplyScalar(0.47 * polish),
+    shininess: 12 + 38 * polish,
+  });
+  m.onBeforeCompile = (shader) => {
+    shade.bind(shader, fixture);
+    Object.assign(shader.uniforms, probe.uniforms, { polish: { value: polish } });
+    shader.fragmentShader = reflectionGLSL + "uniform float polish;\n" + shader.fragmentShader.replace(
+      "#include <lights_fragment_end>",
+      `#include <lights_fragment_end>
+       // A polished control picks up broad reflected light even outside
+       // the lamp cone. Sample existing light inputs only. No emissive floor.
+       vec3 fill = reflectedLight.indirectDiffuse * (.18 + .22*polish);
+       #if NUM_SPOT_LIGHTS > 0
+         vec3 toLamp = spotLights[0].position - geometryPosition;
+         float reach = max(.001, spotLights[0].distance);
+         float d2 = dot(toLamp, toLamp);
+         float soft = max(0., 1. - d2 / (reach*reach));
+         fill += diffuse * spotLights[0].color * (.12 * soft*soft / (d2 + .2*reach*reach));
+       #endif
+       vec3 outgoingFill = fill * (1.-daylight) * mix(.44,1.,openness);`,
+    ).replace(
+      "#include <opaque_fragment>",
+      `// The probe is static. Keep live fire highlights when it is dark.
+       float rim = 1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
+       vec3 env = localReflection(vViewPosition, normal, .42 - .23*polish, vec3(0.));
+       outgoingLight += outgoingFill + env * diffuse * openness * polish * (.42 + .62*rim*rim);
+       #include <opaque_fragment>`,
+    );
+  };
+  return m;
+}
+
 export function wheel() {
   const parts: T.BufferGeometry[] = [
     new T.TorusGeometry(0.42, 0.05, 6, 24),

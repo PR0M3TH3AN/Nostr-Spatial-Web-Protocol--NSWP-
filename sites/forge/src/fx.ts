@@ -14,7 +14,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Stickers } from "./decals.js";
 import { LocalReflection, reflectionGLSL } from "./local-reflection.js";
 import { Particles, playTone } from "./particles.js";
-import { finish, wheel } from "./glazing.js";
+import { finish, wheel, wheelMaterial } from "./glazing.js";
 import { defaults, glazing, lighting, site, preset, type Site, type Surface, type Effects } from "./fx-data.js";
 
 import { bursts, type Burst } from "./fx-data.js";
@@ -522,14 +522,18 @@ export class Workshop {
         this.marker.add(silver, box);
       } else {
         const valve = s.kind === "Valve";
-        const mesh = new T.Mesh(
+        const mesh = new T.Mesh<T.BufferGeometry, T.Material>(
           valve ? (sharedWheel ??= wheel()) : new T.PlaneGeometry(),
-          finish(this.probe, this.b.water.sky, this.kit.glass ?? glazing, light, valve),
+          valve ? new T.MeshBasicMaterial() : finish(this.probe, this.b.water.sky, this.kit.glass ?? glazing, light),
         );
         mesh.position.copy(point);
         mesh.rotation.y = (s.yaw * Math.PI) / 180;
         mesh.scale.set(s.w, s.h, s.d).multiplyScalar(0.001);
-        mesh.castShadow = valve;
+        mesh.castShadow = mesh.receiveShadow = valve;
+        if (valve && s.track) {
+          mesh.material.dispose();
+          mesh.material = wheelMaterial(this.probe, this.b.coatings.shade, light, mesh.matrix);
+        }
         this.root.add(mesh);
         this.fixtures.set(id, mesh);
         if (s.track) this.motions.push(new Motion(s, mesh.position, mesh.rotation));
@@ -542,7 +546,7 @@ export class Workshop {
     if (valves.length) {
       const batch = new FixtureBatch(
         valves,
-        finish(this.probe, this.b.water.sky, this.kit.glass ?? glazing, light, true),
+        wheelMaterial(this.probe, this.b.coatings.shade, light),
         "forge-wheels",
         this.root,
       );

@@ -45,7 +45,9 @@ export class FixtureBatch {
           moved = true;
           break;
         }
-      const color = (part.material as T.MeshLambertMaterial).color;
+      // Timber is painted per crate. The entire wheel batch shares one
+      // brass finish, including the copies used only for interaction.
+      const color = part.material instanceof T.MeshLambertMaterial ? part.material.color : undefined;
       if (color) {
         const c = mesh.instanceColor?.array;
         if (

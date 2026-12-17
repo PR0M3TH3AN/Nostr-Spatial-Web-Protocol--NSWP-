@@ -65,18 +65,24 @@ export class Shade {
     shader.uniforms.contactAmount = this.contacts.amount;
     shader.vertexShader =
       (fixture ? "#define FIXTURE\nuniform mat4 fixtureMatrix;\n" : "") +
-      "varying vec3 roomP, contactP;\n" +
+      `varying vec3 roomP, contactP;
+       // Non-uniform scale on a round rim needs the inverse transpose.
+       vec3 forgeSurfaceNormal(mat3 axes, vec3 n) {
+         vec3 d=vec3(dot(axes[0],axes[0]),dot(axes[1],axes[1]),dot(axes[2],axes[2]));
+         return normalize(axes*(n/max(d,vec3(.00000001))));
+       }
+      ` +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
      #ifdef USE_INSTANCING
        vec3 surfaceP=(instanceMatrix*vec4(position,1.)).xyz;
-       vec3 faceN=normalize(mat3(instanceMatrix)*normal);
+       vec3 faceN=forgeSurfaceNormal(mat3(instanceMatrix),normal);
        roomP=surfaceP+faceN*.16;
        contactP=surfaceP+faceN*.32;
      #elif defined(FIXTURE)
        vec3 surfaceP=(fixtureMatrix*vec4(position,1.)).xyz;
-       vec3 faceN=normalize(mat3(fixtureMatrix)*normal);
+       vec3 faceN=forgeSurfaceNormal(mat3(fixtureMatrix),normal);
        roomP=surfaceP+faceN*.16;
        contactP=surfaceP+faceN*.32;
      #else
@@ -117,7 +123,7 @@ export class Shade {
         )
         .replace(
           "#include <aomap_fragment>",
-          "reflectedLight.indirectDiffuse *= bounce*openness; reflectedLight.directDiffuse *= mix(.18,1.,openness);\n#include <aomap_fragment>",
+          "reflectedLight.indirectDiffuse *= bounce*openness; reflectedLight.directDiffuse *= mix(.18,1.,openness); reflectedLight.directSpecular *= openness;\n#include <aomap_fragment>",
         );
   }
 }

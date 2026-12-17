@@ -450,3 +450,46 @@ it("reports silent receivers once per activation instead of every frame", () => 
   tick(true);
   expect(errors).toHaveLength(2);
 });
+
+it("bakes fixed valve mounts only when the support or placement changes", () => {
+  const { b } = build();
+  const wall = footprint("wall", [-2, 4, 0], [2, 4, 0], 1, 3000, 200, "orange");
+  const base = layout({ ...studio(), blocks: [wall] });
+  b.apply(base);
+  const c = b.coatings.shade.contacts;
+  const at = () => {
+    const p = new T.Vector3(0, 5, .36).sub(c.origin).divide(c.size);
+    const { data, width, height, depth } = c.map.image;
+    return data![Math.floor(p.x * width) + width * (Math.floor(p.y * height) + height * Math.floor(p.z * depth))];
+  };
+  const blank = at();
+  const wheel = { ...site("Valve"), x: 0, y: 5000, z: 200 };
+  const put = (s: typeof wheel) => b.apply(layout({ ...base, effects: [s] }));
+  put(wheel);
+  expect(at()).toBeGreaterThan(blank + 40);
+  const revision = c.map.version;
+  put({ ...wheel, channel: 4, spin: 90 });
+  expect(c.map.version).toBe(revision);
+  put({ ...wheel, x: 1600 });
+  expect(at()).toBe(blank);
+  put({ ...wheel, track: lift });
+  expect(at()).toBe(blank);
+});
+
+it("shares brass lighting for stationary controls and shades animated controls independently", () => {
+  const { b, group } = build();
+  const fx = new Workshop(group, b, new Stickers(group), { context: { state: "suspended" } } as unknown as WorldKit["audio"]);
+  b.apply(layout({ ...studio(), effects: [
+    { ...site("Valve"), y: 5000 }, { ...site("Valve"), x: 1800, y: 5000 },
+    { ...site("Valve"), x: -1800, y: 5000, track: lift },
+  ] }));
+  fx.apply(true);
+  const batch = fx.root.getObjectByName("forge-wheels") as T.InstancedMesh;
+  expect(batch.count).toBe(2);
+  expect(batch.instanceColor).toBeNull();
+  for (const m of [batch, fx.fixtures.get(2)!]) {
+    expect(m.material).toBeInstanceOf(T.MeshPhongMaterial);
+    expect(m.receiveShadow).toBe(true);
+  }
+  expect(fx.root.children.some(m => m instanceof T.Light)).toBe(false);
+});

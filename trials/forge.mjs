@@ -1110,6 +1110,9 @@ async function worldTrials() {
     await page.mouse.click(550,350);
     check("vent click quenches flame",await h.until(async()=>(await fx()).quenched===1,9000),await fx());
     check("fire leaves ash after ventilation",(await fx()).stains>0,await fx());
+    await approach(0,-4.2,0,-8);
+    check("vent also removes the shared firelight",await h.until(async()=>(await fx()).firelight===-1,3000),await fx());
+    await shot("pump-vented");
     await approach(2.225,-7.1);
     await page.keyboard.press("e");await frames(6);
     check("turning the pump starts audio and changes its label",(await fx()).voices>0&&(await promptText()).includes("STOP PUMP"),[await fx(),await promptText()]);

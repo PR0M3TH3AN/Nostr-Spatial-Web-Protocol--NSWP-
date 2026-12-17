@@ -154,3 +154,7 @@ Use **Capture … in kit** to save one reusable placement with its relative path
 ### Contact shadows and firelight
 
 Under **Light**, tune **Contact shadows** for corners and plinths, **Interior shade** for the daylight floor and **Firelight** for the moving warm pool. One 128 × 64 × 128 byte field stores nearby structural surfaces in recipe coordinates. A rebuild stops at four million cell visits. Very large scenes lose fine contact detail and later brushes may be omitted. Moving boxes and doors sample the field but do not rebake it. This is approximate local shading. Both eyes share one flickering light. About eight times a second it chooses a nearby visible fire or burning crate and favours the current source to reduce switching. The light has no shadow pass, so spill around thin partitions is still possible.
+
+**Valves** use the same lighting in every world. Place one against a wall, move the lamp or change the time of day to see the brass respond. A fixed hub and rim shade the wall behind them. Turning the wheel does not rebuild the field. Moving a fixed valve in the editor updates the field. A valve with a motion track receives shading without leaving a permanent mark.
+
+Try **VENT** in Pump House and look back at the same valve. Its warm highlight fades with the flame. The room reflection comes from a cached probe, and broad lamp fill approximates bounced light. Neither traces light paths through walls.

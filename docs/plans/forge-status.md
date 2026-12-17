@@ -40,6 +40,7 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 - [ ] Test on Quest and laptop together under delay and disconnects. Check rapidly moving Studio colliders under low frame rates. Evaluate long cable spans, caves and pitched roofs on device.
 - [x] Add stained glass, one baked room probe, a cached local spotlight shadow, indoor and canopy shade, and embedded seven-channel material maps. Default to detailed trees with distance budgets and a personal low-poly switch.
 - [x] Bake local contact shading around structural brushes, shade moving fixtures and tune firelight separately.
+- [x] Light valve wheels from the scene and include fixed mounts in the contact field. Compare the same Pump House viewpoint before and after ventilation.
 - [ ] Compare the same indoor/outdoor route on Quest 3S with high and low detail. Check leaf shimmer, light leaks, shadow updates, flame overdraw and thermal stability before adding more probes, live shadows or high-resolution packs.
 
 ## What a creator can do today
