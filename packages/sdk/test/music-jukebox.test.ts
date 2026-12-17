@@ -587,6 +587,36 @@ describe("one time: the host's clock, as each member reads it", () => {
     for (const v of [host, ...rest]) v.juke.dispose();
   });
 
+  it("a host that leaves as someone joins: the newcomer settles on the next host alone, and plays where it does", () => {
+    // The host answers a newcomer at once (`came`); it may be gone a moment later, before the rest have answered, or
+    // before its own answer, or once its time has been asked. Whenever it goes, the newcomer counts the next as host.
+    const bad: string[] = [];
+    for (const goneAfter of [0, 1, 50, 150, 400, 700, 1500]) {
+      const said: { from: string; to: string | undefined; word: string }[] = [];
+      const r = room({ said });
+      const a = visitor(r, "aa", 100);
+      pass(JUKE.settleMs + 10);
+      const b = visitor(r, "bb", 101);
+      pass(JUKE.settleMs + 10);
+      const c = visitor(r, "cc", 102);
+      pass(goneAfter);
+      r.leave("aa");
+      a.juke.dispose();
+      pass(JUKE.settleMs + JUKE.holdForTimeMs + 10);
+      said.length = 0;
+      pass(JUKE.pingEveryMs + 10);
+      const asked = said.filter((x) => x.word.startsWith("juke:ping:") && x.from === "cc").map((x) => x.to);
+      const w = b.juke.board.now?.work;
+      const apart = w ? Math.round(Math.abs((c.juke.position(w) ?? NaN) - b.juke.position(w)!) * 1000) : NaN;
+      const got = { bHosts: b.juke.hosting, cHosts: c.juke.hosting, time: c.juke.time, asked, apart, cNow: c.juke.board.now?.work ?? null, bNow: w ?? null, cBegun: c.begun.length };
+      const ok = got.bHosts && !got.cHosts && got.time?.answered && got.time.offsetMs === 0 && asked.length === 1 && asked[0] === "bb" && apart <= 1;
+      if (!ok) bad.push(`${goneAfter} ms: ${JSON.stringify(got)}`);
+      for (const v of [b, c]) v.juke.dispose();
+      vi.clearAllTimers();
+    }
+    expect(bad).toEqual([]);
+  });
+
   it("an answer that wasn't asked for, or from anyone but the host, is not read", () => {
     const r = room();
     const a = visitor(r, "aa", 100);
