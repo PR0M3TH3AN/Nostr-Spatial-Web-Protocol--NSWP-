@@ -533,6 +533,21 @@ export function effectTools(
     crate,
   );
   slider(
+    "shot",
+    "Item push · 0 off",
+    () => cur().shot ?? 6,
+    (v) => edit({ shot: v }),
+    0, 8, "", crate,
+  );
+  slider(
+    "on-hit",
+    "Hit toggles channel · 0 off",
+    () => cur().onHit ?? 0,
+    (v) => edit({ onHit: v }),
+    0, 16, "",
+    () => ["Gate", "Lift", "Valve", "Crate", "Glass"].includes(cur().kind),
+  );
+  slider(
     "spin",
     "Valve travel",
     () => cur().spin ?? 0,

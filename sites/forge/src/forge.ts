@@ -115,7 +115,14 @@ export class Forge {
   private readonly terrainSample=new ViewSample();
   readonly mechanics:Mechanics;
   impact(object:THREE.Object3D,at:THREE.Vector3){
-    if(this.playing)this.mechanics.impact(object,at.sub(this.kit.head));
+    if (!this.playing || this.switching || this.view.active || this.blockout.state.visitors?.items === "none") return;
+    this.group.worldToLocal(at);
+    const direction = at.clone().sub(this.localEye);
+    const hit = this.fx.strike(object, at, direction);
+    if (!hit) return;
+    if (hit.site.kind === "Crate") this.mechanics.impact(hit.id, direction);
+    const ch = hit.site.onHit;
+    if (ch) this.displays.signals.send(ch, !this.fxSignal(ch), "impact");
   }
   private readonly localEye=new THREE.Vector3();
   private primaryDown = false;

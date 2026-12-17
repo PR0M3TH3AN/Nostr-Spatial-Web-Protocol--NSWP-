@@ -149,13 +149,27 @@ export class Workshop {
       e.active = false;
     }
   }
-  hit(at: T.Vector3, normal: T.Vector3, surface: Surface, seed = ++this.seq) {
+  strike(object: T.Object3D, point: T.Vector3, direction: T.Vector3) {
+    // Only actual fixtures can receive an item hit. Never trust an id on
+    // imported geometry. Portable item scripts cannot supply a channel.
+    for (const [id, m] of this.fixtures) {
+      if (m !== object || !m.visible) continue;
+      const site = this.nodes[id];
+      if (site.kind !== "Crate" && !site.onHit) return;
+      if (site.kind === "Gate" && site.unlock && this.travel.get(site.channel) === "LOCKED") return;
+      const surface = site.kind === "Crate" ? "Timber" : site.kind === "Glass" ? "Glass" : "Metal";
+      // Don't leave stationary decals floating where a movable prop used to be.
+      this.hit(point, direction.clone().negate(), surface, ++this.seq, false);
+      return { id, site };
+    }
+  }
+  hit(at: T.Vector3, normal: T.Vector3, surface: Surface, seed = ++this.seq, mark = true) {
     const r = this.kit.responses?.[surface] ?? defaults[surface];
     const n = normal.clone().normalize();
     if (!n.lengthSq()) n.copy(up);
     this.root.visible = true;
     this.batch.emit(this.kit, r.burst, at, n, this.kit.recipes?.[r.burst]?.rate ?? 18, seed);
-    if (r.mark !== "None") {
+    if (mark && r.mark !== "None") {
       const [x, y, z] = at.toArray().map((v) => Math.round(v * 1000));
       const soil = n.y > 0.4 && Math.abs((this.b.soil?.(x, z) ?? Infinity) - y) < 90;
       this.stickers.transient(this.b, {

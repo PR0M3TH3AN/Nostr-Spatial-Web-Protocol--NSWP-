@@ -14,6 +14,12 @@ Face the single crate to the right of the gate and press **E** or **F**. Look up
 
 Try the pond beside the building or drop a crate into the painted fire. Under **Rigging** adjust **Allow pickup**, **Buoyancy** (0 sinks, 100 is neutral, 165 floats like wood) and **Burn time** (0 is fireproof, otherwise 1–60 seconds). Fire darkens the box, emits flames and smoke, crackles and eventually breaks it. Submerging more than a quarter of the box puts it out. Flotation uses the water height at the center and the authored box height. It ignores visual ripples, rotation and currents. Fire contact checks the active painted front and looping emitters, not individual sparks. Crates don't ignite other crates.
 
+### Trigger machinery with an item
+
+In Explore, equip the dart blaster. Aim at the single crate beside the stack and fire to push it. Shoot the orange top crate to break it and toggle the lift on channel 5. A held primary action gets the click or trigger on crates and hit-enabled fixtures. Use E/F, the touch prompt or a grip for pickup. Unequip to click a crate again.
+
+Under **Rigging**, set **Item push** from 0 to 8 for a crate. The default is 6. Zero disables the push. Set **Hit toggles channel** on a crate, gate, valve, lift or glass pane. Zero disables the trigger. A nonzero setting toggles that circuit on each local projectile landing that the kit reports on the fixture. The receiving world chooses the channel and material response. Hits use the timber, metal or glass burst and sound without leaving a decal suspended in air when a prop moves. For glass the projectile must actually collide with the pane. The kit ignores nearly transparent surfaces.
+
 ## Bind Use once
 
 **World Settings → Use controls** maps USER_ACTION to E, F or both, the controller trigger or A plus trigger, and the touch prompt. **HUD → Use controls** (on the wrist, **Use prompt**) edits the same touch label and positions the prompt left, center or right. Test with Explore. Aim at a reachable button, valve or gate. Toggle a signal to change the action text. Volumes still react automatically when entered.
@@ -59,7 +65,7 @@ Scrub between 1% and 99% and press **Add key** to insert a stop on the current p
 
 ## Finish the room
 
-* **Impact** assigns concrete, plaster, metal, earth, water, timber or glass to building and ground slots. Pick a burst, mark and sound. Test by tapping in the scene. The preview uses temporary marks. Permanent decals use the decal tool. The local projectile callback currently operates on crates.
+* **Impact** assigns concrete, plaster, metal, earth, water, timber or glass to building and ground slots. Pick a burst, mark and sound. Test by tapping in the scene. The preview uses temporary marks. Permanent decals use the decal tool.
 * Place a **Reflection probe** in the room. Size its box to the interior and use **Bake room** after changing the set. The silver helper marks the viewpoint. Static room surfaces supply reflections for shiny finishes and glass. People and other moving objects do not appear in this cube.
 * **Glass** changes all workshop panes. Try Stained at dusk, then adjust leading, pattern size, roughness and edge reflection. This is approximate transmission. Place a **Lamp** and enable **Cached spotlight shadow** under Light. Static shadows refresh on edits or activation.
 * Under **Maps** choose a finish and import local PNGs up to 2 MB each for color, normal, roughness, metalness, occlusion, emission and opacity. The editor downsamples to 32 × 32 and packs three layers into one texture array. Adjust repeat and mix. Opacity cuts holes. High-resolution remote packs remain future work.

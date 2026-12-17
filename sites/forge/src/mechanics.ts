@@ -287,9 +287,9 @@ export class Mechanics {
   ) {
     kit.heard?.(topic, (who, v) => this.room?.receive(who, v));
   }
-  impact(m: T.Object3D, d: T.Vector3) {
-    const id = m.userData.crate ?? m.parent?.userData.crate;
-    if (id !== undefined && this.fx.fixtures.get(id)?.visible) this.room?.shot(id, d.normalize().multiplyScalar(6));
+  impact(id: number, direction: T.Vector3) {
+    const power = this.fx.list[id].shot ?? 6;
+    if (power) this.room?.shot(id, direction.clone().normalize().multiplyScalar(power));
   }
   tick(dt: number, eye: T.Vector3, root: string | null, active: (ch: number) => boolean, published: boolean) {
     if (this.key !== root) {

@@ -162,7 +162,7 @@ export class Dynamics {
     x.broken = true;
     x.m.visible = false;
     x.body.setEnabled(false);
-    this.fx.hit(x.m.position, up, "Timber");
+    this.fx.hit(x.m.position, up, "Timber", undefined, false);
   }
   private char(x: Box, seconds: number) {
     if (!x.burn && !seconds) return;

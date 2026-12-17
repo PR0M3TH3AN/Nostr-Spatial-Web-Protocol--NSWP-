@@ -59,6 +59,8 @@ export type Site = {
   buoyancy?: number;
   burn?: number;
   pickup?: number;
+  shot?: number;
+  onHit?: number;
   fracture?: number;
   kick?: number;
   end?: number[];
@@ -267,12 +269,15 @@ export function sites(list?: Site[]) {
     if (p.track && !["Gate", "Lift", "Gust", "Valve", "Glass", "Emitter"].includes(p.kind))
       throw Error("Static effect.");
     return {
+      ...(p.onHit !== undefined && ["Gate", "Lift", "Glass", "Valve", "Crate"].includes(p.kind)
+        ? { onHit: n(p.onHit, 0, 16) } : {}),
       ...(p.cue !== undefined ? { cue: pick(sounds, p.cue) } : {}),
       ...(p.gain !== undefined ? { gain: n(p.gain, 0, 100) } : {}),
       ...(p.kind === "Gate" && p.unlock !== undefined ? { unlock: n(p.unlock, 0, 16) } : {}),
       ...(p.spin !== undefined ? { spin: n(p.spin, -1080, 1080) } : {}),
       ...(p.kind === "Crate"
         ? {
+            ...(p.shot !== undefined ? { shot: n(p.shot, 0, 8) } : {}),
             ...(p.buoyancy !== undefined ? { buoyancy: n(p.buoyancy, 0, 300) } : {}),
             ...(p.burn !== undefined ? { burn: n(p.burn, 0, 60) } : {}),
             ...(p.pickup !== undefined ? { pickup: n(p.pickup, 0, 1) } : {}),

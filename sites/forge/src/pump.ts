@@ -127,7 +127,7 @@ export function pumpHouse(dusk = false) {
           pulley: 270,
         }),
         place("Crate", 3800, 4360, 960),
-        place("Crate", 3800, 5070, 960, { fracture: 5 }),
+        place("Crate", 3800, 5070, 960, { fracture: 5, onHit: 5 }),
         place("Crate", 4550, 4360, 960),
         place("Crate", 8000, 4400, -3500, { yaw: 25, buoyancy: 165 }),
       ],

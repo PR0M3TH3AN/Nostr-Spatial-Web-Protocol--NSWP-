@@ -9,7 +9,8 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 - [x] Visible switch caps, current status and next verb, clickable gates and valves, signal links, reachable Use prompt and shared World Settings / HUD bindings for USER_ACTION.
 - [ ] Author more named actions, hold and release, remap conflicts, local overrides, VR prompt glyphs and richer tracing. Show why a receiver refused an action.
 - [x] Paint fire with spread, masks, wind and extinguishing. Share particle recipes with sound and stains. Model the updraft with smaller curling tongues, embers and heat shimmer in the existing 256-particle pool.
-- [ ] Add surface-following spread on complex meshes, better collision and damage, impact routing from equipped items to world receivers, and tests for several simultaneous fires.
+- [x] Route local item hits into fixture reactions, crate impulses and optional circuit toggles. Test the signed dart blaster in Pump House.
+- [ ] Add surface-following spread on complex meshes, better collision and damage, and tests for several simultaneous fires.
 - [x] Place decals, impact reactions and positional sound. Animate start and end positions for gates, gusts, lifts and individual Studio copies.
 - [x] Scrub up to eight intermediate position and yaw keys. Trigger channels for audio or other events on crossing.
 - [x] Show motion, local-player obstructions and channel locks on gates. Inspect the last 16 playtest signals under Timeline.

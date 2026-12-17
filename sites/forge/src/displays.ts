@@ -185,6 +185,7 @@ export class Displays {
         target.name = "wheel-hit";
         if (!target.parent) m.add(target);
       }
+      target.userData.impactTarget = !!s.onHit;
       this.machines.set(target, { channel: s.channel, kind: s.kind });
     }
     this.bind();
@@ -250,9 +251,11 @@ export class Displays {
       return false;
     return !this.b.obstructed(this.eye, this.point);
   }
+  private itemUse = false;
   private squeezing = false;
   private gripHold = false;
   update(eye: T.Vector3, camera: T.Camera | null, ray?: T.Object3D, squeeze = false) {
+    if (this.playing && this.itemUse !== !!this.kit.itemUsesPress?.()) this.bind();
     if (this.playing && this.workshop && this.travelRevision !== this.workshop.travelRevision) {
       this.travelRevision = this.workshop.travelRevision;
       this.render();
@@ -345,10 +348,15 @@ export class Displays {
     this.means = undefined;
     this.focus = undefined;
     if (this.prompt) this.prompt.hidden = true;
+    this.itemUse = !!this.kit.itemUsesPress?.();
     this.all = [...this.targets, ...this.machines.keys()];
     if (!this.playing || !this.all.length) return;
+    // A 'use' ray takes precedence over firing and can even walk toward
+    // an out-of-reach crate. Keep keyboard, touch prompt and grip separate.
+    const clickable = this.itemUse ? this.all.filter(t => t.userData.crate === undefined && !t.userData.impactTarget) : this.all;
+    if (!clickable.length) return;
     const means = (this.means = this.kit.controls.means(
-      this.all.map((t) => ({
+      clickable.map((t) => ({
         meaning: "use",
         says:
           t.userData.crate !== undefined

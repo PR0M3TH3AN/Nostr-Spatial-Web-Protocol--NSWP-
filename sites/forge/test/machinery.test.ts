@@ -20,6 +20,15 @@ it("validates button position and keeps existing panel data unchanged", () => {
   }
   expect(() => signs([{ ...base, switch: "HTML" as never }])).toThrow();
 });
+it("shares authored hit strength and receiver channels without changing old crates", () => {
+  const sample = { ...site("Crate"), shot: 0, onHit: 16 };
+  expect(readEffects({ stamp: sample }).stamp).toMatchObject(sample);
+  expect(sites([site("Crate")])![0]).not.toHaveProperty("shot");
+  expect(() => sites([{ ...sample, shot: 9 }])).toThrow();
+  expect(() => sites([{ ...sample, onHit: 17 }])).toThrow();
+  expect(() => sites([{ ...sample, onHit: 1.5 }])).toThrow();
+});
+
 it("keeps a cable attached, shares its appearance and drops scene-specific pins", () => {
   const s = sites([
     { ...site("Cable"), pinB: 2, slack: 20, gauge: 35, pulley: 1200, braid: "Steel", color: 0x22444a },

@@ -203,6 +203,8 @@ export interface WorldKit {
    * holding and firing an item. Nothing of it is said to the room.
    */
   play: WorldPlay | null;
+  /** True when the held item consumes a primary press. Worlds can release overlapping use targets. */
+  itemUsesPress?(): boolean;
   /**
    * Draw `object` only while some of `box` (in its own space: its geometry's `boundingBox`, say) is in view: tested
    * each frame, through the object's place in the world, against the camera about to
@@ -1186,6 +1188,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     scores,
     achievements,
     play: worldsPlay,
+    itemUsesPress: () => !!playNow?.does?.use,
     grabbable(object, options) {
       if (input) input.grabbable(object, options);
       else toHold.push([object, options]);
