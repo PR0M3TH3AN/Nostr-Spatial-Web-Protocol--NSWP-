@@ -14,6 +14,7 @@ const base = Object.fromEntries(
 export class Particles {
   private slots = Array.from({ length: capacity }, () => ({
     p: new T.Vector3(),
+    core: new T.Vector3(),
     v: new T.Vector3(),
     from: new T.Color(),
     to: new T.Color(),
@@ -25,6 +26,7 @@ export class Particles {
   private pos = new T.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(T.DynamicDrawUsage);
   private rgba = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage);
   private radius = new T.InstancedBufferAttribute(new Float32Array(capacity * 2), 2).setUsage(T.DynamicDrawUsage);
+  private time = 0;
   private cursor = 0;
   private seed = 1;
   private q = new T.Quaternion();
@@ -36,7 +38,7 @@ export class Particles {
   count = 0;
   reset() {
     for (const s of this.slots) s.ttl = 0;
-    this.count = this.cursor = 0;
+    this.count = this.cursor = this.time = 0;
     this.mesh.visible = false;
   }
   constructor() {
@@ -60,14 +62,14 @@ export class Particles {
       float scale=length(modelViewMatrix[0].xyz);
       float size=min(diameter.x*scale,max(0.,-p.z)*.24);
       if(diameter.y<0.){
-        float phase=dot(centerFX,vec3(13.,6.,17.));
+        float phase=diameter.y*6.+centerFX.y*5.;
         // Lift the billboard's core off the floor. Vary silhouettes in the
         // vertex stage so a dense patch doesn't repeat a single sprite.
-        p.y+=size*(.52+position.y*(1.98+.43*sin(phase)));
+        p.y+=size*(.94+position.y*(2.57+.68*sin(phase)));
         p.x+=size*(position.x+.24*sin(phase+position.y*2.6)*(position.y+.5));
       }else p.xy+=position.xy*size;
       col=vec4(pigment.rgb,pigment.a*smoothstep(.05,.35,-p.z));
-      sprite=vec3(position.xy*2.,diameter.y);
+      sprite=vec3(position.xy*2.,diameter.y<0.?diameter.y*6.-centerFX.y*4.:diameter.y);
       gl_Position=projectionMatrix*p;
     }`,
       fragmentShader: `
@@ -77,12 +79,14 @@ export class Particles {
       float r=dot(sprite.xy,sprite.xy);
       float mask=1.-smoothstep(max(0.,sprite.z),.99,r);
       if(sprite.z<0.){
-       vec2 flame=sprite.xy;
-       flame.x+=sin(9.*flame.y+col.a*6.)*.085;
-       flame.x*=1.46+.92*flame.y;
-       float heat=1.-dot(flame,flame);
-       float alpha=smoothstep(.0,.7,heat)*col.a*(1.-smoothstep(.64,1.,abs(sprite.x)));
-       gl_FragColor=vec4(col.rgb*(.43+max(0.,heat)*.82)+vec3(.62,.31,.08)*smoothstep(.52,.98,heat),alpha*.72);
+       float h=sprite.y*.5+.5;
+       // Seed the curl independently, letting the fine tip fold back on itself.
+       float x=sprite.x+(.08+.22*h)*sin(8.*h+sprite.z)+.11*sin(17.*h-sprite.z);
+       float heat=1.-abs(x)/(1.16-1.02*h)-.48*sprite.y*sprite.y;
+       float alpha=smoothstep(-.26,.4,heat)*col.a*(1.-smoothstep(.74,1.,abs(sprite.x)));
+       float core=smoothstep(.08,.83,heat)*col.a;
+       vec3 rgb=col.rgb*(.65+.7*core)+vec3(.83,.82,.32)*core*core;
+       gl_FragColor=vec4(rgb,alpha*.72*smoothstep(0.,.2,h)*(1.-smoothstep(.84,1.,h)));
       }else
       gl_FragColor=vec4(col.rgb,mask*col.a);
       #include <tonemapping_fragment>
@@ -96,7 +100,7 @@ export class Particles {
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
   }
-  emit(kit: Effects, key: Burst, origin: T.Vector3, normal = up, amount = 1, seed = 1) {
+  emit(kit: Effects, key: Burst, origin: T.Vector3, normal = up, amount = 1, seed = 1, core = origin) {
     const f = kit.recipes?.[key] ?? base[key];
     this.q.setFromUnitVectors(up, normal);
     this.seed = Math.imul(f.seed + seed, 2654435761) >>> 0;
@@ -112,16 +116,26 @@ export class Particles {
       slot.p.set(0, 0, 0);
       if (f.shape === "Disc") slot.p.set(x, 0, z).multiplyScalar(0.35);
       if (f.shape === "Box") slot.p.set(this.random() - 0.5, this.random() * 0.25, this.random() - 0.5);
-      if (key === "Fire") slot.p.y += 0.06;
+      if (key === "Fire") {
+        slot.core.copy(core);
+        if (f.shape === "Cone") slot.p.set(x * .19, 0, z * .19);
+        slot.p.y += .035;
+      }
       slot.p.applyQuaternion(this.q).add(origin);
       const spread = f.spread * 0.01;
       slot.v
         .set(x * spread, f.shape === "Cone" ? 1 - r * spread * 0.7 : this.random(), z * spread)
         .multiplyScalar(f.speed * 0.001 * (0.45 + this.random()))
         .applyQuaternion(this.q);
+      if (key === "Fire") {
+        // Cooler edges burn out sooner than the buoyant centre.
+        const edge = Math.min(1, slot.p.distanceTo(core) * 1.38);
+        slot.v.multiplyScalar(1.22 - .7 * edge);
+        slot.ttl *= 1.08 - .36 * edge;
+      }
       slot.from.set(f.tint);
       slot.to.set(f.fade);
-      slot.hard = key === "Fire" ? -1 : key === "Chips" || key === "Shards" || key === "Sparks" ? 0.68 : 0;
+      slot.hard = key === "Fire" ? -1 - this.random() : key === "Chips" || key === "Shards" || key === "Sparks" ? 0.68 : 0;
     }
   }
   tick(
@@ -132,6 +146,7 @@ export class Particles {
     gusts?: Motion[],
     signal?: (c: number) => boolean,
   ) {
+    this.time += dt;
     let n = 0;
     for (const s of this.slots) {
       if (!s.ttl) continue;
@@ -144,6 +159,13 @@ export class Particles {
       s.v.multiplyScalar(Math.max(0, 1 - f.drag * dt * 0.03));
       s.v.y += f.gravity * dt;
       s.p.addScaledVector(s.v, dt);
+      if (s.hard < 0) {
+        // Entrained flow across the plume, then apply external wind and masks.
+        const wave = this.time * 6 - s.p.y * 4 + s.core.x;
+        const pull = Math.min(1, dt * (2.8 + 4 * t));
+        s.p.x += (s.core.x + .2 * Math.sin(wave) - s.p.x) * pull;
+        s.p.z += (s.core.z + .11 * Math.cos(wave * 1.27) - s.p.z) * pull;
+      }
       s.p.x += windX * f.wind * 0.01 * dt;
       s.p.z += windZ * f.wind * 0.01 * dt;
       if (gusts)

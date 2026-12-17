@@ -71,6 +71,7 @@ export class Workshop {
     elapsed: number;
     active: boolean;
     rate: number;
+    core: T.Vector3;
     cells?: ReturnType<typeof spread>;
     age: number;
     front: number;
@@ -333,6 +334,7 @@ export class Workshop {
           point,
           site: s,
           age: 0,
+          core: new T.Vector3(),
           front: 0,
           active: false,
           elapsed: 0,
@@ -557,7 +559,10 @@ export class Workshop {
         const cells = e.cells;
         if (cells)
           while (e.front < cells.length && (!s.growth || cells[e.front].distance <= e.age * s.growth * 0.001))
-            e.front++;
+            {
+              e.core.lerp(cells[e.front].point, 1 / (e.front + 1));
+              e.front++;
+            }
         const stain = style.stain ?? fallbacks[s.burst].stain;
         if (playing && stain && stain !== "None") {
           const marks = this.stains.get(e.id) ?? 0;
@@ -585,22 +590,36 @@ export class Workshop {
             this.stains.set(e.id, marks + 1);
           }
         }
-        e.elapsed +=
-          Math.min(0.1, dt) * e.rate * (cells ? Math.min(4, 0.24 + e.front * 0.042) : 1) * (dist > 144 ? 0.3 : 1);
+        const density = !cells ? 1 : s.burst === "Fire"
+          ? Math.min(1.86, 1.18 + e.front * .018)
+          : Math.min(4, 0.24 + e.front * 0.042);
+        const distance = cells && !overview ? eye.distanceToSquared(e.core) : dist;
+        e.elapsed += Math.min(0.1, dt) * e.rate * density * (distance > 144 ? 0.3 : 1);
         const count = loop ? Math.floor(e.elapsed) : e.active ? 0 : e.rate;
         e.elapsed %= 1;
-        if (count) {
+        if (count && s.burst === "Fire") {
+          // Keep each tongue local on long strokes. Sample once per birth,
+          // independent of frame batching, even at low frame rates.
+          for (let j = 0; j < Math.min(count, 72); j++) {
+            const seq = ++this.seq;
+            // Consecutive multiplicative hashes modulo small cell counts
+            // can revisit a single strip. Select with the high bits instead.
+            const sample = (Math.imul(seq, 2654435761) >>> 0) / 4294967296;
+            const origin = cells?.[Math.floor(sample * e.front)]?.point ?? e.point;
+            const middle = cells && e.front ? e.core : e.point;
+            const core = origin.distanceToSquared(middle) < .85 ? middle : origin;
+            this.batch.emit(this.kit, s.burst, origin, up, 1, seq, core);
+            if (seq % 8 === 0) this.batch.emit(this.kit, "Embers", origin, up, 1, seq);
+            if (seq % 16 === 0) this.batch.emit(this.kit, "Smoke", origin, up, 1, seq);
+          }
+        } else if (count) {
           const origin = cells
             ? cells[(Math.imul(this.seq + 1, 2654435761) >>> 0) % Math.max(1, e.front)].point
             : e.point;
           this.batch.emit(this.kit, s.burst, origin, up, count, ++this.seq);
-          if (s.burst === "Fire") {
-            if (this.seq % 2 === 0) this.batch.emit(this.kit, "Embers", origin, up, 1, this.seq);
-            if (this.seq % 5 === 0) this.batch.emit(this.kit, "Smoke", origin, up, 1, this.seq);
-          }
         }
         if (s.burst === "Fire" && loop && !fire && this.glow && this.shimmer) {
-          const point = cells?.[Math.floor(e.front / 2)]?.point ?? e.point;
+          const point = cells && e.front ? e.core : e.point;
           this.glow.position.copy(point);
           this.glow.position.y += 0.45;
           this.shimmer.position.copy(point);

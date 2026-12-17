@@ -1,6 +1,21 @@
-# Forge delivery map · 16 December 2026
+# Forge delivery map · 17 December 2026
 
 This is a snapshot of the alpha, based on the [editor guide](../../sites/forge/README.md), [kit recipes](../../sites/forge/kits.md), [game HUD](../forge-game-hud.md), [storage limits](../../sites/forge/storage.md) and [door process](../../sites/forge/doors.md). “Working” means an implemented path exists. Real Quest comfort, sustained speed, public relay retention and multi-device recovery need separate tests.
+
+## Pump House checklist
+
+Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.json) and [dusk workshop](https://forge.bitblocks.network/?recipe=/pump-dusk.json). The [workshop guide](../../sites/forge/effects.md) describes the limits and authoring steps. Checked entries are implemented slices. Unchecked entries still need development or device evidence.
+
+- [x] Visible switch caps, current status and next verb, clickable gates and valves, signal links, reachable Use prompt and shared World Settings / HUD bindings for USER_ACTION.
+- [ ] Author more named actions, hold and release, remap conflicts, local overrides, VR prompt glyphs and a signal trace. Show why a receiver refused an action.
+- [x] Paint fire with spread, masks, wind and extinguishing. Share particle recipes with sound and stains. Model the updraft with smaller curling tongues, embers and heat shimmer in the existing 256-particle pool.
+- [ ] Add surface-following spread on complex meshes, better collision and damage, impact routing from equipped items to world receivers, and tests for several simultaneous fires.
+- [x] Place decals, impact reactions and positional sound. Animate start and end positions for gates, gusts, lifts and individual Studio copies.
+- [ ] Add a scrub timeline with multiple keys, rotation, synced audio and events. Separate commanded state from travel finished, jammed and locked feedback.
+- [x] Simulate up to 12 crates, stacking, pushes, break effects and room pose sharing. Pin visual cables with adjustable sag, thickness, braid, color, moving endpoints and one pulley.
+- [ ] Test real peers, projectile pushes and host changes. Share signals and timeline state with late joiners. Add arbitrary colliders, fractured pieces, load-bearing rope constraints, tension, multiple pulleys and working hoists.
+- [x] Add stained glass, one baked room probe, a cached local spotlight shadow, indoor and canopy shade, and embedded seven-channel material maps. Default to detailed trees with distance budgets and a personal low-poly switch.
+- [ ] Compare the same indoor/outdoor route on Quest 3S with high and low detail. Check leaf shimmer, light leaks, shadow updates, flame overdraw and thermal stability before adding more probes, live shadows or high-resolution packs.
 
 ## What a creator can do today
 
@@ -12,7 +27,7 @@ This is a snapshot of the alpha, based on the [editor guide](../../sites/forge/R
 | Architecture | Free placement, optional snapping and hints, curved walls, traced rooms and floors, paths, roof, trim, opening and foundation generation, individual finishes, edit handles, lights and entrance checks. | Improve intent at complex joins, upstairs and stacked rooms. Test door clearances and walking off edges. Authored structures must stay fixed when natural objects follow terrain. |
 | Materials and kits | Share recipes for colors, brushes, vegetation and profiles. Four solid layers, gradients, masks, independent noise for surface response, relief stamps and sphere preview. | External texture and mesh packs, verified third-party generator formats, versioned kit dependencies and a searchable [community store](../backlog/forge-asset-store.md) remain open. |
 | Water and shore | Adjustable water level, ponds, ocean and stream presets, downhill channels, shaped beds, waves, depth tint, sky reflection, foam, debris, submerged audio and color. | Stress loops, abrupt drops and reshaping banks. This is a bounded procedural approximation. Test camera angles above and below the surface. |
-| Atmosphere and sound | Daylight and clouds, wind and vegetation movement, weather and sound choices, decals, local lights, trigger audio and music. A saved world can become a static 3D backdrop under the receiving world's sky. | Compare indoor baked reflection probes with sky reflections on hardware first. Point lights have no dynamic shadows. Skyboxes are snapshots. |
+| Atmosphere and sound | Daylight and clouds, wind and vegetation movement, weather and sound choices, decals, local lights, trigger audio and music. A saved world can become a static 3D backdrop under the receiving world's sky. | Compare the workshop probe with sky reflections on hardware. Point lights have no dynamic shadows. Skyboxes are snapshots. |
 | Plants and roads | Group planting, ground treatment, custom forms, individual roots and specimens, three oak styles in Oak Grove, five editable pavements, sidewalks, lines and crossings. | Extend species variety, test difficult intersections and add richer junction controls. A unique plant is still parametric. |
 | Performance | Automatic detail for terrain, vegetation, trim, placed models and shore scatter, filtered shaders and shared stereo choices. The [kit monitor](../vr-performance.md) shows app cadence, session Hz when available, peak interval, calls and triangles. Forge supplies terrain and plant detail. | Measure sustained Quest performance. The monitor cannot measure compositor delivery or GPU time. Other engines need counter adapters. |
 | Saves and publishing | Device recovery, private files, encrypted BitLogin saves with readback, My Worlds, exact post links, official and community browsing, #forge, public inline or verified Blossom-backed releases. Seven example routes share the runtime. | Test Quest → laptop → Quest and interruptions with real accounts. A post alone creates no door. Add an entry camera, 360 capture, file review, upload, preview and operator approval in the editor. |

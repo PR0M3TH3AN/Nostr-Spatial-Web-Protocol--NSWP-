@@ -45,13 +45,17 @@ it("keeps a dead band both ways and stable plant placement at every level", () =
     Array.from(b.batches.values())
       .filter((m) => m.visible)
       .map((m) => Array.from(m.instanceMatrix.array.slice(0, 16)));
+  expect([...b.batches.values()].find(m=>m.name==="forge-oak" && m.visible)?.material).toHaveProperty("map", expect.anything());
+  b.lowPoly = true;
+  expect(detailReading({full:1, triangles:1, reduced:0}, b).plants).toEqual({high:2,mid:0,low:2});
+  b.lowPoly = false;
   const before = transforms();
   const terrain = { full: 1000, triangles: 400, reduced: 3 };
   expect(detailReading(terrain, b)).toEqual({ saved: 60, reduced: 3, plants: { high: 4, mid: 0, low: 0 } });
   group.scale.setScalar(0.01);
   b.viewer(0, 0, true);
   expect(transforms()).toEqual(before);
-  for (const kind of kinds) expect(b.batches.get(kind + "@0")?.count).toBe(1);
+  for (const kind of kinds) expect([...b.batches.values()].find(m=>m.name==="forge-"+kind && m.userData.detail===0)?.count).toBe(1);
   expect(detailReading(terrain, b).plants).toEqual({ high: 0, mid: 0, low: 4 });
   const grass = b.batches.get("grass@0")!;
   const version = grass.instanceMatrix.version;

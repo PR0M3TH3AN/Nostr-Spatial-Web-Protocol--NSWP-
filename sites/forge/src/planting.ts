@@ -1,6 +1,6 @@
 import { detailAt, type Detail } from "./detail.js";
 import {oak,oakAtlas} from "./oak.js";
-import {design,plantHeight,type Growth} from "./growth.js";
+import {oakStyle,design,plantHeight,type Growth} from "./growth.js";
 import {windGLSL,type Wind} from "./wind.js";
 import {small} from "./landscape.js";
 import * as T from "three";
@@ -116,6 +116,23 @@ export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
           [0x286353, 0x38775b, 0x598958, 0x84ab6e][Math.round(step)],
           0.36,
         );
+        // Staggered, creased branch fans grow from the same tier at both
+        // distances. Keep the original far silhouette and RNG sequence.
+        if (detail) {
+          const count = detail === 2 ? 6 : 3;
+          for (let i = 0; i < count; i++) {
+            const a = i * Math.PI * 2 / count + j * 1.83 + twist;
+            const length = r * (1.06 + .25 * Math.sin(a * 5 + j));
+            const dx = Math.cos(a), dz = Math.sin(a);
+            const c = new T.Color([0x24574a,0x336954,0x4f825d,0x719867][Math.round(step)])
+              .multiplyScalar(.91 + .23 * Math.cos(a * 3));
+            const fan = (d: number, h: number, w: number) =>
+              vert([length * (dx*d - dz*w), y + h*r, length * (dz*d + dx*w)], c);
+            const root = fan(.18,.84,0), left = fan(.89,-.18,-.26),
+              ridge = fan(.81,.22,0), right = fan(.89,-.18,.26), tip = fan(1.2,-.31,0);
+            indices.push(root,ridge,left,root,right,ridge,left,ridge,tip,ridge,right,tip);
+          }
+        }
       }
     } else
       for (let j = 0; j <= branches; j++) {
@@ -219,6 +236,14 @@ export class Planting {
   // non-colliding tree. Narrow it around the trunk as the visitor approaches.
   private eye = { value: new T.Vector2(100, 100) };
   private viewed = false;
+  private simple = false;
+  get lowPoly() { return this.simple; }
+  set lowPoly(value: boolean) {
+    if (this.simple === value) return;
+    this.simple = value;
+    if (this.lifted.size) this.last.x = Infinity;
+    else if (this.selectDetail()) this.draw(true);
+  }
   viewer(x: number, z: number, overview: boolean, y = 1.6, local?: T.Vector3) {
     this.eye.value.set(overview ? 100 : x, overview ? 100 : z);
     if (!this.instances.length) return;
@@ -246,7 +271,7 @@ export class Planting {
       const m = p.matrix.elements;
       const dx = m[12] - this.head.x, dz = m[14] - this.head.z;
       const dy = m[13] + (low ? .18 : 2.4) * p.size - this.head.y;
-      const next = this.viewed ? detailAt(dx*dx + dy*dy + dz*dz, p.detail,
+      const next = this.simple && !low ? 0 : this.viewed ? detailAt(dx*dx + dy*dy + dz*dz, p.detail,
         (low ? 5 : 14) * p.size, (low ? 13 : 32) * p.size) : 2;
       if (next !== p.detail) {
         p.detail = next;
@@ -255,7 +280,7 @@ export class Planting {
     }
     for (let rank = 0; rank < this.oaks.length; rank++) {
       const p = this.oaks[rank];
-      const d = rank < 5 && p.distance < 13 ? 2 : rank < 24 && p.distance < 25 ? 1 : 0;
+      const d = this.simple ? 0 : rank < 5 && p.distance < 13 ? 2 : rank < 24 && p.distance < 25 ? 1 : 0;
       if (p.detail !== d) {
         p.detail = d;
         this.changedKeys.add(p.key);
@@ -356,6 +381,7 @@ export class Planting {
       const grass = small(p);
       if (!Number.isFinite(y) || y + plantHeight(p, paint.garden) > 24 || !clear(x, y, z, grass ? 0.25 : 2)) continue;
       let form = design(p, paint.garden);
+      if (p.kind === "oak" && oakStyle(form)) form = { ...form, style: oakStyle(form) };
       const detailed = p.kind === "oak" && !!form?.style;
       const fixed = detailed && !!form?.fixed;
       const hash = (Math.imul(p.x, 73856093) ^ Math.imul(p.z, 19349663)) >>> 0;

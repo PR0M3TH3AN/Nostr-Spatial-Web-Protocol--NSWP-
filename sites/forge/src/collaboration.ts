@@ -21,6 +21,7 @@ const fields = [
   "wind",
   "sounds",
   "game",
+  "inputs",
   "dive",
   "ranger",
   "joints",
@@ -165,6 +166,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
             field === "wind" ||
             field === "sounds" ||
             field === "game" ||
+            field === "inputs" ||
             field === "dive" ||
             field === "ranger") &&
           p[1] === null

@@ -1,3 +1,4 @@
+import {desktopUse} from "./input-map.js";
 /**
  * The Forge, in the world: its terrain drawn from the recipe (src/voxel), sculpted at a desk with the mouse and in a
  * headset with the trigger, undone and redone, its state root shown, and the visitor kept on its ground.
@@ -117,12 +118,29 @@ export class Forge {
     if(this.playing)this.mechanics.impact(object,at.sub(this.kit.head));
   }
   private readonly localEye=new THREE.Vector3();
+  private primaryDown = false;
+  private get rightHand() {
+    return this.hands[0]?.handedness === "right" ? 0 : this.hands[1]?.handedness === "right" ? 1 : -1;
+  }
+  // Only reserve A in worlds that opted in. X remains jump, including when
+  // pointing at a panel. The kit asks before it dispatches the jump edge.
+  get usingPrimary() {
+    return this.inXR && this.blockout.state.inputs?.vr === "A" &&
+      !!this.hands[this.rightHand]?.gamepad?.buttons[4]?.pressed;
+  }
   updateEffects(dt:number){
     this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview);
     this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal);
     this.mechanics.tick(dt,this.localEye,this.playing?this.root:null,this.fxSignal,this.published);
     this.fx.lines();
-    this.displays.update(this.localEye,this.switching||this.inXR||this.kit.editorCovered?.()?null:this.camera);
+    const pressed = this.usingPrimary;
+    const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
+    const ray = this.inXR && this.playing && this.blockout.state.inputs?.vr === "A" && this.rightHand >= 0
+      ? this.renderer!.xr.getController(this.rightHand) : undefined;
+    this.displays.update(this.localEye,blocked || this.inXR ? null : this.camera,!blocked && ray?.visible ? ray : undefined);
+    if (pressed && !this.primaryDown && ray?.visible && !blocked && !this.hands[this.rightHand]?.gamepad?.buttons[0]?.pressed)
+      this.displays.activate();
+    this.primaryDown = pressed;
   }
   private fxSignal=(channel:number)=>this.displays.signals.active(channel);
   updateDetail(head: {x:number;y:number;z:number}) {
@@ -389,7 +407,7 @@ export class Forge {
     this.displays=new Displays(this.group,kit,this.blockout);
     if(typeof window!=="undefined")window.addEventListener("keydown",e=>{
       if(!this.playing||this.switching||this.inXR||kit.editorCovered?.()||e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||
-        (e.code!=="KeyE"&&e.code!=="KeyF")||e.composedPath().some(el=>el instanceof HTMLElement&&(el.isContentEditable||el.matches("input,textarea,select,[role=textbox]"))))return;
+        !desktopUse(this.blockout.state.inputs,e.code)||e.composedPath().some(el=>el instanceof HTMLElement&&(el.isContentEditable||el.matches("input,textarea,select,[role=textbox]"))))return;
       if(!e.repeat&&this.displays.activate()){e.preventDefault();e.stopImmediatePropagation()}
     },true);
     this.volumes=new Volumes(this.group,kit,this.displays.signals);

@@ -1,3 +1,4 @@
+import {inputRows} from "./input-tools.js";
 import { device } from "./device.js";
 import {previewFor} from "./hud-tools.js";
 import { prepareParts, savePart } from "./release.js";
@@ -892,6 +893,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     hidden: () => main() || !shared,
     act() {},
   });
+  actions.push(...inputRows(f,false,()=>f.playing||!!confirm));
   c.add(...actions);
   let messages = signer.more.includes("messages");
   f.pen.reviews.restore(signer);

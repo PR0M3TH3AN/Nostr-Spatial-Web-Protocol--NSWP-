@@ -1,3 +1,4 @@
+import {defaults as bindings} from "./input-map.js";
 import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { Circuits } from "./circuits.js";
@@ -82,6 +83,7 @@ export class Displays {
   private focus?: T.Object3D;
   private prompt?: HTMLButtonElement;
   private eye = new T.Vector3();
+  private rayOrigin = new T.Vector3();
   private forward = new T.Vector3();
   private delta = new T.Vector3();
   private point = new T.Vector3();
@@ -213,15 +215,19 @@ export class Displays {
       return false;
     return !this.b.obstructed(this.eye, this.point);
   }
-  update(eye: T.Vector3, camera: T.Camera | null) {
+  update(eye: T.Vector3, camera: T.Camera | null, ray?: T.Object3D) {
     this.eye.copy(eye);
     const previous = this.focus;
     this.focus = undefined;
-    if (this.playing && camera && this.interactive) {
-      camera.getWorldDirection(this.forward);
-      let score = 0.78;
+    if (this.playing && (camera || ray) && this.interactive) {
+      if (ray) {
+        this.group.worldToLocal(ray.getWorldPosition(this.rayOrigin));
+        this.forward.set(0,0,-1).transformDirection(ray.matrixWorld);
+      } else camera!.getWorldDirection(this.forward);
+      let score = ray ? .97 : .78;
       for (const t of this.all) {
         if (!this.reachable(t)) continue;
+        if (ray) this.delta.subVectors(this.point,this.rayOrigin);
         const dot = this.delta.normalize().dot(this.forward);
         if (dot > score) {
           score = dot;
@@ -234,7 +240,7 @@ export class Displays {
         if ((t === previous || t === this.focus) && t.userData.cap !== undefined) this.tintCap(t);
       }
     }
-    if (!this.focus) {
+    if (!this.focus || ray) {
       if (this.prompt && !this.prompt.hidden) this.prompt.hidden = true;
       return;
     }
@@ -251,7 +257,16 @@ export class Displays {
       };
       document.body.append(b);
     }
-    const text = (matchMedia("(pointer:coarse)").matches ? "Tap" : "E / F") + "   ·   " + this.title(this.focus);
+    const input = this.b.state.inputs ?? bindings;
+    const placement = input.placement ?? bindings.placement;
+    if (this.prompt.dataset.placement !== placement) {
+      this.prompt.dataset.placement = placement;
+      this.prompt.style.left = placement === "Center" ? "50%" : placement === "Left" ? "7%" : "auto";
+      this.prompt.style.right = placement === "Right" ? "7%" : "auto";
+      this.prompt.style.transform = placement === "Center" ? "translateX(-50%)" : "none";
+    }
+    const hint = matchMedia("(pointer:coarse)").matches ? input.touch ?? bindings.touch : input.desktop ?? bindings.desktop;
+    const text = hint + "   ·   " + this.title(this.focus);
     if (this.prompt.textContent !== text) this.prompt.textContent = text;
     if (this.prompt.hidden) this.prompt.hidden = false;
   }

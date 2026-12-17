@@ -370,9 +370,10 @@ it("plants, cancels and erases on the terrain in batches without adding physics 
   const original = b.state;
   expect(original.plants!.length).toBe(14);
   expect(original.blocks).toEqual([]);
-  expect(b.planting.batches.size).toBe(3);
-  const tree = b.planting.batches.get("oak")!;
-  expect(tree.count).toBe(3);
+  const trees = () => [...b.planting.batches.values()].filter(m=>m.name==="forge-oak" && m.visible);
+  expect(new Set([...b.planting.batches.values()].map(m=>m.name)).size).toBe(3);
+  const tree = trees()[0];
+  expect(trees().reduce((n,m)=>n+m.count,0)).toBe(3);
   expect(tree.instanceMatrix.array[13]).toBe(4);
   height = 5600;
   b.refreshPlants(true);
@@ -380,7 +381,7 @@ it("plants, cancels and erases on the terrain in batches without adding physics 
   expect(b.clear(0, 5.6, 0, 1.7)).toBe(true);
   plant("erase", 0);
   b.cancel();
-  expect(tree.count).toBe(3);
+  expect(trees().reduce((n,m)=>n+m.count,0)).toBe(3);
   plant("erase", 0);
   expect(b.finishDrag().plants!.length).toBe(11);
   const r = normalize({ seed: 55, studio: original });
