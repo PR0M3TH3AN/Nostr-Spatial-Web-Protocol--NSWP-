@@ -1,5 +1,7 @@
 # What to measure before adding graphics to Forge
 
+[Roadmap checklist](forge-roadmap.md) · [Pump house graphics experiment](forge-effects.md)
+
 14 December 2026 · [Terrain and headset trial](forge-edit-from-inside.md) · [Source](../../sites/forge/src/forge.ts)
 
 Use the existing editable hill as the first graphics test scene. Preserve a fixed seed, stroke sequence, camera and eye size. Add the pump house, a row of repeated fence modules and vegetation as those systems become available. A technique earns a shared implementation when two worlds can demonstrate the benefit. Keep the current WebGL renderer usable throughout.
