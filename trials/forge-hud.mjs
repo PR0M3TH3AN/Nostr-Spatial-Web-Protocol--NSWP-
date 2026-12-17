@@ -169,7 +169,9 @@ async function profile(mode) {
       console.log(mode, "blank overview guide and toggle passed");
       return;
     }
-    await load("/?example=woodland-dive");
+    // The review scenario loads its own edit URL. Do not abort an in-flight
+    // first-login save by navigating away from an unrelated visitor page.
+    if (!privateTrial && !process.argv.includes("--comments")) await load("/?example=woodland-dive");
     const runtime = page.locator('aside[aria-label="Game HUD"]');
     const run = async (id, text) =>
       assert.ok(await page.evaluate(([id, text]) => window.__nswpTest.controls.run(id, text), [id, text]), id);

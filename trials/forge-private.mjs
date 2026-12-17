@@ -209,7 +209,9 @@ export async function exerciseInbox(page, run, book, load, mode) {
     await wait("invite");
     await page.evaluate(() => localStorage.clear());
     await load("/?edit=woodland-dive");
+    await page.waitForFunction(()=>window.__nswpTest.state.forge?.root);
     await run("fg-tab-comments");
+    await page.waitForFunction(()=>window.__nswpTest.state.forge.panel==="comments");
     await click("reviews");
     await wait("invite");
     assert.equal(unwrapped, 1);
