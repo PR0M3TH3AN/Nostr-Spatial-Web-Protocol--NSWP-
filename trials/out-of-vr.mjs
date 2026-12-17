@@ -1,6 +1,6 @@
 // Out of VR for a moment, and back in one press (packages/sdk/src/ui/vr-aside.ts), in a made-up Quest 3 (iwer). In
 // the Grove, signed out, in a headset session started by a real mouse press:
-//   - You's row reads "Sign In using Phone";
+//   - You's row reads "Sign in with your phone";
 //   - pressed, BitLogin's /headset/ page opens as a window of its own, the session ends, and "Back into VR" is up,
 //     dimmed while that page is open;
 //   - the page closed, the signer is asked how it stands, once, and "Back into VR" takes a real press, which goes
@@ -105,7 +105,7 @@ try {
   await page.evaluate(() => { let top = window.__nswpTest.console.group; while (top.parent) top = top.parent; let cam = null; top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; }); cam.parent.position.x += 1.5; cam.parent.position.z -= 2; });
   const before = await rigAt();
   const youRow = await page.evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "you")?.items.find((i) => i.id === "signer")?.label ?? null);
-  check("in a headset, You's sign-in reads Sign In using Phone", youRow === "Sign In using Phone", youRow);
+  check("in a headset, You's sign-in reads Sign in with your phone", youRow === "Sign in with your phone", youRow);
 
   // ---- 1. The window opens: BitLogin's phone page, the session ends, Back into VR dimmed until it has gone.
   asked.length = 0;

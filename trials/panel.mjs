@@ -26,13 +26,13 @@ for (const [name, opts] of [["desktop", { viewport: { width: 1440, height: 900 }
   }
   await page.waitForTimeout(2500);
   const rows = () => frame().evaluate((t) => window[t].controls.view().sections.find((s) => s.id === "you")?.items.map((i) => i.label) ?? null, T);
-  await until(async () => (await rows())?.some((l) => /^Sign in, at/.test(l)), 40000);
+  await until(async () => (await rows())?.some((l) => /^Other ways to sign in/.test(l)), 40000);
   const sheet = () => frame().evaluate(() => { const sh = document.querySelector("nswp-hud").shadowRoot; const s = sh.querySelector(".sheet"); if (s.hidden) return null; const b = s.getBoundingClientRect(); return { tab: sh.querySelector('.tabs [aria-selected="true"]')?.textContent.trim(), left: Math.round(b.left), width: Math.round(b.width), bottom: Math.round(innerHeight - b.bottom) }; });
   const panel = () => page.evaluate(() => { const box = document.querySelector(".shell-panel"); if (!box) return null; const b = box.getBoundingClientRect(); return { src: box.querySelector("iframe").src, waiting: "waiting" in box.dataset, left: Math.round(b.left), width: Math.round(b.width), bottom: Math.round(innerHeight - b.bottom), height: Math.round(b.height) }; });
   await frame().evaluate((t) => window[t].hud.setOpen(true, "you"), T);
   await page.waitForTimeout(600);
   const menuWas = await sheet();
-  await page.frameLocator("#view").locator("nswp-hud").getByRole("button", { name: /^Sign in, at/ }).first().click();
+  await page.frameLocator("#view").locator("nswp-hud").getByRole("button", { name: /^Other ways to sign in/ }).first().click();
   const up = await until(async () => { const p = await panel(); return p && !p.waiting ? p : null; }, 9000);
   await page.waitForTimeout(2500);
   const p = await panel();

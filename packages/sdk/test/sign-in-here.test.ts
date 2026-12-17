@@ -15,7 +15,7 @@ vi.mock("../src/signer.js", async (original) => ({
 }));
 const { createControls } = await import("../src/ui/model.js");
 const { signInHere } = await import("../src/ui.js");
-const { signerAction } = await import("../src/ui/identity.js");
+const { signerAction, otherSignInAction, keepGuestAction } = await import("../src/ui/identity.js");
 const { signInFirst, guestHere } = await import("../src/ui/sign-in-here.js");
 const { addAchievementControls } = await import("../src/achieving.js");
 const { addScoreControls } = await import("../src/scoring.js");
@@ -210,11 +210,13 @@ describe("a guest account, where a tab needs more than a guest may do", () => {
     expect(fake.unlock).not.toHaveBeenCalled();
   });
 
-  it("is told under You what it is, and offered to secure it there", () => {
+  it("is offered under You to sign in with their phone first, and to keep this guest as their account", () => {
     Object.assign(fake, asGuest());
     const c = createControls({ title: "A world" });
-    c.add(signerAction(c));
-    expect(row(c, "you").find((i) => i.id === "signer")?.label).toBe("You're a guest on this device. Secure this account");
+    c.add(signerAction(c), otherSignInAction(c), keepGuestAction(c));
+    const you = row(c, "you");
+    expect(you.map((i) => [i.label, i.tone])).toEqual([["Sign in with your phone", "primary"], ["Other ways to sign in", "normal"], ["Keep this guest as your account", "normal"]]);
+    expect(you.map((i) => i.icon)).toEqual(["phone", "key", "keep"]);
   });
 
   it("is asked to secure it to show what it earned, and to post a score: its sign-in address signs neither for a guest", async () => {
@@ -256,25 +258,27 @@ describe("You's Sign in in a headset", () => {
     return { c, you, phone };
   };
 
-  it("where the browser shows windows in VR (BitBrowser), reads Sign In and opens BitLogin's own window, not the phone's page", async () => {
+  it("reads Sign in with your phone wherever it is, and opens the phone's page, in BitBrowser too", async () => {
+    for (const can of [(name: string) => name === "windows", () => false]) {
+      vi.stubGlobal("nswp", { can });
+      fake.unlock.mockClear();
+      const { c, you, phone } = inHeadset();
+      expect(you()?.label).toBe("Sign in with your phone");
+      c.run("signer");
+      // A press acts a moment later (the controls' run).
+      await new Promise((ok) => setTimeout(ok, 0));
+      expect(phone).toHaveBeenCalledTimes(1);
+      expect(fake.unlock).not.toHaveBeenCalled();
+    }
+  });
+
+  it("offers the other ways under it: BitLogin's own page, where the browser shows windows in VR (BitBrowser)", async () => {
     vi.stubGlobal("nswp", { can: (name: string) => name === "windows" });
-    const { c, you, phone } = inHeadset();
-    expect(you()?.label).toBe("Sign In");
-    c.run("signer");
-    // A press acts a moment later (the controls' run).
+    const { c, phone } = inHeadset();
+    c.add(otherSignInAction(c, { presenting: () => true }));
+    c.run("sign-in-other");
     await new Promise((ok) => setTimeout(ok, 0));
     expect(fake.unlock).toHaveBeenCalledTimes(1);
     expect(phone).not.toHaveBeenCalled();
-  });
-
-  it("where it doesn't say so (the Quest's own browser), reads Sign In using Phone and opens the phone's page, as before", async () => {
-    vi.stubGlobal("nswp", { can: () => false });
-    const { c, you, phone } = inHeadset();
-    expect(you()?.label).toBe("Sign In using Phone");
-    c.run("signer");
-    // A press acts a moment later (the controls' run).
-    await new Promise((ok) => setTimeout(ok, 0));
-    expect(phone).toHaveBeenCalledTimes(1);
-    expect(fake.unlock).not.toHaveBeenCalled();
   });
 });

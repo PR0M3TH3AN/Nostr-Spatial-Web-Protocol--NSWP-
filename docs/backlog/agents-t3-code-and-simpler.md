@@ -1,0 +1,29 @@
+# BitPortal Agents: T3 Code sessions too, and simpler to set up and use
+
+- **Asked:** 2026-12-17, by the owner: "can we add support for t3 code in BitPortal agents? Also, it should be
+  simpler to setup and use in bitportal".
+- **Who:** NSWP-Agents (the host on each computer), BitPortal (the Agents panel), BitLogin ("Add this computer").
+  The orchestrator orders the work.
+- **State (2026-12-17):** planned by NSWP-Agents (T3 Code read through our host, recommended; BitLogin pairing; one fix per state; about two weeks). The owner: "lets finish checkout. We can work on everything else next week" — starts the week of 2026-12-21.
+- **Related:** [agents-installer](agents-installer.md) (BitAgents, the easy installer, "as nice as T3 Code"),
+  [all-my-agents-in-bitportal](all-my-agents-in-bitportal.md), docs/plans/bitportal-agents.md ("From T3 Code";
+  on 2026-12-15 T3 Code's server as the host was set aside as a large outside dependency, to revisit if needed).
+
+## Wanted
+
+- **T3 Code support:** threads run in T3 Code (Codex or Claude Code under it) show in BitPortal Agents beside
+  Claude Code and Codex sessions, and can be read and talked to the same way. NSWP-Agents says how first: read T3
+  Code's own threads or server, or run T3 Code's server as a host, with what each costs.
+- **Simpler to set up:** from "nothing installed" to "my threads in the Agents tab" in as few steps as possible:
+  one download, sign in with BitLogin once, computers found without copying keys or editing config files.
+- **Simpler to use:** the Agents tab opens straight to the threads, with the state of each computer said plainly
+  and one obvious fix for each problem (not signed in, host off, wrong key).
+
+## Messages expire on relays
+
+- **Asked:** 2026-12-17, by the owner: "can we set how long the agent message notes last on relays? Will they get
+  deleted eventually? I dont want to clutter relays so i think they should have an expiration."
+- **Wanted:** every agent message and status event carries a NIP-40 expiration, a sensible default (proposed: 7 days
+  for messages, shorter for status), a setting to change it, and the thread history kept on the computer so the
+  Agents tab still shows it after relays drop the copies. NSWP-Agents says what lasts where today, and whether old
+  copies can be cleaned up with deletion requests.

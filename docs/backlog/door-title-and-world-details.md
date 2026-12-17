@@ -14,3 +14,15 @@
   orchestrator the same day.
 - **State (2026-12-08):** every door alike is live in BitPortal (PR 419, f924f3f), under its own `DOOR_LOOK`
   setting until the kit has one. The rest comes after the kit release.
+- **State (2026-12-16):** step 2, the tags, built (branch `world-logo-media-price`): `logo` and `media` in NSWP-01
+  ("Its logo, pictures and clips") and NSWP-04, core's reader (world-media.ts) with the plan's ceilings, vectors,
+  `nswp world-file` and `nswp sign-world`'s refusal, and the maker's docs. A world's price is its access listings'
+  (NSWP-01, "A paid world"), never a tag of its own. Next: one shared "world details" model (step 3's data), then the
+  panel.
+- **State (2026-12-16, later):** the shared model built (core `worldDetails`, docs/world-details.md): one source for
+  BitPortal's store page and the in-game panel. Next: the panel, in all three modes.
+- **State (2026-12-16, night):** the panel built in the kit (`createDetailsPanel`, docs/world-details.md, "In a world:
+  the details panel"; branch `world-details-panel`), pressed at a desk, on a phone and in a made-up headset
+  (`trials/world-details-panel.mjs`). Next: wiring it into worlds (sites/shared/world.ts and the template's boot.ts):
+  the door card's "More about this world" row and the pressable door title (Astra asked about world.ts, 2026-12-16);
+  then Buy, Save and Rate inside it.

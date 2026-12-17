@@ -139,21 +139,39 @@ export function identityWords(): { signedIn: boolean; name: string; label: strin
     : { signedIn: false, name: "", label: "You are a guest here. Sign in", short: "Sign in" };
 }
 
-/** Who they are signed in as, as a card at the head of You: their picture, their name, their key. Null for a guest. */
+/**
+ * Who they are, as the card at the head of You (docs/backlog/you-menu-overhaul.md): their picture, their name and
+ * their key; or "Guest", with what that means; or that they aren't signed in. Null where no signer was named and
+ * nobody vouched for them.
+ */
 export function youCard(): UiCard | null {
   const who = hereAs();
   const signer = signerNamed() ? worldSigner() : null;
+  // A guest account (protocol/10-identity.md, "A guest"): what it means, in one short line.
+  if (signer?.state === "unlocked" && signer.guest === true && signer.pubkey) {
+    return { title: "Guest", tag: "Guest", proven: false, sub: "Saved on this device only", copy: encodeNpub(signer.pubkey), text: "", picture: "", color: "", now: [], ...lookInCard() };
+  }
   if (who) {
     const npub = encodeNpub(who.pubkey);
-    return { title: who.name || shortNpub(who.pubkey), tag: "Signed in", proven: true, sub: shortNpub(who.pubkey), copy: npub, text: who.about ?? "", picture: who.picture ?? "", color: "", now: [] };
+    return { title: who.name || shortNpub(who.pubkey), tag: "Signed in", proven: true, sub: shortNpub(who.pubkey), copy: npub, text: who.about ?? "", picture: who.picture ?? "", color: "", now: [], ...lookInCard() };
   }
   // Unlocked, with no pass for that key (a signer that makes none): they can post as it, and the room has nobody's
   // word for a name. What their sign-in address says of them is shown to them alone.
   if (signer?.state === "unlocked" && signer.pubkey) {
-    return { title: signer.name ?? shortNpub(signer.pubkey), tag: "Signed in to post", proven: false, sub: shortNpub(signer.pubkey), copy: encodeNpub(signer.pubkey), text: signer.about ?? "", picture: signer.picture ?? "", color: "", now: [] };
+    return { title: signer.name ?? shortNpub(signer.pubkey), tag: "Signed in", proven: false, sub: shortNpub(signer.pubkey), copy: encodeNpub(signer.pubkey), text: signer.about ?? "", picture: signer.picture ?? "", color: "", now: [], ...lookInCard() };
+  }
+  // Signed out where a signer was named: said, so the tab never starts with a list of buttons and no "you".
+  if (signer && signer.state !== "unlocked") {
+    return { title: "Not signed in", tag: "", proven: false, sub: "Everyone here sees a guest", copy: "", text: "", picture: "", color: "", now: [] };
   }
   return null;
 }
+
+/**
+ * "Change how you look" inside You's card, beside who they are, where it is offered (`figureAction`): so the tab
+ * fits without scrolling at a desk (docs/backlog/you-menu-overhaul.md). A headset's sheet lists it as a row.
+ */
+const lookInCard = (): { acts?: string[] } => (identityHost() ? { acts: ["figure"] } : {});
 
 /**
  * Where who they are and how they look are kept: the host of the visitor's own client. Null when they came through
@@ -174,17 +192,15 @@ export const identitySection = (): UiSection => ({
   label: "You",
   icon: "you",
   card: youCard,
+  // One short line: who keeps their things, said once (not in every row), and where changing their look takes them.
   note: () => {
-    // Where they set out from, said only of a client on a site this page names (`identityHost`): of any other, nothing
-    // of it, and the page's own sign-in alone.
     const host = identityHost();
-    if (!signerNamed()) return host ? `Who you are and how you look are kept by ${host}, the place you set out from, and are the same in every world. Changing either takes you there and brings you back here.` : "";
+    if (!signerNamed()) return host ? `Who you are and how you look are kept by ${host}, the same in every world. Changing either takes you there and back.` : "";
     const at = worldSigner().host ?? "your sign-in address";
-    const look = host ? `How you look is kept by ${host}, the place you set out from: changing it takes you there and brings you back.` : "";
-    // For this visit only: said, so that being asked again next time is no surprise, and where that is chosen.
-    const visit = worldSigner().remembered === false ? ` It lasts for this visit: next time, ${at} asks again. Whether it remembers this world is yours to choose when it asks.` : "";
-    if (worldSigner().state === "unlocked") return `You are signed in here by ${at}.${visit} Signing out here makes you a guest in this world, and nowhere else. ${look}`.trim();
-    return `Signing in is done by ${at}, which asks you itself: this world never sees a password. Until you sign in here, everyone sees a guest. ${look}`.trim();
+    // For this visit only: said, so that being asked again next time is no surprise.
+    const visit = worldSigner().state === "unlocked" && worldSigner().remembered === false ? ` For this visit: next time, ${at} asks again.` : "";
+    if (worldSigner().state !== "unlocked") return `Signing in is done by ${at}, which asks you itself. This world never sees a password.`;
+    return `Your things are kept by ${at}, and open here. This world never sees a password.${visit}`;
   },
 });
 
@@ -495,19 +511,134 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
     guest: isGuest,
     secure,
   });
+  /** Signed in as an account, not a guest. */
+  const isAccount = () => signer.state === "unlocked" && signer.guest !== true;
+  /** Asking again, or not answered: said on the main row, which then asks again (`signIn`). */
+  const stuck = () => signer.state !== "unlocked" && (signer.asking || signer.unanswered);
+  // The You tab's one clear next step (docs/backlog/you-menu-overhaul.md): for a guest, or someone signed out,
+  // "Sign in with your phone", drawn as the main button; signed in, "Sign out".
   return {
     id: "signer",
     section: "you",
-    icon: "key",
-    // Signed out, it says whose window will open, before anything is pressed: an address to recognise.
-    // A guest account is offered one thing here: to secure it, which keeps the same key and everything it has.
-    label: () => (isGuest() ? `You're a guest on this device. Secure this account` : signer.state === "unlocked" ? `Signed in as ${hereAs()?.name || signer.name || short()}. Sign out here` : signedOut()),
-    short: () => (isGuest() ? "Secure" : signer.state === "unlocked" ? "Sign out" : "Sign in"),
-    on: () => signer.state === "unlocked",
+    icon: () => (isAccount() ? "leave" : stuck() ? "key" : "phone"),
+    label: () => (isAccount() ? "Sign out" : stuck() ? signedOutStuck(signer) : "Sign in with your phone"),
+    detail: () => (isAccount() ? "Here only: you become a guest in this world" : stuck() ? "" : "Scan a code with your phone, where you're signed in"),
+    short: () => (isAccount() ? "Sign out" : "Sign in"),
+    tone: () => (isAccount() || stuck() ? "normal" : "primary"),
     // Nothing to offer where no signer was named. One that was named and doesn't answer is said so, not hidden:
     // a row that isn't there can't be asked about.
     hidden: () => signer.state === "none" && !signer.unanswered && !signer.asking,
-    act: () => (isGuest() ? secure() : signer.state === "unlocked" ? signer.lock() : signIn()),
+    act: () => (isAccount() ? signer.lock() : stuck() ? signIn() : signInByPhone(controls, signer, opts)),
+  };
+}
+
+/** The main row's words while the signer is asked again, or didn't answer. */
+function signedOutStuck(signer: WorldSigner): string {
+  return signer.asking ? `Asking ${signer.host ?? "your signer"} again…` : `${signer.host ?? "Your signer"} didn't answer. Press to ask again`;
+}
+
+/**
+ * Signing in from their phone, from anywhere (BitLogin's "Way 1", `signer.signInFromPhone`): its page, with the code
+ * the phone scans. In a headset, out of VR for a moment and back in one press.
+ */
+function signInByPhone(controls: Controls, signer: WorldSigner, opts: { presenting?: () => boolean }): void {
+  outOfVr(
+    controls,
+    () => {
+      const phone = signer.signInFromPhone();
+      void phone.done.then((signedIn) => signedIn && controls.say(`You are signed in as ${signer.name ?? "your account"}.`));
+      if (!phone.opened && !opts.presenting?.()) controls.say(`Your browser didn't let ${signer.host ?? "your sign-in address"}'s page open. Allow pop-ups for this site and press this again.`);
+      return { shown: phone.opened, gone: phone.done.then(() => undefined) };
+    },
+    "phone",
+  );
+}
+
+/**
+ * The other ways to sign in, under the main button: the sign-in address's own page (a passkey, a password, or a new
+ * account), in the panel the visitor's client draws where there is one, else its window. In a headset, its window
+ * over the world where the browser shows windows in VR (BitBrowser), else out of VR for a moment.
+ */
+export function otherSignInAction(controls: Controls, opts: { presenting?: () => boolean } = {}): UiAction {
+  const signer = worldSigner();
+  return {
+    id: "sign-in-other",
+    section: "you",
+    icon: "key",
+    label: "Other ways to sign in",
+    detail: "A passkey, a password, or a new account",
+    short: "Sign in",
+    hidden: () => signer.state === "none" || (signer.state === "unlocked" && signer.guest !== true) || signer.asking || signer.unanswered,
+    act: () => {
+      const host = signer.host ?? "your own client";
+      if (opts.presenting?.()) {
+        outOfVr(controls, () => ({ shown: signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in");
+        return;
+      }
+      const here = signer.panel;
+      if (signer.unlock()) controls.say(here ? `${host} is asking, here. Say yes there, and you are signed in.` : `A window from ${host} has opened. Say yes there, and you are signed in here.`);
+      else controls.say(`Your browser didn't let a window open. Allow pop-ups for this site and press this again. Nothing is typed in this world: ${host} asks.`);
+    },
+  };
+}
+
+/**
+ * "Keep this guest as your account" (BitLogin's "Secure this account"): the guest becomes an account with the same
+ * key and everything it has. At a desk, the sign-in address's page in the client's panel; in a headset, its window
+ * over the world where the browser shows windows in VR (BitBrowser), else from their phone.
+ */
+export function keepGuestAction(controls: Controls, opts: { presenting?: () => boolean } = {}): UiAction {
+  const signer = worldSigner();
+  return {
+    id: "keep-guest",
+    section: "you",
+    icon: "keep",
+    label: "Keep this guest as your account",
+    detail: "It becomes a real account, with everything it has",
+    short: "Keep",
+    hidden: () => !(signer.state === "unlocked" && signer.guest === true),
+    act: () => {
+      const host = signer.host ?? "Your sign-in address";
+      if (opts.presenting?.()) {
+        if (windowsShownInVr()) {
+          outOfVr(controls, () => ({ shown: signer.secureInWindow(), gone: whenScreenGone(signer.panel) }), "secure");
+          return;
+        }
+        outOfVr(
+          controls,
+          () => {
+            const phone = signer.createFromPhone();
+            void phone.done.then((made) => made && controls.say("Your account is made, with everything this guest had. You are signed in as it."));
+            return { shown: phone.opened, gone: phone.done.then(() => undefined) };
+          },
+          "phone",
+        );
+        return;
+      }
+      if (askClientForSignIn("secure")) return controls.say(`${host} is open on keeping this guest as your account, here.`);
+      // Only its page inside the client can see this browser's guest: a window of its own is a page apart from it.
+      if (signer.secureInWindow()) return controls.say(`A window from ${host} has opened, to keep this guest as your account.`);
+      controls.say(`Keep this guest from BitPortal's menu: only ${host}'s page there can see this guest.`);
+    },
+  };
+}
+
+/** Another of their accounts: the sign-in address's own page for it, in the client's panel where there is one. */
+export function switchAccountAction(controls: Controls, opts: { presenting?: () => boolean } = {}): UiAction {
+  const signer = worldSigner();
+  return {
+    id: "switch-account",
+    section: "you",
+    icon: "switch",
+    label: "Switch account",
+    detail: "Use another of your accounts here",
+    short: "Switch",
+    hidden: () => !(signer.state === "unlocked" && signer.guest !== true),
+    act: () => {
+      const host = signer.host ?? "your sign-in address";
+      const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("switch") || signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in").shown;
+      if (!shown && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);
+    },
   };
 }
 
@@ -520,7 +651,7 @@ function headsetSignInLabel(): string {
 }
 
 /** What a guest account is told as it is signed in (BitLogin's docs/guest-accounts.md, G8). */
-export const GUEST_WORDS = "You're a guest. Every world in BitPortal knows it's the same guest. This account lives in this browser only: secure it, under You, to keep it.";
+export const GUEST_WORDS = "You're a guest, the same in every world, saved on this device only. To keep it, make it your account under You.";
 
 /**
  * Their account at the sign-in address, without leaving the world: its own pages (other accounts, the lock, the
@@ -534,10 +665,12 @@ export function accountAction(controls: Controls, opts: { presenting?: () => boo
   return {
     id: "account",
     section: "you",
-    icon: "key",
-    label: () => `Your account, at ${signer.host ?? "your sign-in address"}`,
+    icon: "account",
+    // The host is said once, in the tab's note, not in every row (docs/backlog/you-menu-overhaul.md).
+    label: "Account",
     short: "Account",
-    hidden: () => !signer.panel,
+    // Their things are a signed-in visitor's or a guest's: signed out, "Other ways to sign in" is the way there.
+    hidden: () => !signer.panel || signer.state !== "unlocked",
     act: () => {
       const host = signer.host ?? "your sign-in address";
       const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("account"), gone: whenScreenGone(true) }), "wallet").shown;
@@ -558,11 +691,11 @@ export function filesAction(controls: Controls, opts: { presenting?: () => boole
   return {
     id: "files",
     section: "you",
-    icon: "list",
-    label: () => `Your files, at ${signer.host ?? "your sign-in address"}`,
+    icon: "folder",
+    label: "Files",
     short: "Files",
     // Where they chose BitLogin inside VR for files, their files are a tab here (ui/vr-wallet.ts), panel or not.
-    hidden: () => !signer.panel && !signer.vr.includes("files"),
+    hidden: () => signer.state !== "unlocked" || (!signer.panel && !signer.vr.includes("files")),
     act: () => {
       if (signer.vr.includes("files")) return controls.signal("show:bl-files");
       const host = signer.host ?? "your sign-in address";
@@ -583,13 +716,37 @@ export function libraryAction(controls: Controls, opts: { presenting?: () => boo
   return {
     id: "library",
     section: "you",
-    icon: "save",
-    label: () => `Your purchases, at ${signer.host ?? "your sign-in address"}`,
+    icon: "receipt",
+    label: "Purchases",
     short: "Purchases",
-    hidden: () => !signer.panel,
+    hidden: () => !signer.panel || signer.state !== "unlocked",
     act: () => {
       const host = signer.host ?? "your sign-in address";
       const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("library"), gone: whenScreenGone(true) }), "wallet").shown;
+      if (!shown && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);
+    },
+  };
+}
+
+/**
+ * Their wallet, without leaving the world: the sign-in address's own wallet page, in the panel their client draws
+ * over the world. Where they chose BitLogin inside VR for it, its tab here (ui/vr-wallet.ts). Only where there is
+ * one or the other.
+ */
+export function walletAction(controls: Controls, opts: { presenting?: () => boolean } = {}): UiAction {
+  const signer = worldSigner();
+  onClientScreen(() => controls.signal("signer"));
+  return {
+    id: "wallet",
+    section: "you",
+    icon: "coin",
+    label: "Wallet",
+    short: "Wallet",
+    hidden: () => signer.state !== "unlocked" || (!signer.panel && !signer.vr.includes("wallet")),
+    act: () => {
+      if (signer.vr.includes("wallet")) return controls.signal("show:bl-wallet");
+      const host = signer.host ?? "your sign-in address";
+      const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("wallet"), gone: whenScreenGone(true) }), "wallet").shown;
       if (!shown && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);
     },
   };
@@ -606,6 +763,8 @@ export function figureAction(controls: Controls, leaving: Leaving = () => ({})):
     section: "you",
     icon: "look",
     label: "Change how you look",
+    // Where it takes them, before they press: it leaves this world for a moment.
+    detail: () => (identityHost() ? `At ${identityHost()}, and back here` : ""),
     short: "Look",
     // Only towards a client on a site this page names (`identityHost`).
     hidden: () => identityHost() === null,

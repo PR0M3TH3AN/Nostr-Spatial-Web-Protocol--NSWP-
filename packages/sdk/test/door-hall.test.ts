@@ -4,7 +4,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import * as THREE from "three";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DoorHall, HallDoor, HallPage } from "../src/door-hall.js";
 
 const pen = new Proxy({}, { get: (_t, key) => (key === "measureText" ? () => ({ width: 10 }) : () => {}), set: () => true });
@@ -556,10 +556,23 @@ describe("soft pictures, and full ones as the visitor nears (docs/plans/doors-co
     hall.dispose();
   });
 
-  it("is soft by default: no full picture fetched for a door that has a soft one (the owner, 2026-12-05)", async () => {
-    const { createDoorHall } = await import("../src/door-hall.js");
+  it("sharpens by default: the soft picture a stand-in, the nearest doors' full ones in its place (the owner, 2026-12-16)", async () => {
+    const { createDoorHall, HALL_PICTURES_MOST } = await import("../src/door-hall.js");
     const { urls, fetchFn } = counting();
     const hall = createDoorHall({ feed: feeder({ size: 8, pages: 1, doorOf: (i) => withSoft(i) }).feed, fetch: fetchFn });
+    for (let i = 0; i < 20; i++) {
+      hall.update(0.05, head(0));
+      await settled(hall);
+    }
+    expect(urls.filter((u) => !u.includes("/soft-")).length).toBe(HALL_PICTURES_MOST.desk);
+    expect(hall.info()).toMatchObject({ softs: 8, pictures: HALL_PICTURES_MOST.desk });
+    hall.dispose();
+  });
+
+  it("stays soft where a world asks it never to sharpen: no full picture fetched for a door that has a soft one", async () => {
+    const { createDoorHall } = await import("../src/door-hall.js");
+    const { urls, fetchFn } = counting();
+    const hall = createDoorHall({ feed: feeder({ size: 8, pages: 1, doorOf: (i) => withSoft(i) }).feed, fetch: fetchFn, sharpen: "never" });
     for (let i = 0; i < 20; i++) {
       hall.update(0.05, head(0));
       await settled(hall);
@@ -705,5 +718,62 @@ describe("a hall, and worlds found only through doors", () => {
       expect(hall.info().doors).toBe(want);
       hall.dispose();
     }
+  });
+});
+
+// The hall's frame (door-hall.ts `update`), done with less: the page's end words cleaned only when they change, and each
+// doorway's distance worked out from the hall's own world matrix. The same as before, wherever the hall stands.
+describe("a hall's frame", () => {
+  it("cleans the page's own end words once, not every frame, and again when they change", async () => {
+    const { createDoorHall } = await import("../src/door-hall.js");
+    let words = "  Search\u0001 above ";
+    const hall = createDoorHall({ fetch: counting().fetchFn, feed: async () => ({ doors: [], next: null }), endWords: () => words });
+    hall.update(0.016, head(0));
+    await settled(hall);
+    hall.update(0.016, head(0));
+    expect(hall.info().says).toBe("Search above");
+    const replace = vi.spyOn(String.prototype, "replace");
+    const ofWords = () => replace.mock.contexts.filter((c) => String(c) === words).length;
+    for (let i = 0; i < 30; i++) hall.update(0.016, head(0));
+    expect(ofWords()).toBe(0);
+    words = "Find\nmore";
+    hall.update(0.016, head(0));
+    expect(hall.info().says).toBe("Find more");
+    expect(ofWords()).toBeGreaterThan(0);
+    replace.mockRestore();
+    hall.dispose();
+  });
+
+  it("ranks its doors nearest first by where they stand in the world, however the hall is placed", async () => {
+    const { createDoorHall } = await import("../src/door-hall.js");
+    /** The full pictures a hall fetches, in order, for a visitor standing at `at` in the hall's own frame. */
+    const run = async (place: (root: THREE.Object3D) => void) => {
+      // Pictures of its own (the pictures a hall has are kept for the page, by their hash).
+      salt++;
+      const { urls, fetchFn } = counting();
+      const hall = createDoorHall({ feed: feeder({ size: 12, pages: 1 }).feed, fetch: fetchFn });
+      const root = new THREE.Group();
+      place(root);
+      root.add(hall.group);
+      root.updateMatrixWorld(true);
+      // Down the hall and off to one side: the nearest are the doors on that side, a few rows in.
+      const at = (local: THREE.Vector3) => root.localToWorld(local.clone());
+      const visitor = new THREE.Vector3(1.2, 1.6, -9);
+      for (let i = 0; i < 20; i++) {
+        hall.update(0.05, at(visitor));
+        await settled(hall);
+      }
+      hall.dispose();
+      return urls;
+    };
+    const plain = await run(() => {});
+    const placed = await run((root) => {
+      root.position.set(40, 2, -15);
+      root.rotation.set(0, 2.1, 0);
+    });
+    expect(plain.length).toBeGreaterThan(0);
+    expect(placed).toEqual(plain);
+    // And not the order of a hall standing at the world's origin: the placing is what decides it.
+    expect(plain).not.toEqual([...plain].sort());
   });
 });

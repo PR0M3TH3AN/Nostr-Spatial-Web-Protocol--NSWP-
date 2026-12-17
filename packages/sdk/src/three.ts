@@ -36,7 +36,7 @@ import { hostVrAside } from "./ui/vr-aside.js";
 import { sayWhatStayed } from "./carried.js";
 import { addDeskControls, watchFov } from "./desk.js";
 import { freshAction } from "./ui/fresh.js";
-import { accountAction, filesAction, libraryAction, figureAction, identityAction, identityHost, identitySection, signerAction, type Leaving } from "./ui/identity.js";
+import { accountAction, filesAction, libraryAction, figureAction, identityAction, identityHost, identitySection, keepGuestAction, otherSignInAction, signerAction, switchAccountAction, walletAction, type Leaving } from "./ui/identity.js";
 import { agentsAction, AGENTS_ROW } from "./ui/agents-row.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
 import { portal, type GoOptions } from "./index.js";
@@ -176,9 +176,11 @@ export interface PortalWindowOptions {
    */
   reach?: number;
   /**
-   * What the window's surface is (the owner, 2026-11-30: "a water like shader over the 360 photo ... almost like a
-   * stargate"). `"water"`, the default: what is behind is bent by slow ripples, with a faint shimmer and a soft glow
-   * at the edge, calm until touched (`ripplePortal`). `"glass"`: the window as it always was, still and clear.
+   * What the window's surface is. `"glass"`, the default: the 360 picture still and sharp, seen as through a doorway
+   * (the owner, 2026-12-16: "Can we go back to our original doors 360 images? I decided that i no longer like that
+   * shader over the door images"; docs/backlog/doors-clear-again.md). `"water"`, asked for: what is behind is bent by
+   * slow ripples, with a faint shimmer and a soft glow at the edge, calm until touched (`ripplePortal`), and finer,
+   * deeper water over a soft picture (`PORTAL_SOFT_WATER`).
    */
   surface?: "water" | "glass";
   /**
@@ -206,7 +208,8 @@ export const PORTAL_PICTURE_FADE_S = 0.4;
 /** How many ripples a window holds at once, and how long each takes to spread and fade, in seconds. */
 export const PORTAL_WATER = { ripples: 8, rippleS: 2.5 } as const;
 /**
- * The deeper water over a soft picture (`pano-soft`) with no full one over it (the owner, 2026-12-05: "can we make the
+ * On a window of water only (`surface: "water"`; glass, the default since 2026-12-16, has none): the deeper water over
+ * a soft picture (`pano-soft`) with no full one over it (the owner, 2026-12-05: "can we make the
  * water shader more pronounced to hide the lower quality?", then "a smaller pattern so we can see the liquid and not
  * notice the blured 360 image so much"): fine ripples, three short wave trains crossing (each a fifth to a tenth of
  * the door's height), bending what is seen along their slope (`bend`, in the picture's own measure, at the most about
@@ -435,7 +438,7 @@ export function windowFragment(batched: boolean): string {
  * lies behind it from where the viewer stands, so the view shifts as they
  * move, like looking through a doorway. The mesh's local -Z is "into" the
  * destination and lines up with the centre of the panorama. Its surface is
- * water unless asked for glass (`surface`), and a flat picture can be shown
+ * glass unless asked for water (`surface`), and a flat picture can be shown
  * instead of a panorama (`picture`).
  *
  * One material and one pass; its time is kept by the mesh itself as it is
@@ -446,7 +449,8 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
   if (!geometry.boundingBox) geometry.computeBoundingBox();
   const box = geometry.boundingBox!.clone();
   const aspect = (box.max.x - box.min.x) / Math.max(1e-6, box.max.y - box.min.y);
-  const water = (opts.surface ?? "water") === "water";
+  // Glass unless water is asked for (docs/backlog/doors-clear-again.md).
+  const water = opts.surface === "water";
   const motion = opts.motion ?? (() => !prefersReducedMotion());
   const material = new THREE.ShaderMaterial({
     uniforms: {
@@ -810,7 +814,21 @@ export async function addViewControls(
   if (!controls.has("agents") && portal.airlockFor() !== null) controls.add(agentsAction(controls, leaving));
   if (!controls.has("identity") && portal.airlockFor() !== null) {
     controls.addSection(identitySection());
-    controls.add(figureAction(controls, leaving), identityAction(controls, leaving), signerAction(controls, { presenting: () => d.renderer.xr.isPresenting }), accountAction(controls, { presenting: () => d.renderer.xr.isPresenting }), filesAction(controls, { presenting: () => d.renderer.xr.isPresenting }), libraryAction(controls, { presenting: () => d.renderer.xr.isPresenting }));
+    // In the You tab's order (docs/backlog/you-menu-overhaul.md): the one next step and the other ways under it, then
+    // their things, each with its own icon, then how they look.
+    const xr = { presenting: () => d.renderer.xr.isPresenting };
+    controls.add(
+      signerAction(controls, xr),
+      otherSignInAction(controls, xr),
+      keepGuestAction(controls, xr),
+      switchAccountAction(controls, xr),
+      accountAction(controls, xr),
+      filesAction(controls, xr),
+      libraryAction(controls, xr),
+      walletAction(controls, xr),
+      figureAction(controls, leaving),
+      identityAction(controls, leaving),
+    );
     // BitLogin inside VR, where the visitor chose it (ui/vr-way.ts): its questions, drawn here, flat and in a headset.
     // And its wallet and Files, where the visitor chose them (ui/vr-wallet.ts): the one way, as a place of its own adds them.
     addVrWayControls(controls, { presenting: () => d.renderer.xr.isPresenting });
@@ -931,6 +949,7 @@ export { createLibrary, type Library, type LibraryOptions } from "./library.js";
 export { CHAMBER_ORDER, createChamber, createCrossing, laySign, SIGN, type ArriveOptions, type Chamber, type Crossing, type CrossingOptions, type CrossingRead, type CrossingState, type SignRow } from "./chamber.js";
 // The client's Airlock card in the chamber (`crossing.ask`): its shape, its answer, and what a trial reads.
 export { CARD, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
+export { createDetailsPanel, costWords, DETAILS, detailsAt, detailsFacts, detailsFlatPlace, detailsHeadsetPlace, fetchWorldFile, layDetails, markdownToText, priceWords, type DetailsFetch, type DetailsHandle, type DetailsOpen, type DetailsPanel, type DetailsPanelOptions, type DetailsTarget } from "./world-details-panel.js";
 
 export { addCameraControls, canRecord, recordClip, saveFile, takePicture, takeSelfie, type Camera, type CameraOptions, type Capture, type Clip } from "./camera.js";
 export { addTalk, lineSeconds, talkLines, talkHeardFrom, TALK_HINT, TALK_PANEL, WALK_AWAY, OPENING_MS, ENDED_STAYS_S, type AddTalkOptions, type Talk, type TalkView, type TalkVoice } from "./talk.js";

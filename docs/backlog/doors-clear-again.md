@@ -7,6 +7,7 @@
   0.136.0) and BitPortal's `DOOR_LOOK = "water"` (door-look.ts), for every door but the Cyberspace door.
 - **Who:** the NSWP builder (the kit's door windows and halls: `createPortalWindow`'s `surface`, `createDoorHall`, the
   engine script, Godot's doors); BitPortal (the Room's walls and Cyberspace's halls, `DOOR_LOOK`).
+- **State:** kit half built, 2026-12-16 (branch `doors-clear-again`): glass and `sharpen: "near"` are the kit's defaults. BitPortal's half is its PR 568. Owner Quest check 109.
 
 ## Decided (orchestrator, for UX, 2026-12-16)
 
@@ -27,3 +28,19 @@
 
 The owner sees, live, in the Room, Cyberspace's halls and a world's door hall, each door's 360 picture sharp and still,
 and the Cyberspace door unchanged. A Quest check for him: walk up to three doors in Cyberspace in the headset.
+
+## What the kit does (2026-12-16)
+
+- `createPortalWindow`'s `surface` defaults to `"glass"`: no ripple, shimmer, edge glow or `PORTAL_SOFT_WATER`. Water
+  stays for a world that asks for it (`surface: "water"`). Nobody in NSWP passed `surface`, so every door the kit
+  draws turns glass: worlds' own doors (`showThrough`), halls (`createDoorHall`) and the template's.
+- `createDoorHall`'s `sharpen` defaults to `"near"`: the soft picture shows, clear, while the full one loads; then the
+  full one takes its place on the nearest few (`HALL_PICTURES_MOST`: 8 at a desk, 4 on a phone or in a headset).
+- Godot's doors never had water (nswp_portal.gd, no water shader), and the engine script draws nothing: no change.
+- The Cyberspace door (`createPortalGate`, main-door.ts): unchanged. trials/main-door.mjs passes as before.
+- Glass windows batch as water ones did: the batch carries each window's surface (window-batch.ts).
+- Forge's portal volume (sites/forge/src/volumes.ts) uses the default and turns glass too; Astra can pass
+  `surface: "water"` there to keep it.
+- trials/doors-clear.mjs: before and after pictures of a room door and a hall door, full pictures loaded at a desk and
+  in a made-up Quest 3, and the hall's draw calls at the Grove.
+

@@ -1,0 +1,31 @@
+# One checkout page with payment choices, kept on the buying site
+
+- **Asked:** 2026-12-17, by the owner, after Buy Plus on relay.bitblocks.network/account broke at BitLogin's "open
+  my wallet": "can we have the option to generate an invoice and pay with any bitcoin lightning wallet? And if they
+  want to use the Bitlogin wallet that should also be a payment option. Like a checkout page with payment option
+  buttons. And it would be nice if we could use a frame for the bitlogin window and keep it all in the bitrelay
+  site. Not sure why we need a bitlogin popout anyway"
+- **Who:** BitLogin (its buy screen and wallet, shown in a frame), BitUnlock (the quote and its invoices), BitRelay
+  (its checkout page first), then every site that sells through BitUnlock. The orchestrator orders the work.
+- **State (2026-12-17):** the "open my wallet" fault goes to BitLogin first; plans asked of BitLogin, BitUnlock and
+  BitRelay.
+
+## Wanted
+
+- **A checkout page** with payment buttons:
+  - **Any Lightning wallet:** show the invoice (QR and copy) to pay from any wallet; the purchase finishes when
+    it is paid.
+  - **BitLogin wallet:** pay from the BitLogin wallet, as today.
+- **No pop-up window:** BitLogin's part shows in a frame inside the buying site (BitRelay first), as its panel does
+  in worlds.
+- One way for every BitUnlock seller, so BitRelay's page is the first user of a shared checkout, not a one-off.
+
+## Decided (2026-12-17)
+
+The owner said yes to both ("yes please", "yes for both"); he wants it "kinda like the Stripe checkout sceen":
+- **Framed:** relay.bitblocks.network may show BitLogin's buy panel in a frame, named per site. Its cost was stated
+  (the same press-covering risk as worlds, guarded by the press delay, the total shown and the spend limit).
+- **One invoice:** his BitRelay plans use BitUnlock's single-recipient mode; BitUnlock's fee is billed to him after.
+- **Build:** BitLogin fixes "Open my wallet" (it ended the purchase) and adds a panel buy mode; BitUnlock builds an
+  in-page checkout widget (item, total, "Pay with BitLogin wallet", "Pay with any Lightning wallet" with QR); BitRelay
+  swaps its Buy buttons for it. No guest checkout for now.

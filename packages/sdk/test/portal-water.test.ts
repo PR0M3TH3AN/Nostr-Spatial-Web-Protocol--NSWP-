@@ -1,5 +1,5 @@
 /**
- * A portal window's surface (three.ts, `createPortalWindow`, `ripplePortal`): water by default, glass as it was, a
+ * A portal window's surface (three.ts, `createPortalWindow`, `ripplePortal`): glass by default (since 2026-12-16), water asked for, a
  * flat picture as well as a panorama, still under reduced motion, and a ripple from the point nearest where it was
  * asked for. What is checked is what the one material is handed; the trial `portal-water.mjs` looks at it drawn.
  */
@@ -18,11 +18,13 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("a portal window's surface", () => {
-  it("is water unless asked for glass, and a panorama unless asked for a flat picture", () => {
+  it("is clear glass unless asked for water (docs/backlog/doors-clear-again.md), and a panorama unless asked for a flat picture", () => {
     const plain = createPortalWindow(plane(), pano());
-    expect([uniforms(plain).water!.value, uniforms(plain).flatPicture!.value]).toEqual([1, 0]);
+    expect([uniforms(plain).water!.value, uniforms(plain).flatPicture!.value]).toEqual([0, 0]);
     const glass = createPortalWindow(plane(), pano(), { surface: "glass", picture: "flat" });
     expect([uniforms(glass).water!.value, uniforms(glass).flatPicture!.value]).toEqual([0, 1]);
+    const water = createPortalWindow(plane(), pano(), { surface: "water" });
+    expect(uniforms(water).water!.value).toBe(1);
     expect(uniforms(plain).aspect!.value).toBeCloseTo(2 / 3);
   });
 
@@ -47,7 +49,7 @@ describe("a portal window's surface", () => {
   });
 
   it("ripples from the point on it nearest where it was asked, at that moment, and holds the latest eight", () => {
-    const w = createPortalWindow(plane(), pano());
+    const w = createPortalWindow(plane(), pano(), { surface: "water" });
     w.position.set(10, 0, 0);
     w.updateMatrixWorld(true);
     ripplePortal(w, new THREE.Vector3(10.5, 0.75, 3));

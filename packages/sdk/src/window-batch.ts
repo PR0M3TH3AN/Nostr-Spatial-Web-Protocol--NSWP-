@@ -1,10 +1,10 @@
 /**
- * Every portal window of water in a scene drawn together: one draw where each window was a draw of its own (a hall of
+ * Every portal window in a scene drawn together, glass or water (`surface`, carried per window): one draw where each window was a draw of its own (a hall of
  * thirteen doors, thirteen draws an eye, BitPortal's Cyberspace, 2026-12-16).
  *
  * A window (`createPortalWindow`, three.ts) is listed here the first time it draws itself, with the scene it is drawn
  * in. From then on, each time that scene is drawn (`onSceneFrame`, before three chooses what to draw), every listed
- * window three would draw that shows only water, or water over its small soft picture (`pano-soft`, at most
+ * window three would draw that shows only its field, or its small soft picture over it (`pano-soft`, at most
  * `HALL_SOFT_SIZE`), goes into the scene's shared draw, an instanced quad a window, and its own material is put out
  * of the drawing for that drawing only (put back by `onSceneFrameEnd`). A window showing its full picture (or fading
  * one in or out), one a ripple is spreading on, one of another shape than a plane, or one its owner has hidden (its

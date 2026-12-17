@@ -79,6 +79,10 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **108. The menu stays on its arm while the other hand presses it** (two minutes; once the next kit release is
   live): press a row with your right hand turned up, then drop your left arm; the menu goes away, not to your right
   wrist. See 108 below.
+- **109. Doors clear again** (three minutes; once the next kit release and BitPortal 568 are live): walk up to three
+  doors in Cyberspace; each 360 picture is sharp and still, no water, and the Cyberspace door is as it was. See 109 below.
+- **110. The Agents tab in BitBrowser** (five minutes; BitBrowser 19s is in the update feed): turn on Settings ›
+  BitLogin › "Agents tab", see BitPortal's Agents page open beside you, quit and reopen and it is back once. See 110 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -2189,3 +2193,63 @@ BitBrowser, with hands or controllers:
    - Expect: the arch comes to your right forearm as usual.
 
 **Say:** whether the menu ever followed your right hand in step 3, and whether step 4 still felt natural.
+
+## 109. Doors clear again (three minutes; once the next kit release and BitPortal 568 are live)
+
+**Why:** you asked for the doors' 360 pictures back without the water shader, on every door but the Cyberspace door.
+Every door the kit draws is now clear glass, and a door's small soft picture shows only while its full picture loads.
+Tried only in made-up graphics. In BitBrowser on the Quest:
+
+1. Open BitPortal and go into Cyberspace.
+2. Walk up to a door, close enough to read its sign.
+   - Expect: its 360 picture is sharp and still. No ripples, no shimmer, no glow round the inside of the arch. As you
+     move your head, the picture shifts as through a real doorway.
+3. Do the same at two more doors, one of them down the hall.
+   - Expect: a door far down may show a blurrier picture for a moment, then sharpen as you come near.
+4. Look at the Cyberspace door itself.
+   - Expect: unchanged: the hyperspace tunnel, the warm neon, taller than the others.
+
+**Say:** whether any door still looked like water, whether one stayed blurry close up, and whether anything stuttered
+as pictures sharpened while you walked.
+
+## 110. The Agents tab in BitBrowser (five minutes; BitBrowser 19s is in the update feed)
+
+Asked 2026-12-16: BitPortal Agents as a tab of its own in BitBrowser, chosen in settings and open each time
+BitBrowser starts. Update BitBrowser to 19s first.
+
+**Before you start:** turn on the debug log (Settings › Developer options › Debug log to a laptop, with the laptop's
+address). Each line below starts with the time, then `agents`.
+
+1. **Turn it on.** Settings › BitLogin, scroll down to "Agents tab: BitPortal's Agents page in a tab of its own, open
+   each time BitBrowser starts". Turn the switch on.
+   - Expect: BitPortal's Agents page opens in a new window to the right of the one you're using, and yours stays in
+     front. If three windows are already open, it opens as a tab instead.
+   - Log: `agents Agents tab turned on`, then `agents Agents tab turned on: a window beside` (or `…: a tab (no room
+     for a window)`).
+2. **Signed in?** If you've signed in with BitLogin in BitBrowser before, the page should show your sessions with no
+   "Sign in". Say what it shows.
+   - Log: `agents page title: …`. Once BitPortal's Agents sign-in fix is live, `page title: Agents` means signed in
+     and `page title: Agents · Sign in` means not. Before that fix the title is the same either way.
+3. **Speech** (no voice buttons are shown; this only checks the headset). Logged once, the first time the tab opens:
+   `agents speech: recognition available (N recognition services); N text-to-speech engines, default <engine>`.
+   - `recognition not available (0 recognition services)` means hold to speak can't work through the browser.
+   - `0 text-to-speech engines, none set as default` means read-aloud can't.
+4. **Start again.** Quit BitBrowser fully and open it again.
+   - Expect: the Agents page is back where you left it, and only once.
+   - Log: `agents Agents tab at start: already in a window` or `…: a window beside`.
+5. **Turn it off.** Same switch.
+   - Expect: the Agents window or tab closes, and it doesn't come back at the next start.
+   - Log: `agents Agents tab turned off`.
+
+**Say:** where it opened, whether it was signed in, the speech line whatever it says, and whether it came back once
+after a restart.
+
+**Agents from any world (added 2026-12-17; works on 19s, step 4 needs 19t).** Debug log on.
+1. Enter any world (not your room), go into VR, press the left Menu (☰) button; "Where to?" appears; press **Agents**.
+2. BitPortal's Agents page floats over the world with its address above it, the world running behind. Can you read
+   it at arm's length? Do your sessions show, or "Sign in"? Log: `agents opened over a world`, then
+   `agents page title: Agents` (signed in) or `agents page title: Agents · Sign in`.
+3. Point at the message box, press the trigger: does the keyboard appear under the panel, and do typed letters show?
+4. (19t) Close it with left Menu, open Agents again: same thread. Then at a desk (Agents button): same thread.
+5. Leave VR: the world is where you left it.
+Send what you saw at 2 and 3, and the log lines.

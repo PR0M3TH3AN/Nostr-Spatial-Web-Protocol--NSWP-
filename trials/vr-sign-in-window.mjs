@@ -3,7 +3,7 @@
 // a window, so BitBrowser let the visitor out and its panel with them). In the Grove, signed out, in a made-up Quest 3
 // (iwer), in a session started by a real mouse press, with a stand-in browser that says it shows windows
 // (docs/backlog/bitlogin-window-in-vr-where-windows-work.md, the owner, 2026-12-10: "Yes, build it now"):
-//   - You's row reads "Sign In"; pressed, BitLogin's own sign-in window (/connect/, as a desk gets it) opens, at once,
+//   - You's row reads "Other ways to sign in"; pressed, BitLogin's own sign-in window (/connect/, as a desk gets it) opens, at once,
 //     and never the phone's /headset/ page;
 //   - the session goes on, looked at every tenth of a second: never ended, the world drawn, nothing said about leaving
 //     VR, and no "Back into VR" over the page;
@@ -124,11 +124,12 @@ const run = async (STAND_IN, GUEST = false) => {
   const before = await rigAt();
   const rowLabel = (id) => page.evaluate((id) => window.__nswpTest.controls.view().sections.find((s) => s.id === "you")?.items.find((i) => i.id === id)?.label ?? null, id);
   const youLabel = () => rowLabel("signer");
-  // A guest's row is "Create an account" (vr-way.ts, create-from-phone); everyone else's is the sign-in row.
-  const ROW = GUEST ? "create-from-phone" : "signer";
-  if (GUEST) check("windows, a guest: Sign In reads Sign In, beside it", (await rowLabel("sign-in-from-phone")) === "Sign In", await rowLabel("sign-in-from-phone"));
+  // The You tab's rows (ui/identity.ts): a guest's "Keep this guest as your account"; with windows shown in VR,
+  // "Other ways to sign in" is BitLogin's own window; without, the main row, "Sign in with your phone".
+  const ROW = GUEST ? "keep-guest" : STAND_IN ? "sign-in-other" : "signer";
+  if (GUEST) check("windows, a guest: Sign in with your phone, above", (await rowLabel("signer")) === "Sign in with your phone", await rowLabel("signer"));
   const youRow = await rowLabel(ROW);
-  const wantRow = GUEST ? "Create an account" : STAND_IN ? "Sign In" : "Sign In using Phone";
+  const wantRow = GUEST ? "Keep this guest as your account" : STAND_IN ? "Other ways to sign in" : "Sign in with your phone";
   check(`${LABEL}: in a headset, You's ${GUEST ? "account row" : "sign-in"} reads ${wantRow}`, youRow === wantRow, youRow);
   asked.length = 0;
   said.length = 0;

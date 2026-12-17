@@ -31,6 +31,7 @@ import { cleanItemLists, ITEMS_LISTED_MOST } from "./item-lists.js";
 import { cleanStock, STOCK_TAG } from "./stock.js";
 import { cleanListing, listingSeller } from "./receipt.js";
 import { Collector, type Result } from "./result.js";
+import { readLogos, readMedia, worldMediaTags, type WorldLogo, type WorldMedia } from "./world-media.js";
 
 export interface WorldComfort {
   locomotion?: string;
@@ -56,6 +57,12 @@ export interface WorldInput {
   description?: string;
   image?: { url: string; dimensions?: string };
   previews?: Preview[];
+  /** Its 2D logo, over its doors and in its details (world-media.ts): png or webp, at most 1024 × 512 and 256 KB. */
+  logo?: WorldLogo;
+  /** Its 3D logo: a glb, read and counted as an item's model is, at most 1 MB. */
+  logoModel?: WorldLogo;
+  /** Its pictures and clips, in the order they are shown, at most 12 (world-media.ts). */
+  media?: WorldMedia[];
   modes?: string[];
   capabilities?: string[];
   comfort?: WorldComfort;
@@ -112,6 +119,12 @@ export interface World {
   image?: { url: string; dimensions?: string };
   /** At most one per type; anything invalid or over the ceilings is left out. */
   previews: Preview[];
+  /** Its 2D logo, where it gives one that holds up (world-media.ts). */
+  logo?: WorldLogo;
+  /** Its 3D logo, where it gives one. Its file is still to be read and counted (`checkWorldFileBytes`). */
+  logoModel?: WorldLogo;
+  /** Its pictures and clips, in its order, at most 12: left out where it gives none that hold up. */
+  media?: WorldMedia[];
   modes: string[];
   capabilities: string[];
   comfort: WorldComfort;
@@ -182,6 +195,7 @@ export function buildWorldEvent(w: WorldInput): EventTemplate {
   for (const p of w.previews ?? []) {
     tags.push(p.width && p.height ? ["preview", p.url, p.type, p.sha256, `${p.width}x${p.height}`] : ["preview", p.url, p.type, p.sha256]);
   }
+  tags.push(...worldMediaTags(w));
   for (const m of w.modes ?? []) tags.push(["mode", m]);
   for (const c of w.capabilities ?? []) tags.push(["capability", c]);
   for (const key of ["locomotion", "intensity", "seated"] as const) {
@@ -329,6 +343,9 @@ export function parseWorldEvent(input: unknown, opts: ParseWorldOptions = {}): R
     }
     previews.push(preview);
   }
+
+  const logos = readLogos(c, tags);
+  const media = readMedia(c, tags);
 
   const modes = enumValues(c, tags, "mode", MODES);
   const capabilities = enumValues(c, tags, "capability", CAPABILITIES);
@@ -481,6 +498,9 @@ export function parseWorldEvent(input: unknown, opts: ParseWorldOptions = {}): R
   }
   if (summary) world.summary = summary;
   if (image) world.image = image;
+  if (logos.logo) world.logo = logos.logo;
+  if (logos.logoModel) world.logoModel = logos.logoModel;
+  if (media.length) world.media = media;
   if (perf) world.perf = perf;
   if (contentWarning !== undefined) world.contentWarning = contentWarning;
   if (audience) world.audience = audience;

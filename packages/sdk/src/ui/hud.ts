@@ -332,6 +332,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   .rows { grid-template-columns: 1fr 1fr; align-content: start; }
   .rows > .person, .rows > .swatches, .rows > .tiles, .rows > .row.primary { grid-column: 1 / -1; }
   .rows > .person.thing { grid-template-columns: ${LOOK.card.thing}px 1fr; grid-template-areas: "face about" "face acts"; grid-template-rows: auto 1fr; }
+  .rows > .person.with-acts:not(.thing) { grid-template-columns: auto 1fr minmax(0, 46%); }
+  .rows > .person.with-acts:not(.thing) > .acts { grid-column: 3; grid-row: 1 / span 2; }
   .rows > .tiles { grid-template-columns: repeat(auto-fill, minmax(${LOOK.tiles.min}px, 1fr)); }
 }
 .sheet::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: ${LOOK.sheet.top.line}px; pointer-events: none;
@@ -399,6 +401,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* The chat's pane and nothing else, for a world whose client has the menu. */
 :host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .low) { display: none !important; }
 .row .grow { flex: 1; min-width: 0; }
+.row .detail { display: block; margin-top: 2px; font-size: ${a(LOOK.row.detail)}em; line-height: ${LOOK.text.line}; color: rgba(var(--ink), ${a(LOOK.row.detailInk)}); }
 /* A row typed into: a box and its button, and under them where what is typed goes. */
 .field { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; gap: ${LOOK.field.gap[0]}px ${LOOK.field.gap[1]}px; margin: 0; padding: ${LOOK.field.pad[0]}px ${LOOK.field.pad[1]}px; border-radius: ${LOOK.row.corners}px;
   border: 1px solid rgba(var(--ink), ${a(LOOK.row.edge)}); background: rgba(var(--ink), ${a(LOOK.row.fill)}); }
@@ -424,6 +427,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .row[aria-pressed="true"] .state { color: rgb(var(--accent)); }
 .row.warn { color: rgb(var(--warn)); }
 .row.primary { background: rgba(var(--accent), ${a(LOOK.row.primaryFill)}); border-color: rgba(var(--accent), ${a(LOOK.row.primaryEdge)}); }
+.row.primary .grow { font-weight: ${LOOK.row.primaryWeight}; }
+.row.primary .detail { font-weight: 400; }
 /* Who a section is about: a face, a name, how they are known, and what they say of themselves, set apart as theirs. */
 /* A person: the card at the head of a section. Its own name, so it is never taken for the card about what is pointed at. */
 .person { display: grid; grid-template-columns: auto 1fr; gap: ${LOOK.card.gap[0]}px ${LOOK.card.gap[1]}px; align-items: center; padding: ${LOOK.card.pad}px; border-radius: ${LOOK.card.corners[0]}px ${LOOK.card.corners[0]}px ${LOOK.card.corners[1]}px ${LOOK.card.corners[1]}px;
@@ -432,6 +437,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   background: var(--c, rgba(var(--ink), .2)); color: rgb(var(--glass)); font-weight: 700; font-size: 1.5em; }
 .person .face canvas { width: 100%; height: 100%; display: block; }
 /* A card about a thing: the thing itself, large, on a lit plinth, where a person's card has a face. */
+.person.with-acts > .acts { grid-column: 1 / -1; display: grid; gap: 8px; }
 .person.thing { grid-template-columns: minmax(112px, 30%) 1fr; grid-template-areas: "face about" "acts acts"; align-items: start; gap: 10px 14px; }
 .person.thing .about { grid-area: about; display: grid; gap: 5px; min-width: 0; align-content: start; }
 .person.thing .about blockquote { margin: 3px 0 0; }
@@ -560,16 +566,20 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* The menu's motion (the owner, 2026-11-24: "menu opens and closes as fine lines that fill in"; rows come in). Its
    outline first, as fine lines drawn out from the top, then the glass and what it holds; closed, the lines draw back.
    Nothing that can be pressed moves: motion is in how things are seen, never where they are, and all of it can be
-   pressed from the first frame. A fraction of a second, and off with less motion (the rule below). */
+   pressed from the first frame. A fraction of a second, and off with less motion (the rule below).
+   Its words are seen from the first frame too: they brighten from three quarters seen (a row coming in within a part
+   coming in is still over half), and never wait behind a delay. A page whose one thread stalls just as the menu opens
+   (a world starting up behind it) keeps showing that first frame: it showed empty glass for up to 2 s while they
+   faded in from nothing (BitPortal, 2026-12-16). */
 @keyframes trace { from { clip-path: inset(0 50% 100% 50%); } 45% { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes trace-settle { to { opacity: 0; } }
 @keyframes untrace { from { clip-path: inset(0 0 0 0); opacity: .9; } 55% { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 50% 100% 50%); opacity: 0; } }
 @keyframes fill-in { from { background-color: transparent; } }
-@keyframes hold-in { from { opacity: 0; } }
+@keyframes hold-in { from { opacity: .75; } }
 :host(.moving.arriving) .key { animation: rise .32s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i) * 45ms + 120ms); }
 :host(.moving.arriving) .id, :host(.moving.arriving) .menu { animation: rise .32s cubic-bezier(.2, .8, .2, 1) both; }
-:host(.moving) .sheet:not([hidden]) { animation: fill-in .16s ease-out .08s both; }
-:host(.moving) .sheet:not([hidden]) > :not(.room) { animation: hold-in .16s ease-out .08s both; }
+:host(.moving) .sheet:not([hidden]) { animation: fill-in .16s ease-out both; }
+:host(.moving) .sheet:not([hidden]) > :not(.room) { animation: hold-in .16s ease-out both; }
 :host(.moving) .sheet:not([hidden])::after { content: ""; position: absolute; inset: 0; border: 1px solid rgba(var(--accent), .9); border-radius: inherit; pointer-events: none;
   animation: trace .14s ease-out both, trace-settle .3s ease-out .14s both; }
 /* Rows come in, when a tab is chosen or the menu comes up: by how they are seen, a few at a time, never where they are. */
@@ -1371,7 +1381,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
         acts.length > 0 && el("div", { class: "acts" }, ...acts),
       );
     }
-    return el("div", { class: `person${card.world ? " world" : ""}`, role: "group", "aria-label": card.world ? `About ${card.title}, from ${card.world}` : `About ${card.title}` }, card.world ? el("p", { class: "from" }, card.world) : null, face, head, key, words, now);
+    // A person's own actions (You's "Change how you look"): beside the words at a desk, under them on a phone.
+    return el("div", { class: `person${card.world ? " world" : ""}${acts.length ? " with-acts" : ""}`, role: "group", "aria-label": card.world ? `About ${card.title}, from ${card.world}` : `About ${card.title}` }, card.world ? el("p", { class: "from" }, card.world) : null, face, head, key, words, now, acts.length > 0 && el("div", { class: "acts" }, ...acts));
   };
 
   // ---- the chat panel. "closed" shows nothing, "peek" the newest lines for a few seconds, "open" all of it.
@@ -2019,7 +2030,9 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     for (const [b, w] of [[menu, hintWords], [quiet, quietWords]] as const) { const words = b.querySelector(".hint"); if (!b.classList.contains("back") && words && words.textContent !== w) words.textContent = w; }
     title.textContent = view.title;
     address.textContent = view.address;
-    sayWho(whole.sections.find((section) => section.id === "you")?.card ?? null);
+    // "Signed in as" only for an account: You's card also says "Guest", or "Not signed in" (ui/identity.ts, youCard).
+    const you = whole.sections.find((section) => section.id === "you")?.card ?? null;
+    sayWho(you && you.copy && you.tag !== "Guest" ? you : null);
     // The way to fill the screen, where there is one and it isn't filled: out of the way while who they are is said there.
     full.hidden = (view.presence === "quiet" && !whole.world?.press && archSwaps(whole)) || !fullscreenButton.shown() || view.presence === "hidden" || asWho.classList.contains("shown");
     // Still loading: said in the world's own words, as text, with how far along where it can say.
@@ -2180,7 +2193,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
         // A world's row says whose it is to someone who can't see its look.
         { class: `row ${item.tone}${item.world ? " world" : ""}`, type: "button", ...(item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}), ...(item.on === null ? {} : { "aria-pressed": String(item.on) }) },
         icon(item.icon),
-        el("span", { class: "grow" }, item.label),
+        el("span", { class: "grow" }, item.label, item.detail ? el("small", { class: "detail" }, item.detail) : null),
         item.on !== null && el("span", { class: "state" }, item.on ? "On" : "Off"),
         item.key ? el("kbd", { class: "mono" }, item.key) : null,
       );
@@ -2245,7 +2258,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       return laid;
     };
     // What is about the card's own thing goes inside the card, beside its picture; the rest is the list under it.
-    const inCard = new Set(current?.card?.draw ? (current.card.acts ?? []) : []);
+    const inCard = new Set(current?.card?.acts ?? []);
     kept.begin();
     const laid = lay((current?.items ?? []).filter((item) => !inCard.has(item.id)));
     const beside = lay((current?.items ?? []).filter((item) => inCard.has(item.id)));
@@ -2306,7 +2319,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // The sheet is one size on every tab: the size it has on its largest, so the strip of tabs never moves as the
     // visitor goes from tab to tab. And it is that size whatever is said in it for a moment.
     sizeSheet(view, (s) => {
-      const within = new Set(s.card?.draw ? (s.card.acts ?? []) : []);
+      const within = new Set(s.card?.acts ?? []);
       return [s.card ? drawCard(s.card, lay(s.items.filter((i) => within.has(i.id))), true) : "", ...lay(s.items.filter((i) => !within.has(i.id)))];
     });
     menu.setAttribute("aria-expanded", String(open));

@@ -150,6 +150,22 @@ try {
       window.__nswpTest.hud.setOpen(true, "room");
     });
     await page.waitForTimeout(500);
+    // Its words are seen from the first frame the glass is (BitPortal, 2026-12-16): a page whose thread stalls just as
+    // the menu opens keeps showing that frame, and it showed empty glass for up to 2 s. Opened again here, and read in
+    // the same task, before any frame is drawn: the opacity the first frame paints, each word's own and its parents'.
+    const firstFrame = await page.evaluate(() => {
+      const hud = window.__nswpTest.hud;
+      hud.setOpen(false);
+      hud.setOpen(true, "room");
+      const root = document.querySelector("nswp-hud").shadowRoot;
+      const sheet = root.querySelector("section.sheet");
+      const seen = (e) => { let o = 1; for (let x = e; x; x = x === sheet ? null : x.parentElement) o *= Number(getComputedStyle(x).opacity); return o; };
+      const words = [...sheet.querySelectorAll("button, [role=tab], h2, h3, p")].filter((e) => e.textContent.trim() && e.getClientRects().length);
+      const least = Math.min(...words.map(seen));
+      return { words: words.length, least: Math.round(least * 100) / 100, running: sheet.getAnimations({ subtree: true }).length };
+    });
+    check("motion: the menu's words are seen in the first frame its glass is, at least half (a stalled page shows that frame)", firstFrame.words > 3 && firstFrame.least >= 0.5 && firstFrame.running > 0, firstFrame);
+    await page.waitForTimeout(500);
     const strip = () => page.evaluate(() => { const r = document.querySelector("nswp-hud").shadowRoot.querySelector("section.sheet .tabbar").getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; });
     const before = await strip();
     // Chosen, and pressed at once, while it is still coming in: by the page itself, in one go, so it is the first frame.

@@ -2,12 +2,21 @@
 // with (`frame: "wire"`): for a hall of doors, whose doors come and go as the visitor walks. The page's canvas is a
 // stand-in that takes any drawing and keeps none.
 import * as THREE from "three";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const pen = new Proxy({}, { get: (_t, key) => (key === "measureText" ? () => ({ width: 10 }) : () => {}), set: () => true });
-beforeEach(() => {
+const page = () => {
   (globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
-});
+};
+// Every module the tests import, imported once before any test's own time starts: on a busy machine the first import
+// took 3 s of the first test's 5 (0.168.0's gate, at load 10). Each test's own `await import` is then the same module,
+// at once. The import has its own minute here; the tests keep their limit.
+beforeAll(async () => {
+  page();
+  await Promise.all([import("../src/home.js"), import("../src/door-batch.js"), import("../src/door-offers.js"), import("../src/warm.js"), import("@nswp/core")]);
+  delete (globalThis as { document?: unknown }).document;
+}, 60_000);
+beforeEach(page);
 afterEach(() => {
   delete (globalThis as { document?: unknown }).document;
 });
@@ -262,6 +271,87 @@ describe("every door's offer tiles in one draw (the tile sheet, door-offers.ts)"
     draw(scene);
     expect(offerTilesOf(scene)[0]!.count).toBe(0);
     expect(offerTilesOf(scene)[0]!.visible).toBe(false);
+    b.dispose();
+  });
+
+  it("makes nothing again for a frame made from the same, and makes it again for anything that changes it", async () => {
+    const { worldOffers } = await import("@nswp/core");
+    const { createPortalGate } = await import("../src/home.js");
+    const { offerTilesOf } = await import("../src/door-offers.js");
+    const offers = worldOffers({ modes: ["immersive-vr"], capabilities: ["rooms"], items: "play" });
+    const scene = new THREE.Scene();
+    // Colours of its own: the tile pictures (and whether each is sent) are shared by every test here.
+    const a = createPortalGate({ url: "https://a.example/" }, { color: 0x2a7f3c });
+    const b = createPortalGate({ url: "https://b.example/" }, { color: 0x7f2a6b });
+    b.group.position.set(3, 0, -1);
+    scene.add(a.group, b.group);
+    a.setOffers(offers);
+    b.setOffers(offers);
+    await Promise.resolve();
+    // A renderer whose canvas can lose its context and get it back.
+    const canvas = new EventTarget();
+    const copied: string[] = [];
+    const renderer = { domElement: canvas, extensions: { has: () => false }, properties: { get: () => ({}) }, copyTextureToTexture: (_s: THREE.Texture, dst: THREE.Texture) => void (/^nswp offer tiles page /.test(dst.name) && copied.push(dst.name)) };
+    const draw = () => {
+      scene.updateMatrixWorld(true);
+      scene.onBeforeRender(renderer as unknown as THREE.WebGLRenderer, scene, new THREE.PerspectiveCamera(), null as unknown as THREE.WebGLRenderTarget);
+    };
+    draw();
+    draw();
+    const tiles = offerTilesOf(scene)[0]!;
+    const n = tiles.count;
+    // The same: no tile's matrix made again (each was a copy and a multiply), nothing sent.
+    const made = vi.spyOn(THREE.Matrix4.prototype, "makeTranslation");
+    const before = sends(tiles);
+    for (let i = 0; i < 5; i++) draw();
+    expect(made).not.toHaveBeenCalled();
+    expect(sends(tiles)).toEqual(before);
+    /** The tiles as a frame made from nothing would make them: each column's matrix times its tile's place. */
+    const fresh = () => {
+      const want: number[] = [];
+      for (const g of [a, b]) {
+        if (!g.group.visible) continue;
+        const col = g.offers.group.getObjectByName("offer-tiles")!;
+        for (const t of g.offers.targets) want.push(...new THREE.Matrix4().copy(col.matrixWorld).multiply(new THREE.Matrix4().makeTranslation(t.position.x, t.position.y, t.position.z)).elements);
+      }
+      return want.map((v) => Math.fround(v));
+    };
+    const held = () => Array.from((offerTilesOf(scene)[0]!.instanceMatrix.array as Float32Array).slice(0, offerTilesOf(scene)[0]!.count * 16));
+    // Made again, and right, for each thing a frame is made from:
+    // a door moved,
+    b.group.position.z = -2;
+    draw();
+    expect(made).toHaveBeenCalled();
+    expect(held()).toEqual(fresh());
+    // a tile moved within its column, with nothing else told,
+    made.mockClear();
+    b.offers.targets[1]!.position.y += 0.05;
+    draw();
+    expect(made).toHaveBeenCalled();
+    expect(held()).toEqual(fresh());
+    // a door hidden, and shown again,
+    a.group.visible = false;
+    draw();
+    expect(offerTilesOf(scene)[0]!.count).toBe(n / 2);
+    expect(held()).toEqual(fresh());
+    a.group.visible = true;
+    draw();
+    expect(offerTilesOf(scene)[0]!.count).toBe(n);
+    expect(held()).toEqual(fresh());
+    // a tile pointed at (another cell),
+    const rectsBefore = sends(offerTilesOf(scene)[0]!).aRect;
+    a.offers.point(a.offers.offerOf(a.offers.targets[0]!));
+    draw();
+    expect(sends(offerTilesOf(scene)[0]!).aRect).toBe(rectsBefore + 1);
+    // and the context lost and got back: every cell sent again.
+    copied.length = 0;
+    draw();
+    expect(copied).toEqual([]);
+    canvas.dispatchEvent(new Event("webglcontextrestored"));
+    draw();
+    expect(copied.length).toBeGreaterThan(0);
+    made.mockRestore();
+    a.dispose();
     b.dispose();
   });
 

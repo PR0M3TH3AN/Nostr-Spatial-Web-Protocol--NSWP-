@@ -1,6 +1,6 @@
 # NSWP-01: Worlds
 
-**Status:** Implemented · **Kinds:** 37300 · **Schemas:** [`world-event`](../schemas/world-event.schema.json), [`manifest`](../schemas/manifest.schema.json) · **Vectors:** [`world-events`](../vectors/world-events.json), [`manifests`](../vectors/manifests.json) · **Code:** [`world.ts`](../packages/core/src/world.ts), [`manifest.ts`](../packages/core/src/manifest.ts)
+**Status:** Implemented · **Kinds:** 37300 · **Schemas:** [`world-event`](../schemas/world-event.schema.json), [`manifest`](../schemas/manifest.schema.json) · **Vectors:** [`world-events`](../vectors/world-events.json), [`manifests`](../vectors/manifests.json) · **Code:** [`world.ts`](../packages/core/src/world.ts), [`world-media.ts`](../packages/core/src/world-media.ts), [`manifest.ts`](../packages/core/src/manifest.ts)
 
 A world is a website. It says it exists with a signed Nostr event, and its
 site says which key may speak for it. When the two agree, the world is
@@ -46,6 +46,8 @@ how everything else refers to the world.
 | `summary` | | One line |
 | `image` | | A small card image, with optional dimensions |
 | `preview` | yes | The view through a door, which a world must have: a 360° `pano`, or a `flat` for a place that is only a web page. A reader draws a placeholder for a world that has none. See [NSWP-04](04-previews.md) |
+| `logo` | | Its logo, over its doors and in its details: a 2D picture, a 3D model, or one of each. See "Its logo, pictures and clips" |
+| `media` | | Its pictures and clips, for its details, in the order shown. At most 12. See "Its logo, pictures and clips" |
 | `mode` | | `2d`, `inline-3d`, `immersive-vr`, `immersive-ar`. Repeat in order of preference |
 | `capability` | | `webxr`, `rooms`, `multiplayer`, `voice`, `spatial-portals`, `avatars`, `entry-assertion`, `payments`, `home`, `saves`, `scores`, `achievements`, `tips`. What a world does with the things visitors carry is not one of these: it is the `items` tag |
 | `comfort` | | `locomotion`: `stationary`, `teleport`, `smooth`, `vehicle`. `intensity`: `low`, `medium`, `high`. `seated`: `supported`, `required`, `unsupported` |
@@ -213,6 +215,53 @@ marked `access` for each listing, a day pass and a season pass, say.
 - **What paid means inside the world is the world's.** It may let anyone
   into part of itself first. What it opens, and on what proof, is
   [NSWP-10](10-identity.md), "The front room".
+
+### Its logo, pictures and clips
+
+What a world shows of itself beyond the view through its door: a logo where
+its name is written over its doors, and the pictures and clips of its details
+(its store page, in a world and on the web alike). All of it is read only
+from the signed announcement, like every other door fact.
+
+```text
+["logo", "<address>", "png" | "webp", "<sha256>", "<width>x<height>"]
+["logo", "<address>", "glb", "<sha256>"]
+["media", "<address>", "webp" | "jpeg" | "png" | "mp4" | "webm", "<sha256>", "<width>x<height>", "<alt text>"]
+```
+
+| What | Ceiling |
+|---|---|
+| A 2D logo (`png`, `webp`, transparency allowed) | 1024 × 512, 256 KB |
+| A 3D logo (`glb`) | 1 MB, and read and counted as an item's model is ([NSWP-17](17-items.md), "Holding one": everything inside itself, 20,000 triangles, 40 meshes, 16 materials, pictures no larger than 1024 on a side) |
+| A picture (`webp`, `jpeg`, `png`) | 1920 × 1080, 1 MB |
+| A clip (`mp4`, `webm`) | 1080p (1920 × 1080), 30 MB |
+
+- **Sizes are the longer side and the shorter side,** so a tall picture from
+  a phone is held to the same as a wide one: 1080 × 1920 is a picture,
+  1200 × 1920 is not.
+- **A world may give both logos,** one of each. A reader draws the 3D one
+  where it can, the 2D one otherwise, and the world's name otherwise. Only
+  the first of each kind counts.
+- **Media are shown in the order given,** the door's own 360° picture first,
+  at most 12; the rest are left out. The alt text says what a picture or
+  clip shows, for those who can't see it: 300 characters at most, cut past
+  that.
+- **The hash and the size are required,** but for a 3D logo's size, which
+  is read from its file. Anything without them, at an address that isn't
+  `https`, of a type nobody knows, or over its ceiling is left out with a
+  warning. A world is never refused for any of it.
+- **Every file is fetched as a preview is** ([NSWP-04](04-previews.md),
+  "Rules": by its hash, from wherever the note says or any mirror, checked
+  before it is shown) and held to its ceiling whatever the tag claims
+  (`checkWorldFileBytes`). A clip is checked whole before it plays. A logo
+  that fails is dropped, and the name shown.
+- **Pictures and clips are fetched only when a visitor opens a world's
+  details,** never for a hall of doors. A logo stands over a door, so it is
+  shown under the same consent as the door's preview. A content-warned
+  world's stay behind its press, as its preview does.
+- **What a world costs is its listings',** never a tag of its own: a store
+  page shows the price and term of each listing it is entered by ("A paid
+  world"), read from the listing itself, so a price is never in two places.
 
 ## The manifest
 

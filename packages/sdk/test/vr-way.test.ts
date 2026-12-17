@@ -177,66 +177,9 @@ describe("BitLogin's question, drawn in the menu", () => {
     expect(m.you()).not.toContain("vr-way");
   });
 
-  it("offers Create an account using Phone to a guest in a headset only", () => {
-    expect(menu(true).you()).not.toContain("create-from-phone");
+  it("adds no sign-in rows of its own: the You tab's own rows sign in from a phone and keep a guest, in every mode", () => {
     fake.guest = true;
-    expect(menu(false).you()).not.toContain("create-from-phone");
-    expect(menu(true).you()).toContain("create-from-phone");
-  });
-
-  it("offers a guest in a headset Sign In using Phone too, for their real account, and says who they are once in", async () => {
     expect(menu(true).you()).not.toContain("sign-in-from-phone");
-    fake.guest = true;
-    expect(menu(false).you()).not.toContain("sign-in-from-phone");
-    const m = menu(true);
-    expect(m.you()).toContain("sign-in-from-phone");
-    const said: string[] = [];
-    m.controls.onSay((w) => said.push(w));
-    m.controls.run("sign-in-from-phone");
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fake.phoneSignIns).toBe(1);
-    expect(said).toContain("You are signed in as Test Person.");
-  });
-
-  it("where the browser shows windows in VR, the guest's Sign In opens BitLogin's own window, not the phone's page", async () => {
-    vi.stubGlobal("nswp", { can: (name: string) => name === "windows" });
-    fake.guest = true;
-    const m = menu(true);
-    const row = () => m.controls.view().sections.find((s) => s.id === "you")?.items.find((i) => i.id === "sign-in-from-phone");
-    expect(row()?.label).toBe("Sign In");
-    m.controls.run("sign-in-from-phone");
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fake.unlocks).toBe(1);
-    expect(fake.phoneSignIns).toBe(0);
-  });
-
-  it("where the browser shows windows in VR, the guest's Create an account opens BitLogin's own window securing this guest (BitLogin 170), not the phone's page", async () => {
-    vi.stubGlobal("nswp", { can: (name: string) => name === "windows" });
-    fake.guest = true;
-    const m = menu(true);
-    const row = () => m.controls.view().sections.find((s) => s.id === "you")?.items.find((i) => i.id === "create-from-phone");
-    expect(row()?.label).toBe("Create an account");
-    m.controls.run("create-from-phone");
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fake.secures).toBe(1);
-    expect(fake.phoneCreates).toBe(0);
-  });
-
-  it("where the browser doesn't say it shows windows (the Quest's own browser), the guest's row stays Sign In using Phone", () => {
-    vi.stubGlobal("nswp", { can: () => false });
-    fake.guest = true;
-    const m = menu(true);
-    expect(m.controls.view().sections.find((s) => s.id === "you")?.items.find((i) => i.id === "sign-in-from-phone")?.label).toBe("Sign In using Phone");
-  });
-
-  it("where it doesn't, the guest's Create an account stays the phone's page", async () => {
-    vi.stubGlobal("nswp", { can: () => false });
-    fake.guest = true;
-    const m = menu(true);
-    expect(m.controls.view().sections.find((s) => s.id === "you")?.items.find((i) => i.id === "create-from-phone")?.label).toBe("Create an account using Phone");
-    m.controls.run("create-from-phone");
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fake.phoneCreates).toBe(1);
-    expect(fake.secures).toBe(0);
+    expect(menu(true).you()).not.toContain("create-from-phone");
   });
 });

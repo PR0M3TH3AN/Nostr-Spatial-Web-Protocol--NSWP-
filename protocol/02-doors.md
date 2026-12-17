@@ -852,9 +852,9 @@ row under a world's name, naming a host, is exactly what a visitor should
 never be taught to trust. The world says facts (`state.named`,
 `state.guest`, `state.signIn`), and the client words its own rows from
 them: "Sign in to <the world>", "Asking your sign-in address…", "Your
-sign-in address didn't answer", "Signed in. Sign out here"; and to a guest
-account, who they are as a guest, "Secure this account" and "Sign in to an
-account". A world never supplies those words.
+sign-in address didn't answer", "Sign out"; and to a guest account, "Other
+ways to sign in" and "Keep this guest as your account". A world never supplies
+those words.
 
 **The Bag is the client's alone too.** What is in the visitor's hand is
 the world's to say (`state.holding`), with its rule for what is carried

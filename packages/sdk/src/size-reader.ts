@@ -62,6 +62,14 @@ export const SIZE_READING = {
   changeSeconds: 5,
 } as const;
 
+/** One frame's readings, as `sample` takes them. */
+export interface SizeSample {
+  eye: number;
+  head: readonly [number, number, number];
+  turn: readonly [number, number, number, number];
+  hands: readonly ([number, number, number] | null)[];
+}
+
 export interface SizeReader {
   /**
    * One frame in a headset, `dt` seconds after the last. `eye` is the head's height above the floor its visitor stands
@@ -69,6 +77,11 @@ export interface SizeReader {
    * is ([left, right], WebXR's grip space; null where it isn't tracked), all in the same space as `head`.
    */
   sample(eye: number, head: readonly [number, number, number], turn: readonly [number, number, number, number], hands: readonly ([number, number, number] | null)[], dt: number): void;
+  /**
+   * The same frame, its readings asked of `read` only when one is taken (ten a second): a frame between is only
+   * counted, with nothing worked out for it.
+   */
+  sampleWhenDue(dt: number, read: () => SizeSample): void;
   /** The size read so far, or what it began from; null until there is either. */
   readonly size: PlayerSize | null;
   /** Called with each change worth saying. Returns how to stop. */
@@ -163,43 +176,14 @@ export function createSizeReader(from: PlayerSize | null = null): SizeReader {
 
   return {
     sample(eye, head, turn, hands, dt) {
-      clock += dt;
-      since += dt;
-      if (since < 1 / R.perSecond - 1e-6) return;
-      const step = since;
-      since = 0;
-      // The eye: upright and steady.
-      const { pitch, roll } = tilt(turn);
-      const rising = lastEye === null ? 0 : Math.abs(eye - lastEye) / step;
-      lastEye = eye;
-      if (Number.isFinite(eye) && eye > 0 && pitch <= R.pitch && roll <= R.roll && rising < R.steady) {
-        eyes.add(eye);
-        kept.push({ at: clock, eye });
-        counted += step;
-      }
-      while (kept.length && kept[0]!.at < clock - R.windowSeconds) eyes.remove(kept.shift()!.eye);
-      // The reach: each hand from its own shoulder, placed from the head.
-      const standing = eyes.at(R.eyeAt) ?? eye;
-      const [lx, lz] = leftOf(turn);
-      const k = sizeBody(standing);
-      hands.forEach((hand, i) => {
-        if (!hand) return;
-        const side = i === 0 ? 1 : -1;
-        // Out to its side, down, and back. Back is the left turned a quarter: (lz, -lx), so +Z for a head facing -Z.
-        const out = R.shoulder.out * k * side;
-        const back = R.shoulder.back * k;
-        const shoulder = [head[0] + lx * out + lz * back, head[1] - R.shoulder.down * k, head[2] + lz * out - lx * back];
-        const d = hypot3(hand[0] - shoulder[0]!, hand[1] - shoulder[1]!, hand[2] - shoulder[2]!) - R.wrist;
-        if (d > 0.1 && d < 1.2) reaches.add(d);
-      });
-      // Worth saying: the first reading, or one past the change, no oftener than the wait.
-      const now = reading();
-      if (!now) return;
-      const differs = !said || Math.abs(now.eye - said.eye) > R.changeMetres || Math.abs(now.reach - said.reach) > R.changeMetres || now.sitting !== said.sitting;
-      if (!differs || clock - saidAt < R.changeSeconds) return;
-      said = now;
-      saidAt = clock;
-      for (const fn of [...fns]) fn(now);
+      const step = sizeDue(dt);
+      if (step > 0) sizeTake(eye, head, turn, hands, step);
+    },
+    sampleWhenDue(dt, read) {
+      const step = sizeDue(dt);
+      if (step <= 0) return;
+      const r = read();
+      sizeTake(r.eye, r.head, r.turn, r.hands, step);
     },
     get size() {
       return said;
@@ -209,4 +193,48 @@ export function createSizeReader(from: PlayerSize | null = null): SizeReader {
       return () => void fns.delete(fn);
     },
   };
+  /** A frame counted: the time since the last reading where one is due now, else 0. */
+  function sizeDue(dt: number): number {
+    clock += dt;
+    since += dt;
+    if (since < 1 / R.perSecond - 1e-6) return 0;
+    const step = since;
+    since = 0;
+    return step;
+  }
+  /** A reading taken, `step` seconds after the last. */
+  function sizeTake(eye: number, head: readonly [number, number, number], turn: readonly [number, number, number, number], hands: readonly ([number, number, number] | null)[], step: number): void {
+    // The eye: upright and steady.
+    const { pitch, roll } = tilt(turn);
+    const rising = lastEye === null ? 0 : Math.abs(eye - lastEye) / step;
+    lastEye = eye;
+    if (Number.isFinite(eye) && eye > 0 && pitch <= R.pitch && roll <= R.roll && rising < R.steady) {
+      eyes.add(eye);
+      kept.push({ at: clock, eye });
+      counted += step;
+    }
+    while (kept.length && kept[0]!.at < clock - R.windowSeconds) eyes.remove(kept.shift()!.eye);
+    // The reach: each hand from its own shoulder, placed from the head.
+    const standing = eyes.at(R.eyeAt) ?? eye;
+    const [lx, lz] = leftOf(turn);
+    const k = sizeBody(standing);
+    hands.forEach((hand, i) => {
+      if (!hand) return;
+      const side = i === 0 ? 1 : -1;
+      // Out to its side, down, and back. Back is the left turned a quarter: (lz, -lx), so +Z for a head facing -Z.
+      const out = R.shoulder.out * k * side;
+      const back = R.shoulder.back * k;
+      const shoulder = [head[0] + lx * out + lz * back, head[1] - R.shoulder.down * k, head[2] + lz * out - lx * back];
+      const d = hypot3(hand[0] - shoulder[0]!, hand[1] - shoulder[1]!, hand[2] - shoulder[2]!) - R.wrist;
+      if (d > 0.1 && d < 1.2) reaches.add(d);
+    });
+    // Worth saying: the first reading, or one past the change, no oftener than the wait.
+    const now = reading();
+    if (!now) return;
+    const differs = !said || Math.abs(now.eye - said.eye) > R.changeMetres || Math.abs(now.reach - said.reach) > R.changeMetres || now.sitting !== said.sitting;
+    if (!differs || clock - saidAt < R.changeSeconds) return;
+    said = now;
+    saidAt = clock;
+    for (const fn of [...fns]) fn(now);
+  }
 }
