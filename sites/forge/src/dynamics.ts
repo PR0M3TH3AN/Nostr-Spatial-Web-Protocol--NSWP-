@@ -285,16 +285,32 @@ export class Dynamics {
       }
     }
   }
+  resume(active: (ch: number) => boolean) {
+    for (const x of this.moving) {
+      x.body.setTranslation(x.m.position, false);
+      x.body.setRotation(x.m.quaternion, false);
+    }
+    for (const x of this.boxes) x.high = active(this.fx.list[x.id].channel);
+  }
+  spin() {
+    return this.boxes.map((x) => {
+      const v = x.body.angvel();
+      return [v.x, v.y, v.z].map((n) => Math.round(T.MathUtils.clamp(n, -100, 100) * 1000));
+    });
+  }
   capture() {
     return this.boxes.map((x) =>
       x.broken
         ? []
-        : [...x.m.position.toArray(), ...x.m.quaternion.toArray(), ...x.old.toArray(), ...(x.burn ? [x.burn] : [])].map(
-            (v) => Math.round(v * 1000),
-          ),
+        : [
+            ...x.m.position.toArray(),
+            ...x.m.quaternion.toArray(),
+            ...x.old.copy(x.body.linvel()).toArray(),
+            ...(x.burn ? [x.burn] : []),
+          ].map((v) => Math.round(v * 1000)),
     );
   }
-  restore(frame: number[][], alpha: number) {
+  restore(frame: number[][], alpha: number, spin?: number[][]) {
     this.boxes.forEach((x, i) => {
       const v = frame[i];
       if (!v.length) return this.break(x);
@@ -309,6 +325,7 @@ export class Dynamics {
       x.m.quaternion.slerp(new T.Quaternion().fromArray(v, 3).normalize(), alpha);
       x.body.setTranslation(x.m.position, false);
       x.body.setRotation(x.m.quaternion, false);
+      if (spin) x.body.setAngvel(new T.Vector3().fromArray(spin[i]).multiplyScalar(0.001), true);
       x.body.setLinvel(x.old.fromArray(v, 7).multiplyScalar(0.001), true);
     });
   }

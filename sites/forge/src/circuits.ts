@@ -90,6 +90,20 @@ export class Circuits {
   active(channel: number) {
     return this.channels.has(channel);
   }
+  // Room snapshots may update an authored machine level. They must not
+  // invoke listeners for press, travel, sound, rewards or quest events.
+  refresh?: () => void;
+  reconcile(bits: number, mask: number) {
+    let changed = false;
+    for (let ch = 1; ch <= 16; ch++) {
+      const bit = 1 << (ch - 1);
+      if (!(mask & bit) || this.active(ch) === !!(bits & bit)) continue;
+      if (bits & bit) this.channels.add(ch);
+      else this.channels.delete(ch);
+      changed = true;
+    }
+    if (changed) this.refresh?.();
+  }
   reset() {
     this.channels.clear();
   }

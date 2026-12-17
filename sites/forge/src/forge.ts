@@ -144,14 +144,14 @@ export class Forge {
       ? this.renderer!.xr.getController(this.rightHand) : undefined;
     this.displays.update(this.localEye,blocked || this.inXR ? null : this.camera,!blocked && ray?.visible ? ray : undefined,
       this.inXR && !!this.hands[this.rightHand]?.gamepad?.buttons[1]?.pressed);
-    this.mechanics.tick(dt,this.localEye,this.playing?this.root:null,this.fxSignal,this.published);
+    this.mechanics.tick(dt,this.localEye,this.playing?this.root:null,this.fxSignal,this.published,this.displays.signals);
     this.fx.lines();
     if (pressed && !this.primaryDown && ray?.visible && !blocked && !this.hands[this.rightHand]?.gamepad?.buttons[0]?.pressed)
       this.displays.activate();
     this.primaryDown = pressed;
   }
   private trackSignal=(channel:number,on:boolean)=>{
-    if(this.playing && this.displays.signals.active(channel)!==on)this.displays.signals.send(channel,on,"timeline");
+    if(this.playing && !this.mechanics.following && this.displays.signals.active(channel)!==on)this.displays.signals.send(channel,on,"timeline");
   };
   private fxSignal=(channel:number)=>this.displays.signals.active(channel);
   updateDetail(head: {x:number;y:number;z:number}) {
@@ -422,6 +422,7 @@ export class Forge {
       if(!e.repeat&&this.displays.activate()){e.preventDefault();e.stopImmediatePropagation()}
     },true);
     this.volumes=new Volumes(this.group,kit,this.displays.signals);
+    this.volumes.sharedMachines=()=>this.mechanics.sharedPlayback;
     this.blockout.onZonePreview=p=>this.volumes.previewZone(p);
     this.blockout.soil=(x,z)=>soil(this.meshes,this.previews,x,z);
     this.blockout.bed=(x,z,ceiling)=>soil(this.meshes,this.previews,x,z,ceiling);

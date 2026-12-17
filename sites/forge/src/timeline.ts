@@ -79,15 +79,17 @@ export function insertKey(t: Track, at: number) {
 }
 // Reused scratch boxes. Both transforms are local to the recipe, even in a
 // scaled room. Include a small clearance before a kinematic door makes contact.
-const door = new OBB(), load = new OBB(), rotation = new T.Matrix4();
+const door = new OBB(),
+  load = new OBB(),
+  rotation = new T.Matrix4();
 export function obstructions(m: Motion, crates: readonly T.Object3D[]) {
   if (!crates.length) return 0;
-  const {w, h, d} = m.site;
+  const { w, h, d } = m.site;
   door.center.copy(m.target);
-  door.halfSize.set(w,h,d).multiplyScalar(0.0005).addScalar(0.008);
+  door.halfSize.set(w, h, d).multiplyScalar(0.0005).addScalar(0.008);
   door.rotation.setFromMatrix4(rotation.makeRotationY(m.yaw));
   let mask = 0;
-  for(let i = 0; i < crates.length; i++) {
+  for (let i = 0; i < crates.length; i++) {
     const box = crates[i];
     if (!box.visible || Math.abs(box.position.y - door.center.y) > door.halfSize.y + 3.5) continue;
     load.center.copy(box.position);
@@ -111,37 +113,43 @@ export class Motion {
     send?: (channel: number, on: boolean) => void,
     height = 1.65,
     crates?: readonly T.Object3D[],
+    snapshot?: number,
   ) {
     const t = this.site.track;
     if (!t) {
       this.state = "NO TRACK";
       return;
     }
-    if (!unlocked) {
+    if (!unlocked && snapshot === undefined) {
       this.state = "LOCKED";
       return;
     }
     const end = t.delay + t.duration,
       prior = this.time;
-    const next = T.MathUtils.clamp(prior + dt * 1000 * (on ? 1 : t.reverse ? -1 : prior > 0 ? 1 : 0), 0, end);
+    const next = T.MathUtils.clamp(
+      snapshot ?? prior + dt * 1000 * (on ? 1 : t.reverse ? -1 : prior > 0 ? 1 : 0),
+      0,
+      end,
+    );
     if (next !== prior) {
       const playerClear = this.clear(eye.x, eye.y - height, eye.z, height + 0.1);
       const touching = crates ? obstructions(this, crates) : 0;
       // Sweep a bounded number of intermediate poses for rapid motion. A
       // door already overlapping an object must still be able to retreat.
-      const samples = Math.min(12, Math.max(1, Math.ceil(Math.abs(next - prior) * 80 / t.duration)));
+      const samples = Math.min(12, Math.max(1, Math.ceil((Math.abs(next - prior) * 80) / t.duration)));
       for (let i = 1; i <= samples; i++) {
-        const offset = prior + (next - prior) * i / samples;
+        const offset = prior + ((next - prior) * i) / samples;
         this.update(0, on, Math.max(0, (offset - t.delay) / t.duration));
         const player = playerClear && !this.clear(eye.x, eye.y - height, eye.z, height + 0.1);
-        if (player || (crates && (obstructions(this, crates) & ~touching))) {
+        if (player || (crates && obstructions(this, crates) & ~touching)) {
           this.update(0, on, Math.max(0, (prior - t.delay) / t.duration));
           this.state = player ? "BLOCKED" : "JAMMED";
           return;
         }
       }
     }
-    this.update(dt, on, undefined, send);
+    if (snapshot !== undefined) this.time = next;
+    this.update(snapshot === undefined ? dt : 0, on, undefined, snapshot === undefined ? send : undefined);
     this.state =
       this.time === 0
         ? ""

@@ -99,12 +99,16 @@ export class Displays {
     private b: Blockout,
     private carrying?: Mechanics,
   ) {
-    this.signals.onSignal((s) => {
+    this.signals.refresh = () => {
       if (!this.playing) return;
       this.render();
       this.b.wind.direct(
         this.list.some((p) => p.action === "wind" && this.signals.active(p.channel)) ? { strength: 85 } : null,
       );
+    };
+    this.signals.onSignal((s) => {
+      if (!this.playing) return;
+      this.signals.refresh?.();
       kit.note("forge-signal", s);
     });
   }

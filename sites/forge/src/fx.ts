@@ -46,6 +46,36 @@ export class Workshop {
   }
   private gusts: Motion[] = [];
   private quenched = new Set<number>();
+  machinePose() {
+    let ash = 0;
+    for (const id of this.quenched) ash |= 1 << id;
+    return {
+      times: this.motions.map((m) => Math.round(m.time)),
+      reels: this.cables.map((w) => Math.round(w.route.reel * 1000)),
+      ash,
+    };
+  }
+  restorePose(p: ReturnType<Workshop["machinePose"]>, eye: T.Vector3) {
+    if (p.times.length !== this.motions.length || p.reels.length !== this.cables.length) return;
+    this.motions.forEach((m, i) => {
+      const t = m.site.track;
+      if (!t || p.times[i] > t.duration + t.delay) return;
+      if (m.site.kind === "Gate") {
+        // Reconcile through the same sweep as a local move. A delayed
+        // snapshot cannot close the gate through the person in the doorway.
+        m.gate(0, false, true, eye, undefined, Math.max(0.3, eye.y + this.model.position.y), this.crates, p.times[i]);
+      } else {
+        m.time = p.times[i];
+        m.update(0, false);
+      }
+    });
+    this.cables.forEach(({ route }, i) => {
+      route.reel = p.reels[i] * 0.001;
+      route.wind(0, false);
+    });
+    this.quenched.clear();
+    for (let i = 0; i < this.list.length; i++) if (p.ash & (1 << i)) this.quenched.add(i);
+  }
   get extinguished() {
     return this.quenched.size;
   }
@@ -565,7 +595,11 @@ export class Workshop {
         if (
           ch &&
           m.state &&
-          (!this.phases[ch] || m.state === "BLOCKED" || m.state === "JAMMED" || m.state === "LOCKED" || m.state === "NO TRACK")
+          (!this.phases[ch] ||
+            m.state === "BLOCKED" ||
+            m.state === "JAMMED" ||
+            m.state === "LOCKED" ||
+            m.state === "NO TRACK")
         )
           this.phases[ch] = m.state;
       } else m.update(playing ? dt : 0, enabled, playing ? undefined : (preview ?? 0), send);

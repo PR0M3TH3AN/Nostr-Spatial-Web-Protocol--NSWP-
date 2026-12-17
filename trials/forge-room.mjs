@@ -43,16 +43,22 @@ const matches = (f, e) =>
   (!f.kinds || f.kinds.includes(e.kind)) &&
   (!f.authors || f.authors.includes(e.pubkey)) &&
   (!f.since || e.created_at >= f.since) &&
-  Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
+  Object.entries(f).every(
+    ([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])),
+  );
 
+const physicsTrial = process.argv.includes("--physics");
+const item = physicsTrial && JSON.parse(readFileSync(join(NSWP, "sites/items/dart-blaster.event.json")));
+if (item) relay.push(item);
 const browser = await pw.chromium.launch({
   channel: "chrome",
   headless: true,
   args: [
     "--host-resolver-rules=MAP * ~NOTFOUND",
     "--disable-features=WebRtcHideLocalIpsWithMdns",
-    "--use-angle=swiftshader",
-    "--enable-unsafe-swiftshader",
+    ...(physicsTrial
+      ? ["--use-angle=vulkan", "--enable-features=Vulkan", "--enable-gpu"]
+      : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]),
     "--autoplay-policy=no-user-gesture-required",
   ],
 });
@@ -90,6 +96,20 @@ const visitor = async (name) => {
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (
+      physicsTrial &&
+      url.origin === "https://grove.bitblocks.network" &&
+      /^\/items\/[0-9a-f]{64}\.[a-z0-9]+$/.test(url.pathname)
+    ) {
+      const file = join(NSWP, "sites/grove/dist", url.pathname);
+      if (!existsSync(file)) return route.abort();
+      return fulfill(route, {
+        status: 200,
+        headers: { "access-control-allow-origin": "*" },
+        contentType: TYPES[extname(file)] ?? "application/octet-stream",
+        body: readFileSync(file),
+      });
+    }
     if (url.origin !== WORLD) return route.abort();
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on))
@@ -105,7 +125,7 @@ const visitor = async (name) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(`${name}: ${String(e).slice(0, 200)}`));
   const ev = (fn, arg) => page.evaluate(fn, arg);
-  await page.goto(`${WORLD}/`, { timeout: 120000 });
+  await page.goto(WORLD + (physicsTrial ? "/?recipe=/pump-house.json" : "/"), { timeout: 120000 });
   for (let i = 0; i < 200 && !(await ev(() => window.__nswpTest?.state?.ready === true).catch(() => false)); i++)
     await page.waitForTimeout(300);
   const room = () => ev(() => window.__nswpTest?.state?.room ?? null).catch(() => null);
@@ -133,7 +153,99 @@ const until = async (ask, ms = 20000) => {
   }
 };
 const others = (r) => (r?.members ?? []).filter((k) => k !== r?.self);
+async function machineryTrial() {
+  const a = await visitor("Operator"),
+    b = await visitor("Guest");
+  const fx = (v) => v.ev(() => window.__forge.effects());
+  const open = (v) => v.ev(() => window.__forge.canStand(0, -3.09));
+  const aim = (v, x, z, p) =>
+    v.ev(
+      ([x, z, p]) => {
+        window.__nswpTest.teleport(x, z);
+        window.__nswpTest.face(0, p);
+      },
+      [x, z, p],
+    );
+  const prompt = (v) => v.ev(() => document.querySelector("#forge-use:not([hidden])")?.textContent ?? "");
+  const need = async (name, test) => {
+    if (!(await until(test, 25000))) {
+      for (const v of [a, b])
+        if (!v.page.isClosed()) console.error(v.name, v.errors, await fx(v), await prompt(v), await v.state());
+      throw Error(name);
+    }
+    console.log(name);
+  };
+  const start = async (v) => {
+    await need(v.name + " ready", async () => (await v.state())?.ready);
+    for (const id of ["fg-tab-team", "team-physics", "fg-explore"]) await v.act(id);
+    await need(v.name + " in Explore", async () => (await v.state()).exploring && (await fx(v)).physics);
+  };
+  const panel = async (v, label) => {
+    await aim(v, 1.77, -1.24, -7);
+    await need(label, async () => (await prompt(v)).includes(label));
+    await v.page.keyboard.press("e");
+  };
+  await need("Connected via WebRTC", async () => others(await a.room()).length && others(await b.room()).length);
+  await start(a);
+  await panel(a, "OPEN GATE");
+  await need("Host opened gate", () => open(a));
+  await start(b);
+  await need(
+    "Late player joins existing simulation",
+    async () => (await fx(a)).shared?.simulating && (await fx(b)).shared?.simulating === false && (await open(b)),
+  );
+  check("No replayed button presses", !(await fx(b)).trace.length, (await fx(b)).trace);
+  await panel(b, "CLOSE GATE");
+  await need("Guest closes both gates", async () => !(await open(a)) && !(await open(b)));
+  await aim(b, 4.55, 2.38, -39);
+  await need("Guest can pick up", async () => /pick up crate/i.test(await prompt(b)));
+  await b.page.keyboard.press("e");
+  await aim(b, 4.55, 2.38, 0);
+  await need(
+    "Guest lifts crate on both screens",
+    async () => (await fx(a)).boxes[2]?.[1] > 5 && (await fx(b)).boxes[2]?.[1] > 5,
+  );
+  await b.page.keyboard.press("e");
+  await need("Crate released", async () => (await fx(a)).boxes[2]?.[1] < 4.42 && (await fx(b)).boxes[2]?.[1] < 4.42);
+  await panel(a, "OPEN GATE");
+  await need("Both gates open", async () => (await open(a)) && (await open(b)));
+  const coord = item.kind + ":" + item.pubkey + ":" + item.tags.find((t) => t[0] === "d")[1];
+  const rest = (await fx(a)).lifts[0];
+  await aim(b, 3.8, 4.75, -8);
+  const held = await b.ev(async (c) => {
+    const hold = window.__nswpTest.hold;
+    const first = await hold(c);
+    return first.ok ? first : await hold(c);
+  }, coord);
+  if (!held.ok) throw Error(JSON.stringify(held));
+  await need("Guest equipped signed blaster", () =>
+    b.ev(() => JSON.stringify(window.__nswpTest.play()).includes('"running"')),
+  );
+  await b.page.waitForTimeout(450);
+  await b.page.mouse.click(550, 350, { delay: 60 });
+  await need("Guest shot breaks crate and raises lift on both screens", async () => {
+    const [x, y] = await Promise.all([fx(a), fx(b)]);
+    return !x.boxes[1] && !y.boxes[1] && x.lifts[0] > rest + 1 && y.lifts[0] > rest + 1;
+  });
+  await b.ev(() => window.__nswpTest.hold(""));
+  await a.ctx.close();
+  await need(
+    "Guest inherits open gate",
+    async () =>
+      !(await fx(b)).shared && (await open(b)) && !(await fx(b)).boxes[1] && (await fx(b)).lifts[0] > rest + 1,
+  );
+  await panel(b, "CLOSE GATE");
+  await need("Successor controls gate", async () => !(await open(b)));
+  check("Physics stays off relays", !seen.some((s) => s.includes("forge:physics")), null);
+  check("No page errors", !a.errors.length && !b.errors.length, [...a.errors, ...b.errors]);
+}
 try {
+  if (physicsTrial) await machineryTrial();
+  else await editingTrial();
+} finally {
+  await browser.close();
+}
+async function editingTrial() {
   const a = await visitor("Host"),
     b = await visitor("Builder");
   const need = async (name, test) => {
@@ -167,7 +279,9 @@ try {
   const same = async (n) => {
     const x = await a.state(),
       y = await b.state();
-    return x.team.includes("Revision " + n) && y.team.includes("Revision " + n) && x.ready && y.ready && x.root === y.root;
+    return (
+      x.team.includes("Revision " + n) && y.team.includes("Revision " + n) && x.ready && y.ready && x.root === y.root
+    );
   };
   await b.act("fg-tab-terrain");
   await a.act("fg-tab-terrain");
@@ -194,7 +308,10 @@ try {
   await a.act("fg-tab-team");
   await need("Second permission request", () => a.has("team-allow-0"));
   await a.act("team-allow-0");
-  await need("Late replay reconstructs all four revisions", async () => (await late.state()).root === (await a.state()).root);
+  await need(
+    "Late replay reconstructs all four revisions",
+    async () => (await late.state()).root === (await a.state()).root,
+  );
   await late.act("fg-tab-lighting");
   await late.act("fg-sun");
   await need(
@@ -208,19 +325,25 @@ try {
   await Promise.all([b.page.mouse.click(405, 350), late.page.mouse.click(695, 350)]);
   await need(
     "Disjoint simultaneous strokes survive",
-    async () => (await same(7)) && (await late.state()).root === (await a.state()).root && (await a.state()).strokes === 2,
+    async () =>
+      (await same(7)) && (await late.state()).root === (await a.state()).root && (await a.state()).strokes === 2,
   );
   await b.act("forge-undo");
   await need(
     "Builder undoes only their own hill",
-    async () => (await same(8)) && (await late.state()).root === (await a.state()).root && (await a.state()).strokes === 1,
+    async () =>
+      (await same(8)) && (await late.state()).root === (await a.state()).root && (await a.state()).strokes === 1,
   );
   await late.act("fg-tab-nature");
   await late.act("fg-wind");
   await late.act("fg-wind-power");
-  await need("Wind settings converge on all three clients", async () =>
-    (await same(9)) && (await late.state()).root === (await a.state()).root &&
-    await b.ev(() => window.__forge.wind().strength === 15));
+  await need(
+    "Wind settings converge on all three clients",
+    async () =>
+      (await same(9)) &&
+      (await late.state()).root === (await a.state()).root &&
+      (await b.ev(() => window.__forge.wind().strength === 15)),
+  );
   await a.act("team-remove-0");
   await need("Access revoked", async () => !(await b.state()).team);
   await a.act("team-leave");
@@ -231,8 +354,6 @@ try {
   check("Late editor has no page errors", !late.errors.length, late.errors);
   check("No edits at relay", !seen.some((s) => s.includes("forge:")), null);
   check("No page errors", !a.errors.length && !b.errors.length, [...a.errors, ...b.errors]);
-} finally {
-  await browser.close();
 }
 console.log(results);
 if (fail.length) process.exitCode = 1;

@@ -1,6 +1,7 @@
 import { it, expect, vi } from "vitest";
 import * as T from "three";
 import { ready, Dynamics } from "../src/dynamics.js";
+import { Circuits } from "../src/circuits.js";
 import { PhysicsRoom, validPacket } from "../src/mechanics.js";
 import { defaults, signs } from "../src/signs.js";
 import { site, sites, readEffects } from "../src/fx-data.js";
@@ -296,4 +297,90 @@ it("reels a load through two guides, pays out, and disconnects a broken load", a
   sim.dispose();
   line.update(fixtures);
   expect(line.line.visible).toBe(true);
+});
+
+it("shares only machine levels, never external actions, even without a physics engine", () => {
+  const room = { me: () => "b", members: () => [{ pubkey: "a" }] };
+  let last: any;
+  const kit = {
+    jukeboxChannel: () => room,
+    say: (_: string, p: unknown) => {
+      last = p;
+      return true;
+    },
+  } as unknown as WorldKit;
+  const signals = new Circuits();
+  const press = vi.fn();
+  signals.onSignal(press);
+  const pose = { ash: 0, times: [1200], reels: [] };
+  const fx = {
+    list: [{ ...site("Gate"), channel: 3 }],
+    machinePose: () => pose,
+    restorePose: vi.fn(),
+  } as unknown as Workshop;
+  const peer = new PhysicsRoom(kit, "test", 0, undefined, fx, signals);
+  const tick = () => peer.tick(0.05, new T.Vector3(), (ch) => signals.active(ch), true);
+  tick();
+  const host = { ...last, host: "a", bits: 65535, epoch: "d".repeat(24) };
+  for (const bad of [
+    { bits: 65536 },
+    { pose: { ...pose, times: [90001] } },
+    { pose: { ...pose, reels: [-1] } },
+    { pose: { ...pose, ash: 2 ** 24 } },
+    { spin: [[1, 2, 3]] },
+    { change: -1 },
+  ])
+    expect(validPacket({ ...host, ...bad }, 0)).toBe(false);
+  peer.receive("a", host);
+  tick();
+  expect(signals.active(3)).toBe(true);
+  expect(signals.active(4)).toBe(false);
+  expect(press).not.toHaveBeenCalled();
+  expect(signals.trace).toEqual([]);
+  expect(fx.restorePose).toHaveBeenCalledOnce();
+  signals.send(3, false);
+  for (let i = 0; i < 21; i++) tick();
+  expect(last).toMatchObject({ change: 4, bits: 0, recipient: host.epoch });
+  peer.receive("a", { ...host, seq: 2 });
+  tick();
+  expect(signals.active(3)).toBe(false);
+  expect(press).toHaveBeenCalledOnce();
+  peer.dispose();
+});
+
+it("fits a full workshop and the newest complete frame into one room value", () => {
+  const room = { me: () => "a".repeat(64), members: () => [] };
+  const packets: any[] = [];
+  const kit = {
+    jukeboxChannel: () => room,
+    say: (_: string, p: unknown) => {
+      packets.push(p);
+      return true;
+    },
+  } as unknown as WorldKit;
+  const frame = Array.from({ length: 12 }, () => [
+    -30000, -30000, -30000, -500, -500, -500, -500, -100000, -100000, -100000, 59999,
+  ]);
+  let n = 0;
+  const sim = {
+    capture() {
+      frame[0][0] = ++n;
+      return structuredClone(frame);
+    },
+    spin: () => frame.map(() => [-100000, -100000, -100000]),
+    advance: vi.fn(),
+    walk: vi.fn(),
+    visuals: vi.fn(),
+  } as unknown as Dynamics;
+  const fx = {
+    list: [],
+    machinePose: () => ({ times: Array(24).fill(90000), reels: Array(24).fill(16000), ash: 16777215 }),
+  } as unknown as Workshop;
+  const peer = new PhysicsRoom(kit, "a".repeat(64), 12, sim, fx);
+  for (let i = 0; i < 20; i++) peer.tick(0.05, new T.Vector3(), () => false, true);
+  const value = packets.at(-1);
+  expect(validPacket(value, 12)).toBe(true);
+  expect(value.frames.length).toBeLessThan(4);
+  expect(value.frames.at(-1)[0][0]).toBe(n);
+  expect(JSON.stringify(value).length).toBeLessThanOrEqual(4096);
 });

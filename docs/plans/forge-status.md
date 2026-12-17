@@ -15,11 +15,12 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 - [x] Scrub up to eight intermediate position and yaw keys. Trigger channels for audio or other events on crossing.
 - [x] Show motion, local-player obstructions and channel locks on gates. Inspect the last 16 playtest signals under Timeline.
 - [x] Stop and resume a sliding gate against a tilted crate without firing blocked timeline keys.
-- [ ] Replicate gate state to other players.
+- [x] Share machine channels, gate and lift progress, winch length and quenched fire. Restore the latest crate poses and velocities on takeover.
 - [x] Simulate up to 12 crates, stacking, pushes, break effects and room pose sharing. Pin visual cables with adjustable sag, thickness, braid, color, moving endpoints and one pulley.
 - [x] Pick up and release crates with Use or right grip, float or sink in water, catch fire, extinguish and burn away. Share crate settings through effect stamps and simulate handoff with mock peers.
 - [x] Let a tensioned cable support a crate, guide it over one or two pulleys and reel it in with a channel. Cables do not collide or apply torque.
-- [ ] Test real peers, projectile pushes and host changes. Share signals and timeline state with late joiners. Add arbitrary colliders, fractured pieces and rope collision.
+- [x] Two isolated Chrome profiles over local WebRTC with stand-in relays. Join an open gate, operate it from both sides of the connection, carry a crate, shoot the breakable one to raise a lift and keep playing after the simulator exits.
+- [ ] Test on Quest and laptop together under delay and disconnects. Add arbitrary colliders, fractured pieces and rope collision. Studio-only timelines remain local.
 - [x] Add stained glass, one baked room probe, a cached local spotlight shadow, indoor and canopy shade, and embedded seven-channel material maps. Default to detailed trees with distance budgets and a personal low-poly switch.
 - [x] Bake local contact shading around structural brushes, shade moving fixtures and tune firelight separately.
 - [ ] Compare the same indoor/outdoor route on Quest 3S with high and low detail. Check leaf shimmer, light leaks, shadow updates, flame overdraw and thermal stability before adding more probes, live shadows or high-resolution packs.

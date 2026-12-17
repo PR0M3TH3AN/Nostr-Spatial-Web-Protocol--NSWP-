@@ -233,6 +233,8 @@ it("stops travel while locked and avoids closing on the local player", () => {
   expect(gate.state).toBe("");
   gate.gate(3, false, true, eye);
   expect(gate.state).toBe("BLOCKED");
+  gate.gate(0,false,true,eye,undefined,1.65,[],0);
+  expect(gate.state).toBe("BLOCKED");
   expect(gate.target.y).toBeCloseTo(4.1);
   eye.x = 3;
   gate.gate(0.25, false, true, eye);
