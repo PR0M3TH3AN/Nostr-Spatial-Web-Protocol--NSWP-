@@ -56,8 +56,8 @@ Update BitBrowser first: the update feed offers 19r.
   BitBrowser 19r covers it.
 - [ ] **9. Quest check 108:** the arm menu stays on its arm while your other hand presses it (2 minutes). Live
   since kit 0.167.0 (2026-12-16), in every world.
-- [ ] **10. Quest check 109:** the doors are clear again (3 minutes). The kit side is live since 0.168.0; your room
-  and Cyberspace need BitPortal 568, which is on the test machine now.
+- [ ] **10. Quest check 109:** the doors are clear again (3 minutes). Live everywhere since 2026-12-16: kit 0.168.0
+  in every world, and BitPortal 568 in your room and Cyberspace.
 
 For each check, tell the orchestrator what you saw, in a sentence or two. The full steps are in
 [owner-quest-checks.md](owner-quest-checks.md), under the same numbers.
