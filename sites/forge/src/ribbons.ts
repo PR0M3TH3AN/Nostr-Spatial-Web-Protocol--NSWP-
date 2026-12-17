@@ -191,32 +191,29 @@ function strands(marks: Mark[], plan: Landscape|undefined, paths: Map<Mark,T.Vec
 
 export class Ribbons {
   private readonly mesh: T.Mesh<T.BufferGeometry,T.ShaderMaterial>;
-  constructor(group:T.Group, clock:{value:number}, sunlight:T.Vector4, stream:T.Vector4, tint=new T.Color(.17,.44,.52)) {
+  constructor(group:T.Group, clock:{value:number}, _sunlight:T.Vector4, stream:T.Vector4, tint=new T.Color(.17,.44,.52), ambient=new T.Color(1,1,1)) {
     this.mesh = new T.Mesh(new T.BufferGeometry(),new T.ShaderMaterial({
       transparent:true, depthWrite:false, side:T.DoubleSide, forceSinglePass:true,
       uniforms:{
-        clockS:clock, stream:{value:stream}, sunlight:{value:sunlight},
+        clockS:clock, stream:{value:stream}, ambientTint:{value:ambient},
         waterTint:{value:tint}, grain:{value:weatherTile()},
       },
       vertexShader:`
         uniform float clockS;
-        uniform vec4 stream, sunlight;
+        uniform vec4 stream;
         attribute vec4 lane, form;
         varying vec4 ribbon, shape;
-        varying float light;
         void main(){
           float phase = lane.w;
           float t = clockS*stream.z*lane.z;
           ribbon = vec4(lane.x,phase+.28*(lane.y-t),phase+.49*(lane.y-t*.84),phase);
           shape = form;
-          light = sunlight.w<0. ? 1. : clamp((sunlight.y+.17)*3.,.12,1.);
           gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
         }`,
       fragmentShader:`
         uniform sampler2D grain;
-        uniform vec3 waterTint;
+        uniform vec3 waterTint, ambientTint;
         varying vec4 ribbon, shape;
-        varying float light;
         void main(){
           float side = ribbon.x;
           float style = shape.y;
@@ -234,7 +231,7 @@ export class Ribbons {
           float froth = clamp(.14+.18*race+.19*style+foam*(.41+.24*style),0.,1.);
           vec3 c = mix(waterTint,vec3(.92,.98,1.),froth);
           float alpha = (.25+.47*foam+.19*style+.13*race)*edge*veil*shape.w;
-          gl_FragColor = vec4(c*light, min(.97,alpha));
+          gl_FragColor = vec4(c*ambientTint, min(.97,alpha));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,

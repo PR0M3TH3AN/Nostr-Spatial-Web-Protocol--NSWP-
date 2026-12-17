@@ -6,27 +6,31 @@ import {strokeBox} from "./voxel/field.js";
 
 const pageLimit=256*1024, maxPages=256, maxIndex=64*1024;
 const text=new TextEncoder();
-type Page = {cell:string; part:number; hash:string; bytes:number; bounds:number[]};
-type Packed = {root:string; index:Uint8Array; blobs:Map<string,Uint8Array>};
+type Page = {cell:string; part:number; hash:string; bytes:number; bounds:[number,number,number,number]};
+type Packed = {pages:Page[]; root:string; index:Uint8Array; blobs:Map<string,Uint8Array>};
 
 // Store a stroke once by its first point. Return conservative dependencies
 // for all crossed 32 m regions, including normal halos. A crossing must
 // never be split into different gestures. Replay by original ID.
-export async function packEdits(edits:readonly Stroke[]):Promise<Packed> {
+export function cellOf(x:number,z:number,cellMm:number,offset:number){
+  const index=(v:number)=>Math.floor(((offset && v===offset?v-1:v)+offset)/cellMm);
+  return index(x)+","+index(z);
+}
+export async function packEdits(edits:readonly Stroke[], cellMm=32000, offset=0):Promise<Packed> {
   const buckets=new Map<string,Stroke[]>();
   let previous=0;
   for (const e of edits) {
     if (e.id<=previous) throw Error("unordered edits");
     previous=e.id;
     const [x,,z]=e.pointsMm[0];
-    const cell=Math.floor(x/32000)+","+Math.floor(z/32000);
+    const cell=cellOf(x,z,cellMm,offset);
     if (!buckets.has(cell)) buckets.set(cell,[]);
     buckets.get(cell)!.push(e);
   }
   const pages:Page[]=[], blobs=new Map<string,Uint8Array>();
   for(const cell of [...buckets.keys()].sort()) {
     let part=0, batch:string[]=[], length=2;
-    let bounds=[Infinity,Infinity,-Infinity,-Infinity];
+    let bounds:Page["bounds"]=[Infinity,Infinity,-Infinity,-Infinity];
     async function flush() {
       if (!batch.length) return;
       if (pages.length>=maxPages) throw Error("too many pages");
@@ -50,7 +54,7 @@ export async function packEdits(edits:readonly Stroke[]):Promise<Packed> {
   }
   const index=text.encode(canonical(pages));
   if (index.length>maxIndex) throw Error("index too large");
-  return {root:await sha256Hex(index),index,blobs};
+  return {root:await sha256Hex(index),index,blobs,pages};
 }
 
 export async function affectedCells(root:string,index:Uint8Array,x:number,z:number) {

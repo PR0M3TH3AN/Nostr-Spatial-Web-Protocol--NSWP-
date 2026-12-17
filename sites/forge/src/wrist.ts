@@ -21,7 +21,6 @@ const pages: Page[] = [
   {panel:"studio",key:"part",label:"Move & resize",rows:/^fg-studio-(adjust-|grid|yaw-snap)/},
   {panel:"terrain",key:"materials",label:"Materials",rows:/^fg-mat-/},
   {panel:"nature",key:"waves",label:"Waves & riverbeds",rows:/^fg-wave-/},
-  {panel:"lighting",key:"clouds",label:"Sky & clouds",rows:/^fg-day-/},
   { panel: "build", key: "guides", label: "Grid & alignment", rows: /^fg-(free|guides|align|snap)$/ },
   { panel: "build", key: "brush", label: "New brush settings", rows: /^fg-(preset|height|width|finish|surface)$/ },
   { panel: "build", key: "position", label: "Move & resize", rows: /^fg-(build[xyz]-|angle|size-[wdh]$)/ },
@@ -38,7 +37,7 @@ const pages: Page[] = [
     rows: /^fg-(size-nature|land-(forest|grow|shrink|clear))/,
   },
   { panel: "nature", key: "paint", label: "Paint textures", rows: /^fg-(road-.+|land-(road|unroad|grass|soil|rock|sand|mineral|restore)|softness|accent)$/ },
-  { panel: "lighting", key: "sky", label: "Sky & daylight", rows: /^fg-(sky|scene|sun|fill|azimuth|elevation)$/ },
+  { panel: "lighting", key: "sky", label: "Sky & lighting", rows: /^fg-(day-|sky$)/ },
   { panel: "lighting", key: "skybox", label: "3D skybox", rows: /^fg-sky-/ },
   { panel: "lighting", key: "lamp", label: "Move light", rows: /^fg-lighting[xyz]-/ },
   { panel: "entities", key: "volume", label: "Move & resize volume", rows: /^fg-zone-([xzwhdy]|yaw)$/ },
@@ -118,7 +117,7 @@ export class Wrist {
       this.open();
       if (name === "Team" || name === "HUD" || name === "Comments" || name === "Studio" || name === "Kits")
         return invoke("fg-tab-" + name.toLowerCase());
-      if (name === "Sky") return category("lighting","clouds");
+      if (name === "Sky") return category("lighting","sky");
       if (name === "Water" || name === "Paint") return category("nature",name.toLowerCase());
       if (name === "Materials") return category("terrain","materials");
       if (name === "Surfaces") {
@@ -212,9 +211,9 @@ export class Wrist {
     this.resetScroll = resetScroll;
     const f = this.f;
     return [
-      ...pages.filter(p => ["water","paint","materials","surface","clouds"].includes(p.key)).map((p): UiAction => ({
+      ...pages.filter(p => ["water","paint","materials","surface","sky"].includes(p.key)).map((p): UiAction => ({
         id: "fg-quick-" + p.key, section: "forge",
-        label: p.key === "surface" ? "Surfaces" : p.key === "clouds" ? "Sky" : p.key === "paint" ? "Paint" : p.key === "water" ? "Water" : "Materials",
+        label: p.key === "surface" ? "Surfaces" : p.key === "sky" ? "Sky" : p.key === "paint" ? "Paint" : p.key === "water" ? "Water" : "Materials",
         hidden: () => !f.inXR || !this.root || f.exploring || !this.members.has(p),
         act: () => {
           f.setMode("off", p.key==="surface" ? "select" : null);
@@ -296,9 +295,8 @@ export class Wrist {
     if (this.page?.key==="surface" && /^(fg-finish|fg-surface|fg-size)$/.test(id)) return true;
     if (this.page?.key==="materials" && page?.key==="ground") return true;
     if (id==="fg-size-nature") return this.page?.key==="forest" || this.direct==="Nature";
-    if (id.startsWith("fg-tune-")) return f.panel==="lighting" ? this.page?.key==="sky" || this.page?.key==="clouds" : !this.page || this.page.key==="brush" || this.page.key==="sculpt";
+    if (id.startsWith("fg-tune-")) return f.panel==="lighting" ? this.page?.key==="sky" : !this.page || this.page.key==="brush" || this.page.key==="sculpt";
     if (this.page?.key==="water" && id.startsWith("fg-wave-")) return true;
-    if (this.page?.key==="clouds" && id==="fg-sky") return true;
     if (this.page?.key==="surface" && id==="fg-build-select") return true;
     if (/^fg-(sculpt-(core|height|noise|scale)|height|width)$/.test(id)) return false;
     if (id === "forge-smaller" || id === "forge-bigger") return !this.page && f.mode !== "off";

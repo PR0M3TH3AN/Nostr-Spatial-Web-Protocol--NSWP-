@@ -268,6 +268,7 @@ export class Blockout {
   plan?:Landscape;
   private roadTexture?:THREE.DataTexture;
   private mask?:THREE.DataTexture;
+  get landscapeMask(){return this.mask;}
   private setRoads(data?:Uint8Array){
     if(!data){
       this.roadTexture?.dispose();
@@ -387,7 +388,19 @@ export class Blockout {
   private visiblePlants:Plant[]=[];
   private roadVersion=-1;
   private readonly plantHeights=new Map<number,number>();
-  refreshPlants(terrainChanged=false,layoutOnly=false,keys?:string[]){
+  resettlePlants(bounds: readonly number[][]) {
+    const touches=(x:number,z:number,r=2000)=>bounds.some(([a,b,c,d])=>x>=a-r&&x<=c+r&&z>=b-r&&z<=d+r);
+    if(!this.state.plants?.some(p=>touches(p.x,p.z)) &&
+       !this.state.marks?.some(m=>m.kind==="forest"))return;
+    // Exact terrain probes are cached by position. Keep probes in unaffected
+    // cells, including the roots of trees just outside the changed footprint.
+    for(const key of this.plantHeights.keys()){
+      const x=Math.round(key/524288);
+      if(touches(x,key-x*524288))this.plantHeights.delete(key);
+    }
+    this.refreshPlants(false,false,[],true);
+  }
+  refreshPlants(terrainChanged=false,layoutOnly=false,keys?:string[],resettle=false){
     const detailsOnly=layoutOnly && !this.plantingDirty && !terrainChanged && !this.waterDirty;
     if(detailsOnly && !this.detailsDirty)return;
     this.plantingDirty=false;
@@ -413,7 +426,7 @@ export class Blockout {
     };
     if(detailsOnly)return refreshDetails();
     const manual=this.draftPlants??this.state.plants??[];
-    const plants=this.plan?.compile(this.land??this.state,manual,p=>{
+    const allow=(p:Plant)=>{
       if(this.plan!.level(p.x,p.z)>=24000)return false;
       const y=sample(p.x,p.z),h=plantHeight(p,this.state.paint?.garden);
       if(!Number.isFinite(y)||y<this.plan!.level(p.x,p.z)-30||y/1000+h>24)return false;
@@ -426,7 +439,11 @@ export class Blockout {
         }
       }
       return this.clear(p.x/1000,y/1000,p.z/1000,h);
-    },sample)??manual;
+    };
+    const land=this.land??this.state;
+    const plants=!this.plan ? manual : resettle
+      ? this.plan.resettle(land,manual,this.visiblePlants,allow,sample)
+      : this.plan.compile(land,manual,allow,sample);
     this.visiblePlants=plants;
     const shade=this.cladding.shade;
     shade.clear(this.halfExtent/500);
@@ -443,7 +460,7 @@ export class Blockout {
     this.bindLandscape();
     if(this.waterDirty)this.water.rebuild(this.plan,this.state.paint?.water??"Lagoon");
     if(this.waterDirty || terrainChanged || this.detailsDirty)refreshDetails();
-    if(this.bed)this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,this.waterDirty?undefined:terrainChanged?keys:[]);
+    if(!resettle && this.bed)this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,this.waterDirty?undefined:terrainChanged?keys:[]);
     this.waterDirty=false;
     this.planting.apply(plants,sample,this.state.paint??original,(x,y,z,h)=>this.clear(x,y,z,h));
   }
@@ -606,7 +623,7 @@ export class Blockout {
     this.boxes.count = this.lamps.count = 0;
     model.add(this.boxes, this.lamps, this.outline, this.fill, this.sun, this.sun.target);
     for(const m of [this.boxes,this.roofs.cap,this.roofs.peak,this.sketches.mesh])m.castShadow=m.receiveShadow=true;
-    this.atmosphere=new Atmosphere(scene,model,this.sun,this.fill);
+    this.atmosphere=new Atmosphere(scene,model,this.sun,this.fill,this.water.ambient);
     this.water.reflectSky(this.atmosphere.reflection);
     this.apply(studio());
   }
@@ -671,7 +688,7 @@ export class Blockout {
       this.ground.color.setHex(palette[s.surface]);
       this.wornGrid.color.copy(this.ground.color);
     }
-    this.scene.background = new THREE.Color(s.sky);
+    this.scene.background = s.atmosphere ? this.water.sky : new THREE.Color(s.sky);
     const key=JSON.stringify([s.blocks,s.joints,palette.gray,palette.orange]);
     const changed=this.structureKey!==key;
     if(changed) {

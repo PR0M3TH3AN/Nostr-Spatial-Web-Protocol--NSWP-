@@ -774,7 +774,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       b.lightHeight = cycle([500, 1000, 1500, 2000, 2500, 3000, 4000], b.lightHeight);
     },
   });
-  add({ id: "fg-scene", kind: "line", icon: "look", label: "Sky and global light", act() {} });
   add({id:"fg-sky", kind:"field", hidden:()=>!!b.state.atmosphere,
     label:()=>"Sky · "+hex(b.state.sky), act(value){
       if(!value || !/^#[0-9a-f]{6}$/i.test(value)) return f.refuse("Use a colour such as #637184.");
@@ -782,7 +781,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     }});
   for(const [key,name,max] of [
     ["fill","Ambient",400],["sun","Sun",600],["azimuth","Sun direction",359],["elevation","Sun altitude",90]
-  ] as const) environment.slider("fg-tune-"+key,name,()=>key==="elevation"&&!!b.state.atmosphere,
+  ] as const) environment.slider("fg-tune-"+key,name,()=>!!b.state.atmosphere,
     ()=>b.state[key], n=>change(s=>{s[key]=n;}), max,0,
     n=>key==="fill"||key==="sun"?n+"%":n+"°");
 

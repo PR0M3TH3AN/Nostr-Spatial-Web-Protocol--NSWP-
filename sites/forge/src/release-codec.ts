@@ -1,34 +1,44 @@
 import { hintProblem, isHex64 } from "@nswp/core";
-import { fileOf, MAX_BYTES, metadata, transform, verify, type Document, type Revision } from "./library.js";
-import { sha256Hex } from "./voxel/canonical.js";
+import { checked, fileOf, MAX_BYTES, metadata, transform, verify, type Document, type Revision } from "./library.js";
+import { cellOf, packEdits } from "./page-study.js";
+import { newRecipe, normalize, type Recipe, type Stroke } from "./voxel/recipe.js";
+import { strokeBox } from "./voxel/field.js";
+import { sha256Hex, canonical } from "./voxel/canonical.js";
 
 export const RELEASE = "forge-release/1";
 export const MANIFEST_BYTES = 4096;
-type Part = { slot: "terrain" | "studio"; hash: string; bytes: number; decoded: number };
+export const TILED = "forge-release/2";
+export type Bounds = [number,number,number,number];
+export type Region = {cell:string; part:number; bounds:Bounds; count:number};
+type Part = { slot: "terrain" | "studio" | "base" | "tile"; region?:Region; hash: string; bytes: number; decoded: number };
 export type Pin = Part & { url: string };
-export type Release = { format: typeof RELEASE; info: Revision; parts: Pin[] };
+export type Release = { format: typeof RELEASE | typeof TILED; info: Revision; parts: Pin[] };
 export type Pending = Part & { body: Uint8Array };
 const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
 export const decode = (bytes: Uint8Array) => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 
-// Only two known, non-recursive parts. Neither a URL nor a file name supplies a parser.
+// Flat signed index. No recursive manifests or parser selection via URL.
 export function readRelease(input: unknown): Release {
   const r = input as Release;
+  const tiled = r?.format === TILED;
   if (
-    r?.format !== RELEASE ||
-    encode(r).length > MANIFEST_BYTES ||
+    (!tiled && r?.format !== RELEASE) ||
+    encode(r).length > (tiled ? 32768 : MANIFEST_BYTES) ||
     !Array.isArray(r.parts) ||
     !r.parts.length ||
-    r.parts.length > 2
+    (tiled ? r.parts.length < 2 || r.parts.length > 33 : r.parts.length > 2)
   )
     throw Error("Unsupported game release.");
   const info = metadata(r.info);
   if (info.event || info.address || info.name !== r.info.name) throw Error("Invalid public release.");
   let packed = 0,
     decoded = 0;
+  let count=0;
+  const seen=new Set<string>(), next=new Map<string,number>();
   const parts = r.parts.map((p, i) => {
     if (
-      p?.slot !== (i ? "studio" : "terrain") ||
+      p?.slot !== (tiled ? (i ? "tile":"base") : (i ? "studio" : "terrain")) ||
+      seen.has(p.hash) ||
       !isHex64(p.hash) ||
       !Number.isSafeInteger(p.bytes) ||
       p.bytes < 1 ||
@@ -42,14 +52,45 @@ export function readRelease(input: unknown): Release {
     )
       throw Error("Invalid Forge file reference.");
     const { slot, hash, bytes, decoded: size, url } = p;
+    seen.add(hash);
+    if(slot==="tile"){
+      const g=p.region;
+      if(!g || typeof g.cell!=="string" || !/^[0-4],[0-4]$/.test(g.cell) ||
+        g.part!==(next.get(g.cell)??0) || p.decoded>256*1024 ||
+        !Number.isSafeInteger(g.count) || g.count<1 || (count+=g.count)>info.count ||
+        !Array.isArray(g.bounds) || g.bounds.length!==4 ||
+        !g.bounds.every(v=>Number.isSafeInteger(v)&&Math.abs(v)<=1161000) ||
+        g.bounds[0]>g.bounds[2] || g.bounds[1]>g.bounds[3])throw Error("Invalid terrain tile.");
+      next.set(g.cell,g.part+1);
+      return {slot,hash,bytes,decoded:size,url,region:{cell:g.cell,part:g.part,bounds:g.bounds,count:g.count}};
+    }
+    if(p.region!==undefined)throw Error("Unexpected tile bounds.");
     return { slot, hash, bytes, decoded: size, url };
   });
-  return { format: RELEASE, info, parts };
+  if(tiled && count!==info.count)throw Error("Incomplete tile index.");
+  return { format:r.format, info, parts };
 }
 
-export async function split(doc: Document): Promise<Pending[]> {
+// Five 64 m columns per side, centred on the same origin as the 320 m editor.
+// Points exactly at the positive world limit belong to the last column.
+const width=64000, offset=160000;
+export async function split(doc: Document, tiled=false): Promise<Pending[]> {
   const { recipe } = await verify(doc.info, doc.recipe);
   fileOf({ info: doc.info, recipe });
+  if(tiled && recipe.boundsMm[3]===offset && recipe.edits.length) {
+    const grid=await packEdits(recipe.edits,width,offset);
+    const pending:Pending[]=[];
+    async function add(slot:"base"|"tile",raw:Uint8Array,region?:Region) {
+      const body=await transform(raw,true);
+      pending.push({slot,hash:await sha256Hex(body),bytes:body.length,decoded:raw.length,body,...(region?{region}:{})});
+    }
+    await add("base",encode({...recipe,edits:[]}));
+    for(const {hash,cell,bounds,part} of grid.pages){
+      const raw=grid.blobs.get(hash)!;
+      await add("tile",raw,{cell,bounds,part,count:decode(raw).length});
+    }
+    return pending;
+  }
   const { studio, ...terrain } = recipe;
   const parts: Pending[] = [];
   for (const slot of ["terrain", "studio"] as const) {
@@ -61,17 +102,57 @@ export async function split(doc: Document): Promise<Pending[]> {
   return parts;
 }
 
+export async function unpackPart(p:Pin,body:Uint8Array) {
+  if (body.length !== p.bytes || (await sha256Hex(body)) !== p.hash)
+    throw Error("Game file does not match its hash.");
+  const raw = await transform(body, false, p.decoded);
+  if (raw.length !== p.decoded) throw Error("Game file size mismatch.");
+  return decode(raw);
+}
+
+export function tileEdits(base:Recipe,region:Region,input:unknown):Stroke[] {
+  if(!Array.isArray(input)||input.length!==region.count)throw Error("Wrong tile edit count.");
+  const {edits}=normalize({seed:base.seed,boundsMm:base.boundsMm,edits:input});
+  const bounds=[Infinity,Infinity,-Infinity,-Infinity];
+  for(const s of edits){
+    const [x,,z]=s.pointsMm[0];
+    if(cellOf(x,z,width,offset)!==region.cell)throw Error("Wrong terrain tile owner.");
+    const b=strokeBox(s);
+    bounds[0]=Math.min(bounds[0],b[0]); bounds[1]=Math.min(bounds[1],b[2]);
+    bounds[2]=Math.max(bounds[2],b[3]); bounds[3]=Math.max(bounds[3],b[5]);
+  }
+  if(edits.length!==region.count||canonical(bounds)!==canonical(region.bounds))
+    throw Error("Wrong terrain tile bounds.");
+  return edits;
+}
+
+export function tileBase(info:Revision,value:unknown) {
+  const base=checked(value);
+  if(base.seed!==info.seed||base.boundsMm[3]!==offset||base.edits.length) throw Error("Invalid tile base.");
+  return base;
+}
+
+export async function decodeTiles(seed:number,parts:Pin[],bodies:Uint8Array[]){
+  const base=newRecipe(seed,320);
+  const pages:Stroke[][]=[];
+  for(const [i,p] of parts.entries())
+    pages.push(tileEdits(base,p.region!,await unpackPart(p,bodies[i])));
+  return pages;
+}
+
 export async function assemble(release: Release, bodies: Uint8Array[]): Promise<Document> {
   const { info, parts } = readRelease(release);
   if (parts.length !== bodies.length) throw Error("Missing game data.");
-  const values = [];
+  const values:unknown[] = [];
   for (const [i, p] of parts.entries()) {
-    const body = bodies[i];
-    if (body.length !== p.bytes || (await sha256Hex(body)) !== p.hash)
-      throw Error("Game file does not match its hash.");
-    const raw = await transform(body, false, p.decoded);
-    if (raw.length !== p.decoded) throw Error("Game file size mismatch.");
-    values.push(decode(raw));
+    values.push(await unpackPart(p,bodies[i]));
+  }
+  if(parts[0].slot==="base"){
+    const base=tileBase(info,values[0]);
+    const edits=parts.slice(1).flatMap((p,i)=>tileEdits(base,p.region!,values[i+1])).sort((a,b)=>a.id-b.id);
+    const doc=await verify(info,{...base,edits});
+    fileOf(doc);
+    return doc;
   }
   const [terrain, studio] = values;
   if (!terrain || typeof terrain !== "object" || Array.isArray(terrain) || "studio" in terrain)

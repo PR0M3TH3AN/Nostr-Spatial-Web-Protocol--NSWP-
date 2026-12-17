@@ -194,10 +194,10 @@ void startWorld({
     const slug = entry?.startsWith("edit-") ? entry.slice(5) : new URLSearchParams(location.search).get("edit");
     const editing = !visiting && slug ? doorAt("/" + slug) : undefined;
     const source = level ?? editing;
-    const load = highlands
+    const load:Promise<import("./opening.js").Opening & {stream?:import("./blossom-tiles.js").BlossomTiles}> = highlands
       ? import("./highlands.js").then(m=>({recipe:m.highlands(),from:"recipe" as const,refused:undefined}))
       : source
-      ? readLevel(source).then(({ recipe }) => ({ recipe, from: "recipe" as const, refused: undefined }))
+      ? readLevel(source,visiting).then(({ recipe,stream }) => ({ recipe,stream, from: "recipe" as const, refused: undefined }))
       : opening(new URL(location.href));
     let loading = true;
     let tabletop = false;
@@ -205,6 +205,7 @@ void startWorld({
       .then(async (o) => {
         forge = new Forge(kit, o.recipe, hands);
         forge.published = visiting;
+        forge.stream=o.stream;
         kit.controls.add(...deviceInputRows(forge,visiting,()=>kit.controls.add()));
         const trees = forge.blockout.planting;
         const preference = "forge.lowPolyTrees";
@@ -301,6 +302,7 @@ void startWorld({
           visual:forge.blockout.wind.vector.value.z, clock:forge.blockout.wind.clock.value } : null,
         visibility: () => forge?.visibility.stats,
         adaptive: () => forge?.adaptiveReading(),
+        sky: () => forge?.blockout.atmosphere.reading(),
         performance: () => {
           const sample = kit.monitor?.reading;
           return sample ? { ...sample, ...sample.detail } : null;
@@ -345,7 +347,7 @@ void startWorld({
         forge.updateEffects(dt);
         forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky);
         const b=forge.blockout;
-        if (!level && forge.view.active && b.state.surface === "gray" && b.state.sky === 0x637184) {
+        if (!level && forge.view.active && !b.state.atmosphere && b.state.surface === "gray" && b.state.sky === 0x637184) {
           const sky = kit.scene.background;
           if (sky instanceof THREE.Color && sky !== backdrop) {
             originalSky = sky;
@@ -357,9 +359,10 @@ void startWorld({
         }
         const climate=b.state.climate;
         const active=climate&&(!climate.channel||forge.displays.signals.active(climate.channel));
-        b.weather.update(kit,dt,active?climate:undefined,b,forge.view.active||b.water.submerged,forge.groundOffset);
-        b.atmosphere.update(dt,kit.controls.theme.motion,forge.view.active,b.water.submerged,b.weather.fog,b.weather.tint);
         b.wind.update(kit,dt,b.planting,forge.view.active,b.water.submerged,b.state.sounds);
+        b.weather.update(kit,dt,active?climate:undefined,b,forge.view.active||b.water.submerged,forge.groundOffset);
+        b.atmosphere.update(dt,kit.controls.theme.motion,forge.view.active,b.water.submerged,
+          b.weather.fog,b.weather.tint,!!active,b.wind.vector.value);
         // The room can be ready while the arrival doors still cover the view.
         // Start the expedition, its wrist HUD and Mira together once inside.
         if (!level || !kit.crossingActive?.()) updateHud?.(dt);

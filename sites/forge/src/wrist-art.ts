@@ -15,7 +15,7 @@ const icons: Record<string, string> = {
   "fg-day-weather-Ash": "M2 19l6-8h6l7 8H2zM9 8L7 5m6 2 1-4m3 5 4-3",
   "fg-day-weather-Dust": "M1 12q6-10 12 0t10 0M3 18q5-5 8 0M4 5h3m8 0h2",
   "fg-quick-water": tools.Water, "fg-quick-paint": tools.Paint, "fg-quick-materials": tools.Materials,
-  "fg-quick-clouds": tools.Sky, "fg-quick-surface":tools.Surfaces,
+  "fg-quick-sky": tools.Sky, "fg-quick-surface":tools.Surfaces,
   "fg-tab-build": tools.Inside, "fg-tab-terrain": tools.Raise,
   "fg-tab-nature": tools.Nature, "fg-tab-lighting": tools.Light,
   "fg-tab-entities": tools.Entities, "fg-tab-hud": tools.HUD,
@@ -30,7 +30,6 @@ const icons: Record<string, string> = {
   "fg-wrist-forest": forest, "fg-wrist-paint": "M4 14l11-11a4 4 0 0 1 6 5L11 18C10 22 6 22 2 21Q5 19 4 14zM5 14l6 4",
   "fg-wind": "M2 8h10a3 3 0 1 0-3-3M2 12h17a3 3 0 1 0-3-3M4 16h10a3 3 0 1 1-3 3",
   "fg-wrist-waves":"M2 7q3-4 7 0t7 0t6 0M2 13q3-4 7 0t7 0t6 0M2 19q3-4 7 0t7 0t6 0",
-  "fg-wrist-clouds":"M6 19a4 4 0 0 1 0-8 6 6 0 0 1 12 0 4 4 0 0 1 0 8z",
   "fg-wrist-materials":"M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M6 5l13 13M4 9l11 11M9 3l12 12",
   "fg-wrist-sky": "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2",
   "fg-wrist-skybox": "M2 19L9 6l4 7 3-5 6 11zM6 12l3 2 3-2M13 13l2 3",
@@ -52,9 +51,9 @@ const icons: Record<string, string> = {
   "fg-land-soil": "M2 7l10-3 10 3v10l-10 3-10-3zM2 7l10 3 10-3M2 12l10 3 10-3m-10-2v10",
 };
 const names: Record<string, string> = {
-  "fg-wrist-clouds":"Clouds","fg-wrist-waves":"Waves","fg-wrist-materials":"Materials",
+  "fg-wrist-waves":"Waves","fg-wrist-materials":"Materials",
   "fg-wrist-plants": "Plants", "fg-wrist-ground": "Ground", "fg-wrist-water": "Water", "fg-wrist-paint": "Textures",
-  "fg-wrist-forest": "Forest", "fg-wrist-sky": "Daylight", "fg-wrist-skybox": "Skybox", "fg-smooth": "Smooth",
+  "fg-wrist-forest": "Forest", "fg-wrist-sky": "Sky", "fg-wrist-skybox": "Skybox", "fg-smooth": "Smooth",
   "fg-land-river": "River", "fg-land-pond": "Pond", "fg-zones": "Volumes", "fg-sign": "Signs",
   "fg-land-forest": "Forest", "fg-land-shrink": "Shrink", "fg-land-grow": "Grow", "fg-land-clear": "Clear",
   "fg-land-restore": "Erase", "fg-plant-erase": "Erase",
@@ -80,7 +79,7 @@ function stamp(path: string) {
 }
 
 export function priority(id: string) {
-  if (id==="fg-water-depth" || id==="fg-size-terrain" || id==="fg-size-nature" || id.startsWith("fg-range-")||id.startsWith("fg-tune-")||id==="fg-day-toggle"||id==="fg-day-time"||id==="fg-day-clouds"||id==="fg-day-scale"||id.endsWith("-range")) return 2;
+  if (id==="fg-water-depth" || id==="fg-size-terrain" || id==="fg-size-nature" || id.startsWith("fg-range-")||id.startsWith("fg-tune-")||id.startsWith("fg-day-")||id.endsWith("-range")) return 2;
   if (id === "fg-wrist-back" || id === "fg-wrist-home") return 0;
   if (id === "forge-reference" || id === "forge-fit") return 0;
   if (id.startsWith("fg-tab-") || id.startsWith("fg-quick-")) return 1;

@@ -105,7 +105,6 @@ export class Landscape extends WaterPlan {
   // Manual placements have first claim on the world budget. Generate the
   // canopy before the understory so shade can select ferns instead of grass.
   compile(s: Studio, manual: Plant[], allow: (p: Plant) => boolean, ground?:(x:number,z:number)=>number) {
-    const pads=padsFor(s.blocks);
     this.waterField(s);
     this.resetPaint(s.marks);
     this.depths.fill(0);
@@ -132,6 +131,16 @@ export class Landscape extends WaterPlan {
       )
         this.rgba[i * 4 + 3] = 1;
     }
+    return this.scatter(s,manual,allow,ground);
+  }
+  // Reuse the compiled forest density, paths, paint and water when only
+  // the ground changed. Clear just the previous litter footprint.
+  resettle(s: Studio, manual: Plant[], previous: Plant[], allow: (p: Plant) => boolean, ground: (x:number,z:number)=>number) {
+    for(const p of previous)if(!small(p))this.litter(p,true);
+    return this.scatter(s,manual,allow,ground);
+  }
+  private scatter(s: Studio, manual: Plant[], allow: (p: Plant) => boolean, ground?:(x:number,z:number)=>number) {
+    const pads=padsFor(s.blocks);
     const plants: Plant[] = [],
       trees: Plant[] = [];
     // Spacing and shade only use distances up to 2.35 m times the
@@ -230,19 +239,20 @@ export class Landscape extends WaterPlan {
       }
     }
     // Needles and broadleaf mulch follow surviving crowns, including lone trees.
-    for (const p of trees) {
+    for (const p of trees)this.litter(p,false);
+    return plants;
+  }
+  private litter(p:Plant,clear:boolean){
       const x = (p.x + this.half) / CELL - 0.5,
         z = (p.z + this.half) / CELL - 0.5,
         r = (p.scale ?? 100) * 0.083;
       for (let j = Math.max(0, Math.floor(z - r)); j <= Math.min(this.side - 1, z + r); j++)
         for (let i = Math.max(0, Math.floor(x - r)); i <= Math.min(this.side - 1, x + r); i++) {
           const q = (i + j * this.side) * 4 + 2;
-          this.rgba[q] = Math.max(
+          this.rgba[q] = clear ? 0 : Math.max(
             this.rgba[q],
             Math.round((p.kind === "oak" ? 178 : 255) * clamp(1 - ((i - x) ** 2 + (j - z) ** 2) / (r * r))),
           );
         }
-    }
-    return plants;
   }
 }

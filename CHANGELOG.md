@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge.** Public 320 m landscapes can stream signed Blossom terrain tiles during play and load a complete verified copy for editing. Sky & Lighting unifies the editor and wrist controls for daylight, clouds, weather and wind. Precipitation draws after water and fades at the waterline.
+
 - **Forge editor.** New 320 m worlds stream terrain detail around the player or brush. Local save cards show the landscape. The editor previews sky and fog, expands the fire budget and opens the wrist palette with a guide ray, hand drag and compact keyboard.
 
 - **Forge terrain preview.** Open `/?example=highlands` for Bellwater Pass. A 320 m landscape keeps the village, waterways and sculpted rock at full sampling density while the hills refine around the visitor. Existing editors, saves and published doors keep their original bounds.

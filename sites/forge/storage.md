@@ -8,7 +8,7 @@ On this browser, Forge reads existing local saves and moves new revisions and po
 
 ## Experimental scale tests
 
-The [large-world study](../../docs/plans/forge-implementation.md#large-worlds-on-quest-3s) has a local, in-memory experiment for splitting stroke history by location and reusing identical bytes. Its page index is internal test data. The editor, private saves, public posts, door loader and Blossom publisher still use the formats and checks below.
+The [large-world study](../../docs/plans/forge-implementation.md#large-worlds-on-quest-3s) has a local, in-memory experiment for splitting stroke history by location and reusing identical bytes. The public version below uses 64 m cells and a separate, signed release index. Local recovery and private saves still hold complete revisions.
 
 ### Roadmap for tiled worlds
 
@@ -17,7 +17,7 @@ The [large-world study](../../docs/plans/forge-implementation.md#large-worlds-on
 - [x] Stream terrain detail around the brush or player from the verified recipe. Retain the previous patches during a swap and use a dead band at boundaries. Keep exact cave geometry and independent tree collisions.
 - [ ] Prefetch along the route and page distant vegetation and collision data. The experimental 320 m editor still holds the full recipe and landscape masks in memory.
 - [ ] Resolve neighbouring samples at tile edges so brush strokes, rivers, roads and roots cross seams consistently. Rebuild only affected chunks.
-- [ ] Sign a small Nostr revision pointing to a versioned index. Store spatial pages as hash-addressed Blossom blobs. Reuse unchanged pages across revisions and verify newly fetched bytes before use. Keep the previous verified revision available on failure.
+- [x] Sign a small Nostr revision containing a versioned index. Store spatial pages as hash-addressed Blossom blobs. Reuse unchanged pages across revisions and verify newly fetched bytes before use. Keep the previous verified revision available on failure.
 - [ ] Test edits across tile boundaries, offline recovery, corrupt or missing pages, memory pressure and sustained frame times on Quest 3S before expanding the default grid.
 
 A storage page can cover multiple render chunks. File size, working memory and per-frame rendering need separate budgets. The editor should handle page boundaries automatically.
@@ -32,7 +32,7 @@ A storage page can cover multiple render chunks. File size, working memory and p
 
 ## Versioned public game files
 
-Forge uses the same ordinary signed kind 1 event, origin, #forge, project identifier, root and optional door policy for both encodings. The existing ordered `forge-v1` tags carry a gzip-compressed, Base64-encoded Forge document. The decompressed JSON discriminator selects the reader. Old `forge-terrain/1` documents remain self-contained. The new `forge-release/1` document is a Forge application index. It introduces no NSWP message, signing permission or new event kind. Older readers will refuse it.
+Forge uses the same ordinary signed kind 1 event, origin, #forge, project identifier, root and optional door policy for all three encodings. The existing ordered `forge-v1` tags carry a gzip-compressed, Base64-encoded Forge document. The decompressed JSON discriminator selects the reader. Old `forge-terrain/1` documents remain self-contained. The `forge-release/1` document is a Forge application index. It introduces no NSWP message, signing permission or new event kind. Older readers will refuse it.
 
 | Index field | Meaning |
 | --- | --- |
@@ -45,7 +45,16 @@ Forge uses the same ordinary signed kind 1 event, origin, #forge, project identi
 
 Signatures pin the compressed files. The recipe hash separately verifies the meaning after assembly. Changing the journal leaves the terrain part reusable. The compact index fits 4,096 bytes. Aggregate compressed and decoded budgets are each 1 MiB and the reconstructed editable file must also fit 1 MiB. Keep the normal generator, sculpt work and entity limits. There are no recursive dependencies. Both parts are required before opening. Streaming chapters and independent dialogue packs are future stages of the [implementation plan](../../docs/plans/forge-implementation.md#woodland-dive--from-a-published-world-to-a-voiced-game).
 
-**Publishing.** My Worlds offers Blossom for a small world and automatically prepares the file review when the inline budget is exceeded. Preparation is local. Each public file needs a press. The BitLogin signer handles consent and storage. A public file remains public if the post is canceled. Private results and missing or mismatched bytes cannot advance. If a VR file confirmation omits the URL, try only the author's signed file hosts by digest. Absence of a verifiable public copy stops publication. The current visit remembers up to 32 confirmed locations per account and checks a matching file before offering another upload. Account changes clear them. The final press checks dependencies again, verifies the signed post and checks relay readback. Retain these files for as long as their releases should open. Redundant copies are not guaranteed.
+### Streaming public terrain
+
+For a 320 m world with sculpting, choose **Use streaming Blossom tiles** during public sharing. A release that exceeds the inline limit selects files automatically. **Community → Stream playtest** and reviewed visitor doors can start with just the base, entrance and required nearby ground. Opening an editable copy retrieves every remaining part and verifies the complete recipe root before enabling edits, saves, export or co-op. Crossing a cell edge takes one brush gesture and one undo step.
+
+- `forge-release/2` permits a 32 KiB decoded index inside the existing post limit, one `base` containing the generator and Studio with an empty edit list, and 1–32 `tile` files of at most 256 KiB decoded each. The 1 MiB aggregate limits still apply. Older versions of Forge may reject this format.
+- The signed `region` gives the owning cell, zero-based part, count and swept XZ bounds in millimetres. The first point assigns the complete stroke to one of five 64 m cells per axis, starting at −160 m. An endpoint at +160 m belongs to cell 4. Fetch by bounds and replay by ID. A cross-border edit changes only the owning file when it fits. File addresses also depend on the compressed bytes.
+- The loader fetches up to two files concurrently and validates each file against its signed digest, sizes and declared content. Until all files arrive it relies on the publisher's signed extents for absent edits. It requests terrain within 48 m of the focus and retains it to 64 m. Buildings, paths, rivers, custom specimens and gameplay can keep additional files resident. Ordinary vegetation follows replacement ground. The base and Studio remain resident.
+- The old meshes and collision stay active until a complete replacement is ready. Failed reads retry. Movement into unresolved ground is blocked. Playtest data never replaces the local draft. This does not provide offline play or independently paged private saves.
+
+**Publishing.** My Worlds offers Blossom for a small world and automatically prepares the file review when the inline budget is exceeded. Preparation is local. Each public file needs a press. The BitLogin signer handles consent and storage. A public file remains public if the post is canceled. Private results and missing or mismatched bytes cannot advance. If a VR file confirmation omits the URL, try only the author's signed file hosts by digest. Absence of a verifiable public copy stops publication. The current visit remembers up to 68 confirmed locations per account and checks a matching file before offering another upload. Account changes clear them. The final press checks dependencies again, verifies the signed post and checks relay readback. Retain these files for as long as their releases should open. Redundant copies are not guaranteed.
 
 **Reading.** Search verifies the post and index without requesting game files. The Blossom label means that file availability is checked on open. The kit orders allowed locations according to the visitor's host preference. Fetch without credentials, redirects or a referrer. Reject an excessive stated or streamed length, wrong digest, over-expansion, unsupported recipe or mismatched project and root. A temporary worker handles splitting and assembly on browser builds. The editor waits for a fully checked document before switching. An exact nevent stays pinned. The latest link tries the newest signed update from the same creator and project and falls back to its pinned post on a broken update. A post remains distinct from an approved door.
 

@@ -146,7 +146,7 @@ export class Spray {
   private readonly travel = new T.InstancedBufferAttribute(new Float32Array(3*cap),3);
   private readonly settings = new T.InstancedBufferAttribute(new Float32Array(4*cap),4);
   private readonly mesh: T.Mesh;
-  constructor(group: T.Group, clock: {value:number}, sunlight = new T.Vector4(0,1,0,-1), stream = new T.Vector4(0,0,1,0)) {
+  constructor(group: T.Group, clock: {value:number}, _sunlight?: T.Vector4, stream = new T.Vector4(0,0,1,0), ambient = new T.Color(1,1,1)) {
     const quad = new T.PlaneGeometry(1,1);
     const g = this.geometry;
     g.setIndex(quad.index);
@@ -157,10 +157,10 @@ export class Spray {
     g.instanceCount = 0;
     this.mesh = new T.Mesh(g,new T.ShaderMaterial({
       transparent:true, depthWrite:false,
-      uniforms:{ clockS:clock, stamps:{value:sprayStamps()}, stream:{value:stream}, sunlight:{value:sunlight}, grain:{value:weatherTile()} },
+      uniforms:{ clockS:clock, stamps:{value:sprayStamps()}, stream:{value:stream}, ambientTint:{value:ambient}, grain:{value:weatherTile()} },
       vertexShader:`
         uniform float clockS;
-        uniform vec4 sunlight, stream;
+        uniform vec4 stream; uniform vec3 ambientTint;
         attribute vec3 origin, travel;
         attribute vec4 settings;
         varying vec2 local, billow;
@@ -190,8 +190,7 @@ export class Spray {
           billow = local*.33 + vec2(settings.y,t*.32);
           alpha = mix(.78,.32,mist)*smoothstep(.0,.15,t)*(1.-smoothstep(.58,1.,t));
           alpha *= smoothstep(.04,.36,-eye.z)*(1.-smoothstep(18.,34.,-eye.z));
-          float light = sunlight.w < 0. ? 1. : clamp((sunlight.y+.17)*3.,.12,1.);
-          tint = vec3(.83,.95,1.)*light;
+          tint = vec3(.83,.95,1.)*ambientTint;
           gl_Position = projectionMatrix*eye;
         }`,
       fragmentShader:`

@@ -8,7 +8,11 @@ Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [F
 
 ## Large worlds on Quest 3S
 
-**17 December 2026.** The 320 m editor option and editable Bellwater Pass use local worker streaming with one verified recipe. The player or brush controls detail. New terrain patches replace old patches as a complete batch. The 64 m default remains until measured on Quest 3S. Keep network paging, memory pressure and sustained headset timing open on the [storage checklist](../../sites/forge/storage.md#roadmap-for-tiled-worlds).
+**17 December 2026.** The 320 m editor option and editable Bellwater Pass use local worker streaming with one verified recipe. The player or brush controls detail. New terrain patches replace old patches as a complete batch. The 64 m default remains until measured on Quest 3S. Keep vegetation paging, memory pressure and sustained headset timing open on the [storage checklist](../../sites/forge/storage.md#roadmap-for-tiled-worlds).
+
+**Public terrain streaming.** [Version 2](../../sites/forge/storage.md#streaming-public-terrain) loads spatial files for play and verifies the full revision before editing. Test with `npm run trial -- trials/forge-release.mjs --tiles` using a disposable signer and intercepted file requests. Measure peak memory, plant reattachment, large edits spanning many cells and frame times on Quest before increasing file budgets.
+
+**Sky & Lighting.** The desktop and wrist use a common time, sun path, brightness, cloud, weather, fog and wind panel. The sky follows table rotation. Water reflections, ambient light, fog and the sun respond to the same conditions and Director switches. Flat sky remains available. Use `npm run trial -- trials/forge.mjs --sky --vulkan` for orbit, day and night, undo and stereo snowfall above Split Falls.
 
 Priority for the next eight phases, 17 December 2026. Keep the earlier delivery history below. Start with one continuous authoring space. A rendering chunk is a unit of computation. A storage file is a unit of retrieval. Their boundaries and sizes can differ. Creators draw across both without managing either.
 

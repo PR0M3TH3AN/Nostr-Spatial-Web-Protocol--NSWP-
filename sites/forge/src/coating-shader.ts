@@ -21,7 +21,7 @@ export class CoatingShader {
   private tile = new T.DataTexture(new Uint8Array(256), 16, 16, T.RedFormat);
   private code?: string;
   private active = { value: false };
-  private sky = new T.Color();
+  private sky = { value: new T.Color() };
   constructor() {
     this.tile.wrapS = this.tile.wrapT = T.RepeatWrapping;
     this.tile.magFilter = T.LinearFilter;
@@ -31,7 +31,7 @@ export class CoatingShader {
   }
   apply(p: Finishes, horizon?: T.Color) {
     this.atlas.apply(p);
-    this.sky.copy(horizon ?? new T.Color(0xbbd7ef));
+    this.sky.value = horizon ?? new T.Color(0xbbd7ef);
     this.active.value = false;
     slots.forEach((slot, i) => {
       const f = p.finishes?.[slot];
@@ -77,7 +77,7 @@ export class CoatingShader {
       coatPattern: { value: this.pattern },
       coatTint: { value: this.tint },
       coatFreq: { value: this.freq },
-      coatSky: { value: this.sky },
+      coatSky: this.sky,
     });
     shader.fragmentShader =
       `

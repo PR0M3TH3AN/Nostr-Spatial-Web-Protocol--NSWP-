@@ -1,3 +1,4 @@
+import { BlossomTiles } from "./blossom-tiles.js";
 import {inputRows} from "./input-tools.js";
 import { worldPictures } from "./world-pictures.js";
 import { device } from "./device.js";
@@ -233,22 +234,22 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     });
   }
   // Resolve and verify everything first. Preserve unsaved edits locally before changing scenes.
-  function load(get: () => Promise<{ recipe: Recipe; info?: Entry }>, copy = false, play = false) {
+  function load(get: () => Promise<{ recipe: Recipe; info?: Entry; stream?:BlossomTiles }>, copy = false, play = false) {
     return run("Opening landscape…", async () => {
       const owner = who,
         root = f.root;
       if (!f.ready) throw Error("Finish sculpting first.");
-      const { recipe, info } = await get();
+      const { recipe, info, stream } = await get();
       check(owner);
       if (!f.ready || root !== f.root) throw Error("Landscape changed. Open again when ready.");
-      if ((f.strokes || f.recipe().studio) && root !== active?.root && !rows.some((r) => r.root === root)) {
+      if (!f.stream && (f.strokes || f.recipe().studio) && root !== active?.root && !rows.some((r) => r.root === root)) {
         const draft = snapshot();
         // A guest drawing must not be silently promoted to an account save.
         await new Library(device, f.prefix === "forge:" ? null : owner).put(draft.info, draft.recipe);
         check(owner);
         if(!f.ready||root!==f.root)throw Error("Landscape changed. Open again when ready.");
       }
-      await f.load(recipe, localPrefix(owner), () => owner === account(signer));
+      await f.load(recipe, localPrefix(owner), () => owner === account(signer),stream);
       previewFor(f)?.reset();
       level = undefined;
       reviewAfterLogin = undefined;
@@ -256,14 +257,24 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       reset();
       f.wrist.home();
       f.panel = "terrain";
-      f.explore(false);
       browse.close();
       f.closeWorlds?.();
-      active = info && !copy ? info : undefined;
-      if (info && copy) await keep(snapshot(title(Array.from(info.name).slice(0, 29).join("") + " copy")));
-      else if (info) {
-        await library().put(info, recipe);
-        images.forget(info.root);
+      active = info && !copy && !stream ? info : undefined;
+      if(stream){
+        f.arrivePublished();
+        if(!kit.editingBlocked?.())kit.closeEditor?.();
+        say("Streaming "+info!.name+" · Edit loads a verified local copy.");
+        return;
+      }
+      // Take the complete snapshot before starting the asynchronous view transition.
+      try {
+        if (info && copy) await keep(snapshot(title(Array.from(info.name).slice(0, 29).join("") + " copy")));
+        else if (info) {
+          await library().put(info, recipe);
+          images.forget(info.root);
+        }
+      } finally {
+        f.explore(false);
       }
       check(owner);
       rows = merge(rows, local());
@@ -273,6 +284,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       say(copy ? "Opened a new local copy. Save to sync it." : "Opened " + (active?.name ?? "new landscape"));
     });
   }
+  f.editStream=()=>{
+    const stream=f.stream;
+    if(!stream||busy||f.hydrating)return;
+    f.hydrating=true;
+    say("Checking all tiles before editing…");
+    void load(async()=>({info:stream.index.info,recipe:await stream.editable()}),true)
+      .finally(()=>{f.hydrating=false;});
+  };
   async function retrieve(row: Entry) {
     const cached = await library()
       .get(row)
@@ -326,6 +345,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const mine = who === row.author && (!latest || latest.root === row.root);
       void load(
         async () => {
+          if(play && row.tiles)return BlossomTiles.start(row.tiles);
           const doc = await row.read();
           return mine && latest ? { recipe: doc.recipe, info: latest } : doc;
         },
@@ -743,12 +763,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   async function review(doc: Document, policy?: Policy, forceFiles = false) {
     const owner = who;
     const size = await storageSize(doc, policy);
-    const prepared = forceFiles || !size.message ? await prepareParts(doc) : [];
+    const prepared = forceFiles || !size.message ? await prepareParts(doc,true) : [];
     check(owner);
     if (!signed() || !f.ready || doc.info.root !== f.root) throw Error("Landscape or account changed.");
     parts = prepared;
     pins = [];
-    publishSize = parts.length
+    publishSize = parts[0]?.slot==="base"
+      ? "Public Blossom · Base + "+(parts.length-1)+" terrain tiles. Approve each file. Files stay public even if you cancel."
+      : parts.length
       ? "Public Blossom files · " + parts.reduce((n, p) => n + p.bytes, 0) + " bytes. Uploaded files stay public even if you cancel the post."
       : "About " + size.message + " bytes · " + size.encoded + "/" + POST_CHARS + " encoded characters. Relay limits vary.";
     status = "Review before sharing.";
@@ -774,7 +796,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({
     id: "fg-use-files",
     icon: "bag",
-    label: "Use public Blossom files…",
+    label: () => confirm?.recipe.boundsMm[3]===160000 && confirm.recipe.edits.length ? "Use streaming Blossom tiles…" : "Use public Blossom files…",
     hidden: () => !confirm || !!parts.length,
     act: () => run("Packaging game…", () => review(confirm!, listing, true)),
   });
@@ -851,7 +873,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     tone: "warn",
     label: () => {
       const part = parts[pins.length];
-      return part ? (verified.has(part.hash) ? "Check public " : "Save public ") + part.slot +
+      return part ? (verified.has(part.hash) ? "Check public " : "Save public ") + part.slot + (part.region?" "+part.region.cell:"") +
         " · " + part.bytes + " bytes · " + (pins.length + 1) + "/" + parts.length : "Files verified";
     },
     hidden: () => !confirm || pins.length >= parts.length,
@@ -861,7 +883,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const current = () => confirm === doc && signed() && owner === who && f.ready && doc.info.root === f.root;
       const pin = await savePart(part, signer, current, verified.get(part.hash));
       if (!current()) throw Error("Review the current revision again.");
-      if (verified.size >= 32) verified.delete(verified.keys().next().value!);
+      if (verified.size >= 68) verified.delete(verified.keys().next().value!);
       verified.set(pin.hash, pin);
       pins.push(pin);
       say(pins.length === parts.length ? "Files verified. Review before posting." : "Verified. Continue with the next file.");

@@ -292,7 +292,7 @@ export class Coop {
     const room = this.kit.jukeboxChannel(),
       root = this.f.root;
     if (!room || room !== this.room) return this.show("Join a BitPortal room first.");
-    if (this.live || !root || !this.f.ready || !this.f.view.active)
+    if (this.live || this.f.stream || !root || !this.f.ready || !this.f.view.active)
       return this.show("Enter Overview and finish your current edit.");
     const b = host ? this.boards.get(host) : undefined;
     if (host && (!b || !this.member(host) || ![b.start, b.head].includes(root)))

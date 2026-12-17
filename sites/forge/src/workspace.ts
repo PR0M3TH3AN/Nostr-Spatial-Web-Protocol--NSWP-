@@ -17,9 +17,21 @@ export type Focus = "Water" | "Nature" | "Paint" | "Materials" | "Surfaces" | "S
 export const riverChoice = (id: string) => /^fg-water-(mode|flow)-/.test(id);
 export const riverSetting = (id: string) => /^fg-water-(mode-|flow-|help$|speed$|rocks$|seed$|delete-layer$|update$|scale$|reset$|remove$)/.test(id);
 export const riverGroup = "River & falls";
+export const clockStops = [
+  [0, "#253457"], [.21, "#926485"], [.26, "#ffaf70"], [.37, "#78bbec"],
+  [.63, "#78bbec"], [.74, "#ffaf70"], [.79, "#926485"], [1, "#253457"],
+] as const;
+export const skyGroups = ["Sun & time", "Weather & fog", "Clouds", "Wind", "Sky mode"];
+export function skyGroup(id: string) {
+  if (/^fg-day-(weather-|front-info|amount|fog|sound|signal)/.test(id)) return "Weather & fog";
+  if (/^fg-day-(clouds|scale|stretch|pattern|speed|haze)$/.test(id)) return "Clouds";
+  if (id.startsWith("fg-day-wind-")) return "Wind";
+  if (id === "fg-day-toggle" || !id.startsWith("fg-day-")) return "Sky mode";
+  return "Sun & time";
+}
 export const palettes: Record<Focus, RegExp> = {
   Settings: /^fg-access-/,
-  Sky: /^fg-(day-|tune-|sky$|scene$)/,
+  Sky: /^fg-(day-|tune-(fill|sun|azimuth|elevation)$|sky$)/,
   Water: /^fg-(wave-|water-|sea$|land-(pond|river|drain)$|range-land|width-)/,
   Paint: /^fg-(road-|land-(road|unroad|grass|soil|rock|sand|mineral|restore)$|range-land|width-|accent|softness)/,
   Nature: /^fg-wind/,

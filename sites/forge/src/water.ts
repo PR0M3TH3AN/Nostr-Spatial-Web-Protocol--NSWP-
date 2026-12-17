@@ -199,6 +199,7 @@ export class Water {
   private foam = new T.Vector2();
   private surface = new T.Vector4();
   readonly sky = new T.Color();
+  readonly ambient = new T.Color(1,1,1);
   readonly sunlight = new T.Vector4(0, 1, 0, -1);
   private time = { value: 0 };
   private tint = new T.Color();
@@ -209,6 +210,7 @@ export class Water {
 
   private release?: () => void;
   private plan?: Landscape;
+  get visible(){return this.mesh.visible;}
   waterLevel(x:number,z:number){return this.plan?.level(x,z)??-Infinity;}
   private style?: WaterStyle;
   private mesh = new T.Mesh(
@@ -226,7 +228,8 @@ export class Water {
         surface: { value: this.surface },
         optics:{value:this.optics},shoreMap:{value:null},waterSpan:{value:64},
         zenith:{value:new T.Color()},skyLight:{value:new T.Vector3()},coverage:{value:0},formation:{value:new T.Vector2(0,1)},drift:{value:new T.Vector2()},
-        skyTint: { value: this.sky },
+        skyTint: { value: this.sky }, cloudTint: { value: new T.Color() },
+        ambientTint: { value: this.ambient },
         sunlight: { value: this.sunlight },
         submerged: { value: false },
         clockS: this.time,
@@ -280,7 +283,7 @@ export class Water {
       uniform float waterSpan;
       uniform vec3 optics,zenith,skyLight;
       uniform float coverage;
-      uniform vec3 waterColor, depthColor,skyTint;
+      uniform vec3 waterColor, depthColor,skyTint,cloudTint,ambientTint;
       uniform vec4 basin,stream,surface,sunlight;
       uniform vec2 froth;
       void main(){
@@ -335,7 +338,7 @@ export class Water {
         float path=depth/max(.28,abs(v.y));
         float absorb=1.-exp(-path*mix(3.8,.105,sqrt(optics.x)));
         vec3 sky=skyTint;
-        float spec=0., daylight=1.;
+        float spec=0.;
         if(sunlight.w>=0.){
           float h=max(0.,r.y);
           sky=mix(skyTint,zenith,sqrt(h));
@@ -344,15 +347,14 @@ export class Water {
             q.x=q.x*formation.y+formation.x;
             float cloud=texture2D(grain,q-drift).r;
             float edge=.79-.6*coverage;
-            sky=mix(sky,mix(vec3(.03,.04,.08),vec3(.94,.97,1.),skyLight.x),
+            sky=mix(sky,cloudTint,
               smoothstep(edge-.1,edge+.19,cloud)*smoothstep(.01,.2,h)*.72);
           }
           float sun=max(0.,dot(r,sunlight.xyz));
           spec=pow(sun,mix(220.,12.,surface.y))*surface.z*sunlight.w;
-          daylight=clamp((sunlight.y+.17)*3.,0.,1.);
         }
         float mirror=submerged?0.:(1.-cascade)*min(1.,surface.w*(.27+1.86*rim)*(1.-.42*surface.y));
-        vec3 light=mix(vec3(.06,.09,.18),mix(skyTint,vec3(1.),.76),daylight);
+        vec3 light=ambientTint;
         vec3 c=mix(waterColor,depthColor,absorb)*light*(.83+.22*a.r+.12*b.g);
         c=mix(c,sky,mirror)+skyTint*spec;
         float crest=smoothstep(.72,.94,1.-abs(a.r+b.g-1.)*4.);
@@ -398,7 +400,7 @@ export class Water {
         }
         foam=clamp(foam,0.,1.);
         c=mix(c,vec3(.91,.99,1.)*light,foam);
-        if(submerged)c=mix(c,depthColor,1.-exp(-.11*length(eye)));
+        if(submerged)c=mix(c,depthColor*light,1.-exp(-.11*length(eye)));
         // Blend over the actual opaque scene once, in each eye.
         float alpha=1.-(1.-absorb)*(1.-mirror)*(1.-foam)*(1.-min(.9,spec))*(.65+.3*optics.x);
         float fringe=bank+(a.r-.5)*.11*(1.-bank);
@@ -416,8 +418,8 @@ export class Water {
   constructor(group: T.Group, wind: Wind) {
     this.coast=new Coast(group);
     this.crags=new Crags(group);
-    this.ribbons=new Ribbons(group,this.time,this.sunlight,this.current,this.tint);
-    this.spray=new Spray(group,this.time,this.sunlight,this.current);
+    this.ribbons=new Ribbons(group,this.time,this.sunlight,this.current,this.tint,this.ambient);
+    this.spray=new Spray(group,this.time,this.sunlight,this.current,this.ambient);
     this.mesh.material.uniforms.shoreMap.value=this.coast.texture;
     this.configure({});
     this.mesh.material.uniforms.forgeDrift = wind.drift;
@@ -516,12 +518,13 @@ export class Water {
         kit.scene.fog = this.haze;
       } else {
         kit.scene.fog = this.prior ?? null;
-        kit.scene.background = new T.Color(sky);
+        kit.scene.background = this.sunlight.w < 0 ? new T.Color(sky) : this.sky;
       }
       this.sound(kit, wet);
       kit.note("forge-submerged", wet);
     }
     if (wet) {
+      this.haze.color.copy(this.deep).multiply(this.ambient);
       kit.scene.background = this.haze.color;
       this.haze.density = (this.style === "Marsh" ? 0.19 : 0.105) + Math.min(0.15, Math.max(0, depth) * 0.023);
     }

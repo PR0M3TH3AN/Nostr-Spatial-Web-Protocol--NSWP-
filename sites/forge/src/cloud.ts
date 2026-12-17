@@ -1,7 +1,7 @@
 import { assetId } from "./studio-assets.js";
 import { decodeDraft, type Model } from "./studio-model.js";
 const studioSlot = "forge-studio-lantern-v1";
-import { decode as decodeFile, RELEASE, readRelease, type Pin } from "./release-codec.js";
+import { decode as decodeFile, TILED, RELEASE, readRelease, type Pin } from "./release-codec.js";
 import { openRelease, releaseOf } from "./release.js";
 import { policyTag, type Policy } from "./policy.js";
 import {
@@ -344,15 +344,15 @@ export async function inspectPost(e: NostrEvent) {
     .join("");
   if (!data || data.length > POST_CHARS) throw Error("Unsupported shared world.");
   const raw = decodeFile(await unpack(data));
-  if (raw?.format !== RELEASE && raw?.format !== "forge-terrain/1") throw Error("Unsupported shared world.");
+  if (raw?.format !== RELEASE && raw?.format !== TILED && raw?.format !== "forge-terrain/1") throw Error("Unsupported shared world.");
   const info = metadata(raw.info);
   if ("forge-" + info.world !== getTagValue(e, "d") || info.root !== getTagValue(e, "x")) throw Error("Wrong shared revision.");
-  if (raw.format === RELEASE) {
+  if (raw.format === RELEASE || raw.format === TILED) {
     const release = readRelease(raw);
-    return { info, recipe: undefined, read: () => openRelease(release) };
+    return { info, recipe: undefined, tiles: release.format===TILED?release:undefined, read: () => openRelease(release) };
   }
   const doc = await verify(info, raw.recipe);
-  return { ...doc, read: async () => doc };
+  return { ...doc, tiles:undefined, read: async () => doc };
 }
 export async function openPost(e: NostrEvent) {
   return (await inspectPost(e)).read();
