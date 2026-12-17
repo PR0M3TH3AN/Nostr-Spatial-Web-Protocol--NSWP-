@@ -7,6 +7,7 @@
  *   (`groundOffset`), eased only while they walk, never while they stand and sculpt;
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
+import { PerformanceMonitor } from "./performance.js";
 import {ViewSample,terrainDetail} from "./detail.js";
 import { scaleGuide } from "./scale-guide.js";
 import { Wrist } from "./wrist.js";
@@ -408,7 +409,7 @@ export class Forge {
   }
 
   previewExclusions(): THREE.Object3D[] {
-    return [...(this.bench?.view ? [this.bench.view.root] : []), ...(this.guide ? [this.guide] : []), ...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.pen.mesh ? [this.pen.mesh] : []), this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), ...this.blockout.overlays()];
+    return [...(this.monitor ? [this.monitor.panel] : []), ...(this.bench?.view ? [this.bench.view.root] : []), ...(this.guide ? [this.guide] : []), ...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.pen.mesh ? [this.pen.mesh] : []), this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), ...this.blockout.overlays()];
   }
 
   recipe(): Recipe {
@@ -1595,6 +1596,17 @@ export class Forge {
     this.kit.controls.add();
   }
 
+  monitor?: PerformanceMonitor;
+  toggleMonitor() {
+    if (this.monitor) {
+      this.monitor.dispose();
+      this.monitor = undefined;
+    } else if (this.inXR && !this.published) {
+      const session = this.renderer?.xr.getSession();
+      if (session) this.monitor = new PerformanceMonitor(this.kit.scene, session);
+    }
+  }
+
   private framedXR?: boolean;
   tableReady(xr: boolean) {
     return this.group.visible && this.view.active && this.framedXR === xr;
@@ -1607,10 +1619,17 @@ export class Forge {
     let lastXR = false;
     const after = this.kit.scene.onAfterRender;
     this.kit.scene.onAfterRender = (...args) => {
+      if (this.monitor && args[2] === args[0].xr.getCamera()) {
+        this.monitor.after(args[0], this.terrainStats, this.blockout.planting);
+      }
       after.apply(this.kit.scene, args);
       if(this.pen.enabled) this.pen.capture(args[0]);
     };
     this.kit.scene.onBeforeRender = (renderer, _scene, camera) => {
+      if (this.monitor && !renderer.xr.isPresenting) this.toggleMonitor();
+      if (this.monitor && camera === renderer.xr.getCamera()) {
+        this.monitor.before(camera, !this.kit.crossingActive?.() && !this.kit.editingBlocked?.());
+      }
       this.blockout.atmosphere.before(renderer,this.view.active);
       this.renderer = renderer;
       this.camera = camera;

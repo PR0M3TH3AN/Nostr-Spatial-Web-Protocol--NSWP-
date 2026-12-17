@@ -255,6 +255,7 @@ void startWorld({
       __forge: {
         wind: () => forge ? { ...forge.blockout.wind.target, force:forge.blockout.wind.sample(0,0),
           visual:forge.blockout.wind.vector.value.z, clock:forge.blockout.wind.clock.value } : null,
+        performance: () => forge?.monitor?.reading ?? null,
         terrainDetail: () => forge ? { ...forge.terrainStats } : null,
         terrainDigest: () => forge?.terrainDigest() ?? null,
         recipe: () => (forge ? structuredClone(forge.recipe()) : null),

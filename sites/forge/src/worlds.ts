@@ -366,6 +366,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   c.addSection({ id: "world-settings", label: "World Settings", icon: "look",
     note: () => "Visitor permissions apply in play mode. Save the world to keep changes." });
   c.addSection({ id: "my-worlds", label: "My Worlds", icon: "save", note: () => status });
+  actions.push({
+    id: "fg-performance", section: "world-settings", label: "Performance monitor",
+    hidden: () => !f.inXR || f.playing || !!confirm,
+    on: () => !!f.monitor,
+    act() {
+      f.toggleMonitor();
+      c.add();
+      kit.closeEditor?.();
+    },
+  });
   c.worldMenu({ name: "Forge", icon: "raise", tabs: ["forge", "world-settings", "my-worlds"] });
   actions.push({ id: "fg-status", section: "my-worlds", kind: "line", label: () => status, hidden: () => !busy, act() {} });
   for (const [id, name] of [
