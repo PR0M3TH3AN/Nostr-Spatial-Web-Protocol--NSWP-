@@ -140,3 +140,8 @@ gift-wrapped and encrypted; only his key answers prompts. NSWP-Agents builds it.
   access that tab in the home room?" This entry already says the Agents panel is in the menu BitPortal draws over
   every world, so reaching it only from his room is a fault, not a new feature. BitLogin is reading BitPortal's code
   (read only) to say why; the fix is BitPortal's.
+- **Decided (2026-12-17):** the owner, on making BitBrowser's trusted panel the answer: "yes do that. Bitbrowser
+  should be the client and project that into the world or in its own bitbrowser agents panel. That is where i really
+  wanted bitportal agents to live anyway." So BitBrowser is the Agents client: its own Agents panel, which it can
+  also draw into the world over any page in VR (the world's page cannot press or fake it). BitPortal's room and
+  Cyberspace keep theirs; other browsers keep way 3 until DOM Overlay is tried. Sent to BitBrowser.
