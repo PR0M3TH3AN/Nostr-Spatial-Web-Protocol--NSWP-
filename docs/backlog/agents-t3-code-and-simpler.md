@@ -4,7 +4,7 @@
   simpler to setup and use in bitportal".
 - **Who:** NSWP-Agents (the host on each computer), BitPortal (the Agents panel), BitLogin ("Add this computer").
   The orchestrator orders the work.
-- **State (2026-12-17):** written down; NSWP-Agents and BitPortal are paused for tokens.
+- **State (2026-12-17):** planned by NSWP-Agents (T3 Code read through our host, recommended; BitLogin pairing; one fix per state; about two weeks). The owner: "lets finish checkout. We can work on everything else next week" — starts the week of 2026-12-21.
 - **Related:** [agents-installer](agents-installer.md) (BitAgents, the easy installer, "as nice as T3 Code"),
   [all-my-agents-in-bitportal](all-my-agents-in-bitportal.md), docs/plans/bitportal-agents.md ("From T3 Code";
   on 2026-12-15 T3 Code's server as the host was set aside as a large outside dependency, to revisit if needed).
