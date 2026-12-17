@@ -30,3 +30,18 @@
   size, with Open and Delete.
 - **Needs from BitLogin:** relay.bitblocks.network allowed to frame the panel in "files" mode (it is "ask" only
   today), and blossom.bitblocks.network offered as a Drive server.
+
+## One Drive everywhere (owner, 2026-12-17)
+
+- **Asked:** "lets unify the bitlogin and bitrelay files thing so we can depict files and folders in a way users will
+  expect by adding whatever system on top to display things in a way users would like".
+- **Decided:** BitLogin's Drive is the one file system (names, nested folders, private and public), shown the same
+  in BitLogin, on the relay's Files tab, and in BitPortal. Blossom stays the store underneath.
+- **No second list:** files another app put on a server, which the Drive has no name for, appear inside the Drive in a
+  folder "From other apps" (type, size, date, a preview), and can be renamed, moved into folders, made private (a
+  sealed copy) or deleted like any other file; moving one adopts it into the Drive's index. The relay's "Other files
+  on this server" list goes once the Drive embed is live.
+- **Expected behaviour:** breadcrumbs, grid and list views, drag to move, multi-select, search, sort, sizes and
+  totals per folder, a share link for public files, a padlock on private ones, the storage meter in the Drive itself.
+- **Leaves "Experimental"** only after an end-to-end run against blossom.bitblocks.network (upload, nested folders,
+  private open, public link, move, delete, quota full) passes; the Drive has never saved to a real server before.
