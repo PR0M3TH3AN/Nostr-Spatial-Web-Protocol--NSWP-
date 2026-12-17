@@ -14,3 +14,8 @@
   orchestrator the same day.
 - **State (2026-12-08):** every door alike is live in BitPortal (PR 419, f924f3f), under its own `DOOR_LOOK`
   setting until the kit has one. The rest comes after the kit release.
+- **State (2026-12-16):** step 2, the tags, built (branch `world-logo-media-price`): `logo` and `media` in NSWP-01
+  ("Its logo, pictures and clips") and NSWP-04, core's reader (world-media.ts) with the plan's ceilings, vectors,
+  `nswp world-file` and `nswp sign-world`'s refusal, and the maker's docs. A world's price is its access listings'
+  (NSWP-01, "A paid world"), never a tag of its own. Next: one shared "world details" model (step 3's data), then the
+  panel.

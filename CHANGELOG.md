@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A world's logo, pictures and clips** (NSWP-01, "Its logo, pictures and clips"; core `world-media.ts`). New `logo` (a 2D png or webp up to 1024 × 512 and 256 KB, and a 3D glb up to 1 MB under an item's model rules) and `media` (up to 12 pictures and clips, 1920 × 1080 and 1 MB a picture, 1080p and 30 MB a clip, each with its alt text) on the announcement, read with their ceilings into `World.logo`, `logoModel` and `media`, checked once fetched with `checkWorldFileBytes`. `nswp world-file` writes an entry for a file, and `nswp sign-world` won't sign one a reader would leave out. A world's price stays its access listings'.
+
 ## 0.168.0
 
 - **The kit's plugin, cut for kit 0.168.0** (`plugins/bitportal-kit/`, version 0.168.0): changed since kit 0.167.0: write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

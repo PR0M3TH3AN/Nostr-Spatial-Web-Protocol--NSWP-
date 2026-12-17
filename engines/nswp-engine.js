@@ -5076,6 +5076,134 @@ var NSWP = (() => {
     return true;
   }
 
+  // packages/core/dist/glb.js
+  function tintSlot(name) {
+    return typeof name === "string" ? /^tint[:_]([a-z][a-z0-9-]{0,23})$/.exec(name)?.[1] ?? "" : "";
+  }
+  var MODEL_BUDGET = {
+    /** The most a model file may weigh, in bytes. */
+    bytes: 2e6,
+    /** The most triangles, meshes and materials a model may have. */
+    triangles: 2e4,
+    meshes: 40,
+    materials: 16,
+    /** The longest side of any picture a model's surfaces may use, in pixels. */
+    texture: 1024
+  };
+  var glbU32 = (b, at) => (b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24) >>> 0;
+  function pictureSize(b) {
+    if (b.length >= 24 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) {
+      const be = (at) => (b[at] << 24 | b[at + 1] << 16 | b[at + 2] << 8 | b[at + 3]) >>> 0;
+      return [be(16), be(20)];
+    }
+    if (b.length >= 4 && b[0] === 255 && b[1] === 216) {
+      for (let at = 2; at + 9 < b.length; ) {
+        if (b[at] !== 255)
+          return null;
+        const marker = b[at + 1];
+        const length = b[at + 2] << 8 | b[at + 3];
+        if (marker >= 192 && marker <= 207 && marker !== 196 && marker !== 200 && marker !== 204)
+          return [b[at + 7] << 8 | b[at + 8], b[at + 5] << 8 | b[at + 6]];
+        if (length < 2)
+          return null;
+        at += 2 + length;
+      }
+      return null;
+    }
+    if (b.length >= 30 && b[0] === 82 && b[1] === 73 && b[2] === 70 && b[3] === 70 && b[8] === 87 && b[9] === 69 && b[10] === 66 && b[11] === 80) {
+      const kind = String.fromCharCode(b[12], b[13], b[14], b[15]);
+      if (kind === "VP8X")
+        return [1 + (b[24] | b[25] << 8 | b[26] << 16), 1 + (b[27] | b[28] << 8 | b[29] << 16)];
+      if (kind === "VP8 ")
+        return [(b[26] | b[27] << 8) & 16383, (b[28] | b[29] << 8) & 16383];
+      if (kind === "VP8L")
+        return [1 + ((b[22] & 63) << 8 | b[21]), 1 + ((b[24] & 15) << 10 | b[23] << 2 | (b[22] & 192) >> 6)];
+    }
+    return null;
+  }
+  function readGlb(bytes, budget = MODEL_BUDGET) {
+    if (!(bytes instanceof Uint8Array) || bytes.length < 20 || glbU32(bytes, 0) !== 1179937895 || glbU32(bytes, 4) !== 2)
+      return { ok: false, why: "not-glb" };
+    if (bytes.length > budget.bytes)
+      return { ok: false, why: "too-big" };
+    const total = glbU32(bytes, 8);
+    const jsonLength = glbU32(bytes, 12);
+    if (total > bytes.length || glbU32(bytes, 16) !== 1313821514 || 20 + jsonLength > bytes.length)
+      return { ok: false, why: "not-glb" };
+    let json;
+    try {
+      json = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(20, 20 + jsonLength)));
+    } catch {
+      return { ok: false, why: "unreadable" };
+    }
+    if (!json || typeof json !== "object")
+      return { ok: false, why: "unreadable" };
+    const binAt = 20 + jsonLength;
+    const bin = binAt + 8 <= bytes.length && glbU32(bytes, binAt + 4) === 5130562 ? bytes.subarray(binAt + 8, Math.min(bytes.length, binAt + 8 + glbU32(bytes, binAt))) : new Uint8Array(0);
+    const list = (name) => Array.isArray(json[name]) ? json[name].filter((x) => !!x && typeof x === "object") : [];
+    if (list("buffers").some((b) => b.uri !== void 0) || list("images").some((i) => i.uri !== void 0))
+      return { ok: false, why: "outside" };
+    if (Array.isArray(json.extensionsRequired) && json.extensionsRequired.some((x) => !budget.extensions?.includes(x)))
+      return { ok: false, why: "needs-more" };
+    const accessors = list("accessors");
+    const views = list("bufferViews");
+    const meshes = list("meshes");
+    let triangles = 0;
+    let parts4 = 0;
+    let morphs = 0;
+    for (const mesh of meshes) {
+      for (const p of Array.isArray(mesh.primitives) ? mesh.primitives : []) {
+        parts4++;
+        if (Array.isArray(p.targets))
+          morphs = Math.max(morphs, p.targets.length);
+        const mode = typeof p.mode === "number" ? p.mode : 4;
+        const from = typeof p.indices === "number" ? p.indices : p.attributes?.POSITION;
+        const count4 = typeof from === "number" && typeof accessors[from]?.count === "number" ? accessors[from].count : 0;
+        triangles += mode === 4 ? Math.floor(count4 / 3) : mode === 5 || mode === 6 ? Math.max(0, count4 - 2) : Math.ceil(count4 / 3);
+      }
+    }
+    let texture = 0;
+    for (const image of list("images")) {
+      const view2 = typeof image.bufferView === "number" ? views[image.bufferView] : void 0;
+      const at = typeof view2?.byteOffset === "number" ? view2.byteOffset : 0;
+      const length = typeof view2?.byteLength === "number" ? view2.byteLength : 0;
+      const size = view2 && at + length <= bin.length ? pictureSize(bin.subarray(at, at + length)) : null;
+      if (!size)
+        return { ok: false, why: "needs-more" };
+      texture = Math.max(texture, size[0], size[1]);
+    }
+    const materials = list("materials");
+    const joints = /* @__PURE__ */ new Set();
+    for (const skin of list("skins"))
+      for (const j of Array.isArray(skin.joints) ? skin.joints : [])
+        if (typeof j === "number")
+          joints.add(j);
+    const count3 = {
+      triangles,
+      // What a renderer makes a mesh of is each part of each mesh.
+      meshes: parts4,
+      materials: materials.length,
+      texture,
+      animations: list("animations").map((a) => typeof a.name === "string" ? a.name : "").filter(Boolean).slice(0, 8),
+      materialNames: materials.map((m) => typeof m.name === "string" ? m.name : ""),
+      joints: joints.size,
+      morphs
+    };
+    const within4 = parts4 > 0 && parts4 <= budget.meshes && triangles <= budget.triangles && count3.materials <= budget.materials && texture <= budget.texture && count3.joints <= (budget.joints ?? Infinity) && morphs <= (budget.morphs ?? Infinity);
+    return within4 ? { ok: true, count: count3 } : { ok: false, why: "over-budget" };
+  }
+
+  // packages/core/dist/world-media.js
+  var WORLD_FILE_LIMITS = {
+    /** A 2D logo, transparency allowed. */
+    logo: { long: 1024, short: 512, bytes: 256 * 1024 },
+    /** A picture of the world. */
+    picture: { long: 1920, short: 1080, bytes: 1024 * 1024 },
+    /** A clip of the world: 1080p, checked whole before it plays. */
+    video: { long: 1920, short: 1080, bytes: 30 * 1024 * 1024 }
+  };
+  var LOGO_MODEL_BUDGET = { ...MODEL_BUDGET, bytes: 1e6 };
+
   // packages/core/dist/world.js
   function checkPreviewBytes(preview, bytes) {
     const max = PREVIEW_LIMITS[preview.type].bytes;
@@ -8026,123 +8154,6 @@ ${roomName}`)));
   function lookFacing(json) {
     const ext = json.extensions;
     return ext && typeof ext === "object" && "VRM" in ext && !("VRMC_vrm" in ext) ? "-z" : "+z";
-  }
-
-  // packages/core/dist/glb.js
-  function tintSlot(name) {
-    return typeof name === "string" ? /^tint[:_]([a-z][a-z0-9-]{0,23})$/.exec(name)?.[1] ?? "" : "";
-  }
-  var MODEL_BUDGET = {
-    /** The most a model file may weigh, in bytes. */
-    bytes: 2e6,
-    /** The most triangles, meshes and materials a model may have. */
-    triangles: 2e4,
-    meshes: 40,
-    materials: 16,
-    /** The longest side of any picture a model's surfaces may use, in pixels. */
-    texture: 1024
-  };
-  var u323 = (b, at) => (b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24) >>> 0;
-  function pictureSize(b) {
-    if (b.length >= 24 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) {
-      const be = (at) => (b[at] << 24 | b[at + 1] << 16 | b[at + 2] << 8 | b[at + 3]) >>> 0;
-      return [be(16), be(20)];
-    }
-    if (b.length >= 4 && b[0] === 255 && b[1] === 216) {
-      for (let at = 2; at + 9 < b.length; ) {
-        if (b[at] !== 255)
-          return null;
-        const marker = b[at + 1];
-        const length = b[at + 2] << 8 | b[at + 3];
-        if (marker >= 192 && marker <= 207 && marker !== 196 && marker !== 200 && marker !== 204)
-          return [b[at + 7] << 8 | b[at + 8], b[at + 5] << 8 | b[at + 6]];
-        if (length < 2)
-          return null;
-        at += 2 + length;
-      }
-      return null;
-    }
-    if (b.length >= 30 && b[0] === 82 && b[1] === 73 && b[2] === 70 && b[3] === 70 && b[8] === 87 && b[9] === 69 && b[10] === 66 && b[11] === 80) {
-      const kind = String.fromCharCode(b[12], b[13], b[14], b[15]);
-      if (kind === "VP8X")
-        return [1 + (b[24] | b[25] << 8 | b[26] << 16), 1 + (b[27] | b[28] << 8 | b[29] << 16)];
-      if (kind === "VP8 ")
-        return [(b[26] | b[27] << 8) & 16383, (b[28] | b[29] << 8) & 16383];
-      if (kind === "VP8L")
-        return [1 + ((b[22] & 63) << 8 | b[21]), 1 + ((b[24] & 15) << 10 | b[23] << 2 | (b[22] & 192) >> 6)];
-    }
-    return null;
-  }
-  function readGlb(bytes, budget = MODEL_BUDGET) {
-    if (!(bytes instanceof Uint8Array) || bytes.length < 20 || u323(bytes, 0) !== 1179937895 || u323(bytes, 4) !== 2)
-      return { ok: false, why: "not-glb" };
-    if (bytes.length > budget.bytes)
-      return { ok: false, why: "too-big" };
-    const total = u323(bytes, 8);
-    const jsonLength = u323(bytes, 12);
-    if (total > bytes.length || u323(bytes, 16) !== 1313821514 || 20 + jsonLength > bytes.length)
-      return { ok: false, why: "not-glb" };
-    let json;
-    try {
-      json = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(20, 20 + jsonLength)));
-    } catch {
-      return { ok: false, why: "unreadable" };
-    }
-    if (!json || typeof json !== "object")
-      return { ok: false, why: "unreadable" };
-    const binAt = 20 + jsonLength;
-    const bin = binAt + 8 <= bytes.length && u323(bytes, binAt + 4) === 5130562 ? bytes.subarray(binAt + 8, Math.min(bytes.length, binAt + 8 + u323(bytes, binAt))) : new Uint8Array(0);
-    const list = (name) => Array.isArray(json[name]) ? json[name].filter((x) => !!x && typeof x === "object") : [];
-    if (list("buffers").some((b) => b.uri !== void 0) || list("images").some((i) => i.uri !== void 0))
-      return { ok: false, why: "outside" };
-    if (Array.isArray(json.extensionsRequired) && json.extensionsRequired.some((x) => !budget.extensions?.includes(x)))
-      return { ok: false, why: "needs-more" };
-    const accessors = list("accessors");
-    const views = list("bufferViews");
-    const meshes = list("meshes");
-    let triangles = 0;
-    let parts4 = 0;
-    let morphs = 0;
-    for (const mesh of meshes) {
-      for (const p of Array.isArray(mesh.primitives) ? mesh.primitives : []) {
-        parts4++;
-        if (Array.isArray(p.targets))
-          morphs = Math.max(morphs, p.targets.length);
-        const mode = typeof p.mode === "number" ? p.mode : 4;
-        const from = typeof p.indices === "number" ? p.indices : p.attributes?.POSITION;
-        const count4 = typeof from === "number" && typeof accessors[from]?.count === "number" ? accessors[from].count : 0;
-        triangles += mode === 4 ? Math.floor(count4 / 3) : mode === 5 || mode === 6 ? Math.max(0, count4 - 2) : Math.ceil(count4 / 3);
-      }
-    }
-    let texture = 0;
-    for (const image of list("images")) {
-      const view2 = typeof image.bufferView === "number" ? views[image.bufferView] : void 0;
-      const at = typeof view2?.byteOffset === "number" ? view2.byteOffset : 0;
-      const length = typeof view2?.byteLength === "number" ? view2.byteLength : 0;
-      const size = view2 && at + length <= bin.length ? pictureSize(bin.subarray(at, at + length)) : null;
-      if (!size)
-        return { ok: false, why: "needs-more" };
-      texture = Math.max(texture, size[0], size[1]);
-    }
-    const materials = list("materials");
-    const joints = /* @__PURE__ */ new Set();
-    for (const skin of list("skins"))
-      for (const j of Array.isArray(skin.joints) ? skin.joints : [])
-        if (typeof j === "number")
-          joints.add(j);
-    const count3 = {
-      triangles,
-      // What a renderer makes a mesh of is each part of each mesh.
-      meshes: parts4,
-      materials: materials.length,
-      texture,
-      animations: list("animations").map((a) => typeof a.name === "string" ? a.name : "").filter(Boolean).slice(0, 8),
-      materialNames: materials.map((m) => typeof m.name === "string" ? m.name : ""),
-      joints: joints.size,
-      morphs
-    };
-    const within4 = parts4 > 0 && parts4 <= budget.meshes && triangles <= budget.triangles && count3.materials <= budget.materials && texture <= budget.texture && count3.joints <= (budget.joints ?? Infinity) && morphs <= (budget.morphs ?? Infinity);
-    return within4 ? { ok: true, count: count3 } : { ok: false, why: "over-budget" };
   }
 
   // packages/core/dist/selling-terms.js
