@@ -68295,6 +68295,24 @@ void main() {
     return { above: most > 0.5 && scroll > 0.5, below: most > 0.5 && scroll < most - 0.5 };
   };
 
+  // packages/sdk/src/ui/tabs-whole.ts
+  function wholeTabsBand(tabs, scroll, width, more, arrow) {
+    let from = 0;
+    let to = width;
+    for (const t of tabs) {
+      const x = t.x - scroll;
+      if (more.left && x < arrow && x + t.w > from) from = Math.min(width, x + t.w);
+      if (more.right && x + t.w > width - arrow && x < to) to = Math.max(0, x);
+    }
+    if (from < 0) from = 0;
+    const whole2 = tabs.some((t) => t.x - scroll >= from && t.x - scroll + t.w <= to);
+    return whole2 ? { from, to } : { from: 0, to: width };
+  }
+  function wholeTabShown(t, scroll, band) {
+    const x = t.x - scroll;
+    return x >= band.from - 0.5 && x + t.w <= band.to + 0.5;
+  }
+
   // packages/sdk/src/ui/skin.ts
   var skinnable = (css) => css.replace(
     /(border(?:-[a-z]+)*-radius:\s*)([^;}]+)/g,
@@ -68964,6 +68982,17 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const most = tabs.scrollWidth - tabs.clientWidth;
       tabsBack.hidden = tabs.scrollLeft <= 6;
       tabsOn.hidden = most <= 6 || tabs.scrollLeft >= most - 6;
+      const more = { left: !tabsBack.hidden, right: !tabsOn.hidden };
+      if (!more.left && !more.right) {
+        tabs.style.removeProperty("mask-image");
+        tabs.style.removeProperty("-webkit-mask-image");
+        return;
+      }
+      const all = [...tabs.children].filter((c) => c instanceof HTMLElement && c.classList.contains("tab"));
+      const band = wholeTabsBand(all.map((c) => ({ x: c.offsetLeft, w: c.offsetWidth })), tabs.scrollLeft, tabs.clientWidth, more, SHEET_LOOK.tabs.more.width);
+      const mask = `linear-gradient(90deg, transparent ${band.from}px, #000 ${band.from}px, #000 ${band.to}px, transparent ${band.to}px)`;
+      tabs.style.setProperty("mask-image", mask);
+      tabs.style.setProperty("-webkit-mask-image", mask);
     };
     const slideTabs = (by) => tabs.scrollBy({ left: by * Math.max(120, tabs.clientWidth * 0.6), behavior: controls2.theme.motion ? "smooth" : "auto" });
     tabsBack.addEventListener("click", () => slideTabs(-1));
@@ -71503,16 +71532,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const height = B.pad[0] + Math.max(0, ...keys.map((k) => k.h)) + B.pad[2];
     return { width: Math.max(width, 2 * B.pad[1]), height, keys, theirs };
   }
-  var TAB_CLEAR_OF_ARROW = 12;
+  function tabsBand(L2) {
+    return wholeTabsBand(L2.tabs, L2.tabsScroll, L2.width, L2.more, 1 + SHEET_LOOK.tabs.more.width);
+  }
   function boxAt(L2, id2, rowsScroll) {
     const tab = L2.tabs.find((t) => t.id === id2);
     if (tab) {
       const x = tab.x - L2.tabsScroll;
-      const M = SHEET_LOOK.tabs.more;
-      const from = L2.more.left ? 1 + M.width + TAB_CLEAR_OF_ARROW : 1;
-      const to = L2.width - (L2.more.right ? 1 + M.width + TAB_CLEAR_OF_ARROW : 1);
-      const mid = x + tab.w / 2;
-      if (mid < from || mid > to) return null;
+      if (x < 1 - 0.5 || x + tab.w > L2.width - 1 + 0.5 || !wholeTabShown(tab, L2.tabsScroll, tabsBand(L2))) return null;
       return { ...tab, x };
     }
     if (id2 === "tabs-left" || id2 === "tabs-right") {
@@ -71591,6 +71618,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     g.beginPath();
     g.rect(1, 1, L2.width - 2, stripBottom - 1);
     g.clip();
+    const band = tabsBand(L2);
+    g.save();
+    g.beginPath();
+    g.rect(band.from, 1, Math.max(0, band.to - band.from), stripBottom - 1);
+    g.clip();
     for (const t of L2.tabs) {
       if (o.hollow === t.id) continue;
       const x = t.x - L2.tabsScroll;
@@ -71616,6 +71648,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       textAt(t.lines?.[0] ?? "", left, mid, font(scale), color);
     }
+    g.restore();
     for (const side of ["left", "right"]) {
       if (!L2.more[side]) continue;
       const M = SHEET_LOOK.tabs.more;
@@ -72215,7 +72248,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           const M = SHEET_LOOK.tabs.more;
           if (L2.more[side] && y < (L2.tabs[0]?.y ?? 0) + (L2.tabs[0]?.h ?? 0) && (side === "left" ? x < 1 + M.width : x >= L2.width - 1 - M.width)) return `tabs-${side}`;
         }
-        for (const t of L2.tabs) if (within4(t, L2.tabsScroll)) return t.id;
+        const band = tabsBand(L2);
+        for (const t of L2.tabs) if (within4(t, L2.tabsScroll) && wholeTabShown(t, L2.tabsScroll, band)) return t.id;
         if (L2.rowsAt && y >= L2.rowsAt.y + 1 && y < L2.rowsAt.y + L2.rowsAt.h) {
           const scroll = Math.max(0, Math.min(d.rowsScroll, L2.rowsContent - L2.rowsAt.h));
           for (const b of L2.rows) if (b.item && b.kind !== "line" && within4(b, 0, scroll)) return b.id;
