@@ -17,6 +17,7 @@
 // is sent anywhere: every address but the made-up site is refused, every socket answered here).
 //
 //   node sites/forge/build.mjs && npm run trial -- trials/forge.mjs
+//   npm run trial -- trials/forge.mjs --budget   (stereo draw counts, blank, oak and dive)
 import {
   buildItem,
   finalizeEvent,
@@ -53,7 +54,7 @@ if (!existsSync(join(DIST, "app.js"))) throw new Error("Build the Forge first: n
 mkdirSync(SHOTS, { recursive: true });
 
 /** STEREO=1: the made-up headset draws both eyes, as a Quest does (twice the drawing; the default draws one). */
-const STEREO = process.env.STEREO === "1";
+const STEREO = process.env.STEREO === "1" || process.argv.includes("--budget");
 const results = {};
 const fail = [];
 const shots = [];
@@ -378,9 +379,72 @@ async function studioTrial() {
   }
 }
 
+// Compare the same poses with and without the wrist display. Count submissions,
+// never use emulated frame rate as evidence for the headset timing budget.
+async function budgetTrial() {
+  const roots = new Set();
+  for (const [name, query] of [
+    ["blank", ""],
+    ["oak", "?recipe=/oak-grove.json"],
+    ["dive", "?example=woodland-dive"],
+  ]) {
+    const ctx = await context(true);
+    try {
+      const h = await open(ctx, query);
+      const { page, ev, frames, forge } = h;
+      const root = (await forge()).root;
+      check(name + " distinct recipe", !!root && !roots.has(root), root);
+      roots.add(root);
+      await page.locator("nswp-hud").getByRole("button", { name: "Menu", exact: true }).click();
+      await ev(() => window.__nswpTest.hud.setOpen(true, "look"));
+      await page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first().click({timeout:10000});
+      if (!await h.until(() => ev(() => window.__nswpTest.state.xr === "presenting"))) throw Error(name + " XR entry");
+      await ev(() => window.__xr.position.set(0, 1.6, 0));
+      await frames(10);
+      if (!(await forge()).overview) await ev(() => window.__nswpTest.controls.run("forge-view"));
+      let tableHigh;
+      for (const stage of ["table", "ground"]) {
+        const playing = stage === "ground";
+        if (playing) await ev(() => window.__nswpTest.controls.run("fg-explore"));
+        const id = name + " " + stage;
+        const ready = await h.until(async () => {
+          const f = await forge();
+          return f.ready && f.exploring === playing && f.overview !== playing;
+        }, 6000);
+        if (!ready) throw Error(id + " did not settle");
+        await frames(20);
+        const toggle = () => ev(() => window.__nswpTest.controls.run("vr-performance"));
+        const meter = () => ev(() => window.__forge.performance());
+        const off = await ev(() => window.__nswpTest.drawn());
+        check(id + " unmetered stereo", await meter() === null && off.views === 2 && off.calls > 0 && off.triangles > 0, off);
+        await toggle();
+        const on = await h.until(meter, 5000);
+        check(id + " measured stereo", on?.views === 2 && on.calls > 0 && on.triangles > 0 &&
+          Number.isFinite(on.saved) && on.saved >= 0 && on.saved <= 100, on);
+        results[id] = { off: [off.calls, off.triangles], on: [on?.calls, on?.triangles], detail: on?.detail };
+        // Compare within the same pose. Allow small changes in visible effects
+        // while the sampling window fills. Never set an FPS target for IWER.
+        check(id + " monitor draw budget", on && on.calls <= off.calls + 6 &&
+          on.triangles <= off.triangles + 2048, { off, on });
+        if (!playing) tableHigh = on?.plants?.high;
+        else if (name !== "blank") {
+          check(id + " nearer plants gain detail", on?.plants?.high > tableHigh && on?.plants?.low > 0, on);
+        }
+        await toggle();
+        await frames(4);
+        check(id + " monitor closed without edits", await meter() === null && (await forge()).root === root, await forge());
+      }
+      check(name + " clean route", !h.errors.length, h.errors.slice(0, 3));
+    } finally {
+      await ctx.close();
+    }
+  }
+}
+
 let timing = null;
 try {
-  if (process.argv.includes("--studio")) await studioTrial();
+  if (process.argv.includes("--budget")) await budgetTrial();
+  else if (process.argv.includes("--studio")) await studioTrial();
   else await worldTrials();
 } catch (e) {
   fail.push(`threw: ${String(e?.stack ?? e).slice(0, 600)}`);

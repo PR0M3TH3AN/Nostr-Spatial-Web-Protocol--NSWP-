@@ -14,12 +14,28 @@ Track the editor, world generator and player together. A passing desktop test is
 | Shore | Check shallow transparency, deep color, reflected sky and cloud, moving foam, river highlights, irregular falls, optional stones, shells and driftwood. Test low motion and submerged views. |
 | Weather | Rain, snow, dust, ash and fog should use local effects and audio with the existing wind field. Verify signal on/off, clear, shelter, dive and overview. |
 | Decals | Place a crack, stain or stylized splatter on a wall and on terrain. Resize, turn, erase, undo and reopen. No collisions or logic. |
-| Reflections | Prefer sky reflections outdoors. Consider author-baked local probes only after a representative indoor GPU comparison. Never render six live views on each frame. |
+| Reflections | Prefer sky reflections outdoors. In the Pump House check that one local probe updates one face at a time, finishes after six faces and stays cached. Never render six live views on each frame. |
 | Budget | Check recipe bytes, bounded draws, cold load, stroke time and stereo rendering. Measure real frame time on Quest 3S separately. |
+
+## Stereo scene comparison
+
+After building Forge, run `npm run trial -- trials/forge.mjs --budget` from the repository root. Add `--vulkan` for the local GPU path. This uses sealed browser contexts with two simulated eyes. The test samples the table and Explore with the monitor off and on. It checks that the monitor remains inexpensive, the world hash stays fixed, and plants gain detail at ground level while distant instances stay cheap.
+
+At `e62a231d` the local Vulkan run measured the following scene submissions with the monitor off. Values include both eyes. Terrain savings compare selected terrain geometry to the full terrain before frustum culling.
+
+| Scene | Table calls / triangles | Ground calls / triangles | Terrain saved at ground |
+| --- | ---: | ---: | ---: |
+| Blank | 144 / 83,902 | 68 / 73,866 | 45% |
+| Oak Grove | 162 / 103,090 | 94 / 123,574 | 45% |
+| Woodland Dive | 216 / 168,210 | 162 / 251,806 | 48% |
+
+The monitor added two calls and four triangles at each pose. This measures submission counts only. The table in Woodland Dive is the first place to inspect draw calls. On foot, check foliage overdraw and nearby plant meshes. Never use the emulated refresh rate as a hardware result.
+
+On Quest 3S use one BitBrowser build at 72 Hz. Record headset and browser versions, resolution and detail mode. Let the headset warm up. Visit the same three scenes, fit the table, shrink and enlarge it, walk the same route, sculpt, undo and reopen. Repeat with the monitor on. Compare native missed frames and GPU time against the 13.9 ms frame interval. Check both cold and warm runs and record stalls separately.
 
 ## Current evidence
 
 - Run `npm run test:forge`. The cases in `test/coast.test.ts` cover the crossing order, missing ground, seams, large-radius wear, shoreline resampling, presets, co-op patches and visibility of weather.
 - Local browser checks included nine overlapping zigzag landscape strokes, a 24 m brush, erosion with paint toggled, a decal erase and undo, an exported and reimported amber material, a PNG stamp and a kit. Returning to the world restored its hash. An item fixture was blocked in Edit, ran in Explore and stopped on returning to Edit.
 - View the four terrain samples in Explore. Inspect the waterfall lip and the first metre of each bank. Waterfalls follow the voxel grid and can show a straight edge on a short drop.
-- Still to check on hardware are sustained GPU time, comfort, sounds under cover, live multiplayer and wrist interaction. Test paired worlds with a second account before treating cross-device exchange as verified. Public material discovery and indoor reflection probes are future work.
+- Still to check on hardware are sustained GPU time, comfort, sounds under cover, live multiplayer and wrist interaction. Test paired worlds with a second account before treating cross-device exchange as verified. Public material discovery and multiple indoor probes are future work.
