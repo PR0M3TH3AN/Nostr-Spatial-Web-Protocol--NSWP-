@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The menu's tab strip shows only whole tabs** (BitPortal's stranger walk, 2026-12-16; `ui/tabs-whole.ts`). At 375 wide the strip read "Travel, You, Room, Pe…" by the › arrow and looked broken. A tab not wholly clear of an arrow is now faded out entirely, flat and in a headset, so the row ends on a whole tab with the arrow standing clear; the headset offers a ray only the tabs it draws.
+
 - **The room's key on the bar says "Join room" and "Leave room"** (BitPortal's stranger walk, 2026-12-16). Inside a world, "Leave" alone read as leaving the world: a stranger pressed it to go home, stayed put, and then saw "Join". Home already comes before it on the bar. Its words in the menu ("Join the room", "Leave the room") are as they were. `docs/backlog/room-key-says-room.md`.
 
 - **The skyline without the faces nobody sees, where a world says where eyes can be** (`environment.seenFrom`, `withoutUnseen`, `bakeSkyline` in environment.ts): the skyline is drawn one face only, and each tower's back, far sides and underside face away from a small place's visitors, so the graphics card was sent them each frame to draw nothing. A world that can promise where its visitors' eyes can be (`seenFrom: { radius, high }`, round the environment's middle) now has every face turned away from all of that left out, by a test of each triangle's front against the whole space, so no picture changes. A world that says nothing (big ones, halls of doors, terrain, flying) draws every face, as before. The Grove says 40 m out and 30 m up: at its arrival, 65,273 triangles an eye to 50,356 facing ahead, 59,747 to 44,830 behind; draws unchanged.
