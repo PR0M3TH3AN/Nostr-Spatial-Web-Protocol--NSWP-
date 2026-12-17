@@ -1773,6 +1773,20 @@ addBagControls(controls, {
   `blob:` addresses, and in Chromium it fetches them. Without it, no model's
   pictures load: a model is drawn without them. The Docent (people's
   figure) is still drawn in its paint, a plain picture in place of its own.
+- **Still scenery of many objects: `keepStill(group)` (from `nswp-sdk/three`), never round anything that moves on its
+  own.** People, agents, NPCs, held things, animated models, doors that swing: a group holding any of them must not be
+  kept still, or must call `moved()` after every move; keep them outside it. Each frame three walks every object
+  in the scene to work out where it is, moved or not, and the time is in the visiting, not the sums: BitPortal's
+  Cyberspace hall is 614 objects, and the walk was about 0.8 ms of a 4.5 ms headset frame on a phone-speed processor.
+  `keepStill(hall)` leaves the group and everything in it out of the walk while nothing about it changes. It is walked
+  again, all of it, the frame after the group itself moves, the frame after what it stands in moves, the frame after
+  anything is added anywhere inside it, and the frame after `moved()` on what `keepStill` returned. In Cyberspace,
+  keeping its 359-object hall still took the walk from 0.8 to 0.4 ms a frame, with every object exactly where three
+  puts it. Keep what moves by itself (an animated model, a swinging door, a figure) outside it, or call `moved()` after
+  each move; `scene.updateMatrixWorld(true)` does not reach inside. A move made inside without `moved()` is found
+  within `STILL_CHECK_EVERY` frames (60): a console line names it and the group is walked every frame again from then
+  on, so a slip is a moment's lag, never a lasting wrong picture. `release()` hands it back to three's walk. It changes
+  nothing drawn; a flat scene of a few hundred separate things gains little (the Grove's whole scene is 264 objects).
 - **A skinned model of your own: `shareSkeletons(model)` (from `nswp-sdk/three`) before it is first drawn.** Three's loader, and its
   skinned clone, give every skinned mesh a skeleton of its own, even where a model's meshes share one skin (its
   pieces, its levels of detail). The renderer works out each skeleton's bones and sends them to the graphics card

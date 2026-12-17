@@ -6,6 +6,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **The kit's shared draws send a buffer to the graphics card only when something in it changed** (the performance session, 2026-12-16; `batch-put.ts`). The doors', their offer tiles', the portal windows' and the labels' shared draws put every instance in their buffers each frame and sent every buffer again, though most frames nothing in them moved. Each number is now compared as the buffer keeps it (32-bit) and a buffer is sent only if one differed; the culling sphere is worked out again only when a place did. The label atlas meant to do this already, but compared its 32-bit matrices with 64-bit ones, so nearly every label counted as moved every frame. Nothing drawn changes.
 
+
+- **A jukebox newcomer asks only the host's time** (`music-jukebox.ts`). Every member answered a newcomer a random moment apart, and in whatever order they came the newcomer took each earlier member as host in turn and asked its time: six joining together asked 19 to 38 times where 18 were enough (the 0.167.0 gate stopped once on it). The host now answers at once, so the newcomer asks only the host, and hears it sooner.
+
+- **`keepStill(group)` (from `nswp-sdk/three`): still scenery left out of three's walk each frame** (the performance session, 2026-12-16; `still.ts`). Three works out where every object is every frame, moved or not, and the time is in visiting each one: BitPortal's Cyberspace hall is 614 objects, about 0.8 ms of a 4.5 ms headset frame at a phone's speed. A group kept still is walked again only the frame after it, what it stands in or anything inside it (`moved()`, or something added) changes. Cyberspace's 359-object hall kept still: the walk 0.8 → 0.4 ms a frame at a phone's speed, every object where three puts it. A move inside without `moved()` is found within 60 frames, named on the console, and the group goes back to three's walk. Opt-in; nothing drawn changes.
+
 ## 0.167.0
 
 - **The kit's plugin, cut for kit 0.167.0** (`plugins/bitportal-kit/`, version 0.167.0): changed since kit 0.166.1: make-an-item. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
