@@ -195,13 +195,14 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
   // levels on shared machinery, zones or an interactive panel.
   const privateMarker =
     trail &&
+    !b.state.rules?.some(r => r.when === "objective" && [r.input, r.require, r.channel].includes(trail)) &&
     !b.state.effects?.length &&
     !b.state.models?.some((m) => m.poses.some((p) => p.track)) &&
     !b.state.zones?.some((z) => z.channel === trail) &&
     !b.state.signs?.some((s) => s.channel === trail && s.action !== "none")
       ? 1 << (trail - 1)
       : 0;
-  const permitted = b.state.rules?.reduce((bits, r, i) => (r.once ? bits | (1 << i) : bits), 0) ?? 0;
+  const permitted = b.state.rules?.reduce((bits, r, i) => (r.once && r.when !== "objective" ? bits | (1 << i) : bits), 0) ?? 0;
   function readProgress(): Progress | undefined {
     if (
       !actor ||
@@ -327,6 +328,15 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
           page = 0;
         },
       );
+    b.state.rules?.forEach((r, i) => {
+      if (r.when !== "objective") return;
+      row("objective-" + i, () => {
+        if (signals.steady(r.channel)) return "✓ " + r.title + " · Complete";
+        const two = r.require && r.require !== r.input;
+        const progress = Number(signals.steady(r.input!)) + Number(!!two && signals.steady(r.require!));
+        return r.title + " · " + progress + (two ? "/2" : "/1");
+      }, () => onPage("menu"), () => {}, { kind: "line" });
+    });
     row(
       "talk",
       () => "Talk to " + b.state.ranger?.actor?.name,
@@ -619,6 +629,7 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
           readings.get("health")?.text,
           Math.round(actor!.stamina),
           view.diving,
+          current === "menu" && signals.rules?.roomState,
           current,
           near,
           npc?.closeBy(),

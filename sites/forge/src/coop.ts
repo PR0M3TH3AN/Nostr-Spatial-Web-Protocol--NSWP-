@@ -172,7 +172,7 @@ export class Coop {
     const section = "forge";
     const addTeam=(...rows:Parameters<typeof c.add>)=>c.add(...f.wrist.rows(...rows.map(row=>({...row,hidden:()=>f.panel!=="team"||!!row.hidden?.()}))));
     addTeam(
-      {id:"team-physics",section,label:"Share physics in Explore · same world",hidden:()=>this.active,on:()=>f.mechanics.share,act:()=>{f.mechanics.share=!f.mechanics.share;c.add()}},
+      {id:"team-physics",section,label:"Share physics & goals in Explore",hidden:()=>this.active,on:()=>f.mechanics.share,act:()=>{f.mechanics.share=!f.mechanics.share;c.add()}},
       {id:"team-status",section,kind:"line",label:()=>this.status,act(){}},
       {
         id: "team-info",

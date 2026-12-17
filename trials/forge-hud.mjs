@@ -344,6 +344,14 @@ async function profile(mode) {
         await role("fg-hud-rule-cue").press("End");
         await page.waitForFunction(() => window.__forge.recipe().studio.rules?.[2]?.cue === 16);
         await role("fg-hud-rule-back").click();
+        await role("fg-hud-rule-new").click();
+        await role("fg-hud-rule-event-objective").click();
+        await role("fg-hud-rule-title").fill("Find the valve");
+        await role("fg-hud-rule-title").press("Enter");
+        await page.waitForFunction(() => window.__forge.recipe().studio.rules?.[3]?.title === "Find the valve");
+        await role("fg-hud-rule-input").press("End");
+        await page.waitForFunction(() => window.__forge.recipe().studio.rules?.[3]?.input === 16);
+        await role("fg-hud-rule-remove").click();
         await role("fg-hud-rule-back").click();
       }
       await role("fg-hud-other").click();
@@ -488,6 +496,12 @@ async function profile(mode) {
       await run("fg-hud-rule-new");
       await run("fg-hud-rule-event-enter");
       await page.waitForFunction(() => window.__forge.recipe().studio.rules?.[0]?.area === 1);
+      await run("fg-hud-rule-remove");
+      await page.waitForFunction(() => !window.__forge.recipe().studio.rules);
+      await run("fg-hud-rule-new");
+      await run("fg-hud-rule-event-objective");
+      await run("fg-hud-rule-title", "Restore water");
+      await page.waitForFunction(() => window.__forge.recipe().studio.rules?.[0]?.title === "Restore water");
       await run("fg-hud-rule-remove");
       await page.waitForFunction(() => !window.__forge.recipe().studio.rules);
       await run("fg-hud-rule-back");

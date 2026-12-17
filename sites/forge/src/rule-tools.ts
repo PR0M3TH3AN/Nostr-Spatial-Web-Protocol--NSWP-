@@ -69,6 +69,15 @@ export function ruleTools(
         else delete r.area;
         if (when==="reply") r.cue ??= 1;
         else delete r.cue;
+        if (when === "objective") {
+          r.input ??= r.channel === 1 ? 2 : 1;
+          r.title ??= "Room objective " + (i + 1);
+          r.once = true;
+          r.set = "on";
+        } else {
+          delete r.input;
+          delete r.title;
+        }
         rules[i] = { ...r, when };
       });
       if (list()[i]?.when === when) {
@@ -85,13 +94,21 @@ export function ruleTools(
     });
   }
   row("when", () => "When · " + events[card()?.when], () => { picking = true; refresh(); }, editing);
-  function number(key: "area" | "cue" | "require" | "channel", title: string, first: number) {
+  const objective = () => editing() && card().when === "objective";
+  const personal = () => editing() && !objective();
+  row("title", () => "Objective · " + card()?.title, v => edit(r => {
+    const title = v?.trim();
+    if (!title || title.length > 40) throw Error("Enter an objective of 1–40 characters.");
+    r.title = title;
+  }), objective, { kind: "field" });
+  row("shared", "One completion per room. Use steady switches. Add Menu to show progress.", () => {}, objective, { kind: "line" });
+  function number(key: "input" | "area" | "cue" | "require" | "channel", title: string, first: number) {
     row(key, title, v => edit(r => {
       const n = Number(v) + first;
       if (!Number.isInteger(n) || n < first || n > 16) throw Error("Select a valid channel.");
       if (key === "require" && !n) delete r.require;
       else r[key] = n;
-    }), () => editing() && (key !== "area" || areaEvent(card().when)) && (key !== "cue" || card().when==="reply"), {
+    }), () => editing() && (key !== "input" || objective()) && (key !== "area" || areaEvent(card().when)) && (key !== "cue" || card().when==="reply"), {
       kind: "slider", slider: {
         max: () => 16 - first,
         value: () => (card()?.[key] ?? first) - first,
@@ -99,17 +116,18 @@ export function ruleTools(
       },
     });
   }
+  number("input", "Switch channel", 1);
   number("cue","Reply event",1);
   number("area", "Area channel", 1);
   number("require", "Require signal (0 = none)", 0);
   number("channel", "Output channel", 1);
   for (const set of ["on", "off", "toggle"] as const)
-    row(set, set === "toggle" ? "Toggle" : "Turn " + set, () => edit(r => { r.set = set; }), editing,
+    row(set, set === "toggle" ? "Toggle" : "Turn " + set, () => edit(r => { r.set = set; }), personal,
       { on: () => card()?.set === set });
   row("once", () => card()?.once ? "Once per play" : "Every occurrence", () => edit(r => {
     if (r.once) delete r.once;
     else r.once = true;
-  }), editing, { on: () => !!card()?.once });
+  }), personal, { on: () => !!card()?.once });
   row("targets", () => {
     const r = card();
     if (!r) return "";
@@ -119,6 +137,12 @@ export function ruleTools(
   const hint = () => {
     const s = state(), r = card();
     if (!r) return "";
+    if (r.when === "objective") {
+      if (s.signs?.some(p => p.channel === r.channel && p.action !== "none") ||
+          s.zones?.some(z => z.channel === r.channel))
+        return "Reserved output · choose a channel without switches or triggers";
+      if (!s.game?.pieces.some(p => p.id === "menu")) return "Add Menu in Game HUD for the objective list";
+    }
     if (r.area && !s.zones?.some(z => ["trigger","travel","sound"].includes(z.kind) && z.channel === r.area))
       return "Add a trigger on channel " + r.area;
     if (!s.dive && ["low-air","no-air","refill","greeting","trail","reply"].includes(r.when)) return "Enable diving in Game HUD";

@@ -209,6 +209,22 @@ async function machineryTrial() {
   await need("Host still holds",async()=> (await prompt(b)).includes("Hold H")&&await primed(a));
   await a.page.keyboard.up("h");
   await need("Both released",async()=>await idle(a)&&await idle(b));
+  const restored = async v => !!((await fx(v)).roomState & 32);
+  const completions = async v => (await fx(v)).trace.filter(t => t.source === "Objective 1").length;
+  check("Prime never restores water", !(await restored(a)) && !(await restored(b)), null);
+  await aim(b, 2.225, -7.1, 0);
+  await need("Guest reaches START PUMP", async () => (await prompt(b)).includes("START PUMP"));
+  await b.page.keyboard.press("e");
+  await need("Host gate and guest pump restore water for both", async () => await restored(a) && await restored(b));
+  check("Only the simulator runs the room rule", (await completions(a)) === 1 && !(await completions(b)), null);
+  const journal = async (v, label) => {
+    const game = v.page.locator('aside[aria-label="Game HUD"]');
+    await game.getByText("Objectives").click({ timeout: 8000 });
+    await v.page.locator("nswp-hud").getByText(label).first().waitFor({timeout: 8000});
+    await v.ev(() => window.__nswpTest.hud.setOpen(false));
+    await game.waitFor({ state: "visible", timeout: 8000 });
+  };
+  await journal(b, "Open gate and start pump · Complete");
   await panel(b, "CLOSE GATE");
   await need("Guest closes both gates", async () => !(await open(a)) && !(await open(b)));
   await aim(b, 4.55, 2.38, -39);
@@ -261,6 +277,14 @@ async function machineryTrial() {
   await need("Successor lowers Studio deck and pays out the cable",async()=>{
     const p=await fx(b);return p.studioTimes[0]===0&&p.boxes[0]?.[1]<4.45&&p.boxes[3]?.[1]<4.05;
   });
+  check("Objective survives handoff without replay", await restored(b) && !(await completions(b)), await fx(b));
+  const c = await visitor("Rejoined");
+  await start(c);
+  await need("Late arrival inherits completion with gate closed", async () =>
+    (await fx(c)).shared?.simulating === false && await restored(c) && !(await open(c)));
+  await journal(c, "Open gate and start pump · Complete");
+  check("No objective or panel replay on arrival", !(await fx(c)).trace.length && !c.errors.length, [await fx(c), c.errors]);
+  await c.ctx.close();
   check("Physics stays off relays", !seen.some((s) => s.includes("forge:physics")), null);
   check("No page errors", !a.errors.length && !b.errors.length, [...a.errors, ...b.errors]);
 }

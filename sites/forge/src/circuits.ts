@@ -4,7 +4,7 @@ import { WorldDirector } from "./world-director.js";
 // Play state is local and never mutates the recipe. Subscribers can drive
 // authored effects without allowing a note to name arbitrary host methods.
 export type Refusal =
-  | "LOCKED" | "NO TRACK" | "OUT OF REACH" | "NO DESTINATION" | "NO BINDING"
+  | "OBJECTIVE" | "LOCKED" | "NO TRACK" | "OUT OF REACH" | "NO DESTINATION" | "NO BINDING"
   | "ALREADY ON" | "ALREADY OFF" | `NEEDS ${number}`
   | "TANK FULL" | "SURFACE FIRST" | "NO FILTERS" | "REFILL REFUSED"
   | "BLOCKED" | "JAMMED" | "QUENCHED" | "MASKED" | "UNDERWATER" | "NO SURFACE" | "SILENT";
@@ -76,9 +76,13 @@ export class Circuits {
   }
   get holdMask() { return this.mask; }
   get localHold() { return this.held ? 1 << (this.held.channel - 1) : 0; }
-  steady(channel: number) { return this.channels.has(channel); }
+  private bits = 0;
+  get levels() { return this.bits; }
+  steady(channel: number) {
+    return channel >= 1 && channel <= 16 && Number.isInteger(channel) && !!(this.bits & (1 << (channel - 1)));
+  }
   remoteHolds(bits: number) {
-    const next = bits & this.mask;
+    const next = bits & this.mask & ~(this.rules?.roomOutputs ?? 0);
     if (this.remote === next) return;
     this.remote = next;
     this.refresh?.();
@@ -136,7 +140,16 @@ export class Circuits {
     this.trace.unshift({ channel, on: this.active(channel), source, action: "director", reason });
     if (this.trace.length > 16) this.trace.pop();
   }
-  private channels = new Set<number>();
+  private reserved(ch: number) {
+    return !!((this.rules?.roomOutputs ?? 0) & (1 << (ch - 1)));
+  }
+  completeObjective(channel: number, slot: number) {
+    if (!this.reserved(channel) || this.steady(channel)) return;
+    const bit = 1 << (channel - 1);
+    this.reconcile(bit, bit);
+    this.trace.unshift({ channel, on: true, source: "Objective " + slot, action: "director" });
+    if (this.trace.length > 16) this.trace.pop();
+  }
   private listeners = new Set<(s: Signal) => void>();
   onSignal(listener: (s: Signal) => void) {
     this.listeners.add(listener);
@@ -152,31 +165,28 @@ export class Circuits {
   // invoke listeners for press, travel, sound, rewards or quest events.
   refresh?: () => void;
   reconcile(bits: number, mask: number) {
-    let changed = false;
-    for (let ch = 1; ch <= 16; ch++) {
-      const bit = 1 << (ch - 1);
-      if (!(mask & bit) || this.steady(ch) === !!(bits & bit)) continue;
-      if (bits & bit) this.channels.add(ch);
-      else this.channels.delete(ch);
-      changed = true;
-    }
-    if (changed) this.refresh?.();
+    const next = ((this.bits & ~mask) | (bits & mask)) & 0xffff;
+    if (this.bits === next) return;
+    this.bits = next;
+    this.refresh?.();
   }
   reset() {
     this.held = undefined;
     this.remote = 0;
-    this.channels.clear();
+    this.bits = 0;
     this.rules = undefined;
   }
   press(p: Sign) {
     if (!button(p) || p.action === "level") return;
+    if (this.reserved(p.channel)) return this.refused(p.channel, p.id, "OBJECTIVE");
     this.director?.happen("press-" + p.id);
   }
   send(channel: number, on: boolean, source = "director", action: Signal["action"] = "director") {
     if (!Number.isInteger(channel) || channel < 1 || channel > 16 || typeof on !== "boolean")
       throw Error("Invalid signal.");
-    if (on) this.channels.add(channel);
-    else this.channels.delete(channel);
+    if (this.reserved(channel)) return this.refused(channel, source, "OBJECTIVE");
+    const bit = 1 << (channel - 1);
+    this.bits = on ? this.bits | bit : this.bits & ~bit;
     for (const listener of this.switches) listener(channel, source);
     if (!this.heldHigh(channel)) this.notify(channel, on, source, action);
   }

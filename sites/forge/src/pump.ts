@@ -1,5 +1,6 @@
 import { pumpPaint } from "./catalog.js";
 import { site, type Site } from "./fx-data.js";
+import { gamePiece } from "nswp-sdk/ui";
 import { defaults } from "./signs.js";
 import { putModel } from "./studio-assets.js";
 import type { Model, Part } from "./studio-model.js";
@@ -100,7 +101,11 @@ export function pumpHouse(dusk = false) {
         vr: "A",
         ...(dusk ? { aux: { name: "Prime", desktop: "H", vr: "B" } } : {}),
       },
-      ...(dusk ? { models: turntable() } : {}),
+      ...(dusk ? {
+        models: turntable(),
+        rules: [{ when: "objective", title: "Open gate and start pump", input: 1, require: 3, channel: 6, set: "on", once: true }],
+        game: { schema: "game-layout/1", pieces: [{ ...gamePiece("menu"), label: "Objectives", rows: [], style: "honey" }] },
+      } : {}),
       surface: "natural",
       sun: 252,
       sky: 0x94c6de,
@@ -232,6 +237,8 @@ export function pumpHouse(dusk = false) {
       ].map(([x, z]) => ({ kind: "oak", x, z })),
       signs: [
         ...(dusk ? [{ ...station("aaaaaaaaaaab", 6220, 5410, -3260, "HOIST", "LOWER", 5), width: 1010 }] : []),
+        ...(dusk ? [{ ...defaults, id: "aaaaaaaaaaad", x: 2225, y: 6320, z: -8490, width: 1260,
+          text: "GATE + PUMP", next: "WATER RESTORED", channel: 6 }] : []),
         station("aaaaaaaaaaa0", 0, 7120, -2940, "PUMP HOUSE", "", 1),
         station("aaaaaaaaaaa1", 1770, 5450, -2940, "OPEN GATE", "CLOSE GATE", 1),
         { ...station("aaaaaaaaaaa2", 1610, 5500, -3230, "VENT", "RESET FAN", 2), yaw: 180 },

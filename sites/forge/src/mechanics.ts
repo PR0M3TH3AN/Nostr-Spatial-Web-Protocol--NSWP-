@@ -139,6 +139,7 @@ export class PhysicsRoom {
   sharedPlayback = false;
   private joined = 0;
   private mask = 0;
+  private readonly outputs: number;
   private dirty = 0;
   private awaiting = 0;
   private sentAt = 0;
@@ -152,9 +153,7 @@ export class PhysicsRoom {
     return this.room && this.peers.size ? { peers: this.peers.size, simulating: !this.following } : undefined;
   }
   private levels() {
-    let bits = 0;
-    if (this.signals) for (let ch = 1; ch <= 16; ch++) if (this.signals.steady(ch)) bits |= 1 << (ch - 1);
-    return bits & this.mask;
+    return (this.signals?.levels ?? 0) & this.mask;
   }
   private adopt(packet: Packet, eye: T.Vector3) {
     if (packet.bits === undefined) return;
@@ -269,8 +268,10 @@ export class PhysicsRoom {
       include(s.track?.signal);
       s.track?.keys?.forEach((k) => include(k.signal));
     }
+    this.outputs = signals?.rules?.roomOutputs ?? 0;
+    this.mask |= this.outputs | (signals?.rules?.roomInputs ?? 0);
     this.stop = signals?.onSwitch((channel, source) => {
-      if (this.following && source !== "timeline") this.dirty |= (1 << (channel - 1)) & this.mask;
+      if (this.following && source !== "timeline") this.dirty |= (1 << (channel - 1)) & this.mask & ~this.outputs;
     });
   }
   receive(who: string, data: unknown) {
@@ -292,7 +293,7 @@ export class PhysicsRoom {
     if (data.host !== this.host || (data.recipient && data.recipient !== this.epoch)) return;
     if (this.host === this.me) {
       if (data.recipient === this.epoch && data.change && data.bits !== undefined)
-        this.signals?.reconcile(data.bits, data.change & this.mask);
+        this.signals?.reconcile(data.bits, data.change & this.mask & ~this.outputs);
       for (const [i, x, y, z] of data.push) this.sim?.impulse(i, new T.Vector3(x / 100, y / 100, z / 100));
     } else if (who === this.host) this.enqueue(data);
   }
@@ -364,10 +365,11 @@ export class PhysicsRoom {
       this.adopt(this.incoming, eye);
       this.incoming = undefined;
     }
+    if (local) this.signals?.rules?.updateRoom();
     if (this.signals?.holdMask) {
       let held = 0;
       if (room) for (const p of this.peers.values()) held |= p.packet.heldButtons ?? 0;
-      this.signals.remoteHolds(held & this.mask);
+      this.signals.remoteHolds(held & this.mask & ~this.outputs);
     }
     this.holders(local);
     this.sim?.walk(dt, eye, this.push);
@@ -504,7 +506,7 @@ export class Mechanics {
       this.key = root;
       const epoch = ++this.epoch;
       const count = this.fx.list.filter((x) => x.kind === "Crate").length;
-      if (root && !count && (this.fx.models?.tracks.length || this.fx.list.some((s) => s.channel || s.track)))
+      if (root && !count && (signals?.rules?.roomOutputs || this.fx.models?.tracks.length || this.fx.list.some((s) => s.channel || s.track)))
         this.room = new PhysicsRoom(this.kit, root, 0, undefined, this.fx, signals);
       if (root && count)
         void import("./dynamics.js")
