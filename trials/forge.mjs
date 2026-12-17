@@ -18,6 +18,7 @@
 //
 //   node sites/forge/build.mjs && npm run trial -- trials/forge.mjs
 import {
+  buildItem,
   finalizeEvent,
   getConversationKey,
   getPublicKey,
@@ -93,6 +94,7 @@ addEventListener("message",async e=>{
 });
 say({t:"ready"});
 </script>`;
+const itemRequests=[];
 async function context(headset = false, mobile = false, account = false) {
   const ctx = await browser.newContext({
     ignoreHTTPSErrors: true,
@@ -102,6 +104,15 @@ async function context(headset = false, mobile = false, account = false) {
     await ctx.exposeBinding("__forgeSigner", ({ frame }, d) => {
       if (new URL(frame.url()).origin !== "https://bitlogin.network") return { t: "refused" };
       if (d.t === "state") return { t: "state", unlocked: true, pubkey, name: "Test", guest: false };
+      if(d.t==="item"){
+        const bytes=Buffer.from(Object.values(d.model.bytes));
+        const sha256=createHash("sha256").update(bytes).digest("hex");
+        const note=buildItem({...d.item,model:{sha256,url:"https://files.test/"+sha256+".glb"},now:Math.floor(Date.now()/1000)});
+        if(!note||bytes.toString("ascii",0,4)!=="glTF")throw Error("Bad Studio item");
+        const event=finalizeEvent(note,secret);
+        itemRequests.push(event);
+        return {t:"signed",event};
+      }
       if (d.t === "find") return { t: "found", d: saveAddress(conversationKey, WORLD, d.slot) };
       if (d.t === "save")
         return {
@@ -306,6 +317,16 @@ async function studioTrial() {
       const restored=await laptop.ev(()=>JSON.parse(localStorage.getItem("forge/studio/lantern/1")));
       check("clean desktop opens exact editable headset draft",opened && JSON.stringify(restored)===JSON.stringify(saved)
         && !laptop.errors.length,[await status(laptop),laptop.errors]);
+      const action=name=>laptop.page.getByRole("button",{name,exact:true}).click({timeout:5500});
+      await action("Review public item");
+      await action("Cancel publishing");
+      await action("Review public item");
+      await laptop.page.getByRole("button",{name:"Publish public lantern",exact:true}).waitFor({timeout:5000});
+      check("review and cancel keep the GLB private",itemRequests.length===0,itemRequests.length);
+      await action("Publish public lantern");
+      const accepted=await laptop.until(()=>laptop.page.getByText(/Public item · [0-9a-f]{12}/).first().isVisible(),8000);
+      check("Studio sends one reviewed GLB to the stand-in signer",accepted&&itemRequests.length===1&&verifyEvent(itemRequests[0])
+        &&itemRequests[0].kind===37303&&events.size===1&&!laptop.errors.length,[accepted,itemRequests.length,laptop.errors]);
       await profile.close();
       await ev(() => window.__xr.position.set(.15,1.6,0));
       await frames(5);
@@ -1675,7 +1696,7 @@ async function worldTrials() {
       },[x,z,t]);
       await frames(6);
     };
-    const run = async id => { await ev(id => window.__nswpTest.controls.run(id),id); await frames(6); };
+    const run = async (id,value) => { await ev(([id,v]) => window.__nswpTest.controls.run(id,v),[id,value]); await frames(6); };
     await run("fg-tab-entities");
     await run("fg-spawn");
     await aimTable(.11,-.94,1);
@@ -1725,6 +1746,14 @@ async function worldTrials() {
     await aimTable(-.08,-.91,1);
     await aimTable(-.08,-.91,0);
     check("headset: a pine planted with the trigger",await ev(()=>window.__forge.recipe().studio?.plants?.[0].kind)==="pine",await forge());
+    await run("fg-plant-pick");
+    await aimTable(-.08,-.91,1);
+    await aimTable(-.08,-.91,0);
+    await run("fg-plant-shape-roots","105");
+    const pinned=await ev(()=>window.__forge.recipe().studio?.plants?.[0]);
+    check("headset: customize one pine from the wrist",pinned?.form?.roots===105,pinned);
+    await run("forge-undo");
+    await run("forge-undo");
     await run("forge-undo");
     await run("fg-plant-pine");
     const clean = await forge();
@@ -1737,14 +1766,20 @@ async function worldTrials() {
     await run("forge-undo");
     check("headset: undo clears the wind setting",(await forge()).root===clean.root,await forge());
     await run("fg-wind");
-    for (const kind of ["river", "forest", "sand"]) {
-      await run("fg-wrist-" + ({ river: "water", forest: "forest", sand: "paint" })[kind]);
+    for (const kind of ["river", "forest", "sand", "road"]) {
+      await run("fg-wrist-" + ({ river: "water", forest: "forest", sand: "paint", road: "paint" })[kind]);
       await run("fg-land-" + kind);
+      if(kind==="road"){
+        await run("fg-road-gravel");
+        await run("fg-road-width","42");
+        await run("fg-road-walk","12");
+      }
       await aimTable(-.08,-.91,0);
       await aimTable(-.08,-.91,1);
       await aimTable(.06,-.91,1);
       await aimTable(.06,-.91,0);
       const mark=await ev(()=>window.__forge.recipe().studio?.marks?.at(-1));
+      if(kind==="road")check("headset: road section has the chosen surface, width and sidewalks",mark?.road?.surface==="gravel"&&mark.radius===2350&&mark.road.walk===1200,mark);
       check("headset: draw " + kind + " across the tabletop",mark?.kind===kind && mark.points.length>1,mark);
       await run("forge-undo");
       check("headset: one undo restores terrain after "+kind, (await forge()).root===clean.root,await forge());

@@ -37,7 +37,7 @@ export class MeshJobs {
     this.running.clear();
   }
 
-  run(recipe: Recipe, keys: string[], digest = false,transport?:Stroke,repaint?: (key:string)=>PaintInput): Promise<MeshAnswer[]> {
+  run(recipe: Recipe, keys: string[], digest = false,transport?:Stroke,repaint?: (key:string)=>PaintInput,preview=false): Promise<MeshAnswer[]> {
     if (this.stopped) return Promise.reject(new Error("Ground maker stopped. Reload to restart."));
     if (!keys.length) return Promise.resolve([]);
     const job = ++this.jobs;
@@ -56,7 +56,7 @@ export class MeshJobs {
           // Only clone the touched chunks into the paint worker. Keep the
           // displayed buffers live until every replacement is ready.
           const inputs=repaint?Object.fromEntries(p.map(key=>[key,repaint(key)])):undefined;
-          this.workers[n]!.postMessage({job,recipe:{...recipe,edits:repaint?[]:recipe.edits,studio},keys:p,digest,transport,repaint:inputs} satisfies MeshJob);
+          this.workers[n]!.postMessage({job,recipe:{...recipe,edits:repaint?[]:recipe.edits,studio},keys:p,digest,transport,repaint:inputs,preview} satisfies MeshJob);
         });
       } catch (e) {
         this.stop(String(e));

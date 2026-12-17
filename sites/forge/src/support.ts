@@ -11,8 +11,8 @@ function surface(g: BufferGeometry, x: number, z: number, cell: number, count: n
   let bins = columns.get(g);
   if (!bins) {
     const first = new Int32Array(count * count).fill(-1),
-      next = new Int32Array(indices.length / 3);
-    for (let i = 0; i < indices.length; i += 3) {
+      next = new Int32Array((g.userData.fullCount ?? indices.length) / 3);
+    for (let i = 0; i < next.length * 3; i += 3) {
       const a = 3 * indices[i],
         b = 3 * indices[i + 1],
         c = 3 * indices[i + 2];

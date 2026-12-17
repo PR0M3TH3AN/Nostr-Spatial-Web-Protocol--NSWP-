@@ -17,7 +17,8 @@ type Range = {
   end: number;
   trim: number;
   roof: number;
-  cap?: Uint32Array;
+  trimmed: boolean;
+  keepTrim: boolean;
   cells: Cell[];
 };
 const up = new T.Vector3(0, 1, 0);
@@ -38,35 +39,52 @@ export class SketchLayer {
   private indices = 0;
   private capacity = 0;
   private readonly groups: Range[] = [];
-  private hidden?: { range: Range; indices: Uint32Array };
+  private hidden?: number;
+  private source?: Uint32Array;
   private inside = false;
   get hasRoof() {
     return this.groups.some((g) => g.roof < g.end);
   }
   cutaway(hide: boolean) {
     if (this.inside === hide) return;
-    const masked = this.hidden?.range.index;
-    this.mask();
     this.inside = hide;
-    for (const g of this.groups) this.cover(g);
-    if (masked !== undefined) this.mask(masked);
+    this.repack();
   }
-  private cover(g: Range) {
-    const ix = this.geometry.index!;
-    if (g.roof === g.end) return;
-    if (this.inside) {
-      g.cap = ix.array.slice(g.roof, g.end) as Uint32Array;
-      ix.array.fill(0, g.roof, g.end);
-    } else if (g.cap) {
-      ix.array.set(g.cap, g.roof);
-      g.cap = undefined;
+  viewer(eye: T.Vector3) {
+    let changed = false;
+    for (const g of this.groups) {
+      if (g.keepTrim || g.trim === g.roof) continue;
+      const trimmed = g.bounds.distanceToPoint(eye) > (g.trimmed ? 41 : 48);
+      if (trimmed === g.trimmed) continue;
+      g.trimmed = trimmed;
+      changed = true;
     }
-    ix.addUpdateRange(g.roof, g.end - g.roof);
+    if (changed) this.repack();
+  }
+  // Preserve one full index list for aiming, even while moving a building.
+  // Only the visible sections enter the GPU index buffer.
+  private repack() {
+    if (!this.source) return;
+    const ix = this.geometry.index!;
+    let count = 0;
+    for (const g of this.groups) {
+      if (g.index === this.hidden) continue;
+      const end = g.trimmed ? g.trim : g.roof;
+      ix.array.set(this.source.subarray(g.first, end), count);
+      count += end - g.first;
+      if (!this.inside && g.end > g.roof) {
+        ix.array.set(this.source.subarray(g.roof, g.end), count);
+        count += g.end - g.roof;
+      }
+    }
+    this.geometry.setDrawRange(0, count);
+    ix.clearUpdateRanges();
+    if (count) ix.addUpdateRange(0, count);
     ix.needsUpdate = true;
   }
   private finishKind = 0;
   private readonly color = new T.Color();
-  constructor(preview = false, measured?: T.MeshLambertMaterial) {
+  constructor(private preview = false, measured?: T.MeshLambertMaterial) {
     const material = preview
       ? new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.62, depthWrite: false, side: T.DoubleSide })
       : (measured ?? new T.MeshLambertMaterial());
@@ -80,6 +98,7 @@ export class SketchLayer {
   }
   reset() {
     this.hidden = undefined;
+    this.source = undefined;
     this.vertices = this.indices = this.groups.length = 0;
     this.mesh.visible = false;
   }
@@ -287,11 +306,13 @@ export class SketchLayer {
       cells,
       first,
       end: this.indices,
+      trimmed: false,
+      keepTrim: block.profile === "tower",
       trim: trim ?? roof ?? this.indices,
       roof: roof ?? this.indices,
     };
     this.groups.push(group);
-    if (this.inside) this.cover(group);
+
   }
   finish() {
     const g = this.geometry;
@@ -307,24 +328,16 @@ export class SketchLayer {
       attr.addUpdateRange(0, attr === g.index ? this.indices : this.vertices * attr.itemSize);
       attr.needsUpdate = true;
     }
+    if (!this.preview || this.inside) {
+      this.source = g.index!.array.slice(0, this.indices) as Uint32Array;
+      if (this.inside) this.repack();
+    }
     this.mesh.visible = true;
   }
   mask(index?: number) {
-    if (this.hidden?.range.index === index) return;
-    const ix = this.geometry.index;
-    if (!ix) return;
-    if (this.hidden) {
-      ix.array.set(this.hidden.indices, this.hidden.range.first);
-      ix.addUpdateRange(this.hidden.range.first, this.hidden.indices.length);
-      this.hidden = undefined;
-    }
-    const range = this.groups.find((g) => g.index === index);
-    if (range) {
-      this.hidden = { range, indices: ix.array.slice(range.first, range.end) as Uint32Array };
-      ix.array.fill(0, range.first, range.end);
-      ix.addUpdateRange(range.first, range.end - range.first);
-    }
-    ix.needsUpdate = true;
+    if (this.hidden === index) return;
+    this.hidden = index;
+    this.repack();
   }
   floor(x: number, z: number, from: number, base: number, foot: number) {
     for (const group of this.groups) {
@@ -355,12 +368,11 @@ export class SketchLayer {
     const pos = this.geometry.attributes.position;
     for (const group of this.groups) {
       if (!ray.intersectsBox(group.bounds)) continue;
-      const ix = this.hidden?.range === group ? this.hidden.indices : this.geometry.index!.array;
-      const offset = this.hidden?.range === group ? group.first : 0;
-      const end = (this.inside ? group.trim : group.end) - offset;
-      for (let i = group.first - offset; i < end; i += 3) {
-        if (i === group.trim - offset && group.trim < group.roof) {
-          i = group.roof - offset;
+      const ix = this.source ?? this.geometry.index!.array;
+      const end = this.inside ? group.trim : group.end;
+      for (let i = group.first; i < end; i += 3) {
+        if (i === group.trim && group.trim < group.roof) {
+          i = group.roof;
           if (i >= end) break;
         }
         a.fromBufferAttribute(pos, ix[i]);

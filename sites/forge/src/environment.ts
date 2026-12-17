@@ -1,6 +1,7 @@
 import { deposits, type Mineral } from "./geology.js";
 
-export const slots = ["grass", "soil", "rock", "sand", "accent", "shore", "bed", "gray", "orange", "water", "deep"] as const;
+import {streets} from "./road-data.js";
+export const slots = ["grass", "soil", "rock", "sand", "accent", "shore", "bed", "gray", "orange", ...streets, "water", "deep"] as const;
 export type Slot = (typeof slots)[number];
 export const textures = [
   "grain",

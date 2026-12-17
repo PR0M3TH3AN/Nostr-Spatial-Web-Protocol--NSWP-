@@ -7,6 +7,7 @@
  *   (`groundOffset`), eased only while they walk, never while they stand and sculpt;
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
+import {ViewSample,terrainDetail} from "./detail.js";
 import { scaleGuide } from "./scale-guide.js";
 import { Wrist } from "./wrist.js";
 import { CommentPen } from "./comment-pen.js";
@@ -106,6 +107,27 @@ export class Forge {
   team?: Coop;
   readonly group = new THREE.Group();
   private readonly objects=new PlacedModels(this.group);
+  readonly terrainStats={reduced:0,triangles:0,full:0};
+  private readonly terrainSample=new ViewSample();
+  private readonly localEye=new THREE.Vector3();
+  updateDetail(head: {x:number;y:number;z:number}) {
+    const eye=this.group.worldToLocal(this.localEye.set(head.x,head.y,head.z));
+    this.blockout.planting.viewer(head.x,head.z,this.view.active,head.y,eye);
+    this.blockout.water.coast.viewer(eye);
+    this.objects.viewer(eye);
+    this.blockout.viewer(eye);
+    if (this.terrainSample.moved(eye)) {
+      const stats=this.terrainStats;
+      stats.reduced=stats.triangles=stats.full=0;
+      for(const m of this.meshes.values()){
+        const g=m.geometry;
+        terrainDetail(g,eye);
+        if(g.drawRange.start)stats.reduced++;
+        stats.triangles+=g.drawRange.count/3;
+        stats.full+=g.userData.fullCount/3;
+      }
+    }
+  }
   placing?:{model:Model;yaw:number;scale:number};
   placeModel(model:Model,yaw:number,scale:number){
     if(!this.view.active||!this.ready)return this.refuse("Open the overview and finish the current edit first.");
@@ -421,6 +443,8 @@ export class Forge {
     g.setAttribute("landWeights",new THREE.InterleavedBufferAttribute(paint,4,0,true));
     g.setAttribute("landLayers",new THREE.InterleavedBufferAttribute(paint,4,4,true));
     g.setIndex(new THREE.BufferAttribute(a.mesh.indices, 1));
+    g.userData.fullCount=a.mesh.fullCount;
+    g.setDrawRange(0,a.mesh.fullCount);
     // Marching Cubes emits positions inside the chunk. Avoid a vertex scan on the XR thread.
     const { cx, cy, cz } = parseKey(a.key);
     const { chunkCells, cellMm } = this.recipe().grid;
@@ -452,7 +476,7 @@ export class Forge {
   /** Stage the entire batch before touching the scene. A preview never disposes committed geometry. */
   private draw(answers: MeshAnswer[], preview: boolean): void {
     const start = performance.now();
-    if(!preview&&answers.length)this.blockout.atmosphere.invalidate();
+    if(!preview&&answers.length){this.blockout.atmosphere.invalidate();this.terrainSample.invalidate();}
     const staged = answers.map((a) => this.makeMesh(a));
     if (!preview) this.clearPreviews();
     const target = preview ? this.previews : this.meshes;
@@ -461,7 +485,7 @@ export class Forge {
       if (a.mesh) {
         const { positions, normals, wear, indices } = a.mesh;
         this.stats.bytes += positions.byteLength + normals.byteLength + wear.byteLength + a.mesh.paint.byteLength + indices.byteLength;
-        this.stats.triangles += indices.length / 3;
+        this.stats.triangles += a.mesh.fullCount / 3;
       }
       this.stats.fieldMs.push(a.fieldMs);
       this.stats.meshMs.push(a.meshMs);
@@ -603,7 +627,7 @@ export class Forge {
     const extra = { ...st.s, pointsMm: st.s.pointsMm.slice() };
     const preview = { ...r, edits: [...r.edits, extra] };
     void this.jobs
-      .run(preview, send)
+      .run(preview, send,false,undefined,undefined,true)
       .then((answers) => {
         if (this.stroke !== st) return;
         // Check a transient overlay without rebuilding the index of earlier strokes.
@@ -884,6 +908,11 @@ export class Forge {
           // Preserve the two curvature bytes baked when geometry was built.
           for(let i=0;i<weights!.length;i+=8)for(let j=i;j<i+6;j++)buffer.array[j]=weights![j]!;
           buffer.needsUpdate=true;
+          // A new 3D paint stamp may touch a vertex absent from the reduced
+          // mesh. Keep that chunk exact until the next geometry rebuild.
+          g.setDrawRange(0,g.userData.fullCount ?? g.index!.count);
+          g.userData.exactPaint=true;
+          this.terrainSample.invalidate();
         }
       }else if(!interfaceOnly)this.draw(answers, false);
     } catch (err) {
@@ -1518,6 +1547,7 @@ export class Forge {
     else if (!this.pen.enabled) this.pen.open();
     this.blockout.alignment.reset();
     this.lastCoating=this.captureCoating();
+    if(tool!=="plant"){this.blockout.pickPlant=false;this.blockout.specimen=undefined;}
     this.blockout.tool = tool;
     this.volumes.select(tool==="zone"?this.blockout.zoneSelection:"");
     this.displays.play(this.playing);
@@ -1556,7 +1586,8 @@ export class Forge {
     const r=b.tool==="land"?b.radius/1000:this.radiusM;
     if(b.tool!=="plant" && Math.abs(by)===.25) by*=Math.max(1,Math.floor(r/4));
     if(b.tool==="land"){
-      if(b.layer==="forest")b.forestRadius=Math.max(2000,Math.min(LIMITS.radiusMm,b.forestRadius+by*2000));
+      if(b.roadActive)b.roadRadius=Math.max(250,Math.min(12000,b.roadRadius+by*1000));
+      else if(b.layer==="forest")b.forestRadius=Math.max(2000,Math.min(LIMITS.radiusMm,b.forestRadius+by*2000));
       else b.landRadius=Math.max(250,Math.min(LIMITS.radiusMm,b.landRadius+by*1000));
     }else if(b.tool==="plant")b.plantScale=Math.max(20,Math.min(250,b.plantScale+by*40));
     else this.radiusM = Math.max(BRUSH_MIN_M, Math.min(LIMITS.radiusMm/1000, Math.round((this.radiusM + by) * 4) / 4));

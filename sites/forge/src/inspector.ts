@@ -217,6 +217,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     for (const item of section.items) {
       const id = item.id;
       if(focus&&!palettes[focus].test(id))continue;
+      if(current==="plant"&&/^forge-(smaller|bigger)$/.test(id))continue;
       if(focus==="Surfaces"&&f.blockout.selectedBlock&&(id==="fg-finish"||id==="fg-surface"))continue;
       if(compact&&/^fg-(cladding|repaint)$/.test(id))continue;
       if(compact&&f.panel==="terrain"&&/^fg-(mat-|slope-|natural|rock-type|soil-type|cover-type|snow|damp)/.test(id))continue;
@@ -227,7 +228,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       if (compact && f.panel === "terrain" && id.startsWith("fg-plant-") && current !== "plant") continue;
       if (compact && f.panel === "build" && (current === "path" || current === "floor") && id === "fg-height") continue;
       if (compact && (!f.editing || id === "forge-signs" || id === "fg-surface")) continue;
-      const title = focus ? (/^fg-day-(weather-|amount|sound|signal)/.test(id)?"Weather":/^fg-(wave-|water-depth)/.test(id)?"Waves & banks":/^fg-wind/.test(id)?"Wind":/^fg-(range-|width-|softness|accent)/.test(id)?"Brush":/^fg-(coat-|pin-tint)/.test(id)?"Selected finish":/^fg-mat-/.test(id)?"Material editor":focus==="Materials"?"Terrain rules":"") : f.panel==="studio" ? (id.startsWith("fg-studio-adjust-")?"Transform":/^fg-studio-(save|load|export|cost)$/.test(id)?"Files":/^fg-studio-(private|open|sync)$/.test(id)?"Account":/^fg-studio-(place|turn|scale|recall|remove-last|version)$/.test(id)?"Placement":"") : !compact ? "" :
+      const title = focus ? (/^fg-road-/.test(id)?"Roads":/^fg-day-(weather-|amount|sound|signal)/.test(id)?"Weather":/^fg-(wave-|water-depth)/.test(id)?"Waves & banks":/^fg-wind/.test(id)?"Wind":/^fg-(range-|width-|softness|accent)/.test(id)?"Brush":/^fg-(coat-|pin-tint)/.test(id)?"Selected finish":/^fg-mat-/.test(id)?"Material editor":focus==="Materials"?"Terrain rules":"") : f.panel==="studio" ? (id.startsWith("fg-studio-adjust-")?"Transform":/^fg-studio-(save|load|export|cost|public|review|cancel)$/.test(id)?"Files":/^fg-studio-(private|open|sync)$/.test(id)?"Account":/^fg-studio-(place|turn|scale|recall|remove-last|version)$/.test(id)?"Placement":"") : !compact ? "" :
         /^fg-(build[xyz]|lighting[xyz]|angle|size-[wdh]|size$)/.test(id) ? "Transform" :
         /^fg-(room-|join-|entrance)/.test(id) ? "Architecture" :
         /^(forge-(smaller|bigger)|fg-(range-|forms?|sculpt-|preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
@@ -238,7 +239,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       buckets.get(title)!.push(item);
     }
     const materialOpen=section.items.some(r=>r.id==="fg-mat-slot");
-    const order = focus ? ["","Selected finish","Brush","Waves & banks","Wind","Material editor","Terrain rules","Weather"] : f.panel==="studio" ? ["","Placement","Transform","Files","Account"] : [...(materialOpen?["Materials"]:[]),"Transform", "Architecture", "Brush", "Plants", "Materials", "Settings", "Environment"];
+    const order = focus ? ["Roads","","Selected finish","Brush","Waves & banks","Wind","Material editor","Terrain rules","Weather"] : f.panel==="studio" ? ["","Placement","Transform","Files","Account"] : [...(materialOpen?["Materials"]:[]),"Transform", "Architecture", "Brush", "Plants", "Materials", "Settings", "Environment"];
     for (const [title, items] of [...buckets].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))) {
       if (title) {
         const h = document.createElement("h3");
@@ -281,15 +282,15 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           control.style.accentColor="#eeeeee";control.style.cursor="ew-resize";
           control.oninput=()=>{ c.run(row.id,control.value); label.textContent="Sample · "+control.value+"%" };
           control.onchange=()=>{control.blur();update()};
-          if(/^fg-(studio|wave|day|tune|mat|slope|range|decal|size|water)-/.test(row.id)){
+          if(/^fg-(studio|wave|day|tune|mat|slope|range|decal|size|water|plant|road)-/.test(row.id)){
             const suffix=row.slider.text?.()??"";
             const clock=suffix.includes(":");
-            const unit=row.id==='fg-decal-size'?100:row.id.startsWith('fg-range-')?.25:1;
+            const unit=row.id.startsWith("fg-road-")?.1:row.id==='fg-decal-size'?100:row.id.startsWith('fg-range-')?.25:1;
             const delta=clock?0:parseFloat(suffix)-row.slider.value()*unit;
             label.textContent=row.label+" · "+suffix;
             control.setAttribute("aria-label",row.label);
             control.oninput=()=>{
-              const n=Number(control.value)*unit+delta;
+              const n=Number((Number(control.value)*unit+delta).toFixed(4));
               label.textContent=row.label+" · "+(clock?String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0"):n+suffix.replace(/^-?\d+(\.\d+)?/,""));
             };
             control.onchange=()=>{control.blur();c.run(row.id,control.value)};
@@ -377,7 +378,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           const w=/channel-|add$|copy$|remove$|up$|down$|show$/.test(row.id)?31:48;
           b.style.cssText="display:inline-block;text-align:center;vertical-align:middle;font-size:11px;padding:4px 1px;margin:2px 1%;width:"+w+"%;";
         }
-        if(row.id.startsWith("fg-mat-pick-")){
+        if(row.id.startsWith("fg-mat-pick-")||(row.id.startsWith("fg-road-")&&row.kind==="swatch")){
           const swatch=document.createElement("span");
           swatch.style.cssText="display:inline-block;width:24px;height:16px;vertical-align:middle;border-radius:3px;margin-right:9px;box-shadow:inset 0 0 0 1px #fff3";
           swatch.style.backgroundColor=row.color;

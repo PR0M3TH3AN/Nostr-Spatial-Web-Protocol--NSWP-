@@ -3,6 +3,7 @@ import { connectSrc } from "../../scripts/site-connect.mjs";
 import { ITEM_BOX_HTML, itemBoxCsp, verifyEvent, getTagValue } from "@nswp/core";
 import { ravine } from "./ravine.mjs";
 import { woodland } from "./woodland.mjs";
+import { grove } from "./grove.mjs";
 import { orchard } from "./orchard.mjs";
 import { createHash } from "node:crypto";
 import { KIT_VERSION, parseManifest, parseWorldEvent, verifyOrigin, stampPage, buildWorldEvent } from "@nswp/core";
@@ -23,6 +24,7 @@ const framers = [new URL(config.airlock).origin, ...config.trustedClients.map((u
 const out = join(dir, "dist");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
+writeFileSync(join(out,"oak-grove.json"),JSON.stringify(grove()));
 writeFileSync(join(out,"woodland.json"),JSON.stringify(woodland()));
 writeFileSync(join(out, "ravine.json"), JSON.stringify(ravine()));
 writeFileSync(join(out, "orchard.json"), JSON.stringify(orchard()));
@@ -64,6 +66,7 @@ for (const file of ["chimera.wasm","cmudict.txt.gz","CHIMERA-LICENSE.txt","CMUDI
   if (!file.endsWith(".ts")) writeFileSync(join(out,speech,file),bytes);
 }
 await build({...common,entryPoints:[join(root,"packages/sdk/src/chimera-worker.ts")],outfile:join(out,speech,"worker.js")});
+cpSync(join(dir,"MESHOPT-LICENSE.txt"),join(out,"MESHOPT-LICENSE.txt"));
 // The mesher's worker, a file of its own beside the page.
 await build({
   ...common,

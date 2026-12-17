@@ -10,7 +10,7 @@ Choose a shape and add it, duplicate a part, change its finish or remove it. The
 
 Use **Place in world** to stamp copies in Overview. **Undo** removes a placement. **Edit copy** loads a pinned version without changing the earlier placements. A world stores a checked SHA-256 reference and the recipe once per version plus individual transforms. Each version shares a batch per finish. Publishing the world includes the placed recipes. Keep to eight versions, 64 placements and 160,000 estimated triangles in total. The lantern is a decorative model with no script or per-instance light.
 
-**Download GLB** on desktop bakes the current parts into metre-scale geometry grouped by finish. The kit checks the result as a placed item before download. The GLB excludes the preview helpers and turntable transforms. This creates a local file only. Studio does not yet publish a portable item or run scripts.
+**Download GLB** on desktop bakes the current parts into metre-scale geometry grouped by finish. The kit checks the result as a placed item before download. The GLB excludes the preview helpers and turntable transforms. This creates a local file only. For a public copy, choose **Review public item** with a full BitLogin account. Check the file size and placement type. **Cancel publishing** leaves the model private. **Publish public lantern** asks the signer to store the exact checked GLB and publish its signed item announcement. Each distinct draft hash gets its own item identifier. Editing parts invalidates the review. A signer refusal after upload can leave the file in account storage. This flow publishes a decorative placed object without scripts. It leaves private drafts and world placements alone.
 
 
 ## Build away from the grid
@@ -73,7 +73,7 @@ Open **Terrain → Edit materials** or **Terrain → Materials** on the wrist. P
 4. Select **Bump**, **Roughness**, **Specular** or **Reflection** and add that map. Try fine grain for relief and broad clouds for roughness. Change the dark and light outputs to set the range, or reverse them. Each map keeps its own noise settings. Removing the map restores inherited lighting values or color-driven relief. Reflection uses the existing sky approximation. The base may still use an imported relief stamp. Water retains its dedicated wave and tint controls.
 5. Return to **Base material → Save & share material** for one finish, or **Kits → Mix and share → Capture current kit as** for the palette. Copy the code. In an updated Forge build preview the matching code and apply the material, mix one slot or paint the whole world. A material code can contain up to 2,560 characters. The world stores only the recipe. Existing unlayered codes still work. Large palettes can exceed the 3,200-byte co-op edit budget. Apply those outside a co-op session.
 
-Forge builds two 128 × 128 RGBA maps per active finish. Color and coverage use one map, relief and three lighting values share the other. One background worker serves the preview and world. The fallback yields between strips. The GPU samples the dominant stack twice regardless of layer count and fades toward the base at terrain transitions. Each changed slot uploads 128 KiB before mip generation. The nine-slot array is about 1.5 MiB with mipmaps and is allocated on first world use. The preview is approximate. Inspect close and distant surfaces in headset, especially fine repeated details.
+Forge builds two 128 × 128 RGBA maps per active finish. Color and coverage use one map, relief and three lighting values share the other. One background worker serves the preview and world. The fallback yields between strips. The GPU samples the dominant stack twice regardless of layer count and fades toward the base at terrain transitions. Each changed slot uploads 128 KiB before mip generation. The fourteen-slot array is about 2.33 MiB with mipmaps and is allocated on first world use. The preview is approximate. Inspect close and distant surfaces in headset, especially fine repeated details.
 
 ## Environment controls
 
@@ -108,6 +108,21 @@ Check a steep face at arm’s length, walk through a painted underpass, turn tow
 
 The editor reconstructs the exposure mask locally. Terrain meshes, masks, generated textures and shader code stay out of saved events. Existing recipes keep their hashes. Earlier natural terrain gains smoother material blending. Use an updated Forge build to reopen new weathering strokes or import kits with soil, cliff angle or bedding. Without these fields Forge derives soil from the rock color and uses 45° and 65% bedding.
 
+## Design a plant
+
+1. Choose **Plant** on the left rail or wrist, select oak, pine, fern or grass and put a sample on open ground. Open **Design** to change the shared species. Try seed, spread, lean, density and leaf hue. Change the seed to vary the geometry. Existing and future forests use the same species. **Nature → Plant forest** fills the canopy and understory.
+2. Choose **Make unique** and tap the base of a plant. Adjust the sliders to change that one plant. On trees raise **Root spread** first, then choose one of five roots and change its length or angle. The ground is the anchor. A unique plant still follows edits to its soil and the world wind. It keeps its form through forest clearing and species edits. Kit grass color still tints the entire scene.
+3. **Edit species instead** returns to the shared controls. Pick a unique plant again to change it. **Return to forest** removes the override and lets the generator decide what grows there. **Rejoin species** keeps a hand-placed plant and restores its shared design. Use **Undo** for a mistaken change.
+4. Capture the palette under **Kits → Mix and share**. The kit includes species parameters. Individual overrides stay with the world. Each species or distinct design shares an instanced mesh. Eight unique plants are allowed within the ordinary population budget. The editor regenerates these plant models from parameters. They have no editable vertex buffer in Studio.
+
+## Roads and footways
+
+Open **Paint → Roads**. Set full road width and choose asphalt, gravel, dirt, cobblestone or sidewalk. Select the width of a sidewalk on each side and a centre marking. Choose **None** for paths. Draw a second stroke across the first for an intersection. The latest road surface wins in the crossing. Footways yield to the roadway and overlapping lanes lose their stripes. **Erase road** removes the paint under the brush and reveals the terrain and surviving plants.
+
+Use **Materials** to adjust each road finish including its layers, or apply a saved material to that slot. Capture the kit to share the designs. The stroke remembers the slot so editing a finish changes every road that uses it. Roads follow the terrain and fade on cliffs. They do not level hills, add raised kerbs, create separate decks in tunnels or infer a traffic network. Use **Path** for a structural walkway.
+
+World recipes store the centreline, radius, finish, marking and footway width in the ordinary landscape stroke list. The renderer rebuilds a 512 × 512 RGBA mask only when the road strokes change. One mask costs 1 MiB at 12.5 cm per texel. No road mesh or additional render pass is needed. Check long strokes, shallow crossings and thin lines in both eyes before release.
+
 ## Water, planting and wind
 
 Open **Water** for lakes and rivers or **Nature** for plants and wind. Use **Natural ground** in Terrain for continuous landscape shading. The measured grid remains available for construction.
@@ -136,7 +151,30 @@ The blank Studio keeps its measured surfaces. Choose **Surfaces**, select a brus
 
 In **Terrain**, choose **Natural ground** to see grass and rock pigments. Choose oak, pine, fern, grass or erase on the wrist. The desktop strip offers **Plant** while tools are put away. Press the same icon to cycle choices. Tap to plant once or drag across the ground. Erase removes nearby plantings of all kinds. Undo restores the whole stroke. The terrain brush and the planting brush have independent histories within the same undo timeline.
 
-Planting uses the uppermost surface. A manual entry holds its type, optional scale and horizontal position in millimetres. Its position determines orientation, scale and tint variation. After a terrain edit the roots follow the new surface. A brush occupying a root hides that plant until there is room again. Plants are scenery and have no collision. This first collection supports 96 trees and 320 patches of grass or ferns, in up to four instanced draws. A tree canopy can overhang a room. Keep the entrance and the camera path clear when planting.
+Planting uses the uppermost surface. A manual entry holds its type, optional scale and horizontal position in millimetres. Its position determines orientation, scale and tint variation. After a terrain edit the roots follow the new surface. A brush occupying a root hides that plant until there is room again. Plants are scenery and have no collision. This first collection supports 96 trees and 320 patches of grass or ferns, with instanced draws grouped by plant design and detail level. A tree canopy can overhang a room. Keep the entrance and the camera path clear when planting.
+
+### Procedural oaks
+
+Open **Worlds → Oak Grove** or load `/?recipe=/oak-grove.json`. The three labeled trees use the same seed, pose, root spread and limb settings. Their individual forms keep them independent while you experiment with the surrounding trees.
+
+1. Choose **Plant → Oak** on desktop or the wrist. Pick **Low-poly**, **Painterly** or **Realistic** to change the shared population. **Classic** retains the old oak. Choose **Design · All oak** for branching, droop, leaf cover, seed, root and shape sliders. Zero leaf cover exposes the branches.
+2. **Make unique · Pick** followed by a tap at a trunk edits just that tree. **Match seed exactly** removes automatic pose, size, tint and seed variation. **Use as shared oak design** copies its settings to the population. **Rejoin species** or **Return to forest** removes the individual override.
+3. In **Kits**, pick an oak sample and choose **Use oak only** to keep other world materials. **Mix and share → Capture current kit as** saves the current population design. Copy the code and use **Preview kit code** in another world, then **Use oak only**. Individual trees stay with the world.
+
+The optional growth fields on `paint.garden.oak` and individual oak `form` use whole numbers. Style 0 (omitted) selects Classic, 1 Low-poly, 2 Painterly and 3 Realistic. `fixed` is 0 or 1, `forks` 4–10 (default 7), `droop` 0–180 and `crown` 0–150 (both default 100). All defaults are elided. Old versions of Forge cannot import the new controls. Kits and saves contain no generated geometry, leaf textures or LOD data.
+
+Each new style has three automatic detail levels. The viewer's position in model space accounts for the scale and orientation of the tabletop. A shared head position and hysteresis keep both eyes on the same mesh. At most five trees use the close mesh and at most 24 use close or intermediate meshes combined. More distant trees have opaque crowns. Realistic oaks share a single locally generated bark and leaf atlas for close and intermediate views. A painted species reuses four seeded silhouettes per level. Unique designs add batches. Check frame time and transitions on a headset before raising these caps.
+
+### Automatic detail in Forge
+
+Walk up to an object, move away or shrink the table. Both eyes use one decision based on the head position relative to the model. A small band between entering and leaving each distance keeps the mesh stable while you look around. Each visitor makes this choice locally. Changing a kit, loading an old world or opening a private draft needs no conversion. Detail settings add no bytes to saves or co-op edits.
+
+- Classic oaks, pines, grass and ferns keep their planting positions and wind. Distant stands use fewer sides, blades or frond segments. Styled oaks keep the independent budget above.
+- Rooms drop distant cosmetic trim while retaining walls, openings, rooflines, stairs and emissive accents. Studio copies share finishes across levels. Curves use fewer segments, while the Studio workbench and exported model retain the original geometry.
+- Shore scatter reuses its vertices in one batch. Water, road and material shaders fade fine details according to their size on screen. Road layout, markings, depth and banks remain in place.
+- Terrain workers prepare a second index list for eligible chunks, with fixed boundaries and a 0.015 m simplifier error target. Preview strokes, dense or unsuitable chunks, and newly repainted chunks retain their full mesh. Rebuilding a chunk can make it eligible again. The renderer switches draw ranges without replacing ground samples, planting support or edit history. If WebAssembly is unavailable the full mesh still works.
+
+Run `node --import tsx sites/forge/bench-detail.mjs` from the repository root for full and distant triangle counts before culling. Use `window.__forge.terrainDetail()` in a running browser for the current terrain totals. These counts omit other objects, shadow passes and frame timing. On Quest 3S check the grove, scale the table, inspect river edges and walk through a room after editing its footprint.
 
 ## Shape the room
 

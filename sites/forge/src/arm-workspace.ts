@@ -268,7 +268,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         if (!page && f.panel === "terrain" && k === "fg-wrist-sculpt" && items.has("fg-sculpt-curve")) continue;
         if (!page && f.panel === "lighting" && k === "fg-scene") continue;
         if (k === "fg-wrist-back" || k === "fg-wrist-home") continue;
-        const group = /^fg-(entrance|room-|join-|turn)/.test(k)
+        const group = /^fg-road-/.test(k)?"Roads":/^fg-(entrance|room-|join-|turn)/.test(k)
           ? "Architecture"
           : /^(fg-(preset|snap|finish|tune-(wall-height|width|path|core|noise|height|scale)|range-|size-(terrain|nature)|water-depth|sculpt-|path-|forms?$))/.test(
                 k,
@@ -297,6 +297,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         "Draft",
         "Architecture",
         "Brush",
+        "Roads",
         "Light",
         "Environment",
         "Plants",
@@ -397,7 +398,9 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           if (on) rect(bx + 5, by + (h - 32) / 2, 32, 32, 5, "#333");
           g.drawImage(picture, bx + 8, by + (h - 26) / 2, 26, 26);
         }
-        const dx = picture ? 43 : 12;
+        const swatch=i.kind==="swatch"&&i.color&&by+8>=start+scroll&&by+h-8<=start+scroll+viewport.h;
+        if(swatch)rect(bx+9,by+h/2-9,24,18,3,i.color!,muted);
+        const dx = picture||swatch ? 43 : 12;
         const lines = labels.get(box)!;
         const value = i.slider?.text?.() ?? "";
         const inset = i.slider ? Math.max(65, g.measureText(value).width + 26) : 0;
