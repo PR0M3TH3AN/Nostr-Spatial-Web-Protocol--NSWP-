@@ -2243,3 +2243,13 @@ address). Each line below starts with the time, then `agents`.
 
 **Say:** where it opened, whether it was signed in, the speech line whatever it says, and whether it came back once
 after a restart.
+
+**Agents from any world (added 2026-12-17; works on 19s, step 4 needs 19t).** Debug log on.
+1. Enter any world (not your room), go into VR, press the left Menu (☰) button; "Where to?" appears; press **Agents**.
+2. BitPortal's Agents page floats over the world with its address above it, the world running behind. Can you read
+   it at arm's length? Do your sessions show, or "Sign in"? Log: `agents opened over a world`, then
+   `agents page title: Agents` (signed in) or `agents page title: Agents · Sign in`.
+3. Point at the message box, press the trigger: does the keyboard appear under the panel, and do typed letters show?
+4. (19t) Close it with left Menu, open Agents again: same thread. Then at a desk (Agents button): same thread.
+5. Leave VR: the world is where you left it.
+Send what you saw at 2 and 3, and the log lines.
