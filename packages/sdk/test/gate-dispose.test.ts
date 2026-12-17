@@ -2,12 +2,21 @@
 // with (`frame: "wire"`): for a hall of doors, whose doors come and go as the visitor walks. The page's canvas is a
 // stand-in that takes any drawing and keeps none.
 import * as THREE from "three";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const pen = new Proxy({}, { get: (_t, key) => (key === "measureText" ? () => ({ width: 10 }) : () => {}), set: () => true });
-beforeEach(() => {
+const page = () => {
   (globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
-});
+};
+// Every module the tests import, imported once before any test's own time starts: on a busy machine the first import
+// took 3 s of the first test's 5 (0.168.0's gate, at load 10). Each test's own `await import` is then the same module,
+// at once. The import has its own minute here; the tests keep their limit.
+beforeAll(async () => {
+  page();
+  await Promise.all([import("../src/home.js"), import("../src/door-batch.js"), import("../src/door-offers.js"), import("../src/warm.js"), import("@nswp/core")]);
+  delete (globalThis as { document?: unknown }).document;
+}, 60_000);
+beforeEach(page);
 afterEach(() => {
   delete (globalThis as { document?: unknown }).document;
 });
