@@ -31,6 +31,7 @@ import { PANORAMA_VIEWS, paintPanorama, panoramaWidth, type PanoramaPainter } fr
 import { offerHeadset, whenSessionGranted, type HeadsetOffer } from "./ui/headset.js";
 import { sayInputSources, sessionInit, takeArrival } from "./arrive.js";
 import { warmPrograms } from "./warm.js";
+import { skipWhileHidden } from "./hidden-skip.js";
 import { hostVrAside } from "./ui/vr-aside.js";
 import { sayWhatStayed } from "./carried.js";
 import { addDeskControls, watchFov } from "./desk.js";
@@ -473,7 +474,8 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
     fragmentShader: windowFragment(false),
     side: THREE.DoubleSide,
   });
-  const mesh = new THREE.Mesh(geometry, material);
+  // Hidden while the shared draw draws it (window-batch.ts): three passes over it then.
+  const mesh = skipWhileHidden(new THREE.Mesh(geometry, material));
   const rotation = new THREE.Matrix4();
   // Its own clock, from when it was made: small numbers keep the water smooth however long a world stays open.
   const born = performance.now();
@@ -828,6 +830,7 @@ export { createFigure, type Figure, type FigureFacts, type FigureStyle } from ".
 export { addLookEditor, createLookPreview, LOOK_BESIDE_GAP, type LookBeside, type LookEditorOptions, type LookHats, type LookPreview, type WornHat } from "./look-editor.js";
 export { createDocent, DOCENT_LIMITS, DOCENT_MESH, DOCENT_SPEAKING, DOCENT_STANDING_EYES, docentMeshBySize, type DocentDesignation, type DocentFigure, type DocentMoves, type DocentOptions } from "./docent.js";
 export { shareSkeletons } from "./skeletons.js";
+export { skipWhileHidden } from "./hidden-skip.js";
 export { keepStill, STILL_CHECK_EVERY, type KeptStill } from "./still.js";
 export { floorIsClear, type FloorClearOptions } from "./floor-clear.js";
 export { PERSON_FACES } from "./docent-screens.js";

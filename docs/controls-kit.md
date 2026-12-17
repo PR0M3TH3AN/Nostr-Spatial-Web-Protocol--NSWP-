@@ -1773,6 +1773,14 @@ addBagControls(controls, {
   `blob:` addresses, and in Chromium it fetches them. Without it, no model's
   pictures load: a model is drawn without them. The Docent (people's
   figure) is still drawn in its paint, a plain picture in place of its own.
+- **A ray target, collider or stand-in that never draws itself: `skipWhileHidden(mesh)` (from `nswp-sdk/three`).**
+  Each frame three goes through every mesh and sprite in view, tests it against both eyes' views, gets its buffers
+  ready and works out its distance, and only then sees that its material is hidden. `skipWhileHidden` makes it pass
+  over the object while its material is hidden (`material.visible = false`), so none of that is done; it still goes
+  through its children, rays still find it, and once shown again it is drawn as before. Nothing drawn changes. The
+  kit does it for its own: each doorway's opening, light and frame, each offer tile and its column, each label on the
+  atlas, each portal window while the shared draw draws it. In BitPortal's Cyberspace they were 228 of the 280 objects
+  three went through each frame. A skinned mesh is left as it is (rays through it read bones worked out there).
 - **Still scenery of many objects: `keepStill(group)` (from `nswp-sdk/three`), never round anything that moves on its
   own.** People, agents, NPCs, held things, animated models, doors that swing: a group holding any of them must not be
   kept still, or must call `moved()` after every move; keep them outside it. Each frame three walks every object

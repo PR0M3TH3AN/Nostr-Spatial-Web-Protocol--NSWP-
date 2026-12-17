@@ -23,6 +23,7 @@ import { OFFER_ICONS } from "./offer-icons.js";
 import { textSprite } from "./three.js";
 import { DRAWS_NOTHING } from "./door-batch.js";
 import { batchPut4, batchPutMatrix } from "./batch-put.js";
+import { skipWhileHidden } from "./hidden-skip.js";
 import { onSceneFrame } from "./scene-frame.js";
 import { holdUntilWarm, WARM } from "./warm.js";
 
@@ -442,7 +443,7 @@ export function createDoorOffers(offers: readonly Offer[] = [], opts: DoorOffers
   // The column as it is drawn: one mesh, every tile a quad in it with its cell on the sheet (a geometry group a page,
   // nearly always one). The tiles themselves stay where they stand, drawn by nothing, for rays to find (`targets`).
   // Drawn by nothing itself: every door's columns in a scene are drawn together, a draw a page (`frameTiles`).
-  const column = new THREE.Mesh(new THREE.BufferGeometry(), DRAWS_NOTHING);
+  const column = skipWhileHidden(new THREE.Mesh(new THREE.BufferGeometry(), DRAWS_NOTHING));
   column.name = "offer-tiles";
   group.add(column);
   const live: LiveColumn = { column, quads: [] };
@@ -539,7 +540,7 @@ export function createDoorOffers(offers: readonly Offer[] = [], opts: DoorOffers
       pointed = null;
       dropLabel();
       doorOfferPlaces(shown.length).forEach((at, i) => {
-        const mesh = new THREE.Mesh(tileGeo, TARGET);
+        const mesh = skipWhileHidden(new THREE.Mesh(tileGeo, TARGET));
         mesh.name = `offer:${shown[i]!.id}`;
         mesh.position.set(...at);
         paint(mesh, shown[i]!);

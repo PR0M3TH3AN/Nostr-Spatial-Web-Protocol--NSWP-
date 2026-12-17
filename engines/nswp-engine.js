@@ -62387,6 +62387,10 @@ void main() {
       super.updateMatrixWorld(force);
       if (this.slot) this.atlas.notice(this);
     }
+    /** On a page (its material then reads hidden), the atlas draws it: three passes over it (hidden-skip.ts). */
+    intersectsFrustum(frustum) {
+      return this.material.visible !== false && super.intersectsFrustum(frustum);
+    }
   };
   var LabelAtlas = class {
     constructor(pageSize = ATLAS_PAGE) {
