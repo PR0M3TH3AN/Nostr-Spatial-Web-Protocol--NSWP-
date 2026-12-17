@@ -64,6 +64,13 @@ export const ICONS = {
   /** Ground made: a mound with a plus over it, and ground dug: a shovel (a world's sculpting, the Forge's two brushes). */
   raise: "M3 20h18M5.5 20a6.5 6 0 0 1 13 0M12 3.5v6M9 6.5h6",
   dig: "M16 3l5 5M18.5 5.5 11 13M8.5 10.5l5 5-2.8 2.8a3.54 3.54 0 0 1-5-5Z",
+  /** The You tab's own (docs/backlog/you-menu-overhaul.md): signing in with a phone, an account's card, its files, what was bought, keeping a guest, another account. */
+  phone: "M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM11 18h2",
+  account: "M3 6h18v12H3V6ZM9 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM6 16a3 3 0 0 1 6 0M14 10h4M14 14h3",
+  folder: "M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Z",
+  receipt: "M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21V3ZM9 8h6M9 12h6M9 16h3",
+  keep: "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3ZM9 12l2 2 4-4",
+  switch: "M4 8h13l-3-3M20 16H7l3 3",
 } as const;
 
 export type IconName = keyof typeof ICONS;

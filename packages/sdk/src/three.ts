@@ -34,7 +34,7 @@ import { hostVrAside } from "./ui/vr-aside.js";
 import { sayWhatStayed } from "./carried.js";
 import { addDeskControls, watchFov } from "./desk.js";
 import { freshAction } from "./ui/fresh.js";
-import { accountAction, filesAction, libraryAction, figureAction, identityAction, identityHost, identitySection, signerAction, type Leaving } from "./ui/identity.js";
+import { accountAction, filesAction, libraryAction, figureAction, identityAction, identityHost, identitySection, keepGuestAction, otherSignInAction, signerAction, switchAccountAction, walletAction, type Leaving } from "./ui/identity.js";
 import { agentsAction, AGENTS_ROW } from "./ui/agents-row.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
 import { portal, type GoOptions } from "./index.js";
@@ -801,7 +801,21 @@ export async function addViewControls(
   if (!controls.has("agents") && portal.airlockFor() !== null) controls.add(agentsAction(controls, leaving));
   if (!controls.has("identity") && portal.airlockFor() !== null) {
     controls.addSection(identitySection());
-    controls.add(figureAction(controls, leaving), identityAction(controls, leaving), signerAction(controls, { presenting: () => d.renderer.xr.isPresenting }), accountAction(controls, { presenting: () => d.renderer.xr.isPresenting }), filesAction(controls, { presenting: () => d.renderer.xr.isPresenting }), libraryAction(controls, { presenting: () => d.renderer.xr.isPresenting }));
+    // In the You tab's order (docs/backlog/you-menu-overhaul.md): the one next step and the other ways under it, then
+    // their things, each with its own icon, then how they look.
+    const xr = { presenting: () => d.renderer.xr.isPresenting };
+    controls.add(
+      signerAction(controls, xr),
+      otherSignInAction(controls, xr),
+      keepGuestAction(controls, xr),
+      switchAccountAction(controls, xr),
+      accountAction(controls, xr),
+      filesAction(controls, xr),
+      libraryAction(controls, xr),
+      walletAction(controls, xr),
+      figureAction(controls, leaving),
+      identityAction(controls, leaving),
+    );
     // BitLogin inside VR, where the visitor chose it (ui/vr-way.ts): its questions, drawn here, flat and in a headset.
     // And its wallet and Files, where the visitor chose them (ui/vr-wallet.ts): the one way, as a place of its own adds them.
     addVrWayControls(controls, { presenting: () => d.renderer.xr.isPresenting });

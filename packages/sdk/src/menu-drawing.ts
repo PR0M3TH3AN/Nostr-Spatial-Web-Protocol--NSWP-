@@ -36,6 +36,8 @@ export interface MenuBox {
   h: number;
   /** Its words, as drawn: wrapped into lines where it wraps. */
   lines?: string[];
+  /** A row's few words under its label (`UiItemView.detail`), as wrapped. */
+  detail?: string[];
   item?: UiItemView;
   card?: UiCard;
 }
@@ -174,9 +176,10 @@ function rowParts(measure: Measure, scale: number, item: UiItemView, w: number) 
   const state = item.on === null ? 0 : measure(item.on ? "On" : "Off", font(scale, P.state));
   const key = item.key ? Math.max(1.6 * 0.82 * S * scale, measure(item.key, font(scale, 0.82, 400, true)) + 10) : 0;
   const room = w - 2 - 2 * P.pad[1] - (icon ? icon + P.gap : 0) - (state ? state + P.gap : 0) - (key ? key + P.gap : 0);
-  const lines = wrapWords(measure, item.label, font(scale), room);
-  const h = Math.max(P.height, 2 + 2 * P.pad[0] + Math.max(icon, lines.length * S * scale * LH));
-  return { lines, h, icon, state, key };
+  const lines = wrapWords(measure, item.label, item.tone === "primary" ? font(scale, 1, P.primaryWeight) : font(scale), room);
+  const detail = item.detail ? wrapWords(measure, item.detail, font(scale, P.detail), room) : [];
+  const h = Math.max(P.height, 2 + 2 * P.pad[0] + Math.max(icon, lines.length * S * scale * LH + detail.length * P.detail * S * scale * LH));
+  return { lines, detail, h, icon, state, key };
 }
 
 /** One tab's rows, cards and the rest, by the flat menu's grid, from the list's top; and how tall they are. */
@@ -290,7 +293,7 @@ function layRows(o: LayOptions, s: UiSectionView, scale: number, inner: number):
       full({ id: `act:${item.id}`, kind: "file", item, lines: parts.lines, h: parts.h + (to.length ? LOOK.takes.gap + LOOK.takes.to * S * scale * LH : 0) });
     } else {
       const parts = rowParts(m, scale, item, laid === "full" ? inner : colW);
-      (laid === "full" ? full : half)({ id: `act:${item.id}`, kind: "row", item, lines: parts.lines, h: parts.h });
+      (laid === "full" ? full : half)({ id: `act:${item.id}`, kind: "row", item, lines: parts.lines, ...(parts.detail.length ? { detail: parts.detail } : {}), h: parts.h });
     }
   }
   flushRun();
@@ -767,8 +770,9 @@ function drawBox(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): void
     g.strokeStyle = hot ? acc(R.hoverEdge) : primary ? acc(R.primaryEdge) : item.on ? acc(R.onEdge) : ink(R.edge);
     g.stroke();
     const color = item.tone === "warn" ? p.warn(1) : ink(1);
-    const parts = { lines: b.lines ?? [item.label] };
-    const textH = parts.lines.length * S * scale * LH;
+    const parts = { lines: b.lines ?? [item.label], detail: b.detail ?? [] };
+    const detailLH = R.detail * S * scale * LH;
+    const textH = parts.lines.length * S * scale * LH + parts.detail.length * detailLH;
     const mid = b.y + h / 2;
     let left = b.x + 1 + R.pad[1];
     if (item.icon) {
@@ -796,7 +800,9 @@ function drawBox(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): void
       const ww = g.measureText(word).width;
       textAt(word, right - ww, mid + 0.5, f, item.on ? acc(1) : ink(R.stateInk));
     }
-    parts.lines.forEach((line, i) => textAt(line, left, mid - textH / 2 + (i + 0.5) * S * scale * LH, font(scale), color));
+    parts.lines.forEach((line, i) => textAt(line, left, mid - textH / 2 + (i + 0.5) * S * scale * LH, primary ? font(scale, 1, R.primaryWeight) : font(scale), color));
+    const under = mid - textH / 2 + parts.lines.length * S * scale * LH;
+    parts.detail.forEach((line, i) => textAt(line, left, under + (i + 0.5) * detailLH, font(scale, R.detail), ink(R.detailInk)));
   };
   switch (b.kind) {
     case "row":

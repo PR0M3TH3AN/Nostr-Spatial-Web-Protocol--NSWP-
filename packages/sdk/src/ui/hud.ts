@@ -399,6 +399,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* The chat's pane and nothing else, for a world whose client has the menu. */
 :host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .low) { display: none !important; }
 .row .grow { flex: 1; min-width: 0; }
+.row .detail { display: block; margin-top: 2px; font-size: ${a(LOOK.row.detail)}em; line-height: ${LOOK.text.line}; color: rgba(var(--ink), ${a(LOOK.row.detailInk)}); }
 /* A row typed into: a box and its button, and under them where what is typed goes. */
 .field { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; gap: ${LOOK.field.gap[0]}px ${LOOK.field.gap[1]}px; margin: 0; padding: ${LOOK.field.pad[0]}px ${LOOK.field.pad[1]}px; border-radius: ${LOOK.row.corners}px;
   border: 1px solid rgba(var(--ink), ${a(LOOK.row.edge)}); background: rgba(var(--ink), ${a(LOOK.row.fill)}); }
@@ -424,6 +425,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .row[aria-pressed="true"] .state { color: rgb(var(--accent)); }
 .row.warn { color: rgb(var(--warn)); }
 .row.primary { background: rgba(var(--accent), ${a(LOOK.row.primaryFill)}); border-color: rgba(var(--accent), ${a(LOOK.row.primaryEdge)}); }
+.row.primary .grow { font-weight: ${LOOK.row.primaryWeight}; }
+.row.primary .detail { font-weight: 400; }
 /* Who a section is about: a face, a name, how they are known, and what they say of themselves, set apart as theirs. */
 /* A person: the card at the head of a section. Its own name, so it is never taken for the card about what is pointed at. */
 .person { display: grid; grid-template-columns: auto 1fr; gap: ${LOOK.card.gap[0]}px ${LOOK.card.gap[1]}px; align-items: center; padding: ${LOOK.card.pad}px; border-radius: ${LOOK.card.corners[0]}px ${LOOK.card.corners[0]}px ${LOOK.card.corners[1]}px ${LOOK.card.corners[1]}px;
@@ -2016,7 +2019,9 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     for (const [b, w] of [[menu, hintWords], [quiet, quietWords]] as const) { const words = b.querySelector(".hint"); if (!b.classList.contains("back") && words && words.textContent !== w) words.textContent = w; }
     title.textContent = view.title;
     address.textContent = view.address;
-    sayWho(whole.sections.find((section) => section.id === "you")?.card ?? null);
+    // "Signed in as" only for an account: You's card also says "Guest", or "Not signed in" (ui/identity.ts, youCard).
+    const you = whole.sections.find((section) => section.id === "you")?.card ?? null;
+    sayWho(you && you.copy && you.tag !== "Guest" ? you : null);
     // The way to fill the screen, where there is one and it isn't filled: out of the way while who they are is said there.
     full.hidden = (view.presence === "quiet" && !whole.world?.press && archSwaps(whole)) || !fullscreenButton.shown() || view.presence === "hidden" || asWho.classList.contains("shown");
     // Still loading: said in the world's own words, as text, with how far along where it can say.
@@ -2177,7 +2182,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
         // A world's row says whose it is to someone who can't see its look.
         { class: `row ${item.tone}${item.world ? " world" : ""}`, type: "button", ...(item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}), ...(item.on === null ? {} : { "aria-pressed": String(item.on) }) },
         icon(item.icon),
-        el("span", { class: "grow" }, item.label),
+        el("span", { class: "grow" }, item.label, item.detail ? el("small", { class: "detail" }, item.detail) : null),
         item.on !== null && el("span", { class: "state" }, item.on ? "On" : "Off"),
         item.key ? el("kbd", { class: "mono" }, item.key) : null,
       );

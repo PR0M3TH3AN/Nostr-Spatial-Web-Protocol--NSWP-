@@ -359,8 +359,9 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
       // BitLogin's own window over the world where the browser shows windows in VR (BitBrowser), else the phone.
       label: () => (windowsShownInVr() ? "Sign In" : "Sign In using Phone"),
       short: "Sign in",
-      // For the guest a headset is using, who has an account of their own already: it takes the guest's place here.
-      hidden: () => !opts.presenting?.() || signer.state !== "unlocked" || signer.guest !== true,
+      // The You tab's own rows do this now, in every mode (ui/identity.ts: "Sign in with your phone", "Other ways to
+      // sign in"; docs/backlog/you-menu-overhaul.md). Kept, never shown, for a world that adds these rows itself.
+      hidden: () => true,
       act: () => {
         if (windowsShownInVr()) {
           outOfVr(controls, () => ({ shown: signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in");
@@ -385,8 +386,8 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
       // else the phone.
       label: () => (windowsShownInVr() ? "Create an account" : "Create an account using Phone"),
       short: "Create",
-      // For the guest a headset is using: the pairing is one of the two things that leave VR.
-      hidden: () => !opts.presenting?.() || signer.state !== "unlocked" || signer.guest !== true,
+      // The You tab's own "Keep this guest as your account" does this now, in every mode (ui/identity.ts).
+      hidden: () => true,
       act: () => {
         if (windowsShownInVr()) {
           outOfVr(controls, () => ({ shown: signer.secureInWindow(), gone: whenScreenGone(signer.panel) }), "secure");
