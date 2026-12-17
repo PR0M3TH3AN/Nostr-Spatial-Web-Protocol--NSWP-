@@ -588,7 +588,7 @@ async function worldTrials() {
       let scene=window.__nswpTest.console.group;
       while(scene.parent)scene=scene.parent;
       const b=scene.getObjectByName("forge-brush");
-      return b?.visible && b.scale.x===b.scale.y && b.scale.y===b.scale.z ? b.scale.x : 0;
+      return b?.visible && b.scale.x===b.scale.z && b.scale.y<b.scale.x ? b.scale.x : 0;
     });
     await tool("Plant");
     await pick("plant-group-cover");
