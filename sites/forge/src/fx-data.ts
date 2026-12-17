@@ -93,6 +93,7 @@ export type Site = {
   // One-based support. Attached coordinates are metres converted to mm
   // in its local, unscaled frame. Never carry the id into a kit.
   support?: number;
+  studioFace?: { hash: string; copy: number; part: number };
   damage?: number;
   kind: (typeof types)[number];
   x: number;
@@ -281,6 +282,9 @@ export function sites(list?: Site[]) {
     if (p.kind === "Paint" && p.support !== undefined &&
         !["Crate", "Gate", "Lift"].includes(list[n(p.support, 1, 24) - 1]?.kind))
       throw Error("Missing particle support.");
+    if (p.studioFace !== undefined && (p.kind !== "Paint" || p.support !== undefined ||
+        typeof p.studioFace?.hash !== "string" || !/^[a-f0-9]{64}$/.test(p.studioFace.hash)))
+      throw Error("Invalid Studio paint attachment.");
     if (p.kind === "Paint" && p.support && p.wallAngle !== undefined && p.wallAngle % 900)
       throw Error("Paint one side of the support.");
     if (p.track && !["Gate", "Lift", "Gust", "Valve", "Glass", "Emitter"].includes(p.kind))
@@ -328,6 +332,9 @@ export function sites(list?: Site[]) {
       ...(p.kind === "Gust" ? { force: n(p.force ?? 80, 0, 100), feather: n(p.feather ?? 35, 0, 100) } : {}),
       ...(p.kind === "Mask" ? { shape: pick(volumes, p.shape ?? "Box"), inside: p.inside === true } : {}),
       ...(p.kind === "Paint" && p.support !== undefined ? { support: p.support } : {}),
+      ...(p.studioFace ? { studioFace: {
+        hash: p.studioFace.hash, copy: n(p.studioFace.copy, 0, 63), part: n(p.studioFace.part, 1, 99999999),
+      }} : {}),
       ...(p.kind === "Paint" && p.wallAngle !== undefined ? { wallAngle: n(p.wallAngle, 0, 3599) } : {}),
       ...(p.kind === "Paint" && p.follow !== undefined ? { follow: n(p.follow, 0, 1) } : {}),
       ...((p.kind === "Paint" || p.kind === "Emitter") && p.damage !== undefined
@@ -361,7 +368,7 @@ export function readEffects(o: Effects) {
       ...(o.shade.fire !== undefined ? { fire: n(o.shade.fire, 0, 200) } : {}),
     };
   if (o.stamp) {
-    const sample = sites([{ ...o.stamp, support: undefined, x: 0, y: 0, z: 0 }])![0];
+    const sample = sites([{ ...o.stamp, studioFace: undefined, support: undefined, x: 0, y: 0, z: 0 }])![0];
     if (sample.kind === "Cable") sample.pinA = sample.pinB = 0;
     e.stamp = sample;
   }

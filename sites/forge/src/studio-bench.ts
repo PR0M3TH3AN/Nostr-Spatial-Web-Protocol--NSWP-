@@ -4,6 +4,7 @@ import * as T from "three";
 import type { Forge } from "./forge.js";
 import type { WorldKit } from "../../shared/world.js";
 import { cameraPose } from "./overview.js";
+import { removeLastCopy } from "./fx-tools.js";
 import { Parts } from "./studio-mesh.js";
 import { Draft, draftKey, dimensions, finishes, forms, limit } from "./studio-model.js";
 import type { UiAction } from "nswp-sdk/ui";
@@ -267,12 +268,7 @@ export class Workbench {
       "remove-last",
       "Remove last copy of this version",
       () => {
-        const a = asset();
-        const next = { ...this.f.blockout.state };
-        next.models = stored()
-          .map((v) => (v !== a ? v : { ...a, poses: a.poses.slice(0, -1) }))
-          .filter((v) => v.poses.length);
-        if (!next.models.length) delete next.models;
+        const next = removeLastCopy(this.f.blockout.state, asset());
         void this.f.change(next).catch((e) => this.f.refuse(e.message));
       },
       () => !asset(),

@@ -6,7 +6,7 @@ import { original } from "./catalog.js";
 import { designs } from "./decal-data.js";
 import { readStamp } from "./appearance-tools.js";
 import { encodeMap } from "./packed-maps.js";
-import type { Pose } from "./studio-assets.js";
+import type { Asset, Pose } from "./studio-assets.js";
 import { insertKey, lift, type Track } from "./timeline.js";
 import {
   cables,
@@ -45,6 +45,26 @@ export function removeFixture(list: Site[], index: number) {
     for (const k of ["pinA", "pinB"] as const) if (s[k]) s[k] = ids[s[k]] ?? 0;
   }
   list.splice(0, list.length, ...keep);
+}
+
+// Studio only appends or removes the last copy of a version. Copies of
+// other versions can move in the list, but their hash and slot stay put.
+export function removeLastCopy(world: Studio, asset: Asset) {
+  const next = { ...world };
+  next.models = world.models!
+    .map(v => v.hash === asset.hash ? { ...v, poses: v.poses.slice(0,-1) } : v)
+    .filter(v => v.poses.length);
+  if (!next.models.length) delete next.models;
+  if (world.effects) {
+    const effects = structuredClone(world.effects);
+    for (let i = effects.length - 1; i >= 0; i--) {
+      const ref = effects[i].studioFace;
+      if (ref?.hash === asset.hash && ref.copy === asset.poses.length - 1) removeFixture(effects, i);
+    }
+    if (effects.length) next.effects = effects;
+    else delete next.effects;
+  }
+  return next;
 }
 
 export function effectTools(
@@ -217,6 +237,8 @@ export function effectTools(
     "Duplicate as brush",
     () => {
       fx.draft = structuredClone(cur());
+      delete fx.draft.studioFace;
+      delete fx.draft.support;
       fx.selected = -1;
       c.add();
     },
@@ -316,13 +338,14 @@ export function effectTools(
   for (const axis of ["x", "y", "z"] as const)
     slider(
       "pos-" + axis,
-      () => (cur().support ? "Local " : "Start ") + axis.toUpperCase(),
+      () => (cur().support || cur().studioFace ? "Local " : "Start ") + axis.toUpperCase(),
       () => cur()[axis],
       (v) => edit({ [axis]: v }),
       axis === "y" ? -8000 : -32000,
       axis === "y" ? 24000 : 32000,
       " mm",
       () => {
+        if (cur().studioFace) return false; // Repaint on the actual surface, including curves.
         if (fx.selected < 0 || !cur().support) return fx.selected >= 0;
         const angle = cur().wallAngle;
         return axis !== (angle === undefined ? "y" : angle % 1800 === 0 ? "z" : "x");
@@ -692,16 +715,21 @@ export function effectTools(
   );
   row(
     "support",
-    () => "On #" + cur().support + " " + fx.list[cur().support! - 1]?.kind + " · repaint to move",
+    () => {
+      const ref = cur().studioFace;
+      if (!ref) return "On #" + cur().support + " " + fx.list[cur().support! - 1]?.kind + " · repaint to move";
+      const name = b.state.models?.find(a => a.hash === ref.hash)?.model.parts.find(p => p.id === ref.part)?.name;
+      return (name ?? "Studio") + " · copy " + (ref.copy + 1) + " · repaint to move";
+    },
     () => page("Place"),
-    () => cur().kind === "Paint" && !!cur().support,
+    () => cur().kind === "Paint" && !!(cur().support || cur().studioFace),
   );
   const attached = () => !!(cur().follow ?? cur().burst === "Fire");
   row(
     "follow",
     () => (attached() ? "Follow surfaces" : "Free space"),
     () => edit({ follow: attached() ? 0 : 1 }),
-    () => cur().kind === "Paint" && !cur().support,
+    () => cur().kind === "Paint" && !cur().support && !cur().studioFace,
     attached,
   );
   slider(

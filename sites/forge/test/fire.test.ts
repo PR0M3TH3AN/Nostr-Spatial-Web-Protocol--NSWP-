@@ -1,7 +1,9 @@
 import * as T from "three";
 import { it, expect } from "vitest";
 import { Blockout, groundMaterial } from "../src/blockout.js";
-import { removeFixture } from "../src/fx-tools.js";
+import { pumpHouse } from "../src/pump.js";
+import { applyEdit, difference } from "../src/collaboration.js";
+import { removeFixture, removeLastCopy } from "../src/fx-tools.js";
 import { lift } from "../src/timeline.js";
 import { angleFrame } from "../src/voxel/frame.js";
 import { footprint, layout, studio } from "../src/voxel/studio.js";
@@ -320,4 +322,115 @@ it("removes dependent strokes and keeps the remaining bindings stable", () => {
   expect(list[1].support).toBe(1);
   expect(list[2]).toMatchObject({ pinA: 0, pinB: 1 });
   for (const support of [0, 2, 3, 4, -1, 1.5]) expect(() => sites([site("Gate"), { ...paint, support }])).toThrow();
+});
+
+function studioFire() {
+  const { b, group } = build();
+  const scene = pumpHouse(true), world = scene.studio!, models = new PlacedModels(group);
+  const stickers = new Stickers(group);
+  stickers.deposit = () => { throw Error("Moving paint cannot leave a static decal"); };
+  const fx = new Workshop(group, b, stickers, {context:{state:"suspended"}} as unknown as WorldKit["audio"], models);
+  const setup = (effects: typeof world.effects, ground = true) => {
+    b.apply(layout({...studio(), models:world.models, effects}));
+    models.apply(b.state.models, () => ground ? 4 : null);
+    fx.apply(true);
+  };
+  const down = new T.Vector3(0,-1,0);
+  const aim = (x:number,z:number, ceiling:T.Vector3|null=null) =>
+    fx.paintHit.aim(fx.list,fx.fixtures,new T.Vector3(x,9,z),down,ceiling,models);
+  fx.draft = {...paint, path:[], w:200, damage:19};
+  const tick = (p:T.Vector3) => {
+    for (let i=0;i<12;i++) fx.tick(1/60,null,p,false,true,all);
+  };
+  return {fx, aim, setup, tick, models, world, scene};
+}
+
+it("picks the visible Studio deck and follows rotation, scale, scrubbing, LOD and room restoration", () => {
+  const {fx,aim,setup,tick,models,world} = studioFire();
+  setup([]);
+  const over = new T.Vector3(4.2,6,0.96);
+  expect(aim(4.2,0.96,over)).toBe(over);
+  expect(fx.paintHit.studioFace).toBeUndefined();
+  const hit = aim(4.2,0.96)!;
+  expect(hit.y).toBeCloseTo(4.0225);
+  fx.beginPaint(hit);
+  expect(fx.stroke!.studioFace).toEqual({hash:world.models![0].hash,copy:0,part:5});
+  expect(fx.stroke!.x).toBe(400);
+  fx.paint(aim(4.325,1.485)!); // separate brass stud
+  expect(fx.stroke!.path).toHaveLength(0);
+  const stroke = fx.stroke!;
+  setup([stroke]);
+  const start = hit.clone();
+  start.y += .03;
+  const eye = start.clone().add(new T.Vector3(0,1.65,0));
+  tick(eye);
+  expect(fx.heatAt(start,.01)).toBe(true);
+  expect(fx.heatRate).toBe(19);
+  expect(fx.lightSource).toBe(0);
+  const saved = fx.machinePose();
+  models.viewer(new T.Vector3(60,30,40));
+  fx.poseIndex = 0;
+  models.animate(0,false,all,fx.pose,50);
+  tick(eye);
+  expect(fx.heatAt(start,.01)).toBe(false);
+  models.animate(3,true,all);
+  tick(eye);
+  expect(fx.heatAt(start,.01)).toBe(false);
+  expect(fx.heatRate).toBe(0);
+  const end = new T.Vector3(.4,0,0).applyAxisAngle(new T.Vector3(0,1,0),27*Math.PI/180)
+    .add(new T.Vector3(3.8,5.3025,.96));
+  expect(fx.heatAt(end,.01)).toBe(true);
+  const light = fx.root.children.find(o=>o instanceof T.PointLight)!;
+  expect(light.position.x).toBeCloseTo(end.x);
+  expect(light.position.z).toBeCloseTo(end.z);
+  expect(light.position.y).toBeGreaterThan(end.y+.5);
+  fx.restorePose(saved,eye);
+  tick(eye);
+  expect(fx.heatAt(start,.01)).toBe(true);
+  setup([stroke],false);
+  tick(eye);
+  expect(fx.lightSource).toBe(-1);
+  expect(fx.heatAt(new T.Vector3(.4,.1,0),.1)).toBe(false);
+  setup([stroke]);
+  tick(eye);
+  expect(fx.heatAt(start,.01)).toBe(true);
+});
+
+it("keeps a curved Studio side attached to its own copy and drops the reference for kit stamps", () => {
+  const {world,setup,fx,models,tick} = studioFire();
+  const a = world.models![0];
+  a.poses.unshift({...a.poses[0],x:-2200});
+  setup([]);
+  models.apply([a], x=>x<0 ? null : 4);
+  const o = new T.Vector3(6,3.15,.96);
+  const hit = fx.paintHit.aim([],fx.fixtures,o,new T.Vector3(-1,0,0),null,models)!;
+  fx.beginPaint(hit);
+  const s = fx.stroke!;
+  expect(s.studioFace).toEqual({hash:a.hash,copy:1,part:1});
+  expect(s.wallAngle).toBeDefined();
+  expect(readEffects({stamp:s}).stamp?.studioFace).toBeUndefined();
+  setup([s]);
+  tick(o);
+  expect(fx.heatAt(hit,.01)).toBe(true);
+  models.restore([0,2800]);
+  tick(o);
+  expect(fx.heatAt(hit,.01)).toBe(false);
+  expect(fx.heatAt(hit.clone().add(new T.Vector3(0,1.25,0)),.01)).toBe(true);
+});
+
+it("checks part references, round trips co-edits and removes the correct attached strokes with the copy", () => {
+  const {scene,world} = studioFire();
+  const asset = world.models![0];
+  const studioFace = {hash:asset.hash,copy:0,part:5};
+  const s = {...paint,studioFace};
+  for(const invalid of [{hash:""}, {copy:1}, {copy:0.5}, {part:999}, {hash:"f".repeat(64)}])
+    expect(()=>layout({...world,effects:[{...s,studioFace:{...studioFace,...invalid}}]})).toThrow();
+  expect(()=>sites([site("Lift"),{...s,support:1}])).toThrow();
+  const next = layout({...world,effects:[s,site("Gate"),s,{...site("Cable"),pinA:2}]});
+  expect(applyEdit(scene,difference(world,next)).studio).toEqual(next);
+  const clean = layout(removeLastCopy(next,asset));
+  expect(clean.models).toBeUndefined();
+  expect(clean.effects!.map(e=>e.kind)).toEqual(["Gate","Cable"]);
+  expect(clean.effects![1].pinA).toBe(1);
+  expect(next.effects![3].pinA).toBe(2);
 });

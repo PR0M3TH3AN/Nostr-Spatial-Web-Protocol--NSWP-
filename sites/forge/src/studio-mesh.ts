@@ -119,6 +119,7 @@ export class Parts {
       m.material = mat;
       m.geometry = geo;
       m.userData.shape = p.shape;
+      m.userData.part = p.id;
       m.name = p.name + " " + p.id;
       m.position.set(p.x, p.y, p.z).multiplyScalar(0.001);
       m.scale.set(p.width, p.height, p.depth).multiplyScalar(0.001);

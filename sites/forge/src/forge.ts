@@ -1441,7 +1441,7 @@ export class Forge {
         return this.displays.aim(o, d, this.blockout.aim(o, d, p, false));
       }
       if(!this.view.landing && this.blockout.tool==="effect" && !this.fx.testing && this.fx.current.kind==="Paint")
-        return this.fx.paintHit.aim(this.fx.list,this.fx.fixtures,o,d,this.blockout.aim(o,d,p,false));
+        return this.fx.paintHit.aim(this.fx.list,this.fx.fixtures,o,d,this.blockout.aim(o,d,p,false),this.objects);
       return this.blockout.tool || this.view.landing
         ? this.blockout.aim(o, d, p, this.view.landing || this.blockout.tool === "spawn" || this.blockout.tool === "zone")
         : p;

@@ -645,6 +645,55 @@ async function worldTrials() {
     check("restore exact sculpt after storage spill",(await resume.forge()).root===sculpted?.root && !resume.errors.length,await resume.forge());
     await ctx.close();
   }
+  if(process.argv.includes("--studio-fire")){
+    const sample=JSON.parse(readFileSync(join(DIST,"pump-dusk.json"),"utf8"));
+    sample.studio.effects.pop(); // test copy only, free one slot from the hoist
+    for(const id of [19,20])sample.studio.effects[id].burn=7;
+    files.set("/recipes/studio-fire.json",JSON.stringify(sample));
+    const ctx=await context(),h=await open(ctx,"?recipe=/recipes/studio-fire.json"),{page,ev,frames,shot}=h;
+    const run=(id,v)=>ev(([i,val])=>window.__nswpTest.controls.run(i,val),[id,v]);
+    const dock=page.getByLabel("Forge workspace");
+    await dock.locator('[data-tool="Entities"]').click({timeout:4000});
+    await run("fg-fx");await run("fg-fx-new-Paint");await frames(8);
+    if(!(await h.forge()).overview)await run("forge-view");
+    await h.until(async()=>{const f=await h.forge();return f.overview&&f.ready},3500);
+    await frames(8);
+    await page.mouse.move(584,363);await page.mouse.wheel(0,-560);await frames(10);
+    await shot("deck-aim");
+    const pixels=await ev(()=>{
+      let top=window.__nswpTest.console.group, cam;
+      while(top.parent)top=top.parent;
+      top.traverse(o=>{if(!cam&&o.isPerspectiveCamera&&o.parent&&o.parent!==top&&!o.parent.isCubeCamera)cam=o});
+      const world=top.getObjectByName("forge-terrain");
+      return [-.32,.32].map(x=>{
+        const p=world.localToWorld(new cam.position.constructor(3.8+x,4.0225,1.405)).project(cam);
+        return [(1+p.x)*innerWidth/2,(1-p.y)*innerHeight/2];
+      });
+    });
+    await drag(page,pixels[0],pixels[1],6);
+    const tail=()=>ev(()=>window.__forge.recipe().studio.effects.at(-1));
+    check("paint the rotating Studio deck",await h.until(async()=>(await tail())?.studioFace?.part===5,3500),[pixels,await tail()]);
+    const pulse=()=>ev(()=>{
+      let top=window.__nswpTest.console.group;
+      while(top.parent)top=top.parent;
+      const lamp=top.getObjectByName("forge-effects").children.find(o=>o.isPointLight);
+      const s=window.__forge.effects();
+      return {stack:s.boxes.slice(0,2),y:lamp?.position.y,fire:s.firelight,time:s.studioTimes[0],particles:s.particles};
+    });
+    await page.keyboard.press("F2");await frames(10);
+    await ev(()=>{window.__nswpTest.teleport(3.8,4.65);window.__nswpTest.face(0,-13)});
+    check("deck heats at rest",await h.until(async()=>{const p=await pulse();return p.fire===23&&p.y>4.6&&p.y<4.9},4000),await pulse());
+    await ev(()=>{window.__nswpTest.teleport(6.22,-1.65);window.__nswpTest.face(0,-7)});
+    await frames(10);await page.keyboard.press("e");
+    await ev(()=>{window.__nswpTest.teleport(3.8,4.65);window.__nswpTest.face(0,-6)});
+    check("moving fire ignites stack",await h.until(async()=>{const p=await pulse();return p.time===2800&&[19,20].includes(p.fire)&&p.y>6.1&&p.particles<=256},8000),await pulse());
+    await shot("moving-fire");
+    check("deck carries shared light after burnout",await h.until(async()=>{const p=await pulse();return p.time===2800&&p.stack.every(x=>x===null)&&p.fire===23&&p.y>5.85&&p.y<6.1&&p.particles<=256},24000),await pulse());
+    await shot("deck-fire");
+    check("moving fire clean",!h.errors.length,h.errors.slice(0,3));
+    await ctx.close();
+    return;
+  }
   if(process.argv.includes("--actions")){
     for(const device of ["desktop","touch","VR"]){
       const vr=device==="VR",touch=device==="touch";

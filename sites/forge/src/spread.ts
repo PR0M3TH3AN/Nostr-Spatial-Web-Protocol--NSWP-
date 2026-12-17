@@ -56,7 +56,7 @@ export function bakeStroke(s: Site, surface?: Pick<FireSurfaces, "project" | "bl
       const r = Math.ceil(radius / step);
       for (let u = -r; u <= r; u++)
         for (let v = -r; v <= r; v++) {
-          if (--budget <= 0 || visited.size >= (s.support ? 256 : 2048)) break outer;
+          if (--budget <= 0 || visited.size >= (s.support || s.studioFace ? 256 : 2048)) break outer;
           const ix = Math.round(x / step) + u,
             iz = Math.round(z / step) + v,
             id = key(ix, iz);

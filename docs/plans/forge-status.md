@@ -14,7 +14,8 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 - [x] Route local item hits into fixture reactions, crate impulses and optional circuit toggles. Test the signed dart blaster in Pump House.
 - [x] Ground painted fire on terrain, brush floors, traced architecture and fixed Studio models. Stop at walls and water. Share one light across simultaneous fires and burning crates. Offer optional Health damage and test overlap, contact and quenching.
 - [x] Paint vertical strokes and soot on rectangular and traced wall faces. Attach bounded paint to a gate, lift or crate. Move heat with it, stop on fracture, quench on submersion and drop the scene binding when sharing a stamp.
-- [ ] Extend attached paint to animated Studio surfaces. Test moving barriers and very dense meshes on device. Health depletion currently warns and recovers, without a game-specific defeat event.
+- [x] Attach particle paint to a specific Studio copy and part. Check ignition, burnout and shared light on the rotating deck in a temporary dusk yard with one cable removed.
+- [ ] Test moving barriers and very dense meshes on device. Health depletion currently warns and recovers, without a game-specific defeat event.
 - [x] Place decals, impact reactions and positional sound. Animate start and end positions for gates, gusts, lifts and individual Studio copies.
 - [x] Scrub up to eight intermediate position and yaw keys. Trigger channels for audio or other events on crossing.
 - [x] Show motion, local-player obstructions and channel locks on gates. Inspect the last 16 playtest signals under Timeline.

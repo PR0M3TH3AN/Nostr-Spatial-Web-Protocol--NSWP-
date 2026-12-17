@@ -96,18 +96,21 @@ export class Workshop {
   readonly paintHit = new PaintHit();
   beginPaint(at: T.Vector3) {
     const support = this.paintHit.id || undefined;
-    const face = support ? this.paintHit.normal : this.b.faceNormal;
-    if (support) {
-      if (face.y < 0) throw Error("Paint the top or side of the object.");
-      at = this.paintHit.local(this.fixtures.get(support - 1)!, at);
+    const studioFace = this.paintHit.studioFace;
+    const face = support || studioFace ? this.paintHit.normal : this.b.faceNormal;
+    if (support || studioFace) {
+      if (face.y < -0.001) throw Error("Paint the top or side of the object.");
+      at = studioFace ? this.paintHit.partLocal(at) : this.paintHit.local(this.fixtures.get(support! - 1)!, at);
     }
-    const wall = (support !== undefined || !this.b.onSoil) && Math.abs(face.y) < 0.02 && face.lengthSq() > 0.99;
+    const wall = studioFace ? face.y < 0.5 :
+      (support !== undefined || !this.b.onSoil) && Math.abs(face.y) < 0.02 && face.lengthSq() > 0.99;
     const wallAngle = wall ? (Math.round(Math.atan2(face.x, face.z) * 1800 / Math.PI) + 3600) % 3600 : undefined;
     const n = wallAngle === undefined ? up : wallNormal(wallAngle);
     this.stroke = {
       ...this.current,
       wallAngle,
       support,
+      studioFace,
       path: [],
       x: Math.round(at.x * 1000 + n.x * 30),
       y: Math.round(at.y * 1000 + n.y * 30),
@@ -117,8 +120,12 @@ export class Workshop {
   paint(at: T.Vector3) {
     const s = this.stroke!;
     const preview = at;
-    if ((s.support ?? 0) !== this.paintHit.id) return;
-    if (s.support) {
+    if ((s.support ?? 0) !== this.paintHit.id || !this.paintHit.samePart(s.studioFace)) return;
+    if (s.studioFace) {
+      const normal = this.paintHit.normal;
+      if (s.wallAngle === undefined ? normal.y < 0.5 : normal.dot(wallNormal(s.wallAngle)) < 0.5) return;
+      at = this.paintHit.partLocal(at);
+    } else if (s.support) {
       const mesh = this.fixtures.get(s.support - 1);
       if (!mesh) return;
       at = this.paintHit.local(mesh, at);
@@ -128,7 +135,7 @@ export class Workshop {
     if (s.wallAngle !== undefined) {
       const n = wallNormal(s.wallAngle);
       // Ignore stray samples from the floor or a wall behind a window.
-      if (Math.abs(p[0] * n.x + p[2] * n.z + 30) > 60) return;
+      if (Math.abs(p[0] * n.x + p[2] * n.z + 30) > (s.studioFace ? 140 : 60)) return;
       p[0] = Math.round(p[0] * n.z - p[2] * n.x);
       p[1] -= 30;
       p[2] = 0;
@@ -682,9 +689,12 @@ export class Workshop {
       if (e.site.kind !== "Paint") continue;
       const follow = e.site.follow ?? e.site.burst === "Fire";
       const mesh = e.site.support && this.fixtures.get(e.site.support - 1);
-      e.moving = mesh ? new MovingPaint(e.site, mesh) : undefined;
+      const part = e.site.studioFace && this.models?.paintTarget(e.site.studioFace);
+      e.moving = part ? MovingPaint.onPart(e.site, part) : mesh ? new MovingPaint(e.site, mesh) : undefined;
       e.moving?.sync();
-      e.graph = e.moving?.graph ?? bakeStroke(e.site, follow ? (this.surfaces ??= new FireSurfaces(this.b, this.models)) : undefined);
+      // If the copy lost its ground, never reinterpret its local offsets as world coordinates.
+      e.graph = e.moving?.graph ?? (e.site.studioFace || e.site.support ? [] :
+        bakeStroke(e.site, follow ? (this.surfaces ??= new FireSurfaces(this.b, this.models)) : undefined));
       e.point.copy(e.graph[0]?.point ?? pos(e.site));
     }
     this.gates = -1;

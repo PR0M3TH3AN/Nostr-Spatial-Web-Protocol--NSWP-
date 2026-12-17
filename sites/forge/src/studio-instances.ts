@@ -6,6 +6,7 @@ import { detailAt, ViewSample, type Detail } from "./detail.js";
 
 const turnScale = new T.Vector3();
 type Copy = {
+  slot: number;
   turn?: number;
   motion?: Motion;
   pose?: Pose;
@@ -18,7 +19,7 @@ type Copy = {
 // One batch per finish, immutable recipe and active tier. Bake curves on
 // placement, never in the headset's movement loop. Materials are shared.
 class Batch {
-  private parts = new Parts();
+  readonly parts = new Parts();
   private levels: T.InstancedMesh[][] = [[], [], []];
   private bounds = new T.Sphere();
   copies: Copy[] = [];
@@ -57,7 +58,7 @@ class Batch {
   get fullGeometry() {
     return this.levels[2];
   }
-  add(matrix: T.Matrix4, scale: number, pose?: Pose) {
+  add(matrix: T.Matrix4, scale: number, slot: number, pose?: Pose) {
     const center = this.bounds.center.clone().applyMatrix4(matrix);
     const motion = pose?.track
       ? new Motion(
@@ -65,7 +66,7 @@ class Batch {
           new T.Vector3().setFromMatrixPosition(matrix),
         )
       : undefined;
-    this.copies.push({ matrix, center, motion, pose, radius: this.bounds.radius * scale, detail: 2 });
+    this.copies.push({ slot, matrix, center, motion, pose, radius: this.bounds.radius * scale, detail: 2 });
     return motion;
   }
   animate(
@@ -150,6 +151,21 @@ export class PlacedModels {
   facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false) {
     for (const batch of this.groups.values()) batch.facets(add, physics);
   }
+  // Slots are indices in the immutable version's authored pose list.
+  // A missing ground hit or a change of LOD must not renumber copies.
+  paintTarget(face: { hash: string; copy: number; part: number }) {
+    const batch = this.groups.get(face.hash);
+    const copy = batch?.copies.find(c => c.slot === face.copy);
+    const part = batch?.parts.meshes.find(m => m.userData.part === face.part);
+    return copy && part ? { matrix: copy.matrix, part } : undefined;
+  }
+  paintCandidates(ray: T.Ray, visit: (hash: string, slot: number, matrix: T.Matrix4, part: T.Mesh) => void) {
+    for (const [hash, batch] of this.groups)
+      for (const c of batch.copies) {
+        if (ray.distanceSqToPoint(c.center) > c.radius * c.radius) continue;
+        for (const mesh of batch.parts.meshes) visit(hash, c.slot, c.matrix, mesh);
+      }
+  }
   private sample = new ViewSample();
   private moving = new Set<Batch>();
   // Preserve authored order across clients even if batches were built in a
@@ -199,7 +215,7 @@ export class PlacedModels {
         this.groups.set(a.hash, batch);
       }
       batch.copies.length = 0;
-      for (const p of a.poses) {
+      for (const [slot,p] of a.poses.entries()) {
         const x = p.x / 1000,
           z = p.z / 1000;
         const y = ground(x, z, p.y / 1000 + 0.08);
@@ -210,7 +226,7 @@ export class PlacedModels {
         const m = new T.Matrix4().makeRotationY((p.yaw * Math.PI) / 180);
         m.scale(scale.setScalar(p.scale / 100)).setPosition(x, y + (p.liftMm ?? 0) / 1000, z);
         if (p.track) this.moving.add(batch);
-        const motion = batch.add(m, p.scale / 100, p);
+        const motion = batch.add(m, p.scale / 100, slot, p);
         if (motion) this.tracks.push(motion);
       }
       batch.draw();

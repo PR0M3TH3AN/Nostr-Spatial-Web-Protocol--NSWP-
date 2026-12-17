@@ -241,13 +241,19 @@ export function layout(input: unknown): Studio {
   });
   const joints = links(blocks, s.joints);
   const effects=sites(s.effects);
+  const models=s.models===undefined?undefined:readAssets(s.models);
+  for(const {studioFace: face} of effects??[]) if(face){
+    const asset=models?.find(a=>a.hash===face.hash);
+    if(!asset?.poses[face.copy] || !asset.model.parts.some(p=>p.id===face.part))
+      throw Error("Missing Studio paint surface.");
+  }
   const stickers=decals(s.decals);
   const placed=entities(s.entities),panels=signs(s.signs),volumes=zones(s.zones);
   const planting=plants(s.plants), strokes=marks(s.marks);
   const inputs=s.inputs===undefined?undefined:readInputs(s.inputs);
   if(panels?.some(p=>p.input&&!inputs?.[p.input]))throw Error("Assign a world action to this button.");
   return {
-    ...(s.models===undefined?{}:{models:readAssets(s.models)}),
+    ...(models?{models}:{}),
     ...(placed ? {entities:placed} : {}),
     ...(volumes?{zones:volumes}:{}),
     ...(effects?{effects}:{}),
