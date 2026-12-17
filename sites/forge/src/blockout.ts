@@ -1,3 +1,4 @@
+import {ViewSample} from "./detail.js";
 import { drawZone, type Zone, type Cue } from "./zones.js";
 import { entrance, type Spawn } from "./entities.js";
 import { surfaces3D,highland } from "./geology.js";
@@ -382,7 +383,7 @@ export class Blockout {
   private readonly fill = new THREE.HemisphereLight(0xf3f7ff, 0x636979);
   private readonly sun = new THREE.DirectionalLight(0xfff2db);
   private readonly lights: THREE.PointLight[] = [];
-  private colliders: { box: THREE.Box3; index: number; floor: boolean; ceiling?: boolean; detail?: boolean }[] = [];
+  private colliders: { box: THREE.Box3; index: number; floor: boolean; ceiling?: boolean; detail?: boolean; optional?: boolean }[] = [];
   private readonly ray = new THREE.Ray();
   private readonly tmp = new THREE.Vector3();
   private readonly at = new THREE.Vector3();
@@ -488,7 +489,55 @@ export class Blockout {
     this.rescale();
     this.highlight();
   }
+  // Collision and editing use stable recipe indices. The renderer keeps
+  // visible boxes in a dense prefix of the same single instanced draw.
+  private readonly detailSample = new ViewSample();
+  private slots = new Uint16Array(0);
+  private owners = new Uint16Array(0);
+  private readonly trim: {start:number; end:number; bounds:THREE.Box3; visible:boolean}[] = [];
+  private swapSlots(a:number,b:number) {
+    if (a===b) return;
+    const left=this.owners[a], right=this.owners[b];
+    this.slots[left]=b;
+    this.slots[right]=a;
+    this.owners[a]=right;
+    this.owners[b]=left;
+    for (const attr of [this.boxes.instanceMatrix,this.boxes.instanceColor!,this.finishKind,this.planCenter]) {
+      const data=attr.array, width=attr.itemSize;
+      for(let i=0;i<width;i++){
+        const temp=data[a*width+i];
+        data[a*width+i]=data[b*width+i];
+        data[b*width+i]=temp;
+      }
+    }
+  }
+  viewer(eye:THREE.Vector3) {
+    if (!this.detailSample.moved(eye)) return;
+    this.sketches.viewer(eye);
+    let first=Infinity;
+    for(const group of this.trim){
+      // Distance from the nearest wall, including long, rotated rooms.
+      const visible=group.bounds.distanceToPoint(eye)<(group.visible?48:41);
+      if (visible===group.visible) continue;
+      group.visible=visible;
+      for(let i=group.start;i<group.end;i++){
+        if (!this.colliders[i].optional) continue;
+        const slot=this.slots[i], other=visible?this.boxes.count++:--this.boxes.count;
+        this.swapSlots(slot,other);
+        first=Math.min(first,slot,other);
+      }
+    }
+    if (first<this.boxes.count) {
+      for (const attr of [this.boxes.instanceMatrix,this.boxes.instanceColor!,this.finishKind,this.planCenter]) {
+        // Keep outstanding drag/mask ranges until the renderer consumes them.
+        attr.addUpdateRange(first*attr.itemSize,(this.boxes.count-first)*attr.itemSize);
+        attr.needsUpdate=true;
+      }
+    }
+  }
   private buildStructures(s:Studio,palette:Paint) {
+    this.detailSample.invalidate();
+    this.trim.length=0;
     this.colliders = [];
     this.ranges.length = 0;
     this.roofs.reset();
@@ -508,11 +557,14 @@ export class Blockout {
         this.ranges.push({start,end:i,bounds,matrix:plan,inverse:plan});
         return;
       }
+      let hasTrim=false;
       for (const piece of architecture(b, ports[index])) {
         const box = boxOf(piece);
         const ceiling = !!b.roof && piece.y === b.y + b.h;
         bounds.union(box);
-        this.colliders.push({ box, index, floor: !!piece.support, detail: piece.detail, ceiling });
+        const optional=piece.detail && !piece.glow;
+        hasTrim ||= !!optional;
+        this.colliders.push({ box, index, floor: !!piece.support, detail: piece.detail, ceiling, optional });
         if (ceiling) matrix.makeScale(0,0,0);
         else matrix.makeScale(piece.w / 1000, piece.h / 1000, piece.d / 1000).setPosition(box.getCenter(this.tmp));
         this.boxes.setMatrixAt(i, matrix.premultiply(plan));
@@ -525,10 +577,16 @@ export class Blockout {
       }
       this.ranges.push({ start, end:i, bounds:bounds.clone().applyMatrix4(plan),
         matrix:plan, inverse:plan.clone().invert() });
+      if (hasTrim) this.trim.push({start,end:i,bounds:this.ranges[index].bounds,visible:true});
       this.roofs.add(b,index,accent,plan);
     });
     this.roofs.finish();
     this.sketches.finish();
+    if (this.slots.length<i) {
+      this.slots=new Uint16Array(i);
+      this.owners=new Uint16Array(i);
+    }
+    for(let j=0;j<i;j++)this.slots[j]=this.owners[j]=j;
     this.boxes.count = i;
     for (const attr of [this.finishKind, this.planCenter]) {
       attr.clearUpdateRanges();
@@ -1032,9 +1090,10 @@ export class Blockout {
         const size = box.getSize(this.tmp);
         const matrix = hide ? this.previewMatrix.makeScale(0,0,0) :
           this.previewMatrix.makeScale(size.x,size.y,size.z).setPosition(box.getCenter(this.tmp));
-        this.boxes.setMatrixAt(i, matrix.premultiply(plan));
+        const slot=this.slots[i];
+        this.boxes.setMatrixAt(slot, matrix.premultiply(plan));
+        this.boxes.instanceMatrix.addUpdateRange(slot * 16, 16);
       }
-      this.boxes.instanceMatrix.addUpdateRange(start * 16, (end-start) * 16);
     }
     this.boxes.instanceMatrix.needsUpdate = true;
   }

@@ -4,7 +4,7 @@ import type { Growth } from "./growth.js";
 const V = T.Vector3;
 type Point = T.Vector3;
 type Limb = { path: Point[]; widths: number[]; depth: number };
-export type Detail = 0 | 1 | 2; // canopy silhouette, intermediate, close
+import type { Detail } from "./detail.js";
 function noise(seed: number) {
   let state = ((seed + 1) * 2654435761) >>> 0;
   return () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296;

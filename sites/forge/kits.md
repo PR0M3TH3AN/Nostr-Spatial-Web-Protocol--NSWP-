@@ -165,6 +165,17 @@ The optional growth fields on `paint.garden.oak` and individual oak `form` use w
 
 Each new style has three automatic detail levels. The viewer's position in model space accounts for the scale and orientation of the tabletop. A shared head position and hysteresis keep both eyes on the same mesh. At most five trees use the close mesh and at most 24 use close or intermediate meshes combined. More distant trees have opaque crowns. Realistic oaks share a single locally generated bark and leaf atlas for close and intermediate views. A painted species reuses four seeded silhouettes per level. Unique designs add batches. Check frame time and transitions on a headset before raising these caps.
 
+### Automatic detail in Forge
+
+Walk up to an object, move away or shrink the table. Both eyes use one decision based on the head position relative to the model. A small band between entering and leaving each distance keeps the mesh stable while you look around. Each visitor makes this choice locally. Changing a kit, loading an old world or opening a private draft needs no conversion. Detail settings add no bytes to saves or co-op edits.
+
+- Classic oaks, pines, grass and ferns keep their planting positions and wind. Distant stands use fewer sides, blades or frond segments. Styled oaks keep the independent budget above.
+- Rooms drop distant cosmetic trim while retaining walls, openings, rooflines, stairs and emissive accents. Studio copies share finishes across levels. Curves use fewer segments, while the Studio workbench and exported model retain the original geometry.
+- Shore scatter reuses its vertices in one batch. Water, road and material shaders fade fine details according to their size on screen. Road layout, markings, depth and banks remain in place.
+- Terrain workers prepare a second index list for eligible chunks, with fixed boundaries and a 0.015 m simplifier error target. Preview strokes, dense or unsuitable chunks, and newly repainted chunks retain their full mesh. Rebuilding a chunk can make it eligible again. The renderer switches draw ranges without replacing ground samples, planting support or edit history. If WebAssembly is unavailable the full mesh still works.
+
+Run `node --import tsx sites/forge/bench-detail.mjs` from the repository root for full and distant triangle counts before culling. Use `window.__forge.terrainDetail()` in a running browser for the current terrain totals. These counts omit other objects, shadow passes and frame timing. On Quest 3S check the grove, scale the table, inspect river edges and walk through a room after editing its footprint.
+
 ## Shape the room
 
 Select a room, open **Kits**, choose **Orchard**, **Fjord**, **Neon** or **Atrium** and press **Restyle room**. A first style on an empty traced shell also fits the roof, openings and trim. Subsequent profile changes preserve the enabled options. Use **Paint world** separately to adopt the palette. For an example on a build with the sample installed, open `/?recipe=/orchard.json` and choose Overview. The [sample source](orchard.mjs) is also used for the offline event measurement.

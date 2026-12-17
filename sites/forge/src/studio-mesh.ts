@@ -1,3 +1,4 @@
+import type { Detail } from "./detail.js";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { bake } from "./material-bake.js";
@@ -76,24 +77,25 @@ function surface(finish: Part["finish"]) {
   }
   return m;
 }
-function geometry(shape: Part["shape"]): T.BufferGeometry {
+function geometry(shape: Part["shape"], detail: Detail = 2): T.BufferGeometry {
+  const sides = [8, 12, 24][detail];
   switch (shape) {
     case "Box":
       return new T.BoxGeometry();
     case "Cylinder":
-      return new T.CylinderGeometry(0.5, 0.5, 1, 24);
+      return new T.CylinderGeometry(0.5, 0.5, 1, sides);
     case "Cone":
-      return new T.ConeGeometry(0.5, 1, 24);
+      return new T.ConeGeometry(0.5, 1, sides);
     case "Shade":
-      return new T.CylinderGeometry(0.23, 0.5, 1, 24);
+      return new T.CylinderGeometry(0.23, 0.5, 1, sides);
     case "Plane":
       return new T.PlaneGeometry();
     case "Capsule":
-      return new T.CapsuleGeometry(0.5, 0.7, 5, 20).scale(1, 1 / 1.7, 1);
+      return new T.CapsuleGeometry(0.5, 0.7, [2, 3, 5][detail], [8, 12, 20][detail]).scale(1, 1 / 1.7, 1);
     case "Sphere":
-      return new T.SphereGeometry(0.5, 16, 10);
+      return new T.SphereGeometry(0.5, [8, 12, 16][detail], [4, 6, 10][detail]);
     case "Ring":
-      return new T.TorusGeometry(0.475, 0.025, 6, 36).scale(1, 1, 20);
+      return new T.TorusGeometry(0.475, 0.025, [3, 4, 6][detail], [12, 20, 36][detail]).scale(1, 1, 20);
   }
 }
 export class Parts {
@@ -116,6 +118,7 @@ export class Parts {
       }
       m.material = mat;
       m.geometry = geo;
+      m.userData.shape = p.shape;
       m.name = p.name + " " + p.id;
       m.position.set(p.x, p.y, p.z).multiplyScalar(0.001);
       m.scale.set(p.width, p.height, p.depth).multiplyScalar(0.001);
@@ -127,10 +130,10 @@ export class Parts {
     return this.meshes.reduce((sum, m) => sum + (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3, 0);
   }
   // Merge by finish for placement. Never include preview pose, helpers, lights or scene objects.
-  compact() {
+  compact(detail: Detail = 2) {
     const out = new T.Group();
     for (const material of this.surfaces.values()) {
-      const pieces = this.meshes.filter((m) => m.material === material).map((m) => m.geometry.clone().applyMatrix4(m.matrix));
+      const pieces = this.meshes.filter((m) => m.material === material).map((m) => (detail === 2 ? m.geometry.clone() : geometry(m.userData.shape, detail)).applyMatrix4(m.matrix));
       if (!pieces.length) continue;
       const g = mergeGeometries(pieces);
       for (const p of pieces) p.dispose();

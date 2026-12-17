@@ -1,3 +1,4 @@
+import { detailAt, ViewSample, type Detail } from "./detail.js";
 import * as T from "three";
 import { DRY, N, type Landscape } from "./landscape.js";
 import type { WaterFX } from "./environment.js";
@@ -7,14 +8,61 @@ import type { WaterFX } from "./environment.js";
 const side = N / 2,
   capacity = 192;
 type Bed = (x: number, z: number, ceiling: number) => number;
+// Re-index the same three rings at every distance. Keep both ends of logs
+// on their original slope, including when they straddle the water line.
+function rings(base: number, n: number, sides: number) {
+  const out: number[] = [];
+  for (let ring = 0; ring < 3; ring++) {
+    const first = base + ring * n;
+    for (let j = 0; j < sides; j++) {
+      const id = first + Math.floor((j * n) / sides),
+        next = first + Math.floor((((j + 1) % sides) * n) / sides);
+      if (ring) out.push(id - n, id, next, next, next - n, id - n);
+      if (ring !== 1 && j > 0 && j < sides - 1) {
+        if (ring) out.push(first, next, id);
+        else out.push(first, id, next);
+      }
+    }
+  }
+  return new Uint16Array(out);
+}
+
 export class Coast {
   readonly data = new Uint8Array(side * side * 2);
   readonly texture = new T.DataTexture(this.data, side, side, T.RGFormat);
   private pieces?: T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>;
+  private sample = new ViewSample();
+  private scatter: { center: T.Vector3; levels: Uint16Array[]; detail: Detail; size: number }[] = [];
+  viewer(eye: T.Vector3) {
+    if (!this.pieces?.visible || !this.sample.moved(eye)) return;
+    let changed = false;
+    for (const p of this.scatter) {
+      const next = detailAt(p.center.distanceToSquared(eye), p.detail, 24 * p.size, 60 * p.size);
+      if (next !== p.detail) {
+        changed = true;
+        p.detail = next;
+      }
+    }
+    if (!changed) return;
+    const g = this.pieces.geometry,
+      ix = g.index!;
+    let count = 0;
+    for (const p of this.scatter) {
+      const ids = p.levels[p.detail];
+      ix.array.set(ids, count);
+      count += ids.length;
+    }
+    g.setDrawRange(0, count);
+    ix.clearUpdateRanges();
+    ix.addUpdateRange(0, count);
+    ix.needsUpdate = true;
+  }
   constructor(private group: T.Group) {
     this.texture.magFilter = this.texture.minFilter = T.LinearFilter;
   }
   update(plan: Landscape | undefined, sample: Bed, fx?: WaterFX, keys?: string[]) {
+    this.sample.invalidate();
+    this.scatter.length = 0;
     if (!plan?.wet) {
       if (this.pieces) this.pieces.visible = false;
       return;
@@ -109,7 +157,16 @@ export class Coast {
       const tint = new T.Color(log ? 0x86583c : shell ? 0xffe3bd : random() < 0.5 ? 0x867c6a : 0x667177).multiplyScalar(
         0.6 + random() * 0.65,
       );
-      const n = shell ? 10 : 7;
+      const n = shell ? 10 : 7,
+        base = xyz.length / 3;
+      const levels = [rings(base, n, 3), rings(base, n, 5), rings(base, n, n)];
+      indices.push(...levels[2]);
+      this.scatter.push({
+        levels,
+        detail: 2,
+        center: new T.Vector3(x / 1000, h / 1000, z / 1000),
+        size: Math.max(0.14, w),
+      });
       for (let ring = 0; ring < 3; ring++)
         for (let j = 0; j < n; j++) {
           const theta = (j * 2 * Math.PI) / n;
@@ -122,16 +179,12 @@ export class Coast {
                 : [0.42, 0.97, 0.5][ring] * (0.8 + random() * 0.35);
           const v = w * Math.cos(theta) * radius;
           const shade = shell && j % 2 ? 0.7 : 1;
-          const id = xyz.length / 3;
           xyz.push(
             x / 1000 + c * u - s * v,
             h / 1000 + a * dh + w * ((shell ? 0.19 : 0.22) + Math.sin(theta) * radius * (shell ? 0.38 : 0.78)),
             z / 1000 + s * u + c * v,
           );
           rgb.push(tint.r * shade, tint.g * shade, tint.b * shade);
-          const next = j === n - 1 ? id + 1 - n : id + 1;
-          if (ring) indices.push(id - n, id, next, next, next - n, id - n);
-          if (ring !== 1 && j > 0 && j < n - 1) indices.push(...(ring ? [id - j, next, id] : [id - j, id, next]));
         }
       count++;
     }
@@ -148,6 +201,7 @@ export class Coast {
     g.setAttribute("position", new T.Float32BufferAttribute(xyz, 3));
     g.setAttribute("color", new T.Float32BufferAttribute(rgb, 3));
     g.setIndex(indices);
+    g.setDrawRange(0, indices.length);
     g.computeVertexNormals();
     g.computeBoundingSphere();
   }

@@ -147,8 +147,9 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
         // Distance is in view space, accounting for the tabletop's scale via derivatives.
         vec2 fineUV=vec2(.83*p.x+.67*p.z,.79*p.z-.48*p.x+.94*p.y);
         float closeUp=(1.-smoothstep(6.,22.,length(vViewPosition)))*(1.-smoothstep(.015,.12,length(fwidth(fineUV))));
-        vec4 gritTile=texture2D(forgeWeather,fineUV);
-        float grainHeight=gritTile.g-.5;
+        vec2 gritDx=dFdx(fineUV),gritDy=dFdy(fineUV);
+        float grainHeight=0.;
+        if(closeUp>0.)grainHeight=textureGrad(forgeWeather,fineUV,gritDx,gritDy).g-.5;
         forgeShade=(1.-.40*cavity)*(1.+.34*grainHeight*closeUp);
         forgeHeight=closeUp*(grainHeight*.005+(bed.b-.5)*.018*slope+(seam.r-.5)*.009);
         forgeHeight*=terrainCoverage;
@@ -258,18 +259,22 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       if(forgeRoadOn){
         vec4 route=texture2D(forgeRoads,p.xz/64.+.5);
         float coverage=route.g*smoothstep(.22,.58,vUp);
+        vec2 roadDx=dFdx(p.xz),roadDy=dFdy(p.xz);
+        float fadeDetail=1.-smoothstep(.04,.32,length(abs(roadDx)+abs(roadDy)));
         if(coverage>0.){
           int id=clamp(int(route.r*255.+.5)-1,0,4);
           vec3 base=forgeStreet[id];
-          float grain=texture2D(forgeWeather,p.xz*.91).g-.5;
-          float fadeDetail=1.-smoothstep(.04,.32,length(fwidth(p.xz)));
-          float relief=id==2?grain*.9:id==1?fleck+grain*.25:grain*.14;
-          if(id==3||id==4){
-            vec2 cell=p.xz*(id==3?vec2(2.8,4.8):vec2(.83));
-            if(id==3)cell.x+=mod(floor(cell.y),2.)*.5;
-            vec2 edge=abs(fract(cell)-.5);
-            float joint=smoothstep(id==3?.41:.47,.5,max(edge.x,edge.y));
-            relief-=.45*joint;
+          float relief=0.;
+          if(fadeDetail>0.){
+            float grain=textureGrad(forgeWeather,p.xz*.91,roadDx*.91,roadDy*.91).g-.5;
+            relief=id==2?grain*.9:id==1?fleck+grain*.25:grain*.14;
+            if(id==3||id==4){
+              vec2 cell=p.xz*(id==3?vec2(2.8,4.8):vec2(.83));
+              if(id==3)cell.x+=mod(floor(cell.y),2.)*.5;
+              vec2 edge=abs(fract(cell)-.5);
+              float joint=smoothstep(id==3?.41:.47,.5,max(edge.x,edge.y));
+              relief-=.45*joint;
+            }
           }
           diffuseColor.rgb=mix(diffuseColor.rgb,base*(1.+relief*fadeDetail)*forgeShade,coverage);
           coatSlot=id+${slots.indexOf("asphalt")};
