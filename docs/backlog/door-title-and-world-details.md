@@ -19,3 +19,5 @@
   `nswp world-file` and `nswp sign-world`'s refusal, and the maker's docs. A world's price is its access listings'
   (NSWP-01, "A paid world"), never a tag of its own. Next: one shared "world details" model (step 3's data), then the
   panel.
+- **State (2026-12-16, later):** the shared model built (core `worldDetails`, docs/world-details.md): one source for
+  BitPortal's store page and the in-game panel. Next: the panel, in all three modes.
