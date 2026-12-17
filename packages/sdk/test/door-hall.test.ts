@@ -556,10 +556,23 @@ describe("soft pictures, and full ones as the visitor nears (docs/plans/doors-co
     hall.dispose();
   });
 
-  it("is soft by default: no full picture fetched for a door that has a soft one (the owner, 2026-12-05)", async () => {
-    const { createDoorHall } = await import("../src/door-hall.js");
+  it("sharpens by default: the soft picture a stand-in, the nearest doors' full ones in its place (the owner, 2026-12-16)", async () => {
+    const { createDoorHall, HALL_PICTURES_MOST } = await import("../src/door-hall.js");
     const { urls, fetchFn } = counting();
     const hall = createDoorHall({ feed: feeder({ size: 8, pages: 1, doorOf: (i) => withSoft(i) }).feed, fetch: fetchFn });
+    for (let i = 0; i < 20; i++) {
+      hall.update(0.05, head(0));
+      await settled(hall);
+    }
+    expect(urls.filter((u) => !u.includes("/soft-")).length).toBe(HALL_PICTURES_MOST.desk);
+    expect(hall.info()).toMatchObject({ softs: 8, pictures: HALL_PICTURES_MOST.desk });
+    hall.dispose();
+  });
+
+  it("stays soft where a world asks it never to sharpen: no full picture fetched for a door that has a soft one", async () => {
+    const { createDoorHall } = await import("../src/door-hall.js");
+    const { urls, fetchFn } = counting();
+    const hall = createDoorHall({ feed: feeder({ size: 8, pages: 1, doorOf: (i) => withSoft(i) }).feed, fetch: fetchFn, sharpen: "never" });
     for (let i = 0; i < 20; i++) {
       hall.update(0.05, head(0));
       await settled(hall);

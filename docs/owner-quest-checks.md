@@ -79,6 +79,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **108. The menu stays on its arm while the other hand presses it** (two minutes; once the next kit release is
   live): press a row with your right hand turned up, then drop your left arm; the menu goes away, not to your right
   wrist. See 108 below.
+- **109. Doors clear again** (three minutes; once the next kit release and BitPortal 568 are live): walk up to three
+  doors in Cyberspace; each 360 picture is sharp and still, no water, and the Cyberspace door is as it was. See 109 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -2189,3 +2191,22 @@ BitBrowser, with hands or controllers:
    - Expect: the arch comes to your right forearm as usual.
 
 **Say:** whether the menu ever followed your right hand in step 3, and whether step 4 still felt natural.
+
+## 109. Doors clear again (three minutes; once the next kit release and BitPortal 568 are live)
+
+**Why:** you asked for the doors' 360 pictures back without the water shader, on every door but the Cyberspace door.
+Every door the kit draws is now clear glass, and a door's small soft picture shows only while its full picture loads.
+Tried only in made-up graphics. In BitBrowser on the Quest:
+
+1. Open BitPortal and go into Cyberspace.
+2. Walk up to a door, close enough to read its sign.
+   - Expect: its 360 picture is sharp and still. No ripples, no shimmer, no glow round the inside of the arch. As you
+     move your head, the picture shifts as through a real doorway.
+3. Do the same at two more doors, one of them down the hall.
+   - Expect: a door far down may show a blurrier picture for a moment, then sharpen as you come near.
+4. Look at the Cyberspace door itself.
+   - Expect: unchanged: the hyperspace tunnel, the warm neon, taller than the others.
+
+**Say:** whether any door still looked like water, whether one stayed blurry close up, and whether anything stuttered
+as pictures sharpened while you walked.
+

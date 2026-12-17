@@ -174,9 +174,11 @@ export interface PortalWindowOptions {
    */
   reach?: number;
   /**
-   * What the window's surface is (the owner, 2026-11-30: "a water like shader over the 360 photo ... almost like a
-   * stargate"). `"water"`, the default: what is behind is bent by slow ripples, with a faint shimmer and a soft glow
-   * at the edge, calm until touched (`ripplePortal`). `"glass"`: the window as it always was, still and clear.
+   * What the window's surface is. `"glass"`, the default: the 360 picture still and sharp, seen as through a doorway
+   * (the owner, 2026-12-16: "Can we go back to our original doors 360 images? I decided that i no longer like that
+   * shader over the door images"; docs/backlog/doors-clear-again.md). `"water"`, asked for: what is behind is bent by
+   * slow ripples, with a faint shimmer and a soft glow at the edge, calm until touched (`ripplePortal`), and finer,
+   * deeper water over a soft picture (`PORTAL_SOFT_WATER`).
    */
   surface?: "water" | "glass";
   /**
@@ -204,7 +206,8 @@ export const PORTAL_PICTURE_FADE_S = 0.4;
 /** How many ripples a window holds at once, and how long each takes to spread and fade, in seconds. */
 export const PORTAL_WATER = { ripples: 8, rippleS: 2.5 } as const;
 /**
- * The deeper water over a soft picture (`pano-soft`) with no full one over it (the owner, 2026-12-05: "can we make the
+ * On a window of water only (`surface: "water"`; glass, the default since 2026-12-16, has none): the deeper water over
+ * a soft picture (`pano-soft`) with no full one over it (the owner, 2026-12-05: "can we make the
  * water shader more pronounced to hide the lower quality?", then "a smaller pattern so we can see the liquid and not
  * notice the blured 360 image so much"): fine ripples, three short wave trains crossing (each a fifth to a tenth of
  * the door's height), bending what is seen along their slope (`bend`, in the picture's own measure, at the most about
@@ -433,7 +436,7 @@ export function windowFragment(batched: boolean): string {
  * lies behind it from where the viewer stands, so the view shifts as they
  * move, like looking through a doorway. The mesh's local -Z is "into" the
  * destination and lines up with the centre of the panorama. Its surface is
- * water unless asked for glass (`surface`), and a flat picture can be shown
+ * glass unless asked for water (`surface`), and a flat picture can be shown
  * instead of a panorama (`picture`).
  *
  * One material and one pass; its time is kept by the mesh itself as it is
@@ -444,7 +447,8 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
   if (!geometry.boundingBox) geometry.computeBoundingBox();
   const box = geometry.boundingBox!.clone();
   const aspect = (box.max.x - box.min.x) / Math.max(1e-6, box.max.y - box.min.y);
-  const water = (opts.surface ?? "water") === "water";
+  // Glass unless water is asked for (docs/backlog/doors-clear-again.md).
+  const water = opts.surface === "water";
   const motion = opts.motion ?? (() => !prefersReducedMotion());
   const material = new THREE.ShaderMaterial({
     uniforms: {
