@@ -66,7 +66,7 @@ function plants(input:Plant[]|undefined){
     if(kind==="grass" || kind==="fern") grass++; else trees++;
     if(detached!==undefined&&(detached!==true||!form))throw Error("Invalid detached plant.");
     if(form!==undefined&&++unique>specimenLimit)throw Error("Up to eight unique plants per world.");
-    return {kind,...(detached?{detached:true as const}:{}),...(form!==undefined?{form:growth(form)}:{}),...(scale===undefined || scale===100 ? {} : {scale:n(scale,form?1:20,250)}),x:n(x,-32000,32000),z:n(z,-32000,32000)};
+    return {kind,...(detached?{detached:true as const}:{}),...(form!==undefined?{form:growth(form,kind)}:{}),...(scale===undefined || scale===100 ? {} : {scale:n(scale,form?1:20,250)}),x:n(x,-32000,32000),z:n(z,-32000,32000)};
   });
   if(trees>MAX_TREES || grass>MAX_GRASS) throw Error("Up to 96 trees and 320 grass patches.");
   return out.length?out:undefined;

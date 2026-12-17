@@ -1,4 +1,4 @@
-import { growthRanges, type Growth } from "./growth.js";
+import { oakStyles, growthRanges, type Growth } from "./growth.js";
 import { pavements, streets, lines } from "./road-data.js";
 import { original } from "./catalog.js";
 import type { appearance } from "./appearance-tools.js";
@@ -49,7 +49,36 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
     },
   });
   const closed = () => disabled() || b.pickPlant || (!expanded && !b.selectedPlant);
-  const names: Record<keyof Growth, string> = {
+  for (const [style, label] of oakStyles.entries())
+    add({
+      id: "fg-plant-style-" + style,
+      label: "Oak · " + label,
+      hidden: () => disabled() || b.pickPlant || species() !== "oak",
+      on: () => (current().style ?? 0) === style,
+      act: () => write({ style }),
+    });
+  const customOak = () => species() === "oak" && !!current().style;
+  add({
+    id: "fg-plant-fixed",
+    label: "Match seed exactly",
+    hidden: () => closed() || !customOak(),
+    on: () => !!current().fixed,
+    act: () => write({ fixed: current().fixed ? 0 : 1 }),
+  });
+  add({
+    id: "fg-plant-promote",
+    label: "Use as shared oak design",
+    hidden: () => disabled() || !b.selectedPlant || !customOak(),
+    act: () =>
+      change((s) => {
+        const paint = s.paint ?? original;
+        s.paint = { ...paint, garden: { ...paint.garden, oak: { ...current() } } };
+      }),
+  });
+  const names: Record<Exclude<keyof Growth, "style" | "fixed">, string> = {
+    forks: "Main limbs",
+    droop: "Branch droop",
+    crown: "Leaf cover",
     seed: "Seed",
     height: "Height",
     spread: "Spread",
@@ -62,10 +91,11 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
     reach: "Root length",
     bend: "Root angle",
   };
-  for (const k of Object.keys(names) as (keyof Growth)[]) {
+  for (const k of Object.keys(names) as (keyof typeof names)[]) {
     const [min, max, base] = growthRanges[k];
     const hidden = () =>
       closed() ||
+      (["forks", "droop", "crown"].includes(k) && !customOak()) ||
       (k === "twist" && b.seed === "grass") ||
       (["roots", "root", "reach", "bend"].includes(k) && (b.seed === "grass" || b.seed === "fern")) ||
       (["root", "reach", "bend"].includes(k) && !current().roots);
@@ -77,7 +107,9 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
       (n) => write({ [k]: n }),
       max,
       min,
-      (n) => String(n) + (["twist", "hue", "bend"].includes(k) ? "°" : ["seed", "root", "density"].includes(k) ? "" : "%"),
+      (n) =>
+        String(n) +
+        (["twist", "hue", "bend"].includes(k) ? "°" : ["seed", "root", "density", "forks"].includes(k) ? "" : "%"),
     );
   }
   add({
@@ -131,7 +163,8 @@ export function roadTools(f: Forge, add: Add, slider: Slider, refresh: () => voi
       kind: "swatch",
       hidden,
       label: surface === "cobble" ? "Cobblestone" : surface[0].toUpperCase() + surface.slice(1),
-      color: () => "#" + (b.state.paint?.finishes?.[surface]?.color ?? pavements[surface]).toString(16).padStart(6, "0"),
+      color: () =>
+        "#" + (b.state.paint?.finishes?.[surface]?.color ?? pavements[surface]).toString(16).padStart(6, "0"),
       on: () => b.road.surface === surface,
       act() {
         b.road.surface = surface;

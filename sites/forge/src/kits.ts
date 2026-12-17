@@ -1,5 +1,5 @@
 import {streets} from "./road-data.js";
-import {species} from "./growth.js";
+import {species,oakStyles} from "./growth.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -43,6 +43,17 @@ function sample({ paint: p, profile }: Collection) {
   shape(hex(p.orange), 73, 62, 105, 47, 105, 76, 73, 92);
   shape("#172f3444", 23, 47, 53, 61, 53, 90, 23, 76);
   shape(hex(p.gray), 54, 91, 68, 97, 35, 128, 13, 128);
+  if(p.garden?.oak?.style){
+    const style=p.garden.oak.style;
+    c.strokeStyle="#643e27"; c.lineWidth=6;
+    c.beginPath();c.moveTo(65,98);c.lineTo(64,65);c.lineTo(48,48);
+    c.moveTo(64,70);c.lineTo(83,44);c.stroke();
+    for(let i=0;i<style*7;i++){
+      const a=i*2.4, r=Math.sqrt(i/(style*7))*31, x=64+r*Math.cos(a), y=45+r*.63*Math.sin(a);
+      c.fillStyle=["#335426","#568335","#87ad4b"][i%3];
+      c.beginPath(); c.ellipse(x,y,20/style+4,16/style+4,a,0,Math.PI*2); c.fill();
+    }
+  }
   if (profile) {
     const peak = profile === "timber" ? 17 : profile === "hull" ? 7 : 0;
     shape(hex(p.gray), 20,46, 64,28, 108,46, 64,65);
@@ -174,8 +185,16 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
     label:()=>"Mix "+key+" · "+(chosen.sounds??woodlandSounds)[key],
     act:()=>change(s=>{s.sounds={...s.sounds??woodlandSounds,[key]:(chosen.sounds??woodlandSounds)[key]};}),
   });
+  add({
+    id:"fg-kit-oak",hidden:()=>!chosen.paint.garden?.oak?.style,
+    label:()=>"Use oak only · "+oakStyles[chosen.paint.garden?.oak?.style??0],
+    act:()=>change(s=>{
+      const p=s.paint??original;
+      s.paint={...p,garden:{...p.garden,oak:{...chosen.paint.garden!.oak!}}};
+    }),
+  });
   for(const kind of species)add({
-    id:"fg-mix-plant-"+kind,hidden:()=>!expanded||!chosen.paint.garden?.[kind],
+    id:"fg-mix-plant-"+kind,hidden:()=>!expanded||!chosen.paint.garden?.[kind]||(kind==="oak"&&!!chosen.paint.garden.oak?.style),
     label:()=>"Mix "+kind+" design · "+chosen.name,
     act:()=>change(s=>{
       const p=s.paint??original;

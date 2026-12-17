@@ -3,6 +3,7 @@ import { connectSrc } from "../../scripts/site-connect.mjs";
 import { ITEM_BOX_HTML, itemBoxCsp, verifyEvent, getTagValue } from "@nswp/core";
 import { ravine } from "./ravine.mjs";
 import { woodland } from "./woodland.mjs";
+import { grove } from "./grove.mjs";
 import { orchard } from "./orchard.mjs";
 import { createHash } from "node:crypto";
 import { KIT_VERSION, parseManifest, parseWorldEvent, verifyOrigin, stampPage, buildWorldEvent } from "@nswp/core";
@@ -23,6 +24,7 @@ const framers = [new URL(config.airlock).origin, ...config.trustedClients.map((u
 const out = join(dir, "dist");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
+writeFileSync(join(out,"oak-grove.json"),JSON.stringify(grove()));
 writeFileSync(join(out,"woodland.json"),JSON.stringify(woodland()));
 writeFileSync(join(out, "ravine.json"), JSON.stringify(ravine()));
 writeFileSync(join(out, "orchard.json"), JSON.stringify(orchard()));

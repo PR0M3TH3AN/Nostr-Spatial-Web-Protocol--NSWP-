@@ -1,7 +1,14 @@
 import type { Plant } from "./voxel/studio.js";
 
 export const species = ["pine", "oak", "fern", "grass"] as const;
+// Zero / absent keeps the original template and existing world hashes.
+export const oakStyles = ["Classic", "Low-poly", "Painterly", "Realistic"] as const;
 export const growthRanges = {
+  style: [0, 3, 0],
+  fixed: [0, 1, 0],
+  forks: [4, 10, 7],
+  droop: [0, 180, 100],
+  crown: [0, 150, 100],
   seed: [0, 999, 359],
   height: [30, 180, 100],
   spread: [25, 190, 100],
@@ -17,11 +24,13 @@ export const growthRanges = {
 export type Growth = Partial<Record<keyof typeof growthRanges, number>>;
 export type Garden = Partial<Record<Plant["kind"], Growth>>;
 export const specimenLimit = 8;
-export function growth(form: Growth) {
+export function growth(form: Growth, kind: Plant["kind"] = "oak") {
   if (!form || typeof form !== "object" || Array.isArray(form)) throw Error("Expected a plant design.");
   const out: Growth = {};
   for (const k of Object.keys(form).sort() as (keyof Growth)[]) {
     if (!Object.hasOwn(growthRanges, k)) throw Error("Unknown plant control.");
+    if (kind !== "oak" && ["style", "fixed", "forks", "droop", "crown"].includes(k))
+      throw Error("Oak controls require an oak.");
     const [lo, hi, base] = growthRanges[k],
       v = form[k]!;
     if (!Number.isSafeInteger(v) || v < lo || v > hi) throw Error("Invalid plant control.");
@@ -34,7 +43,7 @@ export function garden(g: Garden) {
   const out: Garden = {};
   for (const k of Object.keys(g) as Plant["kind"][]) {
     if (!species.includes(k)) throw Error("Unknown species.");
-    out[k] = growth(g[k]!);
+    out[k] = growth(g[k]!, k);
   }
   return out;
 }

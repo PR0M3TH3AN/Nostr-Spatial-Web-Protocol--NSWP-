@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Oak Grove.** Compare Low-poly, Painterly and Realistic oaks in Worlds. Adjust branching and leaf cover, share a design in Kits and keep individual specimens independent. Automatic detail levels follow the viewer and tabletop scale. Existing oak designs retain Classic.
+
 - **Plants.** Design shared oak, pine, fern and grass forms. Pull individual plants out of a forest and adjust them independently, including tree roots.
 - **Roads.** Paint terrain-following streets, footways and centre lines. Customize five road finishes with the existing material tools and share them in kits.
 - **Studio.** Review a Woodland lantern before asking BitLogin to publish the model as a public placed item. Local and private saves remain separate.

@@ -151,7 +151,19 @@ The blank Studio keeps its measured surfaces. Choose **Surfaces**, select a brus
 
 In **Terrain**, choose **Natural ground** to see grass and rock pigments. Choose oak, pine, fern, grass or erase on the wrist. The desktop strip offers **Plant** while tools are put away. Press the same icon to cycle choices. Tap to plant once or drag across the ground. Erase removes nearby plantings of all kinds. Undo restores the whole stroke. The terrain brush and the planting brush have independent histories within the same undo timeline.
 
-Planting uses the uppermost surface. A manual entry holds its type, optional scale and horizontal position in millimetres. Its position determines orientation, scale and tint variation. After a terrain edit the roots follow the new surface. A brush occupying a root hides that plant until there is room again. Plants are scenery and have no collision. This first collection supports 96 trees and 320 patches of grass or ferns, in up to four shared instanced draws plus one per distinct individual override. A tree canopy can overhang a room. Keep the entrance and the camera path clear when planting.
+Planting uses the uppermost surface. A manual entry holds its type, optional scale and horizontal position in millimetres. Its position determines orientation, scale and tint variation. After a terrain edit the roots follow the new surface. A brush occupying a root hides that plant until there is room again. Plants are scenery and have no collision. This first collection supports 96 trees and 320 patches of grass or ferns, with instanced draws grouped by plant design and detail level. A tree canopy can overhang a room. Keep the entrance and the camera path clear when planting.
+
+### Procedural oaks
+
+Open **Worlds → Oak Grove** or load `/?recipe=/oak-grove.json`. The three labeled trees use the same seed, pose, root spread and limb settings. Their individual forms keep them independent while you experiment with the surrounding trees.
+
+1. Choose **Plant → Oak** on desktop or the wrist. Pick **Low-poly**, **Painterly** or **Realistic** to change the shared population. **Classic** retains the old oak. Choose **Design · All oak** for branching, droop, leaf cover, seed, root and shape sliders. Zero leaf cover exposes the branches.
+2. **Make unique · Pick** followed by a tap at a trunk edits just that tree. **Match seed exactly** removes automatic pose, size, tint and seed variation. **Use as shared oak design** copies its settings to the population. **Rejoin species** or **Return to forest** removes the individual override.
+3. In **Kits**, pick an oak sample and choose **Use oak only** to keep other world materials. **Mix and share → Capture current kit as** saves the current population design. Copy the code and use **Preview kit code** in another world, then **Use oak only**. Individual trees stay with the world.
+
+The optional growth fields on `paint.garden.oak` and individual oak `form` use whole numbers. Style 0 (omitted) selects Classic, 1 Low-poly, 2 Painterly and 3 Realistic. `fixed` is 0 or 1, `forks` 4–10 (default 7), `droop` 0–180 and `crown` 0–150 (both default 100). All defaults are elided. Old versions of Forge cannot import the new controls. Kits and saves contain no generated geometry, leaf textures or LOD data.
+
+Each new style has three automatic detail levels. The viewer's position in model space accounts for the scale and orientation of the tabletop. A shared head position and hysteresis keep both eyes on the same mesh. At most five trees use the close mesh and at most 24 use close or intermediate meshes combined. More distant trees have opaque crowns. Realistic oaks share a single locally generated bark and leaf atlas for close and intermediate views. A painted species reuses four seeded silhouettes per level. Unique designs add batches. Check frame time and transitions on a headset before raising these caps.
 
 ## Shape the room
 

@@ -586,6 +586,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
   }
   add({
+    id:"fg-oak-grove",icon:"look",label:"Oak Grove · Compare three styles",hidden:main,
+    act:()=>load(async()=>{
+      const result=await opening(new URL("/?recipe=/oak-grove.json",location.href));
+      if(result.refused)throw Error("Oak Grove unavailable. Try again.");
+      return result;
+    }),
+  });
+  add({
     id: "fg-woodland-dive", icon:"play", label:"Woodland Dive · Game HUD example", hidden:main,
     act:()=>load(async()=>{
       const result=await opening(new URL("/?example=woodland-dive",location.href));

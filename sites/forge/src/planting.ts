@@ -1,3 +1,4 @@
+import {oak,oakAtlas,type Detail} from "./oak.js";
 import {design,plantHeight,type Growth} from "./growth.js";
 import {windGLSL,type Wind} from "./wind.js";
 import {small} from "./landscape.js";
@@ -10,9 +11,9 @@ export type Seed = Plant["kind"] | "erase";
 export const spacing = { oak: 2.5, pine: 1.8, fern: .62, grass: 0.64, erase: 0.85 };
 type V = [number, number, number];
 
-// One template per species. Ring silhouettes, leaning branches, uneven
-// crowns and tip gradients need no alpha cards or shadow pass.
-export function template(kind: Plant["kind"],form?:Growth) {
+// Original templates remain unchanged for worlds saved before styled oaks.
+export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
+  if(kind==="oak"&&form?.style)return oak(form,detail);
   const points: number[] = [],
     colors: number[] = [],
     indices: number[] = [];
@@ -178,17 +179,60 @@ export function template(kind: Plant["kind"],form?:Growth) {
   g.computeVertexNormals();
   return g;
 }
+interface Instance {
+  kind: Plant["kind"];
+  key: string;
+  form?: Growth;
+  matrix: T.Matrix4;
+  tint: T.Color;
+  size: number;
+  distance: number;
+  detail: Detail;
+}
 export class Planting {
   readonly batches = new Map<string, T.InstancedMesh>();
   private material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, flatShading: true });
-  private transform = new T.Matrix4();
-  private tint = new T.Color();
+  private instances: Instance[] = [];
+  private oaks: Instance[] = [];
+  private pool: Instance[] = [];
+  private activeKeys = new Set<string>();
+  private wood?: T.MeshLambertMaterial;
+  private natural?: T.MeshLambertMaterial;
+  private head = new T.Vector3(0, 1.6, 0);
+  private last = new T.Vector3(Infinity, 0, 0);
+
   private scale = new T.Vector3();
   // A nearby crown must never fill both eyes when walking through a
   // non-colliding tree. Narrow it around the trunk as the visitor approaches.
-  private eye={value:new T.Vector2(100,100)};
-  viewer(x:number,z:number,overview:boolean){
-    this.eye.value.set(overview?100:x,overview?100:z);
+  private eye = { value: new T.Vector2(100, 100) };
+  viewer(x: number, z: number, overview: boolean, y = 1.6) {
+    this.eye.value.set(overview ? 100 : x, overview ? 100 : z);
+    if (!this.oaks.length) return;
+    // Both eyes use the same local head position. This also accounts for the
+    // model's orientation and scale when grabbing the table or zooming in.
+    this.group.worldToLocal(this.head.set(x, y, z));
+    if (this.lifted.size || this.head.distanceToSquared(this.last) < 0.09) return;
+    if (this.selectDetail()) this.draw(true);
+  }
+  private selectDetail() {
+    this.last.copy(this.head);
+    for (const p of this.oaks) {
+      const m = p.matrix.elements;
+      const range = Math.hypot(m[12] - this.head.x, m[13] + 2.5 * p.size - this.head.y, m[14] - this.head.z);
+      // Small hysteresis around thresholds and the nearest-tree quota.
+      p.distance = (range / p.size) * (p.detail === 2 ? 0.86 : p.detail === 1 ? 0.94 : 1);
+    }
+    this.oaks.sort((a, b) => a.distance - b.distance);
+    let changed = false;
+    for (let rank = 0; rank < this.oaks.length; rank++) {
+      const p = this.oaks[rank];
+      const d = rank < 5 && p.distance < 13 ? 2 : rank < 24 && p.distance < 25 ? 1 : 0;
+      if (p.detail !== d) {
+        p.detail = d;
+        changed = true;
+      }
+    }
+    return changed;
   }
   trees=0;
   brush=0;
@@ -252,13 +296,14 @@ export class Planting {
         float clearance=length(forgePlantEye-instanceMatrix[3].xz);
         float radius=length(instanceMatrix[0].xyz);
         float thin=smoothstep(.14,.42+radius*1.46,clearance);
-        transformed.xz*=mix(.05,1.,max(thin,forgeFlex.y));
+        transformed.xz*=mix(.05,1.,max(thin,step(.99,forgeFlex.y)));
         if(forgeWind.z>0. && forgeFlex.x>0.){
           vec2 root=instanceMatrix[3].xz;
           float power=forgeWindAt(root);
-          float phase=forgeWindClock*mix(2.2,5.8,forgeFlex.y)+dot(root,vec2(.67,.31))+position.y*.41;
+          float phase=forgeWindClock*mix(2.2,5.8,step(.99,forgeFlex.y))+dot(root,vec2(.67,.31))+position.y*.41;
           vec2 across=vec2(-forgeWind.y,forgeWind.x);
           vec2 bend=forgeFlex.x*power*(forgeWind.xy*(.71+.29*sin(phase))+across*(.16*sin(phase*1.41)));
+          if(forgeFlex.y>0. && forgeFlex.y<.99) bend+=across*.028*power*sin(phase*3.6);
           // Undo the instance yaw so that every plant leans downwind.
           transformed.xz+=vec2(dot(instanceMatrix[0].xz,bend),dot(instanceMatrix[2].xz,bend))/radius;
         }
@@ -271,38 +316,90 @@ export class Planting {
     paint: Paint,
     clear: (x: number, y: number, z: number, head: number) => boolean,
   ) {
-    for (const mesh of this.batches.values()) mesh.count = 0;
+    this.restore();
+    this.instances.length = this.oaks.length = 0;
+    this.activeKeys.clear();
     for (const p of plants ?? []) {
       const x = p.x / 1000,
         z = p.z / 1000,
         y = (ground?.(p.x, p.z) ?? 0) / 1000;
       const grass = small(p);
-      if (!Number.isFinite(y) || y + plantHeight(p,paint.garden) > 24 || !clear(x, y, z, grass ? 0.25 : 2)) continue;
-      const form=design(p,paint.garden);
-      const key=form&&Object.keys(form).length?p.kind+JSON.stringify(form):p.kind;
+      if (!Number.isFinite(y) || y + plantHeight(p, paint.garden) > 24 || !clear(x, y, z, grass ? 0.25 : 2)) continue;
+      let form = design(p, paint.garden);
+      const detailed = p.kind === "oak" && !!form?.style;
+      const fixed = detailed && !!form?.fixed;
+      const hash = (Math.imul(p.x, 73856093) ^ Math.imul(p.z, 19349663)) >>> 0;
+      // Four reusable silhouettes for a painted population. Fixed specimens
+      // have a single exact pose for comparison or art direction.
+      if (detailed && !fixed) form = { ...form, seed: ((form?.seed ?? 359) + ((hash >>> 12) % 4) * 223) % 1000 };
+      const key = form && Object.keys(form).length ? p.kind + JSON.stringify(form) : p.kind;
+      this.activeKeys.add(key);
+      const size = ((fixed ? 1 : 0.78 + (0.37 * ((hash >>> 8) % 101)) / 100) * (p.scale ?? 100)) / 100;
+      const slot = this.instances.length;
+      const instance = (this.pool[slot] ??= {
+        kind: p.kind,
+        key,
+        matrix: new T.Matrix4(),
+        tint: new T.Color(),
+        size: 1,
+        distance: 0,
+        detail: 0,
+      });
+      const matrix = instance.matrix.makeRotationY(fixed ? 0 : (hash % 628) / 100).scale(this.scale.setScalar(size));
+      matrix.setPosition(x, y, z);
+      const [r, g, b] = paint.grass;
+      instance.tint
+        .setRGB(0.48 + r * 0.00155, 0.53 + g * 0.001, 0.55 + b * 0.002)
+        .multiplyScalar(fixed ? 1 : 0.84 + (0.24 * (hash % 31)) / 30);
+      instance.detail = instance.key === key ? instance.detail : 0;
+      instance.kind = p.kind;
+      instance.form = form;
+      instance.key = key;
+      instance.size = (size * Math.max(form?.height ?? 100, form?.spread ?? 100)) / 100;
+      this.instances.push(instance);
+      if (detailed) this.oaks.push(instance);
+    }
+    this.selectDetail();
+    this.draw();
+  }
+  private oakMaterial(textured: boolean) {
+    if (textured && this.natural) return this.natural;
+    if (!textured && this.wood) return this.wood;
+    const material = this.material.clone();
+    material.onBeforeCompile = this.material.onBeforeCompile;
+    material.flatShading = false;
+    if (textured) {
+      material.map = oakAtlas();
+      material.alphaTest = 0.44;
+      this.natural = material;
+    } else this.wood = material;
+    return material;
+  }
+  private draw(oaksOnly = false) {
+    for (const [key, mesh] of this.batches) if (!oaksOnly || key.includes("@")) mesh.count = 0;
+    for (const p of oaksOnly ? this.oaks : this.instances) {
+      const style = p.form?.style;
+      const key = style ? p.key + "@" + p.detail : p.key;
       let mesh = this.batches.get(key);
       if (!mesh) {
-        mesh = new T.InstancedMesh(template(p.kind,form), this.material, grass ? MAX_GRASS : MAX_TREES);
-        mesh.castShadow=!grass;
-        mesh.receiveShadow=true;
+        const grass = p.kind === "grass" || p.kind === "fern";
+        const material = style && style > 1 ? this.oakMaterial(style === 3 && p.detail > 0) : this.material;
+        mesh = new T.InstancedMesh(template(p.kind, p.form, p.detail), material, grass ? MAX_GRASS : MAX_TREES);
+        mesh.castShadow = !grass;
+        mesh.receiveShadow = true;
         mesh.name = "forge-" + p.kind;
         mesh.count = 0;
         this.group.add(mesh);
         this.batches.set(key, mesh);
       }
-      const hash = (Math.imul(p.x, 73856093) ^ Math.imul(p.z, 19349663)) >>> 0;
-      const size = (0.78 + (0.37 * ((hash >>> 8) % 101)) / 100)*(p.scale??100)/100;
-      const m = this.transform.makeRotationY((hash % 628) / 100).scale(this.scale.setScalar(size));
-      m.setPosition(x, y, z);
-      mesh.setMatrixAt(mesh.count, m);
-      const [r, g, b] = paint.grass;
-      this.tint.setRGB(0.48 + r * 0.00155, 0.53 + g * 0.001, 0.55 + b * 0.002).multiplyScalar(0.84 + (0.24 * (hash % 31)) / 30);
-      mesh.setColorAt(mesh.count++, this.tint);
+      mesh.setMatrixAt(mesh.count, p.matrix);
+      mesh.setColorAt(mesh.count++, p.tint);
     }
-    for (const [key,mesh] of this.batches) {
+    for (const [key, mesh] of this.batches) {
+      if (oaksOnly && !key.includes("@")) continue;
       mesh.visible = mesh.count > 0;
       if (!mesh.visible) {
-        if(key.includes("{")){
+        if (key.includes("{") && !this.activeKeys.has(key.split("@")[0])) {
           this.batches.delete(key);
           this.group.remove(mesh);
           mesh.dispose();
@@ -313,7 +410,7 @@ export class Planting {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor!.needsUpdate = true;
       mesh.computeBoundingSphere();
-      mesh.boundingSphere!.radius+=1.6; // Leave room for the largest crown in a gust.
+      mesh.boundingSphere!.radius += 1.6; // Leave room for the largest crown in a gust.
     }
   }
 }

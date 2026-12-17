@@ -288,7 +288,7 @@ void startWorld({
         forge.skybox.mesh.visible = !forge.view.active && forge.skybox.triangles > 0;
         if (!level) forge.headsetFrame();
         forge.follow(kit.head, dt);
-        forge.blockout.planting.viewer(kit.head.x,kit.head.z,forge.view.active);
+        forge.blockout.planting.viewer(kit.head.x,kit.head.z,forge.view.active,kit.head.y);
         forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky);
         const b=forge.blockout;
         if (!level && forge.view.active && b.state.surface === "gray" && b.state.sky === 0x637184) {
