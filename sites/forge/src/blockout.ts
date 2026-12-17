@@ -486,6 +486,7 @@ export class Blockout {
 
   // The plant brush, natural ground and light controls never change the
   // building buffers. Compare the resolved data once per accepted edit.
+  structureRevision = 0;
   private structureKey="";
   apply(s: Studio) {
     if(JSON.stringify(this.state.paint?.garden)!==JSON.stringify(s.paint?.garden))this.plantingDirty=true;
@@ -515,6 +516,7 @@ export class Blockout {
       this.plantingDirty=true;
       this.atmosphere.invalidate();
       this.buildStructures(s,palette);
+      this.structureRevision++;
       this.structureKey=key;
     }
     this.updateLights(s,changed);

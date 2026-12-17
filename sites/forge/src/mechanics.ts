@@ -42,6 +42,10 @@ export function validPacket(v: any, count: number): v is Packet {
       (v.pose &&
         int(v.pose.ash, 16777215) &&
         v.pose.ash >= 0 &&
+        (v.pose.studio === undefined ||
+          (Array.isArray(v.pose.studio) &&
+            v.pose.studio.length <= 64 &&
+            v.pose.studio.every((t: number) => int(t, 90000) && t >= 0))) &&
         Array.isArray(v.pose.times) &&
         v.pose.times.length <= 24 &&
         v.pose.times.every((x: number) => int(x, 90000) && x >= 0) &&
@@ -252,7 +256,8 @@ export class PhysicsRoom {
     private fx?: Workshop,
     private signals?: Circuits,
   ) {
-    for (const s of fx?.list ?? []) {
+    const tracks = fx?.models?.tracks.flatMap((m) => (m ? [{ ...m.site, onHit: undefined }] : [])) ?? [];
+    for (const s of [...(fx?.list ?? []), ...tracks]) {
       const include = (ch?: number) => {
         if (ch) this.mask |= 1 << (ch - 1);
       };
@@ -490,7 +495,7 @@ export class Mechanics {
       this.key = root;
       const epoch = ++this.epoch;
       const count = this.fx.list.filter((x) => x.kind === "Crate").length;
-      if (root && !count && this.fx.list.some((s) => s.channel || s.track))
+      if (root && !count && (this.fx.models?.tracks.length || this.fx.list.some((s) => s.channel || s.track)))
         this.room = new PhysicsRoom(this.kit, root, 0, undefined, this.fx, signals);
       if (root && count)
         void import("./dynamics.js")

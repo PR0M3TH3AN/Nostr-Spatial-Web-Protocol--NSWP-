@@ -1,5 +1,5 @@
 import R from "@dimforge/rapier3d-compat";
-import { installSurfaces } from "./rigid-surfaces.js";
+import { installSurfaces, type MovingSurface } from "./rigid-surfaces.js";
 import { Fractures } from "./fractures.js";
 import * as T from "three";
 import type { Route } from "./rigging.js";
@@ -26,25 +26,48 @@ export class Dynamics {
   private ropes: { route: Route; a?: Box; b?: Box }[] = [];
   private pullA = new T.Vector3();
   private pullB = new T.Vector3();
+  private lever = new T.Vector3();
+  private cross = new T.Vector3();
+  private effective = 0;
+  // Point velocity along the cable and effective inverse mass. The torque
+  // term prevents a hard pull on a corner from spinning a small load wildly.
+  private end(box: Box | undefined, point: T.Vector3, dir: T.Vector3) {
+    if (!box) return 0;
+    const body = box.body;
+    const arm = this.lever.subVectors(point, box.m.position);
+    const axis = this.cross.crossVectors(arm, dir);
+    const speed = dir.dot(body.linvel()) + axis.dot(body.angvel());
+    const local = axis.applyQuaternion(this.inverse.copy(box.m.quaternion).invert());
+    const size = box.m.scale,
+      x = size.x ** 2,
+      y = size.y ** 2,
+      z = size.z ** 2;
+    this.effective +=
+      body.invMass() * (1 + 12 * (local.x ** 2 / (y + z) + local.y ** 2 / (x + z) + local.z ** 2 / (x + y)));
+    return speed;
+  }
+  private inverse = new T.Quaternion();
   private pull(active: (channel: number) => boolean) {
+    this.fx.obstacles?.update(this.fx.fixtures);
     for (const { route, a, b } of this.ropes) {
       const s = route.site;
       if (!route.update(this.fx.fixtures)) continue;
       route.wind(step, !!s.channel && active(s.channel));
       const excess = route.length() - route.available;
       if (excess <= 0) continue;
-      const va = this.pullA.subVectors(route.guideA ?? route.b, route.a).normalize();
-      const vb = this.pullB.subVectors(route.guideB ?? route.a, route.b).normalize();
-      const inv = (a?.body.invMass() ?? 0) + (b?.body.invMass() ?? 0);
+      const va = this.pullA.subVectors(route.towardA, route.a).normalize();
+      const vb = this.pullB.subVectors(route.towardB, route.b).normalize();
+      this.effective = 0;
+      const speed = this.end(a, route.a, va) + this.end(b, route.b, vb);
+      const inv = this.effective;
       if (!inv) continue;
-      const speed = (a ? va.dot(a.body.linvel()) : 0) + (b ? vb.dot(b.body.linvel()) : 0);
       // Unilateral spring. Never push when slack. Bound correction under
       // contradictory pins, collision or a player pulling on the other end.
       const rate = 4 + s.tension! * 0.26;
       const impulse = T.MathUtils.clamp(step * rate * (rate * excess - 1.65 * speed), 0, 2) / inv;
       if (!impulse) continue;
-      a?.body.applyImpulse(va.multiplyScalar(impulse), true);
-      b?.body.applyImpulse(vb.multiplyScalar(impulse), true);
+      a?.body.applyImpulseAtPoint(va.multiplyScalar(impulse), route.a, true);
+      b?.body.applyImpulseAtPoint(vb.multiplyScalar(impulse), route.b, true);
     }
   }
   private world = new R.World({ x: 0, y: -9.81, z: 0 });
@@ -52,6 +75,23 @@ export class Dynamics {
   readonly fragments: Fractures;
   readonly contactTriangles: number;
   private moving: Box[] = [];
+  private studio: MovingSurface[] = [];
+  private turn = new T.Quaternion();
+  private priorTurn = new T.Quaternion();
+  private next = new T.Vector3();
+  private move(body: R.RigidBody, target: T.Vector3, rotation: T.Quaternion, remaining: number) {
+    if (remaining <= 1) {
+      body.setNextKinematicTranslation(target);
+      body.setNextKinematicRotation(rotation);
+    } else {
+      // A 30 Hz frame spans two physics steps. Share the motion between
+      // them so the platform never launches a load at twice its speed.
+      this.next.copy(body.translation()).lerp(target, 1 / remaining);
+      this.priorTurn.copy(body.rotation()).slerp(rotation, 1 / remaining);
+      body.setNextKinematicTranslation(this.next);
+      body.setNextKinematicRotation(this.priorTurn);
+    }
+  }
   private acc = 0;
   private last = new T.Vector3(Infinity, 0, 0);
   private pushWait = 0;
@@ -93,7 +133,7 @@ export class Dynamics {
     this.world.timestep = step;
     this.fragments = new Fractures(this.world, this.boxes, fx, b);
     try {
-      this.contactTriangles = installSurfaces(this.world, b, fx.models);
+      this.contactTriangles = installSurfaces(this.world, b, fx.models, this.studio);
     } catch (err) {
       this.world.free();
       throw err;
@@ -262,11 +302,11 @@ export class Dynamics {
   advance(dt: number, active: (ch: number) => boolean) {
     this.acc = Math.min(this.acc + dt, 3 * step);
     while (this.acc >= step) {
+      const remaining = Math.floor(this.acc / step);
       this.acc -= step;
-      for (const x of this.moving) {
-        x.body.setNextKinematicTranslation(x.m.position);
-        x.body.setNextKinematicRotation(x.m.quaternion);
-      }
+      for (const { body, motion } of this.studio)
+        this.move(body, motion.target, this.turn.setFromAxisAngle(up, motion.yaw), remaining);
+      for (const x of this.moving) this.move(x.body, x.m.position, x.m.quaternion, remaining);
       for (const x of this.boxes) {
         if (x.broken) continue;
         this.environment(x);
@@ -297,6 +337,10 @@ export class Dynamics {
     }
   }
   resume(active: (ch: number) => boolean) {
+    for (const { body, motion } of this.studio) {
+      body.setTranslation(motion.target, false);
+      body.setRotation(this.turn.setFromAxisAngle(up, motion.yaw), false);
+    }
     for (const x of this.moving) {
       x.body.setTranslation(x.m.position, false);
       x.body.setRotation(x.m.quaternion, false);

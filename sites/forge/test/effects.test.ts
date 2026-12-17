@@ -19,7 +19,14 @@ it("keeps the pump layout, timeline, controls and kit on reload and co-edit", as
   const a = pumpHouse(),
     s = a.studio!;
   expect(await stateRoot(checked(JSON.parse(JSON.stringify(a))))).toBe(await stateRoot(a));
-  expect(await stateRoot(pumpHouse(true))).not.toBe(await stateRoot(a));
+  const yard = pumpHouse(true);
+  expect(await stateRoot(yard)).not.toBe(await stateRoot(a));
+  expect(await stateRoot(checked(JSON.parse(JSON.stringify(yard))))).toBe(await stateRoot(yard));
+  const line = yard.studio!.effects!.find((s) => s.kind === "Cable" && s.tension)!;
+  const deck = yard.studio!.models![0].poses[0];
+  expect(line.channel).toBe(deck.channel);
+  expect(yard.studio!.effects![line.pinB! - 1].kind).toBe("Crate");
+  expect(yard.studio!.signs!.find((s) => s.text === "HOIST")?.channel).toBe(deck.channel);
   const b = structuredClone(s);
   b.effects!.pop();
   expect(applyEdit(a, difference(s, b)).studio).toEqual(b);

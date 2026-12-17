@@ -125,7 +125,7 @@ const visitor = async (name) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(`${name}: ${String(e).slice(0, 200)}`));
   const ev = (fn, arg) => page.evaluate(fn, arg);
-  await page.goto(WORLD + (physicsTrial ? "/?recipe=/pump-house.json" : "/"), { timeout: 120000 });
+  await page.goto(WORLD + (physicsTrial ? "/?recipe=/pump-dusk.json" : "/"), { timeout: 120000 });
   for (let i = 0; i < 200 && !(await ev(() => window.__nswpTest?.state?.ready === true).catch(() => false)); i++)
     await page.waitForTimeout(300);
   const room = () => ev(() => window.__nswpTest?.state?.room ?? null).catch(() => null);
@@ -228,6 +228,10 @@ async function machineryTrial() {
     return !x.boxes[1] && !y.boxes[1] && x.lifts[0] > rest + 1 && y.lifts[0] > rest + 1;
   });
   await need("Four physical boards reach both players",async()=> (await fx(a)).boards===4 && (await fx(b)).boards===4);
+  await need("Turning deck and cable lift both loads on both screens",async()=>{
+    const states=await Promise.all([fx(a),fx(b)]);
+    return states.every(s=>s.studioTimes[0]===2800&&s.boxes[0][1]>5.5&&s.boxes[3][1]>5.5);
+  });
   await b.ev(() => window.__nswpTest.hold(""));
   await a.ctx.close();
   await need(
@@ -237,6 +241,12 @@ async function machineryTrial() {
   );
   await panel(b, "CLOSE GATE");
   await need("Successor controls gate", async () => !(await open(b)));
+  await aim(b,6.22,-1.65,-7);
+  await need("Successor inherits the raised hoist",async()=> (await prompt(b)).includes("LOWER")&&(await fx(b)).studioTimes[0]===2800);
+  await b.page.keyboard.press("e");
+  await need("Successor lowers Studio deck and pays out the cable",async()=>{
+    const p=await fx(b);return p.studioTimes[0]===0&&p.boxes[0]?.[1]<4.45&&p.boxes[3]?.[1]<4.05;
+  });
   check("Physics stays off relays", !seen.some((s) => s.includes("forge:physics")), null);
   check("No page errors", !a.errors.length && !b.errors.length, [...a.errors, ...b.errors]);
 }

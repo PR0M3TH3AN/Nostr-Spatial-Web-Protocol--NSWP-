@@ -67,6 +67,9 @@ export type Site = {
   end?: number[];
   pinA?: number;
   pinB?: number;
+  hitchA?: number;
+  hitchB?: number;
+  contact?: number;
   slack?: number;
   gauge?: number;
   braid?: (typeof cables)[number];
@@ -296,6 +299,9 @@ export function sites(list?: Site[]) {
             end: p.end!.map((v) => n(v, -64000, 64000)),
             pinA: n(p.pinA ?? 0, 0, 24),
             pinB: n(p.pinB ?? 0, 0, 24),
+            ...(p.hitchA !== undefined ? { hitchA: n(p.hitchA, -100, 100) } : {}),
+            ...(p.hitchB !== undefined ? { hitchB: n(p.hitchB, -100, 100) } : {}),
+            ...(p.contact !== undefined ? { contact: n(p.contact, 0, 1) } : {}),
             slack: n(p.slack ?? 10, 0, 100),
             gauge: n(p.gauge ?? 22, 5, 200),
             braid: pick(cables, p.braid ?? "Hemp"),

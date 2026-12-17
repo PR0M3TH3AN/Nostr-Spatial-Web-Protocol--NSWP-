@@ -326,6 +326,9 @@ it("shares only machine levels, never external actions, even without a physics e
     { bits: 65536 },
     { pose: { ...pose, times: [90001] } },
     { pose: { ...pose, reels: [-1] } },
+    { pose: { ...pose, studio: [90001] } },
+    { pose: { ...pose, studio: [-1] } },
+    { pose: { ...pose, studio: Array(65).fill(0) } },
     { pose: { ...pose, ash: 2 ** 24 } },
     { spin: [[1, 2, 3]] },
     { change: -1 },
@@ -374,7 +377,12 @@ it("fits a full workshop and the newest complete frame into one room value", () 
   } as unknown as Dynamics;
   const fx = {
     list: [],
-    machinePose: () => ({ times: Array(24).fill(90000), reels: Array(24).fill(16000), ash: 16777215 }),
+    machinePose: () => ({
+      studio: Array(64).fill(90000),
+      times: Array(24).fill(90000),
+      reels: Array(24).fill(16000),
+      ash: 16777215,
+    }),
   } as unknown as Workshop;
   const peer = new PhysicsRoom(kit, "a".repeat(64), 12, sim, fx);
   for (let i = 0; i < 20; i++) peer.tick(0.05, new T.Vector3(), () => false, true);

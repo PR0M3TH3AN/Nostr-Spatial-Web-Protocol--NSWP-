@@ -20,10 +20,12 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 - [x] Share machine channels, gate and lift progress, winch length and quenched fire. Restore the latest crate poses and velocities on takeover.
 - [x] Simulate up to 12 crates, stacking, pushes, break effects and room pose sharing. Pin visual cables with adjustable sag, thickness, braid, color, moving endpoints and one pulley.
 - [x] Pick up and release crates with Use or right grip, float or sink in water, catch fire, extinguish and burn away. Share crate settings through effect stamps and simulate handoff with mock peers.
-- [x] Let a tensioned cable support a crate, guide it over one or two pulleys and reel it in with a channel. Cables do not collide or apply torque.
+- [x] Let a tensioned cable support a crate, guide it over one or two pulleys and reel it in with a channel. Use a rotating hitch for off-center loads. Route tensioned spans around rectangular construction, solid volumes, gates and lifts with a fixed 18-segment budget.
 - [x] Two isolated Chrome profiles over local WebRTC with stand-in relays. Join an open gate, operate it from both sides of the connection, carry a crate, shoot the breakable one to raise a lift and keep playing after the simulator exits.
 - [x] Batch crates and fixed valves. Break crates into up to eight physical boards with bounded lifetime, fire tint and room handoff. Collide with traced geometry, solid zones and opted-in static Studio copies.
-- [ ] Test on Quest and laptop together under delay and disconnects. Add moving model colliders and rope collision. Studio-only timelines remain local.
+- [x] Give moving Studio copies collision geometry and share Studio track times with the room. The dusk gantry lifts a floating crate and rotates the loaded deck on channel 5.
+- [x] Exercise loaded Studio platforms at simulated 20, 30 and 60 Hz. Use two local browsers to lift both loads, disconnect the host and lower them from the successor.
+- [ ] Test on Quest and laptop together under delay and disconnects. Extend rope routing to freeform meshes and terrain. Check rapidly moving Studio colliders under low frame rates.
 - [x] Add stained glass, one baked room probe, a cached local spotlight shadow, indoor and canopy shade, and embedded seven-channel material maps. Default to detailed trees with distance budgets and a personal low-poly switch.
 - [x] Bake local contact shading around structural brushes, shade moving fixtures and tune firelight separately.
 - [ ] Compare the same indoor/outdoor route on Quest 3S with high and low detail. Check leaf shimmer, light leaks, shadow updates, flame overdraw and thermal stability before adding more probes, live shadows or high-resolution packs.

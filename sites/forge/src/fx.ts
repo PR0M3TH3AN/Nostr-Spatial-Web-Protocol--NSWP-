@@ -1,4 +1,5 @@
 import { FixtureBatch, woodMaterial } from "./fixture-batch.js";
+import { Obstacles } from "./cable-path.js";
 import { LineRig } from "./rigging.js";
 import { MachineSound } from "./machine-sound.js";
 import { Motion } from "./timeline.js";
@@ -21,6 +22,7 @@ const up = new T.Vector3(0, 1, 0);
 export class Workshop {
   readonly sound: MachineSound;
   private stains = new Map<number, number>();
+  obstacles?: Obstacles;
   readonly cables: LineRig[] = [];
   readonly fixtures = new Map<number, T.Object3D>();
   private spin = new Map<number, number>();
@@ -53,6 +55,7 @@ export class Workshop {
     let ash = 0;
     for (const id of this.quenched) ash |= 1 << id;
     return {
+      ...(this.models?.tracks.length ? { studio: this.models.tracks.map((m) => Math.round(m?.time ?? 0)) } : {}),
       times: this.motions.map((m) => Math.round(m.time)),
       reels: this.cables.map((w) => Math.round(w.route.reel * 1000)),
       ash,
@@ -60,6 +63,7 @@ export class Workshop {
   }
   restorePose(p: ReturnType<Workshop["machinePose"]>, eye: T.Vector3) {
     if (p.times.length !== this.motions.length || p.reels.length !== this.cables.length) return;
+    if (p.studio) this.models?.restore(p.studio);
     this.motions.forEach((m, i) => {
       const t = m.site.track;
       if (!t || p.times[i] > t.duration + t.delay) return;
@@ -296,6 +300,7 @@ export class Workshop {
     this.bake(load);
     if (this.lamp) this.lamp.shadow.needsUpdate = true;
     if (sig === this.signature && !load) {
+      this.obstacles?.refresh(this.nodes, this.fixtures);
       for (const m of this.motions) {
         const idx = previous.indexOf(m.site as Site);
         if (idx >= 0) m.site = this.nodes[idx];
@@ -325,7 +330,11 @@ export class Workshop {
     this.gusts = [];
     this.fixtures.clear();
     this.crates.length = 0;
+    for (const wire of this.cables) wire.line.dispose();
     this.cables.length = 0;
+    this.obstacles = this.nodes.some((s) => s.kind === "Cable" && s.tension && s.contact !== 0)
+      ? new Obstacles(this.b, this.nodes, this.fixtures)
+      : undefined;
     this.root.clear();
     this.marker.clear();
     this.solids = [];
@@ -338,7 +347,7 @@ export class Workshop {
     for (const [id, s] of this.nodes.entries()) {
       const point = pos(s);
       if (s.kind === "Cable") {
-        this.cables.push(new LineRig(s, this.root, this.nodes));
+        this.cables.push(new LineRig(s, this.root, this.nodes, this.obstacles));
         continue;
       }
       if (s.kind === "Sound") {
@@ -483,6 +492,7 @@ export class Workshop {
   }
   lines() {
     for (const batch of this.batches) batch.update();
+    this.obstacles?.update(this.fixtures);
     for (const wire of this.cables) wire.update(this.fixtures);
   }
   platform(x: number, z: number, from: number, ground: number | null) {

@@ -685,6 +685,18 @@ async function worldTrials() {
     check("inspector inserts a turning key and signal",await h.until(async()=>{const k=(await gateKeys())?.[0];return k?.at===50&&k.turn===90&&k.signal===6},3000),await gateKeys());
     await run("fg-fx-key-delete");await frames(5);
     check("removing the turning key restores the lift",!(await gateKeys())?.length,await gateKeys());
+    await run("fg-fx-tab-Rigging");
+    const lineIndex=await ev(()=>window.__forge.recipe().studio.effects.findIndex(s=>s.kind==="Cable"));
+    for(let i=0;i<=strokeCount && await pick()!==lineIndex;i++)await run("fg-fx-item");
+    await run("fg-fx-pinB");await frames(3);
+    await run("fg-fx-tension","85");await frames(5);
+    const control=prop.locator('[data-id="fg-fx-cable-contact"]');
+    check("rigging inspector offers routing and a crate hitch",await control.isVisible()&&await prop.locator('[data-id="fg-fx-hitchB"]').isVisible(),await fx());
+    await run("fg-fx-hitchB","175");await run("fg-fx-cable-contact");await frames(4);
+    const cable=()=>ev(i=>window.__forge.recipe().studio.effects[i],lineIndex);
+    check("editing the hitch preserves the pin and signed offset",(await cable()).hitchB===75&&(await cable()).contact===0&&(await cable()).pinB===20,await cable());
+    for(let i=0;i<4;i++){await page.keyboard.press("Control+z");await frames(5);}
+    check("undo restores original decorative lift line",(await cable()).pinB===18&&!(await cable()).tension,await cable());
     await run("fg-fx-tab-Impact");await frames(3);
     await page.mouse.click(540,430);await frames(3);
     check("impact preview consumes no saved slots",await ev(()=>window.__forge.recipe().studio.decals.length===4),await fx());
@@ -775,7 +787,8 @@ async function worldTrials() {
     await run("fg-access-device-reset");await frames(3);
     check("world default restored",/^F\s+·/.test(await promptText()),await promptText());
     check("pump render clean",!h.errors.length,h.errors.slice(0,4));
-    const sample=JSON.parse(readFileSync(join(DIST,"pump-dusk.json"),"utf8"));
+    const sample=JSON.parse(readFileSync(join(DIST,"pump-house.json"),"utf8"));
+    sample.studio.atmosphere.minutes=1090;
     sample.studio.effects.find(s=>s.kind==="Paint").damage=18;
     Object.assign(sample.studio.effects.filter(s=>s.kind==="Crate")[2],{x:-2700,y:4460,z:-6900,burn:3});
     const crane=sample.studio.effects.find(s=>s.kind==="Cable");
@@ -784,6 +797,11 @@ async function worldTrials() {
     sample.studio.effects.find(s=>s.kind==="Gate").unlock=2;
     Object.assign(sample.studio.effects.find(s=>s.kind==="Gate").track,{keys:[{at:50,dx:0,dy:1500,dz:0,signal:7}]});
     sample.studio.zones=[1,2].map(channel=>({id:"bbbbbbbbbbb"+channel,kind:"trigger",x:1500,y:3900,z:1000,w:1500,h:2500,d:1500,yaw:0,channel}));
+    // A Studio platform with canonical key order for the model hash.
+    const platform={next:2,parts:[{depth:600,finish:"Iron",height:200,id:1,name:"Deck",shape:"Box",width:600,x:0,y:100,yaw:0,z:0}],version:1};
+    sample.studio.models=[{hash:createHash("sha256").update(JSON.stringify(platform)).digest("hex"),model:platform,
+      poses:[{x:3800,y:4000,z:960,scale:300,yaw:0,solid:1,channel:7,track:{dx:0,dy:1200,dz:0,turn:20,duration:2000,delay:0,ease:"Smooth",reverse:true}}]}];
+    for(const box of sample.studio.effects.filter(s=>s.kind==="Crate"&&s.x===3800))box.y+=600;
     files.set("/recipes/pump.json",JSON.stringify(sample));
     const trigger=await open(ctx,"?recipe=/recipes/pump.json");
     await trigger.page.keyboard.press("F2");await trigger.frames(6);
@@ -798,6 +816,7 @@ async function worldTrials() {
     await trigger.frames(7);
     await trigger.shot("pump-burning");
     check("burned crate breaks",await trigger.until(async()=> (await hot()).boxes[2]===null,12000),await hot());
+    check("Studio deck supports the stack before the gate signal",Math.abs((await hot()).boxes[0]?.[1]-4.95)<.08,await hot());
     check("burning crate leaves four boards",(await hot()).boards===4,await hot());
     await trigger.ev(()=>window.__nswpTest.teleport(-2.7,-6.9));
     check("flame heats player",await trigger.until(async()=> (await hot()).heatRate===18,3000),await hot());
@@ -808,7 +827,24 @@ async function worldTrials() {
     check("quenched flame stops heat and light",await trigger.until(async()=>{const f=await hot();return f.heatRate===0&&f.firelight===-1},3000),await hot());
     check("trace records key crossing",await trigger.until(async()=> (await hot()).trace.some(e=>e.source==="timeline" && e.channel===7),5000),await hot());
     check("gate key drives a two-wheel hoist",await trigger.until(async()=> (await hot()).boxes[3]?.[1]>5.6,6000),await hot());
+    check("a shared gate key lifts the stack on a turning Studio deck",await trigger.until(async()=> (await hot()).boxes[0]?.[1]>6.05,6000),await hot());
     await trigger.shot("pump-dusk");
+    await trigger.ev(()=>{window.__nswpTest.teleport(3.8,4.75);window.__nswpTest.face(0,5)});
+    await trigger.frames(6);
+    await trigger.shot("pump-platform");
+    const yard=await open(ctx,"?recipe=/pump-dusk.json");
+    await yard.page.keyboard.press("F2");await yard.frames(15);
+    const gear=()=>yard.ev(()=>window.__forge.effects());
+    await yard.ev(()=>{window.__nswpTest.teleport(6.22,-1.65);window.__nswpTest.face(0,-7)});
+    check("dusk yard offers HOIST",await yard.until(()=>yard.ev(()=>/HOIST/.test(document.querySelector("#forge-use:not([hidden])")?.textContent)),3500),await gear());
+    await yard.page.keyboard.press("e");
+    await yard.ev(()=>{window.__nswpTest.teleport(5.85,5.25);window.__nswpTest.face(0,3)});
+    check("yard hoist and Studio deck lift in tandem",await yard.until(async()=>{const g=await gear();return g.boxes[3]?.[1]>5.5&&g.boxes[0]?.[1]>5.5&&g.studioTimes[0]===2800;},8000),await gear());
+    await yard.shot("pump-yard");
+    await yard.ev(()=>{window.__nswpTest.teleport(6.22,-1.65);window.__nswpTest.face(0,-7)});
+    await yard.frames(7);await yard.page.keyboard.press("e");
+    check("lower brings the deck home and floats the crate",await yard.until(async()=>{const g=await gear();return g.boxes[3]?.[1]<4.04&&g.boxes[0]?.[1]<4.45&&g.studioTimes[0]===0;},9000),await gear());
+    check("yard clean",!yard.errors.length,yard.errors.slice(0,4));
     check("trigger scene clean",!trigger.errors.length,trigger.errors.slice(0,4));
     await ctx.close();
     const mobile=await context(false,true),touch=await open(mobile,"?recipe=/pump-house.json");

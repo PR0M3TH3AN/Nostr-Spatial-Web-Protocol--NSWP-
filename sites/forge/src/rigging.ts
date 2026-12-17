@@ -1,22 +1,39 @@
 import * as T from "three";
+import { Run, type Obstacles } from "./cable-path.js";
 import type { Site } from "./fx-data.js";
 
 const up = new T.Vector3(0, 1, 0);
 const rad = Math.PI / 180;
+const offset = new T.Vector3();
+function hitch(v: T.Vector3, center: T.Vector3, q: T.Quaternion, size: T.Vector3, side = 0) {
+  v.copy(center).add(offset.set(size.x * side * 0.005, size.y * 0.5, 0).applyQuaternion(q));
+}
 // Both simulation and rendering use the same two guided ends and fixed
 // middle run. Length is based on authored poses, never a late joiner's pose.
 export class Route {
+  private isCrateA: boolean;
+  private isCrateB: boolean;
   readonly a = new T.Vector3();
   readonly b = new T.Vector3();
   readonly guideA?: T.Vector3;
   readonly guideB?: T.Vector3;
+  readonly first = new Run();
+  readonly last = new Run();
+  readonly center = new Run();
+  private oldA = new T.Vector3(Infinity, 0, 0);
+  private oldB = this.oldA.clone();
+  private seen = -1;
+  revision = 0;
   readonly middle: number;
   readonly rest: number;
   reel = 0;
   constructor(
     readonly site: Site,
     list: readonly Site[],
+    private obstacles?: Obstacles,
   ) {
+    this.isCrateA = list[(site.pinA ?? 0) - 1]?.kind === "Crate";
+    this.isCrateB = list[(site.pinB ?? 0) - 1]?.kind === "Crate";
     const p = this.a.set(site.x, site.y, site.z).multiplyScalar(0.001);
     this.b.fromArray(site.end!).multiplyScalar(0.001).add(p);
     if (site.pulley) {
@@ -26,20 +43,50 @@ export class Route {
     this.middle = this.guideA ? this.guideA.distanceTo(this.guideB!) : 0;
     const rest = (v: T.Vector3, pin?: number) => {
       const s = pin ? list[pin - 1] : undefined;
-      if (s) v.set(s.x, s.y + s.h * 0.5, s.z).multiplyScalar(0.001);
+      if (s) {
+        v.set(s.x, s.y + s.h * 0.5, s.z).multiplyScalar(0.001);
+        if (s.kind === "Crate")
+          v.add(
+            offset
+              .set(s.w * (v === this.a ? (site.hitchA ?? 0) : (site.hitchB ?? 0)) * 0.000005, 0, 0)
+              .applyAxisAngle(up, s.yaw * rad),
+          );
+      }
     };
     rest(this.a, site.pinA);
     rest(this.b, site.pinB);
+    this.solve();
     this.rest = this.length() * (1 + (site.slack ?? 10) * 0.01);
   }
   length() {
-    return this.guideA ? this.a.distanceTo(this.guideA) + this.b.distanceTo(this.guideB!) : this.a.distanceTo(this.b);
+    return this.first.length + this.last.length + this.center.length - this.middle;
+  }
+  private solve() {
+    const o = this.obstacles;
+    if (this.seen === (o?.revision ?? 0) && this.oldA.equals(this.a) && this.oldB.equals(this.b)) return;
+    this.oldA.copy(this.a);
+    this.oldB.copy(this.b);
+    this.seen = o?.revision ?? 0;
+    this.revision++;
+    this.first.solve(this.a, this.guideA ?? this.b, o, this.site);
+    if (this.guideA) {
+      this.last.solve(this.guideB!, this.b, o, this.site);
+      this.center.solve(this.guideA, this.guideB!, o, this.site, 4);
+    }
+  }
+  get towardA() {
+    return this.first.points[1];
+  }
+  get towardB() {
+    const run = this.guideB ? this.last : this.first;
+    return run.points[run.count - 2];
   }
   update(pins: Map<number, T.Object3D>) {
     const a = this.site.pinA ? pins.get(this.site.pinA - 1) : undefined;
     const b = this.site.pinB ? pins.get(this.site.pinB - 1) : undefined;
-    if (a) this.a.copy(a.position).addScaledVector(up, a.scale.y * 0.5);
-    if (b) this.b.copy(b.position).addScaledVector(up, b.scale.y * 0.5);
+    if (a) hitch(this.a, a.position, a.quaternion, a.scale, this.isCrateA ? this.site.hitchA : 0);
+    if (b) hitch(this.b, b.position, b.quaternion, b.scale, this.isCrateB ? this.site.hitchB : 0);
+    this.solve();
     return a?.visible !== false && b?.visible !== false;
   }
   wind(dt: number, on: boolean) {
@@ -55,8 +102,7 @@ export class LineRig {
   readonly route: Route;
   private wheel2?: T.Mesh;
   private lastReel = -1;
-  private lastA = new T.Vector3(Infinity, 0, 0);
-  private lastB = this.lastA.clone();
+  private revision = -1;
   private from = new T.Vector3();
   private to = new T.Vector3();
   private wheel?: T.Mesh;
@@ -66,8 +112,9 @@ export class LineRig {
     private s: Site,
     root: T.Group,
     list: readonly Site[] = [],
+    obstacles?: Obstacles,
   ) {
-    this.route = new Route(s, list);
+    this.route = new Route(s, list, s.tension && s.contact !== 0 ? obstacles : undefined);
     const steel = s.braid === "Steel";
     const geometry = new T.CylinderGeometry(1, 1, 1, 6, 1, true);
     const shader = new T.MeshPhongMaterial({
@@ -107,9 +154,8 @@ export class LineRig {
     const route = this.route;
     this.line.visible = route.update(pins);
     const { a, b } = route;
-    if (this.lastA.equals(a) && this.lastB.equals(b) && this.lastReel === route.reel) return;
-    this.lastA.copy(a);
-    this.lastB.copy(b);
+    if (this.revision === route.revision && this.lastReel === route.reel) return;
+    this.revision = route.revision;
     this.lastReel = route.reel;
     const length = route.length();
     const amount = s.tension
@@ -118,20 +164,26 @@ export class LineRig {
     const r = (s.gauge ?? 22) * 0.0005;
     this.from.copy(a);
     let k = 0;
-    const span = (x: T.Vector3, y: T.Vector3, steps: number) => {
-      const sag = (x === route.guideA && y === route.guideB ? 0 : amount) * x.distanceTo(y);
-      for (let j = 1; j <= steps; j++) {
-        const t = j / steps;
-        this.to.lerpVectors(x, y, t);
-        this.to.y -= 4 * sag * t * (1 - t);
-        const m = this.part;
-        m.position.lerpVectors(this.from, this.to, 0.5);
-        const d = this.from.distanceTo(this.to);
-        m.scale.set(r, d + r * 0.25, r);
-        if (d > 0.0001) m.quaternion.setFromUnitVectors(up, this.from.subVectors(this.to, this.from).normalize());
-        m.updateMatrix();
-        this.line.setMatrixAt(k++, m.matrix);
-        this.from.copy(this.to);
+    const span = (run: Run, budget: number) => {
+      const bends = run.count - 1;
+      for (let i = 0; i < bends; i++) {
+        const x = run.points[i],
+          y = run.points[i + 1];
+        const steps = Math.floor(((i + 1) * budget) / bends) - Math.floor((i * budget) / bends);
+        const sag = run === route.center ? 0 : Math.min(run.sag, amount * x.distanceTo(y));
+        for (let j = 1; j <= steps; j++) {
+          const t = j / steps;
+          this.to.lerpVectors(x, y, t);
+          this.to.y -= 4 * sag * t * (1 - t);
+          const m = this.part;
+          m.position.lerpVectors(this.from, this.to, 0.5);
+          const d = this.from.distanceTo(this.to);
+          m.scale.set(r, d + r * 0.25, r);
+          if (d > 0.0001) m.quaternion.setFromUnitVectors(up, this.from.subVectors(this.to, this.from).normalize());
+          m.updateMatrix();
+          this.line.setMatrixAt(k++, m.matrix);
+          this.from.copy(this.to);
+        }
       }
     };
     if (this.wheel) {
@@ -141,14 +193,14 @@ export class LineRig {
       if (this.wheel2) {
         this.wheel2.position.copy(route.guideB!);
         this.wheel2.rotation.copy(this.wheel.rotation);
-        span(a, route.guideA!, 7);
-        span(route.guideA!, route.guideB!, 4);
-        span(route.guideB!, b, 7);
+        span(route.first, 7);
+        span(route.center, 4);
+        span(route.last, 7);
       } else {
-        span(a, p, 9);
-        span(p, b, 9);
+        span(route.first, 9);
+        span(route.last, 9);
       }
-    } else span(a, b, 18);
+    } else span(route.first, 18);
     this.line.instanceMatrix.needsUpdate = true;
     this.line.computeBoundingSphere();
   }

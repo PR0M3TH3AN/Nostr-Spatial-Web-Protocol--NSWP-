@@ -381,6 +381,26 @@ export function effectTools(
     wire,
   );
   const loaded = () => wire() && !!cur().tension;
+  row(
+    "cable-contact",
+    "Route around obstacles",
+    () => edit({ contact: cur().contact === 0 ? 1 : 0 }),
+    loaded,
+    () => cur().contact !== 0,
+  );
+  for (const end of ["A", "B"] as const) {
+    const name = end === "A" ? "hitchA" : "hitchB";
+    slider(
+      name,
+      "Hitch " + end + " · left / right",
+      () => cur()[name] ?? 0,
+      (v) => edit({ [name]: v }),
+      -100,
+      100,
+      "%",
+      () => wire() && fx.list[(cur()[end === "A" ? "pinA" : "pinB"] ?? 0) - 1]?.kind === "Crate",
+    );
+  }
   slider(
     "winch",
     "Reel in on signal",
@@ -781,7 +801,7 @@ export function effectTools(
     "copy-solid",
     "Collide with crates",
     () => poseEdit({ solid: fx.pose?.solid === 1 ? 0 : 1 }),
-    () => !!fx.pose && !fx.pose.track,
+    () => !!fx.pose,
     () => fx.pose?.solid === 1,
   );
   for (const axis of ["x", "liftMm", "z"] as const)

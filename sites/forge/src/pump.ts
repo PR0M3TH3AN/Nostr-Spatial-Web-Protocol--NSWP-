@@ -1,8 +1,52 @@
 import { pumpPaint } from "./catalog.js";
 import { site, type Site } from "./fx-data.js";
 import { defaults } from "./signs.js";
+import { putModel } from "./studio-assets.js";
+import type { Model, Part } from "./studio-model.js";
 import { normalize } from "./voxel/recipe.js";
 
+// The dusk loading yard uses the same editable Studio parts as a player.
+// Low profile keeps the orange box in line with the daylight shooting lane.
+function turntable() {
+  const parts: Part[] = [];
+  function plate(
+    name: string,
+    finish: Part["finish"],
+    x: number,
+    y: number,
+    z: number,
+    width: number,
+    height: number,
+    depth: number,
+    shape: Part["shape"] = "Box",
+  ) {
+    parts.push({ id: parts.length + 1, name, shape, finish, x, y, z, width, height, depth, yaw: 0 });
+  }
+  // The ram retracts into the ground as the platform descends.
+  plate("Piston", "Brass", 0, 250, 0, 112, 500, 112, "Cylinder");
+  plate("Collar", "Iron", 0, 472, 0, 185, 56, 185, "Cylinder");
+  plate("Drum", "Iron", 0, 535, 0, 400, 70, 400, "Cylinder");
+  plate("Brass rim", "Brass", 0, 570, 0, 430, 14, 430, "Cylinder");
+  plate("Loading deck", "Enamel", 0, 587, 0, 480, 20, 480);
+  for (const x of [-210, 210]) for (const z of [-210, 210]) plate("Stud", "Brass", x, 598, z, 24, 6, 24, "Cylinder");
+  for (const side of [-1, 1])
+    for (const slot of [-145, 0, 145]) {
+      plate("Edge light", "Amber", slot, 587, side * 241, 78, 7, 3);
+      plate("Edge light", "Amber", side * 241, 587, slot, 3, 7, 78);
+    }
+  const model: Model = { version: 1, parts, next: parts.length + 1 };
+  return putModel(undefined, model, {
+    x: 3800,
+    y: 4000,
+    z: 960,
+    yaw: 0,
+    scale: 250,
+    solid: 1,
+    liftMm: -1470,
+    channel: 5,
+    track: { dx: 0, dy: 1250, dz: 0, delay: 0, duration: 2800, turn: 27, ease: "Smooth", reverse: true },
+  });
+}
 export function pumpHouse(dusk = false) {
   const place = (kind: Site["kind"], x: number, y: number, z: number, props: Partial<Site> = {}): Site => ({
     ...site(kind),
@@ -53,6 +97,7 @@ export function pumpHouse(dusk = false) {
     terrain: { heightMm: 0 },
     studio: {
       inputs: { vr: "A" },
+      ...(dusk ? { models: turntable() } : {}),
       surface: "natural",
       sun: 252,
       sky: 0x94c6de,
@@ -89,6 +134,14 @@ export function pumpHouse(dusk = false) {
         plinth(-2480, -9100, 2460, 510, 380, 5100),
         plinth(1890, -9100, 2460, 510, 380, 5100),
         plinth(-3040, -2720, 180, 1230, 980, 4820),
+        ...(dusk
+          ? [
+              plinth(6080, -3670, 3980, 320, 340, 4000),
+              plinth(5890, -3640, 180, 2400, 280, 7970),
+              plinth(5700, -3460, 620, 1040, 190, 5100),
+              plinth(5780, -3410, 100, 880, 180, 5000),
+            ]
+          : []),
         plinth(-2590, -2420, 620, 330, 320, 5000),
       ],
       lights: [],
@@ -126,10 +179,28 @@ export function pumpHouse(dusk = false) {
           braid: "Steel",
           pulley: 270,
         }),
-        place("Crate", 3800, 4360, 960),
-        place("Crate", 3800, 5070, 960, { fracture: 5, onHit: 5 }),
+        place("Crate", 3800, dusk ? 4390 : 4360, 960),
+        place("Crate", 3800, dusk ? 5100 : 5070, 960, { fracture: 5, onHit: 5 }),
         place("Crate", 4550, 4360, 960),
         place("Crate", 8000, 4400, -3500, { yaw: 25, buoyancy: 165 }),
+        ...(dusk
+          ? [
+              place("Cable", 6600, 5000, -3500, {
+                pinB: 23,
+                hitchB: 36,
+                pulley: 2840,
+                second: [1400, 2840, 0],
+                slack: 11,
+                tension: 95,
+                gauge: 33,
+                winch: 2050,
+                speed: 1050,
+                channel: 5,
+                braid: "Hemp",
+                color: 0xe7bd78,
+              }),
+            ]
+          : []),
       ],
       decals: [
         { kind: "Hazard", x: 0, y: 4100, z: -3680, normal: [0, 1000, 0], size: 1500, angle: 0 },
@@ -157,6 +228,7 @@ export function pumpHouse(dusk = false) {
         [5200, -13400],
       ].map(([x, z]) => ({ kind: "oak", x, z })),
       signs: [
+        ...(dusk ? [{ ...station("aaaaaaaaaaab", 6220, 5410, -3260, "HOIST", "LOWER", 5), width: 1010 }] : []),
         station("aaaaaaaaaaa0", 0, 7120, -2940, "PUMP HOUSE", "", 1),
         station("aaaaaaaaaaa1", 1770, 5450, -2940, "OPEN GATE", "CLOSE GATE", 1),
         { ...station("aaaaaaaaaaa2", 1610, 5500, -3230, "VENT", "RESET FAN", 2), yaw: 180 },

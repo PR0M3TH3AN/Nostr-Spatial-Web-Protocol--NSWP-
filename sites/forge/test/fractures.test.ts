@@ -1,3 +1,4 @@
+import { Obstacles } from "../src/cable-path.js";
 import { it, expect } from "vitest";
 import * as T from "three";
 import { Blockout, groundMaterial } from "../src/blockout.js";
@@ -6,7 +7,7 @@ import { trace } from "../src/voxel/sketch.js";
 import { putModel } from "../src/studio-assets.js";
 import { lantern } from "../src/studio-model.js";
 import { PlacedModels } from "../src/studio-instances.js";
-import { site, sites, readEffects } from "../src/fx-data.js";
+import { site, sites, readEffects, type Site } from "../src/fx-data.js";
 import { Workshop } from "../src/fx.js";
 import { Stickers } from "../src/decals.js";
 import type { WorldKit } from "../../shared/world.js";
@@ -17,7 +18,7 @@ const crate = { ...site("Crate"), y: 5400, fracture: 0 };
 const step = (s: Dynamics, n: number) => {
   for (let i = 0; i < n; i++) s.advance(1 / 60, () => false);
 };
-function world(props: Partial<Studio> = {}, items = [crate]) {
+function world(props: Partial<Studio> = {}, items: Site[] = [crate]) {
   const group = new T.Group(),
     b = new Blockout(new T.Scene(), group, groundMaterial());
   b.soil = () => 4000;
@@ -217,4 +218,154 @@ it("hands off the exact broken pose, board spin, and remaining life without repl
   expect(b.sim.capture()).toEqual([[]]);
   a.peer.dispose();
   b.peer.dispose();
+});
+
+const wire = { ...site("Cable"), x: -2500, y: 5700, end: [5000, 0, 0], tension: 90, slack: 0 };
+it("routes all 18 visible segments outside a turned wall and takes up slack above a beam", async () => {
+  await ready;
+  const zone = {
+    id: "aaaaaaaaaaaa",
+    kind: "boundary" as const,
+    x: 0,
+    y: 4000,
+    z: 0,
+    w: 600,
+    h: 1800,
+    d: 5000,
+    channel: 1,
+    yaw: 31,
+  };
+  const { fx, sim } = world({ zones: [zone] }, [wire, { ...wire, contact: 0 }, { ...wire, y: 6000, slack: 50 }]);
+  const [bent, off, loose] = fx.cables;
+  expect(bent.route.length()).toBeGreaterThan(5);
+  expect(off.route.length()).toBe(5);
+  expect(bent.route.towardA.y).toBeGreaterThan(5.8);
+  for (const { line } of [bent, loose]) {
+    const version = line.instanceMatrix.version;
+    fx.lines();
+    expect(line.instanceMatrix.version).toBe(version);
+    expect(line.count).toBe(18);
+    const m = new T.Matrix4();
+    for (let i = 0; i < 18; i++) {
+      line.getMatrixAt(i, m);
+      for (let j = 0; j <= 10; j++) {
+        const p = new T.Vector3(0, j * 0.1 - 0.5, 0)
+          .applyMatrix4(m)
+          .applyAxisAngle(new T.Vector3(0, 1, 0), (-31 * Math.PI) / 180);
+        if (Math.abs(p.x) < 0.31) expect(p.y).toBeGreaterThan(5.81);
+      }
+    }
+  }
+  sim.dispose();
+});
+it("routes a taut span over a moving gate, clears it again and keeps the same mesh", async () => {
+  await ready;
+  const { fx, sim } = world({}, [wire, { ...site("Gate"), yaw: 90, y: 4950, w: 3000 }]);
+  const line = fx.cables[0],
+    m = fx.fixtures.get(1)!;
+  expect(line.route.length()).toBeGreaterThan(5);
+  const version = line.line.instanceMatrix.version;
+  m.position.y = 9;
+  fx.lines();
+  expect(line.route.length()).toBe(5);
+  expect(line.line.instanceMatrix.version).toBe(version + 1);
+  sim.dispose();
+});
+it("applies torque at a rotating load attachment and validates reusable hitch offsets", async () => {
+  await ready;
+  for (const side of [-100, 0, 100]) {
+    const s = { ...wire, x: 0, y: 9000, hitchB: side, pinB: 1 };
+    const { fx, sim } = world({}, [crate, s]);
+    const m = fx.fixtures.get(0)!;
+    step(sim, 25);
+    fx.lines();
+    const cable = fx.cables[0].route;
+    const p = new T.Vector3(side * 0.0035, 0.35, 0).applyQuaternion(m.quaternion).add(m.position);
+    expect(cable.b.distanceTo(p)).toBeLessThan(0.00001);
+    if (side) expect(m.quaternion.z * Math.sign(side)).toBeGreaterThan(0.1);
+    else expect(m.quaternion.z).toBeCloseTo(0);
+    expect(readEffects({ stamp: s }).stamp).toMatchObject({ hitchB: side, pinB: 0 });
+    sim.dispose();
+  }
+  for (const bad of [{ contact: 2 }, { hitchA: -101 }, { hitchB: 101 }])
+    expect(() => sites([{ ...wire, ...bad }])).toThrow();
+});
+
+it.each([60, 30, 20])("carries and lowers a load at %i Hz and resumes the Studio deck on takeover", async (hz) => {
+  await ready;
+  const model = lantern();
+  model.parts = [{ ...model.parts[0], shape: "Box", x: 0, y: 100, z: 0, width: 600, height: 200, depth: 600 }];
+  const track = {
+    dx: 0,
+    dy: 1500,
+    dz: 0,
+    duration: 2500,
+    delay: 0,
+    ease: "Smooth" as const,
+    reverse: true,
+    turn: 30,
+    keys: [{ at: 50, dx: 0, dy: 750, dz: 0, signal: 4 }],
+  };
+  const pose = { x: 0, y: 4000, z: 0, yaw: 17, scale: 300, channel: 3, solid: 1, track };
+  const models = putModel(putModel(undefined, model, pose), model, { ...pose, x: 4000, solid: 0 });
+  const { fx, sim } = world({ models }, [crate, { ...crate, x: 4000 }]);
+  const events: number[] = [];
+  const go = (n: number, on: boolean) => {
+    for (let i = 0; i < n; i += 60 / hz) {
+      fx.models!.animate(
+        1 / hz,
+        true,
+        () => on,
+        undefined,
+        undefined,
+        (c, on) => events.push(on ? c : -c),
+      );
+      sim.advance(1 / hz, () => false);
+      if (on) expect(Math.abs(sim.capture()[0][1] - (fx.models!.tracks[0]!.target.y * 1000 + 950))).toBeLessThan(30);
+    }
+  };
+  expect(sim.contactTriangles).toBe(12);
+  go(90, false);
+  expect(sim.capture()[0][1]).toBeCloseTo(4950, -1);
+  go(185, true);
+  expect(fx.machinePose().studio).toEqual([2500, 2500]);
+  expect(events).toEqual([4, 4]);
+  expect(sim.capture()[0][1]).toBeCloseTo(6450, -1);
+  expect(sim.capture()[1][1]).toBeCloseTo(4350, -1);
+  const join = world({ models });
+  join.fx.restorePose(fx.machinePose(), new T.Vector3());
+  join.sim.restore([sim.capture()[0]], 1);
+  join.sim.resume(() => true);
+  step(join.sim, 60);
+  expect(join.sim.capture()[0][1]).toBeCloseTo(6450, -1);
+  expect(join.fx.machinePose().studio).toEqual([2500, 2500]);
+  go(180, false);
+  expect(sim.capture()[0][1]).toBeCloseTo(4950, -1);
+  expect(events).toEqual([4, 4, -4, -4]);
+  join.sim.dispose();
+  sim.dispose();
+});
+
+it("filters a dense 4096-wall layout without rescanning distant boxes on a moving run", () => {
+  let calls = 0;
+  const b = {
+    structureRevision: 0,
+    fixedShapes(add: (p: T.Vector3, s: T.Vector3, q: T.Quaternion) => void) {
+      calls++;
+      const p = new T.Vector3(),
+        s = new T.Vector3(0.1, 3, 0.1),
+        q = new T.Quaternion();
+      for (let i = 0; i < 64; i++) for (let j = 0; j < 64; j++) add(p.set(i - 32, 4, j - 32), s, q);
+    },
+  } as unknown as Blockout;
+  const obstacles = new Obstacles(b, [], new Map());
+  const bounds = new T.Box3(new T.Vector3(-3, 4, -0.15), new T.Vector3(3, 6, 0.15));
+  const local = obstacles.nearby(bounds);
+  expect(local.length).toBe(7);
+  expect(local.map((o) => o.center.x)).toEqual([-3, -2, -1, 0, 1, 2, 3]);
+  obstacles.refresh([], new Map());
+  expect(calls).toBe(1);
+  b.structureRevision++;
+  obstacles.refresh([], new Map());
+  expect(calls).toBe(2);
 });
