@@ -201,8 +201,8 @@ export const vrWaySection = (redraw?: () => void): UiSection => ({
 
 /**
  * The presses: yes and no on a question, a row for each of its lines and each file of a pick, "Use BitLogin inside
- * VR: on" (which turns it off), and for a guest in a headset "Sign In using Phone" (their real account) and "Create an
- * account using Phone" (the guest made one): both paths, as BitLogin's own client offers a guest.
+ * VR: on" (which turns it off). Signing in from a phone, and a guest made an account, are the You tab's own rows, in every
+ * mode (ui/identity.ts; docs/backlog/you-menu-overhaul.md).
  */
 export function vrWayActions(controls: Controls, opts: { presenting?: () => boolean } = {}): UiAction[] {
   const signer = worldSigner();
@@ -350,58 +350,6 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
       act: () => {
         signer.vrOff();
         controls.say(`BitLogin inside VR is off for this world: what it asks is on its own page again. Turning it back on is done on your phone, at a pairing.`);
-      },
-    },
-    {
-      id: "sign-in-from-phone",
-      section: "you",
-      icon: "key",
-      // BitLogin's own window over the world where the browser shows windows in VR (BitBrowser), else the phone.
-      label: () => (windowsShownInVr() ? "Sign In" : "Sign In using Phone"),
-      short: "Sign in",
-      // The You tab's own rows do this now, in every mode (ui/identity.ts: "Sign in with your phone", "Other ways to
-      // sign in"; docs/backlog/you-menu-overhaul.md). Kept, never shown, for a world that adds these rows itself.
-      hidden: () => true,
-      act: () => {
-        if (windowsShownInVr()) {
-          outOfVr(controls, () => ({ shown: signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in");
-          return;
-        }
-        outOfVr(
-          controls,
-          () => {
-            const phone = signer.signInFromPhone();
-            void phone.done.then((signedIn) => signedIn && controls.say(`You are signed in as ${signer.name ?? "your account"}.`));
-            return { shown: phone.opened, gone: phone.done.then(() => undefined) };
-          },
-          "phone",
-        );
-      },
-    },
-    {
-      id: "create-from-phone",
-      section: "you",
-      icon: "key",
-      // BitLogin's own window over the world, securing this guest, where the browser shows windows in VR (BitBrowser);
-      // else the phone.
-      label: () => (windowsShownInVr() ? "Create an account" : "Create an account using Phone"),
-      short: "Create",
-      // The You tab's own "Keep this guest as your account" does this now, in every mode (ui/identity.ts).
-      hidden: () => true,
-      act: () => {
-        if (windowsShownInVr()) {
-          outOfVr(controls, () => ({ shown: signer.secureInWindow(), gone: whenScreenGone(signer.panel) }), "secure");
-          return;
-        }
-        outOfVr(
-          controls,
-          () => {
-            const phone = signer.createFromPhone();
-            void phone.done.then((made) => made && controls.say("Your account is made, with everything this guest had. You are signed in as it."));
-            return { shown: phone.opened, gone: phone.done.then(() => undefined) };
-          },
-          "phone",
-        );
       },
     },
   ];

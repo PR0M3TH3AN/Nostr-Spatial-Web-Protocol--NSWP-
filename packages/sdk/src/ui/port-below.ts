@@ -1120,42 +1120,37 @@ export function signInRows(below: Pick<MenuBelow, "world" | "signOut">, opts: { 
   const where = () => below.world?.title || "this world";
   /** A guest account has the world, by `state.guest`: told who they are, and offered an account and to secure this one. */
   const guest = () => !!state()?.named && !!state()?.guest;
+  // In the You tab's words and order (docs/backlog/you-menu-overhaul.md): the client's own card says who they are
+  // and its own main button signs in with their phone, so these are the smaller rows under it, each saying what it
+  // does. No long line about guests: the card says it.
   return [
-    {
-      id: "world-guest",
-      section: "you",
-      kind: "line",
-      icon: "you",
-      hidden: () => !guest(),
-      label: "You're a guest. Every world in BitPortal knows it's the same guest. This account lives in this browser only.",
-      act: () => {},
-    },
-    {
-      id: "world-secure",
-      section: "you",
-      icon: "key",
-      tone: "primary",
-      hidden: () => !guest() || !opts.secure,
-      label: "Secure this account",
-      short: "Secure",
-      act: () => opts.secure?.(),
-    },
     {
       id: "world-sign-in",
       section: "you",
       icon: "key",
       hidden: () => !state() || (state()!.named && !guest()) || state()!.signIn === "none",
-      label: () => (state()?.signIn === "asking" ? "Asking your sign-in address…" : state()?.signIn === "unanswered" ? "Your sign-in address didn't answer. Press to try again." : guest() ? "Sign in to an account" : `Sign in to ${where()}`),
+      label: () => (state()?.signIn === "asking" ? "Asking your sign-in address…" : state()?.signIn === "unanswered" ? "Your sign-in address didn't answer. Press to try again." : guest() ? "Other ways to sign in" : `Sign in to ${where()}`),
+      detail: () => (guest() && state()?.signIn === "ready" ? "A passkey, a password, or a new account" : ""),
       short: "Sign in",
       act: () => opts.ask(),
     },
     {
+      id: "world-secure",
+      section: "you",
+      icon: "keep",
+      hidden: () => !guest() || !opts.secure,
+      label: "Keep this guest as your account",
+      detail: "It becomes a real account, with everything it has",
+      short: "Keep",
+      act: () => opts.secure?.(),
+    },
+    {
       id: "world-sign-out",
       section: "you",
-      icon: "key",
-      on: () => true,
+      icon: "leave",
       hidden: () => !state()?.named || guest(),
-      label: () => `Signed in to ${where()}. Sign out here`,
+      label: "Sign out",
+      detail: () => `Here only: you become a guest in ${where()}`,
       short: "Sign out",
       act: () => below.signOut(),
     },
