@@ -92,6 +92,25 @@ describe("the world's picture lost", () => {
     expect(told).toEqual(["lost", "back"]);
   });
 
+  it("keeps its words quiet while something over it says the same, its colour shown; says them again after, and over it once stuck", () => {
+    const c = canvas();
+    const sight = watchLostContext(c as unknown as HTMLCanvasElement, { color: () => "#0a0b0c" });
+    sight.hush(true);
+    c.fire("webglcontextlost");
+    const said = () => veil()!.children[0]!;
+    expect(said().style.visibility).toBe("hidden");
+    expect(veil()?.style.background).toBe("#0a0b0c");
+    sight.hush(false);
+    expect(said().style.visibility).toBe("visible");
+    sight.hush(true);
+    expect(said().style.visibility).toBe("hidden");
+    // Not coming back by itself: said, with the reload, over what waits on it.
+    vi.advanceTimersByTime(LOST_STUCK_MS);
+    expect(said().style.visibility).toBe("visible");
+    expect(said().textContent).toBe(LOST_SAYS.stuck);
+    expect(Number(veil()!.style.zIndex)).toBeGreaterThan(50);
+  });
+
   it("still lost after a while: says it couldn't come back by itself, and offers a reload", () => {
     const c = canvas();
     watchLostContext(c as unknown as HTMLCanvasElement);

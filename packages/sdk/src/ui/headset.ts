@@ -100,14 +100,18 @@ export function offerHeadset(title: string, enter: () => void, stay: () => void,
   hint.setAttribute("aria-live", "polite");
   const ready = opening ? "Press anywhere to open BitLogin, then come back here." : back ? "Press anywhere, with anything, to go back into VR." : asked ? "Press anywhere, with anything, to start VR." : "Press anywhere, with anything, to go back in.";
   // What it waits on, in words: BitLogin's screen, or the world's picture coming back (ui/lost-context.ts).
-  hint.textContent = waiting ? (opts.waitingSays ?? "Back into VR, as soon as BitLogin is done.") : ready;
+  const waitingWords = opts.waitingSays ?? "Back into VR, as soon as BitLogin is done.";
+  hint.textContent = waiting ? waitingWords : ready;
   Object.assign(hint.style, { margin: "0", font: "500 clamp(18px, 3vw, 24px)/1.3 system-ui, sans-serif", color: "#eef5fb" });
   const flat = document.createElement("button");
   flat.type = "button";
   flat.id = "nswp-enter-flat";
   flat.textContent = "Look around on this screen";
   Object.assign(flat.style, { font: "500 18px/1 system-ui, sans-serif", padding: "14px 20px", border: "0", background: "none", color: "#eef5fb", textDecoration: "underline", cursor: "pointer" });
-  scrim.append(heading, go, hint, flat);
+  // Waiting on the world's picture, the words come first, then the button where the eyes go next (the orchestrator,
+  // 2026-12-16); everywhere else, as before.
+  if (opts.waitingSays) scrim.append(heading, hint, go, flat);
+  else scrim.append(heading, go, hint, flat);
 
   let tried = -Infinity;
   let up = true;
@@ -149,7 +153,7 @@ export function offerHeadset(title: string, enter: () => void, stay: () => void,
   const dim = (on: boolean) => {
     go.disabled = on;
     scrim.style.opacity = on ? "0.55" : "1";
-    hint.textContent = on ? "Back into VR, as soon as BitLogin is done." : ready;
+    hint.textContent = on ? waitingWords : ready;
   };
   if (opts.waiting) {
     dim(true);

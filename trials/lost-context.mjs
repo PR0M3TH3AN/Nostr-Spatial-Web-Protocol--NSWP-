@@ -55,7 +55,8 @@ const open = async (headset) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   // How many times the world's context is made XR-compatible: counted, after iwer is in.
   const count = `window.__compatible = 0; for (const P of [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype]) { const was = P.makeXRCompatible; if (was) P.makeXRCompatible = function (...a) { window.__compatible++; return was.apply(this, a); }; }`;
-  if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true }); ${count}`);
+  // The session kept within reach, to end it as the headset's own button would (the flat menu is hidden in VR).
+  if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true }); const ask = navigator.xr.requestSession.bind(navigator.xr); navigator.xr.requestSession = async (...a) => (window.__session = await ask(...a)); ${count}`);
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
@@ -110,8 +111,8 @@ const brightness = async (page, name) => {
     return { mean: Math.round(sum / (d.length / 4)), lit: Math.round((lit / (d.length / 4)) * 100) / 100 };
   }, png.toString("base64"));
 };
-const veil = (page) => page.evaluate(() => { const v = document.getElementById("nswp-lost"); return v ? { words: v.querySelector("p")?.textContent ?? "", background: getComputedStyle(v).backgroundColor, reload: !!document.getElementById("nswp-lost-reload") } : null; });
-const offer = (page) => page.evaluate(() => { const s = document.getElementById("nswp-enter"); return s ? { go: document.getElementById("nswp-enter-vr")?.textContent ?? "", hint: document.getElementById("nswp-enter-hint")?.textContent ?? "", disabled: !!document.getElementById("nswp-enter-vr")?.disabled } : null; });
+const veil = (page) => page.evaluate(() => { const v = document.getElementById("nswp-lost"); return v ? { words: v.querySelector("p")?.textContent ?? "", shown: getComputedStyle(v.querySelector("p")).visibility === "visible", veiled: getComputedStyle(v).visibility === "visible", background: getComputedStyle(v).backgroundColor, reload: !!document.getElementById("nswp-lost-reload") } : null; });
+const offer = (page) => page.evaluate(() => { const s = document.getElementById("nswp-enter"); return s ? { go: document.getElementById("nswp-enter-vr")?.textContent ?? "", hint: document.getElementById("nswp-enter-hint")?.textContent ?? "", disabled: !!document.getElementById("nswp-enter-vr")?.disabled, wordsFirst: (() => { const h = document.getElementById("nswp-enter-hint"), g = document.getElementById("nswp-enter-vr"); return !!h && !!g && h.getBoundingClientRect().bottom <= g.getBoundingClientRect().top; })() } : null; });
 const xr = (page) => page.evaluate(() => window.__nswpTest.state.xr);
 /** A real press in the middle of the screen: the offer takes a press anywhere. */
 const pressMiddle = (page) => page.mouse.click(550, 300);
@@ -124,7 +125,7 @@ try {
     await page.evaluate(() => window.__lose.loseContext());
     const lost = await until(page, () => veil(page), 5000);
     const during = await brightness(page, "desk-lost");
-    check("A. lost at a desk: the page says so", lost?.words === LOST_SAYS.lost, lost);
+    check("A. lost at a desk: the page says so", lost?.words === LOST_SAYS.lost && lost.shown, lost);
     check("A. and over a colour, not the white page behind the canvas (mean brightness under 120)", during.mean < 120, { before, during, background: lost?.background });
     await page.evaluate(() => window.__lose.restoreContext());
     const gone = await until(page, async () => (await veil(page)) === null, 8000);
@@ -161,7 +162,9 @@ try {
     const waiting = await until(page, () => offer(page), 5000);
     await brightness(page, "vr-lost");
     check("B. and the page offers the way back in, waiting on the picture, in words", waiting?.go === "Back into VR" && waiting.hint === LOST_SAYS.vr, waiting);
-    check("B. with the lost picture said under it", (await veil(page))?.words === LOST_SAYS.lost, await veil(page));
+    check("B. the words first, then the button", !!waiting?.wordsFirst, waiting);
+    const under = await veil(page);
+    check("B. the lost picture's own words kept quiet under it, so the two never cross, and the world's colour kept", !!under && !under.shown && under.veiled, under);
     await pressMiddle(page);
     await page.waitForTimeout(1500);
     check("B. a press while it is lost starts nothing", (await xr(page)) !== "presenting", await xr(page));
@@ -176,11 +179,8 @@ try {
     await brightness(page, "vr-back");
 
     // C. Out of VR, the picture lost, and Enter VR pressed.
-    // Ended by the menu's own key, as a visitor does.
-    await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "look"));
-    const leave = page.locator("nswp-hud").getByRole("button", { name: /Leave VR/ }).first();
-    const box = await leave.boundingBox({ timeout: 5000 }).catch(() => null);
-    if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    // Ended as the headset's own button ends it (the flat menu is hidden in VR).
+    await page.evaluate(() => window.__session?.end());
     await until(page, async () => (await xr(page)) !== "presenting", 5000);
     check("C. out of VR", (await xr(page)) !== "presenting", await xr(page));
     // Whatever offer is up from before is put away first: Look around on this screen.

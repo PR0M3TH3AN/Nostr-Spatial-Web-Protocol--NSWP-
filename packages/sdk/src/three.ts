@@ -27,7 +27,7 @@ import type { Controls } from "./ui/model.js";
 import { fullscreenAction } from "./ui/fullscreen.js";
 import { PANORAMA_VIEWS, paintPanorama, panoramaWidth, type PanoramaPainter } from "./panorama.js";
 import { offerHeadset, whenSessionGranted, type HeadsetOffer } from "./ui/headset.js";
-import { LOST_SAYS, watchLostContext } from "./ui/lost-context.js";
+import { LOST_SAYS, practiceLostPicture, watchLostContext } from "./ui/lost-context.js";
 import { sayInputSources, sessionInit, takeArrival } from "./arrive.js";
 import { warmPrograms } from "./warm.js";
 import { hostVrAside } from "./ui/vr-aside.js";
@@ -553,7 +553,8 @@ export async function addViewControls(
     renderer: THREE.WebGLRenderer;
     rig: THREE.Object3D;
     camera: THREE.Camera;
-    hud?: { setHidden(hidden: boolean): void };
+    /** The world's menu: hidden in a headset session, and put away where an offer to enter VR must be pressed (`setOpen`). */
+    hud?: { setHidden(hidden: boolean): void; setOpen?(open: boolean): void };
     onState?: (state: string) => void;
     /**
      * The visitor left a headset session to come here (`arrival.read().context?.immersive`,
@@ -599,13 +600,6 @@ export async function addViewControls(
   watchDocentView(d.renderer, d.camera);
   d.renderer.xr.addEventListener("sessionstart", () => d.hud?.setHidden(true));
   d.renderer.xr.addEventListener("sessionend", () => d.hud?.setHidden(false));
-  let offer: HeadsetOffer | null = null;
-  const answered = () => {
-    if (!offer) return;
-    offer.remove();
-    offer = null;
-    d.onOffer?.(false);
-  };
   // The world's picture lost (a phone or a headset took the WebGL context away), and back (ui/lost-context.ts): the
   // page says so over the world's colour, not a white screen. In a headset nothing can be drawn without it, and the
   // session's layer was made from the old one, so the session is ended: the visitor is back on the page, reading why,
@@ -620,10 +614,23 @@ export async function addViewControls(
       void session.end().catch(() => {});
     },
   });
+  let offer: HeadsetOffer | null = null;
+  const answered = () => {
+    if (!offer) return;
+    offer.remove();
+    offer = null;
+    // The lost picture's own words, kept quiet under the offer, are said again (`offerOnceBack`).
+    sight.hush(false);
+    d.onOffer?.(false);
+  };
   /** The way back into VR, pressable once the picture is back: after a session ended for it, or one held for it. */
   const offerOnceBack = (held: boolean) => {
     if (!supported) return;
     answered();
+    // The menu Enter VR was pressed in is put away: it is drawn over the offer, and a press on it is the menu's.
+    d.hud?.setOpen?.(false);
+    // The offer says why it waits; the lost picture's words under it are kept quiet, so the two never cross.
+    sight.hush(true);
     offer = offerHeadset(controls.view().title || "this world", () => void enter(), answered, held ? { asked: true, waiting: sight.back(), waitingSays: LOST_SAYS.vrHeld } : { back: true, waiting: sight.back(), waitingSays: LOST_SAYS.vr });
     d.onOffer?.(true);
   };
@@ -681,6 +688,8 @@ export async function addViewControls(
     }
     sayInputSources(session, heard);
     if (carried) faceRoom(session);
+    // `?lose-picture`: the picture lost on purpose a few seconds in, to try the way back on a real headset.
+    practiceLostPicture(d.renderer.getContext());
     d.onState?.("presenting");
     session.addEventListener("end", () => {
       d.onState?.("ended");

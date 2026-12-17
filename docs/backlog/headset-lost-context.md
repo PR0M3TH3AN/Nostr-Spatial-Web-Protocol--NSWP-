@@ -4,7 +4,7 @@
   world's WebGL context lost under SwiftShader: "does the kit recover when a visitor's context is lost … or does the
   world stay black? … phones and Quests do lose contexts."
 - **Who:** NSWP builder (kit).
-- **State:** asked. The headset half is unseen on real hardware (Quest check wanted).
+- **State:** built, 2026-12-16 (branch `lost-context-says-so`); the headset half waits on the owner's Quest check 109. Godot worlds aren't covered (they draw for themselves).
 
 ## What happens today (tried 2026-12-11, ThinkPad, the Gallery at main 251e76bf)
 
@@ -47,3 +47,23 @@ context is restored.
 - **A trial for each:** lose and restore the context at a desk and in iwer, and judge the screen. iwer won't model the
   XR-compatible loss, so the headset path is judged by the calls made (`makeXRCompatible`, a new layer), and a Quest
   check confirms it on the headset.
+
+## What was built (2026-12-16)
+
+The orchestrator's aim: say so in words, flat and in VR; recover without a reload where the browser allows it; never
+start Enter VR while the context is lost. Its notes: "Back into VR" is one press, where the eyes return on the flat
+page, words first and then the button; and the Quest check says what BitBrowser shows when VR ends.
+
+- `ui/lost-context.ts` (`watchLostContext`): while lost, the world's background colour over the page, with
+  "The world stopped drawing for a moment. It will come back."; given back, three.js draws again by itself and the
+  words go. Still lost after 10 s: "The world couldn't start drawing again by itself." and **Reload**.
+- `three.ts` (`addViewControls`): lost in VR, the session is ended, and the offer shows the world's name, then
+  "Back into VR as soon as the world draws again.", then **Back into VR**, pressable anywhere once the picture is back.
+  The lost picture's own words are kept quiet under it so the two never cross; still lost after 10 s, the reload
+  comes over it. A context given back is made XR-compatible before the next session (three only does that for a
+  context made without it).
+- Enter VR pressed, or a session granted, carried or offered by the browser, while lost: nothing is started; the offer
+  waits on the picture (**Launch**, "VR can start once the world draws again."). The world's menu is put away under it.
+- `?lose-picture` loses the picture on purpose 8 s into a session, for 4 s: the owner's Quest check 109.
+- `trials/lost-context.mjs`: at a desk and in a made-up Quest 3, 21 checks.
+

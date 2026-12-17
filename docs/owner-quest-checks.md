@@ -79,6 +79,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **108. The menu stays on its arm while the other hand presses it** (two minutes; once the next kit release is
   live): press a row with your right hand turned up, then drop your left arm; the menu goes away, not to your right
   wrist. See 108 below.
+- **109. The world's picture lost in VR, and one press back** (three minutes; once the next kit release is live): open
+  the Gallery with `?lose-picture`, enter VR, wait; VR ends with words, and one press takes you back in. Say what
+  BitBrowser and the Quest's own browser show when VR ends. See 109 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -2189,3 +2192,28 @@ BitBrowser, with hands or controllers:
    - Expect: the arch comes to your right forearm as usual.
 
 **Say:** whether the menu ever followed your right hand in step 3, and whether step 4 still felt natural.
+
+## 109. The world's picture lost in VR, and one press back (three minutes; once the next kit release is live)
+
+**Why:** a phone or a headset can take a page's WebGL picture away (another app wanted the memory, the GPU was reset),
+and give it back a moment later. In VR that left a black view, or a session that drew nothing, until you left VR. Now
+the kit ends VR when the picture goes, says why on the page, and offers one press back in once the picture is back.
+Tried only in a made-up headset, which can't show what a real Quest does when VR ends. `?lose-picture` in the address
+loses the picture on purpose about 8 seconds into VR, and gives it back 4 seconds later. Nothing else changes.
+
+1. In BitBrowser on the Quest, open `https://gallery.bitblocks.network/?lose-picture` and press **Enter VR**.
+2. Wait about 8 seconds.
+   - Expect: VR ends. You may be dropped to the 2D browser window; that is expected here.
+3. Look at the page.
+   - Expect: the world's dark colour, never a white page. In the middle, the world's name, then the words "Back into VR
+     as soon as the world draws again.", then a large **Back into VR** button (dimmed while it waits).
+4. Wait about 4 seconds more.
+   - Expect: the words change to "Press anywhere, with anything, to go back into VR." and the button brightens.
+5. Press once, anywhere.
+   - Expect: you're back in VR, the world drawn, standing where you were.
+6. Do 1 to 5 again in the Quest's own browser.
+
+**Say:** for each browser, what you saw when VR ended (the 2D window, a black screen, the browser's own home), whether
+you read the words before the button, and whether one press took you back in. If the picture never came back, say
+whether "The world couldn't start drawing again by itself." and **Reload** showed after about 10 seconds.
+

@@ -31,6 +31,11 @@ export interface LostContext {
   everLost(): boolean;
   /** Resolves once the picture is back (at once while it isn't lost). */
   back(): Promise<void>;
+  /**
+   * Its words kept quiet while something over it says the same (the offer to go back into VR), so the two never cross;
+   * the colour stays. Said again once that has gone.
+   */
+  hush(quiet: boolean): void;
   dispose(): void;
 }
 
@@ -43,6 +48,8 @@ export function watchLostContext(canvas: HTMLCanvasElement, o: { color?: () => s
   let ever = false;
   let waiters: (() => void)[] = [];
   let veil: HTMLDivElement | null = null;
+  let said: HTMLParagraphElement | null = null;
+  let quiet = false;
   let stuck: ReturnType<typeof setTimeout> | undefined;
   const wasBackground = canvas.style.backgroundColor;
   const place = () => {
@@ -64,6 +71,8 @@ export function watchLostContext(canvas: HTMLCanvasElement, o: { color?: () => s
     words.style.margin = "0";
     words.style.maxWidth = "32em";
     words.textContent = LOST_SAYS.lost;
+    words.style.visibility = quiet ? "hidden" : "visible";
+    said = words;
     veil.append(words);
     document.body.append(veil);
     place();
@@ -71,6 +80,9 @@ export function watchLostContext(canvas: HTMLCanvasElement, o: { color?: () => s
     stuck = setTimeout(() => {
       if (!veil) return;
       words.textContent = LOST_SAYS.stuck;
+      // Over whatever waits on the picture (the offer to go back into VR): it isn't coming back by itself.
+      words.style.visibility = "visible";
+      veil.style.zIndex = "60";
       const again = document.createElement("button");
       again.type = "button";
       again.id = "nswp-lost-reload";
@@ -85,6 +97,7 @@ export function watchLostContext(canvas: HTMLCanvasElement, o: { color?: () => s
     removeEventListener("resize", place);
     veil?.remove();
     veil = null;
+    said = null;
     canvas.style.backgroundColor = wasBackground;
   };
   const onLost = () => {
@@ -109,10 +122,31 @@ export function watchLostContext(canvas: HTMLCanvasElement, o: { color?: () => s
     lost: () => lostNow,
     everLost: () => ever,
     back: () => (lostNow ? new Promise<void>((done) => waiters.push(done)) : Promise.resolve()),
+    hush(on) {
+      quiet = on;
+      // Only the words: the veil's colour stays over the page, so nothing white shows through what is over it.
+      if (said && said.textContent === LOST_SAYS.lost) said.style.visibility = on ? "hidden" : "visible";
+    },
     dispose() {
       canvas.removeEventListener("webglcontextlost", onLost);
       canvas.removeEventListener("webglcontextrestored", onBack);
       hide();
     },
   };
+}
+
+/**
+ * For trying it on a real headset (the owner's Quest check): with `?lose-picture` in the address, the world's picture
+ * is lost on purpose `afterMs` into a session, and given back `forMs` later, as a phone or a headset might. Nothing
+ * happens without it. Returns whether it was asked for.
+ */
+export function practiceLostPicture(gl: WebGLRenderingContext | WebGL2RenderingContext, o: { afterMs?: number; forMs?: number } = {}): boolean {
+  if (typeof location === "undefined" || !new URLSearchParams(location.search).has("lose-picture")) return false;
+  const lose = gl.getExtension("WEBGL_lose_context");
+  if (!lose) return false;
+  setTimeout(() => {
+    lose.loseContext();
+    setTimeout(() => lose.restoreContext(), o.forMs ?? 4000);
+  }, o.afterMs ?? 8000);
+  return true;
 }

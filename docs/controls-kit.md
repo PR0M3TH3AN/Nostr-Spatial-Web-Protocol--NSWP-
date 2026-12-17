@@ -1302,6 +1302,19 @@ BitLogin's window at `#secure` (`signer.secureInWindow()`, BitLogin 170): it
 finds the guest through the world that opened it and makes it an account with
 the same key and everything it has, VR going on. The Quest's own browser keeps
 both phone rows, as above (docs/backlog/bitlogin-window-in-vr-where-windows-work.md).
+**The world's picture lost** (`ui/lost-context.ts`, docs/backlog/headset-lost-context.md). A phone or a
+headset can take a page's WebGL context away and give it back a moment later. While it is lost, `addViewControls`
+shows the world's own background colour over the page, never the white page behind the canvas, with the words
+"The world stopped drawing for a moment. It will come back." three.js draws again by itself once the context is
+back, and the words go. Still lost after 10 s (`LOST_STUCK_MS`), it says "The world couldn't start drawing again by
+itself." with a **Reload** button. In VR nothing can be drawn without the context, so the session is ended, and the
+page offers **Back into VR**: the world's name, then the words, then the button, one press anywhere once the
+picture is back. A context given back is made XR-compatible again before the next session. Enter VR pressed, or a
+session granted or carried through a door, while the picture is lost starts nothing: the same offer waits on the
+picture (**Launch**). The world's menu is put away under it (`hud.setOpen(false)`, where the `hud` passed has it).
+`?lose-picture` in the address loses the picture on purpose 8 s into a session, for 4 s, to try it on a headset.
+Godot worlds draw for themselves and don't have this yet.
+
 Every way out of VR (`outOfVr`, `ui/vr-aside.ts`) first says why in VR, every
 time, in its reason's own line (`VR_ASIDE_SAYS`: what to do out there, and that
 Back into VR brings them back), and holds it up to be read: 2.5 s the first
