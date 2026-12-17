@@ -1,4 +1,5 @@
 import { applyMaterial, decodeMaterial, encodeMaterial, shelf, saveShelf, type Material } from "./material-library.js";
+import { starterMaterials } from "./finish-presets.js";
 import { layerTools } from "./layer-tools.js";
 import { sampleBall } from "./sample-ball.js";
 import type { UiAction } from "nswp-sdk/ui";
@@ -124,9 +125,9 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
   }
   function materials() {
     let choosing = false;
-    let open = false,
-      slot: Slot = "grass";
-    const closed = () => !open && !f.inXR;
+    let slot: Slot = "grass";
+    let channel = "color";
+    const closed = () => !f.materialsOpen && !f.inXR;
     const hide = () => closed() || choosing;
     const finish = () => palette().finishes?.[slot] ?? {};
     const water = () => slot === "water" || slot === "deep";
@@ -141,11 +142,11 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     add({
       id: "fg-mat-open",
       hidden: () => f.inXR,
-      label: () => (open ? "Close materials" : "Edit materials ›"),
+      label: () => (f.materialsOpen ? "Close materials" : "Edit materials ›"),
       act: () => {
         choosing = false;
         layers.close();
-        open = !open;
+        f.materialsOpen = !f.materialsOpen;
       },
     });
     add({
@@ -166,6 +167,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         on: () => choice === slot,
         act() {
           layers.close();
+          library = false;channel = "color";
           slot = choice;
           choosing = false;
         },
@@ -194,10 +196,10 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     const sample = sampleBall(104, f.blockout.materialAtlas, refresh);
     add({
       id: "fg-mat-library",
-      hidden: () => hide() || water() || layers.visible(),
+      hidden: () => hide() || water(),
       label: () => (library ? "Close material library" : "Save & share material ›"),
       async act() {
-        library = !library;
+        layers.close();library = !library;
         if (library) await pick(saved[0]);
       },
     });
@@ -298,7 +300,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     add({
       id: "fg-mat-preview",
       kind: "tile",
-      hidden: hide,
+      hidden: closed,
       label: () => (right ? "Light from right" : "Light from left"),
       picture: () => ball(baseColor(palette(), slot), finish(), palette().tile, right, water()),
       act() {
@@ -308,7 +310,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     });
     const layers = layerTools(
       add,
-      () => hide() || water() || library,
+      () => hide() || water(),
       () => f.inXR,
       () => baseColor(palette(), slot),
       () => finish().layers ?? [],
@@ -323,12 +325,35 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
           slot !== "gray" && slot !== "orange",
         ),
       (why) => f.refuse(why),
+      () => {library=false;},
     );
     const basics = () => hide() || layers.visible() || (library && !water());
+    const active = (key:string) => !basics() && channel === key;
+    for (const [id,label] of [["color","Color"],["pattern","Texture"],["noise","Noise"],["bump","Bump"],
+      ["reflect","Reflectance"],["preset","Presets"]] as const) {
+      add({id:"fg-mat-channel-"+id,label,
+        hidden:()=>closed()||(water()&&id!=="color"&&(slot==="deep"||!["bump","reflect"].includes(id))),
+        on:()=>active(id),
+        act(){choosing=false;layers.close();library=false;channel=id;}
+      });
+    }
+    for(const [i,m] of starterMaterials().entries()){
+      add({id:"fg-mat-starter-"+i,hidden:()=>!active("preset"),label:m.name,kind:"swatch",
+        color:()=>hex(m.layer.color!),
+        act:async()=>{
+          await edit(p=>applyMaterial(p,slot,m),slot!=="gray"&&slot!=="orange");
+          channel="color";
+          if(m.layer.layers)layers.open();
+          refresh();
+        }});
+    }
+    add({id:"fg-mat-starter-note",kind:"line",hidden:()=>!active("preset"),
+      label:"Replace this finish with an editable recipe. Undo restores the previous finish.",act(){}});
+
     add({
       id: "fg-mat-color",
       kind: "field",
-      hidden: basics,
+      hidden: () => !active("color"),
       label: () => "Base color · " + hex(baseColor(palette(), slot)),
       act: (value) => {
         if (!value || !/^#?[0-9a-f]{6}$/i.test(value.trim())) return f.refuse("Enter #RRGGBB.");
@@ -340,7 +365,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       slider(
         "fg-mat-" + name.toLowerCase(),
         name,
-        () => basics() || !f.inXR,
+        () => !active("color") || !f.inXR,
         () => (baseColor(palette(), slot) >> shift) & 255,
         (n) => tune({ color: (baseColor(palette(), slot) & ~(255 << shift)) | (n << shift) }),
         255,
@@ -348,12 +373,12 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         String,
       );
     }
-    const solid = () => basics() || water();
-    let picker = false;
+    const solid = () => !active("pattern") || water();
+    let picker = true;
     add({
       id: "fg-mat-choose",
       hidden: solid,
-      label: () => (picker ? "Close patterns" : "Browse patterns ›"),
+      label: () => (picker ? "Hide patterns" : "Browse patterns ›"),
       act() {
         picker = !picker;
       },
@@ -375,16 +400,16 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         },
       });
     }
-    let noise = false;
+    let noise = true;
     add({
       id: "fg-mat-noise",
-      hidden: solid,
+      hidden: () => !active("noise"),
       label: () => (noise ? "Close noise settings" : "Noise & gradient ›"),
       act() {
         noise = !noise;
       },
     });
-    const fold = () => solid() || !noise;
+    const fold = () => !active("noise") || !noise;
     add({
       id: "fg-mat-tint",
       kind: "field",
@@ -458,7 +483,9 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       slider(
         "fg-mat-" + key,
         label,
-        () => basics() || slot === "deep" || (water() && (key === "scale" || key === "mix")),
+        () => !(active(key==="bump"?"bump":key==="scale"||key==="mix"?"pattern":"reflect") ||
+          (active("color") && (key==="scale" || key==="mix"))) ||
+          slot === "deep" || (water() && (key === "scale" || key === "mix")),
         () => finish()[key] ?? (water() ? defaults[key] : start),
         (n) => tune({ [key]: n }),
         key === "scale" ? 400 : 100,
@@ -492,7 +519,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       hidden: () => f.inXR,
       label: () => (open ? "Close water tuning" : "Waves & riverbeds ›"),
       act() {
-        open = !open;
+        f.materialsOpen = !f.materialsOpen;
       },
     });
     add({

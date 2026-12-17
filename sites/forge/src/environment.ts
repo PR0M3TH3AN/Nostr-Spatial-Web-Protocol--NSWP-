@@ -14,6 +14,8 @@ export const textures = [
   "wood",
   "cells",
   "ridged",
+  "brick",
+  "planks",
   "image",
 ] as const;
 // Compact, integer-only material recipe. Channels share an evaluator but never

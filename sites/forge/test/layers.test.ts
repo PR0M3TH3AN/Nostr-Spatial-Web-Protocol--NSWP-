@@ -4,6 +4,7 @@ import { coatings, mapKeys, slots, textures, type FinishLayer, type PaintLayer }
 import { bake, blend, gradient, maskWeight, sampler, side, source } from "../src/material-bake.js";
 import { MaterialAtlas } from "../src/material-atlas.js";
 import { applyMaterial, decodeMaterial, encodeMaterial } from "../src/material-library.js";
+import { starterMaterials } from "../src/finish-presets.js";
 import { insertStop } from "../src/layer-tools.js";
 import { applyEdit, difference } from "../src/collaboration.js";
 import { studio, layout } from "../src/voxel/studio.js";
@@ -88,7 +89,7 @@ it("keeps each packed response independent when another channel changes seed", (
 });
 it("rejects invalid layers, sources, masks, bounds and injected fields", () => {
   for (const patch of [
-    { noise: source(10) },
+    { noise: source(textures.indexOf("image")) },
     { noise: source(0, 256) },
     { noise: [0, 0, 1, 50, 0, 0, 25] },
     {
@@ -219,4 +220,23 @@ it("shares one bake between slots and preview, skips obsolete jobs and ignores r
     vi.useRealTimers();
     vi.unstubAllGlobals();
   }
+});
+
+it("shares the starting finishes as editable recipes and bakes their masked layers deterministically", async () => {
+  const examples = starterMaterials();
+  for (const m of examples) {
+    const copy = await decodeMaterial(await encodeMaterial(m));
+    expect(copy).toEqual(m);
+    const paint = structuredClone(original);
+    applyMaterial(paint, "gray", copy);
+    const kit = await decodeKit(await encodeKit({ ...collections[0], paint }));
+    expect(kit.paint.finishes?.gray).toEqual(m.layer);
+    if (!m.layer.layers) continue;
+    expect(m.layer.layers[1].mask).toBeDefined();
+    const pixels = bake(m.layer, 32);
+    expect(bake(kit.paint.finishes!.gray!, 32)).toEqual(pixels);
+    copy.layer.layers![1].off = true;
+    expect(bake(copy.layer, 32)).not.toEqual(pixels);
+  }
+  expect(bake(examples[0].layer, 32)).not.toEqual(bake(examples[1].layer, 32));
 });

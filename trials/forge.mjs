@@ -577,6 +577,78 @@ async function worldTrials() {
     check("restore exact sculpt after storage spill",(await resume.forge()).root===sculpted?.root && !resume.errors.length,await resume.forge());
     await ctx.close();
   }
+  if (process.argv.includes("--finishes")) {
+    const ctx=await context(), h=await open(ctx), {page,ev,frames,shot}=h;
+    const dock=page.getByLabel("Forge workspace"), prop=page.getByLabel("Forge inspector",{exact:true});
+    const tool=async key=>{await dock.locator('[data-tool="'+key+'"]').click({timeout:4000});await frames(5)};
+    const row=id=>prop.locator('[data-id="fg-'+id+'"]');
+    const pick=async id=>{await row(id).click({timeout:4000});await frames(6)};
+    const recipe=()=>ev(()=>window.__forge.recipe().studio);
+    const brush=()=>ev(()=>{
+      let scene=window.__nswpTest.console.group;
+      while(scene.parent)scene=scene.parent;
+      const b=scene.getObjectByName("forge-brush");
+      return b?.visible ? b.scale.x : 0;
+    });
+    await tool("Plant");
+    await pick("plant-group-cover");
+    await page.mouse.move(525,335);
+    await frames(3);
+    const before=await brush();
+    await page.keyboard.press("]");
+    await frames(3);
+    const bigger=await brush();
+    await page.keyboard.press("[");
+    await frames(3);
+    check("Both brackets immediately resize the plant ring",before>0&&bigger>before&&await brush()===before,[before,bigger,await brush()]);
+    await row("range-plant").evaluate(el=>{
+      el.focus();el.value="15";el.dispatchEvent(new Event("input"));
+    });
+    await frames(4);
+    check("Live 4 m brush before slider release",await brush()===4,await brush());
+    await row("range-plant").dispatchEvent("change");
+    await frames(4);
+    await page.mouse.click(525,335);
+    await frames(8);
+    const {plants=[]}=await recipe();
+    check("Wide grass dab preserves individual scale",plants.length>4&&plants.every(p=>p.kind==="grass"&&(p.scale??100)===100),plants);
+    await pick("plant-group-forest");
+    await pick("plant-mix");
+    await row("plant-weight-1").press("Home");
+    await frames(5);
+    await page.mouse.click(570,390);
+    await frames(10);
+    const forest=(await recipe()).marks?.at(-1);
+    check("Forest excludes disabled pine",forest?.kind==="forest"&&forest.mix?.[1]===0,forest);
+    await shot("material-forest");
+    await tool("Materials");
+    await shot("material-color");
+    await pick("mat-slot");
+    await pick("mat-pick-gray");
+    await prop.getByRole("slider",{name:"Hue",exact:true}).press("End");
+    await frames(4);
+    await prop.getByRole("slider",{name:"Saturation",exact:true}).press("End");
+    await frames(5);
+    const tinted=(await recipe()).paint?.finishes?.gray?.color;
+    check("HSB adjusts the selected construction finish",tinted>0&&(tinted&65535)===0,tinted);
+    await pick("mat-channel-preset");
+    await pick("mat-starter-0");
+    await frames(20);
+    await shot("material-brick");
+    await pick("mat-l-channel-mask");
+    await shot("material-mask");
+    await pick("mat-channel-preset");
+    await pick("mat-starter-1");
+    await frames(20);
+    await shot("material-oak");
+    await pick("mat-channel-color");
+    await pick("mat-channel-pattern");
+    await shot("material-pattern");
+    check("Material channel rail stays visible",await row("mat-channel-color").isVisible(),null);
+    check("No editor errors",!h.errors.length,h.errors);
+    await ctx.close();
+    return;
+  }
   if (process.argv.includes("--display")) {
     for (const headset of [false, true]) {
       const ctx = await context(headset);
@@ -1452,15 +1524,17 @@ async function worldTrials() {
     await click("Plant");
     await run("fg-natural");
     await draw([[553,294],[535,361],[548,427],[579,515]]);
-    await click("Oak");
+    const plantPanel=page.getByLabel("Forge inspector",{exact:true});
+    const choosePlant=async id=>{ await plantPanel.locator('[data-id="fg-plant-'+id+'"]').click({timeout:4000}); await frames(4); };
+    await choosePlant("pine");
     await draw([[316,336],[363,337],[410,345]]);
-    await click("Pine");
+    await choosePlant("group-cover");
     await draw([[372,535],[434,539],[507,542]]);
     const plants=()=>ev(()=>window.__forge.recipe().studio?.plants??[]);
     const planted=await plants();
     check("plant: all three species on the desktop",["oak","pine","grass"].every(k=>planted.some(p=>p.kind===k)),planted);
     const garden=(await forge()).root;
-    await click("Grass");
+    await choosePlant("erase");
     await page.mouse.click(553,294);
     await frames(6);
     check("plant: erase a patch",(await plants()).length<planted.length,await plants());
@@ -1524,6 +1598,7 @@ async function worldTrials() {
     await click("Materials");
     const palette=page.getByLabel("Forge inspector",{exact:true});
     await palette.getByRole("button",{name:"Natural ground"}).click({timeout:4000});
+    await palette.locator("summary").filter({hasText:"Terrain rules"}).click();
     for(const [name,value] of [["Rock starts","55"],["Rock layers","75"]]) {
       await palette.getByRole("slider",{name,exact:true}).evaluate((node,n)=>{
         node.value=n;
@@ -1620,6 +1695,24 @@ async function worldTrials() {
       await ev(() => window.__xr.controllers.right.updateButtonValue("trigger",0));
       await frames(5);
     }
+    await ray("Plant");
+    await ray("Forest");
+    const wristRows = () => ev(() => window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.map(i=>i.id));
+    const forestRows = await wristRows();
+    check("Forest brush and plant scale coexist on the wrist",["fg-plant-mix","fg-size-terrain","fg-range-plant"].every(k=>forestRows.includes(k)),forestRows);
+    await ray("Brush radius@0.5");
+    const wristRadius = await ev(()=>{
+      let scene=window.__nswpTest.console.group;
+      while(scene.parent)scene=scene.parent;
+      const b=scene.getObjectByName("forge-brush");
+      return b?.visible ? b.scale.x : 0;
+    });
+    const wristText=await ev(()=>window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.find(i=>i.id==="fg-range-plant")?.slider?.text?.());
+    check("Wrist radius previews without painting",Math.abs(wristRadius-9)<0.4&&wristRadius===parseFloat(wristText)&&(await forge()).root===m.root,[wristRadius,wristText]);
+    await ray("Materials");
+    await ray("Texture");
+    const textureRows = await wristRows();
+    check("Wrist texture picker offers brick and planks",textureRows.includes("fg-mat-type-brick")&&textureRows.includes("fg-mat-type-planks"),textureRows);
     await ray("Room");
     check("direct Room", (await forge()).tool==="room", await consoleState());
     await ray("Wall height@0.5");

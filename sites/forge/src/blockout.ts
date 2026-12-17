@@ -133,6 +133,10 @@ export class Blockout {
   seed:Seed="oak";
   layer:Layer="pond";
   plantScale=100;
+  plantRadius=250;
+  forestMix?: import("./voxel/studio.js").ForestMix;
+  get plantBrush(){return this.tool==="plant"&&!this.pickPlant&&!this.selectedPlant;}
+  private lastDab?: [number, number];
   landRadius=2000;
   // A kit can supply brush settings without changing the world's palette.
   softness?:number;
@@ -298,26 +302,40 @@ export class Blockout {
       return;
     }
     if(this.selectedPlant)return;
-    if(kind!=="erase"&&this.plan?.roads.has(x,z)){if(!this.plantChanged)this.traceError="Choose ground beside the road.";return;}
-    const nearby=(p:Plant)=> (x-p.x)**2+(z-p.z)**2<(1000*spacing[kind])**2;
+    const r=this.plantRadius;
+    if (this.lastDab && (x-this.lastDab[0])**2+(z-this.lastDab[1])**2 < Math.min(r*.3,350)**2) return;
+    this.lastDab=[x,z];
     if(kind==="erase"){
-      const kept=list.filter(p=>!nearby(p));
+      const kept=list.filter(p=>(x-p.x)**2+(z-p.z)**2>r*r);
       if(kept.length===list.length)return;
       this.draftPlants=kept;
     } else {
       const grass=kind==="grass"||kind==="fern";
-      if(list.some(p=>nearby(p) && grass===small(p))) return;
+      const gap=1000*spacing[kind], limit=grass?MAX_GRASS:MAX_TREES;
+      let left=limit-list.reduce((n,p)=>n+Number(grass===small(p)),0);
+      if(!left){if(!this.plantChanged)this.traceError="Planting limit reached. Clear a patch first.";return;}
+      const before=list.length;
       const h=plantHeight({kind,x,z,scale:this.plantScale},this.state.paint?.garden);
-      if(at.y*1000<(this.plan?.level(x,z)??-32768)-30||!this.clear(at.x,at.y,at.z,h)||at.y+h>24) {
-        if(!this.plantChanged)this.traceError="Plant on open ground.";
+      // One centre placement for a small dab. Spread a finite number of
+      // candidates over even a world-sized disk. Upload instances once per dab.
+      const reach=Math.min(r,90510);
+      const count=reach<gap?1:1+Math.min(limit*2,Math.floor(2.6*(reach/gap)**2));
+      const turn=(x*13+z*7)*.001;
+      for(let i=0;i<count&&left;i++){
+        const a=turn+i*2.39996323,d=i?reach*Math.sqrt(i/(count-1)):0;
+        const u=x+Math.round(Math.cos(a)*d),v=z+Math.round(Math.sin(a)*d);
+        if(Math.abs(u)>32000||Math.abs(v)>32000||this.plan?.roads.has(u,v))continue;
+        if(list.some(p=>grass===small(p)&&(u-p.x)**2+(v-p.z)**2<gap**2))continue;
+        const ground=i?(this.soil??this.terrain)?.(u,v)??at.y*1000:at.y*1000;
+        if(!Number.isFinite(ground)||ground<(this.plan?.level(u,v)??-32768)-30||
+          ground/1000+h>24||!this.clear(u/1000,ground/1000,v/1000,h))continue;
+        list.push({kind,x:u,z:v,...(this.plantScale!==100?{scale:this.plantScale}:{})});
+        left--;
+      }
+      if(before===list.length){
+        if(!this.plantChanged)this.traceError="Choose open ground away from roads and other plants.";
         return;
       }
-      const count=list.reduce((n,p)=>n+Number(grass===small(p)),0);
-      if(count>=(grass?MAX_GRASS:MAX_TREES)){
-        if(!this.plantChanged)this.traceError="Planting limit reached. Clear a patch first.";
-        return;
-      }
-      list.push({kind,x,z,...(this.plantScale!==100?{scale:this.plantScale}:{})});
     }
     this.plantChanged=true;
     this.traceError="";
@@ -774,7 +792,7 @@ export class Blockout {
     }
     if(this.tool==="land"){
       this.samples=[];this.heights=[];
-      this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{scale:this.plantScale}:{})};
+      this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{scale:this.plantScale,...(this.forestMix?{mix:[...this.forestMix]}:{})}:{})};
       if(this.facingAt && surfaces3D.some(k=>k===this.layer)){
         this.draftMark.facing=[];
         this.draftMark.softness=this.softness??(this.state.paint?.geology??highland).softness;
@@ -782,6 +800,7 @@ export class Blockout {
       this.traceLand(at);return true;
     }
     if(this.tool==="plant"){
+      this.lastDab=undefined;
       this.draftPlants=[...this.state.plants??[]];
       this.plantChanged=false;
       this.plant(at);

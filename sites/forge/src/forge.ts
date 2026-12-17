@@ -253,6 +253,7 @@ export class Forge {
   private previewBusy = false;
   private previewWanted: string[] = [];
   mode: Mode = "off";
+  materialsOpen = false;
   paintErosion = false;
   radiusM = sculpt.add.radiusMm / 1000;
   readonly radii: Partial<Record<Stroke["op"], number>> = {};
@@ -400,6 +401,7 @@ export class Forge {
       new THREE.SphereGeometry(1, 24, 16),
       new THREE.MeshBasicMaterial({ color: 0x8cff6a, transparent: true, opacity: 0.25, depthWrite: false }),
     );
+    this.brush.name = "forge-brush";
     this.brush.visible = false;
     this.coreRing.rotation.x = -Math.PI/2;
     this.coreRing.position.y = 1.01;
@@ -1583,18 +1585,41 @@ export class Forge {
     this.note();
   }
 
+  private wristPreview = false;
   resize(by: number): void {
     const b=this.blockout;
-    const r=b.tool==="land"?b.radius/1000:this.radiusM;
-    if(b.tool!=="plant" && Math.abs(by)===.25) by*=Math.max(1,Math.floor(r/4));
+    const r=b.tool==="land"?b.radius/1000:b.tool==="plant"?b.plantRadius/1000:this.radiusM;
+    if(Math.abs(by)===.25) by*=Math.max(1,Math.floor(r/4));
     if(b.tool==="land"){
       if(b.roadActive)b.roadRadius=Math.max(250,Math.min(12000,b.roadRadius+by*1000));
       else if(b.layer==="forest")b.forestRadius=Math.max(2000,Math.min(LIMITS.radiusMm,b.forestRadius+by*2000));
       else b.landRadius=Math.max(250,Math.min(LIMITS.radiusMm,b.landRadius+by*1000));
-    }else if(b.tool==="plant")b.plantScale=Math.max(20,Math.min(250,b.plantScale+by*40));
+    }else if(b.tool==="plant")b.plantRadius=Math.max(250,Math.min(LIMITS.radiusMm,b.plantRadius+by*1000));
     else this.radiusM = Math.max(BRUSH_MIN_M, Math.min(LIMITS.radiusMm/1000, Math.round((this.radiusM + by) * 4) / 4));
+    // Reuse the last terrain contact while a stationary pointer operates the inspector.
+    if (this.resizable() && !this.busyDrawing) {
+      const at=this.brush.visible ? this.brush.position : this.previewPoint();
+      this.showBrush(at);
+      this.wristPreview = this.inXR && !!at && !!this.kit.editingBlocked?.();
+    }
     this.note();
     this.kit.controls.add();
+  }
+
+  private previewPoint() {
+    const point = new THREE.Vector3();
+    if (!this.view.active) {
+      // On foot the map centre may be out of sight. Aim ahead of the user
+      // without moving their camera or casting a ray through the wrist UI.
+      if (!this.camera || !this.kit.head) return null;
+      this.camera.getWorldDirection(point);
+      point.y = 0;
+      point.normalize().multiplyScalar(3).add(this.kit.head);
+    }
+    const ground=this.blockout.soil?.(Math.round(point.x*1000),Math.round(point.z*1000));
+    if (ground === undefined || !Number.isFinite(ground)) return null;
+    point.y = ground/1000;
+    return point;
   }
 
   private framedXR?: boolean;
@@ -1877,7 +1902,7 @@ export class Forge {
     return n.lengthSq()?n.normalize():n.copy(this.brushUp);
   }
   private showBrush(at: THREE.Vector3 | null): void {
-    this.brush.visible = !!at && (this.editing || this.view.landing) && (!this.blockout.drawing||this.blockout.tool==="land");
+    this.brush.visible = !!at && (this.editing || this.view.landing) && (!this.blockout.drawing||this.blockout.tool==="land"||this.blockout.plantBrush);
     if (at) {
       this.brush.position.copy(at);
       this.brush.quaternion.identity();
@@ -1895,6 +1920,11 @@ export class Forge {
         return;
       }
       const b=this.blockout;
+      if(b.plantBrush&&!this.view.landing){
+        this.brush.scale.set(b.plantRadius/1000,.09,b.plantRadius/1000);
+        (this.brush.material as THREE.MeshBasicMaterial).color.set(b.seed==="erase"?0xff9371:0x92ef7b);
+        return;
+      }
       if(b.tool==="land"&&!this.view.landing){
         if(surfaces3D.some(k=>k===b.layer)){
           const n=this.paintNormal(Math.round(at.x*1000),Math.round(at.y*1000),Math.round(at.z*1000));
@@ -1943,12 +1973,13 @@ export class Forge {
   private readonly repeatSize = [0, 0];
   private resizable() {
     const tool = this.blockout.tool;
-    return !this.playing && !this.bench?.active && (this.mode !== "off" || tool === "land" || tool === "plant");
+    return !this.playing && !this.bench?.active && (this.mode !== "off" || tool === "land" || this.blockout.plantBrush);
   }
 
   headsetFrame(): void {
     const x = this.renderer?.xr;
     if (!x?.isPresenting) {
+      this.wristPreview = false;
       if (typeof this.hand === "number") this.cancel();
       if (this.grabbing) {
         this.view.reset();
@@ -1961,9 +1992,13 @@ export class Forge {
     const grabbing = !blocked && !this.bench?.active && this.view.active && this.view.grab(this.grip(x, 0), this.grip(x, 1));
     if (this.grabbing && !grabbing) this.note();
     this.grabbing = grabbing;
+    // A wrist slider may show the footprint over the table. The menu still
+    // owns both triggers and no world edit can start until release.
+    if (!blocked || grabbing || this.switching || this.kit.crossingActive?.() || !this.resizable())
+      this.wristPreview = false;
     if (blocked || grabbing) {
       this.cancel();
-      this.brush.visible = false;
+      if (!this.wristPreview) this.brush.visible = false;
       for (let i = 0; i < 2; i++) {
         this.triggerWas[i] = !!this.hands[i]?.gamepad?.buttons[0]?.pressed;
         this.repeatSize[i] = this.hands[i]?.gamepad?.buttons[4]?.pressed ? Infinity : 0;

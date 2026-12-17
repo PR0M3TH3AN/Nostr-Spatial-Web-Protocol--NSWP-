@@ -26,7 +26,7 @@ const pages: Page[] = [
   { panel: "build", key: "room", label: "Room details", rows: /^fg-(turn|join-|room-)/ },
   { panel: "build", key: "surface", label: "Selected material", rows: /^fg-(coat-.+|cladding|repaint|pin-tint)$/ },
   { panel: "terrain", key: "sculpt", label: "Brush profile", rows: /^fg-sculpt-/ },
-  { panel: "terrain", key: "plants", label: "Individual plants", rows: /^fg-(plant-|size-terrain)/ },
+  { panel: "terrain", key: "plants", label: "Plants & forests", rows: /^fg-(plant-|size-terrain|range-plant)/ },
   { panel: "terrain", key: "ground", label: "Ground & rock", rows: /^(fg-(natural|slope-.+|cliff|bedding|rock-type|soil-type|cover-type|snow|damp)|forge-signs)$/ },
   { panel: "nature", key: "water", label: "Water & rivers", rows: /^fg-(water-|sea|land-(pond|river|drain))/ },
   {
@@ -134,8 +134,8 @@ export class Wrist {
       if (name === "Plant") {
         f.panel = "terrain";
         this.chosen = pages.find(p=>p.key==="plants");
-        const next = b.tool !== "plant" ? "oak" : ({oak:"pine",pine:"grass",grass:"erase",erase:"fern",fern:"oak"} as const)[b.seed];
-        return invoke("fg-plant-"+next);
+        if (!b.plantBrush) return invoke("fg-plant-group-trees");
+        return;
       }
       if (name === "Raise" || name === "Dig" || name === "Smooth" || name === "Erode") {
         f.panel = "terrain";
@@ -330,6 +330,7 @@ export class Wrist {
         hidden: () => (this.f.inXR && !this.show(a.id, page)) || !!a.hidden?.(),
         act: (value, file) => {
           if (this.f.inXR) {
+            if (/^fg-(plant-group-|mat-(channel-|layers|library|slot|pick-|starter-|l-channel-))/.test(a.id)) this.resetScroll?.();
             if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&!a.id.startsWith("fg-mat-"))) {
               this.open();
               this.resetScroll?.();

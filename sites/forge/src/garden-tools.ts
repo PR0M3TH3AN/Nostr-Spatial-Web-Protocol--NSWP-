@@ -151,7 +151,7 @@ export function roadTools(f: Forge, add: Add, slider: Slider, refresh: () => voi
     () => Math.round(b.roadRadius / 50),
     async (n) => {
       b.roadRadius = n * 50;
-      refresh();
+      f.resize(0);
     },
     240,
     5,

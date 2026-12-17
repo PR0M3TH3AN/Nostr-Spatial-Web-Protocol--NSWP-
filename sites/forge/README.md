@@ -2,7 +2,7 @@
 
 **Desktop workspace.** The top bar holds Worlds, history, view controls, Comments, Team, HUD, Editor and Explore. The arch stays in the upper right. Select a tool on the left to draw straight away. The right panel shows that tool’s properties. Use the small row above the canvas for snapping, tracing and other frequent adjustments. Close the panel with Done to keep drawing, or open Editor for the full settings. On compact screens the controls fold back into the scrollable strip.
 
-**[Plants and roads](kits.md#design-a-plant).** Use **Plant → Design** for a species, **Make unique** for a single plant and **Nature** for whole groves. Choose **Paint → Roads** for terrain-following streets. Select a road finish in **Materials** and save designs through **Kits**. The same controls are available on the wrist.
+**[Plants and roads](kits.md#design-a-plant).** Use **Plant → Design** for a species, **Make unique** for a single plant and **Plant → Forest** for whole groves. Choose **Paint → Roads** for terrain-following streets. Select a road finish in **Materials** and save designs through **Kits**. The same controls are available on the wrist.
 
 **Start at a desk.** A blank editor opens in **Overview**. Choose **Room** and drag a rectangle at least 3 m across in each direction. The mint threshold shows the entrance. Without a nearby floor it faces the bottom of the initial overhead view. Choose **Walk**, then click open ground just outside the gap. Walk in with W. Press **F2** to explore or return to editing. [Interaction checklist](usability.md) · [What fits in a note](storage.md)
 
@@ -202,8 +202,9 @@ Edits autosave on this browser. Browser storage is plaintext and scoped by accou
 | Lighting | Place a point light on a surface. Adjust its height, tint, power and range. Set the plain sky color, ambient fill and sun strength, azimuth and elevation. |
 | Editor → Kits | Preview Studio, Orchard, Fjord, Neon or Atrium. Apply paint independently of building settings, Raise and Dig. Pin a selected brush color in Build to protect it from later palette swaps. |
 | Mix and share | Mix individual colors, capture the current setup under a name, copy a code or paste one to preview. The custom tile lasts for this session. Keep the code to reuse the tools. [Design and limits](kits.md) |
-| Water, Paint and Nature | Draw ponds, rivers, forests or ground materials. Set wind, gusts and sound choices. [Landscape controls](kits.md#water-planting-and-wind) |
-| Plant | In Terrain, paint oaks, pines, ferns or patches of grass. Select Erase plants to clear an area. On desktop, put tools away and use Plant to cycle brushes. |
+| Water, Paint and Nature | Draw ponds, rivers or ground materials. Set wind, gusts and sound choices. [Landscape controls](kits.md#water-planting-and-wind) |
+| Plant | Choose Trees, Plants or Forest. Use [ and ] or Brush radius for coverage and Plant size for individual scale. Set the forest mix before painting or apply it to the last forest. |
+| Materials | [Edit a material](kits.md#make-and-share-a-material) by channel. Try Fired brick or Oak boards under Presets and edit the resulting layers. |
 | Erode | Paint **Runoff** along a dry channel or **Strata** across a cliff. Tap the pattern or strength to cycle it. Use **Natural ground**, **Rock slope** and **Rock layers** in Terrain to change the material blend. |
 | Terrain | Choose Add ground, Dig, Smooth or Erode. Change brush radius with the buttons or scroll at ground level. B or Y undoes while editing. Desktop also supports Ctrl/Cmd+Z and redo. |
 | God’s eye | In VR hold one grip to translate and two to scale and rotate. Tracked fingertip pinches can grab the model. On a flat screen drag with no brush active, pinch and twist, or scroll to zoom. |

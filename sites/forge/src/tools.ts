@@ -508,17 +508,60 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-wear",hidden:()=>f.mode!=="erode",label:"Paint exposed earth & rock",on:()=>f.paintErosion,
     act:()=>{f.paintErosion=!f.paintErosion;f.note();}});
   environment.slopes();
+  const forestActive=()=>b.tool==="land"&&["forest","grow","shrink","clear"].includes(b.layer);
+  let erasingCover=false;
+  const group=()=>forestActive()?"forest":b.seed==="grass"||b.seed==="fern"||(b.seed==="erase"&&erasingCover)?"cover":"trees";
+  const plant=(kind:typeof b.seed)=>{
+    b.specimen=undefined;b.pickPlant=false;
+    f.setMode("off","plant");
+    if(kind==="erase")erasingCover=group()==="cover";
+    b.seed=kind;
+    f.resize(0);
+  };
+  for(const [key,label] of [["trees","Trees"],["cover","Plants"],["forest","Forest"]] as const){
+    add({id:"fg-plant-group-"+key,label,on:()=>group()===key,act(){
+      if(key==="forest"){f.setMode("off","land");b.layer="forest";f.resize(0);}
+      else plant(key==="trees"?"oak":"grass");
+    }});
+  }
   for(const kind of ["oak","pine","grass","fern","erase"] as const) add({
     id:"fg-plant-"+kind,icon:kind==="erase"?"close":"raise",
     label:kind==="erase"?"Erase plants":kind==="fern"?"Plant fern":kind==="grass"?"Paint grass":kind==="oak"?"Plant oak":"Plant pine",
+    hidden:()=>group()==="forest"||kind!=="erase"&&(group()==="cover")!==(kind==="grass"||kind==="fern"),
     on:()=>b.tool==="plant"&&b.seed===kind,
     act(){
       const off=b.tool==="plant"&&b.seed===kind&&!b.selectedPlant&&!b.pickPlant;
-      b.specimen=undefined;b.pickPlant=false;
-      f.setMode("off",off?null:"plant");
-      b.seed=kind;
+      if(off)f.setMode("off");
+      else plant(kind);
     }
   });
+  environment.slider("fg-range-plant","Brush radius",()=>!b.plantBrush&&!forestActive(),
+    ()=>Math.round((forestActive()?b.radius:b.plantRadius)/250),async n=>{
+      if(!forestActive())b.plantRadius=n*250;
+      else if(b.layer==="forest")b.forestRadius=n*250;
+      else b.landRadius=n*250;
+      f.resize(0);
+    },()=>Math.max(64,Math.ceil((forestActive()?b.radius:b.plantRadius)/250)),()=>forestActive()&&b.layer==="forest"?8:1,n=>n/4+" m");
+  for(const [kind,label] of [["forest","Paint forest"],["grow","Grow"],["shrink","Shrink"],["clear","Clear planting"]] as const)
+    add({id:"fg-plant-area-"+kind,label,hidden:()=>!forestActive(),on:()=>b.layer===kind,
+      act(){b.layer=kind;f.resize(0);}});
+  const noForest=()=>!forestActive()||b.layer!=="forest";
+  const defaults=():import("./voxel/studio.js").ForestMix=>[35,65,55,45];
+  add({id:"fg-plant-mix",label:()=>b.forestMix?"Restore natural mix":"Customize mix",hidden:noForest,
+    act(){b.forestMix=b.forestMix?undefined:defaults();c.add();}});
+  for(const [i,label] of ["Oak","Pine","Fern","Grass"].entries())
+    environment.slider("fg-plant-weight-"+i,label+" density",()=>noForest()||!b.forestMix,
+      ()=>b.forestMix?.[i]??0,async n=>{
+        const mix=b.forestMix;
+        if(!mix)return;
+        if(!n&&!mix.some((v,j)=>j!==i&&v))return f.refuse("Keep at least one species in the forest.");
+        mix[i]=n;c.add();
+      });
+  add({id:"fg-plant-replant",label:"Apply mix to last forest",hidden:()=>noForest()||!b.state.marks?.some(m=>m.kind==="forest"),
+    act:()=>change(s=>{
+      const mark=[...s.marks!].reverse().find(m=>m.kind==="forest")!;
+      if(b.forestMix)mark.mix=[...b.forestMix];else delete mark.mix;
+    })});
   plantTools(f,add,environment.slider,change);
   const geo=()=>b.state.paint?.geology??highland;
   const terrainSetting=(patch:Partial<Geology>)=>change(s=>{
@@ -567,7 +610,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       const off=b.tool==="land"&&b.layer===kind;
       f.setMode("off",off?null:"land");
       b.layer=kind;
-      f.note();
+      f.resize(0);
     }});
   add({id:"fg-sea",label:()=>b.state.sea===undefined?"Add water level · 4.10 m":"Remove level · "+metres(b.state.sea),
     on:()=>b.state.sea!==undefined,act:()=>change(s=>{if(s.sea===undefined)s.sea=4100;else delete s.sea;})});
@@ -585,7 +628,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   land("grow","Grow plants");land("shrink","Shrink plants");land("clear","Clear planting");
   for(const sectionName of ["nature","terrain"]){
     section=sectionName;
-    environment.slider("fg-size-"+sectionName,"Plant size",()=>b.pickPlant||!!b.selectedPlant||b.tool!=="plant" && !(b.tool==="land"&&b.layer==="forest"),
+    environment.slider("fg-size-"+sectionName,"Plant size",()=>b.pickPlant||!!b.selectedPlant||b.tool==="plant"&&b.seed==="erase"||b.tool!=="plant" && !(b.tool==="land"&&b.layer==="forest"),
       ()=>b.plantScale,async n=>{b.plantScale=n;c.add();},250,20);
   }
   section="nature";
