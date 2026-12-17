@@ -1,3 +1,4 @@
+import { FrameWindow, detailReading } from "../src/performance.js";
 import { expect, it } from "vitest";
 import * as T from "three";
 import { detailAt, terrainDetail } from "../src/detail.js";
@@ -45,10 +46,13 @@ it("keeps a dead band both ways and stable plant placement at every level", () =
       .filter((m) => m.visible)
       .map((m) => Array.from(m.instanceMatrix.array.slice(0, 16)));
   const before = transforms();
+  const terrain = { full: 1000, triangles: 400, reduced: 3 };
+  expect(detailReading(terrain, b)).toEqual({ saved: 60, reduced: 3, plants: { high: 4, mid: 0, low: 0 } });
   group.scale.setScalar(0.01);
   b.viewer(0, 0, true);
   expect(transforms()).toEqual(before);
   for (const kind of kinds) expect(b.batches.get(kind + "@0")?.count).toBe(1);
+  expect(detailReading(terrain, b).plants).toEqual({ high: 0, mid: 0, low: 4 });
   const grass = b.batches.get("grass@0")!;
   const version = grass.instanceMatrix.version;
   b.viewer(0, 0, true, 1.60001);
@@ -56,6 +60,19 @@ it("keeps a dead band both ways and stable plant placement at every level", () =
   group.scale.setScalar(1);
   b.viewer(0, 0, false);
   expect(transforms()).toEqual(before);
+});
+
+it("measures actual frame cadence, keeps stalls and drops gaps across menu pauses", () => {
+  const clock = new FrameWindow();
+  for (let i = 0; i < 36; i++) expect(clock.tick(i * 1000 / 72)).toBeUndefined();
+  expect(clock.tick(500)).toEqual({ fps: 72, peakMs: 14 });
+  for (let i = 1; i <= 20; i++) clock.tick(500 + 20 * i);
+  expect(clock.tick(1000)).toEqual({ fps: 42, peakMs: 100 });
+  clock.tick(1100);
+  clock.reset();
+  expect(clock.tick(30000)).toBeUndefined();
+  for (let i = 1; i < 45; i++) clock.tick(30000 + i * 1000 / 90);
+  expect(clock.tick(30500)).toEqual({ fps: 90, peakMs: 11 });
 });
 
 it("splits lanterns by distance and returns to the original batch without losing copies", () => {

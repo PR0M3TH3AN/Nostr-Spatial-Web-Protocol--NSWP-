@@ -423,6 +423,7 @@ export class Planting {
         mesh.receiveShadow = true;
         mesh.name = "forge-" + p.kind;
         mesh.userData.formKey = p.key;
+        mesh.userData.detail = p.detail;
         mesh.count = 0;
         this.group.add(mesh);
         this.batches.set(key, mesh);
