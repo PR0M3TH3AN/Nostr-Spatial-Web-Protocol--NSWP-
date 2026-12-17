@@ -268,6 +268,20 @@ async function profile(mode) {
         await page.evaluate(() => window.__forge.recipe().studio.ranger.greeting.startsWith("Welcome to the spring")),
       );
       await role("fg-hud-radio-back").click();
+      if (mode === "desk") {
+        await role("fg-hud-rules").click();
+        await role("fg-hud-rule-new").click();
+        await role("fg-hud-rule-event-refill").click();
+        await role("fg-hud-rule-channel").press("End");
+        await page.waitForFunction(() => window.__forge.recipe().studio.rules?.[0]?.channel === 16);
+        await role("fg-hud-rule-back").click();
+        await role("fg-hud-rule-new").click();
+        await role("fg-hud-rule-event-trail").click();
+        await role("fg-hud-rule-require").press("End");
+        await page.waitForFunction(() => window.__forge.recipe().studio.rules?.[1]?.require === 16);
+        await role("fg-hud-rule-back").click();
+        await role("fg-hud-rule-back").click();
+      }
       await role("fg-hud-other").click();
       await role("fg-hud-style").click();
       await page.waitForFunction(
@@ -401,6 +415,13 @@ async function profile(mode) {
       await run("fg-explore");
       await page.waitForFunction(() => window.__nswpTest.talks().length === 0);
       await run("fg-tab-hud");
+      await run("fg-hud-rules");
+      await run("fg-hud-rule-new");
+      await run("fg-hud-rule-event-enter");
+      await page.waitForFunction(() => window.__forge.recipe().studio.rules?.[0]?.area === 1);
+      await run("fg-hud-rule-remove");
+      await page.waitForFunction(() => !window.__forge.recipe().studio.rules);
+      await run("fg-hud-rule-back");
       await run("fg-hud-radio");
       await page.evaluate(() => {
         delete window.__nswpTest.state["forge-speech"];
@@ -464,13 +485,18 @@ async function profile(mode) {
           .waitFor();
         await page.evaluate(() => window.__nswpTest.hud.setOpen(false));
         await runtime.getByText("Field journal").click();
+        const trace = await page.evaluate(() => window.__forge.effects().trace);
+        assert.equal(trace.filter(e => e.source === "Rule 1 · refill" && e.on && e.channel === 16).length, 1);
+        assert.ok(trace.some(e => e.reason === "TANK FULL"));
+        assert.ok(!trace.some(e => e.source === "Rule 2 · trail"));
         await hud.getByText("Talk to Mira", { exact: true }).first().click();
         await page.waitForFunction(() => window.__nswpTest.talks()[0]?.lines[0] === "Show the ridge trail.");
         await page.waitForTimeout(450);
         await page.keyboard.press("Enter");
         await page.waitForFunction(
           () =>
-            window.__nswpTest.state["forge-signal"]?.on && window.__nswpTest.state["forge-signal"].source === "ranger",
+            window.__forge.effects().trace.some(e => e.on && e.source === "ranger") &&
+            window.__forge.effects().trace.some(e => e.on && e.source === "Rule 2 · trail"),
         );
         await page.keyboard.press("Escape");
         await runtime.getByText("Field journal").click();

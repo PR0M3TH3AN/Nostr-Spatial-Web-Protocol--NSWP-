@@ -1,3 +1,4 @@
+import { ruleTools } from "./rule-tools.js";
 import {inputRows} from "./input-tools.js";
 import {
   corners,
@@ -77,6 +78,7 @@ export function hudTools(
       },
     },
     select(id) {
+      cards.reset();
       chosen = id;
       index = 0;
       c.add();
@@ -100,6 +102,7 @@ export function hudTools(
       pending = undefined;
       source = "";
       radio.exit();
+      cards.reset();
       chosen = undefined;
       index = 0;
       preview.wrist = false;
@@ -127,9 +130,10 @@ export function hudTools(
     when: () => boolean = () => true,
     options: Partial<UiAction> = {},
   ) {
-    add({ id: "fg-hud-" + id, label, act, hidden: () => radio.show() || !when(), ...options });
+    add({ id: "fg-hud-" + id, label, act, hidden: () => cards.open() || radio.show() || !when(), ...options });
   }
-  const overview = () => !selected() && !pending;
+  const cards = ruleTools(studio, f.displays.signals.trace, add, change, () => c.add(), () => !radio.show() && !selected() && !pending);
+  const overview = (): boolean => !cards.open() && !selected() && !pending;
   const radio = rangerTools(kit, f, add, change, overview);
   for (const row of inputRows(f,true,()=>radio.show() || !overview())) add(row);
   const detail = () => selected() && !pending;

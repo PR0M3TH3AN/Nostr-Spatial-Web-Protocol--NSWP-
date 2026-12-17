@@ -173,6 +173,7 @@ export class Displays {
     this.playing = on;
     if (on) this.signals.trace.length = 0;
     this.signals.reset();
+    if (on) this.signals.startRules(this.b.state.rules);
     this.b.wind.direct(null);
     this.render();
     this.bind();
@@ -485,6 +486,7 @@ export class Displays {
       this.selected = "";
       this.draft = { ...defaults };
       this.signals.reset();
+      if (this.playing) this.signals.startRules(this.b.state.rules);
       this.b.wind.direct(null);
     }
     if (!list.length && !this.list.length) return;

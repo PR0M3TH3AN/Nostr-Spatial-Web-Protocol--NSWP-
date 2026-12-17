@@ -1,9 +1,19 @@
 import { button, type Sign, type Signal } from "./signs.js";
+import { PlayRules, type PlayRule } from "./play-rules.js";
 import { WorldDirector } from "./world-director.js";
 // Play state is local and never mutates the recipe. Subscribers can drive
 // authored effects without allowing a note to name arbitrary host methods.
+export type Refusal =
+  | "LOCKED" | "NO TRACK" | "OUT OF REACH" | "NO DESTINATION" | "NO BINDING"
+  | "ALREADY ON" | "ALREADY OFF" | `NEEDS ${number}`
+  | "TANK FULL" | "SURFACE FIRST" | "NO FILTERS" | "REFILL REFUSED"
+  | "BLOCKED" | "JAMMED" | "QUENCHED" | "MASKED" | "UNDERWATER" | "NO SURFACE" | "SILENT";
 export class Circuits {
   private director?: WorldDirector;
+  rules?: PlayRules;
+  startRules(cards?: PlayRule[]) {
+    this.rules = cards?.length ? new PlayRules(cards, this) : undefined;
+  }
   private readonly volumes = new WorldDirector(
     {
       id: "forge-volumes",
@@ -33,6 +43,7 @@ export class Circuits {
   revealTrail(channel: number) {
     if (!Number.isInteger(channel) || channel < 1 || channel > 16) throw Error("Invalid channel.");
     this.volumes.happen({ name: "trail", value: channel });
+    this.rules?.trail();
   }
   toggleFromMenu(channel: number) {
     if (!Number.isInteger(channel) || channel < 1 || channel > 16) throw Error("Invalid channel.");
@@ -46,6 +57,7 @@ export class Circuits {
     this.zone = p;
     try {
       this.volumes.happen(event);
+      if (event !== "use") this.rules?.area(event, p.channel);
     } finally {
       this.zone = undefined;
     }
@@ -119,7 +131,7 @@ export class Circuits {
   readonly trace: (Signal & { reason?: string })[] = [];
   // Refused actions belong in the local playtest log only. They must never
   // notify a listener, change a channel, travel, or become room messages.
-  refused(channel: number, source: string, reason: "LOCKED" | "NO TRACK" | "OUT OF REACH" | "NO DESTINATION" | "NO BINDING") {
+  refused(channel: number, source: string, reason: Refusal) {
     if (!Number.isInteger(channel) || channel < 1 || channel > 16) return;
     this.trace.unshift({ channel, on: this.active(channel), source, action: "director", reason });
     if (this.trace.length > 16) this.trace.pop();
@@ -154,6 +166,7 @@ export class Circuits {
     this.held = undefined;
     this.remote = 0;
     this.channels.clear();
+    this.rules = undefined;
   }
   press(p: Sign) {
     if (!button(p) || p.action === "level") return;

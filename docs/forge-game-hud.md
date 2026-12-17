@@ -6,6 +6,10 @@ Open **My Worlds → Woodland Dive · Game HUD example**. This makes a playable 
 
 Choose **Edit** or press F2 to return to building. The editor URL `/?example=woodland-dive` starts in Edit. Existing Woodland and previously signed posts keep their own content. A playtest starts a fresh local expedition. Health in this example shows exposure after the tank empties and recovers at the surface. Reaching zero has no death or respawn consequence. No real Bag item is consumed.
 
+## Connect the HUD to game events
+
+Open **Game HUD → Director rules** and add an event, choose an output channel and match it to a HUD piece with signal visibility. A second rule can switch the same channel off. Use **Last play** after Explore to see which event fired and why a condition or device failed. See [Director rules](../sites/forge/effects.md#director-rules) for the Pump House alarm and the Woodland Dive refill and trail examples.
+
 ## Make a layout
 
 1. Open **HUD** on the toolbar, or the **Game HUD** tab in the Forge inspector. On a headset, raise a palm and use the Forge tile to open the editor. Start with one piece or apply the Woodland layout to an empty layout.

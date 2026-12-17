@@ -1,3 +1,4 @@
+import { traceLabel } from "./play-rules.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -810,24 +811,7 @@ export function effectTools(
       id: "fg-fx-trace-" + i,
       kind: "line",
       hidden: () => !open() || tab !== "Timeline" || !tracing || !f.displays.signals.trace[i],
-      label: () => {
-        const e = f.displays.signals.trace[i];
-        if (!e) return "";
-        const title =
-          b.state.signs?.find((s) => s.id === e.source)?.text ??
-          b.state.zones?.find((z) => z.id === e.source)?.kind ??
-          e.source;
-        if (e.reason) return title.slice(0, 18) + " → " + e.channel + " · " + e.reason;
-        const to = fx.list.filter((s) => s.channel === e.channel).map((s) => s.kind);
-        return (
-          title.slice(0, 18) +
-          " → " +
-          e.channel +
-          " " +
-          (e.on ? "ON" : "OFF") +
-          (to.length ? " → " + to.join(", ") : "")
-        );
-      },
+      label: () => traceLabel(b.state, f.displays.signals.trace[i]),
       act() {},
     });
   row(

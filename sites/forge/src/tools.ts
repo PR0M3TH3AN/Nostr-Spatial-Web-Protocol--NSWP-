@@ -1,3 +1,4 @@
+import { receivers } from "./play-rules.js";
 import {plantTools,roadTools} from "./garden-tools.js";
 import {Workbench} from "./studio-bench.js";
 import {effectTools} from "./fx-tools.js";
@@ -773,7 +774,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     hidden:()=>sign().action!=="toggle",act:()=>update({hold:sign().hold?undefined:true})});
   control({id:"fg-sign-help",kind:"line",hidden:()=>!activePanel(sign()),label:()=>{
     const channel=sign().channel;
-    const linked=f.fx.list.filter(p=>p.channel===channel).map(p=>p.kind);
+    const linked=receivers(b.state,channel,sign().id);
     return inputName()+" → "+(linked.length?"Signal "+channel+" → "+linked.join(", "):"Match the signal on the device")+" · Explore to test";
   },act(){}});
   control({id:"fg-sign-channel",label:()=>"Signal · "+sign().channel,hidden:()=>sign().action==="level",act:()=>update({channel:sign().channel%16+1})});

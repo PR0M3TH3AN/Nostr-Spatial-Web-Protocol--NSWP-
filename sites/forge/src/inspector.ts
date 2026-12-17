@@ -302,7 +302,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           control.style.accentColor="#eeeeee";control.style.cursor="ew-resize";
           control.oninput=()=>{ c.run(row.id,control.value); label.textContent="Sample · "+control.value+"%" };
           control.onchange=()=>{control.blur();update()};
-          if(/^fg-(fx|studio|wave|day|tune|mat|slope|range|decal|size|water|plant|road)-/.test(row.id)){
+          if(/^fg-(hud-rule|fx|studio|wave|day|tune|mat|slope|range|decal|size|water|plant|road)-/.test(row.id)){
             const suffix=row.slider.text?.()??"";
             const clock=suffix.includes(":");
             const unit=row.id.startsWith("fg-road-")?.1:row.id==='fg-decal-size'?100:row.id.startsWith('fg-range-')?.25:1;
@@ -369,6 +369,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         const b = document.createElement("button");
         b.dataset.id = row.id;
         b.dataset.tone = row.tone;
+        if (/^fg-hud-rule-(on|off|toggle)$/.test(row.id))
+          b.style.cssText = "display:inline-block;width:32%;margin:2px .6%;padding-inline:2px;text-align:center";
         if (row.on !== null) b.setAttribute("aria-pressed", String(row.on));
         if(row.id.startsWith("fg-day-weather-"))b.style.cssText="display:inline-flex;justify-content:center;width:31%;margin:2px 1%";
         if(row.id.startsWith("fg-mat-type-"))b.style.cssText="display:inline-flex;align-items:center;flex-direction:column;width:48%;margin:2px 1%;padding:4px;gap:2px;";

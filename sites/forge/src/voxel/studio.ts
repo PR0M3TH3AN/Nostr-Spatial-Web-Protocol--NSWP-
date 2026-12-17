@@ -3,6 +3,7 @@ import {roadSettings,type Road} from "../road-data.js";
 import {readAssets,type Asset} from "../studio-assets.js";
 import {surfaces3D} from "../geology.js";
 import {readRanger,type Ranger} from "../ranger.js";
+import {readRules,type PlayRule} from "../play-rules.js";
 import {readInputs,type Inputs} from "../input-map.js";
 import {decodeGameLayout,type GameLayout} from "../../../../packages/sdk/src/ui/game-layout.js";
 import {apron} from "./basins.js";
@@ -141,6 +142,7 @@ export interface Studio {
   zones?:Zone[];
   visitors?: Policy;
   inputs?: Inputs;
+  rules?: PlayRule[];
   game?: GameLayout;
   ranger?: Ranger;
   dive?: number; // Channel of refill stations, independent of meter visibility.
@@ -250,6 +252,7 @@ export function layout(input: unknown): Studio {
   const stickers=decals(s.decals);
   const placed=entities(s.entities),panels=signs(s.signs),volumes=zones(s.zones);
   const planting=plants(s.plants), strokes=marks(s.marks);
+  const rules=s.rules===undefined?undefined:readRules(s.rules);
   const inputs=s.inputs===undefined?undefined:readInputs(s.inputs);
   if(panels?.some(p=>p.input&&!inputs?.[p.input]))throw Error("Assign a world action to this button.");
   return {
@@ -261,6 +264,7 @@ export function layout(input: unknown): Studio {
     ...(panels?{signs:panels}:{}),
     ...(s.backdrop !== undefined ? { backdrop: scenery(s.backdrop) } : {}),
     ...(inputs ? {inputs} : {}),
+    ...(rules ? {rules} : {}),
     ...(s.game !== undefined ? {game:decodeGameLayout(s.game)} : {}),
     ...(s.ranger !== undefined ? {ranger:readRanger(s.ranger)} : {}),
     ...(s.dive !== undefined ? {dive:n(s.dive,1,16)} : {}),

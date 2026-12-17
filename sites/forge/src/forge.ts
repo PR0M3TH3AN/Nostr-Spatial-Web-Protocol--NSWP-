@@ -452,6 +452,7 @@ export class Forge {
       window.addEventListener("lostpointercapture",e=>this.displays.release("pointer:"+e.pointerId),true);
     }
     this.volumes=new Volumes(this.group,kit,this.displays.signals);
+    this.fx.failure = (channel, source, reason) => this.displays.signals.refused(channel, source, reason);
     this.volumes.sharedMachines=()=>this.mechanics.sharedPlayback;
     this.blockout.onZonePreview=p=>this.volumes.previewZone(p);
     this.blockout.soil=(x,z)=>soil(this.meshes,this.previews,x,z);

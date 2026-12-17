@@ -895,6 +895,14 @@ async function worldTrials() {
     await dock.locator('[data-tool="HUD"]').click({timeout:4000});
     await prop.locator('[data-id="fg-hud-input-placement-right"]').click({timeout:4000});
     check("HUD edits the same world input map",await h.until(()=>ev(()=>window.__forge.recipe().studio.inputs?.placement==="Right")),await h.forge());
+    const rule = id => prop.locator('[data-id="fg-hud-rule'+id+'"]');
+    for (const id of ["s","-new","-event-depleted","-once"]) await rule(id).click({timeout:4000});
+    await rule("-channel").press("End",{timeout:4000});
+    check("author a one-shot health rule with the inspector slider",await h.until(()=>ev(()=>{
+      const r=window.__forge.recipe().studio.rules?.[0];
+      return r?.when==="depleted"&&r.once&&r.channel===16;
+    })),await ev(()=>window.__forge.recipe().studio.rules));
+    await shot("director");
     await run("fg-explore");await frames(12);
     await approach(1.77,-1.24);
     const label=await promptText();
@@ -916,6 +924,7 @@ async function worldTrials() {
     const sample=JSON.parse(readFileSync(join(DIST,"pump-house.json"),"utf8"));
     sample.studio.atmosphere.minutes=1090;
     sample.studio.effects.find(s=>s.kind==="Paint").damage=18;
+    sample.studio.rules=[{when:"depleted",channel:15,set:"on"},{when:"recovered",channel:15,set:"off"}];
     Object.assign(sample.studio.effects.filter(s=>s.kind==="Crate")[2],{x:-2700,y:4460,z:-6900,burn:3});
     const crane=sample.studio.effects.find(s=>s.kind==="Cable");
     const load=sample.studio.effects.findIndex(s=>s.kind==="Crate")+3;
@@ -946,6 +955,10 @@ async function worldTrials() {
     check("burning crate leaves four boards",(await hot()).boards===4,await hot());
     await trigger.ev(()=>window.__nswpTest.teleport(-2.7,-6.9));
     check("flame heats player",await trigger.until(async()=> (await hot()).heatRate===18,3000),await hot());
+    const alarms=async()=> (await hot()).trace.filter(e=>e.source==="Rule 1 · depleted"&&e.channel===15&&e.on);
+    check("health depletion fires a Director alarm",await trigger.until(async()=> (await alarms()).length===1,18000),await hot());
+    await trigger.frames(6);
+    check("staying at zero does not repeat the alarm",(await alarms()).length===1,await hot());
     const pass=()=>trigger.ev(()=>window.__forge.canStand(0,-3.09));
     check("closed gate blocks entry",!await pass(),await trigger.forge());
     await trigger.ev(()=>window.__nswpTest.teleport(1.5,1));
@@ -954,6 +967,7 @@ async function worldTrials() {
     check("trace records key crossing",await trigger.until(async()=> (await hot()).trace.some(e=>e.source==="timeline" && e.channel===7),5000),await hot());
     check("gate key drives a two-wheel hoist",await trigger.until(async()=> (await hot()).boxes[3]?.[1]>5.6,6000),await hot());
     check("a shared gate key lifts the stack on a turning Studio deck",await trigger.until(async()=> (await hot()).boxes[0]?.[1]>6.05,6000),await hot());
+    check("recovery clears the Director alarm",await trigger.until(async()=> (await hot()).trace.some(e=>e.source==="Rule 2 · recovered"&&e.channel===15&&!e.on),14000),await hot());
     await trigger.shot("pump-dusk");
     await trigger.ev(()=>{window.__nswpTest.teleport(3.8,4.75);window.__nswpTest.face(0,5)});
     await trigger.frames(6);

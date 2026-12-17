@@ -74,6 +74,11 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
     bagClock = 0,
     bag: { id: string; label: string; selected: boolean }[] = [];
   const allowed = () => b.state.visitors?.items !== "none" && kit.gameItems?.() !== false;
+  // Use the same health for the HUD and Director, including portable-item damage.
+  function healthPercent(health: ReturnType<NonNullable<WorldKit["gameHealth"]>>) {
+    const game = health && health.full > 0 ? 100 * health.value / health.full : 100;
+    return Math.min(game, actor?.health ?? 100);
+  }
   const view: GameView = {
     get diving() {
       return b.water.submerged;
@@ -83,11 +88,10 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
       if (value === "signal") return { current: signals.active(n) ? 100 : 0, maximum: 100 };
       if (value === "health") {
         const h = kit.gameHealth?.();
-        if (f.fx.hazards && actor) {
-          const full=h?.full??100;
-          return {current:Math.min(h?.value??full,actor.health*.01*full),maximum:full};
+        if (h || (actor && (f.fx.hazards || b.state.dive || signals.rules))) {
+          const full = h?.full ?? 100;
+          return { current: healthPercent(h) * full / 100, maximum: full };
         }
-        if (h) return { current: h.value, maximum: h.full };
       }
       return actor?.read(value, !!b.state.dive);
     },
@@ -122,7 +126,14 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
       nearby,
     );
     const profile = b.state.ranger;
-    if (result.ok && nearby === profile?.actor?.station) filledHere = true;
+    if (result.ok) {
+      if (nearby === profile?.actor?.station) filledHere = true;
+      signals.rules?.refill();
+    } else {
+      signals.refused(b.state.dive, id ?? "Refill", !nearby ? "OUT OF REACH" :
+        actor.diving ? "SURFACE FIRST" : actor.air >= 100 ? "TANK FULL" :
+        actor.filters < 1 ? "NO FILTERS" : "REFILL REFUSED");
+    }
     const reply = ranger.refill(result.ok);
     if (profile) radio.say(profile, reply ?? result.message.replace("3 m", "three meters"));
     else c.say(result.message);
@@ -396,7 +407,7 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
       active = f.playing,
       drawPreview = !active && f.panel === "hud" && (f.hudInspect || (f.inXR && !!editor?.wrist));
     const next = (active || drawPreview) && s.game?.pieces.length ? s.game : undefined;
-    const running = active && !!(s.dive || next || f.fx.hazards);
+    const running = active && !!(s.dive || next || f.fx.hazards || s.rules);
     if (!running && !next && !hud && !actor) return;
     const position = kit.gamePosition?.() ?? kit.head;
     if (playing !== running || session !== f.gameSession) {
@@ -458,6 +469,7 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
       const before=actor.health;
       actor.advance(dt, !!s.dive && b.water.submerged, travel > 0, heat);
       if (heat && before>0 && (!actor.health||before===100)) c.say(!actor.health?"Health depleted · Leave the fire to recover":"Burning · Move away from fire");
+      if (s.dive && !heat && before > 0 && !actor.health) c.say("Health depleted · Surface to recover");
       if (s.dive && s.ranger) {
         npc?.update(dt, covered());
         if (moved > 2.5) radio.stop();
@@ -469,6 +481,7 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
           else if (!npc && ranger.approach(!!station())) radio.say(s.ranger, s.ranger.greeting);
         }
       }
+      if (!f.transitioning) signals.rules?.sample(healthPercent(kit.gameHealth?.()), actor.air, ranger.greeted);
     }
     if (!hud || !layout) return;
     const busy = covered() || !!npc?.open;

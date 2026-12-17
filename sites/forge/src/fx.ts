@@ -1,3 +1,4 @@
+import type { Refusal } from "./circuits.js";
 import { FixtureBatch, woodMaterial } from "./fixture-batch.js";
 import { Obstacles } from "./cable-path.js";
 import { LineRig } from "./rigging.js";
@@ -22,6 +23,13 @@ const pos = (s: Site) => new T.Vector3(s.x, s.y, s.z).multiplyScalar(0.001);
 const up = new T.Vector3(0, 1, 0);
 export class Workshop {
   readonly sound: MachineSound;
+  failure?: (channel: number, source: string, reason: Refusal) => void;
+  private issues: (Refusal | undefined)[] = [];
+  private issue(i: number, s: Site, reason?: Refusal) {
+    if (this.issues[i] === reason) return;
+    this.issues[i] = reason;
+    if (reason && s.channel) this.failure?.(s.channel, s.kind + " #" + (i + 1), reason);
+  }
   private stains = new Map<number, number>();
   obstacles?: Obstacles;
   readonly cables: LineRig[] = [];
@@ -39,6 +47,7 @@ export class Workshop {
   stroke?: Site;
   preview?: number;
   private motions: Motion[] = [];
+  private readonly gateIds = new WeakMap<Motion, number>();
   private crates: T.Object3D[] = [];
   private batches: FixtureBatch[] = [];
   readonly travel = new Map<number, string>();
@@ -214,6 +223,7 @@ export class Workshop {
     this.seq = 0;
     this.quenched.clear();
     this.travel.clear();
+    this.issues.length = 0;
     this.travelRevision++;
     this.spin.clear();
     this.stains.clear();
@@ -421,6 +431,7 @@ export class Workshop {
         mesh.scale.set(s.w, s.h, s.d).multiplyScalar(0.001);
         mesh.rotation.y = gust ? 0 : (s.yaw * Math.PI) / 180;
         const m = new Motion(s, mesh.position, mesh.rotation);
+        if (s.kind === "Gate") this.gateIds.set(m, id);
         if (s.kind !== "Crate") this.motions.push(m);
         if (gust) {
           this.gusts.push(m);
@@ -771,6 +782,10 @@ export class Workshop {
           this.crates,
         );
         const ch = m.site.channel;
+        const state = m.state;
+        if (ch) this.issue(this.gateIds.get(m)!, m.site as Site,
+          state === "BLOCKED" || state === "JAMMED" || (enabled && (state === "NO TRACK" || state === "LOCKED"))
+            ? state : undefined);
         if (
           ch &&
           m.state &&
@@ -796,6 +811,10 @@ export class Workshop {
         mesh = this.fixtures.get(i);
       const on = playing && (!s.channel || signal(s.channel));
       if (!on) this.sound.reset(32 + i);
+      if (playing && s.channel && s.kind === "Sound")
+        this.issue(i, s, on && (!s.cue || s.cue === "Silent" || s.gain === 0) ? "SILENT" : undefined);
+      if (playing && s.channel && s.kind === "Lift")
+        this.issue(i, s, on && !s.track ? "NO TRACK" : undefined);
       if (s.kind === "Valve" && mesh && s.spin) {
         const u = T.MathUtils.clamp((this.spin.get(i) ?? 0) + (on ? dt : -dt) / 1.4, 0, 1);
         this.spin.set(i, u);
@@ -847,14 +866,14 @@ export class Workshop {
         for (const m of this.gusts) {
           if ((!m.site.channel || signal(m.site.channel)) && m.weight(e.point) > 0.55) this.quenched.add(e.id);
         }
-      const on =
-        !this.quenched.has(e.id) &&
-        (!e.moving || e.moving.mesh.visible) &&
-        (!e.cells || !!e.cells.length) &&
-        (!this.allowed || this.allowed(e.point)) &&
-        (s.burst !== "Fire" || this.b.water.waterLevel(e.point.x * 1000, e.point.z * 1000) <= e.point.y * 1000) &&
+      const reason = !enabled ? undefined :
+        (e.moving && !e.moving.mesh.visible) || (e.graph && !e.graph.length) ? "NO SURFACE" :
+        this.quenched.has(e.id) ? "QUENCHED" :
+        (e.cells && !e.cells.length) || (this.allowed && !this.allowed(e.point)) ? "MASKED" :
+        s.burst === "Fire" && this.b.water.waterLevel(e.point.x * 1000, e.point.z * 1000) > e.point.y * 1000 ? "UNDERWATER" : undefined;
+      if (playing && s.channel) this.issue(e.id, s, reason);
+      const on = enabled && !reason &&
         (!this.solo || this.selected === e.id) &&
-        (!s.channel || signal(s.channel)) &&
         (s.mode !== "Triggered" || !!s.channel);
       e.hot = on && s.burst === "Fire" && (s.kind === "Paint" || s.mode === "Loop");
       if (on && (dist < 900 || e.hot)) {

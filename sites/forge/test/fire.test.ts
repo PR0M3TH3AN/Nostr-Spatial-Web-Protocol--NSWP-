@@ -434,3 +434,19 @@ it("checks part references, round trips co-edits and removes the correct attache
   expect(clean.effects![1].pinA).toBe(1);
   expect(next.effects![3].pinA).toBe(2);
 });
+
+it("reports silent receivers once per activation instead of every frame", () => {
+  const { b, group } = build();
+  const fx = new Workshop(group, b, new Stickers(group), { context: { state: "suspended" } } as unknown as WorldKit["audio"]);
+  b.apply(layout({ ...studio(), effects: [{...site("Sound"), channel:3, cue:"Silent"}] }));
+  fx.apply(true);
+  const errors: string[] = [];
+  fx.failure = (ch, source, why) => errors.push([ch, source, why].join(" "));
+  const eye = new T.Vector3(0,5,1);
+  const tick = (on:boolean) => fx.tick(1/60, null, eye, false, true, () => on);
+  for (let i=0;i<72;i++) tick(true);
+  expect(errors).toEqual(["3 Sound #1 SILENT"]);
+  tick(false);
+  tick(true);
+  expect(errors).toHaveLength(2);
+});
