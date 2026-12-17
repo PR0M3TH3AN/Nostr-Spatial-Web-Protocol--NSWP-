@@ -13,6 +13,7 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 - [x] Place decals, impact reactions and positional sound. Animate start and end positions for gates, gusts, lifts and individual Studio copies.
 - [ ] Add a scrub timeline with multiple keys, rotation, synced audio and events. Separate commanded state from travel finished, jammed and locked feedback.
 - [x] Simulate up to 12 crates, stacking, pushes, break effects and room pose sharing. Pin visual cables with adjustable sag, thickness, braid, color, moving endpoints and one pulley.
+- [x] Pick up and release crates with Use or right grip, float or sink in water, catch fire, extinguish and burn away. Share crate settings through effect stamps and simulate handoff with mock peers.
 - [ ] Test real peers, projectile pushes and host changes. Share signals and timeline state with late joiners. Add arbitrary colliders, fractured pieces, load-bearing rope constraints, tension, multiple pulleys and working hoists.
 - [x] Add stained glass, one baked room probe, a cached local spotlight shadow, indoor and canopy shade, and embedded seven-channel material maps. Default to detailed trees with distance budgets and a personal low-poly switch.
 - [x] Bake local contact shading around structural brushes, shade moving fixtures and tune firelight separately.

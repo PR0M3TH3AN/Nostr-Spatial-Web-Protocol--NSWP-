@@ -622,6 +622,19 @@ async function worldTrials() {
     check("stacked crates settle on terrain",await h.until(async()=>{
       const {physics,boxes}=await fx();return physics&&Math.abs(boxes[1]?.[1]-5.05)<.04;
     },4500),await fx());
+    check("crate floats at the pond waterline",await h.until(async()=>{
+      const p=(await fx()).boxes[3];return p && p[1]>3.74 && p[1]<3.93;
+    },3500),await fx());
+    await approach(8,-.15,0,-24);
+    await shot("pump-float");
+    await approach(4.55,2.38,0,-39);
+    check("desktop crate prompt",/pick up crate/i.test(await promptText()),await promptText());
+    await page.keyboard.press("e");
+    await approach(4.55,2.38,0,0);
+    check("look up carries crate",await h.until(async()=> (await fx()).boxes[2]?.[1]>5,3200),await fx());
+    await shot("pump-carry");
+    await page.keyboard.press("e");
+    check("release settles crate",await h.until(async()=> (await fx()).held===undefined && (await fx()).boxes[2]?.[1]<4.42,3200),await fx());
     await approach(0,-1.4);
     check("door itself offers an action",/open gate/i.test(await promptText()),await promptText());
     await approach(1.77,-1.24);
@@ -667,10 +680,17 @@ async function worldTrials() {
     check("F still activates the panel",(await promptText())!==label,await promptText());
     check("pump render clean",!h.errors.length,h.errors.slice(0,4));
     const sample=JSON.parse(readFileSync(join(DIST,"pump-dusk.json"),"utf8"));
+    Object.assign(sample.studio.effects.filter(s=>s.kind==="Crate")[2],{x:-2700,y:4460,z:-6900,burn:3});
     sample.studio.zones=[1,2].map(channel=>({id:"bbbbbbbbbbb"+channel,kind:"trigger",x:1500,y:3900,z:1000,w:1500,h:2500,d:1500,yaw:0,channel}));
     files.set("/recipes/pump.json",JSON.stringify(sample));
     const trigger=await open(ctx,"?recipe=/recipes/pump.json");
     await trigger.page.keyboard.press("F2");await trigger.frames(6);
+    const hot=()=>trigger.ev(()=>window.__forge.effects());
+    await trigger.ev(()=>{window.__nswpTest.teleport(-2.7,-4.8);window.__nswpTest.face(0,-22)});
+    check("painted fire ignites crate",await trigger.until(async()=> (await hot()).burning===1,5000),await hot());
+    await trigger.frames(7);
+    await trigger.shot("pump-burning");
+    check("burned crate breaks",await trigger.until(async()=> (await hot()).boxes[2]===null,12000),await hot());
     const pass=()=>trigger.ev(()=>window.__forge.canStand(0,-3.09));
     check("closed gate blocks entry",!await pass(),await trigger.forge());
     await trigger.ev(()=>window.__nswpTest.teleport(1.5,1));
@@ -718,6 +738,16 @@ async function worldTrials() {
         return jumped;
       };
       const gate=()=>stereo.ev(()=>window.__forge.canStand(0,-3.09));
+      await stereo.ev(()=>{window.__nswpTest.teleport(4.55,2.38);const r=window.__xr.controllers.right;r.position.set(0,.37,-.33);r.quaternion.set(0,0,0,1);});
+      const boxes=()=>stereo.ev(()=>window.__forge.effects());
+      await stereo.until(async()=>!!(await boxes()).physics,4500);
+      await stereo.frames(8);
+      await stereo.ev(()=>window.__xr.controllers.right.updateButtonValue("squeeze",1));
+      await stereo.frames(8);
+      await stereo.ev(()=>window.__xr.controllers.right.position.set(0,1.35,-.33));
+      check("grip moves a crate",await stereo.until(async()=> (await boxes()).boxes[2]?.[1]>5,3200),await boxes());
+      await stereo.ev(()=>window.__xr.controllers.right.updateButtonValue("squeeze",0));
+      check("grip release settles crate",await stereo.until(async()=> (await boxes()).held===undefined && (await boxes()).boxes[2]?.[1]<4.42,3200),await boxes());
       const jumped=await press(1.77,-1.24,1.45,"a-button");
       check("A raises gate without jumping",!jumped&&await stereo.until(gate,5500),await stereo.forge());
       await press(-2.425,-.5,1.35,"trigger");

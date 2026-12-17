@@ -128,6 +128,7 @@ export function pumpHouse(dusk = false) {
         place("Crate", 3800, 4360, 960),
         place("Crate", 3800, 5070, 960, { fracture: 5 }),
         place("Crate", 4550, 4360, 960),
+        place("Crate", 8000, 4400, -3500, {yaw:25, buoyancy:165}),
       ],
       decals: [
         { kind: "Hazard", x: 0, y: 4100, z: -3680, normal: [0, 1000, 0], size: 1500, angle: 0 },

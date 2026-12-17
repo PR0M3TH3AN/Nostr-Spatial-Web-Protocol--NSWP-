@@ -55,6 +55,9 @@ export type Site = {
   gain?: number;
   spin?: number;
   mass?: number;
+  buoyancy?: number;
+  burn?: number;
+  pickup?: number;
   fracture?: number;
   kick?: number;
   end?: number[];
@@ -261,7 +264,14 @@ export function sites(list?: Site[]) {
       ...(p.gain !== undefined ? { gain: n(p.gain, 0, 100) } : {}),
       ...(p.spin !== undefined ? { spin: n(p.spin, -1080, 1080) } : {}),
       ...(p.kind === "Crate"
-        ? { mass: n(p.mass ?? 8, 1, 200), fracture: n(p.fracture ?? 0, 0, 30), kick: n(p.kick ?? 6, 0, 20) }
+        ? {
+            ...(p.buoyancy !== undefined ? { buoyancy: n(p.buoyancy, 0, 300) } : {}),
+            ...(p.burn !== undefined ? { burn: n(p.burn, 0, 60) } : {}),
+            ...(p.pickup !== undefined ? { pickup: n(p.pickup, 0, 1) } : {}),
+            mass: n(p.mass ?? 8, 1, 200),
+            fracture: n(p.fracture ?? 0, 0, 30),
+            kick: n(p.kick ?? 6, 0, 20),
+          }
         : {}),
       ...(p.kind === "Cable"
         ? {

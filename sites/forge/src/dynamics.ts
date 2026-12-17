@@ -4,7 +4,19 @@ import type { Workshop } from "./fx.js";
 import type { Blockout } from "./blockout.js";
 
 export const ready = R.init();
-type Box = { id: number; m: T.Object3D; body: R.RigidBody; old: T.Vector3; broken: boolean; high: boolean };
+type Box = {
+  id: number;
+  m: T.Object3D;
+  body: R.RigidBody;
+  old: T.Vector3;
+  broken: boolean;
+  high: boolean;
+  wet: boolean;
+  burn: number;
+  check: number;
+  ember: number;
+  tint?: T.Color;
+};
 const step = 1 / 60;
 const up = new T.Vector3(0, 1, 0);
 export class Dynamics {
@@ -14,9 +26,40 @@ export class Dynamics {
   private acc = 0;
   private last = new T.Vector3(Infinity, 0, 0);
   private pushWait = 0;
+  private held = new Map<number, T.Vector3>();
+  private impulseVec = new T.Vector3();
+  release(id: number) {
+    this.held.delete(id);
+  }
+  carry(id: number, target: T.Vector3) {
+    const x = this.boxes.find((b) => b.id === id);
+    if (
+      !x ||
+      x.broken ||
+      this.fx.list[id].pickup === 0 ||
+      !Number.isFinite(target.lengthSq()) ||
+      x.m.position.distanceToSquared(target) > 9 ||
+      this.b.obstructed(x.m.position, target)
+    ) {
+      this.release(id);
+      return false;
+    }
+    this.held.set(id, target);
+    return true;
+  }
+  private spring(x: Box, target: T.Vector3) {
+    const b = x.body;
+    // Damped acceleration towards a point, never set the pose through a collider.
+    const a = this.impulseVec.subVectors(target, x.m.position).multiplyScalar(95);
+    a.y += 9.81;
+    a.clampLength(0, 85)
+      .addScaledVector(b.linvel(), -18)
+      .multiplyScalar(step * b.mass());
+    b.applyImpulse(a, true);
+  }
   constructor(
     private fx: Workshop,
-    b: Blockout,
+    private b: Blockout,
   ) {
     this.world.timestep = step;
     const n = 32,
@@ -51,14 +94,28 @@ export class Dynamics {
           .setFriction(0.68),
         body,
       );
-      (dyn ? this.boxes : this.moving).push({ id, m, body, old: new T.Vector3(), broken: false, high: false });
+      (dyn ? this.boxes : this.moving).push({
+        id,
+        m,
+        body,
+        old: new T.Vector3(),
+        broken: false,
+        high: false,
+        wet: false,
+        burn: 0,
+        check: id % 12,
+        ember: 0,
+        tint: (m as T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>).material?.color.clone(),
+      });
     }
   }
   dispose() {
     this.world.free();
-    for (const { m, id } of this.boxes) {
+    for (const x of this.boxes) {
+      const { m, id } = x;
       const s = this.fx.list[id];
       if (!s || this.fx.fixtures.get(id) !== m) continue;
+      this.char(x, 0);
       m.visible = true;
       m.position.set(s.x, s.y, s.z).multiplyScalar(0.001);
       m.rotation.set(0, (s.yaw * Math.PI) / 180, 0);
@@ -66,10 +123,61 @@ export class Dynamics {
   }
   private break(x: Box) {
     if (x.broken) return;
+    this.char(x, 0);
+    this.release(x.id);
     x.broken = true;
     x.m.visible = false;
     x.body.setEnabled(false);
     this.fx.hit(x.m.position, up, "Timber");
+  }
+  private char(x: Box, seconds: number) {
+    if (!x.burn && !seconds) return;
+    x.burn = seconds;
+    x.m.userData.burning = seconds > 0;
+    if (x.tint) {
+      const mat = (x.m as T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>).material;
+      mat.color.copy(x.tint).multiplyScalar(1 - 0.85 * Math.min(1, seconds / (this.fx.list[x.id].burn || 12)));
+      mat.emissive.setHex(seconds > 0 ? 0x671b04 : 0);
+    }
+  }
+  private environment(x: Box) {
+    const p = x.m.position,
+      s = this.fx.list[x.id],
+      body = x.body;
+    const level = (this.b.water?.waterLevel(Math.round(p.x * 1000), Math.round(p.z * 1000)) ?? -Infinity) / 1000;
+    const wet = T.MathUtils.clamp((level - p.y) / x.m.scale.y + 0.5, 0, 1);
+    if (wet > 0) {
+      if (!x.wet && x.old.y < -0.8) this.fx.hit(new T.Vector3(p.x, level, p.z), up, "Water");
+      const v = body.linvel(),
+        k = step * body.mass() * wet;
+      body.applyImpulse(
+        { x: -2 * k * v.x, y: k * (9.81 * (s.buoyancy ?? 165) * 0.01 - 5 * v.y), z: -2 * k * v.z },
+        true,
+      );
+    }
+    x.wet = wet > 0;
+    const duration = s.burn ?? 12;
+    if (!duration || wet > 0.26) {
+      this.char(x, 0);
+      return;
+    }
+    if (!x.burn) {
+      if (++x.check < 12) return;
+      x.check = 0;
+      if (!this.fx.heatAt?.(p, 0.5 * Math.min(2, Math.max(x.m.scale.x, x.m.scale.y, x.m.scale.z)))) return;
+    }
+    this.char(x, x.burn + step);
+    if (x.burn >= duration) this.break(x);
+  }
+  visuals(dt: number) {
+    for (const x of this.boxes)
+      if (x.burn) {
+        x.ember += Math.min(dt, 0.1);
+        if (x.ember >= 0.05) {
+          x.ember %= 0.05;
+          this.fx.burning(x.m);
+        }
+      }
   }
   impulse(id: number, dir: T.Vector3) {
     const x = this.boxes.find((x) => x.id === id);
@@ -86,7 +194,7 @@ export class Dynamics {
     this.last.copy(p);
     if (this.pushWait > 0 || r < 0.0001 || r > 0.65) return;
     for (const { m, broken, id } of this.boxes) {
-      if (broken) continue;
+      if (broken || this.held.has(id)) continue;
       const a = m.position.x - p.x,
         b = m.position.z - p.z,
         h = p.y - m.position.y;
@@ -109,6 +217,8 @@ export class Dynamics {
       for (const x of this.moving) x.body.setNextKinematicTranslation(x.m.position);
       for (const x of this.boxes) {
         if (x.broken) continue;
+        this.environment(x);
+        if (x.broken) continue;
         const s = this.fx.list[x.id],
           on = !!s.channel && active(s.channel);
         if (on && !x.high)
@@ -117,6 +227,8 @@ export class Dynamics {
             new T.Vector3(0, 0.55, -0.84).applyAxisAngle(up, (s.yaw * Math.PI) / 180).multiplyScalar(s.kick ?? 6),
           );
         x.high = on;
+        const target = this.held.get(x.id);
+        if (target && !x.broken) this.spring(x, target);
         x.old.copy(x.body.linvel());
       }
       this.world.step();
@@ -139,7 +251,9 @@ export class Dynamics {
     return this.boxes.map((x) =>
       x.broken
         ? []
-        : [...x.m.position.toArray(), ...x.m.quaternion.toArray(), ...x.old.toArray()].map((v) => Math.round(v * 1000)),
+        : [...x.m.position.toArray(), ...x.m.quaternion.toArray(), ...x.old.toArray(), ...(x.burn ? [x.burn] : [])].map(
+            (v) => Math.round(v * 1000),
+          ),
     );
   }
   restore(frame: number[][], alpha: number) {
@@ -151,6 +265,7 @@ export class Dynamics {
         x.broken = false;
         x.m.visible = true;
       }
+      this.char(x, (v[10] ?? 0) * 0.001);
       const p = new T.Vector3().fromArray(v).multiplyScalar(0.001);
       x.m.position.lerp(p, x.m.position.distanceToSquared(p) > 9 ? 1 : alpha);
       x.m.quaternion.slerp(new T.Quaternion().fromArray(v, 3).normalize(), alpha);

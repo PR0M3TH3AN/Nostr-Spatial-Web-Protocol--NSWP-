@@ -111,6 +111,9 @@ it("relays bounded motion, accepts a peer push once and transfers simulation on 
     };
     const sim = {
       walk: vi.fn(),
+      visuals: vi.fn(),
+      carry: vi.fn(() => true),
+      release: vi.fn(),
       advance: vi.fn(),
       restore: vi.fn(),
       impulse: vi.fn(),
@@ -126,6 +129,8 @@ it("relays bounded motion, accepts a peer push once and transfers simulation on 
   b.peer.receive("a", a.last());
   a.peer.receive("b", b.last());
   b.step();
+  b.peer.toggle(0);
+  b.peer.aim(new T.Vector3(0, 5, 0), new T.Vector3(0, 5, -1));
   b.peer.shot(0, new T.Vector3(2, 0, 0));
   for (let i = 0; i < 21; i++) {
     a.step();
@@ -140,6 +145,13 @@ it("relays bounded motion, accepts a peer push once and transfers simulation on 
   a.peer.receive("b", b.last());
   a.peer.receive("b", b.last());
   expect(a.sim.impulse).toHaveBeenCalledOnce();
+  a.step();
+  expect(a.sim.carry).toHaveBeenCalledWith(0, new T.Vector3(0, 5, -1));
+  expect(validPacket({ ...a.last(), grip: [0, 100, 500, 41000] }, 1)).toBe(false);
+  expect(validPacket({ ...a.last(), frames: [[[0, 0, 0, 0, 0, 0, 1000, 0, 0, 0, 60001]]] }, 1)).toBe(false);
+  a.peer.receive("b", null);
+  a.step();
+  expect(a.sim.release).toHaveBeenCalledWith(0);
   b.sim.advance.mockClear();
   b.peer.receive("a", null);
   b.step();
@@ -165,4 +177,68 @@ it("bakes contact density in a corner and removes it on structural edits", () =>
   expect(readEffects({ shade }).shade).toEqual(shade);
   for (const change of [{ contact: 101 }, { fire: 201 }])
     expect(() => readEffects({ shade: { ...shade, ...change } })).toThrow();
+});
+
+it("floats, extinguishes and burns portable wood, with optional fireproof weights", async () => {
+  await ready;
+  const base = { ...site("Crate"), burn: 2, buoyancy: 165, pickup: 1, y: 5000 };
+  for (const props of [{ pickup: 2 }, { burn: 61 }, { buoyancy: -1 }])
+    expect(() => sites([{ ...base, ...props }])).toThrow();
+  const list = sites([base, { ...base, x: 2000, burn: 0, pickup: 0, buoyancy: 0 }])!;
+  const fixtures = new Map(
+    list.map((s, i) => {
+      const m = new T.Object3D();
+      m.position.set(s.x / 1000, 5, 0);
+      m.scale.setScalar(0.7);
+      return [i, m] as const;
+    }),
+  );
+  let level = -32768,
+    blocked = false;
+  const burning = vi.fn(),
+    hit = vi.fn();
+  const sim = new Dynamics(
+    { list, fixtures, hit, burning, heatAt: () => true } as unknown as Workshop,
+    {
+      fixedShapes() {},
+      soil: () => 4000,
+      obstructed: () => blocked,
+      water: { waterLevel: () => level },
+    } as unknown as Blockout,
+  );
+  const run = (n: number) => {
+    for (let i = 0; i < n; i++) {
+      sim.advance(1 / 60, () => false);
+      sim.visuals(1 / 60);
+    }
+  };
+  run(40);
+  const frame = sim.capture();
+  expect(burning).toHaveBeenCalled();
+  expect(frame[0][10]).toBeGreaterThan(0);
+  expect(frame[1]).toHaveLength(10);
+  level = 5800;
+  run(480);
+  // Fixed-step impulses settle within 1.5 cm of the hydrostatic waterline.
+  expect(Math.abs(sim.capture()[0][1] - (5800 + 350 - 700 / 1.65))).toBeLessThan(15);
+  expect(sim.capture()[1][1]).toBeCloseTo(4350, -1);
+  expect(sim.capture()[0]).toHaveLength(10);
+  expect(sim.carry(1, new T.Vector3(2, 5, 0))).toBe(false);
+  expect(sim.carry(0, new T.Vector3(8, 6, 0))).toBe(false);
+  blocked = true;
+  expect(sim.carry(0, new T.Vector3(0, 6, 0))).toBe(false);
+  blocked = false;
+  expect(sim.carry(0, new T.Vector3(0, 7, 0))).toBe(true);
+  run(90);
+  expect(sim.capture()[0][1]).toBeGreaterThan(6850);
+  sim.release(0);
+  sim.restore(frame, 1);
+  expect(sim.capture()[0][10]).toEqual(frame[0][10]);
+  level = -32768;
+  run(145);
+  expect(sim.capture()[0]).toEqual([]);
+  expect(sim.capture()[1]).toHaveLength(10);
+  sim.dispose();
+  expect(fixtures.get(0)?.visible).toBe(true);
+  expect(fixtures.get(0)?.userData.burning).toBe(false);
 });

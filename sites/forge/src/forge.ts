@@ -131,13 +131,14 @@ export class Forge {
   updateEffects(dt:number){
     this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview);
     this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal);
-    this.mechanics.tick(dt,this.localEye,this.playing?this.root:null,this.fxSignal,this.published);
-    this.fx.lines();
     const pressed = this.usingPrimary;
     const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
-    const ray = this.inXR && this.playing && this.blockout.state.inputs?.vr === "A" && this.rightHand >= 0
+    const ray = this.inXR && this.playing && this.rightHand >= 0
       ? this.renderer!.xr.getController(this.rightHand) : undefined;
-    this.displays.update(this.localEye,blocked || this.inXR ? null : this.camera,!blocked && ray?.visible ? ray : undefined);
+    this.displays.update(this.localEye,blocked || this.inXR ? null : this.camera,!blocked && ray?.visible ? ray : undefined,
+      this.inXR && !!this.hands[this.rightHand]?.gamepad?.buttons[1]?.pressed);
+    this.mechanics.tick(dt,this.localEye,this.playing?this.root:null,this.fxSignal,this.published);
+    this.fx.lines();
     if (pressed && !this.primaryDown && ray?.visible && !blocked && !this.hands[this.rightHand]?.gamepad?.buttons[0]?.pressed)
       this.displays.activate();
     this.primaryDown = pressed;
@@ -404,7 +405,7 @@ export class Forge {
     this.blockout = new Blockout(kit.scene, this.group, this.material);
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio);
     this.mechanics=new Mechanics(kit,this.fx,this.blockout);
-    this.displays=new Displays(this.group,kit,this.blockout);
+    this.displays=new Displays(this.group,kit,this.blockout,this.mechanics);
     if(typeof window!=="undefined")window.addEventListener("keydown",e=>{
       if(!this.playing||this.switching||this.inXR||kit.editorCovered?.()||e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||
         !desktopUse(this.blockout.state.inputs,e.code)||e.composedPath().some(el=>el instanceof HTMLElement&&(el.isContentEditable||el.matches("input,textarea,select,[role=textbox]"))))return;

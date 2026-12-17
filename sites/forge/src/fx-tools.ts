@@ -403,6 +403,33 @@ export function effectTools(
     (color) => edit({ color }),
     wire,
   );
+  row(
+    "pickup",
+    "Allow pickup",
+    () => edit({ pickup: cur().pickup === 0 ? 1 : 0 }),
+    crate,
+    () => cur().pickup !== 0,
+  );
+  slider(
+    "float",
+    "Buoyancy · 100 neutral",
+    () => cur().buoyancy ?? 165,
+    (v) => edit({ buoyancy: v }),
+    0,
+    300,
+    "%",
+    crate,
+  );
+  slider(
+    "burn",
+    "Burn time · 0 fireproof",
+    () => cur().burn ?? 12,
+    (v) => edit({ burn: v }),
+    0,
+    60,
+    " s",
+    crate,
+  );
   slider(
     "mass",
     "Mass",

@@ -265,7 +265,7 @@ void startWorld({
     // A trial's: the terrain's digest, and where a point of the terrain (the recipe's frame, m) is on the screen.
     Object.assign(window, {
       __forge: {
-        effects:()=> forge?{voices:forge.fx.sound.voices,stains:forge.stickers.stains,physics:forge.mechanics.running,boxes:[...forge.fx.fixtures.entries()].filter(([id])=>forge!.fx.list[id].kind==="Crate").map(([,m])=>m.visible?m.position.toArray():null),quenched:forge.fx.extinguished,faces:forge.fx.probe.faces,bakes:forge.fx.probe.completed,status:forge.fx.probe.status,particles:forge.fx.batch.count,shadow:forge.blockout.atmosphere.localShadow,sites:forge.fx.list.length}:null,
+        effects:()=> forge?{voices:forge.fx.sound.voices,stains:forge.stickers.stains,physics:forge.mechanics.running,held:forge.mechanics.held,burning:[...forge.fx.fixtures.values()].filter(m=>m.userData.burning).length,boxes:[...forge.fx.fixtures.entries()].filter(([id])=>forge!.fx.list[id].kind==="Crate").map(([,m])=>m.visible?m.position.toArray():null),quenched:forge.fx.extinguished,faces:forge.fx.probe.faces,bakes:forge.fx.probe.completed,status:forge.fx.probe.status,particles:forge.fx.batch.count,shadow:forge.blockout.atmosphere.localShadow,sites:forge.fx.list.length}:null,
         wind: () => forge ? { ...forge.blockout.wind.target, force:forge.blockout.wind.sample(0,0),
           visual:forge.blockout.wind.vector.value.z, clock:forge.blockout.wind.clock.value } : null,
         performance: () => {

@@ -1,3 +1,4 @@
+import { crateTile } from "./timber.js";
 import { LineRig } from "./rigging.js";
 import { MachineSound } from "./machine-sound.js";
 import { Motion } from "./timeline.js";
@@ -70,6 +71,7 @@ export class Workshop {
     point: T.Vector3;
     elapsed: number;
     active: boolean;
+    hot?: boolean;
     rate: number;
     core: T.Vector3;
     cells?: ReturnType<typeof spread>;
@@ -287,7 +289,8 @@ export class Workshop {
         this.fixtures.set(id, mesh);
         if (s.kind === "Crate") {
           mesh.userData.crate = id;
-          mesh.material.color.setHex(s.fracture ? 0xa95c35 : 0xa48654);
+          mesh.material.map = crateTile();
+          mesh.material.color.setHex(s.fracture ? 0xe7854a : 0xecc586);
           const edges = new T.LineSegments(
             new T.EdgesGeometry(mesh.geometry),
             new T.LineBasicMaterial({ color: 0x422914 }),
@@ -448,6 +451,31 @@ export class Workshop {
     plane.position.y += 1.02;
     this.root.add(plane);
   }
+  // Use the authored fire front, independent of the viewer's particle budget.
+  heatAt(p: T.Vector3, radius: number) {
+    if (this.paused || (this.allowed && !this.allowed(p))) return false;
+    const near = (a: T.Vector3) => a.distanceToSquared(p) < (radius + 0.32) ** 2 && !this.b.obstructed(a, p);
+    for (const e of this.emitters) {
+      if (!e.hot) continue;
+      if (!e.cells) {
+        if (near(e.point)) return true;
+        continue;
+      }
+      for (let i = 0; i < e.front; i++) if (near(e.cells[i].point)) return true;
+    }
+    return false;
+  }
+  private coal = new T.Vector3();
+  burning(m: T.Object3D) {
+    const p = this.coal.copy(m.position);
+    p.y += m.scale.y * 0.43;
+    if (this.paused || (this.allowed && !this.allowed(p))) return;
+    const seed = ++this.seq;
+    p.x += Math.sin(seed * 2.4) * m.scale.x * 0.36;
+    p.z += Math.cos(seed * 2.4) * m.scale.z * 0.36;
+    this.batch.emit(this.kit, "Fire", p, up, 2, seed, m.position);
+    if (seed % 5 === 0) this.batch.emit(this.kit, "Smoke", p, up, 1, seed);
+  }
   tick(
     dt: number,
     renderer: T.WebGLRenderer | null,
@@ -509,6 +537,14 @@ export class Workshop {
         this.spin.set(i, u);
         mesh.rotation.z = (u * s.spin * Math.PI) / 180;
       }
+      if (playing && !overview && mesh?.userData.burning) {
+        this.sound.listen(
+          64 + i,
+          this.kit.recipes?.Fire?.sound ?? "Fire",
+          0.32 * Math.max(0, 1 - eye.distanceTo(mesh.position) / 10),
+          true,
+        );
+      } else if (s.kind === "Crate") this.sound.reset(64 + i);
       if (on && s.cue && !overview) {
         const d = mesh
           ? eye.distanceTo(mesh.position)
@@ -546,6 +582,7 @@ export class Workshop {
         (!this.solo || this.selected === e.id) &&
         (!s.channel || signal(s.channel)) &&
         (s.mode !== "Triggered" || !!s.channel);
+      e.hot = on && s.burst === "Fire" && (s.kind === "Paint" || s.mode === "Loop");
       if (on && dist < 900) {
         const loop = s.mode === "Loop" || s.kind === "Paint";
         const style = this.kit.recipes?.[s.burst] ?? fallbacks[s.burst];

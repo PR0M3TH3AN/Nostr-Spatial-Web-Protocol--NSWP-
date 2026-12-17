@@ -6,6 +6,7 @@ import { button, defaults, type Sign } from "./signs.js";
 import type { Blockout } from "./blockout.js";
 import { catalog, visit } from "./doors.js";
 
+import type { Mechanics } from "./mechanics.js";
 import type { Workshop } from "./fx.js";
 const pad = (s: Sign) => (button(s) && s.switch !== "Panel" ? (s.switch === "Left" ? -1 : 1) : 0);
 const rad = Math.PI / 180;
@@ -96,6 +97,7 @@ export class Displays {
     private group: T.Group,
     private kit: WorldKit,
     private b: Blockout,
+    private carrying?:Mechanics,
   ) {
     this.signals.onSignal((s) => {
       if (!this.playing) return;
@@ -168,7 +170,7 @@ export class Displays {
     this.machines.clear();
     for (const [i, m] of fx.fixtures) {
       const s = fx.list[i];
-      if (!s.channel || (s.kind !== "Gate" && s.kind !== "Valve")) continue;
+      if (s.kind==="Crate" ? s.pickup===0 : !s.channel || (s.kind !== "Gate" && s.kind !== "Valve")) continue;
       // The hub, spokes and the gaps between them form a single target.
       let target = m;
       if (s.kind === "Valve") {
@@ -186,6 +188,7 @@ export class Displays {
   private title(t: T.Object3D) {
     const m = this.machines.get(t);
     if (m) {
+      if(m.kind==="Crate")return (this.carrying?.held===t.userData.crate?"Drop":"Pick up")+(t.userData.burning?" burning crate":" crate");
       if (m.kind === "Gate") return this.signals.active(m.channel) ? "Close gate" : "Open gate";
       const panel = this.list.find((p) => p.channel === m.channel && button(p));
       return "Turn valve" + (panel ? " · " + ((this.signals.active(m.channel) && panel.next) || panel.text) : "");
@@ -194,7 +197,10 @@ export class Displays {
     return (this.signals.active(p.channel) && p.next) || p.text;
   }
   private use(t: T.Object3D) {
-    if (!this.playing || !this.all.includes(t) || !this.reachable(t)) return;
+    if(!this.playing)return;
+    if(this.carrying?.held!==undefined){this.carrying.drop();return;}
+    if (!this.all.includes(t) || !this.reachable(t)) return;
+    if(t.userData.crate!==undefined){this.carrying?.toggle(t.userData.crate);return;}
     const m = this.machines.get(t);
     if (m) this.signals.send(m.channel, !this.signals.active(m.channel), m.kind);
     else {
@@ -207,6 +213,7 @@ export class Displays {
     }
   }
   private reachable(t: T.Object3D) {
+    if(t.userData.crate!==undefined && !t.visible)return false;
     t.getWorldPosition(this.point);
     this.group.worldToLocal(this.point);
     this.delta.subVectors(this.point, this.eye);
@@ -215,7 +222,9 @@ export class Displays {
       return false;
     return !this.b.obstructed(this.eye, this.point);
   }
-  update(eye: T.Vector3, camera: T.Camera | null, ray?: T.Object3D) {
+  private squeezing=false;
+  private gripHold=false;
+  update(eye: T.Vector3, camera: T.Camera | null, ray?: T.Object3D, squeeze=false) {
     this.eye.copy(eye);
     const previous = this.focus;
     this.focus = undefined;
@@ -226,6 +235,10 @@ export class Displays {
       } else camera!.getWorldDirection(this.forward);
       let score = ray ? .97 : .78;
       for (const t of this.all) {
+        if(this.carrying?.held!==undefined){
+          if(t.userData.crate===this.carrying.held)this.focus=t;
+          continue;
+        }
         if (!this.reachable(t)) continue;
         if (ray) this.delta.subVectors(this.point,this.rayOrigin);
         const dot = this.delta.normalize().dot(this.forward);
@@ -235,6 +248,14 @@ export class Displays {
         }
       }
     }
+    else this.carrying?.drop();
+    if(squeeze && !this.squeezing && ray && this.focus?.userData.crate!==undefined && this.carrying?.held===undefined){
+      this.use(this.focus);
+      this.gripHold=true;
+    }
+    if(!squeeze && this.gripHold){this.carrying?.drop();this.gripHold=false;}
+    this.squeezing=squeeze;
+    if(this.carrying?.held!==undefined)this.carrying.aim(eye,ray?this.rayOrigin:eye,this.forward,!!ray);
     if (previous !== this.focus && this.caps) {
       for (const t of this.targets) {
         if ((t === previous || t === this.focus) && t.userData.cap !== undefined) this.tintCap(t);
@@ -286,7 +307,7 @@ export class Displays {
     const means = (this.means = this.kit.controls.means(
       this.all.map((t) => ({
         meaning: "use",
-        says: this.machines.has(t)
+        says: t.userData.crate!==undefined?"Pick up or drop crate":this.machines.has(t)
           ? this.machines.get(t)?.kind === "Valve"
             ? "Turn valve"
             : "Use gate"
