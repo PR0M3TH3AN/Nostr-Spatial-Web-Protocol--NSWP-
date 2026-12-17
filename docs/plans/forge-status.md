@@ -8,7 +8,8 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 
 - [x] Visible switch caps, current status and next verb, clickable gates and valves, signal links, reachable Use prompt and shared World Settings / HUD bindings for USER_ACTION.
 - [x] Override Use bindings on one device, show controller cues on reachable targets, distinguish a player blockage from a jammed crate and record lock or missing-track refusals in the local playtest log.
-- [ ] Author more named actions, hold and release, detect remap conflicts across actions and trace other receiver failures.
+- [x] Name two extra panel actions, map desktop and VR controls, preview touch prompts in HUD, reject binding conflicts and share temporary machine holds independently of steady switches. Try **PRIME PUMP** at dusk.
+- [ ] Trace other receiver failures. Check co-op button latency and left-hand Y while pointing right on a physical Quest.
 - [x] Paint fire with spread, masks, wind and extinguishing. Share particle recipes with sound and stains. Model the updraft with smaller curling tongues, embers and heat shimmer in the existing 256-particle pool.
 - [x] Route local item hits into fixture reactions, crate impulses and optional circuit toggles. Test the signed dart blaster in Pump House.
 - [x] Ground painted fire on terrain, brush floors, traced architecture and fixed Studio models. Stop at walls and water. Share one light across simultaneous fires and burning crates. Offer optional Health damage and test overlap, contact and quenching.

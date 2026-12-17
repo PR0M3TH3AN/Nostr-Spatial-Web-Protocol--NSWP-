@@ -13,6 +13,7 @@ type Packet = {
   spin?: Frame;
   pose?: ReturnType<Workshop["machinePose"]>;
   bits?: number;
+  heldButtons?: number;
   change?: number;
   recipient?: string;
   root: string;
@@ -31,6 +32,7 @@ export function validPacket(v: any, count: number): v is Packet {
   return (
     !!v &&
     (v.joined === undefined || (int(v.joined, 1e10) && v.joined >= 0)) &&
+    (v.heldButtons === undefined || (int(v.heldButtons, 65535) && v.heldButtons >= 0)) &&
     (v.bits === undefined || (int(v.bits, 65535) && v.bits >= 0)) &&
     (v.change === undefined || (int(v.change, 65535) && v.change >= 0 && v.bits !== undefined)) &&
     (v.recipient === undefined || (typeof v.recipient === "string" && /^[a-f0-9]{24}$/.test(v.recipient))) &&
@@ -151,7 +153,7 @@ export class PhysicsRoom {
   }
   private levels() {
     let bits = 0;
-    if (this.signals) for (let ch = 1; ch <= 16; ch++) if (this.signals.active(ch)) bits |= 1 << (ch - 1);
+    if (this.signals) for (let ch = 1; ch <= 16; ch++) if (this.signals.steady(ch)) bits |= 1 << (ch - 1);
     return bits & this.mask;
   }
   private adopt(packet: Packet, eye: T.Vector3) {
@@ -267,8 +269,8 @@ export class PhysicsRoom {
       include(s.track?.signal);
       s.track?.keys?.forEach((k) => include(k.signal));
     }
-    this.stop = signals?.onSignal((s) => {
-      if (this.following && s.source !== "timeline") this.dirty |= (1 << (s.channel - 1)) & this.mask;
+    this.stop = signals?.onSwitch((channel, source) => {
+      if (this.following && source !== "timeline") this.dirty |= (1 << (channel - 1)) & this.mask;
     });
   }
   receive(who: string, data: unknown) {
@@ -308,6 +310,7 @@ export class PhysicsRoom {
   }
   dispose() {
     if (this.room && this.room === this.kit.jukeboxChannel()) this.kit.say(topic, null);
+    this.signals?.remoteHolds(0);
     this.stop?.();
     this.sim?.dispose();
   }
@@ -361,6 +364,11 @@ export class PhysicsRoom {
       this.adopt(this.incoming, eye);
       this.incoming = undefined;
     }
+    if (this.signals?.holdMask) {
+      let held = 0;
+      if (room) for (const p of this.peers.values()) held |= p.packet.heldButtons ?? 0;
+      this.signals.remoteHolds(held & this.mask);
+    }
     this.holders(local);
     this.sim?.walk(dt, eye, this.push);
     if (local) this.sim?.advance(dt, active);
@@ -386,6 +394,7 @@ export class PhysicsRoom {
       const packet: Packet = {
         joined: this.joined,
         bits: this.levels(),
+        ...(this.signals?.localHold ? { heldButtons: this.signals.localHold & this.mask } : {}),
         ...(local
           ? { pose: this.fx?.machinePose(), spin: this.sim?.spin?.() }
           : { recipient: this.peers.get(this.host)?.packet.epoch, change: this.dirty }),

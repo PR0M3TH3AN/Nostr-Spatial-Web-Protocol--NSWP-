@@ -4,6 +4,7 @@ Open [daylight](https://forge.bitblocks.network/?recipe=/pump-house.json) or [du
 
 Select **Explore** or press **F2** to play. In the editor a press edits the world. In Explore, face a control within two metres and press **E** or **F**, click or tap it, or point and press **A** or squeeze the controller trigger. In Pump House, **X** jumps. On a phone tap **Use** when the target comes into reach. The whole panel is a generous target. The large text describes the next action. The smaller line shows the current signal state.
 
+* At dusk, stand in front of **PRIME PUMP**, immediately right of the gate panel. Hold **H**, point with your right controller and hold **B**, or hold the **Prime** prompt on a phone. The button and prompt change while held. Let go or look away to stop. The indoor pump switch can also keep the same pump running.
 * Try the brass wheel, the door itself or **OPEN GATE**. Wait for the gate to clear. Both panels and the wheel use signal 1. An inside control also operates the gate.
 * At the back, turn the left wheel for **VENT** (2). The gust crosses the fire, leaving ash behind. **RESET FAN** returns the gust. The right wheel starts the pump with steam and a water loop (3). **IGNITE** (4) on the right wall sparks a separate flame.
 * Outside, try the lift on the left (5) and the stack of boxes on the right. Returning to Edit resets the simulation without changing the recipe.
@@ -24,6 +25,15 @@ Under **Rigging**, set **Item push** from 0 to 8 for a crate. The default is 6. 
 ## Bind Use once
 
 **World Settings → Use controls** maps USER_ACTION to E, F or both, the controller trigger or A plus trigger, and the touch prompt. **HUD → Use controls** (on the wrist, **Use prompt**) edits the same touch label and positions the prompt left, center or right. Test with Explore. Aim at a reachable button, valve or gate. Toggle a signal to change the action text. Volumes still react automatically when entered.
+
+**Add action 1** and **Add action 2** in World Settings give panels their own bindings.
+
+1. Give an action a short name, such as Prime. This also labels the phone button. Pick an unused keyboard key (E, F, H, J or K) and VR face button (B or Y). For Y, point with the right hand and press with the left. Free E or F from Use before assigning it elsewhere. The editor rejects duplicate names or buttons.
+2. Open **Signs**, make a push button, select **Input** and choose the new action. Match its signal to the receiver. For a toggle, select **Press to toggle** to change it to **While held**. Leave ordinary switches as toggles. Travel buttons always use the standard action.
+3. Check the HUD overview and try the panel in Explore. Desktop and mobile can also press the panel itself. A hold needs a continuous press while the target is in reach and in focus. The VR trigger can still tap ordinary buttons. Use the named face button to hold a named control.
+4. Rename an action to update its prompts without rewiring the buttons. Reassign linked signs before removing an action. A conflicting personal Use key temporarily falls back to the world's choice.
+
+In a shared simulation, holds on machine signals overlap. The last player to release stops a temporary action unless a steady switch is still on. The room samples held channels once per second. A short press may be local only. A disconnected peer's stale contribution expires after four seconds of simulation. Remote updates never replay local sounds, travel or rewards.
 
 **My controls** applies only to this browser. Find it under World Settings in the editor or Travel in a published world. Choose a keyboard binding, a VR binding, touch wording or prompt position. Select a custom choice again to release just that override. **Use world defaults** clears all four. Device choices persist locally when browser storage is available. They never change a saved world, a shared HUD or another player's controls.
 

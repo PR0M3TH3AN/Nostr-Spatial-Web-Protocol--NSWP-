@@ -1,4 +1,4 @@
-import { choices, defaults, USER_ACTION, type Inputs } from "./input-map.js";
+import { actionKeys, faceKeys, slots, readInputs, choices, defaults, USER_ACTION, type Inputs, type ActionBinding } from "./input-map.js";
 import type { Forge } from "./forge.js";
 import type { UiAction } from "nswp-sdk/ui";
 
@@ -10,7 +10,15 @@ export function inputRows(f: Forge, hud: boolean, hidden: () => boolean): UiActi
   const section = hud ? "forge" : "world-settings";
   const rows: UiAction[] = [];
   const labels = { desktop: "Desktop", vr: "VR", touch: "Touch", placement: "Prompt" };
-  const groups: (keyof Inputs)[] = hud ? ["touch", "placement"] : ["desktop", "vr", "touch"];
+  const save = async (inputs: Inputs) => {
+    const { inputs: _, ...world } = state();
+    try {
+      await f.change(Object.keys(inputs).length ? { ...world, inputs: readInputs(inputs) } : world);
+    } catch (e) {
+      f.refuse((e as Error).message);
+    }
+  };
+  const groups: (keyof typeof choices)[] = hud ? ["touch", "placement"] : ["desktop", "vr", "touch"];
   for (const key of groups) {
     for (const option of choices[key]) {
       rows.push({
@@ -22,11 +30,67 @@ export function inputRows(f: Forge, hud: boolean, hidden: () => boolean): UiActi
         async act() {
           const next = { ...state(), inputs: { ...state().inputs, [key]: option } };
           if (option === defaults[key]) delete next.inputs[key];
-          const { inputs, ...world } = next;
-          await f.change(Object.keys(inputs).length ? next : world);
+          await save(next.inputs);
         },
       });
     }
+  }
+  for (const slot of slots) {
+    const id = prefix + slot + "-";
+    const current = () => state().inputs?.[slot];
+    const other = () => state().inputs?.[slot === "aux" ? "alt" : "aux"];
+    const present = () => hidden() || !current();
+    const put = (binding: ActionBinding) => save({ ...state().inputs, [slot]: binding });
+    if (hud) {
+      rows.push({
+        id: id + "label", section, kind: "line", hidden: present,
+        label: () => "Touch · " + current()?.name + " · " + current()?.desktop + " / " + current()?.vr,
+        act() {},
+      });
+      continue;
+    }
+    let expanded = false;
+    const details = () => hidden() || !expanded;
+    rows.push({
+      id: id + "edit", section, hidden, on: () => expanded,
+      label: () => {
+        const a = current();
+        return a ? a.name + " · " + a.desktop + " / " + a.vr : "Add action " + (slot === "aux" ? "1" : "2");
+      },
+      act() { expanded = !expanded; f.refreshActions(); },
+    }, {
+      id: id + "name", section, hidden: details, kind: "field",
+      label: () => current() ? "Rename · " + current()?.name : "Name and touch label",
+      act(value) {
+        if (!value?.trim()) return;
+        const base = current() ?? {
+          desktop: other()?.desktop === "H" ? "J" : "H",
+          vr: other()?.vr === "B" ? "Y" : "B",
+        };
+        return put({ ...base, name: value.trim() });
+      },
+    });
+    for (const key of ["desktop", "vr"] as const) {
+      for (const value of key === "desktop" ? actionKeys : faceKeys)
+        rows.push({
+          id: id + key + "-" + value.toLowerCase(), section,
+          hidden: () => details() || !current(),
+          label: (key === "desktop" ? "Desktop · " : "VR · ") + value,
+          on: () => current()?.[key] === value,
+          act: () => put({ ...current()!, [key]: value }),
+        });
+    }
+    rows.push({
+      id: id + "remove", section, tone: "warn", hidden: () => details() || !current(),
+      label: () => "Remove " + current()?.name,
+      act() {
+        if (state().signs?.some(p => p.input === slot) || f.displays.draft.input === slot)
+          return f.refuse("Change the linked button input before removing this action.");
+        const inputs = { ...state().inputs };
+        delete inputs[slot];
+        return save(inputs);
+      },
+    });
   }
   rows.unshift({
     id: prefix + "source",
@@ -71,6 +135,10 @@ export function deviceInputRows(f: Forge, visitor: boolean, refresh: () => void)
           const next = { ...device.overrides };
           if (next[key] === value) delete next[key];
           else Object.assign(next, { [key]: value });
+          if (next.desktop && slots.some(slot => {
+            const a = f.blockout.state.inputs?.[slot];
+            return a && next.desktop!.split(" / ").includes(a.desktop);
+          })) return f.refuse("That key is already used by another action.");
           device.set(next);
           refresh();
         },

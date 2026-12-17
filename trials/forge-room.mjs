@@ -195,6 +195,20 @@ async function machineryTrial() {
     async () => (await fx(a)).shared?.simulating && (await fx(b)).shared?.simulating === false && (await open(b)),
   );
   check("No replayed button presses", !(await fx(b)).trace.length, (await fx(b)).trace);
+  for (const v of [a,b]) await aim(v,3.02,-1.24,-7);
+  const primed = async v => (await prompt(v)).includes("PRIMING");
+  const idle = async v => (await prompt(v)).includes("PRIME PUMP");
+  await need("Both players see Prime",async()=>await idle(a)&&await idle(b));
+  const before = (await fx(a)).trace.length;
+  await b.page.keyboard.down("h");
+  await need("Guest primes for both",async()=>await primed(a)&&await primed(b));
+  check("Remote hold never replays a press",(await fx(a)).trace.length===before,await fx(a));
+  await a.page.keyboard.down("h");
+  await need("Host holds too",async()=> (await prompt(a)).includes("Release H"));
+  await b.page.keyboard.up("h");
+  await need("Host still holds",async()=> (await prompt(b)).includes("Hold H")&&await primed(a));
+  await a.page.keyboard.up("h");
+  await need("Both released",async()=>await idle(a)&&await idle(b));
   await panel(b, "CLOSE GATE");
   await need("Guest closes both gates", async () => !(await open(a)) && !(await open(b)));
   await aim(b, 4.55, 2.38, -39);

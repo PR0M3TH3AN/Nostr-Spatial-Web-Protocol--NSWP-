@@ -96,7 +96,10 @@ export function pumpHouse(dusk = false) {
     seed: 193,
     terrain: { heightMm: 0 },
     studio: {
-      inputs: { vr: "A" },
+      inputs: {
+        vr: "A",
+        ...(dusk ? { aux: { name: "Prime", desktop: "H", vr: "B" } } : {}),
+      },
       ...(dusk ? { models: turntable() } : {}),
       surface: "natural",
       sun: 252,
@@ -237,6 +240,10 @@ export function pumpHouse(dusk = false) {
         { ...station("aaaaaaaaaaa5", -2425, 4450, -1740, "OPEN GATE", "CLOSE GATE", 1), width: 1040 },
         { ...station("aaaaaaaaaaa7", 3710, 5500, -7000, "IGNITE", "PUT OUT", 4), yaw: 270 },
         { ...station("aaaaaaaaaaa8", -4310, 5520, -3860, "LIFT UP", "LIFT DOWN", 5), yaw: 270 },
+        ...(dusk ? [{
+          ...station("aaaaaaaaaaac", 3020, 5450, -2940, "PRIME PUMP", "PRIMING", 3),
+          width: 1060, input: "aux", hold: true, idleLabel: "HOLD", activeLabel: "RUNNING",
+        }] : []),
         { ...station("aaaaaaaaaaa6", -1610, 5500, -3230, "OPEN GATE", "CLOSE GATE", 1), yaw: 180 },
       ],
     },

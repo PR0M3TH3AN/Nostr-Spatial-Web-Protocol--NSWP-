@@ -645,6 +645,78 @@ async function worldTrials() {
     check("restore exact sculpt after storage spill",(await resume.forge()).root===sculpted?.root && !resume.errors.length,await resume.forge());
     await ctx.close();
   }
+  if(process.argv.includes("--actions")){
+    for(const device of ["desktop","touch","VR"]){
+      const vr=device==="VR",touch=device==="touch";
+      const ctx=await context(vr,touch),h=await open(ctx,"?recipe=/pump-dusk.json"),{page,ev,frames}=h;
+      if(vr){
+        await page.locator("nswp-hud").getByRole("button",{name:"Menu",exact:true}).click();
+        await ev(()=>window.__nswpTest.hud.setOpen(true,"look"));
+        await page.locator("nswp-hud").getByRole("button",{name:/Enter VR/}).first().click({timeout:10000});
+        if(!await h.until(()=>ev(()=>window.__nswpTest.state.xr==="presenting")))throw Error("No XR");
+        await ev(()=>window.__xr.position.set(0,1.6,0));
+      }
+      if(!vr&&!touch){
+        const dock=page.getByLabel("Forge workspace"), prop=page.getByLabel("Forge inspector",{exact:true});
+        await dock.locator('[data-tool="Settings"]').click({timeout:4000});
+        const press=id=>prop.locator('[data-id="fg-access-input-aux-'+id+'"]').click({timeout:4000});
+        await press("edit");
+        await press("desktop-k");
+        check("designer remaps Prime",await h.until(()=>ev(()=>window.__forge.recipe().studio.inputs?.aux?.desktop==="K")));
+        await press("desktop-h");
+        await dock.locator('[data-tool="HUD"]').click({timeout:4000});
+        const hint=prop.getByText("Touch · Prime · H / B",{exact:true});
+        check("HUD reflects Prime binding",await h.until(()=>hint.isVisible(),3500),await prop.locator("main").innerText());
+      }
+      await ev(()=>window.__nswpTest.controls.run("fg-explore"));await frames(14);
+      await ev(vr=>{
+        window.__nswpTest.teleport(3.02,-1.24);
+        if(vr){
+          const r=window.__xr.controllers.right;
+          r.position.set(0,1.45,-.23);r.quaternion.set(0,0,0,1);
+        }else window.__nswpTest.face(0,-7);
+      },vr);
+      const hint=()=>ev(vr=>vr?window.__forge.effects().vrPrompt:document.querySelector("#forge-use:not([hidden])")?.textContent,vr);
+      const label=vr?"B":touch?"Prime":"H";
+      const verify=async(on,reason)=>{
+        const name=(on?"Release ":"Hold ")+label,verb=on?"PRIMING":"PRIME PUMP";
+        check(device+" "+reason,await h.until(async()=>{const s=await hint();return s?.startsWith(name)&&s.includes(verb)},4000),await hint());
+      };
+      await verify(false,"shows the named control");
+      const face=(v)=>ev(v=>window.__xr.controllers.right.updateButtonValue("b-button",v),v);
+      if(vr)await face(1);
+      else if(touch){
+        const box=await page.locator("#forge-use").boundingBox();
+        const cdp=await ctx.newCDPSession(page);
+        await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:box.x+box.width/2,y:box.y+box.height/2}]});
+        await verify(true,"holds with a finger");
+        await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+        await cdp.detach();
+      }else{
+        await page.keyboard.press("e");await frames(5);
+        check("default Use cannot press Prime",!(await ev(()=>window.__forge.effects().trace)).length,await hint());
+        await page.keyboard.down("h");
+      }
+      if(!touch){
+        await verify(true,"primes while held");
+        if(vr)await face(0);else await page.keyboard.up("h");
+      }
+      await verify(false,"returns on release");
+      if(!touch&&!vr){
+        await page.keyboard.down("h");await verify(true,"primes again");
+        await ev(()=>window.__nswpTest.face(180,0));await frames(7);
+        await ev(()=>window.__nswpTest.face(0,-7));await verify(false,"looking away releases a held button");
+        await page.keyboard.up("h");
+        const {width,height}=page.viewportSize();
+        await page.mouse.move(width/2,height/2);
+        await page.mouse.down();await verify(true,"holds the physical button");
+        await page.mouse.up();await verify(false,"releasing the physical button does not toggle");
+      }
+      check(device+" actions clean",!h.errors.length,h.errors.slice(0,3));
+      await ctx.close();
+    }
+    return;
+  }
   if(process.argv.includes("--pump")){
     const ctx=await context(),h=await open(ctx,"?recipe=/pump-house.json"),{page,ev,frames,shot}=h;
     const fx=()=>ev(()=>window.__forge.effects());

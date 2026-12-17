@@ -244,6 +244,8 @@ export function layout(input: unknown): Studio {
   const stickers=decals(s.decals);
   const placed=entities(s.entities),panels=signs(s.signs),volumes=zones(s.zones);
   const planting=plants(s.plants), strokes=marks(s.marks);
+  const inputs=s.inputs===undefined?undefined:readInputs(s.inputs);
+  if(panels?.some(p=>p.input&&!inputs?.[p.input]))throw Error("Assign a world action to this button.");
   return {
     ...(s.models===undefined?{}:{models:readAssets(s.models)}),
     ...(placed ? {entities:placed} : {}),
@@ -252,7 +254,7 @@ export function layout(input: unknown): Studio {
     ...(stickers?{decals:stickers}:{}),
     ...(panels?{signs:panels}:{}),
     ...(s.backdrop !== undefined ? { backdrop: scenery(s.backdrop) } : {}),
-    ...(s.inputs !== undefined ? {inputs:readInputs(s.inputs)} : {}),
+    ...(inputs ? {inputs} : {}),
     ...(s.game !== undefined ? {game:decodeGameLayout(s.game)} : {}),
     ...(s.ranger !== undefined ? {ranger:readRanger(s.ranger)} : {}),
     ...(s.dive !== undefined ? {dive:n(s.dive,1,16)} : {}),

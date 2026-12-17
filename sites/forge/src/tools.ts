@@ -5,7 +5,7 @@ import {designs} from "./decal-data.js";
 import {appearance} from "./appearance-tools.js";
 import {landforms} from "./voxel/forms.js";
 import {highland,stones,soils,covers,deposits,type Geology} from "./geology.js";
-import {USER_ACTION} from "./input-map.js";
+import {USER_ACTION,slots} from "./input-map.js";
 import {actions as actionsForSigns,fonts,styles,signs,button as activePanel,switches,type Sign} from "./signs.js";
 import { hudTools } from "./hud-tools.js";
 import { zoneTools } from "./zone-tools.js";
@@ -758,14 +758,23 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   control({id:"fg-sign-switch",label:"Make a push button",hidden:()=>sign().action!=="none",act:()=>update({action:"toggle",switch:"Right"})});
   control({id:"fg-sign-action",icon:"play",label:()=>"Role · "+verbs[sign().action],act:()=>{
     const action=cycle(actionsForSigns,sign().action);
-    return update({action,level:action==="level"?catalog[0].slug:undefined});
+    return update({action,level:action==="level"?catalog[0].slug:undefined,hold:undefined,
+      input:activePanel({...sign(),action})&&action!=="level"?sign().input:undefined});
   }});
   control({id:"fg-sign-level",label:()=>"Level · "+(catalog.find(d=>d.slug===sign().level)?.name??"Unavailable"),hidden:()=>sign().action!=="level",act:()=>update({level:cycle(catalog.map(d=>d.slug),sign().level!)})});
   control({id:"fg-sign-button",label:()=>"Push button · "+(sign().switch??"Right"),hidden:()=>!activePanel(sign()),act:()=>update({switch:cycle(switches,sign().switch??"Right")})});
+  const inputName=()=>b.state.inputs?.[sign().input!]?.name??USER_ACTION;
+  control({id:"fg-sign-input",label:()=>"Input · "+inputName(),hidden:()=>!activePanel(sign())||sign().action==="level",act:()=>{
+    const enabled=slots.filter(k=>b.state.inputs?.[k]);
+    if(!enabled.length)return c.say("Name an action under Settings → Use controls first.");
+    return update({input:cycle([undefined,...enabled],sign().input)});
+  }});
+  control({id:"fg-sign-hold",label:()=>sign().hold?"While held · release to stop":"Press to toggle",on:()=>!!sign().hold,
+    hidden:()=>sign().action!=="toggle",act:()=>update({hold:sign().hold?undefined:true})});
   control({id:"fg-sign-help",kind:"line",hidden:()=>!activePanel(sign()),label:()=>{
     const channel=sign().channel;
     const linked=f.fx.list.filter(p=>p.channel===channel).map(p=>p.kind);
-    return USER_ACTION+" → "+(linked.length?"Signal "+channel+" → "+linked.join(", "):"Match the signal on the device")+" · Explore to test";
+    return inputName()+" → "+(linked.length?"Signal "+channel+" → "+linked.join(", "):"Match the signal on the device")+" · Explore to test";
   },act(){}});
   control({id:"fg-sign-channel",label:()=>"Signal · "+sign().channel,hidden:()=>sign().action==="level",act:()=>update({channel:sign().channel%16+1})});
   control({id:"fg-sign-next",kind:"field",label:()=>"When on · "+(sign().next||"Same text"),act:v=>update({next:v?.trim()??""})});

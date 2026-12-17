@@ -50,7 +50,37 @@ export class Circuits {
       this.zone = undefined;
     }
   }
+  // A hold is a temporary layer over steady machine levels. The room
+  // exchanges each player's current contribution separately, never events.
+  private remote = 0;
+  private held?: Sign;
+  private mask = 0;
+  // Network the persistent switch even if a second player is holding its
+  // channel high. Replaying "on" here could start a sound or open a door.
+  private switches = new Set<(channel: number, source: string) => void>();
+  onSwitch(fn: (channel: number, source: string) => void) {
+    this.switches.add(fn);
+    return () => this.switches.delete(fn);
+  }
+  get holdMask() { return this.mask; }
+  get localHold() { return this.held ? 1 << (this.held.channel - 1) : 0; }
+  steady(channel: number) { return this.channels.has(channel); }
+  remoteHolds(bits: number) {
+    const next = bits & this.mask;
+    if (this.remote === next) return;
+    this.remote = next;
+    this.refresh?.();
+  }
+  release() {
+    const p = this.held;
+    if (!p) return;
+    this.held = undefined;
+    if (!this.active(p.channel)) this.notify(p.channel, false, p.id, "toggle");
+  }
   configure(list: Sign[]) {
+    this.release();
+    this.remote = this.mask = 0;
+    for (const p of list) if (p.hold) this.mask |= 1 << (p.channel - 1);
     this.director = new WorldDirector(
       {
         id: "forge-panels",
@@ -67,7 +97,13 @@ export class Circuits {
         calls: {
           panel: (args) => {
             const p = list.find((p) => p.id === args.id);
-            if (p)
+            if (p?.hold) {
+              if (!this.held) {
+                const already = this.active(p.channel);
+                this.held = p;
+                if (!already) this.notify(p.channel, true, p.id, "toggle");
+              }
+            } else if (p)
               this.send(
                 p.channel,
                 p.action === "start" || (p.action !== "stop" && !this.active(p.channel)),
@@ -83,7 +119,7 @@ export class Circuits {
   readonly trace: (Signal & { reason?: string })[] = [];
   // Refused actions belong in the local playtest log only. They must never
   // notify a listener, change a channel, travel, or become room messages.
-  refused(channel: number, source: string, reason: "LOCKED" | "NO TRACK") {
+  refused(channel: number, source: string, reason: "LOCKED" | "NO TRACK" | "OUT OF REACH" | "NO DESTINATION" | "NO BINDING") {
     if (!Number.isInteger(channel) || channel < 1 || channel > 16) return;
     this.trace.unshift({ channel, on: this.active(channel), source, action: "director", reason });
     if (this.trace.length > 16) this.trace.pop();
@@ -95,7 +131,10 @@ export class Circuits {
     return () => this.listeners.delete(listener);
   }
   active(channel: number) {
-    return this.channels.has(channel);
+    return this.steady(channel) || this.heldHigh(channel);
+  }
+  private heldHigh(channel: number) {
+    return channel >= 1 && channel <= 16 && !!((this.localHold | this.remote) & (1 << (channel - 1)));
   }
   // Room snapshots may update an authored machine level. They must not
   // invoke listeners for press, travel, sound, rewards or quest events.
@@ -104,7 +143,7 @@ export class Circuits {
     let changed = false;
     for (let ch = 1; ch <= 16; ch++) {
       const bit = 1 << (ch - 1);
-      if (!(mask & bit) || this.active(ch) === !!(bits & bit)) continue;
+      if (!(mask & bit) || this.steady(ch) === !!(bits & bit)) continue;
       if (bits & bit) this.channels.add(ch);
       else this.channels.delete(ch);
       changed = true;
@@ -112,6 +151,8 @@ export class Circuits {
     if (changed) this.refresh?.();
   }
   reset() {
+    this.held = undefined;
+    this.remote = 0;
     this.channels.clear();
   }
   press(p: Sign) {
@@ -123,6 +164,10 @@ export class Circuits {
       throw Error("Invalid signal.");
     if (on) this.channels.add(channel);
     else this.channels.delete(channel);
+    for (const listener of this.switches) listener(channel, source);
+    if (!this.heldHigh(channel)) this.notify(channel, on, source, action);
+  }
+  private notify(channel: number, on: boolean, source: string, action: Signal["action"]) {
     this.trace.unshift({ channel, on, source, action });
     if (this.trace.length > 16) this.trace.pop();
     for (const listen of this.listeners) listen({ channel, on, source, action });

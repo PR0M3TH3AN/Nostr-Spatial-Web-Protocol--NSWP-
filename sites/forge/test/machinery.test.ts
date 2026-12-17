@@ -324,6 +324,8 @@ it("shares only machine levels, never external actions, even without a physics e
   const host = { ...last, host: "a", bits: 65535, epoch: "d".repeat(24) };
   for (const bad of [
     { bits: 65536 },
+    { heldButtons: -1 },
+    { heldButtons: 65536 },
     { pose: { ...pose, times: [90001] } },
     { pose: { ...pose, reels: [-1] } },
     { pose: { ...pose, studio: [90001] } },
@@ -391,4 +393,39 @@ it("fits a full workshop and the newest complete frame into one room value", () 
   expect(value.frames.length).toBeLessThan(4);
   expect(value.frames.at(-1)[0][0]).toBe(n);
   expect(JSON.stringify(value).length).toBeLessThanOrEqual(4096);
+});
+
+it("expires stale holds, masks unrelated machines and never records an incoming hold as a switch", () => {
+  const room = { me: () => "a", members: () => [{ pubkey: "b" }] };
+  let last: any;
+  const kit = {
+    jukeboxChannel: () => room,
+    say: (_: string, p: unknown) => { last = p; return true; },
+  } as unknown as WorldKit;
+  const signals = new Circuits();
+  const panel = { ...defaults, id:"aaaabbbbcccc", action:"toggle" as const, channel:3, hold:true as const };
+  signals.configure([panel]);
+  const fx = {
+    list: [3, 4].map(channel => ({ ...site("Gate"), channel })),
+    machinePose: () => ({ash:0, times:[], reels:[]}),
+  } as unknown as Workshop;
+  const peer = new PhysicsRoom(kit, "test", 0, undefined, fx, signals);
+  const tick = () => peer.tick(0.05, new T.Vector3(), (ch) => signals.active(ch), true);
+  tick();
+  peer.receive("b", {...last, heldButtons:65535, epoch:"d".repeat(24)});
+  tick();
+  expect(signals.active(3)).toBe(true);
+  expect(signals.active(4)).toBe(false);
+  for (let i=0;i<21;i++) tick();
+  expect(last.bits).toBe(0);
+  expect(last.heldButtons).toBeUndefined();
+  for (let i=0;i<61;i++) tick();
+  expect(signals.active(3)).toBe(false);
+  expect(signals.trace).toEqual([]);
+  signals.press(panel);
+  for (let i=0;i<21;i++) tick();
+  expect(last.bits).toBe(0);
+  expect(last.heldButtons).toBe(4);
+  signals.release();
+  peer.dispose();
 });

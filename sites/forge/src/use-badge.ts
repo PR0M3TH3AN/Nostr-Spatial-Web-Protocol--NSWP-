@@ -81,14 +81,15 @@ export class UseBadge {
     c.stroke();
     c.textBaseline = "middle";
     c.textAlign = "center";
-    const w = key === "A" ? 78 : key.length > 7 ? 176 : 130;
+    const face = key === "A" || key === "B" || key === "Y";
+    const w = face ? 78 : key.length > 7 ? 176 : 130;
     c.beginPath();
-    if (key === "A") c.arc(52, 56, 36, 0, Math.PI * 2);
+    if (face) c.arc(52, 56, 36, 0, Math.PI * 2);
     else c.roundRect(14, 19, w, 74, 14);
     c.fillStyle = note ? "#ffca6e" : "#f5fbfc";
     c.fill();
     c.fillStyle = "#101719";
-    c.font = key === "A" ? "bold 44px sans-serif" : "bold 30px sans-serif";
+    c.font = face ? "bold 44px sans-serif" : "bold 30px sans-serif";
     c.fillText(key, 14 + w / 2, 58, w - 12);
     c.textAlign = "left";
     c.fillStyle = "#ffffff";

@@ -1,4 +1,3 @@
-import {desktopUse} from "./input-map.js";
 /**
  * The Forge, in the world: its terrain drawn from the recipe (src/voxel), sculpted at a desk with the mouse and in a
  * headset with the trigger, undone and redone, its state root shown, and the visitor kept on its ground.
@@ -125,7 +124,21 @@ export class Forge {
     if (ch) this.displays.signals.send(ch, !this.fxSignal(ch), "impact");
   }
   private readonly localEye=new THREE.Vector3();
-  private primaryDown = false;
+  private actionButtons = 0;
+  private holdPointers = new Set<number>();
+  private buttons(pressed: number, allowed: boolean) {
+    const changed = pressed ^ this.actionButtons;
+    if (!changed) return;
+    this.actionButtons = pressed;
+    const names = ["xr:A", "xr:B", "xr:Y", "xr:Trigger"];
+    for (let i = 0; i < names.length; i++) if (changed & ~pressed & (1 << i)) this.displays.release(names[i]);
+    if (!allowed) return;
+    for (let i = 0; i < names.length; i++) {
+      if (!(changed & pressed & (1 << i))) continue;
+      if (i === 0 && (pressed & 8)) continue;
+      if (this.displays.activate(names[i])) break;
+    }
+  }
   private get rightHand() {
     return this.hands[0]?.handedness === "right" ? 0 : this.hands[1]?.handedness === "right" ? 1 : -1;
   }
@@ -138,7 +151,6 @@ export class Forge {
   updateEffects(dt:number){
     this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview,this.trackSignal);
     this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal,this.trackSignal);
-    const pressed = this.usingPrimary;
     const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
     const ray = this.inXR && this.playing && this.rightHand >= 0
       ? this.renderer!.xr.getController(this.rightHand) : undefined;
@@ -146,9 +158,13 @@ export class Forge {
       this.inXR && !!this.hands[this.rightHand]?.gamepad?.buttons[1]?.pressed);
     this.mechanics.tick(dt,this.localEye,this.playing?this.root:null,this.fxSignal,this.published,this.displays.signals);
     this.fx.lines();
-    if (pressed && !this.primaryDown && ray?.visible && !blocked && !this.hands[this.rightHand]?.gamepad?.buttons[0]?.pressed)
-      this.displays.activate();
-    this.primaryDown = pressed;
+    if (ray) {
+      const right = this.hands[this.rightHand]?.gamepad?.buttons;
+      const other = this.hands[1-this.rightHand];
+      const left = other?.handedness === "left" ? other.gamepad?.buttons : undefined;
+      this.buttons((this.usingPrimary ? 1 : 0) | (right?.[5]?.pressed ? 2 : 0) |
+        (left?.[5]?.pressed ? 4 : 0) | (right?.[0]?.pressed ? 8 : 0), !!ray.visible && !blocked);
+    } else this.buttons(0,false);
   }
   private trackSignal=(channel:number,on:boolean)=>{
     if(this.playing && !this.mechanics.following && this.displays.signals.active(channel)!==on)this.displays.signals.send(channel,on,"timeline");
@@ -222,6 +238,7 @@ export class Forge {
   inspectingComments = false;
   gameSession = 0;
   get inXR() { return !!this.renderer?.xr.isPresenting; }
+  refreshActions() { this.kit.controls.add(); }
   get playing() { return this.published || this.exploring; }
   get cursorFree() { return !this.exploring || this.view.active || this.editing || this.switching; }
   private returnAbove=false;
@@ -418,9 +435,22 @@ export class Forge {
     this.displays=new Displays(this.group,kit,this.blockout,this.mechanics);
     if(typeof window!=="undefined")window.addEventListener("keydown",e=>{
       if(!this.playing||this.switching||this.inXR||kit.editorCovered?.()||e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||
-        !desktopUse(this.displays.inputs,e.code)||e.composedPath().some(el=>el instanceof HTMLElement&&(el.isContentEditable||el.matches("input,textarea,select,[role=textbox]"))))return;
-      if(!e.repeat&&this.displays.activate()){e.preventDefault();e.stopImmediatePropagation()}
+        e.composedPath().some(el=>el instanceof HTMLElement&&(el.isContentEditable||el.matches("input,textarea,select,[role=textbox]"))))return;
+      if(!e.repeat&&this.displays.activate(e.code)){e.preventDefault();e.stopImmediatePropagation()}
     },true);
+    if(typeof window!=="undefined"){
+      window.addEventListener("keyup",e=>this.displays.release(e.code),true);
+      window.addEventListener("blur",()=>this.displays.release());
+      document.addEventListener("visibilitychange",()=>{if(document.hidden)this.displays.release()});
+      const stop=(e:PointerEvent)=>{
+        this.displays.release("pointer:"+e.pointerId);
+        // Swallow the matching up even if focus was lost during this press.
+        if(this.holdPointers.delete(e.pointerId)) e.stopImmediatePropagation();
+      };
+      window.addEventListener("pointerup",stop,true);
+      window.addEventListener("pointercancel",stop,true);
+      window.addEventListener("lostpointercapture",e=>this.displays.release("pointer:"+e.pointerId),true);
+    }
     this.volumes=new Volumes(this.group,kit,this.displays.signals);
     this.volumes.sharedMachines=()=>this.mechanics.sharedPlayback;
     this.blockout.onZonePreview=p=>this.volumes.previewZone(p);
@@ -1828,6 +1858,20 @@ export class Forge {
     addEventListener(
       "pointerdown",
       (e) => {
+        if(this.playing && this.camera && !this.inXR && !this.switching && !this.kit.editorCovered?.() &&
+            e.button===0 && e.target===this.renderer?.domElement && this.displays.signals.holdMask){
+          const canvas=this.renderer!.domElement;
+          const rect=canvas.getBoundingClientRect();
+          const point=new THREE.Vector2();
+          if(document.pointerLockElement!==canvas)point.set((e.clientX-rect.left)*2/rect.width-1,1-(e.clientY-rect.top)*2/rect.height);
+          this.ray.setFromCamera(point,this.camera);
+          if(this.displays.pointerHold(this.ray,e.pointerId)){
+            this.holdPointers.add(e.pointerId);
+            canvas.setPointerCapture(e.pointerId);
+            e.preventDefault(); e.stopPropagation();
+            return;
+          }
+        }
         if (!mine(e))return;
         const orbit=this.view.active&&(e.button===2||e.button===0&&e.shiftKey);
         const pan=this.view.active&&(e.button===1 || spacePan && e.button===0);

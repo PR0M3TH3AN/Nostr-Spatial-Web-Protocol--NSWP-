@@ -1,5 +1,5 @@
 import { UseBadge, controllerHint, obstacle } from "./use-badge.js";
-import { DeviceInputs, defaults as bindings } from "./input-map.js";
+import { DeviceInputs, desktopUse, defaults as bindings } from "./input-map.js";
 import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { Circuits } from "./circuits.js";
@@ -169,6 +169,7 @@ export class Displays {
   }
   play(on: boolean) {
     if (on === this.playing) return;
+    this.release();
     this.playing = on;
     if (on) this.signals.trace.length = 0;
     this.signals.reset();
@@ -224,13 +225,39 @@ export class Displays {
       ? this.workshop?.travel.get(ch)
       : undefined;
   }
-  private use(t: T.Object3D) {
-    if (!this.playing) return;
+  private held?: { target: T.Object3D; key: string };
+  private panel(t: T.Object3D) {
+    return this.machines.has(t) ? undefined : this.list[t.userData.index];
+  }
+  private binding(t: T.Object3D) {
+    const slot = this.panel(t)?.input;
+    return slot && this.inputs[slot];
+  }
+  release(key?: string) {
+    if (!this.held || (key && key !== this.held.key)) return;
+    this.held = undefined;
+    this.signals.release();
+  }
+  // Only actual down events can start a hold. Kit "use" is a completed
+  // click/select and can arrive after a walk, even after the player let go.
+  private use(t: T.Object3D, key?: string) {
+    if (!this.playing || this.held) return;
     if (this.carrying?.held !== undefined) {
       this.carrying.drop();
       return;
     }
-    if (!this.all.includes(t) || !this.reachable(t)) return;
+    if (!this.all.includes(t)) return;
+    const panel = this.panel(t);
+    if (panel?.hold && !key) return;
+    if (!this.reachable(t)) {
+      const machine = this.machines.get(t);
+      this.signals.refused(machine?.channel ?? panel?.channel ?? 0, machine?.kind ?? panel!.id, "OUT OF REACH");
+      return;
+    }
+    if (panel?.input && !this.binding(t)) {
+      this.signals.refused(panel.channel, panel.id, "NO BINDING");
+      return;
+    }
     if (t.userData.crate !== undefined) {
       this.carrying?.toggle(t.userData.crate);
       return;
@@ -254,8 +281,14 @@ export class Displays {
       if (p.action === "level") {
         const door = catalog.find((d) => d.slug === p.level);
         if (door) visit(this.kit, door);
-        else this.kit.controls.say("Level unavailable.");
-      } else this.signals.press(p);
+        else {
+          this.signals.refused(p.channel, p.id, "NO DESTINATION");
+          this.kit.controls.say("Level unavailable.");
+        }
+      } else {
+        if (p.hold && key) this.held = { target: t, key };
+        this.signals.press(p);
+      }
     }
   }
   private reachable(t: T.Object3D) {
@@ -300,6 +333,7 @@ export class Displays {
         }
       }
     } else this.carrying?.drop();
+    if (this.held && (this.focus !== this.held.target || !!ray !== this.held.key.startsWith("xr:"))) this.release();
     if (
       squeeze &&
       !this.squeezing &&
@@ -325,7 +359,8 @@ export class Displays {
       const target = this.focus;
       const crate = target.userData.crate !== undefined;
       const held = crate && this.carrying?.held === target.userData.crate;
-      const key = controllerHint(
+      const action = this.binding(target);
+      const key = action?.vr ?? controllerHint(
         this.inputs,
         crate,
         held,
@@ -337,7 +372,7 @@ export class Displays {
       (this.badge ??= new UseBadge(this.group)).show(
         this.point,
         this.eye,
-        key,
+        (this.held ? "Release " : this.panel(target)?.hold ? "Hold " : "") + key,
         this.title(target),
         this.travel(target),
       );
@@ -352,7 +387,14 @@ export class Displays {
       b.id = "forge-use";
       b.style.cssText =
         "position:fixed;z-index:9;bottom:24%;left:50%;transform:translateX(-50%);padding:10px 16px;max-width:86vw;border-radius:8px;border:1px solid #ffde96;background:#151917ed;color:#fff0cf;font:600 15px system-ui;box-shadow:0 3px 16px #0005;cursor:pointer";
-      b.onpointerdown = (e) => e.stopPropagation();
+      b.style.touchAction = "none";
+      b.onpointerdown = (e) => {
+        e.stopPropagation();
+        if (e.button !== 0 || !this.focus || !this.panel(this.focus)?.hold) return;
+        b.setPointerCapture(e.pointerId);
+        this.use(this.focus, "pointer:" + e.pointerId);
+      };
+      b.onlostpointercapture = (e) => this.release("pointer:" + e.pointerId);
       b.onclick = (e) => {
         e.stopPropagation();
         this.activate();
@@ -367,22 +409,44 @@ export class Displays {
       this.prompt.style.right = placement === "Right" ? "7%" : "auto";
       this.prompt.style.transform = placement === "Center" ? "translateX(-50%)" : "none";
     }
-    const hint = matchMedia("(pointer:coarse)").matches
-      ? (input.touch ?? bindings.touch)
-      : (input.desktop ?? bindings.desktop);
+    const action = this.binding(this.focus);
+    const hint = (this.held ? "Release " : this.panel(this.focus)?.hold ? "Hold " : "") +
+      (matchMedia("(pointer:coarse)").matches
+        ? (action?.name ?? input.touch ?? bindings.touch)
+        : (action?.desktop ?? input.desktop ?? bindings.desktop));
     const state = this.travel(this.focus);
     const why = obstacle(state);
     const text = hint + "   ·   " + this.title(this.focus) + (state ? " · " + (why ?? state) : "");
     if (this.prompt.textContent !== text) this.prompt.textContent = text;
     if (this.prompt.hidden) this.prompt.hidden = false;
   }
-  activate() {
-    if (!this.focus || !this.playing) return false;
-    this.use(this.focus);
+  activate(key?: string) {
+    const target = this.focus;
+    if (!target || !this.playing) return false;
+    const action = this.binding(target);
+    if (key) {
+      if (key.startsWith("xr:")) {
+        const name = key.slice(3);
+        if (name === "Trigger") {
+          // Taps come through the kit. Do not steal the held item's trigger.
+          if (action || this.itemUse || !this.panel(target)?.hold) return false;
+        } else if (name !== (action?.vr ?? this.inputs.vr)) return false;
+      } else if (action ? key !== "Key" + action.desktop : !desktopUse(this.inputs, key)) return false;
+    }
+    this.use(target, key);
     return true;
+  }
+  // Handle a direct press on a physical button independently of the HUD.
+  // Ordinary taps retain the kit's hit ordering and approach behaviour.
+  pointerHold(ray: T.Raycaster, id: number) {
+    if (!this.playing || !this.focus || !this.panel(this.focus)?.hold || this.held) return false;
+    if (!ray.intersectObject(this.focus, false).length) return false;
+    this.use(this.focus, "pointer:" + id);
+    return !!this.held;
   }
   private all: T.Object3D[] = [];
   private bind() {
+    this.release();
     this.means?.done();
     this.means = undefined;
     this.focus = undefined;

@@ -4,6 +4,8 @@ export const styles = ["Plaque", "Glass", "Letters"] as const;
 export const actions = ["none", "toggle", "start", "stop", "wind", "level", "gate", "spawn", "remove"] as const;
 export const switches = ["Right", "Left", "Panel"] as const;
 export type Sign = {
+  input?: "aux" | "alt";
+  hold?: true;
   switch?: (typeof switches)[number];
   idleLabel?: string;
   activeLabel?: string;
@@ -77,6 +79,8 @@ export function signs(list?: Sign[]) {
                 "channel",
                 "level",
                 "switch",
+                "input",
+                "hold",
                 "idleLabel",
                 "activeLabel",
               ].includes(k),
@@ -87,6 +91,8 @@ export function signs(list?: Sign[]) {
           !fonts.includes(p.font) ||
           !styles.includes(p.style) ||
           !actions.includes(p.action) ||
+          (p.input !== undefined && ((!button(p) || p.action === "level") || !["aux", "alt"].includes(p.input))) ||
+          (p.hold !== undefined && (p.hold !== true || p.action !== "toggle")) ||
           (p.switch !== undefined && !switches.includes(p.switch)) ||
           !label(p.text).trim() ||
           (p.soil !== undefined && p.soil !== true) ||
@@ -110,6 +116,8 @@ export function signs(list?: Sign[]) {
           font: p.font,
           style: p.style,
           action: p.action,
+          ...(p.input ? { input: p.input } : {}),
+          ...(p.hold ? { hold: true as const } : {}),
           ...(p.switch ? { switch: p.switch } : {}),
           ...(p.idleLabel !== undefined ? { idleLabel: label(p.idleLabel) } : {}),
           ...(p.activeLabel !== undefined ? { activeLabel: label(p.activeLabel) } : {}),
