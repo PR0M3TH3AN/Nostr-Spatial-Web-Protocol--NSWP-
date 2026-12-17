@@ -48,7 +48,6 @@ export interface WorldPort {
   menuOf: "world" | "kit";
   /** The world's tile pressed, where it is a press of the world's own (`UiView.world.press`). */
   pressWorld(): void;
-  readonly deskArch?: boolean;
   /** How much room the world gives the menu just now. */
   readonly presence: Presence;
   /** How the menu looks: the visitor's own choices over the world's colour. */
@@ -76,7 +75,6 @@ export function portHere(controls: Controls): WorldPort {
     set menuOf(next) {
       controls.menuOf = next;
     },
-    get deskArch() { return controls.worldTile?.deskArch === true; },
     pressWorld: () => controls.worldTile?.press?.(),
     get presence() {
       return controls.presence;

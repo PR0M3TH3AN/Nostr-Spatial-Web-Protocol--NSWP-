@@ -14378,7 +14378,7 @@ ${e.o.says}`;
           corner: hudNow() === "own" ? skin.mark.corner : corner,
           // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
           keys: claimed || presence3 === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
-          world: worldTile ? { name: worldTile.name, icon: worldTile.icon ?? null, ...worldTile.picture ? { picture: worldTile.picture } : {}, accent: worldColours().accent, tabs: worldTabs().filter((id2) => shown5.some((x) => x.id === id2)), press: !!worldTile.press, toggle: !!worldTile.press && worldTile.toggle === true } : null,
+          world: worldTile ? { name: worldTile.name, ...worldTile.deskArch ? { deskArch: true } : {}, icon: worldTile.icon ?? null, ...worldTile.picture ? { picture: worldTile.picture } : {}, accent: worldColours().accent, tabs: worldTabs().filter((id2) => shown5.some((x) => x.id === id2)), press: !!worldTile.press, toggle: !!worldTile.press && worldTile.toggle === true } : null,
           chat: chat.view(),
           feed: feed.view(),
           letters: letters.view()
@@ -68191,9 +68191,6 @@ void main() {
       set menuOf(next) {
         controls2.menuOf = next;
       },
-      get deskArch() {
-        return controls2.worldTile?.deskArch === true;
-      },
       pressWorld: () => controls2.worldTile?.press?.(),
       get presence() {
         return controls2.presence;
@@ -69314,7 +69311,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
     const summon = (desk = false) => {
       if (up) return stepOut();
-      if (desk && controls2.deskArch) {
+      if (desk && controls2.view().world?.deskArch) {
         if (open3) return setOpen2(false);
         if (archSwaps(controls2.view())) return stepIn(openKit);
         return openKit();

@@ -223,6 +223,7 @@ export interface UiWorldMenu {
 
 /** The world's tile as drawn (`UiView.world`). */
 export interface UiWorldView {
+  deskArch?: boolean;
   name: string;
   icon: IconName | null;
   picture?: () => CanvasImageSource | null;
@@ -1188,7 +1189,7 @@ export function createControls(opts: ControlsOptions): Controls {
         corner: hudNow() === "own" ? skin.mark.corner : corner,
         // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
         keys: claimed || presence === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
-        world: worldTile ? { name: worldTile.name, icon: worldTile.icon ?? null, ...(worldTile.picture ? { picture: worldTile.picture } : {}), accent: worldColours().accent, tabs: worldTabs().filter((id) => shown.some((x) => x.id === id)), press: !!worldTile.press, toggle: !!worldTile.press && worldTile.toggle === true } : null,
+        world: worldTile ? { name: worldTile.name, ...(worldTile.deskArch ? { deskArch: true } : {}), icon: worldTile.icon ?? null, ...(worldTile.picture ? { picture: worldTile.picture } : {}), accent: worldColours().accent, tabs: worldTabs().filter((id) => shown.some((x) => x.id === id)), press: !!worldTile.press, toggle: !!worldTile.press && worldTile.toggle === true } : null,
         chat: chat.view(),
         feed: feed.view(),
         letters: letters.view(),

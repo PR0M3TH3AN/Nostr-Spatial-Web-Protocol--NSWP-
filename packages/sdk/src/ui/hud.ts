@@ -1093,7 +1093,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (up) return stepOut();
     // Workspaces can keep their own tabs for explicit actions and the wrist.
     // The desktop shortcut then uses the same visitor menu as the Arch.
-    if (desk && controls.deskArch) {
+    if (desk && controls.view().world?.deskArch) {
       if (open) return setOpen(false);
       if (archSwaps(controls.view())) return stepIn(openKit);
       return openKit();
