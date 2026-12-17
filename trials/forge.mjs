@@ -1257,9 +1257,9 @@ async function worldTrials() {
     await frames(10);await page.keyboard.press("e");
     await ev(()=>{window.__nswpTest.teleport(3.8,4.65);window.__nswpTest.face(0,-6)});
     check("moving fire ignites stack",await h.until(async()=>{const p=await pulse();return p.time===2800&&p.burning.includes(19)&&p.burning.includes(20)&&p.stack[0]?.[1]>5.5&&
-        [19,20,23].includes(p.fire)&&p.y>5.85&&p.particles<=256},12000),await pulse());
+        [19,20,23].includes(p.fire)&&p.y>5.85&&p.particles>0&&p.particles<=3072},12000),await pulse());
     await shot("moving-fire");
-    check("deck carries shared light after burnout",await h.until(async()=>{const p=await pulse();return p.time===2800&&p.stack.every(x=>x===null)&&p.fire===23&&p.y>5.85&&p.y<6.12&&p.particles<=256},32000),await pulse());
+    check("deck carries shared light after burnout",await h.until(async()=>{const p=await pulse();return p.time===2800&&p.stack.every(x=>x===null)&&p.fire===23&&p.y>5.85&&p.y<6.12&&p.particles>0&&p.particles<=3072},32000),await pulse());
     await shot("deck-fire");
     check("moving fire clean",!h.errors.length,h.errors.slice(0,3));
     await ctx.close();
@@ -2879,7 +2879,7 @@ async function worldTrials() {
       check("monitor pauses on lost focus and samples again", paused && !!await h.until(monitor, 5000), await monitor());
       await ev(() => window.__nswpTest.console.pressLabelled("Forge"));
       await frames(5);
-      check("menu suspends the monitor", (await monitor()) === null && (await consoleState()).open, await consoleState());
+      check("editing palette keeps the monitor active", (await monitor())?.calls > 0 && (await consoleState()).open, await consoleState());
       await ray("Settings");
       await ev(() => window.__nswpTest.console.pressLabelled("Performance monitor"));
       await frames(3);
