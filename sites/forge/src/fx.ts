@@ -1,3 +1,5 @@
+import { LineRig } from "./rigging.js";
+import { MachineSound } from "./machine-sound.js";
 import { Motion } from "./timeline.js";
 import { maskTest, spread } from "./spread.js";
 import * as T from "three";
@@ -9,9 +11,16 @@ import { Particles, playTone } from "./particles.js";
 import { finish, wheel } from "./glazing.js";
 import { defaults, glazing, lighting, site, preset, type Site, type Surface, type Effects } from "./fx-data.js";
 
+import { bursts, type Burst } from "./fx-data.js";
+const fallbacks = Object.fromEntries(bursts.map((k) => [k, preset(k)])) as Record<Burst, ReturnType<typeof preset>>;
 const pos = (s: Site) => new T.Vector3(s.x, s.y, s.z).multiplyScalar(0.001);
 const up = new T.Vector3(0, 1, 0);
 export class Workshop {
+  readonly sound: MachineSound;
+  private stains = new Map<number, number>();
+  private cables: LineRig[] = [];
+  readonly fixtures = new Map<number, T.Object3D>();
+  private spin = new Map<number, number>();
   readonly probe = new LocalReflection();
   readonly root = new T.Group();
   readonly batch = new Particles();
@@ -96,6 +105,7 @@ export class Workshop {
     private stickers: Stickers,
     private audio: WorldKit["audio"],
   ) {
+    this.sound = new MachineSound(audio);
     b.coatings.reflection = this.probe;
     model.add(this.root);
     this.root.name = "forge-effects";
@@ -113,6 +123,10 @@ export class Workshop {
     this.paused = false;
     this.seq = 0;
     this.quenched.clear();
+    this.spin.clear();
+    this.stains.clear();
+    this.sound.finish(true);
+    if (this.stickers.stains) this.stickers.deposit(this.b, []);
     for (const m of this.motions) m.time = 0;
     this.batch.reset();
     for (const e of this.emitters) {
@@ -146,6 +160,7 @@ export class Workshop {
       playTone(this.audio, r.tone);
     }
   }
+  anchor = false;
   place(at: T.Vector3) {
     const slot = this.b.surfaceSlot;
     const x = Math.round(at.x * 1000),
@@ -164,10 +179,24 @@ export class Workshop {
       return;
     }
     const p = this.current;
+    if (this.anchor && p.kind === "Cable" && this.selected >= 0) {
+      this.anchor = false;
+      const list = [...this.nodes];
+      list[this.selected] = { ...p, pinB: 0, end: [x - p.x, y - p.y, z - p.z] };
+      return list;
+    }
     const next = {
       ...p,
       x,
-      y: y + (p.kind === "Emitter" ? 30 : p.kind === "Lamp" ? 3000 : p.kind === "Valve" ? 0 : Math.round(p.h / 2)),
+      y:
+        y +
+        (p.kind === "Emitter"
+          ? 30
+          : p.kind === "Lamp"
+            ? 3000
+            : p.kind === "Valve" || p.kind === "Cable"
+              ? 0
+              : Math.round(p.h / 2)),
       z,
     };
     const list = [...this.nodes];
@@ -222,6 +251,8 @@ export class Workshop {
     });
     this.motions = [];
     this.gusts = [];
+    this.fixtures.clear();
+    this.cables = [];
     this.root.clear();
     this.marker.clear();
     this.solids = [];
@@ -230,7 +261,20 @@ export class Workshop {
     const light = this.kit.light ?? lighting;
     for (const [id, s] of this.nodes.entries()) {
       const point = pos(s);
-      if (s.kind === "Gate" || s.kind === "Gust") {
+      if (s.kind === "Cable") {
+        this.cables.push(new LineRig(s, this.root));
+        continue;
+      }
+      if (s.kind === "Sound") {
+        const source = new T.Mesh(
+          new T.IcosahedronGeometry(0.13, 0),
+          new T.MeshBasicMaterial({ wireframe: true, color: 0xffd077 }),
+        );
+        source.position.copy(point);
+        this.marker.add(source);
+        continue;
+      }
+      if (["Gate", "Gust", "Crate", "Lift"].includes(s.kind)) {
         const gust = s.kind === "Gust";
         const mesh = new T.Mesh(
           new T.BoxGeometry(),
@@ -238,12 +282,22 @@ export class Workshop {
             ? new T.MeshBasicMaterial({ wireframe: true, color: 0x95ffee })
             : new T.MeshLambertMaterial({ color: this.b.state.paint?.orange ?? 0x285958 }),
         );
-        mesh.name = gust ? "forge-gust" : "forge-gate";
+        mesh.name = "forge-" + s.kind.toLowerCase();
+        this.fixtures.set(id, mesh);
+        if (s.kind === "Crate") {
+          mesh.userData.crate = id;
+          mesh.material.color.setHex(s.fracture ? 0xa95c35 : 0xa48654);
+          const edges = new T.LineSegments(
+            new T.EdgesGeometry(mesh.geometry),
+            new T.LineBasicMaterial({ color: 0x422914 }),
+          );
+          mesh.add(edges);
+        }
         mesh.position.copy(point);
         mesh.scale.set(s.w, s.h, s.d).multiplyScalar(0.001);
         mesh.rotation.y = gust ? 0 : (s.yaw * Math.PI) / 180;
         const m = new Motion(s, mesh.position);
-        this.motions.push(m);
+        if (s.kind !== "Crate") this.motions.push(m);
         if (gust) {
           this.gusts.push(m);
           this.marker.add(mesh);
@@ -329,11 +383,34 @@ export class Workshop {
         mesh.scale.set(s.w, s.h, s.d).multiplyScalar(0.001);
         mesh.castShadow = valve;
         this.root.add(mesh);
+        this.fixtures.set(id, mesh);
         if (s.track) this.motions.push(new Motion(s, mesh.position));
         else this.solids.push(mesh);
       }
     }
+    this.lines();
     this.root.visible = !!this.nodes.length;
+  }
+  lines() {
+    for (const wire of this.cables) wire.update(this.fixtures);
+  }
+  platform(x: number, z: number, from: number, ground: number | null) {
+    for (const [id, m] of this.fixtures) {
+      const s = this.nodes[id];
+      if (s.kind !== "Lift") continue;
+      const dx = x - m.position.x,
+        dz = z - m.position.z,
+        t = m.rotation.y;
+      const h = m.position.y + m.scale.y * 0.5;
+      if (
+        h <= from &&
+        h > (ground ?? -Infinity) &&
+        Math.abs(dx * Math.cos(t) - dz * Math.sin(t)) <= m.scale.x * 0.5 &&
+        Math.abs(dx * Math.sin(t) + dz * Math.cos(t)) <= m.scale.z * 0.5
+      )
+        ground = h;
+    }
+    return ground;
   }
   // One narrow wisp refracts the room sample above the hottest flame. No framebuffer copy.
   private heat(point: T.Vector3) {
@@ -391,7 +468,9 @@ export class Workshop {
     if (renderer)
       this.probe.step(renderer, this.model, dt, () => [...this.b.captureObjects(), ...this.solids], this.b.water.sky);
     this.marker.visible =
-      !playing && this.b.tool === "effect" && ["Probe", "Paint", "Mask", "Gust"].includes(this.current.kind);
+      !playing &&
+      this.b.tool === "effect" &&
+      ["Probe", "Paint", "Mask", "Gust", "Sound", "Cable"].includes(this.current.kind);
     if (this.lamp) {
       const s = this.nodes.find((p) => p.kind === "Lamp")!,
         l = this.kit.light ?? lighting;
@@ -413,7 +492,28 @@ export class Workshop {
           : undefined;
       m.update(playing ? dt : 0, enabled, playing ? undefined : (preview ?? 0));
     }
-    if (this.paused) return;
+    if (this.paused) {
+      this.sound.finish(true);
+      return;
+    }
+    for (let i = 0; i < this.nodes.length; i++) {
+      const s = this.nodes[i],
+        mesh = this.fixtures.get(i);
+      const on = playing && (!s.channel || signal(s.channel));
+      if (!on) this.sound.reset(32 + i);
+      if (s.kind === "Valve" && mesh && s.spin) {
+        const u = T.MathUtils.clamp((this.spin.get(i) ?? 0) + (on ? dt : -dt) / 1.4, 0, 1);
+        this.spin.set(i, u);
+        mesh.rotation.z = (u * s.spin * Math.PI) / 180;
+      }
+      if (on && s.cue && !overview) {
+        const d = mesh
+          ? eye.distanceTo(mesh.position)
+          : Math.hypot(s.x / 1000 - eye.x, s.y / 1000 - eye.y, s.z / 1000 - eye.z);
+        const loop = s.kind === "Sound" ? s.mode === "Loop" : ["Flow", "Fire", "Motor"].includes(s.cue);
+        this.sound.listen(32 + i, s.cue, (s.gain ?? 60) * 0.01 * Math.max(0, 1 - d / 12), loop);
+      }
+    }
     this.time.value += dt;
     let gates = 0;
     for (const p of this.nodes) if (p.kind === "Mask" && p.channel && signal(p.channel)) gates |= 1 << p.channel;
@@ -445,11 +545,46 @@ export class Workshop {
         (s.mode !== "Triggered" || !!s.channel);
       if (on && dist < 900) {
         const loop = s.mode === "Loop" || s.kind === "Paint";
+        const style = this.kit.recipes?.[s.burst] ?? fallbacks[s.burst];
+        if (playing && !overview && (loop || !e.active))
+          this.sound.listen(
+            e.id,
+            style.sound ?? fallbacks[s.burst].sound,
+            (style.volume ?? 55) * 0.01 * Math.max(0, 1 - eye.distanceTo(e.point) / 12),
+            loop,
+          );
         e.age += dt;
         const cells = e.cells;
         if (cells)
           while (e.front < cells.length && (!s.growth || cells[e.front].distance <= e.age * s.growth * 0.001))
             e.front++;
+        const stain = style.stain ?? fallbacks[s.burst].stain;
+        if (playing && stain && stain !== "None") {
+          const marks = this.stains.get(e.id) ?? 0;
+          const stride = cells ? Math.ceil(cells.length / 6) : 1;
+          if (marks < (cells ? 6 : 1) && marks * stride < e.front + (cells ? 0 : 1)) {
+            const p = cells?.[marks * stride]?.point ?? e.point;
+            const x = Math.round(p.x * 1000),
+              z = Math.round(p.z * 1000),
+              soil = this.b.soil?.(x, z);
+            const floor = this.b.floor(p.x, p.z, p.y + 0.04, Number.isFinite(soil) ? soil! / 1000 : null);
+            if (floor !== null && p.y - floor < 0.24) {
+              this.stickers.deposit(this.b, [
+                {
+                  kind: stain,
+                  x,
+                  y: Math.round(floor * 1000),
+                  z,
+                  normal: [0, 1000, 0],
+                  angle: (e.id * 89 + marks * 67) % 360,
+                  size: Math.min(2100, cells ? s.w : Math.max(420, style.start * 2)),
+                  ...(Math.abs(soil! - floor * 1000) < 10 ? { soil: true as const } : {}),
+                },
+              ]);
+            }
+            this.stains.set(e.id, marks + 1);
+          }
+        }
         e.elapsed +=
           Math.min(0.1, dt) * e.rate * (cells ? Math.min(4, 0.24 + e.front * 0.042) : 1) * (dist > 144 ? 0.3 : 1);
         const count = loop ? Math.floor(e.elapsed) : e.active ? 0 : e.rate;
@@ -474,6 +609,7 @@ export class Workshop {
         }
       }
       if (!on) {
+        this.sound.reset(e.id);
         e.age = e.front = 0;
       }
       e.active = on && dist < 900;
@@ -482,16 +618,8 @@ export class Workshop {
       this.glow.intensity = fire ? (2 + 0.4 * Math.sin(this.time.value * 17)) * this.model.scale.x ** 2 : 0;
       this.glow.distance = 4 * this.model.scale.x;
       this.shimmer!.visible = fire;
-      if (
-        fire &&
-        !overview &&
-        eye.distanceToSquared(this.glow.position) < 36 &&
-        this.time.value - this.lastSound > 0.28
-      ) {
-        this.lastSound = this.time.value;
-        playTone(this.audio, "Crackle", 0.14);
-      }
     }
+    this.sound.finish();
     const wind = this.b.wind.vector.value;
     this.batch.tick(Math.min(dt, 0.1), wind.x * wind.z, wind.y * wind.z, this.allowed, this.gusts, signal);
     this.root.visible = !!this.nodes.length || !!this.batch.count;

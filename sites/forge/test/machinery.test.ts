@@ -1,0 +1,147 @@
+import { it, expect, vi } from "vitest";
+import * as T from "three";
+import { ready, Dynamics } from "../src/dynamics.js";
+import { PhysicsRoom, validPacket } from "../src/mechanics.js";
+import { defaults, signs } from "../src/signs.js";
+import { site, sites, readEffects } from "../src/fx-data.js";
+import { LineRig } from "../src/rigging.js";
+import { waveform } from "../src/machine-sound.js";
+import { Shade } from "../src/shade.js";
+import type { Blockout } from "../src/blockout.js";
+import type { Workshop } from "../src/fx.js";
+import type { WorldKit } from "../../shared/world.js";
+
+it("validates button position and keeps existing panel data unchanged", () => {
+  const base = { ...defaults, id: "aaaabbbbcccc", action: "toggle" as const };
+  expect(signs([base])).toEqual([base]);
+  for (const side of ["Left", "Right", "Panel"] as const) {
+    const p = { ...base, switch: side };
+    expect(signs([p])).toEqual([p]);
+  }
+  expect(() => signs([{ ...base, switch: "HTML" as never }])).toThrow();
+});
+it("keeps a cable attached, shares its appearance and drops scene-specific pins", () => {
+  const s = sites([
+    { ...site("Cable"), pinB: 2, slack: 20, gauge: 35, pulley: 1200, braid: "Steel", color: 0x22444a },
+  ])![0];
+  expect(readEffects({ stamp: s }).stamp).toEqual({ ...s, pinB: 0 });
+  const line = new LineRig(s, new T.Group());
+  const end = new T.Object3D(),
+    m = new T.Matrix4();
+  end.position.set(3, 2, 1);
+  const pins = new Map([[1, end]]);
+  const endY = () => {
+    line.update(pins);
+    line.line.getMatrixAt(17, m);
+    return m.elements[13];
+  };
+  const y = endY();
+  end.position.y += 2;
+  expect(endY()).toBeGreaterThan(y + 1);
+  expect(() => sites([{ ...s, end: [123] }])).toThrow();
+  expect(() => sites(Array(13).fill(site("Crate")))).toThrow();
+});
+it("synthesizes repeatable, different sound buffers and validates light levels", () => {
+  const a = waveform("Fire", 8000);
+  expect(a).toEqual(waveform("Fire", 8000));
+  expect(a[800]).not.toBe(waveform("Flow", 8000)[800]);
+  expect(() => readEffects({ shade: { indoor: 101, trees: 5 } })).toThrow();
+});
+it("bakes the planted patch and room with a brighter open yard", () => {
+  const field = new Shade(),
+    shader = { uniforms: {}, vertexShader: "", fragmentShader: "" } as T.WebGLProgramParametersWithUniforms;
+  field.clear();
+  field.canopy(-4, 0, 2);
+  field.cover(new T.Box3(new T.Vector3(), new T.Vector3(3, 3, 3)), new T.Matrix4(), {
+    x: 0,
+    z: 0,
+    w: 3000,
+    d: 3000,
+    y: 0,
+    h: 3000,
+  });
+  field.finish();
+  field.bind(shader);
+  const px = (x: number, z: number, c: number) =>
+    shader.uniforms.roomField.value.image.data[((128 + z * 4) * 256 + 128 + x * 4) * 4 + c];
+  expect(px(1, 1, 2)).toBe(255);
+  expect(px(4, 1, 2)).toBe(0);
+  expect(px(-4, 0, 3)).toBeGreaterThan(px(-3, 0, 3));
+});
+it("drops and stacks boxes, breaks on impact, then restores their authored poses", async () => {
+  await ready;
+  const list = sites([0, 1].map((i) => ({ ...site("Crate"), y: 4470 + i * 710, fracture: i * 5 })))!;
+  const fixtures = new Map(
+    list.map((p, i) => {
+      const obj = new T.Object3D();
+      obj.position.y = p.y / 1000;
+      obj.scale.setScalar(0.7);
+      return [i, obj] as const;
+    }),
+  );
+  const hit = vi.fn();
+  const sim = new Dynamics(
+    { list, fixtures, hit } as unknown as Workshop,
+    { fixedShapes() {}, soil: () => 4000 } as unknown as Blockout,
+  );
+  for (let i = 0; i < 180; i++) sim.advance(1 / 60, () => false);
+  expect(sim.capture()[1][1]).toBeCloseTo(5050, -1);
+  sim.impulse(1, new T.Vector3(6, 0, 0));
+  expect(sim.capture()[1]).toEqual([]);
+  expect(hit).toHaveBeenCalledOnce();
+  sim.walk(0.02, new T.Vector3(0, 5.6, 0.62), () => {});
+  sim.walk(0.02, new T.Vector3(0, 5.6, 0.55), (i, v) => sim.impulse(i, v));
+  sim.advance(0.05, () => false);
+  expect(sim.capture()[0][2]).toBeLessThan(0);
+  sim.dispose();
+  expect(fixtures.get(1)?.visible).toBe(true);
+  expect(fixtures.get(1)?.position.y).toBeCloseTo(5.18);
+});
+it("relays bounded motion, accepts a peer push once and transfers simulation on departure", () => {
+  const root = "a".repeat(64);
+  function client(id: string) {
+    const room = { me: () => id, members: () => [{ pubkey: "a" }, { pubkey: "b" }] };
+    const packet: any[] = [];
+    const kit = {
+      jukeboxChannel: () => room,
+      say: (_: string, data: unknown) => {
+        packet.push(data);
+        return true;
+      },
+    };
+    const sim = {
+      walk: vi.fn(),
+      advance: vi.fn(),
+      restore: vi.fn(),
+      impulse: vi.fn(),
+      capture: () => [[0, 4000, 0, 0, 0, 0, 1000, 0, 0, 0]],
+    };
+    const peer = new PhysicsRoom(kit as unknown as WorldKit, root, 1, sim as unknown as Dynamics);
+    return { peer, sim, last: () => packet.at(-1), step: () => peer.tick(0.05, new T.Vector3(), () => false, true) };
+  }
+  const a = client("a"),
+    b = client("b");
+  a.step();
+  b.step();
+  b.peer.receive("a", a.last());
+  a.peer.receive("b", b.last());
+  b.step();
+  b.peer.shot(0, new T.Vector3(2, 0, 0));
+  for (let i = 0; i < 21; i++) {
+    a.step();
+    b.step();
+  }
+  expect(validPacket(a.last(), 1)).toBe(true);
+  expect(validPacket({ ...a.last(), frames: [[[1, 2, 3]]] }, 1)).toBe(false);
+  expect(validPacket({ ...a.last(), push: [[0, 900, 900, 0]] }, 1)).toBe(false);
+  b.peer.receive("a", a.last());
+  b.step();
+  expect(b.sim.restore).toHaveBeenCalled();
+  a.peer.receive("b", b.last());
+  a.peer.receive("b", b.last());
+  expect(a.sim.impulse).toHaveBeenCalledOnce();
+  b.sim.advance.mockClear();
+  b.peer.receive("a", null);
+  b.step();
+  expect(b.sim.advance).toHaveBeenCalledOnce();
+});

@@ -30,10 +30,41 @@ export const defaults: Record<Surface, Response> = {
 };
 export const shapes = ["Point", "Disc", "Box", "Cone"] as const;
 export const panes = ["Clear", "Smoked", "Frosted", "Ribbed", "Stained"] as const;
-export const types = ["Emitter", "Probe", "Glass", "Lamp", "Valve", "Paint", "Mask", "Gate", "Gust"] as const;
+export const sounds = ["Silent", "Fire", "Flow", "Valve", "Sizzle", "Snap", "Motor"] as const;
+export type Voice = (typeof sounds)[number];
+export const cables = ["Hemp", "Rubber", "Steel"] as const;
+export const types = [
+  "Crate",
+  "Cable",
+  "Lift",
+  "Sound",
+  "Emitter",
+  "Probe",
+  "Glass",
+  "Lamp",
+  "Valve",
+  "Paint",
+  "Mask",
+  "Gate",
+  "Gust",
+] as const;
 export const behaviors = ["Loop", "Burst", "Triggered"] as const;
 export const volumes = ["Box", "Cylinder", "Sphere"] as const;
 export type Site = {
+  cue?: Voice;
+  gain?: number;
+  spin?: number;
+  mass?: number;
+  fracture?: number;
+  kick?: number;
+  end?: number[];
+  pinA?: number;
+  pinB?: number;
+  slack?: number;
+  gauge?: number;
+  braid?: (typeof cables)[number];
+  color?: number;
+  pulley?: number;
   track?: Track;
   feather?: number;
   force?: number;
@@ -55,23 +86,34 @@ export type Site = {
 };
 export function site(kind: Site["kind"]): Site {
   const [w, h, d] =
-    kind === "Gate"
-      ? [1500, 2200, 140]
-      : kind === "Gust"
-        ? [2500, 2500, 2500]
-        : kind === "Mask"
-          ? [1000, 2000, 1000]
-          : kind === "Paint"
-            ? [1800, 1000, 1800]
-            : kind === "Probe"
-              ? [8000, 4000, 8000]
-              : kind === "Glass"
-                ? [1800, 1400, 100]
-                : kind === "Lamp"
-                  ? [3000, 5000, 3000]
-                  : [700, 700, 700];
+    kind === "Lift"
+      ? [2400, 200, 2400]
+      : kind === "Crate"
+        ? [700, 700, 700]
+        : kind === "Gate"
+          ? [1500, 2200, 140]
+          : kind === "Gust"
+            ? [2500, 2500, 2500]
+            : kind === "Mask"
+              ? [1000, 2000, 1000]
+              : kind === "Paint"
+                ? [1800, 1000, 1800]
+                : kind === "Probe"
+                  ? [8000, 4000, 8000]
+                  : kind === "Glass"
+                    ? [1800, 1400, 100]
+                    : kind === "Lamp"
+                      ? [3000, 5000, 3000]
+                      : [700, 700, 700];
   return {
-    ...(kind === "Gate" ? { track: { ...lift } } : kind === "Gust" ? { track: { ...lift, dx: 5000, dy: 0 } } : {}),
+    ...(kind === "Cable" ? { end: [3000, 0, 0] } : {}),
+    ...(kind === "Sound" ? { cue: "Flow" as const } : {}),
+    ...(kind === "Valve" ? { spin: 360 } : {}),
+    ...(kind === "Gate" || kind === "Lift"
+      ? { track: { ...lift } }
+      : kind === "Gust"
+        ? { track: { ...lift, dx: 5000, dy: 0 } }
+        : {}),
     kind,
     x: 0,
     y: 0,
@@ -80,12 +122,15 @@ export function site(kind: Site["kind"]): Site {
     h,
     d,
     yaw: 0,
-    channel: kind === "Gate" || kind === "Gust" ? 1 : 0,
+    channel: ["Gate", "Gust", "Lift", "Sound", "Valve"].includes(kind) ? 1 : 0,
     burst: "Fire",
     mode: "Loop",
   };
 }
 export const emitter = {
+  stain: "None" as Decal["kind"] | "None",
+  sound: "Silent" as Voice,
+  volume: 55,
   shape: "Cone" as (typeof shapes)[number],
   rate: 18,
   life: 1100,
@@ -101,7 +146,7 @@ export const emitter = {
   opacity: 85,
   seed: 1,
 };
-export function preset(id: Burst) {
+export function preset(id: Burst): typeof emitter {
   const hot = id === "Fire" || id === "Embers" || id === "Sparks",
     fog = id === "Smoke" || id === "Steam" || id === "Dust";
   const tint = hot
@@ -115,6 +160,9 @@ export function preset(id: Burst) {
           : 0xbcb2a7;
   return {
     ...emitter,
+    stain: id === "Fire" ? ("Ash" as const) : ("None" as const),
+    sound: id === "Fire" ? ("Fire" as const) : id === "Sparks" ? ("Sizzle" as const) : ("Silent" as const),
+    volume: 55,
     tint,
     fade: hot ? 0xffec89 : fog ? 0xb0b5ba : 0xffffff,
     life: fog ? 2100 : hot ? 860 : 720,
@@ -170,7 +218,13 @@ export type Effects = {
   pack?: Pack;
   assign?: Partial<Record<Slot, Surface>>;
   responses?: Partial<Record<Surface, Response>>;
-  recipes?: Partial<Record<Burst, typeof emitter>>;
+  recipes?: Partial<
+    Record<
+      Burst,
+      Omit<typeof emitter, "stain" | "sound" | "volume"> & Partial<Pick<typeof emitter, "stain" | "sound" | "volume">>
+    >
+  >;
+  shade?: { indoor: number; trees: number };
   glass?: typeof glazing;
   light?: typeof lighting;
 };
@@ -190,14 +244,36 @@ export function sites(list?: Site[]) {
     if (list.filter((p) => p.kind === k).length > 1) throw Error("Move the existing " + k + " first.");
   if (list.filter((p) => p.kind === "Paint").length > 6 || list.filter((p) => p.kind === "Mask").length > 8)
     throw Error("Use up to six strokes and eight masks.");
+  if (list.filter((p) => p.kind === "Crate").length > 12) throw Error("Use up to 12 dynamic crates.");
   return list.map((p): Site => {
+    if (p.kind === "Cable" && (!Array.isArray(p.end) || p.end.length !== 3)) throw Error("Missing cable endpoint.");
+    if (p.kind === "Crate" && Math.max(p.w, p.d, p.h) > 4000) throw Error("Crates are up to four metres wide.");
     if (
       p.path !== undefined &&
       (!Array.isArray(p.path) || p.path.length > 80 || p.path.some((q) => !Array.isArray(q) || q.length !== 3))
     )
       throw Error("Invalid painted path.");
-    if (p.track && !["Gate", "Gust", "Valve", "Glass", "Emitter"].includes(p.kind)) throw Error("Static effect.");
+    if (p.track && !["Gate", "Lift", "Gust", "Valve", "Glass", "Emitter"].includes(p.kind))
+      throw Error("Static effect.");
     return {
+      ...(p.cue !== undefined ? { cue: pick(sounds, p.cue) } : {}),
+      ...(p.gain !== undefined ? { gain: n(p.gain, 0, 100) } : {}),
+      ...(p.spin !== undefined ? { spin: n(p.spin, -1080, 1080) } : {}),
+      ...(p.kind === "Crate"
+        ? { mass: n(p.mass ?? 8, 1, 200), fracture: n(p.fracture ?? 0, 0, 30), kick: n(p.kick ?? 6, 0, 20) }
+        : {}),
+      ...(p.kind === "Cable"
+        ? {
+            end: p.end!.map((v) => n(v, -64000, 64000)),
+            pinA: n(p.pinA ?? 0, 0, 24),
+            pinB: n(p.pinB ?? 0, 0, 24),
+            slack: n(p.slack ?? 10, 0, 100),
+            gauge: n(p.gauge ?? 22, 5, 200),
+            braid: pick(cables, p.braid ?? "Hemp"),
+            color: n(p.color ?? 0xb59968, 0, 0xffffff),
+            pulley: n(p.pulley ?? 0, 0, 15000),
+          }
+        : {}),
       ...(p.track ? { track: track(p.track) } : {}),
       ...(p.kind === "Gust" ? { force: n(p.force ?? 80, 0, 100), feather: n(p.feather ?? 35, 0, 100) } : {}),
       ...(p.kind === "Mask" ? { shape: pick(volumes, p.shape ?? "Box"), inside: p.inside === true } : {}),
@@ -221,8 +297,10 @@ export function sites(list?: Site[]) {
 export function readEffects(o: Effects) {
   if (!o || typeof o !== "object" || Array.isArray(o)) throw Error("Invalid effect kit.");
   const e: Effects = {};
+  if (o.shade) e.shade = { indoor: n(o.shade.indoor, 0, 100), trees: n(o.shade.trees, 0, 100) };
   if (o.stamp) {
     const sample = sites([{ ...o.stamp, x: 0, y: 0, z: 0 }])![0];
+    if (sample.kind === "Cable") sample.pinA = sample.pinB = 0;
     e.stamp = sample;
   }
   for (const k of designs) {
@@ -248,6 +326,9 @@ export function readEffects(o: Effects) {
     const p = o.recipes?.[key];
     if (p)
       (e.recipes ??= {})[key] = {
+        ...(p.stain !== undefined ? { stain: pick([...designs, "None"] as const, p.stain) } : {}),
+        ...(p.sound !== undefined ? { sound: pick(sounds, p.sound) } : {}),
+        ...(p.volume !== undefined ? { volume: n(p.volume, 0, 100) } : {}),
         shape: pick(shapes, p.shape),
         rate: n(p.rate, 1, 72),
         life: n(p.life, 100, 5000),

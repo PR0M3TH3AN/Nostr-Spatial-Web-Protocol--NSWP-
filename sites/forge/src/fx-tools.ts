@@ -9,6 +9,8 @@ import { encodeMap } from "./packed-maps.js";
 import type { Pose } from "./studio-assets.js";
 import { lift, type Track } from "./timeline.js";
 import {
+  cables,
+  sounds,
   site,
   types,
   volumes,
@@ -43,7 +45,7 @@ export function effectTools(
     slot: Slot = "gray",
     channel: Channel = "Color",
     surface: Surface = "Concrete";
-  const tabs = ["Place", "Particles", "Timeline", "Impact", "Glass", "Light", "Maps"];
+  const tabs = ["Place", "Rigging", "Sound", "Particles", "Timeline", "Impact", "Glass", "Light", "Maps"];
   const cur = () => fx.current;
   const open = () => b.tool === "effect";
   const cycle = <T>(a: readonly T[], v: T) => a[(a.indexOf(v) + 1) % a.length];
@@ -60,7 +62,7 @@ export function effectTools(
       const p = s.paint ?? original;
       s.paint = { ...p, effects: { ...p.effects, ...patch } };
     });
-  const recipe = () => fx.palette.recipes?.[cur().burst] ?? preset(cur().burst);
+  const recipe = () => ({ ...preset(cur().burst), ...fx.palette.recipes?.[cur().burst] });
   const update = (patch: Partial<ReturnType<typeof recipe>>) =>
     tune({ recipes: { ...fx.palette.recipes, [cur().burst]: { ...recipe(), ...patch } } });
   const glass = () => fx.palette.glass ?? glazing;
@@ -130,12 +132,18 @@ export function effectTools(
       },
     });
   };
-  const color = (id: string, label: string, get: () => number, set: (n: number) => void | Promise<void>) => {
+  const color = (
+    id: string,
+    label: string,
+    get: () => number,
+    set: (n: number) => void | Promise<void>,
+    when: () => boolean = () => true,
+  ) => {
     const key = group;
     add({
       id: "fg-fx-color-" + id,
       kind: "field",
-      hidden: () => !open() || tab !== key,
+      hidden: () => !open() || tab !== key || !when(),
       label: () => label + " #" + get().toString(16).padStart(6, "0"),
       act(v) {
         if (v && /^#?[a-f0-9]{6}$/i.test(v)) return set(parseInt(v.replace("#", ""), 16));
@@ -157,7 +165,7 @@ export function effectTools(
   row(
     "save-stamp",
     () => "Capture " + cur().kind + " in kit",
-    () => tune({ stamp: { ...cur(), x: 0, y: 0, z: 0 } }),
+    () => tune({ stamp: { ...cur(), x: 0, y: 0, z: 0, ...(cur().kind === "Cable" ? { pinA: 0, pinB: 0 } : {}) } }),
   );
   row(
     "use-stamp",
@@ -170,6 +178,7 @@ export function effectTools(
     () => !!fx.palette.stamp,
   );
   const select = (kind: Site["kind"]) => {
+    fx.anchor = false;
     fx.draft = site(kind);
     fx.selected = -1;
     fx.preview = undefined;
@@ -205,6 +214,11 @@ export function effectTools(
     () =>
       change((s) => {
         s.effects!.splice(fx.selected, 1);
+        for (const q of s.effects!)
+          for (const k of ["pinA", "pinB"] as const) {
+            const index = q[k] ?? 0;
+            if (index > fx.selected) q[k] = index === fx.selected + 1 ? 0 : index - 1;
+          }
         fx.selected = -1;
       }),
     () => fx.selected >= 0,
@@ -301,7 +315,178 @@ export function effectTools(
       " mm",
       () => fx.selected >= 0,
     );
+  group = "Rigging";
+  const wire = () => cur().kind === "Cable",
+    crate = () => cur().kind === "Crate";
+  for (const kind of ["Crate", "Cable", "Lift", "Valve", "Sound"] as const)
+    row("add-" + kind, "New " + kind, () => select(kind));
+  row(
+    "pin",
+    () => (fx.anchor ? "Tap end in scene" : "Pick second anchor"),
+    () => {
+      fx.anchor = !fx.anchor;
+      c.add();
+    },
+    () => wire() && fx.selected >= 0,
+  );
+  for (const key of ["pinA", "pinB"] as const)
+    row(
+      key,
+      () =>
+        key.slice(-1) +
+        " · " +
+        (cur()[key] ? "#" + cur()[key] + " " + (fx.list[cur()[key]! - 1]?.kind ?? "missing") : "Fixed"),
+      () => {
+        const ids = [
+          0,
+          ...fx.list.flatMap((s, i) => (["Gate", "Lift", "Valve", "Glass", "Crate"].includes(s.kind) ? [i + 1] : [])),
+        ];
+        return edit({ [key]: cycle(ids, cur()[key] ?? 0) });
+      },
+      wire,
+    );
+  for (let i = 0; i < 3; i++)
+    slider(
+      "tip" + i,
+      "End offset " + "XYZ"[i],
+      () => cur().end?.[i] ?? (i === 0 ? 3000 : 0),
+      (v) => {
+        const end = [...(cur().end ?? [3000, 0, 0])];
+        end[i] = v;
+        return edit({ end });
+      },
+      -64000,
+      64000,
+      " mm",
+      wire,
+    );
+  slider(
+    "sag",
+    "Sag",
+    () => cur().slack ?? 10,
+    (v) => edit({ slack: v }),
+    0,
+    100,
+    "%",
+    wire,
+  );
+  slider(
+    "gauge",
+    "Thickness",
+    () => cur().gauge ?? 22,
+    (v) => edit({ gauge: v }),
+    5,
+    200,
+    " mm",
+    wire,
+  );
+  slider(
+    "pulley",
+    "Pulley above first pin",
+    () => cur().pulley ?? 0,
+    (v) => edit({ pulley: v }),
+    0,
+    15000,
+    " mm",
+    wire,
+  );
+  row(
+    "braid",
+    () => "Texture · " + (cur().braid ?? "Hemp"),
+    () => edit({ braid: cycle(cables, cur().braid ?? "Hemp") }),
+    wire,
+  );
+  color(
+    "cable",
+    "Cable",
+    () => cur().color ?? 0xb59968,
+    (color) => edit({ color }),
+    wire,
+  );
+  slider(
+    "mass",
+    "Mass",
+    () => cur().mass ?? 8,
+    (v) => edit({ mass: v }),
+    1,
+    200,
+    " kg",
+    crate,
+  );
+  slider(
+    "break",
+    "Break speed · 0 off",
+    () => cur().fracture ?? 0,
+    (v) => edit({ fracture: v }),
+    0,
+    30,
+    " m/s",
+    crate,
+  );
+  slider(
+    "kick",
+    "Channel push",
+    () => cur().kick ?? 6,
+    (v) => edit({ kick: v }),
+    0,
+    20,
+    " m/s",
+    crate,
+  );
+  slider(
+    "spin",
+    "Valve travel",
+    () => cur().spin ?? 0,
+    (v) => edit({ spin: v }),
+    -1080,
+    1080,
+    "°",
+    () => cur().kind === "Valve",
+  );
+  group = "Sound";
+  row(
+    "cue",
+    () => "On signal · " + (cur().cue ?? "Silent"),
+    () => edit({ cue: cycle(sounds, cur().cue ?? "Silent") }),
+  );
+  slider(
+    "gain",
+    "Signal volume",
+    () => cur().gain ?? 60,
+    (v) => edit({ gain: v }),
+    0,
+    100,
+    "%",
+  );
+  row(
+    "loop",
+    () => "Sound · " + cur().mode,
+    () => edit({ mode: cur().mode === "Loop" ? "Burst" : "Loop" }),
+    () => cur().kind === "Sound",
+  );
   group = "Particles";
+  row(
+    "sound",
+    () => "Recipe audio · " + recipe().sound,
+    () => update({ sound: cycle(sounds, recipe().sound) }),
+    emitter,
+  );
+  slider(
+    "volume",
+    "Recipe volume",
+    () => recipe().volume,
+    (v) => update({ volume: v }),
+    0,
+    100,
+    "%",
+    emitter,
+  );
+  row(
+    "residue",
+    () => "Leave · " + recipe().stain,
+    () => update({ stain: cycle(["None", ...designs] as const, recipe().stain) }),
+    emitter,
+  );
   row(
     "pick-emitter",
     "New emitter",
@@ -412,7 +597,7 @@ export function effectTools(
     },
     () => !!b.state.models?.length,
   );
-  for (const axis of ["x","liftMm","z"] as const)
+  for (const axis of ["x", "liftMm", "z"] as const)
     slider(
       "copy-" + axis,
       axis === "liftMm" ? "Start height above support" : "Start " + axis.toUpperCase(),
@@ -423,7 +608,7 @@ export function effectTools(
       " mm",
       () => !!fx.pose,
     );
-  const movable = () => !!fx.pose || ["Gate", "Gust", "Emitter", "Glass", "Valve"].includes(cur().kind);
+  const movable = () => !!fx.pose || ["Gate", "Lift", "Gust", "Emitter", "Glass", "Valve"].includes(cur().kind);
   slider(
     "channel",
     "Director channel · 0 auto",
@@ -599,6 +784,17 @@ export function effectTools(
     (tint) => tune({ glass: { ...glass(), tint } }),
   );
   group = "Light";
+  const shade = () => fx.palette.shade ?? { indoor: 92, trees: 68 };
+  for (const key of ["indoor", "trees"] as const)
+    slider(
+      "shade-" + key,
+      key === "indoor" ? "Interior shade" : "Canopy shade",
+      () => shade()[key],
+      (v) => tune({ shade: { ...shade(), [key]: v } }),
+      0,
+      100,
+      "%",
+    );
   row(
     "shadow",
     "Cached spotlight shadow",

@@ -276,6 +276,14 @@ export class Blockout {
       return this.clear(p.x/1000,y/1000,p.z/1000,h);
     })??manual;
     this.visiblePlants=plants;
+    const shade=this.cladding.shade;
+    shade.clear();
+    this.state.blocks.forEach((b,i)=>{
+      const range=this.ranges[i];
+      if(b.type==="room"&&b.roof&&!b.sketch&&range)shade.cover(range.bounds,range.inverse,b);
+    });
+    for(const p of plants)if(!small(p))shade.canopy(p.x/1000,p.z/1000,plantHeight(p,this.state.paint?.garden)*.55);
+    shade.finish();
     if(this.plan&&(this.roadVersion!==this.plan.roads.version||!this.roadTexture&&this.plan.roads.data)){
       this.roadVersion=this.plan.roads.version;
       this.setRoads(this.plan.roads.data);
@@ -417,7 +425,7 @@ export class Blockout {
     private model: THREE.Group,
     private natural: THREE.Material & { coating?:CoatingShader;roads?:(t:THREE.DataTexture|null)=>void;layers?:(t:THREE.DataTexture|null)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
   ) {
-    if(natural.coating)natural.coating.atlas=this.cladding.atlas;
+    if(natural.coating){natural.coating.atlas=this.cladding.atlas;natural.coating.shade=this.cladding.shade;}
     this.water=new Water(model,this.wind);
     this.weather=new Weather(scene);
     this.planting=new Planting(model,this.wind);
@@ -491,6 +499,7 @@ export class Blockout {
     const paint=s.paint??original;
     const palette={...paint,gray:paint.finishes?.gray?.color??paint.gray,orange:paint.finishes?.orange?.color??paint.orange};
     this.atmosphere.apply(s,this.water.sky,this.water.sunlight);
+    this.cladding.shade.set(palette.effects?.shade);
     this.cladding.maps.set(palette.effects?.pack);
     this.cladding.apply(palette,this.water.sky);
     this.natural.paint?.(palette,s.wind?.heading,this.water.sky);
@@ -678,6 +687,30 @@ export class Blockout {
       }
     }
     return this.sketches.floor(x,z,from,base,FOOT);
+  }
+  fixedShapes(add:(center:THREE.Vector3,size:THREE.Vector3,rotation:THREE.Quaternion)=>void){
+    for(const group of this.ranges){
+      const q=new THREE.Quaternion().setFromRotationMatrix(group.matrix);
+      for(let i=group.start;i<group.end;i++){
+        const {box,detail}=this.colliders[i];
+        if(!detail)add(box.getCenter(new THREE.Vector3()).applyMatrix4(group.matrix),box.getSize(new THREE.Vector3()),q);
+      }
+    }
+  }
+  // Test the segment to the face of the switch, without the walking capsule's margin.
+  obstructed(origin: THREE.Vector3, target: THREE.Vector3) {
+    const limit = origin.distanceTo(target)-.04;
+    this.ray.origin.copy(origin);
+    this.ray.direction.subVectors(target,origin).normalize();
+    for(const group of this.ranges){
+      if(!this.ray.intersectsBox(group.bounds))continue;
+      const local=this.localAim.copy(this.ray).applyMatrix4(group.inverse);
+      for(let i=group.start;i<group.end;i++){
+        const {detail,box}=this.colliders[i];
+        if(!detail&&local.intersectBox(box,this.tmp)&&this.tmp.applyMatrix4(group.matrix).distanceTo(origin)<limit)return true;
+      }
+    }
+    return false;
   }
   clear(x: number, y: number, z: number, head: number) {
     for (const group of this.ranges) {

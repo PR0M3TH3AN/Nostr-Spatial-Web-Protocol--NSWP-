@@ -5,6 +5,8 @@ import { button, defaults, type Sign } from "./signs.js";
 import type { Blockout } from "./blockout.js";
 import { catalog, visit } from "./doors.js";
 
+import type { Workshop } from "./fx.js";
+const pad = (s: Sign) => (button(s) && s.switch !== "Panel" ? (s.switch === "Left" ? -1 : 1) : 0);
 const rad = Math.PI / 180;
 const round = (n: number) => Math.round(n) || 0;
 const degrees = (v: number) => (round(v / rad) + 360) % 360;
@@ -28,8 +30,15 @@ function paint(c: CanvasRenderingContext2D, s: Sign, i: number, on: boolean) {
   const text = Array.from(on && s.next ? s.next : s.text);
   const rows = Math.ceil(text.length / 24);
   const n = Math.ceil(text.length / rows);
-  const font = Math.min(42, Math.floor(88 / rows));
+  const side = pad(s);
+  const font = Math.min(40, Math.floor((side ? 70 : 88) / rows));
   c.font = "bold " + font + "px " + s.font;
+  if (side && rows === 1)
+    c.font =
+      "bold " +
+      Math.min(font, Math.floor((font * 148) / Math.max(1, c.measureText(text.join("")).width))) +
+      "px " +
+      s.font;
   c.textAlign = "center";
   c.textBaseline = "middle";
   if (s.style === "Letters") {
@@ -37,8 +46,22 @@ function paint(c: CanvasRenderingContext2D, s: Sign, i: number, on: boolean) {
     c.shadowBlur = 4;
   }
   for (let j = 0; j < rows; j++)
-    c.fillText(text.slice(j * n, j * n + n).join(""), 128, 62 + (j - (rows - 1) / 2) * font, 222);
-  if (button(s)) {
+    c.fillText(
+      text.slice(j * n, j * n + n).join(""),
+      128 - 34 * side,
+      (side ? 50 : 62) + (j - (rows - 1) / 2) * font,
+      side ? 148 : 222,
+    );
+  if (side) {
+    const x = 128 + 82 * side;
+    c.beginPath();
+    c.arc(x, 64, 34, 0, Math.PI * 2);
+    c.strokeStyle = ink;
+    c.lineWidth = 2;
+    c.stroke();
+    c.font = "bold 16px monospace";
+    c.fillText(on ? "● " + (s.activeLabel || "ON") : "○ " + (s.idleLabel || "OFF"), 128 - 34 * side, 96, 142);
+  } else if (button(s)) {
     c.fillRect(108, 110, 40, 3);
     if (on) c.fillRect(108, 104, 40, 3);
   }
@@ -54,6 +77,15 @@ export class Displays {
   private mesh?: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>;
   private props?: T.InstancedMesh;
   private solids: { x: number; y: number; z: number; cos: number; sin: number; w: number; h: number; d: number }[] = [];
+  private caps?: T.InstancedMesh;
+  private machines = new Map<T.Object3D, { channel: number; kind: string }>();
+  private focus?: T.Object3D;
+  private prompt?: HTMLButtonElement;
+  private eye = new T.Vector3();
+  private forward = new T.Vector3();
+  private delta = new T.Vector3();
+  private point = new T.Vector3();
+  private normal = new T.Vector3();
   private signature = "";
   private playing = false;
   private hit = "";
@@ -126,21 +158,129 @@ export class Displays {
     this.render();
     this.bind();
   }
-  private bind() {
-    this.means?.done();
-    this.means = undefined;
-    if (!this.playing || !this.targets.length) return;
-    const means = (this.means = this.kit.controls.means([{ meaning: "use", says: "Press button", things: this.targets }]));
-    means.on("use", (on, which) => {
-      if (!on || !this.playing) return;
-      const t = this.targets.find((t) => t === which);
-      if (!t) return;
+
+  get interactive() {
+    return !!(this.targets.length || this.machines.size);
+  }
+  equipment(fx: Workshop) {
+    this.machines.clear();
+    for (const [i, m] of fx.fixtures) {
+      const s = fx.list[i];
+      if (!s.channel || (s.kind !== "Gate" && s.kind !== "Valve")) continue;
+      // The hub, spokes and the gaps between them form a single target.
+      let target = m;
+      if (s.kind === "Valve") {
+        target =
+          m.getObjectByName("wheel-hit") ??
+          new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ side: T.DoubleSide }));
+        target.visible = false;
+        target.name = "wheel-hit";
+        if (!target.parent) m.add(target);
+      }
+      this.machines.set(target, { channel: s.channel, kind: s.kind });
+    }
+    this.bind();
+  }
+  private title(t: T.Object3D) {
+    const m = this.machines.get(t);
+    if (m) {
+      if (m.kind === "Gate") return this.signals.active(m.channel) ? "Close gate" : "Open gate";
+      const panel = this.list.find((p) => p.channel === m.channel && button(p));
+      return "Turn valve" + (panel ? " · " + ((this.signals.active(m.channel) && panel.next) || panel.text) : "");
+    }
+    const p = this.list[t.userData.index];
+    return (this.signals.active(p.channel) && p.next) || p.text;
+  }
+  private use(t: T.Object3D) {
+    if (!this.playing || !this.all.includes(t) || !this.reachable(t)) return;
+    const m = this.machines.get(t);
+    if (m) this.signals.send(m.channel, !this.signals.active(m.channel), m.kind);
+    else {
       const p = this.list[t.userData.index];
       if (p.action === "level") {
         const door = catalog.find((d) => d.slug === p.level);
         if (door) visit(this.kit, door);
         else this.kit.controls.say("Level unavailable.");
       } else this.signals.press(p);
+    }
+  }
+  private reachable(t: T.Object3D) {
+    t.getWorldPosition(this.point);
+    this.group.worldToLocal(this.point);
+    this.delta.subVectors(this.point, this.eye);
+    if (this.delta.x ** 2 + this.delta.z ** 2 > 4.1 || Math.abs(this.delta.y) > 2) return false;
+    if (!this.machines.has(t) && this.normal.set(0, 0, 1).applyQuaternion(t.quaternion).dot(this.delta) >= 0)
+      return false;
+    return !this.b.obstructed(this.eye, this.point);
+  }
+  update(eye: T.Vector3, camera: T.Camera | null) {
+    this.eye.copy(eye);
+    const previous = this.focus;
+    this.focus = undefined;
+    if (this.playing && camera && this.interactive) {
+      camera.getWorldDirection(this.forward);
+      let score = 0.78;
+      for (const t of this.all) {
+        if (!this.reachable(t)) continue;
+        const dot = this.delta.normalize().dot(this.forward);
+        if (dot > score) {
+          score = dot;
+          this.focus = t;
+        }
+      }
+    }
+    if (previous !== this.focus && this.caps) {
+      for (const t of this.targets) {
+        if ((t === previous || t === this.focus) && t.userData.cap !== undefined) this.tintCap(t);
+      }
+    }
+    if (!this.focus) {
+      if (this.prompt && !this.prompt.hidden) this.prompt.hidden = true;
+      return;
+    }
+    if (!this.prompt) {
+      const b = (this.prompt = document.createElement("button"));
+      b.type = "button";
+      b.id = "forge-use";
+      b.style.cssText =
+        "position:fixed;z-index:9;bottom:24%;left:50%;transform:translateX(-50%);padding:10px 16px;max-width:86vw;border-radius:8px;border:1px solid #ffde96;background:#151917ed;color:#fff0cf;font:600 15px system-ui;box-shadow:0 3px 16px #0005;cursor:pointer";
+      b.onpointerdown = (e) => e.stopPropagation();
+      b.onclick = (e) => {
+        e.stopPropagation();
+        this.activate();
+      };
+      document.body.append(b);
+    }
+    const text = (matchMedia("(pointer:coarse)").matches ? "Tap" : "E / F") + "   ·   " + this.title(this.focus);
+    if (this.prompt.textContent !== text) this.prompt.textContent = text;
+    if (this.prompt.hidden) this.prompt.hidden = false;
+  }
+  activate() {
+    if (!this.focus || !this.playing) return false;
+    this.use(this.focus);
+    return true;
+  }
+  private all: T.Object3D[] = [];
+  private bind() {
+    this.means?.done();
+    this.means = undefined;
+    this.focus = undefined;
+    if (this.prompt) this.prompt.hidden = true;
+    this.all = [...this.targets, ...this.machines.keys()];
+    if (!this.playing || !this.all.length) return;
+    const means = (this.means = this.kit.controls.means(
+      this.all.map((t) => ({
+        meaning: "use",
+        says: this.machines.has(t)
+          ? this.machines.get(t)?.kind === "Valve"
+            ? "Turn valve"
+            : "Use gate"
+          : "Press button",
+        things: [t],
+      })),
+    ));
+    means.on("use", (on, which) => {
+      if (on && which && this.all.includes(which as T.Object3D)) this.use(which as T.Object3D);
     });
   }
   apply(list: Sign[] = [], reset = false) {
@@ -166,6 +306,13 @@ export class Displays {
       t.material.dispose();
     }
     this.targets = [];
+    if (this.caps) {
+      this.caps.removeFromParent();
+      this.caps.geometry.dispose();
+      (this.caps.material as T.Material).dispose();
+      this.caps.dispose();
+      this.caps = undefined;
+    }
     this.mesh?.removeFromParent();
     this.mesh?.geometry.dispose();
     this.mesh?.material.map?.dispose();
@@ -202,6 +349,15 @@ export class Displays {
           t.position.copy(center);
           t.translateZ(0.017);
           this.group.add(t);
+          if (pad(p) && !this.caps) {
+            this.caps = new T.InstancedMesh(
+              new T.CylinderGeometry(1, 1, 1, 20).rotateX(Math.PI / 2),
+              new T.MeshBasicMaterial({ toneMapped: false }),
+              16,
+            );
+            this.caps.name = "Forge push buttons";
+            this.group.add(this.caps);
+          }
           this.targets.push(t);
         }
       }
@@ -217,10 +373,43 @@ export class Displays {
     this.render();
     this.bind();
   }
+  private tintCap(t: T.Object3D) {
+    const caps = this.caps!,
+      p = this.list[t.userData.index];
+    const active = this.playing && this.signals.active(p.channel);
+    const color = new T.Color(active ? 0x62f8c5 : 0xff9236);
+    if (t === this.focus) color.lerp(new T.Color(0xffffff), 0.38);
+    caps.setColorAt(t.userData.cap, color);
+    caps.instanceColor!.needsUpdate = true;
+  }
   private render() {
     this.solids = [];
     if (this.props) this.props.visible = false;
     if (!this.mesh) return;
+    if (this.caps) {
+      const caps = this.caps;
+      caps.count = 0;
+      for (const t of this.targets) {
+        const p = this.list[t.userData.index],
+          side = pad(p);
+        if (!side) continue;
+        const w = p.width / 1000,
+          on = this.playing && this.signals.active(p.channel);
+        const cap = new T.Object3D();
+        cap.position.copy(t.position);
+        cap.quaternion.copy(t.quaternion);
+        cap.translateX((w * side * 82) / 252);
+        cap.translateZ(w * (on ? 0.011 : 0.026));
+        cap.scale.set(w * 0.102, w * 0.102, w * (on ? 0.02 : 0.05));
+        cap.updateMatrix();
+        caps.setMatrixAt(caps.count, cap.matrix);
+        t.userData.cap = caps.count++;
+        this.tintCap(t);
+      }
+      caps.instanceMatrix.needsUpdate = true;
+      if (caps.instanceColor) caps.instanceColor.needsUpdate = true;
+      caps.computeBoundingSphere();
+    }
     const uv = this.mesh.geometry.getAttribute("uv"),
       height = 128 * Math.ceil(this.list.length / 2);
     for (const [i, p] of this.list.entries()) {

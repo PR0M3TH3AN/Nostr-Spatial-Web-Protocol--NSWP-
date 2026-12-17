@@ -614,6 +614,41 @@ async function worldTrials() {
       results[name]=await ev(()=>[window.__forge.effects(),window.__nswpTest.drawn()]);
     }
     check("local light active on foot",(await fx()).shadow,await fx());
+    const approach=async(x,z,y=0,p=-7)=>{
+      await ev(([x,z,y,p])=>{window.__nswpTest.teleport(x,z);window.__nswpTest.face(y,p)},[x,z,y,p]);await frames(8)
+    };
+    const promptText=()=>ev(()=>document.querySelector("#forge-use:not([hidden])")?.textContent??"");
+    const opened=()=>ev(()=>window.__forge.canStand(0,-3.09));
+    check("stacked crates settle on terrain",await h.until(async()=>{
+      const {physics,boxes}=await fx();return physics&&Math.abs(boxes[1]?.[1]-5.05)<.04;
+    },4500),await fx());
+    await approach(0,-1.4);
+    check("door itself offers an action",/open gate/i.test(await promptText()),await promptText());
+    await approach(1.77,-1.24);
+    check("panel gives a use prompt",(await promptText()).includes("OPEN GATE"),await promptText());
+    await shot("pump-button");
+    await ev(()=>{const t=document.createElement("textarea");document.body.append(t);t.focus()});
+    await page.keyboard.press("e");await frames(3);
+    check("typing E leaves panel alone",(await promptText()).includes("OPEN GATE"),await promptText());
+    await ev(()=>document.querySelector("textarea:focus")?.remove());
+    await page.keyboard.press("e");
+    check("E raises the gate and changes state",await h.until(opened,6500)&&(await promptText()).includes("CLOSE GATE"),await promptText());
+    await shot("pump-pressed");
+    await page.keyboard.press("f");
+    check("F lowers it again",await h.until(async()=>!await opened(),6500),await promptText());
+    await approach(-2.425,-.5);
+    check("valve gives its purpose",(await promptText()).includes("Turn valve"),await promptText());
+    await shot("pump-wheel");
+    await page.keyboard.press("f");
+    check("valve raises the same gate",await h.until(opened,6500),await promptText());
+    await approach(1.61,-5,180);
+    await page.mouse.click(550,350);
+    check("vent click quenches flame",await h.until(async()=>(await fx()).quenched===1,9000),await fx());
+    check("fire leaves ash after ventilation",(await fx()).stains>0,await fx());
+    await approach(2.225,-7.1);
+    await page.keyboard.press("e");await frames(6);
+    check("turning the pump starts audio and changes its label",(await fx()).voices>0&&(await promptText()).includes("STOP PUMP"),[await fx(),await promptText()]);
+    await shot("pump-flow");
     check("pump render clean",!h.errors.length,h.errors.slice(0,4));
     const sample=JSON.parse(readFileSync(join(DIST,"pump-dusk.json"),"utf8"));
     sample.studio.zones=[1,2].map(channel=>({id:"bbbbbbbbbbb"+channel,kind:"trigger",x:1500,y:3900,z:1000,w:1500,h:2500,d:1500,yaw:0,channel}));

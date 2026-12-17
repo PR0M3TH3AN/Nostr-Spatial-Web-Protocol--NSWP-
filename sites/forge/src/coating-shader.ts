@@ -1,3 +1,4 @@
+import {Shade} from "./shade.js";
 import {PackedMaps} from "./packed-maps.js";
 import {LocalReflection,reflectionGLSL} from "./local-reflection.js";
 import * as T from "three";
@@ -8,6 +9,7 @@ import { MaterialAtlas } from "./material-atlas.js";
 // Only the dominant recipe at a point is
 // sampled. Base paints still blend continuously under the detail layer.
 export class CoatingShader {
+  shade=new Shade();
   readonly maps=new PackedMaps();
   reflection?:LocalReflection;
   atlas = new MaterialAtlas();
@@ -63,6 +65,7 @@ export class CoatingShader {
     }
   }
   bind(shader: T.WebGLProgramParametersWithUniforms, grain: T.Texture) {
+    this.shade.bind(shader);
     Object.assign(shader.uniforms, this.reflection?.uniforms,this.maps.uniforms, {
       coatStack: this.atlas.texture,
       coatReady: { value: this.atlas.ready },
