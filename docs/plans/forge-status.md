@@ -14,7 +14,8 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 - [x] Place decals, impact reactions and positional sound. Animate start and end positions for gates, gusts, lifts and individual Studio copies.
 - [x] Scrub up to eight intermediate position and yaw keys. Trigger channels for audio or other events on crossing.
 - [x] Show motion, local-player obstructions and channel locks on gates. Inspect the last 16 playtest signals under Timeline.
-- [ ] Detect jams against props and replicate gate state to other players.
+- [x] Stop and resume a sliding gate against a tilted crate without firing blocked timeline keys.
+- [ ] Replicate gate state to other players.
 - [x] Simulate up to 12 crates, stacking, pushes, break effects and room pose sharing. Pin visual cables with adjustable sag, thickness, braid, color, moving endpoints and one pulley.
 - [x] Pick up and release crates with Use or right grip, float or sink in water, catch fire, extinguish and burn away. Share crate settings through effect stamps and simulate handoff with mock peers.
 - [x] Let a tensioned cable support a crate, guide it over one or two pulleys and reel it in with a channel. Cables do not collide or apply torque.

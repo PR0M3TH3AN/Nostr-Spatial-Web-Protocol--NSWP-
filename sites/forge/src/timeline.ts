@@ -1,4 +1,5 @@
 import * as T from "three";
+import { OBB } from "three/examples/jsm/math/OBB.js";
 import type { Site } from "./fx-data.js";
 
 export type Key = { at: number; dx: number; dy: number; dz: number; signal?: number; turn?: number };
@@ -76,6 +77,27 @@ export function insertKey(t: Track, at: number) {
     (a, b) => a.at - b.at,
   );
 }
+// Reused scratch boxes. Both transforms are local to the recipe, even in a
+// scaled room. Include a small clearance before a kinematic door makes contact.
+const door = new OBB(), load = new OBB(), rotation = new T.Matrix4();
+export function obstructions(m: Motion, crates: readonly T.Object3D[]) {
+  if (!crates.length) return 0;
+  const {w, h, d} = m.site;
+  door.center.copy(m.target);
+  door.halfSize.set(w,h,d).multiplyScalar(0.0005).addScalar(0.008);
+  door.rotation.setFromMatrix4(rotation.makeRotationY(m.yaw));
+  let mask = 0;
+  for(let i = 0; i < crates.length; i++) {
+    const box = crates[i];
+    if (!box.visible || Math.abs(box.position.y - door.center.y) > door.halfSize.y + 3.5) continue;
+    load.center.copy(box.position);
+    load.halfSize.copy(box.scale).multiplyScalar(0.5);
+    load.rotation.setFromMatrix4(rotation.makeRotationFromQuaternion(box.quaternion));
+    if (door.intersectsOBB(load)) mask |= 1 << i;
+  }
+  return mask;
+}
+
 export class Motion {
   turn = 0;
   state = "";
@@ -88,6 +110,7 @@ export class Motion {
     eye: T.Vector3,
     send?: (channel: number, on: boolean) => void,
     height = 1.65,
+    crates?: readonly T.Object3D[],
   ) {
     const t = this.site.track;
     if (!t) {
@@ -101,12 +124,21 @@ export class Motion {
     const end = t.delay + t.duration,
       prior = this.time;
     const next = T.MathUtils.clamp(prior + dt * 1000 * (on ? 1 : t.reverse ? -1 : prior > 0 ? 1 : 0), 0, end);
-    if (next !== prior && this.clear(eye.x, eye.y - height, eye.z, height + 0.1)) {
-      this.update(0, on, Math.max(0, (next - t.delay) / t.duration));
-      if (!this.clear(eye.x, eye.y - height, eye.z, height + 0.1)) {
-        this.update(0, on, Math.max(0, (prior - t.delay) / t.duration));
-        this.state = "BLOCKED";
-        return;
+    if (next !== prior) {
+      const playerClear = this.clear(eye.x, eye.y - height, eye.z, height + 0.1);
+      const touching = crates ? obstructions(this, crates) : 0;
+      // Sweep a bounded number of intermediate poses for rapid motion. A
+      // door already overlapping an object must still be able to retreat.
+      const samples = Math.min(12, Math.max(1, Math.ceil(Math.abs(next - prior) * 80 / t.duration)));
+      for (let i = 1; i <= samples; i++) {
+        const offset = prior + (next - prior) * i / samples;
+        this.update(0, on, Math.max(0, (offset - t.delay) / t.duration));
+        const player = playerClear && !this.clear(eye.x, eye.y - height, eye.z, height + 0.1);
+        if (player || (crates && (obstructions(this, crates) & ~touching))) {
+          this.update(0, on, Math.max(0, (prior - t.delay) / t.duration));
+          this.state = player ? "BLOCKED" : "JAMMED";
+          return;
+        }
       }
     }
     this.update(dt, on, undefined, send);

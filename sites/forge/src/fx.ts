@@ -34,6 +34,7 @@ export class Workshop {
   stroke?: Site;
   preview?: number;
   private motions: Motion[] = [];
+  private crates: T.Object3D[] = [];
   readonly travel = new Map<number, string>();
   private phases = Array<string>(17).fill("");
   travelRevision = 0;
@@ -280,6 +281,7 @@ export class Workshop {
     this.motions = [];
     this.gusts = [];
     this.fixtures.clear();
+    this.crates.length = 0;
     this.cables.length = 0;
     this.root.clear();
     this.marker.clear();
@@ -313,6 +315,7 @@ export class Workshop {
         mesh.name = "forge-" + s.kind.toLowerCase();
         this.fixtures.set(id, mesh);
         if (s.kind === "Crate") {
+          this.crates.push(mesh);
           mesh.userData.crate = id;
           mesh.material.map = crateTile();
           mesh.material.color.setHex(s.fracture ? 0xe7854a : 0xecc586);
@@ -556,12 +559,13 @@ export class Workshop {
           eye,
           send,
           Math.max(0.3, eye.y + this.model.position.y),
+          this.crates,
         );
         const ch = m.site.channel;
         if (
           ch &&
           m.state &&
-          (!this.phases[ch] || m.state === "BLOCKED" || m.state === "LOCKED" || m.state === "NO TRACK")
+          (!this.phases[ch] || m.state === "BLOCKED" || m.state === "JAMMED" || m.state === "LOCKED" || m.state === "NO TRACK")
         )
           this.phases[ch] = m.state;
       } else m.update(playing ? dt : 0, enabled, playing ? undefined : (preview ?? 0), send);

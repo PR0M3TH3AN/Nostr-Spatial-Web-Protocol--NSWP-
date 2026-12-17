@@ -240,3 +240,22 @@ it("stops travel while locked and avoids closing on the local player", () => {
   gate.gate(3, false, true, eye);
   expect(gate.target.y).toBeCloseTo(1.1);
 });
+
+it("pauses a gate over a tilted crate and resumes without false key crossings", () => {
+  const gate = new Motion({...site("Gate"),track:{...lift,keys:[{at:10,dx:0,dy:300,dz:0,signal:7}]}}, new T.Vector3(0,1.1,0));
+  const eye = new T.Vector3(4,1.6,0), box = new T.Object3D();
+  box.scale.set(0.6,0.6,0.9);
+  box.position.set(0.86,0.4,0);
+  box.rotation.set(0.7,0.4,0.3);
+  const edges:number[] = [];
+  const run = (open:boolean) => gate.gate(0.025,open,true,eye,(ch,on)=>edges.push(on ? ch : -ch),1.65,[box]);
+  for(let i=0;i<110;i++) run(true);
+  for(let i=0;i<110;i++) run(false);
+  expect(gate.state).toBe("JAMMED");
+  expect(gate.target.y).toBeGreaterThan(1.8);
+  expect(edges).toEqual([7]);
+  box.visible=false;
+  for(let i=0;i<110;i++) run(false);
+  expect(gate.time).toBe(0);
+  expect(edges).toEqual([7,-7]);
+});

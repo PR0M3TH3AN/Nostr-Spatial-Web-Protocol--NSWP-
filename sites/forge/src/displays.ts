@@ -472,7 +472,7 @@ export class Displays {
     const active = this.playing && this.signals.active(p.channel);
     const state = this.travel(t);
     const color = new T.Color(
-      state === "LOCKED" || state === "BLOCKED" || state === "NO TRACK"
+      state === "LOCKED" || state === "BLOCKED" || state === "JAMMED" || state === "NO TRACK"
         ? 0xf05146
         : state
           ? 0xffce4d
