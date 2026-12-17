@@ -5,7 +5,7 @@
   gives two extra pings… If it's the code, visitors on slow phones send extra too. Fix whichever side is wrong, with
   the bound unchanged."
 - **Who:** the NSWP builder (`packages/sdk/src/music-jukebox.ts`).
-- **State:** built, 2026-12-16 (branch `juke-host-answers-first`).
+- **State:** merged (NSWP 1877, 2026-12-16). Then a host that leaves as someone joins: built (branch `juke-handover-newcomer`), below.
 
 ## What was wrong
 
@@ -20,3 +20,16 @@ several did the same, on any phone.
 The host answers a newcomer at once; the others still answer a moment apart. The newcomer counts the host as host
 from its first word and asks only its time: 18 in all 400 orders. It hears the host sooner too, so its music can
 begin sooner. The test now also says every joining ping goes to the host. Its bound is unchanged.
+
+## A host that leaves as someone joins (the orchestrator's question, 2026-12-16)
+
+"When the host itself has just left … a newcomer must still settle on one host. Say which test or trial step covers a
+room whose host leaves as someone joins." None did exactly (the unit test "the host leaving hands over…" and the
+jukebox trial's step F have no one joining then). The new test, "a host that leaves as someone joins", has the host
+leave 0, 1, 50, 150, 400, 700 or 1500 ms after a newcomer joins.
+
+- The newcomer settles on the next host alone at every moment, before 1877 and after.
+- It found an older fault: within about 200 ms of joining (before the old host's word reached the newcomer, or before
+  its first time readings), the newcomer heard nothing of what plays until the next work, since the new host said
+  nothing until then. Now a member that becomes host with a work playing says what plays to everyone, as at a work's
+  start; those already following it hear the same word, and nothing changes for them.
