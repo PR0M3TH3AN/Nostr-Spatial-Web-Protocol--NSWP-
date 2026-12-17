@@ -133,3 +133,10 @@ Asked whether terminal sessions' encrypted chat may also go over a public relay 
 laptop's 127.0.0.1:4374, can chat with them and answer their permission prompts), the owner: "Yes, allow it". The
 Sessions channel adds wss://auth.nostr1.com (the relay both computers share) beside its local one. Messages stay
 gift-wrapped and encrypted; only his key answers prompts. NSWP-Agents builds it.
+
+## Asked again: only in the home room (2026-12-17)
+
+- The owner, in BitLogin's session: "bitportal agents needs to be avalable from every world. Why am i only able to
+  access that tab in the home room?" This entry already says the Agents panel is in the menu BitPortal draws over
+  every world, so reaching it only from his room is a fault, not a new feature. BitLogin is reading BitPortal's code
+  (read only) to say why; the fix is BitPortal's.
