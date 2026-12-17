@@ -577,6 +577,68 @@ async function worldTrials() {
     check("restore exact sculpt after storage spill",(await resume.forge()).root===sculpted?.root && !resume.errors.length,await resume.forge());
     await ctx.close();
   }
+  if (process.argv.includes("--display")) {
+    for (const headset of [false, true]) {
+      const ctx = await context(headset);
+      if (!headset) await ctx.addInitScript(() => {
+        Object.defineProperty(navigator, "xr", {value: {isSessionSupported: async () => false}});
+      });
+      const h = await open(ctx);
+      const dock = h.page.getByLabel("Forge workspace");
+      const full = dock.locator('[data-tool="Fullscreen"]');
+      const vr = dock.locator('[data-tool="VR"]');
+      await full.waitFor({ timeout: 8000 });
+      check("editor VR availability " + headset, await vr.isVisible() === headset, await vr.isVisible());
+      if (!headset) {
+        const portal = () => h.ev(() => window.__nswpTest.hud.open && window.__nswpTest.controls.menuOf === "kit");
+        for (const mode of ["Edit", "Explore"]) {
+          if (mode === "Explore") {
+            await dock.locator('[data-tool="Explore"]').click();
+            await h.page.waitForFunction(() => { const f = window.__nswpTest.state.forge; return f.exploring && !f.overview && f.ready; });
+          }
+          await h.page.keyboard.press("Shift+Backquote");
+          check("shift stays in " + mode, !await portal() && await dock.isVisible(), null);
+          await h.page.keyboard.press("Backquote");
+          check("Arch shortcut in " + mode, !!await h.until(async () => await portal() && await dock.isHidden(),4000),null);
+          if (mode === "Explore") await h.shot("display-portal");
+          await h.page.keyboard.press("Backquote");
+          await dock.waitFor({timeout:4000});
+          check("return to " + mode, (await h.forge()).exploring === (mode==="Explore") && !await portal(), await h.forge());
+        }
+        await h.page.keyboard.press("F2");
+        await h.page.waitForFunction(() => window.__nswpTest.state.forge.ready && window.__nswpTest.state.forge.overview);
+        await full.waitFor({timeout:4000});
+        await full.click();
+        check("fullscreen enters", !!await h.until(() => h.ev(() => !!document.fullscreenElement),4000), null);
+        await full.click();
+        check("no automatic music after editing, Explore and fullscreen", await h.ev(() => {
+          const sounds = window.__nswpTest.sounds;
+          return sounds.context.state === "running" && !sounds.piece &&
+            !performance.getEntriesByType("resource").some(r => r.name.includes("/sounds/kit/music/"));
+        }),null);
+        check("explicit playlist starts and stops", await h.ev(() => {
+          const sounds = window.__nswpTest.sounds;
+          const started = sounds.nextPiece() && sounds.piece?.of === 2;
+          sounds.stopPlaylist();
+          return started && !sounds.piece;
+        }),null);
+        check("fullscreen exits", !!await h.until(() => h.ev(() => !document.fullscreenElement),4000), null);
+      } else {
+        for (const width of [941,1081,1128,1161,1180,1281,1381,1500]) {
+          await h.page.setViewportSize({width, height:700});
+          await h.frames(2);
+          const size = await dock.locator(".top").evaluate(el=>[el.scrollWidth,el.clientWidth]);
+          check("both display tools fit " + width, size[0]<=size[1], size);
+          if (width === 1128 || width === 1500) await h.shot("display-"+width);
+        }
+        await vr.click({timeout:5000});
+        check("editor VR button enters", !!await h.until(() => h.ev(() => window.__nswpTest.state.xr === "presenting"),30000), null);
+      }
+      check("no display errors " + headset,!h.errors.length,h.errors);
+      await ctx.close();
+    }
+    return;
+  }
   if (process.argv.includes("--wrist")) return wristTrial();
   if (process.argv.includes("--dock")) return dockTrial();
   const only = process.argv.find(arg => arg.startsWith("--group="))?.slice(8);

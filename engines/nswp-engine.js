@@ -21039,29 +21039,35 @@ ${e.o.says}`;
         if (disposed) return;
         humAddress = theme.hum === null ? null : theme.hum ?? kit2.hum ?? null;
         if (humAddress) stopHum = loopPlayer([humAddress], humGain, { gain: 0.55 }).stop;
-        const tracks = theme.music === null ? null : theme.music ?? kit2.music ?? null;
-        if (theme.music === void 0 && kit2.music) kind = "kit";
-        changed();
-        if (theme.music === null) return;
-        if (tracks) {
-          const player2 = loopPlayer(tracks, placeMusic, {
-            gain: 0.6,
-            onTurn: () => changed(),
-            onFail: () => {
-              stopMusic?.();
-              pieces = null;
-              kind = "made";
-              stopMusic = madeMusic();
-              changed();
-            }
-          });
-          pieces = player2;
-          stopMusic = player2.stop;
-          changed();
-          return;
-        }
-        stopMusic = madeMusic();
+        readyForPlaylist = true;
+        if (!o.manualMusic || requested) startPlaylist();
       });
+    };
+    let readyForPlaylist = false, requested = false;
+    const startPlaylist = () => {
+      const tracks = theme.music === null ? null : theme.music ?? kit2.music ?? null;
+      if (theme.music) kind = "world";
+      else if (theme.music === void 0 && kit2.music) kind = "kit";
+      changed();
+      if (theme.music === null) return;
+      if (tracks) {
+        const player2 = loopPlayer(tracks, placeMusic, {
+          gain: 0.6,
+          onTurn: () => changed(),
+          onFail: () => {
+            stopMusic?.();
+            pieces = null;
+            kind = "made";
+            stopMusic = madeMusic();
+            changed();
+          }
+        });
+        pieces = player2;
+        stopMusic = player2.stop;
+        changed();
+        return;
+      }
+      stopMusic = madeMusic();
     };
     const madeMusic = () => {
       const plan = ambiencePlan(o.seed ?? location.host);
@@ -21320,7 +21326,21 @@ ${e.o.says}`;
         return pieces ? { name: pieceName(pieces.now), of: pieces.count } : null;
       },
       nextPiece() {
+        if (disposed) return false;
+        if (o.manualMusic && !requested && ctx.state === "running" && theme.music !== null) {
+          requested = true;
+          if (readyForPlaylist) startPlaylist();
+          else startMusic();
+          return true;
+        }
         return pieces?.next() ?? false;
+      },
+      stopPlaylist() {
+        if (!o.manualMusic || !requested) return;
+        requested = false;
+        stopMusic?.();
+        stopMusic = pieces = null;
+        changed();
       },
       stepBack: (on4) => holds2.set("music elsewhere", on4),
       holdBack: (reason) => holds2.hold(reason),
@@ -67989,7 +68009,8 @@ void main() {
       if (isSummons(e, plainPress)) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (!e.repeat) tell2("summon");
+        if (!e.repeat && !open3 && controls2.worldTile?.deskArch) above2.say({ show: "view" });
+        else if (!e.repeat) tell2("summon");
         return;
       }
       if (e.repeat) return;
@@ -68165,6 +68186,9 @@ void main() {
       },
       set menuOf(next) {
         controls2.menuOf = next;
+      },
+      get deskArch() {
+        return controls2.worldTile?.deskArch === true;
       },
       pressWorld: () => controls2.worldTile?.press?.(),
       get presence() {
@@ -69284,8 +69308,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (open3) setOpen2(false);
       draw();
     };
-    const summon = () => {
+    const summon = (desk = false) => {
       if (up) return stepOut();
+      if (desk && controls2.deskArch) {
+        if (open3) return setOpen2(false);
+        if (archSwaps(controls2.view())) return stepIn(openKit);
+        return openKit();
+      }
       const v2 = controls2.view();
       if (v2.presence === "quiet" && (!archSwaps(v2) || v2.world?.press)) return stepIn();
       if (open3) return setOpen2(false);
@@ -70361,7 +70390,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (key === "bar-next" || key === "bar-prev") return browse(key === "bar-next" ? 1 : -1);
       if (key === "bar-choose") return choose();
       clearChoice();
-      if (key === "summon") return summon();
+      if (key === "summon") return summon(true);
       if (key === "escape" && up && !open3) return stepOut();
       if (key === "escape") {
         const does = escapeDoes({ menuOpen: open3, held: escapeHeld() });
@@ -70470,7 +70499,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (!e.repeat) summon();
+      if (!e.repeat) summon(true);
     };
     const swallow = (e) => {
       if (!chatOnly && !host.hidden && isSummons(e, plainPress)) e.stopImmediatePropagation();

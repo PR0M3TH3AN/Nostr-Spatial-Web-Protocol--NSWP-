@@ -859,7 +859,7 @@ export { doorArcStep, doorRow, doorsOnArc, doorsTooClose, type DoorPlace } from 
 export { addJump, createJump, JUMP_GRAVITY, JUMP_HEIGHT, JUMP_SPEED, type AddJumpOptions, type Jump } from "./jump.js";
 export { viewScale } from "./sign.js";
 export { arrivedSettings, arriveWith, currentSettings, reportSettings, type TravelSettings } from "./settings.js";
-export { fullscreenWaiting, prefersFullscreen, resumeFullscreen } from "./ui/fullscreen.js";
+export { fullscreenState, fullscreenWaiting, prefersFullscreen, resumeFullscreen } from "./ui/fullscreen.js";
 export { DOOR_STAYED, fromDoorway, stepOutOfDoor } from "./door-stayed.js";
 /**
  * Run something each time the browser says a headset session may start with no press (`sessiongranted`, as a browser

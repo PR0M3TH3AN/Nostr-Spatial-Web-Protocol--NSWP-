@@ -8,7 +8,7 @@ The primary authoring paths are desktop and VR. Touch starts in the blank editor
 | --- | --- |
 | Desk with mouse-look preference | Editing needs a free cursor. Entering Edit releases capture without changing the visitor’s saved preference. Explore lets normal navigation take over. F2 switches modes. |
 | A Forge shortcut | Dispatch the same action as the Editor or My Worlds tab. Keep hover, focus, unavailable and active states distinct. Only a tool that will act on the next stroke should look active. |
-| Arch and Forge | In the workspace only the arch remains from the Portal HUD. Press it to hide the dock and open BitPortal. The Forge mark takes its place and returns to the active tool. Backquote or the wrist tile opens the editor. |
+| Arch and Forge | In the workspace only the arch remains from the Portal HUD. Press it to hide the dock and open BitPortal. The Forge mark takes its place and returns to the active tool. Backquote toggles the same BitPortal HUD. Use the toolbar or wrist tile for the editor. |
 | Wheel on desktop | No selection or travel through hidden Portal shortcuts. A wheel over the canvas zooms in Overview or changes brush radius when sculpting on foot. Preserve form inputs and native scrolling. |
 | Co-op | Approve each editor in Overview. Confirm a shared change on both devices before saving. A late joiner needs the same starting or current revision. |
 | 3D skybox | Use a selected save as scenery. In Lighting change origin, angle and scale. Confirm the horizon responds to the sun and disappears in Overview. |

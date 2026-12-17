@@ -361,9 +361,9 @@ export function gameInterface(kit: WorldKit, f: Forge, allowNpc = true) {
     c.worldMenu(
       f.published
         ? on
-          ? { name: "Game", icon: "play", tabs: ["game"] }
+          ? { name: "Game", icon: "play", deskArch: true, tabs: ["game"] }
           : null
-        : { name: "Forge", icon: "raise", tabs: on ? ["game", "forge", "my-worlds"] : ["forge", "world-settings", "my-worlds"] },
+        : { name: "Forge", icon: "raise", deskArch: true, tabs: on ? ["game", "forge", "my-worlds"] : ["forge", "world-settings", "my-worlds"] },
     );
     if (f.published) c.setPlaying(on);
     current = "";

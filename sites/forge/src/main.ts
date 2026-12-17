@@ -52,7 +52,8 @@ void startWorld({
   middle: [0, 0],
   reach: 31,
   welcome: [WELCOME_AT[0], 2.4, WELCOME_AT[1]],
-  // No music of its own: the kit's recorded pieces, which its build serves with the kit's sounds.
+  // Leave the visitor's mix alone. Only an explicit preview or authored cue starts the playlist.
+  manualMusic: true,
   sounds: { music: ["/sounds/kit/music/default.ogg", "/sounds/kit/music/default-2.ogg"] },
   build(kit) {
     // A neutral surround for the stock gray grid. Preserve custom skies and

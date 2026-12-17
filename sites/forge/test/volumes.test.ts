@@ -166,14 +166,17 @@ it("routes trigger events to travel through the Director, prioritizing explicit 
 it("advances the kit playlist on the selected signal and debounces repeats", () => {
   const nextMusic = vi.fn(() => true),
     c = new Circuits();
-  const kit = { nextMusic, note: vi.fn(), audio: { context: { state: "running", currentTime: 1 } } } as unknown as WorldKit;
+  const stopPlaylist = vi.fn();
+  const kit = { nextMusic, stopPlaylist, note: vi.fn(), audio: { context: { state: "running", currentTime: 1 } } } as unknown as WorldKit;
   const v = new Volumes(new T.Group(), kit, c);
   v.apply([{ ...zone("sound"), cue: "next track" }]);
   v.play(true);
   c.send(4, true);
   c.send(4, true);
   expect(nextMusic).toHaveBeenCalledOnce();
+  stopPlaylist.mockClear();
   v.play(false);
+  expect(stopPlaylist).toHaveBeenCalledOnce();
   c.send(4, true);
   expect(nextMusic).toHaveBeenCalledOnce();
 });

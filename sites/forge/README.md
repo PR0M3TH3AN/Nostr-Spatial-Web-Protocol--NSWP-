@@ -10,11 +10,17 @@
 
 ## Editor and play
 
-On desktop **Escape** or **F2** returns from Explore. Escape closes an active dialogue first. **Settings** on the left opens **World Settings**. On the wrist choose **Settings** at the bottom of the tool rail. **Portable items** governs play in this world. Save the world and review its visitor policy before sharing. Explore offers **Bag** when allowed. The editor always stows portable items. The editor reserves A and X for increasing and decreasing brush size. Hold to repeat. At a desk, Shift + wheel adjusts a brush and the wheel alone zooms the overview. Jump is available during play.
+On desktop the **key below Esc** (unshifted backquote) toggles the BitPortal HUD just like the Arch in Edit, Explore and games. Use the toolbar for editing, the wrist in VR and game buttons for actions like the Field journal. **Escape** or **F2** returns from Explore. Escape closes an active dialogue first. **Settings** on the left opens **World Settings**. On the wrist choose **Settings** at the bottom of the tool rail. **Portable items** governs play in this world. Save the world and review its visitor policy before sharing. Explore offers **Bag** when allowed. The editor always stows portable items. The editor reserves A and X for increasing and decreasing brush size. Hold to repeat. At a desk, Shift + wheel adjusts a brush and the wheel alone zooms the overview. Jump is available during play.
 
 Select **Sky** and enable **Sky & clouds** for time, cover, size, stretch, pattern, drift and haze. Choose a weather type directly. On the wrist, tool tiles and their controls share one canvas. Smaller layouts or enlarged type can stack the controls. The Quest system controls its own safety boundary.
 
 Use **Surfaces** to select a structure and change its finish. **Paint** applies a texture to land. **Materials** adjusts shared recipes. **Water** collects shore, wave, river and sea controls. **Studio** builds [reusable models](kits.md#studio-workbench).
+
+Forge starts without background music. Sound effects, environmental sounds, voices and personal music keep their own settings. A **Next track** cue or its preview starts the playlist. Changing between Edit and Explore stops it.
+
+## Display controls
+
+In Edit, use **Fullscreen** beside the view tools to fill the window or leave fullscreen. The four arrows collapse to an icon on smaller desktops. **VR** appears next to it only when the browser reports support for immersive VR. Both use the same kit actions as the Arch. A headset session can still be declined. The controls disappear while in VR.
 
 ## Check VR performance
 

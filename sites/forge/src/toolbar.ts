@@ -1,3 +1,4 @@
+import { fullscreenState } from "nswp-sdk/three";
 import { topGroups, railGroups } from "./workspace.js";
 import { compass } from "./compass.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
@@ -139,14 +140,20 @@ export function toolbar(kit: WorldKit, f: Forge) {
         .rail button{flex-direction:row;gap:3px;font-size:10px;min-height:29px}
         .rail button svg{width:12px;height:12px}
       }
-      @media(max-width:1190px){
+      @media(max-width:1380px){
+        .top button[data-tool=Fullscreen]{font-size:0;gap:0;width:34px;justify-content:center}
+      }
+      @media(max-width:1280px){
         .brand{font-size:0;margin-right:2px;gap:0}
         .top button{padding:0 6px;gap:4px}
         .top section{gap:0}
         .top section+section{padding-left:3px}
         .top button[data-tool=Explore]{padding:0 7px}
       }
-      @media(max-width:1060px){
+      @media(max-width:1160px){
+        .top button[data-tool=Team],.top button[data-tool=Tilt]{font-size:0;gap:0;width:34px;justify-content:center}
+      }
+      @media(max-width:1080px){
         .top button[data-tool=Comments],.top button[data-tool=HUD],.top button[data-tool=Editor],
         .top button[data-tool=Team],.top button[data-tool=XYZ],.top button[data-tool=Tilt]{font-size:0;gap:0;width:34px;justify-content:center}
       }
@@ -225,6 +232,26 @@ export function toolbar(kit: WorldKit, f: Forge) {
     c.run("fg-" + f.panel + "-" + t);
   };
   button("Worlds", () => worlds.open());
+  const full = button("Fullscreen", () => c.run("fullscreen"));
+  const enterVR = button("VR", () => c.run("vr"));
+  full.hidden = enterVR.hidden = true;
+  enterVR.title = "Enter VR";
+  enterVR.setAttribute("aria-label", enterVR.title);
+  // The kit adds the action after isSessionSupported resolves. Its presence
+  // alone does not mean VR is offered. Read visibility once, never per frame.
+  let immersive: boolean | undefined;
+  function updateDisplay() {
+    if (immersive === undefined && c.has("vr")) {
+      immersive = !!c.view().sections.find(s => s.id === "view")?.items.some(item => item.id === "vr");
+    }
+    const state = fullscreenState();
+    const filled = state === "fullscreen";
+    full.hidden = state === "unavailable" || !c.has("fullscreen");
+    full.title = filled ? "Exit fullscreen" : "Enter fullscreen";
+    full.setAttribute("aria-label", full.title);
+    full.setAttribute("aria-pressed", String(filled));
+    enterVR.hidden = !immersive;
+  }
   const explore = button("Explore", () => c.run("fg-explore"));
   const jump=button("Jump",()=>c.run("jump"));
   jump.className="play-only";
@@ -423,7 +450,8 @@ export function toolbar(kit: WorldKit, f: Forge) {
       for (const key of keys) section.append(buttons.get(key)!);
       parent.append(section);
     };
-    for (const [name, keys] of topGroups) group(top, name, keys);
+    // Both actions belong only to the flat editor. Keep the wrist layout unchanged.
+    for (const [name, keys] of topGroups) group(top, name, name === "View" ? [...keys, "Fullscreen", "VR"] : keys);
     for (const [name, keys] of railGroups) group(rail, name, keys);
     for (const key of [align, hints, trace, connect, turn, inside, pattern, strength]) options.append(key);
     nav.replaceChildren(top, rail, options);
@@ -492,6 +520,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     }
 
     if (!(dirty || b.drawing || drawing || lastUndo !== f.canUndo || lastRedo !== f.canRedo || scale !== f.group.scale.x)) return;
+    if (dirty) updateDisplay();
     dirty = false;
     drawing = b.drawing;
     host.toggleAttribute("data-drawing", drawing);

@@ -421,6 +421,17 @@ describe("the visitor's few keys", () => {
     }
   });
 
+  it("routes a workspace shortcut to the enclosing visitor HUD and toggles it closed", () => {
+    const w = make();
+    w.controls.worldMenu({ name: "Workshop", tabs: ["tools"], deskArch: true });
+    w.say(HAS);
+    w.key({ code: "Backquote", key: "`", shiftKey: true });
+    w.key({ code: "Backquote", key: "`" });
+    w.say({ nswp: "menu", open: true });
+    w.key({ code: "Backquote", key: "`" });
+    expect(w.sent.filter(s => s.show || s.key).map(s => s.show ?? s.key)).toEqual(["view", "summon"]);
+  });
+
   it("go upward by name, and the summons is never heard by the world", () => {
     const w = make();
     w.say(HAS);

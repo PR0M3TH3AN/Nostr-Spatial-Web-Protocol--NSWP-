@@ -6,6 +6,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **The kit's shared draws send a buffer to the graphics card only when something in it changed** (the performance session, 2026-12-16; `batch-put.ts`). The doors', their offer tiles', the portal windows' and the labels' shared draws put every instance in their buffers each frame and sent every buffer again, though most frames nothing in them moved. Each number is now compared as the buffer keeps it (32-bit) and a buffer is sent only if one differed; the culling sphere is worked out again only when a place did. The label atlas meant to do this already, but compared its 32-bit matrices with 64-bit ones, so nearly every label counted as moved every frame. Nothing drawn changes.
 
+- **Quiet Forge startup.** Forge waits for an explicit preview or authored music cue before starting a playlist. Other worlds retain autoplay after interaction unless they choose `manualMusic`.
+
+- **Desktop display controls.** Forge puts Fullscreen and supported VR beside its view tools. The key below Esc opens BitPortal directly in Forge. A workspace without a pause screen can choose this using `deskArch` on its world menu. Games keep their own pause by default.
+
 - **[VR performance monitor](docs/vr-performance.md)** in the Three.js kit’s View tab. Forge Settings controls the same local display with terrain and plant detail counts. Off by default. Worlds can supply their own detail counts.
 
 - **A jukebox host that takes over with a work playing tells the room what plays** (`music-jukebox.ts`). A newcomer who joined as the host left (within about 200 ms) heard nothing of what plays until the next work; now the new host says what plays to everyone at once, as at a work's start. New test: a host that leaves as someone joins, at 0 to 1500 ms.

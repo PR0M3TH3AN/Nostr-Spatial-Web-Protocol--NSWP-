@@ -81,6 +81,13 @@ async function profile(mode) {
       await game.getByText("Health").waitFor();
       await page.waitForTimeout(900);
       await page.screenshot({path: "/tmp/woodland-dive-" + mode + ".png"});
+      if (mode === "desk") {
+        await page.keyboard.press("Backquote");
+        await page.waitForFunction(() => window.__nswpTest.hud.open && window.__nswpTest.controls.menuOf === "kit");
+        await game.waitFor({ state: "hidden" });
+        await page.keyboard.press("Backquote");
+        await game.getByText("Health").waitFor();
+      }
       await game.getByText("Field journal").click();
       await hud.getByText("Talk to Mira", { exact: true }).first().click();
     }

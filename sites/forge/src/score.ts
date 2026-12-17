@@ -7,6 +7,7 @@ export class Score {
   private last = -Infinity;
   constructor(private kit: WorldKit) {}
   stop(channel?: number) {
+    if (channel === undefined) this.kit.stopPlaylist?.();
     const v = this.voice;
     if (!v || (channel !== undefined && channel !== v.channel)) return;
     this.voice = undefined;

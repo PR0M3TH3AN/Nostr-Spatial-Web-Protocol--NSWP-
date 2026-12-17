@@ -217,6 +217,8 @@ export interface UiWorldMenu {
    * Without `press` it is not read.
    */
   toggle?: boolean;
+  /** A workspace with dedicated controls and no pause menu can make the desk key an Arch shortcut. */
+  deskArch?: boolean;
 }
 
 /** The world's tile as drawn (`UiView.world`). */

@@ -169,6 +169,7 @@ export interface WorldKit {
   audio: { context: BaseAudioContext; music: AudioNode; effects: AudioNode; readonly voices: AudioNode; canSpeak(): boolean };
   /** Advance this world’s playlist if available, keeping the visitor’s mix. */
   nextMusic?(): boolean;
+  stopPlaylist?(): void;
   /**
    * Step the place's music back to a tenth for a moment of this world's own (a performance, a speech), and have it
    * back by calling what this returns. Counted with every other reason, the visitor's own music among them: the
@@ -279,6 +280,7 @@ export interface WorldConfig {
    * music or null for none. Whatever it doesn't name keeps the kit's default.
    */
   sounds?: SoundTheme;
+  manualMusic?: boolean;
   /**
    * What this place sounds like as a room: `acoustics` from its world.json, such as
    * `{ "reverb": { "decay": 4.5, "wet": 0.35 } }` for a stone hall (core `cleanAcoustics`). Its cues, its music and the
@@ -843,7 +845,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let worldOpened = () => {};
   const opened = new Promise<void>((resolve) => (worldOpened = resolve));
   // Its sound files (cues, hum, music) are fetched once it is ready: not beside what it needs to be drawn.
-  const sounds = createSounds({ context: THREE.AudioContext.getContext() as unknown as AudioContext, seed: cfg.title, kit: "/sounds/kit/", theme: { music: ["/sounds/music.ogg", "/sounds/music-2.ogg"], ...cfg.sounds }, ...(cfg.acoustics !== undefined ? { acoustics: cfg.acoustics } : {}), fetchAfter: opened });
+  const sounds = createSounds({ context: THREE.AudioContext.getContext() as unknown as AudioContext, seed: cfg.title, kit: "/sounds/kit/", manualMusic: cfg.manualMusic === true, theme: { music: ["/sounds/music.ogg", "/sounds/music-2.ogg"], ...cfg.sounds }, ...(cfg.acoustics !== undefined ? { acoustics: cfg.acoustics } : {}), fetchAfter: opened });
   // Where this world's client has the menu, the client's page makes the menu's own sounds, so they aren't made twice.
   const MENU_CUES: readonly string[] = ["press", "menuOpen", "menuClose", "notice"];
   let warning=false;
@@ -1130,6 +1132,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       canSpeak: () => !sounds.levels.off && sounds.levels.voices > 0,
     },
     nextMusic: () => sounds.nextPiece(),
+    stopPlaylist: () => sounds.stopPlaylist?.(),
     holdMusicBack: (reason) => sounds.holdBack(reason),
     jukeboxChannel,
     warn(text){

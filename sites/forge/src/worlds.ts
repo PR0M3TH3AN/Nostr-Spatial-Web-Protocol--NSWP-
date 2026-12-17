@@ -376,7 +376,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       kit.closeEditor?.();
     },
   });
-  c.worldMenu({ name: "Forge", icon: "raise", tabs: ["forge", "world-settings", "my-worlds"] });
+  c.worldMenu({ name: "Forge", icon: "raise", deskArch: true, tabs: ["forge", "world-settings", "my-worlds"] });
   actions.push({ id: "fg-status", section: "my-worlds", kind: "line", label: () => status, hidden: () => !busy, act() {} });
   for (const [id, name] of [
     ["official", "Official"],
