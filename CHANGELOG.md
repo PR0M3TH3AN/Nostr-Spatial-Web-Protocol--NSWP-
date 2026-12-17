@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A jukebox newcomer asks only the host's time** (`music-jukebox.ts`). Every member answered a newcomer a random moment apart, and in whatever order they came the newcomer took each earlier member as host in turn and asked its time: six joining together asked 19 to 38 times where 18 were enough (the 0.167.0 gate stopped once on it). The host now answers at once, so the newcomer asks only the host, and hears it sooner.
+
 ## 0.167.0
 
 - **The kit's plugin, cut for kit 0.167.0** (`plugins/bitportal-kit/`, version 0.167.0): changed since kit 0.166.1: make-an-item. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
