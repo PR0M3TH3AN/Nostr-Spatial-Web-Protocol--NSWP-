@@ -18,3 +18,12 @@
   one download, sign in with BitLogin once, computers found without copying keys or editing config files.
 - **Simpler to use:** the Agents tab opens straight to the threads, with the state of each computer said plainly
   and one obvious fix for each problem (not signed in, host off, wrong key).
+
+## Messages expire on relays
+
+- **Asked:** 2026-12-17, by the owner: "can we set how long the agent message notes last on relays? Will they get
+  deleted eventually? I dont want to clutter relays so i think they should have an expiration."
+- **Wanted:** every agent message and status event carries a NIP-40 expiration, a sensible default (proposed: 7 days
+  for messages, shorter for status), a setting to change it, and the thread history kept on the computer so the
+  Agents tab still shows it after relays drop the copies. NSWP-Agents says what lasts where today, and whether old
+  copies can be cleaned up with deletion requests.
