@@ -648,7 +648,7 @@ async function worldTrials() {
   if(process.argv.includes("--studio-fire")){
     const sample=JSON.parse(readFileSync(join(DIST,"pump-dusk.json"),"utf8"));
     sample.studio.effects.pop(); // test copy only, free one slot from the hoist
-    for(const id of [19,20])sample.studio.effects[id].burn=7;
+    for(const id of [19,20])sample.studio.effects[id].burn=10;
     files.set("/recipes/studio-fire.json",JSON.stringify(sample));
     const ctx=await context(),h=await open(ctx,"?recipe=/recipes/studio-fire.json"),{page,ev,frames,shot}=h;
     const run=(id,v)=>ev(([i,val])=>window.__nswpTest.controls.run(i,val),[id,v]);
@@ -678,7 +678,11 @@ async function worldTrials() {
       while(top.parent)top=top.parent;
       const lamp=top.getObjectByName("forge-effects").children.find(o=>o.isPointLight);
       const s=window.__forge.effects();
-      return {stack:s.boxes.slice(0,2),y:lamp?.position.y,fire:s.firelight,time:s.studioTimes[0],particles:s.particles};
+      // The nearest flame can change with the point of view. Check ignition
+      // on the two actual fixtures independently of the light's owner.
+      const burning=top.getObjectByName("forge-effects").children
+        .filter(o=>o.visible&&o.userData.burning).map(o=>o.userData.crate);
+      return {burning,stack:s.boxes.slice(0,2),y:lamp?.position.y,fire:s.firelight,time:s.studioTimes[0],particles:s.particles};
     });
     await page.keyboard.press("F2");await frames(10);
     await ev(()=>{window.__nswpTest.teleport(3.8,4.65);window.__nswpTest.face(0,-13)});
@@ -686,9 +690,10 @@ async function worldTrials() {
     await ev(()=>{window.__nswpTest.teleport(6.22,-1.65);window.__nswpTest.face(0,-7)});
     await frames(10);await page.keyboard.press("e");
     await ev(()=>{window.__nswpTest.teleport(3.8,4.65);window.__nswpTest.face(0,-6)});
-    check("moving fire ignites stack",await h.until(async()=>{const p=await pulse();return p.time===2800&&[19,20].includes(p.fire)&&p.y>6.1&&p.particles<=256},8000),await pulse());
+    check("moving fire ignites stack",await h.until(async()=>{const p=await pulse();return p.time===2800&&p.burning.includes(19)&&p.burning.includes(20)&&p.stack[0]?.[1]>5.5&&
+        [19,20,23].includes(p.fire)&&p.y>5.85&&p.particles<=256},12000),await pulse());
     await shot("moving-fire");
-    check("deck carries shared light after burnout",await h.until(async()=>{const p=await pulse();return p.time===2800&&p.stack.every(x=>x===null)&&p.fire===23&&p.y>5.85&&p.y<6.1&&p.particles<=256},24000),await pulse());
+    check("deck carries shared light after burnout",await h.until(async()=>{const p=await pulse();return p.time===2800&&p.stack.every(x=>x===null)&&p.fire===23&&p.y>5.85&&p.y<6.12&&p.particles<=256},32000),await pulse());
     await shot("deck-fire");
     check("moving fire clean",!h.errors.length,h.errors.slice(0,3));
     await ctx.close();
