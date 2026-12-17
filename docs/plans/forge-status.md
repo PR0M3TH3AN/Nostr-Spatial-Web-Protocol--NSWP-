@@ -28,7 +28,8 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 - [x] Batch crates and fixed valves. Break crates into up to eight physical boards with bounded lifetime, fire tint and room handoff. Collide with traced geometry, solid zones and opted-in static Studio copies.
 - [x] Give moving Studio copies collision geometry and share Studio track times with the room. The dusk gantry lifts a floating crate and rotates the loaded deck on channel 5.
 - [x] Exercise loaded Studio platforms at simulated 20, 30 and 60 Hz. Use two local browsers to lift both loads, disconnect the host and lower them from the successor.
-- [ ] Test on Quest and laptop together under delay and disconnects. Extend rope routing to freeform meshes and terrain. Check rapidly moving Studio colliders under low frame rates.
+- [x] Route tensioned cables over sampled terrain and around traced walls and floors. Preserve doorway and floor cutouts, limit sag, and refit on terrain edits within the 18-segment budget.
+- [ ] Test on Quest and laptop together under delay and disconnects. Check rapidly moving Studio colliders under low frame rates. Evaluate long cable spans, caves and pitched roofs on device.
 - [x] Add stained glass, one baked room probe, a cached local spotlight shadow, indoor and canopy shade, and embedded seven-channel material maps. Default to detailed trees with distance budgets and a personal low-poly switch.
 - [x] Bake local contact shading around structural brushes, shade moving fixtures and tune firelight separately.
 - [ ] Compare the same indoor/outdoor route on Quest 3S with high and low detail. Check leaf shimmer, light leaks, shadow updates, flame overdraw and thermal stability before adding more probes, live shadows or high-resolution packs.

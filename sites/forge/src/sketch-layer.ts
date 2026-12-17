@@ -9,7 +9,7 @@ const triangulate = (rim: Point[]) =>
     rim.map((p) => new T.Vector2(...p)),
     [],
   );
-type Cell = { levels?: number[]; thickness: number; rim: Point[]; bounds: T.Box3; support: boolean };
+export type Cell = { peak?: number; levels?: number[]; thickness: number; rim: Point[]; bounds: T.Box3; support: boolean };
 type Range = {
   index: number;
   bounds: T.Box3;
@@ -296,6 +296,7 @@ export class SketchLayer {
         }
       }
       if (rise) {
+        cells[cells.length - 1].peak = hi + rise;
         bounds.max.y = hi + rise;
         this.pitched(block, solid.rim, hi, rise);
       }
@@ -338,6 +339,9 @@ export class SketchLayer {
     if (this.hidden === index) return;
     this.hidden = index;
     this.repack();
+  }
+  forEachSolid(add: (cell: Cell) => void) {
+    for (const group of this.groups) for (const cell of group.cells) add(cell);
   }
   facets(add:(a:T.Vector3,b:T.Vector3,c:T.Vector3)=>void) {
     if (!this.groups.length) return;
@@ -408,7 +412,7 @@ export class SketchLayer {
   }
 }
 // Both top triangles of a trail share the 0–2 diagonal used by the mesh.
-function surface(cell: Cell, x: number, z: number) {
+export function surface(cell: Cell, x: number, z: number) {
   if (!cell.levels) return cell.bounds.max.y;
   const [p, q, r, s] = cell.rim;
   const cross = (a: Point, b: Point) => (a[0] - p[0]) * (b[1] - p[1]) - (a[1] - p[1]) * (b[0] - p[0]);

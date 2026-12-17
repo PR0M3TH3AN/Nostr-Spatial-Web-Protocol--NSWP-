@@ -338,7 +338,10 @@ export class Workshop {
     this.bake(load);
     if (this.lamp) this.lamp.shadow.needsUpdate = true;
     if (sig === this.signature && !load) {
-      this.obstacles?.refresh(this.nodes, this.fixtures);
+      if (this.obstacles?.refresh(this.nodes, this.fixtures)) {
+        for (const cable of this.cables) cable.route.refit();
+        this.lines();
+      }
       for (const m of this.motions) {
         const idx = previous.indexOf(m.site as Site);
         if (idx >= 0) m.site = this.nodes[idx];

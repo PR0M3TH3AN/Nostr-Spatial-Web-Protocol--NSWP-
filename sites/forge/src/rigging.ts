@@ -25,7 +25,9 @@ export class Route {
   private seen = -1;
   revision = 0;
   readonly middle: number;
-  readonly rest: number;
+  private authoredA = new T.Vector3();
+  private authoredB = new T.Vector3();
+  rest = 0;
   reel = 0;
   constructor(
     readonly site: Site,
@@ -55,23 +57,34 @@ export class Route {
     };
     rest(this.a, site.pinA);
     rest(this.b, site.pinB);
+    this.authoredA.copy(this.a);
+    this.authoredB.copy(this.b);
+    this.refit();
+  }
+  // Changes in the authored terrain or architecture set a new rest
+  // length. Moving loads and gate motion during play must never do so.
+  refit() {
+    this.a.copy(this.authoredA);
+    this.b.copy(this.authoredB);
     this.solve();
-    this.rest = this.length() * (1 + (site.slack ?? 10) * 0.01);
+    this.rest = this.length() * (1 + (this.site.slack ?? 10) * 0.01);
   }
   length() {
     return this.first.length + this.last.length + this.center.length - this.middle;
   }
   private solve() {
     const o = this.obstacles;
-    if (this.seen === (o?.revision ?? 0) && this.oldA.equals(this.a) && this.oldB.equals(this.b)) return;
+    const changed = this.seen !== (o?.revision ?? 0);
+    const movedA = !this.oldA.equals(this.a), movedB = !this.oldB.equals(this.b);
+    if (!changed && !movedA && !movedB) return;
     this.oldA.copy(this.a);
     this.oldB.copy(this.b);
     this.seen = o?.revision ?? 0;
     this.revision++;
-    this.first.solve(this.a, this.guideA ?? this.b, o, this.site);
+    if (changed || movedA || !this.guideA) this.first.solve(this.a, this.guideA ?? this.b, o, this.site);
     if (this.guideA) {
-      this.last.solve(this.guideB!, this.b, o, this.site);
-      this.center.solve(this.guideA, this.guideB!, o, this.site, 4);
+      if (changed || movedB) this.last.solve(this.guideB!, this.b, o, this.site);
+      if (changed) this.center.solve(this.guideA, this.guideB!, o, this.site, 4);
     }
   }
   get towardA() {

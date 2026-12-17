@@ -258,6 +258,94 @@ it("routes all 18 visible segments outside a turned wall and takes up slack abov
   }
   sim.dispose();
 });
+it("follows a sculpted ridge, limits droop and invalidates static contacts on a terrain edit", async () => {
+  await ready;
+  const { b, fx, sim } = world({}, [wire, { ...wire, slack: 50 }, { ...wire, contact: 0 }]);
+  let height = 6500, samples = 0;
+  b.soil = x => {
+    samples++;
+    return Math.max(4000, height - Math.max(0, Math.abs(x) - 350) * 2);
+  };
+  const commit = () => {
+    b.terrainRevision++;
+    fx.apply(false);
+    fx.lines();
+  };
+  commit();
+  const [taut, loose, off] = fx.cables;
+  expect(taut.route.length()).toBeGreaterThan(5);
+  expect(taut.route.available).toBeCloseTo(taut.route.length());
+  expect(taut.route.towardA.y).toBeGreaterThan(6.5);
+  expect(off.route.length()).toBe(5);
+  const clear = (line: T.InstancedMesh) => {
+    const m = new T.Matrix4();
+    for (let i=0; i<18; i++) {
+      line.getMatrixAt(i,m);
+      for (let j=0; j<=20; j++) {
+        const p = new T.Vector3(0,j/20-.5,0).applyMatrix4(m);
+        expect(p.y).toBeGreaterThan(b.soil!(p.x*1000,0)/1000);
+      }
+    }
+  };
+  clear(taut.line);
+  height = 5500;
+  commit();
+  expect(taut.route.length()).toBe(5);
+  expect(loose.route.first.sag).toBeLessThan(.2);
+  clear(loose.line);
+  samples = 0;
+  fx.lines();
+  expect(samples).toBe(0);
+  sim.dispose();
+});
+it("avoids resampling fixed pulley spans when only a hanging load moves", async () => {
+  await ready;
+  const {b, fx, sim} = world({}, [crate, {...wire, pinB: 1, pulley: 2100, second:[2500,2100,0]}]);
+  const {route} = fx.cables[0];
+  const box = fx.fixtures.get(0)!;
+  let samples = 0;
+  b.soil = () => { samples++; return 4000; };
+  const rest = route.available;
+  box.position.x += .5;
+  route.update(fx.fixtures);
+  expect(samples).toBeGreaterThan(0);
+  expect(samples).toBeLessThanOrEqual(4);
+  expect(route.available).toBe(rest);
+  sim.dispose();
+});
+it("routes around traced masonry while leaving the entrance open", async () => {
+  await ready;
+  const room = trace("room", [[-3000,0],[3000,0],[3000,6000],[-3000,6000]],4000,3000,200,"orange",1600);
+  room.sketch!.entrance = 0;
+  const through = { ...wire, x:0, z:-1500, end:[0,0,3000] };
+  const {fx,sim} = world({blocks:[room]}, [through, {...through, x:1800}]);
+  expect(fx.cables[0].route.length()).toBe(3);
+  expect(fx.cables[1].route.length()).toBeGreaterThan(3);
+  sim.dispose();
+});
+it("contacts the traced L floor only where it exists", async () => {
+  await ready;
+  const floor = trace("floor", [[0,0],[8000,0],[8000,3000],[4000,3000],[4000,6000],[0,6000]],5000,3000,200,"orange",1600);
+  const across = { ...wire, x:6000, y:5100, z:4500, end:[3000,0,0] };
+  const {fx,sim} = world({blocks:[floor]}, [across,{...across,x:-1000,end:[6000,0,0]}]);
+  expect(fx.cables[0].route.length()).toBe(3);
+  expect(fx.cables[1].route.length()).toBeGreaterThan(6);
+  expect(fx.cables[1].route.towardA.y).toBeGreaterThan(5.2);
+  sim.dispose();
+});
+it("diverts a vertical hoist to the edge of a traced slab, without moving either pin", async () => {
+  await ready;
+  const floor = trace("floor", [[-1000,-2000],[1000,-2000],[1000,2000],[-1000,2000]],5000,3000,200,"orange",1600);
+  const {fx,sim} = world({blocks:[floor]}, [{...wire, x:0, y:4500, end:[0,1500,0]}]);
+  const {route} = fx.cables[0];
+  expect(route.length()).toBeGreaterThan(2);
+  expect(Math.abs(route.towardA.x)).toBeGreaterThan(1);
+  expect(route.towardA.y).toBeLessThan(5);
+  expect(route.towardB.y).toBeGreaterThan(5.2);
+  expect(route.a.y).toBe(4.5);
+  expect(route.b.y).toBe(6);
+  sim.dispose();
+});
 it("routes a taut span over a moving gate, clears it again and keeps the same mesh", async () => {
   await ready;
   const { fx, sim } = world({}, [wire, { ...site("Gate"), yaw: 90, y: 4950, w: 3000 }]);

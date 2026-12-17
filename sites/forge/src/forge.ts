@@ -1088,6 +1088,7 @@ export class Forge {
     this.displays.play(this.playing);
     this.volumes.play(this.playing);
     this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys);
+    if(kind!=="layout"||recut)this.blockout.terrainRevision++;
     this.fx.apply(kind==="load");
     this.displays.equipment(this.fx);
     this.stickers.apply(this.blockout,kind!=="layout"||recut);
