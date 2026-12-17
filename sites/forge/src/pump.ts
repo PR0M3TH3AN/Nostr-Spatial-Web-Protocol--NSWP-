@@ -52,6 +52,7 @@ export function pumpHouse(dusk = false) {
     seed: 193,
     terrain: { heightMm: 0 },
     studio: {
+      inputs: { vr: 'A' },
       surface: "natural",
       sun: 252,
       sky: 0x94c6de,
@@ -147,7 +148,7 @@ export function pumpHouse(dusk = false) {
         },
       ],
       plants: [
-        [-6300, -7800],
+        [-9400, -7800],
         [-8400, -500],
         [-6700, -12300],
         [11700, -8100],

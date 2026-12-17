@@ -156,3 +156,27 @@ it("publishes only a complete cube and restores XR even on interrupted capture",
   p.schedule();
   expect(p.uniforms.roomCube.value).toBeNull();
 });
+
+it("draws smaller, denser fire with a narrowing plume in the existing pooled batch",()=>{
+  const fire=pumpCollection.paint.effects!.recipes!.Fire!;
+  expect(fire.start).toBeLessThan(300);
+  expect(fire.rate).toBeGreaterThanOrEqual(60);
+  const batch=new Particles();
+  const origin=new T.Vector3();
+  batch.emit({}, "Fire", origin, undefined, 72);
+  const g=batch.mesh.geometry;
+  function footprint(){
+    const p=g.getAttribute("centerFX");
+    return Array.from({length:batch.count},(_,i)=>Math.hypot(p.getX(i),p.getZ(i))).reduce((a,b)=>a+b,0)/batch.count;
+  }
+  batch.tick(.001,0,0);
+  const base=footprint();
+  expect(batch.count).toBe(72);
+  expect(base).toBeGreaterThan(.08);
+  for(let i=0;i<26;i++)batch.tick(1/60,0,0);
+  expect(batch.count).toBe(72);
+  expect(footprint()).toBeLessThan(base);
+  expect(g.getAttribute("centerFX").getY(0)).toBeGreaterThan(0);
+  batch.tick(1/60,0,0,()=>false);
+  expect(batch.count).toBe(0);
+});

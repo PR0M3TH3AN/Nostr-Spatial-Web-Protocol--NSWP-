@@ -164,10 +164,11 @@ export function preset(id: Burst): typeof emitter {
     sound: id === "Fire" ? ("Fire" as const) : id === "Sparks" ? ("Sizzle" as const) : ("Silent" as const),
     volume: 55,
     tint,
-    fade: hot ? 0xffec89 : fog ? 0xb0b5ba : 0xffffff,
+    rate: id === "Fire" ? 62 : emitter.rate,
+    fade: id === "Fire" ? 0xcb3109 : hot ? 0xffec89 : fog ? 0xb0b5ba : 0xffffff,
     life: fog ? 2100 : hot ? 860 : 720,
     gravity: fog || hot ? 0 : -7,
-    start: id === "Fire" ? 320 : fog ? 170 : 48,
+    start: id === "Fire" ? 225 : fog ? 170 : 48,
     end: fog ? 570 : 18,
     opacity: fog ? 38 : 90,
     spread: hot ? 24 : 60,
@@ -387,6 +388,6 @@ export const pumpKit: Effects = {
   light: lighting,
   recipes: {
     Steam: { ...preset("Steam"), rate: 8, opacity: 24 },
-    Fire: { ...preset("Fire"), tint: 0xff8b16, fade: 0xce2403, start: 530, end: 95, life: 1300, rate: 36, speed: 1100 },
+    Fire: { ...preset("Fire"), tint: 0xff8b16, fade: 0xce2403, start: 265, end: 48, life: 1130, rate: 72, speed: 1480 },
   },
 };

@@ -3,6 +3,7 @@ import {roadSettings,type Road} from "../road-data.js";
 import {readAssets,type Asset} from "../studio-assets.js";
 import {surfaces3D} from "../geology.js";
 import {readRanger,type Ranger} from "../ranger.js";
+import {readInputs,type Inputs} from "../input-map.js";
 import {decodeGameLayout,type GameLayout} from "../../../../packages/sdk/src/ui/game-layout.js";
 import {apron} from "./basins.js";
 import {climate,type Climate} from "../environment.js";
@@ -139,6 +140,7 @@ export interface Studio {
   decals?:Decal[];
   zones?:Zone[];
   visitors?: Policy;
+  inputs?: Inputs;
   game?: GameLayout;
   ranger?: Ranger;
   dive?: number; // Channel of refill stations, independent of meter visibility.
@@ -250,6 +252,7 @@ export function layout(input: unknown): Studio {
     ...(stickers?{decals:stickers}:{}),
     ...(panels?{signs:panels}:{}),
     ...(s.backdrop !== undefined ? { backdrop: scenery(s.backdrop) } : {}),
+    ...(s.inputs !== undefined ? {inputs:readInputs(s.inputs)} : {}),
     ...(s.game !== undefined ? {game:decodeGameLayout(s.game)} : {}),
     ...(s.ranger !== undefined ? {ranger:readRanger(s.ranger)} : {}),
     ...(s.dive !== undefined ? {dive:n(s.dive,1,16)} : {}),

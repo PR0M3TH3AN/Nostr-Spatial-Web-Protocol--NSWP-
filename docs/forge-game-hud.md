@@ -17,6 +17,20 @@ Choose **Edit** or press F2 to return to building. The editor URL `/?example=woo
 7. For a dive, enable the separate diving rule, add a pond deep enough to submerge a visitor, and put a Start sign on the station channel at the shore. The sign is usable even without the HUD. The custom meter can show oxygen, filters or a signal. Forge uses kit health when supplied, otherwise diving provides an exposure meter. Without either provider, Health stays hidden during play.
 8. Use **Explore on foot** to playtest. Open the arch for BitPortal. It hides the HUD and takes input. Closing the console returns you to the world. Menus do not stop the simulation.
 
+## One action across devices
+
+Choose **World Settings → Use controls**. In Explore or a published level, USER_ACTION means use the reachable control you are aiming at. A sign with a push button, a valve and a gate already accept this action. Match their signal to one or more receivers. For example, the Pump House wheel, switch and gate operate channel 1. Proximity triggers and Director events can operate the same channel without emulating a button.
+
+| Surface | Author choice | Player feedback |
+| --- | --- | --- |
+| Desktop | E, F or both. Direct clicks remain available. | The prompt pairs the chosen binding with the current verb. Repeats and typing in text fields are ignored. |
+| Headset | Trigger alone by default, or add A on the right controller. | Point at a nearby control. The raised cap highlights under A targeting. Choosing A reserves it during play and leaves X for jump. |
+| Touch | Use, Interact or Tap | The button appears in reach and follows the current target. The panel itself remains tappable. |
+
+**HUD → Use controls** changes the shared touch label and prompt placement. Use **Use prompt** on the wrist. Placement applies to flat screens. Test in Explore with your other meters visible. The prompt is a world interaction, available even in a world with no other HUD pieces. The optional studio.inputs object travels in world edits, saves and releases. Reusing a HUD layout alone leaves bindings untouched. Older worlds retain E and F, direct touch, click and trigger.
+
+This first adapter has one built-in action. For the next version, let a designer declare an action with a name, verb, availability condition and press or hold behavior. Let a receiver select that action and an output signal. Resolve device conflicts before save, allow local accessibility overrides, and give the HUD a reference to the action for its glyph and enabled state. The HUD should request the same checked operation as a controller. Keep room authority, range, permission and inventory checks on that operation. Never execute a binding as code.
+
 ## Save and reuse
 
 Undo and redo include layout changes. **My Worlds** saves the interface with the recipe. Publishing a world through the existing confirmation flow includes its layout. From a verified community listing choose **Review game HUD** to review that snapshot without loading its landscape. Review the sources and target channels before choosing **Merge** or **Replace**. Merge replaces matching piece types. No remote layout auto-updates. The destination retains its own rules, signs, visitor permissions and item policy.

@@ -1,6 +1,6 @@
 import {pumpCollection} from "./catalog.js";
 import {streets} from "./road-data.js";
-import {species,oakStyles} from "./growth.js";
+import {species,oakStyle,oakStyles} from "./growth.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -190,7 +190,7 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
   });
   add({
     id:"fg-kit-oak",hidden:()=>!chosen.paint.garden?.oak?.style,
-    label:()=>"Use oak only · "+oakStyles[chosen.paint.garden?.oak?.style??0],
+    label:()=>"Use oak only · "+oakStyles[oakStyle(chosen.paint.garden?.oak)],
     act:()=>change(s=>{
       const p=s.paint??original;
       s.paint={...p,garden:{...p.garden,oak:{...chosen.paint.garden!.oak!}}};

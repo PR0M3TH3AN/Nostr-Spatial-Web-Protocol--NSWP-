@@ -2,11 +2,17 @@
 
 Open [daylight](https://forge.bitblocks.network/?recipe=/pump-house.json) or [dusk](https://forge.bitblocks.network/?recipe=/pump-dusk.json). These are editable samples under Worlds. The bare editor still starts blank.
 
-Select **Explore** or press **F2** to play. In the editor a press edits the world. In Explore, face a control within two metres and press **E** or **F**, click or tap it, or point and squeeze the controller trigger. The whole panel is a generous target. The large text describes the next action. The smaller line shows the current signal state.
+Select **Explore** or press **F2** to play. In the editor a press edits the world. In Explore, face a control within two metres and press **E** or **F**, click or tap it, or point and press **A** or squeeze the controller trigger. In Pump House, **X** jumps. On a phone tap **Use** when the target comes into reach. The whole panel is a generous target. The large text describes the next action. The smaller line shows the current signal state.
 
 * Try the brass wheel, the door itself or **OPEN GATE**. Wait for the gate to clear. Both panels and the wheel use signal 1. An inside control also operates the gate.
 * At the back, turn the left wheel for **VENT** (2). The gust crosses the fire, leaving ash behind. **RESET FAN** returns the gust. The right wheel starts the pump with steam and a water loop (3). **IGNITE** (4) on the right wall sparks a separate flame.
 * Outside, try the lift on the left (5) and the stack of boxes on the right. Returning to Edit resets the simulation without changing the recipe.
+
+## Bind Use once
+
+**World Settings → Use controls** maps USER_ACTION to E, F or both, the controller trigger or A plus trigger, and the touch prompt. **HUD → Use controls** (on the wrist, **Use prompt**) edits the same touch label and positions the prompt left, center or right. Test with Explore. Aim at a reachable button, valve or gate. Toggle a signal to change the action text. Volumes still react automatically when entered.
+
+The tree quality switch in Settings is a device preference. Visitors can find it in Travel. It does not change the design. Plain oaks now use the realistic style up close. Previously customized forms and explicit styles keep their design. At most five nearby detailed oaks use the highest tier, up to 24 use either of the two closer tiers and the rest use distant meshes.
 
 ## Give players feedback
 

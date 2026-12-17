@@ -44,6 +44,7 @@ const pages: Page[] = [
   { panel: "entities", key: "pose", label: "Position sign", rows: /^fg-sign-(yaw|tilt|y)-/ },
   { panel:"kits",key:"geology",label:"Mix terrain",rows:/^fg-geo-/ },
   { panel: "kits", key: "samples", label: "Choose a kit", rows: /^fg-kit-(\d+|custom)$/ },
+  { panel: "hud", key: "inputs", label: "Use prompt", rows: /^fg-hud-input-/ },
   { panel: "hud", key: "preview", label: "Preview", rows: /^fg-hud-(preview|wet|wrist)$/ },
   { panel: "hud", key: "dive", label: "Diving rules", rows: /^fg-hud-(demo|dive|channel|missing)$/ },
   { panel: "hud", key: "layout", label: "Save & reuse", rows: /^fg-hud-(keep|copy|recall|import|off)$/ },

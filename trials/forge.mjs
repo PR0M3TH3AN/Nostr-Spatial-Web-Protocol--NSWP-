@@ -649,6 +649,22 @@ async function worldTrials() {
     await page.keyboard.press("e");await frames(6);
     check("turning the pump starts audio and changes its label",(await fx()).voices>0&&(await promptText()).includes("STOP PUMP"),[await fx(),await promptText()]);
     await shot("pump-flow");
+    await run("fg-explore");await frames(10);
+    await dock.locator('[data-tool="Settings"]').click({timeout:4000});
+    const useF=prop.locator('[data-id="fg-access-input-desktop-f"]');
+    await useF.click({timeout:4000});
+    check("world settings bind use to F",await h.until(()=>ev(()=>window.__forge.recipe().studio.inputs?.desktop==="F")),await h.forge());
+    await dock.locator('[data-tool="HUD"]').click({timeout:4000});
+    await prop.locator('[data-id="fg-hud-input-placement-right"]').click({timeout:4000});
+    check("HUD edits the same world input map",await h.until(()=>ev(()=>window.__forge.recipe().studio.inputs?.placement==="Right")),await h.forge());
+    await run("fg-explore");await frames(12);
+    await approach(1.77,-1.24);
+    const label=await promptText();
+    await page.keyboard.press("e");await frames(4);
+    check("F-only prompt ignores E",label.startsWith("F ")&&label===await promptText()&&
+      await ev(()=>document.querySelector("#forge-use")?.dataset.placement==="Right"),label);
+    await page.keyboard.press("f");await frames(5);
+    check("F still activates the panel",(await promptText())!==label,await promptText());
     check("pump render clean",!h.errors.length,h.errors.slice(0,4));
     const sample=JSON.parse(readFileSync(join(DIST,"pump-dusk.json"),"utf8"));
     sample.studio.zones=[1,2].map(channel=>({id:"bbbbbbbbbbb"+channel,kind:"trigger",x:1500,y:3900,z:1000,w:1500,h:2500,d:1500,yaw:0,channel}));
@@ -662,6 +678,14 @@ async function worldTrials() {
     await trigger.shot("pump-dusk");
     check("trigger scene clean",!trigger.errors.length,trigger.errors.slice(0,4));
     await ctx.close();
+    const mobile=await context(false,true),touch=await open(mobile,"?recipe=/pump-house.json");
+    await touch.ev(()=>window.__nswpTest.controls.run("fg-explore"));await touch.frames(12);
+    await touch.ev(()=>{window.__nswpTest.teleport(1.77,-1.24);window.__nswpTest.face(0,-7)});await touch.frames(6);
+    const use=touch.page.locator("#forge-use");
+    check("mobile offers Use on the focused gate",/^Use .*OPEN GATE/.test(await use.innerText({timeout:5000})),await touch.forge());
+    await use.tap({timeout:4000});
+    check("tap raises the gate once",await touch.until(()=>touch.ev(()=>window.__forge.canStand(0,-3.09)),6500)&&!touch.errors.length,touch.errors.slice(0,3));
+    await mobile.close();
     const baseline=JSON.parse(readFileSync(join(DIST,"pump-house.json"),"utf8"));
     delete baseline.studio.effects;
     delete baseline.studio.paint.effects;
@@ -679,6 +703,29 @@ async function worldTrials() {
     const variant=enabled?"full":"baseline";
     results[variant]=reading;
     check(variant+" stereo pump measured",reading?.calls>0&&reading.triangles>0&&reading.views===(STEREO||process.argv.includes("--stereo")?2:1),reading);
+    if(enabled){
+      await stereo.ev(()=>{window.__xr.position.set(0,1.6,0);window.__nswpTest.controls.run("fg-explore")});
+      await stereo.frames(13);
+      const press=async(x,z,y,key)=>{
+        await stereo.ev(([x,z,y])=>{
+          window.__nswpTest.teleport(x,z);
+          const r=window.__xr.controllers.right;
+          r.position.set(0,y,-.23);r.quaternion.set(0,0,0,1);
+        },[x,z,y]);await stereo.frames(8);
+        await stereo.ev(k=>window.__xr.controllers.right.updateButtonValue(k,1),key);await stereo.frames(4);
+        const jumped=await stereo.ev(()=>window.__nswpTest.jump.airborne);
+        await stereo.ev(k=>window.__xr.controllers.right.updateButtonValue(k,0),key);await stereo.frames(4);
+        return jumped;
+      };
+      const gate=()=>stereo.ev(()=>window.__forge.canStand(0,-3.09));
+      const jumped=await press(1.77,-1.24,1.45,"a-button");
+      check("A raises gate without jumping",!jumped&&await stereo.until(gate,5500),await stereo.forge());
+      await press(-2.425,-.5,1.35,"trigger");
+      check("direct trigger on valve closes gate",await stereo.until(async()=>!await gate(),5500),await stereo.forge());
+      await stereo.ev(()=>window.__xr.controllers.left.updateButtonValue("x-button",1));await stereo.frames(3);
+      check("X remains jump",await stereo.ev(()=>window.__nswpTest.jump.airborne),await stereo.forge());
+      await stereo.ev(()=>window.__xr.controllers.left.updateButtonValue("x-button",0));
+    }
     check(variant+" stereo render clean",!stereo.errors.length,stereo.errors.slice(0,3));
     await vr.close();
     }

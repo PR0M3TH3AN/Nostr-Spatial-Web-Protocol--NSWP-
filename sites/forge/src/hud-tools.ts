@@ -1,3 +1,4 @@
+import {inputRows} from "./input-tools.js";
 import {
   corners,
   decodeGameLayout,
@@ -130,6 +131,7 @@ export function hudTools(
   }
   const overview = () => !selected() && !pending;
   const radio = rangerTools(kit, f, add, change, overview);
+  for (const row of inputRows(f,true,()=>radio.show() || !overview())) add(row);
   const detail = () => selected() && !pending;
   const meter = () => detail() && !!piece()?.value;
   const menu = () => detail() && chosen === "menu";

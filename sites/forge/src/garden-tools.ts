@@ -1,4 +1,4 @@
-import { oakStyles, growthRanges, type Growth } from "./growth.js";
+import { oakStyle, oakStyles, growthRanges, type Growth } from "./growth.js";
 import { pavements, streets, lines } from "./road-data.js";
 import { original } from "./catalog.js";
 import type { appearance } from "./appearance-tools.js";
@@ -18,7 +18,7 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
   const write = (patch: Growth) =>
     change((s) => {
       const p = s.plants?.find((q) => q.form && q.x * 65536 + q.z === b.specimen);
-      const next = { ...current(), ...patch };
+      const next = { ...current(), ...(species() === "oak" ? { style: oakStyle(current()) } : {}), ...patch };
       if (p) p.form = next;
       else s.paint = { ...(s.paint ?? original), garden: { ...s.paint?.garden, [species()]: next } };
     });
@@ -54,10 +54,10 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
       id: "fg-plant-style-" + style,
       label: "Oak · " + label,
       hidden: () => disabled() || b.pickPlant || species() !== "oak",
-      on: () => (current().style ?? 0) === style,
-      act: () => write({ style }),
+      on: () => oakStyle(current()) === style,
+      act: () => write({ style, classic: style === 0 ? 1 : 0 }),
     });
-  const customOak = () => species() === "oak" && !!current().style;
+  const customOak = () => species() === "oak" && !!oakStyle(current());
   add({
     id: "fg-plant-fixed",
     label: "Match seed exactly",
@@ -75,7 +75,7 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
         s.paint = { ...paint, garden: { ...paint.garden, oak: { ...current() } } };
       }),
   });
-  const names: Record<Exclude<keyof Growth, "style" | "fixed">, string> = {
+  const names: Record<Exclude<keyof Growth, "style" | "fixed" | "classic">, string> = {
     forks: "Main limbs",
     droop: "Branch droop",
     crown: "Leaf cover",

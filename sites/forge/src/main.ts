@@ -76,13 +76,12 @@ void startWorld({
       };
       ray.addEventListener("selectstart", activate);
       ray.addEventListener("select", activate);
-      if (level) continue;
       ray.addEventListener("connected", (e) => {
         hands[i] = (e as unknown as { data: XRInputSource }).data;
       });
       ray.addEventListener("disconnected", () => {
         hands[i] = null;
-        forge?.disconnectHand(i);
+        if (!level) forge?.disconnectHand(i);
       });
     }
     let guests: ((dt: number) => void) | undefined;
@@ -194,6 +193,17 @@ void startWorld({
       .then(async (o) => {
         forge = new Forge(kit, o.recipe, hands);
         forge.published = !!level;
+        const trees = forge.blockout.planting;
+        const preference = "forge.lowPolyTrees";
+        try { trees.lowPoly = localStorage.getItem(preference) === "1"; } catch { /* session only */ }
+        kit.controls.add({
+          id: "fg-access-trees", section: level ? "travel" : "world-settings",
+          label: "Low-poly trees · This device", on: () => trees.lowPoly,
+          act() {
+            trees.lowPoly = !trees.lowPoly;
+            try { localStorage.setItem(preference, trees.lowPoly ? "1" : "0"); } catch { /* session only */ }
+          },
+        });
         tabletop = !level && (o.from === "new" || !!editing);
         forge.watch(tabletop);
         if (!level) {
@@ -282,7 +292,7 @@ void startWorld({
         if (xr) forge.view.atDoor(frame.origin, frame.forward, kit.head.y);
         return true;
       },
-      jumpEnabled: () => !!level || !!forge?.playing,
+      jumpEnabled: () => !!forge?.playing && !forge.usingPrimary,
       xrEditor: () => level || !forge || forge.playing ? undefined :
         forge.view.active ? "overview" : forge.editing ? "tool" : "idle",
       editingCanvas:()=>!level&&!!forge&&(forge.view.active||forge.transitioning),
