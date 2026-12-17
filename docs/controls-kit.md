@@ -1291,13 +1291,27 @@ in), says why and starts the sign-in there and then.
 For a guest account the same row and the same presses say "Secure this account"
 (first), and open the sign-in address's page on it (`"secure"`), where the
 visitor's client draws it.
-In a headset, where no window of the sign-in address can be seen, You offers a
-guest both of BitLogin's paths, each on their phone (`vrWayActions`):
-**Sign In using Phone**, where their own account takes the guest's place
-(`signer.signInFromPhone()`, whose `done` is true once they are signed in as an
-account, not a guest), and **Create an account using Phone**, where the guest
-becomes an account with the same key (`signer.createFromPhone()`). Each leaves
-VR for a moment, and "Back into VR" is one press.
+**The You tab** (docs/backlog/you-menu-overhaul.md) is the same in every mode,
+at a desk, on a phone and in a headset:
+
+- **Its card says who you are first:** "Guest" with "Saved on this device
+  only", your name and short key, or "Not signed in" (`youCard()`). At a desk
+  "Change how you look" sits inside the card (`UiCard.acts`).
+- **One main button**, for a guest or someone signed out: **Sign in with your
+  phone** (`signerAction`; `signer.signInFromPhone()`, whose `done` is true
+  once they are signed in as an account, not a guest). In a headset it leaves
+  VR for a moment, and "Back into VR" is one press.
+- **Under it, smaller, each saying what it does** (a row's `detail`):
+  **Other ways to sign in** (`otherSignInAction`: the sign-in address's own
+  page, in the client's panel or its window) and, for a guest, **Keep this
+  guest as your account** (`keepGuestAction`: the page's `"secure"` in the
+  panel at a desk; in a headset BitLogin's window where the browser shows one,
+  else `signer.createFromPhone()`).
+- **Signed in:** **Sign out** and **Switch account** (`switchAccountAction`),
+  with no main button.
+- **Your things,** each with its own icon: **Account**, **Files**,
+  **Purchases** and **Wallet** (`walletAction`). The sign-in address is named
+  once, in the tab's note, never in every row.
 **Where the browser shows windows in VR** (`windowsShownInVr()`, BitBrowser:
 browser/spec.md section 4), signing in in a headset is a desk's: You's row
 reads **Sign In**, and opens BitLogin's own sign-in window over the world

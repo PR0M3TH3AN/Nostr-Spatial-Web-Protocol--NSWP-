@@ -13892,7 +13892,14 @@ ${e.o.says}`;
     coin: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM14.6 9.6c-.5-1-1.4-1.6-2.6-1.6-1.5 0-2.6.8-2.6 2s1 1.7 2.6 2 2.6.8 2.6 2-1.1 2-2.6 2c-1.2 0-2.1-.6-2.6-1.6M12 6.5V8M12 16v1.5",
     /** Ground made: a mound with a plus over it, and ground dug: a shovel (a world's sculpting, the Forge's two brushes). */
     raise: "M3 20h18M5.5 20a6.5 6 0 0 1 13 0M12 3.5v6M9 6.5h6",
-    dig: "M16 3l5 5M18.5 5.5 11 13M8.5 10.5l5 5-2.8 2.8a3.54 3.54 0 0 1-5-5Z"
+    dig: "M16 3l5 5M18.5 5.5 11 13M8.5 10.5l5 5-2.8 2.8a3.54 3.54 0 0 1-5-5Z",
+    /** The You tab's own (docs/backlog/you-menu-overhaul.md): signing in with a phone, an account's card, its files, what was bought, keeping a guest, another account. */
+    phone: "M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM11 18h2",
+    account: "M3 6h18v12H3V6ZM9 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM6 16a3 3 0 0 1 6 0M14 10h4M14 14h3",
+    folder: "M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Z",
+    receipt: "M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21V3ZM9 8h6M9 12h6M9 16h3",
+    keep: "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3ZM9 12l2 2 4-4",
+    switch: "M4 8h13l-3-3M20 16H7l3 3"
   };
 
   // packages/sdk/src/ui/own-look.ts
@@ -14355,7 +14362,7 @@ ${e.o.says}`;
         const bar = [...barInOrder(own2.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
         const item = (a) => {
           const slot = bar.indexOf(a);
-          return { id: a.id, label: read2(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: a.tone ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read2(a.short) || read2(a.label), kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read2(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read2(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
+          return { id: a.id, label: read2(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read2(a.short) || read2(a.label), ...a.detail && read2(a.detail) ? { detail: read2(a.detail) } : {}, kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read2(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read2(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
         };
         const known = new Set(sections.map((s) => s.id));
         const extra = [...new Set(showing2.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id2) => !known.has(id2)))].map((id2) => ({ id: id2, label: id2 }));
@@ -18609,15 +18616,22 @@ ${e.o.says}`;
   function youCard() {
     const who2 = hereAs();
     const signer = signerNamed() ? worldSigner() : null;
+    if (signer?.state === "unlocked" && signer.guest === true && signer.pubkey) {
+      return { title: "Guest", tag: "Guest", proven: false, sub: "Saved on this device only", copy: encodeNpub(signer.pubkey), text: "", picture: "", color: "", now: [], ...lookInCard() };
+    }
     if (who2) {
       const npub = encodeNpub(who2.pubkey);
-      return { title: who2.name || shortNpub(who2.pubkey), tag: "Signed in", proven: true, sub: shortNpub(who2.pubkey), copy: npub, text: who2.about ?? "", picture: who2.picture ?? "", color: "", now: [] };
+      return { title: who2.name || shortNpub(who2.pubkey), tag: "Signed in", proven: true, sub: shortNpub(who2.pubkey), copy: npub, text: who2.about ?? "", picture: who2.picture ?? "", color: "", now: [], ...lookInCard() };
     }
     if (signer?.state === "unlocked" && signer.pubkey) {
-      return { title: signer.name ?? shortNpub(signer.pubkey), tag: "Signed in to post", proven: false, sub: shortNpub(signer.pubkey), copy: encodeNpub(signer.pubkey), text: signer.about ?? "", picture: signer.picture ?? "", color: "", now: [] };
+      return { title: signer.name ?? shortNpub(signer.pubkey), tag: "Signed in", proven: false, sub: shortNpub(signer.pubkey), copy: encodeNpub(signer.pubkey), text: signer.about ?? "", picture: signer.picture ?? "", color: "", now: [], ...lookInCard() };
+    }
+    if (signer && signer.state !== "unlocked") {
+      return { title: "Not signed in", tag: "", proven: false, sub: "Everyone here sees a guest", copy: "", text: "", picture: "", color: "", now: [] };
     }
     return null;
   }
+  var lookInCard = () => identityHost() ? { acts: ["figure"] } : {};
   function identityHost() {
     const airlock = portal.airlockFor();
     try {
@@ -18631,14 +18645,14 @@ ${e.o.says}`;
     label: "You",
     icon: "you",
     card: youCard,
+    // One short line: who keeps their things, said once (not in every row), and where changing their look takes them.
     note: () => {
       const host = identityHost();
-      if (!signerNamed()) return host ? `Who you are and how you look are kept by ${host}, the place you set out from, and are the same in every world. Changing either takes you there and brings you back here.` : "";
+      if (!signerNamed()) return host ? `Who you are and how you look are kept by ${host}, the same in every world. Changing either takes you there and back.` : "";
       const at = worldSigner().host ?? "your sign-in address";
-      const look = host ? `How you look is kept by ${host}, the place you set out from: changing it takes you there and brings you back.` : "";
-      const visit = worldSigner().remembered === false ? ` It lasts for this visit: next time, ${at} asks again. Whether it remembers this world is yours to choose when it asks.` : "";
-      if (worldSigner().state === "unlocked") return `You are signed in here by ${at}.${visit} Signing out here makes you a guest in this world, and nowhere else. ${look}`.trim();
-      return `Signing in is done by ${at}, which asks you itself: this world never sees a password. Until you sign in here, everyone sees a guest. ${look}`.trim();
+      const visit = worldSigner().state === "unlocked" && worldSigner().remembered === false ? ` For this visit: next time, ${at} asks again.` : "";
+      if (worldSigner().state !== "unlocked") return `Signing in is done by ${at}, which asks you itself. This world never sees a password.`;
+      return `Your things are kept by ${at}, and open here. This world never sees a password.${visit}`;
     }
   });
   function unansweredWords(signer) {
@@ -18804,35 +18818,126 @@ ${e.o.says}`;
       guest: isGuest,
       secure
     });
+    const isAccount = () => signer.state === "unlocked" && signer.guest !== true;
+    const stuck = () => signer.state !== "unlocked" && (signer.asking || signer.unanswered);
     return {
       id: "signer",
       section: "you",
-      icon: "key",
-      // Signed out, it says whose window will open, before anything is pressed: an address to recognise.
-      // A guest account is offered one thing here: to secure it, which keeps the same key and everything it has.
-      label: () => isGuest() ? `You're a guest on this device. Secure this account` : signer.state === "unlocked" ? `Signed in as ${hereAs()?.name || signer.name || short()}. Sign out here` : signedOut(),
-      short: () => isGuest() ? "Secure" : signer.state === "unlocked" ? "Sign out" : "Sign in",
-      on: () => signer.state === "unlocked",
+      icon: () => isAccount() ? "leave" : stuck() ? "key" : "phone",
+      label: () => isAccount() ? "Sign out" : stuck() ? signedOutStuck(signer) : "Sign in with your phone",
+      detail: () => isAccount() ? "Here only: you become a guest in this world" : stuck() ? "" : "Scan a code with your phone, where you're signed in",
+      short: () => isAccount() ? "Sign out" : "Sign in",
+      tone: () => isAccount() || stuck() ? "normal" : "primary",
       // Nothing to offer where no signer was named. One that was named and doesn't answer is said so, not hidden:
       // a row that isn't there can't be asked about.
       hidden: () => signer.state === "none" && !signer.unanswered && !signer.asking,
-      act: () => isGuest() ? secure() : signer.state === "unlocked" ? signer.lock() : signIn2()
+      act: () => isAccount() ? signer.lock() : stuck() ? signIn2() : signInByPhone(controls2, signer, opts)
+    };
+  }
+  function signedOutStuck(signer) {
+    return signer.asking ? `Asking ${signer.host ?? "your signer"} again\u2026` : `${signer.host ?? "Your signer"} didn't answer. Press to ask again`;
+  }
+  function signInByPhone(controls2, signer, opts) {
+    outOfVr(
+      controls2,
+      () => {
+        const phone = signer.signInFromPhone();
+        void phone.done.then((signedIn) => signedIn && controls2.say(`You are signed in as ${signer.name ?? "your account"}.`));
+        if (!phone.opened && !opts.presenting?.()) controls2.say(`Your browser didn't let ${signer.host ?? "your sign-in address"}'s page open. Allow pop-ups for this site and press this again.`);
+        return { shown: phone.opened, gone: phone.done.then(() => void 0) };
+      },
+      "phone"
+    );
+  }
+  function otherSignInAction(controls2, opts = {}) {
+    const signer = worldSigner();
+    return {
+      id: "sign-in-other",
+      section: "you",
+      icon: "key",
+      label: "Other ways to sign in",
+      detail: "A passkey, a password, or a new account",
+      short: "Sign in",
+      hidden: () => signer.state === "none" || signer.state === "unlocked" && signer.guest !== true || signer.asking || signer.unanswered,
+      act: () => {
+        const host = signer.host ?? "your own client";
+        if (opts.presenting?.()) {
+          outOfVr(controls2, () => ({ shown: signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in");
+          return;
+        }
+        const here = signer.panel;
+        if (signer.unlock()) controls2.say(here ? `${host} is asking, here. Say yes there, and you are signed in.` : `A window from ${host} has opened. Say yes there, and you are signed in here.`);
+        else controls2.say(`Your browser didn't let a window open. Allow pop-ups for this site and press this again. Nothing is typed in this world: ${host} asks.`);
+      }
+    };
+  }
+  function keepGuestAction(controls2, opts = {}) {
+    const signer = worldSigner();
+    return {
+      id: "keep-guest",
+      section: "you",
+      icon: "keep",
+      label: "Keep this guest as your account",
+      detail: "It becomes a real account, with everything it has",
+      short: "Keep",
+      hidden: () => !(signer.state === "unlocked" && signer.guest === true),
+      act: () => {
+        const host = signer.host ?? "Your sign-in address";
+        if (opts.presenting?.()) {
+          if (windowsShownInVr()) {
+            outOfVr(controls2, () => ({ shown: signer.secureInWindow(), gone: whenScreenGone(signer.panel) }), "secure");
+            return;
+          }
+          outOfVr(
+            controls2,
+            () => {
+              const phone = signer.createFromPhone();
+              void phone.done.then((made) => made && controls2.say("Your account is made, with everything this guest had. You are signed in as it."));
+              return { shown: phone.opened, gone: phone.done.then(() => void 0) };
+            },
+            "phone"
+          );
+          return;
+        }
+        if (askClientForSignIn("secure")) return controls2.say(`${host} is open on keeping this guest as your account, here.`);
+        if (signer.secureInWindow()) return controls2.say(`A window from ${host} has opened, to keep this guest as your account.`);
+        controls2.say(`Keep this guest from BitPortal's menu: only ${host}'s page there can see this guest.`);
+      }
+    };
+  }
+  function switchAccountAction(controls2, opts = {}) {
+    const signer = worldSigner();
+    return {
+      id: "switch-account",
+      section: "you",
+      icon: "switch",
+      label: "Switch account",
+      detail: "Use another of your accounts here",
+      short: "Switch",
+      hidden: () => !(signer.state === "unlocked" && signer.guest !== true),
+      act: () => {
+        const host = signer.host ?? "your sign-in address";
+        const shown5 = outOfVr(controls2, () => ({ shown: askClientForSignIn("switch") || signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in").shown;
+        if (!shown5 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
+      }
     };
   }
   function headsetSignInLabel() {
     return windowsShownInVr() ? "Sign In" : "Sign In using Phone";
   }
-  var GUEST_WORDS = "You're a guest. Every world in BitPortal knows it's the same guest. This account lives in this browser only: secure it, under You, to keep it.";
+  var GUEST_WORDS = "You're a guest, the same in every world, saved on this device only. To keep it, make it your account under You.";
   function accountAction(controls2, opts = {}) {
     const signer = worldSigner();
     onClientScreen(() => controls2.signal("signer"));
     return {
       id: "account",
       section: "you",
-      icon: "key",
-      label: () => `Your account, at ${signer.host ?? "your sign-in address"}`,
+      icon: "account",
+      // The host is said once, in the tab's note, not in every row (docs/backlog/you-menu-overhaul.md).
+      label: "Account",
       short: "Account",
-      hidden: () => !signer.panel,
+      // Their things are a signed-in visitor's or a guest's: signed out, "Other ways to sign in" is the way there.
+      hidden: () => !signer.panel || signer.state !== "unlocked",
       act: () => {
         const host = signer.host ?? "your sign-in address";
         const shown5 = outOfVr(controls2, () => ({ shown: askClientForSignIn("account"), gone: whenScreenGone(true) }), "wallet").shown;
@@ -18846,11 +18951,11 @@ ${e.o.says}`;
     return {
       id: "files",
       section: "you",
-      icon: "list",
-      label: () => `Your files, at ${signer.host ?? "your sign-in address"}`,
+      icon: "folder",
+      label: "Files",
       short: "Files",
       // Where they chose BitLogin inside VR for files, their files are a tab here (ui/vr-wallet.ts), panel or not.
-      hidden: () => !signer.panel && !signer.vr.includes("files"),
+      hidden: () => signer.state !== "unlocked" || !signer.panel && !signer.vr.includes("files"),
       act: () => {
         if (signer.vr.includes("files")) return controls2.signal("show:bl-files");
         const host = signer.host ?? "your sign-in address";
@@ -18865,13 +18970,31 @@ ${e.o.says}`;
     return {
       id: "library",
       section: "you",
-      icon: "save",
-      label: () => `Your purchases, at ${signer.host ?? "your sign-in address"}`,
+      icon: "receipt",
+      label: "Purchases",
       short: "Purchases",
-      hidden: () => !signer.panel,
+      hidden: () => !signer.panel || signer.state !== "unlocked",
       act: () => {
         const host = signer.host ?? "your sign-in address";
         const shown5 = outOfVr(controls2, () => ({ shown: askClientForSignIn("library"), gone: whenScreenGone(true) }), "wallet").shown;
+        if (!shown5 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
+      }
+    };
+  }
+  function walletAction(controls2, opts = {}) {
+    const signer = worldSigner();
+    onClientScreen(() => controls2.signal("signer"));
+    return {
+      id: "wallet",
+      section: "you",
+      icon: "coin",
+      label: "Wallet",
+      short: "Wallet",
+      hidden: () => signer.state !== "unlocked" || !signer.panel && !signer.vr.includes("wallet"),
+      act: () => {
+        if (signer.vr.includes("wallet")) return controls2.signal("show:bl-wallet");
+        const host = signer.host ?? "your sign-in address";
+        const shown5 = outOfVr(controls2, () => ({ shown: askClientForSignIn("wallet"), gone: whenScreenGone(true) }), "wallet").shown;
         if (!shown5 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
       }
     };
@@ -19155,57 +19278,6 @@ ${e.o.says}`;
         act: () => {
           signer.vrOff();
           controls2.say(`BitLogin inside VR is off for this world: what it asks is on its own page again. Turning it back on is done on your phone, at a pairing.`);
-        }
-      },
-      {
-        id: "sign-in-from-phone",
-        section: "you",
-        icon: "key",
-        // BitLogin's own window over the world where the browser shows windows in VR (BitBrowser), else the phone.
-        label: () => windowsShownInVr() ? "Sign In" : "Sign In using Phone",
-        short: "Sign in",
-        // For the guest a headset is using, who has an account of their own already: it takes the guest's place here.
-        hidden: () => !opts.presenting?.() || signer.state !== "unlocked" || signer.guest !== true,
-        act: () => {
-          if (windowsShownInVr()) {
-            outOfVr(controls2, () => ({ shown: signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in");
-            return;
-          }
-          outOfVr(
-            controls2,
-            () => {
-              const phone = signer.signInFromPhone();
-              void phone.done.then((signedIn) => signedIn && controls2.say(`You are signed in as ${signer.name ?? "your account"}.`));
-              return { shown: phone.opened, gone: phone.done.then(() => void 0) };
-            },
-            "phone"
-          );
-        }
-      },
-      {
-        id: "create-from-phone",
-        section: "you",
-        icon: "key",
-        // BitLogin's own window over the world, securing this guest, where the browser shows windows in VR (BitBrowser);
-        // else the phone.
-        label: () => windowsShownInVr() ? "Create an account" : "Create an account using Phone",
-        short: "Create",
-        // For the guest a headset is using: the pairing is one of the two things that leave VR.
-        hidden: () => !opts.presenting?.() || signer.state !== "unlocked" || signer.guest !== true,
-        act: () => {
-          if (windowsShownInVr()) {
-            outOfVr(controls2, () => ({ shown: signer.secureInWindow(), gone: whenScreenGone(signer.panel) }), "secure");
-            return;
-          }
-          outOfVr(
-            controls2,
-            () => {
-              const phone = signer.createFromPhone();
-              void phone.done.then((made) => made && controls2.say("Your account is made, with everything this guest had. You are signed in as it."));
-              return { shown: phone.opened, gone: phone.done.then(() => void 0) };
-            },
-            "phone"
-          );
         }
       }
     ];
@@ -68303,7 +68375,7 @@ void main() {
     /** The list of rows; where more of it is above or below what shows, that edge fades into the glass over `fade`. */
     rows: { gap: 6, pad: 12, line: 0.22, fade: 28 },
     /** A row to press. */
-    row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.16, primaryEdge: 0.75, state: 0.86, stateInk: 0.6 },
+    row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.26, primaryEdge: 0.85, primaryWeight: 650, state: 0.86, stateInk: 0.6, detail: 0.82, detailInk: 0.68 },
     /** A line to read. */
     line: { pad: [4, 12], gap: 12, dim: 0.55, iconDim: 0.55, iconAt: 1 },
     /** A row typed into: a box and its button, and a line under them. */
@@ -68669,6 +68741,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   .rows { grid-template-columns: 1fr 1fr; align-content: start; }
   .rows > .person, .rows > .swatches, .rows > .tiles, .rows > .row.primary { grid-column: 1 / -1; }
   .rows > .person.thing { grid-template-columns: ${SHEET_LOOK.card.thing}px 1fr; grid-template-areas: "face about" "face acts"; grid-template-rows: auto 1fr; }
+  .rows > .person.with-acts:not(.thing) { grid-template-columns: auto 1fr minmax(0, 46%); }
+  .rows > .person.with-acts:not(.thing) > .acts { grid-column: 3; grid-row: 1 / span 2; }
   .rows > .tiles { grid-template-columns: repeat(auto-fill, minmax(${SHEET_LOOK.tiles.min}px, 1fr)); }
 }
 .sheet::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: ${SHEET_LOOK.sheet.top.line}px; pointer-events: none;
@@ -68736,6 +68810,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* The chat's pane and nothing else, for a world whose client has the menu. */
 :host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .low) { display: none !important; }
 .row .grow { flex: 1; min-width: 0; }
+.row .detail { display: block; margin-top: 2px; font-size: ${alpha(SHEET_LOOK.row.detail)}em; line-height: ${SHEET_LOOK.text.line}; color: rgba(var(--ink), ${alpha(SHEET_LOOK.row.detailInk)}); }
 /* A row typed into: a box and its button, and under them where what is typed goes. */
 .field { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; gap: ${SHEET_LOOK.field.gap[0]}px ${SHEET_LOOK.field.gap[1]}px; margin: 0; padding: ${SHEET_LOOK.field.pad[0]}px ${SHEET_LOOK.field.pad[1]}px; border-radius: ${SHEET_LOOK.row.corners}px;
   border: 1px solid rgba(var(--ink), ${alpha(SHEET_LOOK.row.edge)}); background: rgba(var(--ink), ${alpha(SHEET_LOOK.row.fill)}); }
@@ -68761,6 +68836,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .row[aria-pressed="true"] .state { color: rgb(var(--accent)); }
 .row.warn { color: rgb(var(--warn)); }
 .row.primary { background: rgba(var(--accent), ${alpha(SHEET_LOOK.row.primaryFill)}); border-color: rgba(var(--accent), ${alpha(SHEET_LOOK.row.primaryEdge)}); }
+.row.primary .grow { font-weight: ${SHEET_LOOK.row.primaryWeight}; }
+.row.primary .detail { font-weight: 400; }
 /* Who a section is about: a face, a name, how they are known, and what they say of themselves, set apart as theirs. */
 /* A person: the card at the head of a section. Its own name, so it is never taken for the card about what is pointed at. */
 .person { display: grid; grid-template-columns: auto 1fr; gap: ${SHEET_LOOK.card.gap[0]}px ${SHEET_LOOK.card.gap[1]}px; align-items: center; padding: ${SHEET_LOOK.card.pad}px; border-radius: ${SHEET_LOOK.card.corners[0]}px ${SHEET_LOOK.card.corners[0]}px ${SHEET_LOOK.card.corners[1]}px ${SHEET_LOOK.card.corners[1]}px;
@@ -68769,6 +68846,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   background: var(--c, rgba(var(--ink), .2)); color: rgb(var(--glass)); font-weight: 700; font-size: 1.5em; }
 .person .face canvas { width: 100%; height: 100%; display: block; }
 /* A card about a thing: the thing itself, large, on a lit plinth, where a person's card has a face. */
+.person.with-acts > .acts { grid-column: 1 / -1; display: grid; gap: 8px; }
 .person.thing { grid-template-columns: minmax(112px, 30%) 1fr; grid-template-areas: "face about" "acts acts"; align-items: start; gap: 10px 14px; }
 .person.thing .about { grid-area: about; display: grid; gap: 5px; min-width: 0; align-content: start; }
 .person.thing .about blockquote { margin: 3px 0 0; }
@@ -69530,7 +69608,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           acts.length > 0 && el("div", { class: "acts" }, ...acts)
         );
       }
-      return el("div", { class: `person${card.world ? " world" : ""}`, role: "group", "aria-label": card.world ? `About ${card.title}, from ${card.world}` : `About ${card.title}` }, card.world ? el("p", { class: "from" }, card.world) : null, face, head, key, words2, now);
+      return el("div", { class: `person${card.world ? " world" : ""}${acts.length ? " with-acts" : ""}`, role: "group", "aria-label": card.world ? `About ${card.title}, from ${card.world}` : `About ${card.title}` }, card.world ? el("p", { class: "from" }, card.world) : null, face, head, key, words2, now, acts.length > 0 && el("div", { class: "acts" }, ...acts));
     };
     let chatState = "closed";
     let dockTab = "room";
@@ -70016,7 +70094,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       title.textContent = view2.title;
       address.textContent = view2.address;
-      sayWho(whole2.sections.find((section2) => section2.id === "you")?.card ?? null);
+      const you = whole2.sections.find((section2) => section2.id === "you")?.card ?? null;
+      sayWho(you && you.copy && you.tag !== "Guest" ? you : null);
       full.hidden = view2.presence === "quiet" && !whole2.world?.press && archSwaps(whole2) || !fullscreenButton.shown() || view2.presence === "hidden" || asWho.classList.contains("shown");
       const loads = view2.loading;
       loadingLine2.hidden = !loads || open3;
@@ -70141,7 +70220,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           // A world's row says whose it is to someone who can't see its look.
           { class: `row ${item.tone}${item.world ? " world" : ""}`, type: "button", ...item.world ? { "aria-label": `${item.label}, from ${item.world}` } : {}, ...item.on === null ? {} : { "aria-pressed": String(item.on) } },
           icon(item.icon),
-          el("span", { class: "grow" }, item.label),
+          el("span", { class: "grow" }, item.label, item.detail ? el("small", { class: "detail" }, item.detail) : null),
           item.on !== null && el("span", { class: "state" }, item.on ? "On" : "Off"),
           item.key ? el("kbd", { class: "mono" }, item.key) : null
         );
@@ -70196,7 +70275,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         }
         return laid2;
       };
-      const inCard = new Set(current?.card?.draw ? current.card.acts ?? [] : []);
+      const inCard = new Set(current?.card?.acts ?? []);
       kept2.begin();
       const laid = lay((current?.items ?? []).filter((item) => !inCard.has(item.id)));
       const beside = lay((current?.items ?? []).filter((item) => inCard.has(item.id)));
@@ -70242,7 +70321,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         else root.insertBefore(says, chat);
       }
       sizeSheet(view2, (s) => {
-        const within4 = new Set(s.card?.draw ? s.card.acts ?? [] : []);
+        const within4 = new Set(s.card?.acts ?? []);
         return [s.card ? drawCard2(s.card, lay(s.items.filter((i) => within4.has(i.id))), true) : "", ...lay(s.items.filter((i) => !within4.has(i.id)))];
       });
       menu2.setAttribute("aria-expanded", String(open3));
@@ -70962,16 +71041,22 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     });
     if (portal.airlockFor() !== null) {
       c.addSection(identitySection());
+      const xr = { presenting: () => vr.presenting };
       c.add(
+        // The same sign-in as in a Three.js world, in the You tab's order (docs/backlog/you-menu-overhaul.md): the one
+        // next step and the other ways under it, then their things. The card at the head of You, and the words at the
+        // top of the view when they are signed in, come with it (ui/hud.ts).
+        signerAction(c, xr),
+        otherSignInAction(c, xr),
+        keepGuestAction(c, xr),
+        switchAccountAction(c, xr),
+        accountAction(c, xr),
+        filesAction(c, xr),
+        libraryAction(c, xr),
+        walletAction(c, xr),
         ...whoRows((type) => tell({ type })),
         // Their agents, in their own room, and back here (ui/agents-row.ts): the engine leaves with `agents()`.
-        agentsRow(() => tell({ type: "agents" })),
-        // The same sign-in as in a Three.js world: a window of their own sign-in address, where they say yes. The card
-        // at the head of You, and the words at the top of the view when they are signed in, come with it (ui/hud.ts).
-        signerAction(c, { presenting: () => vr.presenting }),
-        accountAction(c, { presenting: () => vr.presenting }),
-        filesAction(c, { presenting: () => vr.presenting }),
-        libraryAction(c, { presenting: () => vr.presenting })
+        agentsRow(() => tell({ type: "agents" }))
       );
       addVrWayControls(c, { presenting: () => vr.presenting });
       onHereAs(() => tell({ type: "who", ...whoNow() }));
@@ -71321,9 +71406,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const state = item.on === null ? 0 : measure(item.on ? "On" : "Off", font(scale, P.state));
     const key = item.key ? Math.max(1.6 * 0.82 * S * scale, measure(item.key, font(scale, 0.82, 400, true)) + 10) : 0;
     const room3 = w - 2 - 2 * P.pad[1] - (icon2 ? icon2 + P.gap : 0) - (state ? state + P.gap : 0) - (key ? key + P.gap : 0);
-    const lines = wrapWords2(measure, item.label, font(scale), room3);
-    const h = Math.max(P.height, 2 + 2 * P.pad[0] + Math.max(icon2, lines.length * S * scale * LH));
-    return { lines, h, icon: icon2, state, key };
+    const lines = wrapWords2(measure, item.label, item.tone === "primary" ? font(scale, 1, P.primaryWeight) : font(scale), room3);
+    const detail = item.detail ? wrapWords2(measure, item.detail, font(scale, P.detail), room3) : [];
+    const h = Math.max(P.height, 2 + 2 * P.pad[0] + Math.max(icon2, lines.length * S * scale * LH + detail.length * P.detail * S * scale * LH));
+    return { lines, detail, h, icon: icon2, state, key };
   }
   function layRows(o, s, scale, inner) {
     const m = o.measure;
@@ -71431,7 +71517,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         full({ id: `act:${item.id}`, kind: "file", item, lines: parts4.lines, h: parts4.h + (to.length ? SHEET_LOOK.takes.gap + SHEET_LOOK.takes.to * S * scale * LH : 0) });
       } else {
         const parts4 = rowParts(m, scale, item, laid === "full" ? inner : colW);
-        (laid === "full" ? full : half)({ id: `act:${item.id}`, kind: "row", item, lines: parts4.lines, h: parts4.h });
+        (laid === "full" ? full : half)({ id: `act:${item.id}`, kind: "row", item, lines: parts4.lines, ...parts4.detail.length ? { detail: parts4.detail } : {}, h: parts4.h });
       }
     }
     flushRun();
@@ -71813,8 +71899,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       g.strokeStyle = hot ? acc(R.hoverEdge) : primary ? acc(R.primaryEdge) : item.on ? acc(R.onEdge) : ink(R.edge);
       g.stroke();
       const color = item.tone === "warn" ? p.warn(1) : ink(1);
-      const parts4 = { lines: b.lines ?? [item.label] };
-      const textH = parts4.lines.length * S * scale * LH;
+      const parts4 = { lines: b.lines ?? [item.label], detail: b.detail ?? [] };
+      const detailLH = R.detail * S * scale * LH;
+      const textH = parts4.lines.length * S * scale * LH + parts4.detail.length * detailLH;
       const mid = b.y + h / 2;
       let left = b.x + 1 + R.pad[1];
       if (item.icon) {
@@ -71842,7 +71929,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const ww = g.measureText(word).width;
         textAt(word, right - ww, mid + 0.5, f, item.on ? acc(1) : ink(R.stateInk));
       }
-      parts4.lines.forEach((line3, i) => textAt(line3, left, mid - textH / 2 + (i + 0.5) * S * scale * LH, font(scale), color));
+      parts4.lines.forEach((line3, i) => textAt(line3, left, mid - textH / 2 + (i + 0.5) * S * scale * LH, primary ? font(scale, 1, R.primaryWeight) : font(scale), color));
+      const under = mid - textH / 2 + parts4.lines.length * S * scale * LH;
+      parts4.detail.forEach((line3, i) => textAt(line3, left, under + (i + 0.5) * detailLH, font(scale, R.detail), ink(R.detailInk)));
     };
     switch (b.kind) {
       case "row":

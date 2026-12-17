@@ -24,7 +24,7 @@ export const SHEET_LOOK = {
   /** The list of rows; where more of it is above or below what shows, that edge fades into the glass over `fade`. */
   rows: { gap: 6, pad: 12, line: 0.22, fade: 28 },
   /** A row to press. */
-  row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.16, primaryEdge: 0.75, state: 0.86, stateInk: 0.6 },
+  row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.26, primaryEdge: 0.85, primaryWeight: 650, state: 0.86, stateInk: 0.6, detail: 0.82, detailInk: 0.68 },
   /** A line to read. */
   line: { pad: [4, 12], gap: 12, dim: 0.55, iconDim: 0.55, iconAt: 1 },
   /** A row typed into: a box and its button, and a line under them. */

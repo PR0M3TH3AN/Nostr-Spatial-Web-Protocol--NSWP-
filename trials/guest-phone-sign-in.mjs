@@ -1,8 +1,8 @@
 // A guest signs in to their real account from their phone (packages/sdk/src/signer.ts, `signInFromPhone`; ui/vr-way.ts,
 // the row "sign-in-from-phone"), in a made-up Quest 3 (iwer). In the Grove, signed in as the family's guest, in a
 // headset session started by a real mouse press:
-//   - You has both of BitLogin's paths for a guest: "Sign In using Phone" and "Create an account using Phone";
-//   - "Sign In using Phone" pressed, BitLogin's /headset/ page (not #create) opens as a window of its own, and the
+//   - You has both of BitLogin's paths for a guest: "Sign in with your phone" and "Keep this guest as your account";
+//   - "Sign in with your phone" pressed, BitLogin's /headset/ page (not #create) opens as a window of its own, and the
 //     session ends for it;
 //   - the page closed after pairing, the signer says the real account has taken the guest's place, and the world says
 //     who they are signed in as.
@@ -118,19 +118,19 @@ try {
 
   const you = () => page.evaluate(() => (window.__nswpTest.controls.view().sections.find((s) => s.id === "you")?.items ?? []).map((i) => ({ id: i.id, label: typeof i.label === "string" ? i.label : String(i.label) })));
   const rows = await you();
-  const phoneRow = rows.find((r) => r.id === "sign-in-from-phone");
-  check("in a headset, a guest's You has Sign In using Phone", phoneRow?.label === "Sign In using Phone", rows);
-  check("and Create an account using Phone beside it", rows.some((r) => r.id === "create-from-phone" && r.label === "Create an account using Phone"), rows);
+  const phoneRow = rows.find((r) => r.id === "signer");
+  check("in a headset, a guest's You has Sign in with your phone", phoneRow?.label === "Sign in with your phone", rows);
+  check("and Keep this guest as your account under it", rows.some((r) => r.id === "keep-guest" && r.label === "Keep this guest as your account"), rows);
 
   // The press: a real mouse press on the row where the flat menu draws it while presenting, else the menu's own run.
   let how = "run";
   await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "you"));
-  const row = page.locator("nswp-hud").getByRole("button", { name: /^Sign In using Phone/ }).first();
+  const row = page.locator("nswp-hud").getByRole("button", { name: /^Sign in with your phone/ }).first();
   const rowBox = (await row.isVisible().catch(() => false)) ? await row.boundingBox() : null;
   if (rowBox) {
     how = "a real mouse press";
     await page.mouse.click(rowBox.x + rowBox.width / 2, rowBox.y + rowBox.height / 2);
-  } else await page.evaluate(() => window.__nswpTest.controls.run("sign-in-from-phone"));
+  } else await page.evaluate(() => window.__nswpTest.controls.run("signer"));
   results["pressed by"] = how;
   await until(() => popups.length > 0, 8000);
   await until(async () => !(await presenting()), 8000);

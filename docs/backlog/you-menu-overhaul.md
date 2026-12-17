@@ -7,9 +7,13 @@
   for every world, and the headset menu), then BitPortal (its shell's own You
   rows, src/shell/menu.ts, to match). BitLogin is asked where its panel
   changes.
-- **State (2026-12-16):** briefed to the NSWP builder: pictures for the owner
-  first, in all three modes, then the build. It goes ahead of the in-game
-  details panel, since sign-in comes before new features.
+- **State (2026-12-17):** built in the kit, one PR (the NSWP builder), after the
+  owner saw the pictures: "yes that tab is better". trials/you-tab.mjs checks
+  it in desk, phone and headset, as a guest, signed in and signed out. Still to
+  come: BitPortal's shell matches it (src/shell/menu.ts, its own PR); BitLogin's
+  panel takes a "phone" mode (its own PR), until which "Sign in with your
+  phone" at a desk opens BitLogin's /headset/ page as a window. Wallet and Files
+  as tabs of their own (menu-tabs-wallet-files-order-pin) stay asked.
 
 ## What the picture shows (as a guest)
 

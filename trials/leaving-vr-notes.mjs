@@ -125,7 +125,7 @@ try {
 
   check("a real press starts a session in the made-up headset", await enterByPress(), await page.evaluate(() => window.__nswpTest.state.xr));
   const row = await page.evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "you")?.items.find((i) => i.id === "signer")?.label ?? null);
-  check("You's row reads Sign In using Phone", row === "Sign In using Phone", row);
+  check("You's row reads Sign in with your phone", row === "Sign in with your phone", row);
 
   // ---- 1. The first time on this device: the line, held 2.5 s, then the page from the same press.
   let before = await pressSignIn();

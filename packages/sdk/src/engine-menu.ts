@@ -46,7 +46,7 @@ import { reportSettings } from "./settings.js";
 import { enginePresence } from "./engine-presence.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
 import { AGENTS_ROW } from "./ui/agents-row.js";
-import { accountAction, filesAction, libraryAction, hereAs, identityHost, identitySection, identityWords, onHereAs, signerAction, signerNamed, worldGate, worldPeople, worldSaves } from "./ui/identity.js";
+import { accountAction, filesAction, libraryAction, keepGuestAction, otherSignInAction, switchAccountAction, walletAction, hereAs, identityHost, identitySection, identityWords, onHereAs, signerAction, signerNamed, worldGate, worldPeople, worldSaves } from "./ui/identity.js";
 // Loaded with the script, so that the page's `here` says this world speaks the menu's words (menu-above.ts): where
 // its client above has the menu, this script draws none, and describes what the engine added upward.
 import { portAbove, type MenuAbove } from "./menu-above.js";
@@ -416,16 +416,22 @@ export function menu(options?: string): string {
   });
   if (portal.airlockFor() !== null) {
     c.addSection(identitySection());
+    const xr = { presenting: () => vr.presenting };
     c.add(
+      // The same sign-in as in a Three.js world, in the You tab's order (docs/backlog/you-menu-overhaul.md): the one
+      // next step and the other ways under it, then their things. The card at the head of You, and the words at the
+      // top of the view when they are signed in, come with it (ui/hud.ts).
+      signerAction(c, xr),
+      otherSignInAction(c, xr),
+      keepGuestAction(c, xr),
+      switchAccountAction(c, xr),
+      accountAction(c, xr),
+      filesAction(c, xr),
+      libraryAction(c, xr),
+      walletAction(c, xr),
       ...whoRows((type) => tell({ type })),
       // Their agents, in their own room, and back here (ui/agents-row.ts): the engine leaves with `agents()`.
       agentsRow(() => tell({ type: "agents" })),
-      // The same sign-in as in a Three.js world: a window of their own sign-in address, where they say yes. The card
-      // at the head of You, and the words at the top of the view when they are signed in, come with it (ui/hud.ts).
-      signerAction(c, { presenting: () => vr.presenting }),
-      accountAction(c, { presenting: () => vr.presenting }),
-      filesAction(c, { presenting: () => vr.presenting }),
-      libraryAction(c, { presenting: () => vr.presenting }),
     );
     // BitLogin inside VR, where the visitor chose it (ui/vr-way.ts): its questions, drawn in the engine's menu too.
     addVrWayControls(c, { presenting: () => vr.presenting });

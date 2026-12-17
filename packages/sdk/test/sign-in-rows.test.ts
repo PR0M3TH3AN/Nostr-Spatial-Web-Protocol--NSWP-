@@ -21,13 +21,16 @@ function client(state: State) {
 }
 
 describe("the client's You rows for the world in its frame", () => {
-  it("to a guest account: who they are as a guest, Secure this account, and Sign in to an account; no Sign out", () => {
+  it("to a guest account: Other ways to sign in, then Keep this guest as your account, each saying what it does; no Sign out", () => {
     const k = client({ named: true, guest: true, signIn: "ready" });
     expect(k.shown()).toEqual([
-      { id: "world-guest", label: "You're a guest. Every world in BitPortal knows it's the same guest. This account lives in this browser only." },
-      { id: "world-secure", label: "Secure this account" },
-      { id: "world-sign-in", label: "Sign in to an account" },
+      { id: "world-sign-in", label: "Other ways to sign in" },
+      { id: "world-secure", label: "Keep this guest as your account" },
     ]);
+    const items = k.c.view().sections.find((s) => s.id === "you")?.items ?? [];
+    expect(items.map((i) => i.detail)).toEqual(["A passkey, a password, or a new account", "It becomes a real account, with everything it has"]);
+    // One main button in You, and it is the client's own: none of these.
+    expect(items.some((i) => i.tone === "primary")).toBe(false);
     k.c.run("world-secure");
     k.c.run("world-sign-in");
     return Promise.resolve().then(() => {
@@ -35,9 +38,10 @@ describe("the client's You rows for the world in its frame", () => {
     });
   });
 
-  it("to an account, as before: Signed in to the world, and Sign out", () => {
+  it("to an account: Sign out, saying it is here only", () => {
     const k = client({ named: true, guest: false, signIn: "ready" });
-    expect(k.shown()).toEqual([{ id: "world-sign-out", label: "Signed in to The Grove. Sign out here" }]);
+    expect(k.shown()).toEqual([{ id: "world-sign-out", label: "Sign out" }]);
+    expect(k.c.view().sections.find((s) => s.id === "you")?.items[0]?.detail).toBe("Here only: you become a guest in The Grove");
   });
 
   it("to nobody yet, as before: Sign in to the world", () => {
@@ -48,6 +52,6 @@ describe("the client's You rows for the world in its frame", () => {
   it("offers no Secure where the client has nothing to secure with", () => {
     const c = createControls({ title: "The portal" });
     c.add(...signInRows({ world: { title: "The Grove", state: { named: true, guest: true, signIn: "ready" } }, signOut: () => {} } as never, { ask: () => {} }));
-    expect((c.view().sections.find((s) => s.id === "you")?.items ?? []).map((i) => i.id)).toEqual(["world-guest", "world-sign-in"]);
+    expect((c.view().sections.find((s) => s.id === "you")?.items ?? []).map((i) => i.id)).toEqual(["world-sign-in"]);
   });
 });

@@ -415,8 +415,8 @@ guest is the same guest wherever they go there, and their pass says so:
 - **A guest can sign in to an account of their own.** Where the sign-in
   address's page can be shown, its sign-in is offered as to anyone. In a
   headset, where it can't, both of its paths are offered from the visitor's
-  phone: "Sign In using Phone", where their own account takes the guest's
-  place, and "Create an account using Phone", where the guest becomes an
+  phone: "Sign in with your phone", where their own account takes the guest's
+  place, and "Keep this guest as your account", where the guest becomes an
   account with the same key (the kit: `signer.signInFromPhone()`,
   `signer.createFromPhone()`). A browser that shows windows in a headset
   (BitBrowser) is a desk for signing in: the sign-in address's own window is

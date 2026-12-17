@@ -25,19 +25,22 @@ const PLACES = [
   ["room-controls.ts", "allow"],
   ["room-controls.ts", "buy"],
   ["signer-ask.ts", "allow"],
+  // The You tab (docs/backlog/you-menu-overhaul.md): its things in the client's panel (files; account, purchases and
+  // wallet as "wallet"); signing in from the phone, and a guest kept as an account from it, the pairing ("phone");
+  // a guest kept in BitLogin's window, and You's older Secure for other tabs ("secure"); the other ways, switching
+  // account, and the older Sign in where BitBrowser shows windows ("sign-in"). ui/vr-way.ts has none of its own now.
   ["ui/identity.ts", "files"],
-  ["ui/identity.ts", "secure"],
-  // In a headset, Sign in pairs their phone (BitLogin's /headset/ page).
   ["ui/identity.ts", "phone"],
+  ["ui/identity.ts", "phone"],
+  ["ui/identity.ts", "phone"],
+  ["ui/identity.ts", "secure"],
+  ["ui/identity.ts", "secure"],
+  ["ui/identity.ts", "sign-in"],
+  ["ui/identity.ts", "sign-in"],
   ["ui/identity.ts", "sign-in"],
   ["ui/identity.ts", "wallet"],
   ["ui/identity.ts", "wallet"],
-  // A guest the headset is using: making it an account from the phone, and signing in with an account of their own
-  // from the phone. Both the pairing.
-  ["ui/vr-way.ts", "phone"],
-  ["ui/vr-way.ts", "phone"],
-  ["ui/vr-way.ts", "sign-in"],
-  ["ui/vr-way.ts", "secure"],
+  ["ui/identity.ts", "wallet"],
 ];
 
 describe("going out of VR, kept to a few", () => {
