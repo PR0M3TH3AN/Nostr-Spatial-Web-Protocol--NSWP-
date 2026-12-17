@@ -157,8 +157,12 @@ try {
       seen[n("held at the end while the late page came")] = blocked;
       check(n("never a blank wall: where they caught up with the doors, the hall said more are coming"), !!blocked && blocked.hall.says === "More doors are on their way" || blocked.hall.says === "Couldn't load more. Trying again.", blocked);
       // ---- Pictures: only doors cleared to load were asked for, until a held one's own press.
+      // Waited for, not read at once: on a loaded machine the phone's first picture came after the walk had ended, and
+      // a count of none failed a run that was right (the desktop runner, 2026-12-16; alone, the same build passed).
+      // None after 20 s more is still a failure, with how many pictures the hall showed by then to say why.
+      await until(() => ev(() => window.__uploads.length > 0), 20000);
       const uploads = await ev(() => window.__uploads);
-      seen[n("picture uploads")] = { count: uploads.length, kinds: [...new Set(uploads.map((u) => `${u.kind} ${u.w}x${u.h}`))], worstMs: Math.max(0, ...uploads.map((u) => u.ms)) };
+      seen[n("picture uploads")] = { count: uploads.length, kinds: [...new Set(uploads.map((u) => `${u.kind} ${u.w}x${u.h}`))], worstMs: Math.max(0, ...uploads.map((u) => u.ms)), hallShowed: maxOf(marks, "pictures") };
       check(n("every picture is decoded off the page's thread and uploaded at 1024x512, none over 16 ms"), uploads.length > 0 && uploads.every((u) => u.kind === "ImageBitmap" && u.w === 1024 && u.h === 512 && u.ms <= 16), seen[n("picture uploads")]);
       // Ten pictures in all, by their hashes: each fetched at most once, however many doors show it.
       check(n("each picture fetched once, however many doors show it"), [...asked.values()].every((t) => t === 1) && asked.size <= PREVIEWS.length, { asked: asked.size, pictures: PREVIEWS.length });
