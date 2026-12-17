@@ -494,12 +494,21 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       }
     }
   };
+  /** The page's own end words as last given, and as cleaned: asked every frame, cleaned only when they change. */
+  let ownWords: unknown = undefined;
+  let ownCleaned: string | null = null;
   /** The words over the end: the page's own where it gives them (null for none), else the kit's. */
   const wordsFor = (shows: "coming" | "retrying" | "end"): string | null => {
     if (shows === "retrying") return HALL_WORDS.retrying;
     if (shows === "coming") return HALL_WORDS.coming;
     const own = o.endWords ? o.endWords(doors.length) : undefined;
-    return own === undefined ? HALL_WORDS.end : own === null ? null : clean(own, 40) || null;
+    if (own === undefined) return HALL_WORDS.end;
+    if (own === null) return null;
+    if (own !== ownWords) {
+      ownWords = own;
+      ownCleaned = clean(own, 40) || null;
+    }
+    return ownCleaned;
   };
   /** What stands past the last door, drawn about the end's own place (`beyond` is moved to where the end is). */
   const drawBeyond = (shows: "coming" | "retrying" | "end") => {
@@ -845,8 +854,11 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     drawEnd();
     // How far each doorway standing is, nearest first; a door the visitor asked to see counts as nearest.
     const where = new THREE.Vector3();
+    // A doorway's group is the hall's own child: where it stands from the hall's world matrix, already brought up to
+    // date above, rather than each bringing the hall's again (the same sums, the same answer).
+    const worldOf = (g: THREE.Object3D) => (g.parent === group ? where.copy(g.position).applyMatrix4(group.matrixWorld) : g.getWorldPosition(where));
     const byNear = [...standing.entries()]
-      .map(([index, gate]) => ({ index, far: gate.group.getWorldPosition(where).distanceTo(head), asked: asked.has(index) }))
+      .map(([index, gate]) => ({ index, far: worldOf(gate.group).distanceTo(head), asked: asked.has(index) }))
       .sort((a, b) => (a.asked === b.asked ? a.far - b.far : a.asked ? -1 : 1));
     // Moving water on the nearest few; still beyond, the cheapest form of the same window.
     const moves = o.waterMost ?? HALL_WATER_MOST[device()];
