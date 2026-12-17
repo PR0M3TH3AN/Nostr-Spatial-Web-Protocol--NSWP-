@@ -63,7 +63,7 @@ export interface GlbCount {
 
 export type GlbRead = { ok: true; count: GlbCount } | { ok: false; why: "not-glb" | "too-big" | "outside" | "needs-more" | "over-budget" | "unreadable" };
 
-const u32 = (b: Uint8Array, at: number): number => (b[at]! | (b[at + 1]! << 8) | (b[at + 2]! << 16) | (b[at + 3]! << 24)) >>> 0;
+const glbU32 = (b: Uint8Array, at: number): number => (b[at]! | (b[at + 1]! << 8) | (b[at + 2]! << 16) | (b[at + 3]! << 24)) >>> 0;
 
 /** How large a picture is, from its own first bytes: PNG, JPEG or WebP. Null for anything else. */
 export function pictureSize(b: Uint8Array): [number, number] | null {
@@ -101,7 +101,7 @@ export function pictureSize(b: Uint8Array): [number, number] | null {
 export function measureGlb(bytes: Uint8Array): { size: [number, number, number]; tints: { slot: string; color: string }[]; count: GlbCount } | null {
   const read = readGlb(bytes);
   if (!read.ok) return null;
-  const json = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + u32(bytes, 12)))) as Record<string, unknown>;
+  const json = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + glbU32(bytes, 12)))) as Record<string, unknown>;
   const list = (name: string): Record<string, unknown>[] => (Array.isArray(json[name]) ? (json[name] as Record<string, unknown>[]) : []);
   const nodes = list("nodes");
   const meshes = list("meshes");
@@ -171,11 +171,11 @@ export function measureGlb(bytes: Uint8Array): { size: [number, number, number];
  * at an address. Nothing is fetched and nothing is drawn.
  */
 export function readGlb(bytes: Uint8Array, budget: ModelBudget = MODEL_BUDGET): GlbRead {
-  if (!(bytes instanceof Uint8Array) || bytes.length < 20 || u32(bytes, 0) !== 0x46546c67 || u32(bytes, 4) !== 2) return { ok: false, why: "not-glb" };
+  if (!(bytes instanceof Uint8Array) || bytes.length < 20 || glbU32(bytes, 0) !== 0x46546c67 || glbU32(bytes, 4) !== 2) return { ok: false, why: "not-glb" };
   if (bytes.length > budget.bytes) return { ok: false, why: "too-big" };
-  const total = u32(bytes, 8);
-  const jsonLength = u32(bytes, 12);
-  if (total > bytes.length || u32(bytes, 16) !== 0x4e4f534a || 20 + jsonLength > bytes.length) return { ok: false, why: "not-glb" };
+  const total = glbU32(bytes, 8);
+  const jsonLength = glbU32(bytes, 12);
+  if (total > bytes.length || glbU32(bytes, 16) !== 0x4e4f534a || 20 + jsonLength > bytes.length) return { ok: false, why: "not-glb" };
   let json: Record<string, unknown>;
   try {
     json = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(20, 20 + jsonLength))) as Record<string, unknown>;
@@ -185,7 +185,7 @@ export function readGlb(bytes: Uint8Array, budget: ModelBudget = MODEL_BUDGET): 
   if (!json || typeof json !== "object") return { ok: false, why: "unreadable" };
   // The one binary chunk, where everything it names must be.
   const binAt = 20 + jsonLength;
-  const bin = binAt + 8 <= bytes.length && u32(bytes, binAt + 4) === 0x004e4942 ? bytes.subarray(binAt + 8, Math.min(bytes.length, binAt + 8 + u32(bytes, binAt))) : new Uint8Array(0);
+  const bin = binAt + 8 <= bytes.length && glbU32(bytes, binAt + 4) === 0x004e4942 ? bytes.subarray(binAt + 8, Math.min(bytes.length, binAt + 8 + glbU32(bytes, binAt))) : new Uint8Array(0);
   const list = (name: string): Record<string, unknown>[] => (Array.isArray(json[name]) ? (json[name] as unknown[]).filter((x): x is Record<string, unknown> => !!x && typeof x === "object") : []);
   // Anything it would have a reader go and get is refused: a model is whole, or it isn't used.
   if (list("buffers").some((b) => b.uri !== undefined) || list("images").some((i) => i.uri !== undefined)) return { ok: false, why: "outside" };

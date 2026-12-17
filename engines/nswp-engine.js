@@ -5090,7 +5090,7 @@ var NSWP = (() => {
     /** The longest side of any picture a model's surfaces may use, in pixels. */
     texture: 1024
   };
-  var u32 = (b, at) => (b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24) >>> 0;
+  var glbU32 = (b, at) => (b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24) >>> 0;
   function pictureSize(b) {
     if (b.length >= 24 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) {
       const be = (at) => (b[at] << 24 | b[at + 1] << 16 | b[at + 2] << 8 | b[at + 3]) >>> 0;
@@ -5122,13 +5122,13 @@ var NSWP = (() => {
     return null;
   }
   function readGlb(bytes, budget = MODEL_BUDGET) {
-    if (!(bytes instanceof Uint8Array) || bytes.length < 20 || u32(bytes, 0) !== 1179937895 || u32(bytes, 4) !== 2)
+    if (!(bytes instanceof Uint8Array) || bytes.length < 20 || glbU32(bytes, 0) !== 1179937895 || glbU32(bytes, 4) !== 2)
       return { ok: false, why: "not-glb" };
     if (bytes.length > budget.bytes)
       return { ok: false, why: "too-big" };
-    const total = u32(bytes, 8);
-    const jsonLength = u32(bytes, 12);
-    if (total > bytes.length || u32(bytes, 16) !== 1313821514 || 20 + jsonLength > bytes.length)
+    const total = glbU32(bytes, 8);
+    const jsonLength = glbU32(bytes, 12);
+    if (total > bytes.length || glbU32(bytes, 16) !== 1313821514 || 20 + jsonLength > bytes.length)
       return { ok: false, why: "not-glb" };
     let json;
     try {
@@ -5139,7 +5139,7 @@ var NSWP = (() => {
     if (!json || typeof json !== "object")
       return { ok: false, why: "unreadable" };
     const binAt = 20 + jsonLength;
-    const bin = binAt + 8 <= bytes.length && u32(bytes, binAt + 4) === 5130562 ? bytes.subarray(binAt + 8, Math.min(bytes.length, binAt + 8 + u32(bytes, binAt))) : new Uint8Array(0);
+    const bin = binAt + 8 <= bytes.length && glbU32(bytes, binAt + 4) === 5130562 ? bytes.subarray(binAt + 8, Math.min(bytes.length, binAt + 8 + glbU32(bytes, binAt))) : new Uint8Array(0);
     const list = (name) => Array.isArray(json[name]) ? json[name].filter((x) => !!x && typeof x === "object") : [];
     if (list("buffers").some((b) => b.uri !== void 0) || list("images").some((i) => i.uri !== void 0))
       return { ok: false, why: "outside" };
@@ -6783,7 +6783,7 @@ var NSWP = (() => {
     if (value === null || typeof value !== "object" || Array.isArray(value))
       throw new TypeError(label === "object" ? "expected valid options object" : `"${label}" expected object, got type=${typeof value}`);
   };
-  function u322(arr) {
+  function u32(arr) {
     return new Uint32Array(arr.buffer, arr.byteOffset, Math.floor(arr.byteLength / 4));
   }
   function clean2(...arrays) {
@@ -6836,8 +6836,8 @@ var NSWP = (() => {
 
   // node_modules/@noble/ciphers/_arx.js
   var encodeStr = (str) => Uint8Array.from(str.split(""), (c) => c.charCodeAt(0));
-  var sigma16_32 = /* @__PURE__ */ (() => swap32IfBE(u322(encodeStr("expand 16-byte k"))))();
-  var sigma32_32 = /* @__PURE__ */ (() => swap32IfBE(u322(encodeStr("expand 32-byte k"))))();
+  var sigma16_32 = /* @__PURE__ */ (() => swap32IfBE(u32(encodeStr("expand 16-byte k"))))();
+  var sigma32_32 = /* @__PURE__ */ (() => swap32IfBE(u32(encodeStr("expand 32-byte k"))))();
   function rotl(a, b) {
     return a << b | a >>> 32 - b;
   }
@@ -6848,10 +6848,10 @@ var NSWP = (() => {
   function runCipher(core, sigma, key, nonce, data, output, counter, rounds) {
     const len = data.length;
     const block = new Uint8Array(BLOCK_LEN);
-    const b32 = u322(block);
+    const b32 = u32(block);
     const isAligned = isLE && isAligned32(data) && isAligned32(output);
-    const d32 = isAligned ? u322(data) : U32_EMPTY;
-    const o32 = isAligned ? u322(output) : U32_EMPTY;
+    const d32 = isAligned ? u32(data) : U32_EMPTY;
+    const o32 = isAligned ? u32(output) : U32_EMPTY;
     if (!isLE) {
       for (let pos = 0; pos < len; counter++) {
         core(sigma, key, nonce, b32, counter, rounds);
@@ -6929,16 +6929,16 @@ var NSWP = (() => {
       }
       if (!isLE || !isAligned32(nonce))
         toClean.push(nonce = copyBytes2(nonce));
-      let k32 = u322(k);
+      let k32 = u32(k);
       if (extendNonceFn) {
         if (nonce.length !== 24)
           throw new Error("arx: extended nonce must be 24 bytes");
         const n16 = nonce.subarray(0, 16);
         if (isLE)
-          extendNonceFn(sigma, k32, u322(n16), k32);
+          extendNonceFn(sigma, k32, u32(n16), k32);
         else {
           const sigmaRaw = swap32IfBE(Uint32Array.from(sigma));
-          extendNonceFn(sigmaRaw, k32, u322(n16), k32);
+          extendNonceFn(sigmaRaw, k32, u32(n16), k32);
           clean2(sigmaRaw);
           swap32IfBE(k32);
         }
@@ -6954,7 +6954,7 @@ var NSWP = (() => {
         nonce = nc;
         toClean.push(nonce);
       }
-      const n32 = swap32IfBE(u322(nonce));
+      const n32 = swap32IfBE(u32(nonce));
       try {
         runCipher(core, sigma, k32, n32, data, output, counter, rounds);
         return output;
@@ -8117,11 +8117,11 @@ ${roomName}`)));
       out.thumb = { url: thumbUrl, sha256: t[2] };
     return out;
   }
-  var u323 = (b, at) => (b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24) >>> 0;
+  var u322 = (b, at) => (b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24) >>> 0;
   function glbJson(bytes) {
-    if (bytes.length < 20 || u323(bytes, 0) !== 1179937895 || u323(bytes, 16) !== 1313821514)
+    if (bytes.length < 20 || u322(bytes, 0) !== 1179937895 || u322(bytes, 16) !== 1313821514)
       return null;
-    const n = u323(bytes, 12);
+    const n = u322(bytes, 12);
     if (20 + n > bytes.length)
       return null;
     try {
@@ -8141,7 +8141,7 @@ ${roomName}`)));
     const text2 = new TextEncoder().encode(JSON.stringify(json));
     const padded = new Uint8Array(text2.length + (4 - text2.length % 4) % 4).fill(32);
     padded.set(text2);
-    const rest = bytes.subarray(20 + u323(bytes, 12));
+    const rest = bytes.subarray(20 + u322(bytes, 12));
     const out = new Uint8Array(20 + padded.length + rest.length);
     out.set(bytes.subarray(0, 20));
     out.set(padded, 20);
