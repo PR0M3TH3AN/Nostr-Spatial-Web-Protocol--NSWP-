@@ -21,12 +21,13 @@ listings it is entered by. What it gives:
 |---|---|
 | `title`, `summary`, `description` | The announcement's own words. `description` is Markdown: format it as text, never run it as markup |
 | `verified`, `whose` | Whose words they are, to show with them: "As <title> describes itself" only where Verified; otherwise "As announced for <host>, not verified" ([the door card](backlog/the-door-card.md)) |
-| `url` | Where **Play** (or Enter) goes: the announcement's `r` |
+| `url`, `host` | Where **Play** (or Enter) goes: the announcement's `r`, and that address as a page prints it (`hostOf`: no `https://`, its path where it has one) |
 | `logo`, `logoModel` | Its 2D and 3D logos, where it gives them ([NSWP-01](../protocol/01-worlds.md), "Its logo, pictures and clips"). Check each file once fetched (`checkWorldFileBytes`) |
 | `gallery` | In order: the door's 360° picture (or its flat one) first, then its pictures and clips, each with its `alt` |
 | `heldBehindPress` | A content-warned world: its gallery shows only once the visitor presses for it, as its door's picture does |
 | `audience`, `contentWarning`, `category` | Who it is for as a careful reader takes it (`audienceOf`), its warning, what kind of place it is |
-| `plays` | `{ desktop, mobile, vr }`, for a library's filters: VR from its modes, a desk from a 2D or in-page mode (or none said), a phone from touch input or a phone-sized target |
+| `plays`, `runsOn` | `{ desktop, mobile, vr }`, for a library's filters, and the same as a list in `RUNS_ON`'s order for a cover's marks (`RUNS_ON_WORDS`: Desktop, Mobile, VR). `perf` is the weakest device it targets: a world shown in the page plays at a desk whatever it targets, and on a phone unless it targets a standalone headset or a desk. VR from its immersive modes |
+| `inputWords`, `comfortWords`, `intensity`, `seated` | Its inputs and comfort in words ("keyboard and mouse"; "teleport movement", "low intensity", "seated works"), its intensity, and whether it can be played seated: for a page's facts and a library's chips |
 | `modes`, `inputs`, `comfort`, `perf`, `topics` | As announced |
 | `together` | It has rooms where visitors meet (`rooms`, `multiplayer` or `voice`) |
 | `status`, `createdAt` | `live`, `beta`, `maintenance` or `retired`; when it was signed, for sorting by new |

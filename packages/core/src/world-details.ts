@@ -29,12 +29,17 @@ export interface DetailsPrice {
 /** What a world costs: free, or the listings it is entered by (cheapest first). `known: false` while none could be read. */
 export type DetailsCost = { free: true } | { free: false; known: boolean; prices: DetailsPrice[] };
 
-/** Where a world can be played, for a library's filters: from its modes and its inputs. */
+/** Where a world can be played, for a library's filters: from its modes and the weakest device it targets. */
 export interface DetailsPlays {
   desktop: boolean;
   mobile: boolean;
   vr: boolean;
 }
+
+/** The three places a world can run, as a library's switches name them, in that order. */
+export type RunsOn = keyof DetailsPlays;
+export const RUNS_ON: readonly RunsOn[] = ["desktop", "mobile", "vr"];
+export const RUNS_ON_WORDS: Readonly<Record<RunsOn, string>> = { desktop: "Desktop", mobile: "Mobile", vr: "VR" };
 
 export interface WorldDetails {
   /** `37300:<pubkey>:<d>`, where the announcement had a key. */
@@ -42,6 +47,8 @@ export interface WorldDetails {
   pubkey?: string;
   /** Where Play (or Enter) goes: the announcement's own `r`. */
   url: string;
+  /** That address as a page prints it: no `https://`, its path where it has one (`hostOf`). */
+  host: string;
   title: string;
   summary?: string;
   /** Its description, Markdown as its maker wrote it. Shown as text a reader formats, never as markup it runs. */
@@ -62,8 +69,18 @@ export interface WorldDetails {
   category?: Category;
   modes: string[];
   plays: DetailsPlays;
+  /** The same, as a list in `RUNS_ON`'s order, for a cover's marks. */
+  runsOn: RunsOn[];
   inputs: string[];
+  /** Its inputs in words: "keyboard and mouse", "controllers" (`inputWords`). */
+  inputWords: string[];
   comfort: WorldComfort;
+  /** Its comfort in words: "teleport movement", "low intensity", "seated works" (`comfortWords`). */
+  comfortWords: string[];
+  /** `low`, `medium` or `high`, where it says. */
+  intensity?: string;
+  /** It says it can be played seated. */
+  seated: boolean;
   /** The weakest device it targets: `mobile`, `standalone` or `desktop`. */
   perf?: string;
   topics: string[];
@@ -76,22 +93,48 @@ export interface WorldDetails {
   createdAt: number;
 }
 
-const hostOf = (url: string): string => {
+/** An address as a page prints it: its host, and its path where it has one. */
+export function hostOf(url: string): string {
   try {
-    return new URL(url).host;
+    const u = new URL(url);
+    return `${u.host}${u.pathname === "/" ? "" : u.pathname}`;
   } catch {
     return url;
   }
-};
+}
 
-/** Where a world can be played: VR from its modes; a desk from a 2D or in-page mode (or none said); a phone from touch or a phone-sized target. */
-export function playsOf(w: Pick<World, "modes" | "inputs" | "perf">): DetailsPlays {
+/**
+ * Where a world can be played. `perf` is the weakest device it targets (NSWP-01): `mobile`, then `standalone`, then
+ * `desktop`. A world shown in the page (a 2D or in-page mode, or none said) plays at a desk whatever it targets, and on
+ * a phone unless it targets more than a phone has. VR from its immersive modes.
+ */
+export function playsOf(w: Pick<World, "modes" | "perf">): DetailsPlays {
   const modes = w.modes;
+  const inPage = modes.length === 0 || modes.includes("inline-3d") || modes.includes("2d");
   return {
-    desktop: modes.length === 0 || modes.includes("inline-3d") || modes.includes("2d"),
-    mobile: w.inputs.includes("touch") || w.perf === "mobile",
+    desktop: inPage,
+    mobile: inPage && w.perf !== "standalone" && w.perf !== "desktop",
     vr: modes.includes("immersive-vr") || modes.includes("immersive-ar"),
   };
+}
+
+const INPUT_WORDS: Readonly<Record<string, string>> = { "keyboard-mouse": "keyboard and mouse", controllers: "controllers", hands: "hands", gaze: "gaze", touch: "touch", gamepad: "gamepad", voice: "voice" };
+const LOCOMOTION_WORDS: Readonly<Record<string, string>> = { teleport: "teleport movement", smooth: "smooth movement", stationary: "you stay put", vehicle: "you ride in something", flying: "flying" };
+const seatedOk = (c: WorldComfort): boolean => c.seated === "supported" || c.seated === "required";
+
+/** A world's inputs in words, each once. One a reader doesn't know is said as it is written, its dashes as spaces. */
+export function inputWords(w: Pick<World, "inputs">): string[] {
+  return [...new Set(w.inputs.map((i) => INPUT_WORDS[i] ?? i.replace(/-/g, " ")))];
+}
+
+/** A world's comfort in words: how it moves, its intensity, and whether it can be played seated. */
+export function comfortWords(w: Pick<World, "comfort">): string[] {
+  const c = w.comfort;
+  const out: string[] = [];
+  if (c.locomotion) out.push(LOCOMOTION_WORDS[c.locomotion] ?? c.locomotion.replace(/-/g, " "));
+  if (c.intensity) out.push(`${c.intensity} intensity`);
+  if (seatedOk(c)) out.push(c.seated === "required" ? "played seated" : "seated works");
+  return out;
 }
 
 /**
@@ -123,8 +166,10 @@ export function worldDetails(world: World, o: { verified?: boolean; listings?: R
   const gallery: DetailsShown[] = [];
   if (door) gallery.push({ kind: door.type === "flat" ? "flat" : "pano", preview: door, alt: `The view into ${world.title}` });
   for (const m of world.media ?? []) gallery.push({ kind: isVideo(m) ? "clip" : "picture", media: m, alt: m.alt });
+  const plays = playsOf(world);
   const d: WorldDetails = {
     url: world.url,
+    host: hostOf(world.url),
     title: world.title,
     description: world.description,
     verified,
@@ -133,9 +178,13 @@ export function worldDetails(world: World, o: { verified?: boolean; listings?: R
     heldBehindPress: world.contentWarning !== undefined,
     audience: audienceOf(world),
     modes: [...world.modes],
-    plays: playsOf(world),
+    plays,
+    runsOn: RUNS_ON.filter((r) => plays[r]),
     inputs: [...world.inputs],
+    inputWords: inputWords(world),
     comfort: { ...world.comfort },
+    comfortWords: comfortWords(world),
+    seated: seatedOk(world.comfort),
     topics: [...world.topics],
     together: world.capabilities.some((c) => c === "rooms" || c === "multiplayer" || c === "voice"),
     status: world.status,
@@ -150,5 +199,6 @@ export function worldDetails(world: World, o: { verified?: boolean; listings?: R
   if (world.contentWarning !== undefined) d.contentWarning = world.contentWarning;
   if (world.category) d.category = world.category;
   if (world.perf) d.perf = world.perf;
+  if (world.comfort.intensity) d.intensity = world.comfort.intensity;
   return d;
 }
