@@ -63217,12 +63217,17 @@ void main() {
       }
     };
   }
+  function arrivalOpacity(peer, clock, hidden2, motion) {
+    if (hidden2) return 0;
+    peer.placedAt ?? (peer.placedAt = clock);
+    return motion ? MathUtils.clamp((clock - peer.placedAt) / 0.3, 0, 1) : 1;
+  }
   function doorPrivacy() {
     const current = new Vector3(), before = new Vector3(), hit = new Vector3();
     const local2 = new Matrix4(), box = new Box3();
     const frames = /* @__PURE__ */ new WeakMap();
     const positions = /* @__PURE__ */ new WeakMap();
-    function overlaps(object, inv, r, h) {
+    function overlaps(object, inv, r, h, side) {
       if (!object.visible) return false;
       if (object.isMesh || object.isSprite || object.isLine) {
         const mesh = object;
@@ -63232,25 +63237,29 @@ void main() {
           if (!geometry.boundingBox) return true;
           local2.multiplyMatrices(inv, mesh.matrixWorld);
           box.copy(geometry.boundingBox).applyMatrix4(local2);
-          if (box.min.z <= 0 && box.max.z >= 0 && box.min.x <= r && box.max.x >= -r && box.min.y <= h && box.max.y >= 0) return true;
+          if ((side > 0 ? box.min.z <= 0 : box.max.z >= 0) && box.min.x <= r && box.max.x >= -r && box.min.y <= h && box.max.y >= 0) return true;
         }
       }
-      for (const child of object.children) if (overlaps(child, inv, r, h)) return true;
+      for (const child of object.children) if (overlaps(child, inv, r, h, side)) return true;
       return false;
     }
     return (root, head, gates) => {
-      let previous = positions.get(root);
-      if (!previous) {
-        previous = head.clone();
-        positions.set(root, previous);
+      let record = positions.get(root);
+      if (!record) {
+        record = { previous: head.clone(), side: 1 };
+        positions.set(root, record);
       }
-      let hide = false, fresh = false;
+      const { previous } = record;
+      let hide = false, fresh = false, blocked = false;
       for (const gate2 of gates) {
-        if (!gate2.eligible || !gate2.frame.visible || gate2.pane?.visible === false) continue;
+        if (!gate2.eligible || gate2.pane?.visible === false) continue;
+        let parent = gate2.frame;
+        while (parent && parent.visible) parent = parent.parent;
+        if (parent) continue;
         const matrix = gate2.frame.matrixWorld;
         let f = frames.get(gate2.frame);
         if (!f || !f.world.equals(matrix)) {
-          if (Math.abs(matrix.determinant()) < 1e-10) continue;
+          if (!(Math.abs(matrix.determinant()) > 1e-10)) continue;
           const inv = matrix.clone().invert();
           f = { world: matrix.clone(), inv, pad: 2 * inv.getMaxScaleOnAxis() };
           frames.set(gate2.frame, f);
@@ -63258,10 +63267,18 @@ void main() {
         const r = gate2.profile.width / 2, h = gate2.profile.height;
         current.copy(head).applyMatrix4(f.inv);
         before.copy(previous).applyMatrix4(f.inv);
-        if (current.z * before.z < 0) {
-          hit.lerpVectors(before, current, before.z / (before.z - current.z));
-          if (Math.abs(hit.x) <= r && hit.y >= 0 && hit.y <= h) {
-            hide = true;
+        const latched = record.frame === gate2.frame && record.key === gate2.key && gate2.revision === record.revision;
+        const side = latched ? record.side : Math.sign(before.z) || Math.sign(current.z) || 1;
+        if (current.z * side <= 0) {
+          const t = latched || before.z === current.z ? 1 : before.z / (before.z - current.z);
+          hit.lerpVectors(before, current, t);
+          const rise = gate2.profile.shape === "rect" ? 0 : Math.max(0, hit.y - gate2.profile.spring);
+          if (hit.y >= 0 && hit.y <= h && hit.x * hit.x + rise * rise <= r * r) {
+            record.frame = gate2.frame;
+            record.key = gate2.key;
+            record.revision = gate2.revision;
+            record.side = side;
+            hide = blocked = true;
             break;
           }
         }
@@ -63270,11 +63287,9 @@ void main() {
           root.updateWorldMatrix(true, true);
           fresh = true;
         }
-        if (overlaps(root, f.inv, r, h)) {
-          hide = true;
-          break;
-        }
+        if (overlaps(root, f.inv, r, h, side)) hide = true;
       }
+      if (!blocked) record.frame = void 0;
       previous.copy(head);
       return hide;
     };
@@ -65983,6 +65998,7 @@ void main() {
     };
     const wearModel = (a, key, model2, mark) => {
       dropModel(a);
+      model2.visible = false;
       a.model = model2;
       a.modelFor = key;
       a.root.add(model2);
@@ -66924,8 +66940,10 @@ void main() {
         const walkers = [];
         for (const a of avatars.values()) {
           if (!a.target) continue;
-          if (!a.placed) a.placedAt = clock;
-          const fade = fadeIn ? Math.min(1, (clock - (a.placedAt ?? clock)) / 0.3) : 1;
+          const snap = a.placed ? k : 1;
+          apply(a.head, a.target.head, snap);
+          a.placed = true;
+          const fade = arrivalOpacity(a, clock, hiddenAll, fadeIn);
           const near2 = fade * MathUtils.clamp((a.head.position.distanceTo(v2) - FADE_END) / (FADE_START - FADE_END), 0, 1);
           for (const m of a.materials) m.material.opacity = m.opacity * near2;
           a.near = near2;
@@ -66939,9 +66957,6 @@ void main() {
               a.bubble.position.y = (a.picture ? 0.78 : 0.5) + (a.lift ?? 0);
             }
           }
-          const snap = a.placed ? k : 1;
-          apply(a.head, a.target.head, snap);
-          a.placed = true;
           a.root.visible = !hiddenAll;
           const was = a.stepWas;
           const moved2 = was ? hypot(a.head.position.x - was.x, a.head.position.z - was.z) : 0;

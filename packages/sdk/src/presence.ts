@@ -23,7 +23,7 @@ import { viewCovers } from "./view-covers.js";
 import { currentForm } from "./form.js";
 import { inPalette } from "./docent-paint.js";
 import { room, type JoinOptions, type Member, type RoomSession } from "./room.js";
-import { doorPrivacy, transitPose } from "./door-privacy.js";
+import { arrivalOpacity, doorPrivacy, transitPose } from "./door-privacy.js";
 import type { DoorSurface } from "./portal-threshold.js";
 import { goneFrom } from "./gone.js";
 import { loadBlocked, storeBlocked, withBlocked, withoutBlocked, type Blocked } from "./blocks.js";
@@ -1818,6 +1818,8 @@ export function createPresence(d: PresenceOptions): Presence {
   };
   const wearModel = (a: Avatar, key: string, model: THREE.Object3D, mark: string) => {
     dropModel(a);
+    // Model loading can finish between frames. Wait for the next pose before showing it.
+    model.visible = false;
     a.model = model;
     a.modelFor = key;
     a.root.add(model);
@@ -2858,9 +2860,11 @@ export function createPresence(d: PresenceOptions): Presence {
       const walkers: { a: Avatar; far: number }[] = [];
       for (const a of avatars.values()) {
         if (!a.target) continue;
-        // Personal space: nobody's avatar can fill your view.
-        if (!a.placed) a.placedAt = clock;
-        const fade = fadeIn ? Math.min(1, (clock - (a.placedAt ?? clock)) / .3) : 1;
+        // Measure the drawn pose, including the fresh peer's first position.
+        const snap = a.placed ? k : 1;
+        apply(a.head, a.target.head, snap);
+        a.placed = true;
+        const fade = arrivalOpacity(a, clock, hiddenAll, fadeIn);
         const near = fade * THREE.MathUtils.clamp((a.head.position.distanceTo(v) - FADE_END) / (FADE_START - FADE_END), 0, 1);
         for (const m of a.materials) m.material.opacity = m.opacity * near;
         a.near = near;
@@ -2875,9 +2879,6 @@ export function createPresence(d: PresenceOptions): Presence {
             a.bubble.position.y = (a.picture ? 0.78 : 0.5) + (a.lift ?? 0);
           }
         }
-        const snap = a.placed ? k : 1;
-        apply(a.head, a.target.head, snap);
-        a.placed = true;
         a.root.visible = !hiddenAll;
         // Their footsteps: how far they went along the floor this frame. Seated, a jump or an arrival (more than a
         // stride and a half at once), or slower than walking: not walking, and the count starts again.
