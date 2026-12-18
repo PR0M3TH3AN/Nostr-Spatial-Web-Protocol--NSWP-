@@ -261,6 +261,30 @@ describe("a hall of doors", () => {
     expect(hallPicturesInfo().kept).toBe(hallPicturesInfo().idle);
   });
 
+  it.each(["phone", "headset"] as const)("reuses all 16 panoramas on a return walk on %s, then trims the idle hall", async (device) => {
+    const { createDoorHall, hallPicturesInfo, HALL_PICTURES_KEPT } = await import("../src/door-hall.js");
+    const { urls, fetchFn } = counting();
+    const hall = createDoorHall({ feed: feeder({ size: 16, pages: 1 }).feed, device: () => device, fetch: fetchFn });
+    const step = async (along: number) => {
+      // Let the previous row finish fading before counting the pictures still in use.
+      hall.update(1, head(along));
+      await settled(hall);
+      hall.update(1, head(along));
+      await settled(hall);
+      expect(hall.info().pictures).toBeLessThanOrEqual(4);
+      expect(hallPicturesInfo().kept).toBeLessThanOrEqual(16);
+    };
+    try {
+      for (let i = 0; i <= 24; i++) await step(i);
+      expect(new Set(urls).size).toBe(16);
+      for (let i = 24; i >= 0; i--) await step(i);
+      expect(urls).toHaveLength(16);
+    } finally {
+      hall.dispose();
+    }
+    expect(hallPicturesInfo()).toMatchObject({ kept: HALL_PICTURES_KEPT, idle: HALL_PICTURES_KEPT });
+  });
+
   it("keeps a picture whose bytes were coming as the visitor walked past: the next door with it fetches nothing", async () => {
     const { createDoorHall } = await import("../src/door-hall.js");
     // Its own addresses: the hall's pictures are kept across halls, by hash, for the whole page.

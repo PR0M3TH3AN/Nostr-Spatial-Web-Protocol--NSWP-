@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Door panoramas.** Phones and headsets can reuse all 16 pictures on a return walk through Cyberspace. Four still show at once. The shared cache returns to eight when the last picture is released.
+
 - **World updates.** Check the running build on entry, resume and once a minute while visible. Help offers Refresh World. Forge keeps the editor open unless a local copy can be verified.
 
 - **Forge.** Published door visits and Bellwater stress visits now contribute daily BitPulse totals by default. Disable in View or from the page. Editor activity stays local and sending VR performance results still takes explicit permission.

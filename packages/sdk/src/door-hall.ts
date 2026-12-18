@@ -89,9 +89,8 @@ export const HALL_PICTURES_MOST: Readonly<Record<HallDevice, number>> = { desk: 
  */
 export const HALL_PICTURE_SIZE: Readonly<{ width: number; height: number }> = { width: 1024, height: 512 };
 /**
- * Pictures no doorway shows any more, kept by their hash to be shown again without fetching, checking, decoding or
- * uploading them again, beyond those shown (`HALL_PICTURES_MOST`): walking back and forth costs nothing. Every hall on
- * the page shares them. The least recently shown goes first.
+ * Idle pictures kept by hash across all halls on the page, least recently shown evicted first. While pictures are
+ * in use, idle ones can also fill unused desktop picture slots. Giving back the last active one restores this limit.
  */
 export const HALL_PICTURES_KEPT = 8;
 /**
@@ -312,8 +311,12 @@ function pictureStore(o: { keptMost: number; size: { width: number; height: numb
     k.users = Math.max(0, k.users - 1);
     let idle = 0;
     for (const v of kept.values()) if (v.users === 0) idle++;
+    // Four pictures show on phones and headsets. Reuse the rest of the desktop budget for the return walk.
+    // Count distinct hashes across halls, including pictures still fading. Soft pictures have their own limit.
+    const active = kept.size - idle;
+    const spare = o.type === "pano" && active > 0 ? Math.max(0, HALL_PICTURES_MOST.desk - active) : 0;
     for (const [key, v] of kept) {
-      if (idle <= o.keptMost) break;
+      if (idle <= o.keptMost + spare) break;
       if (v.users > 0) continue;
       kept.delete(key);
       v.texture.dispose();
