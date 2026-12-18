@@ -156,3 +156,51 @@ it("round-trips the exact 640 m patch keys and seams through the planning worker
     expect(terminate).toHaveBeenCalledOnce();
   }finally{vi.unstubAllGlobals();}
 });
+
+it("stages complete road and paint rows in bounded XR uploads before switching maps",async()=>{
+  const {renderer,stage}=fixture();
+  const width=910,height=820;
+  const bytes=Uint8Array.from({length:width*height*4},(_,i)=>i%251);
+  const mask=new T.DataTexture(bytes,width,height);
+  mask.needsUpdate=true;
+  const copies:number[]=[],result=new Uint8Array(bytes.length);
+  Object.assign(renderer,{
+    xr:{isPresenting:true,getSession:()=>({frameRate:72})},
+    initTexture:(t:T.DataTexture)=>expect(t.source.dataReady).toBe(false),
+    copyTextureToTexture:(source:T.DataTexture,dest:T.DataTexture,band:T.Box2,pos:T.Vector2)=>{
+      expect(source).not.toBe(dest);
+      expect(dest).toBe(mask);
+      expect(dest.source.dataReady).toBe(true);
+      expect(band.min).toEqual(pos);
+      expect(band.max.x).toBe(width);
+      const row=width*4,offset=row*pos.y;
+      const slice=source.image.data!.subarray(offset,row*band.max.y);
+      copies.push(slice.length);
+      result.set(slice,offset);
+    },
+  });
+  const pending=stage.prepare([],()=>null,()=>true,{mask,dispose:vi.fn()});
+  for(let i=0;i<8;i++){
+    stage.frame();
+    await Promise.resolve();
+    await Promise.resolve();
+  }
+  expect(await pending).toEqual([]);
+  expect(copies.length).toBeGreaterThanOrEqual(3);
+  expect(Math.max(...copies)).toBeLessThanOrEqual(1024*1024);
+  expect(copies.reduce((a,b)=>a+b)).toBe(bytes.length);
+  expect(bytes.every((v,i)=>result[i]===v)).toBe(true);
+  expect(mask.image.data).toBe(bytes);
+});
+
+it("abandons a partially uploaded XR texture after a superseding move",async()=>{
+  const {renderer,stage}=fixture();
+  Object.assign(renderer,{xr:{isPresenting:true,getSession:()=>null},copyTextureToTexture:vi.fn()});
+  const roads=new T.DataTexture(new Uint8Array(4*1024*1024),1024,1024);
+  let valid=true;
+  const pending=stage.prepare([],()=>null,()=>valid,{roads,dispose:vi.fn()});
+  valid=false;
+  stage.frame();
+  expect(await pending).toBeUndefined();
+  expect(renderer.copyTextureToTexture).toHaveBeenCalledOnce();
+});

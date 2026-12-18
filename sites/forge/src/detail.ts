@@ -25,7 +25,7 @@ export class ViewSample {
 // All terrain levels share the same vertex and index buffers.
 // Measure from the closest part of a patch so the corner under the
 // player stays sharp. Both eyes use the same range and hysteresis.
-export function terrainDetail(g: T.BufferGeometry, eye: T.Vector3) {
+export function terrainDetail(g: T.BufferGeometry, eye: T.Vector3, load=0) {
   const full = g.userData.fullCount;
   if (g.userData.exactPaint || !full || full === g.index!.count) return;
   const {horizon,errors} = g.userData;
@@ -35,13 +35,16 @@ export function terrainDetail(g: T.BufferGeometry, eye: T.Vector3) {
   const adaptive = errors && g.boundingBox;
   const distance = adaptive ? adaptive.distanceToPoint(eye) : g.boundingSphere!.distanceToPoint(eye);
   const outer = g.drawRange.start === horizon;
-  const outerRange = adaptive ? Math.max(32,1000*errors[1]+.3)*(outer?1:1.15) : outer?110:126;
+  // At the highest pressure allow up to 1.39 mrad on distant cuts.
+  // Preserve the minimum near radii, border locks and painted vertices.
+  const range = 1000 - 140*load;
+  const outerRange = adaptive ? Math.max(32,range*errors[1]+.3)*(outer?1:1.15) : outer?110:126;
   if (horizon && distance > outerRange) {
     g.setDrawRange(horizon, g.index!.count - horizon);
     return;
   }
   // A rough patch may have only the horizon cut. Never use it nearby.
-  const middleRange = adaptive ? Math.max(11,1000*errors[0]+.3)*(g.drawRange.start?1:1.15) : g.drawRange.start?17:21;
+  const middleRange = adaptive ? Math.max(11,range*errors[0]+.3)*(g.drawRange.start?1:1.15) : g.drawRange.start?17:21;
   const far = horizon !== full && distance > middleRange;
   g.setDrawRange(far ? full : 0, far ? (horizon ?? g.index!.count) - full : full);
 }

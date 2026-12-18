@@ -19,6 +19,7 @@ export function terrainMesh(key:string, data:NonNullable<MeshAnswer["mesh"]>, gr
   g.userData.fullCount=data.fullCount;
   g.userData.horizon=data.horizon;
   g.userData.errors=data.errors;
+  g.userData.cutVertices=data.cutVertices;
   g.setDrawRange(0,data.fullCount);
   // Marching Cubes emits positions inside the chunk. Avoid a vertex scan on the XR thread.
   const tile=key.includes("/") ? key.split("/") : undefined;
@@ -34,7 +35,10 @@ export function terrainMesh(key:string, data:NonNullable<MeshAnswer["mesh"]>, gr
   m.castShadow=m.receiveShadow=true;
   m.userData.worn = data.worn;
   m.userData.patchTier = tile ? Math.log2(span / 8) : 0;
-  m.userData.cluster=Math.floor(cx/4)*128+Math.floor(cz/4);
+  // A shared world-space grid lets neighbouring source tiers coalesce.
+  // Offset by half a cell so the spawn area doesn't split four ways.
+  const cell=Math.max(64,span*2);
+  m.userData.cluster=cell+":"+Math.round(cx*span/cell)+":"+Math.round(cz*span/cell);
   m.name = `chunk ${key}`;
   return m;
 }
@@ -177,11 +181,15 @@ export class TerrainBatches {
         const [cx,,cz]=key.split("/",1)[0].split(",").map(Number);
         mesh.userData.cluster=Math.floor(cx/4)*128+Math.floor(cz/4);
       }
-      // One wire colour per packet. Keep original tiers spatially separate.
-      const cell=mesh.material.id+","+mesh.userData.patchTier+","+mesh.userData.cluster+","+wireBand(mesh);
+      // One wire colour per packet. The chosen range determines the effective tier.
+      const cell=mesh.material.id+","+mesh.userData.cluster+","+wireBand(mesh);
       // Upper bound on a compacted packet, including its mutable index.
       // Keep a single oversized chunk on the existing renderer path.
-      const bound=Math.min(vertices,g.drawRange.count)*33+g.drawRange.count*2;
+      const start=g.drawRange.start;
+      const cut=start===horizon ? 1 : start===g.userData.fullCount ? 0 : -1;
+      const known=cut>=0 && g.drawRange.count===(cut ? indices.length : horizon)-start
+        ? g.userData.cutVertices?.[cut] : undefined;
+      const bound=(known || Math.min(vertices,g.drawRange.count))*33+g.drawRange.count*2;
       if(bound>perFrame)continue;
       let part=parts.get(cell)??0;
       let group=groups.get(cell+"/"+part);

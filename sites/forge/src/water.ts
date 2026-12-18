@@ -27,6 +27,10 @@ export class Water {
   readonly ambient = new T.Color(1,1,1);
   readonly sunlight = new T.Vector4(0, 1, 0, -1);
   private time = { value: 0 };
+  private load = { value: 0 };
+  set pressure(value:number){
+    this.spray.pressure = this.load.value = T.MathUtils.clamp(value,0,1);
+  }
   private tint = new T.Color();
   private deep = new T.Color();
   private haze = new T.FogExp2(0, 0);
@@ -58,6 +62,7 @@ export class Water {
         sunlight: { value: this.sunlight },
         submerged: { value: false },
         clockS: this.time,
+        pressure: this.load,
         waterColor: { value: this.tint },
         depthColor: { value: this.deep },
         grain: { value: weatherTile() },
@@ -106,7 +111,7 @@ export class Water {
       varying vec3 p,eye; varying vec4 flow;
       uniform sampler2D grain;
       uniform bool submerged;
-      uniform float clockS;
+      uniform float clockS, pressure;
       varying float bank,across,landing;
       varying vec2 pattern;
       uniform vec2 forgeDrift,drift,formation;
@@ -147,7 +152,11 @@ export class Water {
         vec2 chop=p.zx*1.376;
         vec2 chopDx=dFdx(chop),chopDy=dFdy(chop);
         float wavelength=mix(basin.y,stream.y,channelMix);
-        float fine=1.-smoothstep(.045,.28,length(abs(chopDx)+abs(chopDy))/wavelength);
+        // Projected depth is in eye metres, including on the model table.
+        // Leave the nearest eight metres and all authored waves intact.
+        // Pressure smoothly shortens the fine ripple and cloud range.
+        float detailWeight = 1.-smoothstep(8.,22.,pressure/gl_FragCoord.w);
+        float fine=detailWeight*(1.-smoothstep(.045,.28,length(abs(chopDx)+abs(chopDy))/wavelength));
         vec4 b=vec4(.5);
         if(fine>0.){
           vec4 detail=vec4(.5);
@@ -165,7 +174,9 @@ export class Water {
         vec3 v=normalize(eye);
         vec3 facet=normalize(vec3((a.r-b.g)*surface.x,1.,(b.r-a.g)*surface.x));
         vec3 r=reflect(-v,facet);
-        float rim=pow(1.-clamp(abs(dot(v,facet)),0.,1.),4.);
+        float rim=1.-clamp(abs(dot(v,facet)),0.,1.);
+        rim*=rim;
+        rim*=rim;
         float depth=max(0.,coast.x*8.-.25+lift);
         float path=depth/max(.28,abs(v.y));
         float absorb=1.-exp(-path*mix(3.8,.105,sqrt(optics.x)));
@@ -177,10 +188,13 @@ export class Water {
           if(coverage>0.){
             vec2 q=r.xz/(h+.12)*skyLight.z;
             q.x=q.x*formation.y+formation.x;
-            float cloud=texture2D(grain,q-drift).r;
-            float edge=.79-.6*coverage;
-            sky=mix(sky,cloudTint,
-              smoothstep(edge-.1,edge+.19,cloud)*smoothstep(.01,.2,h)*.72);
+            vec2 dx=dFdx(q),dy=dFdy(q);
+            float weight=smoothstep(.01,.2,h)*detailWeight;
+            if(weight>0. && !submerged && cascade<1. && surface.w>0.){
+              float cloud=textureGrad(grain,q-drift,dx,dy).r;
+              float edge=.79-.6*coverage;
+              sky=mix(sky,cloudTint,smoothstep(edge-.1,edge+.19,cloud)*weight*.72);
+            }
           }
           float sun=max(0.,dot(r,sunlight.xyz));
           spec=pow(sun,mix(220.,12.,surface.y))*surface.z*sunlight.w;
@@ -197,8 +211,11 @@ export class Water {
         foam=max(foam,mix(froth.x,froth.y,channelMix)*smoothstep(.56,.85,lace)*(.45+.55*crest));
         float dist=min(coast.y*7.97,depth*5.);
         float front=dist/optics.z+.37*(lace-.5);
-        float breaker=.5+.5*sin(front*13.+seconds*2.3+lift*3.);
-        float surf=(1.-smoothstep(.0,1.,front))*(.36+.76*breaker);
+        float surf=0.;
+        if(front<1. && optics.y>0.){
+          float breaker=.5+.5*sin(front*13.+seconds*2.3+lift*3.);
+          surf=(1.-smoothstep(.0,1.,front))*(.36+.76*breaker);
+        }
         float line=1.-smoothstep(.02,.18+optics.z*.045,dist);
         float wash=optics.y*(surf+line*.67)*smoothstep(.22,.69,lace);
         foam=max(foam,wash);

@@ -64,6 +64,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   const grass = new T.Color(),
     rock = new T.Color(),
     soil = new T.Color();
+  const terrainPressure={value:0};
   const limits = new T.Vector4(), edges = {value:1},  bedding = { value: 0.65 };
   const prepare = mat.onBeforeCompile.bind(mat);
   mat.customProgramCacheKey = () => (grid ? "weather-grid-v2" : "weather-natural-v2");
@@ -71,6 +72,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
     prepare(shader, renderer);
     coating.bind(shader,weatherTile());
     Object.assign(shader.uniforms, {
+      terrainPressure,
       forgeShore:{value:shoreColor},forgeBottom:{value:bedColor},forgeStyle:{value:surfaceStyle},
       forgeKinds:{value:kind},forgeClimate:{value:climate},forgeBedrock:{value:geological},forgeSediment:{value:sediment},forgeCarpet:{value:carpet},forgeAccent:{value:accent},
       forgeRoads:roads,forgeRoadOn:roadOn,forgeStreet: {value:streetColors},forgeLayers:map, forgePainted:enabled, forgeSand:{value:beach}, forgeDeep:{value:lake},
@@ -111,7 +113,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       uniform vec3 forgeGrass, forgeRock, forgeSoil;
       uniform vec4 forgeSlopes;
       uniform float forgeEdges;
-      uniform float forgeBedding;
+      uniform float forgeBedding, terrainPressure;
       uniform sampler2D forgeWeather;
     ` +
       shader.fragmentShader.replace(
@@ -146,7 +148,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
         // Keep detail at ground level and fade it before it sparkles in stereo.
         // Distance is in view space, accounting for the tabletop's scale via derivatives.
         vec2 fineUV=vec2(.83*p.x+.67*p.z,.79*p.z-.48*p.x+.94*p.y);
-        float closeUp=(1.-smoothstep(6.,22.,length(vViewPosition)))*(1.-smoothstep(.015,.12,length(fwidth(fineUV))));
+        float closeUp=(1.-smoothstep(6.,22.-9.*terrainPressure,length(vViewPosition)))*(1.-smoothstep(.015,.12,length(fwidth(fineUV))));
         vec2 gritDx=dFdx(fineUV),gritDy=dFdy(fineUV);
         float grainHeight=0.;
         if(closeUp>0.)grainHeight=textureGrad(forgeWeather,fineUV,gritDx,gritDy).g-.5;
@@ -361,7 +363,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
 
   };
   return Object.assign(mat, {
-    coating,
+    coating,terrainPressure,
     roads(texture:T.DataTexture|null){
       if(texture)texture.magFilter=texture.minFilter=T.LinearFilter;
       roads.value=texture;roadOn.value=!!texture;

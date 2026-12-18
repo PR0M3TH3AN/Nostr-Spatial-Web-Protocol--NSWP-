@@ -105,7 +105,7 @@ const itemRequests=[];
 async function context(headset = false, mobile = false, account = false) {
   const ctx = await browser.newContext({
     ignoreHTTPSErrors: true,
-    ...(mobile ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1100, height: 700 } }),
+    ...(mobile ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: headset && process.env.FORGE_BENCH_OUT && process.env.FORGE_BENCH_PROFILE?.startsWith("wide-") ? 1400 : 1100, height: 700 } }),
   });
   if (account)
     await ctx.exposeBinding("__forgeSigner", ({ frame }, d) => {
