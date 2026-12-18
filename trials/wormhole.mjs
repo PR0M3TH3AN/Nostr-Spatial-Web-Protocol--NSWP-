@@ -1,6 +1,6 @@
 // P01, V01/V04, A01–03. Real shaders and an IWER stereo session. This tests app submission,
 // not device presentation or headset performance. Run with npm run trial -- trials/wormhole.mjs
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, SEALED, fulfill } from "./lib.mjs";
 import { build } from "esbuild";
@@ -38,12 +38,13 @@ try {
       const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
       const px = new Uint8Array(w * h * 4);
       gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
-      let exposed = 0, gold = 0;
+      let exposed = 0, gold = 0, particles = 0;
       for (let i = 0; i < px.length; i += 4) {
         if (px[i] > 245 && px[i + 1] < 8 && px[i + 2] > 245) exposed++;
+        if (px[i + 2] > 175 && px[i + 1] > 120 && px[i + 2] > px[i]) particles++;
         if (px[i] > px[i + 2] && px[i] > 70) gold++;
       }
-      return { exposed, gold };
+      return { exposed, gold, particles };
     };
     let draws = 0;
     const draw = () => { draws++; r.render(scene, camera); };
@@ -53,12 +54,42 @@ try {
     const frame = () => crossing.renderFrame(r, draw);
     frame();
     const initial = sample();
-    crossing.preview({cover:true});
+    const gate = new T.Group();
+    gate.position.set(0, -1.05, -1.1);
+    scene.add(gate);
+    const surface = { frame: gate, profile: { width: 1.5, height: 2.1, spring: 1.35 } };
+    const approach = (mix) => {
+      crossing.preview({ cover: false, mix, contact: { side:1 } }, surface);
+      crossing.renderFrame(r, () => r.render(scene, camera));
+      return sample();
+    };
+    const near = approach(1);
+    const retreat = approach(0);
+    gate.position.z = 0;
+    crossing.preview({ cover:true, contact:{side:1} }, surface);
     frame();
     const covered = sample();
+    const shots = { forward: r.domElement.toDataURL() };
+    // With animation frozen a lateral movement must shift nearby particles. Retracing the
+    // same path restores them exactly. Looking in every direction must remain inside.
+    camera.position.x = .30;
+    frame();
+    shots.lean = r.domElement.toDataURL();
+    camera.position.x = 0;
+    frame();
+    const returns = shots.forward === r.domElement.toDataURL();
+    const side = [];
+    for (const [name,x,y] of [["left",0,1],["right",0,-1],["up",1,0],["down",-1,0]]) {
+      camera.rotation.set(x * Math.PI/2, y * Math.PI/2, 0);
+      frame();
+      side.push(sample());
+      shots[name] = r.domElement.toDataURL();
+    }
+    camera.rotation.x = 0;
     camera.rotation.y = Math.PI;
     frame();
     const rear = sample();
+    shots.rear = r.domElement.toDataURL();
     camera.rotation.y = 0;
     crossing.arrive({title:"arrival"});
     frame();
@@ -89,12 +120,23 @@ try {
     await r.xr.getSession().end();
     crossing.dispose();
     r.dispose();
-    return { initial, covered, rear, probe, reveal, done, failure, draws, stereo };
+    return { shots, near, retreat, side, returns, initial, covered, rear, probe, reveal, done, failure, draws, stereo };
   });
   assert.deepEqual(errors, []);
   assert.deepEqual(result.failure, []);
   assert.deepEqual(result.stereo, [2, "reveal"]);
-  assert.ok(result.initial.exposed > 0 && result.covered.gold > 0);
+  const { shots } = result;
+  delete result.shots;
+  if (process.env.SHOTS) for (const [name, url] of Object.entries(shots))
+    writeFileSync(join(process.env.SHOTS, "particles-" + name + ".png"), Buffer.from(url.split(",")[1], "base64"));
+  assert.ok(result.near.exposed > 0 && result.near.exposed < result.initial.exposed && result.near.particles > 1000);
+  assert.deepEqual(result.retreat, result.initial);
+  assert.ok(result.initial.exposed > 0 && result.returns && shots.forward !== shots.lean);
+  for (const view of [result.covered, result.rear, ...result.side]) {
+    assert.equal(view.gold, 0);
+    assert.equal(view.exposed, 0);
+    assert.ok(view.particles > 300, JSON.stringify(view));
+  }
   for (const frame of [result.covered, result.rear, result.probe]) assert.equal(frame.exposed, 0);
   assert.ok(result.reveal.exposed > 0 && result.reveal.exposed < result.initial.exposed);
   assert.equal(result.done.exposed, result.initial.exposed);

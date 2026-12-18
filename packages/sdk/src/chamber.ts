@@ -34,6 +34,7 @@ import { createAlloy, type Alloy } from "./alloy.js";
 import { MeshBuilder } from "./mesh.js";
 import { CARD, cardAt, createCardModel, drawCard, layCard, wrapWhole, type CardLayout, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
 import { prefersReducedMotion } from "./reduced-motion.js";
+import type { DoorSurface } from "./portal-threshold.js";
 import { wormhole } from "./wormhole.js";
 import { hypot } from "@nswp/core";
 
@@ -363,7 +364,7 @@ export type CrossingState = "none" | "arriving" | "opening" | "leaving" | "shut"
 
 export interface Crossing {
   /** Reversible near-plane guard only. Cannot initiate a trip. */
-  preview(decision: { cover: boolean }): void;
+  preview(decision: { cover: boolean; mix?: number; contact?: { side: number } }, surface?: DoorSurface): void;
   /** Immediate protection before starting work on a local swap or departure. */
   coverNow(): void;
   frameMode(): "world" | "cover" | "reveal";
@@ -440,6 +441,7 @@ const DWELL = 0.7; // the least a visitor stands in the shut room on arriving, s
 export function createCrossing(o: CrossingOptions): Crossing {
   const tunnel = o.style === "wormhole" ? wormhole(o.scene, o.camera) : null;
   let guarded = false;
+  let fieldStep = 0;
   let generation = 0;
   let prepared: (() => void) | undefined;
   let probeWhileHeld = false;
@@ -498,6 +500,8 @@ export function createCrossing(o: CrossingOptions): Crossing {
     words = [];
   };
   const protect = (next: "arriving" | "shut", lines: string[] = []) => {
+    if (!guarded && state === "none") tunnel?.orient();
+    tunnel?.approach();
     generation++;
     guarded = false;
     prepared = undefined;
@@ -507,7 +511,6 @@ export function createCrossing(o: CrossingOptions): Crossing {
     failure = false;
     dropSign();
     words = lines;
-    tunnel?.orient();
     enter(next);
   };
   const fail = (error: unknown) => {
@@ -763,9 +766,12 @@ export function createCrossing(o: CrossingOptions): Crossing {
   return {
     frameMode,
     warm(renderer) { tunnel?.warm(renderer); },
-    preview(decision) {
+    preview(decision, surface) {
       if (!tunnel) return;
-      if (decision.cover && !guarded && state === "none") tunnel.orient();
+      const approach = state === "none" && !decision.cover && (decision.mix ?? 0) > .56;
+      const side = decision.contact?.side ?? 1;
+      tunnel.approach(approach ? surface : undefined, side, decision.mix);
+      if (state === "none" && (approach || (decision.cover && (!guarded || surface)))) tunnel.orient(surface, side);
       guarded = decision.cover;
     },
     coverNow() {
@@ -773,7 +779,8 @@ export function createCrossing(o: CrossingOptions): Crossing {
     },
     renderFrame(renderer, drawWorld) {
       const mode = frameMode();
-      if (!tunnel || mode === "world") return drawWorld();
+      if (!tunnel) return drawWorld();
+      if (mode === "world") return tunnel.world(renderer, drawWorld, moves() ? fieldStep : 0);
       const id = generation;
       let tested = false;
       try {
@@ -788,7 +795,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
       // Even the first successful probe is fully covered. Reveal starts with the next view set.
       const opening = mode === "reveal" && id === generation ? Math.min(1, since / OPEN) : 0;
       const moving = moves() && (o.animated ?? !renderer.xr.isPresenting) && !model.up && !failure && since < 1.5 && state !== "none";
-      tunnel.draw(renderer, opening, moving, since, mode === "cover" ? shownSign() : null, model.up ? cardMesh : null,
+      tunnel.draw(renderer, opening, moving, fieldStep, mode === "cover" ? shownSign() : null, model.up ? cardMesh : null,
         mode === "cover" && (model.up || failure || o.showControls?.()) ? o.keep : undefined);
       if (tested && id === generation) {
         try {
@@ -868,6 +875,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
       followHead(dt);
       showBackLine();
       if (tunnel) {
+        fieldStep = dt;
         if (state !== "none") since += Math.max(0, dt);
         if (state === "opening" && (!moves() || since >= OPEN)) enter("none");
         return;

@@ -20,10 +20,22 @@ arrival field or room message. Existing chamber callers retain the old rendering
 - `createPortalWalk()` adapts the kit's standing gates and tall main arch. Its update returns
   a frame-local index, active index, surfaces and decision. `canStandThrough` extends a
   hall's floor across settled, visible sills only. Keep world collision and paid gates.
-- Call `crossing.preview(decision)` each frame. Start the host's normal travel attempt on
+- Call `crossing.preview(decision, surfaces[active])` each frame. Start the host's normal travel attempt on
   `decision.commit` or deliberate selection. A commit owns its hit point, side and revision.
   All other sample and decision buffers are reused. Resolve the destination and ask policy
   at dispatch. Ignore stale callbacks. A browser returning no value is never approval.
+
+## A single particle field
+
+The main place's hyperspace and the travel scene share the same streak distribution,
+colour, stars and metric depth calculations. Ordinary doors retain their pictures at
+a distance. Near one, one depth-tested window blends in the field behind that aperture.
+Backing up restores the picture. At the main door the existing material supplies the
+preview and its clock carries over. The complete field extends in both directions.
+There is no enclosing geometry, panorama, second framebuffer or extra network room.
+Both eyes trace from their own positions. The origin follows a change of rig coordinates
+under cover, while head motion stays relative to the same particles. Test the six views,
+a lateral lean, retreat and concealed stereo draw with `npm run trial -- trials/wormhole.mjs`.
 
 ## Cover and reveal
 
@@ -36,7 +48,7 @@ and input readiness. A rejected promise or failed draw keeps coverage and offers
 Use `probeWhileHeld` for scenes that need a frame to complete preparation.
 
 In reference worlds `?crossing=legacy` selects the old chamber and proximity check.
-A headset uses static coverage by default. Test moving streaks with `?crossing=animated`
+A headset holds the two particle layers still during transit by default. Head motion continues to change their perspective. Test moving streaks with `?crossing=animated`
 only when motion is allowed. Verify warm and cold routes on Quest 3S, including twenty
 consecutive trips. Compare missed intervals, application and display cadence, time
 covered, heat and memory at equal settings. Browser simulation cannot certify display.

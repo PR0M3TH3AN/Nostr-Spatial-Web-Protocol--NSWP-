@@ -3403,7 +3403,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         const gate = surfaces[active]!;
         gate.aimed = Math.max(gate.aimed, decision.mix);
       }
-      crossing.preview({ cover: crossing.state === "none" && decision.cover });
+      crossing.preview(allowed ? decision : { cover: false }, apertures[active]);
       if (index >= 0) void go(index, "walked", decision.commit);
       presence.maskDoors(apertures);
       presence.setTransit(crossing.frameMode() === "cover");

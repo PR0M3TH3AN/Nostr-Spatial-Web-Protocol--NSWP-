@@ -1,7 +1,9 @@
 import * as THREE from "three";
 
-// A single triangle per view. Reconstruct the ray from *that eye's* projection. The opening is at a
-// common point in the world, so the two eyes see the same arch, even with asymmetric XR frusta.
+import type { DoorSurface } from "./portal-threshold.js";
+import { hyperspaceClocks, hyperspaceField, mainDoorDetail, MAIN_DOOR_HYPERSPACE, MAIN_DOOR_HEIGHT } from "./main-door.js";
+
+// One triangle per eye. Both views sample the same field in metres, including to the sides and behind.
 const vertexShader = `
   varying vec3 ray;
   void main(){
@@ -11,40 +13,34 @@ const vertexShader = `
   }`;
 const fragmentShader = `
   varying vec3 ray;
-  uniform vec3 front, origin;
-  uniform float opening, phase, moving;
+  uniform vec3 front, origin, uBlue;
+  uniform float opening, uTime, uLayers;
+  #ifdef APERTURE
+    varying vec2 local;
+    uniform vec3 profile;
+    uniform float blend;
+  #endif
+  ${hyperspaceField}
   void main(){
     vec3 v = normalize(ray);
     vec3 right = vec3(-front.z, 0., front.x);
-    float along = dot(v, front);
-    vec2 radial = vec2(dot(v, right), v.y);
-    float radius = length(radial);
-    vec3 navy = vec3(.001518, .004025, .014444);
-    vec3 blue = vec3(.102, .391, 1.);
-    vec3 gold = vec3(1., .456, .107);
-    vec3 color = navy;
-    if (along > .001) {
-      // A dim rim until arrival, then open onto the live world. No roll, FOV or camera animation.
-      vec3 delta = cameraPosition - origin;
-      vec3 p = delta + v * (1.8 - dot(delta, front)) / along;
-      vec2 a = vec2(dot(p, right), p.y);
-      float w = .39 + 4. * opening * opening;
-      float edge = max(length(vec2(a.x, max(0., a.y - .12))) - w, -a.y - w * 1.75);
-      float aa = max(.006, fwidth(edge));
-      if (opening > .0 && edge < -aa) discard;
-      color += gold * (1. - smoothstep(.0, aa + .012, abs(edge))) * (.22 + .78 * opening);
-      color += blue * (.018 / (.12 + abs(edge)));
-      if (moving > .5 && radius > .07) {
-        // Integer angular frequency joins across the seam. One layer with a quiet centre.
-        float lane = atan(radial.y, radial.x) * 42.;
-        float streak = max(0., cos(lane));
-        streak *= streak;
-        float train = max(0., sin(22. * radius - phase + 4. * sin(lane * .5)));
-        color += mix(blue, vec3(1.), .25 * train) * streak * streak * train * train *
-          smoothstep(.07, .32, radius) * smoothstep(.0, .4, along) * .35;
-      }
+    vec3 eye = cameraPosition - origin;
+    vec3 D = vec3(dot(v, right), v.y, dot(v, front));
+    // Reveal the actual scene from the vanishing point out, with no frame or second arch.
+    float alpha = 1.;
+    #ifdef APERTURE
+      vec2 tip = vec2(local.x, max(0., local.y - profile.z));
+      if (dot(tip,tip) > profile.x * profile.x) discard;
+      alpha = blend;
+    #else
+    if (opening > 0.) {
+      float edge = 1. - D.z - 2.16 * opening * opening;
+      alpha = smoothstep(-min(.16, .3 * opening), .0, edge);
+      if (alpha <= 0.) discard;
     }
-    gl_FragColor = vec4(color, 1. - smoothstep(.55, 1., opening));
+    #endif
+    vec3 c = hyperspace(D, vec2(dot(eye,right), eye.y), dot(eye,front), true);
+    gl_FragColor = vec4(c, alpha);
     #include <colorspace_fragment>
   }`;
 
@@ -54,13 +50,44 @@ export function wormhole(scene: THREE.Scene, camera: THREE.Camera) {
   backdrop.name = "nswp-wormhole";
   const origin = new THREE.Vector3();
   const front = new THREE.Vector3(0, 0, -1);
-  const uniforms = { origin: { value: origin }, front: { value: front }, opening: { value: 0 }, phase: { value: 0 }, moving: { value: 0 } };
+  const localOrigin = new THREE.Vector3(), localFront = new THREE.Vector3();
+  const inverse = new THREE.Matrix4();
+  const layers = mainDoorDetail() === "light" ? 2 : 3;
+  const uniforms = { origin: { value: origin }, front: { value: front }, opening: { value: 0 },
+    uTime: { value: 0 }, uLayers: { value: layers }, uBlue: { value: new THREE.Color(MAIN_DOOR_HYPERSPACE) } };
   const shader = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
   const triangle = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const shell = new THREE.Mesh(triangle, shader);
   shell.frustumCulled = false;
   shell.layers.enableAll();
   backdrop.add(shell);
+  // One depth-tested window shared by all ordinary doors. The same field extends beyond
+  // the pane in metres. The main door already draws it, including its own clock.
+  const profile = new THREE.Vector3();
+  const blend = { value: 0 };
+  const windowMaterial = new THREE.ShaderMaterial({
+    uniforms: { ...uniforms, profile: { value: profile }, blend }, defines: { APERTURE: 1 },
+    transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
+    vertexShader: `
+      varying vec2 local;
+      varying vec3 ray;
+      uniform vec3 profile;
+      void main(){
+        local = vec2(position.x * 2. * profile.x, (position.y + .5) * profile.y);
+        vec4 p = modelMatrix * vec4(local, 0., 1.);
+        ray = p.xyz - cameraPosition;
+        gl_Position = projectionMatrix * viewMatrix * p;
+      }`,
+    fragmentShader,
+  });
+  windowMaterial.forceSinglePass = true;
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(1,1), windowMaterial);
+  pane.name = "nswp-approach";
+  pane.frustumCulled = pane.matrixAutoUpdate = false;
+  pane.renderOrder = 8;
+  pane.layers.enableAll();
+  const offset = new THREE.Matrix4();
+  let approaching = false;
   // Count a view only if Three actually visited it in the scene being tested. The world draw must
   // also return successfully. This establishes app submission only, never compositor presentation.
   const probe = new THREE.Mesh(triangle, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }));
@@ -76,16 +103,56 @@ export function wormhole(scene: THREE.Scene, camera: THREE.Camera) {
   foreground.name = "nswp-crossing-controls";
   let available = true;
   return {
-    orient() {
+    approach(surface?: DoorSurface, side: number = 1, mix = 0) {
+      approaching = false;
+      // Retain the destination picture until close. Retreat reverses the blend.
+      if (!surface || mix <= .56 || hyperspaceClocks.has(surface.frame)) return;
+      const { frame, profile: p } = surface;
+      profile.set(p.width / 2, p.height, p.shape === "rect" ? p.height : p.spring);
+      blend.value = THREE.MathUtils.smoothstep(mix, .56, .96);
+      frame.updateWorldMatrix(true, false);
+      pane.matrix.multiplyMatrices(frame.matrixWorld, offset.makeTranslation(0,0,side * .009));
+      pane.matrixWorldNeedsUpdate = true;
+      approaching = true;
+    },
+    world(renderer: THREE.WebGLRenderer, draw: () => void, step: number) {
+      if (!approaching || !available) return draw();
+      uniforms.uLayers.value = renderer.xr.isPresenting ? 2 : layers;
+      uniforms.uTime.value += Math.min(.1, Math.max(0, step));
+      scene.add(pane);
+      try { draw(); } finally { pane.removeFromParent(); }
+    },
+    orient(surface?: DoorSurface, side = 1) {
+      const gate = surface?.frame;
       camera.getWorldPosition(origin);
       camera.getWorldDirection(front);
       front.y = 0;
       if (front.lengthSq() < 1e-6) front.set(0, 0, -1);
       else front.normalize();
+      if (gate) {
+        gate.updateWorldMatrix(true, false);
+        const normal = localFront.set(0, 0, 1).transformDirection(gate.matrixWorld);
+        normal.y = 0;
+        if (normal.lengthSq() > .001) {
+          normal.normalize();
+          normal.multiplyScalar(-side);
+          front.copy(normal);
+        }
+        const clock = hyperspaceClocks.get(gate);
+        if (clock) uniforms.uTime.value = clock();
+        origin.set(0, (surface?.profile.height ?? MAIN_DOOR_HEIGHT) / 2, 0).applyMatrix4(gate.matrixWorld);
+      }
+      // The rig may be placed at a new spawn while covered. Follow that transform only,
+      // never the tracked pose. A physical lean keeps changing the eye offset.
+      if (camera.parent) inverse.copy(camera.parent.matrixWorld).invert();
+      else inverse.identity();
+      localOrigin.copy(origin).applyMatrix4(inverse);
+      localFront.copy(front).transformDirection(inverse);
     },
     warm(renderer: THREE.WebGLRenderer) {
       try {
-        renderer.compile(backdrop, camera);
+        backdrop.add(pane);
+        try { renderer.compile(backdrop, camera); } finally { pane.removeFromParent(); }
       } catch {
         available = false; // the opaque clear below works without any shader
       }
@@ -123,8 +190,15 @@ export function wormhole(scene: THREE.Scene, camera: THREE.Camera) {
           renderer.clear(true, true, true);
         }
         uniforms.opening.value = opening;
-        uniforms.moving.value = moving ? 1 : 0;
-        uniforms.phase.value = time * 6 % (Math.PI * 2);
+        origin.copy(localOrigin);
+        front.copy(localFront);
+        if (camera.parent) {
+          camera.parent.updateWorldMatrix(true, false);
+          origin.applyMatrix4(camera.parent.matrixWorld);
+          front.transformDirection(camera.parent.matrixWorld);
+        }
+        uniforms.uLayers.value = renderer.xr.isPresenting ? 2 : layers;
+        if (moving) uniforms.uTime.value += Math.min(.1, Math.max(0, time));
         if (available) {
           try {
             renderer.render(backdrop, camera);
@@ -151,6 +225,9 @@ export function wormhole(scene: THREE.Scene, camera: THREE.Camera) {
       }
     },
     dispose() {
+      pane.removeFromParent();
+      pane.geometry.dispose();
+      windowMaterial.dispose();
       triangle.dispose();
       shader.dispose();
       probe.material.dispose();
