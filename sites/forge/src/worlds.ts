@@ -6,7 +6,7 @@ import { device } from "./device.js";
 import {previewFor} from "./hud-tools.js";
 import { prepareParts, savePart } from "./release.js";
 import { branches, type Pending, type Pin } from "./release-codec.js";
-import { opening } from "./opening.js";
+import { openForgePage, opening } from "./opening.js";
 import { worldSigner } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
@@ -240,6 +240,18 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       }
     });
   }
+  // Both scene changes and benchmark navigation must leave the current edit recoverable.
+  async function preserveDraft(owner: string | null, root: string | null) {
+    check(owner);
+    if (!f.ready || root !== f.root) throw Error("Landscape changed. Open again when ready.");
+    if (!f.stream && (f.strokes || f.recipe().studio) && root !== active?.root && !rows.some((r) => r.root === root)) {
+      const draft = snapshot();
+      // A guest drawing must not be silently promoted to an account save.
+      await new Library(device, f.prefix === "forge:" ? null : owner).put(draft.info, draft.recipe);
+      check(owner);
+      if(!f.ready||root!==f.root)throw Error("Landscape changed. Open again when ready.");
+    }
+  }
   // Resolve and verify everything first. Preserve unsaved edits locally before changing scenes.
   function load(get: () => Promise<{ recipe: Recipe; info?: Entry; stream?:BlossomTiles }>, copy = false, play = false) {
     return run("Opening landscape…", async () => {
@@ -247,15 +259,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         root = f.root;
       if (!f.ready) throw Error("Finish sculpting first.");
       const { recipe, info, stream } = await get();
-      check(owner);
-      if (!f.ready || root !== f.root) throw Error("Landscape changed. Open again when ready.");
-      if (!f.stream && (f.strokes || f.recipe().studio) && root !== active?.root && !rows.some((r) => r.root === root)) {
-        const draft = snapshot();
-        // A guest drawing must not be silently promoted to an account save.
-        await new Library(device, f.prefix === "forge:" ? null : owner).put(draft.info, draft.recipe);
-        check(owner);
-        if(!f.ready||root!==f.root)throw Error("Landscape changed. Open again when ready.");
-      }
+      await preserveDraft(owner, root);
       await f.load(recipe, localPrefix(owner), () => owner === account(signer),stream);
       previewFor(f)?.reset();
       level = undefined;
@@ -476,6 +480,27 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       hidden: () => main() || (id === "mine" && !signed()),
       act: () => browse.show(name),
     });
+  add({ id: "fg-tests", kind: "line", label: "Performance tests", hidden: main, act() {} });
+  for (const [example, label] of [
+    ["stress", "Bellwater 320 m · BitPulse"],
+    ["stress640", "Bellwater 640 m · Streaming"],
+  ] as const) {
+    add({
+      id: "fg-test-" + example,
+      icon: "play",
+      label,
+      hidden: main,
+      act: () => run("Opening performance test…", async () => {
+        if (f.team?.active) throw Error("Leave co-op before starting a performance test.");
+        if (f.busyDrawing || f.hydrating || !f.ready) throw Error("Finish editing before starting a performance test.");
+        const stream = f.stream;
+        if (stream?.editing && (device.getItem(stream.draftKey(f.prefix) + "last") ?? "[]") !== JSON.stringify(stream.overlay))
+          throw Error("Save a full copy of the regional draft before leaving.");
+        await preserveDraft(who, f.root);
+        openForgePage(`/?example=${example}`, f.inXR);
+      }),
+    });
+  }
   add({
     id: "fg-login",
     icon: "key",

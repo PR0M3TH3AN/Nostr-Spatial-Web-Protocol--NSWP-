@@ -6,6 +6,8 @@
 
 **Bellwater 640 m (experimental).** In Worlds, choose **Bellwater · Stream & sculpt 640 m** to try regional loading. Enter edit mode, drag across a page boundary and undo the stroke. The regional journal stays on this device. Choose **Worlds → Save full copy** to fetch the remaining pages and unlock all tools. **Bellwater · Edit 640 m** starts with the full recipe. Choose 640 m under **New world size** or open `/?size=640` for a blank map.
 
+**Performance tests.** On your wrist or desktop, open **Worlds** and choose **Bellwater 320 m · BitPulse** or **Bellwater 640 m · Streaming**. Both launch a read-only test. Use **Travel → Back to Forge** to return. Sharing a run is optional and available only in the standalone 320 m test.
+
 **Local 640 m test.** Open [Bellwater 640](https://forge.bitblocks.network/?example=stress640). Follow the road east to the watchtower and return to the village. In VR, measure at least 30 active seconds, then open **View → Streaming · 640 m · local → Save local JSON**. The local BitPulse summary includes frame intervals, region and index reads, and tracked buffers. Build time includes the wait for new geometry. Install time measures the synchronous work needed to switch to the next region. Both report sampled peaks. This example fetches packaged files from Forge and sends no diagnostics. Use the 320 m test below for voluntary live reporting.
 
 **Large worlds (experimental).** In **Worlds**, change **New world size** to **320 m** before creating a world, open `/?size=320` for a blank map, or choose **Bellwater Pass · Edit 320 m** to edit a copy of the showcase including its trees. The normal default is 64 m. Switching size applies to new maps only. Use a 64 m source for miniature skyboxes.
