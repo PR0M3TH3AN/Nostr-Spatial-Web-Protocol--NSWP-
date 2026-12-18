@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.169.2
+
+- **The kit's plugin, cut for kit 0.169.2** (`plugins/bitportal-kit/`, version 0.169.2): nothing in it changed since kit 0.169.1, so there is nothing new to publish.
 - **Multiplayer.** Switching rooms or rejoining in Cyberspace can no longer leave an older join sending your movements back to you as another avatar with a copy of your held item.
 
 - **Forge.** Nearby terrain patches can share a draw when their visible detail and material agree. In XR, distant terrain, dense effects and water detail adapt to sustained frame misses. Large region changes transfer packed vegetation and upload map textures in smaller steps. The [Bellwater benchmark](sites/forge/benchmark.md) adds local GPU timings and a wider stereo test.
