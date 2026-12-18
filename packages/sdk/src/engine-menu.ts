@@ -683,6 +683,8 @@ export function acoustics(options?: string): string {
 
 /** Play one of the kit's cues by name (`kit().cues`): the world's own sound for it, or the default. */
 export function play(cue: string): void {
+  // A landing (the Godot visitor's, nswp_visitor.gd) sounds as a jump does, unless the world named its own (`landed`).
+  if (cue === "land") return void sounds?.landed();
   if ((CUES as readonly string[]).includes(cue)) sounds?.play(cue as Cue);
 }
 

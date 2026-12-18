@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A landing sounds as a jump does** (the owner: "there is a sound when landing that doesent sound right. Can we make the landing sound the same as the jumping sound"): two footsteps back to back, a little louder than a step, where a jump comes down (`addJump`), where a long move at once lands (`moved`) and for an engine's `play("land")` (the Godot visitor's). New `sounds.landed()`. A world's own `land` file still plays instead; a world that silenced `land` or its steps hears none.
 ## 0.169.0
 
 - **The kit's plugin, cut for kit 0.169.0** (`plugins/bitportal-kit/`, version 0.169.0): changed since kit 0.168.0: check-in-every-mode, doors-and-announcing. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
