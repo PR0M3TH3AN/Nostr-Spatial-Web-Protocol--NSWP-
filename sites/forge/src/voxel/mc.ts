@@ -107,7 +107,7 @@ export interface ChunkMesh {
 }
 
 /** The chunk's surface: its cells' triangles, a vertex shared by every cell that meets its edge. */
-export function meshChunk(f: ChunkField, cellMm: number, bake=false): ChunkMesh {
+export function meshChunk(f: ChunkField, cellMm: number, bake=false, boundsMm?:readonly number[]): ChunkMesh {
   const S = f.size;
   const n = S - 1 - 2 * HALO;
   const v = f.values;
@@ -155,13 +155,16 @@ export function meshChunk(f: ChunkField, cellMm: number, bake=false): ChunkMesh 
     return index;
   };
   // Adjacent cells share four samples. Reuse the previous right face as the next left face.
+  // Coarse columns can straddle the bottom and top of the authored grid.
+  const low=boundsMm?Math.max(HALO,boundsMm[1]/cellMm-f.origin[1]):HALO;
+  const high=boundsMm?Math.min(HALO+n,boundsMm[4]/cellMm-f.origin[1]):HALO+n;
   const plane = S * S;
   const face = (p: number) => (v[p]! < 0 ? 1 : 0) | (v[p + S]! < 0 ? 4 : 0)
     | (v[p + plane]! < 0 ? 16 : 0) | (v[p + plane + S]! < 0 ? 64 : 0);
   for (let k = HALO; k < HALO + n; k++) {
     const far = ((k + 1) & 1) * slice;
     vertexOf.fill(-1, far, far + slice);
-    for (let j = HALO; j < HALO + n; j++) {
+    for (let j = low; j < high; j++) {
       let p = HALO + S * (j + S * k);
       let left = face(p);
       for (let i = HALO; i < HALO + n; i++) {

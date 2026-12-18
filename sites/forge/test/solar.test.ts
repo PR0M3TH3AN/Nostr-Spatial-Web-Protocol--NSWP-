@@ -67,3 +67,23 @@ it("scales the whole sky with exposure, keeping cool fill after sunset without a
   expect(night.fill.g * night.fillPower).toBeGreaterThan(.04);
   expect(night.fillPower).toBeLessThan(resolveSky(day).fillPower);
 });
+
+it("uses the same sky dome for a starfield, phased planet and airless light without fog or clouds", () => {
+  const { scene, air, reflected, specular } = rig();
+  const d = { ...noon, space:true, body:"Planet" as const, rings:true, phase:25, cycle:1 };
+  const source = { ...day, climate:rain, atmosphere:d };
+  air.apply(source, reflected, specular);
+  const count = scene.children.length;
+  air.update(15, true, true, false, .117, 0xdddddd, true);
+  expect(scene.fog).toBeNull();
+  expect(air.reading()).toMatchObject({ phase:.5, space:true, rings:true, clouds:0, sunPower:1.95 });
+  expect(air.reading().stars).toBeGreaterThan(0);
+  air.update(15, false, false, false);
+  expect(air.reading().phase).toBe(.5);
+  air.update(45, true, false, false);
+  expect(air.reading().phase).toBe(.25);
+  expect(d.phase).toBe(25);
+  air.apply({ ...day, atmosphere:{ ...d, body:"None", stars:0 } }, reflected, specular);
+  expect(air.reading()).toMatchObject({ rings:false, stars:0 });
+  expect(scene.children).toHaveLength(count);
+});

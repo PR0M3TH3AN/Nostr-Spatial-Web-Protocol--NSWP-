@@ -1,3 +1,4 @@
+import { packGlobe } from "./celestial.js";
 import { brightness, daySliders, setBrightness } from "./sky-controls.js";
 import { calm } from "./wind-settings.js";
 import { applyMaterial, decodeMaterial, encodeMaterial, shelf, saveShelf, type Material } from "./material-library.js";
@@ -10,6 +11,8 @@ import type { Studio } from "./voxel/studio.js";
 import { cliffAngle, original, waters, type Paint } from "./catalog.js";
 import {
   fronts,
+  skyBodies,
+  orbitLimits,
   type Climate,
   banks,
   slots,
@@ -652,14 +655,58 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     add({ id: "fg-day-info", kind: "line", act() {},
       label: () => d() ? "Time sets the light and sky. Walk to see shadows." : "Flat sky active. Set a time or adjust clouds to switch to daylight." });
     const weather = () => state().climate;
-    const off = () => !weather();
+    const space = () => !!d()?.space;
+    const body = () => d()?.body ?? "Moon";
+    const absent = () => body() === "None";
+    const planet = () => body() === "Planet";
+    add({ id: "fg-day-orbit-space", label: "Airless space", on: space, act: () => set({space: !space()}) });
+    add({ id: "fg-day-orbit-info", kind: "line", act() {},
+      label: () => space() ? "Clouds, haze and weather are paused." : "Choose Night to see the stars and moon." });
+    for (const name of skyBodies)
+      add({ id: "fg-day-orbit-body-" + name, label: name, on: () => body() === name, act: () => set({body:name}) });
+    add({ id: "fg-day-orbit-rings", label: "Planetary rings", hidden: () => !planet(),
+      on: () => !!d()?.rings, act: () => set({rings:!d()?.rings}) });
+    const degree = (n: number) => n + "°";
+    for (const [key, label, fallback, format] of [
+      ["stars", "Starlight", () => 70, percent],
+      ["diameter", "Apparent diameter", () => planet() ? 20 : 6, degree],
+      ["bearing", "Direction", () => 0, degree],
+      ["altitude", "Elevation", () => 22, degree],
+      ["phase", "Starting phase", () => 50, (n: number) => percent(n)],
+      ["cycle", "Phase cycle", () => 0, (n: number) => n + " min"],
+    ] as const) {
+      const [min,max] = orbitLimits[key];
+      slider("fg-day-orbit-" + key, label, key === "stars" ? always : absent,
+        () => d()?.[key] ?? fallback(), n => set({ [key]: n }), max, min, format);
+    }
+    add({ id: "fg-day-orbit-help", kind: "line", hidden: absent, act() {},
+      label: "50% is full. Choose 0 min to hold the phase." });
+    add({
+      id: "fg-day-orbit-image", hidden: () => !planet() || f.inXR,
+      kind: "file", accept: ["image"],
+      label: () => d()?.globe ? "Replace planet map · PNG" : "Import planet map · PNG",
+      async act(_,file) {
+        if (!file) return;
+        const before = state();
+        try {
+          const globe = packGlobe(await readStamp(file,64));
+          if (before !== state()) return f.refuse("World changed. Choose the file again.");
+          await set({ globe, body: "Planet" });
+        } catch {
+          f.refuse("Choose a valid PNG up to 2 MB and 2048 × 2048.");
+        }
+      },
+    });
+    add({ id: "fg-day-orbit-reset", label: "Restore procedural planet", hidden: () => !planet() || !d()?.globe,
+      act: () => change(s => {if (s.atmosphere) delete s.atmosphere.globe;}) });
+    const off = () => space() || !weather();
     const forecast = (patch: Partial<Climate>) =>
       change((s) => {
         s.atmosphere ??= { ...noon };
         s.climate = { kind: "Rain", amount: 55, sound: 35, channel: 0, ...s.climate, ...patch };
       });
     for(const kind of ["Clear",...fronts] as const) add({
-      id:"fg-day-weather-"+kind, label:kind, on:()=>(weather()?.kind??"Clear")===kind,
+      id:"fg-day-weather-"+kind, hidden:space, label:kind, on:()=>(weather()?.kind??"Clear")===kind,
       act:()=>kind==="Clear"?change(s=>{delete s.climate;}):forecast({kind})
     });
     slider(
@@ -672,7 +719,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     slider("fg-day-fog","Fog density",off,
       ()=>weather()?.fog??Math.round((weather()?.amount??0)*({Rain:33,Snow:42,Ash:59,Dust:87,Fog:117}[weather()?.kind??"Fog"])/117),
       n=>forecast({fog:n}));
-    add({id:"fg-day-fog-reset",label:"Use weather fog",hidden:()=>weather()?.fog===undefined,
+    add({id:"fg-day-fog-reset",label:"Use weather fog",hidden:()=>space()||weather()?.fog===undefined,
       act:()=>change(s=>{if(s.climate)delete s.climate.fog;})});
     slider(
       "fg-day-sound",
@@ -691,11 +738,11 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       0,
       String,
     );
-    add({ id: "fg-day-front-info", kind: "line", act() {}, label: "Rain and snow add cloud cover and dim the sun." });
+    add({ id: "fg-day-front-info", hidden: space, kind: "line", act() {}, label: "Rain and snow add cloud cover and dim the sun." });
     for (const [k, name] of daySliders)
-      slider("fg-day-" + k, name, always, () => current()[k] ?? 0, n => set({ [k]: n }), 100, k === "scale" ? 1 : 0);
+      slider("fg-day-" + k, name, space, () => current()[k] ?? 0, n => set({ [k]: n }), 100, k === "scale" ? 1 : 0);
     for (const [key, label] of [["strength", "Wind strength"], ["heading", "Blow toward"], ["gust", "Gusts"]] as const)
-      slider("fg-day-wind-" + key, label, always, () => (state().wind ?? calm)[key],
+      slider("fg-day-wind-" + key, label, space, () => (state().wind ?? calm)[key],
         n => change(s => { s.wind = { ...calm, ...s.wind, [key]: n }; }),
         key === "heading" ? 359 : 100, 0, key === "heading" ? n => n + "°" : percent);
     add({

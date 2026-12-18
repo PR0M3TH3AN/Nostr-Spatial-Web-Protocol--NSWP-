@@ -141,6 +141,15 @@ describe("arriving in the room (protocol/06-rooms.md, \"Arriving in the room\")"
     expect(words).toBe("You are in the room: others here can see you. Your microphone is off: Mic, beside Leave, turns it on. Leave is where Join was. Arrive unseen, in Room, keeps you out until you join.");
   });
 
+  it("keeps an offline workspace out of carried, automatic and manually joined rooms", () => {
+    const src = readFileSync(join(import.meta.dirname, "../src/room-controls.ts"), "utf8");
+    expect(src).toContain('const offline = opts.arrive === "offline"');
+    expect(src).toContain('if (!offline && carried && (carried.from === "refresh" || !invited))');
+    const action = (id: string) => src.slice(src.indexOf('id: "' + id + '"')).split("await presence.join(")[0];
+    expect(action("room-join")).toContain("if (offline || busy) return");
+    expect(action("room-invite")).toContain("if (offline) return");
+  });
+
   it("leaves a tab where they pressed Leave out of the room, a refresh included", () => {
     expect(carriedOver(null, "left")).toBeNull();
     const src = readFileSync(join(import.meta.dirname, "../src/room-controls.ts"), "utf8");

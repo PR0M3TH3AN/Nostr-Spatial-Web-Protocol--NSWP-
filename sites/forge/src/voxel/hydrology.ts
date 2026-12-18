@@ -73,14 +73,14 @@ export const drop = (dy: number, run: number) => dy > Math.max(420, run * 0.8);
 export const rasterRadius=(m:Mark)=>m.radius<400 && (m.natural||steepBank(m))?400:m.radius;
 
 export class WaterPlan {
-  constructor(readonly side=N,readonly minX=-side*CELL/2,readonly minZ=-side*CELL/2) {
-    const count=side*side;
+  constructor(readonly side=N,readonly minX=-side*CELL/2,readonly minZ=-side*CELL/2,coverOnly=false) {
+    const count=coverOnly?0:side*side;
     this.levels=new Int16Array(count).fill(DRY);
     this.grade=new Uint8Array(count);
     this.bank=new Uint8Array(count);
     this.flow=new Int8Array(count*2);
-    this.touched=new Uint32Array(count);
-    this.best=new Float32Array(count);
+    this.touched=new Uint32Array(0);
+    this.best=new Float32Array(0);
   }
   levels: Int16Array;
   grade: Uint8Array;
@@ -96,6 +96,8 @@ export class WaterPlan {
   protected touched: Uint32Array;
   protected best: Float32Array;
   protected sweep(m: Mark, hit: (a:number,i:number,j:number,k:number,px:number,pz:number,t:number,d2:number) => void) {
+    // Litter and shoreline-only pages never rasterize a stroke.
+    if(!this.best.length){this.best=new Float32Array(this.side**2);this.touched=new Uint32Array(this.side**2);}
     const { points, radius: r } = m;
     let count = 0;
     const pixel = (v:number,origin:number) => Math.max(0, Math.min(this.side - 1, Math.floor((v-origin)/CELL)));
@@ -171,15 +173,21 @@ export class WaterPlan {
     });
     for(let i=0;i<count;i++)this.best[this.touched[i]]=0;
   }
+  // Once a display page is compiled only its resolved samples are needed.
+  releaseScratch(){
+    this.pools=this.rims=this.drained=undefined;
+    this.touched=new Uint32Array(0);
+    this.best=new Float32Array(0);
+  }
   private drained?: Uint8Array;
-  waterField(s:Studio) {
+  waterField(s:Studio,resolved=false) {
     this.grade.fill(0);this.bank.fill(0);
     this.levels.fill(DRY);
     this.pools?.fill(DRY);
     this.flow.fill(0);
     this.drained?.fill(0);
     this.rivers.length=0;
-    for (const m of resolveMouths(s.marks ?? [])) {
+    for (const m of resolved ? s.marks??[] : resolveMouths(s.marks ?? [])) {
       if (m.falls?.layer || (m.kind!=="river" && m.kind!=="pond" && m.kind!=="drain")) continue;
       if(m.kind==="drain")this.drained??=new Uint8Array(this.side*this.side);
       if(m.kind==="river") this.rivers.push(m);

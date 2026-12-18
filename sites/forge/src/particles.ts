@@ -5,6 +5,22 @@ import type { WorldKit } from "../../shared/world.js";
 
 export const capacity = 3072;
 const up = new T.Vector3(0, 1, 0);
+
+// Birth rate falls continuously, leaving a few tongues even on a small fire.
+// Compensate the lost area, with a limit to protect the authored silhouette.
+// Keep each sprite's scale for its whole lifetime so changing LOD never
+// resizes an existing plume. The fill budget below sees the actual sizes.
+export const particleRangeSq = 48 ** 2;
+export function birthFraction(distanceSq: number, rate: number) {
+  const minimum = Math.min(1, Math.max(.14, 5 / rate));
+  return 1 - T.MathUtils.smoothstep(distanceSq, 8 ** 2, 30 ** 2) * (1 - minimum);
+}
+export function particleFade(distanceSq: number) {
+  return 1 - T.MathUtils.smoothstep(distanceSq, 32 ** 2, particleRangeSq);
+}
+export function particleScale(fraction: number) {
+  return Math.min(2.5, 1 / Math.sqrt(fraction));
+}
 const base = Object.fromEntries(
   (["Fire", "Chips", "Dust", "Sparks", "Dirt", "Splash", "Smoke", "Embers", "Steam", "Shards"] as Burst[]).map((k) => [
     k,
@@ -90,6 +106,8 @@ function particle() {
     hard: 0,
     priority: 0,
     width: 0,
+    scale: 1,
+    fade: 1,
   };
 }
 
@@ -196,7 +214,7 @@ export class Particles {
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
   }
-  emit(kit: Effects, key: Burst, origin: T.Vector3, normal = up, amount = 1, seed = 1, core = origin) {
+  emit(kit: Effects, key: Burst, origin: T.Vector3, normal = up, amount = 1, seed = 1, core = origin, scale = 1, fade = 1) {
     const f = kit.recipes?.[key] ?? base[key];
     this.q.setFromUnitVectors(up, normal);
     this.seed = Math.imul(f.seed + seed, 2654435761) >>> 0;
@@ -206,6 +224,8 @@ export class Particles {
       // Stable across frames and independent of simulation random numbers.
       slot.priority = (Math.imul(this.seed ^ (this.seed >>> 16), 2654435761) >>> 0) / 4294967296;
       slot.style = f;
+      slot.scale = scale;
+      slot.fade = fade;
       slot.age = 0;
       slot.ttl = f.life * 0.001 * (0.65 + this.random() * 0.55);
       const a = this.random() * 6.283,
@@ -284,7 +304,7 @@ export class Particles {
         this.slots[i] = this.slots[alive];
         this.slots[alive] = s;
       }
-      s.width = (f.start + (f.end - f.start) * t) * 0.001;
+      s.width = (f.start + (f.end - f.start) * t) * 0.001 * s.scale;
       let cost = this.eyeCount ? -1 : 0;
       for (let j = 0; j < this.eyeCount; j++)
         cost = Math.max(cost, this.eyes[j].area(s.p, s.width, s.hard < 0));
@@ -309,7 +329,7 @@ export class Particles {
         s.from.r * (1 - t) + s.to.r * t,
         s.from.g * (1 - t) + s.to.g * t,
         s.from.b * (1 - t) + s.to.b * t,
-        f.opacity * 0.01 * (1 - t * t),
+        f.opacity * 0.01 * (1 - t * t) * s.fade,
       );
       this.radius.setXY(n, s.width, s.hard);
       n++;

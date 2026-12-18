@@ -17,6 +17,7 @@
 // is sent anywhere: every address but the made-up site is refused, every socket answered here).
 //
 //   node sites/forge/build.mjs && npm run trial -- trials/forge.mjs
+//   npm run trial -- trials/forge.mjs --orbit    (airless sky and free flight)
 //   npm run trial -- trials/forge.mjs --sky      (editor orbit, lighting and stereo)
 //   npm run trial -- trials/forge.mjs --budget   (stereo draw counts, blank, oak and dive)
 import {
@@ -55,7 +56,8 @@ if (!existsSync(join(DIST, "app.js"))) throw new Error("Build the Forge first: n
 mkdirSync(SHOTS, { recursive: true });
 
 /** STEREO=1: the made-up headset draws both eyes, as a Quest does (twice the drawing; the default draws one). */
-const STEREO = process.env.STEREO === "1" || process.argv.includes("--sky") || process.argv.includes("--highlands") || process.argv.includes("--split") || process.argv.includes("--budget");
+const STRESS=process.argv.includes("--stress");
+const STEREO = STRESS || process.env.STEREO === "1" || process.argv.includes("--sky") || process.argv.includes("--highlands") || process.argv.includes("--split") || process.argv.includes("--budget");
 const results = {};
 const fail = [];
 const shots = [];
@@ -635,10 +637,30 @@ async function welcomeTrial() {
   await phone.shot("welcome-landscape");
   await dismissWelcome(phone,true);
   check("welcome: phone editor accessible without second prompt", await workspace.isVisible() && !await visible(phone) && !phone.errors.length);
+  await phone.page.evaluate(() => {
+    sessionStorage.setItem("nswp:joined:/", "mic");
+    history.replaceState(null, "", "/#room=old-lobby");
+  });
+  await phone.page.reload();
+  await phone.page.waitForFunction(() => window.__nswpTest?.state?.["forge-ready"]);
+  await phone.frames(15);
+  check("welcome: returning phone editor stays private despite saved room and invite",
+    await visible(phone) && !await workspace.isVisible() &&
+    await phone.page.evaluate(()=>!window.__nswpTest.state.room && !window.__nswpTest.joinRoom) && !phone.errors.length);
   await phone.page.close();
   const visit = await open(mobile,"?example=highlands");
   check("welcome: phone play link goes straight to the world", !await visible(visit) && !visit.errors.length);
   await mobile.close();
+
+  // The notice must precede editor readiness even if the VR row never arrives.
+  const offline = await context(false,true);
+  await offline.addInitScript(() => Object.defineProperty(navigator, "xr", {value:undefined}));
+  await offline.route("**/*.wasm*", route => route.abort());
+  const early = await offline.newPage();
+  await early.goto(WORLD + "/", { waitUntil:"domcontentloaded" });
+  await early.locator("#forge-welcome.phone[open]").waitFor({timeout:5000});
+  check("welcome: mobile guest before toolbar", await early.getByText("Build on desktop or in VR").isVisible());
+  await offline.close();
 
   const guest = await context();
   const narrow = await open(guest);
@@ -823,7 +845,7 @@ async function fallsTrial() {
 async function highlandTrial() {
   const ctx=await context(true);
   try {
-    const h=await open(ctx,"?example=highlands");
+    const h=await open(ctx,STRESS?"?example=stress":"?example=highlands");
     const {page,ev,frames,forge}=h;
     const reading=()=>ev(()=>window.__forge.adaptive());
     const initial=await reading();
@@ -845,6 +867,23 @@ async function highlandTrial() {
       check(name+" detail follows the viewer",!!ready && a.meshes<800 && a.bytes<64*1024*1024,a);
       await frames(5);
       await h.shot(name);
+    }
+    if(STRESS){
+      const start=await ev(()=>window.__forge.stress());
+      results["mask allocation"]=start.pages;
+      check("water and cover use sparse pages",start.pages.water<10&&start.pages.cover<100&&start.pages.maskBytes<13000000,start);
+      for(const x of [3,8,12,19,25,31,40,55,73,85]){
+        await ev(x=>{window.__nswpTest.teleport(x,7);window.__nswpTest.face(0,-8)},x);
+        await frames(4);
+      }
+      await visit(80,7,90,0,"stress-village");
+      await visit(-4,-4,19,12,"stress-falls");
+      await visit(-122,-40,0,0,"stress-forest");
+      const far=await ev(()=>window.__forge.stress());
+      check("distance simplifies village rooms",far.rooms>=10,far);
+      await visit(0,0,-24,0,"stress-fire");
+      const fx=await ev(()=>window.__forge.effects());
+      check("dynamics and particle emitters",fx.sites===24 && fx.particles>0 && fx.physics,fx);
     }
     await h.shot("highlands-arrival");
     await visit(0,0,0,0,"highlands");
@@ -887,6 +926,21 @@ async function highlandTrial() {
       return !a.busy && !a.failed && Math.abs(a.focus.x-126)<7 && Math.abs(a.focus.z+119)<7;
     },16000);
     await frames(8);
+    if(STRESS){
+      await ev(()=>window.__nswpTest.teleport(0,0));
+      const soak=process.argv.includes("--soak");
+      const sampled=await h.until(async()=>await ev(ms=>window.__forge.stress().activeMs>=ms,soak?30000:1),soak?100000:10000);
+      const run=await ev(()=>window.__forge.stress());
+      check("XR monitor produces local samples",sampled && run.maxTriangles>0 && run.maxCalls>0,run);
+      results["simulated XR only"]=run;
+      // Optional local adapter check with a memory-only sink. No SDK network transport.
+      if(process.env.BITPULSE_ADAPTER){
+        const {diagnostics}=await import(process.env.BITPULSE_ADAPTER);
+        const sink={start:(metric,feature)=>({finish:values=>({metric,feature,values})})};
+        const report=diagnostics(sink,run.feature,"standalone_xr").finish(run.activeMs,run.medianFps,run.target,run.loadMs,"none");
+        check("BitPulse performance.v1 matches",report.metric===run.metric&&JSON.stringify(report.values)===JSON.stringify(run.values),report);
+      }
+    }
     results["edge stereo"]=await ev(()=>window.__nswpTest.drawn());
     check("fast XR travel keeps the last destination",caughtUp && results["edge stereo"].views===2,await reading());
     check("no renderer errors",!h.errors.length,h.errors);
@@ -960,6 +1014,82 @@ async function budgetTrial() {
 
 // A fixed camera looks at a turning miniature. Compare the sun in the
 // miniature's own frame, and check rendered pixels as well as uniforms.
+async function orbitTrial() {
+  const ctx = await context();
+  try {
+    const h = await open(ctx);
+    const { page, ev, frames, forge } = h;
+    const dock = page.getByLabel("Forge workspace");
+    const panel = page.getByLabel("Forge inspector", {exact:true});
+    const tool = name => dock.getByRole("button",{name,exact:true}).click({timeout:5000});
+    const state = () => ev(() => window.__forge.recipe().studio);
+    const sky = () => ev(() => window.__forge.sky());
+    const edit = async (id, key) => {
+      const root = (await forge()).root;
+      const row = panel.locator('[data-id="'+id+'"]');
+      if (key) await row.press(key,{timeout:5000});
+      else await row.click({timeout:5000});
+      if (!await h.until(async () => {
+        const f = await forge();
+        return f.ready && f.root !== root;
+      })) throw Error("No committed edit for "+id+" "+JSON.stringify(await forge()));
+      await frames(3);
+    };
+    await tool("Sky");
+    await edit("fg-day-preset-night");
+    await edit("fg-day-orbit-body-None");
+    const night = await sky();
+    check("orbit: moonless stars",night.visible && night.stars > 0 && (await state()).atmosphere.body === "None",night);
+    await edit("fg-day-weather-Snow");
+    await edit("fg-day-orbit-space");
+    await edit("fg-day-orbit-body-Planet");
+    await edit("fg-day-orbit-rings");
+    await edit("fg-day-orbit-cycle","ArrowRight");
+    const orbit = await sky();
+    check("orbit: no atmosphere despite saved snow",orbit.space && orbit.rings && !orbit.clouds &&
+      (await state()).climate.kind === "Snow" && !(await panel.locator('[data-id="fg-day-weather-Snow"]').count()),orbit);
+    await frames(8);
+    check("orbit: phase clock advances",(await sky()).phase !== orbit.phase,await sky());
+    await h.shot("orbit-controls");
+    await tool("Settings");
+    await edit("fg-access-swim");
+    await edit("fg-access-buoyancy","ArrowLeft");
+    await edit("fg-access-gravity","Home");
+    const floor = await forge();
+    await edit("fg-access-ground");
+    const empty = await forge(), motion = (await state()).motion;
+    check("orbit: editable zero gravity with preserved swim settings",!motion.ground && !motion.gravity &&
+      motion.swim && motion.buoyancy === 99 && empty.chunks === 0 && floor.chunks > 0,{motion,empty});
+    await h.shot("orbit-motion");
+    await ev(()=>window.__nswpTest.controls.run("forge-undo"));
+    check("orbit: undo restores the exact terrain",await h.until(async () => {
+      const f = await forge();
+      return f.ready && f.root === floor.root && f.chunks === floor.chunks;
+    }),await forge());
+    await ev(()=>window.__nswpTest.controls.run("forge-redo"));
+    check("orbit: redo removes terrain",await h.until(async () => {
+      const f = await forge();
+      return f.ready && f.root === empty.root && !f.chunks;
+    }),await forge());
+    await tool("Explore");
+    if (!await h.until(async () => (await forge()).exploring)) throw Error("Explore unavailable");
+    await ev(()=>{ document.activeElement?.blur(); window.__nswpTest.face(0,22); });
+    await frames(42);
+    await h.shot("orbit-planet");
+    const height = () => ev(()=>window.__forge.offset());
+    const before = await height();
+    await page.keyboard.down("Space");
+    const rose = await h.until(async () => (await height()) > before + .2,5000);
+    await page.keyboard.up("Space");
+    const raised = await height();
+    await page.keyboard.down("q");
+    const sank = await h.until(async () => (await height()) < raised - .2,5000);
+    await page.keyboard.up("q");
+    check("orbit: Space and Q fly above and below the starting altitude",rose && sank,{before,raised,after:await height()});
+    check("orbit: clean shaders and scene",!h.errors.length,h.errors);
+  } finally { await ctx.close(); }
+}
+
 async function skyTrial() {
   const ctx = await context(true);
   try {
@@ -1210,11 +1340,12 @@ async function wideTrial() {
 let timing = null;
 try {
   if (process.argv.includes("--sky")) await skyTrial();
+  else if (process.argv.includes("--orbit")) await orbitTrial();
   else if (process.argv.includes("--wide")) await wideTrial();
   else if (process.argv.includes("--welcome")) await welcomeTrial();
   else if (process.argv.includes("--split")) await splitTrial();
   else if (process.argv.includes("--falls")) await fallsTrial();
-  else if (process.argv.includes("--highlands")) await highlandTrial();
+  else if (STRESS || process.argv.includes("--highlands")) await highlandTrial();
   else if (process.argv.includes("--budget")) await budgetTrial();
   else if (process.argv.includes("--studio")) await studioTrial();
   else await worldTrials();

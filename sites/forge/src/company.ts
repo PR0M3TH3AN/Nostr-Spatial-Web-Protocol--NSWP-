@@ -6,7 +6,7 @@ import type { Forge } from "./forge.js";
 
 // Actors run on this device. The visitor explicitly calls a companion. Never
 // give a scene, credentials, network or an external decider to a recipe.
-export function company(kit: WorldKit, f: Forge, door: Door) {
+export function company(kit: WorldKit, f: Forge, door: Pick<Door,"npc"|"companion"|"name"|"slug"|"root"|"summary">) {
   const c = kit.controls,
     section = "people";
   // An authored station ranger takes the place of the automatic tour guide.

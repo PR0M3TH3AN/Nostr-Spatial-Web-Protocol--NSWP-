@@ -2,6 +2,7 @@ import * as T from "three";
 import type { Studio } from "./voxel/studio.js";
 import { weatherTile } from "./weathering.js";
 
+import { Celestial, celestialShader } from "./celestial.js";
 import { resolveSky } from "./solar.js";
 export { daylight } from "./solar.js";
 
@@ -20,7 +21,9 @@ export class Atmosphere {
   private weatherActive = false;
   private exposure = 1;
   private ownsEnable = false;
+  private celestial = new Celestial();
   private uniforms = {
+    ...this.celestial.uniforms,
     sunDir: { value: new T.Vector3() },
     horizon: { value: new T.Color() },
     zenith: { value: new T.Color() },
@@ -56,6 +59,7 @@ export class Atmosphere {
       uniform sampler2D skyNoise;
       uniform vec2 drift, formation;
       uniform float coverage,glare;
+      ${celestialShader}
       void main(){
         vec3 d=normalize(ray);
         float h=max(0.,d.y);
@@ -64,12 +68,9 @@ export class Atmosphere {
         c*=1.-.62*smoothstep(.0,.95,-d.y);
         float lit=skyLight.x,warm=skyLight.y;
         vec3 glow=glare*mix(vec3(1.,.91,.67),vec3(1.,.38,.094),warm);
-        c+=glow*(pow(a,9.)*.22+pow(a,140.)*.4+smoothstep(.99979,.99994,a)*2.4)*smoothstep(-.06,.03,sunDir.y);
-        if(lit<.6){
-          vec2 pole=d.xz/(.2+h);
-          float star=texture2D(skyNoise,pole*1.8).g;
-          c+=glare*smoothstep(.855,.985,star)*smoothstep(.02,.35,h)*(.6-lit);
-        }
+        if(airless) c+=vec3(glare*2.4*smoothstep(.99979,.99994,a));
+        else c+=glow*(pow(a,9.)*.22+pow(a,140.)*.4+smoothstep(.99979,.99994,a)*2.4)*smoothstep(-.06,.03,sunDir.y);
+        c=astronomy(c,d,lit);
         if(coverage>0.){
           vec2 q=d.xz/(h+.12)*skyLight.z;
           q.x=q.x*formation.y+formation.x;
@@ -126,6 +127,7 @@ export class Atmosphere {
     this.fill.groundColor.setHex(0x636979);
     this.sun.color.setHex(0xfff2db);
     if (!d) {
+      this.celestial.apply(undefined, 0, 1);
       this.exposure = 1;
       this.light.setRGB(1,1,1);
       this.airColor.setHex(s.sky);
@@ -143,6 +145,7 @@ export class Atmosphere {
     }
     const sky = resolveSky(s, active ? s.climate : undefined);
     const { sun, horizon, zenith } = sky;
+    this.celestial.apply(d, sky.glare, sky.lit);
     this.exposure = sky.exposure;
     this.light.copy(sky.light);
     this.sun.position.copy(sun).multiplyScalar(90);
@@ -154,7 +157,7 @@ export class Atmosphere {
     this.reflectionColor.copy(horizon);
     this.sunlight.set(sun.x, sun.y, sun.z, Math.min(1, sky.sunPower * .65));
     this.airColor.copy(horizon);
-    this.dry = d.haze * .00036;
+    this.dry = d.space ? 0 : d.haze * .00036;
     u.sunDir.value.copy(sun);
     u.horizon.value.copy(horizon);
     u.zenith.value.copy(zenith);
@@ -179,6 +182,8 @@ export class Atmosphere {
     // The editor turns the world beneath a fixed camera. Apply only that
     // rotation to the eye-centred dome, never its pan or tabletop scale.
     if (this.dome.visible) this.dome.quaternion.copy(this.model.quaternion);
+    if (d?.space) fog = 0;
+    if (motion && d) this.celestial.advance(dt);
     if (!submerged) {
       // The tabletop sits within arm’s reach. Limit preview opacity so a
       // dense bank of fog does not obscure the terrain and editor tools.
@@ -190,7 +195,7 @@ export class Atmosphere {
         this.scene.fog = this.haze;
       } else if (this.scene.fog === this.haze) this.scene.fog = this.prior;
     }
-    if (d && this.dome.visible && motion && wind) {
+    if (d && !d.space && this.dome.visible && motion && wind) {
       const amount = dt * .000064 * d.speed * (.78 + 1.15 * wind.z);
       this.uniforms.drift.value.x += wind.x * amount;
       this.uniforms.drift.value.y += wind.y * amount;
@@ -200,6 +205,7 @@ export class Atmosphere {
     const u = this.uniforms;
     return {
       visible: this.dome.visible, exposure:this.exposure,
+      phase: this.celestial.phase, space: u.airless.value, rings: u.ringed.value, stars: u.starPower.value,
       sun: u.sunDir.value.clone().applyQuaternion(this.dome.quaternion).toArray(),
       light: this.sun.position.clone().normalize().applyQuaternion(this.model.quaternion).toArray(),
       sunPower: this.sun.intensity, fillPower: this.fill.intensity, clouds: u.coverage.value,

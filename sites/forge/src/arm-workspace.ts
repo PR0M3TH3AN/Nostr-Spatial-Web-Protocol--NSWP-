@@ -352,7 +352,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         const sorted = list.sort((a, b) => score(a) - score(b));
         for (let index = 0; index < sorted.length; index++) {
           const item = sorted[index];
-          if (riverChoice(item.id) || /^fg-day-(weather|preset)-/.test(item.id)) {
+          if (riverChoice(item.id) || /^fg-day-(weather|preset|orbit-body)-/.test(item.id)) {
             // Give each choice its own ray target, matching the desktop rows.
             const columns = item.id.startsWith("fg-day-preset-") ? 4 : 3;
             const prefix = item.id.slice(0, item.id.lastIndexOf("-") + 1);

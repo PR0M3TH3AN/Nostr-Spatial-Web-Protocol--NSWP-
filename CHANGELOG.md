@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge.** Editing and local Explore stay out of BitPortal rooms. Team sessions require an invite and individual host approval. Phones see a desktop and VR notice before editing. Published games retain their room behavior.
+- **Forge worlds.** Add stars, moon phases, ringed planets, airless skies, optional terrain, swimming, buoyancy and gravity. Large landscapes page surface data and simplify distant terrain, trees, rocks, buildings and fire. Local lights fade with distance. Bellwater adds a 320 m stress test with a local BitPulse summary.
+- **SDK.** Room controls accept `arrive: "offline"` to disable room entry even through a link, door or refresh.
 - **Forge.** Public 320 m landscapes can stream signed Blossom terrain tiles during play and load a complete verified copy for editing. Sky & Lighting unifies the editor and wrist controls for daylight, clouds, weather and wind. Precipitation draws after water and fades at the waterline.
 
 - **Forge editor.** New 320 m worlds stream terrain detail around the player or brush. Local save cards show the landscape. The editor previews sky and fog, expands the fire budget and opens the wrist palette with a guide ray, hand drag and compact keyboard.

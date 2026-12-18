@@ -75431,7 +75431,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const mayShare = useTestScreen ? true : mayShareScreen();
     const notHere = screenNotHere();
     const sounds2 = opts.sharedMusic === false ? null : opts.sounds ?? null;
-    let invited = roomNameFromHash(location.hash);
+    const offline = opts.arrive === "offline";
+    let invited = offline ? null : roomNameFromHash(location.hash);
     let busy = false;
     const joining = () => busy && !presence3.session;
     let leftHere = false;
@@ -75440,7 +75441,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     } catch {
     }
     let reloadingForMic = false;
-    let last = invited ? "You were invited to a private room. Joining shows your IP address to the others in it." : "Joining lets you see and hear others here. It shows your IP address to them.";
+    let last = offline ? "This workspace is private." : invited ? "You were invited to a private room. Joining shows your IP address to the others in it." : "Joining lets you see and hear others here. It shows your IP address to them.";
     const tell2 = (text2, more) => {
       last = sayWhole(text2, more);
       controls2.say(text2, more);
@@ -75589,6 +75590,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       remember();
     };
     const remember = () => {
+      if (offline) return;
       try {
         if (reloadingForMic) sessionStorage.setItem(JOINED_KEY(), "mic");
         else if (presence3.session) sessionStorage.setItem(JOINED_KEY(), presence3.micOn ? "mic" : "joined");
@@ -75716,7 +75718,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         id: "people",
         label: "People",
         icon: "people",
-        note: () => `${blockedNote()}${!presence3.session ? "Join the room to see who else is here." : here.length === 0 ? "Nobody else is here yet." : here.some((m) => m.pubkey === chosen) ? "What they say about themselves is their own words. Muting and blocking are yours alone: nobody is told. Who you follow is public." : `${here.length === 1 ? "1 person is" : `${here.length} people are`} here with you. Select one, or press the picture over their head, to see who they are, and to mute their voice or their music, or block them.`}`,
+        note: () => `${blockedNote()}${!presence3.session ? offline ? "This workspace is private." : "Join the room to see who else is here." : here.length === 0 ? "Nobody else is here yet." : here.some((m) => m.pubkey === chosen) ? "What they say about themselves is their own words. Muting and blocking are yours alone: nobody is told. Who you follow is public." : `${here.length === 1 ? "1 person is" : `${here.length} people are`} here with you. Select one, or press the picture over their head, to see who they are, and to mute their voice or their music, or block them.`}`,
         // Whoever was chosen, at the head of the section: who they are here, and what they say of themselves.
         card: () => {
           const who3 = here.find((m) => m.pubkey === chosen);
@@ -76125,6 +76127,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       unseenSwitch(tell2),
       {
         id: "room-join",
+        hidden: () => offline,
         section: "room",
         hotbar: true,
         icon: () => presence3.session ? "leave" : "room",
@@ -76136,7 +76139,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         on: () => !!presence3.session,
         faint: () => busy,
         act: async () => {
-          if (busy) return;
+          if (offline || busy) return;
           if (presence3.session) {
             for (const key of [...watching3.keys()]) stopWatching(key);
             presence3.leave();
@@ -76275,6 +76278,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         label: () => presence3.roomPrivate ? "Copy invite link" : "Make a private room",
         hidden: () => !presence3.session,
         act: async () => {
+          if (offline) return;
           if (!presence3.roomPrivate) {
             const bytes = crypto.getRandomValues(new Uint8Array(9));
             const code = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_");
@@ -76303,7 +76307,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
     refresh();
     const carried2 = carriedOver(opts.arrived, kept2) ?? (!invited && !leftHere && opts.arrive !== "asked" ? { from: "arrived", mic: false } : null);
-    if (carried2 && (carried2.from === "refresh" || !invited)) {
+    if (!offline && carried2 && (carried2.from === "refresh" || !invited)) {
       busy = true;
       void (async () => {
         try {

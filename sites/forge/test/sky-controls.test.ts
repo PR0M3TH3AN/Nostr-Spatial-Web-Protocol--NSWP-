@@ -68,3 +68,26 @@ it("previews sky drags without changing the source studio or requesting shadow w
   expect(previewSky(source, "fg-day-brightness", 0)).toMatchObject({ fill: 0, sun: 0 });
   expect(source).toEqual({ ...studio(), atmosphere: { ...noon, shadows: true } });
 });
+
+it("edits a ringed sky on the shared controls and restores paused weather after leaving space", async () => {
+  const { row, blockout } = controls();
+  await row("weather-Rain").act();
+  await row("orbit-space").act();
+  expect(row("weather-Rain").hidden!()).toBe(true);
+  await row("orbit-body-Planet").act();
+  await row("orbit-rings").act();
+  await row("orbit-phase").act("25");
+  await row("orbit-cycle").act("4");
+  await row("orbit-diameter").act("18");
+  const s = blockout.state;
+  expect(s.atmosphere).toMatchObject({ space:true, body:"Planet", rings:true, diameter:19, phase:25, cycle:4 });
+  expect(previewSky(s, "fg-day-orbit-diameter", 22)?.atmosphere?.diameter).toBe(23);
+  expect(s.atmosphere?.diameter).toBe(19);
+  await row("orbit-space").act();
+  expect(row("weather-Rain").on!()).toBe(true);
+  await row("orbit-body-None").act();
+  expect(row("orbit-rings").hidden!()).toBe(true);
+  expect(row("orbit-phase").hidden!()).toBe(true);
+  expect(row("orbit-stars").hidden!()).toBe(false);
+  expect(skyGroup("fg-day-orbit-cycle")).toBe("Stars & planets");
+});

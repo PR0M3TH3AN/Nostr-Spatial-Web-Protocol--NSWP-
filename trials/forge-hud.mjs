@@ -94,6 +94,7 @@ async function profile(mode) {
   const load = async (path) => {
     await page.goto(origin + path);
     await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"]);
+    if (mode === "mobile") await page.getByRole("button", { name: "Continue on mobile" }).tap();
   };
   const hud = page.locator("nswp-hud");
   const tools = page.getByLabel("Forge workspace");
@@ -137,7 +138,8 @@ async function profile(mode) {
             const rail = root.querySelector(".rail");
             const dial = root.querySelector(".compass").getBoundingClientRect();
             const inspector = document.querySelector('[aria-label="Forge inspector"]').getBoundingClientRect();
-            return {overflow:bar.scrollWidth-bar.clientWidth, clipped:rail.scrollHeight-rail.clientHeight,
+            return {railBottom:rail.getBoundingClientRect().bottom, barRight:bar.getBoundingClientRect().right, inspectorBottom:inspector.bottom,dialTop:dial.top,
+              overflow:bar.scrollWidth-bar.clientWidth, clipped:rail.scrollHeight-rail.clientHeight,
               clear:inspector.bottom<=dial.top && bar.getBoundingClientRect().right < innerWidth-60 &&
                 rail.getBoundingClientRect().bottom <= innerHeight-108};
           });

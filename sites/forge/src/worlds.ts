@@ -1,3 +1,4 @@
+import {defaultMotion, type Motion} from "./motion.js";
 import { BlossomTiles } from "./blossom-tiles.js";
 import {inputRows} from "./input-tools.js";
 import { worldPictures } from "./world-pictures.js";
@@ -395,6 +396,38 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       c.add();
       kit.closeEditor?.();
     },
+  });
+  const motion = () => f.blockout.state.motion ?? defaultMotion;
+  const unavailable = () => f.playing || !!confirm;
+  const adjust = (patch: Partial<Motion>) => {
+    if (unavailable() || !f.ready) return;
+    return f.change({ ...f.blockout.state, motion: { ...motion(), ...patch } })
+      .catch(err => f.refuse(err.message));
+  };
+  for (const [key, title] of [["ground", "Ground terrain"], ["swim", "Swimming"]] as const)
+    actions.push({
+      id: "fg-access-" + key, section: "world-settings", hidden: unavailable,
+      label: () => title + (motion()[key] ? " · On" : " · Off"), on: () => motion()[key],
+      act: () => adjust({ [key]: !motion()[key] }),
+    });
+  for (const [key, title] of [["gravity", "Gravity"], ["buoyancy", "Swimmer buoyancy"]] as const)
+    actions.push({
+      id: "fg-access-" + key, section: "world-settings", kind: "slider", label: title,
+      hidden: () => unavailable() || (key === "buoyancy" && !motion().swim),
+      slider: { max: () => 200, value: () => motion()[key], text: () => motion()[key] + "%" },
+      act: value => {
+        const n = Math.round(Number(value));
+        if (value != null && n >= 0 && n <= 200 && n !== motion()[key]) return adjust({ [key]: n });
+      },
+    });
+  actions.push({
+    id: "fg-access-motion-help", section: "world-settings", kind: "line",
+    hidden: () => unavailable() || (!motion().swim && !!motion().gravity && motion().ground),
+    label: () => [
+      !motion().ground && "Terrain is preserved. Build floors or use zero gravity.",
+      (motion().swim || !motion().gravity) && "Rise with Space or X. Descend with Q or left grip.",
+      motion().swim && "Below 50% buoyancy you sink.",
+    ].filter(Boolean).join(" "), act() {},
   });
   c.worldMenu({ name: "Forge", icon: "raise", deskArch: true, tabs: ["forge", "world-settings", "my-worlds"] });
   actions.push({ id: "fg-status", section: "my-worlds", kind: "line", label: () => status, hidden: () => !busy, act() {} });

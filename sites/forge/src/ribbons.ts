@@ -44,13 +44,16 @@ type Stones = { support: Bed };
 function waterAt(plan: Landscape | undefined, x: number, z: number) {
   const N=plan?.side??256;
   const i = index(x,z,N);
-  if (!plan || i < 0 || plan.levels[i] === DRY) return -Infinity;
-  const col = i % N, row = Math.floor(i/N);
-  const u = (x+plan.half)/CELL-col, v = (z+plan.half)/CELL-row;
-  const {levels:h,flow:f} = plan;
-  return (1-Math.max(u,v))*waterCorner(h,f,col,row,i) +
-    Math.min(u,v)*waterCorner(h,f,col+1,row+1,i) +
-    Math.abs(u-v)*waterCorner(h,f,col+Number(u>v),row+Number(v>u),i);
+  const page=plan?.channel(i);
+  if(!page || !plan)return -Infinity;
+  const at=page.at(i%N,Math.floor(i/N));
+  if(page.levels[at]===DRY)return -Infinity;
+  const col = at % page.side, row = Math.floor(at/page.side);
+  const u = (x-page.minX)/CELL-col, v = (z-page.minZ)/CELL-row;
+  const {levels:h,flow:f} = page;
+  return (1-Math.max(u,v))*waterCorner(h,f,col,row,at) +
+    Math.min(u,v)*waterCorner(h,f,col+1,row+1,at) +
+    Math.abs(u-v)*waterCorner(h,f,col+Number(u>v),row+Number(v>u),at);
 }
 
 // Work only at rebuild. Seat shallow reaches against the displayed mesh.
@@ -148,9 +151,11 @@ function strands(marks: Mark[], plan: Landscape|undefined, paths: Map<Mark,T.Vec
         const offset = radius * scale * side;
         const x = p.x + tz*offset, z = p.z - tx*offset;
         const cell = index(x*1000,z*1000,plan?.side);
-        const h = plan?.levels[cell] ?? DRY;
+        const page=plan?.channel(cell);
+        const n=plan?.side??256, at=page?.at(cell%n,Math.floor(cell/n))??-1;
+        const h=page?.levels[at]??DRY;
         const wet = h !== DRY;
-        const still = wet && !plan!.flow[2*cell] && !plan!.flow[2*cell+1];
+        const still = wet && !page!.flow[2*at] && !page!.flow[2*at+1];
         // A coarsely sampled steep channel can jump several decimetres per
         // cell. Keep the painted arc there, settle into quieter water only.
         const level = h*.001;

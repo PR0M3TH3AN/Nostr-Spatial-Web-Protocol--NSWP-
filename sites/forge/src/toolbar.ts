@@ -12,12 +12,12 @@ import type { Forge } from "./forge.js";
 import type { Tool } from "./blockout.js";
 
 // Shortcuts to the same tools as the wrist menu. Keep the arch and the visitor's shortcuts available.
-export function toolbar(kit: WorldKit, f: Forge) {
+export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof forgeWelcome>) {
   const c = kit.controls;
   const host = document.createElement("aside");
   host.setAttribute("aria-label", "Forge workspace");
   host.hidden = true;
-  let welcome: ReturnType<typeof forgeWelcome> | undefined;
+  let welcome = phoneNotice;
   const wide = matchMedia("(min-width:941px)");
   const sheet=makeInspector(kit,f,host,wide);
   const axes = compass();
@@ -139,7 +139,8 @@ export function toolbar(kit: WorldKit, f: Forge) {
         .rail{padding-bottom:3px}
       }
       @media(max-height:685px){
-        .rail button{flex-direction:row;gap:3px;font-size:10px;min-height:29px}
+        .rail button{flex-direction:row;gap:3px;font-size:10px;min-height:clamp(24px,calc(8dvh - 22px),29px)}
+        .rail h2{margin:1px 5px 0;line-height:12px}
         .rail button svg{width:12px;height:12px}
       }
       @media(max-width:1380px){
@@ -245,7 +246,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
   function updateDisplay() {
     if (immersive === undefined && c.has("vr")) {
       immersive = !!c.view().sections.find(s => s.id === "view")?.items.some(item => item.id === "vr");
-      if (!immersive) welcome = forgeWelcome();
+      if (!immersive && !welcome) welcome = forgeWelcome();
     }
     const state = fullscreenState();
     const filled = state === "fullscreen";
@@ -256,7 +257,7 @@ export function toolbar(kit: WorldKit, f: Forge) {
     enterVR.hidden = !immersive;
   }
   const explore = button("Explore", () => c.run("fg-explore"));
-  const jump=button("Jump",()=>c.run("jump"));
+  const jump=button("Jump",()=>f.customMotion ? f.moveVertically(1) : c.run("jump"));
   jump.className="play-only";
   const bag=button("Bag",()=>c.signal("show:bag"));
   bag.className="play-only";
@@ -500,7 +501,8 @@ export function toolbar(kit: WorldKit, f: Forge) {
     const covered = !!kit.editorCovered?.() || !!document.pointerLockElement;
     const browsing = worlds.update(covered);
     const inspecting = sheet.update(covered || browsing || f.exploring);
-    const greeting = welcome?.(covered || browsing || inspecting || f.inXR || f.playing || f.transitioning || f.busyDrawing);
+    const greeting = phoneNotice ? phoneNotice(f.inXR || f.playing || !!kit.crossingActive?.()) :
+      welcome?.(covered || browsing || inspecting || f.inXR || f.playing || f.transitioning || f.busyDrawing);
     const hidden = covered || browsing || greeting || (inspecting && !wide.matches);
     const showAxes = !f.bench?.active && f.showScale && f.view.active && !f.playing && !kit.crossingActive?.() &&
       (f.inXR ? !kit.editingBlocked?.() : !hidden);

@@ -60,9 +60,14 @@ function precipitation(scene: T.Scene) {
        // The first square of the landscape atlas holds quarter-metre cells.
        // Alpha 0 and 1 mark dry land and damp banks. Read the exact cell so
        // banks never interpolate an imaginary water surface into the stream.
-       int n=textureSize(landscape,0).x;
+       int n=textureSize(landscape,0).x==256?256:1280;
        ivec2 cell=ivec2(floor(p.xz*4.))+n/2;
        if(all(greaterThanEqual(cell,ivec2(0))) && all(lessThan(cell,ivec2(n)))){
+         if(n==1280){
+           ivec2 tile=cell/128;
+           ivec2 slot=ivec2(texelFetch(landscape,ivec2(tile.x+10*tile.y,0),0).rg*255.+.5);
+           cell=slot*130+cell-tile*128+ivec2(1,2);
+         }
          float code=texelFetch(landscape,cell,0).a*255.;
          if(code>1.5)fade*=smoothstep(0.,max(.12,size.y),p.y+groundOffset-(code*.125-8.));
        }
@@ -99,6 +104,7 @@ export class Weather {
   tint = 0;
   constructor(private scene: T.Scene) {}
   update(kit: WorldKit, dt: number, w: Climate | undefined, b: Blockout, hidden: boolean, offset: number) {
+    if (b.state?.atmosphere?.space) w = undefined;
     const { x, y, z } = kit.head;
     if (w && !hidden && (this.wait -= dt) <= 0) {
       this.wait = 0.19;

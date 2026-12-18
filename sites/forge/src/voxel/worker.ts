@@ -5,7 +5,7 @@
  *
  * No world, kit or DOM dependency beyond a worker's own `postMessage`: this file can move into the kit as it is.
  */
-import { border,hillGrid,type Tile } from "./residency.js";
+import { border,hillGrid,volumeField,type Tile } from "./residency.js";
 import {distantIndices} from "./distant.js";
 import {surfaceWeights} from "./surface.js";
 import { sha256Hex } from "./canonical.js";
@@ -91,9 +91,9 @@ async function make(job: number, recipe: Recipe, key: string, field: ReturnType<
     const chunk = tile ? {cx:tile.x/tile.span,cy:tile.cy,cz:tile.z/tile.span} : parseKey(key);
     const cellMm = tile ? tile.span*1000/32 : recipe.grid.cellMm;
     // Coarse profiles use the same signed brush operations. Caves stay exact.
-    const f = cellMm===recipe.grid.cellMm ? field(chunk) : undefined;
+    const f = cellMm===recipe.grid.cellMm ? field(chunk) : tile?.volume ? volumeField(recipe,tile,tile.cy) : undefined;
     const t1 = performance.now();
-    const m = !f && tile ? hillGrid(recipe,tile) : !digest && f?.crosses ? meshChunk(f, cellMm,true) : null;
+    const m = !f && tile ? hillGrid(recipe,tile) : !digest && f?.crosses ? meshChunk(f, cellMm,true,tile?.volume ? recipe.boundsMm : undefined) : null;
 
     let mesh: MeshAnswer["mesh"] = null;
     const transfer: Transferable[] = [];

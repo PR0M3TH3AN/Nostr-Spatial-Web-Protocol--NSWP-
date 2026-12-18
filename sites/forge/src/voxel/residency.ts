@@ -10,6 +10,8 @@ export type Patch = {
   x: number; z: number; span: number;
   // Common edge sample spacing for west, east, north, south.
   edges: number[];
+  // Coarse columns containing real 3D edits still need marching cubes.
+  volume?: true;
 };
 type Rect = { x: number; z: number; span: number };
 const base = 8;
@@ -20,11 +22,32 @@ function children({x,z,span}: Rect) {
 }
 
 // Cache the expensive spatial dependency scan once per immutable revision.
-// A tunnel can run below another layer, so these contacts always use
-// the actual volume. Ordinary profile strokes and broad lakes can stream.
+// A mixed edge can only be stitched as a height profile where no
+// overhang crosses it. Index the affected 8 m segments, including one
+// coarse normal sample, so a split propagates only through that feature.
 function dependencies(r:Recipe) {
   const boxes = r.edits.map(strokeBox);
-  const pinned=boxes.filter((_,i)=>!r.edits[i].profile);
+  const volumes=boxes.filter((_,i)=>!r.edits[i].profile);
+  const pinned:typeof boxes=[];
+  const limits=new Map<number,number>();
+  const west=new Set<number>(),north=new Set<number>();
+  const lo=(axis:number,v:number)=>Math.max(r.boundsMm[axis]/8000,Math.floor((v-1001)/8000));
+  const hi=(axis:number,v:number)=>Math.min(r.boundsMm[axis+3]/8000-1,Math.floor((v+1000)/8000));
+  for(let i=0;i<boxes.length;i++){
+    const b=boxes[i],s=r.edits[i];
+    if(s.profile)continue;
+    // Protect tunnel paths and buried cuts. Surface craters can stream
+    // without a change of detail when another stroke is added elsewhere.
+    if(s.op==="dig" && (s.pointsMm.length>1 || s.pointsMm[0][1]+s.radiusMm<r.terrain.baseMm)) pinned.push(b);
+    // Keep at least a sample per radius, two for metre-scale relief.
+    const cap=s.radiusMm<500?8:s.radiusMm<2000?16:32;
+    for(let x=lo(0,b[0]);x<=hi(0,b[3]);x++)for(let z=lo(2,b[2]);z<=hi(2,b[5]);z++){
+      const key=x*128+z;
+      limits.set(key,Math.min(cap,limits.get(key)??32));
+      if(x*8000>=b[0]-1000)west.add(key);
+      if(z*8000>=b[2]-1000)north.add(key);
+    }
+  }
   const contacts = new Set<number>();
   const contactBoxes:typeof boxes=[];
   for (const {cx,cz} of [...bedChunks(r), ...foundationChunks(r)]) {
@@ -37,7 +60,7 @@ function dependencies(r:Recipe) {
   // or town use at most 1 m spacing over distant contacts. Otherwise a
   // single wide stroke could force all 6,400 voxel cubes into the worker.
   if(contacts.size<=24) pinned.push(...contactBoxes);
-  return {boxes,pinned,contacts};
+  return {boxes,pinned,contacts,volumes,limits,west,north};
 }
 const revisions=new WeakMap<Recipe,ReturnType<typeof dependencies>>();
 function index(r:Recipe) {
@@ -53,19 +76,23 @@ export function terrainPlan(r: Recipe, focus: Focus[]) {
       side>320 || side%base || x0%base || z0%base || !focus.length ||
       r.boundsMm[1]!==-8000 || r.boundsMm[4]!==24000)
     throw Error("Adaptive detail requires a square landscape up to 320 m");
-  const {pinned:boxes,contacts}=index(r);
-  function wet(x:number,z:number,span:number) {
-    if(span<=32 || contacts.size<=24)return false;
-    for(let i=x/8;i<(x+span)/8;i++)for(let j=z/8;j<(z+span)/8;j++)
-      if(contacts.has(i*128+j))return true;
-    return false;
+  const {pinned:boxes,contacts,limits,west,north}=index(r);
+  function required(x:number,z:number,span:number) {
+    let cap=Infinity;
+    for(let i=x/8;i<(x+span)/8;i++)for(let j=z/8;j<(z+span)/8;j++){
+      const key=i*128+j;
+      if(contacts.has(key) && span>32)return 32;
+      cap=Math.min(cap,limits.get(key)??Infinity);
+      if(cap<span)return cap;
+    }
+    return cap;
   }
   let leaves: Rect[] = [];
   function visit(p: Rect) {
     const {x,z,span} = p;
     if (x>=x1 || z>=z1) return;
     const distance = ranges[Math.log2(span/base)];
-    const refine = x+span>x1 || z+span>z1 || wet(x,z,span) ||
+    const refine = x+span>x1 || z+span>z1 || required(x,z,span)<span ||
       focus.some(f => Math.hypot(Math.max(x-f.x,f.x-x-span,0), Math.max(z-f.z,f.z-z-span,0)) <= distance+(f.radius??0)) ||
       boxes.some(b => b[0] <= (x+span+base)*1000 && b[3] >= (x-base)*1000 &&
                       b[2] <= (z+span+base)*1000 && b[5] >= (z-base)*1000);
@@ -88,27 +115,42 @@ export function terrainPlan(r: Recipe, focus: Focus[]) {
     for (const p of leaves) for (let i=0;i<p.span;i+=base) for (let j=0;j<p.span;j+=base)
       owner[(p.x+i-x0)/base + stride*(p.z+j-z0)/base] = p.span;
     const balanced = leaves.flatMap(p=>{
-      for (let d=0;d<p.span;d+=base)
-        if (adjacent(p,d).some(n=>n && 2*n<p.span)) return children(p);
+      for (let d=0;d<p.span;d+=base) {
+        const key=p.x/8*128+p.z/8;
+        if (adjacent(p,d).some((n,i)=>{
+          if (!n || n>=p.span) return false;
+          if (2*n<p.span) return true;
+          return i<2 ? west.has(key+d/8+i*p.span/8*128)
+                     : north.has(key+d/8*128+(i-2)*p.span/8);
+        })) return children(p);
+      }
       return [p];
     });
     if (balanced.length===leaves.length) break;
     leaves = balanced;
   }
-  return leaves.map(p=>({...p,edges:adjacent(p,0).map(n=>Math.max(p.span,n)/32)}));
+  return leaves.map((p):Patch=>{
+    const volume=p.span>base && required(p.x,p.z,p.span)<Infinity;
+    return {...p,...(volume?{volume:true}:{}),edges:adjacent(p,0).map(n=>Math.max(p.span,n)/32)};
+  });
 }
 
 // On mixed-resolution borders both meshes follow
 // one piecewise-linear profile, including extra horizontal crossings.
-// Volumetric caves retain the ordinary 25 cm mesher.
+// Preserve all vertical crossings on the matching volumetric edges.
 export function border(r:Recipe,p:Patch,m:ChunkMesh) {
   const sampleHeight=profileHeight(r,p.x,p.z,p.span);
   const h = (x:number,z:number)=>sampleHeight(Math.round(x*1000),Math.round(z*1000))/1000;
   const {positions:a,normals:n} = m;
+  const volumes=p.volume ? index(r).volumes.filter(b=>
+    b[0]<=(p.x+p.span+1)*1000 && b[3]>=(p.x-1)*1000 &&
+    b[2]<=(p.z+p.span+1)*1000 && b[5]>=(p.z-1)*1000) : undefined;
   for (let i=0;i<a.length;i+=3) {
     const x=a[i],z=a[i+2];
     const edge = x===p.x ? 0 : x===p.x+p.span ? 1 : z===p.z ? 2 : z===p.z+p.span ? 3 : -1;
     if (edge<0 || p.edges[edge]===.25) continue;
+    if(volumes?.some(b=>b[0]<=(x+1)*1000 && b[3]>=(x-1)*1000 &&
+                        b[2]<=(z+1)*1000 && b[5]>=(z-1)*1000))continue;
     const step=p.edges[edge], u=edge<2?z:x, start=Math.floor(u/step)*step;
     const t=(u-start)/step;
     const sample = (dx:number,dz:number) => {
@@ -158,15 +200,21 @@ export function hillGrid(r:Recipe,p:Patch):ChunkMesh {
   return m;
 }
 
+// Sample the original edit stack at a coarser stride. Keep the recipe
+// itself (and its cached water and foundation data) at authoring precision.
+export function volumeField(r:Recipe,p:Patch,cy:number) {
+  return chunkField(r,{cx:p.x/p.span,cy,cz:p.z/p.span},undefined,undefined,0,true,p.span*1000/32);
+}
+
 export function generatePatch(r:Recipe,p:Patch) {
   const cellMm = p.span*1000/32;
-  if(p.span>base)return [hillGrid(r,p)];
+  if(p.span>base && !p.volume)return [hillGrid(r,p)];
   const out: ChunkMesh[]=[];
   const lo = Math.floor(r.boundsMm[1]/1000/p.span), hi = Math.ceil(r.boundsMm[4]/1000/p.span);
   for (let cy=lo;cy<hi;cy++) {
-    const field=chunkField(r,{cx:p.x/p.span,cy,cz:p.z/p.span});
+    const field=volumeField(r,p,cy);
     if (!field.crosses) continue;
-    const mesh=meshChunk(field,cellMm);
+    const mesh=meshChunk(field,cellMm,false,r.boundsMm);
     if (!mesh.indices.length) continue;
     mesh.key=p.span+"/"+mesh.key;
     if (p.edges.some(e=>e>.25)) border(r,p,mesh);
@@ -183,26 +231,29 @@ export function tilePlan(r:Recipe, focus:Focus[]) {
   const tiles=new Map<string,Tile>();
   const {boxes,contacts}=index(r);
   // A flat base exactly at a chunk edge is emitted by the lower layer.
-  const layer=(h:number)=>Math.min(2,Math.max(-1,Math.floor((h-1)/8000)));
   const reach=Math.ceil(r.terrain.heightMm*5/8);
   for (const p of terrainPlan(r,focus)) {
     const exact=p.span===8 && p.edges.every(e=>e===.25);
     let min=0,max=0;
-    if(p.span===base) {
+    if(p.span===base || p.volume) {
+      const span=p.span*1000, halo=span/32;
+      const top=Math.ceil(r.boundsMm[4]/span)-1;
+      const layer=(h:number)=>Math.min(top,Math.max(-1,Math.floor((h-1)/span)));
       min=layer(r.terrain.baseMm-reach);
       max=layer(r.terrain.baseMm+reach);
-      if (contacts.has(p.x/8*128+p.z/8)) {
-        min=-1; max=2;
-      } else for (const b of boxes) {
-        if (b[0]>(p.x+8)*1000+250 || b[3]<p.x*1000-250 ||
-            b[2]>(p.z+8)*1000+250 || b[5]<p.z*1000-250) continue;
-        min=Math.min(min,Math.max(-1,Math.floor((b[1]-251)/8000)));
-        max=Math.max(max,Math.min(2,Math.floor((b[4]+250)/8000)));
+      for(let x=p.x/8;x<(p.x+p.span)/8;x++)for(let z=p.z/8;z<(p.z+p.span)/8;z++){
+        if (contacts.has(x*128+z)) { min=-1; max=top; }
+      }
+      for (const b of boxes) {
+        if (b[0]>(p.x+p.span)*1000+halo || b[3]<p.x*1000-halo ||
+            b[2]>(p.z+p.span)*1000+halo || b[5]<p.z*1000-halo) continue;
+        min=Math.min(min,layer(b[1]-halo));
+        max=Math.max(max,layer(b[4]+halo+1));
       }
     }
     for(let cy=min;cy<=max;cy++){
       const name=[p.x/p.span,cy,p.z/p.span].join();
-      const key=exact?name:name+"/"+p.span+"/"+p.edges.join();
+      const key=exact?name:name+"/"+p.span+"/"+p.edges.join()+(p.volume?"/v":"");
       tiles.set(key,{...p,cy});
     }
   }

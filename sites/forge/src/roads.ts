@@ -62,10 +62,9 @@ export class Roads {
     pixels.fill(0);
     // Segment joins take the nearest centreline within this stroke. Keep
     // arc length continuous through the joins so dash spacing is stable.
-    const dist = new Float32Array(size),
-      along = new Float32Array(size),
-      touched = new Uint32Array(size);
-    dist.fill(Infinity);
+    // Scratch space scales with the largest road footprint. Keep the
+    // final GPU lane atlas and world-space dash coordinates unchanged.
+    let dist=new Float32Array(0),along=new Float32Array(0),touched=new Uint32Array(0);
     for (const stroke of strokes) {
       const { radius, road } = stroke;
       const points = fair(stroke.points);
@@ -84,6 +83,17 @@ export class Roads {
       // Erase fully inside the radius, then soften the exposed cut outside.
       const cut = road ? 0 : Math.min(375, radius * 0.3);
       const extent = width + step + cut;
+      let left=roadSide,top=roadSide,right=0,bottom=0;
+      for(const [x,z] of points){
+        left=Math.min(left,cell(x-extent));right=Math.max(right,cell(x+extent));
+        top=Math.min(top,cell(z-extent));bottom=Math.max(bottom,cell(z+extent));
+      }
+      const stride=right-left+1,needed=stride*(bottom-top+1);
+      if(needed>dist.length){
+        dist=new Float32Array(needed).fill(Infinity);
+        along=new Float32Array(needed);
+        touched=new Uint32Array(needed);
+      }
       for (let i = points.length === 1 ? 0 : 1; i < points.length; i++) {
         const [x, z] = points[Math.max(0, i - 1)],
           [u, v] = points[i],
@@ -98,7 +108,7 @@ export class Roads {
             const a = (k + 0.5) * step - this.half - x,
               t = len ? Math.max(0, Math.min(1, (a * dx + b * dz) / (len * len))) : 0;
             const d = (a - t * dx) ** 2 + (b - t * dz) ** 2,
-              idx = j * roadSide + k;
+              idx = (j-top)*stride+k-left;
             if (d >= extent ** 2 || d >= dist[idx]) continue;
             if (dist[idx] === Infinity) touched[count++] = idx;
             dist[idx] = d;
@@ -110,7 +120,7 @@ export class Roads {
       for (let i = 0; i < count; i++) {
         const idx = touched[i],
           d = Math.sqrt(dist[idx]),
-          q = idx * 4;
+          q = ((top+Math.floor(idx/stride))*roadSide+left+idx%stride)*4;
         dist[idx] = Infinity;
         const inset = width + step * 0.5 - d;
         const previous = pixels[q + 1];

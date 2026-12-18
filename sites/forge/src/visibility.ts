@@ -14,7 +14,15 @@ export class ViewInstances extends T.InstancedMesh {
   private boundCount = -1;
   private boundVersion = -1;
   private readonly source = new T.Sphere();
-  constructor(g: T.BufferGeometry, material: T.Material | T.Material[], capacity: number) {
+  // Distant trees share one GPU batch per design. Clip whole groves
+  // before testing individual wind-expanded crowns, without a draw per cell.
+  private readonly cells: T.Sphere[] = [];
+  private readonly cellIds = new Map<number,number>();
+  private slots = new Uint32Array(0);
+  private visibleCells = new Uint8Array(0);
+  private cellCount = 0;
+  constructor(g: T.BufferGeometry, material: T.Material | T.Material[], capacity: number,
+              private readonly canopy=false) {
     super(g, material, capacity);
     const flex = g.getAttribute("forgeFlex");
     let margin = 0;
@@ -36,6 +44,13 @@ export class ViewInstances extends T.InstancedMesh {
     const batch = (this.boundingSphere ??= new T.Sphere()).makeEmpty();
     if (this.bounds.length < this.count * 4)
       this.bounds = new Float64Array(4 * 2 ** Math.ceil(Math.log2(this.count)));
+    const cluster=this.canopy && this.count>=128;
+    this.cellIds.clear();
+    this.cellCount=0;
+    if(cluster && this.slots.length<this.count) {
+      this.slots=new Uint32Array(this.bounds.length/4);
+      this.visibleCells=new Uint8Array(this.slots.length);
+    }
     for (let i = 0; i < this.count; i++) {
       this.getMatrixAt(i, this.local);
       this.sphere.copy(this.source);
@@ -44,12 +59,25 @@ export class ViewInstances extends T.InstancedMesh {
       this.sphere.center.toArray(this.bounds, 4 * i);
       this.bounds[4 * i + 3] = this.sphere.radius;
       batch.union(this.sphere);
+      if(cluster) {
+        const {x,z}=this.sphere.center;
+        const key=Math.floor(x/16)+Math.floor(z/16)*1024;
+        let id=this.cellIds.get(key);
+        if(id===undefined) {
+          id=this.cellCount++;
+          this.cellIds.set(key,id);
+          (this.cells[id]??=new T.Sphere()).makeEmpty();
+        }
+        this.slots[i]=id;
+        this.cells[id].union(this.sphere);
+      }
     }
     this.boundCount = this.count;
     this.boundVersion = this.instanceMatrix.version;
   }
 
   private inView(i:number, scale:number, view:T.Frustum | T.FrustumArray) {
+    if(this.cellCount && !this.visibleCells[this.slots[i]])return false;
     this.sphere.center.fromArray(this.bounds, i * 4).applyMatrix4(this.matrixWorld);
     this.sphere.radius = this.bounds[i * 4 + 3] * scale;
     return view.intersectsSphere(this.sphere);
@@ -69,6 +97,10 @@ export class ViewInstances extends T.InstancedMesh {
     if (!view.intersectsObject(this)) return this.selected = 0;
     if (this.count < 2) return this.count;
     const scale = this.matrixWorld.getMaxScaleOnAxis();
+    // A single transformed sphere encloses all members even for a tilted
+    // or scaled tabletop. Keep a cell visible if either eye can see it.
+    for(let i=0;i<this.cellCount;i++)
+      this.visibleCells[i]=Number(view.intersectsSphere(this.sphere.copy(this.cells[i]).applyMatrix4(this.matrixWorld)));
     const fade = g.getAttribute("forgeFade") as T.InstancedBufferAttribute | undefined;
     let end = this.count, first = end;
     for (let i=0; i<end;) {
@@ -81,6 +113,11 @@ export class ViewInstances extends T.InstancedMesh {
         const value = this.bounds[4 * i + j];
         this.bounds[4 * i + j] = this.bounds[4 * end + j];
         this.bounds[4 * end + j] = value;
+      }
+      if(this.cellCount){
+        const cell=this.slots[i];
+        this.slots[i]=this.slots[end];
+        this.slots[end]=cell;
       }
       swap(this.instanceMatrix, i, end);
       if (this.instanceColor) swap(this.instanceColor, i, end);

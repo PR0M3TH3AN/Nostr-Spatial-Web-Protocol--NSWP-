@@ -107,3 +107,40 @@ it("skips fully hazed terrain only beyond both eyes and restores after rendering
   views.end(g);
   expect(m.visible).toBe(false);
 });
+
+it("prunes distant canopy cells and preserves exhaustive stereo visibility after swaps and edits",()=>{
+  const count=4096, geo=new T.BoxGeometry(1,3,1);
+  geo.setAttribute("forgeFlex",new T.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(.5),1));
+  const material=new T.MeshBasicMaterial();
+  const canopy=new ViewInstances(geo,material,count,true),reference=new ViewInstances(geo,material,count);
+  for (const m of [canopy,reference]) {
+    for(let i=0;i<count;i++) {
+      m.setMatrixAt(i,new T.Matrix4().makeTranslation((i%64-32)*4,0,(Math.floor(i/64)-32)*4));
+      m.setColorAt(i,new T.Color(i,0,0));
+    }
+    m.rotation.y=.15;
+    m.scale.set(.8,1,.9);
+    m.updateMatrixWorld();
+  }
+  for(const yaw of [0,1,2,3,4,5]){
+    if(yaw===3)for(const m of [canopy,reference]){
+      m.setMatrixAt(0,new T.Matrix4().makeTranslation(0,0,6));
+      m.instanceMatrix.needsUpdate=true;
+    }
+    const cameras=[eye(-.032),eye(.032)];
+    for(const c of cameras){c.rotation.y=yaw;c.updateMatrixWorld();}
+    const view=new T.FrustumArray().setFromArrayCamera(new T.ArrayCamera(cameras));
+    const intersects=view.intersectsSphere.bind(view);
+    let tests=0;
+    view.intersectsSphere=s=>{tests++;return intersects(s);};
+    const n=canopy.select(view);
+    expect(tests).toBeLessThan(count/2);
+    expect(n).toBeGreaterThan(0);
+    expect(n).toBe(reference.select(view));
+    expect(canopy.instanceColor!.array).toEqual(reference.instanceColor!.array);
+    canopy.onBeforeRender();
+    expect(canopy.count).toBe(n);
+    canopy.onAfterRender();
+    expect(canopy.count).toBe(count);
+  }
+});

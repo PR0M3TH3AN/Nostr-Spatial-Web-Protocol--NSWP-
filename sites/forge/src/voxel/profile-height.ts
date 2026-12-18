@@ -46,8 +46,7 @@ export function profileHeight(r: Recipe, x: number, z: number, span: number) {
       if (pads.length) f=gradeAt(pads,f,u,y,v);
       return cutBed(f,y,cut,floor);
     };
-    // Volumes and caves are pinned at the original resolution with a
-    // one-patch halo. Interpolate the same vertical edge as marching cubes.
+    // Only profile-only edges reach this path. Match the original vertical grid.
     let lo = r.boundsMm[1], hi = r.boundsMm[4];
     while (hi-lo>250) {
       const mid=(hi+lo)/2;

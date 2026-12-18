@@ -1,3 +1,5 @@
+import { room as channels, type RoomSession } from "nswp-sdk";
+import { valueJson, valueWord, VALUE_EVERY_MS } from "../../../packages/sdk/src/room-values.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { applyEdit, compatible, undoStroke, type Edit, type RecordOfEdit } from "./collaboration.js";
@@ -14,9 +16,17 @@ type Ask = { host: string; session: string; token: string; start: string; seen: 
 type Proposal = { session: string; token: string; base: number; root: string; request: number; edit: Edit };
 type Seat = { key: string; token: string; from: number; ack: number; rejected: number };
 type Board = { session: string; start: string; head: string; revision: number; seats: Seat[] };
-type Room = NonNullable<ReturnType<WorldKit["jukeboxChannel"]>>;
+type Invitation = { session: string; host: string };
+export function editInvite(text: string, origin: string): Invitation | undefined {
+  // Fragments stay off the server. A link is never consent to start WebRTC.
+  if (text.length > 512) return;
+  const prefix = origin + "/#forge-invite=";
+  if (!text.startsWith(prefix)) return;
+  const parts = text.slice(prefix.length).split(".");
+  if (parts.length === 2 && epoch(parts[0]) && hex(parts[1])) return { session: parts[0], host: parts[1] };
+}
 type Live = {
-  room: Room;
+  room: RoomSession;
   host: string;
   session: string;
   start: string;
@@ -57,58 +67,54 @@ const offerKey = (i: number) => "forge:op-" + i;
 // accepted log and repeats the first missing record for each participant until acknowledged.
 export class Coop {
   private live?: Live;
-  private boards = new Map<string, Board>();
+  private board?: Board;
+  private receivers = new Map<string, (who:string, value:unknown) => void>();
+  private sent = new Map<string, number>();
+  private connecting = false;
   private asks = new Map<string, Ask>();
   private queue = new Map<string, Proposal>();
   private inbox = new Map<string, RecordOfEdit>();
   private working = false;
   private pulse = 0;
   private status = "Open the same revision and enter Overview.";
-  private room: Room | null = null;
+
   constructor(
     private readonly kit: WorldKit,
     private readonly f: Forge,
   ) {
     const c = kit.controls;
-    this.room = kit.jukeboxChannel();
-    kit.heard(offer, (who, value) => {
+    const hear = (key:string, fn:(who:string, value:unknown)=>void) => this.receivers.set(key,fn);
+    hear(offer, (who, value) => {
       const b = value as Board;
-      if (!validBoard(b)) {
-        if (this.boards.delete(who)) c.add();
-        if (this.live?.host === who) this.stop("Host left. Kept your last verified revision.");
+      const s = this.live;
+      if (!s || who !== s.host || this.hosting || !validBoard(b) || b.session !== s.session) return;
+      if (s.start && s.start !== b.start) return this.stop("The host started a new session.");
+      this.board = b;
+      s.start = b.start;
+      s.last = Date.now();
+      const seat = b.seats.find((p) => p.key === s.room.self.pubkey && p.token === s.token);
+      if (!seat) {
+        if (s.joined) this.stop("Editing access ended. Kept your copy.");
         return;
       }
-      const s = this.live;
-      const fresh = !this.boards.has(who);
-      this.boards.set(who, b);
-      if (s && who === s.host) {
-        if (s.session !== b.session || s.start !== b.start) return this.stop("The host started a new session.");
-        s.last = Date.now();
-        const seat = b.seats.find((p) => p.key === s.room.me() && p.token === s.token);
-        if (!seat) {
-          if (s.joined) this.stop("Editing access ended. Kept your copy.");
-          return;
-        }
-        if (!s.joined) {
-          s.offset = seat.from;
-          s.joined = true;
-          this.show("Joined · Changes are visible to this room.");
-          this.send();
-        }
-        if (s.pending && seat.rejected === s.pending.request) {
-          s.pending = undefined;
-          this.kit.say(proposal, null);
-          this.show("Edit refused or overlapped another edit. Try again.");
-        }
-        if (current(s) === b.revision && b.head !== f.root && !this.working)
-          return this.stop("Revision mismatch. Reopen the host’s save.");
-        void this.drain();
-      } else if (!s && fresh) c.add();
+      if (!s.joined) {
+        s.offset = seat.from;
+        s.joined = true;
+        this.show("Joined · Only approved builders receive edits.");
+        this.send();
+      }
+      if (s.pending && seat.rejected === s.pending.request) {
+        s.pending = undefined;
+        this.show("Edit refused or overlapped another edit. Try again.");
+      }
+      if (current(s) === b.revision && b.head !== f.root && !this.working)
+        return this.stop("Revision mismatch. Reopen the host’s save.");
+      void this.drain();
     });
-    kit.heard(request, (who, value) => {
+    hear(request, (who, value) => {
       const s = this.live,
         a = value as Ask;
-      if (!s || !this.hosting || s.room !== this.kit.jukeboxChannel()) return;
+      if (!s || !this.hosting || !this.member(who)) return;
       const p = s.seats.find((p) => p.key === who);
       if (!a || a.host !== s.host || a.session !== s.session || !epoch(a.token) || !hex(a.start) || !count(a.seen)) {
         this.asks.delete(who);
@@ -127,7 +133,7 @@ export class Coop {
         this.show("Co-op request · " + this.name(who));
       }
     });
-    kit.heard(proposal, (who, value) => {
+    hear(proposal, (who, value) => {
       const s = this.live,
         p = value as Proposal;
       const seat = s?.seats.find((x) => x.key === who);
@@ -150,7 +156,7 @@ export class Coop {
       void this.drain();
     });
     for (let i = 0; i < 3; i++)
-      kit.heard(offerKey(i), (who, v) => {
+      hear(offerKey(i), (who, v) => {
         const s = this.live,
           frame = v as { session: string; token: string; op: RecordOfEdit };
         if (
@@ -172,23 +178,48 @@ export class Coop {
     const section = "forge";
     const addTeam=(...rows:Parameters<typeof c.add>)=>c.add(...f.wrist.rows(...rows.map(row=>({...row,hidden:()=>f.panel!=="team"||!!row.hidden?.()}))));
     addTeam(
-      {id:"team-physics",section,label:"Share physics & goals in Explore",hidden:()=>this.active,on:()=>f.mechanics.share,act:()=>{f.mechanics.share=!f.mechanics.share;c.add()}},
+
       {id:"team-status",section,kind:"line",label:()=>this.status,act(){}},
       {
         id: "team-info",
         section,
         kind: "line",
-        label: () => (this.active ? this.summary : "Room sees edits · Save and publish separately"),
+        label: () => (this.active ? this.summary : "Invite only · Peers can see your IP address"),
         act() {},
       },
       { id: "team-view", section, label: "Enter Overview", hidden: () => f.view.active, act: () => f.toggleView(true) },
       {
         id: "team-host",
         section,
-        label: "Host shared editing",
+        label: "Host invite-only editing",
         icon: "room",
-        hidden: () => this.active || !f.view.active,
+        hidden: () => this.active || this.connecting || !f.view.active,
         act: () => this.start(),
+      },
+      {
+        id: "team-copy", section, label:"Copy invite link",
+        hidden:()=>!this.hosting,
+        act:async()=>{
+          if(!this.hosting) return;
+          const s=this.live!;
+          const link=location.origin+"/#forge-invite="+s.session+"."+s.host;
+          try {
+            await navigator.clipboard.writeText(link);
+            if (s===this.live) this.show("Invite copied. Approve each builder here.");
+          } catch {
+            if (s===this.live) this.show("Copy this invite · "+link);
+          }
+        },
+      },
+      {
+        id: "team-connect", section, kind:"field", label:"Paste an invite link to request access",
+        hidden:()=>this.active || this.connecting || !f.view.active,
+        act:(text)=>this.join(text?.trim() ?? ""),
+      },
+      {
+        id: "team-accept", section, label:"Request access with this invite",
+        hidden:()=>this.active || this.connecting || !f.view.active || !editInvite(location.href,location.origin),
+        act:()=>this.join(location.href),
       },
       {
         id: "team-leave",
@@ -199,20 +230,9 @@ export class Coop {
       },
     );
     for (let i = 0; i < 3; i++) {
-      const offered = () => this.offers()[i],
-        waiting = () => this.waiting()[i],
+      const waiting = () => this.waiting()[i],
         peer = () => this.live?.seats[i];
       addTeam(
-        {
-          id: "team-join-" + i,
-          section,
-          label: () => "Ask to join " + this.name(offered()),
-          hidden: () => this.active || !f.view.active || !offered(),
-          act: () => {
-            const h = offered();
-            if (h) this.start(h);
-          },
-        },
         {
           id: "team-allow-" + i,
           section,
@@ -233,12 +253,14 @@ export class Coop {
       );
     }
     setInterval(() => this.tick(), 1500);
+    addEventListener("pagehide", () => this.stop("Co-op ended."));
+
   }
   get active() {
     return !!this.live;
   }
   get hosting() {
-    return !!this.live && this.live.host === this.live.room.me();
+    return !!this.live && this.live.host === this.live.room.self.pubkey;
   }
   get summary() {
     const s = this.live;
@@ -253,31 +275,27 @@ export class Coop {
   get blocked() {
     const s = this.live;
     return (
-      !!s && (!s.joined || !!s.pending || this.working || (!this.hosting && this.boards.get(s.host)?.revision !== current(s)))
+      !!s && (!s.joined || !!s.pending || this.working || (!this.hosting && this.board?.revision !== current(s)))
     );
   }
   get removable() {
     const s = this.live;
-    return s && !this.blocked ? undoStroke(s.records, s.room.me()) : undefined;
+    return s && !this.blocked ? undoStroke(s.records, s.room.self.pubkey) : undefined;
   }
   private name(key?: string) {
     return key
-      ? (this.room
-          ?.members()
+      ? (this.live?.room.members
           .find((m) => m.pubkey === key)
           ?.name.slice(0, 20) ?? "Visitor") +
           " · " +
           key.slice(0, 6)
       : "";
   }
-  private offers() {
-    return [...this.boards.keys()].filter((k) => this.member(k)).slice(0, 3);
-  }
   private waiting() {
     return [...this.asks.keys()].filter((k) => this.member(k)).slice(0, 3);
   }
   private member(key: string) {
-    return this.room?.members().some((m) => m.pubkey === key);
+    return this.live?.room.members.some((m) => m.pubkey === key);
   }
   private show(text: string) {
     this.status = text;
@@ -288,31 +306,57 @@ export class Coop {
     this.f.note();
     this.kit.controls.add();
   }
-  private start(host?: string) {
-    const room = this.kit.jukeboxChannel(),
-      root = this.f.root;
-    if (!room || room !== this.room) return this.show("Join a BitPortal room first.");
-    if (this.live || this.f.stream || !root || !this.f.ready || !this.f.view.active)
+  private join(text:string) {
+    const invitation = editInvite(text, location.origin);
+    if (!invitation) return this.show("Paste a valid Forge invite link.");
+    return this.start(invitation);
+  }
+  private async start(invite?: Invitation) {
+    const root = this.f.root;
+    if (this.live || this.connecting || this.f.stream || !root || !this.f.ready || !this.f.view.active)
       return this.show("Enter Overview and finish your current edit.");
-    const b = host ? this.boards.get(host) : undefined;
-    if (host && (!b || !this.member(host) || ![b.start, b.head].includes(root)))
-      return this.show("Open the host’s starting or current revision first.");
+    const session = invite?.session ?? nonce();
+    this.connecting = true;
+    this.show("Connecting…");
+    let room: RoomSession;
+    try {
+      // Ephemeral key and isolated signalling topic. No BitPortal presence,
+      // traveller identity, pose, held items, microphone or public room values.
+      room = await channels.join({name:"forge-"+session, world:location.origin+"/", maxMembers:4});
+    } catch {
+      this.connecting = false;
+      return this.show("Could not connect. Check WebRTC access and try again.");
+    }
+    this.connecting = false;
+    if (this.f.root !== root || !this.f.ready || !this.f.view.active || this.f.stream || document.hidden) {
+      room.leave();
+      return this.show("Return to Overview and retry.");
+    }
+    room.on("value", (member,key,value)=>{
+      if(this.live?.room===room) this.receivers.get(key)?.(member.pubkey,value);
+    });
+    room.on("leave", ({pubkey})=>{
+      const s=this.live;
+      if(s?.room!==room) return;
+      if (pubkey===s.host) this.stop("Host left. Kept your last verified revision.");
+      else if(this.hosting && (this.asks.has(pubkey)||s.seats.some(p=>p.key===pubkey))) this.drop(pubkey);
+    });
     this.live = {
       room,
-      host: host ?? room.me(),
-      session: b?.session ?? nonce(),
-      start: b?.start ?? root,
+      host: invite?.host ?? room.self.pubkey,
+      session,
+      start: invite ? "" : root,
       records: [],
       seats: [],
       token: nonce(),
       entry: root,
       offset: 0,
       last: Date.now(),
-      joined: !host,
+      joined: !invite,
       sent: 0,
     };
     this.f.setMode("off");
-    this.show(host ? "Request sent. Edits will be visible to the room." : "Hosting · Approve editors in Co-op.");
+    this.show(invite ? "Waiting for host approval." : "Copy an invite and approve each builder here.");
     this.send();
   }
   private allow(who: string) {
@@ -332,16 +376,17 @@ export class Coop {
     s.seats = s.seats.filter((p) => p.key !== key);
     this.queue.delete(key);
     this.asks.delete(key);
+    s.room.block(key);
     this.send();
     this.refresh();
   }
   private stop(message: string) {
     const s = this.live;
     if (!s) return;
-    if (this.kit.jukeboxChannel() === s.room) {
-      for (const name of this.hosting ? [offer, ...[0, 1, 2].map(offerKey)] : [proposal, request]) this.kit.say(name, null);
-    }
     this.live = undefined;
+    this.board = undefined;
+    this.sent.clear();
+    s.room.leave();
     this.queue.clear();
     this.asks.clear();
     this.inbox.clear();
@@ -350,16 +395,24 @@ export class Coop {
   }
   private send() {
     const s = this.live;
-    if (!s || this.kit.jukeboxChannel() !== s.room) return;
-    const say = (name: string, data: object) => this.kit.say(name, { ...data, pulse: ++this.pulse }, { roomOnly: true });
-    if (this.hosting) {
-      say(offer, { session: s.session, start: s.start, head: this.f.root, revision: current(s), seats: s.seats });
-      for (let i = 0; i < 3; i++) {
-        const seat = s.seats[i],
-          op = seat && s.records[seat.ack];
-        if (op) say(offerKey(i), { session: s.session, token: seat.token, op });
-        else this.kit.say(offerKey(i), null);
+    if (!s) return;
+    // Direct only, including acknowledgements. Pending and revoked peers
+    // must never receive a board, another seat's token or an edit.
+    const say = (name:string, data:object, to:string) => {
+      const key = name + to, now = Date.now();
+      if (now - (this.sent.get(key) ?? 0) < VALUE_EVERY_MS) return;
+      const json=valueJson(data);
+      if (json && this.member(to)) {
+        this.sent.set(key, now);
+        s.room.tellValue(valueWord(++this.pulse,name,json),to);
       }
+    };
+    if (this.hosting) {
+      s.seats.forEach((seat, i) => {
+        say(offer, { session: s.session, start: s.start, head: this.f.root, revision: current(s), seats:[seat] },seat.key);
+        const op = s.records[seat.ack];
+        if (op) say(offerKey(i), { session: s.session, token: seat.token, op },seat.key);
+      });
     } else {
       say(request, {
         host: s.host,
@@ -367,21 +420,17 @@ export class Coop {
         token: s.token,
         start: s.entry,
         seen: current(s),
-      });
-      if (s.pending) say(proposal, s.pending);
+      }, s.host);
+      if (s.pending) say(proposal, s.pending, s.host);
     }
   }
   private tick() {
-    const r = this.kit.jukeboxChannel();
-    if (r !== this.room) {
-      this.stop("Room changed. Kept your own copy.");
-      this.room = r;
-      this.boards.clear();
-      this.refresh();
-    }
     const s = this.live;
     if (!s) return;
-    if (!this.hosting && (!this.member(s.host) || Date.now() - s.last > 18000))
+    // The SDK expires channels after eight seconds without a pose packet.
+    // Send a constant heartbeat, never the user's actual head or hands.
+    s.room.sendPose({ head: {position:[0,0,0], quaternion:[0,0,0,1]} });
+    if (!this.hosting && ((s.joined && !this.member(s.host)) || Date.now() - s.last > (s.joined ? 18000 : 120000)))
       return this.stop("Host unavailable. Kept your verified copy.");
     if (this.hosting) for (const p of [...s.seats]) if (!this.member(p.key)) this.drop(p.key);
     this.send();
@@ -404,7 +453,7 @@ export class Coop {
   }
   private async drain() {
     const s = this.live;
-    if (!s || this.working || !s.joined || !this.f.ready || this.kit.jukeboxChannel() !== s.room) return;
+    if (!s || this.working || !s.joined || !this.f.ready) return;
     const host = this.hosting;
     const first = this.queue.entries().next().value;
     const received = this.inbox.get(s.host);
@@ -415,7 +464,6 @@ export class Coop {
     const seat = s.seats.find((x) => x.key === who);
     const valid = () =>
       s === this.live &&
-      s.room === this.kit.jukeboxChannel() &&
       (!host || who === s.host || (!!seat && s.seats.includes(seat) && this.member(who) === true));
     try {
       if (host) {
@@ -448,11 +496,10 @@ export class Coop {
       if (!(await this.f.accept(result, valid))) throw Error("Could not apply this edit.");
       if (!valid()) return;
       s.records.push(accepted);
-      if (who === s.room.me() && s.pending?.request === accepted.request) {
+      if (who === s.room.self.pubkey && s.pending?.request === accepted.request) {
         s.pending = undefined;
-        if (!host) this.kit.say(proposal, null);
       }
-      this.status = "Revision " + current(s) + " · " + (who === s.room.me() ? "You" : this.name(who));
+      this.status = "Revision " + current(s) + " · " + (who === s.room.self.pubkey ? "You" : this.name(who));
     } catch (e) {
       if (!valid()) return;
       if (!host) return this.stop("Update rejected. Reopen the host’s save.");

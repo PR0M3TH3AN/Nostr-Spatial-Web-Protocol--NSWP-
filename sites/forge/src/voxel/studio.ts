@@ -1,3 +1,4 @@
+import {readMotion, type Motion} from "../motion.js";
 import {growth,specimenLimit,type Growth} from "../growth.js";
 import {roadSettings,type Road} from "../road-data.js";
 import {readAssets,fitBodies,type Asset} from "../studio-assets.js";
@@ -175,6 +176,7 @@ export interface Studio {
   decals?:Decal[];
   zones?:Zone[];
   visitors?: Policy;
+  motion?: Motion;
   inputs?: Inputs;
   rules?: PlayRule[];
   game?: GameLayout;
@@ -309,6 +311,7 @@ export function layout(input: unknown,half=32000): Studio {
     ...(s.game !== undefined ? {game:decodeGameLayout(s.game)} : {}),
     ...(s.ranger !== undefined ? {ranger:readRanger(s.ranger)} : {}),
     ...(s.dive !== undefined ? {dive:n(s.dive,1,16)} : {}),
+    ...(s.motion !== undefined ? {motion:readMotion(s.motion)} : {}),
     ...(s.visitors !== undefined ? { visitors: visitorPolicy(s.visitors) } : {}),
     ...(s.wind!==undefined ? {wind:windSettings(s.wind)} : {}),
     ...(s.sounds!==undefined ? {sounds:windSounds(s.sounds)} : {}),

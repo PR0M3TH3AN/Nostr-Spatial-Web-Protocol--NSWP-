@@ -30,6 +30,7 @@ const fields = [
   "paint",
   "sky",
   "atmosphere",
+  "motion",
   "climate",
   "fill",
   "sun",
@@ -87,6 +88,13 @@ export function difference(before: Studio, after: Studio): Edit {
     const a = before[field],
       b = after[field];
     if (equal(a, b)) continue;
+    // The host already verified this map with the base root. Keep ordinary
+    // sky edits well inside the real-time co-op envelope.
+    if (field === "atmosphere" && after.atmosphere?.globe) {
+      if (before.atmosphere?.globe !== after.atmosphere.globe) throw Error("End co-op before importing a planet map.");
+      patch.push([field, { ...after.atmosphere, globe: true }]);
+      continue;
+    }
     if (Array.isArray(a) || Array.isArray(b)) {
       const x = a ?? [],
         y = b ?? [];
@@ -162,8 +170,14 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
         else Object.assign(next, { [field]: list });
       } else {
         if (p.length !== 2) throw Error("Invalid setting.");
+        if (field === "atmosphere" && p[1] && typeof p[1] === "object" && "globe" in p[1] && p[1].globe === true) {
+          if (!next.atmosphere?.globe) throw Error("Missing planet map.");
+          Object.assign(next, { atmosphere: { ...p[1], globe: next.atmosphere.globe } });
+          continue;
+        }
         if (
-          (field === "climate" ||
+          (field === "motion" ||
+            field === "climate" ||
             field === "atmosphere" ||
             field === "paint" ||
             field === "sea" ||

@@ -21,8 +21,9 @@ export const clockStops = [
   [0, "#253457"], [.21, "#926485"], [.26, "#ffaf70"], [.37, "#78bbec"],
   [.63, "#78bbec"], [.74, "#ffaf70"], [.79, "#926485"], [1, "#253457"],
 ] as const;
-export const skyGroups = ["Sun & time", "Weather & fog", "Clouds", "Wind", "Sky mode"];
+export const skyGroups = ["Sun & time", "Stars & planets", "Weather & fog", "Clouds", "Wind", "Sky mode"];
 export function skyGroup(id: string) {
+  if (id.startsWith("fg-day-orbit-")) return "Stars & planets";
   if (/^fg-day-(weather-|front-info|amount|fog|sound|signal)/.test(id)) return "Weather & fog";
   if (/^fg-day-(clouds|scale|stretch|pattern|speed|haze)$/.test(id)) return "Clouds";
   if (id.startsWith("fg-day-wind-")) return "Wind";

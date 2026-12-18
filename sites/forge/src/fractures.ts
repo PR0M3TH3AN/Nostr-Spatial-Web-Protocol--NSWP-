@@ -123,7 +123,7 @@ export class Fractures {
           const k = (p.body.mass() * wet) / 60,
             vel = p.body.linvel();
           p.body.applyImpulse(
-            { x: -2 * k * vel.x, y: k * (9.81 * (s.buoyancy ?? 165) * 0.01 - 5 * vel.y), z: -2 * k * vel.z },
+            { x: -2 * k * vel.x, y: k * (-this.world.gravity.y * (s.buoyancy ?? 165) * 0.01 - 5 * vel.y), z: -2 * k * vel.z },
             true,
           );
         }

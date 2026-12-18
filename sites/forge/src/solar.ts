@@ -25,12 +25,23 @@ export function daylight(minutes: number, azimuth: number) {
 export function resolveSky(s: Studio, weather?: Climate) {
   const d = s.atmosphere!;
   const { sun, horizon, zenith, lit, warm } = daylight(d.minutes, s.azimuth);
+  const exposure = .5 * (s.sun / 195 + s.fill / 115);
+  if (d.space) {
+    // Direct light follows the same solar arc. No horizon scattering or cloud extinction.
+    return {
+      sun, exposure, skyPower: exposure, lit: 0, glow: 0, coverage: 0,
+      horizon: horizon.setHex(0x010208).multiplyScalar(exposure),
+      zenith: zenith.setHex(0x010208).multiplyScalar(exposure),
+      light: new T.Color(.21,.24,.31).multiplyScalar(exposure),
+      cloudTint: new T.Color(0), fill: new T.Color(0xcad5ff),
+      sunPower: s.sun / 100, fillPower: .05 * s.fill / 100, glare: exposure,
+    };
+  }
   const [tint, cover, extinction] = fronts[weather?.kind ?? "Fog"];
   const amount = (weather?.amount ?? 0) / 100;
   const mist = (weather?.fog ?? 0) / 100;
   const coverage = 1 - (1 - d.clouds / 100) * (1 - cover * amount);
   const cloud = coverage ** 3;
-  const exposure = .5 * (s.sun / 195 + s.fill / 115);
   const transmission = (1 - extinction * amount) * (1 - .23 * cloud) * (1 - .28 * mist);
   const direct = Math.sqrt(clamp((sun.y - .001) * 2.1)) * (1 - .92 * cloud) * transmission;
   const scatter = 1 - (1 - amount) * (1 - .74 * mist) * (1 - .66 * cloud);

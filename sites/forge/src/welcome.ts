@@ -38,7 +38,7 @@ function notice(phone: boolean, dismiss: () => void) {
     stroke-width="1.6" aria-hidden="true"><path d="${toolPaths.VR}"/></svg> BITPORTAL FORGE</header>
   <h2 id="forge-welcome-title">${phone ? "Build on desktop or in VR" : "Welcome to Forge"}</h2>
   <p id="forge-welcome-copy">${phone
-    ? "For the full editor, open Forge on a computer or use BitBrowser on a VR headset like Meta Quest."
+    ? "Forge is designed for desktop and VR. Open it on a computer or use BitBrowser on a headset like Meta Quest."
     : "BitPortal worlds built in Forge are designed for VR. Play them with BitBrowser on Meta Quest and other standalone headsets."}</p>
   <footer><a href="https://browser.bitblocks.network/" target="_blank" rel="noopener noreferrer">Visit BitBrowser ↗</a>
     <button type="button" autofocus>${phone ? "Continue on mobile" : "Start creating"}</button></footer>`;
@@ -48,10 +48,39 @@ function notice(phone: boolean, dismiss: () => void) {
   return dialog;
 }
 
+/** A phone may report a fine primary pointer when a mouse is attached.
+ * Desktop windows stay desktops even when narrowed to phone width. */
+export function mobileEditor(forms: ReturnType<typeof deviceForms>, userAgent: string, mobile?: boolean) {
+  return mobile === true || /Android|iPhone|iPad|iPod|Mobile\//i.test(userAgent) ||
+    (forms.touch && forms.main === "touch");
+}
+
+/** Start before the editor loads. Some mobile browsers lack WebGL or never
+ * register a VR button. A genuine immersive display takes precedence. */
+export function mobileWelcome() {
+  const device = navigator as Navigator & { userAgentData?: { mobile?: boolean } };
+  if (!mobileEditor(deviceForms(), device.userAgent, device.userAgentData?.mobile)) return;
+  const welcome = forgeWelcome(true);
+  let immersive = false, busy = false, checking = false;
+  if (device.xr?.isSessionSupported) {
+    checking = true;
+    const fallback = setTimeout(() => { checking=false; welcome(busy); }, 1200);
+    void Promise.resolve().then(() => device.xr!.isSessionSupported("immersive-vr"))
+      .catch(() => false).then(supported => {
+        clearTimeout(fallback);
+        checking = false;
+        immersive = supported;
+        welcome(immersive || busy);
+      });
+  } else welcome(false);
+  return (blocked: boolean) => {
+    busy = blocked;
+    return welcome(checking || immersive || busy);
+  };
+}
+
 /** Only mounted by the editor. Let sign-in, world pickers and immersive entry finish first. */
-export function forgeWelcome() {
-  const forms = deviceForms();
-  const phone = forms.touch && forms.main === "touch";
+export function forgeWelcome(phone = false) {
   let pending = phone ? "phone" : "", dialog: HTMLDialogElement | undefined;
   const seen = new Set<string>();
   if (!phone) {

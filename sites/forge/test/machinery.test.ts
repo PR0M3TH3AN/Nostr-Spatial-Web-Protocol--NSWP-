@@ -429,3 +429,23 @@ it("expires stale holds, masks unrelated machines and never records an incoming 
   signals.release();
   peer.dispose();
 });
+
+it("applies the world gravity to loose bodies and omits disabled terrain colliders", async () => {
+  await ready;
+  const dropped = (gravity:number) => {
+    const obj=new T.Object3D();
+    obj.position.y=5;
+    obj.scale.setScalar(.7);
+    const sim=new Dynamics(
+      {list:sites([{...site("Crate"),y:5000}]),fixtures:new Map([[0,obj]]),hit:vi.fn()} as unknown as Workshop,
+      {fixedShapes(){},soil:()=>4000,state:{motion:{gravity,ground:false}}} as unknown as Blockout,
+    );
+    for(let i=0;i<60;i++)sim.advance(1/60,()=>false);
+    const y=sim.capture()[0][1];
+    sim.dispose();
+    return y;
+  };
+  expect(dropped(0)).toBe(5000);
+  expect(dropped(16)).toBeCloseTo(4200,-2);
+  expect(dropped(100)).toBeLessThan(1000);
+});

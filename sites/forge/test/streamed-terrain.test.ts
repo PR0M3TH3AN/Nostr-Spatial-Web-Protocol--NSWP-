@@ -156,5 +156,58 @@ it("refuses a stale worker request after loading a different spatial revision",a
     await run(4,1);
     expect(answers[3].error).toMatch(/revision/i);
     expect(answers[3].mesh).toBeNull();
+    // Only a volumetric worker pass can emit both faces of this sphere.
+    const volume=normalize({...empty,edits:[{id:1,op:"add",radiusMm:3000,pointsMm:[[112000,12000,-112000]]}]});
+    const [name,tile]=[...tilePlan(volume,[focus])].find(([,t])=>t.volume && t.cy===0)!;
+    await worker.onmessage({data:{job:5,revision:5,recipe:volume,keys:[name],patches:{[name]:tile}}});
+    expect(answers[4].mesh?.bounds[4]).toBe(15);
+    expect(answers[4].mesh?.positions).toEqual(generatePatch(volume,tile)[0].positions);
   } finally {vi.unstubAllGlobals();}
+});
+
+it("streams 100 dispersed 3D edits and restores authoring precision around the brush",()=>{
+  const edits:Stroke[]=[];
+  for(let x=-144;x<=144;x+=32)for(let z=-144;z<=144;z+=32)
+    edits.push({id:edits.length+1,op:"add",radiusMm:2400,pointsMm:[[x*1000,4200,z*1000]]});
+  const r=normalize({...newRecipe(7,320),edits});
+  const plan=terrainPlan(r,[focus]),initial=tilePlan(r,[focus]);
+  expect(plan.length).toBeLessThan(220);
+  expect(initial.size).toBeLessThan(320);
+  expect(plan.filter(p=>p.span===8).length).toBeLessThan(100);
+  expect(streamedPlan(r,{x:8,z:0},initial,[],false).keys.length).toBeLessThan(60);
+  const far=plan.find(p=>p.x===128 && p.z===128)!;
+  expect(far.volume).toBe(true);
+  expect(far.span).toBe(32);
+  const moved=streamedPlan(r,activeFocus(focus,{x:144,z:144,radius:3}),initial,[],false);
+  expect(moved.tiles.has("18,0,18")).toBe(true);
+  expect(moved.removed.some(k=>initial.get(k)?.x===128 && initial.get(k)?.z===128)).toBe(true);
+  expect(r.grid.cellMm).toBe(250);
+});
+
+it("keeps both faces of an overhang crossing a coarse boundary and clips the outer layers",()=>{
+  const r=normalize({...empty,edits:[{id:1,op:"add",radiusMm:3000,pointsMm:[[96000,12000,-112000]]},
+    {id:2,op:"add",radiusMm:3000,pointsMm:[[96000,23000,-112000]]}]});
+  const plan=terrainPlan(r,[focus]);
+  const sides=plan.filter(p=>(p.x===96||p.x+p.span===96) && p.z<=-112 && p.z+p.span>-112);
+  expect(sides).toHaveLength(2);
+  expect(sides[0].span).toBe(sides[1].span);
+  const heights=sides.map(p=>{
+    expect(p.volume).toBe(true);
+    const ys=new Set<number>();
+    for(const {positions:a} of generatePatch(r,p))for(let i=0;i<a.length;i+=3){
+      if(a[i+1]>24 || a[i+1]<-8)throw Error("outside authoring grid");
+      if(a[i]===96 && a[i+2]===-112)ys.add(a[i+1]);
+    }
+    return [...ys].sort((a,b)=>a-b);
+  });
+  expect(heights).toEqual([[4,9,15,20],[4,9,15,20]]);
+});
+
+it("balances touching volume edges before switching to a simpler profile",()=>{
+  const edge=terrainPlan(empty,[focus]).find(p=>p.span===8 && p.edges[1]>.25)!;
+  const x=edge.x+8,z=edge.z+4;
+  const r=normalize({...empty,edits:[{id:1,op:"add",radiusMm:2400,pointsMm:[[x*1000,12000,z*1000]]}]});
+  const neighbor=terrainPlan(r,[focus]).find(p=>p.x===x && p.z<=z && p.z+p.span>z)!;
+  expect(neighbor.span).toBe(8);
+  expect(neighbor.edges[0]).toBe(.25);
 });
