@@ -7,7 +7,13 @@
 **Bellwater Pass · walking preview.** Open `/?example=highlands` on a Forge build to explore a 320 × 320 m landscape. From the village, look left for the pier and cascade, then head northwest to the second ridge or southeast for the pass through the hill. Use the arch for VR and the performance monitor. Return to `/` for the editor. This preview runs locally from a bundled seed and never replaces your draft.
 
 
-**Bellwater stress test.** Open `/?example=stress` for a separate, read-only 320 m scene. Follow the water to the falls and walk through the village, past the fires and into the trees. In VR, open **View** and give the local monitor 30 active seconds at one refresh rate. It reports median FPS against a 72 Hz target. The test keeps the BitPulse performance summary on the device.
+**Bellwater stress test.** Open `/?example=stress` for a separate, read-only 320 m scene. Follow the water to the falls and walk through the village, past the fires and into the trees. In VR, open **View** and give the local monitor 30 active seconds at one refresh rate. It reports median FPS against a 72 Hz target. Results stay on the device by default.
+
+**Optional private report.** Open [Bellwater](https://forge.bitblocks.network/?example=stress) directly in VR. Choose **View → Share one run…** and review what will be sent. Optionally turn on **Include Quest 3S**. Select **Start & send · 30 s**, close the menu and explore. The menu pauses sampling. A refresh rate change starts the interval over. Choose **View → Stop & discard** before completion to cancel. Leaving VR, hiding the page or stopping the monitor ends an unfinished recording.
+
+After 30 active seconds Forge sends one summary automatically. View shows a ten-character reference after acceptance. Share that code with the operator to identify the result. Each new run requires fresh permission. No automatic retries or offline queue. Sharing is unavailable in embedded views, other scenes and when Do Not Track or Global Privacy Control is active.
+
+The BitPulse operator receives the test name, a random one-time reference, optional model, median FPS across sampling windows, peak frame interval, refresh rate when available, peak triangle and draw counts, mean terrain savings and the fraction of plant instances at medium or low detail. Areas with at least two seconds of samples include median FPS and peak interval only. Areas are falls, village, forest, fires, pass and other. No coordinates, visit order, account details or raw traces are in the report. Cloudflare can see the connection IP. Reports are private and encrypted at rest for up to seven days, plus up to 30 days in provider backups.
 
 **Desktop workspace.** The top bar holds Worlds, history, view controls, Comments, Team, HUD, Editor and Explore. The arch stays in the upper right. Select a tool on the left to draw straight away. The right panel shows that tool’s properties. Use the small row above the canvas for snapping, tracing and other frequent adjustments. Close the panel with Done to keep drawing, or open Editor for the full settings. On compact screens the controls fold back into the scrollable strip.
 
@@ -46,7 +52,7 @@ Open **Forge → Settings → Performance monitor** on the wrist. The [kit’s V
 - **Terrain LOD** compares selected terrain triangles with all loaded chunks at full resolution and counts reduced tiles. **Plants H/M/L** counts plant instances assigned high, medium and low detail. Both describe selection before visibility culling. Neither estimates whole-frame savings.
 - Try shrinking a planted world and then walking up to a tree. Look for more low-detail plants and higher terrain savings at a distance. Look for high detail returning nearby. Compare calls and triangles from the same viewpoint.
 
-The monitor sends nothing to BitPulse or to other people. Frame intervals and geometry counts stay on the device.
+The editor monitor is local. Only the separate Bellwater stress test offers the optional private report above.
 
 ## Desktop shortcuts and sculpting
 
