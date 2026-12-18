@@ -13,15 +13,14 @@
     setSurface() {},
   });
   let running;
-  function install({ app, surface, eligible, mount } = {}) {
+  function install({ app, surface, eligible } = {}) {
     const [allowed, ...surfaces] = hosts[location.origin] || [];
     if (
       window !== window.top ||
       !allowed ||
       app !== allowed ||
       typeof eligible !== "function" ||
-      !document.body ||
-      (mount && !(mount instanceof HTMLElement))
+      !document.body
     )
       return inert;
     if (running) return running;
@@ -35,8 +34,7 @@
       failed = false,
       elapsed = 0,
       last,
-      timer,
-      previous;
+      timer;
     const sent = new Set(),
       pending = new Set();
     const refusal = () =>
@@ -64,13 +62,6 @@
       Object.assign(el.style, styles);
       return el;
     }
-    const panel = element("div", {
-      display: "flex",
-      flexWrap: "wrap",
-      alignItems: "center",
-      gap: "8px",
-      font: "14px/1.4 system-ui,sans-serif",
-    });
     const buttonStyle = {
       font: "inherit",
       borderRadius: "8px",
@@ -81,21 +72,16 @@
       border: "1px solid #9496af",
       minHeight: "34px",
     };
-    const toggle = element("button", buttonStyle);
-    toggle.type = "button";
-    toggle.setAttribute("role", "switch");
-    toggle.setAttribute(
-      "aria-label",
-      worlds
-        ? "Share usage totals across Portal and Forge"
-        : "Share usage totals",
-    );
+    // Forge has a persistent switch in View. Keep the first notice above
+    // the touch controls, beneath the kit menu, away from Field journal.
     const info = element("div", {
       position: "fixed",
-      right: "12px",
-      bottom: "62px",
+      left: "50%",
+      transform: "translateX(-50%)",
+      top: "max(72px, env(safe-area-inset-top))",
+      width: "100%",
       maxWidth: "min(365px, calc(100vw - 24px))",
-      maxHeight: "70vh",
+      maxHeight: "min(45vh, 220px)",
       overflow: "auto",
       boxSizing: "border-box",
       padding: "14px",
@@ -103,7 +89,7 @@
       backgroundColor: "#17192f",
       color: "#fff",
       boxShadow: "0 4px 24px #0004",
-      zIndex: "2147483646",
+      zIndex: "2147482999",
       font: "14px/1.45 system-ui,sans-serif",
       textAlign: "left",
     });
@@ -113,9 +99,7 @@
       color: "inherit",
     });
     copy.textContent =
-      "BitPulse counts public views at 10 and 30 visible seconds to improve this " +
-      (worlds ? "experience. One choice covers Portal and Forge." : "site.") +
-      " No account or page address is sent. Cloudflare handles the connection, including your IP. Only daily totals are saved.";
+      "BitPulse counts public visits at 10 and 30 visible seconds. Only daily totals are saved. No account or page address is sent. Cloudflare sees your IP. Change this for Portal and Forge under View.";
     function button(text, fn) {
       const el = element("button", buttonStyle);
       el.type = "button";
@@ -123,10 +107,6 @@
       el.onclick = fn;
       return el;
     }
-    const more = button("Privacy", () => {
-      info.hidden = !info.hidden;
-      more.setAttribute("aria-expanded", String(!info.hidden));
-    });
     const off = button("Turn off", () => {
       setEnabled(false);
       close();
@@ -135,21 +115,9 @@
     done.style.marginLeft = "8px";
     function close() {
       info.hidden = true;
-      more.setAttribute("aria-expanded", "false");
-      more.focus({ preventScroll: true });
     }
     info.hidden = !first;
-    more.setAttribute("aria-expanded", String(first));
     info.append(copy, off, done);
-    panel.append(toggle, more);
-    if (!mount)
-      Object.assign(panel.style, {
-        position: "fixed",
-        bottom: "12px",
-        right: "12px",
-        zIndex: "2147483645",
-      });
-    (mount || document.body).append(panel);
     document.body.append(info);
     function reset() {
       last = undefined;
@@ -160,14 +128,7 @@
     function sync() {
       const on = read();
       if (!on) reset();
-      if (previous !== on) {
-        previous = on;
-        toggle.textContent = on ? "Usage totals on" : "Usage totals off";
-        toggle.setAttribute("aria-checked", String(on));
-        off.hidden = !on;
-      }
-      toggle.disabled = blocked() || failed;
-      if (toggle.disabled) toggle.textContent = "Usage off · privacy setting";
+      if (!on) info.hidden = true;
       return on;
     }
     function setEnabled(on) {
@@ -183,16 +144,12 @@
       }
       sync();
     }
-    toggle.onclick = () => {
-      setEnabled(!read());
-      close();
-    };
     function ready() {
       try {
         return (
           document.visibilityState === "visible" &&
           !document.prerendering &&
-          panel.isConnected &&
+          info.isConnected &&
           surfaces.includes(surface) &&
           eligible() === true &&
           read()
@@ -258,7 +215,6 @@
       document.removeEventListener("visibilitychange", pause);
       window.removeEventListener("pagehide", pause);
       info.remove();
-      panel.remove();
       running = undefined;
     }
     window.addEventListener("storage", sync);

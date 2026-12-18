@@ -18,7 +18,7 @@ export function countPublicVisit(kit: WorldKit, verifiedSlug: string | undefined
     const usage = client.install({
       app: "forge", surface: stress ? "stress" : "world",
       // Count only while the on-page notice and control are accessible.
-      eligible: () => allowed() && !xr?.isPresenting && !kit.crossingActive?.() &&
+      eligible: () => allowed() && !xr?.isPresenting && !kit.editorCovered?.() && !kit.crossingActive?.() &&
         !document.pointerLockElement && !document.querySelector("dialog[open]"),
     });
     kit.controls.add({
