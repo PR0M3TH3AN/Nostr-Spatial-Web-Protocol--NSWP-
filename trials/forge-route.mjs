@@ -47,6 +47,7 @@ export async function sampleStop(h, [name,x,z,yaw], seconds, editor=false) {
       calls:q(steady.map(r=>r[1]),.5),triangles:q(steady.map(r=>r[2]),.5),
       peakCalls:q(steady.map(r=>r[1]),1),peakTriangles:q(steady.map(r=>r[2]),1),
       reads:a.stream?.reads??0,failures:a.stream?.failures??0,
+      views:steady[0][3],budget:a.budget??0,terrainBatches:{...a.terrainBatches},
       resident:a.stream?.resident??0,trackedBytes:a.bytes+(a.stream?.bytes??0)+(a.maskBytes??0)+(a.terrainBatches?.bytes??0)+(a.horizon?.bytes??0)
     };
   },split);
@@ -91,6 +92,11 @@ export async function sampleStop(h, [name,x,z,yaw], seconds, editor=false) {
     }));
     if (!Object.keys(groups).length) throw Error("Empty stereo draw capture");
     appendFileSync(process.env.FORGE_DRAW_LOG, JSON.stringify({name,groups})+"\n", {mode:0o600});
+  }
+  if (process.env.FORGE_GPU_LOG) {
+    const { profileStereo } = await import("./forge-gpu.mjs");
+    const report = await ev(profileStereo);
+    appendFileSync(process.env.FORGE_GPU_LOG, JSON.stringify({ name, ...report })+"\n", {mode:0o600});
   }
   const rgb=await ev(async data=>{
     const img=new Image();

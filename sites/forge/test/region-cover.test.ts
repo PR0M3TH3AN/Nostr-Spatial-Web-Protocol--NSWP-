@@ -68,3 +68,21 @@ it("prepares the same canopy as live edits and clears old coverage on replacemen
   shade.clear(640);
   expect(shade["data"].some(v=>v!==0)).toBe(false);
 });
+
+it("restores generated and authored plant rows incrementally in root order",async()=>{
+  const {packPlants,unpackPlants}=await import("../src/region-cover.js");
+  const plants=Array.from({length:6902},(_,i):import("../src/voxel/studio.js").Plant=>
+    i===300 ? {kind:"oak",x:320000,z:-320000,detached:true,form:{seed:123}} :
+    i===40 ? {kind:"pine",x:0,z:1} : {kind:i%2?"grass":"fern",x:i,z:-i-1,scale:i%251});
+  const packedPlants=packPlants(plants);
+  const r=newRecipe(17,640);
+  r.studio=studio();
+  const cover=structuredClone({...prepareCover(r),packedPlants},{transfer:[packedPlants.rows.buffer]});
+  expect(packedPlants.rows.byteLength).toBe(0);
+  const steps=unpackPlants(cover);
+  expect(steps.next().done).toBe(false);
+  expect(cover.plants.length).toBe(256);
+  for(const _ of steps){ /* finish the same revision */ }
+  expect(cover.plants).toEqual(plants);
+  expect(cover.packedPlants).toBeUndefined();
+});

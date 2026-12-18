@@ -50,12 +50,12 @@ export async function regionTiles(recipe:Document["recipe"],focus:Focus,changed:
 
 import { restoreBed } from "./voxel/field.js";
 import { Landscape } from "./landscape.js";
-import type { RegionCover } from "./region-cover.js";
-export async function regionCover(recipe: Document["recipe"]):Promise<RegionCover|undefined>{
+import type { WorkerCover } from "./region-cover.js";
+export async function regionCover(recipe: Document["recipe"],packPlants=false):Promise<WorkerCover|undefined>{
   const s=recipe.studio;
   if(typeof Worker==="undefined"||!s||s.motion?.ground===false||s.blocks.some(b=>b.sketch)||
     !s.marks?.some(m=>m.kind==="forest")&&!s.plants?.length)return;
-  const prepared=await job<RegionCover>({cover:recipe},()=>Promise.reject(Error("Worker unavailable.")));
+  const prepared=await job<WorkerCover>({cover:recipe,packPlants},()=>Promise.reject(Error("Worker unavailable.")));
   Landscape.restore(prepared.plan);
   restoreBed(recipe,prepared.bed);
   return prepared;

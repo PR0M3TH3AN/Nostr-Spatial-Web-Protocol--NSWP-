@@ -5,7 +5,7 @@ import type { ChunkMesh } from "./mc.js";
 
 const ready = reducer.supported ? reducer.ready.then(() => true, () => false) : Promise.resolve(false);
 
-export type Levels = { indices: ChunkMesh["indices"]; horizon?: number; errors?: [number,number] };
+export type Levels = { indices: ChunkMesh["indices"]; horizon?: number; errors?: [number,number]; cutVertices?: [number,number] };
 export async function terrainLevels(m: ChunkMesh, paint: Uint8Array, span=8, wide=true): Promise<Levels> {
   const { indices, positions, normals, wear } = m;
   if (indices.length < 600 || indices.length > 60000 || !(await ready)) return { indices };
@@ -46,7 +46,15 @@ export async function terrainLevels(m: ChunkMesh, paint: Uint8Array, span=8, wid
     packed.set(indices);
     if (mid) packed.set(mid, indices.length);
     if (far) packed.set(far, end);
+    // The packet builder needs a tight allocation bound. Reuse the now
+    // idle lock bytes as generation tags rather than scanning on the XR thread.
+    const distinct = (cut:typeof mid, tag:number) => {
+      let count=0;
+      if(cut)for(const v of cut)if(locks[v]!==tag){locks[v]=tag;count++;}
+      return count;
+    };
     return { indices:packed, horizon:far ? end : undefined,
+      cutVertices:wide ? [distinct(mid,2),distinct(far,3)] : undefined,
       errors:wide ? [middle?.error ?? 0,outer?.error ?? 0] : undefined };
   } catch {
     // Insufficient WebAssembly memory must not prevent opening or saving a world.

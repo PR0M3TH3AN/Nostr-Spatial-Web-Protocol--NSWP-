@@ -36,6 +36,35 @@ export function plantFilter(plan: Landscape, state: Studio, sample: Sample, clea
 
 export type RegionCover={canopy?:Uint8Array;roots?:PreparedRoots;contacts?:ReturnType<Contacts["snapshot"]>;plan:Landscape;plants:Plant[];heights:Float64Array; clear:Uint8Array; water?:WaterBuffers;bed:ReturnType<typeof sculptedBasin>};
 
+// Worker-only transport. Preserve the authored plants (including detached
+// forms) in order, without structured-cloning every generated blade of grass.
+// Coordinates and scales are integral recipe units. -1 is an omitted scale.
+const species:Plant["kind"][]=["oak","pine","grass","fern"];
+export function packPlants(plants:Plant[]){
+  const rows=new Int32Array(plants.length*4);
+  const specimens=new Map<number,Plant>();
+  for(let i=0;i<plants.length;i++){
+    const p=plants[i],at=4*i;
+    rows[at]=p.x;
+    rows[at+1]=p.z;
+    rows[at+2]=species.indexOf(p.kind);
+    rows[at+3]=p.scale??-1;
+    if(p.form||p.detached)specimens.set(i,p);
+  }
+  return {rows,specimens};
+}
+export type WorkerCover=RegionCover & {packedPlants?:ReturnType<typeof packPlants>};
+export function* unpackPlants(cover:WorkerCover){
+  if(!cover.packedPlants)return;
+  const {rows,specimens}=cover.packedPlants;
+  for(let i=0;i<rows.length;i+=4){
+    const x=rows[i],z=rows[i+1],kind=species[rows[i+2]],scale=rows[i+3];
+    cover.plants.push(specimens.get(i/4)??(scale<0 ? {x,z,kind} : {x,z,kind,scale}));
+    if((i+4)%1024===0)yield;
+  }
+  delete cover.packedPlants;
+}
+
 // Use the same collision pieces as Blockout.clear, in recipe millimetres.
 // Traced architecture needs its sketch collider and stays on the editor path.
 function clearance(s:Studio,contacts?:Contacts):Clear{
