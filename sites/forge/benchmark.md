@@ -40,6 +40,11 @@ FORGE_DRAW_LOG="$runs/groups.jsonl" npm run bench:forge -- record dev1 "$runs/di
 
 Check **Fires**, **Falls** and **Return** together. Compare terrain, rock and water submissions alongside the image and frame timings. At **Crossing**, also inspect the transition peak and the final install time in each raw file. The latter excludes work scheduled on previous frames. Keep the editor overview out of the player average.
 
+Use a separate profile beginning with `wide-` for a visibility sensitivity
+check. It requests a 1400 × 700 desktop viewport instead of 1100 × 700 for
+the stereo trial. Compare the same profile across builds. This exercises a
+wider view without claiming to reproduce a particular headset's optics.
+
 ### Isolate GPU costs
 
 Run one **separate** diagnostic pass on the same distribution. Use a fresh output path for every run. The profiling pass changes the rendered scene temporarily, so keep its recording out of the comparison gate and headset calibration.
@@ -62,6 +67,24 @@ After timing and capturing each reference image, the sealed desktop trial cycles
 Each JSON line holds one stop. Compare median `gpuMs` against `full` in that line. This measures elapsed time for the stereo scene pass with asynchronous WebGL 2 timer queries. Missing support, a busy query target, invalidated timing or fewer than eight valid samples leaves the affected median null. `submitMs` measures host time inside the render hooks and cannot substitute for GPU timing. The counters show median draws, triangles and skipped submissions. A zero `skipped` means no matching submissions were suppressed for the typical frame.
 
 A large `quarterPixels` saving points toward pixel costs. A saving from removing a group indicates its net impact including occlusion and overdraw. Removing terrain can expose hidden surfaces and cost more. Keep animation, other eyes, shadows and the underlying simulation in mind. Repeat a result before changing a quality budget. Only the physical headset test can establish headset frame rate.
+
+### How the XR frame budget works
+
+Only immersive play and Explore adapt to missed frames. Two consecutive
+half-second windows with at least 20% late frames raise pressure one step,
+up to level 2. Six healthy windows release a step. A pause longer than
+250 ms clears the timing window. The controller works with the monitor off.
+
+The raw desktop field `budget` records the level at the end of a stop.
+A capped simulator can trigger pressure even when the GPU has time to spare.
+Compare actual draws, triangles, image differences and frame gaps. Use the
+physical Quest run to judge the 72 Hz goal.
+
+At maximum pressure the terrain error allowance increases from 1 to about
+1.39 milliradians. The 11 m and 32 m minimum switch distances, painted
+vertices and patch borders stay protected. Fine grain, water detail and
+dense particle batches fade gradually. Editing, collisions and the data
+saved to the world keep their source detail.
 
 ### What triggers review
 
@@ -117,8 +140,3 @@ npm run bench:forge -- report "$runs/reviewed-a.json" "$runs/reviewed-b.json"
 ```
 
 The command checks matching map, device label, mode, preview, scale and refresh rate, then displays the 30-second summaries side by side. It excludes the nonce and location from output and makes no requests. Those fields are still present in the input files. Keep them private. The v2 format cannot establish a matched build or route, so these observations never enter prediction.
-
-Use a separate profile beginning with `wide-` for a visibility sensitivity
-check. It requests a 1400 × 700 desktop viewport instead of 1100 × 700 for
-the stereo trial. Compare the same profile across builds. This exercises a
-wider view without claiming to reproduce a particular headset's optics.
