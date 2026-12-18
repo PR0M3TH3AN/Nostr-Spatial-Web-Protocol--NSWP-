@@ -218,7 +218,7 @@ export function reportBody(run: RunResult, quest3s: boolean, test: MapKey, probe
   };
 }
 
-export async function submit(body: Report, signal: AbortSignal) {
+export async function submit(body: Report | import("./benchmark.js").ComparisonReport, signal: AbortSignal) {
   const request = new AbortController();
   const abort = () => request.abort();
   signal.throwIfAborted();

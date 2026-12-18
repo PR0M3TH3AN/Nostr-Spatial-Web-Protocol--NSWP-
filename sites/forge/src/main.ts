@@ -59,7 +59,7 @@ void startWorld({
   localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
-  purpose: stress640 ? "BitPulse · Follow the road east to the watchtower. Open View to share performance." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
+  purpose: stress640 ? "Press the Quest 3S test button at the entrance or open View to compare in VR." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
     level?.summary ??
     "Choose Add ground, Dig or Erode. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
   palette: { ground: 0x222222, accent: 0xdadada, text: "#f5f5f5" },
@@ -344,6 +344,32 @@ void startWorld({
         if(kit.monitor){
           const {installSharing}=await import("./stress-controls.js");
           sharing=installSharing(kit,kit.monitor,pulse,()=>forge!.adaptiveReading(),forge);
+        }
+        if (!stress640) {
+          const current = forge;
+          // Use the normal My Worlds path for editable scenes. It preserves
+          // drafts and verifies streaming overlays before leaving the map.
+          let offered = false;
+          const section = "forge-comparison-trip";
+          kit.controls.addSection({id:section,label:"Quest test",icon:"vr"});
+          current.displays.comparison=()=>{
+            offered=true;
+            kit.controls.add();
+            kit.controls.signal("show:"+section);
+          };
+          kit.controls.add({
+            id:"fg-open-comparison",section,hidden:()=>!offered,
+            label:"Leave for Bellwater 640 m · Test in VR",
+            act(){
+              if(!offered)return;
+              offered=false;
+              if(visiting) openForgePage("/?example=stress640",current.inXR);
+              else if(!kit.controls.run("fg-test-stress640")) kit.controls.say("Open Bellwater 640 m from My Worlds.");
+              kit.controls.add();
+            }
+          },{id:"fg-stay",section,hidden:()=>!offered,label:"Stay here",act(){
+            offered=false;kit.controls.add();kit.closeEditor?.();
+          }});
         }
         updateHud = gameInterface(kit, forge, level);
         kit.note("forge-ready", true);

@@ -1,3 +1,4 @@
+import { comparisonButton, defaults } from "./signs.js";
 import { stressWorld } from "./stress.js";
 import { assetId, type Pose } from "./studio-assets.js";
 import { lantern } from "./studio-model.js";
@@ -328,5 +329,9 @@ export function stressWorld640() {
           [m(x + 5), m(z + side * 3.6), 0],
         ],
       });
+  s.signs = [...(s.signs ?? []), {
+    ...defaults, ...comparisonButton, id: "be1100000640", soil: true,
+    x: 650, y: 1360, z: 2550, yaw: 337,
+  }];
   return normalize(world);
 }

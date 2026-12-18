@@ -45,7 +45,15 @@ npm run bench:forge -- compare "$runs/before.json" "$runs/after.json" --gate
 
 App time includes stalls during submission. It does not measure GPU execution directly. Tracked buffers cover selected terrain, stream and mask allocations. A transition peak is a single frame gap, not elapsed load time. Pixel differences can include weather or animation, and small missing objects can go undetected. Inspect flagged scenes and check visual quality in VR.
 
-## Capture a matching Quest run
+## Send a matching Quest run with BitPulse
+
+Open **Worlds → Bellwater 640 m · Streaming** in VR on Quest 3S. Aim at the **Quest 3S test** station near the entrance and squeeze the trigger, or open **View → Quest 3S · BitPulse comparison**. Opening the prompt starts nothing. Read the movement and sharing notice. Select **Run & send** once per run. If the browser cannot report Hz, confirm 72 Hz only when you know that setting is active.
+
+Stay still and look ahead through nine automatic jumps and turns. Open the menu to stop. The test temporarily selects detailed trees, hides the performance monitor and requests 72 Hz when supported. It restores the previous settings after measurement. Wait for **BitPulse received** and the receipt. If delivery is uncertain, retry explicitly in View. No file transfer is needed.
+
+Only the official read-only fixture can send these comparisons. A creator can add a launcher from **Signs & buttons → Make a Quest test button**. A custom world opens the official test instead of sending custom scene data. BitPulse receives a build stamp, device profile, refresh rate and source, fixed route, timing and rendering counts, and a random receipt. It receives no head pose, coordinates or account ID. The private operator can match the receipt to a desktop run by build. Privacy settings can disable sharing.
+
+## Capture a matching Quest run locally
 
 1. On a Quest 3S open **Worlds → Bellwater 640 m · Streaming** on the same build. Enter VR in the read-only test.
 2. Open **View → Quest 3S · Compare locally**. Read the movement notice. Start only when comfortable with nine automatic teleports and turns. Stay still and look ahead. Open the menu to stop and discard a run.
@@ -67,7 +75,7 @@ An unpaired editor view, fewer than three distinct builds, sparse samples, over 
 
 ## Keep results local
 
-The comparison route saves timings, counts, fixed view names, refresh information, profile and build. Desktop runs also save small images of the fixture. Keep results in a private directory outside the repository. The comparison tools do not upload data or read a BitPulse inbox. The separate [usage and optional reporting controls](README.md) are unchanged.
+The comparison route saves timings, counts, fixed view names, refresh information, profile and build. Desktop runs also save small images of the fixture. Keep results in a private directory outside the repository. The desktop comparison CLI and **Compare locally** do not upload data or read a BitPulse inbox. The separate [usage and optional reporting controls](README.md) are unchanged.
 
 For field context only, the CLI accepts one or two reviewed Forge v2 report bodies already available locally. This is separate from both **Save comparison JSON** and the streaming monitor's **Save local JSON**. The latter is a free-roam summary and cannot calibrate the route.
 

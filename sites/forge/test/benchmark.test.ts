@@ -2,70 +2,94 @@ import { afterEach, expect, it, vi } from "vitest";
 import { installBenchmark } from "../src/benchmark.js";
 import route from "../src/benchmark-route.json";
 
-vi.mock("nswp-sdk/three",()=>({runningBuild:()=>"a".repeat(32)}));
+vi.mock("nswp-sdk/three", () => ({ runningBuild: () => "a".repeat(32) }));
 
-afterEach(()=>{
+afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
-function setup(frameRate?:number){
-  vi.useFakeTimers({toFake:["setTimeout","clearTimeout","setInterval","clearInterval","performance"]});
-  vi.stubGlobal("document",Object.assign(new EventTarget(),{hidden:false}));
-  const session=Object.assign(new EventTarget(),{frameRate,visibilityState:"visible"});
-  const xr={isPresenting:true,getSession:()=>session};
-  type Entry={id:string,act:()=>void,hidden:()=>boolean};
-  const entries:Record<string,Entry>={};
-  const controls={say:vi.fn(),add(...items:Entry[]){for(const item of items)entries[item.id]=item;}};
-  const head={x:0,z:0};
-  const kit={head,controls,editorXR:()=>xr,editingBlocked:vi.fn(()=>false)};
-  const forge={
-    blockout:{planting:{lowPoly:false}},published:true,stream:{bundled:true},performanceSample:{test:"bellwater640"},
-    benchmarkFrame:undefined as ((now:number,calls:number,triangles:number)=>void)|undefined,
-    adaptiveReading:()=>({focus:head}),
-    benchmarkLanding:vi.fn(async (x:number,z:number,yaw:number,valid:()=>boolean)=>{
-      if(!valid())return false;
-      Object.assign(head,{x,z});
+function setup(frameRate?: number) {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance"] });
+  vi.stubGlobal("document", Object.assign(new EventTarget(), { hidden: false }));
+  const session = Object.assign(new EventTarget(), { frameRate, visibilityState: "visible" });
+  const xr = { isPresenting: true, getSession: () => session };
+  type Entry = { id: string; act: () => void; hidden: () => boolean };
+  const entries: Record<string, Entry> = {};
+  const controls = {
+    signal: vi.fn(),
+    say: vi.fn(),
+    add(...items: Entry[]) {
+      for (const item of items) entries[item.id] = item;
+    },
+  };
+  const head = { x: 0, z: 0 };
+  const monitor = {
+    active: true,
+    stop() {
+      this.active = false;
+    },
+    toggle() {
+      this.active = !this.active;
+    },
+  };
+  const kit = { head, controls, monitor, editorXR: () => xr, editingBlocked: vi.fn(() => false) };
+  const forge = {
+    displays: { comparison: undefined as undefined | (() => void) },
+    blockout: { planting: { lowPoly: false } },
+    published: true,
+    stream: { bundled: true },
+    performanceSample: { test: "bellwater640" },
+    benchmarkFrame: undefined as ((now: number, calls: number, triangles: number) => void) | undefined,
+    adaptiveReading: () => ({ focus: head }),
+    benchmarkLanding: vi.fn(async (x: number, z: number, yaw: number, valid: () => boolean) => {
+      if (!valid()) return false;
+      Object.assign(head, { x, z });
       return true;
     }),
   };
-  const save=vi.fn();
-  const running=installBenchmark(kit as never,forge as never,()=>false,save);
-  const item=(suffix="")=>entries["forge-route"+suffix];
-  const press=(suffix="")=>{
+  const save = vi.fn();
+  const eligible = vi.fn(() => forge.performanceSample as typeof forge.performanceSample | undefined);
+  const running = installBenchmark(kit as never, forge as never, () => false, save, eligible);
+  const item = (suffix = "") => entries["forge-route" + suffix];
+  const press = (suffix = "") => {
     expect(item(suffix).hidden()).toBe(false);
     item(suffix).act();
   };
-  setInterval(()=>forge.benchmarkFrame?.(performance.now(),123,2000),14);
+  setInterval(() => forge.benchmarkFrame?.(performance.now(), 123, 2000), 14);
   press();
-  return {item,press,save,running,kit,forge,session};
+  return { item, press, save, running, kit, forge, session, eligible };
 }
 
 it.each([
-  [72,false,72,"session"],[90,false,90,"session"],[undefined,true,72,"declared"],
-  [undefined,false,null,"unknown"],[0,false,null,"unknown"],
-] as const)("records session %s and declaration %s without guessing",async(frameRate,declare,hz,refreshSource)=>{
-  const {item,press,save,forge,running}=setup(frameRate);
+  [72, false, 72, "session"],
+  [90, false, 90, "session"],
+  [undefined, true, 72, "declared"],
+  [undefined, false, null, "unknown"],
+  [0, false, null, "unknown"],
+] as const)("records session %s and declaration %s without guessing", async (frameRate, declare, hz, refreshSource) => {
+  const { item, press, save, forge, running } = setup(frameRate);
+  expect(item("-send").hidden()).toBe(true);
   expect(item("-start72").hidden()).toBe(!!frameRate);
-  press(declare?"-start72":"-start");
+  press(declare ? "-start72" : "-start");
   expect(running()).toBe(true);
   await vi.advanceTimersByTimeAsync(36000);
   expect(running()).toBe(false);
-  expect(forge.benchmarkLanding.mock.calls.map(args=>args.slice(0,3))).toEqual(route.map(r=>r.slice(1)));
+  expect(forge.benchmarkLanding.mock.calls.map((args) => args.slice(0, 3))).toEqual(route.map((r) => r.slice(1)));
   expect(save).not.toHaveBeenCalled();
   press("-save");
-  const report=save.mock.calls[0][0];
-  expect(report).toMatchObject({hz,refreshSource});
-  expect(report.rows.map((r:{name:string})=>r.name)).toEqual(route.map(r=>r[0]));
+  const report = save.mock.calls[0][0];
+  expect(report).toMatchObject({ hz, refreshSource });
+  expect(report.rows.map((r: { name: string }) => r.name)).toEqual(route.map((r) => r[0]));
   press("-discard");
   expect(item("-save").hidden()).toBe(true);
 });
 
-it("keeps the tree preference and blocks exporting low-poly under the default profile",()=>{
-  const {item,running,forge}=setup();
-  forge.blockout.planting.lowPoly=true;
+it("keeps the tree preference and blocks exporting low-poly under the default profile", () => {
+  const { item, running, forge } = setup();
+  forge.blockout.planting.lowPoly = true;
   expect(item("-profile").hidden()).toBe(false);
-  for(const id of ["-start","-start72"]){
+  for (const id of ["-start", "-start72"]) {
     expect(item(id).hidden()).toBe(true);
     item(id).act();
     expect(running()).toBe(false);
@@ -73,23 +97,99 @@ it("keeps the tree preference and blocks exporting low-poly under the default pr
   expect(forge.blockout.planting.lowPoly).toBe(true);
 });
 
-it.each(["movement","menu","refresh","session","stop","trees"])("discards even transient %s during a view",async(reason)=>{
-  const {item,kit,session,forge,running,press}=setup();
-  press("-start72");
-  await vi.advanceTimersByTimeAsync(1500);
-  if(reason==="trees")forge.blockout.planting.lowPoly=true;
-  if(reason==="movement")kit.head.z+=1.01;
-  if(reason==="menu")kit.editingBlocked.mockReturnValue(true);
-  if(reason==="refresh")session.frameRate=90;
-  if(reason==="session")session.dispatchEvent(new Event("end"));
-  if(reason==="stop")press();
-  await vi.advanceTimersByTimeAsync(18);
-  kit.head.z=0;
-  kit.editingBlocked.mockReturnValue(false);
-  session.frameRate=undefined;
-  await vi.advanceTimersByTimeAsync(3000);
-  expect(running()).toBe(false);
-  expect(forge.benchmarkFrame).toBeUndefined();
-  expect(kit.controls.say).toHaveBeenCalledWith(expect.stringContaining("discarded"));
-  expect(item("-save").hidden()).toBe(true);
+it.each(["movement", "menu", "refresh", "session", "stop", "trees"])(
+  "discards even transient %s during a view",
+  async (reason) => {
+    const { item, kit, session, forge, running, press } = setup();
+    press("-start72");
+    await vi.advanceTimersByTimeAsync(1500);
+    if (reason === "trees") forge.blockout.planting.lowPoly = true;
+    if (reason === "movement") kit.head.z += 1.01;
+    if (reason === "menu") kit.editingBlocked.mockReturnValue(true);
+    if (reason === "refresh") session.frameRate = 90;
+    if (reason === "session") session.dispatchEvent(new Event("end"));
+    if (reason === "stop") press();
+    await vi.advanceTimersByTimeAsync(18);
+    kit.head.z = 0;
+    kit.editingBlocked.mockReturnValue(false);
+    session.frameRate = undefined;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(running()).toBe(false);
+    expect(forge.benchmarkFrame).toBeUndefined();
+    expect(kit.controls.say).toHaveBeenCalledWith(expect.stringContaining("discarded"));
+    expect(item("-save").hidden()).toBe(true);
+  },
+);
+
+it("opens the station without sending, runs once, then restores rate, trees and monitor", async () => {
+  const { forge, session, kit, press, running, item } = setup(90);
+  const change = vi.fn(async (n: number) => {
+    session.frameRate = n;
+  });
+  Object.assign(session, { supportedFrameRates: [72, 90], updateTargetFrameRate: change });
+  const post = vi.fn(async (_url: string, _init: RequestInit) => ({ status: 204 }));
+  vi.stubGlobal("fetch", post);
+  forge.blockout.planting.lowPoly = true;
+  forge.displays.comparison?.();
+  expect(kit.controls.signal).toHaveBeenCalledWith("show:forge-compare");
+  expect(post).not.toHaveBeenCalled();
+  press("-send");
+  item("-send").act();
+  expect(running()).toBe(true);
+  expect(kit.monitor.active || forge.blockout.planting.lowPoly).toBe(false);
+  await vi.advanceTimersByTimeAsync(36500);
+  expect(change.mock.calls).toEqual([[72], [90]]);
+  expect(kit.monitor.active && forge.blockout.planting.lowPoly).toBe(true);
+  expect(post).toHaveBeenCalledTimes(1);
+  const init = post.mock.calls[0][1];
+  expect(init).toMatchObject({
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+    redirect: "error",
+    cache: "no-store",
+  });
+  const body = JSON.parse(String(init.body));
+  expect(body).toMatchObject({
+    v: 3,
+    metrics: { hz: 72 },
+    test: "bellwater640-1",
+    build: "a".repeat(32),
+    synthetic: false,
+  });
+  expect(body.views).toHaveLength(9);
+  expect(kit.controls.say).toHaveBeenCalledWith("BitPulse received · " + body.nonce.slice(0, 10));
+});
+it("only retries explicitly and keeps the receipt", async () => {
+  const { press, item } = setup(72);
+  const post = vi.fn(async (_url: string, _init: RequestInit) => ({ status: 429 }));
+  vi.stubGlobal("fetch", post);
+  press("-quick");
+  expect(item("-start").hidden()).toBe(true);
+  press("-send");
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(item("-save").hidden()).toBe(false);
+  press("-retry");
+  await vi.advanceTimersByTimeAsync(50);
+  expect(post).toHaveBeenCalledTimes(2);
+  expect(post.mock.calls[0][1].body).toEqual(post.mock.calls[1][1].body);
+  press("-discard");
+  expect(item("-retry").hidden()).toBe(true);
+});
+it("drops sharing when privacy changes, even if eligibility later returns", async () => {
+  const { eligible, press, forge, kit, item } = setup(72);
+  const post = vi.fn();
+  vi.stubGlobal("fetch", post);
+  forge.blockout.planting.lowPoly = true;
+  press("-quick");
+  expect(item("-start").hidden()).toBe(true);
+  press("-send");
+  await vi.advanceTimersByTimeAsync(1200);
+  eligible.mockReturnValue(undefined);
+  await vi.advanceTimersByTimeAsync(45);
+  eligible.mockReturnValue(forge.performanceSample);
+  await vi.advanceTimersByTimeAsync(36500);
+  expect(post).not.toHaveBeenCalled();
+  expect(item("-retry").hidden()).toBe(true);
+  expect(kit.monitor.active && forge.blockout.planting.lowPoly).toBe(true);
 });

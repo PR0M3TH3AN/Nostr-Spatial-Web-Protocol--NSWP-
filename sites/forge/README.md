@@ -12,7 +12,7 @@
 
 **Performance tests.** On your wrist or desktop, open **Worlds** and choose **Bellwater 320 m · BitPulse** or **Bellwater 640 m · Streaming**. Both launch a read-only test. Use **Travel → Back to Forge** to return. Both offer optional VR performance reports.
 
-**Repeatable comparison.** In the standalone Bellwater 640 m stress test on Quest 3S, select **View → Quest 3S · Compare locally**. This optional run moves you between nine viewpoints with fades. Stop at any time. Save or discard the local result. See [desktop comparisons](benchmark.md) to test a change against the same route.
+**Repeatable comparison.** In the standalone Bellwater 640 m stress test on Quest 3S, activate the **Quest 3S test** station and choose **Run & send** to share one comparison with BitPulse, or select **View → Quest 3S · Compare locally** to keep it on your device. This optional run moves you between nine viewpoints with fades. Stop at any time. Save or discard the local result. See [desktop comparisons](benchmark.md) to test a change against the same route.
 
 **Local 640 m test.** Open [Bellwater 640](https://forge.bitblocks.network/?example=stress640). Follow the road east to the watchtower and return to the village. In VR, measure at least 30 active seconds, then open **View → Streaming · 640 m · local → Save local JSON**. The local BitPulse summary includes frame intervals, region and index reads, and tracked buffers. Build time includes the wait for new geometry. Install time measures the synchronous work needed to switch to the next region. Both report sampled peaks. Streaming details stay local. Use the separate report flow below to send an optional performance summary.
 

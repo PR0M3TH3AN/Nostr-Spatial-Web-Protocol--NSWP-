@@ -34,7 +34,7 @@ import {
   verifyEvent, parseItem, howHeld,
 } from "@nswp/core";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
@@ -1139,6 +1139,37 @@ async function highlandTrial() {
       const press=id=>ev(id=>window.__nswpTest.controls.run("forge-route"+id),id);
       const status=()=>ev(()=>window.__nswpTest.controls.view().sections.flatMap(s=>s.items).filter(i=>i.id.startsWith("forge-route")).map(i=>[i.id,i.label]));
       console.log("Local route",await status());
+      if(process.argv.includes("--route-send")){
+        const station=await ev(()=>window.__forge.recipe().studio.signs.find(s=>s.action==="benchmark"));
+        check("comparison station at entrance",!!station,station);
+        await ev(()=>{
+          const hand=window.__xr.controllers.right;
+          hand.position.set(.65,1.36,-.23);
+          hand.quaternion.set(0,0,0,1);
+        });
+        await frames(10);
+        const prompt=await ev(()=>[window.__forge.effects().vrPrompt,window.__nswpTest.where()]);
+        console.log("Panel",prompt);
+        await ev(()=>window.__xr.controllers.right.updateButtonValue("trigger",1));
+        await frames(5);
+        await ev(()=>window.__xr.controllers.right.updateButtonValue("trigger",0));
+        await frames(9);
+        const options=await status();
+        if(!options.some(([id])=>id==="forge-route-send"))throw Error("No opt-in "+JSON.stringify(options));
+        const label=options.find(([id])=>id==="forge-route-send")[1];
+        const visible=await ev(s=>!!window.__nswpTest.console.sheet.whereIs(s),label);
+        check("station opens reachable Run & send without sending",visible && !reports.length,await ev(()=>window.__nswpTest.console.describe()));
+        await press("-send");
+        if(!await h.until(async()=>JSON.stringify(await status()).includes("forge-route-status"),160000))throw Error("Timeout "+JSON.stringify(await status()));
+        const result=await status();
+        console.log("Route result",result);
+        const body=reports[0]?.body;
+        check("one automatic comparison",reports.length===1&&body?.v===3&&body.test==="bellwater640-1"&&
+          body.views?.length===9&&body.build===await ev(()=>document.querySelector('meta[name="nswp-build"]').content)&&
+          JSON.stringify(result).includes(body.nonce.slice(0,10))&&!h.errors.length,[body,h.errors]);
+        if(body && process.env.FORGE_COMPARE_CAPTURE)writeFileSync(process.env.FORGE_COMPARE_CAPTURE,JSON.stringify(body),{mode:0o600});
+        return;
+      }
       await press("");await press("-start");
       await frames(4); await press("");
       if(!await h.until(async()=>JSON.stringify(await status()).includes("discarded"),15000))throw Error("Cancel failed "+JSON.stringify(await status()));
