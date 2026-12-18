@@ -119,3 +119,28 @@ it("compensates thinning without inflating local flames or stepping at the old c
   expect(size.getX(1)).toBeCloseTo(2*size.getX(0));
   expect(rgba.getW(1)).toBeCloseTo(.5*rgba.getW(0));
 });
+
+it("reserves sparse sprites and restores a pressured plume without changing its simulation", () => {
+  const batch = new Particles();
+  batch.configureView(eye(0));
+  const emit = (count:number) => batch.emit({},"Fire",new T.Vector3(0,0,-7),undefined,count);
+  batch.pressure=1;
+  emit(64);
+  batch.tick(0,0,0);
+  expect(batch.count).toBe(64);
+  emit(540);
+  batch.tick(0,0,0);
+  const count=batch.count;
+  expect(count).toBeGreaterThan(360);
+  expect(count).toBeLessThan(528);
+  const positions=batch.mesh.geometry.getAttribute("centerFX");
+  const selected=positions.array.slice(0,count*3);
+  batch.pressure=0;
+  batch.tick(0,0,0);
+  expect(batch.live).toBe(604);
+  expect(batch.count).toBe(604);
+  batch.pressure=1;
+  batch.tick(0,0,0);
+  expect(batch.count).toBe(count);
+  expect(positions.array.slice(0,count*3)).toEqual(selected);
+});

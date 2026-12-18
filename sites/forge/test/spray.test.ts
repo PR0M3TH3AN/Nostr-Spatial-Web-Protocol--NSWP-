@@ -1,3 +1,5 @@
+import { Water } from "../src/water.js";
+import { Wind } from "../src/wind.js";
 import { expect, it } from "vitest";
 import * as T from "three";
 import { Landscape } from "../src/landscape.js";
@@ -106,4 +108,48 @@ it("uses the speed of the excavated river for its spray",()=>{
   plan.rivers[0].falls={rate:50};
   spray.rebuild(plan,()=>NaN);
   expect(g.getAttribute("settings").getX(0)).toBeCloseTo(speed*.5);
+});
+
+it("clips transparent billboard corners without cutting the active flame, mist or spray masks",()=>{
+  const {mesh,g}=setup();
+  const position=g.getAttribute("position");
+  let area=0;
+  for(let i=0;i<g.index!.count;i+=3){
+    const [a,b,c]=[0,1,2].map(j=>new T.Vector2().fromBufferAttribute(position,g.index!.getX(i+j)));
+    const cross=b.sub(a).cross(c.sub(a));
+    expect(cross).toBeGreaterThan(0);
+    area+=cross/2;
+  }
+  expect(area).toBeLessThan(.83);
+  const stamps=mesh.material.uniforms.stamps.value as T.DataTexture;
+  const data=stamps.image.data as Uint8Array;
+  let clearance=1;
+  for(let i=0;i<position.count;i++){
+    const a=new T.Vector2().fromBufferAttribute(position,i);
+    const tangent=new T.Vector2().fromBufferAttribute(position,(i+1)%position.count).sub(a).normalize();
+    expect(tangent.cross(a.clone().negate())).toBeCloseTo(.5);
+    for(let j=0;j<data.length;j++)if(data[j]){
+      const x=(j>>2)%64, y=j>>8;
+      clearance=Math.min(clearance,tangent.cross(new T.Vector2((x+.5)/64-.5,(y+.5)/64-.5).sub(a)));
+    }
+  }
+  expect(clearance).toBeGreaterThan(0);
+});
+
+it("applies reversible water and spray pressure without rebuilding or retiming the falls",()=>{
+  const group=new T.Group(), water=new Water(group,new Wind());
+  water.rebuild(chute(3900),"Lagoon");
+  water.spray.rebuild(chute(3900),()=>NaN);
+  const layers=["forge-water","forge-spray"].map(name=>group.getObjectByName(name) as T.Mesh<T.BufferGeometry,T.ShaderMaterial>);
+  const geometries=layers.map(m=>m.geometry);
+  const clock=layers[0].material.uniforms.clockS;
+  for(const pressure of [0,.6,1,0]){
+    water.pressure=pressure;
+    layers.forEach((mesh,i)=>{
+      expect(mesh.material.uniforms.pressure.value).toBe(pressure);
+      expect(mesh.material.uniforms.clockS).toBe(clock);
+      expect(mesh.geometry).toBe(geometries[i]);
+      expect(mesh.visible).toBe(true);
+    });
+  }
 });

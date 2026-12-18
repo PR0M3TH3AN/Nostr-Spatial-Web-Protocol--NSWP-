@@ -1,4 +1,5 @@
 import * as T from "three";
+import { spriteFootprint } from "./sprite-footprint.js";
 import { CELL, DRY, type Landscape } from "./landscape.js";
 import { ribbonStations } from "./ribbons.js";
 import type { Mark } from "./voxel/studio.js";
@@ -153,20 +154,20 @@ export class Spray {
   private readonly travel = new T.InstancedBufferAttribute(new Float32Array(3*cap),3);
   private readonly settings = new T.InstancedBufferAttribute(new Float32Array(4*cap),4);
   private readonly mesh: T.Mesh;
+  private readonly load = {value:0};
+  set pressure(p:number){this.load.value=T.MathUtils.clamp(p,0,1);}
   constructor(group: T.Group, clock: {value:number}, _sunlight?: T.Vector4, stream = new T.Vector4(0,0,1,0), ambient = new T.Color(1,1,1)) {
-    const quad = new T.PlaneGeometry(1,1);
     const g = this.geometry;
-    g.setIndex(quad.index);
-    g.setAttribute("position",quad.attributes.position);
+    spriteFootprint(g);
     g.setAttribute("origin",this.origin);
     g.setAttribute("travel",this.travel);
     g.setAttribute("settings",this.settings);
     g.instanceCount = 0;
     this.mesh = new T.Mesh(g,new T.ShaderMaterial({
       transparent:true, depthWrite:false,
-      uniforms:{ clockS:clock, stamps:{value:sprayStamps()}, stream:{value:stream}, ambientTint:{value:ambient}, grain:{value:weatherTile()} },
+      uniforms:{ pressure:this.load, clockS:clock, stamps:{value:sprayStamps()}, stream:{value:stream}, ambientTint:{value:ambient}, grain:{value:weatherTile()} },
       vertexShader:`
-        uniform float clockS;
+        uniform float clockS, pressure;
         uniform vec4 stream; uniform vec3 ambientTint;
         attribute vec3 origin, travel;
         attribute vec4 settings;
@@ -191,6 +192,14 @@ export class Spray {
             gl_Position=vec4(0.,0.,2.,1.);
             return;
           }
+          // Keep nearby trajectories intact. Thin distant droplets by
+          // stable instance rank and ease them out before clipping.
+          float trim = pressure*smoothstep(5.,20.,-eye.z)*mix(.45,.24,mist);
+          float rank = fract(float(gl_InstanceID)*.618034);
+          float keep = 1.-smoothstep(1.-trim,1.09-trim,rank);
+          alpha = mix(.78,.32,mist)*smoothstep(.0,.15,t)*(1.-smoothstep(.58,1.,t));
+          alpha *= smoothstep(.04,.36,-eye.z)*(1.-smoothstep(18.,34.,-eye.z))*keep*(1.+.55*trim);
+          if(alpha<.001){gl_Position=vec4(0.,0.,2.,1.);return;}
           vec3 tangent = travel + vec3(0.,4.*arc*(1.-2.*t),0.);
           float scale = length(modelViewMatrix[0].xyz);
           vec2 motion = (mat3(modelViewMatrix)*tangent).xy;
@@ -201,8 +210,6 @@ export class Spray {
           eye.xy += size*(vec2(axis.y,-axis.x)*position.x + axis*position.y*(1.+stretch));
           local = position.xy*2.;
           billow = local*.33 + vec2(settings.y,t*.32);
-          alpha = mix(.78,.32,mist)*smoothstep(.0,.15,t)*(1.-smoothstep(.58,1.,t));
-          alpha *= smoothstep(.04,.36,-eye.z)*(1.-smoothstep(18.,34.,-eye.z));
           tint = vec3(.83,.95,1.)*ambientTint;
           gl_Position = projectionMatrix*eye;
         }`,
