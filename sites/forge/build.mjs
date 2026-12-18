@@ -72,10 +72,17 @@ const common = {
   legalComments: "linked",
   logLevel: "warning",
 };
+// The mesher's worker, a file of its own beside the page.
+await build({
+  ...common,
+  entryPoints: { "world-preview-worker": join(dir, "src", "world-preview-worker.ts"), "material-worker": join(dir, "src", "material-worker.ts"), "release-worker": join(dir, "src", "release-worker.ts"), "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
+  outdir: out,
+});
+const terrainVersion = createHash("sha256").update(readFileSync(join(out, "forge-worker.js"))).digest("hex").slice(0, 16);
 await build({
   ...common,
   entryPoints: { app: join(dir, "src", "main.ts") },
-  define: { __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
+  define: { __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
   splitting: true,
   outdir: out,
   chunkNames: "chunks/[name]-[hash]",
@@ -96,12 +103,6 @@ for (const file of ["chimera.wasm","cmudict.txt.gz","CHIMERA-LICENSE.txt","CMUDI
 await build({...common,entryPoints:[join(root,"packages/sdk/src/chimera-worker.ts")],outfile:join(out,speech,"worker.js")});
 cpSync(join(root,"node_modules/@dimforge/rapier3d-compat/LICENSE"),join(out,"RAPIER-LICENSE.txt"));
 cpSync(join(dir,"MESHOPT-LICENSE.txt"),join(out,"MESHOPT-LICENSE.txt"));
-// The mesher's worker, a file of its own beside the page.
-await build({
-  ...common,
-  entryPoints: { "world-preview-worker": join(dir, "src", "world-preview-worker.ts"), "material-worker": join(dir, "src", "material-worker.ts"), "release-worker": join(dir, "src", "release-worker.ts"), "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
-  outdir: out,
-});
 writeFileSync(
   join(out, "index.html"),
   `<!doctype html>

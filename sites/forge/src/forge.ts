@@ -804,6 +804,8 @@ export class Forge {
     return reader;
   }
 
+  get terrainUnavailable() { return this.jobs.failed; }
+
   async build(save = true, adaptive = false): Promise<boolean> {
     const r = this.recipe();
     if (r.boundsMm[3]>=160000 || (adaptive && this.published)) {
@@ -1367,7 +1369,15 @@ export class Forge {
     try {
       text = recipeText(r);
       if (new TextEncoder().encode(text).length > MAX_BYTES - 4096) throw Error("Keep the landscape and skybox below 1 MiB including save details.");
-      const [answers, hash] = await Promise.all([interfaceOnly || !ground ? [] : this.jobs.run(r, plan?.keys??keys,false,undefined,repaint,false,plan?.tiles), sha256Hex(text)]);
+      const mesh = () => this.jobs.run(r, plan?.keys ?? keys, false, undefined, repaint, false, plan?.tiles);
+      let batch = interfaceOnly || !ground ? Promise.resolve([]) : mesh();
+      if (!this.built && kind === "load") {
+        batch = batch.catch(error => {
+          if (!this.jobs.retryStartup()) throw error;
+          return mesh();
+        });
+      }
+      const [answers, hash] = await Promise.all([batch, sha256Hex(text)]);
       if (!valid()) return false;
       const stream=this.stream;
       root = stream?.index.info.root ?? hash;

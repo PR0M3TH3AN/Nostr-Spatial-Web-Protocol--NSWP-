@@ -15,6 +15,7 @@ import {gameInterface} from "./game.js";
  * Use ?resume=1 for the guest draft. Plain arrivals always open a flat, unsaved editor.
  */
 import * as THREE from "three";
+import { buildArrivalUrl } from "@nswp/core";
 import { arrival } from "nswp-sdk";
 import type { UiAction } from "nswp-sdk/ui";
 import { Coop } from "./coop.js";
@@ -220,8 +221,12 @@ void startWorld({
       : opening(new URL(location.href));
     let loading = true;
     let tabletop = false;
+    let failed = false;
+    let offeredRetry = false;
+    let stage = "world data";
     void load
       .then(async (o) => {
+        stage = "scene";
         forge = new Forge(kit, o.recipe, hands);
         forge.published = visiting;
         forge.stream=o.stream;
@@ -248,10 +253,12 @@ void startWorld({
         }
 
         kit.note("forge-open", { from: o.from, refused: o.refused });
+        stage = "terrain";
         if (!(await forge.build(!source && o.from !== "recovery" && o.from !== "new",highlands))) {
-          tabletop = false;
-          return;
+          if (forge.terrainUnavailable) stage = "terrain worker";
+          throw Error("Initial terrain unavailable");
         }
+        stage = visiting ? "world controls" : "editor tools";
         if (highlands || pump) {
           if(stress){
             guests=company(kit,forge,{npc:true,companion:false,slug:"bellwater",name:"Bellwater",
@@ -327,8 +334,22 @@ void startWorld({
       .catch((err) => {
         if(highlands) console.error(err);
         tabletop = false;
-        kit.controls.say("Cannot open this Forge world. Reload to retry.");
+        failed = true;
         kit.note("forge-error", true);
+        kit.note("forge-failure-stage", stage);
+        // The kit has already made a room and a welcome sign. Leave a usable
+        // way out even when the editor never got as far as mounting its UI.
+        const message = "Forge couldn't load the " + stage + ". Open Travel and choose Retry Forge.";
+        kit.sign("Forge couldn't start", message, [0, 1.55, -2], 2.2);
+        kit.controls.say(message);
+        kit.controls.add({
+          id: "forge-retry", section: "travel", icon: "repeat", label: "Retry Forge",
+          act() {
+            // Reload the same page, even when only the immersive fragment changes.
+            if (xr?.isPresenting) history.replaceState(history.state, "", buildArrivalUrl(location.href, { immersive: true }));
+            location.reload();
+          },
+        });
       })
       .finally(() => { loading = false; });
     // A trial's: the terrain's digest, and where a point of the terrain (the recipe's frame, m) is on the screen.
@@ -374,6 +395,13 @@ void startWorld({
         return forge?.previewExclusions() ?? [];
       },
       update(_t, dt) {
+        if (failed) {
+          if (!offeredRetry && !kit.crossingActive?.() && !kit.editingBlocked?.()) {
+            offeredRetry = true;
+            kit.controls.signal("show:travel");
+          }
+          return;
+        }
         if (!forge) return;
         if(sharing?.state==="recording" && !kit.monitor?.active)sharing.cancel();
         if(pulse && forge.inXR!==monitoring){

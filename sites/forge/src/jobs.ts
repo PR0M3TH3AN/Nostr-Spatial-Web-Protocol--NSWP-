@@ -4,6 +4,8 @@ import {channel} from "./voxel/basins.js";
 import type { Recipe,Stroke } from "./voxel/recipe.js";
 import type { MeshAnswer, MeshJob,PaintInput } from "./voxel/worker.js";
 
+declare const __terrainVersion: string;
+
 type Batch = {
   pending: Set<string>;
   answers: MeshAnswer[];
@@ -22,19 +24,48 @@ export class MeshJobs {
   private jobs = 0;
   private stopped = false;
 
-  constructor(readonly count: number) {
-    for (let i = 0; i < count; i++) {
-      const worker = new Worker(new URL("./forge-worker.js", document.baseURI), { type: "module" });
-      worker.onmessage = (e: MessageEvent<MeshAnswer>) => this.answer(e.data);
-      worker.onerror = (e) => this.stop(e.message || "worker stopped");
-      worker.onmessageerror = () => this.stop("unreadable worker answer");
-      this.workers.push(worker);
+  constructor(private size: number) {
+    this.start(false);
+  }
+
+  get count() { return this.size; }
+  get failed() { return this.stopped; }
+
+  // One fresh fetch and a smaller pool on a failed initial load. Never replay an edit.
+  retryStartup(): boolean {
+    if (!this.stopped || this.retried) return false;
+    this.retried = true;
+    this.size = 1;
+    this.stopped = false;
+    this.start(true);
+    return !this.stopped;
+  }
+
+  private retried = false;
+  private start(retry: boolean) {
+    const url = new URL("./forge-worker.js", document.baseURI);
+    if (typeof __terrainVersion !== "undefined") url.searchParams.set("v", __terrainVersion);
+    if (retry) url.searchParams.set("retry", "1");
+    try {
+      for (let i = 0; i < this.size; i++) {
+        const worker = new Worker(url, { type: "module" });
+        this.workers.push(worker);
+        worker.onmessage = (e: MessageEvent<MeshAnswer>) => this.answer(e.data);
+        worker.onerror = (e) => this.stop(e.message || "worker stopped");
+        worker.onmessageerror = () => this.stop("unreadable worker answer");
+      }
+    } catch {
+      this.stop("Cannot start the ground maker");
     }
   }
 
   private stop(reason: string): void {
     this.stopped = true;
-    for (const worker of this.workers) worker.terminate();
+    for (const worker of this.workers) {
+      worker.onmessage = worker.onerror = worker.onmessageerror = null;
+      worker.terminate();
+    }
+    this.workers.length = 0;
     for (const batch of this.running.values()) {
       clearTimeout(batch.timer);
       batch.reject(new Error(reason + ". Reload to restart the ground maker."));
