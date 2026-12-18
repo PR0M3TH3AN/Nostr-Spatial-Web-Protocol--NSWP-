@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.170.0
+
+- **The kit's plugin, cut for kit 0.170.0** (`plugins/bitportal-kit/`, version 0.170.0): nothing in it changed since kit 0.169.2, so there is nothing new to publish.
 - **Forge.** Ordinary doors and water portals in play mode share the close-up particle view. The authored use action, solid collision and Airlock confirmation still control travel. Walking through the main arch in shared worlds now keeps the entry side for recovery.
 
 - **The Foundry.** The Gallery, Workshop and Cyberspace doors now protect the last Godot scene frame before browser handoff. A walk crosses the arch at eye height. A lean can be withdrawn. The engine uses one shared blue-white particle field and keeps head tracking live.
