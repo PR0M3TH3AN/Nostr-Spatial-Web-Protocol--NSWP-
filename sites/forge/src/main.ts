@@ -30,6 +30,7 @@ import { opening } from "./opening.js";
 
 import { doorAt, readLevel, visit } from "./doors.js";
 import { entryPoint, defaultEntrance } from "./entities.js";
+import { countPublicVisit } from "./usage.js";
 import { company } from "./company.js";
 
 const level = doorAt(location.pathname);
@@ -321,6 +322,7 @@ void startWorld({
         updateHud = gameInterface(kit, forge, level);
         kit.note("forge-ready", true);
         kit.note("picture-ready", true);
+        if (level || stress) countPublicVisit(kit, level?.slug, stress);
       })
       .catch((err) => {
         if(highlands) console.error(err);

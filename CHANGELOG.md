@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge.** Published door visits and Bellwater stress visits now contribute daily BitPulse totals by default. Disable in View or from the page. Editor activity stays local and sending VR performance results still takes explicit permission.
+
 ## 0.169.0
 
 - **The kit's plugin, cut for kit 0.169.0** (`plugins/bitportal-kit/`, version 0.169.0): changed since kit 0.168.0: check-in-every-mode, doors-and-announcing. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
