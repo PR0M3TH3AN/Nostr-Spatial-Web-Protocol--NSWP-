@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.169.0
+
+- **The kit's plugin, cut for kit 0.169.0** (`plugins/bitportal-kit/`, version 0.169.0): changed since kit 0.168.0: check-in-every-mode, doors-and-announcing. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **Forge.** In the standalone Bellwater VR stress test, View now offers an optional one-run BitPulse report. Review the fields, opt in for 30 active seconds and use the receipt for private support. All other worlds keep performance readings local.
 
 - **Forge.** Editing and local Explore stay out of BitPortal rooms. Team sessions require an invite and individual host approval. Phones see a desktop and VR notice before editing. Published games retain their room behavior.
