@@ -40,6 +40,29 @@ FORGE_DRAW_LOG="$runs/groups.jsonl" npm run bench:forge -- record dev1 "$runs/di
 
 Check **Fires**, **Falls** and **Return** together. Compare terrain, rock and water submissions alongside the image and frame timings. At **Crossing**, also inspect the transition peak and the final install time in each raw file. The latter excludes work scheduled on previous frames. Keep the editor overview out of the player average.
 
+### Isolate GPU costs
+
+Run one **separate** diagnostic pass on the same distribution. Use a fresh output path for every run. The profiling pass changes the rendered scene temporarily, so keep its recording out of the comparison gate and headset calibration.
+
+```sh
+FORGE_GPU_LOG="$runs/gpu.jsonl" npm run bench:forge -- record dev1 "$runs/probe.json" 1
+```
+
+After timing and capturing each reference image, the sealed desktop trial cycles through six variants eight times, reversing their order on alternate rounds. When supported by the local build, it holds adaptive quality steady for the probe (`frozen`). Raw desktop rows include the stereo view count and terrain batch counters at the end of the normal sample. This diagnostic writes only to local files and adds no fields to headset reports.
+
+| Variant | Change from the normal stereo render |
+|:--|:--|
+| `full` | Unmodified reference |
+| `quarterPixels` | Half the width and height of each eye viewport. The target allocation and camera stay fixed. |
+| `noParticles` | Skip particle, spray, heat and weather draws |
+| `noWater` | Skip water and flowing ribbon draws |
+| `noPlants` | Skip foliage batches with a detail level |
+| `noTerrain` | Skip terrain chunks and merged terrain batches |
+
+Each JSON line holds one stop. Compare median `gpuMs` against `full` in that line. This measures elapsed time for the stereo scene pass with asynchronous WebGL 2 timer queries. Missing support, a busy query target, invalidated timing or fewer than eight valid samples leaves the affected median null. `submitMs` measures host time inside the render hooks and cannot substitute for GPU timing. The counters show median draws, triangles and skipped submissions. A zero `skipped` means no matching submissions were suppressed for the typical frame.
+
+A large `quarterPixels` saving points toward pixel costs. A saving from removing a group indicates its net impact including occlusion and overdraw. Removing terrain can expose hidden surfaces and cost more. Keep animation, other eyes, shadows and the underlying simulation in mind. Repeat a result before changing a quality budget. Only the physical headset test can establish headset frame rate.
+
 ### What triggers review
 
 | Per-view measurement | Warning threshold |
@@ -94,3 +117,8 @@ npm run bench:forge -- report "$runs/reviewed-a.json" "$runs/reviewed-b.json"
 ```
 
 The command checks matching map, device label, mode, preview, scale and refresh rate, then displays the 30-second summaries side by side. It excludes the nonce and location from output and makes no requests. Those fields are still present in the input files. Keep them private. The v2 format cannot establish a matched build or route, so these observations never enter prediction.
+
+Use a separate profile beginning with `wide-` for a visibility sensitivity
+check. It requests a 1400 × 700 desktop viewport instead of 1100 × 700 for
+the stereo trial. Compare the same profile across builds. This exercises a
+wider view without claiming to reproduce a particular headset's optics.
