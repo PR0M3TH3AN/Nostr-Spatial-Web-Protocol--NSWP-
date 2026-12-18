@@ -20,6 +20,11 @@ arrival field or room message. Existing chamber callers retain the old rendering
 - `createPortalWalk()` adapts the kit's standing gates and tall main arch. Its update returns
   a frame-local index, active index, surfaces and decision. `canStandThrough` extends a
   hall's floor across settled, visible sills only. Keep world collision and paid gates.
+- A world can supply solid panels as the last argument to `createPortalWalk().update`.
+  Set `useOnly.faceOffset` to the distance from the center to the visible face, in local
+  units. The active index refers to the returned surfaces, including panels. A panel can
+  show the approach but cannot commit a walk or hold the view closed. In Forge, only
+  play mode supplies these panels. Use and circuit actions still take the normal Airlock route.
 - Call `crossing.preview(decision, surfaces[active])` each frame. Start the host's normal travel attempt on
   `decision.commit` or deliberate selection. A commit owns its hit point, side and revision.
   All other sample and decision buffers are reused. Resolve the destination and ask policy

@@ -1,6 +1,6 @@
 import * as T from "three";
 import { decodeNaddr, encodeNaddr } from "@nswp/core";
-import { createPortalWindow } from "nswp-sdk/three";
+import { createPortalWindow, type DoorSurface } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import { catalog, visit } from "./doors.js";
 import { bounds, type Zone } from "./zones.js";
@@ -34,6 +34,10 @@ export class Volumes {
   private regions: Region[] = [];
   private trim?: T.InstancedMesh<T.BoxGeometry, T.MeshStandardMaterial>;
   private occupied = 0;
+  private faces: DoorSurface[] = [];
+  panels() {
+    return this.playing ? this.faces : undefined;
+  }
   private doors = new Map<T.Mesh, Zone>();
   private means?: ReturnType<WorldKit["controls"]["means"]>;
   private playing = false;
@@ -107,6 +111,7 @@ export class Volumes {
       (m.material as T.Material).dispose();
     }
     this.doors.clear();
+    this.faces.length = 0;
     if (this.trim) {
       this.trim.removeFromParent();
       this.trim.material.dispose();
@@ -132,6 +137,16 @@ export class Volumes {
         m.name = p.kind === "door" ? "Level door" : "BitPortal water door";
         this.group.add(m);
         this.doors.set(m, p);
+        // Cancel the box scale so the shared probe and shader work in metres.
+        const frame = new T.Object3D();
+        frame.position.y = -0.5;
+        frame.scale.set(1 / m.scale.x, 1 / m.scale.y, 1 / m.scale.z);
+        m.add(frame);
+        this.faces.push({
+          key: m.uuid, revision: 0, frame, pane: m, sides: "both", eligible: true,
+          profile: { width: m.scale.x * 0.89, height: m.scale.y * 0.95, shape: "rect", spring: 0 },
+          useOnly: { faceOffset: p.kind === "door" ? m.scale.z * 0.59 : 0 },
+        });
       }
       position(temp, p);
       temp.updateMatrix();

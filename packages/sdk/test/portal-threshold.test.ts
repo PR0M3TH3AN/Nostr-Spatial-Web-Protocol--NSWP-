@@ -98,3 +98,17 @@ describe("door plane", () => {
     expect(probe.read(camera,renderer,at,"move",.016).continuous).toBe(false);
   });
 });
+
+it("blends at either face of a thick use-only door without crossing or holding cover", () => {
+  const gate = { ...door(), useOnly: { faceOffset: 1 } };
+  for (const side of [-1, 1]) {
+    const threshold = createPortalThreshold();
+    const near = threshold.sample([gate], sample(side * 2, side * 1.25));
+    expect(near.mix).toBeGreaterThan(.9);
+    expect(near.contact?.side).toBe(side);
+    const through = threshold.sample([gate], sample(side * 1.25, -side * .12));
+    expect(through.commit).toBeUndefined();
+    expect(through.cover).toBe(false);
+    expect(threshold.sample([gate], sample(-side * .12, -side * 3)).active).toBeUndefined();
+  }
+});

@@ -12,6 +12,8 @@ export interface DoorSurface {
   profile: { width: number; height: number; spring: number; shape?: "arch" | "rect" };
   sides: "front" | "both";
   eligible: boolean;
+  /** A solid, authored door still needs its own use action. Offset is from its center to each face. */
+  useOnly?: { faceOffset: number };
 }
 
 export interface Contact {
@@ -119,7 +121,7 @@ export function createPortalThreshold(): Threshold {
         const allowed = side === 1 || g.sides === "both";
         const radius = g.key === retained ? 1.65 : 1.4;
         if (disarmed === g.key && (Math.abs(z)<0.35 && x<0.2 || Math.abs(a.z*sz)<0.35)) stillNear = true;
-        if (armed && stable && allowed && !disarmed && a.z*side>0 && b.z*side<=0) {
+        if (!g.useOnly && armed && stable && allowed && !disarmed && a.z*side>0 && b.z*side<=0) {
           const t = a.z/(a.z-b.z);
           p.lerpVectors(a,b,t);
           const top = profile.shape === "rect" ? 0 : Math.max(0,p.y-profile.spring);
@@ -130,7 +132,10 @@ export function createPortalThreshold(): Threshold {
               point:new THREE.Vector3().lerpVectors(input.previous,input.current,t) };
           }
         }
-        if (!allowed || x>radius || z>radius || b.y*sy < -radius || (b.y-h)*sy>radius) {
+        // A use-only panel can be thick. Approach its nearest face, without ever
+        // trapping the visitor in cover if they lean or walk around the panel.
+        const face = g.useOnly ? Math.abs(b.z*sz) - g.useOnly.faceOffset*sz : z;
+        if (!allowed || x>radius || face>radius || b.y*sy < -radius || (b.y-h)*sy>radius) {
           last.covered = false;
           continue;
         }
@@ -145,9 +150,9 @@ export function createPortalThreshold(): Threshold {
         }
         const pad = margin + (last.covered ? .06 : 0);
         const risk = left<=r+pad/sx && right>=-r-pad/sx && low<=h+pad/sy && high>=-pad/sy;
-        last.covered = risk && (nearest<=pad || !!input.missingPose || !Number.isFinite(nearest));
+        last.covered = !g.useOnly && risk && (nearest<=pad || !!input.missingPose || !Number.isFinite(nearest));
         out.cover ||= last.covered;
-        const distance = Math.hypot(Math.max(0,z),x);
+        const distance = Math.hypot(Math.max(0,face),x);
         const score = distance + .04*Math.abs(b.x)*sx - (retained===g.key ? .12 : 0);
         if (score<best && distance<=radius) {
           best = score;
@@ -227,7 +232,7 @@ export function createPortalWalk() {
   const result: { decision: Decision; index: number; active: number; surfaces: readonly DoorSurface[] } = { surfaces:list, decision:{mix:0,cover:false}, index:-1, active:-1 };
   return {
     reset() { threshold.reset("repositioned"); probe.reset(); },
-    update(gates: readonly PortalGate[], camera: THREE.Camera, renderer: THREE.WebGLRenderer, rig: THREE.Object3D, dt: number, allowed: boolean) {
+    update(gates: readonly PortalGate[], camera: THREE.Camera, renderer: THREE.WebGLRenderer, rig: THREE.Object3D, dt: number, allowed: boolean, panels?: readonly DoorSurface[]) {
       const moved = rig.position.x!==last.x || rig.position.z!==last.z;
       last.copy(rig.position);
       for (let i=0;i<gates.length;i++) {
@@ -242,6 +247,7 @@ export function createPortalWalk() {
         list[i] = surface;
       }
       list.length = gates.length;
+      if (panels) for (const surface of panels) if (surface.useOnly) list.push(surface);
       camera.getWorldPosition(anchor);
       anchor.y = Math.min(anchor.y,rig.position.y+1);
       const sample = probe.read(camera,renderer,anchor,allowed ? moved ? "move" : "auto" : "none",dt);

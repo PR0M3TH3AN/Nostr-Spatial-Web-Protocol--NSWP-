@@ -22,7 +22,7 @@ import { Captions, type JukeboxChannel, type Performer } from "nswp-sdk/music";
 import { keptJukeboxChannel, type JukeboxRoom } from "./jukebox-channel.js";
 import { hypot, pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
 import { addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, leadsToMainPlace, mainDoorTries, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, throughDoorway, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
-import { createPortalWalk, type Contact, warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor } from "nswp-sdk/three";
+import { createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 import { cutAcross } from "./cut-across.js";
@@ -257,6 +257,8 @@ export interface WorldKit {
 }
 
 export interface WorldHandle {
+  /** Authored door panels use the same approach, with travel controlled by the world. */
+  doorPanels?(): readonly DoorSurface[] | undefined;
   /** Optional first frame behind the arrival doors. The frame is fixed when the chamber is placed.
    * Return false while loading. A failed scene must never trap the visitor in the chamber. */
   prepareArrival?(frame: { origin: THREE.Vector3; forward: THREE.Vector3 }, xr: boolean): boolean;
@@ -1498,7 +1500,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   /** Through a hall's doorway: as through one of this world's own, named as its sign names it. */
   const goHall = async (gate: PortalGate | undefined, how: "chosen" | "walked" = "chosen", contact?: Contact) => {
     // The door to the main place goes as the Travel tab's first row does.
-    if (gate && gate === mainDoorGate) return goMain();
+    if (gate && gate === mainDoorGate) return goMain(how, contact);
     const door = gate ? hallOfGate.get(gate)?.doorOf(gate) : null;
     if (!gate || !door || state.leaving) return;
     state.leaving = true;
@@ -1535,13 +1537,19 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // the bar, ahead of Home (the owner, 2026-12-03: "all travel tab UIs need to have it as the top link"). Going shows
   // where it leads as Home's crossing does: its title and its address's host, so a title can't hide where it goes.
   const mainPlace = arrival.mainPlace();
-  const goMain = async () => {
+  const goMain = async (how: "chosen" | "walked" = "chosen", contact?: Contact) => {
     if (!mainPlace || state.leaving) return;
     state.leaving = true;
+    state.left = how;
+    stroll.stop();
+    if (how === "walked" && mainDoorGate) {
+      waitOn(mainDoorGate.group, contact);
+      if (wormhole) crossing.coverNow();
+    }
     sounds.play("cross");
     const left = bagging.leftBehind();
     if (left) controls.say(left);
-    await crossing.leave({ title: mainPlace.title, address: new URL(mainPlace.url).host });
+    if (how === "chosen" || !wormhole) await crossing.leave({ title: mainPlace.title, address: new URL(mainPlace.url).host });
     document.body.classList.add("leaving");
     await direct(portal.main({ xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow() }));
   };
@@ -3398,8 +3406,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (wormhole) guard("door plane", () => {
       // Reconcile the final rig and gates after the last hall change and before either eye draws.
       const allowed = !!state.ready && !state.leaving && !sitting.going && !sitting.place && crossing.state === "none";
-      const { decision, index, active, surfaces: apertures } = doorWalk.update(surfaces, camera, renderer, rig, dt, allowed);
-      if (active >= 0) {
+      const { decision, index, active, surfaces: apertures } = doorWalk.update(surfaces, camera, renderer, rig, dt, allowed, handle.doorPanels?.());
+      if (active >= 0 && active < surfaces.length) {
         const gate = surfaces[active]!;
         gate.aimed = Math.max(gate.aimed, decision.mix);
       }

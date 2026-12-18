@@ -111,7 +111,7 @@ export function wormhole(scene: THREE.Scene, camera: THREE.Camera) {
       profile.set(p.width / 2, p.height, p.shape === "rect" ? p.height : p.spring);
       blend.value = THREE.MathUtils.smoothstep(mix, .56, .96);
       frame.updateWorldMatrix(true, false);
-      pane.matrix.multiplyMatrices(frame.matrixWorld, offset.makeTranslation(0,0,side * .009));
+      pane.matrix.multiplyMatrices(frame.matrixWorld, offset.makeTranslation(0,0,side * (.009 + (surface.useOnly?.faceOffset ?? 0))));
       pane.matrixWorldNeedsUpdate = true;
       approaching = true;
     },
