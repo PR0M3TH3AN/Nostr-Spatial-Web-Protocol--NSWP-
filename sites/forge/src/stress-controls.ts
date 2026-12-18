@@ -1,6 +1,8 @@
 import { runningBuild } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
-import { eligible, StressShare, submit } from "./stress-share.js";
+import type { Forge } from "./forge.js";
+import { arrivesUnseen } from "nswp-sdk/menu";
+import { eligible, StressShare, maps, type MapKey } from "./stress-share.js";
 import type { StressPulse } from "./stress-pulse.js";
 import { sceneArea } from "./stress-run.js";
 
@@ -8,7 +10,9 @@ import type { AdaptiveReading } from "./stress-diagnostics.js";
 
 function exportReport(pulse: StressPulse) {
   const link = document.createElement("a");
-  const url = URL.createObjectURL(new Blob([JSON.stringify({ ...pulse.report(), build: runningBuild() }, null, 2)], { type: "application/json" }));
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify({ ...pulse.report(), build: runningBuild() }, null, 2)], { type: "application/json" }),
+  );
   link.href = url;
   link.download = "forge-bitpulse-" + pulse.diagnostics?.sideM + "m.json";
   try {
@@ -21,32 +25,70 @@ function exportReport(pulse: StressPulse) {
 export function installSharing(
   kit: WorldKit,
   monitor: NonNullable<WorldKit["monitor"]>,
-  pulse: StressPulse,
+  pulse: StressPulse | undefined,
   adaptive?: () => AdaptiveReading,
+  forge?: Forge,
 ) {
-  const diagnostics = pulse.diagnostics;
+  const diagnostics = pulse?.diagnostics;
   const { controls } = kit;
   const xr = kit.editorXR?.();
-  const allowed = () => {
-    if (diagnostics?.sideM === 640) return false;
-    const session = xr?.getSession();
-    return eligible({
-      href: location.href,
-      topLevel: window.top === window,
-      visible: !document.hidden,
-      xr:
-        !!session &&
-        !!xr?.isPresenting &&
-        session.visibilityState !== "hidden" &&
-        session.visibilityState !== "visible-blurred",
-      globalPrivacyControl: (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl,
-      doNotTrack: navigator.doNotTrack,
-    });
-  };
-  const share = new StressShare(allowed, submit, (message) => {
-    controls.add();
-    controls.say(message);
+  let unseen = true;
+  try {
+    unseen = localStorage.getItem("nswp:unseen") === "1";
+  } catch {
+    /* Storage unavailable. Keep this session local. */
+  }
+  window.addEventListener("storage", (e) => {
+    if (e.key === "nswp:unseen") {
+      unseen = e.newValue === "1";
+      if (unseen) share.suspend();
+    }
   });
+  const allowed = () => {
+    const sample = forge?.performanceSample;
+    if (
+      !forge ||
+      !sample ||
+      !forge.ready ||
+      forge.busyDrawing ||
+      forge.hydrating ||
+      forge.team?.active ||
+      forge.bench?.active ||
+      forge.stream?.editing ||
+      unseen ||
+      arrivesUnseen()
+    )
+      return;
+    const session = xr?.getSession();
+    return eligible(
+      {
+        href: location.href,
+        topLevel: window.top === window,
+        visible: !document.hidden,
+        xr:
+          !!session &&
+          !!xr?.isPresenting &&
+          session.visibilityState !== "hidden" &&
+          session.visibilityState !== "visible-blurred",
+        globalPrivacyControl: (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl,
+        doNotTrack: navigator.doNotTrack,
+      },
+      sample.test,
+      forge.published,
+    )
+      ? sample
+      : undefined;
+  };
+  const share = new StressShare(
+    allowed,
+    (message) => {
+      controls.add();
+      controls.say(message);
+    },
+    (probe) => {
+      if (forge) forge.frameProbe = probe;
+    },
+  );
   const suspend = () => {
     diagnostics?.pause();
     share.suspend();
@@ -74,7 +116,7 @@ export function installSharing(
     if (document.hidden) suspend();
   });
   // Use the kit's stereo render callback. No second animation loop or per-eye sampling.
-  if (diagnostics) {
+  {
     const blocked = monitor.options.blocked;
     let panelId: number | undefined;
     monitor.options.blocked = () => {
@@ -82,47 +124,115 @@ export function installSharing(
       const session = xr?.getSession();
       if (panelId !== monitor.panel?.id) {
         panelId = monitor.panel?.id;
-        diagnostics.pause();
+        diagnostics?.pause();
       }
       if (paused || !session || session.visibilityState === "hidden" || session.visibilityState === "visible-blurred")
-        diagnostics.pause();
-      else pulse.frame(performance.now(), session.frameRate);
+        diagnostics?.pause();
+      else if (diagnostics) pulse?.frame(performance.now(), session.frameRate);
+      if (share.probe) {
+        share.probe.blocked = paused;
+        if (paused) share.probe.pause();
+      }
       return paused;
     };
   }
   const previous = monitor.options.sample;
   monitor.options.sample = (ms, fps, hz) => {
     previous?.(ms, fps, hz);
-    pulse.sample(ms, fps, hz, monitor.reading);
+    pulse?.sample(ms, fps, hz, monitor.reading);
     if (diagnostics && adaptive) diagnostics.sample(adaptive());
     if (share.state !== "recording" || !monitor.reading) return;
-    share.sample(ms, fps, hz, monitor.reading, sceneArea(kit.head.x, kit.head.z));
+    const rig = kit.gamePosition?.();
+    share.sample(
+      ms,
+      fps,
+      hz,
+      monitor.reading,
+      rig && forge?.performanceSample?.test === "bellwater" ? sceneArea(rig.x, rig.z) : "other",
+    );
   };
 
-  const reviewHidden = () => share.state !== "review" || !allowed();
   const section = "view";
+  const report = "forge-report";
+  const open = () => {
+    if (!share.busy) share.review();
+    if (!share.busy) return;
+    controls.add();
+    controls.signal("show:" + report);
+  };
+  const reviewHidden = () => share.state !== "review" || !allowed();
+  const readyHidden = () => share.state !== "ready" || !allowed();
+  const map = () => maps[forge?.performanceSample?.test as MapKey];
+  const label = () =>
+    share.state === "recording"
+      ? "Recording · " + share.seconds + " / 30 s"
+      : share.state === "ready"
+        ? "Review & send"
+        : share.state === "sending"
+          ? "Sending…"
+          : "Share performance";
   const disclosure = [
-    "Automatically send one private Bellwater report to the BitPulse operator. No public results.",
-    "30 active VR seconds. Median FPS, worst frame time, refresh rate, peak triangles and draw calls, terrain and plant LOD percentages.",
-    "Includes FPS and worst frame time by area, optional device and a random reference. No identity, coordinates or route.",
-    "Cloudflare can see your IP. Encrypted storage up to 7 days plus up to 30 days in provider backups.",
-    "Close this menu to measure. Return to View to stop and discard before the run finishes.",
+    () => "Forge · " + map() + " · Private report to the BitPulse operator",
+    () => "30 active VR seconds. FPS, slowest frame, Hz, triangles, draws, LOD and area totals where available.",
+    () =>
+      "One virtual position, mode, preview and scale at the slowest frame. Peak app CPU time, sampled GPU time and JS heap when available.",
+    () => "Cloudflare sees your IP. Encrypted for 167 hours plus up to 30 days in backups. No identity or route.",
+    () => "Review before sending. Open View to stop or discard.",
   ];
+  controls.addSection?.({ id: report, label: "Report", icon: "vr" });
+  const entry = (id: string, section: string) => ({
+    id,
+    section,
+    label,
+    icon: "vr" as const,
+    hidden: () => share.state === "sending" || !allowed(),
+    act: open,
+  });
+  const value = (n: number | null, unit: string) => (n === null ? "unavailable" : n + " " + unit);
+  // Reuse formatted strings while the wrist UI lays out the same result.
+  const formatted = new WeakMap<object, string[]>();
+  const lines = () => {
+    const b = share.body;
+    if (!b) return [];
+    const cached = formatted.get(b);
+    if (cached) return cached;
+    const { metrics: m, hardware: h, location: l, view: v } = b;
+    const reviewRows = [
+      "Forge · " + map() + " · 30 s · " + (b.device === "quest_3s" ? "Quest 3S" : "Device unspecified"),
+      v.mode +
+        " · " +
+        { game: "Game lighting", neutral: "Neutral lighting", wire: "LOD wireframe" }[v.preview] +
+        " · " +
+        v.scalePpm / 1000000 +
+        "×",
+      "Slowest frame · " +
+        (v.mode === "editor" && v.scalePpm !== 1000000 ? "Map focus" : "Avatar") +
+        " XYZ (m) " +
+        [l.x, l.y, l.z].join(", "),
+      value(m.fps, "FPS") + " · Peak " + value(m.peakMs, "ms") + " · Refresh " + value(m.hz, "Hz"),
+      "Peak " + value(m.triangles, "triangles") + " · " + value(m.calls, "draws"),
+      "Terrain saved " + value(m.terrainPct, "%") + " · Plants reduced " + value(m.plantsPct, "%"),
+      "Peak app CPU " + value(h.cpuMs, "ms") + " · Sampled GPU " + value(h.gpuMs, "ms"),
+      "Peak JS heap " + value(h.heapMiB, "MiB") + " · Ref " + b.nonce.slice(0, 10),
+      ...Object.entries(b.areas).map(
+        ([name, a]) => name + " · " + value(a!.fps, "FPS") + " · Peak " + value(a!.peakMs, "ms"),
+      ),
+    ];
+    formatted.set(b, reviewRows);
+    return reviewRows;
+  };
+  const leave = () => {
+    share.cancel();
+    controls.add();
+    controls.signal("show:view");
+  };
   controls.add(
-    {
-      id: "forge-pulse-share",
-      section,
-      label: "Share one run…",
-      icon: "vr",
-      hidden: () => !allowed() || share.state === "review" || share.state === "recording" || share.state === "sending",
-      act() {
-        share.review();
-        controls.add();
-      },
-    },
+    entry("forge-pulse-share", section),
+    entry("forge-pulse-quick", "travel"),
+    ...(!forge?.published ? [entry("forge-pulse-settings", "world-settings")] : []),
     ...disclosure.map((label, i) => ({
       id: "forge-pulse-info-" + i,
-      section,
+      section: report,
       kind: "line" as const,
       label,
       hidden: reviewHidden,
@@ -130,7 +240,7 @@ export function installSharing(
     })),
     {
       id: "forge-pulse-model",
-      section,
+      section: report,
       label: "Include Quest 3S",
       hidden: reviewHidden,
       on: () => share.quest3s,
@@ -140,38 +250,51 @@ export function installSharing(
       },
     },
     {
-      id: "forge-pulse-cancel",
-      section,
-      label: "Keep local",
-      hidden: reviewHidden,
-      act() {
-        share.cancel();
-        controls.add();
-      },
-    },
-    {
       id: "forge-pulse-start",
-      section,
-      label: "Start & send · 30 s",
+      section: report,
+      label: "Record 30 seconds",
       hidden: reviewHidden,
       act() {
         if (!monitor.active) monitor.toggle();
         if (!monitor.active) return;
         share.start();
         controls.add();
-        controls.say("Close the menu and explore. Return to View to stop and discard.");
+        kit.closeEditor?.();
+        controls.say("Recording locally. Return to View to review or discard.");
+      },
+    },
+    ...Array.from({ length: 14 }, (_, i) => ({
+      id: "forge-pulse-result-" + i,
+      section: report,
+      kind: "line" as const,
+      label: () => lines()[i] ?? "",
+      hidden: () => readyHidden() || !lines()[i],
+      act() {},
+    })),
+    {
+      id: "forge-pulse-send",
+      section: report,
+      label: "Send to BitPulse",
+      hidden: readyHidden,
+      act() {
+        void share.confirm();
+        controls.add();
+        controls.signal("show:view");
       },
     },
     {
+      id: "forge-pulse-cancel",
+      section: report,
+      label: () => (share.state === "ready" ? "Discard report" : "Cancel"),
+      hidden: () => reviewHidden() && readyHidden(),
+      act: leave,
+    },
+    {
       id: "forge-pulse-stop",
-      section,
+      section: report,
       label: () => "Stop & discard · " + share.seconds + " s",
       hidden: () => share.state !== "recording",
-      act() {
-        share.cancel();
-        controls.add();
-        controls.say("Discarded. Nothing sent.");
-      },
+      act: leave,
     },
     {
       id: "forge-pulse-status",
@@ -189,9 +312,9 @@ export function installSharing(
       act() {},
     },
   );
-  if (diagnostics && adaptive) {
+  if (pulse && diagnostics && adaptive) {
     let open = false;
-    const hidden = () => share.state === "review" || share.state === "recording" || share.state === "sending";
+    const hidden = () => share.busy;
     const mib = (bytes: number) => (bytes / 1048576).toFixed(1) + " MiB";
     const lines = [
       () => {
@@ -203,8 +326,16 @@ export function installSharing(
       () => {
         const r = diagnostics.report().current;
         return r?.total
-          ? "Tiles " + r.resident + "/" + r.total + (r.branches ? " · Index reads " + r.branchReads : "") +
-            " · " + r.reads + " reads · " + r.failures + " failed"
+          ? "Tiles " +
+              r.resident +
+              "/" +
+              r.total +
+              (r.branches ? " · Index reads " + r.branchReads : "") +
+              " · " +
+              r.reads +
+              " reads · " +
+              r.failures +
+              " failed"
           : "Tiles · local scene";
       },
       () => {
