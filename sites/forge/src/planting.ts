@@ -1,3 +1,4 @@
+import { forgeLighting } from "./light-lod.js";
 import { viewCentre } from "./editor-eye.js";
 import { ViewInstances } from "./visibility.js";
 import { detailAt, type Detail } from "./detail.js";
@@ -253,17 +254,17 @@ export class Planting {
   private activeCover:Instance[]=[];
   // Dense grass already fades out completely at 22 m. Keep the 23/24 m
   // hysteresis at individual roots but visit only cells within that margin.
-  private indexCover(){
-    this.coverCells.clear();
-    if(!this.coverFade.value)return;
-    for(const p of this.instances){
+  private *indexCover(instances:Instance[],cells:typeof this.coverCells){
+    let n=0;
+    for(const p of instances){
+      if(++n%256===0)yield;
       if(p.trunk)continue;
       const m=p.matrix.elements,x=Math.floor(m[12]/16),z=Math.floor(m[14]/16);
       const id=x+z*1024;
-      let cell=this.coverCells.get(id);
+      let cell=cells.get(id);
       if(!cell){
         cell={x:x*16+8,z:z*16+8,active:true,plants:[]};
-        this.coverCells.set(id,cell);
+        cells.set(id,cell);
       }
       cell.plants.push(p);
     }
@@ -302,17 +303,17 @@ export class Planting {
   // compensate for physical head motion, foliage, or a change of detail.
   private trunks: Instance[] = [];
   private trunkCells=new Map<number,Instance[]>();
-  private indexTrunks(){
-    this.trunkCells.clear();
-    if(!this.dense)return;
-    for(const p of this.trunks){
+  private *indexTrunks(trunks:Instance[],cells:typeof this.trunkCells){
+    let n=0;
+    for(const p of trunks){
+      if(++n%128===0)yield;
       const m=p.matrix.elements,r=p.trunk+.23;
       for(let j=Math.floor((m[14]-r)/4);j<=Math.floor((m[14]+r)/4);j++)
         for(let i=Math.floor((m[12]-r)/4);i<=Math.floor((m[12]+r)/4);i++){
           const key=i+j*1024;
-          const list=this.trunkCells.get(key);
+          const list=cells.get(key);
           if(list)list.push(p);
-          else this.trunkCells.set(key,[p]);
+          else cells.set(key,[p]);
         }
     }
   }
@@ -525,7 +526,7 @@ export class Planting {
         }
         `);
       // Complementary coverage, opaque depth writes and no sorted alpha pass.
-      shader.fragmentShader="varying float vForgeFade;\n"+shader.fragmentShader.replace(
+      shader.fragmentShader="varying float vForgeFade;\n"+shader.fragmentShader.replace("#include <lights_fragment_begin>",forgeLighting).replace(
         "#include <clipping_planes_fragment>",`#include <clipping_planes_fragment>
         if(vForgeFade!=0.){
           float threshold=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
@@ -541,28 +542,34 @@ export class Planting {
     checked?:Uint8Array,
     prepared?:PreparedRoots,
   ) {
-    this.restore();
-    this.fading.clear();
-    this.instances.length = this.trunks.length = 0;
-    this.population.clear();
-    this.activeKeys.clear();
-    const {rows,designs}=prepared??prepareRoots(plants??[],ground,checked??clear,paint);
-    for(const {key,count} of designs){
-      this.activeKeys.add(key);
-      this.population.set(key,count);
-    }
+    const work=this.stagePlants(prepared??prepareRoots(plants??[],ground,checked??clear,paint),paint,false);
+    let step=work.next();
+    while(!step.done)step=work.next();
+    step.value();
+  }
+  // Streaming prepares transforms and collision cells in a separate pool.
+  // A cancelled job never changes the live slots. Reuse at most one spare
+  // pool and choose visual tiers only at commit using the latest eye.
+  private spare:Instance[]=[];
+  *stagePlants(roots:PreparedRoots,paint:Paint,staged=true){
+    const {rows,designs}=roots;
+    const pool=staged?this.spare:this.pool;
+    const instances:Instance[]=[],trunks:Instance[]=[];
+    const coverCells:typeof this.coverCells=new Map(),trunkCells:typeof this.trunkCells=new Map();
     const [r,g,b]=paint.grass;
     for(let i=0;i<rows.length;i+=rootStride){
       const {key,kind,form}=designs[rows[i]];
-      const slot=this.instances.length;
-      const instance=(this.pool[slot]??={
+      const slot=instances.length;
+      if(slot && slot%192===0)yield;
+      const instance=(pool[slot]??={
         kind,key,matrix:new T.Matrix4(),tint:new T.Color(),size:1,
         trunk:0,top:0,since:0,distance:0,detail:0,
       });
       const c=rows[i+5],s=rows[i+6];
       instance.matrix.set(c,0,s,rows[i+1],0,rows[i+4],0,rows[i+2],-s,0,c,rows[i+3],0,0,0,1);
       instance.tint.setRGB(.48+r*.00155,.53+g*.001,.55+b*.002).multiplyScalar(rows[i+7]);
-      instance.detail=instance.key===key?instance.detail:0;
+      const previous=this.pool[slot];
+      instance.detail=previous?.key===key?previous.detail:0;
       instance.kind=kind;
       instance.form=form;
       instance.key=key;
@@ -571,15 +578,31 @@ export class Planting {
       instance.hidden=false;
       instance.trunk=rows[i+9];
       instance.top=rows[i+10];
-      if(instance.trunk)this.trunks.push(instance);
-      this.instances.push(instance);
+      if(instance.trunk)trunks.push(instance);
+      instances.push(instance);
     }
-    this.dense=this.trunks.length>160;
-    this.indexTrunks();
-    this.coverFade.value=Number(this.instances.length-this.trunks.length>512);
-    this.indexCover();
-    this.selectDetail();
-    this.draw();
+    const dense=trunks.length>160,cover=instances.length-trunks.length>512;
+    if(dense)yield* this.indexTrunks(trunks,trunkCells);
+    if(cover)yield* this.indexCover(instances,coverCells);
+    return ()=>{
+      this.restore();
+      this.fading.clear();
+      if(staged){this.spare=this.pool;this.pool=pool;}
+      this.instances=instances;
+      this.trunks=trunks;
+      this.coverCells=coverCells;
+      this.trunkCells=trunkCells;
+      this.dense=dense;
+      this.coverFade.value=Number(cover);
+      this.population.clear();
+      this.activeKeys.clear();
+      for(const {key,count} of designs){
+        this.activeKeys.add(key);
+        this.population.set(key,count);
+      }
+      this.selectDetail();
+      this.draw();
+    };
   }
   private pineMaterial(){
     if(!this.spruce){

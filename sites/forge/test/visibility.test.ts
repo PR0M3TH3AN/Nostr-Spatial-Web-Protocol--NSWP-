@@ -1,9 +1,10 @@
+import { prepareRoots } from "../src/prepared-roots.js";
 import { it, expect } from "vitest";
 import * as T from "three";
 import { detailAt, terrainDetail } from "../src/detail.js";
 import { EditorEye } from "../src/editor-eye.js";
 import { activeFocus } from "../src/voxel/residency.js";
-import { ViewInstances, Visibility, TerrainMesh } from "../src/visibility.js";
+import { ViewInstances, Visibility, TerrainMesh, worldBounds } from "../src/visibility.js";
 import { Planting } from "../src/planting.js";
 import { Wind } from "../src/wind.js";
 import { original } from "../src/catalog.js";
@@ -200,4 +201,65 @@ it("moves the residency target uphill on a tilted map",()=>{
   camera.updateMatrixWorld();
   expect(focus.update(camera,table,0,320,()=>12000)).toBe(true);
   expect(focus.target.distanceTo(new T.Vector3(120,12,64))).toBeLessThan(.0001);
+});
+
+it("keeps a canopy silhouette until both eyes see full fog and restores it on clearing",()=>{
+  const material=new T.MeshLambertMaterial();
+  const m=new ViewInstances(new T.BoxGeometry(1,2,1),material,1,true);
+  const g=new T.Group(), views=new Visibility();
+  g.add(m);
+  m.setMatrixAt(0,new T.Matrix4().makeTranslation(0,0,-60));
+  g.updateMatrixWorld();
+  const right=eye(.1), pair=new T.ArrayCamera([eye(0),right]);
+  const visible=(depth:number)=>{
+    views.begin(g,pair,depth);
+    views.end(g);
+    return views.stats.selected;
+  };
+  expect(visible(50)).toBe(0);
+  expect(m.count).toBe(1);
+  expect(visible(Infinity)).toBe(1);
+  material.fog=false;
+  expect(visible(50)).toBe(1);
+  material.fog=true;
+  right.position.z=-12;
+  right.updateMatrixWorld();
+  expect(visible(50)).toBe(1);
+});
+
+it("keeps live trunk collisions through cancelled and sliced region builds", () => {
+  const planting = new Planting(new T.Group(),new Wind());
+  const first = [{kind:"pine" as const,x:0,z:0}];
+  planting.apply(first,()=>0,original,()=>true);
+  const next = Array.from({length:920},(_,i)=>({
+    kind:i<200?"pine" as const:"grass" as const,x:8000+(i%24)*1600,z:Math.floor(i/24)*1600
+  }));
+  const roots = prepareRoots(next,()=>0,()=>true,original);
+  const cancelled = planting.stagePlants(roots,original);
+  expect(cancelled.next().done).toBe(false);
+  const work = planting.stagePlants(roots,original);
+  let step = work.next(), slices = 0;
+  while(!step.done){
+    slices++;
+    expect(planting.clear(0,0,0,1.8)).toBe(false);
+    expect(planting.clear(8,0,0,1.8)).toBe(true);
+    step = work.next();
+  }
+  expect(slices).toBeGreaterThan(1);
+  step.value();
+  expect(planting.clear(0,0,0,1.8)).toBe(true);
+  expect(planting.clear(8,0,0,1.8)).toBe(false);
+  planting.apply(first,()=>0,original,()=>true);
+  expect(planting.clear(8,0,0,1.8)).toBe(true);
+});
+
+it("keeps terrain and rock bounds exact as the tabletop is scaled, tilted or mirrored",()=>{
+  const box=new T.Box3(new T.Vector3(-3,1,-8),new T.Vector3(2,9,4));
+  const out=new T.Box3();
+  for(const matrix of [
+    new T.Matrix4().makeTranslation(-8,9,2),
+    new T.Matrix4().makeScale(.12,.42,.07).setPosition(-2,8,9),
+    new T.Matrix4().makeRotationX(.65).setPosition(3,-8,1),
+    new T.Matrix4().makeScale(-1,1,1)
+  ])expect(worldBounds(out,box,matrix)).toEqual(box.clone().applyMatrix4(matrix));
 });

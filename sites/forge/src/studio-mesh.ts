@@ -2,7 +2,7 @@ import {cage, type Cage} from "./studio-cage.js";
 import type { Detail } from "./detail.js";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { bake } from "./material-bake.js";
+import { bakeRows } from "./material-bake.js";
 import type { FinishLayer } from "./environment.js";
 import type { Model, Part } from "./studio-model.js";
 
@@ -34,9 +34,17 @@ export const enamel: FinishLayer = {
     },
   ],
 };
-function glaze() {
-  const side = 64,
-    raw = bake(enamel, side);
+// The procedural enamel tile is identical for all versions and poses.
+// Keep only immutable pixels. Each material still owns its GPU texture.
+let enamelPixels: Uint8Array | undefined;
+const side = 64;
+export function* prepareEnamel() {
+  if (enamelPixels) return;
+  const raw = new Uint8Array(side * side * 8);
+  for (let y = 0; y < side; y += 2) {
+    bakeRows(enamel, raw, y, 2, side);
+    yield;
+  }
   const pixels = raw.slice(0, side * side * 4);
   const rgb = new T.Color();
   for (let i = 0; i < pixels.length; i += 4) {
@@ -45,7 +53,11 @@ function glaze() {
     pixels[i + 1] = Math.round(rgb.g * 255);
     pixels[i + 2] = Math.round(rgb.b * 255);
   }
-  const map = new T.DataTexture(pixels, side, side);
+  enamelPixels = pixels;
+}
+function glaze() {
+  if (!enamelPixels) for (const _ of prepareEnamel()) { /* synchronous editor */ }
+  const map = new T.DataTexture(enamelPixels!, side, side);
   map.colorSpace = T.SRGBColorSpace;
   map.generateMipmaps = true;
   map.minFilter = T.LinearMipmapLinearFilter;
@@ -193,14 +205,27 @@ export class Parts {
   }
   // Merge by finish for placement. Never include preview pose, helpers, lights or scene objects.
   compact(detail: Detail = 2) {
+    const work = this.compactSteps(detail);
+    let next = work.next();
+    while (!next.done) next = work.next();
+    return next.value;
+  }
+  *compactSteps(detail: Detail) {
     const out = new T.Group();
     for (const material of this.surfaces.values()) {
-      const pieces = this.meshes.filter((m) => m.material === material).map((m) => (detail === 2 || m.userData.edited ? m.geometry.clone() : geometry(m.userData.shape, detail)).applyMatrix4(m.matrix));
+      const pieces: T.BufferGeometry[] = [];
+      for (const m of this.meshes) {
+        if (m.material !== material) continue;
+        const g = detail === 2 || m.userData.edited ? m.geometry.clone() : geometry(m.userData.shape, detail);
+        pieces.push(g.applyMatrix4(m.matrix));
+        if (pieces.length % 3 === 0) yield;
+      }
       if (!pieces.length) continue;
       const g = mergeGeometries(pieces);
       for (const p of pieces) p.dispose();
       if (!g) throw Error("Could not combine parts.");
       out.add(new T.Mesh(g, material));
+      yield;
     }
     return out;
   }

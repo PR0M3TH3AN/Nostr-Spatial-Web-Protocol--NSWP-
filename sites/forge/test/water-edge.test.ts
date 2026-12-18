@@ -16,6 +16,9 @@ it("pins wave displacement at exposed edges and raised side banks but keeps the 
   for(const sea of [undefined,4000]){
     const g=draw([river],sea);
     const {position:p,channel,shore,current}=g.attributes;
+    // Each shared corner is transformed once, including along the fall.
+    expect(p.count).toBeLessThan(g.index!.count/3);
+    expect(new Set(g.index!.array).size).toBe(p.count);
     let rims=0,falls=0,bad=0;
     for(let i=0;i<p.count;i++){
       if(Math.abs(p.getX(i))===2 && p.getZ(i)>-6 && p.getZ(i)<-3 && p.getY(i)>5){
@@ -47,8 +50,14 @@ it("shares vertices between adjacent pool levels without stretching the transiti
       steps++;
       if(channel.getX(i)!==-1)gaps++;
     }
-    if(i%4===0 && p.getX(i+2)-p.getX(i)>.25){
-      for(let j=i;j<i+4;j++)if(channel.getX(j)===-1 || p.getY(i)!==p.getY(j))gaps++;
+  }
+  const indices=g.index!.array;
+  for(let i=0;i<indices.length;i+=6){
+    const left=indices[i];
+    if(p.getX(indices[i+2])-p.getX(left)<=.25)continue;
+    for(let k=i;k<i+6;k++){
+      const j=indices[k];
+      if(channel.getX(j)===-1 || p.getY(left)!==p.getY(j))gaps++;
     }
   }
   expect(gaps).toBe(0);

@@ -1,6 +1,6 @@
 import * as T from "three";
 import { ViewInstances } from "./visibility.js";
-import { Parts } from "./studio-mesh.js";
+import { Parts, prepareEnamel } from "./studio-mesh.js";
 import { Motion } from "./timeline.js";
 import type { Site } from "./fx-data.js";
 import type { Asset, Pose } from "./studio-assets.js";
@@ -29,15 +29,16 @@ class Batch {
   private bounds = new T.Sphere();
   private miniature = false;
   copies: Copy[] = [];
-  constructor(
-    private parent: T.Group,
-    asset: Asset,
-  ) {
+  constructor(private parent: T.Group) {}
+  *build(asset: Asset) {
+    if (asset.model.parts.some(p => p.finish === "Enamel")) yield* prepareEnamel();
     this.parts.draw(asset.model);
+    yield;
     new T.Box3().setFromObject(this.parts.group).getBoundingSphere(this.bounds);
     const curved = asset.model.parts.some((p) => p.shape !== "Box" && p.shape !== "Plane");
     for (const detail of (curved ? [2, 1, 0] : [2]) as Detail[]) {
-      for (const child of this.parts.compact(detail).children) {
+      const merged = yield* this.parts.compactSteps(detail);
+      for (const child of merged.children) {
         const m = child as T.Mesh;
         // Preserve authored blend order on translucent finishes.
         const Draw = !Array.isArray(m.material) && !m.material.transparent ? ViewInstances : T.InstancedMesh;
@@ -201,6 +202,29 @@ class Batch {
     this.parts.dispose();
   }
 }
+// Only immutable geometry can be prepared ahead of the terrain commit.
+// Ownership transfers once, at apply. Discarded revisions never enter the scene.
+export class PreparedModels {
+  private pending = new Map<string,Batch>();
+  constructor(private parent:T.Group, private missing:Asset[]) {}
+  *build() {
+    for (const asset of this.missing) {
+      const batch = new Batch(this.parent);
+      this.pending.set(asset.hash,batch);
+      yield* batch.build(asset);
+      yield;
+    }
+  }
+  take(hash:string) {
+    const batch = this.pending.get(hash);
+    this.pending.delete(hash);
+    return batch;
+  }
+  dispose() {
+    for (const batch of this.pending.values()) batch.dispose();
+    this.pending.clear();
+  }
+}
 export class PlacedModels {
   private groups = new Map<string, Batch>();
   facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false, area?:T.Box3) {
@@ -277,7 +301,11 @@ export class PlacedModels {
     if (!this.groups.size || !this.sample.moved(eye)) return;
     for (const batch of this.groups.values()) batch.viewer(eye);
   }
-  apply(assets: Asset[] = [], ground: (x: number, z: number, from: number) => number | null, effects?: Site[], region = false) {
+  prepare(assets: Asset[] = []) {
+    const missing = assets.filter(a=>!this.groups.has(a.hash));
+    return missing.length ? new PreparedModels(this.parent,missing) : undefined;
+  }
+  apply(assets: Asset[] = [], ground: (x: number, z: number, from: number) => number | null, effects?: Site[], region = false, prepared?: PreparedModels) {
     // During a page swap, simulation batches are pinned by the scene.
     // Keep the original motions, collision references and live body matrices.
     if (!region) {
@@ -296,7 +324,11 @@ export class PlacedModels {
       if (region && batch && (this.moving.has(batch) || this.dynamic.has(batch) ||
           a.poses.some(p => p.track) || effects?.some(e => e.studioFace?.hash === a.hash || e.studioBody?.hash === a.hash))) continue;
       if (!batch) {
-        batch = new Batch(this.parent, a);
+        batch = prepared?.take(a.hash);
+        if (!batch) {
+          batch = new Batch(this.parent);
+          for (const _ of batch.build(a)) { /* synchronous editor */ }
+        }
         this.groups.set(a.hash, batch);
       }
       batch.copies.length = 0;

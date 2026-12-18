@@ -34,6 +34,20 @@ function job<T>(input: unknown, fallback: () => Promise<T>, transfer: Transferab
   });
 }
 
+import {tilePlan,type Focus} from "./voxel/residency.js";
+// Releasing the previous landing's pinned pages can revisit the same
+// immutable revision and focus. Keep only its last plan, including seams.
+const plans=new WeakMap<Document["recipe"],{focus:Focus;tiles:ReturnType<typeof tilePlan>}>();
+export async function regionTiles(recipe:Document["recipe"],focus:Focus,changed:boolean){
+  const prior=plans.get(recipe);
+  if(prior && prior.focus.x===focus.x && prior.focus.z===focus.z && prior.focus.radius===focus.radius)return prior.tiles;
+  // A new spatial revision invalidates the channel and foundation index.
+  // Build its quadtree away from XR. Avoid worker startup on ordinary steps.
+  const tiles=changed ? await job({terrain:recipe,focus},async()=>tilePlan(recipe,[focus])) : tilePlan(recipe,[focus]);
+  plans.set(recipe,{focus:{...focus},tiles});
+  return tiles;
+}
+
 import { restoreBed } from "./voxel/field.js";
 import { Landscape } from "./landscape.js";
 import type { RegionCover } from "./region-cover.js";

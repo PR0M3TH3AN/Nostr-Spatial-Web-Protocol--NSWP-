@@ -42,6 +42,14 @@ Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [F
 - [ ] Qualify sustained traversal on Quest 3S. Run the simulated route separately with `--timing-only --soak` to exclude screenshot stalls. Verify headroom and check distant building and canopy transitions in both eyes.
 - [ ] Replace full-copy requirements for object edits and republication with independently authenticated region journals. Keep one authoritative version of referenced simulation state. Larger vertical bounds and a higher file budget remain future work.
 
+### Next experiment · regional previews and optional detail
+
+Bellwater 640 m currently fits its local release index and 69 blobs in 41,590 bytes before transport overhead. The fixture exercises verified page reads on the same origin. It cannot establish real Blossom latency. Keep one editable regional source and derive ordinary terrain detail locally. A separate file at every LOD would multiply fetches and invalidate several copies per edit.
+
+- [ ] Extend the existing skyline with one small render-only preview per distant region. Keep it visible until the incoming region is verified and ready. Switch at a shared boundary with hysteresis. Collision, navigation and edits always use authoritative data.
+- [ ] Test optional, content-addressed detail for a heavy custom mesh or texture shared across regions. Reuse by hash, prefetch within a byte budget and evict cold detail. Missing detail must leave the base asset usable. Keep dirty edits pinned and invalidate affected previews, including neighbors at a seam, on save.
+- [ ] Compare cold and warm traversal with the same route and assets on Quest 3S. Measure requests, bytes, first usable frame, decode and upload cost, peak memory, frame gaps and visible changes around boundaries. Test rapid reversals, teleporting and missing detail. Adopt separate blobs only where they improve delivery or memory without hurting the 13.89 ms frame budget or editing.
+
 ### Large scene performance checklist
 
 - [x] Keep nearby sculpted terrain at full resolution. Use coarser distant patches when the surface permits it. Preserve small cuts and connected tunnels that need full detail. In the 100-edit synthetic benchmark, terrain dropped from 4,083,030 to 471,182 triangles. Reproduce with `sh scripts/heavy.sh node --import tsx sites/forge/bench-scaling.mjs`.

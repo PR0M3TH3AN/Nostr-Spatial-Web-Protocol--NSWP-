@@ -1,3 +1,5 @@
+import { Shade } from "../src/shade.js";
+import { plantHeight } from "../src/growth.js";
 import { expect, it } from "vitest";
 import { waterFromBuffers,waterGeometry } from "../src/water-geometry.js";
 import { Landscape } from "../src/landscape.js";
@@ -47,4 +49,22 @@ it("transfers road masks, water, root heights and bed windows together and allow
   plan.compile({...s,marks:[]},[],()=>true);
   expect(plan.roads.has(256000,-15000)).toBe(false);
   expect(plan.wet).toBe(false);
+});
+
+it("prepares the same canopy as live edits and clears old coverage on replacement", () => {
+  const r = newRecipe(17,640), s = studio();
+  r.studio=s;
+  r.terrain.heightMm=0;
+  s.plants=[{kind:"pine",x:0,z:0},{kind:"pine",x:1500,z:-800}];
+  const c=prepareCover(r), shade=new Shade();
+  expect(c.canopy?.some(v=>v>0)).toBe(true);
+  shade.clear(640);
+  for(const p of c.plants)shade.canopy(p.x/1000,p.z/1000,plantHeight(p,s.paint?.garden)*.55);
+  const reference = shade["data"].slice();
+  expect(c.canopy?.every((v,i)=>v===reference[i])).toBe(true);
+  shade.canopy(14,12,8);
+  shade.clear(640,c.canopy);
+  expect(shade["data"].every((v,i)=>v===reference[i])).toBe(true);
+  shade.clear(640);
+  expect(shade["data"].some(v=>v!==0)).toBe(false);
 });
