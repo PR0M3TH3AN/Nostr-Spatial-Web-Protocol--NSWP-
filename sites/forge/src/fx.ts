@@ -1,3 +1,4 @@
+import { FireEnvelope, lightGain } from "./light-lod.js";
 import type { Refusal } from "./circuits.js";
 import { FixtureBatch, woodMaterial } from "./fixture-batch.js";
 import { Obstacles } from "./cable-path.js";
@@ -13,7 +14,7 @@ import type { Blockout } from "./blockout.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Stickers } from "./decals.js";
 import { LocalReflection, reflectionGLSL } from "./local-reflection.js";
-import { Particles, playTone } from "./particles.js";
+import { Particles, playTone, birthFraction, particleFade, particleScale, particleRangeSq } from "./particles.js";
 import { finish, wheel, wheelMaterial } from "./glazing.js";
 import { defaults, glazing, lighting, site, preset, type Site, type Surface, type Effects } from "./fx-data.js";
 
@@ -229,6 +230,7 @@ export class Workshop {
     this.stains.clear();
     this.heatRate = this.exposureClock = 0;
     this.lit = -1;
+    this.fireEnvelope.reset();
     this.sound.finish(true);
     if (this.stickers.stains) this.stickers.deposit(this.b, []);
     for (const m of this.motions) m.time = 0;
@@ -588,21 +590,21 @@ export class Workshop {
       transparent: true,
       depthWrite: false,
       side: T.DoubleSide,
-      uniforms: { ...this.probe.uniforms, clock: this.time },
+      uniforms: { ...this.probe.uniforms, clock: this.time, shimmerGain: this.shimmerGain },
       vertexShader: `varying vec3 eyeFX;varying vec2 st;
     void main(){vec4 p=modelViewMatrix*vec4(0.,0.,0.,1.);
     p.xy+=position.xy*length(modelViewMatrix[0].xyz);eyeFX=-p.xyz;st=uv;gl_Position=projectionMatrix*p;}`,
       fragmentShader:
         reflectionGLSL +
         `
-    varying vec3 eyeFX;varying vec2 st;uniform float clock;
+    varying vec3 eyeFX;varying vec2 st;uniform float clock,shimmerGain;
     void main(){
      vec3 ray=-normalize(eyeFX);
      ray.x+=.025*sin(32.*st.y-7.*clock+sin(st.x*12.));
      vec3 c=vec3(.96,.69,.35);
      vec3 bend=localReflection(-ray*length(eyeFX),vec3(0.),0.,c);
      float mask=1.-smoothstep(.0,.25,dot(st-.5,st-.5));
-     gl_FragColor=vec4(bend,mask*(roomReady?.21:.03));
+     gl_FragColor=vec4(bend,shimmerGain*mask*(roomReady?.21:.03));
      #include <tonemapping_fragment>
      #include <colorspace_fragment>
     }`,
@@ -616,6 +618,9 @@ export class Workshop {
     this.root.add(plane);
   }
   private lit = -1;
+  private readonly fireEnvelope = new FireEnvelope();
+  private readonly glowPoint = new T.Vector3();
+  private readonly shimmerGain = { value: 0 };
   private exposureClock = 0;
   private samplePosition = new T.Vector3();
   private lightAt = new T.Vector3();
@@ -780,10 +785,14 @@ export class Workshop {
       const s = this.nodes.find((p) => p.kind === "Lamp")!,
         l = this.kit.light ?? lighting;
       const scale = this.model.scale.x;
-      this.lamp.intensity = !s.channel || signal(s.channel) ? l.power * 0.18 * scale * scale : 0;
-      this.lamp.distance = s.h * 0.001 * scale;
+      const distance = eye.distanceTo(this.lamp.position), range = s.h * .001;
+      const gain = overview ? 1 : lightGain(distance, range);
+      this.lamp.intensity = !s.channel || signal(s.channel) ? gain * l.power * 0.18 * scale * scale : 0;
+      this.lamp.distance = range * scale;
+      // Drop the cached pass only after the last visible shadow has faded.
+      this.lamp.shadow.intensity = 1 - T.MathUtils.smoothstep(distance, 9, 14);
       const enabled =
-        !!l.shadow && !overview && this.lamp.intensity > 0 && eye.distanceToSquared(this.lamp.position) < 196;
+        !!l.shadow && !overview && this.lamp.intensity > 0 && distance < (this.lamp.castShadow ? 16 : 14);
       if (enabled && (!this.lamp.castShadow || this.lampY !== this.model.position.y))
         this.lamp.shadow.needsUpdate = true;
       this.lampY = this.model.position.y;
@@ -903,7 +912,7 @@ export class Workshop {
         (!this.solo || this.selected === e.id) &&
         (s.mode !== "Triggered" || !!s.channel);
       e.hot = on && s.burst === "Fire" && (s.kind === "Paint" || s.mode === "Loop");
-      if (on && (dist < 900 || e.hot)) {
+      if (on && (dist < particleRangeSq || e.hot)) {
         const loop = s.mode === "Loop" || s.kind === "Paint";
         const style = this.kit.recipes?.[s.burst] ?? fallbacks[s.burst];
         if (playing && !overview && (loop || !e.active))
@@ -956,9 +965,10 @@ export class Workshop {
         const distance = cells && !overview ? eye.distanceToSquared(e.core) : dist;
         // Ease the requested spawn rate into the distance instead of allocating
         // full-size plumes for a tabletop view or the far edge of the world.
-        const lod = overview ? 0.35 : 1 - T.MathUtils.smoothstep(distance, 64, 900) * 0.92;
+        const lod = overview ? 0.35 : birthFraction(distance, e.rate * density);
+        const scale = particleScale(lod), fade = particleFade(distance);
         e.elapsed += Math.min(0.1, dt) * e.rate * density * lod;
-        const count = distance >= 900 ? 0 : loop ? Math.floor(e.elapsed) : e.active ? 0 : Math.ceil(e.rate * lod);
+        const count = distance >= particleRangeSq ? 0 : loop ? Math.floor(e.elapsed) : e.active ? 0 : Math.ceil(e.rate * lod);
         e.elapsed %= 1;
         if (count && s.burst === "Fire") {
           // Keep each tongue local on long strokes. Sample once per birth,
@@ -971,36 +981,41 @@ export class Workshop {
             const origin = cells?.[Math.floor(sample * e.front)]?.point ?? e.point;
             const middle = cells && e.front ? e.core : e.point;
             const core = origin.distanceToSquared(middle) < 0.85 ? middle : origin;
-            this.batch.emit(this.kit, s.burst, origin, up, 1, seq, core);
-            if (seq % 8 === 0) this.batch.emit(this.kit, "Embers", origin, up, 1, seq);
-            if (seq % 16 === 0) this.batch.emit(this.kit, "Smoke", origin, up, 1, seq);
+            this.batch.emit(this.kit, s.burst, origin, up, 1, seq, core, scale, fade);
+            if (seq % 8 === 0) this.batch.emit(this.kit, "Embers", origin, up, 1, seq, origin, scale, fade);
+            if (seq % 16 === 0) this.batch.emit(this.kit, "Smoke", origin, up, 1, seq, origin, scale, fade);
           }
         } else if (count) {
           const origin = cells
             ? cells[(Math.imul(this.seq + 1, 2654435761) >>> 0) % Math.max(1, e.front)].point
             : e.point;
-          this.batch.emit(this.kit, s.burst, origin, up, count, ++this.seq);
+          this.batch.emit(this.kit, s.burst, origin, up, count, ++this.seq, origin, scale, fade);
         }
       }
       if (!on) {
         this.sound.reset(e.id);
         e.age = e.front = 0;
       }
-      e.active = on && dist < 900;
+      e.active = on && dist < particleRangeSq;
     }
     if (this.glow) {
       if ((this.exposureClock -= dt) <= 0) {
         this.sampleHeat(eye, playing, overview);
         this.exposureClock = 0.12;
       }
-      const fire = this.lit >= 0;
+      const gain = overview ? 1 : 1 - T.MathUtils.smoothstep(eye.distanceTo(this.lightAt), 18, 30);
+      const envelope = this.fireEnvelope;
+      envelope.follow(this.lit, gain, dt);
+      if (this.lit >= 0 && envelope.owner === this.lit) this.glowPoint.copy(this.lightAt);
+      this.shimmerGain.value = envelope.gain;
+      const fire = envelope.gain > 0;
       const t = this.time.value;
       const flicker = 1 + 0.13 * Math.sin(12 * t) + 0.09 * Math.sin(23 * t) + 0.07 * Math.sin(4.7 * t);
-      this.glow.intensity = fire ? 5.8 * flicker * (this.kit.shade?.fire ?? 100) * 0.01 * this.model.scale.x ** 2 : 0;
+      this.glow.intensity = fire ? envelope.gain * 5.8 * flicker * (this.kit.shade?.fire ?? 100) * 0.01 * this.model.scale.x ** 2 : 0;
       if (fire) {
-        this.glow.position.copy(this.lightAt);
+        this.glow.position.copy(this.glowPoint);
         this.glow.position.y += 0.08 * Math.sin(9 * t);
-        this.shimmer!.position.copy(this.lightAt);
+        this.shimmer!.position.copy(this.glowPoint);
         this.shimmer!.position.y += 0.32;
       }
       this.glow.distance = 5.8 * this.model.scale.x;

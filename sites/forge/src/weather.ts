@@ -35,6 +35,9 @@ function precipitation(scene: T.Scene) {
     size: { value: new T.Vector2() },
     color: { value: new T.Color() },
     opacity: { value: 0 },
+    landscape: { value: null as T.DataTexture | null },
+    groundOffset: { value: 0 },
+    wet: { value: false },
   };
   const mesh = new T.Mesh(
     g,
@@ -45,11 +48,31 @@ function precipitation(scene: T.Scene) {
       vertexShader: `
    attribute vec3 origin;
    uniform vec3 center,shift;uniform vec2 size;
+   uniform sampler2D landscape;
+   uniform float groundOffset;
+   uniform bool wet;
    varying vec2 uvLocal;varying float fade;
    void main(){
      vec3 relative=mod(origin+shift-center+7.,14.)-7.;
      float d=length(relative);fade=smoothstep(.7,1.6,d)*(1.-smoothstep(4.,7.,d));
-     vec4 view=modelViewMatrix*vec4(relative+center,1.);
+     vec3 p=relative+center;
+     if(wet){
+       // The first square of the landscape atlas holds quarter-metre cells.
+       // Alpha 0 and 1 mark dry land and damp banks. Read the exact cell so
+       // banks never interpolate an imaginary water surface into the stream.
+       int n=textureSize(landscape,0).x==256?256:1280;
+       ivec2 cell=ivec2(floor(p.xz*4.))+n/2;
+       if(all(greaterThanEqual(cell,ivec2(0))) && all(lessThan(cell,ivec2(n)))){
+         if(n==1280){
+           ivec2 tile=cell/128;
+           ivec2 slot=ivec2(texelFetch(landscape,ivec2(tile.x+10*tile.y,0),0).rg*255.+.5);
+           cell=slot*130+cell-tile*128+ivec2(1,2);
+         }
+         float code=texelFetch(landscape,cell,0).a*255.;
+         if(code>1.5)fade*=smoothstep(0.,max(.12,size.y),p.y+groundOffset-(code*.125-8.));
+       }
+     }
+     vec4 view=modelViewMatrix*vec4(p,1.);
      view.xy+=position.xy*size*(1.+.055*origin.z);
      uvLocal=position.xy;gl_Position=projectionMatrix*view;
    }`,
@@ -62,6 +85,11 @@ function precipitation(scene: T.Scene) {
     }),
   );
   mesh.frustumCulled = false;
+  // Camera-local particles share one object centre. Distance sorting the
+  // batch against a whole river can put all foreground flakes behind it.
+  // Composite after water (0), ribbons (.5) and spray (1), depth-tested
+  // against opaque geometry. No extra draw or scene depth copy.
+  mesh.renderOrder = 2;
   mesh.name = "forge-weather";
   scene.add(mesh);
   return { mesh, u };
@@ -76,6 +104,7 @@ export class Weather {
   tint = 0;
   constructor(private scene: T.Scene) {}
   update(kit: WorldKit, dt: number, w: Climate | undefined, b: Blockout, hidden: boolean, offset: number) {
+    if (b.state?.atmosphere?.space) w = undefined;
     const { x, y, z } = kit.head;
     if (w && !hidden && (this.wait -= dt) <= 0) {
       this.wait = 0.19;
@@ -93,8 +122,12 @@ export class Weather {
       mesh.visible = true;
       mesh.geometry.instanceCount = Math.ceil(amount * cap);
       u.center.value.set(x, y, z);
+      u.groundOffset.value = offset;
+      u.landscape.value = b.landscapeMask ?? null;
+      u.wet.value = !!b.landscapeMask && b.water.visible;
       u.size.value.set(width, length);
       u.color.value.setHex(color);
+      if (b.atmosphere) u.color.value.multiply(b.atmosphere.light);
       const v = b.wind.vector.value;
       u.shift.value.x += v.x * v.z * dt * 3;
       u.shift.value.y -= speed * dt;

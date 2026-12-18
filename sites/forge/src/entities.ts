@@ -80,12 +80,18 @@ const footprint = [
   [0, 300],
   [0, -300],
 ];
-export function checkArrival(spawn: Spawn, ground: Support) {
+// Match Forge's walk-to-point boundary. The classic map keeps its circular
+// walking area. The larger map includes the corners of its editable square.
+export function withinWalkArea(x: number, z: number, half = 32000) {
+  return half === 160000 ? Math.max(Math.abs(x), Math.abs(z)) <= 158900 : Math.hypot(x,z) <= 30900;
+}
+
+export function checkArrival(spawn: Spawn, ground: Support, half = 32000) {
   const origin = ground.height(spawn.x, spawn.z, spawn.floor);
   const spots = places(spawn).map(({ x, z }, i) => {
     const y = i ? ground.height(x, z, spawn.floor) : origin;
     let issue = "";
-    if (Math.hypot(x, z) > 30900) issue = "Outside walking area";
+    if (!withinWalkArea(x,z,half)) issue = "Outside walking area";
     else if (!Number.isFinite(y) || y <= -8000) issue = "Missing ground";
     else if (ground.water(x, z) > y) issue = "Under water";
     else if (

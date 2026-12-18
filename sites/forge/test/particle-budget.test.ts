@@ -1,6 +1,6 @@
 import * as T from "three";
 import { it, expect } from "vitest";
-import { capacity, Particles } from "../src/particles.js";
+import { capacity, Particles, birthFraction, particleFade, particleScale } from "../src/particles.js";
 import { maxRate, preset, readEffects, site, sites } from "../src/fx-data.js";
 import { Blockout, groundMaterial } from "../src/blockout.js";
 import { FireSurfaces } from "../src/fire-surfaces.js";
@@ -90,4 +90,30 @@ it("draws dense new fires in one batch and reduces births at distance", () => {
   expect(far).toBeLessThan(near/3);
   expect(far).toBeGreaterThan(0);
   expect(run(50)).toBe(0);
+});
+
+it("compensates thinning without inflating local flames or stepping at the old cut-off", () => {
+  expect(birthFraction(64,192)).toBe(1);
+  expect(birthFraction(900,2)).toBe(1);
+  let previous = 1;
+  for (let d=0; d<=48; d+=.25) {
+    const fraction=birthFraction(d*d,192);
+    expect(fraction).toBeLessThanOrEqual(previous);
+    expect(previous-fraction).toBeLessThan(.024);
+    previous=fraction;
+    const coverage = fraction*particleScale(fraction)**2;
+    expect(coverage).toBeLessThanOrEqual(1.001);
+    expect(coverage).toBeGreaterThan(.85);
+  }
+  expect(particleFade(30**2)).toBe(1);
+  expect(particleFade(40**2)).toBeGreaterThan(0);
+  expect(particleFade(48**2)).toBe(0);
+  const batch = new Particles();
+  batch.emit({},"Fire",new T.Vector3(0,0,-10),undefined,1,1);
+  batch.emit({},"Fire",new T.Vector3(0,0,-40),undefined,1,1,undefined,2,.5);
+  batch.tick(0,0,0);
+  const size = batch.mesh.geometry.getAttribute("diameter");
+  const rgba = batch.mesh.geometry.getAttribute("pigment");
+  expect(size.getX(1)).toBeCloseTo(2*size.getX(0));
+  expect(rgba.getW(1)).toBeCloseTo(.5*rgba.getW(0));
 });

@@ -17,6 +17,8 @@
 // is sent anywhere: every address but the made-up site is refused, every socket answered here).
 //
 //   node sites/forge/build.mjs && npm run trial -- trials/forge.mjs
+//   npm run trial -- trials/forge.mjs --orbit    (airless sky and free flight)
+//   npm run trial -- trials/forge.mjs --sky      (editor orbit, lighting and stereo)
 //   npm run trial -- trials/forge.mjs --budget   (stereo draw counts, blank, oak and dive)
 import {
   buildItem,
@@ -54,7 +56,8 @@ if (!existsSync(join(DIST, "app.js"))) throw new Error("Build the Forge first: n
 mkdirSync(SHOTS, { recursive: true });
 
 /** STEREO=1: the made-up headset draws both eyes, as a Quest does (twice the drawing; the default draws one). */
-const STEREO = process.env.STEREO === "1" || process.argv.includes("--highlands") || process.argv.includes("--split") || process.argv.includes("--budget");
+const STRESS=process.argv.includes("--stress");
+const STEREO = STRESS || process.env.STEREO === "1" || process.argv.includes("--sky") || process.argv.includes("--highlands") || process.argv.includes("--split") || process.argv.includes("--budget");
 const results = {};
 const fail = [];
 const shots = [];
@@ -634,10 +637,30 @@ async function welcomeTrial() {
   await phone.shot("welcome-landscape");
   await dismissWelcome(phone,true);
   check("welcome: phone editor accessible without second prompt", await workspace.isVisible() && !await visible(phone) && !phone.errors.length);
+  await phone.page.evaluate(() => {
+    sessionStorage.setItem("nswp:joined:/", "mic");
+    history.replaceState(null, "", "/#room=old-lobby");
+  });
+  await phone.page.reload();
+  await phone.page.waitForFunction(() => window.__nswpTest?.state?.["forge-ready"]);
+  await phone.frames(15);
+  check("welcome: returning phone editor stays private despite saved room and invite",
+    await visible(phone) && !await workspace.isVisible() &&
+    await phone.page.evaluate(()=>!window.__nswpTest.state.room && !window.__nswpTest.joinRoom) && !phone.errors.length);
   await phone.page.close();
   const visit = await open(mobile,"?example=highlands");
   check("welcome: phone play link goes straight to the world", !await visible(visit) && !visit.errors.length);
   await mobile.close();
+
+  // The notice must precede editor readiness even if the VR row never arrives.
+  const offline = await context(false,true);
+  await offline.addInitScript(() => Object.defineProperty(navigator, "xr", {value:undefined}));
+  await offline.route("**/*.wasm*", route => route.abort());
+  const early = await offline.newPage();
+  await early.goto(WORLD + "/", { waitUntil:"domcontentloaded" });
+  await early.locator("#forge-welcome.phone[open]").waitFor({timeout:5000});
+  check("welcome: mobile guest before toolbar", await early.getByText("Build on desktop or in VR").isVisible());
+  await offline.close();
 
   const guest = await context();
   const narrow = await open(guest);
@@ -822,7 +845,7 @@ async function fallsTrial() {
 async function highlandTrial() {
   const ctx=await context(true);
   try {
-    const h=await open(ctx,"?example=highlands");
+    const h=await open(ctx,STRESS?"?example=stress":"?example=highlands");
     const {page,ev,frames,forge}=h;
     const reading=()=>ev(()=>window.__forge.adaptive());
     const initial=await reading();
@@ -844,6 +867,23 @@ async function highlandTrial() {
       check(name+" detail follows the viewer",!!ready && a.meshes<800 && a.bytes<64*1024*1024,a);
       await frames(5);
       await h.shot(name);
+    }
+    if(STRESS){
+      const start=await ev(()=>window.__forge.stress());
+      results["mask allocation"]=start.pages;
+      check("water and cover use sparse pages",start.pages.water<10&&start.pages.cover<100&&start.pages.maskBytes<13000000,start);
+      for(const x of [3,8,12,19,25,31,40,55,73,85]){
+        await ev(x=>{window.__nswpTest.teleport(x,7);window.__nswpTest.face(0,-8)},x);
+        await frames(4);
+      }
+      await visit(80,7,90,0,"stress-village");
+      await visit(-4,-4,19,12,"stress-falls");
+      await visit(-122,-40,0,0,"stress-forest");
+      const far=await ev(()=>window.__forge.stress());
+      check("distance simplifies village rooms",far.rooms>=10,far);
+      await visit(0,0,-24,0,"stress-fire");
+      const fx=await ev(()=>window.__forge.effects());
+      check("dynamics and particle emitters",fx.sites===24 && fx.particles>0 && fx.physics,fx);
     }
     await h.shot("highlands-arrival");
     await visit(0,0,0,0,"highlands");
@@ -886,6 +926,21 @@ async function highlandTrial() {
       return !a.busy && !a.failed && Math.abs(a.focus.x-126)<7 && Math.abs(a.focus.z+119)<7;
     },16000);
     await frames(8);
+    if(STRESS){
+      await ev(()=>window.__nswpTest.teleport(0,0));
+      const soak=process.argv.includes("--soak");
+      const sampled=await h.until(async()=>await ev(ms=>window.__forge.stress().activeMs>=ms,soak?30000:1),soak?100000:10000);
+      const run=await ev(()=>window.__forge.stress());
+      check("XR monitor produces local samples",sampled && run.maxTriangles>0 && run.maxCalls>0,run);
+      results["simulated XR only"]=run;
+      // Optional local adapter check with a memory-only sink. No SDK network transport.
+      if(process.env.BITPULSE_ADAPTER){
+        const {diagnostics}=await import(process.env.BITPULSE_ADAPTER);
+        const sink={start:(metric,feature)=>({finish:values=>({metric,feature,values})})};
+        const report=diagnostics(sink,run.feature,"standalone_xr").finish(run.activeMs,run.medianFps,run.target,run.loadMs,"none");
+        check("BitPulse performance.v1 matches",report.metric===run.metric&&JSON.stringify(report.values)===JSON.stringify(run.values),report);
+      }
+    }
     results["edge stereo"]=await ev(()=>window.__nswpTest.drawn());
     check("fast XR travel keeps the last destination",caughtUp && results["edge stereo"].views===2,await reading());
     check("no renderer errors",!h.errors.length,h.errors);
@@ -957,6 +1012,280 @@ async function budgetTrial() {
   }
 }
 
+// A fixed camera looks at a turning miniature. Compare the sun in the
+// miniature's own frame, and check rendered pixels as well as uniforms.
+async function orbitTrial() {
+  const ctx = await context();
+  try {
+    const h = await open(ctx);
+    const { page, ev, frames, forge } = h;
+    const dock = page.getByLabel("Forge workspace");
+    const panel = page.getByLabel("Forge inspector", {exact:true});
+    const tool = name => dock.getByRole("button",{name,exact:true}).click({timeout:5000});
+    const state = () => ev(() => window.__forge.recipe().studio);
+    const sky = () => ev(() => window.__forge.sky());
+    const edit = async (id, key) => {
+      const root = (await forge()).root;
+      const row = panel.locator('[data-id="'+id+'"]');
+      if (key) await row.press(key,{timeout:5000});
+      else await row.click({timeout:5000});
+      if (!await h.until(async () => {
+        const f = await forge();
+        return f.ready && f.root !== root;
+      })) throw Error("No committed edit for "+id+" "+JSON.stringify(await forge()));
+      await frames(3);
+    };
+    await tool("Sky");
+    await edit("fg-day-preset-night");
+    await edit("fg-day-orbit-body-None");
+    const night = await sky();
+    check("orbit: moonless stars",night.visible && night.stars > 0 && (await state()).atmosphere.body === "None",night);
+    await edit("fg-day-weather-Snow");
+    await edit("fg-day-orbit-space");
+    await edit("fg-day-orbit-body-Planet");
+    await edit("fg-day-orbit-rings");
+    await edit("fg-day-orbit-cycle","ArrowRight");
+    const orbit = await sky();
+    check("orbit: no atmosphere despite saved snow",orbit.space && orbit.rings && !orbit.clouds &&
+      (await state()).climate.kind === "Snow" && !(await panel.locator('[data-id="fg-day-weather-Snow"]').count()),orbit);
+    await frames(8);
+    check("orbit: phase clock advances",(await sky()).phase !== orbit.phase,await sky());
+    await h.shot("orbit-controls");
+    await tool("Settings");
+    await edit("fg-access-swim");
+    await edit("fg-access-buoyancy","ArrowLeft");
+    await edit("fg-access-gravity","Home");
+    const floor = await forge();
+    await edit("fg-access-ground");
+    const empty = await forge(), motion = (await state()).motion;
+    check("orbit: editable zero gravity with preserved swim settings",!motion.ground && !motion.gravity &&
+      motion.swim && motion.buoyancy === 99 && empty.chunks === 0 && floor.chunks > 0,{motion,empty});
+    await h.shot("orbit-motion");
+    await ev(()=>window.__nswpTest.controls.run("forge-undo"));
+    check("orbit: undo restores the exact terrain",await h.until(async () => {
+      const f = await forge();
+      return f.ready && f.root === floor.root && f.chunks === floor.chunks;
+    }),await forge());
+    await ev(()=>window.__nswpTest.controls.run("forge-redo"));
+    check("orbit: redo removes terrain",await h.until(async () => {
+      const f = await forge();
+      return f.ready && f.root === empty.root && !f.chunks;
+    }),await forge());
+    await tool("Explore");
+    if (!await h.until(async () => (await forge()).exploring)) throw Error("Explore unavailable");
+    await ev(()=>{ document.activeElement?.blur(); window.__nswpTest.face(0,22); });
+    await frames(42);
+    await h.shot("orbit-planet");
+    const height = () => ev(()=>window.__forge.offset());
+    const before = await height();
+    await page.keyboard.down("Space");
+    const rose = await h.until(async () => (await height()) > before + .2,5000);
+    await page.keyboard.up("Space");
+    const raised = await height();
+    await page.keyboard.down("q");
+    const sank = await h.until(async () => (await height()) < raised - .2,5000);
+    await page.keyboard.up("q");
+    check("orbit: Space and Q fly above and below the starting altitude",rose && sank,{before,raised,after:await height()});
+    check("orbit: clean shaders and scene",!h.errors.length,h.errors);
+  } finally { await ctx.close(); }
+}
+
+async function skyTrial() {
+  const ctx = await context(true);
+  try {
+    const h = await open(ctx, "?recipe=/split-falls.json");
+    const { page, ev, frames, forge } = h;
+    const run = id => ev(id => window.__nswpTest.controls.run(id), id);
+    const read = () => ev(() => {
+      const sky = window.__forge.sky();
+      let scene = window.__nswpTest.console.group;
+      while (scene.parent) scene = scene.parent;
+      const terrain = scene.getObjectByName("forge-terrain");
+      const inverse = terrain.matrixWorld.clone().invert();
+      const localSun = terrain.position.clone().fromArray(sky.sun).transformDirection(inverse).toArray();
+      return { ...sky, localSun };
+    });
+    const dot = (a,b) => a.reduce((s,v,i) => s+v*b[i], 0);
+    const luminance = rgb => dot(rgb,[.21,.72,.07]);
+    const aligned = s => s.visible && dot(s.sun,s.light) > .9999;
+    const panel = page.getByLabel("Forge inspector", { exact:true });
+    const preset = async (name, minutes) => {
+      await panel.locator('[data-id="fg-day-preset-' + name + '"]').click({ timeout:5000 });
+      const ok = await h.until(() => ev(m => window.__nswpTest.state.forge.ready &&
+        window.__forge.recipe().studio.atmosphere.minutes === m,minutes),5000);
+      check("sky " + name + " preset",ok,await forge());
+      await frames(4);
+      return read();
+    };
+    // Two patches inside the scene viewport, well clear of the controls.
+    const pixels = async name => {
+      await h.shot(name);
+      return ev(async png => {
+        const data = Uint8Array.from(atob(png), c => c.charCodeAt(0));
+        const bmp = await createImageBitmap(new Blob([data], {type:"image/png"}));
+        const c = new OffscreenCanvas(bmp.width,bmp.height).getContext("2d");
+        c.drawImage(bmp,0,0);
+        bmp.close();
+        function sample(x,y) {
+          const rgb = c.getImageData(x,y,60,60).data;
+          let total = 0;
+          for(let i=0;i<rgb.length;i+=4) total += .21*rgb[i]+.72*rgb[i+1]+.07*rgb[i+2];
+          return Math.round(total/3600);
+        }
+        return { sky:sample(190,105), land:sample(520,325) };
+      },readFileSync(shots.at(-1),"base64"));
+    };
+    await run("forge-view");
+    if (!await h.until(async () => (await forge()).overview)) throw Error("Tabletop unavailable");
+    await page.getByLabel("Forge workspace").locator('[data-tool="Sky"]').click({timeout:5000});
+    const noon = await preset("noon",720);
+    const root = (await forge()).root;
+    await h.shot("sky-overhead");
+    await page.mouse.move(540,360);
+    await page.mouse.down({button:"right"});
+    await page.mouse.move(740,162,{steps:10});
+    await page.mouse.up({button:"right"});
+    await frames(6);
+    const turn = await read();
+    check("sky turns with table and stays aligned with light",aligned(noon) && aligned(turn) &&
+      dot(noon.sun,turn.sun)<.9 && dot(noon.localSun,turn.localSun)>.9999 && (await forge()).root===root,{noon,turn});
+    const dayPixels = await pixels("sky-noon");
+    const dawn = await preset("dawn",390);
+    const dusk = await preset("dusk",1050);
+    check("dawn and dusk face opposite directions",aligned(dawn) && dot(dawn.sun,dusk.sun)<-.8,{dawn,dusk});
+    check("sun warms and lowers at dusk",aligned(dusk) && dusk.horizon[0]>dusk.horizon[2] &&
+      dusk.sunPower<noon.sunPower && dusk.sunPower>0,dusk);
+    await h.shot("sky-dusk");
+    const night = await preset("night",0);
+    const nightPixels = await pixels("sky-night");
+    results["day and night pixel luminance"] = { dayPixels, nightPixels };
+    check("night reaches sky, lights, water and fog",night.visible && night.sunPower===0 &&
+      night.fillPower<noon.fillPower && ["reflection","fog","horizon","zenith"].every(k=>
+        luminance(night[k])<luminance(noon[k])*.5),{noon,night});
+    check("rendered sky and terrain darken",nightPixels.sky<dayPixels.sky*.75 &&
+      nightPixels.land<dayPixels.land*.75,{dayPixels,nightPixels});
+    const clock = panel.locator('input[data-id="fg-day-time"]');
+    await clock.press("ArrowRight",{timeout:5000});
+    check("time slider adjusts the same clock",await h.until(()=>ev(() =>
+      window.__forge.recipe().studio.atmosphere.minutes===1),4000),await forge());
+    await preset("noon",720);
+    const bar = await clock.boundingBox();
+    const beforeDrag = (await forge()).root;
+    await page.mouse.move(bar.x+bar.width/2,bar.y+bar.height/2);
+    await page.mouse.down();
+    await page.mouse.move(bar.x+2,bar.y+bar.height/2,{steps:4});
+    await frames(4);
+    const preview = await read();
+    check("drag previews midnight without committing",preview.sunPower===0 &&
+      luminance(preview.horizon)<luminance(noon.horizon)*.5 && (await forge()).root===beforeDrag,preview);
+    await page.mouse.up();
+    await frames(4);
+    check("releasing the clock saves the preview",(await forge()).root!==beforeDrag && (await read()).sunPower===0,await forge());
+    await run("forge-undo");
+    await frames(4);
+    check("one undo restores pre-drag lighting",(await forge()).root===beforeDrag && (await read()).sunPower===noon.sunPower,await read());
+    const coverage = panel.locator('input[data-id="fg-day-clouds"]');
+    await coverage.press("End",{timeout:5000});
+    await frames(6);
+    const cloudy = await read();
+    check("overcast dims direct light",cloudy.sunPower < noon.sunPower && cloudy.clouds > noon.clouds,{cloudy,noon});
+    await panel.locator('input[data-id="fg-day-brightness"]').press("End",{timeout:5000});
+    await frames(6);
+    const bright = await read();
+    await panel.locator('input[data-id="fg-day-brightness"]').press("Home",{timeout:5000});
+    await frames(6);
+    const dim = await read();
+    check("one brightness adjusts both sky and scene",dim.exposure===0 && bright.exposure>noon.exposure &&
+      dim.sunPower===0 && dim.fillPower===0 && luminance(dim.horizon)<luminance(bright.horizon),{bright,dim});
+    await run("forge-undo");
+    await frames(6);
+    check("undo restores daylight",(await read()).exposure===bright.exposure,await read());
+    // Return to the authored exposure and cloud cover for the two-eye view.
+    for (let i=0;i<2;i++) {
+      await run("forge-undo");
+      await frames(4);
+    }
+    await run("fg-day-weather-Snow");
+    await frames(6);
+    const snowy = await read();
+    check("snow brings cloud and softer sunlight",snowy.sunPower<noon.sunPower && snowy.clouds>noon.clouds,snowy);
+    await panel.getByRole("button",{name:"Close",exact:true}).click({timeout:4000});
+    await run("fg-explore");
+    if (!await h.until(async () => (await forge()).exploring)) throw Error("Explore unavailable");
+    await frames(6);
+    const ground = await read();
+    check("explore keeps the same sun in landscape coordinates",aligned(ground) &&
+      dot(noon.localSun,ground.localSun)>.9999 && ground.sunPower===snowy.sunPower,ground);
+    await page.locator("nswp-hud").getByRole("button",{name:"Menu",exact:true}).click({timeout:5000});
+    await ev(()=>window.__nswpTest.hud.setOpen(true,"look"));
+    await page.locator("nswp-hud").getByRole("button",{name:/Enter VR/}).first().click({timeout:10000});
+    if (!await h.until(()=>ev(()=>window.__nswpTest.state.xr==="presenting"))) throw Error("XR entry");
+    await ev(()=>window.__xr.position.set(0,1.6,0));
+    await frames(14);
+    const stereo = await ev(()=>window.__nswpTest.drawn());
+    check("stereo sky and lighting",stereo.views===2 && stereo.triangles>0 && aligned(await read()),stereo);
+    await h.shot("sky-stereo");
+    await ev(()=>{window.__nswpTest.teleport(0,-.2);window.__nswpTest.face(0,5);});
+    await frames(12);
+    const snow=await ev(()=>{
+      let root=window.__nswpTest.console.group;
+      while(root.parent)root=root.parent;
+      const flakes=root.getObjectByName("forge-weather");
+      const water=root.getObjectByName("forge-water");
+      const u=flakes?.material.uniforms;
+      return {visible:flakes?.visible,wet:u?.wet.value,depth:flakes?.material.depthTest,
+        ordered:flakes?.renderOrder>water.renderOrder && flakes.renderOrder>root.getObjectByName("forge-spray").renderOrder,
+        atlas:!!u?.landscape.value?.isDataTexture && u.landscape.value.image.width===256};
+    });
+    check("snow uses the water mask and draws after spray with depth testing",Object.values(snow).every(Boolean),snow);
+    await h.shot("sky-snow-water");
+    // Place a single high-contrast flake over a real wet cell. Compare
+    // both eyes just above and below it, then disable only the mask as
+    // a positive control for occlusion by the riverbed or camera framing.
+    const flakePixels=async(height,mask)=>{
+      await ev(([height,mask])=>{
+        let scene=window.__nswpTest.console.group;
+        while(scene.parent)scene=scene.parent;
+        const m=scene.getObjectByName("forge-weather");
+        const u=m.material.uniforms;
+        const t=u.landscape.value.image;
+        const cell=t.width/2;
+        const level=t.data[(cell+(cell-10)*t.width)*4+3]*.125-8;
+        m.geometry.attributes.origin.setXYZ(0,0,level+height-window.__forge.offset(),-2.4);
+        m.geometry.attributes.origin.needsUpdate=true;
+        m.onBeforeRender=()=>{
+          m.geometry.instanceCount=1;
+          u.shift.value.set(0,0,0);
+          u.wet.value=mask;
+          u.color.value.setRGB(1,0,1);
+          u.size.value.set(.22,.22);
+          u.opacity.value=1;
+          m.material.uniformsNeedUpdate=true;
+        };
+      },[height,mask]);
+      await frames(5);
+      const png=await page.screenshot();
+      return ev(async data=>{
+        const bmp=await createImageBitmap(new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:"image/png"}));
+        const {width,height}=bmp;
+        const c=new OffscreenCanvas(width,height).getContext("2d");
+        c.drawImage(bmp,0,0);
+        bmp.close();
+        const pixels=c.getImageData(0,0,width,height).data;
+        const counts=[0,0];
+        for(let i=0;i<pixels.length;i+=4)
+          if(pixels[i]>190 && pixels[i+1]<80 && pixels[i+2]>190)counts[Number((i/4)%width>=width/2)]++;
+        return counts;
+      },png.toString("base64"));
+    };
+    const above=await flakePixels(.32,true), below=await flakePixels(-.16,true), control=await flakePixels(-.16,false);
+    results["snow pixels per eye"]={above,below,control};
+    check("the surface hides only submerged flakes in both eyes",above.every(n=>n>5) &&
+      below.every(n=>n===0) && control.every(n=>n>5),{above,below,control});
+    check("sky clean shaders and scene",!h.errors.length,h.errors);
+  } finally { await ctx.close(); }
+}
+
 async function wideTrial() {
   const ctx=await context();
   try {
@@ -1010,11 +1339,13 @@ async function wideTrial() {
 }
 let timing = null;
 try {
-  if (process.argv.includes("--wide")) await wideTrial();
+  if (process.argv.includes("--sky")) await skyTrial();
+  else if (process.argv.includes("--orbit")) await orbitTrial();
+  else if (process.argv.includes("--wide")) await wideTrial();
   else if (process.argv.includes("--welcome")) await welcomeTrial();
   else if (process.argv.includes("--split")) await splitTrial();
   else if (process.argv.includes("--falls")) await fallsTrial();
-  else if (process.argv.includes("--highlands")) await highlandTrial();
+  else if (STRESS || process.argv.includes("--highlands")) await highlandTrial();
   else if (process.argv.includes("--budget")) await budgetTrial();
   else if (process.argv.includes("--studio")) await studioTrial();
   else await worldTrials();

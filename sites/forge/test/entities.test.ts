@@ -128,3 +128,11 @@ it("moves a tree and free light with the ground, leaves architecture fixed and h
   b.refreshPlants(true);
   expect(tree.count).toBe(1);
 });
+
+it("validates the complete station landing group near the corners of expanded maps", () => {
+  const deck = { height: () => 3500, water: () => -Infinity, clear: () => true };
+  const spawn = { ...defaultEntrance, x: 150000, z: -150000, floor: 3500 };
+  expect(checkArrival(spawn, deck).ok).toBe(false);
+  expect(checkArrival(spawn, deck, 160000).ok).toBe(true);
+  expect(checkArrival({...spawn, x:158000}, deck, 160000).message).toContain("Outside walking area");
+});

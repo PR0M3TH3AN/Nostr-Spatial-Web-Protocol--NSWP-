@@ -56,7 +56,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       f.panel==="comments" ? "Local, unencrypted · Close to draw. Tap to pin, drag to sketch. Reopen Comments to add text." :
       f.panel==="studio" ? "Select a part to edit. Save on this device or to your private BitLogin draft." :
       f.panel==="visit" ? "Visiting a published level" :
-      f.panel==="team" ? "Share a revision with other builders in this room." :
+      f.panel==="team" ? "Invite builders to edit the same revision." :
       f.panel==="entities" ? b.tool==="effect"?"Drag to paint or tap to place. Select a placed effect to move it.":b.tool==="decal"?"Tap a wall or ground to stamp. Erase near its centre.":b.tool==="zone"?"Drag to draw a box. Match its signal to a button. Test in Explore.":b.tool==="sign"?"Tap a surface to place. Match signals to link buttons and screens. Try them in Explore.":"Place the main entrance on a floor or open ground. The arrow faces forward. Crosses mark blocked places." :
       f.panel==="nature" ? "Paint a pond or drag a river downhill. A steep drop makes a waterfall. Grow or shrink plants with a stroke." :
       f.panel === "hud" ? "Preview values are local. Explore on foot to play." :
@@ -774,7 +774,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       b.lightHeight = cycle([500, 1000, 1500, 2000, 2500, 3000, 4000], b.lightHeight);
     },
   });
-  add({ id: "fg-scene", kind: "line", icon: "look", label: "Sky and global light", act() {} });
   add({id:"fg-sky", kind:"field", hidden:()=>!!b.state.atmosphere,
     label:()=>"Sky · "+hex(b.state.sky), act(value){
       if(!value || !/^#[0-9a-f]{6}$/i.test(value)) return f.refuse("Use a colour such as #637184.");
@@ -782,7 +781,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     }});
   for(const [key,name,max] of [
     ["fill","Ambient",400],["sun","Sun",600],["azimuth","Sun direction",359],["elevation","Sun altitude",90]
-  ] as const) environment.slider("fg-tune-"+key,name,()=>key==="elevation"&&!!b.state.atmosphere,
+  ] as const) environment.slider("fg-tune-"+key,name,()=>!!b.state.atmosphere,
     ()=>b.state[key], n=>change(s=>{s[key]=n;}), max,0,
     n=>key==="fill"||key==="sun"?n+"%":n+"°");
 

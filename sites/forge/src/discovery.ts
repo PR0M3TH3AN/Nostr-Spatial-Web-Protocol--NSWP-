@@ -14,6 +14,7 @@ export type Listing = {
   date: number;
   door?: Door;
   candidate: boolean;
+  tiles?: import("./release-codec.js").Release;
   read: () => Promise<Document>;
 };
 export type Feed = "Official" | "Community" | "My posts";
@@ -73,7 +74,7 @@ export async function scan(events: NostrEvent[], doors: Door[], current: () => b
     )
       continue;
     try {
-      const { info, recipe } = await inspectPost(e);
+      const { info, recipe, tiles } = await inspectPost(e);
       const door = reviewed.get(e.id);
       const s = recipe?.studio;
       const category =
@@ -95,6 +96,7 @@ export async function scan(events: NostrEvent[], doors: Door[], current: () => b
         date: e.created_at,
         door,
         candidate: e.tags.some((t) => t[0] === "forge-door"),
+        tiles,
         read: () => openPost(e),
       };
       seen.add(identity(row));

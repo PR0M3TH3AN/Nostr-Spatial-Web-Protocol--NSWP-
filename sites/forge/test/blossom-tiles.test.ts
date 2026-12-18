@@ -1,0 +1,136 @@
+import {afterEach,expect,it,vi} from "vitest";
+import {finalizeEvent,prepareForWorld} from "@nswp/core";
+import {BlossomTiles} from "../src/blossom-tiles.js";
+import {publicNote,inspectPost} from "../src/cloud.js";
+import {checked,thumbnail,type Document} from "../src/library.js";
+import {assemble,readRelease,TILED} from "../src/release-codec.js";
+import {prepareParts,releaseOf} from "../src/release.js";
+import {chunkField} from "../src/voxel/field.js";
+import {newRecipe,stateRoot,type Recipe} from "../src/voxel/recipe.js";
+import {studio} from "../src/voxel/studio.js";
+import {highlands,highlandGroves} from "../src/highlands.js";
+
+function landscape(){
+  const r=newRecipe(27,320);
+  r.terrain.heightMm=0;
+  // Interleaved owners and two paths crossing opposite boundaries.
+  for(const [a,b] of [[-34000,2000],[129000,131000],[31500,37000],[-120000,-124000],[35000,24000],[160000,158000]]){
+    r.edits.push({id:r.edits.length+1,op:a===35000?"dig":"add",radiusMm:1200,
+      pointsMm:[[a,4000,0],[b,4000,0]]});
+  }
+  return r;
+}
+async function fixture(r:Recipe=landscape()){
+  const recipe=checked(r);
+  const doc:Document={recipe,info:{world:"3".repeat(24),name:"Tile trial",seed:recipe.seed,count:recipe.edits.length,
+    date:10,parent:null,root:await stateRoot(recipe),thumb:thumbnail([],recipe)}};
+  const parts=await prepareParts(doc,true);
+  const bodies=parts.map(p=>p.body);
+  const pins=parts.map(({body,...p})=>({...p,url:"https://files.example.org/"+p.hash}));
+  const files=new Map(pins.map((p,i)=>[p.url,bodies[i]]));
+  const get=vi.fn(async (url:string)=>files.has(url)?new Response(files.get(url)):new Response(null,{status:404}));
+  vi.stubGlobal("fetch",get);
+  return {doc,index:releaseOf(doc,pins),files,bodies,get,pins};
+}
+afterEach(()=>vi.unstubAllGlobals());
+
+it("browses a signed tile index offline, verifies spawn and hands the editor every original edit exactly once",async()=>{
+  const {doc,pins,get}=await fixture();
+  const event=finalizeEvent(prepareForWorld(await publicNote(doc,undefined,pins),"https://forge.bitblocks.network",123)!,
+    crypto.getRandomValues(new Uint8Array(32)));
+  const post=await inspectPost(event);
+  expect(post.tiles!.format).toBe(TILED);
+  expect(get).not.toHaveBeenCalled();
+  const {stream,recipe}=await BlossomTiles.start(post.tiles!);
+  expect(recipe.edits.map(s=>s.id)).toEqual([1,3,5]);
+  expect(get.mock.calls.length).toBeLessThan(pins.length);
+  for(const cx of [-5,-4,3,4]){
+    const c={cx,cy:0,cz:0};
+    expect(chunkField(recipe,c).values).toEqual(chunkField(doc.recipe,c).values);
+  }
+  expect(await stream.editable()).toEqual(doc.recipe);
+  expect(get.mock.calls).toHaveLength(pins.length);
+  expect(await post.read()).toEqual(doc);
+});
+
+it("holds the last collision surface through a missing or corrupt tile and evicts distant pages only at commit",async()=>{
+  const {index,files,pins}=await fixture();
+  const {stream}=await BlossomTiles.start(index);
+  const focus={x:130,z:0};
+  expect(stream.covered(130,0)).toBe(false);
+  const key=pins.find(p=>p.region?.cell==="4,2")!.url;
+  const original=files.get(key)!;
+  for(const bad of [undefined,new Uint8Array(original.length),original.slice(1)]){
+    if(bad)files.set(key,bad);else files.delete(key);
+    await expect(stream.stage(focus)).rejects.toThrow(/verify/);
+    await expect(stream.editable()).rejects.toThrow();
+    expect(stream.covered(130,0)).toBe(false);
+    expect(stream.covered(32,0)).toBe(true);
+  }
+  files.set(key,original);
+  const stale=await stream.stage(focus);
+  const next=await stream.stage(focus);
+  expect(()=>stream.commit(stale!)).toThrow();
+  expect(stream.covered(130,0)).toBe(false);
+  stream.commit(next!);
+  expect(stream.covered(130,0)).toBe(true);
+  expect(stream.covered(36,0)).toBe(false);
+  expect(await stream.stage(focus)).toBeUndefined();
+});
+
+it("cancels late reads and keeps the last complete residency",async()=>{
+  const {index}=await fixture();
+  const {stream}=await BlossomTiles.start(index);
+  const before=stream.stats;
+  vi.stubGlobal("fetch",(_url:string,{signal}:RequestInit)=>new Promise((_,fail)=>
+    signal!.addEventListener("abort",()=>fail(Error("aborted")))));
+  const pending=stream.stage({x:130,z:0});
+  await stream.stage({x:0,z:0});
+  await expect(pending).rejects.toThrow();
+  expect(stream.stats).toEqual(before);
+});
+
+it("retains support dependencies and checks the whole release, including Bellwater",async()=>{
+  const r=landscape();
+  r.studio={...studio(),marks:[{kind:"pond",points:[[-123000,0,0]],radius:2200}]};
+  const {index}=await fixture(r);
+  const {stream}=await BlossomTiles.start(index);
+  expect(stream.covered(-123,0)).toBe(true);
+  const editable=highlands();
+  editable.studio!.plants=[...(editable.studio!.plants??[]),...highlandGroves().flat()];
+  const bell=await fixture(editable);
+  expect(await assemble(bell.index,bell.bodies)).toEqual(bell.doc);
+  expect((await BlossomTiles.start(bell.index)).stream.stats.resident).toBeLessThan(bell.pins.length-1);
+});
+
+it("rejects false ownership, undersized extents, mixed roots, duplicate pins and invalid budgets",async()=>{
+  const {index,bodies}=await fixture();
+  for(const change of [(r:typeof index)=>r.parts[1].region!.bounds[0]++,
+    (r:typeof index)=>r.parts[1].region!.cell="0,0",
+    (r:typeof index)=>r.info.root="f".repeat(64)]){
+    const bad=structuredClone(index);
+    change(bad);
+    await expect(assemble(bad,bodies)).rejects.toThrow();
+  }
+  for(const change of [(r:typeof index)=>r.parts[1].decoded=262145,
+    (r:typeof index)=>r.parts[1].region!.part++,
+    (r:typeof index)=>r.parts[2]=r.parts[1],
+    (r:typeof index)=>r.parts[1].url="https://localhost/"+r.parts[1].hash]){
+    const bad=structuredClone(index);
+    change(bad);
+    expect(()=>readRelease(bad)).toThrow();
+  }
+});
+
+it("reuses unaffected files across a cross-border edit, undo and redo",async()=>{
+  const {doc,pins}=await fixture();
+  const r=structuredClone(doc.recipe);
+  const edit={id:10,op:"dig" as const,radiusMm:1600,pointsMm:[[30900,4500,0],[33400,4500,0]] as [number,number,number][]};
+  r.edits.push(edit);
+  const changed=await fixture(r);
+  expect(changed.pins.filter((p,i)=>pins[i].hash!==p.hash).map(p=>p.region?.cell)).toEqual(["2,2"]);
+  r.edits.pop();
+  expect((await fixture(r)).pins).toEqual(pins);
+  r.edits.push(edit);
+  expect((await fixture(r)).pins).toEqual(changed.pins);
+});

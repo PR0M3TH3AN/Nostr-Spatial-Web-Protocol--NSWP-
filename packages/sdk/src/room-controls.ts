@@ -126,8 +126,9 @@ export function addRoomControls(
      * `"seen"`, the default: in the room and seen at once, their microphone off, unless they turned "Arrive unseen" on.
      * `"asked"`: nobody joins until they press Join, for a world that is one visitor's alone (a single-player game, a
      * quiet library). Staying joined from the world before, and a refresh, join either way.
+     * "offline": private workspace. No joins, including invitations, arrivals and refreshes.
      */
-    arrive?: "seen" | "asked";
+    arrive?: "seen" | "asked" | "offline";
     /**
      * The visitor's panels. With them, a screen someone shares in the room can be watched: it opens on a panel
      * of the watcher's own, which they move, size and put away like any other. Without them nobody here can watch.
@@ -193,7 +194,8 @@ export function addRoomControls(
   const mayShare = useTestScreen ? true : mayShareScreen();
   const notHere = screenNotHere();
   const sounds = opts.sharedMusic === false ? null : (opts.sounds ?? null);
-  let invited = roomNameFromHash(location.hash);
+  const offline = opts.arrive === "offline";
+  let invited = offline ? null : roomNameFromHash(location.hash);
   let busy = false;
   /**
    * A join on its way and nobody in the room yet (an arrival joins by itself, for up to a few seconds; or Join, pressed).
@@ -210,7 +212,7 @@ export function addRoomControls(
   }
   /** This page is about to load again to take up the microphone its client just lent it: the room is kept with it on. */
   let reloadingForMic = false;
-  let last = invited
+  let last = offline ? "This workspace is private." : invited
     ? "You were invited to a private room. Joining shows your IP address to the others in it."
     : "Joining lets you see and hear others here. It shows your IP address to them.";
   /** Said for a moment, and kept as the Room row's words until a room's own status takes over: whole there. */
@@ -388,6 +390,7 @@ export function addRoomControls(
   };
   // What a refresh needs to put the visitor back among the people they were with.
   const remember = () => {
+    if (offline) return;
     try {
       if (reloadingForMic) sessionStorage.setItem(JOINED_KEY(), "mic");
       else if (presence.session) sessionStorage.setItem(JOINED_KEY(), presence.micOn ? "mic" : "joined");
@@ -543,7 +546,7 @@ export function addRoomControls(
       note: () =>
         `${blockedNote()}${
           !presence.session
-          ? "Join the room to see who else is here."
+          ? (offline ? "This workspace is private." : "Join the room to see who else is here.")
           : here.length === 0
             ? "Nobody else is here yet."
             : here.some((m) => m.pubkey === chosen)
@@ -1048,6 +1051,7 @@ export function addRoomControls(
     unseenSwitch(tell),
     {
       id: "room-join",
+      hidden: () => offline,
       section: "room",
       hotbar: true,
       icon: () => (presence.session ? "leave" : "room"),
@@ -1060,7 +1064,7 @@ export function addRoomControls(
       faint: () => busy,
       act: async () => {
         // A press while a join is already on its way (arriving joins by itself) does nothing: it is already joining.
-        if (busy) return;
+        if (offline || busy) return;
         if (presence.session) {
           for (const key of [...watching.keys()]) stopWatching(key);
           presence.leave();
@@ -1209,6 +1213,7 @@ export function addRoomControls(
       label: () => (presence.roomPrivate ? "Copy invite link" : "Make a private room"),
       hidden: () => !presence.session,
       act: async () => {
+        if (offline) return;
         if (!presence.roomPrivate) {
           const bytes = crypto.getRandomValues(new Uint8Array(9));
           const code = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_");
@@ -1250,7 +1255,7 @@ export function addRoomControls(
   const carried = carriedOver(opts.arrived, kept) ?? (!invited && !leftHere && opts.arrive !== "asked" ? { from: "arrived" as const, mic: false } : null);
   // A private room is entered by its link, never by a hint: arriving joined means the open room, and a visitor
   // holding an invitation who wasn't in the room is still asked.
-  if (carried && (carried.from === "refresh" || !invited)) {
+  if (!offline && carried && (carried.from === "refresh" || !invited)) {
     busy = true;
     void (async () => {
       try {

@@ -3,7 +3,7 @@ import { addressesFor, learnFileHosts, ownHostsOnly } from "../../../packages/sd
 import { worldSigner, type WorldSigner } from "nswp-sdk/three";
 import { metadata, type Document } from "./library.js";
 import { sha256Hex } from "./voxel/canonical.js";
-import { assemble, readRelease, RELEASE, split, type Pending, type Pin, type Release } from "./release-codec.js";
+import { decodeTiles, assemble, readRelease, RELEASE, TILED, split, type Pending, type Pin, type Release } from "./release-codec.js";
 
 // No permanent extra thread on Quest. The worker exists only while (de)compressing a selected game.
 function job<T>(input: unknown, fallback: () => Promise<T>, transfer: Transferable[] = []): Promise<T> {
@@ -33,15 +33,15 @@ function job<T>(input: unknown, fallback: () => Promise<T>, transfer: Transferab
   });
 }
 
-export const prepareParts = (doc: Document) => job({ doc }, () => split(doc));
+export const prepareParts = (doc: Document, tiled=false) => job({ doc, tiled }, () => split(doc,tiled));
 
 export function releaseOf(doc: Document, parts: Pin[]) {
   const { event, address, ...info } = metadata(doc.info);
-  return readRelease({ format: RELEASE, info, parts });
+  return readRelease({ format: parts[0]?.slot==="base"?TILED:RELEASE, info, parts });
 }
 
 // Bound actual streamed bytes even if the server omits Content-Length or uses content encoding.
-async function exact(url: string, part: Pick<Pin, "hash" | "bytes">): Promise<Uint8Array | null> {
+async function exact(url: string, part: Pick<Pin, "hash" | "bytes">, signal?:AbortSignal): Promise<Uint8Array | null> {
   if (hintProblem(url, part.hash)) return null;
   try {
     const res = await fetch(url, {
@@ -49,7 +49,7 @@ async function exact(url: string, part: Pick<Pin, "hash" | "bytes">): Promise<Ui
       referrerPolicy: "no-referrer",
       redirect: "error",
       cache: "no-store",
-      signal: AbortSignal.timeout(8000),
+      signal: signal ? AbortSignal.any([signal,AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
     });
     if (!res.ok || !res.body || Number(res.headers.get("content-length")) > part.bytes) {
       await res.body?.cancel();
@@ -74,22 +74,47 @@ async function exact(url: string, part: Pick<Pin, "hash" | "bytes">): Promise<Ui
   }
 }
 
-export async function openRelease(release: Release) {
-  const index = readRelease(release),
-    bodies: Uint8Array[] = [];
+export async function prepareHosts(){
   if (typeof window !== "undefined" && ownHostsOnly()) {
     const viewer = worldSigner();
     await learnFileHosts(viewer.state === "unlocked" && !viewer.guest ? viewer.pubkey : null);
   }
-  for (const p of index.parts) {
-    let body: Uint8Array | null = null;
-    for (const url of addressesFor(p.hash, p.url)) {
-      body = await exact(url, p);
-      if (body) break;
-    }
-    if (!body) throw Error("Cannot verify " + p.slot + ". Check file hosts or try the previous release.");
-    bodies.push(body);
+}
+
+export async function readPin(p:Pin,signal?:AbortSignal){
+  for(const url of addressesFor(p.hash,p.url)){
+    signal?.throwIfAborted();
+    const body=await exact(url,p,signal);
+    if(body)return body;
   }
+  throw Error("Cannot verify "+p.slot+". Check file hosts or try the previous release.");
+}
+
+// Limit concurrent downloads, including retries. An invalid part cancels its sibling.
+export async function readPins(parts:Pin[],signal?:AbortSignal){
+  const stop=new AbortController();
+  const request=signal ? AbortSignal.any([signal,stop.signal]) : stop.signal;
+  const bodies:Uint8Array[]=[];
+  let next=0;
+  async function lane(){
+    while(next<parts.length){
+      const i=next++;
+      bodies[i]=await readPin(parts[i],request);
+    }
+  }
+  try{await Promise.all([lane(),lane()]);}
+  finally{stop.abort();}
+  return bodies;
+}
+
+export function decodePages(seed:number,parts:Pin[],bodies:Uint8Array[]){
+  return job({seed,parts,bodies},()=>decodeTiles(seed,parts,bodies),bodies.map(b=>b.buffer));
+}
+
+export async function openRelease(release: Release) {
+  const index = readRelease(release);
+  await prepareHosts();
+  const bodies=await readPins(index.parts);
   return job(
     { release: index, bodies },
     () => assemble(index, bodies),

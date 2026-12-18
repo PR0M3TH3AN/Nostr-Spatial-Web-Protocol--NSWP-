@@ -47,3 +47,33 @@ it("bounds a dense cliff to one opaque draw and skips missing beds",()=>{
   expect(mesh.geometry.attributes.normal.array.every(Number.isFinite)).toBe(true);
   expect(mesh.material.transparent).toBe(false);
 });
+
+it("reduces remote clusters without changing contact, editing or the single draw",()=>{
+  const group=new T.Group(),crags=new Crags(group);
+  const shifted=(x:number):Mark=>({...river,points:[[x,5500,7100],[x,7700,3000]]});
+  crags.rebuild([shifted(6000),shifted(-27000)],undefined,bed);
+  const mesh=group.children[0] as T.Mesh<T.BufferGeometry>;
+  const g=mesh.geometry, ix=g.index!, pos=g.attributes.position;
+  const exact=ix.array.slice();
+  const ray=overhead(pos.getX(0)*1000,pos.getZ(0)*1000);
+  const hit=crags.hit(ray)!;
+  const stone=crags.pick(hit);
+  crags.viewer(new T.Vector3(6,3,6));
+  const mixed=g.drawRange.count;
+  expect(mixed).toBeLessThan(exact.length);
+  crags.viewer(new T.Vector3(6,3,80));
+  expect(g.drawRange.count).toBeLessThan(mixed);
+  expect(g.drawRange.count).toBeLessThan(exact.length*.61);
+  expect(ix.array.slice(0,g.drawRange.count).every(i=>i<pos.count)).toBe(true);
+  const version=ix.version;
+  crags.viewer(new T.Vector3(6,3,30));
+  expect(ix.version).toBe(version);
+  expect(crags.hit(ray)).toEqual(hit);
+  expect(crags.pick(hit)).toEqual(stone);
+  expect(crags.support(hit.x*1000,hit.z*1000,24000)).toBeCloseTo(hit.y*1000);
+  crags.viewer(new T.Vector3(-10,3,6));
+  expect(g.index).toBe(ix);
+  expect(g.drawRange.count).toBe(exact.length);
+  expect(ix.array).toEqual(exact);
+  expect(group.children).toHaveLength(1);
+});

@@ -7,6 +7,9 @@
  *   (`groundOffset`), eased only while they walk, never while they stand and sculpt;
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
+import {startingForm} from "nswp-sdk/three";
+import {VerticalMotion} from "./motion.js";
+import type { BlossomTiles } from "./blossom-tiles.js";
 import { TerrainMesh, Visibility } from "./visibility.js";
 import { detailReading } from "./performance.js";
 import {ViewSample,terrainDetail} from "./detail.js";
@@ -34,7 +37,7 @@ import { toPlan } from "./voxel/frame.js";
 import { knots, lerp } from "./voxel/sketch.js";
 import { outside, validateClearance } from "./voxel/architecture.js";
 import { studio, layout, type Block, stairCount, type Studio } from "./voxel/studio.js";
-import { checkArrival, defaultEntrance, entrance, type Spawn, type ArrivalCheck } from "./entities.js";
+import { checkArrival, withinWalkArea, defaultEntrance, entrance, type Spawn, type ArrivalCheck } from "./entities.js";
 import { ArrivalMarkers } from "./markers.js";
 import { Volumes } from "./volumes.js";
 import { Displays } from "./displays.js";
@@ -189,7 +192,7 @@ export class Forge {
     this.blockout.planting.viewer(head.x,head.z,this.view.active,head.y,eye,dt,this.camera);
     this.blockout.water.coast.viewer(eye);
     this.objects.viewer(eye);
-    this.blockout.viewer(eye);
+    this.blockout.viewer(eye,this.view.active);
     if (this.terrainSample.moved(eye)) {
       const stats=this.terrainStats;
       stats.reduced=stats.triangles=stats.full=0;
@@ -264,9 +267,11 @@ export class Forge {
   explore(on: boolean) {
     if (this.team?.active) return this.refuse("End co-op to walk the landscape.");
     if (this.switching) return;
+    if(!on && this.stream)return this.editStream?.();
     const returning=this.exploring&&!on;
     if(on&&!this.exploring)this.returnAbove=this.view.active;
     if(on&&!this.ready)return this.refuse("Finish editing before exploring.");
+    this.resetMotion();
     this.exploring = on;
     this.setMode("off");
     if(returning){
@@ -287,6 +292,7 @@ export class Forge {
     return this.pen.hand === undefined && this.built && !this.pending && !this.stroke && this.building === null && !this.switching;
   }
   snapshot() {
+    if(this.stream)throw Error("Choose Edit to verify the full landscape first.");
     if (!this.ready || !this.root) throw Error("Finish sculpting first.");
     return {
       root: this.root,
@@ -297,16 +303,20 @@ export class Forge {
       ),
     };
   }
-  async load(recipe: Recipe, prefix: string, valid = () => true) {
+  async load(recipe: Recipe, prefix: string, valid = () => true, stream?:BlossomTiles) {
     if (!this.ready) throw Error("Finish sculpting first.");
     if (this.team?.active) throw Error("End co-op before opening a different world.");
     const r = checked(recipe);
     const keys = r.boundsMm[3]===160000 ? [] : [...new Set([...candidateChunks(r).map(keyOf), ...[...this.meshes.keys()].filter(k=>!k.includes("/"))])];
     this.switching = true;
     const before = this.prefix;
+    const old=this.stream;
+    old?.cancel();
+    this.stream=stream;
     this.prefix = prefix;
     try {
-      if (!(await this.replace(r, r.edits, [...keys], "load", true, valid))) {
+      if (!(await this.replace(r, r.edits, [...keys], "load", !stream, valid))) {
+        this.stream=old;
         this.prefix = before;
         throw Error("Could not open. Kept the previous landscape.");
       }
@@ -335,6 +345,10 @@ export class Forge {
     });
   }
 
+  stream?:BlossomTiles;
+  editStream?:()=>void;
+  private retryAt=0;
+  private target?:Focus;
   private tiles?: Map<string,Tile>;
   private focus?: Focus;
   private refining=false;
@@ -351,7 +365,7 @@ export class Forge {
       for(const name of ["position","normal","exposureMask","landWeights"]) bytes+=g.getAttribute(name).array.byteLength;
       bytes+=g.index!.array.byteLength;
     }
-    return {busy:this.refining,failed:this.detailError,focus:this.focus,swaps:this.swaps,
+    return {stream:this.stream?.stats,busy:this.refining,failed:this.detailError,focus:this.focus,swaps:this.swaps,
       patches:this.tiles?.size,meshes:this.meshes.size,triangles,bytes,levels};
   }
 
@@ -366,34 +380,71 @@ export class Forge {
     return prior??{x:0,z:0};
   }
   private updateAdaptive(eye:THREE.Vector3) {
-    if (!this.ready || !this.tiles || this.refining || this.detailError) return;
+    if (!this.ready || !this.tiles || this.hydrating || this.detailError || performance.now()<this.retryAt) return;
+    const stream=this.stream;
+    if(this.refining){
+      if(stream && !this.hydrating && this.target && Math.hypot(eye.x-this.target.x,eye.z-this.target.z)>24)stream.cancel();
+      return;
+    }
     const focus=this.detailFocus(eye,this.focus);
     if (focus===this.focus) return;
-    const recipe=this.recipe();
-    const tiles=tilePlan(recipe,[focus]);
-    const additions=[...tiles.keys()].filter(k=>!this.tiles!.has(k));
-    if (!additions.length && tiles.size===this.tiles.size) {this.focus=focus; return;}
+    const before=this.recipe(), prior=this.tiles;
     this.refining=true;
-    // Keep one job in flight. Discard stale results after a teleport and
-    // let the next frame schedule the latest destination.
-    void this.jobs.run(recipe,additions,false,undefined,undefined,false,tiles).then(answers=>{
-      if (recipe!==this.recipe() || !this.ready || this.detailFocus(this.localEye,focus)!==focus) return;
+    this.target=focus;
+    const current=()=>before===this.recipe() && this.ready && stream===this.stream && !this.hydrating &&
+      (stream ? Math.hypot(this.localEye.x-focus.x,this.localEye.z-focus.z)<=16 :
+        this.detailFocus(this.localEye,focus)===focus);
+    const refine=async()=>{
+      const stage=stream ? await stream.stage(focus) : undefined;
+      if(!current())return;
+      const recipe=stage?.recipe??before;
+      const tiles=tilePlan(recipe,[focus]);
+      const additions:string[]=[];
+      for(const [key,t] of tiles){
+        // Include removed pages too. Dirty whole columns and both sides
+        // of stitched edges including the coarse grid's normal samples.
+        const halo=t.span*1000/16;
+        if(!prior.has(key)||stage?.changed.some(p=>{
+          const [a,b,c,d]=p.region!.bounds;
+          return a<=(t.x+t.span)*1000+halo && b<=(t.z+t.span)*1000+halo &&
+            c>=t.x*1000-halo && d>=t.z*1000-halo;
+        }))additions.push(key);
+      }
+      if(!stage&&!additions.length && tiles.size===prior.size){this.focus=focus;return;}
+      const answers=await this.jobs.run(recipe,additions,false,undefined,undefined,false,tiles);
+      if(!current() || stage?.signal.aborted)return;
       this.draw(answers,false,true);
-      for (const [k,mesh] of this.meshes) if (!tiles.has(k)) {
+      for(const [k,mesh] of this.meshes)if(!tiles.has(k)){
         mesh.removeFromParent();
         mesh.geometry.dispose();
         this.meshes.delete(k);
+      }
+      if(stage){
+        stream!.commit(stage);
+        this.displayed={...this.displayed,recipe,history:recipe.edits};
+        this.blockout.terrainRevision++;
+        this.blockout.resettlePlants(stage.changed.map(p=>p.region!.bounds));
+        this.blockout.atmosphere.invalidate();
       }
       this.stats.chunks=this.meshes.size;
       this.tiles=tiles;
       this.focus=focus;
       this.swaps++;
-    }).catch(err=>{
-      this.detailError=true;
-      console.warn("Terrain refinement paused",err);
-      this.kit.controls.say("Terrain detail paused. Reload to try again.");
-    }).finally(()=>{this.refining=false;});
+      this.retryAt=0;
+    };
+    void refine().catch(err=>{
+      if(!current())return;
+      if(stream){
+        if(!this.retryAt)this.kit.controls.say("Terrain file unavailable. Keeping the last verified ground and retrying.");
+        this.retryAt=performance.now()+5000;
+      }else{
+        this.detailError=true;
+        console.warn("Terrain refinement paused",err);
+        this.kit.controls.say("Terrain detail paused. Reload to try again.");
+      }
+    }).finally(()=>{this.refining=false;this.target=undefined;});
   }
+  hydrating=false;
   private displayed: Snapshot;
   private pending: Promise<void> | null = null;
   private requested = 0;
@@ -456,6 +507,23 @@ export class Forge {
   }
   /** The terrain's height at the visitor's feet (m, the recipe's frame): the group sits this far down. */
   groundOffset = 0;
+  private readonly vertical = new VerticalMotion();
+  private rising = false;
+  private diving = false;
+  private tap = false;
+  private touchStroke = 0;
+  moveVertically(direction: 1 | -1) {
+    if (this.playing && this.customMotion) this.touchStroke = direction * .35;
+  }
+  private resetMotion() {
+    this.vertical.reset();
+    this.touchStroke = 0;
+    this.rising = this.diving = this.tap = false;
+  }
+  get customMotion() {
+    const m = this.recipe().studio?.motion;
+    return !!m && (m.gravity !== 100 || m.swim);
+  }
   respawns = 0;
   /** Times a visitor standing still was settled onto ground an edit changed under them. */
   settles = 0;
@@ -525,10 +593,35 @@ export class Forge {
     if(typeof window!=="undefined")window.addEventListener("keydown",e=>{
       if(!this.playing||this.switching||this.inXR||kit.editorCovered?.()||e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||
         e.composedPath().some(el=>el instanceof HTMLElement&&(el.isContentEditable||el.matches("input,textarea,select,[role=textbox]"))))return;
+      if (this.customMotion && (e.code === "Space" || e.code === "KeyQ") &&
+          !e.composedPath().some(el => el instanceof HTMLElement && el.matches("button,[role=button]"))) {
+        if (e.code === "Space") {
+          if (!e.repeat) this.tap = true;
+          this.rising = true;
+        } else this.diving = true;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
       if(!e.repeat&&this.displays.activate(e.code)){e.preventDefault();e.stopImmediatePropagation()}
     },true);
     if(typeof window!=="undefined"){
-      window.addEventListener("keyup",e=>this.displays.release(e.code),true);
+      if (startingForm() === "touch") {
+        for (const direction of [1,-1] as const) kit.controls.add({
+          id: direction > 0 ? "forge-rise" : "forge-dive",
+          section: "moving", hotbar: true, icon: "step",
+          label: direction > 0 ? "Rise / jump" : "Descend",
+          hidden: () => !this.playing || !this.customMotion || this.inXR ||
+            (direction < 0 && !!this.recipe().studio?.motion?.gravity && !this.recipe().studio?.motion?.swim),
+          act: () => this.moveVertically(direction),
+        });
+      }
+      window.addEventListener("keyup", e => {
+        if (e.code === "Space") this.rising = false;
+        if (e.code === "KeyQ") this.diving = false;
+        this.displays.release(e.code);
+      }, true);
+      window.addEventListener("blur", () => this.resetMotion());
       window.addEventListener("blur",()=>this.displays.release());
       document.addEventListener("visibilitychange",()=>{if(document.hidden)this.displays.release()});
       const stop=(e:PointerEvent)=>{
@@ -554,7 +647,7 @@ export class Forge {
     };
     this.blockout.terrain=(x,z)=>{
       const r=this.recipe();
-      return this.reader(r).top(x, z);
+      return r.studio?.motion?.ground === false ? NaN : this.reader(r).top(x, z);
     };
     this.inputBox.min.fromArray(recipe.boundsMm).multiplyScalar(0.001);
     this.inputBox.max.fromArray(recipe.boundsMm, 3).multiplyScalar(0.001);
@@ -596,7 +689,7 @@ export class Forge {
   }
 
   private sample(r: Recipe, x: number, y: number, z: number): number {
-    return this.reader(r)(x, y, z);
+    return r.studio?.motion?.ground === false ? 32767 : this.reader(r)(x, y, z);
   }
 
   private reader(r: Recipe) {
@@ -726,6 +819,7 @@ export class Forge {
   }
 
   begin(at: THREE.Vector3, hand: number | "mouse"): boolean {
+    if(this.stream)return false;
     if(this.pen.enabled) return !!this.camera && this.pen.begin(at, hand, this.camera);
     if (this.team?.blocked) return (this.refuse("Waiting for co-op to sync."), false);
     if(this.placing){
@@ -741,6 +835,11 @@ export class Forge {
         }
         void this.change(next).catch(e=>this.refuse(e.message));
       }catch(e){this.refuse((e as Error).message)}
+      return false;
+    }
+    if (this.recipe().studio?.motion?.ground === false &&
+        (this.blockout.tool === "land" || this.blockout.tool === "plant" || this.mode !== "off")) {
+      this.refuse("Enable ground terrain in Settings to use this brush.");
       return false;
     }
     if (this.blockout.tool) {
@@ -982,6 +1081,7 @@ export class Forge {
   }
 
   async change(value: Studio) {
+    if(this.stream)return this.refuse("Choose Edit first.");
     if (!this.ready) return this.refuse("Finish the current edit first.");
     validateClearance(value);
     if (this.team?.active) return this.team.propose(difference(this.blockout.state,layout(value,this.blockout.halfExtent)));
@@ -995,7 +1095,7 @@ export class Forge {
   }
   // One atomic swap after host approval and hash verification. Mesh only changed stroke bounds.
   async accept(r: Recipe, valid: () => boolean) {
-    if (!this.ready || !this.view.active || !valid()) return false;
+    if (this.stream || !this.ready || !this.view.active || !valid()) return false;
     this.switching = true;
     try {
       const old = this.recipe().edits;
@@ -1018,6 +1118,7 @@ export class Forge {
   }
 
   async undo(): Promise<void> {
+    if(this.stream)return;
     if (this.bench?.active) { this.bench.draft.history(false); this.bench.update(); return; }
     if(this.pen.enabled) return this.pen.undo();
     if (this.team?.active) {
@@ -1036,6 +1137,7 @@ export class Forge {
   }
 
   async redo(): Promise<void> {
+    if(this.stream)return;
     if (this.bench?.active) { this.bench.draft.history(true); this.bench.update(); return; }
     if(this.pen.enabled) return this.pen.undo(true);
     if (this.team?.active) return this.refuse("Redo is unavailable during co-op.");
@@ -1110,16 +1212,21 @@ export class Forge {
     const pads = kind==="load"||interfaceOnly?[]:[foundations(previous),foundations(r)];
     const changed = pads.flatMap((list,i)=>list.filter((pad,j)=>
       JSON.stringify(pad)!==JSON.stringify(pads[1-i][j])));
-    const recut = cuts.length > 0 || changed.length > 0;
+    const ground = r.studio?.motion?.ground !== false;
+    const groundChanged = ground !== (previous.studio?.motion?.ground !== false);
+    const recut = groundChanged || cuts.length > 0 || changed.length > 0;
     if (recut) keys = [...new Set([...keys, ...bedChunks(r, cuts).map(keyOf), ...foundationChunks(r,changed).map(keyOf)])];
     if(kind==="layout"&&!interfaceOnly){
       const painted=changedSurfaces(previous,r);
       if(painted.size)keys=[...new Set([...keys,...[...painted].filter(k=>this.tiles||this.meshes.has(k))])];
     }
     const wide=r.boundsMm[3]===160000;
-    const focus=kind==="load" ? nextFocus(this.published?this.kit.head.x:0,this.published?this.kit.head.z:0)
+    const startAt=kind==="load"&&this.stream?entrance(r.studio?.entities):undefined;
+    const focus=startAt?nextFocus(startAt.x/1000,startAt.z/1000):kind==="load" ? nextFocus(this.published?this.kit.head.x:0,this.published?this.kit.head.z:0)
       : this.detailFocus(this.localEye,this.focus);
-    const plan=wide&&!interfaceOnly ? streamedPlan(r,focus,this.tiles,keys,kind==="load") : undefined;
+    if (!ground) keys = [];
+    else if (groundChanged && !wide) keys = candidateChunks(r).map(keyOf);
+    const plan=ground&&wide&&!interfaceOnly ? streamedPlan(r,focus,this.tiles,keys,kind==="load"||groundChanged) : undefined;
     const repaint=!wide&&kind==="layout"&&!recut&&keys.length?(key:string)=>{
       const g=this.meshes.get(key)!.geometry;
       return {positions:g.getAttribute("position").array as Float32Array,normals:g.getAttribute("normal").array as Float32Array};
@@ -1128,9 +1235,9 @@ export class Forge {
     try {
       text = recipeText(r);
       if (new TextEncoder().encode(text).length > MAX_BYTES - 4096) throw Error("Keep the landscape and skybox below 1 MiB including save details.");
-      const [answers, hash] = await Promise.all([interfaceOnly ? [] : this.jobs.run(r, plan?.keys??keys,false,undefined,repaint,false,plan?.tiles), sha256Hex(text)]);
+      const [answers, hash] = await Promise.all([interfaceOnly || !ground ? [] : this.jobs.run(r, plan?.keys??keys,false,undefined,repaint,false,plan?.tiles), sha256Hex(text)]);
       if (!valid()) return false;
-      root = hash;
+      root = this.stream?.index.info.root ?? hash;
       if(repaint){
         for(const {key,weights} of answers){
           const g=this.meshes.get(key)!.geometry;
@@ -1147,7 +1254,8 @@ export class Forge {
         }
       }else if(!interfaceOnly){
         this.draw(answers,false);
-        const obsolete=kind==="load" ? [...this.meshes.keys()].filter(k=>plan?!plan.tiles.has(k):k.includes("/")) : plan?.removed??[];
+        if (groundChanged || kind === "load") this.terrainSample.invalidate();
+        const obsolete=!ground ? [...this.meshes.keys()] : kind==="load" ? [...this.meshes.keys()].filter(k=>plan?!plan.tiles.has(k):k.includes("/")) : plan?.removed??[];
         for(const k of obsolete){
           const mesh=this.meshes.get(k);
           mesh?.removeFromParent();
@@ -1159,6 +1267,7 @@ export class Forge {
         this.stats.chunks=this.meshes.size;
         if(kind==="load"){
           this.detailError=false;
+          this.retryAt=0;
           this.swaps=0;
           this.inputBox.min.fromArray(r.boundsMm).multiplyScalar(.001);
           this.inputBox.max.fromArray(r.boundsMm,3).multiplyScalar(.001);
@@ -1192,19 +1301,21 @@ export class Forge {
       this.settle = null;
       this.walkingTarget = null;
       this.lastFoot = null;
+      this.resetMotion();
       this.stats.loadMs = Math.round(ms);
       const h = this.lastHead;
       const arrival=entrance(r.studio?.entities);
       const x=h?.x??this.kit.head?.x??0,z=h?.z??this.kit.head?.z??0;
       const from=arrival.floor!==undefined && Math.hypot(x-arrival.x/1000,z-arrival.z/1000)<3
         ? arrival.floor/1000+.4 : r.boundsMm[4]/1000;
-      this.groundOffset = this.groundBelow(r,x,z,from) ?? 0;
+      this.groundOffset = this.groundBelow(r,x,z,from) ??
+        (!ground && r.studio?.motion?.gravity === 0 ? (arrival.floor ?? 0)/1000 : 0);
       if (!this.view.active) this.group.position.y = -this.groundOffset;
       this.built = true;
       this.historyLength = history.length;
     } else if (kind === "commit") this.stats.strokeMs.push(ms);
     let saved = false;
-    if (save) {
+    if (save && !this.stream) {
       try {
         await device.write(this.prefix,[[this.prefix+root,text],[this.prefix+"last",root]]);
         saved = true;
@@ -1247,12 +1358,14 @@ export class Forge {
     return true;
   }
   updateSign() {
-    const { root, saved, recipe: r } = this.displayed;
+    const { saved, recipe:r } = this.displayed;
+    const count=this.stream?.index.info.count??this.strokes;
+    const root=this.root;
     if (!root) return;
     const old = this.rootSign;
     this.rootSign = this.kit.sign(
-      saved ? "This world's hash" : "Unsaved landscape",
-      `${root.slice(0, 32)} ${root.slice(32)} (${this.strokes} ${this.strokes === 1 ? "stroke" : "strokes"})`,
+      this.stream?"Streaming landscape":saved ? "This world's hash" : "Unsaved landscape",
+      `${root.slice(0, 32)} ${root.slice(32)} (${count} ${count === 1 ? "stroke" : "strokes"})`,
       [HASH_AT[0], 2.4, HASH_AT[1]],
       2.4,
     );
@@ -1337,6 +1450,10 @@ export class Forge {
   /** The top of the ground below `fromY` (m, the recipe's frame) at (x, z), or null if (x, fromY, z) is in rock. */
   groundBelow(r: Recipe, x: number, z: number, fromY: number, slabLimit = fromY): number | null {
     const floor=(base:number)=>this.fx.platform(x,z,slabLimit,this.blockout.floor(x,z,slabLimit,base));
+    if (r.studio?.motion?.ground === false) {
+      const y = floor(-Infinity);
+      return y !== null && Number.isFinite(y) ? y : null;
+    }
     if (!r.edits.length && !r.terrain.heightMm && !basin(r) && !foundations(r).length) {
       const y = r.terrain.baseMm / 1000;
       return fromY < y ? null : floor(y);
@@ -1424,12 +1541,33 @@ export class Forge {
         offset: this.groundOffset,
         stroking: this.stroke ? { ...this.stroke.s, pointsMm: this.stroke.s.pointsMm.slice() } : null,
       };
+      this.resetMotion();
       this.groundOffset = this.clearAbove(r, head.x, head.z, headY, head.y);
       this.walkingTarget = null;
       this.respawns++;
       this.settle = null;
       this.kit.sound("land");
       this.note();
+    } else if (this.playing && this.customMotion) {
+      const m = r.studio!.motion!;
+      const floor = this.groundBelow(r,head.x,head.z,this.groundOffset + STEP_UP,this.groundOffset + SLAB_STEP);
+      const water = m.swim && m.ground ? this.blockout.water.waterLevel(head.x*1000, head.z*1000)/1000 : -Infinity;
+      const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
+      const left = this.inXR ? this.hands.find(h => h?.handedness === "left")?.gamepad?.buttons : undefined;
+      const primary = !this.usingPrimary && this.hands[this.rightHand]?.gamepad?.buttons[4]?.pressed;
+      const up = !blocked && (this.inXR ? !!left?.[4]?.pressed || !!primary : this.rising || this.tap || this.touchStroke > 0);
+      const down = !blocked && (this.inXR ? !!left?.[1]?.pressed : this.diving || this.touchStroke < 0);
+      this.touchStroke = Math.sign(this.touchStroke) * Math.max(0,Math.abs(this.touchStroke)-dt);
+      this.tap = false;
+      // No invisible floor in space. The limits of the editable volume bound free flight.
+      const lower = floor ?? (m.gravity ? this.groundOffset : r.boundsMm[1]/1000);
+      const y = this.vertical.step(m,dt,this.groundOffset,lower,water,up,down);
+      if (y <= r.boundsMm[4]/1000 - 2 && this.eyeClear(r,head.x,y+head.y,head.z) &&
+          this.blockout.clear(head.x,y,head.z,head.y) && this.fx.clear(head.x,y,head.z,head.y) &&
+          this.volumes.clear(head.x,y,head.z,head.y) && this.displays.clear(head.x,y,head.z,head.y)) {
+        this.groundOffset = y;
+      } else this.vertical.stop();
+      this.walkingTarget = this.settle = null;
     } else {
       const foot = (this.lastFoot ??= new THREE.Vector2(head.x, head.z));
       const speed = dt > 0 ? hypot3(head.x - foot.x, head.z - foot.y, 0) / dt : 0;
@@ -1473,11 +1611,14 @@ export class Forge {
    * once they stand there.
    */
   canStand(x: number, z: number): boolean {
-    if (this.view.active) return false;
+    if (this.view.active || (this.stream && (!this.built || !this.stream.covered(x,z)))) return false;
     const b = this.recipe().boundsMm;
     if (x * 1000 < b[0] + 500 || x * 1000 > b[3] - 500 || z * 1000 < b[2] + 500 || z * 1000 > b[5] - 500) return false;
     const r = this.recipe();
-    const ground = this.groundBelow(r, x, z, this.groundOffset + STEP_UP, this.groundOffset + SLAB_STEP);
+    const floor = this.groundBelow(r, x, z, this.groundOffset + STEP_UP, this.groundOffset + SLAB_STEP);
+    const floating = r.studio?.motion?.ground === false && !r.studio.motion.gravity;
+    const ground = floor === null ? (floating ? this.groundOffset : null) :
+      this.playing && this.customMotion ? Math.max(this.groundOffset, floor) : floor;
     return (
       ground !== null && (!this.woods || this.woods.every(g=>g.clear(x,ground,z,this.lastHead?.y??1.6,this.lastHead))) && this.blockout.planting.clear(x,ground,z,this.lastHead?.y??1.6,this.lastHead) && this.fx.clear(x,ground,z,this.lastHead?.y??1.6) && this.volumes.clear(x,ground,z,this.lastHead?.y??1.6) && this.displays.clear(x,ground,z,this.lastHead?.y??1.6) && this.blockout.clear(x, ground, z, this.lastHead?.y ?? 1.6) && this.eyeClear(r, x, ground + (this.lastHead?.y ?? 1.6), z)
     );
@@ -1590,8 +1731,11 @@ export class Forge {
         : p;
     };
     if (this.building !== null && !this.fx.stroke && this.blockout.tool !== "spawn" && this.blockout.tool !== "light" && this.blockout.tool!=="plant" && this.blockout.tool!=="land") return aim(null);
-    if (!r.edits.length && !r.terrain.heightMm && !basin(r) && !foundations(r).length) {
-      const t = (r.terrain.baseMm / 1000 - o.y) / d.y;
+    // A grid at zero is still available to start the first floor in empty space.
+    const empty = r.studio?.motion?.ground === false;
+    if (empty && this.view.landing && r.studio?.motion?.gravity) return aim(null);
+    if (empty || (!r.edits.length && !r.terrain.heightMm && !basin(r) && !foundations(r).length)) {
+      const t = ((empty ? 0 : r.terrain.baseMm / 1000) - o.y) / d.y;
       if (t > 0 && t <= (this.view.active ? 100 : AIM_FAR_M)) {
         const p = o.clone().addScaledVector(d, t);
         if (box.containsPoint(p)) return aim(p);
@@ -1623,6 +1767,7 @@ export class Forge {
   }
 
   toggleView(fit = false, point?: THREE.Vector3) {
+    if(this.stream)return this.editStream?.();
     this.closeStudio();
     if (!this.camera || !this.ready) return this.refuse("Wait for the ground to finish.");
     const enter = fit || !this.view.active;
@@ -1632,17 +1777,18 @@ export class Forge {
     if (!enter && h) {
       const r = this.recipe(),
         from = point ? point.y + 0.4 : r.boundsMm[4] / 1000;
-      const y = this.groundBelow(r, h.x, h.z, from);
+      const floating = r.studio?.motion?.ground === false && !r.studio.motion.gravity;
+      const y = this.groundBelow(r, h.x, h.z, from) ?? (floating ? point?.y ?? 0 : null);
       if (
         y === null ||
         y <= r.boundsMm[1] / 1000 ||
-        (point && Math.hypot(h.x, h.z) > 30.9) ||
+        (point && !withinWalkArea(h.x*1000,h.z*1000,r.boundsMm[3])) ||
         !this.fx.clear(h.x,y,h.z,this.lastHead?.y??1.6) ||
         !this.volumes.clear(h.x,y,h.z,this.lastHead?.y??1.6) ||
         !this.displays.clear(h.x,y,h.z,this.lastHead?.y??1.6) ||
         !this.blockout.clear(h.x, y, h.z, this.lastHead?.y ?? 1.6) ||
         !this.eyeClear(r, h.x, y + (this.lastHead?.y ?? 1.6), h.z) ||
-        (point &&
+        (point && !floating &&
           [
             [0.3, 0],
             [-0.3, 0],
@@ -1665,6 +1811,7 @@ export class Forge {
     this.cancel();
     if (enter) this.exploring = false;
     const change = () => {
+      this.resetMotion();
       if (enter) {
         this.view.fit(this.camera!, !!this.renderer?.xr.isPresenting, this.kit.head);
         if (this.renderer?.xr.isPresenting) this.kit.controls.say("Left stick ↕ distance · ↔ brush size. Spread grips to zoom.");
@@ -1690,6 +1837,10 @@ export class Forge {
     const b=this.blockout, r=this.recipe();
     return checkArrival(spawn,{
       height:(x,z,floor)=>{
+        if (r.studio?.motion?.ground === false) {
+          const deck = this.groundBelow(r,x/1000,z/1000,floor === undefined ? 24 : (floor+25)/1000);
+          return deck !== null ? Math.round(1000 * deck) : !r.studio.motion.gravity ? floor ?? 0 : NaN;
+        }
         const ground=b.soil!(x,z);
         if(floor===undefined)return ground;
         const y=b.floor(x/1000,z/1000,(floor+25)/1000,-8);
@@ -1699,11 +1850,11 @@ export class Forge {
       clear:(x,y,z)=>{
         if(!this.fx.clear(x/1000,y/1000,z/1000,h)||!this.volumes.clear(x/1000,y/1000,z/1000,h)||!this.displays.clear(x/1000,y/1000,z/1000,h)||!b.clear(x/1000,y/1000,z/1000,h)||!this.eyeClear(r,x/1000,y/1000+h,z/1000))return false;
         const feet=this.groundBelow(r,x/1000,z/1000,y/1000+STEP_UP,y/1000+SLAB_STEP);
-        if(feet===null||Math.abs(feet-y/1000)>.15)return false;
+        if(feet===null ? r.studio?.motion?.ground !== false || r.studio.motion.gravity !== 0 : Math.abs(feet-y/1000)>.15)return false;
         for(let dy=200;dy<2000;dy+=200)if(this.sample(r,x,y+dy,z)<0)return false;
         return true;
       },
-    });
+    },r.boundsMm[3]);
   }
   private showEntrance(draft?:Spawn){
     if(this.blockout.tool!=="spawn"){
@@ -1762,6 +1913,7 @@ export class Forge {
     this.switching=true;
     const enter=()=>{
       this.view.exit(y/1000);
+      this.resetMotion();
       this.groundOffset=y/1000;
       this.settle=null;
       this.lastFoot=null;
@@ -1807,6 +1959,7 @@ export class Forge {
     this.placing=undefined;
     this.closeStudio();
     this.cancel();
+    if(this.stream && (mode!=="off"||tool||comments))return this.editStream?.();
     if (mode !== "off" || tool || comments) this.exploring = false;
     if (!comments) {
       this.pen.close();

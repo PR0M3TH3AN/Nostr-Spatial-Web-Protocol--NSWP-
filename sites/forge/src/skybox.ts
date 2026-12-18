@@ -10,7 +10,7 @@ export class Skybox {
   private key = "";
   private worker?: Worker;
   private readonly lift = { value: 0 };
-  private readonly sky = new THREE.Color();
+  private readonly sky = { value: new THREE.Color() };
   constructor(
     parent: THREE.Group,
     private readonly report: (error?: string) => void,
@@ -22,7 +22,7 @@ export class Skybox {
     this.material.onBeforeCompile = (shader) => {
       shader.uniforms.skyOrigin = { value: this.anchor };
       shader.uniforms.originHeight = this.lift;
-      shader.uniforms.haze = { value: this.sky };
+      shader.uniforms.haze = this.sky;
       shader.vertexShader =
         "varying vec2 horizon; uniform vec3 skyOrigin; uniform float originHeight;\n" +
         shader.vertexShader.replace(
@@ -56,8 +56,7 @@ export class Skybox {
     const v = r.studio?.backdrop;
     if (v) {
       this.lift.value = v.y / 1000;
-      if(horizon)this.sky.copy(horizon);
-      else this.sky.setHex(r.studio!.sky);
+      this.sky.value = horizon ?? new THREE.Color(r.studio!.sky);
       this.anchor.set(v.x / 1000, v.z / 1000, v.scale);
       this.mesh.scale.setScalar(v.scale);
       this.mesh.rotation.y = (v.yaw * Math.PI) / 180;

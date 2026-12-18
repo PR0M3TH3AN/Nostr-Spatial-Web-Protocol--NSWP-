@@ -120,7 +120,7 @@ export class Dynamics {
     const b = x.body;
     // Damped acceleration towards a point, never set the pose through a collider.
     const a = this.impulseVec.subVectors(target, x.m.position).multiplyScalar(95);
-    a.y += 9.81;
+    a.y -= this.world.gravity.y;
     a.clampLength(0, 85)
       .addScaledVector(b.linvel(), -18)
       .multiplyScalar(step * b.mass());
@@ -130,6 +130,7 @@ export class Dynamics {
     private fx: Workshop,
     private b: Blockout,
   ) {
+    this.world.gravity.y = -9.81 * (b.state?.motion?.gravity ?? 100) / 100;
     this.world.timestep = step;
     this.fragments = new Fractures(this.world, this.boxes, fx, b);
     try {
@@ -138,14 +139,16 @@ export class Dynamics {
       this.world.free();
       throw err;
     }
-    const half=b.halfExtent??32000, n = half/1000,
-      heights = new Float32Array((n + 1) ** 2);
-    for (let x = 0; x <= n; x++)
-      for (let z = 0; z <= n; z++) {
-        const y = b.soil?.(x * 2000 - half, z * 2000 - half);
-        heights[x * (n + 1) + z] = Number.isFinite(y) ? y! / 1000 : -8;
-      }
-    this.world.createCollider(R.ColliderDesc.heightfield(n, n, heights, { x: n*2, y: 1, z: n*2 }));
+    if (b.state?.motion?.ground !== false) {
+      const half=b.halfExtent??32000, n = half/1000,
+        heights = new Float32Array((n + 1) ** 2);
+      for (let x = 0; x <= n; x++)
+        for (let z = 0; z <= n; z++) {
+          const y = b.soil?.(x * 2000 - half, z * 2000 - half);
+          heights[x * (n + 1) + z] = Number.isFinite(y) ? y! / 1000 : -8;
+        }
+      this.world.createCollider(R.ColliderDesc.heightfield(n, n, heights, { x: n*2, y: 1, z: n*2 }));
+    }
     b.fixedShapes((p, s, q) => {
       if (Math.min(s.x, s.y, s.z) > 0)
         this.world.createCollider(
@@ -240,7 +243,7 @@ export class Dynamics {
       const v = body.linvel(),
         k = step * body.mass() * wet;
       body.applyImpulse(
-        { x: -2 * k * v.x, y: k * (9.81 * (s.buoyancy ?? 165) * 0.01 - 5 * v.y), z: -2 * k * v.z },
+        { x: -2 * k * v.x, y: k * (-this.world.gravity.y * (s.buoyancy ?? 165) * 0.01 - 5 * v.y), z: -2 * k * v.z },
         true,
       );
     }

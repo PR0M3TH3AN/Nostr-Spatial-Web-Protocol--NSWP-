@@ -74,10 +74,11 @@ const browser = await pw.chromium.launch({
     "--autoplay-policy=no-user-gesture-required",
   ],
 });
-const visitor = async (name, storageState) => {
+const visitor = async (name, storageState, invite) => {
   const ctx = await browser.newContext({ storageState, ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   await ctx.addInitScript(() => {
     window.__nswpTrial = { gate: true };
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async text => { window.__copied = text; } } });
   });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
     ws.onMessage((raw) => {
@@ -137,7 +138,7 @@ const visitor = async (name, storageState) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(`${name}: ${String(e).slice(0, 200)}`));
   const ev = (fn, arg) => page.evaluate(fn, arg);
-  await page.goto(WORLD + (physicsTrial ? "/?recipe=/pump-dusk.json" : "/"), { timeout: 120000 });
+  await page.goto(invite ?? WORLD + (physicsTrial ? "/?example=pump-dusk" : "/"), { timeout: 120000 });
   for (let i = 0; i < 200 && !(await ev(() => window.__nswpTest?.state?.ready === true).catch(() => false)); i++)
     await page.waitForTimeout(300);
   const room = () => ev(() => window.__nswpTest?.state?.room ?? null).catch(() => null);
@@ -166,8 +167,8 @@ const until = async (ask, ms = 20000) => {
 };
 const others = (r) => (r?.members ?? []).filter((k) => k !== r?.self);
 async function machineryTrial() {
-  const a = await visitor("Operator"),
-    b = await visitor("Guest");
+  const a = await visitor("Operator");
+  let b;
   const fx = (v) => v.ev(() => window.__forge.effects());
   const open = (v) => v.ev(() => window.__forge.canStand(0, -3.09));
   const aim = (v, x, z, p) =>
@@ -182,25 +183,25 @@ async function machineryTrial() {
   const need = async (name, test) => {
     if (!(await until(test, 25000))) {
       for (const v of [a, b])
-        if (!v.page.isClosed()) console.error(v.name, v.errors, await fx(v), await prompt(v), await v.state());
+        if (v && !v.page.isClosed()) console.error(v.name, v.errors, await fx(v), await prompt(v), await v.state());
       throw Error(name);
     }
     console.log(name);
   };
   const start = async (v) => {
     await need(v.name + " ready", async () => (await v.state())?.ready);
-    for (const id of ["fg-tab-team", "team-physics", "fg-explore"]) await v.act(id);
-    await need(v.name + " in Explore", async () => (await v.state()).exploring && (await fx(v)).physics);
+    await need(v.name + " in play", async () => (await fx(v)).physics && !(await v.has("fg-tab-team")));
   };
   const panel = async (v, label) => {
     await aim(v, 1.77, -1.24, -7);
     await need(label, async () => (await prompt(v)).includes(label));
     await v.page.keyboard.press("e");
   };
-  await need("Connected via WebRTC", async () => others(await a.room()).length && others(await b.room()).length);
   await start(a);
   await panel(a, "OPEN GATE");
   await need("Host opened gate", () => open(a));
+  b = await visitor("Guest");
+  await need("Connected via WebRTC", async () => others(await a.room()).length && others(await b.room()).length);
   await start(b);
   await need(
     "Late player joins existing simulation",
@@ -376,26 +377,34 @@ async function editingTrial() {
     const ok = await until(test, 25000);
     check(name, !!ok, null);
     if (!ok) {
-      for (const v of [a, b])
+      for (const v of [a, b]) {
+        await v.act("fg-tab-team");
         console.error(
           v.name,
           v.errors,
           (await v.state())?.team,
           await v.ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "forge")),
         );
+      }
       throw Error(name);
     }
     console.log(name);
   };
-  await need("Peers in the same room", async () => others(await a.room()).length && others(await b.room()).length);
   for (const v of [a, b]) {
     await need("Forge ready · " + v.name, async () => (await v.state())?.ready);
     await v.act("fg-tab-team");
     await need("Overview · " + v.name, async () => (await v.state()).overview);
   }
+  const solo = async v => !(await v.room()) && !(await v.has("room-join")) && !(await v.has("room-invite")) &&
+    (await v.ev(() => typeof window.__nswpTest.joinRoom === "undefined"));
+  await need("No BitPortal room in either editor", async () => await solo(a) && await solo(b));
   await a.act("team-host");
-  await need("Offer received", () => b.has("team-join-0"));
-  await b.act("team-join-0");
+  await need("Host can copy a private link", () => a.has("team-copy"));
+  await a.act("team-copy");
+  const invite = await until(() => a.ev(() => window.__copied));
+  if (!invite || !invite.startsWith(WORLD+"/#forge-invite=")) throw Error("No invite link");
+  await need("No host discovery", async () => !(await b.has("team-join-0")) && !(await b.state()).team);
+  await b.ev(value=>window.__nswpTest.controls.run("team-connect",value),invite);
   await need("Host asked to approve", () => a.has("team-allow-0"));
   await need("No edit access yet", async () => (await b.state()).team === "Waiting for approval");
   await a.act("team-allow-0");
@@ -423,12 +432,12 @@ async function editingTrial() {
   await b.page.mouse.move(597, 360, { steps: 5 });
   await b.page.mouse.up();
   await need("Builder room on both clients", async () => (await same(4)) && (await a.state()).blocks === 1);
-  const late = await visitor("Late editor");
+  const late = await visitor("Late editor", undefined, invite);
   await need("Late editor loaded", async () => (await late.state())?.ready);
   await late.act("fg-tab-team");
   await need("Late editor in Overview", async () => (await late.state()).overview);
-  await need("New arrival sees the host", () => late.has("team-join-0"));
-  await late.act("team-join-0");
+  await need("Link alone grants no access", async () => await solo(late) && !(await late.state()).team && await late.has("team-accept"));
+  await late.act("team-accept");
   await a.act("fg-tab-team");
   await need("Second permission request", () => a.has("team-allow-0"));
   await a.act("team-allow-0");
@@ -469,6 +478,7 @@ async function editingTrial() {
       (await late.state()).root === (await a.state()).root &&
       (await b.ev(() => window.__forge.wind().strength === 15)),
   );
+  await need("Editing stays outside BitPortal presence", async () => await solo(a) && await solo(b) && await solo(late));
   await a.act("team-remove-0");
   await need("Access revoked", async () => !(await b.state()).team);
   await a.act("team-leave");

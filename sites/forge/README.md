@@ -7,6 +7,8 @@
 **Bellwater Pass · walking preview.** Open `/?example=highlands` on a Forge build to explore a 320 × 320 m landscape. From the village, look left for the pier and cascade, then head northwest to the second ridge or southeast for the pass through the hill. Use the arch for VR and the performance monitor. Return to `/` for the editor. This preview runs locally from a bundled seed and never replaces your draft.
 
 
+**Bellwater stress test.** Open `/?example=stress` for a separate, read-only 320 m scene. Follow the water to the falls and walk through the village, past the fires and into the trees. In VR, open **View** and give the local monitor 30 active seconds at one refresh rate. It reports median FPS against a 72 Hz target. The test keeps the BitPulse performance summary on the device.
+
 **Desktop workspace.** The top bar holds Worlds, history, view controls, Comments, Team, HUD, Editor and Explore. The arch stays in the upper right. Select a tool on the left to draw straight away. The right panel shows that tool’s properties. Use the small row above the canvas for snapping, tracing and other frequent adjustments. Close the panel with Done to keep drawing, or open Editor for the full settings. On compact screens the controls fold back into the scrollable strip.
 
 **[Plants and roads](kits.md#design-a-plant).** Use **Plant → Design** for a species, **Make unique** for a single plant and **Plant → Forest** for whole groves. Choose **Paint → Roads** for terrain-following streets. Select a road finish in **Materials** and save designs through **Kits**. The same controls are available on the wrist.
@@ -15,13 +17,17 @@
 
 **First sign-in on desktop** shows a short introduction to playing Forge worlds with [BitBrowser](https://browser.bitblocks.network/). Dismiss it once per account in each browser.
 
-**On a phone** choose **Continue on mobile** to open the editor. Slide the tool strip or choose **Worlds** to browse. **In VR** the blank editor starts in God’s eye with a tabletop landscape and no preset doors. Grip to move it, then spread both grips to zoom. Choose **Ground** to walk. The editor palette opens on the wrist. Aim at it to see the ray. Hold the trigger and move your hand sideways to adjust a slider. Text entry opens a compact keyboard with the palette. The large wrist tiles use the desktop toolbar icons. Co-op is under Team. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return.
+**On a phone** the desktop and VR notice covers the editor on each visit, including guest visits. Choose **Continue on mobile** to open the editor. Slide the tool strip or choose **Worlds** to browse. **In VR** the blank editor starts in God’s eye with a tabletop landscape and no preset doors. Grip to move it, then spread both grips to zoom. Choose **Ground** to walk. The editor palette opens on the wrist. Aim at it to see the ray. Hold the trigger and move your hand sideways to adjust a slider. Text entry opens a compact keyboard with the palette. The large wrist tiles use the desktop toolbar icons. Co-op is under Team. On any device, press the arch to put the Forge controls away and open BitPortal. Press the Forge mark in its place to return.
 
 ## Editor and play
 
 On desktop the **key below Esc** (unshifted backquote) toggles the BitPortal HUD just like the Arch in Edit, Explore and games. Use the toolbar for editing, the wrist in VR and game buttons for actions like the Field journal. **Escape** or **F2** returns from Explore. Escape closes an active dialogue first. **Settings** on the left opens **World Settings**. On the wrist choose **Settings** at the bottom of the tool rail. **Portable items** governs play in this world. Save the world and review its visitor policy before sharing. Explore offers **Bag** when allowed. The editor always stows portable items. The editor reserves A and X for increasing and decreasing brush size. Hold to repeat. At a desk, Shift + wheel adjusts a brush and the wheel alone zooms the overview. Jump is available during play.
 
 Select **Sky** and enable **Sky & clouds** for time, cover, size, stretch, pattern, drift and haze. Preview the sky and fog while editing. Select rain, snow, dust or ash and adjust **Fog density** independently, or choose Fog alone. **Use weather fog** restores the automatic density. On the wrist, tool tiles and their controls share one canvas. Smaller layouts or enlarged type can stack the controls. The Quest system controls its own safety boundary.
+
+In **Sky → Stars & planets**, choose **Moon**, **Planet** or **None**. Choose Night to see stars. A starting phase of 50% gives a full moon and a cycle of 0 minutes holds it still. Planets can have rings. Import a PNG on desktop before starting co-op. Forge stores a 64 × 64 colour map in the recipe. **Airless space** suspends atmospheric effects without clearing the weather settings.
+
+Under **World Settings**, switch **Ground terrain** off to keep the landscape saved but build with just structures and meshes. Add a floor or set **Gravity** to zero. Turn on **Swimming** for painted water. Below 50% buoyancy a resting swimmer sinks. Use Space or X to rise and Q or left grip to dive or descend in zero gravity.
 
 Use **Surfaces** to select a structure and change its finish. **Paint** applies a texture to land. **Materials** adjusts shared recipes. **Water** collects shore, wave, river and sea controls. **Studio** builds [reusable models](kits.md#studio-workbench).
 
@@ -170,13 +176,15 @@ Sharing a public post requires a full login. Choose **Share current landscape pu
 
 ## Create together
 
-1. Everyone joins the same BitPortal room and opens the same revision. An empty flat studio works too. For a shared design use the same file or exact public event. Enter **Overview** or use **Co-op → Enter Overview**.
-2. One builder chooses **Editor → Co-op → Host shared editing**. Others choose **Ask to join**. Check the name and short session key before pressing **Allow**. Use a private room for private designs. Everyone in the room can read the edit messages, including people without permission to edit.
+The editor and its Explore preview stay out of BitPortal rooms, including when arriving from another world.
+
+1. Open the same revision on each device. An empty flat studio works too. For a shared design use the same file or exact public event. Enter **Overview** or use **Co-op → Enter Overview**.
+2. Choose **Team → Host invite-only editing → Copy invite link**. Share it privately. Guests paste the link in Team or open it and choose **Request access with this invite**. Connecting can reveal your IP address to the other peers. Check the short session key before pressing **Allow**. Only approved builders receive edits.
 3. Sculpt, erode, place structures, plant and change the lighting. A drag previews locally. On release the host checks and orders the proposal. Wait for the revision number before the next action. Disjoint concurrent strokes can both land. If an edit conflicts, try it again on the latest revision. Undo removes your latest independent terrain stroke. Layout undo and redo are unavailable during the session.
 4. Use **My Worlds** on the host to save the current revision to the device or to BitLogin. Other builders can save a copy. Each client also keeps its usual local recovery state when space permits. Publishing a public Nostr event requires a separate review and confirmation. Anyone with a copy can share it independently.
 5. The host can remove builders or end the session. Each client keeps its last verified version. End co-op to walk, switch worlds or replace scenery. If the host disappears, compare hashes and choose a shared save before hosting again. There is no automatic host election.
 
-This alpha supports one host and three approved editors. The host holds up to 128 changes in memory. Save and restart together for longer builds. The room exchanges bounded edits and revision hashes. It does not transfer the starting world. A late joiner can start from the original or current revision. Catch-up replays one acknowledged change at a time, so a recent save is faster. Edit messages use `roomOnly` and expire on room change. Each proposal is limited to 3,200 UTF-8 bytes. A stroke can have up to 96 points, a 4 m radius and touch 24 chunks. Use shorter strokes for large changes.
+This alpha supports one host and three approved editors. The host holds up to 128 changes in memory. Save and restart together for longer builds. A private WebRTC session exchanges bounded edits and revision hashes. It does not transfer the starting world. A late joiner can start from the original or current revision. Catch-up replays one acknowledged change at a time, so a recent save is faster. Ending co-op closes the session and invalidates its link. Each proposal is limited to 3,200 UTF-8 bytes. A stroke can have up to 96 points, a 4 m radius and touch 24 chunks. Use shorter strokes for large changes.
 
 ## Build a 3D skybox
 

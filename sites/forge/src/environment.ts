@@ -91,7 +91,15 @@ export type WaterFX = {
 };
 export type Finishes = { waterFX?: WaterFX; finishes?: Partial<Record<Slot, FinishLayer>>; tile?: string };
 export const noon = { minutes: 720, clouds: 48, scale: 65, speed: 35, haze: 30, shadows: false };
-export type Day = typeof noon & { stretch?: number; pattern?: number };
+export const skyBodies = ["None", "Moon", "Planet"] as const;
+export const orbitLimits = {
+  stars: [0, 100], phase: [0, 100], cycle: [0, 120],
+  diameter: [1, 40], bearing: [0, 359], altitude: [0, 90],
+} as const;
+export type Day = typeof noon & Partial<Record<keyof typeof orbitLimits, number>> & {
+  stretch?: number; pattern?: number;
+  space?: boolean; body?: (typeof skyBodies)[number]; rings?: boolean; globe?: string;
+};
 
 function check(ok: boolean): asserts ok {
   if (!ok) throw Error("Invalid environment settings.");
@@ -103,7 +111,17 @@ function keys(o: object, names: readonly string[]) {
   check(!!o && typeof o === "object" && !Array.isArray(o) && Object.keys(o).every((k) => names.includes(k)));
 }
 export function day(d: Day) {
-  keys(d, [...Object.keys(noon), "stretch", "pattern"]);
+  keys(d, [...Object.keys(noon), "stretch", "pattern", "space", "body", "rings", "globe", ...Object.keys(orbitLimits)]);
+  if (d.space !== undefined) check(typeof d.space === "boolean");
+  if (d.rings !== undefined) check(typeof d.rings === "boolean");
+  if (d.body !== undefined) check(skyBodies.includes(d.body));
+  for (const key of Object.keys(orbitLimits) as (keyof typeof orbitLimits)[]) {
+    const n = d[key];
+    if (n !== undefined) bounds(n, orbitLimits[key][0], orbitLimits[key][1]);
+  }
+  // Exactly 64 × 64 RGB565 pixels. Reject arbitrary files, URLs and non-canonical padding.
+  if (d.globe !== undefined)
+    check(typeof d.globe === "string" && d.globe.length === 10924 && /^[a-zA-Z0-9+/]{10922}[AEIMQUYcgkosw048]=$/.test(d.globe));
   if (d.stretch !== undefined) bounds(d.stretch);
   if (d.pattern !== undefined) bounds(d.pattern);
   bounds(d.minutes, 0, 1439);

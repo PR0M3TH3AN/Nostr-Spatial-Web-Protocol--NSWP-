@@ -212,17 +212,28 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       diffuseColor.rgb=${grid ? "mix(diffuseColor.rgb,groundColor,smoothstep(0.,.26,vLand.w))" : "groundColor"};
       vec4 painted=vPaint;
       if(forgePainted){
-        float worldWidth=float(textureSize(forgeLayers,0).x)*.25;
-        vec2 landUV=(p.xz+vec2(turf.r-.5,bed.g-.5)*.29)/worldWidth+.5;
         ivec2 atlas=textureSize(forgeLayers,0);
-        vec2 uv=clamp(landUV,vec2(.5/float(atlas.x)),vec2(1.-.5/float(atlas.x)));
-        vec4 mask=texture2D(forgeLayers,vec2(uv.x,uv.y*float(atlas.x)/float(atlas.y)));
+        bool paged=atlas.x!=256;
+        float worldWidth=paged?320.:64.;
+        vec2 landUV=(p.xz+vec2(turf.r-.5,bed.g-.5)*.29)/worldWidth+.5;
+        vec2 cell=clamp(landUV*(worldWidth*4.),vec2(.5),vec2(worldWidth*4.-.5));
+        vec2 pigmentCell=cell+vec2(0.,256.);
+        bool hasPaint=atlas.y>atlas.x;
+        if(paged){
+          ivec2 tile=ivec2(cell)/128;
+          vec4 slots=floor(texelFetch(forgeLayers,ivec2(tile.x+10*tile.y,0),0)*255.+.5);
+          vec2 local=cell-vec2(tile)*128.+vec2(1.,2.);
+          cell=slots.rg*130.+local;
+          pigmentCell=slots.ba*130.+local;
+          hasPaint=slots.b+slots.a>0.;
+        }
+        vec4 mask=texture2D(forgeLayers,cell/vec2(atlas));
         // Beyond the editable patch, fade the last texel instead
         // of stretching an edge stroke or tree litter across distant tiles.
         float extent=1.-smoothstep(worldWidth*.5,worldWidth*.5+.25,max(abs(p.x),abs(p.z)));
         // Filter leaf litter but never interpolate a dry cell's height
         // into water. Only wet areas need the exact elevation lookup.
-        if(mask.a>0.)mask.a=texelFetch(forgeLayers,ivec2(uv*float(atlas.x)),0).a;
+        if(mask.a>0.)mask.a=texelFetch(forgeLayers,ivec2(cell),0).a;
         float needles=smoothstep(.0,1.,mask.b*(1.55+fleck*.72))*smoothstep(.18,.65,vUp)*extent;
         vec3 litter=mix(earth,vec3(.49,.245,.062),.34+.24*turf.g)*(.45+.7*turf.g);
         stackWeight*=1.-needles*.85;
@@ -246,10 +257,10 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
           vec3 shore=mix(bank,silt*(.85+.32*glint),smoothstep(-.18,.48,fringe));
           diffuseColor.rgb=mix(diffuseColor.rgb,shore,smoothstep(-.64,-.17,depth+fleck));
         }
-        if(atlas.y>atlas.x){
+        if(hasPaint){
           // Hardware-filter the four weights together. The second page
           // exists only for overhead paint and never bleeds into water.
-          painted+=texture2D(forgeLayers,vec2(uv.x,.5+.5*uv.y))*(1.-vLayers.y)*extent;
+          painted+=texture2D(forgeLayers,pigmentCell/vec2(atlas))*(1.-vLayers.y)*extent;
         }
       }
       float paintTotal=dot(painted,vec4(1.))+vLayers.x;

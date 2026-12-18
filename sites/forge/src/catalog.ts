@@ -214,7 +214,7 @@ export async function encodeKit(c: Collection) {
   const body = canonical(checked(c));
   // Keep the old envelope for simple kits. The field can carry a full
   // nine-slot library. Co-op messages have their own, smaller wire budget.
-  const limit=c.paint.effects||Object.values(c.paint.finishes??{}).some(f=>f.layers)?24576:3072;
+  const limit=c.atmosphere?.globe||c.paint.effects||Object.values(c.paint.finishes??{}).some(f=>f.layers)?24576:3072;
   if(body.length+69>limit)throw Error("Kit exceeds the sharing budget.");
   return "fg1." + await sha256Hex(body) + "." + body;
 }

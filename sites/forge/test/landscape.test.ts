@@ -190,3 +190,15 @@ it("bounds untrusted landscape edits", () => {
   ])
     expect(() => layout({ ...studio(), ...change })).toThrow();
 });
+
+it("resettles trees and litter like a fresh compile without repainting water or roads",()=>{
+  const state={...studio(),marks:[mark("forest",9000),mark("pond",1500),mark("rock",4200)]};
+  const old=new Landscape(), fresh=new Landscape();
+  const manual=[{kind:"oak" as const,x:6000,z:500}];
+  const before=old.compile(state,manual,()=>true);
+  const allowed=(p:{x:number})=>p.x<2000;
+  const next=old.resettle(state,manual,before,allowed,()=>0);
+  expect(next).toEqual(fresh.compile(state,manual,allowed,()=>0));
+  expect(next.length).toBeLessThan(before.length);
+  expect(old.atlas.every((v,i)=>v===fresh.atlas[i])).toBe(true);
+});

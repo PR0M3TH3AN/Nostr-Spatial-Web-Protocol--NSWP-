@@ -23,6 +23,7 @@ import { deviceInputRows } from "./input-tools.js";
 import { Forge, WELCOME_AT } from "./forge.js";
 import { sculpt } from "./catalog.js";
 import { toolbar } from "./toolbar.js";
+import { mobileWelcome } from "./welcome.js";
 import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
 import { opening } from "./opening.js";
@@ -33,23 +34,28 @@ import { company } from "./company.js";
 
 const level = doorAt(location.pathname);
 // Bundled, read-only rendering trial. Never take expanded bounds from guest data.
-const highlands = location.pathname==="/" && new URLSearchParams(location.search).get("example")==="highlands";
-const visiting=!!level || highlands;
+const stress=location.pathname==="/" && new URLSearchParams(location.search).get("example")==="stress";
+const highlands = stress || location.pathname==="/" && new URLSearchParams(location.search).get("example")==="highlands";
+// The multiplayer fixture runs as play only. No arbitrary recipe or edit URL enables presence.
+const pump = location.pathname === "/" && new URLSearchParams(location.search).get("example") === "pump-dusk";
+const visiting=!!level || highlands || pump;
 // The native modal handles focus, Tab and Escape. Keep window-level shortcuts
 // from switching modes or editing the world underneath it.
 if (!visiting) addEventListener("keydown", e => {
   if (e.target instanceof Element && e.target.closest("#forge-welcome")) e.stopImmediatePropagation();
 }, true);
+const phoneNotice = visiting ? undefined : mobileWelcome();
 let forge: Forge | null = null;
 void startWorld({
-  site: highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
+  site: pump ? "forge-pump-dusk" : highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
   quiet: !level,
-  title: highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
+  roomPresence: !!level || pump,
+  title: pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
   items: level?.items ?? "allowed",
   localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
-  purpose: highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
+  purpose: pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. In VR, open View for local performance results." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
     level?.summary ??
     "Choose Add ground, Dig or Erode. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
   palette: { ground: 0x222222, accent: 0xdadada, text: "#f5f5f5" },
@@ -193,11 +199,18 @@ void startWorld({
     const entry = arrival.read().context?.entry;
     const slug = entry?.startsWith("edit-") ? entry.slice(5) : new URLSearchParams(location.search).get("edit");
     const editing = !visiting && slug ? doorAt("/" + slug) : undefined;
+    let pulse:import("./stress-pulse.js").StressPulse|undefined;
+    let monitoring=false;
     const source = level ?? editing;
-    const load = highlands
-      ? import("./highlands.js").then(m=>({recipe:m.highlands(),from:"recipe" as const,refused:undefined}))
+    const load:Promise<import("./opening.js").Opening & {stream?:import("./blossom-tiles.js").BlossomTiles}> = highlands
+      ? stress ? import("./stress.js").then(m=>({recipe:m.stressWorld(),from:"recipe" as const,refused:undefined}))
+      : import("./highlands.js").then(m=>({recipe:m.highlands(),from:"recipe" as const,refused:undefined}))
+      : pump ? opening(new URL("/?recipe=/pump-dusk.json", location.origin)).then(o => {
+        if(o.refused) throw Error(o.refused);
+        return o;
+      })
       : source
-      ? readLevel(source).then(({ recipe }) => ({ recipe, from: "recipe" as const, refused: undefined }))
+      ? readLevel(source,visiting).then(({ recipe,stream }) => ({ recipe,stream, from: "recipe" as const, refused: undefined }))
       : opening(new URL(location.href));
     let loading = true;
     let tabletop = false;
@@ -205,6 +218,7 @@ void startWorld({
       .then(async (o) => {
         forge = new Forge(kit, o.recipe, hands);
         forge.published = visiting;
+        forge.stream=o.stream;
         kit.controls.add(...deviceInputRows(forge,visiting,()=>kit.controls.add()));
         const trees = forge.blockout.planting;
         const preference = "forge.lowPolyTrees";
@@ -232,8 +246,24 @@ void startWorld({
           tabletop = false;
           return;
         }
-        if (highlands) {
-          forge.populateGroves((await import("./highlands.js")).highlandGroves());
+        if (highlands || pump) {
+          if(stress){
+            guests=company(kit,forge,{npc:true,companion:false,slug:"bellwater",name:"Bellwater",
+              root:forge.root!,summary:"West to the cascades. Follow the lanterns east to the village and the trail southeast to the cave."});
+            const monitor=kit.monitor;
+            if(monitor){
+              pulse=new (await import("./stress-pulse.js")).StressPulse(performance.now());
+              const previous=monitor.options.sample;
+              monitor.options.sample=(ms,fps,hz)=>{
+                previous?.(ms,fps,hz);
+                pulse!.sample(ms,fps,hz,monitor.reading);
+              };
+              kit.controls.add({id:"forge-pulse",section:"view",icon:"vr",label:()=>pulse!.label(),
+                act:()=>{kit.controls.say(pulse!.label()+" · Results stay on this device.");}});
+              kit.controls.add({id:"forge-pulse-reset",section:"view",icon:"rewind",label:"Restart BitPulse sample",
+                act:()=>{pulse!.reset();if(!monitor.active)monitor.toggle();kit.controls.add();}});
+            }
+          }else if (highlands) forge.populateGroves((await import("./highlands.js")).highlandGroves());
           kit.controls.setPlaying(true);
           kit.controls.add({id:"back-to-forge",section:"travel",icon:"raise",label:"Back to Forge",act:()=>location.assign("/")});
         } else if (level) {
@@ -262,12 +292,15 @@ void startWorld({
           forge.team = new Coop(kit, forge);
           const linkedWorld = myWorlds(kit, forge, editing, o.from === "new");
           kit.controls.setPlaying(true);
-          refreshTools = toolbar(kit, forge);
+          refreshTools = toolbar(kit, forge, phoneNotice);
           if (linkedWorld) await linkedWorld;
           // A runner can take its owner straight to the trust prompt on desktop.
           // This never starts a login, sends feedback, or grants trust from a URL.
           const proposal = new URLSearchParams(location.hash.slice(1));
-          if (proposal.has("forge-account") && proposal.has("forge-inbox") && !forge.inXR) {
+          if (proposal.has("forge-invite") && !forge.inXR) {
+            kit.controls.run("fg-tab-team");
+            forge.openInspector?.();
+          } else if (proposal.has("forge-account") && proposal.has("forge-inbox") && !forge.inXR) {
             kit.controls.run("fg-tab-comments");
             kit.controls.run("fg-comment-reviews");
             forge.openInspector?.();
@@ -300,7 +333,9 @@ void startWorld({
         wind: () => forge ? { ...forge.blockout.wind.target, force:forge.blockout.wind.sample(0,0),
           visual:forge.blockout.wind.vector.value.z, clock:forge.blockout.wind.clock.value } : null,
         visibility: () => forge?.visibility.stats,
+        stress:()=>pulse?{...pulse.report(),pages:forge?.blockout.plan?.pages,rooms:forge?.blockout.distantRooms}:null,
         adaptive: () => forge?.adaptiveReading(),
+        sky: () => forge?.blockout.atmosphere.reading(),
         performance: () => {
           const sample = kit.monitor?.reading;
           return sample ? { ...sample, ...sample.detail } : null;
@@ -325,7 +360,7 @@ void startWorld({
         if (xr) forge.view.atDoor(frame.origin, frame.forward, kit.head.y);
         return true;
       },
-      jumpEnabled: () => !!forge?.playing && !forge.usingPrimary,
+      jumpEnabled: () => !!forge?.playing && !forge.usingPrimary && !forge.customMotion,
       xrEditor: () => visiting || !forge || forge.playing ? undefined :
         forge.view.active ? "overview" : forge.editing ? "tool" : "idle",
       editingCanvas:()=>!visiting&&!!forge&&(forge.view.active||forge.transitioning),
@@ -335,6 +370,10 @@ void startWorld({
       },
       update(_t, dt) {
         if (!forge) return;
+        if(pulse && forge.inXR!==monitoring){
+          monitoring=forge.inXR;
+          if(monitoring){pulse.reset();if(!kit.monitor?.active)kit.monitor?.toggle();}
+        }
         if (forge.pen.enabled) forge.pen.update();
         forge.bench?.frame();
         refreshTools?.();
@@ -345,7 +384,7 @@ void startWorld({
         forge.updateEffects(dt);
         forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky);
         const b=forge.blockout;
-        if (!level && forge.view.active && b.state.surface === "gray" && b.state.sky === 0x637184) {
+        if (!level && forge.view.active && !b.state.atmosphere && b.state.surface === "gray" && b.state.sky === 0x637184) {
           const sky = kit.scene.background;
           if (sky instanceof THREE.Color && sky !== backdrop) {
             originalSky = sky;
@@ -357,9 +396,10 @@ void startWorld({
         }
         const climate=b.state.climate;
         const active=climate&&(!climate.channel||forge.displays.signals.active(climate.channel));
-        b.weather.update(kit,dt,active?climate:undefined,b,forge.view.active||b.water.submerged,forge.groundOffset);
-        b.atmosphere.update(dt,kit.controls.theme.motion,forge.view.active,b.water.submerged,b.weather.fog,b.weather.tint);
         b.wind.update(kit,dt,b.planting,forge.view.active,b.water.submerged,b.state.sounds);
+        b.weather.update(kit,dt,active?climate:undefined,b,forge.view.active||b.water.submerged,forge.groundOffset);
+        b.atmosphere.update(dt,kit.controls.theme.motion,forge.view.active,b.water.submerged,
+          b.weather.fog,b.weather.tint,!!active,b.wind.vector.value);
         // The room can be ready while the arrival doors still cover the view.
         // Start the expedition, its wrist HUD and Mira together once inside.
         if (!level || !kit.crossingActive?.()) updateHud?.(dt);

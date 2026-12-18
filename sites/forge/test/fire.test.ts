@@ -495,3 +495,62 @@ it("shares brass lighting for stationary controls and shades animated controls i
   }
   expect(fx.root.children.some(m => m instanceof T.Light)).toBe(false);
 });
+
+it("fades point lighting and cached shadows before their cutoffs, keeping the tabletop lit", () => {
+  const { b, group } = build();
+  const fx = new Workshop(group, b, new Stickers(group), { context: { state: "suspended" } } as unknown as WorldKit["audio"]);
+  const lamp = { ...site("Lamp"), x:0, y:6000, z:0, h:6000, channel:0 };
+  b.apply(layout({ ...studio(), lights:[{ x:0, y:6000, z:0, power:20, range:6000, color:0xffaa88 }], effects:sites([lamp]) }));
+  fx.apply(true);
+  const spot = fx.root.children.find(o => o instanceof T.SpotLight)!;
+  const point = group.children.find(o => o instanceof T.PointLight)!;
+  const at = (distance: number, table = false) => {
+    const eye = new T.Vector3(distance,6,0);
+    b.viewer(eye,table);
+    fx.tick(1/72,null,eye,table,false,all);
+  };
+  at(8);
+  expect(spot.shadow.intensity).toBe(1);
+  expect(point.intensity).toBe(20);
+  const full = spot.intensity;
+  at(11.5);
+  expect(spot.shadow.intensity).toBeCloseTo(.5);
+  at(14.5);
+  expect(spot.shadow.intensity).toBe(0);
+  expect(spot.castShadow).toBe(true);
+  at(26);
+  expect(spot.castShadow).toBe(false);
+  expect(spot.intensity).toBeCloseTo(full * .5);
+  expect(point.intensity).toBe(10);
+  at(33);
+  expect(spot.intensity + point.intensity).toBe(0);
+  at(100,true);
+  expect(point.intensity).toBe(20);
+  expect(spot.intensity).toBe(full);
+});
+
+it("dims the shared fire light in place before handing it to a different fire", () => {
+  const { b, group } = build();
+  group.position.y = -4;
+  const stickers = new Stickers(group);
+  stickers.deposit = () => {};
+  const fx = new Workshop(group,b,stickers,{ context:{ state:"suspended" } } as unknown as WorldKit["audio"]);
+  b.apply(layout({ ...studio(), effects:sites([0, 10000].map(x => ({ ...paint, x, path:[] }))) }));
+  fx.apply(true);
+  const glow = fx.root.children.find(o => o instanceof T.PointLight)!;
+  const tick = (x: number) => fx.tick(1/72,null,new T.Vector3(x,5.65,0),false,true,all);
+  for (let i=0; i<24; i++) tick(0);
+  expect(glow.intensity).toBeGreaterThan(0);
+  for (let i=0; i<36; i++) {
+    const prev = glow.intensity;
+    tick(10);
+    if (glow.position.x > 5) {
+      expect(prev).toBe(0);
+      expect(glow.intensity).toBeLessThan(1);
+      expect(glow.position.x).toBeCloseTo(10);
+      return;
+    }
+    expect(glow.position.x).toBeCloseTo(0);
+  }
+  throw Error("The shared light never reached the second flame.");
+});

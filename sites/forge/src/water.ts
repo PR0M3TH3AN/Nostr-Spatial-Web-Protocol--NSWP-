@@ -6,14 +6,14 @@ import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { waves, type Waves } from "./environment.js";
 import { waters, type Paint, type WaterStyle } from "./catalog.js";
-import { Landscape, N, DRY } from "./landscape.js";
+import { Landscape, type ChannelPage, DRY } from "./landscape.js";
 import { shoreLift, waterCorner } from "./voxel/basins.js";
 import type { Wind } from "./wind.js";
 import { weatherTile } from "./weathering.js";
 
 // Spread white water down the pool from the foot of a drop. This mask
 // lives only during mesh construction. No per-frame water simulation.
-function landings(plan: Landscape) {
+function landings(plan: ChannelPage) {
   const N=plan.side;
   if (!plan.reach) return;
   const {grade,flow,levels,bank}=plan;
@@ -41,15 +41,15 @@ function landings(plan: Landscape) {
 // One mesh, no scene refraction, depth copy, screen-space pass or simulation.
 // Coalesce horizontal runs. Tall steps along a channel make a foamy spill.
 export function waterGeometry(plan: Landscape, swell = false) {
-  const N=plan.side, half=plan.half/1000;
+  const half=plan.half/1000;
   const positions: number[] = [],
     currents: number[] = [],
     indices: number[] = [],
     designs: number[] = [], channels: number[] = [], edges:number[]=[], sides:number[]=[], impacts:number[]=[];
   // A continuous ocean can share lattice nodes in both directions. Avoid
   // building 65,536 independent vertices just to animate a level sea.
-  const sea = plan.levels[0]!;
-  if (swell && sea !== DRY && plan.levels.every((y) => y === sea) && !plan.flow.some((v) => v)) {
+  const sea = plan.channels.get(0)?.levels[0]??DRY;
+  if (swell && sea !== DRY && plan.channels.size===(plan.side/(plan.channels.get(0)?.width??1))**2 && [...plan.channels.values()].every(p=>p.levels.every(y=>y===sea)&&!p.flow.some(Boolean))) {
     const grid = new T.PlaneGeometry(half*2, half*2, 64, 64).rotateX(-Math.PI / 2).translate(0, sea / 1000, 0);
     const vertices = grid.attributes.position!.count;
     grid.deleteAttribute("normal");
@@ -64,6 +64,10 @@ export function waterGeometry(plan: Landscape, swell = false) {
     grid.boundingSphere!.radius += 0.61;
     return grid;
   }
+  for(const page of plan.channels.values())append(page,plan.side);
+  function append(plan:ChannelPage,world:number){
+  const N=plan.side, leftEdge=plan.minX/1000,topEdge=plan.minZ/1000;
+  const begin=plan.halo,limit=plan.width+begin;
   const foam = landings(plan);
   const h = plan.levels,
     v = plan.flow,
@@ -78,8 +82,8 @@ export function waterGeometry(plan: Landscape, swell = false) {
     const k = positions.length / 3 - 4;
     // Resolve the profile at the shared corner, including waterfall lips.
     for (let n = k; n < k + 4; n++) {
-      const x = (positions[3 * n]! + half) * 4,
-        z = (positions[3 * n + 2]! + half) * 4;
+      const x = (positions[3 * n]! - leftEdge) * 4,
+        z = (positions[3 * n + 2]! - topEdge) * 4;
       let pace=0, style=0, dry=false, rim=0, low=Infinity, high=-Infinity;
       let channel = 1, impact=0, slope=0, steep=0, samples=0, vx=0,vz=0, side=0, count=0;
       for (let j = Math.max(z - 1, 0); j <= Math.min(N - 1, z); j++)
@@ -133,8 +137,8 @@ export function waterGeometry(plan: Landscape, swell = false) {
     return transition(i) || transition(i-N) || transition(i+N)
       || (i>=N && h[i-N]!==h[i]) || (i+N<N*N && h[i+N]!==h[i]);
   }
-  for (let j = 0; j < N; j++)
-    for (let i = 0; i < N;) {
+  for (let j = begin; j < limit; j++)
+    for (let i = begin; i < limit;) {
       const a = i + j * N;
       if (h[a] === DRY) {
         i++;
@@ -144,15 +148,15 @@ export function waterGeometry(plan: Landscape, swell = false) {
       // A pond's two outer vertices both carry the bank fade. Do not
       // interpolate that fade over its entire interior on a long strip.
       if (!varied(a) && (!i || (h[a-1]===h[a] && !varied(a-1)))) {
-        while (end < N && (!swell || end % (N===256?4:20) !== 0) && h[j * N + end] === h[a] && !moving(j * N + end)) {
+        while (end < limit && (!swell || (end-begin+plan.x) % (world===256?4:20) !== 0) && h[j * N + end] === h[a] && !moving(j * N + end)) {
           const next = j * N + end;
           if (varied(next) || (end+1<N && (h[next+1]!==h[a] || varied(next+1)))) break;
           end++;
         }
       }
-      const left = i * 0.25 - half,
-        right = end * 0.25 - half,
-        top = j * 0.25 - half,
+      const left = i * 0.25 + leftEdge,
+        right = end * 0.25 + leftEdge,
+        top = j * 0.25 + topEdge,
         bottom = top + 0.25;
       positions.push(
         left,
@@ -171,6 +175,7 @@ export function waterGeometry(plan: Landscape, swell = false) {
       emit();
       i = end;
     }
+  }
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
   g.setAttribute("current", new T.Float32BufferAttribute(currents, 4));
@@ -199,6 +204,7 @@ export class Water {
   private foam = new T.Vector2();
   private surface = new T.Vector4();
   readonly sky = new T.Color();
+  readonly ambient = new T.Color(1,1,1);
   readonly sunlight = new T.Vector4(0, 1, 0, -1);
   private time = { value: 0 };
   private tint = new T.Color();
@@ -209,6 +215,7 @@ export class Water {
 
   private release?: () => void;
   private plan?: Landscape;
+  get visible(){return this.mesh.visible;}
   waterLevel(x:number,z:number){return this.plan?.level(x,z)??-Infinity;}
   private style?: WaterStyle;
   private mesh = new T.Mesh(
@@ -226,7 +233,8 @@ export class Water {
         surface: { value: this.surface },
         optics:{value:this.optics},shoreMap:{value:null},waterSpan:{value:64},
         zenith:{value:new T.Color()},skyLight:{value:new T.Vector3()},coverage:{value:0},formation:{value:new T.Vector2(0,1)},drift:{value:new T.Vector2()},
-        skyTint: { value: this.sky },
+        skyTint: { value: this.sky }, cloudTint: { value: new T.Color() },
+        ambientTint: { value: this.ambient },
         sunlight: { value: this.sunlight },
         submerged: { value: false },
         clockS: this.time,
@@ -280,7 +288,7 @@ export class Water {
       uniform float waterSpan;
       uniform vec3 optics,zenith,skyLight;
       uniform float coverage;
-      uniform vec3 waterColor, depthColor,skyTint;
+      uniform vec3 waterColor, depthColor,skyTint,cloudTint,ambientTint;
       uniform vec4 basin,stream,surface,sunlight;
       uniform vec2 froth;
       void main(){
@@ -335,7 +343,7 @@ export class Water {
         float path=depth/max(.28,abs(v.y));
         float absorb=1.-exp(-path*mix(3.8,.105,sqrt(optics.x)));
         vec3 sky=skyTint;
-        float spec=0., daylight=1.;
+        float spec=0.;
         if(sunlight.w>=0.){
           float h=max(0.,r.y);
           sky=mix(skyTint,zenith,sqrt(h));
@@ -344,15 +352,14 @@ export class Water {
             q.x=q.x*formation.y+formation.x;
             float cloud=texture2D(grain,q-drift).r;
             float edge=.79-.6*coverage;
-            sky=mix(sky,mix(vec3(.03,.04,.08),vec3(.94,.97,1.),skyLight.x),
+            sky=mix(sky,cloudTint,
               smoothstep(edge-.1,edge+.19,cloud)*smoothstep(.01,.2,h)*.72);
           }
           float sun=max(0.,dot(r,sunlight.xyz));
           spec=pow(sun,mix(220.,12.,surface.y))*surface.z*sunlight.w;
-          daylight=clamp((sunlight.y+.17)*3.,0.,1.);
         }
         float mirror=submerged?0.:(1.-cascade)*min(1.,surface.w*(.27+1.86*rim)*(1.-.42*surface.y));
-        vec3 light=mix(vec3(.06,.09,.18),mix(skyTint,vec3(1.),.76),daylight);
+        vec3 light=ambientTint;
         vec3 c=mix(waterColor,depthColor,absorb)*light*(.83+.22*a.r+.12*b.g);
         c=mix(c,sky,mirror)+skyTint*spec;
         float crest=smoothstep(.72,.94,1.-abs(a.r+b.g-1.)*4.);
@@ -398,7 +405,7 @@ export class Water {
         }
         foam=clamp(foam,0.,1.);
         c=mix(c,vec3(.91,.99,1.)*light,foam);
-        if(submerged)c=mix(c,depthColor,1.-exp(-.11*length(eye)));
+        if(submerged)c=mix(c,depthColor*light,1.-exp(-.11*length(eye)));
         // Blend over the actual opaque scene once, in each eye.
         float alpha=1.-(1.-absorb)*(1.-mirror)*(1.-foam)*(1.-min(.9,spec))*(.65+.3*optics.x);
         float fringe=bank+(a.r-.5)*.11*(1.-bank);
@@ -416,8 +423,8 @@ export class Water {
   constructor(group: T.Group, wind: Wind) {
     this.coast=new Coast(group);
     this.crags=new Crags(group);
-    this.ribbons=new Ribbons(group,this.time,this.sunlight,this.current,this.tint);
-    this.spray=new Spray(group,this.time,this.sunlight,this.current);
+    this.ribbons=new Ribbons(group,this.time,this.sunlight,this.current,this.tint,this.ambient);
+    this.spray=new Spray(group,this.time,this.sunlight,this.current,this.ambient);
     this.mesh.material.uniforms.shoreMap.value=this.coast.texture;
     this.configure({});
     this.mesh.material.uniforms.forgeDrift = wind.drift;
@@ -516,12 +523,13 @@ export class Water {
         kit.scene.fog = this.haze;
       } else {
         kit.scene.fog = this.prior ?? null;
-        kit.scene.background = new T.Color(sky);
+        kit.scene.background = this.sunlight.w < 0 ? new T.Color(sky) : this.sky;
       }
       this.sound(kit, wet);
       kit.note("forge-submerged", wet);
     }
     if (wet) {
+      this.haze.color.copy(this.deep).multiply(this.ambient);
       kit.scene.background = this.haze.color;
       this.haze.density = (this.style === "Marsh" ? 0.19 : 0.105) + Math.min(0.15, Math.max(0, depth) * 0.023);
     }

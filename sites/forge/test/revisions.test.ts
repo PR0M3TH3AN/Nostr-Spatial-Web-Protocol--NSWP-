@@ -247,3 +247,29 @@ it("keeps the same geometry and baked relief for surface-only paint, including a
   expect(chunks()).toEqual(before);
   expect(f.blockout.plan).toBeUndefined();
 });
+
+it("removes terrain and its collision without discarding edits, then restores them on undo", async () => {
+  const { f, chunks } = await fixture();
+  const edits = f.recipe().edits, count = chunks().length;
+  expect(count).toBeGreaterThan(0);
+  await f.change({ ...f.blockout.state, motion: { gravity:0, buoyancy:100, swim:false, ground:false } });
+  expect(chunks()).toHaveLength(0);
+  expect(f.groundBelow(f.recipe(),0,0,10)).toBeNull();
+  expect(f.checkEntrance().ok).toBe(true);
+  expect(f.recipe().edits).toEqual(edits);
+  const undo = f.undo();
+  flush();
+  await undo;
+  expect(chunks()).toHaveLength(count);
+  expect(f.groundBelow(f.recipe(),0,0,10)).toBeGreaterThan(3);
+});
+
+it("uses station floors for walking, with no inherited terrain under the deck", async () => {
+  const { f } = await fixture();
+  await f.change({ ...f.blockout.state, motion: { gravity:16, buoyancy:100, swim:false, ground:false },
+    blocks:[{ type:"floor", finish:"gray", x:-4500, z:-500, w:9000, d:9000, h:200, y:1000, thickness:100 }] });
+  expect(f.checkEntrance().ok).toBe(true);
+  expect(f.groundBelow(f.recipe(),0,4,10)).toBeCloseTo(1.2);
+  expect(f.groundBelow(f.recipe(),10,4,10)).toBeNull();
+  expect(f.canStand(10,4)).toBe(false);
+});

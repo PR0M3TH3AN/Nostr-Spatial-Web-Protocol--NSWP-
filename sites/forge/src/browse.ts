@@ -242,7 +242,7 @@ export function browser(kit: WorldKit, busy: () => boolean, edit: (row: Listing,
   });
   add({
     id: "fg-travel",
-    label: () => (selection?.door ? "Travel here" : "Playtest a copy"),
+    label: () => (selection?.door ? "Travel here" : selection?.tiles ? "Stream playtest" : "Playtest a copy"),
     icon: "play",
     hidden: () => !selection,
     act() {

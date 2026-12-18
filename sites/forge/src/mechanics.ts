@@ -497,7 +497,6 @@ export class PhysicsRoom {
 }
 
 export class Mechanics {
-  share = false;
   private epoch = 0;
   private room?: PhysicsRoom;
   private key: string | null = null;
@@ -581,6 +580,6 @@ export class Mechanics {
               );
           });
     }
-    this.room?.tick(dt, eye, active, published || this.share);
+    this.room?.tick(dt, eye, active, published);
   }
 }

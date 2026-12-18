@@ -8,7 +8,20 @@ Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [F
 
 ## Large worlds on Quest 3S
 
-**17 December 2026.** The 320 m editor option and editable Bellwater Pass use local worker streaming with one verified recipe. The player or brush controls detail. New terrain patches replace old patches as a complete batch. The 64 m default remains until measured on Quest 3S. Keep network paging, memory pressure and sustained headset timing open on the [storage checklist](../../sites/forge/storage.md#roadmap-for-tiled-worlds).
+**17 December 2026.** The 320 m editor option and editable Bellwater Pass use local worker streaming with one verified recipe. The player or brush controls detail. New terrain patches replace old patches as a complete batch. The 64 m default remains until measured on Quest 3S. Keep vegetation paging, memory pressure and sustained headset timing open on the [storage checklist](../../sites/forge/storage.md#roadmap-for-tiled-worlds).
+
+### Large scene performance checklist
+
+- [x] Keep nearby sculpted terrain at full resolution. Use coarser distant patches when the surface permits it. Preserve small cuts and connected tunnels that need full detail. In the 100-edit synthetic benchmark, terrain dropped from 4,083,030 to 471,182 triangles. Reproduce with `sh scripts/heavy.sh node --import tsx sites/forge/bench-scaling.mjs`.
+- [x] Allocate water and surface pages where used. Include neighboring water samples when resolving flow. Pack paint, vegetation and water masks with borders for filtering across pages.
+- [x] Cull groups of trees, reduce distant rocks and building trim, and keep collision independent. Thin distant fire while increasing the size of surviving particles. Fade light intensity with distance.
+- [x] Bundle a read-only 320 m Bellwater stress scene. Run `npm run trial -- trials/forge.mjs --stress --soak --vulkan` after building Forge. Optionally point `BITPULSE_ADAPTER` at BitPulse’s local `dist/packages/adapters/outcomes.js` to compare the summary with the official adapter using an in-memory sink.
+- [ ] On Quest 3S, repeat the village, falls, forest and fast-travel route. Record sustained frame timing at 72 Hz, draw calls, triangles, memory pressure and any visible detail changes. Simulated stereo validates behavior only.
+- [ ] Page collision and remaining dense working data including road masks. Check sustained editing with dense caves before increasing the default world size.
+
+**Public terrain streaming.** [Version 2](../../sites/forge/storage.md#streaming-public-terrain) loads spatial files for play and verifies the full revision before editing. Test with `npm run trial -- trials/forge-release.mjs --tiles` using a disposable signer and intercepted file requests. Measure peak memory, plant reattachment, large edits spanning many cells and frame times on Quest before increasing file budgets.
+
+**Sky & Lighting.** The desktop and wrist use a common time, sun path, brightness, cloud, weather, fog and wind panel. The sky follows table rotation. Water reflections, ambient light, fog and the sun respond to the same conditions and Director switches. Flat sky remains available. Use `npm run trial -- trials/forge.mjs --sky --vulkan` for orbit, day and night, undo and stereo snowfall above Split Falls.
 
 Priority for the next eight phases, 17 December 2026. Keep the earlier delivery history below. Start with one continuous authoring space. A rendering chunk is a unit of computation. A storage file is a unit of retrieval. Their boundaries and sizes can differ. Creators draw across both without managing either.
 

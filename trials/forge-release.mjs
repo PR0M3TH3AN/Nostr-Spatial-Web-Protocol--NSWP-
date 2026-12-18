@@ -139,6 +139,12 @@ async function open(query, writer, mobile = !writer) {
         body: blobs.get(u.pathname),
       });
     }
+    if(u.origin===origin && u.pathname==="/tile-trial.json"){
+      const edits=[[-34000,2000],[129000,131000],[31500,37000],[-120000,-124000],[35000,24000]]
+        .map(([x,u],i)=>({id:i+1,op:"add",radiusMm:1200,pointsMm:[[x,4000,0],[u,4000,0]]}));
+      return fulfill(route,{contentType:"application/json",body:JSON.stringify({
+        seed:572,edits,boundsMm:[-160000,-8000,-160000,160000,24000,160000],terrain:{heightMm:0}})});
+    }
     if (u.origin !== origin) return route.abort();
     const file = join(dist, u.pathname === "/" || u.pathname === "/woodland-dive" ? "/index.html" : u.pathname);
     if (!file.startsWith(dist + "/") || !existsSync(file)) return route.abort();
@@ -292,6 +298,57 @@ async function checkpoint() {
   await second.ctx.close();
   console.log("Restored the marked trail and two remaining filters in a fresh mobile profile. No replay.");
 }
+async function tileTrial(){
+  const has=id=>s=>s.items.some(i=>i.id===id);
+  const writer=await open("recipe=/tile-trial.json",true);
+  await writer.page.waitForFunction(()=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id==="fg-share")));
+  const root=await writer.page.evaluate(()=>window.__nswpTest.state.forge.root);
+  assert.equal(await writer.page.evaluate(()=>window.__forge.recipe().edits.length),5);
+  await writer.run("fg-share",null,has("fg-use-files"));
+  await writer.run("fg-use-files",null,has("fg-upload"));
+  for(let i=1;i<=6;i++){
+    await writer.run("fg-upload",null,i===6?has("fg-publish"):s=>s.items.some(row=>
+      row.id==="fg-upload"&&row.label.includes((i+1)+"/6")));
+  }
+  assert.equal(blobs.size,6);
+  await writer.run("fg-publish",null,has("fg-post"));
+  await writer.ctx.close();
+  const before=reads;
+  const guest=await open("",false,false);
+  await guest.page.waitForFunction(()=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id==="fg-browse-community")));
+  await guest.run("fg-browse-community",null,s=>s.items.some(i=>i.id==="fg-result-0"&&i.label.includes("Blossom")));
+  await guest.run("fg-result-0",null,has("fg-travel"));
+  assert.equal(reads,before);
+  await guest.run("fg-travel",null,s=>s.note?.includes("Streaming "));
+  await guest.page.waitForFunction(()=>window.__nswpTest.state.forge.exploring);
+  const stats=await guest.page.evaluate(()=>window.__forge.adaptive().stream);
+  assert.equal(stats.total,5);
+  assert.equal(stats.resident,3);
+  assert.equal(reads,before+4);
+  assert.equal(await guest.page.evaluate(()=>window.__nswpTest.state.forge.saved),false);
+  assert.equal(await guest.page.evaluate(()=>window.__forge.canStand(130,0)),false);
+  // Move inside the prefetch radius while staying on the verified plane.
+  // The new edit should enter the renderer before the editor is requested.
+  await guest.page.evaluate(()=>window.__nswpTest.teleport(84,0));
+  await guest.page.waitForFunction(()=>{
+    const a=window.__forge.adaptive();
+    return !a.busy && a.focus.x>=80 && a.stream?.resident===4 && window.__forge.recipe().edits.some(e=>e.id===2);
+  },null,{timeout:30000});
+  assert.equal(reads,before+5);
+  assert.equal(await guest.page.evaluate(()=>window.__nswpTest.state.forge.root),root);
+  await guest.run("fg-explore",null,s=>s.note?.includes("Opened a new local copy"));
+  await guest.page.waitForFunction(()=>window.__nswpTest.state.forge.ready&&!window.__nswpTest.state.forge.exploring);
+  assert.equal(await guest.page.evaluate(()=>window.__nswpTest.state.forge.root),root);
+  assert.equal(reads,before+6);
+  assert.equal(await guest.page.evaluate(()=>window.__forge.recipe().edits.length),5);
+  await guest.page.evaluate(()=>window.__nswpTest.controls.run("forge-undo"));
+  await guest.page.waitForFunction(()=>window.__nswpTest.state.forge.strokes===4);
+  await guest.page.evaluate(()=>window.__nswpTest.controls.run("forge-redo"));
+  await guest.page.waitForFunction(r=>window.__nswpTest.state.forge.root===r,root);
+  assert.equal(reads,before+6);
+  console.log("Blossom playtest, Edit, cross-border undo and redo",stats,root);
+  await guest.ctx.close();
+}
 async function release(){
   const writer = await open("example=woodland-dive", true);
   assert.equal(await writer.page.evaluate(() => window.__forge.recipe().studio.dive), 1);
@@ -315,6 +372,7 @@ async function release(){
   assert.ok(await writer.page.evaluate(line=>window.__nswpTest.controls.run("fg-hud-talk-text",line),offer));
   await writer.page.waitForFunction(line=>window.__forge.recipe().studio.ranger.actor.dialogue?.[0].variants.ready===line && window.__nswpTest.state.forge.ready,offer);
   // Rotate the main entrance to exercise the spatial part of the saved game.
+  await writer.page.locator("#forge-welcome button").click({timeout:5000});
   const tools = writer.page.getByLabel("Forge workspace");
   await tools.locator('[data-tool="Entities"]').click();
   await writer.page.getByLabel("Forge inspector").locator('[data-id="fg-spawn-left"]').click({timeout:5000});
@@ -380,7 +438,8 @@ async function release(){
   });
 }
 try {
-  if(process.argv.includes("--goals")) await goals();
+  if(process.argv.includes("--tiles"))await tileTrial();
+  else if(process.argv.includes("--goals")) await goals();
   else if(process.argv.includes("--checkpoint")) await checkpoint();
   else await release();
   assert.deepEqual(errors, []);

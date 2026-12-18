@@ -5,7 +5,29 @@ import type { Mark } from "./voxel/studio.js";
 
 type Bed = (x:number,z:number,ceiling:number)=>number;
 type Stone = {mark:number;id:number;x:number;z:number;scale:number};
-type Piece = {stone:Stone;box:T.Box3;start:number;end:number};
+type Cluster = {box:T.Box3; far:boolean};
+type Piece = {stone:Stone;box:T.Box3;start:number;end:number;cluster:Cluster;coarse:Uint16Array};
+
+// Use the same positions, wetness and normals at both distances. Sample the
+// shoulder as well as the crown so the facets don't turn into pointed cones.
+function distantIndices(base:number,count:number,rings:number){
+  const levels=rings===8?[0,1,3,6,7]:rings===6?[0,1,3,5]:[0,1,3];
+  const sides=rings===8?8:rings===6?6:5;
+  const column=(j:number)=>base+Math.round((j%sides)*count/sides)*rings;
+  const ids:number[]=[];
+  for(let j=0;j<sides;j++) {
+    const here=column(j),next=column(j+1);
+    for(let k=1;k<levels.length;k++){
+      const a=levels[k-1],b=levels[k];
+      ids.push(here+a,here+b,next+b,next+b,next+a,here+a);
+    }
+    if(j>0 && j<sides-1){
+      const top=rings-1;
+      ids.push(base,here,next,base+top,next+top,here+top);
+    }
+  }
+  return new Uint16Array(ids);
+}
 // Keep the original batch budget. Spend it mostly on large silhouettes.
 const triangleLimit=9792;
 const palette=[0x787269,0x6d7176,0x666256,0x706c6a,0x50565b,0x666c69];
@@ -58,6 +80,7 @@ class Batch {
   wet:number[]=[];
   indices:number[]=[];
   pieces:Piece[]=[];
+  clusters=new Map<number,Cluster>();
   add(stone:Stone,height:number,level:number,radius:number,rise:number,yaw:number,random:()=>number){
     const base=this.xyz.length/3,start=this.indices.length;
     const box=new T.Box3(),point=new T.Vector3();
@@ -112,7 +135,11 @@ class Batch {
         }
       }
     }
-    this.pieces.push({stone,box,start,end:this.indices.length});
+    const key=Math.floor(stone.x/16000)*32+Math.floor(stone.z/16000);
+    let cluster=this.clusters.get(key);
+    if(!cluster)this.clusters.set(key,cluster={box:new T.Box3(),far:false});
+    cluster.box.union(box);
+    this.pieces.push({stone,box,start,end:this.indices.length,cluster,coarse:distantIndices(base,count,rings)});
   }
 }
 
@@ -206,6 +233,8 @@ function grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,pa
 export class Crags {
   private mesh?:T.Mesh<T.BufferGeometry,T.MeshPhongMaterial>;
   private pieces:Piece[]=[];
+  private clusters:Cluster[]=[];
+  private full=new Uint16Array(0);
   private last?:Piece;
   private contact=new T.Vector3();
   private vertical=new T.Ray(new T.Vector3(),new T.Vector3(0,-1,0));
@@ -220,6 +249,9 @@ export class Crags {
     for(const pass of ["edits","banks","toe"] as const)
       for(let i=0;i<marks.length && !batch.full;i++)grow(batch,marks[i],i,plan,bed,pass);
     this.pieces=batch.pieces;
+    this.clusters=[...batch.clusters.values()];
+    // Full resolution remains authoritative for picking and splash contacts.
+    this.full=new Uint16Array(batch.indices);
     if(!this.pieces.length){
       if(this.mesh)this.mesh.visible=false;
       return;
@@ -233,13 +265,41 @@ export class Crags {
     g.setAttribute("position",new T.Float32BufferAttribute(batch.xyz,3));
     g.setAttribute("color",new T.Float32BufferAttribute(batch.color,3));
     g.setAttribute("dampness",new T.Float32BufferAttribute(batch.wet,1));
-    g.setIndex(batch.indices);
+    g.setIndex(new T.BufferAttribute(this.full.slice(),1).setUsage(T.DynamicDrawUsage));
+    g.setDrawRange(0,this.full.length);
     g.computeVertexNormals();
     g.computeBoundingSphere();
   }
+  // One opaque draw, even for mixed distances. Only repack the index buffer
+  // when a cluster passes through its 5 m hysteresis band.
+  viewer(eye:T.Vector3){
+    if(!this.mesh?.visible)return;
+    let changed=false;
+    for(let i=0;i<this.clusters.length;i++){
+      const cluster=this.clusters[i];
+      const d=cluster.box.clampPoint(eye,this.scratch).distanceToSquared(eye);
+      const far=d>(cluster.far?19*19:24*24);
+      if(far!==cluster.far){cluster.far=far;changed=true;}
+    }
+    if(!changed)return;
+    const g=this.mesh.geometry, index=g.index!;
+    let n=0;
+    for(const p of this.pieces){
+      if(p.cluster.far){
+        index.array.set(p.coarse,n);
+        n+=p.coarse.length;
+      }else{
+        for(let i=p.start;i<p.end;i++)index.array[n++]=this.full[i];
+      }
+    }
+    index.clearUpdateRanges();
+    index.addUpdateRange(0,n);
+    index.needsUpdate=true;
+    g.setDrawRange(0,n);
+  }
   private trace(ray:T.Ray,selection:boolean){
     if(!this.mesh?.visible)return;
-    const g=this.mesh.geometry,ix=g.index!.array,pos=g.attributes.position;
+    const g=this.mesh.geometry,ix=this.full,pos=g.attributes.position;
     let nearest=Infinity;
     const origin=ray.origin;
     for(const piece of this.pieces){

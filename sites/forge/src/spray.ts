@@ -1,5 +1,5 @@
 import * as T from "three";
-import { CELL, DRY, N, index, type Landscape } from "./landscape.js";
+import { CELL, DRY, type Landscape } from "./landscape.js";
 import { ribbonStations } from "./ribbons.js";
 import type { Mark } from "./voxel/studio.js";
 import { weatherTile } from "./weathering.js";
@@ -12,16 +12,23 @@ type Cascade = { start: T.Vector3; end: T.Vector3; force: number; splash: boolea
 // direction or grade alone doesn't imply a fall, e.g. inside a level pond.
 // Sample solid impacts at build time only, even for very wide spillways.
 function sources(plan: Landscape, surface: Surface, budget:number) {
-  const { levels, grade, flow, bank } = plan;
+  const pages=[...plan.channels.values()].filter(p=>p.reach);
   const falls: Cascade[] = [];
   let probes = 0;
-  // An odd stride visits every cell of the power-of-two map once. When
-  // the probe cap is reached this still covers both the lip and the pool.
-  for (let cell = 0; cell < levels.length && probes < budget; cell++) {
-    const i = (cell * 40503) & (levels.length-1);
+  // Round-robin over page cores. Halos provide up to eight upstream
+  // probes, but never own a second emitter on a shared edge.
+  const width=pages[0]?.width??0;
+  for(let cell=0;cell<width*width*pages.length && probes<budget;cell++){
+    const page=pages[cell%pages.length],{levels,grade,flow,bank,side:N}=page;
+    const order=(Math.floor(cell/pages.length)*40503)%(width*width);
+    const i=order%width+page.halo+(Math.floor(order/width)+page.halo)*N;
+    const index=(x:number,z:number)=>{
+      const u=Math.floor((x-page.minX)/CELL),v=Math.floor((z-page.minZ)/CELL);
+      return u<0||v<0||u>=N||v>=N?-1:u+v*N;
+    };
     if (grade[i] < 72 || bank[i] > 168 || levels[i] === DRY) continue;
     const dx = flow[2*i] * CELL / 100, dz = flow[2*i+1] * CELL / 100;
-    const x = (i % N + .5 - N/2) * CELL, z = (Math.floor(i/N) + .5 - N/2) * CELL;
+    const x = (i % N + .5) * CELL+page.minX, z = (Math.floor(i/N) + .5) * CELL+page.minZ;
     const j = index(x+dx,z+dz);
     if (j < 0 || levels[j] === DRY || levels[i] - levels[j] < 80) continue;
     const ahead = plan.level(x+2*dx,z+2*dz);
@@ -47,7 +54,7 @@ function sources(plan: Landscape, surface: Surface, budget:number) {
     const start = new T.Vector3(x-steps*dx,top,z-steps*dz).multiplyScalar(.001);
     const end = new T.Vector3(x+dx,base,z+dz).multiplyScalar(.001);
     const force = Math.min(1,drop/2800 + (rock ? .18 : 0));
-    const owner = plan.rivers[(plan.reach?.[i] ?? 0)-1];
+    const owner = page.rivers[(page.reach?.[i] ?? 0)-1];
     falls.push({start,end,force,splash,rate:(owner?.falls?.rate??100)/100});
   }
   return falls.sort((a,b) => Number(b.splash)-Number(a.splash) || b.force-a.force);
@@ -146,7 +153,7 @@ export class Spray {
   private readonly travel = new T.InstancedBufferAttribute(new Float32Array(3*cap),3);
   private readonly settings = new T.InstancedBufferAttribute(new Float32Array(4*cap),4);
   private readonly mesh: T.Mesh;
-  constructor(group: T.Group, clock: {value:number}, sunlight = new T.Vector4(0,1,0,-1), stream = new T.Vector4(0,0,1,0)) {
+  constructor(group: T.Group, clock: {value:number}, _sunlight?: T.Vector4, stream = new T.Vector4(0,0,1,0), ambient = new T.Color(1,1,1)) {
     const quad = new T.PlaneGeometry(1,1);
     const g = this.geometry;
     g.setIndex(quad.index);
@@ -157,10 +164,10 @@ export class Spray {
     g.instanceCount = 0;
     this.mesh = new T.Mesh(g,new T.ShaderMaterial({
       transparent:true, depthWrite:false,
-      uniforms:{ clockS:clock, stamps:{value:sprayStamps()}, stream:{value:stream}, sunlight:{value:sunlight}, grain:{value:weatherTile()} },
+      uniforms:{ clockS:clock, stamps:{value:sprayStamps()}, stream:{value:stream}, ambientTint:{value:ambient}, grain:{value:weatherTile()} },
       vertexShader:`
         uniform float clockS;
-        uniform vec4 sunlight, stream;
+        uniform vec4 stream; uniform vec3 ambientTint;
         attribute vec3 origin, travel;
         attribute vec4 settings;
         varying vec2 local, billow;
@@ -190,8 +197,7 @@ export class Spray {
           billow = local*.33 + vec2(settings.y,t*.32);
           alpha = mix(.78,.32,mist)*smoothstep(.0,.15,t)*(1.-smoothstep(.58,1.,t));
           alpha *= smoothstep(.04,.36,-eye.z)*(1.-smoothstep(18.,34.,-eye.z));
-          float light = sunlight.w < 0. ? 1. : clamp((sunlight.y+.17)*3.,.12,1.);
-          tint = vec3(.83,.95,1.)*light;
+          tint = vec3(.83,.95,1.)*ambientTint;
           gl_Position = projectionMatrix*eye;
         }`,
       fragmentShader:`
@@ -222,7 +228,7 @@ export class Spray {
     this.mesh.visible = false;
     g.instanceCount = 0;
     const {lanes,probes}=strandSources(plan,surface,marks,paths);
-    const falls = plan?.reach ? lanes.concat(sources(plan,surface,512-probes)) : lanes;
+    const falls = plan?.wet ? lanes.concat(sources(plan,surface,512-probes)) : lanes;
     if (!falls.length) return;
     const bounds = new T.Box3();
     let seed = 3524;

@@ -1,6 +1,6 @@
 import type { WorldButton, WorldSheet, UiItemView } from "nswp-sdk/ui";
 import { toolPaths, toolStroke } from "./tool-icons.js";
-import { railGroups, topGroups, palettes, riverChoice, riverSetting, riverGroup, type Focus } from "./workspace.js";
+import { railGroups, topGroups, palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, type Focus } from "./workspace.js";
 import type { Forge } from "./forge.js";
 
 export type ArmTool = keyof typeof toolPaths;
@@ -14,7 +14,7 @@ const width = 1190,
 const pageNames: Record<string, string> = {
   water: "Water",
   surface: "Surfaces",
-  clouds: "Sky",
+  sky: "Sky",
   materials: "Materials",
   paint: "Paint",
   plants: "Plant",
@@ -66,7 +66,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       const font = (size: number, weight = 500) => {
         g.font = weight + " " + size + "px system-ui,sans-serif";
       };
-      function rect(x: number, y: number, w: number, h: number, r: number, color: string, edge?: string) {
+      function rect(x: number, y: number, w: number, h: number, r: number, color: string | CanvasGradient, edge?: string) {
         g.beginPath();
         g.roundRect(x, y, w, h, r);
         g.fillStyle = color;
@@ -268,9 +268,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         if (!page && f.panel === "build" && /^(fg-wrist-(brush|guides))$/.test(k)) continue;
         if (!page && f.panel === "build" && /^(fg-(preset|snap|finish))$/.test(k) && b.tool === "select") continue;
         if (!page && f.panel === "terrain" && k === "fg-wrist-sculpt" && items.has("fg-sculpt-curve")) continue;
-        if (!page && f.panel === "lighting" && k === "fg-scene") continue;
         if (k === "fg-wrist-back" || k === "fg-wrist-home") continue;
-        const group = riverSetting(k) ? riverGroup : /^fg-plant-group-/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-(entrance|room-|join-|turn)/.test(k)
+        const group = focus === "Sky" ? skyGroup(k) : riverSetting(k) ? riverGroup : /^fg-plant-group-/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-(entrance|room-|join-|turn)/.test(k)
           ? "Architecture"
           : /^(fg-(preset|snap|finish|tune-(wall-height|width|path|core|noise|height|scale)|range-|size-(terrain|nature)|water-depth|sculpt-|path-|forms?$))/.test(
                 k,
@@ -297,6 +296,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       }
       const order = [
         "Draft",
+        ...skyGroups,
         riverGroup,
         "Species",
         "Architecture",
@@ -322,10 +322,6 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         "fg-tune-height",
         "fg-finish",
         "fg-guides",
-        "fg-day-toggle",
-        "fg-day-time",
-        "fg-day-clouds",
-        "fg-day-scale",
       ];
       const score = (i: UiItemView) => {
         const n = rank.indexOf(i.id);
@@ -356,12 +352,13 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         const sorted = list.sort((a, b) => score(a) - score(b));
         for (let index = 0; index < sorted.length; index++) {
           const item = sorted[index];
-          if (riverChoice(item.id)) {
-            // Keep the three choices on one row, with a distinct ray target each.
+          if (riverChoice(item.id) || /^fg-day-(weather|preset|orbit-body)-/.test(item.id)) {
+            // Give each choice its own ray target, matching the desktop rows.
+            const columns = item.id.startsWith("fg-day-preset-") ? 4 : 3;
             const prefix = item.id.slice(0, item.id.lastIndexOf("-") + 1);
-            const width = (w - 36) / 3;
+            const width = (w - 24) / columns - 4;
             let col = 0;
-            while (col < 3 && sorted[index + col]?.id.startsWith(prefix)) {
+            while (col < columns && sorted[index + col]?.id.startsWith(prefix)) {
               const choice = sorted[index + col];
               const box = { id:"act:" + choice.id, x:x+12+(width+4)*col, y, w:width, h:41 };
               rows.push(box);
@@ -386,7 +383,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       const scroll = Math.min(offset, Math.max(0, content - limit));
       panel(x, top, w, viewport.h + 68);
       header("Tool", x + 16, top + 28);
-      text(title, x + 76, top + 28, 17, ink, 680, w - 164);
+      text(title === "Sky" ? "Sky & lighting" : title, x + 76, top + 28, 17, ink, 680, w - 164);
       button("close", "Done", x + w - 76, top + 9, 66, 38, false, undefined, false, true);
       rect(x, top + 55, w, 1, 0, "#494949");
       g.save();
@@ -441,8 +438,14 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           const t = track(box, value);
           const p = Math.max(0, Math.min(1, i.slider.value() / Math.max(1, i.slider.max())));
           const yy = by + h - 16;
-          rect(t.left, yy - 2, t.wide, 4, 2, "#797979");
-          rect(t.left, yy - 2, t.wide * p, 4, 2, ink);
+          if (i.id === "fg-day-time") {
+            const ramp = g.createLinearGradient(t.left, yy, t.left + t.wide, yy);
+            for (const [at, color] of clockStops) ramp.addColorStop(at, color);
+            rect(t.left, yy - 4, t.wide, 8, 4, ramp);
+          } else {
+            rect(t.left, yy - 2, t.wide, 4, 2, "#797979");
+            rect(t.left, yy - 2, t.wide * p, 4, 2, ink);
+          }
           g.beginPath();
           g.arc(t.left + t.wide * p, yy, 6, 0, 2 * Math.PI);
           g.fillStyle = ink;

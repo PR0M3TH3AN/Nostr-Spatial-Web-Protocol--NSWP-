@@ -5,7 +5,7 @@ import {gzipSync} from "node:zlib";
 import * as T from "three";
 import {forestIndex} from "./src/hierarchy.ts";
 import {highlands} from "./src/highlands.ts";
-import {terrainPlan, generatePatch} from "./src/voxel/residency.ts";
+import {terrainPlan, generatePatch, streamedPlan} from "./src/voxel/residency.ts";
 import {BrushCache,chunkField,candidateChunks} from "./src/voxel/field.ts";
 import {meshChunk} from "./src/voxel/mc.ts";
 import {normalize} from "./src/voxel/recipe.ts";
@@ -47,6 +47,22 @@ for (const side of [64,128,160,320]) {
   const variable=measure(()=>geometry(adaptive(r)));
   assert(variable.result.triangles < fixed.result.triangles);
   console.log(JSON.stringify({scene:"Bellwater Pass",fixed,variable}));
+}
+// A volume at every 32 m centre previously pinned all 1,600 columns.
+{
+  const edits=[];
+  for(let x=-144;x<=144;x+=32)for(let z=-144;z<=144;z+=32)
+    edits.push({id:edits.length+1,op:"add",radiusMm:2400,pointsMm:[[x*1000,4200,z*1000]]});
+  const r=normalize({seed:7,boundsMm:[-160000,-8000,-160000,160000,24000,160000],edits});
+  const focus={x:0,z:0}, plan=terrainPlan(r,[focus]);
+  const load=streamedPlan(r,focus,undefined,[],true);
+  const shift=streamedPlan(r,{x:8,z:0},load.tiles,[],false);
+  const fixed=measure(()=>geometry(full(r)));
+  const variable=measure(()=>geometry(adaptive(r)));
+  assert(variable.result.triangles < fixed.result.triangles/3);
+  console.log(JSON.stringify({scene:"100 dispersed volumes",columns:plan.length,
+    exact:plan.filter(p=>p.span===8).length,initialJobs:load.keys.length,
+    movedJobs:shift.keys.length,fixed,variable}));
 }
 for (const scatter of [false,true]) {
   const profile={curve:"round",core:10,height:400,noise:0,scale:2000};

@@ -97,7 +97,7 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
   add({id:"fg-kit-weather",hidden:()=>!chosen.climate,label:"Use weather",
     act:()=>change(s=>{s.climate=structuredClone(chosen.climate)})});
   add({
-    id:"fg-kit-day",hidden:()=>!chosen.atmosphere,label:"Use daylight & clouds",
+    id:"fg-kit-day",hidden:()=>!chosen.atmosphere,label:"Use sky & lighting",
     act:()=>change(s=>{s.atmosphere=structuredClone(chosen.atmosphere)}),
   });
   add({

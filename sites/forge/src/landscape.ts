@@ -1,7 +1,7 @@
 // One bounded plan for water, hand-painted ground and generated planting.
 // Work in recipe space, irrespective of the visitor's scale or origin.
 import {padsFor,padWeight} from "./voxel/foundations.js";
-import { WaterPlan, N, CELL, DRY } from "./voxel/hydrology.js";
+import { WaterPlan, resolveMouths, rasterRadius, N, CELL, DRY } from "./voxel/hydrology.js";
 export { N, CELL, DRY } from "./voxel/hydrology.js";
 import { MAX_TREES, MAX_GRASS, type ForestMix, type Studio, type Plant, type Mark } from "./voxel/studio.js";
 export const materials = ["restore", "grass", "soil", "rock", "sand"] as const;
@@ -23,59 +23,53 @@ const hash = (x: number, z: number, s: number) => {
 // Visit only the tiles reached by each capsule. In overlapping segments
 // apply the closest sample once, independent of pointer sampling rate.
 import {Roads} from "./roads.js";
-export class Landscape extends WaterPlan {
-  readonly half=this.side*CELL/2;
-  private readonly columns=this.side/8;
-  readonly roads=new Roads(this.half);
-  // Only older top-down marks need a second page. Keep litter and
-  // water level on the first page for filtered and exact reads.
-  atlas = new Uint8Array(this.side * this.side * 4);
-  rgba = this.atlas;
-  pigments?: Uint8Array;
-  private resetPaint(marks?: Mark[]) {
-    const painted = !!marks?.some(m => !m.facing && materials.some(k => k === m.kind));
-    if (painted === !!this.pigments) {
-      this.atlas.fill(0);
-      return;
-    }
-    const bytes = this.side * this.side * 4;
-    this.atlas = new Uint8Array(painted ? bytes * 2 : bytes);
-    this.rgba = this.atlas.subarray(0, bytes);
-    this.pigments = painted ? this.atlas.subarray(bytes) : undefined;
+// 32 m cores and a three metre halo for water (three smoothing passes,
+// a neighbour and six cells of foam). Only core samples can emit faces.
+const span=128, border=12;
+export class ChannelPage extends WaterPlan {
+  constructor(readonly x:number,readonly z:number,readonly width:number,readonly halo:number,half:number){
+    super(width+2*halo,(x-halo)*CELL-half,(z-halo)*CELL-half);
   }
-  private density=new Uint8Array(this.side*this.side);
-  private depths = new Uint16Array(this.side * this.side);
-  // Store a stroke index per cell only when the world has a custom mix.
-  private blends?: Uint16Array;
-  private recipes: ForestMix[] = [];
-  private sizes = new Uint16Array(this.side * this.side);
-  private adjust = new Uint16Array(this.side * this.side);
-  private candidates = new Set<number>();
-  get wet() {
-    return this.levels.some((v) => v !== DRY);
+  at(x:number,z:number){return (x-this.x+this.halo)+(z-this.z+this.halo)*this.side;}
+}
+class CoverPage extends WaterPlan {
+  constructor(readonly x:number,readonly z:number,width:number,half:number){
+    super(width,x*CELL-half,z*CELL-half,true);
   }
-  level(x: number, z: number) {
-    return this.levels[index(x, z,this.side)] ?? DRY;
-  }
-  private stamp(m: Mark) {
+  rgba=new Uint8Array(this.side**2*4);
+  pigments?:Uint8Array;
+  depths?:Uint16Array;
+  density?:Uint8Array;
+  sizes?:Uint16Array;
+  adjust?:Uint16Array;
+  blends?:Uint16Array;
+  recipes:ForestMix[]=[];
+  at(x:number,z:number){return x-this.x+(z-this.z)*this.side;}
+  stamp(m: Mark, candidates:Set<number>, columns:number) {
     const r=m.radius, kind=m.kind;
+    if(kind==="forest"&&!this.depths){
+      const n=this.side**2;
+      this.depths=new Uint16Array(n);this.adjust=new Uint16Array(n).fill(100);
+      this.sizes=new Uint16Array(n);this.density=new Uint8Array(n);
+    }
     const blend = m.mix ? this.recipes.push(m.mix) : 0;
     if (blend) this.blends ??= new Uint16Array(this.side*this.side);
     const pigment = materials.findIndex(k => k === kind);
+    if(pigment>=0)this.pigments??=new Uint8Array(this.side**2*4);
     const count=this.sweep(m,(a,i,j,_k,_px,_pz,_t,d2)=>{
       if (kind === "forest") {
         const depth = Math.round(1000 * (1 - Math.sqrt(d2) / r));
-        if (blend || this.blends?.[a] || depth >= this.depths[a]) {
+        if (blend || this.blends?.[a] || depth >= this.depths![a]) {
           if (this.blends) this.blends[a] = blend;
-          this.depths[a] = depth;
+          this.depths![a] = depth;
           const fringe=m.fringe??25;
-          this.density[a]=fringe?Math.round(255*fade(depth/(10*fringe))):255;
-          this.sizes[a] = m.scale ?? 100;
-          this.candidates.add((i >> 3) + (j >> 3) * this.columns);
+          this.density![a]=fringe?Math.round(255*fade(depth/(10*fringe))):255;
+          this.sizes![a] = m.scale ?? 100;
+          candidates.add(((this.x+i) >> 3) + ((this.z+j) >> 3) * columns);
         }
-      } else if (kind === "clear") {
+      } else if (kind === "clear" && this.depths) {
         this.depths[a] = 0;
-        this.adjust[a] = 100;
+        this.adjust![a] = 100;
       }
     });
     for (let i = 0; i < count; i++) {
@@ -95,43 +89,223 @@ export class Landscape extends WaterPlan {
         this.rgba[q] = total ? (dominant+1) * 60 : 0;
         this.rgba[q+1] = Math.min(255, total);
       }
-      if (this.depths[a] && (kind === "grow" || kind === "shrink")) {
+      if (this.depths?.[a] && (kind === "grow" || kind === "shrink")) {
         const weight=fade(3*(1-Math.sqrt(this.best[a]-1)/r));
-        this.adjust[a]=Math.min(400,Math.max(15,Math.round(this.adjust[a]*(1+weight*(kind==="grow"?.25:-.2)))));
+        this.adjust![a]=Math.min(400,Math.max(15,Math.round(this.adjust![a]*(1+weight*(kind==="grow"?.25:-.2)))));
       }
       this.best[a] = 0;
     }
   }
-  // Manual placements have first claim on the world budget. Generate the
-  // canopy before the understory so shade can select ferns instead of grass.
-  compile(s: Studio, manual: Plant[], allow: (p: Plant) => boolean, ground?:(x:number,z:number)=>number) {
-    const pads=padsFor(s.blocks);
+}
+
+export class Landscape {
+  readonly half:number;
+  readonly roads:Roads;
+  private readonly columns:number;
+  private readonly width:number;
+  private readonly row:number;
+  constructor(readonly side=N){
+    this.half=side*CELL/2;
+    this.roads=new Roads(this.half);
+    this.columns=side/8;
+    this.width=side===N?N:span;
+    this.row=side/this.width;
+  }
+  private cover=new Map<number,CoverPage>();
+  readonly channels=new Map<number,ChannelPage>();
+  private candidates=new Set<number>();
+  private waterKey="";
+  private waterPages=new Map<number,string>();
+  private key(x:number,z:number){return Math.floor(x/this.width)+this.row*Math.floor(z/this.width);}
+  private page(key:number){
+    let page=this.cover.get(key);
+    if(!page){
+      page=new CoverPage(key%this.row*this.width,Math.floor(key/this.row)*this.width,this.width,this.half);
+      this.cover.set(key,page);
+    }
+    return page;
+  }
+  channel(i:number){return i<0?undefined:this.channels.get(this.key(i%this.side,Math.floor(i/this.side)));}
+  get wet(){return this.channels.size>0;}
+  // Inspection only. Use the same world index for both map sizes and
+  // exclude page halos. Rendering and movement sample the pages directly.
+  private readback<A extends Int16Array|Uint8Array|Int8Array>(
+    key:"levels"|"lateral"|"grade"|"flow"|"bank", make:(size:number)=>A
+  ){
+    const stride=key==="flow"?2:1;
+    const first=this.channels.get(0)?.[key];
+    if(this.row===1 && first)return first as A;
+    const dst=make(this.side*this.side*stride);
+    for(const page of this.channels.values()){
+      const data=page[key];
+      if(!data)continue;
+      for(let z=0;z<this.width;z++){
+        const start=(page.halo+(z+page.halo)*page.side)*stride;
+        dst.set(data.subarray(start,start+this.width*stride),((page.z+z)*this.side+page.x)*stride);
+      }
+    }
+    return dst;
+  }
+  get levels(){return this.readback("levels",n=>new Int16Array(n).fill(DRY));}
+  get lateral(){return [...this.channels.values()].some(p=>p.lateral)?this.readback("lateral",n=>new Int16Array(n)):undefined;}
+  get rivers(){return this.resolvedRivers;}
+  private resolvedRivers:Mark[]=[];
+  get grade(){return this.readback("grade",n=>new Uint8Array(n));}
+  get flow(){return this.readback("flow",n=>new Int8Array(n));}
+  get bank(){return this.readback("bank",n=>new Uint8Array(n));}
+  level(x:number,z:number){
+    const i=index(x,z,this.side),page=this.channel(i);
+    return page?page.levels[page.at(i%this.side,Math.floor(i/this.side))]:DRY;
+  }
+  private visit(m:Mark,r:number,fn:(key:number)=>void){
+    const cell=(v:number)=>Math.max(0,Math.min(this.row-1,Math.floor((v+this.half)/(CELL*this.width))));
+    const seen=new Set<number>();
+    for(let k=0;k<m.points.length;k++){
+      const [x,z]=m.points[k],[u,v]=m.points[k-1]??m.points[k];
+      for(let j=cell(Math.min(z,v)-r);j<=cell(Math.max(z,v)+r);j++)
+        for(let i=cell(Math.min(x,u)-r);i<=cell(Math.max(x,u)+r);i++){
+          const a=i+j*this.row;
+          if(!seen.has(a)){seen.add(a);fn(a);}
+        }
+    }
+  }
+  private waterField(s:Studio){
+    const marks=(s.marks??[]).filter(m=>!m.falls?.layer&&waterTools.some(k=>k===m.kind));
+    const signature=JSON.stringify([marks,s.sea]);
+    if(signature===this.waterKey)return;
+
+    const pages=new Map<number,Mark[]>(),halo=this.row===1?0:border;
+    if(s.sea!==undefined)for(let i=0;i<this.row**2;i++)pages.set(i,[]);
+    // Resolve mouths before clipping strokes into pages. A pond can affect
+    // the upstream interpolation even outside its own footprint.
+    const resolved=resolveMouths(marks);
+    this.resolvedRivers=resolved.filter(m=>m.kind==="river");
+    for(const m of resolved)this.visit(m,rasterRadius(m)+CELL*halo,key=>{
+      if(!pages.has(key))pages.set(key,[]);
+      pages.get(key)!.push(m);
+    });
+    for(const key of this.waterPages.keys())if(!pages.has(key)){
+      this.channels.delete(key);this.waterPages.delete(key);
+    }
+    for(const [key,local] of pages){
+      const signature=JSON.stringify([s.sea,local]);
+      if(this.waterPages.get(key)===signature)continue;
+      const p=new ChannelPage(key%this.row*this.width,Math.floor(key/this.row)*this.width,this.width,halo,this.half);
+      p.waterField({...s,marks:local},true);
+      p.releaseScratch();
+      if(p.levels.some(v=>v!==DRY))this.channels.set(key,p);
+      else this.channels.delete(key);
+      this.waterPages.set(key,signature);
+    }
+    this.waterKey=signature;
+  }
+  compile(s:Studio,manual:Plant[],allow:(p:Plant)=>boolean,ground?:(x:number,z:number)=>number){
     this.waterField(s);
-    this.resetPaint(s.marks);
-    this.depths.fill(0);
-    this.sizes.fill(0);
-    this.recipes.length = 0;
-    this.blends?.fill(0);
-    this.adjust.fill(100);
-    this.candidates.clear();
+    this.cover.clear();this.candidates.clear();
     this.roads.update(s.marks);
-    for (const m of s.marks??[]) {
-      if(m.facing || m.kind==="road" || m.kind==="unroad" || waterTools.some(k=>k===m.kind))continue;
-      this.stamp(m);
+    for(const m of s.marks??[]){
+      if(m.facing||m.kind==="road"||m.kind==="unroad"||waterTools.some(k=>k===m.kind))continue;
+      this.visit(m,m.radius,key=>this.page(key).stamp(m,this.candidates,this.columns));
     }
-    // A one-cell damp fringe outside local banks. Do not blend a dry zero
-    // into the height of a nearby pool when two layers intersect.
-    for (let i = 0; i < this.levels.length; i++) {
-      this.rgba[i * 4 + 3] = 0;
-      if (this.levels[i] !== DRY) this.rgba[i * 4 + 3] = Math.max(2, Math.min(255, Math.round((this.levels[i] + 8000) / 125)));
-      else if (
-        (i % this.side > 0 && this.levels[i - 1] !== DRY) ||
-        (i % this.side < this.side - 1 && this.levels[i + 1] !== DRY) ||
-        this.levels[i - this.side] > DRY ||
-        this.levels[i + this.side] > DRY
-      )
-        this.rgba[i * 4 + 3] = 1;
+    for(const [key,p] of this.channels){
+      let rgba:Uint8Array|undefined;
+      const h=p.levels;
+      for(let z=0;z<this.width;z++)for(let x=0;x<this.width;x++){
+        const a=x+p.halo+(z+p.halo)*p.side;
+        const code=h[a]!==DRY?Math.max(2,Math.min(255,Math.round((h[a]+8000)/125))):
+          ((x+p.halo>0&&h[a-1]!==DRY)||(x+p.halo<p.side-1&&h[a+1]!==DRY)||h[a-p.side]>DRY||h[a+p.side]>DRY)?1:0;
+        if(code)(rgba??=this.page(key).rgba)[(x+z*this.width)*4+3]=code;
+      }
     }
+    const result=this.scatter(s,manual,allow,ground);
+    for(const p of this.cover.values())p.releaseScratch();
+    this.pack();
+    return result;
+  }
+  atlas:Uint8Array=new Uint8Array(0);
+  atlasWidth=N;
+  get pages(){return {water:this.channels.size,cover:this.cover.size,maskBytes:this.atlas.byteLength};}
+  // Dense readback for inspection only. Shaders address the packed texture.
+  private surface(key:"rgba"|"pigments"){
+    const image=new Uint8Array(this.side*this.side*4);
+    for(const p of this.cover.values()){
+      const data=p[key];
+      if(data)for(let z=0;z<this.width;z++)
+        image.set(data.subarray(4*z*this.width,4*(z+1)*this.width),4*((p.z+z)*this.side+p.x));
+    }
+    return image;
+  }
+  get rgba(){return this.row===1?this.atlas.subarray(0,N*N*4):this.surface("rgba");}
+  get pigments(){
+    if(this.row===1)return this.cover.get(0)?.pigments;
+    return [...this.cover.values()].some(p=>p.pigments)?this.surface("pigments"):undefined;
+  }
+  private pack(){
+    if(this.row===1){
+      const p=this.cover.get(0),size=N*N*4,length=p?.pigments?2*size:size;
+      if(this.atlas.length!==length)this.atlas=new Uint8Array(length);
+      if(p)this.atlas.set(p.rgba);else this.atlas.fill(0);
+      if(p?.pigments)this.atlas.set(p.pigments,size);
+      return;
+    }
+    // The first row is a 10x10 address table. RG locates cover, BA
+    // locates optional pigment. Tile zero supplies an empty default.
+    const stride=span+2;
+    const tiles:{key:number;paint:boolean}[]=[];
+    for(const paint of [false,true]){
+      const active=new Set<number>();
+      for(const [key,p] of this.cover){
+        const data=paint?p.pigments:p.rgba;
+        if(!data?.some(Boolean))continue;
+        active.add(key);
+        // The neighbouring page may be entirely empty except for its
+        // bilinear footprint. Allocate that page only on actual contact.
+        for(let i=0;i<span;i++){
+          for(const [x,z] of [[0,i],[span-1,i],[i,0],[i,span-1]]){
+            const a=(x+z*span)*4;
+            if(!(data[a]|data[a+1]|data[a+2]|data[a+3]))continue;
+            for(const dx of [0,x===0?-1:x===span-1?1:0])for(const dz of [0,z===0?-1:z===span-1?1:0]){
+              const u=p.x+x+dx,v=p.z+z+dz;
+              if(u>=0&&v>=0&&u<this.side&&v<this.side)active.add(this.key(u,v));
+            }
+          }
+        }
+      }
+      for(const key of active)tiles.push({key,paint});
+    }
+    const cols=Math.ceil(Math.sqrt(tiles.length+1)),width=cols*stride;
+    const bytes=width*(1+Math.ceil((tiles.length+1)/cols)*stride)*4;
+    if(this.atlasWidth!==width||this.atlas.length!==bytes)this.atlas=new Uint8Array(bytes);
+    else this.atlas.fill(0);
+    this.atlasWidth=width;
+    const dst=this.atlas;
+    tiles.forEach(({key,paint},n)=>{
+      const u=(n+1)%cols,v=Math.floor((n+1)/cols),a=4*key+(paint?2:0);
+      dst[a]=u;dst[a+1]=v;
+      const left=key%this.row*span,top=Math.floor(key/this.row)*span;
+      for(let j=-1;j<=span;j++){
+        const z=Math.max(0,Math.min(this.side-1,top+j));
+        const start=4*((v*stride+2+j)*width+u*stride+1);
+        for(const x of [-1,0,span]){
+          const col=Math.max(0,Math.min(this.side-1,left+x));
+          const p=this.cover.get(this.key(col,z));
+          const data=paint?p?.pigments:p?.rgba;
+          if(p&&data){
+            const q=4*p.at(col,z);
+            dst.set(data.subarray(q,q+(x===0?span:1)*4),start+x*4);
+          }
+        }
+      }
+    });
+  }
+  // Reuse the compiled forest density, paths, paint and water when only
+  // the ground changed. Clear just the previous litter footprint.
+  resettle(s: Studio, manual: Plant[], previous: Plant[], allow: (p: Plant) => boolean, ground: (x:number,z:number)=>number) {
+    for(const p of previous)if(!small(p))this.litter(p,true);
+    const result=this.scatter(s,manual,allow,ground);this.pack();return result;
+  }
+  private scatter(s: Studio, manual: Plant[], allow: (p: Plant) => boolean, ground?:(x:number,z:number)=>number) {
+    const pads=padsFor(s.blocks);
     const plants: Plant[] = [],
       trees: Plant[] = [];
     // Spacing and shade only use distances up to 2.35 m times the
@@ -156,7 +330,10 @@ export class Landscape extends WaterPlan {
     for (const p of manual) add(p);
     // Distribute the limited near-tree templates across a broad painted
     // area instead of consuming the entire budget in its first rows.
-    const rank=(k:number)=>this.depths[(k%this.columns*8+4)+(8*Math.floor(k/this.columns)+4)*this.side];
+    const rank=(k:number)=>{
+      const x=k%this.columns*8+4,z=Math.floor(k/this.columns)*8+4,p=this.cover.get(this.key(x,z));
+      return p?.depths?.[p.at(x,z)]??0;
+    };
     const canopy = [...this.candidates].sort(
       (a,b)=>this.candidates.size>MAX_TREES ? hash(a,0,41)-hash(b,0,41) : rank(b)-rank(a),
     );
@@ -172,12 +349,14 @@ export class Landscape extends WaterPlan {
               (i - this.columns/2) * 2000 + (understory ? (a % 2) * 1000 + hash(i, j, a + 9) * 1000 : 250 + hash(i, j, 1) * 1500),
             ),
             z = Math.round((j - this.columns/2) * 2000 + (understory ? (a >> 1) * 1000 + hash(i, j, a + 14) * 1000 : 250 + hash(i, j, 2) * 1500));
-          const at = index(x, z,this.side),
-            depth = this.depths[at] / 1000;
+          const cell=index(x,z,this.side),cx=cell%this.side,cz=Math.floor(cell/this.side);
+          const page=this.cover.get(this.key(cx,cz));
+          if(!page?.depths)continue;
+          const at=page.at(cx,cz),depth=page.depths[at]/1000;
           if (!depth||pinned.has(x*524288+z)) continue;
           // Thin generated trees before understory. Keep manual specimens
           // independent of the scatter density and all surviving scales stable.
-          let cover=this.density[at]/255;
+          let cover=page.density![at]/255;
           if(this.roads.data){
             cover*=this.roads.verge(x,z);
             if(!understory)cover*=Math.min(this.roads.verge(x-500,z),this.roads.verge(x+500,z),
@@ -188,14 +367,14 @@ export class Landscape extends WaterPlan {
             if(w && (!ground||Math.abs(ground(x,z)-pad.y)<2000))cover*=1-w;
           }
           if(cover<1 && hash(x,z,understory?92:91)>=(understory?Math.sqrt(cover):cover))continue;
-          const factor = (this.sizes[at] * this.adjust[at]) / 100;
+          const factor = (page.sizes![at] * page.adjust![at]) / 100;
           const rnd = hash(i, j, a + 5);
           const near = crowns.get(bin(x,z))?.reduce(
             (d, p) => Math.min(d, ((x - p.x) ** 2 + (z - p.z) ** 2) / ((p.scale ?? 100) / 100) ** 2),
             Infinity,
           )??Infinity;
-          const blend = this.blends?.[at];
-          const mix = blend ? this.recipes[blend - 1] : undefined;
+          const blend = page.blends?.[at];
+          const mix = blend ? page.recipes[blend - 1] : undefined;
           if (mix) {
             // Separate density rolls for the canopy and understory. Species
             // weights favour pine in the interior and ferns beneath crowns.
@@ -230,19 +409,20 @@ export class Landscape extends WaterPlan {
       }
     }
     // Needles and broadleaf mulch follow surviving crowns, including lone trees.
-    for (const p of trees) {
+    for (const p of trees)this.litter(p,false);
+    return plants;
+  }
+  private litter(p:Plant,clear:boolean){
       const x = (p.x + this.half) / CELL - 0.5,
         z = (p.z + this.half) / CELL - 0.5,
         r = (p.scale ?? 100) * 0.083;
       for (let j = Math.max(0, Math.floor(z - r)); j <= Math.min(this.side - 1, z + r); j++)
         for (let i = Math.max(0, Math.floor(x - r)); i <= Math.min(this.side - 1, x + r); i++) {
-          const q = (i + j * this.side) * 4 + 2;
-          this.rgba[q] = Math.max(
-            this.rgba[q],
+          const pge=this.page(this.key(i,j)), q=pge.at(i,j)*4+2;
+          pge.rgba[q] = clear ? 0 : Math.max(
+            pge.rgba[q],
             Math.round((p.kind === "oak" ? 178 : 255) * clamp(1 - ((i - x) ** 2 + (j - z) ** 2) / (r * r))),
           );
         }
-    }
-    return plants;
   }
 }

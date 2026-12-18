@@ -452,9 +452,8 @@ function boxChunks(r:Recipe,b:number[],span:number){
   return out;
 }
 
-function heightTile(r: Recipe, origin: number[], size: number): Int32Array {
+function heightTile(r: Recipe, origin: number[], size: number, cell = r.grid.cellMm): Int32Array {
   const heights = new Int32Array(size * size);
-  const cell = r.grid.cellMm;
   for (let k = 0; k < size; k++) for (let i = 0; i < size; i++) {
     heights[i + k * size] = hillsHeight(r, (origin[0]! + i) * cell, (origin[2]! + k) * cell);
   }
@@ -491,22 +490,21 @@ export class HillCache {
 
 /** One chunk's field, from the recipe alone: the hills, then every stroke that reaches it, in the recipe's order. */
 export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: ChunkField,
-  start = prefix ? r.edits.length - 1 : 0, indexed = false): ChunkField {
+  start = prefix ? r.edits.length - 1 : 0, indexed = false, cell = r.grid.cellMm): ChunkField {
   const { origin, size } = chunkSpan(r, c);
-  const cell = r.grid.cellMm;
   const values = prefix ? prefix.values.slice() : new Int16Array(size * size * size);
   let wear = prefix?.wear?.slice();
   if (!prefix) {
-    const heights = cache ? cache.get(r, origin, size) : heightTile(r, origin, size);
+    const heights = cache && cell===r.grid.cellMm ? cache.get(r, origin, size) : heightTile(r, origin, size,cell);
     for (let k = 0; k < size; k++) for (let j = 0; j < size; j++) for (let i = 0; i < size; i++)
       values[i + size * (j + size * k)] = clamp16((origin[1] + j) * cell - heights[i + k * size]!);
   }
   // A cached prefix already contains all edits except the current gesture.
   for (let e = start; e < r.edits.length; e++) {
     const s = r.edits[e]!;
-    if (!strokeTouches(r, s, c)) continue;
-    if (s.op === "erode" && !s.shapeOnly) wear ??= new Uint8Array(values.length);
     const b = strokeBox(s);
+    if(origin.some((v,i)=>v*cell>b[i+3] || (v+size-1)*cell<b[i]))continue;
+    if (s.op === "erode" && !s.shapeOnly) wear ??= new Uint8Array(values.length);
     const range = (axis: number) => [Math.max(0, Math.ceil(b[axis]! / cell) - origin[axis]!), Math.min(size - 1, Math.floor(b[axis + 3]! / cell) - origin[axis]!)] as const;
     const [i0, i1] = range(0), [j0, j1] = range(1), [k0, k1] = range(2);
     if (s.profile) {

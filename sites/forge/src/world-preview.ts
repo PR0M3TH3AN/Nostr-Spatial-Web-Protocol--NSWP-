@@ -1,5 +1,6 @@
 // A low-resolution oblique illustration of a saved recipe. No session camera,
 // moving objects, editor overlays, new WebGL context or image in the event.
+import { resolveSky } from "./solar.js";
 import { original, waters } from "./catalog.js";
 import { pavements } from "./road-data.js";
 import { adjustedStudio, fieldReader } from "./voxel/field.js";
@@ -98,12 +99,12 @@ export function worldPreview(r: Recipe) {
   }
   const canvas = new OffscreenCanvas(size,size);
   const g = canvas.getContext("2d")!;
-  const hour = (s?.atmosphere?.minutes ?? 720)/60;
-  const sun = Math.sin((hour-6)*Math.PI/12);
-  const light = clamp(.75+.4*sun,.52,1);
+  const day = s?.atmosphere ? resolveSky(s,s.climate?.channel ? undefined : s.climate) : undefined;
+  // Match the atmosphere while keeping silhouettes legible in small night cards.
+  const light = day ? clamp(.4+.42*Math.sqrt(day.fillPower+day.sunPower),.45,1.1) : 1;
   const sky = g.createLinearGradient(0,0,0,size);
-  sky.addColorStop(0,shade(s?.sky ?? 0x91b6cb,light));
-  sky.addColorStop(.34,sun<0 ? "#685867" : sun<.45 ? "#ffd8a0" : "#d6e3e6");
+  sky.addColorStop(0,hex(day?.zenith.getHex() ?? s?.sky ?? 0x91b6cb));
+  sky.addColorStop(.34,day ? hex(day.horizon.getHex()) : "#d6e3e6");
   sky.addColorStop(1,"#263342");
   g.fillStyle = sky;
   g.fillRect(0,0,size,size);

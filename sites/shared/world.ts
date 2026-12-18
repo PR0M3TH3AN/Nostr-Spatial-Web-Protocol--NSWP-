@@ -287,6 +287,8 @@ export interface WorldConfig {
    */
   sounds?: SoundTheme;
   manualMusic?: boolean;
+  /** Disable public and private room presence, including joins carried through doors. */
+  roomPresence?: boolean;
   /**
    * What this place sounds like as a room: `acoustics` from its world.json, such as
    * `{ "reverb": { "decay": 4.5, "wet": 0.35 } }` for a stone hall (core `cleanAcoustics`). Its cues, its music and the
@@ -2521,7 +2523,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let followingTab: ReturnType<typeof addRoomControls>["following"];
   // A world not in sites.json (the Forge, which is only ever served on this machine) has no `.well-known/nswp.json`
   // of its own, and so takes no tips: not asked for a file that isn't there.
-  ({ refresh: refreshRoom, travelling, following: followingTab } = addRoomControls(controls, presence, { about, onState: (room) => (state.room = room), arrived: context, panels, sounds, presenting: () => renderer.xr.isPresenting, ...(cfg.sharedMusic === false ? { sharedMusic: false } : {}), ...(cfg.site in sites.worlds ? {} : { tipsWorld: false }) }));
+  ({ refresh: refreshRoom, travelling, following: followingTab } = addRoomControls(controls, presence, { about, ...(cfg.roomPresence === false ? { arrive: "offline" as const } : {}), onState: (room) => (state.room = room), arrived: context, panels, sounds, presenting: () => renderer.xr.isPresenting, ...(cfg.sharedMusic === false ? { sharedMusic: false } : {}), ...(cfg.site in sites.worlds ? {} : { tipsWorld: false }) }));
   // Its boards, where it keeps score: a tab of the menu, with the way to post and who else is on each.
   if (scores) {
     const scoring = addScoreControls(controls, {
@@ -2785,7 +2787,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (signerNamed()) worldSigner().onChange(() => achieving.refresh());
   }
   hooks.roomInfo = () => presence.info();
-  hooks.joinRoom = (name, open) => presence.join(name, open ? { open: true } : {});
+  if (cfg.roomPresence !== false) hooks.joinRoom = (name, open) => presence.join(name, open ? { open: true } : {});
   hooks.travelling = () => {
     const { joined, mic } = travelling();
     return { joined, mic };

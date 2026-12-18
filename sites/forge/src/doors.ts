@@ -1,7 +1,8 @@
 import { parseManifest, parseWorldEvent, verifyEvent, verifyOrigin, isHex64 } from "@nswp/core";
 import { validId } from "./library.js";
 import { WORLD_KIND, encodeNaddr, getTagValue, queryRelays, DEFAULT_RELAYS, type NostrEvent } from "@nswp/core";
-import { openPost } from "./cloud.js";
+import { BlossomTiles } from "./blossom-tiles.js";
+import { inspectPost } from "./cloud.js";
 import { entrance, type Spawn } from "./entities.js";
 import { canonical } from "./voxel/canonical.js";
 import entries from "../door/catalog.json";
@@ -27,7 +28,7 @@ export const catalog: Door[] = (entries as Door[]).map((d) => ({
   published: typeof __forgeDates === "undefined" ? 0 : __forgeDates[d.post],
 }));
 export const doorAt = (path: string) => catalog.find((row) => "/" + row.slug === path);
-export async function verifyLevel(row: Door, event: NostrEvent) {
+export async function verifyLevel(row: Door, event: NostrEvent, play=false) {
   if (
     !/^[a-z][a-z0-9-]{1,38}$/.test(row.slug) ||
     event?.id !== row.post ||
@@ -39,7 +40,8 @@ export async function verifyLevel(row: Door, event: NostrEvent) {
     getTagValue(event, "x") !== row.root
   )
     throw Error("Unapproved Forge post or door options.");
-  const doc = await openPost(event);
+  const post=await inspectPost(event);
+  const doc=play && post.tiles ? await BlossomTiles.start(post.tiles) : {...await post.read(),stream:undefined};
   if (doc.info.world !== row.world || doc.info.name !== row.name || doc.info.root !== row.root)
     throw Error("Wrong Forge level.");
   if (canonical(entrance(doc.recipe.studio?.entities)) !== canonical(row.spawn ?? entrance()))
@@ -51,18 +53,18 @@ export async function verifyLevel(row: Door, event: NostrEvent) {
 }
 // Read the exact public event from its immutable site mirror. A relay can
 // replace an unavailable mirror, never the agreed author, options or hash.
-export async function readLevel(row: Door) {
+export async function readLevel(row: Door, play=false) {
   try {
     const r = await fetch("/posts/" + row.post + ".json", { redirect: "error", signal: AbortSignal.timeout(7000) });
     if (!r.ok) throw Error();
     const text = await r.text();
     if (text.length > 48000) throw Error();
-    return await verifyLevel(row, JSON.parse(text));
+    return await verifyLevel(row, JSON.parse(text),play);
   } catch {
     const { events } = await queryRelays(DEFAULT_RELAYS, { ids: [row.post], authors: [row.author], kinds: [1] });
     const event = events.find((e) => e.id === row.post);
     if (!event) throw Error("Forge could not verify this post. Reload to retry.");
-    return verifyLevel(row, event);
+    return verifyLevel(row, event,play);
   }
 }
 

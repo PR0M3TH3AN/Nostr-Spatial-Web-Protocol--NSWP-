@@ -599,7 +599,7 @@ export class Planting {
       const material = p.kind==="pine" && detail>0 ? this.pineMaterial() : style && style > 1 ? this.oakMaterial(style === 3 && detail > 0) : this.material;
       const geometry=distant ? canopy(p.kind==="oak"?"oak":"pine",p.form) : template(p.kind,p.form,detail);
       const capacity=Math.max(8,2**Math.ceil(Math.log2(needed)));
-      mesh = new ViewInstances(geometry, material, capacity);
+      mesh = new ViewInstances(geometry, material, capacity, distant);
       mesh.geometry.setAttribute("forgeFade",new T.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count),1));
       mesh.castShadow = !grass;
       mesh.receiveShadow = true;
