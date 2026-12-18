@@ -17,6 +17,7 @@
 // is sent anywhere: every address but the made-up site is refused, every socket answered here).
 //
 //   node sites/forge/build.mjs && npm run trial -- trials/forge.mjs
+//   npm run trial -- trials/forge.mjs --test-links   (My Worlds benchmarks and draft recovery)
 //   npm run trial -- trials/forge.mjs --orbit    (airless sky and free flight)
 //   npm run trial -- trials/forge.mjs --sky      (editor orbit, lighting and stereo)
 //   npm run trial -- trials/forge.mjs --budget   (stereo draw counts, blank, oak and dive)
@@ -41,7 +42,7 @@ const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const LARGE=process.argv.includes("--stress640");
 const STRESS=LARGE||process.argv.includes("--stress");
 // The browser is sealed. Serve local files at the exact opt-in origin.
-const WORLD = STRESS ? "https://forge.bitblocks.network" : "https://forge.test";
+const WORLD = STRESS || process.argv.includes("--test-links") ? "https://forge.bitblocks.network" : "https://forge.test";
 const DIST = join(NSWP, "sites", "forge", "dist");
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
 const TYPES = {
@@ -844,6 +845,84 @@ async function fallsTrial() {
   } finally { await ctx.close(); }
 }
 
+async function testLinksTrial() {
+  // Serve the actual app locally at its opt-in origin. No live requests.
+  for (const vr of [false, true]) {
+    const ctx = await context(vr);
+    try {
+      const h = await open(ctx, "?seed=83#discard-me");
+      const {page, ev} = h;
+      if (!vr) {
+        await ev(()=>window.__nswpTest.face(0,-25));
+        await h.frames(6);
+        await h.press(/Add ground/);
+        await h.frames(4);
+        await drag(page,[545,356],[553,357],3);
+        if (!await h.settled(1)) throw Error("Missing test edit");
+      }
+      const draft = (await h.forge()).root;
+      let reports=0;
+      await ctx.route("https://collect.relay.bitblocks.network/v1/diagnostics",route=>{reports++;return route.abort();});
+      async function wristWorlds() {
+        await ev(()=>{
+          const l=window.__xr.controllers.left;
+          l.position.set(.17,1.24,-.43);
+          l.quaternion.set(-.270598,-.653281,.270598,.653281);
+          window.__nswpTest.controls.signal("show:forge");
+        });
+        await h.frames(14);
+        await ev(()=>window.__nswpTest.console.pressLabelled("Worlds"));
+        await h.frames(5);
+      }
+      const dock = page.getByLabel("Forge workspace");
+      const panel = page.getByLabel("Forge worlds", {exact:true});
+      const ids = () => ev(() => window.__nswpTest.controls.view().sections.flatMap(s=>s.items.map(i=>i.id)));
+      if (vr) {
+        await dock.locator('[data-tool="VR"]').click({timeout:7000});
+        await page.waitForFunction(()=>window.__nswpTest.state.xr==="presenting");
+        await wristWorlds();
+      } else {
+        await dock.getByRole("button",{name:"Worlds",exact:true}).click();
+        await panel.getByText("Performance tests",{exact:true}).waitFor();
+        await h.shot("test-links");
+      }
+      const choices=await ids();
+      check("both tests and edit copies "+vr,["fg-test-stress","fg-test-stress640","fg-bellwater","fg-bellwater640","fg-region640"].every(id=>choices.includes(id)),choices);
+      for (const example of ["stress", "stress640"]) {
+        if(vr) {
+          const label=example==="stress"?"Bellwater 320 m · BitPulse":"Bellwater 640 m · Streaming";
+          const target=await ev(label=>!!window.__nswpTest.console.sheet.whereIs(label),label);
+          check("wrist target "+example,target,await ev(()=>window.__nswpTest.console.describe()));
+          if(!await ev(label=>window.__nswpTest.console.pressLabelled(label),label))throw Error("Missing wrist button "+label);
+        } else {
+          await panel.locator('[data-id="fg-test-'+example+'"]').click();
+        }
+        await page.waitForURL(WORLD+"/?example="+example,{timeout:20000});
+        await page.waitForFunction(()=>window.__nswpTest?.state["forge-ready"],null,{timeout:45000});
+        if(vr)await page.waitForFunction(()=>window.__nswpTest.state.xr==="presenting",null,{timeout:20000});
+        const size=example==="stress"?320:640;
+        check("read-only "+size+" m "+vr,await dock.count()===0 &&
+          await ev(size=>window.__forge.stress().diagnostics.sideM===size,size),page.url());
+        const actions=await ids();
+        check("only standalone XR 320 offers sharing "+size+" "+vr,actions.includes("forge-pulse-share")===(vr&&size===320),actions);
+        await ev(()=>window.__nswpTest.controls.run("back-to-forge"));
+        await page.waitForURL(WORLD+"/",{timeout:20000});
+        await page.waitForFunction(()=>window.__nswpTest?.state["forge-ready"]);
+        if(vr)await page.waitForFunction(()=>window.__nswpTest.state.xr==="presenting",null,{timeout:20000});
+        check("kept editor draft "+size+" "+vr,await ev(()=>localStorage.getItem("forge:last"))===draft);
+        if(example==="stress"){
+          if(vr) await wristWorlds();
+          else await dock.getByRole("button",{name:"Worlds",exact:true}).click();
+          await h.until(async()=>(await ids()).includes("fg-test-stress640"));
+        }
+      }
+      await ev(()=>window.__nswpTest.controls.run("fg-draft"));
+      check("reopened draft "+vr,!!await h.until(async()=>(await h.forge()).root===draft,10000),h.errors);
+      check("no unsolicited diagnostic request or page errors "+vr,reports===0&&!h.errors.length,h.errors);
+    } finally {await ctx.close();}
+  }
+}
+
 async function highlandTrial() {
   const ctx=await context(true);
   const reports=[];
@@ -1429,7 +1508,8 @@ async function wideTrial() {
 }
 let timing = null;
 try {
-  if (process.argv.includes("--sky")) await skyTrial();
+  if (process.argv.includes("--test-links")) await testLinksTrial();
+  else if (process.argv.includes("--sky")) await skyTrial();
   else if (process.argv.includes("--orbit")) await orbitTrial();
   else if (process.argv.includes("--wide")) await wideTrial();
   else if (process.argv.includes("--welcome")) await welcomeTrial();

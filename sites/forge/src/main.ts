@@ -26,7 +26,7 @@ import { toolbar } from "./toolbar.js";
 import { mobileWelcome } from "./welcome.js";
 import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
-import { opening } from "./opening.js";
+import { openForgePage, opening } from "./opening.js";
 
 import { doorAt, readLevel, visit } from "./doors.js";
 import { entryPoint, defaultEntrance } from "./entities.js";
@@ -269,7 +269,7 @@ void startWorld({
             }
           }else if (highlands) forge.populateGroves((await import("./highlands.js")).highlandGroves());
           kit.controls.setPlaying(true);
-          kit.controls.add({id:"back-to-forge",section:"travel",icon:"raise",label:"Back to Forge",act:()=>location.assign("/")});
+          kit.controls.add({id:"back-to-forge",section:"travel",icon:"raise",label:"Back to Forge",act:()=>openForgePage("/", forge!.inXR)});
         } else if (level) {
           if (level.spawn) forge.arrivePublished(true);
           // The kit places this gate before the asynchronous recipe is ready.
