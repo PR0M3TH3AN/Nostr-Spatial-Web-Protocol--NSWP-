@@ -1,94 +1,120 @@
 import { AREAS, StressRun, type Reading, type SceneArea, type RunResult } from "./stress-run.js";
+import { FrameProbe } from "./stress-frame.js";
 
-type State = "local" | "review" | "recording" | "sending" | "sent" | "failed" | "quota";
-export type Share = (run: RunResult, quest3s: boolean, signal: AbortSignal) => Promise<string>;
+type Report = NonNullable<ReturnType<typeof reportBody>>;
+type State = "local" | "review" | "recording" | "ready" | "sending" | "sent" | "failed" | "quota";
 
-// A grant belongs to one fresh interval in this page. There is no storage,
-// retry queue, initial device probe, user identifier or URL-activated grant.
+// Identity here is the in-memory sample instance. Never send its root or a title.
+export type Sample = { test: string };
 export class StressShare {
+  private session?: Sample;
   private run?: StressRun;
   private request?: AbortController;
   private skip = true;
+  private hz?: number;
+  probe?: FrameProbe;
+  body?: Report;
   state: State = "local";
-  quest3s = false;
   receipt = "";
+  quest3s = false;
   constructor(
-    private allowed: () => boolean,
-    private send: Share,
+    private current: () => Sample | undefined,
     private notify: (message: string) => void,
+    private attach: (p?: FrameProbe) => void,
+    private send = submit,
   ) {}
-
   get seconds() {
     return Math.floor((this.run?.elapsed ?? 0) / 1000);
   }
-
+  get busy() {
+    return !!this.session;
+  }
   review() {
-    if (!this.allowed() || this.state === "sending" || this.state === "recording") return;
+    if (this.busy) return;
+    this.session = this.current();
+    if (!this.session) return;
     this.state = "review";
     this.receipt = "";
-    this.quest3s = false;
   }
-
   start() {
-    if (this.state !== "review" || !this.allowed()) return;
-    this.receipt = "";
+    if (this.state !== "review" || !this.check()) return;
     this.state = "recording";
     this.run = new StressRun();
-    // The kit's current sampling interval may straddle the consent action.
     this.skip = true;
   }
-
+  private detach() {
+    this.probe?.dispose();
+    this.probe = undefined;
+    this.attach();
+    this.run = undefined;
+  }
   cancel() {
     this.request?.abort();
     this.request = undefined;
-    this.run = undefined;
+    this.detach();
+    this.session = this.body = undefined;
     this.state = "local";
     this.quest3s = false;
     this.receipt = "";
   }
-
   suspend() {
-    if (this.state === "review" || this.state === "recording" || this.state === "sending") this.cancel();
+    if (this.busy) this.cancel();
   }
-
+  check() {
+    if (!this.session) return false;
+    if (this.session === this.current()) return true;
+    this.cancel();
+    this.notify("Sample changed or unavailable. Recording cleared.");
+    return false;
+  }
   sample(ms: number, fps: number, hz: number | undefined, reading: Reading, area: SceneArea) {
-    if (!this.run) return;
-    if (!this.allowed()) return this.cancel();
-    if (this.skip) {
+    if (!this.run || !this.check()) return;
+    // Ignore the window that straddles Start. Restart all peaks on a rate change.
+    if (this.skip || hz !== this.hz) {
       this.skip = false;
+      this.hz = hz;
+      this.probe?.dispose();
+      this.probe = new FrameProbe();
+      this.attach(this.probe);
+      this.run = new StressRun();
       return;
     }
     this.run.sample(ms, fps, hz, reading, area);
     if (this.run.elapsed < 30000) return;
-    const result = this.run.finish();
-    this.run = undefined;
-    this.state = "sending";
-    const request = (this.request = new AbortController());
-    void this.deliver(result, request);
-    this.quest3s = false;
+    this.body = this.probe && reportBody(this.run.finish(), this.quest3s, this.session!.test as MapKey, this.probe);
+    this.detach();
+    if (!this.body) {
+      this.cancel();
+      this.notify("No valid frame location. Nothing sent.");
+      return;
+    }
+    this.state = "ready";
+    this.notify("Report ready. Open View to review and send.");
   }
-
-  private async deliver(result: RunResult, request: AbortController) {
+  async confirm() {
+    if (this.state !== "ready" || !this.body || !this.check()) return;
+    const request = (this.request = new AbortController());
+    this.state = "sending";
     try {
-      const receipt = await this.send(result, this.quest3s, request.signal);
+      const receipt = await this.send(this.body, request.signal);
       if (request.signal.aborted) return;
-      this.state = "sent";
       this.receipt = receipt;
+      this.state = "sent";
     } catch (error) {
       if (request.signal.aborted) return;
       this.state = error instanceof QuotaError ? "quota" : "failed";
     }
-    this.request = undefined;
+    this.session = this.body = this.request = undefined;
+    this.quest3s = false;
     this.notify(
       this.state === "sent"
         ? "BitPulse received · " + this.receipt
         : this.state === "quota"
           ? "BitPulse limit reached. Try later."
-          : "BitPulse delivery unconfirmed. No automatic retry.",
+          : "Delivery unconfirmed. No automatic retry.",
     );
   }
 }
-
 class QuotaError extends Error {}
 
 interface Context {
@@ -100,9 +126,34 @@ interface Context {
   doNotTrack?: string | null;
 }
 
-export function eligible(c: Context) {
+export const maps = {
+  bellwater: "Bellwater 320 m",
+  bellwater640: "Bellwater 640 m",
+  highlands: "Bellwater Pass",
+  "pump-dusk": "Pump House at dusk",
+  woodland: "Woodland",
+  "woodland-dive": "Woodland Dive",
+  emberwick: "Emberwick",
+  "signal-nine": "Signal Nine",
+  afterlight: "Afterlight",
+  "court-of-the-sun": "Court of the Sun",
+  switchyard: "Switchyard",
+};
+export type MapKey = keyof typeof maps;
+const examples: Partial<Record<MapKey, string>> = {
+  bellwater: "stress",
+  bellwater640: "stress640",
+  highlands: "highlands",
+  "pump-dusk": "pump-dusk",
+};
+export function eligible(c: Context, test: string, published: boolean) {
+  if (!Object.hasOwn(maps, test)) return false;
+  const example = examples[test as MapKey];
+  const base = "https://forge.bitblocks.network/";
+  const path = published ? base + (example ? "?example=" + example : test) : base;
+  if (!published && test === "bellwater") return false;
   return (
-    c.href === "https://forge.bitblocks.network/?example=stress" &&
+    (c.href === path || (!published && !example && c.href === base + "?edit=" + test)) &&
     c.topLevel &&
     c.visible &&
     c.xr &&
@@ -117,24 +168,46 @@ function count(n: number | null, max: number) {
 }
 
 // Build a new object from fixed fields, never serialize a kit reading or world.
-export function reportBody(run: RunResult, quest3s: boolean) {
+export function reportBody(run: RunResult, quest3s: boolean, test: MapKey, probe: FrameProbe) {
+  const place = probe.worst;
+  const peakMs = count(probe.peakMs, 60000);
+  if (!place || peakMs === null || !Object.hasOwn(maps, test)) return;
+  const { mode, preview, scale } = place;
+  const scalePpm = Math.round(scale * 1e6);
+  const x = Math.round(place.x),
+    y = Math.round(place.y),
+    z = Math.round(place.z);
+  if (
+    ![x, y, z].every((n) => Number.isSafeInteger(n) && Math.abs(n) <= 32768) ||
+    !Number.isSafeInteger(scalePpm) ||
+    scalePpm < 1 ||
+    scalePpm > 1e8 ||
+    !["editor", "explore", "player"].includes(mode) ||
+    !["game", "neutral", "wire"].includes(preview)
+  )
+    return;
+  const { cpuMs, gpuMs, heapMiB } = probe.hardware;
   const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
   const areas: Partial<Record<SceneArea, { fps: number | null; peakMs: number | null }>> = {};
-  for (const name of AREAS) {
-    const a = run.areas[name];
-    if (a) areas[name] = { fps: count(a.fps, 500), peakMs: count(a.peakMs, 60000) };
-  }
+  if (test === "bellwater")
+    for (const name of AREAS) {
+      const a = run.areas[name];
+      if (a) areas[name] = { fps: count(a.fps, 500), peakMs: count(a.peakMs, 60000) };
+    }
   return {
-    v: 1,
+    v: 2,
     project: "forge",
-    test: "bellwater",
+    test,
+    view: { mode, preview, scalePpm },
+    location: { x, y, z },
+    hardware: { cpuMs: count(cpuMs, 60000), gpuMs: count(gpuMs, 60000), heapMiB: count(heapMiB, 1048576) },
     synthetic: false,
     nonce,
     device: quest3s ? "quest_3s" : "unspecified",
     seconds: 30,
     metrics: {
       fps: count(run.medianFps, 500),
-      peakMs: count(run.peakMs, 60000),
+      peakMs,
       hz: count(run.hz, 500),
       triangles: count(run.maxTriangles, 100000000),
       calls: count(run.maxCalls, 1000000),
@@ -145,8 +218,7 @@ export function reportBody(run: RunResult, quest3s: boolean) {
   };
 }
 
-export const submit: Share = async (run, quest3s, signal) => {
-  const body = reportBody(run, quest3s);
+export async function submit(body: Report, signal: AbortSignal) {
   const request = new AbortController();
   const abort = () => request.abort();
   signal.throwIfAborted();
@@ -171,4 +243,4 @@ export const submit: Share = async (run, quest3s, signal) => {
     clearTimeout(timer);
     signal.removeEventListener("abort", abort);
   }
-};
+}

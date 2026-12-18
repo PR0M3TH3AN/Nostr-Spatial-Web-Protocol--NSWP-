@@ -54,12 +54,12 @@ void startWorld({
   site: pump ? "forge-pump-dusk" : highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
   quiet: !level,
   roomPresence: !!level || pump,
-  title: stress640 ? "Bellwater 640 m · BitPulse local" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
+  title: stress640 ? "Bellwater 640 m · BitPulse" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
   items: level?.items ?? "allowed",
   localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
-  purpose: stress640 ? "Local BitPulse test · Follow the road east to the watchtower. View shows local results." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
+  purpose: stress640 ? "BitPulse · Follow the road east to the watchtower. Open View to share performance." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
     level?.summary ??
     "Choose Add ground, Dig or Erode. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
   palette: { ground: 0x222222, accent: 0xdadada, text: "#f5f5f5" },
@@ -274,6 +274,7 @@ void startWorld({
           if (forge.terrainUnavailable) stage = "terrain worker";
           throw Error("Initial terrain unavailable");
         }
+        if((source || visiting) && !o.refused && o.from==="recipe") forge.performanceSample={test:source?.slug ?? (stress640?"bellwater640":stress?"bellwater":pump?"pump-dusk":"highlands")};
         stage = visiting ? "world controls" : "editor tools";
         if (highlands || pump) {
           if(stress){
@@ -282,12 +283,10 @@ void startWorld({
             const monitor=kit.monitor;
             if(monitor){
               pulse=new (await import("./stress-pulse.js")).StressPulse(performance.now(),stress640?640:320);
-              const {installSharing}=await import("./stress-controls.js");
-              sharing=installSharing(kit, monitor, pulse,()=>forge!.adaptiveReading());
               kit.controls.add({id:"forge-pulse",section:"view",icon:"vr",label:()=>pulse!.label(),
                 act:()=>{kit.controls.say(pulse!.label()+" · Local monitor");}});
               kit.controls.add({id:"forge-pulse-reset",section:"view",icon:"rewind",label:"Restart BitPulse sample",
-                hidden:()=>sharing?.state==="recording" || sharing?.state==="review",
+                hidden:()=>!!sharing?.busy,
                 act:()=>{pulse!.reset();if(!monitor.active)monitor.toggle();kit.controls.add();}});
             }
           }else if (highlands) forge.populateGroves((await import("./highlands.js")).highlandGroves());
@@ -342,6 +341,10 @@ void startWorld({
             Math.abs(o.position.z - WELCOME_AT[1]) < 1e-6,
         );
         if (welcome) forge.holdSign(welcome, WELCOME_AT[0], WELCOME_AT[1]);
+        if(kit.monitor){
+          const {installSharing}=await import("./stress-controls.js");
+          sharing=installSharing(kit,kit.monitor,pulse,()=>forge!.adaptiveReading(),forge);
+        }
         updateHud = gameInterface(kit, forge, level);
         kit.note("forge-ready", true);
         kit.note("picture-ready", true);
@@ -419,7 +422,11 @@ void startWorld({
           return;
         }
         if (!forge) return;
-        if(sharing?.state==="recording" && !kit.monitor?.active)sharing.cancel();
+        if(sharing?.busy){
+          if(sharing.state==="recording" && !kit.monitor?.active)sharing.cancel();
+          else sharing.check();
+        }
+        if(forge.frameProbe)forge.frameProbe.update(performance.now());
         if(pulse && forge.inXR!==monitoring){
           monitoring=forge.inXR;
           if(monitoring){pulse.reset();if(!kit.monitor?.active)kit.monitor?.toggle();}

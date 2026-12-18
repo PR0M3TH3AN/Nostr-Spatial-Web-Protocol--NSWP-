@@ -896,6 +896,7 @@ async function testLinksTrial() {
         await h.shot("test-links");
       }
       const choices=await ids();
+      check("private editor has no share action "+vr,!choices.includes("forge-pulse-share")&&!choices.includes("forge-pulse-settings"),choices);
       check("both tests and edit copies "+vr,["fg-test-stress","fg-test-stress640","fg-bellwater","fg-bellwater640","fg-region640"].every(id=>choices.includes(id)),choices);
       for (const example of ["stress", "stress640"]) {
         if(vr) {
@@ -913,7 +914,22 @@ async function testLinksTrial() {
         check("read-only "+size+" m "+vr,await dock.count()===0 &&
           await ev(size=>window.__forge.stress().diagnostics.sideM===size,size),page.url());
         const actions=await ids();
-        check("only standalone XR 320 offers sharing "+size+" "+vr,actions.includes("forge-pulse-share")===(vr&&size===320),actions);
+        check("both public tests offer VR sharing "+size+" "+vr,actions.includes("forge-pulse-share")===vr && actions.includes("forge-pulse-quick")===vr,actions);
+        if(vr){
+          await ev(()=>{
+            const l=window.__xr.controllers.left;
+            l.position.set(.17,1.24,-.43);
+            l.quaternion.set(-.270598,-.653281,.270598,.653281);
+            window.__nswpTest.controls.signal("show:view");
+          });
+          await h.frames(12);
+          const visible=label=>ev(s=>!!window.__nswpTest.console.sheet.whereIs(s),label);
+          check("wrist Share performance "+size,await visible("Share performance"),await ev(()=>window.__nswpTest.console.describe()));
+          await ev(()=>window.__nswpTest.console.pressLabelled("Share performance"));
+          await h.frames(5);
+          check("wrist Record 30 seconds "+size,await visible("Record 30 seconds"),await ev(()=>window.__nswpTest.console.describe()));
+          await ev(()=>window.__nswpTest.controls.run("forge-pulse-cancel"));
+        }
         await ev(()=>window.__nswpTest.controls.run("back-to-forge"));
         await page.waitForURL(WORLD+"/",{timeout:20000});
         await page.waitForFunction(()=>window.__nswpTest?.state["forge-ready"]);
@@ -928,6 +944,30 @@ async function testLinksTrial() {
       if (vr) await ev(()=>window.__nswpTest.controls.run("fg-draft"));
       else await page.getByRole("button",{name:"Continue your world",exact:true}).click({timeout:15000});
       check("reopened draft "+vr,!!await h.until(async()=>(await h.forge())?.root===draft,15000),[await h.forge(),h.errors]);
+      if(vr && process.argv.includes("--soak")){
+        await wristWorlds();
+        const run=id=>ev(id=>window.__nswpTest.controls.run(id),id);
+        await run("fg-bellwater");
+        const editable=await h.until(async()=>(await ids()).includes("forge-pulse-settings"),30000);
+        check("clean sample copy is eligible",editable,await h.forge());
+        if(editable){
+          const sample=async(mode,preview)=>{
+            await run("forge-pulse-share");
+            await run("forge-pulse-start");
+            const done=await h.until(async()=>(await ids()).includes("forge-pulse-send"),85000);
+            const row=await ev(()=>window.__nswpTest.controls.view().sections.flatMap(s=>s.items)
+              .find(i=>i.id==="forge-pulse-result-1")?.label);
+            check("VR report "+mode,done && row?.includes(mode) && row?.includes(preview) &&
+              (mode==="editor" ? !row.endsWith(" 1×"):row.endsWith(" 1×")),row??await h.forge());
+            await run("forge-pulse-cancel");
+          };
+          await run("arm-preview"); await run("arm-preview-wire");
+          await sample("editor","LOD wireframe");
+          await run("fg-explore");
+          await h.frames(25);
+          await sample("explore","Game lighting");
+        }
+      }
       check("no unsolicited diagnostic request or page errors "+vr,reports===0&&!h.errors.length,h.errors);
     } finally {await ctx.close();}
   }
@@ -1028,7 +1068,7 @@ async function highlandTrial() {
       const run=await ev(()=>window.__forge.stress());
       results["simulated XR only"]=run;
       await comparePulse(run);
-      check("640 m BitPulse is local only",ready&&run.diagnostics.sideM===640&&run.diagnostics.samples>0 &&
+      check("640 m BitPulse remains local without consent",ready&&run.diagnostics.sideM===640&&run.diagnostics.samples>0 &&
         run.maxCalls>0&&run.maxTriangles>0&&!reports.length,run);
       check("no renderer errors",!h.errors.length,h.errors);
       return;
@@ -1107,9 +1147,20 @@ async function highlandTrial() {
         await press("share");
         await press("model");
         await press("start");
+        const ready=await h.until(async()=>!!(await rows()).send,100000);
+        const preview=await rows();
+        check("pending until final Send",ready && reports.length===0 && preview["result-1"]?.includes("player") &&
+          preview["result-2"]?.includes("XYZ") && preview["result-6"]?.includes("GPU"),preview);
+        await press("share");
+        await frames(6);
+        const target=await ev(()=>window.__nswpTest.console.sheet.whereIs("Send to BitPulse"));
+        check("review has a reachable Send button",!!target,await ev(()=>window.__nswpTest.console.describe()));
+        await press("send");
         const sent=await h.until(async()=>reports.length===1 && (await rows()).status?.includes("received"),100000);
         const report=reports[0];
-        check("one opt-in summary and matching receipt",sent && report.body.device==="quest_3s" &&
+        check("one opt-in summary and matching receipt",sent && report.body.v===2 && report.body.test==="bellwater" &&
+          report.body.view.mode==="player" && report.body.view.scalePpm===1000000 && report.body.hardware.cpuMs!==null &&
+          Number.isInteger(report.body.location.x) && report.body.device==="quest_3s" &&
           !report.headers.referer && !report.headers.cookie && report.body.metrics.calls>0 &&
           report.body.metrics.triangles>0 && (await rows()).status.includes(report.body.nonce.slice(0,10)),
           {count:reports.length,rows:await rows()});

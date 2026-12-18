@@ -287,7 +287,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
   }
   // Resolve and verify everything first. Preserve unsaved edits locally before changing scenes.
-  function load(get: () => Promise<{ recipe: Recipe; info?: Entry; stream?:BlossomTiles }>, copy = false, play = false) {
+  function load(get: () => Promise<{ recipe: Recipe; info?: Entry; stream?:BlossomTiles }>, copy = false, play = false, sample?:"highlands"|"bellwater640") {
     return run("Opening landscape…", async () => {
       const owner = who,
         root = f.root;
@@ -295,6 +295,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const { recipe, info, stream } = await get();
       await preserveDraft(owner, root);
       await f.load(recipe, localPrefix(owner), () => owner === account(signer),stream);
+      if(sample)f.performanceSample={test:sample};
       previewFor(f)?.reset();
       level = undefined;
       reviewAfterLogin = undefined;
@@ -750,11 +751,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   });
   add({
     id:"fg-region640",icon:"play",label:"Bellwater · Stream & sculpt 640 m",hidden:main,
-    act:()=>load(()=>BlossomTiles.example()),
+    act:()=>load(()=>BlossomTiles.example(),false,false,"bellwater640"),
   });
   add({
     id:"fg-bellwater640",icon:"look",label:"Bellwater · Edit 640 m",hidden:main,
-    act:()=>load(async()=>({recipe:(await import("./stress640.js")).stressWorld640()})),
+    act:()=>load(async()=>({recipe:(await import("./stress640.js")).stressWorld640()}),false,false,"bellwater640"),
   });
   add({
     id:"fg-bellwater",icon:"look",label:"Bellwater Pass · Edit 320 m",hidden:main,
@@ -765,7 +766,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       // needs each tree in the recipe for selection, removal and replay.
       recipe.studio!.plants=[...(recipe.studio!.plants??[]),...highlandGroves().flat()];
       return {recipe};
-    }),
+    },false,false,"highlands"),
   });
   add({
     id:"fg-split-falls",icon:"look",label:"Split Falls · Layered streams",hidden:main,

@@ -650,6 +650,23 @@ export class Forge {
   private readonly inputBox = new THREE.Box3();
   private readonly localRay = new THREE.Ray();
   private readonly inverse = new THREE.Matrix4();
+  // Set only by verified arrivals or built-in sample loaders. Each edit
+  // or document replacement invalidates this capability, even after Undo.
+  performanceSample?: {test:string};
+  frameProbe?:import("./stress-frame.js").FrameProbe;
+  performancePlace=():import("./stress-frame.js").Place|undefined=>{
+    const mode=this.published?"player":this.exploring?"explore":"editor";
+    const preview=this.playing?"game":this.previewMode.mode;
+    const scale=this.group.scale.x;
+    if(this.view.active){
+      // Never inverse-transform a physical headset or controller pose.
+      const {x,z}=this.brush.visible?this.brush.position:(this.focus??{x:0,z:0});
+      const y=this.brush.visible?this.brush.position.y:(this.blockout.soil?.(Math.round(x*1000),Math.round(z*1000))??0)/1000;
+      return {mode,preview,scale,x,y,z};
+    }
+    const rig=this.kit.gamePosition?.();
+    if(rig)return {mode,preview,scale,x:rig.x,y:rig.y+this.groundOffset,z:rig.z};
+  };
   private readonly brush: THREE.Mesh;
   private means: { done(): void } | null = null;
   private rootSign: THREE.Sprite | null = null;
@@ -1485,6 +1502,7 @@ export class Forge {
         this.warning("Autosave failed. Open Worlds and download a copy or save to BitLogin Files before leaving.");
       }
     }
+    this.performanceSample=undefined;
     this.displayed = { recipe: r, history, root, revision: this.displayed.revision + 1, saved };
     if(interfaceOnly){
       if(previous.studio?.models!==r.studio?.models){
@@ -2224,6 +2242,8 @@ export class Forge {
     let lastXR = false;
     const after = this.kit.scene.onAfterRender;
     this.kit.scene.onAfterRender = (...args) => {
+      if(this.frameProbe && args[0].xr.enabled && args[2]===args[0].xr.getCamera())
+        this.frameProbe.end(performance.now(),this.performancePlace);
       this.previewMode.end(this.kit.scene, this.blockout.water);
       this.visibility.end(this.group);
       after.apply(this.kit.scene, args);
@@ -2231,6 +2251,8 @@ export class Forge {
       if(this.pen.enabled) this.pen.capture(args[0]);
     };
     this.kit.scene.onBeforeRender = (renderer, _scene, camera) => {
+      if(this.frameProbe && renderer.xr.enabled && camera===renderer.xr.getCamera() && !this.kit.editingBlocked?.(true) && !this.kit.crossingActive?.())
+        this.frameProbe.begin(renderer.getContext(),performance.now());
       const preview = this.previewMode.mode !== "game" && this.group.visible && !this.playing &&
         !this.bench?.active && (renderer.xr.isPresenting || !renderer.getRenderTarget());
       this.blockout.atmosphere.before(renderer,this.view.active || preview);
