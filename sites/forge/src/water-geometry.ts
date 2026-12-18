@@ -70,13 +70,15 @@ export function waterGeometry(plan: Landscape, swell = false) {
   const moving = (i: number) => v[2 * i] !== 0 || v[2 * i + 1] !== 0;
   // The terrain support pass uses these same water heights, including
   // wet/wet cliffs, crossing streams, and adjoining pools at different levels.
-  const corner = (x: number, z: number, i: number) => waterCorner(h,v,x,z,i) * .001;
-  function emit() {
-    const k = positions.length / 3 - 4;
-    // Resolve the profile at the shared corner, including waterfall lips.
-    for (let n = k; n < k + 4; n++) {
-      const x = (positions[3 * n]! - leftEdge) * 4,
-        z = (positions[3 * n + 2]! - topEdge) * 4;
+  // Every property comes from the same neighbourhood of up to four cells.
+  // Cache each lattice point within the page (including its far edges) so
+  // neighbouring triangles can reuse the vertex and its wave calculation.
+  function corner(x:number,z:number,i:number) {
+      const slot=x-begin+(z-begin)*(plan.width+1);
+      if(corners[slot])return corners[slot]-1;
+      const vertex=positions.length/3;
+      corners[slot]=vertex+1;
+      positions.push(x*.25+leftEdge,waterCorner(h,v,x,z,i)*.001,z*.25+topEdge);
       let pace=0, style=0, dry=false, rim=0, low=Infinity, high=-Infinity;
       let channel = 1, impact=0, slope=0, steep=0, samples=0, vx=0,vz=0, side=0, count=0;
       for (let j = Math.max(z - 1, 0); j <= Math.min(N - 1, z); j++)
@@ -114,8 +116,7 @@ export function waterGeometry(plan: Landscape, swell = false) {
       impacts.push(impact/(255*samples));
       sides.push(side/(1000*Math.max(1,count)));
       designs.push(count?pace/count:1,style/Math.max(1,count));
-    }
-    indices.push(k, k + 1, k + 2, k, k + 2, k + 3);
+      return vertex;
   }
   // Keep both ends of an optimized strip away from non-uniform corners.
   // Even a single shore or current value at the tip of a long triangle
@@ -144,6 +145,7 @@ export function waterGeometry(plan: Landscape, swell = false) {
     }
     return;
   }
+  const corners = new Uint32Array((plan.width+1)**2);
   for (let j = begin; j < limit; j++)
     for (let i = begin; i < limit;) {
       const a = i + j * N;
@@ -161,25 +163,9 @@ export function waterGeometry(plan: Landscape, swell = false) {
           end++;
         }
       }
-      const left = i * 0.25 + leftEdge,
-        right = end * 0.25 + leftEdge,
-        top = j * 0.25 + topEdge,
-        bottom = top + 0.25;
-      positions.push(
-        left,
-        corner(i, j, a),
-        top,
-        left,
-        corner(i, j + 1, a),
-        bottom,
-        right,
-        corner(end, j + 1, a),
-        bottom,
-        right,
-        corner(end, j, a),
-        top,
-      );
-      emit();
+      const nw=corner(i,j,a),sw=corner(i,j+1,a),
+        se=corner(end,j+1,a),ne=corner(end,j,a);
+      indices.push(nw,sw,se,nw,se,ne);
       i = end;
     }
   }

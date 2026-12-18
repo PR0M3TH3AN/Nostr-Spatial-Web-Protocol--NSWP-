@@ -1,3 +1,4 @@
+import { bake } from "../src/material-bake.js";
 import { lift } from "../src/timeline.js";
 import { assetId, putModel, readAssets } from "../src/studio-assets.js";
 import { PlacedModels } from "../src/studio-instances.js";
@@ -175,4 +176,54 @@ it("keeps live tracks while independent Studio batches arrive and leave", () => 
   expect(placed.tracks).toHaveLength(1);
   expect(placed.tracks[0]).toBe(track);
   expect(track.time).toBe(200);
+});
+
+it("prepares Studio geometry off-scene, then uses the newly committed ground and reuses the version", () => {
+  const pose = {x:1000,y:500,z:2000,yaw:45,scale:100};
+  const assets = putModel(undefined, lantern(), pose);
+  const scene = new T.Group(), placed = new PlacedModels(scene);
+  const pending = placed.prepare(assets)!;
+  let slices = 0;
+  for (const _ of pending.build()) {
+    slices++;
+    expect(scene.children).toHaveLength(0);
+    expect(placed.paintTarget({hash:assets[0].hash,copy:0,part:assets[0].model.parts[0].id})).toBeUndefined();
+  }
+  expect(slices).toBeGreaterThan(5);
+  placed.apply(assets,()=>4,undefined,true,pending);
+  pending.dispose();
+  expect(placed.prepare(assets)).toBeUndefined();
+  const mesh = scene.children[0] as T.InstancedMesh;
+  const matrix = new T.Matrix4();
+  mesh.getMatrixAt(0,matrix);
+  expect(matrix.elements[13]).toBe(4);
+  const other = lantern();
+  other.parts[0].x++;
+  const cancelled = placed.prepare(putModel(undefined,other,pose))!;
+  const job = cancelled.build();
+  expect(job.next().done).toBe(false);
+  job.return();
+  cancelled.dispose();
+  expect(scene.children[0]).toBe(mesh);
+  placed.apply(assets,()=>6,undefined,true);
+  mesh.getMatrixAt(0,matrix);
+  expect(matrix.elements[13]).toBe(6);
+  placed.apply([]);
+  expect(scene.children).toHaveLength(0);
+});
+
+it("keeps the enamel texture byte-identical when baking in short strips", () => {
+  const parts = new Parts();
+  parts.draw(lantern());
+  const image = parts.meshes.find(m=>m.material.map)?.material.map?.image;
+  const reference = bake(enamel,64).slice(0,64*64*4);
+  const rgb = new T.Color();
+  for (let i=0; i<reference.length; i+=4) {
+    rgb.setRGB(reference[i]/255,reference[i+1]/255,reference[i+2]/255).convertLinearToSRGB();
+    reference[i]=Math.round(rgb.r*255);
+    reference[i+1]=Math.round(rgb.g*255);
+    reference[i+2]=Math.round(rgb.b*255);
+  }
+  expect(Buffer.from(image.data).equals(reference)).toBe(true);
+  parts.dispose();
 });

@@ -10,7 +10,7 @@
 import {startingForm} from "nswp-sdk/three";
 import {VerticalMotion} from "./motion.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
-import { regionCover } from "./release.js";
+import { regionCover, regionTiles } from "./release.js";
 import type { RegionCover } from "./region-cover.js";
 import type { BlossomTiles, Stage } from "./blossom-tiles.js";
 import { EditorPreview } from "./editor-preview.js";
@@ -519,7 +519,10 @@ export class Forge {
   private async swapRegion(focus:Focus,stage:Stage|undefined,current:()=>boolean){
       const recipe=stage?.recipe??this.recipe(), prior=this.tiles??new Map<string,Tile>(),stream=this.stream;
       const floating=recipe.studio?.motion?.ground===false;
-      const tiles=floating?new Map<string,Tile>():tilePlan(recipe,[focus]);
+      const valid=()=>current()&&!stage?.signal.aborted;
+      const tiles=floating?new Map<string,Tile>():stream?.spatial && this.inXR && recipe.boundsMm[3]===320000
+        ? await regionTiles(recipe,focus,!!stage) : tilePlan(recipe,[focus]);
+      if(!valid())return;
       const ground=stage?.ground??[];
       // A changed watercourse may alter the banks of a downstream crossing.
       if(stage && stream?.spatial){
@@ -545,19 +548,40 @@ export class Forge {
         additions.length ? this.jobs.run(recipe,additions,false,undefined,undefined,false,tiles) : [],
         stage && stream?.spatial && (ground.length || stage.changed.some(p=>!["lights","studio","particles","decals"].includes(p.region?.layer??""))) ? regionCover(recipe) : undefined,
       ]);
-      const valid=()=>current()&&!stage?.signal.aborted;
       if(!valid())return;
-      const maps=cover?new RegionMaps(cover):undefined;
+      const models=stage && stream?.spatial && this.renderer && this.inXR ? this.objects.prepare(recipe.studio?.models) : undefined;
+      const maps=cover||models?new RegionMaps(cover):undefined;
+      if(maps)maps.models=models;
       let staged:(THREE.Mesh|null)[]|undefined;
-      if(this.renderer && (maps||answers.length>16)){
+      if(this.renderer && (maps||answers.length>16||this.retired.length>24)){
         const preparing=this.preparing=new RegionStage(this.kit.scene,this.renderer);
         try{
           staged=await preparing.prepare(answers,a=>this.makeMesh(a),valid,maps);
           if(staged && valid() && cover && maps && recipe.studio?.marks?.some(m=>m.kind==="river")){
             const next=new Map(answers.map((answer,i)=>[answer.key,staged![i]] as const));
-            maps.crags=this.blockout.water.crags.prepare(adjustedStudio(recipe)?.marks??[],cover.plan,
+            const rocks=this.blockout.water.crags.stage(adjustedStudio(recipe)?.marks??[],cover.plan,
               (x,z,limit)=>soil(this.meshes,next,x,z,limit,tiles));
+            maps.crags=await preparing.assemble(rocks,valid);
+            if(maps.crags && valid())await preparing.flush();
+          }
+          if(staged && valid() && maps && recipe.studio && this.inXR){
+            if(models){
+              await preparing.assemble(models.build(),valid);
+              if(valid())await preparing.flush();
+            }
+            maps.structures=await preparing.assemble(this.blockout.stageStructures(recipe.studio),valid);
+            if(maps.structures && valid())await preparing.flush();
+            if(cover && valid()){
+              maps.vegetation=await preparing.assemble(this.blockout.stagePlants(cover,recipe.studio),valid);
+              if(maps.vegetation && valid())await preparing.flush();
+            }
+          }
+          // A rapid second swap must not delete hundreds of GPU buffers
+          // on the commit frame. updateDetail normally drains these first.
+          while(staged && this.retired.length>24 && valid()){
+            const count=this.retired.length;
             await preparing.flush();
+            if(this.retired.length===count)this.recycle(24); // suspended session
           }
           if(!staged||!valid()){
             for(const mesh of staged??[])mesh?.geometry.dispose();
@@ -603,7 +627,7 @@ export class Forge {
     this.requested=this.strokes;
     this.historyLength=this.displayed.history.length;
     if(!this.stream?.spatial)return;
-    this.blockout.apply(recipe.studio??studio(),true,cover);
+    this.blockout.apply(recipe.studio??studio(),true,cover,maps?.structures);
     const land=adjustedStudio(recipe);
     const wet=land?.marks?.filter(channel)??[];
     // A dry valley can change without rebuilding the lake on another hill.
@@ -618,7 +642,7 @@ export class Forge {
     this.blockout.refreshPlants(false,!ground.length,undefined,false,cover,maps);
     // Tracked models and their supports stay pinned for the entire visit.
     this.objects.apply(recipe.studio?.models,(x,z,from)=>this.groundBelow(recipe,x,z,from)??
-      this.groundBelow(recipe,x,z,recipe.boundsMm[4]/1000,from),recipe.studio?.effects,true);
+      this.groundBelow(recipe,x,z,recipe.boundsMm[4]/1000,from),recipe.studio?.effects,true,maps?.models);
     this.fx.apply(false,true);
     if(ground.length || JSON.stringify(before.studio?.decals)!==JSON.stringify(recipe.studio?.decals))this.stickers.apply(this.blockout,true);
   }

@@ -1,3 +1,5 @@
+import {addCanopy} from "./canopy-shade.js";
+import { forgeLighting } from "./light-lod.js";
 import { Contacts } from "./contact.js";
 import * as T from "three";
 
@@ -21,7 +23,7 @@ export class Shade {
     this.amount.set((s?.indoor ?? 92) / 100, (s?.trees ?? 68) / 100);
   }
   private width={value:64};
-  clear(width=64) {
+  clear(width=64, canopy?:Uint8Array) {
     this.width.value=width;
     const side=width>320?512:256;
     if(side!==this.side){
@@ -31,21 +33,12 @@ export class Shade {
       this.field.value=new T.DataTexture(this.data,side,side);
       this.field.value.magFilter=this.field.value.minFilter=T.LinearFilter;
       this.field.value.needsUpdate=true;
-    }else this.data.fill(0);
-    this.any.value = false;
+    }else if(!canopy)this.data.fill(0);
+    if(canopy)this.data.set(canopy);
+    this.any.value = !!canopy;
   }
   canopy(x: number, z: number, r: number) {
-    if (!Number.isFinite(r) || r < 0.4) return;
-    r = Math.min(8, r);
-    const N=this.side,size=this.width.value/N,cell=(v:number)=>Math.max(0,Math.min(N-1,Math.floor(v/size+N/2)));
-    for (let j = cell(z - r); j <= cell(z + r); j++)
-      for (let i = cell(x - r); i <= cell(x + r); i++) {
-        const d = (((i+.5-N/2)*size - x) ** 2 + ((j+.5-N/2)*size - z) ** 2) / (r * r);
-        if (d >= 1) continue;
-        const k = (j * N + i) * 4 + 3;
-        this.data[k] += Math.round((255 - this.data[k]) * (1 - d) ** 2 * 0.94);
-      }
-    this.any.value = true;
+    if(addCanopy(this.data,this.side,this.width.value,x,z,r))this.any.value=true;
   }
   cover(bounds: T.Box3, inverse: T.Matrix4, b: { x: number; z: number; w: number; d: number; y: number; h: number }) {
     const N=this.side,size=this.width.value/N,cell=(v:number)=>Math.max(0,Math.min(N-1,Math.floor(v/size+N/2)));
@@ -103,7 +96,7 @@ export class Shade {
        contactP=position+normal*.32;
      #endif`,
       );
-    const lighting = T.ShaderChunk.lights_fragment_begin.replace(
+    const lighting = forgeLighting.replace(
       "getDirectionalLightInfo( directionalLight, directLight );",
       "getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= daylight;",
     );

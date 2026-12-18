@@ -81,10 +81,11 @@ it("leaves the middle of a still pond clear of bank fade", () => {
   const pos = g.getAttribute("position"),
     bank = g.getAttribute("shore");
   let found = false;
-  for (let i = 0; i < pos.count; i += 4) {
-    if (pos.getX(i) <= 0 && pos.getX(i + 2) >= 0 && pos.getZ(i) === 0) {
+  const indices = g.index!.array;
+  for (let i = 0; i < indices.length; i += 6) {
+    if (pos.getX(indices[i]) <= 0 && pos.getX(indices[i + 2]) >= 0 && pos.getZ(indices[i]) === 0) {
       found = true;
-      for (let k = 0; k < 4; k++) expect(bank.getX(i + k)).toBeLessThan(0.65);
+      for (let k = 0; k < 6; k++) expect(bank.getX(indices[i + k])).toBeLessThan(0.65);
     }
   }
   expect(found).toBe(true);

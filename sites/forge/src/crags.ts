@@ -1,3 +1,5 @@
+import { worldBounds } from "./visibility.js";
+import { forgeLighting } from "./light-lod.js";
 import { registerWireTiers } from "./editor-preview.js";
 import * as T from "three";
 import { DRY, type Landscape } from "./landscape.js";
@@ -7,7 +9,7 @@ import type { Mark } from "./voxel/studio.js";
 type Bed = (x:number,z:number,ceiling:number)=>number;
 type Stone = {mark:number;id:number;x:number;z:number;scale:number};
 type Cluster = {box:T.Box3; far:boolean};
-type Piece = {stone:Stone;box:T.Box3;start:number;end:number;cluster:Cluster;coarse:Uint16Array};
+type Piece = {stone:Stone;box:T.Box3;visible:boolean;start:number;end:number;cluster:Cluster;coarse:Uint16Array};
 
 // Use the same positions, wetness and normals at both distances. Sample the
 // shoulder as well as the crown so the facets don't turn into pointed cones.
@@ -44,7 +46,7 @@ function slate(){
       "#include <begin_vertex>",`#include <begin_vertex>
        cragPosition=position;
        cragSurface=vec2(normal.y,dampness);`);
-    shader.fragmentShader=fields+"uniform sampler2D cragTile;\n"+shader.fragmentShader.replace(
+    shader.fragmentShader=fields+"uniform sampler2D cragTile;\n"+shader.fragmentShader.replace("#include <lights_fragment_begin>",forgeLighting).replace(
       "#include <color_fragment>",`#include <color_fragment>
        vec3 pRock=cragPosition;
        vec2 plane=pRock.xz+vec2(.47,-.73)*pRock.y;
@@ -140,7 +142,7 @@ class Batch {
     let cluster=this.clusters.get(key);
     if(!cluster)this.clusters.set(key,cluster={box:new T.Box3(),far:false});
     cluster.box.union(box);
-    this.pieces.push({stone,box,start,end:this.indices.length,cluster,coarse:distantIndices(base,count,rings)});
+    this.pieces.push({stone,box,visible:true,start,end:this.indices.length,cluster,coarse:distantIndices(base,count,rings)});
   }
 }
 
@@ -148,7 +150,7 @@ class Batch {
 // Two banks, a ledge and two loose stones. Horizontal length keeps slot IDs
 // stable when sculpting changes the vertical profile. Up to 51 × 5 slots.
 // Per-slot randomness keeps overrides stable when neighbours are removed.
-function grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,pass:"edits"|"banks"|"toe"){
+function* grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,pass:"edits"|"banks"|"toe"){
   const f=m.falls;
   if(m.kind!=="river"||!f?.rocks||m.points.length<2)return;
   if(pass==="edits"&&!f.edits?.length)return;
@@ -200,6 +202,9 @@ function grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,pa
     const z=edit?.z??Math.round(p.z-p.dx*offset+p.dz*shift);
     if(Math.max(Math.abs(x),Math.abs(z))>(plan?.half??32000))continue;
     const scale=edit?.scale??100;
+    // Bound work even if every candidate is rejected. Yield between
+    // stones so each contact and its rim probes use the same pending bed.
+    if(batch.probes && batch.probes%6===0)yield;
     batch.probes++;
     const h=bed(x,z,Infinity);
     if(!Number.isFinite(h))continue;
@@ -237,6 +242,8 @@ export class Crags {
   private clusters:Cluster[]=[];
   private full=new Uint16Array(0);
   private last?:Piece;
+  private eye?:T.Vector3;
+  private worldBox=new T.Box3();
   private contact=new T.Vector3();
   private vertical=new T.Ray(new T.Vector3(),new T.Vector3(0,-1,0));
   private a=new T.Vector3();
@@ -245,42 +252,71 @@ export class Crags {
   private scratch=new T.Vector3();
   constructor(private group:T.Group){}
   // Resolve contacts with the staged triangle surface while the prior scene is still live.
-  prepare(marks:Mark[],plan:Landscape|undefined,bed:Bed){
+  *stage(marks:Mark[],plan:Landscape|undefined,bed:Bed){
     const batch=new Batch(plan?108:72);
     for(const pass of ["edits","banks","toe"] as const)
-      for(let i=0;i<marks.length && !batch.full;i++)grow(batch,marks[i],i,plan,bed,pass);
-    return batch;
+      for(let i=0;i<marks.length && !batch.full;i++)yield* grow(batch,marks[i],i,plan,bed,pass);
+    const pieces=batch.pieces,clusters=[...batch.clusters.values()],full=new Uint16Array(batch.indices);
+    if(!pieces.length)return {pieces,clusters,full,geometry:undefined};
+    // Only the compact buffers survive preparation. No live mesh, picking
+    // state or GPU resource changes until the region passes validation.
+    yield;
+    const geometry=new T.BufferGeometry();
+    geometry.setAttribute("position",new T.Float32BufferAttribute(batch.xyz,3));
+    geometry.setAttribute("color",new T.Float32BufferAttribute(batch.color,3));
+    geometry.setAttribute("dampness",new T.Float32BufferAttribute(batch.wet,1));
+    geometry.setIndex(new T.BufferAttribute(full.slice(),1).setUsage(T.DynamicDrawUsage));
+    geometry.setDrawRange(0,full.length);
+    yield;
+    geometry.computeVertexNormals();
+    yield;
+    geometry.computeBoundingSphere();
+    return {pieces,clusters,full,geometry};
+  }
+  prepare(marks:Mark[],plan:Landscape|undefined,bed:Bed){
+    const work=this.stage(marks,plan,bed);
+    let step=work.next();
+    while(!step.done)step=work.next();
+    return step.value;
   }
   rebuild(marks:Mark[],plan:Landscape|undefined,bed:Bed,batch=this.prepare(marks,plan,bed)){
     this.last=undefined;
     this.pieces=batch.pieces;
-    this.clusters=[...batch.clusters.values()];
+    this.clusters=batch.clusters;
     // Full resolution remains authoritative for picking and splash contacts.
-    this.full=new Uint16Array(batch.indices);
-    if(!this.pieces.length){
+    this.full=batch.full;
+    if(!batch.geometry){
       if(this.mesh)this.mesh.visible=false;
       return;
     }
     const mesh=this.mesh??=new T.Mesh(new T.BufferGeometry(),slate());
-    if(!mesh.parent)this.group.add(mesh);
+    if(!mesh.parent){
+      this.group.add(mesh);
+      // Three supplies the union of the XR eyes before uploading the index.
+      // Test tight bounds in world space so moving the editor table works too.
+      mesh.intersectsFrustum=view=>{
+        let changed=false;
+        for(const piece of this.pieces){
+          const visible=view.intersectsBox(worldBounds(this.worldBox,piece.box,mesh.matrixWorld));
+          if(visible!==piece.visible){piece.visible=visible;changed=true;}
+        }
+        if(changed)this.repack(mesh.geometry);
+        return mesh.geometry.drawRange.count>0;
+      };
+    }
     mesh.name="forge-crags";
     mesh.visible=true;
     mesh.geometry.dispose();
-    const g=mesh.geometry=new T.BufferGeometry();
-    g.setAttribute("position",new T.Float32BufferAttribute(batch.xyz,3));
-    g.setAttribute("color",new T.Float32BufferAttribute(batch.color,3));
-    g.setAttribute("dampness",new T.Float32BufferAttribute(batch.wet,1));
-    g.setIndex(new T.BufferAttribute(this.full.slice(),1).setUsage(T.DynamicDrawUsage));
+    mesh.geometry=batch.geometry;
     registerWireTiers(mesh,paint=>{
       for (const p of this.pieces) for (let i=p.start;i<p.end;i++) paint(this.full[i],p.cluster.far ? 4 : 0);
     });
-    g.setDrawRange(0,this.full.length);
-    g.computeVertexNormals();
-    g.computeBoundingSphere();
+    if(this.eye)this.viewer(this.eye);
   }
   // One opaque draw, even for mixed distances. Only repack the index buffer
-  // when a cluster passes through its 5 m hysteresis band.
+  // on a visibility change or after the 5 m hysteresis band.
   viewer(eye:T.Vector3){
+    (this.eye??=new T.Vector3()).copy(eye);
     if(!this.mesh?.visible)return;
     let changed=false;
     for(let i=0;i<this.clusters.length;i++){
@@ -289,10 +325,13 @@ export class Crags {
       const far=d>(cluster.far?19*19:24*24);
       if(far!==cluster.far){cluster.far=far;changed=true;}
     }
-    if(!changed)return;
-    const g=this.mesh.geometry, index=g.index!;
+    if(changed)this.repack(this.mesh.geometry);
+  }
+  private repack(g:T.BufferGeometry){
+    const index=g.index!;
     let n=0;
     for(const p of this.pieces){
+      if(!p.visible)continue;
       if(p.cluster.far){
         index.array.set(p.coarse,n);
         n+=p.coarse.length;
@@ -300,10 +339,11 @@ export class Crags {
         for(let i=p.start;i<p.end;i++)index.array[n++]=this.full[i];
       }
     }
+    g.setDrawRange(0,n);
+    if(!n)return;
     index.clearUpdateRanges();
     index.addUpdateRange(0,n);
     index.needsUpdate=true;
-    g.setDrawRange(0,n);
   }
   private trace(ray:T.Ray,selection:boolean){
     if(!this.mesh?.visible)return;

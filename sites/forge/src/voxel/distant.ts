@@ -5,7 +5,7 @@ import type { ChunkMesh } from "./mc.js";
 
 const ready = reducer.supported ? reducer.ready.then(() => true, () => false) : Promise.resolve(false);
 
-type Levels = { indices: ChunkMesh["indices"]; horizon?: number };
+export type Levels = { indices: ChunkMesh["indices"]; horizon?: number; errors?: [number,number] };
 export async function terrainLevels(m: ChunkMesh, paint: Uint8Array, span=8, wide=true): Promise<Levels> {
   const { indices, positions, normals, wear } = m;
   if (indices.length < 600 || indices.length > 60000 || !(await ready)) return { indices };
@@ -25,20 +25,20 @@ export async function terrainLevels(m: ChunkMesh, paint: Uint8Array, span=8, wid
         locks[i] = 1;
     }
     // Reduce directly from the source each time so errors do not accumulate.
-    // The outer cut is for a patch at least 110 model metres away, including
-    // when the entire editor table fits on the palm of a hand.
+    // Keep each cut's actual error in model metres. Flat adaptive patches
+    // can shed more triangles and switch sooner than a crag at the same range.
     const reduce = (fraction:number, limit:number) => {
       const [next, error] = reducer.simplifyWithAttributes(
         indices, positions, 3, normals, 3, [0.08, 0.08, 0.08], locks,
         Math.floor(indices.length * fraction / 3) * 3, limit,
         ["LockBorder", "ErrorAbsolute"],
       );
-      return error <= limit && next.length ? next : indices;
+      return error <= limit && next.length ? { next, error } : undefined;
     };
-    const middle = reduce(.25,.015);
-    const mid = middle.length <= indices.length * .85 ? middle : undefined;
-    const outer = wide ? reduce(.075,.09) : indices;
-    const far = outer.length <= (mid ?? indices).length * .8 ? outer : undefined;
+    const middle = reduce(wide ? .14 : .25,.015);
+    const mid = middle && middle.next.length <= indices.length * .85 ? middle.next : undefined;
+    const outer = wide ? reduce(.065,.09) : undefined;
+    const far = outer && outer.next.length <= (mid ?? indices).length * .8 ? outer.next : undefined;
     if (!mid && !far) return { indices };
     const end = indices.length + (mid?.length ?? 0);
     const size = end + (far?.length ?? 0);
@@ -46,7 +46,8 @@ export async function terrainLevels(m: ChunkMesh, paint: Uint8Array, span=8, wid
     packed.set(indices);
     if (mid) packed.set(mid, indices.length);
     if (far) packed.set(far, end);
-    return { indices:packed, horizon:far ? end : undefined };
+    return { indices:packed, horizon:far ? end : undefined,
+      errors:wide ? [middle?.error ?? 0,outer?.error ?? 0] : undefined };
   } catch {
     // Insufficient WebAssembly memory must not prevent opening or saving a world.
     return { indices };

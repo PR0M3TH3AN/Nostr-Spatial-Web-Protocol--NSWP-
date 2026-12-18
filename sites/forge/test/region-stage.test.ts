@@ -2,6 +2,12 @@ import { expect, it, vi } from "vitest";
 import * as T from "three";
 import { RegionStage } from "../src/region-stage.js";
 
+import { Blockout,groundMaterial } from "../src/blockout.js";
+import { footprint,studio } from "../src/voxel/studio.js";
+import { stressWorld640 } from "../src/stress640.js";
+import { regionTiles } from "../src/release.js";
+import { tilePlan } from "../src/voxel/residency.js";
+
 function fixture(){
   const scene=new T.Scene();
   const renderer={initTexture:vi.fn()} as unknown as T.WebGLRenderer;
@@ -53,4 +59,100 @@ it("abandons a stale revision without disturbing the active mesh",async()=>{
   expect(created.mock.calls.length).toBeLessThan(meshes.length);
   expect(scene.children).toEqual([active]);
   expect(renderer.initTexture).not.toHaveBeenCalled();
+});
+
+it("backs off XR uploads after a dropped frame, recovers gradually and completes the same batch",async()=>{
+  const {scene,stage,renderer,meshes}=fixture();
+  Object.assign(renderer,{xr:{isPresenting:true,getSession:()=>({frameRate:72})}});
+  let now=100;
+  const clock=vi.spyOn(performance,"now").mockImplementation(()=>now);
+  try{
+    const preparing=stage.prepare(meshes,m=>m,()=>true);
+    const counts:number[]=[];
+    for(const dt of [14,28,14,14,14,14,14,14]){
+      if(!scene.children.length)break;
+      counts.push(scene.children[0].children.length);
+      now+=dt;
+      stage.frame();
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+    expect(counts).toEqual([12,12,6,6,6,12,12,4]);
+    expect(await preparing).toEqual(meshes);
+  }finally{clock.mockRestore();}
+});
+
+it("keeps old buildings and supports through cancellation, then installs matching shell and collision data",async()=>{
+  const {stage,scene}=fixture();
+  const group=new T.Group(),blockout=new Blockout(scene,group,groundMaterial());
+  const before={...studio(),blocks:[footprint("room",[0,4,0],[6,4,5],500,3000,200,"gray")]};
+  blockout.apply(before);
+  const next={...studio(),blocks:stressWorld640().studio!.blocks};
+  const walls=(model:Blockout)=>{
+    const result:number[][]=[];
+    model.fixedShapes((centre,size,rotation)=>result.push([...centre.toArray(),...size.toArray(),...rotation.toArray()]));
+    return result;
+  };
+  const original=walls(blockout),revision=blockout.structureRevision;
+  let valid=true;
+  const cancelled=stage.assemble(blockout.stageStructures(next),()=>valid);
+  valid=false;
+  stage.frame();
+  expect(await cancelled).toBeUndefined();
+  expect(walls(blockout)).toEqual(original);
+  expect(blockout.state).toBe(before);
+  const pending=stage.assemble(blockout.stageStructures(next),()=>true);
+  for(let i=0;i<=next.blocks.length;i++){
+    stage.frame();
+    await Promise.resolve();
+    await Promise.resolve();
+  }
+  const prepared=await pending;
+  expect(prepared).toBeDefined();
+  expect(walls(blockout)).toEqual(original);
+  expect(blockout.structureRevision).toBe(revision);
+  const install=vi.spyOn(prepared!,"install");
+  blockout.apply(next,true,undefined,prepared);
+  expect(install).toHaveBeenCalledOnce();
+  const referenceGroup=new T.Group(),reference=new Blockout(scene,referenceGroup,groundMaterial());
+  reference.apply(next,true);
+  expect(walls(blockout)).toEqual(walls(reference));
+  const boxes=(g:T.Group)=>g.children.find(m=>m.visible&&(m as T.InstancedMesh).isInstancedMesh &&
+    (m as T.Mesh).geometry.hasAttribute("planCenter")) as T.InstancedMesh;
+  for(const eye of [new T.Vector3(128,4,0),new T.Vector3(0,4,0)]){
+    blockout.viewer(eye);
+    reference.viewer(eye);
+    const a=boxes(group),b=boxes(referenceGroup);
+    expect(a.count).toBe(b.count);
+    expect(a.instanceMatrix.array.slice(0,a.count*16)).toEqual(b.instanceMatrix.array.slice(0,b.count*16));
+    expect(a.instanceColor!.array.slice(0,a.count*3)).toEqual(b.instanceColor!.array.slice(0,b.count*3));
+    expect(blockout.distantRooms).toBe(reference.distantRooms);
+  }
+  blockout.apply(before,true,undefined,prepared);
+  expect(install).toHaveBeenCalledOnce();
+  expect(walls(blockout)).toEqual(original);
+});
+
+it("round-trips the exact 640 m patch keys and seams through the planning worker",async()=>{
+  const recipe=stressWorld640(),focus={x:128,z:0};
+  const worker={onmessage:undefined as unknown as (e:{data:unknown})=>Promise<void>,postMessage:vi.fn()};
+  vi.stubGlobal("self",worker);
+  vi.stubGlobal("document",{baseURI:"http://localhost/"});
+  const terminate=vi.fn();
+  vi.stubGlobal("Worker",class{
+    onmessage!:(e:{data:unknown})=>void;
+    terminate=terminate;
+    postMessage(input:unknown){
+      worker.postMessage.mockImplementation((data:unknown)=>this.onmessage({data:structuredClone(data)}));
+      void worker.onmessage({data:structuredClone(input)});
+    }
+  });
+  try{
+    await import("../src/release-worker.js");
+    const tiles=await regionTiles(recipe,focus,true);
+    expect(tiles).toEqual(tilePlan(recipe,[focus]));
+    expect(await regionTiles(recipe,{...focus},false)).toBe(tiles);
+    expect(await regionTiles(recipe,{...focus,radius:4},false)).not.toBe(tiles);
+    expect(terminate).toHaveBeenCalledOnce();
+  }finally{vi.unstubAllGlobals();}
 });

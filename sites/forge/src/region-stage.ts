@@ -1,4 +1,5 @@
 import * as T from "three";
+import type { PreparedModels } from "./studio-instances.js";
 import type { Crags } from "./crags.js";
 import type { RegionCover } from "./region-cover.js";
 import { waterFromBuffers } from "./water-geometry.js";
@@ -16,12 +17,18 @@ export class RegionMaps {
   roads?:T.DataTexture;
   water?:T.BufferGeometry;
   crags?:ReturnType<Crags["prepare"]>;
-  constructor({plan,water}:RegionCover){
+  vegetation?:()=>void;
+  structures?:{key:string;install:()=>void};
+  models?:PreparedModels;
+  constructor(cover?:RegionCover){
+    if(!cover)return;
+    const {plan,water}=cover;
     if(plan.atlas.length)this.mask=texture(plan.atlas,plan.atlasWidth,true);
     if(plan.roads.data)this.roads=texture(plan.roads.data,plan.roads.atlasWidth,false);
     if(water)this.water=waterFromBuffers(water);
   }
   dispose(){
+    this.models?.dispose();
     this.mask?.dispose();
     this.roads?.dispose();
     this.water?.dispose();
@@ -39,6 +46,11 @@ export class RegionStage {
   private used=0;
   private started=0;
   private pending=0;
+  private previous=0;
+  private pressure=0;
+  private get sliceMs(){
+    return this.renderer.xr?.isPresenting ? (this.pressure ? .5 : 1) : 1.5;
+  }
   constructor(private scene:T.Scene,private renderer:T.WebGLRenderer){
     this.group.name="forge-staging";
   }
@@ -57,9 +69,30 @@ export class RegionStage {
         this.group.clear();
         this.pending=this.used=0;
         this.started=performance.now();
+        const xr=this.renderer.xr;
+        if(xr?.isPresenting){
+          // The frame monitor can be off. Back off after a missed XR
+          // deadline and require three healthy frames before recovering.
+          const hz=xr.getSession()?.frameRate || 72;
+          this.pressure=this.previous && this.started-this.previous>1500/hz ? 3 : Math.max(0,this.pressure-1);
+          this.previous=this.started;
+        }
         resolve();
       };
     });
+  }
+  // A block is indivisible. Always allow one even on a slow device.
+  async assemble<T>(work:Generator<void,T>,valid:()=>boolean){
+    let count=0;
+    this.started=performance.now();
+    while(valid()){
+      const step=work.next();
+      if(step.done)return step.value;
+      if(++count>=32 || performance.now()-this.started>=this.sliceMs){
+        count=0;
+        await this.flush();
+      }
+    }
   }
   private add(geometry:T.BufferGeometry){
     const proxy=new T.Mesh(geometry,this.material);
@@ -80,7 +113,11 @@ export class RegionStage {
         const attributes=mesh.geometry.attributes;
         // Interleaved land weights and layers share one buffer.
         for(const key of Object.keys(attributes))if(key!=="landLayers")this.used+=attributes[key].array.byteLength;
-        if(++this.pending>=32||this.used>=1024*1024||performance.now()-this.started>=1.5){
+        this.used+=mesh.geometry.index?.array.byteLength??0;
+        const xr=this.renderer.xr?.isPresenting;
+        const maxMeshes=xr ? (this.pressure ? 6 : 12) : 32;
+        const maxKiB=xr ? (this.pressure ? 256 : 512) : 1024;
+        if(++this.pending>=maxMeshes||this.used>=maxKiB*1024||performance.now()-this.started>=this.sliceMs){
           await this.flush();
           if(!valid())return;
         }

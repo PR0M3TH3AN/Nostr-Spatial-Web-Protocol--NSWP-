@@ -6,11 +6,11 @@
  * No world, kit or DOM dependency beyond a worker's own `postMessage`: this file can move into the kit as it is.
  */
 import { border,hillGrid,volumeField,type Tile } from "./residency.js";
-import {terrainLevels} from "./distant.js";
+import {terrainLevels,type Levels} from "./distant.js";
 import {surfaceWeights} from "./surface.js";
 import { sha256Hex } from "./canonical.js";
 import { BrushCache, parseKey } from "./field.js";
-import { meshChunk, type ChunkMesh } from "./mc.js";
+import { meshChunk } from "./mc.js";
 import {transport} from "./transport.js";
 import type { Recipe,Stroke } from "./recipe.js";
 
@@ -32,7 +32,7 @@ export interface MeshAnswer {
   job: number;
   key: string;
   /** Null where the chunk holds no surface. */
-  mesh: { bounds: number[]; positions: Float32Array; normals: Float32Array; wear: Uint8Array; paint:Uint8Array; worn: boolean; fullCount: number; horizon?:number; indices: ChunkMesh["indices"] } | null;
+  mesh: Levels & { bounds: number[]; positions: Float32Array; normals: Float32Array; wear: Uint8Array; paint:Uint8Array; worn: boolean; fullCount: number; } | null;
   flow?:number[];
   weights?:Uint8Array;
   hillHit?: boolean;
@@ -106,15 +106,15 @@ async function make(job: number, recipe: Recipe, key: string, field: ReturnType<
         paint[i*4+7]=m.relief[i+1]!;
       }
       transfer.push(paint.buffer);
-      const {indices,horizon} = preview ? {indices:m.indices,horizon:undefined} : await terrainLevels(m,paint,tile?.span,!!tile);
+      const levels:Levels = preview ? {indices:m.indices} : await terrainLevels(m,paint,tile?.span,!!tile);
       const bounds = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
       for (let i=0; i<m.positions.length; i+=3) for (let k=0; k<3; k++) {
         const v = m.positions[i+k]!;
         bounds[k] = Math.min(bounds[k]!, v);
         bounds[k+3] = Math.max(bounds[k+3]!, v);
       }
-      mesh = { bounds, paint, positions: m.positions, normals: m.normals, wear, worn: !!f?.wear && wear.some(v => v > 0), indices, horizon, fullCount: m.indices.length };
-      transfer.push(m.positions.buffer, m.normals.buffer, wear.buffer, indices.buffer);
+      mesh = { bounds, paint, positions: m.positions, normals: m.normals, wear, worn: !!f?.wear && wear.some(v => v > 0), ...levels, fullCount: m.indices.length };
+      transfer.push(m.positions.buffer, m.normals.buffer, wear.buffer, levels.indices.buffer);
     }
     const t2=performance.now();
     const answer: MeshAnswer = { job, key, mesh, hillHit: fields.hits !== before, fieldMs: t1 - t0, meshMs: t2 - t1, digest: digest ? await sha256Hex(new Uint8Array(f!.values.buffer)) : null };
