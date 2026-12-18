@@ -3,6 +3,7 @@
 import {padsFor,padWeight} from "./voxel/foundations.js";
 import { WaterPlan, resolveMouths, rasterRadius, N, CELL, DRY } from "./voxel/hydrology.js";
 export { N, CELL, DRY } from "./voxel/hydrology.js";
+import {largeLimits,regionIndex} from "./regional-budget.js";
 import { MAX_TREES, MAX_GRASS, type ForestMix, type Studio, type Plant, type Mark } from "./voxel/studio.js";
 export const materials = ["restore", "grass", "soil", "rock", "sand"] as const;
 export const waterTools = ["pond", "river", "drain"] as const;
@@ -377,8 +378,16 @@ export class Landscape {
     // standing tree scale. Index by 4 m squares, including large crowns.
     const crowns=new Map<number,Plant[]>();
     const bin=(x:number,z:number)=>Math.floor(x/4000)+256*Math.floor(z/4000);
+    // Explicit placements get first claim. A saturated cell never ends a
+    // stroke across the rest of the world or evicts a hand-placed specimen.
+    const large=this.half===320000;
+    const treesMax=large?largeLimits.trees:MAX_TREES, grassMax=large?largeLimits.grass:MAX_GRASS;
+    const canopyCount=new Uint16Array(25), grassCount=new Uint16Array(25);
     const add = (p: Plant) => {
-      if (this.roads.has(p.x,p.z)||!allow(p)) return;
+      const grass=small(p), counts=grass?grassCount:canopyCount;
+      const zone=regionIndex(p.x,p.z);
+      if(counts[zone]>=(grass?MAX_GRASS:MAX_TREES)||this.roads.has(p.x,p.z)||!allow(p))return;
+      counts[zone]++;
       plants.push(p);
       if (!small(p)) {
         trees.push(p);
@@ -400,13 +409,13 @@ export class Landscape {
       return p?.depths?.[p.at(x,z)]??0;
     };
     const canopy = [...this.candidates].sort(
-      (a,b)=>this.candidates.size>MAX_TREES ? hash(a,0,41)-hash(b,0,41) : rank(b)-rank(a),
+      (a,b)=>large || this.candidates.size>MAX_TREES ? hash(a,0,41)-hash(b,0,41) : rank(b)-rank(a),
     );
     for (const understory of [false, true]) {
       // Scatter the finite ground cover budget across the full forest.
       const spots = understory ? [...canopy].sort((a, b) => hash(a, 0, 25) - hash(b, 0, 25)) : canopy;
       for (const k of spots) {
-        if (understory ? plants.length - trees.length >= MAX_GRASS : trees.length >= MAX_TREES) break;
+        if (understory ? plants.length - trees.length >= grassMax : trees.length >= treesMax) break;
         const i = k % this.columns,
           j = Math.floor(k/this.columns);
         for (let a = 0; a < (understory ? 4 : 1); a++) {
@@ -450,7 +459,7 @@ export class Landscape {
             if (hash(i,j,a+32+Number(understory)*10) * 100 >= (understory ? fern+grass : oak+pine)) continue;
             const left = hash(i,j,a+54) * (first + second) < first;
             if (understory) {
-              if (plants.length-trees.length>=MAX_GRASS) break;
+              if (plants.length-trees.length>=grassMax) break;
               if (near < 300 ** 2) continue;
               add({x,z,kind:left?"fern":"grass",scale:Math.round(Math.min(250,factor*(.75+rnd*.5)))});
             } else {
@@ -461,7 +470,7 @@ export class Landscape {
             continue;
           }
           if (understory) {
-            if (plants.length - trees.length >= MAX_GRASS) break;
+            if (plants.length - trees.length >= grassMax) break;
             const patch=.5+.25*Math.sin(x*.0014+z*.00039)+.25*Math.sin(z*.00175-x*.00065);
             if (near < 300 ** 2 || rnd < .09+.37*patch) continue;
             add({ x, z, kind: near < (1550+800*patch) ** 2 ? "fern" : "grass", scale: Math.round(Math.min(210, factor * (0.52 + rnd * 0.73))) });

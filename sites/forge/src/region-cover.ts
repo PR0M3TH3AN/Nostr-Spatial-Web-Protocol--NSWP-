@@ -1,3 +1,4 @@
+import { waterBuffers, type WaterBuffers } from "./water-geometry.js";
 import { Landscape, small } from "./landscape.js";
 import { plantHeight } from "./growth.js";
 import { architecture, type Part } from "./voxel/architecture.js";
@@ -28,7 +29,7 @@ export function plantFilter(plan: Landscape, state: Studio, sample: Sample, clea
   };
 }
 
-export type RegionCover={plan:Landscape;plants:Plant[];heights:Float64Array;bed:ReturnType<typeof sculptedBasin>};
+export type RegionCover={plan:Landscape;plants:Plant[];heights:Float64Array; clear:Uint8Array; water?:WaterBuffers;bed:ReturnType<typeof sculptedBasin>};
 
 // Use the same collision pieces as Blockout.clear, in recipe millimetres.
 // Traced architecture needs its sketch collider and stays on the editor path.
@@ -61,6 +62,12 @@ export function prepareCover(recipe:Recipe):RegionCover{
     }
     return value;
   };
-  const plants=plan.compile(s,s.plants??[],plantFilter(plan,s,ground,clearance(s)),ground);
-  return {plan,plants,bed:sculptedBasin(recipe),heights:Float64Array.from(plants,p=>ground(p.x,p.z))};
+  const allowed=clearance(s);
+  const plants=plan.compile(s,s.plants??[],plantFilter(plan,s,ground,allowed),ground);
+  const roots=Float64Array.from(plants,p=>ground(p.x,p.z));
+  // Planting.apply also checks a minimum clearance for the walking capsule,
+  // which can be taller than a scaled-down specimen.
+  const clear=Uint8Array.from(plants,(p,i)=>Number(allowed(p.x/1000,roots[i]/1000,p.z/1000,small(p)?.25:2)));
+  const water=plan.wet ? waterBuffers(plan,(s.paint?.waterFX?.still?.height??0)>0) : undefined;
+  return {plan,plants,bed:sculptedBasin(recipe),heights:roots,clear,water};
 }

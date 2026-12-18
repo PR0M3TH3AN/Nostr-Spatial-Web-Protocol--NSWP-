@@ -5,7 +5,7 @@ import { worldPictures } from "./world-pictures.js";
 import { device } from "./device.js";
 import {previewFor} from "./hud-tools.js";
 import { prepareParts, savePart } from "./release.js";
-import type { Pending, Pin } from "./release-codec.js";
+import { branches, type Pending, type Pin } from "./release-codec.js";
 import { opening } from "./opening.js";
 import { worldSigner } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
@@ -54,6 +54,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let parts: Pending[] = [], pins: Pin[] = [];
   // Only remember previously confirmed public files during this account's visit.
   const verified = new Map<string, Pin>();
+  function remember(pin:Pin) {
+    // Two full sets of scene, leaf and branch locations. Never reuse private files.
+    if(verified.size>=290 && !verified.has(pin.hash))verified.delete(verified.keys().next().value!);
+    verified.set(pin.hash,pin);
+  }
   function clearParts() { parts = []; pins = []; }
   // This is an intent to reopen the review only. Signing always requires a
   // fresh press after sign-in, with the current account and exact revision.
@@ -298,7 +303,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         return {info,recipe};
       },true);
       if(f.stream||owner!==who||!active||active.root!==f.root)return;
-      if(!stream.bundled)for(const p of stream.index.parts)verified.set(p.hash,p);
+      if(!stream.bundled)for(const p of stream.allPins)remember(p);
       if(stream.editing){
         const key=stream.draftKey(prefix);
         await device.write(key,[[key+"last","[]"]]).catch(()=>say("Copy saved. The regional draft is still available."));
@@ -831,7 +836,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   });
   // Metadata is always regenerated. Reuse authorized content hashes from this
   // visit only. The final share still reopens and verifies every dependency.
-  function reusePages(){
+  function reusePages(parts:Pending[],pins:Pin[]){
     if(parts[0]?.slot!=="scene")return;
     while(pins.length<parts.length){
       const {body,...part}=parts[pins.length],prior=verified.get(part.hash);
@@ -839,16 +844,28 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       pins.push({...part,url:prior.url});
     }
   }
+  // Branch hashes depend on the exact public URLs confirmed by the signer.
+  // Stage the next approvals separately. A cancelled review or failed manifest
+  // must never expose a publish button for an incomplete file list.
+  async function approvals(prepared:Pending[],known:Pin[]){
+    const files=prepared.slice(),locations=known.slice();
+    reusePages(files,locations);
+    if(files[0]?.slot==="scene" && locations.length===files.length){
+      files.push(...await branches(locations));
+      reusePages(files,locations);
+    }
+    return {files,locations};
+  }
   async function review(doc: Document, policy?: Policy, forceFiles = false) {
     const owner = who;
     const size = await storageSize(doc, policy);
     const prepared = forceFiles || !size.message || doc.recipe.boundsMm[3]===320000 ? await prepareParts(doc,true) : [];
+    const next=await approvals(prepared,[]);
     check(owner);
     if (!signed() || !f.ready || doc.info.root !== f.root) throw Error("Landscape or account changed.");
-    parts = prepared;
-    pins = [];
-    reusePages();
-    publishSize = parts[0]?.slot==="scene" ? "Public Blossom · Scene + "+(parts.length-1)+" regions. Approve new files. Uploads stay public if cancelled." : parts[0]?.slot==="base"
+    parts=next.files;
+    pins=next.locations;
+    publishSize = parts[0]?.slot==="scene" ? "Public Blossom · Scene + "+(prepared.length-1)+" regions. Approve new files and indexes. Uploads stay public if cancelled." : parts[0]?.slot==="base"
       ? "Public Blossom · Base + "+(parts.length-1)+" terrain tiles. Approve each file. Files stay public even if you cancel."
       : parts.length
       ? "Public Blossom files · " + parts.reduce((n, p) => n + p.bytes, 0) + " bytes. Uploaded files stay public even if you cancel the post."
@@ -953,7 +970,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     tone: "warn",
     label: () => {
       const part = parts[pins.length];
-      return part ? (verified.has(part.hash) ? "Check public " : "Save public ") + part.slot + (part.region?" "+part.region.cell:"") +
+      return part ? (verified.has(part.hash) ? "Check public " : "Save public ") + (part.slot==="branch"?"region index":part.slot) + (part.region?" "+part.region.cell:"") +
         " · " + part.bytes + " bytes · " + (pins.length + 1) + "/" + parts.length : "Files verified";
     },
     hidden: () => !confirm || pins.length >= parts.length,
@@ -963,10 +980,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const current = () => confirm === doc && signed() && owner === who && f.ready && doc.info.root === f.root;
       const pin = await savePart(part, signer, current, verified.get(part.hash));
       if (!current()) throw Error("Review the current revision again.");
-      if (verified.size >= 68) verified.delete(verified.keys().next().value!);
-      verified.set(pin.hash, pin);
-      pins.push(pin);
-      reusePages();
+      remember(pin);
+      const next=await approvals(parts,[...pins,pin]);
+      if(!current())throw Error("Review the current revision again.");
+      parts=next.files;
+      pins=next.locations;
       say(pins.length === parts.length ? "Files verified. Review before posting." : "Verified. Continue with the next file.");
     }),
   });

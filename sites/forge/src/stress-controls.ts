@@ -202,7 +202,8 @@ export function installSharing(
       () => {
         const r = diagnostics.report().current;
         return r?.total
-          ? "Tiles " + r.resident + "/" + r.total + " · " + r.reads + " reads · " + r.failures + " failed"
+          ? "Tiles " + r.resident + "/" + r.total + (r.branches ? " · Index reads " + r.branchReads : "") +
+            " · " + r.reads + " reads · " + r.failures + " failed"
           : "Tiles · local scene";
       },
       () => {
@@ -218,13 +219,13 @@ export function installSharing(
       () => {
         const r = diagnostics.report();
         return (
-          "Peak build " +
+          "Build " +
           Math.round(r.peak.generationMs) +
+          " ms · Install " +
+          Math.round(r.peak.installMs) +
           " ms · Read " +
           Math.round(r.peak.readMs) +
-          " ms · " +
-          (r.current?.swaps ?? 0) +
-          " swaps"
+          " ms"
         );
       },
     ];

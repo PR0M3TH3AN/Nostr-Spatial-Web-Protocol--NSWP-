@@ -3,7 +3,7 @@ import { addressesFor, learnFileHosts, ownHostsOnly } from "../../../packages/sd
 import { worldSigner, type WorldSigner } from "nswp-sdk/three";
 import { metadata, type Document } from "./library.js";
 import { sha256Hex } from "./voxel/canonical.js";
-import { unpackSpatial, decodeTiles, assemble, readRelease, RELEASE, SPATIAL, TILED, split, type Pending, type Pin, type Release } from "./release-codec.js";
+import { unpackSpatial, decodeTiles, assemble, readRelease, RELEASE, SPATIAL, TREE, treeLeaves, TILED, split, type Pending, type Pin, type Release } from "./release-codec.js";
 
 // No permanent extra thread on Quest. The worker exists only while (de)compressing a selected game.
 function job<T>(input: unknown, fallback: () => Promise<T>, transfer: Transferable[] = []): Promise<T> {
@@ -50,6 +50,8 @@ export const prepareParts = (doc: Document, tiled=false) => job({ doc, tiled }, 
 
 export function releaseOf(doc: Document, parts: Pin[]) {
   const { event, address, ...info } = metadata(doc.info);
+  if(parts.some(p=>p.slot==="branch"))
+    return readRelease({format:TREE,info,parts:parts.filter(p=>p.slot!=="tile")});
   return readRelease({ format: parts[0]?.slot==="scene"?SPATIAL:parts[0]?.slot==="base"?TILED:RELEASE, info, parts });
 }
 
@@ -142,6 +144,7 @@ export async function openRelease(release: Release) {
   const index = readRelease(release);
   await prepareHosts();
   const bodies=await readPins(index.parts);
+  if(index.format===TREE)bodies.push(...await readPins(await treeLeaves(index,bodies)));
   return job(
     { release: index, bodies },
     () => assemble(index, bodies),

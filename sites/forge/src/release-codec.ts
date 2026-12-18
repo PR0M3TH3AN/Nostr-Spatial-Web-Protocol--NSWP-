@@ -1,3 +1,5 @@
+import { TREE, readTree, type Summary, maxLeaves, readBranch, checkLeaves } from "./manifest-tree.js";
+export { TREE, branches } from "./manifest-tree.js";
 import { partition, readScene, compose, footprint, type Row } from "./spatial-pages.js";
 import { hintProblem, isHex64 } from "@nswp/core";
 import { checked, fileOf, MAX_BYTES, metadata, transform, verify, type Document, type Revision } from "./library.js";
@@ -12,17 +14,17 @@ export const SPATIAL = "forge-release/3";
 export const TILED = "forge-release/2";
 export type Bounds = [number,number,number,number];
 export type Region = {cell:string; part:number; bounds:Bounds; count:number};
-type Part = { slot: "terrain" | "studio" | "scene" | "base" | "tile"; region?:Region; hash: string; bytes: number; decoded: number };
+type Part = { slot: "terrain" | "studio" | "scene" | "base" | "tile" | "branch"; subtree?:Summary; region?:Region; hash: string; bytes: number; decoded: number };
 export type Pin = Part & { url: string };
-export type Release = { format: typeof RELEASE | typeof TILED | typeof SPATIAL; info: Revision; parts: Pin[] };
+export type Release = { format: typeof RELEASE | typeof TILED | typeof SPATIAL | typeof TREE; info: Revision; parts: Pin[] };
 export type Pending = Part & { body: Uint8Array };
 const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
 export const decode = (bytes: Uint8Array) => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 
-// Flat signed index. No recursive manifests or parser selection via URL.
+// A v4 index contains only the scene and one bounded layer of directories.
 export function readRelease(input: unknown): Release {
   const r = input as Release;
-  const spatial=r?.format===SPATIAL;
+  const spatial=r?.format===SPATIAL||r?.format===TREE;
   const tiled = spatial || r?.format === TILED;
   if (
     (!tiled && r?.format !== RELEASE) ||
@@ -34,6 +36,7 @@ export function readRelease(input: unknown): Release {
     throw Error("Unsupported game release.");
   const info = metadata(r.info);
   if (info.event || info.address || info.name !== r.info.name) throw Error("Invalid public release.");
+  if(r.format===TREE)return {format:TREE,info,parts:readTree(r.parts,info.count)};
   let packed = 0,
     decoded = 0;
   let count=0;
@@ -90,7 +93,7 @@ export async function split(doc: Document, tiled=false): Promise<Pending[]> {
       const add=async(slot:"scene"|"tile",value:unknown,region?:Region)=>{
         const raw=encode(value);
         total+=raw.length;
-        if(total>MAX_BYTES||pending.length>=33)throw Error("Spatial file budget exceeded. Use a smaller release.");
+        if(total>MAX_BYTES||pending.length>=1+maxLeaves)throw Error("Spatial file budget exceeded. Use a smaller release.");
         const body=await transform(raw,true);
         pending.push({slot,hash:await sha256Hex(body),bytes:body.length,decoded:raw.length,body,...(region?{region}:{})});
       };
@@ -168,8 +171,27 @@ export async function decodeTiles(seed:number,parts:Pin[],bodies:Uint8Array[]){
   return pages;
 }
 
+// Bodies follow signed root order, then directory order. Recheck in the
+// assembly worker even if the loader already traversed these directories.
+export async function treeLeaves(index:Release,bodies:Uint8Array[]){
+  const tiles:Pin[]=[];
+  for(let i=1;i<index.parts.length;i++){
+    const p=index.parts[i];
+    tiles.push(...readBranch(p,await unpackPart(p,bodies[i])));
+  }
+  checkLeaves(index.parts,tiles);
+  return tiles;
+}
+
 export async function assemble(release: Release, bodies: Uint8Array[]): Promise<Document> {
-  const { info, parts } = readRelease(release);
+  const index=readRelease(release);
+  const { info }=index;
+  let parts=index.parts;
+  if(index.format===TREE){
+    const leaves=await treeLeaves(index,bodies);
+    bodies=[bodies[0],...bodies.slice(parts.length)];
+    parts=[parts[0],...leaves];
+  }
   if (parts.length !== bodies.length) throw Error("Missing game data.");
   const values:unknown[] = [];
   for (const [i, p] of parts.entries()) {
@@ -177,6 +199,7 @@ export async function assemble(release: Release, bodies: Uint8Array[]): Promise<
   }
   if(parts[0].slot==="scene"){
     const scene=readScene(values[0],info.seed);
+    if(index.format===TREE && scene.work===undefined)throw Error("Missing regional budget.");
     const recipe=compose(scene,new Map(parts.slice(1).map((p,i)=>[p,values[i+1] as Row[]])),true);
     const doc=await verify(info,recipe);
     fileOf(doc);

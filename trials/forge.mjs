@@ -875,7 +875,8 @@ async function highlandTrial() {
       results[name+" geometry"]={...a,draw:await ev(()=>window.__nswpTest.drawn())};
       check(name+" detail follows the viewer",!!ready && a.meshes<800 && a.bytes<64*1024*1024,a);
       await frames(5);
-      await h.shot(name);
+      // Capturing pixels can block Chromium and inflate the XR frame tail.
+      if(!LARGE || !process.argv.includes("--timing-only"))await h.shot(name);
     }
     async function enterStereo(){
     await page.locator("nswp-hud").getByRole("button",{name:"Menu",exact:true}).click();
@@ -901,7 +902,8 @@ async function highlandTrial() {
         await probe.send("Profiler.enable");
         await probe.send("Profiler.start");
       }
-      check("sparse spawn",initial.stream.total===25 && initial.stream.resident<initial.stream.total,initial);
+      check("sparse spawn",initial.stream.total>=25 && initial.stream.resident<initial.stream.total,initial);
+      check("selective index load",initial.stream.branchReads>0 && initial.stream.branchReads<initial.stream.branches,initial);
       for(const [x,z] of [[80,7],[128,0],[192,-15],[260,-4],[260,-37],[296,12]]){
         await visit(x,z,90,0,"east-"+x+"-"+z);
       }

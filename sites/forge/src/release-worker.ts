@@ -9,7 +9,11 @@ self.onmessage = async ({ data }: MessageEvent<Job>) => {
     if("cover" in data){
       const value=prepareCover(data.cover);
       const transfer=value.plan.transferCover();
-      transfer.push(value.heights.buffer as ArrayBuffer);
+      transfer.push(value.heights.buffer as ArrayBuffer,value.clear.buffer as ArrayBuffer);
+      if(value.water){
+        transfer.push(value.water.index.buffer as ArrayBuffer);
+        for(const {data} of value.water.attributes)transfer.push(data.buffer as ArrayBuffer);
+      }
       if(value.bed)for(const page of value.bed.pages?.values()??[value.bed]){
         for(const a of [page.cut,page.fill,page.banks,page.rim])if(a)transfer.push(a.buffer as ArrayBuffer);
       }

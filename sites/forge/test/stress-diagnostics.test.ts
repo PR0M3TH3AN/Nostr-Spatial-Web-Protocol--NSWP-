@@ -18,6 +18,8 @@ const reading = {
     pinned: 1,
     bytes: 4096,
     reads: 6,
+    branches: 9,
+    branchReads: 3,
     readBytes: 1623,
     readMs: 7.6,
     reachMm: 64000,
@@ -53,12 +55,12 @@ it("separates paused, slow and rate-changed frames without keeping a frame trace
 it("peaks use simultaneous terrain buffer sizes and exclude coordinates and metadata", () => {
   const pulse = new StressPulse(0, 320);
   const d = pulse.diagnostics!;
-  d.sample({ ...reading, bytes: 64 * 1024 * 1024, generationMs: 21 });
+  d.sample({ ...reading, bytes: 64 * 1024 * 1024, generationMs: 21, lastInstallMs: 5.7 });
   d.sample({ ...reading, maskBytes: 4 * 1024 * 1024 });
   expect(d.report()).toMatchObject({
     samples: 2,
     pressure: true,
-    peak: { trackedBytes: 64 * 1024 * 1024 + 5120, generationMs: 21, readMs: 7.6 },
+    peak: { trackedBytes: 64 * 1024 * 1024 + 5120, generationMs: 21, installMs: 5.7, readMs: 7.6 },
     current: {
       patches: 36,
       levels: { 8: 28, 128: 8 },
@@ -66,6 +68,8 @@ it("peaks use simultaneous terrain buffer sizes and exclude coordinates and meta
       resident: 5,
       total: 100,
       pinned: 1,
+      branches: 9,
+      branchReads: 3,
       pageBytes: 4096,
       reachMm: 64000,
       holdMm: 88000,

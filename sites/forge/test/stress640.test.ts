@@ -61,6 +61,8 @@ it("extends Bellwater with editable eastern landmarks and streaming terrain with
   const jobs = [0, 128, 192, 260, 296].map((x) => tilePlan(r, [{ x, z: 0 }]).size);
   expect(Math.max(...jobs)).toBeLessThan(1000);
   expect(s.models![0].poses).toHaveLength(8);
+  expect(s.blocks.length).toBeGreaterThan(256);
+  expect(s.lights.length).toBeGreaterThan(4);
   expect(s.lights.some((l) => l.x > 256000)).toBe(true);
   expect(s.blocks.filter((b) => b.type === "room" && b.x > 160000).length).toBeGreaterThan(8);
   expect(r.edits.some((e) => e.profile && e.radiusMm >= 16000)).toBe(true);

@@ -1,7 +1,7 @@
 import { assetId } from "./studio-assets.js";
 import { decodeDraft, type Model } from "./studio-model.js";
 const studioSlot = "forge-studio-lantern-v1";
-import { decode as decodeFile, SPATIAL, TILED, RELEASE, readRelease, type Pin } from "./release-codec.js";
+import { decode as decodeFile, TREE, SPATIAL, TILED, RELEASE, readRelease, type Pin } from "./release-codec.js";
 import { openRelease, releaseOf } from "./release.js";
 import { policyTag, type Policy } from "./policy.js";
 import {
@@ -344,10 +344,10 @@ export async function inspectPost(e: NostrEvent) {
     .join("");
   if (!data || data.length > POST_CHARS) throw Error("Unsupported shared world.");
   const raw = decodeFile(await unpack(data));
-  if (raw?.format !== RELEASE && raw?.format !== TILED && raw?.format !== SPATIAL && raw?.format !== "forge-terrain/1") throw Error("Unsupported shared world.");
+  if (raw?.format !== RELEASE && raw?.format !== TILED && raw?.format !== SPATIAL && raw?.format !== TREE && raw?.format !== "forge-terrain/1") throw Error("Unsupported shared world.");
   const info = metadata(raw.info);
   if ("forge-" + info.world !== getTagValue(e, "d") || info.root !== getTagValue(e, "x")) throw Error("Wrong shared revision.");
-  if (raw.format === RELEASE || raw.format === TILED || raw.format === SPATIAL) {
+  if (raw.format === RELEASE || raw.format === TILED || raw.format === SPATIAL || raw.format === TREE) {
     const release = readRelease(raw);
     return { info, recipe: undefined, tiles: release.format!==RELEASE?release:undefined, read: () => openRelease(release) };
   }

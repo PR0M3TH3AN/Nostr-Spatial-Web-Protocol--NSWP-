@@ -9,6 +9,7 @@ export type AdaptiveReading = {
   levels: Record<number, number>;
   swaps: number;
   generationMs?: number;
+  lastInstallMs?: number;
   failed: boolean;
   stream?: {
     resident: number;
@@ -16,6 +17,8 @@ export type AdaptiveReading = {
     pinned: number;
     bytes: number;
     reads?: number;
+    branches?: number;
+    branchReads?: number;
     readBytes?: number;
     readMs?: number;
     reachMm?: number;
@@ -37,11 +40,14 @@ function snapshot(r: AdaptiveReading) {
     levels,
     swaps: r.swaps,
     generationMs: r.generationMs ?? 0,
+    installMs: r.lastInstallMs ?? 0,
     failed: r.failed,
     resident: s?.resident ?? 0,
     total: s?.total ?? 0,
     pinned: s?.pinned ?? 0,
     reads: s?.reads ?? 0,
+    branches: s?.branches ?? 0,
+    branchReads: s?.branchReads ?? 0,
     readBytes: s?.readBytes ?? 0,
     readMs: s?.readMs ?? 0,
     reachMm: s?.reachMm,
@@ -58,7 +64,7 @@ export class StressDiagnostics {
   private slow = 0;
   private samples = 0;
   private current?: ReturnType<typeof snapshot>;
-  private peak = { trackedBytes: 0, readMs: 0, generationMs: 0, resident: 0 };
+  private peak = { trackedBytes: 0, readMs: 0, generationMs: 0, installMs: 0, resident: 0 };
   constructor(readonly sideM: 320 | 640) {}
 
   pause() {
@@ -69,7 +75,7 @@ export class StressDiagnostics {
     this.gaps.fill(0);
     this.frames = this.slow = this.samples = 0;
     this.current = undefined;
-    this.peak = { trackedBytes: 0, readMs: 0, generationMs: 0, resident: 0 };
+    this.peak = { trackedBytes: 0, readMs: 0, generationMs: 0, installMs: 0, resident: 0 };
   }
   frame(now: number, hz?: number) {
     const previous = this.last;
@@ -86,6 +92,7 @@ export class StressDiagnostics {
     this.peak.trackedBytes = Math.max(now.trackedBytes, this.peak.trackedBytes);
     this.peak.readMs = Math.max(now.readMs, this.peak.readMs);
     this.peak.generationMs = Math.max(now.generationMs, this.peak.generationMs);
+    this.peak.installMs = Math.max(now.installMs, this.peak.installMs);
     this.peak.resident = Math.max(now.resident, this.peak.resident);
   }
   report() {

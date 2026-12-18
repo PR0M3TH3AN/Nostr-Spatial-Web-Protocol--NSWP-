@@ -223,6 +223,7 @@ export class Spray {
     this.mesh.renderOrder = 1;
     group.add(this.mesh);
   }
+  hide(){this.mesh.visible=false;}
   rebuild(plan: Landscape | undefined, surface: Surface, marks:Mark[]=[], paths?:ReadonlyMap<Mark,T.Vector3[]>) {
     const g = this.geometry;
     this.mesh.visible = false;

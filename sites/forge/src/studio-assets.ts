@@ -1,3 +1,4 @@
+import {checkRegions,largeLimits} from "./regional-budget.js";
 import { cage } from "./studio-cage.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
@@ -17,14 +18,18 @@ function integer(n: number, low: number, high: number) {
 }
 // Conservative triangles per part, including cylinder caps and capsule poles.
 const cost = { Box: 12, Cylinder: 96, Shade: 96, Cone: 48, Plane: 2, Sphere: 288, Capsule: 480, Ring: 432 };
-export function readAssets(input: Asset[],half=32000): Asset[] {
+// A manifest preflight uses placeholder coordinates. The real poses are
+// validated by layout() on each regional composition and the full revision.
+export function readAssets(input: Asset[],half=32000,preflight=false): Asset[] {
   if (!Array.isArray(input) || !input.length || input.length > 8) throw Error("Use up to eight Studio versions per world.");
   let instances = 0,
     triangles = 0;
   const seen = new Set<string>();
-  return input.map((a) => {
-    if (!a || !Array.isArray(a.poses) || !a.poses.length || (instances += a.poses.length) > 64)
-      throw Error("Use up to 64 Studio objects.");
+  const assets=input.map((a) => {
+    if (!a || !Array.isArray(a.poses) || !a.poses.length || a.poses.length>64)
+      throw Error("Use up to 64 Studio objects per version.");
+    const limit=half===320000?largeLimits.objects:64;
+    if((instances+=a.poses.length)>limit)throw Error("Use up to "+limit+" Studio objects.");
     const model = decodeDraft(JSON.stringify(a.model));
     const hash = assetId(model);
     if (hash !== a.hash || seen.has(hash)) throw Error("Studio version mismatch.");
@@ -43,6 +48,12 @@ export function readAssets(input: Asset[],half=32000): Asset[] {
     }));
     return { hash, model, poses };
   });
+  if(instances>64){
+    const poses=assets.flatMap(a=>a.poses);
+    if(poses.filter(p=>p.track).length>64)throw Error("Use up to 64 animated Studio objects.");
+    if(!preflight)checkRegions(poses,64,"Studio objects");
+  }
+  return assets;
 }
 export function putModel(existing: Asset[] | undefined, model: Model, pose: Pose) {
   const hash = assetId(model);

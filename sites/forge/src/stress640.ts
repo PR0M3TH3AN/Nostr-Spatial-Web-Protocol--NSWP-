@@ -221,7 +221,24 @@ export function stressWorld640() {
           blend: 1600,
           steps: 400,
         });
+        // Individual eave beams, window shutters, stone sills and chimney
+        // caps exercise the regional building budget. All remain selectable.
+        const roofY = tower ? 13800 : offset > 0 ? 8300 : 7650;
+        const piece = (x0:number, z0:number, y:number, w:number, d:number, h:number, tint:number) =>
+          s.blocks.push({type:"wall",x:x0,z:z0,y,w,d,h,thickness:100,finish:"gray",tint});
         const chimney = m(cx + 1.5);
+        const flueZ = m(z + sign * 6);
+        piece(chimney-95,flueZ-95,tower?15600:10550,810,810,160,0x51463f);
+        piece(chimney+80,flueZ+80,tower?15760:10710,460,460,210,0x3c3834);
+        for (const edge of [-1,1]) {
+          const facadeX=m(cx+edge*3);
+          const centerZ=m(z+sign*6.5);
+          const left=facadeX+(edge<0?-150:90);
+          const wood=i%2 ? 0x45534c : 0x673730;
+          piece(left-20,centerZ-2450,roofY-345,100,4900,145,0x583f32);
+          piece(left-50,centerZ-1040,5100,190,2080,130,0x7a6e5e);
+          for(const side of [-1,1])piece(left-20,centerZ+(side<0?-1020:720),5230,100,300,1290,wood);
+        }
         s.blocks.push({
           type: "wall",
           x: chimney,
@@ -251,7 +268,7 @@ export function stressWorld640() {
         tint: 0x5a412d,
       });
       poses.push({ x: px, z: pz, y: 5230, scale: 130, yaw: i * 35 });
-      if (i === 2 && sign === -1) s.lights.push({ x: px, z: pz, y: 5460, color: 0xffba71, power: 8, range: 5650 });
+      if(i===0 || i===3 || sign===(i===1?1:-1))s.lights.push({ x: px, z: pz, y: 5460, color: 0xffba71, power: 8, range: 5650 });
     }
   }
   s.models = [{ hash: assetId(model), model, poses }];

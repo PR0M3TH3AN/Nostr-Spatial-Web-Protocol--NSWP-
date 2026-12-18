@@ -6,207 +6,11 @@ import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { waves, type Waves } from "./environment.js";
 import { waters, type Paint, type WaterStyle } from "./catalog.js";
-import { Landscape, type ChannelPage, DRY } from "./landscape.js";
-import { shoreLift, waterCorner } from "./voxel/basins.js";
+import type { Landscape } from "./landscape.js";
+import { waterGeometry } from "./water-geometry.js";
+export { waterGeometry };
 import type { Wind } from "./wind.js";
 import { weatherTile } from "./weathering.js";
-
-// Spread white water down the pool from the foot of a drop. This mask
-// lives only during mesh construction. No per-frame water simulation.
-function landings(plan: ChannelPage) {
-  const N=plan.side;
-  if (!plan.reach) return;
-  const {grade,flow,levels,bank}=plan;
-  const foam=new Uint8Array(N*N);
-  for(let i=0;i<grade.length;i++){
-    if(grade[i]<140 || bank[i]>185)continue;
-    const dx=flow[2*i]/100, dz=flow[2*i+1]/100;
-    const x=i%N,z=Math.floor(i/N),u=x+Math.round(dx),w=z+Math.round(dz);
-    if(u<0||w<0||u>=N||w>=N)continue;
-    const j=u+w*N;
-    if(levels[j]===DRY||grade[j]>110||levels[i]-levels[j]<90)continue;
-    const strength=Math.min(1,(levels[i]-levels[j])/450+.28);
-    for(let b=Math.max(0,w-6);b<=Math.min(N-1,w+6);b++)
-      for(let a=Math.max(0,u-6);a<=Math.min(N-1,u+6);a++){
-        const k=a+b*N;
-        if(Math.abs(levels[k]-levels[j])>420)continue;
-        const along=(a-u)*dx+(b-w)*dz, side=(a-u)*dz-(b-w)*dx;
-        const falloff=1-((along-1)/5)**2-(side/3)**2;
-        if (falloff>0) foam[k]=Math.max(foam[k],Math.round(255*strength*falloff));
-      }
-  }
-  return foam;
-}
-
-// One mesh, no scene refraction, depth copy, screen-space pass or simulation.
-// Coalesce horizontal runs. Tall steps along a channel make a foamy spill.
-export function waterGeometry(plan: Landscape, swell = false) {
-  const half=plan.half/1000;
-  const positions: number[] = [],
-    currents: number[] = [],
-    indices: number[] = [],
-    designs: number[] = [], channels: number[] = [], edges:number[]=[], sides:number[]=[], impacts:number[]=[];
-  // A continuous ocean can share lattice nodes in both directions. Avoid
-  // building 65,536 independent vertices just to animate a level sea.
-  const sea = plan.channels.get(0)?.levels[0]??DRY;
-  if ((swell || plan.side===2560) && sea !== DRY && plan.channels.size===(plan.side/(plan.channels.get(0)?.width??1))**2 &&
-      [...plan.channels.values()].every(p=>p.sea===sea || (p.levels.every(y=>y===sea)&&!p.flow.some(Boolean)))) {
-    const subdivisions=swell?(plan.side===2560?160:64):1;
-    const grid = new T.PlaneGeometry(half*2, half*2, subdivisions, subdivisions).rotateX(-Math.PI / 2).translate(0, sea / 1000, 0);
-    const vertices = grid.attributes.position!.count;
-    grid.deleteAttribute("normal");
-    grid.deleteAttribute("uv");
-    grid.setAttribute("design",new T.BufferAttribute(new Float32Array(vertices*2),2));
-    grid.setAttribute("impact",new T.BufferAttribute(new Float32Array(vertices),1));
-    grid.setAttribute("lateral",new T.BufferAttribute(new Float32Array(vertices),1));
-    grid.setAttribute("shore",new T.BufferAttribute(new Float32Array(vertices),1));
-    grid.setAttribute("channel", new T.BufferAttribute(new Float32Array(vertices), 1));
-    grid.setAttribute("current", new T.BufferAttribute(new Float32Array(vertices * 4), 4));
-    grid.computeBoundingSphere();
-    grid.boundingSphere!.radius += 0.61;
-    return grid;
-  }
-  for(const page of plan.channels.values())append(page,plan.side);
-  function append(plan:ChannelPage,world:number){
-  const N=plan.side, leftEdge=plan.minX/1000,topEdge=plan.minZ/1000;
-  const begin=plan.halo,limit=plan.width+begin;
-  const foam = landings(plan);
-  const h = plan.levels,
-    v = plan.flow,
-    grade = plan.grade;
-  // Still water has a single height right out to the edge. Nearby channel
-  // samples share corners along gradients and between overlapping strokes.
-  const moving = (i: number) => v[2 * i] !== 0 || v[2 * i + 1] !== 0;
-  // The terrain support pass uses these same water heights, including
-  // wet/wet cliffs, crossing streams, and adjoining pools at different levels.
-  const corner = (x: number, z: number, i: number) => waterCorner(h,v,x,z,i) * .001;
-  function emit() {
-    const k = positions.length / 3 - 4;
-    // Resolve the profile at the shared corner, including waterfall lips.
-    for (let n = k; n < k + 4; n++) {
-      const x = (positions[3 * n]! - leftEdge) * 4,
-        z = (positions[3 * n + 2]! - topEdge) * 4;
-      let pace=0, style=0, dry=false, rim=0, low=Infinity, high=-Infinity;
-      let channel = 1, impact=0, slope=0, steep=0, samples=0, vx=0,vz=0, side=0, count=0;
-      for (let j = Math.max(z - 1, 0); j <= Math.min(N - 1, z); j++)
-        for (let l = Math.max(x - 1, 0); l <= Math.min(N - 1, x); l++) {
-          const a = l + j * N;
-          if (h[a] !== DRY && !moving(a)) channel = 0;
-          if(h[a]===DRY){dry=true;continue;}
-          low=Math.min(low,h[a]); high=Math.max(high,h[a]);
-          rim=Math.max(rim,plan.bank[a]);
-          if(foam)impact+=foam[a];
-          if (moving(a)) {
-            const f=plan.rivers[(plan.reach?.[a]??0)-1]?.falls;
-            pace+=(f?.rate??100)/100;
-            style+=!f?0:f.style==="torrent"?1:f.style==="silk"?-1:.5;
-            side+=plan.lateral?.[a]??0;
-            count++;
-          }
-          samples++;
-          slope+=grade[a];
-          if(grade[a]===255)steep++;
-          vx+=v[2*a]; vz+=v[2*a+1];
-        }
-      // Interpolate along the stream, even at bends. Keep a single
-      // continuous velocity and spray value on both sides of every seam.
-      samples=Math.max(1,samples);
-      const spray=Math.max(0,2*steep/samples-1);
-      currents.push(vx/(100*samples),vz/(100*samples),slope/(255*samples),spray);
-      // Pin both sides of a raised bank to the static terrain. Don't
-      // flag a submerged river mouth as shoreline or bleed it into the sea.
-      const held = dry || (high !== low && shoreLift(h,v,x,z)>0);
-      channels.push(held ? -1 : channel);
-      // Legacy one-cell dabs have no interior vertex. Keep a little
-      // coverage where the water's centre itself touches dry land.
-      edges.push(dry ? Math.min(1, .7 + rim / 420) : 0);
-      impacts.push(impact/(255*samples));
-      sides.push(side/(1000*Math.max(1,count)));
-      designs.push(count?pace/count:1,style/Math.max(1,count));
-    }
-    indices.push(k, k + 1, k + 2, k, k + 2, k + 3);
-  }
-  // Keep both ends of an optimized strip away from non-uniform corners.
-  // Even a single shore or current value at the tip of a long triangle
-  // would otherwise smear diagonally over tens of metres of still sea.
-  function transition(i:number){
-    if(i<0||i>=N*N)return false;
-    return moving(i) || plan.bank[i]>120 || !!foam?.[i];
-  }
-  function varied(i:number){
-    // A change of level along the parallel row also changes shared
-    // vertices. Keep the strip short here to avoid a gap along the bank.
-    return transition(i) || transition(i-N) || transition(i+N)
-      || (i>=N && h[i-N]!==h[i]) || (i+N<N*N && h[i+N]!==h[i]);
-  }
-  if(plan.sea!==undefined){
-    // Preserve the four-metre ocean lattice around detailed shore pages.
-    // A single drained cell must not promote the whole ocean to 25 cm.
-    const count=swell?8:1,step=plan.width*.25/count;
-    const x=plan.x*.25-half,z=plan.z*.25-half,y=plan.sea*.001;
-    for(let j=0;j<=count;j++)for(let i=0;i<=count;i++){
-      const k=positions.length/3;
-      positions.push(x+i*step,y,z+j*step);
-      currents.push(0,0,0,0);channels.push(0);edges.push(0);
-      impacts.push(0);sides.push(0);designs.push(1,0);
-      if(i<count&&j<count)indices.push(k,k+count+1,k+count+2,k,k+count+2,k+1);
-    }
-    return;
-  }
-  for (let j = begin; j < limit; j++)
-    for (let i = begin; i < limit;) {
-      const a = i + j * N;
-      if (h[a] === DRY) {
-        i++;
-        continue;
-      }
-      let end = i + 1;
-      // A pond's two outer vertices both carry the bank fade. Do not
-      // interpolate that fade over its entire interior on a long strip.
-      if (!varied(a) && (!i || (h[a-1]===h[a] && !varied(a-1)))) {
-        while (end < limit && (!swell || (end-begin+plan.x) % (world===256?4:world===2560?16:20) !== 0) && h[j * N + end] === h[a] && !moving(j * N + end)) {
-          const next = j * N + end;
-          if (varied(next) || (end+1<N && (h[next+1]!==h[a] || varied(next+1)))) break;
-          end++;
-        }
-      }
-      const left = i * 0.25 + leftEdge,
-        right = end * 0.25 + leftEdge,
-        top = j * 0.25 + topEdge,
-        bottom = top + 0.25;
-      positions.push(
-        left,
-        corner(i, j, a),
-        top,
-        left,
-        corner(i, j + 1, a),
-        bottom,
-        right,
-        corner(end, j + 1, a),
-        bottom,
-        right,
-        corner(end, j, a),
-        top,
-      );
-      emit();
-      i = end;
-    }
-  }
-  const g = new T.BufferGeometry();
-  g.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
-  g.setAttribute("current", new T.Float32BufferAttribute(currents, 4));
-  g.setAttribute('shore',new T.Float32BufferAttribute(edges,1));
-  g.setAttribute("impact", new T.Float32BufferAttribute(impacts, 1));
-  g.setAttribute("lateral", new T.Float32BufferAttribute(sides, 1));
-  g.setAttribute("design",new T.Float32BufferAttribute(designs,2));
-  g.setAttribute("channel", new T.Float32BufferAttribute(channels, 1));
-  g.setIndex(indices);
-  if (positions.length) {
-    g.computeBoundingSphere();
-    g.boundingSphere!.radius += 0.61;
-  }
-  return g;
-}
 
 export class Water {
   readonly coast:Coast;
@@ -480,12 +284,12 @@ export class Water {
   }
   // Reuse unchanged water geometry while switching the sampled level field.
   usePlan(plan:Landscape){ this.plan=plan; }
-  rebuild(plan: Landscape | undefined, style: WaterStyle) {
+  rebuild(plan: Landscape | undefined, style: WaterStyle, prepared?:T.BufferGeometry) {
     this.plan = plan;
     this.mesh.material.uniforms.waterSpan.value=(plan?.half??32000)/500;
     this.mesh.visible = !!plan?.wet;
     this.mesh.geometry.dispose();
-    this.mesh.geometry = this.mesh.visible ? waterGeometry(plan!, this.still.x > 0) : new T.BufferGeometry();
+    this.mesh.geometry = this.mesh.visible ? prepared ?? waterGeometry(plan!, this.still.x > 0) : new T.BufferGeometry();
     this.style = style;
     this.tintWater(style);
   }

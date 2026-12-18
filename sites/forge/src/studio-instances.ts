@@ -48,12 +48,12 @@ class Batch {
       }
     }
   }
-  facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false) {
+  facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false, area?:T.Box3) {
     const a = new T.Vector3(),
       b = new T.Vector3(),
       c = new T.Vector3();
     for (const copy of this.copies)
-      if (!copy.body && !copy.motion && (!physics || copy.pose?.solid === 1))
+      if (!copy.body && !copy.motion && (!physics || copy.pose?.solid === 1) && (!area || area.distanceToPoint(copy.center)<=copy.radius+.001))
         for (const mesh of this.levels[2]) {
           const g = mesh.geometry,
             pos = g.attributes.position,
@@ -179,8 +179,8 @@ class Batch {
 }
 export class PlacedModels {
   private groups = new Map<string, Batch>();
-  facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false) {
-    for (const batch of this.groups.values()) batch.facets(add, physics);
+  facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false, area?:T.Box3) {
+    for (const batch of this.groups.values()) batch.facets(add, physics, area);
   }
   // Slots are indices in the immutable version's authored pose list.
   // A missing ground hit or a change of LOD must not renumber copies.

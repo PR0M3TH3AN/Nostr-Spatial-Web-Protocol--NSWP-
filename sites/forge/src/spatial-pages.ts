@@ -1,3 +1,4 @@
+import {largeLimits} from "./regional-budget.js";
 import { checked, checkBudget } from "./library.js";
 import type { Bounds, Pin } from "./release-codec.js";
 import { nextStrokeId } from "./voxel/basins.js";
@@ -6,7 +7,7 @@ import { toPlan } from "./voxel/frame.js";
 import type { Recipe, Stroke } from "./voxel/recipe.js";
 import type { Studio, Mark, Block, Lamp, Plant } from "./voxel/studio.js";
 import { readAssets, type Asset, type Pose } from "./studio-assets.js";
-import { preset, type Site } from "./fx-data.js";
+import { decorative, type Site } from "./fx-data.js";
 
 // Preserve gesture order across files. No per-cell copies or clipping at borders.
 // Keep connected architecture and references used by simulation in the base.
@@ -16,7 +17,7 @@ export type Row = ["edits",number,Stroke] | ["plants",number,Plant] | ["marks",n
 // A model version is authenticated once, regardless of the number of pages
 // using it. The original model slot and copy order survive partial reads.
 type Definition = Omit<Asset,"poses"> & {slot:number; count:number};
-const stride=64; // readAssets permits at most 64 copies across all versions.
+const stride=64; // Up to 64 copies per model version.
 export type Scene = {base:Recipe; next:number; work?:number; assets?:Definition[]; emitterCount?:number};
 const keys=["edits","marks","plants","blocks","lights","models","poses","effects"] as const;
 const invalid=()=>{throw Error("Invalid spatial page.")};
@@ -60,16 +61,6 @@ function owner(row:Row,half:number){
   const cell=(x:number)=>Math.max(0,Math.min(4,Math.floor((x+half)/(half*2/5))));
   return cell((a+c)/2)+","+cell((b+d)/2);
 }
-// Effect indices participate in physics, mask tests, audio and event routing.
-// Page only an entirely decorative set that can be safely restarted.
-function decorative(studio:Studio,site:Site) {
-  if(site.kind!=="Emitter" || site.burst==="Fire" || site.mode!=="Loop" || site.damage ||
-    site.track || site.channel || site.cue && site.cue!=="Silent" ||
-    studio.rules?.length || studio.models?.some(a=>a.poses.some(p=>p.track)))return false;
-  const style=studio.paint?.effects?.recipes?.[site.burst], defaults=preset(site.burst);
-  return (style?.stain??defaults.stain)==="None" && (style?.sound??defaults.sound)==="Silent";
-}
-
 export function partition(r:Recipe){
   const s=r.studio;
   const rows:Row[]=[], assets:Definition[]=[];
@@ -115,12 +106,13 @@ export function partition(r:Recipe){
   }
   const pages:{cell:string;part:number;rows:Row[]}[]=[];
   const encoder=new TextEncoder();
+  const target=r.boundsMm[3]===320000?32768:262144;
   for(const cell of [...buckets.keys()].sort()){
     let size=2,part=0,batch:Row[]=[];
     for(const row of buckets.get(cell)!){
       const n=encoder.encode(JSON.stringify(row)).length+1;
       if(n+2>262144)throw Error("One object exceeds a streaming page.");
-      if(size+n>262144){pages.push({cell,part:part++,rows:batch});batch=[];size=2;}
+      if(batch.length && size+n>target){pages.push({cell,part:part++,rows:batch});batch=[];size=2;}
       batch.push(row);size+=n;
     }
     pages.push({cell,part,rows:batch});
@@ -133,7 +125,7 @@ export function readScene(value:unknown,seed:number):Scene {
   if(s.work!==undefined&&(!Number.isSafeInteger(s.work)||s.work<checkBudget(base)||s.work>600_000_000))invalid();
   const scene:Scene={base,next:s.next,work:s.work};
   if(s.emitterCount!==undefined){
-    if(!base.studio||base.studio.effects||!Number.isSafeInteger(s.emitterCount)||s.emitterCount<1||s.emitterCount>24)invalid();
+    if(!base.studio||base.studio.effects||!Number.isSafeInteger(s.emitterCount)||s.emitterCount<1||s.emitterCount>(base.boundsMm[3]===320000?largeLimits.loops:24))invalid();
     scene.emitterCount=s.emitterCount;
   }
   if(s.assets===undefined)return scene;
@@ -149,7 +141,7 @@ export function readScene(value:unknown,seed:number):Scene {
     last=slot;
     return {hash,model,poses:Array<Pose>(count).fill(origin)};
   });
-  const checkedModels=readAssets([...catalog,...pinned],base.boundsMm[3]);
+  const checkedModels=readAssets([...catalog,...pinned],base.boundsMm[3],true);
   const assets=s.assets.map(({slot,count},i)=>({slot,count,hash:checkedModels[i].hash,model:checkedModels[i].model}));
   return {...scene,assets};
 }
@@ -178,7 +170,7 @@ export function compose(scene:Scene,pages:Map<Pin,Row[]>,complete=false){
         // Accept older whole-model pages only without a pose catalog.
         if((key==="models" && (scene.assets||v.poses.some(p=>p.track))) ||
           (key==="effects" && (!studio||i>=(scene.emitterCount??0)||!decorative(studio,v))))invalid();
-        if(!studio||studio[key]?.length||i>=20000)invalid();
+        if(!studio||studio[key]?.length||i>=(key==="plants"&&base.boundsMm[3]===320000?largeLimits.trees+largeLimits.grass:20000))invalid();
         if(!ordered.has(key))ordered.set(key,new Map());
         const entries=ordered.get(key)!;
         if(entries.has(i))invalid();
@@ -222,7 +214,7 @@ export function compose(scene:Scene,pages:Map<Pin,Row[]>,complete=false){
 }
 
 // Median splits bound traversal even when long paths span several quadrants.
-// Only authenticated descriptors are indexed. No secondary manifests to trust.
+// Only descriptors obtained from verified directories are indexed.
 export function pageTree(pins:Pin[]):(box:Bounds)=>Pin[]{
   const build=(list:Pin[]):((b:Bounds,out:Pin[])=>void)=>{
     const bounds=blank();

@@ -9,6 +9,7 @@
  */
 import {startingForm} from "nswp-sdk/three";
 import {VerticalMotion} from "./motion.js";
+import { RegionMaps, RegionStage } from "./region-stage.js";
 import { regionCover } from "./release.js";
 import type { RegionCover } from "./region-cover.js";
 import type { BlossomTiles, Stage } from "./blossom-tiles.js";
@@ -188,6 +189,8 @@ export class Forge {
   private fxSignal=(channel:number)=>this.displays.signals.active(channel);
   updateDetail(head: {x:number;y:number;z:number},dt=0) {
     const eye=this.group.worldToLocal(this.localEye.set(head.x,head.y,head.z));
+    this.recycle(24);
+    this.fx.updateSpray();
     if(this.tiles || this.stream?.spatial)this.updateAdaptive(eye);
     if(this.woods)for(const trees of this.woods){
       trees.lowPoly=this.blockout.planting.lowPoly;
@@ -378,6 +381,15 @@ export class Forge {
   private detailError=false;
   private swaps=0;
   private generationMs=0;
+  private lastInstallMs=0;
+  private preparing?:RegionStage;
+  // Removed terrain leaves all draws and collision immediately. Bound GPU
+  // buffer deletion per frame. Drain the previous batch before a new swap
+  // so a fast traveller cannot retain more than one retired terrain set.
+  private retired:THREE.BufferGeometry[]=[];
+  private recycle(limit:number){
+    while(this.retired.length&&limit-->0)this.retired.pop()!.dispose();
+  }
 
   adaptiveReading() {
     const levels:Record<number,number>={};
@@ -389,7 +401,7 @@ export class Forge {
       for(const name of ["position","normal","exposureMask","landWeights"]) bytes+=g.getAttribute(name).array.byteLength;
       bytes+=g.index!.array.byteLength;
     }
-    return {generationMs:this.generationMs,maskBytes:this.blockout.plan?.pages.maskBytes,stream:this.stream?.stats,busy:this.refining,failed:this.detailError,focus:this.focus,swaps:this.swaps,
+    return {generationMs:this.generationMs,lastInstallMs:this.lastInstallMs,maskBytes:this.blockout.plan?.pages.maskBytes,stream:this.stream?.stats,busy:this.refining,failed:this.detailError,focus:this.focus,swaps:this.swaps,
       patches:this.tiles?.size,meshes:this.meshes.size,triangles,bytes,levels};
   }
 
@@ -465,17 +477,38 @@ export class Forge {
         this.jobs.run(recipe,additions,false,undefined,undefined,false,tiles),
         stage && stream?.spatial ? regionCover(recipe) : undefined,
       ]);
-      if(!current() || stage?.signal.aborted)return;
-      this.draw(answers,false,true);
+      const valid=()=>current()&&!stage?.signal.aborted;
+      if(!valid())return;
+      const maps=cover?new RegionMaps(cover):undefined;
+      let staged:(THREE.Mesh|null)[]|undefined;
+      if(this.renderer && (maps||answers.length>16)){
+        const preparing=this.preparing=new RegionStage(this.kit.scene,this.renderer);
+        try{
+          staged=await preparing.prepare(answers,a=>this.makeMesh(a),valid,maps);
+          if(!staged||!valid()){
+            for(const mesh of staged??[])mesh?.geometry.dispose();
+            maps?.dispose();
+            return;
+          }
+        }catch(err){
+          maps?.dispose();
+          throw err;
+        }finally{
+          if(this.preparing===preparing)this.preparing=undefined;
+        }
+      }
+      const installing=performance.now();
+      this.recycle(Infinity);
+      this.draw(answers,false,true,staged);
       for(const [k,mesh] of this.meshes)if(!tiles.has(k)){
         mesh.removeFromParent();
-        mesh.geometry.dispose();
+        this.retired.push(mesh.geometry);
         this.meshes.delete(k);
       }
       if(stage){
         stream!.commit(stage);
         this.tiles=floating?undefined:tiles;
-        this.installRegion(recipe,ground,cover);
+        try{this.installRegion(recipe,ground,cover,maps);}finally{maps?.dispose();}
         this.blockout.terrainRevision++;
         if(!stream!.spatial)this.blockout.resettlePlants(stage.changed.map(p=>p.region!.bounds));
         this.blockout.atmosphere.invalidate();
@@ -483,11 +516,12 @@ export class Forge {
       this.stats.chunks=this.meshes.size;
       this.tiles=floating?undefined:tiles;
       this.focus=focus;
+      this.lastInstallMs=Math.round(performance.now()-installing);
       this.generationMs=Math.round(performance.now()-started);
       this.swaps++;
       this.retryAt=0;
   }
-  private installRegion(recipe:Recipe,ground:number[][],cover?:RegionCover){
+  private installRegion(recipe:Recipe,ground:number[][],cover?:RegionCover,maps?:RegionMaps){
     const before=this.recipe();
     const redo=this.displayed.history.slice(this.strokes);
     this.displayed={...this.displayed,recipe,history:recipe.edits.concat(redo)};
@@ -506,7 +540,7 @@ export class Forge {
       });
     this.blockout.resolvedLand(land,waterChanged || (land?.sea!==undefined&&!!ground.length));
     if(!cover)this.blockout.invalidateGround(ground);
-    this.blockout.refreshPlants(false,!ground.length,undefined,false,cover);
+    this.blockout.refreshPlants(false,!ground.length,undefined,false,cover,maps);
     // Tracked models and their supports stay pinned for the entire visit.
     this.objects.apply(recipe.studio?.models,(x,z,from)=>this.groundBelow(recipe,x,z,from)??
       this.groundBelow(recipe,x,z,recipe.boundsMm[4]/1000,from),recipe.studio?.effects,true);
@@ -826,10 +860,10 @@ export class Forge {
   }
 
   /** Stage the entire batch before touching the scene. A preview never disposes committed geometry. */
-  private draw(answers: MeshAnswer[], preview: boolean, refining=false): void {
+  private draw(answers: MeshAnswer[], preview: boolean, refining=false,prepared?:(THREE.Mesh|null)[]): void {
     const start = performance.now();
     if(!preview&&answers.length){if(!refining)this.blockout.atmosphere.invalidate();this.terrainSample.invalidate();}
-    const staged = answers.map((a) => this.makeMesh(a));
+    const staged = prepared??answers.map((a) => this.makeMesh(a));
     if (!preview) this.clearPreviews();
     const target = preview ? this.previews : this.meshes;
     answers.forEach((a, i) => {
@@ -847,7 +881,8 @@ export class Forge {
       const old = target.get(a.key);
       if (old) {
         old.removeFromParent();
-        old.geometry.dispose();
+        if(refining)this.retired.push(old.geometry);
+        else old.geometry.dispose();
       }
       const m = staged[i]!;
       if (preview) {
@@ -2180,6 +2215,7 @@ export class Forge {
       this.previewMode.end(this.kit.scene, this.blockout.water);
       this.visibility.end(this.group);
       after.apply(this.kit.scene, args);
+      if(args[0].xr.isPresenting || !args[0].getRenderTarget())this.preparing?.frame();
       if(this.pen.enabled) this.pen.capture(args[0]);
     };
     this.kit.scene.onBeforeRender = (renderer, _scene, camera) => {

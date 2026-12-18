@@ -360,7 +360,7 @@ export class Workshop {
         const idx = previous.indexOf(m.site as Site);
         if (idx >= 0) m.site = this.nodes[idx];
       }
-      this.rebuildStrokes();
+      this.rebuildStrokes(region);
       return;
     }
     this.gates = -1;
@@ -556,7 +556,7 @@ export class Workshop {
       this.solids.push(batch.mesh);
     }
     this.models?.bindBodies(this.nodes,this.fixtures);
-    this.rebuildStrokes();
+    this.rebuildStrokes(region);
     this.lines();
     this.root.visible = !!this.nodes.length;
   }
@@ -719,7 +719,11 @@ export class Workshop {
     return false;
   }
   private surfaces?: FireSurfaces;
-  rebuildStrokes() {
+  private sprayDelay=0;
+  updateSpray(){
+    if(this.sprayDelay && !--this.sprayDelay)this.rebuildSpray();
+  }
+  rebuildStrokes(region=false) {
     this.surfaces = undefined;
     for (const e of this.emitters) {
       if (e.site.kind !== "Paint") continue;
@@ -733,14 +737,37 @@ export class Workshop {
         bakeStroke(e.site, follow ? (this.surfaces ??= new FireSurfaces(this.b, this.models)) : undefined));
       e.point.copy(e.graph[0]?.point ?? pos(e.site));
     }
-    // Index fixed meshes only if a descending cell actually needs a
-    // probe. Reuse the paint index when fire and water share a scene.
+    this.gates = -1;
+    // Keep collision and fire in the commit. Rebuild decorative spray on
+    // a later frame, always from the latest committed banks and Studio poses.
+    this.sprayDelay=region ? 2 : 0;
+    if(region)this.b.water.spray.hide();
+    else this.rebuildSpray();
+  }
+  private rebuildSpray(){
+    // Only index fixed models near actual water queries. Include the
+    // page halo, a downstream step and the resolved paths of free strands.
+    const bounds=()=>{
+      const box=new T.Box3(), p=new T.Vector3();
+      for(const page of this.b.plan?.channels.values()??[])if(page.reach){
+        box.expandByPoint(p.set(page.minX*.001,0,page.minZ*.001));
+        box.expandByPoint(p.set(page.minX*.001+page.side*.25,0,page.minZ*.001+page.side*.25));
+      }
+      for(const mark of this.b.waterMarks)if(mark.falls?.layer){
+        const path=this.b.water.ribbons.paths.get(mark);
+        if(!path)return undefined;
+        for(const v of path)box.expandByPoint(v);
+      }
+      if(box.isEmpty())return undefined;
+      box.min.y=-Infinity;
+      box.max.y=Infinity;
+      return box.expandByScalar(.5);
+    };
     let support=this.surfaces;
     this.b.water.spray.rebuild(this.b.plan, (x,z,ceiling) => {
-      const surfaces = support ??= new FireSurfaces(this.b,this.models);
+      const surfaces = support ??= new FireSurfaces(this.b,this.models,bounds());
       return Math.max(1000*surfaces.support(x/1000,z/1000,ceiling/1000),this.b.water.crags.support(x,z,ceiling));
     },this.b.waterMarks,this.b.water.ribbons.paths);
-    this.gates = -1;
   }
   private coal = new T.Vector3();
   burning(m: T.Object3D) {

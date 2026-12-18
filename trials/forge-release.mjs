@@ -22,6 +22,7 @@ const dist = join(ROOT, "sites/forge/dist"),
 const origin = "https://forge.bitblocks.network",
   files = "https://files.example.org",
   login = "https://bitlogin.network";
+const hierarchical=process.argv.includes("--tree");
 const blobs = new Map(),
   posts = new Map(),
   errors = [];
@@ -142,6 +143,8 @@ async function open(query, writer, mobile = !writer) {
     if(u.origin===origin && u.pathname==="/region-trial.json"){
       const edits=[17000,141000,276000,-140000,-274000]
         .map((x,i)=>({id:i+1,op:"add",radiusMm:1200,pointsMm:[[x,4000,0],[x+2000,4000,0]]}));
+      if(hierarchical)for(const x of [-141000,141000])for(const z of [-141000,141000])
+        edits.push({id:edits.length+1,op:"add",radiusMm:1200,pointsMm:[[x,4000,z]]});
       return fulfill(route,{contentType:"application/json",body:JSON.stringify({
         seed:573,edits,boundsMm:[-320000,-8000,-320000,320000,24000,320000],terrain:{heightMm:0}})});
     }
@@ -320,9 +323,10 @@ async function regionTrial(){
   const writer=await open("recipe=/region-trial.json",true);
   await writer.page.waitForFunction(()=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id==="fg-share")));
   const original=await writer.page.evaluate(()=>window.__forge.recipe().edits);
-  assert.equal(original.length,5);
-  await publish(writer,6);
-  assert.equal(blobs.size,6);
+  const count=hierarchical?9:5, files=hierarchical?17:6;
+  assert.equal(original.length,count);
+  await publish(writer,files);
+  assert.equal(blobs.size,files);
   await writer.ctx.close();
 
   const before=reads;
@@ -335,9 +339,13 @@ async function regionTrial(){
   await guest.run("fg-travel",null,s=>s.note?.includes("Streaming "));
   await page.waitForFunction(()=>window.__nswpTest.state.forge.exploring);
   const stats=await page.evaluate(()=>window.__forge.adaptive().stream);
-  assert.equal(stats.total,5);
+  assert.equal(stats.total,count);
+  if(hierarchical){
+    assert.equal(stats.branches,7);
+    assert.equal(stats.branchReads,1);
+  }
   assert.equal(stats.resident,1);
-  assert.equal(reads,before+2);
+  assert.equal(reads,before+(hierarchical?3:2));
   await guest.run("fg-explore",null,s=>s.note?.includes("Regional sculpt"));
   await page.waitForFunction(()=>window.__nswpTest.state.forge.ready&&!window.__nswpTest.state.forge.exploring);
   if(await page.locator("#forge-welcome button").isVisible())await page.locator("#forge-welcome button").click({timeout:5000});
@@ -347,22 +355,24 @@ async function regionTrial(){
   await page.mouse.down();
   await page.mouse.move(775,360,{steps:12});
   await page.mouse.up();
-  await page.waitForFunction(()=>window.__nswpTest.state.forge.ready&&window.__forge.recipe().edits.some(e=>e.id===6));
-  const stroke=await page.evaluate(()=>window.__forge.recipe().edits.find(e=>e.id===6));
+  await page.waitForFunction(id=>window.__nswpTest.state.forge.ready&&window.__forge.recipe().edits.some(e=>e.id===id),count+1);
+  const stroke=await page.evaluate(id=>window.__forge.recipe().edits.find(e=>e.id===id),count+1);
   assert.ok(stroke.pointsMm[0][0]<64000 && stroke.pointsMm.at(-1)[0]>141000);
-  assert.equal(reads,before+3);
+  assert.equal(reads,before+(hierarchical?5:3));
   await page.evaluate(()=>window.__nswpTest.controls.run("forge-undo"));
-  await page.waitForFunction(()=>window.__nswpTest.state.forge.ready&&!window.__forge.recipe().edits.some(e=>e.id===6));
+  await page.waitForFunction(id=>window.__nswpTest.state.forge.ready&&!window.__forge.recipe().edits.some(e=>e.id===id),count+1);
   await page.evaluate(()=>window.__nswpTest.controls.run("forge-redo"));
-  await page.waitForFunction(()=>window.__nswpTest.state.forge.ready&&window.__forge.recipe().edits.some(e=>e.id===6));
+  await page.waitForFunction(id=>window.__nswpTest.state.forge.ready&&window.__forge.recipe().edits.some(e=>e.id===id),count+1);
   await guest.run("fg-save",null,s=>s.note?.includes("Opened a new local copy"));
   const full=await page.evaluate(()=>window.__forge.recipe().edits);
   assert.deepEqual(full,[...original,stroke]);
   const root=await page.evaluate(()=>window.__nswpTest.state.forge.root);
   await guest.run("fg-save",null,s=>s.note?.includes("Account save confirmed"));
   assert.ok(privateSaves.size>0);
-  // Reuse the four untouched regions. Only the scene and edited region need approval.
-  const ref=await publish(guest,2);
+  // Reuse every untouched region and directory, including those outside the sweep.
+  const changed=hierarchical?3:2;
+  const ref=await publish(guest,changed);
+  assert.equal(blobs.size,files+changed);
   assert.equal(posts.size,2);
   await guest.ctx.close();
 
@@ -513,7 +523,7 @@ async function release(){
   });
 }
 try {
-  if(process.argv.includes("--regions"))await regionTrial();
+  if(hierarchical||process.argv.includes("--regions"))await regionTrial();
   else if(process.argv.includes("--tiles"))await tileTrial();
   else if(process.argv.includes("--goals")) await goals();
   else if(process.argv.includes("--checkpoint")) await checkpoint();

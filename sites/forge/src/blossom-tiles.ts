@@ -1,10 +1,11 @@
+import { checkLeaves, readBranch, TREE } from "./manifest-tree.js";
 import { StreamPressure } from "./stream-pressure.js";
 import { footprint, compose, pageTree, readScene, type Scene, type Row } from "./spatial-pages.js";
 import { strokeBox } from "./voxel/field.js";
 import { MAX_BYTES, checked, checkBudget, fileOf, verify } from "./library.js";
 import { entrance } from "./entities.js";
 import { decodeSpatial, readExample, decodePages, prepareHosts, readPin, readPins } from "./release.js";
-import { readRelease, SPATIAL, TILED, tileBase, unpackPart, type Pin, type Release } from "./release-codec.js";
+import { readRelease, SPATIAL, TILED, tileBase, unpackPart, type Bounds, type Pin, type Release } from "./release-codec.js";
 import { toPlan } from "./voxel/frame.js";
 import { LIMITS, type Recipe, type Stroke } from "./voxel/recipe.js";
 import type { Focus } from "./voxel/residency.js";
@@ -13,6 +14,17 @@ import type { Focus } from "./voxel/residency.js";
 function distance(p:Pin,x:number,z:number){
   const [a,b,c,d]=p.region!.bounds;
   return Math.max(0,a-x,b-z,x-c,z-d);
+}
+
+// Reuse the same halo for unresolved directories, loaded leaves and the
+// contact check before committing a gesture. A mismatch could skip a page.
+function sweepBounds(s:Stroke):Bounds{
+  const [x,,z,u,,v]=strokeBox(s),h=8000;
+  return [x-h,z-h,u+h,v+h];
+}
+function touches(p:Pin,[x,z,u,v]:Bounds){
+  const [w,n,e,a]=p.region!.bounds;
+  return w<=u&&e>=x&&n<=v&&a>=z;
 }
 
 // The global scene keeps interacting with the same ground regardless of the
@@ -59,15 +71,50 @@ export type Stage={signal:AbortSignal;recipe:Recipe; pages:Pages; changed:Pin[];
 const near=48000, retain=64000;
 export class BlossomTiles {
   private readonly pins:Pin[];
-  private readonly fixed:Set<Pin>;
+  private fixed:Set<Pin>;
+  private readonly directories:Pin[];
+  private readonly total:number;
+  private readonly pinnedDirs:Set<Pin>;
+  private readonly visited=new Set<Pin>();
   private active:Pages=new Map();
   private pending?:AbortController;
   private query:ReturnType<typeof pageTree>;
   private constructor(readonly index:Release,private base:Recipe,private scene?:Scene,private reader=readPin){
-    this.pins=index.parts.slice(1);
+    this.directories=index.format===TREE?index.parts.slice(1):[];
+    this.pins=this.directories.length?[]:index.parts.slice(1);
+    this.total=this.directories.length?this.directories.reduce((n,p)=>n+p.subtree!.leaves,0):this.pins.length;
+    this.pinnedDirs=supports(base,this.directories);
     // Older scenes had no aggregate work reservation. Validate those in full.
     this.fixed=scene && scene.work===undefined ? new Set(this.pins) : supports(base,this.pins);
     this.query=pageTree(this.pins);
+  }
+
+  // Verified directory entries are tiny and bounded. Keep those descriptors
+  // (including approved URLs for later publication) when evicting row data.
+  get allPins(){return this.directories.length?[...this.index.parts,...this.pins]:this.index.parts;}
+  private branchReads=0;
+  private async discover(focus:Focus|undefined,sweep:Stroke|undefined,signal:AbortSignal){
+    const box=sweep?sweepBounds(sweep):undefined;
+    const missing=this.directories.filter(p=>{
+      if(this.visited.has(p))return false;
+      if(!focus || this.pinnedDirs.has(p) || distance(p,focus.x*1000,focus.z*1000)<=this.pressure.reach)return true;
+      return box && touches(p,box);
+    });
+    if(!missing.length)return;
+    const bodies=await readPins(missing,signal,this.reader);
+    const leaves:Pin[]=[];
+    for(const [i,p] of missing.entries()){
+      signal.throwIfAborted();
+      leaves.push(...readBranch(p,await unpackPart(p,bodies[i])));
+    }
+    signal.throwIfAborted();
+    checkLeaves(this.index.parts,[...this.pins,...leaves]);
+    this.pins.push(...leaves);
+    for(const p of missing)this.visited.add(p);
+    this.fixed=supports(this.base,this.pins);
+    this.query=pageTree(this.pins);
+    this.branchReads+=missing.length;
+    this.readBytes+=bodies.reduce((n,b)=>n+b.length,0);
   }
 
   get bundled(){return this.reader===readExample;}
@@ -78,11 +125,12 @@ export class BlossomTiles {
   }
   static async start(input:Release,example=false){
     const index=readRelease(input);
-    if(index.format!==TILED&&index.format!==SPATIAL)throw Error("Expected a tiled release.");
+    if(index.format!==TILED&&index.format!==SPATIAL&&index.format!==TREE)throw Error("Expected a tiled release.");
     if(!example)await prepareHosts();
     const first=index.parts[0],reader=example?readExample:readPin;
     const value=await unpackPart(first,await reader(first));
-    const scene=index.format===SPATIAL?readScene(value,index.info.seed):undefined;
+    const scene=index.format!==TILED?readScene(value,index.info.seed):undefined;
+    if(index.format===TREE && scene?.work===undefined)throw Error("Missing regional budget.");
     const base=scene?.base??tileBase(index.info,value);
     if(scene&&base.edits.length+index.parts.slice(1).reduce((n,p)=>n+p.region!.count,0)!==index.info.count)
       throw Error("Incomplete regional index.");
@@ -96,7 +144,7 @@ export class BlossomTiles {
   get stats(){
     let bytes=0;
     for(const p of this.active.keys())bytes+=p.decoded;
-    return {...(this.spatial?{reachMm:this.pressure.reach,holdMm:this.pressure.hold}:{}),reads:this.reads,readBytes:this.readBytes,failures:this.failures,readMs:this.readMs,resident:this.active.size,total:this.pins.length,bytes,pinned:this.fixed.size};
+    return {...(this.spatial?{reachMm:this.pressure.reach,holdMm:this.pressure.hold}:{}),reads:this.reads,readBytes:this.readBytes,failures:this.failures,readMs:this.readMs,resident:this.active.size,total:this.total,branches:this.directories.length,branchReads:this.branchReads,bytes,pinned:this.fixed.size};
   }
   readonly pressure=new StreamPressure();
   draftKey(prefix:string){return prefix+"regions:"+this.index.info.root+":";}
@@ -106,11 +154,11 @@ export class BlossomTiles {
   overlay:Stroke[]=[];
   // A brush crossing a corner must see every contributor within its sweep,
   // including neighbours supplying normals, smooth samples and bank heights.
-  private contacts(s:Stroke){
-    const [x,,z,u,,v]=strokeBox(s),h=8000;
-    return this.query([x-h,z-h,u+h,v+h]);
+  covers(s:Stroke){
+    const box=sweepBounds(s);
+    return !this.directories.some(p=>!this.visited.has(p)&&touches(p,box)) &&
+      this.query(box).every(p=>this.active.has(p));
   }
-  covers(s:Stroke){return this.contacts(s).every(p=>this.active.has(p));}
   checkOverlay(strokes:Stroke[]){
     if(!strokes.length)return;
     if(strokes[0].id<this.nextId||strokes.length+this.index.info.count>LIMITS.strokes)
@@ -118,7 +166,7 @@ export class BlossomTiles {
     // Reserve work for the entire signed revision, including unloaded pages.
     if(this.scene?.work!==undefined && checkBudget({...this.base,edits:strokes})+this.scene.work>600_000_000)
       throw Error("This landscape exceeds the alpha sculpting budget.");
-    const prior=this.index.parts.reduce((sum,p)=>sum+p.decoded,0);
+    const prior=this.index.parts.reduce((sum,p)=>sum+(p.subtree?.decoded??p.decoded),0);
     const extra=new TextEncoder().encode(JSON.stringify(strokes.map(s=>["edits",s.id,s]))).length;
     if(prior + extra > MAX_BYTES-4096)throw Error("Regional draft is full. Save a full copy before continuing.");
   }
@@ -131,18 +179,27 @@ export class BlossomTiles {
     return recipe;
   }
   covered(x:number,z:number){
-    return this.pins.every(p=>this.active.has(p)||distance(p,x*1000,z*1000)>4000);
+    return this.directories.every(p=>this.visited.has(p)||distance(p,x*1000,z*1000)>4000) &&
+      this.pins.every(p=>this.active.has(p)||distance(p,x*1000,z*1000)>4000);
   }
   cancel(){this.pending?.abort();}
   async stage(focus?:Focus,sweep?:Stroke):Promise<Stage|undefined>{
     this.cancel();
     const request=this.pending=new AbortController();
+    if(this.visited.size<this.directories.length){
+      try{await this.discover(focus,sweep,request.signal);}
+      catch(error){
+        if(!request.signal.aborted)this.failures++;
+        throw error;
+      }
+      request.signal.throwIfAborted();
+    }
     const dist=(p:Pin)=>focus?distance(p,focus.x*1000,focus.z*1000):0;
     const reach=this.scene?this.pressure.reach:near,hold=this.scene?this.pressure.hold:retain;
     const x=(focus?.x??0)*1000,z=(focus?.z??0)*1000;
     const found=new Set(focus?this.query([x-hold,z-hold,x+hold,z+hold]):this.pins);
     const wanted=this.pins.filter(p=>this.fixed.has(p)||found.has(p)&&dist(p)<=(this.active.has(p)?hold:reach));
-    if(sweep)for(const p of [...this.active.keys(),...this.contacts(sweep)])if(!wanted.includes(p))wanted.push(p);
+    if(sweep)for(const p of [...this.active.keys(),...this.query(sweepBounds(sweep))])if(!wanted.includes(p))wanted.push(p);
     const missing=wanted.filter(p=>!this.active.has(p)).sort((a,b)=>dist(a)-dist(b));
     const changed=missing.concat([...this.active.keys()].filter(p=>!wanted.includes(p)));
     if(!changed.length && focus && this.started)return;
@@ -162,12 +219,12 @@ export class BlossomTiles {
       missing.forEach((p,i)=>pages.set(p,decoded[i]));
     }
     for(const p of wanted)if(!pages.has(p))pages.set(p,this.active.get(p)!);
-    const recipe=this.scene?compose(this.scene,pages as Map<Pin,Row[]>,pages.size===this.pins.length):
+    const recipe=this.scene?compose(this.scene,pages as Map<Pin,Row[]>,pages.size===this.total):
       {...this.base,edits:[...(pages as Map<Pin,Stroke[]>).values()].flat().sort((a,b)=>a.id-b.id)};
     const edits=recipe.edits;
     for(let i=1;i<edits.length;i++)if(edits[i-1].id===edits[i].id)throw Error("Duplicate tile edit.");
     checkBudget(recipe);
-    if(pages.size===this.pins.length){
+    if(pages.size===this.total){
       fileOf(await verify(this.index.info,recipe));
       request.signal.throwIfAborted();
     }
