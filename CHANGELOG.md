@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Multiplayer.** Switching rooms or rejoining in Cyberspace can no longer leave an older join sending your movements back to you as another avatar with a copy of your held item.
+
 - **Forge.** Adaptive terrain uses measured simplification error to keep nearby edges detailed. Rocks outside both eyes and fully fogged canopies cost less to draw. Water shares vertices, and fire, spray and local lights skip invisible work. In VR, large map transitions prepare buildings, plants, rocks, Studio models and colliders over several frames and switch them together. The local Bellwater trial can now break down stereo draws by group.
 
 ## 0.169.1

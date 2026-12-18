@@ -22,7 +22,7 @@ import { drawnOver } from "./held-over.js";
 import { viewCovers } from "./view-covers.js";
 import { currentForm } from "./form.js";
 import { inPalette } from "./docent-paint.js";
-import { room, type JoinOptions, type Member, type RoomSession } from "./room.js";
+import { prepareRoom, type JoinOptions, type Member, type RoomSession } from "./room.js";
 import { goneFrom } from "./gone.js";
 import { loadBlocked, storeBlocked, withBlocked, withoutBlocked, type Blocked } from "./blocks.js";
 import { MUSIC_DUCK, MUSIC_RANGE, musicFade, musicToHear, OTHERS_STEPS, stepsHeard, STRIDE } from "./sound-store.js";
@@ -2101,17 +2101,21 @@ export function createPresence(d: PresenceOptions): Presence {
     d.rig.position.z += uz * (ARRIVAL_GAP - dist);
   };
 
-  const leave = () => {
+  let joinVersion = 0;
+  const disconnect = () => {
+    // Closing emits status and member changes synchronously. A room control may redirect
+    // a default join from its change handler, so it must never see the closing session.
+    const previous = session;
+    session = null;
     if (sendTimer) clearInterval(sendTimer);
     sendTimer = undefined;
     // Everyone is let go as the visitor leaves: nobody has gone anywhere, so nobody is said to have.
     quitting = true;
     try {
-      session?.leave();
+      previous?.leave();
     } finally {
       quitting = false;
     }
-    session = null;
     // What the others held goes with the room; what this page holds is kept for the next.
     roomSay.left();
     // A screen is shared with a room, and stops with it. So is music.
@@ -2124,8 +2128,17 @@ export function createPresence(d: PresenceOptions): Presence {
     changed();
   };
 
+  const leave = () => {
+    joinVersion++;
+    disconnect();
+  };
+
   const join = async (name: string | null, options: { open?: boolean } = {}) => {
-    leave();
+    // Only the most recent request owns the room and its pose sender. Leave invalidates
+    // a pending request even if it has not finished looking up its identity or TURN servers.
+    const version = ++joinVersion;
+    disconnect();
+    if (version !== joinVersion) return;
     roomName = name;
     roomOpen = !!name && options.open === true;
     void listener.context.resume();
@@ -2145,6 +2158,7 @@ export function createPresence(d: PresenceOptions): Presence {
     // By name only while they are signed in here: where their client named a signer, a pass they arrived with counts
     // once that signer is unlocked for this world, as the same person (ui/identity.ts).
     const identity = await byName(typeof d.identity === "function" ? d.identity() : d.identity);
+    if (version !== joinVersion) return;
     // The world's own rules: who its owner keeps out, and whether only named people are shown. A visitor they'd
     // keep out is told so here, before anyone else learns their address by being joined.
     const rules = rulesNow();
@@ -2160,10 +2174,16 @@ export function createPresence(d: PresenceOptions): Presence {
     if (asGuest && rules.takesGuests === false) throw new Error("this world doesn't take guests. Secure your account to come in.");
     // Their own look note, where they came as themselves with one and this world draws models: handed to each member.
     const avatar = identity ? await (typeof d.avatar === "function" ? d.avatar() : d.avatar !== undefined ? d.avatar : drawsModels() ? ownLookNote() : null) : null;
+    if (version !== joinVersion) return;
     // Going by a headset's pass: their own identity's list of devices signed out is read now and then, as everyone
     // else's is when they meet them; a device signed out is a guest here from the next look (`arrival.identity`).
     if (identity?.device) void devicesOut().ask(whose);
-    const s = await room.join({ devicesOut: devicesOut(), ...(name ? { name } : {}), ...(roomOpen ? { open: true } : {}), ...(look ? { look } : {}), ...(identity ? { identity } : {}), ...(avatar ? { avatar } : {}), blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...(rules.takesGuests === false ? { takesGuests: false } : {}) });
+    const s = await prepareRoom({ devicesOut: devicesOut(), ...(name ? { name } : {}), ...(roomOpen ? { open: true } : {}), ...(look ? { look } : {}), ...(identity ? { identity } : {}), ...(avatar ? { avatar } : {}), blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...(rules.takesGuests === false ? { takesGuests: false } : {}) });
+    if (version !== joinVersion) {
+      s.leave();
+      return;
+    }
+    s.start();
     session = s;
     roomSay.attach(s);
     if (!offsetApplied) {
@@ -2310,6 +2330,7 @@ export function createPresence(d: PresenceOptions): Presence {
       if (a) attachAudio(a, stream);
     });
     if (micTrack) await s.setMicrophone(micTrack);
+    if (version !== joinVersion) return;
     sendTimer = setInterval(() => s.sendPose(ownPose()), SEND_EVERY_MS);
     changed();
   };
