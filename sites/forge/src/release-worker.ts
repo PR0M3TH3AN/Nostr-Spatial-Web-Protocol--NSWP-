@@ -2,10 +2,10 @@ import {packChanged, type PackedPage} from "./page-reuse.js";
 import { unpackSpatial, decodeTiles, type Pin, assemble, split, type Release } from "./release-codec.js";
 import type { Document } from "./library.js";
 
-import {prepareCover} from "./region-cover.js";
+import {prepareCover,packPlants,type WorkerCover} from "./region-cover.js";
 import type {Recipe} from "./voxel/recipe.js";
 import {tilePlan,type Focus} from "./voxel/residency.js";
-type Job = {terrain:Recipe;focus:Focus} | {cover:Recipe} | {spatial:true; parts:Pin[]; bodies:Uint8Array[]} | {seed:number; parts:Pin[]; bodies:Uint8Array[]} | { doc: Document; tiled?:boolean; previous?:PackedPage[] } | { release: Release; bodies: Uint8Array[] };
+type Job = {terrain:Recipe;focus:Focus} | {cover:Recipe;packPlants?:boolean} | {spatial:true; parts:Pin[]; bodies:Uint8Array[]} | {seed:number; parts:Pin[]; bodies:Uint8Array[]} | { doc: Document; tiled?:boolean; previous?:PackedPage[] } | { release: Release; bodies: Uint8Array[] };
 self.onmessage = async ({ data }: MessageEvent<Job>) => {
   try {
     if("terrain" in data){
@@ -13,9 +13,14 @@ self.onmessage = async ({ data }: MessageEvent<Job>) => {
       return;
     }
     if("cover" in data){
-      const value=prepareCover(data.cover);
+      const value:WorkerCover=prepareCover(data.cover);
       const transfer=value.plan.transferCover();
       transfer.push(value.heights.buffer as ArrayBuffer,value.clear.buffer as ArrayBuffer);
+      if(data.packPlants && value.plants.length>=512){
+        value.packedPlants=packPlants(value.plants);
+        transfer.push(value.packedPlants.rows.buffer);
+        value.plants=[];
+      }
       if(value.canopy)transfer.push(value.canopy.buffer as ArrayBuffer);
       if(value.roots)transfer.push(value.roots.rows.buffer as ArrayBuffer);
       if(value.contacts)transfer.push(value.contacts.data.buffer as ArrayBuffer);

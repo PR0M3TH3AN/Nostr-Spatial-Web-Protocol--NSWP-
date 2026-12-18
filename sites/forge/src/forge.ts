@@ -11,7 +11,7 @@ import {startingForm} from "nswp-sdk/three";
 import {VerticalMotion} from "./motion.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
 import { regionCover, regionTiles } from "./release.js";
-import type { RegionCover } from "./region-cover.js";
+import { unpackPlants, type RegionCover } from "./region-cover.js";
 import type { BlossomTiles, Stage } from "./blossom-tiles.js";
 import { EditorPreview } from "./editor-preview.js";
 import { TerrainBatches, terrainMesh } from "./terrain-batches.js";
@@ -556,7 +556,7 @@ export class Forge {
       const started=performance.now();
       const [answers,cover]=await Promise.all([
         additions.length ? this.jobs.run(recipe,additions,false,undefined,undefined,false,tiles) : [],
-        stage && stream?.spatial && (ground.length || stage.changed.some(p=>!["lights","studio","particles","decals"].includes(p.region?.layer??""))) ? regionCover(recipe) : undefined,
+        stage && stream?.spatial && (ground.length || stage.changed.some(p=>!["lights","studio","particles","decals"].includes(p.region?.layer??""))) ? regionCover(recipe,this.inXR) : undefined,
       ]);
       if(!valid())return;
       const models=stage && stream?.spatial && this.renderer && this.inXR ? this.objects.prepare(recipe.studio?.models) : undefined;
@@ -567,6 +567,9 @@ export class Forge {
         const preparing=this.preparing=new RegionStage(this.kit.scene,this.renderer);
         try{
           staged=await preparing.prepare(answers,a=>this.makeMesh(a),valid,maps);
+          if(staged && valid() && cover?.packedPlants){
+            await preparing.assemble(unpackPlants(cover),valid);
+          }
           if(staged && valid() && cover && maps && recipe.studio?.marks?.some(m=>m.kind==="river")){
             const next=new Map(answers.map((answer,i)=>[answer.key,staged![i]] as const));
             const rocks=this.blockout.water.crags.stage(adjustedStudio(recipe)?.marks??[],cover.plan,
