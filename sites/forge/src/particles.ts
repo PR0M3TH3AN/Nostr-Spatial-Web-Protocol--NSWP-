@@ -1,5 +1,6 @@
 import type { Motion } from "./timeline.js";
 import * as T from "three";
+import { spriteFootprint } from "./sprite-footprint.js";
 import { maxRate, preset, type Burst, type Effects, type Response } from "./fx-data.js";
 import type { WorldKit } from "../../shared/world.js";
 
@@ -119,6 +120,7 @@ export class Particles {
   private candidates = new Uint16Array(capacity);
   private eyes = [new Eye(), new Eye()];
   private eyeCount = 0;
+  pressure = 0;
   configureView(camera?: T.Camera | null) {
     this.eyeCount = 0;
     if (!camera) return;
@@ -150,10 +152,8 @@ export class Particles {
     this.mesh.visible = false;
   }
   constructor() {
-    const quad = new T.PlaneGeometry();
     const g = this.geometry;
-    g.setIndex(quad.index);
-    g.setAttribute("position", quad.attributes.position);
+    spriteFootprint(g);
     g.setAttribute("centerFX", this.pos);
     g.setAttribute("pigment", this.rgba);
     g.setAttribute("diameter", this.radius);
@@ -176,7 +176,8 @@ export class Particles {
         // Lift the billboard's core off the floor. Vary silhouettes in the
         // vertex stage so a dense patch doesn't repeat a single sprite.
         p.y+=size*(.67+position.y*(2.16+.7*sin(phase)));
-        p.x+=size*(position.x*1.51+.38*sin(phase+position.y*2.6)*(position.y+.5));
+        // Apply the original top-edge shear linearly at every new vertex.
+        p.x+=size*(position.x*1.51+.38*sin(phase+1.3)*(position.y+.5));
       }else p.xy+=position.xy*size;
       col=vec4(pigment.rgb,pigment.a*smoothstep(.05,.35,-p.z));
       sprite=vec3(position.xy*2.,diameter.y<0.?diameter.y*6.-centerFX.y*4.:diameter.y);
@@ -323,11 +324,21 @@ export class Particles {
     this.active = alive;
     // Thin heavily overlapping quads before upload. One stable selection
     // for both eyes, aiming at one screen of transparent fill per eye.
-    const fraction = area > 4 ? 4 / area : 1;
+    // Preserve sparse emitters. Under sustained pressure reduce the
+    // close-fill ceiling and thin only dense batches. Feather the stable
+    // selection boundary so individual sparks do not switch on en masse.
+    const load = T.MathUtils.clamp(this.pressure,0,1);
+    const limit = 4 - 1.5 * load;
+    const fill = area > limit ? limit / area : 1;
+    const fraction = Math.min(fill, 1 - .3 * load * T.MathUtils.smoothstep(eligible,128,600));
+    const band = Math.min(.1, 1 - fraction);
+    const compensation = 1 + .3 * Math.min(load, 1 - fraction);
     let n = 0;
     for (let j = 0; j < eligible; j++) {
       const s = this.slots[this.candidates[j]];
-      if (s.priority > fraction) continue;
+      if (s.priority >= fraction * (1 + band)) continue;
+      const weight = band && s.priority > fraction * (1 - band) ?
+        (fraction * (1 + band) - s.priority) / (2 * band * fraction) : 1;
       const t = s.age / s.ttl, f = s.style;
       this.pos.setXYZ(n, s.p.x, s.p.y, s.p.z);
       this.rgba.setXYZW(
@@ -335,7 +346,7 @@ export class Particles {
         s.from.r * (1 - t) + s.to.r * t,
         s.from.g * (1 - t) + s.to.g * t,
         s.from.b * (1 - t) + s.to.b * t,
-        f.opacity * 0.01 * (1 - t * t) * s.fade,
+        Math.min(1, f.opacity * 0.01 * (1 - t * t) * s.fade * weight * compensation),
       );
       this.radius.setXY(n, s.width, s.hard);
       n++;

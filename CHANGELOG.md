@@ -12,6 +12,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **Doors.** The shared Three.js host checks a walk across each visible aperture, keeps both eyes covered during travel and tests a concealed view before revealing the destination. Headset motion is opt-in. See [wormhole crossing](docs/wormhole-crossing.md) for the kit API, room fallback and legacy switch.
 
+## 0.169.2
+
+- **The kit's plugin, cut for kit 0.169.2** (`plugins/bitportal-kit/`, version 0.169.2): nothing in it changed since kit 0.169.1, so there is nothing new to publish.
+- **Multiplayer.** Switching rooms or rejoining in Cyberspace can no longer leave an older join sending your movements back to you as another avatar with a copy of your held item.
+
+- **Forge.** Nearby terrain patches can share a draw when their visible detail and material agree. In XR, distant terrain, dense effects and water detail adapt to sustained frame misses. Large region changes transfer packed vegetation and upload map textures in smaller steps. The [Bellwater benchmark](sites/forge/benchmark.md) adds local GPU timings and a wider stereo test.
+
 - **Forge.** Adaptive terrain uses measured simplification error to keep nearby edges detailed. Rocks outside both eyes and fully fogged canopies cost less to draw. Water shares vertices, and fire, spray and local lights skip invisible work. In VR, large map transitions prepare buildings, plants, rocks, Studio models and colliders over several frames and switch them together. The local Bellwater trial can now break down stereo draws by group.
 
 ## 0.169.1

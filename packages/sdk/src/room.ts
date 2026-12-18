@@ -2067,16 +2067,22 @@ export class RoomSession {
   }
 }
 
+/** @internal Presence checks the join is still wanted before opening any relay connections. */
+export async function prepareRoom(opts: JoinOptions): Promise<RoomSession> {
+  if (typeof RTCPeerConnection === "undefined") throw new Error("nswp-sdk: this browser has no WebRTC support");
+  const session = new RoomSession(opts);
+  // Its TURN servers first, waited for at most 3 seconds: a connection made before them would have STUN alone.
+  await session.askForIce();
+  return session;
+}
+
 export const room = {
   /**
    * Join a peer-to-peer room. Other members will see your IP address, so
    * call this only after the user has agreed.
    */
   async join(opts: JoinOptions = {}): Promise<RoomSession> {
-    if (typeof RTCPeerConnection === "undefined") throw new Error("nswp-sdk: this browser has no WebRTC support");
-    const session = new RoomSession(opts);
-    // Its TURN servers first, waited for at most 3 seconds: a connection made before them would have STUN alone.
-    await session.askForIce();
+    const session = await prepareRoom(opts);
     session.start();
     return session;
   },

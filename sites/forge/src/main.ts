@@ -406,6 +406,8 @@ void startWorld({
         visibility: () => forge?.visibility.stats,
         stress:()=>pulse?{...pulse.report(),pages:forge?.blockout.plan?.pages,rooms:forge?.blockout.distantRooms}:null,
         adaptive: () => forge?.adaptiveReading(),
+        // Only the simulated headset installs this marker before boot.
+        ...("__xr" in window ? {freezeBudget:(on:boolean)=>forge?.frameBudget.freeze(on)} : {}),
         sky: () => forge?.blockout.atmosphere.reading(),
         performance: () => {
           const sample = kit.monitor?.reading;

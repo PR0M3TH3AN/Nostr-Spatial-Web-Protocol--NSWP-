@@ -127,8 +127,29 @@ export class RegionStage {
       for(const map of [maps?.roads,maps?.mask]){
         if(!valid())return;
         if(map){
-          this.renderer.initTexture(map);
-          await this.flush();
+          const {data,width,height}=map.image;
+          if(this.renderer.xr?.isPresenting && data && data.byteLength>1024*1024){
+            // Allocate storage without a full upload. A separate, CPU-only
+            // source keeps Three on the typed-array copy path. The destination
+            // retains its original pixels for edits and context restoration.
+            map.source.dataReady=false;
+            try{this.renderer.initTexture(map);}finally{map.source.dataReady=true;}
+            const source=new T.DataTexture(data,width,height);
+            const offset=new T.Vector2(), band=new T.Box2();
+            for(let y=0;y<height;){
+              const rows=Math.max(1,Math.floor((this.pressure?512:1024)*1024/(width*4)));
+              const end=Math.min(height,y+rows);
+              band.min.set(0,y);
+              band.max.set(width,end);
+              this.renderer.copyTextureToTexture(source,map,band,offset.set(0,y));
+              await this.flush();
+              if(!valid())return;
+              y=end;
+            }
+          }else{
+            this.renderer.initTexture(map);
+            await this.flush();
+          }
         }
       }
       if(!valid())return;

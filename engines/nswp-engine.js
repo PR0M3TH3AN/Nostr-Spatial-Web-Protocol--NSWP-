@@ -108,7 +108,7 @@ var NSWP = (() => {
     arrival: "nswp/arrival/0.3"
   };
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.169.1";
+  var KIT_VERSION = "0.169.2";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -16881,19 +16881,12 @@ ${e.o.says}`;
       this.setStatus("closed");
     }
   };
-  var room = {
-    /**
-     * Join a peer-to-peer room. Other members will see your IP address, so
-     * call this only after the user has agreed.
-     */
-    async join(opts = {}) {
-      if (typeof RTCPeerConnection === "undefined") throw new Error("nswp-sdk: this browser has no WebRTC support");
-      const session2 = new RoomSession(opts);
-      await session2.askForIce();
-      session2.start();
-      return session2;
-    }
-  };
+  async function prepareRoom(opts) {
+    if (typeof RTCPeerConnection === "undefined") throw new Error("nswp-sdk: this browser has no WebRTC support");
+    const session2 = new RoomSession(opts);
+    await session2.askForIce();
+    return session2;
+  }
 
   // packages/sdk/src/door-card.ts
   var DOOR_CARD = {
@@ -66358,17 +66351,19 @@ void main() {
       d.rig.position.x += ux * (ARRIVAL_GAP - dist);
       d.rig.position.z += uz * (ARRIVAL_GAP - dist);
     };
-    const leave = () => {
+    let joinVersion = 0;
+    const disconnect = () => {
+      const previous = session2;
+      session2 = null;
       if (sendTimer) clearInterval(sendTimer);
       sendTimer = void 0;
       outbound.reset();
       quitting = true;
       try {
-        session2?.leave();
+        previous?.leave();
       } finally {
         quitting = false;
       }
-      session2 = null;
       roomSay2.left();
       stopScreen();
       screens.clear();
@@ -66378,8 +66373,14 @@ void main() {
       pendingStreams.clear();
       changed();
     };
+    const leave = () => {
+      joinVersion++;
+      disconnect();
+    };
     const join = async (name, options = {}) => {
-      leave();
+      const version = ++joinVersion;
+      disconnect();
+      if (version !== joinVersion) return;
       roomName = name;
       roomOpen = !!name && options.open === true;
       void listener.context.resume();
@@ -66396,6 +66397,7 @@ void main() {
       }
       const look = typeof d.look === "function" ? d.look() : d.look;
       const identity = await byName(typeof d.identity === "function" ? d.identity() : d.identity);
+      if (version !== joinVersion) return;
       const rules = rulesNow();
       const invitedOnly = rules.invited ?? null;
       if (invitedOnly && !identity) throw new Error("this world is by invitation. Sign in, then join.");
@@ -66406,8 +66408,14 @@ void main() {
       const asGuest = !!identity && identity.pass.tags.some((t) => t[0] === "nswp:guest" && t[1] === "1");
       if (asGuest && rules.takesGuests === false) throw new Error("this world doesn't take guests. Secure your account to come in.");
       const avatar = identity ? await (typeof d.avatar === "function" ? d.avatar() : d.avatar !== void 0 ? d.avatar : drawsModels() ? ownLookNote() : null) : null;
+      if (version !== joinVersion) return;
       if (identity?.device) void devicesOut().ask(whose);
-      const s = await room.join({ devicesOut: devicesOut(), ...name ? { name } : {}, ...roomOpen ? { open: true } : {}, ...look ? { look } : {}, ...identity ? { identity } : {}, ...avatar ? { avatar } : {}, blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...rules.takesGuests === false ? { takesGuests: false } : {} });
+      const s = await prepareRoom({ devicesOut: devicesOut(), ...name ? { name } : {}, ...roomOpen ? { open: true } : {}, ...look ? { look } : {}, ...identity ? { identity } : {}, ...avatar ? { avatar } : {}, blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...rules.takesGuests === false ? { takesGuests: false } : {} });
+      if (version !== joinVersion) {
+        s.leave();
+        return;
+      }
+      s.start();
       session2 = s;
       roomSay2.attach(s);
       if (!offsetApplied) {
@@ -66532,6 +66540,7 @@ void main() {
         if (a) attachAudio(a, stream);
       });
       if (micTrack) await s.setMicrophone(micTrack);
+      if (version !== joinVersion) return;
       sendTimer = setInterval(() => {
         if (session2 !== s) return;
         const pose = outbound.next(inTransit, ownPose);
