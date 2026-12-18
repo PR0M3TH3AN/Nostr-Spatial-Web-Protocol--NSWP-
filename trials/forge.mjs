@@ -38,7 +38,9 @@ import { extname, join, normalize } from "node:path";
 import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
-const WORLD = "https://forge.test";
+const STRESS=process.argv.includes("--stress");
+// The browser is sealed. Serve local files at the exact opt-in origin.
+const WORLD = STRESS ? "https://forge.bitblocks.network" : "https://forge.test";
 const DIST = join(NSWP, "sites", "forge", "dist");
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
 const TYPES = {
@@ -56,7 +58,6 @@ if (!existsSync(join(DIST, "app.js"))) throw new Error("Build the Forge first: n
 mkdirSync(SHOTS, { recursive: true });
 
 /** STEREO=1: the made-up headset draws both eyes, as a Quest does (twice the drawing; the default draws one). */
-const STRESS=process.argv.includes("--stress");
 const STEREO = STRESS || process.env.STEREO === "1" || process.argv.includes("--sky") || process.argv.includes("--highlands") || process.argv.includes("--split") || process.argv.includes("--budget");
 const results = {};
 const fail = [];
@@ -844,6 +845,13 @@ async function fallsTrial() {
 
 async function highlandTrial() {
   const ctx=await context(true);
+  const reports=[];
+  if(STRESS) await ctx.route("https://collect.relay.bitblocks.network/v1/diagnostics",route=>{
+    const r=route.request();
+    if(r.method()==="POST") reports.push({body:r.postDataJSON(),headers:r.headers()});
+    return route.fulfill({status:204,headers:{"access-control-allow-origin":WORLD,
+      "access-control-allow-headers":"Content-Type","access-control-allow-methods":"POST"}});
+  });
   try {
     const h=await open(ctx,STRESS?"?example=stress":"?example=highlands");
     const {page,ev,frames,forge}=h;
@@ -929,6 +937,31 @@ async function highlandTrial() {
     if(STRESS){
       await ev(()=>window.__nswpTest.teleport(0,0));
       const soak=process.argv.includes("--soak");
+      const press=id=>ev(key=>window.__nswpTest.controls.run("forge-pulse-"+key),id);
+      const rows=()=>ev(()=>Object.fromEntries(window.__nswpTest.controls.view().sections
+        .flatMap(s=>s.items).filter(i=>i.id.startsWith("forge-pulse")).map(i=>[i.id.slice(12),i.label])));
+      check("sharing stays off until consent",!reports.length && !(await press("start")),await rows());
+      await press("share");
+      const review=await rows();
+      check("review precedes permission",review["info-3"]?.includes("Cloudflare") && review.start && review.cancel,review);
+      await press("cancel");
+      await press("share");
+      await press("start");
+      await frames(5);
+      check("discard is available",!!(await rows()).stop,await rows());
+      await press("stop");
+      check("discard returns to local",!reports.length && !!(await rows()).share,await rows());
+      if(soak){
+        await press("share");
+        await press("model");
+        await press("start");
+        const sent=await h.until(async()=>reports.length===1 && (await rows()).status?.includes("received"),100000);
+        const report=reports[0];
+        check("one opt-in summary and matching receipt",sent && report.body.device==="quest_3s" &&
+          !report.headers.referer && !report.headers.cookie && report.body.metrics.calls>0 &&
+          report.body.metrics.triangles>0 && (await rows()).status.includes(report.body.nonce.slice(0,10)),
+          {count:reports.length,rows:await rows()});
+      }
       const sampled=await h.until(async()=>await ev(ms=>window.__forge.stress().activeMs>=ms,soak?30000:1),soak?100000:10000);
       const run=await ev(()=>window.__forge.stress());
       check("XR monitor produces local samples",sampled && run.maxTriangles>0 && run.maxCalls>0,run);

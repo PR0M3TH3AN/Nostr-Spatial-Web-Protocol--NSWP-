@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge.** In the standalone Bellwater VR stress test, View now offers an optional one-run BitPulse report. Review the fields, opt in for 30 active seconds and use the receipt for private support. All other worlds keep performance readings local.
+
 - **Forge.** Editing and local Explore stay out of BitPortal rooms. Team sessions require an invite and individual host approval. Phones see a desktop and VR notice before editing. Published games retain their room behavior.
 - **Forge worlds.** Add stars, moon phases, ringed planets, airless skies, optional terrain, swimming, buoyancy and gravity. Large landscapes page surface data and simplify distant terrain, trees, rocks, buildings and fire. Local lights fade with distance. Bellwater adds a 320 m stress test with a local BitPulse summary.
 - **SDK.** Room controls accept `arrive: "offline"` to disable room entry even through a link, door or refresh.
