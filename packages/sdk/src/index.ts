@@ -456,6 +456,8 @@ export interface GoOptions {
    * `GO_UNANSWERED_S` seconds since. Let them go on: the door should work again. Never called once the page is going.
    */
   stayed?: (why: "refused" | "unanswered") => void;
+  /** A legacy browser returned no answer at all. It may still refuse by timeout. Never evidence of departure. */
+  unanswered?: () => void;
   /** Override the Airlock choice (tests, dedicated browsers). */
   airlock?: string;
   /**
@@ -586,6 +588,7 @@ export const portal = {
         answer = false;
       }
       if (opts.stayed) listenForStaying(answer, opts.stayed, opts.xrSession ?? null);
+      if (answer === undefined) opts.unanswered?.();
       return;
     }
     if (opts.xrSession) {

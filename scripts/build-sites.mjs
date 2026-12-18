@@ -168,7 +168,7 @@ ${ICON_LINKS}
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   #stage canvas { display: block; touch-action: none; }
-  .leaving #stage { opacity: .4; transition: opacity .3s; }
+  .leaving:not(.wormhole) #stage { opacity: .4; transition: opacity .3s; }
 </style>
 </head>
 <body>

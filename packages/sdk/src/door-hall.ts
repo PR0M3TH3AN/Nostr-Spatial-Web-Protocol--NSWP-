@@ -224,6 +224,8 @@ export interface DoorHall {
   group: THREE.Group;
   /** May a visitor stand at (x, z), in the world's coordinates: inside the corridor, short of where it ends for now. */
   canStand(x: number, z: number): boolean;
+  /** For continuous travel only. Also allows the sill of a visible, settled doorway. */
+  canStandThrough(x: number, z: number): boolean;
   /** The frame's step, with where the visitor's head is in the world. */
   update(dt: number, head: THREE.Vector3): void;
   /** The doorways standing now. */
@@ -917,16 +919,24 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     putAway();
   };
 
+  const floorPoint = new THREE.Vector3();
+  const onFloor = (x: number, z: number, through: boolean) => {
+    if (disposed) return false;
+    const p = group.worldToLocal(floorPoint.set(x, 0, z));
+    if (!(p.z <= FIRST && p.z >= Math.min(floorEnd, floorTo()))) return false;
+    if (Math.abs(p.x) < FLOOR_HALF) return true;
+    if (!through || Math.abs(p.x) > SIDE + .1) return false;
+    const row = Math.round((-p.z - FIRST) / DOOR_SPACING);
+    const index = row*2 + (p.x>0 ? 1 : 0);
+    const gate = standing.get(index);
+    if (!gate || arriving.has(index) || Math.abs(p.z - rowZ(row)) >= .60) return false;
+    for (let o: THREE.Object3D | null = gate.group; o; o=o.parent) if (!o.visible) return false;
+    return true;
+  };
   return {
     group,
-    canStand(x, z) {
-      if (disposed) return false;
-      group.updateWorldMatrix(true, false);
-      const p = group.worldToLocal(new THREE.Vector3(x, 0, z));
-      // From the entrance, along the corridor, short of the end arch or the last of the arches still to come: as far
-      // as the end is going from the moment a page is taken, so nobody stands on an end still travelling.
-      return Math.abs(p.x) < FLOOR_HALF && p.z <= FIRST && p.z >= Math.min(floorEnd, floorTo());
-    },
+    canStand: (x,z) => onFloor(x,z,false),
+    canStandThrough: (x,z) => onFloor(x,z,true),
     update,
     // Only doorways that have settled: one still drawing in can't be pressed or walked into.
     gates: () => [...standing.entries()].filter(([index]) => !arriving.has(index)).map(([, gate]) => gate),

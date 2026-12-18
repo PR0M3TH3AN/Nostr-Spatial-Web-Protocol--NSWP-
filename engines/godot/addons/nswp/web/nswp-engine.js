@@ -17174,6 +17174,7 @@ ${e.o.says}`;
           answer = false;
         }
         if (opts.stayed) listenForStaying(answer, opts.stayed, opts.xrSession ?? null);
+        if (answer === void 0) opts.unanswered?.();
         return;
       }
       if (opts.xrSession) {
@@ -63201,6 +63202,84 @@ void main() {
     return out;
   }
 
+  // packages/sdk/src/door-privacy.ts
+  function transitPose() {
+    let safe2;
+    return {
+      reset() {
+        safe2 = void 0;
+      },
+      next(held2, current) {
+        if (held2) return safe2;
+        const pose = current();
+        safe2 = { head: pose.head };
+        return pose;
+      }
+    };
+  }
+  function doorPrivacy() {
+    const current = new Vector3(), before = new Vector3(), hit = new Vector3();
+    const local2 = new Matrix4(), box = new Box3();
+    const frames = /* @__PURE__ */ new WeakMap();
+    const positions = /* @__PURE__ */ new WeakMap();
+    function overlaps(object, inv, r, h) {
+      if (!object.visible) return false;
+      if (object.isMesh || object.isSprite || object.isLine) {
+        const mesh = object;
+        const geometry = mesh.geometry;
+        if (geometry) {
+          if (!geometry.boundingBox) geometry.computeBoundingBox();
+          if (!geometry.boundingBox) return true;
+          local2.multiplyMatrices(inv, mesh.matrixWorld);
+          box.copy(geometry.boundingBox).applyMatrix4(local2);
+          if (box.min.z <= 0 && box.max.z >= 0 && box.min.x <= r && box.max.x >= -r && box.min.y <= h && box.max.y >= 0) return true;
+        }
+      }
+      for (const child of object.children) if (overlaps(child, inv, r, h)) return true;
+      return false;
+    }
+    return (root, head, gates) => {
+      let previous = positions.get(root);
+      if (!previous) {
+        previous = head.clone();
+        positions.set(root, previous);
+      }
+      let hide = false, fresh = false;
+      for (const gate2 of gates) {
+        if (!gate2.eligible || !gate2.frame.visible || gate2.pane?.visible === false) continue;
+        const matrix = gate2.frame.matrixWorld;
+        let f = frames.get(gate2.frame);
+        if (!f || !f.world.equals(matrix)) {
+          if (Math.abs(matrix.determinant()) < 1e-10) continue;
+          const inv = matrix.clone().invert();
+          f = { world: matrix.clone(), inv, pad: 2 * inv.getMaxScaleOnAxis() };
+          frames.set(gate2.frame, f);
+        }
+        const r = gate2.profile.width / 2, h = gate2.profile.height;
+        current.copy(head).applyMatrix4(f.inv);
+        before.copy(previous).applyMatrix4(f.inv);
+        if (current.z * before.z < 0) {
+          hit.lerpVectors(before, current, before.z / (before.z - current.z));
+          if (Math.abs(hit.x) <= r && hit.y >= 0 && hit.y <= h) {
+            hide = true;
+            break;
+          }
+        }
+        if (Math.abs(current.z) > f.pad || Math.abs(current.x) > r + f.pad || current.y < -f.pad || current.y > h + f.pad) continue;
+        if (!fresh) {
+          root.updateWorldMatrix(true, true);
+          fresh = true;
+        }
+        if (overlaps(root, f.inv, r, h)) {
+          hide = true;
+          break;
+        }
+      }
+      previous.copy(head);
+      return hide;
+    };
+  }
+
   // packages/sdk/src/gone.ts
   var GONE_FRESH_MS = 3e3;
   function goneFrom(s, o) {
@@ -65960,6 +66039,8 @@ void main() {
       return a;
     };
     let hiddenAll = false;
+    let inTransit = false;
+    const outbound = transitPose(), touchesDoor = doorPrivacy();
     let tuneTrack = null;
     const tunes = /* @__PURE__ */ new Map();
     const tuneMuted = /* @__PURE__ */ new Set();
@@ -66157,6 +66238,7 @@ void main() {
     const leave = () => {
       if (sendTimer) clearInterval(sendTimer);
       sendTimer = void 0;
+      outbound.reset();
       quitting = true;
       try {
         session2?.leave();
@@ -66327,7 +66409,11 @@ void main() {
         if (a) attachAudio(a, stream);
       });
       if (micTrack) await s.setMicrophone(micTrack);
-      sendTimer = setInterval(() => s.sendPose(ownPose()), SEND_EVERY_MS);
+      sendTimer = setInterval(() => {
+        if (session2 !== s) return;
+        const pose = outbound.next(inTransit, ownPose);
+        if (pose) s.sendPose(pose);
+      }, SEND_EVERY_MS);
       changed();
     };
     const tp = new Vector3();
@@ -66696,6 +66782,13 @@ void main() {
       people() {
         return [...avatars.values()].map((a) => a.member);
       },
+      maskDoors(gates) {
+        if (!gates.length || hiddenAll) return;
+        for (const a of avatars.values()) if (a.placed && a.root.visible && touchesDoor(a.root, a.head.position, gates)) a.root.visible = false;
+      },
+      setTransit(held2) {
+        inTransit = held2;
+      },
       setHidden(hidden2) {
         hiddenAll = hidden2;
         if (hidden2) for (const a of avatars.values()) a.root.visible = false;
@@ -66826,11 +66919,14 @@ void main() {
         tendSize(dt);
         const k = 1 - Math.exp(-dt * 14);
         d.camera.getWorldPosition(v2);
+        const fadeIn = avatars.size > 0 && d.theme?.().motion !== false;
         const docents = [];
         const walkers = [];
         for (const a of avatars.values()) {
           if (!a.target) continue;
-          const near2 = MathUtils.clamp((a.head.position.distanceTo(v2) - FADE_END) / (FADE_START - FADE_END), 0, 1);
+          if (!a.placed) a.placedAt = clock;
+          const fade = fadeIn ? Math.min(1, (clock - (a.placedAt ?? clock)) / 0.3) : 1;
+          const near2 = fade * MathUtils.clamp((a.head.position.distanceTo(v2) - FADE_END) / (FADE_START - FADE_END), 0, 1);
           for (const m of a.materials) m.material.opacity = m.opacity * near2;
           a.near = near2;
           a.materials[0].material.tick?.(performance.now() / 1e3);

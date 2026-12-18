@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Doors.** The shared Three.js host checks a walk across each visible aperture, keeps both eyes covered during travel and tests a concealed view before revealing the destination. Headset motion is opt-in. See [wormhole crossing](docs/wormhole-crossing.md) for the kit API, room fallback and legacy switch.
+
 ## 0.169.1
 
 - **The kit's plugin, cut for kit 0.169.1** (`plugins/bitportal-kit/`, version 0.169.1): nothing in it changed since kit 0.169.0, so there is nothing new to publish.

@@ -84,6 +84,31 @@ const counting = () => {
 const head = (along: number) => new THREE.Vector3(0, 1.6, -along);
 
 describe("a hall of doors", () => {
+  it("extends the floor only through a visible, settled aperture for a continuous step", async () => {
+    const { createDoorHall } = await import("../src/door-hall.js");
+    const hall = createDoorHall({ feed: feeder({ size: 1, pages: 1 }).feed, fetch: counting().fetchFn });
+    const { WARM } = await import("../src/warm.js");
+    vi.useFakeTimers({ toFake:["setTimeout","clearTimeout"] });
+    try {
+      hall.update(.016,head(0));
+      await settled(hall);
+      hall.update(1,head(0));
+      await settled(hall);
+      expect(hall.canStandThrough(-2.2,-3)).toBe(false); // still held while its programs warm
+      vi.advanceTimersByTime(WARM.doorsWithinMs);
+      expect(hall.canStand(-2.2,-3)).toBe(false);
+      expect(hall.canStandThrough(-2.2,-3)).toBe(true);
+      expect(hall.canStandThrough(2.2,-3)).toBe(false);
+      expect(hall.canStandThrough(-2.2,-3.7)).toBe(false);
+      expect(hall.canStandThrough(-2.4,-3)).toBe(false);
+      hall.gates()[0]!.group.visible = false;
+      expect(hall.canStandThrough(-2.2,-3)).toBe(false);
+    } finally {
+      hall.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it("stands the doors near the visitor and takes away those far behind: the same however far they walk", async () => {
     const { createDoorHall, HALL_DOORS_MOST } = await import("../src/door-hall.js");
     const f = feeder();
