@@ -27,3 +27,16 @@
   for messages, shorter for status), a setting to change it, and the thread history kept on the computer so the
   Agents tab still shows it after relays drop the copies. NSWP-Agents says what lasts where today, and whether old
   copies can be cleaned up with deletion requests.
+
+## Asked again (2026-12-17, 11:28 PM): "Should the desktop adapter program not just recognize my login?"
+
+- **Seen:** BitPortal's Agents tab (portal.bitblocks.network/shell/) shows an empty field captioned "What you type here
+  goes to Cyberspace" and a button "Add a computer: paste its npub, then its relays". The owner: "im not sure what to
+  do with this. Why is this not easier to setup?"
+- **Decided (orchestrator, owner's direction):** no npub or relay is ever typed or pasted. Slice 1 (A1 pairing, B1
+  page, A2 package) is the answer: the program on the computer opens BitPortal in the person's own browser, where
+  BitLogin already knows them, and one press, "Add this computer", links it. One press stays, because a program
+  can't read the browser's sign-in, and a computer must not be able to claim someone's account by itself.
+- **The first screen** (B1) replaces the paste field: with no computer, "Get BitAgents for this computer" (the
+  download, then the one press); offline, wrong owner, outdated: one fix each. The world chat field does not appear
+  in the Agents tab.
