@@ -4,7 +4,8 @@ import { stressWorld640 } from "../src/stress640.js";
 import { checked, thumbnail } from "../src/library.js";
 import { tilePlan } from "../src/voxel/residency.js";
 import { Landscape } from "../src/landscape.js";
-import { split, assemble, SPATIAL } from "../src/release-codec.js";
+import { split, assemble, branches, LAYERED, treeLeaves } from "../src/release-codec.js";
+import { releaseOf } from "../src/release.js";
 import { stateRoot } from "../src/voxel/recipe.js";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -26,13 +27,14 @@ it("extends Bellwater with editable eastern landmarks and streaming terrain with
   };
   const packed = await split({ info, recipe: r }, true);
   const parts = packed.map(({ body, ...p }) => ({ ...p, url: "https://files.example.org/" + p.hash }));
-  const index = { info, format: SPATIAL, parts } as const;
-  const restored = await assemble(
-    index,
-    packed.map((p) => p.body),
-  );
+  const folders=await branches(parts);
+  const index=releaseOf({info,recipe:r},parts.concat(folders.map(({body,...p})=>({...p,url:"https://files.example.org/"+p.hash}))));
+  expect(index.format).toBe(LAYERED);
+  const local = new Map([...packed,...folders].map((p) => ["/bellwater640/" + p.hash, p.body]));
+  const bodies=index.parts.map(p=>local.get("/bellwater640/"+p.hash)!);
+  const leaves=await treeLeaves(index,bodies);
+  const restored=await assemble(index,[...bodies,...leaves.map(p=>local.get("/bellwater640/"+p.hash)!)]);
   expect(restored.recipe).toEqual(r);
-  const local = new Map(packed.map((p) => ["/bellwater640/" + p.hash, p.body]));
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string) =>
@@ -56,7 +58,12 @@ it("extends Bellwater with editable eastern landmarks and streaming terrain with
   expect(stream.stats.reads).toBeGreaterThan(start.reads);
   expect(stream.stats.resident).toBeLessThan(stream.stats.reads);
   expect(await stream.editable()).toEqual(r);
-  expect(parts.length).toBe(26); // One scene and 25 spatial pages.
+  expect(new Set(leaves.map(p=>p.region!.cell)).size).toBe(25);
+  expect(leaves).toHaveLength(54);
+  expect(new Set(leaves.map(p=>p.region!.layer)).size).toBe(9);
+  expect(start.systems).toEqual(["gameplay","physics"]);
+  expect(stream.horizon?.entries.length).toBeGreaterThan(500);
+  expect(parts).toHaveLength(59); // Scene, model, horizon, two resident systems, 54 independent spatial pages.
   expect(parts.reduce((n, p) => n + p.decoded, 0)).toBeLessThan(160000);
   const jobs = [0, 128, 192, 260, 296].map((x) => tilePlan(r, [{ x, z: 0 }]).size);
   expect(Math.max(...jobs)).toBeLessThan(1000);

@@ -984,18 +984,24 @@ export class Workshop {
             this.stains.set(e.id, marks + 1);
           }
         }
+        // Fire, masks and deposits remain authoritative beyond the visible
+        // range. Only the particle births sleep. Never accumulate a backlog.
+        const distance = cells && !overview ? eye.distanceToSquared(e.core) : dist;
+        if (distance >= particleRangeSq) {
+          e.active = true;
+          continue;
+        }
         const density = !cells
           ? 1
           : s.burst === "Fire"
             ? Math.min(1.86, 1.18 + e.front * 0.018)
             : Math.min(4, 0.24 + e.front * 0.042);
-        const distance = cells && !overview ? eye.distanceToSquared(e.core) : dist;
         // Ease the requested spawn rate into the distance instead of allocating
         // full-size plumes for a tabletop view or the far edge of the world.
         const lod = overview ? 0.35 : birthFraction(distance, e.rate * density);
         const scale = particleScale(lod), fade = particleFade(distance);
         e.elapsed += Math.min(0.1, dt) * e.rate * density * lod;
-        const count = distance >= particleRangeSq ? 0 : loop ? Math.floor(e.elapsed) : e.active ? 0 : Math.ceil(e.rate * lod);
+        const count = loop ? Math.floor(e.elapsed) : e.active ? 0 : Math.ceil(e.rate * lod);
         e.elapsed %= 1;
         if (count && s.burst === "Fire") {
           // Keep each tongue local on long strokes. Sample once per birth,
@@ -1023,7 +1029,9 @@ export class Workshop {
         this.sound.reset(e.id);
         e.age = e.front = 0;
       }
-      e.active = on && dist < particleRangeSq;
+      // A trigger edge is consumed once, even if the listener is elsewhere.
+      // Walking back into range must not replay an explosion or its sound.
+      e.active = on;
     }
     if (this.glow) {
       if ((this.exposureClock -= dt) <= 0) {

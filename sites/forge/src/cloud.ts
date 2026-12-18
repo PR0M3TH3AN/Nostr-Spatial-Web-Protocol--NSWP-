@@ -1,10 +1,13 @@
+import type { Address } from "./atlas-editor.js";
 import { assetId } from "./studio-assets.js";
 import { decodeDraft, type Model } from "./studio-model.js";
 const studioSlot = "forge-studio-lantern-v1";
-import { decode as decodeFile, TREE, SPATIAL, TILED, RELEASE, readRelease, type Pin } from "./release-codec.js";
+import { decode as decodeFile, LAYERED, TREE, SPATIAL, TILED, RELEASE, readRelease, type Pin } from "./release-codec.js";
 import { openRelease, releaseOf } from "./release.js";
 import { policyTag, type Policy } from "./policy.js";
 import {
+  fileAt,
+  hintProblem,
   DEFAULT_RELAYS,
   SAVE_KIND,
   prepareForWorld,
@@ -344,20 +347,20 @@ export async function inspectPost(e: NostrEvent) {
     .join("");
   if (!data || data.length > POST_CHARS) throw Error("Unsupported shared world.");
   const raw = decodeFile(await unpack(data));
-  if (raw?.format !== RELEASE && raw?.format !== TILED && raw?.format !== SPATIAL && raw?.format !== TREE && raw?.format !== "forge-terrain/1") throw Error("Unsupported shared world.");
+  if (raw?.format !== RELEASE && raw?.format !== TILED && raw?.format !== SPATIAL && raw?.format !== TREE && raw?.format !== LAYERED && raw?.format !== "forge-terrain/1") throw Error("Unsupported shared world.");
   const info = metadata(raw.info);
   if ("forge-" + info.world !== getTagValue(e, "d") || info.root !== getTagValue(e, "x")) throw Error("Wrong shared revision.");
-  if (raw.format === RELEASE || raw.format === TILED || raw.format === SPATIAL || raw.format === TREE) {
+  if (raw.format === RELEASE || raw.format === TILED || raw.format === SPATIAL || raw.format === TREE || raw.format === LAYERED) {
     const release = readRelease(raw);
-    return { info, recipe: undefined, tiles: release.format!==RELEASE?release:undefined, read: () => openRelease(release) };
+    return { info, release, recipe: undefined, tiles: release.format!==RELEASE?release:undefined, read: () => openRelease(release) };
   }
   const doc = await verify(info, raw.recipe);
-  return { ...doc, tiles:undefined, read: async () => doc };
+  return { ...doc, release:undefined, tiles:undefined, read: async () => doc };
 }
 export async function openPost(e: NostrEvent) {
   return (await inspectPost(e)).read();
 }
-export async function share(doc: Document, signer: Signer, policy?: Policy, pins?: Pin[], current: () => boolean = () => true) {
+export async function share(doc: Document, signer: Signer, policy?: Policy, pins?: Pin[], current: () => boolean = () => true, published?: (event:NostrEvent)=>void) {
   const author = account(signer);
   if (!author) throw Error("Sign in to publish.");
   const note = await publicNote(doc, policy, pins);
@@ -385,8 +388,68 @@ export async function share(doc: Document, signer: Signer, policy?: Policy, pins
     () => resolveWorld(ref, signer),
     () => true,
   );
+  if(current() && account(signer)===author)published?.(e);
   return ref;
 }
+
+export async function exactPublicEvent(input:string, owner?:string){
+  const ref=pointer(input);
+  if(ref.type!=="nevent"||ref.data.kind!==1||!ref.data.author||(owner && ref.data.author!==owner))
+    throw Error("Choose an exact public Forge post.");
+  const {id,author}=ref.data;
+  const got=await askOwn({ids:[id],authors:[author],kinds:[1]},author,{usual:DEFAULT_RELAYS});
+  const e=got.events.find(e=>e.id===id&&e.pubkey===author&&e.kind===1&&verifyEvent(e));
+  if(!e)throw Error("Cannot verify the public Forge post.");
+  return e;
+}
+
+export type AtlasLink = { root: string; url: string; at: Address };
+export function atlasLink(root:string,url:string,x:string,z:string): AtlasLink {
+  const at:Address=[Number(x),Number(z)];
+  if (!isHex64(root) || typeof url!=="string" || url.length>400 || hintProblem(url,root) ||
+      new URL(url).hostname.endsWith(".invalid") || atlasSibling(url,root)!==url ||
+      !at.every((n,i)=>Number.isInteger(n)&&n>=-2147483648&&n<=2147483647&&String(n)===[x,z][i]))
+    throw Error("Invalid district atlas link.");
+  return {root,url,at};
+}
+export function atlasNote({root,url,at}:AtlasLink){
+  atlasLink(root,url,String(at[0]),String(at[1]));
+  return {kind:1 as const,content:"The Forge · Public district atlas",
+    tags:[["t","forge-atlas"],["forge-atlas-v1",root,url,String(at[0]),String(at[1])]]};
+}
+export function signedAtlas(e:NostrEvent){
+  const tags=e.tags.filter(t=>t[0]==="forge-atlas-v1");
+  const marks=e.tags.filter(t=>t[0]==="nswp:world");
+  if(e.kind!==1||e.tags.length>60||tags.length!==1||tags[0].length!==5||
+    marks.length!==1||marks[0].length!==2||marks[0][1]!==origin||!verifyEvent(e))
+    throw Error("Choose a signed Forge atlas.");
+  const [,root,url,x,z]=tags[0];
+  return atlasLink(root,url,x,z);
+}
+export function atlasSibling(url:string,hash:string){
+  return fileAt(new URL(".",url).href,hash,url);
+}
+
+// The atlas has its own post, separate from listings and ordinary world updates.
+export async function postAtlas(note:{kind:1;content:string;tags:string[][]},signer:Signer,current:()=>boolean){
+  const author=account(signer);
+  if(!author||!current())throw Error("Atlas or account changed.");
+  // Keep the reviewed payload separate from the signer's mutable arguments.
+  const reviewed=structuredClone(note);
+  const signed=structuredClone(await signer.sign(note));
+  if(!signed || signed.pubkey!==author || !isWhatWasAsked(reviewed,signed) ||
+    !current() || author!==account(signer))
+    throw Error("Atlas signing cancelled or invalid.");
+  signedAtlas(signed);
+  const {own}=await askOwn({authors:[author],kinds:[1],ids:[signed.id]},author,{usual:DEFAULT_RELAYS});
+  if(!current() || author!==account(signer))throw Error("Account changed.");
+  if(!(await sendWell(signed,{own,usual:DEFAULT_RELAYS})).took)throw Error("No relay confirmed the atlas.");
+  const ref=eventRef(signed.id,author,1);
+  signedAtlas(await confirmRead(()=>exactPublicEvent(ref,author),e=>e.id===signed.id));
+  if(!current() || author!==account(signer))throw Error("Account changed.");
+  return ref;
+}
+
 export async function resolveWorld(input: string, signer: Signer, latest = false) {
   const ref = pointer(input);
   if (ref.type === "naddr") {

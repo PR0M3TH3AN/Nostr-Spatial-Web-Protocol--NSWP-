@@ -244,11 +244,15 @@ export class Crags {
   private c=new T.Vector3();
   private scratch=new T.Vector3();
   constructor(private group:T.Group){}
-  rebuild(marks:Mark[],plan:Landscape|undefined,bed:Bed){
-    this.last=undefined;
+  // Resolve contacts with the staged triangle surface while the prior scene is still live.
+  prepare(marks:Mark[],plan:Landscape|undefined,bed:Bed){
     const batch=new Batch(plan?108:72);
     for(const pass of ["edits","banks","toe"] as const)
       for(let i=0;i<marks.length && !batch.full;i++)grow(batch,marks[i],i,plan,bed,pass);
+    return batch;
+  }
+  rebuild(marks:Mark[],plan:Landscape|undefined,bed:Bed,batch=this.prepare(marks,plan,bed)){
+    this.last=undefined;
     this.pieces=batch.pieces;
     this.clusters=[...batch.clusters.values()];
     // Full resolution remains authoritative for picking and splash contacts.

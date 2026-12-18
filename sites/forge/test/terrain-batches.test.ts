@@ -1,0 +1,198 @@
+import { it, expect } from "vitest";
+import * as T from "three";
+import { TerrainBatches } from "../src/terrain-batches.js";
+import { TerrainMesh, Visibility } from "../src/visibility.js";
+import { terrainLevels } from "../src/voxel/distant.js";
+import { terrainDetail } from "../src/detail.js";
+import { wireBand } from "../src/editor-preview.js";
+import { trackedTerrainBytes } from "../src/stream-pressure.js";
+import { hillGrid } from "../src/voxel/residency.js";
+import { normalize } from "../src/voxel/recipe.js";
+
+it("protects seams and paint in the outer tier, then restores source detail with hysteresis", async () => {
+  const r=normalize({seed:7,terrain:{heightMm:0}});
+  const source=hillGrid(r,{x:-16,z:-16,span:16,edges:[.5,1,.5,.5]});
+  const paint=new Uint8Array(source.wear.length*8);
+  paint[451*8+5]=255;
+  source.wear[432]=255;
+  const {indices,horizon}=await terrainLevels(source,paint,16);
+  const full=source.indices.length;
+  expect(indices.slice(0,full)).toEqual(source.indices);
+  expect(horizon).toBeGreaterThan(full);
+  expect(indices.length-horizon!).toBeLessThan((horizon!-full)*.6);
+  for (const range of [indices.slice(full,horizon),indices.slice(horizon)]){
+    const points=new Set(range);
+    for(const i of [451,432])expect(points.has(i)).toBe(true);
+    for(let i=0;i<33;i++)for(const v of [i,i+33*32,i*33,i*33+32])expect(points.has(v)).toBe(true);
+  }
+  const mesh=new TerrainMesh(), g=mesh.geometry;
+  mesh.userData.patchTier=1;
+  g.userData={fullCount:full,horizon};
+  g.setIndex(new T.BufferAttribute(indices,1));
+  g.boundingSphere=new T.Sphere(new T.Vector3(0,0,0),10);
+  for (const [distance,start,band] of [[1,0,1],[60,full,2],[137,horizon!,3],[124,horizon!,3],[115,full,2],[2,0,1]]) {
+    terrainDetail(g,new T.Vector3(0,distance,0));
+    expect(g.drawRange.start).toBe(start);
+    expect(wireBand(mesh)).toBe(band);
+    expect(g.drawRange.start+g.drawRange.count).toBe([full,horizon,indices.length][band-1]);
+  }
+  // A middle range might not be possible on very rough patches.
+  g.userData.horizon=full;
+  terrainDetail(g,new T.Vector3(55,0,0));
+  expect(g.drawRange).toEqual({start:0,count:full});
+});
+
+function fixture() {
+  const group=new T.Group(), material=new T.MeshStandardMaterial();
+  const meshes=new Map<string,TerrainMesh>();
+  for(let i=0;i<4;i++){
+    const x=i*8,g=new T.BufferGeometry();
+    g.setAttribute("position",new T.Float32BufferAttribute([x,0,0,x,1,0,x+1,0,0,x+1,1,0],3));
+    g.setAttribute("normal",new T.Float32BufferAttribute([0,0,1,0,0,1,0,0,1,0,0,1],3));
+    g.setAttribute("exposureMask",new T.Uint8BufferAttribute([10+i,20+i,30+i,40+i],1,true));
+    const weights=new T.InterleavedBuffer(Uint8Array.from({length:32},(_,v)=>v+32*i),8);
+    g.setAttribute("landWeights",new T.InterleavedBufferAttribute(weights,4,0,true));
+    g.setAttribute("landLayers",new T.InterleavedBufferAttribute(weights,4,4,true));
+    g.setIndex([0,1,2,2,1,3,2,1,3]);
+    g.setDrawRange(6,3);
+    g.computeBoundingBox();
+    const mesh=new TerrainMesh(g,material);
+    meshes.set(i+",0,0",mesh);
+    group.add(mesh);
+  }
+  group.position.set(1,0,-4);
+  group.updateMatrixWorld();
+  const eye=(x:number)=>{
+    const c=new T.PerspectiveCamera(40,1,.1,20);
+    c.position.set(x+1,0,0);
+    c.updateMatrixWorld();
+    return c;
+  };
+  const stereo=(x:number,y:number)=>new T.ArrayCamera([eye(x),eye(y)]);
+  return {group,meshes,stereo,batch:new TerrainBatches(),vis:new Visibility()};
+}
+
+it("packs only patches in either eye, preserving packed material data and exact selected triangles",()=>{
+  const {group,meshes,stereo,batch,vis}=fixture();
+  const camera=stereo(0,16);
+  batch.rebuild(meshes,true);
+  batch.begin(group,vis.begin(group,camera));
+  const merged=group.getObjectByName("forge-terrain-batch") as T.Mesh;
+  const g=merged.geometry;
+  expect(merged.visible).toBe(true);
+  expect(merged.matrixWorld.equals(group.matrixWorld)).toBe(true);
+  expect(g.drawRange.count).toBe(6);
+  expect(g.getAttribute("position").count).toBe(12);
+  // One index array, the packed attributes and a four-vertex remap.
+  expect(batch.stats.bytes).toBe(12*2+12*33+4*2);
+  const active=()=>Array.from(g.index!.array.slice(0,g.drawRange.count));
+  const positions=()=>active().map(i=>g.getAttribute("position").getX(i));
+  expect(positions()).toEqual([1,0,1,17,16,17]);
+  expect(active().map(i=>g.getAttribute("exposureMask").array[i])).toEqual([30,20,40,32,22,42]);
+  expect(active().map(i=>g.getAttribute("landLayers").array[8*i+7])).toEqual([23,15,31,87,79,95]);
+  expect([...meshes.values()].map(m=>m.visible)).toEqual([false,true,false,true]);
+  const version=g.index!.version;
+  batch.end();vis.end(group);
+  expect([...meshes.values()].every(m=>m.visible)).toBe(true);
+  expect(merged.visible).toBe(false);
+  batch.begin(group,vis.begin(group,camera));
+  expect(g.index!.version).toBe(version);
+  batch.end();vis.end(group);
+  batch.begin(group,vis.begin(group,stereo(8,24)));
+  expect(positions()).toEqual([9,8,9,25,24,25]);
+  expect(g.index!.version).toBe(version+1);
+  batch.end();vis.end(group);
+  const all=new T.Frustum();
+  batch.begin(group,all);
+  expect(positions()).toEqual([1,0,1,9,8,9,17,16,17,25,24,25]);
+  batch.end();
+  batch.begin(group,vis.begin(group,camera));
+  expect(positions()).toEqual([1,0,1,17,16,17]);
+  batch.end();vis.end(group);
+});
+
+it("prioritizes cheap draws, reclaims unseen packets and trims retained memory on rebuild",()=>{
+  const {group,meshes,batch}=fixture();
+  const all=new T.Frustum();
+  const chunks=new Map<string,TerrainMesh>();
+  const dense=(id:number)=>{
+    const patches=[...fixture().meshes.values()];
+    for(const [i,m] of patches.entries()){
+      const indices=new Uint16Array(60000);
+      for(let j=0;j<indices.length;j++)indices[j]=j%3;
+      m.geometry.setIndex(new T.BufferAttribute(indices,1));
+      m.geometry.setDrawRange(0,indices.length);
+      m.userData.cluster=id;
+      group.add(m);
+      chunks.set((id*4+i)+",0,0",m);
+    }
+    return patches;
+  };
+  const left=dense(1),right=dense(2);
+  // Insert the cheap patches last. Only one dense group fits alongside them.
+  for(const [key,m] of meshes)chunks.set(key,m);
+  const draw=()=>{
+    batch.begin(group,all);
+    const hidden=[...meshes.values()].every(m=>!m.visible);
+    const selected=[!left[0].visible,!right[0].visible];
+    batch.end();
+    expect(hidden).toBe(true);
+    return selected;
+  };
+  batch.rebuild(chunks,true);
+  draw(); // A slow first upload may defer the next packet by one frame.
+  expect(draw()).toEqual([true,false]);
+  expect(batch.stats.savedCalls).toBe(6);
+  expect(batch.stats.bytes).toBeLessThanOrEqual(512*1024);
+  for(const m of left)m.visible=false;
+  draw();
+  draw();
+  expect(batch.stats.savedCalls).toBe(6);
+  expect(batch.stats.bytes).toBeLessThanOrEqual(512*1024);
+  for(const m of left)m.visible=true;
+  expect(draw()).toEqual([false,true]);
+
+  // Extra resident geometry lets both packets fit. Eviction must restore
+  // the smaller budget even when both packets are still valid and visible.
+  const source=fixture().meshes.get("0,0,0")!;
+  source.geometry.setIndex(new T.BufferAttribute(new Uint16Array(3300000),1));
+  source.geometry.setDrawRange(0,3300000);
+  chunks.set("extra",source);
+  batch.rebuild(chunks,true);
+  expect(draw()).toEqual([true,true]);
+  expect(batch.stats.bytes).toBeGreaterThan(512*1024);
+  chunks.delete("extra");
+  batch.rebuild(chunks,true);
+  expect(batch.stats.bytes).toBeLessThanOrEqual(512*1024);
+  expect(draw()).toEqual([true,false]);
+});
+
+it("excludes previewed and repainted chunks, evicts stale batches and accounts for temporary memory",()=>{
+  const {group,meshes,stereo,batch,vis}=fixture();
+  const camera=stereo(0,16);
+  batch.rebuild(meshes,true);
+  batch.begin(group,vis.begin(group,camera));
+  const merged=group.getObjectByName("forge-terrain-batch") as T.Mesh;
+  let disposed=false;
+  merged.geometry.addEventListener("dispose",()=>disposed=true);
+  expect(batch.stats.savedCalls).toBe(1);
+  expect(trackedTerrainBytes({bytes:13,terrainBatches:batch.stats})).toBe(13+batch.stats.bytes);
+  batch.end();vis.end(group);
+  const m=meshes.get("0,0,0")!;
+  m.visible=false;
+  batch.begin(group,vis.begin(group,camera));
+  expect(batch.stats.savedCalls).toBe(0);
+  expect(merged.visible).toBe(false);
+  batch.end();vis.end(group);
+  expect(m.visible).toBe(false);
+  m.visible=true;
+  m.geometry.userData.exactPaint=true;
+  batch.rebuild(meshes,true);
+  expect(disposed).toBe(true);
+  expect(merged.parent).toBe(null);
+  batch.begin(group,vis.begin(group,camera));
+  expect(m.visible).toBe(true);
+  batch.end();vis.end(group);
+  batch.rebuild(meshes,false);
+  expect(batch.stats.bytes).toBe(0);
+});

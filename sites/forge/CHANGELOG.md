@@ -2,6 +2,11 @@
 
 ## Next
 
+- **Editor detail.** Panning and zooming now move the detailed area across a map without requiring a brush. Both eyes share one level of detail. The renderer keeps objects visible to either eye.
+- **VR editing.** Walk and turn with the sticks while editing on foot. Change brush size on the wrist. Each hand keeps its guide just outside the palette.
+- **World storage.** Spatial releases can load scenery layers and Studio versions independently. Local districts extend a 640 m landscape. An optional public atlas connects individually published districts.
+- **Performance.** Distant terrain, buildings and forests need fewer draws. [Compare changes locally](benchmark.md) on the Bellwater 640 m route.
+
 - **Streaming performance.** Forge stages terrain buffers over multiple frames. Local 640 m diagnostics separate installation time from background work.
 - **Larger scenes.** Regional limits let 640 m worlds carry more independent buildings, plants, lights, Studio copies and decorative emitters. Bellwater exercises the new limits along the eastern road.
 - **Regional publishing.** For more than eight spatial files, the signed release lists verified directories. Forge reads nearby directories as needed and reuses unchanged files and directories when sharing an edit.

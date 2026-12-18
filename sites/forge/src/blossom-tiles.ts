@@ -1,11 +1,14 @@
-import { checkLeaves, readBranch, TREE } from "./manifest-tree.js";
+import { restoreOrder } from "./page-order.js";
+import { read as readHorizon, type Horizon } from "./horizon.js";
+import { budgetPages, layerReach, streamOrder } from "./stream-layers.js";
+import { checkLeaves, readBranch, TREE, LAYERED } from "./manifest-tree.js";
 import { StreamPressure } from "./stream-pressure.js";
-import { footprint, compose, pageTree, readScene, type Scene, type Row } from "./spatial-pages.js";
+import { forPoses, readDefinition, footprint, compose, pageTree, type Scene, type Row } from "./spatial-pages.js";
 import { strokeBox } from "./voxel/field.js";
 import { MAX_BYTES, checked, checkBudget, fileOf, verify } from "./library.js";
 import { entrance } from "./entities.js";
 import { decodeSpatial, readExample, decodePages, prepareHosts, readPin, readPins } from "./release.js";
-import { readRelease, SPATIAL, TILED, tileBase, unpackPart, type Bounds, type Pin, type Release } from "./release-codec.js";
+import { decodeScene, readRelease, SPATIAL, TILED, tileBase, unpackPart, type Bounds, type Pin, type Release } from "./release-codec.js";
 import { toPlan } from "./voxel/frame.js";
 import { LIMITS, type Recipe, type Stroke } from "./voxel/recipe.js";
 import type { Focus } from "./voxel/residency.js";
@@ -57,12 +60,22 @@ function supports(base:Recipe, pages:Pin[]){
     if(["pond","river","road"].includes(m.kind))box(m.points,m.radius+8000);
     for(const e of m.falls?.edits??[])if(e.x!==undefined)touch(e.x,e.z!);
   }
-  for(const list of [s.effects,s.zones])for(const a of list??[])touch(a.x,a.z,4000+Math.max(a.w,a.d));
+  for(const a of s.zones??[])touch(a.x,a.z,4000+Math.max(a.w,a.d));
+  for(const a of s.effects??[]){
+    const points=[[a.x,a.z]];
+    if(a.track)for(const k of [a.track,...(a.track.keys??[])])points.push([a.x+k.dx,a.z+k.dz]);
+    for(const q of [a.end,a.second,...(a.path??[])])if(q)points.push([a.x+q[0],a.z+q[2]]);
+    box(points,4000+Math.max(a.w,a.d));
+  }
   // Custom specimens are landmarks. Ordinary stands re-seat on the
   // incoming terrain, so a full forest cannot force a whole-world fetch.
   for(const a of s.plants??[])if(a.form)touch(a.x,a.z);
   for(const list of [s.signs,s.lights,s.decals])for(const a of list??[])touch(a.x,a.z);
-  for(const asset of s.models??[])for(const a of asset.poses)touch(a.x,a.z,8000);
+  for(const asset of s.models??[])for(const a of asset.poses){
+    const points=[[a.x,a.z]];
+    if(a.track)for(const k of [a.track,...(a.track.keys??[])])points.push([a.x+k.dx,a.z+k.dz]);
+    box(points,Math.max(8000,Math.ceil(16000*a.scale/100)));
+  }
   return pinned;
 }
 
@@ -71,17 +84,21 @@ export type Stage={signal:AbortSignal;recipe:Recipe; pages:Pages; changed:Pin[];
 const near=48000, retain=64000;
 export class BlossomTiles {
   private readonly pins:Pin[];
+  private readonly assets:Pin[];
+  private readonly versions=new Map<string,ReturnType<typeof readDefinition>>();
   private fixed:Set<Pin>;
   private readonly directories:Pin[];
   private readonly total:number;
   private readonly pinnedDirs:Set<Pin>;
   private readonly visited=new Set<Pin>();
   private active:Pages=new Map();
+  get activePages():ReadonlyMap<Pin,Stroke[]|Row[]>{return this.active;}
   private pending?:AbortController;
   private query:ReturnType<typeof pageTree>;
-  private constructor(readonly index:Release,private base:Recipe,private scene?:Scene,private reader=readPin){
-    this.directories=index.format===TREE?index.parts.slice(1):[];
-    this.pins=this.directories.length?[]:index.parts.slice(1);
+  private constructor(readonly index:Release,private base:Recipe,private scene?:Scene,private reader=readPin,readonly horizon?:Horizon){
+    this.assets=index.parts.filter(p=>p.slot==="asset");
+    this.directories=index.parts.filter(p=>p.slot==="branch");
+    this.pins=index.parts.filter(p=>p.slot==="tile");
     this.total=this.directories.length?this.directories.reduce((n,p)=>n+p.subtree!.leaves,0):this.pins.length;
     this.pinnedDirs=supports(base,this.directories);
     // Older scenes had no aggregate work reservation. Validate those in full.
@@ -125,26 +142,72 @@ export class BlossomTiles {
   }
   static async start(input:Release,example=false){
     const index=readRelease(input);
-    if(index.format!==TILED&&index.format!==SPATIAL&&index.format!==TREE)throw Error("Expected a tiled release.");
+    if(index.format!==TILED&&index.format!==SPATIAL&&index.format!==TREE&&index.format!==LAYERED)throw Error("Expected a tiled release.");
     if(!example)await prepareHosts();
     const first=index.parts[0],reader=example?readExample:readPin;
-    const value=await unpackPart(first,await reader(first));
-    const scene=index.format!==TILED?readScene(value,index.info.seed):undefined;
-    if(index.format===TREE && scene?.work===undefined)throw Error("Missing regional budget.");
+    const horizonPin=index.parts.find(p=>p.slot==="horizon");
+    const required=[first,...index.parts.filter(p=>p.slot==="system"||p.slot==="horizon")];
+    // The skyline is derived art. A missing copy must not trap the visitor
+    // outside an otherwise valid world. Publication still checks every file.
+    const bodies=await readPins(required,undefined,async(p,signal)=>{
+      if(p!==horizonPin)return reader(p,signal);
+      try{return await reader(p,signal);}
+      catch{return new Uint8Array();}
+    });
+    const payloads=[];
+    let horizon:Horizon|undefined;
+    for(const [i,p] of required.entries()){
+      if(p!==horizonPin)payloads.push(await unpackPart(p,bodies[i]));
+      else if(bodies[i].length){
+        try{horizon=readHorizon(await unpackPart(p,bodies[i]));}
+        catch{/* Never draw invalid derived data. */}
+      }
+    }
+    const value=payloads[0];
+    const scene=index.format!==TILED?decodeScene(index,value,payloads.slice(1)):undefined;
     const base=scene?.base??tileBase(index.info,value);
-    if(scene&&base.edits.length+index.parts.slice(1).reduce((n,p)=>n+p.region!.count,0)!==index.info.count)
+    if(scene&&base.edits.length+index.parts.slice(1).reduce((n,p)=>n+(p.region?.count??0),0)!==index.info.count)
       throw Error("Incomplete regional index.");
-    const stream=new BlossomTiles(index,base,scene,reader);
+    const stream=new BlossomTiles(index,base,scene,reader,horizon);
+    stream.readBytes=bodies.slice(1).reduce((n,b)=>n+b.length,0);
+    if(horizonPin && !horizon)stream.failures++;
     const spawn=entrance(base.studio?.entities);
     const stage=await stream.stage({x:spawn.x/1000,z:spawn.z/1000});
     stream.commit(stage!);
     return {stream,recipe:stage!.recipe,info:index.info};
   }
 
+  // The catalog is bounded to eight versions. Keep verified definitions
+  // across evictions, never expose a new placement before its model checks.
+  private async resolveModels(pages:Map<Pin,Row[]>,signal:AbortSignal){
+    const needed=forPoses(this.scene!,pages).filter(({entry})=>!this.versions.has(entry.hash));
+    if(!needed.length)return;
+    try{
+      const pins=needed.map(({i})=>this.assets[i]);
+      const bodies=await readPins(pins,signal,this.reader);
+      for(const [i,{entry}] of needed.entries()){
+        const model=readDefinition(entry,await unpackPart(pins[i],bodies[i]));
+        signal.throwIfAborted();
+        this.versions.set(entry.hash,model);
+        this.readBytes+=pins[i].bytes;
+      }
+    }catch(error){
+      if(!signal.aborted)this.failures++;
+      throw error;
+    }
+  }
+
   get stats(){
-    let bytes=0;
-    for(const p of this.active.keys())bytes+=p.decoded;
-    return {...(this.spatial?{reachMm:this.pressure.reach,holdMm:this.pressure.hold}:{}),reads:this.reads,readBytes:this.readBytes,failures:this.failures,readMs:this.readMs,resident:this.active.size,total:this.total,branches:this.directories.length,branchReads:this.branchReads,bytes,pinned:this.fixed.size};
+    let bytes=this.index.parts.reduce((n,p)=>n+(p.slot==="system"||p.slot==="horizon" && this.horizon?p.decoded:0),0);
+    const layers:Record<string,number>={},layerBytes:Record<string,number>={};
+    for(const p of this.active.keys()){
+      bytes+=p.decoded;
+      const key=p.region!.layer??"mixed";
+      layers[key]=(layers[key]??0)+1;
+      layerBytes[key]=(layerBytes[key]??0)+p.decoded;
+    }
+    for(const [i,a] of (this.scene?.assets??[]).entries())if(this.versions.has(a.hash))bytes+=this.assets[i].decoded;
+    return {...(this.spatial?{layers,layerBytes,systems:this.index.parts.flatMap(p=>p.system?[p.system]:[]),versions:this.versions.size,reachMm:this.pressure.reach,holdMm:this.pressure.hold}:{}),reads:this.reads,readBytes:this.readBytes,failures:this.failures,readMs:this.readMs,resident:this.active.size,total:this.total,branches:this.directories.length,branchReads:this.branchReads,bytes,pinned:this.fixed.size};
   }
   readonly pressure=new StreamPressure();
   draftKey(prefix:string){return prefix+"regions:"+this.index.info.root+":";}
@@ -183,7 +246,7 @@ export class BlossomTiles {
       this.pins.every(p=>this.active.has(p)||distance(p,x*1000,z*1000)>4000);
   }
   cancel(){this.pending?.abort();}
-  async stage(focus?:Focus,sweep?:Stroke):Promise<Stage|undefined>{
+  async stage(focus?:Focus,sweep?:Stroke,retainActive=false):Promise<Stage|undefined>{
     this.cancel();
     const request=this.pending=new AbortController();
     if(this.visited.size<this.directories.length){
@@ -198,9 +261,18 @@ export class BlossomTiles {
     const reach=this.scene?this.pressure.reach:near,hold=this.scene?this.pressure.hold:retain;
     const x=(focus?.x??0)*1000,z=(focus?.z??0)*1000;
     const found=new Set(focus?this.query([x-hold,z-hold,x+hold,z+hold]):this.pins);
-    const wanted=this.pins.filter(p=>this.fixed.has(p)||found.has(p)&&dist(p)<=(this.active.has(p)?hold:reach));
+    const candidates=this.pins.filter(p=>{
+      if(this.fixed.has(p)||!focus||(retainActive && this.active.has(p)))return true;
+      const radius=layerReach(reach,p.region!.layer)+(this.active.has(p)?hold-reach:0);
+      return found.has(p)&&dist(p)<=radius;
+    });
+    const wanted=focus && this.spatial && !this.editing && !sweep
+      ? budgetPages(candidates,reach,dist,p=>this.fixed.has(p)||(retainActive && this.active.has(p)))
+      : candidates;
     if(sweep)for(const p of [...this.active.keys(),...this.query(sweepBounds(sweep))])if(!wanted.includes(p))wanted.push(p);
-    const missing=wanted.filter(p=>!this.active.has(p)).sort((a,b)=>dist(a)-dist(b));
+    // Never queue optional outer-ring detail ahead of foot support.
+    const rank=(p:Pin)=>dist(p)<=4000?-1:streamOrder(p.region!.layer);
+    const missing=wanted.filter(p=>!this.active.has(p)).sort((a,b)=>rank(a)-rank(b)||dist(a)-dist(b));
     const changed=missing.concat([...this.active.keys()].filter(p=>!wanted.includes(p)));
     if(!changed.length && focus && this.started)return;
     const pages:Pages=new Map();
@@ -216,10 +288,14 @@ export class BlossomTiles {
       request.signal.throwIfAborted();
       const decoded=this.scene?await decodeSpatial(missing,bodies):await decodePages(this.base.seed,missing,bodies);
       request.signal.throwIfAborted();
-      missing.forEach((p,i)=>pages.set(p,decoded[i]));
+      missing.forEach((p,i)=>pages.set(p,this.scene?restoreOrder(this.scene.order,p,decoded[i] as Row[]):decoded[i]));
     }
     for(const p of wanted)if(!pages.has(p))pages.set(p,this.active.get(p)!);
-    const recipe=this.scene?compose(this.scene,pages as Map<Pin,Row[]>,pages.size===this.total):
+    if(this.assets.length){
+      await this.resolveModels(pages as Map<Pin,Row[]>,request.signal);
+      request.signal.throwIfAborted();
+    }
+    const recipe=this.scene?compose(this.scene,pages as Map<Pin,Row[]>,pages.size===this.total,this.versions):
       {...this.base,edits:[...(pages as Map<Pin,Stroke[]>).values()].flat().sort((a,b)=>a.id-b.id)};
     const edits=recipe.edits;
     for(let i=1;i<edits.length;i++)if(edits[i-1].id===edits[i].id)throw Error("Duplicate tile edit.");
@@ -235,7 +311,7 @@ export class BlossomTiles {
       if(!this.scene){ground.push(p.region!.bounds);continue;}
       const rows=(pages.get(p)??this.active.get(p)) as Row[];
       const dirty=rows.filter(([key,,v])=>key==="edits"||key==="blocks"||
-        key==="marks"&&(v.facing||["pond","river","road","drain"].includes(v.kind)));
+        key==="marks"&&(v.facing||["pond","river","road","unroad","drain"].includes(v.kind)));
       if(!dirty.length)continue;
       if(dirty.length>32)ground.push(footprint(dirty));
       else for(const row of dirty)ground.push(footprint([row]));

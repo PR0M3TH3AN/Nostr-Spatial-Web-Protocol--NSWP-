@@ -1,3 +1,5 @@
+import { systems } from "./resident-systems.js";
+import { layerLabel } from "./stream-layers.js";
 import { hintProblem, isHex64 } from "@nswp/core";
 import { MAX_BYTES, transform } from "./library.js";
 import { canonical, sha256Hex } from "./voxel/canonical.js";
@@ -5,6 +7,7 @@ import type { Bounds, Pin, Pending } from "./release-codec.js";
 
 // Root -> directory -> spatial rows. No recursion, URLs outside the approved
 // Blossom path, or directory reads while browsing a list of worlds.
+export const LAYERED = "forge-release/5";
 export const TREE = "forge-release/4";
 export const maxLeaves = 128;
 const maxChildren = 16, directoryBytes = 16384, totalDirectoryBytes = 131072;
@@ -24,7 +27,8 @@ function details(p:Pin, directory:boolean) {
     !Array.isArray(g.bounds) || g.bounds.length!==4 ||
     !g.bounds.every(v=>Number.isSafeInteger(v)&&Math.abs(v)<=1400000) ||
     g.bounds[0]>g.bounds[2] || g.bounds[1]>g.bounds[3])fail();
-  return {cell:g.cell,part:g.part,count:g.count,bounds:g.bounds};
+  if(directory && g.layer!==undefined)fail();
+  return {cell:g.cell,part:g.part,count:g.count,bounds:g.bounds,...layerLabel(g.layer)};
 }
 function file(p:Pin){
   if(!isHex64(p?.hash) || !positive(p.bytes) || !positive(p.decoded) ||
@@ -34,14 +38,43 @@ function file(p:Pin){
 
 // Validate the sums and maximum expansion before fetching the first file.
 // Every child list must later reproduce its authenticated summary exactly.
-export function readTree(parts:Pin[],edits:number){
-  if(parts.length<2 || parts.length>17)fail();
+export function readTree(parts:Pin[],edits:number,layered=false){
+  const models=parts.filter(p=>p?.slot==="asset").length;
+  const resident=parts.filter(p=>p?.slot==="system").length;
+  const horizon=parts.filter(p=>p?.slot==="horizon").length;
+  const extras=models+resident+horizon;
+  if(horizon>(layered?1:0))fail();
+  if(parts.length<(resident&&!models?1:2)+extras || parts.length>17+extras ||
+    resident>(layered?systems.length:0)||models>(layered?8:0))fail();
   const head=parts[0];
-  if(head?.slot!=="scene" || head.region || head.subtree)fail();
-  const checked:Pin[]=[{slot:"scene",...file(head)}];
+  if(head?.slot!=="scene" || head.region || head.system!==undefined || head.subtree || head.bytes>MAX_BYTES || head.decoded>MAX_BYTES || head.layered!==(layered?true:undefined))fail();
+  const checked:Pin[]=[{slot:"scene",...file(head),...(layered?{layered:true}:{})}];
   const seen=new Set([head.hash]),next=new Map<string,number>();
   let packed=head.bytes,decoded=head.decoded,leaves=0,metadata=0,stored=0;
-  for(const p of parts.slice(1)){
+  for(const p of parts.slice(1,models+1)){
+    if(p?.slot!=="asset" || p.region || p.subtree || seen.has(p.hash) ||
+      p.decoded>48000 || p.bytes>48000 || (packed+=p.bytes)>MAX_BYTES ||
+      (decoded+=p.decoded)>MAX_BYTES)fail();
+    seen.add(p.hash);
+    checked.push({slot:"asset",...file(p)});
+  }
+  let last=-1;
+  for(const p of parts.slice(models+1,models+resident+1)){
+    if(p?.slot!=="system" || !p.system || systems.indexOf(p.system)<=last ||
+      p.region || p.subtree || seen.has(p.hash) || p.decoded>262144 ||
+      (packed+=p.bytes)>MAX_BYTES || (decoded+=p.decoded)>MAX_BYTES)fail();
+    last=systems.indexOf(p.system);
+    seen.add(p.hash);
+    checked.push({slot:"system",system:p.system,...file(p)});
+  }
+  if(horizon){
+    const p=parts[extras];
+    if(p.slot!=="horizon" || p.region || p.subtree || seen.has(p.hash) || p.decoded>32768 ||
+      (packed+=p.bytes)>MAX_BYTES || (decoded+=p.decoded)>MAX_BYTES)fail();
+    seen.add(p.hash);
+    checked.push({slot:"horizon",...file(p)});
+  }
+  for(const p of parts.slice(extras+1)){
     const region=details(p,true),s=p.subtree;
     if(p.slot!=="branch" || seen.has(p.hash) || !s ||
       region.part!==(next.get(region.cell)??0) || (edits-=region.count)<0 ||
@@ -95,18 +128,20 @@ export function checkLeaves(parts:Pin[],tiles:Pin[]){
     seen.add(part);
     cells.set(cell,seen);
   }
-  if(tiles.length===parts.slice(1).reduce((n,p)=>n+p.subtree!.leaves,0)){
+  if(tiles.length===parts.slice(1).reduce((n,p)=>n+(p.subtree?.leaves??0),0)){
     for(const seen of cells.values())if(Math.max(...seen)!==seen.size-1)fail();
   }
 }
 
 // Build bottom-up only after the public leaf URLs have been confirmed.
 // Fixed spatial groups avoid rebalancing unrelated directories on edit.
-export async function branches(pins:Pin[]):Promise<Pending[]>{
-  if(pins[0]?.slot!=="scene" || pins.length<=9 || pins.some(p=>p.slot==="branch"))return [];
-  if(pins.length>1+maxLeaves)fail();
+export async function branches(pins:Pin[],pack?:(raw:Uint8Array)=>Promise<{body:Uint8Array;hash:string}>):Promise<Pending[]>{
+  if(pins[0]?.slot!=="scene" || (!pins[0].layered && pins.length<=9) || pins.some(p=>p.slot==="branch"))return [];
+  const leaves=pins.slice(1).filter(p=>p.slot!=="asset" && p.slot!=="system" && p.slot!=="horizon");
+  if(!leaves.length && pins.some(p=>p.slot==="system"))return [];
+  if(!leaves.length || leaves.length>maxLeaves)fail();
   const groups=new Map<string,Pin[]>();
-  for(const p of pins.slice(1)){
+  for(const p of leaves){
     if(p.slot!=="tile")fail();
     const region=details(p,false),cell=zone(region.cell);
     const group=groups.get(cell)??[];
@@ -120,8 +155,9 @@ export async function branches(pins:Pin[]):Promise<Pending[]>{
       const list=files.slice(i,i+maxChildren);
       const raw=new TextEncoder().encode(canonical(list));
       if(raw.length>directoryBytes)fail();
-      const body=await transform(raw,true);
-      pending.push({slot:"branch",hash:await sha256Hex(body),bytes:body.length,decoded:raw.length,body,
+      const cached=await pack?.(raw);
+      const body=cached?.body??await transform(raw,true);
+      pending.push({slot:"branch",hash:cached?.hash??await sha256Hex(body),bytes:body.length,decoded:raw.length,body,
         ...summary(list,cell,i/maxChildren)});
     }
   }

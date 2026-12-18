@@ -8,13 +8,26 @@ Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [F
 
 ## Large worlds on Quest 3S
 
+### Layer streaming and desktop comparison · local work
+
+- [x] Split spatial edits and scenery into eleven independently hashed layers. Load support before small decorative details. Keep required gameplay and its dependencies available through visual changes.
+- [x] Store Studio models by version. Verify the referenced version before showing a placement and reuse unchanged public files.
+- [x] Adapt the working set to frame and memory pressure. Batch distant terrain, simplify distant buildings and canopies, and keep far landmarks in the horizon layer.
+- [x] Track the render camera through editor pan, orbit and zoom. Use the stereo midpoint for detail, either eye for visibility and the brush for an active edit. Run `npm run trial -- trials/forge.mjs --stress640 --vulkan --timing-only --editor-eye`.
+- [x] Carry terrain edits and undo across local 640 m district edges. Add an optional [signed atlas](../../sites/forge/storage.md#sparse-district-atlas) of separately approved public releases.
+- [x] Separate audio, gameplay, movers, NPCs, physics, ropes and triggers from visual pages. Verify them before arrival and retain them for the active district.
+- [x] Provide the same nine player views on desktop and Quest with the [local comparison tool](../../sites/forge/benchmark.md). Record the editor overview separately on desktop.
+- [ ] Collect matched desktop and physical Quest 3S recordings across at least three builds. Inspect both eyes and measure sustained 72 Hz, including the slowest turns and swaps.
+- [ ] Support continuous traversal between districts, cross-district objects, flow and persistent simulations. Today travel is explicit and one district is active at a time.
+- [ ] Remove the remaining full-copy step for arbitrary object edits and republication. Keep the signed release and private draft separate.
+
 ### Spatial streaming milestone · 18 December 2026
 
-1. **Local measurements ✓** Record frame intervals, draws, triangles, region reads, swap duration and tracked terrain pressure. The 640 m test uses the local BitPulse adapter. Only the original 320 m Bellwater test has a collector contract.
+1. **Local measurements ✓** Record frame intervals, draws, triangles, region reads, swap duration and tracked terrain pressure. The 640 m test uses the local BitPulse adapter. Both Bellwater sizes offer separate, opt-in BitPulse reports. The local comparison files and streaming measurements stay on the device.
 2. **Vegetation ✓** Page forest, ground cover, plant and rock recipes with terrain. Prepare masks, root samples and water beds in a worker for supported scenes. Keep precise root checks for the editor.
 3. **Structures and effects · partial** Stream independent blocks, their collision, static Studio placements, lights and eligible decorative loops. Keep linked buildings, event-driven effects, physics and tracked models resident. Future work needs stable IDs and resumable simulation state.
 4. **Editing · partial** Load the swept neighbourhood before committing a sculpt. Journal account-local changes against the source root, including undo and redo. Reuse verified public blobs during republication. Full tools and a new signed release still require reconstructing the complete source.
-5. **Index and horizon · partial** Group by spatial cell, query an in-memory bounds hierarchy and preserve large profiles at distance. The signed file list remains flat. The next release adds a bounded directory layer described below. Update only touched leaves and their ancestors. Add coarse visual and collision summaries per subtree before increasing range.
+5. **Index and horizon · partial** Group by spatial cell, query an in-memory bounds hierarchy and preserve large profiles at distance. The regional release below adds a bounded directory layer. Update only touched leaves and their ancestors. Add coarse visual and collision summaries per subtree before increasing range.
 6. **Dimensions · partial** Offer 640 × 640 m at 25 cm near spacing with sparse masks. The default remains 64 m. The vertical range remains −8 m to +24 m. Moving beyond the current grid needs tile-local coordinates, a versioned migration of height, water and mask encodings, and physical headset measurements.
 
 **Baseline ceilings before regional budgets.** Up to 32 regional files per signed index and 1 MiB aggregate decoded data. A complete authoring recipe still has safety limits including 8,192 strokes, 600 million estimated sculpt samples, 3,072 trees, 16,384 ground-cover patches, 256 blocks, four local lights, 64 Studio placements across eight versions and 24 effect sites. Density limits must become regional before raising global caps. See [storage and compatibility](../../sites/forge/storage.md#streaming-public-terrain).

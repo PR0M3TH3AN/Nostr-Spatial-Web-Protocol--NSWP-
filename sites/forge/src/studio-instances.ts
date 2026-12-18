@@ -27,6 +27,7 @@ class Batch {
   readonly parts = new Parts();
   private levels: T.InstancedMesh[][] = [[], [], []];
   private bounds = new T.Sphere();
+  private miniature = false;
   copies: Copy[] = [];
   constructor(
     private parent: T.Group,
@@ -46,6 +47,14 @@ class Batch {
         draw.visible = false;
         this.levels[detail].push(draw);
       }
+    }
+    if (this.levels[2].length > 1 && !this.parts.meshes.some(m => m.material.transparent)) {
+      const { geometry, material } = this.parts.miniature();
+      const draw = new ViewInstances(geometry, material, 64);
+      draw.name = "forge-object-" + asset.hash;
+      draw.userData.detail = 0;
+      draw.visible = false;
+      this.levels.push([draw]);
     }
   }
   facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false, area?:T.Box3) {
@@ -74,6 +83,7 @@ class Batch {
           new T.Vector3().setFromMatrixPosition(matrix),
         )
       : undefined;
+    this.miniature = false;
     this.copies.push({ slot, matrix, center, motion, pose, radius: this.bounds.radius * scale, detail: 2 });
     return motion;
   }
@@ -127,14 +137,26 @@ class Batch {
     if (dirty) this.draw();
   }
   viewer(eye: T.Vector3) {
-    if (!this.levels[0].length) return;
+    const curved = !!this.levels[0].length;
+    if (!curved && !this.levels[3]) return;
+    // Only switch when every copy qualifies. Mixing the two would add
+    // another draw. Keep moving and physical copies in the regular tiers.
+    let miniature = !!this.levels[3] && this.copies.length > 0;
+    const threshold = this.miniature ? 255 : 310;
     let changed = false;
     for (const p of this.copies) {
-      const next = detailAt(p.center.distanceToSquared(eye), p.detail, p.radius * 12, p.radius * 32);
+      const distance = p.center.distanceToSquared(eye);
+      if (p.motion || p.body || distance < (threshold * p.radius) ** 2) miniature = false;
+      if (!curved) continue;
+      const next = detailAt(distance, p.detail, p.radius * 12, p.radius * 32);
       if (next !== p.detail) {
         p.detail = next;
         changed = true;
       }
+    }
+    if (miniature !== this.miniature) {
+      this.miniature = miniature;
+      changed = true;
     }
     if (changed) this.draw();
   }
@@ -144,7 +166,7 @@ class Batch {
     }
     for (const copy of this.copies) {
       if (copy.hidden) continue;
-      for (const draw of this.levels[copy.detail]) {
+      for (const draw of this.levels[this.miniature ? 3 : copy.detail]) {
         const i = draw.count++;
         draw.setMatrixAt(i, copy.matrix);
         if (copy.body || draw.instanceColor) draw.setColorAt(i, tint.setScalar(copy.tint ?? 1));
@@ -174,6 +196,8 @@ class Batch {
         mesh.dispose();
       }
     }
+    const material = this.levels[3]?.[0].material;
+    if (material && !Array.isArray(material)) material.dispose();
     this.parts.dispose();
   }
 }

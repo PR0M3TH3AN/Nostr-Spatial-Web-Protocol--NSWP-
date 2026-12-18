@@ -5,6 +5,8 @@
  *
  * No world, kit or DOM dependency: this file can move into the kit as it is.
  */
+import { DISTRICT_MM, strokeReach, touchesDistrict } from "./district.js";
+export {DISTRICT_MM,strokeReach,touchesDistrict} from "./district.js";
 import {physical,limit,N,flowPoints,type Process} from "./flow.js";
 import {landforms,type Landform} from "./forms.js";
 import { layout, type Studio } from "./studio.js";
@@ -43,6 +45,8 @@ export interface Stroke {
 export interface Recipe {
   schema: typeof SCHEMA;
   seed: number;
+  /** Optional signed X/Z address, on the 640 m grid only. */
+  district?: [number,number];
   units: "mm";
   /** [minX, minY, minZ, maxX, maxY, maxZ]: nothing is made or edited outside. */
   boundsMm: [number, number, number, number, number, number];
@@ -80,7 +84,7 @@ const int = (v: unknown, what: string, lo = Number.MIN_SAFE_INTEGER, hi = Number
 export function normalize(input: unknown): Recipe {
   if (typeof input !== "object" || input === null || Array.isArray(input)) throw new Error("a recipe is an object");
   const r = input as Record<string, unknown>;
-  for (const k of Object.keys(r)) if (!["schema", "seed", "units", "boundsMm", "grid", "terrain", "edits", "studio"].includes(k)) throw new Error(`unknown key "${k}"`);
+  for (const k of Object.keys(r)) if (!["schema", "seed", "district", "units", "boundsMm", "grid", "terrain", "edits", "studio"].includes(k)) throw new Error(`unknown key "${k}"`);
   const schema = r.schema ?? SCHEMA;
   if (schema !== SCHEMA) throw new Error(`schema "${String(schema)}" is not ${SCHEMA}`);
   if ((r.units ?? "mm") !== "mm") throw new Error("units must be mm");
@@ -97,6 +101,13 @@ export function normalize(input: unknown): Recipe {
   };
   if ((g.fieldEncoding ?? "i16-mm-v1") !== "i16-mm-v1") throw new Error("grid.fieldEncoding must be i16-mm-v1");
   for (const v of boundsMm) if (v % (grid.cellMm * grid.chunkCells) !== 0) throw new Error("boundsMm must fall on chunk borders");
+  let district:Recipe["district"];
+  if(r.district!==undefined){
+    if(!Array.isArray(r.district)||r.district.length!==2||boundsMm.some((v,i)=>v!==LARGE_BOUNDS[i])||
+      grid.cellMm!==250||grid.chunkCells!==32)throw Error("District requires two coordinates and a 640 m landscape.");
+    district=[int(r.district[0],"district X",-2147483648,2147483647)||0,
+      int(r.district[1],"district Z",-2147483648,2147483647)||0];
+  }
   const t = (r.terrain ?? {}) as Record<string, unknown>;
   if ((t.preset ?? "rolling-hills") !== "rolling-hills") throw new Error("terrain.preset must be rolling-hills");
   const terrain: Recipe["terrain"] = {
@@ -148,19 +159,27 @@ export function normalize(input: unknown): Recipe {
       if(!Array.isArray(o.flow)||o.flow.length!==N*N||pts.length>flowPoints)throw Error("Invalid transport patch.");
       weather.flow=o.flow.map(v=>int(v,"transport displacement",-limit(radiusMm),limit(radiusMm)));
     }else if(o.flow!==undefined)throw Error("Unexpected transport patch.");
+    // Preserve the original trajectory on both sides of a shared boundary.
+    // Authored transport samples keep their clipped, local simulation grid.
+    // An endpoint on the outer edge may touch the second district when
+    // the radius plus its normal halo spans an entire 640 m district.
+    const reach=strokeReach({op:o.op,profile:weather.profile,radiusMm});
+    const margin=district && !weather.flow ? (reach>=DISTRICT_MM?2:1)*DISTRICT_MM : 0;
     const pointsMm: Stroke["pointsMm"] = [];
     pts.forEach((p, j) => {
       if (!Array.isArray(p) || p.length !== 3) throw new Error(`edits[${i}].pointsMm[${j}]: three whole numbers`);
-      const q = p.map((v, k) => int(v, `edits[${i}].pointsMm[${j}][${k}]`, boundsMm[k]!, boundsMm[k + 3]!)) as [number, number, number];
+      const q = p.map((v, k) => int(v, `edits[${i}].pointsMm[${j}][${k}]`, boundsMm[k]!-(k===1?0:margin), boundsMm[k+3]!+(k===1?0:margin))) as [number, number, number];
       const last = pointsMm[pointsMm.length - 1];
       if (!last || last[0] !== q[0] || last[1] !== q[1] || last[2] !== q[2]) pointsMm.push(q);
     });
     // A stroke that changes nothing is not part of the world.
     if (radiusMm === 0 || pointsMm.length === 0) return;
     if (o.bank !== undefined && o.bank !== true) throw Error("Invalid bank setting.");
-    edits.push({ id, op: o.op, ...weather, ...(o.bank ? {bank:true as const} : {}), radiusMm, pointsMm });
+    const stroke:Stroke={ id, op: o.op, ...weather, ...(o.bank ? {bank:true as const} : {}), radiusMm, pointsMm };
+    if(margin && !touchesDistrict(pointsMm,strokeReach(stroke)))throw Error("Stroke misses this district.");
+    edits.push(stroke);
   });
-  return { schema: SCHEMA, seed, units: "mm", boundsMm, grid, terrain, edits, ...(r.studio === undefined ? {} : { studio: layout(r.studio, boundsMm[3] === 320000 || boundsMm[3] === 160000 ? boundsMm[3] : 32000) }) };
+  return { schema: SCHEMA, seed, ...(district?{district}:{}), units: "mm", boundsMm, grid, terrain, edits, ...(r.studio === undefined ? {} : { studio: layout(r.studio, boundsMm[3] === 320000 || boundsMm[3] === 160000 ? boundsMm[3] : 32000) }) };
 }
 
 /** The recipe's canonical bytes (UTF-8 of its JCS text), normalized first. */

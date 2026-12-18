@@ -128,20 +128,6 @@ export class Overview {
     m.updateMatrixWorld();
     this.arrival = t === 1 ? -1 : t;
   }
-  /** Pull or push the whole model without scaling it or moving the visitor. */
-  reach(head: THREE.Vector3, axis: number, dt: number) {
-    if (!this.active) return;
-    this.arrival = -1;
-    const m = this.model;
-    const outward = this.tmp.subVectors(m.position, head).setY(0);
-    const distance = outward.length();
-    if (!distance) return;
-    const travel = axis * Math.min(.05,dt) * Math.max(.65, distance);
-    const delta = axis > 0 ? Math.min(travel, Math.max(0,distance-.32)) :
-      Math.max(travel, Math.min(0,distance-6));
-    m.position.addScaledVector(outward, -delta/distance);
-    m.updateMatrixWorld();
-  }
   stopArrival() { this.arrival = -1; }
   exit(height: number) {
     this.stopArrival();

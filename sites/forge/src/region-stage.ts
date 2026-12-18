@@ -1,4 +1,5 @@
 import * as T from "three";
+import type { Crags } from "./crags.js";
 import type { RegionCover } from "./region-cover.js";
 import { waterFromBuffers } from "./water-geometry.js";
 
@@ -14,6 +15,7 @@ export class RegionMaps {
   mask?:T.DataTexture;
   roads?:T.DataTexture;
   water?:T.BufferGeometry;
+  crags?:ReturnType<Crags["prepare"]>;
   constructor({plan,water}:RegionCover){
     if(plan.atlas.length)this.mask=texture(plan.atlas,plan.atlasWidth,true);
     if(plan.roads.data)this.roads=texture(plan.roads.data,plan.roads.atlasWidth,false);
@@ -43,7 +45,7 @@ export class RegionStage {
   frame(){
     this.resume?.();
   }
-  private async flush(){
+  async flush(){
     if(this.group.children.length)this.scene.add(this.group);
     await new Promise<void>(resolve=>{
       // A suspended session can stop delivering frames while a save is pending.

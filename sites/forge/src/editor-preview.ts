@@ -25,7 +25,8 @@ export function wireBand(mesh: T.Mesh) {
     // Smaller worlds can switch to a simplified index range without
     // changing patch size. Read the range selected by terrainDetail.
     const tier = mesh.userData.patchTier ?? 0;
-    return Math.min(4, tier + Number(mesh.geometry.drawRange.start > 0));
+    const g=mesh.geometry;
+    return Math.min(4, tier + (g.drawRange.start === g.userData.horizon ? 2 : Number(g.drawRange.start > 0)));
   }
   const detail = mesh.userData.detail;
   return detail === 2 ? 0 : detail === 1 ? 2 : detail === 0 ? 4 : 5;

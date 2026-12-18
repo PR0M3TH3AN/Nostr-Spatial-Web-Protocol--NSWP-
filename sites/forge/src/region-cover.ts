@@ -3,7 +3,11 @@ import { Landscape, small } from "./landscape.js";
 import { plantHeight } from "./growth.js";
 import { architecture, type Part } from "./voxel/architecture.js";
 import { sockets } from "./voxel/joints.js";
-import { toPlan } from "./voxel/frame.js";
+import {original} from "./catalog.js";
+import {prepareRoots,type PreparedRoots} from "./prepared-roots.js";
+import { Contacts } from "./contact.js";
+import { Vector3, Quaternion, Box3, Matrix4 } from "three";
+import { radians, toPlan } from "./voxel/frame.js";
 import { adjustedStudio, fieldReader, sculptedBasin } from "./voxel/field.js";
 import type { Recipe } from "./voxel/recipe.js";
 import type { Plant, Studio } from "./voxel/studio.js";
@@ -29,14 +33,28 @@ export function plantFilter(plan: Landscape, state: Studio, sample: Sample, clea
   };
 }
 
-export type RegionCover={plan:Landscape;plants:Plant[];heights:Float64Array; clear:Uint8Array; water?:WaterBuffers;bed:ReturnType<typeof sculptedBasin>};
+export type RegionCover={roots?:PreparedRoots;contacts?:ReturnType<Contacts["snapshot"]>;plan:Landscape;plants:Plant[];heights:Float64Array; clear:Uint8Array; water?:WaterBuffers;bed:ReturnType<typeof sculptedBasin>};
 
 // Use the same collision pieces as Blockout.clear, in recipe millimetres.
 // Traced architecture needs its sketch collider and stays on the editor path.
-function clearance(s:Studio):Clear{
+function clearance(s:Studio,contacts?:Contacts):Clear{
   const ports=sockets(s.blocks,s.joints);
   const blocks=s.blocks.map((block,i)=>{
     const pieces=architecture(block,ports[i]).filter(p=>!p.detail);
+    if(contacts){
+      const frame=block.frame;
+      const turn=new Matrix4().makeRotationY(-radians(frame));
+      if(frame){
+        const x=frame.x/1000,z=frame.z/1000,e=turn.elements;
+        turn.setPosition(x-x*e[0]-z*e[8],0,z-x*e[2]-z*e[10]);
+      }
+      const rotation=new Quaternion().setFromRotationMatrix(turn);
+      for(const p of pieces){
+        const box=new Box3(new Vector3(p.x,p.y,p.z).multiplyScalar(.001),
+          new Vector3(p.x+p.w,p.y+p.h,p.z+p.d).multiplyScalar(.001));
+        contacts.add(box.getCenter(new Vector3()).applyMatrix4(turn),box.getSize(new Vector3()),rotation);
+      }
+    }
     return {frame:block.frame,pieces};
   });
   const overlaps=(b:Part,x:number,z:number)=>Math.max(0,b.x-x,x-b.x-b.w)**2+Math.max(0,b.z-z,z-b.z-b.d)**2<230**2;
@@ -62,12 +80,14 @@ export function prepareCover(recipe:Recipe):RegionCover{
     }
     return value;
   };
-  const allowed=clearance(s);
+  const contacts=s.blocks.length?new Contacts():undefined;
+  const allowed=clearance(s,contacts);
+  contacts?.bake(s.effects);
   const plants=plan.compile(s,s.plants??[],plantFilter(plan,s,ground,allowed),ground);
   const roots=Float64Array.from(plants,p=>ground(p.x,p.z));
   // Planting.apply also checks a minimum clearance for the walking capsule,
   // which can be taller than a scaled-down specimen.
   const clear=Uint8Array.from(plants,(p,i)=>Number(allowed(p.x/1000,roots[i]/1000,p.z/1000,small(p)?.25:2)));
   const water=plan.wet ? waterBuffers(plan,(s.paint?.waterFX?.still?.height??0)>0) : undefined;
-  return {plan,plants,bed:sculptedBasin(recipe),heights:roots,clear,water};
+  return {plan,plants,roots:prepareRoots(plants,roots,clear,s.paint??original),contacts:contacts?.snapshot(),bed:sculptedBasin(recipe),heights:roots,clear,water};
 }

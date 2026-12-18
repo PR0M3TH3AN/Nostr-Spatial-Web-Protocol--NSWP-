@@ -41,12 +41,6 @@ it("brings the table within reach once, without changing scale or following the 
     expect(model.localToWorld(new T.Vector3(0,4,0)).y).toBeCloseTo(1.05);
     view.settle(new T.Vector3(1,1,1), .1, motion);
     expect(model.position.x).toBeCloseTo(6 - .86);
-    view.reach(head, 1, .04);
-    expect(model.position.x).toBeGreaterThan(6 - .86);
-    for (let i=0;i<100;i++) view.reach(head, 1, .05);
-    expect(model.position.x).toBeCloseTo(6 - .32);
-    view.reach(head, -1, .04);
-    expect(model.position.x).toBeLessThan(6 - .32);
     expect(model.scale.x).toBe(.017);
     expect(model.quaternion.equals(rotation)).toBe(true);
     expect(head.toArray()).toEqual([6,1.6,4]);

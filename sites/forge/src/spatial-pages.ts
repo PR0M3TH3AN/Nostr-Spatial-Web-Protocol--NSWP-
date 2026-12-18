@@ -1,3 +1,7 @@
+import { decodeOrder, checkOrder, type Order } from "./page-order.js";
+import { maxLeaves } from "./manifest-tree.js";
+import { rowLayer, streamOrder, type StreamLayer } from "./stream-layers.js";
+import type { Decal } from "./decal-data.js";
 import {largeLimits} from "./regional-budget.js";
 import { checked, checkBudget } from "./library.js";
 import type { Bounds, Pin } from "./release-codec.js";
@@ -6,20 +10,23 @@ import { strokeBox } from "./voxel/field.js";
 import { toPlan } from "./voxel/frame.js";
 import type { Recipe, Stroke } from "./voxel/recipe.js";
 import type { Studio, Mark, Block, Lamp, Plant } from "./voxel/studio.js";
-import { readAssets, type Asset, type Pose } from "./studio-assets.js";
+import { isHex64 } from "@nswp/core";
+import { decodeDraft, type Model } from "./studio-model.js";
+import { assetId, modelTriangles, readAssets, type Asset, type Pose } from "./studio-assets.js";
 import { decorative, type Site } from "./fx-data.js";
 
 // Preserve gesture order across files. No per-cell copies or clipping at borders.
 // Keep connected architecture and references used by simulation in the base.
 export type Row = ["edits",number,Stroke] | ["plants",number,Plant] | ["marks",number,Mark]
   | ["blocks",number,Block] | ["lights",number,Lamp] | ["models",number,Asset]
-  | ["poses",number,Pose] | ["effects",number,Site];
+  | ["poses",number,Pose] | ["effects",number,Site] | ["decals",number,Decal];
 // A model version is authenticated once, regardless of the number of pages
 // using it. The original model slot and copy order survive partial reads.
 type Definition = Omit<Asset,"poses"> & {slot:number; count:number};
+type Reference = Omit<Definition,"model"> & {triangles:number};
 const stride=64; // Up to 64 copies per model version.
-export type Scene = {base:Recipe; next:number; work?:number; assets?:Definition[]; emitterCount?:number};
-const keys=["edits","marks","plants","blocks","lights","models","poses","effects"] as const;
+export type Scene = {order?:Order; base:Recipe; next:number; work?:number; assets?:(Definition|Reference)[]; layered?:true; emitterCount?:number; decalCount?:number};
+const keys=["edits","marks","plants","blocks","lights","models","poses","effects","decals"] as const;
 const invalid=()=>{throw Error("Invalid spatial page.")};
 const blank=():Bounds=>[Infinity,Infinity,-Infinity,-Infinity];
 function extend(b:Bounds,x:number,z:number,r:number){
@@ -32,7 +39,10 @@ export function footprint(rows:Row[]){
     switch(key){
       case "edits":{
         const [a,,b,c,,d]=strokeBox(v);
-        extend(box,a,b,0);extend(box,c,d,0); break;
+        // District gestures may keep a neighbouring endpoint outside
+        // this map. Limit only the signed search box, never the gesture.
+        extend(box,Math.max(-1400000,a),Math.max(-1400000,b),0);
+        extend(box,Math.min(1400000,c),Math.min(1400000,d),0);break;
       }
       case "marks":
         for(const [x,z] of v.points)extend(box,x,z,v.radius+8000);
@@ -47,6 +57,7 @@ export function footprint(rows:Row[]){
       case "plants": extend(box,v.x,v.z,4000);break;
       case "lights": extend(box,v.x,v.z,v.range);break;
       case "poses": extend(box,v.x,v.z,Math.ceil(16000*v.scale/100));break;
+      case "decals": extend(box,v.x,v.z,v.size);break;
       case "effects": extend(box,v.x,v.z,Math.max(v.w,v.d)+8000);break;
       case "models":
         for(const p of v.poses)extend(box,p.x,p.z,Math.ceil(16000*p.scale/100));
@@ -66,8 +77,15 @@ export function partition(r:Recipe){
   const rows:Row[]=[], assets:Definition[]=[];
   // Broad height profiles are inexpensive at coarse spacing. Keep their real
   // silhouette on the horizon and interleave them by ID during refinement.
+  let silhouettes=0;
   const edits=r.edits.filter(e=>{
     if(e.profile && e.radiusMm>=16000)return true;
+    // Cap extra ridges so a dense sculpting history stays streamable.
+    if(r.boundsMm[3]===320000 && e.profile && e.radiusMm>=8000 &&
+        e.pointsMm.length<=4 && silhouettes<128){
+      silhouettes++;
+      return true;
+    }
     rows.push(["edits",e.id,e]);return false;
   });
   let studio:Studio|undefined;
@@ -76,6 +94,8 @@ export function partition(r:Recipe){
     s.plants?.forEach((v,i)=>rows.push(["plants",i,v]));
     s.marks?.forEach((v,i)=>rows.push(["marks",i,v]));
     s.lights.forEach((v,i)=>rows.push(["lights",i,v]));
+    s.decals?.forEach((v,i)=>rows.push(["decals",i,v]));
+    delete studio.decals;
     delete studio.plants; delete studio.marks;
     if(!s.joints?.length){
       s.blocks.forEach((v,i)=>rows.push(["blocks",i,v]));
@@ -96,7 +116,8 @@ export function partition(r:Recipe){
     }
   }
   const base={...r,edits,...(studio?{studio}:{})};
-  const scene:Scene={base,next:nextStrokeId(r),work:checkBudget(r),...(assets.length?{assets}:{}),
+  const scene:Omit<Scene,"assets"> & {assets?:Definition[]}={base,next:nextStrokeId(r),work:checkBudget(r),...(assets.length?{assets}:{}),
+    ...(s?.decals?.length?{decalCount:s.decals.length}:{}),
     ...(s?.effects?.length && !studio?.effects?{emitterCount:s.effects.length}:{})};
   const buckets=new Map<string,Row[]>();
   for(const row of rows){
@@ -104,26 +125,86 @@ export function partition(r:Recipe){
     if(!buckets.has(cell))buckets.set(cell,[]);
     buckets.get(cell)!.push(row);
   }
-  const pages:{cell:string;part:number;rows:Row[]}[]=[];
+  type Page={cell:string;part:number;layer?:StreamLayer;rows:Row[]};
+  const pages:Page[]=[];
   const encoder=new TextEncoder();
   const target=r.boundsMm[3]===320000?32768:262144;
-  for(const cell of [...buckets.keys()].sort()){
-    let size=2,part=0,batch:Row[]=[];
-    for(const row of buckets.get(cell)!){
+  function pack(rows:Row[],cell:string,part:number,layer?:StreamLayer){
+    let size=2,batch:Row[]=[];
+    for(const row of rows){
       const n=encoder.encode(JSON.stringify(row)).length+1;
       if(n+2>262144)throw Error("One object exceeds a streaming page.");
-      if(batch.length && size+n>target){pages.push({cell,part:part++,rows:batch});batch=[];size=2;}
+      if(batch.length && size+n>target){pages.push({cell,part:part++,layer,rows:batch});batch=[];size=2;}
       batch.push(row);size+=n;
     }
-    pages.push({cell,part,rows:batch});
+    pages.push({cell,part,layer,rows:batch});
+    return part+1;
+  }
+  const cells=[...buckets.keys()].sort();
+  for(const cell of cells){
+    const layers=new Map<StreamLayer,Row[]>();
+    for(const row of buckets.get(cell)!){
+      const layer=rowLayer(row);
+      if(!layers.has(layer))layers.set(layer,[]);
+      layers.get(layer)!.push(row);
+    }
+    // Keep v3/v4 contiguous part numbering. A modified row only changes
+    // its own layer's bytes. Directory order doesn't enter the leaf hash.
+    let part=0;
+    for(const layer of [...layers.keys()].sort())part=pack(layers.get(layer)!,cell,part,layer);
+  }
+  // On a dense map combine optional layers first, never different cells.
+  // Mixed pages use the full radius. Keep stable page hashes for other
+  // layers and preserve contiguous part numbering for earlier readers.
+  for(let order=3;order>=0 && pages.length>maxLeaves;order--){
+    const previous=pages.splice(0);
+    for(const cell of cells){
+      const group=previous.filter(p=>p.cell===cell);
+      const keep=group.filter(p=>p.layer && streamOrder(p.layer)<order);
+      keep.forEach((p,part)=>pages.push({...p,part}));
+      const merged=group.filter(p=>!keep.includes(p));
+      if(merged.length===1)pages.push({...merged[0],part:keep.length});
+      else if(merged.length)pack(merged.flatMap(p=>p.rows),cell,keep.length);
+    }
   }
   return {scene,pages};
 }
-export function readScene(value:unknown,seed:number):Scene {
+// The signed scene names each reusable Studio definition once. A missing
+// (or corrupt) definition blocks only the region that needs a copy.
+export function detachModels(scene:Omit<Scene,"assets"> & {assets?:Definition[]}){
+  const assets=scene.assets?.map(({model,...entry})=>({...entry,triangles:modelTriangles(model)}));
+  return {...scene,layered:true as const,assets};
+}
+export function readDefinition(a:Reference,value:unknown) {
+  const model=decodeDraft(JSON.stringify(value));
+  if(assetId(model)!==a.hash||modelTriangles(model)!==a.triangles)invalid();
+  return model;
+}
+export function forPoses(scene:Scene,pages:Map<Pin,Row[]>){
+  const needed=new Set<number>();
+  for(const rows of pages.values()){
+    if(!Array.isArray(rows))invalid();
+    for(const row of rows)if(row?.[0]==="poses")needed.add(Math.floor(row[1]/stride));
+  }
+  return (scene.assets??[]).flatMap((a,i)=>needed.has(a.slot)&&"triangles" in a ? [{entry:a,i}]:[]);
+}
+export function readScene(value:unknown,seed:number,versions?:number):Scene {
   const s=value as Scene,base=checked(s.base);
   if(base.seed!==seed||base.boundsMm[3]<160000||!Number.isSafeInteger(s.next)||s.next<nextStrokeId(base))invalid();
   if(s.work!==undefined&&(!Number.isSafeInteger(s.work)||s.work<checkBudget(base)||s.work>600_000_000))invalid();
   const scene:Scene={base,next:s.next,work:s.work};
+  if(versions!==undefined){
+    if(s.layered!==true||versions!==(s.assets?.length??0)||s.work===undefined)invalid();
+    scene.layered=true;
+  }else if(s.layered!==undefined)invalid();
+  if(s.order!==undefined){
+    if(!scene.layered)invalid();
+    scene.order=decodeOrder(s.order);
+  }
+  if(s.decalCount!==undefined){
+    if(!scene.layered||!base.studio||base.studio.decals||!Number.isSafeInteger(s.decalCount)||s.decalCount<1||s.decalCount>48)invalid();
+    scene.decalCount=s.decalCount;
+  }
   if(s.emitterCount!==undefined){
     if(!base.studio||base.studio.effects||!Number.isSafeInteger(s.emitterCount)||s.emitterCount<1||s.emitterCount>(base.boundsMm[3]===320000?largeLimits.loops:24))invalid();
     scene.emitterCount=s.emitterCount;
@@ -131,11 +212,28 @@ export function readScene(value:unknown,seed:number):Scene {
   if(s.assets===undefined)return scene;
   const pinned=base.studio?.models??[];
   if(!base.studio||!Array.isArray(s.assets)||!s.assets.length||s.assets.length+pinned.length>8)invalid();
+  if(scene.layered){
+    // Reserve *all* copies, including absent ones, before opening a subset.
+    // Recompute each triangle count against its hash-pinned model on load.
+    const seen=new Set(pinned.map(a=>a.hash));
+    let last=-1, copies=pinned.reduce((n,a)=>n+a.poses.length,0);
+    let cost=pinned.reduce((n,a)=>n+a.poses.length*modelTriangles(a.model),0);
+    const assets=(s.assets as Reference[]).map(({slot,count,hash,triangles})=>{
+      if(!isHex64(hash)||seen.has(hash)||!Number.isSafeInteger(slot)||slot<=last||
+        slot>=s.assets!.length+pinned.length||!Number.isSafeInteger(count)||count<1||count>stride||
+        !Number.isSafeInteger(triangles)||triangles<1||(cost+=triangles*count)>160000||
+        (copies+=count)>(base.boundsMm[3]===320000?largeLimits.objects:64))invalid();
+      seen.add(hash);
+      last=slot;
+      return {slot,count,hash,triangles};
+    });
+    return {...scene,assets};
+  }
   // Check aggregate triangle/pose limits before accepting any subset. The
   // count-only stand-ins never enter a recipe. Real poses are checked below.
   const origin:Pose={x:0,y:0,z:0,scale:100,yaw:0};
   let last=-1;
-  const catalog=s.assets.map(({slot,count,hash,model})=>{
+  const catalog=(s.assets as Definition[]).map(({slot,count,hash,model})=>{
     if(!Number.isSafeInteger(slot)||slot<=last||slot>=s.assets!.length+pinned.length||
       !Number.isSafeInteger(count)||count<1||count>stride)invalid();
     last=slot;
@@ -145,7 +243,7 @@ export function readScene(value:unknown,seed:number):Scene {
   const assets=s.assets.map(({slot,count},i)=>({slot,count,hash:checkedModels[i].hash,model:checkedModels[i].model}));
   return {...scene,assets};
 }
-export function compose(scene:Scene,pages:Map<Pin,Row[]>,complete=false){
+export function compose(scene:Scene,pages:Map<Pin,Row[]>,complete=false,definitions?:Map<string,Model>){
   const {base,next}=scene;
   const studio=base.studio && {...base.studio};
   const edits=base.edits.slice();
@@ -158,7 +256,7 @@ export function compose(scene:Scene,pages:Map<Pin,Row[]>,complete=false){
     for(const row of rows){
       if(!Array.isArray(row)||row.length!==3)invalid();
       const [key,i,v]=row;
-      if(!keys.includes(key)||!Number.isSafeInteger(i)||i<0||!v)invalid();
+      if((g.layer!==undefined && g.layer!==rowLayer(row))||!keys.includes(key)||!Number.isSafeInteger(i)||i<0||!v)invalid();
       if(key==="edits"){
         if(v.id!==i||i>=next)invalid();
         edits.push(v);count++;
@@ -168,7 +266,7 @@ export function compose(scene:Scene,pages:Map<Pin,Row[]>,complete=false){
         poses.set(i,v);
       }else{
         // Accept older whole-model pages only without a pose catalog.
-        if((key==="models" && (scene.assets||v.poses.some(p=>p.track))) ||
+        if((key==="decals" && i>=(scene.decalCount??0)) || (key==="models" && (scene.assets||v.poses.some(p=>p.track))) ||
           (key==="effects" && (!studio||i>=(scene.emitterCount??0)||!decorative(studio,v))))invalid();
         if(!studio||studio[key]?.length||i>=(key==="plants"&&base.boundsMm[3]===320000?largeLimits.trees+largeLimits.grass:20000))invalid();
         if(!ordered.has(key))ordered.set(key,new Map());
@@ -179,7 +277,8 @@ export function compose(scene:Scene,pages:Map<Pin,Row[]>,complete=false){
     }
     if(count!==g.count)invalid();
   }
-  if(complete && ordered.get("effects")?.size!==scene.emitterCount)invalid();
+  if(complete && scene.order)checkOrder(scene.order,ordered);
+  if(complete && (ordered.get("effects")?.size!==scene.emitterCount || ordered.get("decals")?.size!==scene.decalCount))invalid();
   for(const [key,entries] of ordered){
     const list=[...entries].sort(([a],[b])=>a-b);
     if(complete&&list.some(([i],j)=>i!==j))invalid();
@@ -197,7 +296,11 @@ export function compose(scene:Scene,pages:Map<Pin,Row[]>,complete=false){
         if(pose)copies.push(pose);
         else if(complete)invalid();
       }
-      if(copies.length)models.push({hash:asset.hash,model:asset.model,poses:copies});
+      if(copies.length){
+        const model="model" in asset ? asset.model : definitions?.get(asset.hash);
+        if(!model)throw Error("Missing Studio definition.");
+        models.push({hash:asset.hash,model,poses:copies});
+      }
     }
     if(models.length)studio!.models=models;
   }
