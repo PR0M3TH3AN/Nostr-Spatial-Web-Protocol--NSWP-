@@ -103,8 +103,8 @@ export function signs(list?: Sign[]) {
         ids.add(p.id);
         return {
           id: p.id,
-          x: num(p.x, -160000, 160000),
-          z: num(p.z, -160000, 160000),
+          x: num(p.x, -320000, 320000),
+          z: num(p.z, -320000, 320000),
           y: num(p.y, -8000, 24000),
           yaw: num(p.yaw, 0, 359),
           tilt: num(p.tilt, -90, 90),

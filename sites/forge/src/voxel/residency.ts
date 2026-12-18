@@ -58,7 +58,7 @@ function dependencies(r:Recipe) {
   }
   // Preserve a small village or waterfall in full. For an extensive lake
   // or town use at most 1 m spacing over distant contacts. Otherwise a
-  // single wide stroke could force all 6,400 voxel cubes into the worker.
+  // single wide stroke could force all 25,600 voxel cubes into the worker.
   if(contacts.size<=24) pinned.push(...contactBoxes);
   return {boxes,pinned,contacts,volumes,limits,west,north};
 }
@@ -73,9 +73,9 @@ export function terrainPlan(r: Recipe, focus: Focus[]) {
   const [x0,,z0,x1,,z1] = r.boundsMm.map(n=>n/1000);
   const side = x1-x0;
   if (r.grid.cellMm!==250 || r.grid.chunkCells!==32 || side!==z1-z0 ||
-      side>320 || side%base || x0%base || z0%base || !focus.length ||
+      side>640 || side%base || x0%base || z0%base || !focus.length ||
       r.boundsMm[1]!==-8000 || r.boundsMm[4]!==24000)
-    throw Error("Adaptive detail requires a square landscape up to 320 m");
+    throw Error("Adaptive detail requires a square landscape up to 640 m");
   const {pinned:boxes,contacts,limits,west,north}=index(r);
   function required(x:number,z:number,span:number) {
     let cap=Infinity;
@@ -101,7 +101,7 @@ export function terrainPlan(r: Recipe, focus: Focus[]) {
   }
   for (let x=x0;x<x1;x+=128) for (let z=z0;z<z1;z+=128) visit({x,z,span:128});
 
-  // Balance the quadtree using a dense, bounded owner grid (max 40²).
+  // Balance the quadtree using a dense, bounded owner grid (max 80²).
   const stride = side/base;
   const owner = new Uint8Array(stride*stride);
   function size(x:number,z:number) {
@@ -272,7 +272,7 @@ export function nextFocus(x:number,z:number,prior?:Focus):Focus {
 
 // Snap brush and eye positions to the same dead band. The brush gets
 // priority in the editor even when the user is viewing the whole table.
-// A very large brush must never force all 1,600 columns to full detail.
+// A very large brush must never force all 6,400 columns to full detail.
 export function activeFocus(eye:Focus,brush:Focus|undefined,prior?:Focus):Focus {
   const {x,z}=brush??eye;
   const focus=nextFocus(x,z,prior);

@@ -2,7 +2,7 @@
 export const topGroups = [
   ["Project", ["Worlds", "Undo", "Redo"]],
   ["View", ["View", "Tilt", "Walk", "Fit", "XYZ"]],
-  ["Workspace", ["Comments", "Team", "HUD", "Editor", "Explore", "Jump", "Bag"]],
+  ["Workspace", ["Comments", "Team", "HUD", "Preview", "Explore", "Jump", "Bag"]],
 ] as const;
 export const railGroups = [
   ["Tools", ["Select", "Clear"]],

@@ -267,7 +267,7 @@ function pick<T extends string>(names: readonly T[], s: T) {
   if (!names.includes(s)) throw Error("Unknown effect option.");
   return s;
 }
-const offset = (v: number, axis: number) => axis === 1 ? n(v, -64000, 64000) : n(v, -320000, 320000);
+const offset = (v: number, axis: number) => axis === 1 ? n(v, -64000, 64000) : n(v, -640000, 640000);
 export function sites(list?: Site[], half = 160000) {
   const horizontal = (v: number) => n(v, -half, half);
   if (list === undefined) return;

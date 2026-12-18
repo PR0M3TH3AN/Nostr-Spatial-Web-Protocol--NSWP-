@@ -38,7 +38,8 @@ import { extname, join, normalize } from "node:path";
 import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
-const STRESS=process.argv.includes("--stress");
+const LARGE=process.argv.includes("--stress640");
+const STRESS=LARGE||process.argv.includes("--stress");
 // The browser is sealed. Serve local files at the exact opt-in origin.
 const WORLD = STRESS ? "https://forge.bitblocks.network" : "https://forge.test";
 const DIST = join(NSWP, "sites", "forge", "dist");
@@ -853,7 +854,7 @@ async function highlandTrial() {
       "access-control-allow-headers":"Content-Type","access-control-allow-methods":"POST"}});
   });
   try {
-    const h=await open(ctx,STRESS?"?example=stress":"?example=highlands");
+    const h=await open(ctx,LARGE?"?example=stress640":STRESS?"?example=stress":"?example=highlands");
     const {page,ev,frames,forge}=h;
     const reading=()=>ev(()=>window.__forge.adaptive());
     const initial=await reading();
@@ -861,8 +862,8 @@ async function highlandTrial() {
     const root=(await forge()).root;
     const start=await ev(()=>({ground:window.__forge.groundHere(),air:window.__forge.eyeClear(),bounds:window.__forge.recipe().boundsMm}));
     check("walkable arrival and expanded bounds",start.air && Number.isFinite(start.ground) &&
-      start.bounds.join()==="-160000,-8000,-160000,160000,24000,160000",start);
-    check("320 m village uses mixed terrain",initial.levels[8]>0 && initial.levels[32]>0 && initial.meshes<800,initial);
+      start.bounds.join()===(LARGE?"-320000,-8000,-320000,320000,24000,320000":"-160000,-8000,-160000,160000,24000,160000"),start);
+    check("village uses mixed terrain",initial.levels[8]>0 && initial.levels[32]>0 && initial.meshes<800,initial);
     async function visit(x,z,yaw,pitch,name) {
       await ev(([x,z,y,p])=>{window.__nswpTest.teleport(x,z);window.__nswpTest.face(y,p)},[x,z,yaw,pitch]);
       await frames(6);
@@ -875,6 +876,71 @@ async function highlandTrial() {
       check(name+" detail follows the viewer",!!ready && a.meshes<800 && a.bytes<64*1024*1024,a);
       await frames(5);
       await h.shot(name);
+    }
+    async function enterStereo(){
+    await page.locator("nswp-hud").getByRole("button",{name:"Menu",exact:true}).click();
+    await ev(()=>window.__nswpTest.hud.setOpen(true,"look"));
+    await page.locator("nswp-hud").getByRole("button",{name:/Enter VR/}).first().click({timeout:10000});
+    if(!await h.until(()=>ev(()=>window.__nswpTest.state.xr==="presenting")))throw Error("Highlands XR entry");
+    await ev(()=>window.__xr.position.set(0,1.6,0));
+    await frames(16);
+    }
+    async function comparePulse(run){
+      // Optional local adapter check with a memory-only sink. No SDK network transport.
+      if(process.env.BITPULSE_ADAPTER){
+        const {diagnostics}=await import(process.env.BITPULSE_ADAPTER);
+        const sink={start:(metric,feature)=>({finish:values=>({metric,feature,values})})};
+        const report=diagnostics(sink,run.feature,"standalone_xr").finish(run.activeMs,run.medianFps,run.target,run.loadMs,"none");
+        check("BitPulse performance.v1 matches",report.metric===run.metric&&JSON.stringify(report.values)===JSON.stringify(run.values),report);
+      }
+    }
+    if(LARGE){
+      await enterStereo();
+      const probe=process.argv.includes("--profile-swaps")?await ctx.newCDPSession(page):null;
+      if(probe){
+        await probe.send("Profiler.enable");
+        await probe.send("Profiler.start");
+      }
+      check("sparse spawn",initial.stream.total===25 && initial.stream.resident<initial.stream.total,initial);
+      for(const [x,z] of [[80,7],[128,0],[192,-15],[260,-4],[260,-37],[296,12]]){
+        await visit(x,z,90,0,"east-"+x+"-"+z);
+      }
+      const end=await reading();
+      check("640 m stereo", (await ev(()=>window.__nswpTest.drawn())).views===2);
+      check("loads the outer village, evicts old pages and preserves the world",end.stream.reads>initial.stream.reads &&
+        end.stream.resident<end.stream.reads && end.stream.failures===0 && (await forge()).root===root &&
+        await ev(()=>window.__forge.recipe().studio.blocks.some(b=>b.x>280000)),end);
+      await visit(0,0,0,0,"return");
+      if(probe){
+        const {profile}=await probe.send("Profiler.stop");
+        const nodes=new Map(profile.nodes.map(n=>[n.id,n]));
+        const parents=new Map(profile.nodes.flatMap(n=>(n.children??[]).map(id=>[id,n.id])));
+        const costs=new Map();
+        for(const id of profile.samples){
+          const stack=[];
+          for(let p=id;p;p=parents.get(p)){
+            const name=nodes.get(p).callFrame.functionName;
+            if(name)stack.push(name);
+            if(name==="swapRegion"||name==="installRegion"){
+              for(let i=0;i<stack.length;i++){
+                const key=stack.slice(i).reverse().join("/");
+                costs.set(key,(costs.get(key)??0)+1);
+              }
+              break;
+            }
+          }
+        }
+        results["main thread swap samples"]=[...costs].sort((a,b)=>b[1]-a[1]).slice(0,28);
+        await probe.detach();
+      }
+      const ready=await h.until(()=>ev(ms=>window.__forge.stress().activeMs>=ms,process.argv.includes("--soak")?30000:1),100000);
+      const run=await ev(()=>window.__forge.stress());
+      results["simulated XR only"]=run;
+      await comparePulse(run);
+      check("640 m BitPulse is local only",ready&&run.diagnostics.sideM===640&&run.diagnostics.samples>0 &&
+        run.maxCalls>0&&run.maxTriangles>0&&!reports.length,run);
+      check("no renderer errors",!h.errors.length,h.errors);
+      return;
     }
     if(STRESS){
       const start=await ev(()=>window.__forge.stress());
@@ -914,12 +980,7 @@ async function highlandTrial() {
     await visit(initial.focus.x,initial.focus.z,0,0,"highlands-return");
     const back=await reading();
     check("round trip releases obsolete patches",back.swaps>=4 && back.patches===initial.patches && back.bytes===initial.bytes && back.meshes===initial.meshes && (await forge()).root===root,back);
-    await page.locator("nswp-hud").getByRole("button",{name:"Menu",exact:true}).click();
-    await ev(()=>window.__nswpTest.hud.setOpen(true,"look"));
-    await page.locator("nswp-hud").getByRole("button",{name:/Enter VR/}).first().click({timeout:10000});
-    if(!await h.until(()=>ev(()=>window.__nswpTest.state.xr==="presenting")))throw Error("Highlands XR entry");
-    await ev(()=>window.__xr.position.set(0,1.6,0));
-    await frames(16);
+    await enterStereo();
     const off=await ev(()=>window.__nswpTest.drawn());
     results["village stereo"]=off;
     check("village stereo draws",off.views===2 && off.triangles>0,off);
@@ -966,13 +1027,7 @@ async function highlandTrial() {
       const run=await ev(()=>window.__forge.stress());
       check("XR monitor produces local samples",sampled && run.maxTriangles>0 && run.maxCalls>0,run);
       results["simulated XR only"]=run;
-      // Optional local adapter check with a memory-only sink. No SDK network transport.
-      if(process.env.BITPULSE_ADAPTER){
-        const {diagnostics}=await import(process.env.BITPULSE_ADAPTER);
-        const sink={start:(metric,feature)=>({finish:values=>({metric,feature,values})})};
-        const report=diagnostics(sink,run.feature,"standalone_xr").finish(run.activeMs,run.medianFps,run.target,run.loadMs,"none");
-        check("BitPulse performance.v1 matches",report.metric===run.metric&&JSON.stringify(report.values)===JSON.stringify(run.values),report);
-      }
+      await comparePulse(run);
     }
     results["edge stereo"]=await ev(()=>window.__nswpTest.drawn());
     check("fast XR travel keeps the last destination",caughtUp && results["edge stereo"].views===2,await reading());
@@ -1389,9 +1444,9 @@ try {
 }
 
 async function worldTrials() {
-  async function dockTrial() {
+  async function dockTrial(query = "") {
     const ctx = await context();
-    const m = await open(ctx);
+    const m = await open(ctx, query);
     const run = (a) => m.ev((a) => window.__nswpTest.controls.run(a), a);
     const until = (ask) => m.until(async () => ask(await m.forge()), 4000);
     const dock = m.page.getByLabel("Forge workspace");
@@ -1399,6 +1454,46 @@ async function worldTrials() {
       await dock.getByRole("button", { name, exact: true }).click({ timeout: 4000 });
       await m.frames(3);
     };
+    const root = (await m.forge()).root;
+    if (query) await m.ev(() => {
+      const api = window.__nswpTest;
+      let scene = api.console.group;
+      while (scene.parent) scene=scene.parent;
+      const land = scene.getObjectByName("forge-terrain");
+      api.previewFrame = {};
+      for (const mesh of land.children) if (mesh.name.startsWith("chunk ")) {
+        const before = mesh.onBeforeRender;
+        mesh.onBeforeRender = function(...args) {
+          before.apply(this,args);
+          const frame = api.previewFrame;
+          const material = args[4];
+          frame.wire = !!material.wireframe;
+          if (frame.wire) (frame.bands ??= {})[material.color.getHexString()] = true;
+          frame.sky = !!scene.getObjectByName("forge-daylight")?.visible;
+          frame.fill = scene.children.some(o=>o.visible && o.isAmbientLight);
+        };
+      }
+    });
+    for (const mode of ["Neutral lighting", "LOD wireframe", "Game lighting"]) {
+      await click("Preview");
+      await click(mode);
+      await m.shot("view-" + (query ? query.includes("640") ? "wide-" : "falls-" : "") + mode.split(" ")[0].toLowerCase());
+      if (query) {
+        const frame = await m.ev(()=>window.__nswpTest.previewFrame);
+        check(query+" "+mode+" reaches terrain", frame.wire === (mode==="LOD wireframe") &&
+          frame.fill === (mode!=="Game lighting") && (!frame.sky || mode==="Game lighting"), frame);
+        if (mode==="LOD wireframe" && query.includes("640")) {
+          check("adaptive preview shows multiple active tiers", Object.keys(frame.bands ?? {}).length >= 2, frame);
+        }
+      }
+      check("dock: " + mode + " is local and keeps the same scene", (await m.forge()).root === root &&
+        await dock.getByRole("button", {name:"Preview", exact:true}).getAttribute("title") === "Preview · " + mode);
+    }
+    if (query) {
+      check(query+" no WebGL or script errors", !m.errors.length, m.errors);
+      await ctx.close();
+      return;
+    }
     await m.ev(() => window.__nswpTest.fps.setEnabled(true));
     await click("Explore");
     check("dock: Explore returns to ground", await until(f => f.exploring && !f.overview && f.ready), await m.forge());
@@ -1431,7 +1526,8 @@ async function worldTrials() {
     check("dock: original entrance restored", await until(f => f.ready && f.root === room), await m.forge());
     await click("Select");
     await m.page.mouse.click(520, 280);
-    await click("Editor");
+    await click("Preview");
+    await click("Properties");
     const sheet = m.page.getByLabel("Forge inspector");
     const row = async name => sheet.getByRole("button", { name }).first().click({ timeout: 4000 });
     check("dock: select opens properties beside the accessible tool rail", await sheet.getByText(/Repaint gray/).first().isVisible() && await dock.isVisible() && await dock.getByRole("button", {name:"Room",exact:true}).isVisible(), await m.forge());
@@ -1455,7 +1551,8 @@ async function worldTrials() {
     }
     await click("Select");
     await m.page.mouse.click(520, 280);
-    await click("Editor");
+    await click("Preview");
+    await click("Properties");
     const width = sheet.getByRole("textbox", {name: /^Width ·/});
     await width.fill("12.5", {timeout: 4000});
     await width.press("Enter");
@@ -1478,7 +1575,8 @@ async function worldTrials() {
     await m.page.waitForTimeout(3000);
     await m.shot("blockout");
     const a = await m.forge();
-    await click("Editor");
+    await click("Preview");
+    await click("Properties");
     for (const label of ["Selected · Tint", "Selected · Power", "Selected · Range", "Ambient", "Sun", "Sun direction", "Sun altitude"]) {
       if (label.startsWith("Selected")) await row(new RegExp("^" + label));
       else await sheet.getByRole("slider",{name:label,exact:true}).press("ArrowRight");
@@ -1509,7 +1607,8 @@ async function worldTrials() {
     await next.shot("interior");
     await next.page.close();
     await m.page.bringToFront();
-    await click("Editor");
+    await click("Preview");
+    await click("Properties");
     await row(/^Kits/);
     await row(/Orchard/);
     await m.shot("kits");
@@ -1536,7 +1635,8 @@ async function worldTrials() {
     await row(/^Close$/);
     await click("Undo");
     check("kits: undo restores original world", await until(f => f.ready && f.root === a.root), await m.forge());
-    await click("Editor");
+    await click("Preview");
+    await click("Properties");
     await row(/^Build/);
     await row(/^Terrain material/);
     await until(f => f.ready && f.root !== a.root);
@@ -1545,7 +1645,8 @@ async function worldTrials() {
     check("kits: natural material renders", await m.until(async () => (await scene()).surface === "natural", 2500), await scene());
     await m.frames(6);
     await m.shot("natural");
-    await click("Editor");
+    await click("Preview");
+    await click("Properties");
     await row(/^Kits/);
     await row(/^Raise · 3 m/);
     check("kits: explicit radius from selected sample", await until(f => f.radiusM === 3 && f.mode === "add"), await m.forge());
@@ -2139,6 +2240,10 @@ async function worldTrials() {
     return;
   }
   if (process.argv.includes("--wrist")) return wristTrial();
+  if (process.argv.includes("--views")) {
+    await dockTrial("?size=640");
+    return dockTrial("?recipe=/split-falls.json");
+  }
   if (process.argv.includes("--dock")) return dockTrial();
   const only = process.argv.find(arg => arg.startsWith("--group="))?.slice(8);
   if (only && !["arrival","desk","touch","scenes"].includes(only)) throw Error("Unknown trial group");
@@ -2802,7 +2907,8 @@ async function worldTrials() {
       (await scene()).blocks[0].w > 18000, await scene());
     await click("Undo");
     check("handles: one undo restores the exact room", (await forge()).root === original.root, await forge());
-    await click("Editor");
+    await click("Preview");
+    await click("Properties");
     await row(/^Move Y \+/);
     await row(/^Support room/);
     await row(/^Reach entrance/);
@@ -2843,7 +2949,8 @@ async function worldTrials() {
     check("free: G restores grid snapping", await dock.getByRole("button",{name:"Snap",exact:true}).isVisible());
     for (let i=0; i<3; i++) await click("Undo");
     check("free: mode changes cost no undo steps", (await forge()).root === before.root,await forge());
-    await click("Editor");
+    await click("Preview");
+    await click("Properties");
     await row(/^Kits/);
     await row(/^Orchard$/);
     await row(/^Paint world/);
@@ -3115,7 +3222,7 @@ async function worldTrials() {
     const auto = await consoleState();
     check("Forge palette opens automatically on the wrist",auto.open && auto.section==="forge" && auto.mount==="wrist",auto);
     await frames(8);
-    const missing = await ev(keys => keys.filter(key => !window.__nswpTest.console.sheet.whereIs(key)), ["Worlds","Comments","Team","HUD","Editor","Explore","Select","Wall","Room","Floor","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Studio","Settings","Done"]);
+    const missing = await ev(keys => keys.filter(key => !window.__nswpTest.console.sheet.whereIs(key)), ["Worlds","Comments","Team","HUD","Preview","Explore","Select","Wall","Room","Floor","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Studio","Settings","Done"]);
     check("wrist workspace: all fixed targets visible", !missing.length, missing);
     async function ray(label,drag=0) {
       const ok = await ev(label => {
@@ -3159,6 +3266,10 @@ async function worldTrials() {
       }
       await ev(() => window.__xr.controllers.right.updateButtonValue("trigger",0));
       await frames(5);
+    }
+    for (const [current,mode] of [["Preview","Neutral lighting"],["Neutral","LOD wireframe"],["LOD","Game lighting"]]) {
+      await ray(current);
+      await ray(mode);
     }
     await ray("Plant");
     await ray("Forest");

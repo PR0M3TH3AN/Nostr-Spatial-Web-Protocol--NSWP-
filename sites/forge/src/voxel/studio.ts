@@ -290,7 +290,7 @@ export function layout(input: unknown,half=32000): Studio {
   const stickers=decals(s.decals);
   const placed=entities(s.entities),panels=signs(s.signs),volumes=zones(s.zones);
   const planting=plants(s.plants,half), strokes=marks(s.marks,half);
-  // Asset and entity readers accept either world size. Keep legacy worlds bounded.
+  // Asset and entity readers accept all world sizes. Keep legacy worlds bounded.
   for(const group of [stickers,placed,panels,volumes,effects,...(models??[]).map(m=>m.poses)]) {
     for(const p of group??[]) if(Math.max(Math.abs(p.x),Math.abs(p.z))>half)
       throw Error("Place the object inside the map.");

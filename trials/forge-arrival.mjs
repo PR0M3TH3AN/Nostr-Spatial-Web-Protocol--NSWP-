@@ -91,7 +91,7 @@ export async function checkForge(v, check, worlds = false) {
   };
   await page.waitForTimeout(400);
   await capture("home");
-  const clipped = await ev(() => ["Worlds","Comments","Team","HUD","Editor","Explore","Select","Wall","Room","Floor","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Studio","Settings","Done","Ground","Fit","Tilt","Walk","XYZ","Pan"]
+  const clipped = await ev(() => ["Worlds","Comments","Team","HUD","Preview","Explore","Select","Wall","Room","Floor","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Studio","Settings","Done","Ground","Fit","Tilt","Walk","XYZ","Pan"]
     .filter(label => !window.__nswpTest.console.sheet.whereIs(label)));
   check("home tools and view actions visible without scrolling" + (worlds ? " after offer" : ""), !clipped.length, clipped);
   for(const shown of [false,true]) {

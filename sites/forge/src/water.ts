@@ -49,8 +49,10 @@ export function waterGeometry(plan: Landscape, swell = false) {
   // A continuous ocean can share lattice nodes in both directions. Avoid
   // building 65,536 independent vertices just to animate a level sea.
   const sea = plan.channels.get(0)?.levels[0]??DRY;
-  if (swell && sea !== DRY && plan.channels.size===(plan.side/(plan.channels.get(0)?.width??1))**2 && [...plan.channels.values()].every(p=>p.levels.every(y=>y===sea)&&!p.flow.some(Boolean))) {
-    const grid = new T.PlaneGeometry(half*2, half*2, 64, 64).rotateX(-Math.PI / 2).translate(0, sea / 1000, 0);
+  if ((swell || plan.side===2560) && sea !== DRY && plan.channels.size===(plan.side/(plan.channels.get(0)?.width??1))**2 &&
+      [...plan.channels.values()].every(p=>p.sea===sea || (p.levels.every(y=>y===sea)&&!p.flow.some(Boolean)))) {
+    const subdivisions=swell?(plan.side===2560?160:64):1;
+    const grid = new T.PlaneGeometry(half*2, half*2, subdivisions, subdivisions).rotateX(-Math.PI / 2).translate(0, sea / 1000, 0);
     const vertices = grid.attributes.position!.count;
     grid.deleteAttribute("normal");
     grid.deleteAttribute("uv");
@@ -137,6 +139,20 @@ export function waterGeometry(plan: Landscape, swell = false) {
     return transition(i) || transition(i-N) || transition(i+N)
       || (i>=N && h[i-N]!==h[i]) || (i+N<N*N && h[i+N]!==h[i]);
   }
+  if(plan.sea!==undefined){
+    // Preserve the four-metre ocean lattice around detailed shore pages.
+    // A single drained cell must not promote the whole ocean to 25 cm.
+    const count=swell?8:1,step=plan.width*.25/count;
+    const x=plan.x*.25-half,z=plan.z*.25-half,y=plan.sea*.001;
+    for(let j=0;j<=count;j++)for(let i=0;i<=count;i++){
+      const k=positions.length/3;
+      positions.push(x+i*step,y,z+j*step);
+      currents.push(0,0,0,0);channels.push(0);edges.push(0);
+      impacts.push(0);sides.push(0);designs.push(1,0);
+      if(i<count&&j<count)indices.push(k,k+count+1,k+count+2,k,k+count+2,k+1);
+    }
+    return;
+  }
   for (let j = begin; j < limit; j++)
     for (let i = begin; i < limit;) {
       const a = i + j * N;
@@ -148,7 +164,7 @@ export function waterGeometry(plan: Landscape, swell = false) {
       // A pond's two outer vertices both carry the bank fade. Do not
       // interpolate that fade over its entire interior on a long strip.
       if (!varied(a) && (!i || (h[a-1]===h[a] && !varied(a-1)))) {
-        while (end < limit && (!swell || (end-begin+plan.x) % (world===256?4:20) !== 0) && h[j * N + end] === h[a] && !moving(j * N + end)) {
+        while (end < limit && (!swell || (end-begin+plan.x) % (world===256?4:world===2560?16:20) !== 0) && h[j * N + end] === h[a] && !moving(j * N + end)) {
           const next = j * N + end;
           if (varied(next) || (end+1<N && (h[next+1]!==h[a] || varied(next+1)))) break;
           end++;
@@ -249,7 +265,7 @@ export class Water {
       varying float bank,across,landing;
       varying vec2 pattern;
       uniform vec4 basin,stream;
-      uniform float clockS;
+      uniform float clockS,waterSpan;
       uniform vec2 heading;
       uniform sampler2D grain;
       float swell(vec2 pos,vec4 wave){
@@ -266,8 +282,15 @@ export class Water {
         vec4 wave=channel>.5?stream:basin;
         // Fractional shore vertices sit on the very same edge as long lake strips.
         if(wave.x>0. && channel>=0.){
-          vec2 start=vec2(floor(p.x),p.z);
-          p.y+=channel>.5||fract(p.x)==0.?swell(p.xz,wave):mix(swell(start,wave),swell(start+vec2(1.,0.),wave),fract(p.x));
+          if(waterSpan>320. && channel<.5 && mod(p.x,32.)==0. && mod(p.z,4.)!=0.){
+            // Match the open page’s piecewise linear edge even where the
+            // adjoining channel mesh has extra vertices along that edge.
+            vec2 start=vec2(p.x,floor(p.z*.25)*4.);
+            p.y+=mix(swell(start,wave),swell(start+vec2(0.,4.),wave),fract(p.z*.25));
+          }else{
+            vec2 start=vec2(floor(p.x),p.z);
+            p.y+=channel>.5||fract(p.x)==0.?swell(p.xz,wave):mix(swell(start,wave),swell(start+vec2(1.,0.),wave),fract(p.x));
+          }
         }
         p.y=mix(p.y,position.y,max(smoothstep(.52,.85,shore),current.w));
         vec4 world=modelMatrix*vec4(p,1.);
@@ -455,6 +478,8 @@ export class Water {
     this.deep.setHex(this.colors?.deep?.color ?? deep);
     this.haze.color.copy(this.deep);
   }
+  // Reuse unchanged water geometry while switching the sampled level field.
+  usePlan(plan:Landscape){ this.plan=plan; }
   rebuild(plan: Landscape | undefined, style: WaterStyle) {
     this.plan = plan;
     this.mesh.material.uniforms.waterSpan.value=(plan?.half??32000)/500;

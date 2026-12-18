@@ -50,7 +50,7 @@ export function putModel(existing: Asset[] | undefined, model: Model, pose: Pose
   const index = versions.findIndex((v) => v.hash === hash);
   if (index < 0) versions.push({ hash, model, poses: [pose] });
   else versions[index] = { hash, model, poses: [...versions[index].poses, pose] };
-  return readAssets(versions,160000);
+  return readAssets(versions,320000);
 }
 
 // A single oriented box per loose copy. Use the authored dimensions at every
@@ -96,9 +96,9 @@ export function fitBodies(effects: Site[], assets?: Asset[]) {
     used.add(p);
     const {x,y,z,w,h,d} = bodyBounds(asset.model, p.scale);
     const angle = p.yaw * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle);
-    body.x = integer(Math.round(p.x + x*c + z*s), -160000, 160000);
+    body.x = integer(Math.round(p.x + x*c + z*s), -320000, 320000);
     body.y = integer(Math.round(p.y + (p.liftMm ?? 0) + y), -8000, 24000);
-    body.z = integer(Math.round(p.z + z*c - x*s), -160000, 160000);
+    body.z = integer(Math.round(p.z + z*c - x*s), -320000, 320000);
     Object.assign(body, {w,h,d,yaw:p.yaw});
   }
 }

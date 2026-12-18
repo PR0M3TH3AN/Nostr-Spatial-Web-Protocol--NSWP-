@@ -3,10 +3,31 @@ import { eligible, StressShare, submit } from "./stress-share.js";
 import type { StressPulse } from "./stress-pulse.js";
 import { sceneArea } from "./stress-run.js";
 
-export function installSharing(kit: WorldKit, monitor: NonNullable<WorldKit["monitor"]>, pulse: StressPulse) {
+import type { AdaptiveReading } from "./stress-diagnostics.js";
+
+function exportReport(pulse: StressPulse) {
+  const link = document.createElement("a");
+  const url = URL.createObjectURL(new Blob([JSON.stringify(pulse.report(), null, 2)], { type: "application/json" }));
+  link.href = url;
+  link.download = "forge-bitpulse-" + pulse.diagnostics?.sideM + "m.json";
+  try {
+    link.click();
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+}
+
+export function installSharing(
+  kit: WorldKit,
+  monitor: NonNullable<WorldKit["monitor"]>,
+  pulse: StressPulse,
+  adaptive?: () => AdaptiveReading,
+) {
+  const diagnostics = pulse.diagnostics;
   const { controls } = kit;
   const xr = kit.editorXR?.();
   const allowed = () => {
+    if (diagnostics?.sideM === 640) return false;
     const session = xr?.getSession();
     return eligible({
       href: location.href,
@@ -25,7 +46,10 @@ export function installSharing(kit: WorldKit, monitor: NonNullable<WorldKit["mon
     controls.add();
     controls.say(message);
   });
-  const suspend = () => share.suspend();
+  const suspend = () => {
+    diagnostics?.pause();
+    share.suspend();
+  };
   const watchSession = () => {
     const session = xr?.getSession();
     if (!session) return;
@@ -48,10 +72,28 @@ export function installSharing(kit: WorldKit, monitor: NonNullable<WorldKit["mon
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) suspend();
   });
+  // Use the kit's stereo render callback. No second animation loop or per-eye sampling.
+  if (diagnostics) {
+    const blocked = monitor.options.blocked;
+    let panelId: number | undefined;
+    monitor.options.blocked = () => {
+      const paused = blocked?.() ?? false;
+      const session = xr?.getSession();
+      if (panelId !== monitor.panel?.id) {
+        panelId = monitor.panel?.id;
+        diagnostics.pause();
+      }
+      if (paused || !session || session.visibilityState === "hidden" || session.visibilityState === "visible-blurred")
+        diagnostics.pause();
+      else pulse.frame(performance.now(), session.frameRate);
+      return paused;
+    };
+  }
   const previous = monitor.options.sample;
   monitor.options.sample = (ms, fps, hz) => {
     previous?.(ms, fps, hz);
     pulse.sample(ms, fps, hz, monitor.reading);
+    if (diagnostics && adaptive) diagnostics.sample(adaptive());
     if (share.state !== "recording" || !monitor.reading) return;
     share.sample(ms, fps, hz, monitor.reading, sceneArea(kit.head.x, kit.head.z));
   };
@@ -146,5 +188,78 @@ export function installSharing(kit: WorldKit, monitor: NonNullable<WorldKit["mon
       act() {},
     },
   );
+  if (diagnostics && adaptive) {
+    let open = false;
+    const hidden = () => share.state === "review" || share.state === "recording" || share.state === "sending";
+    const mib = (bytes: number) => (bytes / 1048576).toFixed(1) + " MiB";
+    const lines = [
+      () => {
+        const r = diagnostics.report();
+        return r.frames
+          ? "Frame p95 " + r.p95Ms + " ms · " + r.slowFramePct + "% slow"
+          : "Turn on Performance monitor in VR to time frames.";
+      },
+      () => {
+        const r = diagnostics.report().current;
+        return r?.total
+          ? "Tiles " + r.resident + "/" + r.total + " · " + r.reads + " reads · " + r.failures + " failed"
+          : "Tiles · local scene";
+      },
+      () => {
+        const r = diagnostics.report();
+        return (
+          "Terrain peak " +
+          mib(r.peak.trackedBytes) +
+          (r.pressure ? " · high" : "") +
+          " · Mesh " +
+          mib(r.current?.meshBytes ?? 0)
+        );
+      },
+      () => {
+        const r = diagnostics.report();
+        return (
+          "Peak build " +
+          Math.round(r.peak.generationMs) +
+          " ms · Read " +
+          Math.round(r.peak.readMs) +
+          " ms · " +
+          (r.current?.swaps ?? 0) +
+          " swaps"
+        );
+      },
+    ];
+    controls.add(
+      {
+        id: "forge-pulse-details",
+        section,
+        hidden,
+        label: "Streaming · " + diagnostics.sideM + " m · local",
+        on: () => open,
+        act() {
+          open = !open;
+          if (open && !monitor.active) diagnostics.sample(adaptive());
+          controls.add();
+        },
+      },
+      ...lines.map((label, i) => ({
+        id: "forge-pulse-detail-" + i,
+        section,
+        kind: "line" as const,
+        label,
+        hidden: () => !open || hidden(),
+        act() {},
+      })),
+      {
+        id: "forge-pulse-export",
+        section,
+        label: "Save local JSON",
+        hidden: () => !open || hidden(),
+        act() {
+          if (!monitor.active) diagnostics.sample(adaptive());
+          exportReport(pulse);
+        },
+      },
+    );
+  }
   return share;
 }

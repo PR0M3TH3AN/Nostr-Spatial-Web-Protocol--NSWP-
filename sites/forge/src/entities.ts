@@ -25,8 +25,8 @@ export function entities(input: unknown): Entity[] | undefined {
     !e ||
     e.kind !== "spawn" ||
     e.id !== "main-entrance" ||
-    !within(e.x, -160000, 160000) ||
-    !within(e.z, -160000, 160000) ||
+    !within(e.x, -320000, 320000) ||
+    !within(e.z, -320000, 320000) ||
     !within(e.yaw, 0, 359) ||
     (e.floor !== undefined && !within(e.floor, -8000, 24000)) ||
     Object.keys(e).some((k) => !["id", "kind", "x", "z", "yaw", "floor"].includes(k))
@@ -83,7 +83,7 @@ const footprint = [
 // Match Forge's walk-to-point boundary. The classic map keeps its circular
 // walking area. The larger map includes the corners of its editable square.
 export function withinWalkArea(x: number, z: number, half = 32000) {
-  return half === 160000 ? Math.max(Math.abs(x), Math.abs(z)) <= 158900 : Math.hypot(x,z) <= 30900;
+  return half >= 160000 ? Math.max(Math.abs(x), Math.abs(z)) <= half-1100 : Math.hypot(x,z) <= 30900;
 }
 
 export function checkArrival(spawn: Spawn, ground: Support, half = 32000) {

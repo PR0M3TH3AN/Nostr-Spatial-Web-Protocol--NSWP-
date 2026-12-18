@@ -1,4 +1,4 @@
-# Forge delivery map · 17 December 2026
+# Forge delivery map · 18 December 2026
 
 This is a snapshot of the alpha, based on the [editor guide](../../sites/forge/README.md), [kit recipes](../../sites/forge/kits.md), [game HUD](../forge-game-hud.md), [storage limits](../../sites/forge/storage.md) and [door process](../../sites/forge/doors.md). “Working” means an implemented path exists. Real Quest comfort, sustained speed, public relay retention and multi-device recovery need separate tests.
 
@@ -71,7 +71,7 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 
 ## Current priority
 
-Follow the [eight large-world phases](forge-implementation.md#large-worlds-on-quest-3s) in order. Increase defaults only after the single-world tests. Preserve the earlier work below as parallel product milestones.
+The [six spatial streaming phases](forge-implementation.md#large-worlds-on-quest-3s) extend the original single-world work below. The experimental 640 m grid supports streamed scenery and regional sculpting. The next performance milestone is smooth page installation on a physical Quest 3S. Keep the 64 m default and 640 m diagnostics local to the device until qualified.
 
 - [x] Phase 1 first pass. Surface bounds in the terrain worker, two-eye plant and opaque Studio filtering, retained shadow casters, preview bypass and stereo counters.
 - [x] Phase 2 first pass. Per-chunk stroke lists, bounded checkpoints, filtered profile segments and byte comparisons against full replay. Tenfold profile history stays in the lab until cold replay and save compatibility pass.

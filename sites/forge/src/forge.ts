@@ -9,7 +9,10 @@
  */
 import {startingForm} from "nswp-sdk/three";
 import {VerticalMotion} from "./motion.js";
-import type { BlossomTiles } from "./blossom-tiles.js";
+import { regionCover } from "./release.js";
+import type { RegionCover } from "./region-cover.js";
+import type { BlossomTiles, Stage } from "./blossom-tiles.js";
+import { EditorPreview } from "./editor-preview.js";
 import { TerrainMesh, Visibility } from "./visibility.js";
 import { detailReading } from "./performance.js";
 import {ViewSample,terrainDetail} from "./detail.js";
@@ -121,6 +124,7 @@ export class Forge {
   team?: Coop;
   readonly group = new THREE.Group();
   private readonly objects=new PlacedModels(this.group);
+  readonly previewMode = new EditorPreview();
   readonly visibility = new Visibility();
   readonly terrainStats={reduced:0,triangles:0,full:0};
   private readonly terrainSample=new ViewSample();
@@ -184,7 +188,7 @@ export class Forge {
   private fxSignal=(channel:number)=>this.displays.signals.active(channel);
   updateDetail(head: {x:number;y:number;z:number},dt=0) {
     const eye=this.group.worldToLocal(this.localEye.set(head.x,head.y,head.z));
-    if(this.tiles)this.updateAdaptive(eye);
+    if(this.tiles || this.stream?.spatial)this.updateAdaptive(eye);
     if(this.woods)for(const trees of this.woods){
       trees.lowPoly=this.blockout.planting.lowPoly;
       trees.viewer(head.x,head.z,false,head.y,eye,dt,this.camera);
@@ -267,7 +271,7 @@ export class Forge {
   explore(on: boolean) {
     if (this.team?.active) return this.refuse("End co-op to walk the landscape.");
     if (this.switching) return;
-    if(!on && this.stream)return this.editStream?.();
+    if(!on && this.stream && !this.stream.editing)return this.editStream?.();
     const returning=this.exploring&&!on;
     if(on&&!this.exploring)this.returnAbove=this.view.active;
     if(on&&!this.ready)return this.refuse("Finish editing before exploring.");
@@ -292,7 +296,7 @@ export class Forge {
     return this.pen.hand === undefined && this.built && !this.pending && !this.stroke && this.building === null && !this.switching;
   }
   snapshot() {
-    if(this.stream)throw Error("Choose Edit to verify the full landscape first.");
+    if(this.stream)throw Error("Open Worlds and save a full copy first.");
     if (!this.ready || !this.root) throw Error("Finish sculpting first.");
     return {
       root: this.root,
@@ -303,11 +307,30 @@ export class Forge {
       ),
     };
   }
+  async startRegionalEdit(strokes:Stroke[]){
+    const stream=this.stream;
+    if(!stream?.spatial || this.published || !this.ready)throw Error("Select an editable landscape.");
+    const r=stream.withOverlay(this.recipe(),strokes);
+    stream.editing=true;
+    if(strokes.length){
+      this.switching=true;
+      try{
+        if(!await this.replace(r,r.edits,[],"load",false)){
+          stream.editing=false;
+          throw Error("Could not restore regional draft.");
+        }
+        stream.overlay=r.edits.slice(-strokes.length);
+        this.requested=this.strokes;
+      }finally{this.switching=false;}
+    }
+    this.explore(false);
+    if(!this.view.active&&!this.switching)this.toggleView(true);
+  }
   async load(recipe: Recipe, prefix: string, valid = () => true, stream?:BlossomTiles) {
     if (!this.ready) throw Error("Finish sculpting first.");
     if (this.team?.active) throw Error("End co-op before opening a different world.");
     const r = checked(recipe);
-    const keys = r.boundsMm[3]===160000 ? [] : [...new Set([...candidateChunks(r).map(keyOf), ...[...this.meshes.keys()].filter(k=>!k.includes("/"))])];
+    const keys = r.boundsMm[3]>=160000 ? [] : [...new Set([...candidateChunks(r).map(keyOf), ...[...this.meshes.keys()].filter(k=>!k.includes("/"))])];
     this.switching = true;
     const before = this.prefix;
     const old=this.stream;
@@ -354,6 +377,7 @@ export class Forge {
   private refining=false;
   private detailError=false;
   private swaps=0;
+  private generationMs=0;
 
   adaptiveReading() {
     const levels:Record<number,number>={};
@@ -365,7 +389,7 @@ export class Forge {
       for(const name of ["position","normal","exposureMask","landWeights"]) bytes+=g.getAttribute(name).array.byteLength;
       bytes+=g.index!.array.byteLength;
     }
-    return {stream:this.stream?.stats,busy:this.refining,failed:this.detailError,focus:this.focus,swaps:this.swaps,
+    return {generationMs:this.generationMs,maskBytes:this.blockout.plan?.pages.maskBytes,stream:this.stream?.stats,busy:this.refining,failed:this.detailError,focus:this.focus,swaps:this.swaps,
       patches:this.tiles?.size,meshes:this.meshes.size,triangles,bytes,levels};
   }
 
@@ -380,57 +404,25 @@ export class Forge {
     return prior??{x:0,z:0};
   }
   private updateAdaptive(eye:THREE.Vector3) {
-    if (!this.ready || !this.tiles || this.hydrating || this.detailError || performance.now()<this.retryAt) return;
+    if (!this.ready || this.hydrating || this.detailError || performance.now()<this.retryAt) return;
     const stream=this.stream;
     if(this.refining){
-      if(stream && !this.hydrating && this.target && Math.hypot(eye.x-this.target.x,eye.z-this.target.z)>24)stream.cancel();
+      if(stream && !this.view.active && !this.hydrating && this.target && Math.hypot(eye.x-this.target.x,eye.z-this.target.z)>24)stream.cancel();
       return;
     }
     const focus=this.detailFocus(eye,this.focus);
     if (focus===this.focus) return;
-    const before=this.recipe(), prior=this.tiles;
+    if(stream?.spatial&&!stream.editing)stream.pressure.sample(this.adaptiveReading(),this.kit.monitor?.reading);
+    const before=this.recipe();
     this.refining=true;
     this.target=focus;
     const current=()=>before===this.recipe() && this.ready && stream===this.stream && !this.hydrating &&
-      (stream ? Math.hypot(this.localEye.x-focus.x,this.localEye.z-focus.z)<=16 :
+      (stream && !this.view.active ? Math.hypot(this.localEye.x-focus.x,this.localEye.z-focus.z)<=16 :
         this.detailFocus(this.localEye,focus)===focus);
     const refine=async()=>{
       const stage=stream ? await stream.stage(focus) : undefined;
       if(!current())return;
-      const recipe=stage?.recipe??before;
-      const tiles=tilePlan(recipe,[focus]);
-      const additions:string[]=[];
-      for(const [key,t] of tiles){
-        // Include removed pages too. Dirty whole columns and both sides
-        // of stitched edges including the coarse grid's normal samples.
-        const halo=t.span*1000/16;
-        if(!prior.has(key)||stage?.changed.some(p=>{
-          const [a,b,c,d]=p.region!.bounds;
-          return a<=(t.x+t.span)*1000+halo && b<=(t.z+t.span)*1000+halo &&
-            c>=t.x*1000-halo && d>=t.z*1000-halo;
-        }))additions.push(key);
-      }
-      if(!stage&&!additions.length && tiles.size===prior.size){this.focus=focus;return;}
-      const answers=await this.jobs.run(recipe,additions,false,undefined,undefined,false,tiles);
-      if(!current() || stage?.signal.aborted)return;
-      this.draw(answers,false,true);
-      for(const [k,mesh] of this.meshes)if(!tiles.has(k)){
-        mesh.removeFromParent();
-        mesh.geometry.dispose();
-        this.meshes.delete(k);
-      }
-      if(stage){
-        stream!.commit(stage);
-        this.displayed={...this.displayed,recipe,history:recipe.edits};
-        this.blockout.terrainRevision++;
-        this.blockout.resettlePlants(stage.changed.map(p=>p.region!.bounds));
-        this.blockout.atmosphere.invalidate();
-      }
-      this.stats.chunks=this.meshes.size;
-      this.tiles=tiles;
-      this.focus=focus;
-      this.swaps++;
-      this.retryAt=0;
+      await this.swapRegion(focus,stage,current);
     };
     void refine().catch(err=>{
       if(!current())return;
@@ -444,13 +436,90 @@ export class Forge {
       }
     }).finally(()=>{this.refining=false;this.target=undefined;});
   }
+  private async swapRegion(focus:Focus,stage:Stage|undefined,current:()=>boolean){
+      const recipe=stage?.recipe??this.recipe(), prior=this.tiles??new Map<string,Tile>(),stream=this.stream;
+      const floating=recipe.studio?.motion?.ground===false;
+      const tiles=floating?new Map<string,Tile>():tilePlan(recipe,[focus]);
+      const ground=stage?.ground??[];
+      // A changed watercourse may alter the banks of a downstream crossing.
+      if(stage && stream?.spatial){
+        const priorLand=adjustedStudio(this.recipe()),land=adjustedStudio(recipe);
+        for(const m of changedChannels({...this.recipe(),studio:priorLand},{...recipe,studio:land})){
+          const xs=m.points.map(p=>p[0]),zs=m.points.map(p=>p[1]),r=m.radius+8000;
+          ground.push([Math.min(...xs)-r,Math.min(...zs)-r,Math.max(...xs)+r,Math.max(...zs)+r]);
+        }
+      }
+      const additions:string[]=[];
+      for(const [key,t] of tiles){
+        // Include removed pages too. Dirty whole columns and both sides
+        // of stitched edges including the coarse grid's normal samples.
+        const halo=t.span*1000/16;
+        if(!prior.has(key)||ground.some(([a,b,c,d])=>{
+          return a<=(t.x+t.span)*1000+halo && b<=(t.z+t.span)*1000+halo &&
+            c>=t.x*1000-halo && d>=t.z*1000-halo;
+        }))additions.push(key);
+      }
+      if(!stage&&!additions.length && tiles.size===prior.size){this.focus=focus;return;}
+      const started=performance.now();
+      const [answers,cover]=await Promise.all([
+        this.jobs.run(recipe,additions,false,undefined,undefined,false,tiles),
+        stage && stream?.spatial ? regionCover(recipe) : undefined,
+      ]);
+      if(!current() || stage?.signal.aborted)return;
+      this.draw(answers,false,true);
+      for(const [k,mesh] of this.meshes)if(!tiles.has(k)){
+        mesh.removeFromParent();
+        mesh.geometry.dispose();
+        this.meshes.delete(k);
+      }
+      if(stage){
+        stream!.commit(stage);
+        this.tiles=floating?undefined:tiles;
+        this.installRegion(recipe,ground,cover);
+        this.blockout.terrainRevision++;
+        if(!stream!.spatial)this.blockout.resettlePlants(stage.changed.map(p=>p.region!.bounds));
+        this.blockout.atmosphere.invalidate();
+      }
+      this.stats.chunks=this.meshes.size;
+      this.tiles=floating?undefined:tiles;
+      this.focus=focus;
+      this.generationMs=Math.round(performance.now()-started);
+      this.swaps++;
+      this.retryAt=0;
+  }
+  private installRegion(recipe:Recipe,ground:number[][],cover?:RegionCover){
+    const before=this.recipe();
+    const redo=this.displayed.history.slice(this.strokes);
+    this.displayed={...this.displayed,recipe,history:recipe.edits.concat(redo)};
+    this.requested=this.strokes;
+    this.historyLength=this.displayed.history.length;
+    if(!this.stream?.spatial)return;
+    this.blockout.apply(recipe.studio??studio(),true);
+    const land=adjustedStudio(recipe);
+    const wet=land?.marks?.filter(channel)??[];
+    // A dry valley can change without rebuilding the lake on another hill.
+    const waterChanged=JSON.stringify(wet)!==JSON.stringify(adjustedStudio(before)?.marks?.filter(channel)??[]) ||
+      wet.some(m=>{
+        const xs=m.points.map(p=>p[0]),zs=m.points.map(p=>p[1]),r=m.radius+8000;
+        const w=Math.min(...xs)-r,e=Math.max(...xs)+r,n=Math.min(...zs)-r,s=Math.max(...zs)+r;
+        return ground.some(([a,b,c,d])=>a<=e&&b<=s&&c>=w&&d>=n);
+      });
+    this.blockout.resolvedLand(land,waterChanged || (land?.sea!==undefined&&!!ground.length));
+    if(!cover)this.blockout.invalidateGround(ground);
+    this.blockout.refreshPlants(false,!ground.length,undefined,false,cover);
+    // Tracked models and their supports stay pinned for the entire visit.
+    this.objects.apply(recipe.studio?.models,(x,z,from)=>this.groundBelow(recipe,x,z,from)??
+      this.groundBelow(recipe,x,z,recipe.boundsMm[4]/1000,from),recipe.studio?.effects,true);
+    this.fx.apply(false,true);
+    if(ground.length)this.stickers.apply(this.blockout,true);
+  }
   hydrating=false;
   private displayed: Snapshot;
   private pending: Promise<void> | null = null;
   private requested = 0;
   private historyLength = 0;
   private readonly previews = new Map<string, THREE.Mesh | null>();
-  private stroke: { s: Stroke; hand: number | "mouse" } | null = null;
+  private stroke: { s: Stroke; hand: number | "mouse"; sourceY?:number[] } | null = null;
   private readonly readers = new WeakMap<Recipe, ReturnType<typeof fieldReader>>();
   private previewField: Recipe | null = null;
   private previewBusy = false;
@@ -703,7 +772,7 @@ export class Forge {
 
   async build(save = true, adaptive = false): Promise<boolean> {
     const r = this.recipe();
-    if (r.boundsMm[3]===160000 || (adaptive && this.published)) {
+    if (r.boundsMm[3]>=160000 || (adaptive && this.published)) {
       this.focus=nextFocus(this.kit.head.x,this.kit.head.z);
       return this.replace(r,r.edits,[],"load",save && !this.published);
     }
@@ -735,6 +804,7 @@ export class Forge {
     const m = new TerrainMesh(g, this.blockout.terrainMaterial(a.mesh.worn));
     m.castShadow=m.receiveShadow=true;
     m.userData.worn = a.mesh.worn;
+    m.userData.patchTier = tile ? Math.log2(span / 8) : 0;
     m.name = `chunk ${a.key}`;
     return m;
   }
@@ -819,7 +889,7 @@ export class Forge {
   }
 
   begin(at: THREE.Vector3, hand: number | "mouse"): boolean {
-    if(this.stream)return false;
+    if(this.stream && (!this.stream.editing||this.hydrating||this.placing||this.blockout.tool||this.pen.enabled))return false;
     if(this.pen.enabled) return !!this.camera && this.pen.begin(at, hand, this.camera);
     if (this.team?.blocked) return (this.refuse("Waiting for co-op to sync."), false);
     if(this.placing){
@@ -879,13 +949,14 @@ export class Forge {
     if (this.stroke) return (this.refuse("One stroke at a time: finish this one first."), false);
     if (!this.built || this.switching || this.pending) return (this.refuse("Finishing the ground. Try again in a moment."), false);
     if (this.strokes >= LIMITS.strokes) return (this.refuse("Undo some strokes to make room."), false);
-    const id = Math.max(nextStrokeId(this.recipe()), (this.displayed.history.at(-1)?.id ?? 0) + 1);
+    const id = Math.max(this.stream?.nextId??0,nextStrokeId(this.recipe()), (this.displayed.history.at(-1)?.id ?? 0) + 1);
     if (!Number.isSafeInteger(id)) return (this.refuse("No more stroke IDs are available."), false);
     const erosion = this.mode === "smooth" ? {strength:this.strength} : this.mode === "erode" ? { pattern: this.pattern, strength: this.strength, ...(!this.paintErosion?{shapeOnly:true as const}:{}) } : {};
     // Freeze the settings on press. Peers and undo replay the gesture alone.
     const shape = this.spherical ? {} : { profile:{...this.profile, height:this.brushHeight, curve:this.curve,...(this.shaping&&this.form&&this.curve!=="level"?{form:this.form}:{})} };
-    const legacy = this.recipe().studio?.marks?.some(m => channel(m) && m.after === undefined);
-    this.stroke = { s: { id, op: this.mode, ...(legacy ? {bank:true as const} : {}), ...shape, ...erosion, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.sculptPoint(at)] }, hand };
+    const legacy = this.stream?.editing || this.recipe().studio?.marks?.some(m => channel(m) && m.after === undefined);
+    this.stroke = { s: { id, op: this.mode, ...(legacy ? {bank:true as const} : {}), ...shape, ...erosion, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.sculptPoint(at)] }, hand,
+      sourceY:this.stream && this.mode==="smooth" ? [this.toMm(at)[1]] : undefined };
     if(this.stroke.s.radiusMm<=8000&&!physical(this.stroke.s.pattern))this.preview(chunksTouched(this.recipe(), this.stroke.s).map(keyOf));
     this.note();
     return true;
@@ -911,6 +982,7 @@ export class Forge {
     if (st.s.profile?.curve === "level") p[1] = st.s.pointsMm[0]![1];
     if (hypot3(p[0] - last[0], p[1] - last[1], p[2] - last[2]) < Math.max(100, st.s.radiusMm * POINT_SPACING)) return;
     st.s.pointsMm.push(p);
+    st.sourceY?.push(this.toMm(at)[1]);
     // Only the chunks the newest piece reaches change.
     if(st.s.radiusMm<=8000&&!physical(st.s.pattern))this.preview(chunksTouched(this.recipe(), { ...st.s, pointsMm: [last, p] }).map(keyOf));
     if (st.s.pointsMm.length >= (physical(st.s.pattern)?flowPoints:this.team?.active ? 96 : LIMITS.points)) void this.end();
@@ -946,7 +1018,7 @@ export class Forge {
         this.draw(answers, true);
         const columns = new Set(send.map(key => {
           const {cx,cz}=parseKey(key);
-          return cx*64+cz;
+          return cx*128+cz;
         }));
         this.blockout.planting.preview(columns, this.blockout.soil!,this.blockout.halfExtent);
         this.blockout.followSoil();
@@ -1009,6 +1081,30 @@ export class Forge {
     if (!st) return;
     this.stroke = null;
     this.previewWanted = [];
+    const stream=this.stream;
+    if(stream && !stream.covers(st.s)){
+      this.switching=true;
+      this.clearPreviews();
+      try{
+        const [x,,z]=st.s.pointsMm.at(-1)!;
+        const focus=nextFocus(x/1000,z/1000);
+        const stage=await stream.stage(focus,st.s);
+        await this.swapRegion(focus,stage,()=>this.stream===stream);
+        if(!stream.covers(st.s))throw Error("Incomplete ground.");
+        // A preview may have sampled a coarse proxy. Recompute from the original
+        // pointer heights once, after the whole neighbourhood is available.
+        if(st.sourceY){
+          const r=this.recipe(),top=this.reader(r).top;
+          for(const [i,p] of st.s.pointsMm.entries()){
+            p[1]=i && st.s.profile?.curve==="level" ? st.s.pointsMm[0][1] :
+              Math.max(r.boundsMm[1],Math.min(r.boundsMm[4],smoothTarget(top,p[0],st.sourceY[i],p[2],st.s.radiusMm)));
+          }
+        }
+      }catch(e){
+        this.refuse("Stroke unchanged. Could not verify the adjacent regions. "+String(e));
+        return;
+      }finally{this.switching=false;this.note();}
+    }
     const r = this.recipe();
     if(physical(st.s.pattern)){
       this.switching=true;
@@ -1081,7 +1177,7 @@ export class Forge {
   }
 
   async change(value: Studio) {
-    if(this.stream)return this.refuse("Choose Edit first.");
+    if(this.stream)return this.refuse("Open Worlds and save a full copy to edit objects.");
     if (!this.ready) return this.refuse("Finish the current edit first.");
     validateClearance(value);
     if (this.team?.active) return this.team.propose(difference(this.blockout.state,layout(value,this.blockout.halfExtent)));
@@ -1118,7 +1214,7 @@ export class Forge {
   }
 
   async undo(): Promise<void> {
-    if(this.stream)return;
+    if(this.stream && (!this.stream.editing || this.hydrating || !this.stream.overlay.length || this.requested<=this.strokes-this.stream.overlay.length))return;
     if (this.bench?.active) { this.bench.draft.history(false); this.bench.update(); return; }
     if(this.pen.enabled) return this.pen.undo();
     if (this.team?.active) {
@@ -1137,7 +1233,7 @@ export class Forge {
   }
 
   async redo(): Promise<void> {
-    if(this.stream)return;
+    if(this.stream && (!this.stream.editing || this.hydrating))return;
     if (this.bench?.active) { this.bench.draft.history(true); this.bench.update(); return; }
     if(this.pen.enabled) return this.pen.undo(true);
     if (this.team?.active) return this.refuse("Redo is unavailable during co-op.");
@@ -1180,6 +1276,7 @@ export class Forge {
   }
 
   get canUndo(): boolean {
+    if(this.stream)return this.stream.editing&&!!this.stream.overlay.length;
     if (this.bench?.active) return !!this.bench.draft.past.length;
     if(this.pen.enabled) return !!this.pen.book?.draft;
     if (this.team?.active) return !!this.team.removable;
@@ -1220,7 +1317,7 @@ export class Forge {
       const painted=changedSurfaces(previous,r);
       if(painted.size)keys=[...new Set([...keys,...[...painted].filter(k=>this.tiles||this.meshes.has(k))])];
     }
-    const wide=r.boundsMm[3]===160000;
+    const wide=r.boundsMm[3]>=160000;
     const startAt=kind==="load"&&this.stream?entrance(r.studio?.entities):undefined;
     const focus=startAt?nextFocus(startAt.x/1000,startAt.z/1000):kind==="load" ? nextFocus(this.published?this.kit.head.x:0,this.published?this.kit.head.z:0)
       : this.detailFocus(this.localEye,this.focus);
@@ -1237,7 +1334,13 @@ export class Forge {
       if (new TextEncoder().encode(text).length > MAX_BYTES - 4096) throw Error("Keep the landscape and skybox below 1 MiB including save details.");
       const [answers, hash] = await Promise.all([interfaceOnly || !ground ? [] : this.jobs.run(r, plan?.keys??keys,false,undefined,repaint,false,plan?.tiles), sha256Hex(text)]);
       if (!valid()) return false;
-      root = this.stream?.index.info.root ?? hash;
+      const stream=this.stream;
+      root = stream?.index.info.root ?? hash;
+      if(stream?.editing){
+        const overlay=r.edits.filter(e=>e.id>=stream.nextId);
+        stream.checkOverlay(overlay);
+        if(overlay.length)root=await sha256Hex(canonical([root,overlay]));
+      }
       if(repaint){
         for(const {key,weights} of answers){
           const g=this.meshes.get(key)!.geometry;
@@ -1297,6 +1400,7 @@ export class Forge {
     if(!interfaceOnly || previous.studio?.models!==r.studio?.models)this.objects.apply(r.studio?.models,(x,z,from)=>
       this.groundBelow(r,x,z,from)??this.groundBelow(r,x,z,r.boundsMm[4]/1000,from),r.studio?.effects);
     const ms = performance.now() - start;
+    this.generationMs=Math.round(ms);
     if (kind === "load") {
       this.settle = null;
       this.walkingTarget = null;
@@ -1315,6 +1419,17 @@ export class Forge {
       this.historyLength = history.length;
     } else if (kind === "commit") this.stats.strokeMs.push(ms);
     let saved = false;
+    if(save && this.stream?.editing && kind!=="load"){
+      const stream=this.stream;
+      stream.overlay=r.edits.filter(e=>e.id>=stream.nextId);
+      try{
+        const key=stream.draftKey(this.prefix);
+        await device.write(key,[[key+"last",JSON.stringify(stream.overlay)]]);
+        saved=true;
+      }catch{
+        this.warning("Regional draft save failed. Save a full copy in Worlds before leaving.");
+      }
+    }
     if (save && !this.stream) {
       try {
         await device.write(this.prefix,[[this.prefix+root,text],[this.prefix+"last",root]]);
@@ -1359,7 +1474,7 @@ export class Forge {
   }
   updateSign() {
     const { saved, recipe:r } = this.displayed;
-    const count=this.stream?.index.info.count??this.strokes;
+    const count=this.stream?this.stream.index.info.count+this.stream.overlay.length:this.strokes;
     const root=this.root;
     if (!root) return;
     const old = this.rootSign;
@@ -1767,7 +1882,7 @@ export class Forge {
   }
 
   toggleView(fit = false, point?: THREE.Vector3) {
-    if(this.stream)return this.editStream?.();
+    if(this.stream&&!this.stream.editing)return this.editStream?.();
     this.closeStudio();
     if (!this.camera || !this.ready) return this.refuse("Wait for the ground to finish.");
     const enter = fit || !this.view.active;
@@ -1959,7 +2074,7 @@ export class Forge {
     this.placing=undefined;
     this.closeStudio();
     this.cancel();
-    if(this.stream && (mode!=="off"||tool||comments))return this.editStream?.();
+    if(this.stream && (tool||comments||(!this.stream.editing&&mode!=="off")))return this.editStream?.();
     if (mode !== "off" || tool || comments) this.exploring = false;
     if (!comments) {
       this.pen.close();
@@ -2062,13 +2177,17 @@ export class Forge {
     let lastXR = false;
     const after = this.kit.scene.onAfterRender;
     this.kit.scene.onAfterRender = (...args) => {
+      this.previewMode.end(this.kit.scene, this.blockout.water);
       this.visibility.end(this.group);
       after.apply(this.kit.scene, args);
       if(this.pen.enabled) this.pen.capture(args[0]);
     };
     this.kit.scene.onBeforeRender = (renderer, _scene, camera) => {
-      this.blockout.atmosphere.before(renderer,this.view.active);
-      if (this.group.visible) this.visibility.begin(this.group, camera, this.tiles ? this.blockout.atmosphere.terrainDepth() : Infinity);
+      const preview = this.previewMode.mode !== "game" && this.group.visible && !this.playing &&
+        !this.bench?.active && (renderer.xr.isPresenting || !renderer.getRenderTarget());
+      this.blockout.atmosphere.before(renderer,this.view.active || preview);
+      if (this.group.visible) this.visibility.begin(this.group, camera, this.tiles && !preview ? this.blockout.atmosphere.terrainDepth() : Infinity);
+      if (preview) this.previewMode.begin(this.kit.scene, this.group, this.blockout.water, this.previewExclusions());
       this.renderer = renderer;
       this.camera = camera;
       // Frame the model only once the visitor's camera is in place. A deferred VR grant

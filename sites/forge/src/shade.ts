@@ -2,19 +2,19 @@ import { Contacts } from "./contact.js";
 import * as T from "three";
 
 // R and G encode floor and ceiling in recipe metres. B is roof coverage and
-// A is soft canopy density. One 256 KiB map per scene, shared by both eyes.
-const N = 256;
-const cell = (v: number) => Math.max(0, Math.min(N - 1, Math.floor((v + 32) * 4)));
+// A is soft canopy density. Cap spacing at 1.25 m on larger maps, up
+// to one 1 MiB texture shared by both eyes. Keep legacy masks unchanged.
 const encode = (h: number) => Math.max(0, Math.min(255, Math.round(((h + 8) * 255) / 32)));
 export class Shade {
   readonly contacts = new Contacts();
-  private data = new Uint8Array(N * N * 4);
-  private texture = new T.DataTexture(this.data, N, N);
+  private side=256;
+  private data = new Uint8Array(this.side * this.side * 4);
+  private field = {value:new T.DataTexture(this.data, this.side, this.side)};
   private amount = new T.Vector2(0.92, 0.68);
   private any = { value: false };
   constructor() {
-    this.texture.magFilter = this.texture.minFilter = T.LinearFilter;
-    this.texture.needsUpdate = true;
+    this.field.value.magFilter = this.field.value.minFilter = T.LinearFilter;
+    this.field.value.needsUpdate = true;
   }
   set(s?: { indoor: number; trees: number; contact?: number }) {
     this.contacts.set((s?.contact ?? 85) / 100);
@@ -23,13 +23,21 @@ export class Shade {
   private width={value:64};
   clear(width=64) {
     this.width.value=width;
-    this.data.fill(0);
+    const side=width>320?512:256;
+    if(side!==this.side){
+      this.side=side;
+      this.data=new Uint8Array(side*side*4);
+      this.field.value.dispose();
+      this.field.value=new T.DataTexture(this.data,side,side);
+      this.field.value.magFilter=this.field.value.minFilter=T.LinearFilter;
+      this.field.value.needsUpdate=true;
+    }else this.data.fill(0);
     this.any.value = false;
   }
   canopy(x: number, z: number, r: number) {
     if (!Number.isFinite(r) || r < 0.4) return;
     r = Math.min(8, r);
-    const size=this.width.value/N,cell=(v:number)=>Math.max(0,Math.min(N-1,Math.floor(v/size+N/2)));
+    const N=this.side,size=this.width.value/N,cell=(v:number)=>Math.max(0,Math.min(N-1,Math.floor(v/size+N/2)));
     for (let j = cell(z - r); j <= cell(z + r); j++)
       for (let i = cell(x - r); i <= cell(x + r); i++) {
         const d = (((i+.5-N/2)*size - x) ** 2 + ((j+.5-N/2)*size - z) ** 2) / (r * r);
@@ -40,7 +48,7 @@ export class Shade {
     this.any.value = true;
   }
   cover(bounds: T.Box3, inverse: T.Matrix4, b: { x: number; z: number; w: number; d: number; y: number; h: number }) {
-    const size=this.width.value/N,cell=(v:number)=>Math.max(0,Math.min(N-1,Math.floor(v/size+N/2)));
+    const N=this.side,size=this.width.value/N,cell=(v:number)=>Math.max(0,Math.min(N-1,Math.floor(v/size+N/2)));
     const p = new T.Vector3(),
       low = encode(b.y / 1000),
       high = encode((b.y + b.h) / 1000);
@@ -56,12 +64,12 @@ export class Shade {
     this.any.value = true;
   }
   finish() {
-    if (this.any.value) this.texture.needsUpdate = true;
+    if (this.any.value) this.field.value.needsUpdate = true;
   }
   bind(shader: T.WebGLProgramParametersWithUniforms, fixture?: T.Matrix4) {
     if (fixture) shader.uniforms.fixtureMatrix = { value: fixture };
     shader.uniforms.roomWidth=this.width;
-    shader.uniforms.roomField = { value: this.texture };
+    shader.uniforms.roomField = this.field;
     shader.uniforms.roomShade = { value: this.amount };
     shader.uniforms.roomOn = this.any;
     shader.uniforms.contactMap = { value: this.contacts.map };

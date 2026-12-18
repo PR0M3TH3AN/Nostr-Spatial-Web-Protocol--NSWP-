@@ -8,7 +8,18 @@ Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [F
 
 ## Large worlds on Quest 3S
 
-**17 December 2026.** The 320 m editor option and editable Bellwater Pass use local worker streaming with one verified recipe. The player or brush controls detail. New terrain patches replace old patches as a complete batch. The 64 m default remains until measured on Quest 3S. Keep vegetation paging, memory pressure and sustained headset timing open on the [storage checklist](../../sites/forge/storage.md#roadmap-for-tiled-worlds).
+### Spatial streaming milestone · 18 December 2026
+
+1. **Local measurements ✓** Record frame intervals, draws, triangles, region reads, swap duration and tracked terrain pressure. The 640 m test uses the local BitPulse adapter. Only the original 320 m Bellwater test has a collector contract.
+2. **Vegetation ✓** Page forest, ground cover, plant and rock recipes with terrain. Prepare masks, root samples and water beds in a worker for supported scenes. Keep precise root checks for the editor.
+3. **Structures and effects · partial** Stream independent blocks, their collision, static Studio placements, lights and eligible decorative loops. Keep linked buildings, event-driven effects, physics and tracked models resident. Future work needs stable IDs and resumable simulation state.
+4. **Editing · partial** Load the swept neighbourhood before committing a sculpt. Journal account-local changes against the source root, including undo and redo. Reuse verified public blobs during republication. Full tools and a new signed release still require reconstructing the complete source.
+5. **Index and horizon · partial** Group by spatial cell, query an in-memory bounds hierarchy and preserve large profiles at distance. The signed file list remains flat. Next, pin one root in Nostr and store bounded, hash-linked subtree manifests on Blossom. Update only touched leaves and their ancestors. Add coarse visual and collision summaries per subtree before increasing range.
+6. **Dimensions · partial** Offer 640 × 640 m at 25 cm near spacing with sparse masks. The default remains 64 m. The vertical range remains −8 m to +24 m. Moving beyond the current grid needs tile-local coordinates, a versioned migration of height, water and mask encodings, and physical headset measurements.
+
+**Current ceilings.** Up to 32 regional files per signed index and 1 MiB aggregate decoded data. A complete authoring recipe still has safety limits including 8,192 strokes, 600 million estimated sculpt samples, 3,072 trees, 16,384 ground-cover patches, 256 blocks, four local lights, 64 Studio placements across eight versions and 24 effect sites. Density limits must become regional before raising global caps. See [storage and compatibility](../../sites/forge/storage.md#streaming-public-terrain).
+
+**Repeatable checks.** Build Forge, then run `npm run trial -- trials/forge.mjs --stress640 --soak --vulkan` for the eastern route and `npm run trial -- trials/forge-release.mjs --regions` for an intercepted Blossom release. Use `--views` separately for desktop preview modes. The December desktop simulated XR run lasted 30.2 s, with median 60 FPS, p95 interval 20 ms, peak 185 ms, 6 of 25 regional files resident at peak, nine reads, zero failed reads and about 31.1 MiB of tracked buffers. The browser used bundled files. This excludes WAN latency, total heap and GPU memory. It does not qualify a Quest 3S. Next priority is to time-slice page installation and GPU uploads, then repeat on hardware with a 13.9 ms frame budget.
 
 ### Large scene performance checklist
 
@@ -19,7 +30,7 @@ Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [F
 - [x] Add a one-run opt-in to Bellwater in VR with private BitPulse receipt lookup, cancellation and a sealed browser test. See the [Forge instructions](../../sites/forge/README.md).
 - [ ] Qualify Bellwater on a physical Quest 3S at 72 Hz using private reports from multiple areas after warmup.
 - [ ] On Quest 3S, repeat the village, falls, forest and fast-travel route. Record sustained frame timing at 72 Hz, draw calls, triangles, memory pressure and any visible detail changes. Simulated stereo validates behavior only.
-- [ ] Page collision and remaining dense working data including road masks. Check sustained editing with dense caves before increasing the default world size.
+- [ ] Page remaining persistent simulation dependencies. Check sustained editing with dense caves before increasing the default world size.
 
 **Public terrain streaming.** [Version 2](../../sites/forge/storage.md#streaming-public-terrain) loads spatial files for play and verifies the full revision before editing. Test with `npm run trial -- trials/forge-release.mjs --tiles` using a disposable signer and intercepted file requests. Measure peak memory, plant reattachment, large edits spanning many cells and frame times on Quest before increasing file budgets.
 

@@ -34,7 +34,8 @@ import { company } from "./company.js";
 
 const level = doorAt(location.pathname);
 // Bundled, read-only rendering trial. Never take expanded bounds from guest data.
-const stress=location.pathname==="/" && new URLSearchParams(location.search).get("example")==="stress";
+const stress640=location.pathname==="/" && new URLSearchParams(location.search).get("example")==="stress640";
+const stress=stress640 || location.pathname==="/" && new URLSearchParams(location.search).get("example")==="stress";
 const highlands = stress || location.pathname==="/" && new URLSearchParams(location.search).get("example")==="highlands";
 // The multiplayer fixture runs as play only. No arbitrary recipe or edit URL enables presence.
 const pump = location.pathname === "/" && new URLSearchParams(location.search).get("example") === "pump-dusk";
@@ -50,12 +51,12 @@ void startWorld({
   site: pump ? "forge-pump-dusk" : highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
   quiet: !level,
   roomPresence: !!level || pump,
-  title: pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
+  title: stress640 ? "Bellwater 640 m · BitPulse local" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
   items: level?.items ?? "allowed",
   localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
-  purpose: pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
+  purpose: stress640 ? "Local BitPulse test · Follow the road east to the watchtower. View shows local results." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
     level?.summary ??
     "Choose Add ground, Dig or Erode. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
   palette: { ground: 0x222222, accent: 0xdadada, text: "#f5f5f5" },
@@ -67,7 +68,7 @@ void startWorld({
   mainDoor: !!level,
   doors: [],
   middle: [0, 0],
-  reach: 227, // Forge.canStand enforces the active recipe bounds after world switches.
+  reach: 454, // Forge.canStand enforces the active recipe bounds after world switches.
   welcome: [WELCOME_AT[0], 2.4, WELCOME_AT[1]],
   // Leave the visitor's mix alone. Only an explicit preview or authored cue starts the playlist.
   manualMusic: true,
@@ -204,7 +205,10 @@ void startWorld({
     let monitoring=false;
     const source = level ?? editing;
     const load:Promise<import("./opening.js").Opening & {stream?:import("./blossom-tiles.js").BlossomTiles}> = highlands
-      ? stress ? import("./stress.js").then(m=>({recipe:m.stressWorld(),from:"recipe" as const,refused:undefined}))
+      ? stress640 ? import("./blossom-tiles.js").then(async({BlossomTiles})=>{
+        const {recipe,stream}=await BlossomTiles.example();
+        return {recipe,stream,from:"recipe" as const,refused:undefined};
+      }) : stress ? import("./stress.js").then(m=>({recipe:m.stressWorld(),from:"recipe" as const,refused:undefined}))
       : import("./highlands.js").then(m=>({recipe:m.highlands(),from:"recipe" as const,refused:undefined}))
       : pump ? opening(new URL("/?recipe=/pump-dusk.json", location.origin)).then(o => {
         if(o.refused) throw Error(o.refused);
@@ -253,9 +257,9 @@ void startWorld({
               root:forge.root!,summary:"West to the cascades. Follow the lanterns east to the village and the trail southeast to the cave."});
             const monitor=kit.monitor;
             if(monitor){
-              pulse=new (await import("./stress-pulse.js")).StressPulse(performance.now());
+              pulse=new (await import("./stress-pulse.js")).StressPulse(performance.now(),stress640?640:320);
               const {installSharing}=await import("./stress-controls.js");
-              sharing=installSharing(kit, monitor, pulse);
+              sharing=installSharing(kit, monitor, pulse,()=>forge!.adaptiveReading());
               kit.controls.add({id:"forge-pulse",section:"view",icon:"vr",label:()=>pulse!.label(),
                 act:()=>{kit.controls.say(pulse!.label()+" · Local monitor");}});
               kit.controls.add({id:"forge-pulse-reset",section:"view",icon:"rewind",label:"Restart BitPulse sample",

@@ -1,3 +1,4 @@
+import { partition, readScene, compose, footprint, type Row } from "./spatial-pages.js";
 import { hintProblem, isHex64 } from "@nswp/core";
 import { checked, fileOf, MAX_BYTES, metadata, transform, verify, type Document, type Revision } from "./library.js";
 import { cellOf, packEdits } from "./page-study.js";
@@ -7,12 +8,13 @@ import { sha256Hex, canonical } from "./voxel/canonical.js";
 
 export const RELEASE = "forge-release/1";
 export const MANIFEST_BYTES = 4096;
+export const SPATIAL = "forge-release/3";
 export const TILED = "forge-release/2";
 export type Bounds = [number,number,number,number];
 export type Region = {cell:string; part:number; bounds:Bounds; count:number};
-type Part = { slot: "terrain" | "studio" | "base" | "tile"; region?:Region; hash: string; bytes: number; decoded: number };
+type Part = { slot: "terrain" | "studio" | "scene" | "base" | "tile"; region?:Region; hash: string; bytes: number; decoded: number };
 export type Pin = Part & { url: string };
-export type Release = { format: typeof RELEASE | typeof TILED; info: Revision; parts: Pin[] };
+export type Release = { format: typeof RELEASE | typeof TILED | typeof SPATIAL; info: Revision; parts: Pin[] };
 export type Pending = Part & { body: Uint8Array };
 const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
 export const decode = (bytes: Uint8Array) => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
@@ -20,7 +22,8 @@ export const decode = (bytes: Uint8Array) => JSON.parse(new TextDecoder("utf-8",
 // Flat signed index. No recursive manifests or parser selection via URL.
 export function readRelease(input: unknown): Release {
   const r = input as Release;
-  const tiled = r?.format === TILED;
+  const spatial=r?.format===SPATIAL;
+  const tiled = spatial || r?.format === TILED;
   if (
     (!tiled && r?.format !== RELEASE) ||
     encode(r).length > (tiled ? 32768 : MANIFEST_BYTES) ||
@@ -37,7 +40,7 @@ export function readRelease(input: unknown): Release {
   const seen=new Set<string>(), next=new Map<string,number>();
   const parts = r.parts.map((p, i) => {
     if (
-      p?.slot !== (tiled ? (i ? "tile":"base") : (i ? "studio" : "terrain")) ||
+      p?.slot !== (tiled ? (i ? "tile":spatial?"scene":"base") : (i ? "studio" : "terrain")) ||
       seen.has(p.hash) ||
       !isHex64(p.hash) ||
       !Number.isSafeInteger(p.bytes) ||
@@ -57,9 +60,9 @@ export function readRelease(input: unknown): Release {
       const g=p.region;
       if(!g || typeof g.cell!=="string" || !/^[0-4],[0-4]$/.test(g.cell) ||
         g.part!==(next.get(g.cell)??0) || p.decoded>256*1024 ||
-        !Number.isSafeInteger(g.count) || g.count<1 || (count+=g.count)>info.count ||
+        !Number.isSafeInteger(g.count) || g.count<(spatial?0:1) || (count+=g.count)>info.count ||
         !Array.isArray(g.bounds) || g.bounds.length!==4 ||
-        !g.bounds.every(v=>Number.isSafeInteger(v)&&Math.abs(v)<=1161000) ||
+        !g.bounds.every(v=>Number.isSafeInteger(v)&&Math.abs(v)<=(spatial?1400000:1161000)) ||
         g.bounds[0]>g.bounds[2] || g.bounds[1]>g.bounds[3])throw Error("Invalid terrain tile.");
       next.set(g.cell,g.part+1);
       return {slot,hash,bytes,decoded:size,url,region:{cell:g.cell,part:g.part,bounds:g.bounds,count:g.count}};
@@ -67,7 +70,7 @@ export function readRelease(input: unknown): Release {
     if(p.region!==undefined)throw Error("Unexpected tile bounds.");
     return { slot, hash, bytes, decoded: size, url };
   });
-  if(tiled && count!==info.count)throw Error("Incomplete tile index.");
+  if(tiled && !spatial && count!==info.count)throw Error("Incomplete tile index.");
   return { format:r.format, info, parts };
 }
 
@@ -77,6 +80,25 @@ const width=64000, offset=160000;
 export async function split(doc: Document, tiled=false): Promise<Pending[]> {
   const { recipe } = await verify(doc.info, doc.recipe);
   fileOf({ info: doc.info, recipe });
+  if(tiled && recipe.boundsMm[3]>=offset && (recipe.boundsMm[3]>offset || recipe.studio?.plants?.length ||
+    recipe.studio?.blocks.length || recipe.studio?.effects?.length || recipe.studio?.models?.length || recipe.studio?.lights.length ||
+    recipe.studio?.marks?.some(m=>m.kind==="forest"||m.falls?.rocks))){
+    const {scene,pages}=partition(recipe);
+    if(pages.length){
+      const pending:Pending[]=[];
+      let total=0;
+      const add=async(slot:"scene"|"tile",value:unknown,region?:Region)=>{
+        const raw=encode(value);
+        total+=raw.length;
+        if(total>MAX_BYTES||pending.length>=33)throw Error("Spatial file budget exceeded. Use a smaller release.");
+        const body=await transform(raw,true);
+        pending.push({slot,hash:await sha256Hex(body),bytes:body.length,decoded:raw.length,body,...(region?{region}:{})});
+      };
+      await add("scene",scene);
+      for(const {rows,cell,part} of pages)await add("tile",rows,{cell,part,bounds:footprint(rows),count:rows.filter(([k])=>k==="edits").length});
+      return pending;
+    }
+  }
   if(tiled && recipe.boundsMm[3]===offset && recipe.edits.length) {
     const grid=await packEdits(recipe.edits,width,offset);
     const pending:Pending[]=[];
@@ -132,6 +154,12 @@ export function tileBase(info:Revision,value:unknown) {
   return base;
 }
 
+export async function unpackSpatial(parts:Pin[],bodies:Uint8Array[]){
+  const out:Row[][]=[];
+  for(const [i,p] of parts.entries())out.push(await unpackPart(p,bodies[i]));
+  return out;
+}
+
 export async function decodeTiles(seed:number,parts:Pin[],bodies:Uint8Array[]){
   const base=newRecipe(seed,320);
   const pages:Stroke[][]=[];
@@ -146,6 +174,13 @@ export async function assemble(release: Release, bodies: Uint8Array[]): Promise<
   const values:unknown[] = [];
   for (const [i, p] of parts.entries()) {
     values.push(await unpackPart(p,bodies[i]));
+  }
+  if(parts[0].slot==="scene"){
+    const scene=readScene(values[0],info.seed);
+    const recipe=compose(scene,new Map(parts.slice(1).map((p,i)=>[p,values[i+1] as Row[]])),true);
+    const doc=await verify(info,recipe);
+    fileOf(doc);
+    return doc;
   }
   if(parts[0].slot==="base"){
     const base=tileBase(info,values[0]);

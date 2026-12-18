@@ -43,7 +43,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     busy = false,
     status = "",
     flat = true,
-    side:64|320 = 64,
+    side:64|320|640 = 64,
     page = 0;
   let rows: Entry[] = [],
     selected: Entry | undefined,
@@ -204,6 +204,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     active = rows.find((r) => key(r) === key(doc.info))!;
   }
   function save(name?: string) {
+    if(f.stream)return fullCopy(name);
     return run("Saving on this device…", async () => {
       check(who);
       const doc = snapshot(name ?? (f.team?.active && !f.team.hosting ? "Co-op copy" : undefined));
@@ -264,7 +265,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if(stream){
         f.arrivePublished();
         if(!kit.editingBlocked?.())kit.closeEditor?.();
-        say("Streaming "+info!.name+" · Edit loads a verified local copy.");
+        say("Streaming "+info!.name+(stream.spatial?" · Edit to sculpt locally. Save for all tools.":" · Edit loads a verified local copy."));
         return;
       }
       // Take the complete snapshot before starting the asynchronous view transition.
@@ -285,13 +286,40 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       say(copy ? "Opened a new local copy. Save to sync it." : "Opened " + (active?.name ?? "new landscape"));
     });
   }
+  async function fullCopy(name?:string){
+    const stream=f.stream;
+    if(!stream||busy||f.hydrating||!f.ready)return;
+    f.hydrating=true;
+    const owner=who, prefix=f.prefix;
+    try{
+      await load(async()=>{
+        const recipe=await stream.editable();
+        const info={...stream.index.info,...(name?{name:title(name)}:{})};
+        return {info,recipe};
+      },true);
+      if(f.stream||owner!==who||!active||active.root!==f.root)return;
+      if(!stream.bundled)for(const p of stream.index.parts)verified.set(p.hash,p);
+      if(stream.editing){
+        const key=stream.draftKey(prefix);
+        await device.write(key,[[key+"last","[]"]]).catch(()=>say("Copy saved. The regional draft is still available."));
+      }
+    }finally{f.hydrating=false;}
+  }
   f.editStream=()=>{
     const stream=f.stream;
-    if(!stream||busy||f.hydrating)return;
+    if(!stream||busy||f.hydrating||!f.ready)return;
+    if(!stream.spatial||stream.editing)return void fullCopy();
+    const owner=who,key=stream.draftKey(f.prefix);
     f.hydrating=true;
-    say("Checking all tiles before editing…");
-    void load(async()=>({info:stream.index.info,recipe:await stream.editable()}),true)
-      .finally(()=>{f.hydrating=false;});
+    stream.cancel();
+    void run("Checking regional draft…",async()=>{
+      await device.prepare(key);
+      const strokes=JSON.parse(device.getItem(key+"last")??"[]");
+      check(owner);
+      if(stream!==f.stream||!f.ready)throw Error("Landscape changed. Try again.");
+      await f.startRegionalEdit(strokes);
+      say("Regional sculpt · Undo and redo locally. Worlds → Save full copy unlocks every tool.");
+    }).finally(()=>{f.hydrating=false;});
   };
   async function retrieve(row: Entry) {
     const cached = await library()
@@ -478,7 +506,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     icon: "save",
     tone: "primary",
     hidden: main,
-    label: () =>
+    label: () => f.stream?"Save full copy · Verify all regions":
       f.team?.active && !f.team.hosting
         ? "Save a co-op copy"
         : (who ? "Save to account" : "Save locally") +
@@ -657,6 +685,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }),
   });
   add({
+    id:"fg-region640",icon:"play",label:"Bellwater · Stream & sculpt 640 m",hidden:main,
+    act:()=>load(()=>BlossomTiles.example()),
+  });
+  add({
+    id:"fg-bellwater640",icon:"look",label:"Bellwater · Edit 640 m",hidden:main,
+    act:()=>load(async()=>({recipe:(await import("./stress640.js")).stressWorld640()})),
+  });
+  add({
     id:"fg-bellwater",icon:"look",label:"Bellwater Pass · Edit 320 m",hidden:main,
     act:()=>load(async()=>{
       const {highlands,highlandGroves}=await import("./highlands.js");
@@ -693,8 +729,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   });
   add({
     id: "fg-world-size", icon:"look", hidden:main,
-    label:()=>side===320?"New world size · 320 m (experimental)":"New world size · 64 m",
-    act(){ side=side===64?320:64; c.add(); },
+    label:()=>side===640?"New world size · 640 m (experimental)":side===320?"New world size · 320 m (experimental)":"New world size · 64 m",
+    act(){ side=side===64?320:side===320?640:64; c.add(); },
   });
   add({
     id: "fg-new",
@@ -793,15 +829,26 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         say(post + " · " + account + " · File " + size.file + " bytes");
       }),
   });
+  // Metadata is always regenerated. Reuse authorized content hashes from this
+  // visit only. The final share still reopens and verifies every dependency.
+  function reusePages(){
+    if(parts[0]?.slot!=="scene")return;
+    while(pins.length<parts.length){
+      const {body,...part}=parts[pins.length],prior=verified.get(part.hash);
+      if(!prior||prior.bytes!==part.bytes||prior.decoded!==part.decoded)break;
+      pins.push({...part,url:prior.url});
+    }
+  }
   async function review(doc: Document, policy?: Policy, forceFiles = false) {
     const owner = who;
     const size = await storageSize(doc, policy);
-    const prepared = forceFiles || !size.message ? await prepareParts(doc,true) : [];
+    const prepared = forceFiles || !size.message || doc.recipe.boundsMm[3]===320000 ? await prepareParts(doc,true) : [];
     check(owner);
     if (!signed() || !f.ready || doc.info.root !== f.root) throw Error("Landscape or account changed.");
     parts = prepared;
     pins = [];
-    publishSize = parts[0]?.slot==="base"
+    reusePages();
+    publishSize = parts[0]?.slot==="scene" ? "Public Blossom · Scene + "+(parts.length-1)+" regions. Approve new files. Uploads stay public if cancelled." : parts[0]?.slot==="base"
       ? "Public Blossom · Base + "+(parts.length-1)+" terrain tiles. Approve each file. Files stay public even if you cancel."
       : parts.length
       ? "Public Blossom files · " + parts.reduce((n, p) => n + p.bytes, 0) + " bytes. Uploaded files stay public even if you cancel the post."
@@ -829,7 +876,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({
     id: "fg-use-files",
     icon: "bag",
-    label: () => confirm?.recipe.boundsMm[3]===160000 && confirm.recipe.edits.length ? "Use streaming Blossom tiles…" : "Use public Blossom files…",
+    label: () => confirm && confirm.recipe.boundsMm[3]>=160000 ? "Use streaming Blossom tiles…" : "Use public Blossom files…",
     hidden: () => !confirm || !!parts.length,
     act: () => run("Packaging game…", () => review(confirm!, listing, true)),
   });
@@ -919,6 +966,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (verified.size >= 68) verified.delete(verified.keys().next().value!);
       verified.set(pin.hash, pin);
       pins.push(pin);
+      reusePages();
       say(pins.length === parts.length ? "Files verified. Review before posting." : "Verified. Continue with the next file.");
     }),
   });

@@ -60,6 +60,8 @@ it("retains high kit emission rates, large-world placement limits and all 24 fir
   expect(sites(Array(24).fill(paint))![23].path).toEqual(paint.path);
   expect(() => sites([paint], 32000)).toThrow();
   expect(() => sites([{...paint, x:160001}])).toThrow();
+  expect(() => sites([{...paint, x:320000}],320000)).not.toThrow();
+  expect(() => sites([{...paint, x:320001}],320000)).toThrow();
   const b = new Blockout(new T.Scene(), new T.Group(), groundMaterial());
   b.halfExtent = 160000;
   b.soil = () => 4000;

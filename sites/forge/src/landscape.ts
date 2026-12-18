@@ -27,16 +27,19 @@ import {Roads} from "./roads.js";
 // a neighbour and six cells of foam). Only core samples can emit faces.
 const span=128, border=12;
 export class ChannelPage extends WaterPlan {
-  constructor(readonly x:number,readonly z:number,readonly width:number,readonly halo:number,half:number){
-    super(width+2*halo,(x-halo)*CELL-half,(z-halo)*CELL-half);
+  constructor(readonly x:number,readonly z:number,readonly width:number,readonly halo:number,half:number,
+    readonly sea?:number,copy?:ChannelPage){
+    super(width+2*halo,(x-halo)*CELL-half,(z-halo)*CELL-half,!!copy);
+    if(copy){
+      this.levels=copy.levels;this.flow=copy.flow;this.grade=copy.grade;this.bank=copy.bank;
+    }else if(sea!==undefined)this.levels.fill(sea);
   }
   at(x:number,z:number){return (x-this.x+this.halo)+(z-this.z+this.halo)*this.side;}
 }
 class CoverPage extends WaterPlan {
-  constructor(readonly x:number,readonly z:number,width:number,half:number){
+  constructor(readonly x:number,readonly z:number,width:number,half:number,public rgba:Uint8Array=new Uint8Array(width**2*4)){
     super(width,x*CELL-half,z*CELL-half,true);
   }
-  rgba=new Uint8Array(this.side**2*4);
   pigments?:Uint8Array;
   depths?:Uint16Array;
   density?:Uint8Array;
@@ -111,16 +114,38 @@ export class Landscape {
     this.width=side===N?N:span;
     this.row=side/this.width;
   }
+  // Transfer the packed result and resolved water samples once. Painting
+  // recompiles the brush masks from the recipe, so discard scatter scratch.
+  private compiledPages=0;
+  transferCover(){
+    this.compiledPages=this.cover.size;
+    this.cover.clear();
+    this.candidates.clear();
+    const buffers=new Set<Transferable>([this.atlas.buffer]);
+    if(this.roads.data)buffers.add(this.roads.data.buffer as ArrayBuffer);
+    for(const page of this.channels.values())for(const data of Object.values(page)){
+      if(ArrayBuffer.isView(data)&&data.byteLength)buffers.add(data.buffer as ArrayBuffer);
+    }
+    return [...buffers];
+  }
+  static restore(plan:Landscape){
+    Object.setPrototypeOf(plan,Landscape.prototype);
+    Object.setPrototypeOf(plan.roads,Roads.prototype);
+    for(const p of plan.channels.values())Object.setPrototypeOf(p,ChannelPage.prototype);
+    return plan;
+  }
   private cover=new Map<number,CoverPage>();
   readonly channels=new Map<number,ChannelPage>();
   private candidates=new Set<number>();
   private waterKey="";
+  private openSea?:ChannelPage;
+  private seaMask?:Uint8Array;
   private waterPages=new Map<number,string>();
   private key(x:number,z:number){return Math.floor(x/this.width)+this.row*Math.floor(z/this.width);}
-  private page(key:number){
+  private page(key:number,rgba?:Uint8Array){
     let page=this.cover.get(key);
     if(!page){
-      page=new CoverPage(key%this.row*this.width,Math.floor(key/this.row)*this.width,this.width,this.half);
+      page=new CoverPage(key%this.row*this.width,Math.floor(key/this.row)*this.width,this.width,this.half,rgba);
       this.cover.set(key,page);
     }
     return page;
@@ -187,11 +212,20 @@ export class Landscape {
     for(const key of this.waterPages.keys())if(!pages.has(key)){
       this.channels.delete(key);this.waterPages.delete(key);
     }
+    if(this.openSea?.sea!==s.sea){
+      this.openSea=undefined;
+      this.seaMask=undefined;
+    }
     for(const [key,local] of pages){
       const signature=JSON.stringify([s.sea,local]);
       if(this.waterPages.get(key)===signature)continue;
-      const p=new ChannelPage(key%this.row*this.width,Math.floor(key/this.row)*this.width,this.width,halo,this.half);
-      p.waterField({...s,marks:local},true);
+      // No local channel or drain reaches even the halo. Share read-only
+      // ocean samples across these pages, allocating on the first edit.
+      const sea=this.row===20&&!local.length?s.sea:undefined;
+      const p=new ChannelPage(key%this.row*this.width,Math.floor(key/this.row)*this.width,this.width,halo,this.half,
+        sea,sea===undefined?undefined:this.openSea);
+      if(sea===undefined)p.waterField({...s,marks:local},true);
+      else this.openSea??=p;
       p.releaseScratch();
       if(p.levels.some(v=>v!==DRY))this.channels.set(key,p);
       else this.channels.delete(key);
@@ -200,6 +234,7 @@ export class Landscape {
     this.waterKey=signature;
   }
   compile(s:Studio,manual:Plant[],allow:(p:Plant)=>boolean,ground?:(x:number,z:number)=>number){
+    this.compiledPages=0;
     this.waterField(s);
     this.cover.clear();this.candidates.clear();
     this.roads.update(s.marks);
@@ -208,6 +243,15 @@ export class Landscape {
       this.visit(m,m.radius,key=>this.page(key).stamp(m,this.candidates,this.columns));
     }
     for(const [key,p] of this.channels){
+      if(p.sea!==undefined&&!this.cover.has(key)){
+        if(!this.seaMask){
+          const code=Math.max(2,Math.min(255,Math.round((p.sea+8000)/125)));
+          this.seaMask=new Uint8Array(this.width**2*4);
+          for(let i=3;i<this.seaMask.length;i+=4)this.seaMask[i]=code;
+        }
+        this.page(key,this.seaMask);
+        continue;
+      }
       let rgba:Uint8Array|undefined;
       const h=p.levels;
       for(let z=0;z<this.width;z++)for(let x=0;x<this.width;x++){
@@ -224,7 +268,7 @@ export class Landscape {
   }
   atlas:Uint8Array=new Uint8Array(0);
   atlasWidth=N;
-  get pages(){return {water:this.channels.size,cover:this.cover.size,maskBytes:this.atlas.byteLength};}
+  get pages(){return {water:this.channels.size,cover:this.compiledPages||this.cover.size,maskBytes:this.atlas.byteLength+(this.roads.data?.byteLength??0)};}
   // Dense readback for inspection only. Shaders address the packed texture.
   private surface(key:"rgba"|"pigments"){
     const image=new Uint8Array(this.side*this.side*4);
@@ -248,16 +292,27 @@ export class Landscape {
       if(p?.pigments)this.atlas.set(p.pigments,size);
       return;
     }
-    // The first row is a 10x10 address table. RG locates cover, BA
-    // locates optional pigment. Tile zero supplies an empty default.
-    const stride=span+2;
+    // Legacy 320 m textures pack the 10×10 addresses in a single row.
+    // 640 m textures use a 20×20 table, even for a single active tile.
+    // RG locates cover, BA pigment. Tile zero supplies an empty default.
+    const stride=span+2, header=this.row===20?20:1;
     const tiles:{key:number;paint:boolean}[]=[];
+    const shared:number[]=[];
+    // Share the GPU slot only when all bilinear neighbours also agree.
+    const uniform=(key:number)=>{
+      const x=key%this.row,z=Math.floor(key/this.row);
+      for(let j=Math.max(0,z-1);j<=Math.min(this.row-1,z+1);j++)
+        for(let i=Math.max(0,x-1);i<=Math.min(this.row-1,x+1);i++)
+          if(this.cover.get(i+j*this.row)?.rgba!==this.seaMask)return false;
+      return true;
+    };
     for(const paint of [false,true]){
       const active=new Set<number>();
       for(const [key,p] of this.cover){
         const data=paint?p.pigments:p.rgba;
         if(!data?.some(Boolean))continue;
         active.add(key);
+        if(data===this.seaMask)continue;
         // The neighbouring page may be entirely empty except for its
         // bilinear footprint. Allocate that page only on actual contact.
         for(let i=0;i<span;i++){
@@ -271,21 +326,30 @@ export class Landscape {
           }
         }
       }
-      for(const key of active)tiles.push({key,paint});
+      for(const key of active){
+        if(!paint&&this.seaMask&&uniform(key)){
+          if(shared.push(key)>1)continue;
+        }
+        tiles.push({key,paint});
+      }
     }
     const cols=Math.ceil(Math.sqrt(tiles.length+1)),width=cols*stride;
-    const bytes=width*(1+Math.ceil((tiles.length+1)/cols)*stride)*4;
+    const bytes=width*(header+Math.ceil((tiles.length+1)/cols)*stride)*4;
     if(this.atlasWidth!==width||this.atlas.length!==bytes)this.atlas=new Uint8Array(bytes);
     else this.atlas.fill(0);
     this.atlasWidth=width;
     const dst=this.atlas;
     tiles.forEach(({key,paint},n)=>{
-      const u=(n+1)%cols,v=Math.floor((n+1)/cols),a=4*key+(paint?2:0);
+      const u=(n+1)%cols,v=Math.floor((n+1)/cols),a=4*(header===1?key:key%this.row+Math.floor(key/this.row)*width)+(paint?2:0);
       dst[a]=u;dst[a+1]=v;
+      if(!paint&&key===shared[0])for(const k of shared){
+        const slot=4*(k%this.row+Math.floor(k/this.row)*width);
+        dst[slot]=u;dst[slot+1]=v;
+      }
       const left=key%this.row*span,top=Math.floor(key/this.row)*span;
       for(let j=-1;j<=span;j++){
         const z=Math.max(0,Math.min(this.side-1,top+j));
-        const start=4*((v*stride+2+j)*width+u*stride+1);
+        const start=4*((v*stride+header+1+j)*width+u*stride+1);
         for(const x of [-1,0,span]){
           const col=Math.max(0,Math.min(this.side-1,left+x));
           const p=this.cover.get(this.key(col,z));
@@ -301,6 +365,7 @@ export class Landscape {
   // Reuse the compiled forest density, paths, paint and water when only
   // the ground changed. Clear just the previous litter footprint.
   resettle(s: Studio, manual: Plant[], previous: Plant[], allow: (p: Plant) => boolean, ground: (x:number,z:number)=>number) {
+    if(this.compiledPages)return this.compile(s,manual,allow,ground);
     for(const p of previous)if(!small(p))this.litter(p,true);
     const result=this.scatter(s,manual,allow,ground);this.pack();return result;
   }
@@ -311,7 +376,7 @@ export class Landscape {
     // Spacing and shade only use distances up to 2.35 m times the
     // standing tree scale. Index by 4 m squares, including large crowns.
     const crowns=new Map<number,Plant[]>();
-    const bin=(x:number,z:number)=>Math.floor(x/4000)+128*Math.floor(z/4000);
+    const bin=(x:number,z:number)=>Math.floor(x/4000)+256*Math.floor(z/4000);
     const add = (p: Plant) => {
       if (this.roads.has(p.x,p.z)||!allow(p)) return;
       plants.push(p);
@@ -320,13 +385,13 @@ export class Landscape {
         const reach=23.5*(p.scale??100);
         for(let j=Math.floor((p.z-reach)/4000);j<=Math.floor((p.z+reach)/4000);j++)
           for(let i=Math.floor((p.x-reach)/4000);i<=Math.floor((p.x+reach)/4000);i++){
-            const key=i+j*128, bucket=crowns.get(key);
+            const key=i+j*256, bucket=crowns.get(key);
             if(bucket)bucket.push(p);
             else crowns.set(key,[p]);
           }
       }
     };
-    const pinned=new Set(manual.filter(p=>p.form).map(p=>p.x*524288+p.z));
+    const pinned=new Set(manual.filter(p=>p.form).map(p=>p.x*1048576+p.z));
     for (const p of manual) add(p);
     // Distribute the limited near-tree templates across a broad painted
     // area instead of consuming the entire budget in its first rows.
@@ -353,7 +418,7 @@ export class Landscape {
           const page=this.cover.get(this.key(cx,cz));
           if(!page?.depths)continue;
           const at=page.at(cx,cz),depth=page.depths[at]/1000;
-          if (!depth||pinned.has(x*524288+z)) continue;
+          if (!depth||pinned.has(x*1048576+z)) continue;
           // Thin generated trees before understory. Keep manual specimens
           // independent of the scatter density and all surviving scales stable.
           let cover=page.density![at]/255;
@@ -419,6 +484,7 @@ export class Landscape {
       for (let j = Math.max(0, Math.floor(z - r)); j <= Math.min(this.side - 1, z + r); j++)
         for (let i = Math.max(0, Math.floor(x - r)); i <= Math.min(this.side - 1, x + r); i++) {
           const pge=this.page(this.key(i,j)), q=pge.at(i,j)*4+2;
+          if(pge.rgba===this.seaMask)pge.rgba=pge.rgba.slice();
           pge.rgba[q] = clear ? 0 : Math.max(
             pge.rgba[q],
             Math.round((p.kind === "oak" ? 178 : 255) * clamp(1 - ((i - x) ** 2 + (j - z) ** 2) / (r * r))),

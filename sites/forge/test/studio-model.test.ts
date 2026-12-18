@@ -1,3 +1,4 @@
+import { lift } from "../src/timeline.js";
 import { assetId, putModel, readAssets } from "../src/studio-assets.js";
 import { PlacedModels } from "../src/studio-instances.js";
 import { sha256Hex, canonical } from "../src/voxel/canonical.js";
@@ -155,4 +156,23 @@ it("fits the upper arc in published coordinates independent of the workbench pos
   for (const p of model.parts) { p.x += 100; p.z -= 100; p.y += 35; }
   expect(grip()).toEqual(before);
   parts.dispose();
+});
+
+it("keeps live tracks while independent Studio batches arrive and leave", () => {
+  const model = lantern(), pose = { x: 0, y: 0, z: 0, yaw: 0, scale: 100 };
+  const moving = putModel(undefined, model, { ...pose, track: lift });
+  const other = lantern();
+  other.parts[0].x = 35;
+  const both = putModel(moving, other, pose);
+  const group = new T.Group(), placed = new PlacedModels(group);
+  placed.apply(moving, () => 0);
+  const initial = group.children.length, track = placed.tracks[0]!;
+  track.time = 200;
+  placed.apply(both, () => 0, undefined, true);
+  expect(group.children.length).toBeGreaterThan(initial);
+  placed.apply(moving, () => 0, undefined, true);
+  expect(group.children).toHaveLength(initial);
+  expect(placed.tracks).toHaveLength(1);
+  expect(placed.tracks[0]).toBe(track);
+  expect(track.time).toBe(200);
 });

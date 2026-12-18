@@ -30,9 +30,10 @@ export function fair(points: Mark["points"]) {
 }
 export class Roads {
   constructor(readonly half=32000){}
-  // Cap the wide atlas at 1,280² texels. Keep old lane masks byte-identical.
-  get side(){return this.half===32000?roadSide:1280;}
-  private cell=(v:number)=>Math.max(0,Math.min(this.side-1,Math.floor((v+this.half)*this.side/(2*this.half))));
+  get side(){return this.half===32000?roadSide:this.half/125;}
+  private packedWidth=0;
+  get atlasWidth(){return this.packedWidth||this.side;}
+  private cell(v:number){return Math.max(0,Math.min(this.side-1,Math.floor((v+this.half)*this.side/(2*this.half))));}
   version = 0;
   private saved = "";
   data?: Uint8Array;
@@ -43,7 +44,13 @@ export class Roads {
   // scattering can use this continuous weight to thin the verge as well.
   verge(x: number, z: number) {
     if (!this.data || Math.abs(x) > this.half || Math.abs(z) > this.half) return 1;
-    const coverage = this.data[4*(this.cell(x)+this.side*this.cell(z))+1];
+    let u=this.cell(x), v=this.cell(z);
+    if(this.packedWidth){
+      const key=4*(Math.floor(u/128)+this.packedWidth*Math.floor(v/128));
+      u=this.data[key]*130+u%128+1;
+      v=this.data[key+1]*130+v%128+21;
+    }
+    const coverage = this.data[4*(u+this.atlasWidth*v)+1];
     return 1 - ease(coverage / 210);
   }
   update(marks?: Mark[]) {
@@ -56,14 +63,64 @@ export class Roads {
       this.data = undefined;
       return true;
     }
-    const roadSide=this.side, step=this.half*2/roadSide, cell=this.cell;
-    const size = roadSide ** 2;
-    const pixels = (this.data ??= new Uint8Array(size * 4));
-    pixels.fill(0);
+    if(this.half===320000)this.pack(strokes);
+    else{
+      const pixels=this.data??=new Uint8Array(this.side**2*4);
+      pixels.fill(0);
+      this.raster(strokes,pixels,this.side,0,0);
+    }
+    return true;
+  }
+  // 32 m road pages match the terrain masks. A one-texel halo shares
+  // line coverage across edges. Rasterize the whole stroke into each
+  // touched page, clipping only the loops to preserve join and dash phase.
+  private pack(strokes:Mark[]){
+    const pages=new Map<number,Mark[]>();
+    const page=(v:number)=>Math.floor(this.cell(v)/128);
+    for(const m of strokes){
+      const extent=m.radius+(m.road?.walk??0)+1000, points=fair(m.points);
+      const seen=new Set<number>();
+      for(let i=0;i<points.length;i++){
+        const [x,z]=points[i],[u,v]=points[i-1]??points[i];
+        for(let j=page(Math.min(z,v)-extent);j<=page(Math.max(z,v)+extent);j++)
+          for(let k=page(Math.min(x,u)-extent);k<=page(Math.max(x,u)+extent);k++){
+            const key=k+20*j;
+            if(seen.has(key))continue;
+            seen.add(key);
+            let list=pages.get(key);
+            if(!list){
+              if(!m.road)continue;
+              pages.set(key,list=[]);
+            }
+            list.push(m);
+          }
+      }
+    }
+    const cols=Math.ceil(Math.sqrt(pages.size+1)),width=cols*130;
+    const bytes=width*(20+Math.ceil((pages.size+1)/cols)*130)*4;
+    if(this.packedWidth!==width||this.data?.length!==bytes)this.data=new Uint8Array(bytes);
+    else this.data.fill(0);
+    this.packedWidth=width;
+    const pixels=new Uint8Array(130*130*4);
+    let n=0;
+    for(const [key,list] of pages){
+      const x=key%20,z=Math.floor(key/20);
+      pixels.fill(0);
+      this.raster(list,pixels,130,x*128-1,z*128-1);
+      const u=++n%cols,v=Math.floor(n/cols),a=4*(x+z*width);
+      this.data[a]=u;this.data[a+1]=v;
+      for(let j=0;j<130;j++)
+        this.data.set(pixels.subarray(520*j,520*(j+1)),4*(u*130+(v*130+20+j)*width));
+    }
+  }
+  private raster(strokes:Mark[],pixels:Uint8Array,roadSide:number,x0:number,z0:number){
+    const step=this.half*2/this.side;
+    const col=(v:number)=>Math.max(0,Math.min(roadSide-1,this.cell(v)-x0));
+    const row=(v:number)=>Math.max(0,Math.min(roadSide-1,this.cell(v)-z0));
     // Segment joins take the nearest centreline within this stroke. Keep
     // arc length continuous through the joins so dash spacing is stable.
     // Scratch space scales with the largest road footprint. Keep the
-    // final GPU lane atlas and world-space dash coordinates unchanged.
+    // sampling origin and world-space dash coordinates unchanged.
     let dist=new Float32Array(0),along=new Float32Array(0),touched=new Uint32Array(0);
     for (const stroke of strokes) {
       const { radius, road } = stroke;
@@ -85,8 +142,8 @@ export class Roads {
       const extent = width + step + cut;
       let left=roadSide,top=roadSide,right=0,bottom=0;
       for(const [x,z] of points){
-        left=Math.min(left,cell(x-extent));right=Math.max(right,cell(x+extent));
-        top=Math.min(top,cell(z-extent));bottom=Math.max(bottom,cell(z+extent));
+        left=Math.min(left,col(x-extent));right=Math.max(right,col(x+extent));
+        top=Math.min(top,row(z-extent));bottom=Math.max(bottom,row(z+extent));
       }
       const stride=right-left+1,needed=stride*(bottom-top+1);
       if(needed>dist.length){
@@ -100,12 +157,12 @@ export class Roads {
           dx = u - x,
           dz = v - z;
         const len = Math.hypot(dx, dz),
-          endX = cell(Math.max(x, u) + extent),
-          endZ = cell(Math.max(z, v) + extent);
-        for (let j = cell(Math.min(z, v) - extent); j <= endZ; j++) {
-          const b = (j + 0.5) * step - this.half - z;
-          for (let k = cell(Math.min(x, u) - extent); k <= endX; k++) {
-            const a = (k + 0.5) * step - this.half - x,
+          endX = col(Math.max(x, u) + extent),
+          endZ = row(Math.max(z, v) + extent);
+        for (let j = row(Math.min(z, v) - extent); j <= endZ; j++) {
+          const b = (z0 + j + 0.5) * step - this.half - z;
+          for (let k = col(Math.min(x, u) - extent); k <= endX; k++) {
+            const a = (x0 + k + 0.5) * step - this.half - x,
               t = len ? Math.max(0, Math.min(1, (a * dx + b * dz) / (len * len))) : 0;
             const d = (a - t * dx) ** 2 + (b - t * dz) ** 2,
               idx = (j-top)*stride+k-left;
@@ -168,6 +225,5 @@ export class Roads {
           Math.round(pixels[q + 2] * keep);
       }
     }
-    return true;
   }
 }

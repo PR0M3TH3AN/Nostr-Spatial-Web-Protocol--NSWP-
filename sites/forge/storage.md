@@ -8,15 +8,16 @@ On this browser, Forge reads existing local saves and moves new revisions and po
 
 ## Experimental scale tests
 
-The [large-world study](../../docs/plans/forge-implementation.md#large-worlds-on-quest-3s) has a local, in-memory experiment for splitting stroke history by location and reusing identical bytes. The public version below uses 64 m cells and a separate, signed release index. Local recovery and private saves still hold complete revisions.
+The [large-world study](../../docs/plans/forge-implementation.md#large-worlds-on-quest-3s) has a local, in-memory experiment for splitting stroke history by location and reusing identical bytes. Public streaming uses a signed release index. Local and private full saves hold complete revisions. Regional sculpting keeps a separate device journal.
 
 ### Roadmap for tiled worlds
 
 - [x] Separate the number of editable plants from the number of detailed meshes drawn. Check both eye views and keep trunk collisions independent of visibility.
 - [x] Exercise dense forest painting, replay and camera turns on the current 64 m square. See the [stereo comparison](creation-checklist.md#dense-forest-check).
 - [x] Stream terrain detail around the brush or player from the verified recipe. Retain the previous patches during a swap and use a dead band at boundaries. Keep exact cave geometry and independent tree collisions.
-- [ ] Prefetch along the route and page distant vegetation and collision data. The 320 m editor pages water and surface masks, but still holds the full recipe, collision data and a dense road mask when roads are present.
-- [ ] Resolve neighbouring samples at tile edges so brush strokes, rivers, roads and roots cross seams consistently. Rebuild only affected chunks.
+- [x] Load nearby vegetation, surface marks, static models, independent architecture and their local collision with terrain. Use sparse masks on the 640 m grid.
+- [x] Include neighbouring contributors in a brush sweep. Test a four-way corner, eviction, undo, redo and full verification.
+- [ ] Predict fast travel and bound the CPU time spent installing each batch. Measure on a headset before widening the default view.
 - [x] Sign a small Nostr revision containing a versioned index. Store spatial pages as hash-addressed Blossom blobs. Reuse unchanged pages across revisions and verify newly fetched bytes before use. Keep the previous verified revision available on failure.
 - [ ] Test edits across tile boundaries, offline recovery, corrupt or missing pages, memory pressure and sustained frame times on Quest 3S before expanding the default grid.
 
@@ -47,7 +48,16 @@ Signatures pin the compressed files. The recipe hash separately verifies the mea
 
 ### Streaming public terrain
 
-For a 320 m world with sculpting, choose **Use streaming Blossom tiles** during public sharing. A release that exceeds the inline limit selects files automatically. **Community → Stream playtest** and reviewed visitor doors can start with just the base, entrance and required nearby ground. Opening an editable copy retrieves every remaining part and verifies the complete recipe root before enabling edits, saves, export or co-op. Crossing a cell edge takes one brush gesture and one undo step.
+For eligible 320 m and 640 m maps choose **Use streaming Blossom tiles** during public sharing. Older clients may reject releases using a newer version. The 640 m bundled test uses local files in the same format. Its files never count as published Blossom dependencies.
+
+**Spatial releases (`forge-release/3`).** A scene file keeps global settings, broad height profiles for the horizon, gameplay and dependencies that need stable indices. The signed index lists up to 32 regional files. The 32 KiB index, existing signed post limit, 256 KiB decoded leaf and 1 MiB aggregate guards still apply. Each of five cells per axis spans 64 m or 128 m according to world size. The midpoint of each object's swept bounds determines ownership. Large rows stay whole. A dense cell can span several files.
+
+- Each row stores its kind, original order or ID and value. Rows include sculpting, material and water strokes, forest and rock marks, plants, lights, independent blocks and static Studio poses. Each immutable model definition is stored once. Jointed buildings, tracked or physics-linked models and gameplay effects stay resident. Only entirely decorative sets of silent looping emitters can restart on load.
+- An in-memory bounds tree finds overlapping pages. The initial fetch and retention distances are 80 m and 104 m. Frame or buffer pressure can reduce these to 64/88 m or 48/72 m. The 64 MiB soft target covers tracked terrain buffers, masks and decoded active region sizes. Actual heap and GPU use are higher. Required dependencies stay pinned. A worker prepares ground cover and bed data before the swap.
+- **Stream playtest → Edit** keeps new terrain gestures in a local journal scoped to the account and source revision. Sweeps request missing contributors with an 8 m margin. Each gesture remains a single undo step. The signed scene reserves the original sculpting workload, including unloaded rows. Missing work metadata forces full loading. **Save full copy** checks the entire original root, applies the journal and saves a complete local revision before clearing recovery. Other authoring tools, co-op and publishing require the full copy. Unchanged verified public files can be reused in the same session. Final publication rechecks dependencies.
+- Run `npm run trial -- trials/forge-release.mjs --regions` for a sealed publish, cross-border edit, undo, redo, incremental republish and fresh readback. The trial intercepts file and relay traffic.
+
+**Terrain-only releases.** The previous format still loads all files before editing.
 
 - `forge-release/2` permits a 32 KiB decoded index inside the existing post limit, one `base` containing the generator and Studio with an empty edit list, and 1–32 `tile` files of at most 256 KiB decoded each. The 1 MiB aggregate limits still apply. Older versions of Forge may reject this format.
 - The signed `region` gives the owning cell, zero-based part, count and swept XZ bounds in millimetres. The first point assigns the complete stroke to one of five 64 m cells per axis, starting at −160 m. An endpoint at +160 m belongs to cell 4. Fetch by bounds and replay by ID. A cross-border edit changes only the owning file when it fits. File addresses also depend on the compressed bytes.

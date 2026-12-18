@@ -1,3 +1,5 @@
+import {plantFilter,type RegionCover} from "./region-cover.js";
+import { registerWireTiers } from "./editor-preview.js";
 import { lightGain } from "./light-lod.js";
 import {ViewSample} from "./detail.js";
 import { drawZone, type Zone, type Cue } from "./zones.js";
@@ -128,12 +130,12 @@ class PlantGrid {
   private readonly stride: number;
   count = 0;
   constructor(readonly plants: Plant[], readonly gap: number, readonly grass: boolean) {
-    this.stride = Math.floor(320000 / gap) + 3;
+    this.stride = Math.floor(640000 / gap) + 3;
     for (const p of plants) if (grass === small(p)) this.add(p);
   }
   private cell(x: number, z: number) {
-    return 1 + Math.floor((x + 160000) / this.gap) +
-      this.stride * (1 + Math.floor((z + 160000) / this.gap));
+    return 1 + Math.floor((x + 320000) / this.gap) +
+      this.stride * (1 + Math.floor((z + 320000) / this.gap));
   }
   add(p: Plant) {
     (this.cells[this.cell(p.x, p.z)] ??= []).push(p);
@@ -275,8 +277,11 @@ export class Blockout {
       this.roadTexture?.dispose();
       this.roadTexture=undefined;
     }else{
-      const width=this.plan?.roads.side??roadSide;
-      this.roadTexture??=new THREE.DataTexture(data,width,width);
+      const width=this.plan?.roads.atlasWidth??roadSide;
+      if(this.roadTexture?.image.data!==data){
+        this.roadTexture?.dispose();
+        this.roadTexture=new THREE.DataTexture(data,width,data.length/(4*width));
+      }
       this.roadTexture.needsUpdate=true;
     }
     this.natural.roads?.(this.roadTexture??null);
@@ -383,7 +388,7 @@ export class Blockout {
   specimen?:number;
   get selectedPlant(){
     if (this.specimen === undefined) return;
-    return this.state.plants?.find(p=>p.form&&p.x*524288+p.z===this.specimen);
+    return this.state.plants?.find(p=>p.form&&p.x*1048576+p.z===this.specimen);
   }
   private plantChanged=false;
   private visiblePlants:Plant[]=[];
@@ -393,21 +398,26 @@ export class Blockout {
     const touches=(x:number,z:number,r=2000)=>bounds.some(([a,b,c,d])=>x>=a-r&&x<=c+r&&z>=b-r&&z<=d+r);
     if(!this.state.plants?.some(p=>touches(p.x,p.z)) &&
        !this.state.marks?.some(m=>m.kind==="forest"))return;
+    this.invalidateGround(bounds);
+    this.refreshPlants(false,false,[],true);
+  }
+  invalidateGround(bounds: readonly number[][]) {
+    if(!bounds.length)return;
     // Exact terrain probes are cached by position. Keep probes in unaffected
     // cells, including the roots of trees just outside the changed footprint.
     for(const key of this.plantHeights.keys()){
-      const x=Math.round(key/524288);
-      if(touches(x,key-x*524288))this.plantHeights.delete(key);
+      const x=Math.round(key/1048576);
+      const z=key-x*1048576;
+      if(bounds.some(([a,b,c,d])=>x>=a-2000&&x<=c+2000&&z>=b-2000&&z<=d+2000))this.plantHeights.delete(key);
     }
-    this.refreshPlants(false,false,[],true);
   }
-  refreshPlants(terrainChanged=false,layoutOnly=false,keys?:string[],resettle=false){
+  refreshPlants(terrainChanged=false,layoutOnly=false,keys?:string[],resettle=false,prepared?:RegionCover){
     const detailsOnly=layoutOnly && !this.plantingDirty && !terrainChanged && !this.waterDirty;
     if(detailsOnly && !this.detailsDirty)return;
     this.plantingDirty=false;
     if(terrainChanged)this.plantHeights.clear();
     const sample:Ground=(x,z)=>{
-      const key=x*524288+z;
+      const key=x*1048576+z;
       let value=this.plantHeights.get(key);
       if(value===undefined){
         // Swapping a distant mesh must never move a trunk or its collider.
@@ -427,22 +437,16 @@ export class Blockout {
     };
     if(detailsOnly)return refreshDetails();
     const manual=this.state.motion?.ground===false?[]:this.draftPlants??this.state.plants??[];
-    const allow=(p:Plant)=>{
-      if(this.plan!.level(p.x,p.z)>=24000)return false;
-      const y=sample(p.x,p.z),h=plantHeight(p,this.state.paint?.garden);
-      if(!Number.isFinite(y)||y<this.plan!.level(p.x,p.z)-30||y/1000+h>24)return false;
-      // A tree needs stable soil across its roots. Reject cliffs and lips.
-      if(!small(p)){
-        const reach=Math.round(375*(p.scale??100)/100);
-        for(const [dx,dz] of [[reach,0],[-reach,0],[0,reach],[0,-reach]]){
-          const y2=sample(p.x+dx,p.z+dz);
-          if(!Number.isFinite(y2)||Math.abs(y-y2)>reach*1.25)return false;
-        }
-      }
-      return this.clear(p.x/1000,y/1000,p.z/1000,h);
-    };
+    if(prepared){
+      this.plan=prepared.plan;
+      this.water.usePlan(this.plan);
+      this.roadVersion=-1;
+      this.plantHeights.clear();
+      prepared.plants.forEach((p,i)=>this.plantHeights.set(p.x*1048576+p.z,prepared.heights[i]));
+    }
+    const allow=plantFilter(this.plan!,this.state,sample,(x,y,z,h)=>this.clear(x,y,z,h));
     const land=this.land??this.state;
-    const plants=!this.plan ? manual : resettle
+    const plants=prepared ? prepared.plants : !this.plan ? manual : resettle
       ? this.plan.resettle(land,manual,this.visiblePlants,allow,sample)
       : this.plan.compile(land,manual,allow,sample);
     this.visiblePlants=plants;
@@ -479,7 +483,7 @@ export class Blockout {
       if(!match){this.traceError="Tap a plant at its base.";return;}
       if(!match.form&&list.filter(p=>p.form).length>=specimenLimit){this.traceError="Eight unique plants already. Rejoin one to its species first.";return;}
       const i=list.findIndex(p=>p.x===match!.x&&p.z===match!.z);
-      this.specimen=match.x*524288+match.z;
+      this.specimen=match.x*1048576+match.z;
       list[i<0?list.length:i]={...match,...(i<0?{detached:true as const}:{}),form:{...design(match,this.state.paint?.garden)}};
       this.seed=match.kind;
       this.plantChanged=true;
@@ -621,6 +625,13 @@ export class Blockout {
     this.outline.renderOrder = 5;
     this.boxes.geometry.setAttribute("planCenter",this.planCenter);
     this.boxes.geometry.setAttribute("finishKind",this.finishKind);
+    registerWireTiers(this.boxes, paint=>{
+      for (let i=0;i<this.boxes.count;i++) paint(i,5);
+      for (const g of this.trim) for (let i=g.start;i<g.end;i++) paint(this.slots[i],g.visible ? 0 : 2);
+      for (const cell of this.shells.values()) for (const room of cell.rooms) {
+        if (cell.far) paint(this.slots[room.lead],4);
+      }
+    });
     this.boxes.count = this.lamps.count = 0;
     model.add(this.boxes, this.lamps, this.outline, this.fill, this.sun, this.sun.target);
     for(const m of [this.boxes,this.roofs.cap,this.roofs.peak,this.sketches.mesh])m.castShadow=m.receiveShadow=true;
@@ -667,29 +678,34 @@ export class Blockout {
   terrainRevision = 0;
   private structureKey="";
   private wheelKey="";
-  apply(s: Studio) {
+  apply(s: Studio, region=false) {
     if(JSON.stringify(this.state.paint?.garden)!==JSON.stringify(s.paint?.garden))this.plantingDirty=true;
     if(JSON.stringify(this.state.paint?.grass)!==JSON.stringify(s.paint?.grass))this.plantingDirty=true;
     if(this.state.plants!==s.plants&&JSON.stringify(this.state.plants)!==JSON.stringify(s.plants))this.atmosphere.invalidate();
     this.land = undefined;
     this.state = s;
-    this.wind.setBase(s.atmosphere?.space ? undefined : s.wind);
-    this.water.configure(s.paint??original,s.wind?.heading);
+    if(!region){
+      this.wind.setBase(s.atmosphere?.space ? undefined : s.wind);
+      this.water.configure(s.paint??original,s.wind?.heading);
+    }
     this.applyLand(s.motion?.ground===false?{...s,plants:undefined,marks:undefined,sea:undefined}:s);
     if (!this.selectedBlock && !this.selectedLight) this.pick = null;
     const paint=s.paint??original;
     const palette={...paint,gray:paint.finishes?.gray?.color??paint.gray,orange:paint.finishes?.orange?.color??paint.orange};
-    this.atmosphere.apply(s,this.water.sky,this.water.sunlight);
-    this.cladding.shade.set(palette.effects?.shade);
-    this.cladding.maps.set(palette.effects?.pack);
-    this.cladding.apply(palette,this.water.sky);
-    this.natural.paint?.(palette,s.wind?.heading,this.water.sky);
-    this.wornGrid.paint(palette,s.wind?.heading,this.water.sky,true);
-    if (s.surface !== "natural") {
-      this.ground.color.setHex(palette[s.surface]);
-      this.wornGrid.color.copy(this.ground.color);
+    // A spatial swap keeps the same sky, material library and textures.
+    if(!region){
+      this.atmosphere.apply(s,this.water.sky,this.water.sunlight);
+      this.cladding.shade.set(palette.effects?.shade);
+      this.cladding.maps.set(palette.effects?.pack);
+      this.cladding.apply(palette,this.water.sky);
+      this.natural.paint?.(palette,s.wind?.heading,this.water.sky);
+      this.wornGrid.paint(palette,s.wind?.heading,this.water.sky,true);
+      if (s.surface !== "natural") {
+        this.ground.color.setHex(palette[s.surface]);
+        this.wornGrid.color.copy(this.ground.color);
+      }
+      this.scene.background = s.atmosphere ? this.water.sky : new THREE.Color(s.sky);
     }
-    this.scene.background = s.atmosphere ? this.water.sky : new THREE.Color(s.sky);
     const key=JSON.stringify([s.blocks,s.joints,palette.gray,palette.orange]);
     const changed=this.structureKey!==key;
     if(changed) {

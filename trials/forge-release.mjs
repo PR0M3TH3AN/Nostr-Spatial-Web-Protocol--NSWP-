@@ -139,6 +139,12 @@ async function open(query, writer, mobile = !writer) {
         body: blobs.get(u.pathname),
       });
     }
+    if(u.origin===origin && u.pathname==="/region-trial.json"){
+      const edits=[17000,141000,276000,-140000,-274000]
+        .map((x,i)=>({id:i+1,op:"add",radiusMm:1200,pointsMm:[[x,4000,0],[x+2000,4000,0]]}));
+      return fulfill(route,{contentType:"application/json",body:JSON.stringify({
+        seed:573,edits,boundsMm:[-320000,-8000,-320000,320000,24000,320000],terrain:{heightMm:0}})});
+    }
     if(u.origin===origin && u.pathname==="/tile-trial.json"){
       const edits=[[-34000,2000],[129000,131000],[31500,37000],[-120000,-124000],[35000,24000]]
         .map(([x,u],i)=>({id:i+1,op:"add",radiusMm:1200,pointsMm:[[x,4000,0],[u,4000,0]]}));
@@ -298,6 +304,75 @@ async function checkpoint() {
   await second.ctx.close();
   console.log("Restored the marked trail and two remaining filters in a fresh mobile profile. No replay.");
 }
+async function regionTrial(){
+  const has=id=>s=>s.items.some(i=>i.id===id);
+  async function publish(session,expected){
+    await session.run("fg-share",null,has("fg-upload"));
+    for(let n=0;n<expected;n++){
+      const label=(await session.section()).items.find(i=>i.id==="fg-upload")?.label;
+      assert.ok(label);
+      await session.run("fg-upload",null,s=>has("fg-publish")(s)||s.items.some(i=>i.id==="fg-upload"&&i.label!==label));
+    }
+    assert.ok(has("fg-publish")(await session.section()));
+    await session.run("fg-publish",null,has("fg-post"));
+    return (await session.section()).items.find(i=>i.id==="fg-post").copy;
+  }
+  const writer=await open("recipe=/region-trial.json",true);
+  await writer.page.waitForFunction(()=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id==="fg-share")));
+  const original=await writer.page.evaluate(()=>window.__forge.recipe().edits);
+  assert.equal(original.length,5);
+  await publish(writer,6);
+  assert.equal(blobs.size,6);
+  await writer.ctx.close();
+
+  const before=reads;
+  const guest=await open("",true);
+  const {page}=guest;
+  await page.waitForFunction(()=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id==="fg-browse-community")));
+  await guest.run("fg-browse-community",null,s=>s.items.some(i=>i.id==="fg-result-0"&&i.label.includes("Blossom")));
+  await guest.run("fg-result-0",null,has("fg-travel"));
+  assert.equal(reads,before);
+  await guest.run("fg-travel",null,s=>s.note?.includes("Streaming "));
+  await page.waitForFunction(()=>window.__nswpTest.state.forge.exploring);
+  const stats=await page.evaluate(()=>window.__forge.adaptive().stream);
+  assert.equal(stats.total,5);
+  assert.equal(stats.resident,1);
+  assert.equal(reads,before+2);
+  await guest.run("fg-explore",null,s=>s.note?.includes("Regional sculpt"));
+  await page.waitForFunction(()=>window.__nswpTest.state.forge.ready&&!window.__nswpTest.state.forge.exploring);
+  if(await page.locator("#forge-welcome button").isVisible())await page.locator("#forge-welcome button").click({timeout:5000});
+  await page.getByLabel("Forge workspace").locator('[data-tool="Raise"]').click({timeout:5000});
+  // Sweep across the x=64 m seam into the unloaded region around x=141 m.
+  await page.mouse.move(680,360);
+  await page.mouse.down();
+  await page.mouse.move(775,360,{steps:12});
+  await page.mouse.up();
+  await page.waitForFunction(()=>window.__nswpTest.state.forge.ready&&window.__forge.recipe().edits.some(e=>e.id===6));
+  const stroke=await page.evaluate(()=>window.__forge.recipe().edits.find(e=>e.id===6));
+  assert.ok(stroke.pointsMm[0][0]<64000 && stroke.pointsMm.at(-1)[0]>141000);
+  assert.equal(reads,before+3);
+  await page.evaluate(()=>window.__nswpTest.controls.run("forge-undo"));
+  await page.waitForFunction(()=>window.__nswpTest.state.forge.ready&&!window.__forge.recipe().edits.some(e=>e.id===6));
+  await page.evaluate(()=>window.__nswpTest.controls.run("forge-redo"));
+  await page.waitForFunction(()=>window.__nswpTest.state.forge.ready&&window.__forge.recipe().edits.some(e=>e.id===6));
+  await guest.run("fg-save",null,s=>s.note?.includes("Opened a new local copy"));
+  const full=await page.evaluate(()=>window.__forge.recipe().edits);
+  assert.deepEqual(full,[...original,stroke]);
+  const root=await page.evaluate(()=>window.__nswpTest.state.forge.root);
+  await guest.run("fg-save",null,s=>s.note?.includes("Account save confirmed"));
+  assert.ok(privateSaves.size>0);
+  // Reuse the four untouched regions. Only the scene and edited region need approval.
+  const ref=await publish(guest,2);
+  assert.equal(posts.size,2);
+  await guest.ctx.close();
+
+  const reader=await open("open="+ref,false,false);
+  await reader.run("fg-link",null,s=>s.note?.includes("Opened a new local copy"));
+  assert.equal(await reader.page.evaluate(()=>window.__nswpTest.state.forge.root),root);
+  assert.deepEqual(await reader.page.evaluate(()=>window.__forge.recipe().edits),full);
+  await reader.ctx.close();
+  console.log("640 m cross-region sculpt, undo, redo, full account save and incremental republication",stats,root);
+}
 async function tileTrial(){
   const has=id=>s=>s.items.some(i=>i.id===id);
   const writer=await open("recipe=/tile-trial.json",true);
@@ -438,7 +513,8 @@ async function release(){
   });
 }
 try {
-  if(process.argv.includes("--tiles"))await tileTrial();
+  if(process.argv.includes("--regions"))await regionTrial();
+  else if(process.argv.includes("--tiles"))await tileTrial();
   else if(process.argv.includes("--goals")) await goals();
   else if(process.argv.includes("--checkpoint")) await checkpoint();
   else await release();

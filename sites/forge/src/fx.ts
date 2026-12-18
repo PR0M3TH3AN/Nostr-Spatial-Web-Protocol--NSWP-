@@ -331,7 +331,7 @@ export class Workshop {
       reset,
     );
   }
-  apply(load: boolean) {
+  apply(load: boolean, region = false) {
     const state = this.b.state;
     const previous = this.nodes;
     this.nodes = state.effects ?? [];
@@ -351,7 +351,7 @@ export class Workshop {
     this.bake(load);
     if (this.lamp) this.lamp.shadow.needsUpdate = true;
     if (sig === this.signature && !load) {
-      this.models?.bindBodies(this.nodes,this.fixtures);
+      if (!region) this.models?.bindBodies(this.nodes,this.fixtures);
       if (this.obstacles?.refresh(this.nodes, this.fixtures)) {
         for (const cable of this.cables) cable.route.refit();
         this.lines();
