@@ -15,6 +15,8 @@
 
 **Bellwater stress test.** Open `/?example=stress` for a separate, read-only 320 m scene. Follow the water to the falls and walk through the village, past the fires and into the trees. In VR, open **View** and give the local monitor 30 active seconds at one refresh rate. It reports median FPS against a 72 Hz target. Results stay on the device by default.
 
+**Usage totals.** On direct visits to published doors and the Bellwater stress test, BitPulse counts visible views at 10 and 30 seconds. Turn this off with **Usage totals** or under **View → Portal and Forge usage totals**. Portal and Forge share the refusal in this browser where cookies are available. The counters skip embedded views, immersive sessions, the editor, drafts and custom links. They contain no level name, account, coordinates or test results. Cloudflare handles the connection IP. Browser privacy signals take priority.
+
 **Optional private report.** Open [Bellwater](https://forge.bitblocks.network/?example=stress) directly in VR. Choose **View → Share one run…** and review what will be sent. Optionally turn on **Include Quest 3S**. Select **Start & send · 30 s**, close the menu and explore. The menu pauses sampling. A refresh rate change starts the interval over. Choose **View → Stop & discard** before completion to cancel. Leaving VR, hiding the page or stopping the monitor ends an unfinished recording.
 
 After 30 active seconds Forge sends one summary automatically. View shows a ten-character reference after acceptance. Share that code with the operator to identify the result. Each new run requires fresh permission. No automatic retries or offline queue. Sharing is unavailable in embedded views, other scenes and when Do Not Track or Global Privacy Control is active.
