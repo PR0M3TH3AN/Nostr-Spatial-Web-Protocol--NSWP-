@@ -47,8 +47,8 @@ in Godot: a test can say the sounds are loaded, not how they sound.
 
    The shell is the page your world is exported with. It has no loading
    screen of Godot's: from its first moment it shows the crossing's room,
-   the one a visitor left the last world from, wearing that name and colour.
-   The line of light over its doors fills as the engine arrives, and the
+   blue-white particles on navy with that name and accent.
+   The progress line fills as the engine arrives, and the
    doors open when your world asks for its menu (`Nswp.menu`). It also runs
    nothing written into the page itself, so it can be served under a content
    policy with no inline script. (Godot's engine still needs
@@ -492,6 +492,13 @@ with pretend sats, the gate opening on the receipt, the kit as shipped
 refusing that receipt, another visitor kept out, a pass running out with
 the visitor inside. **Not tried:** a real headset, a real sign-in address's
 screen, a real purchase.
+
+**Wormhole cover.** The exported page uses the shared engine script.
+`trials/engine-cover.mjs` runs the script in Chrome with a stand-in game,
+checking download, readiness, refusal and failure. The new cover has not
+been tested in a running Godot export or on a headset. BitBrowser owns
+the immersive handoff. Set `data-crossing="chamber"` on the engine script
+in the shell for the old sliding doors.
 
 ## Not here yet
 

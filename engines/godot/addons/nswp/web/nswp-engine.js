@@ -12169,6 +12169,23 @@ postMessage({ t: "started" });
 /* For someone who has asked for less motion: nothing slides. It is there, and then it isn't. */
 :host(.still) .leaf { transition: none; }
 :host(.still) .line i { animation: none; transition: none; }
+
+/* No canvas or extra layer. The shell's own first paint is the same colour.
+   A departure interrupts an opening fade at full opacity, even on a hidden tab. */
+:host(.wormhole) { background: #050d20; transition: none; }
+:host(.wormhole[hidden]) { display: none; }
+:host(.wormhole.gone:not(.still)) { transition: opacity .26s ease-out; }
+:host(.wormhole) .way { inset: 0; width: auto; translate: none; border: 0;
+  display: grid; place-content: center; justify-items: center; gap: 16px; overflow: auto; padding: 24px;
+  background: radial-gradient(ellipse 19rem 7rem, #050d20 25%, transparent); }
+:host(.wormhole) svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+:host(.wormhole) .way::before { display: none; }
+:host(.wormhole) .sign { position: static; width: min(34rem, 84vw); height: auto; padding: 0;
+  background: none; text-shadow: 0 0 5px #050d20, 0 0 12px #050d20; font-size: clamp(14px, 2.2vh, 19px); overflow-wrap: anywhere; }
+:host(.wormhole) .sign span { white-space: normal; }
+:host(.wormhole) .line { position: static; width: min(16rem, 68vw); height: 4px; }
+:host(.wormhole) .line i { animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) { :host(.wormhole.gone:not(.still)) { transition: none; } }
 `;
   var rgbOf = (hex) => {
     const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
@@ -12176,6 +12193,42 @@ postMessage({ t: "started" });
     const n = parseInt(m[1], 16);
     return `${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255}`;
   };
+  function hyperspace() {
+    const ns = "http://www.w3.org/2000/svg";
+    const field = document.createElementNS(ns, "svg");
+    field.setAttribute("aria-hidden", "true");
+    field.setAttribute("viewBox", "-500 -500 1000 1000");
+    field.setAttribute("preserveAspectRatio", "xMidYMid slice");
+    const fract = (n) => n - Math.floor(n);
+    const paths = ["", "", ""];
+    for (let layer = 0; layer < 2; layer++) {
+      const count3 = 70 + layer * 40;
+      for (let cell = 0; cell < count3; cell++) {
+        const h = fract(Math.sin((cell + layer * 101) * 12.9898) * 43758.5453);
+        if (h < 0.35) continue;
+        const angle = ((cell + 0.5) / count3 - 0.5) * 2 * Math.PI;
+        const x = Math.cos(angle), y = Math.sin(angle);
+        const point = (r, w = 0) => `${(r * x - w * y).toFixed(1)} ${(r * y + w * x).toFixed(1)}`;
+        const scale = (1.5 + layer * 0.75) * 465 * (0.07 + 0.05 * h);
+        for (let k = 1; k <= 4; k++) {
+          const phase = k - fract(9 * h) + 0.03;
+          const head = Math.min(710, scale / phase);
+          const tail = scale / (phase + 0.31);
+          if (tail > 700) continue;
+          const width = head * 0.36 / count3;
+          const tint = k > 1 || h < 0.54 ? 0 : h < 0.85 ? 1 : 2;
+          paths[tint] += `M${point(tail)}L${point(head, width)}L${point(head, -width)}Z`;
+        }
+      }
+    }
+    ["#3668ad", "#73baff", "#d7edff"].forEach((fill, i) => {
+      const path = document.createElementNS(ns, "path");
+      path.setAttribute("d", paths[i]);
+      path.setAttribute("fill", fill);
+      field.append(path);
+    });
+    return field;
+  }
   function createEngineCrossing(o) {
     const host = document.createElement("nswp-crossing");
     host.setAttribute("role", "status");
@@ -12194,14 +12247,16 @@ postMessage({ t: "started" });
     const status = el2("em", "");
     const got = el2("i", "");
     const wall = (side) => el2("div", `wall ${side}`, el2("i", ""), el2("i", ""), el2("b", ""));
-    root.append(
-      style,
-      el2("div", "room"),
-      el2("div", "lid"),
-      wall("left"),
-      wall("right"),
-      el2("div", "way", el2("div", "sign", name, address, status), el2("div", "line", got), el2("div", "leaves", el2("div", "leaf l"), el2("div", "leaf r")))
-    );
+    const way = el2("div", "way", el2("div", "sign", name, address, status), el2("div", "line", got));
+    root.append(style);
+    if (o.wormhole) {
+      host.classList.add("wormhole");
+      root.append(hyperspace());
+    } else {
+      root.append(el2("div", "room"), el2("div", "lid"), wall("left"), wall("right"));
+      way.append(el2("div", "leaves", el2("div", "leaf l"), el2("div", "leaf r")));
+    }
+    root.append(way);
     const watchers10 = /* @__PURE__ */ new Set();
     let state = "arriving";
     let title = o.title;
@@ -12228,6 +12283,12 @@ postMessage({ t: "started" });
     (document.body ?? document.documentElement).append(host);
     if (!document.body) addEventListener("DOMContentLoaded", () => document.body?.append(host), { once: true });
     let gone;
+    let prior = "arriving";
+    let message = "The doors open when it's ready";
+    const hide = () => {
+      host.hidden = true;
+      set("none");
+    };
     return {
       get state() {
         return state;
@@ -12239,6 +12300,10 @@ postMessage({ t: "started" });
         if (known) got.style.setProperty("--got", `${Math.round(Math.min(1, fraction) * 100)}%`);
       },
       ready() {
+        if ((state === "leaving" || state === "shut") && prior === "arriving") {
+          prior = "opening";
+          return;
+        }
         if (state !== "arriving") return;
         host.classList.remove("waiting");
         got.style.setProperty("--got", "100%");
@@ -12246,6 +12311,11 @@ postMessage({ t: "started" });
         set("opening");
         host.style.pointerEvents = "none";
         clearTimeout(gone);
+        if (o.wormhole) {
+          host.classList.add("gone");
+          gone = setTimeout(hide, o.still ? 0 : 260);
+          return;
+        }
         gone = setTimeout(
           () => {
             host.classList.add("gone");
@@ -12261,19 +12331,45 @@ postMessage({ t: "started" });
         );
       },
       failed(words2) {
+        if ((state === "leaving" || state === "shut") && prior === "arriving") {
+          message = words2.slice(0, 240);
+          prior = "failed";
+          return;
+        }
         if (state !== "arriving") return;
         host.classList.remove("waiting");
         host.classList.add("failed");
-        say3(title, o.address, words2.slice(0, 240));
+        message = words2.slice(0, 240);
+        say3(title, o.address, message);
         set("failed");
       },
+      stayed() {
+        if (state !== "shut") return;
+        if (prior === "none" || prior === "opening") {
+          host.classList.add("gone");
+          host.style.pointerEvents = "none";
+          hide();
+          return;
+        }
+        say3(title, o.address, message);
+        host.classList.toggle("failed", prior === "failed");
+        host.classList.toggle("waiting", prior === "arriving");
+        set(prior);
+      },
       leave(to) {
+        prior = state;
         clearTimeout(gone);
         say3(`To ${to.title}`, to.address, "Your Airlock checks the address next");
         got.style.setProperty("--got", "100%");
         host.classList.remove("waiting", "failed", "gone");
         host.hidden = false;
         host.style.pointerEvents = "auto";
+        if (o.wormhole) {
+          host.classList.remove("open");
+          set("leaving");
+          set("shut");
+          return Promise.resolve();
+        }
         host.classList.add("coming", "open");
         set("leaving");
         return new Promise((done) => {
@@ -17190,7 +17286,7 @@ ${e.o.says}`;
         location.assign(to);
         return;
       }
-      showFallback(dest);
+      showFallback(dest, opts.stayed);
     },
     /**
      * Take the visitor back to their own client's start place (spec §6.3): the
@@ -17314,7 +17410,7 @@ ${e.o.says}`;
       return true;
     }
   };
-  function showFallback(dest) {
+  function showFallback(dest, stayed) {
     const chk = dest.url ? checkDestination(dest.url) : null;
     const host = document.createElement("div");
     host.setAttribute("role", "dialog");
@@ -17344,11 +17440,22 @@ ${e.o.says}`;
     for (const b of [cancel, go2]) b.style.cssText = "font:inherit;padding:10px 18px;border-radius:8px;border:1px solid #555;background:#23262d;color:#fff;cursor:pointer";
     go2.style.background = "#2f6df6";
     go2.disabled = !chk?.ok;
-    cancel.onclick = () => host.remove();
+    let cancelled = false;
+    cancel.onclick = () => {
+      cancelled = true;
+      cancel.onclick = null;
+      host.remove();
+      stayed?.("refused");
+    };
     go2.onclick = () => {
-      if (chk?.ok) void toLocal(buildArrivalUrl(chk.value.url, dest.entryPoint ? { entry: dest.entryPoint } : {})).then((to) => {
+      if (!chk?.ok || go2.disabled || cancelled) return;
+      go2.disabled = true;
+      void toLocal(buildArrivalUrl(chk.value.url, dest.entryPoint ? { entry: dest.entryPoint } : {})).then((to) => {
+        if (cancelled) return;
         leavingOnPurpose();
         location.assign(to);
+      }).catch(() => {
+        go2.disabled = false;
       });
     };
     row.append(cancel, go2);
@@ -77241,6 +77348,7 @@ ${who2}`;
   var prefersStill2 = prefersReducedMotion;
   var room2 = null;
   var holdDoors = false;
+  var departure = 0;
   if (typeof document !== "undefined" && tag?.dataset.crossing !== "off") {
     const said3 = (name) => document.querySelector(`meta[name="nswp:${name}"]`)?.content ?? "";
     const accent = said3("accent") || tag?.dataset.accent || "";
@@ -77248,7 +77356,14 @@ ${who2}`;
       title: (said3("title") || tag?.dataset.title || document.title || location.host).slice(0, 80),
       address: location.host,
       ...accent ? { accent } : {},
-      still: prefersStill2()
+      still: prefersStill2(),
+      wormhole: tag?.dataset.crossing !== "chamber"
+    });
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) {
+        departure++;
+        room2?.stayed();
+      }
     });
     room2.onChange((state) => {
       roomChanged(state);
@@ -77277,17 +77392,30 @@ ${who2}`;
     loadingLine(null);
   }
   function ready() {
-    if (!room2 || room2.state !== "arriving") return;
+    if (!room2) return;
+    const arriving = room2.state === "arriving";
     room2.ready();
-    if (arrival.read().context) play("arrive");
+    if (arriving && arrival.read().context) play("arrive");
   }
   function failed(words2) {
     room2?.failed(typeof words2 === "string" && words2 ? words2 : "This world couldn't start.");
   }
   function leaveThen(to, going) {
-    if (!room2 || room2.state === "leaving" || room2.state === "shut") return going();
+    if (room2?.state === "leaving" || room2?.state === "shut") return;
+    const id2 = ++departure;
+    const stayed = () => {
+      if (id2 !== departure) return;
+      departure++;
+      room2?.stayed();
+    };
+    const dispatch = () => {
+      if (id2 === departure) void going(stayed).then((sent) => {
+        if (sent === false) stayed();
+      }, stayed);
+    };
+    if (!room2) return dispatch();
     play("cross");
-    void room2.leave(to).then(going, going);
+    void room2.leave(to).then(dispatch, stayed);
   }
   function stateOf(text2) {
     const s = read5(text2);
@@ -77361,15 +77489,17 @@ ${who2}`;
     }
     const st = stateOf(state);
     const label = typeof d.title === "string" && d.title ? d.title.slice(0, 60) : hostOf2(dest.url) || "another place";
-    leaveThen({ title: label, address: hostOf2(dest.url) }, () => void portal.go(dest, st).catch(() => {
-    }));
+    leaveThen({ title: label, address: hostOf2(dest.url) }, (stayed) => {
+      st.stayed = stayed;
+      return portal.go(dest, st);
+    });
     return "";
   }
   function main(state) {
     const place = arrival.mainPlace();
     if (!place) return false;
     const st = stateOf(state);
-    leaveThen({ title: place.title, address: hostOf2(place.url) }, () => void portal.main(st));
+    leaveThen({ title: place.title, address: hostOf2(place.url) }, () => portal.main(st));
     return true;
   }
   function mainDoor(url) {
@@ -77393,7 +77523,7 @@ ${who2}`;
     const airlock = portal.airlockFor();
     if (airlock === null) return false;
     const st = stateOf(state);
-    leaveThen({ title: "your home", address: hostOf2(airlock) }, () => void portal.home(st));
+    leaveThen({ title: "your home", address: hostOf2(airlock) }, () => portal.home(st));
     return true;
   }
   function signIn(state) {
@@ -77410,14 +77540,14 @@ ${who2}`;
     const host = identityHost();
     if (host === null) return false;
     const st = stateOf(state);
-    leaveThen({ title: "Your agents", address: host }, () => void portal.ask("agents", st));
+    leaveThen({ title: "Your agents", address: host }, () => portal.ask("agents", st));
     return true;
   }
   function doors2(state) {
     const airlock = portal.airlockFor();
     if (airlock === null) return false;
     const st = stateOf(state);
-    leaveThen({ title: "your doors", address: hostOf2(airlock) }, () => void portal.doors(st));
+    leaveThen({ title: "your doors", address: hostOf2(airlock) }, () => portal.doors(st));
     return true;
   }
   return __toCommonJS(engine_exports);

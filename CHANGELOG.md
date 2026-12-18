@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Engine doors.** The Godot shell and shared engine page use a still view of the Cyberspace door’s blue-white particles. They wait for the existing ready signal and restore the prior view after a refusal. The built-in Stay here button now calls `GoOptions.stayed("refused")`.
+
 - **Doors.** The shared Three.js host checks a walk across each visible aperture, keeps both eyes covered during travel and tests a concealed view before revealing the destination. Headset motion is opt-in. See [wormhole crossing](docs/wormhole-crossing.md) for the kit API, room fallback and legacy switch.
 
 ## 0.169.1

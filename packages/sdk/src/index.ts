@@ -451,8 +451,8 @@ export interface GoOptions {
   /** End this immersive session before leaving (recommended in XR). */
   xrSession?: XRSession | null;
   /**
-   * The door didn't open and the visitor is still here: a browser that takes doors itself answered no (its `navigate`
-   * settled false: they chose to stay, or it refused), or gave no answer and the page has been in front of them
+   * The door didn't open and the visitor is still here: they pressed Stay here on the fallback, or a browser taking the door
+   * answered no (its `navigate` settled false: they chose to stay, or it refused), or gave no answer and the page has been in front of them
    * `GO_UNANSWERED_S` seconds since. Let them go on: the door should work again. Never called once the page is going.
    */
   stayed?: (why: "refused" | "unanswered") => void;
@@ -606,7 +606,7 @@ export const portal = {
       location.assign(to);
       return;
     }
-    showFallback(dest);
+    showFallback(dest, opts.stayed);
   },
 
   /**
@@ -762,7 +762,7 @@ declare global {
  * The built-in fallback (spec §6.3 step 3): destination origin and a confirm
  * button, nothing else. Never asks for credentials or identity.
  */
-function showFallback(dest: PortalDestination): void {
+function showFallback(dest: PortalDestination, stayed?: GoOptions["stayed"]): void {
   const chk = dest.url ? checkDestination(dest.url) : null;
   const host = document.createElement("div");
   host.setAttribute("role", "dialog");
@@ -793,12 +793,21 @@ function showFallback(dest: PortalDestination): void {
   for (const b of [cancel, go]) b.style.cssText = "font:inherit;padding:10px 18px;border-radius:8px;border:1px solid #555;background:#23262d;color:#fff;cursor:pointer";
   go.style.background = "#2f6df6";
   go.disabled = !chk?.ok;
-  cancel.onclick = () => host.remove();
+  let cancelled = false;
+  cancel.onclick = () => {
+    cancelled = true;
+    cancel.onclick = null;
+    host.remove();
+    stayed?.("refused");
+  };
   go.onclick = () => {
-    if (chk?.ok) void toLocal(buildArrivalUrl(chk.value.url, dest.entryPoint ? { entry: dest.entryPoint } : {})).then((to) => {
+    if (!chk?.ok || go.disabled || cancelled) return;
+    go.disabled = true;
+    void toLocal(buildArrivalUrl(chk.value.url, dest.entryPoint ? { entry: dest.entryPoint } : {})).then((to) => {
+      if (cancelled) return;
       leavingOnPurpose();
       location.assign(to);
-    });
+    }).catch(() => { go.disabled = false; });
   };
   row.append(cancel, go);
   card.append(h, where, row);
