@@ -217,3 +217,71 @@ it("will not sign a review that changed during file verification", async () => {
   await expect(share(game, signer, undefined, pins, () => false)).rejects.toThrow(/changed/);
   expect(signer.sign).not.toHaveBeenCalled();
 });
+
+it("publishes only approved public atlas nodes and reads just the selected signed path",async()=>{
+  const {stageAtlas,signedAtlas,remoteAtlas}=await import("../src/atlas-network.js");
+  const {newRecipe}=await import("../src/voxel/recipe.js");
+  const {sha256Hex}=await import("../src/voxel/canonical.js");
+  const {exactPublicEvent,postAtlas}=await import("../src/cloud.js");
+  const {files,signer,get}=await fixture();
+  const districts=await Promise.all([-1,0,1].map(async x=>{
+    const recipe=newRecipe(7,640);
+    const at:[number,number]=[x,0];
+    recipe.district=at;
+    const {files:district,event}=await fixture({recipe,info:{
+      world:String(x+2).repeat(24),root:await stateRoot(recipe),seed:7,count:0,date:1,parent:null,
+      thumb:thumbnail([],recipe),name:"Public district"
+    }});
+    for(const [url,body] of district)files.set(url,body);
+    return {at,event,ref:eventRef(event.id,pubkey,1)};
+  }));
+  vi.stubGlobal("fetch",get);
+  const stage=await stageAtlas(pubkey,districts);
+  const check=vi.fn();
+  expect(signer.saveFile).not.toHaveBeenCalled();
+  await expect(stage.review(check)).rejects.toThrow(/Finish/);
+  signer.saveFile.mockImplementation(async({bytes})=>{
+    const url=host+await sha256Hex(bytes)+".json";
+    files.set(url,bytes);
+    return {url,name:"index.json",size:bytes.length,private:false};
+  });
+  while(stage.progress[0]<stage.progress[1])await stage.save(signer,check);
+  // A file disappears while the author approves the atlas nodes. Keep
+  // the signed selection frozen, even if the UI later changes its copy.
+  const {release}=await inspectPost(districts[0].event);
+  const url=release!.parts[0].url, terrain=files.get(url)!;
+  files.delete(url);
+  await expect(stage.review(check)).rejects.toThrow(/verify terrain/);
+  expect(signer.sign).not.toHaveBeenCalled();
+  files.set(url,terrain);
+  districts[0].event.tags.length=0;
+  const note=await stage.review(check);
+  const event=sign(note);
+  const reply={own:[],relays:{},state:"found" as const,events:[event]};
+  vi.spyOn(relays,"askOwn").mockResolvedValue(reply);
+  const send=vi.spyOn(relays,"sendWell").mockResolvedValue({took:1,relays:[],own:0});
+  await expect(postAtlas(note,signer,()=>false)).rejects.toThrow(/changed/);
+  signer.sign.mockImplementationOnce(async input=>{
+    const template=prepareForWorld(input,origin,1700000000)!;
+    return finalizeEvent({...template,tags:[...template.tags,["nswp:world",origin]]},key);
+  });
+  await expect(postAtlas(note,signer,()=>true)).rejects.toThrow(/signed Forge atlas/);
+  expect(send).not.toHaveBeenCalled();
+  const ref=await postAtlas(note,signer,()=>true);
+  expect(send).toHaveBeenCalledTimes(1);
+  const signed=await exactPublicEvent(ref);
+  get.mockClear();
+  const link=signedAtlas(signed);
+  expect(link.at).toEqual([-1,0]);
+  expect(()=>signedAtlas(sign({...note,tags:[...note.tags,note.tags[1]]}))).toThrow();
+  expect(()=>signedAtlas({...signed,content:"altered"})).toThrow();
+  expect(()=>remoteAtlas({...link,url:"https://forge-local.invalid/"+link.root})).toThrow();
+  expect(get).not.toHaveBeenCalled();
+  const atlas=remoteAtlas(link);
+  expect((await atlas.get(1,0))?.info.world).toBe("3".repeat(24));
+  expect(get.mock.calls.length).toBeLessThan(stage.progress[1]);
+  expect(await atlas.get(1,1)).toBeUndefined();
+  files.set(link.url,new Uint8Array(33793));
+  await expect(remoteAtlas(link).get(0,0)).rejects.toThrow(/verify/);
+  await expect(stage.review(check)).rejects.toThrow(/verify/);
+});

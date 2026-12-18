@@ -1,11 +1,11 @@
 // Track only known terrain buffers and decoded pages. This soft target
 // cannot measure the headset's total RAM, JS heap or GPU allocations.
 export const terrainBudgetBytes = 64 * 1024 * 1024;
-type Buffers = { bytes: number; maskBytes?: number; stream?: { bytes: number } };
+type Buffers = { bytes: number; maskBytes?: number; terrainBatches?: { bytes:number }; horizon?: { bytes:number }; stream?: { bytes: number } };
 type FrameWindow = { fps: number; hz?: number };
 
 export function trackedTerrainBytes(reading: Buffers) {
-  return reading.bytes + (reading.maskBytes ?? 0) + (reading.stream?.bytes ?? 0);
+  return reading.bytes + (reading.terrainBatches?.bytes ?? 0) + (reading.horizon?.bytes ?? 0) + (reading.maskBytes ?? 0) + (reading.stream?.bytes ?? 0);
 }
 
 // Sample when the snapped focus changes. Never schedule extra work while

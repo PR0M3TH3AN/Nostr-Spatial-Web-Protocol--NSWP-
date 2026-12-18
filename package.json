@@ -31,6 +31,7 @@
     "trial:game-standard": "node trials/game-standard.mjs",
     "trial": "NODE_EXTRA_CA_CERTS=\"$HOME/.config/nswp/dev-https/cert.pem\" sh scripts/heavy.sh node",
     "relay": "node trials/stand-in-relay.mjs",
+    "bench:forge": "sh scripts/heavy.sh node sites/forge/compare.mjs",
     "budget": "sh scripts/heavy.sh node trials/draw-budget.mjs"
   },
   "devDependencies": {

@@ -14,7 +14,9 @@ import { regionCover } from "./release.js";
 import type { RegionCover } from "./region-cover.js";
 import type { BlossomTiles, Stage } from "./blossom-tiles.js";
 import { EditorPreview } from "./editor-preview.js";
-import { TerrainMesh, Visibility } from "./visibility.js";
+import { TerrainBatches, terrainMesh } from "./terrain-batches.js";
+import { HorizonRender } from "./horizon-render.js";
+import { Visibility } from "./visibility.js";
 import { detailReading } from "./performance.js";
 import {ViewSample,terrainDetail} from "./detail.js";
 import { scaleGuide } from "./scale-guide.js";
@@ -46,6 +48,7 @@ import { ArrivalMarkers } from "./markers.js";
 import { Volumes } from "./volumes.js";
 import { Displays } from "./displays.js";
 import { soil } from "./support.js";
+import { EditorEye, viewCentre } from "./editor-eye.js";
 import { Overview } from "./overview.js";
 import {surfaces3D,highland} from "./geology.js";
 import { sculpt,type Coating,type ToolBrush } from "./catalog.js";
@@ -129,6 +132,8 @@ export class Forge {
   readonly visibility = new Visibility();
   readonly terrainStats={reduced:0,triangles:0,full:0};
   private readonly terrainSample=new ViewSample();
+  private readonly terrainBatches=new TerrainBatches();
+  private readonly horizon=new HorizonRender(this.group);
   readonly mechanics:Mechanics;
   impact(object:THREE.Object3D,at:THREE.Vector3){
     if (!this.playing || this.switching || this.view.active || this.blockout.state.visitors?.items === "none") return;
@@ -187,11 +192,19 @@ export class Forge {
     if(this.playing && !this.mechanics.following && this.displays.signals.active(channel)!==on)this.displays.signals.send(channel,on,"timeline");
   };
   private fxSignal=(channel:number)=>this.displays.signals.active(channel);
+  private readonly editorEye=new EditorEye();
+  private viewOnMap=false;
+  private waitingFocus?:Focus;
+  private waitingSince=0;
   updateDetail(head: {x:number;y:number;z:number},dt=0) {
-    const eye=this.group.worldToLocal(this.localEye.set(head.x,head.y,head.z));
+    this.group.worldToLocal(this.localEye.set(head.x,head.y,head.z));
+    const table=this.view.active && this.camera;
+    this.viewOnMap=!!table && this.editorEye.update(table,this.group,this.recipe().terrain.baseMm/1000,this.view.side/2,this.blockout.soil);
+    const eye=table?this.editorEye.position:this.localEye;
     this.recycle(24);
     this.fx.updateSpray();
     if(this.tiles || this.stream?.spatial)this.updateAdaptive(eye);
+    if(!this.switching)this.horizon.sync(this.stream);
     if(this.woods)for(const trees of this.woods){
       trees.lowPoly=this.blockout.planting.lowPoly;
       trees.viewer(head.x,head.z,false,head.y,eye,dt,this.camera);
@@ -205,12 +218,15 @@ export class Forge {
       stats.reduced=stats.triangles=stats.full=0;
       for(const m of this.meshes.values()){
         const g=m.geometry;
+        const previous=g.drawRange.start;
         terrainDetail(g,eye);
+        if(previous!==g.drawRange.start)this.terrainBatches.dirty=true;
         if(g.drawRange.start)stats.reduced++;
         stats.triangles+=g.drawRange.count/3;
         stats.full+=g.userData.fullCount/3;
       }
     }
+    if(this.terrainBatches.dirty)this.terrainBatches.rebuild(this.meshes,!!this.tiles);
   }
   placing?:{model:Model;yaw:number;scale:number;loose:boolean};
   placeModel(model:Model,yaw:number,scale:number,loose=false){
@@ -404,7 +420,7 @@ export class Forge {
       bytes+=g.index!.array.byteLength;
     }
     return {generationMs:this.generationMs,lastInstallMs:this.lastInstallMs,maskBytes:this.blockout.plan?.pages.maskBytes,stream:this.stream?.stats,busy:this.refining,failed:this.detailError,focus:this.focus,swaps:this.swaps,
-      patches:this.tiles?.size,meshes:this.meshes.size,triangles,bytes,levels};
+      patches:this.tiles?.size,meshes:this.meshes.size,triangles,bytes,levels,terrainBatches:{...this.terrainBatches.stats},horizon:{...this.horizon.stats}};
   }
 
   private detailFocus(eye:THREE.Vector3,prior?:Focus) {
@@ -413,9 +429,47 @@ export class Forge {
       const {x,z}=this.brush.position;
       return activeFocus(eye,{x,z,radius:this.brush.scale.x},prior);
     }
-    // In tabletop mode the head can be hundreds of metres above or beside
-    // the model. Keep the last editing patch warm while using the palette.
+    if(this.viewOnMap)return activeFocus(this.editorEye.target,undefined,prior);
+    // No table in the centre of view. Hold the last patch through menu glances.
     return prior??{x:0,z:0};
+  }
+  benchmarkFrame?: (now:number, calls:number, triangles:number)=>void;
+  // Keep both landing sites resident until the comfort transition completes.
+  // The next normal focus update releases the origin, including after cancellation.
+  async benchmarkLanding(x:number,z:number,yaw:number,current:()=>boolean) {
+    const stream=this.stream;
+    if(!this.published || this.performanceSample?.test!=="bellwater640" || !stream?.bundled ||
+      !this.ready || this.refining || !current() || !this.kit.editView)return false;
+    const focus=nextFocus(x,z);
+    this.refining=true;
+    const valid=()=>this.ready && this.stream===stream && current();
+    try {
+      const stage=await stream.stage(focus,undefined,true);
+      if(!valid())return false;
+      await this.swapRegion(focus,stage,valid);
+      if(!valid() || !stream.covered(x,z))return false;
+      const r=this.recipe();
+      const ground=this.groundBelow(r,x,z,r.boundsMm[4]/1000);
+      if(ground===null)return false;
+      return await new Promise<boolean>(resolve=>{
+        let expired=false;
+        const timer=setTimeout(()=>{expired=true;resolve(false);},3000);
+        this.kit.editView!(()=>{
+          clearTimeout(timer);
+          if(expired || !valid()){resolve(false);return false;}
+          const old=this.groundOffset;
+          this.groundOffset=ground;
+          if(!this.canStand(x,z)){this.groundOffset=old;resolve(false);return false;}
+          this.resetMotion();
+          this.walkingTarget=this.settle=this.lastFoot=null;
+          this.group.position.y=-ground;
+          resolve(true);
+        },[x,z],yaw);
+      });
+    }finally{
+      if(this.stream===stream)this.focus=undefined;
+      this.refining=false;
+    }
   }
   private updateAdaptive(eye:THREE.Vector3) {
     if (!this.ready || this.hydrating || this.detailError || performance.now()<this.retryAt) return;
@@ -425,7 +479,19 @@ export class Forge {
       return;
     }
     const focus=this.detailFocus(eye,this.focus);
-    if (focus===this.focus) return;
+    if (focus===this.focus) {this.waitingFocus=undefined;return;}
+    // Coalesce quick pans and headset movement on a miniature. Brush
+    // strokes and movement on foot always take priority over this delay.
+    if(this.view.active && !this.brush.visible && this.focus){
+      const now=performance.now();
+      if(!this.waitingFocus || this.waitingFocus.x!==focus.x || this.waitingFocus.z!==focus.z){
+        this.waitingFocus=focus;
+        this.waitingSince=now;
+        return;
+      }
+      if(now-this.waitingSince<100)return;
+    }
+    this.waitingFocus=undefined;
     if(stream?.spatial&&!stream.editing)stream.pressure.sample(this.adaptiveReading(),this.kit.monitor?.reading);
     const before=this.recipe();
     this.refining=true;
@@ -476,8 +542,8 @@ export class Forge {
       if(!stage&&!additions.length && tiles.size===prior.size){this.focus=focus;return;}
       const started=performance.now();
       const [answers,cover]=await Promise.all([
-        this.jobs.run(recipe,additions,false,undefined,undefined,false,tiles),
-        stage && stream?.spatial ? regionCover(recipe) : undefined,
+        additions.length ? this.jobs.run(recipe,additions,false,undefined,undefined,false,tiles) : [],
+        stage && stream?.spatial && (ground.length || stage.changed.some(p=>!["lights","studio","particles","decals"].includes(p.region?.layer??""))) ? regionCover(recipe) : undefined,
       ]);
       const valid=()=>current()&&!stage?.signal.aborted;
       if(!valid())return;
@@ -487,12 +553,19 @@ export class Forge {
         const preparing=this.preparing=new RegionStage(this.kit.scene,this.renderer);
         try{
           staged=await preparing.prepare(answers,a=>this.makeMesh(a),valid,maps);
+          if(staged && valid() && cover && maps && recipe.studio?.marks?.some(m=>m.kind==="river")){
+            const next=new Map(answers.map((answer,i)=>[answer.key,staged![i]] as const));
+            maps.crags=this.blockout.water.crags.prepare(adjustedStudio(recipe)?.marks??[],cover.plan,
+              (x,z,limit)=>soil(this.meshes,next,x,z,limit,tiles));
+            await preparing.flush();
+          }
           if(!staged||!valid()){
             for(const mesh of staged??[])mesh?.geometry.dispose();
             maps?.dispose();
             return;
           }
         }catch(err){
+          for(const mesh of staged??[])mesh?.geometry.dispose();
           maps?.dispose();
           throw err;
         }finally{
@@ -530,7 +603,7 @@ export class Forge {
     this.requested=this.strokes;
     this.historyLength=this.displayed.history.length;
     if(!this.stream?.spatial)return;
-    this.blockout.apply(recipe.studio??studio(),true);
+    this.blockout.apply(recipe.studio??studio(),true,cover);
     const land=adjustedStudio(recipe);
     const wet=land?.marks?.filter(channel)??[];
     // A dry valley can change without rebuilding the lake on another hill.
@@ -547,7 +620,7 @@ export class Forge {
     this.objects.apply(recipe.studio?.models,(x,z,from)=>this.groundBelow(recipe,x,z,from)??
       this.groundBelow(recipe,x,z,recipe.boundsMm[4]/1000,from),recipe.studio?.effects,true);
     this.fx.apply(false,true);
-    if(ground.length)this.stickers.apply(this.blockout,true);
+    if(ground.length || JSON.stringify(before.studio?.decals)!==JSON.stringify(recipe.studio?.decals))this.stickers.apply(this.blockout,true);
   }
   hydrating=false;
   private displayed: Snapshot;
@@ -835,33 +908,7 @@ export class Forge {
   }
 
   private makeMesh(a: MeshAnswer): THREE.Mesh | null {
-    if (!a.mesh) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(a.mesh.positions, 3));
-    g.setAttribute("normal", new THREE.BufferAttribute(a.mesh.normals, 3));
-    g.setAttribute("exposureMask", new THREE.BufferAttribute(a.mesh.wear, 1, true));
-    const paint=new THREE.InterleavedBuffer(a.mesh.paint,8);
-    g.setAttribute("landWeights",new THREE.InterleavedBufferAttribute(paint,4,0,true));
-    g.setAttribute("landLayers",new THREE.InterleavedBufferAttribute(paint,4,4,true));
-    g.setIndex(new THREE.BufferAttribute(a.mesh.indices, 1));
-    g.userData.fullCount=a.mesh.fullCount;
-    g.setDrawRange(0,a.mesh.fullCount);
-    // Marching Cubes emits positions inside the chunk. Avoid a vertex scan on the XR thread.
-    const tile=a.key.includes("/") ? a.key.split("/") : undefined;
-    const { cx, cy, cz } = parseKey(tile?.[0] ?? a.key);
-    const { chunkCells, cellMm } = this.recipe().grid;
-    const span = Number(tile?.[1]) || (chunkCells * cellMm) / 1000;
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx + 0.5, cy + 0.5, cz + 0.5).multiplyScalar(span), (span * Math.sqrt(3)) / 2 + 0.001);
-    if (a.mesh.bounds) g.boundingBox = new THREE.Box3(
-      new THREE.Vector3().fromArray(a.mesh.bounds), new THREE.Vector3().fromArray(a.mesh.bounds, 3),
-    ).expandByScalar(.001);
-    if(tile && g.boundingBox)g.boundingBox.getBoundingSphere(g.boundingSphere);
-    const m = new TerrainMesh(g, this.blockout.terrainMaterial(a.mesh.worn));
-    m.castShadow=m.receiveShadow=true;
-    m.userData.worn = a.mesh.worn;
-    m.userData.patchTier = tile ? Math.log2(span / 8) : 0;
-    m.name = `chunk ${a.key}`;
-    return m;
+    return a.mesh ? terrainMesh(a.key,a.mesh,this.recipe().grid,this.blockout.terrainMaterial(a.mesh.worn)) : null;
   }
 
   private clearPreviews(): void {
@@ -883,7 +930,11 @@ export class Forge {
   /** Stage the entire batch before touching the scene. A preview never disposes committed geometry. */
   private draw(answers: MeshAnswer[], preview: boolean, refining=false,prepared?:(THREE.Mesh|null)[]): void {
     const start = performance.now();
-    if(!preview&&answers.length){if(!refining)this.blockout.atmosphere.invalidate();this.terrainSample.invalidate();}
+    if(!preview){
+      if(!refining&&answers.length)this.blockout.atmosphere.invalidate();
+      this.terrainSample.invalidate();
+      this.terrainBatches.dirty=true;
+    }
     const staged = prepared??answers.map((a) => this.makeMesh(a));
     if (!preview) this.clearPreviews();
     const target = preview ? this.previews : this.meshes;
@@ -1417,6 +1468,7 @@ export class Forge {
           // mesh. Keep that chunk exact until the next geometry rebuild.
           g.setDrawRange(0,g.userData.fullCount ?? g.index!.count);
           g.userData.exactPaint=true;
+          this.terrainBatches.dirty=true;
           this.terrainSample.invalidate();
         }
       }else if(!interfaceOnly){
@@ -1436,6 +1488,8 @@ export class Forge {
           this.detailError=false;
           this.retryAt=0;
           this.swaps=0;
+          this.waitingFocus=undefined;
+          this.viewOnMap=false;
           this.inputBox.min.fromArray(r.boundsMm).multiplyScalar(.001);
           this.inputBox.max.fromArray(r.boundsMm,3).multiplyScalar(.001);
           this.blockout.halfExtent=r.boundsMm[3];
@@ -1459,6 +1513,7 @@ export class Forge {
       this.blockout.apply(r.studio ?? studio());
       if (kind === "load") this.blockout.wind.reset(r.seed);
       this.skybox.apply(r,r.studio?.atmosphere?this.blockout.water.sky:undefined);
+      this.terrainBatches.dirty=true;
       for (const mesh of this.meshes.values()) mesh.material = this.blockout.terrainMaterial(mesh.userData.worn);
     } else if (kind === "commit") this.changes.splice(this.cursor);
     if(!interfaceOnly || previous.studio?.models!==r.studio?.models)this.objects.apply(r.studio?.models,(x,z,from)=>
@@ -1994,7 +2049,7 @@ export class Forge {
       this.resetMotion();
       if (enter) {
         this.view.fit(this.camera!, !!this.renderer?.xr.isPresenting, this.kit.head);
-        if (this.renderer?.xr.isPresenting) this.kit.controls.say("Left stick ↕ distance · ↔ brush size. Spread grips to zoom.");
+        if (this.renderer?.xr.isPresenting) this.kit.controls.say("Grip to move the table · Spread grips to zoom · Walk to edit on foot");
       } else {
         this.blockout.cutaway(false);
         this.view.exit(level);
@@ -2183,9 +2238,6 @@ export class Forge {
     this.note();
   }
 
-  private cursorScale = 1;
-  private stickRepeat = 0;
-  private stickSign = 0;
   resize(by: number): void {
     const b=this.blockout;
     if(b.tool==="effect"&&this.fx.current.kind==="Paint"){
@@ -2220,7 +2272,7 @@ export class Forge {
       // On foot the map centre may be out of sight. Aim ahead of the user
       // without moving their camera or casting a ray through the wrist UI.
       if (!this.camera || !this.kit.head) return null;
-      this.camera.getWorldDirection(point);
+      viewCentre(this.camera,undefined,point);
       point.y = 0;
       point.normalize().multiplyScalar(3).add(this.kit.head);
     }
@@ -2242,9 +2294,14 @@ export class Forge {
     let lastXR = false;
     const after = this.kit.scene.onAfterRender;
     this.kit.scene.onAfterRender = (...args) => {
+      if(this.benchmarkFrame && args[0].xr.enabled && args[2]===args[0].xr.getCamera()) {
+        const {calls,triangles}=args[0].info.render;
+        this.benchmarkFrame(performance.now(),calls,triangles);
+      }
       if(this.frameProbe && args[0].xr.enabled && args[2]===args[0].xr.getCamera())
         this.frameProbe.end(performance.now(),this.performancePlace);
       this.previewMode.end(this.kit.scene, this.blockout.water);
+      this.terrainBatches.end();
       this.visibility.end(this.group);
       after.apply(this.kit.scene, args);
       if(args[0].xr.isPresenting || !args[0].getRenderTarget())this.preparing?.frame();
@@ -2256,9 +2313,15 @@ export class Forge {
       const preview = this.previewMode.mode !== "game" && this.group.visible && !this.playing &&
         !this.bench?.active && (renderer.xr.isPresenting || !renderer.getRenderTarget());
       this.blockout.atmosphere.before(renderer,this.view.active || preview);
-      if (this.group.visible) this.visibility.begin(this.group, camera, this.tiles && !preview ? this.blockout.atmosphere.terrainDepth() : Infinity);
+      if (this.group.visible) {
+        const sky=this.blockout.atmosphere;
+        const frustum=this.visibility.begin(this.group, camera, this.tiles && !preview ? sky.terrainDepth() : Infinity);
+        this.terrainBatches.begin(this.group,this.tiles && sky.terrainShadowsCached() ? frustum : undefined);
+      }
       if (preview) this.previewMode.begin(this.kit.scene, this.group, this.blockout.water, this.previewExclusions());
       this.renderer = renderer;
+      // Never steer the editor from a reflection probe or thumbnail pass.
+      if(renderer.xr.isPresenting ? camera!==renderer.xr.getCamera() : !!renderer.getRenderTarget())return;
       this.camera = camera;
       // Frame the model only once the visitor's camera is in place. A deferred VR grant
       // may come after the desktop frame. Refit on that transition, never on head motion.
@@ -2302,7 +2365,7 @@ export class Forge {
       if(!e.repeat)this.explore(!this.exploring);
     },true);
     const pointer = new THREE.Vector2();
-    const aim = (e: PointerEvent): THREE.Vector3 | null => {
+    const aim = (e: Pick<MouseEvent,"clientX"|"clientY">): THREE.Vector3 | null => {
       const canvas = this.renderer?.domElement;
       if (!canvas || !this.camera) return null;
       const box = canvas.getBoundingClientRect();
@@ -2332,14 +2395,14 @@ export class Forge {
     addEventListener("blur", () => { spacePan = false; });
     const pivot=new THREE.Vector3();
     const anchor=(e:PointerEvent|WheelEvent)=>{
-      const at=aim(e as PointerEvent);
+      const at=aim(e);
       return at?this.group.localToWorld(at):plane(new THREE.Vector2(e.clientX,e.clientY));
     };
     addEventListener("contextmenu",e=>{if(mine(e)&&this.view.active)e.preventDefault();},true);
     addEventListener("dblclick",e=>{
       if(!mine(e)||this.bench?.active||!this.view.active||this.editing||this.view.landing||e.button!==0)return;
       e.stopPropagation(); e.preventDefault();
-      const at=aim(e as PointerEvent);
+      const at=aim(e);
       if(at)this.toggleView(false,at);
     },true);
     const editorPointers = new Set<number>();
@@ -2490,6 +2553,7 @@ export class Forge {
         if (this.view.active && this.camera) {
           const at = anchor(e);
           this.view.drag(at, at, Math.exp(-e.deltaY * 0.0015), 0);
+          if (this.brush.visible) this.showBrush(aim(e));
           this.note();
           return;
         }
@@ -2551,11 +2615,10 @@ export class Forge {
     if (at) {
       this.brush.position.copy(at);
       this.brush.quaternion.identity();
-      const cursor = this.inXR ? this.cursorScale : 1;
       if(this.blockout.tool==="effect"&&this.fx.current.kind==="Paint"){this.brush.scale.setScalar(this.fx.current.w/2000);return;}
-      if(this.placing){this.brush.scale.setScalar(cursor*Math.max(.12,.008/this.group.scale.x));return}
+      if(this.placing){this.brush.scale.setScalar(Math.max(.12,.008/this.group.scale.x));return}
       if(this.pen.enabled){
-        this.brush.scale.setScalar(cursor*Math.min(.3,.025 / this.group.scale.x));
+        this.brush.scale.setScalar(Math.min(.3,.025 / this.group.scale.x));
         this.penColour();
         return;
       }
@@ -2570,7 +2633,7 @@ export class Forge {
         (this.brush.material as THREE.MeshBasicMaterial).color.set(["pond","river","drain"].includes(b.layer)?0x53cfff:0x92ef7b);
         return;
       }
-      this.brush.scale.setScalar(this.mode !== "off" ? this.radiusM : cursor*(this.view.landing ? 0.3 : Math.min(0.3, 0.048 / this.group.scale.x)));
+      this.brush.scale.setScalar(this.mode !== "off" ? this.radiusM : (this.view.landing ? 0.3 : Math.min(0.3, 0.048 / this.group.scale.x)));
     }
   }
 
@@ -2614,36 +2677,11 @@ export class Forge {
     return !this.playing && !this.bench?.active && (this.mode !== "off" || tool === "land" || (tool==="effect"&&this.fx.current.kind==="Paint") || this.blockout.plantBrush);
   }
 
-  private adjustStick(dt: number) {
-    const left = this.hands[0]?.handedness === "left" ? this.hands[0] : this.hands[1];
-    const axes = left?.handedness === "left" ? left.gamepad?.axes : undefined;
-    const x = axes?.[2] ?? axes?.[0] ?? 0, y = axes?.[3] ?? axes?.[1] ?? 0;
-    const horizontal = Math.abs(x) >= Math.abs(y);
-    if (this.view.active && !horizontal && Math.abs(y) > .3 && !this.kit.editorScrolling?.() && !this.busyDrawing)
-      this.view.reach(this.kit.head, y, dt);
-    const sign = horizontal && Math.abs(x) > .32 ? Math.sign(x) : 0;
-    if (!sign || !this.ready || !(this.editing || this.view.landing)) {
-      this.stickSign = 0;
-      return;
-    }
-    this.stickRepeat -= dt;
-    if (sign === this.stickSign && this.stickRepeat > 0) return;
-    this.stickRepeat = sign === this.stickSign ? .1 : .3;
-    this.stickSign = sign;
-    if (this.resizable()) this.resize(sign*.25);
-    else {
-      // Point tools have no footprint. Size the marker, never the placed object.
-      this.cursorScale = THREE.MathUtils.clamp(this.cursorScale * 1.2**sign, .25, 4);
-      if (this.brush.visible) this.showBrush(this.brush.position);
-    }
-  }
-
   private offeredPalette = false;
   headsetFrame(dt = 1/72): void {
     const x = this.renderer?.xr;
     if (!x?.isPresenting) {
       this.offeredPalette = false;
-      this.stickSign = 0;
       if (typeof this.hand === "number") this.cancel();
       if (this.grabbing) {
         this.view.reset();
@@ -2667,7 +2705,6 @@ export class Forge {
     if (blocked || grabbing || movingPart) {
       this.bench?.edit.end(undefined,true);
       this.cancel();
-      this.stickSign = 0;
       this.brush.visible = false;
       for (let i = 0; i < 2; i++) {
         this.triggerWas[i] = !!this.hands[i]?.gamepad?.buttons[0]?.pressed;
@@ -2676,7 +2713,6 @@ export class Forge {
       }
       return;
     }
-    if (!this.bench?.active) this.adjustStick(dt);
     if (this.view.active) this.view.settle(this.kit.head, dt, this.kit.controls.theme.motion);
     let overPalette = false;
     const o = this.aimOrigin,

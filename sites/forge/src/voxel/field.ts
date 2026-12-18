@@ -10,6 +10,7 @@
  *
  * No world, kit or DOM dependency: this file can move into the kit as it is.
  */
+import {DISTRICT_MM, STROKE_MARGIN_MM, strokeReach} from "./district.js";
 import {foundations, grade, gradeAt, padWeight} from "./foundations.js";
 import {smoothReach} from "./smooth.js";
 import {displacement} from "./flow.js";
@@ -21,7 +22,7 @@ import type { Mark, Studio } from "./studio.js";
 /** The field's limits: a value saturates here (Int16). */
 export const FIELD_MAX = 32767;
 /** A stroke reaches every sample within this many millimetres beyond its brush, and no other. */
-export const STROKE_MARGIN_MM = 1000;
+export {STROKE_MARGIN_MM} from "./district.js";
 /** Samples a chunk holds along each axis: its 33 corners and one more each side, for normals. */
 export const HALO = 1;
 
@@ -50,6 +51,10 @@ const clamp16 = (v: number): number => (v > FIELD_MAX ? FIELD_MAX : v < -FIELD_M
 /** A 32-bit hash of (seed, i, j, octave): the noise's lattice values. */
 function lattice(seed: number, i: number, j: number, octave: number): number {
   let h = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(i, 0xc2b2ae35) ^ Math.imul(j, 0x27d4eb2f) ^ Math.imul(octave + 1, 0x165667b1);
+  // Math.imul uses only 32 bits. Fold higher lattice bits into the
+  // hash too, preserving every legacy lattice value (including negatives).
+  if(i!==(i|0))h^=Math.imul((i-(i|0))/4294967296,0x27d4eb2d);
+  if(j!==(j|0))h^=Math.imul((j-(j|0))/4294967296,0x165667b5);
   h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
   h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
   return (h ^ (h >>> 15)) >>> 0;
@@ -73,6 +78,7 @@ export function valueNoise(seed: number, x: number, z: number, l: number, octave
 /** The rolling hills' height at (x, z) mm: two octaves of noise over the base. */
 export function hillsHeight(r: Recipe, x: number, z: number): number {
   const { baseMm, heightMm } = r.terrain;
+  if(r.district){x+=r.district[0]*DISTRICT_MM;z+=r.district[1]*DISTRICT_MM;}
   const broad = valueNoise(r.seed, x, z, 16000, 0);
   const fine = valueNoise(r.seed, x, z, 5000, 1);
   return baseMm + idiv(broad * heightMm, 65535) + idiv(fine * idiv(heightMm, 4), 65535) - idiv(heightMm * 5, 8);
@@ -83,7 +89,7 @@ const verticalReach=(s:Stroke)=>s.op==="smooth"&&s.profile?smoothReach(s.radiusM
 export function strokeBox(s: Stroke): [number, number, number, number, number, number] {
   // Erosion has zero weight outside its radius. The halo for normals is
   // included by the chunk intersection, independently of this brush bound.
-  const reach = s.radiusMm + (s.profile || s.op === "erode" || s.op === "smooth" ? 0 : STROKE_MARGIN_MM);
+  const reach = strokeReach(s);
   const box: [number, number, number, number, number, number] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (const p of s.pointsMm) {
     for (let k = 0; k < 3; k++) {
@@ -189,6 +195,7 @@ export function profileColumn(r: Recipe, s: Stroke, x: number, z: number, segmen
   const size = p.scale;
   let relief = 1;
   if (s.op === "erode" || p.noise || p.form) {
+    if(r.district){x+=r.district[0]*DISTRICT_MM;z+=r.district[1]*DISTRICT_MM;}
     const wave = (a:number, b:number, length:number, octave:number) =>
       valueNoise(seed, Math.round(a), Math.round(b), Math.round(length), octave)/32768 - 1;
     const warp = wave(x,z,size*1.5,5)*size*.38;
@@ -265,6 +272,7 @@ function sculpt(r: Recipe, s: Stroke, f: number, x: number, y: number, z: number
   const t = -d / s.radiusMm;
   const weight = t * t * (3 - 2 * t) * s.strength! / 3;
   const seed=r.seed;
+  if(r.district){x+=r.district[0]*DISTRICT_MM;z+=r.district[1]*DISTRICT_MM;}
   const warp = idiv(valueNoise(seed, x, z, 2250, 2) - 32768, 64);
   // Runoff follows winding ridges of noise. Strata cut along gently tilted beds.
   const band = s.pattern === "strata"
@@ -485,7 +493,7 @@ export class HillCache {
   private base = "";
   hits = 0;
   get(r: Recipe, origin: number[], size: number): Int32Array {
-    const base = [r.seed, r.terrain.preset, r.terrain.baseMm, r.terrain.heightMm, r.grid.cellMm, size].join("/");
+    const base = [r.seed, r.district, r.terrain.preset, r.terrain.baseMm, r.terrain.heightMm, r.grid.cellMm, size].join("/");
     if (base !== this.base) {
       this.tiles.clear();
       this.base = base;
@@ -780,7 +788,7 @@ export class BrushCache {
     // JSON array without the closing bracket gives an exact, append-only
     // prefix of complete records. An old asynchronous job cannot reuse or
     // overwrite a newer job's index or checkpoints.
-    const signature = JSON.stringify([base.seed, base.grid, base.boundsMm, base.terrain, ...base.edits]).slice(0,-1);
+    const signature = JSON.stringify([base.seed, base.district, base.grid, base.boundsMm, base.terrain, ...base.edits]).slice(0,-1);
     if (!signature.startsWith(this.signature)) {
       this.fields.clear();
       this.bytes = 0;

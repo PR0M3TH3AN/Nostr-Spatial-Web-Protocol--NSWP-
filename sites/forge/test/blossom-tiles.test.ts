@@ -3,10 +3,11 @@ import {finalizeEvent,prepareForWorld} from "@nswp/core";
 import {BlossomTiles} from "../src/blossom-tiles.js";
 import {publicNote,inspectPost} from "../src/cloud.js";
 import {checked,thumbnail,type Document} from "../src/library.js";
-import {assemble,readRelease,TILED} from "../src/release-codec.js";
+import {assemble,branches,readRelease,TILED,treeLeaves} from "../src/release-codec.js";
 import {prepareParts,releaseOf} from "../src/release.js";
 import {chunkField} from "../src/voxel/field.js";
 import {newRecipe,stateRoot,type Stroke,type Recipe} from "../src/voxel/recipe.js";
+import {defaults} from "../src/signs.js";
 import {studio} from "../src/voxel/studio.js";
 import {highlands,highlandGroves} from "../src/highlands.js";
 
@@ -30,7 +31,16 @@ async function fixture(r:Recipe=landscape()){
   const files=new Map(pins.map((p,i)=>[p.url,bodies[i]]));
   const get=vi.fn(async (url:string)=>files.has(url)?new Response(files.get(url)):new Response(null,{status:404}));
   vi.stubGlobal("fetch",get);
-  return {doc,index:releaseOf(doc,pins),files,bodies,get,pins};
+  for(const {body,...p} of await branches(pins)){
+    const url="https://files.example.org/"+p.hash;
+    pins.push({...p,url});
+    files.set(url,body);
+  }
+  const index=releaseOf(doc,pins);
+  const ordered=index.parts.map(p=>files.get(p.url)!);
+  if(index.parts.some(p=>p.slot==="branch"))
+    ordered.push(...(await treeLeaves(index,ordered)).map(p=>files.get(p.url)!));
+  return {doc,index,files,bodies:ordered,get,pins};
 }
 afterEach(()=>vi.unstubAllGlobals());
 
@@ -92,10 +102,11 @@ it("cancels late reads and keeps the last complete residency",async()=>{
 
 it("retains support dependencies and checks the whole release, including Bellwater",async()=>{
   const r=landscape();
-  r.studio={...studio(),marks:[{kind:"pond",points:[[-123000,0,0]],radius:2200}]};
+  r.studio={...studio(),signs:[{...defaults,id:"111111111111",x:-123000}],marks:[{kind:"pond",points:[[-123000,0,0]],radius:2200}]};
   const {index}=await fixture(r);
   const {stream}=await BlossomTiles.start(index);
   expect(stream.covered(-123,0)).toBe(true);
+  expect(stream.stats.layers?.water).toBe(1);
   const editable=highlands();
   editable.studio!.plants=[...(editable.studio!.plants??[]),...highlandGroves().flat()];
   const bell=await fixture(editable);

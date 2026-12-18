@@ -78,8 +78,8 @@ function surface(finish: Part["finish"]) {
   }
   return m;
 }
-function geometry(shape: Part["shape"], detail: Detail = 2): T.BufferGeometry {
-  const sides = [8, 12, 24][detail];
+function geometry(shape: Part["shape"], detail: Detail = 2, miniature = false): T.BufferGeometry {
+  const sides = miniature ? 4 : [8, 12, 24][detail];
   switch (shape) {
     case "Box":
       return new T.BoxGeometry();
@@ -92,11 +92,11 @@ function geometry(shape: Part["shape"], detail: Detail = 2): T.BufferGeometry {
     case "Plane":
       return new T.PlaneGeometry();
     case "Capsule":
-      return new T.CapsuleGeometry(0.5, 0.7, [2, 3, 5][detail], [8, 12, 20][detail]).scale(1, 1 / 1.7, 1);
+      return new T.CapsuleGeometry(0.5, 0.7, miniature ? 1 : [2, 3, 5][detail], miniature ? 4 : [8, 12, 20][detail]).scale(1, 1 / 1.7, 1);
     case "Sphere":
-      return new T.SphereGeometry(0.5, [8, 12, 16][detail], [4, 6, 10][detail]);
+      return new T.SphereGeometry(0.5, miniature ? 4 : [8, 12, 16][detail], miniature ? 3 : [4, 6, 10][detail]);
     case "Ring":
-      return new T.TorusGeometry(0.475, 0.025, [3, 4, 6][detail], [12, 20, 36][detail]).scale(1, 1, 20);
+      return new T.TorusGeometry(0.475, 0.025, [3, 4, 6][detail], miniature ? 6 : [12, 20, 36][detail]).scale(1, 1, 20);
   }
 }
 export function editedGeometry(data:Cage){
@@ -162,6 +162,34 @@ export class Parts {
   }
   get triangles() {
     return this.meshes.reduce((sum, m) => sum + (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3, 0);
+  }
+  // When a whole asset is only a few pixels wide, bake the finish into
+  // vertex colors. Retain hand edits, lighting and the glow of lit parts.
+  miniature() {
+    const pieces = this.meshes.map(m => {
+      const g = m.userData.edited ? m.geometry.clone() : geometry(m.userData.shape, 0, true);
+      const tint = m.material.map ? new T.Color(enamel.color) : m.material.color;
+      const colors = new Float32Array(g.attributes.position.count * 4);
+      for (let i = 0; i < colors.length; i += 4) {
+        tint.toArray(colors, i);
+        colors[i + 3] = m.material.name === "Amber" ? 1 : 0;
+      }
+      g.setAttribute("color", new T.BufferAttribute(colors, 4));
+      g.deleteAttribute("uv");
+      return g.applyMatrix4(m.matrix);
+    });
+    const combined = mergeGeometries(pieces);
+    for (const piece of pieces) piece.dispose();
+    if (!combined) throw Error("Could not combine miniature.");
+    const material = new T.MeshLambertMaterial({ vertexColors: true });
+    material.onBeforeCompile = shader => {
+      shader.uniforms.amber = { value: new T.Color(0xff9a22) };
+      shader.fragmentShader = "uniform vec3 amber;\n" + shader.fragmentShader.replace(
+        "#include <color_fragment>",
+        "#include <color_fragment>\n totalEmissiveRadiance += amber * diffuseColor.a; diffuseColor.a = 1.0;"
+      );
+    };
+    return { geometry: combined, material };
   }
   // Merge by finish for placement. Never include preview pose, helpers, lights or scene objects.
   compact(detail: Detail = 2) {

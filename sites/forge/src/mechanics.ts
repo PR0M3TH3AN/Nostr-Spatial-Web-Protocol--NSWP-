@@ -1,3 +1,4 @@
+import { physicsLimitMm } from "./physics-bounds.js";
 import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Workshop } from "./fx.js";
@@ -29,7 +30,8 @@ type Packet = {
   locks?: [number, string][];
 };
 type Peer = { packet: Packet; last: number; target?: T.Vector3 };
-export function validPacket(v: any, count: number): v is Packet {
+export function validPacket(v: any, count: number, halfExtent?: number): v is Packet {
+  const limit = physicsLimitMm(halfExtent);
   const int = (x: number, n: number) => Number.isSafeInteger(x) && Math.abs(x) <= n;
   return (
     !!v &&
@@ -74,7 +76,7 @@ export function validPacket(v: any, count: number): v is Packet {
             Array.isArray(a) &&
             (!a.length ||
               ((a.length === 10 || (a.length === 11 && a[10] >= 0 && a[10] <= 60000)) &&
-                a.every((x) => int(x, 100000)) &&
+                a.every((x, i) => int(x, i === 0 || i === 2 ? limit : 100000)) &&
                 Math.abs(Math.hypot(...a.slice(3, 7)) - 1000) < 3)),
         ),
     ) &&
@@ -89,15 +91,13 @@ export function validPacket(v: any, count: number): v is Packet {
               (r, j) =>
                 Array.isArray(r) &&
                 r.length === 15 &&
-                r.every((n) => int(n, 100000)) &&
+                r.every((n, i) => int(n, i === 2 || i === 4 ? limit : 100000)) &&
                 r[0] >= 0 &&
                 r[0] < count * 4 &&
                 v.frames[i][r[0] >> 2].length === 0 &&
                 rows.findIndex((a) => a[0] === r[0]) === j &&
                 Math.abs(r[1]) > 0 &&
                 Math.abs(r[1]) <= 720 &&
-                Math.abs(r[2]) <= 36000 &&
-                Math.abs(r[4]) <= 36000 &&
                 r[3] >= -12000 &&
                 r[3] <= 55000 &&
                 Math.abs(Math.hypot(...r.slice(5, 9)) - 1000) < 3,
@@ -108,7 +108,7 @@ export function validPacket(v: any, count: number): v is Packet {
         v.grip.length === 4 &&
         v.grip[0] >= 0 &&
         v.grip[0] < 24 &&
-        v.grip.every((v: number) => int(v, 40000)))) &&
+        v.grip.every((v: number, i: number) => int(v, i === 1 || i === 3 ? limit + 4000 : 40000)))) &&
     (v.locks === undefined ||
       (Array.isArray(v.locks) &&
         v.locks.length <= count &&
@@ -328,7 +328,7 @@ export class PhysicsRoom {
       this.peers.delete(who);
       return;
     }
-    if (!validPacket(data, this.count) || data.root !== this.root || !this.room.members().some((x) => x.pubkey === who))
+    if (!validPacket(data, this.count, this.sim?.halfExtent) || data.root !== this.root || !this.room.members().some((x) => x.pubkey === who))
       return;
     const old = this.peers.get(who);
     if (old && ((old.packet.epoch === data.epoch && data.seq <= old.packet.seq) || this.time - old.last < 0.3)) return;

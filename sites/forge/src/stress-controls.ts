@@ -1,3 +1,4 @@
+import { installBenchmark } from "./benchmark.js";
 import { runningBuild } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -8,13 +9,13 @@ import { sceneArea } from "./stress-run.js";
 
 import type { AdaptiveReading } from "./stress-diagnostics.js";
 
-function exportReport(pulse: StressPulse) {
+function saveJSON(report:object, name:string) {
   const link = document.createElement("a");
   const url = URL.createObjectURL(
-    new Blob([JSON.stringify({ ...pulse.report(), build: runningBuild() }, null, 2)], { type: "application/json" }),
+    new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }),
   );
   link.href = url;
-  link.download = "forge-bitpulse-" + pulse.diagnostics?.sideM + "m.json";
+  link.download = name;
   try {
     link.click();
   } finally {
@@ -44,7 +45,9 @@ export function installSharing(
       if (unseen) share.suspend();
     }
   });
+  let benchmarking = () => false;
   const allowed = () => {
+    if(benchmarking())return;
     const sample = forge?.performanceSample;
     if (
       !forge ||
@@ -389,10 +392,12 @@ export function installSharing(
         hidden: () => !open || hidden(),
         act() {
           if (!monitor.active) diagnostics.sample(adaptive());
-          exportReport(pulse);
+          saveJSON({...pulse.report(),build:runningBuild()},"forge-bitpulse-" + diagnostics.sideM + "m.json");
         },
       },
     );
   }
+  if(forge && diagnostics?.sideM===640 && forge.published)
+    benchmarking=installBenchmark(kit,forge,()=>share.busy,saveJSON);
   return share;
 }

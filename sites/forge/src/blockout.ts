@@ -436,7 +436,7 @@ export class Blockout {
       return value;
     };
     const refreshDetails=()=>{
-      this.water.crags.rebuild(this.waterMarks,this.plan,this.bed??((x,z)=>sample(x,z)));
+      this.water.crags.rebuild(this.waterMarks,this.plan,this.bed??((x,z)=>sample(x,z)),maps?.crags);
       this.water.ribbons.rebuild(this.waterMarks,this.plan,this.bed,this.water.crags);
       this.outlineRock();
       this.detailsDirty=false;
@@ -476,7 +476,7 @@ export class Blockout {
     if(this.waterDirty || terrainChanged || this.detailsDirty)refreshDetails();
     if(!resettle && this.bed)this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,this.waterDirty?undefined:terrainChanged?keys:[]);
     this.waterDirty=false;
-    this.planting.apply(plants,sample,this.state.paint??original,(x,y,z,h)=>this.clear(x,y,z,h),prepared?.clear);
+    this.planting.apply(plants,sample,this.state.paint??original,(x,y,z,h)=>this.clear(x,y,z,h),prepared?.clear,prepared?.roots);
   }
   private plant(at:THREE.Vector3){
     const list=this.draftPlants!, kind=this.seed;
@@ -697,7 +697,7 @@ export class Blockout {
   terrainRevision = 0;
   private structureKey="";
   private wheelKey="";
-  apply(s: Studio, region=false) {
+  apply(s: Studio, region=false, prepared?:RegionCover) {
     if(JSON.stringify(this.state.paint?.garden)!==JSON.stringify(s.paint?.garden))this.plantingDirty=true;
     if(JSON.stringify(this.state.paint?.grass)!==JSON.stringify(s.paint?.grass))this.plantingDirty=true;
     if(this.state.plants!==s.plants&&JSON.stringify(this.state.plants)!==JSON.stringify(s.plants))this.atmosphere.invalidate();
@@ -740,7 +740,8 @@ export class Blockout {
       const contacts = this.cladding.shade.contacts;
       contacts.clear();
       this.fixedShapes(contacts.add);
-      contacts.bake(wheels);
+      if(prepared?.contacts)contacts.install(prepared.contacts);
+      else contacts.bake(wheels);
       this.wheelKey = wheelKey;
     }
     this.updateLights(s,changed,region);
@@ -775,15 +776,23 @@ export class Blockout {
     }
   }
   private lastOverview=false;
+  private lastEditing=false;
+  private lastSelected=-1;
   private readonly gains = new Float32Array(MAX_LIGHTS).fill(1);
   viewer(eye:THREE.Vector3, overview = false) {
     // Unlike trim, lights need continuous attenuation even within one LOD
     // cell. Keep shader light counts stable and bulb handles selectable.
     this.lightEye.copy(eye);
     if(this.lights.length)this.assignLights(eye,overview);
-    const editing=overview || this.roofs.cutaway || this.masked.length>0;
-    if (!this.detailSample.moved(eye) && this.lastOverview===editing) return;
-    this.lastOverview=editing;
+    // At tabletop scale even an entire house may span only a few pixels.
+    // Restore the selected cell immediately, even with a stationary eye.
+    const editing=(overview && this.model.scale.x>=.01) || this.roofs.cutaway || this.masked.length>0;
+    const selected=overview && this.pick && !this.pick.light ? this.pick.index : -1;
+    if (!this.detailSample.moved(eye) && this.lastOverview===overview &&
+        this.lastEditing===editing && this.lastSelected===selected) return;
+    this.lastOverview=overview;
+    this.lastEditing=editing;
+    this.lastSelected=selected;
     this.sketches.viewer(eye);
     this.water.crags.viewer(eye);
     let first=Infinity;
@@ -800,7 +809,8 @@ export class Blockout {
       }
     }
     for(const cell of this.shells.values()){
-      const far=!editing && cell.bounds.distanceToPoint(eye)>(cell.far?68:80);
+      const far=!editing && cell.bounds.distanceToPoint(eye)>(cell.far?68:80) &&
+        (selected<0 || !cell.rooms.some(room=>room.index===selected));
       if(far===cell.far)continue;
       cell.far=far;
       for(const room of cell.rooms){
@@ -812,7 +822,10 @@ export class Blockout {
           first=Math.min(first,slot,other);
         }
         const slot=this.slots[room.lead];
-        if(!this.masked.includes(room.index))this.boxes.setMatrixAt(slot,far?room.proxy:room.original);
+        const matrix=far?room.proxy:room.original;
+        if(!this.masked.includes(room.index))this.boxes.setMatrixAt(slot,matrix);
+        this.tmp.setFromMatrixPosition(matrix).applyMatrix4(this.ranges[room.index].inverse);
+        this.planCenter.setXY(slot,this.tmp.x,this.tmp.z);
         first=Math.min(first,slot);
       }
     }

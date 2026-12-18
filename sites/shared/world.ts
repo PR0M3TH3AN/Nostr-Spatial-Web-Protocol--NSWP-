@@ -9,6 +9,7 @@
  * `window.__nswpTest` is for automation.
  */
 import * as THREE from "three";
+import { paletteRay } from "./palette-ray.js";
 import { createPerformanceMonitor, type PerformanceMonitor } from "nswp-sdk/three";
 import { arrival, configure, createLeadHand, doorCard, portal, type PortalDestination } from "nswp-sdk";
 // Loaded with the page, never later: it is what tells the page above that this world speaks the menu's words.
@@ -67,7 +68,6 @@ export interface WorldKit {
   /** Modal surfaces own editor inputs. Local model/view changes use the kit's comfort fade. */
   editingBlocked?(allowPalette?: boolean): boolean;
   editorPaletteOpen?(): boolean;
-  editorScrolling?(): boolean;
   /** Register controller listeners before immersive arrival attaches the session. */
   editorXR?(): THREE.WebXRManager;
   editorRayBlocked?(slot: number): boolean;
@@ -81,7 +81,7 @@ export interface WorldKit {
   editMenu?(tab: string): void;
   closeEditor?(): void;
   visitWorld?(url: string | undefined, title: string, naddr: string, entryPoint?: string): void;
-  editView?(change: () => void, landing?: [number, number], yaw?: number, recovery?: EntryPointSpec): void;
+  editView?(change: () => void | false, landing?: [number, number], yaw?: number, recovery?: EntryPointSpec): void;
   scene: THREE.Scene;
   /**
    * The words of a performance on the visitor's screen and in a headset, as they are sung (protocol/18-performances.md,
@@ -1073,12 +1073,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       return !!(xrConsole.pick(raycaster) || panels?.pick(raycaster) || crossing.pick(raycaster));
     },
     editorPaletteOpen: () => paletteOpen(),
-    editorScrolling: () => xrConsole.scrolling,
     editingBlocked: (allowPalette = false) => (xrConsole.open && !(allowPalette && paletteOpen())) || !!panels?.keyboard.open || !!panels?.library.showing || crossing.holding,
     editView: (change, landing, yaw, recovery) => {
       const move = () => faded(() => {
+        // A deferred landing may have been cancelled during the comfort fade.
+        if (change() === false) return;
         stroll.stop();
-        change();
         if (landing && canStand(...landing)) putHead(...landing, yaw === undefined ? undefined : yaw - 180);
       });
       if (!recovery) return move();
@@ -2059,12 +2059,14 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const controllerLines: THREE.Line[] = [];
   const typingOnWrist = () => renderer.xr.isPresenting && paletteOpen() && !!panels?.keyboard.open &&
     !panels.keyboard.isLive && !panels.library.showing && crossing.state === "none";
-  // Only the active workspace gets a guide, terminating on the actual UI plane.
-  // The long game rays and floor reticle remain hidden while painting.
-  let guide: THREE.Line | undefined;
-  const pointAtPalette = (target: THREE.Object3D | undefined) => {
-    const end = target && raycaster.intersectObject(target, false)[0]?.point;
-    if (!end) return;
+  const guides: (THREE.Line | undefined)[] = [];
+  const end = new THREE.Vector3();
+  const pointAtPalette = (hand: number) => {
+    let guide = guides[hand];
+    const tracking = !!guide?.visible;
+    if (guide) guide.visible = false;
+    if (!(typingOnWrist() && paletteRay(raycaster.ray, panels!.keyboard.group.children[0], end, tracking)) &&
+        !paletteRay(raycaster.ray, xrConsole.workspaceSurface ?? undefined, end, tracking)) return;
     if (!guide) {
       guide = new THREE.Line(
         new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
@@ -2073,6 +2075,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       guide.name = "forge-palette-ray";
       guide.renderOrder = 33;
       guide.frustumCulled = false;
+      guides[hand] = guide;
       scene.add(guide);
     }
     const pos = guide.geometry.getAttribute("position");
@@ -2237,7 +2240,6 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     onJump: () => { if (handle.jumpEnabled?.() !== false) jump.jump(); },
     // While a ray rests on the menu, a stick scrolls it and doesn't also walk or turn them.
     sticksTaken: () => xrConsole.scrolling || crossing.holding || handle.xrEditor?.() === "overview",
-    leftXForTool: toolActive,
   });
   for (const [object, options] of toHold) input.grabbable(object, options);
   hooks.input = () => input!.info();
@@ -3176,11 +3178,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     let going = null as readonly (readonly [number, number])[] | null;
     let thingAimed = null as ReturnType<typeof meantAt>;
     reticle.visible = false;
-    if (guide) guide.visible = false;
     if (sliderDrag) guard("wrist slider", slide);
-    if (renderer.xr.isPresenting) {
-      const editorPointers = !!handle.xrEditor?.() && crossing.state === "none" &&
+    const editorPointers = renderer.xr.isPresenting && !!handle.xrEditor?.() && crossing.state === "none" &&
         (!xrConsole.open || paletteOpen()) && (!panels?.keyboard.open || typingOnWrist()) && !panels?.library.showing;
+    const guiding = editorPointers && paletteOpen();
+    for (const [i, guide] of guides.entries()) if (guide && (!guiding || !controllers[i]?.visible)) guide.visible = false;
+    if (renderer.xr.isPresenting) {
       for (const line of controllerLines) line.visible = !editorPointers;
       guard("looking", () => dragLook.update(dt, { walking: false, active: false }));
       let button = null as string | null;
@@ -3197,6 +3200,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       for (const hand of leadHand.order(poses, t)) {
         const c = controllers[hand]!;
         aimFrom(c);
+        if (guiding) pointAtPalette(hand);
         crossing.dragMove(hand, raycaster);
         if (lit !== null) continue;
         const onCard = crossing.pick(raycaster);
@@ -3213,9 +3217,6 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
           const key = panels!.keyboard.pick(raycaster);
           if (!key && typingOnWrist()) return;
           onMenu = key ? null : xrConsole.pick(raycaster);
-          if (editorPointers && paletteOpen() && (onMenu || key)) {
-            pointAtPalette(key ? panels!.keyboard.group.children[0] : xrConsole.workspaceSurface ?? undefined);
-          }
           onPanel = onMenu ? null : (key ?? panels!.pick(raycaster));
         });
         guard("pointing at doors and the floor", () => {

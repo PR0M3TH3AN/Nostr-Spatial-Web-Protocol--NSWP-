@@ -42,6 +42,7 @@ class CoverPage extends WaterPlan {
     super(width,x*CELL-half,z*CELL-half,true);
   }
   pigments?:Uint8Array;
+  origins?:Uint16Array;
   depths?:Uint16Array;
   density?:Uint8Array;
   sizes?:Uint16Array;
@@ -49,7 +50,7 @@ class CoverPage extends WaterPlan {
   blends?:Uint16Array;
   recipes:ForestMix[]=[];
   at(x:number,z:number){return x-this.x+(z-this.z)*this.side;}
-  stamp(m: Mark, candidates:Set<number>, columns:number) {
+  stamp(m: Mark, candidates:Set<number>, columns:number, origin?:number) {
     const r=m.radius, kind=m.kind;
     if(kind==="forest"&&!this.depths){
       const n=this.side**2;
@@ -65,6 +66,7 @@ class CoverPage extends WaterPlan {
         const depth = Math.round(1000 * (1 - Math.sqrt(d2) / r));
         if (blend || this.blends?.[a] || depth >= this.depths![a]) {
           if (this.blends) this.blends[a] = blend;
+          if(origin!==undefined)(this.origins??=new Uint16Array(this.side**2))[a]=origin;
           this.depths![a] = depth;
           const fringe=m.fringe??25;
           this.density![a]=fringe?Math.round(255*fade(depth/(10*fringe))):255;
@@ -234,6 +236,21 @@ export class Landscape {
     }
     this.waterKey=signature;
   }
+  // Publish-only sampler. Retain the winning brush index to retire the
+  // correct silhouette when its page arrives. Skip grass, litter and atlas.
+  skyline(s:Studio, allow:(p:Plant)=>boolean) {
+    this.roads.update(s.marks);
+    s.marks?.forEach((m,i)=>{
+      if(m.kind==="forest"||m.kind==="clear"||m.kind==="grow"||m.kind==="shrink")
+        this.visit(m,m.radius,key=>this.page(key).stamp(m,this.candidates,this.columns,i));
+    });
+    const manual=new Map((s.plants??[]).map((p,i)=>[p,i+512]));
+    return this.scatter(s,s.plants??[],allow,undefined,true).map(p=>{
+      const at=index(p.x,p.z,this.side),x=at%this.side,z=Math.floor(at/this.side);
+      const page=this.cover.get(this.key(x,z));
+      return {p,source:manual.get(p)??page?.origins?.[page.at(x,z)]};
+    });
+  }
   compile(s:Studio,manual:Plant[],allow:(p:Plant)=>boolean,ground?:(x:number,z:number)=>number){
     this.compiledPages=0;
     this.waterField(s);
@@ -370,7 +387,7 @@ export class Landscape {
     for(const p of previous)if(!small(p))this.litter(p,true);
     const result=this.scatter(s,manual,allow,ground);this.pack();return result;
   }
-  private scatter(s: Studio, manual: Plant[], allow: (p: Plant) => boolean, ground?:(x:number,z:number)=>number) {
+  private scatter(s: Studio, manual: Plant[], allow: (p: Plant) => boolean, ground?:(x:number,z:number)=>number, skyline=false) {
     const pads=padsFor(s.blocks);
     const plants: Plant[] = [],
       trees: Plant[] = [];
@@ -412,6 +429,7 @@ export class Landscape {
       (a,b)=>large || this.candidates.size>MAX_TREES ? hash(a,0,41)-hash(b,0,41) : rank(b)-rank(a),
     );
     for (const understory of [false, true]) {
+      if(understory && skyline)break;
       // Scatter the finite ground cover budget across the full forest.
       const spots = understory ? [...canopy].sort((a, b) => hash(a, 0, 25) - hash(b, 0, 25)) : canopy;
       for (const k of spots) {
@@ -483,7 +501,7 @@ export class Landscape {
       }
     }
     // Needles and broadleaf mulch follow surviving crowns, including lone trees.
-    for (const p of trees)this.litter(p,false);
+    if(!skyline)for (const p of trees)this.litter(p,false);
     return plants;
   }
   private litter(p:Plant,clear:boolean){

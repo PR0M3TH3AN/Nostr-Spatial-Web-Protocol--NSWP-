@@ -45,6 +45,19 @@ export class Contacts {
     this.bounds.expandByPoint(p.clone().sub(extent)).expandByPoint(p.clone().add(extent));
     this.shapes.push({ p: p.clone(), half, cos, sin });
   };
+  // A worker can bake this volume before the new buildings are visible.
+  // Keep the texture and uniform objects bound to the current material.
+  snapshot() {
+    return {data:this.field,origin:this.origin.toArray(),size:this.size.toArray()};
+  }
+  install(snapshot:ReturnType<Contacts["snapshot"]>){
+    this.origin.fromArray(snapshot.origin);
+    this.size.fromArray(snapshot.size);
+    this.field=snapshot.data;
+    this.map.image.data=this.field;
+    this.map.needsUpdate=true;
+    this.set(this.strength);
+  }
   bake(wheels: readonly Site[] = []) {
     if (!this.shapes.length) return;
     this.bounds.getSize(this.size).addScalar(2 * reach).max(new T.Vector3(8, 4, 8));

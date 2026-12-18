@@ -1,5 +1,8 @@
 import { it, expect } from "vitest";
 import * as T from "three";
+import { detailAt, terrainDetail } from "../src/detail.js";
+import { EditorEye } from "../src/editor-eye.js";
+import { activeFocus } from "../src/voxel/residency.js";
 import { ViewInstances, Visibility, TerrainMesh } from "../src/visibility.js";
 import { Planting } from "../src/planting.js";
 import { Wind } from "../src/wind.js";
@@ -143,4 +146,58 @@ it("prunes distant canopy cells and preserves exhaustive stereo visibility after
     canopy.onAfterRender();
     expect(canopy.count).toBe(count);
   }
+});
+
+it("targets the stereo midpoint through a rotated miniature, then culls at the new zoom",()=>{
+  const table=new T.Group(),camera=new T.ArrayCamera([eye(-.032),eye(.032)]);
+  const target=new T.Vector3(224,4,-136),focus=new EditorEye();
+  const originals=camera.cameras.map(c=>c.matrixWorld.clone());
+  table.rotateX(Math.PI/2).rotateY(.42);
+  const objects=new ViewInstances(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial(),2);
+  objects.setMatrixAt(0,new T.Matrix4().makeTranslation(0,4,0));
+  objects.setMatrixAt(1,new T.Matrix4().makeTranslation(target.x,4,target.z));
+  const tile=new TerrainMesh(new T.BoxGeometry(8,.1,8),new T.MeshBasicMaterial());
+  tile.geometry.computeBoundingBox();
+  tile.position.copy(target);
+  table.add(objects,tile);
+  const views=new Visibility();
+  for(const scale of [.0017,.1]){
+    table.scale.setScalar(scale);
+    table.position.set(0,0,-1).sub(target.clone().multiplyScalar(scale).applyQuaternion(table.quaternion));
+    table.updateMatrixWorld();
+    expect(focus.update(camera,table,4,320)).toBe(true);
+    expect(focus.position.y).toBeCloseTo(4+1/scale);
+    expect(focus.target.distanceTo(target)).toBeLessThan(1e-8);
+    const patch=activeFocus(focus.target,undefined);
+    const geometry=tile.geometry.clone();
+    geometry.userData.fullCount=24;
+    geometry.boundingSphere=new T.Sphere(target.clone(),6);
+    terrainDetail(geometry,focus.position);
+    expect(geometry.drawRange.start).toBe(scale===.1?0:24);
+    expect(detailAt(target.distanceToSquared(focus.position),0,12,40)).toBe(scale===.1?2:0);
+    expect(patch).toEqual({x:224,z:-136});
+    expect(activeFocus({x:225,z:-132},undefined,patch)).toBe(patch);
+    expect(activeFocus(focus.target,{x:120,z:-64,radius:2},patch)).toEqual({x:120,z:-64,radius:4});
+    views.begin(table,camera);
+    expect(views.stats.selected).toBe(1);
+    expect(tile.intersectsFrustum(new T.FrustumArray().setFromArrayCamera(camera))).toBe(true);
+    views.end(table);
+  }
+  expect(camera.cameras.map(c=>c.matrixWorld)).toEqual(originals);
+  for(const c of camera.cameras){c.rotateY(Math.PI);c.updateMatrixWorld();}
+  expect(focus.update(camera,table,4,320)).toBe(false);
+  views.begin(table,camera);
+  expect(views.stats.selected).toBe(0);
+  expect(tile.intersectsFrustum(new T.FrustumArray().setFromArrayCamera(camera))).toBe(false);
+  views.end(table);
+  expect(focus.update(eye(0),new T.Group(),4,320)).toBe(false);
+});
+
+it("moves the residency target uphill on a tilted map",()=>{
+  const table=new T.Group(), camera=eye(120), focus=new EditorEye();
+  camera.position.set(120,30,100);
+  camera.lookAt(120,0,40);
+  camera.updateMatrixWorld();
+  expect(focus.update(camera,table,0,320,()=>12000)).toBe(true);
+  expect(focus.target.distanceTo(new T.Vector3(120,12,64))).toBeLessThan(.0001);
 });

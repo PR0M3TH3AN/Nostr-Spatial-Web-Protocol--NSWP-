@@ -1,9 +1,10 @@
+import { viewCentre } from "./editor-eye.js";
 import { ViewInstances } from "./visibility.js";
 import { detailAt, type Detail } from "./detail.js";
 import {oak,oakAtlas} from "./oak.js";
-import {oakStyle,design,plantHeight,type Growth} from "./growth.js";
+import type {Growth} from "./growth.js";
+import {prepareRoots,rootStride,type PreparedRoots} from "./prepared-roots.js";
 import {windGLSL,type Wind} from "./wind.js";
-import {small} from "./landscape.js";
 import * as T from "three";
 import {needles} from "./needles.js";
 import {canopy} from "./canopy.js";
@@ -246,7 +247,45 @@ export class Planting {
   private readonly closeTrees: Instance[] = [];
   private population = new Map<string,number>();
   private dense=false;
+  private miniature=false;
   private coverFade={value:0};
+  private coverCells=new Map<number,{x:number;z:number;active:boolean;plants:Instance[]}>();
+  private activeCover:Instance[]=[];
+  // Dense grass already fades out completely at 22 m. Keep the 23/24 m
+  // hysteresis at individual roots but visit only cells within that margin.
+  private indexCover(){
+    this.coverCells.clear();
+    if(!this.coverFade.value)return;
+    for(const p of this.instances){
+      if(p.trunk)continue;
+      const m=p.matrix.elements,x=Math.floor(m[12]/16),z=Math.floor(m[14]/16);
+      const id=x+z*1024;
+      let cell=this.coverCells.get(id);
+      if(!cell){
+        cell={x:x*16+8,z:z*16+8,active:true,plants:[]};
+        this.coverCells.set(id,cell);
+      }
+      cell.plants.push(p);
+    }
+  }
+  private localCover(){
+    if(!this.coverFade.value)return this.instances;
+    this.activeCover.length=0;
+    if(!this.dense)for(const p of this.trunks)this.activeCover.push(p);
+    for(const cell of this.coverCells.values()){
+      const active=Math.abs(this.head.x-cell.x)<=32 && Math.abs(this.head.z-cell.z)<=32;
+      if(active){
+        for(const p of cell.plants)this.activeCover.push(p);
+      }else if(cell.active){
+        for(const p of cell.plants)if(!p.hidden){
+          p.hidden=true;
+          this.changedKeys.add(p.key);
+        }
+      }
+      cell.active=active;
+    }
+    return this.activeCover;
+  }
   private forward=new T.Vector3();
   private facing=new T.Vector3();
   private inverse=new T.Matrix4();
@@ -259,7 +298,6 @@ export class Planting {
   private head = new T.Vector3(0, 1.6, 0);
   private last = new T.Vector3(Infinity, 0, 0);
 
-  private scale = new T.Vector3();
   // Only trunks block artificial movement. Never move the camera to
   // compensate for physical head motion, foliage, or a change of detail.
   private trunks: Instance[] = [];
@@ -331,9 +369,8 @@ export class Planting {
     // Reassign the expensive tiers after turning in place. Use a shared
     // head direction for stereo, with ample peripheral overlap.
     if(camera && this.trunks.length>24){
-      const eye=(camera as T.ArrayCamera).cameras?.[0]??camera;
-      this.forward.set(0,0,-1).transformDirection(eye.matrixWorld)
-        .transformDirection(this.inverse.copy(this.group.matrixWorld).invert());
+      viewCentre(camera,undefined,this.forward);
+      this.forward.transformDirection(this.inverse.copy(this.group.matrixWorld).invert());
     }else this.forward.set(0,0,0);
     const turned=this.forward.distanceToSquared(this.facing)>.025;
     const movement=this.head.distanceToSquared(this.last);
@@ -356,18 +393,27 @@ export class Planting {
     // A distant tree cannot win a detail slot. Keep it in the canopy
     // and collision grid, without sorting the full forest after a turn.
     this.closeOaks.length=this.closeTrees.length=0;
+    // Switch the canopy as a whole when even the nearest tree is tiny.
+    // Hysteresis prevents rebuilding while hovering over the boundary.
+    let miniature=this.dense;
+    const radius=this.miniature?140:180;
     for (const p of this.trunks) {
       const oak=p.kind==="oak" && !!p.form?.style;
       if(!oak&&!this.dense)continue;
       const m=p.matrix.elements;
       const dx=m[12]-this.head.x,dy=m[13]+2.5*p.size-this.head.y,dz=m[14]-this.head.z;
       const range=Math.sqrt(dx*dx+dy*dy+dz*dz);
+      if(range<radius*p.size)miniature=false;
       const along=dx*this.forward.x+dy*this.forward.y+dz*this.forward.z;
       // Let a crown straddling the camera plane keep its detail.
       const away=along < -2.5*p.size;
       p.distance=(away?1000:0)+range/p.size*(p.detail===2?.86:p.detail===1?.94:1);
       if(this.simple || p.distance>=(oak?25:32))this.change(p,0,blend);
       else (oak?this.closeOaks:this.closeTrees).push(p);
+    }
+    if(miniature!==this.miniature){
+      this.miniature=miniature;
+      for(const p of this.trunks)this.changedKeys.add(p.key);
     }
     if(this.dense){
       this.closeTrees.sort((a,b)=>a.distance-b.distance);
@@ -377,7 +423,7 @@ export class Planting {
       }
     }
     this.closeOaks.sort((a, b) => a.distance - b.distance);
-    for (const p of this.instances) {
+    for (const p of this.localCover()) {
       if (p.form?.style || (this.dense && p.trunk)) continue;
       const low = p.kind === "fern" || p.kind === "grass";
       const m = p.matrix.elements;
@@ -493,64 +539,45 @@ export class Planting {
     paint: Paint,
     clear: (x: number, y: number, z: number, head: number) => boolean,
     checked?:Uint8Array,
+    prepared?:PreparedRoots,
   ) {
     this.restore();
     this.fading.clear();
     this.instances.length = this.trunks.length = 0;
     this.population.clear();
     this.activeKeys.clear();
-    let index=-1;
-    for (const p of plants ?? []) {
-      index++;
-      const x = p.x / 1000,
-        z = p.z / 1000,
-        y = (ground?.(p.x, p.z) ?? 0) / 1000;
-      const grass = small(p);
-      if (!Number.isFinite(y) || y + plantHeight(p, paint.garden) > 24 || !(checked?checked[index]:clear(x, y, z, grass ? 0.25 : 2))) continue;
-      let form = design(p, paint.garden);
-      if (p.kind === "oak" && oakStyle(form)) form = { ...form, style: oakStyle(form) };
-      const detailed = p.kind === "oak" && !!form?.style;
-      const fixed = detailed && !!form?.fixed;
-      const hash = (Math.imul(p.x, 73856093) ^ Math.imul(p.z, 19349663)) >>> 0;
-      // Four reusable silhouettes for a painted population. Fixed specimens
-      // have a single exact pose for comparison or art direction.
-      if (detailed && !fixed) form = { ...form, seed: ((form?.seed ?? 359) + ((hash >>> 12) % 4) * 223) % 1000 };
-      const key = form && Object.keys(form).length ? p.kind + JSON.stringify(form) : p.kind;
+    const {rows,designs}=prepared??prepareRoots(plants??[],ground,checked??clear,paint);
+    for(const {key,count} of designs){
       this.activeKeys.add(key);
-      const size = ((fixed ? 1 : 0.78 + (0.37 * ((hash >>> 8) % 101)) / 100) * (p.scale ?? 100)) / 100;
-      const slot = this.instances.length;
-      const instance = (this.pool[slot] ??= {
-        kind: p.kind,
-        key,
-        matrix: new T.Matrix4(),
-        tint: new T.Color(),
-        size: 1,
-        trunk:0, top:0, since:0,
-        distance: 0,
-        detail: 0,
+      this.population.set(key,count);
+    }
+    const [r,g,b]=paint.grass;
+    for(let i=0;i<rows.length;i+=rootStride){
+      const {key,kind,form}=designs[rows[i]];
+      const slot=this.instances.length;
+      const instance=(this.pool[slot]??={
+        kind,key,matrix:new T.Matrix4(),tint:new T.Color(),size:1,
+        trunk:0,top:0,since:0,distance:0,detail:0,
       });
-      const matrix = instance.matrix.makeRotationY(fixed ? 0 : (hash % 628) / 100).scale(this.scale.setScalar(size));
-      matrix.setPosition(x, y, z);
-      const [r, g, b] = paint.grass;
-      instance.tint
-        .setRGB(0.48 + r * 0.00155, 0.53 + g * 0.001, 0.55 + b * 0.002)
-        .multiplyScalar(fixed ? 1 : 0.84 + (0.24 * (hash % 31)) / 30);
-      instance.detail = instance.key === key ? instance.detail : 0;
-      instance.kind = p.kind;
-      instance.form = form;
-      instance.key = key;
-      instance.size = (size * Math.max(form?.height ?? 100, form?.spread ?? 100)) / 100;
+      const c=rows[i+5],s=rows[i+6];
+      instance.matrix.set(c,0,s,rows[i+1],0,rows[i+4],0,rows[i+2],-s,0,c,rows[i+3],0,0,0,1);
+      instance.tint.setRGB(.48+r*.00155,.53+g*.001,.55+b*.002).multiplyScalar(rows[i+7]);
+      instance.detail=instance.key===key?instance.detail:0;
+      instance.kind=kind;
+      instance.form=form;
+      instance.key=key;
+      instance.size=rows[i+8];
       instance.previous=undefined;
       instance.hidden=false;
-      this.population.set(key,(this.population.get(key)??0)+1);
-      instance.trunk=grass?0:(detailed?.25:.16)*size*(form?.spread??100)/100;
-      instance.top=y+2.35*size*(form?.height??100)/100;
-      if(!grass)this.trunks.push(instance);
+      instance.trunk=rows[i+9];
+      instance.top=rows[i+10];
+      if(instance.trunk)this.trunks.push(instance);
       this.instances.push(instance);
     }
     this.dense=this.trunks.length>160;
     this.indexTrunks();
     this.coverFade.value=Number(this.instances.length-this.trunks.length>512);
+    this.indexCover();
     this.selectDetail();
     this.draw();
   }
@@ -581,12 +608,18 @@ export class Planting {
     for (const mesh of this.batches.values()) {
       if (!partial || this.changedKeys.has(mesh.userData.formKey)) mesh.count = 0;
     }
-    for (const p of this.instances) {
+    if(this.coverFade.value){
+      if(this.dense)this.drawRows(this.trunks,partial);
+      this.drawRows(this.activeCover,partial);
+    }else this.drawRows(this.instances,partial);
+    this.flush(partial);
+  }
+  private drawRows(rows:Instance[],partial:boolean){
+    for(const p of rows){
       if (p.hidden || partial && !this.changedKeys.has(p.key)) continue;
       this.submit(p,p.detail,p.previous===undefined?0:p.since);
       if(p.previous!==undefined)this.submit(p,p.previous,-p.since);
     }
-    this.flush(partial);
   }
   private submit(p:Instance,detail:Detail,fade:number){
     const style = p.form?.style;
@@ -596,7 +629,7 @@ export class Planting {
     const needed=this.population.get(p.key)!;
     // Allocate for the population of this design, not the world ceiling.
     // Grow geometrically so a painted stroke rarely reallocates a batch.
-    if(mesh && mesh.instanceMatrix.count<needed){
+    if(mesh && (mesh.instanceMatrix.count<needed || (distant && mesh.userData.miniature!==this.miniature))){
       this.group.remove(mesh);
       mesh.dispose();
       mesh.geometry.dispose();
@@ -605,7 +638,7 @@ export class Planting {
     if (!mesh) {
       const grass = p.kind === "grass" || p.kind === "fern";
       const material = p.kind==="pine" && detail>0 ? this.pineMaterial() : style && style > 1 ? this.oakMaterial(style === 3 && detail > 0) : this.material;
-      const geometry=distant ? canopy(p.kind==="oak"?"oak":"pine",p.form) : template(p.kind,p.form,detail);
+      const geometry=distant ? canopy(p.kind==="oak"?"oak":"pine",p.form,this.miniature) : template(p.kind,p.form,detail);
       const capacity=Math.max(8,2**Math.ceil(Math.log2(needed)));
       mesh = new ViewInstances(geometry, material, capacity, distant);
       mesh.geometry.setAttribute("forgeFade",new T.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count),1));
@@ -613,6 +646,7 @@ export class Planting {
       mesh.receiveShadow = true;
       mesh.name = "forge-" + p.kind;
       mesh.userData.formKey = p.key;
+      mesh.userData.miniature = distant && this.miniature;
       mesh.userData.detail = detail;
       mesh.count = 0;
       this.group.add(mesh);

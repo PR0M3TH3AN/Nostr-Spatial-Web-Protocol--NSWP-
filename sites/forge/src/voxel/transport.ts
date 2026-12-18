@@ -1,3 +1,4 @@
+import {DISTRICT_MM} from "./district.js";
 import type { Recipe, Stroke } from "./recipe.js";
 import { contact, fieldReader, valueNoise } from "./field.js";
 import { N, patch, limit } from "./flow.js";
@@ -49,7 +50,7 @@ export function transport(r: Recipe, s: Stroke) {
       heights[k] = lo;
       active.push(k);
       water[k] = hit.weight;
-      grain[k] = valueNoise(r.seed, x, z, Math.max(300, Math.round(p.scale * 0.42)), 18) / 65536;
+      grain[k] = valueNoise(r.seed, x+(r.district?.[0]??0)*DISTRICT_MM, z+(r.district?.[1]??0)*DISTRICT_MM, Math.max(300, Math.round(p.scale * 0.42)), 18) / 65536;
     }
   // Gather runoff from a collar around the stroke. The 33² routing grid is
   // transient worker memory. Only the original signed patch goes on the wire.

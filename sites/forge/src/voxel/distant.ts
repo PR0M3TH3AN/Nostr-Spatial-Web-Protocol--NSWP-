@@ -1,22 +1,18 @@
-// Render-only worker output. The original indices always occupy the prefix,
-// including in distant chunks. No substitute field, vertex or gameplay mesh.
+// Render-only worker output. Soil, collision and brush support always index
+// the untouched full-resolution prefix. The other ranges share its vertices.
 import { MeshoptSimplifier as reducer } from "three/examples/jsm/libs/meshopt_simplifier.module.js";
 import type { ChunkMesh } from "./mc.js";
 
-const ready = reducer.supported
-  ? reducer.ready.then(
-      () => true,
-      () => false,
-    )
-  : Promise.resolve(false);
+const ready = reducer.supported ? reducer.ready.then(() => true, () => false) : Promise.resolve(false);
 
-export async function distantIndices(m: ChunkMesh, paint: Uint8Array, span=8) {
+type Levels = { indices: ChunkMesh["indices"]; horizon?: number };
+export async function terrainLevels(m: ChunkMesh, paint: Uint8Array, span=8, wide=true): Promise<Levels> {
   const { indices, positions, normals, wear } = m;
-  if (indices.length < 600 || indices.length > 60000 || !(await ready)) return indices;
+  if (indices.length < 600 || indices.length > 60000 || !(await ready)) return { indices };
   try {
     const locks = new Uint8Array(wear.length);
     for (let i = 0; i < locks.length; i++) {
-      // Preserve contact points at chunk faces, weathering, and paint marks.
+      // Keep contact points at chunk faces, weathering, and paint marks.
       // LockBorder also covers open mesh boundaries away from those planes.
       if (
         positions[i * 3] % span === 0 ||
@@ -28,28 +24,35 @@ export async function distantIndices(m: ChunkMesh, paint: Uint8Array, span=8) {
       )
         locks[i] = 1;
     }
-    const [far, error] = reducer.simplifyWithAttributes(
-      indices,
-      positions,
-      3,
-      normals,
-      3,
-      [0.08, 0.08, 0.08],
-      locks,
-      Math.floor(indices.length / 12) * 3,
-      0.015,
-      ["LockBorder", "ErrorAbsolute"],
-    );
-    if (error > 0.015 || !far.length || far.length > indices.length * 0.85) return indices;
-    const packed =
-      indices instanceof Uint16Array
-        ? new Uint16Array(indices.length + far.length)
-        : new Uint32Array(indices.length + far.length);
+    // Reduce directly from the source each time so errors do not accumulate.
+    // The outer cut is for a patch at least 110 model metres away, including
+    // when the entire editor table fits on the palm of a hand.
+    const reduce = (fraction:number, limit:number) => {
+      const [next, error] = reducer.simplifyWithAttributes(
+        indices, positions, 3, normals, 3, [0.08, 0.08, 0.08], locks,
+        Math.floor(indices.length * fraction / 3) * 3, limit,
+        ["LockBorder", "ErrorAbsolute"],
+      );
+      return error <= limit && next.length ? next : indices;
+    };
+    const middle = reduce(.25,.015);
+    const mid = middle.length <= indices.length * .85 ? middle : undefined;
+    const outer = wide ? reduce(.075,.09) : indices;
+    const far = outer.length <= (mid ?? indices).length * .8 ? outer : undefined;
+    if (!mid && !far) return { indices };
+    const end = indices.length + (mid?.length ?? 0);
+    const size = end + (far?.length ?? 0);
+    const packed = indices instanceof Uint16Array ? new Uint16Array(size) : new Uint32Array(size);
     packed.set(indices);
-    packed.set(far, indices.length);
-    return packed;
+    if (mid) packed.set(mid, indices.length);
+    if (far) packed.set(far, end);
+    return { indices:packed, horizon:far ? end : undefined };
   } catch {
     // Insufficient WebAssembly memory must not prevent opening or saving a world.
-    return indices;
+    return { indices };
   }
+}
+
+export async function distantIndices(m: ChunkMesh, paint: Uint8Array, span=8) {
+  return (await terrainLevels(m,paint,span,false)).indices;
 }

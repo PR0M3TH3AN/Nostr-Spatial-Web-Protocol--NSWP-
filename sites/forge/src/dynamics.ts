@@ -1,3 +1,4 @@
+import { physicsLimitMm } from "./physics-bounds.js";
 import R from "@dimforge/rapier3d-compat";
 import { installSurfaces, type MovingSurface } from "./rigid-surfaces.js";
 import { Fractures } from "./fractures.js";
@@ -74,6 +75,11 @@ export class Dynamics {
   private boxes: Box[] = [];
   readonly fragments: Fractures;
   readonly contactTriangles: number;
+  readonly halfExtent: number;
+  private readonly limit: number;
+  private idle = false;
+  private supportChanged = false;
+  get sleeping() { return this.idle; }
   private moving: Box[] = [];
   private studio: MovingSurface[] = [];
   private turn = new T.Quaternion();
@@ -130,6 +136,8 @@ export class Dynamics {
     private fx: Workshop,
     private b: Blockout,
   ) {
+    this.halfExtent = b.halfExtent ?? 32000;
+    this.limit = physicsLimitMm(this.halfExtent) / 1000;
     this.world.gravity.y = -9.81 * (b.state?.motion?.gravity ?? 100) / 100;
     this.world.timestep = step;
     this.fragments = new Fractures(this.world, this.boxes, fx, b);
@@ -218,6 +226,9 @@ export class Dynamics {
     x.broken = true;
     x.m.visible = false;
     x.body.setEnabled(false);
+    // Removing a sleeping support must still wake the load above.
+    this.supportChanged = true;
+    for(const other of this.boxes) if(!other.broken && other.body.isSleeping())other.body.wakeUp();
     if (velocity) this.fragments.split(this.boxes.indexOf(x), velocity, burnt);
     this.fx.hit(x.m.position, up, "Timber", undefined, false);
   }
@@ -327,6 +338,14 @@ export class Dynamics {
         if (target && !x.broken) this.spring(x, target);
         x.old.copy(x.body.linvel());
       }
+      // A stationary local player says nothing about remote actors. Only
+      // suspend the solver when Rapier says the entire dynamic island sleeps.
+      // Signals, heat/water, grip springs and external hits still run above,
+      // waking bodies before this check. Never skip a mover, cable or board.
+      this.idle = !this.supportChanged && !this.studio.length && !this.moving.length && !this.ropes.length &&
+        !this.fragments.count && this.boxes.every(x => x.broken || x.body.isSleeping());
+      if (this.idle) continue;
+      this.supportChanged = false;
       this.pull(active);
       this.world.step();
       this.fragments.step();
@@ -335,7 +354,7 @@ export class Dynamics {
         x.m.position.copy(x.body.translation());
         x.m.quaternion.copy(x.body.rotation());
         const f = this.fx.list[x.id].fracture;
-        if (x.m.position.y < -12 || Math.abs(x.m.position.x) > 36 || Math.abs(x.m.position.z) > 36) this.break(x);
+        if (x.m.position.y < -12 || Math.abs(x.m.position.x) > this.limit || Math.abs(x.m.position.z) > this.limit) this.break(x);
         else if (f && x.old.distanceTo(x.body.linvel()) >= f) this.break(x, x.old);
       }
     }

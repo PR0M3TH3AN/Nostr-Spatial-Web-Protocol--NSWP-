@@ -4,9 +4,15 @@
 
 **Preview.** Choose **Game lighting** to see the authored sky and weather, **Neutral lighting** for steady light without the sky, or **LOD wireframe** to see detail change as you move. Mint and blue show the finest terrain, violet and pink the middle bands, orange the coarsest. Grey marks geometry outside the colour bands. These controls also work on the wrist and leave the saved world unchanged.
 
+**Editing at a distance.** Select Pan and zoom into a corner of the map in LOD wireframe. The detailed terrain and nearby scenery follow the area in view. A visible brush takes priority so its stroke can cross a page boundary. Looking away from the table keeps the last neighbourhood loaded.
+
 **Bellwater 640 m (experimental).** In Worlds, choose **Bellwater · Stream & sculpt 640 m** to try regional loading. Enter edit mode, drag across a page boundary and undo the stroke. The regional journal stays on this device. Choose **Worlds → Save full copy** to fetch the remaining pages and unlock all tools. **Bellwater · Edit 640 m** starts with the full recipe. Choose 640 m under **New world size** or open `/?size=640` for a blank map.
 
+**Larger landscapes.** Open a full 640 m copy, then **Worlds → Local districts · Experimental → Start local atlas from 640 m copy**. Save and open a neighbour to extend the landscape. Terrain strokes carry across edges. Water, objects and gameplay stay within each district. The [atlas instructions](storage.md#sparse-district-atlas) cover local saves and optional public links.
+
 **Performance tests.** On your wrist or desktop, open **Worlds** and choose **Bellwater 320 m · BitPulse** or **Bellwater 640 m · Streaming**. Both launch a read-only test. Use **Travel → Back to Forge** to return. Both offer optional VR performance reports.
+
+**Repeatable comparison.** In the standalone Bellwater 640 m stress test on Quest 3S, select **View → Quest 3S · Compare locally**. This optional run moves you between nine viewpoints with fades. Stop at any time. Save or discard the local result. See [desktop comparisons](benchmark.md) to test a change against the same route.
 
 **Local 640 m test.** Open [Bellwater 640](https://forge.bitblocks.network/?example=stress640). Follow the road east to the watchtower and return to the village. In VR, measure at least 30 active seconds, then open **View → Streaming · 640 m · local → Save local JSON**. The local BitPulse summary includes frame intervals, region and index reads, and tracked buffers. Build time includes the wait for new geometry. Install time measures the synchronous work needed to switch to the next region. Both report sampled peaks. Streaming details stay local. Use the separate report flow below to send an optional performance summary.
 
@@ -66,7 +72,7 @@ Open **Forge → Settings → Performance monitor** on the wrist. The [kit’s V
 - **Terrain LOD** compares selected terrain triangles with all loaded chunks at full resolution and counts reduced tiles. **Plants H/M/L** counts plant instances assigned high, medium and low detail. Both describe selection before visibility culling. Neither estimates whole-frame savings.
 - Try shrinking a planted world and then walking up to a tree. Look for more low-detail plants and higher terrain savings at a distance. Look for high detail returning nearby. Compare calls and triangles from the same viewpoint.
 
-The editor monitor is local. Only the separate Bellwater stress test offers the optional private report above.
+The editor monitor is local. Eligible unchanged public samples also offer the separate private report above.
 
 ## Desktop shortcuts and sculpting
 
@@ -86,9 +92,9 @@ Choose a terrain tool and adjust its properties on the right. In VR adjust the s
 
 In God’s eye the black figure at the edge is 1.8 m tall. On a flat overhead map it faces the screen for readability. Tilt the map or use the headset to see it standing on its base. The monochrome XYZ compass follows the map orientation in the lower right of the desktop viewport. In VR, raise either forearm to see it above the arch while the menu is closed. Y is up. Choose **XYZ** on the toolbar or **Scale figure & XYZ** on the wrist to hide both guides. The guides never become part of the world or its door preview.
 
-Coming through the editor door in VR, the miniature waits beyond the sill until the chamber clears, then settles within reach. Pull the left stick back to bring the table closer or push forward to move it away. Aim away from the palette when doing this. **Fit** recentres the table in front of you at its original scale. Published games keep their own player entrances.
+Coming through the editor door in VR, the miniature waits beyond the sill until the chamber clears, then settles within reach. Grip to move the table and spread both grips to zoom. Choose **Ground** or **Walk** to edit on foot with your usual movement and turning controls. **Fit** recentres the table in front of you at its original scale. Published games keep their own player entrances.
 
-Turn your wrist and press **Forge**. Choose **Room**, **Raise** or **Water** on the left, then adjust the controls on the right. Snap, Hints and Trace appear between the panels when available. Point at the inspector and move the stick vertically to scroll. Aim beside or between panels and hold the trigger to draw. Lowering your arm keeps the palette open. **Done** simply puts it away. A translucent sphere shows the current brush. Move the left stick left or right to shrink or grow it. For placement tools this adjusts the marker without resizing the object. For painting, it changes the area covered without resizing plants. The top bar includes **Worlds** for saves, **Team** for co-op and **Explore** for play. Use the arch for BitPortal. The larger text setting keeps the grouped list with **Build → Room** and **Terrain → Add ground**.
+Turn your wrist and press **Forge**. Choose **Room**, **Raise** or **Water** on the left, then adjust the controls on the right. Snap, Hints and Trace appear between the panels when available. Point at the inspector and move the stick vertically to scroll. Aim beside or between panels and hold the trigger to draw. Lowering your arm keeps the palette open. **Done** simply puts it away. A translucent sphere shows the current brush. Adjust the radius on the wrist without resizing plants. A short guide stays visible just outside the palette, so you can line up a selection without activating anything. The top bar includes **Worlds** for saves, **Team** for co-op and **Explore** for play. Use the arch for BitPortal. The larger text setting keeps the grouped list with **Build → Room** and **Terrain → Add ground**.
 
 Open **Overview**. With **Pan** selected, drag to move the landscape and double-click open ground to stand there. Scroll at the point you want to inspect. Right-drag or hold Shift and drag to orbit and tilt. Middle drag pans even with a brush selected. **Fit** restores the overhead view. On touch, use two fingers to pan, pinch and turn, **Tilt** to switch angle, then **Walk** and tap open ground. In VR use the grips to move and scale the miniature and **Walk** to land.
 

@@ -307,6 +307,58 @@ async function checkpoint() {
   await second.ctx.close();
   console.log("Restored the marked trail and two remaining filters in a fresh mobile profile. No replay.");
 }
+async function atlasTrial(){
+  const writer=await open("recipe=/region-trial.json",true);
+  const has=id=>s=>s.items.some(i=>i.id===id);
+  const label=(s,id)=>s.items.find(i=>i.id===id)?.label;
+  const wait=id=>writer.page.waitForFunction(id=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id===id)),id);
+  const saveFiles=async(id,next)=>{
+    for(let i=0;i<20;i++){
+      const panel=await writer.section();
+      if(has(next)(panel))return;
+      const before=label(panel,id);
+      assert.ok(before);
+      await writer.run(id,null,s=>has(next)(s)||!!label(s,id)&&label(s,id)!==before);
+    }
+    throw Error("Unexpected file count");
+  };
+  await wait("fg-districts");
+  await writer.run("fg-districts",null,has("fg-district-save"));
+  await writer.run("fg-district-save",null,has("fg-districts"));
+  assert.equal(posts.size+blobs.size,0);
+  for(const x of [0,1]){
+    if(x)await writer.run("fg-district-east",null,has("fg-districts"));
+    await writer.page.waitForFunction(x=>window.__forge.recipe().district?.[0]===x,x);
+    await writer.run("fg-share",null,s=>has("fg-upload")(s)||has("fg-publish")(s));
+    await saveFiles("fg-upload","fg-publish");
+    await writer.run("fg-publish",null,has("fg-post"));
+    await writer.run("fg-districts",null,has("fg-atlas-add"));
+    await writer.run("fg-atlas-add",null,has("fg-atlas-item-"+x));
+  }
+  assert.equal(posts.size,2);
+  const before=blobs.size;
+  await writer.run("fg-atlas-check",null,has("fg-atlas-file"));
+  assert.equal(blobs.size,before);
+  await saveFiles("fg-atlas-file","fg-atlas-post");
+  assert.equal(blobs.size,before+3);
+  await writer.run("fg-atlas-post",null,has("fg-atlas-copy"));
+  const url=new URL((await writer.section()).items.find(i=>i.id==="fg-atlas-copy").copy);
+  assert.equal(posts.size,3);
+  await writer.ctx.close();
+  const spectator=await open(url.search.slice(1),false,false);
+  await spectator.run("fg-atlas-link",null,has("fg-atlas-visit-east"));
+  const current=()=>spectator.page.evaluate(()=>window.__forge.recipe().district);
+  assert.deepEqual(await current(),[0,0]);
+  await spectator.run("fg-atlas-visit-east",null,s=>label(s,"fg-atlas-visit-west")?.includes("1, 0"));
+  assert.deepEqual(await current(),[1,0]);
+  await spectator.run("fg-atlas-visit-east",null,s=>s.note?.includes("No published district"));
+  assert.deepEqual(await current(),[1,0]);
+  await spectator.run("fg-atlas-visit-west",null,s=>label(s,"fg-atlas-visit-east")?.includes("0, 0"));
+  assert.deepEqual(await current(),[0,0]);
+  await spectator.ctx.close();
+  console.log("Two approved districts, exact signed atlas, cold guest travel, missing neighbour and return passed.");
+}
+
 async function regionTrial(){
   const has=id=>s=>s.items.some(i=>i.id===id);
   async function publish(session,expected){
@@ -523,7 +575,8 @@ async function release(){
   });
 }
 try {
-  if(hierarchical||process.argv.includes("--regions"))await regionTrial();
+  if(process.argv.includes("--atlas"))await atlasTrial();
+  else if(hierarchical||process.argv.includes("--regions"))await regionTrial();
   else if(process.argv.includes("--tiles"))await tileTrial();
   else if(process.argv.includes("--goals")) await goals();
   else if(process.argv.includes("--checkpoint")) await checkpoint();

@@ -18,6 +18,9 @@ function integer(n: number, low: number, high: number) {
 }
 // Conservative triangles per part, including cylinder caps and capsule poles.
 const cost = { Box: 12, Cylinder: 96, Shade: 96, Cone: 48, Plane: 2, Sphere: 288, Capsule: 480, Ring: 432 };
+export function modelTriangles(model:Model) {
+  return model.parts.reduce((n, p) => n + (p.edits ? cage(p.shape,p.edits).faces.reduce((count,f)=>count+f.length-2,0) : cost[p.shape]), 0);
+}
 // A manifest preflight uses placeholder coordinates. The real poses are
 // validated by layout() on each regional composition and the full revision.
 export function readAssets(input: Asset[],half=32000,preflight=false): Asset[] {
@@ -34,7 +37,7 @@ export function readAssets(input: Asset[],half=32000,preflight=false): Asset[] {
     const hash = assetId(model);
     if (hash !== a.hash || seen.has(hash)) throw Error("Studio version mismatch.");
     seen.add(hash);
-    triangles += model.parts.reduce((n, p) => n + (p.edits ? cage(p.shape,p.edits).faces.reduce((count,f)=>count+f.length-2,0) : cost[p.shape]), 0) * a.poses.length;
+    triangles += modelTriangles(model) * a.poses.length;
     if (triangles > 160000) throw Error("Studio geometry budget reached. Simplify the model or use fewer copies.");
     const poses = a.poses.map((p) => ({
       ...(p.track?{track:track(p.track),channel:integer(p.channel??0,0,16)}:{}),
