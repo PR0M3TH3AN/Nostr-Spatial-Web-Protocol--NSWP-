@@ -48,6 +48,7 @@ it("selects adaptive detail from the nearest patch edge and each cut's measured 
   const paint=new Uint8Array(source.wear.length*8);
   const levels=await terrainLevels(source,paint,32);
   const full=source.indices.length, horizon=levels.horizon!;
+  expect(levels.cutVertices).toEqual([new Set(levels.indices.slice(full,horizon)).size,new Set(levels.indices.slice(horizon)).size]);
   expect(levels.errors![0]).toBeLessThan(.01);
   expect(levels.errors![1]).toBeLessThan(.03);
   expect(horizon-full).toBeLessThan(full*.16);
@@ -221,4 +222,23 @@ it("excludes previewed and repainted chunks, evicts stale batches and accounts f
   batch.end();vis.end(group);
   batch.rebuild(meshes,false);
   expect(batch.stats.bytes).toBe(0);
+});
+
+it("combines neighbouring source tiers only for matching effective detail and material",()=>{
+  const {group,meshes,batch}=fixture();
+  const [a,b,c,d]=[...meshes.values()];
+  b.userData.patchTier=1;
+  b.geometry.setDrawRange(0,6);
+  c.userData.patchTier=1;
+  d.material=new T.MeshBasicMaterial();
+  batch.rebuild(meshes,true);
+  batch.begin(group,new T.Frustum());
+  expect([a.visible,b.visible,c.visible,d.visible]).toEqual([false,false,true,true]);
+  expect(wireBand(group.getObjectByName("forge-terrain-batch") as T.Mesh)).toBe(1);
+  batch.end();
+  b.geometry.userData.exactPaint=true;
+  batch.rebuild(meshes,true);
+  batch.begin(group,new T.Frustum());
+  expect(batch.stats.savedCalls).toBe(0);
+  batch.end();
 });
