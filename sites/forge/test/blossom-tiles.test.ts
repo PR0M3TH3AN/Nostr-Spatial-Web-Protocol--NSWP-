@@ -6,7 +6,7 @@ import {checked,thumbnail,type Document} from "../src/library.js";
 import {assemble,readRelease,TILED} from "../src/release-codec.js";
 import {prepareParts,releaseOf} from "../src/release.js";
 import {chunkField} from "../src/voxel/field.js";
-import {newRecipe,stateRoot,type Recipe} from "../src/voxel/recipe.js";
+import {newRecipe,stateRoot,type Stroke,type Recipe} from "../src/voxel/recipe.js";
 import {studio} from "../src/voxel/studio.js";
 import {highlands,highlandGroves} from "../src/highlands.js";
 
@@ -133,4 +133,31 @@ it("reuses unaffected files across a cross-border edit, undo and redo",async()=>
   expect((await fixture(r)).pins).toEqual(pins);
   r.edits.push(edit);
   expect((await fixture(r)).pins).toEqual(changed.pins);
+});
+
+it("loads all four neighbours of a corner as one gesture and keeps the edit through eviction",async()=>{
+  const r=newRecipe(23,640);
+  for(const x of [184000,202000])for(const z of [184000,202000])
+    r.edits.push({id:r.edits.length+1,op:"add",radiusMm:2000,pointsMm:[[x,0,z]]});
+  r.edits.push({id:5,op:"add",radiusMm:2000,pointsMm:[[-230000,0,-230000]]});
+  const {doc,index}=await fixture(r);
+  const {stream}=await BlossomTiles.start(index);
+  const brush:Stroke={id:stream.nextId,op:"add",radiusMm:2000,pointsMm:[[191000,0,191000],[194000,0,194000]]};
+  expect(stream.covers(brush)).toBe(false);
+  const stage=await stream.stage({x:0,z:0},brush);
+  expect(stage!.recipe.edits.map(s=>s.id)).toEqual([1,2,3,4]);
+  stream.commit(stage!);
+  expect(stream.covers(brush)).toBe(true);
+  stream.overlay=[brush];
+  const away=await stream.stage({x:-230,z:-230});
+  stream.commit(away!);
+  expect(stream.covers(brush)).toBe(false);
+  expect(away!.recipe.edits.map(s=>s.id)).toEqual([5,6]);
+  const back=await stream.stage({x:192,z:192});
+  expect(back!.recipe.edits.map(s=>s.id)).toEqual([1,2,3,4,6]);
+  stream.commit(back!);
+  expect((await stream.editable()).edits).toEqual([...doc.recipe.edits,brush]);
+  const bad=structuredClone(index);
+  bad.parts[1].region!.bounds[0]--;
+  await expect(BlossomTiles.start(bad).then(({stream})=>stream.editable())).rejects.toThrow();
 });

@@ -12,7 +12,7 @@ export const toolPaths = {
   Jump: "M12 21V4m-7 7 7-7 7 7",
   Comments: "M4 4h16v12H9l-5 5zM8 8h8M8 12h5",
   HUD: "M3 4h18v14H3zM7 8h6M7 11h4M16 14h2",
-  Editor: "M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M9 15v6",
+  Preview: "M10 2a10 10 0 1 0 0 20V2Zm3 0q8 2 8 10t-8 10m0-16h6m-6 6h8m-8 6h6",
   Select: "M5 3l14 10-7 1-4 7z",
   Raise: "M2 19h20M6 15l6-10 6 10M12 5v11",
   Nature: "M11 21V11M6 14L11 3l5 11h-3l4 4H5l4-4zM18 9l2-4 3 8h-4",

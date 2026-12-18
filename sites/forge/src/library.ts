@@ -1,5 +1,5 @@
 import { cleanFileName, fitsInSave, isHex64 } from "@nswp/core";
-import { DEFAULTS, WIDE_BOUNDS, normalize, recipeText, stateRoot, type Recipe } from "./voxel/recipe.js";
+import { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, normalize, recipeText, stateRoot, type Recipe } from "./voxel/recipe.js";
 import { contains, isStrip, knots, rail, worldPoint } from "./voxel/sketch.js";
 import { toPlan } from "./voxel/frame.js";
 import { strokeBox } from "./voxel/field.js";
@@ -73,7 +73,7 @@ export function checked(input: unknown): Recipe {
 // Run the candidate accounting in the scale study only. Existing clients
 // must still be able to reopen everything the live editor accepts.
 export function checkBudget(r: Recipe, studyColumns = false) {
-  if ((![String(DEFAULTS.boundsMm),String(WIDE_BOUNDS)].includes(String(r.boundsMm))) || r.grid.cellMm !== 250 || r.grid.chunkCells !== 32)
+  if ((![String(DEFAULTS.boundsMm),String(WIDE_BOUNDS),String(LARGE_BOUNDS)].includes(String(r.boundsMm))) || r.grid.cellMm !== 250 || r.grid.chunkCells !== 32)
     throw Error("This world needs a different terrain grid.");
   let work = 0;
   for (const s of r.edits) {
@@ -86,6 +86,7 @@ export function checkBudget(r: Recipe, studyColumns = false) {
     work += samples(0) * samples(2) * cost;
     if (work > 600_000_000) throw Error("This landscape exceeds the alpha sculpting budget.");
   }
+  return work;
 }
 
 export async function verify(info: Revision, input: unknown): Promise<Document> {

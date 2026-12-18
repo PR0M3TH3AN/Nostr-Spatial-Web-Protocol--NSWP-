@@ -3,7 +3,7 @@ import { addressesFor, learnFileHosts, ownHostsOnly } from "../../../packages/sd
 import { worldSigner, type WorldSigner } from "nswp-sdk/three";
 import { metadata, type Document } from "./library.js";
 import { sha256Hex } from "./voxel/canonical.js";
-import { decodeTiles, assemble, readRelease, RELEASE, TILED, split, type Pending, type Pin, type Release } from "./release-codec.js";
+import { unpackSpatial, decodeTiles, assemble, readRelease, RELEASE, SPATIAL, TREE, treeLeaves, TILED, split, type Pending, type Pin, type Release } from "./release-codec.js";
 
 // No permanent extra thread on Quest. The worker exists only while (de)compressing a selected game.
 function job<T>(input: unknown, fallback: () => Promise<T>, transfer: Transferable[] = []): Promise<T> {
@@ -33,16 +33,31 @@ function job<T>(input: unknown, fallback: () => Promise<T>, transfer: Transferab
   });
 }
 
+import { restoreBed } from "./voxel/field.js";
+import { Landscape } from "./landscape.js";
+import type { RegionCover } from "./region-cover.js";
+export async function regionCover(recipe: Document["recipe"]):Promise<RegionCover|undefined>{
+  const s=recipe.studio;
+  if(typeof Worker==="undefined"||!s||s.motion?.ground===false||s.blocks.some(b=>b.sketch)||
+    !s.marks?.some(m=>m.kind==="forest")&&!s.plants?.length)return;
+  const prepared=await job<RegionCover>({cover:recipe},()=>Promise.reject(Error("Worker unavailable.")));
+  Landscape.restore(prepared.plan);
+  restoreBed(recipe,prepared.bed);
+  return prepared;
+}
+
 export const prepareParts = (doc: Document, tiled=false) => job({ doc, tiled }, () => split(doc,tiled));
 
 export function releaseOf(doc: Document, parts: Pin[]) {
   const { event, address, ...info } = metadata(doc.info);
-  return readRelease({ format: parts[0]?.slot==="base"?TILED:RELEASE, info, parts });
+  if(parts.some(p=>p.slot==="branch"))
+    return readRelease({format:TREE,info,parts:parts.filter(p=>p.slot!=="tile")});
+  return readRelease({ format: parts[0]?.slot==="scene"?SPATIAL:parts[0]?.slot==="base"?TILED:RELEASE, info, parts });
 }
 
 // Bound actual streamed bytes even if the server omits Content-Length or uses content encoding.
-async function exact(url: string, part: Pick<Pin, "hash" | "bytes">, signal?:AbortSignal): Promise<Uint8Array | null> {
-  if (hintProblem(url, part.hash)) return null;
+async function exact(url: string, part: Pick<Pin, "hash" | "bytes">, signal?:AbortSignal, example=false): Promise<Uint8Array | null> {
+  if (example ? url!=="/bellwater640/"+part.hash||!/^[a-f0-9]{64}$/.test(part.hash) : hintProblem(url, part.hash)) return null;
   try {
     const res = await fetch(url, {
       credentials: "omit",
@@ -91,7 +106,7 @@ export async function readPin(p:Pin,signal?:AbortSignal){
 }
 
 // Limit concurrent downloads, including retries. An invalid part cancels its sibling.
-export async function readPins(parts:Pin[],signal?:AbortSignal){
+export async function readPins(parts:Pin[],signal?:AbortSignal,reader=readPin){
   const stop=new AbortController();
   const request=signal ? AbortSignal.any([signal,stop.signal]) : stop.signal;
   const bodies:Uint8Array[]=[];
@@ -99,12 +114,26 @@ export async function readPins(parts:Pin[],signal?:AbortSignal){
   async function lane(){
     while(next<parts.length){
       const i=next++;
-      bodies[i]=await readPin(parts[i],request);
+      bodies[i]=await reader(parts[i],request);
     }
   }
   try{await Promise.all([lane(),lane()]);}
   finally{stop.abort();}
   return bodies;
+}
+
+// The bundled benchmark uses the same checks and scheduling without consulting
+// the visitor's Blossom mirrors. A public release never enters this path.
+export async function readExample(p:Pin,signal?:AbortSignal){
+  const path="/bellwater640/"+p.hash;
+  // Local previews may run on loopback. Use same-origin paths exclusively.
+  const body=await exact(path,p,signal,true);
+  if(!body)throw Error("Benchmark file unavailable.");
+  return body;
+}
+
+export function decodeSpatial(parts:Pin[],bodies:Uint8Array[]){
+  return job({spatial:true,parts,bodies},()=>unpackSpatial(parts,bodies),bodies.map(b=>b.buffer));
 }
 
 export function decodePages(seed:number,parts:Pin[],bodies:Uint8Array[]){
@@ -115,6 +144,7 @@ export async function openRelease(release: Release) {
   const index = readRelease(release);
   await prepareHosts();
   const bodies=await readPins(index.parts);
+  if(index.format===TREE)bodies.push(...await readPins(await treeLeaves(index,bodies)));
   return job(
     { release: index, bodies },
     () => assemble(index, bodies),

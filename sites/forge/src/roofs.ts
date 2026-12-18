@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { MAX_BLOCKS, roofHeight, type Block } from "./voxel/studio.js";
+import {largeLimits} from "./regional-budget.js";
+import { roofHeight, type Block } from "./voxel/studio.js";
 
 // One pitched prism and a flat ceiling per covered room at most. The ceiling
 // is the solid boundary. The inaccessible space above it is decorative.
@@ -15,8 +16,8 @@ function ridge() {
 }
 
 export class Roofs {
-  readonly cap = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial(), MAX_BLOCKS);
-  readonly peak = new THREE.InstancedMesh(ridge(), this.cap.material, MAX_BLOCKS);
+  readonly cap = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial(), largeLimits.blocks);
+  readonly peak = new THREE.InstancedMesh(ridge(), this.cap.material, largeLimits.blocks);
   private readonly matrix = new THREE.Matrix4();
   private readonly color = new THREE.Color();
   private readonly turn = new THREE.Matrix4().makeRotationY(Math.PI / 2);

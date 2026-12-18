@@ -1,4 +1,5 @@
 import type { WorldButton, WorldSheet, UiItemView } from "nswp-sdk/ui";
+import { bands, previewModes, type PreviewMode } from "./editor-preview.js";
 import { toolPaths, toolStroke } from "./tool-icons.js";
 import { railGroups, topGroups, palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, type Focus } from "./workspace.js";
 import type { Forge } from "./forge.js";
@@ -24,7 +25,7 @@ const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // Only the property list scrolls. All coordinates are in logical pixels, including
 // the slider track and the button rectangles returned to the kit's ray picker.
-export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: ArmTool): WorldSheet {
+export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: ArmTool, previewOpen = false): WorldSheet {
   const b = f.blockout;
   const tool = b.tool ?? f.mode;
   const focus = page ? pageNames[page] : direct;
@@ -55,6 +56,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       f.view.landing,
       f.view.inclination,
       f.showScale,
+      f.previewMode.mode,
+      previewOpen,
       b.free,
       b.tracing,
       b.alignment.mode,
@@ -158,7 +161,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         Comments: 128,
         Team: 86,
         HUD: 80,
-        Editor: 95,
+        Preview: 105,
         Explore: 107,
       };
       for (const [name, keys] of topGroups) {
@@ -170,7 +173,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         for (const key of keys) {
           const w = lengths[key];
           if (!w || (name === "View" && key !== "View" && !f.view.active)) continue;
-          const label = key === "View" ? (f.view.active ? "Ground" : "Overview") : key;
+          const label = key === "View" ? (f.view.active ? "Ground" : "Overview") :
+            key === "Preview" && f.previewMode.mode !== "game" ? (f.previewMode.mode === "wire" ? "LOD" : "Neutral") : key;
           const on =
             key === "XYZ"
               ? f.showScale
@@ -178,7 +182,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
                 ? f.view.inclination > 0.5
                 : key === "Walk"
                   ? f.view.landing
-                  : key === "Explore" || (key === "Editor" ? !["Comments", "Team", "HUD"].includes(title) : key === title);
+                  : key === "Explore" || (key === "Preview" ? previewOpen || f.previewMode.mode !== "game" : key === title);
           button(id(key), label, left, 9, w, 40, on, key);
           left += w + 2;
         }
@@ -231,6 +235,24 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           button("act:" + key, label, optionX, 75, w, 39, on, symbol);
           optionX += w + 2;
         }
+      }
+      if (previewOpen) {
+        panel(297, 128, 326, 167);
+        let row = 133;
+        for (const mode of Object.keys(previewModes) as PreviewMode[]) {
+          button("act:arm-preview-"+mode, previewModes[mode], 303, row, 314, 38, f.previewMode.mode === mode);
+          row += 39;
+        }
+        button("act:arm-properties", "Properties", 303, row, 314, 38);
+      }
+      if (f.previewMode.mode === "wire") {
+        panel(297, 630, 326, 119);
+        header("LOD · Terrain patch size", 313, 648);
+        bands.forEach(([name,color],i)=>{
+          const x = 314 + (i % 2) * 153, y = 677 + Math.floor(i / 2) * 27;
+          rect(x,y-5,10,10,2,color);
+          text(name,x+18,y,14,color);
+        });
       }
       const x = 671,
         w = 391,
@@ -454,7 +476,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         }
       }
       if (more) {
-        const r = { id: "act:arm-editor", label: "All editor settings ›", x: x + 12, y, w: w - 28, h: 41 };
+        const r = { id: "act:arm-properties", label: "All editor settings ›", x: x + 12, y, w: w - 28, h: 41 };
         rows.push(r);
         rect(r.x, y, r.w, r.h, 6, hot === r.id ? "#505050" : "#333");
         text(r.label, r.x + 12, y + 20, 15);

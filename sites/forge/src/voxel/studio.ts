@@ -1,3 +1,4 @@
+import {largeLimits,checkRegions} from "../regional-budget.js";
 import {readMotion, type Motion} from "../motion.js";
 import {growth,specimenLimit,type Growth} from "../growth.js";
 import {roadSettings,type Road} from "../road-data.js";
@@ -65,7 +66,9 @@ export type Plant = { detached?:true; form?:Growth; kind:"oak" | "pine" | "grass
 export const MAX_TREES=3072, MAX_GRASS=16384;
 function plants(input:Plant[]|undefined,half:number){
   if(input===undefined)return;
-  if(!Array.isArray(input) || input.length>MAX_TREES+MAX_GRASS) throw Error("Too many plantings.");
+  const large=half===320000;
+  const treeLimit=large?largeLimits.trees:MAX_TREES, grassLimit=large?largeLimits.grass:MAX_GRASS;
+  if(!Array.isArray(input) || input.length>treeLimit+grassLimit) throw Error("Too many plantings.");
   let trees=0,grass=0,unique=0;
   const out=input.map(({kind,x,z,scale,form,detached})=>{
     if (kind!=="oak" && kind!=="pine" && kind!=="grass" && kind!=="fern") throw Error("Unknown plant.");
@@ -74,7 +77,9 @@ function plants(input:Plant[]|undefined,half:number){
     if(form!==undefined&&++unique>specimenLimit)throw Error("Up to eight unique plants per world.");
     return {kind,...(detached?{detached:true as const}:{}),...(form!==undefined?{form:growth(form,kind)}:{}),...(scale===undefined || scale===100 ? {} : {scale:n(scale,form?1:20,250)}),x:n(x,-half,half),z:n(z,-half,half)};
   });
-  if(trees>MAX_TREES || grass>MAX_GRASS) throw Error(`Up to ${MAX_TREES} trees and ${MAX_GRASS} grass patches.`);
+  if(trees>treeLimit || grass>grassLimit) throw Error("Up to "+treeLimit+" trees and "+grassLimit+" grass patches.");
+  if(trees>MAX_TREES)checkRegions(out.filter(p=>p.kind==="pine"||p.kind==="oak"),MAX_TREES,"trees");
+  if(grass>MAX_GRASS)checkRegions(out.filter(p=>p.kind==="grass"||p.kind==="fern"),MAX_GRASS,"grass patches");
   return out.length?out:undefined;
 }
 export interface Backdrop {
@@ -227,7 +232,9 @@ function point(o: Block | Lamp,half:number) {
 }
 export function layout(input: unknown,half=32000): Studio {
   const s = input as Studio;
-  if (!s || !Array.isArray(s.blocks) || s.blocks.length > MAX_BLOCKS || !Array.isArray(s.lights) || s.lights.length > MAX_LIGHTS)
+  const large=half===320000;
+  if (!s || !Array.isArray(s.blocks) || s.blocks.length > (large?largeLimits.blocks:MAX_BLOCKS) ||
+    !Array.isArray(s.lights) || s.lights.length > (large?largeLimits.lights:MAX_LIGHTS))
     throw Error("Layout exceeds the editor limits.");
   const lights = s.lights.map((l) => ({
     ...point(l,half),
@@ -278,9 +285,34 @@ export function layout(input: unknown,half=32000): Studio {
       ...(b.tint !== undefined ? { tint: n(b.tint, 0, 0xffffff) } : {}),
       ...(b.door && b.door !== "+Z" ? { door: b.door } : {}) };
   });
+  checkRegions(lights,MAX_LIGHTS,"lights");
   const joints = links(blocks, s.joints);
-  const effects=sites(s.effects,half);
+  if(blocks.length>MAX_BLOCKS){
+    if(joints?.length)throw Error("Connected buildings currently support up to 256 brushes per map.");
+    // Preserve the original renderer and collider work bound. A simple
+    // wall uses one instance, a standard room uses seven, a decorated room
+    // reserves all 80 parts. Traced geometry has a separate mesh budget.
+    let score=0, sketches=0;
+    for(const b of blocks){
+      if(b.sketch)sketches++;
+      else score+=b.type!=="room"?1:b.roof||b.trim||b.windows||b.steps||b.base?80:7;
+    }
+    if(score>MAX_BLOCKS*80||sketches>MAX_BLOCKS)
+      throw Error("Building detail budget reached. Simplify some rooms or traced brushes.");
+    checkRegions(blocks.map(b=>{
+      let left=Infinity,right=-Infinity,front=Infinity,back=-Infinity;
+      for(const [u,v] of b.sketch?.points??[[0,0],[0,b.d],[b.w,b.d],[b.w,0]]){
+        const p=toPlan(b.frame,b.x+u,b.z+v);
+        left=Math.min(left,Math.floor(p.x)); right=Math.max(right,Math.ceil(p.x));
+        front=Math.min(front,Math.floor(p.z)); back=Math.max(back,Math.ceil(p.z));
+      }
+      return {x:(left+right)/2,z:(front+back)/2};
+    }),MAX_BLOCKS,"building brushes");
+  }
   const models=s.models===undefined?undefined:readAssets(s.models,half);
+  const palette=s.paint!==undefined?paint(s.paint):undefined;
+  const rules=s.rules===undefined?undefined:readRules(s.rules);
+  const effects=sites(s.effects,half,s.effects&&s.effects.length>24?{...s,models,rules,paint:palette}:undefined);
   if (effects) fitBodies(effects, models);
   for(const {studioFace: face} of effects??[]) if(face){
     const asset=models?.find(a=>a.hash===face.hash);
@@ -290,12 +322,11 @@ export function layout(input: unknown,half=32000): Studio {
   const stickers=decals(s.decals);
   const placed=entities(s.entities),panels=signs(s.signs),volumes=zones(s.zones);
   const planting=plants(s.plants,half), strokes=marks(s.marks,half);
-  // Asset and entity readers accept either world size. Keep legacy worlds bounded.
+  // Asset and entity readers accept all world sizes. Keep legacy worlds bounded.
   for(const group of [stickers,placed,panels,volumes,effects,...(models??[]).map(m=>m.poses)]) {
     for(const p of group??[]) if(Math.max(Math.abs(p.x),Math.abs(p.z))>half)
       throw Error("Place the object inside the map.");
   }
-  const rules=s.rules===undefined?undefined:readRules(s.rules);
   const inputs=s.inputs===undefined?undefined:readInputs(s.inputs);
   if(panels?.some(p=>p.input&&!inputs?.[p.input]))throw Error("Assign a world action to this button.");
   return {
@@ -321,7 +352,7 @@ export function layout(input: unknown,half=32000): Studio {
     ...(joints ? { joints } : {}),
     blocks,
     lights,
-    ...(s.paint !== undefined ? { paint: paint(s.paint) } : {}),
+    ...(palette ? { paint: palette } : {}),
     ...(s.climate!==undefined?{climate:climate(s.climate)}:{}),
     ...(s.atmosphere!==undefined?{atmosphere:day(s.atmosphere)}:{}),
     sky: n(s.sky, 0, 0xffffff),

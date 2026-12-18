@@ -57,16 +57,18 @@ function precipitation(scene: T.Scene) {
      float d=length(relative);fade=smoothstep(.7,1.6,d)*(1.-smoothstep(4.,7.,d));
      vec3 p=relative+center;
      if(wet){
-       // The first square of the landscape atlas holds quarter-metre cells.
+       // Quarter-metre cover cells share the terrain shader’s page layout.
        // Alpha 0 and 1 mark dry land and damp banks. Read the exact cell so
        // banks never interpolate an imaginary water surface into the stream.
-       int n=textureSize(landscape,0).x==256?256:1280;
+       ivec2 atlas=textureSize(landscape,0);
+       bool large=atlas.y%130==20;
+       int n=atlas.x==256?256:(large?2560:1280);
        ivec2 cell=ivec2(floor(p.xz*4.))+n/2;
        if(all(greaterThanEqual(cell,ivec2(0))) && all(lessThan(cell,ivec2(n)))){
-         if(n==1280){
+         if(n>256){
            ivec2 tile=cell/128;
-           ivec2 slot=ivec2(texelFetch(landscape,ivec2(tile.x+10*tile.y,0),0).rg*255.+.5);
-           cell=slot*130+cell-tile*128+ivec2(1,2);
+           ivec2 slot=ivec2(texelFetch(landscape,large?tile:ivec2(tile.x+10*tile.y,0),0).rg*255.+.5);
+           cell=slot*130+cell-tile*128+ivec2(1,large?21:2);
          }
          float code=texelFetch(landscape,cell,0).a*255.;
          if(code>1.5)fade*=smoothstep(0.,max(.12,size.y),p.y+groundOffset-(code*.125-8.));

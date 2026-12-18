@@ -42,17 +42,18 @@ class Batch {
         const Draw = !Array.isArray(m.material) && !m.material.transparent ? ViewInstances : T.InstancedMesh;
         const draw = new Draw(m.geometry, m.material, 64);
         draw.name = "forge-object-" + asset.hash;
+        if (curved) draw.userData.detail = detail;
         draw.visible = false;
         this.levels[detail].push(draw);
       }
     }
   }
-  facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false) {
+  facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false, area?:T.Box3) {
     const a = new T.Vector3(),
       b = new T.Vector3(),
       c = new T.Vector3();
     for (const copy of this.copies)
-      if (!copy.body && !copy.motion && (!physics || copy.pose?.solid === 1))
+      if (!copy.body && !copy.motion && (!physics || copy.pose?.solid === 1) && (!area || area.distanceToPoint(copy.center)<=copy.radius+.001))
         for (const mesh of this.levels[2]) {
           const g = mesh.geometry,
             pos = g.attributes.position,
@@ -178,8 +179,8 @@ class Batch {
 }
 export class PlacedModels {
   private groups = new Map<string, Batch>();
-  facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false) {
-    for (const batch of this.groups.values()) batch.facets(add, physics);
+  facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false, area?:T.Box3) {
+    for (const batch of this.groups.values()) batch.facets(add, physics, area);
   }
   // Slots are indices in the immutable version's authored pose list.
   // A missing ground hit or a change of LOD must not renumber copies.
@@ -252,11 +253,15 @@ export class PlacedModels {
     if (!this.groups.size || !this.sample.moved(eye)) return;
     for (const batch of this.groups.values()) batch.viewer(eye);
   }
-  apply(assets: Asset[] = [], ground: (x: number, z: number, from: number) => number | null, effects?: Site[]) {
-    this.dynamic.clear();
+  apply(assets: Asset[] = [], ground: (x: number, z: number, from: number) => number | null, effects?: Site[], region = false) {
+    // During a page swap, simulation batches are pinned by the scene.
+    // Keep the original motions, collision references and live body matrices.
+    if (!region) {
+      this.dynamic.clear();
+      this.moving.clear();
+      this.tracks.length = 0;
+    }
     this.sample.invalidate();
-    this.moving.clear();
-    this.tracks.length = 0;
     for (const [hash, batch] of this.groups)
       if (!assets.some((a) => a.hash === hash)) {
         batch.dispose();
@@ -264,6 +269,8 @@ export class PlacedModels {
       }
     for (const a of assets) {
       let batch = this.groups.get(a.hash);
+      if (region && batch && (this.moving.has(batch) || this.dynamic.has(batch) ||
+          a.poses.some(p => p.track) || effects?.some(e => e.studioFace?.hash === a.hash || e.studioBody?.hash === a.hash))) continue;
       if (!batch) {
         batch = new Batch(this.parent, a);
         this.groups.set(a.hash, batch);

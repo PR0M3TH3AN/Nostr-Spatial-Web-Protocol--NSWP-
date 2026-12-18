@@ -1,4 +1,5 @@
 import { armWorkspace, type ArmTool } from "./arm-workspace.js";
+import { previewModes, type PreviewMode } from "./editor-preview.js";
 import { railGroups, topGroups } from "./workspace.js";
 import type { UiAction } from "nswp-sdk/ui";
 import { illustrated, priority } from "./wrist-art.js";
@@ -66,11 +67,12 @@ const pages: Page[] = [
 
 export class Wrist {
   private root = true;
+  private previewOpen = false;
   private direct?: ArmTool;
   workspace() {
     const f = this.f;
     if (!f.inXR || f.playing || this.focused) return;
-    return armWorkspace(f, this.root, this.page?.key, this.direct);
+    return armWorkspace(f, this.root, this.page?.key, this.direct, this.previewOpen);
   }
 
   // Real XR actions so the same ray path, keyboard and state change notifications
@@ -90,6 +92,11 @@ export class Wrist {
     };
     const select = (name:ArmTool) => {
       if (this.focused || f.playing || f.transitioning) return;
+      if (name === "Preview") {
+        this.previewOpen = !this.previewOpen;
+        return;
+      }
+      this.previewOpen = false;
       if (name === "Undo" || name === "Redo") return invoke("forge-" + name.toLowerCase());
       if (name === "Tilt") { f.view.tiltTable(); f.note(); return; }
       if (name === "XYZ") return invoke("forge-reference");
@@ -106,11 +113,6 @@ export class Wrist {
       if (name === "Clear") {
         f.setMode("off");
         this.home();
-        return;
-      }
-      if (name === "Editor") {
-        if (this.root && f.editing) this.open();
-        else this.home();
         return;
       }
       f.closeStudio();
@@ -150,7 +152,7 @@ export class Wrist {
       return invoke("fg-build-" + name.toLowerCase());
     };
     const keys:ArmTool[] = [...topGroups,...railGroups].flatMap(([,keys]) => [...keys]);
-    return keys.filter(k => !["Worlds","Settings","Jump","Bag"].includes(k)).map(name=>({
+    const actions: UiAction[] = keys.filter(k => !["Worlds","Settings","Jump","Bag"].includes(k)).map(name=>({
       id:"arm-"+name.toLowerCase(), section:"forge",
       label:name,
       hidden:()=>!f.inXR || f.playing || this.focused || large() ||
@@ -158,6 +160,27 @@ export class Wrist {
         (name==="Undo" && !f.canUndo) || (name==="Redo" && !f.canRedo),
       act:()=>select(name),
     }));
+    const unavailable = () => !f.inXR || f.playing || this.focused || large();
+    for (const mode of Object.keys(previewModes) as PreviewMode[]) actions.push({
+      id:"arm-preview-"+mode, section:"forge", label:previewModes[mode],
+      hidden:()=>!this.previewOpen || unavailable(),
+      act:()=>{
+        if (unavailable() || f.transitioning) return;
+        this.previewOpen = false;
+        f.previewMode.mode = mode;
+        f.refreshActions();
+      },
+    });
+    actions.push({
+      id:"arm-properties", section:"forge", label:"Properties", hidden:unavailable,
+      act:()=>{
+        if (unavailable() || f.transitioning) return;
+        this.resetScroll?.();
+        if (this.root && f.editing) this.open();
+        else this.home();
+      },
+    });
+    return actions;
   }
   private chosen?: Page;
   private members = new Map<Page, UiAction[]>();
@@ -165,6 +188,7 @@ export class Wrist {
   constructor(private f: Forge) {}
 
   home() {
+    this.previewOpen = false;
     this.direct = undefined;
     if(this.f.panel==="studio") this.f.closeStudio();
     this.root = true;
@@ -172,6 +196,7 @@ export class Wrist {
   }
 
   open() {
+    this.previewOpen = false;
     this.direct = undefined;
     this.root = false;
     this.chosen = undefined;

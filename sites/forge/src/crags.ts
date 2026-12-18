@@ -1,3 +1,4 @@
+import { registerWireTiers } from "./editor-preview.js";
 import * as T from "three";
 import { DRY, type Landscape } from "./landscape.js";
 import { weatherTile } from "./weathering.js";
@@ -135,7 +136,7 @@ class Batch {
         }
       }
     }
-    const key=Math.floor(stone.x/16000)*32+Math.floor(stone.z/16000);
+    const key=Math.floor(stone.x/16000)*64+Math.floor(stone.z/16000);
     let cluster=this.clusters.get(key);
     if(!cluster)this.clusters.set(key,cluster={box:new T.Box3(),far:false});
     cluster.box.union(box);
@@ -266,6 +267,9 @@ export class Crags {
     g.setAttribute("color",new T.Float32BufferAttribute(batch.color,3));
     g.setAttribute("dampness",new T.Float32BufferAttribute(batch.wet,1));
     g.setIndex(new T.BufferAttribute(this.full.slice(),1).setUsage(T.DynamicDrawUsage));
+    registerWireTiers(mesh,paint=>{
+      for (const p of this.pieces) for (let i=p.start;i<p.end;i++) paint(this.full[i],p.cluster.far ? 4 : 0);
+    });
     g.setDrawRange(0,this.full.length);
     g.computeVertexNormals();
     g.computeBoundingSphere();

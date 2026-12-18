@@ -29,9 +29,9 @@ export function track(t: Track): Track {
     prev = num(k.at, prev + 1, 99);
     return {
       at: prev,
-      dx: num(k.dx, -320000, 320000),
+      dx: num(k.dx, -640000, 640000),
       dy: num(k.dy, -32000, 32000),
-      dz: num(k.dz, -320000, 320000),
+      dz: num(k.dz, -640000, 640000),
       ...(k.signal !== undefined ? { signal: num(k.signal, 0, 16) } : {}),
       ...(k.turn !== undefined ? { turn: num(k.turn, -1080, 1080) } : {}),
     };
@@ -40,9 +40,9 @@ export function track(t: Track): Track {
     ...(keys?.length ? { keys } : {}),
     ...(t.signal !== undefined ? { signal: num(t.signal, 0, 16) } : {}),
     ...(t.turn !== undefined ? { turn: num(t.turn, -1080, 1080) } : {}),
-    dx: num(t.dx, -320000, 320000),
+    dx: num(t.dx, -640000, 640000),
     dy: num(t.dy, -32000, 32000),
-    dz: num(t.dz, -320000, 320000),
+    dz: num(t.dz, -640000, 640000),
     duration: num(t.duration, 100, 60000),
     delay: num(t.delay, 0, 30000),
     ease: t.ease,

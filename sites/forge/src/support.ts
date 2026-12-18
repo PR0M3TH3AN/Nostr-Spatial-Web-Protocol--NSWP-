@@ -56,12 +56,16 @@ function surface(g: BufferGeometry, x: number, z: number, cell: number, count: n
 // Only coarse or transition columns need a lookup table. Cache it for
 // this immutable residency plan so placing many plants is linear in the
 // patch count plus the number of roots, even at the far edge of a world.
-const patchKeys=new WeakMap<ReadonlyMap<string,Tile>, Map<number,string[]>>();
-function patchAt(tiles:ReadonlyMap<string,Tile>,cx:number,cz:number) {
-  let lookup=patchKeys.get(tiles);
-  if(!lookup){
-    patchKeys.set(tiles,lookup=new Map());
+const patchKeys=new WeakMap<ReadonlyMap<string,Tile>, {half:number;lookup:Map<number,string[]>}>();
+function patchIndex(tiles:ReadonlyMap<string,Tile>) {
+  let cached=patchKeys.get(tiles);
+  if(!cached){
+    // The plan covers the entire square, including distant proxy columns.
+    // Derive the clamp once so the final positive edge samples its last cell.
+    const lookup=new Map<number,string[]>();
+    let half=0;
     for(const [name,p] of tiles) {
+      half=Math.max(half,p.x+p.span,p.z+p.span);
       if(!name.includes("/")) continue;
       for(let x=p.x/8;x<(p.x+p.span)/8;x++)for(let z=p.z/8;z<(p.z+p.span)/8;z++){
         const k=x*128+z;
@@ -70,21 +74,22 @@ function patchAt(tiles:ReadonlyMap<string,Tile>,cx:number,cz:number) {
         layers[2-p.cy]=name;
       }
     }
+    patchKeys.set(tiles,cached={half,lookup});
   }
-  return lookup.get(cx*128+cz);
+  return cached;
 }
 
 // Each layer has 32 cells in either direction irrespective of detail.
 // Preview tombstones deliberately shadow the original geometry.
 export function soil(meshes: ReadonlyMap<string, Mesh>, preview: ReadonlyMap<string, Mesh | null>,
   xMm: number, zMm: number, ceilingMm=Infinity, tiles?:ReadonlyMap<string,Tile>) {
-  const half=tiles?160:32;
+  const index=tiles&&patchIndex(tiles), half=index?.half??32;
   if (Math.max(Math.abs(xMm), Math.abs(zMm)) > half*1000) return NaN;
   const x = Math.min(xMm / 1000, half-1e-7),
     z = Math.min(zMm / 1000, half-1e-7);
   const cx = Math.floor(x / 8),
     cz = Math.floor(z / 8);
-  const layers=tiles && patchAt(tiles,cx,cz);
+  const layers=index?.lookup.get(cx*128+cz);
   for (let cy = 2; cy >= -1; cy--) {
     const key = layers ? layers[2-cy] : cx + "," + cy + "," + cz;
     if(!key)continue;

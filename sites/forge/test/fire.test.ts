@@ -1,5 +1,5 @@
 import * as T from "three";
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
 import { Blockout, groundMaterial } from "../src/blockout.js";
 import { pumpHouse } from "../src/pump.js";
 import { applyEdit, difference } from "../src/collaboration.js";
@@ -553,4 +553,38 @@ it("dims the shared fire light in place before handing it to a different fire", 
     expect(glow.position.x).toBeCloseTo(0);
   }
   throw Error("The shared light never reached the second flame.");
+});
+
+it("limits splash support indexing to the water neighbourhood without dropping intersecting copies",()=>{
+  const { b, group } = build(), models = new PlacedModels(group);
+  models.apply(putModel(undefined, lantern(), { x: 1500, y: 4000, z: 500, yaw: 45, scale: 100 }), () => 4);
+  const box=new T.Box3(new T.Vector3(1.5,-Infinity,.5),new T.Vector3(1.6,Infinity,.6));
+  const direct=new FireSurfaces(b,models);
+  const covered=new FireSurfaces(b,models,box);
+  const away=new FireSurfaces(b,models,box.clone().translate(new T.Vector3(20,0,0)));
+  const top=direct.support(1.52,.52,6);
+  expect(top).toBeGreaterThan(4.2);
+  expect(covered.support(1.52,.52,6)).toBe(top);
+  expect(away.support(1.52,.52,6)).toBe(4);
+});
+
+it("hides stale spray while a region commits and only rebuilds once for the latest revision",()=>{
+  const { b, group } = build();
+  const fx=new Workshop(group,b,new Stickers(group),{context:{state:"suspended"}} as unknown as WorldKit["audio"]);
+  const rebuild=vi.spyOn(b.water.spray,"rebuild");
+  const hide=vi.spyOn(b.water.spray,"hide");
+  fx.rebuildStrokes(true);
+  fx.updateSpray();
+  fx.rebuildStrokes(true);
+  fx.updateSpray();
+  expect(hide).toHaveBeenCalledTimes(2);
+  expect(rebuild).not.toHaveBeenCalled();
+  fx.updateSpray();
+  fx.updateSpray();
+  expect(rebuild).toHaveBeenCalledTimes(1);
+  fx.rebuildStrokes(true);
+  fx.rebuildStrokes();
+  fx.updateSpray();
+  fx.updateSpray();
+  expect(rebuild).toHaveBeenCalledTimes(2);
 });

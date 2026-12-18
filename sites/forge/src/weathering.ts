@@ -214,15 +214,16 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       if(forgePainted){
         ivec2 atlas=textureSize(forgeLayers,0);
         bool paged=atlas.x!=256;
-        float worldWidth=paged?320.:64.;
+        bool large=atlas.y%130==20;
+        float worldWidth=paged?(large?640.:320.):64.;
         vec2 landUV=(p.xz+vec2(turf.r-.5,bed.g-.5)*.29)/worldWidth+.5;
         vec2 cell=clamp(landUV*(worldWidth*4.),vec2(.5),vec2(worldWidth*4.-.5));
         vec2 pigmentCell=cell+vec2(0.,256.);
         bool hasPaint=atlas.y>atlas.x;
         if(paged){
           ivec2 tile=ivec2(cell)/128;
-          vec4 slots=floor(texelFetch(forgeLayers,ivec2(tile.x+10*tile.y,0),0)*255.+.5);
-          vec2 local=cell-vec2(tile)*128.+vec2(1.,2.);
+          vec4 slots=floor(texelFetch(forgeLayers,large?tile:ivec2(tile.x+10*tile.y,0),0)*255.+.5);
+          vec2 local=cell-vec2(tile)*128.+vec2(1.,large?21.:2.);
           cell=slots.rg*130.+local;
           pigmentCell=slots.ba*130.+local;
           hasPaint=slots.b+slots.a>0.;
@@ -290,8 +291,17 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       if(forgeRoadOn){
         // Filter lane markings and shoulder weights in hardware. Read
         // categorical finish indices from the same texel only on roads.
-        float streetWidth=textureSize(forgeRoads,0).x==512?64.:320.;
-        vec2 roadUV=p.xz/streetWidth+.5;
+        ivec2 roadsSize=textureSize(forgeRoads,0);
+        float streetWidth=roadsSize.y%130==20?640.:(roadsSize.x==512?64.:320.);
+        vec2 roadUV;
+        if(roadsSize.y%130==20){
+          vec2 cell=clamp(p.xz*4.+1280.,vec2(.5),vec2(2559.5));
+          ivec2 tile=ivec2(cell)/128;
+          vec2 slot=floor(texelFetch(forgeRoads,tile,0).rg*255.+.5);
+          roadUV=(slot*130.+cell-vec2(tile)*128.+vec2(1.,21.))/vec2(roadsSize);
+        }else{
+          roadUV=p.xz/streetWidth+.5;
+        }
         vec4 route=texture2D(forgeRoads,roadUV);
         float coverage=route.g*smoothstep(.22,.58,vUp);
         vec2 roadDx=dFdx(p.xz),roadDy=dFdy(p.xz);

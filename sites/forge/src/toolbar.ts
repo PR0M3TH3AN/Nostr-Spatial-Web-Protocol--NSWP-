@@ -1,5 +1,6 @@
 import { forgeWelcome } from "./welcome.js";
 import { fullscreenState } from "nswp-sdk/three";
+import { bands, previewModes, type PreviewMode } from "./editor-preview.js";
 import { topGroups, railGroups } from "./workspace.js";
 import { compass } from "./compass.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
@@ -52,6 +53,16 @@ export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof
     button svg{height:17px;width:17px;flex-shrink:0;pointer-events:none}
     nav button{flex-shrink:0}
     @media not all and ${wide.media}{:host([data-entity]) nav .other-tool,:host([data-entity]) nav hr:nth-of-type(2),:host([data-entity]) nav hr:nth-of-type(3){display:none}}
+    :host([data-views]){z-index:12}
+    .views{position:fixed;pointer-events:auto;z-index:3;display:grid;gap:3px;box-sizing:border-box;
+      min-width:180px;padding:6px;max-height:calc(100dvh - 96px);overflow:auto;border-radius:10px;
+      border:1px solid var(--line);background:var(--panel);box-shadow:0 5px 20px #0005}
+    .views button{flex-direction:row;text-align:left;justify-content:start}
+    .lod-key{position:fixed;bottom:120px;left:50%;transform:translateX(-50%);white-space:nowrap;
+      display:flex;gap:12px;flex-wrap:wrap;justify-content:center;padding:6px 10px;font-size:12px;
+      max-width:calc(100vw - 320px);border-radius:7px;background:#17191def;pointer-events:none}
+    @media(max-width:940px){.lod-key{max-width:calc(100vw - 36px);width:max-content;bottom:12px}}
+    :host([data-explore]) .lod-key{display:none}
     .inspector{display:flex;flex-direction:column;position:fixed;z-index:1;background:#202020fa;
       width:212px;max-width:calc(100vw - 24px);padding:9px 10px;color:#f4f4f4;border:1px solid #555555;
       box-shadow:0 5px 20px #0003;border-radius:18px;box-sizing:border-box}
@@ -157,7 +168,7 @@ export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof
         .top button[data-tool=Team],.top button[data-tool=Tilt]{font-size:0;gap:0;width:34px;justify-content:center}
       }
       @media(max-width:1080px){
-        .top button[data-tool=Comments],.top button[data-tool=HUD],.top button[data-tool=Editor],
+        .top button[data-tool=Comments],.top button[data-tool=HUD],.top button[data-tool=Preview],
         .top button[data-tool=Team],.top button[data-tool=XYZ],.top button[data-tool=Tilt]{font-size:0;gap:0;width:34px;justify-content:center}
       }
     }
@@ -269,7 +280,70 @@ export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof
   }, () => f.pen.enabled);
   button("Team", () => { c.run("fg-tab-team"); sheet.open(); });
   button("HUD", () => { c.run("fg-tab-hud"); sheet.open(); });
-  button("Editor", () => sheet.open());
+  const views = document.createElement("div");
+  views.className = "views";
+  views.id = "preview-options";
+  views.setAttribute("role", "group");
+  views.setAttribute("aria-label", "Viewport preview");
+  views.hidden = true;
+  const legend = document.createElement("div");
+  legend.className = "lod-key";
+  legend.hidden = true;
+  for (const [name, color] of bands) {
+    const band = document.createElement("span");
+    band.style.color = color;
+    band.textContent = "■ " + name;
+    legend.append(band);
+  }
+  const togglePreview = (open: boolean) => {
+    views.hidden = !open;
+    host.toggleAttribute("data-views",open);
+    preview.setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    const anchor = preview.getBoundingClientRect();
+    views.style.top = Math.min(76, anchor.bottom + 10) + "px";
+    views.style.left = Math.max(8, Math.min(innerWidth - views.offsetWidth - 8, anchor.right - views.offsetWidth)) + "px";
+    views.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({preventScroll:true});
+  };
+  const preview = button("Preview", () => togglePreview(!!views.hidden), () => f.previewMode.mode !== "game");
+  preview.setAttribute("aria-label", "Preview");
+  preview.setAttribute("aria-controls", views.id);
+  preview.setAttribute("aria-expanded", "false");
+  const choice = (name:string, act:()=>void) => {
+    const option = document.createElement("button");
+    option.type = "button";
+    option.textContent = name;
+    option.onclick = () => {
+      togglePreview(false);
+      if (!f.transitioning && !f.playing) act();
+    };
+    views.append(option);
+    return option;
+  };
+  for (const mode of Object.keys(previewModes) as PreviewMode[]) {
+    const option = choice(previewModes[mode], () => {
+      f.previewMode.mode = mode;
+      f.refreshActions();
+      refresh();
+      preview.focus({preventScroll:true});
+    });
+    states.push(() => {
+      const pressed = String(f.previewMode.mode === mode);
+      if (option.getAttribute("aria-pressed") !== pressed) option.setAttribute("aria-pressed", pressed);
+    });
+  }
+  views.append(document.createElement("hr"));
+  choice("Properties", () => sheet.open());
+  addEventListener("pointerdown", e => {
+    if (!views.hidden && !e.composedPath().includes(views) && !e.composedPath().includes(preview)) togglePreview(false);
+  }, true);
+  addEventListener("keydown", e => {
+    if (views.hidden || e.key !== "Escape") return;
+    togglePreview(false);
+    preview.focus({preventScroll:true});
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
   button("Select",
     () => tool("select"),
     () => f.blockout.tool === "select",
@@ -428,7 +502,7 @@ export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof
     choice.onclick = () => c.run(id);
     resume.append(choice);
   }
-  shadow.append(style, resume, nav, meter, inspector, axes.canvas);
+  shadow.append(style, resume, nav, meter, inspector, axes.canvas, views, legend);
   const strip = [...nav.childNodes];
   function layout() {
     if (!wide.matches) {
@@ -508,6 +582,7 @@ export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof
       (f.inXR ? !kit.editingBlocked?.() : !hidden);
     axes.update(showAxes ? f.editorCamera : null, f.group, f.inXR, kit.gameArm?.());
     if (host.hidden !== hidden) { host.hidden = hidden; dirty = true; }
+    if (!views.hidden && (hidden || f.playing || f.transitioning || f.inXR)) togglePreview(false);
     if (hidden) return;
     const showOffer = !!f.startOffer?.visible();
     if (resume.hidden === showOffer) resume.hidden = !showOffer;
@@ -584,8 +659,10 @@ export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof
     const symbol = f.view.active ? toolPaths.Pan : toolPaths.Clear;
     const path = release.querySelector("path")!;
     if (path.getAttribute("d") !== symbol) path.setAttribute("d", symbol);
-    const edit = buttons.get("Editor")!;
-    edit.setAttribute("aria-pressed", String(inspecting));
+    const mode = f.previewMode.mode;
+    label(preview, mode === "wire" ? "LOD" : mode === "neutral" ? "Neutral" : "Preview");
+    preview.title = "Preview · " + previewModes[mode];
+    legend.hidden = mode !== "wire" || !!f.bench?.active;
     release.setAttribute("aria-pressed",String(idle));
     release.title = f.view.active ? "Pan (H) · Hold Space and drag with any tool" : "Put the tool away (Escape)";
     const tool = b.tool ?? f.mode;
@@ -602,8 +679,8 @@ export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof
         tool==="path" ? "Draw a path · Select to reshape" : "Sweep a curve · Select to reshape") :
       tool === "select" && b.selectedBlock?.sketch ? "Drag gold points to reshape · Mint lifts · Violet rotates" :
       tool === "select" && b.selectedBlock ? (drawing ? "Release to set · Esc cancels" :
-        "Drag to move · Gold resizes · Mint lifts · " + (b.state.joints?.some(p => p.includes(b.pick!.index)) ? "Editor turns group" : "Violet rotates")) :
-      tool === "select" ? (b.pick ? "Editor opens selection properties." : "Pick a brush or a light.") :
+        "Drag to move · Gold resizes · Mint lifts · " + (b.state.joints?.some(p => p.includes(b.pick!.index)) ? "Preview → Properties to turn group" : "Violet rotates")) :
+      tool === "select" ? (b.pick ? "Preview → Properties to edit the selection." : "Pick a brush or a light.") :
       tool === "light" ? "Tap a surface to place a light." :
       tool === "room" && b.selectedBlock && !b.drawing ? "Turn the door or drag another room." :
       tool === "room" ? (b.drawing ? "Release to build." : "Drag 3 × 3 m or more. " +

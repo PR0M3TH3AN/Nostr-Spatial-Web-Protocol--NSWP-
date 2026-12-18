@@ -2,6 +2,13 @@
 
 ## Next
 
+- **Streaming performance.** Forge stages terrain buffers over multiple frames. Local 640 m diagnostics separate installation time from background work.
+- **Larger scenes.** Regional limits let 640 m worlds carry more independent buildings, plants, lights, Studio copies and decorative emitters. Bellwater exercises the new limits along the eastern road.
+- **Regional publishing.** For more than eight spatial files, the signed release lists verified directories. Forge reads nearby directories as needed and reuses unchanged files and directories when sharing an edit.
+
+- **Spatial worlds.** Try the 640 m Bellwater route, edit across page boundaries, and inspect local BitPulse measurements. New spatial releases group terrain and scenery into verified Blossom files. See [storage and compatibility](storage.md#streaming-public-terrain).
+- **Preview.** The top bar and wrist offer game lighting, neutral lighting and a colour-coded LOD wireframe. The former Editor panel is under Preview → Properties.
+
 - **Larger editable worlds.** Choose 320 m for a new map or edit Bellwater Pass. The terrain worker follows the viewer and brush. Terrain swaps preserve the previous surface until replacements are ready. Save cards illustrate local recipes without uploading new images.
 - **Atmosphere and effects.** Preview sky and fog on the editing table. Tune fog independently of rain or snow. Fire supports more particles and painted sources within a shared budget.
 - **Wrist palette.** The palette opens on entry with a contextual pointing ray, trigger drag for sliders and compact text entry.

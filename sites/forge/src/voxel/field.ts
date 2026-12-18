@@ -14,7 +14,7 @@ import {foundations, grade, gradeAt, padWeight} from "./foundations.js";
 import {smoothReach} from "./smooth.js";
 import {displacement} from "./flow.js";
 import {shape} from "./forms.js";
-import { basin,locateBed,blendReach,bedAt,cutBed,channels } from "./basins.js";
+import { basin,locateBed,pageIndex,type Plan,blendReach,bedAt,cutBed,channels } from "./basins.js";
 import type { Recipe, Stroke } from "./recipe.js";
 import type { Mark, Studio } from "./studio.js";
 
@@ -291,7 +291,6 @@ function shift(r:Recipe,s:Stroke,x:number,z:number,y:number) {
 
 // Ignore the entire pre-water history. Keep a two-metre index of only
 // relevant strokes for centreline queries on long or meandering rivers.
-const waterCell = (v:number) => Math.min(159,Math.max(0,Math.floor((v+160000)/2000)));
 function bankEdits(r:Recipe, marks:Mark[]) {
   let first = Infinity, legacy = false;
   for (const m of marks) {
@@ -312,11 +311,13 @@ export function adjustedStudio(r:Recipe): Studio | undefined {
   if (!rivers.length) return input;
   const edits = bankEdits(r,rivers);
   if (!edits.length) return input;
+  const half=r.boundsMm[3], stride=Math.ceil(2*half/2000);
+  const waterCell = (v:number) => Math.min(stride-1,Math.max(0,Math.floor((v+half)/2000)));
   const cells: {s:Stroke,b:ReturnType<typeof strokeBox>}[][] = [];
   for (const s of edits) {
     const b=strokeBox(s), entry={s,b};
     for (let j=waterCell(b[2]);j<=waterCell(b[5]);j++)
-      for (let i=waterCell(b[0]);i<=waterCell(b[3]);i++) (cells[i+j*160]??=[]).push(entry);
+      for (let i=waterCell(b[0]);i<=waterCell(b[3]);i++) (cells[i+j*stride]??=[]).push(entry);
   }
   let changed = false;
   const marks = input.marks.map(m=>{
@@ -334,7 +335,7 @@ export function adjustedStudio(r:Recipe): Studio | undefined {
         const x=Math.round(a+(u-a)*j/steps), z=Math.round(b+(v-b)*j/steps);
         const level=Math.round(h+(w-h)*j/steps);
         let y=level;
-        for (const {s,b} of cells[waterCell(x)+160*waterCell(z)]??[]) {
+        for (const {s,b} of cells[waterCell(x)+stride*waterCell(z)]??[]) {
           if (!follows(m,s) || x<b[0] || x>b[3] || z<b[2] || z>b[5] || y-depth<b[1] || y-depth>b[4]) continue;
           // Only a direct hit on the centre moves the surface. Ponds remain level.
           y += Math.round(Math.min(180,Math.max(-180,.2*shift(r,s,x,z,y-depth))));
@@ -356,20 +357,39 @@ export function adjustedStudio(r:Recipe): Studio | undefined {
   return result;
 }
 
+// The local page worker already built this exact field for root probes.
+// Structured cloning drops the weak lookup from samples to world windows.
+export function restoreBed(r:Recipe,bed:Plan|null){
+  if(bed){
+    locateBed(bed);
+    if(bed.pages)for(const page of bed.pages.values())locateBed(page);
+  }
+  bedCache.set(r,bed);
+}
+
 export function sculptedBasin(r:Recipe) {
   const prior = bedCache.get(r);
   if (prior !== undefined) return prior;
   const studio = adjustedStudio(r);
   const bed = basin(studio===r.studio ? r : {...r,studio});
-  if (!bed?.banks) {
+  if (!bed || (!bed.banks && !bed.pages)) {
     bedCache.set(r,bed);
     return bed;
   }
-  const marks = channels(r);
+  const marks = channels(r), edits=bankEdits(r,marks);
+  const result=!edits.length ? bed : bed.pages ?
+    pageIndex(new Map([...bed.pages].map(([key,page])=>[key,sculptPage(r,page,marks,edits)]))) :
+    sculptPage(r,bed,marks,edits);
+  bedCache.set(r,result);
+  return result;
+}
+
+function sculptPage(r:Recipe,bed:Plan,marks:Mark[],edits:Stroke[]):Plan{
+  if(!bed.banks)return bed;
   const cut = bed.cut.slice(), fill = bed.fill?.slice();
   const lo = (v:number)=>Math.max(0,Math.ceil(v/250));
   const hi = (v:number)=>Math.min(bed.size-1,Math.floor(v/250));
-  for (const s of bankEdits(r,marks)) {
+  for (const s of edits) {
     const b=strokeBox(s);
     const x1=hi(b[3]-bed.minX), z1=hi(b[5]-bed.minZ);
     for (let j=lo(b[2]-bed.minZ); j<=z1; j++) for (let i=lo(b[0]-bed.minX); i<=x1; i++) {
@@ -397,7 +417,6 @@ export function sculptedBasin(r:Recipe) {
   }
   const plan={cut,fill,minX:bed.minX,minZ:bed.minZ,size:bed.size};
   locateBed(plan);
-  bedCache.set(r,plan);
   return plan;
 }
 

@@ -1,3 +1,4 @@
+import { registerWireTiers } from "./editor-preview.js";
 import * as T from "three";
 import { toPlan } from "./voxel/frame.js";
 import { contains, isStrip, solids, worldPoint, type Point } from "./voxel/sketch.js";
@@ -93,6 +94,13 @@ export class SketchLayer {
     material.forceSinglePass = true;
     material.color.setHex(0xffffff);
     this.mesh = new T.Mesh(this.geometry, material);
+    if (!preview) registerWireTiers(this.mesh,paint=>{
+      if (!this.source) return;
+      for (const g of this.groups) {
+        const band = g.trimmed ? 2 : g.keepTrim || g.trim === g.roof ? 5 : 0;
+        for (let i=g.first;i<g.end;i++) paint(this.source[i],band);
+      }
+    });
     this.mesh.visible = false;
     if (preview) this.mesh.renderOrder = 4;
   }

@@ -1,0 +1,73 @@
+import { waterBuffers, type WaterBuffers } from "./water-geometry.js";
+import { Landscape, small } from "./landscape.js";
+import { plantHeight } from "./growth.js";
+import { architecture, type Part } from "./voxel/architecture.js";
+import { sockets } from "./voxel/joints.js";
+import { toPlan } from "./voxel/frame.js";
+import { adjustedStudio, fieldReader, sculptedBasin } from "./voxel/field.js";
+import type { Recipe } from "./voxel/recipe.js";
+import type { Plant, Studio } from "./voxel/studio.js";
+
+type Sample = (x:number,z:number)=>number;
+type Clear = (x:number,y:number,z:number,h:number)=>boolean;
+
+// The interactive brush and background page builder use identical root tests.
+export function plantFilter(plan: Landscape, state: Studio, sample: Sample, clear: Clear) {
+  return (p:Plant)=>{
+    const level=plan.level(p.x,p.z);
+    if(level>=24000)return false;
+    const y=sample(p.x,p.z),h=plantHeight(p,state.paint?.garden);
+    if(!Number.isFinite(y)||y<level-30||y/1000+h>24)return false;
+    if(!small(p)){
+      const reach=Math.round(375*(p.scale??100)/100);
+      for(const [dx,dz] of [[reach,0],[-reach,0],[0,reach],[0,-reach]]){
+        const y2=sample(p.x+dx,p.z+dz);
+        if(!Number.isFinite(y2)||Math.abs(y-y2)>reach*1.25)return false;
+      }
+    }
+    return clear(p.x/1000,y/1000,p.z/1000,h);
+  };
+}
+
+export type RegionCover={plan:Landscape;plants:Plant[];heights:Float64Array; clear:Uint8Array; water?:WaterBuffers;bed:ReturnType<typeof sculptedBasin>};
+
+// Use the same collision pieces as Blockout.clear, in recipe millimetres.
+// Traced architecture needs its sketch collider and stays on the editor path.
+function clearance(s:Studio):Clear{
+  const ports=sockets(s.blocks,s.joints);
+  const blocks=s.blocks.map((block,i)=>{
+    const pieces=architecture(block,ports[i]).filter(p=>!p.detail);
+    return {frame:block.frame,pieces};
+  });
+  const overlaps=(b:Part,x:number,z:number)=>Math.max(0,b.x-x,x-b.x-b.w)**2+Math.max(0,b.z-z,z-b.z-b.d)**2<230**2;
+  return (x,y,z,h)=>{
+    for(const {frame,pieces} of blocks){
+      const local=toPlan(frame,x*1000,z*1000,true);
+      for(const b of pieces)if(b.y<(y+h+.12)*1000 && b.y+b.h>y*1000+25 && overlaps(b,local.x,local.z))return false;
+    }
+    return true;
+  };
+}
+
+export function prepareCover(recipe:Recipe):RegionCover{
+  const s=adjustedStudio(recipe)!;
+  const plan=new Landscape(recipe.boundsMm[3]/125),sample=fieldReader(recipe).top;
+  const heights=new Map<number,number>();
+  const ground=(x:number,z:number)=>{
+    const key=x*1048576+z;
+    let value=heights.get(key);
+    if(value===undefined){
+      value=sample(x,z);
+      if(heights.size<64000)heights.set(key,value);
+    }
+    return value;
+  };
+  const allowed=clearance(s);
+  const plants=plan.compile(s,s.plants??[],plantFilter(plan,s,ground,allowed),ground);
+  const roots=Float64Array.from(plants,p=>ground(p.x,p.z));
+  // Planting.apply also checks a minimum clearance for the walking capsule,
+  // which can be taller than a scaled-down specimen.
+  const clear=Uint8Array.from(plants,(p,i)=>Number(allowed(p.x/1000,roots[i]/1000,p.z/1000,small(p)?.25:2)));
+  const water=plan.wet ? waterBuffers(plan,(s.paint?.waterFX?.still?.height??0)>0) : undefined;
+  return {plan,plants,bed:sculptedBasin(recipe),heights:roots,clear,water};
+}

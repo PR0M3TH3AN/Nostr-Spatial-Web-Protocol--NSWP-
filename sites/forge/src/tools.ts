@@ -23,6 +23,7 @@ import { distance, fitTrail, knots, reshape } from "./voxel/sketch.js";
 import { rotate, translate } from "./voxel/frame.js";
 import { connection, toggleConnection } from "./voxel/architecture.js";
 import { removeBrush, resize } from "./voxel/joints.js";
+import {largeLimits} from "./regional-budget.js";
 import { faces, MAX_BLOCKS, MAX_LIGHTS, type Layer, type Studio } from "./voxel/studio.js";
 
 function cycle<T>(options: readonly T[], v: T) {
@@ -64,9 +65,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       f.panel === "build"
         ? b.tool === "select" && b.selectedBlock
           ? b.selectedBlock.sketch ? "Drag gold points to reshape. Mint lifts · Violet rotates." : "Drag the selection to move it. Gold resizes · Mint lifts · Violet rotates."
-          : b.sketching ? b.tool==="room" || b.tool==="floor" ? "Trace the perimeter. Release to close." : "Trace a line and release. Select to reshape." : b.state.blocks.length + " / " + MAX_BLOCKS + " brushes · Drag to draw. Mint marks the opening. Grid lines every 25 cm, 1 m and 4 m."
+          : b.sketching ? b.tool==="room" || b.tool==="floor" ? "Trace the perimeter. Release to close." : "Trace a line and release. Select to reshape." : b.state.blocks.length + " / " + (b.halfExtent===320000&&!b.state.joints?.length?largeLimits.blocks:MAX_BLOCKS) + " brushes · Drag to draw. Mint marks the opening. Grid lines every 25 cm, 1 m and 4 m."
         : f.panel === "lighting"
-          ? b.state.lights.length + " / " + MAX_LIGHTS + " lights · Select a bulb to adjust it. Tap a surface to place a light."
+          ? b.state.lights.length + " / " + (b.halfExtent===320000?largeLimits.lights:MAX_LIGHTS) + " lights · Select a bulb to adjust it. Tap a surface to place a light."
           : f.mode==="erode" && f.transport ? "Drag across a slope. Release to move sediment. Use short strokes for detail."
           : f.mode==="erode" ? "Drag to shape the ground. Enable paint to expose earth and rock."
           : b.tool==="plant" ? "Tap or drag on open ground. Switch plants or erase a patch. Undo restores the whole stroke."

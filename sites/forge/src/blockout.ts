@@ -1,3 +1,7 @@
+import type { RegionMaps } from "./region-stage.js";
+import {plantFilter,type RegionCover} from "./region-cover.js";
+import { registerWireTiers } from "./editor-preview.js";
+import {largeLimits,regionIndex} from "./regional-budget.js";
 import { lightGain } from "./light-lod.js";
 import {ViewSample} from "./detail.js";
 import { drawZone, type Zone, type Cue } from "./zones.js";
@@ -124,18 +128,20 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
 // cell and its eight neighbours cover every possible spacing conflict.
 // Preserve insertion order in the actual draft for undo and co-op.
 class PlantGrid {
+  readonly counts=new Uint16Array(25);
   private readonly cells: (Plant[] | undefined)[] = [];
   private readonly stride: number;
   count = 0;
   constructor(readonly plants: Plant[], readonly gap: number, readonly grass: boolean) {
-    this.stride = Math.floor(320000 / gap) + 3;
+    this.stride = Math.floor(640000 / gap) + 3;
     for (const p of plants) if (grass === small(p)) this.add(p);
   }
   private cell(x: number, z: number) {
-    return 1 + Math.floor((x + 160000) / this.gap) +
-      this.stride * (1 + Math.floor((z + 160000) / this.gap));
+    return 1 + Math.floor((x + 320000) / this.gap) +
+      this.stride * (1 + Math.floor((z + 320000) / this.gap));
   }
   add(p: Plant) {
+    this.counts[regionIndex(p.x,p.z)]++;
     (this.cells[this.cell(p.x, p.z)] ??= []).push(p);
     this.count++;
   }
@@ -270,14 +276,18 @@ export class Blockout {
   private roadTexture?:THREE.DataTexture;
   private mask?:THREE.DataTexture;
   get landscapeMask(){return this.mask;}
-  private setRoads(data?:Uint8Array){
+  private setRoads(data?:Uint8Array,maps?:RegionMaps){
     if(!data){
       this.roadTexture?.dispose();
       this.roadTexture=undefined;
     }else{
-      const width=this.plan?.roads.side??roadSide;
-      this.roadTexture??=new THREE.DataTexture(data,width,width);
-      this.roadTexture.needsUpdate=true;
+      const width=this.plan?.roads.atlasWidth??roadSide;
+      if(this.roadTexture?.image.data!==data){
+        this.roadTexture?.dispose();
+        this.roadTexture=maps?.roads??new THREE.DataTexture(data,width,data.length/(4*width));
+        if(maps)maps.roads=undefined;
+        else this.roadTexture.needsUpdate=true;
+      }else this.roadTexture.needsUpdate=true;
     }
     this.natural.roads?.(this.roadTexture??null);
     this.wornGrid.roads(this.roadTexture??null);
@@ -350,16 +360,17 @@ export class Blockout {
     this.waterDirty ||= this.waterKey!==waterKey;
     this.waterKey=waterKey;
   }
-  private bindLandscape(){
+  private bindLandscape(maps?:RegionMaps){
     const data=this.plan?.atlas,N=this.plan?.atlasWidth??256;
     if(this.mask?.image.data!==data){
       this.mask?.dispose();
-      this.mask=data?new THREE.DataTexture(data,N,data.length/(4*N)):undefined;
+      this.mask=maps?.mask??(data?new THREE.DataTexture(data,N,data.length/(4*N)):undefined);
+      if(maps?.mask)maps.mask=undefined;
+      else if(this.mask)this.mask.needsUpdate=true;
       if(this.mask)this.mask.magFilter=this.mask.minFilter=THREE.LinearFilter;
       this.natural.layers?.(this.mask??null);
       this.wornGrid.layers(this.mask??null);
-    }
-    if(this.mask)this.mask.needsUpdate=true;
+    }else if(this.mask)this.mask.needsUpdate=true;
   }
   private waterDirty=false;
   private land?: Studio;
@@ -383,7 +394,7 @@ export class Blockout {
   specimen?:number;
   get selectedPlant(){
     if (this.specimen === undefined) return;
-    return this.state.plants?.find(p=>p.form&&p.x*524288+p.z===this.specimen);
+    return this.state.plants?.find(p=>p.form&&p.x*1048576+p.z===this.specimen);
   }
   private plantChanged=false;
   private visiblePlants:Plant[]=[];
@@ -393,21 +404,26 @@ export class Blockout {
     const touches=(x:number,z:number,r=2000)=>bounds.some(([a,b,c,d])=>x>=a-r&&x<=c+r&&z>=b-r&&z<=d+r);
     if(!this.state.plants?.some(p=>touches(p.x,p.z)) &&
        !this.state.marks?.some(m=>m.kind==="forest"))return;
+    this.invalidateGround(bounds);
+    this.refreshPlants(false,false,[],true);
+  }
+  invalidateGround(bounds: readonly number[][]) {
+    if(!bounds.length)return;
     // Exact terrain probes are cached by position. Keep probes in unaffected
     // cells, including the roots of trees just outside the changed footprint.
     for(const key of this.plantHeights.keys()){
-      const x=Math.round(key/524288);
-      if(touches(x,key-x*524288))this.plantHeights.delete(key);
+      const x=Math.round(key/1048576);
+      const z=key-x*1048576;
+      if(bounds.some(([a,b,c,d])=>x>=a-2000&&x<=c+2000&&z>=b-2000&&z<=d+2000))this.plantHeights.delete(key);
     }
-    this.refreshPlants(false,false,[],true);
   }
-  refreshPlants(terrainChanged=false,layoutOnly=false,keys?:string[],resettle=false){
+  refreshPlants(terrainChanged=false,layoutOnly=false,keys?:string[],resettle=false,prepared?:RegionCover,maps?:RegionMaps){
     const detailsOnly=layoutOnly && !this.plantingDirty && !terrainChanged && !this.waterDirty;
     if(detailsOnly && !this.detailsDirty)return;
     this.plantingDirty=false;
     if(terrainChanged)this.plantHeights.clear();
     const sample:Ground=(x,z)=>{
-      const key=x*524288+z;
+      const key=x*1048576+z;
       let value=this.plantHeights.get(key);
       if(value===undefined){
         // Swapping a distant mesh must never move a trunk or its collider.
@@ -427,22 +443,16 @@ export class Blockout {
     };
     if(detailsOnly)return refreshDetails();
     const manual=this.state.motion?.ground===false?[]:this.draftPlants??this.state.plants??[];
-    const allow=(p:Plant)=>{
-      if(this.plan!.level(p.x,p.z)>=24000)return false;
-      const y=sample(p.x,p.z),h=plantHeight(p,this.state.paint?.garden);
-      if(!Number.isFinite(y)||y<this.plan!.level(p.x,p.z)-30||y/1000+h>24)return false;
-      // A tree needs stable soil across its roots. Reject cliffs and lips.
-      if(!small(p)){
-        const reach=Math.round(375*(p.scale??100)/100);
-        for(const [dx,dz] of [[reach,0],[-reach,0],[0,reach],[0,-reach]]){
-          const y2=sample(p.x+dx,p.z+dz);
-          if(!Number.isFinite(y2)||Math.abs(y-y2)>reach*1.25)return false;
-        }
-      }
-      return this.clear(p.x/1000,y/1000,p.z/1000,h);
-    };
+    if(prepared){
+      this.plan=prepared.plan;
+      this.water.usePlan(this.plan);
+      this.roadVersion=-1;
+      this.plantHeights.clear();
+      prepared.plants.forEach((p,i)=>this.plantHeights.set(p.x*1048576+p.z,prepared.heights[i]));
+    }
+    const allow=plantFilter(this.plan!,this.state,sample,(x,y,z,h)=>this.clear(x,y,z,h));
     const land=this.land??this.state;
-    const plants=!this.plan ? manual : resettle
+    const plants=prepared ? prepared.plants : !this.plan ? manual : resettle
       ? this.plan.resettle(land,manual,this.visiblePlants,allow,sample)
       : this.plan.compile(land,manual,allow,sample);
     this.visiblePlants=plants;
@@ -456,14 +466,17 @@ export class Blockout {
     shade.finish();
     if(this.plan&&(this.roadVersion!==this.plan.roads.version||!this.roadTexture&&this.plan.roads.data)){
       this.roadVersion=this.plan.roads.version;
-      this.setRoads(this.plan.roads.data);
+      this.setRoads(this.plan.roads.data,maps);
     }
-    this.bindLandscape();
-    if(this.waterDirty)this.water.rebuild(this.plan,this.state.paint?.water??"Lagoon");
+    this.bindLandscape(maps);
+    if(this.waterDirty){
+      this.water.rebuild(this.plan,this.state.paint?.water??"Lagoon",maps?.water);
+      if(maps)maps.water=undefined;
+    }
     if(this.waterDirty || terrainChanged || this.detailsDirty)refreshDetails();
     if(!resettle && this.bed)this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,this.waterDirty?undefined:terrainChanged?keys:[]);
     this.waterDirty=false;
-    this.planting.apply(plants,sample,this.state.paint??original,(x,y,z,h)=>this.clear(x,y,z,h));
+    this.planting.apply(plants,sample,this.state.paint??original,(x,y,z,h)=>this.clear(x,y,z,h),prepared?.clear);
   }
   private plant(at:THREE.Vector3){
     const list=this.draftPlants!, kind=this.seed;
@@ -479,7 +492,7 @@ export class Blockout {
       if(!match){this.traceError="Tap a plant at its base.";return;}
       if(!match.form&&list.filter(p=>p.form).length>=specimenLimit){this.traceError="Eight unique plants already. Rejoin one to its species first.";return;}
       const i=list.findIndex(p=>p.x===match!.x&&p.z===match!.z);
-      this.specimen=match.x*524288+match.z;
+      this.specimen=match.x*1048576+match.z;
       list[i<0?list.length:i]={...match,...(i<0?{detached:true as const}:{}),form:{...design(match,this.state.paint?.garden)}};
       this.seed=match.kind;
       this.plantChanged=true;
@@ -495,13 +508,15 @@ export class Blockout {
       this.draftPlants=kept;
     } else {
       const grass=kind==="grass"||kind==="fern";
-      const gap=1000*spacing[kind], limit=grass?MAX_GRASS:MAX_TREES;
+      const gap=1000*spacing[kind], regional=grass?MAX_GRASS:MAX_TREES;
+      const limit=this.halfExtent===320000?(grass?largeLimits.grass:largeLimits.trees):regional;
       if (this.plantGrid?.plants !== list || this.plantGrid.gap !== gap || this.plantGrid.grass !== grass)
         this.plantGrid = new PlantGrid(list,gap,grass);
       const grid = this.plantGrid;
       let left=limit-grid.count;
       if(!left){if(!this.plantChanged)this.traceError="Planting limit reached. Clear a patch first.";return;}
       const before=list.length;
+      let full=false;
       const h=plantHeight({kind,x,z,scale:this.plantScale},this.state.paint?.garden);
       // One centre placement for a small dab. Spread a finite number of
       // candidates over even a world-sized disk. Upload instances once per dab.
@@ -512,6 +527,7 @@ export class Blockout {
         const a=turn+i*2.39996323,d=i?reach*Math.sqrt(i/(count-1)):0;
         const u=x+Math.round(Math.cos(a)*d),v=z+Math.round(Math.sin(a)*d);
         if(Math.abs(u)>this.halfExtent||Math.abs(v)>this.halfExtent||this.plan?.roads.has(u,v))continue;
+        if(grid.counts[regionIndex(u,v)]>=regional){full=true;continue;}
         if(grid.occupied(u,v))continue;
         const ground=i?(this.soil??this.terrain)?.(u,v)??at.y*1000:at.y*1000;
         if(!Number.isFinite(ground)||ground<(this.plan?.level(u,v)??-32768)-30||
@@ -522,7 +538,7 @@ export class Blockout {
         left--;
       }
       if(before===list.length){
-        if(!this.plantChanged)this.traceError="Choose open ground away from roads and other plants.";
+        if(!this.plantChanged)this.traceError=full?"This region is full. Paint farther away.":"Choose open ground away from roads and other plants.";
         return;
       }
     }
@@ -572,7 +588,7 @@ export class Blockout {
   private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.guides,false,this.cladding), MAX_BLOCKS * MAX_PARTS);
   private readonly planCenter = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BLOCKS * MAX_PARTS * 2),2);
   private readonly finishKind = new THREE.InstancedBufferAttribute(new Uint8Array(MAX_BLOCKS * MAX_PARTS),1);
-  private readonly lamps = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.13, 1), new THREE.MeshBasicMaterial(), MAX_LIGHTS);
+  private readonly lamps = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.13, 1), new THREE.MeshBasicMaterial(), largeLimits.lights);
   private readonly outline = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry()),
     new THREE.LineBasicMaterial({ color: 0xffbb58, depthTest: false, transparent: true }),
@@ -590,7 +606,14 @@ export class Blockout {
   );
   private readonly fill = new THREE.HemisphereLight(0xf3f7ff, 0x636979);
   private readonly sun = new THREE.DirectionalLight(0xfff2db);
+  // The editor can always pick every bulb. Only four slots enter the
+  // lighting shader, even with several neighbouring pages resident.
+  private readonly bulbs:{position:THREE.Vector3; visible:boolean}[]=[];
   private readonly lights: THREE.PointLight[] = [];
+  private readonly ownersLight=new Int16Array(MAX_LIGHTS).fill(-1);
+  private readonly lightScores=new Float32Array(largeLimits.lights);
+  private readonly nearest:number[]=[];
+  private readonly lightEye=new THREE.Vector3();
   private colliders: { box: THREE.Box3; index: number; floor: boolean; ceiling?: boolean; detail?: boolean; optional?: boolean }[] = [];
   private readonly ray = new THREE.Ray();
   private readonly tmp = new THREE.Vector3();
@@ -621,6 +644,13 @@ export class Blockout {
     this.outline.renderOrder = 5;
     this.boxes.geometry.setAttribute("planCenter",this.planCenter);
     this.boxes.geometry.setAttribute("finishKind",this.finishKind);
+    registerWireTiers(this.boxes, paint=>{
+      for (let i=0;i<this.boxes.count;i++) paint(i,5);
+      for (const g of this.trim) for (let i=g.start;i<g.end;i++) paint(this.slots[i],g.visible ? 0 : 2);
+      for (const cell of this.shells.values()) for (const room of cell.rooms) {
+        if (cell.far) paint(this.slots[room.lead],4);
+      }
+    });
     this.boxes.count = this.lamps.count = 0;
     model.add(this.boxes, this.lamps, this.outline, this.fill, this.sun, this.sun.target);
     for(const m of [this.boxes,this.roofs.cap,this.roofs.peak,this.sketches.mesh])m.castShadow=m.receiveShadow=true;
@@ -667,29 +697,34 @@ export class Blockout {
   terrainRevision = 0;
   private structureKey="";
   private wheelKey="";
-  apply(s: Studio) {
+  apply(s: Studio, region=false) {
     if(JSON.stringify(this.state.paint?.garden)!==JSON.stringify(s.paint?.garden))this.plantingDirty=true;
     if(JSON.stringify(this.state.paint?.grass)!==JSON.stringify(s.paint?.grass))this.plantingDirty=true;
     if(this.state.plants!==s.plants&&JSON.stringify(this.state.plants)!==JSON.stringify(s.plants))this.atmosphere.invalidate();
     this.land = undefined;
     this.state = s;
-    this.wind.setBase(s.atmosphere?.space ? undefined : s.wind);
-    this.water.configure(s.paint??original,s.wind?.heading);
+    if(!region){
+      this.wind.setBase(s.atmosphere?.space ? undefined : s.wind);
+      this.water.configure(s.paint??original,s.wind?.heading);
+    }
     this.applyLand(s.motion?.ground===false?{...s,plants:undefined,marks:undefined,sea:undefined}:s);
     if (!this.selectedBlock && !this.selectedLight) this.pick = null;
     const paint=s.paint??original;
     const palette={...paint,gray:paint.finishes?.gray?.color??paint.gray,orange:paint.finishes?.orange?.color??paint.orange};
-    this.atmosphere.apply(s,this.water.sky,this.water.sunlight);
-    this.cladding.shade.set(palette.effects?.shade);
-    this.cladding.maps.set(palette.effects?.pack);
-    this.cladding.apply(palette,this.water.sky);
-    this.natural.paint?.(palette,s.wind?.heading,this.water.sky);
-    this.wornGrid.paint(palette,s.wind?.heading,this.water.sky,true);
-    if (s.surface !== "natural") {
-      this.ground.color.setHex(palette[s.surface]);
-      this.wornGrid.color.copy(this.ground.color);
+    // A spatial swap keeps the same sky, material library and textures.
+    if(!region){
+      this.atmosphere.apply(s,this.water.sky,this.water.sunlight);
+      this.cladding.shade.set(palette.effects?.shade);
+      this.cladding.maps.set(palette.effects?.pack);
+      this.cladding.apply(palette,this.water.sky);
+      this.natural.paint?.(palette,s.wind?.heading,this.water.sky);
+      this.wornGrid.paint(palette,s.wind?.heading,this.water.sky,true);
+      if (s.surface !== "natural") {
+        this.ground.color.setHex(palette[s.surface]);
+        this.wornGrid.color.copy(this.ground.color);
+      }
+      this.scene.background = s.atmosphere ? this.water.sky : new THREE.Color(s.sky);
     }
-    this.scene.background = s.atmosphere ? this.water.sky : new THREE.Color(s.sky);
     const key=JSON.stringify([s.blocks,s.joints,palette.gray,palette.orange]);
     const changed=this.structureKey!==key;
     if(changed) {
@@ -708,7 +743,7 @@ export class Blockout {
       contacts.bake(wheels);
       this.wheelKey = wheelKey;
     }
-    this.updateLights(s,changed);
+    this.updateLights(s,changed,region);
     this.lastScale = 0;
     this.rescale();
     this.highlight();
@@ -744,12 +779,8 @@ export class Blockout {
   viewer(eye:THREE.Vector3, overview = false) {
     // Unlike trim, lights need continuous attenuation even within one LOD
     // cell. Keep shader light counts stable and bulb handles selectable.
-    const scale = this.model.scale.x;
-    for (let i = 0; i < this.lights.length; i++) {
-      const light = this.lights[i], l = this.state.lights[i];
-      this.gains[i] = overview ? 1 : lightGain(eye.distanceTo(light.position), l.range * .001);
-      light.intensity = this.gains[i] * l.power * scale * scale;
-    }
+    this.lightEye.copy(eye);
+    if(this.lights.length)this.assignLights(eye,overview);
     const editing=overview || this.roofs.cutaway || this.masked.length>0;
     if (!this.detailSample.moved(eye) && this.lastOverview===editing) return;
     this.lastOverview=editing;
@@ -871,26 +902,80 @@ export class Blockout {
     }
   }
   followSoil(){
-    if(this.state.lights.some(l=>l.aboveSoil!==undefined))this.updateLights(this.state,false);
+    if(this.state.lights.some(l=>l.aboveSoil!==undefined))this.updateLights(this.state,false,true);
   }
-  private updateLights(s:Studio,changed:boolean) {
+  private assignLights(eye?:THREE.Vector3,overview=false,initial=false){
+    const wanted=this.nearest, scores=this.lightScores, scale=this.model.scale.x;
+    const count=this.lights.length;
+    const multiple=this.bulbs.length>count;
+    wanted.length=0;
+    if(multiple){
+      for(let i=0;i<this.bulbs.length;i++){
+        const b=this.bulbs[i], l=this.state.lights[i];
+        if(!b.visible || !l.power)continue;
+        const d=eye?eye.distanceToSquared(b.position):0;
+        // Use a little hysteresis so approaching the midpoint of two
+        // lamp groups does not continually reassign the last slot.
+        scores[i]=(overview && i===this.pick?.index && this.pick.light)?-1:
+          d/(l.range*l.range)*(this.ownersLight.includes(i)?.82:1);
+        let j=wanted.length;
+        while(j && scores[wanted[j-1]]>scores[i])j--;
+        if(j<count){
+          for(let k=Math.min(count-1,wanted.length);k>j;k--)wanted[k]=wanted[k-1];
+          wanted[j]=i;
+        }
+      }
+    }
+    for(let i=0;i<count;i++){
+      const light=this.lights[i];
+      let owner=this.ownersLight[i];
+      if(!multiple)owner=i<this.bulbs.length?i:-1;
+      else if(!wanted.includes(owner)){
+        if(owner>=0 && !overview && this.gains[i]>.1){
+          this.gains[i]-=.1;
+          light.intensity=this.gains[i]*this.state.lights[owner].power*scale*scale;
+          continue;
+        }
+        owner=-1;
+        for(const next of wanted)if(!this.ownersLight.includes(next)){owner=next;break;}
+        this.gains[i]=0;
+      }
+      this.ownersLight[i]=owner;
+      if(owner<0){light.intensity=0;continue;}
+      const b=this.bulbs[owner], l=this.state.lights[owner];
+      light.visible=this.halfExtent===320000 || b.visible;
+      light.position.copy(b.position);
+      light.color.setHex(l.color);
+      light.distance=l.range*.001*scale;
+      const gain=!b.visible?0:!eye||overview?1:lightGain(eye.distanceTo(b.position),l.range*.001);
+      this.gains[i]=multiple && eye && !overview && !initial ? Math.min(this.gains[i]+.1,gain) : gain;
+      light.intensity=this.gains[i]*l.power*scale*scale;
+    }
+  }
+  private updateLights(s:Studio,changed:boolean,region=false) {
     const matrix=new THREE.Matrix4();
     this.lamps.count = s.lights.length;
-    while (this.lights.length > s.lights.length) this.lights.pop()!.removeFromParent();
+    // A new count changes the lighting shaders. On large maps keep the
+    // four slots once a bulb arrives, even through an unlit page.
+    const count=this.halfExtent===320000 && (s.lights.length || region && this.lights.length)
+      ? MAX_LIGHTS : Math.min(s.lights.length,MAX_LIGHTS);
+    while(this.lights.length>count)this.lights.pop()!.removeFromParent();
+    while(this.lights.length<count){
+      const light = new THREE.PointLight();
+      this.lights.push(light);
+      this.model.add(light);
+    }
+    this.bulbs.length=s.lights.length;
     s.lights.forEach((l, index) => {
-      if (!this.lights[index]) {
-        const light = new THREE.PointLight();
-        this.lights.push(light);
-        this.model.add(light);
-      }
-      const light = this.lights[index];
+      const light = this.bulbs[index]??={position:new THREE.Vector3(),visible:false};
       const h=l.aboveSoil===undefined?l.y:(this.soil?.(l.x,l.z)??NaN)+l.aboveSoil;
       light.visible=Number.isFinite(h);
       light.position.set(l.x, light.visible?h:0, l.z).multiplyScalar(0.001);
-      light.color.setHex(l.color);
       this.lamps.setMatrixAt(index, light.visible?matrix.makeTranslation(light.position):matrix.makeScale(0,0,0));
-      this.lamps.setColorAt(index, light.color.clone().lerp(white, 0.4));
+      this.lamps.setColorAt(index, new THREE.Color(l.color).lerp(white, 0.4));
     });
+    this.ownersLight.fill(-1);
+    this.assignLights(region||count<s.lights.length?this.lightEye:undefined,this.lastOverview,true);
     for (const m of changed ? [this.boxes, this.lamps] : [this.lamps]) {
       m.instanceMatrix.clearUpdateRanges();
       if (m.count) m.instanceMatrix.addUpdateRange(0, m.count * 16);
@@ -910,7 +995,8 @@ export class Blockout {
     this.lastScale = scale;
     if (!this.drawing) this.handleSetup();
     for (let i = 0; i < this.lights.length; i++) {
-      const l = this.state.lights[i];
+      const l = this.state.lights[this.ownersLight[i]];
+      if(!l)continue;
       this.lights[i].intensity = this.gains[i] * l.power * scale * scale;
       this.lights[i].distance = l.range * 0.001 * scale;
     }
@@ -1076,9 +1162,9 @@ export class Blockout {
       this.alignment.show(guide ?? undefined,(hit?.y ?? 0)+0.03,this.model.scale.x);
     }
     if (this.tool === "select")
-      for (let i = 0; i < this.lights.length; i++) {
-        if(!this.lights[i].visible)continue;
-        const p = this.lights[i].position;
+      for (let i = 0; i < this.bulbs.length; i++) {
+        if(!this.bulbs[i].visible)continue;
+        const p = this.bulbs[i].position;
         const dist = o.distanceToSquared(p);
         if (dist < best && this.ray.distanceSqToPoint(p) < 0.09) {
           best = dist;
@@ -1517,7 +1603,7 @@ export class Blockout {
       this.outline.scale.set(b.w, b.h, b.d).multiplyScalar(0.001);
     } else if (l) {
       this.outline.rotation.y = 0;
-      this.outline.position.copy(this.lights[this.pick!.index].position);
+      this.outline.position.copy(this.bulbs[this.pick!.index].position);
       this.outline.scale.setScalar(0.38);
     }
   }

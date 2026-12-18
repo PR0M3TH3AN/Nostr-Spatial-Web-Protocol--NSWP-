@@ -25,6 +25,28 @@ const framers = [new URL(config.airlock).origin, ...config.trustedClients.map((u
 const out = join(dir, "dist");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
+// Same-origin, content-addressed benchmark. Build once, load only on demand.
+// Bundle the pure recipe path so the standard node build needs no TS loader.
+const benchmark=await build({stdin:{resolveDir:dir,contents:
+  'export {stressWorld640} from "./src/stress640.ts"; export {split,branches,TREE} from "./src/release-codec.ts"; export {thumbnail} from "./src/library.ts"; export {stateRoot} from "./src/voxel/recipe.ts";'},
+  bundle:true,platform:"node",format:"esm",write:false,external:["@nswp/core"]});
+const moduleFile=join(out,"benchmark.mjs");
+writeFileSync(moduleFile,benchmark.outputFiles[0].text);
+const {stressWorld640,split,branches,TREE,thumbnail,stateRoot}=await import(moduleFile);
+rmSync(moduleFile);
+const fixture=stressWorld640();
+const info={world:"6".repeat(24),name:"Bellwater 640",count:fixture.edits.length,seed:fixture.seed,
+  parent:null,root:await stateRoot(fixture),date:0,thumb:thumbnail([],fixture)};
+const folder=join(out,"bellwater640");
+mkdirSync(folder);
+const storePart=({body,...p})=>{
+  writeFileSync(join(folder,p.hash),body);
+  return {...p,url:"https://forge.bitblocks.network/bellwater640/"+p.hash};
+};
+const leaves=(await split({info,recipe:fixture},true)).map(storePart);
+const indexes=(await branches(leaves)).map(storePart);
+if(!indexes.length)throw Error("The Bellwater test must exercise regional indexes.");
+writeFileSync(join(folder,"index.json"),JSON.stringify({format:TREE,info,parts:[leaves[0],...indexes]}));
 const pumpModule=await build({entryPoints:[join(dir,"src/pump.ts")],bundle:true,platform:"node",format:"esm",write:false});
 const {pumpHouse}=await import("data:text/javascript;base64,"+Buffer.from(pumpModule.outputFiles[0].text).toString("base64"));
 writeFileSync(join(out,"pump-house.json"),JSON.stringify(pumpHouse()));

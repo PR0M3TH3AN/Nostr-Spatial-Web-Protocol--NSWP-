@@ -28,11 +28,11 @@ export function changedChannels(before: Recipe, after: Recipe) {
   while (i < a.length && i < b.length && shape(a[i]) === shape(b[i])) i++;
   return a.slice(i).concat(b.slice(i));
 }
-import { blendBreaks, cascade, drop, resolveMouths, rasterRadius, steepBank, WaterPlan, DRY, N } from "./hydrology.js";
+import { blendBreaks, cascade, drop, resolveMouths, rasterRadius, steepBank, WaterPlan, DRY } from "./hydrology.js";
 export { blendBreaks, cascade, drop, resolveMouths, steepBank } from "./hydrology.js";
 const cell = 250,
   empty = 32767;
-type Plan = Window & { rim?: Int16Array; cut: Int16Array; fill?: Int16Array; banks?: Uint16Array };
+export type Plan = Window & { rim?: Int16Array; cut: Int16Array; fill?: Int16Array; banks?: Uint16Array };
 const cache = new WeakMap<Recipe, Plan | null>();
 // Earlier worlds predate filled banks. Preserve their flat cuts, but
 // steep channels also need support where they cross above the ground.
@@ -55,6 +55,28 @@ export function basin(r: Recipe) {
     cache.set(r, null);
     return null;
   }
+  if(r.boundsMm[3]===320000){
+    // Retain a 32 m patch only where a bed is actually cut. The halo
+    // covers all three blend passes, neighbouring water and interpolation.
+    // Resolve mouths once and preserve stroke ids across all windows.
+    const pages=new Map<number,Plan>(), keys=new Set<number>();
+    const page=(v:number)=>Math.max(0,Math.min(19,Math.floor((v+320000)/32000)));
+    for(const m of marks){
+      const d=m.radius+blendReach(m,r.terrain.baseMm)+cell;
+      for(let i=0;i<m.points.length;i++){
+        const [x,z]=m.points[i],[u,v]=m.points[i-1]??m.points[i];
+        for(let j=page(Math.min(z,v)-d);j<=page(Math.max(z,v)+d);j++)
+          for(let k=page(Math.min(x,u)-d);k<=page(Math.max(x,u)+d);k++)
+            keys.add(k+j*20);
+      }
+    }
+    const origin=(i:number)=>Math.max(-320000,Math.min(284000,i*32000-322000));
+    for(const key of keys)
+      pages.set(key,raster(r,marks,origin(key%20),origin(Math.floor(key/20)),145));
+    const plan=pageIndex(pages);
+    cache.set(r,plan);
+    return plan;
+  }
   // Bound worker scratch space to the wet region, including a filter halo.
   // The legacy grid keeps its exact addressing for old worlds.
   let minX=-32000,minZ=-32000,size=257;
@@ -75,6 +97,20 @@ export function basin(r: Recipe) {
     minX=Math.min(minX,160000-width*cell);
     minZ=Math.min(minZ,160000-width*cell);
   }
+  const plan=raster(r,marks,minX,minZ,size);
+  cache.set(r,plan);
+  return plan;
+}
+
+// Keep the sampling interface common to dense and paged worlds. Empty
+// typed arrays on the index identify its cut and fill in the weak cache.
+export function pageIndex(pages:Map<number,Plan>):Plan{
+  const plan={size:2561,minX:-320000,minZ:-320000,pages,cut:new Int16Array(0),
+    fill:[...pages.values()].some(p=>p.fill)?new Int16Array(0):undefined};
+  locateBed(plan);
+  return plan;
+}
+function raster(r:Recipe,marks:Mark[],minX:number,minZ:number,size:number):Plan{
   const bed = new Int16Array(size * size).fill(empty);
   // Only needed for sculpting after the channel was cut. The upper bits
   // identify the winning stroke, the lower six its distance from the centre.
@@ -197,22 +233,26 @@ export function basin(r: Recipe) {
   if(fill)contain(r,bed,fill,size,minX,minZ,rim);
   const plan = { cut: bed, fill, banks, rim, size, minX, minZ };
   locateBed(plan);
-  cache.set(r, plan);
   return plan;
 }
-type Window = {size:number;minX:number;minZ:number};
+type Window = {size:number;minX:number;minZ:number;pages?:Map<number,Plan>};
 const windows=new WeakMap<Int16Array,Window>();
 export function locateBed(plan:Window & {cut:Int16Array;fill?:Int16Array}){
   const {size,minX,minZ}=plan;
-  const window={size,minX,minZ};
+  const window={size,minX,minZ,pages:plan.pages};
   windows.set(plan.cut,window);
   if(plan.fill)windows.set(plan.fill,window);
 }
-export function bedAt(bed: Int16Array, x: number, z: number, floor = false) {
+export function bedAt(bed: Int16Array, x: number, z: number, floor = false):number {
   const win=windows.get(bed), size=win?.size??257;
   const a = (x - (win?.minX??-32000)) / cell,
     b = (z - (win?.minZ??-32000)) / cell;
   if (a < 0 || b < 0 || a > size-1 || b > size-1) return empty;
+  if(win?.pages){
+    const page=win.pages.get(Math.min(19,Math.floor(a/128))+20*Math.min(19,Math.floor(b/128)));
+    const local=floor?page?.fill:page?.cut;
+    return local?bedAt(local,x,z,floor):empty;
+  }
   const i = Math.min(size-2, Math.floor(a)),
     j = Math.min(size-2, Math.floor(b)),
     k = j * size + i;
@@ -281,6 +321,8 @@ function contain(r:Recipe,cut:Int16Array,fill:Int16Array,size:number,minX:number
   if(!scratch||scratch.side!==N||scratch.minX!==minX||scratch.minZ!==minZ)
     scratch=new WaterPlan(N,minX,minZ);
   const {levels:h,flow:v,bank}=scratch.waterField(r.studio!);
+  // No order-dependent propagation out of the clipped halo on paged beds.
+  const heights=r.boundsMm[3]===320000?fill.slice():fill;
   for (let z=0;z<size;z++) for(let x=0;x<size;x++) {
     const i=x+z*size;
     if(fill[i]===empty)continue;
@@ -302,7 +344,7 @@ function contain(r:Recipe,cut:Int16Array,fill:Int16Array,size:number,minX:number
     if(!dry && x && z && x<N && z<N){
       // Never dam a tributary by pushing a single point above the
       // adjoining bed. Allow a ridge only where the hillside supports it.
-      const cap = Math.min(fill[i-1]+fill[i+1],fill[i-size]+fill[i+size]);
+      const cap = Math.min(heights[i-1]+heights[i+1],heights[i-size]+heights[i+size]);
       top=Math.min(top,Math.round(cap*.5)+300);
     }
     if(rim)rim[i]=top;

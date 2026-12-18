@@ -242,8 +242,8 @@ export class Planting {
   readonly batches = new Map<string, T.InstancedMesh>();
   private material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, flatShading: true });
   private instances: Instance[] = [];
-  private oaks: Instance[] = [];
-  private standardTrees: Instance[] = [];
+  private readonly closeOaks: Instance[] = [];
+  private readonly closeTrees: Instance[] = [];
   private population = new Map<string,number>();
   private dense=false;
   private coverFade={value:0};
@@ -353,7 +353,12 @@ export class Planting {
     if(!moved)return this.changedKeys.size>0;
     this.last.copy(this.head);
     this.facing.copy(this.forward);
+    // A distant tree cannot win a detail slot. Keep it in the canopy
+    // and collision grid, without sorting the full forest after a turn.
+    this.closeOaks.length=this.closeTrees.length=0;
     for (const p of this.trunks) {
+      const oak=p.kind==="oak" && !!p.form?.style;
+      if(!oak&&!this.dense)continue;
       const m=p.matrix.elements;
       const dx=m[12]-this.head.x,dy=m[13]+2.5*p.size-this.head.y,dz=m[14]-this.head.z;
       const range=Math.sqrt(dx*dx+dy*dy+dz*dz);
@@ -361,15 +366,17 @@ export class Planting {
       // Let a crown straddling the camera plane keep its detail.
       const away=along < -2.5*p.size;
       p.distance=(away?1000:0)+range/p.size*(p.detail===2?.86:p.detail===1?.94:1);
+      if(this.simple || p.distance>=(oak?25:32))this.change(p,0,blend);
+      else (oak?this.closeOaks:this.closeTrees).push(p);
     }
     if(this.dense){
-      this.standardTrees.sort((a,b)=>a.distance-b.distance);
-      for(let i=0;i<this.standardTrees.length;i++){
-        const p=this.standardTrees[i];
-        this.change(p,this.simple?0:i<32 && p.distance<14?2:i<96 && p.distance<32?1:0,blend);
+      this.closeTrees.sort((a,b)=>a.distance-b.distance);
+      for(let i=0;i<this.closeTrees.length;i++){
+        const p=this.closeTrees[i];
+        this.change(p,i<32 && p.distance<14?2:i<96?1:0,blend);
       }
     }
-    this.oaks.sort((a, b) => a.distance - b.distance);
+    this.closeOaks.sort((a, b) => a.distance - b.distance);
     for (const p of this.instances) {
       if (p.form?.style || (this.dense && p.trunk)) continue;
       const low = p.kind === "fern" || p.kind === "grass";
@@ -386,9 +393,9 @@ export class Planting {
         (low ? 5 : 14) * p.size, (low ? 13 : 32) * p.size) : 2;
       this.change(p,next,blend);
     }
-    for (let rank = 0; rank < this.oaks.length; rank++) {
-      const p = this.oaks[rank];
-      const d = this.simple ? 0 : rank < 5 && p.distance < 13 ? 2 : rank < 24 && p.distance < 25 ? 1 : 0;
+    for (let rank = 0; rank < this.closeOaks.length; rank++) {
+      const p = this.closeOaks[rank];
+      const d = rank < 5 && p.distance < 13 ? 2 : rank < 24 ? 1 : 0;
       this.change(p,d,blend);
     }
     return this.changedKeys.size > 0;
@@ -419,7 +426,7 @@ export class Planting {
       let changed=false;
       for(let i=0;i<mesh.count;i++){
         const at=16*i, x=Math.round(data[at+12]*1000), z=Math.round(data[at+14]*1000);
-        if(!columns.has(Math.min(half/8000-1,Math.floor(x/8000))*64+Math.min(half/8000-1,Math.floor(z/8000))))continue;
+        if(!columns.has(Math.min(half/8000-1,Math.floor(x/8000))*128+Math.min(half/8000-1,Math.floor(z/8000))))continue;
         const y=support(x,z);
         // Unsupported roots are clipped by the vertex shader until soil returns.
         const next=Number.isFinite(y)?y/1000:-1000;
@@ -485,18 +492,21 @@ export class Planting {
     ground: Ground | undefined,
     paint: Paint,
     clear: (x: number, y: number, z: number, head: number) => boolean,
+    checked?:Uint8Array,
   ) {
     this.restore();
     this.fading.clear();
-    this.instances.length = this.oaks.length = this.trunks.length = this.standardTrees.length = 0;
+    this.instances.length = this.trunks.length = 0;
     this.population.clear();
     this.activeKeys.clear();
+    let index=-1;
     for (const p of plants ?? []) {
+      index++;
       const x = p.x / 1000,
         z = p.z / 1000,
         y = (ground?.(p.x, p.z) ?? 0) / 1000;
       const grass = small(p);
-      if (!Number.isFinite(y) || y + plantHeight(p, paint.garden) > 24 || !clear(x, y, z, grass ? 0.25 : 2)) continue;
+      if (!Number.isFinite(y) || y + plantHeight(p, paint.garden) > 24 || !(checked?checked[index]:clear(x, y, z, grass ? 0.25 : 2))) continue;
       let form = design(p, paint.garden);
       if (p.kind === "oak" && oakStyle(form)) form = { ...form, style: oakStyle(form) };
       const detailed = p.kind === "oak" && !!form?.style;
@@ -537,8 +547,6 @@ export class Planting {
       instance.top=y+2.35*size*(form?.height??100)/100;
       if(!grass)this.trunks.push(instance);
       this.instances.push(instance);
-      if (detailed) this.oaks.push(instance);
-      else if(!grass)this.standardTrees.push(instance);
     }
     this.dense=this.trunks.length>160;
     this.indexTrunks();

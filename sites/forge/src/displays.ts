@@ -140,7 +140,7 @@ export class Displays {
     if (this.hit) {
       this.selected = this.hit;
       this.kit.controls.add();
-      this.kit.controls.say("Sign selected · Open Editor to change it.");
+      this.kit.controls.say("Sign selected · Open Properties to change it.");
       return;
     }
     const normal = this.b.faceNormal;
