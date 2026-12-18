@@ -916,8 +916,9 @@ async function testLinksTrial() {
           await h.until(async()=>(await ids()).includes("fg-test-stress640"));
         }
       }
-      await ev(()=>window.__nswpTest.controls.run("fg-draft"));
-      check("reopened draft "+vr,!!await h.until(async()=>(await h.forge()).root===draft,10000),h.errors);
+      if (vr) await ev(()=>window.__nswpTest.controls.run("fg-draft"));
+      else await page.getByRole("button",{name:"Continue your world",exact:true}).click({timeout:15000});
+      check("reopened draft "+vr,!!await h.until(async()=>(await h.forge())?.root===draft,15000),[await h.forge(),h.errors]);
       check("no unsolicited diagnostic request or page errors "+vr,reports===0&&!h.errors.length,h.errors);
     } finally {await ctx.close();}
   }
