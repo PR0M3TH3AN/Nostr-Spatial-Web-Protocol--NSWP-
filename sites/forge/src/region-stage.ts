@@ -1,4 +1,5 @@
 import * as T from "three";
+import type { PreparedModels } from "./studio-instances.js";
 import type { Crags } from "./crags.js";
 import type { RegionCover } from "./region-cover.js";
 import { waterFromBuffers } from "./water-geometry.js";
@@ -18,12 +19,16 @@ export class RegionMaps {
   crags?:ReturnType<Crags["prepare"]>;
   vegetation?:()=>void;
   structures?:{key:string;install:()=>void};
-  constructor({plan,water}:RegionCover){
+  models?:PreparedModels;
+  constructor(cover?:RegionCover){
+    if(!cover)return;
+    const {plan,water}=cover;
     if(plan.atlas.length)this.mask=texture(plan.atlas,plan.atlasWidth,true);
     if(plan.roads.data)this.roads=texture(plan.roads.data,plan.roads.atlasWidth,false);
     if(water)this.water=waterFromBuffers(water);
   }
   dispose(){
+    this.models?.dispose();
     this.mask?.dispose();
     this.roads?.dispose();
     this.water?.dispose();

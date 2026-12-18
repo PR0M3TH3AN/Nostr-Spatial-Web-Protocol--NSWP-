@@ -4,7 +4,7 @@ import * as T from "three";
 import { detailAt, terrainDetail } from "../src/detail.js";
 import { EditorEye } from "../src/editor-eye.js";
 import { activeFocus } from "../src/voxel/residency.js";
-import { ViewInstances, Visibility, TerrainMesh } from "../src/visibility.js";
+import { ViewInstances, Visibility, TerrainMesh, worldBounds } from "../src/visibility.js";
 import { Planting } from "../src/planting.js";
 import { Wind } from "../src/wind.js";
 import { original } from "../src/catalog.js";
@@ -251,4 +251,15 @@ it("keeps live trunk collisions through cancelled and sliced region builds", () 
   expect(planting.clear(8,0,0,1.8)).toBe(false);
   planting.apply(first,()=>0,original,()=>true);
   expect(planting.clear(8,0,0,1.8)).toBe(true);
+});
+
+it("keeps terrain and rock bounds exact as the tabletop is scaled, tilted or mirrored",()=>{
+  const box=new T.Box3(new T.Vector3(-3,1,-8),new T.Vector3(2,9,4));
+  const out=new T.Box3();
+  for(const matrix of [
+    new T.Matrix4().makeTranslation(-8,9,2),
+    new T.Matrix4().makeScale(.12,.42,.07).setPosition(-2,8,9),
+    new T.Matrix4().makeRotationX(.65).setPosition(3,-8,1),
+    new T.Matrix4().makeScale(-1,1,1)
+  ])expect(worldBounds(out,box,matrix)).toEqual(box.clone().applyMatrix4(matrix));
 });

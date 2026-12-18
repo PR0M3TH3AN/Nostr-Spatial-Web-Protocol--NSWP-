@@ -107,3 +107,44 @@ it("clips individual rocks on a moving table without disturbing full resolution 
   expect(mesh.intersectsFrustum(view)).toBe(true);
   expect(g.drawRange.count).toBe(both);
 });
+
+it("stages dense rock contacts and normals without touching the prior river until commit",()=>{
+  const group=new T.Group(),crags=new Crags(group);
+  crags.rebuild([river],undefined,bed);
+  const mesh=group.children[0] as T.Mesh<T.BufferGeometry>;
+  const before=mesh.geometry,pos=before.attributes.position;
+  const ray=overhead(pos.getX(0)*1000,pos.getZ(0)*1000);
+  const prior=crags.hit(ray)!;
+  expect(prior).toBeDefined();
+  const marks=Array(12).fill(river);
+  let probes=0;
+  const pending=()=>{probes++;return 4800;};
+  const abandoned=crags.stage(marks,undefined,pending);
+  expect(abandoned.next().done).toBe(false);
+  expect(probes).toBeLessThan(72);
+  const work=crags.stage(marks,undefined,pending);
+  let step=work.next(),slices=0;
+  while(!step.done){
+    expect(mesh.geometry).toBe(before);
+    expect(crags.hit(ray)).toEqual(prior);
+    slices++;
+    step=work.next();
+  }
+  expect(slices).toBeGreaterThan(3);
+  const next=step.value;
+  expect(next.geometry!.attributes.normal.count).toBe(next.geometry!.attributes.position.count);
+  expect(next.geometry!.boundingSphere!.radius).toBeGreaterThan(0);
+  expect(mesh.geometry).toBe(before);
+  crags.rebuild(marks,undefined,()=>{throw Error("bed sampled during commit");},next);
+  expect(mesh.geometry).toBe(next.geometry);
+  expect(crags.hit(ray)!.y).toBeCloseTo(prior.y+1.8);
+  const reference=new T.Group();
+  new Crags(reference).rebuild(marks,undefined,()=>4800);
+  const direct=(reference.children[0] as T.Mesh<T.BufferGeometry>).geometry;
+  for(const key of ["position","normal","color","dampness"]){
+    const a=mesh.geometry.attributes[key].array,b=direct.attributes[key].array;
+    expect(a.length).toBe(b.length);
+    expect(a.every((v,i)=>v===b[i])).toBe(true);
+  }
+  expect(mesh.geometry.index!.array).toEqual(direct.index!.array);
+});

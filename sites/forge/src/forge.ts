@@ -549,7 +549,9 @@ export class Forge {
         stage && stream?.spatial && (ground.length || stage.changed.some(p=>!["lights","studio","particles","decals"].includes(p.region?.layer??""))) ? regionCover(recipe) : undefined,
       ]);
       if(!valid())return;
-      const maps=cover?new RegionMaps(cover):undefined;
+      const models=stage && stream?.spatial && this.renderer && this.inXR ? this.objects.prepare(recipe.studio?.models) : undefined;
+      const maps=cover||models?new RegionMaps(cover):undefined;
+      if(maps)maps.models=models;
       let staged:(THREE.Mesh|null)[]|undefined;
       if(this.renderer && (maps||answers.length>16||this.retired.length>24)){
         const preparing=this.preparing=new RegionStage(this.kit.scene,this.renderer);
@@ -557,11 +559,16 @@ export class Forge {
           staged=await preparing.prepare(answers,a=>this.makeMesh(a),valid,maps);
           if(staged && valid() && cover && maps && recipe.studio?.marks?.some(m=>m.kind==="river")){
             const next=new Map(answers.map((answer,i)=>[answer.key,staged![i]] as const));
-            maps.crags=this.blockout.water.crags.prepare(adjustedStudio(recipe)?.marks??[],cover.plan,
+            const rocks=this.blockout.water.crags.stage(adjustedStudio(recipe)?.marks??[],cover.plan,
               (x,z,limit)=>soil(this.meshes,next,x,z,limit,tiles));
-            await preparing.flush();
+            maps.crags=await preparing.assemble(rocks,valid);
+            if(maps.crags && valid())await preparing.flush();
           }
           if(staged && valid() && maps && recipe.studio && this.inXR){
+            if(models){
+              await preparing.assemble(models.build(),valid);
+              if(valid())await preparing.flush();
+            }
             maps.structures=await preparing.assemble(this.blockout.stageStructures(recipe.studio),valid);
             if(maps.structures && valid())await preparing.flush();
             if(cover && valid()){
@@ -635,7 +642,7 @@ export class Forge {
     this.blockout.refreshPlants(false,!ground.length,undefined,false,cover,maps);
     // Tracked models and their supports stay pinned for the entire visit.
     this.objects.apply(recipe.studio?.models,(x,z,from)=>this.groundBelow(recipe,x,z,from)??
-      this.groundBelow(recipe,x,z,recipe.boundsMm[4]/1000,from),recipe.studio?.effects,true);
+      this.groundBelow(recipe,x,z,recipe.boundsMm[4]/1000,from),recipe.studio?.effects,true,maps?.models);
     this.fx.apply(false,true);
     if(ground.length || JSON.stringify(before.studio?.decals)!==JSON.stringify(recipe.studio?.decals))this.stickers.apply(this.blockout,true);
   }
