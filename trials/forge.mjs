@@ -861,6 +861,15 @@ async function testLinksTrial() {
         if (!await h.settled(1)) throw Error("Missing test edit");
       }
       const draft = (await h.forge()).root;
+      if (!vr) {
+        const refresh = () => ev(() => window.__nswpTest.controls.run("refresh-world"));
+        check("refresh is always available", await refresh(), draft);
+        check("Later cancels refresh", await ev(() => window.__nswpTest.controls.run("refresh-later")), draft);
+        await refresh();
+        await Promise.all([page.waitForEvent("load",{timeout:25000}),refresh()]);
+        await page.waitForFunction(()=>window.__nswpTest?.state["forge-ready"],null,{timeout:45000});
+        check("verified draft survives refresh from an example",(await h.forge()).root===draft && await ev(root=>localStorage.getItem("forge:last")===root && !!localStorage.getItem("forge:"+root),draft),draft);
+      }
       let reports=0;
       await ctx.route("https://collect.relay.bitblocks.network/v1/diagnostics",route=>{reports++;return route.abort();});
       async function wristWorlds() {

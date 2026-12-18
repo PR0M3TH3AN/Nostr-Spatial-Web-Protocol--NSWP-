@@ -240,6 +240,40 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       }
     });
   }
+  // A refresh must leave an independently readable local revision, even if
+  // an account index already lists the root. No automatic uploads.
+  let verifiedRefresh: (() => boolean) | undefined;
+  const safe = () => !busy && f.ready && !f.hydrating && !f.busyDrawing && !f.placing &&
+    !f.team?.active && !f.team?.blocked && !f.stream?.editing && !f.pen.book?.draft &&
+    (!f.bench || f.bench.safeToRefresh) && who === account(signer);
+  f.refreshSafe = () => {
+    const final = verifiedRefresh;
+    verifiedRefresh = undefined;
+    return safe() && (!final || final());
+  };
+  f.prepareRefresh = async () => {
+    verifiedRefresh = undefined;
+    if (!safe()) return false;
+    const owner = who, prefix = f.prefix, root = f.root, stream = f.stream;
+    const current = () => safe() && owner === who && prefix === f.prefix && root === f.root && stream === f.stream;
+    if (!stream) {
+      const lib = new Library(device, prefix === "forge:" ? null : owner);
+      if (lib.prefix !== prefix) return false;
+      const doc = snapshot();
+      await lib.recoverDraft(root);
+      if (!current()) return false;
+      await lib.put(doc.info, doc.recipe, true);
+      if (!current() || !await lib.get(doc.info) || !lib.list().some(r => r.root === root) ||
+          device.getItem(prefix + "last") !== root) return false;
+    }
+    if (!current()) return false;
+    verifiedRefresh = () => {
+      if (!current()) return false;
+      if (!stream && !owner && root) window.history.replaceState({ ...window.history.state, forgeGuestRefresh: root }, "");
+      return true;
+    };
+    return true;
+  };
   // Both scene changes and benchmark navigation must leave the current edit recoverable.
   async function preserveDraft(owner: string | null, root: string | null) {
     check(owner);

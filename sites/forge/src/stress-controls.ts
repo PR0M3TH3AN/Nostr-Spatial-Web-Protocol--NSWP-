@@ -1,3 +1,4 @@
+import { runningBuild } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import { eligible, StressShare, submit } from "./stress-share.js";
 import type { StressPulse } from "./stress-pulse.js";
@@ -7,7 +8,7 @@ import type { AdaptiveReading } from "./stress-diagnostics.js";
 
 function exportReport(pulse: StressPulse) {
   const link = document.createElement("a");
-  const url = URL.createObjectURL(new Blob([JSON.stringify(pulse.report(), null, 2)], { type: "application/json" }));
+  const url = URL.createObjectURL(new Blob([JSON.stringify({ ...pulse.report(), build: runningBuild() }, null, 2)], { type: "application/json" }));
   link.href = url;
   link.download = "forge-bitpulse-" + pulse.diagnostics?.sideM + "m.json";
   try {

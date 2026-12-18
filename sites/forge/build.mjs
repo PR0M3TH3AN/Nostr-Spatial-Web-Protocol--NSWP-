@@ -7,7 +7,7 @@ import { woodland } from "./woodland.mjs";
 import { grove } from "./grove.mjs";
 import { orchard } from "./orchard.mjs";
 import { createHash } from "node:crypto";
-import { KIT_VERSION, parseManifest, parseWorldEvent, verifyOrigin, stampPage, buildWorldEvent } from "@nswp/core";
+import { KIT_VERSION, parseManifest, parseWorldEvent, verifyOrigin, stampBuild, stampPage, buildWorldEvent } from "@nswp/core";
 import { build } from "esbuild";
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -342,4 +342,5 @@ if (!process.argv.includes("--before-pictures")) {
 writeFileSync(join(out, "vercel.json"), JSON.stringify({ headers, rewrites }, null, 2) + "\n");
 const html = join(out, "index.html");
 writeFileSync(html, stampPage(readFileSync(html, "utf8"), KIT_VERSION, headers));
+stampBuild(readdirSync(out, { recursive: true }), n => readFileSync(join(out, n)), (n, data) => writeFileSync(join(out, n), data));
 console.log(`The Forge: built into ${out}`);

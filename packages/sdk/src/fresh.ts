@@ -7,11 +7,8 @@
  * when the visitor pressed Back, goes on running what it loaded. So the page
  * asks, itself: has what I was made from changed?
  *
- * It asks about the page and its own script, and nothing else, with the
- * question a browser asks when it checks a copy (a HEAD request to its own
- * site). The answer is a mark the host puts on each file, which changes when
- * the file does. No mark, no answer: on a host that gives none, this does
- * nothing.
+ * A marked build compares the running page with a tiny same-origin file.
+ * Legacy sites fall back to validators on their page and main script.
  *
  * What it does about it is as gentle as it can be. A visitor coming back to
  * the tab, who isn't in the middle of anything, is given the latest there and
@@ -40,6 +37,7 @@ export interface Fresh {
 }
 
 export interface FreshOptions {
+  running?: string | null;
   /** The mark of what this page was made from, or null if the host gives none. Left out: the page's and its script's own. */
   stamp?: () => Promise<string | null>;
   /** Whether the visitor is in the middle of something a reload would break: in a room, in a headset, writing. */
@@ -82,32 +80,44 @@ export function localBuilds(fn: () => void): () => void {
  * replaces that copy, headers and all, so the page that then loads is under the rules its site sends today.
  * (Every page is also marked so that it changes with its rules, core `stampPage`: this is for a page that isn't.)
  */
-export function reloadAfresh(): void {
-  let gone = false;
-  const go = () => {
-    if (gone) return;
-    gone = true;
+export async function reloadAfresh(ready: () => boolean = () => true, prepare?: () => Promise<boolean>): Promise<boolean> {
+  const url = location.href;
+  try {
+    const response = await fetch(url, { cache: "reload", credentials: "same-origin", redirect: "error", signal: AbortSignal.timeout(5000) });
+    if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) return false;
+    await response.arrayBuffer();
+    if (!ready() || (prepare && !await prepare()) || !ready() || location.href !== url) return false;
     leavingOnPurpose();
     location.reload();
-  };
-  try {
-    void fetch(location.href, { cache: "reload", credentials: "same-origin" }).then(go, go);
-    // Not waited on for long: a site that is slow to answer is still loaded again.
-    setTimeout(go, 4000);
+    return true;
   } catch {
-    go();
+    return false;
   }
+}
+
+const valid = (v: unknown): string | null => typeof v === "string" && /^[a-f0-9]{32}$/.test(v) ? v : null;
+export const runningBuild = () => typeof document === "undefined" || !document.querySelector ? null : valid(document.querySelector<HTMLMetaElement>('meta[name="nswp-build"]')?.content);
+
+async function siteBuild(): Promise<string | null> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await fetch("/nswp-build.json", { cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(4000) });
+      if (r.ok) return valid((await r.json())?.build);
+      if (r.status < 500) break;
+    } catch { /* transient failure, retry once */ }
+  }
+  return null;
 }
 
 /** No more often than this, however often they come and go. */
 const LEAST_MS = 30_000;
 /** While the page is in front of them, this often. */
-const EVERY_MS = 10 * 60_000;
+const EVERY_MS = 60_000;
 
 /** The mark a host puts on a file, asked for the way a browser asks about a copy it kept. Null if it gives none. */
 async function markOf(url: string): Promise<string | null> {
   try {
-    const res = await fetch(url, { method: "HEAD", cache: "no-store", credentials: "same-origin" });
+    const res = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(4000), cache: "no-store", credentials: "same-origin" });
     if (!res.ok) return null;
     const mark = res.headers.get("etag") ?? res.headers.get("last-modified");
     return mark ? `${mark}` : null;
@@ -119,17 +129,18 @@ async function markOf(url: string): Promise<string | null> {
 /** The page's own mark, and its first script's: either changing means the world did. */
 async function pageStamp(): Promise<string | null> {
   const page = `${location.origin}${location.pathname}`;
-  const script = document.querySelector<HTMLScriptElement>('script[type="module"][src], script[src]')?.src ?? "";
+  const script = (document.querySelector<HTMLScriptElement>('script[type="module"][src]') ?? document.querySelector<HTMLScriptElement>('script[src]'))?.src ?? "";
   const marks = await Promise.all([markOf(page), script && new URL(script).origin === location.origin ? markOf(script) : null]);
   // Both, or it is no answer: half an answer would call a world updated when a request merely failed.
   return marks.every((m) => m !== null) || (!script && marks[0]) ? marks.join("|") : null;
 }
 
 export function watchFresh(o: FreshOptions = {}): Fresh {
-  const stamp = o.stamp ?? pageStamp;
+  const running = o.running ?? (o.stamp ? null : runningBuild());
+  const stamp = o.stamp ?? (running ? siteBuild : pageStamp);
   const now = o.now ?? (() => Date.now());
-  const reload = o.reload ?? reloadAfresh;
-  let first: string | null | undefined;
+  const reload = o.reload ?? (() => { void reloadAfresh(() => !stopped && !o.busy?.()); });
+  let first: string | null | undefined = running ?? undefined;
   let stale = false;
   let told = false;
   let asked = -Infinity;
@@ -151,12 +162,12 @@ export function watchFresh(o: FreshOptions = {}): Fresh {
       .then((mark) => {
         asking = null;
         if (stopped) return stale;
-        if (first === undefined) {
+        if (first == null) {
           first = mark;
           return false;
         }
         // No mark then or now is no answer, not a change.
-        if (first === null || mark === null || mark === first) return false;
+        if (mark === null || mark === first) return false;
         stale = true;
         if (returning && !o.busy?.()) reload();
         else if (!told) {

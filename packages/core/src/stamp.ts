@@ -28,3 +28,25 @@ export function stampPage(html: string, kit: string, rules: unknown): string {
   const at = bare.search(/<\/head>/i);
   return at < 0 ? `${bare}${bare.endsWith("\n") ? "" : "\n"}${meta}` : `${bare.slice(0, at)}${meta}${bare.slice(at)}`;
 }
+
+/** Build-time only. All entry points in one static distribution share a
+ * generation. Hash bytes, never timestamps, mutable feeds or credentials.
+ * Strip the previous tag so incremental builds are idempotent. */
+export function stampBuild(paths: string[], read: (name: string) => Uint8Array, write: (name: string, data: string) => void) {
+  const hash = sha256.create();
+  const text = new TextEncoder();
+  const html = new Map<string, string>();
+  for (const name of paths.filter(n => /\.(?:html|css|m?js|pck|wasm)$/.test(n) || n === "vercel.json").sort()) {
+    let data = read(name);
+    if (name.endsWith(".html")) {
+      const bare = new TextDecoder().decode(data).replace(/<meta name="nswp-build" content="[a-f0-9]+">\n?/i, "");
+      if (/<\/head>/i.test(bare)) html.set(name, bare);
+      data = text.encode(bare);
+    }
+    hash.update(text.encode(JSON.stringify([name, data.length]))).update(data);
+  }
+  const build = bytesToHex(hash.digest()).slice(0, 32);
+  for (const [name, bare] of html)
+    write(name, bare.replace(/<\/head>/i, '<meta name="nswp-build" content="' + build + '">\n</head>'));
+  write("nswp-build.json", JSON.stringify({ build }));
+}
