@@ -40,3 +40,19 @@
 - **The first screen** (B1) replaces the paste field: with no computer, "Get BitAgents for this computer" (the
   download, then the one press); offline, wrong owner, outdated: one fix each. The world chat field does not appear
   in the Agents tab.
+
+## Agent threads are a category in BitRelay, and they expire (asked again 2026-12-17)
+
+- **Asked:** "and will agent threads and coversations be a catagory in bitrelay? And they should have a life span so
+  they dont eat up all the space". The category was first asked earlier the same day and had been left for next week;
+  now started.
+- **Found:** BitRelay's live relay does not act on NIP-40 `expiration` tags today: an expired record stays stored,
+  served and counted against the allowance. Its account page has no Agents category.
+- **Decided (orchestrator):**
+  - BitRelay honours NIP-40 for every record: refuses one already expired, stops serving one once expired, deletes it
+    in the cron sweep, and it stops counting toward the allowance at its expiry.
+  - An **Agents** category on /account ("Agent threads"): count, size, the oldest and when the last expires, and
+    "Delete all agent threads" (asks first, sends deletion requests). Matched by the kinds and tags NSWP-Agents names
+    (it publishes them once in its docs; sealed wraps are matched by their outer tags, never opened).
+  - NSWP-Agents puts the expiration on every outer wrap: 7 days for messages, 1 day for status, changeable in the
+    Agents panel; the thread history stays on the computer, so the panel still shows it after the relay copy goes.
