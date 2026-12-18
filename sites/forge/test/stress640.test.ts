@@ -61,9 +61,9 @@ it("extends Bellwater with editable eastern landmarks and streaming terrain with
   expect(new Set(leaves.map(p=>p.region!.cell)).size).toBe(25);
   expect(leaves).toHaveLength(54);
   expect(new Set(leaves.map(p=>p.region!.layer)).size).toBe(9);
-  expect(start.systems).toEqual(["gameplay","physics"]);
+  expect(start.systems).toEqual(["gameplay","physics","triggers"]);
   expect(stream.horizon?.entries.length).toBeGreaterThan(500);
-  expect(parts).toHaveLength(59); // Scene, model, horizon, two resident systems, 54 independent spatial pages.
+  expect(parts).toHaveLength(60); // Scene, model, horizon, three resident systems, 54 independent spatial pages.
   expect(parts.reduce((n, p) => n + p.decoded, 0)).toBeLessThan(160000);
   const jobs = [0, 128, 192, 260, 296].map((x) => tilePlan(r, [{ x, z: 0 }]).size);
   expect(Math.max(...jobs)).toBeLessThan(1000);

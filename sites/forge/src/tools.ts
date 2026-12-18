@@ -7,7 +7,7 @@ import {appearance} from "./appearance-tools.js";
 import {landforms} from "./voxel/forms.js";
 import {highland,stones,soils,covers,deposits,type Geology} from "./geology.js";
 import {USER_ACTION,slots} from "./input-map.js";
-import {actions as actionsForSigns,fonts,styles,signs,button as activePanel,switches,type Sign} from "./signs.js";
+import {comparisonButton,actions as actionsForSigns,fonts,styles,signs,button as activePanel,switches,type Sign} from "./signs.js";
 import { hudTools } from "./hud-tools.js";
 import { zoneTools } from "./zone-tools.js";
 import {catalog} from "./doors.js";
@@ -825,7 +825,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     panels.draft={...sign(),id:"",y:0};delete panels.draft.soil;panels.selected="";
   }});
   control({id:"fg-sign-text",kind:"field",label:()=>"Text · "+sign().text,act:v=>update({text:v?.trim()??""})});
-  const verbs={none:"Display",toggle:"Switch",start:"Start game",stop:"Stop game",wind:"Toggle wind",level:"Travel to level",gate:"Gate · open on signal",spawn:"Prop · spawn on signal",remove:"Prop · remove on signal"};
+  const verbs={benchmark:"Quest comparison",none:"Display",toggle:"Switch",start:"Start game",stop:"Stop game",wind:"Toggle wind",level:"Travel to level",gate:"Gate · open on signal",spawn:"Prop · spawn on signal",remove:"Prop · remove on signal"};
+  control({id:"fg-sign-benchmark",icon:"vr",label:"Make a Quest test button",hidden:()=>sign().action==="benchmark",
+    act:()=>update({...comparisonButton,level:undefined,hold:undefined})});
   control({id:"fg-sign-switch",label:"Make a push button",hidden:()=>sign().action!=="none",act:()=>update({action:"toggle",switch:"Right"})});
   control({id:"fg-sign-action",icon:"play",label:()=>"Role · "+verbs[sign().action],act:()=>{
     const action=cycle(actionsForSigns,sign().action);
@@ -844,10 +846,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     hidden:()=>sign().action!=="toggle",act:()=>update({hold:sign().hold?undefined:true})});
   control({id:"fg-sign-help",kind:"line",hidden:()=>!activePanel(sign()),label:()=>{
     const channel=sign().channel;
+    if(sign().action==="benchmark")return inputName()+" → Open the official Bellwater test. Only the player can start and share.";
     const linked=receivers(b.state,channel,sign().id);
     return inputName()+" → "+(linked.length?"Signal "+channel+" → "+linked.join(", "):"Match the signal on the device")+" · Explore to test";
   },act(){}});
-  control({id:"fg-sign-channel",label:()=>"Signal · "+sign().channel,hidden:()=>sign().action==="level",act:()=>update({channel:sign().channel%16+1})});
+  control({id:"fg-sign-channel",label:()=>"Signal · "+sign().channel,hidden:()=>["level","benchmark"].includes(sign().action),act:()=>update({channel:sign().channel%16+1})});
   control({id:"fg-sign-next",kind:"field",label:()=>"When on · "+(sign().next||"Same text"),act:v=>update({next:v?.trim()??""})});
   for(const [key,state] of [["idleLabel","off"],["activeLabel","on"]] as const)control({
     id:"fg-sign-"+key,kind:"field",label:()=>"Status when "+state+" · "+(sign()[key]||state.toUpperCase()),
