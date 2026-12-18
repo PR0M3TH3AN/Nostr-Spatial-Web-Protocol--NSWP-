@@ -238,14 +238,14 @@ func _glow_mesh(mesh: Mesh, on_floor: bool, spring: float, radius: float) -> Mes
 
 
 ## The hyperspace's streaks move on unless the visitor wants things still, and draw lighter on a
-## phone outside a headset, as the kit's do.
+## phone or in a headset, as the kit's do.
 func _hyperspace(delta: float) -> void:
 	_asked += delta
 	if _asked >= 1.0:
 		_asked = 0.0
 		_still = Nswp.still()
 		var phone := OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.has_feature("mobile")
-		_veil.set_shader_parameter("layers", 2.0 if phone and not get_viewport().use_xr else 3.0)
+		_veil.set_shader_parameter("layers", 2.0 if phone or get_viewport().use_xr else 3.0)
 	if not _still:
 		_clock = fmod(_clock + delta, 3600.0)
 		_veil.set_shader_parameter("clock", _clock)

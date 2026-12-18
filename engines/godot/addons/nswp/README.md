@@ -127,6 +127,23 @@ func _ready() -> void:
   had, the door keeps its `accent`. `set_glow(colour, fade)` sets it
   yourself. The door keeps its colour in `glow_colour`: the script answers
   each door once, by its instance, and never again.
+- **Protected travel.** The Foundry adds one `nswp_transit.gd` node and calls
+  its `watch(visitor)` for fixed gates that stand beside that visitor. It covers
+  both ordinary gates and the Cyberspace gate placed after arrival. The original
+  picture colour stays visible until close. One mesh then shows the same
+  blue-white field as the main door. At contact it covers both eyes. A lean
+  can be withdrawn. A deliberate walk must cross the actual arch. The guard
+  holds artificial movement for the submitted frame, with head tracking left
+  alone. The engine then ends its session as before, and the page and Airlock
+  handle navigation and consent. A refused move releases the hold.
+  During cover the room receives no fresh head position. A headset uses
+  two still particle layers during transit. Motion off also holds the field
+  still outside the headset.
+  The headless scene trial (`trials/godot-transit.gd`) covers lean, retreat,
+  swept contact and refusal. The exported Chrome trial
+  (`trials/godot-main-door.mjs`) checks the handoff on a flat screen.
+  The emulated headset lacks the WebXR Layers support this engine needs.
+  Stereo rendering, handoff and frame timing still need a physical headset.
 - **Moving.** An `NswpVisitor` moves the casual way (click or tap the floor
   to walk there, with a ring where a press would lead and a dotted line the
   way there, drawn for them alone; drag to look) or the intense way (the mouse looks round,
