@@ -77,3 +77,33 @@ it("reduces remote clusters without changing contact, editing or the single draw
   expect(ix.array).toEqual(exact);
   expect(group.children).toHaveLength(1);
 });
+
+it("clips individual rocks on a moving table without disturbing full resolution editing",()=>{
+  const group=new T.Group(),crags=new Crags(group);
+  const second:Mark={...river,points:[[20000,-2200,7100],[20000,0,3000]]};
+  crags.viewer(new T.Vector3(0,3,100));
+  crags.rebuild([river,second],undefined,bed);
+  const mesh=group.children[0] as T.Mesh<T.BufferGeometry>;
+  const g=mesh.geometry, ix=g.index!, pos=g.attributes.position;
+  const ray=overhead(pos.getX(0)*1000,pos.getZ(0)*1000);
+  const hit=crags.hit(ray)!;
+  expect(hit).toBeDefined();
+  const both=g.drawRange.count;
+  expect(both).toBeLessThan(ix.count);
+  const view=new T.Frustum();
+  view.planes.forEach(p=>p.setComponents(1,0,0,-10));
+  expect(mesh.intersectsFrustum(view)).toBe(true);
+  expect(g.drawRange.count).toBeGreaterThan(0);
+  expect(g.drawRange.count).toBeLessThan(both);
+  const version=ix.version;
+  expect(mesh.intersectsFrustum(view)).toBe(true);
+  expect(ix.version).toBe(version);
+  group.position.x=-50;
+  group.updateMatrixWorld();
+  expect(mesh.intersectsFrustum(view)).toBe(false);
+  expect(crags.hit(ray)).toEqual(hit);
+  group.position.x=50;
+  group.updateMatrixWorld();
+  expect(mesh.intersectsFrustum(view)).toBe(true);
+  expect(g.drawRange.count).toBe(both);
+});

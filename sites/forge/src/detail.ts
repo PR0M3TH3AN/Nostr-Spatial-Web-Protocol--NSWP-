@@ -23,19 +23,25 @@ export class ViewSample {
 }
 
 // All terrain levels share the same vertex and index buffers.
-// The near sphere includes the chunk radius so a large patch never drops
-// detail while the player is standing at one corner.
+// Measure from the closest part of a patch so the corner under the
+// player stays sharp. Both eyes use the same range and hysteresis.
 export function terrainDetail(g: T.BufferGeometry, eye: T.Vector3) {
   const full = g.userData.fullCount;
   if (g.userData.exactPaint || !full || full === g.index!.count) return;
-  const bounds = g.boundingSphere!;
-  const distance2 = bounds.center.distanceToSquared(eye);
-  const horizon = g.userData.horizon;
-  if (horizon && distance2 > (bounds.radius + (g.drawRange.start === horizon ? 110 : 126)) ** 2) {
+  const {horizon,errors} = g.userData;
+  // Aim for at most one milliradian of simplifier error. Leave a margin
+  // for the 20 cm view sample step and eye offset on approach. Use the
+  // original sphere distances for chunks without measured adaptive cuts.
+  const adaptive = errors && g.boundingBox;
+  const distance = adaptive ? adaptive.distanceToPoint(eye) : g.boundingSphere!.distanceToPoint(eye);
+  const outer = g.drawRange.start === horizon;
+  const outerRange = adaptive ? Math.max(32,1000*errors[1]+.3)*(outer?1:1.15) : outer?110:126;
+  if (horizon && distance > outerRange) {
     g.setDrawRange(horizon, g.index!.count - horizon);
     return;
   }
   // A rough patch may have only the horizon cut. Never use it nearby.
-  const far = horizon !== full && distance2 > (bounds.radius + (g.drawRange.start ? 17 : 21)) ** 2;
+  const middleRange = adaptive ? Math.max(11,1000*errors[0]+.3)*(g.drawRange.start?1:1.15) : g.drawRange.start?17:21;
+  const far = horizon !== full && distance > middleRange;
   g.setDrawRange(far ? full : 0, far ? (horizon ?? g.index!.count) - full : full);
 }

@@ -1,3 +1,4 @@
+import {addCanopy} from "./canopy-shade.js";
 import { waterBuffers, type WaterBuffers } from "./water-geometry.js";
 import { Landscape, small } from "./landscape.js";
 import { plantHeight } from "./growth.js";
@@ -33,7 +34,7 @@ export function plantFilter(plan: Landscape, state: Studio, sample: Sample, clea
   };
 }
 
-export type RegionCover={roots?:PreparedRoots;contacts?:ReturnType<Contacts["snapshot"]>;plan:Landscape;plants:Plant[];heights:Float64Array; clear:Uint8Array; water?:WaterBuffers;bed:ReturnType<typeof sculptedBasin>};
+export type RegionCover={canopy?:Uint8Array;roots?:PreparedRoots;contacts?:ReturnType<Contacts["snapshot"]>;plan:Landscape;plants:Plant[];heights:Float64Array; clear:Uint8Array; water?:WaterBuffers;bed:ReturnType<typeof sculptedBasin>};
 
 // Use the same collision pieces as Blockout.clear, in recipe millimetres.
 // Traced architecture needs its sketch collider and stays on the editor path.
@@ -89,5 +90,13 @@ export function prepareCover(recipe:Recipe):RegionCover{
   // which can be taller than a scaled-down specimen.
   const clear=Uint8Array.from(plants,(p,i)=>Number(allowed(p.x/1000,roots[i]/1000,p.z/1000,small(p)?.25:2)));
   const water=plan.wet ? waterBuffers(plan,(s.paint?.waterFX?.still?.height??0)>0) : undefined;
-  return {plan,plants,roots:prepareRoots(plants,roots,clear,s.paint??original),contacts:contacts?.snapshot(),bed:sculptedBasin(recipe),heights:roots,clear,water};
+  const width=recipe.boundsMm[3]/500,side=width>320?512:256;
+  let canopy:Uint8Array|undefined;
+  for(const p of plants)if(!small(p)){
+    const radius=plantHeight(p,s.paint?.garden)*.55;
+    if(!Number.isFinite(radius)||radius<.4)continue;
+    canopy??=new Uint8Array(side*side*4);
+    addCanopy(canopy,side,width,p.x/1000,p.z/1000,radius);
+  }
+  return {plan,plants,canopy,roots:prepareRoots(plants,roots,clear,s.paint??original),contacts:contacts?.snapshot(),bed:sculptedBasin(recipe),heights:roots,clear,water};
 }

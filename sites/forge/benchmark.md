@@ -30,6 +30,16 @@ npm run bench:forge -- compare "$runs/before.json" "$runs/after.json" --gate
 - `compare` also works directly on two single desktop runs. Check results with multiple repeats before acting on a noisy sample. Older unverified records can be compared with each other, but calibration requires verified hardware.
 - `--gate` returns a nonzero exit code on any warning. Without it, review warnings in the table. Invalid input or a mismatched environment fails either way. There is no automatic release or headset certification.
 
+### Find the expensive draws
+
+Set `FORGE_DRAW_LOG` to a new private file for one diagnostic repeat. The sealed trial appends one JSON line per stop with the actual draw calls and triangles for each group across both eyes. The extra frame is captured after timing and the thumbnail. It records the stereo colour pass only. The time spent shading transparent pixels, shadow maps, and GPU stalls cannot be inferred from the triangle count.
+
+```sh
+FORGE_DRAW_LOG="$runs/groups.jsonl" npm run bench:forge -- record dev1 "$runs/diagnostic.json" 3
+```
+
+Check **Fires**, **Falls** and **Return** together. Compare terrain, rock and water submissions alongside the image and frame timings. At **Crossing**, also inspect the transition peak and the final install time in each raw file. The latter excludes work scheduled on previous frames. Keep the editor overview out of the player average.
+
 ### What triggers review
 
 | Per-view measurement | Warning threshold |

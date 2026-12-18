@@ -1,6 +1,6 @@
 import { it, expect } from "vitest";
 import * as T from "three";
-import { TerrainBatches } from "../src/terrain-batches.js";
+import { terrainMesh, TerrainBatches } from "../src/terrain-batches.js";
 import { TerrainMesh, Visibility } from "../src/visibility.js";
 import { terrainLevels } from "../src/voxel/distant.js";
 import { terrainDetail } from "../src/detail.js";
@@ -40,6 +40,32 @@ it("protects seams and paint in the outer tier, then restores source detail with
   g.userData.horizon=full;
   terrainDetail(g,new T.Vector3(55,0,0));
   expect(g.drawRange).toEqual({start:0,count:full});
+});
+
+it("selects adaptive detail from the nearest patch edge and each cut's measured error", async () => {
+  const recipe=normalize({seed:7,terrain:{heightMm:0}});
+  const source=hillGrid(recipe,{x:0,z:0,span:32,edges:[1,1,1,1]});
+  const paint=new Uint8Array(source.wear.length*8);
+  const levels=await terrainLevels(source,paint,32);
+  const full=source.indices.length, horizon=levels.horizon!;
+  expect(levels.errors![0]).toBeLessThan(.01);
+  expect(levels.errors![1]).toBeLessThan(.03);
+  expect(horizon-full).toBeLessThan(full*.16);
+  const g=terrainMesh("0,0,0/32",{
+    ...source, ...levels, fullCount:full, paint, worn:false, bounds:[0,4,0,32,4,32],
+  },recipe.grid,new T.MeshBasicMaterial()).geometry;
+  // Look along an edge. The centre is much further away than the nearest
+  // point, while the bounding sphere overestimates the patch's thickness.
+  function start(distance:number) {
+    terrainDetail(g,new T.Vector3(32,4+distance,32));
+    return g.drawRange.start;
+  }
+  expect([1,12,14,12,10,38,34,30,1].map(start)).toEqual([0,0,full,full,0,horizon,horizon,full,0]);
+  g.userData.errors=[.015,.09];
+  expect([14,18,16,15,60,105,92,90,1].map(start)).toEqual([0,full,full,0,full,horizon,horizon,full,0]);
+  g.userData.exactPaint=true;
+  expect(start(180)).toBe(0);
+  expect(g.index!.array.slice(0,full)).toEqual(source.indices);
 });
 
 function fixture() {

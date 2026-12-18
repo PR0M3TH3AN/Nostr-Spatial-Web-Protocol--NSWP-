@@ -185,6 +185,12 @@ export class Spray {
           vec3 p = origin + travel*t;
           p.y += 4.*arc*t*(1.-t);
           vec4 eye = modelViewMatrix*vec4(p,1.);
+          // The entire billboard has one depth. Clip a fully faded drop
+          // before stretching it, so distant spray costs no fragment work.
+          if(-eye.z>=34. || -eye.z<=.04){
+            gl_Position=vec4(0.,0.,2.,1.);
+            return;
+          }
           vec3 tangent = travel + vec3(0.,4.*arc*(1.-2.*t),0.);
           float scale = length(modelViewMatrix[0].xyz);
           vec2 motion = (mat3(modelViewMatrix)*tangent).xy;

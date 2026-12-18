@@ -399,7 +399,7 @@ export class Blockout {
   private plantChanged=false;
   private visiblePlants:Plant[]=[];
   private roadVersion=-1;
-  private readonly plantHeights=new Map<number,number>();
+  private plantHeights=new Map<number,number>();
   resettlePlants(bounds: readonly number[][]) {
     const touches=(x:number,z:number,r=2000)=>bounds.some(([a,b,c,d])=>x>=a-r&&x<=c+r&&z>=b-r&&z<=d+r);
     if(!this.state.plants?.some(p=>touches(p.x,p.z)) &&
@@ -416,6 +416,17 @@ export class Blockout {
       const z=key-x*1048576;
       if(bounds.some(([a,b,c,d])=>x>=a-2000&&x<=c+2000&&z>=b-2000&&z<=d+2000))this.plantHeights.delete(key);
     }
+  }
+  *stagePlants(prepared:RegionCover,s:Studio){
+    if(!prepared.roots)return;
+    const heights=new Map<number,number>();
+    for(let i=0;i<prepared.plants.length;i++){
+      if(i && i%256===0)yield;
+      const p=prepared.plants[i];
+      heights.set(p.x*1048576+p.z,prepared.heights[i]);
+    }
+    const install=yield* this.planting.stagePlants(prepared.roots,s.paint??original);
+    return ()=>{this.plantHeights=heights;install();};
   }
   refreshPlants(terrainChanged=false,layoutOnly=false,keys?:string[],resettle=false,prepared?:RegionCover,maps?:RegionMaps){
     const detailsOnly=layoutOnly && !this.plantingDirty && !terrainChanged && !this.waterDirty;
@@ -447,8 +458,10 @@ export class Blockout {
       this.plan=prepared.plan;
       this.water.usePlan(this.plan);
       this.roadVersion=-1;
-      this.plantHeights.clear();
-      prepared.plants.forEach((p,i)=>this.plantHeights.set(p.x*1048576+p.z,prepared.heights[i]));
+      if(!maps?.vegetation){
+        this.plantHeights.clear();
+        prepared.plants.forEach((p,i)=>this.plantHeights.set(p.x*1048576+p.z,prepared.heights[i]));
+      }
     }
     const allow=plantFilter(this.plan!,this.state,sample,(x,y,z,h)=>this.clear(x,y,z,h));
     const land=this.land??this.state;
@@ -457,12 +470,12 @@ export class Blockout {
       : this.plan.compile(land,manual,allow,sample);
     this.visiblePlants=plants;
     const shade=this.cladding.shade;
-    shade.clear(this.halfExtent/500);
+    shade.clear(this.halfExtent/500,prepared?.canopy);
     this.state.blocks.forEach((b,i)=>{
       const range=this.ranges[i];
       if(b.type==="room"&&b.roof&&!b.sketch&&range)shade.cover(range.bounds,range.inverse,b);
     });
-    for(const p of plants)if(!small(p))shade.canopy(p.x/1000,p.z/1000,plantHeight(p,this.state.paint?.garden)*.55);
+    if(!prepared?.canopy)for(const p of plants)if(!small(p))shade.canopy(p.x/1000,p.z/1000,plantHeight(p,this.state.paint?.garden)*.55);
     shade.finish();
     if(this.plan&&(this.roadVersion!==this.plan.roads.version||!this.roadTexture&&this.plan.roads.data)){
       this.roadVersion=this.plan.roads.version;
@@ -476,7 +489,8 @@ export class Blockout {
     if(this.waterDirty || terrainChanged || this.detailsDirty)refreshDetails();
     if(!resettle && this.bed)this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,this.waterDirty?undefined:terrainChanged?keys:[]);
     this.waterDirty=false;
-    this.planting.apply(plants,sample,this.state.paint??original,(x,y,z,h)=>this.clear(x,y,z,h),prepared?.clear,prepared?.roots);
+    if(maps?.vegetation)maps.vegetation();
+    else this.planting.apply(plants,sample,this.state.paint??original,(x,y,z,h)=>this.clear(x,y,z,h),prepared?.clear,prepared?.roots);
   }
   private plant(at:THREE.Vector3){
     const list=this.draftPlants!, kind=this.seed;
@@ -563,7 +577,7 @@ export class Blockout {
   }
   profile?: Profile;
   readonly roofs = new Roofs();
-  private readonly ranges: { start: number; end: number; bounds: THREE.Box3; matrix: THREE.Matrix4; inverse: THREE.Matrix4 }[] = [];
+  private ranges: { start: number; end: number; bounds: THREE.Box3; matrix: THREE.Matrix4; inverse: THREE.Matrix4 }[] = [];
   private invalid = "";
   readonly handles = new Handles();
   readonly screenUp = new THREE.Vector3(0,0,-1);
@@ -697,7 +711,20 @@ export class Blockout {
   terrainRevision = 0;
   private structureKey="";
   private wheelKey="";
-  apply(s: Studio, region=false, prepared?:RegionCover) {
+  private palette(s:Studio){
+    const paint=s.paint??original;
+    return {...paint,gray:paint.finishes?.gray?.color??paint.gray,orange:paint.finishes?.orange?.color??paint.orange};
+  }
+  *stageStructures(s:Studio){
+    // Traced sketches own live geometry and stay on the synchronous path.
+    if(s.blocks.some(b=>b.sketch))return;
+    const palette=this.palette(s);
+    const key=JSON.stringify([s.blocks,s.joints,palette.gray,palette.orange]);
+    if(key===this.structureKey)return;
+    const install=yield* this.buildStructures(s,palette,true);
+    return {key,install};
+  }
+  apply(s: Studio, region=false, prepared?:RegionCover, structures?:RegionMaps["structures"]) {
     if(JSON.stringify(this.state.paint?.garden)!==JSON.stringify(s.paint?.garden))this.plantingDirty=true;
     if(JSON.stringify(this.state.paint?.grass)!==JSON.stringify(s.paint?.grass))this.plantingDirty=true;
     if(this.state.plants!==s.plants&&JSON.stringify(this.state.plants)!==JSON.stringify(s.plants))this.atmosphere.invalidate();
@@ -710,7 +737,7 @@ export class Blockout {
     this.applyLand(s.motion?.ground===false?{...s,plants:undefined,marks:undefined,sea:undefined}:s);
     if (!this.selectedBlock && !this.selectedLight) this.pick = null;
     const paint=s.paint??original;
-    const palette={...paint,gray:paint.finishes?.gray?.color??paint.gray,orange:paint.finishes?.orange?.color??paint.orange};
+    const palette=this.palette(s);
     // A spatial swap keeps the same sky, material library and textures.
     if(!region){
       this.atmosphere.apply(s,this.water.sky,this.water.sunlight);
@@ -730,7 +757,12 @@ export class Blockout {
     if(changed) {
       this.plantingDirty=true;
       this.atmosphere.invalidate();
-      this.buildStructures(s,palette);
+      if(structures?.key===key)structures.install();
+      else {
+        const step=this.buildStructures(s,palette,false).next();
+        if(!step.done)throw Error("Unexpected pause building structures.");
+        step.value();
+      }
       this.structureRevision++;
       this.structureKey=key;
     }
@@ -758,7 +790,7 @@ export class Blockout {
   // original roof and a single shell, while physics keeps every opening.
   private shells=new Map<number,{bounds:THREE.Box3;far:boolean; rooms:{index:number;lead:number;proxy:THREE.Matrix4;original:THREE.Matrix4}[]}>();
   get distantRooms(){let n=0;for(const c of this.shells.values())if(c.far)n+=c.rooms.length;return n;}
-  private readonly trim: {start:number; end:number; bounds:THREE.Box3; visible:boolean}[] = [];
+  private trim: {start:number; end:number; bounds:THREE.Box3; visible:boolean}[] = [];
   private swapSlots(a:number,b:number) {
     if (a===b) return;
     const left=this.owners[a], right=this.owners[b];
@@ -837,19 +869,21 @@ export class Blockout {
       }
     }
   }
-  private buildStructures(s:Studio,palette:Paint) {
-    this.detailSample.invalidate();
-    this.trim.length=0;
-    this.shells.clear();
-    this.colliders = [];
-    this.ranges.length = 0;
-    this.roofs.reset();
-    this.sketches.reset();
-    this.alignment.rebuild(s.blocks);
+  private *buildStructures(s:Studio,palette:Paint,staged:boolean) {
+    // Prepare instances and collision together. No staged buffer is bound
+    // to the scene. Reuse the active GPU buffers only at the atomic swap.
+    const capacity=staged?Math.min(MAX_BLOCKS*MAX_PARTS,
+      s.blocks.reduce((n,b)=>n+(b.type==="room"?MAX_PARTS:1),0)):0;
+    const boxes=staged?new THREE.InstancedMesh(this.boxes.geometry,this.boxes.material,capacity):this.boxes;
+    const planCenter=staged?new THREE.InstancedBufferAttribute(new Float32Array(capacity*2),2):this.planCenter;
+    const finishKind=staged?new THREE.InstancedBufferAttribute(new Uint8Array(capacity),1):this.finishKind;
+    const colliders:typeof this.colliders=[],ranges:typeof this.ranges=[],trim:typeof this.trim=[];
+    const shells:typeof this.shells=new Map();
+    if(!staged)this.sketches.reset();
     const ports = sockets(s.blocks, s.joints);
     const matrix = new THREE.Matrix4(), color = new THREE.Color();
     let i = 0;
-    s.blocks.forEach((b, index) => {
+    for(const [index,b] of s.blocks.entries()){
       const bounds = new THREE.Box3(), plan = this.transform(b.frame);
       const start = i;
       const primary = b.tint ?? palette[b.finish];
@@ -857,8 +891,8 @@ export class Blockout {
       if (b.sketch) {
         this.sketches.add(b,index,primary,accent);
         // Leave a slot so ordinary instanced brush ranges still match recipe indices.
-        this.ranges.push({start,end:i,bounds,matrix:plan,inverse:plan});
-        return;
+        ranges.push({start,end:i,bounds,matrix:plan,inverse:plan});
+        continue;
       }
       let hasTrim=false;
       for (const piece of architecture(b, ports[index])) {
@@ -867,52 +901,74 @@ export class Blockout {
         bounds.union(box);
         const optional=piece.detail && !piece.glow;
         hasTrim ||= !!optional;
-        this.colliders.push({ box, index, floor: !!piece.support, detail: piece.detail, ceiling, optional });
+        colliders.push({ box, index, floor: !!piece.support, detail: piece.detail, ceiling, optional });
         if (ceiling) matrix.makeScale(0,0,0);
         else matrix.makeScale(piece.w / 1000, piece.h / 1000, piece.d / 1000).setPosition(box.getCenter(this.tmp));
-        this.boxes.setMatrixAt(i, matrix.premultiply(plan));
-        this.planCenter.setXY(i,(piece.x+piece.w/2)/1000,(piece.z+piece.d/2)/1000);
-        this.finishKind.setX(i,surfaceKind(b,piece.detail,piece.glow)+(!!piece.accent!==(b.finish==="orange")?8:0));
+        boxes.setMatrixAt(i, matrix.premultiply(plan));
+        planCenter.setXY(i,(piece.x+piece.w/2)/1000,(piece.z+piece.d/2)/1000);
+        finishKind.setX(i,surfaceKind(b,piece.detail,piece.glow)+(!!piece.accent!==(b.finish==="orange")?8:0));
         color.setHex(piece.accent ? accent : primary);
         if (b.profile && piece.accent && !piece.glow) color.multiplyScalar(b.profile === "timber" ? 0.42 : 0.73);
         if (b.profile && piece.support && piece.y + piece.h === b.y) color.multiplyScalar(0.72);
-        this.boxes.setColorAt(i++,color);
+        boxes.setColorAt(i++,color);
       }
-      this.ranges.push({ start, end:i, bounds:bounds.clone().applyMatrix4(plan),
+      ranges.push({ start, end:i, bounds:bounds.clone().applyMatrix4(plan),
         matrix:plan, inverse:plan.clone().invert() });
-      if (hasTrim) this.trim.push({start,end:i,bounds:this.ranges[index].bounds,visible:true});
+      if (hasTrim) trim.push({start,end:i,bounds:ranges[index].bounds,visible:true});
       if(b.type==="room" && b.roof && i-start>=5){
         let lead=start;
-        while(lead<i && (this.colliders[lead].floor || this.colliders[lead].detail || this.colliders[lead].ceiling))lead++;
+        while(lead<i && (colliders[lead].floor || colliders[lead].detail || colliders[lead].ceiling))lead++;
         if(lead<i){
           const original=new THREE.Matrix4();
-          this.boxes.getMatrixAt(lead,original);
+          boxes.getMatrixAt(lead,original);
           const base=Math.max(b.base??0,b.thickness);
           const proxy=new THREE.Matrix4().makeScale(b.w*.001,(b.h+base)*.001,b.d*.001)
             .setPosition((b.x+b.w/2)*.001,(b.y+(b.h-base)/2)*.001,(b.z+b.d/2)*.001).premultiply(plan);
-          const bounds=this.ranges[index].bounds,center=bounds.getCenter(this.tmp);
+          const bounds=ranges[index].bounds,center=bounds.getCenter(this.tmp);
           const id=Math.floor(center.x/16)+1024*Math.floor(center.z/16);
-          if(!this.shells.has(id))this.shells.set(id,{bounds:new THREE.Box3(),far:false,rooms:[]});
-          const cell=this.shells.get(id)!;
+          if(!shells.has(id))shells.set(id,{bounds:new THREE.Box3(),far:false,rooms:[]});
+          const cell=shells.get(id)!;
           cell.bounds.union(bounds);
           cell.rooms.push({index,lead,original,proxy});
         }
       }
-      this.roofs.add(b,index,accent,plan);
-    });
-    this.roofs.finish();
-    this.sketches.finish();
-    if (this.slots.length<i) {
-      this.slots=new Uint16Array(i);
-      this.owners=new Uint16Array(i);
+      if(staged)yield;
     }
-    for(let j=0;j<i;j++)this.slots[j]=this.owners[j]=j;
-    this.boxes.count = i;
-    for (const attr of [this.finishKind, this.planCenter]) {
-      attr.clearUpdateRanges();
-      if (i) attr.addUpdateRange(0,i * attr.itemSize);
-      attr.needsUpdate = true;
-    }
+    return ()=>{
+      this.detailSample.invalidate();
+      this.trim=trim;
+      this.shells=shells;
+      this.colliders=colliders;
+      this.ranges=ranges;
+      if(staged){
+        this.sketches.reset();
+        this.boxes.instanceMatrix.array.set(boxes.instanceMatrix.array.subarray(0,i*16));
+        if(boxes.instanceColor){
+          if(!this.boxes.instanceColor)this.boxes.setColorAt(0,color);
+          this.boxes.instanceColor!.array.set(boxes.instanceColor.array.subarray(0,i*3));
+        }
+        this.planCenter.array.set(planCenter.array.subarray(0,i*2));
+        this.finishKind.array.set(finishKind.array.subarray(0,i));
+      }
+      this.alignment.rebuild(s.blocks);
+      this.roofs.reset();
+      s.blocks.forEach((b,index)=>{
+        if(!b.sketch && b.roof)this.roofs.add(b,index,palette[b.finish==="gray"?"orange":"gray"],ranges[index].matrix);
+      });
+      this.roofs.finish();
+      this.sketches.finish();
+      if (this.slots.length<i) {
+        this.slots=new Uint16Array(i);
+        this.owners=new Uint16Array(i);
+      }
+      for(let j=0;j<i;j++)this.slots[j]=this.owners[j]=j;
+      this.boxes.count = i;
+      for (const attr of [this.finishKind, this.planCenter]) {
+        attr.clearUpdateRanges();
+        if (i) attr.addUpdateRange(0,i * attr.itemSize);
+        attr.needsUpdate = true;
+      }
+    };
   }
   followSoil(){
     if(this.state.lights.some(l=>l.aboveSoil!==undefined))this.updateLights(this.state,false,true);

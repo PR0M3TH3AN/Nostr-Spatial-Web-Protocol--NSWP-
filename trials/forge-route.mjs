@@ -1,4 +1,5 @@
 // Shared fixture viewpoints. Only the sealed trial calls test hooks.
+import { appendFileSync } from "node:fs";
 import route from "../sites/forge/src/benchmark-route.json" with {type:"json"};
 export {route};
 export async function sampleStop(h, [name,x,z,yaw], seconds, editor=false) {
@@ -52,6 +53,45 @@ export async function sampleStop(h, [name,x,z,yaw], seconds, editor=false) {
   if(result.failures)throw Error("Failed fetch at "+name);
   // Capture a small RGB reference AFTER measurement.
   const shot=await page.screenshot();
+  if (process.env.FORGE_DRAW_LOG) {
+    // Attribute the next stereo colour pass after timing and screenshot. Use actual
+    // renderer counter deltas so instanced counts and reduced draw ranges are included.
+    const groups = await ev(() => new Promise(resolve => {
+      let scene = window.__nswpTest.console.group;
+      while (scene.parent) scene = scene.parent;
+      const before = scene.onBeforeRender;
+      scene.onBeforeRender = function (...args) {
+        before.apply(this,args);
+        const [r,,camera] = args;
+        if (!r.xr.enabled || camera !== r.xr.getCamera()) return;
+        scene.onBeforeRender = before;
+        const draw = r.renderBufferDirect, after = scene.onAfterRender;
+        const groups = Object.create(null);
+        r.renderBufferDirect = function (...a) {
+          const [eye,, ,material,object] = a;
+          const info = r.info.render, calls = info.calls, triangles = info.triangles;
+          const value = draw.apply(this,a);
+          if (info.calls > calls && camera.cameras.includes(eye)) {
+            let label = object.name || object.parent?.name || material.type;
+            if (label.startsWith("chunk ") || label === "forge-terrain-batch") label = "terrain";
+            if (object.userData.detail !== undefined) label = "plants-" + object.userData.detail;
+            const group = groups[label] ??= { calls:0, triangles:0 };
+            group.calls += info.calls - calls;
+            group.triangles += info.triangles - triangles;
+          }
+          return value;
+        };
+        scene.onAfterRender = function (...args) {
+          r.renderBufferDirect = draw;
+          scene.onAfterRender = after;
+          after.apply(this,args);
+          resolve(groups);
+        };
+      };
+    }));
+    if (!Object.keys(groups).length) throw Error("Empty stereo draw capture");
+    appendFileSync(process.env.FORGE_DRAW_LOG, JSON.stringify({name,groups})+"\n", {mode:0o600});
+  }
   const rgb=await ev(async data=>{
     const img=new Image();
     img.src="data:image/png;base64,"+data;

@@ -188,17 +188,23 @@ export class Particles {
     uniform sampler2D wisps;
     void main(){
       float r=dot(sprite.xy,sprite.xy);
-      float mask=1.-smoothstep(max(0.,sprite.z),.99,r);
+      // Both masks are zero outside the unit disc. Return transparent
+      // premultiplied black without discard, keeping depth rejection and
+      // calculating texture gradients before neighbouring lanes can exit.
+      vec2 uv=sprite.xy*vec2(.34,.54)+sprite.z*vec2(.021,.16);
+      vec2 dx=dFdx(uv),dy=dFdy(uv);
+      if(r>=1.){ gl_FragColor=vec4(0.); return; }
       if(sprite.z<0.){
        float h=sprite.y*.5+.5;
-       float billow=texture2D(wisps,sprite.xy*vec2(.34,.54)+sprite.z*vec2(.021,.16)).r-.5;
+       float billow=textureGrad(wisps,uv,dx,dy).r-.5;
        float x=sprite.x+.4*billow+.17*h*sin(8.*h+sprite.z);
        float heat=1.-x*x*(1.1+1.9*h)-sprite.y*sprite.y+billow*.76;
        float alpha=smoothstep(-.22,.96,heat)*col.a*(1.-smoothstep(.49,1.,r));
+       if(alpha==0.){ gl_FragColor=vec4(0.); return; }
        float core=smoothstep(.28,1.2,heat)*col.a;
        gl_FragColor=vec4(col.rgb*(.63+.68*core)+vec3(.5,.66,.095)*core*core,alpha*.59);
       }else
-      gl_FragColor=vec4(col.rgb,mask*col.a);
+      gl_FragColor=vec4(col.rgb,(1.-smoothstep(sprite.z,.99,r))*col.a);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       // Hot gas emits more than it occludes. Light builds up where

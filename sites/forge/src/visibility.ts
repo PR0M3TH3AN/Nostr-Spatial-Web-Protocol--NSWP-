@@ -25,7 +25,8 @@ export class ViewInstances extends T.InstancedMesh {
   constructor(g: T.BufferGeometry, material: T.Material | T.Material[], capacity: number,
               private readonly canopy=false, private readonly skyline=false) {
     super(g, material, capacity);
-    if(skyline){this.skylineEye=new T.Vector3();this.hazeBounds=new T.Box3();}
+    if(skyline)this.skylineEye=new T.Vector3();
+    if(skyline || canopy)this.hazeBounds=new T.Box3();
     const flex = g.getAttribute("forgeFlex");
     let margin = 0;
     // Bound the wind shader at full strength, including transverse flutter.
@@ -99,8 +100,12 @@ export class ViewInstances extends T.InstancedMesh {
   // Plant and Studio instance indices are render slots. Paint, motion,
   // physics and collision use stable identities in their original lists.
   select(view: T.Frustum | T.FrustumArray, camera?:T.Camera, fogDepth=Infinity) {
-    this.fogDepth=this.skyline && camera ? fogDepth : Infinity;
-    this.camera=this.skyline ? camera : undefined;
+    // Only fogged canopy and skyline batches opt in. A disabled fog
+    // material (including the editor preview) must keep its instances.
+    const fogged=this.hazeBounds && camera && fogDepth<Infinity &&
+      !Array.isArray(this.material) && "fog" in this.material && this.material.fog;
+    this.fogDepth=fogged ? fogDepth : Infinity;
+    this.camera=this.skyline || fogged ? camera : undefined;
     this.selected = -1;
     if (!this.frustumCulled || !this.visible) return this.count;
     const g = this.geometry;
@@ -110,7 +115,7 @@ export class ViewInstances extends T.InstancedMesh {
         this.boundVersion !== this.instanceMatrix.version ||
         !g.boundingSphere || !this.source.equals(g.boundingSphere)) this.computeBoundingSphere();
     if (!view.intersectsObject(this)) return this.selected = 0;
-    if (this.count < 2 && !this.skyline) return this.count;
+    if (this.count < 2 && !this.skyline && this.fogDepth===Infinity) return this.count;
     if(this.skylineEye && camera)viewCentre(camera,this.skylineEye);
     const scale = this.matrixWorld.getMaxScaleOnAxis();
     // A single transformed sphere encloses all members even for a tilted

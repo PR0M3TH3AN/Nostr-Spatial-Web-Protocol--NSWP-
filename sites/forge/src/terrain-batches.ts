@@ -18,6 +18,7 @@ export function terrainMesh(key:string, data:NonNullable<MeshAnswer["mesh"]>, gr
   g.setIndex(new T.BufferAttribute(data.indices, 1));
   g.userData.fullCount=data.fullCount;
   g.userData.horizon=data.horizon;
+  g.userData.errors=data.errors;
   g.setDrawRange(0,data.fullCount);
   // Marching Cubes emits positions inside the chunk. Avoid a vertex scan on the XR thread.
   const tile=key.includes("/") ? key.split("/") : undefined;
