@@ -47,7 +47,7 @@ export async function sampleStop(h, [name,x,z,yaw], seconds, editor=false) {
       calls:q(steady.map(r=>r[1]),.5),triangles:q(steady.map(r=>r[2]),.5),
       peakCalls:q(steady.map(r=>r[1]),1),peakTriangles:q(steady.map(r=>r[2]),1),
       reads:a.stream?.reads??0,failures:a.stream?.failures??0,
-      views:steady[0][3],terrainBatches:{...a.terrainBatches},
+      views:steady[0][3],budget:a.budget??0,terrainBatches:{...a.terrainBatches},
       resident:a.stream?.resident??0,trackedBytes:a.bytes+(a.stream?.bytes??0)+(a.maskBytes??0)+(a.terrainBatches?.bytes??0)+(a.horizon?.bytes??0)
     };
   },split);

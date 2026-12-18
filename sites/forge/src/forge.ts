@@ -18,6 +18,7 @@ import { TerrainBatches, terrainMesh } from "./terrain-batches.js";
 import { HorizonRender } from "./horizon-render.js";
 import { Visibility } from "./visibility.js";
 import { detailReading } from "./performance.js";
+import {FrameBudget} from "./frame-budget.js";
 import {ViewSample,terrainDetail} from "./detail.js";
 import { scaleGuide } from "./scale-guide.js";
 import { Wrist } from "./wrist.js";
@@ -131,6 +132,8 @@ export class Forge {
   readonly previewMode = new EditorPreview();
   readonly visibility = new Visibility();
   readonly terrainStats={reduced:0,triangles:0,full:0};
+  readonly frameBudget=new FrameBudget();
+  private terrainLoad=0;
   private readonly terrainSample=new ViewSample();
   private readonly terrainBatches=new TerrainBatches();
   private readonly horizon=new HorizonRender(this.group);
@@ -201,6 +204,13 @@ export class Forge {
     const table=this.view.active && this.camera;
     this.viewOnMap=!!table && this.editorEye.update(table,this.group,this.recipe().terrain.baseMm/1000,this.view.side/2,this.blockout.soil);
     const eye=table?this.editorEye.position:this.localEye;
+    const budget=this.frameBudget;
+    if(!this.inXR || !this.playing)budget.reset();
+    if(budget.level!==this.terrainLoad){
+      this.terrainLoad=budget.level;
+      this.terrainSample.invalidate();
+    }
+    this.fx.batch.pressure=this.blockout.water.pressure=this.material.terrainPressure.value=budget.pressure;
     this.recycle(24);
     this.fx.updateSpray();
     if(this.tiles || this.stream?.spatial)this.updateAdaptive(eye);
@@ -219,7 +229,7 @@ export class Forge {
       for(const m of this.meshes.values()){
         const g=m.geometry;
         const previous=g.drawRange.start;
-        terrainDetail(g,eye);
+        terrainDetail(g,eye,this.terrainLoad);
         if(previous!==g.drawRange.start)this.terrainBatches.dirty=true;
         if(g.drawRange.start)stats.reduced++;
         stats.triangles+=g.drawRange.count/3;
@@ -420,7 +430,7 @@ export class Forge {
       bytes+=g.index!.array.byteLength;
     }
     return {generationMs:this.generationMs,lastInstallMs:this.lastInstallMs,maskBytes:this.blockout.plan?.pages.maskBytes,stream:this.stream?.stats,busy:this.refining,failed:this.detailError,focus:this.focus,swaps:this.swaps,
-      patches:this.tiles?.size,meshes:this.meshes.size,triangles,bytes,levels,terrainBatches:{...this.terrainBatches.stats},horizon:{...this.horizon.stats}};
+      patches:this.tiles?.size,meshes:this.meshes.size,triangles,bytes,levels,budget:this.terrainLoad,terrainBatches:{...this.terrainBatches.stats},horizon:{...this.horizon.stats}};
   }
 
   private detailFocus(eye:THREE.Vector3,prior?:Focus) {
@@ -2318,6 +2328,9 @@ export class Forge {
     let lastXR = false;
     const after = this.kit.scene.onAfterRender;
     this.kit.scene.onAfterRender = (...args) => {
+      const xr=args[0].xr;
+      if(xr.isPresenting && xr.enabled && args[2]===xr.getCamera() && this.playing && this.group.visible)
+        this.frameBudget.frame(performance.now(),xr.getSession()?.frameRate);
       if(this.benchmarkFrame && args[0].xr.enabled && args[2]===args[0].xr.getCamera()) {
         const {calls,triangles}=args[0].info.render;
         this.benchmarkFrame(performance.now(),calls,triangles);
