@@ -16,6 +16,7 @@ import {gameInterface} from "./game.js";
  */
 import * as THREE from "three";
 import { buildArrivalUrl } from "@nswp/core";
+import { freshAction, wasRefreshed } from "nswp-sdk/three";
 import { arrival } from "nswp-sdk";
 import type { UiAction } from "nswp-sdk/ui";
 import { Coop } from "./coop.js";
@@ -76,6 +77,13 @@ void startWorld({
   manualMusic: true,
   sounds: { music: ["/sounds/kit/music/default.ogg", "/sounds/kit/music/default-2.ogg"] },
   build(kit) {
+    // Reserve the kit's action before asynchronous landscape hydration. No
+    // automatic reloads or unguarded fallback while opening a workspace.
+    if (!visiting) kit.controls.add(freshAction(kit.controls, {
+      busy: () => true,
+      prepare: () => forge?.prepareRefresh?.() ?? Promise.resolve(false),
+      safe: () => forge?.refreshSafe?.() ?? false,
+    }));
     // A neutral surround for the stock gray grid. Preserve custom skies and
     // restore the actual sky on the ground without editing the recipe.
     const backdrop = new THREE.Color(0x505050);
@@ -205,7 +213,15 @@ void startWorld({
     let pulse:import("./stress-pulse.js").StressPulse|undefined;
     let sharing:import("./stress-share.js").StressShare|undefined;
     let monitoring=false;
-    const source = level ?? editing;
+    // The URL may still name a seed or an old example. A one-use, tab-local
+    // checkpoint lets a guest resume the exact verified edit instead. Account
+    // worlds are only opened from My Worlds after sign-in.
+    const resumeRoot = wasRefreshed() && !visiting ? history.state?.forgeGuestRefresh : null;
+    if (resumeRoot) {
+      const { forgeGuestRefresh, ...rest } = history.state;
+      history.replaceState(rest, "");
+    }
+    const source = level ?? (resumeRoot ? undefined : editing);
     const load:Promise<import("./opening.js").Opening & {stream?:import("./blossom-tiles.js").BlossomTiles}> = highlands
       ? stress640 ? import("./blossom-tiles.js").then(async({BlossomTiles})=>{
         const {recipe,stream}=await BlossomTiles.example();
@@ -218,7 +234,7 @@ void startWorld({
       })
       : source
       ? readLevel(source,visiting).then(({ recipe,stream }) => ({ recipe,stream, from: "recipe" as const, refused: undefined }))
-      : opening(new URL(location.href));
+      : opening(resumeRoot ? new URL("/?root=" + encodeURIComponent(resumeRoot), location.origin) : new URL(location.href));
     let loading = true;
     let tabletop = false;
     let failed = false;
@@ -301,7 +317,7 @@ void startWorld({
           forge.inspectEntrance();
           authoring(kit, forge, rows(forge));
           forge.team = new Coop(kit, forge);
-          const linkedWorld = myWorlds(kit, forge, editing, o.from === "new");
+          const linkedWorld = myWorlds(kit, forge, source, o.from === "new");
           kit.controls.setPlaying(true);
           refreshTools = toolbar(kit, forge, phoneNotice);
           if (linkedWorld) await linkedWorld;

@@ -48,6 +48,11 @@ class Turntable {
 
 export class Workbench {
   readonly draft = new Draft();
+  private readonly original = this.draft.model;
+  get safeToRefresh() {
+    return !this.saving && !this.edit.dragging && !this.transform.active &&
+      (this.draft.model === this.original || localStorage.getItem(draftKey) === JSON.stringify(this.draft.model));
+  }
   readonly transform = new PartTransform();
   moving=false;
   private waitForRelease=false;

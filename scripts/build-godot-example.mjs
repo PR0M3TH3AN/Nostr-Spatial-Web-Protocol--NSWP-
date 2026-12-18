@@ -56,7 +56,7 @@ cpSync(join(project, "addons", "nswp", "web"), dist, { recursive: true, filter: 
 // The example is also a public world, The Foundry (engines/godot/world.json; sites/sites.json, "elsewhere"). What
 // makes an export a world is beside the page, and has nothing to do with Godot: the file that says which key may
 // announce it, and what its host is to send with each file.
-const { KIT_VERSION, ITEM_BOX_HTML, itemBoxCsp, stampPage, cleanAccess, cleanRoot, itemListsIssue } = await import(join(root, "packages/core/dist/index.js"));
+const { KIT_VERSION, ITEM_BOX_HTML, itemBoxCsp, stampBuild, stampPage, cleanAccess, cleanRoot, itemListsIssue } = await import(join(root, "packages/core/dist/index.js"));
 const config = JSON.parse(readFileSync(join(root, "sites", "sites.json"), "utf8"));
 /** The clients that may show it in a frame, as every world here (scripts/build-sites.mjs): its Airlock's and sites.json's `trustedClients`. */
 const framers = [...new Set([new URL(config.airlock).origin, ...(config.trustedClients ?? []).map((a) => new URL(a).origin)])];
@@ -192,4 +192,5 @@ writeFileSync(
 // The page is marked with this kit and with everything it is served with, so that it changes whenever either does:
 // a browser keeps a page's old content rules for as long as the page itself is unchanged (core stamp.ts).
 writeFileSync(join(dist, "index.html"), stampPage(readFileSync(join(dist, "index.html"), "utf8"), KIT_VERSION, readFileSync(join(dist, "vercel.json"), "utf8")));
+stampBuild(readdirSync(dist, { recursive: true }), n => readFileSync(join(dist, n)), (n, data) => writeFileSync(join(dist, n), data));
 console.log(`exported engines/godot/dist: ${readdirSync(dist).join(", ")}`);

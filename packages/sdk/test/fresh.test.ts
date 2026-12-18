@@ -152,3 +152,23 @@ describe("what a reload would break (reloadWouldBreak)", () => {
     expect(reloadWouldBreak(out)).toBe(false);
   });
 });
+
+describe("release fingerprints", () => {
+  it("detects a stale cached page on its very first check without interrupting VR", async () => {
+    let reloads = 0;
+    const fresh = watchFresh({ manual: true, running: "old", stamp: async () => "new", busy: () => true, reload: () => reloads++ });
+    expect(await fresh.check(true)).toBe(true);
+    expect(reloads).toBe(0);
+  });
+  it("recovers if the baseline failed offline", async () => {
+    const { held, fresh, later } = watcher();
+    held.mark = null;
+    await fresh.check();
+    later();
+    held.mark = "a";
+    expect(await fresh.check()).toBe(false);
+    later();
+    held.mark = "b";
+    expect(await fresh.check()).toBe(true);
+  });
+});

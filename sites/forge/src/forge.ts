@@ -251,6 +251,8 @@ export class Forge {
   private cursor = 0;
   readonly view = new Overview(this.group);
   private switching = false;
+  prepareRefresh?: () => Promise<boolean>;
+  refreshSafe?: () => boolean;
   get busyDrawing() { return this.hand != null || this.blockout.drawing; }
   get transitioning() { return this.switching; }
   // A world-local choice. Never overwrite the visitor's movement preference in other worlds.

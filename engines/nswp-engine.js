@@ -21810,26 +21810,38 @@ ${e.o.says}`;
     heard.addEventListener("built", fn);
     return () => heard.close();
   }
-  function reloadAfresh() {
-    let gone = false;
-    const go2 = () => {
-      if (gone) return;
-      gone = true;
+  async function reloadAfresh(ready2 = () => true, prepare) {
+    const url = location.href;
+    try {
+      const response = await fetch(url, { cache: "reload", credentials: "same-origin", redirect: "error", signal: AbortSignal.timeout(5e3) });
+      if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) return false;
+      await response.arrayBuffer();
+      if (!ready2() || prepare && !await prepare() || !ready2() || location.href !== url) return false;
       leavingOnPurpose();
       location.reload();
-    };
-    try {
-      void fetch(location.href, { cache: "reload", credentials: "same-origin" }).then(go2, go2);
-      setTimeout(go2, 4e3);
+      return true;
     } catch {
-      go2();
+      return false;
     }
   }
+  var valid = (v2) => typeof v2 === "string" && /^[a-f0-9]{32}$/.test(v2) ? v2 : null;
+  var runningBuild = () => typeof document === "undefined" || !document.querySelector ? null : valid(document.querySelector('meta[name="nswp-build"]')?.content);
+  async function siteBuild() {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const r = await fetch("/nswp-build.json", { cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(4e3) });
+        if (r.ok) return valid((await r.json())?.build);
+        if (r.status < 500) break;
+      } catch {
+      }
+    }
+    return null;
+  }
   var LEAST_MS = 3e4;
-  var EVERY_MS = 10 * 6e4;
+  var EVERY_MS = 6e4;
   async function markOf(url) {
     try {
-      const res = await fetch(url, { method: "HEAD", cache: "no-store", credentials: "same-origin" });
+      const res = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(4e3), cache: "no-store", credentials: "same-origin" });
       if (!res.ok) return null;
       const mark = res.headers.get("etag") ?? res.headers.get("last-modified");
       return mark ? `${mark}` : null;
@@ -21839,15 +21851,18 @@ ${e.o.says}`;
   }
   async function pageStamp() {
     const page = `${location.origin}${location.pathname}`;
-    const script = document.querySelector('script[type="module"][src], script[src]')?.src ?? "";
+    const script = (document.querySelector('script[type="module"][src]') ?? document.querySelector("script[src]"))?.src ?? "";
     const marks = await Promise.all([markOf(page), script && new URL(script).origin === location.origin ? markOf(script) : null]);
     return marks.every((m) => m !== null) || !script && marks[0] ? marks.join("|") : null;
   }
   function watchFresh(o = {}) {
-    const stamp2 = o.stamp ?? pageStamp;
+    const running = o.running ?? (o.stamp ? null : runningBuild());
+    const stamp2 = o.stamp ?? (running ? siteBuild : pageStamp);
     const now = o.now ?? (() => Date.now());
-    const reload = o.reload ?? reloadAfresh;
-    let first;
+    const reload = o.reload ?? (() => {
+      void reloadAfresh(() => !stopped && !o.busy?.());
+    });
+    let first = running ?? void 0;
     let stale = false;
     let told = false;
     let asked2 = -Infinity;
@@ -21865,11 +21880,11 @@ ${e.o.says}`;
       asking = stamp2().catch(() => null).then((mark) => {
         asking = null;
         if (stopped) return stale;
-        if (first === void 0) {
+        if (first == null) {
           first = mark;
           return false;
         }
-        if (first === null || mark === null || mark === first) return false;
+        if (mark === null || mark === first) return false;
         stale = true;
         if (returning && !o.busy?.()) reload();
         else if (!told) {
@@ -21926,30 +21941,74 @@ ${e.o.says}`;
 
   // packages/sdk/src/ui/fresh.ts
   var writing = () => {
-    const at = typeof document !== "undefined" ? document.activeElement : null;
+    let at = typeof document !== "undefined" ? document.activeElement : null;
+    while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
     return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable === true);
   };
   function reloadWouldBreak(controls2, busy) {
     return controls2.view().chat.company || writing() || signingIn() || busy?.() === true;
   }
   function freshAction(controls2, opts = {}) {
+    let loading4 = false;
+    let confirmUntil = 0;
+    const build = runningBuild();
+    const busy = () => reloadWouldBreak(controls2, opts.busy);
+    const refresh = async (manual) => {
+      if (loading4) return;
+      const ready2 = () => !document.hidden && !writing() && !signingIn() && (manual || !busy()) && (opts.safe?.() ?? true);
+      loading4 = true;
+      try {
+        if (ready2() && await reloadAfresh(ready2, opts.prepare)) return;
+        controls2.say("World kept open. Finish edits and sign-in, check your connection and try again.");
+      } finally {
+        loading4 = false;
+        controls2.add();
+      }
+    };
     const fresh = opts.fresh ?? watchFresh({
-      busy: () => reloadWouldBreak(controls2, opts.busy),
+      busy,
+      reload: () => {
+        void refresh(false);
+      },
       onStale: () => {
-        controls2.say("This place has been updated since you opened it. Reload for the latest: it is on your bar, and under Help.");
+        controls2.say("World update available. Choose Refresh World in Help when ready.");
         controls2.signal("fresh");
+        controls2.add();
       }
     });
+    const confirming = () => Date.now() < confirmUntil;
+    const cancel = () => {
+      confirmUntil = 0;
+      controls2.add();
+    };
+    const act = () => {
+      if (loading4) return;
+      if (confirming()) {
+        cancel();
+        if (opts.fresh) fresh.reload();
+        else void refresh(true);
+      } else {
+        confirmUntil = Date.now() + 2e4;
+        controls2.say("Refresh now? This leaves VR and reconnects the world. Choose Later to stay here.");
+        controls2.add();
+      }
+    };
+    controls2.add(
+      { id: "refresh-world", section: "help", icon: "turn", label: () => loading4 ? "Checking world\u2026" : confirming() ? "Refresh now" : "Refresh World", act },
+      { id: "refresh-later", section: "help", label: "Later", hidden: () => !confirming(), act: cancel }
+    );
+    if (build) controls2.add({ id: "local-build", section: "help", kind: "line", label: "World build \xB7 " + build.slice(0, 10), act() {
+    } });
     return {
       id: "fresh",
       section: "help",
       icon: "turn",
       hotbar: true,
       tone: "primary",
-      label: "This place has been updated. Reload for the latest",
-      short: "Reload",
+      label: () => confirming() ? "Confirm refresh" : "Update available \xB7 Refresh World",
+      short: "Refresh",
       hidden: () => !fresh.stale,
-      act: () => fresh.reload()
+      act
     };
   }
 
@@ -39619,28 +39678,28 @@ ${word}`;
      * @return {boolean} Whether the keyframes are valid or not.
      */
     validate() {
-      let valid = true;
+      let valid2 = true;
       const valueSize = this.getValueSize();
       if (valueSize - Math.floor(valueSize) !== 0) {
         error("KeyframeTrack: Invalid value size in track.", this);
-        valid = false;
+        valid2 = false;
       }
       const times = this.times, values = this.values, nKeys = times.length;
       if (nKeys === 0) {
         error("KeyframeTrack: Track is empty.", this);
-        valid = false;
+        valid2 = false;
       }
       let prevTime = null;
       for (let i = 0; i !== nKeys; i++) {
         const currTime = times[i];
         if (typeof currTime === "number" && isNaN(currTime)) {
           error("KeyframeTrack: Time is not a valid number.", this, i, currTime);
-          valid = false;
+          valid2 = false;
           break;
         }
         if (prevTime !== null && prevTime > currTime) {
           error("KeyframeTrack: Out of order keys.", this, i, currTime, prevTime);
-          valid = false;
+          valid2 = false;
           break;
         }
         prevTime = currTime;
@@ -39651,13 +39710,13 @@ ${word}`;
             const value = values[i];
             if (isNaN(value)) {
               error("KeyframeTrack: Value is not a valid number.", this, i, value);
-              valid = false;
+              valid2 = false;
               break;
             }
           }
         }
       }
-      return valid;
+      return valid2;
     }
     /**
      * Optimizes this keyframe track by removing equivalent sequential keys (which are
@@ -40073,11 +40132,11 @@ ${word}`;
      * @return {boolean} Whether the clip's keyframes are valid or not.
      */
     validate() {
-      let valid = true;
+      let valid2 = true;
       for (let i = 0; i < this.tracks.length; i++) {
-        valid = valid && this.tracks[i].validate();
+        valid2 = valid2 && this.tracks[i].validate();
       }
-      return valid;
+      return valid2;
     }
     /**
      * Optimizes each track by removing equivalent sequential keys (which are

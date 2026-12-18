@@ -1,16 +1,16 @@
 /**
  * The control that tells a visitor the world they are in has been updated,
  * and loads the latest (fresh.ts; protocol/09-what-a-world-owes.md, "Always
- * the latest"). It is in every world's console, and shows only when there is
- * something newer to load.
+ * the latest"). It is in every world's console, and also on the bar when an update is available.
  */
-import { watchFresh, type Fresh } from "../fresh.js";
+import { runningBuild, reloadAfresh, watchFresh, type Fresh } from "../fresh.js";
 import { signingIn } from "../signing-in.js";
 import type { Controls, UiAction } from "./model.js";
 
 /** Whether they are writing something a reload would lose. */
 const writing = (): boolean => {
-  const at = typeof document !== "undefined" ? document.activeElement : null;
+  let at = typeof document !== "undefined" ? document.activeElement : null;
+  while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
   return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || (at as HTMLElement).isContentEditable === true);
 };
 
@@ -24,30 +24,61 @@ export function reloadWouldBreak(controls: Pick<Controls, "view">, busy?: () => 
   return controls.view().chat.company || writing() || signingIn() || busy?.() === true;
 }
 
-/**
- * Watch for the site being updated, and return the control for it: "This place has been updated. Reload for the
- * latest", on the bar and under Help while it is so, and absent otherwise. `busy` says when a reload would break
- * what they are doing, beyond being in a room, writing or signing in, which are known here: in a headset, say.
- */
-export function freshAction(controls: Controls, opts: { busy?: () => boolean; fresh?: Fresh } = {}): UiAction {
-  const fresh =
-    opts.fresh ??
-    watchFresh({
-      busy: () => reloadWouldBreak(controls, opts.busy),
-      onStale: () => {
-        controls.say("This place has been updated since you opened it. Reload for the latest: it is on your bar, and under Help.");
-        controls.signal("fresh");
-      },
-    });
+/** Automatic updates only on safe returns. Manual updates always require
+ * confirmation. A world can refuse either and verify its own checkpoint. */
+export function freshAction(controls: Controls, opts: {
+  busy?: () => boolean;
+  prepare?: () => Promise<boolean>;
+  safe?: () => boolean;
+  fresh?: Fresh;
+} = {}): UiAction {
+  let loading = false;
+  let confirmUntil = 0;
+  const build = runningBuild();
+  const busy = () => reloadWouldBreak(controls, opts.busy);
+  const refresh = async (manual: boolean) => {
+    if (loading) return;
+    const ready = () => !document.hidden && !writing() && !signingIn() && (manual || !busy()) && (opts.safe?.() ?? true);
+    loading = true;
+    try {
+      if (ready() && await reloadAfresh(ready, opts.prepare)) return;
+      controls.say("World kept open. Finish edits and sign-in, check your connection and try again.");
+    } finally {
+      loading = false;
+      controls.add();
+    }
+  };
+  const fresh = opts.fresh ?? watchFresh({
+    busy,
+    reload: () => { void refresh(false); },
+    onStale: () => {
+      controls.say("World update available. Choose Refresh World in Help when ready.");
+      controls.signal("fresh");
+      controls.add();
+    },
+  });
+  const confirming = () => Date.now() < confirmUntil;
+  const cancel = () => { confirmUntil = 0; controls.add(); };
+  const act = () => {
+    if (loading) return;
+    if (confirming()) {
+      cancel();
+      if (opts.fresh) fresh.reload();
+      else void refresh(true);
+    } else {
+      confirmUntil = Date.now() + 20000;
+      controls.say("Refresh now? This leaves VR and reconnects the world. Choose Later to stay here.");
+      controls.add();
+    }
+  };
+  controls.add(
+    { id: "refresh-world", section: "help", icon: "turn", label: () => loading ? "Checking world…" : confirming() ? "Refresh now" : "Refresh World", act },
+    { id: "refresh-later", section: "help", label: "Later", hidden: () => !confirming(), act: cancel },
+  );
+  if (build) controls.add({ id: "local-build", section: "help", kind: "line", label: "World build · " + build.slice(0, 10), act() {} });
   return {
-    id: "fresh",
-    section: "help",
-    icon: "turn",
-    hotbar: true,
-    tone: "primary",
-    label: "This place has been updated. Reload for the latest",
-    short: "Reload",
-    hidden: () => !fresh.stale,
-    act: () => fresh.reload(),
+    id: "fresh", section: "help", icon: "turn", hotbar: true, tone: "primary",
+    label: () => confirming() ? "Confirm refresh" : "Update available · Refresh World",
+    short: "Refresh", hidden: () => !fresh.stale, act,
   };
 }
