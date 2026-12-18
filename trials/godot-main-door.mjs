@@ -98,6 +98,8 @@ try {
   await ctx.addInitScript(STAND_IN);
   const page = await ctx.newPage();
   const errors = [];
+  const sceneError = /SCRIPT ERROR|USER ERROR|SHADER ERROR|Shader compilation failed|Parse Error|Invalid (access|call|get|set)/i;
+  page.on("console", (m) => sceneError.test(m.text()) && errors.push(m.text().slice(0, 300)));
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const until = async (ask, ms = 15000) => {
     const end = Date.now() + ms;
@@ -149,6 +151,8 @@ try {
   const arrive = async (main) => {
     const c = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 760 } });
     const went = [];
+    const covered = [];
+    await c.exposeFunction("recordDeparture", (mode) => covered.push(mode));
     await c.route("**/*", (route) => {
       const url = new URL(route.request().url());
       if (url.origin === CLIENT && route.request().isNavigationRequest() && !route.request().frame().parentFrame()) went.push(url.origin + url.pathname);
@@ -163,7 +167,14 @@ try {
         configurable: true,
         get: () => real,
         set: (v) => {
-          real = new Proxy(v, { get: (t, k) => (k === "start" ? (o) => t.start(JSON.stringify({ ...JSON.parse(o || "{}"), trustedClients: [client] })) : t[k]) });
+          real = new Proxy(v, { get: (t, k) => {
+            if (k === "start") return (o) => t.start(JSON.stringify({ ...JSON.parse(o || "{}"), trustedClients: [client] }));
+            if (k === "main") return (...args) => {
+              void window.recordDeparture(JSON.parse(window.nswpExample ?? "{}").door_cover);
+              return t.main(...args);
+            };
+            return t[k];
+          }});
         },
       });
     }, CLIENT);
@@ -171,7 +182,7 @@ try {
     const errs = [];
     p.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));
     // Godot's own script errors reach only the console ("SCRIPT ERROR", "USER ERROR"): a page error to us.
-    p.on("console", (m) => /SCRIPT ERROR|USER ERROR|Parse Error|Invalid (access|call|get|set)/.test(m.text()) && errs.push(m.text().slice(0, 300)));
+    p.on("console", (m) => sceneError.test(m.text()) && errs.push(m.text().slice(0, 300)));
     const fragment = core.encodeArrival({ airlock: `${CLIENT}/go/`, ...(main ? { main } : {}) });
     await p.goto(`${ORIGIN}/#nswp=${fragment}`, { timeout: 180000, waitUntil: "domcontentloaded" });
     const read = () => p.evaluate(() => JSON.parse(window.nswpExample ?? "{}"));
@@ -179,14 +190,15 @@ try {
     const end = Date.now() + 180000;
     while (!(await ready().catch(() => null)) && Date.now() < end) await p.waitForTimeout(150);
     await p.waitForTimeout(2500);
-    return { c, p, went, errs, read };
+    return { c, p, went, errs, read, covered };
   };
   {
-    const { c, p, went, errs, read } = await arrive(MAIN);
+    const { c, p, went, errs, read, covered } = await arrive(MAIN);
     try {
       // The door stood beside them is not gone through by itself (2026-12-16: the floor under it walked it, so the
       // visitor left for their main place on arriving, and the page under test was an error page).
       check("D. arriving goes nowhere by itself", went.length === 0, went);
+      check("D. the guarded arrival revealed the scene", (await read()).door_cover === "world", (await read()).door_cover);
       const d = (await read()).main_door;
       check("D. with a main place, the visitor stands its door by itself, drawn as the main door", !!d && d.url === MAIN.url && d.main === true, d);
       check("D. in view as they arrive", !!d && d.ahead && d.screen[0] > 0 && d.screen[0] < 1100 && d.screen[1] > 0 && d.screen[1] < 760, d);
@@ -206,6 +218,7 @@ try {
         await p.mouse.click(near.screen[0], near.screen[1]);
         const end = Date.now() + 20000;
         while (!went.length && Date.now() < end) await p.waitForTimeout(250);
+        check("D. the scene covered the visitor before handing off once", covered.length === 1 && covered[0] === "leaving", covered);
         check("D. a press on it goes to the main place's address", went[0] === MAIN.url, went);
       }
       check("D. no page errors", errs.length === 0, errs);

@@ -5,7 +5,7 @@ extends Node3D
 ## visitor has met before is the kit's own: the doorway (`NswpGate`), the way they move
 ## (`NswpVisitor`), and the menu and sounds (`Nswp.menu`). Only the place itself is drawn
 ## here: a floor, a sky and two places to arrive. It is built in code, so that the whole of
-## it can be read in one file.
+## the layout can be read in one file.
 ##
 ## What to look at in `_ready`:
 ## - `Nswp.menu(...)`: the menu every world has, over the canvas, with its sounds.
@@ -38,6 +38,7 @@ var _veil: StaticBody3D
 var _items: NswpItems
 var _people: NswpPeople
 var _gate: NswpGate
+var _transit := preload("res://addons/nswp/nswp_transit.gd").new()
 var _said: String = ""
 ## What each member of the room says of `foundry:note`, by their session key (`Nswp.room_heard`).
 var _notes: Dictionary = {}
@@ -105,6 +106,8 @@ func _ready() -> void:
 	Nswp.gate(NEEDS_GATE)
 	_tend_gate()
 
+	add_child(_transit)
+	_transit.watch(_visitor)
 	_gate = _add_door("The Gallery", GALLERY, "experience", Vector3(-2.2, 0.0, -5.0), GALLERY_PICTURE)
 	_add_door("The Workshop", WORKSHOP, "experience", Vector3(2.2, 0.0, -5.0))
 	Nswp.refused.connect(func(reason: String) -> void: _say("That door can't be gone through: %s." % reason))
@@ -328,6 +331,7 @@ func _report() -> void:
 		"menu_open": Nswp.menu_open,
 		"looking": _visitor.looking(),
 		"aimed": _gate.aimed,
+		"door_cover": _transit.mode,
 		"door_glow": _gate.glow_colour.to_html(false),
 		"in_headset": Nswp.in_headset(),
 		"kit": Nswp.kit,

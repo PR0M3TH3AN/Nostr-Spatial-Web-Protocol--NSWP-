@@ -61,6 +61,8 @@ export function sessionInit(): XRSessionInit {
 export const ARRIVE_CARD = { wide: 1.2, tall: 0.3, ahead: 2, px: [1024, 256] as const } as const;
 
 export interface ArriveImmersiveOptions {
+  /** Match the opaque, still crossing cover until the target renderer takes this same XR session. */
+  style?: "chamber" | "wormhole";
   /** The world's name on the card ("Arriving at …"). The page's title, or its host, if not given. */
   title?: string;
   /** The card's colour, as `#rrggbb`: the world's own accent. The kit's own, if not given. */
@@ -137,7 +139,7 @@ export function arriveImmersive(o: ArriveImmersiveOptions = {}): void {
           holding?.stop();
           holding = null;
         });
-        if (!taken) holding = holdArrival(session, o.title || (typeof document !== "undefined" ? document.title : "") || location.hostname, o.accent);
+        if (!taken) holding = holdArrival(session, o.title || (typeof document !== "undefined" ? document.title : "") || location.hostname, o.accent, o.style === "wormhole");
         return session;
       },
       () => {
@@ -212,7 +214,7 @@ export function arrivalTimes(): ArrivalTimes {
  * The kit's quiet room, drawn in the held session with a context of its own: dark all round, and a card ahead at eye
  * height, "Arriving at <world>", with a line moving under it. Raw WebGL, so it needs nothing of the world's.
  */
-function holdArrival(session: XRSession, title: string, own?: string): { stop(): void } | null {
+function holdArrival(session: XRSession, title: string, own?: string, tunnel = false): { stop(): void } | null {
   session.addEventListener("end", () => ended.add(session));
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
@@ -323,7 +325,8 @@ void main() {
     session.requestAnimationFrame(frame);
     if (!layer) return;
     gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
-    gl.clearColor(glass[0] * 0.35, glass[1] * 0.35, glass[2] * 0.35, 1);
+    if (tunnel) gl.clearColor(5 / 255, 13 / 255, 32 / 255, 1);
+    else gl.clearColor(glass[0] * 0.35, glass[1] * 0.35, glass[2] * 0.35, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     const pose = space ? f.getViewerPose(space) : null;
     if (!pose || !ok) return;
@@ -337,7 +340,7 @@ void main() {
     gl.uniform3f(u.at, 0, 0, -ARRIVE_CARD.ahead);
     gl.uniform2f(u.size, ARRIVE_CARD.wide, ARRIVE_CARD.tall);
     gl.uniform3f(u.accent, accent[0], accent[1], accent[2]);
-    gl.uniform1f(u.time, (performance.now() - start) / 1000);
+    gl.uniform1f(u.time, tunnel ? 0 : (performance.now() - start) / 1000);
     for (const view of pose.views) {
       const vp = layer.getViewport(view);
       if (!vp) continue;

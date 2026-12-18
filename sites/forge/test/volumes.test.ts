@@ -180,3 +180,24 @@ it("advances the kit playlist on the selected signal and debounces repeats", () 
   c.send(4, true);
   expect(nextMusic).toHaveBeenCalledOnce();
 });
+
+it("previews both authored door types only in play, respecting rotation, floor and replacement", () => {
+  const { v, visitWorld } = fixture();
+  const wood = { ...zone("door"), yaw: 90 };
+  v.apply([wood, zone("trigger", "333333333333")]);
+  expect(v.panels()).toBeUndefined();
+  v.play(true);
+  expect(v.panels()).toHaveLength(1);
+  const first = v.panels()![0]!;
+  const at = first.frame.localToWorld(new T.Vector3(0, 0, first.useOnly!.faceOffset));
+  expect(at.y).toBeCloseTo(wood.y / 1000);
+  expect(at.x).toBeCloseTo((wood.x + 0.59 * wood.d) / 1000);
+  expect(at.z).toBeCloseTo(wood.z / 1000);
+  v.apply([zone("portal")]);
+  expect(first.pane?.parent).toBeNull();
+  expect(v.panels()![0]!.key).not.toBe(first.key);
+  expect(v.panels()![0]!.useOnly!.faceOffset).toBe(0);
+  expect(visitWorld).not.toHaveBeenCalled();
+  v.play(false);
+  expect(v.panels()).toBeUndefined();
+});

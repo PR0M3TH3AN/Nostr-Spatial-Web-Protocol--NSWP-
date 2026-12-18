@@ -47,8 +47,8 @@ in Godot: a test can say the sounds are loaded, not how they sound.
 
    The shell is the page your world is exported with. It has no loading
    screen of Godot's: from its first moment it shows the crossing's room,
-   the one a visitor left the last world from, wearing that name and colour.
-   The line of light over its doors fills as the engine arrives, and the
+   blue-white particles on navy with that name and accent.
+   The progress line fills as the engine arrives, and the
    doors open when your world asks for its menu (`Nswp.menu`). It also runs
    nothing written into the page itself, so it can be served under a content
    policy with no inline script. (Godot's engine still needs
@@ -127,6 +127,23 @@ func _ready() -> void:
   had, the door keeps its `accent`. `set_glow(colour, fade)` sets it
   yourself. The door keeps its colour in `glow_colour`: the script answers
   each door once, by its instance, and never again.
+- **Protected travel.** The Foundry adds one `nswp_transit.gd` node and calls
+  its `watch(visitor)` for fixed gates that stand beside that visitor. It covers
+  both ordinary gates and the Cyberspace gate placed after arrival. The original
+  picture colour stays visible until close. One mesh then shows the same
+  blue-white field as the main door. At contact it covers both eyes. A lean
+  can be withdrawn. A deliberate walk must cross the actual arch. The guard
+  holds artificial movement for the submitted frame, with head tracking left
+  alone. The engine then ends its session as before, and the page and Airlock
+  handle navigation and consent. A refused move releases the hold.
+  During cover the room receives no fresh head position. A headset uses
+  two still particle layers during transit. Motion off also holds the field
+  still outside the headset.
+  The headless scene trial (`trials/godot-transit.gd`) covers lean, retreat,
+  swept contact and refusal. The exported Chrome trial
+  (`trials/godot-main-door.mjs`) checks the handoff on a flat screen.
+  The emulated headset lacks the WebXR Layers support this engine needs.
+  Stereo rendering, handoff and frame timing still need a physical headset.
 - **Moving.** An `NswpVisitor` moves the casual way (click or tap the floor
   to walk there, with a ring where a press would lead and a dotted line the
   way there, drawn for them alone; drag to look) or the intense way (the mouse looks round,
@@ -492,6 +509,13 @@ with pretend sats, the gate opening on the receipt, the kit as shipped
 refusing that receipt, another visitor kept out, a pass running out with
 the visitor inside. **Not tried:** a real headset, a real sign-in address's
 screen, a real purchase.
+
+**Wormhole cover.** The exported page uses the shared engine script.
+`trials/engine-cover.mjs` runs the script in Chrome with a stand-in game,
+checking download, readiness, refusal and failure. The new cover has not
+been tested in a running Godot export or on a headset. BitBrowser owns
+the immersive handoff. Set `data-crossing="chamber"` on the engine script
+in the shell for the old sliding doors.
 
 ## Not here yet
 

@@ -37,18 +37,26 @@ var _gone: bool = false
 func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 	Nswp.refused.connect(_on_refused)
+	Nswp.crossing_changed.connect(func(state: String) -> void:
+		if state == "none":
+			_gone = false)
 
 
 ## Go through this door.
 func enter() -> void:
 	if _gone or url == "":
 		return
+	Nswp.guarded_travel(_depart, self)
+
+
+func _depart() -> bool:
 	_gone = true
 	leaving.emit(self)
 	# The crossing's room comes up round the visitor, naming this door, and its sound is played: the kit's script
 	# does both, the same for every engine.
 	if not (Nswp.go_main() if to_main else Nswp.go(url, naddr, entry_point, label)):
 		_gone = false
+	return _gone
 
 
 func _on_body_entered(body: Node3D) -> void:

@@ -33,6 +33,9 @@ import * as THREE from "three";
 import { createAlloy, type Alloy } from "./alloy.js";
 import { MeshBuilder } from "./mesh.js";
 import { CARD, cardAt, createCardModel, drawCard, layCard, wrapWhole, type CardLayout, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
+import { prefersReducedMotion } from "./reduced-motion.js";
+import type { DoorSurface } from "./portal-threshold.js";
+import { wormhole } from "./wormhole.js";
 import { hypot } from "@nswp/core";
 
 const R = 1.8; // from the middle to the wall
@@ -317,6 +320,12 @@ export function createChamber(accent: THREE.ColorRepresentation, opts: { textCol
 // ------------------------------------------------------------------ crossing
 
 export interface CrossingOptions {
+  /** Wormhole callers must draw through renderFrame, including while the world is not ready. */
+  style?: "chamber" | "wormhole";
+  /** Moving streaks are opt-in in a headset. Motion preferences always win. */
+  animated?: boolean;
+  /** Restore a safe scene and dismiss, or offer recovery while the cover stays opaque. */
+  onFailure?: (error: unknown) => void;
   scene: THREE.Scene;
   camera: THREE.Camera;
   accent: THREE.ColorRepresentation;
@@ -328,6 +337,8 @@ export interface CrossingOptions {
    * parent), a console. The room is drawn over everything else; these are drawn after it.
    */
   keep?: THREE.Object3D[];
+  /** Show the visitor's controls for an explicit prompt during a hold, never just to warm a scene. */
+  showControls?: () => boolean;
   /** The card's colours, as the visitor's menu is drawn (`controls.theme`). Left out, the kit's own. */
   look?: () => { accent: string; ink: string; glass: string; warn: string };
   /** The headset's session, for the thumbsticks that scroll the card while a ray rests on it. */
@@ -335,6 +346,10 @@ export interface CrossingOptions {
 }
 
 export interface ArriveOptions {
+  /** Wormhole only. Every view of the destination has drawn once, still concealed. */
+  onPrepared?: () => void;
+  /** For scenes whose own readiness depends on drawing. Never releases the hold. */
+  probeWhileHeld?: boolean;
   /** This world's name, for the sign. */
   title: string;
   /** This world's own address, for the line under it. */
@@ -348,6 +363,14 @@ export interface ArriveOptions {
 export type CrossingState = "none" | "arriving" | "opening" | "leaving" | "shut";
 
 export interface Crossing {
+  /** Reversible near-plane guard only. Cannot initiate a trip. */
+  preview(decision: { cover: boolean; mix?: number; contact?: { side: number } }, surface?: DoorSurface): void;
+  /** Immediate protection before starting work on a local swap or departure. */
+  coverNow(): void;
+  frameMode(): "world" | "cover" | "reveal";
+  /** Draw once, last, for the whole frame. drawWorld must draw the scene synchronously. */
+  renderFrame(renderer: THREE.WebGLRenderer, drawWorld: () => void): void;
+  warm(renderer: THREE.WebGLRenderer): void;
   readonly state: CrossingState;
   /** Begin the visit inside the room. It opens when the world is ready, and then goes. */
   arrive(opts: ArriveOptions): void;
@@ -416,13 +439,22 @@ const SINK = 1.1;
 const DWELL = 0.7; // the least a visitor stands in the shut room on arriving, so it is seen to open
 
 export function createCrossing(o: CrossingOptions): Crossing {
+  const tunnel = o.style === "wormhole" ? wormhole(o.scene, o.camera) : null;
+  let guarded = false;
+  let fieldStep = 0;
+  let generation = 0;
+  let prepared: (() => void) | undefined;
+  let probeWhileHeld = false;
+  let failure = false;
+  let sign: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
+  let words: string[] = [];
   let chamber: Chamber | null = null;
   let state: CrossingState = "none";
   let since = 0; // seconds in this state
   let ready = true;
   let hold: (() => boolean) | undefined;
   let shut: (() => void) | null = null;
-  const moves = () => o.motion?.() ?? true;
+  const moves = () => (o.motion?.() ?? true) && (!tunnel || !prefersReducedMotion());
   const at = new THREE.Vector3();
   const facing = new THREE.Vector3();
 
@@ -457,7 +489,41 @@ export function createCrossing(o: CrossingOptions): Crossing {
   const enter = (next: CrossingState) => {
     state = next;
     since = 0;
-    keepInSight(next !== "none");
+    if (!tunnel) keepInSight(next !== "none");
+  };
+
+  const dropSign = () => {
+    sign?.material.map?.dispose();
+    sign?.material.dispose();
+    sign?.geometry.dispose();
+    sign = null;
+    words = [];
+  };
+  const protect = (next: "arriving" | "shut", lines: string[] = []) => {
+    if (!guarded && state === "none") tunnel?.orient();
+    tunnel?.approach();
+    generation++;
+    guarded = false;
+    prepared = undefined;
+    probeWhileHeld = false;
+    hold = undefined;
+    ready = true;
+    failure = false;
+    dropSign();
+    words = lines;
+    enter(next);
+  };
+  const fail = (error: unknown) => {
+    protect("shut", ["Unable to open this place", "", "Use Back to return"]);
+    failure = true;
+    // Offer recovery only after installing the fallback. An error in the caller must not skip the clear.
+    try { o.onFailure?.(error); } catch { /* remain covered with the Back instruction */ }
+  };
+  const frameMode = () => {
+    if (!tunnel) return "world";
+    if (guarded) return "cover";
+    if (state === "opening") return "reveal";
+    return state === "none" ? "world" : "cover";
   };
 
   // ---- The client's Airlock card (crossing-card.ts): a plane in front of the visitor, drawn on a canvas.
@@ -483,6 +549,11 @@ export function createCrossing(o: CrossingOptions): Crossing {
   const countdownNow = () => model.read(now())?.countdown ?? null;
   /** The room up round the visitor for the card, as leaving brings it up, if it isn't already. */
   const roomForCard = (title: string, address: string) => {
+    if (tunnel) {
+      if (title || address) protect("shut", [title ? `To ${title}` : "", address, ""]);
+      else if (state !== "shut") protect("shut");
+      return;
+    }
     // Already up round them: its sign says where this card's door leads (Stop alone leaves it as it was).
     if (chamber && state !== "none" && state !== "opening") {
       if (title || address) chamber.say([title ? `To ${title}` : "", address, ""]);
@@ -670,11 +741,92 @@ export function createCrossing(o: CrossingOptions): Crossing {
   const DRAG_PX = 8;
   const drags = new Map<number, { from: number; scroll: number; moved: boolean }>();
 
+  // Stop carries no address of its own. Keep the full sign above it even as the visitor turns.
+  const shownSign = () => {
+    if (typeof document === "undefined" || !words.length || (model.up ? model.stopLabel === null : !failure && since < 0.35)) return null;
+    if (!sign) {
+      sign = new THREE.Mesh(new THREE.PlaneGeometry(1.04, 0.39), new THREE.MeshBasicMaterial({
+        map: signTexture(words, o.textColor ?? "#eef5fb"), transparent: true, depthWrite: false, depthTest: false,
+      }));
+      sign.name = "nswp-crossing-address";
+      sign.renderOrder = CHAMBER_ORDER;
+      o.camera.getWorldPosition(sign.position);
+      o.camera.getWorldDirection(facing);
+      sign.rotation.y = Math.atan2(-facing.x, -facing.z);
+      sign.translateZ(-1.6);
+    }
+    if (model.up && cardMesh) {
+      sign.position.copy(cardMesh.position);
+      sign.rotation.copy(cardMesh.rotation);
+      sign.position.y += cardMesh.scale.y * 0.5 + 0.235;
+    }
+    return sign;
+  };
+
   return {
+    frameMode,
+    warm(renderer) { tunnel?.warm(renderer); },
+    preview(decision, surface) {
+      if (!tunnel) return;
+      const approach = state === "none" && !decision.cover && (decision.mix ?? 0) > .56;
+      const side = decision.contact?.side ?? 1;
+      tunnel.approach(approach ? surface : undefined, side, decision.mix);
+      if (state === "none" && (approach || (decision.cover && (!guarded || surface)))) tunnel.orient(surface, side);
+      guarded = decision.cover;
+    },
+    coverNow() {
+      if (tunnel) protect("shut");
+    },
+    renderFrame(renderer, drawWorld) {
+      const mode = frameMode();
+      if (!tunnel) return drawWorld();
+      if (mode === "world") return tunnel.world(renderer, drawWorld, moves() ? fieldStep : 0);
+      const id = generation;
+      let tested = false;
+      try {
+        if (mode === "reveal") drawWorld();
+        else if (state === "arriving" && ready && !guarded) {
+          const held = hold?.() ?? false;
+          if (!held || probeWhileHeld) tested = tunnel.probe(renderer, drawWorld) && !held;
+        }
+      } catch (error) {
+        if (id === generation) fail(error);
+      }
+      // Even the first successful probe is fully covered. Reveal starts with the next view set.
+      const opening = mode === "reveal" && id === generation ? Math.min(1, since / OPEN) : 0;
+      const moving = moves() && (o.animated ?? !renderer.xr.isPresenting) && !model.up && !failure && since < 1.5 && state !== "none";
+      tunnel.draw(renderer, opening, moving, fieldStep, mode === "cover" ? shownSign() : null, model.up ? cardMesh : null,
+        mode === "cover" && (model.up || failure || o.showControls?.()) ? o.keep : undefined);
+      if (tested && id === generation) {
+        try {
+          prepared?.();
+          if (id === generation) {
+            prepared = undefined;
+            dropSign();
+            enter(moves() ? "opening" : "none");
+          }
+        } catch (error) {
+          fail(error);
+        }
+      }
+    },
     get state() {
       return state;
     },
     arrive(a) {
+      if (tunnel) {
+        protect("arriving", [a.title, a.address ?? "", "Arriving…"]);
+        const id = generation;
+        prepared = a.onPrepared;
+        probeWhileHeld = !!a.probeWhileHeld;
+        hold = a.hold;
+        ready = !a.ready;
+        void a.ready?.then(
+          () => { if (id === generation) ready = true; },
+          (error) => { if (id === generation) fail(error); },
+        );
+        return;
+      }
       const c = place();
       c.presence = 1;
       c.door = 0;
@@ -688,6 +840,10 @@ export function createCrossing(o: CrossingOptions): Crossing {
       enter("arriving");
     },
     leave(l) {
+      if (tunnel) {
+        protect("shut", [`To ${l.title}`, l.address ?? "", "Your Airlock checks the address next"]);
+        return Promise.resolve();
+      }
       const c = place();
       c.door = 0;
       c.presence = moves() ? 0 : 1;
@@ -700,6 +856,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
       });
     },
     allows(x, z) {
+      if (tunnel) return state === "none" || state === "opening";
       // Up round them, or a card or Stop up in it: only inside.
       if (!chamber || (state === "none" || (state === "opening" && !model.up))) return true;
       return hypot(x - chamber.group.position.x, z - chamber.group.position.z) <= CROSSING_HOLD.inside;
@@ -714,9 +871,15 @@ export function createCrossing(o: CrossingOptions): Crossing {
       model.tick(now());
       stickScroll(dt);
       paintCard();
-      keepInside();
+      if (!tunnel) keepInside();
       followHead(dt);
       showBackLine();
+      if (tunnel) {
+        fieldStep = dt;
+        if (state !== "none") since += Math.max(0, dt);
+        if (state === "opening" && (!moves() || since >= OPEN)) enter("none");
+        return;
+      }
       if (!chamber || state === "none") return;
       since += dt;
       chamber.tick(t);
@@ -774,6 +937,10 @@ export function createCrossing(o: CrossingOptions): Crossing {
       hot = null;
       aimed = false;
       paintCard();
+      if (tunnel && state !== "none") {
+        protect("arriving");
+        return;
+      }
       if (chamber && (state === "leaving" || state === "shut")) {
         ready = true;
         hold = undefined;
@@ -783,7 +950,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
     read() {
       const r = model.read(now());
       if (!r) return null;
-      const [title = "", address = "", note = ""] = chamber && state !== "none" ? chamber.saying : [];
+      const [title = "", address = "", note = ""] = tunnel ? words : chamber && state !== "none" ? chamber.saying : [];
       return { ...r, sign: { title, address, note } };
     },
     pick(raycaster) {
@@ -859,6 +1026,9 @@ export function createCrossing(o: CrossingOptions): Crossing {
       return cardMesh.localToWorld(local).toArray().map((n) => Math.round(n * 1000) / 1000) as [number, number, number];
     },
     dispose() {
+      generation++;
+      dropSign();
+      tunnel?.dispose();
       chamber?.dispose();
       chamber = null;
       state = "none";

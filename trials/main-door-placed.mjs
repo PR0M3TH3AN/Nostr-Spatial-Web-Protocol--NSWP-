@@ -20,6 +20,8 @@
 //
 //   npm run build && npm run trial -- trials/main-door-placed.mjs
 //
+// --routes: also choose each configured destination in the headset. A stand-in browser refuses
+// each handoff. The next door must work without re-entering VR, including a retry of the first.
 // --gpu: no checks; instead, what the main door's hyperspace costs the graphics card against a standard door's opening,
 // each filling a made-up Quest 3's two eyes (1832 x 1920 each) from 0.7 m, in the first world named: drawn by this
 // machine's own card (ANGLE on GL), the GPU's time read with a TIME_ELAPSED query over each 50 ms and divided by the
@@ -347,6 +349,30 @@ try {
         check(n("headset: the session starts with a real press"), await h.enterHeadset(), null);
         check(n("headset: the door stands"), !!(await h.ev(() => window.__nswpTest.state.mainDoor)), null);
         await h.page.screenshot({ path: join(OUT, `${name}-headset.png`) });
+        if (process.argv.includes("--routes")) {
+          const doors = await h.ev(() => {
+            window.__routes = [];
+            window.nswp = { navigate(dest, carried) {
+              const t = window.__nswpTest;
+              window.__routes.push({ url: dest.url, immersive: carried.immersive, crossing: t.crossing() });
+              return Promise.resolve(false);
+            } };
+            return window.__nswpTest.doors();
+          });
+          for (let j = 0; doors.length && j <= doors.length; j++) {
+            const i = j % doors.length;
+            await h.ev((index) => window.__nswpTest.goThrough(index), i);
+            await h.page.waitForFunction(() => {
+              const t = window.__nswpTest;
+              return !t.state.leaving && t.crossing() === "none";
+            }, null, { timeout: 15000 });
+            const got = await h.ev(() => ({ routes: window.__routes, xr: window.__nswpTest.state.xr }));
+            const last = got.routes.at(-1);
+            check(n(`headset: door ${j + 1} to ${doors[i].to} recovers after one covered handoff`),
+              got.xr === "presenting" && got.routes.length === j + 1 && last?.url === doors[i].url &&
+              last.immersive && ["leaving", "shut"].includes(last.crossing), got);
+          }
+        }
         check(n("headset: no page errors"), h.errors.length === 0, h.errors);
       } finally {
         await h.ctx.close();

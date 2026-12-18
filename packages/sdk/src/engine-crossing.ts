@@ -10,8 +10,8 @@
  * draw a room with. And what the export shows meanwhile is the engine's own
  * loading screen, with the engine's own name on it.
  *
- * So the room is drawn here, flat, by the page itself: the view from inside
- * it, facing its doors, as a visitor arriving in a Three.js world sees it. It
+ * So the room is drawn here, flat, by the page itself. The static wormhole
+ * keeps the same title, address, progress and errors as the sliding doors. It
  * is up from the page's first moment, before the engine has loaded a byte.
  * The line of light over the doors fills as the engine arrives, and the doors
  * open when the world says it is ready. Leaving, it comes up again and the
@@ -91,6 +91,23 @@ const CSS = `
 /* For someone who has asked for less motion: nothing slides. It is there, and then it isn't. */
 :host(.still) .leaf { transition: none; }
 :host(.still) .line i { animation: none; transition: none; }
+
+/* No canvas or extra layer. The shell's own first paint is the same colour.
+   A departure interrupts an opening fade at full opacity, even on a hidden tab. */
+:host(.wormhole) { background: #050d20; transition: none; }
+:host(.wormhole[hidden]) { display: none; }
+:host(.wormhole.gone:not(.still)) { transition: opacity .26s ease-out; }
+:host(.wormhole) .way { inset: 0; width: auto; translate: none; border: 0;
+  display: grid; place-content: center; justify-items: center; gap: 16px; overflow: auto; padding: 24px;
+  background: radial-gradient(ellipse 19rem 7rem, #050d20 25%, transparent); }
+:host(.wormhole) svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+:host(.wormhole) .way::before { display: none; }
+:host(.wormhole) .sign { position: static; width: min(34rem, 84vw); height: auto; padding: 0;
+  background: none; text-shadow: 0 0 5px #050d20, 0 0 12px #050d20; font-size: clamp(14px, 2.2vh, 19px); overflow-wrap: anywhere; }
+:host(.wormhole) .sign span { white-space: normal; }
+:host(.wormhole) .line { position: static; width: min(16rem, 68vw); height: 4px; }
+:host(.wormhole) .line i { animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) { :host(.wormhole.gone:not(.still)) { transition: none; } }
 `;
 
 export interface EngineCrossing {
@@ -103,6 +120,8 @@ export interface EngineCrossing {
   failed(words: string): void;
   /** Bring the room up round the visitor and shut the doors, naming where the door says it leads. Resolves when it is shut. */
   leave(to: { title: string; address: string }): Promise<void>;
+  /** The browser or fallback refused this departure. Restore only what was already safe to see. */
+  stayed(): void;
   /** The world's own name and colour, once it says them: the sign and the light are redrawn with them. */
   dress(look: { title?: string; accent?: string }): void;
   /** Be told when its state changes. */
@@ -116,11 +135,50 @@ const rgbOf = (hex: string): string | null => {
   return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
 };
 
+// A still view down the Cyberspace door at light detail. Project the particles
+// once, batching each tint into one path. The engine keeps the only canvas.
+function hyperspace() {
+  const ns = "http://www.w3.org/2000/svg";
+  const field = document.createElementNS(ns, "svg");
+  field.setAttribute("aria-hidden", "true");
+  field.setAttribute("viewBox", "-500 -500 1000 1000");
+  field.setAttribute("preserveAspectRatio", "xMidYMid slice");
+  const fract = (n: number) => n - Math.floor(n);
+  const paths = ["", "", ""];
+  for (let layer = 0; layer < 2; layer++) {
+    const count = 70 + layer * 40;
+    for (let cell = 0; cell < count; cell++) {
+      const h = fract(Math.sin((cell + layer * 101) * 12.9898) * 43758.5453);
+      if (h < .35) continue;
+      const angle = ((cell + .5) / count - .5) * 2 * Math.PI;
+      const x = Math.cos(angle), y = Math.sin(angle);
+      const point = (r: number, w = 0) => `${(r * x - w * y).toFixed(1)} ${(r * y + w * x).toFixed(1)}`;
+      const scale = (1.5 + layer * .75) * 465 * (.07 + .05 * h);
+      for (let k = 1; k <= 4; k++) {
+        const phase = k - fract(9 * h) + .03;
+        const head = Math.min(710, scale / phase);
+        const tail = scale / (phase + .31);
+        if (tail > 700) continue;
+        const width = head * .36 / count;
+        const tint = k > 1 || h < .54 ? 0 : h < .85 ? 1 : 2;
+        paths[tint] += `M${point(tail)}L${point(head, width)}L${point(head, -width)}Z`;
+      }
+    }
+  }
+  ["#3668ad", "#73baff", "#d7edff"].forEach((fill, i) => {
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", paths[i]!);
+    path.setAttribute("fill", fill);
+    field.append(path);
+  });
+  return field;
+}
+
 /**
  * The room, standing from this moment with its doors shut: call it as the page comes up. `title` is what the sign
  * says until the world names itself; `still` leaves out everything that slides.
  */
-export function createEngineCrossing(o: { title: string; address: string; accent?: string; still?: boolean; arriving?: boolean }): EngineCrossing {
+export function createEngineCrossing(o: { title: string; address: string; accent?: string; still?: boolean; arriving?: boolean; wormhole?: boolean }): EngineCrossing {
   const host = document.createElement("nswp-crossing");
   host.setAttribute("role", "status");
   host.setAttribute("aria-live", "polite");
@@ -138,14 +196,16 @@ export function createEngineCrossing(o: { title: string; address: string; accent
   const status = el("em", "");
   const got = el("i", "");
   const wall = (side: string) => el("div", `wall ${side}`, el("i", ""), el("i", ""), el("b", ""));
-  root.append(
-    style,
-    el("div", "room"),
-    el("div", "lid"),
-    wall("left"),
-    wall("right"),
-    el("div", "way", el("div", "sign", name, address, status), el("div", "line", got), el("div", "leaves", el("div", "leaf l"), el("div", "leaf r"))),
-  );
+  const way = el("div", "way", el("div", "sign", name, address, status), el("div", "line", got));
+  root.append(style);
+  if (o.wormhole) {
+    host.classList.add("wormhole");
+    root.append(hyperspace());
+  } else {
+    root.append(el("div", "room"), el("div", "lid"), wall("left"), wall("right"));
+    way.append(el("div", "leaves", el("div", "leaf l"), el("div", "leaf r")));
+  }
+  root.append(way);
   const watchers = new Set<(state: CrossingState) => void>();
   let state: CrossingState = "arriving";
   let title = o.title;
@@ -174,6 +234,12 @@ export function createEngineCrossing(o: { title: string; address: string; accent
   if (!document.body) addEventListener("DOMContentLoaded", () => document.body?.append(host), { once: true });
 
   let gone: ReturnType<typeof setTimeout> | undefined;
+  let prior: CrossingState = "arriving";
+  let message = "The doors open when it's ready";
+  const hide = () => {
+    host.hidden = true;
+    set("none");
+  };
   return {
     get state() {
       return state;
@@ -185,6 +251,12 @@ export function createEngineCrossing(o: { title: string; address: string; accent
       if (known) got.style.setProperty("--got", `${Math.round(Math.min(1, fraction) * 100)}%`);
     },
     ready() {
+      // The startup signal can arrive while the visitor decides whether to
+      // leave. Keep it for a refusal without opening over the pending trip.
+      if ((state === "leaving" || state === "shut") && prior === "arriving") {
+        prior = "opening";
+        return;
+      }
       if (state !== "arriving") return;
       host.classList.remove("waiting");
       got.style.setProperty("--got", "100%");
@@ -193,6 +265,11 @@ export function createEngineCrossing(o: { title: string; address: string; accent
       // What is behind the doors is the world's now: nothing here is in the way of a press.
       host.style.pointerEvents = "none";
       clearTimeout(gone);
+      if (o.wormhole) {
+        host.classList.add("gone");
+        gone = setTimeout(hide, o.still ? 0 : 260);
+        return;
+      }
       // The doors draw back, the room fades from round the doorway, and then it is gone.
       gone = setTimeout(
         () => {
@@ -209,19 +286,45 @@ export function createEngineCrossing(o: { title: string; address: string; accent
       );
     },
     failed(words) {
+      if ((state === "leaving" || state === "shut") && prior === "arriving") {
+        message = words.slice(0, 240);
+        prior = "failed";
+        return;
+      }
       if (state !== "arriving") return;
       host.classList.remove("waiting");
       host.classList.add("failed");
-      say(title, o.address, words.slice(0, 240));
+      message = words.slice(0, 240);
+      say(title, o.address, message);
       set("failed");
     },
+    stayed() {
+      if (state !== "shut") return;
+      if (prior === "none" || prior === "opening") {
+        host.classList.add("gone");
+        host.style.pointerEvents = "none";
+        hide();
+        return;
+      }
+      say(title, o.address, message);
+      host.classList.toggle("failed", prior === "failed");
+      host.classList.toggle("waiting", prior === "arriving");
+      set(prior);
+    },
     leave(to) {
+      prior = state;
       clearTimeout(gone);
       say(`To ${to.title}`, to.address, "Your Airlock checks the address next");
       got.style.setProperty("--got", "100%");
       host.classList.remove("waiting", "failed", "gone");
       host.hidden = false;
       host.style.pointerEvents = "auto";
+      if (o.wormhole) {
+        host.classList.remove("open");
+        set("leaving");
+        set("shut");
+        return Promise.resolve();
+      }
       // It comes up from nothing, doors open, and then they shut: the reverse of arriving.
       host.classList.add("coming", "open");
       set("leaving");

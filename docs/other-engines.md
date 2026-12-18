@@ -68,21 +68,17 @@ is evaluated from text.
 
 ## The crossing's room, the same at both ends
 
-A visitor who leaves a Three.js world leaves from a small room whose walls
-rise round them, and arrives in the next standing in that room, whose doors
-open once the world is ready. An engine has two things in the way of that.
-It takes a long while to arrive (Godot's is forty megabytes), and what its
-export shows meanwhile is the engine's own loading screen.
-
-So the script draws the room itself, flat, as the page: the view from
-inside it, facing its doors. It needs no engine and no renderer.
+The page draws blue-white particles on navy before the engine loads.
+This still version of the wormhole uses no extra canvas or WebGL context.
+It covers the exported page. During immersive travel the browser owns the
+gap between XR sessions. A page sign cannot cover a native headset view.
 
 - **It is there from the page's first moment,** before the engine has begun
   to load, wearing the world's name and colour. Those are said on the page,
   since the engine can't say them yet:
   `<meta name="nswp:title" content="My world">` and
   `<meta name="nswp:accent" content="#4cc9f0">`, before the script's tag.
-- **The line of light over the doors is the loading bar.** The page that
+- **The line of light under the sign is the loading bar.** The page that
   starts the engine tells it how far along it is: `NSWP.loading(0.4)`.
 - **The doors open when the world asks for its menu,** which is the world
   saying it is up. A world with more to load first asks for the menu with
@@ -95,12 +91,14 @@ inside it, facing its doors. It needs no engine and no renderer.
   whose doors are kept shut.
 - **Leaving, it comes up again.** `go`, `home` and `doors` bring the room up
   round the visitor, with the door's name and address on the sign, shut its
-  doors, and only then leave the page. Give `go` the door's name as `title`.
+  doors and proceed without waiting for animation. Give `go` the door's
+  name as `title`. A browser refusal or Stay here on the built-in screen
+  restores the previous view without opening an unready world.
 - **It is scenery, and proves nothing,** as the room it copies is
   ([NSWP-02](../protocol/02-doors.md)). It asks for nothing and has nothing
   in it to press.
-- A page that wants none says so on the script's tag:
-  `data-crossing="off"`.
+- To use the previous sliding doors, set `data-crossing="chamber"` on
+  the script tag. To disable the room, set `data-crossing="off"`.
 
 Your engine's own loading screen has to go for this to be seen. For Godot
 the addon has the page to export with (`addons/nswp/web/shell.html`).

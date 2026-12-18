@@ -433,6 +433,7 @@ void startWorld({
         if (xr) forge.view.atDoor(frame.origin, frame.forward, kit.head.y);
         return true;
       },
+      doorPanels: () => forge?.volumes.panels(),
       jumpEnabled: () => !!forge?.playing && !forge.usingPrimary && !forge.customMotion,
       xrEditor: () => visiting || !forge || forge.playing ? undefined :
         forge.view.active ? "overview" : forge.editing ? "tool" : "idle",

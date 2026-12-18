@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { check, kit } from "../src/engine-menu.js";
 import { LOOK_SPEED, PITCH_LIMIT, SPRINT } from "../src/fps.js";
 import { DOOR_GLOW_FADE_S, DOOR_GLOW_STRENGTH, PORTAL_HEIGHT, PORTAL_WIDTH } from "../src/gate-size.js";
+import { hyperspaceField } from "../src/main-door.js";
 import { CUES } from "../src/sound-store.js";
 import { DRAG_LOOK, LEVEL_RATE, TAP_REACH, TILT_LIMIT, WALK_SPEED } from "../src/stroll.js";
 
@@ -65,6 +66,15 @@ describe("what another engine takes from the kit", () => {
     expect(godot("gate/hyperspace.gdshader")).toContain(`uniform float spring = ${m.spring};`);
     const blue = [1, 3, 5].map((i) => (parseInt(m.hyperspace.slice(i, i + 2), 16) / 255).toFixed(3).replace(/0+$/, "").replace(/\.$/, ".0"));
     expect(godot("gate/hyperspace.gdshader")).toContain(`uniform vec3 blue : source_color = vec3(${blue.join(", ")});`);
+  });
+
+  it("draws the identical blue-white field through the Foundry pane and stereo cover", () => {
+    const normalized = (s: string) => s.replace(/\s+/g, " ").trim();
+    const field = hyperspaceField.replaceAll("uBlue", "blue").replaceAll("uTime", "clock").replaceAll("uLayers", "layers");
+    expect(normalized(godot("gate/hyperspace.gdshaderinc"))).toContain(normalized(field));
+    for (const shader of ["hyperspace", "transit"]) {
+      expect(godot(`gate/${shader}.gdshader`)).toContain('#include "hyperspace.gdshaderinc"');
+    }
   });
 
   it("gives a paid world's gate as text, and makes nothing for a world that says it isn't paid", async () => {
@@ -280,7 +290,10 @@ describe("crossing into a world made in another engine", () => {
     const addon = godot("nswp.gd");
     expect(addon).toMatch(/^func go_main\(\) -> bool:$/m);
     expect(addon).toContain('return bool(_js.main(JSON.stringify(state)))');
-    expect(addon).toMatch(/"main":\n\t+go_main\(\)/);
+    expect(addon).toMatch(/"main":\n\t+guarded_travel\(go_main\)/);
+    expect(addon).toContain("travel_guard.call(action, gate)");
+    expect(godot("nswp_portal.gd")).toContain("Nswp.guarded_travel(_depart, self)");
+    expect(godot("nswp_transit.gd")).toMatch(/await RenderingServer.frame_post_draw[\s\S]*await get_tree\(\).process_frame[\s\S]*action\.call\(\)/);
   });
   it("says what of the view the kit's menu covers, and the boxes it draws, as text: nothing before there is a menu", async () => {
     const engine = await import("../src/engine.js");
