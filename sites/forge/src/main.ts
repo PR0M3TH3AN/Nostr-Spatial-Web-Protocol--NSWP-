@@ -55,7 +55,7 @@ void startWorld({
   localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
-  purpose: pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. In VR, open View for local performance results." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
+  purpose: pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
     level?.summary ??
     "Choose Add ground, Dig or Erode. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
   palette: { ground: 0x222222, accent: 0xdadada, text: "#f5f5f5" },
@@ -200,6 +200,7 @@ void startWorld({
     const slug = entry?.startsWith("edit-") ? entry.slice(5) : new URLSearchParams(location.search).get("edit");
     const editing = !visiting && slug ? doorAt("/" + slug) : undefined;
     let pulse:import("./stress-pulse.js").StressPulse|undefined;
+    let sharing:import("./stress-share.js").StressShare|undefined;
     let monitoring=false;
     const source = level ?? editing;
     const load:Promise<import("./opening.js").Opening & {stream?:import("./blossom-tiles.js").BlossomTiles}> = highlands
@@ -253,14 +254,12 @@ void startWorld({
             const monitor=kit.monitor;
             if(monitor){
               pulse=new (await import("./stress-pulse.js")).StressPulse(performance.now());
-              const previous=monitor.options.sample;
-              monitor.options.sample=(ms,fps,hz)=>{
-                previous?.(ms,fps,hz);
-                pulse!.sample(ms,fps,hz,monitor.reading);
-              };
+              const {installSharing}=await import("./stress-controls.js");
+              sharing=installSharing(kit, monitor, pulse);
               kit.controls.add({id:"forge-pulse",section:"view",icon:"vr",label:()=>pulse!.label(),
-                act:()=>{kit.controls.say(pulse!.label()+" · Results stay on this device.");}});
+                act:()=>{kit.controls.say(pulse!.label()+" · Local monitor");}});
               kit.controls.add({id:"forge-pulse-reset",section:"view",icon:"rewind",label:"Restart BitPulse sample",
+                hidden:()=>sharing?.state==="recording" || sharing?.state==="review",
                 act:()=>{pulse!.reset();if(!monitor.active)monitor.toggle();kit.controls.add();}});
             }
           }else if (highlands) forge.populateGroves((await import("./highlands.js")).highlandGroves());
@@ -370,6 +369,7 @@ void startWorld({
       },
       update(_t, dt) {
         if (!forge) return;
+        if(sharing?.state==="recording" && !kit.monitor?.active)sharing.cancel();
         if(pulse && forge.inXR!==monitoring){
           monitoring=forge.inXR;
           if(monitoring){pulse.reset();if(!kit.monitor?.active)kit.monitor?.toggle();}

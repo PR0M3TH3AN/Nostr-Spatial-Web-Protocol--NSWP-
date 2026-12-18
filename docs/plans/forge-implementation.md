@@ -16,6 +16,8 @@ Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [F
 - [x] Allocate water and surface pages where used. Include neighboring water samples when resolving flow. Pack paint, vegetation and water masks with borders for filtering across pages.
 - [x] Cull groups of trees, reduce distant rocks and building trim, and keep collision independent. Thin distant fire while increasing the size of surviving particles. Fade light intensity with distance.
 - [x] Bundle a read-only 320 m Bellwater stress scene. Run `npm run trial -- trials/forge.mjs --stress --soak --vulkan` after building Forge. Optionally point `BITPULSE_ADAPTER` at BitPulse’s local `dist/packages/adapters/outcomes.js` to compare the summary with the official adapter using an in-memory sink.
+- [x] Add a one-run opt-in to Bellwater in VR with private BitPulse receipt lookup, cancellation and a sealed browser test. See the [Forge instructions](../../sites/forge/README.md).
+- [ ] Qualify Bellwater on a physical Quest 3S at 72 Hz using private reports from multiple areas after warmup.
 - [ ] On Quest 3S, repeat the village, falls, forest and fast-travel route. Record sustained frame timing at 72 Hz, draw calls, triangles, memory pressure and any visible detail changes. Simulated stereo validates behavior only.
 - [ ] Page collision and remaining dense working data including road masks. Check sustained editing with dense caves before increasing the default world size.
 
