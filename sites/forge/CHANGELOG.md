@@ -2,6 +2,7 @@
 
 ## Next
 
+- **One material editor.** Walls, rooms, floors, paths, roads, sidewalks, ground paint and water show their material with **Edit in material editor**, and a selected brush can remove its own colour and surface. The editor says what else shares the material and returns to the tool or selection. Road materials open on **Road pattern**: a top-down preview with pattern, repeat size, turn, strength and lane paint. Grass, soil and rock open **Ground layers**, a chart of which material the natural ground takes at each slope and height, with the rock, earth, fade and snow-line controls beside it.
 - **Editor detail.** Panning and zooming now move the detailed area across a map without requiring a brush. Both eyes share one level of detail. The renderer keeps objects visible to either eye.
 - **VR editing.** Walk and turn with the sticks while editing on foot. Change brush size on the wrist. Each hand keeps its guide just outside the palette.
 - **World storage.** Spatial releases can load scenery layers and Studio versions independently. Local districts extend a 640 m landscape. An optional public atlas connects individually published districts.

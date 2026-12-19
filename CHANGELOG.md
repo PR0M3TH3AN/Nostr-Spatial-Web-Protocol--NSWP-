@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge materials.** Every brush, road, paint layer and water tool opens the shared material editor on its own material and returns to the tool. Road pattern and Ground layers views in the editor. Painted ground layer regions and per-object materials are written up for a decision in `docs/plans/forge-material-regions.md`.
+
 - **Forge.** Keep optional BitPulse error counts active while editing the same sample, including Undo and Redo. Keep performance comparisons restricted to unchanged samples.
 
 - **Forge editing feedback.** Existing stair overlaps no longer prevent unrelated edits in populated worlds. World Settings shows local issue counts. The optional BitPulse error client is disabled by default.
