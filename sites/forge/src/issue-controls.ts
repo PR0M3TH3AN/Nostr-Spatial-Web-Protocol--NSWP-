@@ -9,7 +9,7 @@ import { publicSampleUrl } from "./stress-share.js";
 export function installErrorSharing(kit:WorldKit,f:Forge) {
   const current=()=>{
     try {
-      const sample=f.performanceSample;
+      const sample=f.editorSample;
       if(!sample || f.playing || f.hydrating || f.team?.active || f.team?.blocked ||
         f.stream || f.pen.enabled || f.bench?.active || f.panel==="comments" || f.panel==="team" ||
         !allowed(window) || arrivesUnseen())return;
@@ -28,11 +28,11 @@ export function installErrorSharing(kit:WorldKit,f:Forge) {
   });
   kit.controls.add({
     id:"fg-access-share-issues",section:"world-settings",hidden:()=>!current(),
-    label:()=>sharing.enabled?"Stop sharing editor errors":"Share errors with BitPulse until this sample changes",
+    label:()=>sharing.enabled?"Stop sharing editor errors":"Share editor errors with BitPulse for this session",
     on:()=>sharing.enabled, act:()=>{sharing.toggle();kit.controls.add();},
   },{
     id:"fg-access-issue-fields",section:"world-settings",kind:"line",hidden:()=>!current(),
-    label:"Only tool, action, reason and outcome. No text or map data. Network providers see your IP.",
+    label:"Stays on through edits. Only tool, action, reason and outcome. No text or map data. Network providers see your IP.",
     act(){},
   });
 }

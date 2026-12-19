@@ -73,7 +73,7 @@ it("requires sample-specific consent, coalesces repeats and never retries",async
   share.stop();
   expect(share.enabled).toBe(false);
 });
-it("cancels queued sends on opt out or map edits",async()=>{
+it("cancels queued sends on opt out or world replacement",async()=>{
   let sample:object|undefined={};
   const post=vi.fn();
   for(const edit of [false,true]){
@@ -87,7 +87,7 @@ it("cancels queued sends on opt out or map edits",async()=>{
   expect(post).not.toHaveBeenCalled();
 });
 
-it("wires a real tool refusal to opt-in sharing only on an unchanged public sample",async()=>{
+it("wires a real tool refusal to opt-in sharing through edits on the same public sample",async()=>{
   const base="https://forge.bitblocks.network/";
   const env:any={navigator:{},document:{cookie:"",visibilityState:"visible"},
     localStorage:{getItem:()=>null},addEventListener:vi.fn()};
@@ -108,24 +108,44 @@ it("wires a real tool refusal to opt-in sharing only on an unchanged public samp
     installErrorSharing(kit as never,f);
     const toggle=actions.get("fg-access-share-issues");
     expect(toggle.hidden()).toBe(true);
-    f.performanceSample={test:"highlands"};
+    f.editorSample={test:"highlands"};
     expect(toggle.hidden()).toBe(false);
     f.issues.record(f,"Keep entrances and stairs clear.");
     expect(fetch).not.toHaveBeenCalled();
+    f.performanceSample={test:"highlands"};
     toggle.act();
+    f.performanceSample=undefined; // successful edits invalidate benchmarks
+    expect(toggle.hidden()).toBe(false);
     expect(toggle.on()).toBe(true);
     f.issues.record(f,"Keep entrances and stairs clear.",{operation:"create"});
     await Promise.resolve();
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.contexts[0]).toBeUndefined();
     expect(fetch).toHaveBeenCalledWith(expect.any(String),expect.objectContaining({body:payload(cell)}));
-    f.performanceSample=undefined;
+    f.editorSample=undefined;
     expect(toggle.hidden()).toBe(true);
     expect(toggle.on()).toBe(false);
-    f.performanceSample={test:"highlands"};
+    f.editorSample={test:"highlands"};
     expect(toggle.on()).toBe(false);
   } finally {
     vi.unstubAllGlobals();
     vi.doUnmock("nswp-sdk/menu");
   }
+});
+
+it("keeps reporting during a long edit without replaying throttled issues",async()=>{
+  const doc={};
+  const post=vi.fn(async()=>new Response(null,{status:204}));
+  const share=new ErrorSharing(()=>doc,post);
+  const clock=vi.spyOn(performance,"now");
+  try {
+    share.toggle();
+    for(let i=0;i<=24;i++){
+      clock.mockReturnValue(i*5000);
+      share.send(cell);
+      await new Promise(resolve=>setTimeout(resolve,0));
+      expect(post).toHaveBeenCalledTimes(i===24?21:Math.min(20,i+1));
+    }
+    expect(share.enabled).toBe(true);
+  } finally {clock.mockRestore();}
 });

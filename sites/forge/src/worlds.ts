@@ -314,7 +314,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       await preserveDraft(owner, root);
       await f.load(recipe, localPrefix(owner), current,stream);
       if (!current()) throw Error("Account changed.");
-      if(sample)f.performanceSample={test:sample};
+      if(sample)f.openSample(sample);
       previewFor(f)?.reset();
       level = undefined;
       reviewAfterLogin = undefined;

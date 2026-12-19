@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge.** Keep optional BitPulse error counts active while editing the same sample, including Undo and Redo. Keep performance comparisons restricted to unchanged samples.
+
 - **Forge editing feedback.** Existing stair overlaps no longer prevent unrelated edits in populated worlds. World Settings shows local issue counts. The optional BitPulse error client is disabled by default.
 
 - **Forge editor.** Added undoable map sizes, coarse previews for wide terrain strokes, path stabilization, editor-only light guides, grounded stationary Docents and a first-visit notice ahead of the toolbars. Studio gains nested groups, dimensions, reversible box solids, layered enamel and particle stamps.
