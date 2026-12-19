@@ -67,6 +67,9 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   const terrainPressure={value:0};
   const limits = new T.Vector4(), edges = {value:1},  bedding = { value: 0.65 };
   const regions={value:null as T.DataTexture|null},regionOn={value:false},regionWidth={value:64};
+  // Shared with GroundBaker, which fills the textures and flips the switches.
+  const bake={on:{value:false},out:{value:false},slope:{value:Math.cos(55*Math.PI/180)},half:{value:32},pages:{value:2},
+    index:{value:null as T.Texture|null},coarse:{value:null as T.Texture|null},fine:{value:null as T.Texture|null}};
   const sets=[0,1,2].map(()=>({kind:new T.Vector4(-1,0,0,0),climate:new T.Vector2(),bedrock:new T.Color(),sediment:new T.Color(),
     carpet:new T.Color(),grass:new T.Color(),rock:new T.Color(),soil:new T.Color(),slopes:new T.Vector4(),misc:new T.Vector2()}));
   const groundGLSL=`
@@ -185,7 +188,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
         }
       }`;
   const prepare = mat.onBeforeCompile.bind(mat);
-  mat.customProgramCacheKey = () => (grid ? "weather-grid-v3" : "weather-natural-v3");
+  mat.customProgramCacheKey = () => (grid ? "weather-grid-v4" : "weather-natural-v4");
   mat.onBeforeCompile = (shader, renderer) => {
     prepare(shader, renderer);
     coating.bind(shader,weatherTile());
@@ -201,6 +204,8 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       forgeBedding: bedding,
       forgeWeather: { value: weatherTile() },
       forgeRegions:regions,forgeRegionOn:regionOn,forgeRegionWidth:regionWidth,
+      forgeBakeOn:bake.on,forgeBakeOut:bake.out,forgeBakeSlope:bake.slope,forgeBakeHalf:bake.half,forgeBakePages:bake.pages,
+      forgeBakeIndex:bake.index,forgeBakeCoarse:bake.coarse,forgeBakeFine:bake.fine,
       forgeSetSlopes:{value:sets.map(v=>v.slopes)},forgeSetKinds:{value:sets.map(v=>v.kind)},
       forgeSetClimate:{value:sets.map(v=>v.climate)},forgeSetMisc:{value:sets.map(v=>v.misc)},
       forgeSetBedrock:{value:sets.map(v=>v.bedrock)},forgeSetSediment:{value:sets.map(v=>v.sediment)},
@@ -240,6 +245,10 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       uniform float forgeBedding, terrainPressure;
       uniform sampler2D forgeWeather;
       uniform sampler2D forgeRegions;
+      uniform bool forgeBakeOn,forgeBakeOut;
+      uniform float forgeBakeSlope,forgeBakeHalf,forgeBakePages;
+      uniform sampler2D forgeBakeIndex;
+      uniform highp sampler2DArray forgeBakeCoarse,forgeBakeFine;
       uniform bool forgeRegionOn;
       uniform float forgeRegionWidth;
       uniform vec4 forgeSetSlopes[3],forgeSetKinds[3];
@@ -249,6 +258,27 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       shader.fragmentShader.replace(
         "#include <alphamap_fragment>",
         `
+      // Baked ground (a test switch, off by default): flat enough ground on a
+      // baked page takes its colour from the bake and skips the layering.
+      // Steep faces, caves and pages not baked yet stay live.
+      vec4 finishLight=vec4(0.);
+      float forgeBump=0.;
+      bool forgeUseBaked=false;
+      vec3 forgeBakedColor=vec3(0.);
+      if(forgeBakeOn&&!forgeBakeOut&&vUp>forgeBakeSlope){
+        vec2 pageCell=(vLand.xz+forgeBakeHalf)/32.;
+        ivec2 page=ivec2(floor(pageCell));
+        if(page.x>=0&&page.y>=0&&float(page.x)<forgeBakePages&&float(page.y)<forgeBakePages){
+          vec4 slot=floor(texelFetch(forgeBakeIndex,page,0)*255.+.5);
+          vec2 pageUV=vec2(fract(pageCell.x),1.-fract(pageCell.y));
+          vec4 baked=vec4(0.);
+          if(slot.b>0.)baked=texture(forgeBakeFine,vec3(pageUV,slot.b-1.));
+          else if(slot.r+slot.g>0.)baked=texture(forgeBakeCoarse,vec3(pageUV,slot.r*256.+slot.g-1.));
+          if(baked.a>.5){forgeUseBaked=true;forgeBakedColor=baked.rgb;}
+        }
+      }
+      if(forgeUseBaked)diffuseColor.rgb=forgeBakedColor;
+      else{
       vec3 p=vLand.xyz;
       vec4 turf=texture2D(forgeWeather,p.xz*0.217);
       // Cross the two vertical projections so no cliff faces down a streak.
@@ -401,18 +431,25 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
           stripe=route.b*coverage;
         }
       }
-      ${layerGLSL}
+      ${layerGLSL.replace("vec4 finishLight=vec4(0.);","finishLight=vec4(0.);")}
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.96,.9,.72)*forgeShade,stripe);
+      forgeBump=forgeHeight;
+      }
+      vec3 forgeAlbedo=diffuseColor.rgb;
       #include <alphamap_fragment>`,
       ).replace("#include <normal_fragment_maps>",`
       #include <normal_fragment_maps>
       if(forgeKinds.x>=0.||coatOn){
+        float forgeHeight=forgeBump;
         ${normalGLSL}
-      }`);
+      }`).replace("#include <dithering_fragment>",`
+      #include <dithering_fragment>
+      // The bake reads the ground's own colour, before light and fog.
+      if(forgeBakeOut)gl_FragColor=vec4(forgeAlbedo,1.);`);
 
   };
   return Object.assign(mat, {
-    coating,terrainPressure,
+    coating,terrainPressure,bake,
     roads(texture:T.DataTexture|null){
       if(texture)texture.magFilter=texture.minFilter=T.LinearFilter;
       roads.value=texture;roadOn.value=!!texture;

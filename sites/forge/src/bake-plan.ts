@@ -137,7 +137,8 @@ export class BakeQueue {
   private version = new Map<string, number>();
   /** The finest level baked for each page at its current version. */
   private baked = new Map<string, BakeLevel>();
-  constructor(readonly half: number) {}
+  /** `levels` is the subset this baker makes; a wanted level between two made ones rounds to the coarser. */
+  constructor(readonly half: number, readonly levels: readonly BakeLevel[] = [4, 3, 2, 1]) {}
   stale(pages: Set<string> | "all") {
     const keys = pages === "all" ? [...residentPlan(this.half, 0, 0).keys()] : pages;
     for (const k of keys) {
@@ -156,10 +157,15 @@ export class BakeQueue {
     };
     let best: { key: string; level: BakeLevel; version: number } | undefined,
       score = Infinity;
-    for (const [key, wanted] of plan) {
+    const made = [...this.levels].sort((a, b) => b - a);
+    for (const [key, wantedAny] of plan) {
+      // The finest level made that is no finer than wanted (so the finest level's few slots go only where it is
+      // wanted); if every level made is finer, the coarsest made.
+      const wanted = [...made].reverse().find((l) => l >= wantedAny) ?? made[0];
       const have = this.baked.get(key);
       if (have !== undefined && have <= wanted) continue;
-      const level = (have === undefined ? coarsest : have - 1) as BakeLevel;
+      const level = have === undefined ? made[0] : made.find((l) => l < have)!;
+      if (level === undefined) continue;
       // Coarse work before fine, then nearest first.
       const s = (coarsest - level) * 1e6 + centre(key);
       if (s < score) {

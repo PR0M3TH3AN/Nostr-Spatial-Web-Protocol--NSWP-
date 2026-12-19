@@ -57,6 +57,8 @@ import {surfaces3D,highland} from "./geology.js";
 import { sculpt,type Coating,type ToolBrush } from "./catalog.js";
 import type { Coop } from "./coop.js";
 import type { Focus as Palette } from "./workspace.js";
+import { GroundBaker } from "./ground-bake.js";
+import { stalePages } from "./bake-plan.js";
 import { difference } from "./collaboration.js";
 import { Skybox } from "./skybox.js";
 import { PlacedModels } from "./studio-instances.js";
@@ -180,6 +182,7 @@ export class Forge {
   updateEffects(dt:number){
     this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview,this.trackSignal);
     this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal,this.trackSignal,this.camera);
+    this.bakeStep();
     const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
     const ray = this.inXR && this.playing && this.rightHand >= 0
       ? this.renderer!.xr.getController(this.rightHand) : undefined;
@@ -390,6 +393,43 @@ export class Forge {
   }
 
   private readonly material = groundMaterial();
+  private baker?: GroundBaker;
+  private bakedRecipe?: Recipe;
+  /** Baked ground: a local test switch, off by default and never saved. Steep ground and caves stay live. */
+  get bakedGround() { return !!this.baker?.enabled; }
+  set bakedGround(on: boolean) {
+    if (!on) {
+      this.baker?.dispose();
+      this.baker = this.bakedRecipe = undefined;
+      return;
+    }
+    const half = this.recipe().boundsMm[3];
+    if (this.baker?.half !== half) {
+      this.baker?.dispose();
+      this.baker = new GroundBaker(half, this.material.bake);
+      this.bakedRecipe = undefined;
+    }
+    this.baker.enabled = true;
+  }
+  /** Pages baked so far and pages on the map, for the switch's label. */
+  get bakeProgress() { return this.baker ? { baked: this.baker.baked, pages: this.baker.n ** 2 } : undefined; }
+  // One page a frame, only while the terrain on screen matches the recipe.
+  private bakeStep() {
+    const b = this.baker;
+    if (!b || !this.renderer || !this.camera || !this.ready || !this.group.visible) return;
+    const r = this.recipe();
+    if (r.boundsMm[3] !== b.half) {
+      this.bakedGround = false;
+      this.bakedGround = true;
+      return;
+    }
+    if (r !== this.bakedRecipe) {
+      b.stale(stalePages(this.bakedRecipe, r));
+      this.bakedRecipe = r;
+    }
+    const eye = this.group.worldToLocal(this.camera.getWorldPosition(new THREE.Vector3()));
+    b.step(this.renderer, this.group, eye.x, eye.z);
+  }
   private readonly meshes = new Map<string, THREE.Mesh>();
   private readonly jobs: MeshJobs;
   private woods?:Planting[];
