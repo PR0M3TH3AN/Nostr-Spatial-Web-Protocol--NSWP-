@@ -125,6 +125,15 @@ async function profile(mode) {
         await game.waitFor({ state: "hidden" });
         await page.keyboard.press("Backquote");
         await game.getByText("Health").waitFor();
+        // Intense resumes pointer lock on menu close. Exercise its keyboard
+        // path, then restore a free pointer before the Casual hit test.
+        await page.waitForFunction(()=>!!document.pointerLockElement);
+        await page.keyboard.press("l");
+        await hud.getByText("Talk to Mira", { exact: true }).first().waitFor();
+        assert.ok(await page.evaluate(()=>window.__nswpTest.controls.run("fps")));
+        await page.evaluate(()=>window.__nswpTest.hud.setOpen(false));
+        await page.waitForFunction(()=>!document.pointerLockElement && !window.__nswpTest.hud.open);
+        await game.getByText("Health").waitFor();
       }
       await game.getByText("Field journal").click();
       await hud.getByText("Talk to Mira", { exact: true }).first().click();

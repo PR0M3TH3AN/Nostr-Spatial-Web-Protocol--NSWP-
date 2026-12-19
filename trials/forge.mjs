@@ -42,7 +42,7 @@ const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const LARGE=process.argv.includes("--stress640");
 const STRESS=LARGE||process.argv.includes("--stress");
 // The browser is sealed. Serve local files at the exact opt-in origin.
-const WORLD = STRESS || process.argv.includes("--test-links") ? "https://forge.bitblocks.network" : "https://forge.test";
+const WORLD = STRESS || process.argv.includes("--test-links") || process.argv.includes("--editor-errors") ? "https://forge.bitblocks.network" : "https://forge.test";
 const DIST = process.env.FORGE_BENCH_DIST || join(NSWP, "sites", "forge", "dist");
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
 const TYPES = {
@@ -1768,6 +1768,57 @@ async function wideTrial() {
 }
 // Real inspector transitions on an editable, populated world. Keep this
 // independent of the performance route and of the player's own saves.
+// Build with FORGE_EDITOR_ERRORS=1. Serve the exact release in a sealed
+// context and inspect a real, refused tool action. Never write to BitPulse.
+async function editorErrorsTrial() {
+  const ctx=await context(true);
+  const reports=[];
+  await ctx.route("https://collect.relay.bitblocks.network/v1/forge-errors",route=>{
+    reports.push(JSON.parse(route.request().postData()));
+    return route.fulfill({status:204,headers:{"access-control-allow-origin":WORLD}});
+  });
+  try {
+    const h=await open(ctx);
+    const {page,ev,frames,until}=h;
+    const run=(id,value)=>ev(([i,v])=>window.__nswpTest.controls.run(i,v),[id,value]);
+    const toggle="fg-access-share-issues";
+    const read=()=>ev(id=>window.__nswpTest.controls.view().sections
+      .find(s=>s.id==="world-settings")?.items.find(i=>i.id===id),toggle);
+    check("no error sharing on a private map",!await read());
+    await run("fg-bellwater");
+    if(!await until(read,60000))throw Error("Missing error sharing for editable Bellwater");
+    if(await page.locator("#forge-welcome[open]").isVisible())await dismissWelcome(h);
+    const dock=page.getByLabel("Forge workspace");
+    const path=()=>dock.locator('[data-tool="Path"]').click({timeout:6000});
+    await path();
+    await frames(3);
+    if(!await run("fg-path-width","99"))throw Error("Path width control unavailable");
+    await frames(3);
+    check("rejected path stays local before opt-in",reports.length===0 && !(await read()).on);
+    await dock.locator('[data-tool="Settings"]').click({timeout:6000});
+    await page.getByLabel("Forge inspector",{exact:true}).locator('[data-id="'+toggle+'"]').click({timeout:6000});
+    check("explicit sharing enabled",(await read())?.on);
+    await path();
+    await frames(3);
+    if(!await run("fg-path-width","99"))throw Error("Path width control unavailable");
+    const report=await until(()=>reports[0],5000);
+    check("only the fixed rejection categories are sent",reports.length===1 &&
+      JSON.stringify(report)===JSON.stringify({v:1,project:"forge",tool:"path",operation:"edit",reason:"invalid_input",disposition:"rejected"}),report);
+    await dock.locator('[data-tool="VR"]').click({timeout:7000});
+    await page.waitForFunction(()=>window.__nswpTest.state.xr==="presenting");
+    await frames(5);
+    check("sharing is visible in headset settings",(await read())?.on===true);
+    if(await read()){
+      if(!await run(toggle))throw Error("Stop sharing unavailable");
+      await frames(3);
+      check("sharing can stop in headset",(await read())?.on===false);
+    }
+    await run("fg-explore");
+    check("explore hides sharing",await until(async()=>!(await read()),5000));
+    check("no extra reports or page errors",reports.length===1 && !h.errors.length,h.errors);
+  } finally {await ctx.close();}
+}
+
 async function usabilityTrial() {
   const ctx=await context();
   try {
@@ -1845,6 +1896,7 @@ async function usabilityTrial() {
 let timing = null;
 try {
   if (process.argv.includes("--test-links")) await testLinksTrial();
+  else if (process.argv.includes("--editor-errors")) await editorErrorsTrial();
   else if (process.argv.includes("--usability")) await usabilityTrial();
   else if (process.argv.includes("--sky")) await skyTrial();
   else if (process.argv.includes("--orbit")) await orbitTrial();

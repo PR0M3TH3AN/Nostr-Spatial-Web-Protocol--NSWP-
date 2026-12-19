@@ -92,7 +92,10 @@ it("wires a real tool refusal to opt-in sharing only on an unchanged public samp
   const env:any={navigator:{},document:{cookie:"",visibilityState:"visible"},
     localStorage:{getItem:()=>null},addEventListener:vi.fn()};
   env.top=env;
-  const fetch=vi.fn(async()=>new Response(null,{status:204}));
+  const fetch=vi.fn(async function(this:unknown){
+    if(this!==undefined && this!==env)throw new TypeError("Illegal invocation");
+    return new Response(null,{status:204});
+  });
   const actions=new Map();
   const kit={controls:{add:(...items:any[])=>items.forEach(item=>actions.set(item.id,item))}};
   const f={blockout:{tool:"path"},panel:"build",pen:{enabled:false},issues:new EditorErrors()} as unknown as Forge;
@@ -114,6 +117,7 @@ it("wires a real tool refusal to opt-in sharing only on an unchanged public samp
     f.issues.record(f,"Keep entrances and stairs clear.",{operation:"create"});
     await Promise.resolve();
     expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.contexts[0]).toBeUndefined();
     expect(fetch).toHaveBeenCalledWith(expect.any(String),expect.objectContaining({body:payload(cell)}));
     f.performanceSample=undefined;
     expect(toggle.hidden()).toBe(true);

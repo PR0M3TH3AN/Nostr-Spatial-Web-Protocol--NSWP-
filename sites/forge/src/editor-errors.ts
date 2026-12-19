@@ -129,7 +129,9 @@ export class ErrorSharing {
     const timer=setTimeout(()=>controller.abort(),5000);
     void Promise.resolve().then(()=>{
       if(!this.enabled||controller.signal.aborted)return;
-      return this.post("https://collect.relay.bitblocks.network/v1/forge-errors",{
+      // Native window.fetch rejects a class instance as its receiver.
+      const post=this.post;
+      return post("https://collect.relay.bitblocks.network/v1/forge-errors",{
         method:"POST",headers:{"Content-Type":"text/plain"},credentials:"omit",redirect:"error",
         cache:"no-store",referrerPolicy:"no-referrer",signal:controller.signal,body,
       });
