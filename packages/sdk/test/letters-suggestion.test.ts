@@ -98,6 +98,38 @@ describe("a conversation's suggested next message", () => {
     expect(L.suggested).toBe(false);
     expect(L.send.id).toBe("chat-write");
     expect(L.send.lines).toEqual(["Send"]);
-    expect(L.write.lines).toEqual(["Write to grove-door, privately"]);
+    expect(L.write.lines![0]).toMatch(/^Write to .+…, privately$/);
+    // With room for the name, the box still identifies the recipient.
+    const roomy = layChat(c.view(), "letters", { measure: (text, f) => measure(text, f) * 0.8, height: 600 });
+    expect(roomy.write.lines).toEqual(["Write to grove-door, privately"]);
+  });
+
+  it("uses seconds for recent replies just like the flat conversation", () => {
+    const c = createControls({ title: "A world" });
+    const at = Math.floor(Date.now() / 1000) - 330;
+    c.letters.attach({ ...conversation(() => "").opts, lines: () => [{ key: "one", mine: false, who: "Agent", text: "Done", at, state: "out" }] });
+    expect(layChat(c.view(), "letters", { measure, height: 520 }).lines[0]?.small).toBe("5 min ago");
+  });
+
+  it("keeps long private thread names clear of Close and Send on a headset", () => {
+    const c = createControls({ title: "A world" });
+    c.chat.attach(() => null);
+    c.letters.attach({ ...conversation(() => "").opts, with: "A session on the laptop " + "🎧".repeat(60) });
+    const v = c.view();
+    for (const feed of [false, true]) {
+      const L = layChat({ ...v, feed: { ...v.feed, ready: feed } }, "letters", { measure, height: 520 });
+      expect(L.tabs).toHaveLength(feed ? 3 : 2);
+      const letters = L.tabs.find(t => t.id === "chat-tab:letters")!;
+      expect(letters.lines![0]).toMatch(/…$/);
+      for (const t of L.tabs) {
+        expect(t.x + t.w).toBeLessThan(L.close.x);
+        expect(chatAt(L, t.x + t.w / 2, t.y + t.h / 2)).toBe(t.id);
+      }
+      expect(chatAt(L, L.close.x + 1, L.close.y + 15)).toBe("chat-close");
+      expect(chatAt(L, L.close.x + 15, L.close.y + 15)).toBe("chat-close");
+      expect(L.write.lines![0]).toMatch(/^Write to .+…, privately$/);
+      expect(measure(L.write.lines![0]!, "500 16px sans-serif")).toBeLessThanOrEqual(L.write.w - 22);
+      expect(L.write.x + L.write.w).toBeLessThan(L.send.x);
+    }
   });
 });
