@@ -7,6 +7,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge terrain tools.** Raise and lower share one tool with a direction switch. Dig always cuts a sphere out of the ground, for tunnels and caves. Buttons that stepped a value, such as brush size, wall height, lamp power, wind, water level and sign turn, are sliders now, and every slider in the Forge's sheet and wrist has a step arrow at each end.
 
 - **Forge sculpting.** A new terrain stroke no longer waits for the previous one to finish building: it starts at once and is committed straight after it. Wide sphere brushes on 320 m and 640 m maps now preview on the detailed tiles while dragging.
+- **Forge materials.** Every brush, road, paint layer and water tool opens the shared material editor on its own material and returns to the tool. Road pattern and Ground layers views in the editor. Up to three painted ground layer sets, each with its own slopes, stone, snow and colours. Recipes now state a world format when they need one (format 1: ground layer sets). Materials of their own per object and the paint-and-bake pipeline are planned in `docs/plans/forge-material-regions.md`.
 
 - **Forge.** Keep optional BitPulse error counts active while editing the same sample, including Undo and Redo. Keep performance comparisons restricted to unchanged samples.
 

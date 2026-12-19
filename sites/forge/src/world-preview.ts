@@ -68,6 +68,7 @@ export function worldPreview(r: Recipe) {
     layer.lineCap = layer.lineJoin = "round";
     for (const m of s?.marks ?? []) {
       const k = m.kind;
+      if (k === "region") continue;
       const group = k==="road" || k==="unroad" ? "road" :
         k==="forest" || k==="clear" ? "forest" :
         k==="pond" || k==="river" || k==="drain" ? "water" : "ground";

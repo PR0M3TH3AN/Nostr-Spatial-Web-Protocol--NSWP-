@@ -250,6 +250,11 @@ export class Visibility {
 // empty space above a slope without having to change detail distances.
 export class TerrainMesh extends T.Mesh {
   private readonly box = new T.Box3();
+  constructor(geometry?: T.BufferGeometry, material?: T.Material | T.Material[]) {
+    super(geometry, material);
+    // Baked ground draws terrain alone (ground-bake.ts BAKE_LAYER).
+    this.layers.enable(7);
+  }
   override intersectsFrustum(view: T.Frustum | T.FrustumArray) {
     const box = this.geometry.boundingBox;
     return box ? view.intersectsBox(worldBounds(this.box,box,this.matrixWorld)) : super.intersectsFrustum(view);

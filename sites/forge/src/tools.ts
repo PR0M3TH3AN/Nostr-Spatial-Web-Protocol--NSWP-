@@ -17,7 +17,7 @@ import { entrance } from "./entities.js";
 import type { Forge } from "./forge.js";
 import { library } from "./kits.js";
 import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
-import { patterns, waters, type WaterStyle, choices, construction, original } from "./catalog.js";
+import { patterns, waters, type WaterStyle, choices, construction, original, maxRegions } from "./catalog.js";
 import type { Tool } from "./blockout.js";
 import { distance, fitTrail, knots, reshape } from "./voxel/sketch.js";
 import { rotate, translate } from "./voxel/frame.js";
@@ -357,6 +357,13 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       b.finish = b.finish === "gray" ? "orange" : "gray";
     },
   });
+  const brushTool = () => b.tool === "wall" || b.tool === "room" || b.tool === "floor" || b.tool === "path";
+  environment.link({
+    id: "fg-coat-link-new",
+    hidden: () => !brushTool(),
+    slot: () => b.finish,
+    owner: () => (b.tool ? b.tool[0].toUpperCase() + b.tool.slice(1) : "Brush") + " tool",
+  });
   add({
     id: "fg-surface",
     icon: "look",
@@ -443,6 +450,21 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       if(!value||!/^#[0-9a-f]{6}$/i.test(value))return f.refuse("Enter #RRGGBB.");
       return change(s=>{s.blocks[b.pick!.index].tint=parseInt(value.slice(1),16)});
     }
+  });
+  environment.link({
+    id: "fg-coat-link",
+    hidden: noBlock,
+    slot: () => b.selectedBlock?.finish ?? "gray",
+    owner: () => "selected " + (b.selectedBlock?.sketch?.width ? "path" : b.selectedBlock?.type ?? "brush"),
+    remove: {
+      label: () => "Remove own " + [b.selectedBlock?.tint !== undefined && "color", b.selectedBlock?.cladding && b.selectedBlock.cladding].filter(Boolean).join(" and "),
+      hidden: () => b.selectedBlock?.tint === undefined && !b.selectedBlock?.cladding,
+      act: () => change(s => {
+        const p = s.blocks[b.pick!.index];
+        delete p.tint;
+        delete p.cladding;
+      }),
+    },
   });
   add({
     id: "fg-pin-tint",
@@ -697,7 +719,61 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   section="nature";
   land("road","Roads");land("unroad","Erase road");
   roadTools(f,add,environment.slider,()=>c.add());
+  environment.link({
+    id: "fg-road-mat",
+    hidden: () => b.tool !== "land" || b.layer !== "road",
+    slot: () => b.road.surface,
+    owner: () => "Road tool",
+    remove: {
+      label: () => "Reset " + b.road.surface + " to the kit's material",
+      hidden: () => !b.state.paint?.finishes?.[b.road.surface],
+      act: () => environment.reset(b.road.surface, true),
+    },
+  });
+  environment.link({
+    id: "fg-road-walk-mat",
+    hidden: () => b.tool !== "land" || b.layer !== "road" || !b.road.walk || b.road.surface === "sidewalk",
+    slot: () => "sidewalk",
+    owner: () => "Road tool",
+  });
+  const paintSlot = () => (b.layer === "mineral" ? "accent" : b.layer as "grass" | "soil" | "rock" | "sand");
+  environment.link({
+    id: "fg-paint-mat",
+    hidden: () => b.tool !== "land" || !["grass", "soil", "rock", "sand", "mineral"].includes(b.layer),
+    slot: paintSlot,
+    owner: () => "Paint tool",
+    remove: {
+      label: "Reset to the kit's material",
+      hidden: () => !b.state.paint?.finishes?.[paintSlot()],
+      act: () => environment.reset(paintSlot(), true),
+    },
+  });
+  environment.link({
+    id: "fg-water-mat",
+    hidden: () => b.tool !== "land" || (b.layer !== "pond" && b.layer !== "river"),
+    slot: () => "water",
+    owner: () => "Water tool",
+  });
   land("grass","Paint turf");land("soil","Paint soil");land("rock","Paint stone");land("sand","Paint sand");land("mineral","Paint accent");land("restore","Erase texture");
+  // Paint where a ground layer set holds instead of the world's own rules.
+  land("region","Paint ground layers");
+  const regionBrush=()=>b.tool!=="land"||b.layer!=="region";
+  const setName=(i:number)=>i?b.state.paint?.regions?.[i-1]?.name??"Set "+i:"World rules";
+  for(const i of [0,1,2,3])add({id:"fg-region-set-"+i,hidden:()=>regionBrush()||(i>0&&!b.state.paint?.regions?.[i-1]),
+    label:()=>i?setName(i):"Restore world rules",on:()=>b.regionSet===i,act(){b.regionSet=i;c.add();}});
+  add({id:"fg-region-new",hidden:()=>regionBrush()||(b.state.paint?.regions?.length??0)>=maxRegions,
+    label:"New ground layer set",act:()=>change(s=>{
+      s.surface="natural";
+      s.paint??=structuredClone(original);
+      const list=s.paint.regions??=[];
+      list.push({name:"Set "+(list.length+1)});
+      b.regionSet=list.length;
+    })});
+  environment.slider("fg-region-soft","Edge fade",regionBrush,()=>b.regionSoftness,async n=>{b.regionSoftness=n;c.add();},100,0);
+  add({id:"fg-region-edit",hidden:()=>regionBrush()||!b.regionSet,label:()=>"Edit "+setName(b.regionSet)+" in Ground layers ›",
+    act:()=>environment.openGround(b.regionSet,"Paint tool")});
+  add({id:"fg-region-help",kind:"line",hidden:regionBrush,act(){},
+    label:()=>b.state.paint?.regions?.length?"Paint a set where its own slopes, stone and snow should hold. Edges break up with the ground's noise.":"Make a set first, then paint it onto the land."});
   add({id:"fg-accent",label:()=>"Accent · "+geo().accent,act:()=>terrainSetting({accent:cycle(deposits,geo().accent)})});
   environment.slider("fg-softness","Paint softness",()=>false,()=>b.softness??geo().softness,async n=>{
     b.softness=undefined;

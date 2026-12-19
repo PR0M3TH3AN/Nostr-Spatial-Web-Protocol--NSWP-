@@ -22,9 +22,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const wide = matchMedia("(min-width:941px)");
   const sheet=makeInspector(kit,f,host,wide);
   const axes = compass();
-  f.openInspector=()=>{
+  f.openInspector=(palette,forTool=false)=>{
     if (kit.editorCovered?.()||document.pointerLockElement) kit.editMenu?.("forge");
-    else sheet.open();
+    else sheet.open(forTool,palette);
   };
   const worlds = worldPanel(kit, host);
   f.closeWorlds = worlds.dismiss;

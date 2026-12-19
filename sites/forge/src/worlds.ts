@@ -512,6 +512,29 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       kit.closeEditor?.();
     },
   });
+  // Baked ground, for comparing frame times on a headset. Local to this
+  // device and this visit; the world is unchanged.
+  actions.push({
+    id: "fg-access-baked", section: "world-settings",
+    hidden: () => !!confirm || f.blockout.state.surface !== "natural",
+    label: () => {
+      const p = f.bakeProgress;
+      return "Baked ground (test)" + (p ? " · " + p.baked + " of " + p.pages + " areas" : " · Off");
+    },
+    on: () => f.bakedGround,
+    act() {
+      f.bakedGround = !f.bakedGround;
+      c.add();
+    },
+  });
+  actions.push({
+    id: "fg-access-baked-note", section: "world-settings", kind: "line",
+    hidden: () => !!confirm || f.blockout.state.surface !== "natural",
+    label: () => f.bakedGround
+      ? "Flat ground reads the bake. Steep ground, caves and areas you just edited stay live until they bake again."
+      : "Compare frame times with BitPulse: one run live, one run baked. Not saved with the world.",
+    act() {},
+  });
   const motion = () => f.blockout.state.motion ?? defaultMotion;
   const unavailable = () => f.playing || !!confirm;
   actions.push({
