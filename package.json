@@ -19,6 +19,7 @@
     "previews": "node scripts/capture-previews.mjs",
     "deploy:sites": "node scripts/deploy-sites.mjs",
     "kits": "node scripts/kit-status.mjs",
+    "release:coverage": "node scripts/release-coverage.mjs",
     "release:all": "node scripts/release-all.mjs",
     "release:prepare": "node scripts/release-prepare.mjs",
     "build:engine": "node scripts/build-engine.mjs",
