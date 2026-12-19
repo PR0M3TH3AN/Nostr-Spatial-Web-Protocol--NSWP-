@@ -100,13 +100,14 @@ export function allowed(env:Window) {
   }catch{return false;}
 }
 
-// Consent is scoped to one verified, unchanged sample instance. No queue,
+// Consent is scoped to one editing session started from a verified sample. No queue,
 // persistence, retries, replay of prior issues or work in the render loop.
 export class ErrorSharing {
   private sample?:object;
   private pending?:AbortController;
   private last=-Infinity;
-  private remaining=20;
+  private windowStart=-Infinity;
+  private sent=0;
   constructor(private current:()=>object|undefined, private post=fetch){}
   get enabled(){return !!this.sample && this.current()===this.sample;}
   toggle(){
@@ -118,13 +119,15 @@ export class ErrorSharing {
     this.pending?.abort();
   }
   send=(cell:Cell)=>{
-    if(!this.enabled||this.pending||!this.remaining)return;
+    if(!this.enabled||this.pending)return;
     const now=performance.now();
-    if(now-this.last<5000)return;
+    // Bound traffic without silently exhausting reporting for the rest of a long edit.
+    if(now-this.windowStart>=120000){this.windowStart=now;this.sent=0;}
+    if(now-this.last<5000||this.sent>=20)return;
     const body=payload(cell);
     if(!body)return;
     this.last=now;
-    this.remaining--;
+    this.sent++;
     const controller=this.pending=new AbortController();
     const timer=setTimeout(()=>controller.abort(),5000);
     void Promise.resolve().then(()=>{

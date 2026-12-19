@@ -277,7 +277,7 @@ void startWorld({
           if (forge.terrainUnavailable) stage = "terrain worker";
           throw Error("Initial terrain unavailable");
         }
-        if((source || visiting) && !o.refused && o.from==="recipe") forge.performanceSample={test:source?.slug ?? (stress640?"bellwater640":stress?"bellwater":pump?"pump-dusk":"highlands")};
+        if((source || visiting) && !o.refused && o.from==="recipe") forge.openSample(source?.slug ?? (stress640?"bellwater640":stress?"bellwater":pump?"pump-dusk":"highlands"));
         stage = visiting ? "world controls" : "editor tools";
         if (highlands || pump) {
           if(stress){

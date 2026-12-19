@@ -771,6 +771,12 @@ export class Forge {
   // Set only by verified arrivals or built-in sample loaders. Each edit
   // or document replacement invalidates this capability, even after Undo.
   performanceSample?: {test:string};
+  // Error counts belong to the open document, independent of benchmark eligibility.
+  editorSample?: {test:string};
+  openSample(test:string) {
+    this.performanceSample={test};
+    this.editorSample={test};
+  }
   frameProbe?:import("./stress-frame.js").FrameProbe;
   performancePlace=():import("./stress-frame.js").Place|undefined=>{
     const mode=this.published?"player":this.exploring?"explore":"editor";
@@ -1692,7 +1698,10 @@ export class Forge {
       }
     }
     this.performanceSample=undefined;
-    this.issues.stopSharing?.();
+    if(kind==="load" && !resizing){
+      this.editorSample=undefined;
+      this.issues.stopSharing?.();
+    }
     this.displayed = { recipe: r, history, root, revision: this.displayed.revision + 1, saved };
     if(interfaceOnly){
       if(previous.studio?.models!==r.studio?.models){

@@ -20,9 +20,9 @@ Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [F
 
 World Settings shows a tab-local count of refused edits and failures, plus the last category. The counter covers Forge warnings, rejected edits and terrain refinement failures. It never stores raw errors. Some older tools still classify their messages by wording. Prefer explicit reason codes at new failure sites.
 
-The optional client is excluded from normal builds. Only build with `FORGE_EDITOR_ERRORS=1` after the matching BitPulse route and owner readback are approved. A creator can opt in on an unchanged public sample. A successful edit, a document replacement or entering Explore ends sharing. Private and streamed scenes, Studio drafts, co-op, embedded pages, unseen visits, privacy signals and usage opt-outs cannot send. No prior counts are uploaded.
+The optional client is excluded from normal builds. Only build with `FORGE_EDITOR_ERRORS=1` after the matching BitPulse route and owner readback are approved. Creators can opt in before or after editing a built-in public sample. Editing, resizing, autosave, Undo and Redo preserve the choice. Replacing the document, entering Explore or closing the page ends sharing. Benchmark reporting still requires an unchanged sample. Private and streamed scenes, Studio drafts, co-op, embedded pages, unseen visits, privacy signals and usage opt-outs cannot send. No prior counts are uploaded.
 
-Each request to `/v1/forge-errors` includes only the version, project, tool category, operation, reason and outcome. One request at a time, at least five seconds apart, at most twenty per tab session. No retries. The network provider can see the IP. Treat these as indicators of common problems, not a complete census of errors.
+Each request to `/v1/forge-errors` includes only the version, project, tool category, operation, reason and outcome. One request at a time, at least five seconds apart, at most twenty per two-minute window. No retries. The network provider can see the IP. Treat these as indicators of common problems, not a complete census of errors.
 
 ## Large worlds on Quest 3S
 

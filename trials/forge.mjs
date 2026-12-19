@@ -1800,6 +1800,17 @@ async function editorErrorsTrial() {
     check("explicit sharing enabled",(await read())?.on);
     await path();
     await frames(3);
+    const root=async()=>(await h.forge()).root;
+    const original=await root();
+    await drag(page,[385,426],[480,434],12);
+    const edited=await until(async()=>{const r=await root();return r!==original && r;});
+    check("a successful path keeps consent",!!edited && (await read())?.on);
+    for(const [tool,expected] of [["Undo",original],["Redo",edited]]){
+      await dock.locator('[data-tool="'+tool+'"]').click({timeout:6000});
+      check(tool+" keeps consent",await until(async()=>await root()===expected) && (await read())?.on);
+    }
+    if((await h.forge()).tool!=="path")await path();
+    await frames(3);
     if(!await run("fg-path-width","99"))throw Error("Path width control unavailable");
     const report=await until(()=>reports[0],5000);
     check("only the fixed rejection categories are sent",reports.length===1 &&
