@@ -17,7 +17,7 @@ import { entrance } from "./entities.js";
 import type { Forge } from "./forge.js";
 import { library } from "./kits.js";
 import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
-import { patterns, waters, type WaterStyle, choices, construction, original } from "./catalog.js";
+import { patterns, waters, type WaterStyle, choices, construction, original, maxRegions } from "./catalog.js";
 import type { Tool } from "./blockout.js";
 import { distance, fitTrail, knots, reshape } from "./voxel/sketch.js";
 import { rotate, translate } from "./voxel/frame.js";
@@ -776,6 +776,25 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     owner: () => "Water tool",
   });
   land("grass","Paint turf");land("soil","Paint soil");land("rock","Paint stone");land("sand","Paint sand");land("mineral","Paint accent");land("restore","Erase texture");
+  // Paint where a ground layer set holds instead of the world's own rules.
+  land("region","Paint ground layers");
+  const regionBrush=()=>b.tool!=="land"||b.layer!=="region";
+  const setName=(i:number)=>i?b.state.paint?.regions?.[i-1]?.name??"Set "+i:"World rules";
+  for(const i of [0,1,2,3])add({id:"fg-region-set-"+i,hidden:()=>regionBrush()||(i>0&&!b.state.paint?.regions?.[i-1]),
+    label:()=>i?setName(i):"Restore world rules",on:()=>b.regionSet===i,act(){b.regionSet=i;c.add();}});
+  add({id:"fg-region-new",hidden:()=>regionBrush()||(b.state.paint?.regions?.length??0)>=maxRegions,
+    label:"New ground layer set",act:()=>change(s=>{
+      s.surface="natural";
+      s.paint??=structuredClone(original);
+      const list=s.paint.regions??=[];
+      list.push({name:"Set "+(list.length+1)});
+      b.regionSet=list.length;
+    })});
+  environment.slider("fg-region-soft","Edge fade",regionBrush,()=>b.regionSoftness,async n=>{b.regionSoftness=n;c.add();},100,0);
+  add({id:"fg-region-edit",hidden:()=>regionBrush()||!b.regionSet,label:()=>"Edit "+setName(b.regionSet)+" in Ground layers ›",
+    act:()=>environment.openGround(b.regionSet,"Paint tool")});
+  add({id:"fg-region-help",kind:"line",hidden:regionBrush,act(){},
+    label:()=>b.state.paint?.regions?.length?"Paint a set where its own slopes, stone and snow should hold. Edges break up with the ground's noise.":"Make a set first, then paint it onto the land."});
   add({id:"fg-accent",label:()=>"Accent · "+geo().accent,act:()=>terrainSetting({accent:cycle(deposits,geo().accent)})});
   add({id:"fg-softness",label:()=>"Paint softness · "+(b.softness??geo().softness)+"%",act:()=>{
     const softness=cycle([0,25,45,65,85,100],b.softness??geo().softness);

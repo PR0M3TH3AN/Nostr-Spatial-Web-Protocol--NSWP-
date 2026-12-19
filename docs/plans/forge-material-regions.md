@@ -1,13 +1,18 @@
 # Forge: ground layer regions and materials of their own
 
-Status: design, not built. Two parts of the owner's ask of 2026-12-19 need a change to the saved
-world and to the terrain shader, so they wait for the owner's answers below. The parts that fit
-today's format are built (`material-links.ts`, `road-pattern.ts`, `ground-layers.ts`, see
-`sites/forge/CHANGELOG.md`).
+Status: Part A is built (world format 1, `region-paint.ts`, `regionPaint` in `catalog.ts`, the region pass in
+`weathering.ts`). Part B is replaced by the paint-and-bake design, which is a Claude Doc shared with the owner
+("Forge texture painting and bake pipeline").
 
-The ask: "Anything that can have a material should be able to add or remove a material and can
-open the material editor for making changes … we should be able to paint different ones on
-different areas so a mountain might have different layers than a Canyon next to it."
+The owner's answers of 2026-12-19, by question below: 1, yes: the world's rules plus three sets, at most two
+blended. 2, my choice: slope angles, fade, edge breakup, rock layers, geology and cover, earth and rock colours;
+no texture stacks per set. 3, the canyon's rock, and a new material should be paintable one stroke at a time.
+4, arbitrary: "artists want to paint". 5, breaking old worlds is fine; version the editor and the worlds so
+compatibility holds from here on (`FORMAT` and `formatNeeded` in `voxel/recipe.ts`, `storage.md` "World format").
+
+The ask: "Anything that can have a material should be able to add or remove a material and can open the material
+editor for making changes … we should be able to paint different ones on different areas so a mountain might have
+different layers than a Canyon next to it."
 
 ## What a world holds today
 

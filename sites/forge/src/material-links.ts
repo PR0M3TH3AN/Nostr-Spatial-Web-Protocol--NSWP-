@@ -7,7 +7,7 @@ import type { Studio } from "./voxel/studio.js";
 // sidewalks, ground paint and water. A slot is shared by everything that
 // uses it, so each link says who else changes with it.
 export type MaterialBack = { label: string; go: () => void };
-export type MaterialEditor = { focus(slot: Slot, back?: MaterialBack): void };
+export type MaterialEditor = { focus(slot: Slot, back?: MaterialBack, view?: "ground", set?: number): void };
 
 const plural = (n: number, one: string, many = one + "s") => n + " " + (n === 1 ? one : many);
 

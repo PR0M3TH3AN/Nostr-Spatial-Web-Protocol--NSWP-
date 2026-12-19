@@ -4,7 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **Forge materials.** Every brush, road, paint layer and water tool opens the shared material editor on its own material and returns to the tool. Road pattern and Ground layers views in the editor. Painted ground layer regions and per-object materials are written up for a decision in `docs/plans/forge-material-regions.md`.
+- **Forge materials.** Every brush, road, paint layer and water tool opens the shared material editor on its own material and returns to the tool. Road pattern and Ground layers views in the editor. Up to three painted ground layer sets, each with its own slopes, stone, snow and colours. Recipes now state a world format when they need one (format 1: ground layer sets). Materials of their own per object and the paint-and-bake pipeline are planned in `docs/plans/forge-material-regions.md`.
 
 - **Forge.** Keep optional BitPulse error counts active while editing the same sample, including Undo and Redo. Keep performance comparisons restricted to unchanged samples.
 

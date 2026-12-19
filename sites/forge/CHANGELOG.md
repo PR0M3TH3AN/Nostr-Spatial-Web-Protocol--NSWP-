@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Ground layer sets.** In **Materials → Ground layers**, choose **+ New set** for up to three extra sets of slope angles, stone, snow line and cover, earth and rock colours. Paint a set with **Paint → Paint ground layers**. **Restore world rules** paints the world's own rules back, and **Edge fade** softens the brush. Rock, soil and turf you paint inside a set take that set's colours. Where two sets meet directly, the change happens at the midpoint, with the ground's own noise breaking up the edge.
+- **World format.** A world states the format it needs once it uses ground layer sets, and editors refuse a newer format by name. See [World format](storage.md#world-format).
 - **One material editor.** Walls, rooms, floors, paths, roads, sidewalks, ground paint and water show their material with **Edit in material editor**, and a selected brush can remove its own colour and surface. The editor says what else shares the material and returns to the tool or selection. Road materials open on **Road pattern**: a top-down preview with pattern, repeat size, turn, strength and lane paint. Grass, soil and rock open **Ground layers**, a chart of which material the natural ground takes at each slope and height, with the rock, earth, fade and snow-line controls beside it.
 - **Editor detail.** Panning and zooming now move the detailed area across a map without requiring a brush. Both eyes share one level of detail. The renderer keeps objects visible to either eye.
 - **VR editing.** Walk and turn with the sticks while editing on foot. Change brush size on the wrist. Each hand keeps its guide just outside the palette.

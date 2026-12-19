@@ -13,6 +13,16 @@ import { layout, type Studio } from "./studio.js";
 import { canonical, sha256Hex } from "./canonical.js";
 
 export const SCHEMA = "bp.forge/0";
+/**
+ * World format: the newest feature level this editor reads. A recipe states `format` only when it uses a feature from
+ * after level 0, so every older world keeps its bytes and hash. Raise it with each feature older editors can't read,
+ * and say which in `formatNeeded`. An editor refuses a world whose format is newer than its own, by name.
+ *   1: painted ground layer regions (`paint.regions`, `region` strokes), 2026-12-19.
+ */
+export const FORMAT = 1;
+export function formatNeeded(studio?: Studio) {
+  return studio?.paint?.regions || studio?.marks?.some((m) => m.kind === "region") ? 1 : 0;
+}
 
 // Absence means the original swept sphere / weather pass. Keep old roots intact.
 export interface BrushProfile {
@@ -44,6 +54,8 @@ export interface Stroke {
 
 export interface Recipe {
   schema: typeof SCHEMA;
+  /** The feature level this world needs, when above 0 (see FORMAT). Written by `normalize`. */
+  format?: number;
   seed: number;
   /** Optional signed X/Z address, on the 640 m grid only. */
   district?: [number,number];
@@ -84,9 +96,13 @@ const int = (v: unknown, what: string, lo = Number.MIN_SAFE_INTEGER, hi = Number
 export function normalize(input: unknown): Recipe {
   if (typeof input !== "object" || input === null || Array.isArray(input)) throw new Error("a recipe is an object");
   const r = input as Record<string, unknown>;
-  for (const k of Object.keys(r)) if (!["schema", "seed", "district", "units", "boundsMm", "grid", "terrain", "edits", "studio"].includes(k)) throw new Error(`unknown key "${k}"`);
+  for (const k of Object.keys(r)) if (!["schema", "format", "seed", "district", "units", "boundsMm", "grid", "terrain", "edits", "studio"].includes(k)) throw new Error(`unknown key "${k}"`);
   const schema = r.schema ?? SCHEMA;
   if (schema !== SCHEMA) throw new Error(`schema "${String(schema)}" is not ${SCHEMA}`);
+  if (r.format !== undefined) {
+    const format = int(r.format, "format", 1);
+    if (format > FORMAT) throw new Error(`This world needs a newer Forge: world format ${format}, and this editor reads up to ${FORMAT}.`);
+  }
   if ((r.units ?? "mm") !== "mm") throw new Error("units must be mm");
   const seed = int(r.seed, "seed", 0, 0xffffffff);
   const b = (r.boundsMm ?? DEFAULTS.boundsMm) as unknown[];
@@ -179,7 +195,9 @@ export function normalize(input: unknown): Recipe {
     if(margin && !touchesDistrict(pointsMm,strokeReach(stroke)))throw Error("Stroke misses this district.");
     edits.push(stroke);
   });
-  return { schema: SCHEMA, seed, ...(district?{district}:{}), units: "mm", boundsMm, grid, terrain, edits, ...(r.studio === undefined ? {} : { studio: layout(r.studio, boundsMm[3] === 320000 || boundsMm[3] === 160000 ? boundsMm[3] : 32000) }) };
+  const studio = r.studio === undefined ? undefined : layout(r.studio, boundsMm[3] === 320000 || boundsMm[3] === 160000 ? boundsMm[3] : 32000);
+  const format = formatNeeded(studio);
+  return { schema: SCHEMA, ...(format ? { format } : {}), seed, ...(district?{district}:{}), units: "mm", boundsMm, grid, terrain, edits, ...(studio ? { studio } : {}) };
 }
 
 /** The recipe's canonical bytes (UTF-8 of its JCS text), normalized first. */

@@ -257,7 +257,7 @@ export class Landscape {
     this.cover.clear();this.candidates.clear();
     this.roads.update(s.marks);
     for(const m of s.marks??[]){
-      if(m.facing||m.kind==="road"||m.kind==="unroad"||waterTools.some(k=>k===m.kind))continue;
+      if(m.facing||m.kind==="road"||m.kind==="unroad"||m.kind==="region"||waterTools.some(k=>k===m.kind))continue;
       this.visit(m,m.radius,key=>this.page(key).stamp(m,this.candidates,this.columns));
     }
     for(const [key,p] of this.channels){

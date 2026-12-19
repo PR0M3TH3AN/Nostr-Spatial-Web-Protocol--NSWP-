@@ -25,6 +25,7 @@ export const materialStyles = `
  .properties label{font-size:12px;color:#ddd;margin:8px 0 3px}
  .properties input[type=range]{height:20px;min-height:0;margin:0;padding:0;accent-color:#ededed}
  .properties button:is([data-id^=fg-mat-road-type-],[data-id=fg-mat-road-plain]){display:inline-block;width:31.3%;margin:3px 1%;padding:6px 2px;text-align:center;font-size:12px}
+ .properties button:is([data-id^=fg-mat-ground-set-],[data-id=fg-mat-ground-new]){display:inline-block;width:23%;margin:3px 1%;padding:6px 2px;text-align:center;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .properties button[data-id^=fg-mat-road-turn-]{display:inline-block;width:31.3%;margin:3px 1%;padding:6px 2px;text-align:center;font-size:12px}
  .properties button[data-id^=fg-mat-road-line-]{display:inline-block;width:48%;margin:3px 1%;font-size:12px}
  .properties button:is([data-id=fg-mat-road-preview],[data-id=fg-mat-ground-chart]){display:flex;flex-direction:column;align-items:flex-start;gap:4px;background:#171717}
