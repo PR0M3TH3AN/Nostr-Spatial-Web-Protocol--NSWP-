@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge terrain tools.** Raise and lower share one tool with a direction switch. Dig always cuts a sphere out of the ground, for tunnels and caves. Buttons that stepped a value, such as brush size, wall height, lamp power, wind, water level and sign turn, are sliders now, and every slider in the Forge's sheet and wrist has a step arrow at each end.
+
+- **Forge sculpting.** A new terrain stroke no longer waits for the previous one to finish building: it starts at once and is committed straight after it. Wide sphere brushes on 320 m and 640 m maps now preview on the detailed tiles while dragging.
+
 - **Forge.** Keep optional BitPulse error counts active while editing the same sample, including Undo and Redo. Keep performance comparisons restricted to unchanged samples.
 
 - **Forge editing feedback.** Existing stair overlaps no longer prevent unrelated edits in populated worlds. World Settings shows local issue counts. The optional BitPulse error client is disabled by default.

@@ -23,7 +23,6 @@ import { Coop } from "./coop.js";
 import { startWorld } from "../../shared/world.js";
 import { deviceInputRows } from "./input-tools.js";
 import { Forge, WELCOME_AT } from "./forge.js";
-import { sculpt } from "./catalog.js";
 import { toolbar } from "./toolbar.js";
 import { desktopWelcome, mobileWelcome } from "./welcome.js";
 import { authoring } from "./tools.js";
@@ -128,9 +127,9 @@ void startWorld({
           section,
           hidden: () => f.panel !== "terrain",
           icon: "raise",
-          label: "Add ground",
-          on: () => f.mode === "add",
-          act: () => f.setMode(f.mode === "add" ? "off" : sculpt.add.op),
+          label: () => (f.lowering ? "Lower ground" : "Add ground"),
+          on: () => f.shapingGround,
+          act: () => (f.shapingGround ? f.setMode("off") : f.useShape()),
         },
         {
           id: "forge-dig",
@@ -138,8 +137,8 @@ void startWorld({
           hidden: () => f.panel !== "terrain",
           icon: "dig",
           label: "Dig",
-          on: () => f.mode === "dig",
-          act: () => f.setMode(f.mode === "dig" ? "off" : sculpt.dig.op),
+          on: () => f.digging,
+          act: () => (f.digging ? f.setMode("off") : f.useDig()),
         },
         { id: "forge-undo", section, icon: "rewind", label: "Undo", act: () => void f.undo() },
         { id: "forge-redo", section, icon: "forward", label: "Redo", act: () => void f.redo() },
@@ -177,14 +176,6 @@ void startWorld({
           act: () => f.toggleView(true),
         },
         {
-          id: "forge-bigger",
-          section,
-          hidden: () => f.panel !== "terrain",
-          icon: "size",
-          label: () => `Bigger brush (${f.radiusM} m)`,
-          act: () => f.resize(0.25),
-        },
-        {
           id: "forge-signs",
           section,
           hidden: () => f.panel !== "terrain",
@@ -195,14 +186,6 @@ void startWorld({
             f.showSigns = !f.showSigns;
             f.updateSign();
           },
-        },
-        {
-          id: "forge-smaller",
-          section,
-          hidden: () => f.panel !== "terrain",
-          icon: "size",
-          label: "Smaller brush",
-          act: () => f.resize(-0.25),
         },
       ];
     };
