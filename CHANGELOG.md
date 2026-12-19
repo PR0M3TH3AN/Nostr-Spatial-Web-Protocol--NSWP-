@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge sculpting.** A new terrain stroke no longer waits for the previous one to finish building: it starts at once and is committed straight after it. Wide sphere brushes on 320 m and 640 m maps now preview on the detailed tiles while dragging.
+
 - **Forge.** Keep optional BitPulse error counts active while editing the same sample, including Undo and Redo. Keep performance comparisons restricted to unchanged samples.
 
 - **Forge editing feedback.** Existing stair overlaps no longer prevent unrelated edits in populated worlds. World Settings shows local issue counts. The optional BitPulse error client is disabled by default.

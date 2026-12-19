@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Sculpting without waiting.** Start the next terrain stroke while the last one is still building. It joins the queue instead of showing "Finishing the ground". Loading neighbouring regions and sediment moves still wait their turn. Wide sphere brushes on 320 m and 640 m maps preview on the detailed tiles while you drag.
+
 - **Editor detail.** Panning and zooming now move the detailed area across a map without requiring a brush. Both eyes share one level of detail. The renderer keeps objects visible to either eye.
 - **VR editing.** Walk and turn with the sticks while editing on foot. Change brush size on the wrist. Each hand keeps its guide just outside the palette.
 - **World storage.** Spatial releases can load scenery layers and Studio versions independently. Local districts extend a 640 m landscape. An optional public atlas connects individually published districts.
