@@ -176,14 +176,6 @@ void startWorld({
           act: () => f.toggleView(true),
         },
         {
-          id: "forge-bigger",
-          section,
-          hidden: () => f.panel !== "terrain",
-          icon: "size",
-          label: () => `Bigger brush (${f.radiusM} m)`,
-          act: () => f.resize(0.25),
-        },
-        {
           id: "forge-signs",
           section,
           hidden: () => f.panel !== "terrain",
@@ -194,14 +186,6 @@ void startWorld({
             f.showSigns = !f.showSigns;
             f.updateSign();
           },
-        },
-        {
-          id: "forge-smaller",
-          section,
-          hidden: () => f.panel !== "terrain",
-          icon: "size",
-          label: "Smaller brush",
-          act: () => f.resize(-0.25),
         },
       ];
     };

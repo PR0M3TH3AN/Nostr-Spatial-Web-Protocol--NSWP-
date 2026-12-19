@@ -143,7 +143,7 @@ const visitor = async (name, storageState, invite) => {
     await page.waitForTimeout(300);
   const room = () => ev(() => window.__nswpTest?.state?.room ?? null).catch(() => null);
   const state = () => ev(() => window.__nswpTest.state.forge);
-  const act = (id) => ev((x) => window.__nswpTest.controls.run(x), id);
+  const act = (id, value) => ev(([x, v]) => window.__nswpTest.controls.run(x, v), [id, value]);
   const has = (id) =>
     ev(
       (x) =>
@@ -470,7 +470,7 @@ async function editingTrial() {
   );
   await late.act("fg-tab-nature");
   await late.act("fg-wind");
-  await late.act("fg-wind-power");
+  await late.act("fg-wind-power", "15");
   await need(
     "Wind settings converge on all three clients",
     async () =>

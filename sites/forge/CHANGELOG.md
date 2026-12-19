@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Raise or lower, and Dig.** Raise and Lower are one tool: switch direction beside it, as Erode switches pattern. Lower pushes the surface down without cutting under it. Dig cuts a sphere out where the brush is, for tunnels and caves.
+- **Sliders with arrows.** Bigger and smaller brush, wall height, thickness, path width, the brush profile, lamp power, range and placement height, snow line, moisture, paint softness, wind, water level, skybox size and turn, and sign turn and tilt are sliders. Every slider on the property sheet, the material colours and the wrist has a step arrow at each end.
 - **Sculpting without waiting.** Start the next terrain stroke while the last one is still building. It joins the queue instead of showing "Finishing the ground". Loading neighbouring regions and sediment moves still wait their turn. Wide sphere brushes on 320 m and 640 m maps preview on the detailed tiles while you drag.
 
 - **Editor detail.** Panning and zooming now move the detailed area across a map without requiring a brush. Both eyes share one level of detail. The renderer keeps objects visible to either eye.

@@ -24,6 +24,7 @@ import { rotate, translate } from "./voxel/frame.js";
 import { connection, toggleConnection } from "./voxel/architecture.js";
 import { removeBrush, resize } from "./voxel/joints.js";
 import {largeLimits} from "./regional-budget.js";
+import { sliderStep, withStepRows } from "./slider-steps.js";
 import { faces, MAX_BLOCKS, MAX_LIGHTS, type Layer, type Studio } from "./voxel/studio.js";
 
 function cycle<T>(options: readonly T[], v: T) {
@@ -117,10 +118,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     actions.push({ ...row, section: "forge", hidden: () => f.panel !== panel || !!row.hidden?.() });
   };
   const environment=appearance(f,add,change,()=>c.add());
-  const shapeHidden = () => !f.inXR || (b.tool!=="room" && b.tool!=="wall");
-  environment.slider("fg-tune-wall-height","Wall height",shapeHidden,()=>b.height,async n=>{b.height=n; c.add();},12000,2500,metres);
-  environment.slider("fg-tune-width","Thickness",()=>shapeHidden()&&(!f.inXR||b.tool!=="floor"),()=>b.thickness,async n=>{b.thickness=n; c.add();},500,100,metres);
-  environment.slider("fg-tune-path","Path width",()=>!f.inXR||b.tool!=="path",()=>b.pathWidth,async n=>{b.pathWidth=n;c.add();},6000,400,metres);
+  // Sliders on the desk and in a headset alike. They replace the buttons that stepped these values.
+  const shapeHidden = () => b.tool!=="room" && b.tool!=="wall";
+  environment.slider("fg-tune-wall-height","Wall height",shapeHidden,()=>b.height,async n=>{b.height=Math.round(n/50)*50; c.add();},12000,2500,metres);
+  environment.slider("fg-tune-width","Thickness",()=>shapeHidden()&&b.tool!=="floor",()=>b.thickness,async n=>{b.thickness=Math.round(n/10)*10; c.add();},500,100,metres);
+  environment.slider("fg-tune-path","Path width",()=>b.tool!=="path",()=>b.pathWidth,async n=>{b.pathWidth=Math.round(n/50)*50;c.add();},6000,400,metres);
   function sectionFor(id: Tool) {
     return id === "light" ? "lighting" : id === "select" ? f.panel : "build";
   }
@@ -348,22 +350,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     },
   });
   add({
-    id: "fg-height",
-    icon: "raise",
-    label: () => "Wall height · " + metres(b.height),
-    act() {
-      b.height = cycle(choices.height, b.height);
-    },
-  });
-  add({
-    id: "fg-width",
-    icon: "size",
-    label: () => "Thickness · " + metres(b.thickness),
-    act() {
-      b.thickness = cycle(choices.thickness, b.thickness);
-    },
-  });
-  add({
     id: "fg-finish",
     icon: "panel",
     label: () => "Brush material · " + b.finish,
@@ -482,7 +468,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     ["height", "Height", 10, () => Math.min(2000, Math.floor(f.radiusM * 45) * 10)],
     ["core", "Inner radius", 0, 85], ["noise", "Noise", 0, 100], ["scale", "Feature size", 500, 8000]
   ] as const) environment.slider("fg-tune-"+key,name,
-    () => !f.inXR || f.spherical || f.mode==="off" || (key!=="core" && !texture()),
+    () => f.spherical || f.mode==="off" || (key!=="core" && !texture()),
     () => key==="height" ? f.brushHeight : f.profile[key],
     async n=>{f.profile[key]=n; f.note(); c.add();},max,min,key==="height"||key==="scale"?metres:undefined);
   environment.materials();
@@ -511,17 +497,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       f.note();
     } });
   const texture = () => f.mode !== "off" && !f.spherical && f.curve !== "level" && f.mode !== "smooth";
-  add({id:"fg-sculpt-core", icon:"size", hidden:()=>f.mode==="off" || f.spherical,
-    label:()=>"Inner radius · "+f.profile.core+"%", act:()=>f.adjustCore(f.profile.core>=80?-85:10)});
-  add({id:"fg-sculpt-height", icon:"raise", hidden:()=>!texture(),
-    label:()=>"Height · "+f.brushHeight/1000+" m", act(){
-      f.profile.height=cycle([50,100,200,400,600,800,1200,1600].filter(h=>h<=f.radiusM*450),f.brushHeight);
-      f.note();
-    }});
-  add({id:"fg-sculpt-noise", icon:"size", hidden:()=>!texture(),
-    label:()=>"Noise · "+f.profile.noise+"%", act(){f.profile.noise=cycle([0,25,50,75,100],f.profile.noise); f.note();}});
-  add({id:"fg-sculpt-scale", icon:"size", hidden:()=>!texture() || !f.profile.noise && f.mode!=="erode",
-    label:()=>"Feature size · "+f.profile.scale/1000+" m", act(){f.profile.scale=cycle([500,1000,1500,2000,3000,4000,6000,8000],f.profile.scale); f.note();}});
   add({ id: "fg-pattern", icon: "raise", hidden: () => f.mode !== "erode",
     label: () => "Pattern · "+f.patternLabel,
     act() { f.pattern = cycle(patterns, f.pattern); f.note(); } });
@@ -600,9 +575,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const classic=()=>!b.state.paint?.geology||hideGeo();
   add({id:"fg-soil-type",hidden:classic,label:()=>"Earth · "+geo().soil,act:()=>terrainSetting({soil:cycle(soils,geo().soil)})});
   add({id:"fg-cover-type",hidden:classic,label:()=>"Ground · "+geo().cover,act:()=>terrainSetting({cover:cycle(covers,geo().cover)})});
-  add({id:"fg-snow",hidden:classic,label:()=>"Snow line · "+(geo().snow===25000?"Off":metres(geo().snow)),
-    act:()=>terrainSetting({snow:cycle([25000,5000,8000,10000,13000,16000,20000],geo().snow)})});
-  add({id:"fg-damp",hidden:classic,label:()=>"Moisture · "+geo().damp+"%",act:()=>terrainSetting({damp:cycle([0,15,35,60,85,100],geo().damp)})});
+  environment.slider("fg-snow","Snow line",classic,()=>Math.round(geo().snow/500),async n=>{await terrainSetting({snow:n*500});},50,10,
+    n=>n>=50?"Off":metres(n*500));
+  environment.slider("fg-damp","Moisture",classic,()=>geo().damp,async n=>{await terrainSetting({damp:n});});
   add({id:"fg-natural",label:"Natural ground",icon:"look",
     on:()=>b.state.surface==="natural",
     act:()=>change(s=>{s.surface=s.surface==="natural"?"gray":"natural";})});
@@ -615,12 +590,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const compass=["N","NE","E","SE","S","SW","W","NW"];
   add({id:"fg-wind",label:()=>weather?"Close wind settings":"Wind · "+(wind().strength?wind().strength+"%":"Calm"),
     act:()=>{weather=!weather;}});
-  add({id:"fg-wind-power",hidden:()=>!weather,label:()=>"Strength · "+wind().strength+"%",
-    act:()=>weatherEdit({strength:cycle([0,15,30,50,75,100],wind().strength)})});
-  add({id:"fg-wind-heading",hidden:()=>!weather,label:()=>"Blow toward "+compass[Math.round(wind().heading/45)%8]+" · "+wind().heading+"°",
-    act:()=>weatherEdit({heading:(wind().heading+45)%360})});
-  add({id:"fg-wind-gust",hidden:()=>!weather,label:()=>"Gusts · "+wind().gust+"%",
-    act:()=>weatherEdit({gust:cycle([0,25,50,75,100],wind().gust)})});
+  environment.slider("fg-wind-power","Strength",()=>!weather,()=>wind().strength,async n=>{await weatherEdit({strength:n});});
+  sliderStep.set("fg-wind-heading",1);
+  environment.slider("fg-wind-heading","Blow toward",()=>!weather,()=>Math.round(wind().heading/45)%8,async n=>{await weatherEdit({heading:n*45});},7,0,
+    n=>compass[n]+" · "+n*45+"°");
+  environment.slider("fg-wind-gust","Gusts",()=>!weather,()=>wind().gust,async n=>{await weatherEdit({gust:n});});
   for(const key of Object.keys(voices) as (keyof typeof voices)[])add({
     id:"fg-wind-"+key,hidden:()=>!weather,
     label:()=>({air:"Wind",rustle:"Rustle",creak:"Creaks"})[key]+" · "+(b.state.sounds??woodlandSounds)[key],
@@ -641,8 +615,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     }});
   add({id:"fg-sea",label:()=>b.state.sea===undefined?"Add water level · 4.10 m":"Remove level · "+metres(b.state.sea),
     on:()=>b.state.sea!==undefined,act:()=>change(s=>{if(s.sea===undefined)s.sea=4100;else delete s.sea;})});
-  for(const sign of [1,-1])add({id:sign>0?"fg-water-up":"fg-water-down",hidden:()=>b.state.sea===undefined,
-    label:sign>0?"Raise water 25 cm":"Lower water 25 cm",act:()=>flood(250*sign)});
+  // Quarter-metre steps, as the raise and lower buttons it replaces had.
+  sliderStep.set("fg-water-level",1);
+  environment.slider("fg-water-level","Water level",()=>b.state.sea===undefined,()=>Math.round((b.state.sea??4100)/250),
+    async n=>{await flood(n*250-(b.state.sea??4000));},96,-32,n=>metres(n*250));
   add({id:"fg-water-style",label:()=>"Water · "+water(),act:()=>change(s=>{
     s.paint={...s.paint??original,water:cycle(Object.keys(waters) as WaterStyle[],water())};
   })});
@@ -723,11 +699,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   roadTools(f,add,environment.slider,()=>c.add());
   land("grass","Paint turf");land("soil","Paint soil");land("rock","Paint stone");land("sand","Paint sand");land("mineral","Paint accent");land("restore","Erase texture");
   add({id:"fg-accent",label:()=>"Accent · "+geo().accent,act:()=>terrainSetting({accent:cycle(deposits,geo().accent)})});
-  add({id:"fg-softness",label:()=>"Paint softness · "+(b.softness??geo().softness)+"%",act:()=>{
-    const softness=cycle([0,25,45,65,85,100],b.softness??geo().softness);
+  environment.slider("fg-softness","Paint softness",()=>false,()=>b.softness??geo().softness,async n=>{
     b.softness=undefined;
-    return terrainSetting({softness});
-  }});
+    await terrainSetting({softness:n});
+  });
   section = "lighting";
   add({id:"fg-local-light",label:"Lamp & reflection probe",act:()=>goEffects("Place")});
   environment.sky();
@@ -735,12 +710,13 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   tool("select", "Select", "look");
   const absent = () => !b.state.backdrop;
   add({ id: "fg-sky-help", kind: "line", hidden: () => !absent(), label: "3D skybox · Pick a save in My Worlds", act() {} });
-  add({ id: "fg-sky-scale", icon: "size", hidden: absent,
-    label: () => "Skybox · " + b.state.backdrop?.scale + "×",
-    act: () => change(s => { s.backdrop!.scale = cycle([4, 6, 8, 10, 12], s.backdrop!.scale); }) });
-  add({ id: "fg-sky-turn", icon: "repeat", hidden: absent,
-    label: () => "Rotate sky · " + b.state.backdrop?.yaw + "°",
-    act: () => change(s => { s.backdrop!.yaw = (s.backdrop!.yaw + 15) % 360; }) });
+  // The same values as the buttons these replace: even scales from 4× to 12×, turns in 15° steps.
+  sliderStep.set("fg-sky-scale",1);
+  environment.slider("fg-sky-scale","Skybox size",absent,()=>Math.round((b.state.backdrop?.scale??4)/2),
+    async n=>{await change(s=>{s.backdrop!.scale=n*2;});},6,2,n=>n*2+"×");
+  sliderStep.set("fg-sky-turn",1);
+  environment.slider("fg-sky-turn","Rotate sky",absent,()=>Math.round((b.state.backdrop?.yaw??0)/15)%24,
+    async n=>{await change(s=>{s.backdrop!.yaw=n*15;});},23,0,n=>n*15+"°");
   for (const axis of ["x","y","z"] as const) add({
     id: "fg-sky-" + axis, kind: "field", hidden: absent,
     label: () => "Sky origin " + axis.toUpperCase() + " · " + metres(b.state.backdrop?.[axis] ?? 0),
@@ -770,18 +746,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   }
   lamp("color", "Tint", tones, hex);
   for (const [key,label,min,max] of [["power","Power",0,300],["range","Range",500,24000]] as const)
-    environment.slider("fg-light-"+key+"-range",label,()=>!f.inXR,()=>(b.selectedLight??b.light)[key],
+    environment.slider("fg-light-"+key+"-range",label,()=>false,()=>(b.selectedLight??b.light)[key],
       async n=>{if (b.selectedLight) await change(s=>{s.lights[b.pick!.index][key]=n;}); else {b.light[key]=n;c.add();}},
       max,min,key==="range"?metres:n=>n+" cd");
-  lamp("power", "Power", [0, 15, 30, 55, 85, 120, 200, 300], (n) => n + " cd");
-  lamp("range", "Range", [2000, 4000, 6000, 8000, 12000, 18000, 24000], metres);
-  add({
-    id: "fg-light-height",
-    label: () => "Placement height · " + metres(b.lightHeight),
-    act() {
-      b.lightHeight = cycle([500, 1000, 1500, 2000, 2500, 3000, 4000], b.lightHeight);
-    },
-  });
+  environment.slider("fg-light-height","Placement height",()=>false,()=>Math.round(b.lightHeight/100),
+    async n=>{b.lightHeight=n*100;c.add();},40,5,n=>metres(n*100));
   add({id:"fg-sky", kind:"field", hidden:()=>!!b.state.atmosphere,
     label:()=>"Sky · "+hex(b.state.sky), act(value){
       if(!value || !/^#[0-9a-f]{6}$/i.test(value)) return f.refuse("Use a colour such as #637184.");
@@ -874,9 +843,13 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   control({id:"fg-sign-width",kind:"field",label:()=>"Width 0.2–8 m · "+metres(sign().width),act:v=>update({width:Math.round(Number(v)*1000)})});
   for(const dir of [-1,1]){
     const suffix=dir>0?"-plus":"-minus";
-    control({id:"fg-sign-yaw"+suffix,hidden:()=>!panels.selected,label:()=>"Turn "+dir*15+"° · "+sign().yaw+"°",act:()=>update({yaw:(sign().yaw+360+dir*15)%360})});
-    control({id:"fg-sign-tilt"+suffix,hidden:()=>!panels.selected,label:()=>"Tilt "+dir*15+"° · "+sign().tilt+"°",act:()=>update({tilt:Math.max(-90,Math.min(90,sign().tilt+dir*15))})});
     control({id:"fg-sign-y"+suffix,hidden:()=>!panels.selected,label:()=>dir>0?"Lift 10 cm":"Lower 10 cm",act:()=>update({y:sign().y+dir*100})});
+  }
+  // Turn and tilt in the 15° steps their old buttons took.
+  for(const [key,label,min,max] of [["yaw","Turn",0,23],["tilt","Tilt",-6,6]] as const){
+    sliderStep.set("fg-sign-"+key,1);
+    environment.slider("fg-sign-"+key,label,()=>hiddenSign()||!panels.selected,()=>Math.round(sign()[key]/15),
+      async n=>{await update({[key]:n*15});},max,min,n=>n*15+"°");
   }
   control({id:"fg-sign-delete",icon:"close",tone:"warn",hidden:()=>!panels.selected,label:"Delete selected sign",act:()=>change(s=>{s.signs=s.signs?.filter(p=>p.id!==panels.selected);})});
 
@@ -911,6 +884,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     if (kit.editingBlocked?.() && c.menuOf === "world") c.signal("show:forge");
   };
   const rows = [...actions, ...basics];
-  c.add(...f.wrist.arrange(f.wrist.navigation(resetScroll), rows, () => c.signal("hide:forge")),
+  // Each slider's two step arrows: drawn by the desk sheet itself, and as companion rows on the wrist.
+  c.add(...withStepRows(f.wrist.arrange(f.wrist.navigation(resetScroll), rows, () => c.signal("hide:forge")), () => f.inXR),
     ...f.wrist.shortcuts(rows, () => c.theme.scale > 1));
 }

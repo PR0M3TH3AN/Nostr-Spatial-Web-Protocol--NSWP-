@@ -1,4 +1,5 @@
 import { previewSky } from "./sky-controls.js";
+import { isStepRow, sliderStep, sliderText, stepped } from "./slider-steps.js";
 import { materialStyles, organizeMaterial } from "./material-panel.js";
 import { palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, type Focus } from "./workspace.js";
 import { influence } from "./voxel/field.js";
@@ -206,7 +207,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       input.onblur=()=>queueMicrotask(update);
       preview();
       label.append(out);
-      box.append(label,input);
+      box.append(label,stepped(input,name));
     }
     slider("core","Inner radius",0,85,5);
     if (f.mode!=="smooth" && f.curve!=="level") {
@@ -272,6 +273,9 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       if(compact&&f.panel==="terrain"&&/^fg-(mat-|slope-|natural|rock-type|soil-type|cover-type|snow|damp)/.test(id))continue;
       if(f.panel==="studio" && !id.startsWith("fg-studio-")) continue;
       if (compact && id.startsWith("fg-sculpt-") && id !== "fg-sculpt-curve") continue;
+      // The brush profile editor under the curve row already has these four.
+      if (compact && f.panel === "terrain" && /^fg-tune-(core|height|noise|scale)$/.test(id)) continue;
+      if (isStepRow(id)) continue;
       if (wide.matches && /^(fg-explore|forge-(view|walk|reference|fit|undo|redo)|fg-continue|fg-blank)$/.test(id)) continue;
       if (compact && /^(fg-(tab-.+|build-(wall|room|floor|path|select)|lighting-(light|select)|release|smooth|erode|trace|align|free|turn|cutaway|strength|pattern)|forge-(add|dig))$/.test(id)) continue;
       if (compact && f.panel === "terrain" && id.startsWith("fg-plant-") && current !== "plant" && current!=="land") continue;
@@ -333,7 +337,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           control.style.accentColor="#eeeeee";control.style.cursor="ew-resize";
           control.oninput=()=>{ c.run(row.id,control.value); label.textContent="Sample · "+control.value+"%" };
           control.onchange=()=>{control.blur();update()};
-          if(/^fg-(hud-rule|hud-talk|fx|studio|wave|day|tune|mat|slope|range|decal|size|water|plant|road)-/.test(row.id)){
+          const preview=sliderText.get(row.id);
+          if(preview||/^fg-(hud-rule|hud-talk|fx|studio|wave|day|tune|mat|slope|range|decal|size|water|plant|road)-/.test(row.id)){
             const suffix=row.slider.text?.()??"";
             const clock=suffix.includes(":");
             const unit=row.id.startsWith("fg-road-")?.1:row.id==='fg-decal-size'?100:row.id.startsWith('fg-range-')?.25:1;
@@ -341,6 +346,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             label.textContent=row.label+" · "+suffix;
             control.setAttribute("aria-label",row.label);
             control.oninput=()=>{
+              if(preview){label.textContent=row.label+" · "+preview(Number(control.value));return;}
               const n=Number((Number(control.value)*unit+delta).toFixed(4));
               label.textContent=row.label+" · "+(clock?String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0"):n+suffix.replace(/^-?\d+(\.\d+)?/,""));
             };
@@ -365,7 +371,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             control.addEventListener("input",()=>{if(live)c.run(row.id,control.value)});
             control.onchange=()=>{control.blur();if(!live)c.run(row.id,control.value);update()};
           }
-          main.append(label,control);
+          main.append(label,stepped(control,row.label,sliderStep.get(row.id)));
           continue;
         }
         if (row.kind === "field") {

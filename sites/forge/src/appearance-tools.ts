@@ -1,3 +1,4 @@
+import { sliderText } from "./slider-steps.js";
 import { packGlobe } from "./celestial.js";
 import { brightness, daySliders, setBrightness } from "./sky-controls.js";
 import { calm } from "./wind-settings.js";
@@ -116,6 +117,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     format = percent,
   ) {
     const read = (v: number | (() => number)) => (typeof v === "number" ? v : v());
+    sliderText.set(id, (value) => format(value + read(min)));
     add({
       id,
       kind: "slider",

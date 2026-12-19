@@ -3197,7 +3197,7 @@ async function worldTrials() {
     await action("fg-skybox");
     const backdrop = await d.until(async () => { const s = await d.forge(); return s.skyTriangles > 0 && s; }, 10000);
     check("skybox: snapshot adds scenery without replacing the level", backdrop && backdrop.skyTriangles <= 32000 && backdrop.strokes === 0 && backdrop.skyScale === 8, backdrop);
-    await action("fg-sky-scale");
+    await action("fg-sky-scale","3");
     check("skybox: scale without remeshing", await d.until(async () => { const s=await d.forge(); return s.skyScale===10 && s.skyTriangles===backdrop.skyTriangles; }), await d.forge());
     await action("forge-undo");
     await d.until(async ()=>(await d.forge()).skyScale===8);
@@ -4066,7 +4066,7 @@ async function worldTrials() {
     await run("fg-wrist-back");
     await run("fg-tab-nature");
     await run("fg-wind");
-    await run("fg-wind-power");
+    await run("fg-wind-power","15");
     check("headset: set wind strength from the wrist", await ev(()=>window.__forge.wind().strength)===15,await forge());
     await run("forge-undo");
     check("headset: undo clears the wind setting",(await forge()).root===clean.root,await forge());
