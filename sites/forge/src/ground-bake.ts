@@ -88,8 +88,11 @@ export class GroundBaker {
     const plan = residentPlan(this.half, x, z);
     const far = this.fineOwner.findIndex((k) => k !== undefined && (plan.get(k) ?? 4) > 1);
     if (far < 0) return -1;
-    const [i, j] = this.fineOwner[far]!.split(",").map(Number);
+    const previous = this.fineOwner[far]!;
+    this.queue.evictFine(previous, 3);
+    const [i, j] = previous.split(",").map(Number);
     (this.index.image.data as Uint8Array)[4 * (i + j * this.n) + 2] = 0;
+    this.index.needsUpdate = true;
     this.fineOwner[far] = undefined;
     return far;
   }
@@ -103,10 +106,7 @@ export class GroundBaker {
     const [i, j] = job.key.split(",").map(Number);
     const fine = job.level === 1;
     const slot = fine ? this.slotFor(job.key, x, z) : i + j * this.n;
-    if (slot < 0) {
-      this.queue.done(job.key, job.level, job.version);
-      return false;
-    }
+    if (slot < 0) return false;
     const size = PAGE_MM / 1000,
       cx = -this.half / 1000 + (i + 0.5) * size,
       cz = -this.half / 1000 + (j + 0.5) * size;

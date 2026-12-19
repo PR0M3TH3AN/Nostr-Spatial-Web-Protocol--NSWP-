@@ -1,3 +1,4 @@
+import type { StrokeRequest } from "./voxel/stroke-job.js";
 import type { Tile } from "./voxel/residency.js";
 import { studio as defaults } from "./voxel/studio.js";
 import {channel} from "./voxel/basins.js";
@@ -74,7 +75,27 @@ export class MeshJobs {
     this.residents.clear();
   }
 
+  async prepare(recipe: Recipe, request: StrokeRequest) {
+    const [answer] = await this.dispatch(recipe, ["stroke"], { prepare: request });
+    if (!answer?.prepared) throw Error("Missing terrain preparation. Reload the editor.");
+    return answer.prepared;
+  }
+
+  // A drag replaces only its tip. Pin the immutable base, so the next
+  // pointer move does not clone the entire stroke history into each worker.
+  preview(base: Recipe, tip: Stroke, keys: string[], tiles?: ReadonlyMap<string, Tile>) {
+    return this.dispatch(base, keys, { preview: true, tip, tiles });
+  }
+
   run(recipe: Recipe, keys: string[], digest = false,transport?:Stroke,repaint?: (key:string)=>PaintInput,preview=false,tiles?:ReadonlyMap<string,Tile>): Promise<MeshAnswer[]> {
+    return this.dispatch(recipe, keys, { digest, transport, repaint, preview, tiles });
+  }
+
+  private dispatch(recipe: Recipe, keys: string[], options: {
+    prepare?: StrokeRequest; tip?: Stroke; digest?: boolean; transport?: Stroke; repaint?: (key: string) => PaintInput;
+    preview?: boolean; tiles?: ReadonlyMap<string, Tile>;
+  }): Promise<MeshAnswer[]> {
+    const { prepare, tip, digest, transport, repaint, preview, tiles } = options;
     if (this.stopped) return Promise.reject(new Error("Ground maker stopped. Reload to restart."));
     if (!keys.length) return Promise.resolve([]);
     const job = ++this.jobs;
@@ -97,12 +118,13 @@ export class MeshJobs {
           const inputs=repaint?Object.fromEntries(p.map(key=>[key,repaint(key)])):undefined;
           const patches=tiles?Object.fromEntries(p.map(key=>[key,tiles.get(key)!])):undefined;
           const worker=this.workers[n]!;
-          const saved=tiles && this.residents.get(worker);
+          const saved=(tiles || tip) && this.residents.get(worker);
           const reuse=saved?.recipe===recipe;
-          const revision=tiles ? (reuse ? saved.revision : job) : undefined;
-          worker.postMessage({job,patches,revision,
+          const revision=tiles || tip ? (reuse ? saved.revision : job) : undefined;
+          worker.postMessage({job,patches,revision,prepare,tip,
             recipe:reuse ? undefined : {...recipe,edits:repaint?[]:recipe.edits,studio},
             keys:p,digest,transport,repaint:inputs,preview} satisfies MeshJob);
+          if(prepare)return;
           if(revision!==undefined)this.residents.set(worker,{recipe,revision});
           else this.residents.delete(worker);
         });
@@ -119,7 +141,7 @@ export class MeshJobs {
     if (!a.error && batch.pending.size) return;
     this.running.delete(a.job);
     clearTimeout(batch.timer);
-    if (a.error) batch.reject(new Error("Chunk " + a.key + " failed. " + a.error));
+    if (a.error) batch.reject(new Error(a.key === "stroke" ? a.error : "Chunk " + a.key + " failed. " + a.error));
     else batch.resolve(batch.answers);
   }
 }

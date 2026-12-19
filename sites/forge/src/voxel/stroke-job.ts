@@ -1,0 +1,39 @@
+import { canonical, sha256Hex } from "./canonical.js";
+import { adjustedStudio, bedChunks, chunksTouched, keyOf } from "./field.js";
+import { changedChannels } from "./basins.js";
+import type { Recipe, Stroke } from "./recipe.js";
+import { normalizeEdits } from "./strokes.js";
+import { checkBudget, MAX_BYTES } from "./sculpt-budget.js";
+import { streamedPlan, type Focus } from "./residency.js";
+
+export type StrokeFrame = { before: string; after: string };
+export type StrokeRequest = {
+  frame: StrokeFrame;
+  // The target contains all additions. A branch from a queued undo can
+  // remove and append strokes in the same swap. Rebuild both footprints.
+  from: number;
+  removed: Stroke[];
+  focus?: Focus;
+  prior?: Set<string>;
+};
+
+export async function prepareStroke(input: Recipe, request: StrokeRequest) {
+  const { frame, from, removed, focus, prior } = request;
+  const edits = normalizeEdits(input.edits, input.boundsMm, input.district);
+  const r = { ...input, edits };
+  const work = checkBudget(r);
+  const text = frame.before + canonical(edits) + frame.after;
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.length > MAX_BYTES - 4096) throw Error("Keep the landscape and skybox below 1 MiB including save details.");
+  const before = { ...r, edits: edits.slice(0, from).concat(removed) };
+  const dirty = new Set<string>();
+  for (const stroke of removed.concat(edits.slice(from))) {
+    for (const c of chunksTouched(r, stroke)) dirty.add(keyOf(c));
+  }
+  const cuts = changedChannels({ ...before, studio: adjustedStudio(before) }, { ...r, studio: adjustedStudio(r) });
+  if (cuts.length) for (const c of bedChunks(r, cuts)) dirty.add(keyOf(c));
+  const keys = [...dirty];
+  const plan = focus ? streamedPlan(r, focus, prior, keys, false) : undefined;
+  return { text, hash: await sha256Hex(bytes), keys, plan, recut: !!cuts.length, work };
+}
+export type PreparedStroke = Awaited<ReturnType<typeof prepareStroke>>;
