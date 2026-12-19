@@ -42,7 +42,7 @@ const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const LARGE=process.argv.includes("--stress640");
 const STRESS=LARGE||process.argv.includes("--stress");
 // The browser is sealed. Serve local files at the exact opt-in origin.
-const WORLD = STRESS || process.argv.includes("--test-links") ? "https://forge.bitblocks.network" : "https://forge.test";
+const WORLD = STRESS || process.argv.includes("--test-links") || process.argv.includes("--editor-errors") ? "https://forge.bitblocks.network" : "https://forge.test";
 const DIST = process.env.FORGE_BENCH_DIST || join(NSWP, "sites", "forge", "dist");
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
 const TYPES = {
@@ -465,6 +465,13 @@ async function studioTrial() {
       await click("Studio");
       const start = await scene();
       check("desktop opens turntable", start.visible && !start.terrain, start);
+      const measure=()=>page.getByLabel("Forge workspace").locator("output strong").textContent({timeout:5000});
+      const size=await measure();
+      check("Studio shows model dimensions",/Studio .*\d+ × \d+ × \d+ mm/.test(size),size);
+      await run("fg-studio-group-scale-down");
+      check("Group scaling updates the ruler",await measure()!==size,await measure());
+      await click("Undo");
+      check("Group undo restores dimensions",await measure()===size,await measure());
       await h.shot("studio");
       await click("Add editable box");
       const corner=await ev(()=>{
@@ -628,14 +635,18 @@ async function dismissWelcome(h, phone = false) {
 async function welcomeTrial() {
   const visible = h => h.page.locator("#forge-welcome[open]").isVisible();
   const desk = await context(false,false,true);
+  await desk.addInitScript(() => localStorage.setItem("nswp:full","1"));
   const first = await open(desk);
   check("welcome: signed in account sees the BitBrowser link", await first.until(() => visible(first),5000)
     && await first.page.locator("#forge-welcome a").getAttribute("href") === "https://browser.bitblocks.network/");
+  check("welcome: desktop notice precedes workspace", !await first.page.getByLabel("Forge workspace").isVisible());
   await first.shot("welcome");
   await first.page.keyboard.press("F2");
   await first.frames(4);
   check("welcome: no editor shortcuts behind the dialog", await visible(first) && !(await first.forge()).exploring);
   await dismissWelcome(first);
+  check("welcome: first click stays windowed", await first.page.evaluate(()=>!document.fullscreenElement));
+  check("welcome: workspace after dismissal", await first.page.getByLabel("Forge workspace").isVisible());
   await first.page.close();
   const again = await open(desk);
   check("welcome: dismissal remembered across tabs", !await visible(again) && !again.errors.length);
@@ -1755,9 +1766,138 @@ async function wideTrial() {
     check("wide editor runs cleanly",!h.errors.length && !again.errors.length,[...h.errors,...again.errors]);
   } finally {await ctx.close();}
 }
+// Real inspector transitions on an editable, populated world. Keep this
+// independent of the performance route and of the player's own saves.
+// Build with FORGE_EDITOR_ERRORS=1. Serve the exact release in a sealed
+// context and inspect a real, refused tool action. Never write to BitPulse.
+async function editorErrorsTrial() {
+  const ctx=await context(true);
+  const reports=[];
+  await ctx.route("https://collect.relay.bitblocks.network/v1/forge-errors",route=>{
+    reports.push(JSON.parse(route.request().postData()));
+    return route.fulfill({status:204,headers:{"access-control-allow-origin":WORLD}});
+  });
+  try {
+    const h=await open(ctx);
+    const {page,ev,frames,until}=h;
+    const run=(id,value)=>ev(([i,v])=>window.__nswpTest.controls.run(i,v),[id,value]);
+    const toggle="fg-access-share-issues";
+    const read=()=>ev(id=>window.__nswpTest.controls.view().sections
+      .find(s=>s.id==="world-settings")?.items.find(i=>i.id===id),toggle);
+    check("no error sharing on a private map",!await read());
+    await run("fg-bellwater");
+    if(!await until(read,60000))throw Error("Missing error sharing for editable Bellwater");
+    if(await page.locator("#forge-welcome[open]").isVisible())await dismissWelcome(h);
+    const dock=page.getByLabel("Forge workspace");
+    const path=()=>dock.locator('[data-tool="Path"]').click({timeout:6000});
+    await path();
+    await frames(3);
+    if(!await run("fg-path-width","99"))throw Error("Path width control unavailable");
+    await frames(3);
+    check("rejected path stays local before opt-in",reports.length===0 && !(await read()).on);
+    await dock.locator('[data-tool="Settings"]').click({timeout:6000});
+    await page.getByLabel("Forge inspector",{exact:true}).locator('[data-id="'+toggle+'"]').click({timeout:6000});
+    check("explicit sharing enabled",(await read())?.on);
+    await path();
+    await frames(3);
+    if(!await run("fg-path-width","99"))throw Error("Path width control unavailable");
+    const report=await until(()=>reports[0],5000);
+    check("only the fixed rejection categories are sent",reports.length===1 &&
+      JSON.stringify(report)===JSON.stringify({v:1,project:"forge",tool:"path",operation:"edit",reason:"invalid_input",disposition:"rejected"}),report);
+    await dock.locator('[data-tool="VR"]').click({timeout:7000});
+    await page.waitForFunction(()=>window.__nswpTest.state.xr==="presenting");
+    await frames(5);
+    check("sharing is visible in headset settings",(await read())?.on===true);
+    if(await read()){
+      if(!await run(toggle))throw Error("Stop sharing unavailable");
+      await frames(3);
+      check("sharing can stop in headset",(await read())?.on===false);
+    }
+    await run("fg-explore");
+    check("explore hides sharing",await until(async()=>!(await read()),5000));
+    check("no extra reports or page errors",reports.length===1 && !h.errors.length,h.errors);
+  } finally {await ctx.close();}
+}
+
+async function usabilityTrial() {
+  const ctx=await context();
+  try {
+    const h=await open(ctx);
+    const {page,ev,frames,forge,until}=h;
+    const dock=page.getByLabel("Forge workspace");
+    const inspector=page.getByLabel("Forge inspector",{exact:true});
+    const click=async name=>{
+      await dock.locator('[data-tool="'+name+'"]').click({timeout:6000});
+      await frames(3);
+    };
+    await ev(()=>window.__nswpTest.controls.run("fg-bellwater"));
+    const loaded=await until(()=>ev(()=>{
+      const r=window.__forge.recipe();
+      return window.__nswpTest.state.forge.ready && r.seed===1831 &&
+        r.studio.plants?.length>1000 && r.studio.blocks.length && r.studio.lights.length;
+    }),60000);
+    if(!loaded)throw Error("Editable Bellwater Pass did not load");
+    if(await page.locator("#forge-welcome[open]").isVisible())await dismissWelcome(h);
+    await frames(3);
+    const before=await forge();
+    const lights=()=>ev(()=>{
+      let scene=window.__nswpTest.console.group;
+      while(scene.parent)scene=scene.parent;
+      const markers=scene.getObjectByName("forge-light-guides");
+      return {shown:markers?.visible,icons:markers?.children.find(o=>o.isPoints)?.geometry.drawRange.count,
+        mesh:markers?.children.some(o=>o.isMesh)};
+    });
+    const rail=await dock.locator(".rail [data-tool]").evaluateAll(items=>items.map(o=>o.dataset.tool));
+    check("populated: full tool rail",rail.length>=24,rail);
+    for(const name of rail){
+      await click(name);
+      const open=await inspector.isVisible();
+      const rows=open ? await inspector.locator("main button:visible, main input:visible").count() : 0;
+      const heading=open ? await inspector.locator("header strong").first().textContent() : null;
+      const f=await forge();
+      check("populated: "+name+" opens without a stray edit",f.root===before.root && !f.stroking &&
+        (name==="Clear" ? !open : !!heading && rows>0),{heading,rows,tool:f.tool,root:f.root});
+      if(name==="Light"){
+        const guides=await lights();
+        check("populated: light icons in the editor",guides.shown && guides.icons===loaded && !guides.mesh,guides);
+        await h.shot("tools-lights");
+      }
+      if(open) {
+        await inspector.getByRole("button",{name:"Close",exact:true}).click({timeout:5000});
+        await frames(2);
+      }
+    }
+    await click("Path");
+    const steady=inspector.locator('[data-id="fg-path-steady"]');
+    check("populated: automatic path stabilization",await steady.getAttribute("aria-pressed",{timeout:5000})==="true");
+    for(const expected of ["false","true"]){
+      await steady.click({timeout:5000});
+      await frames(3);
+      check("populated: Steady hand "+expected,await steady.getAttribute("aria-pressed",{timeout:5000})===expected);
+    }
+    await drag(page,[385,426],[480,434],12);
+    await frames(5);
+    const path=await until(()=>ev(()=>{
+      const b=window.__forge.recipe().studio.blocks.at(-1);
+      return b?.sketch?.width && b.sketch;
+    }),12000);
+    if(!path) await h.shot("path-failure");
+    check("populated: draw on existing terrain",path?.width===1600 && path.points.length>=2,path??(await forge()).refused);
+    if(path){
+      await click("Undo");
+      check("populated: one undo restores the entire map",await until(async()=>(await forge()).root===before.root),await forge());
+    }
+    await click("Explore");
+    check("populated: Explore has no light guides",await until(async()=>(await forge()).exploring && (await lights()).shown===false),await lights());
+    check("populated: clean shader and controls",!h.errors.length,h.errors);
+  }finally{await ctx.close();}
+}
+
 let timing = null;
 try {
   if (process.argv.includes("--test-links")) await testLinksTrial();
+  else if (process.argv.includes("--editor-errors")) await editorErrorsTrial();
+  else if (process.argv.includes("--usability")) await usabilityTrial();
   else if (process.argv.includes("--sky")) await skyTrial();
   else if (process.argv.includes("--orbit")) await orbitTrial();
   else if (process.argv.includes("--wide")) await wideTrial();

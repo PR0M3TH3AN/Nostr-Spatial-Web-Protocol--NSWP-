@@ -146,14 +146,17 @@ const examples: Partial<Record<MapKey, string>> = {
   highlands: "highlands",
   "pump-dusk": "pump-dusk",
 };
-export function eligible(c: Context, test: string, published: boolean) {
+export function publicSampleUrl(href: string, test: string, published: boolean) {
   if (!Object.hasOwn(maps, test)) return false;
   const example = examples[test as MapKey];
   const base = "https://forge.bitblocks.network/";
   const path = published ? base + (example ? "?example=" + example : test) : base;
   if (!published && test === "bellwater") return false;
+  return href === path || (!published && !example && href === base + "?edit=" + test);
+}
+export function eligible(c: Context, test: string, published: boolean) {
   return (
-    (c.href === path || (!published && !example && c.href === base + "?edit=" + test)) &&
+    publicSampleUrl(c.href, test, published) &&
     c.topLevel &&
     c.visible &&
     c.xr &&

@@ -80,7 +80,8 @@ export function mobileWelcome() {
 }
 
 /** Only mounted by the editor. Let sign-in, world pickers and immersive entry finish first. */
-export function forgeWelcome(phone = false) {
+export function forgeWelcome(phone = false, ready?: () => void) {
+  let hashing = false;
   let pending = phone ? "phone" : "", dialog: HTMLDialogElement | undefined;
   const seen = new Set<string>();
   if (!phone) {
@@ -88,11 +89,16 @@ export function forgeWelcome(phone = false) {
     async function refresh() {
       const key = account(signer);
       pending = "";
+      hashing = !!key;
       if (!key) return;
-      const id = "forge:welcome:" + await sha256Hex("forge:welcome:" + key);
-      if (key !== account(signer) || seen.has(id)) return;
+      const id = await sha256Hex("forge:welcome:" + key).then(hash => "forge:welcome:" + hash, () => "");
+      if (key !== account(signer)) return;
+      hashing = false;
+      if (!id) return;
+      if (seen.has(id)) return;
       try { if (localStorage.getItem(id)) return; } catch { /* session only */ }
       pending = id;
+      ready?.();
     }
     signer.onChange(refresh);
     void refresh();
@@ -108,10 +114,30 @@ export function forgeWelcome(phone = false) {
   return (busy: boolean) => {
     if (!pending || busy) {
       if (dialog?.open) dialog.close();
-      return false;
+      return hashing && !busy;
     }
     dialog ??= notice(phone, dismiss);
     if (!dialog.open) dialog.showModal();
-    return phone;
+    return true;
   };
+}
+
+/** Start the same once-per-account notice while the editor is booting.
+ * A slow device query or missing signer must never strand a guest. */
+export function desktopWelcome() {
+  const show = forgeWelcome(false, () => refresh());
+  let blocked = false, immersive = false, checking = !!navigator.xr?.isSessionSupported;
+  const signer = worldSigner();
+  const deadline = performance.now() + 1200;
+  function refresh() {
+    const waiting = performance.now() < deadline && (checking || signer.state === "none");
+    return show(blocked || immersive || waiting) || (waiting && !blocked && !immersive);
+  }
+  if (checking) {
+    void Promise.resolve().then(() => navigator.xr!.isSessionSupported("immersive-vr"))
+      .catch(() => false).then(ok => { checking = false; immersive = ok; refresh(); });
+  }
+  signer.onChange(refresh);
+  refresh();
+  return (busy: boolean) => { blocked = busy; return refresh(); };
 }

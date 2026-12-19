@@ -208,6 +208,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     },
   });
   add({
+    id:"fg-path-steady",label:"Steady hand",hidden:()=>b.tool!=="path",
+    on:()=>b.steadyPath,act(){ b.steadyPath=!b.steadyPath; },
+  });
+  add({
     id:"fg-path-follow",label:"Follow terrain",hidden:()=>b.tool!=="path",
     on:()=>b.follow,act(){ b.follow=!b.follow; },
   });

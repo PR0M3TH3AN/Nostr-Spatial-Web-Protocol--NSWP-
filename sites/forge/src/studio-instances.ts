@@ -1,6 +1,6 @@
 import * as T from "three";
 import { ViewInstances } from "./visibility.js";
-import { Parts, prepareEnamel } from "./studio-mesh.js";
+import { Parts, prepareGlaze } from "./studio-mesh.js";
 import { Motion } from "./timeline.js";
 import type { Site } from "./fx-data.js";
 import type { Asset, Pose } from "./studio-assets.js";
@@ -31,7 +31,7 @@ class Batch {
   copies: Copy[] = [];
   constructor(private parent: T.Group) {}
   *build(asset: Asset) {
-    if (asset.model.parts.some(p => p.finish === "Enamel")) yield* prepareEnamel();
+    if (asset.model.parts.some(p => p.finish === "Enamel")) yield* prepareGlaze(asset.model.glaze);
     this.parts.draw(asset.model);
     yield;
     new T.Box3().setFromObject(this.parts.group).getBoundingSphere(this.bounds);

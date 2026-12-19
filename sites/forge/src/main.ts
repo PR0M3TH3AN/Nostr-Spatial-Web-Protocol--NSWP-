@@ -16,7 +16,7 @@ import {gameInterface} from "./game.js";
  */
 import * as THREE from "three";
 import { buildArrivalUrl } from "@nswp/core";
-import { freshAction, wasRefreshed } from "nswp-sdk/three";
+import { freshAction, wasRefreshed, resumeFullscreen } from "nswp-sdk/three";
 import { arrival } from "nswp-sdk";
 import type { UiAction } from "nswp-sdk/ui";
 import { Coop } from "./coop.js";
@@ -25,13 +25,14 @@ import { deviceInputRows } from "./input-tools.js";
 import { Forge, WELCOME_AT } from "./forge.js";
 import { sculpt } from "./catalog.js";
 import { toolbar } from "./toolbar.js";
-import { mobileWelcome } from "./welcome.js";
+import { desktopWelcome, mobileWelcome } from "./welcome.js";
 import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
 import { openForgePage, opening } from "./opening.js";
 
 import { doorAt, readLevel, visit } from "./doors.js";
 import { entryPoint, defaultEntrance } from "./entities.js";
+declare const __forgeErrorSharing: boolean;
 import { countPublicVisit } from "./usage.js";
 import { company } from "./company.js";
 
@@ -48,7 +49,9 @@ const visiting=!!level || highlands || pump;
 if (!visiting) addEventListener("keydown", e => {
   if (e.target instanceof Element && e.target.closest("#forge-welcome")) e.stopImmediatePropagation();
 }, true);
+resumeFullscreen(undefined, "manual");
 const phoneNotice = visiting ? undefined : mobileWelcome();
+let firstVisit = phoneNotice;
 let forge: Forge | null = null;
 void startWorld({
   site: pump ? "forge-pump-dusk" : highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
@@ -317,8 +320,14 @@ void startWorld({
           authoring(kit, forge, rows(forge));
           forge.team = new Coop(kit, forge);
           const linkedWorld = myWorlds(kit, forge, source, o.from === "new");
+          if (typeof __forgeErrorSharing !== "undefined" && __forgeErrorSharing) {
+            try {
+              const { installErrorSharing } = await import("./issue-controls.js");
+              installErrorSharing(kit, forge);
+            } catch { /* A missing optional reporter must never block the editor. */ }
+          }
           kit.controls.setPlaying(true);
-          refreshTools = toolbar(kit, forge, phoneNotice);
+          refreshTools = toolbar(kit, forge, firstVisit);
           if (linkedWorld) await linkedWorld;
           // A runner can take its owner straight to the trust prompt on desktop.
           // This never starts a login, sends feedback, or grants trust from a URL.
@@ -495,3 +504,7 @@ void startWorld({
     };
   },
 });
+
+// startWorld has now configured the trusted signer. Start the account check
+// while the terrain loads, before the first toolbar frame.
+if (!visiting && !phoneNotice && new URLSearchParams(location.search).get("xr") !== "emulate") firstVisit = desktopWelcome();

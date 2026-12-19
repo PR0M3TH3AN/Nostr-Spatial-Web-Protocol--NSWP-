@@ -7,6 +7,7 @@
  *   (`groundOffset`), eased only while they walk, never while they stand and sculpt;
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
+import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
 import {startingForm} from "nswp-sdk/three";
 import {VerticalMotion} from "./motion.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
@@ -38,7 +39,8 @@ import {foundationChunks} from "./voxel/field.js";
 import {channel,changedChannels,basin,nextStrokeId} from "./voxel/basins.js";
 import { adjustedStudio,bedChunks,candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
 import {physical,flowPoints} from "./voxel/flow.js";
-import { LIMITS, recipeText, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
+import { RidgeDrag } from "./voxel/sculpt-drag.js";
+import { newRecipe, LIMITS, recipeText, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
 import { toPlan } from "./voxel/frame.js";
 import { knots, lerp } from "./voxel/sketch.js";
@@ -58,11 +60,12 @@ import { difference } from "./collaboration.js";
 import { Skybox } from "./skybox.js";
 import { PlacedModels } from "./studio-instances.js";
 import { looseProp } from "./fx-data.js";
-import { putModel, assetId } from "./studio-assets.js";
+import { resizedMap, type MapSide } from "./map-size.js";
+import { putModel, assetId, studioStamps } from "./studio-assets.js";
 import type { Model } from "./studio-model.js";
 import { device } from "./device.js";
-import { checked, MAX_BYTES, thumbnail } from "./library.js";
-import { tilePlan,activeFocus,streamedPlan,nextFocus,type Focus,type Tile } from "./voxel/residency.js";
+import { checked, checkBudget, MAX_BYTES, SCULPT_BUDGET, SCULPT_LIMIT, strokeWork, thumbnail } from "./library.js";
+import { tilePlan,activeFocus,previewTiles,streamedPlan,nextFocus,type Focus,type Tile } from "./voxel/residency.js";
 import { Planting } from "./planting.js";
 import type { Plant } from "./voxel/studio.js";
 import { MeshJobs } from "./jobs.js";
@@ -222,7 +225,7 @@ export class Forge {
     this.blockout.planting.viewer(head.x,head.z,this.view.active,head.y,eye,dt,this.camera);
     this.blockout.water.coast.viewer(eye);
     this.objects.viewer(eye);
-    this.blockout.viewer(eye,this.view.active);
+    this.blockout.viewer(eye,this.view.active,!this.playing && !this.bench?.active);
     if (this.terrainSample.moved(eye)) {
       const stats=this.terrainStats;
       stats.reduced=stats.triangles=stats.full=0;
@@ -273,7 +276,7 @@ export class Forge {
   get editing() {
     return !!this.placing || this.pen.enabled || !!this.blockout.tool || this.mode !== "off";
   }
-  private readonly changes: { at: number; before?: Studio; after: Studio }[] = [];
+  private readonly changes: ({ at: number; before?: Studio; after: Studio } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
   private cursor = 0;
   readonly view = new Overview(this.group);
   private switching = false;
@@ -314,6 +317,7 @@ export class Forge {
       if(this.returnAbove&&!this.view.active)this.toggleView(true);
       this.returnAbove=false;
     }
+    if (on) this.issues.stopSharing?.();
     if (on && this.view.active) {
       this.toggleView(false);
       if (!this.switching && this.view.active) { this.exploring = false; this.setMode("off"); }
@@ -434,12 +438,14 @@ export class Forge {
   }
 
   private detailFocus(eye:THREE.Vector3,prior?:Focus) {
-    if(!this.view.active)return nextFocus(eye.x,eye.z,prior?.radius?undefined:prior);
+    if(!this.view.active)return nextFocus(eye.x,eye.z,prior?.radius||prior?.minSpan?undefined:prior);
     if(this.brush.visible){
       const {x,z}=this.brush.position;
-      return activeFocus(eye,{x,z,radius:this.brush.scale.x},prior);
+      // Keep exact sampling for undercuts. Surface profiles can use
+      // the displayed grid until the author zooms back into the area.
+      return activeFocus(eye,{x,z,radius:this.brush.scale.x},prior,this.spherical?1:this.group.scale.x);
     }
-    if(this.viewOnMap)return activeFocus(this.editorEye.target,undefined,prior);
+    if(this.viewOnMap)return activeFocus(this.editorEye.target,undefined,prior,this.group.scale.x);
     // No table in the centre of view. Hold the last patch through menu glances.
     return prior??{x:0,z:0};
   }
@@ -516,6 +522,7 @@ export class Forge {
     };
     void refine().catch(err=>{
       if(!current())return;
+      if(!this.retryAt)this.issues.record(this,"",{tool:"terrain",operation:"preview",reason:stream?"network":"render",disposition:"failure"});
       if(stream){
         if(!this.retryAt)this.kit.controls.say("Terrain file unavailable. Keeping the last verified ground and retrying.");
         this.retryAt=performance.now()+5000;
@@ -665,11 +672,12 @@ export class Forge {
   private requested = 0;
   private historyLength = 0;
   private readonly previews = new Map<string, THREE.Mesh | null>();
-  private stroke: { s: Stroke; hand: number | "mouse"; sourceY?:number[] } | null = null;
+  private stroke: { s: Stroke; remaining:number; ridge?:RidgeDrag; hand: number | "mouse"; sourceY?:number[] } | null = null;
   private readonly readers = new WeakMap<Recipe, ReturnType<typeof fieldReader>>();
   private previewField: Recipe | null = null;
+  private previewPlan?: Map<string,Tile>;
   private previewBusy = false;
-  private previewWanted: string[] = [];
+  private previewWanted: Stroke[] = [];
   mode: Mode = "off";
   materialsOpen = false;
   paintErosion = false;
@@ -869,8 +877,8 @@ export class Forge {
     this.fx.failure = (channel, source, reason) => this.displays.signals.refused(channel, source, reason);
     this.volumes.sharedMachines=()=>this.mechanics.sharedPlayback;
     this.blockout.onZonePreview=p=>this.volumes.previewZone(p);
-    this.blockout.soil=(x,z)=>soil(this.meshes,this.previews,x,z,Infinity,this.tiles);
-    this.blockout.bed=(x,z,ceiling)=>soil(this.meshes,this.previews,x,z,ceiling,this.tiles);
+    this.blockout.soil=(x,z)=>soil(this.meshes,this.previews,x,z,Infinity,this.previewPlan??this.tiles);
+    this.blockout.bed=(x,z,ceiling)=>soil(this.meshes,this.previews,x,z,ceiling,this.previewPlan??this.tiles);
     this.blockout.onSpawnPreview=(draft)=>this.showEntrance(draft);
     this.blockout.facingAt=(x,y,z)=>{
       const {x:a,y:b,z:c}=this.paintNormal(x,y,z);
@@ -960,6 +968,7 @@ export class Forge {
     const previewed=this.previews.size>0;
     this.blockout.planting.restore();
     this.previews.clear();
+    this.previewPlan=undefined;
     if(previewed)this.blockout.followSoil();
     this.previewField = null;
   }
@@ -1019,13 +1028,15 @@ export class Forge {
    * A press the Forge won't make a stroke of is never quietly nothing: the visitor is told why in a few words (the
    * kit's `say`, in a headset too), with the kit's error sound, and the brush flashes. Kept in the note for a trial.
    */
-  warning(text:string){
+  readonly issues = new EditorErrors();
+  warning(text:string, context?:IssueContext){
+    this.issues.record(this,text,context);
     if(this.kit.warn)this.kit.warn(text);
     else this.kit.controls.say(text);
   }
-  refuse(why: string): void {
+  refuse(why: string, context?:IssueContext): void {
     this.refused = { why, n: this.refused.n + 1 };
-    this.warning(why);
+    this.warning(why, context);
     const m = this.brush.material as THREE.MeshBasicMaterial;
     m.color.set(0xff4a4a);
     setTimeout(() => m.color.set(brushColor(this.mode)), 450);
@@ -1047,6 +1058,7 @@ export class Forge {
           const hash = assetId(model), asset = models.find(a=>a.hash===hash)!;
           next.effects=[...(state.effects??[]),looseProp(asset.hash,asset.poses.length-1)];
         }
+        if(model.parts.some(p=>p.stamp))next.effects=[...(next.effects??[]),...studioStamps(models,model)];
         void this.change(next).catch(e=>this.refuse(e.message));
       }catch(e){this.refuse((e as Error).message)}
       return false;
@@ -1099,9 +1111,17 @@ export class Forge {
     // Freeze the settings on press. Peers and undo replay the gesture alone.
     const shape = this.spherical ? {} : { profile:{...this.profile, height:this.brushHeight, curve:this.curve,...(this.shaping&&this.form&&this.curve!=="level"?{form:this.form}:{})} };
     const legacy = this.stream?.editing || this.recipe().studio?.marks?.some(m => channel(m) && m.after === undefined);
-    this.stroke = { s: { id, op: this.mode, ...(legacy ? {bank:true as const} : {}), ...shape, ...erosion, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.sculptPoint(at)] }, hand,
+    const r=this.recipe();
+    const remaining=SCULPT_BUDGET-(this.stream?.sculptWork(r)??checkBudget(r));
+    this.stroke = { remaining, s: { id, op: this.mode, ...(legacy ? {bank:true as const} : {}), ...shape, ...erosion, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.sculptPoint(at)] }, hand,
       sourceY:this.stream && this.mode==="smooth" ? [this.toMm(at)[1]] : undefined };
-    if(this.stroke.s.radiusMm<=8000&&!physical(this.stroke.s.pattern))this.preview(chunksTouched(this.recipe(), this.stroke.s).map(keyOf));
+    if(strokeWork(this.recipe(),this.stroke.s)>this.stroke.remaining){
+      this.stroke=null;
+      this.refuse(SCULPT_LIMIT);
+      return false;
+    }
+    if(this.tiles && this.view.active)this.stroke.ridge=RidgeDrag.forStroke(this.stroke.s,this.group.scale.x);
+    this.preview({...this.stroke.s,pointsMm:this.stroke.s.pointsMm.slice()});
     this.note();
     return true;
   }
@@ -1125,45 +1145,78 @@ export class Forge {
     const p = this.sculptPoint(at);
     if (st.s.profile?.curve === "level") p[1] = st.s.pointsMm[0]![1];
     if (hypot3(p[0] - last[0], p[1] - last[1], p[2] - last[2]) < Math.max(100, st.s.radiusMm * POINT_SPACING)) return;
+    const replace=st.ridge?.canExtend(st.s.pointsMm,p)??false;
+    if(replace)st.s.pointsMm.pop();
     st.s.pointsMm.push(p);
     st.sourceY?.push(this.toMm(at)[1]);
     // Only the chunks the newest piece reaches change.
-    if(st.s.radiusMm<=8000&&!physical(st.s.pattern))this.preview(chunksTouched(this.recipe(), { ...st.s, pointsMm: [last, p] }).map(keyOf));
-    if (st.s.pointsMm.length >= (physical(st.s.pattern)?flowPoints:this.team?.active ? 96 : LIMITS.points)) void this.end();
+    if(strokeWork(this.recipe(),st.s)>st.remaining){
+      // Keep the last valid gesture rather than losing the entire range.
+      st.s.pointsMm.pop();
+      if(replace)st.s.pointsMm.push(last);
+      st.sourceY?.pop();
+      this.issues.record(this,"",{tool:"terrain",reason:"limit"});
+      this.kit.controls.say("Stopped at the sculpting limit. Reduce the brush radius for the next stroke.");
+      void this.end();
+      return;
+    }
+    const skipped=st.ridge?.accept(last,replace)??0;
+    // Invalidate both the old and new paths when moving the endpoint.
+    this.preview({ ...st.s, pointsMm: replace ? [st.s.pointsMm[st.s.pointsMm.length-2],last,p] : [last,p] });
+    if (st.s.pointsMm.length+skipped >= (physical(st.s.pattern)?flowPoints:this.team?.active ? 96 : LIMITS.points)) void this.end();
   }
 
   /** A preview of the stroke so far: one job at a time; what is asked meanwhile goes with the next. */
-  private preview(keys: string[]): void {
-    for (const k of keys) if (!this.previewWanted.includes(k)) this.previewWanted.push(k);
-    if (this.previewBusy || !this.stroke) return;
-    const send = this.previewWanted.splice(0).filter(k=>{
-      if(!this.tiles)return true;
-      const {cx,cz}=parseKey(k);
-      return this.tiles.has(cx+",0,"+cz);
-    });
+  private preview(segment?:Stroke): void {
+    if(segment){
+      // Transport needs the completed simulation. Large swept spheres
+      // can change topology across a whole map and must remesh on release.
+      if(physical(segment.pattern) || (segment.radiusMm>8000 && (!this.tiles || !segment.profile)))return;
+      this.previewWanted.push(segment);
+    }
+    if (this.previewBusy || !this.stroke || !this.previewWanted.length) return;
+    const r=this.recipe(), segments=this.previewWanted.splice(0);
+    let patches: Map<string,Tile>|undefined;
+    let send: string[];
+    if(this.tiles){
+      patches=new Map();
+      for(const part of segments)previewTiles(r,this.tiles,part,patches);
+      send=[...patches.keys()];
+    }else send=[...new Set(segments.flatMap(part=>chunksTouched(r,part).map(keyOf)))];
     if (!send.length) return;
     this.previewBusy = true;
     const st = this.stroke;
     const start = performance.now();
-    const r = this.recipe();
     const extra = { ...st.s, pointsMm: st.s.pointsMm.slice() };
     const preview = { ...r, edits: [...r.edits, extra] };
     void this.jobs
-      .run(preview, send,false,undefined,undefined,true)
+      .run(preview, send,false,undefined,undefined,true,patches)
       .then((answers) => {
         if (this.stroke !== st) return;
         // Check a transient overlay without rebuilding the index of earlier strokes.
-        if(!basin(r) && !foundations(r).length)this.readers.set(preview, fieldReader({ ...r, edits: [extra] }, this.reader(r)));
+        if(!this.view.active && !basin(r) && !foundations(r).length)this.readers.set(preview, fieldReader({ ...r, edits: [extra] }, this.reader(r)));
         const h = this.lastHead;
         if (!this.view.active && h && !this.eyeClear(preview, h.x, this.groundOffset + h.y, h.z)) {
           this.clearPreviews();
           return;
         }
         this.draw(answers, true);
-        const columns = new Set(send.map(key => {
+        const columns=new Set<number>();
+        if(patches){
+          // The soil index is keyed by immutable plan. Only copy it when
+          // a mixed column grows into a previously unoccupied layer.
+          const prior=this.previewPlan??this.tiles!;
+          let extended:Map<string,Tile>|undefined;
+          for(const [key,tile] of patches){
+            if(key.includes("/") && !prior.has(key))(extended??=new Map(prior)).set(key,tile);
+            const {x,z,span}=tile;
+            for(let i=x/8;i<(x+span)/8;i++)for(let j=z/8;j<(z+span)/8;j++)columns.add(i*128+j);
+          }
+          if(extended)this.previewPlan=extended;
+        }else for(const key of send){
           const {cx,cz}=parseKey(key);
-          return cx*128+cz;
-        }));
+          columns.add(cx*128+cz);
+        }
         this.blockout.planting.preview(columns, this.blockout.soil!,this.blockout.halfExtent);
         this.blockout.followSoil();
         this.previewField = preview;
@@ -1172,12 +1225,12 @@ export class Forge {
       .catch((err) => {
         if (this.stroke === st) {
           this.clearPreviews();
-          this.refuse("Preview unavailable. " + err.message);
+          this.refuse("Preview unavailable. " + err.message,{tool:"terrain",operation:"preview",reason:"render",disposition:"failure"});
         }
       })
       .finally(() => {
         this.previewBusy = false;
-        if (this.stroke) this.preview([]);
+        if (this.stroke) this.preview();
       });
   }
 
@@ -1216,7 +1269,7 @@ export class Forge {
         if (next !== this.blockout.state) await this.change(next);
         else if(this.blockout.pickedRock)this.kit.controls.add();
       } catch (err) {
-        this.refuse((err as Error).message);
+        this.refuse((err as Error).message,{operation:this.blockout.tool==="select"?"move":"create"});
       }
       this.note();
       return;
@@ -1231,7 +1284,9 @@ export class Forge {
       this.clearPreviews();
       try{
         const [x,,z]=st.s.pointsMm.at(-1)!;
-        const focus=nextFocus(x/1000,z/1000);
+        const focus=this.view.active && st.s.profile
+          ? activeFocus(this.localEye,{x:x/1000,z:z/1000,radius:st.s.radiusMm/1000},this.focus,this.group.scale.x)
+          : nextFocus(x/1000,z/1000);
         const stage=await stream.stage(focus,st.s);
         await this.swapRegion(focus,stage,()=>this.stream===stream);
         if(!stream.covers(st.s))throw Error("Incomplete ground.");
@@ -1245,7 +1300,7 @@ export class Forge {
           }
         }
       }catch(e){
-        this.refuse("Stroke unchanged. Could not verify the adjacent regions. "+String(e));
+        this.refuse("Stroke unchanged. Could not verify the adjacent regions. "+String(e),{tool:"terrain",operation:"load",disposition:"failure"});
         return;
       }finally{this.switching=false;this.note();}
     }
@@ -1320,10 +1375,47 @@ export class Forge {
     return depth;
   }
 
+  get mapSide() { return this.recipe().boundsMm[3] / 500 as MapSide; }
+
+  async resizeMap(side: MapSide, replay = false) {
+    const reject = (why:string) => this.refuse(why,{tool:"world"});
+    if (side === this.mapSide) return true;
+    if (this.stream || this.hydrating || this.team?.active || this.team?.blocked)
+      return reject("Save a full local copy and end co-op before resizing.");
+    if (!this.ready || this.playing || this.busyDrawing || this.placing || this.bench?.active || this.pen.enabled)
+      return reject("Finish the current tool and return to the editor before resizing.");
+    if (!this.view.active && side < this.mapSide && Math.max(Math.abs(this.kit.head.x), Math.abs(this.kit.head.z)) >= side/2 - .5)
+      return reject("Return to the map overview before shrinking past your position.");
+    const before = this.mapSide;
+    this.switching = true;
+    try {
+      // Undoing an expansion may include strokes originally clipped by its
+      // old boundary. Restore that exact boundary and keep future strokes.
+      const r = replay ? checked({...this.recipe(), boundsMm: newRecipe(this.recipe().seed, side).boundsMm})
+        : resizedMap(this.recipe(), side);
+      const keys = side === 64 ? candidateChunks(r).map(keyOf) : [];
+      if (!await this.replace(r, replay ? this.displayed.history : r.edits, keys, "load", true, () => true, true)) return false;
+      if (!replay) {
+        this.changes.splice(this.cursor);
+        this.changes.push({at:this.strokes, resize:true, before, after:side});
+        if (this.changes.length > 128) this.changes.shift();
+        this.cursor = this.changes.length;
+      }
+      return true;
+    } catch (e) {
+      reject((e as Error).message);
+      return false;
+    } finally {
+      this.switching = false;
+      this.note();
+      this.kit.controls.add();
+    }
+  }
+
   async change(value: Studio) {
     if(this.stream)return this.refuse("Open Worlds and save a full copy to edit objects.");
     if (!this.ready) return this.refuse("Finish the current edit first.");
-    validateClearance(value);
+    validateClearance(value, this.blockout.state);
     if (this.team?.active) return this.team.propose(difference(this.blockout.state,layout(value,this.blockout.halfExtent)));
     const before = this.recipe().studio;
     if (await this.setLayout(value, true)) {
@@ -1362,12 +1454,12 @@ export class Forge {
     if (this.bench?.active) { this.bench.draft.history(false); this.bench.update(); return; }
     if(this.pen.enabled) return this.pen.undo();
     if (this.team?.active) {
-      if (!this.ready || !this.team.removable) return this.refuse("Co-op undo needs an independent stroke of yours.");
+      if (!this.ready || !this.team.removable) return this.refuse("Co-op undo needs an independent stroke of yours.",{tool:"history",operation:"undo"});
       return this.team.propose({ remove: this.team.removable });
     }
     const edit = this.changes[this.cursor - 1];
     if (edit && this.requested === edit.at) {
-      if (this.ready && (await this.setLayout(edit.before, false))) this.cursor--;
+      if (this.ready && (await ("resize" in edit ? this.resizeMap(edit.before, true) : this.setLayout(edit.before, false)))) this.cursor--;
       return;
     }
     if (this.building !== null) return;
@@ -1380,10 +1472,10 @@ export class Forge {
     if(this.stream && (!this.stream.editing || this.hydrating))return;
     if (this.bench?.active) { this.bench.draft.history(true); this.bench.update(); return; }
     if(this.pen.enabled) return this.pen.undo(true);
-    if (this.team?.active) return this.refuse("Redo is unavailable during co-op.");
+    if (this.team?.active) return this.refuse("Redo is unavailable during co-op.",{tool:"history",operation:"redo",reason:"unsupported"});
     const edit = this.changes[this.cursor];
     if (edit && this.requested === edit.at) {
-      if (this.ready && (await this.setLayout(edit.after, false))) this.cursor++;
+      if (this.ready && (await ("resize" in edit ? this.resizeMap(edit.after, true) : this.setLayout(edit.after, false)))) this.cursor++;
       return;
     }
     if (this.building !== null) return;
@@ -1436,7 +1528,7 @@ export class Forge {
     return this.recipe().edits.length;
   }
 
-  private async replace(r: Recipe, history: Stroke[], keys: string[], kind: Change, save = true, valid = () => true): Promise<boolean> {
+  private async replace(r: Recipe, history: Stroke[], keys: string[], kind: Change, save = true, valid = () => true, resizing = false): Promise<boolean> {
     const start = performance.now();
     const previous=this.recipe();
     // Inspector-only changes still hash, save and undo, but leave terrain,
@@ -1511,7 +1603,10 @@ export class Forge {
       }else if(!interfaceOnly){
         this.draw(answers,false);
         if (groundChanged || kind === "load") this.terrainSample.invalidate();
-        const obsolete=!ground ? [...this.meshes.keys()] : kind==="load" ? [...this.meshes.keys()].filter(k=>plan?!plan.tiles.has(k):k.includes("/")) : plan?.removed??[];
+        const keep = resizing && !plan ? new Set(keys) : undefined;
+        const obsolete = !ground ? [...this.meshes.keys()] : kind==="load"
+          ? [...this.meshes.keys()].filter(k => plan ? !plan.tiles.has(k) : keep ? !keep.has(k) : k.includes("/"))
+          : plan?.removed ?? [];
         for(const k of obsolete){
           const mesh=this.meshes.get(k);
           mesh?.removeFromParent();
@@ -1536,14 +1631,16 @@ export class Forge {
       }
     } catch (err) {
       this.clearPreviews();
-      this.refuse("Ground unchanged. " + String(err));
+      this.refuse("Ground unchanged. " + String(err),{
+        operation:kind==="layout"||kind==="commit"?"edit":kind,
+        tool:kind==="undo"||kind==="redo"?"history":"terrain",disposition:"failure"
+      });
       return false;
     }
     if(interfaceOnly)this.blockout.state=r.studio!;
     else if (kind === "load" || kind === "layout") {
       if (kind === "load") {
-        this.changes.length = 0;
-        this.cursor = 0;
+        if (!resizing) { this.changes.length = 0; this.cursor = 0; }
         this.blockout.pick = null;
         this.blockout.pickedRock=undefined;
       }
@@ -1583,7 +1680,7 @@ export class Forge {
         await device.write(key,[[key+"last",JSON.stringify(stream.overlay)]]);
         saved=true;
       }catch{
-        this.warning("Regional draft save failed. Save a full copy in Worlds before leaving.");
+        this.warning("Regional draft save failed. Save a full copy in Worlds before leaving.",{tool:"world",operation:"save",reason:"storage"});
       }
     }
     if (save && !this.stream) {
@@ -1591,10 +1688,11 @@ export class Forge {
         await device.write(this.prefix,[[this.prefix+root,text],[this.prefix+"last",root]]);
         saved = true;
       } catch {
-        this.warning("Autosave failed. Open Worlds and download a copy or save to BitLogin Files before leaving.");
+        this.warning("Autosave failed. Open Worlds and download a copy or save to BitLogin Files before leaving.",{tool:"world",operation:"save",reason:"storage"});
       }
     }
     this.performanceSample=undefined;
+    this.issues.stopSharing?.();
     this.displayed = { recipe: r, history, root, revision: this.displayed.revision + 1, saved };
     if(interfaceOnly){
       if(previous.studio?.models!==r.studio?.models){
@@ -2475,7 +2573,7 @@ export class Forge {
         this.renderer!.domElement.setPointerCapture(e.pointerId);
         if (this.bench?.active && this.camera) {
           plane(new THREE.Vector2(e.clientX, e.clientY));
-          this.bench.down(e,this.ray);
+          this.bench.down(e,this.ray,pan);
           return;
         }
         if (this.view.active && this.camera) {

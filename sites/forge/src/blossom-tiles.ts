@@ -5,7 +5,7 @@ import { checkLeaves, readBranch, TREE, LAYERED } from "./manifest-tree.js";
 import { StreamPressure } from "./stream-pressure.js";
 import { forPoses, readDefinition, footprint, compose, pageTree, type Scene, type Row } from "./spatial-pages.js";
 import { strokeBox } from "./voxel/field.js";
-import { MAX_BYTES, checked, checkBudget, fileOf, verify } from "./library.js";
+import { MAX_BYTES, checked, checkBudget, SCULPT_BUDGET, SCULPT_LIMIT, fileOf, verify } from "./library.js";
 import { entrance } from "./entities.js";
 import { decodeSpatial, readExample, decodePages, prepareHosts, readPin, readPins } from "./release.js";
 import { decodeScene, readRelease, SPATIAL, TILED, tileBase, unpackPart, type Bounds, type Pin, type Release } from "./release-codec.js";
@@ -215,6 +215,11 @@ export class BlossomTiles {
   get nextId(){return this.scene?.next??0;}
   editing=false;
   overlay:Stroke[]=[];
+  // Count unloaded pages too when warning the author during a gesture.
+  sculptWork(current:Recipe){
+    return this.scene?.work===undefined ? checkBudget(current)
+      : this.scene.work + checkBudget({...this.base,edits:this.overlay});
+  }
   // A brush crossing a corner must see every contributor within its sweep,
   // including neighbours supplying normals, smooth samples and bank heights.
   covers(s:Stroke){
@@ -227,8 +232,8 @@ export class BlossomTiles {
     if(strokes[0].id<this.nextId||strokes.length+this.index.info.count>LIMITS.strokes)
       throw Error("Invalid regional edit history.");
     // Reserve work for the entire signed revision, including unloaded pages.
-    if(this.scene?.work!==undefined && checkBudget({...this.base,edits:strokes})+this.scene.work>600_000_000)
-      throw Error("This landscape exceeds the alpha sculpting budget.");
+    if(this.scene?.work!==undefined && checkBudget({...this.base,edits:strokes})+this.scene.work>SCULPT_BUDGET)
+      throw Error(SCULPT_LIMIT);
     const prior=this.index.parts.reduce((sum,p)=>sum+(p.subtree?.decoded??p.decoded),0);
     const extra=new TextEncoder().encode(JSON.stringify(strokes.map(s=>["edits",s.id,s]))).length;
     if(prior + extra > MAX_BYTES-4096)throw Error("Regional draft is full. Save a full copy before continuing.");

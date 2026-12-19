@@ -203,7 +203,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
     )
       throw Error("Use a shorter stroke.");
   }
-  if (result.studio) validateClearance(result.studio);
+  if (result.studio) validateClearance(result.studio, base.studio);
   if (new TextEncoder().encode(JSON.stringify(result)).length > MAX_BYTES - 4096) throw Error("World is full.");
   return result;
 }

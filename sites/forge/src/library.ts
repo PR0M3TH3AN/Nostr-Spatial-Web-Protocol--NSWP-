@@ -77,16 +77,22 @@ export function checkBudget(r: Recipe, studyColumns = false) {
     throw Error("This world needs a different terrain grid.");
   let work = 0;
   for (const s of r.edits) {
-    const b = strokeBox(s);
-    const samples = (i: number) => 1 + Math.ceil((Math.min(r.boundsMm[i+3], b[i+3]) - Math.max(r.boundsMm[i], b[i])) / 250);
-    const n = s.pointsMm.length, depth = samples(1), volume = n * depth;
-    // Profile projection walks the path once per column, then updates the
-    // vertical samples. Reserve extra noise work and bound the discount.
-    const cost = studyColumns && s.profile ? Math.min(volume, Math.max(volume/10, n+depth+8)) : volume;
-    work += samples(0) * samples(2) * cost;
-    if (work > 600_000_000) throw Error("This landscape exceeds the alpha sculpting budget.");
+    work += strokeWork(r,s,studyColumns);
+    if (work > SCULPT_BUDGET) throw Error(SCULPT_LIMIT);
   }
   return work;
+}
+
+export const SCULPT_BUDGET=600_000_000;
+export const SCULPT_LIMIT="This stroke exceeds the sculpting budget. Try a smaller radius or a shorter stroke, or undo earlier sculpting.";
+export function strokeWork(r:Recipe,s:Recipe["edits"][number],studyColumns=false) {
+  const b = strokeBox(s);
+  const samples = (i: number) => 1 + Math.ceil((Math.min(r.boundsMm[i+3], b[i+3]) - Math.max(r.boundsMm[i], b[i])) / 250);
+  const n = s.pointsMm.length, depth = samples(1), volume = n * depth;
+  // Profile projection walks the path once per column, then updates the
+  // vertical samples. Reserve extra noise work and bound the discount.
+  const cost = studyColumns && s.profile ? Math.min(volume, Math.max(volume/10, n+depth+8)) : volume;
+  return samples(0) * samples(2) * cost;
 }
 
 export async function verify(info: Revision, input: unknown): Promise<Document> {

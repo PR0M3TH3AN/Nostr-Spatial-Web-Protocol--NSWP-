@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge editing feedback.** Existing stair overlaps no longer prevent unrelated edits in populated worlds. World Settings shows local issue counts. The optional BitPulse error client is disabled by default.
+
+- **Forge editor.** Added undoable map sizes, coarse previews for wide terrain strokes, path stabilization, editor-only light guides, grounded stationary Docents and a first-visit notice ahead of the toolbars. Studio gains nested groups, dimensions, reversible box solids, layered enamel and particle stamps.
+- **Three.js kit.** Account for the wrist console scale when drawing messages. Forge opts into manual fullscreen. Existing callers of `resumeFullscreen` retain their entry behavior.
+
 ## 0.170.1
 
 - **The kit's plugin, cut for kit 0.170.1** (`plugins/bitportal-kit/`, version 0.170.1): nothing in it changed since kit 0.170.0, so there is nothing new to publish.

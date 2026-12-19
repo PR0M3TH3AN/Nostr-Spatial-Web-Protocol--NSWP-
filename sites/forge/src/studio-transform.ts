@@ -118,8 +118,6 @@ export class PartTransform {
     this.from = undefined;
     this.current = this.base = undefined;
     if (!cancel && before && before === d.part && after)
-      d.change((_, p) => {
-        Object.assign(p, after);
-      });
+      d.transform(after);
   }
 }

@@ -538,7 +538,7 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
       // A profile is projected horizontally. Keep original segment IDs,
       // including the initial point, to preserve the first tie and side.
       const segments = indexed && s.pointsMm.length >= 8
-        ? profileSegments(s, origin, size, cell) : undefined;
+        ? profileSegments(s, origin[0]*cell, origin[2]*cell, (size-1)*cell) : undefined;
       if (segments?.length === 0) continue;
       for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
         const col = profileColumn(r,s,(origin[0]+i)*cell,(origin[2]+k)*cell, segments);
@@ -740,9 +740,8 @@ function terrainTop(r: Recipe, sample: Sample, x: number, z: number, top: number
   return NaN;
 }
 
-function profileSegments(s: Stroke, origin: number[], size: number, cell: number) {
-  const x = origin[0]! * cell, z = origin[2]! * cell;
-  const span = (size - 1) * cell, r = s.radiusMm;
+export function profileSegments(s: Stroke, x:number, z:number, span:number) {
+  const r = s.radiusMm;
   const ids: number[] = [];
   for (let i = 0; i < s.pointsMm.length; i++) {
     const a = s.pointsMm[Math.max(0,i-1)]!, b = s.pointsMm[i]!;
