@@ -107,8 +107,13 @@ var NSWP = (() => {
     portal: "nswp/portal/0.3",
     arrival: "nswp/arrival/0.3"
   };
+  var VISITOR_DEFAULTS = Object.freeze({
+    deskIntense: true,
+    handPointers: false,
+    notificationSounds: false
+  });
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.170.0";
+  var KIT_VERSION = "0.170.1";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -20275,9 +20280,10 @@ ${e.o.says}`;
     const prefers2 = arrivedSettings().intense;
     if (typeof prefers2 === "boolean") return prefers2;
     try {
-      return arrived3 || localStorage.getItem(key) === "1";
+      const saved = localStorage.getItem(key);
+      return saved === "0" ? false : saved === "1" || arrived3 || VISITOR_DEFAULTS.deskIntense;
     } catch {
-      return arrived3;
+      return arrived3 || VISITOR_DEFAULTS.deskIntense;
     }
   }
   function keepIntense(on4, key = DESK_KEY) {
@@ -20847,6 +20853,11 @@ ${e.o.says}`;
   // packages/sdk/src/sound.ts
   var KIT_LIMITER = { threshold: -14, knee: 10, ratio: 12, attack: 3e-3, release: 0.25 };
   var FOREIGN_SOUND = { seconds: 4, peak: 0.7, fades: 25, gone: 45 };
+  function signalCue(name) {
+    if (name === "message") return "notice";
+    if (!VISITOR_DEFAULTS.notificationSounds && ["notice", "leave", "chat", "arrive", "error"].includes(name)) return;
+    return CUES.includes(name) ? name : void 0;
+  }
   var GAP = { step: 0.14, hover: 0.08, bump: 0.5, land: 0.2, notice: 0.25, chat: 0.3 };
   var JUMP = 1.2;
   function createSounds(o = {}) {
@@ -21062,6 +21073,7 @@ ${e.o.says}`;
     };
     let foreignPlayed = 0;
     const play2 = (cue, from) => {
+      if (!VISITOR_DEFAULTS.notificationSounds && (cue === "arrive" || cue === "leave" || cue === "chat")) return;
       if (disposed || levels.off || levels.effects <= 0 || ctx.state !== "running") return;
       if (theme.cues[cue] === null) return;
       const now = ctx.currentTime;
@@ -21885,9 +21897,10 @@ ${e.o.says}`;
     );
     refresh();
     controls2.onSignal((name) => {
-      if (CUES.includes(name) && !opts.quiet?.(name)) sounds2.play(name);
+      const cue = signalCue(name);
+      if (cue && (name === "message" || !opts.quiet?.(cue))) sounds2.play(cue);
     });
-    controls2.onSay(() => void (opts.quiet?.("notice") || sounds2.play("notice")));
+    if (VISITOR_DEFAULTS.notificationSounds) controls2.onSay(() => void (opts.quiet?.("notice") || sounds2.play("notice")));
     sounds2.onChange(() => refresh());
     return { refresh };
   }
@@ -71281,7 +71294,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     ];
   }
   function menu(options) {
-    if (filled2) return JSON.stringify({ moving, mouse: hasMouse() });
+    if (filled2) return JSON.stringify({ moving, mouse: hasMouse(), handPointers: VISITOR_DEFAULTS.handPointers });
     filled2 = true;
     const o = read4(options);
     const title = words(o.title, 80) || "A world";
@@ -71466,7 +71479,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (e.code !== "Escape" || moving !== "intense" || vr.presenting || h.open || document.pointerLockElement || clientPanelOpen()) return;
       if (performance.now() - closedAt > 80) h.setOpen(true);
     });
-    return JSON.stringify({ moving, mouse: hasMouse() });
+    return JSON.stringify({ moving, mouse: hasMouse(), handPointers: VISITOR_DEFAULTS.handPointers });
   }
   var whoNow = () => {
     const me = hereAs();
@@ -76236,6 +76249,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           controls2.chat.add({ id: line3.id, who: m.name, text: line3.text, mine, color: `#${m.color.toString(16).padStart(6, "0")}` });
           if (mine || !showsChat()) return;
           controls2.signal("heard");
+          if (!VISITOR_DEFAULTS.notificationSounds) return;
           const where = presence3.whereIs(m.pubkey);
           opts.sounds?.play("chat", where ?? { distance: 3 });
         }),
@@ -76438,7 +76452,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           try {
             await presence3.join(invited);
             leftHere = false;
-            controls2.signal("join");
+            if (VISITOR_DEFAULTS.notificationSounds) controls2.signal("join");
           } catch (err) {
             const why = `Couldn't join: ${err instanceof Error ? err.message : String(err)}`;
             if (/Sign in, then join\.$/.test(why)) {

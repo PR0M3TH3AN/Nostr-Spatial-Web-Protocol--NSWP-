@@ -139,6 +139,7 @@ var menu_open: bool = false
 ## world with no gate is "free", and open.
 var gate_now: Dictionary = {"state": "free", "open": true, "reason": "", "why": "", "offers": [], "until": null}
 ## Whether there is a mouse to move the intense way with. False on a phone.
+var hand_pointers: bool = false
 var has_mouse: bool = true
 
 ## The numbers every world shares, so that moving about feels the same in all of them and a
@@ -635,6 +636,7 @@ func menu(title: String, accent: Color = Color("4cc9f0"), options: Dictionary = 
 		_js.door(JSON.stringify({"id": id, "label": str(_doors[id].label)}))
 	if typeof(began) == TYPE_DICTIONARY:
 		has_mouse = bool(began.get("mouse", true))
+		hand_pointers = bool(began.get("handPointers", false))
 		var starts := "intense" if str(began.get("moving", "")) == "intense" else "casual"
 		if starts != moving:
 			moving = starts

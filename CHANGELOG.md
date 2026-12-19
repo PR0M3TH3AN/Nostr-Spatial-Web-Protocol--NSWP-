@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.170.1
+
+- **The kit's plugin, cut for kit 0.170.1** (`plugins/bitportal-kit/`, version 0.170.1): nothing in it changed since kit 0.170.0, so there is nothing new to publish.
+- Desktop mouse controls start in Intense. A saved or carried Casual choice still wins. Phone and headset movement stay separate.
+- Show routine notifications silently, including room chat and arrival. Keep private message and other visitor join cues. Remove the controller beams and floor circles from normal headset use while keeping selection, movement and editor tools.
+
 ## 0.170.0
 
 - **The kit's plugin, cut for kit 0.170.0** (`plugins/bitportal-kit/`, version 0.170.0): nothing in it changed since kit 0.169.2, so there is nothing new to publish.
