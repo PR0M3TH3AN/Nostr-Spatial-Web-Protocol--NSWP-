@@ -22,6 +22,7 @@
  * What the engine still does itself: move the visitor, draw the doors, and
  * start a headset session when asked to.
  */
+import { VISITOR_DEFAULTS } from "@nswp/core";
 import { checkDestination, ENTRY_CLEAR, ENTRY_PLACES_LEAST, ENTRY_PLACES_ROOMS, isLocalHost, ITEM_RULES, worldOffers, type ItemsRule } from "@nswp/core";
 import { addGateControls, type PaidGate } from "./front-room.js";
 import { ICONS } from "./ui/icons.js";
@@ -329,7 +330,7 @@ export function whoRows(tell: (type: "figure" | "identity") => void): UiAction[]
 }
 
 export function menu(options?: string): string {
-  if (filled) return JSON.stringify({ moving, mouse: hasMouse() });
+  if (filled) return JSON.stringify({ moving, mouse: hasMouse(), handPointers: VISITOR_DEFAULTS.handPointers });
   filled = true;
   const o = read(options);
   const title = words(o.title, 80) || "A world";
@@ -552,7 +553,7 @@ export function menu(options?: string): string {
     if (e.code !== "Escape" || moving !== "intense" || vr.presenting || h.open || document.pointerLockElement || clientPanelOpen()) return;
     if (performance.now() - closedAt > 80) h.setOpen(true);
   });
-  return JSON.stringify({ moving, mouse: hasMouse() });
+  return JSON.stringify({ moving, mouse: hasMouse(), handPointers: VISITOR_DEFAULTS.handPointers });
 }
 
 /** Who the visitor is here, as plain fields: a guest, or someone signed in with a name, a key, a picture and a line about them. */
