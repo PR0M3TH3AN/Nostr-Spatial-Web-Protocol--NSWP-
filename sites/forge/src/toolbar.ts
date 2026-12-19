@@ -348,7 +348,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     () => f.blockout.tool === "select",
   );
   divide();
-  const raise = button("Raise", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.mode === "add");
+  const raise = button("Raise", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.shapingGround);
+  const direction = button("Lower", () => c.run("fg-lower"));
+  direction.title = "Raise or lower the ground";
   for(const name of ["Water","Paint","Nature","Materials","Surfaces","Sky","Settings"] as const){
     button(name,()=>{
       if(name==="Materials")f.materialsOpen=true;
@@ -380,7 +382,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   },()=>f.blockout.tool==="plant"||plantArea());
   const plantArea=()=>f.panel==="terrain"&&f.blockout.tool==="land"&&["forest","grow","shrink","clear"].includes(f.blockout.layer);
   plants.title="Trees, plants and forests";
-  const dig = button("Dig", () => { f.panel = "terrain"; c.run("forge-dig"); }, () => f.mode === "dig");
+  const dig = button("Dig", () => { f.panel = "terrain"; c.run("forge-dig"); }, () => f.digging);
+  dig.title = "Dig: cut a sphere out for tunnels and caves";
   divide();
   button("Wall",
     () => tool("wall"),
@@ -637,6 +640,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     studio.hidden = !wide.matches;
     kits.hidden = !wide.matches && !room;
     pattern.hidden = f.mode !== "erode";
+    direction.hidden = !f.shapingGround;
+    label(direction, f.lowering ? "Lower" : "Raise");
     strength.hidden = f.mode !== "erode" && f.mode !== "smooth";
     label(pattern, f.patternLabel);
     label(strength, f.intensity);

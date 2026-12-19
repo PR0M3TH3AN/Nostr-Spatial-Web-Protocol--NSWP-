@@ -1,6 +1,7 @@
 import type { WorldButton, WorldSheet, UiItemView } from "nswp-sdk/ui";
 import { bands, previewModes, type PreviewMode } from "./editor-preview.js";
 import { toolPaths, toolStroke } from "./tool-icons.js";
+import { isStepRow, STEP_DOWN, STEP_UP } from "./slider-steps.js";
 import { railGroups, topGroups, palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, type Focus } from "./workspace.js";
 import type { Forge } from "./forge.js";
 
@@ -271,7 +272,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         /^(fg-(build-(wall|room|floor|path|select)|lighting-(light|select)|smooth|erode|sign|zones|spawn)|forge-(add|dig))$/;
       for (const i of ordinary) {
         const k = i.id;
-        if (skip.test(k)) continue;
+        if (skip.test(k) || isStepRow(k)) continue;
         if (k === "fg-continue" || k === "fg-blank") {
           add("Draft", i);
           continue;
@@ -391,11 +392,21 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             y += 45;
             continue;
           }
-          const lines = wrap(item.label, w - (item.picture ? 76 : 48));
+          // A slider with step rows gets an arrow box at each end of its track, each its own ray target.
+          const arrows = !!item.slider && items.has(item.id + STEP_DOWN) && items.has(item.id + STEP_UP);
+          const side = arrows ? 46 : 0;
+          const lines = wrap(item.label, w - (item.picture ? 76 : 48) - 2 * side);
           const h = (item.slider ? 56 : 41) + (lines.length - 1) * 19;
-          const box = { id: "act:" + item.id, x: x + 12, y, w: w - 28, h };
+          const box = { id: "act:" + item.id, x: x + 12 + side, y, w: w - 28 - 2 * side, h };
           labels.set(box, lines);
           rows.push(box);
+          if (arrows) {
+            const down = { id: "act:" + item.id + STEP_DOWN, x: x + 12, y, w: side - 4, h };
+            const up = { id: "act:" + item.id + STEP_UP, x: x + w - 16 - side + 4, y, w: side - 4, h };
+            labels.set(down, ["‹"]);
+            labels.set(up, ["›"]);
+            rows.push(down, up);
+          }
           y += h + 4;
         }
       }
@@ -441,6 +452,11 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         }
         const swatch=i.kind==="swatch"&&i.color&&by+8>=start+scroll&&by+h-8<=start+scroll+viewport.h;
         if(swatch)rect(bx+9,by+h/2-9,24,18,3,i.color!,muted);
+        if (isStepRow(i.id)) {
+          // A step arrow: one large chevron centred in its box.
+          text(i.id.endsWith(STEP_DOWN) ? "‹" : "›", bx + bw / 2, by + h / 2, 24, color, 650, bw, true);
+          continue;
+        }
         const dx = picture||swatch ? 43 : 12;
         const lines = labels.get(box)!;
         const value = i.slider?.text?.() ?? "";

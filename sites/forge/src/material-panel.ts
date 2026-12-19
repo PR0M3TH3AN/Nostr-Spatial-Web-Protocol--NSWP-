@@ -1,3 +1,4 @@
+import { stepped } from "./slider-steps.js";
 // The left rail stays put while the selected channel scrolls. Actions and
 // current values still come from the same controls as the wrist.
 export const materialStyles = `
@@ -93,7 +94,10 @@ function colorEditor(input: HTMLInputElement, slot: string) {
       range.blur();
       input.dispatchEvent(new Event("change"));
     };
-    label.append(["H", "S", "B"][i], range, out);
+    // The label names the track itself, not the step button that now comes first.
+    range.id = "hsv-" + slot + "-" + i;
+    label.htmlFor = range.id;
+    label.append(["H", "S", "B"][i], stepped(range, name), out);
     box.append(label);
     return range;
   });
