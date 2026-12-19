@@ -15,6 +15,7 @@
 //
 // Needs the Vercel CLI, logged in, and the three repositories side by side:
 //   ../bitportal   ../nswp-world-template
+import { inventory, liveKit, releaseSites, separate, verify, WORLDS } from "./release-coverage.mjs";
 import { execFileSync } from "node:child_process";
 import { lookup } from "node:dns/promises";
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -29,7 +30,6 @@ const go = process.argv.includes("--go");
 const portal = join(root, "..", "bitportal");
 const template = join(root, "..", "nswp-world-template");
 const projects = JSON.parse(readFileSync(join(root, "sites", "vercel-projects.json"), "utf8"));
-const WORLDS = ["gallery", "grove", "tour", "arcade", "observatory", "workshop", "library", "cathedral"];
 /** How many deployments this makes: the worlds, the Starter Home, The Foundry, BitPortal. */
 const NEEDED = WORLDS.length + 3;
 /**
@@ -100,23 +100,21 @@ for (const [name, dir, how] of [["BitPortal", portal, "npm run vendor -- --only 
 
 // ---------------------------------------------------------------- what is public now
 console.log("\nWhat is public now");
-const live = async (url) => {
-  try {
-    const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(8000) });
-    return res.ok ? ((await res.json()).kit ?? null) : null;
-  } catch {
-    return null;
-  }
-};
-const sites = [
-  ...WORLDS.map((name) => [name, new URL("/.well-known/nswp.json", projects.sites[name].url).href]),
-  ["starter", new URL("/.well-known/nswp.json", projects.templateDemo.url).href],
-  ["foundry", new URL("/.well-known/nswp.json", projects.godotDemo.url).href],
-  ["portal", "https://portal.bitblocks.network/version.json"],
-];
+const sites = releaseSites(projects);
+try {
+  const { missing, independent } = inventory(root, portal, sites);
+  need(!missing.length, "All first-party catalog worlds have a release path", "Assign release paths for " + missing.join(", "));
+  console.log("Independently hosted, managed by their publishers:", independent.join(", "));
+} catch (err) {
+  need(false, "Could not check the starter catalog", String(err));
+}
+console.log("Separate releases (not uploaded by this command)");
+const outstanding = await verify(separate, kit);
+if (outstanding.length) console.log("Also update and verify:", outstanding.join(", "));
+console.log("Synchronized releases");
 let behindNow = 0;
 for (const [name, url] of sites) {
-  const has = await live(url);
+  const has = await liveKit(url);
   if (has !== kit) behindNow++;
   console.log(`  ${has === kit ? "=" : "→"}  ${name.padEnd(12)} ${has ? `kit ${has}` : "didn't say"}${has === kit ? "" : `   would become ${kit}`}`);
 }
@@ -177,7 +175,7 @@ if (problems.length) {
   process.exit(1);
 }
 if (!go) {
-  console.log(`\nReady. ${behindNow ? `${behindNow} of ${sites.length} public sites differ from this kit.` : "Every public site is already on this kit: a deploy would only publish other changes."}\nNothing was deployed: this was a look. With the owner's word, run it again with --go:\n\n  npm run release:all -- --go\n`);
+  console.log(`\nReady. ${behindNow ? `${behindNow} of ${sites.length} synchronized sites differ from this kit.` : "Every synchronized site is already on this kit: a deploy would only publish other changes."}\nNothing was deployed: this was a look. With the owner's word, run it again with --go:\n\n  npm run release:all -- --go\n`);
   process.exit(0);
 }
 
@@ -250,13 +248,14 @@ try {
 if (process.exitCode) process.exit();
 
 console.log("\nWhat is public now");
-let wrong = 0;
-for (const [name, url] of sites) {
-  const has = await live(url);
-  if (has !== kit) wrong++;
-  say(has === kit, `${name.padEnd(12)} ${has ? `kit ${has}` : "didn't say"}`);
+const stale = await verify([...sites, ...separate], kit);
+const wrong = stale.length;
+if (wrong) {
+  console.error("Release incomplete. Check these sites:", stale.join(", "));
+  console.error("After the separate releases, use npm run release:coverage to check again without deploying.");
+} else {
+  console.log(`All ${sites.length + separate.length} managed sites are on kit ${kit}.`);
 }
-console.log(wrong ? `\n${wrong} did not come up on kit ${kit}. Look at those before anything else.\n` : `\nAll ${sites.length} sites are on kit ${kit}.\n`);
 // The kit's plugin, packed for this kit by release:prepare (docs/plans/kit-plugin-cut.md): publishing it on Tessera is
 // the owner's word, now that the sites are live on that kit. Said, never run: a Tessera version can't be replaced. It is
 // BitPortal's, so it is published by the official key (docs/backlog/kit-plugin-on-tessera.md), through sign-as, which
