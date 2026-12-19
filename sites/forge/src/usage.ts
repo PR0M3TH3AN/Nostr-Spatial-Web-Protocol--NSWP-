@@ -15,11 +15,18 @@ export function countPublicVisit(kit: WorldKit, verifiedSlug: string | undefined
     const client = (window as Window & { BitPulseUsage?: Client }).BitPulseUsage;
     if (!client || !allowed()) return;
     const xr = kit.editorXR?.();
+    let tell = localStorage.getItem("bitpulse.usage.v1") === null;
     const usage = client.install({
       app: "forge", surface: stress ? "stress" : "world",
-      // Count only while the on-page notice and control are accessible.
-      eligible: () => allowed() && !xr?.isPresenting && !kit.editorCovered?.() && !kit.crossingActive?.() &&
-        !document.pointerLockElement && !document.querySelector("dialog[open]"),
+      eligible: () => {
+        if (!allowed() || xr?.isPresenting || kit.editorCovered?.() || kit.crossingActive?.() ||
+          document.pointerLockElement || document.querySelector("dialog[open]")) return false;
+        if (tell) {
+          tell = false;
+          kit.controls.say("Public visits are counted", "Turn off usage totals for Portal and Forge in View. No names or page addresses are shared.");
+        }
+        return true;
+      },
     });
     kit.controls.add({
       id: "forge-usage-totals",
@@ -29,7 +36,7 @@ export function countPublicVisit(kit: WorldKit, verifiedSlug: string | undefined
       act() {
         usage.setEnabled(!usage.enabled());
         kit.controls.add();
-        kit.controls.say(usage.enabled() ? "Usage totals on" : "Usage totals off");
+        kit.controls.say(usage.enabled() ? "Sharing public visit counts" : "Public visit counts off");
       },
     });
   } catch {
