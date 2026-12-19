@@ -1,3 +1,4 @@
+import { mapSides } from "./map-size.js";
 import { signedAtlas, remoteAtlas, stageAtlas } from "./atlas-network.js";
 import type { PublicDistrict } from "./atlas-publish.js";
 import { openRelease, prepareHosts } from "./release.js";
@@ -136,7 +137,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       await task();
     } catch (e) {
       status=(e instanceof Error ? e.message : "World unavailable.").slice(0, 180);
-      f.warning(status);
+      f.warning(status,{tool:"world",operation:text.startsWith("Saving")?"save":text.startsWith("Opening")?"load":"other"});
     } finally {
       busy = false;
       display();
@@ -513,11 +514,28 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   });
   const motion = () => f.blockout.state.motion ?? defaultMotion;
   const unavailable = () => f.playing || !!confirm;
+  actions.push({
+    id:"fg-access-issues",section:"world-settings",kind:"line",hidden:unavailable,
+    label:()=>f.issues.summary(),act(){},
+  });
   const adjust = (patch: Partial<Motion>) => {
     if (unavailable() || !f.ready) return;
     return f.change({ ...f.blockout.state, motion: { ...motion(), ...patch } })
       .catch(err => f.refuse(err.message));
   };
+  actions.push({
+    id:"fg-access-map-size", section:"world-settings", kind:"line", hidden:unavailable,
+    label:()=> "Map size · " + f.mapSide + " m per side. Resizing keeps positions and can be undone.", act() {},
+  });
+  for (const side of mapSides) actions.push({
+    id:"fg-access-map-"+side, section:"world-settings", hidden:unavailable,
+    label:side+" × "+side+" m", on:()=>side===f.mapSide,
+    act:async()=>{
+      if (unavailable() || side===f.mapSide) return;
+      if (busy || attached() || visit) return f.refuse("Finish My Worlds or open a standalone copy first.");
+      if (await f.resizeMap(side)) c.say("Map resized to "+side+" m per side. Undo to restore.");
+    },
+  });
   for (const [key, title] of [["ground", "Ground terrain"], ["swim", "Swimming"]] as const)
     actions.push({
       id: "fg-access-" + key, section: "world-settings", hidden: unavailable,

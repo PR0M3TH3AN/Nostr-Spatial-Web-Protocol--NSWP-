@@ -143,11 +143,19 @@ async function profile(mode) {
       const samples=await page.evaluate(async()=>{
         const t=window.__nswpTest,f=window.__forge;
         const ys=[];
-        for(const z of [4,3.4,2.5,1.5,0,-1,-2]) {
+        let scene=t.console.group;
+        while(scene.parent)scene=scene.parent;
+        const figure=scene.getObjectByName("forge-station-figure");
+        const body=figure.getObjectByName("docent");
+        const left=body.getObjectByName("leftFoot"),right=body.getObjectByName("rightFoot");
+        const point=body.position.clone();
+        const altitude=o=>o.getWorldPosition(point).y+f.offset();
+        for(const z of [4,3.4,2.5,1.5,0,-1,-2,0,2.5,4]) {
           t.teleport(0,z);
           for(let j=0;j<4;j++) {
             await new Promise(requestAnimationFrame);
-            ys.push([f.offset(),...["nswp-main-door","forge-station-ranger","forge-station-figure"].map(n=>t.thing(n)?.world[1]+f.offset())]);
+            ys.push([f.offset(),...["nswp-main-door","forge-station-ranger","forge-station-figure"].map(n=>t.thing(n)?.world[1]+f.offset()),
+              altitude(body),Math.min(altitude(left),altitude(right))]);
           }
         }
         return ys;
@@ -155,7 +163,8 @@ async function profile(mode) {
       const delta=i=>Math.max(...samples.map(p=>p[i]))-Math.min(...samples.map(p=>p[i]));
       assert.ok(delta(0)>.25,"Walk down the bank "+delta(0));
       for(let i=1;i<=3;i++)assert.ok(delta(i)<.002,"Moving anchor "+i+" "+delta(i));
-      console.log("Gate, Mira and interaction capsule stayed level across",delta(0),"m");
+      assert.ok(delta(4)<.025 && delta(5)<.045, "Mira's mesh or feet drifted "+JSON.stringify(samples));
+      console.log("Gate, Mira, feet and interaction capsule stayed level across",delta(0),"m",delta(4),delta(5));
       await page.evaluate(()=>window.__nswpTest.teleport(-0.65,-6.25));
       await page.waitForTimeout(700);
       await page.screenshot({path:"/tmp/woodland-cascade.png"});

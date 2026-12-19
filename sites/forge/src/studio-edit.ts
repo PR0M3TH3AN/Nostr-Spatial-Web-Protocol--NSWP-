@@ -29,7 +29,7 @@ type Grab = {
   delta?: Point;
 };
 const v = (p: Point) => new T.Vector3(...p).multiplyScalar(0.001);
-const supported = (p: Part) => p.shape === "Box" || p.shape === "Plane";
+const supported = (p: Part) => !p.recipe && (p.shape === "Box" || p.shape === "Plane");
 const diff = new T.Vector3();
 function lines(color: number, order: number) {
   const result = new T.LineSegments(
@@ -120,6 +120,7 @@ export class MeshEdit {
     return this.selected.size > 1 ? ["Move", ...delta, ...slots] : [this.mode as Mode, this.index, ...delta];
   }
   private enter(mode: Pick) {
+    if(mode!=="Object")this.d.selection.depth=9;
     this.partId = this.d.part.id;
     this.mode = mode;
     this.adding = false;
@@ -498,7 +499,7 @@ export class MeshEdit {
         });
         this.enter("Object");
       },
-      () => !!d.part.edits,
+      () => !d.part.recipe && !!d.part.edits,
     );
   }
 }

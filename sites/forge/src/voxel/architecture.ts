@@ -147,14 +147,37 @@ export function toggleConnection(s: Studio, index: number, face: Face) {
     s.joints = s.joints!.filter(pair => pair !== choice.remove);
     return;
   }
+  const before = { ...s, joints: s.joints?.slice() };
   (s.joints ??= []).push([index,choice.target!]);
-  validateClearance(s);
+  validateClearance(s, before);
 }
 
 // Run only on release or an explicit command. Decorative trim has no collider.
-export function validateClearance(s: Studio) {
+export function validateClearance(s: Studio, previous?: Studio) {
   if (!s.joints?.length && !s.blocks.some(b => b.steps)) return;
   const ports = sockets(s.blocks, s.joints);
+  // A previously accepted building may already have trim or columns in
+  // its stair clearance. Check every new or changed pair, including changes
+  // to the sockets. Match duplicates once each, even after a block deletion.
+  const kept = new Set<number>();
+  if (previous) {
+    const key = (b: Block, socket: Sockets) => JSON.stringify([b, socket]);
+    const old = sockets(previous.blocks, previous.joints);
+    const counts = new Map<string, number>();
+    previous.blocks.forEach((b,i) => {
+      const k = key(b, old[i]);
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    });
+    s.blocks.forEach((b,i) => {
+      const k = key(b, ports[i]), n = counts.get(k) ?? 0;
+      if (n) {
+        kept.add(i);
+        counts.set(k, n - 1);
+      }
+    });
+    if (kept.size === s.blocks.length) return;
+  }
+  const changed = (a: number, b: number) => !kept.has(a) || !kept.has(b);
   const parts = s.blocks.map((b,i) => architecture(b, ports[i]));
   const sketches = s.blocks.flatMap((b,owner)=>!b.sketch ? [] : solids(b).filter(p=>p.role!=='trim' && p.role!=='band').map(p=>{
     const rim=p.rim.map(q=>worldPoint(b,q)), xs=rim.map(p=>p[0]), zs=rim.map(p=>p[1]);
@@ -170,11 +193,12 @@ export function validateClearance(s: Studio) {
       return [x+(u-x)*.001,z+(v-z)*.001];
     });
     if(sketches.some(p=>{
+      if(!changed(step.owner,p.owner)) return false;
       if(p.left>step.right || p.right<step.left || p.front>step.back || p.back<step.front) return false;
       if(p.owner!==step.owner) return blocked(p.rim,p.bottom,p.top);
       return p.role!=="step" && p.bottom<step.top+2100 && p.top>step.bottom && intersectRims(p.rim,inset);
     }) ||
-       parts.some((pieces,i)=>pieces.some(p=>{
+       parts.some((pieces,i)=>changed(step.owner,i) && pieces.some(p=>{
          if (p.detail || p.y>=step.top+2100 || p.y+p.h<=step.bottom) return false;
          const {x,z,w,d}=p;
          const rim:Point[]=[[x,z],[x+w,z],[x+w,z+d],[x,z+d]];
@@ -186,10 +210,10 @@ export function validateClearance(s: Studio) {
       const { x,z,w,d }=space;
       const corners: Point[]=[[x,z],[x+w,z],[x+w,z+d],[x,z+d]];
       const rim=corners.map(p=>worldPoint(s.blocks[owner],p));
-      if (sketches.some(p=>p.bottom<space.y+space.h && p.top>space.y && intersectRims(p.rim,rim)))
+      if (sketches.some(p=>changed(owner,p.owner) && p.bottom<space.y+space.h && p.top>space.y && intersectRims(p.rim,rim)))
         throw Error("Keep entrances and stairs clear.");
     }
-    if (parts.some((pieces,i) => i !== owner && i !== other &&
+    if (parts.some((pieces,i) => i !== owner && i !== other && changed(owner,i) &&
       pieces.some(p => !p.detail && overlapsPlan(p,s.blocks[i].frame,space,s.blocks[owner].frame)))) throw Error("Keep entrances and stairs clear.");
   }
   for (const [a,b] of s.joints ?? []) {

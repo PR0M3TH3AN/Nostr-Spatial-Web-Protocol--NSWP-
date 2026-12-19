@@ -45,7 +45,15 @@ export interface MeshAnswer {
 
 const fields = new BrushCache();
 
-type Resident = { revision:number; recipe:Recipe; field:ReturnType<BrushCache["prepare"]> };
+type Field = ReturnType<BrushCache["prepare"]>;
+// Profile-only patches need no 3D chunk index or replay checkpoints.
+// Keep this lazy even across revision reuse. A later zoom can request
+// exact chunks from the same immutable recipe.
+function deferredField(recipe:Recipe):Field {
+  let read:Field|undefined;
+  return c=>(read??=fields.prepare(recipe))(c);
+}
+type Resident = { revision:number; recipe:Recipe; field:Field };
 let resident:Resident|undefined;
 const scope = self as unknown as { onmessage: ((e: MessageEvent<MeshJob>) => void) | null; postMessage(m: unknown, transfer: Transferable[]): void };
 
@@ -59,7 +67,7 @@ scope.onmessage = async (e) => {
     scope.postMessage({job,key:keys[0],error:"Missing terrain revision",mesh:null,fieldMs:0,meshMs:0,digest:null} satisfies MeshAnswer,[]);
     return;
   }
-  const field = e.data.transport||e.data.repaint ? undefined : prior?.field??fields.prepare(recipe);
+  const field = e.data.transport||e.data.repaint ? undefined : prior?.field??deferredField(recipe);
   resident=revision!==undefined && field ? {recipe,revision,field} : undefined;
   for (const key of keys) {
     try {
@@ -83,7 +91,7 @@ scope.onmessage = async (e) => {
 };
 
 /** One chunk: its field, its surface, timed, and what to hand over without copying. */
-async function make(job: number, recipe: Recipe, key: string, field: ReturnType<BrushCache["prepare"]>, digest?: boolean, preview?:boolean, tile?: Tile): Promise<[MeshAnswer, Transferable[]]> {
+async function make(job: number, recipe: Recipe, key: string, field: Field, digest?: boolean, preview?:boolean, tile?: Tile): Promise<[MeshAnswer, Transferable[]]> {
   {
     const t0 = performance.now();
     const before = fields.hits;

@@ -144,6 +144,21 @@ describe("the Full screen button at the top", () => {
   /** The device, as a page sees it: a mouse (a desk), or a touch screen only. */
   const device = (pointer: "fine" | "coarse") => vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes(pointer) }));
 
+  it("leaves presses alone in a manual editor even after a fullscreen visit", async () => {
+    device("fine");
+    vi.stubGlobal("localStorage", { getItem: () => "1", setItem: vi.fn(), removeItem: vi.fn() });
+    fs.resumeFullscreen(undefined, "manual");
+    fs.resumeFullscreen();
+    const c = await controls();
+    const toggle = fs.fullscreenAction(c, () => false);
+    expect(fs.fullscreenWaiting()).toBe(false);
+    expect(doc.fullscreenElement).toBeNull();
+    await toggle.act?.();
+    expect(doc.fullscreenElement).not.toBeNull();
+    await toggle.act?.();
+    expect(doc.fullscreenElement).toBeNull();
+  });
+
   it("shows on a desk while the screen isn't filled, hides once it is, and fills it when pressed", async () => {
     device("fine");
     const c = await controls();

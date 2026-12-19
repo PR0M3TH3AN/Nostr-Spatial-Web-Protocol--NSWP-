@@ -2,7 +2,12 @@
 
 ## Studio workbench
 
-Open **Scene → Studio** on a wide desktop or **Forge → Studio** on the wrist. The level stays in memory while a separate turntable shows the Woodland lantern. On desktop select a part by clicking, drag to turn and scroll to zoom. In a headset point away from the palette and press the trigger, or use Previous and Next on the wrist. Turntable changes the preview angle. Yaw changes the part itself. **Move & resize** on the wrist opens the transforms. All lengths are in millimetres.
+Open **Scene → Studio** on a wide desktop or **Forge → Studio** on the wrist. The level stays in memory while a separate turntable shows the Woodland lantern. Start with the whole model. Drag a selection to move it. Double-click to enter a group, use **Up one level** to step out, or choose **Select whole model**. Use **Mark**, pick another part or group, then **Group with marked**. Up to eight nested groups are supported. The selection trail and dimensions refer to the current level. Grid squares measure 50 mm.
+
+- On desktop, right drag to turn the view, Space + drag to pan, and scroll to zoom. Use **Drag part** for an individual part. The size controls change the actual model. **Center view** resets the camera.
+- In a headset use **Groups** to enter or leave a selection. Use one grip to move, two to turn and size, or open **Move & resize** for numeric adjustments.
+- In **Solids**, mark a cutter, pick a second part and choose **Union**, **Subtract** or **Intersect**. The cutter comes out of the second part for Subtract. Change the operation or restore the original operands while the recipe is live. **Expand to editable mesh** enables face editing and reuse as a cutter. Use Undo to reverse expansion. Solids require closed, axis-aligned box meshes with rectangular faces and quarter turns. The result must fit 96 faces and 128 vertices.
+- Under **Materials & FX**, use **Edit shared enamel** to change the layered finish for all enamel parts. **Paint particles on parts** places a stamp on a top or side face. Pick the effect, then click the surface. A new stamp replaces the previous one on that part. Up to eight parts can emit per model. Forge placements retain the stamps. Static GLB exports omit them.
 
 Choose a shape and add it, duplicate a part, change its finish or remove it. The workbench accepts 1–64 parts and retains 32 undo steps independently of world edits. The enamel uses a small layered color tile shared by all enamel parts. The preview has its own lights, grid and selection box. Close with **Done** or **‹ Tools** to restore the landscape.
 

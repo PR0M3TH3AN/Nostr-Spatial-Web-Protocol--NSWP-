@@ -3,6 +3,7 @@
 export type Point = [number, number, number];
 export type Mode = "Face" | "Edge" | "Vertex";
 export type Op =
+  | ["Mesh", number, ...number[]]
   | [Mode, number, number, number, number]
   | ["Move", number, number, number, ...number[]]
   | ["Merge", 0 | 1, ...number[]]
@@ -275,8 +276,15 @@ export function cage(shape: string, ops: Op[] = []): Cage {
           ],
         }
       : { points: square(0), faces: [[0, 1, 2, 3]] };
-  for (const op of ops) {
-    apply(c, op);
+  for (const [i,op] of ops.entries()) {
+    if(Array.isArray(op)&&op[0]==="Mesh"){
+      const n=op[1], first=2+3*n;
+      if(i!==0||shape!=="Box"||!Number.isInteger(n)||n<4||n>128||
+        op.length<=first||(op.length-first)%4||op.length-first>384||
+        op.slice(first).some(v=>!Number.isInteger(v)||Number(v)<0||Number(v)>=n)) bad();
+      c.points=Array.from({length:n},(_,j)=>op.slice(2+j*3,5+j*3) as Point);
+      c.faces=Array.from({length:(op.length-first)/4},(_,j)=>op.slice(first+4*j,first+4*j+4) as number[]);
+    }else apply(c, op);
     validateCage(c);
   }
   return c;

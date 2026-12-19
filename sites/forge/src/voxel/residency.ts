@@ -3,9 +3,9 @@
 import { profileHeight } from "./profile-height.js";
 import { foundationChunks,bedChunks,chunkField, parseKey, strokeBox } from "./field.js";
 import { meshChunk, type ChunkMesh } from "./mc.js";
-import type { Recipe } from "./recipe.js";
+import type { Recipe, Stroke } from "./recipe.js";
 
-export type Focus = { x: number; z: number; radius?: number };
+export type Focus = { x: number; z: number; radius?: number; minSpan?: number };
 export type Patch = {
   x: number; z: number; span: number;
   // Common edge sample spacing for west, east, north, south.
@@ -93,7 +93,7 @@ export function terrainPlan(r: Recipe, focus: Focus[]) {
     if (x>=x1 || z>=z1) return;
     const distance = ranges[Math.log2(span/base)];
     const refine = x+span>x1 || z+span>z1 || required(x,z,span)<span ||
-      focus.some(f => Math.hypot(Math.max(x-f.x,f.x-x-span,0), Math.max(z-f.z,f.z-z-span,0)) <= distance+(f.radius??0)) ||
+      focus.some(f => span>(f.minSpan??base) && Math.hypot(Math.max(x-f.x,f.x-x-span,0), Math.max(z-f.z,f.z-z-span,0)) <= distance+(f.radius??0)) ||
       boxes.some(b => b[0] <= (x+span+base)*1000 && b[3] >= (x-base)*1000 &&
                       b[2] <= (z+span+base)*1000 && b[5] >= (z-base)*1000);
     if (span>base && refine) children(p).forEach(visit);
@@ -227,13 +227,18 @@ export function generatePatch(r:Recipe,p:Patch) {
 // a fresh border even if this patch kept its own resolution. Exact 8 m
 // cubes retain the standard keys used for soil, roads and water.
 export type Tile = Patch & { cy:number };
+function tileKey(p:Patch,cy:number) {
+  const name=[p.x/p.span,cy,p.z/p.span].join();
+  return p.span===base && p.edges.every(e=>e===.25)
+    ? name : name+"/"+p.span+"/"+p.edges.join()+(p.volume?"/v":"");
+}
+
 export function tilePlan(r:Recipe, focus:Focus[]) {
   const tiles=new Map<string,Tile>();
   const {boxes,contacts}=index(r);
   // A flat base exactly at a chunk edge is emitted by the lower layer.
   const reach=Math.ceil(r.terrain.heightMm*5/8);
   for (const p of terrainPlan(r,focus)) {
-    const exact=p.span===8 && p.edges.every(e=>e===.25);
     let min=0,max=0;
     if(p.span===base || p.volume) {
       const span=p.span*1000, halo=span/32;
@@ -252,9 +257,7 @@ export function tilePlan(r:Recipe, focus:Focus[]) {
       }
     }
     for(let cy=min;cy<=max;cy++){
-      const name=[p.x/p.span,cy,p.z/p.span].join();
-      const key=exact?name:name+"/"+p.span+"/"+p.edges.join()+(p.volume?"/v":"");
-      tiles.set(key,{...p,cy});
+      tiles.set(tileKey(p,cy),{...p,cy});
     }
   }
   return tiles;
@@ -273,12 +276,49 @@ export function nextFocus(x:number,z:number,prior?:Focus):Focus {
 // Snap brush and eye positions to the same dead band. The brush gets
 // priority in the editor even when the user is viewing the whole table.
 // A very large brush must never force all 6,400 columns to full detail.
-export function activeFocus(eye:Focus,brush:Focus|undefined,prior?:Focus):Focus {
+export function activeFocus(eye:Focus,brush:Focus|undefined,prior?:Focus,scale=1):Focus {
   const {x,z}=brush??eye;
   const focus=nextFocus(x,z,prior);
   const radius=brush ? Math.min(16,Math.ceil((brush.radius??0)/4)*4) : 0;
-  if (focus===prior && (focus.radius??0)===radius) return focus;
-  return radius ? { x:focus.x,z:focus.z,radius } : {x:focus.x,z:focus.z};
+  // A 25 cm sample is only 0.43 mm on a fitted 640 m table. Aim for
+  // 2.5–5 mm on the tabletop, keeping at least three samples per brush
+  // radius. Retain a little hysteresis while pinching near a boundary.
+  // This is a focus hint only. Caves, contacts and seam balancing win.
+  let span=base;
+  while(span<64 && (!brush || (brush.radius??0)>=3*span/16)) {
+    const threshold=(prior?.minSpan??base)>span ? .00275 : .0025;
+    if(scale*span/32>=threshold)break;
+    span*=2;
+  }
+  if (focus===prior && (focus.radius??0)===radius && (focus.minSpan??base)===span) return focus;
+  return {x:focus.x,z:focus.z,...(radius?{radius}:{}),...(span>base?{minSpan:span}:{})};
+}
+
+// During a drag, reuse the displayed patch partition. Planning the world
+// again per point would repeatedly move every seam underneath the stroke.
+// Project a segment onto whole columns with a halo for shared normals.
+// New peaks or cuts can cross an unoccupied vertical layer before commit.
+export function previewTiles(r:Recipe,tiles:ReadonlyMap<string,Tile>,segment:Stroke,wanted:Map<string,Tile>) {
+  const [x0,y0,z0,x1,y1,z1]=strokeBox(segment);
+  // tilePlan emits the layers in a column consecutively.
+  let previous:Tile|undefined;
+  for(const tile of tiles.values()){
+    const {x,z,span}=tile;
+    if(previous && previous.x===x && previous.z===z)continue;
+    previous=tile;
+    const stride=span*1000, step=stride/32;
+    const halo=tile.edges.some(e=>e>.25)?step*2:step;
+    if(x*1000>x1+halo || z*1000>z1+halo || x*1000+stride<x0-halo || z*1000+stride<z0-halo)continue;
+    if(span>base && !tile.volume){
+      // A height grid cannot preview an undercut. Leave it in place
+      // until the atomic commit switches to the volumetric mesher.
+      if(segment.profile)wanted.set(tileKey(tile,0),tile);
+      continue;
+    }
+    const first=Math.max(Math.floor(r.boundsMm[1]/stride),Math.floor((y0-step-1)/stride));
+    const last=Math.min(Math.ceil(r.boundsMm[4]/stride)-1,Math.floor((y1+step)/stride));
+    for(let cy=first;cy<=last;cy++)wanted.set(tileKey(tile,cy),{...tile,cy});
+  }
 }
 
 // Dirty keys always refer to exact 8 m cubes. Match them to the patch
