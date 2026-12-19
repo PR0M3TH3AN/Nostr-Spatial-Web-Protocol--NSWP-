@@ -8,7 +8,7 @@ import { sampleBall } from "./sample-ball.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { Forge } from "./forge.js";
 import type { Studio } from "./voxel/studio.js";
-import { cliffAngle, original, waters, type Paint } from "./catalog.js";
+import { cliffAngle, original, waters, regionPaint, maxRegions, type GroundRegion, type Paint } from "./catalog.js";
 import {
   fronts,
   skyBodies,
@@ -24,7 +24,7 @@ import {
   type Day,
   type FinishLayer,
 } from "./environment.js";
-import { mineralColors, deposits, highland } from "./geology.js";
+import { mineralColors, deposits, highland, stones, covers } from "./geology.js";
 
 type Add = (a: UiAction) => void;
 type Change = (fn: (s: Studio) => void) => Promise<void>;
@@ -32,8 +32,11 @@ const cycle = <T>(all: readonly T[], value: T) => all[(all.indexOf(value) + 1) %
 const hex = (c: number) => "#" + c.toString(16).padStart(6, "0");
 const percent = (n: number) => n + "%";
 const time = (n: number) => String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0");
-import {pavements} from "./road-data.js";
-const names: Record<Slot, string> = {
+import {lines,pavements,streets,type Pavement} from "./road-data.js";
+import {materialLink,materialUsers,resetFinish,type MaterialBack,type MaterialEditor} from "./material-links.js";
+import {roadPatterns,roadPreview,roadRepeat,textureRepeat} from "./road-pattern.js";
+import {groundBands,groundChart} from "./ground-layers.js";
+export const names: Record<Slot, string> = {
   grass: "Grass & cover",
   rock: "Rock",
   soil: "Soil",
@@ -129,12 +132,61 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       },
     });
   }
+  let editor: MaterialEditor | undefined;
+  // Open the shared editor on one slot from a tool or a selection, with a
+  // way back to it. The editor rows live in the terrain panel.
+  function openMaterial(slot: Slot, owner: string, view?: "ground", set = 0) {
+    const panel = f.panel,
+      tool = !!f.blockout.tool;
+    editor?.focus(slot, {
+      label: owner,
+      go() {
+        f.materialsOpen = false;
+        f.panel = panel;
+        if (f.inXR) f.wrist.open();
+        else f.openInspector?.(undefined, tool);
+        refresh();
+      },
+    }, view, set);
+    f.panel = "terrain";
+    f.materialsOpen = true;
+    if (f.inXR) f.wrist.open();
+    else f.openInspector?.("Materials");
+    refresh();
+  }
+  function link(o: Omit<Parameters<typeof materialLink>[1], "name" | "color" | "open">) {
+    materialLink(add, { ...o, name: (s) => names[s], color: (s) => hex(baseColor(palette(), s)), open: openMaterial });
+  }
   function materials() {
     let choosing = false;
     let slot: Slot = "grass";
     let channel = "color";
+    let back: MaterialBack | undefined;
+    let groundSet = 0;
     const closed = () => !f.materialsOpen && !f.inXR;
     const hide = () => closed() || choosing;
+    const street = () => (streets as readonly string[]).includes(slot);
+    add({
+      id: "fg-mat-back",
+      hidden: () => {
+        // Opened another way (the toolbar's Materials): nothing to go back to.
+        if (closed()) back = undefined;
+        return !back;
+      },
+      label: () => "‹ Back to " + back?.label,
+      act() {
+        const to = back;
+        back = undefined;
+        to?.go();
+      },
+    });
+    add({
+      id: "fg-mat-users",
+      kind: "line",
+      hidden: () => closed() || choosing,
+      label: () => materialUsers(state(), slot),
+      act() {},
+    });
     const finish = () => palette().finishes?.[slot] ?? {};
     const water = () => slot === "water" || slot === "deep";
     const tune = (patch: FinishLayer, tile?: string) =>
@@ -173,7 +225,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         on: () => choice === slot,
         act() {
           layers.close();
-          library = false;channel = "color";
+          library = false;channel = (streets as readonly string[]).includes(choice) ? "road" : "color";
           slot = choice;
           choosing = false;
         },
@@ -335,10 +387,12 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     );
     const basics = () => hide() || layers.visible() || (library && !water());
     const active = (key:string) => !basics() && channel === key;
-    for (const [id,label] of [["color","Color"],["pattern","Texture"],["noise","Noise"],["bump","Bump"],
+    const ground = () => slot === "grass" || slot === "soil" || slot === "rock";
+    for (const [id,label] of [["color","Color"],["road","Road pattern"],["ground","Ground layers"],["pattern","Texture"],["noise","Noise"],["bump","Bump"],
       ["reflect","Reflectance"],["preset","Presets"]] as const) {
       add({id:"fg-mat-channel-"+id,label,
-        hidden:()=>closed()||(water()&&id!=="color"&&(slot==="deep"||!["bump","reflect"].includes(id))),
+        hidden:()=>closed()||(id==="road"&&!street())||(id==="ground"&&!ground())||
+          (water()&&id!=="color"&&(slot==="deep"||!["bump","reflect"].includes(id))),
         on:()=>active(id),
         act(){choosing=false;layers.close();library=false;channel=id;}
       });
@@ -498,17 +552,294 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         key === "scale" ? 1 : 0,
       );
     }
+    // Road pattern: everything that repeats on a road, shown from above,
+    // with the controls that change it next to the picture.
+    const noRoad = () => !active("road") || !street();
+    const pave = () => slot as Pavement;
+    const roadPicture = roadPreview(208);
+    add({
+      id: "fg-mat-road-preview",
+      kind: "tile",
+      hidden: noRoad,
+      label: () => names[slot] + " from above · 7 m",
+      picture: () =>
+        roadPicture(pave(), baseColor(palette(), slot), finish(), f.blockout.road, f.blockout.roadRadius / 1000),
+      act() {},
+    });
+    add({
+      id: "fg-mat-road-repeat",
+      kind: "line",
+      hidden: noRoad,
+      label: () => roadRepeat(pave(), finish(), f.blockout.road.line),
+      act() {},
+    });
+    add({
+      id: "fg-mat-road-plain",
+      hidden: noRoad,
+      label: "Plain",
+      on: () => !textureRepeat(finish()),
+      act: () => tune({ mix: 0 }),
+    });
+    for (const pattern of roadPatterns)
+      add({
+        id: "fg-mat-road-type-" + pattern,
+        hidden: noRoad,
+        label: pattern[0].toUpperCase() + pattern.slice(1),
+        on: () => !!textureRepeat(finish()) && (finish().pattern ?? "grain") === pattern,
+        act: () => tune({ pattern, mix: finish().mix || 50 }),
+      });
+    slider(
+      "fg-mat-road-size",
+      "Repeat size",
+      () => noRoad() || !textureRepeat(finish()),
+      () => finish().scale ?? 100,
+      (n) => tune({ scale: n }),
+      400,
+      10,
+      (n) => {
+        const r = textureRepeat({ ...finish(), scale: n });
+        return r ? Math.round(r.w * 100) + " × " + Math.round(r.h * 100) + " cm" : n + "%";
+      },
+    );
+    slider(
+      "fg-mat-road-mix",
+      "Pattern strength",
+      () => noRoad() || !textureRepeat(finish()),
+      () => finish().mix ?? 50,
+      (n) => tune({ mix: n }),
+    );
+    for (const turn of [0, 45, 90] as const)
+      add({
+        id: "fg-mat-road-turn-" + turn,
+        hidden: () => noRoad() || !textureRepeat(finish()),
+        label: "Turn " + turn + "°",
+        on: () => (finish().rotate ?? 0) === turn,
+        act: () => tune({ rotate: turn }),
+      });
+    add({
+      id: "fg-mat-road-turn-note",
+      kind: "line",
+      hidden: () => noRoad() || !textureRepeat(finish()),
+      label: "Turns follow the map, not each road's direction.",
+      act() {},
+    });
+    const noLane = () => noRoad() || slot === "sidewalk";
+    for (const line of lines)
+      add({
+        id: "fg-mat-road-line-" + line.toLowerCase(),
+        hidden: noLane,
+        label: "Lane paint · " + line,
+        on: () => f.blockout.road.line === line,
+        act() {
+          f.blockout.road.line = line;
+          refresh();
+        },
+      });
+    add({
+      id: "fg-mat-road-line-note",
+      kind: "line",
+      hidden: noLane,
+      label: "Lane paint applies to the next road you draw.",
+      act() {},
+    });
+
+    // Ground layers: which material the natural ground takes at each slope
+    // and height, with the rules that move the edges beside the chart. Set 0
+    // is the world's own rules; sets 1–3 are painted on with the region
+    // brush and keep whatever they leave out from the world.
+    const noGround = () => !active("ground") || !ground();
+    const rules = () => regionPaint(palette(), groundSet);
+    const regionsList = () => palette().regions ?? [];
+    const setName = (i: number) => (i ? regionsList()[i - 1]?.name ?? "Set " + i : "World");
+    const setRule = (patch: Partial<GroundRegion>) =>
+      edit((p) => {
+        if (!groundSet) Object.assign(p, patch);
+        else {
+          p.regions = structuredClone(p.regions ?? []);
+          p.regions[groundSet - 1] = { ...p.regions[groundSet - 1], ...patch };
+        }
+      }, true);
+    for (const i of [0, 1, 2, 3])
+      add({
+        id: "fg-mat-ground-set-" + i,
+        hidden: () => noGround() || (i > 0 && !regionsList()[i - 1]),
+        label: () => setName(i),
+        on: () => groundSet === i,
+        act() {
+          groundSet = i;
+        },
+      });
+    add({
+      id: "fg-mat-ground-new",
+      hidden: () => noGround() || regionsList().length >= maxRegions,
+      label: "+ New set",
+      act: () =>
+        edit((p) => {
+          const list = (p.regions = structuredClone(p.regions ?? []));
+          list.push({ name: "Set " + (list.length + 1) });
+          groundSet = list.length;
+        }, true),
+    });
+    const chart = groundChart(208);
+    add({
+      id: "fg-mat-ground-chart",
+      kind: "tile",
+      hidden: noGround,
+      label: () => setName(groundSet) + " · slope across · height up",
+      picture: () =>
+        chart(rules(), {
+          cover: baseColor(rules(), "grass"),
+          earth: baseColor(rules(), "soil"),
+          rock: baseColor(rules(), "rock"),
+        }),
+      act() {},
+    });
+    add({
+      id: "fg-mat-ground-off",
+      kind: "line",
+      hidden: () => noGround() || state().surface === "natural",
+      label: "Turn on Natural ground below to see these layers in the world.",
+      act() {},
+    });
+    for (const i of [0, 1, 2, 3]) {
+      const band = () => groundBands(rules())[i];
+      add({
+        id: "fg-mat-ground-band-" + i,
+        hidden: () => noGround() || !band(),
+        kind: "swatch",
+        color: () => (band()?.slot === "snow" ? "#dbe6f8" : hex(baseColor(rules(), band()!.slot as Slot))),
+        on: () => !groundSet && band()?.slot === slot,
+        label: () => band()?.text ?? "",
+        act() {
+          // The world's layers open their shared material; a set's colours are its own, below.
+          const b = band();
+          if (!b || b.slot === "snow" || groundSet) return;
+          slot = b.slot;
+        },
+      });
+    }
+    const degrees = (n: number) => n + "°";
+    for (const [key, label, get, max] of [
+      ["angle", "Rock starts", () => cliffAngle(rules()), 90],
+      ["earthAngle", "Earth starts", () => rules().earthAngle ?? Math.max(0, cliffAngle(rules()) - 8), 90],
+      ["blend", "Edge fade", () => rules().blend ?? 12, 45],
+    ] as const)
+      slider("fg-mat-ground-" + key, label, noGround, get, (n) => setRule({ [key]: n }), max, 0, degrees);
+    slider(
+      "fg-mat-ground-snow",
+      "Snow line",
+      () => noGround() || !rules().geology,
+      () => Math.round((rules().geology?.snow ?? 25000) / 500),
+      (n) => setRule({ geology: { ...(rules().geology ?? highland), snow: n * 500 } }),
+      50,
+      -16,
+      (n) => (n >= 50 ? "Off" : n / 2 + " m"),
+    );
+    add({
+      id: "fg-mat-ground-stone",
+      hidden: () => noGround() || !groundSet,
+      label: () => "Stone · " + (rules().geology?.stone ?? "from the world's colours"),
+      act: () => {
+        const g = rules().geology ?? highland;
+        return setRule({ geology: { ...g, stone: rules().geology ? cycle(stones, g.stone) : g.stone } });
+      },
+    });
+    add({
+      id: "fg-mat-ground-cover-kind",
+      hidden: () => noGround() || !groundSet || !rules().geology,
+      label: () => "Ground · " + rules().geology!.cover,
+      act: () => setRule({ geology: { ...rules().geology!, cover: cycle(covers, rules().geology!.cover) } }),
+    });
+    for (const [key, label, from] of [["cover", "Cover colour", "grass"], ["earth", "Earth colour", "soil"], ["rock", "Rock colour", "rock"]] as const) {
+      add({
+        id: "fg-mat-ground-" + key,
+        kind: "field",
+        hidden: () => noGround() || !groundSet,
+        label: () => label + " · " + hex(baseColor(rules(), from)),
+        act(value) {
+          if (!value || !/^#?[0-9a-f]{6}$/i.test(value.trim())) return f.refuse("Enter #RRGGBB.");
+          return setRule({ [key]: parseInt(value.trim().replace("#", ""), 16) });
+        },
+      });
+    }
+    add({
+      id: "fg-mat-ground-name",
+      kind: "field",
+      hidden: () => noGround() || !groundSet,
+      label: () => "Name · " + setName(groundSet),
+      act(value) {
+        const name = value?.trim() ?? "";
+        if (!/^[A-Za-z0-9][A-Za-z0-9 '_-]{0,23}$/.test(name)) return f.refuse("Use 1–24 letters, numbers or spaces.");
+        return setRule({ name });
+      },
+    });
+    add({
+      id: "fg-mat-ground-paint",
+      hidden: () => noGround() || !groundSet,
+      label: () => "Paint " + setName(groundSet) + " onto the land ›",
+      act() {
+        const b = f.blockout;
+        f.materialsOpen = false;
+        f.panel = "nature";
+        f.setMode("off", "land");
+        b.layer = "region";
+        b.regionSet = groundSet;
+        if (f.inXR) f.wrist.open();
+        else f.openInspector?.("Paint");
+        refresh();
+      },
+    });
+    add({
+      id: "fg-mat-ground-remove",
+      tone: "warn",
+      hidden: () => noGround() || !groundSet,
+      label: () => "Remove " + setName(groundSet),
+      act: () => {
+        const gone = groundSet;
+        groundSet = 0;
+        return change((s) => {
+          if (!s.paint?.regions) return;
+          s.paint.regions.splice(gone - 1, 1);
+          if (!s.paint.regions.length) delete s.paint.regions;
+          // Strokes of the removed set restore the world's rules; later sets move down one.
+          for (const m of s.marks ?? [])
+            if (m.kind === "region" && m.set) m.set = m.set === gone ? 0 : m.set > gone ? m.set - 1 : m.set;
+        });
+      },
+    });
+    add({
+      id: "fg-mat-ground-snow-note",
+      kind: "line",
+      hidden: () => noGround() || !!rules().geology,
+      label: () => groundSet ? "Snow needs a stone: choose one above." : "Snow needs geological materials: choose a stone under Terrain rules.",
+      act() {},
+    });
+    add({
+      id: "fg-mat-ground-note",
+      kind: "line",
+      hidden: noGround,
+      label: () => groundSet
+        ? "Painted rock, soil and turf take this set's colours where it holds."
+        : "Erosion, moisture and painted strokes can still change the ground in places.",
+      act() {},
+    });
     add({
       id: "fg-mat-clear",
       hidden: () => basics() || !palette().finishes?.[slot],
       label: () => "Reset " + names[slot],
-      act: () =>
-        edit((p) => {
-          delete p.finishes?.[slot];
-          if (!Object.values(p.finishes ?? {}).some((v) => v.pattern === "image")) delete p.tile;
-          if (!Object.keys(p.finishes ?? {}).length) delete p.finishes;
-        }),
+      act: () => edit((p) => resetFinish(p, slot)),
     });
+    return {
+      focus(next: Slot, from?: MaterialBack, view?: "ground", set = 0) {
+        choosing = false;
+        layers.close();
+        library = false;
+        slot = next;
+        channel = view ?? ((streets as readonly string[]).includes(next) ? "road" : "color");
+        groundSet = set;
+        back = from;
+      },
+    } satisfies MaterialEditor;
   }
   function water() {
     let open = false,
@@ -812,5 +1143,11 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       },
     });
   }
-  return { materials, water, sky, slopes, radius, slider };
+  return {
+    materials: () => (editor = materials()),
+    water, sky, slopes, radius, slider, link, openMaterial,
+    /** Open Ground layers on one set (0 is the world's own rules). */
+    openGround: (set: number, owner: string) => openMaterial("rock", owner, "ground", set),
+    reset: (slot: Slot, natural = false) => edit((p) => resetFinish(p, slot), natural),
+  };
 }

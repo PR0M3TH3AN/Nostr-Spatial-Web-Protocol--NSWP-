@@ -282,7 +282,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         /^fg-(build[xyz]|lighting[xyz]|angle|size-[wdh]|size$)/.test(id) ? "Transform" :
         /^fg-(room-|join-|entrance)/.test(id) ? "Architecture" :
         /^(forge-(smaller|bigger)|fg-(range-|forms?|sculpt-|preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
-        /^fg-(coat-|mat-|cladding|repaint|pin-tint|surface)/.test(id) ? "Materials" :
+        /^fg-(coat-|mat-|cladding|repaint|pin-tint|surface|road-(walk-)?mat|paint-mat|water-mat)/.test(id) ? "Materials" :
         /^fg-(day-|sun|azimuth|fill|sky|elevation|scene)/.test(id) ? "Environment" :
         /^fg-plant-group/.test(id) ? "Species" :
         /^fg-plant-/.test(id) ? "Plants" : "Settings";
@@ -430,8 +430,10 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           const pic = row.picture();
           if (pic) {
             const thumb = document.createElement("canvas");
-            thumb.width = thumb.height = row.id==="fg-mat-preview"||row.id==="fg-mat-saved"?104:64;
+            const large=row.id==="fg-mat-road-preview"||row.id==="fg-mat-ground-chart";
+            thumb.width = thumb.height = large?208:row.id==="fg-mat-preview"||row.id==="fg-mat-saved"?104:64;
             if(thumb.width===104)thumb.style.cssText="width:96px;height:96px;flex:none";
+            if(large)thumb.style.cssText="width:100%;max-width:240px;height:auto;margin:0";
             thumb.getContext("2d")?.drawImage(pic, 0, 0, thumb.width,thumb.height);
             b.append(thumb);
           }
@@ -454,7 +456,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           const w=/channel-|add$|copy$|remove$|up$|down$|show$/.test(row.id)?31:48;
           b.style.cssText="display:inline-block;text-align:center;vertical-align:middle;font-size:11px;padding:4px 1px;margin:2px 1%;width:"+w+"%;";
         }
-        if(row.id.startsWith("fg-mat-starter-")||row.id.startsWith("fg-mat-pick-")||(row.id.startsWith("fg-road-")&&row.kind==="swatch")){
+        if(row.id.startsWith("fg-mat-starter-")||row.id.startsWith("fg-mat-pick-")||row.id.startsWith("fg-mat-ground-band-")||(/^fg-(road-|coat-link|paint-mat|water-mat)/.test(row.id)&&row.kind==="swatch")){
           const swatch=document.createElement("span");
           swatch.style.cssText="display:inline-block;width:24px;height:16px;vertical-align:middle;border-radius:3px;margin-right:9px;box-shadow:inset 0 0 0 1px #fff3";
           swatch.style.backgroundColor=row.color;

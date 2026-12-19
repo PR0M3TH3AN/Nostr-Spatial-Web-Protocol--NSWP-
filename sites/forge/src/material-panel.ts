@@ -9,7 +9,8 @@ export const materialStyles = `
  .channels button{background:transparent;display:flex;align-items:center;gap:7px}
  .channels button:hover{background:#373737}
  .channels button[aria-pressed=true]{background:#eee;color:#161616;font-weight:650}
- .channels button:not([data-id=fg-mat-preview])::before{content:"";width:6px;height:6px;transform:rotate(45deg);border:1px solid currentColor;opacity:.65;flex:none}
+ .channels button[data-id=fg-mat-back]{background:#2d2d2d;margin-bottom:8px}
+ .channels button:not([data-id=fg-mat-preview],[data-id=fg-mat-back])::before{content:"";width:6px;height:6px;transform:rotate(45deg);border:1px solid currentColor;opacity:.65;flex:none}
  .channels button[aria-pressed=true]::before{background:currentColor}
  .channels button[data-id=fg-mat-preview]{display:flex;flex-direction:column;padding:5px 0 10px;color:#ccc;font-size:11px;border-bottom:1px solid #444}
  .channels canvas{margin:0}
@@ -23,6 +24,12 @@ export const materialStyles = `
  .properties button[data-id=fg-mat-slot]{background:#171717;font-weight:600;padding:9px 10px;margin-bottom:12px}
  .properties label{font-size:12px;color:#ddd;margin:8px 0 3px}
  .properties input[type=range]{height:20px;min-height:0;margin:0;padding:0;accent-color:#ededed}
+ .properties button:is([data-id^=fg-mat-road-type-],[data-id=fg-mat-road-plain]){display:inline-block;width:31.3%;margin:3px 1%;padding:6px 2px;text-align:center;font-size:12px}
+ .properties button:is([data-id^=fg-mat-ground-set-],[data-id=fg-mat-ground-new]){display:inline-block;width:23%;margin:3px 1%;padding:6px 2px;text-align:center;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .properties button[data-id^=fg-mat-road-turn-]{display:inline-block;width:31.3%;margin:3px 1%;padding:6px 2px;text-align:center;font-size:12px}
+ .properties button[data-id^=fg-mat-road-line-]{display:inline-block;width:48%;margin:3px 1%;font-size:12px}
+ .properties button:is([data-id=fg-mat-road-preview],[data-id=fg-mat-ground-chart]){display:flex;flex-direction:column;align-items:flex-start;gap:4px;background:#171717}
+ .properties button:is([data-id=fg-mat-road-preview],[data-id=fg-mat-ground-chart]) canvas{width:100%;max-width:240px;height:auto;margin:0}
  .properties button:is([data-id^=fg-mat-pick-],[data-id^=fg-mat-starter-]){display:inline-block;vertical-align:middle;width:48%;margin:3px 1%;padding:7px 5px;font-size:12px}
  .properties button[data-id^=fg-mat-l-pick-]{border-left:3px solid #777}
  .properties button[data-id=fg-mat-l-map]{display:flex;align-items:center;gap:6px}
@@ -113,7 +120,9 @@ export function organizeMaterial(main: HTMLElement, stack: boolean, shared: bool
   panel.append(slot);
   const preview = take("preview");
   if (preview) rail.append(preview);
-  const channels = ["color", "pattern", "noise", "bump", "reflect", "preset"].map((key) => take("channel-" + key));
+  const back = take("back");
+  if (back) rail.append(back);
+  const channels = ["color", "road", "ground", "pattern", "noise", "bump", "reflect", "preset"].map((key) => take("channel-" + key));
   for (const b of channels) if (b) rail.append(b);
   for (const [id, label, active] of [
     ["layers", "Layers", stack],

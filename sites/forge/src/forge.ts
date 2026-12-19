@@ -56,6 +56,7 @@ import { Overview } from "./overview.js";
 import {surfaces3D,highland} from "./geology.js";
 import { sculpt,type Coating,type ToolBrush } from "./catalog.js";
 import type { Coop } from "./coop.js";
+import type { Focus as Palette } from "./workspace.js";
 import { difference } from "./collaboration.js";
 import { Skybox } from "./skybox.js";
 import { PlacedModels } from "./studio-instances.js";
@@ -264,7 +265,8 @@ export class Forge {
     this.note();
     this.kit.controls.add();
   }
-  openInspector?:()=>void;
+  /** Open the desktop inspector, optionally on one palette or as the current tool's properties. */
+  openInspector?:(palette?:Palette,forTool?:boolean)=>void;
   reviewWorld: () => string | null = () => null;
   readonly wrist = new Wrist(this);
   readonly pen = new CommentPen(this, () => this.kit.controls.add(), text => this.kit.controls.say(text));
