@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Headset conversations.** Long thread names leave Close reachable and the private writing prompt stays clear of Send. Message ages match the flat menu.
+
 - **Forge.** Keep optional BitPulse error counts active while editing the same sample, including Undo and Redo. Keep performance comparisons restricted to unchanged samples.
 
 - **Forge editing feedback.** Existing stair overlaps no longer prevent unrelated edits in populated worlds. World Settings shows local issue counts. The optional BitPulse error client is disabled by default.

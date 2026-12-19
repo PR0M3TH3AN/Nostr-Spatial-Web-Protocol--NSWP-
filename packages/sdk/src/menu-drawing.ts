@@ -13,6 +13,7 @@
  * for the flat menu's 780.
  */
 import { ICONS, type IconName } from "./ui/icons.js";
+import { ago } from "./ui/feed.js";
 import { chatParts } from "./ui/chat.js";
 import { sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
 import { FAINT_KEY, scrollMore, SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
@@ -1371,14 +1372,6 @@ export interface ChatLayout {
   empty: string[];
 }
 
-const ago = (at: number): string => {
-  const s = Math.max(0, (Date.now() - at) / 1000);
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  return `${Math.floor(s / 86400)} d ago`;
-};
-
 /**
  * A line with links in it, broken into rows as `wrapWords` breaks one, in runs: plain words, or a link (`link`, its
  * place in `urls`). An address too long for a row of its own is broken where it must be, each piece still the link.
@@ -1438,16 +1431,38 @@ export function layChat(view: UiView, side: ChatSide, o: { measure: Measure; hei
   const tabs: MenuBox[] = [];
   const bold = font(scale, 1, 650);
   const names: Record<ChatSide, string> = { room: view.chat.unread && side !== "room" ? `Room chat: ${view.chat.unread} new` : "Room chat", letters: view.letters.title, feed: "My public feed" };
-  let tx = 1 + H.pad[3];
-  if (sides.length > 1) {
-    for (const s of sides) {
-      const w = 20 + m(names[s], bold);
-      tabs.push({ id: `chat-tab:${s}`, kind: "tab", x: tx, y: H.pad[0], w, h: H.tab, lines: [names[s]] });
-      tx += w + 4;
-    }
-  }
-  const title = side === "feed" ? view.feed.title : side === "letters" ? view.letters.title : view.chat.title;
+  // Reserve Close before allocating tab targets. A long thread name must not take its presses.
   const close = { id: "chat-close", kind: "close", x: width - 2 - H.pad[1] - 30, y: H.pad[0], w: 30, h: 30 };
+  const fitted = (words: string, f: string, room: number): string => {
+    if (m(words, f) <= room) return words;
+    const chars = Array.from(words);
+    let lo = 0, hi = chars.length;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (m(chars.slice(0, mid).join("") + "…", f) <= room) lo = mid;
+      else hi = mid;
+    }
+    return chars.slice(0, lo).join("").trimEnd() + "…";
+  };
+  let tx = 1 + H.pad[3];
+  const available = close.x - H.gap - tx;
+  if (sides.length > 1) {
+    // Keep short tabs at their natural width, then divide the rest among longer ones.
+    const widths = sides.map(s => 20 + m(names[s], bold));
+    let left = available - 4 * (sides.length - 1);
+    const byWidth = sides.map((_, i) => i).sort((a, b) => widths[a]! - widths[b]!);
+    for (const [rank, i] of byWidth.entries()) {
+      const w = Math.min(widths[i]!, left / (sides.length - rank));
+      widths[i] = w;
+      left -= w;
+    }
+    sides.forEach((s, i) => {
+      const w = widths[i]!;
+      tabs.push({ id: `chat-tab:${s}`, kind: "tab", x: tx, y: H.pad[0], w, h: H.tab, lines: [fitted(names[s], bold, w - 20)] });
+      tx += w + 4;
+    });
+  }
+  const title = fitted(side === "feed" ? view.feed.title : side === "letters" ? view.letters.title : view.chat.title, bold, available);
   const inner = width - 2 - 2 * C.list.pad[1];
   const small = font(scale, 0.9);
   const lead = side !== "room" ? wrapWords(m, side === "feed" ? view.feed.lead : view.letters.lead, small, width - 2 - 28) .filter(Boolean) : [];
@@ -1463,26 +1478,24 @@ export function layChat(view: UiView, side: ChatSide, o: { measure: Measure; hei
   const sendW = 26 + m(sendWords, font(scale, 1, feed ? 650 : 500)) + 2;
   const formY = feed ? headH + leadH : o.height - 1 - formH;
   const writeW = width - 2 - 2 * C.form.pad - C.form.gap - sendW;
-  // A suggestion as much as fits on the box's one line, cut with an ellipsis.
-  const fitted = (words: string): string => {
-    const f = font(scale, 16 / (S * scale) * scale);
-    const room = writeW - 22;
-    if (m(words, f) <= room) return words;
-    let n = words.length;
-    while (n > 1 && m(`${words.slice(0, n).trimEnd()}…`, f) > room) n--;
-    return `${words.slice(0, n).trimEnd()}…`;
-  };
-  const write = { id: "chat-write", kind: "field", x: 1 + C.form.pad, y: formY + 1 + C.form.pad, w: writeW, h: C.form.box, lines: [feed ? "Write a post" : suggestion ? fitted(suggestion.replace(/\s+/g, " ")) : side === "letters" ? `Write to ${view.letters.with}, privately` : "Write to the room"] };
+  const fieldFont = font(scale, 16 / S);
+  const prompt = feed ? "Write a post" : side === "letters" ? `Write to ${view.letters.with}, privately` : "Write to the room";
+  const hint = side === "letters" && m(prompt, fieldFont) > writeW - 22
+    ? `Write to ${fitted(view.letters.with, fieldFont, writeW - 22 - m("Write to , privately", fieldFont))}, privately`
+    : prompt;
+  const label = fitted(suggestion ? suggestion.replace(/\s+/g, " ") : hint, fieldFont, writeW - 22);
+  const write = { id: "chat-write", kind: "field", x: 1 + C.form.pad, y: formY + 1 + C.form.pad, w: writeW, h: C.form.box, lines: [label] };
   const send = { id: suggestion ? "chat-suggestion" : "chat-write", kind: "row", x: write.x + write.w + C.form.gap, y: write.y, w: sendW, h: C.form.box, lines: [sendWords] };
   // The list: as many of the newest as fit.
   const listTop = feed ? formY + formH + saidH : headH + leadH;
   const listBottom = feed ? o.height - 1 : formY - saidH;
   const LHpx = S * scale * LH;
+  const nowSec = Math.floor(Date.now() / 1000);
   const raw = side === "room"
     ? view.chat.lines.map((l) => ({ who: l.note ? "" : l.who, text: l.text, small: "", mine: l.mine, note: l.note, color: l.color, faint: false }))
     : side === "feed"
-      ? [...view.feed.posts].map((p) => ({ who: "", text: p.text, small: p.state === "sending" ? "Sending…" : p.state === "failed" ? "Not sent" : p.state === "removing" ? "Taking it back…" : ago(p.at), mine: true, note: false, color: "", faint: p.state !== "out" }))
-      : view.letters.lines.map((l) => ({ who: l.mine ? "" : l.who, text: l.text, small: l.state === "sending" ? "Sending…" : l.state === "failed" ? "Not sent" : ago(l.at), mine: l.mine, note: false, color: "", faint: l.state === "sending" }));
+      ? [...view.feed.posts].map((p) => ({ who: "", text: p.text, small: p.state === "sending" ? "Sending…" : p.state === "failed" ? "Not sent" : p.state === "removing" ? "Taking it back…" : ago(p.at, nowSec), mine: true, note: false, color: "", faint: p.state !== "out" }))
+      : view.letters.lines.map((l) => ({ who: l.mine ? "" : l.who, text: l.text, small: l.state === "sending" ? "Sending…" : l.state === "failed" ? "Not sent" : ago(l.at, nowSec), mine: l.mine, note: false, color: "", faint: l.state === "sending" }));
   const urls: string[] = [];
   const laid = raw.map((r) => {
     const f = r.note ? font(scale, 0.93) : font(scale);
