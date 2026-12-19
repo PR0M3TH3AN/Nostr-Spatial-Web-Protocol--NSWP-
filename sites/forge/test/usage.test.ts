@@ -16,6 +16,7 @@ beforeEach(() => {
   vi.stubGlobal("location", { href: base + "woodland" });
   install.mockClear();
   add.mockClear();
+  vi.mocked(kit.controls.say).mockClear();
   xr.isPresenting = false;
   let enabled = true;
   install.mockReturnValue({ enabled: () => enabled, setEnabled(value: boolean) { enabled = value; } });
@@ -27,6 +28,9 @@ it("names no world, rechecks the page, pauses immersive mode, and provides an in
   const options = install.mock.calls[0][0];
   expect(options).toEqual({ app: "forge", surface: "world", eligible: expect.any(Function) });
   expect(options.eligible()).toBe(true);
+  expect(options.eligible()).toBe(true);
+  expect(kit.controls.say).toHaveBeenCalledTimes(1);
+  expect(kit.controls.say).toHaveBeenCalledWith("Public visits are counted", expect.stringContaining("View"));
   xr.isPresenting = true;
   expect(options.eligible()).toBe(false);
   xr.isPresenting = false;
