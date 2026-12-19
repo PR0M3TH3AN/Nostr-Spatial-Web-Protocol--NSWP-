@@ -430,10 +430,11 @@ is only ever present can't.
 
 ### Asked once
 
-The first time a visitor is in a place at a desk with a mouse, with nothing
-said about how they move there (no `intense` in what they arrived with) and
-nothing kept by that site, the place asks them once: casual or intense, and
-that it can be changed later. Put away without an answer, it is casual.
+At a desk with a mouse, the reference kit starts in Intense unless the
+visitor chose Casual. An explicit arrival setting takes priority, then
+the saved choice on this site. Moving in the menu switches between
+Casual and Intense. A client can send the desk default to older worlds
+that understand the setting. Direct visits use the world's installed kit.
 
 In a headset, with nothing said (no `headset`) and nothing kept, they are
 not asked: the reference SDK starts them the intense way, walking and
@@ -443,23 +444,11 @@ by itself after a while; gone, or put away, it is the intense way, kept
 (the owner, 2026-12-11). A world that starts a headset in steps needs no
 note.
 
-Either way, their answer is then a setting like
-the rest: it goes through every door, so no place they reach that way asks
-again, and their client may keep it with their other settings for their next
-device. Until they have answered, a place says nothing about it. On a touch
-screen nothing is asked and the intense way isn't offered: there is no mouse
-to look with. The two questions are separate: an answer at a desk is never
-taken for one in a headset, or the other way round. A place reached with
-nothing carried (its address typed in, no client) asks once on that site.
-The kit does all of this (`createFps`, `createXrInput`).
-
-**Whoever draws the console asks.** Where a visitor's client draws it,
-above a world in its frame ([NSWP-02](02-doors.md), "The client has the
-menu"), the question at a desk is the client's to ask, once, on its own
-site: the answer is then the visitor's in every world that client shows,
-said to each as it arrives, and the world doesn't ask (`askDeskMoving`).
-In a headset the world draws the console, so the headset's question stays
-the world's to ask.
+A choice goes through doors with the other settings. Desk and headset
+choices are independent. Touch alone never enables mouse look. When
+the client draws the menu above a world ([NSWP-02](02-doors.md)),
+its desk switch sets the preference across the worlds it shows. In
+a headset the world draws the console and offers the headset controls.
 
 ## Who draws it
 

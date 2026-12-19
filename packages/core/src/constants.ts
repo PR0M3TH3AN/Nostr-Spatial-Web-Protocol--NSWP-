@@ -12,6 +12,13 @@ export const SCHEMAS = {
   arrival: "nswp/arrival/0.3",
 } as const;
 
+/** Kit policy for hosts, independent of a world's scene and of headset comfort. */
+export const VISITOR_DEFAULTS = Object.freeze({
+  deskIntense: true,
+  handPointers: false,
+  notificationSounds: false,
+});
+
 export const WELL_KNOWN_PATH = "/.well-known/nswp.json";
 
 /**

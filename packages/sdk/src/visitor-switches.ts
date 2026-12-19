@@ -12,7 +12,7 @@
  *
  * Nothing here draws a model or a picture, so a client's own page can carry it.
  */
-import { mayAskHowTheyMove } from "./ask-once.js";
+import { mayAskDeskMoving } from "./ask-once.js";
 import { DESK_KEY, DESK_QUESTION, DESK_WORDS, hasMouse, keepIntense, keptIntense, startsIntense } from "./fps.js";
 import { setShowsModels, showsModels } from "./models-switch.js";
 import { setShowsPictures, showsPictures } from "./picture.js";
@@ -271,7 +271,7 @@ export function askDeskMoving(controls: Controls, o: { presenting?: () => boolea
     if (name === "menuClose" && asking) answer(false);
   });
   let timer: ReturnType<typeof setTimeout> | null = null;
-  if (hasMouse() && !choice.chosen && mayAskHowTheyMove()) {
+  if (hasMouse() && !choice.chosen && mayAskDeskMoving()) {
     // A moment after the page is up, so the question isn't the first thing drawn over a place still arriving.
     timer = setTimeout(() => {
       timer = null;

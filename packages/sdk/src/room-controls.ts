@@ -3,6 +3,7 @@
  * each, screens and music shared, blocking, and the visitor's public feed. It asks a `Presence` and never a
  * renderer, so it is the same in a world drawn with Three.js and in one made with another engine.
  */
+import { VISITOR_DEFAULTS } from "@nswp/core";
 import * as THREE from "three";
 import { askClientForMic, clientRoomWord, clientSpokeMenu, mayShareScreen, micLentHere, screenNotHere } from "./client-frame.js";
 import { namedHere } from "./index.js";
@@ -825,6 +826,7 @@ export function addRoomControls(
         if (mine || !showsChat()) return;
         controls.signal("heard");
         // Heard as well as seen, from where they stand: nearer is louder and brighter, and it is on their side.
+        if (!VISITOR_DEFAULTS.notificationSounds) return;
         const where = presence.whereIs(m.pubkey);
         opts.sounds?.play("chat", where ?? { distance: 3 });
       }),
@@ -1077,7 +1079,7 @@ export function addRoomControls(
         try {
           await presence.join(invited);
           leftHere = false;
-          controls.signal("join");
+          if (VISITOR_DEFAULTS.notificationSounds) controls.signal("join");
         } catch (err) {
           const why = `Couldn't join: ${err instanceof Error ? err.message : String(err)}`;
           // A room only for people who are signed in: signing in starts there and then, as from You.
