@@ -1830,6 +1830,80 @@ async function editorErrorsTrial() {
   } finally {await ctx.close();}
 }
 
+// Same populated map, same gestures. Timings are observations, never pass thresholds.
+async function strokeTrial() {
+  const ctx = await context();
+  try {
+    await ctx.addInitScript(() => addEventListener("pointerup", () => {
+      if (window.strokeProbe) window.strokeProbe.down = performance.now();
+    }, true));
+    const h = await open(ctx);
+    const { page, ev, frames, forge, until, settled } = h;
+    const run = id => ev(id => window.__nswpTest.controls.run(id), id);
+    await run("fg-bellwater640");
+    if (!await until(() => ev(() => window.__nswpTest.state.forge.ready &&
+      window.__forge.recipe().boundsMm[3] === 320000), 60000)) throw Error("640 m load failed");
+    if (await page.locator("#forge-welcome[open]").isVisible()) await dismissWelcome(h);
+    await h.press(/Add ground/);
+    await frames(4);
+    const start = await forge();
+    await ev(() => {
+      const probe = window.strokeProbe = { release: [], frames: [], workers: [] };
+      // Registered after Forge on the same target. End of synchronous pointer handler.
+      addEventListener("pointerup", () => {
+        if (probe.down !== undefined) probe.release.push(performance.now() - probe.down);
+        probe.down = undefined;
+      }, true);
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (message, ...args) {
+        const t = performance.now();
+        const result = post.call(this, message, ...args);
+        if (message?.keys) probe.workers.push({ ms: performance.now() - t, count: message.keys.length,
+          preview: message.preview, prepare: !!message.prepare, full: !!message.recipe });
+        return result;
+      };
+      const frame = t => {
+        if (probe.last !== undefined) probe.frames.push(t - probe.last);
+        probe.last = t;
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    });
+    const roots = [start.root];
+    for (let i = 1; i <= 5; i++) {
+      const x = 488 + 14 * i;
+      await page.mouse.move(x, 352);
+      await page.mouse.down();
+      await page.mouse.move(x + 10, 348, {steps: 3});
+      await page.mouse.up();
+      const f = await settled(start.strokes + i);
+      if (!f || !f.saved || f.root === roots.at(-1)) throw Error("Stroke failed "+JSON.stringify(await forge()));
+      roots.push(f.root);
+    }
+    const sample = await ev(() => window.strokeProbe);
+    const end = await forge();
+    await run("forge-undo");
+    check("stroke undo restores the exact previous world", (await settled(start.strokes + 4))?.root === roots[4]);
+    await run("forge-redo");
+    check("stroke redo restores the saved world", (await settled(start.strokes + 5))?.root === roots[5]);
+    check("stroke trial has no browser errors", !h.errors.length, h.errors);
+    check("five measured pointer releases", sample.release.length === 5 && sample.frames.length > 0);
+    if (!process.env.FORGE_BENCH_DIST) {
+      check("one worker preparation per committed gesture", sample.workers.filter(w=>w.prepare).length === 5);
+      check("drag reuses resident terrain", sample.workers.some(w=>w.preview && !w.full));
+    }
+    const sorted = sample.frames.sort((a,b) => a-b);
+    const ms = n => Math.round(n * 10) / 10;
+    console.log("Stroke study", JSON.stringify({ releaseMs:sample.release.map(ms),
+      frames: sorted.length, medianFrameMs: ms(sorted[Math.floor(sorted.length/2)]),
+      postMs: ms(sample.workers.reduce((sum,w) => sum + w.ms, 0)),
+      fullCopies: sample.workers.filter(w=>w.full).length,
+      preparations: sample.workers.filter(w => w.prepare).length,
+      chunkRequests: sample.workers.filter(w=>!w.prepare).reduce((n,w)=>n+w.count,0),
+      timings: end.ms, roots }));
+  } finally { await ctx.close(); }
+}
+
 async function usabilityTrial() {
   const ctx=await context();
   try {
@@ -1908,6 +1982,7 @@ let timing = null;
 try {
   if (process.argv.includes("--test-links")) await testLinksTrial();
   else if (process.argv.includes("--editor-errors")) await editorErrorsTrial();
+  else if (process.argv.includes("--stroke-study")) await strokeTrial();
   else if (process.argv.includes("--usability")) await usabilityTrial();
   else if (process.argv.includes("--sky")) await skyTrial();
   else if (process.argv.includes("--orbit")) await orbitTrial();

@@ -92,3 +92,28 @@ it("gives the ground shader its bake switches without changing what it draws whe
   expect(shader.fragmentShader).toContain("if(forgeBakeOut)gl_FragColor=vec4(forgeAlbedo,1.);");
   expect(shader.fragmentShader).toContain("vUp>forgeBakeSlope");
 });
+
+it.each([160000, 320000])("restores only evicted fine pages on return (half width %i mm)", (half) => {
+  const { r, calls, uniforms } = renderer();
+  const b = new GroundBaker(half, uniforms);
+  const root = new T.Group();
+  const settle = (x: number, z: number) => {
+    for (let n = 0; b.step(r, root, x, z); ++n) expect(n).toBeLessThan(b.n ** 2 + FINE_SLOTS);
+  };
+  const data = uniforms.index.value!.image.data as Uint8Array;
+  const mid = b.n / 2;
+  const near = [mid - 1, mid].flatMap(i => [mid - 1, mid].map(j => 4 * (i + b.n * j)));
+  const fine = () => near.filter(q => data[q + 2] > 0).length;
+  settle(0, 0);
+  expect(fine()).toBe(4);
+  const d = half / 2500;
+  for (const x of [d,-d]) for (const z of [d,-d]) settle(x,z);
+  const missing = near.length - fine();
+  expect(missing).toBeGreaterThan(0);
+  const start = calls.length;
+  settle(0, 0);
+  expect(fine()).toBe(4);
+  expect(calls.length - start).toBe(missing);
+  expect(calls.slice(start).every(c => (c.target as T.WebGLArrayRenderTarget).width === 512)).toBe(true);
+  b.dispose();
+});

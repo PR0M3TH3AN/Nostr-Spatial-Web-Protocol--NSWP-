@@ -3,14 +3,23 @@ import * as THREE from "three";
 import { checkArrival, defaultEntrance } from "../src/entities.js";
 import { Forge } from "../src/forge.js";
 import { newRecipe, normalize, stateRoot } from "../src/voxel/recipe.js";
+import { prepareStroke } from "../src/voxel/stroke-job.js";
 import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
 import type { WorldKit } from "../../shared/world.js";
 
 // Hold replies until a test explicitly releases them, including a stale preview.
 const out: ((error?: string, empty?: boolean) => void)[] = [];
+const preparations: ((error?: string) => Promise<void>)[] = [];
 class ControlledWorker {
   onmessage!: (event: { data: MeshAnswer }) => void;
-  postMessage({ job, keys,repaint }: MeshJob) {
+  postMessage({ job, keys, repaint, prepare, recipe }: MeshJob) {
+    if (prepare) {
+      preparations.push(async error => {
+        const prepared = error ? undefined : await prepareStroke(recipe!, prepare);
+        this.onmessage({data: {job, key:keys[0], prepared, error, mesh:null, fieldMs:0, meshMs:0, digest:null}});
+      });
+      return;
+    }
     for (const key of keys) out.push((error, empty) => {
       if(repaint){
         const weights=new Uint8Array(repaint[key].positions.length/3*8);
@@ -26,9 +35,16 @@ class ControlledWorker {
 }
 
 afterEach(() => {
-  out.length = 0;
+  preparations.length = out.length = 0;
   vi.unstubAllGlobals();
 });
+
+async function prepareNext() {
+  expect(preparations).toHaveLength(1);
+  await preparations.shift()!();
+  // The worker answer passes through MeshJobs, then the commit continuation.
+  await Promise.resolve();
+}
 
 function flush() {
   while (out.length) out.pop()!();
@@ -59,6 +75,7 @@ it("never reports the new stroke count with the old hash, even while undo is pen
   const undo = f.undo();
   f.note();
   const pending = notes.at(-1)!;
+  await prepareNext();
   flush();
   await undo;
   expect(pending).toMatchObject({ root: before, strokes: 1 });
@@ -69,6 +86,7 @@ it("retains the entire previous mesh and history on one failed reply", async () 
   const { f, chunks, storage } = await fixture();
   const before = chunks(), root = f.root;
   const undo = f.undo();
+  await prepareNext();
   out.pop()!();
   const partial = chunks();
   out.pop()!("mesh failed");
@@ -87,8 +105,11 @@ it("queues rapid history changes and publishes a consistent snapshot at every st
   const empty = await stateRoot({ seed: 7 });
   const undo = f.undo(), redo = f.redo();
   expect(notes.at(-1)?.ready).toBe(false);
+  await prepareNext();
   flush();
-  await vi.waitFor(() => expect(out.length).toBeGreaterThan(0));
+  await vi.waitFor(() => expect(preparations).toHaveLength(1));
+  await prepareNext();
+  expect(out.length).toBeGreaterThan(0);
   flush();
   await Promise.all([undo, redo]);
   for (const n of notes) expect(n.root).toBe(n.strokes === 0 ? empty : original);
@@ -99,6 +120,7 @@ it("queues rapid history changes and publishes a consistent snapshot at every st
 it("restores a canceled preview and ignores its late answers, keeping redo", async () => {
   const { f, chunks } = await fixture();
   const undo = f.undo();
+  await prepareNext();
   flush();
   await undo;
   const before = chunks();
@@ -123,6 +145,7 @@ it("removes geometry for a successful empty result, reports a quota failure and 
   const count = chunks().length;
   vi.stubGlobal("localStorage", { setItem() { throw new Error("quota"); } });
   const undo = f.undo();
+  await prepareNext();
   out.pop()!(undefined, true);
   flush();
   await undo;
@@ -135,6 +158,7 @@ it("removes geometry for a successful empty result, reports a quota failure and 
 it("rejects failed commits without losing the previous geometry, redo branch or root", async () => {
   const { f, chunks } = await fixture();
   const undo = f.undo();
+  await prepareNext();
   flush();
   await undo;
   const before = chunks(), root = f.root;
@@ -143,6 +167,7 @@ it("rejects failed commits without losing the previous geometry, redo branch or 
   flush();
   await vi.waitFor(() => expect(chunks()).not.toEqual(before));
   const commit = f.end();
+  await prepareNext();
   out.pop()!("bad chunk");
   flush();
   await commit;
@@ -156,6 +181,7 @@ it("keeps a stable number of live meshes through 100 reversals", async () => {
   const count = chunks().length;
   for (let i = 0; i < 100; i++) {
     const step = i % 2 ? f.redo() : f.undo();
+    await prepareNext();
     flush();
     await step;
     expect(chunks()).toHaveLength(count);
@@ -305,6 +331,7 @@ it("coalesces broad 640 m previews, then saves and reverses the whole range as a
   expect(f.begin(new THREE.Vector3(-200,4,0),"mouse")).toBe(true);
   for(let i=-192;i<=200;i+=8)f.extend(new THREE.Vector3(i,4,0));
   const finish=f.end();
+  await prepareNext();
   flush();
   await finish;
   expect(f.recipe().edits[0].pointsMm).toEqual([[-200000,4000,0],[200000,4000,0]]);
@@ -312,10 +339,12 @@ it("coalesces broad 640 m previews, then saves and reverses the whole range as a
   expect(saved).toBe(await stateRoot(f.recipe()));
   expect(storage.get("forge:last")).toBe(saved);
   const undo=f.undo();
+  await prepareNext();
   flush();
   await undo;
   expect(f.root).toBe(initial);
   const redo=f.redo();
+  await prepareNext();
   flush();
   await redo;
   expect(f.root).toBe(saved);
@@ -336,6 +365,7 @@ it("refuses oversized stamps before meshing and finishes an overlong drag at its
   expect(f.begin(new THREE.Vector3(0,4,0),"mouse")).toBe(true);
   f.extend(new THREE.Vector3(46,4,0));
   expect(say).toHaveBeenCalledWith(expect.stringMatching(/Stopped at the sculpting limit/));
+  await prepareNext();
   flush();
   await vi.waitFor(()=>expect(f.ready).toBe(true));
   expect(f.recipe().edits[0].pointsMm).toEqual([[0,4000,0]]);
@@ -367,4 +397,42 @@ it("resizes around existing content and preserves redo across map and layout cha
   const fail=f.resizeMap(64);out.pop()!("failed");flush();expect(await fail).toBe(false);
   expect(f.root).toBe(large);
   expect(f.view.side).toBe(640);
+});
+
+it("keeps a failed preparation out of the mesh queue and the next saved history", async () => {
+  const { f, storage, chunks } = await fixture();
+  const before = chunks(), root = f.root;
+  const undo = f.undo();
+  await preparations.shift()!("Invalid stroke");
+  await undo;
+  expect(out).toHaveLength(0);
+  expect(chunks()).toEqual(before);
+  expect(storage.get("forge:last")).toBe(root);
+  expect(f.ready).toBe(true);
+  expect(f.root).toBe(root);
+  const retry = f.undo();
+  await prepareNext();
+  flush();
+  await retry;
+  expect(f.root).toBe(await stateRoot({seed:7}));
+});
+
+it("accepts a second press during preparation, then commits both in order", async () => {
+  const {f, storage} = await fixture(true);
+  f.mode = "add";
+  const stamp = (x:number) => {
+    expect(f.begin(new THREE.Vector3(x,4,0), "mouse")).toBe(true);
+    return f.end();
+  };
+  const first = stamp(-4), second = stamp(4);
+  expect(f.strokes).toBe(0);
+  await prepareNext();
+  flush();
+  await vi.waitFor(() => expect(preparations).toHaveLength(1));
+  expect(f.strokes).toBe(1);
+  await prepareNext();
+  flush();
+  await Promise.all([first,second]);
+  expect(f.recipe().edits.map(s=>s.pointsMm[0][0])).toEqual([-4000,4000]);
+  expect(storage.get("forge:last")).toBe(await stateRoot(f.recipe()));
 });

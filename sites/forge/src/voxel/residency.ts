@@ -324,7 +324,7 @@ export function previewTiles(r:Recipe,tiles:ReadonlyMap<string,Tile>,segment:Str
 // Dirty keys always refer to exact 8 m cubes. Match them to the patch
 // owning that column, including coarse normal samples on the other side
 // of an edge. Keep the old set visible until all replacements arrive.
-export function streamedPlan(r:Recipe,focus:Focus,prior:ReadonlyMap<string,Tile>|undefined,
+export function streamedPlan(r:Recipe,focus:Focus,prior:ReadonlyMap<string,Tile>|ReadonlySet<string>|undefined,
   dirtyKeys:readonly string[],load:boolean) {
   const tiles=tilePlan(r,[focus]);
   const removed=prior ? [...prior.keys()].filter(k=>!tiles.has(k)) : [];
