@@ -702,7 +702,8 @@ export class Forge {
   form?:Landform;
   useForm(form:Landform){
     this.panel="terrain";
-    this.setMode(form==="glacier"||form==="karst"||form==="fault"?"dig":"add");
+    this.lowering=form==="glacier"||form==="karst"||form==="fault";
+    this.setMode(this.lowering?"dig":"add");
     const [radius,height,noise,scale]=presets[form];
     this.radiusM=radius/1000;
     this.form=form;
@@ -711,7 +712,35 @@ export class Forge {
     this.note();
   }
   volume = false;
+  /** Raise or lower moves the ground's surface; lower is a profile dig. */
+  lowering = false;
   get shaping() { return this.mode === "add" || this.mode === "dig"; }
+  /** The one Raise or lower tool: the surface pushed up, or down without cutting under it. */
+  get shapingGround() { return this.mode === "add" || (this.mode === "dig" && !this.volume); }
+  /** Dig: a sphere cut out where the brush is, for tunnels and caves. */
+  get digging() { return this.mode === "dig" && this.volume; }
+  useShape() {
+    this.volume = false;
+    this.setMode(this.lowering ? "dig" : "add");
+    this.note();
+  }
+  useDig() {
+    this.volume = true;
+    this.form = undefined;
+    this.setMode("dig");
+    this.note();
+  }
+  /** Flip Raise or lower between its two directions, keeping the brush's size. */
+  toggleLower() {
+    this.lowering = !this.lowering;
+    if (this.shapingGround) {
+      const radius = this.radiusM;
+      this.volume = false;
+      this.setMode(this.lowering ? "dig" : "add");
+      this.radiusM = radius;
+    }
+    this.note();
+  }
   captureBrush():ToolBrush|undefined{
     if(this.mode==="off")return this.lastBrush;
     return {op:this.mode,radius:Math.round(this.radiusM*1000),height:this.brushHeight,core:this.profile.core,scale:this.profile.scale,noise:this.profile.noise,
@@ -2421,7 +2450,7 @@ export class Forge {
         : this.kit.controls.means([
             {
               meaning: "fire",
-              says: this.pen.enabled ? "Comment" : tool ? tool[0].toUpperCase() + tool.slice(1) : mode === "off" ? "Explore" : mode === "add" ? "Add ground" : mode === "erode" ? "Erode" : mode==="smooth" ? "Smooth" : "Dig",
+              says: this.pen.enabled ? "Comment" : tool ? tool[0].toUpperCase() + tool.slice(1) : mode === "off" ? "Explore" : mode === "add" ? "Add ground" : mode === "erode" ? "Erode" : mode==="smooth" ? "Smooth" : this.volume ? "Dig" : "Lower ground",
               things: [this.inputSurface],
             },
           ]);

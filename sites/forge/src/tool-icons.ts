@@ -15,6 +15,7 @@ export const toolPaths = {
   Preview: "M10 2a10 10 0 1 0 0 20V2Zm3 0q8 2 8 10t-8 10m0-16h6m-6 6h8m-8 6h6",
   Select: "M5 3l14 10-7 1-4 7z",
   Raise: "M2 19h20M6 15l6-10 6 10M12 5v11",
+  Lower: "M2 5h20M6 9l6 10 6-10M12 19V8",
   Nature: "M11 21V11M6 14L11 3l5 11h-3l4 4H5l4-4zM18 9l2-4 3 8h-4",
   Paint: "M9 14L19 3q3-2 2 2L12 17M9 14c-6 0-3 5-7 6 6 2 10 0 10-3z",
   Materials: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 3v18M12 8l4-4M12 13l7-7M12 18l9-9M15 20l6-6",

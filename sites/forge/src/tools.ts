@@ -498,9 +498,12 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   for(const form of landforms)add({id:"fg-form-"+form,hidden:()=>!formsOpen||!f.shaping&&!f.inXR,
     label:form[0].toUpperCase()+form.slice(1),on:()=>f.form===form&&f.shaping,
     act:()=>{f.useForm(form);formsOpen=false;}});
-  add({ id:"fg-sculpt-curve", icon:"raise", hidden:()=>f.mode==="off",
+  add({ id:"fg-lower", icon:"raise", hidden:()=>!f.shapingGround,
+    label:()=>"Direction · "+(f.lowering?"Lower":"Raise"), act:()=>f.toggleLower() });
+  add({ id:"fg-sculpt-curve", icon:"raise", hidden:()=>f.mode==="off" || f.digging,
     label:()=>"Curve · "+f.curveLabel, act() {
-      const curves = f.shaping ? ["round","ridge","linear","level","volume"] as const : ["round","ridge","linear"] as const;
+      // Lowering with a sphere is Dig, its own tool. Raising may still add a sphere.
+      const curves = f.mode==="add" ? ["round","ridge","linear","level","volume"] as const : ["round","ridge","linear","level"] as const;
       const next = curves[(curves.findIndex(c => c === (f.spherical ? "volume" : f.curve))+1)%curves.length]!;
       if(next==="volume"||next==="level")f.form=undefined;
       if (f.shaping) f.volume = next === "volume";
