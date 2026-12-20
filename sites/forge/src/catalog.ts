@@ -184,7 +184,7 @@ export function kitBrush(b:ToolBrush):ToolBrush{
  const int=(n:number,lo:number,hi:number)=>Number.isSafeInteger(n)&&n>=lo&&n<=hi;
  const sculpt=b.op==="add"||b.op==="dig";
  if(!sculpt&&b.op!=="erode"&&b.op!=="smooth"||!int(b.radius,500,1_000_000)||b.radius%250||
-    !int(b.height,10,2000)||!int(b.scale,500,8000)||!int(b.noise,0,100)||!int(b.core,0,85)||
+    !int(b.height,10,sculpt && b.radius>=16000 && !["volume","level"].includes(b.curve)?Math.min(320000,b.radius):2000)||!int(b.scale,500,8000)||!int(b.noise,0,100)||!int(b.core,0,85)||
     !["round","ridge","linear",...(sculpt?["level","volume"]:[])].includes(b.curve)||
     b.form!==undefined&&(!sculpt||!landforms.includes(b.form)||["level","volume"].includes(b.curve))||
     (b.op==="erode"?!patterns.some(p=>p===b.pattern):b.pattern!==undefined)||

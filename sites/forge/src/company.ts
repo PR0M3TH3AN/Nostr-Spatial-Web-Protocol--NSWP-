@@ -1,4 +1,5 @@
 import { Group, Mesh, BoxGeometry, MeshBasicMaterial } from "three";
+import { waterHeight } from "./landscape.js";
 import { createDocent, DOCENT_STANDING_EYES } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Door } from "./doors.js";
@@ -107,8 +108,12 @@ export function company(kit: WorldKit, f: Forge, door: Pick<Door,"npc"|"companio
     return v;
   }
   const current = () => f.root === door.root;
-  const floor = (x: number, z: number) => f.groundBelow(f.recipe(), x, z, 4.5, 4.5);
-  const dry = (x: number, z: number, y: number) => (f.blockout.plan?.level(x * 1000, z * 1000) ?? -32768) <= y * 1000;
+  const floor = (x: number, z: number) => {
+    const r=f.recipe();
+    const from=r.boundsMm[4]>24000 ? r.boundsMm[4]/1000 : 4.5;
+    return f.groundBelow(r,x,z,from,4.5);
+  };
+  const dry = (x: number, z: number, y: number) => Number.isFinite(y) && waterHeight(f.blockout.plan, x * 1000, z * 1000) <= y * 1000;
   async function summon(role: "guide" | "companion") {
     if (!current() || actors.has(role)) return;
     // The standard spot can lie below a pond. Try the bank beside the entrance.

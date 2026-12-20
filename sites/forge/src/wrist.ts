@@ -1,5 +1,5 @@
 import { armWorkspace, type ArmTool } from "./arm-workspace.js";
-import { previewModes, type PreviewMode } from "./editor-preview.js";
+import { previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { railGroups, topGroups } from "./workspace.js";
 import type { UiAction } from "nswp-sdk/ui";
 import { illustrated, priority } from "./wrist-art.js";
@@ -170,9 +170,28 @@ export class Wrist {
       act:()=>{
         if (unavailable() || f.transitioning) return;
         this.previewOpen = false;
-        f.previewMode.mode = mode;
+        f.previewMode.choose(mode);
         f.refreshActions();
       },
+    });
+    for(const key of lightKeys)actions.push({
+      id:"arm-indirect-"+key, section:"forge", label:lightViews[key],
+      hidden:()=>!this.previewOpen || unavailable(),
+      act:()=>{
+        if(unavailable()||f.transitioning)return;
+        this.previewOpen=false;
+        f.previewMode.choose("game",key);
+        f.refreshActions();
+      },
+    });
+    for(const key of lightControls)actions.push({
+      id:"arm-probe-"+key,section:"forge",label:lightLabel(f.previewMode,key),
+      hidden:()=>!this.previewOpen || unavailable() || f.previewMode.lighting==="off",
+      act:()=>{
+        if(unavailable()||f.transitioning||f.previewMode.lighting==="off")return;
+        f.previewMode.adjust(key);
+        f.refreshActions();
+      }
     });
     actions.push({
       id:"arm-properties", section:"forge", label:"Properties", hidden:unavailable,

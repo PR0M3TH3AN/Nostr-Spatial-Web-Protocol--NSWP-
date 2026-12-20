@@ -1,3 +1,4 @@
+import { LightingProbes,probeUniforms,probeLight } from "./lighting-probes.js";
 import {addCanopy} from "./canopy-shade.js";
 import { forgeLighting } from "./light-lod.js";
 import { Contacts } from "./contact.js";
@@ -8,6 +9,7 @@ import * as T from "three";
 // to one 1 MiB texture shared by both eyes. Keep legacy masks unchanged.
 const encode = (h: number) => Math.max(0, Math.min(255, Math.round(((h + 8) * 255) / 32)));
 export class Shade {
+  readonly probes=new LightingProbes();
   readonly contacts = new Contacts();
   private side=256;
   private data = new Uint8Array(this.side * this.side * 4);
@@ -61,6 +63,7 @@ export class Shade {
   }
   bind(shader: T.WebGLProgramParametersWithUniforms, fixture?: T.Matrix4) {
     if (fixture) shader.uniforms.fixtureMatrix = { value: fixture };
+    this.probes.bind(shader);
     shader.uniforms.roomWidth=this.width;
     shader.uniforms.roomField = this.field;
     shader.uniforms.roomShade = { value: this.amount };
@@ -100,7 +103,7 @@ export class Shade {
       "getDirectionalLightInfo( directionalLight, directLight );",
       "getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= daylight;",
     );
-    shader.fragmentShader =
+    shader.fragmentShader = probeUniforms +
       "varying vec3 roomP,contactP;uniform highp sampler3D contactMap;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform float roomWidth;uniform sampler2D roomField;uniform vec2 roomShade;uniform bool roomOn;\n" +
       shader.fragmentShader
         .replace(
@@ -129,7 +132,7 @@ export class Shade {
         )
         .replace(
           "#include <aomap_fragment>",
-          "reflectedLight.indirectDiffuse *= bounce*openness; reflectedLight.directDiffuse *= mix(.18,1.,openness); reflectedLight.directSpecular *= openness;\n#include <aomap_fragment>",
+          "reflectedLight.indirectDiffuse *= bounce*openness; reflectedLight.directDiffuse *= mix(.18,1.,openness); reflectedLight.directSpecular *= openness;"+probeLight+"\n#include <aomap_fragment>",
         );
   }
 }

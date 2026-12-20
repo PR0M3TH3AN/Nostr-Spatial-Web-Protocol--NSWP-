@@ -155,6 +155,7 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
       f.panel="terrain";
       f.setMode(brush.op);
       f.radiusM=brush.radius/1000;
+      f.sculptScale=brush.height>2000?"Landscape":"Auto";
       f.volume=brush.curve==="volume";f.form=brush.form;
       Object.assign(f.profile,{scale:brush.scale,height:brush.height,noise:brush.noise,core:brush.core,curve:f.volume?"round":brush.curve});
       if(brush.pattern)f.pattern=brush.pattern;

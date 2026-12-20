@@ -1834,17 +1834,70 @@ async function editorErrorsTrial() {
 async function editorLodTrial() {
   const ctx=await context();
   try {
-    const populated=process.argv.includes("--populated");
+    const ferry=process.argv.includes("--ferry");
+    const populated=ferry||process.argv.includes("--populated");
     const h=await open(ctx,populated?"":"?size=640");
     const {page,ev,frames,forge,until}=h;
     if(populated){
-      await ev(()=>window.__nswpTest.controls.run("fg-bellwater640"));
+      if(ferry)await ev(()=>window.__nswpTest.controls.run("fg-ferry"));
+      else await ev(()=>window.__nswpTest.controls.run("fg-bellwater640"));
       if(!await until(()=>ev(()=>window.__nswpTest.state.forge.ready &&
         window.__forge.recipe().boundsMm[3]===320000),60000))throw Error("640 m load failed");
     }
     if(await page.locator("#forge-welcome[open]").isVisible())await dismissWelcome(h);
     const dock=page.getByLabel("Forge workspace");
     const click=name=>dock.getByRole("button",{name,exact:true}).click({timeout:8000});
+    if(process.argv.includes("--island")){
+      const root=(await forge()).root;
+      await dock.locator('[data-tool="Raise"]').click();
+      await ev(()=>window.__nswpTest.controls.run("fg-range-sculpt-entry","320"));
+      await frames(3);
+      const inspector=page.getByLabel("Forge inspector",{exact:true});
+      check("island · resolution shown on the brush",await inspector.getByText(/8 m landscape/).isVisible());
+      await inspector.locator("#brush-height").fill("120000");
+      await frames(2);
+      await page.mouse.move(450,372);
+      await page.mouse.down();
+      await page.mouse.move(554,354,{steps:4});
+      await page.mouse.up();
+      const up=await h.settled(1);
+      const r=await ev(()=>window.__forge.recipe());
+      check("island · saved height and pitch",up?.saved && r.edits[0]?.profile?.pitchMm===8000 &&
+        r.edits[0].profile.height===120000 && r.boundsMm[4]===384000, r.edits[0]);
+      await click("Pan");
+      await page.mouse.move(550,350);
+      await page.mouse.down({button:"right"});
+      await page.mouse.move(610,155,{steps:8});
+      await page.mouse.up({button:"right"});
+      await frames(6);
+      await h.shot("island-lift");
+      await ev(()=>window.__nswpTest.controls.run("forge-undo"));
+      check("island · undo restores original world",(await h.settled(0))?.root===root);
+      await ev(()=>window.__nswpTest.controls.run("forge-redo"));
+      check("island · redo restores lifted world",!!up && (await h.settled(1))?.root===up.root);
+      check("island · clean worker and shader",!h.errors.length,h.errors);
+      return;
+    }
+    if(ferry){
+      const count=await ev(()=>window.__forge.recipe().studio?.plants?.length);
+      check("Ferry Inn · mountain, stair and forest",count>600&&await ev(()=>{
+        const r=window.__forge.recipe();
+        return r.format===6 && !!r.studio.blocks[0].loft && r.edits[0].profile.height===148000;
+      }),count);
+      await click("Preview"); await click("Light probes");
+      const signal=dock.locator(".lod-key:visible");
+      // The cold 640 m load can still be swapping terrain. Wait for the
+      // worker to light both grids and record the same observation we test.
+      let reading="";
+      const ready=await until(async()=>{
+        reading=await signal.textContent({timeout:1000})??"";
+        return /^Light probes · \d+ \/ \d+ m · [1-9]\d* lit/.test(reading);
+      },60000);
+      check("Ferry Inn · probes settle",ready,reading);
+      await h.shot("ferry-probes");
+      await click("Preview"); await click("Diffuse bounce");await frames(8);
+      await h.shot("ferry-bounce");
+    }
     await click("Preview"); await click("LOD wireframe");
     const before=await forge();
     const sample=async label=>{
@@ -1856,7 +1909,7 @@ async function editorLodTrial() {
       const {focus,levels,failed,swaps}=await ev(()=>window.__forge.adaptive());
       const scale=(await forge()).scale;
       console.log(label,{scale,focus,levels,failed,swaps});
-      await h.shot((populated?"bellwater-":"")+"lod-"+label);
+      await h.shot((ferry?"ferry-":populated?"bellwater-":"")+"lod-"+label);
       return {scale,focus,levels,failed,swaps};
     };
     await sample("fit");
@@ -2195,6 +2248,25 @@ async function worldTrials() {
       await m.frames(3);
     };
     const root = (await m.forge()).root;
+    if(process.argv.includes("--lighting-study")){
+      const read=()=>dock.locator(".lod-key:visible").textContent({timeout:1000});
+      for(const key of ["Light probes","Light resolution","Bounce only","Direct only","Probe validity","Diffuse bounce"]){
+        await click("Preview");
+        await click(key);
+        const ready=await m.until(async()=> (await read()).includes(key) && /[1-9]\d* lit/.test(await read()));
+        check("lighting · "+key, ready && (await m.forge()).root===root, await read());
+      }
+      await click("Preview");
+      await click("Spacing · Auto");
+      await click("Freeze lighting");
+      await click("Step lighting");
+      check("lighting · frozen 1 m solution",await m.until(async()=> (await read()).includes("1 / 4 m") && (await read()).includes("frozen")),await read());
+      await click("Game lighting");
+      check("lighting · returns to baseline", (await dock.locator(".lod-key:visible").count())===0 && (await m.forge()).root===root);
+      check("lighting · clean shaders and worker",!m.errors.length,m.errors);
+      await ctx.close();
+      return;
+    }
     if (query) await m.ev(() => {
       const api = window.__nswpTest;
       let scene = api.console.group;
@@ -2980,6 +3052,7 @@ async function worldTrials() {
     return;
   }
   if (process.argv.includes("--wrist")) return wristTrial();
+  if (process.argv.includes("--lighting-study")) return dockTrial("?recipe=/pump-house.json");
   if (process.argv.includes("--views")) {
     await dockTrial("?size=640");
     return dockTrial("?recipe=/split-falls.json");

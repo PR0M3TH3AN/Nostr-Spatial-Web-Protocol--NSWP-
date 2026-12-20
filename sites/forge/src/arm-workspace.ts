@@ -1,5 +1,5 @@
 import type { WorldButton, WorldSheet, UiItemView } from "nswp-sdk/ui";
-import { bands, previewModes, type PreviewMode } from "./editor-preview.js";
+import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { toolPaths, toolStroke } from "./tool-icons.js";
 import { isStepRow, STEP_DOWN, STEP_UP } from "./slider-steps.js";
 import { railGroups, topGroups, palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, type Focus } from "./workspace.js";
@@ -57,7 +57,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       f.view.landing,
       f.view.inclination,
       f.showScale,
-      f.previewMode.mode,
+      f.previewMode.mode, f.previewMode.lighting,f.previewMode.lightPitch,f.previewMode.lightFrozen, f.previewMode.lightReadout,
       previewOpen,
       b.free,
       b.tracing,
@@ -238,13 +238,30 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         }
       }
       if (previewOpen) {
-        panel(297, 128, 326, 167);
+        const lights=items.has("arm-indirect-bounce");
+        const controls=items.has("arm-probe-pitch");
+        panel(297, 128, 326, 167+(lights?39*lightKeys.length:0)+(controls?39*lightControls.length:0));
         let row = 133;
         for (const mode of Object.keys(previewModes) as PreviewMode[]) {
-          button("act:arm-preview-"+mode, previewModes[mode], 303, row, 314, 38, f.previewMode.mode === mode);
+          button("act:arm-preview-"+mode, previewModes[mode], 303, row, 314, 38, f.previewMode.mode === mode && (!f.previewMode.lighting||f.previewMode.lighting==="off"));
           row += 39;
         }
         button("act:arm-properties", "Properties", 303, row, 314, 38);
+        if(lights)for(const key of lightKeys){
+          row+=39;
+          button("act:arm-indirect-"+key,lightViews[key],303,row,314,38,f.previewMode.lighting===key);
+        }
+        if(controls)for(const key of lightControls){
+          row+=39;
+          button("act:arm-probe-"+key,lightLabel(f.previewMode,key),303,row,314,38);
+        }
+      }
+      const view=f.previewMode.lighting;
+      if(view&&view!=="off"){
+        panel(297,655,326,94);
+        header(lightViews[view],313,677);
+        text(f.previewMode.lightReadout,313,702,15,ink,500,296);
+        text(view==="resolution"?"Mint near · Orange far":view==="validity"?"Mint open · Red blocked":"Game lighting to reset",313,727,14,muted);
       }
       if (f.previewMode.mode === "wire") {
         panel(297, 630, 326, 119);
@@ -294,7 +311,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         if (k === "fg-wrist-back" || k === "fg-wrist-home") continue;
         const group = focus === "Sky" ? skyGroup(k) : riverSetting(k) ? riverGroup : /^fg-plant-group-/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-(entrance|room-|join-|turn)/.test(k)
           ? "Architecture"
-          : /^(fg-(preset|snap|finish|tune-(wall-height|width|path|core|noise|height|scale)|range-|size-(terrain|nature)|water-depth|sculpt-|path-|forms?$))/.test(
+          : /^(fg-(preset|snap|finish|tune-(wall-height|width|path|core|noise|height|scale|resolution)|range-|size-(terrain|nature)|water-depth|sculpt-|path-|forms?$))/.test(
                 k,
               )
             ? "Brush"

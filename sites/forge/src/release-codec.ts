@@ -88,10 +88,11 @@ export async function split(doc: Document, tiled=false, pack?:(raw:Uint8Array)=>
   const { recipe } = await verify(doc.info, doc.recipe);
   fileOf({ info: doc.info, recipe });
   const s=recipe.studio;
+  const landscape=recipe.edits.some(e=>e.profile?.pitchMm);
   const layers=s && (s.plants?.length || s.decals?.length || s.blocks.length || s.effects?.length ||
     s.models?.length || s.lights.length || s.marks?.length || s.signs?.length || s.zones?.length ||
     s.ranger || s.rules || s.sounds || s.inputs || s.game || s.dive);
-  if(tiled && recipe.boundsMm[3]>=offset && (recipe.boundsMm[3]>offset || layers)){
+  if(tiled && recipe.boundsMm[3]>=offset && (recipe.boundsMm[3]>offset || layers || landscape)){
     const {scene,pages}=partition(recipe);
     const {packs,scene:detached}=detachSystems(scene);
     if(pages.length || packs.length){
@@ -131,7 +132,7 @@ export async function split(doc: Document, tiled=false, pack?:(raw:Uint8Array)=>
       return pending;
     }
   }
-  if(tiled && recipe.boundsMm[3]===offset && recipe.edits.length) {
+  if(tiled && recipe.boundsMm[3]===offset && !landscape && recipe.edits.length) {
     const grid=await packEdits(recipe.edits,width,offset);
     const pending:Pending[]=[];
     async function add(slot:"base"|"tile",raw:Uint8Array,region?:Region) {

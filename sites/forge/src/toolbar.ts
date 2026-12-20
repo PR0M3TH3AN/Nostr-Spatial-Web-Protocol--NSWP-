@@ -1,6 +1,6 @@
 import type { forgeWelcome } from "./welcome.js";
 import { fullscreenState } from "nswp-sdk/three";
-import { bands, previewModes, type PreviewMode } from "./editor-preview.js";
+import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { topGroups, railGroups } from "./workspace.js";
 import { compass } from "./compass.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
@@ -305,7 +305,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     views.style.left = Math.max(8, Math.min(innerWidth - views.offsetWidth - 8, anchor.right - views.offsetWidth)) + "px";
     views.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({preventScroll:true});
   };
-  const preview = button("Preview", () => togglePreview(!!views.hidden), () => f.previewMode.mode !== "game");
+  const preview = button("Preview", () => togglePreview(!!views.hidden), () => f.previewMode.mode !== "game" || f.previewMode.lighting!=="off");
   preview.setAttribute("aria-label", "Preview");
   preview.setAttribute("aria-controls", views.id);
   preview.setAttribute("aria-expanded", "false");
@@ -322,18 +322,47 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   };
   for (const mode of Object.keys(previewModes) as PreviewMode[]) {
     const option = choice(previewModes[mode], () => {
-      f.previewMode.mode = mode;
+      f.previewMode.choose(mode);
       f.refreshActions();
       refresh();
       preview.focus({preventScroll:true});
     });
     states.push(() => {
-      const pressed = String(f.previewMode.mode === mode);
+      const pressed = String(f.previewMode.mode === mode && f.previewMode.lighting==="off");
       if (option.getAttribute("aria-pressed") !== pressed) option.setAttribute("aria-pressed", pressed);
     });
   }
   views.append(document.createElement("hr"));
   choice("Properties", () => sheet.open());
+  views.append(document.createElement("hr"));
+  const lightLegend=document.createElement("div");
+  lightLegend.className="lod-key";
+  lightLegend.hidden=true;
+  for(const key of lightKeys){
+    const option=choice(lightViews[key],()=>{
+      f.previewMode.choose("game",key);
+      f.refreshActions();
+      refresh();
+      preview.focus({preventScroll:true});
+    });
+    states.push(()=>{
+      const pressed=String(key===f.previewMode.lighting);
+      if(option.getAttribute("aria-pressed")!==pressed)option.setAttribute("aria-pressed",pressed);
+    });
+  }
+  for(const key of lightControls){
+    const option=choice(lightLabel(f.previewMode,key),()=>{
+      f.previewMode.adjust(key);
+      refresh();
+      togglePreview(true);
+      option.focus({preventScroll:true});
+    });
+    states.push(()=>{
+      option.hidden=f.previewMode.lighting==="off";
+      const value=lightLabel(f.previewMode,key);
+      if(option.textContent!==value)option.textContent=value;
+    });
+  }
   addEventListener("pointerdown", e => {
     if (!views.hidden && !e.composedPath().includes(views) && !e.composedPath().includes(preview)) togglePreview(false);
   }, true);
@@ -505,7 +534,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     choice.onclick = () => c.run(id);
     resume.append(choice);
   }
-  shadow.append(style, resume, nav, meter, inspector, axes.canvas, views, legend);
+  shadow.append(style, resume, nav, meter, inspector, axes.canvas, views, legend, lightLegend);
   const strip = [...nav.childNodes];
   function layout() {
     if (!wide.matches) {
@@ -609,6 +638,15 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       selectionSize = size;
       dirty = true;
     }
+    const probeView=f.previewMode.lighting;
+    const hideLight=probeView==="off" || !!f.bench?.active;
+    if(lightLegend.hidden!==hideLight)lightLegend.hidden=hideLight;
+    if(probeView!=="off"){
+      const key=probeView==="resolution"?" · Mint near · Orange far":
+        probeView==="validity"?" · Mint open · Red blocked":"";
+      const reading=lightViews[probeView]+" · "+f.previewMode.lightReadout+key;
+      if(lightLegend.textContent!==reading)lightLegend.textContent=reading;
+    }
     if (!(dirty || b.drawing || drawing || lastUndo !== f.canUndo || lastRedo !== f.canRedo || scale !== f.group.scale.x)) return;
     if (dirty) updateDisplay();
     dirty = false;
@@ -670,7 +708,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if (path.getAttribute("d") !== symbol) path.setAttribute("d", symbol);
     const mode = f.previewMode.mode;
     label(preview, mode === "wire" ? "LOD" : mode === "neutral" ? "Neutral" : "Preview");
-    preview.title = "Preview · " + previewModes[mode];
+    preview.title = "Preview · " + (probeView==="off"?previewModes[mode]:lightViews[probeView]);
     legend.hidden = mode !== "wire" || !!f.bench?.active;
     release.setAttribute("aria-pressed",String(idle));
     release.title = f.view.active ? "Pan (H) · Hold Space and drag with any tool" : "Put the tool away (Escape)";

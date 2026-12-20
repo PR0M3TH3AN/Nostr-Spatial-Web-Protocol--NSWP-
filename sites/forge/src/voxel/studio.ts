@@ -1,3 +1,4 @@
+import {readLoft,type Loft} from "./inn.js";
 import { pondBounds } from "./pond.js";
 import {largeLimits,checkRegions} from "../regional-budget.js";
 import {readMotion, type Motion} from "../motion.js";
@@ -31,6 +32,7 @@ export type Finish = "gray" | "orange";
 export const faces = ["+Z", "-X", "-Z", "+X"] as const;
 export type Face = (typeof faces)[number];
 export interface Block {
+  loft?: Loft;
   frame?: Frame;
   sketch?: Sketch;
   cladding?: "boards" | "stone" | "panels";
@@ -150,7 +152,8 @@ function marks(input:Mark[]|undefined,half:number){
     const radius=n(m.radius,250,1_000_000);
     const points=m.points.map((p):[number,number,number]=>{
       if(!Array.isArray(p)||p.length!==3)throw Error("Bad landscape point.");
-      return [n(p[0],-half,half),n(p[1],-half,half),n(p[2],-8000,24000)];
+      const widePaint=m.facing!==undefined && half>=160000;
+      return [n(p[0],-half,half),n(p[1],-half,half),widePaint?n(p[2],-128000,384000):n(p[2],-8000,24000)];
     });
     if(m.enclosed!==undefined){
       const last=points.at(-1)!;
@@ -291,6 +294,7 @@ export function layout(input: unknown,half=32000): Studio {
     const sketch=b.sketch===undefined ? undefined : validateSketch(b,half);
     return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
       ...(b.cladding ? { cladding:b.cladding } : {}),
+      ...(b.loft!==undefined?{loft:readLoft(b)}:{}),
       ...(sketch ? { sketch } : {}),
       ...(frame ? { frame } : {}),
       ...(b.profile ? { profile: b.profile } : {}),
@@ -313,7 +317,7 @@ export function layout(input: unknown,half=32000): Studio {
     let score=0, sketches=0;
     for(const b of blocks){
       if(b.sketch)sketches++;
-      else score+=b.type!=="room"?1:b.roof||b.trim||b.windows||b.steps||b.base?80:7;
+      else score+=b.type!=="room"?1:b.roof||b.trim||b.windows||b.steps||b.base||b.loft?80:7;
     }
     if(score>MAX_BLOCKS*80||sketches>MAX_BLOCKS)
       throw Error("Building detail budget reached. Simplify some rooms or traced brushes.");

@@ -145,7 +145,7 @@ export class BlossomTiles {
     if(!response.ok)throw Error("Bellwater index unavailable.");
     return BlossomTiles.start(await response.json(),true);
   }
-  static async start(input:Release,example=false){
+  static async start(input:Release,example=false,signal?:AbortSignal){
     const index=readRelease(input);
     if(index.format!==TILED&&index.format!==SPATIAL&&index.format!==TREE&&index.format!==LAYERED)throw Error("Expected a tiled release.");
     if(!example)await prepareHosts();
@@ -154,7 +154,7 @@ export class BlossomTiles {
     const required=[first,...index.parts.filter(p=>p.slot==="system"||p.slot==="horizon")];
     // The skyline is derived art. A missing copy must not trap the visitor
     // outside an otherwise valid world. Publication still checks every file.
-    const bodies=await readPins(required,undefined,async(p,signal)=>{
+    const bodies=await readPins(required,signal,async(p,signal)=>{
       if(p!==horizonPin)return reader(p,signal);
       try{return await reader(p,signal);}
       catch{return new Uint8Array();}
@@ -177,7 +177,11 @@ export class BlossomTiles {
     stream.readBytes=bodies.slice(1).reduce((n,b)=>n+b.length,0);
     if(horizonPin && !horizon)stream.failures++;
     const spawn=entrance(base.studio?.entities);
-    const stage=await stream.stage({x:spawn.x/1000,z:spawn.z/1000});
+    signal?.throwIfAborted();
+    const stop=()=>stream.cancel();
+    signal?.addEventListener("abort",stop,{once:true});
+    const stage=await stream.stage({x:spawn.x/1000,z:spawn.z/1000}).finally(()=>signal?.removeEventListener("abort",stop));
+    signal?.throwIfAborted();
     stream.commit(stage!);
     return {stream,recipe:stage!.recipe,info:index.info};
   }

@@ -6,6 +6,12 @@ import { WaterPlan, resolveMouths, rasterRadius, N, CELL, DRY } from "./voxel/hy
 export { N, CELL, DRY } from "./voxel/hydrology.js";
 import {largeLimits,regionIndex} from "./regional-budget.js";
 import { MAX_TREES, MAX_GRASS, type ForestMix, type Studio, type Plant, type Mark } from "./voxel/studio.js";
+// DRY lives in a compact Int16 channel page. Below -32.768 m it would
+// otherwise act like an invisible lake when compared with world heights.
+export function waterHeight(plan:Pick<Landscape,"level">|undefined,x:number,z:number) {
+  const level=plan?.level(x,z)??DRY;
+  return level===DRY ? -Infinity : level;
+}
 export const materials = ["restore", "grass", "soil", "rock", "sand"] as const;
 export const waterTools = ["pond", "river", "drain"] as const;
 export const small = (p: Plant) => p.kind === "grass" || p.kind === "fern";

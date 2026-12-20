@@ -8,8 +8,8 @@
 export {DISTRICT_MM,strokeReach,touchesDistrict} from "./district.js";
 import type { Process } from "./flow.js";
 import type { Landform } from "./forms.js";
-import { SCHEMA, DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, int, normalizeEdits } from "./strokes.js";
-export { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, LIMITS, normalizeEdits } from "./strokes.js";
+import { SCHEMA, DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, int, normalizeEdits, landscapeBounds } from "./strokes.js";
+export { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, LIMITS, normalizeEdits, landscapeBounds, landscapePitch } from "./strokes.js";
 import { layout, type Studio } from "./studio.js";
 import { canonical, sha256Hex } from "./canonical.js";
 
@@ -22,9 +22,13 @@ export { SCHEMA } from "./strokes.js";
  *   2: optional visual ocean beyond the map.
  *   3: enclosed pond outlines.
  *   4: framed BitPortal door entities.
+ *   5: landscape displacement lattice and extended vertical domain.
+ *   6: editable lofts.
  */
-export const FORMAT = 4;
-export function formatNeeded(studio?: Studio) {
+export const FORMAT = 6;
+export function formatNeeded(studio?: Studio, edits?: readonly Stroke[]) {
+  if (studio?.blocks.some(b=>b.loft)) return 6;
+  if (edits?.some(s=>s.profile?.pitchMm)) return 5;
   if (studio?.zones?.some(z=>z.kind==="bitportal")) return 4;
   if (studio?.marks?.some(m=>m.enclosed)) return 3;
   if (studio?.ocean) return 2;
@@ -35,6 +39,7 @@ export function formatNeeded(studio?: Studio) {
 export interface BrushProfile {
   curve: "round" | "ridge" | "linear" | "level";
   form?:Landform;
+  pitchMm?: number; // Saved landscape control spacing. Absent on fine and legacy strokes.
   core: number; // percent of the radius at full influence
   height: number; // millimetres per pass, bounded by the brush depth
   noise: number; // percent
@@ -94,7 +99,7 @@ export function normalize(input: unknown): Recipe {
   const seed = int(r.seed, "seed", 0, 0xffffffff);
   const b = (r.boundsMm ?? DEFAULTS.boundsMm) as unknown[];
   if (!Array.isArray(b) || b.length !== 6) throw new Error("boundsMm is six whole numbers");
-  const boundsMm = b.map((v, i) => int(v, `boundsMm[${i}]`, -1_000_000, 1_000_000)) as Recipe["boundsMm"];
+  const boundsMm = landscapeBounds(b.map((v, i) => int(v, `boundsMm[${i}]`, -1_000_000, 1_000_000)) as Recipe["boundsMm"], r.edits);
   if (!(boundsMm[0] < boundsMm[3] && boundsMm[1] < boundsMm[4] && boundsMm[2] < boundsMm[5])) throw new Error("boundsMm: each min below its max");
   const g = (r.grid ?? {}) as Record<string, unknown>;
   const grid: Recipe["grid"] = {
@@ -106,7 +111,7 @@ export function normalize(input: unknown): Recipe {
   for (const v of boundsMm) if (v % (grid.cellMm * grid.chunkCells) !== 0) throw new Error("boundsMm must fall on chunk borders");
   let district:Recipe["district"];
   if(r.district!==undefined){
-    if(!Array.isArray(r.district)||r.district.length!==2||boundsMm.some((v,i)=>v!==LARGE_BOUNDS[i])||
+    if(!Array.isArray(r.district)||r.district.length!==2||boundsMm.some((v,i)=>v!==landscapeBounds(LARGE_BOUNDS,r.edits)[i])||
       grid.cellMm!==250||grid.chunkCells!==32)throw Error("District requires two coordinates and a 640 m landscape.");
     district=[int(r.district[0],"district X",-2147483648,2147483647)||0,
       int(r.district[1],"district Z",-2147483648,2147483647)||0];
@@ -120,7 +125,9 @@ export function normalize(input: unknown): Recipe {
   };
   const edits = normalizeEdits(r.edits, boundsMm, district);
   const studio = r.studio === undefined ? undefined : layout(r.studio, boundsMm[3] === 320000 || boundsMm[3] === 160000 ? boundsMm[3] : 32000);
-  const format = formatNeeded(studio);
+  if(studio?.marks?.some(m=>m.facing && m.points.some(p=>p[2]<boundsMm[1] || p[2]>boundsMm[4])))
+    throw Error("Paint must stay within the landscape's height range.");
+  const format = formatNeeded(studio, edits);
   return { schema: SCHEMA, ...(format ? { format } : {}), seed, ...(district?{district}:{}), units: "mm", boundsMm, grid, terrain, edits, ...(studio ? { studio } : {}) };
 }
 

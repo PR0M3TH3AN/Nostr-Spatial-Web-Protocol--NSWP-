@@ -194,7 +194,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       input.setAttribute("aria-label",name);
       const preview = () => {
         const v = input.valueAsNumber;
-        out.value = key==="height" || key==="scale" ? v/1000+" m" : v+"%";
+        out.value = key==="scale" ? f.brushFeature(v)/1000+" m" : key==="height" ? v/1000+" m" : v+"%";
         input.setAttribute("aria-valuetext",out.value);
         if (key==="core") draw(v);
       };
@@ -211,7 +211,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     }
     slider("core","Inner radius",0,85,5);
     if (f.mode!=="smooth" && f.curve!=="level") {
-      slider("height",f.mode==="dig"?"Depth":"Height",10,Math.min(2000,Math.floor(f.radiusM*45)*10),10);
+      slider("height",f.mode==="dig"?"Depth":"Height",10,f.heightLimit,10);
       slider("noise","Noise",0,100,5);
       slider("scale","Feature size",500,8000,250);
     }
@@ -285,7 +285,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       const title = focus === "Sky" ? skyGroup(id) : riverSetting(id) ? riverGroup : focus==="Water"&&id==="fg-water-depth"?"Brush": /^fg-(access|hud)-input-/.test(id) ? "Use controls" : focus ? (/^fg-road-/.test(id)?"Roads":/^fg-day-(weather-|amount|fog|sound|signal)/.test(id)?"Weather":/^fg-(wave-|water-depth)/.test(id)?"Waves & banks":/^fg-wind/.test(id)?"Wind":/^fg-(range-|width-|softness|accent)/.test(id)?"Brush":/^fg-(coat-|pin-tint)/.test(id)?"Selected finish":/^fg-mat-/.test(id)?"Material editor":focus==="Materials"?"Terrain rules":"") : f.panel==="studio" ? (id.startsWith("fg-studio-group-")?"Groups":id.startsWith("fg-studio-solid-")?"Solids":id.startsWith("fg-studio-surface-")?"Materials & FX":id.startsWith("fg-studio-mesh-")?"Mesh":id.startsWith("fg-studio-adjust-")?"Transform":/^fg-studio-(held|handle|grip)$/.test(id)?"Hand grip":/^fg-studio-(save|load|export|cost|public|review|cancel)$/.test(id)?"Files":/^fg-studio-(private|open|sync)$/.test(id)?"Account":/^fg-studio-(physics|place|turn|scale|recall|remove-last|version)$/.test(id)?"Placement":"") : !compact ? "" :
         /^fg-(build[xyz]|lighting[xyz]|angle|size-[wdh]|size$)/.test(id) ? "Transform" :
         /^fg-(room-|join-|entrance)/.test(id) ? "Architecture" :
-        /^(forge-(smaller|bigger)|fg-(range-|forms?|sculpt-|preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
+        /^(forge-(smaller|bigger)|fg-(range-|tune-resolution|forms?|sculpt-|preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
         /^fg-(coat-|mat-|cladding|repaint|pin-tint|surface|road-(walk-)?mat|paint-mat|water-mat)/.test(id) ? "Materials" :
         /^fg-(day-|sun|azimuth|fill|sky|elevation|scene)/.test(id) ? "Environment" :
         /^fg-plant-group/.test(id) ? "Species" :

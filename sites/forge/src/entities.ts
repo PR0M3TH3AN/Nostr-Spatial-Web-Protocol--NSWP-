@@ -86,13 +86,13 @@ export function withinWalkArea(x: number, z: number, half = 32000) {
   return half >= 160000 ? Math.max(Math.abs(x), Math.abs(z)) <= half-1100 : Math.hypot(x,z) <= 30900;
 }
 
-export function checkArrival(spawn: Spawn, ground: Support, half = 32000) {
+export function checkArrival(spawn: Spawn, ground: Support, half = 32000, minY = -8000, maxY = 24000) {
   const origin = ground.height(spawn.x, spawn.z, spawn.floor);
   const spots = places(spawn).map(({ x, z }, i) => {
     const y = i ? ground.height(x, z, spawn.floor) : origin;
     let issue = "";
     if (!withinWalkArea(x,z,half)) issue = "Outside walking area";
-    else if (!Number.isFinite(y) || y <= -8000) issue = "Missing ground";
+    else if (!Number.isFinite(y) || y <= minY) issue = "Missing ground";
     else if (ground.water(x, z) > y) issue = "Under water";
     else if (
       Math.abs(y - origin) > 450 ||
@@ -102,7 +102,7 @@ export function checkArrival(spawn: Spawn, ground: Support, half = 32000) {
       })
     )
       issue = "Drop or steep slope";
-    else if (y > 22000 || !ground.clear(x, y, z)) issue = "Blocked or low ceiling";
+    else if (y > maxY - 2000 || !ground.clear(x, y, z)) issue = "Blocked or low ceiling";
     return { x, y, z, issue };
   });
   const count = spots.filter((p) => !p.issue).length;

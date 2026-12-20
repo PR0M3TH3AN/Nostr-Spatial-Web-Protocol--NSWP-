@@ -1,5 +1,10 @@
 // Stable, deterministic relief functions. All distances are ratios or metres of
 // the brush radius. One sweep samples the closest path once, never per frame.
+// Broad strokes sample noise on a lattice. Keep the wavelength above
+// two intervals and expose the same physical size in both brush controls.
+export function featureSize(scale:number,pitchMm?:number){
+  return pitchMm ? Math.round(pitchMm*(2+scale/2000)) : scale;
+}
 export const landforms = ["mountain", "crag", "cliff", "terrace", "talus", "dune", "glacier", "karst", "arete", "fault"] as const;
 export type Landform = (typeof landforms)[number];
 export const presets: Record<Landform, [number, number, number, number]> = {

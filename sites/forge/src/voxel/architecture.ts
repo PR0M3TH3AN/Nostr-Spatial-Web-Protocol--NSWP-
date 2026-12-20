@@ -1,3 +1,4 @@
+import { inn, stairClearance } from "./inn.js";
 import { approachPoint, intersectRims, solids, worldPoint, type Point } from "./sketch.js";
 import { radians, toPlan, type Frame } from "./frame.js";
 import { forms } from "../catalog.js";
@@ -9,12 +10,15 @@ export type Part = Pick<Block, "x" | "y" | "z" | "w" | "h" | "d"> & {
   accent?: boolean;
   detail?: boolean;
   glow?: boolean;
+  upper?: boolean;
+  ramp?: { axis: "x" | "z"; positive: boolean; rise: number; lead?: number };
 };
 export const MAX_PARTS = 80;
 
 // One room has at most 1 slab, 4 × (4 wall fragments + 4 trim pieces),
 // 1 ceiling, up to 24 decorative pieces and 15 steps. No overlapping cutters or boolean meshes.
 export function architecture(b: Block, cuts: Sockets = {}): Part[] {
+  if (b.loft) return inn(b,cuts,MAX_PARTS);
   if (b.sketch) return [];
   if (b.type !== "room") return [{ ...b, support: b.type === "floor" }];
   if (!b.roof && !b.trim && !b.windows && !b.steps && !b.base && !Object.keys(cuts).length)
@@ -154,7 +158,7 @@ export function toggleConnection(s: Studio, index: number, face: Face) {
 
 // Run only on release or an explicit command. Decorative trim has no collider.
 export function validateClearance(s: Studio, previous?: Studio) {
-  if (!s.joints?.length && !s.blocks.some(b => b.steps)) return;
+  if (!s.joints?.length && !s.blocks.some(b => b.steps || b.loft)) return;
   const ports = sockets(s.blocks, s.joints);
   // A previously accepted building may already have trim or columns in
   // its stair clearance. Check every new or changed pair, including changes
@@ -222,6 +226,7 @@ export function validateClearance(s: Studio, previous?: Studio) {
   }
   for (let i=0; i<s.blocks.length; i++) {
     const room = s.blocks[i];
+    if (room.loft) for(const space of stairClearance(room)) clear(space,i);
     if (!room.steps) continue;
     for (const p of parts[i]) if (p.support && p.y < room.y && p.y + p.h < room.y) {
       clear({ ...p, h: p.h + 2100 },i);

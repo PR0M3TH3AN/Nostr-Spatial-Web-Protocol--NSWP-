@@ -6,7 +6,7 @@ import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { waves, type Waves } from "./environment.js";
 import { waters, type Paint, type WaterStyle } from "./catalog.js";
-import type { Landscape } from "./landscape.js";
+import { waterHeight, type Landscape } from "./landscape.js";
 import { oceanRing, waterGeometry } from "./water-geometry.js";
 export { waterGeometry };
 import type { Wind } from "./wind.js";
@@ -28,6 +28,7 @@ export class Water {
   readonly sunlight = new T.Vector4(0, 1, 0, -1);
   private time = { value: 0 };
   private load = { value: 0 };
+  get pressure(){return this.load.value;}
   set pressure(value:number){
     this.spray.pressure = this.load.value = T.MathUtils.clamp(value,0,1);
   }
@@ -40,7 +41,7 @@ export class Water {
   private release?: () => void;
   private plan?: Landscape;
   get visible(){return this.mesh.visible;}
-  waterLevel(x:number,z:number){return this.plan?.level(x,z)??-Infinity;}
+  waterLevel(x:number,z:number){return waterHeight(this.plan,x,z);}
   private style?: WaterStyle;
   private mesh = new T.Mesh(
     new T.BufferGeometry(),
@@ -375,7 +376,7 @@ export class Water {
     if (!this.mesh.visible && !this.underwater) return;
     if (kit.controls.theme.motion) this.time.value += dt;
     const head = kit.head;
-    const depth = overview || !this.mesh.visible ? -100 : this.plan!.level(head.x * 1000, head.z * 1000) / 1000 - head.y - offset;
+    const depth = overview || !this.mesh.visible ? -100 : this.waterLevel(head.x * 1000, head.z * 1000) / 1000 - head.y - offset;
     const wet = depth > (this.underwater ? -0.035 : 0.015);
     if (wet !== this.underwater) {
       this.underwater = wet;

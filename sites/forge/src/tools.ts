@@ -21,11 +21,12 @@ import { patterns, waters, type WaterStyle, choices, construction, original, max
 import type { Tool } from "./blockout.js";
 import { distance, fitTrail, knots, reshape } from "./voxel/sketch.js";
 import { rotate, translate } from "./voxel/frame.js";
+import { setLoft, flightRun, readLoft } from "./voxel/inn.js";
 import { connection, toggleConnection } from "./voxel/architecture.js";
 import { removeBrush, resize } from "./voxel/joints.js";
 import {largeLimits} from "./regional-budget.js";
 import { sliderStep, withStepRows } from "./slider-steps.js";
-import { faces, MAX_BLOCKS, MAX_LIGHTS, type Layer, type Studio } from "./voxel/studio.js";
+import { faces, roofHeight, MAX_BLOCKS, MAX_LIGHTS, type Layer, type Studio } from "./voxel/studio.js";
 
 function cycle<T>(options: readonly T[], v: T) {
   return options[(options.indexOf(v) + 1) % options.length];
@@ -324,6 +325,48 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       else p[key] = true;
     }),
   });
+  const loft=()=>b.selectedBlock?.loft;
+  add({
+    id:"fg-room-loft",icon:"room",hidden:()=>!room()||!!b.selectedBlock?.sketch,
+    label:()=>loft()?"Remove upper floor and stairs":"Add upper floor and stairs",
+    act:()=>change(s=>{const p=s.blocks[b.pick!.index];setLoft(p,!p.loft);}),
+  });
+  add({
+    id:"fg-room-flight",icon:"step",hidden:()=>!loft(),
+    label:()=>"Stairs · "+(loft()?.side??"left")+" · "+metres(flightRun(loft()?.rise??3000))+" run",
+    act:()=>change(s=>{
+      const level=s.blocks[b.pick!.index].loft!;
+      level.side=level.side==="left"?"right":"left";
+    }),
+  });
+  for(const [key,label,values] of [
+    ["rise","Floor rise",[2700,3000,3300,3600]],["bay","Window width",[700,900,1200,1400,1600]],
+  ] as const)add({
+    id:"fg-room-"+key,icon:"size",hidden:()=>!loft()||key==="bay"&&!b.selectedBlock?.windows,
+    label:()=>label+" · "+metres(loft()?.[key]??0),
+    act:()=>change(s=>{
+      const p=s.blocks[b.pick!.index], level=p.loft!;
+      // Skip presets which cannot fit this footprint. A small building
+      // must still be able to cycle back to a shorter flight.
+      let next=level[key];
+      for(let i=0;i<values.length;i++){
+        next=cycle<number>(values,next);
+        if(next===level[key])break;
+        const h=key==="rise"?p.h+next-level.rise:p.h;
+        if(h>12000 || p.y+h+(p.roof?roofHeight(p):0)>24000) continue;
+        try{readLoft({...p,h,loft:{...level,[key]:next}});}catch{continue;}
+        p.h=h;
+        level[key]=next;
+        return;
+      }
+      throw Error("Enlarge the room for more options.");
+    }),
+  });
+  add({
+    id:"fg-room-slice",icon:"look",hidden:()=>!f.view.active||(!loft()&&!b.groundCutaway),
+    label:()=>b.groundCutaway?"Show upper floors":"Isolate ground floors",
+    act:()=>b.isolateGround(!b.groundCutaway),
+  });
   environment.slider("fg-room-blend","Ground blend",()=>!room(),
     ()=>Math.round((b.selectedBlock?.blend??0)/250),n=>change(s=>{
       const block=s.blocks[b.pick!.index];
@@ -487,18 +530,21 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   for(const tab of ["Glass","Maps"])add({id:"fg-mat-fx-"+tab,label:tab==="Glass"?"Glass":"Texture maps",act:()=>goEffects(tab)});
   environment.radius(false);
   for (const [key, name, min, max] of [
-    ["height", "Height", 10, () => Math.min(2000, Math.floor(f.radiusM * 45) * 10)],
+    ["height", "Height", 10, () => f.heightLimit],
     ["core", "Inner radius", 0, 85], ["noise", "Noise", 0, 100], ["scale", "Feature size", 500, 8000]
   ] as const) environment.slider("fg-tune-"+key,name,
     () => f.spherical || f.mode==="off" || (key!=="core" && !texture()),
     () => key==="height" ? f.brushHeight : f.profile[key],
-    async n=>{f.profile[key]=n; f.note(); c.add();},max,min,key==="height"||key==="scale"?metres:undefined);
+    async n=>{f.profile[key]=n; f.note(); c.add();},max,min,key==="scale"?v=>metres(f.brushFeature(v)):key==="height"?metres:undefined);
   environment.materials();
   add({id:"fg-smooth",label:"Smooth terrain",icon:"size",on:()=>f.mode==="smooth",
     act:()=>f.setMode(f.mode==="smooth"?"off":"smooth")});
   add({ id: "fg-erode", label: "Erode", icon: "dig",
     on: () => f.mode === "erode",
     act: () => f.setMode(f.mode === "erode" ? "off" : "erode") });
+  add({id:"fg-tune-resolution",hidden:()=>!f.availablePitch,
+    label:()=>f.sculptScale+" · "+(f.brushPitch ? f.brushPitch/1000+" m landscape" : "25 cm detail"),
+    act(){f.sculptScale=f.sculptScale==="Auto"?"Landscape":f.sculptScale==="Landscape"?"Detail":"Auto"; f.note(); c.add();}});
   let formsOpen=false;
   add({id:"fg-forms",hidden:()=>!f.shaping&&!f.inXR,label:()=>f.form?"Landform · "+f.form:"Landform · Standard",
     act:()=>{formsOpen=!formsOpen;}});

@@ -119,3 +119,20 @@ it("reduces the actual work sent for a broad Bellwater hillside while retaining 
   expect(fitted.length).toBeLessThan(zoomed.length/2);
   expect(checked({...world,edits:[...world.edits,stamp]}).studio).toEqual(world.studio);
 });
+
+it("skips high empty air and preserves occupied layers between overview and precision",async()=>{
+  const {airDistance}=await import("../src/voxel/residency.js");
+  const island:Stroke={...ridge,radiusMm:320000,pointsMm:[[0,4000,0]],
+    profile:{curve:"round",height:300000,core:10,noise:0,scale:2000,pitchMm:8000}};
+  const world=checked({...r,edits:[island]});
+  const table=activeFocus(centre,{...centre,radius:320},undefined,1/236);
+  const wide=[...tilePlan(world,[table]).values()];
+  expect(wide).toHaveLength(25);
+  expect(wide.every(t=>t.cells===16)).toBe(true);
+  expect(generatePatch(world,wide[12])[0].indices.length).toBe(16*16*6);
+  expect(airDistance(world,0,384,0,{x:0,y:-1,z:0})).toBeCloseTo(79.75);
+  const peak=checked({...world,edits:[island,{id:2,op:"dig",radiusMm:1200,pointsMm:[[0,304000,0]]}]});
+  const layers=[...tilePlan(peak,[centre]).values()].filter(t=>!t.x&&!t.z);
+  expect(layers.map(t=>t.cy)).toEqual([37,38]);
+  expect(generatePatch(peak,layers[0]).length).toBeGreaterThan(0);
+});

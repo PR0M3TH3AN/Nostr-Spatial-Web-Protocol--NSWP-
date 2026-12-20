@@ -11,7 +11,7 @@ import {ViewSample} from "./detail.js";
 import { drawZone, type Zone, type Cue } from "./zones.js";
 import { entrance, type Spawn } from "./entities.js";
 import { surfaces3D,highland } from "./geology.js";
-import { Landscape, N, small } from "./landscape.js";
+import { Landscape, N, small, waterHeight } from "./landscape.js";
 import {Wind} from "./wind.js";
 import {Atmosphere} from "./atmosphere.js";
 import {Weather} from "./weather.js";
@@ -58,11 +58,12 @@ const boxOf = (p: Part) =>
   );
 
 /** Recipe-space grid. Box faces and the terrain share a metre. Fade subpixel lines by footprint in each eye. */
-function gridMaterial(instanced: boolean, guides: { value: number }, traced=false,coat?:CoatingShader) {
+function gridMaterial(instanced: boolean, guides: { value: number }, traced=false,coat?:CoatingShader,shade?:CoatingShader["shade"]) {
   const building=instanced || traced;
   const mat = new THREE.MeshLambertMaterial({ color: instanced ? 0xffffff : colors.gray });
   mat.onBeforeCompile = (shader) => {
     coat?.bind(shader,weatherTile());
+    shade?.probes.bindGrid(shader);
     shader.uniforms.showGuides = guides;
     if(building) shader.uniforms.forgeTile={value:surfaceTile()};
     shader.vertexShader =
@@ -165,6 +166,7 @@ class PlantGrid {
 
 export class Blockout {
   halfExtent=32000;
+  maxHeightM=24;
   get coatings(){return this.cladding;}
   captureObjects(){return [this.boxes,this.roofs.cap,this.roofs.peak,this.sketches.mesh].filter(m=>m.visible);}
   readonly guides = { value:1 };
@@ -310,7 +312,8 @@ export class Blockout {
     const x=Math.round(at.x*1000)||0,z=Math.round(at.z*1000)||0;
     const prev=pts.at(-1);
     if(Math.abs(x)>this.halfExtent||Math.abs(z)>this.halfExtent)return;
-    const y=Math.max(-8000,Math.min(24000,Math.round(at.y*1000)))||0;
+    const tall=m.facing && this.maxHeightM>24;
+    const y=Math.max(tall?-128000:-8000,Math.min(tall?384000:24000,Math.round(at.y*1000)))||0;
     if(prev && Math.hypot(prev[0]-x,prev[1]-z,m.facing||m.falls?.layer?prev[2]-y:0)<Math.max(Math.min(400,m.radius*.38),m.radius>8000?m.radius*.24:0))return;
     if(pts.length>=96&&(this.roadActive||m.enclosed)){
       // Preserve both ends while making room for another stretch of road.
@@ -325,7 +328,7 @@ export class Blockout {
     if(m.facing){h=y;m.facing.push(this.facingAt!(x,y,z));}
     if(m.kind==="pond"||m.kind==="river"){
       // A ribbon sits over the visible water or stone. It never excavates.
-      const level=m.falls?.layer ? Math.max(y,this.plan?.level(x,z)??-Infinity)+35 : y-65;
+      const level=m.falls?.layer ? Math.max(y,waterHeight(this.plan,x,z))+35 : y-65;
       h=Math.min(24000,Math.max(-8000,level));
       if(prev)h=m.kind==="pond"?prev[2]:Math.min(h,prev[2]);
     }
@@ -445,7 +448,7 @@ export class Blockout {
       if(this.plantHeights.size<probeLimit)this.plantHeights.set(key,value);
       else this.completeProbes=false;
       return value;
-    },(x,y,z,h)=>this.clear(x,y,z,h));
+    },(x,y,z,h)=>this.clear(x,y,z,h),this.maxHeightM);
     for(const {p,accepted} of this.decisions){
       const key=p.x*1048576+p.z;
       if(!this.waterDirty && !changed.has(key)){
@@ -555,7 +558,7 @@ export class Blockout {
     }
     this.decisions=[];
     this.supportsAllRoots=false;
-    const filter=plantFilter(this.plan!,this.state,sample,(x,y,z,h)=>this.clear(x,y,z,h));
+    const filter=plantFilter(this.plan!,this.state,sample,(x,y,z,h)=>this.clear(x,y,z,h),this.maxHeightM);
     const allow=(p:Plant)=>{
       const accepted=filter(p);
       if(this.decisions.length>=probeLimit)this.completeProbes=false;
@@ -582,7 +585,7 @@ export class Blockout {
     }
     finishLandscape();
     if(maps?.vegetation)maps.vegetation();
-    else this.supportsAllRoots=this.planting.apply(plants,sample,this.state.paint??original,(x,y,z,h)=>this.clear(x,y,z,h),prepared?.clear,prepared?.roots);
+    else this.supportsAllRoots=this.planting.apply(plants,sample,this.state.paint??original,(x,y,z,h)=>this.clear(x,y,z,h),prepared?.clear,prepared?.roots,this.maxHeightM);
   }
   private plant(at:THREE.Vector3){
     const list=this.draftPlants!, kind=this.seed;
@@ -636,8 +639,8 @@ export class Blockout {
         if(grid.counts[regionIndex(u,v)]>=regional){full=true;continue;}
         if(grid.occupied(u,v))continue;
         const ground=i?(this.soil??this.terrain)?.(u,v)??at.y*1000:at.y*1000;
-        if(!Number.isFinite(ground)||ground<(this.plan?.level(u,v)??-32768)-30||
-          ground/1000+h>24||!this.clear(u/1000,ground/1000,v/1000,h))continue;
+        if(!Number.isFinite(ground)||ground<waterHeight(this.plan,u,v)-30||
+          ground/1000+h>this.maxHeightM||!this.clear(u/1000,ground/1000,v/1000,h))continue;
         const plant = {kind,x:u,z:v,...(this.plantScale!==100?{scale:this.plantScale}:{})};
         grid.add(plant);
         list.push(plant);
@@ -708,7 +711,7 @@ export class Blockout {
   private start: number[] | null = null;
   private pending: Block | null = null;
   private target = new THREE.Vector3();
-  private readonly ground = gridMaterial(false,this.guides);
+  private readonly ground = gridMaterial(false,this.guides,false,undefined,this.cladding.shade);
   private readonly wornGrid = weathered(gridMaterial(false,this.guides), true,this.cladding);
   private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.guides,false,this.cladding), MAX_BLOCKS * MAX_PARTS);
   private readonly planCenter = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BLOCKS * MAX_PARTS * 2),2);
@@ -739,7 +742,7 @@ export class Blockout {
   private readonly lightScores=new Float32Array(largeLimits.lights);
   private readonly nearest:number[]=[];
   private readonly lightEye=new THREE.Vector3();
-  private colliders: { box: THREE.Box3; index: number; floor: boolean; ceiling?: boolean; detail?: boolean; optional?: boolean }[] = [];
+  private colliders: { box: THREE.Box3; index: number; floor: boolean; ramp?:Part["ramp"]; upper?:boolean; ceiling?: boolean; detail?: boolean; optional?: boolean }[] = [];
   private readonly ray = new THREE.Ray();
   private readonly tmp = new THREE.Vector3();
   private readonly at = new THREE.Vector3();
@@ -1013,8 +1016,8 @@ export class Blockout {
         bounds.union(box);
         const optional=piece.detail && !piece.glow;
         hasTrim ||= !!optional;
-        colliders.push({ box, index, floor: !!piece.support, detail: piece.detail, ceiling, optional });
-        if (ceiling) matrix.makeScale(0,0,0);
+        colliders.push({ box, index, floor: !!piece.support, ramp:piece.ramp, upper:piece.upper, detail: piece.detail, ceiling, optional });
+        if (ceiling || (piece.upper && this.groundCutaway)) matrix.makeScale(0,0,0);
         else matrix.makeScale(piece.w / 1000, piece.h / 1000, piece.d / 1000).setPosition(box.getCenter(this.tmp));
         boxes.setMatrixAt(i, matrix.premultiply(plan));
         planCenter.setXY(i,(piece.x+piece.w/2)/1000,(piece.z+piece.d/2)/1000);
@@ -1192,8 +1195,22 @@ export class Blockout {
       if (!overlaps(group.bounds,x,z)) continue;
       const local = this.tmp.set(x,0,z).applyMatrix4(group.inverse);
       for (let i=group.start; i<group.end; i++) {
-        const { box: b, floor } = this.colliders[i];
-        if (floor && b.max.y <= from && b.max.y > base && overlaps(b, local.x, local.z)) base = b.max.y;
+        const { box: b, floor, ramp } = this.colliders[i];
+        if (!floor || b.max.y > from || b.max.y + (ramp?.rise ?? 0) <= base) continue;
+        if (ramp) {
+          // Interpolate up to the next tread using the same leading edge as
+          // clearance. Props, picks and shadows retain the individual steps.
+          const {axis,positive,rise}=ramp;
+          const along=positive ? local[axis]-b.min[axis] : b.max[axis]-local[axis];
+          const cross=axis==="x"?"z":"x";
+          const dx=Math.max(0,b.min[cross]-local[cross],local[cross]-b.max[cross]);
+          if(dx>=FOOT)continue;
+          const reach=Math.sqrt(FOOT*FOOT-dx*dx), length=b.max[axis]-b.min[axis];
+          const t=(along+reach)/length;
+          if(along-reach>=length || t<(ramp.lead?-1:0))continue;
+          const dy=t<0?t*ramp.lead!:Math.min(t,1)*rise;
+          base=Math.max(base,Math.min(from,b.max.y+dy));
+        } else if(overlaps(b,local.x,local.z))base=b.max.y;
       }
     }
     return this.sketches.floor(x,z,from,base,FOOT);
@@ -1231,12 +1248,16 @@ export class Blockout {
     }
     return base;
   }
-  fixedShapes(add:(center:THREE.Vector3,size:THREE.Vector3,rotation:THREE.Quaternion)=>void){
+  fixedShapes(add:(center:THREE.Vector3,size:THREE.Vector3,rotation:THREE.Quaternion,tint:number)=>void){
+    const palette=this.palette(this.state);
     for(const group of this.ranges){
       const q=new THREE.Quaternion().setFromRotationMatrix(group.matrix);
       for(let i=group.start;i<group.end;i++){
         const {box,detail}=this.colliders[i];
-        if(!detail)add(box.getCenter(new THREE.Vector3()).applyMatrix4(group.matrix),box.getSize(new THREE.Vector3()),q);
+        if(!detail){
+          const host=this.state.blocks[this.colliders[i].index];
+          add(box.getCenter(new THREE.Vector3()).applyMatrix4(group.matrix),box.getSize(new THREE.Vector3()),q,host.tint??palette[host.finish]);
+        }
       }
     }
   }
@@ -1268,7 +1289,23 @@ export class Blockout {
     return this.sketches.clear(x,y+0.025,z,y+head+0.12,FOOT);
   }
   get hasRoof() { return !!this.roofs.cap.count || this.sketches.hasRoof; }
+  // Inspection only. Keep the colliders, support and authored room intact.
+  groundCutaway=false;
+  isolateGround(hide:boolean) {
+    if (hide===this.groundCutaway) return;
+    if (hide) this.cutaway(true);
+    this.groundCutaway=hide;
+    for(const [index,group] of this.ranges.entries()){
+      if(!this.state.blocks[index]?.loft || this.masked.includes(index))continue;
+      for(let i=group.start;i<group.end;i++){
+        if(!this.colliders[i].upper)continue;
+        this.maskPart(i,hide,group.matrix);
+      }
+    }
+    this.boxes.instanceMatrix.needsUpdate=true;
+  }
   cutaway(hide: boolean) {
+    if(!hide) this.isolateGround(false);
     this.roofs.cutaway = hide;
     this.sketches.cutaway(hide);
     this.preview.cutaway(hide);
@@ -1315,7 +1352,7 @@ export class Blockout {
       const local = this.localAim.copy(this.ray).applyMatrix4(group.inverse);
       for (let i=group.start; i<group.end; i++) {
         const { box, index, floor, ceiling, detail } = this.colliders[i];
-        if (detail || (ceiling && this.roofs.cutaway) || !local.intersectBox(box, this.tmp)) continue;
+        if (detail || (this.groundCutaway && this.colliders[i].upper) || (ceiling && this.roofs.cutaway) || !local.intersectBox(box, this.tmp)) continue;
         if((this.tool==="sign"||this.tool==="effect"||this.tool==="decal") && this.contact.copy(this.tmp).applyMatrix4(group.matrix).distanceToSquared(o)<=best){
           const n=this.faceNormal.set(0,0,0);
           let edge=Infinity;
@@ -1684,6 +1721,7 @@ export class Blockout {
           this.outline.material.color.setHex(0xffbb58);
           this.ghost.material.color.setHex(b.tint ?? this.state.paint?.finishes?.[b.finish]?.color ?? (this.state.paint ?? original)[b.finish]);
           this.transform(b.frame,this.previewFrame);
+          if(this.groundCutaway)parts=parts.filter(p=>!p.upper);
           this.ghost.count = parts.length;
           for (const [i, p] of parts.entries()) {
             this.previewMatrix.makeScale(p.w / 1000, p.h / 1000, p.d / 1000)
@@ -1724,6 +1762,14 @@ export class Blockout {
   }
   // Keep collision at the committed revision. Hide only the old instance
   // transforms while the ghost is shown, restoring them even on cancellation.
+  private maskPart(i:number,hide:boolean,plan:THREE.Matrix4){
+    const box=this.colliders[i].box,size=box.getSize(this.tmp);
+    const matrix=hide ? this.previewMatrix.makeScale(0,0,0) :
+      this.previewMatrix.makeScale(size.x,size.y,size.z).setPosition(box.getCenter(this.tmp));
+    const slot=this.slots[i];
+    this.boxes.setMatrixAt(slot,matrix.premultiply(plan));
+    this.boxes.instanceMatrix.addUpdateRange(slot*16,16);
+  }
   private masked: number[] = [];
   private maskSelection(hide: boolean, changed: number[] = []) {
     if (hide === !!this.masked.length) return;
@@ -1734,14 +1780,9 @@ export class Blockout {
     for (const index of owners) {
       const { start, end, matrix: plan } = this.ranges[index];
       for (let i = start; i < end; i++) {
-        const { box, ceiling } = this.colliders[i];
-        if (ceiling) continue;
-        const size = box.getSize(this.tmp);
-        const matrix = hide ? this.previewMatrix.makeScale(0,0,0) :
-          this.previewMatrix.makeScale(size.x,size.y,size.z).setPosition(box.getCenter(this.tmp));
-        const slot=this.slots[i];
-        this.boxes.setMatrixAt(slot, matrix.premultiply(plan));
-        this.boxes.instanceMatrix.addUpdateRange(slot * 16, 16);
+        const { upper, ceiling } = this.colliders[i];
+        if (ceiling || (upper && this.groundCutaway)) continue;
+        this.maskPart(i,hide,plan);
       }
     }
     this.boxes.instanceMatrix.needsUpdate = true;

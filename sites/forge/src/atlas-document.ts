@@ -1,5 +1,6 @@
 import type {AtlasStore} from "./world-atlas.js";
 import type {Document} from "./library.js";
+import type {PageReuse} from "./page-reuse.js";
 import {branches, readRelease, treeLeaves, TREE, LAYERED, type Pending, type Pin, type Release} from "./release-codec.js";
 import {assembleParts, prepareParts, readPins, releaseOf} from "./release.js";
 import {sha256Hex} from "./voxel/canonical.js";
@@ -23,9 +24,10 @@ async function persist(store:AtlasStore,part:Pending){
     throw Error("Cannot verify saved district file.");
 }
 
-export async function packDistrict(store:AtlasStore,doc:Document):Promise<Release>{
-  const pages=await prepareParts(doc,true);
-  const files=pages.concat(await branches(pages.map(descriptor)));
+export async function packDistrict(store:AtlasStore,doc:Document,reuse?:PageReuse):Promise<Release>{
+  const pages=await prepareParts(doc,true,reuse);
+  const pins=pages.map(descriptor);
+  const files=pages.concat(await (reuse?reuse.branches(pins):branches(pins)));
   const index=releaseOf(doc,files.map(descriptor));
   // Limit simultaneous IndexedDB transactions. A failed write must never
   // promote a new revision. Previously addressed files remain untouched.

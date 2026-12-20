@@ -2,7 +2,7 @@ import { canonical, sha256Hex } from "./canonical.js";
 import { adjustedStudio, bedChunks, chunksTouched, keyOf, strokeBox } from "./field.js";
 import { changedChannels } from "./basins.js";
 import type { Recipe, Stroke } from "./recipe.js";
-import { normalizeEdits } from "./strokes.js";
+import { landscapeBounds, normalizeEdits } from "./strokes.js";
 import { checkBudget, MAX_BYTES } from "./sculpt-budget.js";
 import { streamedPlan, type Focus } from "./residency.js";
 
@@ -30,7 +30,9 @@ export async function prepareStroke(input: Recipe, request: StrokeRequest) {
   const bytes = new TextEncoder().encode(text);
   if (bytes.length > MAX_BYTES - 4096) throw Error("Keep the landscape and skybox below 1 MiB including save details.");
   stamps?.push(performance.timeOrigin + performance.now());
-  const before = { ...r, edits: edits.slice(0, from).concat(removed) };
+  // Undoing the last broad stroke changes the vertical band too.
+  const oldEdits = edits.slice(0, from).concat(removed);
+  const before = { ...r, edits: oldEdits, boundsMm: landscapeBounds(r.boundsMm,oldEdits) };
   const dirty = new Set<string>();
   const changed=removed.concat(edits.slice(from));
   for (const stroke of changed) {

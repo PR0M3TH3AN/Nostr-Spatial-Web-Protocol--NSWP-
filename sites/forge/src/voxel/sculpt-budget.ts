@@ -5,8 +5,12 @@ import { strokeBox } from "./field.js";
 export const MAX_BYTES = 1024 * 1024;
 // Old signed scenes reserve path × volume. Keep that calculation exact.
 type Accounting = "volume" | "columns";
+// A streaming overlay can contain only local strokes while its pitched
+// parent remains in the base recipe. Validate both exact vertical bands.
+const grids=[DEFAULTS.boundsMm,WIDE_BOUNDS,LARGE_BOUNDS,
+  ...[WIDE_BOUNDS,LARGE_BOUNDS].map(([x,,z,X,,Z])=>[x,-128000,z,X,384000,Z])].map(String);
 export function checkBudget(r: Recipe, model: Accounting = "columns") {
-  if ((![String(DEFAULTS.boundsMm),String(WIDE_BOUNDS),String(LARGE_BOUNDS)].includes(String(r.boundsMm))) || r.grid.cellMm !== 250 || r.grid.chunkCells !== 32)
+  if (!grids.includes(String(r.boundsMm)) || r.grid.cellMm !== 250 || r.grid.chunkCells !== 32)
     throw Error("This world needs a different terrain grid.");
   let work = 0;
   for (const s of r.edits) {
@@ -20,7 +24,20 @@ export const SCULPT_BUDGET=600_000_000;
 export const SCULPT_LIMIT="This stroke exceeds the sculpting budget. Try a smaller radius or a shorter stroke, or undo earlier sculpting.";
 export function strokeWork(r:Recipe,s:Recipe["edits"][number],model: Accounting = "columns") {
   const b = strokeBox(s);
-  const samples = (i: number) => 1 + Math.ceil((Math.min(r.boundsMm[i+3], b[i+3]) - Math.max(r.boundsMm[i], b[i])) / 250);
+  if(s.profile?.pitchMm) {
+    // Reserve projected work at each lattice site including interpolation halos.
+    // Include a fixed per-column cost for fine reconstruction and revision indexing.
+    const pitch=s.profile.pitchMm;
+    const sites=(i:number)=>3+Math.ceil((Math.min(r.boundsMm[i+3],b[i+3])-Math.max(r.boundsMm[i],b[i]))/pitch);
+    const projection = sites(0)*sites(2)*(32+s.pointsMm.length);
+    const columns=(i:number)=>1+Math.ceil((Math.min(r.boundsMm[i+3],b[i+3])-Math.max(r.boundsMm[i],b[i]))/1000);
+    return projection+columns(0)*columns(2)*8;
+  }
+  // A broad stroke must not inflate the cost of the existing history.
+  // Preserve the original vertical reservation for old-band point sets.
+  const fixedBand=r.boundsMm[1]===-128000 && s.pointsMm.every(([,y])=>y>=-8000 && y<=24000);
+  const samples = (i: number) => 1 + Math.ceil((Math.min(i===1&&fixedBand?24000:r.boundsMm[i+3], b[i+3]) -
+    Math.max(i===1&&fixedBand?-8000:r.boundsMm[i], b[i])) / 250);
   const n = s.pointsMm.length, depth = samples(1), volume = n * depth;
   const columns=samples(0)*samples(2);
   // Volumetric tools evaluate every segment per voxel. Keep the old guard

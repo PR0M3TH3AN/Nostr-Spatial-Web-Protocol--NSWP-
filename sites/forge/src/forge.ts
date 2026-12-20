@@ -7,6 +7,7 @@
  *   (`groundOffset`), eased only while they walk, never while they stand and sculpt;
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
+import { waterHeight } from "./landscape.js";
 import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
 import {startingForm} from "nswp-sdk/three";
 import {VerticalMotion} from "./motion.js";
@@ -28,7 +29,7 @@ import { hypot3 } from "@nswp/core";
 import * as THREE from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { sha256Hex, canonical } from "./voxel/canonical.js";
-import {presets,type Landform} from "./voxel/forms.js";
+import {featureSize,presets,type Landform} from "./voxel/forms.js";
 import {Mechanics} from "./mechanics.js";
 import {Workshop} from "./fx.js";
 import {Stickers} from "./decals.js";
@@ -41,7 +42,8 @@ import { sculptedBasin,adjustedStudio,bedChunks,candidateChunks, chunksTouched, 
 import {physical,flowPoints} from "./voxel/flow.js";
 import { RidgeDrag } from "./voxel/sculpt-drag.js";
 import type { StrokeFrame, PreparedStroke } from "./voxel/stroke-job.js";
-import { newRecipe, LIMITS, normalizeEdits, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
+import { updateProbes } from "./lighting-probes.js";
+import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
 import { toPlan } from "./voxel/frame.js";
 import { knots, lerp } from "./voxel/sketch.js";
@@ -69,7 +71,7 @@ import { putModel, assetId, studioStamps } from "./studio-assets.js";
 import type { Model } from "./studio-model.js";
 import { device } from "./device.js";
 import { checked, checkBudget, MAX_BYTES, SCULPT_BUDGET, SCULPT_LIMIT, strokeWork, thumbnail } from "./library.js";
-import { tilePlan,activeFocus,previewTiles,streamedPlan,nextFocus,type Focus,type Tile } from "./voxel/residency.js";
+import { airDistance,tilePlan,activeFocus,previewTiles,streamedPlan,nextFocus,type Focus,type Tile } from "./voxel/residency.js";
 import { Planting } from "./planting.js";
 import type { Plant } from "./voxel/studio.js";
 import { MeshJobs } from "./jobs.js";
@@ -561,6 +563,7 @@ export class Forge {
       this.refining=false;
     }
   }
+  approachDistrict?:(x:number,z:number)=>void;
   private updateAdaptive(eye:THREE.Vector3) {
     if (!this.ready || this.hydrating || this.detailError || performance.now()<this.retryAt) return;
     const stream=this.stream;
@@ -569,6 +572,7 @@ export class Forge {
       return;
     }
     const focus=this.detailFocus(eye,this.focus);
+    if (this.playing && !this.view.active && !this.switching) this.approachDistrict?.(eye.x,eye.z);
     if (focus===this.focus) {this.waitingFocus=undefined;return;}
     // Let local surface hovering settle before refining. A live stroke
     // uses the grid already displayed, while caves and walking stay exact.
@@ -735,6 +739,7 @@ export class Forge {
     this.displayed={...this.displayed,recipe,frame:undefined,work:undefined,history:recipe.edits.concat(redo)};
     this.requested=this.strokes;
     this.historyLength=this.displayed.history.length;
+    this.blockout.maxHeightM=recipe.boundsMm[4]/1000;
     if(!this.stream?.spatial)return;
     this.blockout.apply(recipe.studio??studio(),true,cover,maps?.structures);
     const land=adjustedStudio(recipe);
@@ -837,7 +842,21 @@ export class Forge {
       curve:this.spherical?"volume":this.curve,...(this.shaping&&this.form&&!this.spherical&&this.curve!=="level"?{form:this.form}:{}),
       ...(!this.shaping?{strength:this.strength}:{}),...(this.mode==="erode"?{pattern:this.pattern}:{})};
   }
-  get brushHeight() { return Math.min(this.profile.height, Math.floor(this.radiusM*45)*10); }
+  sculptScale: "Auto" | "Landscape" | "Detail" = "Auto";
+  get availablePitch(){
+    if(this.mapSide<320 || !this.shaping || this.spherical || this.curve==="level")return;
+    return landscapePitch(Math.round(this.radiusM*1000));
+  }
+  get brushPitch(){
+    const pitch=this.availablePitch;
+    if(!pitch || this.sculptScale==="Detail")return;
+    if(this.sculptScale==="Landscape" || this.radiusM>=64 || (this.view.active && this.group.scale.x<.01))return pitch;
+  }
+  brushFeature(scale:number){ return featureSize(scale,this.brushPitch); }
+  get heightLimit(){
+    return this.brushPitch ? Math.min(320000,Math.floor(this.radiusM*1000)) : Math.min(2000,Math.floor(this.radiusM*45)*10);
+  }
+  get brushHeight() { return Math.min(this.profile.height, this.heightLimit); }
   get patternLabel(){return this.pattern==="rainshadow"?"Rain shadow":this.pattern[0]!.toUpperCase()+this.pattern.slice(1)}
   get transport(){return physical(this.pattern)}
   get spherical() { return this.shaping && this.volume; }
@@ -904,6 +923,7 @@ export class Forge {
   }
   frameProbe?:import("./stress-frame.js").FrameProbe;
   performancePlace=():import("./stress-frame.js").Place|undefined=>{
+    if(this.previewMode.lighting && this.previewMode.lighting!=="off")return;
     const mode=this.published?"player":this.exploring?"explore":"editor";
     const preview=this.playing?"game":this.previewMode.mode;
     const scale=this.group.scale.x;
@@ -1065,7 +1085,8 @@ export class Forge {
     if (!this.pending) return recipe;
     const c = this.baseCache;
     if (c && c.recipe === recipe && c.history === this.drainHistory && c.requested === this.requested) return c.base;
-    const base = { ...recipe, edits: this.drainHistory.slice(0, this.requested) };
+    const edits=this.drainHistory.slice(0,this.requested);
+    const base = { ...recipe, edits, boundsMm:landscapeBounds(recipe.boundsMm,edits) };
     this.baseCache = { recipe, history: this.drainHistory, requested: this.requested, base };
     return base;
   }
@@ -1256,7 +1277,8 @@ export class Forge {
     this.lastStrokeId = id;
     const erosion = this.mode === "smooth" ? {strength:this.strength} : this.mode === "erode" ? { pattern: this.pattern, strength: this.strength, ...(!this.paintErosion?{shapeOnly:true as const}:{}) } : {};
     // Freeze the settings on press. Peers and undo replay the gesture alone.
-    const shape = this.spherical ? {} : { profile:{...this.profile, height:this.brushHeight, curve:this.curve,...(this.shaping&&this.form&&this.curve!=="level"?{form:this.form}:{})} };
+    const pitchMm=this.brushPitch;
+    const shape = this.spherical ? {} : { profile:{...this.profile,...(pitchMm?{pitchMm}:{}), height:this.brushHeight, curve:this.curve,...(this.shaping&&this.form&&this.curve!=="level"?{form:this.form}:{})} };
     const legacy = this.stream?.editing || this.recipe().studio?.marks?.some(m => channel(m) && m.after === undefined);
     const r=base;
     const remaining=SCULPT_BUDGET-(this.stream?.sculptWork(r) ?? (r===this.recipe() ? this.displayed.work : undefined) ?? checkBudget(r));
@@ -1337,13 +1359,13 @@ export class Forge {
     const st = this.stroke;
     const start = performance.now();
     const extra = { ...st.s, pointsMm: st.s.pointsMm.slice() };
-    const preview = { ...r, edits: [...r.edits, extra] };
+    const preview = { ...r, edits: [...r.edits, extra], boundsMm: extra.profile?.pitchMm ? landscapeBounds(r.boundsMm,[extra]) : r.boundsMm };
     void this.jobs
       .preview(r, extra, send, patches)
       .then((answers) => {
         if (this.stroke !== st) return;
         // Check a transient overlay without rebuilding the index of earlier strokes.
-        if(!this.view.active && !basin(r) && !foundations(r).length)this.readers.set(preview, fieldReader({ ...r, edits: [extra] }, this.reader(r)));
+        if(!this.view.active && r.boundsMm[1]===-8000 && !extra.profile?.pitchMm && !basin(r) && !foundations(r).length)this.readers.set(preview, fieldReader({ ...r, edits: [extra] }, this.reader(r)));
         const h = this.lastHead;
         if (!this.view.active && h && !this.eyeClear(preview, h.x, this.groundOffset + h.y, h.z)) {
           this.clearPreviews();
@@ -1357,7 +1379,7 @@ export class Forge {
           const prior=this.previewPlan??this.tiles!;
           let extended:Map<string,Tile>|undefined;
           for(const [key,tile] of patches){
-            if(key.includes("/") && !prior.has(key))(extended??=new Map(prior)).set(key,tile);
+            if(!prior.has(key))(extended??=new Map(prior)).set(key,tile);
             const {x,z,span}=tile;
             for(let i=x/8;i<(x+span)/8;i++)for(let j=z/8;j<(z+span)/8;j++)columns.add(i*128+j);
           }
@@ -1483,7 +1505,7 @@ export class Forge {
     // worker validates the full ordered history and budget before any swap.
     try {
       if (history.length > LIMITS.strokes || st.s.id <= (r.edits.at(-1)?.id ?? 0) ||
-          !normalizeEdits([st.s],r.boundsMm,r.district).length) throw Error("Invalid terrain stroke.");
+          !normalizeEdits([st.s],landscapeBounds(r.boundsMm,history),r.district).length) throw Error("Invalid terrain stroke.");
     }
     catch(err){this.clearPreviews();this.refuse((err as Error).message);return;}
     this.requested = history.length;
@@ -1727,6 +1749,16 @@ export class Forge {
       try {
         // Only local history traversal has the identical, already checked
         // studio and bounds. Layout, co-op and region changes rebuild the frame.
+        const boundsMm=landscapeBounds(r.boundsMm,r.edits);
+        if(boundsMm[1]!==previous.boundsMm[1]){
+          // The first landscape stroke (and its Undo) changes the canonical
+          // prefix and possibly the feature level after the edit array.
+          r={...r,boundsMm};
+          const format=formatNeeded(r.studio,r.edits);
+          if(format)r.format=format;
+          else delete r.format;
+          frame=strokeFrame(r).frame;
+        }
         frame ??= strokeFrame(previous).frame;
         prepared = await this.jobs.prepare(r, {
           frame, from: strokeFrom, removed: previous.edits.slice(strokeFrom),
@@ -1823,6 +1855,12 @@ export class Forge {
         this.tiles=plan?.tiles;
         this.focus=wide?focus:undefined;
         this.stats.chunks=this.meshes.size;
+        // Only sample installed bounds on commits, never on head movement.
+        this.view.relief=0;
+        if(r.boundsMm[4]>24000)for(const mesh of this.meshes.values()){
+          const top=mesh.geometry.boundingBox?.max.y;
+          if(top!==undefined)this.view.relief=Math.max(this.view.relief,top-4);
+        }
         if(kind==="load"){
           this.detailError=false;
           this.retryAt=0;
@@ -1844,6 +1882,7 @@ export class Forge {
       });
       return false;
     }
+    this.blockout.maxHeightM=r.boundsMm[4]/1000;
     if(interfaceOnly)this.blockout.state=r.studio!;
     else if (kind === "load" || kind === "layout") {
       if (kind === "load") {
@@ -1906,6 +1945,8 @@ export class Forge {
       this.editorSample=undefined;
       this.issues.stopSharing?.();
     }
+    this.inputBox.min.y=r.boundsMm[1]/1000;
+    this.inputBox.max.y=r.boundsMm[4]/1000;
     this.displayed = { recipe: r, frame, work: prepared?.work, history, root, revision: this.displayed.revision + 1, saved };
     if(interfaceOnly){
       if(previous.studio?.models!==r.studio?.models){
@@ -2051,8 +2092,12 @@ export class Forge {
     const xm = Math.round(x * 1000),
       zm = Math.round(z * 1000);
     let y = Math.round(fromY * 1000);
+    if(r.boundsMm[4]>24000){
+      const top=this.reader(r).top(xm,zm);
+      if(Number.isFinite(top) && y>=top)return floor(top/1000);
+    }
     if (this.sample(r, xm, y, zm) < 0) return null;
-    for (let n = 0; n < 200 && y > r.boundsMm[1]; n++) {
+    while (y > r.boundsMm[1]) {
       const below = y - 125;
       if (this.sample(r, xm, below, zm) < 0) {
         let lo = below,
@@ -2322,11 +2367,12 @@ export class Forge {
     };
     if (this.building !== null && !this.fx.stroke && this.blockout.tool !== "spawn" && this.blockout.tool !== "light" && this.blockout.tool!=="plant" && this.blockout.tool!=="land") return aim(null);
     // A grid at zero is still available to start the first floor in empty space.
+    const far=this.view.active ? box.min.distanceTo(box.max) : AIM_FAR_M;
     const empty = r.studio?.motion?.ground === false;
     if (empty && this.view.landing && r.studio?.motion?.gravity) return aim(null);
     if (empty || (!r.edits.length && !r.terrain.heightMm && !basin(r) && !foundations(r).length)) {
       const t = ((empty ? 0 : r.terrain.baseMm / 1000) - o.y) / d.y;
-      if (t > 0 && t <= (this.view.active ? 100 : AIM_FAR_M)) {
+      if (t > 0 && t <= far) {
         const p = o.clone().addScaledVector(d, t);
         if (box.containsPoint(p)) return aim(p);
       }
@@ -2338,11 +2384,18 @@ export class Forge {
       return sample(Math.round((o.x + d.x * t) * 1000), Math.round((o.y + d.y * t) * 1000), Math.round((o.z + d.z * t) * 1000)) < 0;
     };
     if (solid(0)) return null;
-    for (let t = AIM_STEP_M; t <= (this.view.active ? 100 : AIM_FAR_M); t += AIM_STEP_M) {
+    for (let t = AIM_STEP_M; t <= far; t += AIM_STEP_M) {
       const x = o.x + d.x * t,
         y = o.y + d.y * t,
         z = o.z + d.z * t;
       if (x < box.min.x || x > box.max.x || y < box.min.y || y > box.max.y || z < box.min.z || z > box.max.z) break;
+      if (this.view.active && far>100) {
+        const air=airDistance(r,x,y,z,d);
+        if(air>AIM_STEP_M){
+          t+=(Math.floor(air/AIM_STEP_M)-1)*AIM_STEP_M;
+          continue;
+        }
+      }
       if (!solid(t)) continue;
       let lo = t - AIM_STEP_M,
         hi = t;
@@ -2428,7 +2481,7 @@ export class Forge {
     return checkArrival(spawn,{
       height:(x,z,floor)=>{
         if (r.studio?.motion?.ground === false) {
-          const deck = this.groundBelow(r,x/1000,z/1000,floor === undefined ? 24 : (floor+25)/1000);
+          const deck = this.groundBelow(r,x/1000,z/1000,floor === undefined ? r.boundsMm[4]/1000 : (floor+25)/1000);
           return deck !== null ? Math.round(1000 * deck) : !r.studio.motion.gravity ? floor ?? 0 : NaN;
         }
         const ground=b.soil!(x,z);
@@ -2436,7 +2489,7 @@ export class Forge {
         const y=b.floor(x/1000,z/1000,(floor+25)/1000,-8);
         return y!==null && y>-8 ? Math.round(y*1000) : ground;
       },
-      water:(x,z)=>b.plan?.level(x,z)??-32768,
+      water:(x,z)=>waterHeight(b.plan,x,z),
       clear:(x,y,z)=>{
         if(!this.fx.clear(x/1000,y/1000,z/1000,h)||!this.volumes.clear(x/1000,y/1000,z/1000,h)||!this.displays.clear(x/1000,y/1000,z/1000,h)||!b.clear(x/1000,y/1000,z/1000,h)||!this.eyeClear(r,x/1000,y/1000+h,z/1000))return false;
         const feet=this.groundBelow(r,x/1000,z/1000,y/1000+STEP_UP,y/1000+SLAB_STEP);
@@ -2444,7 +2497,7 @@ export class Forge {
         for(let dy=200;dy<2000;dy+=200)if(this.sample(r,x,y+dy,z)<0)return false;
         return true;
       },
-    },r.boundsMm[3]);
+    },r.boundsMm[3],r.boundsMm[1],r.boundsMm[4]);
   }
   private showEntrance(draft?:Spawn){
     if(this.blockout.tool!=="spawn"){
@@ -2659,6 +2712,7 @@ export class Forge {
       if(this.frameProbe && args[0].xr.enabled && args[2]===args[0].xr.getCamera())
         this.frameProbe.end(performance.now(),this.performancePlace);
       this.previewMode.end(this.kit.scene, this.blockout.water);
+      this.blockout.coatings.shade.probes.end();
       this.terrainBatches.end();
       this.visibility.end(this.group);
       after.apply(this.kit.scene, args);
@@ -2681,6 +2735,7 @@ export class Forge {
       // Never steer the editor from a reflection probe or thumbnail pass.
       if(renderer.xr.isPresenting ? camera!==renderer.xr.getCamera() : !!renderer.getRenderTarget())return;
       this.camera = camera;
+      updateProbes(this.previewMode,this.blockout,this.group,camera,this.playing,!!this.bench?.active,this.focus,this.swaps);
       // Frame the model only once the visitor's camera is in place. A deferred VR grant
       // may come after the desktop frame. Refit on that transition, never on head motion.
       const xr = this.inXR;

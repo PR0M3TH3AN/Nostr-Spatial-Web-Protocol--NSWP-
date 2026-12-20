@@ -1,4 +1,5 @@
 import {gameInterface} from "./game.js";
+import { waterHeight } from "./landscape.js";
 /**
  * The Forge: a proof of concept of the owner's hash-to-world design (v0.2; docs/backlog/forge-hash-to-world.md). A
  * world kept as a recipe (a seed, rolling hills, then sculpt strokes in order), named by the SHA-256 of its canonical
@@ -290,7 +291,7 @@ void startWorld({
             const y = forge.groundBelow(r, x, z, forge.groundOffset + 1.6)
               ?? forge.groundBelow(r, x, z, r.boundsMm[4] / 1000);
             gate.position.y = Math.max(y ?? forge.groundOffset,
-              (forge.blockout.plan?.level(x * 1000, z * 1000) ?? -32768) / 1000);
+              waterHeight(forge.blockout.plan, x * 1000, z * 1000) / 1000);
             forge.group.add(gate);
           }
           guests = company(kit, forge, level);

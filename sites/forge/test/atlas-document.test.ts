@@ -56,3 +56,53 @@ it("detects lost or mutated bytes on readback and refuses to return damaged docu
   store.put=async()=>"0".repeat(64);
   await expect(packDistrict(store,doc)).rejects.toThrow(/verify/);
 });
+
+it("reuses unchanged regional bytes while keeping 320 m summit cuts out of the old flat tile codec",async()=>{
+  const {PageReuse}=await import("../src/page-reuse.js");
+  const cache=new PageReuse();
+  const {store}=storage();
+  const r=newRecipe(6,320);
+  r.edits=[{id:1,op:"add",radiusMm:160000,pointsMm:[[0,4000,0]],
+    profile:{curve:"round",core:10,noise:0,scale:2000,height:120000,pitchMm:4000}},
+    {id:2,op:"dig",radiusMm:1250,pointsMm:[[0,124000,0]]},
+    {id:3,op:"add",radiusMm:1200,pointsMm:[[135000,4000,100000]]}];
+  const first=await document(r);
+  const original=await packDistrict(store,first,cache);
+  expect(await unpackDistrict(store,original)).toEqual(first);
+  r.edits[1].radiusMm=1400;
+  const next=await document(r);
+  const updated=await packDistrict(store,next,cache);
+  expect(cache.reused).toBeGreaterThan(0);
+  expect(updated.parts.some(p=>p.slot==="tile"&&original.parts.some(q=>q.hash===p.hash))).toBe(true);
+  expect(await unpackDistrict(store,updated)).toEqual(next);
+});
+
+it("stages one neighbour, cancels on reversal and leaves failed travel retryable",async()=>{
+  const {DistrictStage}=await import("../src/district-stage.js");
+  const hint=new DistrictStage<string>();
+  const read=vi.fn(async (step:number[],_signal:AbortSignal)=>step.join(","));
+  hint.approach(0,0,read);
+  expect(read).not.toHaveBeenCalled();
+  hint.approach(295,0,read);
+  hint.approach(295,299,read);
+  expect(read).toHaveBeenCalledTimes(1);
+  hint.approach(0,-300,read);
+  expect(read.mock.calls[0][1].aborted).toBe(true);
+  expect(await hint.take([0,-1])).toBe("0,-1");
+  hint.approach(-280,0,async()=>{throw Error("bad page");});
+  expect(await hint.take([-1,0])).toBeUndefined();
+  hint.approach(290,0,read);
+  hint.clear();
+  expect(await hint.take([1,0])).toBeUndefined();
+});
+
+it("round-trips the Ferry Inn, both elevation extremes, lamps and forest as independently addressed regions",async()=>{
+  const {ferryTrial}=await import("../src/ferry-trial.js");
+  const {store}=storage();
+  const source=await document(ferryTrial());
+  const release=await packDistrict(store,source);
+  expect(source.recipe.studio!.plants!.length).toBeGreaterThan(600);
+  expect(source.recipe.format).toBe(6);
+  expect(release.parts.some(p=>p.slot==="branch")).toBe(true);
+  expect(await unpackDistrict(store,release)).toEqual(source);
+});

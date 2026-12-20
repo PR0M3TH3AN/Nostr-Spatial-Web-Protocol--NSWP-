@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge landscape and lighting trials.** Wide surface brushes can save a coarse displacement layer on 320 m and 640 m maps (Forge recipe 5). Rectangular rooms can include editable upper floors and stairs (recipe 6). The 640 m Ferry Inn sample combines these features with optional worker-computed diffuse lighting and probe inspection. Atlas visits can prepare one adjacent destination and reuse unchanged edited-district pages. See the [integration checks](docs/todo/forge.md#local-integration-checks).
+
 - **Forge doors.** Place a framed BitPortal door or an invisible level transition and pick a signed destination. My Worlds can capture a spawn panorama, prepare a public Blossom gallery and sign the listing for host review. A map using the new frame requires recipe format 4. Existing volumes retain their format.
 
 - **Forge large brushes and zoom.** Surface strokes can cost up to 20× less against the sculpting budget. Volumetric edits keep their original limit. The desktop editor zooms to 1:1 and tracks detail below the original ground plane.

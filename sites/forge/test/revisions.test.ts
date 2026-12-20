@@ -356,6 +356,7 @@ it("refuses oversized stamps before meshing and finishes an overlong drag at its
   f.mode="add";
   f.view.active=true;
   f.showScale=false;
+  f.sculptScale="Detail"; // Full-resolution override still observes the original guard.
   f.radiusM=500;
   expect(f.begin(new THREE.Vector3(0,4,0),"mouse")).toBe(false);
   expect(say).toHaveBeenCalledWith(expect.stringMatching(/smaller radius/));
@@ -459,4 +460,32 @@ it("keeps bends across a 640 m world with a 21.75 m Raise brush at 1:236",async(
   flush();
   await undo;
   expect(f.root).toBe(initial);
+});
+
+it("commits a map-scale lift, picks below its extended sky and reverses the frame format with Undo",async()=>{
+  const {f,say}=await fixture(false,true);
+  const root=f.root;
+  f.mode="add";
+  f.view.active=true;
+  f.showScale=false;
+  f.radiusM=320;
+  f.profile.height=100000;
+  expect(f.begin(new THREE.Vector3(0,4,0),"mouse")).toBe(true);
+  flush();
+  const commit=f.end();
+  await prepareNext();flush();await commit;
+  const raised=f.recipe();
+  expect(raised.format,JSON.stringify(say.mock.calls)).toBe(5);
+  expect(raised.edits.at(-1)?.profile?.pitchMm).toBe(8000);
+  expect(await stateRoot(raised)).toEqual(f.root);
+  f.group.updateMatrixWorld();
+  const origin=f.group.localToWorld(new THREE.Vector3(0,380,0));
+  expect(f.hit(origin,new THREE.Vector3(0,-1,0))?.y).toBeCloseTo(104,2);
+  const undo=f.undo();
+  await prepareNext();flush();await undo;
+  expect(f.root).toEqual(root);
+  expect(f.recipe().boundsMm[4]).toBe(24000);
+  const redo=f.redo();
+  await prepareNext();flush();await redo;
+  expect(f.root).toEqual(await stateRoot(raised));
 });

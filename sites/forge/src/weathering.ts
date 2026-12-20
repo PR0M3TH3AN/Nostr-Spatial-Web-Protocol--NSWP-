@@ -96,7 +96,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
         float closeUp=(1.-smoothstep(6.,22.-9.*terrainPressure,length(vViewPosition)))*(1.-smoothstep(.015,.12,length(fwidth(fineUV))));
         vec2 gritDx=dFdx(fineUV),gritDy=dFdy(fineUV);
         float grainHeight=0.;
-        if(closeUp>0.)grainHeight=textureGrad(forgeWeather,fineUV,gritDx,gritDy).g-.5;
+        if(closeUp>0.)grainHeight=textureGrad(coatNoise,fineUV,gritDx,gritDy).g-.5;
         forgeShade=(1.-.40*cavity)*(1.+.34*grainHeight*closeUp);
         forgeHeight=closeUp*(grainHeight*.005+(bed.b-.5)*.018*slope+(seam.r-.5)*.009);
         forgeHeight*=terrainCoverage;
@@ -191,6 +191,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   mat.customProgramCacheKey = () => (grid ? "weather-grid-v4" : "weather-natural-v4");
   mat.onBeforeCompile = (shader, renderer) => {
     prepare(shader, renderer);
+    // Share coatNoise so the probe volume costs no extra terrain sampler slot.
     coating.bind(shader,weatherTile());
     Object.assign(shader.uniforms, {
       terrainPressure,
@@ -202,7 +203,6 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       forgeSoil: { value: soil },
       forgeSlopes: { value: limits }, forgeEdges:edges,
       forgeBedding: bedding,
-      forgeWeather: { value: weatherTile() },
       forgeRegions:regions,forgeRegionOn:regionOn,forgeRegionWidth:regionWidth,
       forgeBakeOn:bake.on,forgeBakeOut:bake.out,forgeBakeSlope:bake.slope,forgeBakeHalf:bake.half,forgeBakePages:bake.pages,
       forgeBakeIndex:bake.index,forgeBakeCoarse:bake.coarse,forgeBakeFine:bake.fine,
@@ -243,7 +243,6 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       uniform vec4 forgeSlopes;
       uniform float forgeEdges;
       uniform float forgeBedding, terrainPressure;
-      uniform sampler2D forgeWeather;
       uniform sampler2D forgeRegions;
       uniform bool forgeBakeOn,forgeBakeOut;
       uniform float forgeBakeSlope,forgeBakeHalf,forgeBakePages;
@@ -280,12 +279,12 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       if(forgeUseBaked)diffuseColor.rgb=forgeBakedColor;
       else{
       vec3 p=vLand.xyz;
-      vec4 turf=texture2D(forgeWeather,p.xz*0.217);
+      vec4 turf=texture2D(coatNoise,p.xz*0.217);
       // Cross the two vertical projections so no cliff faces down a streak.
       vec2 side=vec2(dot(p.xz,vec2(.218,.147)),dot(p.xz,vec2(-.167,.265)));
       float level=p.y*.318+dot(p.xz,vec2(.021,-.018));
-      vec4 seam=texture2D(forgeWeather,vec2(side.y,level*.72));
-      vec4 bed=texture2D(forgeWeather,vec2(side.x,level+.12*seam.r));
+      vec4 seam=texture2D(coatNoise,vec2(side.y,level*.72));
+      vec4 bed=texture2D(coatNoise,vec2(side.x,level+.12*seam.r));
       float fleck=(turf.r-.5)*.40+(bed.r-.5)*.27+(turf.g-.5)*.15+(seam.r-.5)*.23;
       float exposure=clamp(vLand.w*(1.+fleck),0.,1.);
       ${groundGLSL}
@@ -408,7 +407,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
           coverage*=step(max(abs(p.x),abs(p.z)),streetWidth*.5);
           float relief=0.;
           if(fadeDetail>0.){
-            float grain=textureGrad(forgeWeather,p.xz*.91,roadDx*.91,roadDy*.91).g-.5;
+            float grain=textureGrad(coatNoise,p.xz*.91,roadDx*.91,roadDy*.91).g-.5;
             relief=id==2?grain*.9:id==1?fleck+grain*.25:grain*.14;
             if(id==3||id==4){
               vec2 cell=p.xz*(id==3?vec2(2.8,4.8):vec2(.83));

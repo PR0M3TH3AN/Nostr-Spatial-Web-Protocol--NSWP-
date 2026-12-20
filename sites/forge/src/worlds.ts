@@ -1,3 +1,4 @@
+import {DistrictStage} from "./district-stage.js";
 import {DoorDraft,doorRows} from "./door-draft.js";
 import type {DoorDetails} from "./door-details.js";
 import { mapSides } from "./map-size.js";
@@ -66,7 +67,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let publishSize = "";
   let parts: Pending[] = [], pins: Pin[] = [];
   // Only remember previously confirmed public files during this account's visit.
-  const reuse=new PageReuse();
+  const reuse=new PageReuse(), districtReuse=new PageReuse();
   const verified = new Map<string, Pin>();
   function remember(pin:Pin) {
     // Two sets of scene, system, model, horizon, leaf and branch locations. Never reuse private files.
@@ -330,6 +331,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       browse.close();
       f.closeWorlds?.();
       active = info && !copy && !stream ? info : undefined;
+      neighbour.clear();
       visit=nextVisit;
       currentAtlas=head&&active?{head,world:active.world,prefix:localPrefix(owner)}:undefined;
       heads=undefined;
@@ -425,6 +427,24 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const row = selected!;
     return load(() => retrieve(row), copy || rows.find((r) => r.world === row.world)?.root !== row.root);
   }
+  async function stageNext(from:Visit,step:Address,signal:AbortSignal){
+    const at:Address=[from.at[0]+step[0],from.at[1]+step[1]];
+    const release=await from.atlas.get(...at);
+    signal.throwIfAborted();
+    if(!release)return;
+    const doc=release.format===RELEASE ? await openRelease(release,signal) : await BlossomTiles.start(release,false,signal);
+    signal.throwIfAborted();
+    const {seed,district}=doc.recipe;
+    if(!district||district[0]!==at[0]||district[1]!==at[1]||seed!==from.seed||
+        canonical(doc.recipe.terrain)!==from.terrain)throw Error("District does not match this atlas.");
+    return doc;
+  }
+  const neighbour=new DistrictStage<Awaited<ReturnType<typeof stageNext>>>();
+  f.approachDistrict=(x,z)=>{
+    const from=visit;
+    if(!from||busy||f.team?.active||f.stream?.editing||f.mapSide!==640)return;
+    neighbour.approach(x,z,(step,signal)=>stageNext(from,step,signal));
+  };
   function openDistrict(source:string|Visit, step:Address=[0,0]){
     if(f.stream?.editing||f.hydrating||f.team?.active)return say("Save a full copy or finish co-op before travelling.");
     return load(async()=>{
@@ -435,6 +455,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       check(owner,session);
       const atlas="atlas" in link ? link.atlas : remoteAtlas(link);
       const at:Address=[link.at[0]+step[0],link.at[1]+step[1]];
+      const staged=initial?undefined:await neighbour.take(step);
+      check(owner,session);
+      if(staged && source===visit && !f.stream?.editing && !f.hydrating && !f.team?.active)
+        return {...staged,visit:{...source,at}};
       const release=await atlas.get(...at);
       check(owner,session);
       if(!release)throw Error("No published district at "+at.join(", ")+".");
@@ -733,7 +757,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         }
         if(!source||!valid())throw Error("Finish editing before switching districts.");
         const name=prev?.name??source.info.name;
-        const next=await editDistrict(atlas,source,name,step);
+        const next=await editDistrict(atlas,source,name,step,districtReuse);
         const head:AtlasHead={name,id:prev?.id??id(),root:next.atlas.root!,at:next.current.recipe.district!};
         await db.promote(prev,head,valid);
         if(!valid())throw Error("The scene changed. Reopen the saved atlas.");
@@ -986,6 +1010,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if(result.refused)throw Error("Pump House unavailable. Try again.");
       return result;
     }),
+  });
+  add({
+    id:"fg-ferry",icon:"look",label:"Ferry Inn · Edit 640 m",
+    hidden:main,act:()=>load(async()=>({recipe:(await import("./ferry-trial.js")).ferryTrial()})),
   });
   add({
     id:"fg-region640",icon:"play",label:"Bellwater · Stream & sculpt 640 m",hidden:main,
@@ -1403,6 +1431,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     chosen.clear();selectionPage=0;atlasRef="";
     verified.clear();
     reuse.clear();
+    districtReuse.clear();
+    neighbour.clear();
     browse.close();
     rows = [];
     images.clear();
