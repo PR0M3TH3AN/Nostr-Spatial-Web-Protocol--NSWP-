@@ -23,7 +23,7 @@ import { getConversationKey, nip44Decrypt, nip44Encrypt } from "./nip44.js";
 /** The rumor's kind: an ephemeral number, since nothing of it is kept by a relay as itself. */
 export const AGENTS_KIND = 24140;
 /** From an owner's panel: what a host does. */
-export const AGENTS_COMMANDS = ["list", "send", "wake", "start", "stop", "attach", "detach", "answer"] as const;
+export const AGENTS_COMMANDS = ["list", "send", "wake", "start", "stop", "attach", "detach", "answer", "download"] as const;
 /** From a host: what it says back. */
 export const AGENTS_REPLIES = ["state", "result", "turn"] as const;
 export type AgentsCommand = (typeof AGENTS_COMMANDS)[number];

@@ -209,6 +209,34 @@ A world never has one written or read for it. A host takes only what is
 inside a seal, and 13 and 1059 stay among the kinds a world may never have
 signed.
 
+### Optional private downloads
+
+A host advertising `downloads: 1` can replace a link to an exported file in an
+agent reply with `agent-file:ID/NAME`. ID is an opaque 32-character lowercase
+hex handle bound to the paired signer and session. NAME is a display basename.
+The panel never resolves a file path from chat or follows this as a URL. Only
+a visitor's explicit selection requests the first part with the `download`
+command described by `schemas/agents-download.schema.json` and the download
+case in `vectors/agents.json`. Its content is `{session,id}`. A host accepts
+only its own current offers for the authenticated owner and thread.
+
+The sealed `result` contains `{ok:true,file:{id,transfer,name,size,sha256,
+part,total,hash,key,expires}}`. Transfer is a fresh 16-byte identifier in hex.
+Size is the original byte count (1 to 32,000,000). SHA-256 of the original is
+sha256. Parts are numbered from zero, 1,999,972 plaintext bytes each except
+the last, total rounded up. Each part has a fresh AES-256-GCM key, a random
+12-byte IV prepended to ciphertext and a 16-byte tag. Hash is SHA-256 of
+those stored bytes. Digests and key use lowercase hex. Expires is Unix seconds.
+The server and panel use the configured temporary Blossom service, never a
+URL in a reply. The service must promise 24-hour removal before each upload.
+
+Verify each part and acknowledge it with `{session,id,transfer,ack:hash}`.
+The runner drops its claim before sending the next part, answering the final
+acknowledgement with `{ok:true,done:true}`. Adding `cancel:true` to an
+acknowledgement drops the part and ends the transfer. A failure has `ok:false`.
+Abandoned parts expire. Check total size and digest before offering a download.
+Content is a file to save, never an executable part of the panel.
+
 ## Following from inside a world
 
 A world shows a card about a person ([NSWP-10](10-identity.md), "Who
