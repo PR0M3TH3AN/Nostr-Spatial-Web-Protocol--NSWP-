@@ -55,7 +55,7 @@ export class Water {
         heading: { value: this.heading },
         froth: { value: this.foam },
         surface: { value: this.surface },
-        optics:{value:this.optics},shoreMap:{value:null},waterSpan:{value:64},
+        optics:{value:this.optics},shoreMap:{value:null},waterSpan:{value:64},oceanScale:{value:1},
         zenith:{value:new T.Color()},skyLight:{value:new T.Vector3()},coverage:{value:0},formation:{value:new T.Vector2(0,1)},drift:{value:new T.Vector2()},
         skyTint: { value: this.sky }, cloudTint: { value: new T.Color() },
         ambientTint: { value: this.ambient },
@@ -69,7 +69,8 @@ export class Water {
       },
       vertexShader: `
       attribute vec4 current;
-      attribute vec2 design;
+      attribute vec2 design,oceanEdge;
+      uniform float oceanScale;
       attribute float channel,shore,lateral,impact;
       varying float bank,across,landing;
       varying vec2 pattern;
@@ -88,6 +89,8 @@ export class Water {
       void main(){
         pattern=design;
         p=position;flow=current;bank=shore;across=lateral;landing=impact;
+        // The ocean past the map: on the editing table it ends a short way out.
+        if(oceanScale<1. && dot(oceanEdge,oceanEdge)>0.) p.xz=oceanEdge+(p.xz-oceanEdge)*oceanScale;
         vec4 wave=channel>.5?stream:basin;
         // Fractional shore vertices sit on the very same edge as long lake strips.
         if(wave.x>0. && channel>=0.){
@@ -106,6 +109,8 @@ export class Water {
         lift=p.y-position.y;
         eye=(cameraPosition-world.xyz)*mat3(modelMatrix);
         gl_Position=projectionMatrix*viewMatrix*world;
+        // Water past the far plane stays drawn, just in front of the sky dome.
+        gl_Position.z=min(gl_Position.z,gl_Position.w*.99999);
       }`,
       fragmentShader: `
       varying vec3 p,eye; varying vec4 flow;
@@ -171,6 +176,9 @@ export class Water {
           b=mix(b,detail,fine);
         }
         vec2 coast=texture2D(shoreMap,p.xz/waterSpan+.5).rg;
+        // Past the map edge the sea is open and deep.
+        float beyond=max(abs(p.x),abs(p.z))-waterSpan*.5;
+        if(beyond>0.) coast=mix(coast,vec2(1.),smoothstep(0.,48.,beyond));
         vec3 v=normalize(eye);
         vec3 facet=normalize(vec3((a.r-b.g)*surface.x,1.,(b.r-a.g)*surface.x));
         vec3 r=reflect(-v,facet);
@@ -275,6 +283,27 @@ export class Water {
     this.mesh.name = "forge-water";
     this.mesh.visible = false;
     group.add(this.mesh);
+    this.ocean.name = "forge-ocean";
+    this.ocean.visible = false;
+    this.ocean.frustumCulled = false;
+    this.ocean.raycast = () => {};
+    group.add(this.ocean);
+  }
+  // The same water past the map's edge, out to the horizon (Studio `ocean`).
+  private readonly ocean = new T.Mesh(new T.BufferGeometry(), this.mesh.material);
+  private oceanKey = "";
+  /** Show the ocean at `level` (mm) around a map `half` mm wide each way, or hide it. */
+  setOcean(level: number | undefined, half: number) {
+    const key = level === undefined ? "" : level + "/" + half + "/" + (this.still.x > 0);
+    if (key === this.oceanKey) return;
+    this.oceanKey = key;
+    this.ocean.geometry.dispose();
+    this.ocean.geometry = level === undefined ? new T.BufferGeometry() : oceanGeometry(half / 1000, level / 1000);
+    this.ocean.visible = level !== undefined;
+  }
+  /** On the editing table the ocean reaches only a fifth of the map's width past its edge. */
+  oceanView(table: boolean, half: number) {
+    this.mesh.material.uniforms.oceanScale.value = table ? Math.min(1, half * .0004 / OCEAN_REACH) : 1;
   }
   private colors?: Paint["finishes"];
   configure(p: Pick<Paint, "finishes" | "waterFX" | "water">, heading = 90) {
@@ -380,4 +409,56 @@ export class Water {
       this.haze.density = (this.style === "Marsh" ? 0.19 : 0.105) + Math.min(0.15, Math.max(0, depth) * 0.023);
     }
   }
+}
+
+/** How far past the map's edge the ocean is drawn, in metres. Past the far plane it is still drawn. */
+export const OCEAN_REACH = 12000;
+/**
+ * A square ring from the map's edge out to OCEAN_REACH. The first ring of
+ * vertices sits on the edge at the same spacing as the open sea's lattice, so
+ * it rises and falls with the waves beside it; the rest lie flat, getting
+ * wider apart with distance. Each vertex also records the edge point it
+ * stands out from, so the editing table can draw the ring narrower.
+ */
+export function oceanGeometry(half: number, y: number) {
+  const spacing = half >= 160 ? 4 : 1;
+  const across = Math.max(8, Math.round(half * 2 / spacing));
+  const rings = [0];
+  for (let d = spacing; rings.at(-1)! < OCEAN_REACH; d *= 1.45) rings.push(Math.min(OCEAN_REACH, d));
+  const per = across + 1, count = 4 * per * rings.length;
+  const position = new Float32Array(count * 3), edge = new Float32Array(count * 2), channel = new Float32Array(count);
+  const design = new Float32Array(count * 2);
+  const indices: number[] = [];
+  let v = 0;
+  for (let side = 0; side < 4; side++) {
+    for (let k = 0; k < rings.length; k++) {
+      const e = half + rings[k]!;
+      for (let i = 0; i <= across; i++) {
+        const u = -1 + 2 * i / across;
+        // North, east, south, west, each running clockwise seen from above.
+        const [ax, az] = side === 0 ? [u, -1] : side === 1 ? [1, u] : side === 2 ? [-u, 1] : [-1, -u];
+        position.set([ax * e, y, az * e], v * 3);
+        edge.set([ax * half, az * half], v * 2);
+        channel[v] = k ? -1 : 0;
+        design[v * 2] = 1;
+        if (k && i) {
+          const a = v - per - 1, b = v - per, c = v, d = v - 1;
+          indices.push(a, d, c, a, c, b);
+        }
+        v++;
+      }
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.BufferAttribute(position, 3));
+  g.setAttribute("oceanEdge", new T.BufferAttribute(edge, 2));
+  g.setAttribute("channel", new T.BufferAttribute(channel, 1));
+  g.setAttribute("design", new T.BufferAttribute(design, 2));
+  g.setAttribute("current", new T.BufferAttribute(new Float32Array(count * 4), 4));
+  g.setAttribute("shore", new T.BufferAttribute(new Float32Array(count), 1));
+  g.setAttribute("lateral", new T.BufferAttribute(new Float32Array(count), 1));
+  g.setAttribute("impact", new T.BufferAttribute(new Float32Array(count), 1));
+  g.setIndex(count > 65535 ? new T.Uint32BufferAttribute(indices, 1) : new T.Uint16BufferAttribute(indices, 1));
+  g.computeBoundingSphere();
+  return g;
 }

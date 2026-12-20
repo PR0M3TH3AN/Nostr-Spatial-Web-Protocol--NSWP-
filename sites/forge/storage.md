@@ -33,9 +33,10 @@ A storage page can cover multiple render chunks. File size, working memory and p
 
 ## World format
 
-A recipe states `format` when it uses a feature that older editors can't read. Recipes without such features omit the field and keep their original root. This editor reads up to format 1 and refuses a newer world with a message that names both numbers.
+A recipe states `format` when it uses a feature that older editors can't read. Recipes without such features omit the field and keep their original root. This editor reads up to format 2 and refuses a newer world with a message that names both numbers.
 
 - **Format 1:** painted ground layer sets (`paint.regions`, up to three) and the `region` strokes that paint them. Each stroke stores the set (1–3, or 0 for the world's own rules), its radius and its edge fade.
+- **Format 2:** an ocean to the horizon (`ocean: true`, only beside a water level `sea`) and lakes drawn as closed outlines (a `pond` stroke with `closed: true`). A closed pond's points ring its shore in order, at least three, all at the lake's one level; its radius is how far the shore shelves before the full bed depth. The shore wanders up to 1.4 m around the line by a fixed rule of position, the same in every reader.
 
 Builds from before the format field reject any recipe that states it.
 

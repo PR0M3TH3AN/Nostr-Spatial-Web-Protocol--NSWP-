@@ -60,7 +60,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       f.panel==="visit" ? "Visiting a published level" :
       f.panel==="team" ? "Invite builders to edit the same revision." :
       f.panel==="entities" ? b.tool==="effect"?"Drag to paint or tap to place. Select a placed effect to move it.":b.tool==="decal"?"Tap a wall or ground to stamp. Erase near its centre.":b.tool==="zone"?"Drag to draw a box. Match its signal to a button. Test in Explore.":b.tool==="sign"?"Tap a surface to place. Match signals to link buttons and screens. Try them in Explore.":"Place the main entrance on a floor or open ground. The arrow faces forward. Crosses mark blocked places." :
-      f.panel==="nature" ? "Paint a pond or drag a river downhill. A steep drop makes a waterfall. Grow or shrink plants with a stroke." :
+      f.panel==="nature" ? "Draw a loop around a lake, or tap for a round pond. Drag a river downhill. A steep drop makes a waterfall. Grow or shrink plants with a stroke." :
       f.panel === "hud" ? "Preview values are local. Explore on foot to play." :
       f.panel === "kits" ? "Select a sample, then apply paint or tools. Undo restores previous paint." :
       f.panel === "build"
@@ -636,15 +636,17 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       f.resize(0);
     }});
   add({id:"fg-sea",label:()=>b.state.sea===undefined?"Add water level · 4.10 m":"Remove level · "+metres(b.state.sea),
-    on:()=>b.state.sea!==undefined,act:()=>change(s=>{if(s.sea===undefined)s.sea=4100;else delete s.sea;})});
+    on:()=>b.state.sea!==undefined,act:()=>change(s=>{if(s.sea===undefined)s.sea=4100;else {delete s.sea;delete s.ocean;}})});
   // Quarter-metre steps, as the raise and lower buttons it replaces had.
+  add({id:"fg-ocean",label:()=>b.state.ocean?"Ocean to the horizon · on":"Ocean to the horizon · off",hidden:()=>b.state.sea===undefined,
+    on:()=>!!b.state.ocean,act:()=>change(s=>{if(s.ocean)delete s.ocean;else if(s.sea!==undefined)s.ocean=true;})});
   sliderStep.set("fg-water-level",1);
   environment.slider("fg-water-level","Water level",()=>b.state.sea===undefined,()=>Math.round((b.state.sea??4100)/250),
     async n=>{await flood(n*250-(b.state.sea??4000));},96,-32,n=>metres(n*250));
   add({id:"fg-water-style",label:()=>"Water · "+water(),act:()=>change(s=>{
     s.paint={...s.paint??original,water:cycle(Object.keys(waters) as WaterStyle[],water())};
   })});
-  land("pond","Paint pond");land("river","River & falls");land("drain","Drain");
+  land("pond","Lake & pond");land("river","River & falls");land("drain","Drain");
   const river = () => b.tool === "land" && b.layer === "river";
   const drawingRiver = () => river() && b.riverMode !== "rock";
   const selectedRock = () => river() && b.riverMode === "rock" && !!b.pickedRock;

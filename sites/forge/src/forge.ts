@@ -228,6 +228,7 @@ export class Forge {
     }
     this.blockout.planting.viewer(head.x,head.z,this.view.active,head.y,eye,dt,this.camera);
     this.blockout.water.coast.viewer(eye);
+    this.blockout.water.oceanView(this.view.active,this.blockout.halfExtent);
     this.objects.viewer(eye);
     this.blockout.viewer(eye,this.view.active,!this.playing && !this.bench?.active);
     if (this.terrainSample.moved(eye)) {

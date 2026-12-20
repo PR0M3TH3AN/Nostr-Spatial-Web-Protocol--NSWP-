@@ -1,4 +1,5 @@
 import { gameKey, gameKeys } from "./input-map.js";
+import { outlined } from "./voxel/hydrology.js";
 import { goalBook, goalScope } from "./goal-book.js";
 import { limit as ruleLimit } from "./play-rules.js";
 import { journal, type Progress } from "./journal.js";
@@ -506,7 +507,12 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
       g.fill();
     }
     for (const m of b.state.marks ?? [])
-      if (m.kind === "pond" || m.kind === "forest" || m.kind === "river") {
+      if (outlined(m)) {
+        g.fillStyle = "#367699";
+        g.beginPath();
+        for (const [a, d] of m.points) g.lineTo(96 + (a / 1000 - kit.head.x) * 3 * zoom, 96 + (d / 1000 - kit.head.z) * 3 * zoom);
+        g.fill();
+      } else if (m.kind === "pond" || m.kind === "forest" || m.kind === "river") {
         for (const [a, d] of m.points)
           dot(a / 1000, d / 1000, (m.radius / 1000) * 3 * zoom, m.kind === "forest" ? "#295842" : "#367699");
       }

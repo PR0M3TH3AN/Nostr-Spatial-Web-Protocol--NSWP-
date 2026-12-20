@@ -50,6 +50,12 @@ export function resolveMouths(marks: Mark[]) {
     for (let i=pools.length-1; i>=0; i--) {
       const pool=pools[i], level=pool.points[0][2];
       if (y<=level || y-level>Math.max(600, m.depth??350)) continue;
+      if (outlined(pool)) {
+        if (shoreDistance(pool,x,z) > 0) continue;
+        const points=m.points.slice();
+        points[points.length-1]=[x,z,level];
+        return {...m,points};
+      }
       for(let k=0;k<pool.points.length;k++){
         const [a,b]=pool.points[Math.max(0,k-1)], [u,v]=pool.points[k];
         const dx=u-a,dz=v-b;
@@ -66,6 +72,46 @@ export function resolveMouths(marks: Mark[]) {
 
 
 export const drop = (dy: number, run: number) => dy > Math.max(420, run * 0.8);
+
+/** A lake drawn as a closed outline (world format 2): the points ring the shore and the water fills the inside. */
+export const outlined = (m: Pick<Mark,"kind"|"closed"|"points">) => m.kind==="pond" && m.closed===true && m.points.length>=3;
+/**
+ * Two corners spanning an outlined lake, or a stroke's own points. Code that
+ * walks a stroke's segments to find the pages, chunks or cells it reaches
+ * covers the inside of a lake this way, not only its shore.
+ */
+export function extent(m: Mark): Mark["points"] {
+  if (!outlined(m)) return m.points;
+  let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;
+  for (const [x,z] of m.points) { x0=Math.min(x0,x); z0=Math.min(z0,z); x1=Math.max(x1,x); z1=Math.max(z1,z); }
+  const y=m.points[0][2];
+  return [[x0,z0,y],[x1,z1,y]];
+}
+/**
+ * How far (mm) a point is from an outlined lake's shore, below 0 inside.
+ * The shore wanders a little around the drawn line, so a lake never looks
+ * traced with a ruler. Every reader (bed, water, crossings) uses this one.
+ */
+export function shoreDistance(m: Mark, x: number, z: number) {
+  const p=m.points;
+  let best=Infinity, inside=false;
+  for (let i=0, j=p.length-1; i<p.length; j=i++) {
+    const [ax,az]=p[j], [bx,bz]=p[i];
+    const dx=bx-ax, dz=bz-az, len2=dx*dx+dz*dz||1;
+    const t=clamp(((x-ax)*dx+(z-az)*dz)/len2);
+    const d2=(x-ax-t*dx)**2+(z-az-t*dz)**2;
+    if (d2<best) best=d2;
+    if ((az>z)!==(bz>z) && x<ax+(z-az)*dx/dz) inside=!inside;
+  }
+  const wander=Math.min(1400,m.radius*.3)*(.62*Math.sin(x*.00071+z*.00043)+.38*Math.sin(z*.00163-x*.00097));
+  return (inside?-1:1)*Math.sqrt(best)+wander;
+}
+/**
+ * An outlined lake read like a swept pond: the distance from a centre line
+ * that lies `radius` inside the shore. 0 over the deep middle, `radius` at
+ * the water's edge, more outside. The radius sets how gently the shore shelves.
+ */
+export const lakeReach = (m: Mark, x: number, z: number) => Math.max(0, rasterRadius(m)+shoreDistance(m,x,z));
 
 // A single cell has no interior terrain vertex. Leave room for one
 // submerged corner even for a dab centred directly on a cell centre.
@@ -101,6 +147,21 @@ export class WaterPlan {
     const { points, radius: r } = m;
     let count = 0;
     const pixel = (v:number,origin:number) => Math.max(0, Math.min(this.side - 1, Math.floor((v-origin)/CELL)));
+    if (outlined(m)) {
+      // One pass over the lake's box. The level is flat, so its first
+      // segment stands for all of them: t and the offsets are zero.
+      const [[x0,z0],[x1,z1]]=extent(m);
+      for (let j = pixel(z0 - r,this.minZ); j <= pixel(z1 + r,this.minZ); j++)
+        for (let i = pixel(x0 - r,this.minX); i <= pixel(x1 + r,this.minX); i++) {
+          const reach=lakeReach(m,(i + 0.5) * CELL + this.minX,(j + 0.5) * CELL + this.minZ), d2=reach*reach;
+          const a = i + j * this.side;
+          if (d2 >= r * r || (this.best[a] && d2 + 1 >= this.best[a])) continue;
+          if (!this.best[a]) this.touched[count++] = a;
+          this.best[a] = d2 + 1;
+          hit(a,i,j,1,0,0,0,d2);
+        }
+      return count;
+    }
     for (let k = points.length === 1 ? 0 : 1; k < points.length; k++) {
       const [x, z] = points[Math.max(0, k - 1)],
         [u, v] = points[k];
