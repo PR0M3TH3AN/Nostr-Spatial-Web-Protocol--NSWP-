@@ -1,3 +1,4 @@
+import { difference, applyEdit } from "../src/collaboration.js";
 import { expect, it } from "vitest";
 import { Group, Mesh } from "three";
 import { Landscape } from "../src/landscape.js";
@@ -12,6 +13,8 @@ it("stores a horizon only on explicit opt-in with a sea level", () => {
   const world=normalize({seed:1,studio:s});
   const enabled=normalize({...world,studio:{...s,ocean:true}});
   expect(enabled.format).toBe(2);
+  expect(applyEdit(world,difference(world.studio!,enabled.studio!))).toEqual(enabled);
+  expect(applyEdit(enabled,difference(enabled.studio!,world.studio!))).toEqual(world);
   expect(normalize(JSON.parse(recipeText(enabled))).studio?.ocean).toBe(true);
   expect(recipeText({...enabled,studio:s})).toBe(recipeText(world));
   expect(()=>layout({...studio(),ocean:true})).toThrow(/water level/);
