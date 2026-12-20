@@ -2,6 +2,8 @@
 
 **Games** follow the [game interface standard](world-owned-interface.md). Direct and door visits share one UI and sign-in service. The desk summons and two-finger hold open game pause first. Only the Arch opens visitor UI. Workspaces without a pause screen may explicitly map the desk summons to the Arch with `deskArch: true` on their world menu. Restore the game on dismissal. Generic console examples below describe the default renderer. Report adapter gaps explicitly.
 
+**Forge authors** can follow the [district and building design](plans/forge-districts-and-buildings.md) and the [integration checklist](todo/forge.md) for terrain, lighting and Quest tests. These proposals are specific to Forge and add no requirements for other worlds.
+
 Everything a world needs to join the open spatial web and be good to arrive
 in, in one place: what is required, what comes ready-made, and what you may
 replace with your own.

@@ -71,7 +71,7 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 
 ## Current priority · 20 December 2026
 
-[Continuous districts and editable buildings](forge-districts-and-buildings.md) takes priority after the door tools. Prove a walk across two 640 m districts first. Test a building and river on the boundary, local edits and recovery, then measure a four-district crossing on Quest 3S. The building workflow is a proposal for review.
+[Continuous districts and editable buildings](forge-districts-and-buildings.md) takes priority after the door tools. Prove a walk across two 640 m districts first. Test a building and river on the boundary, local edits and recovery, then measure a four-district crossing on Quest 3S. The [integration checklist](../todo/forge.md) tracks the proposed building workflow, [multiscale sculpting](forge-terrain-scales.md) and [probe lighting](forge-lighting-probes.md) separately from delivered features.
 
 ## Earlier scaling milestones · 18 December
 

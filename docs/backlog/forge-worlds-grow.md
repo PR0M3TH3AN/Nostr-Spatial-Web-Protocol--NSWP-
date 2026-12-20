@@ -8,9 +8,9 @@
   resolution, maybe."
 - **Who:** Astra (the Forge's save format, forge-release/2). The kit, if tile streaming or coarse levels belong there
   for every world. BitRelay's file host (blossom.bitblocks.network), so that no maker needs a website.
-- **State:** See the [ordered implementation plan](../plans/forge-implementation.md#large-worlds-on-quest-3s). Visibility and sculpting come before file streaming.
+- **State:** See the [ordered implementation plan](../plans/forge-implementation.md#large-worlds-on-quest-3s). The [current storage guide](../../sites/forge/storage.md) describes what shipped. Follow the [district design](../plans/forge-districts-and-buildings.md) and [sparse terrain proposal](../plans/forge-terrain-scales.md) for the next stages.
 
-## What exists today
+## Original baseline on 16 December
 
 - forge-release/1 keeps a small world inside its note (about 15 KB). A larger one becomes a signed manifest (at most
   4 KB) naming two Blossom files by sha256, terrain and studio, capped at 1 MiB together for both packed and decoded data

@@ -97,7 +97,7 @@ Each request to `/v1/forge-errors` includes only the version, project, tool cate
 
 ## Large worlds on Quest 3S
 
-**Priority after the door tools, 20 December 2026.** Follow the [continuous district plan and proposed building workflow](forge-districts-and-buildings.md). The first test crosses an atlas boundary without Travel while the adjoining ground loads under a frame budget. The notes below preserve earlier experiments and constraints.
+**Priority after the door tools, 20 December 2026.** Follow the [continuous district plan and proposed building workflow](forge-districts-and-buildings.md). The first test crosses an atlas boundary without Travel while the adjoining ground loads under a frame budget. Track the [integration checklist](../todo/forge.md). The companion plans cover [large terrain strokes and local detail](forge-terrain-scales.md) and [indirect lighting and probe resolution](forge-lighting-probes.md). The notes below preserve earlier experiments and constraints.
 
 ### Layer streaming and desktop comparison · local work
 
