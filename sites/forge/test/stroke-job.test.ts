@@ -76,3 +76,38 @@ it("keeps preview tips transient across a worker preparation and a canceled prev
     expect(answers[0].digest).not.toBe(answers[1].digest);
   } finally {vi.unstubAllGlobals();}
 });
+
+it("distributes tiled layers together without changing the requested keys", async () => {
+  const { meshParts } = await import("../src/jobs.js");
+  const tiles = new Map<string, import("../src/voxel/residency.js").Tile>();
+  for (let x = -24; x < 24; x += 8) for (const cy of [-1, 0, 1]) {
+    tiles.set([x/8,cy,0].join(), {x,cy,z:0,span:8,edges:[.25,.25,.25,.25]});
+  }
+  const keys = new Set(tiles.keys());
+  const parts = meshParts(keys,3,tiles);
+  expect(parts.flat().sort()).toEqual([...keys].sort());
+  for (const part of parts) {
+    expect(part).toHaveLength(6);
+    expect(new Set(part.map(k => tiles.get(k)!.x)).size).toBe(2);
+    expect(part.filter(k => tiles.get(k)!.cy === 0)).toHaveLength(2);
+  }
+  expect(meshParts(keys,1,tiles)).toEqual([[...keys]]);
+  const small = [...keys].slice(0,3);
+  expect(meshParts(new Set(small),3,tiles)).toEqual(small.map(k => [k]));
+});
+
+it("skips distant neighbours but retains coarse halo samples on either side of Undo",async()=>{
+  const base=normalize({...newRecipe(3,640),terrain:{heightMm:0}});
+  const focus={x:0,z:0,minSpan:32,radius:12};
+  const prior=tilePlan(base,[focus]);
+  const edit:Stroke={...stamp,pointsMm:[[-3500,4000,-6000]],profile:{curve:"round",height:500,noise:0,scale:1000,core:0}};
+  const r={...base,edits:[edit]};
+  const dirty=chunksTouched(r,edit).map(keyOf);
+  const full=streamedPlan(r,focus,prior,dirty,false);
+  const frame=strokeFrame(base).frame;
+  const commit=await prepareStroke(r,{focus,frame,from:0,removed:[],prior:new Set(prior.keys())});
+  const undo=await prepareStroke(base,{focus,frame,from:0,removed:[edit],prior:new Set(full.tiles.keys())});
+  expect(commit.plan!.keys.length).toBeLessThan(full.keys.length);
+  expect(undo.plan!.keys).toEqual(commit.plan!.keys);
+  expect(commit.plan!.keys.some(k=>full.tiles.get(k)!.x===0)).toBe(true);
+});

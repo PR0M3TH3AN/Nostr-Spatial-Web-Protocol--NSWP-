@@ -491,6 +491,20 @@ export class Planting {
       }
     }
   }
+  // The spatial index is horizontal. Keep its existing references,
+  // per-instance detail and fade state while moving roots and colliders.
+  lift(heights:ReadonlyMap<number,number>){
+    this.changedKeys.clear();
+    for(const p of this.instances){
+      const m=p.matrix.elements;
+      const y=heights.get(Math.round(m[12]*1000)*1048576+Math.round(m[14]*1000));
+      if(y===undefined)continue;
+      p.top=y/1000+2.35*m[5]*(p.form?.height??100)/100;
+      m[13]=y/1000;
+      this.changedKeys.add(p.key);
+    }
+    if(this.changedKeys.size)this.draw(true);
+  }
   restore(){
     for(const [mesh,saved] of this.lifted){
       for(const [at,y] of saved)mesh.instanceMatrix.array[at+13]=y;
@@ -546,6 +560,7 @@ export class Planting {
     let step=work.next();
     while(!step.done)step=work.next();
     step.value();
+    return this.instances.length===(plants?.length??0);
   }
   // Streaming prepares transforms and collision cells in a separate pool.
   // A cancelled job never changes the live slots. Reuse at most one spare

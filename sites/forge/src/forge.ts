@@ -36,8 +36,8 @@ import {changedSurfaces} from "./voxel/surface.js";
 import {smoothTarget} from "./voxel/smooth.js";
 import {foundations} from "./voxel/foundations.js";
 import {foundationChunks} from "./voxel/field.js";
-import {channel,changedChannels,basin,nextStrokeId} from "./voxel/basins.js";
-import { adjustedStudio,bedChunks,candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
+import {BasinCache,channel,changedChannels,basin,nextStrokeId} from "./voxel/basins.js";
+import { sculptedBasin,adjustedStudio,bedChunks,candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
 import {physical,flowPoints} from "./voxel/flow.js";
 import { RidgeDrag } from "./voxel/sculpt-drag.js";
 import type { StrokeFrame, PreparedStroke } from "./voxel/stroke-job.js";
@@ -541,9 +541,9 @@ export class Forge {
     }
     const focus=this.detailFocus(eye,this.focus);
     if (focus===this.focus) {this.waitingFocus=undefined;return;}
-    // Coalesce quick pans and headset movement on a miniature. Brush
-    // strokes and movement on foot always take priority over this delay.
-    if(this.view.active && !this.brush.visible && this.focus){
+    // Let local surface hovering settle before refining. A live stroke
+    // uses the grid already displayed, while caves and walking stay exact.
+    if(this.view.active && this.focus && (!this.brush.visible || (!stream && this.mode!=="off" && !this.spherical))){
       const now=performance.now();
       if(!this.waitingFocus || this.waitingFocus.x!==focus.x || this.waitingFocus.z!==focus.z){
         this.waitingFocus=focus;
@@ -606,8 +606,23 @@ export class Forge {
       }
       if(!stage&&!additions.length && tiles.size===prior.size){this.focus=focus;return;}
       const started=performance.now();
+      // Limit work ahead of the next press. Keep the old scene and
+      // discard a superseded background refinement between batches.
+      const refine=async()=>{
+        const batch=24;
+        if(!additions.length)return [];
+        if(stream || !this.view.active || additions.length<=batch)
+          return this.jobs.run(recipe,additions,false,undefined,undefined,false,tiles);
+        const results:MeshAnswer[]=[];
+        for(let i=0;i<additions.length;i+=batch){
+          if(!valid())return [];
+          const part=additions.slice(i,i+batch);
+          results.push(...await this.jobs.run(recipe,part,false,undefined,undefined,false,tiles));
+        }
+        return results;
+      };
       const [answers,cover]=await Promise.all([
-        additions.length ? this.jobs.run(recipe,additions,false,undefined,undefined,false,tiles) : [],
+        refine(),
         stage && stream?.spatial && (ground.length || stage.changed.some(p=>!["lights","studio","particles","decals"].includes(p.region?.layer??""))) ? regionCover(recipe,this.inXR) : undefined,
       ]);
       if(!valid())return;
@@ -724,6 +739,7 @@ export class Forge {
   private historyLength = 0;
   private readonly previews = new Map<string, THREE.Mesh | null>();
   private stroke: { s: Stroke; remaining:number; ridge?:RidgeDrag; hand: number | "mouse"; sourceY?:number[] } | null = null;
+  private readonly readerBeds = new BasinCache();
   private readonly readers = new WeakMap<Recipe, ReturnType<typeof fieldReader>>();
   private previewField: Recipe | null = null;
   private previewPlan?: Map<string,Tile>;
@@ -1032,6 +1048,7 @@ export class Forge {
   private reader(r: Recipe) {
     let reader = this.readers.get(r);
     if (!reader) {
+      sculptedBasin(r,this.readerBeds);
       reader = fieldReader(r);
       this.readers.set(r, reader);
     }
@@ -1669,7 +1686,12 @@ export class Forge {
     const previous=this.recipe();
     const wide=r.boundsMm[3]>=160000;
     const startAt=kind==="load"&&this.stream?entrance(r.studio?.entities):undefined;
-    const focus=startAt?nextFocus(startAt.x/1000,startAt.z/1000):kind==="load" ? nextFocus(this.published?this.kit.head.x:0,this.published?this.kit.head.z:0)
+    // Commit surface edits against the displayed patch grid. Moving a
+    // miniature brush should not put a whole new LOD ring on the save path.
+    // updateAdaptive follows the cursor independently once the edit lands.
+    const retainGrid=strokeFrom!==undefined && wide && this.view.active && !this.stream && this.tiles && this.focus &&
+      previous.edits.slice(strokeFrom).every(s=>s.profile) && r.edits.slice(strokeFrom).every(s=>s.profile);
+    const focus=retainGrid?this.focus!:startAt?nextFocus(startAt.x/1000,startAt.z/1000):kind==="load" ? nextFocus(this.published?this.kit.head.x:0,this.published?this.kit.head.z:0)
       : this.detailFocus(this.localEye,this.focus);
     let prepared: PreparedStroke | undefined, frame = this.displayed.frame;
     if (strokeFrom !== undefined) {
@@ -1826,7 +1848,10 @@ export class Forge {
       if (!this.view.active) this.group.position.y = -this.groundOffset;
       this.built = true;
       this.historyLength = history.length;
-    } else if (kind === "commit") this.stats.strokeMs.push(ms);
+    } else if (kind === "commit") {
+      this.stats.strokeMs.push(ms);
+      prepared?.stamps?.push(performance.timeOrigin + performance.now());
+    }
     let saved = false;
     if(save && this.stream?.editing && kind!=="load"){
       const stream=this.stream;
@@ -1862,6 +1887,7 @@ export class Forge {
       else this.note();
       return true;
     }
+    prepared?.stamps?.push(performance.timeOrigin + performance.now());
     this.volumes.apply(r.studio?.zones);
     if(kind==="load")this.blockout.zoneSelection="";
     this.volumes.select(this.blockout.tool==="zone"?this.blockout.zoneSelection:"");
@@ -1869,14 +1895,19 @@ export class Forge {
     this.displays.play(this.playing);
     this.volumes.play(this.playing);
     this.blockout.resolvedLand(land,recut);
-    this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys);
+    prepared?.stamps?.push(performance.timeOrigin + performance.now());
+    if(prepared && !this.stream && wide && ground)
+      this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm);
+    else this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys);
     if(kind!=="layout"||recut)this.blockout.terrainRevision++;
+    prepared?.stamps?.push(performance.timeOrigin + performance.now());
     this.fx.apply(kind==="load");
     this.displays.equipment(this.fx);
     this.stickers.apply(this.blockout,kind!=="layout"||recut);
     if(kind==="commit"||kind==="undo"||kind==="redo")this.blockout.followSoil();
     this.showEntrance();
     if (this.lastHead) this.follow(this.lastHead, 0);
+    prepared?.stamps?.push(performance.timeOrigin + performance.now());
     this.settleOnto(r);
     if (!this.showSigns && kind === "layout") {
       this.liftSigns(r);
@@ -1884,6 +1915,7 @@ export class Forge {
       return true;
     }
     this.updateSign();
+    prepared?.stamps?.push(performance.timeOrigin + performance.now());
     return true;
   }
   updateSign() {

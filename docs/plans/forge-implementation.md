@@ -20,7 +20,10 @@ Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [F
 
 - [x] Move local stroke validation, budget checks, save hashing, river footprint changes and tile planning to a mesh worker. Keep the displayed revision intact on failure and reuse the base history for drag previews. Layout changes still prepare a fresh save frame on the main thread.
 - [x] Restore evicted fine ground pages when returning to the same area on 320 m and 640 m maps. The four-quadrant regression restores all four center pages without redrawing the coarse bake.
-- [ ] Profile worker queue time, field sampling, remeshing, scene swaps and GPU uploads separately. Test rapid wide drags and Undo at several scales on Quest 3S. The 72 Hz target allows 13.9 ms per frame.
+- [x] Separate worker preparation, field sampling, remeshing, last reply and scene swap in the sealed stroke study. Reuse one unchanged raw water bed per mesh worker (up to 4 MiB of raster data). Group adjacent vertical layers for large tiled batches and keep previews and small requests round-robin.
+- [x] Separate local sculpt completion from camera refinement. Use the displayed surface grid for local profile strokes, refine in cancellable batches after hovering, and retain exact volume and stream handling.
+- [x] Update cached root heights and trunk colliders together. Replay deterministic placement if support or flood eligibility changes. Refresh affected litter and water pages, and fall back to full compilation when probes are incomplete.
+- [ ] Measure GPU uploads and presentation separately from scene swaps. Test rapid wide drags and Undo at several scales on Quest 3S. The 72 Hz target allows 13.9 ms per frame.
 - [ ] Add an optional infinite ocean. Keep the existing map water level usable on its own. Bound horizon geometry and reflection work and keep the distant visual extension out of collision and swimming.
 - [ ] Test independent painted ponds with the ocean off. Make water heights editable locally, check banks after sculpting across tile edges, and verify Undo, Redo and reopening.
 
@@ -32,6 +35,54 @@ preparation. Full recipe posts fell from 63 to 20. All five save hashes
 matched across builds and Undo and Redo restored the expected hashes.
 Median stroke time through the scene update barely changed (283.3 to 285.6 ms).
 SwiftShader frame timing cannot predict headset FPS.
+
+The next sealed comparison used five identical drags per build, then
+repeated the builds in reverse order. The baseline was `f5865285` with the
+same timing probes. Medians cover ten gestures per build, measured in ms.
+
+| Measurement | Baseline | Bed reuse | Bed reuse + grouped layers |
+| --- | ---: | ---: | ---: |
+| Preparation request to reply | 53.8 | 53.2 | 53.9 |
+| Mesh dispatch to last reply | 160.2 | 154.1 | 116.8 |
+| Gap between first and last worker finishes | 53.7 | 38.5 | 33.5 |
+| Pointer release through scene swap | 247.7 | 238.5 | 202.5 |
+
+All save roots, chunk counts, nonempty mesh counts and full triangle
+counts matched. Undo and Redo restored their expected roots. The first
+244-chunk update still took 731 and 754 ms with both changes. The fourth
+drag produced 32, 31 and 29 surfaces per worker, previously 37, 32 and 23.
+Per-drag timings varied, and the cache alone won on that fourth drag.
+The trial reports each worker's field and mesh totals and the longest
+chunk. Preparation includes message delivery and scheduling on both sides.
+These timings exclude device save completion and display presentation.
+
+#### Local stroke completion on the 640 m map
+
+The sealed stroke trial now records `readyMs` from pointer release through the
+device write, planting, water, effects and final scene update. It excludes
+deferred camera refinement, GPU uploads and presentation. Add `--wide-brush`
+to the stroke trial to use a 24 m radius and cross the river. Run the current
+build without a dist override to check that detail follows the idle brush
+after Redo.
+
+One sealed desktop Chromium run per brush and build, five drags each.
+The control used `d9ac7064` with matching timing probes. Times are medians
+in milliseconds. Chunk counts sum the five committed batches.
+
+| Measurement | Standard control | Standard updated | 24 m control | 24 m updated |
+| --- | ---: | ---: | ---: | ---: |
+| Chunks rebuilt on commit | 512 | 23 | 152 | 121 |
+| Release through mesh swap | 246.3 | 105.1 | 218.2 | 204.6 |
+| Landscape refresh | 1287.3 | 28.4 | 1541.2 | 226.6 |
+| Release through final scene update | 1625.8 | 159.6 | 1787.8 | 487.9 |
+
+All ten saved roots matched their controls. Undo and Redo restored the
+expected roots in both trials. Keep the full downstream footprint for river
+recuts. Those three wide strokes still took 488–603 ms. Profile the cost
+of rebuilding root transforms and waiting for the slowest mesh worker on
+a physical headset before changing the global scatter order, reducing
+geometry detail or increasing worker count. SwiftShader cannot establish
+the Quest frame budget.
 
 ### Editor errors and BitPulse
 

@@ -153,3 +153,16 @@ it("applies reversible water and spray pressure without rebuilding or retiming t
     });
   }
 });
+
+it("rechecks impacts on unchanged water and invalidates cached sites when the grade changes",()=>{
+  const {spray,mesh}=setup();
+  const plan=chute(3900);
+  spray.rebuild(plan,()=>NaN);
+  let probes=0;
+  spray.rebuild(plan,(_x,_z,y)=>{probes++;return y-100;});
+  expect(probes).toBeGreaterThan(0);
+  plan.compile({...studio(),marks:[{kind:"river",radius:1300,natural:true,
+    points:[[0,-2000,4000],[0,0,4000],[0,4000,4000]]}]},[],()=>true);
+  spray.rebuild(plan,()=>{throw Error("stale steep site");});
+  expect(mesh.visible).toBe(false);
+});
