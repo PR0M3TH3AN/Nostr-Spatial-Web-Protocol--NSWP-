@@ -626,7 +626,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     }),
   });
   const water=()=>b.state.paint?.water??"Lagoon";
-  const flood=(step:number)=>change(s=>{s.sea=Math.max(-8000,Math.min(24000,(s.sea??4000)+step));});
   const land=(kind:Layer,label:string)=>add({id:"fg-land-"+kind,label,icon:"raise",
     on:()=>b.tool==="land"&&b.layer===kind,act(){
       const off=b.tool==="land"&&b.layer===kind;
@@ -636,15 +635,30 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       f.resize(0);
     }});
   add({id:"fg-sea",label:()=>b.state.sea===undefined?"Add water level · 4.10 m":"Remove level · "+metres(b.state.sea),
-    on:()=>b.state.sea!==undefined,act:()=>change(s=>{if(s.sea===undefined)s.sea=4100;else delete s.sea;})});
-  // Quarter-metre steps, as the raise and lower buttons it replaces had.
-  sliderStep.set("fg-water-level",1);
-  environment.slider("fg-water-level","Water level",()=>b.state.sea===undefined,()=>Math.round((b.state.sea??4100)/250),
-    async n=>{await flood(n*250-(b.state.sea??4000));},96,-32,n=>metres(n*250));
+    on:()=>b.state.sea!==undefined,act:()=>change(s=>{if(s.sea===undefined)s.sea=4100;else {delete s.sea;delete s.ocean;}})});
+  add({id:"fg-water-ocean",label:()=>"Infinite ocean · "+(b.state.ocean?"On":"Off"),
+    on:()=>!!b.state.ocean,
+    act:()=>change(s=>{if(s.ocean)delete s.ocean;else {s.sea??=4100;s.ocean=true;}})});
+  // Centimetre slider resolution preserves the initial 4.10 m level.
+  sliderStep.set("fg-water-level",25);
+  environment.slider("fg-water-level","Water level",()=>b.state.sea===undefined,()=>Math.round((b.state.sea??4100)/10),
+    async n=>change(s=>{s.sea=n*10;}),2400,-800,n=>metres(n*10));
   add({id:"fg-water-style",label:()=>"Water · "+water(),act:()=>change(s=>{
     s.paint={...s.paint??original,water:cycle(Object.keys(waters) as WaterStyle[],water())};
   })});
   land("pond","Paint pond");land("river","River & falls");land("drain","Drain");
+  const pond = () => b.tool==="land" && b.layer==="pond";
+  add({id:"fg-water-outline",label:()=>b.enclosePond?"Trace shoreline · On":"Trace shoreline · Off",
+    hidden:()=>!pond(),on:()=>b.enclosePond,act(){b.enclosePond=!b.enclosePond;}});
+  const lastPond=(s=b.state)=>{
+    const marks=s.marks;
+    if(marks)for(let i=marks.length-1;i>=0;i--)if(marks[i].enclosed)return marks[i];
+  };
+  sliderStep.set("fg-water-pond-level",10);
+  environment.slider("fg-water-pond-level","Last lake level",()=>!pond()||!lastPond(),
+    ()=>Math.round((lastPond()?.points[0][2]??0)/10),
+    async n=>change(s=>{const m=lastPond(s);if(m)for(const p of m.points)p[2]=n*10;}),
+    2400,-800,n=>metres(n*10));
   const river = () => b.tool === "land" && b.layer === "river";
   const drawingRiver = () => river() && b.riverMode !== "rock";
   const selectedRock = () => river() && b.riverMode === "rock" && !!b.pickedRock;

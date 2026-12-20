@@ -263,3 +263,12 @@ it("keeps terrain and rock bounds exact as the tabletop is scaled, tilted or mir
     new T.Matrix4().makeScale(-1,1,1)
   ])expect(worldBounds(out,box,matrix)).toEqual(box.clone().applyMatrix4(matrix));
 });
+
+it("tracks a valley below the datum at desktop life size",()=>{
+  const camera=eye(120),focus=new EditorEye();
+  camera.position.set(120,2,100);
+  camera.lookAt(120,0,99);
+  camera.updateMatrixWorld();
+  expect(focus.update(camera,new T.Group(),4,320,()=>0)).toBe(true);
+  expect(focus.target.distanceTo(new T.Vector3(120,0,99))).toBeLessThan(.0001);
+});

@@ -19,9 +19,13 @@ export { SCHEMA } from "./strokes.js";
  * after level 0, so every older world keeps its bytes and hash. Raise it with each feature older editors can't read,
  * and say which in `formatNeeded`. An editor refuses a world whose format is newer than its own, by name.
  *   1: painted ground layer regions (`paint.regions`, `region` strokes), 2026-12-19.
+ *   2: optional visual ocean beyond the map.
+ *   3: enclosed pond outlines.
  */
-export const FORMAT = 1;
+export const FORMAT = 3;
 export function formatNeeded(studio?: Studio) {
+  if (studio?.marks?.some(m=>m.enclosed)) return 3;
+  if (studio?.ocean) return 2;
   return studio?.paint?.regions || studio?.marks?.some((m) => m.kind === "region") ? 1 : 0;
 }
 

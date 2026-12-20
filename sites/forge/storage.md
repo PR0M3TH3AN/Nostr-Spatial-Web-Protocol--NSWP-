@@ -31,10 +31,18 @@ A storage page can cover multiple render chunks. File size, working memory and p
 - A private BitLogin save splits the same packed payload into one to four **data parts** of up to 30,500 characters each. The upper bound of 122,000 encoded characters corresponds to 91,500 gzip bytes. Two further encrypted writes update the head and library. The encrypted messages have their own overhead. Saves require readback and space in the index. Files is a fallback within the file limit.
 - Public sharing publishes the entire editable snapshot. Review private information first. An account revision stays encrypted. A root identifies a recipe and verifies it once obtained. Finding it on a new device requires the data or a resolvable reference.
 
+### Surface sculpting and regional saves
+
+The work limit is 600 million weighted units. Each profile projects its path once per horizontal column. The estimate charges one unit per path point, one for each group of eight vertical samples and eight extra for noise, landforms or erosion. The charge stays between one twentieth and the full legacy cost. Volumetric edits and single footprints over 150 million samples keep their full legacy cost. This estimate is independent of zoom, file size and frame time.
+
+Regional scenes retain their original `work` calculation when it fits. Only larger histories include `columnWork: true` with the new total. Reads verify the base reservation, every partial assembly and the exact total on completion. When editing older streamed worlds, Forge credits the known base profiles and reserves the original cost of unloaded pages. Older editors may refuse an extended history. Keep the original revision for use with those builds.
+
 ## World format
 
-A recipe states `format` when it uses a feature that older editors can't read. Recipes without such features omit the field and keep their original root. This editor reads up to format 1 and refuses a newer world with a message that names both numbers.
+A recipe states `format` when it uses a feature that older editors can't read. Recipes without such features omit the field and keep their original root. This editor reads up to format 3 and refuses a newer world with a message that names both numbers.
 
+- **Format 3:** `enclosed: true` on a natural pond fills the closed XZ outline at one level. The rounded outline is stored once with the first point repeated at the end. Radius sets the bank width, depth sets the bed. The same scanline rule fills water cells and terrain samples, including pages entirely inside the lake.
+- **Format 2:** `studio.ocean: true` extends an existing `sea` level to the horizon visually. It adds no simulation pages, swimming area or editable land. Remove the flag when removing the level.
 - **Format 1:** painted ground layer sets (`paint.regions`, up to three) and the `region` strokes that paint them. Each stroke stores the set (1–3, or 0 for the world's own rules), its radius and its edge fade.
 
 Builds from before the format field reject any recipe that states it.

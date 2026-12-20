@@ -1,3 +1,4 @@
+import { footprint, pondCells } from "./pond.js";
 import type { Recipe } from "./recipe.js";
 import type { Mark } from "./studio.js";
 export const channel = (m: Mark) => m.kind === "pond" || (m.kind === "river" && !m.falls?.layer);
@@ -95,8 +96,9 @@ export function basin(r: Recipe) {
     const page=(v:number)=>Math.max(0,Math.min(19,Math.floor((v+320000)/32000)));
     for(const m of marks){
       const d=m.radius+blendReach(m,r.terrain.baseMm)+cell;
-      for(let i=0;i<m.points.length;i++){
-        const [x,z]=m.points[i],[u,v]=m.points[i-1]??m.points[i];
+      const footprintPoints=footprint(m);
+      for(let i=0;i<footprintPoints.length;i++){
+        const [x,z]=footprintPoints[i],[u,v]=footprintPoints[i-1]??footprintPoints[i];
         for(let j=page(Math.min(z,v)-d);j<=page(Math.max(z,v)+d);j++)
           for(let k=page(Math.min(x,u)-d);k<=page(Math.max(x,u)+d);k++)
             keys.add(k+j*20);
@@ -228,6 +230,16 @@ function raster(r:Recipe,marks:Mark[],minX:number,minZ:number,size:number):Plan{
             }
           }
         }
+    }
+    // The rim is the existing rounded pond brush. Fill its interior at
+    // full depth, including pages where no edge segment was rasterized.
+    if (m.enclosed && closest && fill) {
+      const bottom=Math.max(-7750,m.points[0][2]-depth);
+      pondCells(m.points,minX,minZ,size,cell,id=>{
+        if(closest[id]===Infinity)touched[count++]=id;
+        closest[id]=0;
+        localCut[id]=localFill[id]=bottom;
+      });
     }
     if (closest && fill && wet)
       for (let n = 0; n < count; n++) {

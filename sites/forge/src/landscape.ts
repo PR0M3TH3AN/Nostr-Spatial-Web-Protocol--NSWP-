@@ -1,3 +1,4 @@
+import { footprint } from "./voxel/pond.js";
 // One bounded plan for water, hand-painted ground and generated planting.
 // Work in recipe space, irrespective of the visitor's scale or origin.
 import {padsFor,padWeight} from "./voxel/foundations.js";
@@ -189,8 +190,9 @@ export class Landscape {
   private visit(m:Mark,r:number,fn:(key:number)=>void){
     const cell=(v:number)=>Math.max(0,Math.min(this.row-1,Math.floor((v+this.half)/(CELL*this.width))));
     const seen=new Set<number>();
-    for(let k=0;k<m.points.length;k++){
-      const [x,z]=m.points[k],[u,v]=m.points[k-1]??m.points[k];
+    const footprintPoints=footprint(m);
+    for(let k=0;k<footprintPoints.length;k++){
+      const [x,z]=footprintPoints[k],[u,v]=footprintPoints[k-1]??footprintPoints[k];
       for(let j=cell(Math.min(z,v)-r);j<=cell(Math.max(z,v)+r);j++)
         for(let i=cell(Math.min(x,u)-r);i<=cell(Math.max(x,u)+r);i++){
           const a=i+j*this.row;

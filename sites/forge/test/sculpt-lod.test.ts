@@ -68,7 +68,8 @@ it("fits a 400 m ridge inside the existing save limit, preserving bends and heig
     if(replace)points.pop();
     points.push(p);
   }
-  expect(strokeWork(r,{...ridge,pointsMm:raw})).toBeGreaterThan(SCULPT_BUDGET);
+  expect(strokeWork(r,{...ridge,pointsMm:raw})).toBeLessThan(SCULPT_BUDGET);
+  expect(strokeWork(r,{...ridge,pointsMm:raw},"volume")).toBeGreaterThan(SCULPT_BUDGET);
   expect(points).toEqual([raw[0],raw.at(-1)]);
   expect(checked({...r,edits:[{...ridge,pointsMm:points}]}).edits[0].pointsMm).toEqual(points);
   for(const p of [[201000,4000,9000],[208000,5000,0],[192000,4000,0]] as Stroke["pointsMm"])expect(drag.canExtend(points,p)).toBe(false);

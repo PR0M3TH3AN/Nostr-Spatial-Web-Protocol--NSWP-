@@ -24,8 +24,14 @@ export class EditorEye {
     viewCentre(camera,this.position,this.forward);
     const eye=this.position.applyMatrix4(this.inverse);
     const d=this.forward.transformDirection(this.inverse);
-    const t=(base-eye.y)/d.y;
-    if(Math.abs(d.y)<.04 || t<=0 || !Number.isFinite(t))return false;
+    if(Math.abs(d.y)<.04)return false;
+    let t=(base-eye.y)/d.y;
+    // At life size the eye can be below the datum but above a valley floor.
+    if(t<=0 && soil && d.y<0){
+      const ground=soil(Math.round(eye.x*1000),Math.round(eye.z*1000))/1000;
+      t=(ground-eye.y)/d.y;
+    }
+    if(t<=0 || !Number.isFinite(t))return false;
     this.target.copy(eye).addScaledVector(d,t);
     // At a tilt the ground can be several patches nearer than the base
     // plane. Use the cached mesh support query, never a full voxel raymarch.

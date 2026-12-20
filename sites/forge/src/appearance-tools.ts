@@ -854,32 +854,16 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         p.waterFX = { ...p.waterFX, [kind]: { ...wave(), ...patch } };
       });
     add({
-      id: "fg-wave-open",
-      hidden: () => f.inXR,
-      label: () => (open ? "Close water tuning" : "Waves & riverbeds ›"),
-      act() {
-        f.materialsOpen = !f.materialsOpen;
-      },
-    });
-    add({
       id: "fg-wave-kind",
-      hidden: hide,
       label: () => (kind === "still" ? "Lake & ocean" : "River & stream"),
       act() {
         kind = kind === "still" ? "current" : "still";
       },
     });
-    for (const name of ["Lake", "Ocean", "River", "Stream"] as const)
-      add({
-        id: "fg-wave-" + name.toLowerCase(),
-        hidden: () => hide() || (kind === "still") !== (name === "Lake" || name === "Ocean"),
-        label: "Use " + name,
-        act: () => set(waves[name]),
-      });
     slider(
       "fg-wave-height",
       "Wave height",
-      hide,
+      () => false,
       () => wave().height,
       (n) => set({ height: n }),
       () => (kind === "still" ? 600 : 200),
@@ -889,13 +873,28 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     slider(
       "fg-wave-size",
       "Wavelength",
-      hide,
+      () => false,
       () => wave().size,
       (n) => set({ size: n }),
       20,
       () => (kind === "still" ? 4 : 1),
       (n) => n + " m",
     );
+    for (const name of ["Lake", "Ocean", "River", "Stream"] as const)
+      add({
+        id: "fg-wave-" + name.toLowerCase(),
+        hidden: () => (kind === "still") !== (name === "Lake" || name === "Ocean"),
+        label: "Use " + name,
+        act: () => set(waves[name]),
+      });
+    add({
+      id: "fg-wave-open",
+      hidden: () => f.inXR,
+      label: () => (open ? "Close water tuning" : "More water settings ›"),
+      act() {
+        open = !open;
+      },
+    });
     for (const [k, name] of [
       ["noise", "Noise"],
       ["speed", "Speed"],

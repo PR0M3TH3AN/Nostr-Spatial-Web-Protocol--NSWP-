@@ -2,7 +2,8 @@ import {afterEach,expect,it,vi} from "vitest";
 import {finalizeEvent,prepareForWorld} from "@nswp/core";
 import {BlossomTiles} from "../src/blossom-tiles.js";
 import {publicNote,inspectPost} from "../src/cloud.js";
-import {checked,thumbnail,type Document} from "../src/library.js";
+import {compose,partition,readScene} from "../src/spatial-pages.js";
+import {checked,checkBudget,thumbnail,type Document} from "../src/library.js";
 import {assemble,branches,readRelease,TILED,treeLeaves} from "../src/release-codec.js";
 import {prepareParts,releaseOf} from "../src/release.js";
 import {chunkField} from "../src/voxel/field.js";
@@ -171,4 +172,27 @@ it("loads all four neighbours of a corner as one gesture and keeps the edit thro
   const bad=structuredClone(index);
   bad.parts[1].region!.bounds[0]--;
   await expect(BlossomTiles.start(bad).then(({stream})=>stream.editable())).rejects.toThrow();
+});
+
+it("verifies extended profile work across regional pages and reopens every bend",async()=>{
+  const r=newRecipe(27,640);
+  r.studio=studio();
+  r.edits.push({id:1,op:"add",radiusMm:21750,profile:{curve:"round",core:10,height:1450,noise:0,scale:2000},
+    pointsMm:Array.from({length:51},(_,i)=>[-200000+i*8000,4000,3000*(i%2)])},
+    {id:2,op:"dig",radiusMm:1200,pointsMm:[[210000,4000,150000]]});
+  const {doc,index,bodies}=await fixture(r);
+  const {scene}=partition(doc.recipe);
+  expect(scene.columnWork).toBe(true);
+  expect(scene.work).toBe(checkBudget(doc.recipe));
+  expect(()=>readScene({...scene,columnWork:false},27)).toThrow();
+  expect(()=>readScene({...scene,work:undefined},27)).toThrow();
+  expect(await assemble(index,bodies)).toEqual(doc);
+  const {stream}=await BlossomTiles.start(index);
+  expect(await stream.editable()).toEqual(doc.recipe);
+  const legacy=checked({...r,edits:[{...r.edits[0],pointsMm:[[0,4000,0]]}]});
+  const old=partition(legacy).scene;
+  expect(old.columnWork).toBeUndefined();
+  expect(old.work).toBe(checkBudget(legacy,"volume"));
+  expect(compose(readScene(old,27),new Map(),true)).toEqual(legacy);
+  expect(()=>compose(readScene({...old,work:old.work!+1},27),new Map(),true)).toThrow();
 });

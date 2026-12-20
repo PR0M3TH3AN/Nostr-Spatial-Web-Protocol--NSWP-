@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge large brushes and zoom.** Surface strokes can cost up to 20× less against the sculpting budget. Volumetric edits keep their original limit. The desktop editor zooms to 1:1 and tracks detail below the original ground plane.
+
 - NSWP-14 describes private, single-use answers to a paired computer’s live questions and permission requests.
 
 - **Forge sculpting on large maps.** Surface strokes use the displayed terrain grid while editing. Detail catches up when the brush pauses. Local edits reuse unchanged roots, paint, rock contacts and waterfall sites. If a river moves, the editor rechecks flooded and newly exposed plants. World files and Undo history keep the full stroke.
@@ -11,6 +13,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge terrain workers.** Large terrain updates now group vertical layers so each worker can reuse the same height samples. Each worker reuses the last unchanged river and pond bed while replaying bank edits, including Undo and Redo.
 
 - Add optional, owner-requested downloads of session exports to NSWP-14. Hosts return one encrypted temporary part at a time.
+
+- **Forge ponds.** Choose Paint pond, then Trace shoreline to outline an enclosed lake. Release to round the corners and fill it. The last lake has its own water level slider.
+
+- **Forge water.** Infinite ocean adds a level if needed and extends it to the horizon. Water shows Wave height and Wavelength directly. More water settings opens the water controls.
 
 - **Forge terrain editing.** Workers now prepare local sculpt strokes, Undo and Redo. Drag previews reuse the terrain history already on each worker. With Baked ground enabled, returning to an area restores its fine detail after eviction.
 
