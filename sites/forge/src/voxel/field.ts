@@ -1,3 +1,4 @@
+import { footprint } from "./pond.js";
 /**
  * The Forge's terrain field: a signed Int16 millimetre value at every corner of a 250 mm grid (the owner's design, v0.2,
  * section 5). Below 0 is solid, above 0 is air, 0 is the surface. Kept sparse, by 32-cell chunks named "x,y,z" (floor
@@ -627,8 +628,9 @@ export function bedChunks(r:Recipe, marks=channels({ ...r, studio:adjustedStudio
   const out=new Map<string,ChunkKey>();
   for(const m of marks){
     const margin=m.radius+blendReach(m,r.terrain.baseMm)+halo;
-    for(let n=0;n<m.points.length;n++){
-      const [x,z]=m.points[n],[u,v]=m.points[Math.max(0,n-1)];
+    const footprintPoints=footprint(m);
+    for(let n=0;n<footprintPoints.length;n++){
+      const [x,z]=footprintPoints[n],[u,v]=footprintPoints[Math.max(0,n-1)];
       const lo=(a:number,b:number)=>Math.max(r.boundsMm[0]/span,Math.floor((Math.min(a,b)-margin-1)/span));
       const hi=(a:number,b:number)=>Math.min(r.boundsMm[3]/span-1,Math.floor((Math.max(a,b)+margin)/span));
       for(let cx=lo(x,u);cx<=hi(x,u);cx++)for(let cz=lo(z,v);cz<=hi(z,v);cz++)

@@ -1831,6 +1831,42 @@ async function editorErrorsTrial() {
 }
 
 // Same populated map, same gestures. Timings are observations, never pass thresholds.
+async function waterOutlineTrial() {
+  const ctx=await context();
+  try {
+    const h=await open(ctx);
+    const {page,ev,until,frames}=h;
+    if(await page.locator("#forge-welcome[open]").isVisible())await dismissWelcome(h);
+    const dock=page.getByLabel("Forge workspace"),prop=page.getByLabel("Forge inspector",{exact:true});
+    const click=id=>prop.locator('[data-id="'+id+'"]').first().click({timeout:8000});
+    await dock.locator('[data-tool="Water"]').click();
+    await click("fg-sea");
+    await click("fg-water-ocean");
+    check("ocean enabled",await until(()=>ev(()=>window.__forge.recipe().studio?.ocean)));
+    await frames(4);
+    await click("fg-sea");
+    check("remove level clears ocean",await until(()=>ev(()=>window.__forge.recipe().studio?.sea===undefined && !window.__forge.recipe().studio?.ocean)));
+    await click("fg-land-pond");
+    await click("fg-water-outline");
+    await page.mouse.move(409,307);
+    await page.mouse.down();
+    for(const [x,y] of [[452,265],[514,272],[551,301],[615,302],[665,343],[658,381],[592,430],[524,443],[476,421],[494,379],[424,362],[409,307]])await page.mouse.move(x,y,{steps:2});
+    await page.mouse.up();
+    check("one enclosed stroke in the world",await until(()=>ev(()=>window.__forge.recipe().studio?.marks?.at(-1)?.enclosed),30000));
+    await frames(4);
+    await h.shot("outline-pond");
+    const level=()=>ev(()=>window.__forge.recipe().studio?.marks?.at(-1)?.points[0][2]);
+    const before=await level();
+    await ev(()=>window.__nswpTest.controls.run("fg-water-pond-level","1220"));
+    check("local level updates the whole pond",await until(()=>ev(()=>window.__forge.recipe().studio.marks.at(-1).points.every(p=>p[2]===4200))));
+    await ev(()=>window.__nswpTest.controls.run("forge-undo"));
+    check("undo restores original local level",await until(async()=>await level()===before));
+    await ev(()=>window.__nswpTest.controls.run("forge-redo"));
+    check("redo adjusts the pond without an ocean",await until(async()=>await level()===4200 && await ev(()=>window.__forge.recipe().studio.sea===undefined)));
+    check("no water or shader errors",!h.errors.length,h.errors);
+  } finally {await ctx.close();}
+}
+
 async function strokeTrial() {
   const ctx = await context();
   try {
@@ -2068,6 +2104,7 @@ let timing = null;
 try {
   if (process.argv.includes("--test-links")) await testLinksTrial();
   else if (process.argv.includes("--editor-errors")) await editorErrorsTrial();
+  else if (process.argv.includes("--water-outline")) await waterOutlineTrial();
   else if (process.argv.includes("--stroke-study")) await strokeTrial();
   else if (process.argv.includes("--usability")) await usabilityTrial();
   else if (process.argv.includes("--sky")) await skyTrial();

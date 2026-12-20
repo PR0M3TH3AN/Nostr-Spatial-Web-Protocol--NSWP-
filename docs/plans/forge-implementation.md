@@ -24,8 +24,9 @@ Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [F
 - [x] Separate local sculpt completion from camera refinement. Use the displayed surface grid for local profile strokes, refine in cancellable batches after hovering, and retain exact volume and stream handling.
 - [x] Update cached root heights and trunk colliders together. Replay deterministic placement if support or flood eligibility changes. Refresh affected litter and water pages, and fall back to full compilation when probes are incomplete.
 - [ ] Measure GPU uploads and presentation separately from scene swaps. Test rapid wide drags and Undo at several scales on Quest 3S. The 72 Hz target allows 13.9 ms per frame.
-- [ ] Add an optional infinite ocean. Keep the existing map water level usable on its own. Bound horizon geometry and reflection work and keep the distant visual extension out of collision and swimming.
-- [ ] Test independent painted ponds with the ocean off. Make water heights editable locally, check banks after sculpting across tile edges, and verify Undo, Redo and reopening.
+- [x] Add an optional Infinite ocean switch under Water after adding a water level. One eight-triangle surround shares the existing water shader. The finite map still owns collision and swimming.
+- [x] Under Water → Paint pond, enable Trace shoreline and release a freehand loop to round and fill it as one stroke. Use Last lake level to adjust the most recent enclosed pond. Test local levels, Undo, Redo, reopening, concave shores and interior pages on all three map sizes.
+- [ ] Inspect banks after repeated sculpting across tile edges on Quest 3S. Check the distant ocean seam in both eyes and profile the extra water coverage.
 
 Run `npm run trial -- trials/forge.mjs --stroke-study` after building Forge. Set
 `FORGE_BENCH_DIST` to a prior Forge dist directory for comparison. In one

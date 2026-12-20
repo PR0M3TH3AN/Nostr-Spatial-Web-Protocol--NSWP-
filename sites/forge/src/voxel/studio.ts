@@ -1,3 +1,4 @@
+import { pondBounds } from "./pond.js";
 import {largeLimits,checkRegions} from "../regional-budget.js";
 import {readMotion, type Motion} from "../motion.js";
 import {growth,specimenLimit,type Growth} from "../growth.js";
@@ -131,7 +132,7 @@ function readFalls(m:Mark,half:number):Falls|undefined {
 }
 
 // Terrain edit ID at which this watercourse was drawn. Absent on older maps.
-export type Mark = {/** Region strokes: the ground layer set painted, 1–3, or 0 for the world's own (world format 1). */set?:number;falls?:Falls;after?:number;mix?:ForestMix;fringe?:number;road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
+export type Mark = {enclosed?:true;/** Region strokes: the ground layer set painted, 1–3, or 0 for the world's own (world format 1). */set?:number;falls?:Falls;after?:number;mix?:ForestMix;fringe?:number;road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
 function marks(input:Mark[]|undefined,half:number){
   if(input===undefined)return;
   if(!Array.isArray(input)||input.length>512) throw Error("Up to 512 landscape strokes.");
@@ -151,6 +152,16 @@ function marks(input:Mark[]|undefined,half:number){
       if(!Array.isArray(p)||p.length!==3)throw Error("Bad landscape point.");
       return [n(p[0],-half,half),n(p[1],-half,half),n(p[2],-8000,24000)];
     });
+    if(m.enclosed!==undefined){
+      const last=points.at(-1)!;
+      if(m.enclosed!==true||m.kind!=="pond"||!m.natural||points.length<4||last[0]!==points[0][0]||last[1]!==points[0][1])
+        throw Error("Trace a closed pond.");
+      const [x,z,u,v]=pondBounds(points);
+      const area=points.slice(1).reduce((sum,[a,b],i)=>sum+points[i][0]*b-points[i][1]*a,0);
+      if(Math.abs(area)<500000)throw Error("Trace a wider pond without doubling back.");
+      if(Math.max(-x,-z,u,v)+radius+250>half)throw Error("Leave space for the pond bank inside the map.");
+      budget+=(u-x+2*radius)*(v-z+2*radius);
+    }
     if(m.after!==undefined && m.kind!=="pond" && m.kind!=="river")throw Error("Unexpected river history.");
     const history=m.after===undefined?{}:{after:n(m.after,0,Number.MAX_SAFE_INTEGER)};
     if(m.natural!==undefined && (m.natural!==true || (m.kind!=="pond"&&m.kind!=="river")))throw Error("Invalid bank profile.");
@@ -174,7 +185,7 @@ function marks(input:Mark[]|undefined,half:number){
       return {kind:m.kind,radius,points,softness:n(m.softness!,0,100),facing:m.facing.map(f=>n(f,0,5))};
     }
     if(m.kind==="mineral"||m.softness!==undefined)throw Error("Missing paint surface.");
-    return {kind:m.kind,radius,points,...history,...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{...(m.fringe===undefined?{}:{fringe:n(m.fringe,0,100)}),scale:n(m.scale??100,20,250),...(mix?{mix}:{})}:{})};
+    return {kind:m.kind,radius,points,...(m.enclosed?{enclosed:true as const}:{}),...history,...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{...(m.fringe===undefined?{}:{fringe:n(m.fringe,0,100)}),scale:n(m.scale??100,20,250),...(mix?{mix}:{})}:{})};
   });
   return list.length?list:undefined;
 }
@@ -195,6 +206,7 @@ export interface Studio {
   wind?:WindSettings;
   sounds?:WindSounds;
   sea?:number;
+  ocean?:true;
   marks?: Mark[];
   backdrop?: Backdrop;
   plants?: Plant[];
@@ -237,6 +249,7 @@ function point(o: Block | Lamp,half:number) {
 }
 export function layout(input: unknown,half=32000): Studio {
   const s = input as Studio;
+  if(s?.ocean!==undefined && (s.ocean!==true || s.sea===undefined))throw Error("Infinite ocean needs a water level.");
   const large=half===320000;
   if (!s || !Array.isArray(s.blocks) || s.blocks.length > (large?largeLimits.blocks:MAX_BLOCKS) ||
     !Array.isArray(s.lights) || s.lights.length > (large?largeLimits.lights:MAX_LIGHTS))
@@ -351,6 +364,7 @@ export function layout(input: unknown,half=32000): Studio {
     ...(s.visitors !== undefined ? { visitors: visitorPolicy(s.visitors) } : {}),
     ...(s.wind!==undefined ? {wind:windSettings(s.wind)} : {}),
     ...(s.sounds!==undefined ? {sounds:windSounds(s.sounds)} : {}),
+    ...(s.ocean?{ocean:true as const}:{}),
     ...(s.sea!==undefined ? {sea:n(s.sea,-8000,24000)} : {}),
     ...(strokes ? {marks:strokes} : {}),
     ...(planting ? {plants:planting} : {}),

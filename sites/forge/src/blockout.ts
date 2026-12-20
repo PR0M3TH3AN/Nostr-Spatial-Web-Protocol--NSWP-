@@ -1,5 +1,6 @@
 import {padsFor,padWeight} from "./voxel/foundations.js";
 import {parseKey} from "./voxel/field.js";
+import { closePond } from "./voxel/pond.js";
 import type { RegionMaps } from "./region-stage.js";
 import {plantFilter,rootReach,type RegionCover} from "./region-cover.js";
 import { registerWireTiers } from "./editor-preview.js";
@@ -193,6 +194,7 @@ export class Blockout {
   softness?:number;
   forestRadius=6000;
   waterDepth=350;
+  enclosePond=false;
   riverMode:"channel"|"layer"|"rock"="channel";
   ribbonRadius=500;
   fallsStyle:"silk"|"torrent"|"braid"="braid";
@@ -310,7 +312,7 @@ export class Blockout {
     if(Math.abs(x)>this.halfExtent||Math.abs(z)>this.halfExtent)return;
     const y=Math.max(-8000,Math.min(24000,Math.round(at.y*1000)))||0;
     if(prev && Math.hypot(prev[0]-x,prev[1]-z,m.facing||m.falls?.layer?prev[2]-y:0)<Math.max(Math.min(400,m.radius*.38),m.radius>8000?m.radius*.24:0))return;
-    if(pts.length>=96&&this.roadActive){
+    if(pts.length>=96&&(this.roadActive||m.enclosed)){
       // Preserve both ends while making room for another stretch of road.
       const keep=(_:unknown,i:number)=>i%2===0||i===pts.length-1;
       this.samples=this.samples.filter(keep);
@@ -330,7 +332,7 @@ export class Blockout {
     pts.push([x,z,h]);
     this.samples.push([x,z]);
     this.heights.push(m.kind==="pond"||m.kind==="river"?h:Math.round(at.y*1000));
-    this.drawLine(this.samples,.035,false,true,this.heights);
+    this.drawLine(this.samples,.035,!!m.enclosed && pts.length>=3,true,this.heights);
   }
   private heights:number[]=[];
   private waterKey="";
@@ -363,7 +365,7 @@ export class Blockout {
     this.detailsKey=detailsKey;
     const marks=s.marks?.filter(m=>!m.facing && !m.falls?.layer && m.kind!=="region").map(m=>m.falls?
       {...m,falls:{rate:m.falls.rate,style:m.falls.style}}:m);
-    const key=JSON.stringify([this.halfExtent,s.sea,marks?.length?marks:null,s.plants,s.paint?.waterFX?.scatter,s.paint?.waterFX?.debris,s.paint?.water,!!s.paint?.waterFX?.still?.height]);
+    const key=JSON.stringify([this.halfExtent,s.ocean,s.sea,marks?.length?marks:null,s.plants,s.paint?.waterFX?.scatter,s.paint?.waterFX?.debris,s.paint?.water,!!s.paint?.waterFX?.still?.height]);
     if(this.marksKey===key)return;
     this.marksKey=key;
     this.atmosphere.invalidate();
@@ -380,7 +382,7 @@ export class Blockout {
       this.plan=undefined;
       this.bindLandscape();
     }
-    const waterKey=JSON.stringify([s.sea,marks?.filter(m=>["pond","river","drain"].includes(m.kind)),s.paint?.water,!!s.paint?.waterFX?.still?.height]);
+    const waterKey=JSON.stringify([s.ocean,s.sea,marks?.filter(m=>["pond","river","drain"].includes(m.kind)),s.paint?.water,!!s.paint?.waterFX?.still?.height]);
     this.waterDirty ||= this.waterKey!==waterKey;
     this.waterKey=waterKey;
   }
@@ -533,7 +535,7 @@ export class Blockout {
     const finishLandscape=()=>{
       if(stroke!=="retain" || this.waterDirty)this.bindLandscape(maps);
       if(this.waterDirty){
-        this.water.rebuild(this.plan,this.state.paint?.water??"Lagoon",maps?.water);
+        this.water.rebuild(this.plan,this.state.paint?.water??"Lagoon",maps?.water,this.state.ocean?this.state.sea:undefined);
         if(maps)maps.water=undefined;
       }
       if(this.waterDirty || terrainChanged || this.detailsDirty)refreshDetails();
@@ -1397,6 +1399,7 @@ export class Blockout {
     if(this.tool==="land"){
       this.samples=[];this.heights=[];
       this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{fringe:this.forestFringe,scale:this.plantScale,...(this.forestMix?{mix:[...this.forestMix]}:{})}:{}),...(this.layer==="region"?{set:this.regionSet,softness:this.regionSoftness}:{})};
+      if(this.layer==="pond"&&this.enclosePond)this.draftMark.enclosed=true;
       if(this.layer==="river")this.draftMark.falls=this.flowOptions();
       if(this.facingAt && surfaces3D.some(k=>k===this.layer)){
         this.draftMark.facing=[];
@@ -1836,6 +1839,7 @@ export class Blockout {
         });
       }
       if(mark.falls?.layer && mark.points.length<2)throw Error("Drag downhill to add a stream.");
+      if(mark.enclosed)mark.points=closePond(mark.points);
       if(mark.kind==="pond" || mark.kind==="river") mark.after=after;
       (s.marks??=[]).push(mark);
       return layout(s,this.halfExtent);

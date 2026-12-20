@@ -19,6 +19,7 @@ const fields = [
   "plants",
   "marks",
   "sea",
+  "ocean",
   "wind",
   "sounds",
   "game",
@@ -181,6 +182,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
             field === "atmosphere" ||
             field === "paint" ||
             field === "sea" ||
+            field === "ocean" ||
             field === "wind" ||
             field === "sounds" ||
             field === "game" ||

@@ -43,6 +43,7 @@ function blank(source: Recipe, at: Address): Recipe {
       atmosphere: s.atmosphere,
       climate: s.climate,
       sea: s.sea,
+      ocean: s.ocean,
       motion: s.motion,
       wind: s.wind,
       sounds: s.sounds,
