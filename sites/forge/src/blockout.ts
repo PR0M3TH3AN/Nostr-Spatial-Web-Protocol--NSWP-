@@ -18,6 +18,7 @@ import { weathered,weatherTile } from "./weathering.js";
 export { groundMaterial } from "./weathering.js";
 import {plantHeight,design,specimenLimit} from "./growth.js";
 import {roadSide} from "./roads.js";
+import {GroundRegions} from "./region-paint.js";
 import type {Road} from "./road-data.js";
 import { Planting, spacing, type Seed } from "./planting.js";
 import { surfaceTile, surfaceKind } from "./finishes.js";
@@ -267,6 +268,10 @@ export class Blockout {
   }
   private get rockMode(){return this.tool==="land"&&this.layer==="river"&&this.riverMode==="rock";}
   road:Road={surface:"asphalt",line:"Dashed",walk:0};
+  /** The ground layer set the region brush paints, 1–3, or 0 to restore the world's own rules. */
+  regionSet=1;
+  /** How much of the region brush's radius fades out, in percent. */
+  regionSoftness=50;
   roadRadius=2500;
   get roadActive(){return this.layer==="road"||this.layer==="unroad";}
   get radius(){return this.layer==="river"&&this.riverMode==="layer"?this.ribbonRadius:this.roadActive?this.roadRadius:this.layer==="forest"?this.forestRadius:this.landRadius;}
@@ -332,14 +337,29 @@ export class Blockout {
   private marksKey="";
   private surfacePaint=false;
   private plantingDirty=true;
+  private groundRegions=new GroundRegions();
+  private regionTexture?:THREE.DataTexture;
+  /** Where each painted ground layer set holds, for tools and tests. */
+  get regions(){return this.groundRegions;}
+  private setRegions(){
+    const r=this.groundRegions;
+    this.regionTexture?.dispose();
+    this.regionTexture=r.data?new THREE.DataTexture(r.data,r.side,r.side):undefined;
+    if(this.regionTexture)this.regionTexture.needsUpdate=true;
+    const width=2*r.half/1000;
+    this.natural.regions?.(this.regionTexture??null,width);
+    this.wornGrid.regions(this.regionTexture??null,width);
+  }
   private applyLand(s:Studio){
+    if(this.groundRegions.half!==this.halfExtent)this.groundRegions=new GroundRegions(this.halfExtent);
+    if(this.groundRegions.update(s.marks))this.setRegions();
     this.surfacePaint=!!s.marks?.some(m=>m.facing);
     // A dragged boulder or a decorative stream doesn't change planting,
     // the coastal distance field or the mesh for the underlying lake.
     const detailsKey=JSON.stringify(s.marks?.map(m=>m.kind==="river"?m:null)??[]);
     this.detailsDirty ||= this.detailsKey!==detailsKey;
     this.detailsKey=detailsKey;
-    const marks=s.marks?.filter(m=>!m.facing && !m.falls?.layer).map(m=>m.falls?
+    const marks=s.marks?.filter(m=>!m.facing && !m.falls?.layer && m.kind!=="region").map(m=>m.falls?
       {...m,falls:{rate:m.falls.rate,style:m.falls.style}}:m);
     const key=JSON.stringify([this.halfExtent,s.sea,marks?.length?marks:null,s.plants,s.paint?.waterFX?.scatter,s.paint?.waterFX?.debris,s.paint?.water,!!s.paint?.waterFX?.still?.height]);
     if(this.marksKey===key)return;
@@ -639,7 +659,7 @@ export class Blockout {
   constructor(
     private scene: THREE.Scene,
     private model: THREE.Group,
-    private natural: THREE.Material & { coating?:CoatingShader;roads?:(t:THREE.DataTexture|null)=>void;layers?:(t:THREE.DataTexture|null)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
+    private natural: THREE.Material & { coating?:CoatingShader;roads?:(t:THREE.DataTexture|null)=>void;regions?:(t:THREE.DataTexture|null,width?:number)=>void;layers?:(t:THREE.DataTexture|null)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
   ) {
     if(natural.coating){natural.coating.atlas=this.cladding.atlas;natural.coating.shade=this.cladding.shade;}
     this.water=new Water(model,this.wind);
@@ -1287,7 +1307,7 @@ export class Blockout {
     }
     if(this.tool==="land"){
       this.samples=[];this.heights=[];
-      this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{fringe:this.forestFringe,scale:this.plantScale,...(this.forestMix?{mix:[...this.forestMix]}:{})}:{})};
+      this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{fringe:this.forestFringe,scale:this.plantScale,...(this.forestMix?{mix:[...this.forestMix]}:{})}:{}),...(this.layer==="region"?{set:this.regionSet,softness:this.regionSoftness}:{})};
       if(this.layer==="river")this.draftMark.falls=this.flowOptions();
       if(this.facingAt && surfaces3D.some(k=>k===this.layer)){
         this.draftMark.facing=[];

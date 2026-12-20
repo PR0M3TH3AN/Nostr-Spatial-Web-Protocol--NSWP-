@@ -16,6 +16,23 @@ Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [F
 - [ ] Check the wrist at multiple scales, guide foot contact, long trails and mountain strokes on a physical Quest 3S. Compare interactive frame gaps at matched scales on populated maps.
 - [ ] Evaluate arbitrary mesh booleans, a wider range of material channels in Studio and support for editing effects on individual placements.
 
+### Sculpting and ground detail
+
+- [x] Move local stroke validation, budget checks, save hashing, river footprint changes and tile planning to a mesh worker. Keep the displayed revision intact on failure and reuse the base history for drag previews. Layout changes still prepare a fresh save frame on the main thread.
+- [x] Restore evicted fine ground pages when returning to the same area on 320 m and 640 m maps. The four-quadrant regression restores all four center pages without redrawing the coarse bake.
+- [ ] Profile worker queue time, field sampling, remeshing, scene swaps and GPU uploads separately. Test rapid wide drags and Undo at several scales on Quest 3S. The 72 Hz target allows 13.9 ms per frame.
+- [ ] Add an optional infinite ocean. Keep the existing map water level usable on its own. Bound horizon geometry and reflection work and keep the distant visual extension out of collision and swimming.
+- [ ] Test independent painted ponds with the ocean off. Make water heights editable locally, check banks after sculpting across tile edges, and verify Undo, Redo and reopening.
+
+Run `npm run trial -- trials/forge.mjs --stroke-study` after building Forge. Set
+`FORGE_BENCH_DIST` to a prior Forge dist directory for comparison. In one
+paired sealed Chromium run on Bellwater 640 m with five drags, the median
+synchronous pointer release took 40.8 ms on `61b1eff8` and 1.8 ms with worker
+preparation. Full recipe posts fell from 63 to 20. All five save hashes
+matched across builds and Undo and Redo restored the expected hashes.
+Median stroke time through the scene update barely changed (283.3 to 285.6 ms).
+SwiftShader frame timing cannot predict headset FPS.
+
 ### Editor errors and BitPulse
 
 World Settings shows a tab-local count of refused edits and failures, plus the last category. The counter covers Forge warnings, rejected edits and terrain refinement failures. It never stores raw errors. Some older tools still classify their messages by wording. Prefer explicit reason codes at new failure sites.

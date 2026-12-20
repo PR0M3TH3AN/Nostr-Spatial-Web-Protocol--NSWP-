@@ -40,7 +40,8 @@ import {channel,changedChannels,basin,nextStrokeId} from "./voxel/basins.js";
 import { adjustedStudio,bedChunks,candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
 import {physical,flowPoints} from "./voxel/flow.js";
 import { RidgeDrag } from "./voxel/sculpt-drag.js";
-import { newRecipe, LIMITS, recipeText, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
+import type { StrokeFrame, PreparedStroke } from "./voxel/stroke-job.js";
+import { newRecipe, LIMITS, normalizeEdits, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
 import { toPlan } from "./voxel/frame.js";
 import { knots, lerp } from "./voxel/sketch.js";
@@ -56,6 +57,9 @@ import { Overview } from "./overview.js";
 import {surfaces3D,highland} from "./geology.js";
 import { sculpt,type Coating,type ToolBrush } from "./catalog.js";
 import type { Coop } from "./coop.js";
+import type { Focus as Palette } from "./workspace.js";
+import { GroundBaker } from "./ground-bake.js";
+import { stalePages } from "./bake-plan.js";
 import { difference } from "./collaboration.js";
 import { Skybox } from "./skybox.js";
 import { PlacedModels } from "./studio-instances.js";
@@ -78,6 +82,8 @@ type Change = "layout" | "load" | "commit" | "undo" | "redo";
 // Requests can outpace the workers. Only the completed snapshot is public.
 interface Snapshot {
   recipe: Recipe;
+  frame?: StrokeFrame;
+  work?: number;
   root: string | null;
   history: Stroke[];
   revision: number;
@@ -179,6 +185,7 @@ export class Forge {
   updateEffects(dt:number){
     this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview,this.trackSignal);
     this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal,this.trackSignal,this.camera);
+    this.bakeStep();
     const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
     const ray = this.inXR && this.playing && this.rightHand >= 0
       ? this.renderer!.xr.getController(this.rightHand) : undefined;
@@ -264,7 +271,8 @@ export class Forge {
     this.note();
     this.kit.controls.add();
   }
-  openInspector?:()=>void;
+  /** Open the desktop inspector, optionally on one palette or as the current tool's properties. */
+  openInspector?:(palette?:Palette,forTool?:boolean)=>void;
   reviewWorld: () => string | null = () => null;
   readonly wrist = new Wrist(this);
   readonly pen = new CommentPen(this, () => this.kit.controls.add(), text => this.kit.controls.say(text));
@@ -388,6 +396,43 @@ export class Forge {
   }
 
   private readonly material = groundMaterial();
+  private baker?: GroundBaker;
+  private bakedRecipe?: Recipe;
+  /** Baked ground: a local test switch, off by default and never saved. Steep ground and caves stay live. */
+  get bakedGround() { return !!this.baker?.enabled; }
+  set bakedGround(on: boolean) {
+    if (!on) {
+      this.baker?.dispose();
+      this.baker = this.bakedRecipe = undefined;
+      return;
+    }
+    const half = this.recipe().boundsMm[3];
+    if (this.baker?.half !== half) {
+      this.baker?.dispose();
+      this.baker = new GroundBaker(half, this.material.bake);
+      this.bakedRecipe = undefined;
+    }
+    this.baker.enabled = true;
+  }
+  /** Pages baked so far and pages on the map, for the switch's label. */
+  get bakeProgress() { return this.baker ? { baked: this.baker.baked, pages: this.baker.n ** 2 } : undefined; }
+  // One page a frame, only while the terrain on screen matches the recipe.
+  private bakeStep() {
+    const b = this.baker;
+    if (!b || !this.renderer || !this.camera || !this.ready || !this.group.visible) return;
+    const r = this.recipe();
+    if (r.boundsMm[3] !== b.half) {
+      this.bakedGround = false;
+      this.bakedGround = true;
+      return;
+    }
+    if (r !== this.bakedRecipe) {
+      b.stale(stalePages(this.bakedRecipe, r));
+      this.bakedRecipe = r;
+    }
+    const eye = this.group.worldToLocal(this.camera.getWorldPosition(new THREE.Vector3()));
+    b.step(this.renderer, this.group, eye.x, eye.z);
+  }
   private readonly meshes = new Map<string, THREE.Mesh>();
   private readonly jobs: MeshJobs;
   private woods?:Planting[];
@@ -643,7 +688,7 @@ export class Forge {
   private installRegion(recipe:Recipe,ground:number[][],cover?:RegionCover,maps?:RegionMaps){
     const before=this.recipe();
     const redo=this.displayed.history.slice(this.strokes);
-    this.displayed={...this.displayed,recipe,history:recipe.edits.concat(redo)};
+    this.displayed={...this.displayed,recipe,frame:undefined,work:undefined,history:recipe.edits.concat(redo)};
     this.requested=this.strokes;
     this.historyLength=this.displayed.history.length;
     if(!this.stream?.spatial)return;
@@ -669,6 +714,12 @@ export class Forge {
   hydrating=false;
   private displayed: Snapshot;
   private pending: Promise<void> | null = null;
+  // While a commit drains, the history it is working toward. A stroke
+  // released meanwhile joins it instead of being refused.
+  private drainHistory: Stroke[] = [];
+  private commitQueued = false;
+  private lastStrokeId = 0;
+  private baseCache?: { recipe: Recipe; history: Stroke[]; requested: number; base: Recipe };
   private requested = 0;
   private historyLength = 0;
   private readonly previews = new Map<string, THREE.Mesh | null>();
@@ -696,7 +747,8 @@ export class Forge {
   form?:Landform;
   useForm(form:Landform){
     this.panel="terrain";
-    this.setMode(form==="glacier"||form==="karst"||form==="fault"?"dig":"add");
+    this.lowering=form==="glacier"||form==="karst"||form==="fault";
+    this.setMode(this.lowering?"dig":"add");
     const [radius,height,noise,scale]=presets[form];
     this.radiusM=radius/1000;
     this.form=form;
@@ -705,7 +757,35 @@ export class Forge {
     this.note();
   }
   volume = false;
+  /** Raise or lower moves the ground's surface; lower is a profile dig. */
+  lowering = false;
   get shaping() { return this.mode === "add" || this.mode === "dig"; }
+  /** The one Raise or lower tool: the surface pushed up, or down without cutting under it. */
+  get shapingGround() { return this.mode === "add" || (this.mode === "dig" && !this.volume); }
+  /** Dig: a sphere cut out where the brush is, for tunnels and caves. */
+  get digging() { return this.mode === "dig" && this.volume; }
+  useShape() {
+    this.volume = false;
+    this.setMode(this.lowering ? "dig" : "add");
+    this.note();
+  }
+  useDig() {
+    this.volume = true;
+    this.form = undefined;
+    this.setMode("dig");
+    this.note();
+  }
+  /** Flip Raise or lower between its two directions, keeping the brush's size. */
+  toggleLower() {
+    this.lowering = !this.lowering;
+    if (this.shapingGround) {
+      const radius = this.radiusM;
+      this.volume = false;
+      this.setMode(this.lowering ? "dig" : "add");
+      this.radiusM = radius;
+    }
+    this.note();
+  }
   captureBrush():ToolBrush|undefined{
     if(this.mode==="off")return this.lastBrush;
     return {op:this.mode,radius:Math.round(this.radiusM*1000),height:this.brushHeight,core:this.profile.core,scale:this.profile.scale,noise:this.profile.noise,
@@ -934,6 +1014,17 @@ export class Forge {
     return this.displayed.recipe;
   }
 
+  /** The ground a new stroke builds on: the displayed recipe, or the one a running commit is working toward. */
+  private editBase(): Recipe {
+    const recipe = this.recipe();
+    if (!this.pending) return recipe;
+    const c = this.baseCache;
+    if (c && c.recipe === recipe && c.history === this.drainHistory && c.requested === this.requested) return c.base;
+    const base = { ...recipe, edits: this.drainHistory.slice(0, this.requested) };
+    this.baseCache = { recipe, history: this.drainHistory, requested: this.requested, base };
+    return base;
+  }
+
   private sample(r: Recipe, x: number, y: number, z: number): number {
     return r.studio?.motion?.ground === false ? 32767 : this.reader(r)(x, y, z);
   }
@@ -1109,19 +1200,23 @@ export class Forge {
     }
     if (this.mode === "off") return false;
     if (this.stroke) return (this.refuse("One stroke at a time: finish this one first."), false);
-    if (!this.built || this.switching || this.pending) return (this.refuse("Finishing the ground. Try again in a moment."), false);
-    if (this.strokes >= LIMITS.strokes) return (this.refuse("Undo some strokes to make room."), false);
-    const id = Math.max(this.stream?.nextId??0,nextStrokeId(this.recipe()), (this.displayed.history.at(-1)?.id ?? 0) + 1);
+    // A commit still draining is no reason to refuse: the new stroke builds
+    // on the ground that commit is working toward and joins it on release.
+    if (!this.built || this.switching) return (this.refuse("Finishing the ground. Try again in a moment."), false);
+    const base = this.editBase();
+    if (base.edits.length >= LIMITS.strokes) return (this.refuse("Undo some strokes to make room."), false);
+    const id = Math.max(this.stream?.nextId??0,nextStrokeId(base), (this.displayed.history.at(-1)?.id ?? 0) + 1, this.pending ? this.lastStrokeId + 1 : 0);
     if (!Number.isSafeInteger(id)) return (this.refuse("No more stroke IDs are available."), false);
+    this.lastStrokeId = id;
     const erosion = this.mode === "smooth" ? {strength:this.strength} : this.mode === "erode" ? { pattern: this.pattern, strength: this.strength, ...(!this.paintErosion?{shapeOnly:true as const}:{}) } : {};
     // Freeze the settings on press. Peers and undo replay the gesture alone.
     const shape = this.spherical ? {} : { profile:{...this.profile, height:this.brushHeight, curve:this.curve,...(this.shaping&&this.form&&this.curve!=="level"?{form:this.form}:{})} };
     const legacy = this.stream?.editing || this.recipe().studio?.marks?.some(m => channel(m) && m.after === undefined);
-    const r=this.recipe();
-    const remaining=SCULPT_BUDGET-(this.stream?.sculptWork(r)??checkBudget(r));
+    const r=base;
+    const remaining=SCULPT_BUDGET-(this.stream?.sculptWork(r) ?? (r===this.recipe() ? this.displayed.work : undefined) ?? checkBudget(r));
     this.stroke = { remaining, s: { id, op: this.mode, ...(legacy ? {bank:true as const} : {}), ...shape, ...erosion, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.sculptPoint(at)] }, hand,
       sourceY:this.stream && this.mode==="smooth" ? [this.toMm(at)[1]] : undefined };
-    if(strokeWork(this.recipe(),this.stroke.s)>this.stroke.remaining){
+    if(strokeWork(r,this.stroke.s)>this.stroke.remaining){
       this.stroke=null;
       this.refuse(SCULPT_LIMIT);
       return false;
@@ -1135,7 +1230,7 @@ export class Forge {
   private sculptPoint(at:THREE.Vector3){
     const p=this.toMm(at);
     if(this.mode!=="smooth")return p;
-    const r=this.recipe();
+    const r=this.editBase();
     p[1]=Math.max(r.boundsMm[1],Math.min(r.boundsMm[4],
       smoothTarget(this.reader(r).top,p[0],p[1],p[2],Math.round(this.radiusM*1000))));
     return p;
@@ -1177,11 +1272,13 @@ export class Forge {
     if(segment){
       // Transport needs the completed simulation. Large swept spheres
       // can change topology across a whole map and must remesh on release.
-      if(physical(segment.pattern) || (segment.radiusMm>8000 && (!this.tiles || !segment.profile)))return;
+      // On a tiled map a wide sphere still previews on the fine tiles shown
+      // now; coarse height tiles keep their shape until the release.
+      if(physical(segment.pattern) || (segment.radiusMm>8000 && !this.tiles))return;
       this.previewWanted.push(segment);
     }
     if (this.previewBusy || !this.stroke || !this.previewWanted.length) return;
-    const r=this.recipe(), segments=this.previewWanted.splice(0);
+    const r=this.editBase(), segments=this.previewWanted.splice(0);
     let patches: Map<string,Tile>|undefined;
     let send: string[];
     if(this.tiles){
@@ -1196,7 +1293,7 @@ export class Forge {
     const extra = { ...st.s, pointsMm: st.s.pointsMm.slice() };
     const preview = { ...r, edits: [...r.edits, extra] };
     void this.jobs
-      .run(preview, send,false,undefined,undefined,true,patches)
+      .preview(r, extra, send, patches)
       .then((answers) => {
         if (this.stroke !== st) return;
         // Check a transient overlay without rebuilding the index of earlier strokes.
@@ -1285,6 +1382,13 @@ export class Forge {
     this.stroke = null;
     this.previewWanted = [];
     const stream=this.stream;
+    // Loading neighbours and moving sediment both change the ground under a
+    // running commit, so they wait for it. New presses are held meanwhile.
+    if(this.pending && ((stream && !stream.covers(st.s)) || physical(st.s.pattern))){
+      this.switching=true;
+      try{await this.pending.catch(()=>undefined);}
+      finally{this.switching=false;}
+    }
     if(stream && !stream.covers(st.s)){
       this.switching=true;
       this.clearPreviews();
@@ -1310,14 +1414,14 @@ export class Forge {
         return;
       }finally{this.switching=false;this.note();}
     }
-    const r = this.recipe();
+    const r = this.editBase();
     if(physical(st.s.pattern)){
       this.switching=true;
       try{
         const [answer]=await this.jobs.run(r,["transport"],false,st.s);
         if(!answer?.flow?.some(Boolean))throw Error("No sediment moved here. Try a steeper slope or a larger radius.");
         st.s.flow=answer.flow;
-        checked({...r,edits:[...r.edits,st.s]});
+        if(this.team?.active)checked({...r,edits:[...r.edits,st.s]});
       }catch(e){
         this.refuse((e as Error).message);
         return;
@@ -1329,7 +1433,12 @@ export class Forge {
       return;
     }
     const history = [...r.edits, st.s];
-    try {checked({...r,edits:history});}
+    // Reject a bad gesture before it can enter the next press's base. The
+    // worker validates the full ordered history and budget before any swap.
+    try {
+      if (history.length > LIMITS.strokes || st.s.id <= (r.edits.at(-1)?.id ?? 0) ||
+          !normalizeEdits([st.s],r.boundsMm,r.district).length) throw Error("Invalid terrain stroke.");
+    }
     catch(err){this.clearPreviews();this.refuse((err as Error).message);return;}
     this.requested = history.length;
     await this.schedule(history, true);
@@ -1490,12 +1599,26 @@ export class Forge {
     await this.schedule(this.displayed.history);
   }
 
-  /** Only one replacement in flight. Coalesce rapid history presses into the next target. */
+  /**
+   * Only one replacement in flight. Coalesce rapid history presses into the next target. A stroke released
+   * while one runs replaces the target history, and the running drain commits it next.
+   */
   private schedule(history: Stroke[], commit = false): Promise<void> {
-    if (this.pending) return this.pending;
+    if (this.pending) {
+      if (commit) {
+        this.drainHistory = history;
+        this.commitQueued = true;
+        this.historyLength = history.length;
+      }
+      return this.pending;
+    }
     this.historyLength = history.length;
-    this.pending = this.drain(history, commit).finally(() => {
+    this.drainHistory = history;
+    this.commitQueued = commit;
+    this.pending = this.drain().finally(() => {
       this.pending = null;
+      this.commitQueued = false;
+      this.baseCache = undefined;
       this.historyLength = this.displayed.history.length;
       this.requested = this.strokes;
       this.note();
@@ -1504,16 +1627,23 @@ export class Forge {
     return this.pending;
   }
 
-  private async drain(history: Stroke[], commit: boolean): Promise<void> {
-    while (this.requested !== this.strokes) {
-      const cursor = this.requested;
+  private async drain(): Promise<void> {
+    while (this.requested !== this.strokes ||
+      (this.commitQueued && this.drainHistory[this.requested-1] !== this.recipe().edits.at(-1))) {
+      // Read the target afresh each pass: a stroke released meanwhile extends it.
+      const history = this.drainHistory, cursor = this.requested, commit = this.commitQueued;
+      this.commitQueued = false;
       const r = { ...this.recipe(), edits: history.slice(0, cursor) };
-      const dirty = new Set<string>();
-      for (let i = Math.min(cursor, this.strokes); i < Math.max(cursor, this.strokes); i++) {
-        for (const c of chunksTouched(r, history[i]!)) dirty.add(keyOf(c));
-      }
-      if (!(await this.replace(r, history, [...dirty], commit ? "commit" : cursor < this.strokes ? "undo" : "redo"))) return;
-      commit = false;
+      const kind = commit ? "commit" : cursor < this.strokes ? "undo" : "redo";
+      // A stroke can branch from a queued undo before that undo displays.
+      // Count alone cannot distinguish two different tips of equal length.
+      let from = Math.min(this.strokes, cursor);
+      while (from && this.recipe().edits[from-1] !== r.edits[from-1]) from--;
+      if (!(await this.replace(r, history, [], kind, true, () => true, false, from))) return;
+      // A committed swap clears every preview. Show the stroke still being
+      // drawn again, now on the ground that just landed.
+      const st = this.stroke;
+      if (st) this.preview({ ...st.s, pointsMm: st.s.pointsMm.slice() });
     }
   }
 
@@ -1534,9 +1664,32 @@ export class Forge {
     return this.recipe().edits.length;
   }
 
-  private async replace(r: Recipe, history: Stroke[], keys: string[], kind: Change, save = true, valid = () => true, resizing = false): Promise<boolean> {
+  private async replace(r: Recipe, history: Stroke[], keys: string[], kind: Change, save = true, valid = () => true, resizing = false, strokeFrom?: number): Promise<boolean> {
     const start = performance.now();
     const previous=this.recipe();
+    const wide=r.boundsMm[3]>=160000;
+    const startAt=kind==="load"&&this.stream?entrance(r.studio?.entities):undefined;
+    const focus=startAt?nextFocus(startAt.x/1000,startAt.z/1000):kind==="load" ? nextFocus(this.published?this.kit.head.x:0,this.published?this.kit.head.z:0)
+      : this.detailFocus(this.localEye,this.focus);
+    let prepared: PreparedStroke | undefined, frame = this.displayed.frame;
+    if (strokeFrom !== undefined) {
+      try {
+        // Only local history traversal has the identical, already checked
+        // studio and bounds. Layout, co-op and region changes rebuild the frame.
+        frame ??= strokeFrame(previous).frame;
+        prepared = await this.jobs.prepare(r, {
+          frame, from: strokeFrom, removed: previous.edits.slice(strokeFrom),
+          focus: wide ? focus : undefined, prior: this.tiles && new Set(this.tiles.keys()),
+        });
+        keys = prepared.keys;
+      } catch (err) {
+        this.clearPreviews();
+        this.refuse("Ground unchanged. " + (err as Error).message, {
+          operation: kind==="undo" || kind==="redo" ? kind : "edit", tool: kind==="commit" ? "terrain" : "history",
+        });
+        return false;
+      }
+    }
     // Inspector-only changes still hash, save and undo, but leave terrain,
     // sky, lights, planting and existing Director state intact.
     const sceneKey = (s:Studio) => JSON.stringify({...s, game:undefined, dive:undefined, ranger:undefined,rules:undefined,models:undefined});
@@ -1546,34 +1699,31 @@ export class Forge {
     // A raised source can change the reach downstream of the brush. Invalidate
     // the previous and new bed together, including on undo and peer edits.
     const land = adjustedStudio(r);
-    const cuts = interfaceOnly || kind === "load" ? [] :
+    const cuts = prepared || interfaceOnly || kind === "load" ? [] :
       changedChannels({...previous, studio:adjustedStudio(previous)}, {...r, studio:land});
-    const pads = kind==="load"||interfaceOnly?[]:[foundations(previous),foundations(r)];
+    const pads = prepared||kind==="load"||interfaceOnly?[]:[foundations(previous),foundations(r)];
     const changed = pads.flatMap((list,i)=>list.filter((pad,j)=>
       JSON.stringify(pad)!==JSON.stringify(pads[1-i][j])));
     const ground = r.studio?.motion?.ground !== false;
     const groundChanged = ground !== (previous.studio?.motion?.ground !== false);
-    const recut = groundChanged || cuts.length > 0 || changed.length > 0;
-    if (recut) keys = [...new Set([...keys, ...bedChunks(r, cuts).map(keyOf), ...foundationChunks(r,changed).map(keyOf)])];
+    const recut = prepared?.recut ?? (groundChanged || cuts.length > 0 || changed.length > 0);
+    if (!prepared && recut) keys = [...new Set([...keys, ...bedChunks(r, cuts).map(keyOf), ...foundationChunks(r,changed).map(keyOf)])];
     if(kind==="layout"&&!interfaceOnly){
       const painted=changedSurfaces(previous,r);
       if(painted.size)keys=[...new Set([...keys,...[...painted].filter(k=>this.tiles||this.meshes.has(k))])];
     }
-    const wide=r.boundsMm[3]>=160000;
-    const startAt=kind==="load"&&this.stream?entrance(r.studio?.entities):undefined;
-    const focus=startAt?nextFocus(startAt.x/1000,startAt.z/1000):kind==="load" ? nextFocus(this.published?this.kit.head.x:0,this.published?this.kit.head.z:0)
-      : this.detailFocus(this.localEye,this.focus);
     if (!ground) keys = [];
     else if (groundChanged && !wide) keys = candidateChunks(r).map(keyOf);
-    const plan=ground&&wide&&!interfaceOnly ? streamedPlan(r,focus,this.tiles,keys,kind==="load"||groundChanged) : undefined;
+    const plan=ground&&wide&&!interfaceOnly ? prepared?.plan ?? streamedPlan(r,focus,this.tiles,keys,kind==="load"||groundChanged) : undefined;
     const repaint=!wide&&kind==="layout"&&!recut&&keys.length?(key:string)=>{
       const g=this.meshes.get(key)!.geometry;
       return {positions:g.getAttribute("position").array as Float32Array,normals:g.getAttribute("normal").array as Float32Array};
     }:undefined;
     let root: string, text: string;
     try {
-      text = recipeText(r);
-      if (new TextEncoder().encode(text).length > MAX_BYTES - 4096) throw Error("Keep the landscape and skybox below 1 MiB including save details.");
+      if (prepared) text = prepared.text;
+      else ({ text, frame } = strokeFrame(r));
+      if (!prepared && new TextEncoder().encode(text).length > MAX_BYTES - 4096) throw Error("Keep the landscape and skybox below 1 MiB including save details.");
       const mesh = () => this.jobs.run(r, plan?.keys ?? keys, false, undefined, repaint, false, plan?.tiles);
       let batch = interfaceOnly || !ground ? Promise.resolve([]) : mesh();
       if (!this.built && kind === "load") {
@@ -1582,7 +1732,7 @@ export class Forge {
           return mesh();
         });
       }
-      const [answers, hash] = await Promise.all([batch, sha256Hex(text)]);
+      const [answers, hash] = await Promise.all([batch, prepared?.hash ?? sha256Hex(text)]);
       if (!valid()) return false;
       const stream=this.stream;
       root = stream?.index.info.root ?? hash;
@@ -1702,7 +1852,7 @@ export class Forge {
       this.editorSample=undefined;
       this.issues.stopSharing?.();
     }
-    this.displayed = { recipe: r, history, root, revision: this.displayed.revision + 1, saved };
+    this.displayed = { recipe: r, frame, work: prepared?.work, history, root, revision: this.displayed.revision + 1, saved };
     if(interfaceOnly){
       if(previous.studio?.models!==r.studio?.models){
         this.objects.bindBodies(this.fx.list,this.fx.fixtures);
@@ -2372,7 +2522,7 @@ export class Forge {
         : this.kit.controls.means([
             {
               meaning: "fire",
-              says: this.pen.enabled ? "Comment" : tool ? tool[0].toUpperCase() + tool.slice(1) : mode === "off" ? "Explore" : mode === "add" ? "Add ground" : mode === "erode" ? "Erode" : mode==="smooth" ? "Smooth" : "Dig",
+              says: this.pen.enabled ? "Comment" : tool ? tool[0].toUpperCase() + tool.slice(1) : mode === "off" ? "Explore" : mode === "add" ? "Add ground" : mode === "erode" ? "Erode" : mode==="smooth" ? "Smooth" : this.volume ? "Dig" : "Lower ground",
               things: [this.inputSurface],
             },
           ]);

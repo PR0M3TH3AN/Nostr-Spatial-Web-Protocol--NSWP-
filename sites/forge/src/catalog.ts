@@ -83,7 +83,53 @@ export type Paint = Record<Finish, number> & Finishes & {
   bedding?: number;
   angle?:number; blend?:number; variation?:number; earthAngle?:number;
   cliff?: typeof cliffAngles[number];
+  regions?: GroundRegion[];
 };
+/**
+ * A painted set of ground layer rules (world format 1). Anything it leaves out is the world's own. Painted with
+ * `region` strokes; where none is painted, the world's rules hold. Colours are sRGB and replace the cover, earth and
+ * rock colours the geology would give, as `finishes.*.color` does for the whole world.
+ */
+export type GroundRegion = Pick<Paint, "angle" | "earthAngle" | "blend" | "variation" | "bedding" | "geology"> & {
+  name?: string; cover?: number; earth?: number; rock?: number;
+};
+export const maxRegions = 3;
+function regions(list: GroundRegion[]): GroundRegion[] {
+  if (!Array.isArray(list) || !list.length || list.length > maxRegions) throw Error("Up to " + maxRegions + " ground layer sets.");
+  const n = (v: number, max: number) => {
+    if (!Number.isSafeInteger(v) || v < 0 || v > max || Object.is(v, -0)) throw Error("Invalid ground layer set.");
+    return v;
+  };
+  return list.map((r) => {
+    if (!r || typeof r !== "object" || Array.isArray(r) ||
+      Object.keys(r).some((k) => !["name", "angle", "earthAngle", "blend", "variation", "bedding", "geology", "cover", "earth", "rock"].includes(k)))
+      throw Error("Invalid ground layer set.");
+    if (r.name !== undefined && (typeof r.name !== "string" || !/^[A-Za-z0-9][A-Za-z0-9 '_-]{0,23}$/.test(r.name)))
+      throw Error("Name a ground layer set with 1–24 letters, numbers or spaces.");
+    return {
+      ...(r.name !== undefined ? { name: r.name } : {}),
+      ...(r.angle !== undefined ? { angle: n(r.angle, 90) } : {}),
+      ...(r.earthAngle !== undefined ? { earthAngle: n(r.earthAngle, 90) } : {}),
+      ...(r.blend !== undefined ? { blend: n(r.blend, 45) } : {}),
+      ...(r.variation !== undefined ? { variation: n(r.variation, 100) } : {}),
+      ...(r.bedding !== undefined ? { bedding: n(r.bedding, 100) } : {}),
+      ...(r.geology !== undefined ? { geology: geology(r.geology) } : {}),
+      ...(r.cover !== undefined ? { cover: n(r.cover, 0xffffff) } : {}),
+      ...(r.earth !== undefined ? { earth: n(r.earth, 0xffffff) } : {}),
+      ...(r.rock !== undefined ? { rock: n(r.rock, 0xffffff) } : {}),
+    };
+  });
+}
+/** The paint a region set shades with: the world's, with the set's rules and colours over it. Set 0 is the world. */
+export function regionPaint(p: Paint, set: number): Paint {
+  const r = set > 0 ? p.regions?.[set - 1] : undefined;
+  if (!r) return p;
+  const { name: _, cover, earth, rock, ...rules } = r;
+  const finishes = { ...p.finishes };
+  for (const [slot, color] of [["grass", cover], ["soil", earth], ["rock", rock]] as const)
+    if (color !== undefined) finishes[slot] = { ...finishes[slot], color };
+  return { ...p, ...rules, finishes };
+}
 export const original: Paint = {
   ...gridColors,
   grass: surfaces.grass.map(c => c * 1000),
@@ -115,6 +161,7 @@ export function paint(p: Paint): Paint {
     ...(p.bedding !== undefined ? { bedding: bounded(p.bedding, 100) } : {}),
     ...(p.soil !== undefined ? { soil: rgb(p.soil) } : {}),
     ...(p.cliff !== undefined ? { cliff: p.cliff } : {}),
+    ...(p.regions !== undefined ? { regions: regions(p.regions) } : {}),
   };
 }
 

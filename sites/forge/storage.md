@@ -31,6 +31,14 @@ A storage page can cover multiple render chunks. File size, working memory and p
 - A private BitLogin save splits the same packed payload into one to four **data parts** of up to 30,500 characters each. The upper bound of 122,000 encoded characters corresponds to 91,500 gzip bytes. Two further encrypted writes update the head and library. The encrypted messages have their own overhead. Saves require readback and space in the index. Files is a fallback within the file limit.
 - Public sharing publishes the entire editable snapshot. Review private information first. An account revision stays encrypted. A root identifies a recipe and verifies it once obtained. Finding it on a new device requires the data or a resolvable reference.
 
+## World format
+
+A recipe states `format` when it uses a feature that older editors can't read. Recipes without such features omit the field and keep their original root. This editor reads up to format 1 and refuses a newer world with a message that names both numbers.
+
+- **Format 1:** painted ground layer sets (`paint.regions`, up to three) and the `region` strokes that paint them. Each stroke stores the set (1–3, or 0 for the world's own rules), its radius and its edge fade.
+
+Builds from before the format field reject any recipe that states it.
+
 ## Versioned public game files
 
 Forge uses the same ordinary signed kind 1 event, origin, #forge, project identifier, root and optional door policy for all encodings. The existing ordered `forge-v1` tags carry a gzip-compressed, Base64-encoded Forge document. The decompressed JSON discriminator selects the reader. Old `forge-terrain/1` documents remain self-contained. The `forge-release/1` document is a Forge application index. It introduces no NSWP message, signing permission or new event kind. Older readers will refuse it.
