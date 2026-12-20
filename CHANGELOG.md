@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge ponds.** Choose Paint pond, then Trace shoreline to outline an enclosed lake. Release to round the corners and fill it. The last lake has its own water level slider.
+
 - **Forge water.** Extend an existing water level to the horizon with the optional Infinite ocean switch.
 
 - **Forge terrain editing.** Workers now prepare local sculpt strokes, Undo and Redo. Drag previews reuse the terrain history already on each worker. With Baked ground enabled, returning to an area restores its fine detail after eviction.

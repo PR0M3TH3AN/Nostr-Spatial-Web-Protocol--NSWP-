@@ -33,8 +33,9 @@ A storage page can cover multiple render chunks. File size, working memory and p
 
 ## World format
 
-A recipe states `format` when it uses a feature that older editors can't read. Recipes without such features omit the field and keep their original root. This editor reads up to format 2 and refuses a newer world with a message that names both numbers.
+A recipe states `format` when it uses a feature that older editors can't read. Recipes without such features omit the field and keep their original root. This editor reads up to format 3 and refuses a newer world with a message that names both numbers.
 
+- **Format 3:** `enclosed: true` on a natural pond fills the closed XZ outline at one level. The rounded outline is stored once with the first point repeated at the end. Radius sets the bank width, depth sets the bed. The same scanline rule fills water cells and terrain samples, including pages entirely inside the lake.
 - **Format 2:** `studio.ocean: true` extends an existing `sea` level to the horizon visually. It adds no simulation pages, swimming area or editable land. Remove the flag when removing the level.
 - **Format 1:** painted ground layer sets (`paint.regions`, up to three) and the `region` strokes that paint them. Each stroke stores the set (1–3, or 0 for the world's own rules), its radius and its edge fade.
 

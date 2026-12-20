@@ -21,8 +21,9 @@ Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [F
 - [x] Move local stroke validation, budget checks, save hashing, river footprint changes and tile planning to a mesh worker. Keep the displayed revision intact on failure and reuse the base history for drag previews. Layout changes still prepare a fresh save frame on the main thread.
 - [x] Restore evicted fine ground pages when returning to the same area on 320 m and 640 m maps. The four-quadrant regression restores all four center pages without redrawing the coarse bake.
 - [ ] Profile worker queue time, field sampling, remeshing, scene swaps and GPU uploads separately. Test rapid wide drags and Undo at several scales on Quest 3S. The 72 Hz target allows 13.9 ms per frame.
-- [ ] Add an optional infinite ocean. Keep the existing map water level usable on its own. Bound horizon geometry and reflection work and keep the distant visual extension out of collision and swimming.
-- [ ] Test independent painted ponds with the ocean off. Make water heights editable locally, check banks after sculpting across tile edges, and verify Undo, Redo and reopening.
+- [x] Add an optional Infinite ocean switch under Water after adding a water level. One eight-triangle surround shares the existing water shader. The finite map still owns collision and swimming.
+- [x] Under Water → Paint pond, enable Trace shoreline and release a freehand loop to round and fill it as one stroke. Use Last lake level to adjust the most recent enclosed pond. Test local levels, Undo, Redo, reopening, concave shores and interior pages on all three map sizes.
+- [ ] Inspect banks after repeated sculpting across tile edges on Quest 3S. Check the distant ocean seam in both eyes and profile the extra water coverage.
 
 Run `npm run trial -- trials/forge.mjs --stroke-study` after building Forge. Set
 `FORGE_BENCH_DIST` to a prior Forge dist directory for comparison. In one
