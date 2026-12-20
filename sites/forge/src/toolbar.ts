@@ -27,6 +27,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     else sheet.open(forTool,palette);
   };
   const worlds = worldPanel(kit, host);
+  f.openWorlds=()=>{sheet.dismiss();worlds.open();};
   f.closeWorlds = worlds.dismiss;
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");

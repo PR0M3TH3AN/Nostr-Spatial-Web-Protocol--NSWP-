@@ -578,8 +578,85 @@ async function release(){
     postBytes: Buffer.byteLength(JSON.stringify(["EVENT", [...posts.values()][0]])),
   });
 }
+async function doorTrial(){
+  const wide=process.argv.includes("--wide-door");
+  const writer=await open(wide?"recipe=/region-trial.json":"recipe=/pump-dusk.json",true);
+  const has=id=>s=>s.items.some(item=>item.id===id);
+  await writer.page.waitForFunction(()=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id==="fg-door")));
+  await writer.page.locator("#forge-welcome button").click({timeout:5000});
+  for(const id of ["fg-tab-entities","fg-level-transition","fg-bitportal","fg-destination-more","fg-destination-4","fg-spawn","fg-spawn-probe"])
+    assert.ok(await writer.page.evaluate(id=>window.__nswpTest.controls.run(id),id),id);
+  await writer.page.waitForFunction(()=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id==="fg-door-title")));
+  const summary=writer.page.locator("#fg-door-summary");
+  await summary.fill("A walk at sunset");
+  await summary.press("Enter");
+  await writer.page.waitForFunction(()=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id==="fg-door-summary"&&i.label.includes("sunset"))));
+  await writer.run("fg-door-capture",null,has("fg-door-upload"));
+  const canvas=writer.page.locator('[data-id="fg-door-capture"] canvas');
+  await canvas.waitFor({state:"visible"});
+  assert.ok(await canvas.evaluate(c=>{
+    const rgba=c.getContext("2d").getImageData(0,0,c.width,c.height).data;
+    const shades=new Set();
+    for(let i=0;i<rgba.length;i+=16)shades.add(rgba[i]);
+    return c.width===2*c.height && shades.size>30;
+  }));
+  if(process.argv.includes("--pictures"))await writer.page.screenshot({path:join(ROOT,".shots/forge-door-review.png")});
+  if(wide){
+    assert.equal(blobs.size,0);
+    await writer.ctx.close();
+    console.log("640 m local entrance probe verified.");
+    return;
+  }
+  assert.equal(blobs.size,0);
+  assert.ok(!has("fg-publish")(await writer.section()));
+  await writer.page.evaluate(async()=>{
+    const canvas=document.createElement("canvas");
+    canvas.getContext("2d").fillRect(0,0,40,40);
+    const file=await new Promise(resolve=>canvas.toBlob(resolve));
+    window.__nswpTest.controls.run("fg-door-file",undefined,file);
+  });
+  await writer.page.waitForFunction(()=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id==="fg-door-gallery")));
+  for(let i=0;i<3;i++){
+    const label=(await writer.section()).items.find(r=>r.id==="fg-door-upload").label;
+    await writer.run("fg-door-upload",null,s=>has("fg-door-title")(s)&&s.items.find(r=>r.id==="fg-door-upload")?.label!==label);
+  }
+  assert.equal(posts.size,0);
+  while(has("fg-upload")(await writer.section())){
+    const label=(await writer.section()).items.find(r=>r.id==="fg-upload").label;
+    await writer.run("fg-upload",null,s=>has("fg-publish")(s)||s.items.some(r=>r.id==="fg-upload"&&r.label!==label));
+  }
+  await writer.run("fg-publish",null,has("fg-post"));
+  const post=[...posts.values()][0];
+  assert.ok(verifyEvent(post));
+  const media=post.tags.filter(t=>["media","preview"].includes(t[0]));
+  assert.deepEqual(media.map(t=>[t[2],t[4]]),[["pano","2048x1024"],["pano-soft","256x128"],["webp","300x150"]]);
+  for(const [,url,,hash] of media){
+    assert.equal(url,files+"/"+hash);
+    assert.equal(createHash("sha256").update(blobs.get("/"+hash)).digest("hex"),hash);
+  }
+  await writer.run("fg-door",null,has("fg-door-gallery"));
+  assert.ok(!has("fg-door-upload")(await writer.section()));
+  await writer.ctx.close();
+  const reopened=await open("recipe=/pump-dusk.json",true);
+  await reopened.page.waitForFunction(()=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id==="fg-browse-mine")));
+  await reopened.run("fg-browse-mine",null,has("fg-result-0"));
+  await reopened.run("fg-result-0",null,has("fg-edit-post"));
+  await reopened.run("fg-edit-post",null,has("fg-door"));
+  await reopened.run("fg-door",null,has("fg-door-gallery"));
+  assert.ok(!has("fg-door-upload")(await reopened.section()));
+  await reopened.run("fg-door-description","Updated trail notes",has("fg-publish"));
+  await reopened.run("fg-publish",null,has("fg-post"));
+  assert.equal(posts.size,2);
+  const updated=[...posts.values()][1];
+  assert.equal(updated.tags.find(t=>t[0]==="d")[1],post.tags.find(t=>t[0]==="d")[1]);
+  assert.equal(updated.tags.find(t=>t[0]==="forge-details")[2],"Updated trail notes");
+  assert.deepEqual(updated.tags.filter(t=>["media","preview"].includes(t[0])),media);
+  await reopened.ctx.close();
+  console.log("Verified local capture, public Blossom files, signed post and fresh-profile update.");
+}
 try {
-  if(process.argv.includes("--atlas"))await atlasTrial();
+  if(process.argv.includes("--door"))await doorTrial();
+  else if(process.argv.includes("--atlas"))await atlasTrial();
   else if(hierarchical||process.argv.includes("--regions"))await regionTrial();
   else if(process.argv.includes("--tiles"))await tileTrial();
   else if(process.argv.includes("--goals")) await goals();

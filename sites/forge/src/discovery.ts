@@ -1,3 +1,4 @@
+import {doorDetails,type DoorDetails} from "./door-details.js";
 import { DEFAULT_RELAYS, getTagValue, queryRelays, type NostrEvent } from "@nswp/core";
 import { askOwn } from "../../../packages/sdk/src/relay-book.js";
 import { newest, inspectPost, openPost } from "./cloud.js";
@@ -13,9 +14,10 @@ export type Listing = {
   category: string;
   date: number;
   door?: Door;
+  details?:DoorDetails;
   candidate: boolean;
   tiles?: import("./release-codec.js").Release;
-  read: () => Promise<Document>;
+  read: () => Promise<Document & {details?: DoorDetails}>;
 };
 export type Feed = "Official" | "Community" | "My posts";
 export function listed(doors: Door[] = catalog): Listing[] {
@@ -52,7 +54,7 @@ export function results(
     .filter(
       (row) =>
         (!category || (category === "Doors" ? !!row.door : category === row.category)) &&
-        [row.name, row.category, row.author, row.door?.summary ?? ""].join(" ").toLowerCase().includes(q),
+        [row.name, row.category, row.author, row.door?.summary ?? row.details?.summary ?? ""].join(" ").toLowerCase().includes(q),
     )
     .sort((a, b) => (rating ? rating(b) - rating(a) : 0) || b.date - a.date || a.name.localeCompare(b.name));
 }
@@ -95,6 +97,7 @@ export async function scan(events: NostrEvent[], doors: Door[], current: () => b
         category,
         date: e.created_at,
         door,
+        details:doorDetails(e),
         candidate: e.tags.some((t) => t[0] === "forge-door"),
         tiles,
         read: () => openPost(e),

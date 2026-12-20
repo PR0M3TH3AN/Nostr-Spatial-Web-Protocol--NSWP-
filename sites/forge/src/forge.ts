@@ -294,6 +294,7 @@ export class Forge {
   get transitioning() { return this.switching; }
   // A world-local choice. Never overwrite the visitor's movement preference in other worlds.
   startOffer?: { visible(): boolean; resume(): void; dismiss(): void };
+  openWorlds?:()=>void;
   closeWorlds?: () => void;
   exploring = false;
   published = false;
@@ -482,7 +483,35 @@ export class Forge {
       patches:this.tiles?.size,meshes:this.meshes.size,triangles,bytes,levels,budget:this.terrainLoad,terrainBatches:{...this.terrainBatches.stats},horizon:{...this.horizon.stats}};
   }
 
+  private probeFocus?:Focus;
+  async captureEntrance(check:()=>void) {
+    check();
+    if(this.playing||!this.renderer||this.probeFocus||this.team?.active)
+      throw Error("Capture from the solo editor.");
+    const spawn=entrance(this.blockout.state.entities);
+    const focus=this.probeFocus=nextFocus(spawn.x/1000,spawn.z/1000);
+    try {
+      const start=performance.now();
+      while(this.tiles && (this.focus!==focus||this.refining)){
+        if(this.detailError||performance.now()-start>15000)throw Error("Entrance detail unavailable. Try again.");
+        await new Promise(resolve=>setTimeout(resolve,50));
+        check();
+      }
+      const arrival=this.checkEntrance();
+      if(!arrival.ok)throw Error(arrival.message);
+      const {x,y,z}=arrival.spots[0], eye=new THREE.Vector3(x/1000,y/1000+1.6,z/1000);
+      const {spawnProbe}=await import("./spawn-probe.js");
+      return await spawnProbe(this.renderer,this.kit.scene,this.group,eye,this.previewExclusions(),()=>{
+        this.blockout.viewer(eye,false,false);
+        this.blockout.water.coast.viewer(eye);
+        this.blockout.planting.viewer(eye.x,eye.z,false,eye.y,eye);
+        for(const trees of this.woods??[]) trees.viewer(eye.x,eye.z,false,eye.y,eye);
+        this.objects.viewer(eye);
+      },check);
+    } finally { this.probeFocus=undefined; }
+  }
   private detailFocus(eye:THREE.Vector3,prior?:Focus) {
+    if(this.probeFocus)return this.probeFocus;
     if(!this.view.active)return nextFocus(eye.x,eye.z,prior?.radius||prior?.minSpan?undefined:prior);
     if(this.brush.visible){
       const {x,z}=this.brush.position;

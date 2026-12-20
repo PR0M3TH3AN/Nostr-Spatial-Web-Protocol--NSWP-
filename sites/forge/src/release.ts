@@ -1,5 +1,5 @@
 import {packChanged, type PageReuse} from "./page-reuse.js";
-import { fileAt, hintProblem } from "@nswp/core";
+import { PREVIEW_LIMITS, WORLD_FILE_LIMITS, fileAt, hintProblem } from "@nswp/core";
 import { addressesFor, learnFileHosts, ownHostsOnly } from "../../../packages/sdk/src/file-hosts.js";
 import { worldSigner, type WorldSigner } from "nswp-sdk/three";
 import { metadata, type Document } from "./library.js";
@@ -221,14 +221,15 @@ export async function savePart(
 }
 
 export async function savePublicFile(
-  pin: Pick<Pin,"hash"|"bytes"> & {slot:Pin["slot"]|"atlas"}, body: Uint8Array,
+  pin: Pick<Pin,"hash"|"bytes"> & {slot:Pin["slot"]|"atlas"|"webp"|"mp4"|"webm"}, body: Uint8Array,
   signer: Pick<WorldSigner, "saveFile" | "pubkey" | "vr">, check:()=>void,
 ){
   check();
   const json=pin.slot==="atlas";
+  const media=pin.slot==="webp" || pin.slot==="mp4" || pin.slot==="webm";
   const result = await signer.saveFile({
-    name: "forge-" + pin.slot + "-" + pin.hash.slice(0, 12) + (json ? ".json" : ".gz"),
-    type: json ? "application/json" : "application/gzip",
+    name: "forge-" + pin.slot + "-" + pin.hash.slice(0, 12) + (media ? "."+pin.slot : json ? ".json" : ".gz"),
+    type: media ? pin.slot==="webp" ? "image/webp" : "video/"+pin.slot : json ? "application/json" : "application/gzip",
     bytes: body,
     private: false,
   });
@@ -251,4 +252,18 @@ export async function savePublicFile(
     }
   }
   throw Error("Public file could not be verified. Check BitLogin Files before retrying. No post sent.");
+}
+
+// Read each original public URL, one at a time. A working mirror does not
+// excuse a broken link in an announcement.
+export async function verifyDoorMedia(d:import("./door-details.js").DoorDetails, check=()=>{}) {
+  for (const file of [...d.previews,...d.media]) {
+    check();
+    const bytes = file.type==="pano" || file.type==="pano-soft" ? PREVIEW_LIMITS[file.type].bytes :
+      file.type==="mp4" || file.type==="webm" ? WORLD_FILE_LIMITS.video.bytes : WORLD_FILE_LIMITS.picture.bytes;
+    if (!addressesFor(file.sha256,file.url).includes(file.url) ||
+        !await exact(file.url,{hash:file.sha256,bytes},undefined,false,true))
+      throw Error("Could not verify public door media. Check Files before publishing.");
+    check();
+  }
 }

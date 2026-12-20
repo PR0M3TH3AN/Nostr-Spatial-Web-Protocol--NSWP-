@@ -10,6 +10,11 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
   const style = document.createElement("style");
   style.textContent = `
  :host{position:fixed;top:max(16px,env(safe-area-inset-top));right:max(78px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));z-index:11;display:flex;flex-direction:column;width:min(344px,calc(100vw - 100px));max-height:fit-content;background:#202020fa;border-radius:22px;border:1px solid #494949;box-shadow:0 10px 34px #00000044;color:#f4f4f4;font:500 14px/1.4 system-ui;overflow:hidden}
+ :host([data-door]){width:min(408px,calc(100vw - 100px))}
+ :host([data-door]) main{padding:12px 16px 16px}
+ :host([data-door]) [data-id=fg-door-capture]{background:#142c2b;color:#c4f6e1;border:1px solid #39605b;text-align:center}
+ :host([data-door]) [data-id=fg-door-capture]:hover{background:#21423f}
+ :host([data-door]) input[type=file]{width:100%;padding:9px;margin-top:6px}
  :host([hidden]){display:none}
  header{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid #444444}
  b{color:#dddddd;font:700 12px ui-monospace,monospace;letter-spacing:.18em}
@@ -68,8 +73,10 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
     const samePanel = previous === panel;
     previous = panel;
     const key = (root.activeElement as HTMLElement | null)?.dataset.id;
-    const old = new Map([...main.querySelectorAll("input")].map((i) => [i.dataset.id!, i.value]));
-    heading.textContent = "My Worlds";
+    const old = new Map([...main.querySelectorAll("input")].filter(i=>i.value!==i.defaultValue).map((i) => [i.dataset.id!, i.value]));
+    const doorPanel=panel.includes("fg-door-title");
+    host.toggleAttribute("data-door",doorPanel);
+    heading.textContent = doorPanel?"Publish a door":"My Worlds";
     main.replaceChildren();
     text(section.note);
     for (const row of section.items) {
@@ -81,7 +88,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
         const label = document.createElement("label"), input = document.createElement("input");
         label.textContent = row.label;
         input.type = "file";
-        input.accept = ".json,application/json";
+        input.accept = row.id==="fg-door-file"?"image/png,image/jpeg,image/webp,video/mp4,video/webm":".json,application/json";
         input.onchange = () => {
           const file=input.files?.[0];
           if(file)c.run(row.id, undefined, file);
@@ -99,15 +106,31 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
         input.id = label.htmlFor = row.id;
         label.textContent = row.label;
         input.dataset.id = row.id;
-        input.value = (samePanel ? old.get(row.id) : "") ?? "";
+        if(row.id==="fg-door-title")input.maxLength=36;
+        if(row.id==="fg-door-summary")input.maxLength=150;
+        if(row.id==="fg-door-description")input.maxLength=400;
+        if(row.id==="fg-door-alt")input.maxLength=300;
+        const doorField=doorPanel && row.id.startsWith("fg-door-");
+        if(doorField){
+          const [name,...parts]=row.label.split(" · ");
+          label.textContent=name;
+          const value=parts.join(" · ");
+          if(value===input.maxLength+" characters")input.placeholder=value;
+          else input.defaultValue=value;
+        }
+        input.value = (samePanel ? old.get(row.id) : undefined) ?? input.defaultValue;
         input.autocomplete = "off";
         apply.textContent = "↵";
         apply.setAttribute("aria-label", "Apply " + row.label);
         apply.type = "submit";
         form.onsubmit = (e) => {
           e.preventDefault();
-          if (c.run(row.id, input.value)) input.value = "";
+          if (c.run(row.id, input.value)) {
+            if(doorField)input.defaultValue=input.value;
+            else input.value="";
+          }
         };
+        if(doorField)input.onchange=()=>{if(input.value!==input.defaultValue)form.requestSubmit();};
         form.append(label, input, apply);
         main.append(form);
         continue;
@@ -122,7 +145,15 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
           const thumb = document.createElement("canvas");
           b.className = "world";
           thumb.width = thumb.height = 192;
-          thumb.getContext("2d")?.drawImage(pic, 0, 0, 192, 192);
+          if(row.id.startsWith("fg-door-") && pic instanceof HTMLCanvasElement){
+            thumb.width=pic.width;
+            thumb.height=pic.height;
+            b.style.flexDirection="column";
+            thumb.style.width="100%";
+            thumb.style.maxHeight="220px";
+            thumb.style.objectFit="contain";
+          }
+          thumb.getContext("2d")?.drawImage(pic, 0, 0, thumb.width, thumb.height);
           b.append(thumb);
         }
       }
@@ -161,7 +192,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
       dirty &&
       !(
         root.activeElement instanceof HTMLInputElement &&
-        root.activeElement.value
+        root.activeElement.value!==root.activeElement.defaultValue
       )
     )
       render();

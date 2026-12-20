@@ -1,3 +1,5 @@
+import {DoorDraft,doorRows} from "./door-draft.js";
+import type {DoorDetails} from "./door-details.js";
 import { mapSides } from "./map-size.js";
 import { signedAtlas, remoteAtlas, stageAtlas } from "./atlas-network.js";
 import type { PublicDistrict } from "./atlas-publish.js";
@@ -76,6 +78,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // fresh press after sign-in, with the current account and exact revision.
   let reviewAfterLogin: string | undefined;
   let listing: Policy | undefined;
+  let door: DoorDraft | undefined;
+  let priorDoor: {author:string;world:string;root:string;details:DoorDetails}|undefined;
   let confirm: Document | undefined,
     shared = "";
   if (who) f.prefix = localPrefix(who);
@@ -103,6 +107,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     history = "";
     page = 0;
     clearParts();
+    door = undefined;
     confirm = undefined;
   };
   const images = worldPictures(root=>device.body(localPrefix(who)+root),()=>c.add());
@@ -463,6 +468,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         async () => {
           if(play && row.tiles)return BlossomTiles.start(row.tiles);
           const doc = await row.read();
+          const details=row.details??doc.details;
+          if(mine && details)priorDoor={author:row.author,world:row.world,root:row.root,details};
           return mine && latest ? { recipe: doc.recipe, info: latest } : doc;
         },
         play || !mine,
@@ -662,6 +669,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     tone: "primary",
     hidden: () => !link || main(),
     act: () => fromRef(link!, params.get("latest") === "1"),
+  });
+  add({
+    id:"fg-door", icon:"link", label:"Publish or update a door…", hidden:()=>main()||f.playing,
+    act:()=>run("Preparing door…",async()=>{
+      const doc=snapshot();
+      await review(doc,policy(),false,true);
+      const prior=priorDoor?.author===who && priorDoor.world===doc.info.world ? priorDoor : undefined;
+      door=new DoorDraft(prior?.details,prior?.root===doc.info.root);
+      status="Review your entrance and public listing. The host approves each door.";
+    }),
   });
   add({
     id: "fg-save",
@@ -1137,7 +1154,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
     return {files,locations};
   }
-  async function review(doc: Document, policy?: Policy, forceFiles = false) {
+  async function review(doc: Document, policy?: Policy, forceFiles = false, localPreview=false) {
     const owner = who, session = accountSession;
     const size = await storageSize(doc, policy);
     check(owner,session);
@@ -1145,7 +1162,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     check(owner,session);
     const next=await approvals(prepared,[]);
     check(owner,session);
-    if (!signed() || !f.ready || doc.info.root !== f.root) throw Error("Landscape or account changed.");
+    if ((!signed() && !localPreview) || !f.ready || doc.info.root !== f.root) throw Error("Landscape or account changed.");
     parts=next.files;
     pins=next.locations;
     publishSize = parts[0]?.slot==="scene" ? "Public Blossom · Scene + "+(prepared.length-1)+" files, then indexes. "+prepared.filter(p=>verified.has(p.hash)).length+" already verified. Uploads stay public if cancelled." : parts[0]?.slot==="base"
@@ -1177,7 +1194,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     id: "fg-use-files",
     icon: "bag",
     label: () => confirm && confirm.recipe.boundsMm[3]>=160000 ? "Use streaming Blossom tiles…" : "Use public Blossom files…",
-    hidden: () => !confirm || !!parts.length,
+    hidden: () => !confirm || !signed() || !!parts.length,
     act: () => run("Packaging game…", () => review(confirm!, listing, true)),
   });
   add({
@@ -1195,10 +1212,33 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     hidden: () => !confirm,
     act() {},
   });
+  const editingDoor=()=>confirm&&listing?door:undefined;
+  const doorAction=(statusText:string,task:(draft:DoorDraft,valid:()=>void)=>Promise<void>)=>run(statusText,async()=>{
+    const draft=editingDoor(),doc=confirm,owner=who,session=accountSession;
+    if(!draft||!doc)throw Error("Open the door panel again.");
+    const valid=()=>{
+      check(owner,session);
+      if(draft!==editingDoor()||doc!==confirm||!f.ready||doc.info.root!==f.root||f.playing)
+        throw Error("World changed. Review the entrance again.");
+    };
+    valid();
+    await task(draft,valid);
+    valid();
+    status="Review your public door details.";
+  });
+  add({id:"fg-door-title",kind:"field",hidden:()=>!editingDoor(),label:()=>"Door name · "+confirm?.info.name,
+    act(v){if(confirm&&v?.trim()&&title(v)){confirm.info.name=title(v);c.add();}}});
+  doorRows(add,editingDoor,()=>c.add(),
+    ()=>doorAction("Capturing the entrance…",async(draft,valid)=>draft.capture(await f.captureEntrance(valid))),
+    file=>doorAction("Preparing gallery…",async draft=>{if(file)await draft.append(file);}),
+    ()=>doorAction("Checking public file…",async(draft,valid)=>{
+      if(!signed())throw Error("Sign in before uploading.");
+      await draft.upload(signer,valid);
+    }),()=>f.inXR,signed);
   add({
     id: "fg-listing",
     icon: "link",
-    hidden: () => !confirm,
+    hidden: () => !confirm || !!door,
     label: () => (listing ? "Door candidate · Switch to post only" : "Post only · Configure a door"),
     act() {
       listing = listing ? undefined : policy();
@@ -1223,7 +1263,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         const next = policy();
         if (key === "items") next.items = next.items === "none" ? "allowed" : "none";
         else next[key] = !next[key];
-        const reviewing = !!confirm, external = !!parts.length;
+        const reviewing = confirm, external = !!parts.length;
         confirm = undefined;
         clearParts();
         listing = undefined;
@@ -1233,7 +1273,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
           status = "Visitor settings updated. Save to keep this revision.";
           return;
         }
-        await review(snapshot(), next, external);
+        const updated=snapshot();
+        if(door){
+          updated.info.name=reviewing.info.name;
+          updated.info.world=reviewing.info.world;
+        }
+        await review(updated, next, external, !!door);
       }),
     };
     add(toggle);
@@ -1256,7 +1301,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       return part ? (verified.has(part.hash) ? "Check public " : "Save public ") + (part.slot==="branch"?"region index":part.system??part.region?.layer??part.slot) + (part.region?" "+part.region.cell:"") +
         " · " + part.bytes + " bytes · " + (pins.length + 1) + "/" + parts.length : "Files verified";
     },
-    hidden: () => !confirm || pins.length >= parts.length,
+    hidden: () => !confirm || !signed() || pins.length >= parts.length,
     act: () => run("Checking public file…", async () => {
       const doc = confirm, owner = who, part = parts[pins.length];
       if (!doc || !part) throw Error("Review files first.");
@@ -1275,8 +1320,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     id: "fg-publish",
     icon: "note",
     tone: "warn",
-    label: "Publish public Nostr post",
-    hidden: () => !confirm || pins.length !== parts.length,
+    label: () => door ? "Publish public post for door review" : "Publish public Nostr post",
+    hidden: () => !confirm || !signed() || !!door && !door.ready || pins.length !== parts.length,
     act: () =>
       run("Publishing…", async () => {
         const doc = confirm!;
@@ -1288,13 +1333,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
           if (!check.ok) throw Error("Check the entrance. " + check.message);
         }
         const owner = who, session = accountSession;
+        const details=door?.details();
         const ref = await share(doc, signer, options, pins.length ? pins : undefined,
           () => session === accountSession && confirm === doc && owner === who && f.ready && doc.info.root === f.root,
           event=>{lastPost=doc.recipe.district && pins.length ?
-            {event,ref:eventRef(event.id,event.pubkey,1),at:[...doc.recipe.district]}:undefined;});
+            {event,ref:eventRef(event.id,event.pubkey,1),at:[...doc.recipe.district]}:undefined;},details);
         check(owner,session);
         confirm = undefined;
         clearParts();
+        if(owner&&details)priorDoor={author:owner,world:doc.info.world,root:doc.info.root,details};
+        door=undefined;
         shared = ref;
         if (doc.info.root === f.root) {
           try{await keep(doc)}catch{check(owner);return say("Post verified. Copy your link below. Device save unavailable.")}
@@ -1349,6 +1397,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     f.pen.reviews.restore(signer);
     suggested = null;
     active = undefined;
+    priorDoor=undefined;
     shared = "";
     staging=lastPost=visit=undefined;
     chosen.clear();selectionPage=0;atlasRef="";

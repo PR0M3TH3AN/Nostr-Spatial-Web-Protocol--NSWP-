@@ -3,7 +3,7 @@ import { decodeNaddr, encodeNaddr } from "@nswp/core";
 import { createPortalWindow, type DoorSurface } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import { catalog, visit } from "./doors.js";
-import { bounds, type Zone } from "./zones.js";
+import { bounds, isPanel, isExit, type Zone } from "./zones.js";
 import type { Circuits } from "./circuits.js";
 import { Score } from "./score.js";
 
@@ -13,6 +13,7 @@ const colors = {
   travel: 0x4ee9ec,
   sound: 0xd99fff,
   door: 0xcd9263,
+  bitportal: 0x5be8b9,
   portal: 0x74faff,
 };
 const rad = Math.PI / 180;
@@ -62,7 +63,7 @@ export class Volumes {
       // An addressed door wins over other destinations sharing its signal.
       const direct = this.regions.find((r) => r.p.id === s.source)?.p;
       let exit =
-        s.on && direct && (direct.kind === "travel" || direct.kind === "door" || direct.kind === "portal")
+        s.on && direct && isExit(direct.kind)
           ? direct
           : undefined;
       for (const { p } of this.regions) {
@@ -128,13 +129,13 @@ export class Volumes {
     }
     const temp = new T.Object3D();
     list.forEach((p, i) => {
-      if (p.kind === "door" || p.kind === "portal") {
+      if (isPanel(p.kind)) {
         const m =
-          p.kind === "portal"
-            ? createPortalWindow(new T.PlaneGeometry(1, 1), null, { field: 0x155b7c })
+          p.kind !== "door"
+            ? createPortalWindow(new T.PlaneGeometry(1, 1), null, p.kind==="bitportal" ? { field: 0x0b5247 } : { field: 0x155b7c })
             : new T.Mesh(this.box, new T.MeshStandardMaterial({ color: 0x97623c, roughness: 0.78 }));
         position(m, p);
-        m.name = p.kind === "door" ? "Level door" : "BitPortal water door";
+        m.name = p.kind === "door" ? "Level door" : p.kind==="bitportal" ? "BitPortal door" : "BitPortal water door";
         this.group.add(m);
         this.doors.set(m, p);
         // Cancel the box scale so the shared probe and shader work in metres.
@@ -177,7 +178,7 @@ export class Volumes {
     for (const [m, p] of this.doors) {
       m.updateMatrix();
       const water = p.kind === "portal",
-        frame = water ? 0x204255 : 0x523629;
+        frame = p.kind==="bitportal" ? 0x12272e : water ? 0x204255 : 0x523629;
       function bar(x: number, y: number, z: number, w: number, h: number, d: number, tint: number) {
         piece.position.set(x, y, z);
         piece.scale.set(w, h, d);
@@ -189,6 +190,12 @@ export class Volumes {
       for (const sign of [-1, 1]) {
         bar(0.49 * sign, 0, 0, 0.09, 1, 1.5, frame);
         if (water) continue;
+        if (p.kind==="bitportal") {
+          bar(0.46*sign, 0, 0, 0.018, 0.9, 1.55, 0x58eac4);
+          bar(0, sign*0.455, 0, 0.94, 0.018, 1.55, 0x58eac4);
+          bar(0, -0.48, sign*0.5, 1.08, 0.04, 0.72, frame);
+          continue;
+        }
         bar(0, 0.215, sign * 0.54, 0.7, 0.34, 0.1, 0x70402b);
         bar(0, -0.255, sign * 0.54, 0.7, 0.32, 0.1, 0x70402b);
         bar(0.36, -0.035, sign * 0.57, 0.065, 0.12, 0.16, frame);
@@ -225,7 +232,7 @@ export class Volumes {
   }
   clear(x: number, y: number, z: number, h: number) {
     for (const r of this.regions) {
-      if ((r.p.kind === "boundary" || r.p.kind === "door" || r.p.kind === "portal") && r.inside(x, y, z, h, 0.25))
+      if ((r.p.kind === "boundary" || isPanel(r.p.kind)) && r.inside(x, y, z, h, 0.25))
         return false;
     }
     return true;
