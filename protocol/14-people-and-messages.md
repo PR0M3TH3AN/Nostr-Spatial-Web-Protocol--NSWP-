@@ -209,6 +209,32 @@ A world never has one written or read for it. A host takes only what is
 inside a seal, and 13 and 1059 stay among the kinds a world may never have
 signed.
 
+### Answering a live request
+
+A host may add one `interaction` to the newest sealed `messages` snapshot
+for the owner who started that turn. An older page, transcript text, tool
+output or a link never asks for permission. Omission from the next current
+snapshot withdraws the request. See `schemas/agents-interaction.schema.json`.
+
+The host generates a fresh random 16-byte lowercase hex id for each live
+request and binds it to the owner, host, session, provider connection, turn
+and provider request id. `expires` is UTC in whole Unix seconds. The panel
+shows the whole title, questions and choices as plain text with no default
+selection. Secret inputs, incomplete scopes and durable grants are excluded.
+A permission has one question with exactly “Allow once” and “Deny”.
+
+Only the person's explicit press sends a sealed `answer` command. It has
+`session`, `id` and an `answers` array in question order. Each answer is a
+zero-based option number or, where `free` is true, nonblank text up to 1,000
+characters. A question can instead use `skip:true` without `answers`.
+See `schemas/agents-answer.schema.json` and the answer in `vectors/agents.json`.
+
+The host checks the exact binding, current pairing, deadline and every
+choice before consuming that request once. Resolution, disconnect, ending
+the turn or losing the pairing invalidates it. Timeout never grants access.
+A sealed `result` acknowledges the answer or explains a refusal. Do not
+replay on timeout or queue the answer as chat.
+
 ### Optional private downloads
 
 A host advertising `downloads: 1` can replace a link to an exported file in an
