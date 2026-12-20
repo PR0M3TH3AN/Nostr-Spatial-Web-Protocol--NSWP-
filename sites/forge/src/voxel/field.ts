@@ -836,21 +836,6 @@ export function profileSegments(s: Stroke, x:number, z:number, span:number) {
 
 // Only the worker uses the acceleration path. chunkField with no options
 // remains an independent, complete replay for comparisons and recovery.
-function strokeIndex(r: Recipe) {
-  const buckets = new Map<string, Stroke[]>();
-  let remaining = 65536;
-  for (const s of r.edits) {
-    const keys = chunksTouched(r, s);
-    if ((remaining -= keys.length) < 0) return undefined;
-    for (const c of keys) {
-      const k = keyOf(c);
-      const list = buckets.get(k);
-      if (list) list.push(s);
-      else buckets.set(k, [s]);
-    }
-  }
-  return buckets;
-}
 
 /** Retain only pre-water, pre-gesture fields. Undo and remote branches can
  * reuse stroke IDs, so compare actual serialized content, never IDs. */
@@ -862,6 +847,37 @@ export class BrushCache {
   private readonly hills = new HillCache();
   get hits() { return this.hills.hits; }
   checkpointHits = 0;
+  // The chunk index of the strokes before the current gesture. A drag
+  // previews the same history many times and a commit adds one stroke to it,
+  // so keep it and extend it rather than rebuilding it for every job.
+  private index?: Map<string, Stroke[]>;
+  private indexed = "";
+  private indexCount = 0;
+  private indexRoom = 0;
+  private strokeIndex(base: Recipe, signature: string) {
+    if (signature === this.indexed) return this.index;
+    const extend = !!this.index && signature.startsWith(this.indexed) && base.edits.length >= this.indexCount;
+    if (!extend) {
+      this.index = new Map();
+      this.indexCount = 0;
+      this.indexRoom = 65536;
+    }
+    const buckets = this.index;
+    for (let i = this.indexCount; buckets && i < base.edits.length; i++) {
+      const s = base.edits[i]!;
+      const keys = chunksTouched(base, s);
+      if ((this.indexRoom -= keys.length) < 0) { this.index = undefined; break; }
+      for (const c of keys) {
+        const k = keyOf(c);
+        const list = buckets.get(k);
+        if (list) list.push(s);
+        else buckets.set(k, [s]);
+      }
+    }
+    this.indexed = signature;
+    this.indexCount = base.edits.length;
+    return this.index;
+  }
   prepare(r: Recipe) {
     const last = r.edits.at(-1);
     if (!last) return (c: ChunkKey) => chunkField(r, c, this.hills);
@@ -876,7 +892,7 @@ export class BrushCache {
     }
     this.signature = signature;
     const epoch = ++this.epoch;
-    const index = strokeIndex(base);
+    const index = this.strokeIndex(base, signature);
     // Share the basin WeakMap across chunks. Never recut an already cut bed.
     const start = r.edits.length - 1;
     return (c: ChunkKey) => {

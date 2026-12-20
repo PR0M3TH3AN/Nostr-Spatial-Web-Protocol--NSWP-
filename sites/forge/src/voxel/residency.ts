@@ -60,7 +60,17 @@ function dependencies(r:Recipe) {
   // or town use at most 1 m spacing over distant contacts. Otherwise a
   // single wide stroke could force all 25,600 voxel cubes into the worker.
   if(contacts.size<=24) pinned.push(...contactBoxes);
-  return {boxes,pinned,contacts,volumes,limits,west,north};
+  // Which stroke boxes reach each 32 m cell (with a 4 m margin), so a patch
+  // tests the strokes near it and not the whole history.
+  const cells=new Map<number,number[]>();
+  const cell=(v:number)=>Math.floor(v/32000);
+  boxes.forEach((b,i)=>{
+    for(let x=cell(b[0]-4001);x<=cell(b[3]+4001);x++)for(let z=cell(b[2]-4001);z<=cell(b[5]+4001);z++){
+      const key=x*4096+z, list=cells.get(key);
+      if(list)list.push(i); else cells.set(key,[i]);
+    }
+  });
+  return {boxes,pinned,contacts,volumes,limits,west,north,cells};
 }
 const revisions=new WeakMap<Recipe,ReturnType<typeof dependencies>>();
 function index(r:Recipe) {
@@ -235,9 +245,11 @@ function tileKey(p:Patch,cy:number) {
 
 export function tilePlan(r:Recipe, focus:Focus[]) {
   const tiles=new Map<string,Tile>();
-  const {boxes,contacts}=index(r);
+  const {boxes,contacts,cells}=index(r);
   // A flat base exactly at a chunk edge is emitted by the lower layer.
   const reach=Math.ceil(r.terrain.heightMm*5/8);
+  const seen=new Uint32Array(boxes.length);
+  let stamp=0;
   for (const p of terrainPlan(r,focus)) {
     let min=0,max=0;
     if(p.span===base || p.volume) {
@@ -249,12 +261,18 @@ export function tilePlan(r:Recipe, focus:Focus[]) {
       for(let x=p.x/8;x<(p.x+p.span)/8;x++)for(let z=p.z/8;z<(p.z+p.span)/8;z++){
         if (contacts.has(x*128+z)) { min=-1; max=top; }
       }
-      for (const b of boxes) {
-        if (b[0]>(p.x+p.span)*1000+halo || b[3]<p.x*1000-halo ||
-            b[2]>(p.z+p.span)*1000+halo || b[5]<p.z*1000-halo) continue;
-        min=Math.min(min,layer(b[1]-halo));
-        max=Math.max(max,layer(b[4]+halo+1));
-      }
+      // Halos are at most 4 m (a 128 m patch), inside each cell list's margin.
+      stamp++;
+      for(let x=Math.floor(p.x/32);x<=Math.floor((p.x+p.span)/32);x++)for(let z=Math.floor(p.z/32);z<=Math.floor((p.z+p.span)/32);z++)
+        for (const i of cells.get(x*4096+z)??[]) {
+          if (seen[i]===stamp) continue;
+          seen[i]=stamp;
+          const b=boxes[i]!;
+          if (b[0]>(p.x+p.span)*1000+halo || b[3]<p.x*1000-halo ||
+              b[2]>(p.z+p.span)*1000+halo || b[5]<p.z*1000-halo) continue;
+          min=Math.min(min,layer(b[1]-halo));
+          max=Math.max(max,layer(b[4]+halo+1));
+        }
     }
     for(let cy=min;cy<=max;cy++){
       tiles.set(tileKey(p,cy),{...p,cy});

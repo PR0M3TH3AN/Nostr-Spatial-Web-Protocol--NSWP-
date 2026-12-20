@@ -11,8 +11,51 @@
 
 export type Canon = null | boolean | number | string | Canon[] | { [key: string]: Canon };
 
+const refused = Symbol("refused");
+const surrogate = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+// The same text as `named`, without building a path for every value. A
+// whole recipe is hashed on each edit, so this runs on every stroke.
+function quick(value: unknown): string {
+  if (value === null) return "null";
+  switch (typeof value) {
+    case "boolean": return value ? "true" : "false";
+    case "number":
+      if (!Number.isSafeInteger(value) || Object.is(value, -0)) throw refused;
+      return String(value);
+    case "string":
+      if (surrogate.test(value)) throw refused;
+      return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    let out = "[";
+    for (let i = 0; i < value.length; i++) out += (i ? "," : "") + quick(value[i]);
+    return out + "]";
+  }
+  if (typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
+    const o = value as Record<string, unknown>;
+    const keys = Object.keys(o).sort();
+    let out = "{";
+    for (let i = 0; i < keys.length; i++) {
+      const v = o[keys[i]!];
+      if (v === undefined) throw refused;
+      out += (i ? "," : "") + JSON.stringify(keys[i]) + ":" + quick(v);
+    }
+    return out + "}";
+  }
+  throw refused;
+}
+
 /** The canonical text of `value`; throws on anything a recipe may not hold. */
 export function canonical(value: unknown, path = "$"): string {
+  try {
+    return quick(value);
+  } catch (e) {
+    if (e !== refused) throw e;
+    // Walk again, naming the first value that can't be in a recipe.
+    return named(value, path);
+  }
+}
+function named(value: unknown, path: string): string {
   if (value === null) return "null";
   if (typeof value === "boolean") return value ? "true" : "false";
   if (typeof value === "number") {
@@ -24,12 +67,12 @@ export function canonical(value: unknown, path = "$"): string {
     if (/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(value)) throw new Error(`${path}: a string with a lone surrogate`);
     return JSON.stringify(value);
   }
-  if (Array.isArray(value)) return `[${value.map((v, i) => canonical(v, `${path}[${i}]`)).join(",")}]`;
+  if (Array.isArray(value)) return `[${value.map((v, i) => named(v, `${path}[${i}]`)).join(",")}]`;
   if (typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
     const o = value as Record<string, unknown>;
     const keys = Object.keys(o).sort();
     for (const k of keys) if (o[k] === undefined) throw new Error(`${path}.${k}: undefined (write the default instead)`);
-    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonical(o[k], `${path}.${k}`)}`).join(",")}}`;
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${named(o[k], `${path}.${k}`)}`).join(",")}}`;
   }
   throw new Error(`${path}: a ${typeof value} cannot be in a recipe`);
 }
