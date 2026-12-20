@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- Add optional, owner-requested downloads of session exports to NSWP-14. Hosts return one encrypted temporary part at a time.
+
 ## 0.170.1
 
 - **The kit's plugin, cut for kit 0.170.1** (`plugins/bitportal-kit/`, version 0.170.1): nothing in it changed since kit 0.170.0, so there is nothing new to publish.
