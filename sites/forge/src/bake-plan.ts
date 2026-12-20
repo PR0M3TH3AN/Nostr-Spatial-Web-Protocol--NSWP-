@@ -182,6 +182,10 @@ export class BakeQueue {
     if (have === undefined || level < have) this.baked.set(key, level);
     return true;
   }
+  /** Only the fine slot was recycled. The coarser page still holds the current version. */
+  evictFine(key: string, remaining: BakeLevel) {
+    if (this.baked.get(key) === 1) this.baked.set(key, remaining);
+  }
   level(key: string) {
     return this.baked.get(key);
   }

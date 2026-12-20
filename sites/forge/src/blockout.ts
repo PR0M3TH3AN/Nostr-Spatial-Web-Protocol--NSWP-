@@ -1,5 +1,7 @@
+import {padsFor,padWeight} from "./voxel/foundations.js";
+import {parseKey} from "./voxel/field.js";
 import type { RegionMaps } from "./region-stage.js";
-import {plantFilter,type RegionCover} from "./region-cover.js";
+import {plantFilter,rootReach,type RegionCover} from "./region-cover.js";
 import { registerWireTiers } from "./editor-preview.js";
 import {largeLimits,regionIndex} from "./regional-budget.js";
 import { LightGuides } from "./light-guides.js";
@@ -428,6 +430,55 @@ export class Blockout {
   private visiblePlants:Plant[]=[];
   private roadVersion=-1;
   private plantHeights=new Map<number,number>();
+  private completeProbes=false;
+  private supportsAllRoots=false;
+  private decisions:{p:Plant;accepted:boolean}[]=[];
+  private canLift(changed:Map<number,number>){
+    // A foundation can change density before a candidate reaches the
+    // filter. Repeat scatter whenever its altitude gate could have changed.
+    if(!this.plan || !this.supportsAllRoots)return false;
+    for(const pad of padsFor(this.state.blocks))for(const key of changed.keys()){
+      const x=Math.round(key/1048576);
+      if(padWeight(pad,x,key-x*1048576))return false;
+    }
+    const allow=plantFilter(this.plan,this.state,(x,z)=>{
+      const key=x*1048576+z;
+      const y=this.plantHeights.get(key);
+      if(y!==undefined)return y;
+      const value=this.terrain!(x,z);
+      if(this.plantHeights.size<probeLimit)this.plantHeights.set(key,value);
+      else this.completeProbes=false;
+      return value;
+    },(x,y,z,h)=>this.clear(x,y,z,h));
+    for(const {p,accepted} of this.decisions){
+      const key=p.x*1048576+p.z;
+      if(!this.waterDirty && !changed.has(key)){
+        if(small(p))continue;
+        const reach=rootReach(p);
+        if(!changed.has(key+reach)&&!changed.has(key-reach)&&
+           !changed.has(key+reach*1048576)&&!changed.has(key-reach*1048576))continue;
+      }
+      // Re-evaluating a previously rejected root may read new probes.
+      // The filter caches those too before the next edit.
+      if(accepted!==allow(p))return false;
+      if(!accepted)continue;
+      if(changed.has(key)&&!this.clear(p.x/1000,changed.get(key)!/1000,p.z/1000,small(p)?.25:2))return false;
+    }
+    return true;
+  }
+  refreshStroke(keys:string[],span:number){
+    if(!this.completeProbes || !this.terrain || this.plantingDirty || this.detailsDirty ||
+       this.halfExtent<=32000)return this.refreshPlants(true,false,keys);
+    const pack=this.waterDirty?this.plan?.refreshChannels(this.land??this.state):undefined;
+    if(this.waterDirty && !pack)return this.refreshPlants(true,false,keys);
+    // A surface edit cannot change a placement decision unless one of
+    // its inputs changed. Include rejected candidates, pad and root probes.
+    const changed=refreshGroundProbes(this.plantHeights,keys,span,this.terrain);
+    const keep=(!this.waterDirty && !changed.size) || this.canLift(changed);
+    if(keep)pack?.();
+    if(keep && changed.size)this.planting.lift(changed);
+    this.refreshPlants(true,false,keys,false,undefined,undefined,keep?"retain":"resettle");
+  }
   resettlePlants(bounds: readonly number[][]) {
     const touches=(x:number,z:number,r=2000)=>bounds.some(([a,b,c,d])=>x>=a-r&&x<=c+r&&z>=b-r&&z<=d+r);
     if(!this.state.plants?.some(p=>touches(p.x,p.z)) &&
@@ -437,6 +488,7 @@ export class Blockout {
   }
   invalidateGround(bounds: readonly number[][]) {
     if(!bounds.length)return;
+    this.completeProbes=false;
     // Exact terrain probes are cached by position. Keep probes in unaffected
     // cells, including the roots of trees just outside the changed footprint.
     for(const key of this.plantHeights.keys()){
@@ -454,13 +506,14 @@ export class Blockout {
       heights.set(p.x*1048576+p.z,prepared.heights[i]);
     }
     const install=yield* this.planting.stagePlants(prepared.roots,s.paint??original);
-    return ()=>{this.plantHeights=heights;install();};
+    return ()=>{this.completeProbes=false;this.plantHeights=heights;install();};
   }
-  refreshPlants(terrainChanged=false,layoutOnly=false,keys?:string[],resettle=false,prepared?:RegionCover,maps?:RegionMaps){
+  refreshPlants(terrainChanged=false,layoutOnly=false,keys?:string[],resettle=false,prepared?:RegionCover,maps?:RegionMaps,stroke?:"resettle"|"retain"){
     const detailsOnly=layoutOnly && !this.plantingDirty && !terrainChanged && !this.waterDirty;
     if(detailsOnly && !this.detailsDirty)return;
     this.plantingDirty=false;
-    if(terrainChanged)this.plantHeights.clear();
+    if(terrainChanged&&!stroke)this.plantHeights.clear();
+    if(!detailsOnly && stroke!=="retain")this.completeProbes=!prepared && this.halfExtent>32000 && !!this.terrain;
     const sample:Ground=(x,z)=>{
       const key=x*1048576+z;
       let value=this.plantHeights.get(key);
@@ -469,18 +522,33 @@ export class Blockout {
         value=(this.halfExtent>32000 ? this.terrain ?? this.soil : this.soil ?? this.terrain)?.(x,z)??0;
         // A tree checks its centre and four roots. Keep two passes of
         // probes so a large brush can move without evicting the entire map.
-        if(this.plantHeights.size>=2*(5*MAX_TREES+MAX_GRASS))this.plantHeights.clear();
+        if(this.plantHeights.size>=probeLimit){this.completeProbes=false;this.plantHeights.clear();}
         this.plantHeights.set(key,value);
       }
       return value;
     };
     const refreshDetails=()=>{
-      this.water.crags.rebuild(this.waterMarks,this.plan,this.bed??((x,z)=>sample(x,z)),maps?.crags);
+      const bed=this.bed??((x:number,z:number)=>sample(x,z));
+      if(this.waterDirty || !stroke || !this.water.crags.unchanged(bed))
+        this.water.crags.rebuild(this.waterMarks,this.plan,bed,maps?.crags);
       this.water.ribbons.rebuild(this.waterMarks,this.plan,this.bed,this.water.crags);
       this.outlineRock();
       this.detailsDirty=false;
     };
     if(detailsOnly)return refreshDetails();
+    const finishLandscape=()=>{
+      if(stroke!=="retain" || this.waterDirty)this.bindLandscape(maps);
+      if(this.waterDirty){
+        this.water.rebuild(this.plan,this.state.paint?.water??"Lagoon",maps?.water);
+        if(maps)maps.water=undefined;
+      }
+      const open=this.state.motion?.ground!==false&&this.state.ocean?this.state.sea:undefined;
+      this.water.setOcean(open,this.halfExtent);
+      if(this.waterDirty || terrainChanged || this.detailsDirty)refreshDetails();
+      if(!resettle && this.bed)this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,this.waterDirty?undefined:terrainChanged?keys:[]);
+      this.waterDirty=false;
+    };
+    if(stroke==="retain")return finishLandscape();
     const manual=this.state.motion?.ground===false?[]:this.draftPlants??this.state.plants??[];
     if(prepared){
       this.plan=prepared.plan;
@@ -491,11 +559,20 @@ export class Blockout {
         prepared.plants.forEach((p,i)=>this.plantHeights.set(p.x*1048576+p.z,prepared.heights[i]));
       }
     }
-    const allow=plantFilter(this.plan!,this.state,sample,(x,y,z,h)=>this.clear(x,y,z,h));
+    this.decisions=[];
+    this.supportsAllRoots=false;
+    const filter=plantFilter(this.plan!,this.state,sample,(x,y,z,h)=>this.clear(x,y,z,h));
+    const allow=(p:Plant)=>{
+      const accepted=filter(p);
+      if(this.decisions.length>=probeLimit)this.completeProbes=false;
+      if(this.completeProbes)this.decisions.push({p,accepted});
+      return accepted;
+    };
     const land=this.land??this.state;
-    const plants=prepared ? prepared.plants : !this.plan ? manual : resettle
+    const plants=prepared ? prepared.plants : !this.plan ? manual : resettle || stroke==="resettle"
       ? this.plan.resettle(land,manual,this.visiblePlants,allow,sample)
       : this.plan.compile(land,manual,allow,sample);
+    if(!this.completeProbes)this.decisions=[];
     this.visiblePlants=plants;
     const shade=this.cladding.shade;
     shade.clear(this.halfExtent/500,prepared?.canopy);
@@ -509,18 +586,9 @@ export class Blockout {
       this.roadVersion=this.plan.roads.version;
       this.setRoads(this.plan.roads.data,maps);
     }
-    this.bindLandscape(maps);
-    if(this.waterDirty){
-      this.water.rebuild(this.plan,this.state.paint?.water??"Lagoon",maps?.water);
-      if(maps)maps.water=undefined;
-    }
-    const open=this.state.motion?.ground!==false&&this.state.ocean?this.state.sea:undefined;
-    this.water.setOcean(open,this.halfExtent);
-    if(this.waterDirty || terrainChanged || this.detailsDirty)refreshDetails();
-    if(!resettle && this.bed)this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,this.waterDirty?undefined:terrainChanged?keys:[]);
-    this.waterDirty=false;
+    finishLandscape();
     if(maps?.vegetation)maps.vegetation();
-    else this.planting.apply(plants,sample,this.state.paint??original,(x,y,z,h)=>this.clear(x,y,z,h),prepared?.clear,prepared?.roots);
+    else this.supportsAllRoots=this.planting.apply(plants,sample,this.state.paint??original,(x,y,z,h)=>this.clear(x,y,z,h),prepared?.clear,prepared?.roots);
   }
   private plant(at:THREE.Vector3){
     const list=this.draftPlants!, kind=this.seed;
@@ -607,6 +675,25 @@ export class Blockout {
   }
   profile?: Profile;
   readonly roofs = new Roofs();
+  // Many thousands of root clearance queries share the same static
+  // architecture. Large buildings fall back to the exact linear scan.
+  private nearbyBlocks?:Map<number,typeof this.ranges>;
+  private indexBlocks(){
+    if(this.ranges.length<12)return;
+    const cells=new Map<number,typeof this.ranges>();
+    let remaining=8192;
+    for(const group of this.ranges){
+      const {min,max}=group.bounds;
+      for(let x=Math.floor((min.x-FOOT)/16);x<=Math.floor((max.x+FOOT)/16);x++)
+        for(let z=Math.floor((min.z-FOOT)/16);z<=Math.floor((max.z+FOOT)/16);z++){
+          if(--remaining<0)return;
+          const id=x*1024+z,bucket=cells.get(id);
+          if(bucket)bucket.push(group);
+          else cells.set(id,[group]);
+        }
+    }
+    return cells;
+  }
   private ranges: { start: number; end: number; bounds: THREE.Box3; matrix: THREE.Matrix4; inverse: THREE.Matrix4 }[] = [];
   private invalid = "";
   readonly handles = new Handles();
@@ -971,6 +1058,7 @@ export class Blockout {
       this.shells=shells;
       this.colliders=colliders;
       this.ranges=ranges;
+      this.nearbyBlocks=this.indexBlocks();
       if(staged){
         this.sketches.reset();
         this.boxes.instanceMatrix.array.set(boxes.instanceMatrix.array.subarray(0,i*16));
@@ -1174,7 +1262,8 @@ export class Blockout {
     return false;
   }
   clear(x: number, y: number, z: number, head: number) {
-    for (const group of this.ranges) {
+    const groups=this.nearbyBlocks?this.nearbyBlocks.get(Math.floor(x/16)*1024+Math.floor(z/16)):this.ranges;
+    if(groups)for (const group of groups) {
       if (!overlaps(group.bounds,x,z)) continue;
       const local = this.tmp.set(x,0,z).applyMatrix4(group.inverse);
       for (let i=group.start; i<group.end; i++) {
@@ -1792,4 +1881,24 @@ export class Blockout {
     this.pick = { light: !b, index: (b ? next.blocks : next.lights).length - 1 };
     return next;
   }
+}
+
+const probeLimit=2*(5*MAX_TREES+MAX_GRASS);
+
+// Dirty voxel keys use signed chunk coordinates. Check neighbouring
+// columns too for boundary interpolation and probes at the outer edge.
+function refreshGroundProbes(heights:Map<number,number>,keys:string[],span:number,sample:Ground){
+  const columns=new Set<number>();
+  for(const key of keys){
+    const {cx,cz}=parseKey(key);
+    for(let i=cx-1;i<=cx+1;i++)for(let j=cz-1;j<=cz+1;j++)columns.add(i*1048576+j);
+  }
+  const changed=new Map<number,number>();
+  for(const [key,height] of heights){
+    const x=Math.round(key/1048576),z=key-x*1048576;
+    if(!columns.has(Math.floor(x/span)*1048576+Math.floor(z/span)))continue;
+    const next=sample(x,z)??0;
+    if(!Object.is(next,height)){changed.set(key,next);heights.set(key,next);}
+  }
+  return changed;
 }

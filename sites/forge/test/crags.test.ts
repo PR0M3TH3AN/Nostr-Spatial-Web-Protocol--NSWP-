@@ -148,3 +148,15 @@ it("stages dense rock contacts and normals without touching the prior river unti
   }
   expect(mesh.geometry.index!.array).toEqual(direct.index!.array);
 });
+
+it("rechecks rejected rock contacts and keeps the installed probes through cancelled staging",()=>{
+  const crags=new Crags(new T.Group());
+  crags.rebuild([river],undefined,()=>NaN);
+  expect(crags.unchanged(()=>NaN)).toBe(true);
+  expect(crags.unchanged(bed)).toBe(false);
+  crags.rebuild([river],undefined,bed);
+  const pending=crags.stage([river],undefined,()=>NaN);
+  pending.next();
+  expect(crags.unchanged(bed)).toBe(true);
+  expect(crags.unchanged(()=>4000)).toBe(false);
+});

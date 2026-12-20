@@ -1,3 +1,4 @@
+import type { StrokeRequest } from "./voxel/stroke-job.js";
 import type { Tile } from "./voxel/residency.js";
 import { studio as defaults } from "./voxel/studio.js";
 import {channel} from "./voxel/basins.js";
@@ -17,6 +18,30 @@ type Batch = {
   sent: Map<Worker,number>;
   send: (worker: Worker, keys: string[]) => void;
 };
+
+// Keep the layers of a tiled column together. They sample the same hill
+// grid, and sending every third layer to the same worker concentrates
+// empty upper layers on one worker and the surface on another.
+export function meshParts(keys: Set<string>, count: number, tiles?: ReadonlyMap<string, Tile>) {
+  const parts: string[][] = Array.from({ length: count }, () => []);
+  if (!tiles || keys.size < count * 4) {
+    let i = 0;
+    for (const key of keys) parts[i++ % count]!.push(key);
+    return parts;
+  }
+  let next = 0;
+  let previous: Tile | undefined;
+  for (const key of keys) {
+    const tile = tiles.get(key);
+    if (!tile || !previous || tile.x !== previous.x || tile.z !== previous.z || tile.span !== previous.span) {
+      next = 0;
+      for (let i = 1; i < count; i++) if (parts[i]!.length < parts[next]!.length) next = i;
+    }
+    parts[next]!.push(key);
+    previous = tile;
+  }
+  return parts;
+}
 
 // Pool size. A headset keeps one core for the page and one for its compositor,
 // so stay at three workers there until a device run shows a fourth is free.
@@ -93,25 +118,48 @@ export class MeshJobs {
     this.owners.clear();
   }
 
+  async prepare(recipe: Recipe, request: StrokeRequest) {
+    const [answer] = await this.dispatch(recipe, ["stroke"], { prepare: request });
+    if (!answer?.prepared) throw Error("Missing terrain preparation. Reload the editor.");
+    return answer.prepared;
+  }
+
+  // A drag replaces only its tip. Pin the immutable base, so the next
+  // pointer move does not clone the entire stroke history into each worker.
+  preview(base: Recipe, tip: Stroke, keys: string[], tiles?: ReadonlyMap<string, Tile>) {
+    return this.dispatch(base, keys, { preview: true, tip, tiles });
+  }
+
+  run(recipe: Recipe, keys: string[], digest = false,transport?:Stroke,repaint?: (key:string)=>PaintInput,preview=false,tiles?:ReadonlyMap<string,Tile>): Promise<MeshAnswer[]> {
+    return this.dispatch(recipe, keys, { digest, transport, repaint, preview, tiles });
+  }
+
   /**
    * Make `keys` across the pool. Chunks are handed out a few at a time as
    * workers finish, so one slow corner of a stroke never leaves the others idle.
-   * Repainting and transport go out in one message per worker, as before.
+   * Repainting, transport and stroke preparation go out in one message per worker.
    */
-  run(recipe: Recipe, keys: string[], digest = false,transport?:Stroke,repaint?: (key:string)=>PaintInput,preview=false,tiles?:ReadonlyMap<string,Tile>): Promise<MeshAnswer[]> {
+  private dispatch(recipe: Recipe, keys: string[], options: {
+    prepare?: StrokeRequest; tip?: Stroke; digest?: boolean; transport?: Stroke; repaint?: (key: string) => PaintInput;
+    preview?: boolean; tiles?: ReadonlyMap<string, Tile>;
+  }): Promise<MeshAnswer[]> {
+    const { prepare, tip, digest, transport, repaint, preview, tiles } = options;
     if (this.stopped) return Promise.reject(new Error("Ground maker stopped. Reload to restart."));
     if (!keys.length) return Promise.resolve([]);
     const job = ++this.jobs;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => this.stop("Ground maker timed out"), 60000);
       const pending = new Set(keys);
-      const streamed = !repaint && !transport;
+      const streamed = !repaint && !transport && !prepare;
+      // Chunks a worker made last go back to it; the rest keep columns together.
       const lists: string[][] = this.workers.map(() => []);
-      let i = 0;
+      const rest = new Set<string>();
       for (const k of pending) {
         const owner = streamed ? this.owners.get(k) : undefined;
-        lists[owner !== undefined && owner < lists.length ? owner : i++ % lists.length]!.push(k);
+        if (owner !== undefined && owner < lists.length) lists[owner]!.push(k);
+        else rest.add(k);
       }
+      meshParts(rest, lists.length, preview ? undefined : tiles).forEach((p, n) => lists[n]!.push(...p));
       const marks=recipe.studio?.marks?.filter(m=>channel(m)||m.kind==="drain"||m.facing)??[];
       const blocks=recipe.studio?.blocks.filter(b=>b.blend)??[];
       const studio=blocks.length||marks.length||transport&&recipe.studio?.wind?
@@ -125,12 +173,13 @@ export class MeshJobs {
         const saved=streamed ? this.residents.get(worker) : undefined;
         const reuse=saved?.recipe===recipe;
         const revision=streamed ? (reuse ? saved.revision : job) : undefined;
-        worker.postMessage({job,patches,revision,
+        worker.postMessage({job,patches,revision,prepare,tip,
           recipe:reuse ? undefined : {...recipe,edits:repaint?[]:recipe.edits,studio},
           keys:p,digest,transport,repaint:inputs,preview} satisfies MeshJob);
+        sent.set(worker,(sent.get(worker)??0)+p.length);
+        if(prepare)return;
         if(revision!==undefined)this.residents.set(worker,{recipe,revision});
         else this.residents.delete(worker);
-        sent.set(worker,(sent.get(worker)??0)+p.length);
       };
       const batch: Batch = { pending, answers: [], resolve, reject, timer, lists, sent, send };
       this.running.set(job, batch);
@@ -171,7 +220,7 @@ export class MeshJobs {
     if (!batch || !batch.pending.delete(a.key)) return;
     if (!a.error) batch.answers.push(a);
     const n = worker ? this.workers.indexOf(worker) : -1;
-    if (!a.error && n >= 0 && a.mesh !== undefined && !a.weights && !a.flow) {
+    if (!a.error && n >= 0 && !a.weights && !a.flow && !a.prepared) {
       this.owners.delete(a.key);
       this.owners.set(a.key, n);
       if (this.owners.size > OWNERS) this.owners.delete(this.owners.keys().next().value!);
@@ -189,7 +238,7 @@ export class MeshJobs {
     this.running.delete(a.job);
     clearTimeout(batch.timer);
     batch.lists.forEach(l => l.length = 0);
-    if (a.error) batch.reject(new Error("Chunk " + a.key + " failed. " + a.error));
+    if (a.error) batch.reject(new Error(a.key === "stroke" ? a.error : "Chunk " + a.key + " failed. " + a.error));
     else batch.resolve(batch.answers);
   }
 }

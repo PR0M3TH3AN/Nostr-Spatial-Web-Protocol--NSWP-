@@ -216,3 +216,15 @@ it("slides a connected rotated building as one selection with no drift on tap or
   const door = toPlan(next.blocks[0].frame,6376,1689);
   expect(moved.clear(door.x/1000,4.05,door.z/1000,1.7)).toBe(true);
 });
+
+it("indexes clearance across signed cell edges and drops stale rooms after a layout change",()=>{
+  const blocks=Array.from({length:12},(_,i)=>room(-22+12*(i%4),-16+16*Math.floor(i/4)));
+  blocks[1].frame={angle:4500,x:blocks[1].x,z:blocks[1].z};
+  const b=model(blocks),singles=blocks.map(block=>model([block]));
+  for(const x of [-16.25,-15.9,-8,0,16,20.1])for(const z of [-16.1,-13,-12,-.1,0,5,16.1,18]){
+    expect(b.clear(x,4.05,z,1.7)).toBe(singles.every(one=>one.clear(x,4.05,z,1.7)));
+  }
+  expect(b.clear(-15.9,4.05,-13,1.7)).toBe(false);
+  b.apply(layout({...studio(),blocks:blocks.slice(1)}));
+  expect(b.clear(-15.9,4.05,-13,1.7)).toBe(true);
+});

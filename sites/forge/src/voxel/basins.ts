@@ -45,6 +45,38 @@ export function blendReach(m:Mark, base:number) {
   return Math.max(reach,apron(m))+rasterRadius(m)-m.radius;
 }
 
+function needsBanks(r: Recipe, marks: Mark[]) {
+  const last = r.edits.at(-1)?.id ?? 0;
+  return r.edits.some(s => s.bank) || marks.some(m => m.after !== undefined && m.after < last);
+}
+
+// One unsculpted bed per mesh worker. Only the adjusted channel geometry,
+// ordered drains, sea, base height, world extent and bank allocation affect
+// rasterization. Reapply all bank edits to a copy, including on Undo.
+export class BasinCache {
+  private previous?: { signature: string; plan: Plan };
+  read(r: Recipe) {
+    const marks = channels(r);
+    if (!marks.length) {
+      this.previous = undefined;
+      return null;
+    }
+    const signature = JSON.stringify([r.boundsMm, r.terrain.baseMm, needsBanks(r, marks),
+      r.studio?.sea, r.studio?.marks?.filter(m => channel(m) || m.kind === "drain")]);
+    if (this.previous?.signature === signature) return this.previous.plan;
+    this.previous = undefined;
+    const plan = basin(r)!;
+    // A very wet map should not pin another full set of cut/fill pages
+    // across revisions. Large beds still use the recipe-local WeakMap.
+    let bytes = 0;
+    for (const p of plan.pages?.values() ?? [plan]) {
+      bytes += p.cut.byteLength + (p.fill?.byteLength ?? 0) + (p.banks?.byteLength ?? 0) + (p.rim?.byteLength ?? 0);
+    }
+    if (bytes <= 4 * 1024 * 1024) this.previous = { signature, plan };
+    return plan;
+  }
+}
+
 // A channel is an implicit subtraction from terrain. Compute its target
 // bed once per horizontal sample, never once per voxel or per frame.
 export function basin(r: Recipe) {
@@ -115,8 +147,7 @@ function raster(r:Recipe,marks:Mark[],minX:number,minZ:number,size:number):Plan{
   const bed = new Int16Array(size * size).fill(empty);
   // Only needed for sculpting after the channel was cut. The upper bits
   // identify the winning stroke, the lower six its distance from the centre.
-  const last = r.edits.at(-1)?.id ?? 0;
-  const banks = r.edits.some(s => s.bank) || marks.some(m => m.after !== undefined && m.after < last)
+  const banks = needsBanks(r, marks)
     ? new Uint16Array(bed.length) : undefined;
   const fill = marks.some(supported) ? new Int16Array(bed.length).fill(empty) : undefined;
   // Reuse the scratch maps across strokes. Clear only touched samples.

@@ -1,0 +1,99 @@
+// Keep stroke validation shared by imports and terrain jobs without pulling
+// Studio, asset and game-layout validation into each mesher.
+import type { BrushProfile, Recipe, Stroke } from "./recipe.js";
+import { DISTRICT_MM, strokeReach, touchesDistrict } from "./district.js";
+import {physical,limit,N,flowPoints} from "./flow.js";
+import {landforms} from "./forms.js";
+
+export const SCHEMA = "bp.forge/0";
+/**
+ * What every recipe says unless it says otherwise: a 64 × 32 × 64 m patch, 250 mm cells, 32-cell chunks, and hills
+ * from 1.5 to 6.5 m high, inside one layer of chunks (0 to 8 m), so a column needs one chunk, not two.
+ */
+export const DEFAULTS: Omit<Recipe, "seed" | "edits"> = {
+  schema: SCHEMA,
+  units: "mm",
+  boundsMm: [-32000, -8000, -32000, 32000, 24000, 32000],
+  grid: { cellMm: 250, chunkCells: 32, fieldEncoding: "i16-mm-v1" },
+  terrain: { preset: "rolling-hills", baseMm: 4000, heightMm: 4000 },
+};
+
+/** The most strokes, points in one stroke, and the widest brush a recipe may hold (a bound before hashing). */
+export const LIMITS = { strokes: 8192, points: 512, radiusMm: 1_000_000 };
+
+export const int = (v: unknown, what: string, lo = Number.MIN_SAFE_INTEGER, hi = Number.MAX_SAFE_INTEGER): number => {
+  if (typeof v !== "number" || !Number.isSafeInteger(v) || v < lo || v > hi) throw new Error(`${what}: ${JSON.stringify(v)} is not a whole number from ${lo} to ${hi}`);
+  return v;
+};
+
+export const WIDE_BOUNDS: Recipe["boundsMm"] = [-160000,-8000,-160000,160000,24000,160000];
+export const LARGE_BOUNDS: Recipe["boundsMm"] = [-320000,-8000,-320000,320000,24000,320000];
+
+/** Also used for a stroke-only revision of an already verified landscape. */
+export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], district?: Recipe["district"]): Stroke[] {
+  const e = (input ?? []) as unknown[];
+  if (!Array.isArray(e) || e.length > LIMITS.strokes) throw new Error(`edits: a list of at most ${LIMITS.strokes}`);
+  const edits: Stroke[] = [];
+  let lastId = 0;
+  e.forEach((s, i) => {
+    const o = s as Record<string, unknown>;
+    if (typeof o !== "object" || o === null) throw new Error(`edits[${i}] is an object`);
+    for (const k of Object.keys(o)) if (!["id", "op", "radiusMm", "pointsMm", "profile", "bank"].includes(k) && !(o.op === "smooth" && k==="strength") && !(o.op === "erode" && (k === "shapeOnly" || k === "flow" || k === "pattern" || k === "strength"))) throw new Error(`edits[${i}]: unknown key "${k}"`);
+    const id = int(o.id, `edits[${i}].id`, 1);
+    if (id <= lastId) throw new Error(`edits[${i}].id: ids rise in order`);
+    lastId = id;
+    if (o.op !== "add" && o.op !== "dig" && o.op !== "erode" && o.op !== "smooth") throw new Error(`edits[${i}].op: add, dig, smooth or erode`);
+    const weather: Pick<Stroke, "pattern" | "strength" | "profile" | "flow" | "shapeOnly"> = {};
+    if (o.profile !== undefined) {
+      const p = o.profile as Partial<BrushProfile>;
+      if (!p || typeof p !== "object" || Array.isArray(p) ||
+          Object.keys(p).some(k => !["curve","core","height","noise","scale","form"].includes(k)) ||
+          !(p.curve === "round" || p.curve === "ridge" || p.curve === "linear" ||
+            p.curve === "level" && (o.op === "add" || o.op === "dig"))) throw Error("Unknown brush profile.");
+      if(p.form!==undefined && (!landforms.includes(p.form)||p.curve==="level"||!(o.op==="add"||o.op==="dig")))throw Error("Unsupported landform.");
+      weather.profile = {
+        ...(p.form?{form:p.form}:{}),
+        curve: p.curve, core: int(p.core, "brush core", 0, 85),
+        height: int(p.height, "brush height", 10, 2000), noise: int(p.noise, "brush texture", 0, 100),
+        scale: int(p.scale, "brush wavelength", 500, 8000),
+      };
+    }
+    if(o.op==="smooth")weather.strength=int(o.strength,"smooth strength",1,3);
+    if (o.op === "erode") {
+      if (o.pattern !== "runoff" && o.pattern !== "strata" && !(weather.profile && (physical(o.pattern) || o.pattern === "scree" || o.pattern === "gullies"))) throw Error("Unknown erosion pattern.");
+      if (o.shapeOnly !== undefined) {
+        if (o.shapeOnly !== true) throw Error("Invalid erosion setting.");
+        weather.shapeOnly = true;
+      }
+      weather.pattern = o.pattern;
+      weather.strength = int(o.strength, "erosion strength", 1, 3);
+    }
+    const radiusMm = int(o.radiusMm, `edits[${i}].radiusMm`, 0, LIMITS.radiusMm);
+    const pts = o.pointsMm as unknown[];
+    if (!Array.isArray(pts) || pts.length > LIMITS.points) throw new Error(`edits[${i}].pointsMm: at most ${LIMITS.points} points`);
+    if(physical(weather.pattern)){
+      if(!Array.isArray(o.flow)||o.flow.length!==N*N||pts.length>flowPoints)throw Error("Invalid transport patch.");
+      weather.flow=o.flow.map(v=>int(v,"transport displacement",-limit(radiusMm),limit(radiusMm)));
+    }else if(o.flow!==undefined)throw Error("Unexpected transport patch.");
+    // Preserve the original trajectory on both sides of a shared boundary.
+    // Authored transport samples keep their clipped, local simulation grid.
+    // An endpoint on the outer edge may touch the second district when
+    // the radius plus its normal halo spans an entire 640 m district.
+    const reach=strokeReach({op:o.op,profile:weather.profile,radiusMm});
+    const margin=district && !weather.flow ? (reach>=DISTRICT_MM?2:1)*DISTRICT_MM : 0;
+    const pointsMm: Stroke["pointsMm"] = [];
+    pts.forEach((p, j) => {
+      if (!Array.isArray(p) || p.length !== 3) throw new Error(`edits[${i}].pointsMm[${j}]: three whole numbers`);
+      const q = p.map((v, k) => int(v, `edits[${i}].pointsMm[${j}][${k}]`, boundsMm[k]!-(k===1?0:margin), boundsMm[k+3]!+(k===1?0:margin))) as [number, number, number];
+      const last = pointsMm[pointsMm.length - 1];
+      if (!last || last[0] !== q[0] || last[1] !== q[1] || last[2] !== q[2]) pointsMm.push(q);
+    });
+    // A stroke that changes nothing is not part of the world.
+    if (radiusMm === 0 || pointsMm.length === 0) return;
+    if (o.bank !== undefined && o.bank !== true) throw Error("Invalid bank setting.");
+    const stroke:Stroke={ id, op: o.op, ...weather, ...(o.bank ? {bank:true as const} : {}), radiusMm, pointsMm };
+    if(margin && !touchesDistrict(pointsMm,strokeReach(stroke)))throw Error("Stroke misses this district.");
+    edits.push(stroke);
+  });
+  return edits;
+}

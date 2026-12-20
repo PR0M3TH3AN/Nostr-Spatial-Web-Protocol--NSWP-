@@ -123,7 +123,7 @@ export class Landscape {
   transferCover(){
     this.compiledPages=this.cover.size;
     this.cover.clear();
-    this.candidates.clear();
+    this.candidates.clear();this.order=undefined;
     const buffers=new Set<Transferable>([this.atlas.buffer]);
     if(this.roads.data)buffers.add(this.roads.data.buffer as ArrayBuffer);
     for(const page of this.channels.values())for(const data of Object.values(page)){
@@ -140,6 +140,7 @@ export class Landscape {
   private cover=new Map<number,CoverPage>();
   readonly channels=new Map<number,ChannelPage>();
   private candidates=new Set<number>();
+  private order?:{canopy:number[];understory:number[]};
   private waterKey="";
   private openSea?:ChannelPage;
   private seaMask?:Uint8Array;
@@ -239,6 +240,7 @@ export class Landscape {
   // Publish-only sampler. Retain the winning brush index to retire the
   // correct silhouette when its page arrives. Skip grass, litter and atlas.
   skyline(s:Studio, allow:(p:Plant)=>boolean) {
+    this.order=undefined;
     this.roads.update(s.marks);
     s.marks?.forEach((m,i)=>{
       if(m.kind==="forest"||m.kind==="clear"||m.kind==="grow"||m.kind==="shrink")
@@ -251,34 +253,54 @@ export class Landscape {
       return {p,source:manual.get(p)??page?.origins?.[page.at(x,z)]};
     });
   }
+  // Only a sculpt recut can use this path. Paint, roads and forest seeds
+  // are unchanged. Defer packing until we know whether scatter must run.
+  refreshChannels(s:Studio){
+    if(this.compiledPages)return;
+    const before=new Map(this.channels),sea=this.seaMask;
+    this.waterField(s);
+    for(const [key,p] of before){
+      if(this.channels.get(key)===p)continue;
+      const page=this.cover.get(key);
+      if(!page)continue;
+      if(page.rgba===sea)this.cover.delete(key);
+      else for(let i=3;i<page.rgba.length;i+=4)page.rgba[i]=0;
+    }
+    for(const [key,p] of this.channels)if(before.get(key)!==p){
+      this.stampWater(key,p);
+      this.cover.get(key)?.releaseScratch();
+    }
+    return ()=>this.pack();
+  }
+  private stampWater(key:number,p:ChannelPage){
+    if(p.sea!==undefined&&!this.cover.has(key)){
+      if(!this.seaMask){
+        const code=Math.max(2,Math.min(255,Math.round((p.sea+8000)/125)));
+        this.seaMask=new Uint8Array(this.width**2*4);
+        for(let i=3;i<this.seaMask.length;i+=4)this.seaMask[i]=code;
+      }
+      this.page(key,this.seaMask);
+      return;
+    }
+    let rgba:Uint8Array|undefined;
+    const h=p.levels;
+    for(let z=0;z<this.width;z++)for(let x=0;x<this.width;x++){
+      const a=x+p.halo+(z+p.halo)*p.side;
+      const code=h[a]!==DRY?Math.max(2,Math.min(255,Math.round((h[a]+8000)/125))):
+        ((x+p.halo>0&&h[a-1]!==DRY)||(x+p.halo<p.side-1&&h[a+1]!==DRY)||h[a-p.side]>DRY||h[a+p.side]>DRY)?1:0;
+      if(code)(rgba??=this.page(key).rgba)[(x+z*this.width)*4+3]=code;
+    }
+  }
   compile(s:Studio,manual:Plant[],allow:(p:Plant)=>boolean,ground?:(x:number,z:number)=>number){
     this.compiledPages=0;
     this.waterField(s);
-    this.cover.clear();this.candidates.clear();
+    this.cover.clear();this.candidates.clear();this.order=undefined;
     this.roads.update(s.marks);
     for(const m of s.marks??[]){
       if(m.facing||m.kind==="road"||m.kind==="unroad"||m.kind==="region"||waterTools.some(k=>k===m.kind))continue;
       this.visit(m,m.radius,key=>this.page(key).stamp(m,this.candidates,this.columns));
     }
-    for(const [key,p] of this.channels){
-      if(p.sea!==undefined&&!this.cover.has(key)){
-        if(!this.seaMask){
-          const code=Math.max(2,Math.min(255,Math.round((p.sea+8000)/125)));
-          this.seaMask=new Uint8Array(this.width**2*4);
-          for(let i=3;i<this.seaMask.length;i+=4)this.seaMask[i]=code;
-        }
-        this.page(key,this.seaMask);
-        continue;
-      }
-      let rgba:Uint8Array|undefined;
-      const h=p.levels;
-      for(let z=0;z<this.width;z++)for(let x=0;x<this.width;x++){
-        const a=x+p.halo+(z+p.halo)*p.side;
-        const code=h[a]!==DRY?Math.max(2,Math.min(255,Math.round((h[a]+8000)/125))):
-          ((x+p.halo>0&&h[a-1]!==DRY)||(x+p.halo<p.side-1&&h[a+1]!==DRY)||h[a-p.side]>DRY||h[a+p.side]>DRY)?1:0;
-        if(code)(rgba??=this.page(key).rgba)[(x+z*this.width)*4+3]=code;
-      }
-    }
+    for(const [key,p] of this.channels)this.stampWater(key,p);
     const result=this.scatter(s,manual,allow,ground);
     for(const p of this.cover.values())p.releaseScratch();
     this.pack();
@@ -328,13 +350,17 @@ export class Landscape {
       const active=new Set<number>();
       for(const [key,p] of this.cover){
         const data=paint?p.pigments:p.rgba;
-        if(!data?.some(Boolean))continue;
+        if(!data)continue;
+        let at=0;
+        while(at<data.length && !data[at])at++;
+        if(at===data.length)continue;
         active.add(key);
         if(data===this.seaMask)continue;
         // The neighbouring page may be entirely empty except for its
         // bilinear footprint. Allocate that page only on actual contact.
         for(let i=0;i<span;i++){
-          for(const [x,z] of [[0,i],[span-1,i],[i,0],[i,span-1]]){
+          for(let edge=0;edge<4;edge++){
+            const x=edge<2?edge*(span-1):i,z=edge<2?i:(edge-2)*(span-1);
             const a=(x+z*span)*4;
             if(!(data[a]|data[a+1]|data[a+2]|data[a+3]))continue;
             for(const dx of [0,x===0?-1:x===span-1?1:0])for(const dz of [0,z===0?-1:z===span-1?1:0]){
@@ -384,10 +410,11 @@ export class Landscape {
   // the ground changed. Clear just the previous litter footprint.
   resettle(s: Studio, manual: Plant[], previous: Plant[], allow: (p: Plant) => boolean, ground: (x:number,z:number)=>number) {
     if(this.compiledPages)return this.compile(s,manual,allow,ground);
-    for(const p of previous)if(!small(p))this.litter(p,true);
-    const result=this.scatter(s,manual,allow,ground);this.pack();return result;
+    const result=this.scatter(s,manual,allow,ground,false,previous);
+    this.pack();
+    return result;
   }
-  private scatter(s: Studio, manual: Plant[], allow: (p: Plant) => boolean, ground?:(x:number,z:number)=>number, skyline=false) {
+  private scatter(s: Studio, manual: Plant[], allow: (p: Plant) => boolean, ground?:(x:number,z:number)=>number, skyline=false,previous?:Plant[]) {
     const pads=padsFor(s.blocks);
     const plants: Plant[] = [],
       trees: Plant[] = [];
@@ -425,13 +452,16 @@ export class Landscape {
       const x=k%this.columns*8+4,z=Math.floor(k/this.columns)*8+4,p=this.cover.get(this.key(x,z));
       return p?.depths?.[p.at(x,z)]??0;
     };
-    const canopy = [...this.candidates].sort(
+    const canopy = this.order?.canopy ?? [...this.candidates].sort(
       (a,b)=>large || this.candidates.size>MAX_TREES ? hash(a,0,41)-hash(b,0,41) : rank(b)-rank(a),
     );
+    // Ranking depends only on the painted mask. Preserve the exact
+    // global order across sculpt strokes, including saturated regions.
+    if(!skyline && this.row>1)this.order??={canopy,understory:[...canopy].sort((a,b)=>hash(a,0,25)-hash(b,0,25))};
     for (const understory of [false, true]) {
       if(understory && skyline)break;
       // Scatter the finite ground cover budget across the full forest.
-      const spots = understory ? [...canopy].sort((a, b) => hash(a, 0, 25) - hash(b, 0, 25)) : canopy;
+      const spots = understory ? this.order?.understory ?? [...canopy].sort((a, b) => hash(a, 0, 25) - hash(b, 0, 25)) : canopy;
       for (const k of spots) {
         if (understory ? plants.length - trees.length >= grassMax : trees.length >= treesMax) break;
         const i = k % this.columns,
@@ -501,21 +531,54 @@ export class Landscape {
       }
     }
     // Needles and broadleaf mulch follow surviving crowns, including lone trees.
-    if(!skyline)for (const p of trees)this.litter(p,false);
+    if(!skyline){
+      const dirty=previous?this.clearLitter(previous,trees):undefined;
+      for(const p of trees)this.litter(p,dirty);
+    }
     return plants;
   }
-  private litter(p:Plant,clear:boolean){
-      const x = (p.x + this.half) / CELL - 0.5,
-        z = (p.z + this.half) / CELL - 0.5,
-        r = (p.scale ?? 100) * 0.083;
-      for (let j = Math.max(0, Math.floor(z - r)); j <= Math.min(this.side - 1, z + r); j++)
-        for (let i = Math.max(0, Math.floor(x - r)); i <= Math.min(this.side - 1, x + r); i++) {
-          const pge=this.page(this.key(i,j)), q=pge.at(i,j)*4+2;
-          if(pge.rgba===this.seaMask)pge.rgba=pge.rgba.slice();
-          pge.rgba[q] = clear ? 0 : Math.max(
-            pge.rgba[q],
-            Math.round((p.kind === "oak" ? 178 : 255) * clamp(1 - ((i - x) ** 2 + (j - z) ** 2) / (r * r))),
-          );
-        }
+  // The litter mask is a maximum over overlapping crowns. Repaint the
+  // union of pages touched by added, removed or resized trees, including
+  // every surviving neighbour on those pages.
+  private clearLitter(previous:Plant[],trees:Plant[]){
+    const old=new Map<number,Plant>(), dirty=new Set<number>();
+    const mark=(p:Plant)=>this.litter(p,dirty,true);
+    for(const p of previous)if(!small(p)){
+      const key=p.x*1048576+p.z,other=old.get(key);
+      if(other)mark(other);
+      old.set(key,p);
+    }
+    for(const p of trees){
+      const key=p.x*1048576+p.z,other=old.get(key);
+      if(!other || other.kind!==p.kind || other.scale!==p.scale){
+        if(other)mark(other);
+        mark(p);
+      }
+      old.delete(key);
+    }
+    for(const p of old.values())mark(p);
+    for(const key of dirty){
+      const data=this.cover.get(key)?.rgba;
+      if(data && data!==this.seaMask)for(let i=2;i<data.length;i+=4)data[i]=0;
+    }
+    return dirty;
+  }
+  private litter(p:Plant,dirty?:Set<number>,mark=false){
+    const x=(p.x+this.half)/CELL-.5,z=(p.z+this.half)/CELL-.5,r=(p.scale??100)*.083;
+    const x0=Math.max(0,Math.floor(x-r)),x1=Math.min(this.side-1,Math.floor(x+r));
+    const z0=Math.max(0,Math.floor(z-r)),z1=Math.min(this.side-1,Math.floor(z+r));
+    const w=this.width,strength=p.kind==="oak"?178:255;
+    for(let v=Math.floor(z0/w);v*w<=z1;v++)for(let u=Math.floor(x0/w);u*w<=x1;u++){
+      const key=u+v*this.row;
+      if(mark){dirty!.add(key);continue;}
+      if(dirty && !dirty.has(key))continue;
+      const page=this.page(key);
+      if(page.rgba===this.seaMask)page.rgba=page.rgba.slice();
+      const right=Math.min(x1,page.x+w-1),bottom=Math.min(z1,page.z+w-1);
+      for(let j=Math.max(z0,page.z);j<=bottom;j++)for(let i=Math.max(x0,page.x);i<=right;i++){
+        const q=page.at(i,j)*4+2;
+        page.rgba[q]=Math.max(page.rgba[q],Math.round(strength*clamp(1-((i-x)**2+(j-z)**2)/(r*r))));
+      }
+    }
   }
 }

@@ -238,6 +238,14 @@ function* grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,p
 
 export class Crags {
   private mesh?:T.Mesh<T.BufferGeometry,T.MeshPhongMaterial>;
+  // Capture centre and rim contacts including rejected candidates. A
+  // displaced rock can be arbitrarily far from the authored river.
+  private contacts:number[]=[];
+  unchanged(bed:Bed){
+    const a=this.contacts;
+    for(let i=0;i<a.length;i+=4)if(!Object.is(bed(a[i],a[i+1],a[i+2]),a[i+3]))return false;
+    return true;
+  }
   private pieces:Piece[]=[];
   private clusters:Cluster[]=[];
   private full=new Uint16Array(0);
@@ -254,10 +262,16 @@ export class Crags {
   // Resolve contacts with the staged triangle surface while the prior scene is still live.
   *stage(marks:Mark[],plan:Landscape|undefined,bed:Bed){
     const batch=new Batch(plan?108:72);
+    const contacts:number[]=[];
+    const probe:Bed=(x,z,ceiling)=>{
+      const y=bed(x,z,ceiling);
+      contacts.push(x,z,ceiling,y);
+      return y;
+    };
     for(const pass of ["edits","banks","toe"] as const)
-      for(let i=0;i<marks.length && !batch.full;i++)yield* grow(batch,marks[i],i,plan,bed,pass);
+      for(let i=0;i<marks.length && !batch.full;i++)yield* grow(batch,marks[i],i,plan,probe,pass);
     const pieces=batch.pieces,clusters=[...batch.clusters.values()],full=new Uint16Array(batch.indices);
-    if(!pieces.length)return {pieces,clusters,full,geometry:undefined};
+    if(!pieces.length)return {contacts,pieces,clusters,full,geometry:undefined};
     // Only the compact buffers survive preparation. No live mesh, picking
     // state or GPU resource changes until the region passes validation.
     yield;
@@ -271,7 +285,7 @@ export class Crags {
     geometry.computeVertexNormals();
     yield;
     geometry.computeBoundingSphere();
-    return {pieces,clusters,full,geometry};
+    return {contacts,pieces,clusters,full,geometry};
   }
   prepare(marks:Mark[],plan:Landscape|undefined,bed:Bed){
     const work=this.stage(marks,plan,bed);
@@ -281,6 +295,7 @@ export class Crags {
   }
   rebuild(marks:Mark[],plan:Landscape|undefined,bed:Bed,batch=this.prepare(marks,plan,bed)){
     this.last=undefined;
+    this.contacts=batch.contacts;
     this.pieces=batch.pieces;
     this.clusters=batch.clusters;
     // Full resolution remains authoritative for picking and splash contacts.

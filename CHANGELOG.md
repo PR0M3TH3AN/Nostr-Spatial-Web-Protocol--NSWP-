@@ -5,10 +5,18 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **Forge terrain and water.** Big sculpted spheres build about twice as fast and the terrain workers share each stroke's chunks. An optional ocean carries the water level to the horizon, and the pond tool fills a drawn outline as a lake (world format 2).
-- **Forge materials.** Every brush, road, paint layer and water tool opens the shared material editor on its own material and returns to the tool. Road pattern and Ground layers views in the editor. Up to three painted ground layer sets, each with its own slopes, stone, snow and colours. Recipes now state a world format when they need one (format 1: ground layer sets). Materials of their own per object and the paint-and-bake pipeline are planned in `docs/plans/forge-material-regions.md`.
+- **Forge sculpting on large maps.** Surface strokes use the displayed terrain grid while editing. Detail catches up when the brush pauses. Local edits reuse unchanged roots, paint, rock contacts and waterfall sites. If a river moves, the editor rechecks flooded and newly exposed plants. World files and Undo history keep the full stroke.
+
+- **Forge terrain workers.** Large terrain updates now group vertical layers so each worker can reuse the same height samples. Each worker reuses the last unchanged river and pond bed while replaying bank edits, including Undo and Redo.
+
+- Add optional, owner-requested downloads of session exports to NSWP-14. Hosts return one encrypted temporary part at a time.
+
+- **Forge terrain editing.** Workers now prepare local sculpt strokes, Undo and Redo. Drag previews reuse the terrain history already on each worker. With Baked ground enabled, returning to an area restores its fine detail after eviction.
+
 - **Forge terrain tools.** Raise and lower share one tool with a direction switch. Dig always cuts a sphere out of the ground, for tunnels and caves. Buttons that stepped a value, such as brush size, wall height, lamp power, wind, water level and sign turn, are sliders now, and every slider in the Forge's sheet and wrist has a step arrow at each end.
 
 - **Forge sculpting.** A new terrain stroke no longer waits for the previous one to finish building: it starts at once and is committed straight after it. Wide sphere brushes on 320 m and 640 m maps now preview on the detailed tiles while dragging.
+- **Forge materials.** Every brush, road, paint layer and water tool opens the shared material editor on its own material and returns to the tool. Road pattern and Ground layers views in the editor. Up to three painted ground layer sets, each with its own slopes, stone, snow and colours. Recipes now state a world format when they need one (format 1: ground layer sets). Materials of their own per object and the paint-and-bake pipeline are planned in `docs/plans/forge-material-regions.md`.
 
 - **Forge.** Keep optional BitPulse error counts active while editing the same sample, including Undo and Redo. Keep performance comparisons restricted to unchanged samples.
 

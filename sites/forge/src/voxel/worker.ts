@@ -9,13 +9,17 @@ import { border,hillGrid,volumeField,type Tile } from "./residency.js";
 import {terrainLevels,type Levels} from "./distant.js";
 import {surfaceWeights} from "./surface.js";
 import { sha256Hex } from "./canonical.js";
-import { BrushCache, parseKey } from "./field.js";
+import { BasinCache } from "./basins.js";
+import { BrushCache, parseKey, sculptedBasin } from "./field.js";
 import { meshChunk } from "./mc.js";
 import {transport} from "./transport.js";
+import { prepareStroke, type PreparedStroke, type StrokeRequest } from "./stroke-job.js";
 import type { Recipe,Stroke } from "./recipe.js";
 
 export type PaintInput={positions:Float32Array;normals:Float32Array};
 export interface MeshJob {
+  prepare?: StrokeRequest;
+  tip?: Stroke;
   repaint?:Record<string,PaintInput>;
   job: number;
   recipe?: Recipe;
@@ -33,6 +37,7 @@ export interface MeshAnswer {
   key: string;
   /** Null where the chunk holds no surface. */
   mesh: Levels & { bounds: number[]; positions: Float32Array; normals: Float32Array; wear: Uint8Array; paint:Uint8Array; worn: boolean; fullCount: number; } | null;
+  prepared?: PreparedStroke;
   flow?:number[];
   weights?:Uint8Array;
   hillHit?: boolean;
@@ -44,6 +49,7 @@ export interface MeshAnswer {
 }
 
 const fields = new BrushCache();
+const beds = new BasinCache();
 
 type Field = ReturnType<BrushCache["prepare"]>;
 // Profile-only patches need no 3D chunk index or replay checkpoints.
@@ -62,13 +68,27 @@ scope.onmessage = async (e) => {
   // A worker's message port is FIFO. Capture the revision before the first
   // await so a late simplification cannot swap in a newer recipe.
   const prior=revision!==undefined && resident?.revision===revision ? resident : undefined;
-  const recipe=e.data.recipe??prior?.recipe;
-  if (!recipe) {
+  const base=e.data.recipe??prior?.recipe;
+  if (!base) {
     scope.postMessage({job,key:keys[0],error:"Missing terrain revision",mesh:null,fieldMs:0,meshMs:0,digest:null} satisfies MeshAnswer,[]);
     return;
   }
-  const field = e.data.transport||e.data.repaint ? undefined : prior?.field??deferredField(recipe);
-  resident=revision!==undefined && field ? {recipe,revision,field} : undefined;
+  const recipe = e.data.tip ? { ...base, edits: [...base.edits, e.data.tip] } : base;
+  // Preparation is independent of the mesh cache. A preview can still reuse
+  // the previous revision while the commit waits on Web Crypto.
+  if (e.data.prepare) {
+    const answer = { job, key: keys[0], mesh: null, fieldMs: 0, meshMs: 0, digest: null };
+    try {
+      const prepared = await prepareStroke(recipe, e.data.prepare);
+      scope.postMessage({ ...answer, prepared } satisfies MeshAnswer, []);
+    } catch (error) {
+      scope.postMessage({ ...answer, error: String((error as Error).message || error).slice(0, 200) } satisfies MeshAnswer, []);
+    }
+    return;
+  }
+  const cached = e.data.transport || e.data.repaint ? undefined : prior?.field ?? deferredField(base);
+  resident = revision !== undefined && cached ? { recipe: base, revision, field: cached } : undefined;
+  const field = e.data.tip ? deferredField(recipe) : cached;
   for (const key of keys) {
     try {
       const input=e.data.repaint?.[key];
@@ -94,6 +114,8 @@ scope.onmessage = async (e) => {
 async function make(job: number, recipe: Recipe, key: string, field: Field, digest?: boolean, preview?:boolean, tile?: Tile): Promise<[MeshAnswer, Transferable[]]> {
   {
     const t0 = performance.now();
+    // Prime both the exact and height-only field paths once per recipe.
+    sculptedBasin(recipe, beds);
     const before = fields.hits;
     if (tile && digest) throw Error("Terrain digests require the original field.");
     const chunk = tile ? {cx:tile.x/tile.span,cy:tile.cy,cz:tile.z/tile.span} : parseKey(key);
