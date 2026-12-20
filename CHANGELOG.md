@@ -4,7 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **Forge terrain and water.** Big sculpted spheres build about twice as fast and the terrain workers share each stroke's chunks. An optional ocean carries the water level to the horizon, and the pond tool fills a drawn outline as a lake (world format 2).
+- **Forge terrain speed.** Big sculpted spheres build about twice as fast, the terrain workers share each stroke's chunks, and drag previews and save hashing do less work.
 - **Forge sculpting on large maps.** Surface strokes use the displayed terrain grid while editing. Detail catches up when the brush pauses. Local edits reuse unchanged roots, paint, rock contacts and waterfall sites. If a river moves, the editor rechecks flooded and newly exposed plants. World files and Undo history keep the full stroke.
 
 - **Forge terrain workers.** Large terrain updates now group vertical layers so each worker can reuse the same height samples. Each worker reuses the last unchanged river and pond bed while replaying bank edits, including Undo and Redo.

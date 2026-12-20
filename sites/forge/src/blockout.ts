@@ -28,7 +28,6 @@ import { pathControls } from "./path-drawing.js";
 import { Alignment } from "./alignment.js";
 import { distance, fitTrail, type Ground, isStrip, knots, knotHeights, pathDoor, MAX_SAMPLES, reshape, simplify, trace, validateSketch, worldPoint, type Point } from "./voxel/sketch.js";
 import { SketchLayer } from "./sketch-layer.js";
-import { lakeOutline } from "./voxel/lake.js";
 import { angleFrame, connected, freeWall, radians, shifted, toPlan, translate, type Frame } from "./voxel/frame.js";
 import { Roofs } from "./roofs.js";
 import { resize, sockets } from "./voxel/joints.js";
@@ -311,12 +310,11 @@ export class Blockout {
     if(Math.abs(x)>this.halfExtent||Math.abs(z)>this.halfExtent)return;
     const y=Math.max(-8000,Math.min(24000,Math.round(at.y*1000)))||0;
     if(prev && Math.hypot(prev[0]-x,prev[1]-z,m.facing||m.falls?.layer?prev[2]-y:0)<Math.max(Math.min(400,m.radius*.38),m.radius>8000?m.radius*.24:0))return;
-    if(pts.length>=96&&(this.roadActive||m.kind==="pond")){
+    if(pts.length>=96&&this.roadActive){
       // Preserve both ends while making room for another stretch of road.
       const keep=(_:unknown,i:number)=>i%2===0||i===pts.length-1;
       this.samples=this.samples.filter(keep);
       this.heights=this.heights.filter(keep);
-      this.traced=this.traced.filter(keep);
       const reduced=pts.filter(keep);
       pts.splice(0,pts.length,...reduced);
     }
@@ -331,14 +329,10 @@ export class Blockout {
     }
     pts.push([x,z,h]);
     this.samples.push([x,z]);
-    this.traced.push(y);
-    this.heights.push(m.kind==="river"?h:m.kind==="pond"?y:Math.round(at.y*1000));
-    // A pond is drawn as an outline that closes back on its start.
-    this.drawLine(this.samples,.035,m.kind==="pond"&&pts.length>=3,true,this.heights);
+    this.heights.push(m.kind==="pond"||m.kind==="river"?h:Math.round(at.y*1000));
+    this.drawLine(this.samples,.035,false,true,this.heights);
   }
   private heights:number[]=[];
-  // Ground under each traced point (mm), for the level of a drawn lake.
-  private traced:number[]=[];
   private waterKey="";
   private detailsKey="";
   private detailsDirty=false;
@@ -386,7 +380,7 @@ export class Blockout {
       this.plan=undefined;
       this.bindLandscape();
     }
-    const waterKey=JSON.stringify([s.sea,s.ocean,marks?.filter(m=>["pond","river","drain"].includes(m.kind)),s.paint?.water,!!s.paint?.waterFX?.still?.height]);
+    const waterKey=JSON.stringify([s.sea,marks?.filter(m=>["pond","river","drain"].includes(m.kind)),s.paint?.water,!!s.paint?.waterFX?.still?.height]);
     this.waterDirty ||= this.waterKey!==waterKey;
     this.waterKey=waterKey;
   }
@@ -542,8 +536,6 @@ export class Blockout {
         this.water.rebuild(this.plan,this.state.paint?.water??"Lagoon",maps?.water);
         if(maps)maps.water=undefined;
       }
-      const open=this.state.motion?.ground!==false&&this.state.ocean?this.state.sea:undefined;
-      this.water.setOcean(open,this.halfExtent);
       if(this.waterDirty || terrainChanged || this.detailsDirty)refreshDetails();
       if(!resettle && this.bed)this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,this.waterDirty?undefined:terrainChanged?keys:[]);
       this.waterDirty=false;
@@ -1403,7 +1395,7 @@ export class Blockout {
       return true;
     }
     if(this.tool==="land"){
-      this.samples=[];this.heights=[];this.traced=[];
+      this.samples=[];this.heights=[];
       this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{fringe:this.forestFringe,scale:this.plantScale,...(this.forestMix?{mix:[...this.forestMix]}:{})}:{}),...(this.layer==="region"?{set:this.regionSet,softness:this.regionSoftness}:{})};
       if(this.layer==="river")this.draftMark.falls=this.flowOptions();
       if(this.facingAt && surfaces3D.some(k=>k===this.layer)){
@@ -1844,10 +1836,6 @@ export class Blockout {
         });
       }
       if(mark.falls?.layer && mark.points.length<2)throw Error("Drag downhill to add a stream.");
-      if(mark.kind==="pond"){
-        const outline=lakeOutline(mark.points,this.traced,mark.radius);
-        if(outline){mark.points=outline;mark.closed=true;}
-      }
       if(mark.kind==="pond" || mark.kind==="river") mark.after=after;
       (s.marks??=[]).push(mark);
       return layout(s,this.halfExtent);

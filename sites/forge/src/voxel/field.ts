@@ -16,7 +16,6 @@ import {smoothReach} from "./smooth.js";
 import {displacement} from "./flow.js";
 import {shape} from "./forms.js";
 import { type BasinCache, basin,locateBed,pageIndex,type Plan,blendReach,bedAt,cutBed,channels } from "./basins.js";
-import { extent } from "./hydrology.js";
 import type { Recipe, Stroke } from "./recipe.js";
 import type { Mark, Studio } from "./studio.js";
 
@@ -708,9 +707,9 @@ export function bedChunks(r:Recipe, marks=channels({ ...r, studio:adjustedStudio
   const span=r.grid.cellMm*r.grid.chunkCells,halo=HALO*r.grid.cellMm;
   const out=new Map<string,ChunkKey>();
   for(const m of marks){
-    const margin=m.radius+blendReach(m,r.terrain.baseMm)+halo, points=extent(m);
-    for(let n=0;n<points.length;n++){
-      const [x,z]=points[n],[u,v]=points[Math.max(0,n-1)];
+    const margin=m.radius+blendReach(m,r.terrain.baseMm)+halo;
+    for(let n=0;n<m.points.length;n++){
+      const [x,z]=m.points[n],[u,v]=m.points[Math.max(0,n-1)];
       const lo=(a:number,b:number)=>Math.max(r.boundsMm[0]/span,Math.floor((Math.min(a,b)-margin-1)/span));
       const hi=(a:number,b:number)=>Math.min(r.boundsMm[3]/span-1,Math.floor((Math.max(a,b)+margin)/span));
       for(let cx=lo(x,u);cx<=hi(x,u);cx++)for(let cz=lo(z,v);cz<=hi(z,v);cz++)

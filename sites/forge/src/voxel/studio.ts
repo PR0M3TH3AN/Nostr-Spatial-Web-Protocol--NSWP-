@@ -130,12 +130,8 @@ function readFalls(m:Mark,half:number):Falls|undefined {
     seed:n(f.seed??1,0,65535),rate:n(f.rate??100,10,250),...(edits?.length?{edits}:{})};
 }
 
-function readOcean(ocean:unknown,sea:unknown):true{
-  if(ocean!==true||sea===undefined)throw Error("An ocean needs a water level.");
-  return true;
-}
 // Terrain edit ID at which this watercourse was drawn. Absent on older maps.
-export type Mark = {/** Ponds: the points ring the shore and the water fills the inside (world format 2). */closed?:true;/** Region strokes: the ground layer set painted, 1–3, or 0 for the world's own (world format 1). */set?:number;falls?:Falls;after?:number;mix?:ForestMix;fringe?:number;road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
+export type Mark = {/** Region strokes: the ground layer set painted, 1–3, or 0 for the world's own (world format 1). */set?:number;falls?:Falls;after?:number;mix?:ForestMix;fringe?:number;road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
 function marks(input:Mark[]|undefined,half:number){
   if(input===undefined)return;
   if(!Array.isArray(input)||input.length>512) throw Error("Up to 512 landscape strokes.");
@@ -159,13 +155,12 @@ function marks(input:Mark[]|undefined,half:number){
     const history=m.after===undefined?{}:{after:n(m.after,0,Number.MAX_SAFE_INTEGER)};
     if(m.natural!==undefined && (m.natural!==true || (m.kind!=="pond"&&m.kind!=="river")))throw Error("Invalid bank profile.");
     if(m.kind==="pond"&&points.some(p=>p[2]!==points[0][2]))throw Error("A pond needs one level.");
-    if(m.closed!==undefined&&(m.closed!==true||m.kind!=="pond"||points.length<3))throw Error("A lake outline needs three points or more.");
     if(m.kind==="river"&&points.some((p,i)=>i>0&&p[2]>points[i-1][2]))throw Error("A river must flow downhill.");
     if(m.road!==undefined&&m.kind!=="road")throw Error("Unexpected road settings.");
     const road=m.kind==="road"?roadSettings(m.road):undefined;
     const width=2*(radius+apron(m)+(road?.walk??0))+500;
-    for(let i=0;i<points.length+(m.closed?1:0);i++){
-      const [x,z]=points[i%points.length], [u,v]=points[Math.max(0,i-1)];
+    for(let i=0;i<points.length;i++){
+      const [x,z]=points[i], [u,v]=points[Math.max(0,i-1)];
       budget+=Math.min(half*2+500,width+Math.abs(x-u))*Math.min(half*2+500,width+Math.abs(z-v));
     }
     if(budget>(half===32000?96_000_000_000:256_000_000_000))throw Error("Landscape brush budget reached. Undo a stroke.");
@@ -179,7 +174,7 @@ function marks(input:Mark[]|undefined,half:number){
       return {kind:m.kind,radius,points,softness:n(m.softness!,0,100),facing:m.facing.map(f=>n(f,0,5))};
     }
     if(m.kind==="mineral"||m.softness!==undefined)throw Error("Missing paint surface.");
-    return {kind:m.kind,radius,points,...history,...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{}),...(m.closed?{closed:true as const}:{})}:{}),...(m.kind==="forest"?{...(m.fringe===undefined?{}:{fringe:n(m.fringe,0,100)}),scale:n(m.scale??100,20,250),...(mix?{mix}:{})}:{})};
+    return {kind:m.kind,radius,points,...history,...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{...(m.fringe===undefined?{}:{fringe:n(m.fringe,0,100)}),scale:n(m.scale??100,20,250),...(mix?{mix}:{})}:{})};
   });
   return list.length?list:undefined;
 }
@@ -200,8 +195,6 @@ export interface Studio {
   wind?:WindSettings;
   sounds?:WindSounds;
   sea?:number;
-  /** The water level carries on past the map to the horizon (world format 2). Only with `sea`. */
-  ocean?:true;
   marks?: Mark[];
   backdrop?: Backdrop;
   plants?: Plant[];
@@ -359,7 +352,6 @@ export function layout(input: unknown,half=32000): Studio {
     ...(s.wind!==undefined ? {wind:windSettings(s.wind)} : {}),
     ...(s.sounds!==undefined ? {sounds:windSounds(s.sounds)} : {}),
     ...(s.sea!==undefined ? {sea:n(s.sea,-8000,24000)} : {}),
-    ...(s.ocean!==undefined ? {ocean:readOcean(s.ocean,s.sea)} : {}),
     ...(strokes ? {marks:strokes} : {}),
     ...(planting ? {plants:planting} : {}),
     ...(joints ? { joints } : {}),

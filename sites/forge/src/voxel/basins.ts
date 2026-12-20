@@ -28,7 +28,7 @@ export function changedChannels(before: Recipe, after: Recipe) {
   while (i < a.length && i < b.length && shape(a[i]) === shape(b[i])) i++;
   return a.slice(i).concat(b.slice(i));
 }
-import { blendBreaks, cascade, drop, extent, lakeReach, outlined, resolveMouths, rasterRadius, steepBank, WaterPlan, DRY } from "./hydrology.js";
+import { blendBreaks, cascade, drop, resolveMouths, rasterRadius, steepBank, WaterPlan, DRY } from "./hydrology.js";
 export { blendBreaks, cascade, drop, resolveMouths, steepBank } from "./hydrology.js";
 const cell = 250,
   empty = 32767;
@@ -95,9 +95,8 @@ export function basin(r: Recipe) {
     const page=(v:number)=>Math.max(0,Math.min(19,Math.floor((v+320000)/32000)));
     for(const m of marks){
       const d=m.radius+blendReach(m,r.terrain.baseMm)+cell;
-      const points=extent(m);
-      for(let i=0;i<points.length;i++){
-        const [x,z]=points[i],[u,v]=points[i-1]??points[i];
+      for(let i=0;i<m.points.length;i++){
+        const [x,z]=m.points[i],[u,v]=m.points[i-1]??m.points[i];
         for(let j=page(Math.min(z,v)-d);j<=page(Math.max(z,v)+d);j++)
           for(let k=page(Math.min(x,u)-d);k<=page(Math.max(x,u)+d);k++)
             keys.add(k+j*20);
@@ -118,7 +117,7 @@ export function basin(r: Recipe) {
     minX=minZ=160000;
     for(const m of marks){
       const d=m.radius+blendReach(m,r.terrain.baseMm)+8*cell;
-      for(const [x,z] of extent(m)){
+      for(const [x,z] of m.points){
         minX=Math.min(minX,x-d); minZ=Math.min(minZ,z-d);
         maxX=Math.max(maxX,x+d); maxZ=Math.max(maxZ,z+d);
       }
@@ -168,61 +167,6 @@ function raster(r:Recipe,marks:Mark[],minX:number,minZ:number,size:number):Plan{
     const width=rasterRadius(m), radius=m.radius+blendReach(m,r.terrain.baseMm), shoulder=radius-width,
       depth = m.depth ?? 350;
     let count = 0;
-    // One sample of this stroke's bed: its distance from the centre line and the water level there.
-    const visit = (k:number, j:number, distance:number, level:number) => {
-        const col=k+(minX+32000)/cell, row=j+(minZ+32000)/cell;
-        const d = distance / width,
-          id = j * size + k;
-        if (shoulder && closest && closest[id] <= distance) return;
-        // A raised lip of uncut soil hides the perimeter of the level sheet.
-        const bank = Math.min(1, Math.max(0, (d - 0.32) / 0.68));
-        // Vary the shelf, leaving an unbroken rim above the still water.
-        const uBank = shoulder
-          ? Math.max(
-              0,
-              Math.min(
-                1,
-                (d - 0.14) / 0.86 +
-                bank * (1 - bank) * 0.34 * (Math.sin(col * 0.29 + row * 0.13) + 0.55 * Math.sin(row * 0.47 - col * 0.21)),
-              ),
-            )
-          : bank;
-        const y = Math.round(level - depth + (depth + 180) * (shoulder ? uBank * uBank * (3 - 2 * uBank) : bank * bank));
-        if (shoulder && closest && fill) {
-          // A minimum bed under the wet footprint and a sloping shoulder.
-          // At a bend the nearest segment owns the bank, not its end cap.
-          const outside = Math.max(0, distance - width);
-          const rim = Math.min(1, outside / shoulder);
-          // Fade the support into nearby ground before releasing the
-          // constraint. A fixed multi-metre drop over one voxel leaves teeth.
-          const t=rim*rim*(3-2*rim);
-          const base=r.terrain.baseMm;
-          const floor = Math.round(y - (steep || y>base ? t*Math.max(0,y-base)+rim**5*1100 : Math.max(0, rim - 0.16) ** 3 * 55000));
-          const ceiling = Math.round(y + (steep ? t*Math.max(0,base-y)+rim**3*14500 : rim**3*36000));
-          if (closest[id] === Infinity) touched[count++] = id;
-          closest[id] = distance;
-          localCut[id] = Math.max(-7750, Math.min(24000, ceiling));
-          localFill[id] = Math.max(-8000, Math.min(24000, floor));
-        } else {
-          if (pools && y <= bed[id]) pools[id] = Number(m.kind==="pond");
-          if (banks && y <= bed[id]) banks[id] = markId * 64 + Math.round(63 * d);
-          bed[id] = Math.min(bed[id], Math.max(-7750, y));
-          if (wet && fill) {
-            wet[id] = 1;
-            fill[id] = empty;
-          }
-        }
-    };
-    if (outlined(m)) {
-      // A drawn lake: one pass over its box, flat at its own level.
-      const [[ax,az],[bx,bz]] = extent(m), level = m.points[0][2];
-      const z1 = at(bz + radius,minZ), x1 = at(bx + radius,minX);
-      for (let j = at(az - radius,minZ); j <= z1; j++)
-        for (let k = at(ax - radius,minX); k <= x1; k++) {
-          const distance = lakeReach(m, k * cell + minX, j * cell + minZ);
-          if (distance < radius) visit(k, j, distance, level);
-        }
-    } else
     for (let i = m.points.length > 1 ? 1 : 0; i < m.points.length; i++) {
       const [x, z, h] = m.points[Math.max(0, i - 1)],
         [u, v, w] = m.points[i];
@@ -239,9 +183,50 @@ function raster(r:Recipe,marks:Mark[],minX:number,minZ:number,size:number):Plan{
           const t = Math.min(1, Math.max(0, (px * dx + pz * dz) / len2));
           const distance = Math.sqrt((px - t * dx) ** 2 + (pz - t * dz) ** 2);
           if (distance >= radius) continue;
+          const col=k+(minX+32000)/cell, row=j+(minZ+32000)/cell;
+          const d = distance / width,
+            id = j * size + k;
+          if (shoulder && closest && closest[id] <= distance) continue;
           const fall = drop(h - w, Math.sqrt(len2));
           const level = h + (w - h) * (fall ? cascade(t, (px * dz - pz * dx) / Math.sqrt(len2), (h-w)/Math.sqrt(len2)) : t);
-          visit(k, j, distance, level);
+          // A raised lip of uncut soil hides the perimeter of the level sheet.
+          const bank = Math.min(1, Math.max(0, (d - 0.32) / 0.68));
+          // Vary the shelf, leaving an unbroken rim above the still water.
+          const uBank = shoulder
+            ? Math.max(
+                0,
+                Math.min(
+                  1,
+                  (d - 0.14) / 0.86 +
+                    bank * (1 - bank) * 0.34 * (Math.sin(col * 0.29 + row * 0.13) + 0.55 * Math.sin(row * 0.47 - col * 0.21)),
+                ),
+              )
+            : bank;
+          const y = Math.round(level - depth + (depth + 180) * (shoulder ? uBank * uBank * (3 - 2 * uBank) : bank * bank));
+          if (shoulder && closest && fill) {
+            // A minimum bed under the wet footprint and a sloping shoulder.
+            // At a bend the nearest segment owns the bank, not its end cap.
+            const outside = Math.max(0, distance - width);
+            const rim = Math.min(1, outside / shoulder);
+            // Fade the support into nearby ground before releasing the
+            // constraint. A fixed multi-metre drop over one voxel leaves teeth.
+            const t=rim*rim*(3-2*rim);
+            const base=r.terrain.baseMm;
+            const floor = Math.round(y - (steep || y>base ? t*Math.max(0,y-base)+rim**5*1100 : Math.max(0, rim - 0.16) ** 3 * 55000));
+            const ceiling = Math.round(y + (steep ? t*Math.max(0,base-y)+rim**3*14500 : rim**3*36000));
+            if (closest[id] === Infinity) touched[count++] = id;
+            closest[id] = distance;
+            localCut[id] = Math.max(-7750, Math.min(24000, ceiling));
+            localFill[id] = Math.max(-8000, Math.min(24000, floor));
+          } else {
+            if (pools && y <= bed[id]) pools[id] = Number(m.kind==="pond");
+            if (banks && y <= bed[id]) banks[id] = markId * 64 + Math.round(63 * d);
+            bed[id] = Math.min(bed[id], Math.max(-7750, y));
+            if (wet && fill) {
+              wet[id] = 1;
+              fill[id] = empty;
+            }
+          }
         }
     }
     if (closest && fill && wet)
