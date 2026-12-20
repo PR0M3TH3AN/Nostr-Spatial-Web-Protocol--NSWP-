@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 const up = new THREE.Vector3(0, 1, 0);
 const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
-export const clampScale = (s: number, side=64) => THREE.MathUtils.clamp(s, 0.006*64/side, 0.4);
+export const clampScale = (s: number, side=64) => THREE.MathUtils.clamp(s, 0.006*64/side, 1);
 
 // Three gives the XR array camera a world matrix that includes the player rig,
 // but the camera itself has no parent. Its getters recompute that matrix from
@@ -174,7 +174,7 @@ export class Overview {
       this.angle = angle;
     } else {
       this.model.quaternion.setFromAxisAngle(up, angle - this.angle).multiply(this.rotation);
-      this.place(this.local, at, (this.scale * span) / this.span);
+      this.place(this.local, at, Math.min(.4, (this.scale * span) / this.span));
     }
     return true;
   }
@@ -183,5 +183,6 @@ export class Overview {
     this.model.worldToLocal(this.local.copy(from));
     this.model.rotateY(-angle);
     this.place(this.local, to, this.model.scale.x * ratio);
+    this.model.updateMatrixWorld();
   }
 }

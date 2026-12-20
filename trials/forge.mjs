@@ -1831,6 +1831,60 @@ async function editorErrorsTrial() {
 }
 
 // Same populated map, same gestures. Timings are observations, never pass thresholds.
+async function editorLodTrial() {
+  const ctx=await context();
+  try {
+    const populated=process.argv.includes("--populated");
+    const h=await open(ctx,populated?"":"?size=640");
+    const {page,ev,frames,forge,until}=h;
+    if(populated){
+      await ev(()=>window.__nswpTest.controls.run("fg-bellwater640"));
+      if(!await until(()=>ev(()=>window.__nswpTest.state.forge.ready &&
+        window.__forge.recipe().boundsMm[3]===320000),60000))throw Error("640 m load failed");
+    }
+    if(await page.locator("#forge-welcome[open]").isVisible())await dismissWelcome(h);
+    const dock=page.getByLabel("Forge workspace");
+    const click=name=>dock.getByRole("button",{name,exact:true}).click({timeout:8000});
+    await click("Preview"); await click("LOD wireframe");
+    const before=await forge();
+    const sample=async label=>{
+      await frames(5);
+      // Allow the focus debounce to expire before testing the worker queue.
+      await page.waitForTimeout(150);
+      await until(()=>ev(()=>!window.__forge.adaptive().busy),30000);
+      await frames(3);
+      const {focus,levels,failed,swaps}=await ev(()=>window.__forge.adaptive());
+      const scale=(await forge()).scale;
+      console.log(label,{scale,focus,levels,failed,swaps});
+      await h.shot((populated?"bellwater-":"")+"lod-"+label);
+      return {scale,focus,levels,failed,swaps};
+    };
+    await sample("fit");
+    await page.mouse.move(625,318);
+    await page.mouse.wheel(0,-960);
+    const near=await sample("near");
+    await drag(page,[625,318],[360,450],6);
+    const pan=await sample("pan");
+    await page.mouse.move(550,350);
+    for(let i=0;i<4;i++){await page.mouse.wheel(0,-800);await frames(3);}
+    const close=await sample("close");
+    await page.mouse.down({button:"right"});
+    await page.mouse.move(645,210,{steps:6});
+    await page.mouse.up({button:"right"});
+    await sample("orbit");
+    await click("Fit");
+    check("Fit recentres residency",await until(()=>ev(()=>{
+      const {focus,busy}=window.__forge.adaptive();
+      return !busy && focus?.x===0 && focus.z===0 && focus.minSpan>=32;
+    }),30000));
+    const far=await sample("return");
+    check("pan moves high detail away from spawn",Math.hypot(pan.focus.x-near.focus.x,pan.focus.z-near.focus.z)>8 && !!pan.levels[8],pan);
+    check("desktop close zoom reaches life size",close.scale>=1 && !!close.levels[8],close);
+    check("Fit recovers the overview",Math.abs(far.scale-before.scale)<.00001 && !far.failed,far);
+    check("mouse inspection keeps world unchanged",before.root===(await forge()).root && !h.errors.length,h.errors);
+  }finally{await ctx.close();}
+}
+
 async function waterOutlineTrial() {
   const ctx=await context();
   try {
@@ -1840,10 +1894,15 @@ async function waterOutlineTrial() {
     const dock=page.getByLabel("Forge workspace"),prop=page.getByLabel("Forge inspector",{exact:true});
     const click=id=>prop.locator('[data-id="'+id+'"]').first().click({timeout:8000});
     await dock.locator('[data-tool="Water"]').click();
-    await click("fg-sea");
     await click("fg-water-ocean");
     check("ocean enabled",await until(()=>ev(()=>window.__forge.recipe().studio?.ocean)));
     await frames(4);
+    check("wave height visible in Water",await prop.getByText("Wave height",{exact:false}).first().isVisible());
+    await ev(()=>window.__nswpTest.controls.run("fg-wave-height","250"));
+    check("edit ocean wave height",await until(()=>ev(()=>window.__forge.recipe().studio?.paint?.waterFX?.still?.height===250)));
+    await h.shot("ocean-waves");
+    await click("fg-wave-open");
+    check("advanced settings open",await prop.getByText("Water clarity",{exact:false}).first().isVisible());
     await click("fg-sea");
     check("remove level clears ocean",await until(()=>ev(()=>window.__forge.recipe().studio?.sea===undefined && !window.__forge.recipe().studio?.ocean)));
     await click("fg-land-pond");
@@ -2104,6 +2163,7 @@ let timing = null;
 try {
   if (process.argv.includes("--test-links")) await testLinksTrial();
   else if (process.argv.includes("--editor-errors")) await editorErrorsTrial();
+  else if (process.argv.includes("--editor-lod")) await editorLodTrial();
   else if (process.argv.includes("--water-outline")) await waterOutlineTrial();
   else if (process.argv.includes("--stroke-study")) await strokeTrial();
   else if (process.argv.includes("--usability")) await usabilityTrial();

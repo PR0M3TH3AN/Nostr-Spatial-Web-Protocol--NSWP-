@@ -31,6 +31,12 @@ A storage page can cover multiple render chunks. File size, working memory and p
 - A private BitLogin save splits the same packed payload into one to four **data parts** of up to 30,500 characters each. The upper bound of 122,000 encoded characters corresponds to 91,500 gzip bytes. Two further encrypted writes update the head and library. The encrypted messages have their own overhead. Saves require readback and space in the index. Files is a fallback within the file limit.
 - Public sharing publishes the entire editable snapshot. Review private information first. An account revision stays encrypted. A root identifies a recipe and verifies it once obtained. Finding it on a new device requires the data or a resolvable reference.
 
+### Surface sculpting and regional saves
+
+The work limit is 600 million weighted units. Each profile projects its path once per horizontal column. The estimate charges one unit per path point, one for each group of eight vertical samples and eight extra for noise, landforms or erosion. The charge stays between one twentieth and the full legacy cost. Volumetric edits and single footprints over 150 million samples keep their full legacy cost. This estimate is independent of zoom, file size and frame time.
+
+Regional scenes retain their original `work` calculation when it fits. Only larger histories include `columnWork: true` with the new total. Reads verify the base reservation, every partial assembly and the exact total on completion. When editing older streamed worlds, Forge credits the known base profiles and reserves the original cost of unloaded pages. Older editors may refuse an extended history. Keep the original revision for use with those builds.
+
 ## World format
 
 A recipe states `format` when it uses a feature that older editors can't read. Recipes without such features omit the field and keep their original root. This editor reads up to format 3 and refuses a newer world with a message that names both numbers.

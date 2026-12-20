@@ -798,7 +798,20 @@ function strokeIndex(r: Recipe) {
   let remaining = 65536;
   for (const s of r.edits) {
     const keys = chunksTouched(r, s);
-    if ((remaining -= keys.length) < 0) return undefined;
+    if ((remaining -= keys.length) < 0) {
+      // Broad histories can fill the index even on a sparse map. Keep one
+      // box per stroke instead and scan only bounds for a requested chunk.
+      // Preserve order so checkpoint counts still refer to the same prefix.
+      const entries=r.edits.map(s=>({s,b:strokeBox(s)}));
+      return (c:ChunkKey) => {
+        const {origin,size}=chunkSpan(r,c), cell=r.grid.cellMm;
+        const matches:Stroke[]=[];
+        for(const {s,b} of entries){
+          if(!origin.some((v,i)=>v*cell>b[i+3] || (v+size-1)*cell<b[i]))matches.push(s);
+        }
+        return matches;
+      };
+    }
     for (const c of keys) {
       const k = keyOf(c);
       const list = buckets.get(k);
@@ -806,7 +819,7 @@ function strokeIndex(r: Recipe) {
       else buckets.set(k, [s]);
     }
   }
-  return buckets;
+  return (c:ChunkKey) => buckets.get(keyOf(c)) ?? [];
 }
 
 /** Retain only pre-water, pre-gesture fields. Undo and remote branches can
@@ -838,11 +851,11 @@ export class BrushCache {
     const start = r.edits.length - 1;
     return (c: ChunkKey) => {
       const span = r.grid.cellMm * r.grid.chunkCells;
-      if (epoch !== this.epoch || !index || [c.cx,c.cy,c.cz].some((v,i) =>
+      if (epoch !== this.epoch || [c.cx,c.cy,c.cz].some((v,i) =>
           v*span < r.boundsMm[i] || v*span >= r.boundsMm[i+3])) return chunkField(r, c, this.hills);
       const key = keyOf(c);
       const prior = this.fields.get(key);
-      const edits = index.get(key) ?? [];
+      const edits = index(c);
       if (!edits.length) return chunkField(r, c, this.hills, undefined, start, true);
       if (prior) {
         this.fields.delete(key);

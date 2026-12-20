@@ -95,7 +95,12 @@ export class BlossomTiles {
   get activePages():ReadonlyMap<Pin,Stroke[]|Row[]>{return this.active;}
   private pending?:AbortController;
   private query:ReturnType<typeof pageTree>;
+  private readonly reservedWork?:number;
   private constructor(readonly index:Release,private base:Recipe,private scene?:Scene,private reader=readPin,readonly horizon?:Horizon){
+    // Credit only verified base strokes. Unseen legacy pages retain their
+    // full signed reservation until the whole world is assembled.
+    if(scene?.work!==undefined)this.reservedWork=scene.columnWork ? scene.work
+      : scene.work-checkBudget(base,"volume")+checkBudget(base);
     this.assets=index.parts.filter(p=>p.slot==="asset");
     this.directories=index.parts.filter(p=>p.slot==="branch");
     this.pins=index.parts.filter(p=>p.slot==="tile");
@@ -217,8 +222,8 @@ export class BlossomTiles {
   overlay:Stroke[]=[];
   // Count unloaded pages too when warning the author during a gesture.
   sculptWork(current:Recipe){
-    return this.scene?.work===undefined ? checkBudget(current)
-      : this.scene.work + checkBudget({...this.base,edits:this.overlay});
+    return this.reservedWork===undefined ? checkBudget(current)
+      : this.reservedWork + checkBudget({...this.base,edits:this.overlay});
   }
   // A brush crossing a corner must see every contributor within its sweep,
   // including neighbours supplying normals, smooth samples and bank heights.
@@ -232,7 +237,7 @@ export class BlossomTiles {
     if(strokes[0].id<this.nextId||strokes.length+this.index.info.count>LIMITS.strokes)
       throw Error("Invalid regional edit history.");
     // Reserve work for the entire signed revision, including unloaded pages.
-    if(this.scene?.work!==undefined && checkBudget({...this.base,edits:strokes})+this.scene.work>SCULPT_BUDGET)
+    if(this.reservedWork!==undefined && checkBudget({...this.base,edits:strokes})+this.reservedWork>SCULPT_BUDGET)
       throw Error(SCULPT_LIMIT);
     const prior=this.index.parts.reduce((sum,p)=>sum+(p.subtree?.decoded??p.decoded),0);
     const extra=new TextEncoder().encode(JSON.stringify(strokes.map(s=>["edits",s.id,s]))).length;

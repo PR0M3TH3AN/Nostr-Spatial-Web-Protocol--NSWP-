@@ -626,7 +626,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     }),
   });
   const water=()=>b.state.paint?.water??"Lagoon";
-  const flood=(step:number)=>change(s=>{s.sea=Math.max(-8000,Math.min(24000,(s.sea??4000)+step));});
   const land=(kind:Layer,label:string)=>add({id:"fg-land-"+kind,label,icon:"raise",
     on:()=>b.tool==="land"&&b.layer===kind,act(){
       const off=b.tool==="land"&&b.layer===kind;
@@ -638,12 +637,12 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-sea",label:()=>b.state.sea===undefined?"Add water level · 4.10 m":"Remove level · "+metres(b.state.sea),
     on:()=>b.state.sea!==undefined,act:()=>change(s=>{if(s.sea===undefined)s.sea=4100;else {delete s.sea;delete s.ocean;}})});
   add({id:"fg-water-ocean",label:()=>"Infinite ocean · "+(b.state.ocean?"On":"Off"),
-    hidden:()=>b.state.sea===undefined,on:()=>!!b.state.ocean,
-    act:()=>change(s=>{if(s.ocean)delete s.ocean;else if(s.sea!==undefined)s.ocean=true;})});
-  // Quarter-metre steps, as the raise and lower buttons it replaces had.
-  sliderStep.set("fg-water-level",1);
-  environment.slider("fg-water-level","Water level",()=>b.state.sea===undefined,()=>Math.round((b.state.sea??4100)/250),
-    async n=>{await flood(n*250-(b.state.sea??4000));},96,-32,n=>metres(n*250));
+    on:()=>!!b.state.ocean,
+    act:()=>change(s=>{if(s.ocean)delete s.ocean;else {s.sea??=4100;s.ocean=true;}})});
+  // Centimetre slider resolution preserves the initial 4.10 m level.
+  sliderStep.set("fg-water-level",25);
+  environment.slider("fg-water-level","Water level",()=>b.state.sea===undefined,()=>Math.round((b.state.sea??4100)/10),
+    async n=>change(s=>{s.sea=n*10;}),2400,-800,n=>metres(n*10));
   add({id:"fg-water-style",label:()=>"Water · "+water(),act:()=>change(s=>{
     s.paint={...s.paint??original,water:cycle(Object.keys(waters) as WaterStyle[],water())};
   })});

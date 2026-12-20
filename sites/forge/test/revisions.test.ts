@@ -436,3 +436,27 @@ it("accepts a second press during preparation, then commits both in order", asyn
   expect(f.recipe().edits.map(s=>s.pointsMm[0][0])).toEqual([-4000,4000]);
   expect(storage.get("forge:last")).toBe(await stateRoot(f.recipe()));
 });
+
+it("keeps bends across a 640 m world with a 21.75 m Raise brush at 1:236",async()=>{
+  const {f,storage}=await fixture(false,true);
+  const initial=f.root;
+  f.mode="add";
+  f.view.active=true;
+  f.group.scale.setScalar(1/236);
+  f.showScale=false;
+  f.radiusM=21.75;
+  f.profile.height=1450;
+  expect(f.begin(new THREE.Vector3(-200,4,0),"mouse")).toBe(true);
+  for(let i=1;i<=50;i++)f.extend(new THREE.Vector3(-200+8*i,4,3*(i%2)));
+  const finish=f.end();
+  await prepareNext();
+  flush();
+  await finish;
+  expect(f.recipe().edits[0].pointsMm).toHaveLength(51);
+  expect(storage.get("forge:last")).toBe(await stateRoot(f.recipe()));
+  const undo=f.undo();
+  await prepareNext();
+  flush();
+  await undo;
+  expect(f.root).toBe(initial);
+});
