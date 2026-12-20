@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge sculpting on large maps.** Surface strokes use the displayed terrain grid while editing. Detail catches up when the brush pauses. Local edits reuse unchanged roots, paint, rock contacts and waterfall sites. If a river moves, the editor rechecks flooded and newly exposed plants. World files and Undo history keep the full stroke.
+
 - **Forge terrain workers.** Large terrain updates now group vertical layers so each worker can reuse the same height samples. Each worker reuses the last unchanged river and pond bed while replaying bank edits, including Undo and Redo.
 
 - **Forge terrain editing.** Workers now prepare local sculpt strokes, Undo and Redo. Drag previews reuse the terrain history already on each worker. With Baked ground enabled, returning to an area restores its fine detail after eviction.

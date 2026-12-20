@@ -385,7 +385,7 @@ export function sculptedBasin(r:Recipe, cache?: BasinCache) {
     bedCache.set(r,bed);
     return bed;
   }
-  const marks = channels(r), edits=bankEdits(r,marks);
+  const marks = channels(r), edits=bankEdits(r,marks).map(s=>({s,b:strokeBox(s)}));
   const result=!edits.length ? bed : bed.pages ?
     pageIndex(new Map([...bed.pages].map(([key,page])=>[key,sculptPage(r,page,marks,edits)]))) :
     sculptPage(r,bed,marks,edits);
@@ -393,13 +393,14 @@ export function sculptedBasin(r:Recipe, cache?: BasinCache) {
   return result;
 }
 
-function sculptPage(r:Recipe,bed:Plan,marks:Mark[],edits:Stroke[]):Plan{
+function sculptPage(r:Recipe,bed:Plan,marks:Mark[],edits:{s:Stroke;b:ReturnType<typeof strokeBox>}[]):Plan{
   if(!bed.banks)return bed;
-  const cut = bed.cut.slice(), fill = bed.fill?.slice();
+  // The raw bed already contains its rim. Copy only when an edit
+  // reaches an owned sample. Most 32 m pages are untouched by a drag.
+  let cut=bed.cut,fill=bed.fill;
   const lo = (v:number)=>Math.max(0,Math.ceil(v/250));
   const hi = (v:number)=>Math.min(bed.size-1,Math.floor(v/250));
-  for (const s of edits) {
-    const b=strokeBox(s);
+  for (const {s,b} of edits) {
     const x1=hi(b[3]-bed.minX), z1=hi(b[5]-bed.minZ);
     for (let j=lo(b[2]-bed.minZ); j<=z1; j++) for (let i=lo(b[0]-bed.minX); i<=x1; i++) {
       const id=i+j*bed.size, owner=bed.banks[id];
@@ -412,10 +413,12 @@ function sculptPage(r:Recipe,bed:Plan,marks:Mark[],edits:Stroke[]):Plan{
       const width=(owner&63)/63;
       const weight=.2+.8*ease(saturate((width-.25)/.7));
       const displacement=Math.round(weight*delta);
+      if(cut===bed.cut){cut=cut.slice();fill=fill?.slice();}
       cut[id]=Math.max(-7750,Math.min(24000, y+displacement));
       if (fill && fill[id]!==32767) fill[id]=Math.max(-8000,Math.min(24000,fill[id]+displacement));
     }
   }
+  if(cut===bed.cut)return bed;
   // Lowered banks can widen a channel up to its last drawn corner.
   // Reapply the minimum after sculpting so the sheet cannot float.
   if (bed.rim && fill) for(let i=0;i<cut.length;i++) {
@@ -701,19 +704,50 @@ export function fieldReader(r: Recipe, base?: Sample) {
       if (nearby) for (const { s, b } of nearby) {
         if ((s.flow || s.op === "add" || s.op === "smooth" || s.profile?.curve === "level") && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5]) top = Math.max(top, b[4] - (s.op==="smooth" ? verticalReach(s) : s.profile ? 0 : STROKE_MARGIN_MM));
       }
+      const grades:{y:number;weight:number}[]=[];
+      for(const pad of pads){
+        const weight=padWeight(pad,x,z);
+        if(weight)grades.push({y:pad.y,weight});
+      }
       // An overlay only indexes the last stroke. Its base may contain raised ground.
       if (base) top = r.boundsMm[4];
       else {
         const baseFloor=bed?.fill?bedAt(bed.fill,x,z,true):32767;
         if(baseFloor!==32767)top=Math.max(top,baseFloor);
-        let graded=false;
-        for(const pad of pads)if(padWeight(pad,x,z)){
-          graded=true;
-          top=Math.max(top,pad.y);
-        }
-        if(!nearby&&!graded)return bed?Math.min(top,bedAt(bed.cut,x,z)):height;
+        for(const pad of grades)top=Math.max(top,pad.y);
+        if(!nearby&&!grades.length)return bed?Math.min(top,bedAt(bed.cut,x,z)):height;
       }
-      return terrainTop(r, sample, x, z, top);
+      // A vertical search visits the same horizontal sample dozens of
+      // times. Resolve the hills, banks and surface brush weights once.
+      // Keep the original stroke order, Y clipping and half-cell search
+      // for cavities, overlapping cuts and stacked surfaces.
+      const cut=bed?bedAt(bed.cut,x,z):32767;
+      const fill=bed?.fill?bedAt(bed.fill,x,z,true):32767;
+      const hits:{s:Stroke;b:number[];col?:Column}[]=[];
+      // A broad brush may reach the ceiling yet raise the ground by only
+      // centimetres. Bound each profile's maximum lift with upward rounding.
+      // Volumetric edits, overlays and saturated base fields keep the full scan.
+      let ceiling=base || r.boundsMm[4]-height>FIELD_MAX ? Infinity : height;
+      if(nearby)for(const {s,b} of nearby){
+        if(x<b[0]||z<b[2]||x>b[3]||z>b[5])continue;
+        const col=s.profile?profileColumn(r,s,x,z):undefined;
+        if(!s.profile)ceiling=Infinity;
+        else if(col){
+          if(s.op==="smooth" || s.profile.curve==="level")ceiling=Math.max(ceiling,Math.ceil(col.target)+1);
+          else ceiling+=Math.ceil(Math.max(0,-col.delta))+1;
+        }
+        if(!s.profile||col)hits.push({s,b,col});
+      }
+      for(const pad of grades)ceiling=Math.max(ceiling,pad.y);
+      if(fill!==32767)ceiling=Math.max(ceiling,fill);
+      return terrainTop(r,y=>{
+        let f=base?base(x,y,z):clamp16(y-height);
+        for(const {s,b,col} of hits){
+          if(y>=b[1] && y<=b[4])f=col?applyProfile(s,col,f,y):sculpt(r,s,f,x,y,z);
+        }
+        for(const pad of grades)if(Math.abs(y-pad.y)<2000)f=grade(f,y-pad.y,pad.weight);
+        return bed?cutBed(f,y,cut,fill):f;
+      },top,ceiling);
     },
   });
 }
@@ -722,16 +756,18 @@ export function fieldReader(r: Recipe, base?: Sample) {
  * clipped to each brush box, so its magnitude cannot safely skip empty air.
  * Raise and Smooth can put ground above the hills. Start at the highest possible
  * add in this column, then bracket the surface in half-cell steps. */
-function terrainTop(r: Recipe, sample: Sample, x: number, z: number, top: number): number {
+function terrainTop(r: Recipe, sample: (y:number)=>number, top: number, ceiling:number): number {
   let hi = Math.min(r.boundsMm[4], top);
   const step = Math.max(1, Math.floor(r.grid.cellMm / 2));
-  if (sample(x, hi, z) <= 0) return hi;
+  // Keep the same half-cell phase, including one known air sample.
+  if(hi>ceiling+step)hi-=step*Math.min(Math.floor((hi-r.boundsMm[1])/step),Math.floor((hi-ceiling-1)/step));
+  if (sample(hi) <= 0) return hi;
   while (hi > r.boundsMm[1]) {
     let lo = Math.max(hi - step, r.boundsMm[1]);
-    if (sample(x, lo, z) <= 0) {
+    if (sample(lo) <= 0) {
       while (hi - lo > 1) {
         const mid = Math.floor((hi + lo) / 2);
-        if (sample(x, mid, z) <= 0) lo = mid;
+        if (sample(mid) <= 0) lo = mid;
         else hi = mid;
       }
       return lo;

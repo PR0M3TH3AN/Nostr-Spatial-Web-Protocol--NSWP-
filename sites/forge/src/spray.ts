@@ -1,6 +1,6 @@
 import * as T from "three";
 import { spriteFootprint } from "./sprite-footprint.js";
-import { CELL, DRY, type Landscape } from "./landscape.js";
+import { CELL, DRY, type ChannelPage, type Landscape } from "./landscape.js";
 import { ribbonStations } from "./ribbons.js";
 import type { Mark } from "./voxel/studio.js";
 import { weatherTile } from "./weathering.js";
@@ -12,14 +12,17 @@ type Cascade = { start: T.Vector3; end: T.Vector3; force: number; splash: boolea
 // Inspect the *resolved* channel (after pool and sea clipping). A painted
 // direction or grade alone doesn't imply a fall, e.g. inside a level pond.
 // Sample solid impacts at build time only, even for very wide spillways.
-function sources(plan: Landscape, surface: Surface, budget:number) {
-  const pages=[...plan.channels.values()].filter(p=>p.reach);
-  const falls: Cascade[] = [];
-  let probes = 0;
+// Channel pages are immutable once resolved. Keep only the bounded
+// sequence of steep sites, never the changing model or ground hits.
+const sites=new WeakMap<Landscape,{pages:ChannelPage[]; cells:number[]}>();
+function steepSites(plan:Landscape,pages:ChannelPage[]){
+  const prior=sites.get(plan);
+  if(prior && prior.pages.length===pages.length && pages.every((p,i)=>p===prior.pages[i]))return prior.cells;
+  const cells:number[]=[];
   // Round-robin over page cores. Halos provide up to eight upstream
   // probes, but never own a second emitter on a shared edge.
   const width=pages[0]?.width??0;
-  for(let cell=0;cell<width*width*pages.length && probes<budget;cell++){
+  for(let cell=0;cell<width*width*pages.length && cells.length<512;cell++){
     const page=pages[cell%pages.length],{levels,grade,flow,bank,side:N}=page;
     const order=(Math.floor(cell/pages.length)*40503)%(width*width);
     const i=order%width+page.halo+(Math.floor(order/width)+page.halo)*N;
@@ -32,10 +35,31 @@ function sources(plan: Landscape, surface: Surface, budget:number) {
     const x = (i % N + .5) * CELL+page.minX, z = (Math.floor(i/N) + .5) * CELL+page.minZ;
     const j = index(x+dx,z+dz);
     if (j < 0 || levels[j] === DRY || levels[i] - levels[j] < 80) continue;
+    cells.push(i*pages.length+cell%pages.length);
+  }
+  sites.set(plan,{pages,cells});
+  return cells;
+}
+
+function sources(plan: Landscape, surface: Surface, budget:number) {
+  const falls:Cascade[]=[];
+  if(budget<=0)return falls;
+  const pages=[...plan.channels.values()].filter(p=>p.reach);
+  const candidates=steepSites(plan,pages);
+  for(let n=0;n<Math.min(candidates.length,budget);n++){
+    const cell=candidates[n];
+    const page=pages[cell%pages.length],{levels,flow,bank,side:N}=page;
+    const i=Math.floor(cell/pages.length);
+    const index=(x:number,z:number)=>{
+      const u=Math.floor((x-page.minX)/CELL),v=Math.floor((z-page.minZ)/CELL);
+      return u<0||v<0||u>=N||v>=N?-1:u+v*N;
+    };
+    const dx = flow[2*i] * CELL / 100, dz = flow[2*i+1] * CELL / 100;
+    const x = (i % N + .5) * CELL+page.minX, z = (Math.floor(i/N) + .5) * CELL+page.minZ;
+    const j = index(x+dx,z+dz);
     const ahead = plan.level(x+2*dx,z+2*dz);
     // A solid face or ledge intercepts the moving sheet before it
     // reaches still water. Exclude high ceilings and submerged beds.
-    probes++;
     const hit = surface(x+dx,z+dz,levels[i]+100);
     const rock = Number.isFinite(hit) && hit <= levels[i]+100 && hit >= levels[j]-35;
     const base = rock ? Math.min(hit,levels[i]) : levels[j];

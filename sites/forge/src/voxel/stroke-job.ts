@@ -1,5 +1,5 @@
 import { canonical, sha256Hex } from "./canonical.js";
-import { adjustedStudio, bedChunks, chunksTouched, keyOf } from "./field.js";
+import { adjustedStudio, bedChunks, chunksTouched, keyOf, strokeBox } from "./field.js";
 import { changedChannels } from "./basins.js";
 import type { Recipe, Stroke } from "./recipe.js";
 import { normalizeEdits } from "./strokes.js";
@@ -32,7 +32,8 @@ export async function prepareStroke(input: Recipe, request: StrokeRequest) {
   stamps?.push(performance.timeOrigin + performance.now());
   const before = { ...r, edits: edits.slice(0, from).concat(removed) };
   const dirty = new Set<string>();
-  for (const stroke of removed.concat(edits.slice(from))) {
+  const changed=removed.concat(edits.slice(from));
+  for (const stroke of changed) {
     for (const c of chunksTouched(r, stroke)) dirty.add(keyOf(c));
   }
   const cuts = changedChannels({ ...before, studio: adjustedStudio(before) }, { ...r, studio: adjustedStudio(r) });
@@ -40,6 +41,20 @@ export async function prepareStroke(input: Recipe, request: StrokeRequest) {
   const keys = [...dirty];
   stamps?.push(performance.timeOrigin + performance.now());
   const plan = focus ? streamedPlan(r, focus, prior, keys, false) : undefined;
+  // The column plan includes an 8 m neighbouring ring. For small groups
+  // of surface strokes, discard existing patches outside the actual brush
+  // and its normal/edge samples. Keep every new key, including new layers
+  // and stitching changes. A recut can alter distant banks, so keep its ring.
+  if(plan && prior && !cuts.length && changed.length<=8 && changed.every(s=>s.profile)){
+    const boxes=changed.map(strokeBox);
+    plan.keys=plan.keys.filter(key=>{
+      if(!prior.has(key))return true;
+      const tile=plan.tiles.get(key)!;
+      const halo=tile.span*1000/16;
+      return boxes.some(b=>b[0]<=(tile.x+tile.span)*1000+halo && b[3]>=tile.x*1000-halo &&
+        b[2]<=(tile.z+tile.span)*1000+halo && b[5]>=tile.z*1000-halo);
+    });
+  }
   stamps?.push(performance.timeOrigin + performance.now());
   const hash = await sha256Hex(bytes);
   stamps?.push(performance.timeOrigin + performance.now());

@@ -1,0 +1,115 @@
+import {expect,it,vi} from "vitest";
+import {Group,Scene} from "three";
+import {Blockout,groundMaterial} from "../src/blockout.js";
+import {studio,type Studio} from "../src/voxel/studio.js";
+import {fieldReader} from "../src/voxel/field.js";
+import {normalize,type Stroke} from "../src/voxel/recipe.js";
+
+const build=(state:Studio,terrain:(x:number,z:number)=>number)=>{
+  const b=new Blockout(new Scene(),new Group(),groundMaterial());
+  b.halfExtent=160000;
+  b.terrain=terrain;
+  b.apply(state);
+  b.refreshPlants(true);
+  return b;
+};
+const snapshot=(b:Blockout)=>Array.from(b.planting.batches,([id,m])=>[
+  id,m.count,m.instanceMatrix.array.slice(0,m.count*16),
+]).filter(([,n])=>n).sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
+
+it("keeps untouched roots cached and lifts trunks with their colliders across signed chunk borders",()=>{
+  let height=4000;
+  const terrain=vi.fn((x:number)=>x<24000?height:3500);
+  const state:Studio={...studio(),plants:[
+    {kind:"pine",x:-8000,z:-1},{kind:"grass",x:0,z:0},{kind:"pine",x:96000,z:0},
+  ]};
+  const b=build(state,terrain);
+  const apply=vi.spyOn(b.planting,"apply");
+  terrain.mockClear();
+  height=7100;
+  b.refreshStroke(["-1,0,-1"],8000);
+  expect(terrain.mock.calls.every(([x])=>x<24000)).toBe(true);
+  expect(apply).not.toHaveBeenCalled();
+  expect(snapshot(b)).toEqual(snapshot(build(state,terrain)));
+  expect(b.planting.clear(-8,4,-.001,1.65)).toBe(true);
+  expect(b.planting.clear(-8,7.1,-.001,1.65)).toBe(false);
+  height=4000;
+  b.refreshStroke(["-1,0,-1"],8000);
+  expect(snapshot(b)).toEqual(snapshot(build(state,terrain)));
+});
+
+it("replays scatter on lost or restored root support and matches a fresh forest including its litter",()=>{
+  let gap=false;
+  const terrain=(x:number,z:number)=>gap&&x===375&&z===0?NaN:4000;
+  const state:Studio={...studio(),plants:[{kind:"pine",x:0,z:0}],
+    marks:[{kind:"forest",radius:5000,points:[[0,0,4000]]}]};
+  const b=build(state,terrain);
+  for(const unsupported of [true,false,true]){
+    gap=unsupported;
+    b.refreshStroke(["0,0,0"],8000);
+    const full=build(state,terrain);
+    expect(snapshot(b)).toEqual(snapshot(full));
+    expect(b.plan!.atlas.every((v,i)=>v===full.plan!.atlas[i])).toBe(true);
+    expect(b.planting.clear(0,4,0,1.65)).toBe(gap);
+  }
+});
+
+it("matches point sampling when searching a column through overlapping surface and volume edits",()=>{
+  const edits:Stroke[]=[
+    {id:1,op:"add",radiusMm:3000,pointsMm:[[-1500,4000,0],[1500,4100,0]],
+      profile:{curve:"round",height:1300,core:20,noise:35,scale:2000}},
+    {id:2,op:"dig",radiusMm:1250,pointsMm:[[0,4750,0]]},
+    {id:3,op:"dig",radiusMm:1500,pointsMm:[[1200,4300,0]],
+      profile:{curve:"round",height:400,core:0,noise:0,scale:2000}},
+  ];
+  const r=normalize({seed:7,terrain:{heightMm:0},edits});
+  const read=fieldReader(r);
+  // The overlay starts at the world ceiling. Replay the same stepping
+  // and bisection with the unaccelerated density sampler as the oracle.
+  const overlay=fieldReader({...r,edits:edits.slice(1)},fieldReader({...r,edits:edits.slice(0,1)}));
+  for(let x=-4500;x<=4500;x+=173){
+    let y=r.boundsMm[4];
+    while(y>r.boundsMm[1] && read(x,y,0)>0)y-=125;
+    while(y<r.boundsMm[4] && read(x,y+1,0)<=0)y++;
+    expect(overlay.top(x,0)).toBe(y);
+  }
+});
+
+it("refreshes a recut across four pages without losing paint or retaining flooded trees",()=>{
+  const state=(level:number):Studio=>({...studio(),plants:[{kind:"pine",x:0,z:0}],
+    marks:[{kind:"forest",radius:6000,points:[[0,0,4000]]},
+      {kind:"rock",radius:1500,points:[[-3000,0,4000],[3000,0,4000]]},
+      {kind:"river",radius:1400,points:[[-5000,-5000,level+250],[5000,5000,level]]}]});
+  const terrain=()=>4000;
+  const b=build(state(3000),terrain);
+  const compile=vi.spyOn(b.plan!,"compile");
+  for(const level of [3200,4600,3000]){
+    b.resolvedLand(state(level),true);
+    b.refreshStroke(["0,0,0"],8000);
+    const full=build(state(level),terrain);
+    expect(snapshot(b)).toEqual(snapshot(full));
+    expect(b.planting.clear(0,4,0,1.65)).toBe(level>4000);
+    const expected=full.plan!.rgba;
+    expect(b.plan!.rgba.every((v,i)=>v===expected[i])).toBe(true);
+    expect(b.plan!.level(0,0)).toBe(full.plan!.level(0,0));
+  }
+  expect(compile).not.toHaveBeenCalled();
+});
+
+it("skips only empty air on broad, stacked brush passes and preserves the half-cell scan",()=>{
+  const profile={curve:"round" as const,height:350,core:20,noise:65,scale:2000};
+  const r=normalize({seed:17,boundsMm:[-320000,-8000,-320000,320000,24000,320000],edits:[
+    {id:1,op:"add",radiusMm:24000,pointsMm:[[-3500,4100,0],[14000,6900,1200]],profile},
+    {id:2,op:"add",radiusMm:24000,pointsMm:[[-1800,7100,100]],profile:{...profile,height:2000}},
+    {id:3,op:"dig",radiusMm:12000,pointsMm:[[2400,4000,100]],profile},
+    {id:4,op:"smooth",radiusMm:7000,strength:2,pointsMm:[[3500,6100,300]],profile},
+    {id:5,op:"add",radiusMm:6000,pointsMm:[[1000,3100,0]],profile:{...profile,curve:"level"}},
+  ]});
+  const read=fieldReader(r);
+  for(let x=-24000;x<24000;x+=311){
+    let hi=24000;
+    while(hi>-8000 && read(x,hi,0)>0)hi-=125;
+    while(hi<24000 && read(x,hi+1,0)<=0)hi++;
+    expect(read.top(x,0)).toBe(hi);
+  }
+});

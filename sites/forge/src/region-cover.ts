@@ -16,6 +16,8 @@ import type { Plant, Studio } from "./voxel/studio.js";
 type Sample = (x:number,z:number)=>number;
 type Clear = (x:number,y:number,z:number,h:number)=>boolean;
 
+export const rootReach=(p:Plant)=>Math.round(375*(p.scale??100)/100);
+
 // The interactive brush and background page builder use identical root tests.
 export function plantFilter(plan: Landscape, state: Studio, sample: Sample, clear: Clear) {
   return (p:Plant)=>{
@@ -24,7 +26,7 @@ export function plantFilter(plan: Landscape, state: Studio, sample: Sample, clea
     const y=sample(p.x,p.z),h=plantHeight(p,state.paint?.garden);
     if(!Number.isFinite(y)||y<level-30||y/1000+h>24)return false;
     if(!small(p)){
-      const reach=Math.round(375*(p.scale??100)/100);
+      const reach=rootReach(p);
       for(const [dx,dz] of [[reach,0],[-reach,0],[0,reach],[0,-reach]]){
         const y2=sample(p.x+dx,p.z+dz);
         if(!Number.isFinite(y2)||Math.abs(y-y2)>reach*1.25)return false;
