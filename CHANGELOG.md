@@ -6,6 +6,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **Forge large brushes and zoom.** Surface strokes can cost up to 20× less against the sculpting budget. Volumetric edits keep their original limit. The desktop editor zooms to 1:1 and tracks detail below the original ground plane.
 
+- NSWP-14 describes private, single-use answers to a paired computer’s live questions and permission requests.
+
 - **Forge sculpting on large maps.** Surface strokes use the displayed terrain grid while editing. Detail catches up when the brush pauses. Local edits reuse unchanged roots, paint, rock contacts and waterfall sites. If a river moves, the editor rechecks flooded and newly exposed plants. World files and Undo history keep the full stroke.
 
 - **Forge terrain workers.** Large terrain updates now group vertical layers so each worker can reuse the same height samples. Each worker reuses the last unchanged river and pond bed while replaying bank edits, including Undo and Redo.
