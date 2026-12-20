@@ -97,6 +97,8 @@ Each request to `/v1/forge-errors` includes only the version, project, tool cate
 
 ## Large worlds on Quest 3S
 
+**Priority after the door tools, 20 December 2026.** Follow the [continuous district plan and proposed building workflow](forge-districts-and-buildings.md). The first test crosses an atlas boundary without Travel while the adjoining ground loads under a frame budget. The notes below preserve earlier experiments and constraints.
+
 ### Layer streaming and desktop comparison · local work
 
 - [x] Split spatial edits and scenery into eleven independently hashed layers. Load support before small decorative details. Keep required gameplay and its dependencies available through visual changes.
