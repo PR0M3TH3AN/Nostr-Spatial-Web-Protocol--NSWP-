@@ -30,6 +30,22 @@
     "rememberSec": 600,
     "wrapBytes": 49152
   },
+  "interaction": {
+    "id": "f9177bd86bf81f8516f72c4a7569d64a",
+    "expires": 1794431400,
+    "kind": "permission",
+    "title": "Codex",
+    "questions": [
+      {
+        "text": "Run npm test in this project?",
+        "options": [
+          "Allow once",
+          "Deny"
+        ],
+        "free": false
+      }
+    ]
+  },
   "written": {
     "list": {
       "kind": 24140,
@@ -105,6 +121,31 @@
       ],
       "content": "{\"session\":\"0b6f8c1e-4d2a-4f53-9c7e-2a1d5e8b3f60\",\"id\":\"7c4bdeac554c9a14c1d74027c930d98a\"}",
       "id": "aaa7d6d76be83eff77e8de0fed813acd9d534d4af25dbdefd3974c13fdf9f874"
+    },
+    "answer": {
+      "kind": 24140,
+      "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "created_at": 1794430815,
+      "tags": [
+        [
+          "p",
+          "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+        ],
+        [
+          "v",
+          "1"
+        ],
+        [
+          "verb",
+          "answer"
+        ],
+        [
+          "nonce",
+          "abababababababababababababababab"
+        ]
+      ],
+      "content": "{\"session\":\"0b6f8c1e-4d2a-4f53-9c7e-2a1d5e8b3f60\",\"id\":\"f9177bd86bf81f8516f72c4a7569d64a\",\"answers\":[1]}",
+      "id": "a8300397bf024b3c96e68484a73f43c483a463254a9d6a820eca3fe464b7fc2d"
     },
     "state": {
       "kind": 24140,
@@ -216,6 +257,63 @@
         "answers": "",
         "content": {
           "watch": true
+        }
+      }
+    },
+    {
+      "name": "answer",
+      "description": "A paired owner declines one live request.",
+      "reader": "key2",
+      "wrap": {
+        "kind": 1059,
+        "created_at": 1794387600,
+        "tags": [
+          [
+            "p",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ]
+        ],
+        "content": "AtC/ItoWQEQ3G5UXoVZAX9inTH23ZpOC1yF9iL8HAEurIVte3XupRaPGABk4nf2uoCb52q03d2VmymVbhDmH0opsSq0JUqcRh9UU4knKelo7Vk8CDvVc7KiniT9C0WKH28Cp4SCe4JhrAH/UvlJu07l8zkdmGO4ODl+YO+gWJ7ECLmv60ij3mNpOGatK6weoZFpfgHQRkqz408ILQ3dJJfGqKNaSpTDyudgAAnTI7dn0xu+pscvTyix4FhIw2upPAMw1OJzYi5T8/tHGrpQFr8jQxcwZ3t1ITY1sy3mRp07HZhmHXgmzlh0WMSd5KelaLTamiQYhkEzBWCFpw6qYkjyY75B+75/GRjkT0QevQWZkUen3cPppiU7gmSqVZYyjpvIqutGY4fWScPF8tXZL2rvkfB6ShgqYrj6x/h2gh5EO2GXuuYVX9Tl/PrQK5unSs6jh9KDR4Elub392hoNzOuKZThqYUywhoIE/cvlWM6DcMoB7GySEpSHTzolxWZjMIDWuwcUJy0sgrnZcdEc2eZol4c21QhTwYwZogYE7rrtMyHYjYKwyO06j72PkKFDaPmosMJvhDREcG21jrSv/9TlGqyjOmvHvwrdu18j/okRNahm1EGsEAa2Yq+Vum/r6iJAcFIf0+ncXpDv5luBJabtr8AAzrCE8G5zdJjBEn9wbFn55jPtQ/BKG70VX0UFjrTOI18lZaLZcmA4LQ5pyUaquKuTZ1kgo8gmVHy8fY+PVb/E34ffJCjlpkZ6naMZdwwmGLYHPEvEMVuzHbXdmdXo7T/H5Bd2uDngPjHD07NmR0e5IA5EJH7nwp8XNOGXPCW+Nxk4enw8W81g5OqFsLxsgUFj67LkIgA+Yw9Sf07tgPg2xDQAxOZX+C76cdHLy3uKaN3t2av5YF1fqvqxvny6xnehSjWJW/skfxglT3s2Y0XVNLTiKvoBhGOTRnb6IfpO7XOlj83OOAY6PZ/CN/ls13naLLrG7LslJm7R4FYeADCU7VO4m9K5jhYsPT1ixhCkmHZV32TDfH3qfQZJWZ8+MXLfrrfEXGcSA6WXA46sWzdXM9v/si59g3wlfgqSLbDb5DzhY2y/T58PoK3ZVDCpETadNmVAgZ/zazvabm0hVJ0cbm+SePJaCX8gcSxphLHkv3V3RNK5cQrVCF+3gyNo7glBxIDY5F+tcdq5kfBXppm4eEAn0N7C6MLGgPKg/jh0O8qybyEF3ErBPhSGSIo7RcuBASBlzD1HjH3LjdHXWqF/QDM/9nOSvqpMqQnLLzU+vaekfZbMArrtpR0TTFFucvgKyjL6+W8M1sF3mSW0ys6gPy0uNRrHVWGOBsQGV85t75wPLBN4vDGgdLsVU52/1g/vleodoC751xlxO9UT8AO0VnNsUoR/+vvgaiShTF7x2fNuKv9NhVD7IxyHg9cUlpkXjdnY4Nmn1yDp/a3SSWELx9Qro6eivfn+cZSZ1XNwR0Ym35bk5RXdIGod2dSGKByfLJZXDAwTA/BISdfCCX29WFmIhFzPGqKXMFfYtqPyV4CQ+ImjJ7fbRLRUdo+Fh/gZPy8rTyOdTEFg6LUk72PoyDc0/1OSE1EHHKp7U+uHO/jyZwdfdzYdUQUpLDzTJ3+2OpGldSyJ4YJibh9Y1cyd1cqjFmtJp1gBq36F0PE1IBIRhUTfueCe1d7lnB+eyG2rUaSLhE1//j8MMS15u23YrrFoqIMDbdNAC8unu5EclYNsPG+VD0DDYQ9YOIrHXQK1ROKE2ptWULT9pYAAc5BJzrQhiAEQFVQnwvaCXebkv",
+        "pubkey": "2692848155e5385d733a56fcaf528e6dfd998c5d7b1c991c7b6389cd95b9df14",
+        "id": "c4fa06f144f7edae4ddbb94a9d4805cbcc6160947b32e0525fcb5aba5381de21",
+        "sig": "e3e85e768decb58ca1344466a4a65b6bbfee6c239b4daf60536bc18d580ca2c0a3329d5b52815063ea137f2eca65dc03e06e6dace6fc6485e58a0beaac48515f"
+      },
+      "expect": {
+        "rumor": {
+          "kind": 24140,
+          "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "created_at": 1794430815,
+          "tags": [
+            [
+              "p",
+              "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "verb",
+              "answer"
+            ],
+            [
+              "nonce",
+              "abababababababababababababababab"
+            ]
+          ],
+          "content": "{\"session\":\"0b6f8c1e-4d2a-4f53-9c7e-2a1d5e8b3f60\",\"id\":\"f9177bd86bf81f8516f72c4a7569d64a\",\"answers\":[1]}",
+          "id": "a8300397bf024b3c96e68484a73f43c483a463254a9d6a820eca3fe464b7fc2d"
+        },
+        "from": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "verb": "answer",
+        "nonce": "abababababababababababababababab",
+        "answers": "",
+        "content": {
+          "session": "0b6f8c1e-4d2a-4f53-9c7e-2a1d5e8b3f60",
+          "id": "f9177bd86bf81f8516f72c4a7569d64a",
+          "answers": [
+            1
+          ]
         }
       }
     },

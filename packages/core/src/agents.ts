@@ -22,6 +22,14 @@ import { getConversationKey, nip44Decrypt, nip44Encrypt } from "./nip44.js";
 
 /** The rumor's kind: an ephemeral number, since nothing of it is kept by a relay as itself. */
 export const AGENTS_KIND = 24140;
+/** A single pending request in a host's newest sealed snapshot (NSWP-14). */
+export type AgentsInteraction = {
+  id: string; expires: number; kind: "question" | "permission"; title: string;
+  questions: { text: string; options: string[]; free: boolean }[];
+};
+export type AgentsAnswer = { session: string; id: string } &
+  ({ answers: (string | number)[]; skip?: never } | { skip: true; answers?: never });
+
 /** From an owner's panel: what a host does. */
 export const AGENTS_COMMANDS = ["list", "send", "wake", "start", "stop", "attach", "detach", "answer", "download"] as const;
 /** From a host: what it says back. */
