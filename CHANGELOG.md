@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge water.** Extend an existing water level to the horizon with the optional Infinite ocean switch.
+
 - **Forge terrain editing.** Workers now prepare local sculpt strokes, Undo and Redo. Drag previews reuse the terrain history already on each worker. With Baked ground enabled, returning to an area restores its fine detail after eviction.
 
 - **Forge terrain tools.** Raise and lower share one tool with a direction switch. Dig always cuts a sphere out of the ground, for tunnels and caves. Buttons that stepped a value, such as brush size, wall height, lamp power, wind, water level and sign turn, are sliders now, and every slider in the Forge's sheet and wrist has a step arrow at each end.

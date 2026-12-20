@@ -636,7 +636,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       f.resize(0);
     }});
   add({id:"fg-sea",label:()=>b.state.sea===undefined?"Add water level · 4.10 m":"Remove level · "+metres(b.state.sea),
-    on:()=>b.state.sea!==undefined,act:()=>change(s=>{if(s.sea===undefined)s.sea=4100;else delete s.sea;})});
+    on:()=>b.state.sea!==undefined,act:()=>change(s=>{if(s.sea===undefined)s.sea=4100;else {delete s.sea;delete s.ocean;}})});
+  add({id:"fg-water-ocean",label:()=>"Infinite ocean · "+(b.state.ocean?"On":"Off"),
+    hidden:()=>b.state.sea===undefined,on:()=>!!b.state.ocean,
+    act:()=>change(s=>{if(s.ocean)delete s.ocean;else if(s.sea!==undefined)s.ocean=true;})});
   // Quarter-metre steps, as the raise and lower buttons it replaces had.
   sliderStep.set("fg-water-level",1);
   environment.slider("fg-water-level","Water level",()=>b.state.sea===undefined,()=>Math.round((b.state.sea??4100)/250),

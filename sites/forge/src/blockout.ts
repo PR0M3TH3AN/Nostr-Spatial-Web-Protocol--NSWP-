@@ -361,7 +361,7 @@ export class Blockout {
     this.detailsKey=detailsKey;
     const marks=s.marks?.filter(m=>!m.facing && !m.falls?.layer && m.kind!=="region").map(m=>m.falls?
       {...m,falls:{rate:m.falls.rate,style:m.falls.style}}:m);
-    const key=JSON.stringify([this.halfExtent,s.sea,marks?.length?marks:null,s.plants,s.paint?.waterFX?.scatter,s.paint?.waterFX?.debris,s.paint?.water,!!s.paint?.waterFX?.still?.height]);
+    const key=JSON.stringify([this.halfExtent,s.ocean,s.sea,marks?.length?marks:null,s.plants,s.paint?.waterFX?.scatter,s.paint?.waterFX?.debris,s.paint?.water,!!s.paint?.waterFX?.still?.height]);
     if(this.marksKey===key)return;
     this.marksKey=key;
     this.atmosphere.invalidate();
@@ -378,7 +378,7 @@ export class Blockout {
       this.plan=undefined;
       this.bindLandscape();
     }
-    const waterKey=JSON.stringify([s.sea,marks?.filter(m=>["pond","river","drain"].includes(m.kind)),s.paint?.water,!!s.paint?.waterFX?.still?.height]);
+    const waterKey=JSON.stringify([s.ocean,s.sea,marks?.filter(m=>["pond","river","drain"].includes(m.kind)),s.paint?.water,!!s.paint?.waterFX?.still?.height]);
     this.waterDirty ||= this.waterKey!==waterKey;
     this.waterKey=waterKey;
   }
@@ -505,7 +505,7 @@ export class Blockout {
     }
     this.bindLandscape(maps);
     if(this.waterDirty){
-      this.water.rebuild(this.plan,this.state.paint?.water??"Lagoon",maps?.water);
+      this.water.rebuild(this.plan,this.state.paint?.water??"Lagoon",maps?.water,this.state.ocean?this.state.sea:undefined);
       if(maps)maps.water=undefined;
     }
     if(this.waterDirty || terrainChanged || this.detailsDirty)refreshDetails();

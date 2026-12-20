@@ -204,3 +204,23 @@ export function waterFromBuffers({attributes,index,sphere}:WaterBuffers){
   if(sphere)g.boundingSphere=new T.Sphere(new T.Vector3().fromArray(sphere),sphere[3]);
   return g;
 }
+
+// A fixed surround, outside the playable square. Share the water shader and
+// keep all four edges coincident without a second overlapping water plane.
+export function oceanRing(half: number) {
+  const geometry = new T.BufferGeometry();
+  const positions = [], indices = [];
+  for (const r of [half, half + 8192]) {
+    positions.push(-r,0,-r, r,0,-r, r,0,r, -r,0,r);
+  }
+  for (let i=0;i<4;i++) {
+    const j=(i+1)%4;
+    indices.push(i,j,j+4, i,j+4,i+4);
+  }
+  geometry.setIndex(indices);
+  geometry.setAttribute("position",new T.Float32BufferAttribute(positions,3));
+  for (const [name,n] of Object.entries({design:2,current:4,channel:1,shore:1,lateral:1,impact:1})) {
+    geometry.setAttribute(name,new T.BufferAttribute(new Float32Array(8*n),n));
+  }
+  return geometry;
+}

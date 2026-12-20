@@ -195,6 +195,7 @@ export interface Studio {
   wind?:WindSettings;
   sounds?:WindSounds;
   sea?:number;
+  ocean?:true;
   marks?: Mark[];
   backdrop?: Backdrop;
   plants?: Plant[];
@@ -237,6 +238,7 @@ function point(o: Block | Lamp,half:number) {
 }
 export function layout(input: unknown,half=32000): Studio {
   const s = input as Studio;
+  if(s?.ocean!==undefined && (s.ocean!==true || s.sea===undefined))throw Error("Infinite ocean needs a water level.");
   const large=half===320000;
   if (!s || !Array.isArray(s.blocks) || s.blocks.length > (large?largeLimits.blocks:MAX_BLOCKS) ||
     !Array.isArray(s.lights) || s.lights.length > (large?largeLimits.lights:MAX_LIGHTS))
@@ -351,6 +353,7 @@ export function layout(input: unknown,half=32000): Studio {
     ...(s.visitors !== undefined ? { visitors: visitorPolicy(s.visitors) } : {}),
     ...(s.wind!==undefined ? {wind:windSettings(s.wind)} : {}),
     ...(s.sounds!==undefined ? {sounds:windSounds(s.sounds)} : {}),
+    ...(s.ocean?{ocean:true as const}:{}),
     ...(s.sea!==undefined ? {sea:n(s.sea,-8000,24000)} : {}),
     ...(strokes ? {marks:strokes} : {}),
     ...(planting ? {plants:planting} : {}),

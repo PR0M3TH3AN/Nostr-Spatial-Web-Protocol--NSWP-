@@ -7,7 +7,7 @@ import type { WorldKit } from "../../shared/world.js";
 import { waves, type Waves } from "./environment.js";
 import { waters, type Paint, type WaterStyle } from "./catalog.js";
 import type { Landscape } from "./landscape.js";
-import { waterGeometry } from "./water-geometry.js";
+import { oceanRing, waterGeometry } from "./water-geometry.js";
 export { waterGeometry };
 import type { Wind } from "./wind.js";
 import { weatherTile } from "./weathering.js";
@@ -55,7 +55,7 @@ export class Water {
         heading: { value: this.heading },
         froth: { value: this.foam },
         surface: { value: this.surface },
-        optics:{value:this.optics},shoreMap:{value:null},waterSpan:{value:64},
+        optics:{value:this.optics},shoreMap:{value:null},waterSpan:{value:64},ocean:{value:false},
         zenith:{value:new T.Color()},skyLight:{value:new T.Vector3()},coverage:{value:0},formation:{value:new T.Vector2(0,1)},drift:{value:new T.Vector2()},
         skyTint: { value: this.sky }, cloudTint: { value: new T.Color() },
         ambientTint: { value: this.ambient },
@@ -75,6 +75,7 @@ export class Water {
       varying vec2 pattern;
       uniform vec4 basin,stream;
       uniform float clockS,waterSpan;
+      uniform bool ocean;
       uniform vec2 heading;
       uniform sampler2D grain;
       float swell(vec2 pos,vec4 wave){
@@ -102,6 +103,8 @@ export class Water {
           }
         }
         p.y=mix(p.y,position.y,max(smoothstep(.52,.85,shore),current.w));
+        // Match the flat ring at the shared edge, including detailed pages.
+        if(ocean) p.y=mix(position.y,p.y,smoothstep(0.,6.,waterSpan*.5-max(abs(p.x),abs(p.z))));
         vec4 world=modelMatrix*vec4(p,1.);
         lift=p.y-position.y;
         eye=(cameraPosition-world.xyz)*mat3(modelMatrix);
@@ -118,6 +121,7 @@ export class Water {
       varying float lift;
       uniform sampler2D shoreMap;
       uniform float waterSpan;
+      uniform bool ocean;
       uniform vec3 optics,zenith,skyLight;
       uniform float coverage;
       uniform vec3 waterColor, depthColor,skyTint,cloudTint,ambientTint;
@@ -171,6 +175,7 @@ export class Water {
           b=mix(b,detail,fine);
         }
         vec2 coast=texture2D(shoreMap,p.xz/waterSpan+.5).rg;
+        if(ocean) coast=mix(coast,vec2(1.),smoothstep(0.,5.,max(abs(p.x),abs(p.z))-waterSpan*.5));
         vec3 v=normalize(eye);
         vec3 facet=normalize(vec3((a.r-b.g)*surface.x,1.,(b.r-a.g)*surface.x));
         vec3 r=reflect(-v,facet);
@@ -260,6 +265,7 @@ export class Water {
       }`,
     }),
   );
+  private horizon = new T.Mesh(new T.BufferGeometry(),this.mesh.material);
   get submerged() {
     return this.underwater;
   }
@@ -274,7 +280,9 @@ export class Water {
     this.mesh.material.uniforms.forgeDrift = wind.drift;
     this.mesh.name = "forge-water";
     this.mesh.visible = false;
-    group.add(this.mesh);
+    this.horizon.name = "forge-ocean";
+    this.horizon.visible = false;
+    group.add(this.mesh,this.horizon);
   }
   private colors?: Paint["finishes"];
   configure(p: Pick<Paint, "finishes" | "waterFX" | "water">, heading = 90) {
@@ -301,7 +309,15 @@ export class Water {
   }
   // Reuse unchanged water geometry while switching the sampled level field.
   usePlan(plan:Landscape){ this.plan=plan; }
-  rebuild(plan: Landscape | undefined, style: WaterStyle, prepared?:T.BufferGeometry) {
+  rebuild(plan: Landscape | undefined, style: WaterStyle, prepared?:T.BufferGeometry, oceanMm?:number) {
+    const ocean = !!plan?.wet && oceanMm !== undefined;
+    this.mesh.material.uniforms.ocean.value = this.horizon.visible = ocean;
+    if (ocean && this.horizon.userData.half !== plan!.half) {
+      this.horizon.geometry.dispose();
+      this.horizon.geometry = oceanRing(plan!.half / 1000);
+      this.horizon.userData.half = plan!.half;
+    }
+    this.horizon.position.y = (oceanMm ?? 0) / 1000;
     this.plan = plan;
     this.mesh.material.uniforms.waterSpan.value=(plan?.half??32000)/500;
     this.mesh.visible = !!plan?.wet;
