@@ -81,6 +81,31 @@
       "content": "{\"session\":\"0b6f8c1e-4d2a-4f53-9c7e-2a1d5e8b3f60\",\"text\":\"Make the door in the Grove a little wider.\"}",
       "id": "b8fc6babc3bc68bf62e0877b26cb46c169a3d79459584de154d2d52fe03b4003"
     },
+    "download": {
+      "kind": 24140,
+      "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+      "created_at": 1794430812,
+      "tags": [
+        [
+          "p",
+          "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+        ],
+        [
+          "v",
+          "1"
+        ],
+        [
+          "verb",
+          "download"
+        ],
+        [
+          "nonce",
+          "f9177bd86bf81f8516f72c4a7569d64a"
+        ]
+      ],
+      "content": "{\"session\":\"0b6f8c1e-4d2a-4f53-9c7e-2a1d5e8b3f60\",\"id\":\"7c4bdeac554c9a14c1d74027c930d98a\"}",
+      "id": "aaa7d6d76be83eff77e8de0fed813acd9d534d4af25dbdefd3974c13fdf9f874"
+    },
     "state": {
       "kind": 24140,
       "pubkey": "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6",
@@ -191,6 +216,60 @@
         "answers": "",
         "content": {
           "watch": true
+        }
+      }
+    },
+    {
+      "name": "download",
+      "description": "A paired owner requests a file offered for one session.",
+      "reader": "key2",
+      "wrap": {
+        "kind": 1059,
+        "created_at": 1794387600,
+        "tags": [
+          [
+            "p",
+            "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+          ]
+        ],
+        "content": "AtC/ItoWQEQ3G5UXoVZAX9inTH23ZpOC1yF9iL8HAEurIVte3XupRaPGABk4nf2uoCb52q03d2VmymVbhDmH0opsSq0JUqcRh9UU4knKelo7Vk8CDvVc7KiniT9C0WKH28Cp4SCe4JhrAH/UvlJu07l8zkdmGO4ODl+YO+gWJ7ECLmv60ij3mNl4GatK6weoZFpfgHQRkqz408ILQ3dJJfGqKNaSpTDyudgAAnTI7dn0xu+pscvTyix4FhIw2upPAMw1OJzYi5T8/tHGrpQFr8jQxcwZ3t1ITY1sy3mRp07HZhmHXgmzlh0WMSd5KelaLTamiQYhkEzBWCFpw6qYkjyY75B+75/GRjkT0QevQWZkUen3cPppiU7gmSqVZYyitvIqutGY4fWScPF8tXZL2rvkfB6ShgqYrj6x/h2gh5EO2GXuuYVX9Tl/PrQK5unSs6jh9KDR4Elub392hoNzOuKZThqYUywhoIE/cvlWM6DcMoB7GySEpSHTzolxWZjMIDWuwcUJy0sgrnZcdEc2eZol4c21QhTwYwZogYE7rrtMyHYjYKwyPGC742WheU/KSg1vM8DTfUlCG1t91Cix9T0gqyv3r6q5mPJu1oDCjURNTw+hEC8bFtWb6OYJjOv6n8oRUs7r72UpvwnE8Ml+daJOx15+knUiLsnCDSx2n5lZdWVK/+9QtHbxsEZs3k14/1CQws1ZbrFc7w0VbYJuC76QKOfG8x5xyA7XGS8qaeKwZ7QehojyCXJDkp2JMfVaw0mQK6jIZbMyK56aTmBoVFUVV/+XP5juDk4PjHOO+dnX3dtLWI0KSbnwn8bdL3PcCW7JxV4rjA9e0V4LIYxSPyQjIxqN47scrTmb6ZOyoKtdCC2+Jj0CKvGXH6CMTmj89MilIkFma9dILn7+k6RviD30gfxkjWREqMYD6FJh28je3mZafS+gvt59G6PW56mMbo+yX+l05XCZQ4ePYP+V0TYD22KlIu63PMIHnqYrL5/PAwkzZ/Uc/MwShYsPT1ixhCkmHZV32TDfH3qfQZJWZ8+MXLfrrfEXGcSA6WXA46sWzdXM9v/si59g3wlfgqSLbDb5DzJ8+hakmOjHCwV3FSdqE5xInUILW8HC4KGFjUkNVUkPhJjhI63iY/UbSBlhLHkv3V3RNK5cQrVCF+3gyNo7glBxIDY5F+tcdq5kfBXppm4eEAn0N7C6MLGgPKg/jh0O8qybyEF3ErBPhSGSIo7RcuBASBlzD1HjH3LjdHXWqF+BWpSoz+Gr+ZB7RXHDzk6nPbwYMOJaqbA/TUDQTwbP7FXpi7m4CMVn4gvlT29mt/kPmk+CRuCODmHft1LF/M505wPLBN4vDGgdIssDszz0hf/geNBvDesolwwf8kGhU+FJnN5E8x3/ua8Y2n4GR7l7KoveudA2Bm/IlCTh9pN49kK4eHVqMG+oymt4bSHBVU/x8lvp6u2sKHrBYnF+AItG1Njjs+IwTyITQYAmdSTRBn+dcpHFUQbArUdEK/LQXDoAEmJ0RzCeovLMFfYtqPyV4CQ+ImjJ7fbRLRUdo+Fh/gZPy8rTyOdTEFg6LUk72PoyDc0/1OSE1EHHKp7U+uHO/jyZwdfdzYdUQUpLDzTJ3+2OpGldSyJ4YJibh9Y1cyd1cqjFmtJp1gBq36F0PE1IBIRhUTfueCe1d7lnB+eyG2rUaSLhE1//j8MMS15u23YrrFoqIMDbdNAC8unu5EclYNsPG+VD0DDYQ9YOIrHXQH0Oj5yyQCGcMp/n3fJqbnCEumerJ+f6z7xJSEX5KPdM",
+        "pubkey": "2692848155e5385d733a56fcaf528e6dfd998c5d7b1c991c7b6389cd95b9df14",
+        "id": "1c345e55be3e5d684a00108cbd303690b72c7bf1e02024088c9ddc3f3847047a",
+        "sig": "0b12ff4e864e62384de636b714ede019da40f2f9f42b8d0c9f543cd3e840290416a43ce00e2962e7bfa1157ad955f4f132637892111c56cd2df44d0931665a8e"
+      },
+      "expect": {
+        "rumor": {
+          "kind": 24140,
+          "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+          "created_at": 1794430812,
+          "tags": [
+            [
+              "p",
+              "9f291ef1d9b69e3f1bec4935f0fc53b2e471830509adcf8128076406bc5b6bd6"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "verb",
+              "download"
+            ],
+            [
+              "nonce",
+              "f9177bd86bf81f8516f72c4a7569d64a"
+            ]
+          ],
+          "content": "{\"session\":\"0b6f8c1e-4d2a-4f53-9c7e-2a1d5e8b3f60\",\"id\":\"7c4bdeac554c9a14c1d74027c930d98a\"}",
+          "id": "aaa7d6d76be83eff77e8de0fed813acd9d534d4af25dbdefd3974c13fdf9f874"
+        },
+        "from": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "verb": "download",
+        "nonce": "f9177bd86bf81f8516f72c4a7569d64a",
+        "answers": "",
+        "content": {
+          "session": "0b6f8c1e-4d2a-4f53-9c7e-2a1d5e8b3f60",
+          "id": "7c4bdeac554c9a14c1d74027c930d98a"
         }
       }
     },
