@@ -124,6 +124,69 @@ export function strokeDistance(s: Stroke, x: number, y: number, z: number): numb
   return Math.round(Math.sqrt(best)) - s.radiusMm;
 }
 
+/**
+ * The segments of a swept sphere that can be nearest to some point of a box,
+ * for `nearDistance`. A segment is left out only when another one is at
+ * least 2 mm nearer to every point of the box, so the result equals
+ * `strokeDistance` exactly. Seven numbers per segment: a, b - a, |b - a|².
+ */
+export function segmentsNear(s: Stroke, lo: readonly number[], hi: readonly number[]): Float64Array {
+  const pts = s.pointsMm;
+  if (pts.length === 1) {
+    const [ax, ay, az] = pts[0]!;
+    return Float64Array.of(ax, ay, az, 0, 0, 0, 0);
+  }
+  const all: number[] = [], low: number[] = [];
+  let bound = Infinity;
+  for (let n = 0; n + 1 < pts.length; n++) {
+    const [ax, ay, az] = pts[n]!;
+    const [bx, by, bz] = pts[n + 1]!;
+    const ux = bx - ax, uy = by - ay, uz = bz - az;
+    const len2 = ux * ux + uy * uy + uz * uz;
+    // A repeated point never wins in strokeDistance (its t is NaN).
+    if (!len2) continue;
+    // Distance is convex, so its largest value over the box is at a corner.
+    let far = 0;
+    for (let c = 0; c < 8; c++) {
+      const px = (c & 1 ? hi[0]! : lo[0]!) - ax, py = (c & 2 ? hi[1]! : lo[1]!) - ay, pz = (c & 4 ? hi[2]! : lo[2]!) - az;
+      let t = (px * ux + py * uy + pz * uz) / len2;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      far = Math.max(far, (px - ux * t) ** 2 + (py - uy * t) ** 2 + (pz - uz * t) ** 2);
+    }
+    bound = Math.min(bound, Math.sqrt(far));
+    // The gap between the segment's own box and this box: never more than the true distance.
+    let gap = 0;
+    for (let k = 0; k < 3; k++) {
+      const a = pts[n]![k]!, b = pts[n + 1]![k]!;
+      const g = Math.max(0, Math.min(a, b) - hi[k]!, lo[k]! - Math.max(a, b));
+      gap += g * g;
+    }
+    low.push(Math.sqrt(gap));
+    all.push(ax, ay, az, ux, uy, uz, len2);
+  }
+  const kept: number[] = [];
+  for (let n = 0; n < low.length; n++) if (low[n]! <= bound + 2) for (let k = 0; k < 7; k++) kept.push(all[n * 7 + k]!);
+  return Float64Array.from(kept);
+}
+
+/** `strokeDistance` over the segments `segmentsNear` kept, with the same arithmetic. */
+export function nearDistance(seg: Float64Array, single: boolean, radius: number, x: number, y: number, z: number): number {
+  let best = Infinity;
+  if (single) {
+    const px = x - seg[0]!, py = y - seg[1]!, pz = z - seg[2]!;
+    best = px * px + py * py + pz * pz;
+  } else for (let o = 0; o < seg.length; o += 7) {
+    const ux = seg[o + 3]!, uy = seg[o + 4]!, uz = seg[o + 5]!;
+    const px = x - seg[o]!, py = y - seg[o + 1]!, pz = z - seg[o + 2]!;
+    let t = (px * ux + py * uy + pz * uz) / seg[o + 6]!;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const dx = px - ux * t, dy = py - uy * t, dz = pz - uz * t;
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 < best) best = d2;
+  }
+  return Math.round(Math.sqrt(best)) - radius;
+}
+
 const saturate = (n: number) => Math.min(1, Math.max(0, n));
 const ease = (t: number) => t * t * (3 - 2 * t);
 
@@ -548,6 +611,24 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
         for (let j = lo; j <= hi; j++) {
           const at = i + size * (j + size*k);
           values[at] = applyProfile(s,col,values[at]!, (origin[1]+j)*cell,wear,at);
+        }
+      }
+      continue;
+    }
+    if (s.op === "add" || s.op === "dig") {
+      // The swept sphere is most of a sculpt's cost. Only the segments that
+      // can be nearest inside this chunk's sampled box are measured.
+      // Blocks of 8 samples a side keep about two segments each on a long drag.
+      const single = s.pointsMm.length === 1, add = s.op === "add", B = 8;
+      for (let kb = k0; kb <= k1; kb += B) for (let jb = j0; jb <= j1; jb += B) for (let ib = i0; ib <= i1; ib += B) {
+        const ie = Math.min(i1, ib + B - 1), je = Math.min(j1, jb + B - 1), ke = Math.min(k1, kb + B - 1);
+        const seg = single ? segmentsNear(s, [], []) : segmentsNear(s, [(origin[0]+ib)*cell,(origin[1]+jb)*cell,(origin[2]+kb)*cell], [(origin[0]+ie)*cell,(origin[1]+je)*cell,(origin[2]+ke)*cell]);
+        for (let k = kb; k <= ke; k++) for (let j = jb; j <= je; j++) for (let i = ib; i <= ie; i++) {
+          const at = i + size * (j + size * k), f = values[at]!;
+          const d = nearDistance(seg, single, s.radiusMm, (origin[0] + i) * cell, (origin[1] + j) * cell, (origin[2] + k) * cell);
+          const next = clamp16(add ? Math.min(f, d) : Math.max(f, -d));
+          if (wear && next !== f) wear[at] = 0;
+          values[at] = next;
         }
       }
       continue;

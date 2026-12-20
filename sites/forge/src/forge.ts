@@ -71,7 +71,7 @@ import { checked, checkBudget, MAX_BYTES, SCULPT_BUDGET, SCULPT_LIMIT, strokeWor
 import { tilePlan,activeFocus,previewTiles,streamedPlan,nextFocus,type Focus,type Tile } from "./voxel/residency.js";
 import { Planting } from "./planting.js";
 import type { Plant } from "./voxel/studio.js";
-import { MeshJobs } from "./jobs.js";
+import { MeshJobs, poolSize } from "./jobs.js";
 import type { MeshAnswer } from "./voxel/worker.js";
 
 type Mode = "off" | Stroke["op"];
@@ -999,8 +999,7 @@ export class Forge {
     this.brush.name = "forge-brush";
     this.brush.visible = false;
     this.group.add(this.brush);
-    const n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1));
-    this.jobs = new MeshJobs(n);
+    this.jobs = new MeshJobs(poolSize(navigator.hardwareConcurrency, navigator.userAgent));
   }
 
   previewExclusions(): THREE.Object3D[] {
