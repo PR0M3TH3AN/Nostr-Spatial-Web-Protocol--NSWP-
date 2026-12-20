@@ -1,3 +1,4 @@
+import { doorDetails } from "./src/door-details.ts";
 // Offline signing only. Keep the publisher's key outside the site.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -61,7 +62,8 @@ for (const row of [...rows, ...others]) {
       tag = policyTag(row),
       p = row;
     const base = read("world.json");
-    const capture = read(slug + ".previews.json");
+    const details = doorDetails(post);
+    const capture = details ? { root, previews: details.previews } : read(slug + ".previews.json");
     if (capture.root !== root) throw Error("Retake the panorama for " + slug);
     const previews = capture.previews;
     const input = {
@@ -70,7 +72,8 @@ for (const row of [...rows, ...others]) {
       title: name,
       url,
       summary,
-      description: summary + " Built in The Forge with the " + kit + " kit. Explore or edit a copy. #forge",
+      ...(details ? { media: details.media } : {}),
+      description: details ? (details.description || summary) + "\n#forge" : summary + " Built in The Forge with the " + kit + " kit. Explore or edit a copy. #forge",
       topics: slug === "woodland-dive"
         ? ["forge", kit.toLowerCase(), "game", "diving", "explore", "chimera"]
         : ["forge", kit.toLowerCase(), "explore", "building", "voxel"],

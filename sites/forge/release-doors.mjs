@@ -1,3 +1,5 @@
+import { doorDetails } from "./src/door-details.ts";
+import { verifyDoorMedia } from "./src/release.ts";
 // Public operation only with explicit event ids. Never loads a key.
 // Verify the whole deployed set first. Read back posts before advertising doors.
 import { readFileSync } from "node:fs";
@@ -74,6 +76,14 @@ for (const { row, event, post, world } of entries) {
   )
     throw Error("Door unavailable " + row.slug);
   if (post) await verifyLevel(row, JSON.parse(await fetchLive("/posts/" + post.id + ".json")));
+  const details=post && doorDetails(post);
+  if(details){
+    if(JSON.stringify(post.tags.filter(t=>["preview","media","summary"].includes(t[0])))!==
+      JSON.stringify(event.tags.filter(t=>["preview","media","summary"].includes(t[0]))) ||
+      event.content!==(details.description||details.summary)+"\n#forge")throw Error("Mismatched door details");
+    await verifyDoorMedia(details);
+    continue;
+  }
   for (const p of world.previews)
     if (
       createHash("sha256")

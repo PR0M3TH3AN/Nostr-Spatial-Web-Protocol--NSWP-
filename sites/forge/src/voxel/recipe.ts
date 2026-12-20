@@ -21,9 +21,11 @@ export { SCHEMA } from "./strokes.js";
  *   1: painted ground layer regions (`paint.regions`, `region` strokes), 2026-12-19.
  *   2: optional visual ocean beyond the map.
  *   3: enclosed pond outlines.
+ *   4: framed BitPortal door entities.
  */
-export const FORMAT = 3;
+export const FORMAT = 4;
 export function formatNeeded(studio?: Studio) {
+  if (studio?.zones?.some(z=>z.kind==="bitportal")) return 4;
   if (studio?.marks?.some(m=>m.enclosed)) return 3;
   if (studio?.ocean) return 2;
   return studio?.paint?.regions || studio?.marks?.some((m) => m.kind === "region") ? 1 : 0;

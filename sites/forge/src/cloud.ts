@@ -1,3 +1,5 @@
+import {detailTags, type DoorDetails} from "./door-details.js";
+import {verifyDoorMedia} from "./release.js";
 import type { Address } from "./atlas-editor.js";
 import { assetId } from "./studio-assets.js";
 import { decodeDraft, type Model } from "./studio-model.js";
@@ -304,9 +306,15 @@ function note(doc: Document, data: string, policy?: Policy) {
     ],
   };
 }
-export async function publicNote(doc: Document, policy?: Policy, pins?: Pin[]) {
+export async function publicNote(doc: Document, policy?: Policy, pins?: Pin[], details?:DoorDetails) {
   const bytes = pins ? new TextEncoder().encode(JSON.stringify(releaseOf(doc, pins))) : fileOf(doc);
-  return note(doc, await pack(bytes), policy);
+  const post=note(doc, await pack(bytes), policy);
+  if(details){
+    if(!policy) throw Error("Choose visitor settings first.");
+    post.tags.push(...detailTags(details));
+    if(post.tags.length>59) throw Error("Use public Blossom files to make space for the gallery.");
+  }
+  return post;
 }
 
 // On demand only. Keys, IDs and Schnorr signatures are fixed-width hex. Size the entire
@@ -360,10 +368,13 @@ export async function inspectPost(e: NostrEvent) {
 export async function openPost(e: NostrEvent) {
   return (await inspectPost(e)).read();
 }
-export async function share(doc: Document, signer: Signer, policy?: Policy, pins?: Pin[], current: () => boolean = () => true, published?: (event:NostrEvent)=>void) {
+export async function share(doc: Document, signer: Signer, policy?: Policy, pins?: Pin[], current: () => boolean = () => true, published?: (event:NostrEvent)=>void, details?:DoorDetails) {
   const author = account(signer);
   if (!author) throw Error("Sign in to publish.");
-  const note = await publicNote(doc, policy, pins);
+  const note = await publicNote(doc, policy, pins,details);
+  if(details)await verifyDoorMedia(details,()=>{
+    if(!current()||account(signer)!==author)throw Error("Review the current door again.");
+  });
   // Re-read every dependency immediately before signing. Files can disappear during review.
   if (pins) await openRelease(releaseOf(doc, pins));
   if (!current() || account(signer) !== author) throw Error("World or account changed.");

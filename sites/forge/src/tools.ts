@@ -854,8 +854,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
 
   transform(true);
   section = "entities";
-  effectTools(f,c,add,change);
   zoneTools(f,c,add,change);
+  effectTools(f,c,add,change);
   const stamp=f.stickers, noDecal=()=>b.tool!=="decal";
   add({id:"fg-decal",label:"Surface decals",on:()=>!noDecal(),act:()=>f.setMode("off",noDecal()?"decal":null)});
   add({id:"fg-decal-kind",label:()=>"Design · "+stamp.kind,hidden:noDecal,
@@ -956,6 +956,12 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       s.entities=[{...prior,yaw:(prior.yaw+turn*15+360)%360}];
     }),
   });
+  add({id:"fg-spawn-probe",icon:"look",hidden:inactive,label:"360° spawn preview & door…",
+    act(){
+      if(f.inXR)kit.editMenu?.("my-worlds");
+      else f.openWorlds?.();
+      c.run("fg-door");
+    }});
   add({id:"fg-spawn-test",icon:"step",hidden:inactive,label:"Test arrival",act:()=>f.testEntrance()});
   add({id:"fg-spawn-reset",icon:"rewind",hidden:()=>inactive()||!b.state.entities,
     label:"Restore default entrance",act:()=>change(s=>{delete s.entities;})});

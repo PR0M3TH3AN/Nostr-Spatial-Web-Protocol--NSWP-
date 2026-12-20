@@ -1,6 +1,6 @@
 // Standalone Forge alpha. This world has its own publisher and is released independently.
 import { connectSrc } from "../../scripts/site-connect.mjs";
-import { ITEM_BOX_HTML, itemBoxCsp, verifyEvent, getTagValue } from "@nswp/core";
+import { encodeNaddr, ITEM_BOX_HTML, itemBoxCsp, verifyEvent, getTagValue } from "@nswp/core";
 import { ravine } from "./ravine.mjs";
 import { splitFalls } from "./split-falls.mjs";
 import { woodland } from "./woodland.mjs";
@@ -20,6 +20,13 @@ const world = JSON.parse(readFileSync(join(dir, "door", "world.json"), "utf8"));
 const publisher = "1ebcbe55ca4870feb5a864fa57d041b4e2980c927771c70d9e8cffbaa91f1396";
 const read = (file) => JSON.parse(readFileSync(join(dir, "door", file), "utf8"));
 const catalog = read("catalog.json");
+// Ship coordinates only. The client resolves the current signed destination on use.
+const announcements = join(dir, "../announcements");
+const portalChoices = readdirSync(announcements).filter(name => name.endsWith(".event.json") && name !== "forge.event.json").sort().map(name => {
+  const event = JSON.parse(readFileSync(join(announcements,name),"utf8"));
+  if (!verifyEvent(event) || !parseWorldEvent(event).ok) throw Error("Invalid world announcement " + name);
+  return { name:getTagValue(event,"title"), level:encodeNaddr({kind:event.kind,pubkey:event.pubkey,identifier:getTagValue(event,"d")}) };
+});
 const shooting = process.argv.includes("--before-pictures");
 const framers = [new URL(config.airlock).origin, ...config.trustedClients.map((url) => new URL(url).origin)];
 const out = join(dir, "dist");
@@ -28,11 +35,11 @@ mkdirSync(out, { recursive: true });
 // Same-origin, content-addressed benchmark. Build once, load only on demand.
 // Bundle the pure recipe path so the standard node build needs no TS loader.
 const benchmark=await build({stdin:{resolveDir:dir,contents:
-  'export {stressWorld640} from "./src/stress640.ts"; export {split,branches,TREE,LAYERED} from "./src/release-codec.ts"; export {thumbnail} from "./src/library.ts"; export {stateRoot} from "./src/voxel/recipe.ts";'},
+  'export {doorDetails} from "./src/door-details.ts"; export {stressWorld640} from "./src/stress640.ts"; export {split,branches,TREE,LAYERED} from "./src/release-codec.ts"; export {thumbnail} from "./src/library.ts"; export {stateRoot} from "./src/voxel/recipe.ts";'},
   bundle:true,platform:"node",format:"esm",write:false,external:["@nswp/core"]});
 const moduleFile=join(out,"benchmark.mjs");
 writeFileSync(moduleFile,benchmark.outputFiles[0].text);
-const {stressWorld640,split,branches,TREE,LAYERED,thumbnail,stateRoot}=await import(moduleFile);
+const {doorDetails,stressWorld640,split,branches,TREE,LAYERED,thumbnail,stateRoot}=await import(moduleFile);
 rmSync(moduleFile);
 const fixture=stressWorld640();
 const info={world:"6".repeat(24),name:"Bellwater 640",count:fixture.edits.length,seed:fixture.seed,
@@ -82,7 +89,7 @@ const terrainVersion = createHash("sha256").update(readFileSync(join(out, "forge
 await build({
   ...common,
   entryPoints: { app: join(dir, "src", "main.ts") },
-  define: { __forgeErrorSharing: JSON.stringify(process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
+  define: { __portalChoices:JSON.stringify(portalChoices), __forgeErrorSharing: JSON.stringify(process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
   splitting: true,
   outdir: out,
   chunkNames: "chunks/[name]-[hash]",
@@ -283,7 +290,13 @@ for (const row of catalog) {
     !announcement.content.includes("#forge")
   )
     throw Error("Unverified door " + slug);
-  approved.push(parsedDoor.value);
+  const details = doorDetails(event);
+  if (details && (details.summary !== getTagValue(announcement, "summary") ||
+    announcement.content !== (details.description || details.summary)+"\n#forge" ||
+    JSON.stringify(announcement.tags.filter(t=>["preview","media"].includes(t[0]))) !==
+      JSON.stringify(event.tags.filter(t=>["preview","media"].includes(t[0])))))
+    throw Error("Signed door media or description changed for " + slug);
+  approved.push({door:parsedDoor.value, details});
   manifest.publishers[publisher].worlds.push(d);
   manifest.worlds[d] = {
     ...manifest.worlds[world.d],
@@ -318,9 +331,11 @@ if (!process.argv.includes("--before-pictures")) {
       throw Error("Preview mismatch for " + type);
     writeFileSync(join(out, "previews", file), bytes);
   }
-  for (const door of approved) {
+  for (const {door,details} of approved) {
     if (!verifyOrigin(door, parsed.value, new URL("/.well-known/nswp.json", world.url).href).verified)
       throw Error("Wrong origin " + door.title);
+    // Signed public Blossom previews are verified at staging and before publication.
+    if (details) continue;
     for (const type of ["pano", "pano-soft"]) {
       const image = door.previews.find((p) => p.type === type);
       const file = image.sha256 + ".webp",

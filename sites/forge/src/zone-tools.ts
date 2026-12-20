@@ -4,6 +4,11 @@ import type { Forge } from "./forge.js";
 import type { Studio } from "./voxel/studio.js";
 import { catalog } from "./doors.js";
 import { kinds, cues, isExit, destination, type Zone } from "./zones.js";
+declare const __portalChoices: { name: string; level: string }[];
+const choices = [
+  ...catalog.map(({ slug, name }) => ({ level: slug, name })),
+  ...(typeof __portalChoices === "undefined" ? [] : __portalChoices),
+];
 export function zoneTools(
   f: Forge,
   c: WorldKit["controls"],
@@ -16,6 +21,7 @@ export function zoneTools(
     trigger: "Trigger",
     sound: "Sound & music",
     door: "Door",
+    bitportal: "BitPortal door",
     portal: "Water portal",
     travel: "Level transition",
   };
@@ -36,6 +42,25 @@ export function zoneTools(
       if (p.kind !== "sound") delete p.cue;
     });
   };
+  let page = -1;
+  for (const [id, label, target] of [
+    ["fg-bitportal", "Place BitPortal door", "bitportal"],
+    ["fg-level-transition", "Place level transition", "travel"],
+  ] as const)
+    add({
+      id,
+      label,
+      icon: "link",
+      act() {
+        b.zoneSelection = "";
+        f.volumes.select("");
+        b.zoneKind = target;
+        f.panel = "entities";
+        page = 0;
+        f.setMode("off", "zone");
+        c.add();
+      },
+    });
   add({
     id: "fg-zones",
     label: "Volumes & doors",
@@ -92,6 +117,7 @@ export function zoneTools(
         boundary: "Orange · Invisible in play. Blocks movement.",
         trigger: "Yellow · Enter turns the signal on. Leaving turns it off.",
         sound: "Violet · Play on entry or when the signal turns on.",
+        bitportal: "Choose a door, then drag across the opening. Use it in Explore.",
         door: "Drag across an opening. Use the door to travel.",
         portal: "Drag across an opening. Use the water to travel.",
         travel: "Cyan · Walk in or activate a matching switch to open the Airlock.",
@@ -127,13 +153,37 @@ export function zoneTools(
   row({
     id: "fg-zone-door",
     hidden: () => !isExit(kind()),
-    label: () => "Destination · " + (catalog.find((d) => d.slug === level())?.name ?? level().slice(0, 20) + "…"),
+    label: () => "Destination · " + (choices.find((d) => d.level === level())?.name ?? level().slice(0, 20) + "…"),
     act() {
-      b.zoneLevel = cycle(
-        catalog.map((p) => p.slug),
-        level(),
-      );
-      return update({ level: b.zoneLevel });
+      page = page < 0 ? 0 : -1;
+      c.add();
+    },
+  });
+  const size = 5;
+  for (let i = 0; i < size; i++) {
+    const choice = () => choices[page * size + i];
+    row({
+      id: "fg-destination-" + i,
+      hidden: () => !isExit(kind()) || page < 0 || !choice(),
+      label: () => choice()?.name ?? "",
+      on: () => choice()?.level === level(),
+      act() {
+        const item = choice();
+        if (!item) return;
+        page = -1;
+        b.zoneLevel = item.level;
+        c.add();
+        return update({ level: item.level });
+      },
+    });
+  }
+  row({
+    id: "fg-destination-more",
+    hidden: () => !isExit(kind()) || page < 0 || choices.length <= size,
+    label: () => "More doors · " + (page + 1) + "/" + Math.ceil(choices.length / size),
+    act() {
+      page = (page + 1) % Math.ceil(choices.length / size);
+      c.add();
     },
   });
   row({

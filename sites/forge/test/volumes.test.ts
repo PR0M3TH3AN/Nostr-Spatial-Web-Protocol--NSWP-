@@ -201,3 +201,24 @@ it("previews both authored door types only in play, respecting rotation, floor a
   v.play(false);
   expect(v.panels()).toBeUndefined();
 });
+
+it("keeps a use-only BitPortal mesh separate from invisible level transitions",async()=>{
+  const {v,c,visitWorld,group}=fixture();
+  const door={...zone("bitportal"),level:address};
+  const trigger={...zone("travel","333333333333"),x:9000,channel:2};
+  const {formatNeeded}=await import("../src/voxel/recipe.js");
+  expect(formatNeeded({...studio(),zones:[trigger]})).toBe(0);
+  expect(formatNeeded({...studio(),zones:[trigger,door]})).toBe(4);
+  v.apply(zones([door,trigger])!);
+  v.play(true);
+  expect(group.getObjectByName("BitPortal door")).toBeTruthy();
+  expect(v.clear(0,4,0,1.6)).toBe(false);
+  expect(v.clear(9,4,0,1.6)).toBe(true);
+  v.step(-5,4,0);
+  v.step(0,4,0);
+  expect(visitWorld).not.toHaveBeenCalled();
+  c.volume(door,"use");
+  expect(visitWorld).toHaveBeenCalledWith(undefined,"World door",address);
+  v.step(9,4,0);
+  expect(visitWorld.mock.calls[1][0]).toBe("https://forge.bitblocks.network/woodland");
+});

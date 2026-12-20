@@ -19,6 +19,23 @@ Deploy only the checked Forge dist to nswp-forge. All seven example routes use t
 
 **Woodland Dive** uses its own signed post and the coordinate `forge-woodland-dive` at `/woodland-dive`. The editor playtest and public game use the same Woodland base and expedition settings. Keep `/woodland` available for visitors who want the original walk. The visitor trial covers the game wrist, Field journal and local Chimera playback in a simulated headset, plus desktop and phone entry.
 
+## Connect two worlds
+
+In **Entities**, choose **Place BitPortal door** for a framed, solid opening that a visitor uses explicitly. Choose **Place level transition** to draw a passable, invisible volume instead. Drag out the opening or volume. In **Volumes** select a placed item to change its dimensions, rotation, signal or destination. Ordinary doors and water portals remain available.
+
+Pick a Forge level or signed BitPortal world from **Destination**, or paste another world’s Nostr naddr. A switch on the same signal can activate a level transition. A player who spawns inside one must leave before re-entering to trigger it. Crossings still go through the Airlock.
+
+## Publish a door with media
+
+1. Sign in and open **Worlds → Publish or update a door** or **Entities → Player spawn → 360° spawn preview & door**. Check that all eight arrivals are clear. Set the door name, summary and optional longer description.
+2. Choose **Capture 360° at spawn**. This renders the first arrival at eye height, with the forward centre of the panorama facing world −Z. The 2048 × 1024 WebP and soft 256 × 128 copy stay local until you upload them.
+3. On desktop add up to 12 images and clips. Cycle through the gallery to add descriptions, move an item to the front or remove it. Pictures are converted to WebP. MP4 and WebM clips up to 1080p and 25 MiB keep their original audio and metadata.
+4. Review visitor options and approve the public Blossom uploads. Anyone can copy these files, including files uploaded before you cancel. Removing a gallery item does not erase it from Blossom. The review draft is in memory until you go back, change accounts or reload.
+5. Choose **Publish public post for door review**. The public post includes the editable map or its verified file references, visitor settings and media references. Send its nevent to the host for review. The publisher signs the separate door announcement after approval.
+6. To update a listing, open your own latest revision from **My published worlds**. Keep the same project and host slug. The description and gallery can be reused. Recapture after changing the map. Saving a new copy gives it a different project identity.
+
+The sealed browser check is `npm run trial -- trials/forge-release.mjs --door`. It uses a disposable account and intercepted file and relay traffic.
+
 ## Share from the editor
 
 1. In My Worlds choose **Share current landscape publicly…**. A public post includes the editable landscape. Keep confidential work in local or private account saves.
@@ -34,6 +51,8 @@ Run from the repository root with the packages built. Review the author, content
 ```sh
 node --import tsx sites/forge/review-post.mjs SLUG NEVENT_OR_HEX_ID KIT "Short description"
 ```
+
+For a post with creator-supplied media, omit the summary and optionally the kit. Staging verifies the public files against the signed hashes. Inspect the actual panoramas, images and clips before approval. The signed creator previews take precedence over local showcase captures. The build checks them against the approved announcement and the release check reads the public files again.
 
 This stages a signed candidate in door/catalog.json and door/posts. The original author retains their signature. For the first-party examples, edit showcase.mjs and door/policies.json instead. Run `node --import tsx sites/forge/prepare-showcase.mjs posts --update-live` for a revision of a live example. Check the diff before proceeding. Both signing commands use the Forge publisher at ~/.config/nswp/forge.key locally. Never copy it into the checkout or deployment.
 
