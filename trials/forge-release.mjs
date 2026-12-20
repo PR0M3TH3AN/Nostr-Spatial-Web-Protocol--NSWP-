@@ -246,6 +246,10 @@ async function checkpoint() {
     hud = page.locator("nswp-hud");
   const journal = game.getByText("Field journal");
   await journal.waitFor();
+  // This checkpoint flow uses mouse clicks after walking. The visitor trial
+  // separately exercises Intense keyboard control with the pointer locked.
+  assert.ok(await page.evaluate(()=>window.__nswpTest.controls.run("fps")));
+  await page.waitForFunction(()=>localStorage.getItem("nswp:fps")==="0" && !document.pointerLockElement);
   await page.waitForTimeout(900);
   await page.keyboard.down("w");
   try {

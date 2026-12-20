@@ -25,6 +25,8 @@
 
 **Usage totals.** On direct visits to published doors and the Bellwater stress test, BitPulse counts visible views at 10 and 30 seconds. Choose **Turn off** on the first notice or use the switch under **View → Portal and Forge usage totals**. Portal and Forge share the refusal in this browser where cookies are available. The counters skip embedded views, immersive sessions, the editor, drafts and custom links. They contain no level name, account, coordinates or test results. Cloudflare handles the connection IP. Browser privacy signals take priority.
 
+**Baked ground (test).** In **World Settings**, turn on **Baked ground (test)** to read flat natural ground from baked 32 m areas instead of the live layers. The label counts areas as they bake, one per frame. Steep ground, caves and freshly edited areas stay live. Compare a BitPulse run with it off and one with it on, from the same place. The switch isn't saved with the world.
+
 **Optional private report.** In standalone VR choose **Travel → Share performance** or **View → Share performance**. In the editor, Settings also has the shortcut on unchanged public samples. Select Quest 3S if applicable, then **Record 30 seconds**. The monitor starts automatically. Walk around normally. Opening the menu pauses measurement. Use **View → Recording → Stop & discard** to cancel. A refresh rate change restarts sampling.
 
 Open **View → Review & send** after 30 active seconds. Read the values and choose **Send to BitPulse** or **Discard report**. Look for **BitPulse received** and the reference in View. Each recording requires a fresh decision. There are no automatic retries. The local monitor works without sharing.
@@ -55,7 +57,7 @@ In **Sky → Stars & planets**, choose **Moon**, **Planet** or **None**. Choose 
 
 Under **World Settings**, switch **Ground terrain** off to keep the landscape saved but build with just structures and meshes. Add a floor or set **Gravity** to zero. Turn on **Swimming** for painted water. Below 50% buoyancy a resting swimmer sinks. Use Space or X to rise and Q or left grip to dive or descend in zero gravity.
 
-Use **Surfaces** to select a structure and change its finish. **Paint** applies a texture to land. **Materials** adjusts shared recipes. **Water** collects shore, wave, river and sea controls. **Studio** builds [reusable models](kits.md#studio-workbench).
+Use **Surfaces** to select a structure and change its finish. **Paint** applies a texture to land. **Materials** adjusts shared recipes. Anything that carries a material shows it with **Edit in material editor**. Materials are shared, so the editor lists what else uses one, and **‹ Back** returns to the tool. Road materials open on **Road pattern**; grass, soil and rock open **Ground layers**, a chart of the material at each slope and height. **Water** collects shore, wave, river and sea controls. **Studio** builds [reusable models](kits.md#studio-workbench).
 
 Forge starts without background music. Sound effects, environmental sounds, voices and personal music keep their own settings. A **Next track** cue or its preview starts the playlist. Changing between Edit and Explore stops it.
 

@@ -65,7 +65,53 @@ function glaze() {
   map.needsUpdate = true;
   return map;
 }
-function surface(finish: Part["finish"]) {
+// Keep one bounded texture pair per custom Studio material. Baking runs in
+// short strips when a model becomes resident and only once per recipe change.
+type Tile={albedo:Uint8Array;properties:Uint8Array};
+const tiles=new WeakMap<FinishLayer,Tile>();
+export function* prepareGlaze(f?:FinishLayer){
+  if(!f){yield* prepareEnamel();return;}
+  if(tiles.has(f))return;
+  const raw=new Uint8Array(side*side*8);
+  const base=new T.Color(f.color??0x808080), rgb=new T.Color();
+  const offset=side*side*4;
+  for(let y=0;y<side;y+=2){
+    bakeRows(f,raw,y,2,side);
+    for(let i=4*side*y;i<4*side*(y+2);i+=4){
+      const blend=1-raw[i+3]/255;
+      rgb.setRGB(raw[i]/255+blend*base.r,raw[i+1]/255+blend*base.g,raw[i+2]/255+blend*base.b).convertLinearToSRGB();
+      raw[i]=Math.round(rgb.r*255);
+      raw[i+1]=Math.round(rgb.g*255);
+      raw[i+2]=Math.round(rgb.b*255);
+      raw[i+3]=255;
+      raw[offset+i+2]=raw[offset+i+3];
+      raw[offset+i+3]=255;
+    }
+    yield;
+  }
+  tiles.set(f,{albedo:raw.slice(0,offset),properties:raw.slice(offset)});
+}
+function customGlaze(f:FinishLayer,m:T.MeshStandardMaterial) {
+  if(!tiles.has(f))for(const _ of prepareGlaze(f)){/* Turntable */}
+  const tile=tiles.get(f)!;
+  m.map=new T.DataTexture(tile.albedo,side,side);
+  m.map.colorSpace=T.SRGBColorSpace;
+  m.roughnessMap=m.metalnessMap=m.bumpMap=new T.DataTexture(tile.properties,side,side);
+  m.roughness=m.metalness=1;
+  m.bumpScale=.002;
+  for(const map of [m.map,m.roughnessMap]){
+    map.minFilter=T.LinearMipmapLinearFilter;
+    map.magFilter=T.LinearFilter;
+    map.generateMipmaps=map.needsUpdate=true;
+  }
+  m.userData.enamelBase=f.color??0x808080;
+}
+function disposeSurface(m:T.MeshStandardMaterial){
+  m.map?.dispose();
+  m.roughnessMap?.dispose();
+  m.dispose();
+}
+function surface(finish: Part["finish"],f?:FinishLayer) {
   const m = new T.MeshStandardMaterial({ name: finish, roughness: 0.52 });
   switch (finish) {
     case "Amber":
@@ -73,6 +119,7 @@ function surface(finish: Part["finish"]) {
       m.emissive.setHex(0xff9a22);
       break;
     case "Enamel":
+      if(f){customGlaze(f,m);break;}
       m.map = glaze();
       m.roughness = 0.38;
       break;
@@ -136,12 +183,20 @@ export class Parts {
   private surfaces = new Map<Part["finish"], T.MeshStandardMaterial>();
   private edited = new Map<string,T.BufferGeometry>();
   private shapes = new Map<Part["shape"], T.BufferGeometry>();
+  private glazeKey="";
   draw(model: Model) {
+    const key=JSON.stringify(model.glaze??null);
+    if(this.glazeKey!==key){
+      const old=this.surfaces.get("Enamel");
+      if(old)disposeSurface(old);
+      this.surfaces.delete("Enamel");
+      this.glazeKey=key;
+    }
     while (this.meshes.length > model.parts.length) this.group.remove(this.meshes.pop()!);
     const active = new Set<string>();
     model.parts.forEach((p, i) => {
       if (!this.shapes.has(p.shape)) this.shapes.set(p.shape, geometry(p.shape));
-      if (!this.surfaces.has(p.finish)) this.surfaces.set(p.finish, surface(p.finish));
+      if (!this.surfaces.has(p.finish)) this.surfaces.set(p.finish, surface(p.finish,model.glaze));
       const mat = this.surfaces.get(p.finish)!;
       let geo = this.shapes.get(p.shape)!;
       if (p.edits) {
@@ -180,7 +235,7 @@ export class Parts {
   miniature() {
     const pieces = this.meshes.map(m => {
       const g = m.userData.edited ? m.geometry.clone() : geometry(m.userData.shape, 0, true);
-      const tint = m.material.map ? new T.Color(enamel.color) : m.material.color;
+      const tint = m.material.map ? new T.Color(m.material.userData.enamelBase??enamel.color) : m.material.color;
       const colors = new Float32Array(g.attributes.position.count * 4);
       for (let i = 0; i < colors.length; i += 4) {
         tint.toArray(colors, i);
@@ -233,8 +288,7 @@ export class Parts {
     for (const g of this.edited.values()) g.dispose();
     for (const g of this.shapes.values()) g.dispose();
     for (const m of this.surfaces.values()) {
-      m.map?.dispose();
-      m.dispose();
+      disposeSurface(m);
     }
   }
 }

@@ -6,6 +6,41 @@ Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [F
 
 **First playable milestone.** Make the hillside pump house from an empty patch entirely inside Forge. Walk down to the stream, ring the bell, find out why the caretaker did or did not arrive, correct the design, then open it on a second device. This milestone is larger than the first collaborative terrain trial. Keep the smaller trial independently runnable throughout.
 
+## Editor usability · local changes
+
+- [x] Put the welcome notice ahead of editor controls. Leave desktop fullscreen to the user. Compensate for wrist scale in notifications.
+- [x] Give the Docent a stable terrain anchor and turn stationary guides without walking. Hide light guides during play. Use **Path → Steady hand** for hand jitter.
+- [x] Offer 64, 320 and 640 m sides beside gravity. Preserve coordinates and undo. Refuse unsafe shrinks. Resize a standalone copy outside co-op. Atlas districts stay at 640 m.
+- [x] Use a coarse preview for distant wide landscape strokes. Preserve the stroke recipe, reevaluate it with the existing fine detail on zoom, and leave volumetric carving and erosion on the exact path.
+- [x] Add group navigation, dimensions, transform gestures, reversible rectangular solids, mesh expansion, enamel layers and particle stamps to [Studio](../../sites/forge/kits.md).
+- [ ] Check the wrist at multiple scales, guide foot contact, long trails and mountain strokes on a physical Quest 3S. Compare interactive frame gaps at matched scales on populated maps.
+- [ ] Evaluate arbitrary mesh booleans, a wider range of material channels in Studio and support for editing effects on individual placements.
+
+### Sculpting and ground detail
+
+- [x] Move local stroke validation, budget checks, save hashing, river footprint changes and tile planning to a mesh worker. Keep the displayed revision intact on failure and reuse the base history for drag previews. Layout changes still prepare a fresh save frame on the main thread.
+- [x] Restore evicted fine ground pages when returning to the same area on 320 m and 640 m maps. The four-quadrant regression restores all four center pages without redrawing the coarse bake.
+- [ ] Profile worker queue time, field sampling, remeshing, scene swaps and GPU uploads separately. Test rapid wide drags and Undo at several scales on Quest 3S. The 72 Hz target allows 13.9 ms per frame.
+- [ ] Add an optional infinite ocean. Keep the existing map water level usable on its own. Bound horizon geometry and reflection work and keep the distant visual extension out of collision and swimming.
+- [ ] Test independent painted ponds with the ocean off. Make water heights editable locally, check banks after sculpting across tile edges, and verify Undo, Redo and reopening.
+
+Run `npm run trial -- trials/forge.mjs --stroke-study` after building Forge. Set
+`FORGE_BENCH_DIST` to a prior Forge dist directory for comparison. In one
+paired sealed Chromium run on Bellwater 640 m with five drags, the median
+synchronous pointer release took 40.8 ms on `61b1eff8` and 1.8 ms with worker
+preparation. Full recipe posts fell from 63 to 20. All five save hashes
+matched across builds and Undo and Redo restored the expected hashes.
+Median stroke time through the scene update barely changed (283.3 to 285.6 ms).
+SwiftShader frame timing cannot predict headset FPS.
+
+### Editor errors and BitPulse
+
+World Settings shows a tab-local count of refused edits and failures, plus the last category. The counter covers Forge warnings, rejected edits and terrain refinement failures. It never stores raw errors. Some older tools still classify their messages by wording. Prefer explicit reason codes at new failure sites.
+
+The optional client is excluded from normal builds. Only build with `FORGE_EDITOR_ERRORS=1` after the matching BitPulse route and owner readback are approved. Creators can opt in before or after editing a built-in public sample. Editing, resizing, autosave, Undo and Redo preserve the choice. Replacing the document, entering Explore or closing the page ends sharing. Benchmark reporting still requires an unchanged sample. Private and streamed scenes, Studio drafts, co-op, embedded pages, unseen visits, privacy signals and usage opt-outs cannot send. No prior counts are uploaded.
+
+Each request to `/v1/forge-errors` includes only the version, project, tool category, operation, reason and outcome. One request at a time, at least five seconds apart, at most twenty per two-minute window. No retries. The network provider can see the IP. Treat these as indicators of common problems, not a complete census of errors.
+
 ## Large worlds on Quest 3S
 
 ### Layer streaming and desktop comparison · local work

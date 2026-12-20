@@ -99,7 +99,7 @@ function scenery(v: Backdrop): Backdrop {
 }
 
 // Points are X,Z,Y. The last coordinate is a water level or paint contact in mm.
-export const layers = ["pond","river","drain","grass","soil","rock","sand","mineral","restore","forest","clear","grow","shrink","road","unroad"] as const;
+export const layers = ["pond","river","drain","grass","soil","rock","sand","mineral","restore","forest","clear","grow","shrink","road","unroad","region"] as const;
 export type Layer = typeof layers[number];
 // Relative density of oak, pine, fern and grass. Missing means the original edge/shade ecology.
 export type ForestMix = [number, number, number, number];
@@ -131,7 +131,7 @@ function readFalls(m:Mark,half:number):Falls|undefined {
 }
 
 // Terrain edit ID at which this watercourse was drawn. Absent on older maps.
-export type Mark = {falls?:Falls;after?:number;mix?:ForestMix;fringe?:number;road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
+export type Mark = {/** Region strokes: the ground layer set painted, 1–3, or 0 for the world's own (world format 1). */set?:number;falls?:Falls;after?:number;mix?:ForestMix;fringe?:number;road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
 function marks(input:Mark[]|undefined,half:number){
   if(input===undefined)return;
   if(!Array.isArray(input)||input.length>512) throw Error("Up to 512 landscape strokes.");
@@ -164,6 +164,11 @@ function marks(input:Mark[]|undefined,half:number){
       budget+=Math.min(half*2+500,width+Math.abs(x-u))*Math.min(half*2+500,width+Math.abs(z-v));
     }
     if(budget>(half===32000?96_000_000_000:256_000_000_000))throw Error("Landscape brush budget reached. Undo a stroke.");
+    if(m.set!==undefined&&m.kind!=="region")throw Error("Unexpected ground layer set.");
+    if(m.kind==="region"){
+      if(m.facing!==undefined)throw Error("Invalid ground layer stroke.");
+      return {kind:m.kind,radius,points,set:n(m.set!,0,3),softness:n(m.softness??50,0,100)};
+    }
     if(m.facing!==undefined){
       if(!surfaces3D.some(k=>m.kind===k)||!Array.isArray(m.facing)||m.facing.length!==points.length)throw Error("Invalid surface stroke.");
       return {kind:m.kind,radius,points,softness:n(m.softness!,0,100),facing:m.facing.map(f=>n(f,0,5))};

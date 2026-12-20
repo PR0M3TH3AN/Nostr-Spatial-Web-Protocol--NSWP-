@@ -14928,9 +14928,13 @@ ${e.o.says}`;
     }
     return mayFillHere;
   }
-  function resumeFullscreen(presenting = () => false) {
+  function resumeFullscreen(presenting = () => false, mode = "resume") {
     if (resumed || typeof document === "undefined") return;
     resumed = true;
+    if (mode === "manual") {
+      meetClient();
+      return;
+    }
     const came = arrivedSettings().full;
     let kept2 = false;
     try {

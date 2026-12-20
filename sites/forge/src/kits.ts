@@ -166,7 +166,7 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
     label: () => (op === "raise" ? "Raise" : "Dig") + " · " + chosen[op] / 1000 + " m radius",
     act() {
       f.panel = "terrain";
-      f.setMode(op === "raise" ? "add" : "dig");
+      if (op === "raise") { f.lowering = false; f.useShape(); } else f.useDig();
       f.radiusM = chosen[op] / 1000;
       f.note();
     },

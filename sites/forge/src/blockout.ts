@@ -2,6 +2,7 @@ import type { RegionMaps } from "./region-stage.js";
 import {plantFilter,type RegionCover} from "./region-cover.js";
 import { registerWireTiers } from "./editor-preview.js";
 import {largeLimits,regionIndex} from "./regional-budget.js";
+import { LightGuides } from "./light-guides.js";
 import { lightGain } from "./light-lod.js";
 import {ViewSample} from "./detail.js";
 import { drawZone, type Zone, type Cue } from "./zones.js";
@@ -17,9 +18,11 @@ import { weathered,weatherTile } from "./weathering.js";
 export { groundMaterial } from "./weathering.js";
 import {plantHeight,design,specimenLimit} from "./growth.js";
 import {roadSide} from "./roads.js";
+import {GroundRegions} from "./region-paint.js";
 import type {Road} from "./road-data.js";
 import { Planting, spacing, type Seed } from "./planting.js";
 import { surfaceTile, surfaceKind } from "./finishes.js";
+import { pathControls } from "./path-drawing.js";
 import { Alignment } from "./alignment.js";
 import { distance, fitTrail, type Ground, isStrip, knots, knotHeights, pathDoor, MAX_SAMPLES, reshape, simplify, trace, validateSketch, worldPoint, type Point } from "./voxel/sketch.js";
 import { SketchLayer } from "./sketch-layer.js";
@@ -45,7 +48,6 @@ function overlaps(b: THREE.Box3, x: number, z: number) {
 }
 
 const up = new THREE.Vector3(0, 1, 0);
-const white = new THREE.Color(0xffffff);
 const boxOf = (p: Part) =>
   new THREE.Box3(
     new THREE.Vector3(p.x, p.y, p.z).multiplyScalar(0.001),
@@ -170,6 +172,7 @@ export class Blockout {
   readonly alignment=new Alignment();
   tracing=false;
   pathWidth=1600;
+  steadyPath=true;
   follow=true;
   terrain?: Ground;
   soil?: Ground;
@@ -265,6 +268,10 @@ export class Blockout {
   }
   private get rockMode(){return this.tool==="land"&&this.layer==="river"&&this.riverMode==="rock";}
   road:Road={surface:"asphalt",line:"Dashed",walk:0};
+  /** The ground layer set the region brush paints, 1–3, or 0 to restore the world's own rules. */
+  regionSet=1;
+  /** How much of the region brush's radius fades out, in percent. */
+  regionSoftness=50;
   roadRadius=2500;
   get roadActive(){return this.layer==="road"||this.layer==="unroad";}
   get radius(){return this.layer==="river"&&this.riverMode==="layer"?this.ribbonRadius:this.roadActive?this.roadRadius:this.layer==="forest"?this.forestRadius:this.landRadius;}
@@ -330,14 +337,29 @@ export class Blockout {
   private marksKey="";
   private surfacePaint=false;
   private plantingDirty=true;
+  private groundRegions=new GroundRegions();
+  private regionTexture?:THREE.DataTexture;
+  /** Where each painted ground layer set holds, for tools and tests. */
+  get regions(){return this.groundRegions;}
+  private setRegions(){
+    const r=this.groundRegions;
+    this.regionTexture?.dispose();
+    this.regionTexture=r.data?new THREE.DataTexture(r.data,r.side,r.side):undefined;
+    if(this.regionTexture)this.regionTexture.needsUpdate=true;
+    const width=2*r.half/1000;
+    this.natural.regions?.(this.regionTexture??null,width);
+    this.wornGrid.regions(this.regionTexture??null,width);
+  }
   private applyLand(s:Studio){
+    if(this.groundRegions.half!==this.halfExtent)this.groundRegions=new GroundRegions(this.halfExtent);
+    if(this.groundRegions.update(s.marks))this.setRegions();
     this.surfacePaint=!!s.marks?.some(m=>m.facing);
     // A dragged boulder or a decorative stream doesn't change planting,
     // the coastal distance field or the mesh for the underlying lake.
     const detailsKey=JSON.stringify(s.marks?.map(m=>m.kind==="river"?m:null)??[]);
     this.detailsDirty ||= this.detailsKey!==detailsKey;
     this.detailsKey=detailsKey;
-    const marks=s.marks?.filter(m=>!m.facing && !m.falls?.layer).map(m=>m.falls?
+    const marks=s.marks?.filter(m=>!m.facing && !m.falls?.layer && m.kind!=="region").map(m=>m.falls?
       {...m,falls:{rate:m.falls.rate,style:m.falls.style}}:m);
     const key=JSON.stringify([this.halfExtent,s.sea,marks?.length?marks:null,s.plants,s.paint?.waterFX?.scatter,s.paint?.waterFX?.debris,s.paint?.water,!!s.paint?.waterFX?.still?.height]);
     if(this.marksKey===key)return;
@@ -602,7 +624,7 @@ export class Blockout {
   private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.guides,false,this.cladding), MAX_BLOCKS * MAX_PARTS);
   private readonly planCenter = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BLOCKS * MAX_PARTS * 2),2);
   private readonly finishKind = new THREE.InstancedBufferAttribute(new Uint8Array(MAX_BLOCKS * MAX_PARTS),1);
-  private readonly lamps = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.13, 1), new THREE.MeshBasicMaterial(), largeLimits.lights);
+  private readonly lightGuides = new LightGuides();
   private readonly outline = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry()),
     new THREE.LineBasicMaterial({ color: 0xffbb58, depthTest: false, transparent: true }),
@@ -637,7 +659,7 @@ export class Blockout {
   constructor(
     private scene: THREE.Scene,
     private model: THREE.Group,
-    private natural: THREE.Material & { coating?:CoatingShader;roads?:(t:THREE.DataTexture|null)=>void;layers?:(t:THREE.DataTexture|null)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
+    private natural: THREE.Material & { coating?:CoatingShader;roads?:(t:THREE.DataTexture|null)=>void;regions?:(t:THREE.DataTexture|null,width?:number)=>void;layers?:(t:THREE.DataTexture|null)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
   ) {
     if(natural.coating){natural.coating.atlas=this.cladding.atlas;natural.coating.shade=this.cladding.shade;}
     this.water=new Water(model,this.wind);
@@ -665,8 +687,8 @@ export class Blockout {
         if (cell.far) paint(this.slots[room.lead],4);
       }
     });
-    this.boxes.count = this.lamps.count = 0;
-    model.add(this.boxes, this.lamps, this.outline, this.fill, this.sun, this.sun.target);
+    this.boxes.count = 0;
+    model.add(this.boxes, this.lightGuides.group, this.outline, this.fill, this.sun, this.sun.target);
     for(const m of [this.boxes,this.roofs.cap,this.roofs.peak,this.sketches.mesh])m.castShadow=m.receiveShadow=true;
     this.atmosphere=new Atmosphere(scene,model,this.sun,this.fill,this.water.ambient);
     this.water.reflectSky(this.atmosphere.reflection);
@@ -811,7 +833,8 @@ export class Blockout {
   private lastEditing=false;
   private lastSelected=-1;
   private readonly gains = new Float32Array(MAX_LIGHTS).fill(1);
-  viewer(eye:THREE.Vector3, overview = false) {
+  viewer(eye:THREE.Vector3, overview = false, editor = overview) {
+    this.lightGuides.group.visible=editor;
     // Unlike trim, lights need continuous attenuation even within one LOD
     // cell. Keep shader light counts stable and bulb handles selectable.
     this.lightEye.copy(eye);
@@ -1022,8 +1045,6 @@ export class Blockout {
     }
   }
   private updateLights(s:Studio,changed:boolean,region=false) {
-    const matrix=new THREE.Matrix4();
-    this.lamps.count = s.lights.length;
     // A new count changes the lighting shaders. On large maps keep the
     // four slots once a bulb arrives, even through an unlit page.
     const count=this.halfExtent===320000 && (s.lights.length || region && this.lights.length)
@@ -1040,12 +1061,13 @@ export class Blockout {
       const h=l.aboveSoil===undefined?l.y:(this.soil?.(l.x,l.z)??NaN)+l.aboveSoil;
       light.visible=Number.isFinite(h);
       light.position.set(l.x, light.visible?h:0, l.z).multiplyScalar(0.001);
-      this.lamps.setMatrixAt(index, light.visible?matrix.makeTranslation(light.position):matrix.makeScale(0,0,0));
-      this.lamps.setColorAt(index, new THREE.Color(l.color).lerp(white, 0.4));
     });
+    this.lightGuides.update(s.lights,this.bulbs);
+    this.selectLightGuide();
     this.ownersLight.fill(-1);
     this.assignLights(region||count<s.lights.length?this.lightEye:undefined,this.lastOverview,true);
-    for (const m of changed ? [this.boxes, this.lamps] : [this.lamps]) {
+    if(changed){
+      const m=this.boxes;
       m.instanceMatrix.clearUpdateRanges();
       if (m.count) m.instanceMatrix.addUpdateRange(0, m.count * 16);
       m.instanceMatrix.needsUpdate = true;
@@ -1230,17 +1252,20 @@ export class Blockout {
       const guide=hit && this.alignment.find(hit.x*1000,hit.z*1000,hit.y*1000,this.model.scale.x);
       this.alignment.show(guide ?? undefined,(hit?.y ?? 0)+0.03,this.model.scale.x);
     }
-    if (this.tool === "select")
+    if (this.tool === "select" && !landing) {
+      // The editor icons have a fixed screen size even at tabletop scale.
+      const radius=Math.max(.3,Math.min(4,.012/this.model.scale.x));
       for (let i = 0; i < this.bulbs.length; i++) {
         if(!this.bulbs[i].visible)continue;
         const p = this.bulbs[i].position;
         const dist = o.distanceToSquared(p);
-        if (dist < best && this.ray.distanceSqToPoint(p) < 0.09) {
+        if (dist < best && this.ray.distanceSqToPoint(p) < radius*radius) {
           best = dist;
           this.hover = { index: i, light: true };
           hit = this.at.copy(p);
         }
       }
+    }
     return hit;
   }
   begin(at: THREE.Vector3) {
@@ -1282,7 +1307,7 @@ export class Blockout {
     }
     if(this.tool==="land"){
       this.samples=[];this.heights=[];
-      this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{fringe:this.forestFringe,scale:this.plantScale,...(this.forestMix?{mix:[...this.forestMix]}:{})}:{})};
+      this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{fringe:this.forestFringe,scale:this.plantScale,...(this.forestMix?{mix:[...this.forestMix]}:{})}:{}),...(this.layer==="region"?{set:this.regionSet,softness:this.regionSoftness}:{})};
       if(this.layer==="river")this.draftMark.falls=this.flowOptions();
       if(this.facingAt && surfaces3D.some(k=>k===this.layer)){
         this.draftMark.facing=[];
@@ -1403,13 +1428,19 @@ export class Blockout {
     this.pending=null;
     this.preview.reset();
     this.showOpening();
-    const controls=simplify(line,closed,Math.max(tol,tool==="path" ? this.pathWidth*0.1 : 0));
+    const controls=tool==="path" && this.steadyPath ? pathControls(line,this.pathWidth,scale)
+      : simplify(line,closed,Math.max(tol,tool==="path" ? this.pathWidth*.1 : 0));
     const pts: Point[]=[];
     for (const point of controls) {
       let q=point;
       if (!this.free && (closed || point===line[0] || point===p)) {
         const m=this.alignment.mode==="Magnet" && this.alignment.find(...point,y*1000,scale,-1,first);
         if (!m) q=[Math.round(point[0]/this.snap)*this.snap,Math.round(point[1]/this.snap)*this.snap];
+      }
+      // A coarse grid can pull the endpoint over the preceding bend.
+      // Retain the snapped end and drop only the tiny, overlapping hook.
+      if (tool==="path" && this.steadyPath && point===p) {
+        while(pts.length>1 && distance(pts[pts.length-1],q)<this.pathWidth*.5)pts.pop();
       }
       if (!pts.length || distance(pts[pts.length-1],q)>=100) pts.push(q);
     }
@@ -1420,7 +1451,11 @@ export class Blockout {
         if (b.type==="room" && (b.w<3000 || b.d<3000)) throw Error("Draw a room at least 3 m across.");
         if (b.type==="room" && this.profile) Object.assign(b,{profile:this.profile,roof:true,windows:true,trim:true});
         if (b.type==="room") b.sketch!.entrance=pathDoor(b,this.state.blocks) ?? b.sketch!.entrance;
-        if (this.follow && this.terrain) fitTrail(b,this.terrain);
+        if (tool==="path" && this.follow && this.terrain) {
+          fitTrail(b,this.terrain);
+          if(b.sketch!.grades?.some(v=>!Number.isFinite(v)))
+            throw Error("No ground under the path. Move inland or turn off Follow terrain.");
+        }
         validateSketch(b,this.halfExtent);
         this.pending=b;
         this.showSketch(b);
@@ -1462,9 +1497,9 @@ export class Blockout {
     if (this.tool==="path" || this.sketching) { this.sample(at); return; }
     if (this.tool === "light") {
       this.target.copy(at).addScaledVector(up, this.lightHeight * 0.001);
-      this.outline.rotation.y = 0;
-      this.outline.position.copy(this.target);
-      this.outline.scale.setScalar(0.3);
+      this.outline.visible=false;
+      this.lightGuides.select(this.target,this.light,true);
+      return;
     } else {
       let b: Block;
       const old = this.pending;
@@ -1620,7 +1655,7 @@ export class Blockout {
     this.boxes.instanceMatrix.needsUpdate = true;
   }
   overlays() {
-    return [this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.outline];
+    return [this.lightGuides.group,this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.outline];
   }
   cancel() {
     this.draftMark=undefined;
@@ -1653,9 +1688,13 @@ export class Blockout {
     this.pending = null;
     this.highlight();
   }
+  private selectLightGuide(){
+    const bulb=this.pick?.light && this.bulbs[this.pick.index];
+    this.lightGuides.select(bulb && bulb.visible ? bulb.position : undefined,this.selectedLight);
+  }
   highlight() {
-    const b = this.selectedBlock,
-      l = this.selectedLight;
+    this.selectLightGuide();
+    const b = this.selectedBlock;
     this.handleSetup();
     this.stroke.visible=false;
     if (b?.sketch) {
@@ -1665,15 +1704,11 @@ export class Blockout {
       return;
     }
     this.showOpening(b);
-    this.outline.visible = !!b || !!l;
+    this.outline.visible = !!b;
     this.outlineRock();
     if (b) {
       this.orientOutline(b);
       this.outline.scale.set(b.w, b.h, b.d).multiplyScalar(0.001);
-    } else if (l) {
-      this.outline.rotation.y = 0;
-      this.outline.position.copy(this.bulbs[this.pick!.index].position);
-      this.outline.scale.setScalar(0.38);
     }
   }
   finishDrag(after = 0, gradeSoil = false) {
@@ -1722,6 +1757,7 @@ export class Blockout {
       s.plants=plants;
       return layout(s,this.halfExtent);
     }
+    if (!b && this.tool==="path") throw Error(this.free ? "Drag at least 10 cm to draw a path." : "Drag past the next grid point or turn off Snap.");
     if (!b && this.sketching) throw Error("Trace a longer shape.");
     if (pulled !== undefined && b && this.pick) {
       const p = this.selectedBlock!;

@@ -324,6 +324,11 @@ try {
       // In the Grove: walked up to by a press on the floor before it (a door further off than ten feet isn't gone
       // through by a press), then pointed at, it names where it leads; a click on it goes to Cyberspace.
       if (name === "grove" && d) {
+        // Clicking a door is a Casual action. Start in the new default, then
+        // use the actual Moving control before testing the pointer and click.
+        check(n("a fresh desk starts in Intense"), await w.ev(() => window.__nswpTest.fps.enabled === true), null);
+        await w.ev(() => window.__nswpTest.controls.run("fps"));
+        check(n("choosing Casual releases mouse look"), await w.ev(() => window.__nswpTest.fps.enabled === false), null);
         const now = await w.door();
         await w.page.mouse.click(now.front.x, now.front.y);
         await w.page.waitForTimeout(3500);

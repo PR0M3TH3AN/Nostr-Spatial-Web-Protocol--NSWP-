@@ -3,7 +3,7 @@
 // height search and never use this render-only proxy for walking or edits.
 import { bedAt, cutBed } from "./basins.js";
 import { foundations, gradeAt } from "./foundations.js";
-import { applyProfile, hillsHeight, profileColumn, sculptedBasin, strokeBox } from "./field.js";
+import { applyProfile, hillsHeight, profileColumn, profileSegments, sculptedBasin, strokeBox } from "./field.js";
 import type { Recipe, Stroke } from "./recipe.js";
 
 type Entry = { s: Stroke; box: ReturnType<typeof strokeBox> };
@@ -19,7 +19,12 @@ export function profileHeight(r: Recipe, x: number, z: number, span: number) {
   const margin = span * 1000 / 16;
   const local = strokes.filter(({box:b}) =>
     b[0] <= (x+span)*1000+margin && b[3] >= x*1000-margin &&
-    b[2] <= (z+span)*1000+margin && b[5] >= z*1000-margin);
+    b[2] <= (z+span)*1000+margin && b[5] >= z*1000-margin)
+    // Long strokes may span the district, but only a few segments can
+    // affect a patch. Retain their original indices for contact ties.
+    .map(({s,box})=>({s,box,segments:s.pointsMm.length<8 ? undefined :
+      profileSegments(s,x*1000-margin,z*1000-margin,span*1000+2*margin)}))
+    .filter(entry=>entry.segments?.length!==0);
   const pads = foundations(r).filter(({box:b}) =>
     b[0] <= (x+span)*1000+margin && b[3] >= x*1000-margin &&
     b[2] <= (z+span)*1000+margin && b[5] >= z*1000-margin);
@@ -32,9 +37,9 @@ export function profileHeight(r: Recipe, x: number, z: number, span: number) {
   return (u:number,v:number) => {
     const base = hillsHeight(r,u,v);
     active.length = 0;
-    for (const {s,box:b} of local) {
+    for (const {s,box:b,segments} of local) {
       if (u<b[0] || u>b[3] || v<b[2] || v>b[5]) continue;
-      const col = profileColumn(r,s,u,v);
+      const col = profileColumn(r,s,u,v,segments);
       if (col) active.push({s,col});
     }
     const cut = bed ? bedAt(bed.cut,u,v) : 32767;

@@ -121,6 +121,7 @@ export function createSaidLine(controls: Controls): SaidLine {
   const want = new THREE.Vector3();
   const local = new THREE.Vector3();
   const turn = new THREE.Quaternion();
+  const parentScale = new THREE.Vector3();
   const parentTurn = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
 
@@ -280,7 +281,10 @@ export function createSaidLine(controls: Controls): SaidLine {
       turn.setFromAxisAngle(up, Math.atan2(head.x - at.x, head.z - at.z));
       parent.updateWorldMatrix(true, false);
       local.copy(at).addScaledVector(up, (-tall / 2) * size);
-      object.scale.setScalar(size);
+      // The anchor and reading distance above are already in viewer metres.
+      // The console changes scale when mounted on the wrist, even mid-message.
+      parent.getWorldScale(parentScale);
+      object.scale.setScalar(size / Math.max(1e-8, Math.abs(parentScale.x)));
       parent.worldToLocal(local);
       object.position.copy(local);
       parent.getWorldQuaternion(parentTurn);

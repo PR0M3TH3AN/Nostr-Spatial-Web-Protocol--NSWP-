@@ -1,5 +1,9 @@
 // Local, editable object recipe. All lengths in mm, yaw in degrees, pivot at the floor.
-import {cage,type Op} from "./studio-cage.js";
+import { bursts, type Burst } from "./fx-data.js";
+import { Selection, type Pose } from "./studio-group.js";
+import { solid, operations, type Solid, type Operation } from "./studio-solid.js";
+import { coatings, type FinishLayer } from "./environment.js";
+import { cage, type Op } from "./studio-cage.js";
 export const forms = ["Box", "Cylinder", "Sphere", "Capsule", "Cone", "Plane", "Ring", "Shade"] as const;
 export const finishes = ["Brass", "Enamel", "Amber", "Iron", "Porcelain"] as const;
 export const dimensions = {
@@ -14,8 +18,17 @@ export const dimensions = {
 export type Field = keyof typeof dimensions;
 type Shape = (typeof forms)[number];
 type Finish = (typeof finishes)[number];
-export type Part = Record<Field, number> & { id: number; name: string; shape: Shape; finish: Finish; edits?: Op[] };
-export type Model = { version: 1; parts: Part[]; next: number; grip?: number };
+export type Part = Record<Field, number> & {
+  id: number;
+  name: string;
+  shape: Shape;
+  finish: Finish;
+  edits?: Op[];
+  path?: number[];
+  recipe?: Solid;
+  stamp?: [Burst, number, number, number, number];
+};
+export type Model = { version: 1; parts: Part[]; next: number; grip?: number; glaze?: FinishLayer };
 export const limit = 64;
 export const draftKey = "forge/studio/lantern/1";
 export function lantern(): Model {
@@ -62,7 +75,7 @@ export function decodeDraft(raw: string): Model {
   const bad = () => {
     throw Error("Invalid Studio draft.");
   };
-  if (raw.length > 12000) bad();
+  if (raw.length > 12000) throw Error("Studio draft exceeds 12,000 characters. Simplify some parts or layer recipes.");
   const m = JSON.parse(raw);
   if (
     !m ||
@@ -73,9 +86,10 @@ export function decodeDraft(raw: string): Model {
     !Array.isArray(m.parts) ||
     !m.parts.length ||
     m.parts.length > limit ||
-    Object.keys(m).length !== (m.grip === undefined ? 3 : 4)
+    Object.keys(m).length !== 3 + Number(m.grip !== undefined) + Number(m.glaze !== undefined)
   )
     bad();
+  if (m.glaze !== undefined) coatings({ finishes: { gray: m.glaze } });
   const seen = new Set<number>();
   for (const p of m.parts) {
     if (
@@ -88,7 +102,12 @@ export function decodeDraft(raw: string): Model {
       !/^[A-Za-z0-9 -]{1,28}$/.test(p.name) ||
       !forms.includes(p.shape) ||
       !finishes.includes(p.finish) ||
-      Object.keys(p).length !== (p.edits === undefined ? 11 : 12)
+      Object.keys(p).length !==
+        11 +
+          Number(p.edits !== undefined) +
+          Number(p.path !== undefined) +
+          Number(p.recipe !== undefined) +
+          Number(p.stamp !== undefined)
     )
       bad();
     for (const [key, [low, high]] of Object.entries(dimensions))
@@ -97,8 +116,43 @@ export function decodeDraft(raw: string): Model {
       if (!p.edits?.length) bad();
       cage(p.shape, p.edits);
     }
+    if (
+      p.stamp !== undefined &&
+      (!Array.isArray(p.stamp) ||
+        p.stamp.length !== 5 ||
+        !bursts.includes(p.stamp[0]) ||
+        p.stamp.slice(1, 4).some((n: number) => !Number.isInteger(n) || Math.abs(n) > 2000) ||
+        !Number.isInteger(p.stamp[4]) ||
+        p.stamp[4] < -1 ||
+        p.stamp[4] > 3599)
+    )
+      bad();
+    if (
+      p.path !== undefined &&
+      (!Array.isArray(p.path) ||
+        !p.path.length ||
+        p.path.length > 8 ||
+        p.path.some((n: number) => !Number.isSafeInteger(n) || n < 1 || n >= m.next) ||
+        new Set(p.path).size !== p.path.length)
+    )
+      bad();
+    if (p.recipe !== undefined) {
+      if (
+        !Array.isArray(p.recipe) ||
+        p.recipe.length !== 3 ||
+        !operations.includes(p.recipe[0]) ||
+        p.recipe[1]?.recipe !== undefined ||
+        p.recipe[2]?.recipe !== undefined ||
+        p.recipe[1]?.id !== p.id ||
+        p.edits?.length !== 1 ||
+        p.edits[0][0] !== "Mesh"
+      )
+        bad();
+      decodeDraft(JSON.stringify({ version: 1, next: m.next, parts: p.recipe.slice(1) }));
+    }
     seen.add(p.id);
   }
+  if (m.parts.filter((p: Part) => p.stamp).length > 8) throw Error("Use up to eight particle stamps per model.");
   if (m.grip !== undefined && !seen.has(m.grip)) bad();
   return m;
 }
@@ -106,6 +160,77 @@ type Snapshot = { model: Model; index: number };
 export class Draft {
   model = lantern();
   index = 0;
+  readonly selection = new Selection();
+  get members() {
+    return this.selection.members(this.model, this.part);
+  }
+  transform(pose: Pose) {
+    const edits = this.selection.transform(this.model, this.part, pose);
+    if (!edits) throw Error("Group would exceed Studio dimensions. Try a smaller adjustment.");
+    this.change((m) => {
+      for (const p of edits)
+        Object.assign(
+          m.parts.find((q) => q.id === p.id)!,
+          p,
+        );
+    });
+  }
+  group() {
+    this.change((m, p) => this.selection.group(m, p));
+    this.selection.depth = 1;
+    this.selection.marked = [];
+  }
+  combine(kind: Operation, id: number) {
+    this.change((m, p) => {
+      const cutter = m.parts.find((q) => q.id === id);
+      if (!cutter || cutter === p) throw Error("Mark a different box mesh to use as the tool.");
+      if (m.grip === id) throw Error("Move the grip to another part first.");
+      if (p.stamp || cutter.stamp) throw Error("Remove particle stamps before joining solids.");
+      if (p.recipe || cutter.recipe) throw Error("Expand each solid to a mesh first.");
+      const result = solid(kind, p, cutter);
+      result.recipe = [kind, p, cutter];
+      m.parts[this.index] = result;
+      m.parts.splice(m.parts.indexOf(cutter), 1);
+      return m.parts.indexOf(result);
+    });
+    this.selection.depth = 9;
+    this.selection.marked = [];
+  }
+  recombine(kind: Operation) {
+    this.change((m, p) => {
+      if (!p.recipe) return;
+      const [, a, b] = p.recipe;
+      const previous = solid(p.recipe[0], a, b);
+      const result = solid(kind, a, b);
+      // Keep adjustments made after joining when changing the operation.
+      const angle = (p.yaw * Math.PI) / 180;
+      const dx = ((result.x - previous.x) * p.width) / previous.width;
+      const dz = ((result.z - previous.z) * p.depth) / previous.depth;
+      result.x = Math.round(p.x + Math.cos(angle) * dx + Math.sin(angle) * dz);
+      result.z = Math.round(p.z - Math.sin(angle) * dx + Math.cos(angle) * dz);
+      result.y = Math.round(p.y + ((result.y - previous.y) * p.height) / previous.height);
+      for (const axis of ["width", "height", "depth"] as const)
+        result[axis] = Math.round((result[axis] * p[axis]) / previous[axis]);
+      result.yaw = p.yaw;
+      if (p.path) result.path = p.path;
+      else delete result.path;
+      if (p.stamp) throw Error("Remove the particle stamp before changing the solid.");
+      result.recipe = [kind, a, b];
+      result.finish = p.finish;
+      m.parts[this.index] = result;
+    });
+  }
+  separate() {
+    this.change((m, p) => {
+      if (!p.recipe) return;
+      if (p.stamp) throw Error("Remove the particle stamp before restoring the sources.");
+      if (m.parts.length >= limit) throw Error("Make room for the two source parts.");
+      const [, a, b] = p.recipe;
+      if (m.parts.some((q) => q.id === b.id)) b.id = m.next++;
+      m.parts[this.index] = a;
+      m.parts.push(b);
+    });
+  }
   past: Snapshot[] = [];
   future: Snapshot[] = [];
   get part() {
@@ -119,6 +244,7 @@ export class Draft {
     if (!state) return;
     (redo ? this.past : this.future).push(this.snapshot());
     Object.assign(this, state);
+    this.selection.marked = [];
   }
   change(edit: (model: Model, part: Part) => number | void) {
     const next = structuredClone(this.model);
@@ -137,10 +263,24 @@ export class Draft {
     if (this.model.parts.length >= limit) throw Error("All 64 parts in use.");
     this.change((m, p) => {
       const part = shape
-        ? { name: shape, shape, finish: "Brass" as const, x: 150, y: 220, z: 0, yaw: 0, width: 60, height: 60, depth: 60 }
+        ? {
+            name: shape,
+            shape,
+            finish: "Brass" as const,
+            x: 150,
+            y: 220,
+            z: 0,
+            yaw: 0,
+            width: 60,
+            height: 60,
+            depth: 60,
+          }
         : { ...p, x: p.x > 360 ? p.x - 40 : p.x + 40 };
-      return m.parts.push({ ...part, id: m.next++ }) - 1;
+      const copy = structuredClone({ ...part, id: m.next++ });
+      if ("recipe" in copy && copy.recipe) copy.recipe[1].id = copy.id;
+      return m.parts.push(copy) - 1;
     });
+    this.selection.depth = 9;
   }
   remove() {
     if (this.model.parts.length === 1) return;
@@ -154,8 +294,11 @@ export class Draft {
     const next = decodeDraft(raw);
     this.change((m) => {
       delete m.grip;
+      delete m.glaze;
       Object.assign(m, next);
       return 0;
     });
+    this.selection.depth = 0;
+    this.selection.marked = [];
   }
 }

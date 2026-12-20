@@ -5,7 +5,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { decodeDraft, type Model } from "./studio-model.js";
 import { canonical } from "./voxel/canonical.js";
 
-import type { Site } from "./fx-data.js";
+import {site,type Site} from "./fx-data.js";
 import {track,type Track} from './timeline.js';
 export type Pose = { solid?:number; track?:Track;channel?:number; liftMm?:number; x: number; z: number; y: number; yaw: number; scale: number };
 export type Asset = { hash: string; model: Model; poses: Pose[] };
@@ -115,4 +115,21 @@ export function fitBodies(effects: Site[], assets?: Asset[]) {
     body.z = integer(Math.round(p.z + z*c - x*s), -320000, 320000);
     Object.assign(body, {w,h,d,yaw:p.yaw});
   }
+}
+
+// Store stamp positions in normalized local coordinates. Materialize the
+// existing face-bound paint recipe only once when a copy enters the world.
+export function studioStamps(models:Asset[],model:Model):Site[]{
+  const hash=assetId(model), asset=models.find(a=>a.hash===hash)!;
+  const copy=asset.poses.length-1, scale=asset.poses[copy].scale/100;
+  return model.parts.flatMap(p=>{
+    if(!p.stamp)return [];
+    const [burst,a,b,c,angle]=p.stamp;
+    const yaw=angle*Math.PI/1800;
+    return [{...site("Paint"),w:100,h:100,d:100,burst,studioFace:{hash,copy,part:p.id},
+      x:Math.round(a*p.width*scale/1000+(angle<0?0:30*Math.sin(yaw))),
+      y:Math.round(b*p.height*scale/1000+(angle<0?30:0)),
+      z:Math.round(c*p.depth*scale/1000+(angle<0?0:30*Math.cos(yaw))),
+      ...(angle<0?{}:{wallAngle:angle})}];
+  });
 }

@@ -6,6 +6,20 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - Add optional, owner-requested downloads of session exports to NSWP-14. Hosts return one encrypted temporary part at a time.
 
+- **Forge terrain editing.** Workers now prepare local sculpt strokes, Undo and Redo. Drag previews reuse the terrain history already on each worker. With Baked ground enabled, returning to an area restores its fine detail after eviction.
+
+- **Forge terrain tools.** Raise and lower share one tool with a direction switch. Dig always cuts a sphere out of the ground, for tunnels and caves. Buttons that stepped a value, such as brush size, wall height, lamp power, wind, water level and sign turn, are sliders now, and every slider in the Forge's sheet and wrist has a step arrow at each end.
+
+- **Forge sculpting.** A new terrain stroke no longer waits for the previous one to finish building: it starts at once and is committed straight after it. Wide sphere brushes on 320 m and 640 m maps now preview on the detailed tiles while dragging.
+- **Forge materials.** Every brush, road, paint layer and water tool opens the shared material editor on its own material and returns to the tool. Road pattern and Ground layers views in the editor. Up to three painted ground layer sets, each with its own slopes, stone, snow and colours. Recipes now state a world format when they need one (format 1: ground layer sets). Materials of their own per object and the paint-and-bake pipeline are planned in `docs/plans/forge-material-regions.md`.
+
+- **Forge.** Keep optional BitPulse error counts active while editing the same sample, including Undo and Redo. Keep performance comparisons restricted to unchanged samples.
+
+- **Forge editing feedback.** Existing stair overlaps no longer prevent unrelated edits in populated worlds. World Settings shows local issue counts. The optional BitPulse error client is disabled by default.
+
+- **Forge editor.** Added undoable map sizes, coarse previews for wide terrain strokes, path stabilization, editor-only light guides, grounded stationary Docents and a first-visit notice ahead of the toolbars. Studio gains nested groups, dimensions, reversible box solids, layered enamel and particle stamps.
+- **Three.js kit.** Account for the wrist console scale when drawing messages. Forge opts into manual fullscreen. Existing callers of `resumeFullscreen` retain their entry behavior.
+
 ## 0.170.1
 
 - **The kit's plugin, cut for kit 0.170.1** (`plugins/bitportal-kit/`, version 0.170.1): nothing in it changed since kit 0.170.0, so there is nothing new to publish.
