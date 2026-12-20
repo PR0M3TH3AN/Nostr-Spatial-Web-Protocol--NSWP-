@@ -15,6 +15,30 @@ type Batch = {
   timer: ReturnType<typeof setTimeout>;
 };
 
+// Keep the layers of a tiled column together. They sample the same hill
+// grid, and sending every third layer to the same worker concentrates
+// empty upper layers on one worker and the surface on another.
+export function meshParts(keys: Set<string>, count: number, tiles?: ReadonlyMap<string, Tile>) {
+  const parts: string[][] = Array.from({ length: count }, () => []);
+  if (!tiles || keys.size < count * 4) {
+    let i = 0;
+    for (const key of keys) parts[i++ % count]!.push(key);
+    return parts;
+  }
+  let next = 0;
+  let previous: Tile | undefined;
+  for (const key of keys) {
+    const tile = tiles.get(key);
+    if (!tile || !previous || tile.x !== previous.x || tile.z !== previous.z || tile.span !== previous.span) {
+      next = 0;
+      for (let i = 1; i < count; i++) if (parts[i]!.length < parts[next]!.length) next = i;
+    }
+    parts[next]!.push(key);
+    previous = tile;
+  }
+  return parts;
+}
+
 /** A partial batch never reaches the scene. Late and duplicate answers have no effect. */
 export class MeshJobs {
   private readonly workers: Worker[] = [];
@@ -103,9 +127,7 @@ export class MeshJobs {
       const timer = setTimeout(() => this.stop("Ground maker timed out"), 60000);
       const pending = new Set(keys);
       this.running.set(job, { pending, answers: [], resolve, reject, timer });
-      const parts: string[][] = this.workers.map(() => []);
-      let i = 0;
-      for (const k of pending) parts[i++ % parts.length]!.push(k);
+      const parts = meshParts(pending, this.workers.length, preview ? undefined : tiles);
       try {
         const marks=recipe.studio?.marks?.filter(m=>channel(m)||m.kind==="drain"||m.facing)??[];
         const blocks=recipe.studio?.blocks.filter(b=>b.blend)??[];

@@ -9,7 +9,8 @@ import { border,hillGrid,volumeField,type Tile } from "./residency.js";
 import {terrainLevels,type Levels} from "./distant.js";
 import {surfaceWeights} from "./surface.js";
 import { sha256Hex } from "./canonical.js";
-import { BrushCache, parseKey } from "./field.js";
+import { BasinCache } from "./basins.js";
+import { BrushCache, parseKey, sculptedBasin } from "./field.js";
 import { meshChunk } from "./mc.js";
 import {transport} from "./transport.js";
 import { prepareStroke, type PreparedStroke, type StrokeRequest } from "./stroke-job.js";
@@ -48,6 +49,7 @@ export interface MeshAnswer {
 }
 
 const fields = new BrushCache();
+const beds = new BasinCache();
 
 type Field = ReturnType<BrushCache["prepare"]>;
 // Profile-only patches need no 3D chunk index or replay checkpoints.
@@ -112,6 +114,8 @@ scope.onmessage = async (e) => {
 async function make(job: number, recipe: Recipe, key: string, field: Field, digest?: boolean, preview?:boolean, tile?: Tile): Promise<[MeshAnswer, Transferable[]]> {
   {
     const t0 = performance.now();
+    // Prime both the exact and height-only field paths once per recipe.
+    sculptedBasin(recipe, beds);
     const before = fields.hits;
     if (tile && digest) throw Error("Terrain digests require the original field.");
     const chunk = tile ? {cx:tile.x/tile.span,cy:tile.cy,cz:tile.z/tile.span} : parseKey(key);

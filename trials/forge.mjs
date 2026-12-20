@@ -1834,9 +1834,19 @@ async function editorErrorsTrial() {
 async function strokeTrial() {
   const ctx = await context();
   try {
-    await ctx.addInitScript(() => addEventListener("pointerup", () => {
-      if (window.strokeProbe) window.strokeProbe.down = performance.now();
-    }, true));
+    await ctx.addInitScript(() => {
+      addEventListener("pointerup", () => {
+        if (window.strokeProbe) window.strokeProbe.down = performance.now();
+      }, true);
+      // Observe before the app's handler. Its final reply can synchronously
+      // attach the new mesh and trigger a long frame before the next listener.
+      window.Worker = class extends Worker {
+        constructor(...args) {
+          super(...args);
+          this.addEventListener("message", e => window.strokeProbe?.answer(this, e.data));
+        }
+      };
+    });
     const h = await open(ctx);
     const { page, ev, frames, forge, until, settled } = h;
     const run = id => ev(id => window.__nswpTest.controls.run(id), id);
@@ -1848,14 +1858,47 @@ async function strokeTrial() {
     await frames(4);
     const start = await forge();
     await ev(() => {
-      const probe = window.strokeProbe = { release: [], frames: [], workers: [] };
+      const probe = window.strokeProbe = { release: [], frames: [], workers: [], strokes: [] };
+      const now = () => performance.timeOrigin + performance.now();
+      const pool = new Map();
+      let current;
       // Registered after Forge on the same target. End of synchronous pointer handler.
       addEventListener("pointerup", () => {
-        if (probe.down !== undefined) probe.release.push(performance.now() - probe.down);
+        if (probe.down !== undefined) { probe.released = probe.down; probe.release.push(performance.now() - probe.down); }
         probe.down = undefined;
       }, true);
+      probe.answer = (worker, data) => {
+        if (!current || !pool.has(worker)) return;
+        if (data.prepared) {
+          current.received = now();
+          current.stamps = data.prepared.stamps;
+        } else if (current.job === data.job) {
+          const row = current.pool[pool.get(worker)];
+          row.first ??= now();
+          row.last = now();
+          row.n++;
+          row.field += data.fieldMs;
+          row.mesh += data.meshMs;
+          row.full += Number(!!data.mesh);
+          row.tri += (data.mesh?.fullCount ?? 0) / 3;
+          row.max = Math.max(row.max, data.fieldMs + data.meshMs);
+        }
+      };
       const post = Worker.prototype.postMessage;
       Worker.prototype.postMessage = function (message, ...args) {
+        if (message?.prepare) {
+          message.prepare.profile = true;
+          current = { down: performance.timeOrigin + (probe.down ?? probe.released), sent: now(), pool: [] };
+          probe.strokes.push(current);
+        }
+        if (message?.keys && !pool.has(this)) pool.set(this, pool.size);
+        if (message?.keys && current && !message.prepare && !message.preview) {
+          current.job ??= message.job;
+          if (current.job === message.job) {
+            current.mesh ??= now();
+            current.pool[pool.get(this)] ??= {n:0,field:0,mesh:0,full:0,tri:0,max:0};
+          }
+        }
         const t = performance.now();
         const result = post.call(this, message, ...args);
         if (message?.keys) probe.workers.push({ ms: performance.now() - t, count: message.keys.length,
@@ -1880,7 +1923,10 @@ async function strokeTrial() {
       if (!f || !f.saved || f.root === roots.at(-1)) throw Error("Stroke failed "+JSON.stringify(await forge()));
       roots.push(f.root);
     }
-    const sample = await ev(() => window.strokeProbe);
+    const sample = await ev(() => {
+      const s = window.strokeProbe;
+      return { ...s, answer: undefined };
+    });
     const end = await forge();
     await run("forge-undo");
     check("stroke undo restores the exact previous world", (await settled(start.strokes + 4))?.root === roots[4]);
@@ -1894,13 +1940,35 @@ async function strokeTrial() {
     }
     const sorted = sample.frames.sort((a,b) => a-b);
     const ms = n => Math.round(n * 10) / 10;
+    const phases = sample.strokes.map(s => {
+      if (s.stamps?.length !== 7 || !s.pool.length) return null; // Earlier comparison builds.
+      const [start, validated, encoded, dirty, planned, hashed, end] = s.stamps;
+      const workers = s.pool.filter(Boolean);
+      const last = Math.max(...workers.map(w => w.last));
+      return {
+        totalMs: ms(end - s.down), prepareReplyMs: ms(s.received - s.sent),
+        queueMs: ms(start - s.sent), validateMs: ms(validated - start), encodeMs: ms(encoded - validated),
+        footprintMs: ms(dirty - encoded), planMs: ms(planned - dirty), hashMs: ms(hashed - planned),
+        returnMs: ms(s.received - hashed), batchMs: ms(last - s.mesh),
+        spreadMs: ms(last - Math.min(...workers.map(w => w.last))), swapMs: ms(end - last),
+        workers: workers.map(w => ({
+          chunks: w.n, surfaces: w.full, triangles: w.tri,
+          firstMs: ms(w.first - s.mesh), lastMs: ms(w.last - s.mesh),
+          fieldMs: ms(w.field), meshMs: ms(w.mesh), maxChunkMs: ms(w.max),
+        })),
+      };
+    });
+    if (!process.env.FORGE_BENCH_DIST) {
+      check("all five scene swaps include worker timings", phases.length === 5 && phases.every(p =>
+        p && Number.isFinite(p.totalMs) && Number.isFinite(p.batchMs) && p.workers.every(w => w.chunks > 0)));
+    }
     console.log("Stroke study", JSON.stringify({ releaseMs:sample.release.map(ms),
       frames: sorted.length, medianFrameMs: ms(sorted[Math.floor(sorted.length/2)]),
       postMs: ms(sample.workers.reduce((sum,w) => sum + w.ms, 0)),
       fullCopies: sample.workers.filter(w=>w.full).length,
       preparations: sample.workers.filter(w => w.prepare).length,
       chunkRequests: sample.workers.filter(w=>!w.prepare).reduce((n,w)=>n+w.count,0),
-      timings: end.ms, roots }));
+      phases, timings: end.ms, roots }));
   } finally { await ctx.close(); }
 }
 

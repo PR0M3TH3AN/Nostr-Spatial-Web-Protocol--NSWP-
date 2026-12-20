@@ -1826,7 +1826,10 @@ export class Forge {
       if (!this.view.active) this.group.position.y = -this.groundOffset;
       this.built = true;
       this.historyLength = history.length;
-    } else if (kind === "commit") this.stats.strokeMs.push(ms);
+    } else if (kind === "commit") {
+      this.stats.strokeMs.push(ms);
+      prepared?.stamps?.push(performance.timeOrigin + performance.now());
+    }
     let saved = false;
     if(save && this.stream?.editing && kind!=="load"){
       const stream=this.stream;

@@ -15,7 +15,7 @@ import {foundations, grade, gradeAt, padWeight} from "./foundations.js";
 import {smoothReach} from "./smooth.js";
 import {displacement} from "./flow.js";
 import {shape} from "./forms.js";
-import { basin,locateBed,pageIndex,type Plan,blendReach,bedAt,cutBed,channels } from "./basins.js";
+import { type BasinCache, basin,locateBed,pageIndex,type Plan,blendReach,bedAt,cutBed,channels } from "./basins.js";
 import type { Recipe, Stroke } from "./recipe.js";
 import type { Mark, Studio } from "./studio.js";
 
@@ -375,11 +375,12 @@ export function restoreBed(r:Recipe,bed:Plan|null){
   bedCache.set(r,bed);
 }
 
-export function sculptedBasin(r:Recipe) {
+export function sculptedBasin(r:Recipe, cache?: BasinCache) {
   const prior = bedCache.get(r);
   if (prior !== undefined) return prior;
   const studio = adjustedStudio(r);
-  const bed = basin(studio===r.studio ? r : {...r,studio});
+  const adjusted = studio===r.studio ? r : {...r,studio};
+  const bed = cache ? cache.read(adjusted) : basin(adjusted);
   if (!bed || (!bed.banks && !bed.pages)) {
     bedCache.set(r,bed);
     return bed;

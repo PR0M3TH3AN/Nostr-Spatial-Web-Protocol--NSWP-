@@ -8,6 +8,8 @@ import { streamedPlan, type Focus } from "./residency.js";
 
 export type StrokeFrame = { before: string; after: string };
 export type StrokeRequest = {
+  /** Sealed stroke study only. Compare worker and page clocks relative to their time origins. */
+  profile?: boolean;
   frame: StrokeFrame;
   // The target contains all additions. A branch from a queued undo can
   // remove and append strokes in the same swap. Rebuild both footprints.
@@ -18,13 +20,16 @@ export type StrokeRequest = {
 };
 
 export async function prepareStroke(input: Recipe, request: StrokeRequest) {
+  const stamps = request.profile ? [performance.timeOrigin + performance.now()] : undefined;
   const { frame, from, removed, focus, prior } = request;
   const edits = normalizeEdits(input.edits, input.boundsMm, input.district);
   const r = { ...input, edits };
   const work = checkBudget(r);
+  stamps?.push(performance.timeOrigin + performance.now());
   const text = frame.before + canonical(edits) + frame.after;
   const bytes = new TextEncoder().encode(text);
   if (bytes.length > MAX_BYTES - 4096) throw Error("Keep the landscape and skybox below 1 MiB including save details.");
+  stamps?.push(performance.timeOrigin + performance.now());
   const before = { ...r, edits: edits.slice(0, from).concat(removed) };
   const dirty = new Set<string>();
   for (const stroke of removed.concat(edits.slice(from))) {
@@ -33,7 +38,11 @@ export async function prepareStroke(input: Recipe, request: StrokeRequest) {
   const cuts = changedChannels({ ...before, studio: adjustedStudio(before) }, { ...r, studio: adjustedStudio(r) });
   if (cuts.length) for (const c of bedChunks(r, cuts)) dirty.add(keyOf(c));
   const keys = [...dirty];
+  stamps?.push(performance.timeOrigin + performance.now());
   const plan = focus ? streamedPlan(r, focus, prior, keys, false) : undefined;
-  return { text, hash: await sha256Hex(bytes), keys, plan, recut: !!cuts.length, work };
+  stamps?.push(performance.timeOrigin + performance.now());
+  const hash = await sha256Hex(bytes);
+  stamps?.push(performance.timeOrigin + performance.now());
+  return { text, hash, stamps, keys, plan, recut: !!cuts.length, work };
 }
 export type PreparedStroke = Awaited<ReturnType<typeof prepareStroke>>;
