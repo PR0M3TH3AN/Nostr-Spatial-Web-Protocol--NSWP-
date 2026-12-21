@@ -1278,6 +1278,8 @@ export function createPresence(d: PresenceOptions): Presence {
     mineModel?.removeFromParent();
     mineModel = itemOnItsWay(model);
     mineSha = described.model.sha256;
+    // Put in the hand anew: at a desk and on a phone `placeMine` only does that when the hand changes.
+    inHand = -2;
     placeMine();
     await play?.held(described, model);
   };

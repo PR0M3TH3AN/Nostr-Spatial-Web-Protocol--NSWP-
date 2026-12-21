@@ -133,29 +133,29 @@ export async function warmPrograms(renderer: THREE.WebGLRenderer, scene: THREE.O
  * own objects, and a world's that it adds once its world is standing.
  */
 export function holdUntilWarm(object: THREE.Object3D, o: { withinMs?: number } = {}): void {
-  if (held.has(object)) return;
+  if (warmHeld.has(object)) return;
   const own = Object.getOwnPropertyDescriptor(object, "visible");
   // Only a plain `visible` (three's own) is taken over: one a world made its own accessor is left alone.
   if (own && !("value" in own)) return;
   const within = Math.max(0, o.withinMs ?? WARM.withinMs);
   const hold: Held = { object, wanted: object.visible !== false, warming: false, cap: null, until: performance.now() + within };
-  held.set(object, hold);
-  hold.cap = setTimeout(() => release(hold), within);
+  warmHeld.set(object, hold);
+  hold.cap = setTimeout(() => warmRelease(hold), within);
   Object.defineProperty(object, "visible", {
     configurable: true,
     enumerable: true,
     get: () => false,
     set: (v: boolean) => void (hold.wanted = v),
   });
-  look();
+  warmLook();
   // Added to its scene in the same task (the doors' shared draws are, in a frame): found as that task ends.
-  queueMicrotask(look);
-  timer ??= setInterval(look, 50);
+  queueMicrotask(warmLook);
+  warmTimer ??= setInterval(warmLook, 50);
 }
 
 /** For tests and trials: how many things are held now. */
 export function heldUntilWarm(): number {
-  return held.size;
+  return warmHeld.size;
 }
 
 interface Held {
@@ -166,37 +166,37 @@ interface Held {
   /** When it is shown whatever three is doing: read at each frame too, since a timer can wait behind a long task. */
   until: number;
 }
-const held = new Map<THREE.Object3D, Held>();
-let timer: ReturnType<typeof setInterval> | null = null;
-const hooked = new WeakSet<THREE.Scene>();
+const warmHeld = new Map<THREE.Object3D, Held>();
+let warmTimer: ReturnType<typeof setInterval> | null = null;
+const warmHooked = new WeakSet<THREE.Scene>();
 
-const sceneHolding = (o: THREE.Object3D): THREE.Scene | null => {
+const warmSceneHolding = (o: THREE.Object3D): THREE.Scene | null => {
   let top = o;
   while (top.parent) top = top.parent;
   return (top as THREE.Scene).isScene ? (top as THREE.Scene) : null;
 };
-const release = (hold: Held): void => {
-  if (held.get(hold.object) !== hold) return;
-  held.delete(hold.object);
+const warmRelease = (hold: Held): void => {
+  if (warmHeld.get(hold.object) !== hold) return;
+  warmHeld.delete(hold.object);
   if (hold.cap) clearTimeout(hold.cap);
   delete (hold.object as { visible?: boolean }).visible;
   hold.object.visible = hold.wanted;
-  if (!held.size && timer) {
-    clearInterval(timer);
-    timer = null;
+  if (!warmHeld.size && warmTimer) {
+    clearInterval(warmTimer);
+    warmTimer = null;
   }
 };
 /** While anything is held, twenty times a second: a scene something held stands in is watched. */
-const look = (): void => {
-  for (const hold of held.values()) {
-    const scene = sceneHolding(hold.object);
-    if (scene && !hooked.has(scene)) {
-      hooked.add(scene);
-      onSceneFrame(scene, pump);
+const warmLook = (): void => {
+  for (const hold of warmHeld.values()) {
+    const scene = warmSceneHolding(hold.object);
+    if (scene && !warmHooked.has(scene)) {
+      warmHooked.add(scene);
+      onSceneFrame(scene, warmPump);
     }
   }
 };
-const materialsIn = (o: THREE.Object3D): THREE.Material[] => {
+const warmMaterialsIn = (o: THREE.Object3D): THREE.Material[] => {
   const seen = new Set<THREE.Material>();
   o.traverse((x) => {
     const m = (x as THREE.Object3D & { material?: THREE.Material | THREE.Material[] }).material;
@@ -205,41 +205,41 @@ const materialsIn = (o: THREE.Object3D): THREE.Material[] => {
   });
   return [...seen];
 };
-const programOf = (renderer: THREE.WebGLRenderer, m: THREE.Material): ProgramLike | undefined =>
+const warmProgramOf = (renderer: THREE.WebGLRenderer, m: THREE.Material): ProgramLike | undefined =>
   (renderer.properties.get(m) as { currentProgram?: ProgramLike }).currentProgram;
 /** Each frame of a scene something held stands in, before three chooses what to draw. */
-const pump: SceneFrame = (renderer, scene, camera) => {
-  if (!held.size) return;
+const warmPump: SceneFrame = (renderer, scene, camera) => {
+  if (!warmHeld.size) return;
   const r = renderer;
-  for (const hold of [...held.values()]) {
-    if (sceneHolding(hold.object) !== scene) continue;
+  for (const hold of [...warmHeld.values()]) {
+    if (warmSceneHolding(hold.object) !== scene) continue;
     if (performance.now() >= hold.until) {
-      release(hold);
+      warmRelease(hold);
       continue;
     }
     if (hold.warming) continue;
-    const materials = materialsIn(hold.object);
-    const unmade = materials.filter((m) => !programOf(r, m));
+    const materials = warmMaterialsIn(hold.object);
+    const unmade = materials.filter((m) => !warmProgramOf(r, m));
     const parallel = r.extensions?.has?.("KHR_parallel_shader_compile") ?? false;
     if (!unmade.length || !parallel || typeof r.compileAsync !== "function") {
-      release(hold);
+      warmRelease(hold);
       continue;
     }
     hold.warming = true;
     // Never inside three's drawing: from the frame's end.
     setTimeout(() => {
-      if (held.get(hold.object) !== hold) return;
+      if (warmHeld.get(hold.object) !== hold) return;
       let made: Promise<unknown>;
       try {
         made = r.compileAsync(hold.object, camera, scene);
       } catch {
-        return release(hold);
+        return warmRelease(hold);
       }
       made
         .then(() => {
           // three's first-use check, quick now the browser has finished: so the frame that shows it doesn't ask.
           for (const m of materials) {
-            const program = programOf(r, m);
+            const program = warmProgramOf(r, m);
             if (!program || program.isReady?.() === false) continue;
             try {
               program.getUniforms?.();
@@ -249,7 +249,7 @@ const pump: SceneFrame = (renderer, scene, camera) => {
           }
         })
         .catch(() => {})
-        .finally(() => release(hold));
+        .finally(() => warmRelease(hold));
     }, 0);
   }
 };

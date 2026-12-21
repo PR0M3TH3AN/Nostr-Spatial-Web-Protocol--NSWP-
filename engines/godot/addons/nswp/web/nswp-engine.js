@@ -62987,6 +62987,125 @@ void main() {
     was.dispose();
   }
 
+  // packages/sdk/src/warm.ts
+  var WARM = {
+    /** The longest the warm waits for the browser to finish compiling, in ms: past it, the rest is left to the first frame. */
+    withinMs: 3e3,
+    /**
+     * The longest `holdUntilWarm` keeps the held hands and controllers undrawn, in ms. A visitor entering a headset who
+     * sees no hands reads it as broken, so past this they are shown and the rest of their programs is made in a frame.
+     */
+    handsWithinMs: 150,
+    /**
+     * The longest `holdUntilWarm` keeps a hall's doorways, each kind of the doors' shared draws (veils, lights, frames)
+     * and a door's offer tiles undrawn, in ms: a visitor looks at the hall first, and bare doors for half a second (81 to
+     * 473 ms at a Quest's speed, uncapped) read as broken. Past it they are shown, and what three hadn't finished is made
+     * in a frame: a shorter hitch than before, the browser having compiled for this long already.
+     */
+    doorsWithinMs: 200,
+    /**
+     * The longest `holdUntilWarm` keeps a carried item undrawn as it reaches a hand, the visitor's or anyone's, in ms.
+     * Longer than the hands': an empty hand for a moment reads as the item on its way, and its files were just fetched.
+     */
+    itemsWithinMs: 1e3
+  };
+  function holdUntilWarm(object, o = {}) {
+    if (warmHeld.has(object)) return;
+    const own2 = Object.getOwnPropertyDescriptor(object, "visible");
+    if (own2 && !("value" in own2)) return;
+    const within4 = Math.max(0, o.withinMs ?? WARM.withinMs);
+    const hold = { object, wanted: object.visible !== false, warming: false, cap: null, until: performance.now() + within4 };
+    warmHeld.set(object, hold);
+    hold.cap = setTimeout(() => warmRelease(hold), within4);
+    Object.defineProperty(object, "visible", {
+      configurable: true,
+      enumerable: true,
+      get: () => false,
+      set: (v2) => void (hold.wanted = v2)
+    });
+    warmLook();
+    queueMicrotask(warmLook);
+    warmTimer ?? (warmTimer = setInterval(warmLook, 50));
+  }
+  var warmHeld = /* @__PURE__ */ new Map();
+  var warmTimer = null;
+  var warmHooked = /* @__PURE__ */ new WeakSet();
+  var warmSceneHolding = (o) => {
+    let top = o;
+    while (top.parent) top = top.parent;
+    return top.isScene ? top : null;
+  };
+  var warmRelease = (hold) => {
+    if (warmHeld.get(hold.object) !== hold) return;
+    warmHeld.delete(hold.object);
+    if (hold.cap) clearTimeout(hold.cap);
+    delete hold.object.visible;
+    hold.object.visible = hold.wanted;
+    if (!warmHeld.size && warmTimer) {
+      clearInterval(warmTimer);
+      warmTimer = null;
+    }
+  };
+  var warmLook = () => {
+    for (const hold of warmHeld.values()) {
+      const scene = warmSceneHolding(hold.object);
+      if (scene && !warmHooked.has(scene)) {
+        warmHooked.add(scene);
+        onSceneFrame(scene, warmPump);
+      }
+    }
+  };
+  var warmMaterialsIn = (o) => {
+    const seen = /* @__PURE__ */ new Set();
+    o.traverse((x) => {
+      const m = x.material;
+      if (!(x.isMesh || x.isPoints || x.isLine || x.isSprite)) return;
+      for (const material of Array.isArray(m) ? m : m ? [m] : []) seen.add(material);
+    });
+    return [...seen];
+  };
+  var warmProgramOf = (renderer, m) => renderer.properties.get(m).currentProgram;
+  var warmPump = (renderer, scene, camera) => {
+    if (!warmHeld.size) return;
+    const r = renderer;
+    for (const hold of [...warmHeld.values()]) {
+      if (warmSceneHolding(hold.object) !== scene) continue;
+      if (performance.now() >= hold.until) {
+        warmRelease(hold);
+        continue;
+      }
+      if (hold.warming) continue;
+      const materials = warmMaterialsIn(hold.object);
+      const unmade = materials.filter((m) => !warmProgramOf(r, m));
+      const parallel = r.extensions?.has?.("KHR_parallel_shader_compile") ?? false;
+      if (!unmade.length || !parallel || typeof r.compileAsync !== "function") {
+        warmRelease(hold);
+        continue;
+      }
+      hold.warming = true;
+      setTimeout(() => {
+        if (warmHeld.get(hold.object) !== hold) return;
+        let made;
+        try {
+          made = r.compileAsync(hold.object, camera, scene);
+        } catch {
+          return warmRelease(hold);
+        }
+        made.then(() => {
+          for (const m of materials) {
+            const program = warmProgramOf(r, m);
+            if (!program || program.isReady?.() === false) continue;
+            try {
+              program.getUniforms?.();
+            } catch {
+            }
+          }
+        }).catch(() => {
+        }).finally(() => warmRelease(hold));
+      }, 0);
+    }
+  };
+
   // packages/sdk/src/held-pair.ts
   var pairToOwn = new Matrix4();
   var pairLeftAt = new Vector3();
@@ -65757,6 +65876,10 @@ void main() {
       const upper = source?.gamepad?.buttons[5];
       heldTag.update(dt, { grip: side ? gripOf(side) : null, side, does: heldDoes(), touching: !!upper && (upper.touched || upper.pressed), camera: d.camera, accent: d.theme?.().accent });
     };
+    const itemOnItsWay = (model2) => {
+      holdUntilWarm(model2, { withinMs: WARM.itemsWithinMs });
+      return model2;
+    };
     const redrawMine = async (item) => {
       const described = d.items?.known(item);
       if (!described || !d.items) return;
@@ -65764,8 +65887,9 @@ void main() {
       if (mine !== item) return;
       if (mineModel) drawnOver(mineModel, false);
       mineModel?.removeFromParent();
-      mineModel = model2;
+      mineModel = itemOnItsWay(model2);
       mineSha = described.model.sha256;
+      inHand = -2;
       placeMine();
       await play2?.held(described, model2);
     };
@@ -65918,7 +66042,7 @@ void main() {
       const model2 = await d.items.model(described, a.tints);
       if (a.heldItem !== item) return;
       if (a.tints) applyTints(model2, described, a.tints);
-      a.held = model2;
+      a.held = itemOnItsWay(model2);
       placeHeld(a);
       closeHandsOf(a);
     };
@@ -66764,7 +66888,7 @@ void main() {
           put();
           releaseOwn();
           mine = item;
-          mineModel = model2;
+          mineModel = itemOnItsWay(model2);
           mineSha = described.model.sha256;
           placeMine();
           session2?.setHolding(told(item));
