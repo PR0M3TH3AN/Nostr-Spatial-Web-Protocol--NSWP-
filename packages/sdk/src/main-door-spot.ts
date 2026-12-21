@@ -21,7 +21,9 @@ import { DOOR_SPACING, PORTAL_WIDTH } from "./gate-size.js";
  * The spots tried, in order: degrees to the left of the way visitors face as they arrive (negative is to the right),
  * and metres away along the floor. All within 45° of the way they face, so it is in view as they arrive, at a desk and
  * in a headset (the orchestrator, 2026-12-15: "the door is meant to be seen on arriving"). To one side first; then
- * further out and nearer the middle, past the world's doors where they stand to either side; straight ahead last.
+ * further out and nearer the middle, past the world's doors where they stand to either side. Then wider than that, where
+ * a visitor turns a little to find it: better than in front of what the world is about. Straight ahead is last: it
+ * covers the middle, so it is stood on only where it is clear and no spot off to a side is (a narrow hall).
  */
 export const MAIN_DOOR_SPOTS: readonly (readonly [degrees: number, metres: number])[] = [
   [-30, 5],
@@ -42,6 +44,12 @@ export const MAIN_DOOR_SPOTS: readonly (readonly [degrees: number, metres: numbe
   [22, 7.5],
   [-14, 8.5],
   [14, 8.5],
+  [-54, 8],
+  [54, 8],
+  [-57, 6.5],
+  [57, 6.5],
+  [-60, 5.5],
+  [60, 5.5],
   [0, 7],
 ];
 
@@ -74,6 +82,22 @@ export interface MainDoorSpotOptions {
    * and z, and half its width). The Workshop, 2026-12-16: the door stood in front of its welcome sign.
    */
   keepSeen?: readonly { at: readonly [number, number]; half: number }[];
+  /**
+   * The world's own word for where it stands (`mainDoorSetting`): there, and nowhere else is tried. What is wrong with
+   * the place, if anything is, is said on the try (`but`), for the page to warn its maker.
+   */
+  exact?: { at: readonly [number, number]; facing?: number } | null;
+}
+
+/**
+ * A world's `mainDoor` setting, read: false is no door; `{ "at": [x, z] }`, with `"facing"` in degrees if it shouldn't
+ * face where visitors arrive, is exactly there; anything else (true, or nothing said) is the kit's own choice, null.
+ */
+export function mainDoorSetting(said: unknown): false | { at: [number, number]; facing?: number } | null {
+  if (said === false) return false;
+  const o = said as { at?: unknown; facing?: unknown } | null | undefined;
+  if (!o || typeof o !== "object" || !Array.isArray(o.at) || o.at.length !== 2 || !o.at.every((n) => typeof n === "number" && Number.isFinite(n))) return null;
+  return { at: [o.at[0], o.at[1]], ...(typeof o.facing === "number" && Number.isFinite(o.facing) ? { facing: o.facing } : {}) };
 }
 
 /** Where the door stands (x, z) and the way it faces, degrees (as `yaw`: toward the arrival). */
@@ -97,6 +121,8 @@ export interface MainDoorCandidate extends MainDoorSpot {
    * was behind an exhibit's plinth).
    */
   between: [number, number][];
+  /** Straight ahead, across what the world is about: only where it is clear and no other is, never as the least blocked. */
+  middle?: true;
 }
 
 /** Each spot as tried, and why it was passed over: too near a door, it would hide one, or no floor. null: taken. */
@@ -105,7 +131,14 @@ export interface MainDoorTry {
   z: number;
   /** Degrees to the left of the way they face, and metres away (`MAIN_DOOR_SPOTS`). */
   spot: readonly [number, number];
-  why: "near a door" | "hides a door" | "hides the welcome" | "no floor" | "in the way" | "not tried" | null;
+  why: "near a door" | "hides a door" | "hides the welcome" | "covers the middle" | "no floor" | "in the way" | "not tried" | null;
+  /**
+   * On the one taken, what is still wrong with it: where the world said exactly where (`exact`), why the kit would have
+   * passed it over; "covers the middle" where the kit found no clear spot to either side.
+   */
+  but?: MainDoorWhy;
+  /** The way it faces, in degrees, where the world said so (`exact`): otherwise toward where visitors arrive. */
+  facing?: number;
   /**
    * Set on the one taken where no spot was clear, so a world always has its main door (the orchestrator, 2026-12-16:
    * a builder's full front room with no door is worse than a door beside a sign): of the spots clear of the world's
@@ -113,15 +146,17 @@ export interface MainDoorTry {
    * how many of its points (`of`: its floor and the way to its opening) aren't clear. The fewest; the earlier spot of
    * those as few (nearest the way they face, as the spots are tried).
    */
-  leastBlocked?: { was: "near a door" | "hides a door" | "hides the welcome" | "no floor" | "in the way"; blocked: number; of: number };
+  leastBlocked?: { was: MainDoorWhy; blocked: number; of: number };
 }
+/** What can be wrong with a spot. */
+export type MainDoorWhy = "near a door" | "hides a door" | "hides the welcome" | "covers the middle" | "no floor" | "in the way";
 
 const RAD = Math.PI / 180;
 
 /** Every spot in order, where it is and the floor it needs, and why it can't be, before any floor is asked. */
-function spotsFor(o: Omit<MainDoorSpotOptions, "canStand">): (MainDoorCandidate & { spot: readonly [number, number]; why: "near a door" | "hides a door" | "hides the welcome" | null })[] {
+function spotsFor(o: Omit<MainDoorSpotOptions, "canStand">, spots: readonly (readonly [number, number])[] = MAIN_DOOR_SPOTS): (MainDoorCandidate & { spot: readonly [number, number]; why: "near a door" | "hides a door" | "hides the welcome" | "covers the middle" | null })[] {
   const [ax, az] = o.at;
-  return MAIN_DOOR_SPOTS.map((spot) => {
+  return spots.map((spot) => {
     const [deg, far] = spot;
     const a = (o.yaw + deg) * RAD;
     // Facing -Z at yaw 0, turning left (toward -X) as it grows: as a camera's rotation.y does.
@@ -134,7 +169,11 @@ function spotsFor(o: Omit<MainDoorSpotOptions, "canStand">): (MainDoorCandidate 
         ? "hides a door"
         : (o.keepSeen ?? []).some((k) => hides([ax, az], k.at, [x, z], k.half))
           ? "hides the welcome"
-          : null;
+          : // The line straight ahead, as they arrive, is the world's own: what it is about stands there, solid or not (the
+            // Observatory's orrery, 2026-12-21). The door's frame never crosses it.
+            Math.cos(deg * RAD) > 0 && Math.abs(Math.sin(deg * RAD)) * far < MAIN_DOOR_ROOM.mainHalf
+            ? "covers the middle"
+            : null;
     // Its front (+Z) turned toward where they arrive.
     const facing = Math.atan2(ax - x, az - z) / RAD;
     const { floor, between } = floorFor(ax, az, x, z);
@@ -149,8 +188,8 @@ function spotsFor(o: Omit<MainDoorSpotOptions, "canStand">): (MainDoorCandidate 
  */
 export function mainDoorCandidates(o: Omit<MainDoorSpotOptions, "canStand">, which: "clear of the doors" | "the rest" = "clear of the doors"): MainDoorCandidate[] {
   return spotsFor(o)
-    .filter((c) => (c.why === null) === (which === "clear of the doors"))
-    .map(({ x, z, facing, points, floor, between }) => ({ x, z, facing, points, floor, between }));
+    .filter((c) => (c.why === null || c.why === "covers the middle") === (which === "clear of the doors"))
+    .map(({ x, z, facing, points, floor, between, why }) => ({ x, z, facing, points, floor, between, ...(why === "covers the middle" ? { middle: true as const } : {}) }));
 }
 
 /**
@@ -163,23 +202,40 @@ export function mainDoorTries(o: MainDoorSpotOptions): MainDoorTry[] {
   const sees = o.canSee ?? o.canStand;
   const clear = (points: [number, number][]) => points.every(([px, pz]) => o.canStand(px, pz));
   const seen = (points: [number, number][]) => points.every(([px, pz]) => sees(px, pz));
+  // Its own floor is somewhere to stand, and nothing hangs over it (a sign) or across the way to it.
+  const wrong = (c: MainDoorCandidate) => (!clear(c.floor) ? "no floor" : !seen(c.floor) || !seen(c.between) ? "in the way" : null);
+  if (o.exact) {
+    const [x, z] = o.exact.at;
+    const [lx, lz] = [x - o.at[0], z - o.at[1]];
+    const spot: [number, number] = [round(Math.atan2(-lx, -lz) / RAD - o.yaw), round(Math.hypot(lx, lz))];
+    const [c] = spotsFor(o, [spot]);
+    const but = c.why ?? wrong(c);
+    return [{ x: round(x), z: round(z), spot, why: null, ...(but ? { but } : {}), ...(o.exact.facing !== undefined ? { facing: o.exact.facing } : {}) }];
+  }
   const spots = spotsFor(o);
-  const tries: MainDoorTry[] = spots.map(({ x, z, spot, why, floor, between }) => {
+  const tries: MainDoorTry[] = spots.map((c) => {
+    const { x, z, spot } = c;
     if (taken) return { x, z, spot, why: "not tried" };
-    const reason = why ?? (!clear(floor) ? "no floor" : !seen(between) ? "in the way" : null);
+    const reason = c.why ?? wrong(c);
     if (reason === null) taken = true;
     return { x, z, spot, why: reason };
   });
   if (taken || spots.length === 0) return tries;
+  // No spot to either side is clear: straight ahead, where that is (a narrow hall), before one that is blocked.
+  const ahead = spots.findIndex((c) => c.why === "covers the middle" && wrong(c) === null);
+  if (ahead >= 0) {
+    tries[ahead] = { ...tries[ahead], why: null, but: "covers the middle" };
+    return tries;
+  }
   // Nowhere clear: the spot with the fewest points not clear, its floor and its view, of those clear of the doors and
   // the welcome; failing any, of those that only hide the welcome; failing any, of them all.
   const tier = spots.some((c) => c.why === null) ? 0 : spots.some((c) => c.why === "hides the welcome") ? 1 : 2;
-  const inTier = (why: (typeof spots)[number]["why"]) => (tier === 0 ? why === null : tier === 1 ? why === "hides the welcome" : true);
+  const inTier = (why: (typeof spots)[number]["why"]) => (tier === 0 ? why === null : tier === 1 ? why === "hides the welcome" : why !== "covers the middle");
   let best = -1;
   let fewest = Infinity;
   spots.forEach((c, i) => {
     if (!inTier(c.why)) return;
-    const blocked = c.floor.filter(([px, pz]) => !o.canStand(px, pz)).length + c.between.filter(([px, pz]) => !sees(px, pz)).length;
+    const blocked = c.floor.filter(([px, pz]) => !o.canStand(px, pz) || !sees(px, pz)).length + c.between.filter(([px, pz]) => !sees(px, pz)).length;
     if (blocked < fewest) [best, fewest] = [i, blocked];
   });
   const was = tries[best].why as NonNullable<MainDoorTry["leastBlocked"]>["was"];
@@ -191,6 +247,7 @@ export function mainDoorTries(o: MainDoorSpotOptions): MainDoorTry[] {
 export function mainDoorSpot(o: MainDoorSpotOptions): MainDoorSpot | null {
   const taken = mainDoorTries(o).find((t) => t.why === null);
   if (!taken) return null;
+  if (o.exact) return { x: taken.x, z: taken.z, facing: taken.facing ?? round(Math.atan2(o.at[0] - taken.x, o.at[1] - taken.z) / RAD) };
   const c = [...mainDoorCandidates(o), ...mainDoorCandidates(o, "the rest")].find((k) => k.x === taken.x && k.z === taken.z)!;
   return { x: c.x, z: c.z, facing: c.facing };
 }

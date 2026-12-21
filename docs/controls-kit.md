@@ -3333,10 +3333,11 @@ door.
 ([the backlog](backlog/the-cyberspace-door.md), State 2026-12-15): a visitor
 whose client names a main place (Cyberspace, under BitPortal) finds its door
 near where they arrive, in sight. `mainDoorSpot({ at, yaw, canStand, doors })`
-says where: the first of the spots in `MAIN_DOOR_SPOTS`, all within 45° of
+says where: the first of the spots in `MAIN_DOOR_SPOTS`, within 45° of
 the way they face as they arrive so it is in view at a desk and in a headset
 (to one side first, the right before the left since the welcome sign is a
-little to the left; then further out; straight ahead last), where the whole
+little to the left; then further out; then up to 60° round, a small turn
+away), where the whole
 door with its wings, room in front to walk up to it and the floor back to
 them are all somewhere a visitor can stand (`canStand`), at least 3.5 m from
 the world's own doors, and hiding no more than a quarter of any of them as
@@ -3348,7 +3349,12 @@ metre, so it is never behind a plinth, a lamp or a table that is a solid
 return; a line of sight may pass close by one, `canSee`), nor behind a
 world's sign hanging low enough to cover it (`kit.sign`), and never in front
 of the world's welcome sign as they arrive (`keepSeen`; "hides the welcome"). Its own floor is
-clear across its whole width, from just behind its face to the room in front.
+clear across its whole width, from just behind its face to the room in front,
+with no sign hanging over it. **It keeps off the line straight ahead** as they
+arrive ("covers the middle"): what a world is about stands there, and it need
+not be a solid for the kit to know (the Observatory's orrery had the door in
+front of it, 2026-12-21). Only where no spot to either side is clear and
+straight ahead is, as in a narrow hall, does it stand there.
 It
 faces them. `mainDoorTries` says why each spot before it was passed over ("no
 floor", "in the way", "near a door", "hides a door"). Where no spot is clear,
@@ -3365,6 +3371,11 @@ and it goes as that first row does (`portal.main`).
   own. A world that wants none says `mainDoor: false` (our worlds' config;
   the template's `world.json` after its next release). One whose own doors
   already lead to the main place gets no second.
+- **A world that wants it somewhere exact** says where:
+  `mainDoor: { at: [x, z] }`, and `facing` in degrees where it shouldn't face
+  the arrival (`mainDoorSetting` reads it; `exact` on `mainDoorSpot`). It
+  stands there whatever the kit thinks of the place; the console says once
+  what is wrong with it, if anything is.
 - **Nothing where nobody named one:** a visitor who came straight in (no
   client), or whose client names none, or names one on another site than its
   Airlock (dropped whole), has no such door.

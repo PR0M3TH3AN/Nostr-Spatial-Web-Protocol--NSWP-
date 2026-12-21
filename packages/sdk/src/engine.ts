@@ -342,7 +342,7 @@ export function mainDoor(url: string): boolean {
  * the door at the first whose every point is floor a visitor can stand on (the engine's own rays), turned `facing`
  * degrees about up so its front faces them. Where none is, the one with the fewest points not clear, and failing any
  * spot clear of the world's doors, the same of `rest` (the spots near or hiding one): a world always has its door,
- * with a warning. No main place (the visitor's client names none), no spots.
+ * with a warning. The spot marked `middle` is straight ahead: taken only where it is clear. No main place (the visitor's client names none), no spots.
  */
 export function mainDoorPlaces(json?: string): string {
   const place = arrivals.mainPlace();
