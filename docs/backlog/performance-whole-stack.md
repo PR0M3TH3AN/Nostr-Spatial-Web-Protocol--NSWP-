@@ -42,6 +42,17 @@ written (`--try`), measured with and without it in turn (`--ab`), or a part's co
 Frame times are this shared laptop's, so they compare one way against another; draw calls, bytes and memory carry
 across.
 
+## How small a frame difference can be seen (2026-12-21)
+
+Measured on the desktop runner with the made-up headset at cpu=4 and 4 runs a build (runner job 60c, BitPortal PR 573). One build was run against itself, in the order X Y Y X X Y Y X. One arm came out **0.35 ms slower** a frame (onAnimationFrame median), with the same pattern a real regression would show: updateMatrixWorld +75 µs, render +229 µs, and functions the change never touched slower too. That was larger than 573's own gap in A B B A order (+0.19 ms), so 573 was cleared. Runs within one build varied by about 1 ms. Early runs were slower while the box cooled from earlier work.
+
+So, for every performance PR and every finding sent to a world:
+
+- **Judge a small change by its counts** (draws, programs, textures, buffers, uploads) **and by the function it touches** (its own µs a frame in the profile). A whole-frame median can't see it.
+- **A whole-frame gap under about 0.5 ms decides nothing** at this setup unless an **A/A control** (the same build against itself, in the same alternating order) run beside it shows a clearly smaller gap.
+- **Alternate as ABBA** (A B B A A B B A), never A B A B: in a plain alternation the second of each pair is always the warmer.
+- Give every run's machine load, and the 15-minute load as well as the 1-minute one.
+
 ## The release bar for the Cathedral's memory (agreed 2026-12-08, written 2026-12-09)
 
 No kit release may make the Cathedral hold more than **1,240.5 MB** in the browser's page process with its choir
