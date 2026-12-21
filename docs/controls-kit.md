@@ -506,6 +506,10 @@ select, like everything else, so it works on every headset.
 const text = await panels.keyboard.ask({ title: "A name for the room", maxLength: 48 });   // null if they gave up
 ```
 
+In a world made from the template, a scene asks with `ctx.ask({ title, maxLength })`: the same keyboard in a headset, a
+box on the page on a flat screen, one at a time, and `null` where they gave up, went through a door or took the headset
+off. The console's own rows are written the same way.
+
 - It comes up low in front of the visitor, leaning back like something on a
   desk, with what they have written above the keys.
 - Letters, a second layer of numbers and marks, shift (once for one capital,
