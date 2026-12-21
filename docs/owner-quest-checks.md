@@ -2331,7 +2331,8 @@ in Grid and Large help.
 
 ## 113. Setting the Forge's Quest target (part C, four minutes, ready on Forge build 1597b58f; A and B on hold)
 
-**Please leave A and B for now (2026-12-21).** The next Forge build marks each test in your headset's log, so we can read
+**Please leave A and B for now (2026-12-21).** They need two builds that aren't out yet: a Forge build, and a BitBrowser
+build that can send its log (the 2026-12-21 picker build can't). The next Forge build marks each test in your headset's log, so we can read
 the graphics time from there and you won't need screenshots. Today's build doesn't, so A and B would have to be repeated.
 They get new, shorter steps when that build is live. Part C doesn't change: anything you do there counts.
 
