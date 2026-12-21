@@ -6,22 +6,9 @@ import { arrivesUnseen } from "nswp-sdk/menu";
 import { eligible, StressShare, maps, type MapKey } from "./stress-share.js";
 import type { StressPulse } from "./stress-pulse.js";
 import { sceneArea } from "./stress-run.js";
+import { saveJSON } from "./test-readout.js";
 
 import type { AdaptiveReading } from "./stress-diagnostics.js";
-
-function saveJSON(report:object, name:string) {
-  const link = document.createElement("a");
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }),
-  );
-  link.href = url;
-  link.download = name;
-  try {
-    link.click();
-  } finally {
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
-  }
-}
 
 export function installSharing(
   kit: WorldKit,

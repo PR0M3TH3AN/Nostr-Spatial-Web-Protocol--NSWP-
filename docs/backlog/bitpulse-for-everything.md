@@ -1,0 +1,25 @@
+# BitPulse for all analytics, feedback, performance and logs
+
+- **Asked:** 2026-12-21, by the owner: "We should be using bitpulse from now on for everything related to analytics,
+  feedback, performance, logging. So if you're sending performance logs back to this laptop, don't do that. [...] That's
+  going to be our analytics tool going forward. So no more getting, directly information from devices. It should all go
+  through bitpulse." Then: "tell all the sessions to use bitpulse the same way. If they need to make changes to bitpulse or
+  intigrate their own app better then do that." And: "whatever the ideal data capture setup for whatever you are working
+  on, use bitpulse and shape it to be what you need".
+- **Who:** BitPulse leads; every app's session sends one list of what it needs and builds its own side.
+- **Replaces:** BitBrowser's "Debug log to a laptop", the drop page's log and meter reports, and screenshots or files
+  copied off a device. The drop page may still hand out test builds.
+- **Order:** the Forge's Quest speed test and BitBrowser's graphics time first; then "Send this log"; then feedback and
+  pictures.
+- **Limits:** never keys, npubs, names, messages, page addresses, amounts or free text. Nothing from sign-in, signing,
+  approval or checkout screens. A report goes when the person presses, after seeing what goes; daily totals follow the
+  usage switch.
+- **Decided 2026-12-21:** daily totals may also cover signed-in pages (Agents, BitRelay's Files, BitUnlock's seller pages),
+  COMBATRIG matches and AI companions, and BitRoad's product and shop pages: what loads and what fails, never who or what
+  was said. The owner's answer: "Yes, count them". The words beside the switch change first, and people who saw the old
+  notice see the new one once. A small count shows as "under 5".
+- **Decided 2026-12-21:** the Forge's new speed test result may be sent when someone has read it and presses Send, also
+  where the browser says not to track. The owner's answer: "Yes, allow it". The Forge's README promised otherwise, so its
+  wording changes first. The daily totals and the older reports still honour that signal.
+- **Done when:** the orchestrator can answer "is it working, is it fast, what broke?" for each app from BitPulse alone, and
+  the laptop route is gone from BitBrowser.

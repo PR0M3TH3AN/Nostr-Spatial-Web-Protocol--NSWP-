@@ -12,7 +12,7 @@
  * they do by pressing: an achievement shown says that this person was in this world, and what they did there.
  */
 import { achievementsIn, cleanAchievementId, DEFAULT_RELAYS, publishEvent, queryRelays, ACHIEVEMENT_KIND, worldCoordinate, type Achievement, type AchievementHolders, type NostrEvent } from "@nswp/core";
-import { askWell, relaysOf, sendWell } from "./relay-book.js";
+import { askSoon, relaysOf, sendWell } from "./relay-book.js";
 import { refusedWords } from "./refused.js";
 
 export interface AchievementHand {
@@ -168,10 +168,15 @@ export function createAchievements(opts: AchievementsOptions): Achievements {
       if (fresh || !asked || now() - asked >= 60_000) {
         asked = now();
         // Asked by world, never by person: nobody is told whose achievements are being looked for.
-        const got = await askWell({ kinds: [ACHIEVEMENT_KIND], "#a": [world], limit: 500 }, { own: [], usual: usual(), query, timeoutMs: 4000, now }).catch(() => null);
-        answered = !!got && Object.values(got.relays).some((said) => said === "eose");
-        const byId = new Map([...events, ...(got?.events ?? [])].map((e) => [e.id, e]));
-        events = [...byId.values()];
+        let first = true;
+        await askSoon({ kinds: [ACHIEVEMENT_KIND], "#a": [world], limit: 500 }, { own: [], usual: usual(), query, timeoutMs: 4000, now }, (got) => {
+          answered = !!got && Object.values(got.relays).some((said) => said === "eose");
+          const had = events.length;
+          events = [...new Map([...events, ...(got?.events ?? [])].map((e) => [e.id, e])).values()];
+          // A slower relay had more: whoever shows this is told, and only then.
+          if (!first && events.length > had) changed();
+          first = false;
+        });
       }
       if (!answered && events.length === 0) return null;
       return achievementsIn(events, { world, worldUrl: opts.worldUrl, counted: opts.counted?.() ?? [], me: opts.hand.pubkey() }).byId;

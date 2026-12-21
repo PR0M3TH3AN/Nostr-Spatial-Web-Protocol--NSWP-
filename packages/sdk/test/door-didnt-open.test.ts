@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GO_UNANSWERED_S, portal } from "../src/index.js";
 import { DOOR_STAYED, fromDoorway, stepOutOfDoor } from "../src/door-stayed.js";
+import { stayedLine, whyStayed } from "../src/why-stayed.js";
 
 const DEST = { naddr: "naddr1qqtxuumhwqkhyetxv4ex2mnrv5khwmmjd3jz6cspp4mhxue69uhkummn9ekx7mqpzemhxue69uhhyetvv9ujuurjd9kkzmpwdejhgq3q23he77g6hgycgams28vnvpdkd6ruurwg37cq20a7s367asv65qxqxpqqqzgmg4ngj4g" };
 
@@ -112,7 +113,49 @@ describe("portal.go with a browser that takes doors itself", () => {
     const going = go(stayed);
     await vi.advanceTimersByTimeAsync(0);
     await going;
-    expect(stayed).toHaveBeenCalledWith("refused");
+    expect(stayed).toHaveBeenCalledWith("failed");
+  });
+
+  it("keeps a chosen stay apart from a door that failed, once the browser says it does", async () => {
+    const heard = async (answer: () => unknown, can?: (name: string) => boolean) => {
+      vi.stubGlobal("window", { nswp: { navigate, ...(can ? { can } : {}) } });
+      navigate.mockImplementationOnce(answer);
+      const stayed = vi.fn();
+      const going = go(stayed);
+      await vi.advanceTimersByTimeAsync(0);
+      await going;
+      expect(stayed).toHaveBeenCalledTimes(1);
+      return stayed.mock.calls[0]![0] as string;
+    };
+    const says = (name: string) => name === "navigateReason";
+    const unreached = Object.assign(new Error("no route"), { name: "NetworkError" });
+    expect(await heard(() => Promise.resolve(false), says)).toBe("dealt");
+    expect(await heard(() => false, says)).toBe("dealt");
+    // An older browser's false may be either, so it is never taken for a choice.
+    expect(await heard(() => Promise.resolve(false))).toBe("refused");
+    expect(await heard(() => Promise.resolve(false), () => { throw new Error("no"); })).toBe("refused");
+    for (const can of [says, undefined]) {
+      expect(await heard(() => Promise.reject(unreached), can)).toBe("unreachable");
+      expect(await heard(() => Promise.reject(new Error("broke")), can)).toBe("failed");
+    }
+  });
+});
+
+describe("what a visitor is told", () => {
+  it("nothing where it was dealt with, what to do where it wasn't, and never the same for a world out of reach", () => {
+    for (const what of ["door", "link", "row"] as const) {
+      expect(stayedLine("dealt", what)).toBeNull();
+      expect(stayedLine("unreachable", what)).toBe("That world couldn't be reached. Try again in a moment.");
+      for (const why of ["failed", "refused", "unanswered"] as const) expect(stayedLine(why, what)).toMatch(/didn't open\..*(again|try)/);
+    }
+    expect(stayedLine("failed")).toBe(DOOR_STAYED.words);
+    // A row of the menu has no doorway to walk into.
+    expect(stayedLine("failed", "row")).not.toMatch(/Walk/);
+  });
+
+  it("reads anything thrown, an Error or not", () => {
+    for (const thrown of [undefined, null, "NetworkError", 4, {}, new Error("x"), { get name() { throw new Error("trap"); } }]) expect(whyStayed(thrown)).toBe("failed");
+    expect(whyStayed({ name: "NetworkError" })).toBe("unreachable");
   });
 });
 

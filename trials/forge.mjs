@@ -1194,15 +1194,91 @@ async function highlandTrial() {
       await press("");await press("-start");
       await frames(4); await press("");
       if(!await h.until(async()=>JSON.stringify(await status()).includes("discarded"),15000))throw Error("Cancel failed "+JSON.stringify(await status()));
+      const logged=[];
+      page.on("console",m=>{if(m.text().startsWith("FORGE-PERF "))logged.push(m.text());});
       await press("");await press("-start");
-      if(!await h.until(async()=>JSON.stringify(await status()).includes("forge-route-status"),160000))throw Error("Timeout "+JSON.stringify(await status()));
+      if(!await h.until(async()=>JSON.stringify(await status()).includes("forge-route-status"),220000))throw Error("Timeout "+JSON.stringify(await status()));
       if(!JSON.stringify(await status()).includes("forge-route-save"))throw Error(JSON.stringify(await status()));
+      // The numbers must be readable in the headset, not only in the file: a screenshot is what comes back.
+      const lines=Object.fromEntries(await status());
+      const views=Object.keys(lines).filter(id=>id.startsWith("forge-route-view-")).map(id=>lines[id]);
+      check("wrist shows the worst view, nine views and the build",/^worst view: \S+ [\d.]+ FPS · p95 .+ · peak .+ · gpu /.test(lines["forge-route-worst"]) && /^Smooth: (yes|nearly|no)\. /.test(lines["forge-route-verdict"]) &&
+        views.length===9 && views.every(v=>/^\S+ [\d.]+ FPS · p95 [\d.]+ · peak [\d.]+ · work [\d.]+ · gpu ([\d.]+|\?) ms$/.test(v)) &&
+        /^2 eyes · .+ · level 0 held · build [0-9a-f]{8} · map [0-9a-f]{8} · xr-emulated$/.test(lines["forge-route-identity"]),lines);
+      await ev(()=>{
+        const l=window.__xr.controllers.left;
+        l.position.set(.17,1.24,-.43);
+        l.quaternion.set(-.270598,-.653281,.270598,.653281);
+        window.__nswpTest.controls.signal("show:view");
+      });
+      await frames(14);
+      // The lines have no place of their own to ask for (only what can be pressed has): they come in this order from an unscrolled list, and the picture is there to look at.
+      const panel=await ev(()=>({lines:window.__nswpTest.console.describe().lines,scroll:window.__nswpTest.console.sheet.state.rowsScroll}));
+      check("the answer and the worst view lead the wrist's lines, unscrolled",panel.scroll===0&&panel.lines[1]===lines["forge-route-verdict"]&&panel.lines[2]===lines["forge-route-worst"],panel);
+      await h.shot("route-wrist");
       const download=page.waitForEvent("download",{timeout:5000});
       await press("-save");
       const data=JSON.parse(readFileSync(await (await download).path(),"utf8"));
       check("local calibration",data.device==="quest_3s"&&data.rows.length===9&&!reports.length&&!h.errors.length,data.rows.map(r=>[r.name,r.calls,r.triangles]));
+      if(process.env.FORGE_READOUT_OUT)writeFileSync(process.env.FORGE_READOUT_OUT,JSON.stringify(data.readout)+"\n");
+      const readout=data.readout;
+      check("saved readout has BitPulse's shape",readout?.kind==="forge-readout"&&readout.version===1&&readout.test==="bellwater640"&&readout.session==="xr-emulated"&&
+        readout.eyes===2&&data.build.startsWith(readout.build)&&readout.level===0&&readout.reach===80&&readout.rows.length===9&&readout.rows.every(r=>r.workMs>0&&r.calls>0&&r.triangles>0),readout);
+      const routeLines=logged.splice(0).map(l=>l.split(" "));
+      check("the console marks nine views and the result, for the headset's own log",routeLines.length===19&&new Set(routeLines.map(w=>w[2])).size===1&&
+        routeLines.filter(w=>w[1]==="start").map(w=>w[3]).join()===readout.rows.map(r=>r.name).join()&&
+        JSON.stringify(JSON.parse(routeLines.at(-1).slice(3).join(" ")))===JSON.stringify(readout),routeLines.map(w=>w.slice(1,4).join(" ").slice(0,40)));
       await press("-discard");
       check("local deletion",!JSON.stringify(await status()).includes("forge-route-save"));
+      // Test this map, pressed just after a slow spell has lowered the governor. Real slow frames, not a set level.
+      const detail=()=>ev(()=>{const a=window.__forge.adaptive();return {level:a.budget,reach:a.stream?.reachMm/1000,failures:a.stream?.failures};});
+      const slow=on=>ev(on=>{
+        cancelAnimationFrame(window.__slow);
+        const spin=()=>{const end=performance.now()+30;while(performance.now()<end);window.__slow=requestAnimationFrame(spin);};
+        if(on)spin();
+      },on);
+      await slow(true);
+      check("slow frames lower the governor",await h.until(async()=>(await detail()).level>0,20000),await detail());
+      const lowered=await detail();
+      const map=id=>ev(id=>window.__nswpTest.controls.view().sections.flatMap(s=>s.items).find(i=>i.id==="fg-access-test-map"+id)?.label,id);
+      const run=id=>ev(id=>window.__nswpTest.controls.run("fg-access-test-map"+id),id);
+      await run("");
+      await page.waitForTimeout(1500);
+      const during=await detail();
+      check("a streamed map's test starts, and stays at full detail through slow frames",during.level===0&&during.reach===80&&/Stop/.test(await map("")),{lowered,during});
+      await slow(false);
+      if(!await h.until(()=>map("-result"),80000))throw Error("Map test timeout");
+      check("the lowered level comes back",(await detail()).level>0,await detail());
+      const said={verdict:await map("-verdict"),result:await map("-result"),identity:await map("-identity")};
+      console.log("Test this map",said);
+      check("the map's answer, timings and place are on the wrist",/^Smooth: (yes|nearly|no)\. /.test(said.verdict)&&/ FPS · p95 .+ · gpu /.test(said.result)&&
+        /draws · .+ triangles · 2 eyes · .+ · level 0 held · build [0-9a-f]{8} · map [0-9a-f]{8} · xr-emulated$/.test(said.identity),said);
+      const saved=page.waitForEvent("download",{timeout:5000});
+      await run("-save");
+      const scene=JSON.parse(readFileSync(await (await saved).path(),"utf8"));
+      if(process.env.FORGE_SCENE_READOUT_OUT)writeFileSync(process.env.FORGE_SCENE_READOUT_OUT,JSON.stringify(scene)+"\n");
+      check("Test this map saves the same shape",scene.kind==="forge-readout"&&scene.version===1&&scene.test==="map"&&scene.level===0&&scene.reach===80&&scene.eyes===2&&
+        logged.map(l=>l.split(" ")[1]).join()==="start,end,result"&&JSON.stringify(JSON.parse(logged[2].split(" ").slice(3).join(" ")))===JSON.stringify(scene)&&
+        scene.rows.length===1&&scene.rows[0].workMs>0&&scene.rows[0].calls>0&&!reports.length&&!h.errors.length,[scene,h.errors.slice(0,3)]);
+      // A browser that keeps a test log (BitBrowser) is told which map each stretch was on. On a page of its own: the
+      // meter times whole frames, which would keep Forge's graphics timer from running during the tests above.
+      await page.close();
+      await ctx.addInitScript(()=>{window.__visits=[];window.nswp={can:n=>n==="meter",meter:l=>{window.__visits.push(JSON.parse(l));}};});
+      const said2=[];
+      ctx.on("console",m=>{if(m.text().startsWith("FORGE-MAP "))said2.push(m.text());});
+      const named=await open(ctx,"?example=woodland-dive");
+      const titled=want=>named.until(async()=>(await named.page.title()).startsWith(want+" · The Forge · build "),60000);
+      const first=await titled("Woodland Dive");
+      await named.ev(()=>window.__nswpTest.controls.run("fg-bellwater640"));
+      const second=await titled("Bellwater 640 m");
+      await named.ev(()=>window.__nswpTest.controls.run("fg-seed","7"));
+      const third=await titled("own world");
+      const visit=await named.ev(()=>{window.dispatchEvent(new Event("pagehide"));return window.__visits.at(-1);});
+      console.log("Map names",said2,visit?.label,visit?.startup?.map(s=>s.name));
+      check("the page names each of our maps for the browser's log, and a visitor's world only as their own",first&&second&&third&&
+        said2.map(l=>l.replace(/ · build [0-9a-f]{8}$/,"")).join()==="FORGE-MAP Woodland Dive,FORGE-MAP Bellwater 640 m,FORGE-MAP own world"&&
+        /^Woodland Dive > Bellwater 640 m > own world · build [0-9a-f]{8}$/.test(visit?.label)&&!named.errors.length,
+        [first,second,third,said2,visit?.label,named.errors.slice(0,3)]);
       return;
     }
     if(LARGE && process.env.FORGE_BENCH_OUT){
@@ -2482,7 +2558,8 @@ async function loadedMapTrial(file) {
     await run("fg-access-test-map");
     const result=()=>label("fg-access-test-map-result");
     await until(result,80000);
-    const report=await result();
+    // The readout is two wrist lines: timings, then draws, triangles and where it ran.
+    const report=[await result(),await label("fg-access-test-map-identity")].join(" · ");
     console.log("Loaded scene",report);
     check("loaded scene measured",/FPS.*p95.*draws.*triangles/.test(report),report);
     check("lighting and local run preserve save",(await forge()).root===saved.info.root);

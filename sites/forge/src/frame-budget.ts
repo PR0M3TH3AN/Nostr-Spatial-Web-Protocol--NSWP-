@@ -10,18 +10,42 @@ export class FrameBudget {
   private late = 0;
   private streak = 0;
   private frozen = false;
+  private before?: { level: number; pressure: number };
 
   private clear() {
     this.elapsed = this.frames = this.late = 0;
   }
 
   freeze(on:boolean) {
-    this.frozen = on;
+    this.frozen = on || this.holding;
     this.previous = this.streak = 0;
     this.clear();
   }
 
+  // A local performance test runs at full detail for its whole length, so
+  // two runs, or a headset and a laptop, always measure the same thing: a
+  // second of slow frames just before the press must not choose the level.
+  // Not even a reset (leaving play or VR) moves it until the test releases
+  // it and gets back the level it found.
+  hold() {
+    this.before ??= { level: this.level, pressure: this.pressure };
+    this.level = this.pressure = 0;
+    this.freeze(true);
+    return this.level;
+  }
+
+  release() {
+    if (this.before) Object.assign(this, this.before);
+    this.before = undefined;
+    this.freeze(false);
+  }
+
+  get holding() {
+    return this.before !== undefined;
+  }
+
   reset() {
+    if(this.holding)return;
     this.level = this.pressure = 0;
     this.freeze(false);
   }

@@ -16,6 +16,24 @@ export class StreamPressure {
   private slow = 0;
   private cool = 0;
   private previous?: FrameWindow;
+  private before?: number;
+
+  // A local performance test runs at the full reach, whether or not the kit's
+  // monitor is giving frame windows, then gives back the reach it found. True
+  // when that made the reach wider, so pages out there still have to be read.
+  pin(on: boolean) {
+    const was = this.level;
+    if (on) {
+      this.before ??= was;
+      this.level = 0;
+    } else if (this.before !== undefined) {
+      this.level = this.before;
+      this.before = undefined;
+    }
+    this.slow = this.cool = 0;
+    this.previous = undefined;
+    return on && was > 0;
+  }
 
   get reach() {
     return 80000 - 16000 * this.level;
@@ -26,6 +44,7 @@ export class StreamPressure {
   }
 
   sample(reading: Buffers, frame?: FrameWindow) {
+    if (this.before !== undefined) return;
     const load = trackedTerrainBytes(reading) / terrainBudgetBytes;
     // A kit window lasts ~500 ms. A rapid movement or a retry must not
     // count it more than once, or turn a single miss into sustained load.

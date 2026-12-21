@@ -83,9 +83,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   doors in Cyberspace; each 360 picture is sharp and still, no water, and the Cyberspace door is as it was. See 109 below.
 - **110. The Agents tab in BitBrowser** (five minutes; BitBrowser 19s is in the update feed): turn on Settings ›
   BitLogin › "Agents tab", see BitPortal's Agents page open beside you, quit and reopen and it is back once. See 110 below.
-- **113. Setting the Forge's Quest target** (part C, four minutes, is ready; **please leave A and B for now**, 2026-12-21):
-  the next Forge build lets us read your headset's graphics time from its log, so A and B done today would have to be done
-  again. C is a short sculpting pass with the performance monitor. See 113 below.
+- **113. Setting the Forge's Quest target** (two parts, eight minutes; ready on the live Forge): one press runs nine views
+  and sends the result to BitPulse, then a short sculpting pass. Nothing goes to the laptop. See 113 below.
 - **111. The Forge over water: brush, hands and the menu's guide lines** (five minutes; live since 2026-12-21, Forge build
   1597b58f): sculpt over Lantern Tarn's lake; the brush and your hands stay in front of the water, and a guide line shows
   only when you reach for a menu panel or the keyboard. See 111 below.
@@ -2223,7 +2222,7 @@ as pictures sharpened while you walked.
 Asked 2026-12-16: BitPortal Agents as a tab of its own in BitBrowser, chosen in settings and open each time
 BitBrowser starts. Update BitBrowser to 19s first.
 
-**Before you start:** turn on the debug log (Settings › Developer options › Debug log to a laptop, with the laptop's
+**Before you start** (2026-12-21: skip the log; nothing goes to the laptop any more)**:** turn on the debug log (Settings › Developer options › Debug log to a laptop, with the laptop's
 address). Each line below starts with the time, then `agents`.
 
 1. **Turn it on.** Settings › BitLogin, scroll down to "Agents tab: BitPortal's Agents page in a tab of its own, open
@@ -2250,7 +2249,7 @@ address). Each line below starts with the time, then `agents`.
 **Say:** where it opened, whether it was signed in, the speech line whatever it says, and whether it came back once
 after a restart.
 
-**Agents from any world (added 2026-12-17; works on 19s, step 4 needs 19t).** Debug log on.
+**Agents from any world (added 2026-12-17; works on 19s, step 4 needs 19t).** No debug log needed (2026-12-21).
 1. Enter any world (not your room), go into VR, press the left Menu (☰) button; "Where to?" appears; press **Agents**.
 2. BitPortal's Agents page floats over the world with its address above it, the world running behind. Can you read
    it at arm's length? Do your sessions show, or "Sign in"? Log: `agents opened over a world`, then
@@ -2329,59 +2328,44 @@ part stands alone; do the ones you have time for and say which you skipped.
 **Say:** for each part, whether it worked, and the exact words of any message you didn't expect. Photos of the picker
 in Grid and Large help.
 
-## 113. Setting the Forge's Quest target (part C, four minutes, ready on Forge build 1597b58f; A and B on hold)
+## 113. Setting the Forge's Quest target (two parts, about eight minutes; ready on the live Forge)
 
-**Please leave A and B for now (2026-12-21).** They need two builds that aren't out yet: a Forge build, and a BitBrowser
-build that can send its log (the 2026-12-21 picker build can't). The next Forge build marks each test in your headset's log, so we can read
-the graphics time from there and you won't need screenshots. Today's build doesn't, so A and B would have to be repeated.
-They get new, shorter steps when that build is live. Part C doesn't change: anything you do there counts.
+**Changed 2026-12-21, evening, on your word:** "It should all go through bitpulse." Nothing goes from the headset to the
+laptop any more: no log, no address to type, no screenshots. You press send, and the orchestrator reads the result in
+BitPulse. The old parts A and B are replaced by A below. Anything you already did for the sculpting part still counts.
 
-**Why:** your headset's logs from 16 to 18 December hold the only real Forge figures so far, from ordinary play on older
-builds. The target ("the Quest feels like the laptop") needs the same test on both. Nothing here sends anything: every result stays on the headset until you send a screenshot. Use
-BitBrowser on the Quest, with the headset at its usual 72 Hz, after it has been on for a few minutes.
+**Why:** you asked for a laptop target that puts the Quest near 72 frames a second. BitPulse already holds four of these
+runs from your Quest, 18 to 20 December, on older builds: about 27 to 49 frames a second, depending on the view. This run
+shows where the present build stands. The same test on the laptop then gives the other half.
 
-**A. Lantern Tarn, three times (six minutes). On hold: see above**
+**A. Bellwater, once (about four minutes)**
 
-1. Open https://forge.bitblocks.network/?recipe=/lantern-tarn.json (or, on the wrist, **Worlds → Performance tests →
-   Lantern Tarn · Builders**) and enter VR.
-2. On the wrist: **Entities → Test arrival**. Face the jetty between the two fires and wait 15 seconds.
-3. **Settings → BitPulse · Test this map locally · 30 s**. Close the menu and stand still, looking at the jetty, until
-   it ends.
-4. Open **Settings** again. A line shows the result: "… FPS · p95 … ms · peak … ms · … draws · … triangles".
-   Screenshot it.
-5. Do 2 to 4 twice more.
-   - Pass: at least 71 FPS, p95 at most 13.9 ms, peak at most 50 ms.
+1. In BitBrowser, open https://forge.bitblocks.network/?example=stress640. The VR button at the bottom goes away a few
+   seconds after the world starts, on purpose. If it's gone, press the mark in the corner, then **View → Enter VR**.
+   Already in VR in the Forge? Open **Worlds → Bellwater 640 m · Streaming** instead.
+2. On the wrist: **View → Quest 3S · BitPulse comparison**, then **Quest 3S · Run & send**. If it says **I confirm 72 Hz ·
+   Run & send**, press that.
+3. Look straight ahead and touch nothing. It moves you between nine views, with fades. Opening the menu stops it.
+4. Open **View** again. It should say **BitPulse received**, with a short code. That's all: the orchestrator finds it.
 
-**B. Bellwater 640 m, once (five minutes). On hold: see above.** What it waited on first (2026-12-21): on the live build the headset shows only
-"9 views complete", not the numbers. The Forge is adding them; this part will say when it is ready.
+What it sends: the build, "Quest 3S", 72 Hz, and for each view the frame times, draws and triangles. No name, key
+or position. BitPulse keeps it for 167 hours; as with any website, the server sees your internet address.
 
-1. Open https://forge.bitblocks.network/?example=stress640 and enter VR.
-2. Walk to the **Quest 3S test** station, then choose **View → Quest 3S · Compare locally**. It moves you between nine
-   viewpoints with fades. Don't touch anything until it says "9 views complete".
-3. Screenshot that line, and the **View** tab under it.
-   - Pass: no view below 71 FPS, and no peak over 50 ms.
+**B. Sculpting fully zoomed out (about four minutes)**
 
-**C. Sculpting fully zoomed out (four minutes)**
-
-1. Back in Lantern Tarn (as in A1), turn the wrist, then **Forge → Settings → Performance monitor**. A small readout
-   appears above and left of centre: frames per second, the headset's Hz and the longest frame in each half second.
+1. Open https://forge.bitblocks.network/?recipe=/lantern-tarn.json and enter VR. Turn the wrist, then **Forge → Settings
+   → Performance monitor**. A small readout appears: frames per second, the headset's Hz and the longest frame.
 2. On the wrist, **View → Fit**, so the whole map is on the table. Then choose **Raise**.
-3. Make three strokes with the default brush, each about a hand's length across the table. Watch the readout while
-   you drag, then for two seconds after letting go. Screenshot the readout just after the third.
-4. Hold **A** until the brush sphere is about 8 cm across on the table (about 48 m across on the map), and make
-   three more strokes the same way. Screenshot again.
-   - Pass: the readout stays at 71 FPS or more while you drag, and the longest frame stays at 50 ms or less, during
-     the drag and just after you let go.
-   - Also say how the ground followed your hand: **instant**, **a beat behind**, or **laggy**. The readout can't show
-     this yet. Instant is the target: the ground within 100 ms of your hand, and settled within 250 ms of letting go
-     (500 ms with the big brush).
+3. Make three strokes with the default brush, each about a hand's length across the table. Note roughly the lowest frames
+   per second you saw.
+4. Hold **A** until the brush sphere is about 8 cm across on the table, and make three more strokes. Note it again.
+5. Say how the ground followed your hand: **instant**, **a beat behind** or **laggy**.
 
-**Send:** the two screenshots from C through the laptop drop page (Send
-screenshots), and the one word for C. Say if anything stuttered, went grey or reloaded.
+**Tell the orchestrator:** "A done", the two numbers from B and your one word. Say if anything stuttered, went grey or
+reloaded.
 
-**What happens next:** these become the first Quest/laptop pair for the Forge's comparison tool. The laptop runs the
-same three steps on the same build, capped at 72 Hz. The target is then set from both: the same numbers on both
-devices, or the gap written down with a plan to close it.
+**What it can't show yet:** how long the headset's graphics chip took, which a web page can't read on a Quest. BitBrowser
+will give that to BitPulse in a later build.
 
 ## 114. The Agents menu in VR (ten minutes; live since 2026-12-21, BitPortal 3042d5e on kit 0.171.0)
 
@@ -2403,3 +2387,17 @@ be signed in with BitLogin and paired with the laptop (you already are).
 
 **Say:** whether the panel was readable, whether switching and drafts behaved, how the long reply paged, and whether
 "VR test" came back answered.
+
+## 115. Which keys the headset's keyboard has (two minutes; ready now, nothing new to install)
+
+This settles how people in a headset will talk to an agent in their own words. Do it once in Meta's own browser and once
+in BitBrowser.
+
+1. **Open any BitPortal world in VR,** open **Chat** from the menu and press the box you write in.
+   - Say: which of these keys are on the bottom row: **Speak**, **Paste**, **Headset's keyboard**?
+2. **If "Headset's keyboard" is there, press it.**
+   - Say: is there a microphone on the keyboard that comes up, and does speaking fill the box?
+3. **If "Speak" is there, press it and say a sentence.**
+   - Say: what does it say or write?
+
+You don't need to send the message. A missing key is an answer too.
