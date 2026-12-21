@@ -9,14 +9,14 @@ import type { Forge } from "./forge.js";
 import stops from "./benchmark-route.json" with { type: "json" };
 import { holdDetail, perfLog, readoutRow, saveJSON, sessionOf, short, viewLine, type ReadoutRow } from "./test-readout.js";
 
-export type Step = "aa4-full" | "aa2-full" | "no-shadow" | "no-water" | "no-plants" | "no-particles" | "eye-0.7" | "eye-0.5";
+export type Step = "projection-full" | "base-full" | "no-shadow" | "no-water" | "no-plants" | "no-particles" | "eye-0.7" | "eye-0.5";
 type Entry = { /** three's own multisampled targets with a copy each frame (as today), or the browser's layer. */ today: boolean; eye: number; steps: readonly Step[] };
 export const entries: readonly Entry[] = [
-  { today: true, eye: 1, steps: ["aa4-full"] },
-  { today: false, eye: 1, steps: ["aa2-full", "no-shadow", "no-water", "no-plants", "no-particles", "aa2-full"] },
+  { today: true, eye: 1, steps: ["projection-full"] },
+  { today: false, eye: 1, steps: ["base-full", "no-shadow", "no-water", "no-plants", "no-particles", "base-full"] },
   { today: false, eye: 0.7, steps: ["eye-0.7"] },
   { today: false, eye: 0.5, steps: ["eye-0.5"] },
-  { today: true, eye: 1, steps: ["aa4-full"] },
+  { today: true, eye: 1, steps: ["projection-full"] },
 ];
 export const stepS = 10, vrWithinS = 30;
 /** A step's settling: longer where the shadows change, which makes the lit materials' programs again. */

@@ -310,14 +310,14 @@ async function frameCostTrial(ctx,reports){
   console.log("Frame cost",status,Math.round(seconds)+" s");
   for(const [,l] of said)console.log(" ",l);
   const starts=lines.filter(l=>l[1]==="start"), ends=lines.filter(l=>l[1]==="end"), got=lines.filter(l=>l[0]==="FORGE-COST");
-  const steps="aa4-full,aa2-full,no-shadow,no-water,no-plants,no-particles,aa2-full,eye-0.7,eye-0.5,aa4-full";
+  const steps="projection-full,base-full,no-shadow,no-water,no-plants,no-particles,base-full,eye-0.7,eye-0.5,projection-full";
   check("one press runs all ten steps through five entries",/^Done/.test(status??"")&&got.length===5&&starts.map(l=>l[3]).join()===steps&&ends.map(l=>l[3]).join()===steps,[status,entered,errors.slice(0,3)]);
   check("one run id throughout",new Set(lines.map(l=>l[2])).size===1,lines.map(l=>l[2]));
   check("inside five minutes",seconds<300,seconds);
   const at=said.filter(x=>x[1].includes(" start ")).map((x,i)=>said.filter(y=>y[1].includes(" end "))[i][0]-x[0]);
   check("every step measures ten seconds",at.every(ms=>ms>=9800&&ms<11500),at);
   const size=n=>starts.filter(l=>l[3]===n).map(l=>l[4].split("x").map(Number));
-  const near=(a,b,k)=>Math.abs(a[0]/b[0]-k)<.01&&Math.abs(a[1]/b[1]-k)<.01, full=size("aa2-full")[0];
+  const near=(a,b,k)=>Math.abs(a[0]/b[0]-k)<.01&&Math.abs(a[1]/b[1]-k)<.01, full=size("base-full")[0];
   check("the eye sizes really change",near(size("eye-0.7")[0],full,.7)&&near(size("eye-0.5")[0],full,.5)&&starts.filter(l=>!l[3].startsWith("eye")).every(l=>+l[4].split("x")[0]>0),starts.map(l=>l.slice(3).join(" ")));
   const routes=got.map(l=>l[8]);
   check("the render route really changes",routes.join()==="projection-layer,webgl-layer,webgl-layer,webgl-layer,projection-layer",routes);

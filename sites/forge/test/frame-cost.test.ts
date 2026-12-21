@@ -6,11 +6,11 @@ afterEach(() => vi.restoreAllMocks());
 
 it("runs the ten agreed steps in five entries, inside five minutes with loading", () => {
   expect(entries.map((e) => [e.today, e.eye, e.steps.join()])).toEqual([
-    [true, 1, "aa4-full"],
-    [false, 1, "aa2-full,no-shadow,no-water,no-plants,no-particles,aa2-full"],
+    [true, 1, "projection-full"],
+    [false, 1, "base-full,no-shadow,no-water,no-plants,no-particles,base-full"],
     [false, 0.7, "eye-0.7"],
     [false, 0.5, "eye-0.5"],
-    [true, 1, "aa4-full"],
+    [true, 1, "projection-full"],
   ]);
   let total = 0;
   for (const e of entries) e.steps.forEach((s, i) => { total += stepS + settleS(s, e.steps[i - 1]); });
@@ -55,7 +55,7 @@ it("leaves out only the step's own kind of thing", () => {
   expect(left("no-water")).toBe("110000");
   expect(left("no-particles")).toBe("001100");
   expect(left("no-plants")).toBe("000010");
-  for (const s of ["aa4-full", "aa2-full", "no-shadow", "eye-0.7"] as const) expect(left(s)).toBe("000000");
+  for (const s of ["projection-full", "base-full", "no-shadow", "eye-0.7"] as const) expect(left(s)).toBe("000000");
 });
 
 it("skips draws in the headset's view only, and gives the renderer back every frame", () => {
@@ -120,7 +120,7 @@ it("stops and says how far it got when an entry doesn't get into VR", async () =
     editorXR: () => ({ isPresenting: false, getSession: () => null }),
     controls: { add: (...a: { id: string }[]) => a.forEach((r) => rows.set(r.id, r as never)), say: (t: string) => said.push(t) },
   };
-  const row = { name: "aa4-full", fps: 40, p95Ms: 30, peakMs: 40, workMs: 5, gpuMs: null, size: "1680x1760", entry: 1 };
+  const row = { name: "projection-full", fps: 40, p95Ms: 30, peakMs: 40, workMs: 5, gpuMs: null, size: "1680x1760", entry: 1 };
   vi.stubGlobal("sessionStorage", { getItem: () => JSON.stringify({ run: "1a2b3c4d", rows: [row] }), setItem() {} });
   vi.stubGlobal("document", new EventTarget());
   try {
@@ -128,6 +128,6 @@ it("stops and says how far it got when an entry doesn't get into VR", async () =
     await vi.advanceTimersByTimeAsync(31000);
     expect(said).toEqual(["Part 2 of 5 stopped · VR didn't carry over · 1 of 10 steps measured · Enter VR and press to start again"]);
     expect(rows.get("forge-cost-row-0")!.hidden!()).toBe(false);
-    expect(rows.get("forge-cost-row-0")!.label()).toContain("1680x1760 · aa4-full 40 FPS");
+    expect(rows.get("forge-cost-row-0")!.label()).toContain("1680x1760 · projection-full 40 FPS");
   } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
 });
