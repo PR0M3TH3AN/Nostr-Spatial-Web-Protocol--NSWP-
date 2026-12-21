@@ -24,7 +24,7 @@ your BitRelay allowance; the kit plugin 0.166.1; and the BitUnlock steps up to l
 
 Update BitBrowser first: the update feed offers the Dev 2026-12-21 picker build.
 
-- [ ] **2. New Quest 3S checks,** each once it is out (111 and 112 are ready now):
+- [ ] **2. New Quest 3S checks,** each once it is out (111, 112 and 114 are ready now):
   - **Quest check 111. The Forge over water:** the brush, your hands and the menu's guide lines, at Lantern Tarn.
     Live since 2026-12-21 (build f464c5e7). Also the three 30-second Lantern Tarn runs it lists.
   - **Quest check 112. The BitBrowser Dev picker build:** the file picker, staying signed in, the microphone and
@@ -33,8 +33,8 @@ Update BitBrowser first: the update feed offers the Dev 2026-12-21 picker build.
     Tarn runs, one "Compare locally" at the Bellwater 640 station, and at Lantern Tarn zoomed all the way out with
     the performance monitor on, three normal strokes and three with the 24 m brush, a screenshot after each set.
     It becomes Quest check 113.
-  - **The Agents menu in VR,** once BitPortal deploys it, right after kit 0.171.0. It gets its number and steps then; until then, BitPortal's
-    [Agents in VR checklist](https://github.com/PR0M3TH3AN/bitportal/blob/main/docs/TODO.md#agents-in-vr).
+  - **Quest check 114. The Agents menu in VR:** your threads and chat in one headset panel, drafts, long replies
+    paged on the wrist, and sending me "VR test". Live now (BitPortal 3042d5e).
 - [ ] **3. Older Quest checks, still unanswered:** posting or following in a world signed in by phone, and checks
   105 to 110 (a far door by the trigger, a COMBATRIG contract without the freeze, a blocked world's warning, the arm
   menu staying on its arm, the doors clear again, the Agents tab in BitBrowser).
