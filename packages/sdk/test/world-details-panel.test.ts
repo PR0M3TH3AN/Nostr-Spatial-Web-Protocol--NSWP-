@@ -6,6 +6,9 @@ import * as THREE from "three";
 import { costWords, createDetailsPanel, DETAILS, detailsAt, detailsFacts, detailsFlatPlace, detailsHeadsetPlace, layDetails, markdownToText, priceWords, type DetailsFetch } from "../src/world-details-panel.js";
 import type { Panels } from "../src/panels.js";
 
+let taking = false;
+vi.mock("../src/fps.js", async (real) => ({ ...(await real<typeof import("../src/fps.js")>()), takingMouse: () => taking }));
+
 const K = "a".repeat(64);
 const H = (c: string) => c.repeat(32);
 const measure = (t: string, f: string) => t.length * Number.parseFloat(f.split(" ")[1]!) * 0.55;
@@ -205,6 +208,34 @@ describe("the panel in the world", () => {
     const b = h.view().layout.boxes.find((x) => x.id === "enter")!;
     opened[0]!.content.onPress((b.x + b.w / 2) / h.view().layout.width, (b.y + b.h / 2) / h.view().layout.height);
     expect(entered).toHaveBeenCalledOnce();
+  });
+
+  it("doesn't go in or buy on the click that takes the mouse, and does on the next; the pictures turn on either", () => {
+    const { panels, opened } = standIn();
+    const entered = vi.fn();
+    const bought = vi.fn();
+    const dp = createDetailsPanel({ panels, fetch: async () => ({ bytes: null, why: "failed" }), measure });
+    const h = dp.open(details({ access: [`30078:${K}:day`] }, { listings: [listing("day", 500, 86400)] }), { onEnter: entered, onBuy: bought });
+    const on = (id: string) => {
+      const b = h.view().layout.boxes.find((x) => x.id === id)!;
+      opened[0]!.content.onPress((b.x + b.w / 2) / h.view().layout.width, (b.y + b.h / 2) / h.view().layout.height);
+    };
+    taking = true;
+    try {
+      on("enter");
+      on("buy");
+      const shot = h.view().view.shot;
+      on("next");
+      expect(h.view().view.shot).not.toBe(shot);
+    } finally {
+      taking = false;
+    }
+    expect(entered).not.toHaveBeenCalled();
+    expect(bought).not.toHaveBeenCalled();
+    on("enter");
+    on("buy");
+    expect(entered).toHaveBeenCalledOnce();
+    expect(bought).toHaveBeenCalledOnce();
   });
 
   it("takes a price read late, and Buy appears", () => {
