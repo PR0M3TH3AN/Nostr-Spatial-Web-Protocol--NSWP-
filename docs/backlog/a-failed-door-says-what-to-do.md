@@ -4,7 +4,7 @@
   message at all. One whose door failed needs to know what to do: try again, or that the world couldn't be reached."
 - **Who:** NSWP builder (kit: `portal.go`, `sites/shared/world.ts`; then the template). BitPortal for `src/go/through.ts`.
   BitBrowser for `navigate`'s answer.
-- **State:** the answer's shape sent to BitBrowser and BitPortal (2026-12-21), the kit's half next.
+- **State:** the answer's shape agreed (2026-12-21), the kit's half next.
 
 ## What is wrong
 
@@ -12,11 +12,13 @@
 same answer in the kit and in BitPortal, and BitBrowser's `navigate` settles `false` both for "I chose to stay" and for a
 world that couldn't be reached.
 
-## The shape proposed
+## The shape, agreed with BitBrowser and BitPortal (2026-12-21)
 
-- The visitor chose to stay: the Promise resolves `false`, as now.
-- The door failed: it rejects with an Error. `NetworkError`: the world couldn't be reached. `NotAllowedError`: the browser
-  blocked it and has said why. Any other name: a fault worth trying again.
+- `false`: the browser has already dealt with it on its own screen, and the visitor is still here. They chose to stay, or
+  it told them why not. It never says which: a page must not learn that the visitor's browser blocks a world.
+- It rejects: no screen was shown, so the visitor knows nothing yet. An error named `NetworkError` means the world
+  couldn't be reached. BitBrowser won't send that one: by then the page is gone, and it shows its own panel.
+- It never settles: they left.
 - `nswp.can("navigateReason")` says the browser does this. Without it `false` may be either, so today's line stays.
 - A rejection, not a word: a kit already out reads one as `false`, and would wait for good on a word it doesn't know.
 
