@@ -4,7 +4,7 @@ Everything that waits on the owner, in one place. The orchestrator keeps it curr
 them, and adds new ones the day they come up. Nothing secret is written here. Quest checks have their full steps in
 [owner-quest-checks.md](owner-quest-checks.md); this list names them and says which come first.
 
-Last updated: 2026-12-21, evening (kit 0.171.0 is live; the BitBrowser update feed offers the Dev
+Last updated: 2026-12-21, evening (kit 0.172.0 is live; the BitBrowser update feed offers the Dev
 2026-12-21-engine build). Since 2026-12-21 you work through the orchestrator: answer it there, and it passes your
 words to the session that owns each item.
 
@@ -25,8 +25,10 @@ your BitRelay allowance; the kit plugin 0.166.1; and the BitUnlock steps up to l
   35 that day), so don't make it permanent; it ends at the next restart. Every download is checked before it is used.
 - [ ] **5. Restart the router,** when the orchestrator says so, probably 2026-12-22. Not before: it would interrupt the
   overnight BitBrowser build and every session.
-- [ ] **7. The real payment tests,** paid from your own wallet, at most 1000 sats in all. Not ready yet: they wait on the
-  updates to BitLogin and BitUnlock. The orchestrator will give you one short list with the exact amounts.
+- [ ] **7. The real payment tests: ready for you (2026-12-21, evening).** Two purchases of 100 sats, in Brave on the laptop,
+  paid by you: one with any Lightning wallet, one with BitLogin's own. You need 150 sats at one mint for the second, and
+  about 180 of the 200 comes back to your store's wallet. Never pay more than 300 in all. The orchestrator has sent you the
+  steps. Tell it when you're ready, and wait for its go-ahead: the test page is started just for you and stopped afterwards.
 
 ## In the headset (about 30 minutes, in this order)
 
