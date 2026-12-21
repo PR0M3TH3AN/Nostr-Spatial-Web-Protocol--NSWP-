@@ -83,9 +83,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   doors in Cyberspace; each 360 picture is sharp and still, no water, and the Cyberspace door is as it was. See 109 below.
 - **110. The Agents tab in BitBrowser** (five minutes; BitBrowser 19s is in the update feed): turn on Settings ›
   BitLogin › "Agents tab", see BitPortal's Agents page open beside you, quit and reopen and it is back once. See 110 below.
-- **113. Setting the Forge's Quest target** (fifteen minutes; live now, Forge build 1597b58f, kit 0.171.0): three 30-second
-  map tests, one Bellwater comparison and a short sculpting pass with the performance monitor, so the Quest 3S target
-  can be set from real numbers. See 113 below.
+- **113. Setting the Forge's Quest target** (part C, four minutes, is ready; **please leave A and B for now**, 2026-12-21):
+  the next Forge build lets us read your headset's graphics time from its log, so A and B done today would have to be done
+  again. C is a short sculpting pass with the performance monitor. See 113 below.
 - **111. The Forge over water: brush, hands and the menu's guide lines** (five minutes; live since 2026-12-21, Forge build
   1597b58f): sculpt over Lantern Tarn's lake; the brush and your hands stay in front of the water, and a guide line shows
   only when you reach for a menu panel or the keyboard. See 111 below.
@@ -2329,14 +2329,18 @@ part stands alone; do the ones you have time for and say which you skipped.
 **Say:** for each part, whether it worked, and the exact words of any message you didn't expect. Photos of the picker
 in Grid and Large help.
 
-## 113. Setting the Forge's Quest target (fifteen minutes; live now, Forge build 1597b58f, kit 0.171.0)
+## 113. Setting the Forge's Quest target (part C, four minutes, ready on Forge build 1597b58f; A and B on hold)
 
-**Why:** the Forge has never been measured on a real Quest 3S. Every number so far comes from a desktop or the made-up
-headset, so the target ("the Quest feels like the laptop") has nothing real to stand on. These three runs are the first
-real numbers. Nothing here sends anything: every result stays on the headset until you send a screenshot. Use
+**Please leave A and B for now (2026-12-21).** They need two builds that aren't out yet: a Forge build, and a BitBrowser
+build that can send its log (the 2026-12-21 picker build can't). The next Forge build marks each test in your headset's log, so we can read
+the graphics time from there and you won't need screenshots. Today's build doesn't, so A and B would have to be repeated.
+They get new, shorter steps when that build is live. Part C doesn't change: anything you do there counts.
+
+**Why:** your headset's logs from 16 to 18 December hold the only real Forge figures so far, from ordinary play on older
+builds. The target ("the Quest feels like the laptop") needs the same test on both. Nothing here sends anything: every result stays on the headset until you send a screenshot. Use
 BitBrowser on the Quest, with the headset at its usual 72 Hz, after it has been on for a few minutes.
 
-**A. Lantern Tarn, three times (six minutes)**
+**A. Lantern Tarn, three times (six minutes). On hold: see above**
 
 1. Open https://forge.bitblocks.network/?recipe=/lantern-tarn.json (or, on the wrist, **Worlds → Performance tests →
    Lantern Tarn · Builders**) and enter VR.
@@ -2348,7 +2352,7 @@ BitBrowser on the Quest, with the headset at its usual 72 Hz, after it has been 
 5. Do 2 to 4 twice more.
    - Pass: at least 71 FPS, p95 at most 13.9 ms, peak at most 50 ms.
 
-**B. Bellwater 640 m, once (five minutes). Hold this part for now (2026-12-21):** on the live build the headset shows only
+**B. Bellwater 640 m, once (five minutes). On hold: see above.** What it waited on first (2026-12-21): on the live build the headset shows only
 "9 views complete", not the numbers. The Forge is adding them; this part will say when it is ready.
 
 1. Open https://forge.bitblocks.network/?example=stress640 and enter VR.
@@ -2372,7 +2376,7 @@ BitBrowser on the Quest, with the headset at its usual 72 Hz, after it has been 
      this yet. Instant is the target: the ground within 100 ms of your hand, and settled within 250 ms of letting go
      (500 ms with the big brush).
 
-**Send:** the screenshots (three from A, two from C, and two from B once it is ready) through the laptop drop page (Send
+**Send:** the two screenshots from C through the laptop drop page (Send
 screenshots), and the one word for C. Say if anything stuttered, went grey or reloaded.
 
 **What happens next:** these become the first Quest/laptop pair for the Forge's comparison tool. The laptop runs the
