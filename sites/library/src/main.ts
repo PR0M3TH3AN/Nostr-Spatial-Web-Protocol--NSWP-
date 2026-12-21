@@ -8,12 +8,12 @@ import { startWorld } from "../../shared/world.js";
 const notes: [string, string][] = [
   ["A world is a website", "Whoever runs the site runs the world. There is no platform in between, and nobody to ask before you open one."],
   ["A door is a link", "Anyone can put a door to anywhere. The place it leads to doesn't have to agree, or even know."],
-  ["The page between", "Leaving a place always goes through a plain page that shows the real address. A door can't lie about where it leads."],
+  ["The page between", "Every door leads through a page of your own that checks the real address. If all is well you go straight on. If not, it stops and shows you."],
   ["Signed, not hosted", "A world says it exists with a signed note on public relays. Lists of worlds are signed notes too. There is no index to be taken off."],
   ["Verified means the site agrees", "A world shows as verified when the site itself names the key that announced it. Anything else is only a claim."],
-  ["Your room is yours", "The doors you save stay on your own device. Nothing about you is published unless you publish it."],
+  ["Your room is yours", "The doors you save stay on your own device. Turn on syncing, and your relays keep a copy that only your own key can open."],
   ["Looking is private", "Seeing a door in the lobby doesn't contact the place behind it. The picture in the doorway comes from the lobby's own copy."],
-  ["Meeting is a choice", "In any world, other people see you only after you press Join. Until then you are alone, whoever else is there."],
+  ["You can arrive unseen", "In most worlds, others there can see you as you arrive, your microphone off. To look round alone, press Leave room, or turn on Arrive unseen in the Room tab."],
 ];
 
 void startWorld({
