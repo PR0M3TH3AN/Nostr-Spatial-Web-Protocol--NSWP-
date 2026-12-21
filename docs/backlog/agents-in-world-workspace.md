@@ -16,8 +16,13 @@ conversations. NSWP owns local panel rendering and controller input. The
 
 **State 2026-12-21** — building. The local console panel is on kit branch
 `codex/vr-agents-letters` at 16c366ba. The eight quick gate checks passed.
-The Portal integration is on `codex/agents-vr-parity`. Neither branch is a
-release. Update this entry and BitPortal's `docs/TODO.md` with each completed
+The Portal integration is on `codex/agents-vr-parity` at d68de95. The paired
+trial passed 32 checks including opening the wrist menu in Room, switching
+threads, editing drafts, cancelling a new thread, saving a verified test file
+and Wake. The browser fixture checked independent scrolling, a fixed composer,
+modal isolation and sign-out. Portal passed 1,017 tests with the integrated kit.
+The Cyberspace controller walk and physical Quest 3S checks remain open.
+Neither branch is a release. Update this entry and BitPortal's `docs/TODO.md` with each completed
 step. Record the merge, public kit and client versions and device results separately.
 
 ## Acceptance
