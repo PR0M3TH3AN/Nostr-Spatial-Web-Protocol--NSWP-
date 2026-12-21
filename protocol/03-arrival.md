@@ -30,6 +30,7 @@ The value is the base64url encoding, without padding, of a JSON object:
 |---|---|
 | `v` | The format's version |
 | `entry` | Which entry point to arrive at: 1 to 128 of `A-Z a-z 0-9 . _ -` |
+| `item` | One item the visitor followed a link to see, by its coordinate `37303:<maker>:<name>` ([NSWP-02](02-doors.md), "A door to one thing"). The world stands it near where they arrive, if it takes that item. It buys, signs, equips, holds and bags nothing, and is for this arrival only: a world never passes it on. Anything that isn't an item's coordinate is dropped |
 | `airlock` | Where to send the visitor's next door, and the way home ([NSWP-02](02-doors.md)). `https` |
 | `main` | The visitor's client's **main place**: `{ "title", "url" }`, the first row of every Travel tab ("Go to Cyberspace"), ahead of the way home ([NSWP-11](11-the-visitors-console.md)). The title is plain text, 1 to 80 characters, with nothing that hides or reorders text; the address is `https` and on the same site as `airlock`. Anything else, or one with no `airlock` to hold it to, is dropped whole: a link can write this field, and must not be able to point a world's first row anywhere else. Where the world is that place already, its first row says so, as a plain line |
 | `signer` | Where the visitor's signer is: an `https` address, at most 300 characters. Its `signer/` and `connect/` pages are under it ([NSWP-10](10-identity.md), "Signing from a world"). Said by a client that keeps its signer somewhere other than beside its Airlock. Left out, it is beside the Airlock |
@@ -55,7 +56,7 @@ Rules for the client that sends it:
   protocol gets a plain visit, with nothing added to its address.
 - **Everything about the visitor is optional,** and present only if they chose
   it at the Airlock, on this trip. `airlock` and `entry` say nothing about
-  them.
+  them, and `item` only which link they followed.
 
 Rules for the world that reads it:
 

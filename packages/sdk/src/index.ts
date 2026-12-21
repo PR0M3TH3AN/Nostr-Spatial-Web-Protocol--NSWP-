@@ -809,7 +809,7 @@ function showFallback(dest: PortalDestination, stayed?: GoOptions["stayed"]): vo
   go.onclick = () => {
     if (!chk?.ok || go.disabled || cancelled) return;
     go.disabled = true;
-    void toLocal(buildArrivalUrl(chk.value.url, dest.entryPoint ? { entry: dest.entryPoint } : {})).then((to) => {
+    void toLocal(buildArrivalUrl(chk.value.url, { ...(dest.entryPoint ? { entry: dest.entryPoint } : {}), ...(dest.item ? { item: dest.item } : {}) })).then((to) => {
       if (cancelled) return;
       leavingOnPurpose();
       location.assign(to);

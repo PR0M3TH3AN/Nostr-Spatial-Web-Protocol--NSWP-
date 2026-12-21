@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A link can name one item to have in reach where it leads** (the one shop, 2026-12-21): `item=<naddr>` beside an Airlock link's destination, and `item` in the arrival a world reads. It names a thing and does nothing else: it never buys, signs, equips, holds or bags it, and any relay addresses in it are left out. Core's `buildAirlockUrl`, `parseAirlockFragment` and `decodeArrival` carry it. No world stands the item yet.
 - **The first click counts, moving the intense way.** At a desk, a visitor's first click on the view used only to take the mouse, so a press on a panel or a button was lost. It now takes the mouse and presses what the dot is on. Doorways are still walked into. World details' Enter and Buy wait for the next click, and a world's own things that spend, sign or leave can too: `takingMouse()` (SDK `fps.ts`), `taking_mouse` in the Godot visitor. Trial: `trials/first-click-presses.mjs`.
 - **The Library's notes are true again.** Three of the eight on its walls told visitors how things used to be. The worst said others see you only
   after you press Join: since worlds put you in the room as you arrive, that was a false promise. It now says you can be seen, and how not to be. The
