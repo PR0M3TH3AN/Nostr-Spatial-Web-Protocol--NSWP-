@@ -59901,12 +59901,13 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
         c += uAccent * pow(1.0 - facing, 3.0) * 0.16;${lamps ? `
         // Lamplight, on faces turned to a lamp, falling off with distance. A lamp's own lantern is marked by its glow.
         float glow = vGlow > 1.5 ? vGlow - 2.0 : vGlow;
+        float warm = 0.0;
         for (int i = 0; i < ${lamps.at.length}; i++) {
           vec3 to = uLamp[i] - vWorld;
           float d2 = dot(to, to);
-          float lit = max(dot(N, to) * inversesqrt(d2 + 0.0001), 0.0) * 0.85 + 0.15;
-          c += uWarm * (vTone * 9.0 + 0.03) * lit * 1.9 / (1.0 + d2 * 1.1);
-        }` : ""}
+          warm += (max(dot(N, to) * inversesqrt(d2 + 0.0001), 0.0) * 0.85 + 0.15) / (1.0 + d2 * 1.1);
+        }
+        c += uWarm * (vTone * 9.0 + 0.03) * warm * 1.9;` : ""}
         // Colours that shift with the angle, for things meant to be looked at.
         if (uSheen > 0.0) {
           vec3 shift = 0.5 + 0.5 * cos(6.2831 * (facing * 1.2 + vec3(0.0, 0.33, 0.67)) + vWorld.y * 1.5);
