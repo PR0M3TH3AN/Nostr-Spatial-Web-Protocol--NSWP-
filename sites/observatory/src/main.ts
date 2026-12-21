@@ -47,8 +47,8 @@ void startWorld({
     // Seats facing the sky.
     // Solid: nobody walks through it (docs/plans/seats.md); a thrown thing still goes over it.
     // And each a seat for two facing the sky: one press sits a visitor (docs/plans/seats.md).
-    for (const [x, facing] of [[-2.6, 172], [2.6, -172]] as const) {
-      kit.bench([x, 0, 1.6], { facing, says: "Sit on the bench" });
+    for (const [x, z, facing] of [[-5.9, -1.4, 140], [2.6, 1.6, -172]] as const) {
+      kit.bench([x, 0, z], { facing, says: "Sit on the bench" });
     }
     kit.sign("The lines between the stars", "They are drawn like a map of a network. Each point is a relay, and each light moving along a line is a message on its way.", [3.4, 1.5, -0.2], 2);
 
