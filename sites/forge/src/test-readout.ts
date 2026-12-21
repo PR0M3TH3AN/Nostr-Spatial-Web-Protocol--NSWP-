@@ -119,6 +119,27 @@ export function validHz(hz: unknown) {
   return typeof hz === "number" && Number.isFinite(hz) && hz > 0 && hz <= 500 ? hz : null;
 }
 
+type Rated = {
+  frameRate?: number;
+  supportedFrameRates?: ArrayLike<number>;
+  updateTargetFrameRate?(hz: number): Promise<void>;
+};
+/**
+ * Ask the headset for 72 Hz, the rate the answer is about: at 90 Hz slightly late frames drop a world to 45 FPS that
+ * would hold 72. Resolves to what puts the old rate back, or nothing where there is nothing to
+ * put back. A headset that never answers is waited for 2 s; the tests read the rate it then says it runs at.
+ */
+export async function ask72(session: Rated) {
+  const before = validHz(session.frameRate);
+  if (before === null || before === 72 || !session.updateTargetFrameRate || !Array.from(session.supportedFrameRates ?? []).includes(72)) return;
+  try {
+    await Promise.race([session.updateTargetFrameRate(72), new Promise((resolve) => setTimeout(resolve, 2000))]);
+  } catch {
+    return;
+  }
+  return () => session.updateTargetFrameRate!(before);
+}
+
 const ms = (n: number) => String(two(n));
 
 // GPU time is always named: a slow frame on a Quest is mostly the GPU's, so a readout that leaves it out unsaid
@@ -199,8 +220,9 @@ const budgetMs = 1000 / 72;
  * The first line of a result: did it hold 72, and if not, what held it back. From the slowest view. Smooth from
  * 71 FPS, nearly from 65; a cause is named once it fills 85% of the 13.9 ms a frame has. A real headset only: at a desk
  * the screen sets the rate, and a made-up headset is held to the computer's, so that one gets its costs and no answer.
+ * A headset that ran at another rate has it named, and is told "no" only where a frame costs more than 72 allows.
  */
-export function verdictLine(r: Pick<Readout, "rows" | "session">) {
+export function verdictLine(r: Pick<Readout, "rows" | "session" | "hz">) {
   if (r.session === "desktop-flat" || !r.rows.length) return "";
   if (r.session === "xr-emulated") {
     const most = (what: "workMs" | "gpuMs", words: string) => {
@@ -214,7 +236,8 @@ export function verdictLine(r: Pick<Readout, "rows" | "session">) {
   const fps = Math.min(...r.rows.map((x) => x.fps)), cost = (x: ReadoutRow) => Math.max(x.workMs ?? 0, x.gpuMs ?? 0);
   const w = r.rows.filter((x) => x.fps <= fps + 1).reduce((a, b) => (cost(b) > cost(a) ? b : a));
   const where = r.rows.length > 1 ? " at the slowest view, " + w.name : "";
-  if (fps >= 71) return "Smooth: yes. " + fps + " FPS" + where + ".";
+  const other = r.hz !== null && Math.abs(r.hz - 72) >= 1 ? "The headset ran at " + two(r.hz) + " Hz, not 72" : "";
+  if (fps >= 71) return "Smooth: yes. " + fps + " FPS" + where + "." + (other && " " + other + ".");
   const most = Math.max(w.workMs ?? 0, w.gpuMs ?? 0), allows = " ms a frame, and 72 FPS allows 13.9.";
   const why = most >= 0.85 * budgetMs
     ? (most === w.gpuMs ? "Graphics takes " : "Forge's own work takes ") + ms(most) + allows
@@ -223,7 +246,8 @@ export function verdictLine(r: Pick<Readout, "rows" | "session">) {
       ? w.workMs === null ? "What holds it back was not recorded." : "Forge's own work is " + ms(w.workMs) + " ms, so it's probably graphics (graphics time not recorded)."
       : "Neither graphics (" + ms(w.gpuMs) + " ms) nor Forge's own work" + (w.workMs === null ? "" : " (" + ms(w.workMs) + " ms)") +
         " fills the frame, so it is something this test does not time.";
-  return "Smooth: " + (fps >= 65 ? "nearly. " : "no. ") + fps + " FPS" + where + ". " + why;
+  if (other && most < budgetMs) return other + ", so no answer about 72. " + fps + " FPS" + where + ". " + why;
+  return "Smooth: " + (fps >= 65 ? "nearly. " : "no. ") + fps + " FPS" + where + ". " + why + (other && " " + other + ".");
 }
 
 type Held = { hold(): number; release(): void };

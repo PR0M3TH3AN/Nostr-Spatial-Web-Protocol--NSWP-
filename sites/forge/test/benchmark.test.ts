@@ -167,6 +167,19 @@ it("opens the station without sending, runs once, then restores rate, trees and 
   expect(body.views).toHaveLength(9);
   expect(kit.controls.say).toHaveBeenCalledWith("BitPulse received · " + body.nonce.slice(0, 10));
 });
+it.each([[true, 72], [false, 90]])("a local comparison asks for 72 Hz too, puts the old rate back, and keeps the rate it got (given: %s)", async (given, hz) => {
+  const { session, press, item, save } = setup(90);
+  const change = vi.fn(async (n: number) => {
+    if (given) session.frameRate = n;
+  });
+  Object.assign(session, { supportedFrameRates: [72, 90], updateTargetFrameRate: change });
+  press("-start");
+  await vi.advanceTimersByTimeAsync(63000);
+  expect(change.mock.calls).toEqual([[72], [90]]);
+  expect(item("-save").hidden()).toBe(false);
+  press("-save");
+  expect(save.mock.calls[0][0]).toMatchObject({ hz, readout: { hz, hzSource: "session" } });
+});
 it("only retries explicitly and keeps the receipt", async () => {
   const { press, item } = setup(72);
   const post = vi.fn(async (_url: string, _init: RequestInit) => ({ status: 429 }));

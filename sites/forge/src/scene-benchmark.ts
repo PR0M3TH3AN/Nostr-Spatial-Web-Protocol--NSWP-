@@ -2,7 +2,7 @@ import type { Forge } from "./forge.js";
 import type { WorldKit } from "../../shared/world.js";
 import { runningBuild } from "nswp-sdk/three";
 import {
-  holdDetail, perfLog, readoutRow, saveJSON, sceneLine, sessionOf, short, timingLine, validHz, verdictLine, type Readout, type ReadoutRow,
+  ask72, holdDetail, perfLog, readoutRow, saveJSON, sceneLine, sessionOf, short, timingLine, validHz, verdictLine, type Readout, type ReadoutRow,
 } from "./test-readout.js";
 
 function q(xs: number[], p: number) {
@@ -95,21 +95,27 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     lastRecipe=new WeakRef(recipe);
     // Full detail for the whole run, so every run of a map measures the same thing on the headset and the laptop.
     const hold=holdDetail(f.frameBudget,f.stream?.pressure,()=>f.widenDetail());
-    const hz=xr?validHz(session?.frameRate):null, sample=f.performanceSample?.test;
+    const rate=()=>xr?validHz(session?.frameRate):null, sample=f.performanceSample?.test;
     const identity0={
       kind:"forge-readout" as const,version:1 as const,test:"map" as const,
       // Set only by a verified arrival or a built-in sample, and cleared by any edit.
       mapName:sample && /^[a-z0-9-]{1,48}$/.test(sample) ? sample : null,
       build:short(runningBuild()),map:short(f.root),session:sessionOf(xr),
-      hz,hzSource:hz===null?null:"session" as const,level:hold.level,reach:hold.reach,warmupS,seconds:measuredS,
+      level:hold.level,reach:hold.reach,warmupS,seconds:measuredS,
     };
     const log=perfLog(identity0.session);
-    let measuring=false;
+    let measuring=false, asking=!!session, hz:number|null=null;
+    // The 3 s of settling hold until the headset has answered.
+    const asked=session?ask72(session).finally(()=>{asking=false;}):undefined;
     const cancel=()=>finish("Run interrupted");
     function finish(message:string, done?:Readout) {
       f.sceneFrame=undefined;
       f.testClock.gpu.stop();
       hold.release();
+      void asked?.then(async back=>{
+        if (!back || xrManager?.getSession()!==session) return;
+        try { await back(); } catch { c.say("Check the headset refresh setting."); }
+      });
       stop=()=>{};
       document.removeEventListener("visibilitychange",cancel);
       session?.removeEventListener("end",cancel);
@@ -134,18 +140,19 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     f.sceneFrame=(now,calls,triangles,work)=>{
       if (f.transitioning || !f.group.visible || f.recipe()!==recipe || f.benchmarkFrame ||
           xr!==f.inXR || play!==f.playing || preview!==f.previewMode.mode || lighting!==f.previewMode.lighting ||
-          baked!==f.bakedGround || simple!==f.blockout.planting.lowPoly) return cancel();
+          baked!==f.bakedGround || simple!==f.blockout.planting.lowPoly || (measuring && rate()!==hz)) return cancel();
       try {
-        const row=run.frame(now,calls,triangles,work,gpu,f.settling);
+        const row=run.frame(now,calls,triangles,work,gpu,f.settling || asking);
         if (!measuring && run.measuring) {
           measuring=true;
+          hz=rate();
           log.start("map");
         }
         if (!row) return;
         log.end("map");
         // Views actually rendered on the last frame (the kit's XR camera holds one per view).
         const eyes=xr?xrManager?.getCamera?.()?.cameras?.length||2:1;
-        const readout={...identity0,eyes,rows:[row]};
+        const readout:Readout={...identity0,hz,hzSource:hz===null?null:"session",eyes,rows:[row]};
         log.result(readout);
         finish(mode,readout);
       } catch (error) { finish(f.settling && error instanceof Error ? error.message : "Run interrupted"); }

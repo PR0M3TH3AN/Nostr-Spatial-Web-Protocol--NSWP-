@@ -12,6 +12,8 @@ vi.mock("../src/test-readout.js", async (original) => ({
 import { featureSize, landscapeTexture } from "../src/voxel/forms.js";
 
 afterEach(()=>vi.unstubAllGlobals());
+// Lets the headset's answer about 72 Hz arrive.
+const answered=()=>new Promise(done=>setTimeout(done));
 
 it("discards a 3 s warm-up, then uses all 30 seconds of rendered frames including hitches and actual draw counts",()=>{
   const run=new SceneRun();
@@ -38,15 +40,16 @@ function setup(xr=false) {
   const kit={controls:c,editorXR:()=>({getSession:()=>xr?session:undefined,getCamera:()=>({cameras:[{},{}]})})};
   sceneBenchmark(kit as never,f as never,false);
   const label=(id:string)=>{const l=entries["fg-access-test-map"+id].label;return typeof l==="function"?l():l;};
-  return {f,c,entries,label};
+  return {f,c,entries,label,session};
 }
 
-it("runs at full detail whatever the governor was at, gives it back, and shows its lines and a local save",()=>{
+it("runs at full detail whatever the governor was at, gives it back, and shows its lines and a local save",async()=>{
   const {f,entries,label}=setup(true);
   f.frameBudget.level=1;
   f.frameBudget.pressure=.4;
   const info=vi.spyOn(console,"info").mockImplementation(()=>{});
   entries["fg-access-test-map"].act();
+  await answered();
   expect([f.frameBudget.holding,f.frameBudget.level,f.frameBudget.pressure]).toEqual([true,0,0]);
   // Slow frames and leaving play would move it outside a test.
   f.frameBudget.reset();
@@ -71,11 +74,12 @@ it("runs at full detail whatever the governor was at, gives it back, and shows i
     rows:[{name:"map",frames:3000,fps:100,p50Ms:10,p95Ms:10,peakMs:10,workMs:6,workP95Ms:6,gpuMs:null,calls:812,triangles:451230,slowFrames:0}]});
 });
 
-it("waits for the pages a wider reach covers before it measures, and gives up on ones that never come",()=>{
+it("waits for the pages a wider reach covers before it measures, and gives up on ones that never come",async()=>{
   const {f,entries,label}=setup(true), pressure=f.stream.pressure;
   pressure.sample({bytes:terrainBudgetBytes*1.3});
   expect(pressure.reach).toBe(48000);
   entries["fg-access-test-map"].act();
+  await answered();
   expect([pressure.reach,f.settling]).toEqual([80000,true]);
   let i=0;
   for (;i<=800;i++) f.sceneFrame?.(i*10,5,500,6);
@@ -87,11 +91,39 @@ it("waits for the pages a wider reach covers before it measures, and gives up on
   expect(label("-identity")).toMatch(/^812 draws/);
   expect(pressure.reach).toBe(48000);
   entries["fg-access-test-map"].act();
+  await answered();
   expect(f.settling).toBe(true);
   for (i=0;i<=3100;i++) f.sceneFrame?.(i*10,5,500,6);
   expect(f.sceneFrame).toBeUndefined();
   expect(label("-result")).toBe("Terrain detail is still loading. Try again in a moment.");
   expect([pressure.reach,f.frameBudget.holding]).toEqual([48000,false]);
+});
+
+it("asks for 72 Hz, measures only once the headset has answered, names the rate it got and puts the old one back",async()=>{
+  const {f,entries,label,session}=setup(true);
+  let answer=()=>{};
+  const change=vi.fn((hz:number)=>hz===72?new Promise<void>(done=>{answer=()=>{session.frameRate=72;done();};}):Promise.resolve(void (session.frameRate=hz)));
+  Object.assign(session,{frameRate:90,supportedFrameRates:[72,90],updateTargetFrameRate:change});
+  entries["fg-access-test-map"].act();
+  let i=0;
+  for (;i<=1000;i++) f.sceneFrame?.(i*10,5,500,6);
+  answer();
+  await answered();
+  for (;i<=4100;i++) f.sceneFrame?.(i*10,812,451230,6);
+  expect(f.sceneFrame).toBeUndefined();
+  expect(label("-identity")).toMatch(/^812 draws .* 72 Hz /);
+  await answered();
+  expect(change.mock.calls).toEqual([[72],[90]]);
+  expect(session.frameRate).toBe(90);
+  // A rate that changes while measuring is no answer for either rate.
+  Object.assign(session,{frameRate:72});
+  entries["fg-access-test-map"].act();
+  await answered();
+  for (i=0;i<=500;i++) f.sceneFrame?.(i*10,812,451230,6);
+  session.frameRate=90;
+  f.sceneFrame?.(5010,812,451230,6);
+  expect(f.sceneFrame).toBeUndefined();
+  expect(label("-result")).toBe("Run interrupted");
 });
 
 it("measures a flat desktop as one view with unknown Hz and releases the hold when discarded",()=>{

@@ -6,7 +6,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import stops from "./benchmark-route.json";
 import {
-  holdDetail, identityLine, perfLog, readoutRow, sessionOf, short, verdictLine, viewLine, worstLine, type Readout, type ReadoutRow,
+  ask72, holdDetail, identityLine, perfLog, readoutRow, sessionOf, short, verdictLine, viewLine, worstLine, type Readout, type ReadoutRow,
 } from "./test-readout.js";
 
 // Each view of a report (BitPulse's fixed shape), and of a local comparison: longer, as the headset's own log
@@ -143,11 +143,10 @@ export function installBenchmark(
     lines = undefined;
     let hold: ReturnType<typeof holdDetail> | undefined;
     forge.testClock.gpu.stop();
-    const original = refresh(),
-      simple = lowPoly(),
+    const simple = lowPoly(),
       monitor = kit.monitor;
     const restoreMonitor = send && monitor?.active;
-    let switched = false;
+    let restoreRate: Awaited<ReturnType<typeof ask72>>;
     const current = () =>
       !aborted &&
       !document.hidden &&
@@ -171,15 +170,8 @@ export function installBenchmark(
       if (send) {
         forge.blockout.planting.lowPoly = false;
         if (restoreMonitor) monitor.stop();
-        if (original && original !== 72 && session.supportedFrameRates?.includes(72) && session.updateTargetFrameRate) {
-          try {
-            await session.updateTargetFrameRate(72);
-            switched = true;
-          } catch {
-            /* Keep actual Hz if unavailable. */
-          }
-        }
       }
+      restoreRate = await ask72(session);
       await wait(450);
       if (!current() || lowPoly()) throw Error("Interrupted");
       // A declaration is never substituted for an observed refresh rate.
@@ -288,19 +280,19 @@ export function installBenchmark(
       if (send) {
         forge.blockout.planting.lowPoly = simple;
         if (restoreMonitor && xr?.getSession() === session && !monitor.active) monitor.toggle();
-        if (switched && original && xr?.getSession() === session) {
-          try {
-            await session.updateTargetFrameRate(original);
-          } catch {
-            controls.say("Check the headset refresh setting.");
-          }
+      }
+      if (restoreRate && xr?.getSession() === session) {
+        try {
+          await restoreRate();
+        } catch {
+          controls.say("Check the headset refresh setting.");
         }
-        if (pending && current()) await deliver();
-        else if (pending) {
-          pending = undefined;
-          result = lines = undefined;
-          status = "Comparison interrupted · discarded";
-        }
+      }
+      if (pending && current()) await deliver();
+      else if (pending) {
+        pending = undefined;
+        result = lines = undefined;
+        status = "Comparison interrupted · discarded";
       }
       document.removeEventListener("visibilitychange", hide);
       session.removeEventListener("visibilitychange", stop);
