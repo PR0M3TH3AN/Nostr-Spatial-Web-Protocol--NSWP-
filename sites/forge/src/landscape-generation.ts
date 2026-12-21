@@ -1,3 +1,4 @@
+import { isIdentity, readCurve, type ElevationCurve } from "./voxel/elevation-curve.js";
 import { landscapeWorld, type TerrainChoice } from "./landscape-world.js";
 import type { MapSide } from "./map-size.js";
 import { biomePlants } from "./landscape-biomes.js";
@@ -7,7 +8,7 @@ import { erosionSize, packErosion } from "./voxel/erosion-layer.js";
 import { hydraulic } from "./voxel/hydraulic.js";
 import { normalize } from "./voxel/recipe.js";
 
-export type GenerationOptions={erosion:number; rivers:boolean; vegetation:boolean};
+export type GenerationOptions={erosion:number; rivers:boolean; vegetation:boolean; curve?:ElevationCurve; sea?:number|null};
 
 // Worker only. Resolve in physical order so scattering tests the actual
 // banks. No simulation is needed on reload, during strokes or in the renderer.
@@ -22,6 +23,13 @@ export function generateLandscape(seed:number,side:MapSide,kind:TerrainChoice,re
       heights[i+j*n]=hillsHeight(r,(i-half)*step,(j-half)*step);
     map.erosion=packErosion(options.erosion,hydraulic(heights,n,step,seed,options.erosion));
   }
+  // Shape the same eroded source at creation and on subsequent edits.
+  if(options.curve){
+    const curve=readCurve(options.curve);
+    if(!isIdentity(curve))map.curve=curve;
+  }
+  if(options.sea===null){delete r.studio.sea;delete r.studio.ocean;}
+  else if(options.sea!==undefined)r.studio.sea=options.sea;
   if(options.rivers) {
     const marks=riverNetwork(r);
     if(marks.length)r.studio.marks=marks;

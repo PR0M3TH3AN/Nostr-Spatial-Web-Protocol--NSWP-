@@ -21,6 +21,7 @@
 //   npm run trial -- trials/forge.mjs --orbit    (airless sky and free flight)
 //   npm run trial -- trials/forge.mjs --sky      (editor orbit, lighting and stereo)
 //   npm run trial -- trials/forge.mjs --budget   (stereo draw counts, blank, oak and dive)
+import {isDeepStrictEqual} from "node:util";
 import {
   buildItem,
   finalizeEvent,
@@ -1901,7 +1902,8 @@ async function editorLodTrial() {
       await choose("fg-world-size");
       await choose("fg-world-size");
       await choose("fg-flat");
-      const regional=process.argv.includes("--regional");
+      const curve=process.argv.includes("--curve");
+      const regional=curve || process.argv.includes("--regional");
       const kind=regional?"moor":"volcano";
       await choose("fg-terrain-"+kind);
       if(regional){
@@ -1913,6 +1915,21 @@ async function editorLodTrial() {
       }else{
         await choose("fg-roughness");
         await choose("fg-relief");
+      }
+      const dragPoint=async graph=>{
+        await graph.scrollIntoViewIfNeeded({timeout:5000});
+        const rect=await graph.boundingBox();
+        const x=rect.x+.619*rect.width;
+        await page.mouse.move(x,rect.y+.42*rect.height);
+        await page.mouse.down();
+        await page.mouse.move(x,rect.y+.34*rect.height,{steps:6});
+        await page.mouse.up();
+        await frames(3);
+      };
+      if(curve){
+        await choose("fg-new-curve");
+        await dragPoint(panel.locator('canvas[data-id="fg-new-elevation-graph"]'));
+        await choose("fg-new-curve");
       }
       const thumb=panel.locator('[data-id="fg-terrain-preview"] canvas');
       const visibleMap=()=>thumb.evaluate(c=>c.getContext("2d").getImageData(90,90,1,1).data[3] && c.toDataURL());
@@ -1929,7 +1946,7 @@ async function editorLodTrial() {
         throw Error("Heightmap did not open. "+h.errors.join(" "));
       const initial=await h.settled(0);
       const r=await ev(()=>window.__forge.recipe());
-      if(regional)check("heightmap · regional map, baked erosion, streams and plants",initial && r.seed===seed && r.format===8 &&
+      if(regional)check("heightmap · regional map, baked erosion, streams and plants",initial && r.seed===seed && (curve ? r.format===9 && r.terrain.map.curve?.points[4][1]>500 : r.format===8) &&
         r.terrain.map.erosion?.strength===100 && r.studio.marks?.some(m=>m.kind==="river") && r.studio.plants?.length>0,
         [seed,r.studio.marks?.length,r.studio.plants?.length]);
       else check("heightmap · generated in the editor",initial && r.seed===seed && r.terrain.heightMm===180000 &&
@@ -1954,6 +1971,34 @@ async function editorLodTrial() {
       check("heightmap · undo to generator",(await h.settled(0))?.root===initial.root);
       await run("forge-redo");
       check("heightmap · redo preserves generator",!!raised && (await h.settled(1))?.root===raised.root);
+      if(curve){
+        const inspector=page.getByLabel("Forge inspector",{exact:true});
+        const action=id=>inspector.locator('[data-id="fg-elevation-'+id+'"]').click({timeout:5000});
+        const graph=inspector.locator('canvas[data-id="fg-elevation-graph"]');
+        const read=()=>ev(()=>window.__forge.recipe());
+        const status=()=>ev(()=>window.__nswpTest.state.forge);
+        const saved=await read();
+        await dock.locator('[data-tool="Heightmap"]').click({timeout:5000});
+        await action("reset");await frames(10);await h.shot("curve-preview");
+        check("curve · preview leaves draft and save intact",(await status()).root===raised.root);
+        await action("discard");
+        await action("new");await frames(6);
+        await page.mouse.move(509,366);await page.mouse.down();await page.mouse.move(580,375,{steps:7});await page.mouse.up();await frames(5);
+        await action("paint");await action("reset");await dragPoint(graph);
+        await graph.evaluate(g=>g.scrollIntoView({block:"start"}));await frames(8);await h.shot("curve-mask");
+        await action("apply");
+        const committed=await until(async()=>{const f=await status();return f.ready && f.saved && f.root!==raised.root && f;},30000);
+        const next=await read(),region=next.terrain.map.regions?.[0];
+        check("curve · painted mask and control point",!!committed && region?.strokes.length>1 && region.curve.points[4][1]>500,[committed?.root,region?.strokes.length,region?.curve.points]);
+        for(const [name,a,b] of [["strokes",saved.edits,next.edits],["plants",saved.studio.plants,next.studio.plants]]){
+          const i=a.findIndex((v,j)=>!isDeepStrictEqual(v,b[j]));
+          check("curve · preserves "+name,isDeepStrictEqual(a,b),[a.length,b.length,i,a[i],b[i]]);
+        }
+        await run("forge-undo");check("curve · undo exact world",!!await until(async()=>{const f=await status();return f.ready && f.root===raised.root;},30000));
+        await run("forge-undo");check("curve · still undoes the earlier lift",(await h.settled(0))?.root===initial.root);
+        await run("forge-redo");check("curve · still redoes the earlier lift",(await h.settled(1))?.root===raised.root);
+        await run("forge-redo");check("curve · redo exact world",!!committed && !!await until(async()=>{const f=await status();return f.ready && f.root===committed.root;},30000));
+      }
       check("heightmap · clean worker and shader",!h.errors.length,h.errors);
       return;
     }

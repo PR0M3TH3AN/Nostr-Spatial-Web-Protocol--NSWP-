@@ -26,7 +26,7 @@ export function reliefPreview(r:Recipe) {
       const shade=1+Math.max(-0.5,Math.min(0.48,slope*0.32));
       const p=4*(j*size+i);
       if(r.studio?.sea!==undefined && y<r.studio.sea){
-        const depth=Math.min(1,-h*6);
+        const depth=Math.min(1,(r.studio.sea-y)*6/r.terrain.heightMm);
         image.data[p]=60-39*depth;
         image.data[p+1]=165-90*depth;
         image.data[p+2]=185-74*depth;

@@ -41,7 +41,10 @@ import {
 import { asBackdrop } from "./scenery.js";
 import { regions } from "./voxel/regions.js";
 import type { GenerationOptions } from "./landscape-generation.js";
-import { landscapeWorld, terrainChoices, type TerrainChoice } from "./landscape-world.js";
+import { elevationControls } from "./elevation-controls.js";
+import { identityCurve } from "./voxel/elevation-curve.js";
+import { seaControls } from "./elevation-tools.js";
+import { initialSea, landscapeWorld, terrainChoices, type TerrainChoice } from "./landscape-world.js";
 import { stateRoot, type Recipe } from "./voxel/recipe.js";
 
 import { browser } from "./browse.js";
@@ -531,7 +534,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const randomSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
   let previewSeed=randomSeed();
   const preferences=new Map<TerrainChoice,GenerationOptions>();
-  const features=()=>preferences.get(terrain) ?? (Object.hasOwn(regions,terrain)
+  let curveOpen=false;
+  const features=():GenerationOptions=>preferences.get(terrain) ?? (Object.hasOwn(regions,terrain)
     ? {erosion:60,rivers:true,vegetation:true}
     : {erosion:0,rivers:false,vegetation:false});
   function updateTerrain(change:Partial<GenerationOptions>) {
@@ -542,9 +546,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   function create(seed: number) {
     const args=landscapeSettings(seed);
     const [worldSeed,size,kind,height,detail]=args;
-    const {erosion,rivers,vegetation}=features();
+    const {erosion,rivers,vegetation,curve,sea}=features();
     return load(async () => ({
-      recipe:erosion || rivers || vegetation ? await images.generate(...args) : landscapeWorld(worldSeed,size,kind,height,detail),
+      recipe:erosion || rivers || vegetation || curve || sea!==undefined ? await images.generate(...args) : landscapeWorld(worldSeed,size,kind,height,detail),
     }));
   }
   const browse = browser(
@@ -1082,7 +1086,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     id:"fg-terrain-"+kind, icon:"raise", label:terrainChoices[kind],
     hidden:()=>main() || !choosingTerrain,
     on:()=>kind===terrain,
-    act(){ terrain=kind; choosingTerrain=false; c.add(); },
+    act(){ terrain=kind; curveOpen=false; choosingTerrain=false; c.add(); },
   });
   const noHeightmap=()=>main() || choosingTerrain || terrain==="flat" || terrain==="rolling";
   add({
@@ -1107,6 +1111,15 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     on:()=>features()[key],
     act(){updateTerrain({[key]:!features()[key]});},
   });
+  add({id:"fg-new-curve",icon:"raise",hidden:noHeightmap,on:()=>curveOpen,
+    label:()=>curveOpen?"Close heightmap curve":"Heightmap curve ›",
+    act(){curveOpen=!curveOpen;c.add();}});
+  const curveHidden=()=>noHeightmap() || !curveOpen;
+  elevationControls(add,{prefix:"fg-new-elevation",hidden:curveHidden,
+    get:()=>features().curve??identityCurve(),set:curve=>preferences.set(terrain,{...features(),curve}),refresh:()=>c.add()});
+  seaControls(add,"fg-new-elevation",curveHidden,
+    ()=>features().sea===null?undefined:features().sea??initialSea(terrain),
+    sea=>updateTerrain({sea:sea??null}),()=>terrain);
   add({
     id:"fg-terrain-preview",kind:"tile",icon:"shuffle",hidden:noHeightmap,
     label:()=>"Shuffle · Seed "+previewSeed,

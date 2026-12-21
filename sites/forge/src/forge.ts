@@ -7,6 +7,8 @@
  *   (`groundOffset`), eased only while they walk, never while they stand and sculpt;
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
+import { ElevationEditor } from "./elevation-tools.js";
+import { prepareElevation } from "./elevation-preview.js";
 import { waterHeight } from "./landscape.js";
 import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
 import {startingForm} from "nswp-sdk/three";
@@ -79,6 +81,7 @@ import type { MeshAnswer } from "./voxel/worker.js";
 
 type Mode = "off" | Stroke["op"];
 const brushColor = (mode: Mode) => mode === "erode" ? 0x69def1 : mode === "dig" ? 0xff9a3c : 0x8cff6a;
+type ElevationState=Pick<Recipe,"terrain"|"studio">;
 type Change = "layout" | "load" | "commit" | "undo" | "redo";
 
 // Requests can outpace the workers. Only the completed snapshot is public.
@@ -288,17 +291,18 @@ export class Forge {
   /** Open the desktop inspector, optionally on one palette or as the current tool's properties. */
   openInspector?:(palette?:Palette,forTool?:boolean)=>void;
   reviewWorld: () => string | null = () => null;
+  readonly elevation:ElevationEditor;
   readonly wrist = new Wrist(this);
   readonly pen = new CommentPen(this, () => this.kit.controls.add(), text => this.kit.controls.say(text));
   panel: "studio" | "comments" | "hud" | "team" | "visit" | "entities" | "build" | "lighting" | "terrain" | "nature" | "kits" = "terrain";
   private building: number | "mouse" | null = null;
   private get hand() {
-    return this.pen.hand ?? this.building ?? this.stroke?.hand;
+    return this.elevation.hand ?? this.pen.hand ?? this.building ?? this.stroke?.hand;
   }
   get editing() {
-    return !!this.placing || this.pen.enabled || !!this.blockout.tool || this.mode !== "off";
+    return this.elevation.paintingRegion || !!this.placing || this.pen.enabled || !!this.blockout.tool || this.mode !== "off";
   }
-  private readonly changes: ({ at: number; before?: Studio; after: Studio } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
+  private readonly changes: ({at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
   private cursor = 0;
   readonly view = new Overview(this.group);
   private switching = false;
@@ -351,7 +355,7 @@ export class Forge {
   readonly volumes:Volumes;
   prefix = "forge:";
   get ready() {
-    return this.pen.hand === undefined && this.built && !this.pending && !this.stroke && this.building === null && !this.switching;
+    return this.elevation.hand === undefined && this.pen.hand === undefined && this.built && !this.pending && !this.stroke && this.building === null && !this.switching;
   }
   snapshot() {
     if(this.stream)throw Error("Open Worlds and save a full copy first.");
@@ -656,7 +660,7 @@ export class Forge {
     }finally{this.switching=false;this.note();}
   }
   private updateAdaptive(eye:THREE.Vector3) {
-    if (!this.ready || this.hydrating || this.detailError || performance.now()<this.retryAt) return;
+    if (this.elevation.active || !this.ready || this.hydrating || this.detailError || performance.now()<this.retryAt) return;
     const stream=this.stream;
     if(this.refining){
       if(stream && !this.view.active && !this.hydrating && this.target && Math.hypot(eye.x-this.target.x,eye.z-this.target.z)>24)stream.cancel();
@@ -1163,6 +1167,7 @@ export class Forge {
     this.brush.name = "forge-brush";
     this.brush.visible = false;
     this.group.add(this.brush);
+    this.elevation=new ElevationEditor(this,this.brush,()=>kit.controls.add());
     const n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1));
     this.jobs = new MeshJobs(n);
   }
@@ -1304,6 +1309,7 @@ export class Forge {
   }
 
   begin(at: THREE.Vector3, hand: number | "mouse"): boolean {
+    if(this.elevation.open)return this.elevation.begin(at,hand);
     if(this.stream && (!this.stream.editing||this.hydrating||this.placing||this.blockout.tool||this.pen.enabled))return false;
     if(this.pen.enabled) return !!this.camera && this.pen.begin(at, hand, this.camera);
     if (this.team?.blocked) return (this.refuse("Waiting for co-op to sync."), false);
@@ -1400,6 +1406,7 @@ export class Forge {
     return p;
   }
   extend(at: THREE.Vector3): void {
+    if(this.elevation.hand!==undefined)return this.elevation.extend(at);
     if(this.pen.enabled) return this.pen.move(at);
     if(this.fx.stroke)return this.fx.paint(at);
     if (this.building !== null) return this.blockout.move(at);
@@ -1502,6 +1509,7 @@ export class Forge {
   }
 
   cancel(): void {
+    this.elevation.cancel();
     this.fx.stroke=undefined;
     this.pen.cancel();
     if (this.building !== null) {
@@ -1517,6 +1525,7 @@ export class Forge {
   }
 
   async end(): Promise<void> {
+    if(this.elevation.hand!==undefined)return this.elevation.end();
     if(this.pen.enabled) return this.pen.end();
     if (this.building !== null) {
       this.building = null;
@@ -1656,6 +1665,42 @@ export class Forge {
 
   get mapSide() { return this.recipe().boundsMm[3] / 500 as MapSide; }
 
+  async applyElevation(source:Recipe,target:ElevationState,replay=false):Promise<boolean>{
+    if(!this.ready || this.busyDrawing || this.playing || this.stream || this.team?.active || this.team?.blocked ||
+       this.hydrating || source!==this.recipe() || source.district || !source.terrain.map){
+      this.refuse("Open a local heightmap and finish the current edit first.");
+      return false;
+    }
+    this.switching=true;
+    try{
+      const next=checked({...source,terrain:target.terrain,studio:target.studio});
+      if(!replay && JSON.stringify(next.terrain.map)===JSON.stringify(source.terrain.map) &&
+        next.studio?.sea===source.studio?.sea)return true;
+      // Keep the exact stroke objects. The history drain detects branches by
+      // reference, and replay must not turn old strokes into a new suffix.
+      const validated=replay?next:checked(await prepareElevation(source,next));
+      const r={...validated,edits:source.edits};
+      const keys=this.mapSide===64?candidateChunks(r).map(keyOf):[];
+      const valid=()=>this.recipe()===source && !this.team?.active && !this.team?.blocked && !this.stream;
+      if(!await this.replace(r,replay?this.displayed.history:r.edits,keys,"load",true,valid,true))return false;
+      if(!replay){
+        this.changes.splice(this.cursor);
+        this.changes.push({at:this.strokes,elevation:true,
+          before:{terrain:source.terrain,studio:source.studio},after:{terrain:r.terrain,studio:r.studio}});
+        if(this.changes.length>128)this.changes.shift();
+        this.cursor=this.changes.length;
+      }
+      return true;
+    }catch(e){
+      this.refuse((e as Error).message);
+      return false;
+    }finally{
+      this.switching=false;
+      this.note();
+      this.kit.controls.add();
+    }
+  }
+
   async resizeMap(side: MapSide, replay = false) {
     const reject = (why:string) => this.refuse(why,{tool:"world"});
     if (side === this.mapSide) return true;
@@ -1738,7 +1783,7 @@ export class Forge {
     }
     const edit = this.changes[this.cursor - 1];
     if (edit && this.requested === edit.at) {
-      if (this.ready && (await ("resize" in edit ? this.resizeMap(edit.before, true) : this.setLayout(edit.before, false)))) this.cursor--;
+      if (this.ready && (await ("elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.setLayout(edit.before, false)))) this.cursor--;
       return;
     }
     if (this.building !== null) return;
@@ -1754,7 +1799,7 @@ export class Forge {
     if (this.team?.active) return this.refuse("Redo is unavailable during co-op.",{tool:"history",operation:"redo",reason:"unsupported"});
     const edit = this.changes[this.cursor];
     if (edit && this.requested === edit.at) {
-      if (this.ready && (await ("resize" in edit ? this.resizeMap(edit.after, true) : this.setLayout(edit.after, false)))) this.cursor++;
+      if (this.ready && (await ("elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.setLayout(edit.after, false)))) this.cursor++;
       return;
     }
     if (this.building !== null) return;
@@ -1832,13 +1877,14 @@ export class Forge {
     const start = performance.now();
     const previous=this.recipe();
     const wide=r.boundsMm[3]>=160000;
+    const remapping=kind==="load" && resizing && r.boundsMm[3]===previous.boundsMm[3];
     const startAt=kind==="load"&&this.stream?entrance(r.studio?.entities):undefined;
     // Commit surface edits against the displayed patch grid. Moving a
     // miniature brush should not put a whole new LOD ring on the save path.
     // updateAdaptive follows the cursor independently once the edit lands.
     const retainGrid=strokeFrom!==undefined && wide && this.view.active && !this.stream && this.tiles && this.focus &&
       previous.edits.slice(strokeFrom).every(s=>s.profile) && r.edits.slice(strokeFrom).every(s=>s.profile);
-    const focus=crossing?crossing.focus:retainGrid?this.focus!:startAt?nextFocus(startAt.x/1000,startAt.z/1000):kind==="load" ? nextFocus(this.published?this.kit.head.x:0,this.published?this.kit.head.z:0)
+    const focus=crossing?crossing.focus:retainGrid?this.focus!:startAt?nextFocus(startAt.x/1000,startAt.z/1000):kind==="load" && !remapping ? nextFocus(this.published?this.kit.head.x:0,this.published?this.kit.head.z:0)
       : this.detailFocus(this.localEye,this.focus);
     let prepared: PreparedStroke | undefined, frame = this.displayed.frame;
     if (strokeFrom !== undefined) {
@@ -1976,7 +2022,7 @@ export class Forge {
           this.inputBox.max.fromArray(r.boundsMm,3).multiplyScalar(.001);
           this.blockout.halfExtent=r.boundsMm[3];
           this.view.side=r.boundsMm[3]/500;
-          if(this.view.active&&this.camera)this.view.fit(this.camera,this.inXR,this.kit.head);
+          if(!remapping&&this.view.active&&this.camera)this.view.fit(this.camera,this.inXR,this.kit.head);
         }
       }
     } catch (err) {
@@ -2058,6 +2104,7 @@ export class Forge {
     this.inputBox.min.y=r.boundsMm[1]/1000;
     this.inputBox.max.y=r.boundsMm[4]/1000;
     this.displayed = { recipe: r, frame, work: prepared?.work, history, root, revision: this.displayed.revision + 1, saved };
+    if(this.elevation.open)this.elevation.reset();
     if(interfaceOnly){
       if(previous.studio?.models!==r.studio?.models){
         this.objects.bindBodies(this.fx.list,this.fx.fixtures);
@@ -2451,6 +2498,10 @@ export class Forge {
    * mound towards the eye, point after point, until it buried the visitor (the Forge's trial, 2026-12-11).
    */
   hit(origin: THREE.Vector3, dir: THREE.Vector3): THREE.Vector3 | null {
+    if(this.elevation.active){
+      const p=this.elevation.hit(origin,dir);
+      if(p!==undefined)return p;
+    }
     const r = this.recipe();
     const o = this.group.worldToLocal(origin.clone());
     const d = dir.clone().applyQuaternion(this.group.quaternion.clone().invert()).normalize();
@@ -2712,6 +2763,7 @@ export class Forge {
   }
 
   setMode(mode: Mode, tool: Tool | null = null, comments = false) {
+    this.elevation.close();
     this.placing=undefined;
     this.closeStudio();
     this.cancel();
@@ -2824,6 +2876,7 @@ export class Forge {
       }
       if(this.frameProbe && args[0].xr.enabled && args[2]===args[0].xr.getCamera())
         this.frameProbe.end(performance.now(),this.performancePlace);
+      this.elevation.after();
       this.previewMode.end(this.kit.scene, this.blockout.water);
       this.blockout.coatings.shade.probes.end();
       this.terrainBatches.end();
@@ -2844,6 +2897,7 @@ export class Forge {
         this.terrainBatches.begin(this.group,this.tiles && sky.terrainShadowsCached() ? frustum : undefined);
       }
       if (preview) this.previewMode.begin(this.kit.scene, this.group, this.blockout.water, this.previewExclusions());
+      if(this.elevation.active)this.elevation.before();
       this.renderer = renderer;
       // Never steer the editor from a reflection probe or thumbnail pass.
       if(renderer.xr.isPresenting ? camera!==renderer.xr.getCamera() : !!renderer.getRenderTarget())return;
@@ -3141,6 +3195,7 @@ export class Forge {
     if (at) {
       this.brush.position.copy(at);
       this.brush.quaternion.identity();
+      if(this.elevation.paintingRegion){this.brush.scale.setScalar(this.elevation.radius);return;}
       if(this.blockout.tool==="effect"&&this.fx.current.kind==="Paint"){this.brush.scale.setScalar(this.fx.current.w/2000);return;}
       if(this.placing){this.brush.scale.setScalar(Math.max(.12,.008/this.group.scale.x));return}
       if(this.pen.enabled){

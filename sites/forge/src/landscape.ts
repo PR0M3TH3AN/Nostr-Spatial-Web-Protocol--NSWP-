@@ -207,7 +207,7 @@ export class Landscape {
     }
   }
   private waterField(s:Studio){
-    const marks=(s.marks??[]).filter(m=>!m.falls?.layer&&waterTools.some(k=>k===m.kind));
+    const marks=(s.marks??[]).filter(m=>m.points.length&&!m.falls?.layer&&waterTools.some(k=>k===m.kind));
     const signature=JSON.stringify([marks,s.sea]);
     if(signature===this.waterKey)return;
 

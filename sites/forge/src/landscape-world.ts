@@ -5,6 +5,8 @@ import { landscapes, type LandformMap } from "./voxel/heightmap.js";
 import { newRecipe, normalize } from "./voxel/recipe.js";
 import { studio } from "./voxel/studio.js";
 
+export const initialSea=(kind:string)=>["volcano","islands","canyon","moor","valley","fjords"].includes(kind)?4000:undefined;
+
 export const terrainChoices = {flat:"Flat", rolling:"Rolling hills", ...landscapes};
 export type TerrainChoice = keyof typeof terrainChoices;
 
@@ -23,7 +25,8 @@ export function landscapeWorld(seed:number, side:MapSide, kind:TerrainChoice, re
   const desert=kind==="canyon" || kind==="dunes" || kind==="mesas" || kind==="badlands";
   const icy=kind==="fjords" || kind==="rockies" || kind==="alpine";
   const ocean=kind==="volcano" || kind==="islands";
-  if(ocean || kind==="canyon" || kind==="moor" || kind==="valley" || kind==="fjords")s.sea=4000;
+  const sea=initialSea(kind);
+  if(sea!==undefined)s.sea=sea;
   if(ocean)s.ocean=true;
   s.azimuth=135;
   s.elevation=32;

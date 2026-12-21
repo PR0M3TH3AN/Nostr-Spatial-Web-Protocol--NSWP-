@@ -6,6 +6,7 @@
  * No world, kit or DOM dependency: this file can move into the kit as it is.
  */
 export {DISTRICT_MM,strokeReach,touchesDistrict} from "./district.js";
+import { isIdentity, readCurve, readRegions } from "./elevation-curve.js";
 import { readErosion } from "./erosion-layer.js";
 import { regions } from "./regions.js";
 import { landscapes, type LandformMap } from "./heightmap.js";
@@ -29,9 +30,11 @@ export { SCHEMA } from "./strokes.js";
  *   6: editable lofts.
  *   7: seeded heightmap terrain.
  *   8: regional landscapes and hydraulic erosion.
+ *   9: elevation curves, painted regions and original channel freeboard.
  */
-export const FORMAT = 8;
+export const FORMAT = 9;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain']) {
+  if (terrain?.map?.curve || terrain?.map?.regions?.length || studio?.marks?.some(m=>m.followBank!==undefined))return 9;
   if (terrain?.map) return terrain.map.erosion || Object.hasOwn(regions,terrain.map.kind) ? 8 : 7;
   if (studio?.blocks.some(b=>b.loft)) return 6;
   if (edits?.some(s=>s.profile?.pitchMm)) return 5;
@@ -131,10 +134,18 @@ export function normalize(input: unknown): Recipe {
     const m=t.map as LandformMap;
     if (!m || typeof m.kind!=="string" || !Object.hasOwn(landscapes,m.kind) ||
         ![64000,320000,640000].includes(m.spanMm) ||
-        Object.keys(m).some(k=>!["kind","spanMm","roughness","erosion"].includes(k)))
+        Object.keys(m).some(k=>!["kind","spanMm","roughness","erosion","curve","regions"].includes(k)))
       throw Error("Invalid heightmap settings.");
     map={kind:m.kind,spanMm:m.spanMm,roughness:int(m.roughness,"roughness",0,100)};
     if(m.erosion!==undefined)map.erosion=readErosion(m.erosion,m.spanMm);
+    if(m.curve!==undefined){
+      const curve=readCurve(m.curve);
+      if(!isIdentity(curve))map.curve=curve;
+    }
+    if(m.regions!==undefined){
+      const regions=readRegions(m.regions);
+      if(regions.length)map.regions=regions;
+    }
   }
   const terrain: Recipe["terrain"] = {
     preset: generated ? "heightmap-v1" : "rolling-hills",

@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge heightmap editor.** Adjust the whole landscape or paint feathered regions in Overview. Desktop and wrist controls share a non-destructive elevation curve. The [format 9 recipe](sites/forge/storage.md#world-format) retains the seed, erosion and sculpt history.
+
 - **Forge landscape generator.** My Worlds previews twelve seeded heightmaps in a worker. Format 8 adds four regional shapes and an optional hydraulic erosion layer. Downhill streams and biome vegetation use editable water marks and plant placements. The original eight plain heightmaps retain format 7. See [Forge storage](sites/forge/storage.md#world-format).
 
 - **Forge district walking and mountain construction.** Unchanged atlas visits can cross a verified open edge in Explore. The local Ferry Inn trial now includes a ridge shelter with a clipped corner. Editable room outlines support face pulls and bevels. Buildings, lamps and roof shading follow extended terrain heights. Probe preview limits light transfer through walls and floors and reports worker time.

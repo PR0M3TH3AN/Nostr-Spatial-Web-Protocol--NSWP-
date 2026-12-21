@@ -133,3 +133,22 @@ it("keeps a generated heightmap and its separate editable stroke through spatial
   expect(release.parts.map(p=>p.slot)).toEqual(["scene","tile"]);
   expect(await unpackDistrict(store,release)).toEqual(source);
 });
+
+it("retains a regraded eroded base and a feathered mask across district packing",async()=>{
+  const {ElevationDraft}=await import("../src/elevation-draft.js");
+  const {followLandscape}=await import("../src/landscape-follow.js");
+  const {store}=storage();
+  const original=generateLandscape(73,640,"moor",100,60,{erosion:60,rivers:true,vegetation:true});
+  const draft=new ElevationDraft(original);
+  draft.curve={...draft.curve,scale:160};
+  draft.add();
+  draft.dab(315000,46000);
+  draft.curve={...draft.curve,terraces:5};
+  const doc=await document(followLandscape(original,checked(draft.recipe())));
+  expect(doc.recipe.format).toBe(9);
+  const manifest=await packDistrict(store,doc);
+  expect(await unpackDistrict(store,manifest)).toEqual(doc);
+  vi.mocked(store.put).mockClear();
+  expect(await packDistrict(store,doc)).toEqual(manifest);
+  expect(store.put).not.toHaveBeenCalled();
+});

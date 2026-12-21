@@ -15,6 +15,7 @@ type Page = {
 };
 
 const pages: Page[] = [
+  {panel:"terrain",key:"heightmap",label:"Heightmap",rows:/^fg-elevation-/},
   {panel:"studio",key:"groups",label:"Groups",rows:/^fg-studio-group-/},
   {panel:"studio",key:"solid",label:"Solids",rows:/^fg-studio-solid-/},
   {panel:"studio",key:"studio-surface",label:"Materials & FX",rows:/^fg-studio-surface-/},
@@ -118,10 +119,15 @@ export class Wrist {
         this.home();
         return;
       }
+      if(name==="Heightmap" && f.elevation?.open && this.page?.key==="heightmap")return;
       f.closeStudio();
       this.open();
       if (name === "Team" || name === "HUD" || name === "Comments" || name === "Studio" || name === "Kits")
         return invoke("fg-tab-" + name.toLowerCase());
+      if (name === "Heightmap") {
+        category("terrain","heightmap");
+        return invoke("fg-elevation-open");
+      }
       if (name === "Sky") return category("lighting","sky");
       if (name === "Water" || name === "Paint") return category("nature",name.toLowerCase());
       if (name === "Materials") return category("terrain","materials");
@@ -210,6 +216,7 @@ export class Wrist {
   constructor(private f: Forge) {}
 
   home() {
+    if(this.f.elevation?.open)this.f.elevation.close();
     this.previewOpen = false;
     this.direct = undefined;
     if(this.f.panel==="studio") this.f.closeStudio();
@@ -218,6 +225,7 @@ export class Wrist {
   }
 
   open() {
+    if(this.f.elevation?.open)this.f.elevation.close();
     this.previewOpen = false;
     this.direct = undefined;
     this.root = false;
@@ -309,6 +317,10 @@ export class Wrist {
         act: () => {
           this.chosen = p;
           this.resetScroll?.();
+          if(p.key==="heightmap") {
+            const open=this.members.get(p)?.find(a=>a.id==="fg-elevation-open");
+            if(open && !open.hidden?.())return open.act();
+          }
         },
       })),
     ];
@@ -380,7 +392,7 @@ export class Wrist {
         act: (value, file) => {
           if (this.f.inXR) {
             if (/^fg-(hud-radio-messages|hud-message-|hud-talk-(back|open|node-|jump-|target|link-|edit-|new|try|play|answer-|finish|more|remove|prune|restart)|hud-rules$|hud-rule-(open-|new|event-|when|remove|back)|fx-tab-|fx-new-|plant-group-|water-mode-|land-river$|mat-(channel-|layers|library|slot|pick-|starter-|l-channel-))/.test(a.id)) this.resetScroll?.();
-            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&!a.id.startsWith("fg-mat-")&&!a.id.startsWith("fg-studio-surface-"))) {
+            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&!a.id.startsWith("fg-elevation-")&&!a.id.startsWith("fg-mat-")&&!a.id.startsWith("fg-studio-surface-"))) {
               this.open();
               this.resetScroll?.();
             }

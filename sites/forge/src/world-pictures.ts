@@ -3,7 +3,7 @@ import type { Recipe } from "./voxel/recipe.js";
 import { picture, type Entry } from "./library.js";
 
 declare const __previewVersion:string;
-function pictureWorker() {
+export function pictureWorker() {
   const url=new URL("./world-preview-worker.js",document.baseURI);
   if(typeof __previewVersion!=="undefined")url.searchParams.set("v",__previewVersion);
   return new Worker(url,{type:"module"});

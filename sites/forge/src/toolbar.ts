@@ -115,6 +115,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       .rail h2{grid-column:1/-1;margin:10px 5px 3px;font-size:10px;font-weight:620;letter-spacing:.115em;text-transform:uppercase;color:#bbb}
       .rail button{padding:5px 0;flex-direction:column;justify-content:center;gap:4px;font-size:11px;line-height:14px;min-height:50px}
       .rail button[aria-pressed=true]:disabled{opacity:1}
+      .rail button[data-tool=Heightmap]{grid-column:1/-1;flex-direction:row}
       .rail button svg{height:21px;width:21px}
       .options{display:flex;gap:2px;max-width:calc(100vw - var(--side) - 196px);overflow-x:auto;
         padding:4px;top:70px;left:156px;scrollbar-width:thin}
@@ -381,6 +382,13 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const raise = button("Raise", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.shapingGround);
   const direction = button("Lower", () => c.run("fg-lower"));
   direction.title = "Raise or lower the ground";
+  button("Heightmap",()=>{
+    if(f.elevation.open){sheet.open(false,"Heightmap");return;}
+    f.setMode("off");
+    f.panel="terrain";
+    c.run("fg-elevation-open");
+    queueMicrotask(()=>sheet.open(false,"Heightmap"));
+  },()=>sheet.focus()==="Heightmap");
   for(const name of ["Water","Paint","Nature","Materials","Surfaces","Sky","Settings"] as const){
     button(name,()=>{
       if(name==="Materials")f.materialsOpen=true;
@@ -698,7 +706,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     label(release, f.view.active ? "Pan" : "Clear");
     const overview = f.view.active;
     if (walk.hidden !== !overview) walk.hidden = tilt.hidden = fit.hidden = guide.hidden = !overview;
-    const idle = !f.bench?.active && !f.editing && !f.view.landing;
+    const idle = !f.bench?.active && !f.editing && !f.view.landing && !f.elevation.open;
     if (release.disabled !== idle) release.disabled = idle;
     if (undo.disabled === lastUndo) undo.disabled = !lastUndo;
     if (redo.disabled === lastRedo) redo.disabled = !lastRedo;
@@ -714,6 +722,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     release.title = f.view.active ? "Pan (H) · Hold Space and drag with any tool" : "Put the tool away (Escape)";
     const tool = b.tool ?? f.mode;
     const help = f.bench?.active ? (f.bench.edit.editing ? "Ctrl-click to add · Drag selection · Shift for precision" : f.bench.stamp ? "Click a top or side face to stamp" : f.bench.draft.members.length > 1 ? "Drag to move · Double-click to enter · Scroll to zoom" : f.bench.moving ? "Drag a part · Shift for precision · Drag background to turn" : "Select a part · Drag to turn · Scroll to zoom") : busy ? "Updating view…" : f.exploring ? (f.displays.interactive ? (f.displays.inputs.desktop??"E / F")+" or click to use · Esc to edit" : "Escape or F2 to return.") : f.placing?"Click to place a copy · Esc to finish" :
+      f.elevation.paintingRegion ? "Drag to paint · Space + drag to pan · Finish painting to adjust the curve" :
+      f.elevation.active ? "Heightmap preview · Apply to keep changes · Close to discard" :
       f.pen.enabled ? "Tap to pin · Drag to draw · Comments to add text" :
       f.view.landing ? "Choose open ground to walk there." :
       tool==="effect"?f.fx.testing?"Tap a surface to test its reaction":f.fx.current.kind==="Paint"?"Drag to paint · [ ] diameter":"Tap to place · Timeline to animate":tool==="zone" ? "Drag a box · Volumes to adjust type, sound or destination" : tool==="sign" ? "Tap a surface to place · Signs for properties" : tool==="spawn" ? (drawing?"Release to place · Esc cancels":"Tap or drag to move · Crosses need space") :

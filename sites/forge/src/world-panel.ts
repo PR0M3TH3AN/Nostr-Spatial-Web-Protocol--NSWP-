@@ -1,3 +1,4 @@
+import { draggingElevation, elevationRow, watchRelief } from "./elevation-controls.js";
 import type { WorldKit } from "../../shared/world.js";
 
 // Same registered actions as the wrist. Account, files and travel stay in the kit.
@@ -37,6 +38,8 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
  main>button.world{display:flex;align-items:center;gap:12px;padding:7px}
  .world canvas{height:auto;width:clamp(72px,28%,98px);flex:none;border-radius:7px}
  .world[data-id=fg-terrain-preview] canvas{width:42%}
+ main:has([data-elevation]) .world[data-id=fg-terrain-preview]{position:sticky;bottom:0;background:#293336;box-shadow:0 -4px 8px #16161655}
+ main:has([data-elevation]) .world[data-id=fg-terrain-preview] canvas{width:28%}
  .world span{font-size:15px;font-weight:600;min-width:0}
  .world small{display:block;font-size:12px;font-weight:450;opacity:.78;margin-top:5px}
  .world[data-id=fg-details]{flex-direction:column;gap:7px}
@@ -72,7 +75,10 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
     const panel = section.items.map(row => row.id).join(" ");
     const terrainChange = panel.includes("fg-flat") && previous.includes("fg-flat") &&
       panel.includes("fg-terrain-flat") !== previous.includes("fg-terrain-flat");
-    const scroll = panel === previous || terrainChange ? main.scrollTop : 0;
+    const graphChange=panel.includes("fg-new-curve") && previous.includes("fg-new-curve") &&
+      (panel.includes("fg-new-elevation-graph") || previous.includes("fg-new-elevation-graph"));
+    const scroll = panel === previous || terrainChange || graphChange ? main.scrollTop : 0;
+    const openingGraph=panel.includes("fg-new-elevation-graph")&&!previous.includes("fg-new-elevation-graph");
     const samePanel = previous === panel;
     previous = panel;
     const key = (root.activeElement as HTMLElement | null)?.dataset.id;
@@ -83,6 +89,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
     main.replaceChildren();
     text(section.note);
     for (const row of section.items) {
+      if (elevationRow(main,row,c)) continue;
       if (row.kind === "line") {
         text(row.label);
         continue;
@@ -157,6 +164,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
             thumb.style.objectFit="contain";
           }
           thumb.getContext("2d")?.drawImage(pic, 0, 0, thumb.width, thumb.height);
+          if(row.id==="fg-terrain-preview")watchRelief(thumb,row);
           b.append(thumb);
         }
       }
@@ -186,16 +194,19 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
       main.append(b);
     }
     main.scrollTop = scroll;
+    if(openingGraph)main.querySelector('[data-id="fg-new-curve"]')?.scrollIntoView({block:"start"});
     if (terrainChange) main.querySelector('[data-id="fg-world-size"]')?.scrollIntoView({block:"start"});
     if (key) root.querySelector<HTMLElement>('[data-id="' + CSS.escape(key) + '"]')?.focus({ preventScroll: true });
     dirty = false;
   }
   function update() {
+    if(!host.hidden && dirty && draggingElevation(main)){dirty=false;return;}
     if (
       !host.hidden &&
       dirty &&
       !(
         root.activeElement instanceof HTMLInputElement &&
+        !root.activeElement.id.startsWith("fg-new-elevation-") &&
         root.activeElement.value!==root.activeElement.defaultValue
       )
     )

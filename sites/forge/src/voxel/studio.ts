@@ -134,11 +134,14 @@ function readFalls(m:Mark,half:number):Falls|undefined {
 }
 
 // Terrain edit ID at which this watercourse was drawn. Absent on older maps.
-export type Mark = {enclosed?:true;/** Region strokes: the ground layer set painted, 1–3, or 0 for the world's own (world format 1). */set?:number;falls?:Falls;after?:number;mix?:ForestMix;fringe?:number;road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
+export type Mark = {
+  /** Generated channel freeboard in mm when the route differs from its seed. */
+  followBank?:number;
+  enclosed?:true;/** Region strokes: the ground layer set painted, 1–3, or 0 for the world's own (world format 1). */set?:number;falls?:Falls;after?:number;mix?:ForestMix;fringe?:number;road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
 function marks(input:Mark[]|undefined,half:number){
   if(input===undefined)return;
   if(!Array.isArray(input)||input.length>512) throw Error("Up to 512 landscape strokes.");
-  let budget=0;
+  let budget=0, followers=0;
   const list=input.map((m):Mark=>{
     if(!layers.includes(m.kind)||!Array.isArray(m.points)||!m.points.length||m.points.length>96)throw Error("Invalid landscape stroke.");
     if(m.fringe!==undefined&&m.kind!=="forest")throw Error("Unexpected forest edge.");
@@ -166,7 +169,11 @@ function marks(input:Mark[]|undefined,half:number){
       budget+=(u-x+2*radius)*(v-z+2*radius);
     }
     if(m.after!==undefined && m.kind!=="pond" && m.kind!=="river")throw Error("Unexpected river history.");
-    const history=m.after===undefined?{}:{after:n(m.after,0,Number.MAX_SAFE_INTEGER)};
+    if(m.followBank!==undefined && (++followers>6 || !m.natural || m.after!==0 || m.enclosed || falls?.layer ||
+       (m.kind==="pond" ? points.length!==1 : m.kind!=="river" || points.length<2 || points.length>81)))
+      throw Error("Invalid generated channel.");
+    const history=m.after===undefined?{}:{after:n(m.after,0,Number.MAX_SAFE_INTEGER),
+      ...(m.followBank===undefined?{}:{followBank:n(m.followBank,120,293)})};
     if(m.natural!==undefined && (m.natural!==true || (m.kind!=="pond"&&m.kind!=="river")))throw Error("Invalid bank profile.");
     if(m.kind==="pond"&&points.some(p=>p[2]!==points[0][2]))throw Error("A pond needs one level.");
     if(m.kind==="river"&&points.some((p,i)=>i>0&&p[2]>points[i-1][2]))throw Error("A river must flow downhill.");

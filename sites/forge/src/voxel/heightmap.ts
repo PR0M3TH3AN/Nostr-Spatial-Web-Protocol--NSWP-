@@ -1,3 +1,4 @@
+import { compileElevation, type ElevationCurve, type ElevationRegion } from "./elevation-curve.js";
 import { erosionAt, type Erosion } from "./erosion-layer.js";
 import { regions, regionalHeight } from "./regions.js";
 import { idiv, valueNoise } from "./noise.js";
@@ -10,7 +11,7 @@ export const landscapes = {
   islands: "Archipelago", fjords: "Glacial fjords",
   ...regions,
 } as const;
-export type LandformMap = { kind: keyof typeof landscapes; spanMm: 64000 | 320000 | 640000; roughness: number; erosion?: Erosion };
+export type LandformMap = { kind: keyof typeof landscapes; spanMm: 64000 | 320000 | 640000; roughness: number; erosion?: Erosion; curve?:ElevationCurve; regions?:ElevationRegion[] };
 
 const clamp = (t:number) => Math.min(1, Math.max(0,t));
 function smooth(t:number) {
@@ -70,7 +71,12 @@ function elevation(m:LandformMap,seed:number,i:number,j:number) {
 // Each worker retains at most one 512 KiB window of 16-bit height samples.
 // Tags compare full coordinates. Wraparound evicts a page, never repeats it.
 // Zero means unevaluated. Only visited nodes pay the noise cost.
-type Page = { x:number; z:number; samples:Uint16Array };
+// A curve change only drops the remapped values, preserving noise and
+// erosion. Signed remaps use the same quantum, so unpainted nodes and
+// interpolated edges outside a region remain bit-identical.
+type Page = { x:number; z:number; samples:Uint16Array; adjusted?:Int32Array };
+let adjust:ReturnType<typeof compileElevation>;
+let signature="";
 const pages: (Page|undefined)[]=[];
 let last:LandformMap|undefined, lastSeed:number, lastRelief:number;
 function node(m:LandformMap,seed:number,i:number,j:number) {
@@ -78,7 +84,7 @@ function node(m:LandformMap,seed:number,i:number,j:number) {
   const slot=(x&15)+16*(z&15);
   let p=pages[slot];
   if (!p || p.x!==x || p.z!==z) {
-    p=pages[slot]={x,z,samples:p ? p.samples.fill(0) : new Uint16Array(1024)};
+    p=pages[slot]={x,z,samples:p ? p.samples.fill(0) : new Uint16Array(1024),adjusted:p?.adjusted?.fill(0)};
   }
   const k=(i&31)+32*(j&31);
   if (!p.samples[k]) {
@@ -89,10 +95,28 @@ function node(m:LandformMap,seed:number,i:number,j:number) {
     const y=centre+(h-centre)*weight+(m.erosion ? erosionAt(m.erosion,i,j)/lastRelief : 0);
     p.samples[k]=1+Math.round(clamp((y+0.25)/1.25)*65534);
   }
-  return p.samples[k]-1;
+  const raw=p.samples[k]-1;
+  if(!adjust)return raw;
+  const adjusted=p.adjusted??=new Int32Array(1024);
+  if(!adjusted[k]){
+    const step=m.spanMm/256;
+    const y=adjust(raw*1250/65534-250,i*step,j*step);
+    adjusted[k]=65536+Math.round((y+250)*65534/1250);
+  }
+  return adjusted[k]-65536;
 }
 function pitch(m:LandformMap,seed:number,relief:number) {
-  if (lastSeed!==seed || last?.kind!==m.kind || last.roughness!==m.roughness ||
+  if(last?.curve!==m.curve || last?.regions!==m.regions) {
+    const key=m.curve || m.regions ? JSON.stringify([m.curve,m.regions]) : "";
+    if(key!==signature){
+      signature=key;
+      adjust=compileElevation(m.curve,m.regions);
+      // Reuse warm pages through a slider gesture, release on Reset.
+      for(const page of pages)if(page?.adjusted)page.adjusted=adjust ? page.adjusted.fill(0) : undefined;
+    }
+    if(last){last.curve=m.curve;last.regions=m.regions;}
+  }
+  if (lastSeed!==seed || last?.kind!==m.kind || last.roughness!==m.roughness || last.spanMm!==m.spanMm ||
       (last.erosion!==m.erosion && last.erosion?.deltas!==m.erosion?.deltas) || lastRelief!==relief) {
     pages.length=0;
     last={...m};
@@ -116,9 +140,9 @@ export function mapHeight(m:LandformMap,seed:number,relief:number,x:number,z:num
 // Bilinear interpolation cannot overshoot the enclosing nodes.
 export function mapRange(m:LandformMap,seed:number,relief:number,x:number,z:number,span:number):[number,number] {
   const step=pitch(m,seed,relief);
-  if(span>256*step)return [-Math.ceil(relief/4),relief];
+  if(span>256*step)return adjust ? [-Math.ceil(relief/2)-2,relief*2+2] : [-Math.ceil(relief/4),relief];
   const east=Math.ceil((x+span)/step),south=Math.ceil((z+span)/step);
-  let lo=65534,hi=0;
+  let lo=Infinity,hi=-Infinity;
   for(let j=idiv(z,step);j<=south;j++)for(let i=idiv(x,step);i<=east;i++) {
     const q=node(m,seed,i,j);
     lo=Math.min(lo,q);hi=Math.max(hi,q);

@@ -6,6 +6,8 @@ The first end-to-end target remains the [two-district walk](../plans/forge-distr
 
 ## Local integration checks
 
+**Heightmap curves.** The [editor](../../sites/forge/src/elevation-tools.ts) previews changes in a worker on a 129 × 129 grid. On a physical Quest 3S, try a 640 m generated world, paint across a tile boundary with the trigger, adjust Point, Height and Terraces on the wrist, then Discard. Repeat with Apply and compare Undo, Redo and reload. Measure input latency while painting and the frame gap on Apply separately. Check manual cave and building alignment. Atlas-wide edits and concurrent curve changes remain future work.
+
 The 20 December local pass completed 839 Forge tests and 3,814 repository tests. The sealed desktop trials passed six island checks, eleven district checks including keyboard movement, eight Ferry Inn checks, and the probe comparisons at eye level and above the room. The district trial uses local content-addressed storage. Live Blossom delivery, physical headset comfort and the 72 Hz target still need measurement.
 
 1. **Island and close detail.** [Landscape tests](../../sites/forge/test/landscape-pitch.test.ts) reproduce the old 846,075,009 charge against a 600,000,000 cap. The 320 m radius stroke at 8 m spacing costs 3,514,385 units. This is validator work, not measured speed. The editor can reduce 25 unconstrained 128 m patches from 51,200 to 12,800 triangles at Fit. Mixed borders and features that need fine geometry retain more triangles. The browser test draws a 120 m lift, checks pitch and height and compares both history roots.
@@ -25,6 +27,7 @@ node sites/forge/build.mjs
 npm run test:forge
 npm run trial -- trials/forge.mjs --editor-lod --heightmap
 npm run trial -- trials/forge.mjs --editor-lod --heightmap --regional
+npm run trial -- trials/forge.mjs --editor-lod --heightmap --curve
 npm run trial -- trials/forge.mjs --editor-lod --island
 npm run trial -- trials/forge.mjs --editor-lod --seam
 npm run trial -- trials/forge.mjs --stroke-study --wide-brush

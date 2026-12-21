@@ -2,6 +2,15 @@ import { hillsHeight } from "./voxel/field.js";
 import type { Recipe } from "./voxel/recipe.js";
 import type { Mark } from "./voxel/studio.js";
 
+// The water tool stores levels in the -8 to +24 m band. Keep regraded
+// samples in that range even when a curve lifts a reach above the old peaks.
+export function riverLevel(ground:number,bank:number,sea?:number) {
+  return Math.min(24000,Math.max(sea??-7000,ground-bank));
+}
+export function middleLevel(previous:number,next:number,ground:number,bank:number) {
+  return Math.min(previous,Math.max(next,ground-bank));
+}
+
 // Trace one catchment at creation. Only ordinary editable marks survive the
 // worker, so there is no flow solver on the render or sculpting path.
 export function riverNetwork(r:Recipe):Mark[] {
@@ -87,7 +96,7 @@ export function riverNetwork(r:Recipe):Mark[] {
   const trunk=paths[0], mouth=trunk[trunk.length-1];
   const width=Math.max(800,Math.min(1950,Math.round(680+step*0.24+Math.sqrt(flow[mouth])*12)));
   const bank=Math.round(width*0.15);
-  const level=(i:number)=>Math.max(sea??-7000,height[i]-bank);
+  const level=(i:number)=>riverLevel(height[i],bank,sea);
   const marks:Mark[]=[];
   if(!wet(mouth)&&!edge(mouth)){
     marks.push({kind:"pond",natural:true,after:0,depth:width,radius:width*2,
@@ -102,7 +111,7 @@ export function riverNetwork(r:Recipe):Mark[] {
       const i=path[k],u=x(i),v=z(i),h=level(i);
       if(k && step>1000){
         const j=path[k-1],a=(u+x(j))/2,b=(v+z(j))/2;
-        const middle=Math.min(level(j),Math.max(h,hillsHeight(r,a,b)-bank));
+        const middle=middleLevel(level(j),h,hillsHeight(r,a,b),bank);
         points.push([a,b,middle]);
       }
       points.push([u,v,h]);

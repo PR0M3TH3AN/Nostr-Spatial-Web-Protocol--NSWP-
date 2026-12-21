@@ -14,6 +14,7 @@ const ink = "#f5f5f5",
 const width = 1190,
   height = 760;
 const pageNames: Record<string, string> = {
+  heightmap: "Heightmap",
   water: "Water",
   surface: "Surfaces",
   sky: "Sky",
@@ -194,22 +195,22 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       for (const [group, keys] of railGroups) {
         if (y > 73) rect(leftX + 10, y, 194, 1, 0, "#484848");
         header(group, leftX + 17, y + 14);
-        y += 25;
+        y += 23;
         keys.forEach((key, i) => {
           const label = key === "Clear" ? pan : key;
           button(
             id(key),
             label,
             leftX + 7 + (i % 2) * 101,
-            y + Math.floor(i / 2) * 44,
-            99,
-            42,
+            y + Math.floor(i / 2) * 42,
+            key==="Heightmap"?200:99,
+            40,
             active === label,
             label,
             true,
           );
         });
-        y += Math.ceil(keys.length / 2) * 44 + 2;
+        y += Math.ceil(keys.length / 2) * 42 + 2;
       }
       // The open middle stays transparent. Controls live on small islands.
       let optionX = 297;
@@ -413,7 +414,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           const arrows = !!item.slider && items.has(item.id + STEP_DOWN) && items.has(item.id + STEP_UP);
           const side = arrows ? 46 : 0;
           const lines = wrap(item.label, w - (item.picture ? 76 : 48) - 2 * side);
-          const h = (item.slider ? 56 : 41) + (lines.length - 1) * 19;
+          const h = item.id==="fg-elevation-graph" ? 203 : (item.slider ? 56 : 41) + (lines.length - 1) * 19;
           const box = { id: "act:" + item.id, x: x + 12 + side, y, w: w - 28 - 2 * side, h };
           labels.set(box, lines);
           rows.push(box);
@@ -463,6 +464,11 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             hover ? "white" : i.tone === "warn" ? "#aaa" : undefined,
           );
         const picture = i.picture?.();
+        if(i.id==="fg-elevation-graph" && picture){
+          g.drawImage(picture,bx+5,by+4,bw-10,h-32);
+          text("Select next point",bx+bw/2,by+h-15,15,color,600,bw-10,true);
+          continue;
+        }
         if (picture && by + (h - 26) / 2 >= start + scroll && by + (h + 26) / 2 <= start + scroll + viewport.h) {
           if (on) rect(bx + 5, by + (h - 32) / 2, 32, 32, 5, "#333");
           g.drawImage(picture, bx + 8, by + (h - 26) / 2, 26, 26);

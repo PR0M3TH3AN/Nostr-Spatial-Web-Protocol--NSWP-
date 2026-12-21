@@ -2,6 +2,10 @@
 
 ## Next
 
+- **Reshape generated terrain.** Choose Heightmap curve in My Worlds when starting a landscape, or Heightmap under Terrain in Overview on a local generated map. Drag a point or select it on your wrist and adjust Height. Original selects the input elevation. Use Vertical scale for the whole range, Terraces for stepped slopes, and Sea level for the shoreline.
+- **Edit one area.** Choose Paint new region, drag across the ground and finish painting. Amber shows the feathered selection. Edit its curve and choose Apply. Next cycles through saved regions and the whole map. Remove region restores the layer underneath. Reset curve straightens the selected curve. Discard or close to leave the preview without applying it.
+- **Preview and undo.** The lightweight preview shows the base, broad lifts and sea. Apply restores detailed geometry, adjusts supported generated waterways and rechecks vegetation. Fine voxel edits and manually positioned objects keep their authored coordinates. Inspect them after a large height change. Each Apply is one undo step. Editing the shared base of an atlas or co-op session is unavailable.
+
 - **Regional landscapes.** My Worlds → Terrain now offers Sandstone canyon, Rocky Mountains, Scottish Highlands and Appalachians. Each starts with 60% hydraulic erosion, automatic rivers and biome plants. Adjust these independently on all twelve heightmaps. Preview the channels and tree cover before creating a world. Erosion shapes the starting ground once. Water marks and plants remain editable. Where the water tool cannot follow a downhill route, try a different seed or lower Relief.
 
 - **Generate a landscape.** In My Worlds choose a size and open Terrain. Try Alpine mountains, River valley, Desert dunes, Badlands, Mesas, Volcanic island, Archipelago or Glacial fjords. Adjust Relief and Roughness, tap the shaded preview to shuffle the seed, then choose Create. New from seed recreates a landscape with the same settings. Sculpt, paint and save it like any other world. The generated base uses no stroke budget.

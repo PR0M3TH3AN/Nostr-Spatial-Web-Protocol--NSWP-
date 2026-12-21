@@ -117,6 +117,11 @@ function landscape(r:Recipe) {
   layers.set(r,{length,last,data});
   return data;
 }
+function baseReach(r:Recipe) {
+  const {map,heightMm}=r.terrain;
+  if(!map)return Math.ceil(heightMm*5/8);
+  return map.curve || map.regions ? heightMm*2+2 : heightMm;
+}
 function clipHeight(r:Recipe,height:number) {
   return Math.max(r.boundsMm[1]+250,Math.min(r.boundsMm[4]-250,height));
 }
@@ -134,7 +139,7 @@ export function laterLift(r:Recipe,s:Stroke,x:number,z:number) {
   if (!after) return 0;
   // Only pay for extra noise at the ceiling or floor. A saturated lift
   // moves fine detail by the actual rise, never the unclipped brush height.
-  const mid=r.terrain.baseMm+before,reach=r.terrain.map ? r.terrain.heightMm : Math.ceil(r.terrain.heightMm*5/8);
+  const mid=r.terrain.baseMm+before,reach=baseReach(r);
   if(mid+Math.min(0,after)-reach>=r.boundsMm[1]+250 &&
      mid+Math.max(0,after)+reach<=r.boundsMm[4]-250)return after;
   const initial=baseHeight(r,x,z)+before;
@@ -150,7 +155,7 @@ export function liftedBox(r:Recipe,s:Stroke):ReturnType<typeof strokeBox> {
   const b=strokeBox(s);
   const all=landscape(r);
   if(all.length && all[all.length-1].s.id>s.id){
-    const reach=r.terrain.map ? r.terrain.heightMm : Math.ceil(r.terrain.heightMm*5/8);
+    const reach=baseReach(r);
     let low=r.terrain.baseMm-reach, high=r.terrain.baseMm+reach, min=0,max=0;
     for(const l of all) {
       const [a,d]=l.range(Math.max(b[0],r.boundsMm[0]-16000),Math.max(b[2],r.boundsMm[2]-16000),
@@ -178,7 +183,7 @@ export function hillRange(r:Recipe,x:number,z:number,span:number):[number,number
     const [dx,dz]=r.district ?? [0,0];
     const [low,high]=mapRange(r.terrain.map,r.seed,r.terrain.heightMm,
       x*1000+dx*DISTRICT_MM,z*1000+dz*DISTRICT_MM,span*1000);
-    min=r.terrain.baseMm+low;max=r.terrain.baseMm+high;
+    min=clipHeight(r,r.terrain.baseMm+low);max=clipHeight(r,r.terrain.baseMm+high);
   }
   if (r.boundsMm[1]!==-128000) return [min,max];
   for(const l of landscape(r)){
@@ -198,7 +203,7 @@ export function hillsHeight(r: Recipe, x: number, z: number): number {
 function baseHeight(r:Recipe,x:number,z:number) {
   const { baseMm, heightMm } = r.terrain;
   if(r.district){x+=r.district[0]*DISTRICT_MM;z+=r.district[1]*DISTRICT_MM;}
-  if(r.terrain.map)return baseMm+mapHeight(r.terrain.map,r.seed,heightMm,x,z);
+  if(r.terrain.map)return clipHeight(r,baseMm+mapHeight(r.terrain.map,r.seed,heightMm,x,z));
   const broad = valueNoise(r.seed, x, z, 16000, 0);
   const fine = valueNoise(r.seed, x, z, 5000, 1);
   return baseMm + idiv(broad * heightMm, 65535) + idiv(fine * idiv(heightMm, 4), 65535) - idiv(heightMm * 5, 8);
@@ -429,14 +434,42 @@ function bankEdits(r:Recipe, marks:Mark[]) {
   return r.edits.filter(s=>s.id>first || (legacy && s.bank));
 }
 
+// A large uplift can take a channel above the water raster's ceiling,
+// or leave a hanging stream below it. Keep its continuous supported reach
+// and retain the original slot even when temporarily dry: waterfall rocks
+// and editor selections refer to the mark's index. Sample the immutable
+// base only. Later sculpt strokes are accounted for separately below.
+function supportedReach(r:Recipe,m:Mark):Mark {
+  if(m.followBank===undefined)return m;
+  const slack=Math.max(1500,m.depth??350);
+  let from=0,start=0,length=0;
+  for(let i=0;i<m.points.length;i++){
+    const [x,z,h]=m.points[i],y=baseHeight(r,x,z);
+    if(y>24000 || Math.abs(y-h)>slack){
+      from=i+1;
+    }else if(i-from+1>=length){
+      start=from;
+      length=i-from+1;
+    }
+  }
+  if(length===m.points.length)return m;
+  if(m.kind==="river" && length<2)length=0;
+  return {...m,points:m.points.slice(start,start+length)};
+}
+
 /** Render, collision and dirty tracking use this transient copy. Never feed
  * it back into the save, or the next pass would apply each stroke twice. */
 export function adjustedStudio(r:Recipe): Studio | undefined {
-  const input = r.studio;
-  if (!input?.marks || !r.edits.length) return input;
+  const source=r.studio;
+  if (!source?.marks) return source;
   const cached = waterCache.get(r);
   if (cached) return cached;
-  const rivers = input.marks.filter(m=>m.kind==="river");
+  const visible=source.marks.some(m=>m.followBank!==undefined)
+    ? source.marks.map(m=>supportedReach(r,m)) : source.marks;
+  const input=visible===source.marks ? source : {...source,marks:visible};
+  if(input!==source)waterCache.set(r,input);
+  if(!r.edits.length)return input;
+  const rivers = visible.filter(m=>m.kind==="river" && m.points.length);
   if (!rivers.length) return input;
   const edits = bankEdits(r,rivers);
   if (!edits.length) return input;
@@ -453,7 +486,7 @@ export function adjustedStudio(r:Recipe): Studio | undefined {
     for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++) (cells[i+j*stride]??=[]).push(entry);
   }
   let changed = false;
-  const marks = input.marks.map(m=>{
+  const marks = visible.map(m=>{
     if (m.kind !== "river") return m;
     const depth = m.depth ?? 350;
     // A few intermediate samples let a short brush change the middle of a
@@ -514,7 +547,7 @@ export function sculptedBasin(r:Recipe, cache?: BasinCache) {
     bedCache.set(r,bed);
     return bed;
   }
-  const marks = channels(r), edits=bankEdits(r,marks).map(s=>({s,b:strokeBox(s)}));
+  const marks = channels(adjusted), edits=bankEdits(r,marks).map(s=>({s,b:strokeBox(s)}));
   const result=!edits.length ? bed : bed.pages ?
     pageIndex(new Map([...bed.pages].map(([key,page])=>[key,sculptPage(r,page,marks,edits)]))) :
     sculptPage(r,bed,marks,edits);
@@ -633,12 +666,20 @@ export class HillCache {
   private readonly tiles = new Map<string, Int32Array>();
   private base = "";
   private erosion?:string;
+  private map?:Recipe["terrain"]["map"];
+  private adjustment="";
   hits = 0;
   get(r: Recipe, origin: number[], size: number): Int32Array {
     if(r.boundsMm[1]===-128000)return heightTile(r,origin,size);
     const m=r.terrain.map, erosion=m?.erosion?.deltas;
     const base = [r.seed, r.district, r.terrain.preset, m?.kind, m?.spanMm, m?.roughness,
       r.terrain.baseMm, r.terrain.heightMm, r.grid.cellMm, size].join("/");
+    if(this.map?.curve!==m?.curve || this.map?.regions!==m?.regions){
+      const key=m?.curve || m?.regions ? JSON.stringify([m.curve,m.regions]) : "";
+      if(this.adjustment!==key)this.tiles.clear();
+      this.adjustment=key;
+      this.map=m;
+    }
     if (base !== this.base || this.erosion!==erosion) {
       this.erosion=erosion;
       this.tiles.clear();

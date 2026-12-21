@@ -7,11 +7,11 @@ export const topGroups = [
 export const railGroups = [
   ["Tools", ["Select", "Clear"]],
   ["Build", ["Wall", "Room", "Floor", "Path"]],
-  ["Terrain", ["Raise", "Dig", "Smooth", "Erode", "Water", "Paint", "Plant", "Nature"]],
+  ["Terrain", ["Raise", "Dig", "Smooth", "Erode", "Water", "Paint", "Plant", "Nature", "Heightmap"]],
   ["Finish", ["Surfaces", "Materials"]],
   ["Scene", ["Sky", "Light", "Entities", "Signs", "Volumes", "Kits", "Studio", "Settings"]],
 ] as const;
-export type Focus = "Water" | "Nature" | "Paint" | "Materials" | "Surfaces" | "Sky" | "Settings";
+export type Focus = "Heightmap" | "Water" | "Nature" | "Paint" | "Materials" | "Surfaces" | "Sky" | "Settings";
 // Place active stream controls ahead of global sea and wave settings.
 // Both surfaces receive the same actions and use the same ordering.
 export const riverChoice = (id: string) => /^fg-water-(mode|flow)-/.test(id);
@@ -31,6 +31,7 @@ export function skyGroup(id: string) {
   return "Sun & time";
 }
 export const palettes: Record<Focus, RegExp> = {
+  Heightmap: /^fg-elevation-/,
   Settings: /^fg-access-/,
   Sky: /^fg-(day-|tune-(fill|sun|azimuth|elevation)$|sky$)/,
   Water: /^fg-(wave-|water-|sea$|land-(pond|river|drain)$|range-land|width-)/,
