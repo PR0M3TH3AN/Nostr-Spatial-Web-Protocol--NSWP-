@@ -18,7 +18,7 @@ export const entries: readonly Entry[] = [
   { today: false, eye: 0.5, steps: ["eye-0.5"] },
   { today: true, eye: 1, steps: ["aa4-full"] },
 ];
-export const stepS = 10;
+export const stepS = 10, vrWithinS = 30;
 /** A step's settling: longer where the shadows change, which makes the lit materials' programs again. */
 export const settleS = (step: Step, before?: Step) => (step === "no-shadow" || before === "no-shadow" ? 4 : 2);
 
@@ -127,7 +127,6 @@ export function installFrameCost(kit: WorldKit, forge: Forge, at: At | null, off
   const xr = kit.editorXR?.(), c = kit.controls;
   let status = "", running = false, rows: CostRow[] = at ? read(at.run) : [];
   const done = () => !!at && !running && at.entry === entries.length && status.startsWith("Done");
-  const stopped = () => !running && !done();
   const start = () => {
     if (!xr?.isPresenting) return c.say("Enter VR first.");
     if (!at && !offered) { status = switchOff; c.add(); return c.say(switchOff); }
@@ -137,10 +136,10 @@ export function installFrameCost(kit: WorldKit, forge: Forge, at: At | null, off
     { id: "forge-cost-status", section: "view", kind: "line", hidden: () => !status, label: () => status, act() {} },
     { id: "forge-cost-look", section: "view", kind: "line", hidden: () => !done(), label: "Which looked better on railings and far branches: part 1 or part 2?", act() {} },
     ...entries.flatMap((e) => e.steps).map((_, i) => ({
-      id: "forge-cost-row-" + i, section: "view", kind: "line" as const, hidden: () => stopped() || running || !rows[i],
+      id: "forge-cost-row-" + i, section: "view", kind: "line" as const, hidden: () => running || !rows[i],
       label: () => rows[i] ? rows[i].size + " · " + viewLine(rows[i]) : "", act() {},
     })),
-    { id: "forge-cost-save", section: "view", hidden: () => !done(), label: "Save result JSON",
+    { id: "forge-cost-save", section: "view", hidden: () => running || !rows.length, label: "Save result JSON",
       act() { saveJSON({ kind: "forge-frame-cost", version: 1, run: at!.run, build: short(runningBuild()), rows }, "forge-frame-cost.json"); } });
   if (at) void entry(at);
 
@@ -152,11 +151,11 @@ export function installFrameCost(kit: WorldKit, forge: Forge, at: At | null, off
     let hold: ReturnType<typeof holdDetail> | undefined, leave: LeaveOut | undefined, session: XRSession | null | undefined, stop = false;
     const sky = forge.blockout.atmosphere, interrupt = () => { stop = true; };
     try {
-      // VR comes with the page. Where a browser doesn't carry it, the visitor's own press goes on from here.
-      for (let told = false, from = performance.now(); !xr?.isPresenting || !forge.ready || !forge.stream?.bundled; ) {
-        if (performance.now() - from > 180000) throw Error("VR did not start");
-        if (!told && !xr?.isPresenting && performance.now() - from > 15000) { told = true; c.say(part + " · Press Enter VR to go on."); }
-        await wait(100);
+      // VR comes with the page: the kit asks for it before the map loads. If it doesn't come, say so with what there is.
+      for (const from = performance.now(); !xr?.isPresenting || !forge.ready || !forge.stream?.bundled; await wait(100)) {
+        const waited = performance.now() - from;
+        if (waited > vrWithinS * 1000 && !xr?.isPresenting) throw Error("VR didn't carry over");
+        if (waited > 90000) throw Error("The map didn't load");
       }
       session = xr.getSession()!;
       session.addEventListener("end", interrupt);
@@ -217,7 +216,8 @@ export function installFrameCost(kit: WorldKit, forge: Forge, at: At | null, off
       status = "Done · The numbers are in the headset's log";
     } catch (error) {
       const why = error instanceof Error ? error.message : "";
-      status = why === switchOff ? why : part + " stopped" + (why && why !== "Interrupted" ? " · " + why : "") + " · Press to start again";
+      status = why === switchOff ? why : part + " stopped" + (why && why !== "Interrupted" ? " · " + why : "") +
+        " · " + rows.length + " of " + entries.flatMap((e) => e.steps).length + " steps measured · Enter VR and press to start again";
     } finally {
       running = false;
       forge.benchmarkFrame = undefined;

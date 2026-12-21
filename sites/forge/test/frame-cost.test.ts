@@ -110,3 +110,22 @@ it("stops at once, and says which switch to turn off, where there is no projecti
     expect((rows.get("forge-cost-status")!.label as () => string)()).toBe(switchOff);
   } finally { vi.unstubAllGlobals(); }
 });
+
+it("stops and says how far it got when an entry doesn't get into VR", async () => {
+  vi.useFakeTimers();
+  const rows = new Map<string, { label: () => string; hidden?: () => boolean }>(), said: string[] = [];
+  const kit = {
+    editorXR: () => ({ isPresenting: false, getSession: () => null }),
+    controls: { add: (...a: { id: string }[]) => a.forEach((r) => rows.set(r.id, r as never)), say: (t: string) => said.push(t) },
+  };
+  const row = { name: "aa4-full", fps: 40, p95Ms: 30, peakMs: 40, workMs: 5, gpuMs: null, size: "3360x1760", entry: 1 };
+  vi.stubGlobal("sessionStorage", { getItem: () => JSON.stringify({ run: "1a2b3c4d", rows: [row] }), setItem() {} });
+  vi.stubGlobal("document", new EventTarget());
+  try {
+    installFrameCost(kit as never, { ready: true, stream: { bundled: true }, blockout: { atmosphere: {} }, testClock: { gpu: { stop() {} } } } as never, { run: "1a2b3c4d", entry: 2 }, true);
+    await vi.advanceTimersByTimeAsync(31000);
+    expect(said).toEqual(["Part 2 of 5 stopped · VR didn't carry over · 1 of 10 steps measured · Enter VR and press to start again"]);
+    expect(rows.get("forge-cost-row-0")!.hidden!()).toBe(false);
+    expect(rows.get("forge-cost-row-0")!.label()).toContain("3360x1760 · aa4-full 40 FPS");
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+});
