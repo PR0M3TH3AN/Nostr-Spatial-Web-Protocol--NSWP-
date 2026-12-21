@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Forge terrain workers.** The ground maker hands a stroke's chunks out a few at a time as workers finish, sends a chunk back to the worker that built it last, and lets an idle worker take from a busy one. It uses up to six workers on a desktop and stays at three in a headset. Save hashing skips building error paths unless a value is refused.
+
 - **Forge headset editing.** Keep the brush and hands readable over water. Short pointer guides appear near visible menu panels and the wrist keyboard, leaving the open workspace clear.
 
 - **Forge construction.** Select a room to fit individual windows and passages, project or recess a bay, add a connected wing and switch architectural kits. Open Lantern Tarn · Builders from My Worlds for a local 640 m comparison.
