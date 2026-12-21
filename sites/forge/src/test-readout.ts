@@ -197,14 +197,24 @@ export function perfLog(session: Readout["session"]) {
 const budgetMs = 1000 / 72;
 /**
  * The first line of a result: did it hold 72, and if not, what held it back. From the slowest view. Smooth from
- * 71 FPS, nearly from 65; a cause is named once it fills 85% of the 13.9 ms a frame has. A headset only: at a desk
- * the screen sets the rate.
+ * 71 FPS, nearly from 65; a cause is named once it fills 85% of the 13.9 ms a frame has. A real headset only: at a desk
+ * the screen sets the rate, and a made-up headset is held to the computer's, so that one gets its costs and no answer.
  */
 export function verdictLine(r: Pick<Readout, "rows" | "session">) {
   if (r.session === "desktop-flat" || !r.rows.length) return "";
-  const w = r.rows.reduce((a, b) => (b.fps < a.fps ? b : a));
+  if (r.session === "xr-emulated") {
+    const most = (what: "workMs" | "gpuMs", words: string) => {
+      const w = r.rows.reduce((a, b) => ((b[what] ?? -1) > (a[what] ?? -1) ? b : a));
+      return w[what] === null ? "" : ms(w[what]) + " ms of " + words + (r.rows.length > 1 ? " in " + w.name : "");
+    };
+    const costs = [most("workMs", "Forge's own work"), most("gpuMs", "graphics")].filter(Boolean).join(" and ");
+    return "Not a real headset, so no answer about 72." + (costs && " The most a frame costs is " + costs + ".");
+  }
+  // Views the headset holds at the same rate differ by a hair of it, so among those the dearest is the one to name.
+  const fps = Math.min(...r.rows.map((x) => x.fps)), cost = (x: ReadoutRow) => Math.max(x.workMs ?? 0, x.gpuMs ?? 0);
+  const w = r.rows.filter((x) => x.fps <= fps + 1).reduce((a, b) => (cost(b) > cost(a) ? b : a));
   const where = r.rows.length > 1 ? " at the slowest view, " + w.name : "";
-  if (w.fps >= 71) return "Smooth: yes. " + w.fps + " FPS" + where + ".";
+  if (fps >= 71) return "Smooth: yes. " + fps + " FPS" + where + ".";
   const most = Math.max(w.workMs ?? 0, w.gpuMs ?? 0), allows = " ms a frame, and 72 FPS allows 13.9.";
   const why = most >= 0.85 * budgetMs
     ? (most === w.gpuMs ? "Graphics takes " : "Forge's own work takes ") + ms(most) + allows
@@ -213,7 +223,7 @@ export function verdictLine(r: Pick<Readout, "rows" | "session">) {
       ? w.workMs === null ? "What holds it back was not recorded." : "Forge's own work is " + ms(w.workMs) + " ms, so it's probably graphics (graphics time not recorded)."
       : "Neither graphics (" + ms(w.gpuMs) + " ms) nor Forge's own work" + (w.workMs === null ? "" : " (" + ms(w.workMs) + " ms)") +
         " fills the frame, so it is something this test does not time.";
-  return "Smooth: " + (w.fps >= 65 ? "nearly. " : "no. ") + w.fps + " FPS" + where + ". " + why;
+  return "Smooth: " + (fps >= 65 ? "nearly. " : "no. ") + fps + " FPS" + where + ". " + why;
 }
 
 type Held = { hold(): number; release(): void };

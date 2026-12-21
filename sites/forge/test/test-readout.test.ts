@@ -84,6 +84,19 @@ it("answers first: smooth or not, and whether graphics, the app or neither holds
     "Smooth: no. 60 FPS at the slowest view, forest. Graphics takes 16 ms a frame, and 72 FPS allows 13.9.");
   expect(say({ fps: 50, gpuMs: null, workMs: null })).toBe("Smooth: no. 50 FPS. What holds it back was not recorded.");
   expect(verdictLine({ session: "desktop-flat", rows: [base] })).toBe("");
+  // Held at one rate: the dearest of them is named, and the slowest still decides.
+  expect(say({ name: "fires", fps: 36, gpuMs: 15 }, { name: "falls", fps: 36.1, gpuMs: 17 }, { name: "tower", fps: 40, gpuMs: 20 })).toBe(
+    "Smooth: no. 36 FPS at the slowest view, falls. Graphics takes 17 ms a frame, and 72 FPS allows 13.9.");
+  expect(say({ name: "fires", fps: 70.6 }, { name: "falls", fps: 71.2, workMs: 12 })).toMatch(/^Smooth: nearly\. 70\.6 FPS at the slowest view, falls\./);
+});
+
+it("gives a made-up headset its costs, never a yes or no about 72", () => {
+  const base = readoutRow("map", fill(10, 33.3), fill(10, 1), fill(10, 1), fill(10, 6), 9);
+  const say = (...rows: object[]) => verdictLine({ session: "xr-emulated", rows: rows.map((r) => ({ ...base, ...r })) });
+  expect(say({ name: "tower", workMs: 11.7 }, { name: "falls", gpuMs: 13.9 })).toBe(
+    "Not a real headset, so no answer about 72. The most a frame costs is 11.7 ms of Forge's own work in tower and 13.9 ms of graphics in falls.");
+  expect(say({ gpuMs: null })).toBe("Not a real headset, so no answer about 72. The most a frame costs is 6 ms of Forge's own work.");
+  expect(say({ gpuMs: null, workMs: null })).toBe("Not a real headset, so no answer about 72.");
 });
 
 it("marks a headset test on the console for the headset's own log, and says nothing at a desk", () => {

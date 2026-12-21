@@ -1202,7 +1202,7 @@ async function highlandTrial() {
       // The numbers must be readable in the headset, not only in the file: a screenshot is what comes back.
       const lines=Object.fromEntries(await status());
       const views=Object.keys(lines).filter(id=>id.startsWith("forge-route-view-")).map(id=>lines[id]);
-      check("wrist shows the worst view, nine views and the build",/^worst view: \S+ [\d.]+ FPS · p95 .+ · peak .+ · gpu /.test(lines["forge-route-worst"]) && /^Smooth: (yes|nearly|no)\. /.test(lines["forge-route-verdict"]) &&
+      check("wrist shows the worst view, nine views and the build",/^worst view: \S+ [\d.]+ FPS · p95 .+ · peak .+ · gpu /.test(lines["forge-route-worst"]) && /^Not a real headset, so no answer about 72\. The most a frame costs is /.test(lines["forge-route-verdict"]) &&
         views.length===9 && views.every(v=>/^\S+ [\d.]+ FPS · p95 [\d.]+ · peak [\d.]+ · work [\d.]+ · gpu ([\d.]+|\?) ms$/.test(v)) &&
         /^2 eyes · .+ · level 0 held · build [0-9a-f]{8} · map [0-9a-f]{8} · xr-emulated$/.test(lines["forge-route-identity"]),lines);
       await ev(()=>{
@@ -1251,7 +1251,7 @@ async function highlandTrial() {
       check("the lowered level comes back",(await detail()).level>0,await detail());
       const said={verdict:await map("-verdict"),result:await map("-result"),identity:await map("-identity")};
       console.log("Test this map",said);
-      check("the map's answer, timings and place are on the wrist",/^Smooth: (yes|nearly|no)\. /.test(said.verdict)&&/ FPS · p95 .+ · gpu /.test(said.result)&&
+      check("the map's answer, timings and place are on the wrist",/^Not a real headset, so no answer about 72\. The most a frame costs is /.test(said.verdict)&&/ FPS · p95 .+ · gpu /.test(said.result)&&
         /draws · .+ triangles · 2 eyes · .+ · level 0 held · build [0-9a-f]{8} · map [0-9a-f]{8} · xr-emulated$/.test(said.identity),said);
       const saved=page.waitForEvent("download",{timeout:5000});
       await run("-save");
