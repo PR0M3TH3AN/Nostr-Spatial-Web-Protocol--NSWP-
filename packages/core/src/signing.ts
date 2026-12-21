@@ -28,7 +28,7 @@ import { ITEM_REFUSALS, type ItemAskBody, type ItemRefusal } from "./item-ask.js
 import { cleanBoard, cleanScore, SCORE_LIMITS } from "./score.js";
 import { ACHIEVEMENT_LIMITS, cleanAchievementId } from "./achievement.js";
 import { cleanInvoice } from "./invoice.js";
-import { cleanFileBytes, cleanFileName, cleanFileType, cleanFileUrl } from "./files.js";
+import { cleanBatchTitle, cleanFileBytes, cleanFileName, cleanFileType, cleanFileUrl, FILE_BATCH, FILE_BATCH_REASONS, type FileBatchReason } from "./files.js";
 import { cleanListing, cleanThingSold, cleanTip } from "./receipt.js";
 import { parseProofWord } from "./proof.js";
 
@@ -269,6 +269,14 @@ export type SignerRequest =
    * would go, and it is saved only at their press there. `private` (the default) is sealed so only they can read it.
    */
   | { t: "file-save"; id: string; name: string; type: string; bytes: Uint8Array; private: boolean }
+  /**
+   * Public files saved at one press (protocol/10-identity.md, "Many files at one press"), for a signer whose state
+   * says `supportsFileBatch`: the sign-in address shows the title, how many files and how much, where they go, and
+   * "then one post" where `post` is set; at the person's press it saves every one. Answered `asking`, then
+   * `files-saving` after each file, then `files-saved` (whole, or `partial` with a reason) or `refused`. Public only:
+   * a private file goes through `file-save`, one at a time.
+   */
+  | { t: "file-save-batch"; id: string; title: string; files: { name: string; type: string; bytes: Uint8Array }[]; post?: true }
   /** Ask the person to hand this world one of their files, the same way: they choose it, and say yes. */
   | { t: "file-pick"; id: string }
   /**
@@ -374,7 +382,7 @@ export function cleanMore(input: unknown): SignerMore[] {
  */
 export type SignerReply =
   | { t: "ready" }
-  | { t: "state"; id?: string; unlocked: boolean; pubkey?: string; name?: string; picture?: string; about?: string; until?: number; remembered?: boolean; more?: SignerMore[]; offers?: SignerMore[]; familyTaken?: boolean; guest?: boolean; device?: boolean; vr?: VrPart[]; allowInVr?: boolean }
+  | { t: "state"; id?: string; unlocked: boolean; pubkey?: string; name?: string; picture?: string; about?: string; until?: number; remembered?: boolean; more?: SignerMore[]; offers?: SignerMore[]; familyTaken?: boolean; guest?: boolean; device?: boolean; vr?: VrPart[]; allowInVr?: boolean; supportsFileBatch?: boolean }
   | { t: "signed"; id: string; event: NostrEvent; device?: NostrEvent }
   /** Answers `find`: the `d` of this world's save in that slot. */
   | { t: "found"; id: string; d: string }
@@ -398,6 +406,14 @@ export type SignerReply =
    * where it is kept, only if they kept it public. Never a folder, never a server for a private file, never a key.
    */
   | { t: "file-saved"; id: string; name: string; size: number; private: boolean; url?: string }
+  /** Answers `file-save-batch` while it saves: how many of how many are done. Not the answer: that comes after. */
+  | { t: "files-saving"; id: string; done: number; total: number }
+  /**
+   * Answers `file-save-batch`: each file saved, in the order asked, by the sha256 of what was stored, where
+   * (`url`), its size, and `already` where the person's files held it before. `partial`, with why, where only some
+   * were saved: those listed. Each is checked against what was asked by whoever asked (signer.ts `saveFiles`).
+   */
+  | { t: "files-saved"; id: string; files: { sha256: string; url: string; size: number; already?: true }[]; partial?: true; reason?: FileBatchReason }
   /** Answers `file-pick`, once the person has chosen one: the file itself, already opened if it was private. */
   | { t: "file"; id: string; name: string; type: string; bytes: Uint8Array; url?: string }
   /**
@@ -476,6 +492,22 @@ export function readSignerRequest(data: unknown): SignerRequest | null {
   // maker's own note as the listing").
   const listing = d.t === "buy" || d.t === "have" ? cleanListing(d.listing) || cleanThingSold(d.listing) : "";
   if ((d.t === "buy" || d.t === "have") && listing) return { t: d.t, id: d.id, listing };
+  if (d.t === "file-save-batch") {
+    // Every file sound, public, and within the limits, or the whole batch is nothing: never a part of it asked.
+    const title = cleanBatchTitle(d.title);
+    const asked = Array.isArray(d.files) ? (d.files as unknown[]) : [];
+    if (!title || !asked.length || asked.length > FILE_BATCH.files) return null;
+    const files: { name: string; type: string; bytes: Uint8Array }[] = [];
+    for (const f of asked) {
+      const o = f && typeof f === "object" ? (f as Record<string, unknown>) : {};
+      const name = cleanFileName(o.name);
+      const bytes = cleanFileBytes(o.bytes);
+      if (!name || !bytes || o.private === true) return null;
+      files.push({ name, type: cleanFileType(o.type), bytes });
+    }
+    if (files.reduce((sum, f) => sum + f.bytes.length, 0) > FILE_BATCH.bytes) return null;
+    return { t: "file-save-batch", id: d.id, title, files, ...(d.post === true ? { post: true as const } : {}) };
+  }
   if (d.t === "file-save" && cleanFileName(d.name) && cleanFileBytes(d.bytes)) return { t: "file-save", id: d.id, name: cleanFileName(d.name), type: cleanFileType(d.type), bytes: cleanFileBytes(d.bytes)!, private: d.private !== false };
   if (d.t === "sessionsAuth" && typeof d.relay === "string" && d.relay.length <= 300 && cleanChallenge(d.challenge)) return { t: "sessionsAuth", id: d.id, relay: d.relay, challenge: d.challenge as string };
   if (d.t === "sessionsSeal" && isHex64(d.to) && cleanSessionsText(d.text) && (d.replyTo === undefined || isHex64(d.replyTo))) return { t: "sessionsSeal", id: d.id, to: d.to, text: cleanSessionsText(d.text), ...(isHex64(d.replyTo) ? { replyTo: d.replyTo } : {}) };
@@ -528,6 +560,8 @@ export function readSignerReply(data: unknown): SignerReply | null {
       ...(pubkey && d.unlocked && cleanVr(d.vr).length ? { vr: cleanVr(d.vr) } : {}),
       // That this world's Allow may be asked inside VR, at the visitor's press (`allow`), locked or not.
       ...(d.allowInVr === true ? { allowInVr: true } : {}),
+      // That it saves many public files at one press (`file-save-batch`). Left out by one that doesn't: one at a time.
+      ...(pubkey && d.unlocked && d.supportsFileBatch === true ? { supportsFileBatch: true } : {}),
     };
   }
   if (typeof d.id !== "string" || !ID.test(d.id)) return null;
@@ -554,6 +588,20 @@ export function readSignerReply(data: unknown): SignerReply | null {
     // A proof is taken only in its one exact form; whoever shows it, everyone who draws the thing checks it.
     const proof = parseProofWord(d.proof) ? { proof: d.proof as string } : {};
     return d.t === "bought" ? { t: "bought", id: d.id, receipt: d.receipt as NostrEvent, ...(delivery !== undefined ? { delivery } : {}), ...proof } : { t: "receipt", id: d.id, receipt: d.receipt as NostrEvent, ...proof };
+  }
+  if (d.t === "files-saving" && Number.isSafeInteger(d.done) && Number.isSafeInteger(d.total) && (d.done as number) >= 0 && (d.done as number) <= (d.total as number) && (d.total as number) <= FILE_BATCH.files) {
+    return { t: "files-saving", id: d.id, done: d.done as number, total: d.total as number };
+  }
+  if (d.t === "files-saved" && Array.isArray(d.files) && d.files.length <= FILE_BATCH.files) {
+    const files: { sha256: string; url: string; size: number; already?: true }[] = [];
+    for (const f of d.files as unknown[]) {
+      const o = f && typeof f === "object" ? (f as Record<string, unknown>) : {};
+      const url = cleanFileUrl(o.url);
+      if (!isHex64(o.sha256) || !url || !Number.isSafeInteger(o.size) || (o.size as number) < 0) return null;
+      files.push({ sha256: o.sha256 as string, url, size: o.size as number, ...(o.already === true ? { already: true as const } : {}) });
+    }
+    const reason = (FILE_BATCH_REASONS as readonly unknown[]).includes(d.reason) ? { reason: d.reason as FileBatchReason } : {};
+    return { t: "files-saved", id: d.id, files, ...(d.partial === true ? { partial: true as const, ...reason } : {}) };
   }
   if (d.t === "file-saved" && cleanFileName(d.name) && typeof d.size === "number" && Number.isSafeInteger(d.size) && d.size >= 0) {
     // Private unless it says otherwise, and an address only for a public one.

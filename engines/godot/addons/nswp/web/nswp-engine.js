@@ -7453,6 +7453,14 @@ ${roomName}`)));
     /** The most characters in its name. */
     name: 120
   };
+  var FILE_BATCH = { files: 200, bytes: 200 * 1024 * 1024, title: 120 };
+  var FILE_BATCH_REASONS = ["server-refused", "payment-needed", "full", "too-big", "no-server", "window-closed"];
+  function cleanBatchTitle(input) {
+    if (typeof input !== "string")
+      return "";
+    const line3 = [...input].map((c) => hidden(c.codePointAt(0)) ? " " : c).join("").replace(/\s+/g, " ").trim();
+    return [...line3].slice(0, FILE_BATCH.title).join("").trim();
+  }
   var hidden = (c) => c < 32 || c >= 127 && c <= 159 || c >= 8203 && c <= 8207 || c >= 8232 && c <= 8238 || c >= 8288 && c <= 8297 || c === 65279;
   function cleanFileName(input) {
     if (typeof input !== "string")
@@ -7480,9 +7488,13 @@ ${roomName}`)));
     }
   }
   function fileUrlNames(url, bytes) {
+    return urlNamesHash(url, fileHash(bytes));
+  }
+  var fileHash = (bytes) => bytesToHex(sha256(bytes));
+  function urlNamesHash(url, hash) {
     const clean3 = cleanFileUrl(url);
     const named2 = /\/([0-9a-f]{64})(\.[a-z0-9]{1,10})?$/.exec(clean3 ? new URL(clean3).pathname : "")?.[1];
-    return !!named2 && named2 === bytesToHex(sha256(bytes));
+    return !!named2 && named2 === hash;
   }
 
   // packages/core/dist/vr-way.js
@@ -9603,7 +9615,9 @@ ${roomName}`)));
         // The VR way: the parts of BitLogin the kit may draw in VR, where the visitor chose it at the pairing.
         ...pubkey && d.unlocked && cleanVr(d.vr).length ? { vr: cleanVr(d.vr) } : {},
         // That this world's Allow may be asked inside VR, at the visitor's press (`allow`), locked or not.
-        ...d.allowInVr === true ? { allowInVr: true } : {}
+        ...d.allowInVr === true ? { allowInVr: true } : {},
+        // That it saves many public files at one press (`file-save-batch`). Left out by one that doesn't: one at a time.
+        ...pubkey && d.unlocked && d.supportsFileBatch === true ? { supportsFileBatch: true } : {}
       };
     }
     if (typeof d.id !== "string" || !ID.test(d.id))
@@ -9636,6 +9650,21 @@ ${roomName}`)));
       const delivery = d.t === "bought" && typeof d.delivery === "string" && d.delivery.length > 0 && d.delivery.length <= DELIVERY_LIMIT ? d.delivery : void 0;
       const proof = parseProofWord(d.proof) ? { proof: d.proof } : {};
       return d.t === "bought" ? { t: "bought", id: d.id, receipt: d.receipt, ...delivery !== void 0 ? { delivery } : {}, ...proof } : { t: "receipt", id: d.id, receipt: d.receipt, ...proof };
+    }
+    if (d.t === "files-saving" && Number.isSafeInteger(d.done) && Number.isSafeInteger(d.total) && d.done >= 0 && d.done <= d.total && d.total <= FILE_BATCH.files) {
+      return { t: "files-saving", id: d.id, done: d.done, total: d.total };
+    }
+    if (d.t === "files-saved" && Array.isArray(d.files) && d.files.length <= FILE_BATCH.files) {
+      const files2 = [];
+      for (const f of d.files) {
+        const o = f && typeof f === "object" ? f : {};
+        const url = cleanFileUrl(o.url);
+        if (!isHex64(o.sha256) || !url || !Number.isSafeInteger(o.size) || o.size < 0)
+          return null;
+        files2.push({ sha256: o.sha256, url, size: o.size, ...o.already === true ? { already: true } : {} });
+      }
+      const reason = FILE_BATCH_REASONS.includes(d.reason) ? { reason: d.reason } : {};
+      return { t: "files-saved", id: d.id, files: files2, ...d.partial === true ? { partial: true, ...reason } : {} };
     }
     if (d.t === "file-saved" && cleanFileName(d.name) && typeof d.size === "number" && Number.isSafeInteger(d.size) && d.size >= 0) {
       const kept2 = d.private !== false;
@@ -17747,6 +17776,8 @@ ${e.o.says}`;
     wallet: () => Promise.resolve(null),
     pay: () => Promise.resolve(null),
     saveFile: () => Promise.resolve(null),
+    filesAtOnce: false,
+    saveFiles: () => Promise.resolve(null),
     pickFile: () => Promise.resolve(null),
     tip: () => Promise.resolve(false),
     buy: () => Promise.resolve(null),
@@ -17822,6 +17853,7 @@ ${e.o.says}`;
     let vr2 = [];
     let confirming = null;
     let allowInVr = false;
+    let filesAtOnce = false;
     const answering = /* @__PURE__ */ new Map();
     const wordsHeard = /* @__PURE__ */ new Set();
     const heard = (words2) => {
@@ -17939,7 +17971,7 @@ ${e.o.says}`;
         o.unanswered?.();
         done(null);
       }, o.within ?? 8e3);
-      put.set(request.id, { shown: false, finish: (reply) => done(reply ? read6(reply) : null), timer, ...o.drawn ? { drawn: o.drawn } : {} });
+      put.set(request.id, { shown: false, finish: (reply) => done(reply ? read6(reply) : null), timer, ...o.drawn ? { drawn: o.drawn } : {}, ...o.progress ? { progress: o.progress } : {} });
       tell2(request);
     });
     const onMessage = (e) => {
@@ -17974,6 +18006,7 @@ ${e.o.says}`;
         if (state === "unlocked" && guest !== true) endSignIn();
         vr2 = reply.unlocked ? [...reply.vr ?? []] : [];
         allowInVr = reply.allowInVr === true;
+        filesAtOnce = reply.unlocked && reply.supportsFileBatch === true;
         if (confirming && !vr2.length && !(allowInVr && confirming.what === "allow")) confirming = null;
         const pressed = reply.id ? answering.get(reply.id) : void 0;
         if (pressed !== void 0) {
@@ -18003,6 +18036,15 @@ ${e.o.says}`;
           }
           personal.finish(answer);
         };
+        if (reply.t === "files-saving" && askedFor === void 0) {
+          clearTimeout(personal.timer);
+          personal.timer = setTimeout(() => end(null), ASK_PERSON_MS);
+          try {
+            personal.progress?.(reply.done, reply.total);
+          } catch {
+          }
+          return;
+        }
         if (reply.t === "confirm" && askedFor === void 0) {
           const { t: _t, id: _id2, ...asked2 } = reply;
           clearTimeout(personal.timer);
@@ -18197,6 +18239,9 @@ ${e.o.says}`;
           return null;
         }
       },
+      get filesAtOnce() {
+        return filesAtOnce;
+      },
       get panel() {
         return !test && clientSignsInAt() === real.origin;
       },
@@ -18333,6 +18378,32 @@ ${e.o.says}`;
             // An address is passed on only for a public file, and only if it names exactly the bytes that were offered.
             reply.t === "file-saved" ? { name: reply.name, size: reply.size, private: reply.private, url: !reply.private && reply.url && fileUrlNames(reply.url, bytes) ? reply.url : null } : null
           )
+        );
+      },
+      saveFiles(batch, progress) {
+        const title = cleanBatchTitle(batch?.title);
+        const asked2 = Array.isArray(batch?.files) ? batch.files : [];
+        const files2 = asked2.map((f) => ({ name: cleanFileName(f?.name), type: cleanFileType(f?.type), bytes: cleanFileBytes(f?.bytes) }));
+        const sound = files2.length > 0 && files2.length <= FILE_BATCH.files && files2.every((f) => f.name && f.bytes) && files2.reduce((sum, f) => sum + f.bytes.length, 0) <= FILE_BATCH.bytes;
+        if (state !== "unlocked" || !frame2 || !filesAtOnce || !title || !sound) return Promise.resolve(null);
+        const given = files2;
+        const hashes = given.map((f) => fileHash(f.bytes));
+        const request = { t: "file-save-batch", id: `fb${++n}`, title, files: given, ...batch.post === true ? { post: true } : {} };
+        return putToThem(
+          request,
+          (reply) => {
+            if (reply.t !== "files-saved") return null;
+            const out = given.map(() => null);
+            let stranger = false;
+            for (const f of reply.files) {
+              const at = hashes.findIndex((hash, i) => hash === f.sha256 && out[i] === null);
+              if (at < 0 || !urlNamesHash(f.url, f.sha256)) stranger = true;
+              else out[at] = { sha256: f.sha256, url: f.url, size: f.size, already: f.already === true };
+            }
+            const partial = reply.partial === true || out.some((f) => f === null);
+            return { files: out, partial, reason: reply.reason ?? (partial ? stranger || reply.partial !== true ? "not-these-bytes" : null : null) };
+          },
+          progress ? { progress } : {}
         );
       },
       pickFile() {

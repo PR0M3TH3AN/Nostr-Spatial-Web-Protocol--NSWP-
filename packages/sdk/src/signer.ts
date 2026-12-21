@@ -19,6 +19,7 @@ import { askClientForSignIn, clientSignsInAt } from "./client-frame.js";
 import { markSigningIn } from "./signing-in.js";
 import { checkDestination, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
 import { tellRefused } from "./refused.js";
+import { cleanBatchTitle, fileHash, FILE_BATCH, urlNamesHash, type FileBatchReason } from "@nswp/core";
 import { ITEM_REFUSALS, isItemAsked, itemAskOf, type ItemFile, type ItemRefusal, type MadeDescription, type MadeFiles } from "@nswp/core";
 import { BAG_ADD_REFUSALS, isLookAsked, isLookAskModel, LOOK_ASK_PARTS, LOOK_REFUSALS, lookAskValue, type LookAskModel, type LookAskParts, type LookRefusal } from "@nswp/core";
 import { VR_CONFIRM, VR_TOKEN, type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
@@ -26,6 +27,14 @@ import { cleanChallenge, cleanSessionsText, isSessionsAuthAsked, isSessionsSealA
 
 /** "none": the visitor has no client here that offers one. "locked": there is one, and it hasn't been unlocked for this world. */
 export type SignerState = "none" | "locked" | "unlocked";
+
+/** What `saveFiles` saved: each file in the order given, or null where it wasn't; and, where not all were, why. */
+export interface FilesSaved {
+  files: ({ sha256: string; url: string; size: number; already: boolean } | null)[];
+  partial: boolean;
+  /** The signer's reason, or "not-these-bytes" where what it named wasn't a file that was given. */
+  reason: FileBatchReason | "not-these-bytes" | null;
+}
 
 export interface WorldSigner {
   readonly state: SignerState;
@@ -218,6 +227,22 @@ export interface WorldSigner {
    * asks for it with `pickFile`. At most 25 MB.
    */
   saveFile(file: { name: string; type?: string; bytes: Uint8Array | ArrayBuffer; private?: boolean }): Promise<{ name: string; size: number; private: boolean; url: string | null } | null>;
+  /**
+   * Whether `saveFiles` can be asked: the signer saves many public files at one press. False for one that doesn't
+   * (a guest, a headset's own key, an older sign-in address): then save them one at a time, with `saveFile`.
+   */
+  readonly filesAtOnce: boolean;
+  /**
+   * Offer the visitor many public files to keep at one press (the Forge's publish, 2026-12-21: the owner was asked
+   * once for each of up to ~160 files). Their sign-in address shows `title`, how many files and how much, where they
+   * go, and "then one post" with `post`; at their press it saves every one, telling `progress` after each. With
+   * `post`, the next note this world asks to sign, within 10 minutes, isn't asked about again. Call it from a press.
+   * Public files only, at most `FILE_BATCH` (200 files, 200 MB, 25 MB each). Resolves null where it can't be asked
+   * (`filesAtOnce` false, or a file that isn't sound), or they said no; else each file in the order given, where it
+   * is kept, or null where it wasn't saved (`partial`, with why). An address is passed on only if it names exactly
+   * that file's bytes. Nothing else may be asked of them while it runs: a new question ends this one.
+   */
+  saveFiles(batch: { title: string; files: { name: string; type?: string; bytes: Uint8Array | ArrayBuffer }[]; post?: boolean }, progress?: (done: number, total: number) => void): Promise<FilesSaved | null>;
   /**
    * Ask the visitor to hand this world one of their files: they browse
    * their own files on their sign-in address's page, choose one, and say
@@ -470,6 +495,8 @@ const NONE: WorldSigner = {
   wallet: () => Promise.resolve(null),
   pay: () => Promise.resolve(null),
   saveFile: () => Promise.resolve(null),
+  filesAtOnce: false,
+  saveFiles: () => Promise.resolve(null),
   pickFile: () => Promise.resolve(null),
   tip: () => Promise.resolve(false),
   buy: () => Promise.resolve(null),
@@ -542,7 +569,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
    * Questions put to the visitor themselves ("Asking the person"): answered twice. First "asking", at which the
    * sign-in address's page is shown; then, at their press there, the answer.
    */
-  const put = new Map<string, { shown: boolean; finish: (reply: SignerReply | null) => void; timer: ReturnType<typeof setTimeout>; drawn?: () => void }>();
+  const put = new Map<string, { shown: boolean; finish: (reply: SignerReply | null) => void; timer: ReturnType<typeof setTimeout>; drawn?: () => void; progress?: (done: number, total: number) => void }>();
   let state: SignerState = "none";
   let pubkey: string | null = null;
   let name: string | null = null;
@@ -555,6 +582,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   let vr: VrPart[] = [];
   let confirming: (VrConfirm & { shown: number; ask: string }) | null = null;
   let allowInVr = false;
+  /** That the signer saves many public files at one press (`saveFiles`), as its state last said. */
+  let filesAtOnce = false;
   /** The press on a question, by its own id: which careful ask it answers. */
   const answering = new Map<string, string>();
   const wordsHeard = new Set<(words: string) => void>();
@@ -697,7 +726,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     }
   };
   /** Put a question to the visitor themselves, and read its answer. A signer that doesn't do this says nothing: then there is none. */
-  const putToThem = <T>(request: SignerRequest, read: (reply: SignerReply) => T | null, o: { within?: number; drawn?: () => void; unanswered?: () => void } = {}): Promise<T | null> =>
+  const putToThem = <T>(request: SignerRequest, read: (reply: SignerReply) => T | null, o: { within?: number; drawn?: () => void; unanswered?: () => void; progress?: (done: number, total: number) => void } = {}): Promise<T | null> =>
     new Promise((done) => {
       // One at a time, as the sign-in address keeps them: a new question ends the one before.
       for (const [id, earlier] of put) {
@@ -715,7 +744,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
         o.unanswered?.();
         done(null);
       }, o.within ?? 8000);
-      put.set(request.id, { shown: false, finish: (reply) => done(reply ? read(reply) : null), timer, ...(o.drawn ? { drawn: o.drawn } : {}) });
+      put.set(request.id, { shown: false, finish: (reply) => done(reply ? read(reply) : null), timer, ...(o.drawn ? { drawn: o.drawn } : {}), ...(o.progress ? { progress: o.progress } : {}) });
       tell(request);
     });
 
@@ -756,6 +785,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (state === "unlocked" && guest !== true) endSignIn();
       vr = reply.unlocked ? [...(reply.vr ?? [])] : [];
       allowInVr = reply.allowInVr === true;
+      filesAtOnce = reply.unlocked && reply.supportsFileBatch === true;
       // A question up stays only while the signer still lets it be drawn: its VR way, or for an Allow, allowInVr.
       if (confirming && !vr.length && !(allowInVr && confirming.what === "allow")) confirming = null;
       // The answer to a press on an Allow drawn in VR (`confirmed`): that question is done.
@@ -788,6 +818,18 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
         }
         personal.finish(answer);
       };
+      // Files being saved, after the person's press (`saveFiles`): told, and not the answer. Each file has as long as a
+      // question does, from the one before.
+      if (reply.t === "files-saving" && askedFor === undefined) {
+        clearTimeout(personal.timer);
+        personal.timer = setTimeout(() => end(null), ASK_PERSON_MS);
+        try {
+          personal.progress?.(reply.done, reply.total);
+        } catch {
+          /* the world's own: nothing of the signer's */
+        }
+        return;
+      }
       // The VR way: a question to draw, in BitLogin's own words. It holds for a minute, and no longer.
       if (reply.t === "confirm" && askedFor === undefined) {
         const { t: _t, id: _id, ...asked } = reply;
@@ -1014,6 +1056,9 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
         return null;
       }
     },
+    get filesAtOnce() {
+      return filesAtOnce;
+    },
     get panel() {
       // Only the panel of this signer's own address can find this signer: any other client's is no use here.
       return !test && clientSignsInAt() === real.origin;
@@ -1159,6 +1204,34 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       return putToThem({ t: "file-save", id: `fs${++n}`, name, type: cleanFileType(file.type), bytes, private: file.private !== false }, (reply) =>
         // An address is passed on only for a public file, and only if it names exactly the bytes that were offered.
         reply.t === "file-saved" ? { name: reply.name, size: reply.size, private: reply.private, url: !reply.private && reply.url && fileUrlNames(reply.url, bytes) ? reply.url : null } : null,
+      );
+    },
+    saveFiles(batch, progress) {
+      const title = cleanBatchTitle(batch?.title);
+      const asked = Array.isArray(batch?.files) ? batch.files : [];
+      const files = asked.map((f) => ({ name: cleanFileName(f?.name), type: cleanFileType(f?.type), bytes: cleanFileBytes(f?.bytes) }));
+      const sound = files.length > 0 && files.length <= FILE_BATCH.files && files.every((f) => f.name && f.bytes) && files.reduce((sum, f) => sum + f.bytes!.length, 0) <= FILE_BATCH.bytes;
+      if (state !== "unlocked" || !frame || !filesAtOnce || !title || !sound) return Promise.resolve(null);
+      const given = files as { name: string; type: string; bytes: Uint8Array }[];
+      const hashes = given.map((f) => fileHash(f.bytes));
+      const request = { t: "file-save-batch" as const, id: `fb${++n}`, title, files: given, ...(batch.post === true ? { post: true as const } : {}) };
+      return putToThem<FilesSaved>(
+        request,
+        (reply) => {
+          if (reply.t !== "files-saved") return null;
+          // Each one named goes to the first file given with those bytes, not yet named, and only with an address that
+          // names them. Anything else it names is no file of these.
+          const out: FilesSaved["files"] = given.map(() => null);
+          let stranger = false;
+          for (const f of reply.files) {
+            const at = hashes.findIndex((hash, i) => hash === f.sha256 && out[i] === null);
+            if (at < 0 || !urlNamesHash(f.url, f.sha256)) stranger = true;
+            else out[at] = { sha256: f.sha256, url: f.url, size: f.size, already: f.already === true };
+          }
+          const partial = reply.partial === true || out.some((f) => f === null);
+          return { files: out, partial, reason: reply.reason ?? (partial ? (stranger || reply.partial !== true ? "not-these-bytes" : null) : null) };
+        },
+        progress ? { progress } : {},
       );
     },
     pickFile() {

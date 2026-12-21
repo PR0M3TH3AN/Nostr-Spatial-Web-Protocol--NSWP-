@@ -5,7 +5,10 @@
   better UI indications on what ammount of space on blossom the world is taking up. And that entire settings panel
   needs to be a larger pop-out modal in the center of the screen rather than a small right side editor panel."
 - **Who:** the Forge session; BitLogin for a one-approval batch, if its signer needs it.
-- **State (2026-12-21):** asked. High priority: it's in the owner's way every time he publishes.
+- **State (2026-12-21):** asked. High priority: it's in the owner's way every time he publishes. Part 1's shape is
+  agreed by the Forge and BitLogin (`file-save-batch`). The kit's `signer.saveFiles` is built, on NSWP branch
+  `forge-one-press-batch`; BitLogin's signer side is on its `feat/one-press-batch`; the Forge's one-press publish loop
+  is on `claude/forge-publish-loop`.
 - **Related:** [forge-engine-areas](forge-engine-areas.md), [forge-worlds-are-bitportal-worlds](forge-worlds-are-bitportal-worlds.md),
   [stay-in-the-3d-world](../../docs/backlog/README.md).
 

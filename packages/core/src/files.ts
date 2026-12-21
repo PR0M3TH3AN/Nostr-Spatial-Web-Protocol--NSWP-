@@ -17,6 +17,23 @@ export const FILE_LIMITS = {
   name: 120,
 } as const;
 
+/**
+ * Public files saved at one press (`file-save-batch`, protocol/10-identity.md, "Many files at one press"): at most
+ * `files` of them and `bytes` in all, each within `FILE_LIMITS`, under a `title` of at most that many characters (the
+ * Forge's publish, 2026-12-21: the owner was asked once for each of up to ~160 files).
+ */
+export const FILE_BATCH = { files: 200, bytes: 200 * 1024 * 1024, title: 120 } as const;
+/** Why a batch was saved only in part, as the signer says it. */
+export const FILE_BATCH_REASONS = ["server-refused", "payment-needed", "full", "too-big", "no-server", "window-closed"] as const;
+export type FileBatchReason = (typeof FILE_BATCH_REASONS)[number];
+
+/** A batch's title: one plain line, cut at `FILE_BATCH.title` characters; "" for none. */
+export function cleanBatchTitle(input: unknown): string {
+  if (typeof input !== "string") return "";
+  const line = [...input].map((c) => (hidden(c.codePointAt(0)!) ? " " : c)).join("").replace(/\s+/g, " ").trim();
+  return [...line].slice(0, FILE_BATCH.title).join("").trim();
+}
+
 /** A character nobody sees, or that moves the words around it: never part of a name. */
 const hidden = (c: number): boolean => c < 32 || (c >= 127 && c <= 159) || (c >= 0x200b && c <= 0x200f) || (c >= 0x2028 && c <= 0x202e) || (c >= 0x2060 && c <= 0x2069) || c === 0xfeff;
 
@@ -63,7 +80,13 @@ export function cleanFileUrl(input: unknown): string {
 
 /** Whether that address names exactly these bytes: the hash in it is theirs. An address that doesn't is not believed. */
 export function fileUrlNames(url: unknown, bytes: Uint8Array): boolean {
+  return urlNamesHash(url, fileHash(bytes));
+}
+/** A file's sha256, in hex: what an address that keeps it by its contents ends with. */
+export const fileHash = (bytes: Uint8Array): string => bytesToHex(sha256(bytes));
+/** Whether a public file's address ends with this sha256 (`fileUrlNames`, for bytes already hashed). */
+export function urlNamesHash(url: unknown, hash: string): boolean {
   const clean = cleanFileUrl(url);
   const named = /\/([0-9a-f]{64})(\.[a-z0-9]{1,10})?$/.exec(clean ? new URL(clean).pathname : "")?.[1];
-  return !!named && named === bytesToHex(sha256(bytes));
+  return !!named && named === hash;
 }
