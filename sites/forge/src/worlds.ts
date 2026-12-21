@@ -707,7 +707,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const result=await opening(new URL("/?recipe=/lantern-tarn.json",location.href));
       if(result.refused)throw Error("Lantern Tarn unavailable. Try again.");
       return result;
-    }),
+    },false,false,undefined,"lantern-tarn"),
   });
   for (const [example, label] of [
     ["stress", "Bellwater 320 m · BitPulse"],

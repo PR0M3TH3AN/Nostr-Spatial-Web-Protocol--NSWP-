@@ -11,6 +11,7 @@ export const ourMaps: Readonly<Record<string, string>> = {
   "split-falls": "Split Falls",
   "oak-grove": "Oak Grove",
   "woodland-dive": "Woodland Dive",
+  "lantern-tarn": "Lantern Tarn 640 m",
 };
 export const startMap = "Start map";
 const own = "own world", most = 4;
