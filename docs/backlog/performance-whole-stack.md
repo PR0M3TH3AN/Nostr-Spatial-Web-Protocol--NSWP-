@@ -81,7 +81,8 @@ and BitBrowser's and the Forge's own entries, which their sessions are sending.
 Only a real Quest can settle these. Use BitBrowser with its test log on, so the figures are read from the log and the
 owner needn't write any down. In this order, so the most useful answers come first:
 
-1. **The Forge today (entries 2 and 4):** [Quest check 113](../owner-quest-checks.md), parts A and C. About 10 minutes.
+1. **The Forge today (entries 2 and 4):** [Quest check 113](../owner-quest-checks.md), parts A and B, once the Forge build that marks
+   its tests in the headset's log is live. Not before: today's build would have to be run again. Part C can be done now.
 2. **COMBATRIG today (entry 1):** check 92, a minute seated and a minute on foot. About 5 minutes.
 3. **COMBATRIG drawn once for both eyes:** check 102. About 5 minutes.
 4. **Cyberspace's arrival (entry 6):** arrive, stand still for 20 seconds, leave and arrive again. About 2 minutes. Say
