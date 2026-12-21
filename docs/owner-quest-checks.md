@@ -2340,7 +2340,9 @@ shows where the present build stands. The same test on the laptop then gives the
 
 **A. Bellwater, once (about four minutes)**
 
-1. In BitBrowser, open https://forge.bitblocks.network/?example=stress640 and enter VR.
+1. In BitBrowser, open https://forge.bitblocks.network/?example=stress640. The VR button at the bottom goes away a few
+   seconds after the world starts, on purpose. If it's gone, press the mark in the corner, then **View → Enter VR**.
+   Already in VR in the Forge? Open **Worlds → Bellwater 640 m · Streaming** instead.
 2. On the wrist: **View → Quest 3S · BitPulse comparison**, then **Quest 3S · Run & send**. If it says **I confirm 72 Hz ·
    Run & send**, press that.
 3. Look straight ahead and touch nothing. It moves you between nine views, with fades. Opening the menu stops it.
