@@ -39,7 +39,8 @@ import {
   type Entry,
 } from "./library.js";
 import { asBackdrop } from "./scenery.js";
-import { newRecipe, stateRoot, type Recipe } from "./voxel/recipe.js";
+import { landscapeWorld, terrainChoices, type TerrainChoice } from "./landscape-world.js";
+import { stateRoot, type Recipe } from "./voxel/recipe.js";
 
 import { browser } from "./browse.js";
 import { type Door } from "./doors.js";
@@ -56,7 +57,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let who = account(signer),
     busy = false,
     status = "",
-    flat = true,
+    terrain:TerrainChoice = "flat",
+    choosingTerrain = false,
+    relief = 100,
+    roughness = 60,
     side:64|320|640 = 64,
     page = 0;
   let rows: Entry[] = [],
@@ -522,11 +526,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       () => resolveWorld(s, signer, latest || (s.startsWith("https://") && new URL(s).searchParams.get("latest") === "1")),
       true,
     );
+  const randomSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
+  let previewSeed=randomSeed();
   function create(seed: number) {
     return load(async () => {
-      const recipe = newRecipe(seed, side);
-      if (flat) recipe.terrain.heightMm = 0;
-      return { recipe };
+      return { recipe: landscapeWorld(seed,side,terrain,relief,roughness) };
     });
   }
   const browse = browser(
@@ -1051,6 +1055,57 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
   }
   add({
+    id: "fg-world-size", icon:"look", hidden:main,
+    label:()=>side===640?"New world size · 640 m (experimental)":side===320?"New world size · 320 m (experimental)":"New world size · 64 m",
+    act(){ side=side===64?320:side===320?640:64; c.add(); },
+  });
+  add({
+    id: "fg-flat", icon: "look", hidden: main,
+    label: () => choosingTerrain ? "Close terrain choices" : "Terrain · " + terrainChoices[terrain] + " ›",
+    act() { choosingTerrain=!choosingTerrain; c.add(); },
+  });
+  for (const kind of Object.keys(terrainChoices) as TerrainChoice[]) add({
+    id:"fg-terrain-"+kind, icon:"raise", label:terrainChoices[kind],
+    hidden:()=>main() || !choosingTerrain,
+    on:()=>kind===terrain,
+    act(){ terrain=kind; choosingTerrain=false; c.add(); },
+  });
+  const noHeightmap=()=>main() || choosingTerrain || terrain==="flat" || terrain==="rolling";
+  add({
+    id:"fg-relief", icon:"raise", hidden:noHeightmap,
+    label:()=>"Relief · "+relief+"%",
+    act(){ relief=relief===100?150:relief===150?50:100; c.add(); },
+  });
+  add({
+    id:"fg-roughness", icon:"look", hidden:noHeightmap,
+    label:()=>"Roughness · "+roughness+"%",
+    act(){ roughness=roughness===60?100:roughness===100?20:60; c.add(); },
+  });
+  add({
+    id:"fg-terrain-preview",kind:"tile",icon:"shuffle",hidden:noHeightmap,
+    label:()=>"Shuffle · Seed "+previewSeed,
+    picture:()=>noHeightmap()?null:images.landscape(previewSeed,side,terrain,relief,roughness),
+    act(){ previewSeed=randomSeed(); c.add(); },
+  });
+  add({
+    id: "fg-new",
+    icon: "raise",
+    label: () => noHeightmap() ? "New world · random seed" : "Create "+terrainChoices[terrain],
+    hidden: () => main() || choosingTerrain,
+    act: () => create(noHeightmap() ? randomSeed() : previewSeed),
+  });
+  add({
+    id: "fg-seed",
+    kind: "field",
+    icon: "raise",
+    label: "New from seed",
+    hidden: () => main() || choosingTerrain,
+    act: (s) => {
+      if (!s || !/^\d{1,10}$/.test(s.trim()) || +s > 0xffffffff) return say("Choose a seed from 0 to 4294967295.");
+      return create(+s);
+    },
+  });
+  add({
     id:"fg-pump-house",icon:"look",label:"Pump House · Effects & lighting",hidden:main,
     act:()=>load(async()=>{
       const result=await opening(new URL("/?recipe=/pump-house.json",location.href));
@@ -1104,38 +1159,6 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if(result.refused)throw Error("Woodland unavailable. Try again.");
       return result;
     },false,true),
-  });
-  add({
-    id: "fg-world-size", icon:"look", hidden:main,
-    label:()=>side===640?"New world size · 640 m (experimental)":side===320?"New world size · 320 m (experimental)":"New world size · 64 m",
-    act(){ side=side===64?320:side===320?640:64; c.add(); },
-  });
-  add({
-    id: "fg-new",
-    icon: "shuffle",
-    label: "New world · random seed",
-    hidden: main,
-    act: () => create(crypto.getRandomValues(new Uint32Array(1))[0]),
-  });
-  add({
-    id: "fg-flat",
-    icon: "look",
-    label: () => (flat ? "Terrain · Flat" : "Terrain · Rolling hills"),
-    hidden: main,
-    act() {
-      flat = !flat;
-    },
-  });
-  add({
-    id: "fg-seed",
-    kind: "field",
-    icon: "raise",
-    label: "New from seed",
-    hidden: main,
-    act: (s) => {
-      if (!s || !/^\d{1,10}$/.test(s.trim()) || +s > 0xffffffff) return say("Choose a seed from 0 to 4294967295.");
-      return create(+s);
-    },
   });
   add({
     id: "fg-reference",

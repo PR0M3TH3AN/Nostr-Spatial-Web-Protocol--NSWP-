@@ -110,3 +110,16 @@ it("round-trips the Ferry Inn, both elevation extremes, lamps and forest as inde
   expect(release.parts.some(p=>p.slot==="branch")).toBe(true);
   expect(await unpackDistrict(store,release)).toEqual(source);
 });
+
+it("keeps a generated heightmap and its separate editable stroke through spatial release assembly",async()=>{
+  const {landscapeWorld}=await import("../src/landscape-world.js");
+  const {hillsHeight}=await import("../src/voxel/field.js");
+  const {store}=storage();
+  const r=landscapeWorld(9,640,"fjords");
+  r.district=[0,0];
+  r.edits.push({id:1,op:"add",radiusMm:1500,pointsMm:[[0,hillsHeight(r,0,0),0]]});
+  const source=await document(r);
+  const release=await packDistrict(store,source);
+  expect(release.parts.map(p=>p.slot)).toEqual(["scene","tile"]);
+  expect(await unpackDistrict(store,release)).toEqual(source);
+});

@@ -6,6 +6,7 @@
  * No world, kit or DOM dependency: this file can move into the kit as it is.
  */
 export {DISTRICT_MM,strokeReach,touchesDistrict} from "./district.js";
+import { landscapes, type LandformMap } from "./heightmap.js";
 import type { Process } from "./flow.js";
 import type { Landform } from "./forms.js";
 import { SCHEMA, DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, int, normalizeEdits, landscapeBounds } from "./strokes.js";
@@ -24,9 +25,11 @@ export { SCHEMA } from "./strokes.js";
  *   4: framed BitPortal door entities.
  *   5: landscape displacement lattice and extended vertical domain.
  *   6: editable lofts.
+ *   7: seeded heightmap terrain.
  */
-export const FORMAT = 6;
-export function formatNeeded(studio?: Studio, edits?: readonly Stroke[]) {
+export const FORMAT = 7;
+export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain']) {
+  if (terrain?.map) return 7;
   if (studio?.blocks.some(b=>b.loft)) return 6;
   if (edits?.some(s=>s.profile?.pitchMm)) return 5;
   if (studio?.zones?.some(z=>z.kind==="bitportal")) return 4;
@@ -75,7 +78,7 @@ export interface Recipe {
   /** [minX, minY, minZ, maxX, maxY, maxZ]: nothing is made or edited outside. */
   boundsMm: [number, number, number, number, number, number];
   grid: { cellMm: number; chunkCells: number; fieldEncoding: "i16-mm-v1" };
-  terrain: { preset: "rolling-hills"; baseMm: number; heightMm: number };
+  terrain: { preset: "rolling-hills" | "heightmap-v1"; map?: LandformMap; baseMm: number; heightMm: number };
   edits: Stroke[];
   studio?: Studio;
 }
@@ -99,7 +102,9 @@ export function normalize(input: unknown): Recipe {
   const seed = int(r.seed, "seed", 0, 0xffffffff);
   const b = (r.boundsMm ?? DEFAULTS.boundsMm) as unknown[];
   if (!Array.isArray(b) || b.length !== 6) throw new Error("boundsMm is six whole numbers");
-  const boundsMm = landscapeBounds(b.map((v, i) => int(v, `boundsMm[${i}]`, -1_000_000, 1_000_000)) as Recipe["boundsMm"], r.edits);
+  const t = (r.terrain ?? {}) as Record<string, unknown>;
+  const generated = t.preset === "heightmap-v1";
+  const boundsMm = landscapeBounds(b.map((v, i) => int(v, `boundsMm[${i}]`, -1_000_000, 1_000_000)) as Recipe["boundsMm"], r.edits, generated);
   if (!(boundsMm[0] < boundsMm[3] && boundsMm[1] < boundsMm[4] && boundsMm[2] < boundsMm[5])) throw new Error("boundsMm: each min below its max");
   const g = (r.grid ?? {}) as Record<string, unknown>;
   const grid: Recipe["grid"] = {
@@ -111,25 +116,38 @@ export function normalize(input: unknown): Recipe {
   for (const v of boundsMm) if (v % (grid.cellMm * grid.chunkCells) !== 0) throw new Error("boundsMm must fall on chunk borders");
   let district:Recipe["district"];
   if(r.district!==undefined){
-    if(!Array.isArray(r.district)||r.district.length!==2||boundsMm.some((v,i)=>v!==landscapeBounds(LARGE_BOUNDS,r.edits)[i])||
+    if(!Array.isArray(r.district)||r.district.length!==2||boundsMm.some((v,i)=>v!==landscapeBounds(LARGE_BOUNDS,r.edits,generated)[i])||
       grid.cellMm!==250||grid.chunkCells!==32)throw Error("District requires two coordinates and a 640 m landscape.");
     district=[int(r.district[0],"district X",-2147483648,2147483647)||0,
       int(r.district[1],"district Z",-2147483648,2147483647)||0];
   }
-  const t = (r.terrain ?? {}) as Record<string, unknown>;
-  if ((t.preset ?? "rolling-hills") !== "rolling-hills") throw new Error("terrain.preset must be rolling-hills");
+  if (!generated && ((t.preset ?? "rolling-hills") !== "rolling-hills" || t.map!==undefined))
+    throw new Error("Unknown terrain preset.");
+  let map: LandformMap | undefined;
+  if (generated) {
+    const m=t.map as LandformMap;
+    if (!m || typeof m.kind!=="string" || !Object.hasOwn(landscapes,m.kind) ||
+        ![64000,320000,640000].includes(m.spanMm) ||
+        Object.keys(m).some(k=>!["kind","spanMm","roughness"].includes(k)))
+      throw Error("Invalid heightmap settings.");
+    map={kind:m.kind,spanMm:m.spanMm,roughness:int(m.roughness,"roughness",0,100)};
+  }
   const terrain: Recipe["terrain"] = {
-    preset: "rolling-hills",
+    preset: generated ? "heightmap-v1" : "rolling-hills",
+    ...(map ? {map} : {}),
     baseMm: int(t.baseMm ?? DEFAULTS.terrain.baseMm, "terrain.baseMm", boundsMm[1], boundsMm[4]),
-    heightMm: int(t.heightMm ?? DEFAULTS.terrain.heightMm, "terrain.heightMm", 0, 16000),
+    heightMm: int(t.heightMm ?? DEFAULTS.terrain.heightMm, "terrain.heightMm", generated ? 1 : 0, generated ? 240000 : 16000),
   };
+  if (generated && (terrain.baseMm+terrain.heightMm>boundsMm[4]-250 ||
+      terrain.baseMm-terrain.heightMm/4<boundsMm[1]+250))
+    throw Error("The heightmap exceeds this world's elevation range.");
   const edits = normalizeEdits(r.edits, boundsMm, district);
-  const tall = boundsMm[1]===-128000 && boundsMm[4]===384000 && edits.some(s=>s.profile?.pitchMm);
+  const tall = boundsMm[1]===-128000 && boundsMm[4]===384000 && (generated || edits.some(s=>s.profile?.pitchMm));
   const studio = r.studio === undefined ? undefined : layout(r.studio,
     boundsMm[3] === 320000 || boundsMm[3] === 160000 ? boundsMm[3] : 32000, tall);
   if(studio?.marks?.some(m=>m.facing && m.points.some(p=>p[2]<boundsMm[1] || p[2]>boundsMm[4])))
     throw Error("Paint must stay within the landscape's height range.");
-  const format = formatNeeded(studio, edits);
+  const format = formatNeeded(studio, edits, terrain);
   return { schema: SCHEMA, ...(format ? { format } : {}), seed, ...(district?{district}:{}), units: "mm", boundsMm, grid, terrain, edits, ...(studio ? { studio } : {}) };
 }
 

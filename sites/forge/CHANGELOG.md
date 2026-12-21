@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Generate a landscape.** In My Worlds choose a size and open Terrain. Try Alpine mountains, River valley, Desert dunes, Badlands, Mesas, Volcanic island, Archipelago or Glacial fjords. Adjust Relief and Roughness, tap the shaded preview to shuffle the seed, then choose Create. New from seed recreates a landscape with the same settings. Sculpt, paint and save it like any other world. The generated base uses no stroke budget.
+
 - **Walk to the next district.** In a saved local atlas or a linked public atlas, approach an open edge in Explore. Forge prepares the adjoining ground and preserves your direction when you cross. Save your changes first. Use Worlds if the way is blocked.
 - **Mountain shelter.** Ferry Inn now has a second building high on a ridge. Select a plain room or closed floor, choose Clip corner and drag a coral handle. Drag a blue midpoint to move a wall. The shelter, its foundation and its light remain editable.
 - **Lighting preview.** The probe readout shows the lit sample count and worker time. Walls and floors restrict how the preview blends light across rooms.

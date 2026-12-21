@@ -1182,7 +1182,7 @@ export class Forge {
     const c = this.baseCache;
     if (c && c.recipe === recipe && c.history === this.drainHistory && c.requested === this.requested) return c.base;
     const edits=this.drainHistory.slice(0,this.requested);
-    const base = { ...recipe, edits, boundsMm:landscapeBounds(recipe.boundsMm,edits) };
+    const base = { ...recipe, edits, boundsMm:landscapeBounds(recipe.boundsMm,edits,!!recipe.terrain.map) };
     this.baseCache = { recipe, history: this.drainHistory, requested: this.requested, base };
     return base;
   }
@@ -1601,7 +1601,7 @@ export class Forge {
     // worker validates the full ordered history and budget before any swap.
     try {
       if (history.length > LIMITS.strokes || st.s.id <= (r.edits.at(-1)?.id ?? 0) ||
-          !normalizeEdits([st.s],landscapeBounds(r.boundsMm,history),r.district).length) throw Error("Invalid terrain stroke.");
+          !normalizeEdits([st.s],landscapeBounds(r.boundsMm,history,!!r.terrain.map),r.district).length) throw Error("Invalid terrain stroke.");
     }
     catch(err){this.clearPreviews();this.refuse((err as Error).message);return;}
     this.requested = history.length;
@@ -1845,12 +1845,12 @@ export class Forge {
       try {
         // Only local history traversal has the identical, already checked
         // studio and bounds. Layout, co-op and region changes rebuild the frame.
-        const boundsMm=landscapeBounds(r.boundsMm,r.edits);
+        const boundsMm=landscapeBounds(r.boundsMm,r.edits,!!r.terrain.map);
         if(boundsMm[1]!==previous.boundsMm[1]){
           // The first landscape stroke (and its Undo) changes the canonical
           // prefix and possibly the feature level after the edit array.
           r={...r,boundsMm};
-          const format=formatNeeded(r.studio,r.edits);
+          const format=formatNeeded(r.studio,r.edits,r.terrain);
           if(format)r.format=format;
           else delete r.format;
           frame=strokeFrame(r).frame;

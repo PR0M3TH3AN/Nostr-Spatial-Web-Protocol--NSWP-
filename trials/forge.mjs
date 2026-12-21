@@ -1893,6 +1893,57 @@ async function editorLodTrial() {
       check("seam · clean worker and shader",!h.errors.length,h.errors);
       return;
     }
+    if(process.argv.includes("--heightmap")){
+      const run=(id,value)=>ev(([id,v])=>window.__nswpTest.controls.run(id,v),[id,value]);
+      await click("Worlds");
+      const panel=page.getByLabel("Forge worlds",{exact:true});
+      const choose=id=>panel.locator('[data-id="'+id+'"]').click({timeout:6000});
+      await choose("fg-world-size");
+      await choose("fg-world-size");
+      await choose("fg-flat");
+      await choose("fg-terrain-volcano");
+      await choose("fg-roughness");
+      await choose("fg-relief");
+      const thumb=panel.locator('[data-id="fg-terrain-preview"] canvas');
+      const visibleMap=()=>thumb.evaluate(c=>c.getContext("2d").getImageData(90,90,1,1).data[3] && c.toDataURL());
+      const before=await until(visibleMap,8000);
+      await choose("fg-terrain-preview");
+      check("heightmap · shuffle updates the preview",!!before && !!await until(async()=>{
+        const next=await visibleMap();
+        return !!next && before!==next;
+      },8000));
+      await h.shot("heightmap-picker");
+      const seed=Number((await panel.locator('[data-id="fg-terrain-preview"]').textContent()).split("Seed ").pop());
+      await choose("fg-new");
+      if(!await until(()=>ev(()=>window.__forge.recipe().terrain.map?.kind==="volcano"),30000))
+        throw Error("Heightmap did not open. "+h.errors.join(" "));
+      const initial=await h.settled(0);
+      const r=await ev(()=>window.__forge.recipe());
+      check("heightmap · generated in the editor",initial && r.seed===seed && r.terrain.heightMm===180000 &&
+        r.terrain.map.roughness===100 && r.studio.ocean && r.format===7,r.terrain);
+      await frames(10);
+      await page.mouse.move(550,350);
+      await page.mouse.down({button:"right"});
+      await page.mouse.move(665,160,{steps:8});
+      await page.mouse.up({button:"right"});
+      await frames(6);
+      await h.shot("heightmap");
+      await dock.locator('[data-tool="Raise"]').click();
+      await run("fg-range-sculpt-entry","32");
+      await frames(4);
+      await page.mouse.move(506,368);
+      await page.mouse.down();
+      await page.mouse.move(546,354,{steps:4});
+      await page.mouse.up();
+      const raised=await h.settled(1);
+      check("heightmap · raised and saved",raised?.saved && raised.root!==initial.root,raised);
+      await run("forge-undo");
+      check("heightmap · undo to generator",(await h.settled(0))?.root===initial.root);
+      await run("forge-redo");
+      check("heightmap · redo preserves generator",!!raised && (await h.settled(1))?.root===raised.root);
+      check("heightmap · clean worker and shader",!h.errors.length,h.errors);
+      return;
+    }
     if(process.argv.includes("--island")){
       const root=(await forge()).root;
       await dock.locator('[data-tool="Raise"]').click();

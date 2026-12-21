@@ -1,3 +1,4 @@
+import type { landscapeWorld } from "./landscape-world.js";
 import { picture, type Entry } from "./library.js";
 
 // The list travels with a tiny portable relief map. Upgrade only visible
@@ -5,7 +6,9 @@ import { picture, type Entry } from "./library.js";
 // a side effect of browsing. No worker or WebGL scene stays resident.
 export function worldPictures(body: (root:string)=>Promise<string|null>, changed:()=>void) {
   const cache = new Map<string,HTMLCanvasElement>();
-  const queue = new Map<HTMLCanvasElement,Entry>();
+  type Settings=Parameters<typeof landscapeWorld>;
+  const queue = new Map<HTMLCanvasElement,Entry|Settings>();
+  let preview: {key:string; canvas:HTMLCanvasElement} | undefined;
   let worker: Worker | undefined;
   let busy = false;
   let cancel: (()=>void) | undefined;
@@ -20,10 +23,10 @@ export function worldPictures(body: (root:string)=>Promise<string|null>, changed
     busy = true;
     const [canvas,info] = pair;
     queue.delete(canvas);
-    const current = () => cache.get(info.root) === canvas;
+    const current = () => Array.isArray(info) ? preview?.canvas===canvas : cache.get(info.root) === canvas;
     try {
-      const text = await body(info.root);
-      if(!text || !current())return;
+      const request=Array.isArray(info)?{landscape:info}:{info,text:await body(info.root)};
+      if(("text" in request && !request.text) || !current())return;
       const w = worker ??= new Worker(new URL("./world-preview-worker.js",document.baseURI), {type:"module"});
       const bitmap = await new Promise<ImageBitmap|null>((resolve)=>{
         function finish(image:ImageBitmap|null) {
@@ -40,7 +43,7 @@ export function worldPictures(body: (root:string)=>Promise<string|null>, changed
         const timer = setTimeout(stop,5000);
         cancel = w.onerror = w.onmessageerror = stop;
         w.onmessage = ({data}) => finish(data);
-        try {w.postMessage({info,text});} catch {stop();}
+        try {w.postMessage(request);} catch {stop();}
       });
       if(bitmap) {
         try {
@@ -59,6 +62,19 @@ export function worldPictures(body: (root:string)=>Promise<string|null>, changed
     }
   }
   return {
+    landscape(...settings:Settings) {
+      const key=JSON.stringify(settings);
+      if(preview?.key===key)return preview.canvas;
+      if(preview)queue.delete(preview.canvas);
+      const canvas=document.createElement("canvas");
+      canvas.width=canvas.height=128;
+      preview={key,canvas};
+      if(typeof Worker!=="undefined") {
+        queue.set(canvas,settings);
+        void next();
+      }
+      return canvas;
+    },
     image(info:Entry) {
       const cached = cache.get(info.root);
       if(cached)return cached;
@@ -81,6 +97,7 @@ export function worldPictures(body: (root:string)=>Promise<string|null>, changed
       cache.delete(root);
     },
     clear() {
+      preview=undefined;
       cache.clear();
       queue.clear();
       cancel?.();

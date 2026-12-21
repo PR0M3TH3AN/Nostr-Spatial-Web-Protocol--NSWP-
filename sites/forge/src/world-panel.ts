@@ -36,6 +36,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
  [data-tone=warn]{color:#fff;border:1px dashed #aaa}
  main>button.world{display:flex;align-items:center;gap:12px;padding:7px}
  .world canvas{height:auto;width:clamp(72px,28%,98px);flex:none;border-radius:7px}
+ .world[data-id=fg-terrain-preview] canvas{width:42%}
  .world span{font-size:15px;font-weight:600;min-width:0}
  .world small{display:block;font-size:12px;font-weight:450;opacity:.78;margin-top:5px}
  .world[data-id=fg-details]{flex-direction:column;gap:7px}
@@ -69,7 +70,9 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
     const section = c.view().sections.find((s) => s.id === "my-worlds");
     if (!section) return;
     const panel = section.items.map(row => row.id).join(" ");
-    const scroll = panel === previous ? main.scrollTop : 0;
+    const terrainChange = panel.includes("fg-flat") && previous.includes("fg-flat") &&
+      panel.includes("fg-terrain-flat") !== previous.includes("fg-terrain-flat");
+    const scroll = panel === previous || terrainChange ? main.scrollTop : 0;
     const samePanel = previous === panel;
     previous = panel;
     const key = (root.activeElement as HTMLElement | null)?.dataset.id;
@@ -183,6 +186,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
       main.append(b);
     }
     main.scrollTop = scroll;
+    if (terrainChange) main.querySelector('[data-id="fg-world-size"]')?.scrollIntoView({block:"start"});
     if (key) root.querySelector<HTMLElement>('[data-id="' + CSS.escape(key) + '"]')?.focus({ preventScroll: true });
     dirty = false;
   }

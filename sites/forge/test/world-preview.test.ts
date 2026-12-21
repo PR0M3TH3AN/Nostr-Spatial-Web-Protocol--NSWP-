@@ -78,3 +78,27 @@ it("loads visible device copies sequentially, reuses completed pictures and rele
   expect(workers[1].onmessage).toBeNull();
   expect(drawImage).toHaveBeenCalledOnce();
 });
+
+it("queues only the latest landscape, drops stale images and never reads a save for a new world",async()=>{
+  const drawImage=vi.fn();
+  vi.stubGlobal("document",{baseURI:"https://example.invalid/",createElement:()=>({getContext:()=>({drawImage})})});
+  const worker={postMessage:vi.fn(),terminate:vi.fn(),onmessage:null as null|((event:unknown)=>void)};
+  vi.stubGlobal("Worker",class {constructor(){return worker;}});
+  const changed=vi.fn(),read=vi.fn();
+  const list=worldPictures(read,changed);
+  list.landscape(1,640,"valley");
+  list.landscape(2,640,"valley");
+  const final=list.landscape(3,640,"islands");
+  const close=vi.fn();
+  worker.onmessage!({data:{width:128,close}});
+  await vi.waitFor(()=>expect(worker.postMessage).toHaveBeenCalledTimes(2));
+  expect(worker.postMessage).toHaveBeenLastCalledWith({landscape:[3,640,"islands"]});
+  expect(changed).not.toHaveBeenCalled();
+  worker.onmessage!({data:{width:128,close}});
+  await vi.waitFor(()=>expect(worker.terminate).toHaveBeenCalledOnce());
+  expect(read).not.toHaveBeenCalled();
+  expect(close).toHaveBeenCalledTimes(2);
+  expect(changed).toHaveBeenCalledOnce();
+  expect(drawImage).toHaveBeenCalledOnce();
+  expect(list.landscape(3,640,"islands")).toBe(final);
+});

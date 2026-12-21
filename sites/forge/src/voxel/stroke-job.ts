@@ -32,7 +32,7 @@ export async function prepareStroke(input: Recipe, request: StrokeRequest) {
   stamps?.push(performance.timeOrigin + performance.now());
   // Undoing the last broad stroke changes the vertical band too.
   const oldEdits = edits.slice(0, from).concat(removed);
-  const before = { ...r, edits: oldEdits, boundsMm: landscapeBounds(r.boundsMm,oldEdits) };
+  const before = { ...r, edits: oldEdits, boundsMm: landscapeBounds(r.boundsMm,oldEdits,!!r.terrain.map) };
   const dirty = new Set<string>();
   const changed=removed.concat(edits.slice(from));
   for (const stroke of changed) {

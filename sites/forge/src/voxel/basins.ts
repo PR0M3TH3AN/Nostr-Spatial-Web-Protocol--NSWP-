@@ -62,7 +62,7 @@ export class BasinCache {
       this.previous = undefined;
       return null;
     }
-    const signature = JSON.stringify([r.boundsMm, r.terrain.baseMm, needsBanks(r, marks),
+    const signature = JSON.stringify([r.boundsMm, r.seed, r.terrain, needsBanks(r, marks),
       r.studio?.sea, r.studio?.marks?.filter(m => channel(m) || m.kind === "drain")]);
     if (this.previous?.signature === signature) return this.previous.plan;
     this.previous = undefined;

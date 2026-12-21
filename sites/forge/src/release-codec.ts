@@ -88,7 +88,7 @@ export async function split(doc: Document, tiled=false, pack?:(raw:Uint8Array)=>
   const { recipe } = await verify(doc.info, doc.recipe);
   fileOf({ info: doc.info, recipe });
   const s=recipe.studio;
-  const landscape=recipe.edits.some(e=>e.profile?.pitchMm);
+  const landscape=!!recipe.terrain.map || recipe.edits.some(e=>e.profile?.pitchMm);
   const layers=s && (s.plants?.length || s.decals?.length || s.blocks.length || s.effects?.length ||
     s.models?.length || s.lights.length || s.marks?.length || s.signs?.length || s.zones?.length ||
     s.ranger || s.rules || s.sounds || s.inputs || s.game || s.dive);

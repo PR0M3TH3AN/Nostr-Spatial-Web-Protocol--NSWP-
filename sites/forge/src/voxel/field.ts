@@ -39,42 +39,11 @@ export const parseKey = (k: string): ChunkKey => {
   return { cx, cy, cz };
 };
 
-/** Floor division of whole numbers, exact for any safe integers (negative ones too). */
-export function idiv(n: number, d: number): number {
-  let q = Math.floor(n / d);
-  if (q * d > n) q--;
-  else if ((q + 1) * d <= n) q++;
-  return q;
-}
+import { idiv, valueNoise } from "./noise.js";
+export { idiv, valueNoise } from "./noise.js";
+import { mapHeight, mapRange } from "./heightmap.js";
 
 const clamp16 = (v: number): number => (v > FIELD_MAX ? FIELD_MAX : v < -FIELD_MAX ? -FIELD_MAX : v);
-
-/** A 32-bit hash of (seed, i, j, octave): the noise's lattice values. */
-function lattice(seed: number, i: number, j: number, octave: number): number {
-  let h = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(i, 0xc2b2ae35) ^ Math.imul(j, 0x27d4eb2f) ^ Math.imul(octave + 1, 0x165667b1);
-  // Math.imul uses only 32 bits. Fold higher lattice bits into the
-  // hash too, preserving every legacy lattice value (including negatives).
-  if(i!==(i|0))h^=Math.imul((i-(i|0))/4294967296,0x27d4eb2d);
-  if(j!==(j|0))h^=Math.imul((j-(j|0))/4294967296,0x165667b5);
-  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
-  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
-  return (h ^ (h >>> 15)) >>> 0;
-}
-
-/** One octave of value noise at (x, z) mm, lattice spacing `l` mm: 0 to 65535, smooth between lattice points. */
-export function valueNoise(seed: number, x: number, z: number, l: number, octave: number): number {
-  const i = idiv(x, l);
-  const j = idiv(z, l);
-  const tx = x - i * l;
-  const tz = z - j * l;
-  // A whole-number smoothstep: 0 to l.
-  const sx = idiv(tx * tx * (3 * l - 2 * tx), l * l);
-  const sz = idiv(tz * tz * (3 * l - 2 * tz), l * l);
-  const v = (a: number, b: number) => lattice(seed, a, b, octave) >>> 16;
-  const top = v(i, j) + idiv((v(i + 1, j) - v(i, j)) * sx, l);
-  const bottom = v(i, j + 1) + idiv((v(i + 1, j + 1) - v(i, j + 1)) * sx, l);
-  return top + idiv((bottom - top) * sz, l);
-}
 
 // The mesh workers also see revisions from previews, Undo and streaming.
 // Limit cached control nodes per worker independently of stroke history.
@@ -165,7 +134,7 @@ export function laterLift(r:Recipe,s:Stroke,x:number,z:number) {
   if (!after) return 0;
   // Only pay for extra noise at the ceiling or floor. A saturated lift
   // moves fine detail by the actual rise, never the unclipped brush height.
-  const mid=r.terrain.baseMm+before,reach=Math.ceil(r.terrain.heightMm*5/8);
+  const mid=r.terrain.baseMm+before,reach=r.terrain.map ? r.terrain.heightMm : Math.ceil(r.terrain.heightMm*5/8);
   if(mid+Math.min(0,after)-reach>=r.boundsMm[1]+250 &&
      mid+Math.max(0,after)+reach<=r.boundsMm[4]-250)return after;
   const initial=baseHeight(r,x,z)+before;
@@ -181,7 +150,7 @@ export function liftedBox(r:Recipe,s:Stroke):ReturnType<typeof strokeBox> {
   const b=strokeBox(s);
   const all=landscape(r);
   if(all.length && all[all.length-1].s.id>s.id){
-    const reach=Math.ceil(r.terrain.heightMm*5/8);
+    const reach=r.terrain.map ? r.terrain.heightMm : Math.ceil(r.terrain.heightMm*5/8);
     let low=r.terrain.baseMm-reach, high=r.terrain.baseMm+reach, min=0,max=0;
     for(const l of all) {
       const [a,d]=l.range(Math.max(b[0],r.boundsMm[0]-16000),Math.max(b[2],r.boundsMm[2]-16000),
@@ -205,6 +174,12 @@ export function liftedBox(r:Recipe,s:Stroke):ReturnType<typeof strokeBox> {
 export function hillRange(r:Recipe,x:number,z:number,span:number):[number,number] {
   const reach=Math.ceil(r.terrain.heightMm*5/8);
   let min=r.terrain.baseMm-reach,max=r.terrain.baseMm+reach;
+  if (r.terrain.map) {
+    const [dx,dz]=r.district ?? [0,0];
+    const [low,high]=mapRange(r.terrain.map,r.seed,r.terrain.heightMm,
+      x*1000+dx*DISTRICT_MM,z*1000+dz*DISTRICT_MM,span*1000);
+    min=r.terrain.baseMm+low;max=r.terrain.baseMm+high;
+  }
   if (r.boundsMm[1]!==-128000) return [min,max];
   for(const l of landscape(r)){
     const [a,b]=l.range(x*1000,z*1000,(x+span)*1000,(z+span)*1000);
@@ -223,6 +198,7 @@ export function hillsHeight(r: Recipe, x: number, z: number): number {
 function baseHeight(r:Recipe,x:number,z:number) {
   const { baseMm, heightMm } = r.terrain;
   if(r.district){x+=r.district[0]*DISTRICT_MM;z+=r.district[1]*DISTRICT_MM;}
+  if(r.terrain.map)return baseMm+mapHeight(r.terrain.map,r.seed,heightMm,x,z);
   const broad = valueNoise(r.seed, x, z, 16000, 0);
   const fine = valueNoise(r.seed, x, z, 5000, 1);
   return baseMm + idiv(broad * heightMm, 65535) + idiv(fine * idiv(heightMm, 4), 65535) - idiv(heightMm * 5, 8);
@@ -659,7 +635,7 @@ export class HillCache {
   hits = 0;
   get(r: Recipe, origin: number[], size: number): Int32Array {
     if(r.boundsMm[1]===-128000)return heightTile(r,origin,size);
-    const base = [r.seed, r.district, r.terrain.preset, r.terrain.baseMm, r.terrain.heightMm, r.grid.cellMm, size].join("/");
+    const base = [r.seed, r.district, r.terrain.preset, JSON.stringify(r.terrain.map), r.terrain.baseMm, r.terrain.heightMm, r.grid.cellMm, size].join("/");
     if (base !== this.base) {
       this.tiles.clear();
       this.base = base;
@@ -776,7 +752,7 @@ export function candidateChunks(r: Recipe): ChunkKey[] {
   const [x0, y0, z0, x1, y1, z1] = r.boundsMm.map((v) => idiv(v, span)) as [number, number, number, number, number, number];
   const keys = new Map<string, ChunkKey>();
   for (let cz = z0; cz < z1; cz++) for (let cx = x0; cx < x1; cx++) {
-    if (r.boundsMm[1]===-128000) {
+    if (r.boundsMm[1]===-128000 || r.terrain.map) {
       const [lo,hi]=hillRange(r,cx*span/1000,cz*span/1000,span/1000);
       for(let cy=idiv(lo-1,span);cy<=idiv(hi,span);cy++)keys.set(keyOf({cx,cy,cz}),{cx,cy,cz});
       continue;

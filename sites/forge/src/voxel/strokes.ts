@@ -36,13 +36,13 @@ export function landscapePitch(radiusMm: number) {
   for (let i=pitches.length-1;i>=0;i--) if (radiusMm>=pitches[i]*32) return pitches[i];
 }
 
-export function landscapeBounds(bounds: Recipe["boundsMm"], edits: unknown): Recipe["boundsMm"] {
+export function landscapeBounds(bounds: Recipe["boundsMm"], edits: unknown, generated=false): Recipe["boundsMm"] {
   const [x,y,z,X,Y,Z] = bounds;
   if ((X!==160000 && X!==320000) || x!==-X || z!==x || Z!==X ||
       !(y===-8000 && Y===24000 || y===-128000 && Y===384000)) return bounds;
   const coarse = Array.isArray(edits) && edits.length<=LIMITS.strokes &&
     edits.some(s=>s?.profile?.pitchMm!==undefined && s?.radiusMm && s?.pointsMm?.length);
-  return coarse ? [x,-128000,z,X,384000,Z] : [x,-8000,z,X,24000,Z];
+  return coarse || generated ? [x,-128000,z,X,384000,Z] : [x,-8000,z,X,24000,Z];
 }
 
 /** Also used for a stroke-only revision of an already verified landscape. */
