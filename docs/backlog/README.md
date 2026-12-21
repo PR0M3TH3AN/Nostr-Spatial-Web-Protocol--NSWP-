@@ -398,3 +398,5 @@ urgent (a live fault), it goes first.
 | [first-click-takes-and-presses](first-click-takes-and-presses.md) | At a desk in intense, the first click on something pressable takes the mouse and presses it (2026-12-21) | NSWP builder | briefed |
 | [forge-engine-areas](forge-engine-areas.md) | Forge as a serious engine: one specialist subagent per area under the Forge session; a CryEngine-like plant painter; forest recipes as presets (asked 2026-12-21) | Forge | planned |
 | [forge-roadmap-survey-and-far-lod](forge-roadmap-survey-and-far-lod.md) | Survey Codex's Forge roadmap; a 4x coarser far terrain LOD on the largest map (asked 2026-12-21) | the Forge session | building |
+| [bitpulse-for-everything](bitpulse-for-everything.md) | All analytics, feedback, performance figures and logs go through BitPulse; nothing from a device straight to the laptop (asked 2026-12-21) | BitPulse, with every session | started |
+| [bitrelay-default-relay](bitrelay-default-relay.md) | BitRelay first in every app's default relays; people can add others or remove it (asked 2026-12-21) | BitRelay; NSWP builder; BitLogin; every app | asked |
