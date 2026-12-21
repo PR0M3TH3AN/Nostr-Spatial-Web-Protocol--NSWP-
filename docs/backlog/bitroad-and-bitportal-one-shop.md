@@ -21,3 +21,7 @@ whose seller account BitRoad's BitUnlock products sell under, whether ordinary-t
 whether BitRoad's Buy uses BitLogin's panel on the web. BitRoad's recommendation for each is "as today for now".
 After C, the kit's half is a picture on each item note (`thumb`) and an address that opens a world with a chosen item
 in reach.
+
+**2026-12-21, evening: approved.** The owner's "Yes to all" covered the design (all six parts) and the platform's share, 8%
+everywhere. BitRoad starts with a page for every item and paid world; the NSWP builder does `thumb` and the address. A new
+web address and opening sales are still asked separately.

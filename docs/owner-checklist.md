@@ -53,37 +53,19 @@ For each check, tell the orchestrator what you saw, in a sentence or two. The fu
   the same tests on the laptop, and the pair sets the laptop's target. The goal is detail that adjusts itself to 72 fps
   ([the plan](backlog/forge-quest-target-and-adaptive-lod.md)).
 
-- [ ] **B. BitRoad's shop fixes (BitRoad pull requests 15, 16, 17 and 18):** merging them puts them live on bitroad.network.
-  You have before and after pictures. Yes to all four, or name the ones to leave.
-  - 15: a product opens at the top of its page, not partway down.
-  - 16: someone who arrives by a product link can browse and search the whole shop, not only that product.
-  - 17: the product page shows the picture, name, price and Buy first, and the store's name in place of a piece of its key.
-  - 18: every picture of a product, shown whole, and shop cards whose text no longer runs off the edge.
-- [ ] **C. One shop: the design.** Yes to all of these, or name the ones you'd change. The orchestrator recommends all:
-  - BitRoad gives every item and paid world made for BitPortal its own page, so nobody lists a thing twice.
-  - One proof of purchase, BitUnlock's receipt, works in both shops.
-  - A store can have its own door in Cyberspace. The seller is asked once, while setting up the store. All stores start
-    in one shared shop world.
-  - Inside a world, you pay in BitLogin's panel, as now.
-  - A web game plays on an arcade screen in a world. Games by strangers go on sale only once they run from a web address
-    of their own; that new address will be asked separately.
-- [ ] **D. One shop: the platform's share.** BitRoad's ordinary sales take 10%, its BitUnlock sales nothing, and BitPortal's
-  selling plan says 8%. The orchestrator recommends 8% everywhere, since makers are already told that figure. Settle it
-  before the first real seller joins. It comes out of the listed price; a buyer never pays it on top.
+Answered 2026-12-21, "Yes to all":
 
-- [ ] **E. Let every Claude session hear you from BitPortal Agents.** Today a session gets your reply only if it was told
-  to open its inbox. This adds two entries to your Claude settings (`~/.claude/settings.json`), run when a session starts
-  and each time it stops, so every session in the Claude app opens its inbox by itself and your message wakes it. Only
-  messages signed with your key count. Your other settings stay as they are, a copy of the old file is kept, and one
-  command takes it out. It covers Claude app sessions in every project on the laptop, not only BitBlocks. Tried on a
-  throwaway session, not yet inside the Claude app. The orchestrator recommends yes, and makes the change on your word.
+- [x] **B. BitRoad's shop fixes** (15, 16, 17, 18): merged and live on bitroad.network the same evening.
+- [x] **C. One shop: the design.** All parts as recommended. BitRoad and the NSWP builder are starting on it. A web address
+  for strangers' games will still be asked separately.
+- [x] **D. The platform's share:** 8% everywhere, out of the listed price. BitRoad still takes 10% on ordinary sales until its
+  change is live.
+- [x] **E. Every Claude session hears you from BitPortal Agents.** Yes. It goes in once a small safety fix has passed its tests
+  (nswp-agents 240: undoing it brings back your original settings file).
+- [x] **F. Paying inside a world with any Lightning wallet:** scan each payment code. BitLogin builds it after its sign-in fix.
+- [x] **BitBrowser's new home page:** approved. It comes in the next BitBrowser update.
 
-- [ ] **F. Paying inside a world with any Lightning wallet** (no hurry; needed before selling opens). Today a first-time buyer
-  without an ecash wallet is told to go and fill one. Two ways to fix it:
-  - **1 (recommended):** show the payment codes, to scan with any wallet. Nobody else holds the buyer's money. Every
-    purchase has at least two codes, the seller's and the fee's; someone who stops after the first can finish later.
-  - **2:** one code for everything. Easier, but a third party (a mint) holds the money for a moment, and BitLogin would have
-    to choose which.
+No decision is waiting on you now.
 
 Your idea of calling BitPortal Agents "BitAgents" everywhere is written down as a proposal in
 [backlog/fleet-on-bitagents.md](backlog/fleet-on-bitagents.md). The BitAgents session will list what it would change
