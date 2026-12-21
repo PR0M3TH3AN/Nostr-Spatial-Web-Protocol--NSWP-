@@ -31,9 +31,12 @@ export interface AlloyOptions {
 
 /**
  * The most lamps a surface is lit by. Two cost about 1.2 ms a frame on a laptop where a wall by a lamp fills both eyes,
- * and next to nothing across a room (measured 2026-12-21); more would need the light cut off with distance first.
+ * and next to nothing across a room (measured 2026-12-21).
  */
 export const ALLOY_LAMPS = 2;
+
+/** How far a lamp's light reaches, in metres: it fades to nothing there, and costs nothing past it. */
+export const LAMP_REACH = 3;
 
 export interface Alloy extends THREE.ShaderMaterial {
   /** Call each frame with seconds since the start. */
@@ -109,15 +112,18 @@ export function createAlloy(accent: THREE.ColorRepresentation, opts: AlloyOption
         c += uAccent * pow(1.0 - facing, 3.0) * 0.16;${
           lamps
             ? `
-        // Lamplight, on faces turned to a lamp, falling off with distance. A lamp's own lantern is marked by its glow.
+        // Lamplight, on faces turned to a lamp, falling off with distance and gone by its reach. A lamp's own lantern is marked by its glow.
         float glow = vGlow > 1.5 ? vGlow - 2.0 : vGlow;
         float warm = 0.0;
         for (int i = 0; i < ${lamps.at.length}; i++) {
           vec3 to = uLamp[i] - vWorld;
           float d2 = dot(to, to);
-          warm += (max(dot(N, to) * inversesqrt(d2 + 0.0001), 0.0) * 0.85 + 0.15) / (1.0 + d2 * 1.1);
+          if (d2 < ${(LAMP_REACH * LAMP_REACH).toFixed(1)}) {
+            float near = 1.0 - d2 * d2 * ${(1 / LAMP_REACH ** 4).toFixed(6)};
+            warm += (max(dot(N, to) * inversesqrt(d2 + 0.0001), 0.0) * 1.615 + 0.285) * near * near / (1.0 + d2 * 1.1);
+          }
         }
-        c += uWarm * (vTone * 9.0 + 0.03) * warm * 1.9;`
+        c += uWarm * (vTone * 9.0 + 0.03) * warm;`
             : ""
         }
         // Colours that shift with the angle, for things meant to be looked at.

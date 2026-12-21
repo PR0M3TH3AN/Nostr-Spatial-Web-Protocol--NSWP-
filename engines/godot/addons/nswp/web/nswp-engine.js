@@ -59841,6 +59841,7 @@ void main() {
 
   // packages/sdk/src/alloy.ts
   var ALLOY_LAMPS = 2;
+  var LAMP_REACH = 3;
   var SKY_GLSL = `
 vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
   float h = clamp(d.y, -1.0, 1.0);
@@ -59899,15 +59900,18 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
         c += mirror * (0.1 + 0.75 * fresnel) * uGloss;
         // A rim of the place's light where the surface turns away.
         c += uAccent * pow(1.0 - facing, 3.0) * 0.16;${lamps ? `
-        // Lamplight, on faces turned to a lamp, falling off with distance. A lamp's own lantern is marked by its glow.
+        // Lamplight, on faces turned to a lamp, falling off with distance and gone by its reach. A lamp's own lantern is marked by its glow.
         float glow = vGlow > 1.5 ? vGlow - 2.0 : vGlow;
         float warm = 0.0;
         for (int i = 0; i < ${lamps.at.length}; i++) {
           vec3 to = uLamp[i] - vWorld;
           float d2 = dot(to, to);
-          warm += (max(dot(N, to) * inversesqrt(d2 + 0.0001), 0.0) * 0.85 + 0.15) / (1.0 + d2 * 1.1);
+          if (d2 < ${(LAMP_REACH * LAMP_REACH).toFixed(1)}) {
+            float near = 1.0 - d2 * d2 * ${(1 / LAMP_REACH ** 4).toFixed(6)};
+            warm += (max(dot(N, to) * inversesqrt(d2 + 0.0001), 0.0) * 1.615 + 0.285) * near * near / (1.0 + d2 * 1.1);
+          }
         }
-        c += uWarm * (vTone * 9.0 + 0.03) * warm * 1.9;` : ""}
+        c += uWarm * (vTone * 9.0 + 0.03) * warm;` : ""}
         // Colours that shift with the angle, for things meant to be looked at.
         if (uSheen > 0.0) {
           vec3 shift = 0.5 + 0.5 * cos(6.2831 * (facing * 1.2 + vec3(0.0, 0.33, 0.67)) + vWorld.y * 1.5);

@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { buildLayoutEvent, parseLayoutEvent, type LayoutInput } from "@nswp/core";
-import { ALLOY_LAMPS, createAlloy } from "../src/alloy.js";
+import { ALLOY_LAMPS, createAlloy, LAMP_REACH } from "../src/alloy.js";
 import { createHome, type Home } from "../src/home.js";
 import { LAMP_GLOW } from "../src/mesh.js";
 
@@ -57,6 +57,15 @@ describe("a home's lamps in a colour of their own", () => {
     home.update(0, 0.016);
     const [first] = uniforms.uLamp!.value as THREE.Vector3[];
     expect(first!.toArray().map((n) => Math.round(n * 1000) / 1000)).toEqual([5, 3.64, 4.4]);
+  });
+
+  it("reach no further than a few metres: past it their light is not worked out", () => {
+    const lit = metal(homeOf({ lamps: "#ffa04d" }, two)).material.fragmentShader;
+    expect(LAMP_REACH).toBe(3);
+    expect(lit).toContain("if (d2 < 9.0)");
+    // Nothing left of it at the reach, so there is no edge to see.
+    const near = Number(/d2 \* d2 \* ([\d.]+)/.exec(lit)![1]);
+    expect((1 - 81 * near) ** 2).toBeLessThan(1e-6);
   });
 
   it("burn in it themselves, every one, though only the first few light the room", () => {
