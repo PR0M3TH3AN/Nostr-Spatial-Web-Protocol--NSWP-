@@ -132,6 +132,7 @@ const cropAt = async (v, screen, name) => {
 // ---- The Gallery at a desk: a room door, then a hall door close by.
 {
   const v = await open("gallery");
+  const spawn = await v.ev(() => window.__nswpTest.where());
   const door = await v.ev(() => window.__nswpTest.doors()[0]);
   // Its picture, as the world loads it.
   await v.until(() => v.ev(() => (window.__nswpTest.state.previews ?? 0) > 0), 30000);
@@ -147,7 +148,9 @@ const cropAt = async (v, screen, name) => {
   results["room doors"] = room;
   if (AFTER) check("the Gallery's own doors: every window glass", room.length > 0 && room.every((w) => !w.water), room);
 
-  await v.ev(() => window.__nswpTest.teleport(...window.__nswpTest.where()));
+  // Stand the test hall at spawn. Starting it in front of the Gallery's
+  // working Grove door sends the next three-metre step through that door.
+  await v.ev((at) => window.__nswpTest.teleport(...at), spawn);
   const origin = await stand(v);
   const h = await settle(v);
   await v.ev((at) => (window.__nswpTest.teleport(at[0] - 0.2, at[1] - 3), window.__nswpTest.face(-90)), origin);
