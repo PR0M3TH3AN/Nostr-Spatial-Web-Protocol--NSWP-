@@ -2813,6 +2813,12 @@ sounds.moved(metres);
   `leave`, `micOn`, `micOff`, `notice`, `chat`, `error`. Each has a default
   made in the browser. `play(cue, { distance, pan })` plays one from where
   somebody stands: `chat` is, when someone writes.
+- **A jump and its landing sound the same:** two footsteps back to back, a
+  little louder than a step (`jumped()`, `landed()`; the owner, 2026-12-17).
+  The landing is heard where a jump comes down (`addJump`) and where a long
+  move at once lands (`moved`, past 1.2 m in a frame). A theme's own `land`
+  file is played in its place; a theme that sets `land` or `step` to `null`
+  hears no landing. An engine's `play("land")` is the same landing.
 - **The kit's own files.** Serve `packages/sdk/sounds/` from your site and
   pass its address: `createSounds({ kit: "/sounds/kit/" })`. The defaults are
   then recorded: seventeen cues, a room's hum, a piece of music. Without it,
