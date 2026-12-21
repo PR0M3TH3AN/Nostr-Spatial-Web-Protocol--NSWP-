@@ -26,12 +26,13 @@ Update BitBrowser first: the update feed offers the Dev 2026-12-21 picker build.
 
 - [ ] **2. New Quest 3S checks,** each once it is out (111, 112 and 114 are ready now):
   - **Quest check 111. The Forge over water:** the brush, your hands and the menu's guide lines, at Lantern Tarn.
-    Live since 2026-12-21 (build 1597b58f, kit 0.171.0, is the one live now). Also the three 30-second Lantern Tarn runs it lists.
+    Live since 2026-12-21 (build 1597b58f, kit 0.171.0, is the one live now).
   - **Quest check 112. The BitBrowser Dev picker build:** the file picker, staying signed in, the microphone and
     dictation, the keyboard, BitLogin's popup, and saving files. Ready now.
-  - **Quest check 113. The Forge's Quest target,** about 10 minutes, parts A and C ready now (B waits on a Forge fix): three 30-second Lantern
-    Tarn runs, one "Compare locally" at the Bellwater 640 station, and at Lantern Tarn zoomed all the way out with
-    the performance monitor on, three normal strokes and three with the 24 m brush, a screenshot after each set.
+  - **Quest check 113. The Forge's Quest target:** only part C, about 4 minutes, is ready. At Lantern Tarn zoomed all the
+    way out with the performance monitor on, make three normal strokes and three with the 24 m brush, with a screenshot
+    after each set. **Please leave parts A and B:** the next Forge build lets us read their results from your headset's
+    log, and today's doesn't.
   - **Quest check 114. The Agents menu in VR:** your threads and chat in one headset panel, drafts, long replies
     paged on the wrist, and sending me "VR test". Live now (BitPortal 3042d5e).
 - [ ] **3. Older Quest checks, still unanswered:** posting or following in a world signed in by phone, and checks
