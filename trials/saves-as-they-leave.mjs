@@ -14,7 +14,7 @@ import { createServer } from "node:https";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { ROOT, HOST, SEALED_LAUNCH } from "./lib.mjs";
+import { ROOT, HOST, SEALED } from "./lib.mjs";
 const pw = await import(`${ROOT}/node_modules/playwright-core/index.mjs`);
 const { build } = await import(`${ROOT}/node_modules/esbuild/lib/main.js`);
 const { WebSocketServer } = await import(`${ROOT}/node_modules/ws/wrapper.mjs`);
@@ -86,9 +86,9 @@ await new Promise((ok) => server.listen(PORT, "0.0.0.0", ok));
 const checks = [];
 const check = (name, ok, saw) => (checks.push({ name, ok: !!ok }), console.log(`${ok ? "✓" : "✗"} ${name}${ok ? "" : ` · ${JSON.stringify(saw)}`}`));
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
-const sealed = SEALED_LAUNCH(pw.chromium, { channel: "chrome", headless: true }, HOST);
-sealed.args = sealed.args.map((a) => a.replace("--host-resolver-rules=", `--host-resolver-rules=MAP ${RELAY} ${HOST}, `));
-const browser = await pw.chromium.launch(sealed);
+// Sealed as every trial is, with the relay's one name ahead of the rule that sends every other name nowhere.
+const named = (arg) => arg.replace("--host-resolver-rules=", `--host-resolver-rules=MAP ${RELAY} ${HOST}, `);
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST).map(named)] });
 /** A visit with one save sent and a newer one waiting, `quietMs` after it: past 30 s the relay's connection is let go. */
 const visit = async (context, quietMs = 0) => {
   kept = [];
