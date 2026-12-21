@@ -2671,6 +2671,32 @@ has passed. Then it deploys the worlds first and BitPortal last, and checks
 what came up. If it stops part way it says which sites were deployed.
 Deploying is the owner's to approve each time: `--go` is run on their word.
 
+### The fault log
+
+Every Three.js world keeps a short log on the visitor's device: the last ten
+minutes at most, in a fixed amount of memory. `addViewControls` starts it, so
+a world does nothing for it. In the menu's **Help** a visitor can read it,
+copy it to whoever is helping them, or turn it off (then what it held is gone).
+
+- **What it notes:** how long the menu, the shaders and the first picture
+  took; one row for each second of frames, with how many were late and what
+  was new in the worst one; a part of the frame that stopped (`frame-guard`);
+  a door and what came of it; the room's state; the graphics being lost; a
+  headset session beginning and ending.
+- **What it can't hold:** anything but the words and capped numbers in
+  `packages/sdk/src/world-events.ts`. Never which world, who is in it, a key,
+  an address or an error's text. It has no network code.
+- **After a reload** the page before is still there, under "The page before
+  this one": the fault that made someone reload isn't lost with it.
+- **To note something of your world's own,** use a word already on the list:
+  `noteWorld("open", { step: "world-code", result: "failed", ms })` from
+  `nswp-sdk/three`. An unlisted word is kept as unknown.
+- **A world with a log of its own** (`DebugLog`, `watchFrames`) counts the
+  frames in one of them only: `worldLog()!.countFrames = false`.
+
+It doesn't replace `?meter` (docs/headset-checklist.md), which measures one
+run when it is asked to.
+
 ### The latest, in a page that is already open
 
 `addViewControls` adds one more control, which shows only when it has

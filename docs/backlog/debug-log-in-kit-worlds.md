@@ -3,7 +3,11 @@
 - **Asked:** 2026-12-21, by the owner: "add any bitpulse logs you might need to debug." Asked whether its code may be
   public inside the apps that use it: "Yes, that's fine."
 - **Who:** NSWP builder (kit, then the template). Forge has its own list, and the two share one copy of the log.
-- **State:** asked. After the failed door's words.
+- **State:** built in the kit, from `addViewControls`, so every Three.js world and the template have it with no change of
+  their own (`packages/sdk/src/world-log.ts`). Items 1, 2, 4 and 5 below are done; 3 has its switch
+  (`worldLog()!.countFrames = false`), which the Forge sets when its own log lands. Still to note: a world's own steps as
+  it opens (in `sites/shared/world.ts` and the template's `boot.ts`), files, what relays were asked, and lines to other
+  people.
 
 ## What it is
 

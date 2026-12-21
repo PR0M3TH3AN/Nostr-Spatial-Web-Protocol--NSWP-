@@ -52,6 +52,9 @@ in front of you, or look low and ahead for the **Menu** button: either opens
 the console, with the way back, Turn around, and the room's controls. Nothing has been tried on a real headset yet;
 [`docs/headset-checklist.md`](docs/headset-checklist.md) is what to try.
 
+Something went wrong in a world? Open its menu, **Help**, then **Read the fault log**: what loaded, what was late and what failed, in the last ten minutes.
+It holds fixed words and numbers only (never which world, who is there, or an address), stays on your device, and can be turned off there.
+
 ### Share a room (experimental)
 
 Every world has a peer-to-peer room: other visitors appear as avatars, and
