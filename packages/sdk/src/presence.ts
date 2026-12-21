@@ -6,6 +6,7 @@
  * Everything here that isn't drawing is the same for a world made with another engine: `drawn()` gives such a
  * world each person as plain shapes and pictures to draw for itself (engine-people.ts), from this one copy.
  */
+import { heardPad } from "./hands-off.js";
 import { createOwnGrips, type OwnGripsOptions } from "./own-grips.js";
 import { letPinchGo, takePinch } from "./pinch-taken.js";
 import * as THREE from "three";
@@ -1222,9 +1223,11 @@ export function createPresence(d: PresenceOptions): Presence {
     return ball.center.distanceTo(at) - ball.radius <= SWAP_REACH;
   };
   const tendSwap = (): void => {
-    const sources = [...(d.renderer.xr.getSession()?.inputSources ?? [])];
+    const inHeadset = d.renderer.xr.getSession();
+    const sources = [...(inHeadset?.inputSources ?? [])];
     for (const side of ["left", "right"] as const) {
-      const pad = sources.find((x) => x.handedness === side)?.gamepad;
+      const source = sources.find((x) => x.handedness === side);
+      const pad = source ? heardPad(inHeadset, source) : null;
       const now = !!pad?.buttons[1]?.pressed;
       const began = now && !squeezedWas[side];
       squeezedWas[side] = now;

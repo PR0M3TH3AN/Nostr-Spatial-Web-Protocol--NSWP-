@@ -12,6 +12,7 @@
  * This is the Phase 4b spike: guests only. Joining a room shows your IP
  * address to the other members, so join only after the visitor has agreed.
  */
+import { keepHandsOff } from "./hands-off.js";
 import * as THREE from "three";
 import { addPerformanceControl, createPerformanceMonitor, type PerformanceMonitor } from "./performance.js";
 export { createPerformanceMonitor, type PerformanceMonitor, type MonitorOptions, type MonitorDetail, type MonitorReading } from "./performance.js";
@@ -691,6 +692,8 @@ export async function addViewControls(
       session.removeEventListener("end", gone);
       if (over) return;
     }
+    // While the headset's own keyboard or menu is in front, no press reaches the world: heard before three hears it.
+    keepHandsOff(session);
     meter?.watch(session);
     // The sources the session says it added while three takes it over, three hears too: only the others are said again.
     const heard = new Set<XRInputSource>();
@@ -906,6 +909,7 @@ export { padMeanings } from "./ui/model.js";
 export { createXrInput, type GrabOptions, type XrInput, type XrInputInfo, type XrInputOptions } from "./input.js";
 export { createFrameGuard, FRAME_GUARD_SAYS, WORLD_PART_STOPPED, type FrameGuard } from "./frame-guard.js";
 export { worldPlay, WORLD_BODIES_MOST, type WorldBody, type WorldLanded, type WorldPlay } from "./world-play.js";
+export { handsOff, heardPad, keepHandsOff } from "./hands-off.js";
 export { CASUAL_COMFORT, DEFAULT_COMFORT, INTENSE_COMFORT, isIntense, readPad, type Comfort, type PadState } from "./actions.js";
 export { addPanelControls, createPanels, type Panel, type PanelContent, type PanelInfo, type Panels, type PanelsOptions } from "./panels.js";
 export { LIBRARY_LIMITS, PANEL_LIMITS, PANEL_LOOKS, type LibraryItem, type PanelLook, type PanelPlace, type PanelRecord, type PanelSource } from "./panel-store.js";

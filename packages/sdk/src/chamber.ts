@@ -29,6 +29,7 @@
  *   const answer = await crossing.ask({ title, address, lines, switches, choices, pages, buttons, lead, countdown });
  *   // and route its presses as the console's: const hit = crossing.pick(raycaster); crossing.aim(hit); crossing.press(hit)
  */
+import { heardPad } from "./hands-off.js";
 import * as THREE from "three";
 import { createAlloy, type Alloy } from "./alloy.js";
 import { MeshBuilder } from "./mesh.js";
@@ -720,8 +721,9 @@ export function createCrossing(o: CrossingOptions): Crossing {
   const stickScroll = (dt: number) => {
     if (!aimed || !laid || laid.content <= laid.view.h) return;
     let y = 0;
-    for (const source of o.session?.()?.inputSources ?? []) {
-      const axes = source.gamepad?.axes ?? [];
+    const session = o.session?.();
+    for (const source of session?.inputSources ?? []) {
+      const axes = heardPad(session, source)?.axes ?? [];
       const v = axes[3] ?? axes[1] ?? 0;
       if (Math.abs(v) > Math.abs(y)) y = v;
     }

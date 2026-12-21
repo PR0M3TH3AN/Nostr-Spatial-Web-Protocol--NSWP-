@@ -4941,11 +4941,11 @@ var NSWP = (() => {
     const was = bagTints(newest2)[item] ?? {};
     if (JSON.stringify(Object.entries(was).map(([s, c]) => `${s}=${c}`)) === JSON.stringify(words2))
       return null;
-    const kept2 = newest2.tags.filter((t) => Array.isArray(t) && t.every((x) => typeof x === "string") && !SITE_MARKS.includes(t[0] ?? "") && t[0] !== "d" && t[0] !== "alt" && !(t[0] === "tint" && itemCoordinate(t[1]) === item)).map((t) => [...t]);
+    const kept3 = newest2.tags.filter((t) => Array.isArray(t) && t.every((x) => typeof x === "string") && !SITE_MARKS.includes(t[0] ?? "") && t[0] !== "d" && t[0] !== "alt" && !(t[0] === "tint" && itemCoordinate(t[1]) === item)).map((t) => [...t]);
     return {
       kind: BAG_KIND,
       created_at: Math.max(Math.floor(change2.now), newest2.created_at + 1),
-      tags: [["d", BAG_D], ...kept2, ...words2.length ? [["tint", item, ...words2]] : [], ["alt", "A bag: the items this person has"]],
+      tags: [["d", BAG_D], ...kept3, ...words2.length ? [["tint", item, ...words2]] : [], ["alt", "A bag: the items this person has"]],
       content: ""
     };
   }
@@ -4966,11 +4966,11 @@ var NSWP = (() => {
       return null;
     if (add && bagIn({ tags: had }).length >= BAG_LIMITS.items)
       return null;
-    const kept2 = add ? [...had.map((t) => [...t]), ["a", add, ...change2.relay ? [change2.relay] : []]] : had.filter((t) => !names(t) && !(t[0] === "tint" && itemCoordinate(t[1]) === which)).map((t) => [...t]);
+    const kept3 = add ? [...had.map((t) => [...t]), ["a", add, ...change2.relay ? [change2.relay] : []]] : had.filter((t) => !names(t) && !(t[0] === "tint" && itemCoordinate(t[1]) === which)).map((t) => [...t]);
     return {
       kind: BAG_KIND,
       created_at: Math.max(Math.floor(change2.now), newest2 ? newest2.created_at + 1 : 0),
-      tags: [["d", BAG_D], ...kept2, ["alt", "A bag: the items this person has"]],
+      tags: [["d", BAG_D], ...kept3, ["alt", "A bag: the items this person has"]],
       content: ""
     };
   }
@@ -5822,8 +5822,8 @@ var NSWP = (() => {
     return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   };
   function encodeSettings(settings) {
-    const { size: _body, ...kept2 } = cleanSettings(settings);
-    const clean3 = kept2;
+    const { size: _body, ...kept3 } = cleanSettings(settings);
+    const clean3 = kept3;
     if (!hasSettings(clean3))
       return "";
     const text2 = toBase64Url(JSON.stringify(clean3));
@@ -6347,8 +6347,8 @@ var NSWP = (() => {
         closed.write = now;
       next[clean3] = { ok, failed: failed2, at: now, ...closed.read !== void 0 || closed.write !== void 0 ? { closed } : {} };
     }
-    const kept2 = Object.entries(next).sort((a, b) => b[1].at - a[1].at).slice(0, RELAY_PICK.kept);
-    return Object.fromEntries(kept2);
+    const kept3 = Object.entries(next).sort((a, b) => b[1].at - a[1].at).slice(0, RELAY_PICK.kept);
+    return Object.fromEntries(kept3);
   }
   function pickRelays(o) {
     const open3 = (url) => !o.for || !relayClosed(o.notes[url], o.for, o.now);
@@ -9667,8 +9667,8 @@ ${roomName}`)));
       return { t: "files-saved", id: d.id, files: files2, ...d.partial === true ? { partial: true, ...reason } : {} };
     }
     if (d.t === "file-saved" && cleanFileName(d.name) && typeof d.size === "number" && Number.isSafeInteger(d.size) && d.size >= 0) {
-      const kept2 = d.private !== false;
-      return { t: "file-saved", id: d.id, name: cleanFileName(d.name), size: d.size, private: kept2, ...!kept2 && cleanFileUrl(d.url) ? { url: cleanFileUrl(d.url) } : {} };
+      const kept3 = d.private !== false;
+      return { t: "file-saved", id: d.id, name: cleanFileName(d.name), size: d.size, private: kept3, ...!kept3 && cleanFileUrl(d.url) ? { url: cleanFileUrl(d.url) } : {} };
     }
     if (d.t === "file" && cleanFileName(d.name) && cleanFileBytes(d.bytes))
       return { t: "file", id: d.id, name: cleanFileName(d.name), type: cleanFileType(d.type), bytes: cleanFileBytes(d.bytes), ...cleanFileUrl(d.url) ? { url: cleanFileUrl(d.url) } : {} };
@@ -11299,8 +11299,8 @@ postMessage({ t: "started" });
     return { seconds, to: meterAddress(q2.get("meterTo")), note: meterNote(q2.get("meterNote")) };
   }
   function meterNote(given) {
-    const kept2 = String(given ?? "").replace(/[^A-Za-z0-9 .,:_+-]/g, "").replace(/\s+/g, " ").trim().slice(0, METER.nameChars).trim();
-    return kept2 || null;
+    const kept3 = String(given ?? "").replace(/[^A-Za-z0-9 .,:_+-]/g, "").replace(/\s+/g, " ").trim().slice(0, METER.nameChars).trim();
+    return kept3 || null;
   }
   function meterAddress(given) {
     if (!given)
@@ -12777,12 +12777,12 @@ postMessage({ t: "started" });
   function showsPictures() {
     if (shown !== null) return shown;
     const came = arrivedSettings().pictures;
-    let kept2 = null;
+    let kept3 = null;
     try {
-      kept2 = localStorage.getItem(PICTURES_KEY);
+      kept3 = localStorage.getItem(PICTURES_KEY);
     } catch {
     }
-    shown = came ?? kept2 !== "0";
+    shown = came ?? kept3 !== "0";
     if (came !== void 0) keep(shown);
     reportSettings("pictures", () => ({ pictures: showsPictures() }), (now) => void (now.pictures !== void 0 && now.pictures !== shown && setShowsPictures(now.pictures)));
     return shown;
@@ -12894,28 +12894,28 @@ postMessage({ t: "started" });
   // packages/sdk/src/no-answer.ts
   var NO_ANSWER_HOLD = { first: 30, most: 600 };
   function createNoAnswer(now, hold = NO_ANSWER_HOLD) {
-    const kept2 = /* @__PURE__ */ new Map();
+    const kept3 = /* @__PURE__ */ new Map();
     return {
       held: (key) => {
-        const k = kept2.get(key);
+        const k = kept3.get(key);
         return !!k && now() < k.until;
       },
       due: (key) => {
-        const k = kept2.get(key);
+        const k = kept3.get(key);
         return !!k && now() >= k.until;
       },
-      has: (key) => kept2.has(key),
-      asking: (key) => kept2.get(key)?.until === Number.POSITIVE_INFINITY,
+      has: (key) => kept3.has(key),
+      asking: (key) => kept3.get(key)?.until === Number.POSITIVE_INFINITY,
       ask(key) {
-        const k = kept2.get(key);
-        kept2.set(key, { until: Number.POSITIVE_INFINITY, hold: k?.hold ?? 0 });
+        const k = kept3.get(key);
+        kept3.set(key, { until: Number.POSITIVE_INFINITY, hold: k?.hold ?? 0 });
       },
       noAnswer(key) {
-        const last = kept2.get(key)?.hold ?? 0;
+        const last = kept3.get(key)?.hold ?? 0;
         const next = last ? Math.min(hold.most, last * 2) : hold.first;
-        kept2.set(key, { until: now() + next * 1e3, hold: next });
+        kept3.set(key, { until: now() + next * 1e3, hold: next });
       },
-      forget: (key) => void kept2.delete(key)
+      forget: (key) => void kept3.delete(key)
     };
   }
 
@@ -12925,8 +12925,8 @@ postMessage({ t: "started" });
   var read = () => {
     if (notes) return notes;
     try {
-      const kept2 = JSON.parse(globalThis.localStorage?.getItem(KEY2) ?? "{}");
-      notes = kept2 && typeof kept2 === "object" && !Array.isArray(kept2) ? kept2 : {};
+      const kept3 = JSON.parse(globalThis.localStorage?.getItem(KEY2) ?? "{}");
+      notes = kept3 && typeof kept3 === "object" && !Array.isArray(kept3) ? kept3 : {};
     } catch {
       notes = {};
     }
@@ -12946,9 +12946,9 @@ postMessage({ t: "started" });
     const notes2 = withMonitors(read());
     return [...new Set(urls.map(cleanRelayUrl).filter(Boolean))].filter((u) => pickRelays({ own: [u], usual: [], notes: notes2, now: at, for: to }).relays.includes(u));
   };
-  var withMonitors = (kept2) => {
-    if (!found?.closed.length) return kept2;
-    const next = { ...kept2 };
+  var withMonitors = (kept3) => {
+    if (!found?.closed.length) return kept3;
+    const next = { ...kept3 };
     for (const url of found.closed) next[url] = { ...next[url] ?? { ok: 0, failed: 0, at: found.at }, closed: { ...next[url]?.closed ?? {}, write: found.at } };
     return next;
   };
@@ -12994,8 +12994,8 @@ postMessage({ t: "started" });
   var lists = /* @__PURE__ */ new Map();
   var keptList = (who2) => {
     try {
-      const kept2 = JSON.parse(globalThis.localStorage?.getItem(LIST_KEY) ?? "null");
-      return verifyEvent(kept2) && kept2.kind === RELAY_LIST_KIND && kept2.pubkey === who2 ? kept2 : null;
+      const kept3 = JSON.parse(globalThis.localStorage?.getItem(LIST_KEY) ?? "null");
+      return verifyEvent(kept3) && kept3.kind === RELAY_LIST_KIND && kept3.pubkey === who2 ? kept3 : null;
     } catch {
       return null;
     }
@@ -13009,8 +13009,8 @@ postMessage({ t: "started" });
   var mendedHere = {};
   var mended = () => {
     try {
-      const kept2 = JSON.parse(globalThis.localStorage?.getItem(MENDED_KEY) ?? "null");
-      return kept2 && typeof kept2 === "object" && !Array.isArray(kept2) ? kept2 : mendedHere;
+      const kept3 = JSON.parse(globalThis.localStorage?.getItem(MENDED_KEY) ?? "null");
+      return kept3 && typeof kept3 === "object" && !Array.isArray(kept3) ? kept3 : mendedHere;
     } catch {
       return mendedHere;
     }
@@ -13172,9 +13172,9 @@ postMessage({ t: "started" });
     const without = (all) => ({ open: all.open.filter((r) => !(o.not ?? []).includes(r)), closed: all.closed });
     if (!found) {
       try {
-        const kept2 = JSON.parse(globalThis.localStorage?.getItem(FOUND_KEY) ?? "null");
+        const kept3 = JSON.parse(globalThis.localStorage?.getItem(FOUND_KEY) ?? "null");
         const list = (v2) => Array.isArray(v2) ? v2.filter((r) => typeof r === "string" && /^wss:\/\//.test(r)).slice(0, 400) : [];
-        if (kept2 && typeof kept2.at === "number") found = { at: kept2.at, open: list(kept2.open), closed: list(kept2.closed) };
+        if (kept3 && typeof kept3.at === "number") found = { at: kept3.at, open: list(kept3.open), closed: list(kept3.closed) };
       } catch {
       }
     }
@@ -13252,27 +13252,27 @@ postMessage({ t: "started" });
     })();
     const watchers10 = /* @__PURE__ */ new Set();
     const noAnswer = createNoAnswer(now);
-    let kept2 = null;
+    let kept3 = null;
     const all = () => {
-      if (kept2) return kept2;
-      kept2 = {};
+      if (kept3) return kept3;
+      kept3 = {};
       try {
         const read6 = JSON.parse(store2?.getItem(KEY3) ?? "{}");
         if (read6 && typeof read6 === "object" && !Array.isArray(read6)) {
           for (const [k, v2] of Object.entries(read6)) {
             if (!isHex64(k) || !v2 || typeof v2 !== "object") continue;
-            kept2[k] = { name: cleanName(typeof v2.name === "string" ? v2.name : ""), picture: cleanPicture(v2.picture), about: cleanAbout(v2.about), at: typeof v2.at === "number" ? v2.at : 0, asked: typeof v2.asked === "number" ? v2.asked : 0 };
+            kept3[k] = { name: cleanName(typeof v2.name === "string" ? v2.name : ""), picture: cleanPicture(v2.picture), about: cleanAbout(v2.about), at: typeof v2.at === "number" ? v2.at : 0, asked: typeof v2.asked === "number" ? v2.asked : 0 };
           }
         }
       } catch {
       }
-      return kept2;
+      return kept3;
     };
     const save2 = () => {
       const entries = Object.entries(all());
-      if (entries.length > MOST) kept2 = Object.fromEntries(entries.sort((a, b) => b[1].asked - a[1].asked).slice(0, MOST));
+      if (entries.length > MOST) kept3 = Object.fromEntries(entries.sort((a, b) => b[1].asked - a[1].asked).slice(0, MOST));
       try {
-        store2?.setItem(KEY3, JSON.stringify(kept2));
+        store2?.setItem(KEY3, JSON.stringify(kept3));
       } catch {
       }
     };
@@ -13606,12 +13606,12 @@ ${e.o.says}`;
   function showsChat() {
     if (shown2 !== null) return shown2;
     const came = arrivedSettings().chat;
-    let kept2 = null;
+    let kept3 = null;
     try {
-      kept2 = localStorage.getItem(CHAT_KEY);
+      kept3 = localStorage.getItem(CHAT_KEY);
     } catch {
     }
-    shown2 = came ?? kept2 !== "0";
+    shown2 = came ?? kept3 !== "0";
     if (came !== void 0) keep2(shown2);
     reportSettings("chat", () => ({ chat: showsChat() }), (now) => void (now.chat !== void 0 && now.chat !== shown2 && setShowsChat(now.chat)));
     return shown2;
@@ -13748,11 +13748,11 @@ ${e.o.says}`;
     }
     if (row) out.push(row);
     if (out.length <= rows) return out;
-    const kept2 = out.slice(0, rows);
-    let last = [...kept2[rows - 1]];
+    const kept3 = out.slice(0, rows);
+    let last = [...kept3[rows - 1]];
     while (last.length > 1 && measure(`${last.join("")}\u2026`) > width) last.pop();
-    kept2[rows - 1] = `${last.join("").trimEnd()}\u2026`;
-    return kept2;
+    kept3[rows - 1] = `${last.join("").trimEnd()}\u2026`;
+    return kept3;
   }
 
   // packages/sdk/src/ui/feed.ts
@@ -13771,8 +13771,8 @@ ${e.o.says}`;
     };
     const sort = () => {
       posts.sort((a, b) => b.at - a.at);
-      const kept2 = posts.filter((p, i) => p.state !== "out" || i < FEED_LIMITS.kept);
-      posts = kept2;
+      const kept3 = posts.filter((p, i) => p.state !== "out" || i < FEED_LIMITS.kept);
+      posts = kept3;
     };
     return {
       attach(next) {
@@ -14046,12 +14046,12 @@ ${e.o.says}`;
   function ownLookOn() {
     if (on !== null) return on;
     const came = arrivedSettings().ownLook;
-    let kept2 = null;
+    let kept3 = null;
     try {
-      kept2 = globalThis.localStorage?.getItem(KEY4) ?? null;
+      kept3 = globalThis.localStorage?.getItem(KEY4) ?? null;
     } catch {
     }
-    on = came === true || kept2 === "on";
+    on = came === true || kept3 === "on";
     if (came === true) keep3(true);
     reportSettings(
       "own-look",
@@ -14136,8 +14136,8 @@ ${e.o.says}`;
   var PINS_KEY = "nswp:ui:pins";
   function loadPins() {
     try {
-      const kept2 = globalThis.localStorage?.getItem(PINS_KEY);
-      return kept2 === null || kept2 === void 0 ? null : cleanSettings({ pins: JSON.parse(kept2) }).pins ?? null;
+      const kept3 = globalThis.localStorage?.getItem(PINS_KEY);
+      return kept3 === null || kept3 === void 0 ? null : cleanSettings({ pins: JSON.parse(kept3) }).pins ?? null;
     } catch {
       return null;
     }
@@ -14965,12 +14965,12 @@ ${e.o.says}`;
       return;
     }
     const came = arrivedSettings().full;
-    let kept2 = false;
+    let kept3 = false;
     try {
-      kept2 = localStorage.getItem(FULL_KEY) === "1";
+      kept3 = localStorage.getItem(FULL_KEY) === "1";
     } catch {
     }
-    if (came === void 0) prefers = kept2;
+    if (came === void 0) prefers = kept3;
     else keepFull(came);
     reportSettings("screen", () => ({ full: prefers }));
     meetClient();
@@ -15158,16 +15158,16 @@ ${e.o.says}`;
         return null;
       }
     };
-    let kept2 = null;
+    let kept3 = null;
     const read6 = () => {
-      if (kept2) return kept2;
+      if (kept3) return kept3;
       try {
         const got = JSON.parse(store2()?.getItem(KEY5) ?? "{}");
-        kept2 = got && typeof got === "object" && !Array.isArray(got) ? got : {};
+        kept3 = got && typeof got === "object" && !Array.isArray(got) ? got : {};
       } catch {
-        kept2 = {};
+        kept3 = {};
       }
-      return kept2;
+      return kept3;
     };
     const write = () => {
       const all = read6();
@@ -15272,12 +15272,12 @@ ${e.o.says}`;
   function ownHostsOnly() {
     if (ownOnly !== null) return ownOnly;
     const came = arrivedSettings().filesOwnHosts;
-    let kept2 = null;
+    let kept3 = null;
     try {
-      kept2 = globalThis.localStorage?.getItem(OWN_HOSTS_KEY) ?? null;
+      kept3 = globalThis.localStorage?.getItem(OWN_HOSTS_KEY) ?? null;
     } catch {
     }
-    ownOnly = came === true || kept2 === "on";
+    ownOnly = came === true || kept3 === "on";
     if (came === true) keep4(true);
     reportSettings(
       "files-own-hosts",
@@ -15765,8 +15765,8 @@ ${e.o.says}`;
       const about = args[0];
       if (this.namedOnly && about && typeof about === "object" && about !== this.self && !this.announced.has(about.pubkey)) {
         if (event === "audio" || event === "music" || event === "video") {
-          const kept2 = this.waiting.get(about.pubkey) ?? [];
-          this.waiting.set(about.pubkey, [...kept2.filter((w) => w.kind !== event), { kind: event, stream: args[1] }]);
+          const kept3 = this.waiting.get(about.pubkey) ?? [];
+          this.waiting.set(about.pubkey, [...kept3.filter((w) => w.kind !== event), { kind: event, stream: args[1] }]);
         }
         return;
       }
@@ -17150,16 +17150,16 @@ ${e.o.says}`;
      */
     identity() {
       try {
-        const kept2 = JSON.parse(session()?.getItem(PASS_KEY) ?? "null");
-        if (!kept2?.pass || typeof kept2.sessionKey !== "string") return void 0;
-        const out = kept2.device ? devicesOut().known(kept2.device.pubkey) : void 0;
-        const checked = verifyRoomPass(kept2.pass, { origin: location.origin, ...kept2.device ? { device: kept2.device } : {}, ...out ? { devicesOut: out } : {} });
+        const kept3 = JSON.parse(session()?.getItem(PASS_KEY) ?? "null");
+        if (!kept3?.pass || typeof kept3.sessionKey !== "string") return void 0;
+        const out = kept3.device ? devicesOut().known(kept3.device.pubkey) : void 0;
+        const checked = verifyRoomPass(kept3.pass, { origin: location.origin, ...kept3.device ? { device: kept3.device } : {}, ...out ? { devicesOut: out } : {} });
         if (!checked.ok) {
           session()?.removeItem(PASS_KEY);
           return void 0;
         }
         const { pubkey, name, picture: picture2, about } = checked.value;
-        return { pubkey, name, ...picture2 ? { picture: picture2 } : {}, ...about ? { about } : {}, pass: kept2.pass, sessionKey: kept2.sessionKey, ...kept2.device && checked.value.device ? { device: kept2.device } : {} };
+        return { pubkey, name, ...picture2 ? { picture: picture2 } : {}, ...about ? { about } : {}, pass: kept3.pass, sessionKey: kept3.sessionKey, ...kept3.device && checked.value.device ? { device: kept3.device } : {} };
       } catch {
         return void 0;
       }
@@ -17216,10 +17216,10 @@ ${e.o.says}`;
      */
     mainPlace() {
       try {
-        const kept2 = session()?.getItem(MAIN_KEY);
+        const kept3 = session()?.getItem(MAIN_KEY);
         const back = session()?.getItem(RETURN_KEY) ?? void 0;
-        if (kept2 && back && namedHere(back)) {
-          const main2 = readMainPlace(JSON.parse(kept2), back);
+        if (kept3 && back && namedHere(back)) {
+          const main2 = readMainPlace(JSON.parse(kept3), back);
           if (main2) return main2;
         }
         if (back) return void 0;
@@ -17535,8 +17535,8 @@ ${e.o.says}`;
     const keyFor = (who2) => `nswp:follows:${who2}`;
     const readKept = (who2) => {
       try {
-        const kept2 = JSON.parse(store2?.getItem(keyFor(who2)) ?? "null");
-        return verifyEvent(kept2) && kept2.kind === FOLLOWS_KIND && kept2.pubkey === who2 ? kept2 : null;
+        const kept3 = JSON.parse(store2?.getItem(keyFor(who2)) ?? "null");
+        return verifyEvent(kept3) && kept3.kind === FOLLOWS_KIND && kept3.pubkey === who2 ? kept3 : null;
       } catch {
         return null;
       }
@@ -17554,7 +17554,7 @@ ${e.o.says}`;
     let looking = null;
     let offered = null;
     const look = async (who2) => {
-      const kept2 = readKept(who2);
+      const kept3 = readKept(who2);
       const onNewer = (later) => {
         const newer = newestFollows(later.events.filter((e) => verifyEvent(e)), who2);
         if (!newer || !known || known.who !== who2 || known.list && newer.created_at <= known.list.created_at) return;
@@ -17562,13 +17562,13 @@ ${e.o.says}`;
         known = { ...known, list: newer, answered: true };
         changed();
       };
-      const got = await askOwn({ kinds: [FOLLOWS_KIND], authors: [who2], limit: 4 }, who2, { usual: usual(), mine: { kept: kept2 }, query, publish, timeoutMs: 4e3, now, onNewer }).catch(() => null);
+      const got = await askOwn({ kinds: [FOLLOWS_KIND], authors: [who2], limit: 4 }, who2, { usual: usual(), mine: { kept: kept3 }, query, publish, timeoutMs: 4e3, now, onNewer }).catch(() => null);
       const answered = !!got && got.state !== "unreached";
       const own2 = got?.own ?? [];
       const found2 = newestFollows((got?.events ?? []).filter((e) => verifyEvent(e)), who2);
-      const list = found2 && kept2 ? kept2.created_at > found2.created_at ? kept2 : found2 : found2 ?? kept2;
-      if (kept2 && list === kept2 && answered && (!found2 || found2.id !== kept2.id)) void sendWell(kept2, { own: own2, usual: usual(), publish, query, now }).catch(() => null);
-      if (list && list !== kept2) keep7(list);
+      const list = found2 && kept3 ? kept3.created_at > found2.created_at ? kept3 : found2 : found2 ?? kept3;
+      if (kept3 && list === kept3 && answered && (!found2 || found2.id !== kept3.id)) void sendWell(kept3, { own: own2, usual: usual(), publish, query, now }).catch(() => null);
+      if (list && list !== kept3) keep7(list);
       if (hand.pubkey() !== who2) return;
       known = { who: who2, list, answered, own: own2, at: now() };
       changed();
@@ -17654,16 +17654,16 @@ ${e.o.says}`;
     const keyFor = (who2, slot) => `nswp:save:${who2 ?? "guest"}:${slot}`;
     const readLocal = (who2, slot) => {
       try {
-        const kept2 = JSON.parse(store2?.getItem(keyFor(who2, slot)) ?? "null");
-        return kept2 && typeof kept2.data === "string" && typeof kept2.at === "number" ? { data: kept2.data, at: kept2.at } : null;
+        const kept3 = JSON.parse(store2?.getItem(keyFor(who2, slot)) ?? "null");
+        return kept3 && typeof kept3.data === "string" && typeof kept3.at === "number" ? { data: kept3.data, at: kept3.at } : null;
       } catch {
         return null;
       }
     };
-    const writeLocal = (who2, slot, kept2) => {
+    const writeLocal = (who2, slot, kept3) => {
       try {
         if (!store2) return false;
-        store2.setItem(keyFor(who2, slot), JSON.stringify(kept2));
+        store2.setItem(keyFor(who2, slot), JSON.stringify(kept3));
         return true;
       } catch {
         return false;
@@ -17830,14 +17830,14 @@ ${e.o.says}`;
     const test = new URLSearchParams(opts.search ?? location.search).get("signer") === "test";
     const watchers10 = /* @__PURE__ */ new Set();
     const pending = /* @__PURE__ */ new Map();
-    const kept2 = /* @__PURE__ */ new Map();
+    const kept3 = /* @__PURE__ */ new Map();
     const shownFor = /* @__PURE__ */ new Set();
     const askAbout = (request, read6, ms = 8e3) => new Promise((done) => {
       const timer = setTimeout(() => {
-        kept2.delete(request.id);
+        kept3.delete(request.id);
         done(null);
       }, ms);
-      kept2.set(request.id, { answer: (reply) => done(reply ? read6(reply) : null), timer });
+      kept3.set(request.id, { answer: (reply) => done(reply ? read6(reply) : null), timer });
       tell2(request);
     });
     const put = /* @__PURE__ */ new Map();
@@ -18064,14 +18064,14 @@ ${e.o.says}`;
         return;
       }
       if (reply.t === "asking") {
-        const asked2 = kept2.get(reply.id) ?? pending.get(reply.id);
+        const asked2 = kept3.get(reply.id) ?? pending.get(reply.id);
         if (!asked2 || shownFor.has(reply.id)) return;
         shownFor.add(reply.id);
         const giveUp = () => {
           shownFor.delete(reply.id);
-          const q2 = kept2.get(reply.id);
+          const q2 = kept3.get(reply.id);
           if (q2) {
-            kept2.delete(reply.id);
+            kept3.delete(reply.id);
             return q2.answer(null);
           }
           const p = pending.get(reply.id);
@@ -18089,9 +18089,9 @@ ${e.o.says}`;
         return;
       }
       shownFor.delete(reply.id);
-      const question = kept2.get(reply.id);
+      const question = kept3.get(reply.id);
       if (question) {
-        kept2.delete(reply.id);
+        kept3.delete(reply.id);
         clearTimeout(question.timer);
         if (reply.t === "refused") heard(reply.words);
         return question.answer(reply.t === "refused" && !reply.why ? null : reply);
@@ -18602,11 +18602,11 @@ ${e.o.says}`;
           w.done(null);
         }
         pending.clear();
-        for (const k of kept2.values()) {
+        for (const k of kept3.values()) {
           clearTimeout(k.timer);
           k.answer(null);
         }
-        kept2.clear();
+        kept3.clear();
         state = "none";
       }
     };
@@ -19474,8 +19474,8 @@ ${e.o.says}`;
   var LISTS_KEY = "nswp:owner-lists";
   function rememberedLists() {
     try {
-      const kept2 = JSON.parse(globalThis.localStorage?.getItem(LISTS_KEY) ?? "{}");
-      return kept2 && typeof kept2 === "object" && !Array.isArray(kept2) ? kept2 : {};
+      const kept3 = JSON.parse(globalThis.localStorage?.getItem(LISTS_KEY) ?? "{}");
+      return kept3 && typeof kept3 === "object" && !Array.isArray(kept3) ? kept3 : {};
     } catch {
       return {};
     }
@@ -19483,16 +19483,16 @@ ${e.o.says}`;
   function rememberList(d, event) {
     try {
       const all = { ...rememberedLists(), [d]: event };
-      const kept2 = Object.entries(all).sort((a, b) => (b[1]?.created_at ?? 0) - (a[1]?.created_at ?? 0)).slice(0, 24);
-      globalThis.localStorage?.setItem(LISTS_KEY, JSON.stringify(Object.fromEntries(kept2)));
+      const kept3 = Object.entries(all).sort((a, b) => (b[1]?.created_at ?? 0) - (a[1]?.created_at ?? 0)).slice(0, 24);
+      globalThis.localStorage?.setItem(LISTS_KEY, JSON.stringify(Object.fromEntries(kept3)));
     } catch {
     }
   }
   var GOOD_KEY = "nswp:receipts:good";
   function goodAt() {
     try {
-      const kept2 = JSON.parse(globalThis.localStorage?.getItem(GOOD_KEY) ?? "{}");
-      return kept2 && typeof kept2 === "object" && !Array.isArray(kept2) ? kept2 : {};
+      const kept3 = JSON.parse(globalThis.localStorage?.getItem(GOOD_KEY) ?? "{}");
+      return kept3 && typeof kept3 === "object" && !Array.isArray(kept3) ? kept3 : {};
     } catch {
       return {};
     }
@@ -19725,17 +19725,17 @@ ${e.o.says}`;
     const isBlocked = (key) => !!lists2 && !!key && ownerBlocked.includes(key) && !isKeeper(key);
     const isInvited = (key) => isKeeper(key) || inviteState === "read" && invited.includes(key) || inviteState === "unanswered" && invited.includes(key);
     const chooseList = (scope, events2, answered) => {
-      const kept2 = rememberedLists();
+      const kept3 = rememberedLists();
       const people2 = /* @__PURE__ */ new Set();
       let state2 = "not-found";
       let found2 = false;
       for (const subject of lists2.subjects) {
         const d = listD(scope, subject);
         const root = rootOf(subject);
-        const all = [...events2, ...kept2[d] ? [kept2[d]] : []];
+        const all = [...events2, ...kept3[d] ? [kept3[d]] : []];
         const r = resolveOwnerList(all, { scope, subject, root, now: sec() });
         const newest2 = all.filter((e) => e && e.kind === LIST_KIND && root.includes(e.pubkey) && e.created_at <= sec() + OWNER_LIST_LIMITS.ahead && Array.isArray(e.tags) && e.tags.some((t) => t[0] === "d" && t[1] === d)).sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))[0];
-        if (newest2 && (!kept2[d] || newest2.created_at > kept2[d].created_at || newest2.created_at === kept2[d].created_at && newest2.id < kept2[d].id)) rememberList(d, newest2);
+        if (newest2 && (!kept3[d] || newest2.created_at > kept3[d].created_at || newest2.created_at === kept3[d].created_at && newest2.id < kept3[d].id)) rememberList(d, newest2);
         if (r.ok) {
           for (const key of r.entries) people2.add(key);
           state2 = "read";
@@ -20226,13 +20226,13 @@ ${e.o.says}`;
   };
   function load() {
     if (prefs) return prefs;
-    let kept2 = {};
+    let kept3 = {};
     try {
-      kept2 = JSON.parse(localStorage.getItem(DESK_PREFS_KEY) ?? "{}") ?? {};
+      kept3 = JSON.parse(localStorage.getItem(DESK_PREFS_KEY) ?? "{}") ?? {};
     } catch {
     }
     const came = arrivedSettings();
-    prefs = { look: clampLook(came.look ?? kept2.look), fov: came.fov !== void 0 ? clampFov(came.fov) : clampFov(kept2.fov) };
+    prefs = { look: clampLook(came.look ?? kept3.look), fov: came.fov !== void 0 ? clampFov(came.fov) : clampFov(kept3.fov) };
     if (came.look !== void 0 || came.fov !== void 0) keep5(prefs);
     reportSettings(
       "desk",
@@ -21483,8 +21483,8 @@ ${e.o.says}`;
         const refusal = songRefusal({ type: file.type, size: file.size, ...file.name ? { name: file.name } : {} }, songs.length);
         if (refusal) return refusal;
         const id2 = `song-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-        const kept2 = await fileStore("readwrite", (s) => s.put(file, `song:${id2}`));
-        if (kept2 === void 0) return "This browser couldn't keep that file.";
+        const kept3 = await fileStore("readwrite", (s) => s.put(file, `song:${id2}`));
+        if (kept3 === void 0) return "This browser couldn't keep that file.";
         songs = cleanSongs([...songs, { id: id2, title: songTitle(file.name ?? ""), size: file.size, at: Math.floor(Date.now() / 1e3) }]);
         keepSongs();
         changed();
@@ -22328,10 +22328,10 @@ ${e.o.says}`;
   var CARRIED_SAY_MS = 1500;
   function whatStayed(storage = globalThis.localStorage) {
     try {
-      const kept2 = JSON.parse(storage?.getItem(CARRIED_KEY) ?? "null");
-      if (!kept2 || typeof kept2 !== "object" || kept2.told || !Array.isArray(kept2.left)) return null;
-      const words2 = stayedWords(kept2.left.filter((x) => typeof x === "string"));
-      storage?.setItem(CARRIED_KEY, JSON.stringify({ ...kept2, told: true }));
+      const kept3 = JSON.parse(storage?.getItem(CARRIED_KEY) ?? "null");
+      if (!kept3 || typeof kept3 !== "object" || kept3.told || !Array.isArray(kept3.left)) return null;
+      const words2 = stayedWords(kept3.left.filter((x) => typeof x === "string"));
+      storage?.setItem(CARRIED_KEY, JSON.stringify({ ...kept3, told: true }));
       return words2;
     } catch {
       return null;
@@ -22985,7 +22985,7 @@ ${e.o.says}`;
     const issuers = o.issuers ?? RECEIPT_ISSUERS;
     const source = o.source ?? fetchCancelled;
     const now = o.now ?? (() => Math.floor(Date.now() / 1e3));
-    const kept2 = /* @__PURE__ */ new Map();
+    const kept3 = /* @__PURE__ */ new Map();
     const nextTry = /* @__PURE__ */ new Map();
     const fetching = /* @__PURE__ */ new Map();
     const split = /* @__PURE__ */ new Set();
@@ -22999,7 +22999,7 @@ ${e.o.says}`;
       }
     };
     const said3 = (mark, issuer, at) => {
-      const copies = [kept2.get(`${issuer} *`), kept2.get(`${issuer} ${mark[0]}`)].filter((c) => !!c);
+      const copies = [kept3.get(`${issuer} *`), kept3.get(`${issuer} ${mark[0]}`)].filter((c) => !!c);
       const answers = copies.map((c) => cancelledAnswer(c, mark, at));
       const issued = copies.length ? Math.max(...copies.map((c) => c.issuedAt)) : null;
       return { said: answers.includes("cancelled") ? "cancelled" : answers.includes("clear") ? "clear" : "unknown", issued };
@@ -23008,9 +23008,9 @@ ${e.o.says}`;
       const read6 = readCancelled(event, { issuers });
       if (!read6.ok) return false;
       const k = `${read6.list.issuer.pubkey} ${read6.list.part ?? "*"}`;
-      const had = kept2.get(k);
+      const had = kept3.get(k);
       if (had && had.signedAt >= read6.list.signedAt) return false;
-      kept2.set(k, read6.list);
+      kept3.set(k, read6.list);
       return true;
     };
     const fetchOne = (issuer, part) => {
@@ -23142,12 +23142,12 @@ ${word}`;
   var shown3 = null;
   function showsBought() {
     if (shown3 !== null) return shown3;
-    let kept2 = null;
+    let kept3 = null;
     try {
-      kept2 = globalThis.localStorage?.getItem(KEY7) ?? null;
+      kept3 = globalThis.localStorage?.getItem(KEY7) ?? null;
     } catch {
     }
-    shown3 = kept2 !== "off";
+    shown3 = kept3 !== "off";
     return shown3;
   }
   function setShowsBought(on4) {
@@ -59177,8 +59177,8 @@ void main() {
     const stillKey = (model2, tints) => `${model2}|${Object.entries(tints ?? {}).sort(([a], [b]) => a < b ? -1 : 1).map(([slot, color]) => `${slot}=${color}`).join(",")}`;
     return {
       async note(coordinate2) {
-        const kept2 = await read6("notes", coordinate2);
-        return noteFor(coordinate2, kept2) ? kept2 : null;
+        const kept3 = await read6("notes", coordinate2);
+        return noteFor(coordinate2, kept3) ? kept3 : null;
       },
       async keepNote(coordinate2, note) {
         if (note === null) return void await use((b) => b.remove("notes", [coordinate2]), void 0);
@@ -59186,16 +59186,16 @@ void main() {
         await write("notes", coordinate2, note, 1);
       },
       async still(model2, tints) {
-        const kept2 = await read6("stills", stillKey(model2, tints));
-        return typeof Blob !== "undefined" && kept2 instanceof Blob ? kept2 : null;
+        const kept3 = await read6("stills", stillKey(model2, tints));
+        return typeof Blob !== "undefined" && kept3 instanceof Blob ? kept3 : null;
       },
       async keepStill(model2, tints, picture2) {
         if (await write("stills", stillKey(model2, tints), picture2, 1)) keptFlag("stills", true);
       },
       mayHaveStills: () => allowed() && keptFlag("stills"),
       async file(sha2562) {
-        const kept2 = await read6("files", sha2562);
-        return kept2 instanceof Uint8Array ? kept2 : kept2 instanceof ArrayBuffer ? new Uint8Array(kept2) : null;
+        const kept3 = await read6("files", sha2562);
+        return kept3 instanceof Uint8Array ? kept3 : kept3 instanceof ArrayBuffer ? new Uint8Array(kept3) : null;
       },
       async keepFile(sha2562, bytes) {
         if (bytes.length > ITEM_KEEP_LIMITS.files) return;
@@ -59233,12 +59233,12 @@ void main() {
   function showsItems() {
     if (shown4 !== null) return shown4;
     const came = arrivedSettings().items;
-    let kept2 = null;
+    let kept3 = null;
     try {
-      kept2 = globalThis.localStorage?.getItem(ITEMS_KEY) ?? null;
+      kept3 = globalThis.localStorage?.getItem(ITEMS_KEY) ?? null;
     } catch {
     }
-    shown4 = came ?? kept2 !== "off";
+    shown4 = came ?? kept3 !== "off";
     if (came !== void 0) keep6(shown4);
     reportSettings("items", () => ({ items: showsItems() }), (now) => void (now.items !== void 0 && now.items !== shown4 && setShowsItems(now.items)));
     return shown4;
@@ -59366,9 +59366,9 @@ void main() {
     };
     const files2 = /* @__PURE__ */ new Map();
     const models2 = /* @__PURE__ */ new Map();
-    const forgetSoon = (kept2, key, asked2) => {
+    const forgetSoon = (kept3, key, asked2) => {
       setTimeout(() => {
-        if (kept2.get(key) === asked2) kept2.delete(key);
+        if (kept3.get(key) === asked2) kept3.delete(key);
       }, AGAIN_MS);
     };
     const keptFile = async (sha, most) => {
@@ -59450,12 +59450,12 @@ void main() {
               answered = true;
               first(settled.get(coordinate2) ?? null);
             };
-            const kept2 = keep7 && showsItems() ? keep7.note(coordinate2).then((note) => !!note && (heard(note, true), true), () => false) : Promise.resolve(false);
+            const kept3 = keep7 && showsItems() ? keep7.note(coordinate2).then((note) => !!note && (heard(note, true), true), () => false) : Promise.resolve(false);
             const asking = Promise.all([
               // The first valid note is taken the moment it comes; the rest are heard out for a newer one.
               askItem(maker, rest.join(":"), (e) => heard(e)),
               // A kept note its maker has since deleted (kind 5 naming it) is dropped: asked only where one was kept.
-              kept2.then((was) => was ? askWell({ kinds: [5], authors: [maker], "#a": [coordinate2], limit: 4 }, { own: [], usual, query, timeoutMs: 4e3, now }).catch(() => null) : null)
+              kept3.then((was) => was ? askWell({ kinds: [5], authors: [maker], "#a": [coordinate2], limit: 4 }, { own: [], usual, query, timeoutMs: 4e3, now }).catch(() => null) : null)
             ]).then(([got, deletions]) => {
               for (const e of got.events) heard(e);
               const note = newest2.get(coordinate2);
@@ -59516,12 +59516,12 @@ void main() {
         if (!got) {
           const sha = named2.model.sha256;
           const coordinate2 = named2.id;
-          const asking = keptFile(sha, ITEM_BUDGET.bytes).then(async (kept2) => {
-            const bytes = kept2 ?? await file(named2.model, ITEM_BUDGET.bytes, coordinate2);
+          const asking = keptFile(sha, ITEM_BUDGET.bytes).then(async (kept3) => {
+            const bytes = kept3 ?? await file(named2.model, ITEM_BUDGET.bytes, coordinate2);
             const read6 = bytes ? readGlb(bytes) : null;
             if (!bytes && !refused.has(sha)) forgetSoon(models2, sha, asking);
             if (!bytes || !read6?.ok) return null;
-            if (!kept2) void keep7?.keepFile(sha, bytes).catch(() => {
+            if (!kept3) void keep7?.keepFile(sha, bytes).catch(() => {
             });
             return { bytes, count: read6.count };
           });
@@ -59706,6 +59706,37 @@ void main() {
         const got = await load3(send);
         return got ? tinted(got.clone(true), item, tints) : marker(send);
       }
+    };
+  }
+
+  // packages/sdk/src/hands-off.ts
+  var PUSHED = 0.2;
+  var kept2 = /* @__PURE__ */ new WeakMap();
+  function handsOff(session2) {
+    const off = !!session2?.visibilityState && session2.visibilityState !== "visible";
+    if (off) kept2.set(session2, { unread: /* @__PURE__ */ new Set(["left", "right", "none"]), down: /* @__PURE__ */ new Map() });
+    return off;
+  }
+  function heardPad(session2, source) {
+    const pad = source.gamepad;
+    if (!pad || handsOff(session2)) return null;
+    const k = session2 ? kept2.get(session2) : void 0;
+    if (!k) return pad;
+    const side = source.handedness;
+    if (k.unread.delete(side))
+      k.down.set(side, { buttons: new Set(pad.buttons.flatMap((b, i) => b?.pressed ? [i] : [])), stick: pad.axes.some((a) => Math.abs(a) > PUSHED) });
+    const down = k.down.get(side);
+    if (!down) return pad;
+    for (const i of down.buttons) if (!pad.buttons[i]?.pressed) down.buttons.delete(i);
+    if (down.stick && !pad.axes.some((a) => Math.abs(a) > PUSHED)) down.stick = false;
+    if (!down.buttons.size && !down.stick) {
+      k.down.delete(side);
+      return pad;
+    }
+    return {
+      ...pad.mapping !== void 0 ? { mapping: pad.mapping } : {},
+      axes: down.stick ? pad.axes.map(() => 0) : pad.axes,
+      buttons: pad.buttons.map((b, i) => down.buttons.has(i) ? { pressed: false, touched: false, value: 0 } : b)
     };
   }
 
@@ -60447,14 +60478,14 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     return true;
   }
   function shareSkeletons(root) {
-    const kept2 = [];
+    const kept3 = [];
     let shared2 = 0;
     root.traverse((o) => {
       const mesh = o;
       if (!mesh.isSkinnedMesh || !mesh.skeleton) return;
-      const same = kept2.find((s) => sameSkeleton(s, mesh.skeleton));
+      const same = kept3.find((s) => sameSkeleton(s, mesh.skeleton));
       if (!same) {
-        kept2.push(mesh.skeleton);
+        kept3.push(mesh.skeleton);
         return;
       }
       if (same === mesh.skeleton) return;
@@ -63576,8 +63607,8 @@ void main() {
   }
   function allowScript(sha2562) {
     try {
-      const kept2 = JSON.parse(globalThis.localStorage?.getItem(SCRIPT_KEPT) ?? "[]").filter((x) => typeof x === "string" && x !== sha2562);
-      globalThis.localStorage?.setItem(SCRIPT_KEPT, JSON.stringify([...kept2, sha2562].slice(-64)));
+      const kept3 = JSON.parse(globalThis.localStorage?.getItem(SCRIPT_KEPT) ?? "[]").filter((x) => typeof x === "string" && x !== sha2562);
+      globalThis.localStorage?.setItem(SCRIPT_KEPT, JSON.stringify([...kept3, sha2562].slice(-64)));
     } catch {
     }
   }
@@ -64821,11 +64852,11 @@ void main() {
         return () => void landedFns.delete(fn);
       },
       supply(name, given, body) {
-        const kept2 = body === void 0 ? supplies : bodySupplies.get(body) ?? bodySupplies.set(body, /* @__PURE__ */ new Map()).get(body);
-        if (!given) kept2.delete(name);
+        const kept3 = body === void 0 ? supplies : bodySupplies.get(body) ?? bodySupplies.set(body, /* @__PURE__ */ new Map()).get(body);
+        if (!given) kept3.delete(name);
         else {
           const most = Math.max(0, Math.floor(given.most));
-          kept2.set(name, { most, carried: Math.max(0, Math.min(most, Math.floor(given.carried))) });
+          kept3.set(name, { most, carried: Math.max(0, Math.min(most, Math.floor(given.carried))) });
         }
         paintWords();
       },
@@ -64952,8 +64983,8 @@ void main() {
     const came = arrivedSettings().size;
     if (came && typeof came === "object") return ownSizeKept = came;
     try {
-      const kept2 = JSON.parse(ownSizeStored(SIZE_KEY) ?? "null");
-      ownSizeKept = kept2 && typeof kept2.eye === "number" && typeof kept2.reach === "number" ? { eye: kept2.eye, reach: kept2.reach, sitting: kept2.sitting === true } : null;
+      const kept3 = JSON.parse(ownSizeStored(SIZE_KEY) ?? "null");
+      ownSizeKept = kept3 && typeof kept3.eye === "number" && typeof kept3.reach === "number" ? { eye: kept3.eye, reach: kept3.reach, sitting: kept3.sitting === true } : null;
     } catch {
       ownSizeKept = null;
     }
@@ -65065,7 +65096,7 @@ void main() {
   function createSizeReader(from = null) {
     const R = SIZE_READING;
     const eyes = sizeSteps();
-    const kept2 = [];
+    const kept3 = [];
     const reaches = sizeSteps();
     let clock = 0;
     let since = 0;
@@ -65131,10 +65162,10 @@ void main() {
       lastEye = eye;
       if (Number.isFinite(eye) && eye > 0 && pitch <= R.pitch && roll <= R.roll && rising < R.steady) {
         eyes.add(eye);
-        kept2.push({ at: clock, eye });
+        kept3.push({ at: clock, eye });
         counted += step;
       }
-      while (kept2.length && kept2[0].at < clock - R.windowSeconds) eyes.remove(kept2.shift().eye);
+      while (kept3.length && kept3[0].at < clock - R.windowSeconds) eyes.remove(kept3.shift().eye);
       const standing = eyes.at(R.eyeAt) ?? eye;
       const [lx, lz] = leftOf(turn);
       const k = sizeBody(standing);
@@ -65171,12 +65202,12 @@ void main() {
   function showsModels() {
     if (showing !== null) return showing;
     const came = arrivedSettings().models;
-    let kept2 = null;
+    let kept3 = null;
     try {
-      kept2 = globalThis.localStorage?.getItem(MODELS_KEY) ?? null;
+      kept3 = globalThis.localStorage?.getItem(MODELS_KEY) ?? null;
     } catch {
     }
-    showing = came ?? kept2 !== "off";
+    showing = came ?? kept3 !== "off";
     if (came !== void 0) keepModels(showing);
     reportSettings("models", () => ({ models: showsModels() }), (now) => void (now.models !== void 0 && now.models !== showing && setShowsModels(now.models)));
     return showing;
@@ -65220,8 +65251,8 @@ void main() {
         }
     });
     const keyOf = (model2, budget) => `${model2.sha256}:${budget.bytes}:${budget.triangles}`;
-    const forgetSoon = (kept2, key, asked2) => setTimeout(() => {
-      if (kept2.get(key) === asked2) kept2.delete(key);
+    const forgetSoon = (kept3, key, asked2) => setTimeout(() => {
+      if (kept3.get(key) === asked2) kept3.delete(key);
     }, AGAIN_MS2);
     const bytes = (model2, budget = LOOK_BUDGET) => {
       const key = keyOf(model2, budget);
@@ -65721,9 +65752,11 @@ void main() {
       return ball.center.distanceTo(at) - ball.radius <= SWAP_REACH;
     };
     const tendSwap = () => {
-      const sources2 = [...d.renderer.xr.getSession()?.inputSources ?? []];
+      const inHeadset2 = d.renderer.xr.getSession();
+      const sources2 = [...inHeadset2?.inputSources ?? []];
       for (const side of ["left", "right"]) {
-        const pad = sources2.find((x) => x.handedness === side)?.gamepad;
+        const source = sources2.find((x) => x.handedness === side);
+        const pad = source ? heardPad(inHeadset2, source) : null;
         const now = !!pad?.buttons[1]?.pressed;
         const began = now && !squeezedWas[side];
         squeezedWas[side] = now;
@@ -67885,12 +67918,12 @@ void main() {
   function arrivesUnseen() {
     if (unseen2 !== null) return unseen2;
     const came = arrivedSettings().unseen;
-    let kept2 = null;
+    let kept3 = null;
     try {
-      kept2 = localStorage.getItem(UNSEEN_KEY);
+      kept3 = localStorage.getItem(UNSEEN_KEY);
     } catch {
     }
-    unseen2 = came ?? kept2 === "1";
+    unseen2 = came ?? kept3 === "1";
     if (came !== void 0) keepUnseen(unseen2);
     reportSettings("unseen", () => ({ unseen: arrivesUnseen() }), (now) => void (now.unseen !== void 0 && now.unseen !== unseen2 && setArrivesUnseen(now.unseen)));
     return unseen2;
@@ -69865,8 +69898,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return [...fields.values()].find((f) => f.input === at);
     };
     let measuringOnly = false;
-    const kept2 = rowsKept();
-    const keepRow = (item, make, also = "") => measuringOnly ? make() : kept2.keep(JSON.stringify([item.kind, item.id, item.label, item.icon, item.on, item.tone, item.key, item.copy ?? "", item.accept ?? [], item.world ?? "", item.from ?? "", also]), make);
+    const kept3 = rowsKept();
+    const keepRow = (item, make, also = "") => measuringOnly ? make() : kept3.keep(JSON.stringify([item.kind, item.id, item.label, item.icon, item.on, item.tone, item.key, item.copy ?? "", item.accept ?? [], item.world ?? "", item.from ?? "", also]), make);
     const drawField = (item, whose) => {
       if (measuringOnly) return el("form", { class: "field" }, el("input", { type: "text" }), el("button", { type: "submit" }, item.label), el("p", { class: "to" }, whose ? `What you type here goes to ${whose}.` : ""));
       let f = fields.get(item.id);
@@ -70691,10 +70724,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         return laid2;
       };
       const inCard = new Set(current?.card?.acts ?? []);
-      kept2.begin();
+      kept3.begin();
       const laid = lay((current?.items ?? []).filter((item) => !inCard.has(item.id)));
       const beside = lay((current?.items ?? []).filter((item) => inCard.has(item.id)));
-      kept2.end();
+      kept3.end();
       const about = current?.card ? `${section}:${current.card.title}` : "";
       const fresh = about !== cardShown;
       cardShown = about;
@@ -73217,8 +73250,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const keyFor = (who2) => `nswp:bag:${who2}`;
     const readKept = (who2) => {
       try {
-        const kept2 = JSON.parse(store2?.getItem(keyFor(who2)) ?? "null");
-        return verifyEvent(kept2) && kept2.kind === BAG_KIND && kept2.pubkey === who2 ? kept2 : null;
+        const kept3 = JSON.parse(store2?.getItem(keyFor(who2)) ?? "null");
+        return verifyEvent(kept3) && kept3.kind === BAG_KIND && kept3.pubkey === who2 ? kept3 : null;
       } catch {
         return null;
       }
@@ -73248,7 +73281,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let looking = null;
     let progress = null;
     const look = async (who2) => {
-      const kept2 = readKept(who2);
+      const kept3 = readKept(who2);
       const onNewer = (later) => {
         const newer = newestBag(later.events.filter((e) => verifyEvent(e)), who2);
         if (!newer || !known || known.who !== who2 || known.bag && newer.created_at <= known.bag.created_at) return;
@@ -73261,14 +73294,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         progress = { asked: asked2, of };
         changed();
       };
-      const got = await askOwn({ kinds: [BAG_KIND], authors: [who2], limit: 4 }, who2, { usual: usual(), mine: { kept: kept2 }, query, publish, timeoutMs: 4e3, now, onNewer, onWave }).catch(() => null).finally(() => progress = null);
+      const got = await askOwn({ kinds: [BAG_KIND], authors: [who2], limit: 4 }, who2, { usual: usual(), mine: { kept: kept3 }, query, publish, timeoutMs: 4e3, now, onNewer, onWave }).catch(() => null).finally(() => progress = null);
       const answered = !!got && got.state !== "unreached";
       const own2 = got?.own ?? [];
       const found2 = newestBag((got?.events ?? []).filter((e) => verifyEvent(e)), who2);
-      const bag = found2 && kept2 ? kept2.created_at > found2.created_at ? kept2 : found2 : found2 ?? kept2;
-      if (kept2 && bag === kept2 && (unsent(who2) === kept2.id || answered && (!found2 || found2.id !== kept2.id)))
-        void sendWell(kept2, { own: own2, usual: usual(), publish, query, now }).then((sent) => markSent(kept2, sent.took)).catch(() => null);
-      if (bag && bag !== kept2) keep7(bag);
+      const bag = found2 && kept3 ? kept3.created_at > found2.created_at ? kept3 : found2 : found2 ?? kept3;
+      if (kept3 && bag === kept3 && (unsent(who2) === kept3.id || answered && (!found2 || found2.id !== kept3.id)))
+        void sendWell(kept3, { own: own2, usual: usual(), publish, query, now }).then((sent) => markSent(kept3, sent.took)).catch(() => null);
+      if (bag && bag !== kept3) keep7(bag);
       if (opts.me() !== who2) return;
       known = { who: who2, bag, answered, own: own2, at: now(), none: !bag && got?.state === "none" };
       changed();
@@ -73373,8 +73406,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const TINTS_KEY = "nswp:tints";
     const keptTints = () => {
       try {
-        const kept2 = JSON.parse(store2?.getItem(TINTS_KEY) ?? "{}");
-        return kept2 && typeof kept2 === "object" && !Array.isArray(kept2) ? kept2 : {};
+        const kept3 = JSON.parse(store2?.getItem(TINTS_KEY) ?? "{}");
+        return kept3 && typeof kept3 === "object" && !Array.isArray(kept3) ? kept3 : {};
       } catch {
         return {};
       }
@@ -73484,7 +73517,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const tell2 = () => {
       for (const fn of [...watchers10]) fn();
     };
-    const kept2 = /* @__PURE__ */ new Map();
+    const kept3 = /* @__PURE__ */ new Map();
     const looking = /* @__PURE__ */ new Map();
     const keeping = /* @__PURE__ */ new Set();
     const thumbs = /* @__PURE__ */ new Map();
@@ -73514,7 +73547,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const keepDrawn = (key, item, tints, picture2) => {
       if (!keep7 || keeping.has(key)) return;
       keeping.add(key);
-      kept2.set(key, picture2);
+      kept3.set(key, picture2);
       idle(
         () => void encode(picture2).then((blob) => blob ? keep7.keepStill(item.model.sha256, tints ?? {}, blob) : void 0).catch(() => {
         })
@@ -73523,7 +73556,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const still = (item, tints) => {
       if (!showsItems()) return null;
       const key = keyOf(item, tints);
-      const had = kept2.get(key);
+      const had = kept3.get(key);
       if (had) return had;
       if (keep7 && had === void 0 && keep7.mayHaveStills() && !(looking.has(key) && now() - looking.get(key) > grace)) {
         if (!looking.has(key)) {
@@ -73531,8 +73564,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           if (grace > 0) setTimeout(() => looking.has(key) && tell2(), grace + 1);
           void keep7.still(item.model.sha256, tints ?? {}).then((blob) => blob ? decode(blob) : null).catch(() => null).then((canvas) => {
             looking.delete(key);
-            if (kept2.get(key)) return;
-            kept2.set(key, canvas);
+            if (kept3.get(key)) return;
+            kept3.set(key, canvas);
             if (canvas || !keeping.has(key)) tell2();
           });
         }
@@ -73642,8 +73675,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   var HELD_KEY = "nswp:holding";
   function keptHolding() {
     try {
-      const kept2 = globalThis.localStorage?.getItem(HELD_KEY);
-      return kept2 ? cleanSettings({ holding: JSON.parse(kept2) }).holding : void 0;
+      const kept3 = globalThis.localStorage?.getItem(HELD_KEY);
+      return kept3 ? cleanSettings({ holding: JSON.parse(kept3) }).holding : void 0;
     } catch {
       return void 0;
     }
@@ -73651,8 +73684,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   var WORN_KEY = "nswp:wearing";
   function keptWearing() {
     try {
-      const kept2 = globalThis.localStorage?.getItem(WORN_KEY);
-      return kept2 ? cleanSettings({ wearing: JSON.parse(kept2) }).wearing : void 0;
+      const kept3 = globalThis.localStorage?.getItem(WORN_KEY);
+      return kept3 ? cleanSettings({ wearing: JSON.parse(kept3) }).wearing : void 0;
     } catch {
       return void 0;
     }
@@ -73666,8 +73699,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   var PINNED_KEY = "nswp:bag:pinned";
   function keptPinned() {
     try {
-      const kept2 = globalThis.localStorage?.getItem(PINNED_KEY);
-      return kept2 ? cleanSettings({ pinnedItems: JSON.parse(kept2) }).pinnedItems ?? null : null;
+      const kept3 = globalThis.localStorage?.getItem(PINNED_KEY);
+      return kept3 ? cleanSettings({ pinnedItems: JSON.parse(kept3) }).pinnedItems ?? null : null;
     } catch {
       return null;
     }
@@ -75119,9 +75152,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (marks) return marks;
       marks = {};
       try {
-        const kept2 = JSON.parse(who2 && store2?.getItem(seenKey(who2)) || "{}");
-        if (kept2 && typeof kept2 === "object" && !Array.isArray(kept2)) {
-          for (const [k, v2] of Object.entries(kept2)) if (isHex64(k) && typeof v2 === "number") marks[k] = v2;
+        const kept3 = JSON.parse(who2 && store2?.getItem(seenKey(who2)) || "{}");
+        if (kept3 && typeof kept3 === "object" && !Array.isArray(kept3)) {
+          for (const [k, v2] of Object.entries(kept3)) if (isHex64(k) && typeof v2 === "number") marks[k] = v2;
         }
       } catch {
       }
@@ -75252,7 +75285,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (sent) learnFrom(sent.relays, now());
         if (!sent || !Object.values(sent.relays).some((said3) => said3 === "ok")) return { ok: false, said: `None of the relays ${them === "them" ? "they use" : `${them} uses`} for messages took it. It wasn't sent.` };
         tried.add(forMe.id);
-        void publish(inbox, forMe).then((kept2) => learnFrom(kept2.relays, now())).catch(() => void 0);
+        void publish(inbox, forMe).then((kept3) => learnFrom(kept3.relays, now())).catch(() => void 0);
         const m = sealed.message;
         read6.set(m.id, { id: m.id, from: me, to: [to], text: m.content, at: m.created_at });
         changed();
@@ -76396,11 +76429,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const note = signed && verifyEvent(signed) && signed.kind === 1 && signed.content === words2 ? signed : null;
       if (!note) return { ok: false, said: refusedWords("That wasn't sent: your sign-in said no.") };
       const to = await sendWell(note, { own: await ownRelays(note.pubkey), usual: usualRelays() }).catch(() => null);
-      const kept3 = to?.took ?? 0;
+      const kept4 = to?.took ?? 0;
       const n = to?.relays.length ?? 0;
       const own2 = to?.own ?? 0;
-      const where = own2 === n ? `${kept3} of your ${n} relays` : own2 ? `${kept3} of ${n} relays: yours, and the usual ones because too few of your own were answering` : `${kept3} of the ${n} usual relays: you have published no relay list of your own`;
-      return kept3 ? { ok: true, said: `Sent out, to ${where}. Anyone can read it now.`, id: note.id } : { ok: false, said: "Signed, but no relay took it. It wasn't sent." };
+      const where = own2 === n ? `${kept4} of your ${n} relays` : own2 ? `${kept4} of ${n} relays: yours, and the usual ones because too few of your own were answering` : `${kept4} of the ${n} usual relays: you have published no relay list of your own`;
+      return kept4 ? { ok: true, said: `Sent out, to ${where}. Anyone can read it now.`, id: note.id } : { ok: false, said: "Signed, but no relay took it. It wasn't sent." };
     };
     const removeNote = async (id2) => {
       const host = notes2.host?.() ?? "your sign-in address";
@@ -76421,8 +76454,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const note = signed && verifyEvent(signed) && signed.kind === DELETION_KIND && (!key || signed.pubkey === key) && names.length === 1 && names[0][1] === id2 ? signed : null;
       if (!note) return { ok: false, said: refusedWords(`Not deleted: ${host} didn't sign it. Either you said no there, or it can't do this yet.`) };
       const to = await sendWell(note, { own: await ownRelays(note.pubkey), usual: usualRelays() }).catch(() => null);
-      const kept3 = to?.took ?? 0;
-      return kept3 ? { ok: true, said: `Deleted: ${kept3} ${kept3 === 1 ? "relay was" : "relays were"} asked to drop it. A copy kept somewhere else may remain.` } : { ok: false, said: "Signed, but no relay took it. It wasn't deleted." };
+      const kept4 = to?.took ?? 0;
+      return kept4 ? { ok: true, said: `Deleted: ${kept4} ${kept4 === 1 ? "relay was" : "relays were"} asked to drop it. A copy kept somewhere else may remain.` } : { ok: false, said: "Signed, but no relay took it. It wasn't deleted." };
     };
     const loadPosts = async () => {
       const key = notes2.pubkey?.();
@@ -76693,13 +76726,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       presence3.setVolume(l.off ? 0 : l.voices);
       presence3.setHearShared(!!sounds2 && !l.off && l.hearShared, l.shared);
     });
-    let kept2 = null;
+    let kept3 = null;
     try {
-      kept2 = wasRefreshed() ? sessionStorage.getItem(JOINED_KEY()) : null;
+      kept3 = wasRefreshed() ? sessionStorage.getItem(JOINED_KEY()) : null;
     } catch {
     }
     refresh();
-    const carried2 = carriedOver(opts.arrived, kept2) ?? (!invited && !leftHere && opts.arrive !== "asked" ? { from: "arrived", mic: false } : null);
+    const carried2 = carriedOver(opts.arrived, kept3) ?? (!invited && !leftHere && opts.arrive !== "asked" ? { from: "arrived", mic: false } : null);
     if (!offline && carried2 && (carried2.from === "refresh" || !invited)) {
       busy = true;
       void (async () => {
@@ -76763,9 +76796,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     steps.tell(heard ? seen : `${seen} Your microphone is off now: the browser didn't allow it. Mic, beside Leave, turns it on.`);
     return true;
   }
-  function carriedOver(arrived3, kept2) {
+  function carriedOver(arrived3, kept3) {
     if (arrived3?.joined) return { from: "there", mic: false, ...arrived3.mic === true ? { offerMic: true } : {} };
-    return kept2 && kept2 !== "left" ? { from: "refresh", mic: kept2 === "mic" } : null;
+    return kept3 && kept3 !== "left" ? { from: "refresh", mic: kept3 === "mic" } : null;
   }
   function carriedWords(carried2, heard) {
     if (carried2.from === "arrived") return "You are in the room: others here can see you. Your microphone is off: Mic, beside Leave, turns it on. Leave is where Join was. Arrive unseen, in Room, keeps you out until you join.";
