@@ -83,8 +83,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   doors in Cyberspace; each 360 picture is sharp and still, no water, and the Cyberspace door is as it was. See 109 below.
 - **110. The Agents tab in BitBrowser** (five minutes; BitBrowser 19s is in the update feed): turn on Settings ›
   BitLogin › "Agents tab", see BitPortal's Agents page open beside you, quit and reopen and it is back once. See 110 below.
-- **111. The Forge over water: brush, hands and the menu's guide lines** (five minutes; once Forge build f464c5e7 is
-  live): sculpt over Lantern Tarn's lake; the brush and your hands stay in front of the water, and a guide line shows
+- **111. The Forge over water: brush, hands and the menu's guide lines** (five minutes; live since 2026-12-21, Forge build
+  f464c5e7): sculpt over Lantern Tarn's lake; the brush and your hands stay in front of the water, and a guide line shows
   only when you reach for a menu panel or the keyboard. See 111 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
@@ -2257,7 +2257,7 @@ after a restart.
 5. Leave VR: the world is where you left it.
 Send what you saw at 2 and 3, and the log lines.
 
-## 111. The Forge over water: brush, hands and the menu's guide lines (five minutes; once Forge build f464c5e7 is live)
+## 111. The Forge over water: brush, hands and the menu's guide lines (five minutes; live since 2026-12-21, Forge build f464c5e7)
 
 **Why:** your words to Codex on 2026-12-21: "the water is rendering over top of the arms the brush tool. also the
 pointers for the menu. those back in a way that that they're only visible when the user is trying to access menu
