@@ -14,5 +14,11 @@
 - **Limits:** never keys, npubs, names, messages, page addresses, amounts or free text. Nothing from sign-in, signing,
   approval or checkout screens. A report goes when the person presses, after seeing what goes; daily totals follow the
   usage switch.
+- **Decided 2026-12-21:** daily totals may also cover signed-in pages (Agents, BitRelay's Files, BitUnlock's seller pages),
+  COMBATRIG matches and AI companions, and BitRoad's product and shop pages: what loads and what fails, never who or what
+  was said. The owner's answer: "Yes, count them". The words beside the switch change first, and people who saw the old
+  notice see the new one once. A small count shows as "under 5".
+- **Still open with the owner:** whether a speed test result someone has read may be sent with their own press when the
+  browser says not to track. The Forge's README promises today that reports honour that signal.
 - **Done when:** the orchestrator can answer "is it working, is it fast, what broke?" for each app from BitPulse alone, and
   the laptop route is gone from BitBrowser.
