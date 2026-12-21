@@ -10,6 +10,7 @@ import {
   sessionOf,
   short,
   timingLine,
+  verdictLine,
   viewLine,
   worstLine,
   type Readout,
@@ -47,7 +48,7 @@ it("reads frames as BitPulse's rule does: nearest rank, slow over 1500/72 ms, ms
 it("writes the two map lines and the Bellwater rows with every number a screenshot needs", () => {
   const row = readoutRow("map", fill(10, 13.5), fill(10, 812), fill(10, 451230), fill(10, 6.1), 9.25);
   expect(timingLine(row)).toBe("74.1 FPS · p95 13.5 ms · peak 13.5 ms · work 6.1 ms · gpu 9.25 ms");
-  expect(timingLine({ ...row, workMs: null, gpuMs: null })).toBe("74.1 FPS · p95 13.5 ms · peak 13.5 ms");
+  expect(timingLine({ ...row, workMs: null, gpuMs: null })).toBe("74.1 FPS · p95 13.5 ms · peak 13.5 ms · gpu not reported");
   const r: Readout = {
     kind: "forge-readout", version: 1, test: "map", mapName: "lantern-tarn", build: short("ABCDEF0123456789"),
     map: short("1234abcd99"), session: "xr", eyes: 2, hz: 72, hzSource: "session", level: 1, reach: 64,
@@ -62,11 +63,25 @@ it("writes the two map lines and the Bellwater rows with every number a screensh
     { ...row, name: "forest", fps: 60.2, p95Ms: 22.75, peakMs: 41.5 },
     { ...row, name: "tower", fps: 70, p95Ms: 22.75, peakMs: 30, workMs: null },
   ];
-  expect(viewLine(views[0])).toBe("fires 72 FPS · p95 14.1 · peak 20 · work 6.1 ms");
-  expect(viewLine(views[2])).toBe("tower 70 FPS · p95 22.75 · peak 30 ms");
-  expect(worstLine(views)).toBe("worst view: forest 60.2 FPS · p95 22.75 ms · peak 41.5 ms");
+  expect(viewLine(views[0])).toBe("fires 72 FPS · p95 14.1 · peak 20 · work 6.1 · gpu 9.25 ms");
+  expect(viewLine(views[2])).toBe("tower 70 FPS · p95 22.75 · peak 30 · gpu 9.25 ms");
+  expect(viewLine({ ...views[0], gpuMs: null })).toBe("fires 72 FPS · p95 14.1 · peak 20 · work 6.1 · gpu ? ms");
+  expect(worstLine(views)).toBe("worst view: forest 60.2 FPS · p95 22.75 ms · peak 41.5 ms · work 6.1 ms · gpu 9.25 ms");
   expect(short("xyz")).toBeNull();
   expect([sessionOf(false), sessionOf(true, false), sessionOf(true, true)]).toEqual(["desktop-flat", "xr", "xr-emulated"]);
+});
+
+it("answers first: smooth or not, and whether graphics, the app or neither holds it back", () => {
+  const base = readoutRow("map", fill(10, 13.8), fill(10, 1), fill(10, 1), fill(10, 6), 9);
+  const say = (...rows: object[]) => verdictLine({ session: "xr", rows: rows.map((r) => ({ ...base, ...r })) });
+  expect(say({ fps: 72 })).toBe("Smooth: yes. 72 FPS.");
+  expect(say({ fps: 48, gpuMs: 19, workMs: 6 })).toBe("Smooth: no. 48 FPS. Graphics takes 19 ms a frame, and 72 FPS allows 13.9.");
+  expect(say({ fps: 66, workMs: 14.2 })).toBe("Smooth: nearly. 66 FPS. The app's own work takes 14.2 ms a frame, and 72 FPS allows 13.9.");
+  expect(say({ fps: 50 })).toBe("Smooth: no. 50 FPS. Neither graphics (9 ms) nor the app's own work (6 ms) fills the frame, so it is something this test does not time.");
+  expect(say({ fps: 50, gpuMs: null })).toBe("Smooth: no. 50 FPS. This browser does not report graphics time; the app's own work is only 6 ms.");
+  expect(say({ name: "fires", fps: 72 }, { name: "forest", fps: 60, gpuMs: 16 })).toBe(
+    "Smooth: no. 60 FPS at the slowest view, forest. Graphics takes 16 ms a frame, and 72 FPS allows 13.9.");
+  expect(verdictLine({ session: "desktop-flat", rows: [base] })).toBe("");
 });
 
 it("holds the governor and the streamed reach through a test and restores them afterwards", () => {
@@ -110,7 +125,7 @@ it("times the app's work from the frame's start once per frame", () => {
   expect(clock.work(120)).toBeNaN();
 });
 
-it("samples GPU time with one timer query a second at most and never waits on one", () => {
+it("samples GPU time with four timer queries a second at most and never waits on one", () => {
   const ext = { TIME_ELAPSED_EXT: 1, GPU_DISJOINT_EXT: 2 };
   let ready = false,
     current: object | null = null,
@@ -131,21 +146,21 @@ it("samples GPU time with one timer query a second at most and never waits on on
     deleteQuery: () => deleted++,
   } as unknown as WebGL2RenderingContext;
   const gpu = new GpuSampler();
-  for (let t = 0; t < 1000; t += 14) {
+  for (let t = 0; t < 250; t += 14) {
     gpu.begin(gl, t);
     gpu.end();
   }
   expect(created).toBe(1);
-  gpu.begin(gl, 1000);
+  gpu.begin(gl, 250);
   gpu.end();
   expect(created).toBe(1);
   ready = true;
-  gpu.begin(gl, 2000);
+  gpu.begin(gl, 500);
   gpu.end();
   expect([created, deleted]).toEqual([2, 1]);
   expect(gpu.take()).toBe(8.5);
   expect(gpu.take()).toBeNull();
-  gpu.begin(gl, 2500);
+  gpu.begin(gl, 600);
   expect(created).toBe(2);
   gpu.stop();
   expect(deleted).toBe(2);

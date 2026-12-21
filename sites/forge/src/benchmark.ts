@@ -6,7 +6,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import stops from "./benchmark-route.json";
 import {
-  holdDetail, identityLine, readoutRow, sessionOf, short, viewLine, worstLine, type Readout, type ReadoutRow,
+  holdDetail, identityLine, readoutRow, sessionOf, short, verdictLine, viewLine, worstLine, type Readout, type ReadoutRow,
 } from "./test-readout.js";
 
 const seconds = 3;
@@ -76,8 +76,8 @@ export function installBenchmark(
   let running = false,
     status = "",
     result: object | undefined,
-    // The wrist readout of the finished run: the worst view, one row per view, and where it ran.
-    lines: { worst: string; views: string[]; identity: string } | undefined,
+    // The wrist readout of the finished run: the answer, the worst view, one row per view, and where it ran.
+    lines: { verdict: string; worst: string; views: string[]; identity: string } | undefined,
     aborted = false;
   const available = () =>
     !!xr?.isPresenting &&
@@ -249,7 +249,7 @@ export function installBenchmark(
         seconds,
         rows: readings,
       };
-      lines = { worst: worstLine(readings), views: readings.map(viewLine), identity: identityLine(readout, !!hold) };
+      lines = { verdict: verdictLine(readout), worst: worstLine(readings), views: readings.map(viewLine), identity: identityLine(readout, !!hold) };
       result = {
         version: 1,
         route: "bellwater640-1",
@@ -450,6 +450,14 @@ export function installBenchmark(
       kind: "line",
       hidden: () => !status || running,
       label: () => status,
+      act() {},
+    },
+    {
+      id: "forge-route-verdict",
+      section,
+      kind: "line",
+      hidden: () => !lines || !result || running,
+      label: () => lines?.verdict ?? "",
       act() {},
     },
     {

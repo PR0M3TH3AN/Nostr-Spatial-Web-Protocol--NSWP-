@@ -2915,7 +2915,7 @@ export class Forge {
     this.kit.scene.onBeforeRender = (renderer, _scene, camera) => {
       if(this.frameProbe && renderer.xr.enabled && camera===renderer.xr.getCamera() && !this.kit.editingBlocked?.(true) && !this.kit.crossingActive?.())
         this.frameProbe.begin(renderer.getContext(),performance.now());
-      // A local test samples the main render's GPU time, one query a second at most.
+      // A local test samples the main render's GPU time, four queries a second at most.
       if(this.sceneFrame ? (renderer.xr.isPresenting ? renderer.xr.enabled && camera===renderer.xr.getCamera() : !renderer.getRenderTarget()) :
         this.benchmarkFrame && renderer.xr.enabled && camera===renderer.xr.getCamera())
         this.testClock.gpu.begin(renderer.getContext(),performance.now());

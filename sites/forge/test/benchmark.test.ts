@@ -218,10 +218,10 @@ it("holds the governor through a local run and shows each view's numbers on the 
     return typeof l === "function" ? l() : l;
   };
   expect(item("-worst").hidden()).toBe(false);
-  expect(label("-worst")).toMatch(/^worst view: \w+ [\d.]+ FPS · p95 1[45](\.\d+)? ms · peak [\d.]+ ms$/);
+  expect(label("-worst")).toMatch(/^worst view: \w+ [\d.]+ FPS · p95 1[45](\.\d+)? ms · peak [\d.]+ ms · work 5.5 ms · gpu not reported$/);
   route.forEach(([name], i) => {
     expect(item("-view-" + i).hidden()).toBe(false);
-    expect(label("-view-" + i)).toMatch(new RegExp("^" + name + " [\\d.]+ FPS · p95 [\\d.]+ · peak [\\d.]+ · work 5.5 ms$"));
+    expect(label("-view-" + i)).toMatch(new RegExp("^" + name + " [\\d.]+ FPS · p95 [\\d.]+ · peak [\\d.]+ · work 5.5 · gpu \\? ms$"));
   });
   expect(label("-identity")).toBe("2 eyes · 72 Hz · level 2 held · build aaaaaaaa · map 9a8b7c6d · xr");
   press("-save");

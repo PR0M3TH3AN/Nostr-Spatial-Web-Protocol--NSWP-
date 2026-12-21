@@ -2,7 +2,7 @@ import type { Forge } from "./forge.js";
 import type { WorldKit } from "../../shared/world.js";
 import { runningBuild } from "nswp-sdk/three";
 import {
-  holdDetail, readoutRow, saveJSON, sceneLine, sessionOf, short, timingLine, validHz, type Readout, type ReadoutRow,
+  holdDetail, readoutRow, saveJSON, sceneLine, sessionOf, short, timingLine, validHz, verdictLine, type Readout, type ReadoutRow,
 } from "./test-readout.js";
 
 function q(xs: number[], p: number) {
@@ -74,7 +74,7 @@ export class SceneRun {
 
 export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
   const c=kit.controls;
-  let status="", identity="", result:Readout|undefined;
+  let status="", verdict="", identity="", result:Readout|undefined;
   let lastRecipe:WeakRef<ReturnType<Forge['recipe']>>|undefined;
   let stop:()=>void;
   const toggle=()=>{
@@ -109,19 +109,20 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       document.removeEventListener("visibilitychange",cancel);
       session?.removeEventListener("end",cancel);
       session?.removeEventListener("visibilitychange",cancel);
-      // Two wrist lines: what ran and how fast, then the counts and where it
+      // Three wrist lines: the answer, what ran and how fast, then the counts and where it
       // ran, so one screenshot holds everything a laptop run is set against.
       result=done;
       status=done?message+" · "+timingLine(done.rows[0]):message;
+      verdict=done?verdictLine(done):"";
       identity=done?sceneLine(done):"";
       c.add();
-      c.say(status);
+      c.say(verdict || status);
     }
     document.addEventListener("visibilitychange",cancel);
     session?.addEventListener("end",cancel);
     session?.addEventListener("visibilitychange",cancel);
     stop=()=>finish("Run discarded");
-    status=identity="";
+    status=verdict=identity="";
     result=undefined;
     f.testClock.gpu.stop();
     const gpu=()=>f.testClock.gpu.take();
@@ -147,6 +148,8 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       id,section,hidden,
       label:()=>f.sceneFrame?"Stop and discard test":"BitPulse · Test this map locally · 30 s",
       act:toggle,
+    },{
+      id:id+"-verdict",section,kind:"line",hidden:()=>!shown() || !verdict,label:()=>verdict,act(){},
     },{
       id:id+"-result",section,kind:"line",hidden:()=>!shown() || !status,label:()=>status,act(){},
     },{

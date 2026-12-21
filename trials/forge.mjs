@@ -1200,8 +1200,8 @@ async function highlandTrial() {
       // The numbers must be readable in the headset, not only in the file: a screenshot is what comes back.
       const lines=Object.fromEntries(await status());
       const views=Object.keys(lines).filter(id=>id.startsWith("forge-route-view-")).map(id=>lines[id]);
-      check("wrist shows the worst view, nine views and the build",/^worst view: \S+ [\d.]+ FPS · p95 .+ · peak /.test(lines["forge-route-worst"]) &&
-        views.length===9 && views.every(v=>/^\S+ [\d.]+ FPS · p95 [\d.]+ · peak [\d.]+ · work [\d.]+ ms$/.test(v)) &&
+      check("wrist shows the worst view, nine views and the build",/^worst view: \S+ [\d.]+ FPS · p95 .+ · peak .+ · gpu /.test(lines["forge-route-worst"]) && /^Smooth: (yes|nearly|no)\. /.test(lines["forge-route-verdict"]) &&
+        views.length===9 && views.every(v=>/^\S+ [\d.]+ FPS · p95 [\d.]+ · peak [\d.]+ · work [\d.]+ · gpu ([\d.]+|\?) ms$/.test(v)) &&
         /^2 eyes · .+ · level \d held · build [0-9a-f]{8} · map [0-9a-f]{8} · xr-emulated$/.test(lines["forge-route-identity"]),lines);
       await ev(()=>{
         const l=window.__xr.controllers.left;
@@ -1210,14 +1210,15 @@ async function highlandTrial() {
         window.__nswpTest.controls.signal("show:view");
       });
       await frames(14);
-      const shown=await ev(labels=>labels.map(l=>!!window.__nswpTest.console.sheet.whereIs(l)),[lines["forge-route-worst"],...views,lines["forge-route-identity"]]);
+      const shown=await ev(labels=>labels.map(l=>!!window.__nswpTest.console.sheet.whereIs(l)),[lines["forge-route-verdict"],lines["forge-route-worst"],...views,lines["forge-route-identity"]]);
       console.log("Wrist lines in one view",shown.filter(Boolean).length,"of",shown.length);
-      check("worst view is on the wrist without scrolling",shown[0],shown);
+      check("the answer and the worst view are on the wrist without scrolling",shown[0]&&shown[1],shown);
       await h.shot("route-wrist");
       const download=page.waitForEvent("download",{timeout:5000});
       await press("-save");
       const data=JSON.parse(readFileSync(await (await download).path(),"utf8"));
       check("local calibration",data.device==="quest_3s"&&data.rows.length===9&&!reports.length&&!h.errors.length,data.rows.map(r=>[r.name,r.calls,r.triangles]));
+      if(process.env.FORGE_READOUT_OUT)writeFileSync(process.env.FORGE_READOUT_OUT,JSON.stringify(data.readout)+"\n");
       const readout=data.readout;
       check("saved readout has BitPulse's shape",readout?.kind==="forge-readout"&&readout.version===1&&readout.test==="bellwater640"&&readout.session==="xr-emulated"&&
         readout.eyes===2&&data.build.startsWith(readout.build)&&Number.isInteger(readout.level)&&readout.rows.length===9&&readout.rows.every(r=>r.workMs>0&&r.calls>0&&r.triangles>0),readout);

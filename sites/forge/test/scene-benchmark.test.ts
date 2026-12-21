@@ -51,7 +51,8 @@ it("holds the governor for the run, restores it, and shows two lines and a local
   expect(f.sceneFrame).toBeUndefined();
   expect(f.frameBudget.holding).toBe(false);
   expect(f.frameBudget.level).toBe(1);
-  expect(label("-result")).toBe("VR · Play · baked · detailed trees · 100 FPS · p95 10 ms · peak 10 ms · work 6 ms");
+  expect(label("-result")).toBe("VR · Play · baked · detailed trees · 100 FPS · p95 10 ms · peak 10 ms · work 6 ms · gpu not reported");
+  expect(label("-verdict")).toBe("Smooth: yes. 100 FPS.");
   expect(label("-identity")).toBe("812 draws · 451230 triangles · 2 eyes · 72 Hz · level 1 held · build 01234567 · map fedcba98 · xr");
   expect(entries["fg-access-test-map-save"].hidden()).toBe(false);
   entries["fg-access-test-map-save"].act();

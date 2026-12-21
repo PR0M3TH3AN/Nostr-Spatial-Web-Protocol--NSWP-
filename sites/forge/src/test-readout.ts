@@ -19,7 +19,7 @@ export type ReadoutRow = {
   /** The app's own time per frame, frame callback to the end of the main render: median and p95. */
   workMs: number | null;
   workP95Ms: number | null;
-  /** The median of the sampled GPU timer queries (one a second at most) of the main render, or null. */
+  /** The median of the sampled GPU timer queries (four a second at most) of the main render, or null. */
   gpuMs: number | null;
   /** Median per-frame totals across all eyes. */
   calls: number;
@@ -121,14 +121,18 @@ export function validHz(hz: unknown) {
 
 const ms = (n: number) => String(two(n));
 
-/** "72 FPS · p95 13.9 ms · peak 41.2 ms · work 6.1 ms · gpu 9.4 ms" (work and gpu only when known). */
+// GPU time is always named: a slow frame on a Quest is mostly the GPU's, so a readout that leaves it out unsaid
+// reads as if the app's own work were the whole story.
+const gpuWords = (g: number | null) => (g === null ? "gpu not reported" : "gpu " + ms(g) + " ms");
+
+/** "72 FPS · p95 13.9 ms · peak 41.2 ms · work 6.1 ms · gpu 9.4 ms" (work only when known). */
 export function timingLine(t: Pick<ReadoutRow, "fps" | "p95Ms" | "peakMs" | "workMs" | "gpuMs">) {
   return [
     t.fps + " FPS",
     "p95 " + ms(t.p95Ms) + " ms",
     "peak " + ms(t.peakMs) + " ms",
     t.workMs === null ? "" : "work " + ms(t.workMs) + " ms",
-    t.gpuMs === null ? "" : "gpu " + ms(t.gpuMs) + " ms",
+    gpuWords(t.gpuMs),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -152,11 +156,11 @@ export function sceneLine(r: Readout) {
   return row.calls + " draws · " + row.triangles + " triangles · " + identityLine(r);
 }
 
-/** "fires 71.9 FPS · p95 14.2 · peak 22.1 · work 6.3 ms": one compact wrist row per view. */
+/** "fires 71.9 FPS · p95 14.2 · peak 22.1 · work 6.3 · gpu 9.1 ms": one compact wrist row per view. */
 export function viewLine(r: ReadoutRow) {
   return (
     r.name + " " + r.fps + " FPS · p95 " + ms(r.p95Ms) + " · peak " + ms(r.peakMs) +
-    (r.workMs === null ? " ms" : " · work " + ms(r.workMs) + " ms")
+    (r.workMs === null ? "" : " · work " + ms(r.workMs)) + " · " + (r.gpuMs === null ? "gpu ?" : "gpu " + ms(r.gpuMs)) + " ms"
   );
 }
 
@@ -170,7 +174,28 @@ export function worstView<R extends Pick<ReadoutRow, "p95Ms" | "peakMs">>(rows: 
 
 export function worstLine(rows: readonly ReadoutRow[]) {
   const w = worstView(rows);
-  return w ? "worst view: " + w.name + " " + w.fps + " FPS · p95 " + ms(w.p95Ms) + " ms · peak " + ms(w.peakMs) + " ms" : "";
+  return w ? "worst view: " + w.name + " " + timingLine(w) : "";
+}
+
+const budgetMs = 1000 / 72;
+/**
+ * The first line of a result: did it hold 72, and if not, what held it back. From the slowest view. Smooth from
+ * 71 FPS, nearly from 65; a cause is named once it fills 85% of the 13.9 ms a frame has. A headset only: at a desk
+ * the screen sets the rate.
+ */
+export function verdictLine(r: Pick<Readout, "rows" | "session">) {
+  if (r.session === "desktop-flat" || !r.rows.length) return "";
+  const w = r.rows.reduce((a, b) => (b.fps < a.fps ? b : a));
+  const where = r.rows.length > 1 ? " at the slowest view, " + w.name : "";
+  if (w.fps >= 71) return "Smooth: yes. " + w.fps + " FPS" + where + ".";
+  const most = Math.max(w.workMs ?? 0, w.gpuMs ?? 0), allows = " ms a frame, and 72 FPS allows 13.9.";
+  const why = most >= 0.85 * budgetMs
+    ? (most === w.gpuMs ? "Graphics takes " : "The app's own work takes ") + ms(most) + allows
+    : w.gpuMs === null
+      ? "This browser does not report graphics time" + (w.workMs === null ? "." : "; the app's own work is only " + ms(w.workMs) + " ms.")
+      : "Neither graphics (" + ms(w.gpuMs) + " ms) nor the app's own work" + (w.workMs === null ? "" : " (" + ms(w.workMs) + " ms)") +
+        " fills the frame, so it is something this test does not time.";
+  return "Smooth: " + (w.fps >= 65 ? "nearly. " : "no. ") + w.fps + " FPS" + where + ". " + why;
 }
 
 type Held = { level: number; hold(): number; release(): void };
@@ -214,10 +239,10 @@ export function saveJSON(report: object, name: string) {
 type Timer = { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number };
 
 /**
- * GPU time of the main render, sampled with one asynchronous timer query a
- * second at most (as BitPulse's FrameProbe does). Never waits on a result or
- * touches another owner's query. Results land in a fixed buffer: no per-frame
- * allocation.
+ * GPU time of the main render (shadows and both eyes with it), sampled with
+ * asynchronous timer queries, four a second at most, so a 3 s view has about
+ * a dozen. Never waits on a result or touches another owner's query. Results
+ * land in a fixed buffer: no per-frame allocation.
  */
 export class GpuSampler {
   private timer?: Timer | null;
@@ -225,12 +250,12 @@ export class GpuSampler {
   private pending?: WebGLQuery;
   private active = false;
   private next = 0;
-  private readonly samples = new Float64Array(64);
+  private readonly samples = new Float64Array(256);
   private count = 0;
 
   begin(context: WebGLRenderingContext | WebGL2RenderingContext, now: number) {
     if (now < this.next || this.active || this.timer === null || !("createQuery" in context)) return;
-    this.next = now + 1000;
+    this.next = now + 250;
     try {
       const gl = (this.gl = context);
       const ext = (this.timer ??= gl.getExtension("EXT_disjoint_timer_query_webgl2") as Timer | null);
