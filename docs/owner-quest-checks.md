@@ -83,6 +83,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   doors in Cyberspace; each 360 picture is sharp and still, no water, and the Cyberspace door is as it was. See 109 below.
 - **110. The Agents tab in BitBrowser** (five minutes; BitBrowser 19s is in the update feed): turn on Settings ›
   BitLogin › "Agents tab", see BitPortal's Agents page open beside you, quit and reopen and it is back once. See 110 below.
+- **113. Setting the Forge's Quest target** (fifteen minutes; live now, Forge build f464c5e7): three 30-second
+  map tests, one Bellwater comparison and a short sculpting pass with the performance monitor, so the Quest 3S target
+  can be set from real numbers. See 113 below.
 - **111. The Forge over water: brush, hands and the menu's guide lines** (five minutes; live since 2026-12-21, Forge build
   f464c5e7): sculpt over Lantern Tarn's lake; the brush and your hands stay in front of the water, and a guide line shows
   only when you reach for a menu panel or the keyboard. See 111 below.
@@ -2325,3 +2328,52 @@ part stands alone; do the ones you have time for and say which you skipped.
 
 **Say:** for each part, whether it worked, and the exact words of any message you didn't expect. Photos of the picker
 in Grid and Large help.
+
+## 113. Setting the Forge's Quest target (fifteen minutes; live now, Forge build f464c5e7)
+
+**Why:** the Forge has never been measured on a real Quest 3S. Every number so far comes from a desktop or the made-up
+headset, so the target ("the Quest feels like the laptop") has nothing real to stand on. These three runs are the first
+real numbers. Nothing here sends anything: every result stays on the headset until you send a screenshot. Use
+BitBrowser on the Quest, with the headset at its usual 72 Hz, after it has been on for a few minutes.
+
+**A. Lantern Tarn, three times (six minutes)**
+
+1. Open https://forge.bitblocks.network/?recipe=/lantern-tarn.json (or, on the wrist, **Worlds → Performance tests →
+   Lantern Tarn · Builders**) and enter VR.
+2. On the wrist: **Entities → Test arrival**. Face the jetty between the two fires and wait 15 seconds.
+3. **Settings → BitPulse · Test this map locally · 30 s**. Close the menu and stand still, looking at the jetty, until
+   it ends.
+4. Open **Settings** again. A line shows the result: "… FPS · p95 … ms · peak … ms · … draws · … triangles".
+   Screenshot it.
+5. Do 2 to 4 twice more.
+   - Pass: at least 71 FPS, p95 at most 13.9 ms, peak at most 50 ms.
+
+**B. Bellwater 640 m, once (five minutes)**
+
+1. Open https://forge.bitblocks.network/?example=stress640 and enter VR.
+2. Walk to the **Quest 3S test** station, then choose **View → Quest 3S · Compare locally**. It moves you between nine
+   viewpoints with fades. Don't touch anything until it says "9 views complete".
+3. Screenshot that line, and the **View** tab under it.
+   - Pass: no view below 71 FPS, and no peak over 50 ms.
+
+**C. Sculpting fully zoomed out (four minutes)**
+
+1. Back in Lantern Tarn (as in A1), turn the wrist, then **Forge → Settings → Performance monitor**. A small readout
+   appears above and left of centre: frames per second, the headset's Hz and the longest frame in each half second.
+2. On the wrist, **View → Fit**, so the whole map is on the table. Then choose **Raise**.
+3. Make three strokes with the default brush, each about a hand's length across the table. Watch the readout while
+   you drag, then for two seconds after letting go. Screenshot the readout just after the third.
+4. Hold **A** until the brush sphere is about 8 cm across on the table (about 48 m across on the map), and make
+   three more strokes the same way. Screenshot again.
+   - Pass: the readout stays at 71 FPS or more while you drag, and the longest frame stays at 50 ms or less, during
+     the drag and just after you let go.
+   - Also say how the ground followed your hand: **instant**, **a beat behind**, or **laggy**. The readout can't show
+     this yet. Instant is the target: the ground within 100 ms of your hand, and settled within 250 ms of letting go
+     (500 ms with the big brush).
+
+**Send:** the seven screenshots (three from A, two from B, two from C) through the laptop drop page (Send
+screenshots), and the one word for C. Say if anything stuttered, went grey or reloaded.
+
+**What happens next:** these become the first Quest/laptop pair for the Forge's comparison tool. The laptop runs the
+same three steps on the same build, capped at 72 Hz. The target is then set from both: the same numbers on both
+devices, or the gap written down with a plan to close it.
