@@ -5,11 +5,26 @@ import { runningBuild } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import stops from "./benchmark-route.json";
+import {
+  holdDetail, identityLine, readoutRow, sessionOf, short, viewLine, worstLine, type Readout, type ReadoutRow,
+} from "./test-readout.js";
 
 const seconds = 3;
 const route = stops as [string, number, number, number][];
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 type Row = ReturnType<typeof sampleView>;
+// Discarded before each view's 3 s: 450 ms after landing, then 250 ms once
+// loading is idle and the head is in place (that wait itself varies).
+const warmupS = 0.7;
+/** One view's frames ([interval, calls, triangles, app work]) as the shared readout's row. */
+export function viewRow(name: string, frames: number[][], split: number, gpuMs: number | null): ReadoutRow {
+  const steady = frames.slice(split);
+  const column = (k: number) => steady.map((f) => f[k] ?? NaN);
+  return {
+    ...readoutRow(name, column(0), column(1), column(2), column(3), gpuMs),
+    transitionPeakMs: sampleView(name, frames, split).transitionPeakMs,
+  };
+}
 export function comparisonReport(build: string, hz: number, refreshSource: "declared" | "session", rows: Row[]) {
   if (
     !/^[a-f0-9]{32}$/.test(build) ||
@@ -61,6 +76,8 @@ export function installBenchmark(
   let running = false,
     status = "",
     result: object | undefined,
+    // The wrist readout of the finished run: the worst view, one row per view, and where it ran.
+    lines: { worst: string; views: string[]; identity: string } | undefined,
     aborted = false;
   const available = () =>
     !!xr?.isPresenting &&
@@ -121,6 +138,12 @@ export function installBenchmark(
     confirm = undefined;
     running = true;
     aborted = false;
+    lines = undefined;
+    // A local comparison pins the governor and the streamed rings' reach for
+    // the whole route, as "Test this map" does. Run & send is left as it was.
+    const hold = send ? undefined : holdDetail(forge.frameBudget, stream?.pressure);
+    const level = hold?.level ?? forge.frameBudget.level;
+    forge.testClock.gpu.stop();
     const original = refresh(),
       simple = lowPoly(),
       monitor = kit.monitor;
@@ -165,7 +188,8 @@ export function installBenchmark(
       const guard = () => {
         if (!valid()) throw Error("Interrupted");
       };
-      const rows: Row[] = [];
+      const rows: Row[] = [],
+        readings: ReadoutRow[] = [];
       for (const [name, x, z, yaw] of route) {
         view = name;
         const frames: number[][] = [];
@@ -173,12 +197,12 @@ export function installBenchmark(
           measuring = false;
         const inPlace = () => Math.hypot(kit.head.x - x, kit.head.z - z) <= 1;
         const deadline = prev + 45000;
-        forge.benchmarkFrame = (now, calls, triangles) => {
+        forge.benchmarkFrame = (now, calls, triangles, work) => {
           if (!valid() || (measuring && !inPlace()) || frames.length >= 12000) {
             stop();
             return;
           }
-          frames.push([now - prev, calls, triangles]);
+          frames.push([now - prev, calls, triangles, work]);
           prev = now;
         };
         const settle = async (landed: boolean) => {
@@ -198,13 +222,34 @@ export function installBenchmark(
         await wait(250);
         guard();
         const split = frames.length;
+        forge.testClock.gpu.take();
         await wait(seconds * 1000);
         guard();
         forge.benchmarkFrame = undefined;
         const a = forge.adaptiveReading();
         if (a.busy || a.failed || a.stream?.failures || !inPlace()) throw Error("View changed");
         rows.push(sampleView(name, frames, split));
+        readings.push(viewRow(name, frames, split, forge.testClock.gpu.take()));
       }
+      const readout: Readout = {
+        kind: "forge-readout",
+        version: 1,
+        test: "bellwater640",
+        mapName: "bellwater640",
+        build: short(build),
+        map: short(forge.root),
+        session: sessionOf(true),
+        // Views actually rendered (the kit's XR camera holds one per view).
+        eyes: xr?.getCamera?.()?.cameras?.length || 2,
+        hz,
+        hzSource: refreshSource === "unknown" ? null : refreshSource,
+        level,
+        reach: hold?.reach ?? null,
+        warmupS,
+        seconds,
+        rows: readings,
+      };
+      lines = { worst: worstLine(readings), views: readings.map(viewLine), identity: identityLine(readout, !!hold) };
       result = {
         version: 1,
         route: "bellwater640-1",
@@ -215,16 +260,21 @@ export function installBenchmark(
         refreshSource,
         seconds,
         rows,
+        // The shape agreed with BitPulse (test-readout.ts), beside the older fields compare.mjs reads.
+        // Run & send doesn't hold the governor, so its file carries no readout.
+        ...(hold ? { readout } : {}),
       };
       status = "9 views complete · Save JSON in View";
       if (send && sample && hz && refreshSource !== "unknown" && valid()) {
         pending = { body: comparisonReport(build, hz, refreshSource, rows), sample, session };
       }
     } catch {
-      result = undefined;
+      result = lines = undefined;
       status = "Comparison stopped" + (view ? " at " + view : "") + " · discarded";
     } finally {
       forge.benchmarkFrame = undefined;
+      forge.testClock.gpu.stop();
+      hold?.release();
       if (send) {
         forge.blockout.planting.lowPoly = simple;
         if (restoreMonitor && xr?.getSession() === session && !monitor.active) monitor.toggle();
@@ -238,7 +288,7 @@ export function installBenchmark(
         if (pending && current()) await deliver();
         else if (pending) {
           pending = undefined;
-          result = undefined;
+          result = lines = undefined;
           status = "Comparison interrupted · discarded";
         }
       }
@@ -403,6 +453,30 @@ export function installBenchmark(
       act() {},
     },
     {
+      id: "forge-route-worst",
+      section,
+      kind: "line",
+      hidden: () => !lines || !result || running,
+      label: () => lines?.worst ?? "",
+      act() {},
+    },
+    ...route.map(([name], i) => ({
+      id: "forge-route-view-" + i,
+      section,
+      kind: "line" as const,
+      hidden: () => !lines?.views[i] || !result || running,
+      label: () => lines?.views[i] ?? name,
+      act() {},
+    })),
+    {
+      id: "forge-route-identity",
+      section,
+      kind: "line",
+      hidden: () => !lines || !result || running,
+      label: () => lines?.identity ?? "",
+      act() {},
+    },
+    {
       id: "forge-route-save",
       section,
       hidden: () => !result || running,
@@ -419,7 +493,7 @@ export function installBenchmark(
       act() {
         if (running) return;
         pending = undefined;
-        result = undefined;
+        result = lines = undefined;
         status = "";
         controls.add();
       },

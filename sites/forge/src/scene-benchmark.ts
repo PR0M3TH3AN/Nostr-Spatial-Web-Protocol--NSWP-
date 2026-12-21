@@ -1,5 +1,9 @@
 import type { Forge } from "./forge.js";
 import type { WorldKit } from "../../shared/world.js";
+import { runningBuild } from "nswp-sdk/three";
+import {
+  holdDetail, readoutRow, saveJSON, sceneLine, sessionOf, short, timingLine, validHz, type Readout, type ReadoutRow,
+} from "./test-readout.js";
 
 function q(xs: number[], p: number) {
   return +xs.sort((a, b) => a - b)[Math.ceil(p * xs.length) - 1].toFixed(2);
@@ -32,31 +36,45 @@ function frameStats(steady: number[][]) {
   };
 }
 
+const most = 16384;
+export const warmupS = 3, measuredS = 30;
 // The local run shares BitPulse's frame statistics but never produces a
-// collector payload. Keep one bounded buffer only while the user is testing.
+// collector payload. Keep one bounded buffer only while the user is testing:
+// fixed columns allocated once, so recording a frame allocates nothing. The
+// first 3 s settle (menu closing, first uploads) and are not counted.
 export class SceneRun {
   private first?: number;
+  private start?: number;
   private last = 0;
-  private frames: number[][] = [];
-  frame(now:number, calls:number, triangles:number) {
-    if (this.first === undefined) {
-      this.first = this.last = now;
+  private n = 0;
+  private readonly columns = [0, 1, 2, 3].map(() => new Float64Array(most));
+  /** Each main render's end; returns the row once 30 s have been measured. */
+  frame(now:number, calls:number, triangles:number, work = NaN, gpuMs: () => number | null = () => null): ReadoutRow | undefined {
+    if (this.first === undefined) this.first = now;
+    if (this.start === undefined) {
+      if (now - this.first < warmupS * 1000) return;
+      this.start = this.last = now;
+      gpuMs();
       return;
     }
     const gap = now - this.last;
     this.last = now;
-    if (gap <= 0 || this.frames.length >= 16384) throw Error("Invalid timing");
-    this.frames.push([gap, calls, triangles]);
-    if (now - this.first < 30000) return;
+    if (gap <= 0 || this.n >= most) throw Error("Invalid timing");
+    const [gaps, draws, tris, works] = this.columns, i = this.n++;
+    gaps[i] = gap;
+    draws[i] = calls;
+    tris[i] = triangles;
+    works[i] = work;
+    if (now - this.start < measuredS * 1000) return;
     // Include all intervals. A local walk has no automatic jump phase.
-    const row = frameStats(this.frames);
-    return {...row, fps: +(1000 * row.frames / (now - this.first)).toFixed(1)};
+    const n = this.n, cut = (c: Float64Array) => c.subarray(0, n);
+    return readoutRow("map", cut(gaps), cut(draws), cut(tris), cut(works), gpuMs());
   }
 }
 
 export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
   const c=kit.controls;
-  let status="";
+  let status="", identity="", result:Readout|undefined;
   let lastRecipe:WeakRef<ReturnType<Forge['recipe']>>|undefined;
   let stop:()=>void;
   const toggle=()=>{
@@ -65,20 +83,37 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       c.say("Finish loading or stop the other test first.");
       return;
     }
-    const run=new SceneRun(), recipe=f.recipe(), session=kit.editorXR?.()?.getSession();
+    const run=new SceneRun(), recipe=f.recipe(), xrManager=kit.editorXR?.(), session=xrManager?.getSession();
     const xr=f.inXR, play=f.playing, preview=f.previewMode.mode, lighting=f.previewMode.lighting;
     const baked=f.bakedGround, simple=f.blockout.planting.lowPoly;
     const mode=[xr?"VR":"Desktop",play?"Play":preview,
       lighting==="off" || play ? "" : lighting,baked?"baked":"live",simple?"simple trees":"detailed trees"].filter(Boolean).join(" · ");
     lastRecipe=new WeakRef(recipe);
+    // Pin the governor and the streamed rings' reach for the whole run, so
+    // the same map measures the same detail on the headset and the laptop.
+    const hold=holdDetail(f.frameBudget,f.stream?.pressure);
+    const hz=xr?validHz(session?.frameRate):null, sample=f.performanceSample?.test;
+    const identity0={
+      kind:"forge-readout" as const,version:1 as const,test:"map" as const,
+      // Set only by a verified arrival or a built-in sample, and cleared by any edit.
+      mapName:sample && /^[a-z0-9-]{1,48}$/.test(sample) ? sample : null,
+      build:short(runningBuild()),map:short(f.root),session:sessionOf(xr),
+      hz,hzSource:hz===null?null:"session" as const,level:hold.level,reach:hold.reach,warmupS,seconds:measuredS,
+    };
     const cancel=()=>finish("Run interrupted");
-    function finish(message:string) {
+    function finish(message:string, done?:Readout) {
       f.sceneFrame=undefined;
+      f.testClock.gpu.stop();
+      hold.release();
       stop=()=>{};
       document.removeEventListener("visibilitychange",cancel);
       session?.removeEventListener("end",cancel);
       session?.removeEventListener("visibilitychange",cancel);
-      status=message;
+      // Two wrist lines: what ran and how fast, then the counts and where it
+      // ran, so one screenshot holds everything a laptop run is set against.
+      result=done;
+      status=done?message+" · "+timingLine(done.rows[0]):message;
+      identity=done?sceneLine(done):"";
       c.add();
       c.say(status);
     }
@@ -86,27 +121,41 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     session?.addEventListener("end",cancel);
     session?.addEventListener("visibilitychange",cancel);
     stop=()=>finish("Run discarded");
-    status="";
-    f.sceneFrame=(now,calls,triangles)=>{
+    status=identity="";
+    result=undefined;
+    f.testClock.gpu.stop();
+    const gpu=()=>f.testClock.gpu.take();
+    f.sceneFrame=(now,calls,triangles,work)=>{
       if (f.transitioning || !f.group.visible || f.recipe()!==recipe || f.benchmarkFrame ||
           xr!==f.inXR || play!==f.playing || preview!==f.previewMode.mode || lighting!==f.previewMode.lighting ||
           baked!==f.bakedGround || simple!==f.blockout.planting.lowPoly) return cancel();
       try {
-        const r=run.frame(now,calls,triangles);
-        if (r) finish(mode+" · "+r.fps+" FPS · p95 "+r.p95Ms+" ms · peak "+r.peakMs+" ms · "+r.calls+" draws · "+r.triangles+" triangles");
+        const row=run.frame(now,calls,triangles,work,gpu);
+        if (!row) return;
+        // Views actually rendered on the last frame (the kit's XR camera holds one per view).
+        const eyes=xr?xrManager?.getCamera?.()?.cameras?.length||2:1;
+        finish(mode,{...identity0,eyes,rows:[row]});
       } catch { cancel(); }
     };
     c.add();
     kit.closeEditor?.();
-    c.say("BitPulse · Walk or look around for 30 seconds. Results stay on this device.");
+    c.say("BitPulse · Walk or look around: 3 s to settle, then 30 s measured. Results stay on this device.");
   };
-  const rows=(section:string,id:string,hidden:()=>boolean)=>c.add({
-    id,section,hidden,
-    label:()=>f.sceneFrame?"Stop and discard test":"BitPulse · Test this map locally · 30 s",
-    act:toggle,
-  },{
-    id:id+"-result",section,kind:"line",hidden:()=>hidden() || !status || lastRecipe?.deref()!==f.recipe(),label:()=>status,act(){},
-  });
+  const rows=(section:string,id:string,hidden:()=>boolean)=>{
+    const shown=()=>!hidden() && lastRecipe?.deref()===f.recipe();
+    c.add({
+      id,section,hidden,
+      label:()=>f.sceneFrame?"Stop and discard test":"BitPulse · Test this map locally · 30 s",
+      act:toggle,
+    },{
+      id:id+"-result",section,kind:"line",hidden:()=>!shown() || !status,label:()=>status,act(){},
+    },{
+      id:id+"-identity",section,kind:"line",hidden:()=>!shown() || !identity,label:()=>identity,act(){},
+    },{
+      id:id+"-save",section,hidden:()=>!shown() || !result || !!f.sceneFrame,label:"Save test JSON",
+      act(){ if (result) saveJSON(result,"forge-map-test.json"); },
+    });
+  };
   rows(visiting?"travel":"world-settings","fg-access-test-map",()=>false);
   return rows;
 }

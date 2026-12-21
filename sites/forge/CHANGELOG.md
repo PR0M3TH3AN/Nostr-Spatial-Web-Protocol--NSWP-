@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Forge performance tests: one readout you can compare.** **Test this map locally** and **Quest 3S · Compare locally** now hold the frame governor's detail level and the streamed rings' reach for the whole run (and give them back afterwards), so a headset and a laptop measure the same detail. Test this map settles for 3 s, then measures 30 s, and shows two lines: FPS, p95, peak, the app's own work per frame and, where the browser allows it, GPU time; then draws, triangles, eyes, Hz, the held level, the build, the map and the kind of session. It can now also save a JSON file. Compare locally shows the worst view and one row per view (FPS, p95, peak, work) on the wrist, so a screenshot carries the numbers, and its saved file adds the same readout beside the older fields. Both files use the shape agreed with BitPulse (`forge-readout` v1). Nothing is sent.
+
 - **Forge zoomed out.** With a whole 640 m map on the table, terrain detail stays under the brush instead of in rings out to 160 m, and unedited overview patches use 16 m spacing. With the default brush, Bellwater 640 builds 568 terrain patches instead of 630, and Lantern Tarn 123 instead of 163.
 
 - **Forge headset editing.** Keep the brush and hands readable over water. Short pointer guides appear near visible menu panels and the wrist keyboard, leaving the open workspace clear.

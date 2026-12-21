@@ -1,6 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { installBenchmark } from "../src/benchmark.js";
 import route from "../src/benchmark-route.json";
+import { FrameBudget } from "../src/frame-budget.js";
+import { StreamPressure } from "../src/stream-pressure.js";
+import { TestClock } from "../src/test-readout.js";
 
 vi.mock("nswp-sdk/three", () => ({ runningBuild: () => "a".repeat(32) }));
 
@@ -38,9 +41,12 @@ function setup(frameRate?: number) {
     displays: { comparison: undefined as undefined | (() => void) },
     blockout: { planting: { lowPoly: false } },
     published: true,
-    stream: { bundled: true },
+    stream: { bundled: true, pressure: new StreamPressure() },
+    frameBudget: new FrameBudget(),
+    testClock: new TestClock(),
+    root: "9a8b7c6d5e4f",
     performanceSample: { test: "bellwater640" },
-    benchmarkFrame: undefined as ((now: number, calls: number, triangles: number) => void) | undefined,
+    benchmarkFrame: undefined as ((now: number, calls: number, triangles: number, work: number) => void) | undefined,
     adaptiveReading: () => ({ focus: head }),
     benchmarkLanding: vi.fn(async (x: number, z: number, yaw: number, valid: () => boolean) => {
       if (!valid()) return false;
@@ -56,7 +62,7 @@ function setup(frameRate?: number) {
     expect(item(suffix).hidden()).toBe(false);
     item(suffix).act();
   };
-  setInterval(() => forge.benchmarkFrame?.(performance.now(), 123, 2000), 14);
+  setInterval(() => forge.benchmarkFrame?.(performance.now(), 123, 2000, 5.5), 14);
   press();
   return { item, press, save, running, kit, forge, session, eligible };
 }
@@ -137,6 +143,8 @@ it("opens the station without sending, runs once, then restores rate, trees and 
   item("-send").act();
   expect(running()).toBe(true);
   expect(kit.monitor.active || forge.blockout.planting.lowPoly).toBe(false);
+  // Run & send keeps its own conditions: the local tests' hold is not applied.
+  expect(forge.frameBudget.holding).toBe(false);
   await vi.advanceTimersByTimeAsync(36500);
   expect(change.mock.calls).toEqual([[72], [90]]);
   expect(kit.monitor.active && forge.blockout.planting.lowPoly).toBe(true);
@@ -192,4 +200,54 @@ it("drops sharing when privacy changes, even if eligibility later returns", asyn
   expect(post).not.toHaveBeenCalled();
   expect(item("-retry").hidden()).toBe(true);
   expect(kit.monitor.active && forge.blockout.planting.lowPoly).toBe(true);
+});
+
+it("holds the governor through a local run and shows each view's numbers on the wrist", async () => {
+  const { item, press, save, forge, running } = setup(72);
+  forge.frameBudget.level = 2;
+  press("-start");
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(running() && forge.frameBudget.holding).toBe(true);
+  forge.frameBudget.reset();
+  expect(forge.frameBudget.level).toBe(2);
+  await vi.advanceTimersByTimeAsync(36000);
+  expect(running()).toBe(false);
+  expect(forge.frameBudget.holding).toBe(false);
+  const label = (id: string) => {
+    const l = (item(id) as unknown as { label: string | (() => string) }).label;
+    return typeof l === "function" ? l() : l;
+  };
+  expect(item("-worst").hidden()).toBe(false);
+  expect(label("-worst")).toMatch(/^worst view: \w+ [\d.]+ FPS · p95 1[45](\.\d+)? ms · peak [\d.]+ ms$/);
+  route.forEach(([name], i) => {
+    expect(item("-view-" + i).hidden()).toBe(false);
+    expect(label("-view-" + i)).toMatch(new RegExp("^" + name + " [\\d.]+ FPS · p95 [\\d.]+ · peak [\\d.]+ · work 5.5 ms$"));
+  });
+  expect(label("-identity")).toBe("2 eyes · 72 Hz · level 2 held · build aaaaaaaa · map 9a8b7c6d · xr");
+  press("-save");
+  const file = save.mock.calls[0][0];
+  // The older fields stay for compare.mjs; the agreed readout sits beside them.
+  expect(file).toMatchObject({ version: 1, route: "bellwater640-1", device: "quest_3s", build: "a".repeat(32), hz: 72 });
+  expect(file.rows[0]).not.toHaveProperty("workMs");
+  expect(file.readout).toMatchObject({
+    kind: "forge-readout", version: 1, test: "bellwater640", mapName: "bellwater640", build: "aaaaaaaa", map: "9a8b7c6d",
+    session: "xr", eyes: 2, hz: 72, hzSource: "session", level: 2, reach: 80, warmupS: 0.7, seconds: 3,
+  });
+  expect(file.readout.rows.map((r: { name: string }) => r.name)).toEqual(route.map((r) => r[0]));
+  expect(Object.keys(file.readout.rows[0]).sort()).toEqual(
+    ["calls", "fps", "frames", "gpuMs", "name", "p50Ms", "p95Ms", "peakMs", "slowFrames", "transitionPeakMs", "triangles", "workMs", "workP95Ms"],
+  );
+  expect(file.readout.rows[0]).toMatchObject({ workMs: 5.5, gpuMs: null, calls: 123, triangles: 2000 });
+  press("-discard");
+  expect(item("-worst").hidden() && item("-view-0").hidden() && item("-identity").hidden()).toBe(true);
+});
+
+it("releases the hold when a local run is stopped", async () => {
+  const { press, forge, running } = setup(72);
+  press("-start");
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(forge.frameBudget.holding).toBe(true);
+  press();
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(running() || forge.frameBudget.holding).toBe(false);
 });

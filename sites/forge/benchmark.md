@@ -113,8 +113,9 @@ Only the official read-only fixture can send these comparisons. A creator can ad
 
 1. On a Quest 3S open **Worlds → Bellwater 640 m · Streaming** on the same build. Enter VR in the read-only test.
 2. Open **View → Quest 3S · Compare locally**. Read the movement notice. Start only when comfortable with nine automatic teleports and turns. Stay still and look ahead. Open the menu to stop and discard a run.
-3. After completion choose **View → Save comparison JSON**. Copy the file to your comparison machine. **Discard comparison** clears the in-memory result. Downloaded files remain until deleted separately.
-4. Use a 72 Hz run. If the browser cannot report the refresh rate, declare 72 Hz only if you have confirmed that setting. Declared rates are flagged and kept separate from browser-reported rates. Unknown or different rates cannot calibrate a 72 Hz estimate.
+3. After completion the View tab shows the result on the wrist, so a screenshot carries the numbers: `worst view: <name> N FPS · p95 X ms · peak Y ms`, then one row per view in route order (`fires 71.9 FPS · p95 14.2 · peak 22.1 · work 6.3 ms`), then where it ran (`2 eyes · 72 Hz · level 0 held · build abcd1234 · map 1234abcd · xr`). Work is the app's own time per frame, from the start of the world's frame to the end of the main render (median). The frame governor's level and the streamed rings' reach are held for the whole route and given back afterwards; Run & send does not hold them.
+4. Choose **View → Save comparison JSON** to keep the file. Copy it to your comparison machine. **Discard comparison** clears the in-memory result. Downloaded files remain until deleted separately. The file keeps its older fields for `compare.mjs` and adds a `readout` object in the shape agreed with BitPulse (see [The readout file](#the-readout-file)).
+5. Use a 72 Hz run. If the browser cannot report the refresh rate, declare 72 Hz only if you have confirmed that setting. Declared rates are flagged and kept separate from browser-reported rates. Unknown or different rates cannot calibrate a 72 Hz estimate.
 
 Repeat for at least **three different builds**, pairing the desktop and Quest files by their embedded build stamp. Repeats of one build help reduce noise but count as one calibration point. Keep the same headset settings and three-second samples. Save an independent fourth desktop build for evaluation.
 
@@ -143,9 +144,26 @@ The command checks matching map, device label, mode, preview, scale and refresh 
 
 ## Test the open map
 
-In Forge choose **Settings → BitPulse · Test this map locally**. In play, use a performance button or the Travel menu on a published map. Keep walking or looking around for 30 seconds. Reopen the control to see the result or stop early to discard. Changing maps, preview, baked ground, tree detail or XR session interrupts the sample. An official Bellwater 640 m station retains its dedicated comparison route.
+In Forge choose **Settings → BitPulse · Test this map locally**. In play, use a performance button or the Travel menu on a published map. Keep walking or looking around: the first 3 seconds settle and are not counted, then 30 seconds are measured. Reopen the control to see the result or stop early to discard. Changing maps, preview, baked ground, tree detail or XR session interrupts the sample. An official Bellwater 640 m station retains its dedicated comparison route.
 
-The test uses actual main-view frame intervals and the same statistics as the BitPulse comparison. FPS is the frame count divided by elapsed time. Draws and triangles are medians. The p95 and peak are in milliseconds. At 72 Hz a frame has about 13.89 ms. Check frame pacing and visible quality on the headset. For a steady-state comparison wait for baking and streaming to settle and repeat the same route. The summary stays in memory on the device. The official collector accepts designated fixtures only.
+The frame governor's level and the streamed rings' reach are held for the whole run, whether or not the monitor is on, and given back afterwards, so the same map measures the same detail on the headset and the laptop. The result is two lines:
+
+- `VR · Play · baked · detailed trees · 72 FPS · p95 13.9 ms · peak 41.2 ms · work 6.1 ms · gpu 9.4 ms`
+- `812 draws · 451230 triangles · 2 eyes · 72 Hz · level 0 held · build abcd1234 · map 1234abcd · xr`
+
+The test uses actual main-view frame intervals and the same statistics as the BitPulse comparison. FPS is the frame count divided by the measured time. Draws and triangles are medians, summed across both eyes. The p95 and peak are in milliseconds. At 72 Hz a frame has about 13.89 ms. Work is the app's own time per frame (median), from the start of the world's frame to the end of the main render; it leaves out the kit's input and panels, which run before the world. GPU is the median of timer queries around the main render, one a second at most, and is left out where the browser has no timer queries. Hz is `?` at a desk (no session rate). The last word says how it ran: `xr`, `xr-emulated` (a simulated headset) or `desktop-flat`. **Save test JSON** keeps the result as a file on the device. Check frame pacing and visible quality on the headset. For a steady-state comparison wait for baking and streaming to settle and repeat the same route. The official collector accepts designated fixtures only.
+
+### The readout file
+
+Both local tests save the shape agreed with BitPulse. Test this map saves it as the whole file; Compare locally saves it as `readout` beside its older fields. All milliseconds are rounded to 2 places. There are no positions, timestamps or raw frames.
+
+`{"kind":"forge-readout","version":1,"test":"map"|"bellwater640","mapName","build","map","session","eyes","hz","hzSource","level","reach","warmupS","seconds","rows":[…]}`
+
+- `mapName` is the public sample's slug, or null. `build` and `map` are the first 8 hex of the running build and of the recipe's state root.
+- `session` is `xr`, `xr-emulated` or `desktop-flat`. `eyes` is the views rendered per frame. `hz` is the session's frame rate (72 when declared), `hzSource` `session`, `declared` or null.
+- `level` is the governor level held (0 full detail … 2 lowest). `reach` is the streamed rings' reach held, in metres, or null for a map that doesn't stream.
+- `warmupS` is the time discarded before measuring (3 for a map; 0.7 per view for Bellwater, after it has also waited for loading to finish), `seconds` the time measured (30, or 3 per view).
+- Each row: `name` (`map`, or the nine views in route order), `frames`, `fps`, `p50Ms`, `p95Ms`, `peakMs` (frame intervals), `workMs`, `workP95Ms`, `gpuMs` (null when unavailable), `calls`, `triangles` (medians), `slowFrames` (intervals over 1500/72 ms); Bellwater rows also `transitionPeakMs`.
 
 For a local regression, supply an unmodified Forge export such as Lantern Tarn. After building, run `npm run trial -- trials/forge.mjs --loaded-map /path/to/Lantern-Tarn.forge.json`. The sealed browser checks the state root before and after a baked lighting preview, exercises the local run and reports WebGL errors. Its software renderer cannot qualify a headset.
 

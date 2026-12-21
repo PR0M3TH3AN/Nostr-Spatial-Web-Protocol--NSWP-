@@ -1197,10 +1197,30 @@ async function highlandTrial() {
       await press("");await press("-start");
       if(!await h.until(async()=>JSON.stringify(await status()).includes("forge-route-status"),160000))throw Error("Timeout "+JSON.stringify(await status()));
       if(!JSON.stringify(await status()).includes("forge-route-save"))throw Error(JSON.stringify(await status()));
+      // The numbers must be readable in the headset, not only in the file: a screenshot is what comes back.
+      const lines=Object.fromEntries(await status());
+      const views=Object.keys(lines).filter(id=>id.startsWith("forge-route-view-")).map(id=>lines[id]);
+      check("wrist shows the worst view, nine views and the build",/^worst view: \S+ [\d.]+ FPS · p95 .+ · peak /.test(lines["forge-route-worst"]) &&
+        views.length===9 && views.every(v=>/^\S+ [\d.]+ FPS · p95 [\d.]+ · peak [\d.]+ · work [\d.]+ ms$/.test(v)) &&
+        /^2 eyes · .+ · level \d held · build [0-9a-f]{8} · map [0-9a-f]{8} · xr-emulated$/.test(lines["forge-route-identity"]),lines);
+      await ev(()=>{
+        const l=window.__xr.controllers.left;
+        l.position.set(.17,1.24,-.43);
+        l.quaternion.set(-.270598,-.653281,.270598,.653281);
+        window.__nswpTest.controls.signal("show:view");
+      });
+      await frames(14);
+      const shown=await ev(labels=>labels.map(l=>!!window.__nswpTest.console.sheet.whereIs(l)),[lines["forge-route-worst"],...views,lines["forge-route-identity"]]);
+      console.log("Wrist lines in one view",shown.filter(Boolean).length,"of",shown.length);
+      check("worst view is on the wrist without scrolling",shown[0],shown);
+      await h.shot("route-wrist");
       const download=page.waitForEvent("download",{timeout:5000});
       await press("-save");
       const data=JSON.parse(readFileSync(await (await download).path(),"utf8"));
       check("local calibration",data.device==="quest_3s"&&data.rows.length===9&&!reports.length&&!h.errors.length,data.rows.map(r=>[r.name,r.calls,r.triangles]));
+      const readout=data.readout;
+      check("saved readout has BitPulse's shape",readout?.kind==="forge-readout"&&readout.version===1&&readout.test==="bellwater640"&&readout.session==="xr-emulated"&&
+        readout.eyes===2&&data.build.startsWith(readout.build)&&Number.isInteger(readout.level)&&readout.rows.length===9&&readout.rows.every(r=>r.workMs>0&&r.calls>0&&r.triangles>0),readout);
       await press("-discard");
       check("local deletion",!JSON.stringify(await status()).includes("forge-route-save"));
       return;
@@ -2482,7 +2502,8 @@ async function loadedMapTrial(file) {
     await run("fg-access-test-map");
     const result=()=>label("fg-access-test-map-result");
     await until(result,80000);
-    const report=await result();
+    // The readout is two wrist lines: timings, then draws, triangles and where it ran.
+    const report=[await result(),await label("fg-access-test-map-identity")].join(" · ");
     console.log("Loaded scene",report);
     check("loaded scene measured",/FPS.*p95.*draws.*triangles/.test(report),report);
     check("lighting and local run preserve save",(await forge()).root===saved.info.root);
