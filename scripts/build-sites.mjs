@@ -303,11 +303,11 @@ for (const s of sites) {
     for (const f of readdirSync(join(root, "sites", "previews"))) {
       if (/^[0-9a-f]{64}\.webp$/.test(f)) cpSync(join(root, "sites", "previews", f), join(out, "previews", f));
     }
-    // The starter items' models (protocol/17-items.md), named by hash, kept by one world for every world to fetch.
+    // The starter items' models and pictures (protocol/17-items.md), named by hash, kept by one world for every world to fetch.
     if (config.keepsItems === s.name) {
       mkdirSync(join(out, "items"), { recursive: true });
       for (const f of readdirSync(join(root, "sites", "items", "models"))) {
-        if (/^[0-9a-f]{64}\.(glb|js|ogg)$/.test(f)) cpSync(join(root, "sites", "items", "models", f), join(out, "items", f));
+        if (/^[0-9a-f]{64}\.(glb|js|ogg|webp|png|jpg)$/.test(f)) cpSync(join(root, "sites", "items", "models", f), join(out, "items", f));
       }
     }
     // The locked box an item's own logic runs in (protocol/17-items.md): a page of its own, served under rules
@@ -376,7 +376,7 @@ for (const s of sites) {
   // An item's files are fetched by every world that draws it, and are the same for ever: each is named by its hash.
   // A script is only ever fetched as text, checked, and handed to the locked box: no page runs it from here.
   if (config.keepsItems === s.name) {
-    for (const [ext, type] of [["glb", "model/gltf-binary"], ["js", "text/plain; charset=utf-8"], ["ogg", "audio/ogg"]]) {
+    for (const [ext, type] of [["glb", "model/gltf-binary"], ["js", "text/plain; charset=utf-8"], ["ogg", "audio/ogg"], ["webp", "image/webp"], ["png", "image/png"], ["jpg", "image/jpeg"]]) {
       headers.push({
         source: `/items/(.*)\\.${ext}`,
         headers: [

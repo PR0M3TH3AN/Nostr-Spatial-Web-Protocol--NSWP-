@@ -502,5 +502,5 @@ const hats = HATS.map((h) => {
 writeFileSync(join(out, "hats.json"), `${JSON.stringify(hats, null, 2)}\n`);
 
 // A model no item names any more is still named by the bags that hold the older one: it is kept, and said.
-const older = readdirSync(join(out, "models")).filter((f) => !made.has(f));
+const older = readdirSync(join(out, "models")).filter((f) => !made.has(f) && !f.endsWith(".webp"));
 if (older.length) console.log(`kept, and named by no item now: ${older.join(", ")}`);

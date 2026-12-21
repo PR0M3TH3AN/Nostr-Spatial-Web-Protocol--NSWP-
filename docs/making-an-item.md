@@ -317,6 +317,14 @@ its Hat row offers them beside the hats already in a bag, and one press puts one
 (`LookHats.offered`, the Bag's `hatsOffered`; docs/plans/docent-figure.md, phase 3, slice 6). The Bag tab doesn't offer
 them: it shows only the dart blaster (the owner's word).
 
+## Its picture
+
+A shop's tile shows the picture its note names (`thumb`, protocol/17-items.md, "An item's picture"). Ours are drawn from
+the items themselves: `node scripts/item-pictures.mjs --sheet <file.png>` draws every signed item in one small studio,
+from the same view and in the same light, and puts them all on one sheet to look at. Each picture is a WebP beside the
+models, under its SHA-256, and `sites/items/pictures.json` says which is whose. Draw an item again when its model or its
+colours change (`--only <name>`). A note names its picture once it is signed again, at the owner's word.
+
 ## Selling it
 
 **Not open yet: nothing in this section can be done today.** Selling is closed in the kit (`SELLING_OPEN`), and the

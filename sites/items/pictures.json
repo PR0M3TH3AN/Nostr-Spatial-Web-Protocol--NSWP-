@@ -1,0 +1,128 @@
+{
+  "aerial": {
+    "sha256": "880e472bd4e2924ba2c635ff5228435b3079279f2b9450cac745311636b70d03",
+    "type": "image/webp",
+    "width": 1024,
+    "height": 768,
+    "bytes": 17428
+  },
+  "brass-lantern": {
+    "sha256": "63b50436c38d73d4c9ad4cfae864619bf33c37d67617f2751a8dc9178a302eca",
+    "type": "image/webp",
+    "width": 1024,
+    "height": 768,
+    "bytes": 14932
+  },
+  "bubbles": {
+    "sha256": "c23911f384294137a53eac8e63992bf9b2e797653de90cce44574d62b7fbbbd8",
+    "type": "image/webp",
+    "width": 1024,
+    "height": 768,
+    "bytes": 15542
+  },
+  "bulb": {
+    "sha256": "f0cc3f6ad1c6a36d0cf403909b303e55a41d17055a0cb7e5b1ec9bdd7e6485e9",
+    "type": "image/webp",
+    "width": 1024,
+    "height": 768,
+    "bytes": 14622
+  },
+  "crown": {
+    "sha256": "975dd469b29b381f743dc244b1a2b825a1dc11c63cdbca46869600459ed15bfa",
+    "type": "image/webp",
+    "width": 1024,
+    "height": 768,
+    "bytes": 30836
+  },
+  "dart-blaster": {
+    "sha256": "632d9828322946fffbf7410dcdb871fb00fde84feaa251f14be881fb93b996d3",
+    "type": "image/webp",
+    "width": 1024,
+    "height": 768,
+    "bytes": 39196
+  },
+  "dish": {
+    "sha256": "feaff0bba4b00c147c4b4847e221bf4e740276998993ccad52536080db21e9ef",
+    "type": "image/webp",
+    "width": 1024,
+    "height": 768,
+    "bytes": 38550
+  },
+  "ears": {
+    "sha256": "245a6dccdfbc5a970b83a3bcb8463f5f8945d9ba2d090e7a692b03663584fce5",
+    "type": "image/webp",
+    "width": 1024,
+    "height": 768,
+    "bytes": 16056
+  },
+  "flame": {
+    "sha256": "0ec94d061ce82da924d50fc100873233158995bc3484f2d0c4a86a8292284629",
+    "type": "image/webp",
+    "width": 1024,
+    "height": 768,
+    "bytes": 13386
+  },
+  "horns": {
+    "sha256": "973f7d06ad583aecfe33222e4d32119e7c5cc640901eaf746c1ab95fedaa89b4",
+    "type": "image/webp",
+    "width": 1024,
+    "height": 768,
+    "bytes": 20740
+  },
+  "lantern-seedling": {
+    "sha256": "39682be176e584d4dd3be3f77b5975113399996efe94387e7c32e92060ff11e6",
+    "type": "image/webp",
+    "width": 1024,
+    "height": 768,
+    "bytes": 18232
+  },
+  "old-book": {
+    "sha256": "7086942fd2574b2778b73b49dc118dfc00c73b18c215bcb7de414e42e032902f",
+    "type": "image/webp",
+    "width": 1024,
+    "height": 768,
+    "bytes": 16922
+  },
+  "paper-pinwheel": {
+    "sha256": "23266680bffb52f74789a6bd4c799f99c45e582436815991f20c7aa3278e47fd",
+    "type": "image/webp",
+    "width": 1024,
+    "height": 768,
+    "bytes": 15846
+  },
+  "party": {
+    "sha256": "e4a45a3ed36705a1722c366a88d0f1652f02591ff09c1f2fe4c7cc9a6a36dd0b",
+    "type": "image/webp",
+    "width": 1024,
+    "height": 768,
+    "bytes": 18772
+  },
+  "propeller": {
+    "sha256": "7abc9d83f7dcbfaf33cdf825966893e659225c0bda13ab69d9259f0d7d969000",
+    "type": "image/webp",
+    "width": 1024,
+    "height": 768,
+    "bytes": 17988
+  },
+  "sprout": {
+    "sha256": "3ea6a2bf4e093daeb0df4f24c95c610e42a0a2d52fbe2c62b1bc9ce304c52111",
+    "type": "image/webp",
+    "width": 1024,
+    "height": 768,
+    "bytes": 18270
+  },
+  "tin-mug": {
+    "sha256": "cd18bd747e6f8205d93931d5e563920915275b9c821dfe5b7a42b19d3907d0e2",
+    "type": "image/webp",
+    "width": 1024,
+    "height": 768,
+    "bytes": 16546
+  },
+  "unihorn": {
+    "sha256": "24643e9f49ee558f470e5f19b8612bb5054ee6b9869127a00aaa90fe86b055a3",
+    "type": "image/webp",
+    "width": 1024,
+    "height": 768,
+    "bytes": 12624
+  }
+}
