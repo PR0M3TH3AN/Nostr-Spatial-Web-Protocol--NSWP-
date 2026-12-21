@@ -154,7 +154,10 @@ it("draws a fitted 640 m map as a 16 m overview, with detail only under the brus
   expect(pen.far).toBe(true);
   const tiles=[...tilePlan(r,[pen]).values()];
   const ringed=[...tilePlan(r,[{...pen,far:undefined}]).values()];
-  expect(tiles.length).toBeLessThan(ringed.length/2);
+  // Rings out to 160 m kept 84 patches of 32 m or finer at Fit; under the brush only, 28.
+  const fine=(ts:Tile[])=>ts.filter(t=>t.span<=32).length, samples=(ts:Tile[])=>ts.reduce((n,t)=>n+(t.cells??32)**2,0);
+  expect(fine(tiles)).toBeLessThan(fine(ringed)/2);
+  expect(samples(tiles)).toBeLessThan(samples(ringed)/2);
   expect(tiles.some(t=>t.span<=pen.minSpan!)).toBe(true);
   expect(tiles.filter(t=>t.span<128).every(t=>Math.hypot(Math.max(t.x-0,0-t.x-t.span,0),Math.max(t.z-0,0-t.z-t.span,0))<=128)).toBe(true);
   expect(tiles.filter(t=>t.cells===8).length).toBeGreaterThan(10);
