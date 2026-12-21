@@ -43,6 +43,9 @@ extends CharacterBody3D
 ## Something was used: F, or a click, while moving the intense way. `what` is what the middle
 ## of the view pointed at, or null.
 signal used(what: Object)
+## True while `used` tells of the click that also takes the mouse: moving the intense way, a visitor's first
+## click on the view does both. What must be meant (it spends, signs, or leaves) waits for their next click.
+var taking_mouse: bool = false
 ## A headset session couldn't start. `why` is what the browser said.
 signal headset_failed(why: String)
 
@@ -67,6 +70,7 @@ const CLICK_SLOP := 6.0
 
 var _pitch: float = 0.0
 var _pressed: bool = false
+var _clicked: bool = false
 var _dragged: float = 0.0
 var _pressed_at: int = 0
 ## Asked of each tap on the view, moving the casual way, before it is a step: given where it was
@@ -343,17 +347,26 @@ func _unhandled_input(event: InputEvent) -> void:
 ## The pointer is hidden over the view, and taken at their first key or click.
 func _intense_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		# A click uses what is in the middle of the view, and takes the pointer if the page hasn't got it.
+		# A click uses what is in the middle of the view, and takes the pointer if the page hasn't got it: the
+		# first click does both, so no press is lost.
 		if looking():
 			_use()
 		else:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			taking_mouse = not _clicked
+			_clicked = true
+			_use()
+			taking_mouse = false
+			# What they used may have opened the menu, which needs the pointer.
+			if not Nswp.menu_open:
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event is InputEventKey and event.pressed and not event.echo and not looking() and event.physical_keycode != KEY_ESCAPE:
 		# Any key is a press as far as a browser is concerned: nothing need be clicked.
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		if event.physical_keycode == KEY_F:
 			_use()
 	elif event is InputEventMouseMotion and (looking() or event.button_mask == 0):
+		if looking():
+			_clicked = false
 		var speed := float(Nswp.kit.lookSpeed) * look_scale
 		var limit := float(Nswp.kit.pitchLimit)
 		rotate_y(-event.relative.x * speed)
@@ -1179,6 +1192,7 @@ func _on_menu_toggled(open: bool) -> void:
 		# The pointer is needed for the menu.
 		_path.clear()
 		_pressed = false
+		_clicked = false
 	_show_pointer()
 
 

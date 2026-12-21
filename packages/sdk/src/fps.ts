@@ -164,7 +164,10 @@ export interface FpsOptions {
   canStand(x: number, z: number): boolean;
   /** In a headset: this stands down. */
   presenting(): boolean;
-  /** F, or a click while looking: use what the middle of the view points at. */
+  /**
+   * F, or a click: use what the middle of the view points at. The click that takes the mouse is one too, so a press is
+   * never lost; what must be meant (spending, signing, leaving) asks `takingMouse()` and waits for the next click.
+   */
   onUse(): void;
   /** Walking pace, in metres a second. */
   speed?: number;
@@ -177,6 +180,24 @@ export interface FpsOptions {
   /** Keep the choice under this name, for this site. */
   keep?: string;
 }
+
+/** Whether the click being acted on now is the one that takes the mouse (`takingMouse`). */
+let mouseClick = false;
+/**
+ * Whether the press being acted on right now is also the click that takes the mouse: moving the intense way at a desk,
+ * a visitor's first click on the view does both. They may only have meant to get back into the world, so a thing that
+ * spends, signs, or takes them out of the world does nothing while this is true, and answers their next click. Read
+ * it as the press arrives, before awaiting anything. False for every other press, and in a headset.
+ */
+export const takingMouse = (): boolean => mouseClick;
+
+/** Whether a box to type in has the keys, looking inside the kit's own panels too. */
+function boxHasKeys(): boolean {
+  let at: Element | null = document.activeElement;
+  while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+  return !!at && isTypingBox(at as HTMLElement);
+}
+const isTypingBox = (t: HTMLElement): boolean => t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT";
 
 export interface Fps {
   /** Whether the visitor has chosen this way of moving. */
@@ -209,6 +230,10 @@ export function createFps(o: FpsOptions): Fps {
   const held: Held = {};
   let pitch = 0;
   let weLetGo = false;
+  /** They have clicked the view since the mouse was last theirs: their next click is meant, even if the browser said no. */
+  let clicked = false;
+  /** The mouse was asked for by a click that also pressed something: a box that press opened keeps the keys. */
+  let pressedAsking = false;
   let closedAt = -1;
   let shown = false;
   const looking = () => document.pointerLockElement === o.dom;
@@ -264,9 +289,23 @@ export function createFps(o: FpsOptions): Fps {
   const onDown = (e: MouseEvent) => {
     // With the client's panel up, a press on what shows of the view beside it is not a press in the world.
     if (!active() || e.button !== 0 || panelUp()) return;
-    // The first click takes the pointer; from then on a click uses what is in the middle of the view.
-    if (looking()) o.onUse();
-    else look();
+    if (looking()) return o.onUse();
+    // The first click takes the pointer, and uses what is in the middle of the view as every click after it does: the
+    // dot was on it, and a press that only took the mouse was a press lost (BitPortal's search lectern, 2026-12-21).
+    // A game with its own pause screen keeps its first click for that. Over the menu a click is the menu's.
+    if (!gameMenu() && !o.hud?.open) {
+      mouseClick = !clicked;
+      clicked = true;
+      try {
+        o.onUse();
+      } finally {
+        mouseClick = false;
+      }
+      // The press opened a box to type in: the keys are the box's, and the pointer stays free for it, as below.
+      if (boxHasKeys()) return;
+      pressedAsking = true;
+    }
+    look();
   };
   const onLock = () => {
     // A browser may tell of the same change more than once (given three times over, let go twice, seen 2026-11-24 on
@@ -276,13 +315,17 @@ export function createFps(o: FpsOptions): Fps {
     const now = looking();
     if (now === lockedBefore) return;
     lockedBefore = now;
+    const afterPress = pressedAsking;
+    pressedAsking = false;
+    clicked = false;
     if (now) {
       // The pointer has just been given. A browser takes a moment to give it, and the panel or the menu may have
       // come up in that moment: asked for as the client's menu went, with the panel said up 30 ms later, there was
       // nothing yet to let go when the panel came, and the pointer then arrived under it (found 2026-11-24 by
       // `trials/panel-pointer.mjs` on a loaded machine, one run in five; a fault in 0.88.0). Given so, it is let
       // go at once.
-      if (!active() || panelUp() || o.hud?.open) letGo();
+      // The same for a box the press that asked for the pointer has opened since.
+      if (!active() || panelUp() || o.hud?.open || (afterPress && boxHasKeys())) letGo();
       return;
     }
     for (const k of Object.keys(held) as (keyof Held)[]) held[k] = false;
@@ -292,7 +335,7 @@ export function createFps(o: FpsOptions): Fps {
   };
   const typing = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement | null;
-    return !!t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
+    return !!t && isTypingBox(t);
   };
   const onKey = (e: KeyboardEvent) => {
     if (!active() || typing(e)) return;
@@ -347,7 +390,7 @@ export function createFps(o: FpsOptions): Fps {
   // gives a page the pointer again at any key press, so there a panel can come up over a held pointer.
   const onFocus = (e: FocusEvent) => {
     const t = (e.composedPath?.()[0] ?? e.target) as HTMLElement | null;
-    if (!t || !(t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
+    if (!t || !isTypingBox(t)) return;
     if (!looking()) return;
     for (const k of Object.keys(held) as (keyof Held)[]) held[k] = false;
     letGo();
@@ -360,7 +403,10 @@ export function createFps(o: FpsOptions): Fps {
   });
   const stopSignals = o.controls.onSignal((name) => {
     // The menu is open: the pointer is needed for it. Closed: the next click on the view looks round again.
-    if (name === "menuOpen") letGo();
+    if (name === "menuOpen") {
+      clicked = false;
+      letGo();
+    }
     if (name === "menuClose") {
       closedAt = performance.now();
       // Closing the menu goes back to looking, where the browser allows it; where it doesn't, a click does.

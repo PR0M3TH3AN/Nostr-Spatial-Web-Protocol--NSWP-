@@ -3148,6 +3148,16 @@ const fps = createFps({
   hidden, and takes the pointer at the first key or click. Leave the
   canvas's `cursor` alone while `fps.enabled`. W A S D and the arrows
   walk, Shift runs, F or a click uses, Escape brings up the menu.
+- **The first click counts.** The click that takes the pointer also calls
+  `onUse`, so a press on the thing under the dot is never lost. On empty air
+  it only takes the pointer. A doorway is still walked into, never clicked.
+  They may only have meant to get back into the world, so a thing that
+  spends, signs, or takes them out of the world waits for the next click:
+  `if (takingMouse()) return;` (`nswp-sdk/three`), asked as the press
+  arrives, before awaiting anything. The kit's world details do this for
+  Enter and Buy. In Godot it is `visitor.taking_mouse`, read in your `used`
+  handler. A game with its own pause screen (`worldTile.toggle`) keeps its
+  first click for that, as before.
 - While they are on, aim from the middle of the view: set your pointer to
   (0, 0) when `fps.update` returns true.
 - `addViewControls` adds Fullscreen to the menu.
