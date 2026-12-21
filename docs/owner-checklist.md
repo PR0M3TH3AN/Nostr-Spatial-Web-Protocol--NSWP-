@@ -78,6 +78,13 @@ For each check, tell the orchestrator what you saw, in a sentence or two. The fu
   command takes it out. It covers Claude app sessions in every project on the laptop, not only BitBlocks. Tried on a
   throwaway session, not yet inside the Claude app. The orchestrator recommends yes, and makes the change on your word.
 
+- [ ] **F. Paying inside a world with any Lightning wallet** (no hurry; needed before selling opens). Today a first-time buyer
+  without an ecash wallet is told to go and fill one. Two ways to fix it:
+  - **1 (recommended):** show the payment codes, to scan with any wallet. Nobody else holds the buyer's money. Every
+    purchase has at least two codes, the seller's and the fee's; someone who stops after the first can finish later.
+  - **2:** one code for everything. Easier, but a third party (a mint) holds the money for a moment, and BitLogin would have
+    to choose which.
+
 Your idea of calling BitPortal Agents "BitAgents" everywhere is written down as a proposal in
 [backlog/fleet-on-bitagents.md](backlog/fleet-on-bitagents.md). The BitAgents session will list what it would change
 and what each costs; nothing waits on you for it today.

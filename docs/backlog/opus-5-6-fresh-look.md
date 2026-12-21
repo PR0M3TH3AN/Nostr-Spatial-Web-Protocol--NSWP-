@@ -12,7 +12,7 @@ Ranked by how badly it hurts the person who meets it. "Merged" isn't live.
 |---|---|---|---|
 | 1 | Someone who already paid for a thing can be charged for it again, after a reload or a second Buy | BitUnlock | Being built. Selling isn't open yet |
 | 2 | Your reply in BitPortal Agents reached 1 of 15 Claude sessions | BitAgents | Most have opened an inbox. The lasting fix is merged and waits on decision E of [the checklist](../owner-checklist.md) |
-| 3 | A new account made inside a world can't buy until the page is reloaded | BitUnlock | With BitLogin, to check on its current build |
+| 3 | After you press Allow in BitLogin's panel, the next thing you ask of it can fail until the page is reloaded. A new account couldn't buy | BitUnlock, cause by BitLogin | Cause found in the code, on the live version too. A fix is written, not yet tested |
 | 4 | Arriving at BitRoad by a product link, the shop holds only that product | BitRoad | Ready (BitRoad 16), waits on decision B |
 | 5 | A battle saved in COMBATRIG is lost at each update, and the game doesn't say why | Worlds | The message is built, then saves that last |
 | 6 | Worlds in BitBrowser smooth their edges by an expensive route | BitBrowser | Written (BitBrowser 167 and 169), not built. The saving isn't measured on a Quest |
