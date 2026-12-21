@@ -641,7 +641,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       id: "fg-mat-road-line-note",
       kind: "line",
       hidden: noLane,
-      label: "Lane paint applies to the next road you draw.",
+      label: "Draw a road or use Pick existing road and Apply in Paint.",
       act() {},
     });
 

@@ -271,7 +271,8 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
           vec4 slot=floor(texelFetch(forgeBakeIndex,page,0)*255.+.5);
           vec2 pageUV=vec2(fract(pageCell.x),1.-fract(pageCell.y));
           vec4 baked=vec4(0.);
-          if(slot.b>0.)baked=texture(forgeBakeFine,vec3(pageUV,slot.b-1.));
+          if(slot.a>0.)baked=vec4(0.);
+          else if(slot.b>0.)baked=texture(forgeBakeFine,vec3(pageUV,slot.b-1.));
           else if(slot.r+slot.g>0.)baked=texture(forgeBakeCoarse,vec3(pageUV,slot.r*256.+slot.g-1.));
           if(baked.a>.5){forgeUseBaked=true;forgeBakedColor=baked.rgb;}
         }

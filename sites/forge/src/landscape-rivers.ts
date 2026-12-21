@@ -116,7 +116,18 @@ export function riverNetwork(r:Recipe):Mark[] {
       }
       points.push([u,v,h]);
     }
-    marks.push({kind:"river",natural:true,after:0,points,radius,depth:Math.round(radius*0.56)});
+    // Use the editable crag generator only where the drainage profile
+    // warrants rock. Stable per-branch seeds survive elevation changes.
+    let grade=0;
+    for (let k=1;k<points.length;k++) {
+      const [x,z,y]=points[k], [a,b,h]=points[k-1];
+      grade=Math.max(grade,(h-y)/Math.max(1,Math.hypot(x-a,z-b)));
+    }
+    const falls:Mark["falls"]=grade<.12 ? undefined : {
+      style:grade>.48?"torrent":"braid", rocks:Math.min(48,Math.round(14+grade*38)),
+      seed:(r.seed ^ Math.imul(path[0],40503)) & 65535, rate:100,
+    };
+    marks.push({kind:"river",natural:true,after:0,points,radius,depth:Math.round(radius*0.56),...(falls?{falls}:{})});
   }
   return marks;
 }

@@ -2,6 +2,18 @@
 
 ## Next
 
+- **Forge construction.** Select a room to fit individual windows and passages, project or recess a bay, add a connected wing and switch architectural kits. Open Lantern Tarn · Builders from My Worlds for a local 640 m comparison.
+
+- **Forge sculpting.** Broad surface brushes and long drags use a projected terrain estimate. Save and reopen larger histories without flattening earlier edits. Full-detail volume cuts keep their safety limits.
+
+- **Frame pacing.** If the hidden sign-in page stays silent for ten seconds, Forge checks it again without reloading it during editing or play. Press the sign-in control to request a fresh load. The [saved-map trial](benchmark.md#test-the-open-map) measures the authored entrance and can also repeat the original Explore camera.
+
+- **Buildings.** Set a roof shape and rise on a room, including a traced outline. Restyle all connected rooms at once. Retain existing window sizes across kit changes. The new overrides require format 10.
+- **Roads.** In Paint choose Roads and Pick existing road. Tap a route, change its width, pavement, footways or markings, then apply. New dirt and cobble selections start without lane paint.
+- **Terrain.** Soften peaks adjusts the effective noise of new landscape-scale lifts and digs. Switch it off for jagged formations. Generated landscapes use regional haze, clouds, terrain blending, sheltered planting and editable rocks on steep rivers.
+- **Lighting.** Author up to 24 lights per 128 m region and 64 in a 640 m world. Smaller worlds support 24 total. Four real point lights remain active at most. Ground baking isolates its render target, covers the extended height range and keeps cave pages live.
+- **Performance.** Run a 30-second local BitPulse test on the open map in Settings or through a performance sign. No map data is sent. The official Bellwater comparison stays separate.
+
 - **Reshape generated terrain.** Choose Heightmap curve in My Worlds when starting a landscape, or Heightmap under Terrain in Overview on a local generated map. Drag a point or select it on your wrist and adjust Height. Original selects the input elevation. Use Vertical scale for the whole range, Terraces for stepped slopes, and Sea level for the shoreline.
 - **Edit one area.** Choose Paint new region, drag across the ground and finish painting. Amber shows the feathered selection. Edit its curve and choose Apply. Next cycles through saved regions and the whole map. Remove region restores the layer underneath. Reset curve straightens the selected curve. Discard or close to leave the preview without applying it.
 - **Preview and undo.** The lightweight preview shows the base, broad lifts and sea. Apply restores detailed geometry, adjusts supported generated waterways and rechecks vegetation. Fine voxel edits and manually positioned objects keep their authored coordinates. Inspect them after a large height change. Each Apply is one undo step. Editing the shared base of an atlas or co-op session is unavailable.

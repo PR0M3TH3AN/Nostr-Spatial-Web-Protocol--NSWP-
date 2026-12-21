@@ -50,3 +50,18 @@ it("never fabricates drainage on flat or fully submerged land",()=>{
   r.studio!.sea=24000;
   expect(riverNetwork(r)).toEqual([]);
 });
+
+it("dresses steep generated reaches with bounded editable rock settings",()=>{
+  const r=landscapeWorld(73,640,"rockies");
+  const rivers=riverNetwork(r).filter(m=>m.kind==="river");
+  expect(rivers.some(m=>m.falls?.rocks)).toBe(true);
+  for(const m of rivers) {
+    const steep=m.points.some(([x,z,y],i)=>{
+      if(!i)return false;
+      const [a,b,h]=m.points[i-1];
+      return h-y>=Math.hypot(a-x,b-z)*.12;
+    });
+    expect(!!m.falls).toBe(steep);
+    expect(m.falls?.rocks??0).toBeLessThanOrEqual(48);
+  }
+});

@@ -97,7 +97,7 @@ function latticeLayer(context:Pick<Recipe,"seed"|"district"|"boundsMm">,s:Stroke
     }
     return [min,max];
   }
-  return {s,sample,range};
+  return {s,b,sample,range};
 }
 type Layer = ReturnType<typeof latticeLayer>;
 const lattices=new WeakMap<Stroke,{seed:number;dx:number;dz:number;half:number;layer:Layer}>();
@@ -109,6 +109,34 @@ function layer(r:Recipe,s:Stroke) {
   lattices.set(s,{seed,dx,dz,half,layer:next});
   return next;
 }
+// Grow bucket width for broad histories instead of losing the entire
+// index after a handful of island strokes. Bound the references per reader,
+// preserve stroke order and keep out-of-district samples (normal halos).
+function columnIndex<T extends {b:number[]}>(entries:T[],initial:number) {
+  let span=initial;
+  const key=(x:number,z:number)=>x*16384+z;
+  for(;span<=512000;span*=2){
+    let refs=0;
+    for(const {b} of entries){
+      refs+=(idiv(b[3],span)-idiv(b[0],span)+1)*(idiv(b[5],span)-idiv(b[2],span)+1);
+      if(refs>16384)break;
+    }
+    if(refs>16384)continue;
+    const columns=new Map<number,T[]>();
+    for(const entry of entries){
+      const {b}=entry;
+      const x1=idiv(b[3],span),z1=idiv(b[5],span);
+      for(let x=idiv(b[0],span);x<=x1;x++)for(let z=idiv(b[2],span);z<=z1;z++){
+        const id=key(x,z),list=columns.get(id);
+        if(list)list.push(entry);
+        else columns.set(id,[entry]);
+      }
+    }
+    return (x:number,z:number)=>columns.get(key(idiv(x,span),idiv(z,span)));
+  }
+  return ()=>entries;
+}
+
 const layers=new WeakMap<Recipe,{length:number;last?:Stroke;data:Layer[]}>();
 function landscape(r:Recipe) {
   const saved=layers.get(r),length=r.edits.length,last=r.edits[length-1];
@@ -116,6 +144,15 @@ function landscape(r:Recipe) {
   const data=r.edits.filter(s=>s.profile?.pitchMm).map(s=>layer(r,s));
   layers.set(r,{length,last,data});
   return data;
+}
+const localLayers=new WeakMap<Layer[],ReturnType<typeof columnIndex<Layer>>>();
+const noLayers:Layer[]=[];
+function layersAt(r:Recipe,x:number,z:number){
+  const all=landscape(r);
+  if(all.length<12)return all;
+  let lookup=localLayers.get(all);
+  if(!lookup)localLayers.set(all,lookup=columnIndex(all,32000));
+  return lookup(x,z)??noLayers;
 }
 function baseReach(r:Recipe) {
   const {map,heightMm}=r.terrain;
@@ -129,7 +166,7 @@ function clipHeight(r:Recipe,height:number) {
 // time moves the previous detail (including caves) by the same local amount.
 export function laterLift(r:Recipe,s:Stroke,x:number,z:number) {
   if (r.boundsMm[1]!==-128000) return 0;
-  const all=landscape(r);
+  const all=layersAt(r,x,z);
   if(!all.length || all[all.length-1].s.id<=s.id)return 0;
   let before=0,after=0;
   for(const l of all) {
@@ -196,7 +233,7 @@ export function hillRange(r:Recipe,x:number,z:number,span:number):[number,number
 /** The rolling hills' height at (x, z) mm: two octaves of noise over the base. */
 export function hillsHeight(r: Recipe, x: number, z: number): number {
   let lift=0;
-  if(r.boundsMm[1]===-128000)for(const l of landscape(r))lift+=l.sample(x,z);
+  if(r.boundsMm[1]===-128000)for(const l of layersAt(r,x,z))lift+=l.sample(x,z);
   const base=baseHeight(r,x,z);
   return r.boundsMm[1]===-128000 ? clipHeight(r,base+lift) : base;
 }
@@ -632,8 +669,16 @@ export function strokeTouches(r: Recipe, s: Stroke, c: ChunkKey): boolean {
 }
 
 /** Every chunk inside the recipe's bounds whose samples a stroke reaches. */
-export function chunksTouched(r: Recipe, s: Stroke): ChunkKey[] {
+export function chunksTouched(r: Recipe, s: Stroke, streamed=false): ChunkKey[] {
   const span = r.grid.chunkCells * r.grid.cellMm;
+  // The streaming planner only consumes cx and cz. Do not build (and
+  // transfer) up to 64 copies of one column for a broad surface edit.
+  // Use a fresh box so the cached vertical bounds stay valid for meshing.
+  if(streamed && s.profile && s.radiusMm>=span){
+    const box=strokeBox(s);
+    box[1]=box[4]=span/2;
+    return boxChunks(r,box,span);
+  }
   return boxChunks(r,dirtyBox(r,s),span);
 }
 
@@ -865,33 +910,14 @@ export function fieldReader(r: Recipe, base?: Sample) {
   const bed=sculptedBasin(r);
   const pads=foundations(r);
   const entries = r.edits.filter(s=>!s.profile?.pitchMm).map(s => ({ s, b: strokeBox(s) }));
-  const columns = new Map<number, typeof entries>();
-  // Bounds are ±1,000,000 mm, minimum span 200 mm plus the outer brush margin.
-  const key = (cx: number, cz: number) => cx * 16384 + cz;
-  let budget = 16384;
-  for (const entry of entries) {
-    const { b } = entry;
-    const x0 = idiv(b[0], span), x1 = idiv(b[3], span);
-    const z0 = idiv(b[2], span), z1 = idiv(b[5], span);
-    budget -= (x1 - x0 + 1) * (z1 - z0 + 1);
-    if (budget < 0) {
-      columns.clear();
-      break;
-    }
-    for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
-      const k = key(cx, cz);
-      const bucket = columns.get(k);
-      if (bucket) bucket.push(entry);
-      else columns.set(k, [entry]);
-    }
-  }
-  const column = (x: number, z: number) => budget < 0 ? entries : columns.get(key(idiv(x, span), idiv(z, span)));
+  const column=columnIndex(entries,span);
   const sample: Sample = (x, y, z) => {
     let f = base ? base(x, y, z) : clamp16(y - hillsHeight(r, x, z));
     const nearby = column(x, z);
     if (nearby) for (const { s, b } of nearby) {
+      if(x<b[0] || z<b[2] || x>b[3] || z>b[5])continue;
       const local=y-laterLift(r,s,x,z);
-      if (x < b[0] || local < b[1] || z < b[2] || x > b[3] || local > b[4] || z > b[5]) continue;
+      if(local<b[1] || local>b[4])continue;
       f = sculpt(r, s, f, x, local, z);
     }
     if(pads.length)f=gradeAt(pads,f,x,y,z);
@@ -934,13 +960,15 @@ export function fieldReader(r: Recipe, base?: Sample) {
       let ceiling=base || (r.boundsMm[1]!==-128000 && r.boundsMm[4]-height>FIELD_MAX) ? Infinity : height;
       if(nearby)for(const {s,b} of nearby){
         if(x<b[0]||z<b[2]||x>b[3]||z>b[5])continue;
-        const col=s.profile?profileColumn(r,s,x,z):undefined, lift=laterLift(r,s,x,z);
+        const col=s.profile?profileColumn(r,s,x,z):undefined;
+        if(s.profile && !col)continue;
+        const lift=laterLift(r,s,x,z);
         if(!s.profile)ceiling=Infinity;
         else if(col){
           if(s.op==="smooth" || s.profile.curve==="level")ceiling=Math.max(ceiling,Math.ceil(col.target+lift)+1);
           else ceiling+=Math.ceil(Math.max(0,-col.delta))+1;
         }
-        if(!s.profile||col)hits.push({s,b,col,lift});
+        hits.push({s,b,col,lift});
       }
       for(const pad of grades)ceiling=Math.max(ceiling,pad.y);
       if(fill!==32767)ceiling=Math.max(ceiling,fill);

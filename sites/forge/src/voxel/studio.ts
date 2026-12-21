@@ -1,3 +1,5 @@
+import {readOpenings,type Opening} from "./openings.js";
+import {architecture} from "./architecture.js";
 import {readLoft,type Loft} from "./inn.js";
 import { pondBounds } from "./pond.js";
 import {largeLimits,checkRegions} from "../regional-budget.js";
@@ -21,7 +23,7 @@ import { visitorPolicy, type Policy } from "../policy.js";
 import { normalize, type Recipe } from "./recipe.js";
 import { endpoints, stairCount, validateSketch, type Sketch } from "./sketch.js";
 import { boundsOK, samePlane, toPlan, validateFrame, type Frame } from "./frame.js";
-import { links, type Joint } from "./joints.js";
+import { links, sockets, type Joint } from "./joints.js";
 import {windSettings,windSounds,type WindSettings,type WindSounds} from "../wind-settings.js";
 import {day,type Day} from "../environment.js";
 import { forms, profiles, type Profile, paint, type Paint } from "../catalog.js";
@@ -33,6 +35,7 @@ export const faces = ["+Z", "-X", "-Z", "+X"] as const;
 export type Face = (typeof faces)[number];
 export interface Block {
   loft?: Loft;
+  openings?: Opening[];
   frame?: Frame;
   sketch?: Sketch;
   cladding?: "boards" | "stone" | "panels";
@@ -42,7 +45,10 @@ export interface Block {
   /** Editable width of the grading zone around a room, in mm. */
   blend?: number;
   profile?: Profile;
+  openingProfile?: Profile; // window dimensions retained across kit changes
   roof?: true;
+  roofStyle?: 'gable' | 'hip' | 'shed' | 'flat';
+  roofPitch?: number; // rise per 100 units of full span
   windows?: true;
   trim?: true;
   tint?: number;
@@ -234,7 +240,8 @@ export interface Studio {
   surface: Finish | "natural";
 }
 export const MAX_BLOCKS = 256,
-  MAX_LIGHTS = 4;
+  MAX_LIGHTS = 4, // shader slots, independent of authored light count
+  REGION_LIGHTS = 24;
 export const studio = (): Studio => ({
   blocks: [],
   lights: [],
@@ -267,7 +274,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
   if(s?.ocean!==undefined && (s.ocean!==true || s.sea===undefined))throw Error("Infinite ocean needs a water level.");
   const large=half===320000;
   if (!s || !Array.isArray(s.blocks) || s.blocks.length > (large?largeLimits.blocks:MAX_BLOCKS) ||
-    !Array.isArray(s.lights) || s.lights.length > (large?largeLimits.lights:MAX_LIGHTS))
+    !Array.isArray(s.lights) || s.lights.length > (large?largeLimits.lights:REGION_LIGHTS))
     throw Error("Layout exceeds the editor limits.");
   const lights = s.lights.map((l) => ({
     ...point(l),
@@ -290,11 +297,16 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       throw Error("Keep the brush inside the map. Rooms need at least 3 × 3 m.");
     if (tall && type==="room" && p.y-thickness<bottom) throw Error("Raise the room floor.");
     if (b.door !== undefined && (type !== "room" || !faces.includes(b.door))) throw Error("Unsupported doorway.");
-    if ([b.profile,b.roof,b.windows,b.trim,b.steps,b.base,b.blend].some(v => v !== undefined) && type !== "room")
+    if ([b.profile,b.openingProfile,b.roof,b.windows,b.trim,b.steps,b.base,b.blend].some(v => v !== undefined) && type !== "room")
       throw Error("Architecture needs a room.");
+    if (b.openingProfile !== undefined && !profiles.includes(b.openingProfile)) throw Error("Unknown window dimensions.");
     if (b.profile !== undefined && !profiles.includes(b.profile)) throw Error("Unknown architecture.");
     for (const flag of [b.roof,b.windows,b.trim])
       if (flag !== undefined && flag !== true) throw Error("Unknown room option.");
+    if (b.roofStyle !== undefined || b.roofPitch !== undefined) {
+      if (!b.roof || !roofStyles.includes(b.roofStyle!)) throw Error("Choose a valid roof for the room.");
+      if (b.roofPitch !== undefined) n(b.roofPitch, 5, 60);
+    }
     if (b.roof && p.y + h + roofHeight(b) > top) throw Error("Lower the roof to fit the map.");
     if (b.steps !== undefined) {
       const run = stairCount(n(b.steps, 100, 3000)) * 320;
@@ -304,13 +316,18 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       const z = across ? p.z+d/2-900 : p.z + (side === "+Z" ? d : -run);
       if ((!b.sketch && !boundsOK(frame,x,z,across ? run : 1800,across ? 1800 : run,half)) || p.y - b.steps < bottom) throw Error("Keep the stairs inside the map.");
     }
+    const openings=readOpenings(b);
     const sketch=b.sketch===undefined ? undefined : validateSketch(b,half,tall);
     return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
       ...(b.cladding ? { cladding:b.cladding } : {}),
       ...(b.loft!==undefined?{loft:readLoft(b)}:{}),
       ...(sketch ? { sketch } : {}),
+      ...(openings ? { openings } : {}),
       ...(frame ? { frame } : {}),
+      ...(b.openingProfile ? {openingProfile:b.openingProfile} : {}),
       ...(b.profile ? { profile: b.profile } : {}),
+      ...(b.roofStyle ? {roofStyle:b.roofStyle} : {}),
+      ...(b.roofPitch !== undefined ? {roofPitch:b.roofPitch} : {}),
       ...(b.roof ? { roof: true as const } : {}),
       ...(b.windows ? { windows: true as const } : {}),
       ...(b.trim ? { trim: true as const } : {}),
@@ -320,8 +337,12 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       ...(b.tint !== undefined ? { tint: n(b.tint, 0, 0xffffff) } : {}),
       ...(b.door && b.door !== "+Z" ? { door: b.door } : {}) };
   });
-  checkRegions(lights,MAX_LIGHTS,"lights");
+  checkRegions(lights,REGION_LIGHTS,"lights");
   const joints = links(blocks, s.joints);
+  if(blocks.some(b=>b.openings&&!b.sketch)){
+    const ports=sockets(blocks,joints);
+    blocks.forEach((b,i)=>{if(b.openings&&!b.sketch)architecture(b,ports[i]);});
+  }
   if(blocks.length>MAX_BLOCKS){
     if(joints?.length)throw Error("Connected buildings currently support up to 256 brushes per map.");
     // Preserve the original renderer and collider work bound. A simple
@@ -330,7 +351,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
     let score=0, sketches=0;
     for(const b of blocks){
       if(b.sketch)sketches++;
-      else score+=b.type!=="room"?1:b.roof||b.trim||b.windows||b.steps||b.base||b.loft?80:7;
+      else score+=b.type!=="room"?1:b.roof||b.trim||b.windows||b.steps||b.base||b.loft||b.openings?80:7;
     }
     if(score>MAX_BLOCKS*80||sketches>MAX_BLOCKS)
       throw Error("Building detail budget reached. Simplify some rooms or traced brushes.");
@@ -400,8 +421,9 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
   };
 }
 
+export const roofStyles = ["flat", "gable", "hip", "shed"] as const;
 export function roofHeight(b: Block) {
-  const pitch = forms[b.profile ?? "civic"].pitch;
+  const pitch = b.roofStyle === "flat" ? 0 : b.roofStyle ? (b.roofPitch ?? 25)/100 : forms[b.profile ?? "civic"].pitch;
   return 180 + Math.min(3000, Math.round(Math.min(b.w, b.d) * pitch));
 }
 export { stairCount };

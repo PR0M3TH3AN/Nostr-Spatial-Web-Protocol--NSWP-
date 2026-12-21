@@ -107,7 +107,7 @@ Open **Worlds → Bellwater 640 m · Streaming** in VR on Quest 3S. Aim at the *
 
 Stay still and look ahead through nine automatic jumps and turns. Open the menu to stop. The test temporarily selects detailed trees, hides the performance monitor and requests 72 Hz when supported. It restores the previous settings after measurement. Wait for **BitPulse received** and the receipt. If delivery is uncertain, retry explicitly in View. No file transfer is needed.
 
-Only the official read-only fixture can send these comparisons. A creator can add a launcher from **Signs & buttons → Make a Quest test button**. A custom world opens the official test instead of sending custom scene data. BitPulse receives a build stamp, device profile, refresh rate and source, fixed route, timing and rendering counts, and a random receipt. It receives no head pose, coordinates or account ID. The private operator can match the receipt to a desktop run by build. Privacy settings can disable sharing.
+Only the official read-only fixture can send these comparisons. A creator can add a launcher from **Signs & buttons → Make a Quest test button**. On a custom map the button offers a local test of that map and a separate trip to Bellwater. Only the trip offers sharing. BitPulse receives a build stamp, device profile, refresh rate and source, fixed route, timing and rendering counts, and a random receipt. It receives no head pose, coordinates or account ID. The private operator can match the receipt to a desktop run by build. Privacy settings can disable sharing.
 
 ## Capture a matching Quest run locally
 
@@ -140,3 +140,17 @@ npm run bench:forge -- report "$runs/reviewed-a.json" "$runs/reviewed-b.json"
 ```
 
 The command checks matching map, device label, mode, preview, scale and refresh rate, then displays the 30-second summaries side by side. It excludes the nonce and location from output and makes no requests. Those fields are still present in the input files. Keep them private. The v2 format cannot establish a matched build or route, so these observations never enter prediction.
+
+## Test the open map
+
+In Forge choose **Settings → BitPulse · Test this map locally**. In play, use a performance button or the Travel menu on a published map. Keep walking or looking around for 30 seconds. Reopen the control to see the result or stop early to discard. Changing maps, preview, baked ground, tree detail or XR session interrupts the sample. An official Bellwater 640 m station retains its dedicated comparison route.
+
+The test uses actual main-view frame intervals and the same statistics as the BitPulse comparison. FPS is the frame count divided by elapsed time. Draws and triangles are medians. The p95 and peak are in milliseconds. At 72 Hz a frame has about 13.89 ms. Check frame pacing and visible quality on the headset. For a steady-state comparison wait for baking and streaming to settle and repeat the same route. The summary stays in memory on the device. The official collector accepts designated fixtures only.
+
+For a local regression, supply an unmodified Forge export such as Lantern Tarn. After building, run `npm run trial -- trials/forge.mjs --loaded-map /path/to/Lantern-Tarn.forge.json`. The sealed browser checks the state root before and after a baked lighting preview, exercises the local run and reports WebGL errors. Its software renderer cannot qualify a headset.
+
+Add `--vulkan` to verify hardware rendering in Chrome. Add `--spawn-timing` for a separate ten-second sample after 90 warmup frames. This uses **Entities → Test arrival**, prints the X and Z coordinates in metres, and fails if the authored entrance requires a fallback. Add `--explore-start` to reproduce the older Explore camera. Earlier trials labelled that camera as spawn even on maps with a different entrance. This mode uses the same external frame counter for both builds, including versions without a local test button. Use `FORGE_BENCH_DIST` to select the archived site. Compare only matching cameras and quality settings.
+
+Use `--check-signer-retry` with `--spawn-timing` on current builds to reproduce a blocked sign-in service. The sealed browser counts sign-in frame loads across the timeout. It requires a single load until the measurement finishes, then presses Retry and checks that a second load recovers using a signed-out local fixture. The fixture never contacts a service. Leave this flag off for older builds that still reload automatically.
+
+For desktop throughput, add `--uncapped-spawn` to `--loaded-map FILE --spawn-timing --vulkan`. This changes the Chrome flag only for that launch. The headless browser on the test laptop supplied 30 animation callbacks per second even on a blank page. Compare three or more alternating runs and check geometry and frame-time spikes. Keep these results separate from refresh-paced playback and Quest calibration.

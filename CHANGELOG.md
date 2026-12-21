@@ -4,6 +4,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge construction.** Select a room to fit individual windows and passages, project or recess a bay, add a connected wing and switch architectural kits. Open Lantern Tarn · Builders from My Worlds for a local 640 m comparison.
+
+- **Forge sculpting.** Broad surface brushes and long drags use a projected terrain estimate. Save and reopen larger histories without flattening earlier edits. Full-detail volume cuts keep their safety limits.
+
+- **Forge frame pacing.** Forge uses the [in-place signer retry](docs/integrating.md) to avoid a graphics stall when the sign-in service is unreachable. Other worlds retain their existing retry behavior.
+
+- **Forge authoring.** [Editable buildings](sites/forge/kits.md#shape-the-room) gain roof shapes, pitch and pinned window proportions across connected room kits. World format 10 also supports additional local lights while retaining four active shader slots. Existing saved layouts retain their earlier format. Road picking, smoother broad strokes, ground bake fixes and a [local loaded-map benchmark](sites/forge/benchmark.md#test-the-open-map) apply across worlds.
+
 - **Forge heightmap editor.** Adjust the whole landscape or paint feathered regions in Overview. Desktop and wrist controls share a non-destructive elevation curve. The [format 9 recipe](sites/forge/storage.md#world-format) retains the seed, erosion and sculpt history.
 
 - **Forge landscape generator.** My Worlds previews twelve seeded heightmaps in a worker. Format 8 adds four regional shapes and an optional hydraulic erosion layer. Downhill streams and biome vegetation use editable water marks and plant placements. The original eight plain heightmaps retain format 7. See [Forge storage](sites/forge/storage.md#world-format).

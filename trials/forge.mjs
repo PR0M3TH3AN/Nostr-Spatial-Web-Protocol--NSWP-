@@ -85,6 +85,15 @@ setTimeout(
 const graphics = process.argv.includes("--vulkan")
   ? ["--use-angle=vulkan", "--enable-features=Vulkan", "--enable-gpu"]
   : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
+// Uncapped throughput is a separate diagnostic. Never mix it into the
+// calibrated Bellwater route or change the settings in a user's browser.
+if (process.argv.includes("--uncapped-spawn")) {
+  if (!process.argv.includes("--loaded-map") || !process.argv.includes("--spawn-timing") ||
+      !process.argv.includes("--vulkan") || process.env.FORGE_BENCH_OUT || STRESS)
+    throw Error("Use --uncapped-spawn only with --loaded-map FILE --spawn-timing --vulkan");
+  graphics.push("--disable-frame-rate-limit");
+  console.log("Uncapped desktop throughput only");
+}
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...graphics, "--ignore-gpu-blocklist"] });
 
 // Two independent browser profiles. Only the test signer and the encrypted events are shared.
@@ -2368,9 +2377,124 @@ async function usabilityTrial() {
   }finally{await ctx.close();}
 }
 
+// Exercise the author's real export without publishing a level or baking test
+// geometry into the application. Traffic is sealed by context() above.
+async function loadedMapTrial(file) {
+  const saved=JSON.parse(readFileSync(file,"utf8"));
+  if(saved.format!=="forge-terrain/1" || !saved.info?.root) throw Error("Expected a Forge file");
+  if (process.argv.includes("--vulkan")) {
+    const {verifyGpu}=await import("../sites/forge/benchmark-gpu.mjs");
+    await verifyGpu(browser);
+  }
+  files.set("/recipes/current.json",JSON.stringify(saved.recipe));
+  const ctx=await context();
+  const checkRetry=process.argv.includes("--check-signer-retry");
+  let signerLoads=0, allowReply=false;
+  if(checkRetry){
+    if(!process.argv.includes("--spawn-timing"))throw Error("Use --check-signer-retry with --spawn-timing");
+    // Keep the same network failure throughout the timed run. Only the
+    // visitor's subsequent Retry may reach a local, locked signer.
+    await ctx.route("https://bitlogin.network/signer/**",route=>{
+      signerLoads++;
+      if(!allowReply)return route.abort();
+      return fulfill(route,{status:200,contentType:"text/html",body:`<!doctype html><script>
+        addEventListener("message",e=>{
+          const m=e.data;
+          if(e.source===parent && e.origin==="https://forge.test" && m?.nswp==="nswp-signer" && m.v===1 && m.t==="state")
+            parent.postMessage({nswp:m.nswp,v:1,t:"state",id:m.id,unlocked:false},e.origin);
+        });
+      </script>`});
+    });
+  }
+  try {
+    const h=await open(ctx,"?recipe=/recipes/current.json");
+    const {ev,page,frames,forge,until}=h;
+    const run=async id=>{
+      if(!await ev(id=>window.__nswpTest.controls.run(id),id))throw Error("Missing "+id);
+      await frames(2);
+    };
+    const label=id=>ev(id=>window.__nswpTest.controls.view().sections.flatMap(s=>s.items).find(i=>i.id===id)?.label,id);
+    if(await page.locator("#forge-welcome[open]").isVisible()) await page.getByRole("button",{name:"Start creating"}).click();
+    if(!(await forge()).overview)await run("forge-view");
+    check("exact saved map opened",(await forge()).root===saved.info.root,(await forge()).root);
+    // Compare the same export on archived builds without depending on a new
+    // measuring tool in either build. Use real main-view renders at spawn.
+    if(process.argv.includes("--spawn-timing")){
+      const explore=process.argv.includes("--explore-start");
+      if(explore)await page.getByLabel("Forge workspace").locator('[data-tool="Explore"]').click({timeout:10000});
+      else {
+        await page.getByLabel("Forge workspace").getByRole("button",{name:"Entities",exact:true}).click({timeout:10000});
+        await page.getByLabel("Forge inspector").getByRole("button",{name:"Test arrival",exact:true}).click({timeout:10000});
+      }
+      if(!await until(async()=>{const f=await forge();return f.ready && f.exploring && !f.overview;},45000))
+        throw Error("No player view");
+      const position=await ev(()=>window.__nswpTest.where());
+      const entry=saved.recipe.studio?.entities?.find(e=>e.id==="main-entrance");
+      if(!explore && entry && Math.hypot(position[0]-entry.x/1000,position[1]-entry.z/1000)>.05)
+        throw Error("Test arrival used a fallback position "+position);
+      await frames(90);
+      const sample=await ev(()=>new Promise(resolve=>{
+        let scene=window.__nswpTest.console.group;
+        while(scene.parent)scene=scene.parent;
+        const prev=scene.onAfterRender;
+        let start, last;
+        const gaps=[], calls=[], tri=[];
+        scene.onAfterRender=function(...args){
+          prev.apply(this,args);
+          const renderer=args[0];
+          if(renderer.getRenderTarget())return;
+          const t=performance.now();
+          if(start===undefined){start=last=t;return;}
+          gaps.push(t-last);
+          last=t;
+          const d=renderer.info.render;
+          calls.push(d.calls);
+          tri.push(d.triangles);
+          if(t-start<10000)return;
+          scene.onAfterRender=prev;
+          const q=(xs,p)=>+xs.sort((a,b)=>a-b)[Math.ceil(p*xs.length)-1].toFixed(2);
+          resolve({fps:+(1000*gaps.length/(t-start)).toFixed(2),frames:gaps.length,
+            p95Ms:q(gaps,.95),peakMs:q(gaps,1),draws:q(calls,.5),triangles:q(tri,.5)});
+        };
+      }));
+      console.log(explore?"Explore start":"Authored spawn",JSON.stringify({position,...sample}));
+      if(checkRetry){
+        const silent=await ev(()=>window.__nswpTest.signer()?.unanswered);
+        check("silent signer stays in one frame through timeout",silent && signerLoads===1,{silent,signerLoads});
+        allowReply=true;
+        await run("signer");
+        const locked=await until(()=>ev(()=>window.__nswpTest.signer()?.state==="locked"),5000);
+        check("explicit Retry recovers a signed-out session",locked && signerLoads===2,{locked,signerLoads});
+      }
+      check("spawn sustained rendering",sample.frames>=3 && sample.draws>0 && sample.triangles>0,sample);
+      check("same save after Explore",(await forge()).root===saved.info.root);
+      check("clean WebGL at spawn",!h.errors.length,h.errors.slice(0,3));
+      return;
+    }
+    await run("fg-access-baked");
+    const dock=page.getByLabel("Forge workspace");
+    for(const name of ["Preview","Diffuse bounce"]){
+      await dock.getByRole("button",{name,exact:true}).click({timeout:15000});
+      await frames(3);
+    }
+    const baked=await until(async()=>/[1-9]\d* of/.test(await label("fg-access-baked")),30000);
+    check("baking advances under bounce lighting",baked,await label("fg-access-baked"));
+    await run("fg-access-test-map");
+    const result=()=>label("fg-access-test-map-result");
+    await until(result,80000);
+    const report=await result();
+    console.log("Loaded scene",report);
+    check("loaded scene measured",/FPS.*p95.*draws.*triangles/.test(report),report);
+    check("lighting and local run preserve save",(await forge()).root===saved.info.root);
+    check("clean WebGL under baking and lighting",!h.errors.length,h.errors.slice(0,3));
+    await h.shot("loaded-map");
+  } finally { await ctx.close(); }
+}
+
 let timing = null;
 try {
-  if (process.argv.includes("--test-links")) await testLinksTrial();
+  if (process.argv.includes("--loaded-map")) await loadedMapTrial(process.argv[process.argv.indexOf("--loaded-map")+1]);
+  else if (process.argv.includes("--test-links")) await testLinksTrial();
   else if (process.argv.includes("--editor-errors")) await editorErrorsTrial();
   else if (process.argv.includes("--editor-lod")) await editorLodTrial();
   else if (process.argv.includes("--water-outline")) await waterOutlineTrial();

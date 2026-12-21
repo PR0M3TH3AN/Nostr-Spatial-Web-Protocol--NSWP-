@@ -489,3 +489,32 @@ it("commits a map-scale lift, picks below its extended sky and reverses the fram
   await prepareNext();flush();await redo;
   expect(f.root).toEqual(await stateRoot(raised));
 });
+
+it("accepts a map-wide Smooth from the controller, saves it, and restores both revisions",async()=>{
+  const {f,storage}=await fixture(false,true);
+  f.mode="smooth";
+  f.view.active=true;
+  f.group.scale.setScalar(.002);
+  f.showScale=false;
+  f.radiusM=320;
+  const start=f.root;
+  expect(f.begin(new THREE.Vector3(0,4,0),0)).toBe(true);
+  const finish=f.end();
+  await prepareNext();
+  flush();
+  await finish;
+  const saved=await stateRoot(f.recipe());
+  expect(f.recipe().edits[0]).toMatchObject({op:"smooth",radiusMm:320000});
+  expect(saved).not.toBe(start);
+  expect(storage.get("forge:last")).toBe(saved);
+  const undo=f.undo();
+  await prepareNext();
+  flush();
+  await undo;
+  expect(f.root).toBe(start);
+  const redo=f.redo();
+  await prepareNext();
+  flush();
+  await redo;
+  expect(f.root).toBe(saved);
+});

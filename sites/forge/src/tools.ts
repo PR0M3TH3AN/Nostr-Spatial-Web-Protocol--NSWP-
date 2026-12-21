@@ -15,19 +15,20 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import { entrance } from "./entities.js";
 import type { Forge } from "./forge.js";
-import { library } from "./kits.js";
+import { hosts, front, placeOpening, wallLength, type Host } from "./voxel/openings.js";
+import { library, restyle } from "./kits.js";
 import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
-import { patterns, waters, type WaterStyle, choices, construction, original, maxRegions } from "./catalog.js";
+import { profiles, patterns, waters, type WaterStyle, choices, construction, original, maxRegions } from "./catalog.js";
 import type { Tool } from "./blockout.js";
 import { distance, fitTrail, knots, reshape } from "./voxel/sketch.js";
 import { rotate, translate } from "./voxel/frame.js";
-import { canClip } from "./voxel/face-edit.js";
+import { bay, canClip } from "./voxel/face-edit.js";
 import { setLoft, flightRun, readLoft } from "./voxel/inn.js";
-import { connection, toggleConnection } from "./voxel/architecture.js";
+import { connection, extendRoom, toggleConnection } from "./voxel/architecture.js";
 import { removeBrush, resize } from "./voxel/joints.js";
 import {largeLimits} from "./regional-budget.js";
 import { sliderStep, withStepRows } from "./slider-steps.js";
-import { faces, roofHeight, MAX_BLOCKS, MAX_LIGHTS, type Layer, type Studio } from "./voxel/studio.js";
+import { faces, roofHeight, roofStyles, MAX_BLOCKS, REGION_LIGHTS, type Layer, type Studio } from "./voxel/studio.js";
 
 function cycle<T>(options: readonly T[], v: T) {
   return options[(options.indexOf(v) + 1) % options.length];
@@ -70,7 +71,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           ? b.handles.clipping ? "Drag a coral corner to clip both sides." : b.selectedBlock.sketch ? (b.selectedBlock.sketch.width || b.selectedBlock.type==="wall" ? "Gold reshapes · Mint lifts · Violet rotates." : "Gold reshapes · Blue pulls an edge · Mint lifts · Violet rotates.") : "Drag the selection to move it. Gold resizes · Mint lifts · Violet rotates."
           : b.sketching ? b.tool==="room" || b.tool==="floor" ? "Trace the perimeter. Release to close." : "Trace a line and release. Select to reshape." : b.state.blocks.length + " / " + (b.halfExtent===320000&&!b.state.joints?.length?largeLimits.blocks:MAX_BLOCKS) + " brushes · Drag to draw. Mint marks the opening. Grid lines every 25 cm, 1 m and 4 m."
         : f.panel === "lighting"
-          ? b.state.lights.length + " / " + (b.halfExtent===320000?largeLimits.lights:MAX_LIGHTS) + " lights · Select a bulb to adjust it. Tap a surface to place a light."
+          ? b.state.lights.length + " / " + (b.halfExtent===320000?largeLimits.lights:REGION_LIGHTS) + " lights · Select a bulb to adjust it. Tap a surface to place a light."
           : f.mode==="erode" && f.transport ? "Drag across a slope. Release to move sediment. Use short strokes for detail."
           : f.mode==="erode" ? "Drag to shape the ground. Enable paint to expose earth and rock."
           : b.tool==="plant" ? "Tap or drag on open ground. Switch plants or erase a patch. Undo restores the whole stroke."
@@ -290,6 +291,82 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   let cached: Studio | undefined, selected = -1;
   let neighbours: ReturnType<typeof connection>[] = [];
   const room = () => b.selectedBlock?.type === "room";
+  // Wall selection is editor state only. Every structural edit goes through
+  // the same validation and undo boundary as a drag on the brush.
+  const target=()=>b.wallTarget?.index===b.pick?.index?b.wallTarget:undefined;
+  const wall=():Host=>{
+    const p=b.selectedBlock, w=target()?.wall;
+    if(!p)return "+Z";
+    return w!==undefined&&hosts(p).includes(w)?w:front(p);
+  };
+  const cuts=()=>b.selectedBlock?.openings?.filter(o=>o.wall===wall())??[];
+  const cut=()=>cuts()[target()?.cut??0]??cuts()[0];
+  const focusWall=(w:Host,which=0)=>{
+    b.wallTarget={index:b.pick!.index,wall:w,cut:which};
+    b.highlight();
+    c.add();
+  };
+  const wallHidden=()=>!room()||b.tool!=="select";
+  add({id:"fg-room-kit",icon:"room",hidden:wallHidden,
+    label:()=>"Room kit · "+(b.selectedBlock?.profile??"Original"),
+    act:()=>change(s=>restyle(s,b.pick!.index,cycle([...profiles,undefined],b.selectedBlock?.profile),false))});
+  add({id:"fg-room-wall-side",icon:"room",hidden:wallHidden,
+    label:()=>{
+      const p=b.selectedBlock,w=wall();
+      return p?"Wall "+(typeof w==="number"?w+1:w)+" · "+metres(Math.round(wallLength(p,w)))+(w===front(p)?" · entrance":""):"Wall";
+    },act:()=>focusWall(cycle(hosts(b.selectedBlock!),wall()))});
+  for(const [key,label] of [["window","Add window"],["passage","Add passage"],["pair","Flank entrance with windows"]] as const)
+    add({id:"fg-room-wall-"+key,icon:"room",label,hidden:()=>wallHidden()||key==="pair"&&(wall()!==front(b.selectedBlock!)||!!cut()),
+      act:async()=>{
+        const w=wall(),n=cuts().length;
+        await change(s=>{
+          const p=s.blocks[b.pick!.index];
+          placeOpening(p,w,key==="passage");
+          if(key==="pair")placeOpening(p,w,false);
+        });
+        if(room()&&cuts().length>n)focusWall(w,n);
+      }});
+  const cutHidden=()=>wallHidden()||!cut();
+  add({id:"fg-room-wall-cut",icon:"size",hidden:cutHidden,
+    label:()=> (cut()?.sill?"Window":"Passage")+" · "+(cuts().indexOf(cut())+1)+" of "+cuts().length,
+    act:()=>focusWall(wall(),(cuts().indexOf(cut())+1)%cuts().length)});
+  for(const [key,label,min,max] of [["offset","Slide along wall",-45000,45000],["width","Opening width",500,6000],
+      ["sill","Sill above floor",300,6000],["height","Opening height",400,6000]] as const){
+    const id="fg-room-wall-"+key;
+    sliderStep.set(id,50);
+    environment.slider(id,label,()=>cutHidden()||key==="sill"&&!cut()?.sill,
+      ()=>cut()?.[key]??0,n=>change(s=>{
+        const i=b.selectedBlock!.openings!.indexOf(cut());
+        s.blocks[b.pick!.index].openings![i][key]=n;
+      }),max,min,metres);
+  }
+  add({id:"fg-room-wall-remove",icon:"room",hidden:cutHidden,label:"Remove opening",
+    act:async()=>{
+      const w=wall();
+      await change(s=>{
+        const p=s.blocks[b.pick!.index];
+        p.openings!.splice(b.selectedBlock!.openings!.indexOf(cut()),1);
+        if(!p.openings!.length)delete p.openings;
+      });
+      if(room())focusWall(w);
+    }});
+  let wingDepth=4000,bayWidth=3000,bayDepth=1200;
+  const wingHidden=()=>wallHidden()||!!b.selectedBlock?.sketch;
+  environment.slider("fg-room-wall-depth","Wing depth",wingHidden,()=>wingDepth,async n=>{wingDepth=n;c.add();},20000,3000,metres);
+  add({id:"fg-room-wall-extend",icon:"room",hidden:wingHidden,label:"Add connected wing",
+    act:()=>change(s=>{
+      const w=wall();
+      if(typeof w==="string")extendRoom(s,b.pick!.index,w,wingDepth);
+    })});
+  const bayHidden=()=>wallHidden()||!canClip(b.selectedBlock,!!b.state.joints?.some(pair=>pair.includes(b.pick!.index)));
+  environment.slider("fg-room-wall-span","Bay width",bayHidden,()=>bayWidth,async n=>{bayWidth=n;c.add();},12000,1500,metres);
+  environment.slider("fg-room-wall-pull","Bay depth",bayHidden,()=>bayDepth,async n=>{bayDepth=n;c.add();},6000,500,metres);
+  for(const [id,label,sign] of [["bay","Project bay",1],["recess","Inset bay",-1]] as const)
+    add({id:"fg-room-wall-"+id,icon:"size",hidden:bayHidden,label,act:async()=>{
+      const i=hosts(b.selectedBlock!).indexOf(wall()),prev=b.selectedBlock!;
+      await change(s=>{s.blocks[b.pick!.index]=bay(prev,i,bayWidth,sign*bayDepth);});
+      if(room()&&hosts(b.selectedBlock!).length===hosts(prev).length+4)focusWall(i+2);
+    }});
   const neighbour = (side: number) => {
     if (!room() || b.selectedBlock?.sketch) return;
     const index = b.pick!.index;
@@ -321,11 +398,39 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     label: () => b.selectedBlock?.[key] ? remove : name,
     act: () => change(s => {
       const p = s.blocks[b.pick!.index];
-      if (p[key]) delete p[key];
+      if (p[key]) {
+        delete p[key];
+        if (key==="roof") {delete p.roofPitch; delete p.roofStyle;}
+      }
       else if (key === "base" || key === "steps") p[key] = f.supportDepth(p,key === "steps");
       else p[key] = true;
     }),
   });
+  add({
+    id:"fg-room-window-profile", icon:"room", hidden:()=>!room() || !b.selectedBlock?.windows,
+    label:()=>"Window dimensions · "+(b.selectedBlock?.openingProfile??"Follow kit"),
+    act:()=>change(s=>{
+      const p=s.blocks[b.pick!.index];
+      const next=cycle([...profiles,"auto"] as const,p.openingProfile??"auto");
+      if(next==="auto") delete p.openingProfile;
+      else p.openingProfile=next;
+    }),
+  });
+  const roofHidden=()=>!room() || !b.selectedBlock?.roof;
+  add({
+    id:"fg-room-shape", icon:"room", hidden:roofHidden,
+    label:()=>"Roof · "+(b.selectedBlock?.roofStyle ?? "Follow architecture"),
+    act:()=>change(s=>{
+      const p=s.blocks[b.pick!.index];
+      const next=cycle([...roofStyles,"auto"] as const,p.roofStyle??"auto");
+      if(next==="auto") { delete p.roofStyle; delete p.roofPitch; }
+      else p.roofStyle=next;
+    }),
+  });
+  environment.slider("fg-room-pitch","Roof rise per metre of span",
+    ()=>roofHidden() || !b.selectedBlock?.roofStyle || b.selectedBlock.roofStyle==="flat",
+    ()=>b.selectedBlock?.roofPitch??25,
+    n=>change(s=>{s.blocks[b.pick!.index].roofPitch=n;}),60,5,n=>n+" cm");
   const loft=()=>b.selectedBlock?.loft;
   add({
     id:"fg-room-clip",icon:"size",
@@ -542,6 +647,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   f.elevation.actions(add);
   for(const tab of ["Glass","Maps"])add({id:"fg-mat-fx-"+tab,label:tab==="Glass"?"Glass":"Texture maps",act:()=>goEffects(tab)});
   environment.radius(false);
+  add({
+    id:"fg-tune-soften",hidden:()=>!f.brushPitch || !f.profile.noise,
+    label:()=>f.softenPeaks?"Soften peaks · "+f.brushTexture().noise+"% at "+metres(f.brushFeature(f.brushTexture().scale)):"Soften peaks · Off",
+    on:()=>f.softenPeaks,act(){f.softenPeaks=!f.softenPeaks;c.add();},
+  });
   for (const [key, name, min, max] of [
     ["height", "Height", 10, () => f.heightLimit],
     ["core", "Inner radius", 0, 85], ["noise", "Noise", 0, 100], ["scale", "Feature size", 500, 8000]
@@ -791,7 +901,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   }
   section="nature";
   land("road","Roads");land("unroad","Erase road");
-  roadTools(f,add,environment.slider,()=>c.add());
+  roadTools(f,add,environment.slider,()=>c.add(),change);
   environment.link({
     id: "fg-road-mat",
     hidden: () => b.tool !== "land" || b.layer !== "road",
@@ -971,7 +1081,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     hidden:()=>sign().action!=="toggle",act:()=>update({hold:sign().hold?undefined:true})});
   control({id:"fg-sign-help",kind:"line",hidden:()=>!activePanel(sign()),label:()=>{
     const channel=sign().channel;
-    if(sign().action==="benchmark")return inputName()+" → Open the official Bellwater test. Only the player can start and share.";
+    if(sign().action==="benchmark")return inputName()+" → Test this map locally or open the official Bellwater test.";
     const linked=receivers(b.state,channel,sign().id);
     return inputName()+" → "+(linked.length?"Signal "+channel+" → "+linked.join(", "):"Match the signal on the device")+" · Explore to test";
   },act(){}});

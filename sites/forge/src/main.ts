@@ -1,3 +1,4 @@
+import { sceneBenchmark } from "./scene-benchmark.js";
 import {gameInterface} from "./game.js";
 import { waterHeight } from "./landscape.js";
 /**
@@ -18,7 +19,7 @@ import { waterHeight } from "./landscape.js";
 import * as THREE from "three";
 import { buildArrivalUrl } from "@nswp/core";
 import { freshAction, wasRefreshed, resumeFullscreen } from "nswp-sdk/three";
-import { arrival } from "nswp-sdk";
+import { arrival, configure } from "nswp-sdk";
 import type { UiAction } from "nswp-sdk/ui";
 import { Coop } from "./coop.js";
 import { startWorld } from "../../shared/world.js";
@@ -53,6 +54,8 @@ resumeFullscreen(undefined, "manual");
 const phoneNotice = visiting ? undefined : mobileWelcome();
 let firstVisit = phoneNotice;
 let forge: Forge | null = null;
+// Keep the signer frame stable while editing, walking or in XR.
+configure({ signerRetry: "in-place" });
 void startWorld({
   site: pump ? "forge-pump-dusk" : highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
   quiet: !level,
@@ -338,6 +341,7 @@ void startWorld({
           const {installSharing}=await import("./stress-controls.js");
           sharing=installSharing(kit,kit.monitor,pulse,()=>forge!.adaptiveReading(),forge);
         }
+        const sceneRows=sceneBenchmark(kit,forge,visiting);
         if (!stress640) {
           const current = forge;
           // Use the normal My Worlds path for editable scenes. It preserves
@@ -345,6 +349,7 @@ void startWorld({
           let offered = false;
           const section = "forge-comparison-trip";
           kit.controls.addSection({id:section,label:"Quest test",icon:"vr"});
+          sceneRows(section,"fg-test-here",()=>!offered);
           current.displays.comparison=()=>{
             offered=true;
             kit.controls.add();

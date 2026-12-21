@@ -29,7 +29,20 @@ function children({x,z,span}: Rect) {
 // overhang crosses it. Index the affected 8 m segments, including one
 // coarse normal sample, so a split propagates only through that feature.
 function dependencies(r:Recipe) {
-  const boxes = r.edits.map(s=>liftedBox(r,s));
+  const blends=new Set<number[]>();
+  const boxes = r.edits.map(s=>{
+    const b=liftedBox(r,s);
+    if(!s.profile || s.radiusMm<16000 || r.boundsMm[4]===24000 ||
+       (s.op!=="smooth" && s.profile.curve!=="level"))return b;
+    // Smooth and Level are convex blends toward a target. Outside the
+    // envelope of the old surface and the targets neither can reverse
+    // the field sign. Keep later landscape shifts from liftedBox.
+    const range=b.slice();
+    range[1]+=s.radiusMm;
+    range[4]-=s.radiusMm;
+    blends.add(range);
+    return range;
+  });
   const volumes=boxes.filter((_,i)=>!r.edits[i].profile);
   const pinned:typeof boxes=[];
   const limits=new Map<number,number>();
@@ -70,7 +83,7 @@ function dependencies(r:Recipe) {
     const cx=Math.round(id/128),cz=id-cx*128;
     pinned.push([cx*8000,r.boundsMm[1],cz*8000,(cx+1)*8000,r.boundsMm[4],(cz+1)*8000]);
   }
-  return {boxes:boxes.filter((_,i)=>!r.edits[i].profile?.pitchMm),pinned,contacts,footings,beds,volumes,limits,west,north};
+  return {blends,boxes:boxes.filter((_,i)=>!r.edits[i].profile?.pitchMm),pinned,contacts,footings,beds,volumes,limits,west,north};
 }
 const revisions=new WeakMap<Recipe,ReturnType<typeof dependencies>>();
 function index(r:Recipe) {
@@ -263,21 +276,29 @@ function tileKey(p:Patch,cy:number) {
 // Do not march the empty gap between a low contact and a high ridge.
 // Keep the same envelope for worker jobs, reference generation and picking.
 function intervals(r:Recipe,p:Rect,add:(low:number,high:number)=>void) {
-  const {boxes,contacts,beds,footings}=index(r);
+  const {boxes,contacts,beds,footings,blends}=index(r);
+  let bottom=Infinity,top=-Infinity;
+  const include=(lo:number,hi:number)=>{
+    bottom=Math.min(bottom,lo);
+    top=Math.max(top,hi);
+    add(lo,hi);
+  };
   const halo=p.span*1000/32;
-  add(...hillRange(r,p.x,p.z,p.span));
+  include(...hillRange(r,p.x,p.z,p.span));
   for(let x=p.x/8;x<(p.x+p.span)/8;x++)for(let z=p.z/8;z<(p.z+p.span)/8;z++){
     const id=x*128+z;
     if(!contacts.has(id))continue;
     // Keep legacy keys stable. A mountain footing on a tall map needs only
     // the layers it touches, even when there is also water far below it.
-    if(r.boundsMm[4]===24000 || beds.has(id))add(-8000,24000);
-    if(r.boundsMm[4]!==24000)for(const cy of footings.get(id)??[])add(cy*8000+1,(cy+1)*8000);
+    if(r.boundsMm[4]===24000 || beds.has(id))include(-8000,24000);
+    if(r.boundsMm[4]!==24000)for(const cy of footings.get(id)??[])include(cy*8000+1,(cy+1)*8000);
   }
   for (const b of boxes) {
     if (b[0]>(p.x+p.span)*1000+halo || b[3]<p.x*1000-halo ||
         b[2]>(p.z+p.span)*1000+halo || b[5]<p.z*1000-halo) continue;
-    add(b[1]-halo,b[4]+halo+1);
+    const lo=b[1]-halo,hi=b[4]+halo+1;
+    if(blends.has(b))include(Math.min(bottom,lo),Math.max(top,hi));
+    else include(lo,hi);
   }
 }
 function occupiedLayers(r:Recipe,p:Rect){
@@ -363,11 +384,12 @@ export function activeFocus(eye:Focus,brush:Focus|undefined,prior?:Focus,scale=1
 // New peaks or cuts can cross an unoccupied vertical layer before commit.
 export function previewTiles(r:Recipe,tiles:ReadonlyMap<string,Tile>,segment:Stroke,wanted:Map<string,Tile>) {
   const [x0,y0,z0,x1,y1,z1]=strokeBox(segment);
+  const residentOnly=segment.profile && y1-y0>32000 && r.boundsMm[4]>24000;
   // tilePlan emits the layers in a column consecutively.
   let previous:Tile|undefined;
   for(const tile of tiles.values()){
     const {x,z,span}=tile;
-    if(previous && previous.x===x && previous.z===z)continue;
+    if(!residentOnly && previous && previous.x===x && previous.z===z)continue;
     previous=tile;
     const stride=span*1000, step=stride/32;
     const halo=tile.edges.some(e=>e>.25)?step*2:step;
@@ -381,6 +403,12 @@ export function previewTiles(r:Recipe,tiles:ReadonlyMap<string,Tile>,segment:Str
     // Never request every vertical layer of a mountain for a moving hand.
     // On release the new plan atomically replaces mixed terrain columns.
     if(segment.profile?.pitchMm)continue;
+    // Smooth/Level can reach hundreds of metres past the surface. Preview
+    // just the intersecting resident layers. Commit replans the entire column.
+    if(residentOnly){
+      if((tile.cy+1)*stride+step>=y0 && tile.cy*stride-step<=y1)wanted.set(tileKey(tile,tile.cy),tile);
+      continue;
+    }
     const first=Math.max(Math.floor(r.boundsMm[1]/stride),Math.floor((y0-step-1)/stride));
     const last=Math.min(Math.ceil(r.boundsMm[4]/stride)-1,Math.floor((y1+step)/stride));
     for(let cy=first;cy<=last;cy++)wanted.set(tileKey(tile,cy),{...tile,cy});

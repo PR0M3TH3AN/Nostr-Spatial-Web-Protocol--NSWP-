@@ -175,6 +175,12 @@ export const forms = {
   hull: { window: 1050, sill: 1150, head: 1950, pitch: 0.09, trim: 220 },
   civic: { window: 2200, sill: 1050, head: 2100, pitch: 0, trim: 160 },
 } as const;
+// Kits supply trim and facade details. Existing opening geometry can be pinned
+// independently for rectangular brushes, traced rooms and both storeys.
+export function roomStyle(room:{profile?:Profile; openingProfile?:Profile}) {
+  const style=forms[room.profile??"civic"];
+  return room.openingProfile ? {...forms[room.openingProfile],trim:style.trim} : style;
+}
 export type ToolBrush={
   op:"add"|"dig"|"erode"|"smooth"; radius:number; height:number; noise:number; scale:number; core:number; curve:"round"|"ridge"|"linear"|"level"|"volume";
   form?:Landform; pattern?:typeof patterns[number]; strength?:number;

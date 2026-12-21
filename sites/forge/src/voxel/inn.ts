@@ -1,4 +1,5 @@
-import { forms } from "../catalog.js";
+import { fitted } from "./openings.js";
+import { roomStyle } from "../catalog.js";
 import type { Part } from "./architecture.js";
 import type { Sockets } from "./joints.js";
 import { stairCount } from "./sketch.js";
@@ -78,7 +79,7 @@ export function inn(b:Block,cuts:Sockets,limit:number) {
   const {rise,left,run,line,start,wall,w,d,box}=flight(b);
   const {x,y,z,h,thickness:t}=b,front=b.door??"+Z";
   if (cuts[wall]!==undefined) throw Error("Move the stairs to the other wall before connecting rooms here.");
-  const style=forms[b.profile??"civic"], bay=b.loft!.bay;
+  const style=roomStyle(b), bay=b.loft!.bay;
   const base=Math.max(t,b.base??t);
   const out:Part[]=[{x,y:y-base,z,w:b.w,h:base,d:b.d,support:true}];
   const details:Part[]=[];
@@ -129,7 +130,11 @@ export function inn(b:Block,cuts:Sockets,limit:number) {
         cursor=a+size;
       };
       const windowAt=(center:number)=>opening(center,bay,style.sill,style.head);
-      if(linked) {
+      const manual=upper?undefined:fitted(b,side,width,t+250,linked);
+      if(manual){
+        if(side===wall)throw Error("Move the flight before cutting the stair wall.");
+        for(const cut of manual)opening(cut.center,cut.width,cut.sill,cut.head);
+      } else if(linked) {
         if(!upper)opening(cuts[side]!-(across?z:x),1500,0,2200);
       } else if(side===front) {
         const offset=(width/2-t+750)/2;

@@ -89,9 +89,13 @@ export function biomePlants(r:Recipe):NonNullable<Studio["plants"]> {
     const cross=Math.max(Math.abs(hillsHeight(r,x,z-600)-y),Math.abs(hillsHeight(r,x,z+600)-y));
     if(rise*rise+cross*cross>450*450)continue;
     const altitude=Math.min(1,Math.max(0,(y-r.terrain.baseMm)/r.terrain.heightMm));
-    const tree=random()<biome.trees*(.5+.5*shelter)*(1-altitude*altitude);
-    const kind=tree?(random()<biome.pine?"pine":"oak"):(random()<biome.fern?"fern":"grass");
-    const scale=Math.round(tree?biome.scale*(.74+.54*random())*(1-.32*altitude):72+random()*104);
+    // Exposed ridges transition through shorter ground cover. Sheltered
+    // hollows favour ferns. Reuse the same sample slots and species batches.
+    const slope=Math.sqrt(rise*rise+cross*cross)/450;
+    const sheltered=shelter*(1-.6*slope);
+    const tree=random()<biome.trees*(.5+.5*sheltered)*(1-altitude*altitude);
+    const kind=tree?(random()<biome.pine?"pine":"oak"):(random()<biome.fern*(.5+sheltered)?"fern":"grass");
+    const scale=Math.round(tree?biome.scale*(.74+.54*random())*(1-.32*altitude): (72+random()*104)*(.74+.35*sheltered));
     if(y+(tree?60:5)*scale>r.boundsMm[4])continue;
     plants.push({kind,x,z,...(scale===100?{}:{scale})});
   }

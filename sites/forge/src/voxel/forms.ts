@@ -5,6 +5,14 @@
 export function featureSize(scale:number,pitchMm?:number){
   return pitchMm ? Math.round(pitchMm*(2+scale/2000)) : scale;
 }
+// Freeze the effective brush in new strokes only. Broaden noise first, then
+// bound the vertical excursion of unresolved detail to half a wavelength.
+export function landscapeTexture(height:number, scale:number, noise:number, pitch?:number) {
+  if (!pitch || !noise) return {scale,noise};
+  const desired=height*noise/50;
+  const wavelength=Math.min(8000,Math.max(scale,Math.ceil((desired/pitch-2)*2000)));
+  return {scale:wavelength,noise:Math.min(noise,Math.floor(50*featureSize(wavelength,pitch)/height))};
+}
 export const landforms = ["mountain", "crag", "cliff", "terrace", "talus", "dune", "glacier", "karst", "arete", "fault"] as const;
 export type Landform = (typeof landforms)[number];
 export const presets: Record<Landform, [number, number, number, number]> = {

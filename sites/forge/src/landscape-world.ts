@@ -1,3 +1,4 @@
+import { noon } from "./environment.js";
 import { original } from "./catalog.js";
 import { highland } from "./geology.js";
 import type { MapSide } from "./map-size.js";
@@ -30,7 +31,13 @@ export function landscapeWorld(seed:number, side:MapSide, kind:TerrainChoice, re
   if(ocean)s.ocean=true;
   s.azimuth=135;
   s.elevation=32;
-  s.paint={...original,cliff:35,water:icy?"Glacier":"Lagoon",
+  // New generated worlds only. Keep distant ridgelines legible and leave
+  // shadows opt-in. The sky and its lighting remain one editable preset.
+  const mist=kind==="moor" || kind==="fold" || kind==="fjords";
+  s.atmosphere={...noon,minutes:desert?990:mist?945:910,
+    clouds:desert?14:mist?62:icy?34:44,
+    haze:Math.round((mist?16:desert?7:10)*(side===640?1:side===320?1.4:2))};
+  s.paint={...original,cliff:35,blend:mist?17:icy?11:14,variation:desert?32:42,bedding:icy?74:mist?48:65,water:icy?"Glacier":"Lagoon",
     geology:{...highland,snow:icy?Math.min(24000,4000+Math.round(heightMm*0.55)):25000}};
   if(desert) {
     s.paint.geology={...highland,stone:"sandstone",soil:"clay",cover:"desert",snow:25000,damp:0,accent:"ripples"};

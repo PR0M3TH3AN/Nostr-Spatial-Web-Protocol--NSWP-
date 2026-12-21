@@ -41,6 +41,11 @@ const moduleFile=join(out,"benchmark.mjs");
 writeFileSync(moduleFile,benchmark.outputFiles[0].text);
 const {doorDetails,stressWorld640,split,branches,TREE,LAYERED,thumbnail,stateRoot}=await import(moduleFile);
 rmSync(moduleFile);
+// Keep the baseline out of app.js. A change here requires remeasuring both devices.
+const tarn=JSON.parse(readFileSync(join(dir,"lantern-tarn.json"),"utf8"));
+if(await stateRoot(tarn)!=="c3aa7dc67d1d4eba604d8463dab2162c1715d13cef5a8908d72e1fc5f36cf0bf")
+  throw Error("Lantern Tarn changed. Verify the new benchmark baseline.");
+writeFileSync(join(out,"lantern-tarn.json"),JSON.stringify(tarn));
 const fixture=stressWorld640();
 const info={world:"6".repeat(24),name:"Bellwater 640",count:fixture.edits.length,seed:fixture.seed,
   parent:null,root:await stateRoot(fixture),date:0,thumb:thumbnail([],fixture)};

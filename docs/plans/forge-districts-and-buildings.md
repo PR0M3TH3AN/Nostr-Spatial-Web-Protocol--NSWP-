@@ -94,6 +94,10 @@ Use a building with storeys, room loops and shared wall edges. Give faces their 
 | Duplicate a floor | Layout, kit choices, local links with fresh IDs | External logic references and vertical circulation |
 | Replace a kit | Structure, manually pinned assets, access and gameplay state | Pieces that no longer fit their sockets |
 
+### Construction progress
+
+[Room brushes and kits](../../sites/forge/kits.md#edit-walls-and-openings) now support individually adjustable wall openings, projecting and recessed bays, connected rectangular wings, loft stairs and kit swaps. Lantern Tarn · Builders exercises fitted openings, a traced bay, a gable, and a hip roof on a loft. Freehand partition junctions, arbitrary storey stacks, portal visibility and cross-district buildings remain design targets.
+
 ### Author the Ferry Inn
 
 1. Trace an irregular footprint over the district seam. Pull it up one storey. Clip the street corner, push the river wall out to create a bay and draw a partition to make the kitchen. Split the shared edge at the T-junction and eliminate coincident interior faces.

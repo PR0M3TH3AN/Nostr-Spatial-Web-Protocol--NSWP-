@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { BakeQueue, levelAt, pageKey, pagesAcross, residentBytes, residentPlan, stalePages } from "../src/bake-plan.js";
+import { BakeQueue, volumePages, levelAt, pageKey, pagesAcross, residentBytes, residentPlan, stalePages } from "../src/bake-plan.js";
 import { original } from "../src/catalog.js";
 import { newRecipe, normalize, type Recipe } from "../src/voxel/recipe.js";
 import { studio } from "../src/voxel/studio.js";
@@ -80,4 +80,13 @@ it("bakes coarse levels first, nearest first, refines as the viewer comes nearer
   q.stale(new Set(["1,1"]));
   expect(q.done(job.key, job.level, job.version)).toBe(false);
   expect(q.level("1,1")).toBeUndefined();
+});
+
+it("invalidates generated terrain edits and keeps cave pages live on either side of a seam",()=>{
+  const a=world(),b=structuredClone(a);
+  b.terrain.heightMm+=1;
+  expect(stalePages(a,b)).toBe("all");
+  b.edits=[{op:"dig",id:1,radiusMm:1000,pointsMm:[[0,3000,12000]]}];
+  expect(volumePages(b)).toEqual(new Set(["9,10","10,10"]));
+  expect(volumePages(a).size).toBe(0);
 });

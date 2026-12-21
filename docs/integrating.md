@@ -66,6 +66,13 @@ control: `controls.run("signer")`. What you may not do is draw the sign-in
 itself ([NSWP-10](../protocol/10-identity.md), "Signing from a world" and
 "One sign-in"). `hereAs()`, from `nswp-sdk/three`, says who they are.
 
+**Keep the sign-in frame stable during play.** By default, the kit reloads a
+silent signer once after ten seconds. In a real-time scene that navigation
+can stall rendering. Call `configure({ signerRetry: "in-place" })` before
+the first call to `worldSigner()` to ask the same frame for its state again.
+A late reply still works. If the page failed to load, the visitor can use
+the usual sign-in control to retry the full load. Forge uses this option.
+
 **They sign in at each world, once.** A visitor arrives from BitPortal as a
 guest: its Airlock sends no pass, and tells your world nothing about them
 but where their signer is. The first time they sign in at your world, the

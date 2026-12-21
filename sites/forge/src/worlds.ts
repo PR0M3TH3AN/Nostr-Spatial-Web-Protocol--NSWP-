@@ -699,6 +699,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       act: () => browse.show(name),
     });
   add({ id: "fg-tests", kind: "line", label: "Performance tests", hidden: main, act() {} });
+  add({
+    id:"fg-test-lantern",icon:"look",label:"Lantern Tarn · Builders · 640 m",hidden:main,
+    act:()=>load(async()=>{
+      const result=await opening(new URL("/?recipe=/lantern-tarn.json",location.href));
+      if(result.refused)throw Error("Lantern Tarn unavailable. Try again.");
+      return result;
+    }),
+  });
   for (const [example, label] of [
     ["stress", "Bellwater 320 m · BitPulse"],
     ["stress640", "Bellwater 640 m · Streaming"],

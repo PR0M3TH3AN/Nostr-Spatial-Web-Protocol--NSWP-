@@ -1,3 +1,4 @@
+import { walls } from "./openings.js";
 import type { Block } from "./studio.js";
 import { distance, isStrip, knots, lerp, MAX_KNOTS, reshape, type Point } from "./sketch.js";
 
@@ -31,6 +32,13 @@ export function clipCorner(b: Block, i: number, amount: number) {
   pts.splice(i,1,bevel(pts[(i+n-1)%n]),bevel(pts[(i+1)%n]));
   const next = reshape(b,pts);
   delete next.door;
+  if(b.openings)next.openings=b.openings.map(cut=>{
+    const edge=typeof cut.wall==="number"?cut.wall:walls.indexOf(cut.wall);
+    // The +Z and -X rectangle walls run backwards on a traced perimeter.
+    const dir=!b.sketch&&edge>=2?-1:1;
+    const move=edge===i?-amount:(edge+1)%n===i?amount:0;
+    return {...cut,wall:edge+Number(edge>=i),offset:Math.round(dir*cut.offset+move/2)};
+  });
   if (b.type === "room") next.sketch!.entrance = entrance + Number(entrance >= i);
   return next;
 }
@@ -54,4 +62,28 @@ export function pullEdge(b: Block, i: number, dx: number, dz: number, snap: numb
   pts[i]=slide(a,pts[(i+n-1)%n]);
   pts[j]=slide(c,pts[(j+1)%n]);
   return reshape(b,pts);
+}
+
+// Extrude the middle of a free wall in plan space. Preserve the central
+// face's attachments and remap subsequent edges past the four new corners.
+export function bay(b:Block,i:number,width:number,depth:number){
+  if(b.type!=="room"||b.loft||!canClip(b,false))throw Error("Choose a single-storey room.");
+  const pts=corners(b),n=pts.length;
+  if(n+4>MAX_KNOTS)throw Error("The outline needs four free corners.");
+  const a=pts[i],c=pts[(i+1)%n],length=distance(a,c);
+  if(width<1500 || length-width<2*(b.thickness+250) || Math.abs(depth)<b.thickness+250)
+    throw Error("Leave space at both corners and pull at least half a metre.");
+  const sign=Math.sign(pts.reduce((v,[x,z],k)=>v+x*pts[(k+1)%n][1]-z*pts[(k+1)%n][0],0));
+  const shift=(p:Point)=>mm([p[0]+sign*depth*(c[1]-a[1])/length,p[1]-sign*depth*(c[0]-a[0])/length]);
+  const u=mm(lerp(a,c,(length-width)/(2*length))),v=mm(lerp(a,c,(length+width)/(2*length)));
+  pts.splice(i+1,0,u,shift(u),shift(v),v);
+  const next=reshape(b,pts);
+  const remap=(k:number)=>k<i?k:k===i?k+2:k+4;
+  next.sketch!.entrance=remap(b.sketch?.entrance??walls.indexOf(b.door??"+Z"));
+  delete next.door;
+  if(b.openings)next.openings=b.openings.map(cut=>{
+    const k=typeof cut.wall==="number"?cut.wall:walls.indexOf(cut.wall);
+    return {...cut,wall:remap(k),offset:!b.sketch&&k>=2?-cut.offset:cut.offset};
+  });
+  return next;
 }

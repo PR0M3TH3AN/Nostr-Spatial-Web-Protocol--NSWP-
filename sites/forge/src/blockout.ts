@@ -20,13 +20,15 @@ import {CoatingShader,layerGLSL,normalGLSL} from "./coating-shader.js";
 import { weathered,weatherTile } from "./weathering.js";
 export { groundMaterial } from "./weathering.js";
 import {plantHeight,design,specimenLimit} from "./growth.js";
-import {roadSide} from "./roads.js";
+import {roadAt,roadSide} from "./roads.js";
 import {GroundRegions} from "./region-paint.js";
 import type {Road} from "./road-data.js";
 import { Planting, spacing, type Seed } from "./planting.js";
 import { surfaceTile, surfaceKind } from "./finishes.js";
 import { pathControls } from "./path-drawing.js";
 import { Alignment } from "./alignment.js";
+import { corners } from "./voxel/face-edit.js";
+import { hosts, type Host } from "./voxel/openings.js";
 import { distance, fitTrail, type Ground, isStrip, knots, knotHeights, pathDoor, MAX_SAMPLES, reshape, simplify, trace, validateSketch, worldPoint, type Point } from "./voxel/sketch.js";
 import { SketchLayer } from "./sketch-layer.js";
 import { angleFrame, connected, freeWall, radians, shifted, toPlan, translate, type Frame } from "./voxel/frame.js";
@@ -168,7 +170,7 @@ export class Blockout {
   halfExtent=32000;
   maxHeightM=24;
   get coatings(){return this.cladding;}
-  captureObjects(){return [this.boxes,this.roofs.cap,this.roofs.peak,this.sketches.mesh].filter(m=>m.visible);}
+  captureObjects(){return [this.boxes,...this.roofs.meshes,this.sketches.mesh].filter(m=>m.visible);}
   readonly guides = { value:1 };
   private cladding=new CoatingShader();
   get materialAtlas(){return this.cladding.atlas;}
@@ -278,6 +280,23 @@ export class Blockout {
   regionSet=1;
   /** How much of the region brush's radius fades out, in percent. */
   regionSoftness=50;
+  pickingRoad = false;
+  private pickedRoad?: Mark;
+  get selectedRoad() {
+    return this.pickedRoad && this.state.marks?.includes(this.pickedRoad) ? this.pickedRoad : undefined;
+  }
+  pickRoad(at: THREE.Vector3) {
+    this.pickingRoad = false;
+    const mark = this.pickedRoad = roadAt(this.state.marks ?? [],at.x*1000,at.z*1000);
+    if (!mark?.road) return false;
+    this.road = {...mark.road};
+    this.roadRadius = mark.radius;
+    return true;
+  }
+  clearRoad() {
+    this.pickingRoad = false;
+    this.pickedRoad = undefined;
+  }
   roadRadius=2500;
   get roadActive(){return this.layer==="road"||this.layer==="unroad";}
   get radius(){return this.layer==="river"&&this.riverMode==="layer"?this.ribbonRadius:this.roadActive?this.roadRadius:this.layer==="forest"?this.forestRadius:this.landRadius;}
@@ -775,7 +794,7 @@ export class Blockout {
     this.stroke.frustumCulled=false;
     this.stroke.renderOrder=7;
     model.add(this.sketches.mesh,this.preview.mesh,this.stroke,this.alignment.mesh);
-    model.add(this.roofs.cap, this.roofs.peak, this.handles.mesh, this.opening, this.threshold, this.ghost);
+    model.add(...this.roofs.meshes, this.handles.mesh, this.opening, this.threshold, this.ghost);
     this.outline.renderOrder = 5;
     this.boxes.geometry.setAttribute("planCenter",this.planCenter);
     this.boxes.geometry.setAttribute("finishKind",this.finishKind);
@@ -788,7 +807,7 @@ export class Blockout {
     });
     this.boxes.count = 0;
     model.add(this.boxes, this.lightGuides.group, this.outline, this.fill, this.sun, this.sun.target);
-    for(const m of [this.boxes,this.roofs.cap,this.roofs.peak,this.sketches.mesh])m.castShadow=m.receiveShadow=true;
+    for(const m of [this.boxes,...this.roofs.meshes,this.sketches.mesh])m.castShadow=m.receiveShadow=true;
     this.atmosphere=new Atmosphere(scene,model,this.sun,this.fill,this.water.ambient);
     this.water.reflectSky(this.atmosphere.reflection);
     this.apply(studio());
@@ -1316,7 +1335,7 @@ export class Blockout {
     this.roofs.cutaway = hide;
     this.sketches.cutaway(hide);
     this.preview.cutaway(hide);
-    for (const mesh of [this.roofs.peak,this.roofs.cap]) mesh.visible = !hide && mesh.count > 0;
+    for (const mesh of this.roofs.meshes) mesh.visible = !hide && mesh.count > 0;
   }
   // Intersect only the small analytic brush boxes. During a drag use the plane through its first point.
   private readonly contact=new THREE.Vector3();
@@ -1861,6 +1880,25 @@ export class Blockout {
     const bulb=this.pick?.light && this.bulbs[this.pick.index];
     this.lightGuides.select(bulb && bulb.visible ? bulb.position : undefined,this.selectedLight);
   }
+  wallTarget?:{index:number;wall:Host;cut:number};
+  private highlightWall(b:Block) {
+    const target=this.wallTarget;
+    if(!target || this.tool!=="select" || target.index!==this.pick?.index || b.type!=="room")return;
+    const i=hosts(b).indexOf(target.wall);
+    if(i<0)return;
+    const pts=corners(b),a=pts[i],c=pts[(i+1)%pts.length],dx=c[0]-a[0],dz=c[1]-a[1];
+    const length=Math.hypot(dx,dz);
+    const cuts=b.openings?.filter(o=>o.wall===target.wall);
+    const cut=cuts?.[target.cut]??cuts?.[0];
+    const along=(cut?.offset??0)*(!b.sketch&&i>=2?-1:1)/length;
+    const height=cut?.height??b.loft?.rise??b.h;
+    this.threshold.visible=false;
+    this.opening.visible=true;
+    this.opening.rotation.y=-radians(b.frame)-Math.atan2(dz,dx);
+    this.opening.position.set(a[0]+dx*(.5+along),b.y+(cut?.sill??0)+height/2,a[1]+dz*(.5+along))
+      .multiplyScalar(.001).applyMatrix4(this.transform(b.frame,this.previewFrame));
+    this.opening.scale.set(cut?.width??length,height,b.thickness+20).multiplyScalar(.001);
+  }
   highlight() {
     this.selectLightGuide();
     const b = this.selectedBlock;
@@ -1868,11 +1906,13 @@ export class Blockout {
     this.stroke.visible=false;
     if (b?.sketch) {
       this.showOpening();
+      this.highlightWall(b);
       this.outline.visible=false;
       if (this.tool==="select") this.drawLine(knots(b).map(p=>worldPoint(b,p)),(b.y+b.h)/1000,!isStrip(b),true,knotHeights(b));
       return;
     }
     this.showOpening(b);
+    if(b)this.highlightWall(b);
     this.outline.visible = !!b;
     this.outlineRock();
     if (b) {

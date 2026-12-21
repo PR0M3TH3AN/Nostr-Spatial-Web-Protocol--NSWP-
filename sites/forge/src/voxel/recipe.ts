@@ -14,6 +14,7 @@ import type { Process } from "./flow.js";
 import type { Landform } from "./forms.js";
 import { SCHEMA, DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, int, normalizeEdits, landscapeBounds } from "./strokes.js";
 export { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, LIMITS, normalizeEdits, landscapeBounds, landscapePitch } from "./strokes.js";
+import { regionIndex } from "../regional-budget.js";
 import { layout, type Studio } from "./studio.js";
 import { canonical, sha256Hex } from "./canonical.js";
 
@@ -31,9 +32,18 @@ export { SCHEMA } from "./strokes.js";
  *   7: seeded heightmap terrain.
  *   8: regional landscapes and hydraulic erosion.
  *   9: elevation curves, painted regions and original channel freeboard.
+ *  10: custom roofs, pinned windows and additional regional lights.
+ *  11: per-wall fitted openings.
  */
-export const FORMAT = 9;
-export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain']) {
+export const FORMAT = 11;
+export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if (studio?.blocks.some(b=>b.openings)) return 11;
+  if (studio?.blocks.some(b=>b.roofStyle || b.openingProfile)) return 10;
+  // A legacy 640 m save could already contain four lights in each region.
+  if (studio && studio.lights.length > 4) {
+    const counts = new Uint8Array(25);
+    if (half !== 320000 || studio.lights.some(l => ++counts[regionIndex(l.x,l.z)] > 4)) return 10;
+  }
   if (terrain?.map?.curve || terrain?.map?.regions?.length || studio?.marks?.some(m=>m.followBank!==undefined))return 9;
   if (terrain?.map) return terrain.map.erosion || Object.hasOwn(regions,terrain.map.kind) ? 8 : 7;
   if (studio?.blocks.some(b=>b.loft)) return 6;
@@ -162,7 +172,7 @@ export function normalize(input: unknown): Recipe {
     boundsMm[3] === 320000 || boundsMm[3] === 160000 ? boundsMm[3] : 32000, tall);
   if(studio?.marks?.some(m=>m.facing && m.points.some(p=>p[2]<boundsMm[1] || p[2]>boundsMm[4])))
     throw Error("Paint must stay within the landscape's height range.");
-  const format = formatNeeded(studio, edits, terrain);
+  const format = formatNeeded(studio, edits, terrain, boundsMm[3]);
   return { schema: SCHEMA, ...(format ? { format } : {}), seed, ...(district?{district}:{}), units: "mm", boundsMm, grid, terrain, edits, ...(studio ? { studio } : {}) };
 }
 

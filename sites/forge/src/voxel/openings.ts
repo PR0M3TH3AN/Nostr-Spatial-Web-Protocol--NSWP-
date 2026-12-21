@@ -1,0 +1,72 @@
+import type {Block,Face} from "./studio.js";
+
+// Numbered hosts follow the winding of a traced room. On a rectangle
+// offsets run along +X or +Z, before the building transform.
+export type Host=Face|number;
+export type Opening={wall:Host;offset:number;width:number;sill:number;height:number};
+export const walls=["-Z","+X","+Z","-X"] as const;
+export function hosts(b:Block):Host[]{
+  return b.sketch?b.sketch.points.map((_,i)=>i):[...walls];
+}
+export function front(b:Block):Host{return b.sketch?.entrance??b.door??"+Z";}
+export function wallLength(b:Block,wall:Host){
+  if(typeof wall!=="number")return wall.endsWith("X")?b.d:b.w;
+  const pts=b.sketch!.points,a=pts[wall],c=pts[(wall+1)%pts.length];
+  return Math.hypot(c[0]-a[0],c[1]-a[1]);
+}
+
+export function readOpenings(b:Block){
+  const list=b.openings;
+  if(list===undefined)return;
+  if(!Array.isArray(list)||!list.length||list.length>12||b.type!=="room")throw Error("Use up to 12 fitted openings per room.");
+  const available=hosts(b);
+  return list.map(o=>{
+    if(!o || typeof o!=="object" || !available.includes(o.wall) ||
+       Object.keys(o).some(k=>!["wall","offset","width","sill","height"].includes(k)) ||
+       ![o.offset,o.width,o.sill,o.height].every(Number.isSafeInteger) || Math.abs(o.offset)>91000 ||
+       o.width<500||o.width>6000||o.sill<0||o.height<400||o.sill+o.height>(b.loft?.rise??b.h)-250)
+      throw Error("Keep the cut inside the wall with 25 cm above it.");
+    if(!o.sill && (o.height<2100 || o.width<1000))throw Error("Passages need at least 1 m width and 2.1 m headroom.");
+    if(o.sill && o.sill<300)throw Error("Raise the sill to 30 cm or choose a passage.");
+    return {wall:o.wall,offset:o.offset||0,width:o.width,sill:o.sill||0,height:o.height};
+  });
+}
+
+// Custom cuts override automatic bays on this wall only. Always retain the
+// primary entrance. Never silently displace a shared passage or a staircase.
+export function fitted(b:Block,wall:Host,length:number,margin:number,linked=false){
+  const list=b.openings?.filter(o=>o.wall===wall);
+  if(!list?.length)return;
+  if(linked)throw Error("Reset the fitted openings before connecting this wall.");
+  const cuts=list.map(o=>({center:length/2+o.offset,width:o.width,sill:o.sill,head:o.sill+o.height,door:!o.sill}));
+  if(wall===front(b))cuts.push({center:length/2,width:1500,sill:0,head:2200,door:true});
+  cuts.sort((a,c)=>a.center-c.center);
+  let left=margin;
+  for(const [i,c] of cuts.entries()){
+    if(c.center-c.width/2<left || c.center+c.width/2>length-margin)
+      throw Error("Opening "+(i+1)+" on wall "+(typeof wall==="number"?wall+1:wall)+" needs more room between frames or corners.");
+    left=c.center+c.width/2+450;
+  }
+  return cuts;
+}
+
+// Choose the nearest available gap to the wall centre, with stable framing
+// clearance across all four kits. Keep the other manual bays untouched.
+export function placeOpening(b:Block,wall:Host,passage:boolean){
+  const length=wallLength(b,wall),margin=Math.max(500,b.thickness+250);
+  const intervals=(fitted(b,wall,length,margin)??(front(b)===wall?[{center:length/2,width:1500}]:[]));
+  let start=margin;
+  const opts:{offset:number;width:number}[]=[];
+  for(const cut of [...intervals,{center:length-margin,width:0}]){
+    const end=cut.center-cut.width/2-(cut.width?450:0);
+    const width=Math.min(passage?1500:1200,Math.floor((end-start)/50)*50);
+    if(width>=(passage?1000:500)){
+      const offset=Math.round((start+end-length)/2);
+      if(length/2+offset-width/2>=start && length/2+offset+width/2<=end)opts.push({offset,width});
+    }
+    start=cut.center+cut.width/2+450;
+  }
+  const gap=opts.sort((a,c)=>c.width-a.width || Math.abs(a.offset)-Math.abs(c.offset))[0];
+  if(!gap)throw Error("No free bay here. Choose a longer wall or move an opening.");
+  (b.openings??=[]).push({wall,...gap,sill:passage?0:900,height:passage?2200:1200});
+}
