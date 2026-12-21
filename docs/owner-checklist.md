@@ -29,10 +29,9 @@ Update BitBrowser first: the update feed offers the Dev 2026-12-21 picker build.
     Live since 2026-12-21 (build f464c5e7). Also the three 30-second Lantern Tarn runs it lists.
   - **Quest check 112. The BitBrowser Dev picker build:** the file picker, staying signed in, the microphone and
     dictation, the keyboard, BitLogin's popup, and saving files. Ready now.
-  - **The Forge's Quest target,** about 15 minutes, once you choose a target (decision A): three 30-second Lantern
+  - **Quest check 113. The Forge's Quest target,** about 15 minutes, ready now: three 30-second Lantern
     Tarn runs, one "Compare locally" at the Bellwater 640 station, and at Lantern Tarn zoomed all the way out with
     the performance monitor on, three normal strokes and three with the 24 m brush, a screenshot after each set.
-    It becomes Quest check 113.
   - **Quest check 114. The Agents menu in VR:** your threads and chat in one headset panel, drafts, long replies
     paged on the wrist, and sending me "VR test". Live now (BitPortal 3042d5e).
 - [ ] **3. Older Quest checks, still unanswered:** posting or following in a world signed in by phone, and checks
@@ -44,10 +43,9 @@ For each check, tell the orchestrator what you saw, in a sentence or two. The fu
 
 ## Decisions
 
-- [ ] **A. The Forge's Quest target:** "the Quest feels like the laptop". Walking: 72 frames a second, at least 99%
-  of frames on time, never a pause over 50 ms. Editing zoomed all the way out on the 640 m map: smooth drags, the
-  preview within 0.1 s, the ground settled within 0.25 s of letting go (0.5 s for the 24 m brush). The laptop must
-  meet the same numbers on the same build.
+- [x] **A. The Forge's Quest target:** answered 2026-12-21. Run Quest check 113 on the Quest; the Forge session runs
+  the same tests on the laptop, and the pair sets the laptop's target. The goal is detail that adjusts itself to 72 fps
+  ([the plan](backlog/forge-quest-target-and-adaptive-lod.md)).
 
 Your idea of calling BitPortal Agents "BitAgents" everywhere is written down as a proposal in
 [backlog/fleet-on-bitagents.md](backlog/fleet-on-bitagents.md). The BitAgents session will list what it would change
