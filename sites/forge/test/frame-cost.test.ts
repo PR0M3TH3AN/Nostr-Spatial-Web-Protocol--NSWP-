@@ -41,8 +41,10 @@ it("turns off three's own targets only for the entries that ask", () => {
 });
 
 it("says what the session really got, whichever layer it has", () => {
-  expect(layerOf({ renderState: { baseLayer: { framebufferWidth: 2352, framebufferHeight: 1232, antialias: true } } })).toEqual({ route: "webgl-layer", width: 2352, height: 1232, antialias: true });
-  expect(layerOf({ renderState: { baseLayer: null, layers: [{ textureWidth: 3360, textureHeight: 1760 }] } })).toEqual({ route: "projection-layer", width: 3360, height: 1760, antialias: null });
+  expect(layerOf({ renderState: { baseLayer: { framebufferWidth: 2352, framebufferHeight: 1232, antialias: true } } })).toEqual({ route: "webgl-layer", width: 1176, height: 1232, antialias: true });
+  // One eye's size either way: both eyes in one texture, or a texture array with a slice for each.
+  for (const texture of [{ textureWidth: 3360, textureArrayLength: 1 }, { textureWidth: 3360 }, { textureWidth: 1680, textureArrayLength: 2 }])
+    expect(layerOf({ renderState: { baseLayer: null, layers: [{ ...texture, textureHeight: 1760 }] } })).toEqual({ route: "projection-layer", width: 1680, height: 1760, antialias: null });
   expect(layerOf({ renderState: {} })).toBeNull();
 });
 
@@ -84,8 +86,8 @@ it("skips draws in the headset's view only, and gives the renderer back every fr
 it("prints the agreed lines: one run through every entry, and the size on each start", () => {
   const said = vi.spyOn(console, "info").mockImplementation(() => {});
   const log = perfLog("xr", "1a2b3c4d");
-  log.start("eye-0.7", "2352x1232"); log.end("eye-0.7");
-  expect(said.mock.calls.flat()).toEqual(["FORGE-PERF start 1a2b3c4d eye-0.7 2352x1232", "FORGE-PERF end 1a2b3c4d eye-0.7"]);
+  log.start("eye-0.7", "1176x1232"); log.end("eye-0.7");
+  expect(said.mock.calls.flat()).toEqual(["FORGE-PERF start 1a2b3c4d eye-0.7 1176x1232", "FORGE-PERF end 1a2b3c4d eye-0.7"]);
 });
 
 it("stops at once, and says which switch to turn off, where there is no projection layer to compare", async () => {
@@ -118,7 +120,7 @@ it("stops and says how far it got when an entry doesn't get into VR", async () =
     editorXR: () => ({ isPresenting: false, getSession: () => null }),
     controls: { add: (...a: { id: string }[]) => a.forEach((r) => rows.set(r.id, r as never)), say: (t: string) => said.push(t) },
   };
-  const row = { name: "aa4-full", fps: 40, p95Ms: 30, peakMs: 40, workMs: 5, gpuMs: null, size: "3360x1760", entry: 1 };
+  const row = { name: "aa4-full", fps: 40, p95Ms: 30, peakMs: 40, workMs: 5, gpuMs: null, size: "1680x1760", entry: 1 };
   vi.stubGlobal("sessionStorage", { getItem: () => JSON.stringify({ run: "1a2b3c4d", rows: [row] }), setItem() {} });
   vi.stubGlobal("document", new EventTarget());
   try {
@@ -126,6 +128,6 @@ it("stops and says how far it got when an entry doesn't get into VR", async () =
     await vi.advanceTimersByTimeAsync(31000);
     expect(said).toEqual(["Part 2 of 5 stopped · VR didn't carry over · 1 of 10 steps measured · Enter VR and press to start again"]);
     expect(rows.get("forge-cost-row-0")!.hidden!()).toBe(false);
-    expect(rows.get("forge-cost-row-0")!.label()).toContain("3360x1760 · aa4-full 40 FPS");
+    expect(rows.get("forge-cost-row-0")!.label()).toContain("1680x1760 · aa4-full 40 FPS");
   } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
 });

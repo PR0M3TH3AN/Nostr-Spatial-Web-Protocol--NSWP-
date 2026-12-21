@@ -49,12 +49,14 @@ export function chooseEye(at: At | null, xr?: Pick<T.WebXRManager, "setFramebuff
   if (at) xr?.setFramebufferScaleFactor(entries[at.entry - 1]!.eye);
 }
 
-type Layer = { antialias?: boolean; framebufferWidth?: number; framebufferHeight?: number; textureWidth?: number; textureHeight?: number };
+type Layer = { antialias?: boolean; framebufferWidth?: number; framebufferHeight?: number; textureWidth?: number; textureHeight?: number; textureArrayLength?: number };
 /** What the session really got, whatever was asked. */
 export function layerOf(session: { renderState: { baseLayer?: unknown; layers?: readonly unknown[] } }) {
   const base = session.renderState.baseLayer as Layer | null | undefined;
   const layer = base ?? (session.renderState.layers?.[0] as Layer | undefined);
-  const width = base ? base.framebufferWidth : layer?.textureWidth, height = base ? base.framebufferHeight : layer?.textureHeight;
+  const both = base ? base.framebufferWidth : layer?.textureWidth, height = base ? base.framebufferHeight : layer?.textureHeight;
+  // One eye's size, so the two kinds of layer compare: the eyes share one picture side by side, or have a slice each.
+  const width = both && (!base && layer?.textureArrayLength === 2 ? both : Math.round(both / 2));
   return width && height ? { route: base ? "webgl-layer" as const : "projection-layer" as const, width, height, antialias: base?.antialias ?? null } : null;
 }
 
