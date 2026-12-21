@@ -1,8 +1,9 @@
-import { finalizeEvent, learnRelays, pickRelays, RELAY_DISCOVERY_KIND, RELAY_PICK, relayScore, type Filter, type NostrEvent, type RelayNotes } from "@nswp/core";
+import { finalizeEvent, learnRelays, pickRelays, RELAY_DISCOVERY_KIND, RELAY_PICK, relayScore, type Filter, type NostrEvent, type QueryResult, type RelayNotes } from "@nswp/core";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { beforeEach, describe, expect, it } from "vitest";
-import { askWell, forgetRelays, learnFrom, publishBacked, queryBacked, relayBackup, relaysWell, sendWell } from "../src/relay-book.js";
+import { askSoon, askWell, forgetRelays, learnFrom, publishBacked, queryBacked, relayBackup, relaysWell, sendWell } from "../src/relay-book.js";
+import { createProfiles } from "../src/profiles.js";
 
 const A = "wss://a.example";
 const B = "wss://b.example";
@@ -254,6 +255,63 @@ describe("a backup from relay monitors (NIP-66)", () => {
     const silent = { ...n, query: async (relays: string[]) => ({ events: [], relays: Object.fromEntries(relays.map((r) => [r, "timeout"])) }) };
     expect((await sendWell(note, { own: OWN, usual: USUAL, publish: n.publish, query: silent.query, now: () => NOW })).took).toBe(0);
     expect((await queryBacked(USUAL, { kinds: [1] }, 1000, { query: silent.query, now: () => NOW })).events).toEqual([]);
+  });
+});
+
+describe("what a screen waits on (askSoon)", () => {
+  const key = sha256(utf8ToBytes("someone with a name"));
+  const named = (name: string, at: number) => finalizeEvent({ kind: 0, created_at: at, tags: [], content: JSON.stringify({ name }) }, key);
+  const [old, newer] = [named("Old name", 1_700_000_000), named("New name", 1_700_000_100)];
+  /** Relays of which the first answers at once with what it has, and the rest when `finish` is called. */
+  const slowRest = (first: NostrEvent[], all: NostrEvent[]) => {
+    let finish = () => {};
+    const query: typeof import("@nswp/core").queryRelays = async (relays, _f, _ms, o = {}) => {
+      const [r, ...rest] = relays;
+      if (o.soonMs === undefined) return { events: all, relays: Object.fromEntries(relays.map((u) => [u, "eose"])) };
+      finish = () => o.onRest?.({ events: all, relays: { [r!]: "eose", ...Object.fromEntries(rest.map((u) => [u, "timeout"])) } });
+      return { events: first, relays: { [r!]: "eose" }, early: true };
+    };
+    return { query, finish: () => finish() };
+  };
+
+  it("is used once with the first answer, and once more with the whole, each saying which it is", async () => {
+    const { query, finish } = slowRest([old], [old, newer]);
+    const used: [number | undefined, boolean][] = [];
+    await askSoon({ kinds: [0] }, { own: [], usual, query, now: () => t }, (got: QueryResult | null, whole) => used.push([got?.events.length, whole]));
+    expect(used).toEqual([[1, false]]);
+    finish();
+    expect(used).toEqual([[1, false], [2, true]]);
+  });
+
+  it("says a failed asking is the whole of it, with nothing", async () => {
+    const used: [QueryResult | null, boolean][] = [];
+    await askSoon({ kinds: [0] }, { own: [], usual, query: () => Promise.reject(new Error("no")), now: () => t }, (got, whole) => used.push([got, whole]));
+    expect(used).toEqual([[null, true]]);
+  });
+
+  it("holds against a relay only what it did in the end, not that it was slower than the first", async () => {
+    const { query, finish } = slowRest([old], [old]);
+    forgetRelays();
+    await askSoon({ kinds: [0] }, { own: [], usual, query, now: () => t }, () => {});
+    const first = relaysWell({ own: [], usual }, t).relays;
+    expect([...first].sort()).toEqual([...usual].sort());
+    finish();
+    // The two that ran out of time now come after the one that answered.
+    expect(relaysWell({ own: [], usual }, t).relays[0]).toBe(U1);
+    forgetRelays();
+  });
+
+  it("gives a name from the first relay, then the newer one; and nobody is held to have none until all have finished", async () => {
+    const { query, finish } = slowRest([old], [old, newer]);
+    const profiles = createProfiles({ relays: usual, query, now: () => t, storage: null });
+    let told = 0;
+    profiles.onChange(() => told++);
+    const other = "ab".repeat(32);
+    await profiles.fetch([old.pubkey, other]);
+    expect([profiles.get(old.pubkey)?.name, profiles.get(other), told]).toEqual(["Old name", null, 1]);
+    finish();
+    expect([profiles.get(old.pubkey)?.name, profiles.get(other)?.name, told]).toEqual(["New name", "", 2]);
+    forgetRelays();
   });
 });
 

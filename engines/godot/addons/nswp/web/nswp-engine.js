@@ -6313,7 +6313,12 @@ var NSWP = (() => {
      * before it is taken: a newer one may be on another. Sooner where every relay asked has answered. So one relay
      * that never answers holds nothing up once another has answered with it.
      */
-    graceMs: 1e3
+    graceMs: 1e3,
+    /**
+     * The same, where what comes later still replaces what was shown first (`queryRelays`, `soonMs` with `onRest`): a
+     * name, a score, what is for sale. Short, as nothing is lost by it.
+     */
+    soonMs: 300
   };
   function relayClosed(note, to, now) {
     const at = note?.closed?.[to];
@@ -6524,7 +6529,15 @@ var NSWP = (() => {
       return { events: [], relays: {} };
     const byId = /* @__PURE__ */ new Map();
     const status = {};
-    await Promise.all([...new Set(relays)].map((url) => new Promise((resolve) => {
+    let soon2;
+    let answerSoon = () => {
+    };
+    const early2 = o.soonMs === void 0 ? null : new Promise((resolve) => answerSoon = () => resolve("early"));
+    const maybeSoon = () => {
+      if (early2 && soon2 === void 0 && byId.size && Object.values(status).includes("eose"))
+        soon2 = setTimeout(answerSoon, o.soonMs);
+    };
+    const all = Promise.all([...new Set(relays)].map((url) => new Promise((resolve) => {
       const subId = `nswp-${Math.random().toString(36).slice(2, 10)}`;
       let conn = null;
       let asked2 = false;
@@ -6550,6 +6563,7 @@ var NSWP = (() => {
             c.stale = true;
           leaveRelay(c, user);
         }
+        maybeSoon();
         resolve();
       };
       const due = () => {
@@ -6581,6 +6595,7 @@ var NSWP = (() => {
             if (verifyEvent(data[2])) {
               const fresh = !byId.has(data[2].id);
               byId.set(data[2].id, data[2]);
+              maybeSoon();
               if (fresh && o.onEvent) {
                 try {
                   o.onEvent(data[2]);
@@ -6624,8 +6639,19 @@ var NSWP = (() => {
       heardBefore = joined.heard;
       if (joined.open)
         user.opened();
-    })));
-    return { events: [...byId.values()], relays: status };
+    }))).then(() => (clearTimeout(soon2), "whole"));
+    const so = () => ({ events: [...byId.values()], relays: { ...status } });
+    if (!early2 || await Promise.race([all, early2]) === "whole") {
+      await all;
+      return so();
+    }
+    void all.then(() => {
+      try {
+        o.onRest?.(so());
+      } catch {
+      }
+    });
+    return { ...so(), early: true };
   }
   async function publishEvent(relays, event, timeoutMs = 6e3, o = {}) {
     const status = {};
@@ -12986,7 +13012,15 @@ postMessage({ t: "started" });
   async function askWell(filter, o) {
     const now = o.now ?? (() => Date.now());
     const asked2 = relaysWell(o, now()).relays;
-    return queryBacked(asked2, filter, o.timeoutMs ?? 4e3, { ...o.query ? { query: o.query } : {}, now, ...o.onEvent ? { onEvent: o.onEvent } : {} });
+    return queryBacked(asked2, filter, o.timeoutMs ?? 4e3, { ...o.query ? { query: o.query } : {}, now, ...o.onEvent ? { onEvent: o.onEvent } : {}, ...soonOf(o) });
+  }
+  var soonOf = (o) => ({ ...o.soonMs !== void 0 ? { soonMs: o.soonMs } : {}, ...o.onRest ? { onRest: o.onRest } : {} });
+  async function askSoon(filter, o, use) {
+    let first = false;
+    let rest = null;
+    const got = await askWell(filter, { ...o, soonMs: RELAY_PICK.soonMs, onRest: (all) => first ? use(all, true) : void (rest = all) }).catch(() => null);
+    first = true;
+    use(rest ?? got, !!rest || !got?.early);
   }
   var LIST_KEY = "nswp:relays:list";
   var MENDED_KEY = "nswp:relays:mended";
@@ -13209,7 +13243,13 @@ postMessage({ t: "started" });
     const query = o.query ?? queryRelays;
     const now = o.now ?? (() => Date.now());
     const each = o.onEvent ? { onEvent: o.onEvent } : {};
-    const got = await query(relays, filter, timeoutMs, each);
+    let known = {};
+    const onRest = (whole2) => {
+      learnFrom(Object.fromEntries(Object.entries(whole2.relays).filter(([url]) => known[url] === void 0)), now());
+      o.onRest?.(whole2);
+    };
+    const got = await query(relays, filter, timeoutMs, o.soonMs === void 0 ? each : { ...each, soonMs: o.soonMs, onRest });
+    known = got.relays;
     learnFrom(got.relays, now());
     if (!mayAskBackUp(relays, o) || Object.values(got.relays).some((said3) => said3 === "eose")) return got;
     const more = (await foundRelays({ not: relays, ...o })).open.slice(0, BACKUP_AT_ONCE);
@@ -13283,24 +13323,25 @@ postMessage({ t: "started" });
         const wanted = [...new Set(pubkeys)].filter((k) => isHex64(k) && !noAnswer.asking(k) && (o.fresh || now() - (book[k]?.asked ?? 0) > FRESH_MS && !noAnswer.held(k))).slice(0, AT_ONCE);
         if (wanted.length === 0) return;
         for (const k of wanted) noAnswer.ask(k);
-        const got = await askWell({ kinds: [0], authors: wanted, limit: wanted.length * 2 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, query, timeoutMs: 4e3, now }).catch(() => null);
-        const answered = !!got && Object.values(got.relays).some((said3) => said3 === "eose");
-        let changed = false;
-        for (const e of got?.events ?? []) {
-          if (e.kind !== 0 || !wanted.includes(e.pubkey) || !verifyEvent(e)) continue;
-          const had = book[e.pubkey];
-          if (had && had.at >= e.created_at) continue;
-          book[e.pubkey] = { ...readProfile(e), asked: now() };
-          changed = true;
-        }
-        for (const k of wanted) {
-          if (answered) {
-            book[k] = { ...book[k] ?? { name: "", picture: "", about: "", at: 0 }, asked: now() };
-            noAnswer.forget(k);
-          } else noAnswer.noAnswer(k);
-        }
-        save2();
-        if (changed) for (const fn of watchers10) fn();
+        await askSoon({ kinds: [0], authors: wanted, limit: wanted.length * 2 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, query, timeoutMs: 4e3, now }, (got, whole2) => {
+          const answered = !!got && Object.values(got.relays).some((said3) => said3 === "eose");
+          let changed = false;
+          for (const e of got?.events ?? []) {
+            if (e.kind !== 0 || !wanted.includes(e.pubkey) || !verifyEvent(e)) continue;
+            const had = book[e.pubkey];
+            if (had && had.at >= e.created_at) continue;
+            book[e.pubkey] = { ...readProfile(e), asked: now() };
+            changed = true;
+          }
+          if (whole2) for (const k of wanted) {
+            if (answered) {
+              book[k] = { ...book[k] ?? { name: "", picture: "", about: "", at: 0 }, asked: now() };
+              noAnswer.forget(k);
+            } else noAnswer.noAnswer(k);
+          }
+          save2();
+          if (changed) for (const fn of watchers10) fn();
+        });
       },
       onChange(fn) {
         watchers10.add(fn);
@@ -15258,6 +15299,21 @@ ${e.o.says}`;
     }
   }
 
+  // packages/sdk/src/why-stayed.ts
+  function whyStayed(error2) {
+    try {
+      return error2?.name === "NetworkError" ? "unreachable" : "failed";
+    } catch {
+      return "failed";
+    }
+  }
+  function stayedLine(why, what = "door") {
+    if (why === "dealt") return null;
+    if (why === "unreachable") return "That world couldn't be reached. Try again in a moment.";
+    if (what === "link") return "That link didn't open. Press it again to try.";
+    return what === "row" ? "That didn't open. Press it again to try." : "That door didn't open. Walk in or press it to try again.";
+  }
+
   // packages/sdk/src/file-hosts.ts
   var OWN_HOSTS_KEY = "nswp:files-own-hosts";
   var watchers5 = /* @__PURE__ */ new Set();
@@ -15303,14 +15359,18 @@ ${e.o.says}`;
       return Promise.resolve([]);
     }
     if (own?.pubkey === pubkey) return own.asked;
+    let heard = false;
     const mine = {
       pubkey,
       hosts: [],
-      asked: askWell({ kinds: [FILE_HOST_LIST_KIND], authors: [pubkey], limit: 4 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, ...opts.query ? { query: opts.query } : {}, timeoutMs: 4e3, ...opts.now ? { now: opts.now } : {} }).then((got) => parseFileHostList(got.events, pubkey)).catch(() => []).then((hosts2) => {
+      // Used as soon as a relay has given it; a newer one from a slower relay takes its place.
+      asked: askSoon({ kinds: [FILE_HOST_LIST_KIND], authors: [pubkey], limit: 4 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, ...opts.query ? { query: opts.query } : {}, timeoutMs: 4e3, ...opts.now ? { now: opts.now } : {} }, (got) => {
+        const hosts2 = parseFileHostList(got?.events ?? [], pubkey);
+        const same = heard && hosts2.join() === mine.hosts.join();
+        heard = true;
         mine.hosts = hosts2;
-        if (own === mine) for (const fn of watchers5) fn();
-        return hosts2;
-      })
+        if (own === mine && !same) for (const fn of watchers5) fn();
+      }).then(() => mine.hosts)
     };
     own = mine;
     return mine.asked;
@@ -17246,7 +17306,7 @@ ${e.o.says}`;
     settings: currentSettings()
   });
   var GO_UNANSWERED_S = 10;
-  var listenForStaying = (answer, stayed, session2) => {
+  var listenForStaying = (answer, stayed, session2, saysWhy) => {
     let over = false;
     let timer;
     const stop = () => {
@@ -17254,6 +17314,7 @@ ${e.o.says}`;
       if (timer !== void 0) clearInterval(timer);
       removeEventListener("pagehide", stop);
     };
+    const no6 = saysWhy ? "dealt" : "refused";
     const once = (why) => {
       if (over) return;
       stop();
@@ -17261,13 +17322,13 @@ ${e.o.says}`;
     };
     addEventListener("pagehide", stop);
     if (answer === false) {
-      once("refused");
+      once(no6);
       return;
     }
     if (answer && typeof answer.then === "function") {
       answer.then(
-        (opened) => opened === false && once("refused"),
-        () => once("refused")
+        (opened) => opened === false && once(no6),
+        (error2) => once(whyStayed(error2))
       );
       return;
     }
@@ -17299,10 +17360,17 @@ ${e.o.says}`;
         let answer;
         try {
           answer = opts.card ? browser.navigate(dest, handed, opts.card) : browser.navigate(dest, handed);
-        } catch {
-          answer = false;
+        } catch (error2) {
+          answer = Promise.reject(error2);
+          answer.catch(() => {
+          });
         }
-        if (opts.stayed) listenForStaying(answer, opts.stayed, opts.xrSession ?? null);
+        let saysWhy = false;
+        try {
+          saysWhy = browser.can?.("navigateReason") === true;
+        } catch {
+        }
+        if (opts.stayed) listenForStaying(answer, opts.stayed, opts.xrSession ?? null, saysWhy);
         if (answer === void 0) opts.unanswered?.();
         return;
       }
@@ -17478,7 +17546,7 @@ ${e.o.says}`;
       cancelled = true;
       cancel.onclick = null;
       host.remove();
-      stayed?.("refused");
+      stayed?.("dealt");
     };
     go2.onclick = () => {
       if (!chk?.ok || go2.disabled || cancelled) return;
@@ -19699,26 +19767,29 @@ ${e.o.says}`;
       if (!want2.length || disposed) return;
       const name = (l) => l.slice(71);
       const filter = { kinds: [LISTING_KIND], authors: [...new Set(want2.map(listingSeller))], "#d": want2.map(name) };
-      const got = await askWell(filter, { own: ownRelays, usual: opts.relays ?? DEFAULT_RELAYS, ...opts.query ? { query: opts.query } : {}, now }).catch(() => null);
-      if (disposed) return;
-      const answered = !!got && Object.values(got.relays).some((said3) => said3 === "eose");
-      for (const l of want2) {
-        const newest2 = (got?.events ?? []).filter((e) => e && e.kind === LISTING_KIND && e.pubkey === listingSeller(l) && Array.isArray(e.tags) && e.tags.some((t) => t[0] === "d" && t[1] === name(l))).sort((a, b) => b.created_at - a.created_at)[0];
-        if (!newest2) {
-          unread.set(l, answered ? "not-found" : "no-relay");
-          continue;
+      await askSoon(filter, { own: ownRelays, usual: opts.relays ?? DEFAULT_RELAYS, ...opts.query ? { query: opts.query } : {}, now }, (got, whole2) => {
+        if (disposed) return;
+        const answered = !!got && Object.values(got.relays).some((said3) => said3 === "eose");
+        for (const l of want2) {
+          const newest2 = (got?.events ?? []).filter((e) => e && e.kind === LISTING_KIND && e.pubkey === listingSeller(l) && Array.isArray(e.tags) && e.tags.some((t) => t[0] === "d" && t[1] === name(l))).sort((a, b) => b.created_at - a.created_at)[0];
+          if (!newest2) {
+            if (whole2) unread.set(l, answered ? "not-found" : "no-relay");
+            continue;
+          }
+          const read6 = readListing(newest2, l);
+          offers3.delete(l);
+          if (!read6.ok) unread.set(l, read6.why);
+          else if (read6.listing.for && worldName && read6.listing.for !== `${WORLD_KIND}:${read6.listing.seller}:${worldName}`) unread.set(l, "not-for-here");
+          else {
+            offers3.set(l, read6.listing);
+            unread.delete(l);
+          }
         }
-        const read6 = readListing(newest2, l);
-        if (!read6.ok) unread.set(l, read6.why);
-        else if (read6.listing.for && worldName && read6.listing.for !== `${WORLD_KIND}:${read6.listing.seller}:${worldName}`) unread.set(l, "not-for-here");
-        else {
-          offers3.set(l, read6.listing);
-          unread.delete(l);
-        }
-      }
-      changed();
-      clearTimeout(retryTimer);
-      if ([...unread.values()].some((w) => w === "no-relay" || w === "not-found")) retryTimer = setTimeout(() => void readOffers(), Math.min(2e4 * 2 ** retries++, GATE_TIMES.look * 1e3));
+        changed();
+        if (!whole2) return;
+        clearTimeout(retryTimer);
+        if ([...unread.values()].some((w) => w === "no-relay" || w === "not-found")) retryTimer = setTimeout(() => void readOffers(), Math.min(2e4 * 2 ** retries++, GATE_TIMES.look * 1e3));
+      });
     };
     const rootOf = (subject) => lists2?.root ?? [subject.split(":")[1]];
     const isKeeper = (key) => !!lists2 && lists2.subjects.some((s) => rootOf(s).includes(key));
@@ -65766,6 +65837,7 @@ void main() {
       mineModel?.removeFromParent();
       mineModel = model2;
       mineSha = described.model.sha256;
+      inHand = -2;
       placeMine();
       await play2?.held(described, model2);
     };
@@ -75152,14 +75224,24 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const unreadIn = (peer, list) => list.filter((m) => m.from === peer && m.at > (seenAt()[peer] ?? 0)).length;
     const knownTo = (peer, list) => !!opts.known?.(peer) || list.some((m) => m.from === who2);
     const look = async (me) => {
-      const [lists2, inboxNote] = await Promise.all([
-        askWell({ kinds: [RELAY_LIST_KIND], authors: [me], limit: 4 }, { own: [], usual: usual(), query, timeoutMs: 3500, now }).catch(() => null),
+      let lists2 = [];
+      const ownOf = (from) => {
+        const relayList = readRelayList(lists2, me);
+        own2 = { read: relayList?.read ?? [], write: relayList?.write ?? from };
+      };
+      let listed = false;
+      const [, inboxNote] = await Promise.all([
+        // Their list as soon as a relay has given it, and a newer one from a slower relay when it comes.
+        askSoon({ kinds: [RELAY_LIST_KIND], authors: [me], limit: 4 }, { own: [], usual: usual(), query, timeoutMs: 3500, now }, (got2) => {
+          lists2 = got2?.events ?? [];
+          if (listed && hand.pubkey() === me) ownOf(own2.write);
+        }),
         askOwn({ kinds: [MESSAGE_RELAYS_KIND], authors: [me], limit: 4 }, me, { usual: usual(), mine: { kept: null }, query, publish, timeoutMs: 3500, now }).catch(() => null)
       ]);
       if (hand.pubkey() !== me) return;
       const answered = inboxNote?.state === "none" || inboxNote?.state === "found";
-      const relayList = readRelayList(lists2?.events ?? [], me);
-      own2 = { read: relayList?.read ?? [], write: relayList?.write ?? inboxNote?.own ?? [] };
+      ownOf(inboxNote?.own ?? []);
+      listed = true;
       const found2 = readMessageRelays(inboxNote?.events ?? [], me);
       if (found2.length) inbox = found2;
       if (!inbox.length) {
@@ -77539,19 +77621,22 @@ ${who2}`;
   function leaveThen(to, going) {
     if (room2?.state === "leaving" || room2?.state === "shut") return;
     const id2 = ++departure;
-    const stayed = () => {
+    const stayed = (why) => {
       if (id2 !== departure) return;
       departure++;
       room2?.stayed();
+      const line3 = stayedLine(why, "row");
+      if (line3) engineParts()?.controls.say(line3);
     };
+    const broke = (error2) => stayed(whyStayed(error2));
     const dispatch = () => {
       if (id2 === departure) void going(stayed).then((sent) => {
-        if (sent === false) stayed();
-      }, stayed);
+        if (sent === false) stayed("failed");
+      }, broke);
     };
     if (!room2) return dispatch();
     play("cross");
-    void room2.leave(to).then(dispatch, stayed);
+    void room2.leave(to).then(dispatch, broke);
   }
   function stateOf(text2) {
     const s = read5(text2);

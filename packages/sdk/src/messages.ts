@@ -14,7 +14,7 @@
  * A relay is told who a message is for, and nothing of who sent it or what it says.
  */
 import { DEFAULT_RELAYS, isHex64, looksLikeWrap, MESSAGE_RELAYS_KIND, publishEvent, queryRelays, readMessageRelays, readRelayList, RELAY_LIST_KIND, WRAP_KIND, wrapSeal, writtenWith, type Message, type NostrEvent, type SealedMessage } from "@nswp/core";
-import { askOwn, askWell, foundRelays, learnFrom, relayBackup, sendWell } from "./relay-book.js";
+import { askOwn, askSoon, askWell, foundRelays, learnFrom, relayBackup, sendWell } from "./relay-book.js";
 import { refusedWords } from "./refused.js";
 
 export interface MessageHand {
@@ -174,14 +174,24 @@ export function createMessages(opts: MessagesOptions): Messages {
   const look = async (me: string): Promise<void> => {
     // Their own relays, and where they have said messages reach them. The second is their own note, looked for as
     // one (relay-book.ts, `askOwn`): on their own relays too, and "none" only where enough relays answered to say so.
-    const [lists, inboxNote] = await Promise.all([
-      askWell({ kinds: [RELAY_LIST_KIND], authors: [me], limit: 4 }, { own: [], usual: usual(), query, timeoutMs: 3500, now }).catch(() => null),
+    let lists: NostrEvent[] = [];
+    const ownOf = (from: string[]) => {
+      const relayList = readRelayList(lists, me);
+      own = { read: relayList?.read ?? [], write: relayList?.write ?? from };
+    };
+    let listed = false;
+    const [, inboxNote] = await Promise.all([
+      // Their list as soon as a relay has given it, and a newer one from a slower relay when it comes.
+      askSoon({ kinds: [RELAY_LIST_KIND], authors: [me], limit: 4 }, { own: [], usual: usual(), query, timeoutMs: 3500, now }, (got) => {
+        lists = got?.events ?? [];
+        if (listed && hand.pubkey() === me) ownOf(own.write);
+      }),
       askOwn({ kinds: [MESSAGE_RELAYS_KIND], authors: [me], limit: 4 }, me, { usual: usual(), mine: { kept: null }, query, publish, timeoutMs: 3500, now }).catch(() => null),
     ]);
     if (hand.pubkey() !== me) return;
     const answered = inboxNote?.state === "none" || inboxNote?.state === "found";
-    const relayList = readRelayList(lists?.events ?? [], me);
-    own = { read: relayList?.read ?? [], write: relayList?.write ?? inboxNote?.own ?? [] };
+    ownOf(inboxNote?.own ?? []);
+    listed = true;
     const found = readMessageRelays(inboxNote?.events ?? [], me);
     if (found.length) inbox = found;
     if (!inbox.length) {
@@ -270,6 +280,7 @@ export function createMessages(opts: MessagesOptions): Messages {
       if (!isHex64(to) || to === me) return { ok: false, said: "That isn't someone who can be written to." };
       if (!inbox.length) return { ok: false, said: "Say where your own messages reach you first: without that you couldn't read back what you sent, or be answered." };
       // Where their messages reach them: asked of the usual relays and of the visitor's own.
+      // Every relay is waited for: an older list would send it where they no longer read.
       const asked = await askWell({ kinds: [MESSAGE_RELAYS_KIND], authors: [to], limit: 4 }, { own: inbox, usual: usual(), query, timeoutMs: 3500, now }).catch(() => null);
       const theirs = readMessageRelays(asked?.events ?? [], to);
       if (!theirs.length) {

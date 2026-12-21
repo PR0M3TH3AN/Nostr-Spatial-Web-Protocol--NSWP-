@@ -11,7 +11,7 @@
 import * as THREE from "three";
 import { paletteRay } from "./palette-ray.js";
 import { createPerformanceMonitor, type PerformanceMonitor } from "nswp-sdk/three";
-import { arrival, configure, createLeadHand, doorCard, portal, type PortalDestination } from "nswp-sdk";
+import { arrival, configure, createLeadHand, doorCard, portal, stayedLine, whyStayed, type PortalDestination, type StayedWhy } from "nswp-sdk";
 // Loaded with the page, never later: it is what tells the page above that this world speaks the menu's words.
 import { portAbove } from "nswp-sdk/menu-above";
 import { helpWords, keepMenu } from "nswp-sdk/menu-above";
@@ -1458,7 +1458,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
    */
   /**
    * The doorway they went into, while the page waits on the browser to take them through it. Let go of when the door
-   * didn't open (`stayed`: a step back out of it, and a line saying so), or, walked into, once they walk away from it:
+   * didn't open (`stayed`: a step back out of it, and a line where there is something to tell them), or, walked into, once they walk away from it:
    * never a door that stays dead for the rest of a visit (docs/backlog/door-didnt-open.md).
    */
   let waitingOn: THREE.Object3D | null = null;
@@ -1471,11 +1471,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     cameFrom = contact?.side ?? fromDoorway(door, camera.getWorldPosition(new THREE.Vector3()));
     const id = ++attempt;
     return {
-      stayed: () => { if (attempt === id) letGo(true); },
+      stayed: (why: StayedWhy) => { if (attempt === id) letGo(why); },
       unanswered: () => { if (attempt === id && state.left === "walked") legacyWalk = true; },
     };
   };
-  const letGo = (say: boolean) => {
+  /** Let them go on. `why` the door stayed shut, or null where they walked away from it; `link`: they went by one. */
+  const letGo = (why: StayedWhy | null, link = false) => {
     const door = waitingOn;
     if (!state.leaving) return;
     attempt++;
@@ -1486,9 +1487,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     state.leaving = false;
     document.body.classList.remove("leaving");
     if (crossing.state === "leaving" || crossing.state === "shut") crossing.dismiss();
-    if (!say) return;
+    if (!why) return;
     if (door) stepOutOfDoor(door, rig, camera, cameFrom);
-    controls.say(DOOR_STAYED.words);
+    // Nothing is said to someone who chose to stay, or whom their browser has told already.
+    const line = stayedLine(why, link ? "link" : door ? "door" : "row");
+    if (line) controls.say(line);
   };
   const go = async (i: number, how: "chosen" | "walked" = "chosen", contact?: Contact) => {
     if (i >= gates.length) return goHall(hallGates[i - gates.length], how, contact);
@@ -1511,7 +1514,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     // place's picture this site was given (sites.json's previews), by its hash.
     const hash = (previews as Record<string, { sha256: string } | undefined>)[g.door.to]?.sha256;
     const card = doorCard({ title: g.door.label, ...(hash ? { image: { url: new URL(`/previews/${hash}.webp`, location.href).href, sha256: hash } } : {}) });
-    await portal.go(g.destination, { xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow(), ...watcher, card }).catch(watcher.stayed);
+    await portal.go(g.destination, { xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow(), ...watcher, card }).catch((error) => watcher.stayed(whyStayed(error)));
   };
   /** Through a hall's doorway: as through one of this world's own, named as its sign names it. */
   const goHall = async (gate: PortalGate | undefined, how: "chosen" | "walked" = "chosen", contact?: Contact) => {
@@ -1532,11 +1535,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     // A hall's door: its sign, the summary of its announcement where the kit checked it names this place, its picture,
     // and the announcement itself, for the browser to verify against the place's own site.
     const card = doorCard({ title: door.label, summary: checkHallDoor(door).world?.summary, image: door.picture, announcement: door.announcement });
-    await portal.go(gate.destination, { xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow(), ...watcher, card }).catch(watcher.stayed);
+    await portal.go(gate.destination, { xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow(), ...watcher, card }).catch((error) => watcher.stayed(whyStayed(error)));
   };
   const direct = (go:Promise<boolean>) => {
     const id = ++attempt;
-    return go.catch(() => false).then(went => { if (!went && id===attempt) letGo(true); });
+    const stayed = (why: StayedWhy) => { if (id===attempt) letGo(why); };
+    return go.then(went => { if (!went) stayed("failed"); }, (error) => stayed(whyStayed(error)));
   };
   const goHome = async () => {
     const back = arrival.returnAirlock();
@@ -1586,14 +1590,14 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     await crossing.leave({ title, address: url ? host(url) : "BitPortal" });
     document.body.classList.add("leaving");
     const id = ++attempt;
-    const stayed = () => { if (id===attempt) letGo(true); };
+    const stayed = (why: StayedWhy) => { if (id===attempt) letGo(why, true); };
     await portal.go({ ...(url ? { url } : {}), ...(naddr ? { naddr } : {}), ...(entryPoint ? { entryPoint } : {}) }, {
       xrSession: renderer.xr.getSession(),
       ...travelling(),
       moving: movingNow(),
       ask: true,
       stayed,
-    }).catch(stayed);
+    }).catch((error) => stayed(whyStayed(error)));
   };
   controls.chat.onFollow((url) => void goLink(url));
   hooks.goThrough = go;
@@ -3126,7 +3130,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   renderer.xr.addEventListener("sessionend", () => doorWalk.reset());
   addEventListener("pageshow", (e) => {
     if (!e.persisted) return;
-    if (state.leaving) letGo(!!waitingOn);
+    // The browser's own way back brought them here: they know, so nothing is said.
+    if (state.leaving) letGo("dealt");
     doorWalk.reset();
   });
   renderer.setAnimationLoop(() => {
@@ -3362,7 +3367,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       const through = !wormhole && state.ready && !sitting.going ? walkedInto() : -1;
       if (through >= 0) void go(through, "walked");
       // A doorway walked into that hasn't taken them: let go of once they walk away from it.
-      if (waitingOn && (!wormhole || legacyWalk) && state.left === "walked" && Math.abs(fromDoorway(waitingOn, head)) >= DOOR_STAYED.back) letGo(false);
+      if (waitingOn && (!wormhole || legacyWalk) && state.left === "walked" && Math.abs(fromDoorway(waitingOn, head)) >= DOOR_STAYED.back) letGo(null);
       panels!.aim(panelAimed);
     });
     guard("the touch pad", () => {
@@ -3477,9 +3482,6 @@ const meaningWord = (meaning: string): string => {
   const w = meaning.replace("-", " ");
   return w[0]!.toUpperCase() + w.slice(1);
 };
-
-/** What a link from the chat that didn't open says: the link is still there to press. */
-const LINK_STAYED = "That link didn't open. Press it again to try.";
 
 function host(url: string): string {
   const chk = checkDestination(url);

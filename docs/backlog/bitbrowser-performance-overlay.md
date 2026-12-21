@@ -1,5 +1,8 @@
 # BitBrowser's own frame-rate counter and system log, per world
 
+> **Changed 2026-12-21:** nothing goes from the headset to the laptop any more. What this sent there goes through BitPulse
+> instead ([bitpulse-for-everything](bitpulse-for-everything.md)).
+
 - **Asked:** 2026-12-15, by the owner: "at some point can we build into bitbrowser a framerate counter and record what
   world its counting at? And log that? As well as other system info like CPU,GPU,RAM usage? Stuff like that, that will
   help us make better experiences?"
