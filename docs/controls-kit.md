@@ -1435,10 +1435,12 @@ anyone looking for it will look. The kit adds one thing, which is knowing
 which relays are working.
 
 ```ts
-import { askOwn, askWell, sendWell } from "nswp-sdk/three";
+import { askOwn, askSoon, askWell, sendWell } from "nswp-sdk/three";
 
 const sent = await sendWell(event, { own: theirWriteRelays, usual: DEFAULT_RELAYS }); // { took, relays, own }
 const got = await askWell(filter, { own: theirWriteRelays, usual: DEFAULT_RELAYS });
+// For what a screen waits on: called soon after the first relay that has it, and once more when all have finished.
+await askSoon(filter, { own: [], usual: DEFAULT_RELAYS }, (got, whole) => show(got, whole));
 // A person's own note: their relay list found for you, and "none" said only when it is so.
 const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kept } }); // { events, state, relays, own }
 ```
@@ -1446,6 +1448,14 @@ const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kep
 - **It remembers how each relay answered,** on the device, and puts the ones
   that have been answering first. Lately counts for more, and a relay that
   hasn't been tried for a week is given another chance.
+- **`askSoon` doesn't wait for the slowest relay.** One silent relay used to
+  hold a name or a score up for four seconds and more. `use` now has what was
+  found 0.3 s after the first relay that has it finishes
+  (`RELAY_PICK.soonMs`), and again with everything at the end. So take the
+  newest version of a note each time, and say "not found" only when `whole`
+  is true: another relay may still have it. Where an older version would do
+  harm (who may come in, where a message is sent, which address a world is
+  at), use `askWell`, which waits for them all.
 - **Their own relays are never dropped** for being down. If fewer than three
   of them are up, the best of the usual relays are added, so what is sent is
   kept somewhere that is.
