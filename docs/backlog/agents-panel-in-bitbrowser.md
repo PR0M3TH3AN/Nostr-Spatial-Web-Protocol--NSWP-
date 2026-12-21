@@ -7,9 +7,11 @@
 - **Who:** BitBrowser (its settings, its tabs and windows, starting it on
   open), with BitPortal (the Agents panel it shows) and NSWP-Agents (the
   host and relay messages behind it). The orchestrator orders the work.
-- **State (2026-12-16):** briefed to BitBrowser. Waits on BitPortal's fix for
-  the Agents tab that still says "Sign in" after a sign-in (asked the same
-  night), so the native panel opens signed in.
+- **State (2026-12-21)** — building. The web panel shipped with BitPortal
+  #610 (96b8eca). Its 52 panel checks passed with a simulated account.
+  The native conversation integration shipped with #609 (bebcac4).
+  Confirm the setting, cold restart, sign-in return and voice on Quest 3S.
+  Track [the in-world tab](agents-in-world-workspace.md) separately.
 - **Part of:** [all-my-agents-in-bitportal](all-my-agents-in-bitportal.md).
 
 ## Wanted

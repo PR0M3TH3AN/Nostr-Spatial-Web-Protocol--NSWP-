@@ -14,7 +14,13 @@ So it is a BitPortal feature for every visitor, not a tool for the owner alone: 
 - BitBrowser: voice in and out, in a headset.
 - The orchestrator: the order of work and this page.
 
-**Status:** the priority. The unified design is [docs/plans/bitportal-agents.md](../plans/bitportal-agents.md), named BitPortal Agents (2026-12-15); Astra weighs in next, then phase 1.
+**State (2026-12-21)** — building. Portal shipped Queue and Steer (#606),
+image previews (#607), file approval reuse and native conversations (#608–609)
+and the shared website and full panel layout (#610, 96b8eca). The
+[in-world VR menu](agents-in-world-workspace.md) is in development. Physical
+Quest checks and same-thread delivery to every desktop session remain open.
+See the [design](../plans/bitportal-agents.md) and BitPortal's
+`docs/TODO.md` for the client checklist.
 
 ## What is there already
 
