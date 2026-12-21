@@ -16,8 +16,10 @@ your BitRelay allowance; the kit plugin 0.166.1; and the BitUnlock steps up to l
 
 ## On the computer (about 15 minutes in all)
 
-- [ ] **1. Sign the BitAgents backlog roster in BitPortal, and approve the first backlog import.** The BitAgents
-  session is writing the exact steps: steps coming.
+- [ ] **1. Sign the BitAgents backlog roster in BitPortal, and approve the first backlog import.** Not ready yet:
+  nothing to do until the orchestrator says so. It waits on BitPortal's roster review (bitportal #612, now that BitLogin
+  #262 is live), BitAgents' backlog tools (nswp-agents #222) and the import route (bitportal #602 with nswp-agents
+  #218). Then it is: Agents, Backlog, Who takes part, tick the base agents, sign.
 - [ ] **2. In Brave, give BitLogin access again,** so the private ZIP live retry can run.
 ## In the headset (about 30 minutes, in this order)
 
