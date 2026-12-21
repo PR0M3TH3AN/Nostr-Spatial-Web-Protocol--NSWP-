@@ -77365,26 +77365,36 @@ ${who2}`;
     [22, 7.5],
     [-14, 8.5],
     [14, 8.5],
+    [-54, 8],
+    [54, 8],
+    [-57, 6.5],
+    [57, 6.5],
+    [-60, 5.5],
+    [60, 5.5],
     [0, 7]
   ];
   var MAIN_DOOR_ROOM = { halfWide: 1.4, before: 1.6, fromDoors: DOOR_SPACING + 1, mainHalf: 1.28, doorHalf: 1.01, openingHalf: PORTAL_WIDTH / 2, hiddenMost: 0.25 };
   var RAD = Math.PI / 180;
-  function spotsFor(o) {
+  function spotsFor(o, spots = MAIN_DOOR_SPOTS) {
     const [ax, az] = o.at;
-    return MAIN_DOOR_SPOTS.map((spot) => {
+    return spots.map((spot) => {
       const [deg, far] = spot;
       const a = (o.yaw + deg) * RAD;
       const x = ax - Math.sin(a) * far;
       const z = az - Math.cos(a) * far;
       const doors3 = o.doors ?? [];
-      const why = doors3.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors) ? "near a door" : doors3.some((d) => hides([ax, az], d, [x, z])) ? "hides a door" : (o.keepSeen ?? []).some((k) => hides([ax, az], k.at, [x, z], k.half)) ? "hides the welcome" : null;
+      const why = doors3.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors) ? "near a door" : doors3.some((d) => hides([ax, az], d, [x, z])) ? "hides a door" : (o.keepSeen ?? []).some((k) => hides([ax, az], k.at, [x, z], k.half)) ? "hides the welcome" : (
+        // The line straight ahead, as they arrive, is the world's own: what it is about stands there, solid or not (the
+        // Observatory's orrery, 2026-12-21). The door's frame never crosses it.
+        Math.cos(deg * RAD) > 0 && Math.abs(Math.sin(deg * RAD)) * far < MAIN_DOOR_ROOM.mainHalf ? "covers the middle" : null
+      );
       const facing = Math.atan2(ax - x, az - z) / RAD;
       const { floor, between } = floorFor(ax, az, x, z);
       return { x: round2(x), z: round2(z), facing: round2(facing), points: [...floor, ...between], floor, between, spot, why };
     });
   }
   function mainDoorCandidates(o, which = "clear of the doors") {
-    return spotsFor(o).filter((c) => c.why === null === (which === "clear of the doors")).map(({ x, z, facing, points, floor, between }) => ({ x, z, facing, points, floor, between }));
+    return spotsFor(o).filter((c) => (c.why === null || c.why === "covers the middle") === (which === "clear of the doors")).map(({ x, z, facing, points, floor, between, why }) => ({ x, z, facing, points, floor, between, ...why === "covers the middle" ? { middle: true } : {} }));
   }
   function floorFor(ax, az, x, z) {
     const { halfWide, before } = MAIN_DOOR_ROOM;

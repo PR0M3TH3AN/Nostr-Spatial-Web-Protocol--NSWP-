@@ -933,6 +933,9 @@ func place_main_door(visitor: Node3D) -> Node3D:
 		var why := _clear_for_door(space, spot, at, mine)
 		if why != "":
 			main_door_tried.append("%s, %s: %s" % [spot.x, spot.z, why])
+			# Straight ahead, across what the world is about, only where it is clear.
+			if spot.get("middle", false):
+				continue
 			var blocked := _blocked_for_door(space, spot, at, mine)
 			if blocked < fewest:
 				least = spot
