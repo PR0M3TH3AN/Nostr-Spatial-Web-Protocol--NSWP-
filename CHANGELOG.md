@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Door halls.** Nearby previews take priority over retained pictures within the same memory limits. Animated halls build one nearby pair per frame. A new search waits for the old doors to retract before showing replacements. A visible panorama fills its arch from either side without a second opaque veil competing for depth.
+
 - **Forge doors.** Place a framed BitPortal door or an invisible level transition and pick a signed destination. My Worlds can capture a spawn panorama, prepare a public Blossom gallery and sign the listing for host review. A map using the new frame requires recipe format 4. Existing volumes retain their format.
 
 - **Forge large brushes and zoom.** Surface strokes can cost up to 20× less against the sculpting budget. Volumetric edits keep their original limit. The desktop editor zooms to 1:1 and tracks detail below the original ground plane.

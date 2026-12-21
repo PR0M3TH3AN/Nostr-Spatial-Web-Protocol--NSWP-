@@ -26,6 +26,7 @@ import { holdUntilWarm, WARM } from "./warm.js";
 /** A doorway drawn here: its opening and light meshes, their colours (read each frame) and how aimed at it is. */
 export interface BatchedDoor {
   veil: THREE.Mesh;
+  covered(): boolean;
   glow: THREE.Mesh;
   /** Its frame, polished (`"alloy"`) or neon (`"wire"`), in `veilColor`, the colour the doorway was made with. */
   frame: THREE.Mesh;
@@ -254,7 +255,7 @@ class Batch {
 
 /** What each of a scene's meshes draws: which of a doorway's meshes, in which colour. */
 const KINDS = [
-  { name: "nswp door veils", material: doorVeilMaterial, shape: () => (veilShape ??= new THREE.PlaneGeometry(PORTAL_WIDTH, PORTAL_HEIGHT)), mesh: (d: BatchedDoor) => d.veil, color: (d: BatchedDoor) => d.veilColor },
+  { name: "nswp door veils", material: doorVeilMaterial, shape: () => (veilShape ??= new THREE.PlaneGeometry(PORTAL_WIDTH, PORTAL_HEIGHT)), mesh: (d: BatchedDoor) => d.covered() ? null : d.veil, color: (d: BatchedDoor) => d.veilColor },
   { name: "nswp door lights", material: doorGlowMaterial, shape: () => shapes!.glow(), mesh: (d: BatchedDoor) => d.glow, color: (d: BatchedDoor) => d.glowColor },
   { name: "nswp door frames", material: doorFrameMaterial, shape: () => shapes!.arch(), mesh: (d: BatchedDoor) => (d.frameKind === "alloy" ? d.frame : null), color: (d: BatchedDoor) => d.veilColor },
   { name: "nswp door neon", material: doorWireMaterial, shape: () => shapes!.wire(), mesh: (d: BatchedDoor) => (d.frameKind === "wire" ? d.frame : null), color: (d: BatchedDoor) => d.veilColor },

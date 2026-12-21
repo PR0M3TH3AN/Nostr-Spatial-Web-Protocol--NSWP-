@@ -451,6 +451,9 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
   const fresh = new Set<number>();
   /** When the next door to arrive may start (the hall's own clock, in seconds). */
   let nextArrival = 0;
+  // Recount from this frame's visible range. A jump or replacement search
+  // never leaves a queue that could construct an obsolete doorway.
+  let pending = 0;
   /** Doorways standing that are still drawing in or settling, by the door's place, with when they started. */
   const arriving = new Map<number, number>();
   /** Doorways leaving after `again()`, with when they started: gone, and disposed, once they have. */
@@ -589,7 +592,9 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
           // Arriving: this page's doors, each a little after the one before as it stands, nearest first, from now.
           if (o.arriving && moving()) {
             for (let i = before; i < doors.length; i++) fresh.add(i);
-            nextArrival = t;
+            // Two successive searches can occupy the very same planes.
+            // Build while the previous results retract, reveal only after.
+            nextArrival = leaving.reduce((at, l) => Math.max(at, l.at + HALL_ARRIVING.settleS), Math.max(t, nextArrival));
           }
           if (came.length) for (const fn of [...pageWatchers]) fn(came);
           const next = typeof page?.next === "string" && page.next ? page.next : null;
@@ -850,12 +855,27 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
         moved = true;
       }
     }
-    for (let row = from; row <= to; row++)
-      for (const index of [row * 2, row * 2 + 1])
-        if (index < doors.length && !standing.has(index)) {
-          stand(index);
-          moved = true;
+    // Build at most one pair per moving frame for staggered halls. Start
+    // beside the visitor even after a teleport, then fill both directions.
+    // Instant halls and reduced motion still stand in a single update.
+    pending = 0;
+    const paced = o.arriving && moving();
+    const first = paced ? Math.min(to, Math.max(from, rowNow)) : from;
+    let budget = paced ? 2 : Infinity;
+    for (let step = 0; step <= (to - from) * 2; step++) {
+      const row = first + (step % 2 ? -(step + 1) / 2 : step / 2);
+      if (row < from || row > to) continue;
+      for (let index = row * 2; index < row * 2 + 2 && index < doors.length; index++) {
+        if (standing.has(index)) continue;
+        if (budget === 0) {
+          pending++;
+          continue;
         }
+        stand(index);
+        budget--;
+        moved = true;
+      }
+    }
     drawEnd();
     // How far each doorway standing is, nearest first; a door the visitor asked to see counts as nearest.
     const where = new THREE.Vector3();
@@ -890,17 +910,27 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
     const fullOk = (index: number) => !!doors[index]!.picture && mayLoad(index) && ((o.sharpen ?? "near") === "near" || !doors[index]!.soft || asked.has(index));
     const wanted = byNear.filter((n) => fullOk(n.index));
     const edge = wanted.length ? wanted[Math.min(most, wanted.length) - 1]!.far : 0;
-    // Those showing one already keep it while they are within the hold (a door the visitor asked about always); the
-    // nearest of the rest fill what is left, never more than `most` at once.
+    // Reserve the closest pair (explicit requests sort first). Otherwise four
+    // pictures inside the hold can keep the door in front of a visitor blank
+    // indefinitely. Keep the buffer on remaining slots, including in-flight
+    // requests, so head movement at the far edge doesn't restart a download.
     const keep = new Set<number>();
-    for (const n of wanted) if (keep.size < most && pictures.get(n.index)?.sha && (n.asked || n.far <= edge + HALL_PICTURE_HOLD_M)) keep.add(n.index);
+    for (const n of wanted) {
+      if (keep.size >= most || (!n.asked && keep.size >= 2)) break;
+      keep.add(n.index);
+    }
+    for (const n of wanted) {
+      if (keep.size >= most) break;
+      const slot = pictures.get(n.index);
+      if ((slot?.sha || slot?.loading) && n.far <= edge + HALL_PICTURE_HOLD_M) keep.add(n.index);
+    }
     for (const n of wanted) if (keep.size < most && !keep.has(n.index)) keep.add(n.index);
     const near = wanted.filter((n) => keep.has(n.index));
     for (const index of [...pictures.keys()]) if (!keep.has(index)) dropPicture(index, PORTAL_PICTURE_FADE_S);
     // Only once every soft picture standing has come or been given up on, and a couple at a time: a slow connection
     // fills the hall softly first.
     let fullComing = [...pictures.values()].filter((p) => p.loading).length;
-    if (softsWaiting === 0)
+    if (!pending && softsWaiting === 0)
       for (const n of near) {
         if (pictures.has(n.index)) continue;
         if (fullComing >= HALL_FETCHING.full) break;
@@ -996,6 +1026,8 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       doors.length = 0;
       asked.clear();
       fresh.clear();
+      pending = 0;
+      nextArrival = t;
       pictures.clear();
       softOf.clear();
       glowing.clear();
@@ -1020,10 +1052,10 @@ export function createDoorHall(o: DoorHallOptions): DoorHall {
       state: done ? "done" : asking ? "asking" : failures > 0 ? "retrying" : "more",
       says: beyondWords,
       to: lastRow,
-      arriving: arriving.size,
+      arriving: arriving.size + pending,
       end: { at: Math.round(end.at * 1000) / 1000, to: Math.round(end.to * 1000) / 1000 },
       walls: walls ? walls.info() : null,
-      settled: answered && arriving.size === 0 && leaving.length === 0 && end.at === end.to && !asking,
+      settled: answered && pending === 0 && arriving.size === 0 && leaving.length === 0 && end.at === end.to && !asking,
       time: Math.round(t * 1000) / 1000,
     }),
     dispose() {

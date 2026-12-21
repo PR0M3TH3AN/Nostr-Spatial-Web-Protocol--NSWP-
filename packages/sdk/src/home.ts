@@ -21,7 +21,7 @@ import { DOOR_GLOW_FADE_S, DOOR_GLOW_STRENGTH, MAIN_DOOR_HEIGHT, MAIN_DOOR_HYPER
 import { hyperspaceClocks, leadsToMainPlace, mainDoorDetail, mainDoorGeometry, mainDoorMaterial, mainDoorStill } from "./main-door.js";
 import { addArchFrame, addBench, addLamp, addPictureFrame, addPlant, addPlinth, addTable, addWall, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH } from "./models.js";
 import { createPortalWindow, textSprite, type PortalWindowOptions } from "./three.js";
-import { batchPortalWindows } from "./window-batch.js";
+import { batchPortalWindows, windowDraws } from "./window-batch.js";
 import { makeLabel, setLabelText, type LabelMaker } from "./label-atlas.js";
 import { createDoorOffers, type DoorOffers } from "./door-offers.js";
 import { batchDoor, DRAWS_NOTHING, noticeDoor, unbatchDoor, type BatchedDoor } from "./door-batch.js";
@@ -394,7 +394,12 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
   const mainLight = main ? mainDoorLight(glowColor, new THREE.Color(MAIN_DOOR_HYPERSPACE)) : null;
   const glow = mainLight ?? gateGlow();
   // Drawn with every other doorway's veil, light and frame, its colours and aim read each frame (door-batch.ts).
-  const batched: BatchedDoor | null = mainLight ? null : { veil: target, glow: (glow as { mesh: THREE.Mesh }).mesh, frame, frameKind: wire ? "wire" : "alloy", veilColor: color, glowColor, aim: 0 };
+  /** The windows `showThrough` made: theirs and their pictures are given back with the doorway. */
+  const windows: THREE.Mesh[] = [];
+  // One opaque fill per arch. Even a small depth offset fights the veil at
+  // distance and puts it in front of the panorama from the other side.
+  const covered = () => windows.some((w) => w.parent === target && w.visible && windowDraws(w.material as THREE.Material));
+  const batched: BatchedDoor | null = mainLight ? null : { veil: target, covered, glow: (glow as { mesh: THREE.Mesh }).mesh, frame, frameKind: wire ? "wire" : "alloy", veilColor: color, glowColor, aim: 0 };
   if (batched) batchDoor(batched, { glow: gateGlowGeometry, arch: archFrameGeometry, wire: wireFrameGeometry });
   const glowEase = { from: color.clone(), to: color.clone(), left: 0, s: 0 };
   const offers = createDoorOffers(opts.offers ?? [], { color, textColor });
@@ -446,8 +451,6 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
 
   let aim = 0;
   let gone = false;
-  /** The windows `showThrough` made: theirs and their pictures are given back with the doorway. */
-  const windows: THREE.Mesh[] = [];
   const gate: PortalGate = {
     group,
     target,
@@ -488,7 +491,6 @@ export function createPortalGate(destination: PortalDestination, opts: PortalGat
       if (keepPicture) through.userData.keepPicture = true;
       // The main place's door shows hyperspace, never a picture: the window is kept, for whoever asked, and not drawn.
       if (main) (through.material as THREE.Material).visible = false;
-      through.position.z = 0.004; // just in front of the veil, which stays as the fallback and the target
       target.add(through);
       windows.push(through);
       return through;

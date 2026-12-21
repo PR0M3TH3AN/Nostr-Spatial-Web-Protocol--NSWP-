@@ -251,6 +251,24 @@ describe("a hall of doors", () => {
     hall.dispose();
   });
 
+  it.each(["headset", "phone"] as const)("gives the nearest pair full pictures when all four held slots are occupied on %s", async (device) => {
+    const { createDoorHall } = await import("../src/door-hall.js");
+    const { urls, fetchFn } = counting();
+    const hall = createDoorHall({ device: () => device, feed: feeder({ size: 8, pages: 1 }).feed, fetch: fetchFn });
+    // From the mouth, fill rows one and two. At 7.1 m row three is
+    // closest, but even row one is still inside the 2 m retention band.
+    for (const along of [0, 7.1]) {
+      for (let frame = 0; frame < 4; frame++) {
+        hall.update(0.05, head(along));
+        await settled(hall);
+      }
+      expect(hall.info().pictures).toBe(4);
+      expect(urls).toHaveLength(along ? 6 : 4);
+    }
+    expect(urls.slice(-2)).toEqual([pictureAt(4), pictureAt(5)]);
+    hall.dispose();
+  });
+
   it("walking back and forth fetches each picture once, and stands the doorways it took away again rather than building them anew", async () => {
     const { createDoorHall, hallPicturesInfo, HALL_GATES_KEPT, HALL_PICTURES_KEPT, HALL_PICTURES_MOST } = await import("../src/door-hall.js");
     const f = feeder();
@@ -465,6 +483,30 @@ describe("a hall whose doors arrive (docs/plans/doors-come-to-be-seen.md §5a)",
     await new Promise((ok) => setTimeout(ok, 500));
     expect(shown().filter((v) => v === 1).length).toBe(hall.info().pictures);
     expect(shown().filter((v) => v === 0).length).toBe(6 - hall.info().pictures);
+    hall.dispose();
+  });
+
+  it("builds one nearby pair per update and never draws replacement results over departing ones", async () => {
+    const { createDoorHall, HALL_ARRIVING } = await import("../src/door-hall.js");
+    const hall = createDoorHall({ device: () => "headset", fetch: counting().fetchFn, feed: feeder({ size: 16, pages: 1 }).feed, arriving: true });
+    hall.update(0, head(0));
+    await settled(hall);
+    for (let frame = 1; frame <= 8; frame++) {
+      hall.update(1 / 72, head(0));
+      expect(hall.info()).toMatchObject({ gates: frame * 2, arriving: 16, settled: false });
+    }
+    await step(hall, 4);
+    const old = hall.gates();
+    expect(old).toHaveLength(16);
+    hall.again();
+    await settled(hall);
+    await step(hall, HALL_ARRIVING.settleS / 2);
+    expect(old[0]!.group.scale.y).toBeCloseTo(0.5);
+    const fills = hall.group.children.filter((g) => g.scale.y > 0.001 && g.getObjectByName("portal"));
+    expect(fills).toHaveLength(16);
+    await step(hall, 4);
+    expect(old.every((g) => !g.group.parent)).toBe(true);
+    expect(hall.gates()).toHaveLength(16);
     hall.dispose();
   });
 

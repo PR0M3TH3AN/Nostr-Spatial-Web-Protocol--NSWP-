@@ -514,6 +514,36 @@ describe("every doorway's veil, light and frame drawn together, a draw for each 
   const near = (m: THREE.Matrix4, n: THREE.Matrix4) => m.elements.every((v, k) => Math.abs(v - n.elements[k]!) < 1e-6);
   const color3 = (m: THREE.InstancedMesh, i: number) => Array.from((m.geometry.getAttribute("aColor").array as Float32Array).slice(i * 3, i * 3 + 3));
 
+  it("draws just one fill from either side, restoring the veil for a hidden or removed window", async () => {
+    const { createPortalGate } = await import("../src/home.js");
+    const { doorBatchesOf } = await import("../src/door-batch.js");
+    const scene = new THREE.Scene();
+    const gate = createPortalGate({ url: "https://a.example/" });
+    scene.add(gate.group);
+    gate.update(1, 0.016);
+    const window = gate.showThrough(null);
+    const material = window.material as THREE.ShaderMaterial;
+    const count = () => {
+      draw(scene);
+      return doorBatchesOf(scene)[0]!.count;
+    };
+    expect(count()).toBe(0);
+    expect(material.side).toBe(THREE.DoubleSide);
+    expect(material.uniforms.useMask!.value).toBe(1);
+    expect(near(window.matrixWorld, gate.target.matrixWorld)).toBe(true);
+    window.visible = false;
+    expect(count()).toBe(1);
+    window.visible = true;
+    material.visible = false;
+    expect(count()).toBe(1);
+    material.visible = true;
+    expect(count()).toBe(0);
+    window.removeFromParent();
+    expect(count()).toBe(1);
+    material.dispose();
+    gate.dispose();
+  });
+
   it("draws each shown doorway's opening and light in its scene's two meshes, where they stand, in their colours", async () => {
     const { createPortalGate } = await import("../src/home.js");
     const { doorBatchesOf, DRAWS_NOTHING } = await import("../src/door-batch.js");

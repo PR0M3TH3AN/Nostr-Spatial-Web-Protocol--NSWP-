@@ -38,6 +38,13 @@ const layers = new Map<THREE.Texture, Layer>();
 let frameNo = 0;
 const watched = new WeakSet<object>();
 
+// A shared draw hides each individual material for this frame only. Door
+// batching may run either before or after that step, in any given scene.
+const inBatch = new WeakSet<THREE.Material>();
+export function windowDraws(material: THREE.Material): boolean {
+  return material.visible || inBatch.has(material);
+}
+
 function arrayOf(depth: number): THREE.DataArrayTexture {
   const t = new THREE.DataArrayTexture(null, WINDOW_SOFT_LAYER.width, WINDOW_SOFT_LAYER.height, depth);
   t.name = "nswp window soft pictures";
@@ -340,6 +347,7 @@ function frame(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.
     // While the shared draw's program is made, each window draws itself, as before.
     if (!b.write(list)) continue;
     for (const d of list) {
+      inBatch.add(d.now.material);
       d.now.material.visible = false;
       own.hidden.push(d.now.material);
     }
@@ -349,7 +357,10 @@ function frame(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.
 function frameEnd(_renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
   const own = scenes.get(scene);
   if (!own) return;
-  for (const m of own.hidden) m.visible = true;
+  for (const m of own.hidden) {
+    inBatch.delete(m);
+    m.visible = true;
+  }
   own.hidden.length = 0;
 }
 
