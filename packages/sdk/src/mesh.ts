@@ -57,6 +57,9 @@ const nn = new THREE.Vector3();
 const hint = new THREE.Vector3();
 const col = new THREE.Color();
 
+/** Added to how much a face glows, to say that it glows in the lamps' colour: a lamp's own lantern (see alloy.ts). */
+export const LAMP_GLOW = 2;
+
 export class MeshBuilder {
   private positions: number[] = [];
   private normals: number[] = [];
@@ -106,6 +109,33 @@ export class MeshBuilder {
   placedScale(): number {
     const e = this.matrix.elements;
     return hypot3(e[0]!, e[1]!, e[2]!);
+  }
+
+  /** Where the first `count` triangles are: the box they fill, in this builder's own coordinates. */
+  box3(count = this.triangles): THREE.Box3 {
+    const box = new THREE.Box3();
+    for (let i = 0; i < count * 9; i += 3) box.expandByPoint(va.set(this.positions[i]!, this.positions[i + 1]!, this.positions[i + 2]!));
+    return box;
+  }
+
+  /** The first `count` triangles once more, placed by a matrix from where they are: a small model of a place, in its own mesh. */
+  again(count: number, matrix: THREE.Matrix4): void {
+    const turn = new THREE.Matrix3().setFromMatrix4(matrix);
+    for (let i = 0; i < count * 9; i += 3) {
+      va.set(this.positions[i]!, this.positions[i + 1]!, this.positions[i + 2]!).applyMatrix4(matrix);
+      vb.set(this.normals[i]!, this.normals[i + 1]!, this.normals[i + 2]!).applyMatrix3(turn).normalize();
+      this.positions.push(va.x, va.y, va.z);
+      this.normals.push(vb.x, vb.y, vb.z);
+      this.tones.push(this.tones[i]!, this.tones[i + 1]!, this.tones[i + 2]!);
+      this.colors.push(this.colors[i]!, this.colors[i + 1]!, this.colors[i + 2]!);
+      this.glows.push(this.glows[i / 3]!);
+      this.flows.push(this.flows[i / 3]!);
+    }
+  }
+
+  /** The lights of every triangle from this one on burn in the lamps' own colour, not the accent (`AlloyOptions.lamps`). */
+  lampLit(from: number): void {
+    for (let i = from * 3; i < this.glows.length; i++) if (this.glows[i]! > 0 && this.glows[i]! <= 1) this.glows[i]! += LAMP_GLOW;
   }
 
   /** A flat four-sided face. Pass `out`, roughly which way it faces, and the corners may be given in either order. */

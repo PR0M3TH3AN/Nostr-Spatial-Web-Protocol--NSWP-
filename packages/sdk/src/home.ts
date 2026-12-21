@@ -14,9 +14,9 @@
  */
 import * as THREE from "three";
 import { categoryWords, itemsWords, checkDestination, checkPictureBytes, encodeNaddr, LAYOUT_LIMITS, portalTarget, WORLD_KIND, type Layout, type Placement, type PortalDestination } from "@nswp/core";
-import { createAlloy, type Alloy } from "./alloy.js";
+import { ALLOY_LAMPS, createAlloy, type Alloy } from "./alloy.js";
 import { createEnvironment } from "./environment.js";
-import { MeshBuilder } from "./mesh.js";
+import { MeshBuilder, type V3 } from "./mesh.js";
 import { DOOR_GLOW_FADE_S, DOOR_GLOW_STRENGTH, MAIN_DOOR_HEIGHT, MAIN_DOOR_HYPERSPACE, MAIN_DOOR_NEON, MAIN_DOOR_SIGN_HEIGHT, MAIN_DOOR_SPRING, PORTAL_SIGN_HEIGHT, PORTAL_SPRING as SPRING } from "./gate-size.js";
 import { hyperspaceClocks, leadsToMainPlace, mainDoorDetail, mainDoorGeometry, mainDoorMaterial, mainDoorStill } from "./main-door.js";
 import { addArchFrame, addBench, addLamp, addPictureFrame, addPlant, addPlinth, addTable, addWall, metalTone, PORTAL_HEIGHT, PORTAL_WIDTH } from "./models.js";
@@ -669,12 +669,107 @@ function buildRoom(layout: Layout, b: MeshBuilder): void {
   addWall(b.at([W / 2 + 0.1, 0, mid], -90), D, H);
 }
 
+/** How high a kit lamp's lantern is, in metres. */
+const LANTERN = 1.64;
+
+/** What placing a home's things leaves for the rest of it to use. */
+interface Made {
+  solids: Footprint[];
+  seats: Seat[];
+  doors: { at: Placement; gate: PortalGate }[];
+  /** The lamps that light what is near them: those of a home that says what colour (`room.lamps`). */
+  lamps: Placement[];
+  /** The plinth that a small model of this home stands on: the first one that asks for it. */
+  stand: Placement | null;
+}
+
+/** A small model of a home, on a plinth: how wide and how deep it is at most, how far it leans to whoever looks, and how high a plinth is. */
+const MODEL = { w: 0.88, d: 0.78, lean: 0.62, plinth: 1 } as const;
+
+/**
+ * A small model of a home, on one of its own plinths, made from the same layout: its walls and furniture go into the
+ * home's one mesh once more, smaller, so they cost no draw. What has a colour of its own is the one mesh returned: the
+ * slab it stands on, its lamps, and its doorways, each in its door's own light as the door's picture brings it.
+ */
+function createHomeModel(stand: Placement, b: MeshBuilder, made: Made, accent: THREE.Color, lamp: THREE.Color): { mesh: THREE.Mesh; update(t: number): void } {
+  const count = b.triangles;
+  const box = b.box3(count);
+  const [w, d] = [box.max.x - box.min.x + 0.3, box.max.z - box.min.z + 0.3];
+  const middle = box.getCenter(new THREE.Vector3());
+  const scale = Math.min(MODEL.w / w, MODEL.d / d);
+  const at = new THREE.Matrix4()
+    .makeTranslation(stand.position[0], stand.position[1] + MODEL.plinth + 0.03 + (d / 2) * scale * Math.sin(MODEL.lean), stand.position[2])
+    .multiply(new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(stand.rotation)))
+    .multiply(new THREE.Matrix4().makeRotationX(MODEL.lean))
+    .multiply(new THREE.Matrix4().makeScale(scale, scale, scale))
+    .multiply(new THREE.Matrix4().makeTranslation(-middle.x, 0, -middle.z));
+  b.again(count, at);
+  // A line of the place's light round the slab's top.
+  b.place(at);
+  const [x0, x1, z0, z1] = [middle.x - w / 2, middle.x + w / 2, middle.z - d / 2, middle.z + d / 2];
+  for (const [from, to] of [[[x0, z1], [x1, z1]], [[x1, z1], [x1, z0]], [[x1, z0], [x0, z0]], [[x0, z0], [x0, z1]]] as const) b.line([from[0], 0.01, from[1]], [to[0], 0.01, to[1]], 0.12, [0, 1, 0], { glow: 0.9 });
+  b.at();
+
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const v = new THREE.Vector3();
+  const face = (corners: V3[], color: THREE.Color): void => {
+    for (const i of [0, 1, 2, 0, 2, 3]) {
+      v.set(...corners[i]!).applyMatrix4(at);
+      positions.push(v.x, v.y, v.z);
+      colors.push(color.r, color.g, color.b);
+    }
+  };
+  const slab = new THREE.Color(0x0a1c22);
+  const [y0, y1] = [-0.52, -0.02];
+  face([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], slab);
+  face([[x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0]], slab);
+  for (const [a, c] of [[[x0, z1], [x1, z1]], [[x1, z1], [x1, z0]], [[x1, z0], [x0, z0]], [[x0, z0], [x0, z1]]] as const) face([[a[0], y0, a[1]], [c[0], y0, c[1]], [c[0], y1, c[1]], [a[0], y1, a[1]]], slab);
+  /** A flat piece standing on the model's floor, `wide` across and from `low` to `high`, turned as its own thing is. */
+  const upright = (p: Placement, wide: number, low: number, high: number, color: THREE.Color): void => {
+    const turn = THREE.MathUtils.degToRad(p.rotation);
+    const [dx, dz] = [(Math.cos(turn) * wide) / 2, (-Math.sin(turn) * wide) / 2];
+    const [x, y, z] = p.position;
+    face([[x - dx, y + low, z - dz], [x + dx, y + low, z + dz], [x + dx, y + high, z + dz], [x - dx, y + high, z - dz]], color);
+  };
+  for (const p of made.lamps) upright(p, 0.6, LANTERN - 0.3, LANTERN + 0.3, lamp);
+  const doors = made.doors.map(({ at: p, gate }) => {
+    const first = colors.length / 3;
+    upright(p, 1.6, 0, 2.3, accent);
+    return { gate, first, color: "" };
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  mesh.name = "home-model";
+  const shade = new THREE.Color();
+  let next = 0;
+  return {
+    mesh,
+    update(t) {
+      // A door's light changes once or twice in a visit, as its picture comes: looked at twice a second.
+      if (t < next && t > next - 1) return;
+      next = t + 0.5;
+      const paint = geometry.getAttribute("color") as THREE.BufferAttribute;
+      for (const door of doors) {
+        const now = door.gate.glowColor;
+        if (now === door.color) continue;
+        door.color = now;
+        shade.set(now);
+        for (let i = 0; i < 6; i++) paint.setXYZ(door.first + i, shade.r, shade.g, shade.b);
+        paint.needsUpdate = true;
+      }
+    },
+  };
+}
+
 /**
  * One built-in item, modelled into the home's one mesh. Things that aren't
  * part of that mesh (a picture, a sign, a doorway, a lamp's glow) are returned
  * as an object to place.
  */
-function buildItem(p: Placement, layout: Layout, b: MeshBuilder, soft: THREE.Color, opts: HomeOptions, portals: PortalGate[], index: number, made: { solids: Footprint[]; seats: Seat[] }): THREE.Object3D | null {
+function buildItem(p: Placement, layout: Layout, b: MeshBuilder, soft: THREE.Color, opts: HomeOptions, portals: PortalGate[], index: number, made: Made): THREE.Object3D | null {
   const accent = new THREE.Color(layout.room.accent);
   const textColor = opts.textColor ?? "#f2f3f6";
   const g = new THREE.Group();
@@ -704,6 +799,7 @@ function buildItem(p: Placement, layout: Layout, b: MeshBuilder, soft: THREE.Col
       const gate = createPortalGate(destination, { label: p.args[1] || ("url" in target ? "Portal" : target.d), color: accent, textColor });
       g.add(gate.group);
       portals.push(gate);
+      made.doors.push({ at: p, gate });
       return g;
     }
     case "note": {
@@ -714,11 +810,18 @@ function buildItem(p: Placement, layout: Layout, b: MeshBuilder, soft: THREE.Col
       made.solids.push(addPlant(b, soft, index + 1).footprint);
       return null;
     case "lamp": {
+      const first = b.triangles;
       made.solids.push(addLamp(b).footprint);
+      const warm = layout.room.lamps;
+      if (warm) {
+        b.lampLit(first);
+        made.lamps.push(p);
+      }
+      const color = warm ? new THREE.Color(warm) : accent;
       // Nothing here is lit by lights, so a lamp's light is drawn: a glow round the lantern and a pool on the floor.
-      const halo = createHalo(accent, 1.5);
+      const halo = createHalo(color, 1.5);
       halo.position.y = 1.64;
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(2.6, 40), new THREE.MeshBasicMaterial({ map: haloPicture(), color: accent, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(warm ? 3 : 2.6, 40), new THREE.MeshBasicMaterial({ map: haloPicture(), color, transparent: true, opacity: warm ? 0.95 : 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
       disc.rotation.x = -Math.PI / 2;
       disc.position.y = 0.012;
       g.add(halo, disc);
@@ -735,6 +838,7 @@ function buildItem(p: Placement, layout: Layout, b: MeshBuilder, soft: THREE.Col
       return null;
     case "plinth":
       made.solids.push(addPlinth(b).footprint);
+      if (p.args[0] === "home") made.stand ??= p;
       return null;
     default:
       return null;
@@ -774,7 +878,7 @@ export function createHome(layout: Layout, opts: HomeOptions = {}): Home {
   }
   const portals: PortalGate[] = [];
   let markers = 0;
-  const made: { solids: Footprint[]; seats: Seat[] } = { solids: [], seats: [] };
+  const made: Made = { solids: [], seats: [], doors: [], lamps: [], stand: null };
   layout.items.forEach((p, i) => {
     const object = buildItem(p, layout, b, soft, opts, portals, i, made);
     if (p.source === "published") markers++;
@@ -784,8 +888,15 @@ export function createHome(layout: Layout, opts: HomeOptions = {}): Home {
     group.add(object);
   });
   let alloy: Alloy | null = null;
+  let model: ReturnType<typeof createHomeModel> | null = null;
+  // Where the lamps' lanterns are, in the home's own frame: the surface is told where that is in the world.
+  const lampsAt = made.lamps.slice(0, ALLOY_LAMPS).map((p) => new THREE.Vector3(p.position[0], p.position[1] + LANTERN, p.position[2]));
   if (b.triangles > 0) {
-    alloy = createAlloy(accent, { ground, gloss: 0.55 });
+    if (made.stand) {
+      model = createHomeModel(made.stand, b, made, accent, new THREE.Color(layout.room.lamps ?? layout.room.accent));
+      group.add(model.mesh);
+    }
+    alloy = createAlloy(accent, { ground, gloss: 0.55, ...(lampsAt.length ? { lamps: { color: layout.room.lamps!, at: lampsAt.map((v) => v.clone()) } } : {}) });
     group.add(b.build(alloy));
   }
   return {
@@ -797,7 +908,9 @@ export function createHome(layout: Layout, opts: HomeOptions = {}): Home {
     update(t, dt) {
       environment?.update(t);
       alloy?.tick(t);
+      if (alloy && lampsAt.length) (alloy.uniforms.uLamp!.value as THREE.Vector3[]).forEach((v, i) => v.copy(lampsAt[i]!).applyMatrix4(group.matrixWorld));
       for (const gate of portals) gate.update(t, dt);
+      model?.update(t);
     },
   };
 }
@@ -811,7 +924,7 @@ export { createEnvironment, GROUND, type Environment, type EnvironmentOptions } 
 // Glowing walls where a place ends (docs/backlog/cyberspace-glowing-walls-and-detail.md): light only, for any world.
 export { createGlowWalls, GLOW_MOTES_MOST, GLOW_RUN_SHORTEST, GLOW_WALL_COLOR, GLOW_WALL_DENSITY, GLOW_WALL_FADE, GLOW_WALL_HEIGHT, GLOW_WALL_LANE, type GlowRun, type GlowSegment, type GlowWalls, type GlowWallsOptions } from "./glow-walls.js";
 export { MeshBuilder, type Paint, type BoxOptions, type Frame, type V3, type P2 } from "./mesh.js";
-export { createAlloy, type Alloy, type AlloyOptions } from "./alloy.js";
+export { ALLOY_LAMPS, createAlloy, type Alloy, type AlloyOptions } from "./alloy.js";
 export { addArchFrame, addBench, addStool, STOOL_HEIGHT, addCrystal, BENCH_LENGTH, BENCH_LONGEST, BENCH_SHORTEST, addGyro, addHelix, addKnot, addLamp, addPictureFrame, addPlant, addPlinth, addSpiral, addTable, addTree, addWall, bandProfile, loopFrames, metalTone, mouldingPaint, mouldingProfile } from "./models.js";
 // Solid things and seats, as data (docs/plans/seats.md): what the kit's pieces hand back, and the one list walking refuses.
 export { BODY_RADIUS, cleanFootprint, cleanSeat, createSeats, createSolids, FOOTPRINT_MOST, inFrame, onFootprint, SEAT_PLACE, seatPlaces, type Footprint, type Seat, type Seats, type Solids } from "./solids.js";

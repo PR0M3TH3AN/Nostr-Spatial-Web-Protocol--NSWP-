@@ -59840,6 +59840,7 @@ void main() {
   }
 
   // packages/sdk/src/alloy.ts
+  var ALLOY_LAMPS = 2;
   var SKY_GLSL = `
 vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
   float h = clamp(d.y, -1.0, 1.0);
@@ -59850,8 +59851,11 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
   return base + accent * (band * 0.4 + line * 0.9);
 }`;
   function createAlloy(accent, opts = {}) {
+    const lamps = opts.lamps?.at.length ? { color: opts.lamps.color, at: opts.lamps.at.slice(0, ALLOY_LAMPS) } : null;
+    const glow = lamps ? "glow" : "vGlow";
     const material = new ShaderMaterial({
       uniforms: {
+        ...lamps ? { uLamp: { value: lamps.at }, uWarm: { value: new Color(lamps.color) } } : {},
         uAccent: { value: new Color(accent) },
         uGround: { value: new Color(opts.ground ?? 263947) },
         uTime: { value: 0 },
@@ -59878,7 +59882,8 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
       }`,
       fragmentShader: `
       uniform vec3 uAccent; uniform vec3 uGround; uniform float uTime; uniform float uAim; uniform float uGloss; uniform float uSpeed; uniform float uSheen; uniform float uReach; uniform float uOpacity;
-      varying vec3 vWorld; varying vec3 vNormal; varying vec3 vTone; varying float vGlow; varying float vFlow;
+      varying vec3 vWorld; varying vec3 vNormal; varying vec3 vTone; varying float vGlow; varying float vFlow;${lamps ? `
+      uniform vec3 uLamp[${lamps.at.length}]; uniform vec3 uWarm;` : ""}
       ${SKY_GLSL}
       void main(){
         vec3 N = normalize(vNormal);
@@ -59893,22 +59898,31 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
         vec3 mirror = skyGlow(reflect(-V, N), uAccent, uGround);
         c += mirror * (0.1 + 0.75 * fresnel) * uGloss;
         // A rim of the place's light where the surface turns away.
-        c += uAccent * pow(1.0 - facing, 3.0) * 0.16;
+        c += uAccent * pow(1.0 - facing, 3.0) * 0.16;${lamps ? `
+        // Lamplight, on faces turned to a lamp, falling off with distance. A lamp's own lantern is marked by its glow.
+        float glow = vGlow > 1.5 ? vGlow - 2.0 : vGlow;
+        float warm = 0.0;
+        for (int i = 0; i < ${lamps.at.length}; i++) {
+          vec3 to = uLamp[i] - vWorld;
+          float d2 = dot(to, to);
+          warm += (max(dot(N, to) * inversesqrt(d2 + 0.0001), 0.0) * 0.85 + 0.15) / (1.0 + d2 * 1.1);
+        }
+        c += uWarm * (vTone * 9.0 + 0.03) * warm * 1.9;` : ""}
         // Colours that shift with the angle, for things meant to be looked at.
         if (uSheen > 0.0) {
           vec3 shift = 0.5 + 0.5 * cos(6.2831 * (facing * 1.2 + vec3(0.0, 0.33, 0.67)) + vWorld.y * 1.5);
           c = mix(c, c + shift * uAccent * 0.8 + shift * 0.1, uSheen * (0.3 + 0.7 * fresnel));
         }
         // Lights: the place's colour, with a brighter pulse travelling along them.
-        if (vGlow > 0.001) {
+        if (${glow} > 0.001) {
           float run = fract(vFlow / uReach - uTime * 0.22 * uSpeed);
           float pulse = smoothstep(0.8, 1.0, run) + smoothstep(0.1, 0.0, run) * 0.6;
-          vec3 light = mix(uAccent, vec3(1.0), 0.06 + 0.5 * pulse + 0.3 * uAim);
-          c = mix(c, light * (0.8 + 0.6 * pulse + 0.5 * uAim), vGlow);
+          vec3 light = mix(${lamps ? "vGlow > 1.5 ? uWarm : uAccent" : "uAccent"}, vec3(1.0), 0.06 + 0.5 * pulse + 0.3 * uAim);
+          c = mix(c, light * (0.8 + 0.6 * pulse + 0.5 * uAim), ${glow});
         }
         // Distance takes it into the ground's colour.
         float far = length(cameraPosition - vWorld);
-        c = mix(c, uGround, smoothstep(55.0, 290.0, far) * (1.0 - vGlow * 0.5));
+        c = mix(c, uGround, smoothstep(55.0, 290.0, far) * (1.0 - ${glow} * 0.5));
         gl_FragColor = vec4(c, uOpacity);
         #include <colorspace_fragment>
       }`
@@ -59938,6 +59952,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
   var nn = new Vector3();
   var hint = new Vector3();
   var col = new Color();
+  var LAMP_GLOW = 2;
   var MeshBuilder = class {
     constructor() {
       __publicField(this, "positions", []);
@@ -59983,6 +59998,30 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     placedScale() {
       const e = this.matrix.elements;
       return hypot3(e[0], e[1], e[2]);
+    }
+    /** Where the first `count` triangles are: the box they fill, in this builder's own coordinates. */
+    box3(count3 = this.triangles) {
+      const box = new Box3();
+      for (let i = 0; i < count3 * 9; i += 3) box.expandByPoint(va.set(this.positions[i], this.positions[i + 1], this.positions[i + 2]));
+      return box;
+    }
+    /** The first `count` triangles once more, placed by a matrix from where they are: a small model of a place, in its own mesh. */
+    again(count3, matrix) {
+      const turn = new Matrix3().setFromMatrix4(matrix);
+      for (let i = 0; i < count3 * 9; i += 3) {
+        va.set(this.positions[i], this.positions[i + 1], this.positions[i + 2]).applyMatrix4(matrix);
+        vb.set(this.normals[i], this.normals[i + 1], this.normals[i + 2]).applyMatrix3(turn).normalize();
+        this.positions.push(va.x, va.y, va.z);
+        this.normals.push(vb.x, vb.y, vb.z);
+        this.tones.push(this.tones[i], this.tones[i + 1], this.tones[i + 2]);
+        this.colors.push(this.colors[i], this.colors[i + 1], this.colors[i + 2]);
+        this.glows.push(this.glows[i / 3]);
+        this.flows.push(this.flows[i / 3]);
+      }
+    }
+    /** The lights of every triangle from this one on burn in the lamps' own colour, not the accent (`AlloyOptions.lamps`). */
+    lampLit(from) {
+      for (let i = from * 3; i < this.glows.length; i++) if (this.glows[i] > 0 && this.glows[i] <= 1) this.glows[i] += LAMP_GLOW;
     }
     /** A flat four-sided face. Pass `out`, roughly which way it faces, and the corners may be given in either order. */
     quad(a, b, c, d, paint2 = {}, out) {

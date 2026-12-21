@@ -30,6 +30,8 @@ This is a summary. The authority is `RULES.md` in the world's folder. Read the s
 - `room.template` is `hall` or `open`. `room.color` is the ground's colour. `room.accent` is the colour of its light. The console takes `room.accent` too, and inside BitPortal (or any client that draws the menu over the world) the client's own bar and menu are drawn in it as well: pick an accent that reads on dark glass, though a client lightens one that doesn't.
 - Each entry in `items` has a `type`, a `position` (`[x, y, z]` in metres), and optionally a `rotation` in degrees and `args`.
 - Types: `portal`, `note`, `frame`, `bench`, `table`, `plinth`, `plant`, `lamp`. A `bench`, `table`, `plinth`, `plant` and `lamp` are solid by themselves, and a `bench` seats two.
+- `room.lamps`, a third colour, is the light the lamps give: `"lamps": "#ffa04d"` makes every `lamp` burn warm, and the first two in `objects` light the walls and furniture near them. Leave it out and lamps glow in the accent.
+- A `plinth` with `"args": ["home"]` has a small model of this home on it, drawn from `home.json` itself, so it follows every change. One in a home.
 - A `frame` names one file in `pictures/`. If there is no picture file yet, leave the frame out. Do not invent an address or a hash.
 
 The room's measurements, the axes, and how each item sits are under "Laying out a home (`home.json`)" in `RULES.md`. Read it before you place anything on a wall.

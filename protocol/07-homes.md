@@ -29,7 +29,10 @@ An addressable event of kind `37302`. `d` names the place.
 }
 ```
 
-- `room` is a template and two colours: the ground, and the light.
+- `room` is a template and two colours: the ground, and the light. A third
+  may follow: the colour its lamps give, on what stands round them. Left out,
+  lamps glow in the place's light and light nothing. A reader that doesn't
+  know the third takes no notice of it.
 - Each `item` is a type, a position in metres as `x y z` from the home's
   origin, a rotation about the vertical in degrees, then whatever that type
   needs.
@@ -52,7 +55,8 @@ open anywhere, since nothing is fetched but pictures named by hash.
 | `frame` | A picture's `https` address and its SHA-256 |
 | `portal` | A world's coordinate `37300:<pubkey>:<d>`, or an `https` address; then an optional label |
 | `note` | A short text, at most 280 characters |
-| `plant`, `lamp`, `bench`, `table`, `plinth` | Nothing |
+| `plinth` | Nothing, or `home`: a small model of this same home stands on it, drawn from the layout itself. One in a home; a reader that doesn't draw it leaves the plinth bare |
+| `plant`, `lamp`, `bench`, `table` | Nothing |
 
 How each looks is the renderer's own. The catalogue names things, not shapes.
 

@@ -108,7 +108,10 @@ travelling pulse follows.
 
 `createAlloy` takes a `gloss` (0.5 for furniture, 1 for something polished)
 and a `sheen`, which makes colour shift with the angle of view: the gallery's
-sculptures use it.
+sculptures use it. `lamps` (`{ color, at }`, in world space, two at most)
+lights what is near them in a second colour, worked out at every pixel; a
+lantern marked with `lampLit` burns in it. A surface given none is drawn by
+the same program as ever.
 
 `sites/gallery/src/main.ts` (a gallery) and `sites/grove/src/main.ts` (a
 grove) are worked examples.
