@@ -3,6 +3,9 @@
 // tries a quarter of the pixels and no shadow pass and, with --split, leaves out one kind of object at a time.
 //   node trials/perf-try/forge-gpu-ab.mjs <dist> <out.json> [--query=?example=highlands] [--split]
 //     [--views=lodge,falls] [--shots=dir]
+//     [--map=highlands|stress|dive]  (Bellwater plain, Bellwater's test map with sun shadow, snow and emitters, Woodland Dive)
+//     [--parts]  one part changed at a time: sun shadow, snow, haze, emitters, plain pines, no plants, no water
+// Each step is said on the page's console as `FORGE-PERF start|end <run> <step> <width>x<height>`, as on a Quest.
 // Builds against each other: trials/perf-try/forge-gpu-ab.sh.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
@@ -10,15 +13,19 @@ import { SEALED, ROOT as KIT, siteRules, fulfill } from "../lib.mjs";
 const pw = await import(`${KIT}/node_modules/playwright-core/index.mjs`);
 const [DIST, OUT, ...flags] = process.argv.slice(2);
 const flag = (n, d) => flags.find((f) => f.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
-const QUERY = flag("query", "?example=highlands"), SPLIT = flags.includes("--split"), SHOTS = flag("shots", "");
-const ALL = { arrival: [0, 0, 0, 0], pier: [-3, -6, 18, 0], lodge: [-1, -4, -40, 5], falls: [-4, -4, 19, 12], ridge: [-93, -76, 0, 5], village: [80, 7, 90, 0], forest: [120, -143, 135, 0] };
-const views = flag("views", "arrival,lodge,falls,ridge,village,forest").split(",");
+const MAP = flag("map", "highlands"), QUERY = flag("query", { highlands: "?example=highlands", stress: "?example=stress", dive: "?example=woodland-dive" }[MAP]);
+const PARTS = flags.includes("--parts") ? ["no-shadow", "no-snow", "no-haze", "no-particles", "plain-pines", "no-plants", "no-water"] : [];
+const SPLIT = flags.includes("--split"), SHOTS = flag("shots", "");
+const ALL = { arrival: [0, 0, 0, 0], pier: [-3, -6, 18, 0], lodge: [-1, -4, -40, 5], falls: [-4, -4, 19, 12], ridge: [-93, -76, 0, 5], village: [80, 7, 90, 0], forest: [120, -143, 135, 0], stand: [-122, -40, 0, 0], fire: [0, 0, -24, 0],
+  spawn0: [null, null, 0, 0], spawn90: [null, null, 90, 0], spawn180: [null, null, 180, 0], spawn270: [null, null, 270, 0] };
+const views = flag("views", { highlands: "arrival,lodge,falls,ridge,village,forest", stress: "arrival,falls,village,stand,fire", dive: "spawn0,spawn90,spawn180,spawn270" }[MAP]).split(",");
 const WORLD = "https://forge.test";
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wasm": "application/wasm" };
 const IWER = readFileSync(join(KIT, "node_modules/iwer/build/iwer.min.js"), "utf8");
 const stop = setTimeout(() => { console.error("over 6 minutes: stopped"); process.exit(2); }, 360000); stop.unref();
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=vulkan", "--enable-features=Vulkan", "--enable-gpu", "--ignore-gpu-blocklist"] });
-const out = { dist: DIST, query: QUERY, views: {} };
+const RUN = Math.floor(Math.random() * 2 ** 32).toString(16).padStart(8, "0");
+const out = { dist: DIST, query: QUERY, run: RUN, views: {} };
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 3360, height: 1760 } });
   await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });`);
@@ -71,11 +78,36 @@ try {
   await page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first().click({ timeout: 10000 });
   if (!(await until(() => ev(() => window.__nswpTest.state.xr === "presenting"), 15000))) throw Error("no headset session");
   await ev(() => window.__xr.position.set(0, 1.6, 0));
+  if (MAP === "dive") {
+    await ev(() => window.__nswpTest.controls.run("fg-explore"));
+    const on = await until(() => ev(() => { const f = window.__nswpTest.state.forge; return f?.ready && f.exploring === true && f.overview !== true; }), 15000);
+    if (!on) throw Error("Woodland Dive did not go to the ground");
+    await frames(20);
+  }
   await ev(() => window.__forge.freezeBudget?.(true));
   // What the page can change: the eye size, the shadows, and any kind of object, by name.
   out.setup = await ev(() => {
     let scene = window.__nswpTest.console.group; while (scene.parent) scene = scene.parent;
     const g = window.__gpu, before = scene.onBeforeRender; let r0 = null;
+    // The sun's shadow and the haze, as if the map had none, while a step says so. The Forge sets both every frame.
+    const lights = []; scene.traverse((o) => { if (o.isDirectionalLight) lights.push(o); });
+    for (const l of lights) { let v = l.castShadow; Object.defineProperty(l, "castShadow", { get: () => (g.mode === "no-shadow" ? false : v), set: (x) => { v = x; }, configurable: true }); }
+    { let v = scene.fog; Object.defineProperty(scene, "fog", { get: () => (g.mode === "no-haze" ? null : v), set: (x) => { v = x; }, configurable: true }); }
+    g.has = { suns: lights.length, sunShadow: () => lights.some((l) => l.castShadow), haze: () => scene.fog?.density ?? null };
+    const HIDE = { "no-snow": /^forge-weather$/, "no-particles": /^forge-(particles|spray|heat)$/, "no-water": /^forge-(water|ribbons|ocean)$/ };
+    // Pines cut from a needle picture, both sides drawn: plain colour, one side, no picture.
+    const pines = () => { const m = new Set(); scene.traverse((o) => { for (const x of [o.material].flat()) if (x?.alphaTest > 0 && x.map && /pine|spruce/i.test(o.name + (o.parent?.name ?? ""))) m.add(x); }); return m; };
+    g.step = (mode) => {
+      if ((mode === "plain-pines") !== !!g.plain) {
+        if (g.plain) { for (const [m, was] of g.plain) { Object.assign(m, was); m.needsUpdate = true; } g.plain = null; }
+        else { g.plain = [...pines()].map((m) => [m, { map: m.map, alphaTest: m.alphaTest, side: m.side }]); for (const [m] of g.plain) { Object.assign(m, { map: null, alphaTest: 0, side: 0 }); m.needsUpdate = true; } g.pineMaterials = g.plain.length; }
+      }
+      const e = g.eyes ?? [[0, 0], [0, 0]], size = `${e[0][0] + e[1][0]}x${e[0][1]}`;
+      if (g.said) console.info(`FORGE-PERF end ${g.run} ${g.said}`);
+      g.said = mode && mode !== "after" ? mode.replace(/\s+/g, "_") : null;
+      if (g.said) console.info(`FORGE-PERF start ${g.run} ${g.said} ${size}`);
+      g.mode = mode;
+    };
     const kind = (o) => { let k = o.name; for (let p = o; !k && p; p = p.parent) k = p.name; if (o.userData?.detail !== undefined) k = "plants:" + (k || o.type); return (k || o.type).replace(/[-\s:]?\d[\d\s,.:-]*/g, "#").slice(0, 40); };
     scene.onBeforeRender = function (...a) {
       before.apply(this, a);
@@ -89,6 +121,8 @@ try {
           const o = p[4], eye = cam.cameras.includes(p[0]);
           if (g.count) { const k = (eye ? "" : "other:") + kind(o), c = (g.count[k] ??= [0, 0]); c[0]++; const geo = p[2], n = geo.index ? geo.index.count : geo.attributes.position?.count ?? 0; c[1] += (Math.min(n, geo.drawRange.count) / 3) * (o.isInstancedMesh ? o.count : geo.instanceCount && geo.instanceCount !== Infinity ? geo.instanceCount : 1); }
           if (g.mode.startsWith("no:") && eye && kind(o) === g.mode.slice(3)) return;
+          if (eye && HIDE[g.mode]?.test(o.name)) return;
+          if (eye && g.mode === "no-plants" && o.userData?.detail !== undefined) return;
           return draw.apply(this, p);
         };
       }
@@ -97,11 +131,14 @@ try {
     const d = document.createElement("canvas").getContext("webgl2"), i = d?.getExtension("WEBGL_debug_renderer_info");
     return { gpu: i && d.getParameter(i.UNMASKED_RENDERER_WEBGL) };
   });
+  await ev((r) => { window.__gpu.run = r; }, RUN);
   if (!/vulkan/i.test(out.setup.gpu ?? "") || /swiftshader|llvmpipe/i.test(out.setup.gpu)) throw Error("not the real GPU: " + out.setup.gpu);
   const run = async (modes, rounds, per) => {
+    // Each step once first, unmeasured, so no step pays for making its own shaders.
+    for (const m of modes) { await ev((m) => window.__gpu.step(m), m); await frames(6); }
     await ev(() => { const g = window.__gpu; g.rows = []; g.on = true; });
-    for (let i = 0; i < rounds; i++) for (const m of i % 2 ? [...modes].reverse() : modes) { await ev((m) => { window.__gpu.mode = m; }, m); await frames(per); }
-    await ev(() => { window.__gpu.mode = "after"; }); await frames(8);
+    for (let i = 0; i < rounds; i++) for (const m of i % 2 ? [...modes].reverse() : modes) { await ev((m) => window.__gpu.step(m), m); await frames(per); }
+    await ev(() => window.__gpu.step("after")); await frames(8);
     return ev(() => {
       const g = window.__gpu; g.on = false; const by = {};
       for (const [m, ms] of g.rows) (by[m] ??= []).push(ms);
@@ -111,11 +148,13 @@ try {
   };
   for (const name of views) {
     const [x, z, yaw, pitch] = ALL[name];
-    await ev(([x, z, y, p]) => { window.__nswpTest.teleport(x, z); window.__nswpTest.face(y, p); }, [x, z, yaw, pitch]);
+    await ev(([x, z, y, p]) => { if (x !== null) window.__nswpTest.teleport(x, z); window.__nswpTest.face(y, p); }, [x, z, yaw, pitch]);
     await frames(10);
-    const settled = await until(() => ev(([x, z]) => { const a = window.__forge.adaptive(); return !a || (!a.busy && !a.failed && (!a.focus || (Math.abs(a.focus.x - x) < 7 && Math.abs(a.focus.z - z) < 7))); }, [x, z]), 20000);
+    const settled = await until(() => ev(([x, z]) => { const a = window.__forge.adaptive(); return !a || (!a.busy && !a.failed && (x === null || !a.focus || (Math.abs(a.focus.x - x) < 7 && Math.abs(a.focus.z - z) < 7))); }, [x, z]), 20000);
     await frames(40);
-    const v = await run(["full", "quarter", "noShadowPass"], 6, 14);
+    const v = await run(["full", "quarter", "noShadowPass", ...PARTS], 6, 14);
+    Object.assign(v, await ev(() => { const g = window.__gpu; return { sunShadow: g.has.sunShadow(), haze: g.has.haze(), pineMaterials: g.pineMaterials ?? null, detail: window.__forge.adaptive()?.levels ?? null }; }));
+    v.again = (await run(["full"], 1, 60)).ms.full;
     v.settled = !!settled;
     v.counts = await ev(async () => { const g = window.__gpu, d = window.__nswpTest.framesDrawn; g.count = {}; const at = d(); while (d() < at + 1) await new Promise((r) => setTimeout(r, 4)); const a = d(); g.count = {}; while (d() < a + 10) await new Promise((r) => setTimeout(r, 4)); const n = d() - a, c = g.count; g.count = null; return Object.entries(c).map(([k, [calls, tri]]) => [k, +(calls / n).toFixed(1), Math.round(tri / n)]).sort((p, q) => q[2] - p[2]); });
     v.calls = +v.counts.reduce((s, c) => s + c[1], 0).toFixed(0); v.triangles = v.counts.reduce((s, c) => s + c[2], 0);
@@ -125,7 +164,7 @@ try {
     }
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`), scale: "css" });
     out.views[name] = v;
-    console.log(name, JSON.stringify(Object.fromEntries(Object.entries(v.ms).map(([m, x]) => [m, x.med]))), "p10-p90", v.ms.full?.p10, v.ms.full?.p90, "calls", v.calls, "tri", v.triangles, "settled", v.settled, "eyes", JSON.stringify(v.eyes), v.disjoint ? "disjoint " + v.disjoint : "");
+    console.log(name, JSON.stringify(Object.fromEntries(Object.entries(v.ms).map(([m, x]) => [m, x.med]))), "p10-p90", v.ms.full?.p10, v.ms.full?.p90, "again", v.again?.med, "shadow", v.sunShadow, "haze", v.haze, "pines", v.pineMaterials, "calls", v.calls, "tri", v.triangles, "settled", v.settled, "eyes", JSON.stringify(v.eyes), v.disjoint ? "disjoint " + v.disjoint : "");
   }
   out.recipe = await ev(async () => { const b = new TextEncoder().encode(JSON.stringify(window.__forge.recipe())); return [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].slice(0, 6).map((x) => x.toString(16).padStart(2, "0")).join(""); });
   out.errors = errors; out.ok = true;
