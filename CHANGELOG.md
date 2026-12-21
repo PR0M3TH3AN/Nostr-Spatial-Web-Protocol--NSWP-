@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Headset conversations.** Recent messages show the correct age. Long thread names and suggestions stay within their fields, leaving Close, Send and the other tabs accessible.
+
 - **Forge doors.** Place a framed BitPortal door or an invisible level transition and pick a signed destination. My Worlds can capture a spawn panorama, prepare a public Blossom gallery and sign the listing for host review. A map using the new frame requires recipe format 4. Existing volumes retain their format.
 
 - **Forge large brushes and zoom.** Surface strokes can cost up to 20× less against the sculpting budget. Volumetric edits keep their original limit. The desktop editor zooms to 1:1 and tracks detail below the original ground plane.
