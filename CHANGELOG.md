@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **An item's picture, safe to show in a shop** (the owner's yes to one shop, 2026-12-21). Core's `checkItemPicture` says whether the bytes that came for an item's `thumb` may be shown, and `itemPictureAddresses` where to ask for it. New: at most 1024 pixels a side, read from the file's header before anything unpacks it. A world's Bag keeps to it, and `makeItem` refuses a larger one, in words. Cases for other readers: `vectors/item-pictures.json`. A picture's size is read from its header more strictly, in a model's pictures too.
 - **The first click counts, moving the intense way.** At a desk, a visitor's first click on the view used only to take the mouse, so a press on a panel or a button was lost. It now takes the mouse and presses what the dot is on. Doorways are still walked into. World details' Enter and Buy wait for the next click, and a world's own things that spend, sign or leave can too: `takingMouse()` (SDK `fps.ts`), `taking_mouse` in the Godot visitor. Trial: `trials/first-click-presses.mjs`.
 - **The Library's notes are true again.** Three of the eight on its walls told visitors how things used to be. The worst said others see you only
   after you press Join: since worlds put you in the room as you arrive, that was a false promise. It now says you can be seen, and how not to be. The

@@ -34,6 +34,7 @@ export * from "./score.js";
 export * from "./achievement.js";
 export * from "./item.js";
 export * from "./held.js";
+export * from "./item-picture.js";
 export * from "./make-item.js";
 export * from "./make-look.js";
 export * from "./item-ask.js";
