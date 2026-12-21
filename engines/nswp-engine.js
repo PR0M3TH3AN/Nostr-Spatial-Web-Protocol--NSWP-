@@ -21119,13 +21119,22 @@ ${e.o.says}`;
       sound("step", now + JUMP_STEPS.gap, void 0, JUMP_STEPS.louder);
       last.set("step", now + JUMP_STEPS.gap);
     };
+    const landed = () => {
+      if (typeof theme.cues.land === "string") return play2("land");
+      if (theme.cues.land === null) return;
+      if (disposed || levels.off || levels.effects <= 0 || ctx.state !== "running") return;
+      const now = ctx.currentTime;
+      if (now - (last.get("land") ?? -1) < (GAP.land ?? 0.03)) return;
+      last.set("land", now);
+      jumped2();
+    };
     let walked = 0;
     let stepsFrom = 0;
     const moved2 = (metres) => {
       if (!(metres > 5e-4)) return;
       if (metres > JUMP) {
         walked = 0;
-        return play2("land");
+        return landed();
       }
       walked += metres;
       if (walked >= STRIDE) {
@@ -21510,6 +21519,7 @@ ${e.o.says}`;
         return stepsFrom;
       },
       jumped: jumped2,
+      landed,
       get levels() {
         return levels;
       },
@@ -71553,6 +71563,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     return JSON.stringify({ reverb: sounds?.room.reverb ?? null });
   }
   function play(cue) {
+    if (cue === "land") return void sounds?.landed();
     if (CUES.includes(cue)) sounds?.play(cue);
   }
   function jumped() {
