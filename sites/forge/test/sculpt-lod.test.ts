@@ -136,3 +136,32 @@ it("skips high empty air and preserves occupied layers between overview and prec
   expect(layers.map(t=>t.cy)).toEqual([37,38]);
   expect(generatePatch(peak,layers[0]).length).toBeGreaterThan(0);
 });
+
+it("draws a fitted 640 m map as a 16 m overview, with detail only under the brush",()=>{
+  // No brush, the whole map in view: 25 patches of 8 × 8 cells.
+  const whole=activeFocus(centre,undefined,undefined,.0017);
+  expect(whole.far).toBe(true);
+  const overview=[...tilePlan(r,[whole]).values()];
+  expect(overview).toHaveLength(25);
+  expect(overview.every(t=>t.cells===8 && t.edges.every(e=>e===16))).toBe(true);
+  expect(generatePatch(r,overview[12])[0].indices.length).toBe(8*8*6);
+  // Not quite fitted: the 4 m overview, as before.
+  const nearer=activeFocus(centre,undefined,whole,.004);
+  expect(nearer.far).toBeUndefined();
+  expect([...tilePlan(r,[nearer]).values()].every(t=>t.cells===16)).toBe(true);
+  // The default brush at Fit: fine patches only within its reach, the rest stays overview.
+  const pen=activeFocus(centre,{...centre,radius:1.5},undefined,.0017);
+  expect(pen.far).toBe(true);
+  const tiles=[...tilePlan(r,[pen]).values()];
+  const ringed=[...tilePlan(r,[{...pen,far:undefined}]).values()];
+  expect(tiles.length).toBeLessThan(ringed.length/2);
+  expect(tiles.some(t=>t.span<=pen.minSpan!)).toBe(true);
+  expect(tiles.filter(t=>t.span<128).every(t=>Math.hypot(Math.max(t.x-0,0-t.x-t.span,0),Math.max(t.z-0,0-t.z-t.span,0))<=128)).toBe(true);
+  expect(tiles.filter(t=>t.cells===8).length).toBeGreaterThan(10);
+  // A full patch beside the overview meets it at the overview's 16 m spacing.
+  const sparse=new Set(tiles.filter(t=>t.cells===8).map(t=>t.x+","+t.z));
+  for(const t of tiles.filter(t=>t.span===128 && !t.cells)){
+    const across=[[t.x-128,t.z],[t.x+128,t.z],[t.x,t.z-128],[t.x,t.z+128]];
+    across.forEach(([x,z],i)=>{ if(sparse.has(x+","+z)) expect(t.edges[i]).toBe(16); });
+  }
+});
