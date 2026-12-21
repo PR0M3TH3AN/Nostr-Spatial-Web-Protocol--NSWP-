@@ -85,6 +85,8 @@ void startWorld({
     { to: "observatory", label: "The Observatory", position: [3.2, 0, -9] },
   ],
   middle: HEARTH,
+  // The hearth, as wide as its stone step.
+  centrepiece: { at: HEARTH, half: 1.5 },
   reach: REACH,
   // No eye here gets past 17 m from the middle (15 m round the hearth, 2 m off it), nor much above 2 m (no seat,
   // vehicle or flying lifts one): the skyline leaves out what nobody here sees, with room to spare.

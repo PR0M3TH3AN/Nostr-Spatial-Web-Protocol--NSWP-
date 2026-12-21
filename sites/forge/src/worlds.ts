@@ -1,3 +1,4 @@
+import { ourMaps } from "./map-label.js";
 import {DistrictStage} from "./district-stage.js";
 import {DoorDraft,doorRows} from "./door-draft.js";
 import type {DoorDetails} from "./door-details.js";
@@ -318,7 +319,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // Resolve and verify everything first. Preserve unsaved edits locally before changing scenes.
   type Visit = {atlas:WorldAtlas;at:Address;seed:number;terrain:string};
   let visit:Visit|undefined;
-  function load(get: () => Promise<{ recipe: Recipe; info?: Entry; head?:AtlasHead; stream?:BlossomTiles; visit?:Visit }>, copy = false, play = false, sample?:"highlands"|"bellwater640") {
+  function load(get: () => Promise<{ recipe: Recipe; info?: Entry; head?:AtlasHead; stream?:BlossomTiles; visit?:Visit }>, copy = false, play = false, sample?:"highlands"|"bellwater640", example:string|undefined=sample) {
     return run("Opening landscape…", async () => {
       const owner = who, session = accountSession,
         root = f.root;
@@ -330,6 +331,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       await f.load(recipe, localPrefix(owner), current,stream);
       if (!current()) throw Error("Account changed.");
       if(sample)f.openSample(sample);
+      if(example)f.mapNamed?.(ourMaps[example]);
       previewFor(f)?.reset();
       level = undefined;
       reviewAfterLogin = undefined;
@@ -705,7 +707,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const result=await opening(new URL("/?recipe=/lantern-tarn.json",location.href));
       if(result.refused)throw Error("Lantern Tarn unavailable. Try again.");
       return result;
-    }),
+    },false,false,undefined,"lantern-tarn"),
   });
   for (const [example, label] of [
     ["stress", "Bellwater 320 m · BitPulse"],
@@ -1172,11 +1174,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const result=await opening(new URL("/?recipe=/pump-house.json",location.href));
       if(result.refused)throw Error("Pump House unavailable. Try again.");
       return result;
-    }),
+    },false,false,undefined,"pump-house"),
   });
   add({
     id:"fg-ferry",icon:"look",label:"Ferry Inn · Edit 640 m",
-    hidden:main,act:()=>load(async()=>({recipe:(await import("./ferry-trial.js")).ferryTrial()})),
+    hidden:main,act:()=>load(async()=>({recipe:(await import("./ferry-trial.js")).ferryTrial()}),false,false,undefined,"ferry"),
   });
   add({
     id:"fg-region640",icon:"play",label:"Bellwater · Stream & sculpt 640 m",hidden:main,
@@ -1203,7 +1205,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const result=await opening(new URL("/?recipe=/split-falls.json",location.href));
       if(result.refused)throw Error("Split Falls unavailable. Try again.");
       return result;
-    }),
+    },false,false,undefined,"split-falls"),
   });
   add({
     id:"fg-oak-grove",icon:"look",label:"Oak Grove · Compare three styles",hidden:main,
@@ -1211,7 +1213,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const result=await opening(new URL("/?recipe=/oak-grove.json",location.href));
       if(result.refused)throw Error("Oak Grove unavailable. Try again.");
       return result;
-    }),
+    },false,false,undefined,"oak-grove"),
   });
   add({
     id: "fg-woodland-dive", icon:"play", label:"Woodland Dive · Game HUD example", hidden:main,
@@ -1219,7 +1221,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const result=await opening(new URL("/?example=woodland-dive",location.href));
       if(result.refused)throw Error("Woodland unavailable. Try again.");
       return result;
-    },false,true),
+    },false,true,undefined,"woodland-dive"),
   });
   add({
     id: "fg-reference",
