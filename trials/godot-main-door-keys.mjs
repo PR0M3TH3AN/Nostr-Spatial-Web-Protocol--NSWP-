@@ -4,7 +4,8 @@
 // and a doorway is gone through by walking into it and no other way. What should hold:
 //   1. With nothing kept, they move the intense way, and arriving goes nowhere by itself.
 //   2. The door the kit stands is there, drawn as the main door, in view as they arrive.
-//   3. A real mouse, moved and never clicked, turns them to it.
+//   3. A real mouse, moved, turns them to it; one real click takes the mouse, and goes through nothing, though the door is
+//      what the middle of the view is on.
 //   4. A real W, held, walks them into it: the scene covers them once, and they go to the main place's address.
 //   5. No page errors, and nothing of Godot's own.
 // What is real: this checkout's export of the Godot example (`npm run build:godot`), its add-on and engine script, served
@@ -130,8 +131,19 @@ try {
       y = within(y + now.pitch / speed, HIGH);
       await page.mouse.move(x, y, { steps: 4 });
     }
-    check("3. the mouse, never clicked, turns them to the door", !!now.at && Math.abs(off(now)) < 0.05 && went.length === 0, { off: now.at ? off(now) : null, yaw: now.yaw, at: now.at, went });
+    check("3. the mouse, moved, turns them to the door", !!now.at && Math.abs(off(now)) < 0.05 && went.length === 0, { off: now.at ? off(now) : null, yaw: now.yaw, at: now.at, went });
     await page.screenshot({ path: join(OUT, "godot-keys-turned.png") });
+
+    // One click, as most people start: it takes the mouse, and a door is never gone through by one this way of moving.
+    await page.mouse.down();
+    await page.mouse.up();
+    const locked = Date.now() + 5000;
+    while ((await read()).looking !== true && Date.now() < locked) await page.waitForTimeout(100);
+    await page.waitForTimeout(800);
+    now = await read();
+    check("3. one click takes the mouse, and goes nowhere", now.looking === true && went.length === 0 && !now.menu_open, { looking: now.looking, went, menu: now.menu_open });
+    // Taking the mouse may turn them a little: noted, not corrected, as nothing should have moved.
+    results.turnedByTheClick = now.at ? off(now) : null;
 
     // W, held until they have gone, for as long as the walk could take and some more.
     const path = [];
