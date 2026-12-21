@@ -47,6 +47,20 @@ For each check, tell the orchestrator what you saw, in a sentence or two. The fu
   the same tests on the laptop, and the pair sets the laptop's target. The goal is detail that adjusts itself to 72 fps
   ([the plan](backlog/forge-quest-target-and-adaptive-lod.md)).
 
+- [ ] **B. BitRoad's product page fix (BitRoad pull request 15):** opening a product lands you partway down its page. The
+  fix is tested; merging it puts it live on bitroad.network. Yes, or not yet.
+- [ ] **C. One shop: the design.** Yes to all of these, or name the ones you'd change. The orchestrator recommends all:
+  - BitRoad gives every item and paid world made for BitPortal its own page, so nobody lists a thing twice.
+  - One proof of purchase, BitUnlock's receipt, works in both shops.
+  - A store can have its own door in Cyberspace. The seller is asked once, while setting up the store. All stores start
+    in one shared shop world.
+  - Inside a world, you pay in BitLogin's panel, as now.
+  - A web game plays on an arcade screen in a world. Games by strangers go on sale only once they run from a web address
+    of their own; that new address will be asked separately.
+- [ ] **D. One shop: the platform's share.** BitRoad's ordinary sales take 10%, its BitUnlock sales nothing, and BitPortal's
+  selling plan says 8%. The orchestrator recommends 8% everywhere, since makers are already told that figure. Settle it
+  before the first real seller joins. It comes out of the listed price; a buyer never pays it on top.
+
 Your idea of calling BitPortal Agents "BitAgents" everywhere is written down as a proposal in
 [backlog/fleet-on-bitagents.md](backlog/fleet-on-bitagents.md). The BitAgents session will list what it would change
 and what each costs; nothing waits on you for it today.
