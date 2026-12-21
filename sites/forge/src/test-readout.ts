@@ -198,17 +198,18 @@ export function verdictLine(r: Pick<Readout, "rows" | "session">) {
   return "Smooth: " + (w.fps >= 65 ? "nearly. " : "no. ") + w.fps + " FPS" + where + ". " + why;
 }
 
-type Held = { level: number; hold(): number; release(): void };
-type Reach = { reach: number; hold(on: boolean): void };
+type Held = { hold(): number; release(): void };
+type Reach = { reach: number; pin(on: boolean): boolean };
 
 /**
- * Pin the frame governor (and the streamed rings' reach, when the map
- * streams) for one test, so the two devices measure the same detail.
- * Returns what was held and a release that is safe to call more than once.
+ * Full detail for one test: governor level 0, no effects' pressure and, when
+ * the map streams, the full reach. What was there comes back on release.
+ * `widened` is called when the reach grew: a visitor standing still has not
+ * read those pages, so the caller must fetch them before it measures.
  */
-export function holdDetail(budget: Held, pressure?: Reach) {
+export function holdDetail(budget: Held, pressure?: Reach, widened?: () => void) {
   const level = budget.hold();
-  pressure?.hold(true);
+  if (pressure?.pin(true)) widened?.();
   let held = true;
   return {
     level,
@@ -218,7 +219,7 @@ export function holdDetail(budget: Held, pressure?: Reach) {
       if (!held) return;
       held = false;
       budget.release();
-      pressure?.hold(false);
+      pressure?.pin(false);
     },
   };
 }

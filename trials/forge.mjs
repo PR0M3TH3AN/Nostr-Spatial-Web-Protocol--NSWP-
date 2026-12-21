@@ -1202,7 +1202,7 @@ async function highlandTrial() {
       const views=Object.keys(lines).filter(id=>id.startsWith("forge-route-view-")).map(id=>lines[id]);
       check("wrist shows the worst view, nine views and the build",/^worst view: \S+ [\d.]+ FPS · p95 .+ · peak .+ · gpu /.test(lines["forge-route-worst"]) && /^Smooth: (yes|nearly|no)\. /.test(lines["forge-route-verdict"]) &&
         views.length===9 && views.every(v=>/^\S+ [\d.]+ FPS · p95 [\d.]+ · peak [\d.]+ · work [\d.]+ · gpu ([\d.]+|\?) ms$/.test(v)) &&
-        /^2 eyes · .+ · level \d held · build [0-9a-f]{8} · map [0-9a-f]{8} · xr-emulated$/.test(lines["forge-route-identity"]),lines);
+        /^2 eyes · .+ · level 0 held · build [0-9a-f]{8} · map [0-9a-f]{8} · xr-emulated$/.test(lines["forge-route-identity"]),lines);
       await ev(()=>{
         const l=window.__xr.controllers.left;
         l.position.set(.17,1.24,-.43);
@@ -1221,7 +1221,7 @@ async function highlandTrial() {
       if(process.env.FORGE_READOUT_OUT)writeFileSync(process.env.FORGE_READOUT_OUT,JSON.stringify(data.readout)+"\n");
       const readout=data.readout;
       check("saved readout has BitPulse's shape",readout?.kind==="forge-readout"&&readout.version===1&&readout.test==="bellwater640"&&readout.session==="xr-emulated"&&
-        readout.eyes===2&&data.build.startsWith(readout.build)&&Number.isInteger(readout.level)&&readout.rows.length===9&&readout.rows.every(r=>r.workMs>0&&r.calls>0&&r.triangles>0),readout);
+        readout.eyes===2&&data.build.startsWith(readout.build)&&readout.level===0&&readout.reach===80&&readout.rows.length===9&&readout.rows.every(r=>r.workMs>0&&r.calls>0&&r.triangles>0),readout);
       await press("-discard");
       check("local deletion",!JSON.stringify(await status()).includes("forge-route-save"));
       return;

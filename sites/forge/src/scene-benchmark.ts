@@ -49,10 +49,13 @@ export class SceneRun {
   private n = 0;
   private readonly columns = [0, 1, 2, 3].map(() => new Float64Array(most));
   /** Each main render's end; returns the row once 30 s have been measured. */
-  frame(now:number, calls:number, triangles:number, work = NaN, gpuMs: () => number | null = () => null): ReadoutRow | undefined {
+  frame(now:number, calls:number, triangles:number, work = NaN, gpuMs: () => number | null = () => null, settling = false): ReadoutRow | undefined {
     if (this.first === undefined) this.first = now;
     if (this.start === undefined) {
-      if (now - this.first < warmupS * 1000) return;
+      // Measure only once the terrain full detail asked for is in, however long that takes a slow connection (to 30 s).
+      const waited = now - this.first;
+      if (waited < warmupS * 1000 || (settling && waited < 30000)) return;
+      if (settling) throw Error("Terrain detail is still loading. Try again in a moment.");
       this.start = this.last = now;
       gpuMs();
       return;
@@ -89,9 +92,8 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     const mode=[xr?"VR":"Desktop",play?"Play":preview,
       lighting==="off" || play ? "" : lighting,baked?"baked":"live",simple?"simple trees":"detailed trees"].filter(Boolean).join(" · ");
     lastRecipe=new WeakRef(recipe);
-    // Pin the governor and the streamed rings' reach for the whole run, so
-    // the same map measures the same detail on the headset and the laptop.
-    const hold=holdDetail(f.frameBudget,f.stream?.pressure);
+    // Full detail for the whole run, so every run of a map measures the same thing on the headset and the laptop.
+    const hold=holdDetail(f.frameBudget,f.stream?.pressure,()=>f.widenDetail());
     const hz=xr?validHz(session?.frameRate):null, sample=f.performanceSample?.test;
     const identity0={
       kind:"forge-readout" as const,version:1 as const,test:"map" as const,
@@ -131,12 +133,12 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
           xr!==f.inXR || play!==f.playing || preview!==f.previewMode.mode || lighting!==f.previewMode.lighting ||
           baked!==f.bakedGround || simple!==f.blockout.planting.lowPoly) return cancel();
       try {
-        const row=run.frame(now,calls,triangles,work,gpu);
+        const row=run.frame(now,calls,triangles,work,gpu,f.settling);
         if (!row) return;
         // Views actually rendered on the last frame (the kit's XR camera holds one per view).
         const eyes=xr?xrManager?.getCamera?.()?.cameras?.length||2:1;
         finish(mode,{...identity0,eyes,rows:[row]});
-      } catch { cancel(); }
+      } catch (error) { finish(f.settling && error instanceof Error ? error.message : "Run interrupted"); }
     };
     c.add();
     kit.closeEditor?.();

@@ -202,17 +202,17 @@ it("drops sharing when privacy changes, even if eligibility later returns", asyn
   expect(kit.monitor.active && forge.blockout.planting.lowPoly).toBe(true);
 });
 
-it("holds the governor through a local run and shows each view's numbers on the wrist", async () => {
+it("runs a local route at full detail and shows each view's numbers on the wrist", async () => {
   const { item, press, save, forge, running } = setup(72);
   forge.frameBudget.level = 2;
   press("-start");
   await vi.advanceTimersByTimeAsync(2000);
   expect(running() && forge.frameBudget.holding).toBe(true);
   forge.frameBudget.reset();
-  expect(forge.frameBudget.level).toBe(2);
+  expect(forge.frameBudget.level).toBe(0);
   await vi.advanceTimersByTimeAsync(36000);
   expect(running()).toBe(false);
-  expect(forge.frameBudget.holding).toBe(false);
+  expect([forge.frameBudget.holding, forge.frameBudget.level]).toEqual([false, 2]);
   const label = (id: string) => {
     const l = (item(id) as unknown as { label: string | (() => string) }).label;
     return typeof l === "function" ? l() : l;
@@ -223,7 +223,7 @@ it("holds the governor through a local run and shows each view's numbers on the 
     expect(item("-view-" + i).hidden()).toBe(false);
     expect(label("-view-" + i)).toMatch(new RegExp("^" + name + " [\\d.]+ FPS · p95 [\\d.]+ · peak [\\d.]+ · work 5.5 · gpu \\? ms$"));
   });
-  expect(label("-identity")).toBe("2 eyes · 72 Hz · level 2 held · build aaaaaaaa · map 9a8b7c6d · xr");
+  expect(label("-identity")).toBe("2 eyes · 72 Hz · level 0 held · build aaaaaaaa · map 9a8b7c6d · xr");
   press("-save");
   const file = save.mock.calls[0][0];
   // The older fields stay for compare.mjs; the agreed readout sits beside them.
@@ -231,7 +231,7 @@ it("holds the governor through a local run and shows each view's numbers on the 
   expect(file.rows[0]).not.toHaveProperty("workMs");
   expect(file.readout).toMatchObject({
     kind: "forge-readout", version: 1, test: "bellwater640", mapName: "bellwater640", build: "aaaaaaaa", map: "9a8b7c6d",
-    session: "xr", eyes: 2, hz: 72, hzSource: "session", level: 2, reach: 80, warmupS: 0.7, seconds: 3,
+    session: "xr", eyes: 2, hz: 72, hzSource: "session", level: 0, reach: 80, warmupS: 0.7, seconds: 3,
   });
   expect(file.readout.rows.map((r: { name: string }) => r.name)).toEqual(route.map((r) => r[0]));
   expect(Object.keys(file.readout.rows[0]).sort()).toEqual(
@@ -240,6 +240,16 @@ it("holds the governor through a local run and shows each view's numbers on the 
   expect(file.readout.rows[0]).toMatchObject({ workMs: 5.5, gpuMs: null, calls: 123, triangles: 2000 });
   press("-discard");
   expect(item("-worst").hidden() && item("-view-0").hidden() && item("-identity").hidden()).toBe(true);
+});
+
+it("does not stay running when the detail cannot be set", async () => {
+  const { press, forge, running } = setup(72);
+  vi.spyOn(forge.frameBudget, "hold").mockImplementation(() => {
+    throw Error("no");
+  });
+  press("-start");
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(running()).toBe(false);
 });
 
 it("releases the hold when a local run is stopped", async () => {

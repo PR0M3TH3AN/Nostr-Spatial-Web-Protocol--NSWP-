@@ -139,10 +139,7 @@ export function installBenchmark(
     running = true;
     aborted = false;
     lines = undefined;
-    // A local comparison pins the governor and the streamed rings' reach for
-    // the whole route, as "Test this map" does. Run & send is left as it was.
-    const hold = send ? undefined : holdDetail(forge.frameBudget, stream?.pressure);
-    const level = hold?.level ?? forge.frameBudget.level;
+    let hold: ReturnType<typeof holdDetail> | undefined;
     forge.testClock.gpu.stop();
     const original = refresh(),
       simple = lowPoly(),
@@ -161,6 +158,9 @@ export function installBenchmark(
       !kit.crossingActive?.();
     let view = "";
     try {
+      // A local comparison runs its whole route at full detail, as "Test this map" does. Run & send is left as it was.
+      if (!send) hold = holdDetail(forge.frameBudget, stream?.pressure, () => forge.widenDetail());
+      const level = hold?.level ?? forge.frameBudget.level;
       controls.add();
       kit.closeEditor?.();
       document.addEventListener("visibilitychange", hide);

@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   GpuSampler,
   TestClock,
@@ -84,7 +84,7 @@ it("answers first: smooth or not, and whether graphics, the app or neither holds
   expect(verdictLine({ session: "desktop-flat", rows: [base] })).toBe("");
 });
 
-it("holds the governor and the streamed reach through a test and restores them afterwards", () => {
+it("runs a test at full detail and full reach, and gives back what was there", () => {
   const budget = new FrameBudget(),
     pressure = new StreamPressure();
   let now = 100;
@@ -96,17 +96,24 @@ it("holds the governor and the streamed reach through a test and restores them a
   expect(budget.level).toBe(1);
   pressure.sample({ bytes: terrainBudgetBytes * 1.1 });
   expect(pressure.reach).toBe(64000);
-  const hold = holdDetail(budget, pressure);
-  expect([hold.level, hold.reach, budget.holding]).toEqual([1, 64, true]);
-  // Slow frames, a reset on leaving play and memory pressure all leave the held detail alone.
+  const effects = budget.pressure;
+  expect(effects).toBeGreaterThan(0);
+  const widened = vi.fn();
+  const hold = holdDetail(budget, pressure, widened);
+  expect([hold.level, hold.reach, budget.level, budget.pressure, pressure.reach, budget.holding]).toEqual([0, 80, 0, 0, 80000, true]);
+  expect(widened).toHaveBeenCalledTimes(1);
+  // Slow frames, a reset on leaving play and memory pressure all leave the full detail alone.
   feed(200, 40);
   budget.reset();
   pressure.sample({ bytes: terrainBudgetBytes * 1.3 });
   for (let i = 0; i < 6; i++) pressure.sample({ bytes: 0 }, { fps: 30, hz: 72 });
-  expect([budget.level, pressure.reach]).toEqual([1, 64000]);
+  expect([budget.level, budget.pressure, pressure.reach]).toEqual([0, 0, 80000]);
   hold.release();
   hold.release();
-  expect(budget.holding).toBe(false);
+  expect([budget.holding, budget.level, budget.pressure, pressure.reach]).toEqual([false, 1, effects, 64000]);
+  // Already at full reach: nothing more to read.
+  holdDetail(new FrameBudget(), new StreamPressure(), widened).release();
+  expect(widened).toHaveBeenCalledTimes(1);
   feed(1, 14);
   feed(40, 40);
   expect(budget.level).toBe(2);

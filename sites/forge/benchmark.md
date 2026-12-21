@@ -113,7 +113,7 @@ Only the official read-only fixture can send these comparisons. A creator can ad
 
 1. On a Quest 3S open **Worlds → Bellwater 640 m · Streaming** on the same build. Enter VR in the read-only test.
 2. Open **View → Quest 3S · Compare locally**. Read the movement notice. Start only when comfortable with nine automatic teleports and turns. Stay still and look ahead. Open the menu to stop and discard a run.
-3. After completion the View tab shows the result on the wrist, so a screenshot carries the numbers. First the answer (`Smooth: no. 48 FPS at the slowest view, forest. Graphics takes 19 ms a frame, and 72 FPS allows 13.9.`), then `worst view: <name> N FPS · p95 X ms · peak Y ms · work W ms · gpu G ms`, then one row per view in route order (`fires 71.9 FPS · p95 14.2 · peak 22.1 · work 6.3 · gpu 9.1 ms`), then where it ran (`2 eyes · 72 Hz · level 0 held · build abcd1234 · map 1234abcd · xr`). Work is the app's own time per frame, from the start of the world's frame to the end of the main render (median). The frame governor's level and the streamed rings' reach are held for the whole route and given back afterwards; Run & send does not hold them.
+3. After completion the View tab shows the result on the wrist, so a screenshot carries the numbers. First the answer (`Smooth: no. 48 FPS at the slowest view, forest. Graphics takes 19 ms a frame, and 72 FPS allows 13.9.`), then `worst view: <name> N FPS · p95 X ms · peak Y ms · work W ms · gpu G ms`, then one row per view in route order (`fires 71.9 FPS · p95 14.2 · peak 22.1 · work 6.3 · gpu 9.1 ms`), then where it ran (`2 eyes · 72 Hz · level 0 held · build abcd1234 · map 1234abcd · xr`). Work is the app's own time per frame, from the start of the world's frame to the end of the main render (median). The whole route runs at full detail (governor level 0, no effects' pressure, the full streamed reach), whatever the governor was at, and gives back what was there; Run & send does not.
 4. Choose **View → Save comparison JSON** to keep the file. Copy it to your comparison machine. **Discard comparison** clears the in-memory result. Downloaded files remain until deleted separately. The file keeps its older fields for `compare.mjs` and adds a `readout` object in the shape agreed with BitPulse (see [The readout file](#the-readout-file)).
 5. Use a 72 Hz run. If the browser cannot report the refresh rate, declare 72 Hz only if you have confirmed that setting. Declared rates are flagged and kept separate from browser-reported rates. Unknown or different rates cannot calibrate a 72 Hz estimate.
 
@@ -146,7 +146,7 @@ The command checks matching map, device label, mode, preview, scale and refresh 
 
 In Forge choose **Settings → BitPulse · Test this map locally**. In play, use a performance button or the Travel menu on a published map. Keep walking or looking around: the first 3 seconds settle and are not counted, then 30 seconds are measured. Reopen the control to see the result or stop early to discard. Changing maps, preview, baked ground, tree detail or XR session interrupts the sample. An official Bellwater 640 m station retains its dedicated comparison route.
 
-The frame governor's level and the streamed rings' reach are held for the whole run, whether or not the monitor is on, and given back afterwards, so the same map measures the same detail on the headset and the laptop. The result is three lines:
+The whole run is at full detail (governor level 0, no effects' pressure, the full streamed reach), whatever the governor was at when you pressed, and gives back what was there. So every run of a map measures the same thing, on the headset and the laptop. If that reach was shortened, the test loads the missing terrain before it measures. The result is three lines:
 
 - `Smooth: yes. 72 FPS.` (in a headset only: at a desk the screen sets the rate)
 - `VR · Play · baked · detailed trees · 72 FPS · p95 13.9 ms · peak 41.2 ms · work 6.1 ms · gpu 9.4 ms`
@@ -162,7 +162,7 @@ Both local tests save the shape agreed with BitPulse. Test this map saves it as 
 
 - `mapName` is the public sample's slug, or null. `build` and `map` are the first 8 hex of the running build and of the recipe's state root.
 - `session` is `xr`, `xr-emulated` or `desktop-flat`. `eyes` is the views rendered per frame. `hz` is the session's frame rate (72 when declared), `hzSource` `session`, `declared` or null.
-- `level` is the governor level held (0 full detail … 2 lowest). `reach` is the streamed rings' reach held, in metres, or null for a map that doesn't stream.
+- `level` is the governor level of the run, always 0 (full detail). `reach` is the streamed rings' reach, in metres (80, the full one), or null for a map that doesn't stream.
 - `warmupS` is the time discarded before measuring (3 for a map; 0.7 per view for Bellwater, after it has also waited for loading to finish), `seconds` the time measured (30, or 3 per view).
 - Each row: `name` (`map`, or the nine views in route order), `frames`, `fps`, `p50Ms`, `p95Ms`, `peakMs` (frame intervals), `workMs`, `workP95Ms`, `gpuMs` (null when unavailable), `calls`, `triangles` (medians), `slowFrames` (intervals over 1500/72 ms); Bellwater rows also `transitionPeakMs`.
 

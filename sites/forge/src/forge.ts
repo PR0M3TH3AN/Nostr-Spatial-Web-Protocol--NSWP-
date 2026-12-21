@@ -222,6 +222,11 @@ export class Forge {
   private viewOnMap=false;
   private waitingFocus?:Focus;
   private waitingSince=0;
+  private widen=false;
+  /** Read the pages a wider reach now covers, though nobody moved: the rings otherwise only follow a changed focus. */
+  widenDetail(){this.widen=!!this.stream?.spatial;}
+  /** Terrain detail is still on its way. */
+  get settling(){return this.refining||this.widen;}
   updateDetail(head: {x:number;y:number;z:number},dt=0) {
     this.group.worldToLocal(this.localEye.set(head.x,head.y,head.z));
     const table=this.view.active && this.camera;
@@ -500,7 +505,7 @@ export class Forge {
       for(const name of ["position","normal","exposureMask","landWeights"]) bytes+=g.getAttribute(name).array.byteLength;
       bytes+=g.index!.array.byteLength;
     }
-    return {generationMs:this.generationMs,lastInstallMs:this.lastInstallMs,maskBytes:this.blockout.plan?.pages.maskBytes,stream:this.stream?.stats,busy:this.refining,failed:this.detailError,focus:this.focus,swaps:this.swaps,
+    return {generationMs:this.generationMs,lastInstallMs:this.lastInstallMs,maskBytes:this.blockout.plan?.pages.maskBytes,stream:this.stream?.stats,busy:this.settling,failed:this.detailError,focus:this.focus,swaps:this.swaps,
       patches:this.tiles?.size,meshes:this.meshes.size,triangles,bytes,levels,budget:this.terrainLoad,terrainBatches:{...this.terrainBatches.stats},horizon:{...this.horizon.stats}};
   }
 
@@ -680,7 +685,7 @@ export class Forge {
       this.approachDistrict(eye.x,eye.z);
     }
     if(this.switching)return;
-    if (focus===this.focus) {this.waitingFocus=undefined;return;}
+    if (focus===this.focus && !this.widen) {this.waitingFocus=undefined;return;}
     // Let local surface hovering settle before refining. A live stroke
     // uses the grid already displayed, while caves and walking stay exact.
     if(this.view.active && this.focus && (!this.brush.visible || (!stream && this.mode!=="off" && !this.spherical))){
@@ -704,6 +709,7 @@ export class Forge {
       const stage=stream ? await stream.stage(focus) : undefined;
       if(!current())return;
       await this.swapRegion(focus,stage,current);
+      if(current())this.widen=false;
     };
     void refine().catch(err=>{
       if(!current())return;

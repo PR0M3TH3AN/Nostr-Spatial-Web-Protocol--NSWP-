@@ -1,7 +1,7 @@
 import { expect, it, vi, afterEach } from "vitest";
 import { sceneBenchmark, SceneRun } from "../src/scene-benchmark.js";
 import { FrameBudget } from "../src/frame-budget.js";
-import { StreamPressure } from "../src/stream-pressure.js";
+import { StreamPressure, terrainBudgetBytes } from "../src/stream-pressure.js";
 import { TestClock, saveJSON } from "../src/test-readout.js";
 
 vi.mock("nswp-sdk/three", () => ({ runningBuild: () => "0123456789abcdef".repeat(2) }));
@@ -33,6 +33,7 @@ function setup(xr=false) {
   const f={ready:true,recipe:()=>recipe,group:{visible:true},blockout:{planting:{lowPoly:false}},previewMode:{mode:"game",lighting:"off"},
     inXR:xr,playing:true,bakedGround:true,root:"fedcba9876543210",performanceSample:{test:"lantern-tarn"},
     frameBudget:new FrameBudget(),stream:{pressure:new StreamPressure()},testClock:new TestClock(),
+    settling:false,widenDetail(){this.settling=true;},
     sceneFrame:undefined as undefined|((now:number,calls:number,triangles:number,work:number)=>void)};
   const kit={controls:c,editorXR:()=>({getSession:()=>xr?session:undefined,getCamera:()=>({cameras:[{},{}]})})};
   sceneBenchmark(kit as never,f as never,false);
@@ -40,25 +41,49 @@ function setup(xr=false) {
   return {f,c,entries,label};
 }
 
-it("holds the governor for the run, restores it, and shows two lines and a local save",()=>{
+it("runs at full detail whatever the governor was at, gives it back, and shows its lines and a local save",()=>{
   const {f,entries,label}=setup(true);
   f.frameBudget.level=1;
+  f.frameBudget.pressure=.4;
   entries["fg-access-test-map"].act();
-  expect(f.frameBudget.holding).toBe(true);
+  expect([f.frameBudget.holding,f.frameBudget.level,f.frameBudget.pressure]).toEqual([true,0,0]);
   // Slow frames and leaving play would move it outside a test.
   f.frameBudget.reset();
   for (let i=0;i<=3400;i++) f.sceneFrame?.(i*10,812,451230,6);
   expect(f.sceneFrame).toBeUndefined();
   expect(f.frameBudget.holding).toBe(false);
-  expect(f.frameBudget.level).toBe(1);
+  expect([f.frameBudget.level,f.frameBudget.pressure]).toEqual([1,.4]);
   expect(label("-result")).toBe("VR · Play · baked · detailed trees · 100 FPS · p95 10 ms · peak 10 ms · work 6 ms · gpu not reported");
   expect(label("-verdict")).toBe("Smooth: yes. 100 FPS.");
-  expect(label("-identity")).toBe("812 draws · 451230 triangles · 2 eyes · 72 Hz · level 1 held · build 01234567 · map fedcba98 · xr");
+  expect(label("-identity")).toBe("812 draws · 451230 triangles · 2 eyes · 72 Hz · level 0 held · build 01234567 · map fedcba98 · xr");
   expect(entries["fg-access-test-map-save"].hidden()).toBe(false);
   entries["fg-access-test-map-save"].act();
   expect(vi.mocked(saveJSON).mock.calls[0][0]).toEqual({kind:"forge-readout",version:1,test:"map",mapName:"lantern-tarn",
-    build:"01234567",map:"fedcba98",session:"xr",eyes:2,hz:72,hzSource:"session",level:1,reach:80,warmupS:3,seconds:30,
+    build:"01234567",map:"fedcba98",session:"xr",eyes:2,hz:72,hzSource:"session",level:0,reach:80,warmupS:3,seconds:30,
     rows:[{name:"map",frames:3000,fps:100,p50Ms:10,p95Ms:10,peakMs:10,workMs:6,workP95Ms:6,gpuMs:null,calls:812,triangles:451230,slowFrames:0}]});
+});
+
+it("waits for the pages a wider reach covers before it measures, and gives up on ones that never come",()=>{
+  const {f,entries,label}=setup(true), pressure=f.stream.pressure;
+  pressure.sample({bytes:terrainBudgetBytes*1.3});
+  expect(pressure.reach).toBe(48000);
+  entries["fg-access-test-map"].act();
+  expect([pressure.reach,f.settling]).toEqual([80000,true]);
+  let i=0;
+  for (;i<=800;i++) f.sceneFrame?.(i*10,5,500,6);
+  f.settling=false;
+  for (;i<=3700;i++) f.sceneFrame?.(i*10,812,451230,6);
+  expect(f.sceneFrame).toBeDefined();
+  for (;i<=3900;i++) f.sceneFrame?.(i*10,812,451230,6);
+  expect(f.sceneFrame).toBeUndefined();
+  expect(label("-identity")).toMatch(/^812 draws/);
+  expect(pressure.reach).toBe(48000);
+  entries["fg-access-test-map"].act();
+  expect(f.settling).toBe(true);
+  for (i=0;i<=3100;i++) f.sceneFrame?.(i*10,5,500,6);
+  expect(f.sceneFrame).toBeUndefined();
+  expect(label("-result")).toBe("Terrain detail is still loading. Try again in a moment.");
+  expect([pressure.reach,f.frameBudget.holding]).toEqual([48000,false]);
 });
 
 it("measures a flat desktop as one view with unknown Hz and releases the hold when discarded",()=>{
