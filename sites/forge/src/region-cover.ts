@@ -1,6 +1,6 @@
 import {addCanopy} from "./canopy-shade.js";
 import { waterBuffers, type WaterBuffers } from "./water-geometry.js";
-import { Landscape, small } from "./landscape.js";
+import { Landscape, small, waterHeight } from "./landscape.js";
 import { plantHeight } from "./growth.js";
 import { architecture, type Part } from "./voxel/architecture.js";
 import { sockets } from "./voxel/joints.js";
@@ -19,12 +19,12 @@ type Clear = (x:number,y:number,z:number,h:number)=>boolean;
 export const rootReach=(p:Plant)=>Math.round(375*(p.scale??100)/100);
 
 // The interactive brush and background page builder use identical root tests.
-export function plantFilter(plan: Landscape, state: Studio, sample: Sample, clear: Clear) {
+export function plantFilter(plan: Landscape, state: Studio, sample: Sample, clear: Clear, maxHeightM=24) {
   return (p:Plant)=>{
-    const level=plan.level(p.x,p.z);
-    if(level>=24000)return false;
+    const level=waterHeight(plan,p.x,p.z);
+    if(level>=maxHeightM*1000)return false;
     const y=sample(p.x,p.z),h=plantHeight(p,state.paint?.garden);
-    if(!Number.isFinite(y)||y<level-30||y/1000+h>24)return false;
+    if(!Number.isFinite(y)||y<level-30||y/1000+h>maxHeightM)return false;
     if(!small(p)){
       const reach=rootReach(p);
       for(const [dx,dz] of [[reach,0],[-reach,0],[0,reach],[0,-reach]]){
@@ -115,7 +115,7 @@ export function prepareCover(recipe:Recipe):RegionCover{
   const contacts=s.blocks.length?new Contacts():undefined;
   const allowed=clearance(s,contacts);
   contacts?.bake(s.effects);
-  const plants=plan.compile(s,s.plants??[],plantFilter(plan,s,ground,allowed),ground);
+  const plants=plan.compile(s,s.plants??[],plantFilter(plan,s,ground,allowed,recipe.boundsMm[4]/1000),ground);
   const roots=Float64Array.from(plants,p=>ground(p.x,p.z));
   // Planting.apply also checks a minimum clearance for the walking capsule,
   // which can be taller than a scaled-down specimen.
@@ -129,5 +129,5 @@ export function prepareCover(recipe:Recipe):RegionCover{
     canopy??=new Uint8Array(side*side*4);
     addCanopy(canopy,side,width,p.x/1000,p.z/1000,radius);
   }
-  return {plan,plants,canopy,roots:prepareRoots(plants,roots,clear,s.paint??original),contacts:contacts?.snapshot(),bed:sculptedBasin(recipe),heights:roots,clear,water};
+  return {plan,plants,canopy,roots:prepareRoots(plants,roots,clear,s.paint??original,recipe.boundsMm[4]/1000),contacts:contacts?.snapshot(),bed:sculptedBasin(recipe),heights:roots,clear,water};
 }

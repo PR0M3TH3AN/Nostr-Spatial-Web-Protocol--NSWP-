@@ -1,3 +1,4 @@
+import {DistrictStage} from "./district-stage.js";
 import {DoorDraft,doorRows} from "./door-draft.js";
 import type {DoorDetails} from "./door-details.js";
 import { mapSides } from "./map-size.js";
@@ -38,7 +39,13 @@ import {
   type Entry,
 } from "./library.js";
 import { asBackdrop } from "./scenery.js";
-import { newRecipe, stateRoot, type Recipe } from "./voxel/recipe.js";
+import { regions } from "./voxel/regions.js";
+import type { GenerationOptions } from "./landscape-generation.js";
+import { elevationControls } from "./elevation-controls.js";
+import { identityCurve } from "./voxel/elevation-curve.js";
+import { seaControls } from "./elevation-tools.js";
+import { initialSea, landscapeWorld, terrainChoices, type TerrainChoice } from "./landscape-world.js";
+import { stateRoot, type Recipe } from "./voxel/recipe.js";
 
 import { browser } from "./browse.js";
 import { type Door } from "./doors.js";
@@ -55,7 +62,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let who = account(signer),
     busy = false,
     status = "",
-    flat = true,
+    terrain:TerrainChoice = "flat",
+    choosingTerrain = false,
+    relief = 100,
+    roughness = 60,
     side:64|320|640 = 64,
     page = 0;
   let rows: Entry[] = [],
@@ -66,7 +76,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let publishSize = "";
   let parts: Pending[] = [], pins: Pin[] = [];
   // Only remember previously confirmed public files during this account's visit.
-  const reuse=new PageReuse();
+  const reuse=new PageReuse(), districtReuse=new PageReuse();
   const verified = new Map<string, Pin>();
   function remember(pin:Pin) {
     // Two sets of scene, system, model, horizon, leaf and branch locations. Never reuse private files.
@@ -330,7 +340,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       browse.close();
       f.closeWorlds?.();
       active = info && !copy && !stream ? info : undefined;
+      neighbour.clear();
       visit=nextVisit;
+      loadedRoot=f.root;
       currentAtlas=head&&active?{head,world:active.world,prefix:localPrefix(owner)}:undefined;
       heads=undefined;
       if(stream){
@@ -425,6 +437,72 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const row = selected!;
     return load(() => retrieve(row), copy || rows.find((r) => r.world === row.world)?.root !== row.root);
   }
+  let loadedRoot:string|null=null;
+  async function stageNext(from:Visit,step:Address,signal:AbortSignal,focus:{x:number;z:number}){
+    const at:Address=[from.at[0]+step[0],from.at[1]+step[1]];
+    const release=await from.atlas.get(...at);
+    signal.throwIfAborted();
+    if(!release)return;
+    const doc=release.format===RELEASE ? await openRelease(release,signal) : await BlossomTiles.start(release,false,signal,focus);
+    signal.throwIfAborted();
+    const {seed,district}=doc.recipe;
+    if(!district||district[0]!==at[0]||district[1]!==at[1]||seed!==from.seed||
+        canonical(doc.recipe.terrain)!==from.terrain)throw Error("District does not match this atlas.");
+    return doc;
+  }
+  async function localNext(head:AtlasHead,at:Address,signal:AbortSignal){
+    const db=await openAtlasDevice(localPrefix(who));
+    try{
+      signal.throwIfAborted();
+      return await readDistrict(new WorldAtlas(db.store,head.root),at);
+    }finally{db.close();}
+  }
+  const eligible=()=>f.playing&&!f.view.active&&!busy&&!f.team?.active&&!f.stream?.editing&&
+    !f.hydrating&&f.mechanics.held===undefined&&!f.canRedo&&f.root===loadedRoot&&f.mapSide===640&&!!kit.shiftDistrict;
+  async function prepare(x:number,z:number,step:Address,signal:AbortSignal){
+    const from=visit,head=attached(),r=f.recipe(),here=r.district,session=accountSession;
+    if(!here)return;
+    const at:Address=[here[0]+step[0],here[1]+step[1]];
+    const focus={x:step[0]?-step[0]*316:x,z:step[1]?-step[1]*316:z};
+    const current=()=>!signal.aborted&&session===accountSession&&who===account(signer)&&eligible()&&from===visit&&
+      head===attached()&&f.recipe().district?.[0]===here[0]&&f.recipe().district?.[1]===here[1];
+    const doc=from?await stageNext(from,step,signal,focus):head?await localNext(head,at,signal):undefined;
+    if(!doc||!current()||doc.recipe.seed!==r.seed||canonical(doc.recipe.terrain)!==canonical(r.terrain))return;
+    const stage=await f.prepareDistrict(doc.recipe,step,focus,signal,"stream" in doc?doc.stream as BlossomTiles:undefined);
+    if(!stage)return;
+    return {stage,current,at,from,step,info:doc.info};
+  }
+  const neighbour=new DistrictStage<Awaited<ReturnType<typeof prepare>>>(16);
+  let walking=false;
+  f.approachDistrict=(x,z)=>{
+    f.districtExit=undefined;
+    if(walking)return;
+    if((!visit&&!currentAtlas)||(!x&&!z)||!eligible()||(!visit&&!attached())){neighbour.clear();return;}
+    neighbour.approach(x,z,(step,signal)=>prepare(x,z,step,signal));
+    const next=neighbour.ready;
+    if(!next)return;
+    if(!next.current()){neighbour.clear();return;}
+    const distance=x*next.step[0]+z*next.step[1];
+    if(distance<318||Math.abs(next.step[0]?z:x)>318||!f.clearPass(next.stage,x,z))return;
+    f.districtExit=next.step;
+    // Exact boundary vertices belong to either side. Require positive
+    // overshoot so a stationary player cannot oscillate on a shared edge.
+    if(distance<=320)return;
+    walking=true;
+    void f.crossDistrict(next.stage,next.current).then(ok=>{
+      if(!ok)return;
+      loadedRoot=f.root;
+      if(next.from)visit={...next.from,at:next.at};
+      else if(currentAtlas){
+        // Keep the persisted head as the CAS parent until an explicit save.
+        active=next.info;
+        currentAtlas.world=active.world;
+      }
+      previewFor(f)?.reset();
+      reset();
+    }).catch(()=>say("Could not cross this district. Open Worlds to travel."))
+      .finally(()=>{walking=false;neighbour.clear();f.districtExit=undefined;});
+  };
   function openDistrict(source:string|Visit, step:Address=[0,0]){
     if(f.stream?.editing||f.hydrating||f.team?.active)return say("Save a full copy or finish co-op before travelling.");
     return load(async()=>{
@@ -435,6 +513,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       check(owner,session);
       const atlas="atlas" in link ? link.atlas : remoteAtlas(link);
       const at:Address=[link.at[0]+step[0],link.at[1]+step[1]];
+      neighbour.clear();
+      check(owner,session);
       const release=await atlas.get(...at);
       check(owner,session);
       if(!release)throw Error("No published district at "+at.join(", ")+".");
@@ -451,12 +531,25 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       () => resolveWorld(s, signer, latest || (s.startsWith("https://") && new URL(s).searchParams.get("latest") === "1")),
       true,
     );
+  const randomSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
+  let previewSeed=randomSeed();
+  const preferences=new Map<TerrainChoice,GenerationOptions>();
+  let curveOpen=false;
+  const features=():GenerationOptions=>preferences.get(terrain) ?? (Object.hasOwn(regions,terrain)
+    ? {erosion:60,rivers:true,vegetation:true}
+    : {erosion:0,rivers:false,vegetation:false});
+  function updateTerrain(change:Partial<GenerationOptions>) {
+    preferences.set(terrain,{...features(),...change});
+    c.add();
+  }
+  const landscapeSettings=(seed:number):Parameters<typeof images.generate>=>[seed,side,terrain,relief,roughness,features()];
   function create(seed: number) {
-    return load(async () => {
-      const recipe = newRecipe(seed, side);
-      if (flat) recipe.terrain.heightMm = 0;
-      return { recipe };
-    });
+    const args=landscapeSettings(seed);
+    const [worldSeed,size,kind,height,detail]=args;
+    const {erosion,rivers,vegetation,curve,sea}=features();
+    return load(async () => ({
+      recipe:erosion || rivers || vegetation || curve || sea!==undefined ? await images.generate(...args) : landscapeWorld(worldSeed,size,kind,height,detail),
+    }));
   }
   const browse = browser(
     kit,
@@ -606,6 +699,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       act: () => browse.show(name),
     });
   add({ id: "fg-tests", kind: "line", label: "Performance tests", hidden: main, act() {} });
+  add({
+    id:"fg-test-lantern",icon:"look",label:"Lantern Tarn · Builders · 640 m",hidden:main,
+    act:()=>load(async()=>{
+      const result=await opening(new URL("/?recipe=/lantern-tarn.json",location.href));
+      if(result.refused)throw Error("Lantern Tarn unavailable. Try again.");
+      return result;
+    }),
+  });
   for (const [example, label] of [
     ["stress", "Bellwater 320 m · BitPulse"],
     ["stress640", "Bellwater 640 m · Streaming"],
@@ -733,7 +834,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         }
         if(!source||!valid())throw Error("Finish editing before switching districts.");
         const name=prev?.name??source.info.name;
-        const next=await editDistrict(atlas,source,name,step);
+        const next=await editDistrict(atlas,source,name,step,districtReuse);
         const head:AtlasHead={name,id:prev?.id??id(),root:next.atlas.root!,at:next.current.recipe.district!};
         await db.promote(prev,head,valid);
         if(!valid())throw Error("The scene changed. Reopen the saved atlas.");
@@ -804,7 +905,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }});
   add({id:"fg-atlas-copy",kind:"copy",hidden:()=>main()||!atlasRef,label:"Copy last public atlas link",
     copy:()=>location.origin+"/?atlas="+atlasRef,act(){}});
-  add({id:"fg-district-save",hidden:small,label:()=>attached()?"Save district "+attached()!.at.join(", "):"Start local atlas from 640 m copy",
+  add({id:"fg-district-save",hidden:small,label:()=>attached()?"Save district "+(f.recipe().district??attached()!.at).join(", "):"Start local atlas from 640 m copy",
     act:()=>district([0,0])});
   for(const [dir,x,z] of [["east",1,0],["west",-1,0],["north",0,-1],["south",0,1]] as const)
     add({id:"fg-district-"+dir,hidden:()=>small()||!attached(),label:"Save and open "+dir,act:()=>district([x,z])});
@@ -980,12 +1081,102 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
   }
   add({
+    id: "fg-world-size", icon:"look", hidden:main,
+    label:()=>side===640?"New world size · 640 m (experimental)":side===320?"New world size · 320 m (experimental)":"New world size · 64 m",
+    act(){ side=side===64?320:side===320?640:64; c.add(); },
+  });
+  add({
+    id: "fg-flat", icon: "look", hidden: main,
+    label: () => choosingTerrain ? "Close terrain choices" : "Terrain · " + terrainChoices[terrain] + " ›",
+    act() { choosingTerrain=!choosingTerrain; c.add(); },
+  });
+  for (const kind of Object.keys(terrainChoices) as TerrainChoice[]) add({
+    id:"fg-terrain-"+kind, icon:"raise", label:terrainChoices[kind],
+    hidden:()=>main() || !choosingTerrain,
+    on:()=>kind===terrain,
+    act(){ terrain=kind; curveOpen=false; choosingTerrain=false; c.add(); },
+  });
+  const noHeightmap=()=>main() || choosingTerrain || terrain==="flat" || terrain==="rolling";
+  add({
+    id:"fg-relief", icon:"raise", hidden:noHeightmap,
+    label:()=>"Relief · "+relief+"%",
+    act(){ relief=relief===100?150:relief===150?50:100; c.add(); },
+  });
+  add({
+    id:"fg-roughness", icon:"look", hidden:noHeightmap,
+    label:()=>"Roughness · "+roughness+"%",
+    act(){ roughness=roughness===60?100:roughness===100?20:60; c.add(); },
+  });
+  add({
+    id:"fg-rainfall", icon:"raise", hidden:noHeightmap,
+    label:()=>"Hydraulic erosion · "+(features().erosion ? features().erosion+"%" : "Off"),
+    on:()=>!!features().erosion,
+    act(){updateTerrain({erosion:features().erosion===60?100:features().erosion?0:60});},
+  });
+  for(const key of ["rivers","vegetation"] as const)add({
+    id:"fg-auto-"+key, icon:"look", hidden:noHeightmap,
+    label:()=>(key==="rivers"?"Automatic rivers":"Biome plants")+" · "+(features()[key]?"On":"Off"),
+    on:()=>features()[key],
+    act(){updateTerrain({[key]:!features()[key]});},
+  });
+  add({id:"fg-new-curve",icon:"raise",hidden:noHeightmap,on:()=>curveOpen,
+    label:()=>curveOpen?"Close heightmap curve":"Heightmap curve ›",
+    act(){curveOpen=!curveOpen;c.add();}});
+  const curveHidden=()=>noHeightmap() || !curveOpen;
+  elevationControls(add,{prefix:"fg-new-elevation",hidden:curveHidden,
+    get:()=>features().curve??identityCurve(),set:curve=>preferences.set(terrain,{...features(),curve}),refresh:()=>c.add()});
+  seaControls(add,"fg-new-elevation",curveHidden,
+    ()=>features().sea===null?undefined:features().sea??initialSea(terrain),
+    sea=>updateTerrain({sea:sea??null}),()=>terrain);
+  add({
+    id:"fg-terrain-preview",kind:"tile",icon:"shuffle",hidden:noHeightmap,
+    label:()=>"Shuffle · Seed "+previewSeed,
+    picture:()=>noHeightmap()?null:images.landscape(...landscapeSettings(previewSeed)),
+    act(){ previewSeed=randomSeed(); c.add(); },
+  });
+  add({
+    id:"fg-landscape-details",kind:"line",act(){},
+    hidden:noHeightmap,
+    label:()=>{
+      const r=images.previewRecipe(...landscapeSettings(previewSeed));
+      if(!features().rivers && !features().vegetation)return "Terrain only";
+      if(!r)return "Previewing streams and plants…";
+      const count=r.studio?.marks?.filter(m=>m.kind==="river").length;
+      const details=[];
+      if(features().rivers)details.push(count ? count+(count===1?" stream":" streams") : "No downhill route in range");
+      if(features().vegetation)details.push((r.studio?.plants?.length??0)+" plants");
+      return details.join(" · ");
+    },
+  });
+  add({
+    id: "fg-new",
+    icon: "raise",
+    label: () => noHeightmap() ? "New world · random seed" : "Create "+terrainChoices[terrain],
+    hidden: () => main() || choosingTerrain,
+    act: () => create(noHeightmap() ? randomSeed() : previewSeed),
+  });
+  add({
+    id: "fg-seed",
+    kind: "field",
+    icon: "raise",
+    label: "New from seed",
+    hidden: () => main() || choosingTerrain,
+    act: (s) => {
+      if (!s || !/^\d{1,10}$/.test(s.trim()) || +s > 0xffffffff) return say("Choose a seed from 0 to 4294967295.");
+      return create(+s);
+    },
+  });
+  add({
     id:"fg-pump-house",icon:"look",label:"Pump House · Effects & lighting",hidden:main,
     act:()=>load(async()=>{
       const result=await opening(new URL("/?recipe=/pump-house.json",location.href));
       if(result.refused)throw Error("Pump House unavailable. Try again.");
       return result;
     }),
+  });
+  add({
+    id:"fg-ferry",icon:"look",label:"Ferry Inn · Edit 640 m",
+    hidden:main,act:()=>load(async()=>({recipe:(await import("./ferry-trial.js")).ferryTrial()})),
   });
   add({
     id:"fg-region640",icon:"play",label:"Bellwater · Stream & sculpt 640 m",hidden:main,
@@ -1029,38 +1220,6 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if(result.refused)throw Error("Woodland unavailable. Try again.");
       return result;
     },false,true),
-  });
-  add({
-    id: "fg-world-size", icon:"look", hidden:main,
-    label:()=>side===640?"New world size · 640 m (experimental)":side===320?"New world size · 320 m (experimental)":"New world size · 64 m",
-    act(){ side=side===64?320:side===320?640:64; c.add(); },
-  });
-  add({
-    id: "fg-new",
-    icon: "shuffle",
-    label: "New world · random seed",
-    hidden: main,
-    act: () => create(crypto.getRandomValues(new Uint32Array(1))[0]),
-  });
-  add({
-    id: "fg-flat",
-    icon: "look",
-    label: () => (flat ? "Terrain · Flat" : "Terrain · Rolling hills"),
-    hidden: main,
-    act() {
-      flat = !flat;
-    },
-  });
-  add({
-    id: "fg-seed",
-    kind: "field",
-    icon: "raise",
-    label: "New from seed",
-    hidden: main,
-    act: (s) => {
-      if (!s || !/^\d{1,10}$/.test(s.trim()) || +s > 0xffffffff) return say("Choose a seed from 0 to 4294967295.");
-      return create(+s);
-    },
   });
   add({
     id: "fg-reference",
@@ -1403,6 +1562,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     chosen.clear();selectionPage=0;atlasRef="";
     verified.clear();
     reuse.clear();
+    districtReuse.clear();
+    neighbour.clear();
     browse.close();
     rows = [];
     images.clear();

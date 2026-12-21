@@ -356,6 +356,7 @@ it("refuses oversized stamps before meshing and finishes an overlong drag at its
   f.mode="add";
   f.view.active=true;
   f.showScale=false;
+  f.sculptScale="Detail"; // Full-resolution override still observes the original guard.
   f.radiusM=500;
   expect(f.begin(new THREE.Vector3(0,4,0),"mouse")).toBe(false);
   expect(say).toHaveBeenCalledWith(expect.stringMatching(/smaller radius/));
@@ -459,4 +460,61 @@ it("keeps bends across a 640 m world with a 21.75 m Raise brush at 1:236",async(
   flush();
   await undo;
   expect(f.root).toBe(initial);
+});
+
+it("commits a map-scale lift, picks below its extended sky and reverses the frame format with Undo",async()=>{
+  const {f,say}=await fixture(false,true);
+  const root=f.root;
+  f.mode="add";
+  f.view.active=true;
+  f.showScale=false;
+  f.radiusM=320;
+  f.profile.height=100000;
+  expect(f.begin(new THREE.Vector3(0,4,0),"mouse")).toBe(true);
+  flush();
+  const commit=f.end();
+  await prepareNext();flush();await commit;
+  const raised=f.recipe();
+  expect(raised.format,JSON.stringify(say.mock.calls)).toBe(5);
+  expect(raised.edits.at(-1)?.profile?.pitchMm).toBe(8000);
+  expect(await stateRoot(raised)).toEqual(f.root);
+  f.group.updateMatrixWorld();
+  const origin=f.group.localToWorld(new THREE.Vector3(0,380,0));
+  expect(f.hit(origin,new THREE.Vector3(0,-1,0))?.y).toBeCloseTo(104,2);
+  const undo=f.undo();
+  await prepareNext();flush();await undo;
+  expect(f.root).toEqual(root);
+  expect(f.recipe().boundsMm[4]).toBe(24000);
+  const redo=f.redo();
+  await prepareNext();flush();await redo;
+  expect(f.root).toEqual(await stateRoot(raised));
+});
+
+it("accepts a map-wide Smooth from the controller, saves it, and restores both revisions",async()=>{
+  const {f,storage}=await fixture(false,true);
+  f.mode="smooth";
+  f.view.active=true;
+  f.group.scale.setScalar(.002);
+  f.showScale=false;
+  f.radiusM=320;
+  const start=f.root;
+  expect(f.begin(new THREE.Vector3(0,4,0),0)).toBe(true);
+  const finish=f.end();
+  await prepareNext();
+  flush();
+  await finish;
+  const saved=await stateRoot(f.recipe());
+  expect(f.recipe().edits[0]).toMatchObject({op:"smooth",radiusMm:320000});
+  expect(saved).not.toBe(start);
+  expect(storage.get("forge:last")).toBe(saved);
+  const undo=f.undo();
+  await prepareNext();
+  flush();
+  await undo;
+  expect(f.root).toBe(start);
+  const redo=f.redo();
+  await prepareNext();
+  flush();
+  await redo;
+  expect(f.root).toBe(saved);
 });

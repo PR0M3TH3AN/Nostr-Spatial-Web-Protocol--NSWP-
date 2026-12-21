@@ -1,3 +1,4 @@
+import { draggingElevation, elevationRow } from "./elevation-controls.js";
 import { previewSky } from "./sky-controls.js";
 import { isStepRow, sliderStep, sliderText, stepped } from "./slider-steps.js";
 import { materialStyles, organizeMaterial } from "./material-panel.js";
@@ -21,6 +22,10 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   style.textContent = `
  :host{position:fixed;top:max(16px,env(safe-area-inset-top));right:max(78px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));z-index:11;display:flex;flex-direction:column;width:min(344px,calc(100vw - 100px));max-height:fit-content;background:#202020fa;border-radius:22px;border:1px solid #494949;box-shadow:0 10px 34px #00000044;color:#f4f4f4;font:500 14px/1.4 system-ui;overflow:hidden}
  :host([hidden]){display:none}
+ footer:empty{display:none}
+ footer{display:flex;gap:6px;padding:8px 10px;border-top:1px solid #464646}
+ footer button{flex:1;text-align:center}
+ footer button[data-tone=primary]{background:#6ae5cc;color:#122723;font-weight:600}
  :host([data-dialogue]) nav{display:none}
  :host([data-dialogue]) main>button[data-id^=fg-hud-talk-node-]{position:relative;width:calc(100% - 19px);margin:7px 0 7px 19px;padding:8px 10px}
  :host([data-dialogue]) main>button[data-id^=fg-hud-talk-node-]::before{content:"";position:absolute;left:-13px;top:calc(50% - 3px);width:6px;height:6px;border-radius:50%;background:#ddd;box-shadow:0 0 0 3px #202020}
@@ -94,12 +99,13 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     brand = document.createElement("b"),
     heading = document.createElement("strong"),
     close = document.createElement("button"),
-    main = document.createElement("main");
+    main = document.createElement("main"),
+    footer = document.createElement("footer");
   brand.textContent = "FORGE";
   close.textContent = "Done";
   close.setAttribute("aria-label", "Close");
   header.append(brand, heading, close);
-  root.append(style, header, main);
+  root.append(style, header, main, footer);
   document.body.append(host);
   // On flat screens recognition only fills the editable field. Save is a separate press.
   let voice: Voice | undefined;
@@ -147,6 +153,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   window.addEventListener("pagehide",stopVoice);
   function dismiss() {
     restoreSky();
+    if(f.elevation.open)f.elevation.close();
     f.closeStudio();
     f.materialsOpen=false;
     stopVoice();
@@ -194,7 +201,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       input.setAttribute("aria-label",name);
       const preview = () => {
         const v = input.valueAsNumber;
-        out.value = key==="height" || key==="scale" ? v/1000+" m" : v+"%";
+        out.value = key==="scale" ? f.brushFeature(v)/1000+" m" : key==="height" ? v/1000+" m" : v+"%";
         input.setAttribute("aria-valuetext",out.value);
         if (key==="core") draw(v);
       };
@@ -211,14 +218,14 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     }
     slider("core","Inner radius",0,85,5);
     if (f.mode!=="smooth" && f.curve!=="level") {
-      slider("height",f.mode==="dig"?"Depth":"Height",10,Math.min(2000,Math.floor(f.radiusM*45)*10),10);
+      slider("height",f.mode==="dig"?"Depth":"Height",10,f.heightLimit,10);
       slider("noise","Noise",0,100,5);
       slider("scale","Feature size",500,8000,250);
     }
     main.append(box);
   }
   let talkPage="";
-  const panelKey=()=>talkPage+f.panel+":"+f.mode+":"+f.blockout.tool+
+  const panelKey=()=>(focus??"")+talkPage+f.panel+":"+f.mode+":"+f.blockout.tool+
     (f.blockout.tool==="land"&&f.blockout.layer==="river"?":"+f.blockout.riverMode:"")+(f.panel==="comments"?":"+f.pen.reviews.page+":"+f.pen.book?.draft?.id:"");
   function render() {
     restoreSky();
@@ -258,6 +265,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     if(workbench)heading.textContent="Material editor";
     if(topic)heading.textContent=topic.id==="fg-hud-message-back"?"Station responses":"Dialogue";
     main.replaceChildren(tabs);
+    close.textContent=focus==="Heightmap"?"Close":"Done";
+    footer.replaceChildren();
     if(focus==="Settings"){heading.textContent="World Settings";text(section.note);}
     if(focus==="Surfaces"&&!f.blockout.selectedBlock)text("Select a wall, floor, room or path to change its finish.");
     if (!composing && !focus && !compact && f.panel!=="studio" && !(f.panel === "visit" && f.exploring)) text(section.note);
@@ -272,6 +281,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       if(compact&&/^fg-(cladding|repaint)$/.test(id))continue;
       if(compact&&f.panel==="terrain"&&/^fg-(mat-|slope-|natural|rock-type|soil-type|cover-type|snow|damp)/.test(id))continue;
       if(f.panel==="studio" && !id.startsWith("fg-studio-")) continue;
+      if (compact && id.startsWith("fg-elevation-")) continue;
       if (compact && id.startsWith("fg-sculpt-") && id !== "fg-sculpt-curve") continue;
       // The brush profile editor under the curve row already has these four.
       if (compact && f.panel === "terrain" && /^fg-tune-(core|height|noise|scale)$/.test(id)) continue;
@@ -284,8 +294,9 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       if (compact && !focus && f.panel === "lighting" && palettes.Sky.test(id)) continue;
       const title = focus === "Sky" ? skyGroup(id) : riverSetting(id) ? riverGroup : focus==="Water"&&id==="fg-water-depth"?"Brush": /^fg-(access|hud)-input-/.test(id) ? "Use controls" : focus ? (/^fg-road-/.test(id)?"Roads":/^fg-day-(weather-|amount|fog|sound|signal)/.test(id)?"Weather":/^fg-(wave-|water-depth)/.test(id)?"Waves & banks":/^fg-wind/.test(id)?"Wind":/^fg-(range-|width-|softness|accent)/.test(id)?"Brush":/^fg-(coat-|pin-tint)/.test(id)?"Selected finish":/^fg-mat-/.test(id)?"Material editor":focus==="Materials"?"Terrain rules":"") : f.panel==="studio" ? (id.startsWith("fg-studio-group-")?"Groups":id.startsWith("fg-studio-solid-")?"Solids":id.startsWith("fg-studio-surface-")?"Materials & FX":id.startsWith("fg-studio-mesh-")?"Mesh":id.startsWith("fg-studio-adjust-")?"Transform":/^fg-studio-(held|handle|grip)$/.test(id)?"Hand grip":/^fg-studio-(save|load|export|cost|public|review|cancel)$/.test(id)?"Files":/^fg-studio-(private|open|sync)$/.test(id)?"Account":/^fg-studio-(physics|place|turn|scale|recall|remove-last|version)$/.test(id)?"Placement":"") : !compact ? "" :
         /^fg-(build[xyz]|lighting[xyz]|angle|size-[wdh]|size$)/.test(id) ? "Transform" :
+        /^fg-room-wall-/.test(id) ? "Walls & openings" :
         /^fg-(room-|join-|entrance)/.test(id) ? "Architecture" :
-        /^(forge-(smaller|bigger)|fg-(range-|forms?|sculpt-|preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
+        /^(forge-(smaller|bigger)|fg-(range-|tune-resolution|forms?|sculpt-|preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
         /^fg-(coat-|mat-|cladding|repaint|pin-tint|surface|road-(walk-)?mat|paint-mat|water-mat)/.test(id) ? "Materials" :
         /^fg-(day-|sun|azimuth|fill|sky|elevation|scene)/.test(id) ? "Environment" :
         /^fg-plant-group/.test(id) ? "Species" :
@@ -305,6 +316,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         if (f.panel==="comments" && !/^(fg-comment-|fg-release$|forge-view$)/.test(row.id)) continue;
         if(f.panel==="hud" && !/^(fg-tab-|fg-hud-|fg-explore$|forge-(undo|redo)$)/.test(row.id)) continue;
         if (f.panel === "visit" && f.exploring && !row.id.startsWith("visit-") && row.id !== "fg-explore") continue;
+        if (elevationRow(main,row,c)) continue;
         if (row.kind === "line") {
           text(row.label);
           continue;
@@ -498,7 +510,10 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           if (c.run(row.id) && ["fg-studio-place", "fg-comment-login", "fg-explore", "fg-spawn-test", "forge-walk", "forge-view", "fg-release"].includes(row.id))
             dismiss();
         };
-        (row.id.startsWith("fg-tab-") ? tabs : main).append(b);
+        if(focus==="Heightmap" && /^fg-elevation-(discard|apply)$/.test(row.id)){
+          b.textContent=row.id.endsWith("apply")?"Apply":"Discard";
+          footer.prepend(b);
+        }else (row.id.startsWith("fg-tab-") ? tabs : main).append(b);
         if (compact && row.id === "fg-sculpt-curve" && !f.spherical) profileEditor();
       }
     }
@@ -517,11 +532,13 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     dirty = false;
   }
   function update() {
+    if(!host.hidden && dirty && draggingElevation(main)){dirty=false;return;}
     if (
       !host.hidden &&
       dirty &&
       !(
         root.activeElement instanceof HTMLInputElement &&
+        !root.activeElement.id.startsWith("fg-elevation-") &&
         root.activeElement.value &&
         previous === panelKey()
       )
@@ -548,6 +565,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     focus:()=>host.hidden?undefined:focus,
     open(forTool = false, palette?:Focus) {
       if(palette!=="Materials")f.materialsOpen=false;
+      if(palette!=="Heightmap" && f.elevation.open)f.elevation.close();
       focus=palette;
       contextual = forTool && wide.matches;
       host.hidden = false;
@@ -557,7 +575,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     },
     update(covered: boolean) {
       if (contextual && !host.hidden && !f.editing) dismiss();
-      if (covered && !host.hidden) { restoreSky(); if(!f.inXR)f.closeStudio(); stopVoice(); host.hidden = true; document.querySelector("nswp-hud")?.removeAttribute("data-forge-materials"); f.pen.reviews.cancelSend(); }
+      if (covered && !host.hidden) { if(!f.inXR && f.elevation.open)f.elevation.close(); restoreSky(); if(!f.inXR)f.closeStudio(); stopVoice(); host.hidden = true; document.querySelector("nswp-hud")?.removeAttribute("data-forge-materials"); f.pen.reviews.cancelSend(); }
       update();
       f.inspectingComments = !host.hidden && f.panel==="comments" && f.pen.enabled;
       f.hudInspect = !host.hidden && f.panel === "hud";

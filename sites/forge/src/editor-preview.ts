@@ -8,6 +8,18 @@ export const previewModes = {
   wire: "LOD wireframe",
 } as const;
 export type PreviewMode = keyof typeof previewModes;
+export const lightViews = {
+  bounce:"Diffuse bounce", probes:"Light probes", resolution:"Light resolution",
+  direct:"Direct only", indirect:"Bounce only", validity:"Probe validity",
+} as const;
+export type LightView = keyof typeof lightViews;
+export const lightKeys=Object.keys(lightViews) as LightView[];
+export const lightControls=["pitch","freeze","step"] as const;
+export function lightLabel(p:EditorPreview,key:typeof lightControls[number]){
+  if(key==="pitch")return p.lightPitch ? "Spacing · "+p.lightPitch+" m" : "Spacing · Auto";
+  if(key==="freeze")return p.lightFrozen ? "Resume lighting" : "Freeze lighting";
+  return "Step lighting";
+}
 
 // Increasing effective sample spacing. Vegetation and curved Studio models
 // share near, middle and far colours with the corresponding terrain bands.
@@ -67,6 +79,26 @@ type WaterLight = Pick<Water,"sky"|"ambient"|"sunlight">;
 // captures, authored materials and the next frame all see the original scene.
 export class EditorPreview {
   mode: PreviewMode = "game";
+  lighting: "off" | LightView="off";
+  lightPitch=0;
+  lightFrozen=false;
+  lightStep=0;
+  lightReadout="";
+  choose(mode:PreviewMode,lighting:"off"|LightView="off"){
+    this.mode=mode;
+    this.lighting=lighting;
+    if(lighting==="off"){
+      this.lightPitch=0;
+      this.lightFrozen=false;
+      this.lightReadout="";
+    }
+  }
+  adjust(key:typeof lightControls[number]){
+    if(key==="pitch")this.lightPitch=this.lightPitch===8?0:this.lightPitch*2||1;
+    if(key==="freeze")this.lightFrozen=!this.lightFrozen;
+    if(key==="step")this.lightFrozen=true;
+    this.lightStep++;
+  }
   private active = false;
   private readonly gray = new T.Color(0x505050);
   private readonly dark = new T.Color(0x141921);

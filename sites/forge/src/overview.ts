@@ -20,6 +20,7 @@ export function cameraPose(camera: THREE.Camera, position: THREE.Vector3, rotati
 /** Move the model around a fixed point in its own coordinates. No edits, jobs or camera transforms. */
 export class Overview {
   side=64;
+  relief=0;
   active = false;
   landing = false;
   private mask = 0;
@@ -86,12 +87,14 @@ export class Overview {
       m.position.addScaledVector(forward.normalize(), 0.86);
       m.position.y -= 0.55;
       m.quaternion.setFromAxisAngle(up, Math.atan2(-forward.x, -forward.z));
-      m.scale.setScalar(0.017*64/this.side);
+      m.scale.setScalar(Math.min(0.017*64/this.side,.45/Math.max(1,this.relief)));
     } else {
       m.position.add(this.tmp.set(0, 0, -2).applyQuaternion(m.quaternion));
       m.quaternion.multiply(tilt);
       const p = camera.projectionMatrix.elements;
-      m.scale.setScalar(clampScale(3.24 / (this.side * Math.max(1.24*p[0], p[5])),this.side));
+      // Reserve depth for the highest visible summit in a top-down fit.
+      const datumScale=3.24 / (this.side * Math.max(1.24*p[0], p[5]));
+      m.scale.setScalar(clampScale(datumScale/(1+.5*this.relief*datumScale),this.side));
     }
     m.position.add(this.tmp.set(0, -4 * m.scale.x, 0).applyQuaternion(m.quaternion));
     m.updateMatrixWorld();

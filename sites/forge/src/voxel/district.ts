@@ -6,7 +6,8 @@ import type { Stroke } from "./recipe.js";
 export const DISTRICT_MM=640000;
 export const STROKE_MARGIN_MM=1000;
 export function strokeReach(s:Pick<Stroke,"op"|"profile"|"radiusMm">) {
-  return s.radiusMm+(s.profile || s.op==="erode" || s.op==="smooth"?0:STROKE_MARGIN_MM);
+  // A cell interpolates all four corners, even across a district boundary.
+  return s.radiusMm+Math.ceil(Math.SQRT2*(s.profile?.pitchMm??0))+(s.profile || s.op==="erode" || s.op==="smooth"?0:STROKE_MARGIN_MM);
 }
 
 // True capsule vs square, including tangencies. Bounding boxes alone let

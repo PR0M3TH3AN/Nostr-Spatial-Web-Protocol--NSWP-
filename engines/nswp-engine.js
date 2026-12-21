@@ -16962,7 +16962,9 @@ ${e.o.says}`;
   var defaultMain;
   var trustedClients = [];
   var cached;
+  var signerRetry = "reload";
   function configure(opts) {
+    if (opts.signerRetry !== void 0) signerRetry = opts.signerRetry;
     if (opts.defaultAirlock !== void 0) {
       const chk = checkDestination(opts.defaultAirlock);
       if (!chk.ok) throw new Error(`nswp-sdk: defaultAirlock must be an https URL (${chk.error.code})`);
@@ -17889,8 +17891,11 @@ ${e.o.says}`;
         if (signingInNow) return wait();
         if (again === 0) {
           again = 1;
-          reload();
-          return wait();
+          if (opts.retry !== "in-place") {
+            reload();
+            return wait();
+          }
+          tell2({ t: "state", id: `s${++n}` });
         }
         waited = true;
         asking = false;
@@ -18797,7 +18802,7 @@ ${e.o.says}`;
   }
   var signerInUse = () => {
     if (signerNow) return signerNow;
-    signerNow = createWorldSigner(signerPlace());
+    signerNow = createWorldSigner({ ...signerPlace(), retry: signerRetry });
     signerMadeHere = true;
     attachSigner(signerNow);
     if (typeof document !== "undefined" && signerNamed()) setInterval(() => void seekPass(), 6e4);

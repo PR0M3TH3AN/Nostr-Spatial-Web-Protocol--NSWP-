@@ -12,7 +12,7 @@ export type PreparedRoots = {rows:Float64Array; designs:Design[]};
 
 export function prepareRoots(
   plants:Plant[], ground:Float64Array | Ground | undefined,
-  clear:Uint8Array | ((x:number,y:number,z:number,h:number)=>boolean), paint:Paint,
+  clear:Uint8Array | ((x:number,y:number,z:number,h:number)=>boolean), paint:Paint, maxHeightM=24,
 ):PreparedRoots {
   const rows=new Float64Array(plants.length*rootStride);
   const designs:Design[]=[], ids=new Map<string,number>();
@@ -21,7 +21,7 @@ export function prepareRoots(
     const p=plants[index], x=p.x/1000,z=p.z/1000;
     const y=(typeof ground==="function" ? ground(p.x,p.z) : ground?.[index]??0)/1000;
     const grass=p.kind==="grass" || p.kind==="fern";
-    if(!Number.isFinite(y) || y+plantHeight(p,paint.garden)>24 ||
+    if(!Number.isFinite(y) || y+plantHeight(p,paint.garden)>maxHeightM ||
        !(typeof clear==="function"?clear(x,y,z,grass?.25:2):clear[index]))continue;
     let form=design(p,paint.garden);
     if(p.kind==="oak" && oakStyle(form))form={...form,style:oakStyle(form)};

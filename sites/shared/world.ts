@@ -63,6 +63,8 @@ export interface Door {
 }
 
 export interface WorldKit {
+  /** Translate the world origin on a verified terrain seam. Preserve XR pose and yaw. */
+  shiftDistrict?(dx:number,dz:number):void;
   /** The same local XR monitor as the View tab. Worlds may supply optional LOD counters. */
   monitor?: PerformanceMonitor;
   /** Modal surfaces own editor inputs. Local model/view changes use the kit's comfort fade. */
@@ -1078,6 +1080,14 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     },
     editorPaletteOpen: () => paletteOpen(),
     editingBlocked: (allowPalette = false) => (xrConsole.open && !(allowPalette && paletteOpen())) || !!panels?.keyboard.open || !!panels?.library.showing || crossing.holding,
+    ...(cfg.site==="forge" && cfg.roomPresence===false ? {
+      shiftDistrict(dx:number,dz:number){
+        stroll.stop();
+        doorWalk.reset();
+        for(const p of [rig.position,movedFrom,head]){p.x+=dx;p.z+=dz;}
+        rig.updateMatrixWorld(true);
+      }
+    } : {}),
     editView: (change, landing, yaw, recovery) => {
       const move = () => faded(() => {
         // A deferred landing may have been cancelled during the comfort fade.

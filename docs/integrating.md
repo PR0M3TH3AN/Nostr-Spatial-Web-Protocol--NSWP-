@@ -2,6 +2,8 @@
 
 **Games** follow the [game interface standard](world-owned-interface.md). Direct and door visits share one UI and sign-in service. The desk summons and two-finger hold open game pause first. Only the Arch opens visitor UI. Workspaces without a pause screen may explicitly map the desk summons to the Arch with `deskArch: true` on their world menu. Restore the game on dismissal. Generic console examples below describe the default renderer. Report adapter gaps explicitly.
 
+**Forge authors** can follow the [district and building design](plans/forge-districts-and-buildings.md) and the [integration checklist](todo/forge.md) for terrain, lighting and Quest tests. These proposals are specific to Forge and add no requirements for other worlds.
+
 Everything a world needs to join the open spatial web and be good to arrive
 in, in one place: what is required, what comes ready-made, and what you may
 replace with your own.
@@ -63,6 +65,13 @@ somewhere of your own (a pause menu, a sign on a wall), press the same
 control: `controls.run("signer")`. What you may not do is draw the sign-in
 itself ([NSWP-10](../protocol/10-identity.md), "Signing from a world" and
 "One sign-in"). `hereAs()`, from `nswp-sdk/three`, says who they are.
+
+**Keep the sign-in frame stable during play.** By default, the kit reloads a
+silent signer once after ten seconds. In a real-time scene that navigation
+can stall rendering. Call `configure({ signerRetry: "in-place" })` before
+the first call to `worldSigner()` to ask the same frame for its state again.
+A late reply still works. If the page failed to load, the visitor can use
+the usual sign-in control to retry the full load. Forge uses this option.
 
 **They sign in at each world, once.** A visitor arrives from BitPortal as a
 guest: its Airlock sends no pass, and tells your world nothing about them

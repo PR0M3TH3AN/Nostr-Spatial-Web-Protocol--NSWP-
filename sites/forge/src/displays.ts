@@ -218,7 +218,7 @@ export class Displays {
       return "Turn valve" + (panel ? " · " + ((this.signals.active(m.channel) && panel.next) || panel.text) : "");
     }
     const p = this.list[t.userData.index];
-    return p.action === "benchmark" ? "Quest 3S comparison" : (this.signals.active(p.channel) && p.next) || p.text;
+    return p.action === "benchmark" ? "Performance test" : (this.signals.active(p.channel) && p.next) || p.text;
   }
   // Only a reachable, locally operated panel opens the kit prompt. No circuit,
   // Director, network or replay event can start a test or opt the visitor in.

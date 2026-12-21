@@ -641,7 +641,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       id: "fg-mat-road-line-note",
       kind: "line",
       hidden: noLane,
-      label: "Lane paint applies to the next road you draw.",
+      label: "Draw a road or use Pick existing road and Apply in Paint.",
       act() {},
     });
 
@@ -1130,7 +1130,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       () => !active(),
       () => Math.round(mm() / 250),
       async (n) => set(n * 250),
-      () => Math.max(256, Math.ceil(mm() / 250)),
+      () => Math.max(!land && f.shapingGround && f.sculptScale!=="Detail" ? f.mapSide*2 : 256, Math.ceil(mm() / 250)),
       () => (forest() ? 8 : land ? 1 : 2),
       (n) => n / 4 + " m",
     );

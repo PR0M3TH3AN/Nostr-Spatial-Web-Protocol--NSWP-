@@ -1,3 +1,4 @@
+import { flight } from "./inn.js";
 import { samePlane } from "./frame.js";
 import type { Block, Face, Studio } from "./studio.js";
 
@@ -12,6 +13,7 @@ export function seam(a: Block, b: Block) {
   const face = a.x + a.w === b.x ? "+X" : b.x + b.w === a.x ? "-X" :
     a.z + a.d === b.z ? "+Z" : b.z + b.d === a.z ? "-Z" : undefined;
   if (!face) return;
+  if ((a.loft && flight(a).wall===face) || (b.loft && flight(b).wall===opposite[face])) return;
   const x = face.endsWith("X");
   const start = (p: Block) => x ? p.z : p.x;
   const end = (p: Block) => start(p) + (x ? p.d : p.w);

@@ -415,3 +415,16 @@ it("keeps the building buffers intact while planting and updates them when resty
   expect(g.drawRange.count).toBeGreaterThan(flatCount);
   expect(aim(b, 2, 3)?.y).toBeCloseTo(8.91);
 });
+
+it("keeps clipped corners clear under all four custom roofs, including reversed loops",()=>{
+  for(const roofStyle of ["flat","hip","gable","shed"] as const)
+    for(const pts of [plan,[...plan].reverse()]){
+      const b=model({...make("room",pts),roof:true,roofStyle,roofPitch:30});
+      expect(aim(b,6,5)).toBeNull();
+      // The hip recedes 27% of the long outside span before reaching full height.
+      expect(aim(b,3,3)!.y).toBeCloseTo(7.23+({flat:0,hip:1.8,gable:1.8,shed:.9})[roofStyle],3);
+      if (roofStyle==="hip") expect(aim(b,2,3)!.y).toBeCloseTo(7.23+1.8*2.1/(8.2*.27),3);
+      b.cutaway(true);
+      expect(aim(b,2,3,true)!.y).toBeCloseTo(4.05);
+    }
+});

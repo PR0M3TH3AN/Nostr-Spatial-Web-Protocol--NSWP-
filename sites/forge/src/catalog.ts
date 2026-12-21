@@ -175,6 +175,12 @@ export const forms = {
   hull: { window: 1050, sill: 1150, head: 1950, pitch: 0.09, trim: 220 },
   civic: { window: 2200, sill: 1050, head: 2100, pitch: 0, trim: 160 },
 } as const;
+// Kits supply trim and facade details. Existing opening geometry can be pinned
+// independently for rectangular brushes, traced rooms and both storeys.
+export function roomStyle(room:{profile?:Profile; openingProfile?:Profile}) {
+  const style=forms[room.profile??"civic"];
+  return room.openingProfile ? {...forms[room.openingProfile],trim:style.trim} : style;
+}
 export type ToolBrush={
   op:"add"|"dig"|"erode"|"smooth"; radius:number; height:number; noise:number; scale:number; core:number; curve:"round"|"ridge"|"linear"|"level"|"volume";
   form?:Landform; pattern?:typeof patterns[number]; strength?:number;
@@ -184,7 +190,7 @@ export function kitBrush(b:ToolBrush):ToolBrush{
  const int=(n:number,lo:number,hi:number)=>Number.isSafeInteger(n)&&n>=lo&&n<=hi;
  const sculpt=b.op==="add"||b.op==="dig";
  if(!sculpt&&b.op!=="erode"&&b.op!=="smooth"||!int(b.radius,500,1_000_000)||b.radius%250||
-    !int(b.height,10,2000)||!int(b.scale,500,8000)||!int(b.noise,0,100)||!int(b.core,0,85)||
+    !int(b.height,10,sculpt && b.radius>=16000 && !["volume","level"].includes(b.curve)?Math.min(320000,b.radius):2000)||!int(b.scale,500,8000)||!int(b.noise,0,100)||!int(b.core,0,85)||
     !["round","ridge","linear",...(sculpt?["level","volume"]:[])].includes(b.curve)||
     b.form!==undefined&&(!sculpt||!landforms.includes(b.form)||["level","volume"].includes(b.curve))||
     (b.op==="erode"?!patterns.some(p=>p===b.pattern):b.pattern!==undefined)||

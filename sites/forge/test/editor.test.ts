@@ -138,7 +138,9 @@ it("refuses readback loss, locked devices, altered files and oversized layouts",
   expect(() => new Cloud({ ...signer, guest: true })).toThrow();
   data.recipe.studio!.sky = 0;
   await expect(fromFile(fileOf(data))).rejects.toThrow(/hash/);
-  data.recipe.studio!.lights = Array(7).fill(data.recipe.studio!.lights[0]);
+  data.recipe.studio!.lights = Array(24).fill(data.recipe.studio!.lights[0]);
+  expect(checked(data.recipe).studio!.lights).toHaveLength(24);
+  data.recipe.studio!.lights.push(data.recipe.studio!.lights[0]);
   expect(() => checked(data.recipe)).toThrow();
 });
 it("validates shared posts against actual signer policy and the Forge origin", async () => {

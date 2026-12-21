@@ -196,3 +196,25 @@ it("verifies extended profile work across regional pages and reopens every bend"
   expect(compose(readScene(old,27),new Map(),true)).toEqual(legacy);
   expect(()=>compose(readScene({...old,work:old.work!+1},27),new Map(),true)).toThrow();
 });
+
+it("signs the surface reservation only when needed, with exact verification on reassembly",async()=>{
+  const r=newRecipe(27,640);
+  r.studio=studio();
+  const smooth:Stroke={id:1,op:"smooth",strength:2,radiusMm:320000,
+    profile:{curve:"round",core:10,height:1450,noise:0,scale:2000},pointsMm:[[0,4000,0]]};
+  r.edits.push(smooth,{id:2,op:"dig",radiusMm:1200,pointsMm:[[210000,4000,150000]]});
+  expect(()=>checkBudget(r)).toThrow(/budget/);
+  const {doc,index,bodies}=await fixture(r);
+  const {scene}=partition(doc.recipe);
+  expect(scene.surfaceWork).toBe(true);
+  expect(scene.work).toBe(checkBudget(doc.recipe,"surface"));
+  expect(()=>readScene({...scene,surfaceWork:false},27)).toThrow();
+  expect(()=>readScene({...scene,work:undefined},27)).toThrow();
+  expect(()=>readScene({...scene,columnWork:true},27)).toThrow();
+  expect(()=>readScene({...scene,work:1},27)).toThrow();
+  expect(await assemble(index,bodies)).toEqual(doc);
+  const {stream}=await BlossomTiles.start(index);
+  expect(stream.sculptWork(scene.base)).toBe(scene.work);
+  stream.checkOverlay([{...smooth,id:3}]);
+  expect(await stream.editable()).toEqual(doc.recipe);
+});

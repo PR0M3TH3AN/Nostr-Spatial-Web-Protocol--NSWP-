@@ -180,11 +180,11 @@ export function decodePages(seed:number,parts:Pin[],bodies:Uint8Array[]){
   return job({seed,parts,bodies},()=>decodeTiles(seed,parts,bodies),bodies.map(b=>b.buffer));
 }
 
-export async function openRelease(release: Release) {
+export async function openRelease(release: Release,signal?:AbortSignal) {
   const index = readRelease(release);
   await prepareHosts();
-  const bodies=await readPins(index.parts);
-  if(index.format===TREE||index.format===LAYERED)bodies.push(...await readPins(await treeLeaves(index,bodies)));
+  const bodies=await readPins(index.parts,signal);
+  if(index.format===TREE||index.format===LAYERED)bodies.push(...await readPins(await treeLeaves(index,bodies),signal));
   return assembleParts(index,bodies);
 }
 

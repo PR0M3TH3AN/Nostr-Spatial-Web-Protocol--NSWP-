@@ -232,3 +232,21 @@ it("opens Bellwater 640 east and back while preserving the original Studio and n
   expect(back.current.recipe).toEqual({ ...doc.recipe, district: [0, 0] });
   expect(back.atlas.root).toEqual(east.atlas.root);
 });
+
+it("reopens one pitched summit and the same narrow cut on four independent district heads",async()=>{
+  const r=newRecipe(34,640);
+  r.terrain.heightMm=0;
+  const profile={curve:"round" as const,core:10,noise:0,scale:2000,height:300000,pitchMm:8000};
+  r.edits=[{id:1,op:"add",radiusMm:320000,pointsMm:[[320000,4000,320000]],profile},
+    {id:2,op:"dig",radiusMm:1250,pointsMm:[[320000,304000,320000]]}];
+  const doc=await document(r);
+  const {atlas}=await editDistrict(storage(),doc,"Summit",[1,0]);
+  const {fieldAt}=await import("../src/voxel/field.js");
+  for(const i of [0,1])for(const j of [0,1]){
+    const b=(await readDistrict(atlas,[i,j]))!.recipe;
+    expect(b.edits.length).toBe(2);
+    const x=i?-320000:320000,z=j?-320000:320000;
+    expect(fieldAt(b,x,304000,z)).toBeGreaterThan(0);
+    expect(fieldAt(b,x,302000,z)).toBeLessThan(0);
+  }
+});

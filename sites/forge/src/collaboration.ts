@@ -1,6 +1,6 @@
 import { assetId, type Asset } from "./studio-assets.js";
 import { lantern, type Model } from "./studio-model.js";
-import { checked, MAX_BYTES } from "./library.js";
+import { checked, MAX_BYTES, sculptWork } from "./library.js";
 import { canonical } from "./voxel/canonical.js";
 import { nextStrokeId } from "./voxel/basins.js";
 import { chunksTouched, strokeBox } from "./voxel/field.js";
@@ -199,10 +199,12 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
   }
   const result = checked(r);
   if ("stroke" in edit) {
-    if (
-      result.edits.length !== base.edits.length + 1 ||
-      chunksTouched(result, result.edits.at(-1)!).length * result.edits.at(-1)!.pointsMm.length > 2304
-    )
+    // Shared landscape edits charge control sites and interpolation instead
+    // of all underlying voxels. Keep the original limit on volume strokes.
+    const last=result.edits.at(-1);
+    if (!last || result.edits.length!==base.edits.length+1 ||
+        (last.profile && result.boundsMm[3]>=160000 ? sculptWork(result,last)>8000000 :
+          chunksTouched(result,last).length*last.pointsMm.length>2304))
       throw Error("Use a shorter stroke.");
   }
   if (result.studio) validateClearance(result.studio, base.studio);
@@ -213,7 +215,9 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
 function separate(a: Stroke, b: Stroke) {
   const x = strokeBox(a),
     y = strokeBox(b);
-  return [0, 1, 2].some((i) => x[i + 3] < y[i] || y[i + 3] < x[i]);
+  // A landscape lift carries fine edits at any height through its X/Z footprint.
+  const axes = a.profile?.pitchMm || b.profile?.pitchMm ? [0,2] : [0,1,2];
+  return axes.some((i) => x[i + 3] < y[i] || y[i + 3] < x[i]);
 }
 // Simultaneous strokes can commute when disjoint. List indexes can shift, so a stale layout always retries.
 export function compatible(edit: Edit, later: RecordOfEdit[]) {

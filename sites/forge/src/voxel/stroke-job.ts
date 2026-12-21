@@ -2,8 +2,8 @@ import { canonical, sha256Hex } from "./canonical.js";
 import { adjustedStudio, bedChunks, chunksTouched, keyOf, strokeBox } from "./field.js";
 import { changedChannels } from "./basins.js";
 import type { Recipe, Stroke } from "./recipe.js";
-import { normalizeEdits } from "./strokes.js";
-import { checkBudget, MAX_BYTES } from "./sculpt-budget.js";
+import { landscapeBounds, normalizeEdits } from "./strokes.js";
+import { sculptBudget, MAX_BYTES } from "./sculpt-budget.js";
 import { streamedPlan, type Focus } from "./residency.js";
 
 export type StrokeFrame = { before: string; after: string };
@@ -24,17 +24,19 @@ export async function prepareStroke(input: Recipe, request: StrokeRequest) {
   const { frame, from, removed, focus, prior } = request;
   const edits = normalizeEdits(input.edits, input.boundsMm, input.district);
   const r = { ...input, edits };
-  const work = checkBudget(r);
+  const work = sculptBudget(r);
   stamps?.push(performance.timeOrigin + performance.now());
   const text = frame.before + canonical(edits) + frame.after;
   const bytes = new TextEncoder().encode(text);
   if (bytes.length > MAX_BYTES - 4096) throw Error("Keep the landscape and skybox below 1 MiB including save details.");
   stamps?.push(performance.timeOrigin + performance.now());
-  const before = { ...r, edits: edits.slice(0, from).concat(removed) };
+  // Undoing the last broad stroke changes the vertical band too.
+  const oldEdits = edits.slice(0, from).concat(removed);
+  const before = { ...r, edits: oldEdits, boundsMm: landscapeBounds(r.boundsMm,oldEdits,!!r.terrain.map) };
   const dirty = new Set<string>();
   const changed=removed.concat(edits.slice(from));
   for (const stroke of changed) {
-    for (const c of chunksTouched(r, stroke)) dirty.add(keyOf(c));
+    for (const c of chunksTouched(r, stroke, !!focus)) dirty.add(keyOf(c));
   }
   const cuts = changedChannels({ ...before, studio: adjustedStudio(before) }, { ...r, studio: adjustedStudio(r) });
   if (cuts.length) for (const c of bedChunks(r, cuts)) dirty.add(keyOf(c));

@@ -29,6 +29,22 @@ export const int = (v: unknown, what: string, lo = Number.MIN_SAFE_INTEGER, hi =
 export const WIDE_BOUNDS: Recipe["boundsMm"] = [-160000,-8000,-160000,160000,24000,160000];
 export const LARGE_BOUNDS: Recipe["boundsMm"] = [-320000,-8000,-320000,320000,24000,320000];
 
+// Persist a world-aligned sampling pitch with each broad additive stroke.
+// All levels divide both the district stride and the 128 m region stride.
+const pitches = [500,1000,2000,4000,8000,16000];
+export function landscapePitch(radiusMm: number) {
+  for (let i=pitches.length-1;i>=0;i--) if (radiusMm>=pitches[i]*32) return pitches[i];
+}
+
+export function landscapeBounds(bounds: Recipe["boundsMm"], edits: unknown, generated=false): Recipe["boundsMm"] {
+  const [x,y,z,X,Y,Z] = bounds;
+  if ((X!==160000 && X!==320000) || x!==-X || z!==x || Z!==X ||
+      !(y===-8000 && Y===24000 || y===-128000 && Y===384000)) return bounds;
+  const coarse = Array.isArray(edits) && edits.length<=LIMITS.strokes &&
+    edits.some(s=>s?.profile?.pitchMm!==undefined && s?.radiusMm && s?.pointsMm?.length);
+  return coarse || generated ? [x,-128000,z,X,384000,Z] : [x,-8000,z,X,24000,Z];
+}
+
 /** Also used for a stroke-only revision of an already verified landscape. */
 export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], district?: Recipe["district"]): Stroke[] {
   const e = (input ?? []) as unknown[];
@@ -43,18 +59,26 @@ export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], dis
     if (id <= lastId) throw new Error(`edits[${i}].id: ids rise in order`);
     lastId = id;
     if (o.op !== "add" && o.op !== "dig" && o.op !== "erode" && o.op !== "smooth") throw new Error(`edits[${i}].op: add, dig, smooth or erode`);
+    const radiusMm = int(o.radiusMm, `edits[${i}].radiusMm`, 0, LIMITS.radiusMm);
     const weather: Pick<Stroke, "pattern" | "strength" | "profile" | "flow" | "shapeOnly"> = {};
     if (o.profile !== undefined) {
       const p = o.profile as Partial<BrushProfile>;
       if (!p || typeof p !== "object" || Array.isArray(p) ||
-          Object.keys(p).some(k => !["curve","core","height","noise","scale","form"].includes(k)) ||
+          Object.keys(p).some(k => !["curve","core","height","noise","scale","form","pitchMm"].includes(k)) ||
           !(p.curve === "round" || p.curve === "ridge" || p.curve === "linear" ||
             p.curve === "level" && (o.op === "add" || o.op === "dig"))) throw Error("Unknown brush profile.");
       if(p.form!==undefined && (!landforms.includes(p.form)||p.curve==="level"||!(o.op==="add"||o.op==="dig")))throw Error("Unsupported landform.");
+      if(p.pitchMm!==undefined && (!pitches.includes(p.pitchMm) ||
+        !(o.op==="add" || o.op==="dig") || p.curve==="level" ||
+        boundsMm[1]!==-128000 || boundsMm[4]!==384000 ||
+        ![160000,320000].includes(boundsMm[3]) ||
+        radiusMm<Math.max(16000,16*p.pitchMm) || radiusMm>128*p.pitchMm))
+        throw Error("Invalid landscape pitch or brush radius.");
       weather.profile = {
+        ...(p.pitchMm ? {pitchMm:p.pitchMm} : {}),
         ...(p.form?{form:p.form}:{}),
         curve: p.curve, core: int(p.core, "brush core", 0, 85),
-        height: int(p.height, "brush height", 10, 2000), noise: int(p.noise, "brush texture", 0, 100),
+        height: int(p.height, "brush height", 10, p.pitchMm ? 320000 : 2000), noise: int(p.noise, "brush texture", 0, 100),
         scale: int(p.scale, "brush wavelength", 500, 8000),
       };
     }
@@ -68,7 +92,6 @@ export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], dis
       weather.pattern = o.pattern;
       weather.strength = int(o.strength, "erosion strength", 1, 3);
     }
-    const radiusMm = int(o.radiusMm, `edits[${i}].radiusMm`, 0, LIMITS.radiusMm);
     const pts = o.pointsMm as unknown[];
     if (!Array.isArray(pts) || pts.length > LIMITS.points) throw new Error(`edits[${i}].pointsMm: at most ${LIMITS.points} points`);
     if(physical(weather.pattern)){

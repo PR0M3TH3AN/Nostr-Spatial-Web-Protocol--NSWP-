@@ -1,4 +1,5 @@
-import { forms } from "../catalog.js";
+import { fitted } from "./openings.js";
+import { roomStyle } from "../catalog.js";
 import { toPlan } from "./frame.js";
 import type { Block, Brush, Finish } from "./studio.js";
 
@@ -274,7 +275,7 @@ function perimeter(pts: Point[], rim: Point[]) {
 function shell(b: Block, pts: Point[]) {
   const { h, y, thickness: t } = b,
     half = t / 2;
-  const style = forms[b.profile ?? "civic"],
+  const style = roomStyle(b),
     sign = winding(pts);
   const joints = sides(pts, t, true);
   // Preserve the exact floor bounds of early, unfitted sketches.
@@ -304,11 +305,12 @@ function shell(b: Block, pts: Point[]) {
         support: role === "step",
       });
     };
-    if (!door && !window) out.push({ rim: [a, d, e, c], bottom: y, top: y + h, support: false });
+    const manual=fitted(b,i,length,spare+250);
+    if (!manual && !door && !window) out.push({ rim: [a, d, e, c], bottom: y, top: y + h, support: false });
     else {
       // Frame a long frontage with a pair of windows. Leave space at
       // both mitres and between frames, and never squeeze the doorway.
-      const openings = [{ center: length / 2, width: door ? 1500 : Math.min(style.window, span - 200), door }];
+      const openings:{center:number;width:number;door:boolean;sill?:number;head?:number}[] = [{ center: length / 2, width: door ? 1500 : Math.min(style.window, span - 200), door }];
       if (door && b.windows && span > 4900) {
         const width = Math.min(style.window, (span - 1500) / 2 - 1000);
         const offset = 750 + (span - 1500) / 4;
@@ -317,15 +319,16 @@ function shell(b: Block, pts: Point[]) {
       }
       let prevL = a,
         prevR = c;
-      for (const { width, center, door: passage } of openings) {
+      for (const bay of manual??openings) {
+        const {width,center,door:passage}=bay;
         const left = center - width / 2,
           right = center + width / 2;
         const l = at(left, -sign * half),
           r = at(left, sign * half),
           m = at(right, -sign * half),
           n = at(right, sign * half);
-        const sill = passage ? 0 : style.sill,
-          head = passage ? 2200 : style.head;
+        const sill = bay.sill ?? (passage ? 0 : style.sill),
+          head = bay.head ?? (passage ? 2200 : style.head);
         out.push(
           { rim: [prevL, l, r, prevR], bottom: y, top: y + h, support: false },
           { rim: [l, m, n, r], bottom: y + head, top: y + h, support: false },
@@ -402,7 +405,7 @@ export function solids(b: Block): Solid[] {
 
 // Validate serverless imports before triangulation. Never accept geometry
 // described only by its axis-aligned envelope.
-export function validateSketch(b: Block, halfExtent=32000): Sketch {
+export function validateSketch(b: Block, halfExtent=32000, tall=false): Sketch {
   const s = b.sketch!;
   if (!s || !Array.isArray(s.points) || s.points.length > MAX_KNOTS || s.points.length < (isStrip(b) ? 2 : 3))
     throw Error("Trace a longer shape.");
@@ -428,7 +431,7 @@ export function validateSketch(b: Block, halfExtent=32000): Sketch {
       !s.width ||
       !Array.isArray(s.grades) ||
       s.grades.length !== rail(b).length ||
-      !s.grades.every((v) => Number.isSafeInteger(v) && b.y + v >= -8000 && b.y + b.h + v <= 24000)
+      !s.grades.every((v) => Number.isSafeInteger(v) && b.y + v >= (tall ? -128000 : -8000) && b.y + b.h + v <= (tall ? 384000 : 24000))
     )
       throw Error("Invalid trail elevation.");
     if (s.grades.some((v) => v !== 0)) next.sketch!.grades = s.grades.map((v) => v || 0);
@@ -461,6 +464,6 @@ export function validateSketch(b: Block, halfExtent=32000): Sketch {
       if (worldPoint(b, p).some((v) => !Number.isFinite(v) || Math.abs(v) > halfExtent+.00001))
         throw Error("Keep the trace inside the map.");
   }
-  if (b.type === "room" && b.y - b.thickness < -8000) throw Error("Raise the room floor.");
+  if (b.type === "room" && b.y - b.thickness < (tall ? -128000 : -8000)) throw Error("Raise the room floor.");
   return next.sketch!;
 }

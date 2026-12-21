@@ -1,4 +1,5 @@
 import {afterEach,expect,it,vi} from "vitest";
+import {generateLandscape} from "../src/landscape-generation.js";
 import {WorldAtlas, type AtlasStore} from "../src/world-atlas.js";
 import {packDistrict,unpackDistrict} from "../src/atlas-document.js";
 import {newRecipe,stateRoot,type Recipe} from "../src/voxel/recipe.js";
@@ -44,6 +45,15 @@ it("packs and restores an empty district and layered neighbour in the local stor
   await expect(unpackDistrict(store,right)).rejects.toThrow(/local/);
   expect(network).not.toHaveBeenCalled();
 });
+it("retains the eroded landscape, rivers and editable plants across district packing",async()=>{
+  const {store}=storage();
+  const doc=await document(generateLandscape(73,640,"moor",100,60,{erosion:60,rivers:true,vegetation:true}));
+  expect(doc.recipe.studio?.marks?.some(m=>m.kind==="river")).toBe(true);
+  expect(doc.recipe.studio?.plants?.length).toBeGreaterThan(0);
+  expect(doc.recipe.edits).toHaveLength(0);
+  const manifest=await packDistrict(store,doc);
+  expect(await unpackDistrict(store,manifest)).toEqual(doc);
+},15000);
 it("detects lost or mutated bytes on readback and refuses to return damaged documents",async()=>{
   const {store,bytes}=storage();
   const doc=await document(newRecipe(67,640));
@@ -55,4 +65,90 @@ it("detects lost or mutated bytes on readback and refuses to return damaged docu
   await expect(packDistrict(store,doc)).rejects.toThrow(/verify/);
   store.put=async()=>"0".repeat(64);
   await expect(packDistrict(store,doc)).rejects.toThrow(/verify/);
+});
+
+it("reuses unchanged regional bytes while keeping 320 m summit cuts out of the old flat tile codec",async()=>{
+  const {PageReuse}=await import("../src/page-reuse.js");
+  const cache=new PageReuse();
+  const {store}=storage();
+  const r=newRecipe(6,320);
+  r.edits=[{id:1,op:"add",radiusMm:160000,pointsMm:[[0,4000,0]],
+    profile:{curve:"round",core:10,noise:0,scale:2000,height:120000,pitchMm:4000}},
+    {id:2,op:"dig",radiusMm:1250,pointsMm:[[0,124000,0]]},
+    {id:3,op:"add",radiusMm:1200,pointsMm:[[135000,4000,100000]]}];
+  const first=await document(r);
+  const original=await packDistrict(store,first,cache);
+  expect(await unpackDistrict(store,original)).toEqual(first);
+  r.edits[1].radiusMm=1400;
+  const next=await document(r);
+  const updated=await packDistrict(store,next,cache);
+  expect(cache.reused).toBeGreaterThan(0);
+  expect(updated.parts.some(p=>p.slot==="tile"&&original.parts.some(q=>q.hash===p.hash))).toBe(true);
+  expect(await unpackDistrict(store,updated)).toEqual(next);
+});
+
+it("stages one neighbour, cancels on reversal and leaves failed travel retryable",async()=>{
+  const {DistrictStage}=await import("../src/district-stage.js");
+  const hint=new DistrictStage<string>();
+  const read=vi.fn(async (step:number[],_signal:AbortSignal)=>step.join(","));
+  hint.approach(0,0,read);
+  expect(read).not.toHaveBeenCalled();
+  hint.approach(295,0,read);
+  hint.approach(295,299,read);
+  expect(read).toHaveBeenCalledTimes(1);
+  hint.approach(0,-300,read);
+  expect(read.mock.calls[0][1].aborted).toBe(true);
+  expect(await hint.take([0,-1])).toBe("0,-1");
+  hint.approach(-280,0,async()=>{throw Error("bad page");});
+  expect(await hint.take([-1,0])).toBeUndefined();
+  hint.approach(290,0,read);
+  hint.clear();
+  expect(await hint.take([1,0])).toBeUndefined();
+});
+
+it("round-trips the Ferry Inn, both elevation extremes, lamps and forest as independently addressed regions",async()=>{
+  const {ferryTrial}=await import("../src/ferry-trial.js");
+  const {store}=storage();
+  const source=await document(ferryTrial());
+  const release=await packDistrict(store,source);
+  expect(source.recipe.studio!.plants!.length).toBeGreaterThan(600);
+  expect(source.recipe.format).toBe(6);
+  const shelter=source.recipe.studio!.blocks[1];
+  expect(shelter.y).toBeGreaterThan(100000);
+  expect(shelter.sketch!.points).toHaveLength(5);
+  expect(source.recipe.studio!.lights.some(l=>l.y>shelter.y)).toBe(true);
+  expect(release.parts.some(p=>p.slot==="branch")).toBe(true);
+  expect(await unpackDistrict(store,release)).toEqual(source);
+});
+
+it("keeps a generated heightmap and its separate editable stroke through spatial release assembly",async()=>{
+  const {landscapeWorld}=await import("../src/landscape-world.js");
+  const {hillsHeight}=await import("../src/voxel/field.js");
+  const {store}=storage();
+  const r=landscapeWorld(9,640,"fjords");
+  r.district=[0,0];
+  r.edits.push({id:1,op:"add",radiusMm:1500,pointsMm:[[0,hillsHeight(r,0,0),0]]});
+  const source=await document(r);
+  const release=await packDistrict(store,source);
+  expect(release.parts.map(p=>p.slot)).toEqual(["scene","tile"]);
+  expect(await unpackDistrict(store,release)).toEqual(source);
+});
+
+it("retains a regraded eroded base and a feathered mask across district packing",async()=>{
+  const {ElevationDraft}=await import("../src/elevation-draft.js");
+  const {followLandscape}=await import("../src/landscape-follow.js");
+  const {store}=storage();
+  const original=generateLandscape(73,640,"moor",100,60,{erosion:60,rivers:true,vegetation:true});
+  const draft=new ElevationDraft(original);
+  draft.curve={...draft.curve,scale:160};
+  draft.add();
+  draft.dab(315000,46000);
+  draft.curve={...draft.curve,terraces:5};
+  const doc=await document(followLandscape(original,checked(draft.recipe())));
+  expect(doc.recipe.format).toBe(9);
+  const manifest=await packDistrict(store,doc);
+  expect(await unpackDistrict(store,manifest)).toEqual(doc);
+  vi.mocked(store.put).mockClear();
+  expect(await packDistrict(store,doc)).toEqual(manifest);
+  expect(store.put).not.toHaveBeenCalled();
 });

@@ -393,6 +393,8 @@ export interface WorldSigner {
 }
 
 export interface WorldSignerOptions {
+  /** First timeout only. In-place keeps the frame alive and leaves a full reload to the visitor. */
+  retry?: "reload" | "in-place";
   /**
    * The Airlock of the client that brought the visitor (`arrival.returnAirlock()`), where it named no signer: the
    * signer is beside it. Never the world's own default Airlock: someone who opened the world's address themselves is
@@ -592,7 +594,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   let waited = false;
   /** The visitor pressed to have it asked again, and it hasn't answered yet. */
   let asking = false;
-  /** How many times its frame has been loaded again because it said nothing. Once by itself; then on a press. */
+  /** One automatic retry, then only on a press. */
   let again = 0;
   let waiting: ReturnType<typeof setTimeout> | undefined;
   /**
@@ -639,7 +641,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   /**
    * Give it the time, and say so when it runs out. A frame that never loaded (a moment without a network, a
    * browser that was busy) answers nothing however long it is waited for, so the first time the time runs out it
-   * is loaded once more, quietly, before anyone is told it is silent.
+   * is normally loaded once more, quietly, before anyone is told it is silent.
    */
   const wait = () => {
     waited = false;
@@ -650,8 +652,14 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (signingInNow) return wait();
       if (again === 0) {
         again = 1;
-        reload();
-        return wait();
+        if (opts.retry !== "in-place") {
+          reload();
+          return wait();
+        }
+        // Navigating a cross-origin frame can stall the render thread during
+        // compositor teardown. Keep listening for late replies and expose
+        // Retry now in case the original page never loaded at all.
+        tell({ t: "state", id: `s${++n}` });
       }
       waited = true;
       asking = false;

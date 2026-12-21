@@ -227,3 +227,20 @@ export class Roads {
     }
   }
 }
+
+// Hit test only on an explicit pick. Later roads cover earlier strokes.
+export function roadAt(marks: readonly Mark[], x: number, z: number) {
+  for (let k = marks.length - 1; k >= 0; k--) {
+    const m = marks[k];
+    if (m.kind !== "road" && m.kind !== "unroad") continue;
+    const reach = m.radius + (m.road?.walk ?? 0);
+    const points = fair(m.points);
+    for (let i = 0; i < points.length; i++) {
+      const [u,v] = points[i], [a,b] = points[Math.max(0,i-1)];
+      const dx = u-a, dz = v-b;
+      const t = Math.min(1,Math.max(0,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)));
+      if ((x-a-t*dx)**2+(z-b-t*dz)**2 <= reach**2)
+        return m.kind === "road" ? m : undefined;
+    }
+  }
+}

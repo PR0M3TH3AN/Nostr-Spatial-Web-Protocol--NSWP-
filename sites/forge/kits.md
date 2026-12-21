@@ -63,6 +63,14 @@ In Overview, choose **Wall**, **Floor** or **Room**, then turn on **Trace**. On 
 - **Path** always draws freehand. The default width is 1.6 m. Enter 0.4–6 m in Build. Choose a width while drawing tools are armed for the next path, or switch to Select to change an existing path. **Follow terrain** samples the top surface under the centre and sides of the trail. Turn it off before drawing to use one elevation for the whole stroke. Each cross section uses the highest sample plus a 4 cm lip. Steep side slopes can leave a raised edge. This tool does no excavation or grading. Draw inside a cave with Follow terrain off.
 - **Select** shows gold points for reshaping, mint for elevation or height and violet for rotation. Drag the surface between the points to move the piece. Movement and rotation preserve a path’s saved elevations. **Fit path to terrain** resamples after a move or a terrain edit. Editing a control point or path width uses the current Follow terrain setting. Undo restores a whole gesture. A cancelled drag leaves the previous shape and collision intact.
 
+### Pull a face or clip a corner
+
+With **Select** active, drag a gold edge handle on a rectangular room or floor. On a traced room or closed floor, use a blue midpoint to push or pull the whole face parallel to itself. The two adjacent edges lengthen or shorten to meet it. Gold points still move individual corners. Very short sides omit their blue handle when it would overlap a corner. Zoom closer to separate them.
+
+For a bevel, select the room or floor and choose **Architecture → Clip corner**. Drag a coral corner. The distance from the starting point sets the length cut from each adjacent side, using the current grid step. Release for one edit or cancel to keep the old footprint. **Undo** restores even the original rectangle. A successful clip makes a traced outline with one extra point. The entrance stays on the same wall, centred on its remaining length. Recheck steps and paths after changing a doorway.
+
+The outline allows 24 points. Loft rooms and rooms linked through shared walls retain rectangular handles so an edit cannot silently disconnect stairs or passages. Disconnect or remove the upper floor first if you want to clip a corner. A roof or trim can change shape when the trace generator takes over. The handles share one instanced draw for the selected object and save no extra geometry.
+
 ### Alignment and spacing
 
 **Hints** offers a mint guide near a corner, endpoint, midpoint, edge, door or axis through the stroke origin. **Magnet** accepts nearby matches. **No hints** disables the guides. On the wrist, cycle **Alignment** in Build. These settings are independent of **Snap to grid** and **Measured lines**. Snapping applies to corners and stroke endpoints after simplification so intermediate curve samples stay smooth. Disable Snap to keep millimetre placement. The terrain grid stays unchanged.
@@ -150,7 +158,9 @@ The editor reconstructs the exposure mask locally. Terrain meshes, masks, genera
 
 ## Roads and footways
 
-Open **Paint → Roads**. Set full road width and choose asphalt, gravel, dirt, cobblestone or sidewalk. Select the width of a sidewalk on each side and a centre marking. Choose **None** for paths. Draw a second stroke across the first for an intersection. The latest road surface wins in the crossing. Footways yield to the roadway and overlapping lanes lose their stripes. **Erase road** removes the paint under the brush and reveals the terrain and surviving plants.
+To change a route, choose **Paint → Roads → Pick existing road**, then tap the road or its footway. The most recently painted road wins at intersections. The controls copy its settings into the brush. Adjust them and choose **Apply to road**. The original centreline and paint order stay in place. Undo restores the previous settings. To draw a new road with the copied settings, draw normally instead of applying.
+
+Open **Paint → Roads**. Set full road width and choose asphalt, gravel, dirt, cobblestone or sidewalk. Select the width of a sidewalk on each side and a centre marking. Switching to dirt or cobblestone defaults to **None**. Choose another marking to override it. Draw a second stroke across the first for an intersection. The latest road surface wins in the crossing. Footways yield to the roadway and overlapping lanes lose their stripes. **Erase road** removes the paint under the brush and reveals the terrain and surviving plants.
 
 Use **Materials** to adjust each road finish including its layers, or apply a saved material to that slot. Capture the kit to share the designs. The stroke remembers the slot so editing a finish changes every road that uses it. Roads follow the terrain and fade on cliffs. They do not level hills, add raised kerbs, create separate decks in tunnels or infer a traffic network. Use **Path** for a structural walkway.
 
@@ -229,12 +239,36 @@ Run `node --import tsx sites/forge/bench-detail.mjs` from the repository root fo
 
 ## Shape the room
 
+This implements part of the [editable building plan](../../docs/plans/forge-districts-and-buildings.md#building-workflow-proposal). In **Select**, pick a room and choose **Cover room** if needed. Cycle **Roof** between the kit, flat, gable, hip and shed. Set rise in centimetres per metre of full span. Rise is capped at 3 m. Choose **Follow architecture** to clear the override. The shape follows clipped corners, rotation and footprint edits. Rectangular rooms share one instance batch per pitched shape. Traced rooms clip the planes to each triangle of the footprint.
+
+In **Kits**, **Restyle connected rooms** changes a linked building in one undo step. Existing windows keep their dimensions when profiles change. **Window dimensions** cycles among the four profiles and **Follow kit**. The loft's own window width still takes precedence. Explicit roof overrides survive restyling. Linked rooms keep individual roof spans. Continuous roof intersections, independently placed window cutouts and separate interior kits remain planned.
+
 Select a room, open **Kits**, choose **Orchard**, **Fjord**, **Neon** or **Atrium** and press **Restyle room**. A first style on an empty traced shell also fits the roof, openings and trim. Subsequent profile changes preserve the enabled options. Use **Paint world** separately to adopt the palette. For an example on a build with the sample installed, open `/?recipe=/orchard.json` and choose Overview. The [sample source](orchard.mjs) is also used for the offline event measurement.
 
-- **Cover room** adds a ceiling. Pitched kits also add a single ridge along the long local axis. Each roof triangle is clipped at that ridge, leaving concave cutouts open when the room rotates. The ceiling is the solid boundary. The pitch above it is decorative. **Look inside** hides roofs in Overview and leaves collision intact. Returning to ground restores them.
+- **Cover room** adds a ceiling. Pitched kits default to a single ridge along the long local axis. Each roof triangle is clipped at that ridge, leaving concave cutouts open when the room rotates. The ceiling is the solid boundary. The pitch above it is decorative. **Look inside** hides roofs in Overview and leaves collision intact. Returning to ground restores them.
 - **Bring in daylight** cuts window openings in available walls. On a traced plan, each eligible wall receives an opening and a wide entrance gets flanking windows. **Frame openings** adds trim. Windows have no glass or baked light. Trim is decorative.
 - Raise a room with **Move Y +**. **Support room** fits a solid base to the lowest sampled support. For a traced room Forge samples each corner and edge midpoint. The base follows the perimeter. **Reach entrance** fits straight steps to a clear, nearly level approach 0.1–3 m below the door. Clear a landing before adding stairs. The stairs follow the outward normal of the chosen edge. Turning a traced door resamples the new approach. An invalid landing cancels the edit. Changing the terrain or moving the building horizontally can change the ground under it. Remove and reapply supports and stairs to sample it again.
 - **Studio** starts with measured surfaces. **Orchard** uses timber posts and pitched roofs. **Fjord** uses ribs, narrow openings and a shallow roof. **Neon** uses broad windows and luminous bands. **Atrium** uses a flat cap, framed windows and a canopy. **Use building settings** starts new themed rooms with roof, windows and trim. **Restyle room** changes the selected room’s profile while respecting which features are enabled. **Paint world** changes the palette independently.
+
+### Ferry Inn · add an upper floor
+
+Draw a rectangular room on flat land. An 8 × 9 m room with 3 m walls is a good starting point. Select the room, open **Architecture** (on the wrist, **Room details**) and choose **Add upper floor and stairs**. **Bring in daylight** adds paired windows beside the entrance and on the upper façade. **Cover room** and **Frame openings** add a roof and bands. Use **Kits → Orchard → Restyle room** for timber fittings.
+
+- **Stairs** swaps sides as seen walking in. The stair wall stays solid. Move stairs away from shared passages before connecting rooms. A loft supports ground-level connections only.
+- **Floor rise** cycles through values from 2.7 to 3.6 m that fit. The run, upper deck, stairwell, guards and landings update together. **Height** changes the total envelope, leaving the landing at its current height. The lower room needs 6 m across the entrance and enough depth for the flight plus two 1.1 m landings and both walls.
+- **Window width** changes the bays together. **Isolate ground floors** hides upper structures and roofs for editing. **Show upper floors** restores the decks. Return to ground to restore roofs too. Inspection never removes collision.
+- Walk the stairs both ways in Explore. Foot support interpolates between treads. Check the approach for terrain, models and moving objects. Forge checks other construction brushes for stair obstructions. Moving the room moves its generated geometry together. Separately placed objects stay in world space.
+- **Remove upper floor and stairs** takes the added rise back off. Undo restores the previous revision. A loft requires world format 6. Removing the loft allows a lower format if the remaining features support it.
+
+## Edit walls and openings
+
+Draw a Room brush, or use Trace for an irregular perimeter. Use Select and open **Walls & openings** on desktop or on the wrist. The wall button starts at the main entrance and cycles around the perimeter. Rectangles use local axes. Traces count edges from one. After cycling, a green outline marks the current wall or fitted opening.
+
+- **Add window** and **Add passage** fit into a free interval. **Flank entrance with windows** adds a pair in one edit. Use the numbered opening button to switch between cuts, slide them along the wall and adjust width, height and window sill. Remove the last fitted cut on a wall to restore its automatic layout. The entrance stays centred.
+- A room can have up to twelve fitted cuts within its part budget. Leave 45 cm between frames, 25 cm above and space around the corners. Passages require at least 1 m width and 2.1 m height. Leave shared walls and the stair wall clear. Loft cuts apply downstairs.
+- **Project bay** and **Inset bay** reshape an unlinked, single-storey brush. Set width and depth first. Four new corners become editable handles. Existing cuts on that wall must fit on the moved face. Use Undo to recover the rectangle before connecting another room.
+- **Add connected wing** builds from a free rectangular wall at the same floor height. Set its depth before adding. Both rooms remain brushes. A shared passage follows the joint. Check the new foundation against the terrain in Explore.
+- Use **Room kit** for timber, tower, hull or civic detailing. Choose a roof and rise separately. Use **Kits** to restyle a connected building. A passage is an architectural opening. Add a travel door or a trigger separately for game behavior.
 
 ## Make a room from a path
 
