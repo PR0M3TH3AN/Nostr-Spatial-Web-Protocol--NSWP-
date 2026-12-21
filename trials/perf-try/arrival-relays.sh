@@ -15,7 +15,8 @@ for c in $BEFORE $AFTER; do
   git checkout -q --detach -f "$c" && npm run -s build >"$OUT/$c.log" 2>&1 && cp -r sites/gallery/dist "$OUT/$c" && echo "built $c" \
     || { echo "build failed: $c"; tail -5 "$OUT/$c.log"; exit 1; }
 done
-[ -f "$PORTAL/dist/walk/cyberspace/index.html" ] || (cd "$PORTAL" && npm run -s build >"$OUT/portal.log" 2>&1) || { tail -5 "$OUT/portal.log"; exit 1; }
+# Built here each time, with its functions' names kept.
+(cd "$PORTAL" && BITPORTAL_MINIFY=0 npm run -s build >"$OUT/portal.log" 2>&1 && test -f dist/walk/cyberspace/index.html) || { tail -5 "$OUT/portal.log"; exit 1; }
 echo "portal $(git -C "$PORTAL" log -1 --format=%h)"
 cd "$HERE" || exit 1
 # One visit each way in turn, so all of them meet the machine as it is then.
