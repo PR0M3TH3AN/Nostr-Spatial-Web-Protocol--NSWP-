@@ -2348,7 +2348,8 @@ BitBrowser on the Quest, with the headset at its usual 72 Hz, after it has been 
 5. Do 2 to 4 twice more.
    - Pass: at least 71 FPS, p95 at most 13.9 ms, peak at most 50 ms.
 
-**B. Bellwater 640 m, once (five minutes)**
+**B. Bellwater 640 m, once (five minutes). Hold this part for now (2026-12-21):** on the live build the headset shows only
+"9 views complete", not the numbers. The Forge is adding them; this part will say when it is ready.
 
 1. Open https://forge.bitblocks.network/?example=stress640 and enter VR.
 2. Walk to the **Quest 3S test** station, then choose **View → Quest 3S · Compare locally**. It moves you between nine
@@ -2371,7 +2372,7 @@ BitBrowser on the Quest, with the headset at its usual 72 Hz, after it has been 
      this yet. Instant is the target: the ground within 100 ms of your hand, and settled within 250 ms of letting go
      (500 ms with the big brush).
 
-**Send:** the seven screenshots (three from A, two from B, two from C) through the laptop drop page (Send
+**Send:** the screenshots (three from A, two from C, and two from B once it is ready) through the laptop drop page (Send
 screenshots), and the one word for C. Say if anything stuttered, went grey or reloaded.
 
 **What happens next:** these become the first Quest/laptop pair for the Forge's comparison tool. The laptop runs the
