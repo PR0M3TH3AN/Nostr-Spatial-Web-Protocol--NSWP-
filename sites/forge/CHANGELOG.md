@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Forge headset editing.** Keep the brush and hands readable over water. Short pointer guides appear near visible menu panels and the wrist keyboard, leaving the open workspace clear.
+
 - **Forge construction.** Select a room to fit individual windows and passages, project or recess a bay, add a connected wing and switch architectural kits. Open Lantern Tarn · Builders from My Worlds for a local 640 m comparison.
 
 - **Forge sculpting.** Broad surface brushes and long drags use a projected terrain estimate. Save and reopen larger histories without flattening earlier edits. Full-detail volume cuts keep their safety limits.

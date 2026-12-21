@@ -36,7 +36,7 @@
  *   // on select:         if (hit) xrConsole.press(hit);
  */
 import * as THREE from "three";
-import { createSheetMenu, type SliderGrab } from "./console-sheet.js";
+import { createSheetMenu, type SheetMenu, type SliderGrab } from "./console-sheet.js";
 import { archSwaps, type Controls, type UiView } from "./ui/model.js";
 import { createSaidLine } from "./said-line.js";
 import { hypot } from "@nswp/core";
@@ -48,6 +48,8 @@ export interface XrConsole {
   readonly gameAnchor?: THREE.Group;
   /** For opt-in wrist workspaces only. Grab immediately after pick. */
   readonly workspaceSurface?: THREE.Mesh | null;
+  /** Visible sheet and panel bounds for an editor aim guide. Exclude the supporting wrist. */
+  guideSheet?(slot: number): Pick<SheetMenu, "surface" | "layout"> | null;
   grabSlider?(hit: string): SliderGrab | null;
   /** Add this to the scene (not to the camera or the rig). */
   group: THREE.Group;
@@ -404,6 +406,10 @@ export function createConsole(
 
   const con: XrConsole = {
     group, gameAnchor,
+    guideSheet(slot) {
+      if (!open || !group.visible || (mount === "wrist" && arm && grips[slot]?.hand === arm)) return null;
+      return sm;
+    },
     get workspaceSurface() {
       return open && opts.keepWrist?.(sm.section) ? sm.surface : null;
     },

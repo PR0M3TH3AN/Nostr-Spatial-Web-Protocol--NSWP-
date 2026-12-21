@@ -4327,7 +4327,8 @@ async function worldTrials() {
     async function ray(label,drag=0) {
       const ok = await ev(label => {
         const con = window.__nswpTest.console;
-        const arch = label==="outside" ? con.workspaceSurface.localToWorld(con.group.position.clone().set(.56,0,0)).toArray()
+        const arch = label==="outside" ? con.workspaceSurface.localToWorld(con.group.position.clone().set(.53,.46,0)).toArray()
+          : label==="gap" ? con.workspaceSurface.localToWorld(con.group.position.clone().set(-.105,-.06,0)).toArray()
           : con.sheet.whereIs(label);
         if (!arch) return false;
         let top = window.__nswpTest.console.group; while (top.parent) top = top.parent; let c = null; top.traverse((o) => { if (!c && o.isPerspectiveCamera && o.parent && o.parent !== top) c = o; });
@@ -4346,6 +4347,14 @@ async function worldTrials() {
       check("wrist ray target " + label, ok, await consoleState());
       if (!ok) return;
       await frames(6);
+      if (label==="gap") {
+        check("No pointer through the transparent editing area",await ev(()=>{
+          let scene=window.__nswpTest.console.group;
+          while(scene.parent) scene=scene.parent;
+          return !scene.getObjectsByProperty("name","forge-palette-ray").some(g=>g.visible);
+        }));
+        return;
+      }
       if(label==="Plant"||label==="outside") {
         check("Controller guide reaches wrist plane at " + label,await ev(outside=>{
           const con=window.__nswpTest.console;
@@ -4379,6 +4388,7 @@ async function worldTrials() {
       await ray(mode);
     }
     await ray("outside");
+    await ray("gap");
     await ray("Plant");
     await ray("Forest");
     const wristRows = () => ev(() => window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.map(i=>i.id));
@@ -4400,6 +4410,13 @@ async function worldTrials() {
         clear:lines.length===2 && lines.every(l=>!l.visible) && !scene.getObjectByName("nswp-floor-reticle").visible};
     });
     const wristText=await ev(()=>window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.find(i=>i.id==="fg-range-plant")?.slider?.text?.());
+    check("Brush draws after water but still clips against solid surfaces", await ev(()=>{
+      let scene=window.__nswpTest.console.group;
+      while(scene.parent) scene=scene.parent;
+      const brush=scene.getObjectByName("forge-brush");
+      return brush.material.depthTest && !brush.material.depthWrite && brush.renderOrder>0 &&
+        ["forge-water","forge-ocean"].every(name=>scene.getObjectsByProperty("name",name).every(w=>w.renderOrder<brush.renderOrder));
+    }));
     check("Editor hides both rays and the floor ring",(await preview()).clear,await preview());
     check("Wrist radius previews without painting",Math.abs(wristRadius-9)<0.4&&wristRadius===parseFloat(wristText)&&(await forge()).root===m.root,[wristRadius,wristText]);
     await ray("Materials");

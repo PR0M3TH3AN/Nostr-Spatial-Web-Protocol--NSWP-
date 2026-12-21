@@ -1,6 +1,10 @@
-# Forge delivery map · 18 December 2026
+# Forge delivery map · 21 December 2026
 
 This is a snapshot of the alpha, based on the [editor guide](../../sites/forge/README.md), [kit recipes](../../sites/forge/kits.md), [game HUD](../forge-game-hud.md), [storage limits](../../sites/forge/storage.md) and [door process](../../sites/forge/doors.md). “Working” means an implemented path exists. Real Quest comfort, sustained speed, public relay retention and multi-device recovery need separate tests.
+
+## Lantern Tarn · Builders
+
+[Open the 640 m map](https://forge.bitblocks.network/?recipe=/lantern-tarn.json) or choose it in My Worlds. The [release checklist](../todo/forge.md#release-and-headset-checks) separates changes shipped in #1972 from editor fixes awaiting release and physical Quest 3S checks. The loaded-map benchmark runs locally.
 
 ## Pump House checklist
 
@@ -50,7 +54,7 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 | Arrival and editing | Blank miniature before the airlock opens, gray measured workspace, two-hand grab, rotate and scale, pan, orbit, fit, walk and Explore. A 1.8 m person and XYZ give scale. | Check transitions and wrist readability in BitBrowser. Automatic banana, person and elephant changes remain an idea. The system safety boundary belongs to the headset. |
 | Interface | Desktop shortcuts and grouped tools, top commands, contextual properties, matching wrist controls, brush shortcuts, separate Water and Paint, World Settings, Arch and game UI. Editor stows items. Explore respects world and door permissions. | Test repeated Edit, Explore, Bag and Arch switching with held items, the smallest viewports, overlays and error sounds. Touch is best suited to browsing and play. |
 | Ground | Local voxel sculpting, smoothing, ten landforms, erosion and weathering, optional paint, adjustable slopes and brush profiles. Workers process expensive strokes. | Default patch is 64 × 64 m. Large strokes still have bounded work. Stress adjacent edits, cliff edges, bridges and collision recovery before growing it. |
-| Architecture | Free placement, optional snapping and hints, curved walls, traced rooms and floors, paths, roof, trim, opening and foundation generation, individual finishes, edit handles, lights and entrance checks. | Improve intent at complex joins, upstairs and stacked rooms. Test door clearances and walking off edges. Authored structures must stay fixed when natural objects follow terrain. |
+| Architecture | Free placement and snapping, curved walls, traced rooms and floors, paths, face edits, clipped corners, fitted windows and passages, connected wings, stairs, roofs, trim, foundations and architectural kits. | Improve intent at complex joins, upstairs and stacked rooms. Test door clearances and walking off edges. Authored structures must stay fixed when natural objects follow terrain. |
 | Materials and kits | Share recipes for colors, brushes, vegetation and profiles. Four solid layers, gradients, masks, independent noise for surface response, relief stamps and sphere preview. | External texture and mesh packs, verified third-party generator formats, versioned kit dependencies and a searchable [community store](../backlog/forge-asset-store.md) remain open. |
 | Water and shore | Adjustable water level, ponds, ocean and stream presets, downhill channels, shaped beds, waves, depth tint, sky reflection, foam, debris, submerged audio and color. | Stress loops, abrupt drops and reshaping banks. This is a bounded procedural approximation. Test camera angles above and below the surface. |
 | Atmosphere and sound | Daylight and clouds, wind and vegetation movement, weather and sound choices, decals, local lights, trigger audio and music. A saved world can become a static 3D backdrop under the receiving world's sky. | Compare the workshop probe with sky reflections on hardware. Point lights have no dynamic shadows. Skyboxes are snapshots. |
@@ -69,7 +73,7 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 - [x] [Multi-selection and welding](../../sites/forge/kits.md#move-and-combine-selections), desktop part dragging and two-grip translation, yaw and uniform scaling of one part. Browser trials cover selection, triangle export, simulated grip measurements and undo.
 - [ ] Verify physical grip precision, panel reach, tiny edges and long edits on Quest. Next add symmetry and subdivision. Track the rest in the [mesh plan](../backlog/forge-mesh-modelling.md).
 
-## Current priority · 20 December 2026
+## Current priority · 21 December 2026
 
 [Continuous districts and editable buildings](forge-districts-and-buildings.md) takes priority after the door tools. Prove a walk across two 640 m districts first. Test a building and river on the boundary, local edits and recovery, then measure a four-district crossing on Quest 3S. The [integration checklist](../todo/forge.md) tracks the proposed building workflow, [multiscale sculpting](forge-terrain-scales.md) and [probe lighting](forge-lighting-probes.md) separately from delivered features.
 
