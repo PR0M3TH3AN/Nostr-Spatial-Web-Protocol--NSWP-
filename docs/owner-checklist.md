@@ -26,7 +26,7 @@ Update BitBrowser first: the update feed offers the Dev 2026-12-21 picker build.
 
 - [ ] **2. New Quest 3S checks,** each once it is out (111, 112 and 114 are ready now):
   - **Quest check 111. The Forge over water:** the brush, your hands and the menu's guide lines, at Lantern Tarn.
-    Live since 2026-12-21 (build f464c5e7). Also the three 30-second Lantern Tarn runs it lists.
+    Live since 2026-12-21 (build 1597b58f, kit 0.171.0, is the one live now). Also the three 30-second Lantern Tarn runs it lists.
   - **Quest check 112. The BitBrowser Dev picker build:** the file picker, staying signed in, the microphone and
     dictation, the keyboard, BitLogin's popup, and saving files. Ready now.
   - **Quest check 113. The Forge's Quest target,** about 10 minutes, parts A and C ready now (B waits on a Forge fix): three 30-second Lantern
