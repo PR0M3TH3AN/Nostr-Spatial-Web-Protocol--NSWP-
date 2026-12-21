@@ -35,21 +35,27 @@ export const addressOf = (at: At) => `/?example=stress640&${param}=${at.run}-${a
  * its own and a copy each frame, wherever the browser offers one, and decides as the session starts.
  */
 export function chooseRoute(at: At | null, scope: { XRWebGLBinding?: { prototype: object } } = globalThis as never) {
-  if (!at || entries[at.entry - 1]!.today || !scope.XRWebGLBinding) return;
-  delete (scope.XRWebGLBinding.prototype as { createProjectionLayer?: unknown }).createProjectionLayer;
+  const offered = offersLayers(scope);
+  if (at && !entries[at.entry - 1]!.today && scope.XRWebGLBinding)
+    delete (scope.XRWebGLBinding.prototype as { createProjectionLayer?: unknown }).createProjectionLayer;
+  return offered;
 }
+const offersLayers = (scope: { XRWebGLBinding?: { prototype: object } } = globalThis as never) =>
+  !!scope.XRWebGLBinding && "createProjectionLayer" in scope.XRWebGLBinding.prototype;
+/** Without a projection layer to compare, entries 1 and 2 would be the same thing measured twice. */
+export const switchOff = "Turn off “Faster drawing in VR worlds” in BitBrowser's Developer options, restart BitBrowser, then run this again.";
 /** And its eye size. The renderer takes it only before a session. */
 export function chooseEye(at: At | null, xr?: Pick<T.WebXRManager, "setFramebufferScaleFactor">) {
   if (at) xr?.setFramebufferScaleFactor(entries[at.entry - 1]!.eye);
 }
 
-type Layer = { framebufferWidth?: number; framebufferHeight?: number; textureWidth?: number; textureHeight?: number };
+type Layer = { antialias?: boolean; framebufferWidth?: number; framebufferHeight?: number; textureWidth?: number; textureHeight?: number };
 /** What the session really got, whatever was asked. */
 export function layerOf(session: { renderState: { baseLayer?: unknown; layers?: readonly unknown[] } }) {
   const base = session.renderState.baseLayer as Layer | null | undefined;
   const layer = base ?? (session.renderState.layers?.[0] as Layer | undefined);
   const width = base ? base.framebufferWidth : layer?.textureWidth, height = base ? base.framebufferHeight : layer?.textureHeight;
-  return width && height ? { route: base ? "webgl-layer" as const : "projection-layer" as const, width, height } : null;
+  return width && height ? { route: base ? "webgl-layer" as const : "projection-layer" as const, width, height, antialias: base?.antialias ?? null } : null;
 }
 
 const water = new Set(["forge-water", "forge-ribbons"]), particles = new Set(["forge-particles", "forge-spray", "forge-heat", "forge-weather"]);
@@ -116,14 +122,15 @@ const spot = stops.find((s) => s[0] === "fires") as [string, number, number, num
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 const go = (at: At) => location.assign(buildArrivalUrl(new URL(addressOf(at), location.origin).href, { immersive: true }));
 
-/** Bellwater 640's own page only. `at` is the entry this page is, or null before the test is started. */
-export function installFrameCost(kit: WorldKit, forge: Forge, at: At | null) {
+/** Bellwater 640's own page only. `at` is the entry this page is, or null before the test is started; `offered` is `chooseRoute`'s. */
+export function installFrameCost(kit: WorldKit, forge: Forge, at: At | null, offered = offersLayers()) {
   const xr = kit.editorXR?.(), c = kit.controls;
   let status = "", running = false, rows: CostRow[] = at ? read(at.run) : [];
   const done = () => !!at && !running && at.entry === entries.length && status.startsWith("Done");
   const stopped = () => !running && !done();
   const start = () => {
     if (!xr?.isPresenting) return c.say("Enter VR first.");
+    if (!at && !offered) { status = switchOff; c.add(); return c.say(switchOff); }
     go({ run: Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join(""), entry: 1 });
   };
   c.add({ id: "forge-cost", section: "view", icon: "vr", hidden: () => running, label: "What costs a frame here · 5 min", act: start },
@@ -166,6 +173,10 @@ export function installFrameCost(kit: WorldKit, forge: Forge, at: At | null) {
           if (!a.busy) return;
         }
       };
+      if (here.today && !offered) {
+        console.info(`FORGE-COST stopped ${at.run} ${at.entry} no createProjectionLayer`);
+        throw Error(switchOff);
+      }
       kit.closeEditor?.();
       c.say(part + " · Stand still and look ahead.");
       hold = holdDetail(forge.frameBudget, forge.stream.pressure, () => forge.widenDetail());
@@ -185,7 +196,7 @@ export function installFrameCost(kit: WorldKit, forge: Forge, at: At | null) {
         const layer = layerOf(session), size = layer ? layer.width + "x" + layer.height : "0x0", route = layer?.route ?? "unknown";
         // Asked beside got, so a setting the headset ignored shows as ignored.
         if (!stepped)
-          console.info(`FORGE-COST entry ${at.run} ${at.entry} asked ${here.today ? "as-today" : "webgl-layer"} eye ${here.eye} got ${route} ${size} samples ${leave.samples ?? "?"}`);
+          console.info(`FORGE-COST entry ${at.run} ${at.entry} asked ${here.today ? "as-today" : "webgl-layer"} eye ${here.eye} got ${route} ${size} samples ${leave.samples ?? "?"} antialias ${layer?.antialias ?? "?"} offered-projection ${offered ? "yes" : "no"}`);
         stepped = true;
         const cols: number[][] = [[], [], [], []];
         let last = performance.now();
@@ -205,7 +216,8 @@ export function installFrameCost(kit: WorldKit, forge: Forge, at: At | null) {
       if (at.entry < entries.length) return go({ run: at.run, entry: at.entry + 1 });
       status = "Done · The numbers are in the headset's log";
     } catch (error) {
-      status = part + " stopped" + (error instanceof Error && error.message !== "Interrupted" ? " · " + error.message : "") + " · Press to start again";
+      const why = error instanceof Error ? error.message : "";
+      status = why === switchOff ? why : part + " stopped" + (why && why !== "Interrupted" ? " · " + why : "") + " · Press to start again";
     } finally {
       running = false;
       forge.benchmarkFrame = undefined;

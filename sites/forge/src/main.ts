@@ -60,7 +60,7 @@ let forge: Forge | null = null;
 // Keep the signer frame stable while editing, walking or in XR.
 configure({ signerRetry: "in-place" });
 const cost = stress640 ? readAt(location.search) : null;
-chooseRoute(cost);
+const layersOffered = chooseRoute(cost);
 const label = mapLabel(() => short(runningBuild()));
 void startWorld({
   site: pump ? "forge-pump-dusk" : highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
@@ -351,7 +351,7 @@ void startWorld({
           const {installSharing}=await import("./stress-controls.js");
           sharing=installSharing(kit,kit.monitor,pulse,()=>forge!.adaptiveReading(),forge);
         }
-        if(stress640)installFrameCost(kit,forge,cost);
+        if(stress640)installFrameCost(kit,forge,cost,layersOffered);
         const sceneRows=sceneBenchmark(kit,forge,visiting);
         if (!stress640) {
           const current = forge;

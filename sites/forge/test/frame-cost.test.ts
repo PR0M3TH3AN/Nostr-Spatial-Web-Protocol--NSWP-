@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { addressOf, chooseEye, chooseRoute, entries, layerOf, LeaveOut, readAt, skips, stepS, settleS, type Step } from "../src/frame-cost.js";
+import { addressOf, chooseEye, chooseRoute, entries, installFrameCost, layerOf, LeaveOut, readAt, skips, stepS, settleS, switchOff, type Step } from "../src/frame-cost.js";
 import { perfLog } from "../src/test-readout.js";
 
 afterEach(() => vi.restoreAllMocks());
@@ -30,7 +30,9 @@ it("turns off three's own targets only for the entries that ask", () => {
     return "createProjectionLayer" in s.XRWebGLBinding.prototype;
   };
   expect([null, 1, 2, 3, 4, 5].map(has)).toEqual([true, true, false, false, false, true]);
-  expect(() => chooseRoute({ run: "1a2b3c4d", entry: 2 }, {})).not.toThrow();
+  // What the browser offered is told before the route is taken away.
+  expect(chooseRoute({ run: "1a2b3c4d", entry: 2 }, scope())).toBe(true);
+  expect(chooseRoute({ run: "1a2b3c4d", entry: 2 }, {})).toBe(false);
   const set = vi.fn();
   chooseEye(null, { setFramebufferScaleFactor: set });
   expect(set).not.toHaveBeenCalled();
@@ -39,8 +41,8 @@ it("turns off three's own targets only for the entries that ask", () => {
 });
 
 it("says what the session really got, whichever layer it has", () => {
-  expect(layerOf({ renderState: { baseLayer: { framebufferWidth: 2352, framebufferHeight: 1232 } } })).toEqual({ route: "webgl-layer", width: 2352, height: 1232 });
-  expect(layerOf({ renderState: { baseLayer: null, layers: [{ textureWidth: 3360, textureHeight: 1760 }] } })).toEqual({ route: "projection-layer", width: 3360, height: 1760 });
+  expect(layerOf({ renderState: { baseLayer: { framebufferWidth: 2352, framebufferHeight: 1232, antialias: true } } })).toEqual({ route: "webgl-layer", width: 2352, height: 1232, antialias: true });
+  expect(layerOf({ renderState: { baseLayer: null, layers: [{ textureWidth: 3360, textureHeight: 1760 }] } })).toEqual({ route: "projection-layer", width: 3360, height: 1760, antialias: null });
   expect(layerOf({ renderState: {} })).toBeNull();
 });
 
@@ -84,4 +86,27 @@ it("prints the agreed lines: one run through every entry, and the size on each s
   const log = perfLog("xr", "1a2b3c4d");
   log.start("eye-0.7", "2352x1232"); log.end("eye-0.7");
   expect(said.mock.calls.flat()).toEqual(["FORGE-PERF start 1a2b3c4d eye-0.7 2352x1232", "FORGE-PERF end 1a2b3c4d eye-0.7"]);
+});
+
+it("stops at once, and says which switch to turn off, where there is no projection layer to compare", async () => {
+  const lines = vi.spyOn(console, "info").mockImplementation(() => {});
+  const rows = new Map<string, { label: string | (() => string); hidden?: () => boolean; act(): void }>(), said: string[] = [];
+  const session = new EventTarget();
+  const kit = {
+    editorXR: () => ({ isPresenting: true, getSession: () => session }),
+    controls: { add: (...a: { id: string }[]) => a.forEach((r) => rows.set(r.id, r as never)), say: (t: string) => said.push(t) },
+  };
+  const forge = { ready: true, stream: { bundled: true }, blockout: { atmosphere: {} }, testClock: { gpu: { stop() {} } } };
+  vi.stubGlobal("document", new EventTarget());
+  try {
+    installFrameCost(kit as never, forge as never, { run: "1a2b3c4d", entry: 1 }, false);
+    await vi.waitFor(() => expect(said).toEqual([switchOff]));
+    expect(lines.mock.calls.flat()).toEqual(["FORGE-COST stopped 1a2b3c4d 1 no createProjectionLayer"]);
+    // And before a run is begun, nothing is opened at all.
+    said.length = 0;
+    installFrameCost(kit as never, forge as never, null, false);
+    rows.get("forge-cost")!.act();
+    expect(said).toEqual([switchOff]);
+    expect((rows.get("forge-cost-status")!.label as () => string)()).toBe(switchOff);
+  } finally { vi.unstubAllGlobals(); }
 });
