@@ -9,8 +9,9 @@ Last updated: 2026-12-21, evening (kit 0.171.0 releasing today; the BitBrowser u
 words to the session that owns each item.
 
 Done since 2026-12-16 and taken off: the Forge #1973 deploy (live 2026-12-21, build f464c5e7); BitRelay #97, which
-brought the live Agent release into main (merged 2026-12-21); your yes to BitRelay's deploy once the framed Drive is
-out, and to a native Files page that holds your files ("Yes bitrelay can hold them. Go native"); Blossom on BitRelay;
+brought the live Agent release into main, and its deploy (live 2026-12-21, c7ddaca1, with the framed Drive for
+now: BitRelay is taking that frame out on your word); your yes to a native Files page that holds your files ("Yes
+bitrelay can hold them. Go native"); Blossom on BitRelay;
 your BitRelay allowance; the kit plugin 0.166.1; and the BitUnlock steps up to listing both plans.
 
 ## Your word (a minute each)
