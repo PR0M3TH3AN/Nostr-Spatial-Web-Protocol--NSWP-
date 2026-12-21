@@ -1224,6 +1224,35 @@ async function highlandTrial() {
         readout.eyes===2&&data.build.startsWith(readout.build)&&readout.level===0&&readout.reach===80&&readout.rows.length===9&&readout.rows.every(r=>r.workMs>0&&r.calls>0&&r.triangles>0),readout);
       await press("-discard");
       check("local deletion",!JSON.stringify(await status()).includes("forge-route-save"));
+      // Test this map, pressed just after a slow spell has lowered the governor. Real slow frames, not a set level.
+      const detail=()=>ev(()=>{const a=window.__forge.adaptive();return {level:a.budget,reach:a.stream?.reachMm/1000,failures:a.stream?.failures};});
+      const slow=on=>ev(on=>{
+        cancelAnimationFrame(window.__slow);
+        const spin=()=>{const end=performance.now()+30;while(performance.now()<end);window.__slow=requestAnimationFrame(spin);};
+        if(on)spin();
+      },on);
+      await slow(true);
+      check("slow frames lower the governor",await h.until(async()=>(await detail()).level>0,20000),await detail());
+      const lowered=await detail();
+      const map=id=>ev(id=>window.__nswpTest.controls.view().sections.flatMap(s=>s.items).find(i=>i.id==="fg-access-test-map"+id)?.label,id);
+      const run=id=>ev(id=>window.__nswpTest.controls.run("fg-access-test-map"+id),id);
+      await run("");
+      await page.waitForTimeout(1500);
+      const during=await detail();
+      check("a streamed map's test starts, and stays at full detail through slow frames",during.level===0&&during.reach===80&&/Stop/.test(await map("")),{lowered,during});
+      await slow(false);
+      if(!await h.until(()=>map("-result"),80000))throw Error("Map test timeout");
+      check("the lowered level comes back",(await detail()).level>0,await detail());
+      const said={verdict:await map("-verdict"),result:await map("-result"),identity:await map("-identity")};
+      console.log("Test this map",said);
+      check("the map's answer, timings and place are on the wrist",/^Smooth: (yes|nearly|no)\. /.test(said.verdict)&&/ FPS · p95 .+ · gpu /.test(said.result)&&
+        /draws · .+ triangles · 2 eyes · .+ · level 0 held · build [0-9a-f]{8} · map [0-9a-f]{8} · xr-emulated$/.test(said.identity),said);
+      const saved=page.waitForEvent("download",{timeout:5000});
+      await run("-save");
+      const scene=JSON.parse(readFileSync(await (await saved).path(),"utf8"));
+      if(process.env.FORGE_SCENE_READOUT_OUT)writeFileSync(process.env.FORGE_SCENE_READOUT_OUT,JSON.stringify(scene)+"\n");
+      check("Test this map saves the same shape",scene.kind==="forge-readout"&&scene.version===1&&scene.test==="map"&&scene.level===0&&scene.reach===80&&scene.eyes===2&&
+        scene.rows.length===1&&scene.rows[0].workMs>0&&scene.rows[0].calls>0&&!reports.length&&!h.errors.length,[scene,h.errors.slice(0,3)]);
       return;
     }
     if(LARGE && process.env.FORGE_BENCH_OUT){
