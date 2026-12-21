@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.171.0
+
+- **The kit's plugin, cut for kit 0.171.0** (`plugins/bitportal-kit/`, version 0.171.0): nothing in it changed since kit 0.170.1, so there is nothing new to publish.
 - **Local headset panels.** A client can provide one interactive surface for a client tab in the floating console. Pointer hits and stick scrolling stay on that surface. Worlds cannot register one through the bridge.
 
 - **Headset conversations.** Recent messages show the correct age. Long thread names and suggestions stay within their fields, leaving Close, Send and the other tabs accessible.
