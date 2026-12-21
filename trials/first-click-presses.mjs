@@ -2,7 +2,7 @@
 // checkout's Grove under its built rules, in Chrome with its own pointer lock and raw mouse presses:
 //   - a first click on a panel: the panel hears it once, and the mouse is taken;
 //   - the next click is an ordinary one, and is heard too;
-//   - after Escape and back, a first click on empty air takes the mouse and presses nothing;
+//   - with the mouse given back, a first click on empty air takes the mouse and presses nothing;
 //   - a first click with a doorway on the dot goes nowhere: a doorway is walked into;
 //   - no page errors.
 //
@@ -97,25 +97,28 @@ try {
   await page.waitForTimeout(200);
   check("the next click is heard as well", (await heard()) === 2, { heard: await heard() });
 
-  // Letting go as Escape does; the menu comes up, and is put away. Chrome gives the mouse again a second or so after.
+  // Give the mouse back with no menu: a box to type in takes the keys, and the kit lets the mouse go for it (closing the
+  // menu would ask for the mouse again, and the next click would not be a first one). Then the box goes away.
   const again = async (turn, pitch) => {
-    await ev(() => document.exitPointerLock());
-    await until(() => ev(() => window.__nswpTest.hud?.open));
-    await ev(() => window.__nswpTest.hud?.setOpen(false));
-    await page.waitForTimeout(1700);
-    if (await locked()) await ev(() => document.exitPointerLock());
-    if (await ev(() => window.__nswpTest.hud?.open)) await ev(() => window.__nswpTest.hud.setOpen(false));
-    await page.waitForTimeout(300);
+    await ev(() => {
+      const box = document.createElement("input");
+      document.body.append(box);
+      box.focus();
+      box.blur();
+      box.remove();
+    });
+    const free = await until(async () => !(await locked()));
     await ev(([y, p]) => window.__nswpTest.face(y, p), [turn, pitch]);
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(1500);
+    return !!free && !(await locked()) && !(await ev(() => window.__nswpTest.hud?.open));
   };
   await ev(() => window.__panel.close());
-  await again(0, 60);
+  const freeForAir = await again(0, 60);
   const before = await ev(() => ({ at: window.__nswpTest.where(), url: location.href }));
   await page.mouse.down();
   await page.mouse.up();
   const air = await until(locked);
-  check("a first click on empty air takes the mouse and presses nothing", !!air && (await heard()) === 2, { air, heard: await heard() });
+  check("a first click on empty air takes the mouse and presses nothing", freeForAir && !!air && (await heard()) === 2, { freeForAir, air, heard: await heard() });
 
   const door = await ev(() => window.__nswpTest.mainDoorView?.() ?? null);
   if (door) {
