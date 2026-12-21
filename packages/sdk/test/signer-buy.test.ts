@@ -107,6 +107,49 @@ describe("buying a listing, and asking what is held", () => {
     expect(await no).toBeNull();
   });
 
+  it("says what became of it: paid with no receipt, a certain no, words of its own, or nothing certain", async () => {
+    const asked = (reply: Record<string, unknown> | null) => {
+      const answer = signer.buyAnswer(LISTING);
+      const id = last("buy").id;
+      say({ t: "asking", id });
+      if (reply) say({ ...reply, id } as Parameters<typeof say>[0]);
+      return answer;
+    };
+    const e = receipt();
+    expect(await asked({ t: "bought", receipt: e })).toMatchObject({ is: "bought", event: e, buyer: me });
+    expect(await asked({ t: "unconfirmed", order: "order_1" })).toEqual({ is: "unconfirmed", order: "order_1" });
+    expect(await asked({ t: "unconfirmed" })).toEqual({ is: "unconfirmed", order: null });
+    // It says it was paid: a receipt that doesn't check out here is no proof it wasn't.
+    expect(await asked({ t: "bought", receipt: receipt({ buyerPubkey: getPublicKey(key(9)) }) })).toEqual({ is: "unconfirmed", order: null });
+    expect(await asked({ t: "refused", why: "declined" })).toEqual({ is: "declined" });
+    const words = "600 sats of this was paid, and the rest didn't go. You have no receipt yet, and what was paid can't be taken back from here. It is kept under Purchases on BitLogin's own page as not finished: finish it there, or ask again.";
+    expect(await asked({ t: "refused", words })).toEqual({ is: "refused", words });
+    // A plain no is also what a question that ran out gets: nothing certain.
+    expect(await asked({ t: "refused" })).toEqual({ is: "unanswered" });
+    const slow = asked(null);
+    await vi.advanceTimersByTimeAsync(5 * 60_000 + 1);
+    expect(await slow).toEqual({ is: "unanswered" });
+    // `buy` itself is as it was: the receipt, or null.
+    const plain = signer.buy(LISTING);
+    say({ t: "unconfirmed", id: last("buy").id });
+    expect(await plain).toBeNull();
+  });
+
+  it("in VR, a No pressed on the question drawn here is a certain no; a Yes that then fails is not", async () => {
+    say({ t: "state", unlocked: true, pubkey: me, vr: ["buy"] });
+    const drawn = async (yes: boolean) => {
+      const answer = signer.buyAnswer(LISTING);
+      say({ t: "confirm", id: last("buy").id, confirm: "a".repeat(24), what: "buy", title: "A lantern", sats: 600 } as unknown as Parameters<typeof say>[0]);
+      vi.setSystemTime(Date.now() + 1000);
+      expect(signer.confirm(yes)).toBe(true);
+      say({ t: "refused", id: last("confirmed").id, words: yes ? "300 sats of this was paid." : "Nothing was done." });
+      return answer;
+    };
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    expect(await drawn(false)).toEqual({ is: "declined" });
+    expect(await drawn(true)).toEqual({ is: "refused", words: "300 sats of this was paid." });
+  });
+
   it("asks what is held with no page and no question, and checks that too", async () => {
     const held = signer.have(LISTING);
     const sent = last("have");

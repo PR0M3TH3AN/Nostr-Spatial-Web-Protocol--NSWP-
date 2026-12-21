@@ -5,9 +5,10 @@
 // test one, passed in as believed.
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildItem, finalizeEvent, getPublicKey, SELLING_OPEN, type NostrEvent, type Receipt } from "@nswp/core";
-import { createSelling, salePrice, type SellingSigner } from "../src/selling.js";
+import { createSelling, LOOK_AGAIN_MS, salePrice, type SellingSigner } from "../src/selling.js";
+import type { BuyAnswer } from "../src/signer.js";
 import { setShowsBought, showsBought } from "../src/shows-bought.js";
 import { createItemStore } from "../src/item-store.js";
 import { addBagControls } from "../src/bagging.js";
@@ -116,10 +117,96 @@ describe("a paid thing, to a visitor", () => {
     expect(selling.answer(HAT).is).toBe("yours");
     expect(told).toBeGreaterThan(0);
     const wrong = createSelling({ open: true, note: () => hatNote(true), signer: () => signerWith(null, receiptFor(getPublicKey(key("someone else")))).signer, me: () => ME, issuers, now: () => T + 10 });
-    expect(await wrong.buy(HAT)).toEqual({ ok: false, said: "Not bought: nothing was charged for A hat." });
+    expect(await wrong.buy(HAT)).toMatchObject({ ok: false, said: expect.stringMatching(/^Paid, but the receipt isn't here yet\. Don't pay again/) });
     const guest = createSelling({ open: true, note: () => hatNote(true), signer: () => null, me: () => null, issuers });
     expect((await guest.buy(HAT)).said).toMatch(/^Sign in to buy it/);
     expect(await createSelling({ open: true, note: () => hatNote(false), signer: () => good.signer, me: () => ME, issuers }).buy(HAT)).toEqual({ ok: false, said: "That isn't for sale." });
+  });
+
+  describe("what is said of their money", () => {
+    /** Selling to a visitor whose sign-in address answers a Buy so, and `have` with what `held` gives. */
+    const selling = (answer: () => Promise<BuyAnswer>, held: () => NostrEvent | null = () => null) => {
+      const asked: string[] = [];
+      let me: string | null = ME;
+      const signer: SellingSigner = {
+        have: async (l) => (asked.push(`have ${l}`), held() ? ({ event: held()! } as Receipt & { event: NostrEvent }) : null),
+        buy: async () => null,
+        buyAnswer: async (l) => (asked.push(`buy ${l}`), answer()),
+      };
+      return { asked, leave: () => void (me = getPublicKey(key("another account"))), selling: createSelling({ open: true, note: () => hatNote(true), signer: () => signer, me: () => me, issuers, now: () => T + 10 }) };
+    };
+    const NOTHING = /nothing was charged/i;
+
+    it("says nothing was charged only for a certain no", async () => {
+      const s = selling(async () => ({ is: "declined" }));
+      expect(await s.selling.buy(HAT)).toEqual({ ok: false, said: "Not bought: nothing was charged for A hat." });
+    });
+
+    it("says how to find out where nothing certain came back: a question that ran out, a fault, or a stand-in's plain no", async () => {
+      const stand = signerWith(null).signer;
+      const plain = createSelling({ open: true, note: () => hatNote(true), signer: () => stand, me: () => ME, issuers, now: () => T + 10 });
+      for (const s of [selling(async () => ({ is: "unanswered" })).selling, selling(async () => Promise.reject(new Error("gone"))).selling, plain]) {
+        const done = await s.buy(HAT);
+        expect(done.said).toMatch(/^That didn't finish\. If you did pay, press Buy again/);
+        expect(done.said).not.toMatch(NOTHING);
+        // Not a promise about money this page can't make.
+        expect(done.said).not.toMatch(/charges nothing more/);
+      }
+    });
+
+    it("shows the sign-in address's own words, such as for a purchase paid in part", async () => {
+      const words = "600 sats of this was paid, and the rest didn't go.";
+      expect(await selling(async () => ({ is: "refused", words })).selling.buy(HAT)).toEqual({ ok: false, said: words });
+    });
+
+    it("paid with no receipt: says so, looks for it by itself, and says when it came", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        let came: NostrEvent | null = null;
+        const s = selling(async () => ({ is: "unconfirmed", order: "order_1" }), () => came);
+        const done = await s.selling.buy(HAT);
+        expect(done).toMatchObject({ ok: false, said: "Paid, but the receipt isn't here yet. Don't pay again: it is being looked for." });
+        s.selling.answer(HAT);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(s.selling.answer(HAT)).toMatchObject({ is: "for-sale", unfinished: true });
+        await vi.advanceTimersByTimeAsync(LOOK_AGAIN_MS[0]!);
+        came = receiptFor(ME);
+        await vi.advanceTimersByTimeAsync(LOOK_AGAIN_MS[1]!);
+        expect(await done.later).toBe("The receipt came: A hat is yours, in every world.");
+        expect(s.selling.answer(HAT).is).toBe("yours");
+        // It never pays or asks to: one Buy, theirs.
+        expect(s.asked.filter((a) => a.startsWith("buy"))).toHaveLength(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("gives up the looking with what to do, and says nothing of it to another account or after a newer Buy", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const all = LOOK_AGAIN_MS.reduce((a, b) => a + b, 0);
+        const s = selling(async () => ({ is: "unconfirmed", order: null }));
+        const first = await s.selling.buy(HAT);
+        const second = await s.selling.buy(HAT);
+        await vi.advanceTimersByTimeAsync(all);
+        expect(await first.later).toBeNull();
+        expect(await second.later).toMatch(/^No receipt for A hat yet\. Press Buy again/);
+        const third = await s.selling.buy(HAT);
+        s.leave();
+        await vi.advanceTimersByTimeAsync(all);
+        expect(await third.later).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("a No to finishing something paid toward says nothing more was charged, never nothing", async () => {
+      const answers: BuyAnswer[] = [{ is: "unconfirmed", order: null }, { is: "declined" }];
+      const s = selling(async () => answers.shift()!);
+      await s.selling.buy(HAT);
+      const { said } = await s.selling.buy(HAT);
+      expect(said).toMatch(/^Nothing more was charged for A hat\. What you paid before still counts/);
+    });
   });
 
   it("puts a price in words, with how long it lasts", () => {

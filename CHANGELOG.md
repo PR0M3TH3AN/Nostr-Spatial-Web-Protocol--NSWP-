@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Buying says what really happened to your money.** The kit said "nothing was charged" whenever a purchase ended without a receipt, even one that was paid. It now says so only when the visitor said no before paying. Paid with no receipt yet (`unconfirmed`, new in protocol 10), it says not to pay again and looks for the receipt by itself; a refusal in the sign-in address's own words shows those words, now up to 360 characters; anything uncertain says how to find out. For a world's own words: `signer.buyAnswer`. Selling is still closed.
+
 ## 0.172.0
 
 - **The kit's plugin, cut for kit 0.172.0** (`plugins/bitportal-kit/`, version 0.172.0): changed since kit 0.171.0: check-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
