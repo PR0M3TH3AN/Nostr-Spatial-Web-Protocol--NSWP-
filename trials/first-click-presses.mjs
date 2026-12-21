@@ -130,7 +130,11 @@ try {
       t.face((Math.atan2(x - dx, z - dz) * 180) / Math.PI, 0);
     }, door.at);
     await page.waitForTimeout(500);
+    // The dot is the middle of the view: the door's own middle has to be there, or the click proves nothing.
+    const mid = await ev(() => window.__nswpTest.mainDoorView().mid);
+    const near = mid.ahead && Math.abs(mid.x - 550) < 60 && Math.abs(mid.y - 350) < 160;
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "first-click-door.png") });
+    check("a doorway is on the dot, and the mouse is not taken", near && !(await locked()), mid);
     await page.mouse.down();
     await page.mouse.up();
     await page.waitForTimeout(1500);
