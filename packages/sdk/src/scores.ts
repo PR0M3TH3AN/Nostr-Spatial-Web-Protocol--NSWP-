@@ -13,7 +13,7 @@
  * they do by pressing: a score on a board says that this person was in this world, and how they did.
  */
 import { cleanBoard, cleanScore, DEFAULT_RELAYS, publishEvent, queryRelays, rankScores, SCORE_KIND, scoreWords, worldCoordinate, type Board, type NostrEvent, type Standings } from "@nswp/core";
-import { askWell, relaysOf, sendWell } from "./relay-book.js";
+import { askSoon, relaysOf, sendWell } from "./relay-book.js";
 import { refusedWords } from "./refused.js";
 
 export interface ScoreHand {
@@ -128,10 +128,15 @@ export function createScores(opts: ScoresOptions): Scores {
     if (!fresh && asked && now() - asked < 60_000) return;
     asked = now();
     // Asked by world, never by person: nobody is told whose scores are being looked for.
-    const got = await askWell({ kinds: [SCORE_KIND], "#a": [world], limit: 500 }, { own: [], usual: usual(), query, timeoutMs: 4000, now }).catch(() => null);
-    answered = !!got && Object.values(got.relays).some((said) => said === "eose");
-    const byId = new Map([...events, ...(got?.events ?? [])].map((e) => [e.id, e]));
-    events = [...byId.values()];
+    let first = true;
+    await askSoon({ kinds: [SCORE_KIND], "#a": [world], limit: 500 }, { own: [], usual: usual(), query, timeoutMs: 4000, now }, (got) => {
+      answered = !!got && Object.values(got.relays).some((said) => said === "eose");
+      const had = events.length;
+      events = [...new Map([...events, ...(got?.events ?? [])].map((e) => [e.id, e])).values()];
+      // A slower relay had more: whoever shows this is told, and only then.
+      if (!first && events.length > had) changed();
+      first = false;
+    });
   };
 
   return {

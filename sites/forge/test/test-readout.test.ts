@@ -1,0 +1,197 @@
+import { expect, it, vi } from "vitest";
+import {
+  GpuSampler,
+  TestClock,
+  holdDetail,
+  identityLine,
+  perfLog,
+  quantile,
+  readoutRow,
+  sceneLine,
+  sessionOf,
+  short,
+  timingLine,
+  verdictLine,
+  viewLine,
+  worstLine,
+  type Readout,
+} from "../src/test-readout.js";
+import { FrameBudget } from "../src/frame-budget.js";
+import { StreamPressure, terrainBudgetBytes } from "../src/stream-pressure.js";
+
+const fill = (n: number, v: number) => Array.from({ length: n }, () => v);
+
+it("reads frames as BitPulse's rule does: nearest rank, slow over 1500/72 ms, ms to 2 places", () => {
+  const gaps = [...fill(97, 13.888), 21, 30, 50.123];
+  const work = [...fill(99, 6.25), NaN];
+  const row = readoutRow("map", gaps, fill(100, 120), fill(100, 90000), work, 9.4567);
+  expect(row).toEqual({
+    name: "map",
+    frames: 100,
+    fps: +((1000 * 100) / gaps.reduce((a, b) => a + b)).toFixed(1),
+    p50Ms: 13.89,
+    p95Ms: 13.89,
+    peakMs: 50.12,
+    workMs: 6.25,
+    workP95Ms: 6.25,
+    gpuMs: 9.46,
+    calls: 120,
+    triangles: 90000,
+    slowFrames: 3,
+  });
+  expect(readoutRow("v", [10, 10, 10], [1, 1, 1], [1, 1, 1], [NaN, NaN, NaN], null)).toMatchObject({ workMs: null, gpuMs: null });
+  expect(() => readoutRow("v", [10, 10], [1, 1], [1, 1], [1, 1], null)).toThrow("Incomplete view");
+  expect(() => readoutRow("v", [10, 10, 10], [1, 0, 1], [1, 1, 1], [1, 1, 1], null)).toThrow("Incomplete view");
+  expect(quantile([], 0.5)).toBeNull();
+  expect(quantile([3, 1, 2, 4], 0.95)).toBe(4);
+});
+
+it("writes the two map lines and the Bellwater rows with every number a screenshot needs", () => {
+  const row = readoutRow("map", fill(10, 13.5), fill(10, 812), fill(10, 451230), fill(10, 6.1), 9.25);
+  expect(timingLine(row)).toBe("74.1 FPS · p95 13.5 ms · peak 13.5 ms · work 6.1 ms · gpu 9.25 ms");
+  expect(timingLine({ ...row, workMs: null, gpuMs: null })).toBe("74.1 FPS · p95 13.5 ms · peak 13.5 ms · gpu not reported");
+  const r: Readout = {
+    kind: "forge-readout", version: 1, test: "map", mapName: "lantern-tarn", build: short("ABCDEF0123456789"),
+    map: short("1234abcd99"), session: "xr", eyes: 2, hz: 72, hzSource: "session", level: 1, reach: 64,
+    warmupS: 3, seconds: 30, rows: [row],
+  };
+  expect(sceneLine(r)).toBe("812 draws · 451230 triangles · 2 eyes · 72 Hz · level 1 held · build abcdef01 · map 1234abcd · xr");
+  expect(identityLine({ ...r, eyes: 1, hz: null, build: null, map: null, session: "desktop-flat" }, false)).toBe(
+    "1 view · ? Hz · level 1 · build ? · map ? · desktop-flat",
+  );
+  const views = [
+    { ...row, name: "fires", fps: 72, p95Ms: 14.1, peakMs: 20 },
+    { ...row, name: "forest", fps: 60.2, p95Ms: 22.75, peakMs: 41.5 },
+    { ...row, name: "tower", fps: 70, p95Ms: 22.75, peakMs: 30, workMs: null },
+  ];
+  expect(viewLine(views[0])).toBe("fires 72 FPS · p95 14.1 · peak 20 · work 6.1 · gpu 9.25 ms");
+  expect(viewLine(views[2])).toBe("tower 70 FPS · p95 22.75 · peak 30 · gpu 9.25 ms");
+  expect(viewLine({ ...views[0], gpuMs: null })).toBe("fires 72 FPS · p95 14.1 · peak 20 · work 6.1 · gpu ? ms");
+  expect(worstLine(views)).toBe("worst view: forest 60.2 FPS · p95 22.75 ms · peak 41.5 ms · work 6.1 ms · gpu 9.25 ms");
+  expect(short("xyz")).toBeNull();
+  expect([sessionOf(false), sessionOf(true, false), sessionOf(true, true)]).toEqual(["desktop-flat", "xr", "xr-emulated"]);
+});
+
+it("answers first: smooth or not, and whether graphics, the app or neither holds it back", () => {
+  const base = readoutRow("map", fill(10, 13.8), fill(10, 1), fill(10, 1), fill(10, 6), 9);
+  const say = (...rows: object[]) => verdictLine({ session: "xr", rows: rows.map((r) => ({ ...base, ...r })) });
+  expect(say({ fps: 72 })).toBe("Smooth: yes. 72 FPS.");
+  expect(say({ fps: 48, gpuMs: 19, workMs: 6 })).toBe("Smooth: no. 48 FPS. Graphics takes 19 ms a frame, and 72 FPS allows 13.9.");
+  expect(say({ fps: 66, workMs: 14.2 })).toBe("Smooth: nearly. 66 FPS. Forge's own work takes 14.2 ms a frame, and 72 FPS allows 13.9.");
+  expect(say({ fps: 50 })).toBe("Smooth: no. 50 FPS. Neither graphics (9 ms) nor Forge's own work (6 ms) fills the frame, so it is something this test does not time.");
+  expect(say({ fps: 50, gpuMs: null })).toBe("Smooth: no. 50 FPS. Forge's own work is 6 ms, so it's probably graphics (graphics time not recorded).");
+  expect(say({ name: "fires", fps: 72 }, { name: "forest", fps: 60, gpuMs: 16 })).toBe(
+    "Smooth: no. 60 FPS at the slowest view, forest. Graphics takes 16 ms a frame, and 72 FPS allows 13.9.");
+  expect(say({ fps: 50, gpuMs: null, workMs: null })).toBe("Smooth: no. 50 FPS. What holds it back was not recorded.");
+  expect(verdictLine({ session: "desktop-flat", rows: [base] })).toBe("");
+});
+
+it("marks a headset test on the console for the headset's own log, and says nothing at a desk", () => {
+  const info = vi.spyOn(console, "info").mockImplementation(() => {});
+  const readout = { kind: "forge-readout", rows: [] } as unknown as Readout;
+  const log = perfLog("xr");
+  log.start("fires");
+  log.end("fires");
+  log.result(readout);
+  const said = info.mock.calls.map((c) => String(c[0]));
+  const run = said[0].split(" ")[2];
+  expect(run).toMatch(/^[0-9a-f]{8}$/);
+  expect(said).toEqual(["FORGE-PERF start " + run + " fires", "FORGE-PERF end " + run + " fires", "FORGE-PERF result " + run + " " + JSON.stringify(readout)]);
+  info.mockClear();
+  perfLog("desktop-flat").result(readout);
+  expect(info).not.toHaveBeenCalled();
+  info.mockRestore();
+});
+
+it("runs a test at full detail and full reach, and gives back what was there", () => {
+  const budget = new FrameBudget(),
+    pressure = new StreamPressure();
+  let now = 100;
+  const feed = (n: number, gap: number) => {
+    for (let i = 0; i < n; i++) budget.frame((now += gap));
+  };
+  feed(1, 14);
+  feed(40, 28);
+  expect(budget.level).toBe(1);
+  pressure.sample({ bytes: terrainBudgetBytes * 1.1 });
+  expect(pressure.reach).toBe(64000);
+  const effects = budget.pressure;
+  expect(effects).toBeGreaterThan(0);
+  const widened = vi.fn();
+  const hold = holdDetail(budget, pressure, widened);
+  expect([hold.level, hold.reach, budget.level, budget.pressure, pressure.reach, budget.holding]).toEqual([0, 80, 0, 0, 80000, true]);
+  expect(widened).toHaveBeenCalledTimes(1);
+  // Slow frames, a reset on leaving play and memory pressure all leave the full detail alone.
+  feed(200, 40);
+  budget.reset();
+  pressure.sample({ bytes: terrainBudgetBytes * 1.3 });
+  for (let i = 0; i < 6; i++) pressure.sample({ bytes: 0 }, { fps: 30, hz: 72 });
+  expect([budget.level, budget.pressure, pressure.reach]).toEqual([0, 0, 80000]);
+  hold.release();
+  hold.release();
+  expect([budget.holding, budget.level, budget.pressure, pressure.reach]).toEqual([false, 1, effects, 64000]);
+  // Already at full reach: nothing more to read.
+  holdDetail(new FrameBudget(), new StreamPressure(), widened).release();
+  expect(widened).toHaveBeenCalledTimes(1);
+  feed(1, 14);
+  feed(40, 40);
+  expect(budget.level).toBe(2);
+  budget.reset();
+  expect(budget.level).toBe(0);
+  pressure.sample({ bytes: terrainBudgetBytes * 1.3 });
+  expect(pressure.reach).toBe(48000);
+  expect(holdDetail(new FrameBudget()).reach).toBeNull();
+});
+
+it("times the app's work from the frame's start once per frame", () => {
+  const clock = new TestClock();
+  expect(clock.work(10)).toBeNaN();
+  clock.frameStart(100);
+  expect(clock.work(106.5)).toBe(6.5);
+  expect(clock.work(120)).toBeNaN();
+});
+
+it("samples GPU time with four timer queries a second at most and never waits on one", () => {
+  const ext = { TIME_ELAPSED_EXT: 1, GPU_DISJOINT_EXT: 2 };
+  let ready = false,
+    current: object | null = null,
+    created = 0,
+    deleted = 0;
+  const gl = {
+    QUERY_RESULT_AVAILABLE: 3,
+    QUERY_RESULT: 4,
+    CURRENT_QUERY: 5,
+    createQuery: () => ({ id: ++created }),
+    getExtension: () => ext,
+    isContextLost: () => false,
+    getParameter: () => false,
+    getQuery: () => current,
+    beginQuery: (_t: number, q: object) => (current = q),
+    endQuery: () => (current = null),
+    getQueryParameter: (_q: object, p: number) => (p === 3 ? ready : 8_500_000),
+    deleteQuery: () => deleted++,
+  } as unknown as WebGL2RenderingContext;
+  const gpu = new GpuSampler();
+  for (let t = 0; t < 250; t += 14) {
+    gpu.begin(gl, t);
+    gpu.end();
+  }
+  expect(created).toBe(1);
+  gpu.begin(gl, 250);
+  gpu.end();
+  expect(created).toBe(1);
+  ready = true;
+  gpu.begin(gl, 500);
+  gpu.end();
+  expect([created, deleted]).toEqual([2, 1]);
+  expect(gpu.take()).toBe(8.5);
+  expect(gpu.take()).toBeNull();
+  gpu.begin(gl, 600);
+  expect(created).toBe(2);
+  gpu.stop();
+  expect(deleted).toBe(2);
+  expect(current).toBeNull();
+  const none = new GpuSampler();
+  none.begin({ ...gl, getExtension: () => null } as unknown as WebGL2RenderingContext, 0);
+  expect(none.take()).toBeNull();
+});

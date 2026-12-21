@@ -1,13 +1,110 @@
 import { expect, it, vi, afterEach } from "vitest";
 import { sceneBenchmark, SceneRun } from "../src/scene-benchmark.js";
+import { FrameBudget } from "../src/frame-budget.js";
+import { StreamPressure, terrainBudgetBytes } from "../src/stream-pressure.js";
+import { TestClock, saveJSON } from "../src/test-readout.js";
+
+vi.mock("nswp-sdk/three", () => ({ runningBuild: () => "0123456789abcdef".repeat(2) }));
+vi.mock("../src/test-readout.js", async (original) => ({
+  ...(await original<typeof import("../src/test-readout.js")>()),
+  saveJSON: vi.fn(),
+}));
 import { featureSize, landscapeTexture } from "../src/voxel/forms.js";
 
 afterEach(()=>vi.unstubAllGlobals());
 
-it("uses all 30 seconds of rendered frames including hitches and actual draw counts",()=>{
+it("discards a 3 s warm-up, then uses all 30 seconds of rendered frames including hitches and actual draw counts",()=>{
   const run=new SceneRun();
-  for (let i=0;i<=2990;i++) expect(run.frame(i*10,105,171548)).toBeUndefined();
-  expect(run.frame(30000,300,481660)).toMatchObject({fps:99.7,frames:2991,p95Ms:10,peakMs:100,calls:105,triangles:171548});
+  // Warm-up frames, however slow, are not counted.
+  for (let i=0;i<=3;i++) expect(run.frame(i*1000,9,9,99)).toBeUndefined();
+  for (let i=1;i<=2990;i++) expect(run.frame(3000+i*10,105,171548,4)).toBeUndefined();
+  expect(run.frame(33000,300,481660,8,()=>7.5)).toEqual({name:"map",fps:99.7,frames:2991,p50Ms:10,p95Ms:10,peakMs:100,
+    workMs:4,workP95Ms:4,gpuMs:7.5,calls:105,triangles:171548,slowFrames:1});
+});
+
+function setup(xr=false) {
+  vi.stubGlobal("document",Object.assign(new EventTarget(),{hidden:false}));
+  vi.stubGlobal("location",{search:""});
+  const session=Object.assign(new EventTarget(),{frameRate:72});
+  type Row={id:string;act:()=>void;hidden:()=>boolean;label:string|(()=>string)};
+  const entries:Record<string,Row>={};
+  const c={say:vi.fn(),add(...rows:Row[]){for(const r of rows)entries[r.id]=r;}};
+  const recipe={};
+  const f={ready:true,recipe:()=>recipe,group:{visible:true},blockout:{planting:{lowPoly:false}},previewMode:{mode:"game",lighting:"off"},
+    inXR:xr,playing:true,bakedGround:true,root:"fedcba9876543210",performanceSample:{test:"lantern-tarn"},
+    frameBudget:new FrameBudget(),stream:{pressure:new StreamPressure()},testClock:new TestClock(),
+    settling:false,widenDetail(){this.settling=true;},
+    sceneFrame:undefined as undefined|((now:number,calls:number,triangles:number,work:number)=>void)};
+  const kit={controls:c,editorXR:()=>({getSession:()=>xr?session:undefined,getCamera:()=>({cameras:[{},{}]})})};
+  sceneBenchmark(kit as never,f as never,false);
+  const label=(id:string)=>{const l=entries["fg-access-test-map"+id].label;return typeof l==="function"?l():l;};
+  return {f,c,entries,label};
+}
+
+it("runs at full detail whatever the governor was at, gives it back, and shows its lines and a local save",()=>{
+  const {f,entries,label}=setup(true);
+  f.frameBudget.level=1;
+  f.frameBudget.pressure=.4;
+  const info=vi.spyOn(console,"info").mockImplementation(()=>{});
+  entries["fg-access-test-map"].act();
+  expect([f.frameBudget.holding,f.frameBudget.level,f.frameBudget.pressure]).toEqual([true,0,0]);
+  // Slow frames and leaving play would move it outside a test.
+  f.frameBudget.reset();
+  for (let i=0;i<=3400;i++) f.sceneFrame?.(i*10,812,451230,6);
+  expect(f.sceneFrame).toBeUndefined();
+  expect(f.frameBudget.holding).toBe(false);
+  expect([f.frameBudget.level,f.frameBudget.pressure]).toEqual([1,.4]);
+  expect(label("-result")).toBe("VR · Play · baked · detailed trees · 100 FPS · p95 10 ms · peak 10 ms · work 6 ms · gpu not reported");
+  expect(label("-verdict")).toBe("Smooth: yes. 100 FPS.");
+  expect(label("-identity")).toBe("812 draws · 451230 triangles · 2 eyes · 72 Hz · level 0 held · build 01234567 · map fedcba98 · xr");
+  // Start only once the warm-up is over, then the end and the same readout the file gets.
+  const said=info.mock.calls.map(c=>String(c[0]).split(" "));
+  expect(said.map(w=>w.slice(0,2).join(" "))).toEqual(["FORGE-PERF start","FORGE-PERF end","FORGE-PERF result"]);
+  expect(new Set(said.map(w=>w[2])).size).toBe(1);
+  expect([said[0][3],said[1][3]]).toEqual(["map","map"]);
+  expect(JSON.parse(said[2].slice(3).join(" "))).toMatchObject({kind:"forge-readout",level:0,rows:[{name:"map",frames:3000}]});
+  info.mockRestore();
+  expect(entries["fg-access-test-map-save"].hidden()).toBe(false);
+  entries["fg-access-test-map-save"].act();
+  expect(vi.mocked(saveJSON).mock.calls[0][0]).toEqual({kind:"forge-readout",version:1,test:"map",mapName:"lantern-tarn",
+    build:"01234567",map:"fedcba98",session:"xr",eyes:2,hz:72,hzSource:"session",level:0,reach:80,warmupS:3,seconds:30,
+    rows:[{name:"map",frames:3000,fps:100,p50Ms:10,p95Ms:10,peakMs:10,workMs:6,workP95Ms:6,gpuMs:null,calls:812,triangles:451230,slowFrames:0}]});
+});
+
+it("waits for the pages a wider reach covers before it measures, and gives up on ones that never come",()=>{
+  const {f,entries,label}=setup(true), pressure=f.stream.pressure;
+  pressure.sample({bytes:terrainBudgetBytes*1.3});
+  expect(pressure.reach).toBe(48000);
+  entries["fg-access-test-map"].act();
+  expect([pressure.reach,f.settling]).toEqual([80000,true]);
+  let i=0;
+  for (;i<=800;i++) f.sceneFrame?.(i*10,5,500,6);
+  f.settling=false;
+  for (;i<=3700;i++) f.sceneFrame?.(i*10,812,451230,6);
+  expect(f.sceneFrame).toBeDefined();
+  for (;i<=3900;i++) f.sceneFrame?.(i*10,812,451230,6);
+  expect(f.sceneFrame).toBeUndefined();
+  expect(label("-identity")).toMatch(/^812 draws/);
+  expect(pressure.reach).toBe(48000);
+  entries["fg-access-test-map"].act();
+  expect(f.settling).toBe(true);
+  for (i=0;i<=3100;i++) f.sceneFrame?.(i*10,5,500,6);
+  expect(f.sceneFrame).toBeUndefined();
+  expect(label("-result")).toBe("Terrain detail is still loading. Try again in a moment.");
+  expect([pressure.reach,f.frameBudget.holding]).toEqual([48000,false]);
+});
+
+it("measures a flat desktop as one view with unknown Hz and releases the hold when discarded",()=>{
+  const {f,entries,label}=setup(false);
+  entries["fg-access-test-map"].act();
+  for (let i=0;i<=500;i++) f.sceneFrame?.(i*10,5,500,NaN);
+  entries["fg-access-test-map"].act();
+  expect(f.frameBudget.holding).toBe(false);
+  expect(label("-result")).toBe("Run discarded");
+  expect(entries["fg-access-test-map-save"].hidden()).toBe(true);
+  entries["fg-access-test-map"].act();
+  for (let i=0;i<=3400;i++) f.sceneFrame?.(i*10,5,500,NaN);
+  expect(label("-identity")).toBe("5 draws · 500 triangles · 1 view · ? Hz · level 0 held · build 01234567 · map fedcba98 · desktop-flat");
 });
 it("stops on a map change or an interruption without a network submission",()=>{
   vi.stubGlobal("document",new EventTarget());
@@ -15,7 +112,8 @@ it("stops on a map change or an interruption without a network submission",()=>{
   vi.stubGlobal("fetch",send);
   const c={say:vi.fn(),add:vi.fn()};
   let r={};
-  const f={ready:true,recipe:()=>r,group:{visible:true},blockout:{planting:{}},previewMode:{mode:"game"},sceneFrame:undefined as undefined|((ms:number)=>void)};
+  const f={ready:true,recipe:()=>r,group:{visible:true},blockout:{planting:{}},previewMode:{mode:"game"},
+    frameBudget:new FrameBudget(),testClock:new TestClock(),sceneFrame:undefined as undefined|((ms:number)=>void)};
   sceneBenchmark({controls:c} as never,f as never,false);
   const start=c.add.mock.calls[0][0].act;
   start();
