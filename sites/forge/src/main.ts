@@ -408,6 +408,7 @@ void startWorld({
         },
         terrainDetail: () => forge ? { ...forge.terrainStats } : null,
         terrainDigest: () => forge?.terrainDigest() ?? null,
+        districtEdge:()=>forge?.districtExit,
         recipe: () => (forge ? structuredClone(forge.recipe()) : null),
         offset: () => forge?.groundOffset ?? null,
         groundHere: () => forge?.groundHere() ?? null,

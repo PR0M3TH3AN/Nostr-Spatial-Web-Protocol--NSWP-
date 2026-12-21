@@ -129,6 +129,12 @@ class Timings {
   }
 }
 
+type Crossing = {
+  r:Recipe; focus:Focus; plan:ReturnType<typeof streamedPlan>;
+  encoded:ReturnType<typeof strokeFrame>; hash:string;
+  answers:MeshAnswer[]; meshes:(THREE.Mesh|null)[]; edge:THREE.Group;
+  dx:number; dz:number; stream?:BlossomTiles; consumed:boolean;
+};
 export class Forge {
   bench?: import("./studio-bench.js").Workbench;
   closeStudio() {
@@ -225,6 +231,12 @@ export class Forge {
     this.fx.batch.pressure=this.blockout.water.pressure=this.material.terrainPressure.value=budget.pressure;
     this.recycle(24);
     this.fx.updateSpray();
+    // An edit, account change or entry into the table cancels the preview
+    // even if adaptive detail is paused or this scene no longer has ground.
+    if(this.approachDistrict && this.approached && (!this.playing || this.view.active || !this.tiles)){
+      this.approached=false;
+      this.approachDistrict(0,0);
+    }
     if(this.tiles || this.stream?.spatial)this.updateAdaptive(eye);
     if(!this.switching)this.horizon.sync(this.stream);
     if(this.woods)for(const trees of this.woods){
@@ -563,7 +575,86 @@ export class Forge {
       this.refining=false;
     }
   }
+  private approached=false;
+  districtExit?:[number,number];
   approachDistrict?:(x:number,z:number)=>void;
+
+  // Build just one adjacent working set. Keep the active scene intact while
+  // the workers run. Only the facing strip is visible before the handoff.
+  async prepareDistrict(input:Recipe,step:[number,number],focus:Focus,signal:AbortSignal,stream?:BlossomTiles){
+    const r=checked(input);
+    if(!r.district||r.studio?.motion?.ground===false)return;
+    const plan=streamedPlan(r,focus,undefined,[],true);
+    if(plan.keys.length>512)return;
+    const encoded=strokeFrame(r);
+    if(new TextEncoder().encode(encoded.text).length>MAX_BYTES-4096)return;
+    const hash=await sha256Hex(encoded.text);
+    const edge=new THREE.Group();
+    const staged:Crossing={r,encoded,hash,focus,plan,answers:[],meshes:[],edge,dx:-640*step[0],dz:-640*step[1],stream,consumed:false};
+    edge.position.set(-staged.dx,0,-staged.dz);
+    const release=()=>{
+      if(staged.consumed)return;
+      edge.removeFromParent();
+      for(const m of staged.meshes)m?.geometry.dispose();
+      staged.meshes.length=staged.answers.length=0;
+      stream?.cancel();
+    };
+    signal.throwIfAborted();
+    signal.addEventListener("abort",release,{once:true});
+    let bytes=0;
+    try{
+      for(let i=0;i<plan.keys.length;i+=24){
+        signal.throwIfAborted();
+        const answers=await this.jobs.run(r,plan.keys.slice(i,i+24),false,undefined,undefined,false,plan.tiles);
+        signal.throwIfAborted();
+        for(const a of answers){
+          if(a.mesh)for(const data of Object.values(a.mesh))if(ArrayBuffer.isView(data))bytes+=data.byteLength;
+          if(bytes>24*1024*1024){release();return;}
+          const mesh=this.makeMesh(a);
+          staged.answers.push(a);
+          staged.meshes.push(mesh);
+          const p=plan.tiles.get(a.key)!;
+          if(mesh && edge.children.length<48 && Math.hypot(p.x+p.span/2-focus.x,p.z+p.span/2-focus.z)<40){
+            mesh.castShadow=false;
+            edge.add(mesh);
+          }
+        }
+        await new Promise(resolve=>setTimeout(resolve,0));
+      }
+      signal.throwIfAborted();
+      this.group.add(edge);
+      return staged;
+    }catch(e){release();throw e;}
+  }
+
+  // Conservative landing checks. A blocked pass still has explicit Travel.
+  clearPass({r,dx,dz,stream}:Crossing,x:number,z:number){
+    const u=dx?Math.sign(dx)*319.75:x,v=dz?Math.sign(dz)*319.75:z;
+    if(stream&&!stream.covered(u,v))return false;
+    const X=Math.round(u*1000),Z=Math.round(v*1000),s=r.studio;
+    const y=this.reader(r).top(X,Z)/1000;
+    if(!Number.isFinite(y)||Math.abs(y-this.groundOffset)>STEP_UP||
+       !this.eyeClear(r,u,y+(this.lastHead?.y??1.6),v))return false;
+    if(!s)return true;
+    const near=(p:{x:number;z:number},radius:number)=>Math.hypot(p.x-X,p.z-Z)<radius+1200;
+    return !s.blocks.some(b=>{
+      const p=toPlan(b.frame,X,Z,true);
+      return Math.abs(p.x-b.x-b.w/2)<b.w/2+1200&&Math.abs(p.z-b.z-b.d/2)<b.d/2+1200;
+    })&&!s.plants?.some(p=>near(p,1600))&&!s.signs?.some(p=>near(p,p.width))&&
+      !s.zones?.some(p=>near(p,Math.hypot(p.w,p.d)))&&!s.effects?.some(p=>near(p,Math.hypot(p.w,p.d)))&&
+      !s.models?.some(m=>m.poses.some(p=>near(p,16000)));
+  }
+
+  async crossDistrict(stage:Crossing,valid:()=>boolean){
+    if(!this.kit.shiftDistrict||!this.ready||this.refining||!valid())return false;
+    this.switching=true;
+    try{
+      if(!await this.replace(stage.r,stage.r.edits,[],"load",false,valid,false,undefined,stage))return false;
+      this.gameSession++;
+      this.requested=this.strokes;
+      return true;
+    }finally{this.switching=false;this.note();}
+  }
   private updateAdaptive(eye:THREE.Vector3) {
     if (!this.ready || this.hydrating || this.detailError || performance.now()<this.retryAt) return;
     const stream=this.stream;
@@ -572,7 +663,12 @@ export class Forge {
       return;
     }
     const focus=this.detailFocus(eye,this.focus);
-    if (this.playing && !this.view.active && !this.switching) this.approachDistrict?.(eye.x,eye.z);
+    if(this.playing && !this.view.active && this.tiles && this.approachDistrict &&
+      (this.approached || (this.recipe().district && Math.max(Math.abs(eye.x),Math.abs(eye.z))>=276))){
+      this.approached=Math.max(Math.abs(eye.x),Math.abs(eye.z))>=264;
+      this.approachDistrict(eye.x,eye.z);
+    }
+    if(this.switching)return;
     if (focus===this.focus) {this.waitingFocus=undefined;return;}
     // Let local surface hovering settle before refining. A live stroke
     // uses the grid already displayed, while caves and walking stay exact.
@@ -1517,7 +1613,7 @@ export class Forge {
     this.switching = true;
     try {
       const r = { ...this.recipe() };
-      if (value) r.studio = layout(value,this.blockout.halfExtent);
+      if (value) r.studio = layout(value,this.blockout.halfExtent,this.blockout.maxHeightM>24);
       else delete r.studio;
       const history = branch ? r.edits : this.displayed.history;
       if (!(await this.replace(r, history, [], "layout"))) return false;
@@ -1599,7 +1695,7 @@ export class Forge {
     if(this.stream)return this.refuse("Open Worlds and save a full copy to edit objects.");
     if (!this.ready) return this.refuse("Finish the current edit first.");
     validateClearance(value, this.blockout.state);
-    if (this.team?.active) return this.team.propose(difference(this.blockout.state,layout(value,this.blockout.halfExtent)));
+    if (this.team?.active) return this.team.propose(difference(this.blockout.state,layout(value,this.blockout.halfExtent,this.blockout.maxHeightM>24)));
     const before = this.recipe().studio;
     if (await this.setLayout(value, true)) {
       this.changes.splice(this.cursor);
@@ -1732,7 +1828,7 @@ export class Forge {
     return this.recipe().edits.length;
   }
 
-  private async replace(r: Recipe, history: Stroke[], keys: string[], kind: Change, save = true, valid = () => true, resizing = false, strokeFrom?: number): Promise<boolean> {
+  private async replace(r: Recipe, history: Stroke[], keys: string[], kind: Change, save = true, valid = () => true, resizing = false, strokeFrom?: number,crossing?:Crossing): Promise<boolean> {
     const start = performance.now();
     const previous=this.recipe();
     const wide=r.boundsMm[3]>=160000;
@@ -1742,7 +1838,7 @@ export class Forge {
     // updateAdaptive follows the cursor independently once the edit lands.
     const retainGrid=strokeFrom!==undefined && wide && this.view.active && !this.stream && this.tiles && this.focus &&
       previous.edits.slice(strokeFrom).every(s=>s.profile) && r.edits.slice(strokeFrom).every(s=>s.profile);
-    const focus=retainGrid?this.focus!:startAt?nextFocus(startAt.x/1000,startAt.z/1000):kind==="load" ? nextFocus(this.published?this.kit.head.x:0,this.published?this.kit.head.z:0)
+    const focus=crossing?crossing.focus:retainGrid?this.focus!:startAt?nextFocus(startAt.x/1000,startAt.z/1000):kind==="load" ? nextFocus(this.published?this.kit.head.x:0,this.published?this.kit.head.z:0)
       : this.detailFocus(this.localEye,this.focus);
     let prepared: PreparedStroke | undefined, frame = this.displayed.frame;
     if (strokeFrom !== undefined) {
@@ -1797,7 +1893,7 @@ export class Forge {
     }
     if (!ground) keys = [];
     else if (groundChanged && !wide) keys = candidateChunks(r).map(keyOf);
-    const plan=ground&&wide&&!interfaceOnly ? prepared?.plan ?? streamedPlan(r,focus,this.tiles,keys,kind==="load"||groundChanged) : undefined;
+    const plan=crossing?crossing.plan:ground&&wide&&!interfaceOnly ? prepared?.plan ?? streamedPlan(r,focus,this.tiles,keys,kind==="load"||groundChanged) : undefined;
     const repaint=!wide&&kind==="layout"&&!recut&&keys.length?(key:string)=>{
       const g=this.meshes.get(key)!.geometry;
       return {positions:g.getAttribute("position").array as Float32Array,normals:g.getAttribute("normal").array as Float32Array};
@@ -1805,19 +1901,19 @@ export class Forge {
     let root: string, text: string;
     try {
       if (prepared) text = prepared.text;
-      else ({ text, frame } = strokeFrame(r));
-      if (!prepared && new TextEncoder().encode(text).length > MAX_BYTES - 4096) throw Error("Keep the landscape and skybox below 1 MiB including save details.");
+      else ({ text, frame } = crossing?.encoded??strokeFrame(r));
+      if (!prepared && !crossing && new TextEncoder().encode(text).length > MAX_BYTES - 4096) throw Error("Keep the landscape and skybox below 1 MiB including save details.");
       const mesh = () => this.jobs.run(r, plan?.keys ?? keys, false, undefined, repaint, false, plan?.tiles);
-      let batch = interfaceOnly || !ground ? Promise.resolve([]) : mesh();
+      let batch = crossing ? Promise.resolve(crossing.answers) : interfaceOnly || !ground ? Promise.resolve([]) : mesh();
       if (!this.built && kind === "load") {
         batch = batch.catch(error => {
           if (!this.jobs.retryStartup()) throw error;
           return mesh();
         });
       }
-      const [answers, hash] = await Promise.all([batch, prepared?.hash ?? sha256Hex(text)]);
+      const [answers, hash] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text)]);
       if (!valid()) return false;
-      const stream=this.stream;
+      const stream=crossing?crossing.stream:this.stream;
       root = stream?.index.info.root ?? hash;
       if(stream?.editing){
         const overlay=r.edits.filter(e=>e.id>=stream.nextId);
@@ -1840,7 +1936,15 @@ export class Forge {
           this.terrainSample.invalidate();
         }
       }else if(!interfaceOnly){
-        this.draw(answers,false);
+        if(crossing)for(const m of crossing.meshes)if(m)m.castShadow=true;
+        this.draw(answers,false,!!crossing,crossing?.meshes);
+        if(crossing){
+          this.stream?.cancel();
+          this.stream=crossing.stream;
+          crossing.consumed=true;
+          crossing.edge.removeFromParent();
+          this.blockout.atmosphere.invalidate();
+        }
         if (groundChanged || kind === "load") this.terrainSample.invalidate();
         const keep = resizing && !plan ? new Set(keys) : undefined;
         const obsolete = !ground ? [...this.meshes.keys()] : kind==="load"
@@ -1849,7 +1953,8 @@ export class Forge {
         for(const k of obsolete){
           const mesh=this.meshes.get(k);
           mesh?.removeFromParent();
-          mesh?.geometry.dispose();
+          if(crossing&&mesh)this.retired.push(mesh.geometry);
+          else mesh?.geometry.dispose();
           this.meshes.delete(k);
         }
         this.tiles=plan?.tiles;
@@ -1907,6 +2012,11 @@ export class Forge {
       this.resetMotion();
       this.stats.loadMs = Math.round(ms);
       const h = this.lastHead;
+      if(crossing){
+        this.kit.shiftDistrict!(crossing.dx,crossing.dz);
+        if(h){h.x+=crossing.dx;h.z+=crossing.dz;}
+        this.districtExit=undefined;
+      }
       const arrival=entrance(r.studio?.entities);
       const x=h?.x??this.kit.head?.x??0,z=h?.z??this.kit.head?.z??0;
       const from=arrival.floor!==undefined && Math.hypot(x-arrival.x/1000,z-arrival.z/1000)<3
@@ -2248,7 +2358,10 @@ export class Forge {
   canStand(x: number, z: number): boolean {
     if (this.view.active || (this.stream && (!this.built || !this.stream.covered(x,z)))) return false;
     const b = this.recipe().boundsMm;
-    if (x * 1000 < b[0] + 500 || x * 1000 > b[3] - 500 || z * 1000 < b[2] + 500 || z * 1000 > b[5] - 500) return false;
+    if (x * 1000 < b[0] + 500 || x * 1000 > b[3] - 500 || z * 1000 < b[2] + 500 || z * 1000 > b[5] - 500) {
+      const e=this.districtExit;
+      if(!e||!this.playing||x*e[0]+z*e[1]<319.5||x*e[0]+z*e[1]>320.5||Math.abs(e[0]?z:x)>319.5)return false;
+    }
     const r = this.recipe();
     const floor = this.groundBelow(r, x, z, this.groundOffset + STEP_UP, this.groundOffset + SLAB_STEP);
     const floating = r.studio?.motion?.ground === false && !r.studio.motion.gravity;

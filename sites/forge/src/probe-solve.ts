@@ -1,7 +1,7 @@
 // Six equal solid-angle lobes around an air sample. Cast against structural
 // boxes in recipe metres. Rotate rays about Y into each box's own frame,
 // including hinges and openings represented by separate wall pieces.
-import { W, SITES, type RGB, type Solve, type Box, probeAt, heightIndex } from "./probe-grid.js";
+import { W, SITES, type RGB, type Solve, type Box, probeAt, heightIndex, barriers } from "./probe-grid.js";
 const directions:RGB[]=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
 const epsilon=.001;
 function inside(b:Box,x:number,y:number,z:number) {
@@ -10,13 +10,21 @@ function inside(b:Box,x:number,y:number,z:number) {
 }
 
 function tracer(boxes:Box[]) {
+  // Most rays are axis-aligned. Reject boxes outside their two fixed
+  // coordinates before paying for rotation and three slab intersections.
+  const bounds=boxes.map(b=>({
+    b,dx:Math.abs(b.c)*b.w+Math.abs(b.s)*b.d+epsilon,
+    dz:Math.abs(b.s)*b.w+Math.abs(b.c)*b.d+epsilon,
+  }));
   // Reuse scratch storage in the inner loop.
   const o=[0,0,0], d=[0,0,0], extent=[0,0,0];
   const hit={nx:0,ny:0,nz:0, t:0, box:null as Box|null};
   return (x:number,y:number,z:number,u:number,v:number,w:number,limit:number)=>{
     hit.t=limit;hit.box=null;
-    for(const b of boxes){
+    for(const {b,dx,dz} of bounds){
+      if(!v && Math.abs(y-b.y)>b.h)continue;
       const px=x-b.x,pz=z-b.z;
+      if((!u&&Math.abs(px)>dx)||(!w&&Math.abs(pz)>dz))continue;
       o[0]=b.c*px-b.s*pz;o[1]=y-b.y;o[2]=b.s*px+b.c*pz;
       d[0]=b.c*u-b.s*w;d[1]=v;d[2]=b.s*u+b.c*w;
       extent[0]=b.w;extent[1]=b.h;extent[2]=b.d;
@@ -43,7 +51,10 @@ function tracer(boxes:Box[]) {
 }
 
 export function solve(g:Solve) {
-  const data=new Uint8Array(SITES*2*4),trace=tracer(g.shapes);
+  const start=performance.now();
+  const data=new Uint8Array(SITES*(g.shapes.length?16:8)),trace=tracer(g.shapes);
+  if(g.shapes.length)barriers(g,data.subarray(8*SITES));
+  const hasSky=g.sky.some(v=>v>0),hasSun=g.sun.some(v=>v>0);
   let live=0;
   for(let i=0;i<2*SITES;i++){
     const {x,y,z,pitch}=probeAt(g,i);
@@ -59,8 +70,8 @@ export function solve(g:Solve) {
       const a=box?nx:0,b=box?ny:1,c=box?nz:0,tint=box?.tint??g.terrain;
       const px=x+dx*t+a*epsilon,py=y+dy*t+b*epsilon,pz=z+dz*t+c*epsilon;
       const [su,sv,sw]=g.axis;
-      const up=(.5+b*.5)*Number(!trace(px,py,pz,0,1,0,1000).box);
-      let sun=Math.max(0,a*su+b*sv+c*sw);
+      const up=hasSky&&b>-1&&!trace(px,py,pz,0,1,0,1000).box ? .5+b*.5 : 0;
+      let sun=hasSun?Math.max(0,a*su+b*sv+c*sw):0;
       if(sun&&trace(px,py,pz,su,sv,sw,1000).box)sun=0;
       let r=g.sun[0]*sun+g.sky[0]*up,gr=g.sun[1]*sun+g.sky[1]*up,bl=g.sun[2]*sun+g.sky[2]*up;
       for(const lamp of g.lamps){
@@ -86,5 +97,5 @@ export function solve(g:Solve) {
     data[base+3]=55+open*40; // 0 is blocked, 55 fully sheltered, 255 outdoors
     live++;
   }
-  return {data,live};
+  return {data,live,workerMs:performance.now()-start};
 }

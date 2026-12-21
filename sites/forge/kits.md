@@ -63,6 +63,14 @@ In Overview, choose **Wall**, **Floor** or **Room**, then turn on **Trace**. On 
 - **Path** always draws freehand. The default width is 1.6 m. Enter 0.4–6 m in Build. Choose a width while drawing tools are armed for the next path, or switch to Select to change an existing path. **Follow terrain** samples the top surface under the centre and sides of the trail. Turn it off before drawing to use one elevation for the whole stroke. Each cross section uses the highest sample plus a 4 cm lip. Steep side slopes can leave a raised edge. This tool does no excavation or grading. Draw inside a cave with Follow terrain off.
 - **Select** shows gold points for reshaping, mint for elevation or height and violet for rotation. Drag the surface between the points to move the piece. Movement and rotation preserve a path’s saved elevations. **Fit path to terrain** resamples after a move or a terrain edit. Editing a control point or path width uses the current Follow terrain setting. Undo restores a whole gesture. A cancelled drag leaves the previous shape and collision intact.
 
+### Pull a face or clip a corner
+
+With **Select** active, drag a gold edge handle on a rectangular room or floor. On a traced room or closed floor, use a blue midpoint to push or pull the whole face parallel to itself. The two adjacent edges lengthen or shorten to meet it. Gold points still move individual corners. Very short sides omit their blue handle when it would overlap a corner. Zoom closer to separate them.
+
+For a bevel, select the room or floor and choose **Architecture → Clip corner**. Drag a coral corner. The distance from the starting point sets the length cut from each adjacent side, using the current grid step. Release for one edit or cancel to keep the old footprint. **Undo** restores even the original rectangle. A successful clip makes a traced outline with one extra point. The entrance stays on the same wall, centred on its remaining length. Recheck steps and paths after changing a doorway.
+
+The outline allows 24 points. Loft rooms and rooms linked through shared walls retain rectangular handles so an edit cannot silently disconnect stairs or passages. Disconnect or remove the upper floor first if you want to clip a corner. A roof or trim can change shape when the trace generator takes over. The handles share one instanced draw for the selected object and save no extra geometry.
+
 ### Alignment and spacing
 
 **Hints** offers a mint guide near a corner, endpoint, midpoint, edge, door or axis through the stroke origin. **Magnet** accepts nearby matches. **No hints** disables the guides. On the wrist, cycle **Alignment** in Build. These settings are independent of **Snap to grid** and **Measured lines**. Snapping applies to corners and stroke endpoints after simplification so intermediate curve samples stay smooth. Disable Snap to keep millimetre placement. The terrain grid stays unchanged.

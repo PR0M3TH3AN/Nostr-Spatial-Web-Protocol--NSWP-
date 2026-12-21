@@ -1,6 +1,7 @@
 import { original } from "./catalog.js";
 import { highland } from "./geology.js";
 import { hillsHeight } from "./voxel/field.js";
+import { clipCorner } from "./voxel/face-edit.js";
 import { setLoft } from "./voxel/inn.js";
 import { newRecipe, normalize, type Stroke } from "./voxel/recipe.js";
 import { studio, type Block } from "./voxel/studio.js";
@@ -36,6 +37,12 @@ export function ferryTrial(){
     thickness:200,finish:"gray",tint:0xffdaa0,profile:"timber",door:"+Z",roof:true,trim:true,windows:true};
   setLoft(inn,true);
   s.blocks.push(inn);
+  // The ridge shelter exercises the high-altitude foundation, a bevel,
+  // and the far silhouette without baking a mesh into the sample.
+  const summit=hillsHeight(normalize(r),104000,-204000);
+  s.blocks.push(clipCorner({type:"room",x:101000,z:-207000,y:summit+100,w:6000,d:6000,h:3100,
+    thickness:220,finish:"gray",profile:"timber",windows:true,roof:true,base:3600,blend:2300},0,1350));
+  s.lights.push({x:104000,y:summit+2100,z:-204000,color:0xffc078,power:6,range:4700});
   for(const [x,y,z,color] of [[-1800,5900,-8800,0xffac65],[2200,8700,-11500,0xffdb99],[0,6300,-4900,0xffae62]])
     s.lights.push({x,y,z,color,power:6,range:5200});
   s.marks=[

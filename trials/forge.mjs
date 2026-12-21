@@ -1847,6 +1847,52 @@ async function editorLodTrial() {
     if(await page.locator("#forge-welcome[open]").isVisible())await dismissWelcome(h);
     const dock=page.getByLabel("Forge workspace");
     const click=name=>dock.getByRole("button",{name,exact:true}).click({timeout:8000});
+    if(process.argv.includes("--seam")){
+      const action=id=>ev(id=>window.__nswpTest.controls.run(id),id);
+      async function waitFor(test,label){
+        if(!await until(test,45000))throw Error(label+" "+JSON.stringify(await forge())+" "+h.errors.join(" "));
+      }
+      const panel=id=>waitFor(()=>ev(id=>window.__nswpTest.controls.view().sections
+        .find(s=>s.id==="my-worlds")?.items.some(i=>i.id===id),id),id);
+      async function save(id,x){
+        await panel("fg-districts");
+        await action("fg-districts");
+        await panel("fg-district-"+id);
+        await action("fg-district-"+id);
+        await waitFor(()=>ev(x=>window.__forge.recipe().district?.[0]===x&&window.__nswpTest.state.forge.ready,x),id);
+        await panel("fg-districts");
+        return (await forge()).root;
+      }
+      const first=await save("save",0),east=await save("east",1);
+      check("seam · unchanged west file",first===await save("west",0));
+      await action("fg-explore");
+      await frames(12);
+      for(const dir of [1,-1]){
+        await ev(d=>window.__nswpTest.teleport(319.4*d,3),dir);
+        await waitFor(()=>ev(d=>window.__forge.districtEdge()?.[0]===d,dir),"edge readiness "+dir);
+        check("seam · cleared for walking",await ev(d=>window.__forge.canStand(320.04*d,3),dir));
+        const heading=await ev(()=>window.__nswpTest.heading());
+        await ev(d=>window.__nswpTest.teleport(320.04*d,3),dir);
+        await waitFor(()=>ev(d=>window.__forge.recipe().district?.[0]===(d>0?1:0),dir),"walk "+dir);
+        await frames(4);
+        const pos=await ev(()=>window.__nswpTest.where());
+        check("seam · continuous position "+dir,Math.abs(pos[0]+319.96*dir)<.03&&Math.abs(pos[1]-3)<.03,pos);
+        check("seam · heading "+dir,heading===await ev(()=>window.__nswpTest.heading()));
+        check("seam · original content "+dir,(await forge()).root===(dir>0?east:first));
+      }
+      // Repeat with the real keyboard collision path (no test move across the seam).
+      await ev(()=>{window.__nswpTest.teleport(319.4,3);window.__nswpTest.face(-90);});
+      await waitFor(()=>ev(()=>window.__forge.districtEdge()?.[0]===1),"walking edge");
+      await page.keyboard.down("KeyW");
+      let walked;
+      try{
+        walked=await until(()=>ev(()=>window.__forge.recipe().district?.[0]===1),6000);
+      }finally{await page.keyboard.up("KeyW");}
+      const landing=await ev(()=>window.__nswpTest.where());
+      check("seam · walk with keyboard",walked&&landing[0]<-315&&Math.abs(landing[1]-3)<.05,landing);
+      check("seam · clean worker and shader",!h.errors.length,h.errors);
+      return;
+    }
     if(process.argv.includes("--island")){
       const root=(await forge()).root;
       await dock.locator('[data-tool="Raise"]').click();
@@ -1882,7 +1928,8 @@ async function editorLodTrial() {
       const count=await ev(()=>window.__forge.recipe().studio?.plants?.length);
       check("Ferry Inn · mountain, stair and forest",count>600&&await ev(()=>{
         const r=window.__forge.recipe();
-        return r.format===6 && !!r.studio.blocks[0].loft && r.edits[0].profile.height===148000;
+        return r.format===6 && !!r.studio.blocks[0].loft && r.edits[0].profile.height===148000 &&
+          r.studio.blocks[1].y>100000 && r.studio.blocks[1].sketch.points.length===5;
       }),count);
       await click("Preview"); await click("Light probes");
       const signal=dock.locator(".lod-key:visible");

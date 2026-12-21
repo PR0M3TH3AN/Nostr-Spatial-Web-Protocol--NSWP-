@@ -124,7 +124,9 @@ export function normalize(input: unknown): Recipe {
     heightMm: int(t.heightMm ?? DEFAULTS.terrain.heightMm, "terrain.heightMm", 0, 16000),
   };
   const edits = normalizeEdits(r.edits, boundsMm, district);
-  const studio = r.studio === undefined ? undefined : layout(r.studio, boundsMm[3] === 320000 || boundsMm[3] === 160000 ? boundsMm[3] : 32000);
+  const tall = boundsMm[1]===-128000 && boundsMm[4]===384000 && edits.some(s=>s.profile?.pitchMm);
+  const studio = r.studio === undefined ? undefined : layout(r.studio,
+    boundsMm[3] === 320000 || boundsMm[3] === 160000 ? boundsMm[3] : 32000, tall);
   if(studio?.marks?.some(m=>m.facing && m.points.some(p=>p[2]<boundsMm[1] || p[2]>boundsMm[4])))
     throw Error("Paint must stay within the landscape's height range.");
   const format = formatNeeded(studio, edits);

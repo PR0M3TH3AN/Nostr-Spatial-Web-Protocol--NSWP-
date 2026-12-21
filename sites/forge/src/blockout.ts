@@ -230,7 +230,7 @@ export class Blockout {
     if(this.riverMode!=="layer"||index<0)return this.state;
     const s=structuredClone(this.state);
     s.marks!.splice(index,1);
-    return layout(s,this.halfExtent);
+    return layout(s,this.halfExtent,this.maxHeightM>24);
   }
   updateRiver(){
     const s=structuredClone(this.state), mark=s.marks?.[this.lastRiver];
@@ -238,7 +238,7 @@ export class Blockout {
     if(this.riverMode==="layer")mark.radius=this.ribbonRadius;
     mark.falls={...mark.falls,...this.flowOptions()};
     this.pickedRock=undefined;
-    return layout(s,this.halfExtent);
+    return layout(s,this.halfExtent,this.maxHeightM>24);
   }
   editRock(action:"remove"|"reset"|number|{x:number,z:number}){
     const rock=this.pickedRock;
@@ -255,7 +255,7 @@ export class Blockout {
     }
     if(typeof action==="string")this.pickedRock=undefined;
     f.edits=edits;
-    return layout(s,this.halfExtent);
+    return layout(s,this.halfExtent,this.maxHeightM>24);
   }
   private outlineRock(){
     const selected=this.pickedRock;
@@ -572,10 +572,17 @@ export class Blockout {
     if(!this.completeProbes)this.decisions=[];
     this.visiblePlants=plants;
     const shade=this.cladding.shade;
-    shade.clear(this.halfExtent/500,prepared?.canopy);
+    const tall=this.state.blocks.some(b=>b.roof&&(b.y< -8000||b.y+b.h>24000));
+    shade.clear(this.halfExtent/500,prepared?.canopy,tall);
     this.state.blocks.forEach((b,i)=>{
       const range=this.ranges[i];
-      if(b.type==="room"&&b.roof&&!b.sketch&&range)shade.cover(range.bounds,range.inverse,b);
+      if(b.type!=="room"||!b.roof||!range)return;
+      if(!b.sketch)shade.cover(range.bounds,range.inverse,b);
+      else {
+        const bounds=new THREE.Box3(new THREE.Vector3(b.x/1000,0,b.z/1000),
+          new THREE.Vector3((b.x+b.w)/1000,0,(b.z+b.d)/1000)).applyMatrix4(range.matrix);
+        shade.cover(bounds,range.matrix.clone().invert(),b,knots(b));
+      }
     });
     if(!prepared?.canopy)for(const p of plants)if(!small(p))shade.canopy(p.x/1000,p.z/1000,plantHeight(p,this.state.paint?.garden)*.55);
     shade.finish();
@@ -1585,7 +1592,7 @@ export class Blockout {
           if(b.sketch!.grades?.some(v=>!Number.isFinite(v)))
             throw Error("No ground under the path. Move inland or turn off Follow terrain.");
         }
-        validateSketch(b,this.halfExtent);
+        validateSketch(b,this.halfExtent,this.maxHeightM>24);
         this.pending=b;
         this.showSketch(b);
       } catch (e) { this.traceError=(e as Error).message; }
@@ -1636,14 +1643,41 @@ export class Blockout {
         if (this.handles.active===undefined || !this.selectedBlock) return;
         if (typeof this.handles.active==="number") {
           const selected=this.selectedBlock;
-          if (this.handles.stationary(at,this.model.scale.x) && old===selected) return;
-          const [x,z]=this.align(at,undefined,this.pick!.index);
-          if (this.lastKnot && x===this.lastKnot[0] && z===this.lastKnot[1]) return;
-          this.lastKnot=[x,z];
-          const p=toPlan(selected.frame,x,z,true), line=knots(selected);
-          line[this.handles.active]=[Math.round(p.x),Math.round(p.z)];
-          b=reshape(selected,line);
-          if (this.follow && this.terrain) fitTrail(b,this.terrain);
+          if (!this.traceError && this.handles.stationary(at,this.model.scale.x) && old===selected) return;
+          if (this.handles.clipping || this.handles.active<0) {
+            try {
+              b=this.handles.reshapeFace(selected,this.handles.active,at,this.interval);
+              // Snapped controller motion often repeats the same outline.
+              // Avoid rebuilding its walls, windows and roof every frame.
+              if (!this.traceError && b.sketch && old?.sketch && b.x===old.x && b.z===old.z &&
+                  b.sketch.points.length===old.sketch.points.length &&
+                  b.sketch.points.every(([x,z],i)=>x===old.sketch!.points[i][0] && z===old.sketch!.points[i][1])) return;
+              this.traceError="";
+            } catch(e) {
+              this.traceError=(e as Error).message;
+              this.stroke.visible=false;
+              this.preview.reset();
+              this.maskSelection(false);
+              this.sketches.mask();
+              return;
+            }
+            if (b===selected) {
+              this.pending=selected;
+              this.preview.reset();
+              this.maskSelection(false);
+              this.sketches.mask();
+              this.stroke.visible=false;
+              return;
+            }
+          } else {
+            const [x,z]=this.align(at,undefined,this.pick!.index);
+            if (this.lastKnot && x===this.lastKnot[0] && z===this.lastKnot[1]) return;
+            this.lastKnot=[x,z];
+            const p=toPlan(selected.frame,x,z,true), line=knots(selected);
+            line[this.handles.active]=[Math.round(p.x),Math.round(p.z)];
+            b=reshape(selected,line);
+            if (this.follow && this.terrain) fitTrail(b,this.terrain);
+          }
         } else if (this.handles.active === "move") {
           const dx = at.x - this.start[0], dz = at.z - this.start[2];
           // Ignore a small amount of controller jitter on taps at tabletop scale.
@@ -1656,7 +1690,7 @@ export class Blockout {
           this.lastDelta = delta;
           if (this.handles.active === "turn") {
             b = { ...this.selectedBlock, frame: angleFrame(this.selectedBlock,(this.selectedBlock.frame?.angle ?? 0) + delta) };
-          } else b = pull(this.selectedBlock, this.handles.active, delta,this.halfExtent);
+          } else b = pull(this.selectedBlock, this.handles.active, delta,this.halfExtent,this.maxHeightM>24);
         }
       } else if (this.free && this.tool === "wall") {
         const [x,z]=this.align(at,[this.start[0]*1000,this.start[2]*1000]);
@@ -1675,11 +1709,13 @@ export class Blockout {
         this.traceError="";
         this.preview.reset();
         try {
-          validateSketch(b,this.halfExtent);
-          this.sketches.mask(this.pick!.index);
+          validateSketch(b,this.halfExtent,this.maxHeightM>24);
+          if (this.selectedBlock?.sketch) this.sketches.mask(this.pick!.index);
+          else this.maskSelection(true,[this.pick!.index]);
           this.showSketch(b);
         } catch (e) {
           this.traceError=(e as Error).message;
+          this.maskSelection(false);
           this.sketches.mask();
         }
         this.drawLine(knots(b).map(p=>worldPoint(b,p)),(b.y+b.h)/1000,!isStrip(b),!this.traceError,b.sketch.grades?knotHeights(b):undefined);
@@ -1859,7 +1895,7 @@ export class Blockout {
     if (error) throw Error(error);
     if(zone){
       s.zones=[...(s.zones??[]),zone];
-      const next=layout(s,this.halfExtent);
+      const next=layout(s,this.halfExtent,this.maxHeightM>24);
       this.zoneSelection=zone.id;
       return next;
     }
@@ -1867,7 +1903,7 @@ export class Blockout {
       const prior=this.state.entities?.[0];
       if(prior && prior.x===spawn.x && prior.z===spawn.z && prior.floor===spawn.floor)return this.state;
       s.entities=[spawn];
-      return layout(s,this.halfExtent);
+      return layout(s,this.halfExtent,this.maxHeightM>24);
     }
     if(mark){
       if(mark.kind==="grow"||mark.kind==="shrink"||mark.kind==="clear"){
@@ -1883,13 +1919,13 @@ export class Blockout {
       if(mark.enclosed)mark.points=closePond(mark.points);
       if(mark.kind==="pond" || mark.kind==="river") mark.after=after;
       (s.marks??=[]).push(mark);
-      return layout(s,this.halfExtent);
+      return layout(s,this.halfExtent,this.maxHeightM>24);
     }
     if(plants){
       if(!this.plantChanged)return this.state;
       if(this.pickPlant)this.pickPlant=false;
       s.plants=plants;
-      return layout(s,this.halfExtent);
+      return layout(s,this.halfExtent,this.maxHeightM>24);
     }
     if (!b && this.tool==="path") throw Error(this.free ? "Drag at least 10 cm to draw a path." : "Drag past the next grid point or turn off Snap.");
     if (!b && this.sketching) throw Error("Trace a longer shape.");
@@ -1898,7 +1934,7 @@ export class Blockout {
       if ((p.sketch===b.sketch || JSON.stringify(p.sketch)===JSON.stringify(b.sketch)) && p.frame?.angle === b.frame?.angle && p.x === b.x && p.y === b.y && p.z === b.z && p.w === b.w && p.h === b.h && p.d === b.d) return this.state;
       if (pulled === "move") translate(s, this.pick.index, b.x-p.x, b.z-p.z);
       else resize(s, this.pick.index, b);
-      return layout(s,this.halfExtent);
+      return layout(s,this.halfExtent,this.maxHeightM>24);
     }
     if (b) {
       if (b.w < 100 || b.d < 100) throw Error("Drag out a larger footprint.");
@@ -1910,7 +1946,7 @@ export class Blockout {
       if(!this.hover && soil!==undefined && !Number.isFinite(soil))throw Error("Place the light over solid ground.");
       s.lights.push({ x, y, z, ...this.light, ...(!this.hover && soil!==undefined && Number.isFinite(soil)?{aboveSoil:y-soil}:{}) });
     } else throw Error("Choose a brush.");
-    const next = layout(s,this.halfExtent);
+    const next = layout(s,this.halfExtent,this.maxHeightM>24);
     this.pick = { light: !b, index: (b ? next.blocks : next.lights).length - 1 };
     return next;
   }

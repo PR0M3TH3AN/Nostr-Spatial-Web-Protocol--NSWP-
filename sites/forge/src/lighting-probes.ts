@@ -13,6 +13,24 @@ export const probeUniforms = `
 uniform highp sampler3D fgProbes;
 uniform vec4 fgProbeOrigin;
 uniform int fgProbeMode;
+// Each level occupies its own slab. One extra nearest read only when
+// walls are present. Never read through a floor at the cascade overlap.
+vec4 fgSample(vec3 local,int level){
+  vec3 size=vec3(${W}.,${H}.,${W}.);
+  vec3 grid=(.5+local)*size-.5;
+  vec3 receiver=grid;
+  receiver.y=min(grid.y+.5,floor(grid.y)+1.);
+  ivec3 dims=textureSize(fgProbes,0);
+  float start=float(level)*size.z;
+  if(dims.z==${W*4}){
+    vec3 cell=floor(grid);
+    vec3 split=texelFetch(fgProbes,ivec3(cell)+ivec3(0,0,${W*2}+${W}*level),0).rgb*255.;
+    if(any(greaterThan(split,vec3(254.))))return vec4(0.);
+    vec3 side=step(split-1.,fract(grid)*252.);
+    receiver=mix(receiver,cell+side,greaterThan(split,vec3(.5)));
+  }
+  return textureLod(fgProbes,(receiver+vec3(.5,.5,.5+start))/vec3(dims),0.);
+}
 `;
 export const probeLight = `
 if(fgProbeMode>0){
@@ -21,9 +39,13 @@ if(fgProbeMode>0){
   float edge=max(max(qa.x,qa.z),qa.y);
   float nearWeight=1.-smoothstep(.28,.41,edge);
   float inRange=1.-smoothstep(1.25,1.64,edge);
+  // An air sample exactly level with flat ground is invalid. Bias the
+  // receiver toward free space by half a sample in each cascade. Stop
+  // at the divider of the ORIGINAL cube before filtering, so the bias
+  // cannot step through a floor into another room.
   vec4 radiance=vec4(0.);
-  if(nearWeight>0.)radiance+=nearWeight*textureLod(fgProbes,vec3(.5+q.xy,.25+.5*q.z),0.);
-  if(nearWeight<1.&&inRange>0.)radiance+=(1.-nearWeight)*textureLod(fgProbes,vec3(.5+q.xy*.25,.75+.125*q.z),0.);
+  if(nearWeight>0.)radiance+=nearWeight*fgSample(q,0);
+  if(nearWeight<1.&&inRange>0.)radiance+=(1.-nearWeight)*fgSample(q*.25,1);
   float skyWeight=clamp((radiance.a-.216)*1.275,0.,1.);
   // The packed RGB is already attenuated by missing (solid) texels.
   // Shelter from sky is only applied where the ordinary roof mask is open.
@@ -79,6 +101,7 @@ export class LightingProbes {
   private next=0;
   private drawn=0;
   private live=0;
+  private workerMs=0;
   private guide="";
   private eye=new T.Vector3();
   private forward=new T.Vector3();
@@ -141,12 +164,18 @@ export class LightingProbes {
           const result=this.pending;
           this.pending=undefined;
           if(this.pause)return;
-          if(data?.data?.length!==8*SITES)return this.fail();
-          const texture=this.texture.value??=new T.Data3DTexture(data.data,W,H,2*W);
+          const depth=(result.shapes.length?4:2)*W;
+          if(data?.data?.length!==4*depth*W*H || !Number.isFinite(data.workerMs))return this.fail();
+          if(this.texture.value&&this.texture.value.image.depth!==depth){
+            this.texture.value.dispose();
+            this.texture.value=null;
+          }
+          const texture=this.texture.value??=new T.Data3DTexture(data.data,W,H,depth);
           texture.minFilter=texture.magFilter=T.LinearFilter;
           texture.image.data=data.data;
           texture.needsUpdate=true;
           this.live=data.live;
+          this.workerMs=Math.round(data.workerMs);
           this.ready=result;
           this.origin.value.set(result.x,result.y,result.z,result.pitch);
           this.guide="";
@@ -287,7 +316,7 @@ export class LightingProbes {
       return;
     }
     const near=this.ready.pitch;
-    const reading=near+" / "+near*4+" m · "+this.live+" lit"+(this.pause?" · frozen":"");
+    const reading=near+" / "+near*4+" m · "+this.live+" lit / "+(2*SITES)+" · worker "+this.workerMs+" ms"+(this.pause?" · frozen":"");
     p.lightReadout=reading;
     this.mode.value=playing?1:view==="resolution"?2:view==="indirect"?3:view==="direct"?4:1;
     if(!playing&&(view==="probes"||view==="validity"))this.markers(group,view);

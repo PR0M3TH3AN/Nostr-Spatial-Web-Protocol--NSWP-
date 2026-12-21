@@ -16,7 +16,8 @@ export type Horizon={version:1|2; entries:(Tree|Room)[]};
 const dm=(mm:number)=>Math.round(mm/100);
 const maxRooms=128, maxTrees=800;
 // Existing clients can keep their v1 silhouettes. Switch only when a
-// tree in an extended landscape actually needs the taller envelope.
+// tree or room in an extended landscape needs the taller envelope.
+const tallRoom=(y:number,h:number)=>y< -110 || y>240 || y+h>241;
 const tallTree=(y:number,scale:number)=>y< -80 || y+.52*scale>241;
 export function bake(r:Recipe,base:Recipe):Horizon|undefined {
   const s=r.studio;
@@ -29,11 +30,14 @@ export function bake(r:Recipe,base:Recipe):Horizon|undefined {
     const {x,z}=toPlan(b.frame,b.x+b.w/2,b.z+b.d/2);
     // Extend the shell down to the *distant* soil. Never alter its roofline.
     const ground=top(Math.round(x),Math.round(z));
-    if(!Number.isFinite(ground) || ground< -8000)return;
-    const y=Math.min(ground-250,b.y-Math.max(b.thickness,b.base??0));
-    const h=b.y+b.h+(b.roof?roofHeight(b):0)-y;
+    if(!Number.isFinite(ground) || ground<r.boundsMm[1])return;
+    const roof=b.y+b.h+(b.roof?roofHeight(b):0);
+    // Do not stretch a floating or cliff-side building through empty sky.
+    const y=Math.max(roof-35000,Math.min(ground-250,b.y-Math.max(b.thickness,b.base??0)));
+    const h=roof-y;
     const room:Room=[2,roomOffset+i,dm(x),dm(y),dm(z),dm(b.w),dm(h),dm(b.d),
       Math.round((b.frame?.angle??0)/100)%360,b.tint??(b.finish==="orange"?0xbd774b:0xa6a7a4)];
+    if(tallRoom(room[3],room[6]))horizon.version=2;
     horizon.entries.push(room);
     bytes+=JSON.stringify(room).length+1;
   });
@@ -74,9 +78,10 @@ export function read(value:unknown):Horizon {
     if(Math.max(Math.abs(x),Math.abs(z))>3200 || id<0)invalid();
     if(kind===2){
       const [,,,,,w,height,d,yaw,tint]=row;
-      if(y< -110 || y>240 || row.length!==10 || ++rooms>maxRooms || id<roomOffset || id>=roomOffset+1024 ||
-        w<30 || w>910 || d<30 || d>910 || height<1 || height>351 || y+height>241 ||
+      if(y< -1310 || y>3840 || row.length!==10 || ++rooms>maxRooms || id<roomOffset || id>=roomOffset+1024 ||
+        w<30 || w>910 || d<30 || d>910 || height<1 || height>351 || y+height>3841 ||
         yaw<0 || yaw>=360 || tint<0 || tint>0xffffff)invalid();
+      if(tallRoom(y,height))tall=true;
     }else if((kind!==0 && kind!==1) || row.length!==6 || ++trees>maxTrees || id>=plantOffset+45056 ||
              row[5]<28 || row[5]>520 || y< -1280 || y+.52*row[5]>3841)invalid();
     else if(tallTree(y,row[5]))tall=true;

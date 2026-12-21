@@ -145,7 +145,7 @@ export class BlossomTiles {
     if(!response.ok)throw Error("Bellwater index unavailable.");
     return BlossomTiles.start(await response.json(),true);
   }
-  static async start(input:Release,example=false,signal?:AbortSignal){
+  static async start(input:Release,example=false,signal?:AbortSignal,landing?:{x:number;z:number}){
     const index=readRelease(input);
     if(index.format!==TILED&&index.format!==SPATIAL&&index.format!==TREE&&index.format!==LAYERED)throw Error("Expected a tiled release.");
     if(!example)await prepareHosts();
@@ -180,7 +180,7 @@ export class BlossomTiles {
     signal?.throwIfAborted();
     const stop=()=>stream.cancel();
     signal?.addEventListener("abort",stop,{once:true});
-    const stage=await stream.stage({x:spawn.x/1000,z:spawn.z/1000}).finally(()=>signal?.removeEventListener("abort",stop));
+    const stage=await stream.stage(landing??{x:spawn.x/1000,z:spawn.z/1000}).finally(()=>signal?.removeEventListener("abort",stop));
     signal?.throwIfAborted();
     stream.commit(stage!);
     return {stream,recipe:stage!.recipe,info:index.info};

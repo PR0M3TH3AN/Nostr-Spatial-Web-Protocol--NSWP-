@@ -153,3 +153,25 @@ it("skips idle jobs and drops a stale job after terrain changes, even when froze
     vi.unstubAllGlobals();
   }
 });
+
+it("separates stair decks and walls in both cascades without closing a doorway",()=>{
+  const g=scene();
+  // Split the interpolation cube between (-.5,-.5,-.5) and (.5,.5,.5).
+  const cell=middle-1-W-W*H;
+  const wall={...floor,x:0,y:0,z:0,w:.1,h:8,d:8};
+  g.shapes.push({...floor,y:0},wall);
+  const result=solve(g);
+  expect(result.workerMs).toBeGreaterThanOrEqual(0);
+  expect(result.data.length).toBe(13824);
+  const barrier=(i:number,data=result.data)=>Array.from(data.slice(8*SITES+4*i,8*SITES+4*i+3));
+  for(const i of [cell,cell+SITES]){
+    expect(barrier(i)).toEqual([127,127,0]);
+    expect(barrier(i+W)).toEqual([127,0,0]);
+  }
+  g.shapes=[{...wall,z:-2,d:1},{...wall,z:2,d:1}];
+  expect(barrier(cell,solve(g).data)).toEqual([0,0,0]);
+  g.shapes=[{...wall,c:Math.SQRT1_2,s:Math.SQRT1_2}];
+  expect(barrier(cell,solve(g).data)).toContain(255);
+  g.shapes=[wall,{...wall,x:.3}];
+  expect(barrier(cell,solve(g).data)).toContain(255);
+});

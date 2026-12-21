@@ -1,6 +1,7 @@
 import * as THREE from "three";
-import { MAX_KNOTS, knots, knotHeights } from "./voxel/sketch.js";
+import { MAX_KNOTS, knots, knotHeights, isStrip } from "./voxel/sketch.js";
 import { radians, toPlan } from "./voxel/frame.js";
+import { canClip, corners, clipCorner, pullEdge } from "./voxel/face-edit.js";
 import type { Block, Face } from "./voxel/studio.js";
 
 export type Handle = Face | "up" | "turn";
@@ -8,10 +9,11 @@ const clamp = THREE.MathUtils.clamp;
 
 // Deltas are relative to the accepted brush, never the last event. Keep the
 // opposite edge fixed and preserve off-grid dimensions until a full snap.
-export function pull(b: Block, side: Exclude<Handle,"turn">, delta: number, half=32000): Block {
+export function pull(b: Block, side: Exclude<Handle,"turn">, delta: number, half=32000, tall=false): Block {
   if (side === "up") {
-    if (b.type === "floor") return { ...b, y: clamp(b.y + delta, -8000, 24000 - b.h) };
-    return { ...b, h: clamp(b.h + delta, b.type === "room" ? 2500 : 100, Math.min(12000, 24000 - b.y)) };
+    const ceiling=tall?384000:24000;
+    if (b.type === "floor") return { ...b, y: clamp(b.y + delta, tall?-128000:-8000, ceiling - b.h) };
+    return { ...b, h: clamp(b.h + delta, b.type === "room" ? 2500 : 100, Math.min(12000, ceiling - b.y)) };
   }
   const axis = side.endsWith("X") ? "x" : "z";
   const size = axis === "x" ? "w" : "d";
@@ -30,13 +32,19 @@ export function pull(b: Block, side: Exclude<Handle,"turn">, delta: number, half
 // controller rays, desktop and touch. Hidden outside Select.
 export class Handles {
   readonly mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 7),
-    new THREE.MeshBasicMaterial({ depthTest: false, transparent: true }), MAX_KNOTS+2);
-  private readonly points = Array.from({length: MAX_KNOTS+2}, () => new THREE.Vector3());
+    new THREE.MeshBasicMaterial({ depthTest: false, transparent: true }), 2*MAX_KNOTS+2);
+  private readonly points = Array.from({length: 2*MAX_KNOTS+2}, () => new THREE.Vector3());
   private readonly sides: (Handle | number)[] = [];
   private readonly transform = new THREE.Matrix4();
   private readonly amber = new THREE.Color(0xffbd62);
   private readonly mint = new THREE.Color(0x82f5cb);
   private readonly lilac = new THREE.Color(0xc4a0ff);
+  private readonly blue = new THREE.Color(0x46b8ff);
+  private readonly coral = new THREE.Color(0xff7654);
+  // Only this selection can be clipped. A successful revision, deselection
+  // or tool change retires the mode, keeping the next edit predictable.
+  clip?: Block;
+  get clipping(){return !!this.clip;}
   private angle = 0;
   private readonly pivot = new THREE.Vector3();
   private readonly white = new THREE.Color(0xffffff);
@@ -57,6 +65,7 @@ export class Handles {
     this.hover = -1;
     this.sides.length = 0;
     this.mesh.visible = !!b;
+    if (this.clip && (this.clip!==b || !canClip(b,!canTurn))) this.clip=undefined;
     if (!b) return;
     const x = (b.x + b.w / 2) / 1000, y = (b.y + b.h) / 1000, z = (b.z + b.d / 2) / 1000;
     this.radius = clamp(0.024 / scale, 0.09, Math.min(0.82,
@@ -72,25 +81,39 @@ export class Handles {
       this.mesh.setMatrixAt(i, this.transform.makeScale(r,r,r).setPosition(p));
       this.mesh.setColorAt(i, this.color(i));
     };
-    if (b.sketch) {
+    if (this.clipping) {
+      this.radius=Math.min(this.radius,0.36);
+      corners(b).forEach(([u,v],i)=>add(i,u/1000-x,v/1000-z));
+    } else if (b.sketch) {
       this.radius=Math.min(this.radius,0.36);
       const heights=knotHeights(b);
-      knots(b).forEach(([u,v],i)=>add(i,u/1000-x,v/1000-z,heights[i]/1000));
+      const pts=knots(b);
+      pts.forEach(([u,v],i)=>add(i,u/1000-x,v/1000-z,heights[i]/1000));
+      // Negative handles drag a whole edge. Leave short edges free for
+      // their corner beads when viewing an entire district at once.
+      if (!isStrip(b)) pts.forEach(([u,v],i)=>{
+        const [a,c]=pts[(i+1)%pts.length];
+        if (Math.hypot(u-a,v-c)>this.radius*4200)
+          add(-i-1,(u+a)/2000-x,(v+c)/2000-z);
+      });
     } else if (b.type !== "wall" || b.w >= b.d) {
       add("-X", -b.w / 2000, 0);
       add("+X", b.w / 2000, 0);
     }
-    if (!b.sketch && (b.type !== "wall" || b.d > b.w)) {
+    if (!this.clipping && !b.sketch && (b.type !== "wall" || b.d > b.w)) {
       add("-Z", 0, -b.d / 2000);
       add("+Z", 0, b.d / 2000);
     }
-    add("up", 0, b.sketch ? -b.d/2000-this.radius*3 : 0);
-    if (canTurn) add("turn", b.w/2000 + this.radius, -b.d/2000 - this.radius*2);
+    if (!this.clipping) add("up", 0, b.sketch ? -b.d/2000-this.radius*3 : 0);
+    if (canTurn && !this.clipping) add("turn", b.w/2000 + this.radius, -b.d/2000 - this.radius*2);
     this.mesh.count = this.sides.length;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.mesh.instanceColor!.needsUpdate = true;
   }
   private color(i: number) {
+    const side=this.sides[i];
+    if(this.clipping)return this.coral;
+    if(typeof side==="number" && side<0)return this.blue;
     return this.sides[i] === "turn" ? this.lilac : this.sides[i] === "up" ? this.mint : this.amber;
   }
   hit(ray: THREE.Ray, out: THREE.Vector3) {
@@ -141,6 +164,12 @@ export class Handles {
     this.active = side;
     this.mesh.visible = false;
     return true;
+  }
+  reshapeFace(b:Block, side:number, at:THREE.Vector3, step:number){
+    const dx=(at.x-this.anchor.x)*1000,dz=(at.z-this.anchor.z)*1000;
+    if (this.clipping) return clipCorner(b,side,Math.round(Math.hypot(dx,dz)/step)*step);
+    const c=Math.cos(this.angle),s=Math.sin(this.angle);
+    return pullEdge(b,-side-1,c*dx+s*dz,c*dz-s*dx,step);
   }
   stationary(at: THREE.Vector3, scale: number) {
     return at.distanceTo(this.anchor)*scale < 0.004;

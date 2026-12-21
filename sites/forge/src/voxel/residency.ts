@@ -52,18 +52,25 @@ function dependencies(r:Recipe) {
     }
   }
   const contacts = new Set<number>();
-  const contactBoxes:typeof boxes=[];
-  for (const {cx,cz} of [...bedChunks(r), ...foundationChunks(r)]) {
+  const footings = new Map<number,Set<number>>();
+  const beds = new Set<number>();
+  for(const {cx,cz} of bedChunks(r))beds.add(cx*128+cz);
+  for(const {cx,cy,cz} of foundationChunks(r)){
     const id=cx*128+cz;
-    if(contacts.has(id)) continue;
-    contacts.add(id);
-    contactBoxes.push([cx*8000,-8000,cz*8000,(cx+1)*8000,24000,(cz+1)*8000]);
+    const levels=footings.get(id);
+    if(levels)levels.add(cy);
+    else footings.set(id,new Set([cy]));
   }
+  for(const id of beds)contacts.add(id);
+  for(const id of footings.keys())contacts.add(id);
   // Preserve a small village or waterfall in full. For an extensive lake
   // or town use at most 1 m spacing over distant contacts. Otherwise a
   // single wide stroke could force all 25,600 voxel cubes into the worker.
-  if(contacts.size<=24) pinned.push(...contactBoxes);
-  return {boxes:boxes.filter((_,i)=>!r.edits[i].profile?.pitchMm),pinned,contacts,volumes,limits,west,north};
+  if(contacts.size<=24)for(const id of contacts){
+    const cx=Math.round(id/128),cz=id-cx*128;
+    pinned.push([cx*8000,r.boundsMm[1],cz*8000,(cx+1)*8000,r.boundsMm[4],(cz+1)*8000]);
+  }
+  return {boxes:boxes.filter((_,i)=>!r.edits[i].profile?.pitchMm),pinned,contacts,footings,beds,volumes,limits,west,north};
 }
 const revisions=new WeakMap<Recipe,ReturnType<typeof dependencies>>();
 function index(r:Recipe) {
@@ -256,11 +263,16 @@ function tileKey(p:Patch,cy:number) {
 // Do not march the empty gap between a low contact and a high ridge.
 // Keep the same envelope for worker jobs, reference generation and picking.
 function intervals(r:Recipe,p:Rect,add:(low:number,high:number)=>void) {
-  const {boxes,contacts}=index(r);
+  const {boxes,contacts,beds,footings}=index(r);
   const halo=p.span*1000/32;
   add(...hillRange(r,p.x,p.z,p.span));
   for(let x=p.x/8;x<(p.x+p.span)/8;x++)for(let z=p.z/8;z<(p.z+p.span)/8;z++){
-    if(contacts.has(x*128+z))add(-8000,24000);
+    const id=x*128+z;
+    if(!contacts.has(id))continue;
+    // Keep legacy keys stable. A mountain footing on a tall map needs only
+    // the layers it touches, even when there is also water far below it.
+    if(r.boundsMm[4]===24000 || beds.has(id))add(-8000,24000);
+    if(r.boundsMm[4]!==24000)for(const cy of footings.get(id)??[])add(cy*8000+1,(cy+1)*8000);
   }
   for (const b of boxes) {
     if (b[0]>(p.x+p.span)*1000+halo || b[3]<p.x*1000-halo ||

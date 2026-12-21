@@ -402,7 +402,7 @@ export function solids(b: Block): Solid[] {
 
 // Validate serverless imports before triangulation. Never accept geometry
 // described only by its axis-aligned envelope.
-export function validateSketch(b: Block, halfExtent=32000): Sketch {
+export function validateSketch(b: Block, halfExtent=32000, tall=false): Sketch {
   const s = b.sketch!;
   if (!s || !Array.isArray(s.points) || s.points.length > MAX_KNOTS || s.points.length < (isStrip(b) ? 2 : 3))
     throw Error("Trace a longer shape.");
@@ -428,7 +428,7 @@ export function validateSketch(b: Block, halfExtent=32000): Sketch {
       !s.width ||
       !Array.isArray(s.grades) ||
       s.grades.length !== rail(b).length ||
-      !s.grades.every((v) => Number.isSafeInteger(v) && b.y + v >= -8000 && b.y + b.h + v <= 24000)
+      !s.grades.every((v) => Number.isSafeInteger(v) && b.y + v >= (tall ? -128000 : -8000) && b.y + b.h + v <= (tall ? 384000 : 24000))
     )
       throw Error("Invalid trail elevation.");
     if (s.grades.some((v) => v !== 0)) next.sketch!.grades = s.grades.map((v) => v || 0);
@@ -461,6 +461,6 @@ export function validateSketch(b: Block, halfExtent=32000): Sketch {
       if (worldPoint(b, p).some((v) => !Number.isFinite(v) || Math.abs(v) > halfExtent+.00001))
         throw Error("Keep the trace inside the map.");
   }
-  if (b.type === "room" && b.y - b.thickness < -8000) throw Error("Raise the room floor.");
+  if (b.type === "room" && b.y - b.thickness < (tall ? -128000 : -8000)) throw Error("Raise the room floor.");
   return next.sketch!;
 }

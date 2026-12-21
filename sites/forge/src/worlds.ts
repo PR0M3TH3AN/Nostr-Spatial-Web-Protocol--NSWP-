@@ -333,6 +333,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       active = info && !copy && !stream ? info : undefined;
       neighbour.clear();
       visit=nextVisit;
+      loadedRoot=f.root;
       currentAtlas=head&&active?{head,world:active.world,prefix:localPrefix(owner)}:undefined;
       heads=undefined;
       if(stream){
@@ -427,23 +428,71 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const row = selected!;
     return load(() => retrieve(row), copy || rows.find((r) => r.world === row.world)?.root !== row.root);
   }
-  async function stageNext(from:Visit,step:Address,signal:AbortSignal){
+  let loadedRoot:string|null=null;
+  async function stageNext(from:Visit,step:Address,signal:AbortSignal,focus:{x:number;z:number}){
     const at:Address=[from.at[0]+step[0],from.at[1]+step[1]];
     const release=await from.atlas.get(...at);
     signal.throwIfAborted();
     if(!release)return;
-    const doc=release.format===RELEASE ? await openRelease(release,signal) : await BlossomTiles.start(release,false,signal);
+    const doc=release.format===RELEASE ? await openRelease(release,signal) : await BlossomTiles.start(release,false,signal,focus);
     signal.throwIfAborted();
     const {seed,district}=doc.recipe;
     if(!district||district[0]!==at[0]||district[1]!==at[1]||seed!==from.seed||
         canonical(doc.recipe.terrain)!==from.terrain)throw Error("District does not match this atlas.");
     return doc;
   }
-  const neighbour=new DistrictStage<Awaited<ReturnType<typeof stageNext>>>();
+  async function localNext(head:AtlasHead,at:Address,signal:AbortSignal){
+    const db=await openAtlasDevice(localPrefix(who));
+    try{
+      signal.throwIfAborted();
+      return await readDistrict(new WorldAtlas(db.store,head.root),at);
+    }finally{db.close();}
+  }
+  const eligible=()=>f.playing&&!f.view.active&&!busy&&!f.team?.active&&!f.stream?.editing&&
+    !f.hydrating&&f.mechanics.held===undefined&&!f.canRedo&&f.root===loadedRoot&&f.mapSide===640&&!!kit.shiftDistrict;
+  async function prepare(x:number,z:number,step:Address,signal:AbortSignal){
+    const from=visit,head=attached(),r=f.recipe(),here=r.district,session=accountSession;
+    if(!here)return;
+    const at:Address=[here[0]+step[0],here[1]+step[1]];
+    const focus={x:step[0]?-step[0]*316:x,z:step[1]?-step[1]*316:z};
+    const current=()=>!signal.aborted&&session===accountSession&&who===account(signer)&&eligible()&&from===visit&&
+      head===attached()&&f.recipe().district?.[0]===here[0]&&f.recipe().district?.[1]===here[1];
+    const doc=from?await stageNext(from,step,signal,focus):head?await localNext(head,at,signal):undefined;
+    if(!doc||!current()||doc.recipe.seed!==r.seed||canonical(doc.recipe.terrain)!==canonical(r.terrain))return;
+    const stage=await f.prepareDistrict(doc.recipe,step,focus,signal,"stream" in doc?doc.stream as BlossomTiles:undefined);
+    if(!stage)return;
+    return {stage,current,at,from,step,info:doc.info};
+  }
+  const neighbour=new DistrictStage<Awaited<ReturnType<typeof prepare>>>(16);
+  let walking=false;
   f.approachDistrict=(x,z)=>{
-    const from=visit;
-    if(!from||busy||f.team?.active||f.stream?.editing||f.mapSide!==640)return;
-    neighbour.approach(x,z,(step,signal)=>stageNext(from,step,signal));
+    f.districtExit=undefined;
+    if(walking)return;
+    if((!visit&&!currentAtlas)||(!x&&!z)||!eligible()||(!visit&&!attached())){neighbour.clear();return;}
+    neighbour.approach(x,z,(step,signal)=>prepare(x,z,step,signal));
+    const next=neighbour.ready;
+    if(!next)return;
+    if(!next.current()){neighbour.clear();return;}
+    const distance=x*next.step[0]+z*next.step[1];
+    if(distance<318||Math.abs(next.step[0]?z:x)>318||!f.clearPass(next.stage,x,z))return;
+    f.districtExit=next.step;
+    // Exact boundary vertices belong to either side. Require positive
+    // overshoot so a stationary player cannot oscillate on a shared edge.
+    if(distance<=320)return;
+    walking=true;
+    void f.crossDistrict(next.stage,next.current).then(ok=>{
+      if(!ok)return;
+      loadedRoot=f.root;
+      if(next.from)visit={...next.from,at:next.at};
+      else if(currentAtlas){
+        // Keep the persisted head as the CAS parent until an explicit save.
+        active=next.info;
+        currentAtlas.world=active.world;
+      }
+      previewFor(f)?.reset();
+      reset();
+    }).catch(()=>say("Could not cross this district. Open Worlds to travel."))
+      .finally(()=>{walking=false;neighbour.clear();f.districtExit=undefined;});
   };
   function openDistrict(source:string|Visit, step:Address=[0,0]){
     if(f.stream?.editing||f.hydrating||f.team?.active)return say("Save a full copy or finish co-op before travelling.");
@@ -455,10 +504,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       check(owner,session);
       const atlas="atlas" in link ? link.atlas : remoteAtlas(link);
       const at:Address=[link.at[0]+step[0],link.at[1]+step[1]];
-      const staged=initial?undefined:await neighbour.take(step);
+      neighbour.clear();
       check(owner,session);
-      if(staged && source===visit && !f.stream?.editing && !f.hydrating && !f.team?.active)
-        return {...staged,visit:{...source,at}};
       const release=await atlas.get(...at);
       check(owner,session);
       if(!release)throw Error("No published district at "+at.join(", ")+".");
@@ -828,7 +875,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }});
   add({id:"fg-atlas-copy",kind:"copy",hidden:()=>main()||!atlasRef,label:"Copy last public atlas link",
     copy:()=>location.origin+"/?atlas="+atlasRef,act(){}});
-  add({id:"fg-district-save",hidden:small,label:()=>attached()?"Save district "+attached()!.at.join(", "):"Start local atlas from 640 m copy",
+  add({id:"fg-district-save",hidden:small,label:()=>attached()?"Save district "+(f.recipe().district??attached()!.at).join(", "):"Start local atlas from 640 m copy",
     act:()=>district([0,0])});
   for(const [dir,x,z] of [["east",1,0],["west",-1,0],["north",0,-1],["south",0,1]] as const)
     add({id:"fg-district-"+dir,hidden:()=>small()||!attached(),label:"Save and open "+dir,act:()=>district([x,z])});

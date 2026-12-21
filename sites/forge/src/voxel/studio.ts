@@ -247,10 +247,15 @@ function finish(f: Finish) {
   if (f !== "gray" && f !== "orange") throw Error("Unknown material.");
   return f;
 }
-function point(o: Block | Lamp,half:number) {
-  return { x: n(o.x, -half, half), y: n(o.y, -8000, 24000), z: n(o.z, -half, half) };
-}
-export function layout(input: unknown,half=32000): Studio {
+export function layout(input: unknown,half=32000,tall=false): Studio {
+  // Only recipes with a landscape layer extend the vertical domain.
+  // Lights and architecture move into that domain without growing the
+  // reach of a source, the dimensions of a room or the size of a footing.
+  if (tall && half!==160000 && half!==320000) throw Error("Unsupported landscape height.");
+  const bottom=tall ? -128000 : -8000, top=tall ? 384000 : 24000;
+  const point=(o:Block|Lamp,extent=half)=>({
+    x:n(o.x,-extent,extent), y:n(o.y,bottom,top), z:n(o.z,-extent,extent)
+  });
   const s = input as Studio;
   if(s?.ocean!==undefined && (s.ocean!==true || s.sea===undefined))throw Error("Infinite ocean needs a water level.");
   const large=half===320000;
@@ -258,7 +263,7 @@ export function layout(input: unknown,half=32000): Studio {
     !Array.isArray(s.lights) || s.lights.length > (large?largeLimits.lights:MAX_LIGHTS))
     throw Error("Layout exceeds the editor limits.");
   const lights = s.lights.map((l) => ({
-    ...point(l,half),
+    ...point(l),
     ...(l.aboveSoil===undefined ? {} : {aboveSoil:n(l.aboveSoil,-32000,32000)}),
     color: n(l.color, 0, 0xffffff),
     power: n(l.power, 0, 300),
@@ -269,29 +274,30 @@ export function layout(input: unknown,half=32000): Studio {
     if (type !== "room" && type !== "wall" && type !== "floor") throw Error("Unknown brush.");
     if (b.cladding!==undefined && !["boards","stone","panels"].includes(b.cladding)) throw Error("Unknown cladding.");
     const frame = validateFrame(b,half);
-    const p = frame ? { x:n(b.x,-4*half,4*half), z:n(b.z,-4*half,4*half), y:n(b.y,-8000,24000) } : point(b,half),
+    const p = point(b,frame ? 4*half : half),
       w = n(b.w, 100, frame ? 91000 : 64000),
       d = n(b.d, 100, frame ? 91000 : 64000),
       h = n(b.h, 100, 12000),
       thickness = n(b.thickness, 100, 500);
-    if ((!b.sketch && !boundsOK(frame,p.x,p.z,w,d,half)) || p.y + h > 24000 || (type === "room" && (w < 3000 || d < 3000 || h < 2500)))
+    if ((!b.sketch && !boundsOK(frame,p.x,p.z,w,d,half)) || p.y + h > top || (type === "room" && (w < 3000 || d < 3000 || h < 2500)))
       throw Error("Keep the brush inside the map. Rooms need at least 3 × 3 m.");
+    if (tall && type==="room" && p.y-thickness<bottom) throw Error("Raise the room floor.");
     if (b.door !== undefined && (type !== "room" || !faces.includes(b.door))) throw Error("Unsupported doorway.");
     if ([b.profile,b.roof,b.windows,b.trim,b.steps,b.base,b.blend].some(v => v !== undefined) && type !== "room")
       throw Error("Architecture needs a room.");
     if (b.profile !== undefined && !profiles.includes(b.profile)) throw Error("Unknown architecture.");
     for (const flag of [b.roof,b.windows,b.trim])
       if (flag !== undefined && flag !== true) throw Error("Unknown room option.");
-    if (b.roof && p.y + h + roofHeight(b) > 24000) throw Error("Lower the roof to fit the map.");
+    if (b.roof && p.y + h + roofHeight(b) > top) throw Error("Lower the roof to fit the map.");
     if (b.steps !== undefined) {
       const run = stairCount(n(b.steps, 100, 3000)) * 320;
       const side = b.door ?? "+Z";
       const across = side.endsWith("X");
       const x = across ? p.x + (side === "+X" ? w : -run) : p.x + w/2-900;
       const z = across ? p.z+d/2-900 : p.z + (side === "+Z" ? d : -run);
-      if ((!b.sketch && !boundsOK(frame,x,z,across ? run : 1800,across ? 1800 : run,half)) || p.y - b.steps < -8000) throw Error("Keep the stairs inside the map.");
+      if ((!b.sketch && !boundsOK(frame,x,z,across ? run : 1800,across ? 1800 : run,half)) || p.y - b.steps < bottom) throw Error("Keep the stairs inside the map.");
     }
-    const sketch=b.sketch===undefined ? undefined : validateSketch(b,half);
+    const sketch=b.sketch===undefined ? undefined : validateSketch(b,half,tall);
     return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
       ...(b.cladding ? { cladding:b.cladding } : {}),
       ...(b.loft!==undefined?{loft:readLoft(b)}:{}),
@@ -302,7 +308,7 @@ export function layout(input: unknown,half=32000): Studio {
       ...(b.windows ? { windows: true as const } : {}),
       ...(b.trim ? { trim: true as const } : {}),
       ...(b.blend !== undefined ? { blend: n(b.blend, 250, 4000) } : {}),
-      ...(b.base !== undefined ? { base: n(b.base, 100, Math.min(12000, p.y + 8000)) } : {}),
+      ...(b.base !== undefined ? { base: n(b.base, 100, Math.min(12000, p.y - bottom)) } : {}),
       ...(b.steps !== undefined ? { steps: b.steps } : {}),
       ...(b.tint !== undefined ? { tint: n(b.tint, 0, 0xffffff) } : {}),
       ...(b.door && b.door !== "+Z" ? { door: b.door } : {}) };

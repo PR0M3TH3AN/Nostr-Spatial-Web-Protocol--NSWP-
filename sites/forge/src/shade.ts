@@ -3,10 +3,15 @@ import {addCanopy} from "./canopy-shade.js";
 import { forgeLighting } from "./light-lod.js";
 import { Contacts } from "./contact.js";
 import * as T from "three";
+import {contains,type Point} from "./voxel/sketch.js";
 
 // R and G encode floor and ceiling in recipe metres. B is roof coverage and
 // A is soft canopy density. Cap spacing at 1.25 m on larger maps, up
-// to one 1 MiB texture shared by both eyes. Keep legacy masks unchanged.
+// to 1 MiB for ordinary maps, 2 MiB if a roof is outside the old band.
+// Half floats are filterable in WebGL2. Heights are metres, premultiplied
+// by coverage. Both paths still use a single sample per fragment.
+const half=T.DataUtils.toHalfFloat;
+const opacity=Uint16Array.from({length:256},(_,i)=>half(i/255));
 const encode = (h: number) => Math.max(0, Math.min(255, Math.round(((h + 8) * 255) / 32)));
 export class Shade {
   readonly probes=new LightingProbes();
@@ -25,24 +30,29 @@ export class Shade {
     this.amount.set((s?.indoor ?? 92) / 100, (s?.trees ?? 68) / 100);
   }
   private width={value:64};
-  clear(width=64, canopy?:Uint8Array) {
+  private tall={value:false};
+  private expanded?:Uint16Array;
+  clear(width=64, canopy?:Uint8Array,tall=false) {
     this.width.value=width;
     const side=width>320?512:256;
-    if(side!==this.side){
+    if(side!==this.side||this.tall.value!==tall){
+      this.tall.value=tall;
       this.side=side;
       this.data=new Uint8Array(side*side*4);
       this.field.value.dispose();
-      this.field.value=new T.DataTexture(this.data,side,side);
+      this.expanded=tall?new Uint16Array(this.data.length):undefined;
+      this.field.value=new T.DataTexture(this.expanded??this.data,side,side,T.RGBAFormat,tall?T.HalfFloatType:T.UnsignedByteType);
       this.field.value.magFilter=this.field.value.minFilter=T.LinearFilter;
       this.field.value.needsUpdate=true;
     }else if(!canopy)this.data.fill(0);
     if(canopy)this.data.set(canopy);
+    this.expanded?.fill(0);
     this.any.value = !!canopy;
   }
   canopy(x: number, z: number, r: number) {
     if(addCanopy(this.data,this.side,this.width.value,x,z,r))this.any.value=true;
   }
-  cover(bounds: T.Box3, inverse: T.Matrix4, b: { x: number; z: number; w: number; d: number; y: number; h: number }) {
+  cover(bounds: T.Box3, inverse: T.Matrix4, b: { x: number; z: number; w: number; d: number; y: number; h: number },rim?:Point[]) {
     const N=this.side,size=this.width.value/N,cell=(v:number)=>Math.max(0,Math.min(N-1,Math.floor(v/size+N/2)));
     const p = new T.Vector3(),
       low = encode(b.y / 1000),
@@ -51,7 +61,16 @@ export class Shade {
       for (let i = cell(bounds.min.x); i <= cell(bounds.max.x); i++) {
         p.set((i+.5-N/2)*size, 0, (j+.5-N/2)*size).applyMatrix4(inverse);
         if (p.x * 1000 < b.x || p.z * 1000 < b.z || p.x * 1000 > b.x + b.w || p.z * 1000 > b.z + b.d) continue;
+        if(rim&&!contains(rim,p.x*1000,p.z*1000))continue;
         const k = (j * N + i) * 4;
+        if(this.expanded){
+          const field=this.expanded;
+          const floor=b.y/1000,ceiling=(b.y+b.h)/1000;
+          field[k]=half(field[k+2]?Math.min(floor,T.DataUtils.fromHalfFloat(field[k])):floor);
+          field[k+1]=half(field[k+2]?Math.max(ceiling,T.DataUtils.fromHalfFloat(field[k+1])):ceiling);
+          field[k+2]=opacity[255];
+          continue;
+        }
         this.data[k] = this.data[k + 2] ? Math.min(low, this.data[k]) : low;
         this.data[k + 1] = Math.max(high, this.data[k + 1]);
         this.data[k + 2] = 255;
@@ -59,11 +78,14 @@ export class Shade {
     this.any.value = true;
   }
   finish() {
-    if (this.any.value) this.field.value.needsUpdate = true;
+    if(!this.any.value)return;
+    if(this.expanded)for(let i=3;i<this.data.length;i+=4)this.expanded[i]=opacity[this.data[i]];
+    this.field.value.needsUpdate = true;
   }
   bind(shader: T.WebGLProgramParametersWithUniforms, fixture?: T.Matrix4) {
     if (fixture) shader.uniforms.fixtureMatrix = { value: fixture };
     this.probes.bind(shader);
+    shader.uniforms.roomTall=this.tall;
     shader.uniforms.roomWidth=this.width;
     shader.uniforms.roomField = this.field;
     shader.uniforms.roomShade = { value: this.amount };
@@ -104,7 +126,7 @@ export class Shade {
       "getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= daylight;",
     );
     shader.fragmentShader = probeUniforms +
-      "varying vec3 roomP,contactP;uniform highp sampler3D contactMap;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform float roomWidth;uniform sampler2D roomField;uniform vec2 roomShade;uniform bool roomOn;\n" +
+      "varying vec3 roomP,contactP;uniform highp sampler3D contactMap;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform float roomWidth;uniform sampler2D roomField;uniform vec2 roomShade;uniform bool roomOn,roomTall;\n" +
       shader.fragmentShader
         .replace(
           "#include <lights_fragment_begin>",
@@ -122,7 +144,8 @@ export class Shade {
          vec2 story;
          // Blend premultiplied heights only among covered texels. Empty
          // neighbours must not pull ceilings down to -8m at room edges.
-         story=field.rg*(32./max(.001,field.b))-8.;
+         story=field.rg/max(.001,field.b);
+         if(!roomTall)story=story*32.-8.;
          float inside=smoothstep(.12,.87,field.b)*smoothstep(story.x-.19,story.x-.03,roomP.y)*(1.-smoothstep(story.y-.08,story.y+.06,roomP.y));
          float skyAccess=1.-inside*roomShade.x;
          daylight=skyAccess*skyAccess*(1.-field.a*roomShade.y);

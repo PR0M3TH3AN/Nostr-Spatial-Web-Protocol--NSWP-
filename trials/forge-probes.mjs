@@ -27,9 +27,9 @@ const app=await build({stdin:{resolveDir:src,contents:`
   scene.onBeforeRender=()=>updateProbes(p,b,group,camera,false,false,{x:0,z:0});
   scene.onAfterRender=()=>b.coatings.shade.probes.end();
   const gl=r.getContext();
-  window.draw=async(view,scale)=>{
+  window.draw=async(view,scale,eyeLevel)=>{
     group.scale.setScalar(scale);
-    camera.position.set(0,7*scale,12*scale);
+    camera.position.set(0,(eyeLevel?1.65:7)*scale,12*scale);
     camera.lookAt(0,0,0);
     p.choose("game",view);
     const stop=performance.now()+8000;
@@ -58,14 +58,15 @@ try{
     return route.fulfill({contentType:"text/javascript",body:(pathname==="/app.js"?app:solve).outputFiles[0].text});
   });
   await page.goto("https://forge.test/");
-  const frame=async(view,scale=1)=>{
+  const frame=async(view,scale=1,eyeLevel=false)=>{
     assert.deepEqual(errors,[]);
-    const result=await page.evaluate(([v,s])=>window.draw(v,s),[view,scale]);
+    const result=await page.evaluate(([v,s,e])=>window.draw(v,s,e),[view,scale,eyeLevel]);
     console.log(result);
     assert.deepEqual(errors,[]);
     assert.equal(result.error,0);
     assert.equal(result.mode,0);
     if(view!=="off")assert.match(result.label,scale===1?/^1 \/ 4 m/:/^8 \/ 32 m/);
+    if(view!=="off")assert.match(result.label,/\d+ lit \/ 1728 · worker \d+ ms/);
     return result;
   };
   const base=await frame("off");
@@ -74,6 +75,9 @@ try{
   assert.ok((await frame("probes")).mesh>0);
   const direct=await frame("direct"),indirect=await frame("indirect");
   assert.notEqual(direct.sum,indirect.sum);
+  const eye=await frame("off",1,true);
+  const eyeLit=await frame("bounce",1,true);
+  assert.notEqual(eye.sum,eyeLit.sum);
   await frame("resolution",.01);
   assert.equal((await frame("off")).mesh,undefined);
 }finally{await browser.close();}

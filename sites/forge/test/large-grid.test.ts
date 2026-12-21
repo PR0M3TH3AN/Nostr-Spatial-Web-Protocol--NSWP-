@@ -169,3 +169,24 @@ it("keeps rock LOD independent between valleys 512 m apart",()=>{
   crags.viewer(new T.Vector3(12,3,0));
   expect(g.drawRange.count).toBeLessThan(mixed);
 });
+
+it("shades clipped mountain shelters and valley floors without clamping or shading the cut corner",()=>{
+  const shade=new Shade(),shader={uniforms:{},vertexShader:"",fragmentShader:""} as T.WebGLProgramParametersWithUniforms;
+  shade.bind(shader);
+  const field=shader.uniforms.roomField;
+  for(const y of [104000,-96000]){
+    shade.clear(640,undefined,true);
+    shade.canopy(4,4,2);
+    shade.cover(new T.Box3(new T.Vector3(0,0,0),new T.Vector3(8,3,8)),new T.Matrix4(),
+      {x:0,z:0,w:8000,d:8000,y,h:3000},[[0,4000],[4000,0],[8000,0],[8000,8000],[0,8000]]);
+    shade.finish();
+    expect(field.value.type).toBe(T.HalfFloatType);
+    const px=(i:number,c:number)=>T.DataUtils.fromHalfFloat(field.value.image.data[4*(256+i)*513+c]);
+    expect(px(0,2)).toBe(0);
+    expect([px(3,0),px(3,1),px(3,2)]).toEqual([y/1000,y/1000+3,1]);
+    expect(px(3,3)).toBeGreaterThan(0);
+  }
+  shade.clear(640);
+  expect(field.value.type).toBe(T.UnsignedByteType);
+  expect(field.value.image.data.some(Boolean)).toBe(false);
+});

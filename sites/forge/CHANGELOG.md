@@ -2,9 +2,13 @@
 
 ## Next
 
+- **Walk to the next district.** In a saved local atlas or a linked public atlas, approach an open edge in Explore. Forge prepares the adjoining ground and preserves your direction when you cross. Save your changes first. Use Worlds if the way is blocked.
+- **Mountain shelter.** Ferry Inn now has a second building high on a ridge. Select a plain room or closed floor, choose Clip corner and drag a coral handle. Drag a blue midpoint to move a wall. The shelter, its foundation and its light remain editable.
+- **Lighting preview.** The probe readout shows the lit sample count and worker time. Walls and floors restrict how the preview blends light across rooms.
+
 - **Shape an island.** On a 320 m or 640 m map, choose Raise or Lower and increase the brush radius to at least 16 m. Cycle Auto, Landscape and Detail to see the sample spacing. Auto uses Landscape for wide brushes at overview scale or radii of 64 m and up. The stroke keeps its spacing when you zoom in. Use Detail for local work. The new vertical range for these landscapes is −128 m to +384 m.
 - **Ferry Inn.** In My Worlds choose **Ferry Inn · Edit 640 m**. Select a rectangular room to add an upper floor and stairs. In Preview try Light probes, Light resolution or Probe validity. Compare Direct only and Diffuse bounce, change spacing, freeze or step through updates. This lighting experiment stays local to the preview.
-- **District travel.** Approaching a district edge can start loading one neighbour. Choose Travel to switch. During atlas edits Forge can reuse files whose bytes remain unchanged. Keep an earlier copy for older editors before saving a landscape stroke or an upper floor.
+- **District travel.** Travel still opens a published neighbour at its spawn. During atlas edits Forge can reuse files whose bytes remain unchanged. Keep an earlier copy for older editors before saving a landscape stroke or an upper floor.
 
 - **Raise or lower, and Dig.** Raise and Lower are one tool: switch direction beside it, as Erode switches pattern. Lower pushes the surface down without cutting under it. Dig cuts a sphere out where the brush is, for tunnels and caves.
 - **Sliders with arrows.** Bigger and smaller brush, wall height, thickness, path width, the brush profile, lamp power, range and placement height, snow line, moisture, paint softness, wind, water level, skybox size and turn, and sign turn and tilt are sliders. Every slider on the property sheet, the material colours and the wrist has a step arrow at each end.

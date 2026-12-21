@@ -21,6 +21,7 @@ import { patterns, waters, type WaterStyle, choices, construction, original, max
 import type { Tool } from "./blockout.js";
 import { distance, fitTrail, knots, reshape } from "./voxel/sketch.js";
 import { rotate, translate } from "./voxel/frame.js";
+import { canClip } from "./voxel/face-edit.js";
 import { setLoft, flightRun, readLoft } from "./voxel/inn.js";
 import { connection, toggleConnection } from "./voxel/architecture.js";
 import { removeBrush, resize } from "./voxel/joints.js";
@@ -66,7 +67,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       f.panel === "kits" ? "Select a sample, then apply paint or tools. Undo restores previous paint." :
       f.panel === "build"
         ? b.tool === "select" && b.selectedBlock
-          ? b.selectedBlock.sketch ? "Drag gold points to reshape. Mint lifts · Violet rotates." : "Drag the selection to move it. Gold resizes · Mint lifts · Violet rotates."
+          ? b.handles.clipping ? "Drag a coral corner to clip both sides." : b.selectedBlock.sketch ? (b.selectedBlock.sketch.width || b.selectedBlock.type==="wall" ? "Gold reshapes · Mint lifts · Violet rotates." : "Gold reshapes · Blue pulls an edge · Mint lifts · Violet rotates.") : "Drag the selection to move it. Gold resizes · Mint lifts · Violet rotates."
           : b.sketching ? b.tool==="room" || b.tool==="floor" ? "Trace the perimeter. Release to close." : "Trace a line and release. Select to reshape." : b.state.blocks.length + " / " + (b.halfExtent===320000&&!b.state.joints?.length?largeLimits.blocks:MAX_BLOCKS) + " brushes · Drag to draw. Mint marks the opening. Grid lines every 25 cm, 1 m and 4 m."
         : f.panel === "lighting"
           ? b.state.lights.length + " / " + (b.halfExtent===320000?largeLimits.lights:MAX_LIGHTS) + " lights · Select a bulb to adjust it. Tap a surface to place a light."
@@ -327,6 +328,17 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   });
   const loft=()=>b.selectedBlock?.loft;
   add({
+    id:"fg-room-clip",icon:"size",
+    label:()=>b.handles.clipping?"Finish clipping":"Clip corner",
+    on:()=>b.handles.clipping,
+    hidden:()=>b.tool!=="select" || !canClip(b.selectedBlock,!!b.state.joints?.some(pair=>pair.includes(b.pick?.index??-1))),
+    act:()=>{
+      b.handles.clip=b.handles.clipping?undefined:b.selectedBlock;
+      b.highlight();
+      c.add();
+    },
+  });
+  add({
     id:"fg-room-loft",icon:"room",hidden:()=>!room()||!!b.selectedBlock?.sketch,
     label:()=>loft()?"Remove upper floor and stairs":"Add upper floor and stairs",
     act:()=>change(s=>{const p=s.blocks[b.pick!.index];setLoft(p,!p.loft);}),
@@ -353,7 +365,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         next=cycle<number>(values,next);
         if(next===level[key])break;
         const h=key==="rise"?p.h+next-level.rise:p.h;
-        if(h>12000 || p.y+h+(p.roof?roofHeight(p):0)>24000) continue;
+        if(h>12000 || p.y+h+(p.roof?roofHeight(p):0)>b.maxHeightM*1000) continue;
         try{readLoft({...p,h,loft:{...level,[key]:next}});}catch{continue;}
         p.h=h;
         level[key]=next;

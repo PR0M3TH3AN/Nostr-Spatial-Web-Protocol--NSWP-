@@ -103,6 +103,10 @@ it("round-trips the Ferry Inn, both elevation extremes, lamps and forest as inde
   const release=await packDistrict(store,source);
   expect(source.recipe.studio!.plants!.length).toBeGreaterThan(600);
   expect(source.recipe.format).toBe(6);
+  const shelter=source.recipe.studio!.blocks[1];
+  expect(shelter.y).toBeGreaterThan(100000);
+  expect(shelter.sketch!.points).toHaveLength(5);
+  expect(source.recipe.studio!.lights.some(l=>l.y>shelter.y)).toBe(true);
   expect(release.parts.some(p=>p.slot==="branch")).toBe(true);
   expect(await unpackDistrict(store,release)).toEqual(source);
 });
