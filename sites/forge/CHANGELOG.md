@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Forge zoomed out.** With a whole 640 m map on the table, terrain detail stays under the brush instead of in rings out to 160 m, and unedited overview patches use 16 m spacing. With the default brush, Bellwater 640 builds 568 terrain patches instead of 630, and Lantern Tarn 123 instead of 163.
+
 - **Forge headset editing.** Keep the brush and hands readable over water. Short pointer guides appear near visible menu panels and the wrist keyboard, leaving the open workspace clear.
 
 - **Forge construction.** Select a room to fit individual windows and passages, project or recess a bay, add a connected wing and switch architectural kits. Open Lantern Tarn · Builders from My Worlds for a local 640 m comparison.
