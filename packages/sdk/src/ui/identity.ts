@@ -14,7 +14,7 @@
  */
 import { encodeNpub, getPublicKey, shortNpub, signerAt, verifyRoomPass, type NostrEvent } from "@nswp/core";
 import { askClientForSignIn, onClientScreen } from "../client-frame.js";
-import { arrival, namedHere, portal, type GoOptions } from "../index.js";
+import { arrival, namedHere, portal, signerRetry, type GoOptions } from "../index.js";
 import { createPaidGate, type PaidGate, type PaidGateOptions } from "../front-room.js";
 import { createPeople, type People } from "../people.js";
 import { createSaves, type Saves } from "../saves.js";
@@ -296,7 +296,7 @@ export function signerPlace(): { under: string | undefined; airlock: string | nu
 const signerInUse = (): WorldSigner => {
   if (signerNow) return signerNow;
   // Where their own client said it is, or the one this world offers; or beside the Airlock of the client that brought them.
-  signerNow = createWorldSigner(signerPlace());
+  signerNow = createWorldSigner({ ...signerPlace(), retry: signerRetry });
   signerMadeHere = true;
   attachSigner(signerNow);
   // And once more when a pass that was held has run out, which the minute's look notices.

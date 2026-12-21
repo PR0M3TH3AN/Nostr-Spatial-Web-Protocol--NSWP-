@@ -1,3 +1,4 @@
+import { blendReach, channel } from "./voxel/basins.js";
 import { strokeBox } from "./voxel/field.js";
 import type { Recipe } from "./voxel/recipe.js";
 import type { Mark } from "./voxel/studio.js";
@@ -71,8 +72,8 @@ export function residentBytes(plan: Map<string, BakeLevel>, bytesPerPixel = 4, m
 // Slope, snow and paint all read neighbouring cells, so a change reaches
 // a little past its own edge. One terrain cell is enough for the shading.
 const reach = 250;
-function markBox(m: Mark): [number, number, number, number] {
-  const r = m.radius + (m.road?.walk ?? 0) + reach;
+function markBox(m: Mark, base:number): [number, number, number, number] {
+  const r = m.radius + (m.road?.walk ?? 0) + reach + (channel(m) ? blendReach(m,base) : 0);
   let x0 = Infinity,
     z0 = Infinity,
     x1 = -Infinity,
@@ -92,6 +93,8 @@ function markBox(m: Mark): [number, number, number, number] {
 export function stalePages(before: Recipe | undefined, after: Recipe): Set<string> | "all" {
   const half = after.boundsMm[3];
   if (!before || before.boundsMm[3] !== half) return "all";
+  if (before.seed !== after.seed || JSON.stringify(before.terrain)!==JSON.stringify(after.terrain) ||
+      JSON.stringify(before.district)!==JSON.stringify(after.district)) return "all";
   const a = before.studio,
     b = after.studio;
   if (JSON.stringify([a?.paint, a?.surface, a?.sea]) !== JSON.stringify([b?.paint, b?.surface, b?.sea])) return "all";
@@ -111,7 +114,7 @@ export function stalePages(before: Recipe | undefined, after: Recipe): Set<strin
     const m0 = marks[0][i],
       m1 = marks[1][i];
     if (JSON.stringify(m0) === JSON.stringify(m1)) continue;
-    for (const m of [m0, m1]) if (m) pagesIn(half, ...markBox(m), pages);
+    for (const m of [m0, m1]) if (m) pagesIn(half, ...markBox(m,after.terrain.baseMm), pages);
   }
   const blocks = [a?.blocks ?? [], b?.blocks ?? []];
   for (let i = 0; i < Math.max(blocks[0].length, blocks[1].length); i++) {
@@ -138,7 +141,14 @@ export class BakeQueue {
   /** The finest level baked for each page at its current version. */
   private baked = new Map<string, BakeLevel>();
   /** `levels` is the subset this baker makes; a wanted level between two made ones rounds to the coarser. */
-  constructor(readonly half: number, readonly levels: readonly BakeLevel[] = [4, 3, 2, 1]) {}
+  private readonly made: BakeLevel[];
+  private readonly pages: {key:string; x:number; z:number}[] = [];
+  constructor(readonly half: number, readonly levels: readonly BakeLevel[] = [4, 3, 2, 1]) {
+    this.made = [...levels].sort((a,b)=>b-a);
+    const n=pagesAcross(half);
+    for (let j=0; j<n; j++) for (let i=0; i<n; i++)
+      this.pages.push({key:pageKey(i,j),x:((i+.5)*PAGE_MM-half)/1000,z:((j+.5)*PAGE_MM-half)/1000});
+  }
   stale(pages: Set<string> | "all") {
     const keys = pages === "all" ? [...residentPlan(this.half, 0, 0).keys()] : pages;
     for (const k of keys) {
@@ -148,26 +158,20 @@ export class BakeQueue {
   }
   /** The next page and level to bake for a viewer at (x, z) metres, or undefined when everything wanted is baked. */
   next(x: number, z: number): { key: string; level: BakeLevel; version: number } | undefined {
-    const plan = residentPlan(this.half, x, z);
-    const centre = (k: string) => {
-      const [i, j] = k.split(",").map(Number),
-        size = PAGE_MM / 1000,
-        west = -this.half / 1000;
-      return Math.hypot(west + (i + 0.5) * size - x, west + (j + 0.5) * size - z);
-    };
+    // No per-page string splitting, maps or array sorting in the frame loop.
+    const made=this.made, radius=PAGE_MM/2000;
     let best: { key: string; level: BakeLevel; version: number } | undefined,
       score = Infinity;
-    const made = [...this.levels].sort((a, b) => b - a);
-    for (const [key, wantedAny] of plan) {
-      // The finest level made that is no finer than wanted (so the finest level's few slots go only where it is
-      // wanted); if every level made is finer, the coarsest made.
-      const wanted = [...made].reverse().find((l) => l >= wantedAny) ?? made[0];
-      const have = this.baked.get(key);
-      if (have !== undefined && have <= wanted) continue;
-      const level = have === undefined ? made[0] : made.find((l) => l < have)!;
+    for (const page of this.pages) {
+      const key=page.key, have=this.baked.get(key);
+      if (have===made[made.length-1]) continue;
+      const dx=Math.abs(page.x-x), dz=Math.abs(page.z-z);
+      const u=Math.max(0,dx-radius), v=Math.max(0,dz-radius);
+      const level=have===undefined ? made[0] : made[made.indexOf(have)+1];
+      if (have!==undefined && level!==undefined && u*u+v*v > bakeLevels[level-1].within**2) continue;
       if (level === undefined) continue;
       // Coarse work before fine, then nearest first.
-      const s = (coarsest - level) * 1e6 + centre(key);
+      const s = (coarsest - level) * 1e6 + Math.sqrt(dx*dx+dz*dz);
       if (s < score) {
         score = s;
         best = { key, level, version: this.version.get(key) ?? 0 };
@@ -189,4 +193,14 @@ export class BakeQueue {
   level(key: string) {
     return this.baked.get(key);
   }
+}
+
+export function volumePages(r:Recipe) {
+  const pages=new Set<string>();
+  for (const s of r.edits) {
+    if (s.profile || (s.op!=="add" && s.op!=="dig")) continue;
+    const box=strokeBox(s);
+    pagesIn(r.boundsMm[3],box[0]-reach,box[2]-reach,box[3]+reach,box[5]+reach,pages);
+  }
+  return pages;
 }

@@ -1,26 +1,31 @@
+import { fitted } from "./openings.js";
+import { inn, stairClearance } from "./inn.js";
 import { approachPoint, intersectRims, solids, worldPoint, type Point } from "./sketch.js";
 import { radians, toPlan, type Frame } from "./frame.js";
-import { forms } from "../catalog.js";
+import { roomStyle } from "../catalog.js";
 import { faces, pieces, stairCount, type Block, type Studio, type Face } from "./studio.js";
-import { seam, sockets, type Sockets } from "./joints.js";
+import { seam, sockets, opposite, type Sockets } from "./joints.js";
 
 export type Part = Pick<Block, "x" | "y" | "z" | "w" | "h" | "d"> & {
   support?: boolean;
   accent?: boolean;
   detail?: boolean;
   glow?: boolean;
+  upper?: boolean;
+  ramp?: { axis: "x" | "z"; positive: boolean; rise: number; lead?: number };
 };
 export const MAX_PARTS = 80;
 
 // One room has at most 1 slab, 4 × (4 wall fragments + 4 trim pieces),
 // 1 ceiling, up to 24 decorative pieces and 15 steps. No overlapping cutters or boolean meshes.
 export function architecture(b: Block, cuts: Sockets = {}): Part[] {
+  if (b.loft) return inn(b,cuts,MAX_PARTS);
   if (b.sketch) return [];
   if (b.type !== "room") return [{ ...b, support: b.type === "floor" }];
-  if (!b.roof && !b.trim && !b.windows && !b.steps && !b.base && !Object.keys(cuts).length)
+  if (!b.openings && !b.roof && !b.trim && !b.windows && !b.steps && !b.base && !Object.keys(cuts).length)
     return pieces(b).map((p,i) => ({ ...p, support: i === 0 }));
   const { x, y, z, w, d, h, thickness: t } = b;
-  const style = forms[b.profile ?? "civic"];
+  const style = roomStyle(b);
   const out: Part[] = [];
   const base = Math.max(t, b.base ?? t);
   out.push({ x, y: y - base, z, w, h: base, d, support: true });
@@ -40,13 +45,16 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
     const linked = cuts[side] !== undefined;
     const passage = linked || side === front;
     const center = linked ? cuts[side]! - start : width / 2;
-    if (!passage && !b.windows) add(inset,0,span,h);
-    else {
-      const opening = passage ? 1500 : Math.min(style.window, span - 600);
-      const sill = passage ? 0 : style.sill, head = passage ? 2200 : style.head;
+    const manual=fitted(b,side,width,t+250,linked);
+    const bays=manual??(passage||b.windows?[{center,width:passage?1500:Math.min(style.window,span-600),
+      sill:passage?0:style.sill,head:passage?2200:style.head}]:[]);
+    let cursor=inset;
+    for (const [i,bay] of bays.entries()) {
+      const {width:opening,sill,head,center}=bay;
       const a = center - opening / 2, end = a + opening;
-      add(inset,0,a-inset,h);
-      add(end,0,width-inset-end,h);
+      add(cursor,0,a-cursor,h);
+      cursor=end;
+      if(i===bays.length-1)add(end,0,width-inset-end,h);
       add(a,head,opening,h-head);
       add(a,0,opening,sill);
       if (b.trim && !linked) {
@@ -66,6 +74,7 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
         }
       }
     }
+    if(!bays.length)add(inset,0,span,h);
     if (b.trim && !linked) {
       const band = b.profile === "hull" ? 180 : b.profile === "civic" ? 125 : 70;
       add(inset,h-band,span,band,105,0,true);
@@ -78,11 +87,12 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
           if (b.profile === "tower") out[out.length-1].glow = true;
         }
         if (b.profile === "timber" || b.profile === "hull") {
-          if (!passage) add(inset,0,span,180,90,0,true);
-          else {
-            add(inset,0,center-inset-750,180,90,0,true);
-            add(center+750,0,width-inset-center-750,180,90,0,true);
+          let start=inset;
+          for(const bay of bays)if(!bay.sill){
+            add(start,0,bay.center-bay.width/2-start,180,90,0,true);
+            start=bay.center+bay.width/2;
           }
+          add(start,0,width-inset-start,180,90,0,true);
         }
         if (b.profile === "civic" && passage) add(center-1100,2250,2200,125,550,0,true);
       }
@@ -97,6 +107,7 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
     }
   }
   if (b.roof) out.push({ x, y: y+h, z, w, d, h: 180, accent: true });
+  if(out.length>MAX_PARTS)throw Error("Room detail limit. Remove some trim or use fewer openings.");
   return out;
 }
 
@@ -154,7 +165,7 @@ export function toggleConnection(s: Studio, index: number, face: Face) {
 
 // Run only on release or an explicit command. Decorative trim has no collider.
 export function validateClearance(s: Studio, previous?: Studio) {
-  if (!s.joints?.length && !s.blocks.some(b => b.steps)) return;
+  if (!s.joints?.length && !s.blocks.some(b => b.steps || b.loft)) return;
   const ports = sockets(s.blocks, s.joints);
   // A previously accepted building may already have trim or columns in
   // its stair clearance. Check every new or changed pair, including changes
@@ -222,6 +233,7 @@ export function validateClearance(s: Studio, previous?: Studio) {
   }
   for (let i=0; i<s.blocks.length; i++) {
     const room = s.blocks[i];
+    if (room.loft) for(const space of stairClearance(room)) clear(space,i);
     if (!room.steps) continue;
     for (const p of parts[i]) if (p.support && p.y < room.y && p.y + p.h < room.y) {
       clear({ ...p, h: p.h + 2100 },i);
@@ -239,4 +251,35 @@ export function outside(b: Block, distance: number) {
   const p = toPlan(b.frame,b.x+b.w/2 + (across ? sign*(b.w/2+distance) : 0),
     b.z+b.d/2 + (across ? 0 : sign*(b.d/2+distance)));
   return { x:p.x/1000, z:p.z/1000 };
+}
+
+// A wing is an ordinary, independently selectable room. The inherited
+// frame keeps both halves of the passage coincident after a group turn.
+export function extendRoom(s:Studio,index:number,side:Face,depth:number){
+  const source=s.blocks[index];
+  if(source.type!=="room"||source.sketch||depth<3000||!Number.isSafeInteger(depth))
+    throw Error("Choose a rectangular room and at least 3 m of depth.");
+  if(source.openings?.some(o=>o.wall===side)||connection(s,index,side))
+    throw Error("Choose a free wall without fitted openings.");
+  const wing:Block={...source,door:side===(source.door??"+Z")?side:opposite[side]};
+  delete wing.steps;
+  delete wing.openings;
+  if(wing.loft){wing.h-=wing.loft.rise;delete wing.loft;}
+  const alongX=side.endsWith("X");
+  if(alongX){wing.x+=side==="+X"?source.w:-depth;wing.w=depth;}
+  else {wing.z+=side==="+Z"?source.d:-depth;wing.d=depth;}
+  const corners:Point[]=[[wing.x,wing.z],[wing.x+wing.w,wing.z],[wing.x+wing.w,wing.z+wing.d],[wing.x,wing.z+wing.d]];
+  const footprint=corners.map(([x,z])=>worldPoint(wing,[x<wing.x+wing.w/2?x+1:x-1,z<wing.z+wing.d/2?z+1:z-1]));
+  for(const other of s.blocks){
+    if(source===other || other.y+other.h<=wing.y || other.y>=wing.y+wing.h)continue;
+    const rims=other.sketch ? solids(other).map(p=>p.rim) : [[[other.x,other.z],[other.x+other.w,other.z],
+      [other.x+other.w,other.z+other.d],[other.x,other.z+other.d]] as Point[]];
+    if(rims.some(rim=>intersectRims(footprint,rim.map(p=>worldPoint(other,p)))))
+      throw Error("That wing would overlap another brush. Choose a free wall or reduce its depth.");
+  }
+  if(!seam(source,wing))throw Error("Move the stairs or choose a free wall.");
+  const next={...s,blocks:[...s.blocks,wing],joints:[...(s.joints??[]),[index,s.blocks.length] as [number,number]]};
+  validateClearance(next,s);
+  s.blocks=next.blocks;
+  s.joints=next.joints;
 }

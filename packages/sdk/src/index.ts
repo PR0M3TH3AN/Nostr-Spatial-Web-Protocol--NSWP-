@@ -137,7 +137,12 @@ let defaultMain: MainPlace | undefined;
 let trustedClients: string[] = [];
 let cached: { context: Arrival | null; warnings: Issue[] } | undefined;
 
+/** Retry policy for the kit's signer, read when the world first asks for it. */
+export let signerRetry: "reload" | "in-place" = "reload";
+
 export function configure(opts: {
+  /** In a real-time scene, re-ask for state without navigating the frame. A press still retries the full load. */
+  signerRetry?: "reload" | "in-place";
   defaultAirlock?: string;
   /**
    * Where the signer is that this world offers someone who opened its address themselves, with no client to
@@ -161,6 +166,7 @@ export function configure(opts: {
    */
   trustedClients?: readonly string[] | null;
 }): void {
+  if (opts.signerRetry !== undefined) signerRetry = opts.signerRetry;
   if (opts.defaultAirlock !== undefined) {
     const chk = checkDestination(opts.defaultAirlock);
     if (!chk.ok) throw new Error(`nswp-sdk: defaultAirlock must be an https URL (${chk.error.code})`);

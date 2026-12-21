@@ -20,6 +20,8 @@ function renderer() {
     setClearColor() {},
     clear() {},
     render(_root: T.Object3D, camera: T.Camera) {
+      const attachment = (target as T.WebGLArrayRenderTarget).texture;
+      if (uniforms.coarse.value === attachment || uniforms.fine.value === attachment) throw Error('feedback loop');
       calls.push({ target, layer: this.layer, out: uniforms.out.value, xr: r.xr.enabled, shadows: r.shadowMap.enabled, camera });
     },
   };
@@ -115,5 +117,18 @@ it.each([160000, 320000])("restores only evicted fine pages on return (half widt
   expect(fine()).toBe(4);
   expect(calls.length - start).toBe(missing);
   expect(calls.slice(start).every(c => (c.target as T.WebGLArrayRenderTarget).width === 512)).toBe(true);
+  b.dispose();
+});
+
+it("restores the bound samplers after a failed page draw and does not mark it ready",()=>{
+  const {r,uniforms,target}=renderer();
+  const b=new GroundBaker(32000,uniforms);
+  const coarse=uniforms.coarse.value, fine=uniforms.fine.value;
+  const fail=Object.assign(r,{render(){throw Error("draw failed");}});
+  expect(()=>b.step(fail,new T.Group(),0,0)).toThrow("draw failed");
+  expect(uniforms.coarse.value).toBe(coarse);
+  expect(uniforms.fine.value).toBe(fine);
+  expect(target()).toBe("screen");
+  expect(b.baked).toBe(0);
   b.dispose();
 });

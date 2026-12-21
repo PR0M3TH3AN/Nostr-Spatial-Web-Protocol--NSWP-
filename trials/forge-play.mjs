@@ -98,6 +98,11 @@ try {
     await page.evaluate(() => window.__nswpTest.hold(""));
   };
   await load("/");
+  // This test uses toolbar buttons and absolute mouse positions throughout.
+  // Select Casual before Explore so pointer unlock never exits the test.
+  if (await page.evaluate(() => window.__nswpTest.controls.view().sections.some(s =>
+    s.items.some(i => i.id === "fps" && /intense/i.test(i.label)))))
+    assert.ok(await page.evaluate(() => window.__nswpTest.controls.run("fps")));
   await click(dock, "Ground");
   await wait(() => !window.__nswpTest.state.forge.overview && window.__nswpTest.state.forge.ready);
   await page.evaluate(() => document.activeElement?.blur());

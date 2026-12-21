@@ -7,12 +7,23 @@
 - **Who:** BitBrowser (its settings, its tabs and windows, starting it on
   open), with BitPortal (the Agents panel it shows) and NSWP-Agents (the
   host and relay messages behind it). The orchestrator orders the work.
-- **State (2026-12-21)** — building. The web panel shipped with BitPortal
-  #610 (96b8eca). Its 52 panel checks passed with a simulated account.
-  The native conversation integration shipped with #609 (bebcac4).
-  Confirm the setting, cold restart, sign-in return and voice on Quest 3S.
-  Track [the in-world tab](agents-in-world-workspace.md) separately.
+- **State (2026-12-21):** The full Agents workspace is live in the BitBrowser
+  Dev menu. The startup tab is optional. Quest 3S acceptance remains open.
+  BitPortal #610 passed 52 panel checks. Track the [in-world menu](agents-in-world-workspace.md) separately.
 - **Part of:** [all-my-agents-in-bitportal](all-my-agents-in-bitportal.md).
+
+## Shipped and still to check
+
+[BitPortal #610](https://github.com/PR0M3TH3AN/bitportal/pull/610) and
+[BitBrowser Dev 2026-12-21-agents](https://github.com/PR0M3TH3AN/BitBrowser/releases/tag/dev-2026-12-21-agents)
+share the website layout in a dedicated menu panel.
+[Dev 2026-12-21-picker](https://github.com/PR0M3TH3AN/BitBrowser/releases/tag/dev-2026-12-21-picker)
+adds larger image previews to the file picker.
+
+Follow [BitPortal’s Agents in VR checklist](https://github.com/PR0M3TH3AN/bitportal/blob/main/docs/TODO.md#agents-in-vr)
+and [BitBrowser’s headset checks](https://github.com/PR0M3TH3AN/BitBrowser/blob/main/docs/TODO.md).
+On Quest 3S, check BitLogin after a full restart, focus, keyboard and voice,
+choosing and saving files, and returning to the panel in a world.
 
 ## Wanted
 

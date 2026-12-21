@@ -4,10 +4,12 @@ import { roofHeight, type Block } from "./voxel/studio.js";
 
 // One pitched prism and a flat ceiling per covered room at most. The ceiling
 // is the solid boundary. The inaccessible space above it is decorative.
-function ridge() {
+function ridge(shape: "gable" | "hip" | "shed" = "gable") {
+  const x = shape === "shed" ? .5 : 0;
+  const z = shape === "hip" ? .23 : .5;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute([
-    -0.5,0,-0.5, 0.5,0,-0.5, 0,1,-0.5, -0.5,0,0.5, 0.5,0,0.5, 0,1,0.5,
+    -0.5,0,-0.5, 0.5,0,-0.5, x,1,-z, -0.5,0,0.5, 0.5,0,0.5, x,1,z,
   ],3));
   geometry.setIndex([0,2,1, 3,4,5, 0,3,5, 0,5,2, 1,2,5, 1,5,4]);
   const flat = geometry.toNonIndexed();
@@ -18,17 +20,19 @@ function ridge() {
 export class Roofs {
   readonly cap = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial(), largeLimits.blocks);
   readonly peak = new THREE.InstancedMesh(ridge(), this.cap.material, largeLimits.blocks);
+  readonly meshes = [this.cap, this.peak,
+    new THREE.InstancedMesh(ridge("hip"), this.cap.material, largeLimits.blocks),
+    new THREE.InstancedMesh(ridge("shed"), this.cap.material, largeLimits.blocks)];
   private readonly matrix = new THREE.Matrix4();
   private readonly color = new THREE.Color();
-  private readonly turn = new THREE.Matrix4().makeRotationY(Math.PI / 2);
-  private readonly owners: number[][] = [[],[]];
-  private readonly cached: THREE.Matrix4[][] = [[],[]];
+  private readonly turn = new THREE.Matrix4().makeRotationY(-Math.PI / 2);
+  private readonly owners: number[][] = this.meshes.map(() => []);
+  private readonly cached: THREE.Matrix4[][] = this.meshes.map(() => []);
   private readonly hidden = new THREE.Matrix4().makeScale(0,0,0);
   cutaway = false;
 
   reset() {
-    this.owners[0].length = this.owners[1].length = 0;
-    this.cap.count = this.peak.count = 0;
+    this.meshes.forEach((mesh,i) => {this.owners[i].length = mesh.count = 0;});
   }
   add(b: Block, owner: number, color: number, plan: THREE.Matrix4) {
     if (!b.roof) return;
@@ -43,7 +47,8 @@ export class Roofs {
     if (b.w > b.d) this.matrix.premultiply(this.turn);
     this.matrix.setPosition(x,(b.y+b.h+180)/1000,z);
     this.matrix.premultiply(plan);
-    this.push(1, this.peak, owner);
+    const k = b.roofStyle === "hip" ? 2 : b.roofStyle === "shed" ? 3 : 1;
+    this.push(k, this.meshes[k], owner);
   }
   private push(k: number, mesh: THREE.InstancedMesh, owner: number) {
     const i = mesh.count++;
@@ -53,7 +58,7 @@ export class Roofs {
     mesh.setColorAt(i, this.color);
   }
   finish() {
-    for (const mesh of [this.cap,this.peak]) {
+    for (const mesh of this.meshes) {
       mesh.computeBoundingSphere();
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -61,7 +66,7 @@ export class Roofs {
     }
   }
   mask(indices: number[], hide: boolean) {
-    for (const [k, mesh] of [this.cap,this.peak].entries()) {
+    for (const [k, mesh] of this.meshes.entries()) {
       for (let i=0; i<mesh.count; i++) if (indices.includes(this.owners[k][i])) {
         mesh.setMatrixAt(i,hide ? this.hidden : this.cached[k][i]);
         mesh.instanceMatrix.needsUpdate = true;

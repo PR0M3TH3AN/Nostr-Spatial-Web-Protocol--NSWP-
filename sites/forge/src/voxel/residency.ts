@@ -1,7 +1,7 @@
 // Adaptive terrain. All coordinates here are metres in the recipe frame.
 // A patch is a column of 32-cell cubes. Resolve detail before sampling.
 import { profileHeight } from "./profile-height.js";
-import { foundationChunks,bedChunks,chunkField, parseKey, strokeBox } from "./field.js";
+import { foundationChunks,bedChunks,chunkField, parseKey, strokeBox, hillRange, liftedBox } from "./field.js";
 import { meshChunk, type ChunkMesh } from "./mc.js";
 import type { Recipe, Stroke } from "./recipe.js";
 
@@ -12,6 +12,9 @@ export type Patch = {
   edges: number[];
   // Coarse columns containing real 3D edits still need marching cubes.
   volume?: true;
+  // A tall, single-valued surface can use a direct grid even at 25 cm.
+  surface?: true;
+  cells?: 16;
 };
 type Rect = { x: number; z: number; span: number };
 const base = 8;
@@ -26,7 +29,20 @@ function children({x,z,span}: Rect) {
 // overhang crosses it. Index the affected 8 m segments, including one
 // coarse normal sample, so a split propagates only through that feature.
 function dependencies(r:Recipe) {
-  const boxes = r.edits.map(strokeBox);
+  const blends=new Set<number[]>();
+  const boxes = r.edits.map(s=>{
+    const b=liftedBox(r,s);
+    if(!s.profile || s.radiusMm<16000 || r.boundsMm[4]===24000 ||
+       (s.op!=="smooth" && s.profile.curve!=="level"))return b;
+    // Smooth and Level are convex blends toward a target. Outside the
+    // envelope of the old surface and the targets neither can reverse
+    // the field sign. Keep later landscape shifts from liftedBox.
+    const range=b.slice();
+    range[1]+=s.radiusMm;
+    range[4]-=s.radiusMm;
+    blends.add(range);
+    return range;
+  });
   const volumes=boxes.filter((_,i)=>!r.edits[i].profile);
   const pinned:typeof boxes=[];
   const limits=new Map<number,number>();
@@ -49,18 +65,25 @@ function dependencies(r:Recipe) {
     }
   }
   const contacts = new Set<number>();
-  const contactBoxes:typeof boxes=[];
-  for (const {cx,cz} of [...bedChunks(r), ...foundationChunks(r)]) {
+  const footings = new Map<number,Set<number>>();
+  const beds = new Set<number>();
+  for(const {cx,cz} of bedChunks(r))beds.add(cx*128+cz);
+  for(const {cx,cy,cz} of foundationChunks(r)){
     const id=cx*128+cz;
-    if(contacts.has(id)) continue;
-    contacts.add(id);
-    contactBoxes.push([cx*8000,-8000,cz*8000,(cx+1)*8000,24000,(cz+1)*8000]);
+    const levels=footings.get(id);
+    if(levels)levels.add(cy);
+    else footings.set(id,new Set([cy]));
   }
+  for(const id of beds)contacts.add(id);
+  for(const id of footings.keys())contacts.add(id);
   // Preserve a small village or waterfall in full. For an extensive lake
   // or town use at most 1 m spacing over distant contacts. Otherwise a
   // single wide stroke could force all 25,600 voxel cubes into the worker.
-  if(contacts.size<=24) pinned.push(...contactBoxes);
-  return {boxes,pinned,contacts,volumes,limits,west,north};
+  if(contacts.size<=24)for(const id of contacts){
+    const cx=Math.round(id/128),cz=id-cx*128;
+    pinned.push([cx*8000,r.boundsMm[1],cz*8000,(cx+1)*8000,r.boundsMm[4],(cz+1)*8000]);
+  }
+  return {blends,boxes:boxes.filter((_,i)=>!r.edits[i].profile?.pitchMm),pinned,contacts,footings,beds,volumes,limits,west,north};
 }
 const revisions=new WeakMap<Recipe,ReturnType<typeof dependencies>>();
 function index(r:Recipe) {
@@ -74,7 +97,7 @@ export function terrainPlan(r: Recipe, focus: Focus[]) {
   const side = x1-x0;
   if (r.grid.cellMm!==250 || r.grid.chunkCells!==32 || side!==z1-z0 ||
       side>640 || side%base || x0%base || z0%base || !focus.length ||
-      r.boundsMm[1]!==-8000 || r.boundsMm[4]!==24000)
+      !(r.boundsMm[1]===-8000 && r.boundsMm[4]===24000 || r.boundsMm[1]===-128000 && r.boundsMm[4]===384000))
     throw Error("Adaptive detail requires a square landscape up to 640 m");
   const {pinned:boxes,contacts,limits,west,north}=index(r);
   function required(x:number,z:number,span:number) {
@@ -129,9 +152,27 @@ export function terrainPlan(r: Recipe, focus: Focus[]) {
     if (balanced.length===leaves.length) break;
     leaves = balanced;
   }
+  // Only reduce the interior of whole overview pages. Keep the original
+  // subdivision beside detail, paint, water and volume constraints.
+  const overview=focus.every(f=>(f.minSpan??base)>=128);
+  const sparse=new Set<number>();
+  const key=(x:number,z:number)=>x*1024+z;
+  if(overview)for(const p of leaves){
+    if(p.span!==128 || required(p.x,p.z,p.span)<Infinity)continue;
+    let safe=true;
+    for(let d=0;d<p.span;d+=8)if(adjacent(p,d).some(n=>n && n<128))safe=false;
+    if(safe)sparse.add(key(p.x,p.z));
+  }
   return leaves.map((p):Patch=>{
-    const volume=p.span>base && required(p.x,p.z,p.span)<Infinity;
-    return {...p,...(volume?{volume:true}:{}),edges:adjacent(p,0).map(n=>Math.max(p.span,n)/32)};
+    const constrained=required(p.x,p.z,p.span)<Infinity;
+    const volume=p.span>base && constrained;
+    const surface=p.span===base && r.boundsMm[4]>24000 && !constrained && !contacts.has(p.x/8*128+p.z/8);
+    const cells=sparse.has(key(p.x,p.z))?16:undefined;
+    const edges=adjacent(p,0).map((n,i)=>{
+      const across=key(p.x+(i===0?-128:i===1?128:0),p.z+(i===2?-128:i===3?128:0));
+      return cells || (n===128 && sparse.has(across)) ? 8 : Math.max(p.span,n)/32;
+    });
+    return {...p,...(volume?{volume:true}:{}),...(surface?{surface:true}:{}),...(cells?{cells}:{}),edges};
   });
 }
 
@@ -168,13 +209,13 @@ export function border(r:Recipe,p:Patch,m:ChunkMesh) {
 // samples and extra marching-cubes vertices on distant hills. A one-sample
 // halo supplies gradients. Use the shared profile at all four edges.
 export function hillGrid(r:Recipe,p:Patch):ChunkMesh {
-  const step=p.span/32, n=33, stride=n+2;
+  const cells=p.cells??32, step=p.span/cells, n=cells+1, stride=n+2;
   const sampleHeight=profileHeight(r,p.x,p.z,p.span);
   const h=new Float64Array(stride*stride);
   for(let z=-1;z<=n;z++) for(let x=-1;x<=n;x++)
     h[(z+1)*stride+x+1]=sampleHeight((p.x+x*step)*1000,(p.z+z*step)*1000);
   const positions=new Float32Array(n*n*3), normals=new Float32Array(n*n*3);
-  const relief=new Uint8Array(n*n*2), indices=new Uint16Array(32*32*6);
+  const relief=new Uint8Array(n*n*2), indices=new Uint16Array(cells*cells*6);
   let k=0;
   for(let z=0;z<n;z++) for(let x=0;x<n;x++){
     const i=z*n+x,j=(z+1)*stride+x+1;
@@ -190,7 +231,7 @@ export function hillGrid(r:Recipe,p:Patch):ChunkMesh {
     const curve=(h[j-1]+h[j+1]+h[j-stride]+h[j+stride]-4*h[j])*.25/(step*len);
     relief[i*2]=Math.round(255*Math.max(0,Math.min(1,curve*1.35)));
     relief[i*2+1]=Math.round(255*Math.max(0,Math.min(1,(.24+curve)*dy/len)));
-    if(x<32 && z<32){
+    if(x<cells && z<cells){
       indices[k++]=i; indices[k++]=i+n; indices[k++]=i+1;
       indices[k++]=i+1; indices[k++]=i+n; indices[k++]=i+n+1;
     }
@@ -208,10 +249,9 @@ export function volumeField(r:Recipe,p:Patch,cy:number) {
 
 export function generatePatch(r:Recipe,p:Patch) {
   const cellMm = p.span*1000/32;
-  if(p.span>base && !p.volume)return [hillGrid(r,p)];
+  if(p.surface || (p.span>base && !p.volume))return [hillGrid(r,p)];
   const out: ChunkMesh[]=[];
-  const lo = Math.floor(r.boundsMm[1]/1000/p.span), hi = Math.ceil(r.boundsMm[4]/1000/p.span);
-  for (let cy=lo;cy<hi;cy++) {
+  for (const cy of occupiedLayers(r,p)) {
     const field=volumeField(r,p,cy);
     if (!field.crosses) continue;
     const mesh=meshChunk(field,cellMm,false,r.boundsMm);
@@ -229,34 +269,77 @@ export function generatePatch(r:Recipe,p:Patch) {
 export type Tile = Patch & { cy:number };
 function tileKey(p:Patch,cy:number) {
   const name=[p.x/p.span,cy,p.z/p.span].join();
-  return p.span===base && p.edges.every(e=>e===.25)
-    ? name : name+"/"+p.span+"/"+p.edges.join()+(p.volume?"/v":"");
+  return !p.surface && p.span===base && p.edges.every(e=>e===.25)
+    ? name : name+"/"+p.span+"/"+p.edges.join()+(p.volume?"/v":p.surface?"/s":p.cells?"/16":"");
+}
+
+// Do not march the empty gap between a low contact and a high ridge.
+// Keep the same envelope for worker jobs, reference generation and picking.
+function intervals(r:Recipe,p:Rect,add:(low:number,high:number)=>void) {
+  const {boxes,contacts,beds,footings,blends}=index(r);
+  let bottom=Infinity,top=-Infinity;
+  const include=(lo:number,hi:number)=>{
+    bottom=Math.min(bottom,lo);
+    top=Math.max(top,hi);
+    add(lo,hi);
+  };
+  const halo=p.span*1000/32;
+  include(...hillRange(r,p.x,p.z,p.span));
+  for(let x=p.x/8;x<(p.x+p.span)/8;x++)for(let z=p.z/8;z<(p.z+p.span)/8;z++){
+    const id=x*128+z;
+    if(!contacts.has(id))continue;
+    // Keep legacy keys stable. A mountain footing on a tall map needs only
+    // the layers it touches, even when there is also water far below it.
+    if(r.boundsMm[4]===24000 || beds.has(id))include(-8000,24000);
+    if(r.boundsMm[4]!==24000)for(const cy of footings.get(id)??[])include(cy*8000+1,(cy+1)*8000);
+  }
+  for (const b of boxes) {
+    if (b[0]>(p.x+p.span)*1000+halo || b[3]<p.x*1000-halo ||
+        b[2]>(p.z+p.span)*1000+halo || b[5]<p.z*1000-halo) continue;
+    const lo=b[1]-halo,hi=b[4]+halo+1;
+    if(blends.has(b))include(Math.min(bottom,lo),Math.max(top,hi));
+    else include(lo,hi);
+  }
+}
+function occupiedLayers(r:Recipe,p:Rect){
+  const span=p.span*1000;
+  const top=Math.ceil(r.boundsMm[4]/span)-1, bottom=Math.floor(r.boundsMm[1]/span);
+  const layer=(h:number)=>Math.min(top,Math.max(bottom,Math.floor((h-1)/span)));
+  const set=new Set<number>();
+  intervals(r,p,(lo,hi)=>{
+    for(let i=layer(lo);i<=layer(hi);i++)set.add(i);
+  });
+  const sorted=[...set].sort((a,b)=>a-b);
+  // Legacy columns are at most four layers and have established mesh keys.
+  if(r.boundsMm[4]===24000)return Array.from({length:sorted.at(-1)!-sorted[0]+1},(_,i)=>sorted[0]+i);
+  return sorted;
+}
+
+const ceilings=new WeakMap<Recipe,Map<number,number>>();
+// Distance to the next column face or first possible hit, whichever is nearer.
+// The caller rounds down to the existing ray step and retains its bisection.
+export function airDistance(r:Recipe,x:number,y:number,z:number,d:{x:number;y:number;z:number}){
+  const col=(v:number,dir:number)=>dir<0?Math.ceil(v/base)-1:Math.floor(v/base);
+  const i=col(x,d.x),j=col(z,d.z),key=i*128+j;
+  let map=ceilings.get(r);
+  if(!map)ceilings.set(r,map=new Map());
+  let high=map.get(key);
+  if(high===undefined){
+    let max=-Infinity;
+    intervals(r,{x:i*base,z:j*base,span:base},(_,hi)=>{max=Math.max(max,hi);});
+    high=max/1000+.25;
+    map.set(key,high);
+  }
+  if(y<=high)return 0;
+  const exit=(v:number,c:number,dir:number)=>dir===0?Infinity:((c+(dir>0?1:0))*base-v)/dir;
+  return Math.min(exit(x,i,d.x),exit(z,j,d.z),d.y<0?(high-y)/d.y:Infinity);
 }
 
 export function tilePlan(r:Recipe, focus:Focus[]) {
   const tiles=new Map<string,Tile>();
-  const {boxes,contacts}=index(r);
-  // A flat base exactly at a chunk edge is emitted by the lower layer.
-  const reach=Math.ceil(r.terrain.heightMm*5/8);
   for (const p of terrainPlan(r,focus)) {
-    let min=0,max=0;
-    if(p.span===base || p.volume) {
-      const span=p.span*1000, halo=span/32;
-      const top=Math.ceil(r.boundsMm[4]/span)-1;
-      const layer=(h:number)=>Math.min(top,Math.max(-1,Math.floor((h-1)/span)));
-      min=layer(r.terrain.baseMm-reach);
-      max=layer(r.terrain.baseMm+reach);
-      for(let x=p.x/8;x<(p.x+p.span)/8;x++)for(let z=p.z/8;z<(p.z+p.span)/8;z++){
-        if (contacts.has(x*128+z)) { min=-1; max=top; }
-      }
-      for (const b of boxes) {
-        if (b[0]>(p.x+p.span)*1000+halo || b[3]<p.x*1000-halo ||
-            b[2]>(p.z+p.span)*1000+halo || b[5]<p.z*1000-halo) continue;
-        min=Math.min(min,layer(b[1]-halo));
-        max=Math.max(max,layer(b[4]+halo+1));
-      }
-    }
-    for(let cy=min;cy<=max;cy++){
+    const layers=(p.span===base && !p.surface) || p.volume ? occupiedLayers(r,p) : [0];
+    for(const cy of layers){
       tiles.set(tileKey(p,cy),{...p,cy});
     }
   }
@@ -290,6 +373,7 @@ export function activeFocus(eye:Focus,brush:Focus|undefined,prior?:Focus,scale=1
     if(scale*span/32>=threshold)break;
     span*=2;
   }
+  if ((!brush || (brush.radius??0)>=48) && scale<((prior?.minSpan??0)>=128 ? .0055 : .005)) span=128;
   if (focus===prior && (focus.radius??0)===radius && (focus.minSpan??base)===span) return focus;
   return {x:focus.x,z:focus.z,...(radius?{radius}:{}),...(span>base?{minSpan:span}:{})};
 }
@@ -300,19 +384,29 @@ export function activeFocus(eye:Focus,brush:Focus|undefined,prior?:Focus,scale=1
 // New peaks or cuts can cross an unoccupied vertical layer before commit.
 export function previewTiles(r:Recipe,tiles:ReadonlyMap<string,Tile>,segment:Stroke,wanted:Map<string,Tile>) {
   const [x0,y0,z0,x1,y1,z1]=strokeBox(segment);
+  const residentOnly=segment.profile && y1-y0>32000 && r.boundsMm[4]>24000;
   // tilePlan emits the layers in a column consecutively.
   let previous:Tile|undefined;
   for(const tile of tiles.values()){
     const {x,z,span}=tile;
-    if(previous && previous.x===x && previous.z===z)continue;
+    if(!residentOnly && previous && previous.x===x && previous.z===z)continue;
     previous=tile;
     const stride=span*1000, step=stride/32;
     const halo=tile.edges.some(e=>e>.25)?step*2:step;
     if(x*1000>x1+halo || z*1000>z1+halo || x*1000+stride<x0-halo || z*1000+stride<z0-halo)continue;
-    if(span>base && !tile.volume){
+    if(tile.surface || (span>base && !tile.volume)){
       // A height grid cannot preview an undercut. Leave it in place
       // until the atomic commit switches to the volumetric mesher.
       if(segment.profile)wanted.set(tileKey(tile,0),tile);
+      continue;
+    }
+    // Never request every vertical layer of a mountain for a moving hand.
+    // On release the new plan atomically replaces mixed terrain columns.
+    if(segment.profile?.pitchMm)continue;
+    // Smooth/Level can reach hundreds of metres past the surface. Preview
+    // just the intersecting resident layers. Commit replans the entire column.
+    if(residentOnly){
+      if((tile.cy+1)*stride+step>=y0 && tile.cy*stride-step<=y1)wanted.set(tileKey(tile,tile.cy),tile);
       continue;
     }
     const first=Math.max(Math.floor(r.boundsMm[1]/stride),Math.floor((y0-step-1)/stride));

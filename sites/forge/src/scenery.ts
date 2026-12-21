@@ -4,7 +4,7 @@ import { meshChunk } from "./voxel/mc.js";
 import { isStrip, knots, solids, worldPoint, type Point } from "./voxel/sketch.js";
 import { roofHeight, type Backdrop } from "./voxel/studio.js";
 import { type Recipe } from "./voxel/recipe.js";
-import { Landscape, small } from "./landscape.js";
+import { Landscape, small, waterHeight } from "./landscape.js";
 import { waters, original, cliffAngle } from "./catalog.js";
 
 // A self-contained, one-level snapshot. No links to accounts, parent skies or live saves.
@@ -103,7 +103,7 @@ export function sceneryMesh(source: Recipe) {
   }
   const sample = fieldReader(source);
   const plan=s && (s.sea!==undefined||s.marks?.length)?new Landscape():undefined;
-  const plants=plan?.compile(s!,s?.plants??[],p=>sample.top(p.x,p.z)>=plan.level(p.x,p.z),sample.top)??s?.plants??[];
+  const plants=plan?.compile(s!,s?.plants??[],p=>sample.top(p.x,p.z)>=waterHeight(plan,p.x,p.z),sample.top)??s?.plants??[];
   if(plan?.wet){
     const tint=waters[paint.water??"Lagoon"][0];
     for(let j=-32000;j<32000;j+=1000){

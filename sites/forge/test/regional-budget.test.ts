@@ -19,8 +19,11 @@ it("preserves old world limits and applies new budgets by region, including posi
   expect([-320000,-192001,-192000,63999,64000,320000].map(x=>regionIndex(x,-320000))).toEqual([0,0,1,2,3,4]);
   const lights=[...group(4,0),65000].map(lamp);
   expect(layout({...studio(),lights},320000).lights).toEqual(lights);
-  expect(()=>layout({...studio(),lights},160000)).toThrow();
-  expect(()=>layout({...studio(),lights:group(5,0).map(lamp)},320000)).toThrow(/128 m region/);
+  expect(layout({...studio(),lights},160000).lights).toEqual(lights);
+  const local=group(24,0).map(lamp);
+  expect(layout({...studio(),lights:local},32000).lights).toEqual(local);
+  expect(()=>layout({...studio(),lights:[...local,lamp(6000)]},160000)).toThrow();
+  expect(()=>layout({...studio(),lights:group(25,0).map(lamp)},320000)).toThrow(/128 m region/);
   const blocks=[-300000,-128000,0,200000].flatMap(x=>group(256,x).map(wall));
   expect(layout({...studio(),blocks},320000).blocks).toHaveLength(1024);
   expect(()=>layout({...studio(),blocks:[...blocks,wall(300000)]},320000)).toThrow();
@@ -85,4 +88,17 @@ it("checks expanded Studio copy and emitter budgets through manifest preflight a
   expect(()=>layout({...studio(),effects:[...effects.slice(0,24),site("Emitter")]},320000)).toThrow(/interactive/);
   models[1].poses[0].x=models[0].poses[0].x;
   expect(()=>layout({...studio(),models},320000)).toThrow(/128 m region/);
+});
+
+it("upgrades only dense saves and keeps the shader limited to four real lights",()=>{
+  const s={...studio(),lights:[...group(4,0),65000].map(lamp)};
+  const wide=newRecipe(1,640);
+  expect(normalize({...wide,studio:s}).format).toBeUndefined();
+  expect(normalize({...newRecipe(1,320),studio:s}).format).toBe(10);
+  const dense={...s,lights:group(24,0).map(lamp)};
+  expect(normalize({...wide,studio:dense}).format).toBe(10);
+  const scene=new Scene(),group3D=new Group();
+  const b=new Blockout(scene,group3D,groundMaterial());
+  b.apply(layout(dense));
+  expect(group3D.children.filter(o=>o instanceof PointLight)).toHaveLength(4);
 });

@@ -8,6 +8,24 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **Headset conversations.** Recent messages show the correct age. Long thread names and suggestions stay within their fields, leaving Close, Send and the other tabs accessible.
 
+- **Forge headset editing.** Keep the brush and hands readable over water. Short pointer guides appear near visible menu panels and the wrist keyboard, leaving the open workspace clear.
+
+- **Forge construction.** Select a room to fit individual windows and passages, project or recess a bay, add a connected wing and switch architectural kits. Open Lantern Tarn · Builders from My Worlds for a local 640 m comparison.
+
+- **Forge sculpting.** Broad surface brushes and long drags use a projected terrain estimate. Save and reopen larger histories without flattening earlier edits. Full-detail volume cuts keep their safety limits.
+
+- **Forge frame pacing.** Forge uses the [in-place signer retry](docs/integrating.md) to avoid a graphics stall when the sign-in service is unreachable. Other worlds retain their existing retry behavior.
+
+- **Forge authoring.** [Editable buildings](sites/forge/kits.md#shape-the-room) gain roof shapes, pitch and pinned window proportions across connected room kits. World format 10 also supports additional local lights while retaining four active shader slots. Existing saved layouts retain their earlier format. Road picking, smoother broad strokes, ground bake fixes and a [local loaded-map benchmark](sites/forge/benchmark.md#test-the-open-map) apply across worlds.
+
+- **Forge heightmap editor.** Adjust the whole landscape or paint feathered regions in Overview. Desktop and wrist controls share a non-destructive elevation curve. The [format 9 recipe](sites/forge/storage.md#world-format) retains the seed, erosion and sculpt history.
+
+- **Forge landscape generator.** My Worlds previews twelve seeded heightmaps in a worker. Format 8 adds four regional shapes and an optional hydraulic erosion layer. Downhill streams and biome vegetation use editable water marks and plant placements. The original eight plain heightmaps retain format 7. See [Forge storage](sites/forge/storage.md#world-format).
+
+- **Forge district walking and mountain construction.** Unchanged atlas visits can cross a verified open edge in Explore. The local Ferry Inn trial now includes a ridge shelter with a clipped corner. Editable room outlines support face pulls and bevels. Buildings, lamps and roof shading follow extended terrain heights. Probe preview limits light transfer through walls and floors and reports worker time.
+
+- **Forge landscape and lighting trials.** Wide surface brushes can save a coarse displacement layer on 320 m and 640 m maps (Forge recipe 5). Rectangular rooms can include editable upper floors and stairs (recipe 6). The 640 m Ferry Inn sample combines these features with optional worker-computed diffuse lighting and probe inspection. Atlas visits can prepare one adjacent destination and reuse unchanged edited-district pages. See the [integration checks](docs/todo/forge.md#local-integration-checks).
+
 - **Forge doors.** Place a framed BitPortal door or an invisible level transition and pick a signed destination. My Worlds can capture a spawn panorama, prepare a public Blossom gallery and sign the listing for host review. A map using the new frame requires recipe format 4. Existing volumes retain their format.
 
 - **Forge large brushes and zoom.** Surface strokes can cost up to 20× less against the sculpting budget. Volumetric edits keep their original limit. The desktop editor zooms to 1:1 and tracks detail below the original ground plane.

@@ -5,7 +5,7 @@ import { checkLeaves, readBranch, TREE, LAYERED } from "./manifest-tree.js";
 import { StreamPressure } from "./stream-pressure.js";
 import { forPoses, readDefinition, footprint, compose, pageTree, type Scene, type Row } from "./spatial-pages.js";
 import { strokeBox } from "./voxel/field.js";
-import { MAX_BYTES, checked, checkBudget, SCULPT_BUDGET, SCULPT_LIMIT, fileOf, verify } from "./library.js";
+import { MAX_BYTES, checked, checkBudget, sculptBudget, SCULPT_BUDGET, SCULPT_LIMIT, fileOf, verify } from "./library.js";
 import { entrance } from "./entities.js";
 import { decodeSpatial, readExample, decodePages, prepareHosts, readPin, readPins } from "./release.js";
 import { decodeScene, readRelease, SPATIAL, TILED, tileBase, unpackPart, type Bounds, type Pin, type Release } from "./release-codec.js";
@@ -99,8 +99,8 @@ export class BlossomTiles {
   private constructor(readonly index:Release,private base:Recipe,private scene?:Scene,private reader=readPin,readonly horizon?:Horizon){
     // Credit only verified base strokes. Unseen legacy pages retain their
     // full signed reservation until the whole world is assembled.
-    if(scene?.work!==undefined)this.reservedWork=scene.columnWork ? scene.work
-      : scene.work-checkBudget(base,"volume")+checkBudget(base);
+    if(scene?.work!==undefined)this.reservedWork=scene.surfaceWork ? scene.work
+      : scene.work-checkBudget(base,scene.columnWork?"columns":"volume")+sculptBudget(base);
     this.assets=index.parts.filter(p=>p.slot==="asset");
     this.directories=index.parts.filter(p=>p.slot==="branch");
     this.pins=index.parts.filter(p=>p.slot==="tile");
@@ -145,7 +145,7 @@ export class BlossomTiles {
     if(!response.ok)throw Error("Bellwater index unavailable.");
     return BlossomTiles.start(await response.json(),true);
   }
-  static async start(input:Release,example=false){
+  static async start(input:Release,example=false,signal?:AbortSignal,landing?:{x:number;z:number}){
     const index=readRelease(input);
     if(index.format!==TILED&&index.format!==SPATIAL&&index.format!==TREE&&index.format!==LAYERED)throw Error("Expected a tiled release.");
     if(!example)await prepareHosts();
@@ -154,7 +154,7 @@ export class BlossomTiles {
     const required=[first,...index.parts.filter(p=>p.slot==="system"||p.slot==="horizon")];
     // The skyline is derived art. A missing copy must not trap the visitor
     // outside an otherwise valid world. Publication still checks every file.
-    const bodies=await readPins(required,undefined,async(p,signal)=>{
+    const bodies=await readPins(required,signal,async(p,signal)=>{
       if(p!==horizonPin)return reader(p,signal);
       try{return await reader(p,signal);}
       catch{return new Uint8Array();}
@@ -177,7 +177,11 @@ export class BlossomTiles {
     stream.readBytes=bodies.slice(1).reduce((n,b)=>n+b.length,0);
     if(horizonPin && !horizon)stream.failures++;
     const spawn=entrance(base.studio?.entities);
-    const stage=await stream.stage({x:spawn.x/1000,z:spawn.z/1000});
+    signal?.throwIfAborted();
+    const stop=()=>stream.cancel();
+    signal?.addEventListener("abort",stop,{once:true});
+    const stage=await stream.stage(landing??{x:spawn.x/1000,z:spawn.z/1000}).finally(()=>signal?.removeEventListener("abort",stop));
+    signal?.throwIfAborted();
     stream.commit(stage!);
     return {stream,recipe:stage!.recipe,info:index.info};
   }
@@ -222,8 +226,8 @@ export class BlossomTiles {
   overlay:Stroke[]=[];
   // Count unloaded pages too when warning the author during a gesture.
   sculptWork(current:Recipe){
-    return this.reservedWork===undefined ? checkBudget(current)
-      : this.reservedWork + checkBudget({...this.base,edits:this.overlay});
+    return this.reservedWork===undefined ? sculptBudget(current)
+      : this.reservedWork + sculptBudget({...this.base,edits:this.overlay});
   }
   // A brush crossing a corner must see every contributor within its sweep,
   // including neighbours supplying normals, smooth samples and bank heights.
@@ -237,7 +241,7 @@ export class BlossomTiles {
     if(strokes[0].id<this.nextId||strokes.length+this.index.info.count>LIMITS.strokes)
       throw Error("Invalid regional edit history.");
     // Reserve work for the entire signed revision, including unloaded pages.
-    if(this.reservedWork!==undefined && checkBudget({...this.base,edits:strokes})+this.reservedWork>SCULPT_BUDGET)
+    if(this.reservedWork!==undefined && sculptBudget({...this.base,edits:strokes})+this.reservedWork>SCULPT_BUDGET)
       throw Error(SCULPT_LIMIT);
     const prior=this.index.parts.reduce((sum,p)=>sum+(p.subtree?.decoded??p.decoded),0);
     const extra=new TextEncoder().encode(JSON.stringify(strokes.map(s=>["edits",s.id,s]))).length;
@@ -309,7 +313,7 @@ export class BlossomTiles {
       {...this.base,edits:[...(pages as Map<Pin,Stroke[]>).values()].flat().sort((a,b)=>a.id-b.id)};
     const edits=recipe.edits;
     for(let i=1;i<edits.length;i++)if(edits[i-1].id===edits[i].id)throw Error("Duplicate tile edit.");
-    checkBudget(recipe);
+    sculptBudget(recipe);
     if(pages.size===this.total){
       fileOf(await verify(this.index.info,recipe));
       request.signal.throwIfAborted();

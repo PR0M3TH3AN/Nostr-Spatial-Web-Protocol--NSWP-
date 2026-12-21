@@ -1,7 +1,7 @@
 import { footprint, pondCells } from "./pond.js";
 import type { Recipe } from "./recipe.js";
 import type { Mark } from "./studio.js";
-export const channel = (m: Mark) => m.kind === "pond" || (m.kind === "river" && !m.falls?.layer);
+export const channel = (m: Mark) => m.points.length>0 && (m.kind === "pond" || (m.kind === "river" && !m.falls?.layer));
 export const channels = (r: Recipe) => r.studio?.marks?.filter(channel) ?? [];
 // A peer can undo the last sculpt after another peer painted water.
 // Never reuse that number on the wrong side of a watercourse's history.
@@ -62,7 +62,7 @@ export class BasinCache {
       this.previous = undefined;
       return null;
     }
-    const signature = JSON.stringify([r.boundsMm, r.terrain.baseMm, needsBanks(r, marks),
+    const signature = JSON.stringify([r.boundsMm, r.seed, r.terrain, needsBanks(r, marks),
       r.studio?.sea, r.studio?.marks?.filter(m => channel(m) || m.kind === "drain")]);
     if (this.previous?.signature === signature) return this.previous.plan;
     this.previous = undefined;
@@ -363,7 +363,8 @@ function contain(r:Recipe,cut:Int16Array,fill:Int16Array,size:number,minX:number
   const N=size-1;
   if(!scratch||scratch.side!==N||scratch.minX!==minX||scratch.minZ!==minZ)
     scratch=new WaterPlan(N,minX,minZ);
-  const {levels:h,flow:v,bank}=scratch.waterField(r.studio!);
+  const s=r.studio!;
+  const {levels:h,flow:v,bank}=scratch.waterField(s.marks?.some(m=>!m.points.length) ? {...s,marks:s.marks.filter(m=>m.points.length)} : s);
   // No order-dependent propagation out of the clipped halo on paged beds.
   const heights=r.boundsMm[3]===320000?fill.slice():fill;
   for (let z=0;z<size;z++) for(let x=0;x<size;x++) {

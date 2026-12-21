@@ -1,4 +1,5 @@
 import { CapsuleGeometry, Group, Mesh, MeshBasicMaterial } from "three";
+import { waterHeight } from "./landscape.js";
 import { createDocent, DOCENT_STANDING_EYES } from "nswp-sdk/three";
 import { memoryStore } from "nswp-sdk/dialogue";
 import type { WorldKit } from "../../shared/world.js";
@@ -30,7 +31,7 @@ function perch(f: Forge, p: Sign) {
     const x = p.x / 1000 + dx,
       z = p.z / 1000 + dz;
     const y = f.groundBelow(r, x, z, base / 1000 + 1.6);
-    if (y === null || (b.plan?.level(x * 1000, z * 1000) ?? -32768) > y * 1000) continue;
+    if (y === null || waterHeight(b.plan, x * 1000, z * 1000) > y * 1000) continue;
     if (
       b.planting.clear(x, y, z, 1.75) && f.volumes.clear(x, y, z, 1.75) &&
       b.clear(x, y, z, 1.75) &&

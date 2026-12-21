@@ -25,7 +25,7 @@ export type Row = ["edits",number,Stroke] | ["plants",number,Plant] | ["marks",n
 type Definition = Omit<Asset,"poses"> & {slot:number; count:number};
 type Reference = Omit<Definition,"model"> & {triangles:number};
 const stride=64; // Up to 64 copies per model version.
-export type Scene = {order?:Order; base:Recipe; next:number; work?:number; columnWork?:true; assets?:(Definition|Reference)[]; layered?:true; emitterCount?:number; decalCount?:number};
+export type Scene = {order?:Order; base:Recipe; next:number; work?:number; columnWork?:true; surfaceWork?:true; assets?:(Definition|Reference)[]; layered?:true; emitterCount?:number; decalCount?:number};
 const keys=["edits","marks","plants","blocks","lights","models","poses","effects","decals"] as const;
 const invalid=()=>{throw Error("Invalid spatial page.")};
 const blank=():Bounds=>[Infinity,Infinity,-Infinity,-Infinity];
@@ -117,9 +117,10 @@ export function partition(r:Recipe){
   }
   const base={...r,edits,...(studio?{studio}:{})};
   // Keep existing manifests byte-compatible when the old reservation fits.
-  const work=checkBudget(r);
+  const work=checkBudget(r,"surface");
+  const columns=r.edits.reduce((sum,s)=>sum+strokeWork(r,s,"columns"),0);
   const volume=r.edits.reduce((sum,s)=>sum+strokeWork(r,s,"volume"),0);
-  const scene:Omit<Scene,"assets"> & {assets?:Definition[]}={base,next:nextStrokeId(r),...(volume<=SCULPT_BUDGET?{work:volume}:{work,columnWork:true}),...(assets.length?{assets}:{}),
+  const scene:Omit<Scene,"assets"> & {assets?:Definition[]}={base,next:nextStrokeId(r),...(volume<=SCULPT_BUDGET?{work:volume}:columns<=SCULPT_BUDGET?{work:columns,columnWork:true}:{work,surfaceWork:true}),...(assets.length?{assets}:{}),
     ...(s?.decals?.length?{decalCount:s.decals.length}:{}),
     ...(s?.effects?.length && !studio?.effects?{emitterCount:s.effects.length}:{})};
   const buckets=new Map<string,Row[]>();
@@ -194,9 +195,11 @@ export function forPoses(scene:Scene,pages:Map<Pin,Row[]>){
 export function readScene(value:unknown,seed:number,versions?:number):Scene {
   const s=value as Scene,base=checked(s.base);
   if(base.seed!==seed||base.boundsMm[3]<160000||!Number.isSafeInteger(s.next)||s.next<nextStrokeId(base))invalid();
+  if(s.surfaceWork!==undefined && (s.surfaceWork!==true || s.columnWork!==undefined || s.work===undefined))invalid();
   if(s.columnWork!==undefined && (s.columnWork!==true || s.work===undefined))invalid();
-  if(s.work!==undefined&&(!Number.isSafeInteger(s.work)||s.work<checkBudget(base,s.columnWork?"columns":"volume")||s.work>SCULPT_BUDGET))invalid();
+  if(s.work!==undefined&&(!Number.isSafeInteger(s.work)||s.work<checkBudget(base,s.surfaceWork?"surface":s.columnWork?"columns":"volume")||s.work>SCULPT_BUDGET))invalid();
   const scene:Scene={base,next:s.next,work:s.work};
+  if(s.surfaceWork)scene.surfaceWork=true;
   if(s.columnWork)scene.columnWork=true;
   if(versions!==undefined){
     if(s.layered!==true||versions!==(s.assets?.length??0)||s.work===undefined)invalid();
@@ -310,7 +313,7 @@ export function compose(scene:Scene,pages:Map<Pin,Row[]>,complete=false,definiti
     if(models.length)studio!.models=models;
   }
   const recipe=checked({...base,edits:edits.sort((a,b)=>a.id-b.id),...(studio?{studio}:{})});
-  const work=checkBudget(recipe,scene.columnWork || scene.work===undefined ? "columns":"volume");
+  const work=checkBudget(recipe,scene.surfaceWork || scene.work===undefined ? "surface":scene.columnWork?"columns":"volume");
   if(scene.work!==undefined&&(work>scene.work || (complete&&work!==scene.work)))invalid();
   if(nextStrokeId(recipe)>next || (complete&&nextStrokeId(recipe)!==next))invalid();
   for(const [p,rows] of pages){

@@ -31,7 +31,7 @@ export interface HeldModel {
   /** The hand and its controller, in grip space. */
   readonly group: THREE.Group;
   /** Move them as the controller is held now (nothing is done when it is held just as it was last time). */
-  pose(pad: PadLike | null | undefined): void;
+  pose(pad: PadLike | null | undefined, solid?: boolean): void;
   /**
    * The hand's palm node (the artist's `palm`: -Y out of the palm, -Z the way the fingers run), where a held thing
    * goes by its grip; null where the hand's file has none.
@@ -131,10 +131,11 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
     return { shell, edges };
   };
   mergedController(ctl.scene, side, look);
+  const skin = rimMaterial({ color: 0x3f86ff, rim: 0x9fe8ff, opacity: 0.55, rimPower: 2.2, vertexAlpha: true });
   hand.scene.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
-    mesh.material = rimMaterial({ color: 0x3f86ff, rim: 0x9fe8ff, opacity: 0.55, rimPower: 2.2, vertexAlpha: true });
+    mesh.material = skin;
     mesh.frustumCulled = false;
   });
   finish(group);
@@ -190,7 +191,9 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
       ctl.scene.visible = !grip;
       holding = grip ? { pose: grip.pose, amount: Math.min(1, Math.max(0, grip.amount)), clip: !!actions[`hand-${grip.pose}-${side}`] } : null;
     },
-    pose(pad) {
+    pose(pad, solid = false) {
+      // Editing can start or end with a still controller. Keep the baked wrist fade.
+      skin.opacity = solid ? 1 : 0.55;
       const b = pad?.buttons ?? [];
       const a = pad?.axes ?? [];
       const trigger = b[0]?.value ?? 0;

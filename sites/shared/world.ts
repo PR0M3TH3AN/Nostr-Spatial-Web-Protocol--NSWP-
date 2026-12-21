@@ -63,6 +63,8 @@ export interface Door {
 }
 
 export interface WorldKit {
+  /** Translate the world origin on a verified terrain seam. Preserve XR pose and yaw. */
+  shiftDistrict?(dx:number,dz:number):void;
   /** The same local XR monitor as the View tab. Worlds may supply optional LOD counters. */
   monitor?: PerformanceMonitor;
   /** Modal surfaces own editor inputs. Local model/view changes use the kit's comfort fade. */
@@ -1078,6 +1080,14 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     },
     editorPaletteOpen: () => paletteOpen(),
     editingBlocked: (allowPalette = false) => (xrConsole.open && !(allowPalette && paletteOpen())) || !!panels?.keyboard.open || !!panels?.library.showing || crossing.holding,
+    ...(cfg.site==="forge" && cfg.roomPresence===false ? {
+      shiftDistrict(dx:number,dz:number){
+        stroll.stop();
+        doorWalk.reset();
+        for(const p of [rig.position,movedFrom,head]){p.x+=dx;p.z+=dz;}
+        rig.updateMatrixWorld(true);
+      }
+    } : {}),
     editView: (change, landing, yaw, recovery) => {
       const move = () => faded(() => {
         // A deferred landing may have been cancelled during the comfort fade.
@@ -2092,12 +2102,15 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     let guide = guides[hand];
     const tracking = !!guide?.visible;
     if (guide) guide.visible = false;
-    if (!(typingOnWrist() && paletteRay(raycaster.ray, panels!.keyboard.group.children[0], end, tracking)) &&
-        !paletteRay(raycaster.ray, xrConsole.workspaceSurface ?? undefined, end, tracking)) return;
+    const sheet = xrConsole.guideSheet?.(hand);
+    if (!sheet) return;
+    const typing = typingOnWrist();
+    if (!paletteRay(raycaster.ray, typing ? panels!.keyboard.group.children[0] : sheet.surface, end, tracking,
+        typing ? null : sheet.layout)) return;
     if (!guide) {
       guide = new THREE.Line(
         new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
-        new THREE.LineBasicMaterial({ transparent: true, opacity: .92, depthTest: false, depthWrite: false }),
+        new THREE.LineBasicMaterial({ transparent: true, opacity: .92, fog: false, depthTest: false, depthWrite: false }),
       );
       guide.name = "forge-palette-ray";
       guide.renderOrder = 33;
@@ -2251,6 +2264,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     accent,
     // The kit's held hands, copied beside the page at build (scripts/build-sites.mjs).
     handsAt: "/hands/kit/",
+    solidHands: () => !!handle.xrEditor?.(),
     pace,
     stepFrom: (i) => {
       aimFrom(controllers[i]!);
@@ -3221,9 +3235,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     let thingAimed = null as ReturnType<typeof meantAt>;
     reticle.visible = false;
     if (sliderDrag) guard("wrist slider", slide);
-    const editorPointers = renderer.xr.isPresenting && !!handle.xrEditor?.() && crossing.state === "none" &&
-        (!xrConsole.open || paletteOpen()) && (!panels?.keyboard.open || typingOnWrist()) && !panels?.library.showing;
-    const guiding = editorPointers && paletteOpen();
+    const editing = renderer.xr.isPresenting && !!handle.xrEditor?.() && crossing.state === "none" &&
+        (!panels?.keyboard.open || typingOnWrist()) && !panels?.library.showing;
+    const editorPointers = editing && (!xrConsole.open || paletteOpen());
+    const guiding = editing && xrConsole.open;
     for (const [i, guide] of guides.entries()) if (guide && (!guiding || !controllers[i]?.visible)) guide.visible = false;
     if (renderer.xr.isPresenting) {
       for (const line of controllerLines) line.visible = VISITOR_DEFAULTS.handPointers && !editorPointers;

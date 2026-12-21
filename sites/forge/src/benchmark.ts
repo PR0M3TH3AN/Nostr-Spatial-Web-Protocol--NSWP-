@@ -1,3 +1,5 @@
+import { sampleView } from "./scene-benchmark.js";
+export { sampleView };
 import { submit, type Sample } from "./stress-share.js";
 import { runningBuild } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
@@ -7,35 +9,6 @@ import stops from "./benchmark-route.json";
 const seconds = 3;
 const route = stops as [string, number, number, number][];
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-function q(xs: number[], p: number) {
-  return +xs.sort((a, b) => a - b)[Math.ceil(p * xs.length) - 1].toFixed(2);
-}
-export function sampleView(name: string, frames: number[][], split: number) {
-  const steady = frames.slice(split);
-  if (!split || steady.length < 3 || steady.some((f) => !f[1] || !f[2])) throw Error("Incomplete view");
-  const gaps = steady.map((f) => f[0]);
-  return {
-    name,
-    frames: gaps.length,
-    p50Ms: q(gaps, 0.5),
-    p95Ms: q(gaps, 0.95),
-    peakMs: q(gaps, 1),
-    transitionPeakMs: q(
-      frames.slice(0, split).map((f) => f[0]),
-      1,
-    ),
-    calls: q(
-      steady.map((f) => f[1]),
-      0.5,
-    ),
-    triangles: q(
-      steady.map((f) => f[2]),
-      0.5,
-    ),
-    slowPct: (100 * gaps.filter((g) => g > 1500 / 72).length) / gaps.length,
-  };
-}
-
 type Row = ReturnType<typeof sampleView>;
 export function comparisonReport(build: string, hz: number, refreshSource: "declared" | "session", rows: Row[]) {
   if (
@@ -92,6 +65,7 @@ export function installBenchmark(
   const available = () =>
     !!xr?.isPresenting &&
     !!forge.stream?.bundled &&
+    !forge.sceneFrame &&
     forge.published &&
     !forge.team?.active &&
     forge.performanceSample?.test === "bellwater640" &&

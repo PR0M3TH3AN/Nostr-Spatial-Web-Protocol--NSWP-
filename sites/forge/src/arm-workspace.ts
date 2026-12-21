@@ -1,5 +1,5 @@
 import type { WorldButton, WorldSheet, UiItemView } from "nswp-sdk/ui";
-import { bands, previewModes, type PreviewMode } from "./editor-preview.js";
+import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { toolPaths, toolStroke } from "./tool-icons.js";
 import { isStepRow, STEP_DOWN, STEP_UP } from "./slider-steps.js";
 import { railGroups, topGroups, palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, type Focus } from "./workspace.js";
@@ -14,6 +14,7 @@ const ink = "#f5f5f5",
 const width = 1190,
   height = 760;
 const pageNames: Record<string, string> = {
+  heightmap: "Heightmap",
   water: "Water",
   surface: "Surfaces",
   sky: "Sky",
@@ -57,7 +58,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       f.view.landing,
       f.view.inclination,
       f.showScale,
-      f.previewMode.mode,
+      f.previewMode.mode, f.previewMode.lighting,f.previewMode.lightPitch,f.previewMode.lightFrozen, f.previewMode.lightReadout,
       previewOpen,
       b.free,
       b.tracing,
@@ -194,22 +195,22 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       for (const [group, keys] of railGroups) {
         if (y > 73) rect(leftX + 10, y, 194, 1, 0, "#484848");
         header(group, leftX + 17, y + 14);
-        y += 25;
+        y += 23;
         keys.forEach((key, i) => {
           const label = key === "Clear" ? pan : key;
           button(
             id(key),
             label,
             leftX + 7 + (i % 2) * 101,
-            y + Math.floor(i / 2) * 44,
-            99,
-            42,
+            y + Math.floor(i / 2) * 42,
+            key==="Heightmap"?200:99,
+            40,
             active === label,
             label,
             true,
           );
         });
-        y += Math.ceil(keys.length / 2) * 44 + 2;
+        y += Math.ceil(keys.length / 2) * 42 + 2;
       }
       // The open middle stays transparent. Controls live on small islands.
       let optionX = 297;
@@ -238,13 +239,30 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         }
       }
       if (previewOpen) {
-        panel(297, 128, 326, 167);
+        const lights=items.has("arm-indirect-bounce");
+        const controls=items.has("arm-probe-pitch");
+        panel(297, 128, 326, 167+(lights?39*lightKeys.length:0)+(controls?39*lightControls.length:0));
         let row = 133;
         for (const mode of Object.keys(previewModes) as PreviewMode[]) {
-          button("act:arm-preview-"+mode, previewModes[mode], 303, row, 314, 38, f.previewMode.mode === mode);
+          button("act:arm-preview-"+mode, previewModes[mode], 303, row, 314, 38, f.previewMode.mode === mode && (!f.previewMode.lighting||f.previewMode.lighting==="off"));
           row += 39;
         }
         button("act:arm-properties", "Properties", 303, row, 314, 38);
+        if(lights)for(const key of lightKeys){
+          row+=39;
+          button("act:arm-indirect-"+key,lightViews[key],303,row,314,38,f.previewMode.lighting===key);
+        }
+        if(controls)for(const key of lightControls){
+          row+=39;
+          button("act:arm-probe-"+key,lightLabel(f.previewMode,key),303,row,314,38);
+        }
+      }
+      const view=f.previewMode.lighting;
+      if(view&&view!=="off"){
+        panel(297,655,326,94);
+        header(lightViews[view],313,677);
+        text(f.previewMode.lightReadout,313,702,15,ink,500,296);
+        text(view==="resolution"?"Mint near · Orange far":view==="validity"?"Mint open · Red blocked":"Game lighting to reset",313,727,14,muted);
       }
       if (f.previewMode.mode === "wire") {
         panel(297, 630, 326, 119);
@@ -292,9 +310,9 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         if (!page && f.panel === "build" && /^(fg-(preset|snap|finish))$/.test(k) && b.tool === "select") continue;
         if (!page && f.panel === "terrain" && k === "fg-wrist-sculpt" && items.has("fg-sculpt-curve")) continue;
         if (k === "fg-wrist-back" || k === "fg-wrist-home") continue;
-        const group = focus === "Sky" ? skyGroup(k) : riverSetting(k) ? riverGroup : /^fg-plant-group-/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-(entrance|room-|join-|turn)/.test(k)
+        const group = focus === "Sky" ? skyGroup(k) : riverSetting(k) ? riverGroup : /^fg-plant-group-/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-room-wall-/.test(k)?"Walls & openings":/^fg-(entrance|room-|join-|turn)/.test(k)
           ? "Architecture"
-          : /^(fg-(preset|snap|finish|tune-(wall-height|width|path|core|noise|height|scale)|range-|size-(terrain|nature)|water-depth|sculpt-|path-|forms?$))/.test(
+          : /^(fg-(preset|snap|finish|tune-(wall-height|width|path|core|noise|height|scale|resolution)|range-|size-(terrain|nature)|water-depth|sculpt-|path-|forms?$))/.test(
                 k,
               )
             ? "Brush"
@@ -396,7 +414,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           const arrows = !!item.slider && items.has(item.id + STEP_DOWN) && items.has(item.id + STEP_UP);
           const side = arrows ? 46 : 0;
           const lines = wrap(item.label, w - (item.picture ? 76 : 48) - 2 * side);
-          const h = (item.slider ? 56 : 41) + (lines.length - 1) * 19;
+          const h = item.id==="fg-elevation-graph" ? 203 : (item.slider ? 56 : 41) + (lines.length - 1) * 19;
           const box = { id: "act:" + item.id, x: x + 12 + side, y, w: w - 28 - 2 * side, h };
           labels.set(box, lines);
           rows.push(box);
@@ -446,6 +464,11 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             hover ? "white" : i.tone === "warn" ? "#aaa" : undefined,
           );
         const picture = i.picture?.();
+        if(i.id==="fg-elevation-graph" && picture){
+          g.drawImage(picture,bx+5,by+4,bw-10,h-32);
+          text("Select next point",bx+bw/2,by+h-15,15,color,600,bw-10,true);
+          continue;
+        }
         if (picture && by + (h - 26) / 2 >= start + scroll && by + (h + 26) / 2 <= start + scroll + viewport.h) {
           if (on) rect(bx + 5, by + (h - 32) / 2, 32, 32, 5, "#333");
           g.drawImage(picture, bx + 8, by + (h - 26) / 2, 26, 26);

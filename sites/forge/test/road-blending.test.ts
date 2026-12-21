@@ -1,3 +1,8 @@
+import { Vector3, Scene, Group } from "three";
+import { Blockout, groundMaterial } from "../src/blockout.js";
+import { roadTools } from "../src/garden-tools.js";
+import { layout, studio } from "../src/voxel/studio.js";
+import type { UiAction } from "nswp-sdk/ui";
 import { expect, it } from "vitest";
 import { Roads, address } from "../src/roads.js";
 import type { Mark } from "../src/voxel/studio.js";
@@ -90,4 +95,35 @@ it("keeps sidewalk crossings opaque in either drawing order", () => {
     expect(seam[3] >> 5).toBe(5);
     expect(seam[3] & 31).toBeGreaterThan(0);
   }
+});
+
+
+it("picks the visible road and applies edits to its original position in the paint stack", async()=>{
+  const b=new Blockout(new Scene(),new Group(),groundMaterial());
+  const under=stroke("gravel"), over=stroke("asphalt");
+  const before=layout({...studio(),marks:[under,over]});
+  b.apply(before);
+  b.tool="land"; b.layer="road";
+  const items=new Map<string,UiAction>();
+  roadTools({blockout:b,resize(){}} as never,row=>items.set(row.id,row),()=>{},()=>{},async edit=>{
+    const next=structuredClone(b.state);
+    edit(next);
+    b.apply(layout(next));
+  });
+  const run=(id:string)=>items.get("fg-road-"+id)!.act!();
+  expect(b.pickRoad(new Vector3(0,0,8))).toBe(false);
+  expect(b.pickRoad(new Vector3(0,0,1))).toBe(true);
+  expect(b.road.surface).toBe("asphalt");
+  await run("dirt");
+  expect(b.road.line).toBe("None");
+  await run("line-dashed");
+  await run("cobble");
+  expect(b.road.line).toBe("None");
+  await run("line-double");
+  b.roadRadius=1500;
+  b.road.walk=700;
+  await run("apply");
+  expect(b.state.marks).toEqual([under,{...over,radius:1500,road:{surface:"cobble",walk:700,line:"Double"}}]);
+  expect(before.marks![1]).toEqual(over);
+  expect(b.selectedRoad).toBeUndefined();
 });

@@ -1,3 +1,4 @@
+import type {PageReuse} from "./page-reuse.js";
 import { checked, id, thumbnail, title, type Document } from "./library.js";
 import { studio } from "./voxel/studio.js";
 import { canonical } from "./voxel/canonical.js";
@@ -142,6 +143,7 @@ export async function editDistrict(
   source: Document,
   name: string,
   step: Address = [0, 0],
+  reuse?: PageReuse,
 ) {
   const [x, z] = source.recipe.district ?? [0, 0];
   const recipe = checked({ ...source.recipe, district: [x, z] });
@@ -185,7 +187,7 @@ export async function editDistrict(
       thumb: thumbnail([], r),
     };
     const doc = { recipe: r, info };
-    changes.push({ x: a, z: b, release: await packDistrict(atlas.store, doc) });
+    changes.push({ x: a, z: b, release: await packDistrict(atlas.store, doc, a===x && b===z ? reuse : undefined) });
     return doc;
   }
   let current = await put(recipe, before);

@@ -35,9 +35,17 @@ export class GroundBaker {
   private readonly fine: T.WebGLArrayRenderTarget;
   private readonly index: T.DataTexture;
   private readonly fineOwner: (string | undefined)[] = new Array(FINE_SLOTS).fill(undefined);
-  private readonly camera = new T.OrthographicCamera(-16, 16, 16, -16, 0.1, 80);
+  private readonly camera = new T.OrthographicCamera(-16, 16, 16, -16, 0.1, 550);
   private readonly local = new T.Matrix4();
-  /** Pages baked since the last stale edit, for the status line. */
+  // A top-down bake cannot distinguish a cave floor from ground above it.
+  // Leave pages touched by volume tools live, including at the cave mouth.
+  setVolumes(pages:Set<string>) {
+    const data=this.index.image.data as Uint8Array;
+    for (let j=0;j<this.n;j++) for(let i=0;i<this.n;i++)
+      data[4*(i+j*this.n)+3]=pages.has(pageKey(i,j))?255:0;
+    this.index.needsUpdate=true;
+  }
+  /** Number of valid coarse pages, excluding fine upgrades. */
   baked = 0;
   constructor(readonly half: number, private readonly uniforms: BakeUniforms) {
     this.n = pagesAcross(half);
@@ -70,6 +78,7 @@ export class GroundBaker {
     const clear = (key: string) => {
       const [i, j] = key.split(",").map(Number),
         q = 4 * (i + j * this.n);
+      if (data[q] || data[q+1]) this.baked--;
       data[q] = data[q + 1] = data[q + 2] = 0;
       const slot = this.fineOwner.indexOf(key);
       if (slot >= 0) this.fineOwner[slot] = undefined;
@@ -77,7 +86,6 @@ export class GroundBaker {
     if (pages === "all") for (let j = 0; j < this.n; j++) for (let i = 0; i < this.n; i++) clear(pageKey(i, j));
     else for (const k of pages) clear(k);
     this.index.needsUpdate = true;
-    this.baked = 0;
   }
   // A fine slot for a page: its own, an empty one, or one whose page no longer wants the fine level.
   private slotFor(key: string, x: number, z: number) {
@@ -111,7 +119,7 @@ export class GroundBaker {
       cx = -this.half / 1000 + (i + 0.5) * size,
       cz = -this.half / 1000 + (j + 0.5) * size;
     // Above the page, looking down: right is +X and the image's top is -Z.
-    this.local.makeRotationX(-Math.PI / 2).setPosition(cx, 40, cz);
+    this.local.makeRotationX(-Math.PI / 2).setPosition(cx, 400, cz);
     root.updateMatrixWorld();
     this.camera.matrixWorld.multiplyMatrices(root.matrixWorld, this.local);
     this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert();
@@ -124,7 +132,11 @@ export class GroundBaker {
       clear = renderer.getClearColor(new T.Color()),
       alpha = renderer.getClearAlpha();
     const rt = fine ? this.fine : this.coarse;
+    // WebGL rejects a sampled attachment even if the bake branch never reads it.
+    const output = fine ? this.uniforms.fine : this.uniforms.coarse;
+    const previous = output.value;
     try {
+      output.value = null;
       renderer.xr.enabled = false;
       renderer.shadowMap.enabled = false;
       this.uniforms.out.value = true;
@@ -133,6 +145,7 @@ export class GroundBaker {
       renderer.clear(true, true, false);
       renderer.render(root, this.camera);
     } finally {
+      output.value = previous;
       this.uniforms.out.value = false;
       renderer.setClearColor(clear, alpha);
       renderer.setRenderTarget(before, face, mip);
@@ -150,7 +163,7 @@ export class GroundBaker {
       data[q + 1] = (slot + 1) & 255;
     }
     this.index.needsUpdate = true;
-    this.baked++;
+    if (!fine) this.baked++;
     return true;
   }
   dispose() {

@@ -84,3 +84,17 @@ it("fades 3D paint at changes of slope and depth without crossing onto reverse f
   expect(weight(.47, 1)).toBeGreaterThan(weight(.57, 1));
   expect(weight(.65, 1)).toBe(0);
 });
+
+it("paints a summit on the adaptive grid and never snaps the mark back to the old ceiling",async()=>{
+  const {normalize,newRecipe}=await import("../src/voxel/recipe.js");
+  const {changedSurfaces}=await import("../src/voxel/surface.js");
+  const paint:Mark={kind:"soil",radius:1500,points:[[0,0,304000]],facing:[2],softness:0};
+  const r=normalize({...newRecipe(5,640),edits:[{id:1,op:"add",radiusMm:320000,pointsMm:[[0,4000,0]],
+    profile:{pitchMm:8000,curve:"round",core:10,height:300000,noise:0,scale:2000}}]});
+  const painted=normalize({...r,studio:{...studio(),marks:[paint]}});
+  expect(painted.studio!.marks).toEqual([paint]);
+  expect(changedSurfaces(r,painted).size).toEqual(4);
+  const weights=surfaceWeights([paint],{cx:0,cy:0,cz:0},new Float32Array([0,304,0]),new Float32Array([0,1,0]),8,true);
+  expect(weights[1]).toBe(255);
+  expect(()=>normalize({...painted,edits:[]})).toThrow(/Paint/);
+});

@@ -555,8 +555,9 @@ export class Planting {
     clear: (x: number, y: number, z: number, head: number) => boolean,
     checked?:Uint8Array,
     prepared?:PreparedRoots,
+    maxHeightM=24,
   ) {
-    const work=this.stagePlants(prepared??prepareRoots(plants??[],ground,checked??clear,paint),paint,false);
+    const work=this.stagePlants(prepared??prepareRoots(plants??[],ground,checked??clear,paint,maxHeightM),paint,false);
     let step=work.next();
     while(!step.done)step=work.next();
     step.value();

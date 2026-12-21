@@ -1,6 +1,6 @@
 import type { forgeWelcome } from "./welcome.js";
 import { fullscreenState } from "nswp-sdk/three";
-import { bands, previewModes, type PreviewMode } from "./editor-preview.js";
+import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { topGroups, railGroups } from "./workspace.js";
 import { compass } from "./compass.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
@@ -115,6 +115,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       .rail h2{grid-column:1/-1;margin:10px 5px 3px;font-size:10px;font-weight:620;letter-spacing:.115em;text-transform:uppercase;color:#bbb}
       .rail button{padding:5px 0;flex-direction:column;justify-content:center;gap:4px;font-size:11px;line-height:14px;min-height:50px}
       .rail button[aria-pressed=true]:disabled{opacity:1}
+      .rail button[data-tool=Heightmap]{grid-column:1/-1;flex-direction:row}
       .rail button svg{height:21px;width:21px}
       .options{display:flex;gap:2px;max-width:calc(100vw - var(--side) - 196px);overflow-x:auto;
         padding:4px;top:70px;left:156px;scrollbar-width:thin}
@@ -305,7 +306,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     views.style.left = Math.max(8, Math.min(innerWidth - views.offsetWidth - 8, anchor.right - views.offsetWidth)) + "px";
     views.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({preventScroll:true});
   };
-  const preview = button("Preview", () => togglePreview(!!views.hidden), () => f.previewMode.mode !== "game");
+  const preview = button("Preview", () => togglePreview(!!views.hidden), () => f.previewMode.mode !== "game" || f.previewMode.lighting!=="off");
   preview.setAttribute("aria-label", "Preview");
   preview.setAttribute("aria-controls", views.id);
   preview.setAttribute("aria-expanded", "false");
@@ -322,18 +323,47 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   };
   for (const mode of Object.keys(previewModes) as PreviewMode[]) {
     const option = choice(previewModes[mode], () => {
-      f.previewMode.mode = mode;
+      f.previewMode.choose(mode);
       f.refreshActions();
       refresh();
       preview.focus({preventScroll:true});
     });
     states.push(() => {
-      const pressed = String(f.previewMode.mode === mode);
+      const pressed = String(f.previewMode.mode === mode && f.previewMode.lighting==="off");
       if (option.getAttribute("aria-pressed") !== pressed) option.setAttribute("aria-pressed", pressed);
     });
   }
   views.append(document.createElement("hr"));
   choice("Properties", () => sheet.open());
+  views.append(document.createElement("hr"));
+  const lightLegend=document.createElement("div");
+  lightLegend.className="lod-key";
+  lightLegend.hidden=true;
+  for(const key of lightKeys){
+    const option=choice(lightViews[key],()=>{
+      f.previewMode.choose("game",key);
+      f.refreshActions();
+      refresh();
+      preview.focus({preventScroll:true});
+    });
+    states.push(()=>{
+      const pressed=String(key===f.previewMode.lighting);
+      if(option.getAttribute("aria-pressed")!==pressed)option.setAttribute("aria-pressed",pressed);
+    });
+  }
+  for(const key of lightControls){
+    const option=choice(lightLabel(f.previewMode,key),()=>{
+      f.previewMode.adjust(key);
+      refresh();
+      togglePreview(true);
+      option.focus({preventScroll:true});
+    });
+    states.push(()=>{
+      option.hidden=f.previewMode.lighting==="off";
+      const value=lightLabel(f.previewMode,key);
+      if(option.textContent!==value)option.textContent=value;
+    });
+  }
   addEventListener("pointerdown", e => {
     if (!views.hidden && !e.composedPath().includes(views) && !e.composedPath().includes(preview)) togglePreview(false);
   }, true);
@@ -352,6 +382,13 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const raise = button("Raise", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.shapingGround);
   const direction = button("Lower", () => c.run("fg-lower"));
   direction.title = "Raise or lower the ground";
+  button("Heightmap",()=>{
+    if(f.elevation.open){sheet.open(false,"Heightmap");return;}
+    f.setMode("off");
+    f.panel="terrain";
+    c.run("fg-elevation-open");
+    queueMicrotask(()=>sheet.open(false,"Heightmap"));
+  },()=>sheet.focus()==="Heightmap");
   for(const name of ["Water","Paint","Nature","Materials","Surfaces","Sky","Settings"] as const){
     button(name,()=>{
       if(name==="Materials")f.materialsOpen=true;
@@ -505,7 +542,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     choice.onclick = () => c.run(id);
     resume.append(choice);
   }
-  shadow.append(style, resume, nav, meter, inspector, axes.canvas, views, legend);
+  shadow.append(style, resume, nav, meter, inspector, axes.canvas, views, legend, lightLegend);
   const strip = [...nav.childNodes];
   function layout() {
     if (!wide.matches) {
@@ -609,6 +646,15 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       selectionSize = size;
       dirty = true;
     }
+    const probeView=f.previewMode.lighting;
+    const hideLight=probeView==="off" || !!f.bench?.active;
+    if(lightLegend.hidden!==hideLight)lightLegend.hidden=hideLight;
+    if(probeView!=="off"){
+      const key=probeView==="resolution"?" · Mint near · Orange far":
+        probeView==="validity"?" · Mint open · Red blocked":"";
+      const reading=lightViews[probeView]+" · "+f.previewMode.lightReadout+key;
+      if(lightLegend.textContent!==reading)lightLegend.textContent=reading;
+    }
     if (!(dirty || b.drawing || drawing || lastUndo !== f.canUndo || lastRedo !== f.canRedo || scale !== f.group.scale.x)) return;
     if (dirty) updateDisplay();
     dirty = false;
@@ -660,7 +706,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     label(release, f.view.active ? "Pan" : "Clear");
     const overview = f.view.active;
     if (walk.hidden !== !overview) walk.hidden = tilt.hidden = fit.hidden = guide.hidden = !overview;
-    const idle = !f.bench?.active && !f.editing && !f.view.landing;
+    const idle = !f.bench?.active && !f.editing && !f.view.landing && !f.elevation.open;
     if (release.disabled !== idle) release.disabled = idle;
     if (undo.disabled === lastUndo) undo.disabled = !lastUndo;
     if (redo.disabled === lastRedo) redo.disabled = !lastRedo;
@@ -670,12 +716,14 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if (path.getAttribute("d") !== symbol) path.setAttribute("d", symbol);
     const mode = f.previewMode.mode;
     label(preview, mode === "wire" ? "LOD" : mode === "neutral" ? "Neutral" : "Preview");
-    preview.title = "Preview · " + previewModes[mode];
+    preview.title = "Preview · " + (probeView==="off"?previewModes[mode]:lightViews[probeView]);
     legend.hidden = mode !== "wire" || !!f.bench?.active;
     release.setAttribute("aria-pressed",String(idle));
     release.title = f.view.active ? "Pan (H) · Hold Space and drag with any tool" : "Put the tool away (Escape)";
     const tool = b.tool ?? f.mode;
     const help = f.bench?.active ? (f.bench.edit.editing ? "Ctrl-click to add · Drag selection · Shift for precision" : f.bench.stamp ? "Click a top or side face to stamp" : f.bench.draft.members.length > 1 ? "Drag to move · Double-click to enter · Scroll to zoom" : f.bench.moving ? "Drag a part · Shift for precision · Drag background to turn" : "Select a part · Drag to turn · Scroll to zoom") : busy ? "Updating view…" : f.exploring ? (f.displays.interactive ? (f.displays.inputs.desktop??"E / F")+" or click to use · Esc to edit" : "Escape or F2 to return.") : f.placing?"Click to place a copy · Esc to finish" :
+      f.elevation.paintingRegion ? "Drag to paint · Space + drag to pan · Finish painting to adjust the curve" :
+      f.elevation.active ? "Heightmap preview · Apply to keep changes · Close to discard" :
       f.pen.enabled ? "Tap to pin · Drag to draw · Comments to add text" :
       f.view.landing ? "Choose open ground to walk there." :
       tool==="effect"?f.fx.testing?"Tap a surface to test its reaction":f.fx.current.kind==="Paint"?"Drag to paint · [ ] diameter":"Tap to place · Timeline to animate":tool==="zone" ? "Drag a box · Volumes to adjust type, sound or destination" : tool==="sign" ? "Tap a surface to place · Signs for properties" : tool==="spawn" ? (drawing?"Release to place · Esc cancels":"Tap or drag to move · Crosses need space") :
@@ -686,7 +734,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       tool==="plant" ? b.pickPlant?"Tap the base of a plant to make it independent":b.selectedPlant?"Editing one "+b.selectedPlant.kind+" · Choose a species to plant again":"Drag to paint · [ ] for brush radius" :
       b.sketching ? (tool==="room" || tool==="floor" ? "Trace the perimeter · Release to close" :
         tool==="path" ? "Draw a path · Select to reshape" : "Sweep a curve · Select to reshape") :
-      tool === "select" && b.selectedBlock?.sketch ? "Drag gold points to reshape · Mint lifts · Violet rotates" :
+      tool === "select" && b.handles.clipping ? "Drag a coral corner to clip · Esc cancels" :
+      tool === "select" && b.selectedBlock?.sketch ? (b.selectedBlock.sketch.width || b.selectedBlock.type==="wall" ? "Drag gold points to reshape · Mint lifts · Violet rotates" : "Gold moves corners · Blue pulls edges · Mint lifts · Violet rotates") :
       tool === "select" && b.selectedBlock ? (drawing ? "Release to set · Esc cancels" :
         "Drag to move · Gold resizes · Mint lifts · " + (b.state.joints?.some(p => p.includes(b.pick!.index)) ? "Preview → Properties to turn group" : "Violet rotates")) :
       tool === "select" ? (b.pick ? "Preview → Properties to edit the selection." : "Pick a brush or a light.") :

@@ -1,4 +1,6 @@
+import { sceneBenchmark } from "./scene-benchmark.js";
 import {gameInterface} from "./game.js";
+import { waterHeight } from "./landscape.js";
 /**
  * The Forge: a proof of concept of the owner's hash-to-world design (v0.2; docs/backlog/forge-hash-to-world.md). A
  * world kept as a recipe (a seed, rolling hills, then sculpt strokes in order), named by the SHA-256 of its canonical
@@ -17,7 +19,7 @@ import {gameInterface} from "./game.js";
 import * as THREE from "three";
 import { buildArrivalUrl } from "@nswp/core";
 import { freshAction, wasRefreshed, resumeFullscreen } from "nswp-sdk/three";
-import { arrival } from "nswp-sdk";
+import { arrival, configure } from "nswp-sdk";
 import type { UiAction } from "nswp-sdk/ui";
 import { Coop } from "./coop.js";
 import { startWorld } from "../../shared/world.js";
@@ -52,6 +54,8 @@ resumeFullscreen(undefined, "manual");
 const phoneNotice = visiting ? undefined : mobileWelcome();
 let firstVisit = phoneNotice;
 let forge: Forge | null = null;
+// Keep the signer frame stable while editing, walking or in XR.
+configure({ signerRetry: "in-place" });
 void startWorld({
   site: pump ? "forge-pump-dusk" : highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
   quiet: !level,
@@ -290,7 +294,7 @@ void startWorld({
             const y = forge.groundBelow(r, x, z, forge.groundOffset + 1.6)
               ?? forge.groundBelow(r, x, z, r.boundsMm[4] / 1000);
             gate.position.y = Math.max(y ?? forge.groundOffset,
-              (forge.blockout.plan?.level(x * 1000, z * 1000) ?? -32768) / 1000);
+              waterHeight(forge.blockout.plan, x * 1000, z * 1000) / 1000);
             forge.group.add(gate);
           }
           guests = company(kit, forge, level);
@@ -337,6 +341,7 @@ void startWorld({
           const {installSharing}=await import("./stress-controls.js");
           sharing=installSharing(kit,kit.monitor,pulse,()=>forge!.adaptiveReading(),forge);
         }
+        const sceneRows=sceneBenchmark(kit,forge,visiting);
         if (!stress640) {
           const current = forge;
           // Use the normal My Worlds path for editable scenes. It preserves
@@ -344,6 +349,7 @@ void startWorld({
           let offered = false;
           const section = "forge-comparison-trip";
           kit.controls.addSection({id:section,label:"Quest test",icon:"vr"});
+          sceneRows(section,"fg-test-here",()=>!offered);
           current.displays.comparison=()=>{
             offered=true;
             kit.controls.add();
@@ -407,6 +413,7 @@ void startWorld({
         },
         terrainDetail: () => forge ? { ...forge.terrainStats } : null,
         terrainDigest: () => forge?.terrainDigest() ?? null,
+        districtEdge:()=>forge?.districtExit,
         recipe: () => (forge ? structuredClone(forge.recipe()) : null),
         offset: () => forge?.groundOffset ?? null,
         groundHere: () => forge?.groundHere() ?? null,

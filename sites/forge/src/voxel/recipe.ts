@@ -6,10 +6,15 @@
  * No world, kit or DOM dependency: this file can move into the kit as it is.
  */
 export {DISTRICT_MM,strokeReach,touchesDistrict} from "./district.js";
+import { isIdentity, readCurve, readRegions } from "./elevation-curve.js";
+import { readErosion } from "./erosion-layer.js";
+import { regions } from "./regions.js";
+import { landscapes, type LandformMap } from "./heightmap.js";
 import type { Process } from "./flow.js";
 import type { Landform } from "./forms.js";
-import { SCHEMA, DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, int, normalizeEdits } from "./strokes.js";
-export { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, LIMITS, normalizeEdits } from "./strokes.js";
+import { SCHEMA, DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, int, normalizeEdits, landscapeBounds } from "./strokes.js";
+export { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, LIMITS, normalizeEdits, landscapeBounds, landscapePitch } from "./strokes.js";
+import { regionIndex } from "../regional-budget.js";
 import { layout, type Studio } from "./studio.js";
 import { canonical, sha256Hex } from "./canonical.js";
 
@@ -22,9 +27,27 @@ export { SCHEMA } from "./strokes.js";
  *   2: optional visual ocean beyond the map.
  *   3: enclosed pond outlines.
  *   4: framed BitPortal door entities.
+ *   5: landscape displacement lattice and extended vertical domain.
+ *   6: editable lofts.
+ *   7: seeded heightmap terrain.
+ *   8: regional landscapes and hydraulic erosion.
+ *   9: elevation curves, painted regions and original channel freeboard.
+ *  10: custom roofs, pinned windows and additional regional lights.
+ *  11: per-wall fitted openings.
  */
-export const FORMAT = 4;
-export function formatNeeded(studio?: Studio) {
+export const FORMAT = 11;
+export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if (studio?.blocks.some(b=>b.openings)) return 11;
+  if (studio?.blocks.some(b=>b.roofStyle || b.openingProfile)) return 10;
+  // A legacy 640 m save could already contain four lights in each region.
+  if (studio && studio.lights.length > 4) {
+    const counts = new Uint8Array(25);
+    if (half !== 320000 || studio.lights.some(l => ++counts[regionIndex(l.x,l.z)] > 4)) return 10;
+  }
+  if (terrain?.map?.curve || terrain?.map?.regions?.length || studio?.marks?.some(m=>m.followBank!==undefined))return 9;
+  if (terrain?.map) return terrain.map.erosion || Object.hasOwn(regions,terrain.map.kind) ? 8 : 7;
+  if (studio?.blocks.some(b=>b.loft)) return 6;
+  if (edits?.some(s=>s.profile?.pitchMm)) return 5;
   if (studio?.zones?.some(z=>z.kind==="bitportal")) return 4;
   if (studio?.marks?.some(m=>m.enclosed)) return 3;
   if (studio?.ocean) return 2;
@@ -35,6 +58,7 @@ export function formatNeeded(studio?: Studio) {
 export interface BrushProfile {
   curve: "round" | "ridge" | "linear" | "level";
   form?:Landform;
+  pitchMm?: number; // Saved landscape control spacing. Absent on fine and legacy strokes.
   core: number; // percent of the radius at full influence
   height: number; // millimetres per pass, bounded by the brush depth
   noise: number; // percent
@@ -70,7 +94,7 @@ export interface Recipe {
   /** [minX, minY, minZ, maxX, maxY, maxZ]: nothing is made or edited outside. */
   boundsMm: [number, number, number, number, number, number];
   grid: { cellMm: number; chunkCells: number; fieldEncoding: "i16-mm-v1" };
-  terrain: { preset: "rolling-hills"; baseMm: number; heightMm: number };
+  terrain: { preset: "rolling-hills" | "heightmap-v1"; map?: LandformMap; baseMm: number; heightMm: number };
   edits: Stroke[];
   studio?: Studio;
 }
@@ -94,7 +118,9 @@ export function normalize(input: unknown): Recipe {
   const seed = int(r.seed, "seed", 0, 0xffffffff);
   const b = (r.boundsMm ?? DEFAULTS.boundsMm) as unknown[];
   if (!Array.isArray(b) || b.length !== 6) throw new Error("boundsMm is six whole numbers");
-  const boundsMm = b.map((v, i) => int(v, `boundsMm[${i}]`, -1_000_000, 1_000_000)) as Recipe["boundsMm"];
+  const t = (r.terrain ?? {}) as Record<string, unknown>;
+  const generated = t.preset === "heightmap-v1";
+  const boundsMm = landscapeBounds(b.map((v, i) => int(v, `boundsMm[${i}]`, -1_000_000, 1_000_000)) as Recipe["boundsMm"], r.edits, generated);
   if (!(boundsMm[0] < boundsMm[3] && boundsMm[1] < boundsMm[4] && boundsMm[2] < boundsMm[5])) throw new Error("boundsMm: each min below its max");
   const g = (r.grid ?? {}) as Record<string, unknown>;
   const grid: Recipe["grid"] = {
@@ -106,21 +132,47 @@ export function normalize(input: unknown): Recipe {
   for (const v of boundsMm) if (v % (grid.cellMm * grid.chunkCells) !== 0) throw new Error("boundsMm must fall on chunk borders");
   let district:Recipe["district"];
   if(r.district!==undefined){
-    if(!Array.isArray(r.district)||r.district.length!==2||boundsMm.some((v,i)=>v!==LARGE_BOUNDS[i])||
+    if(!Array.isArray(r.district)||r.district.length!==2||boundsMm.some((v,i)=>v!==landscapeBounds(LARGE_BOUNDS,r.edits,generated)[i])||
       grid.cellMm!==250||grid.chunkCells!==32)throw Error("District requires two coordinates and a 640 m landscape.");
     district=[int(r.district[0],"district X",-2147483648,2147483647)||0,
       int(r.district[1],"district Z",-2147483648,2147483647)||0];
   }
-  const t = (r.terrain ?? {}) as Record<string, unknown>;
-  if ((t.preset ?? "rolling-hills") !== "rolling-hills") throw new Error("terrain.preset must be rolling-hills");
+  if (!generated && ((t.preset ?? "rolling-hills") !== "rolling-hills" || t.map!==undefined))
+    throw new Error("Unknown terrain preset.");
+  let map: LandformMap | undefined;
+  if (generated) {
+    const m=t.map as LandformMap;
+    if (!m || typeof m.kind!=="string" || !Object.hasOwn(landscapes,m.kind) ||
+        ![64000,320000,640000].includes(m.spanMm) ||
+        Object.keys(m).some(k=>!["kind","spanMm","roughness","erosion","curve","regions"].includes(k)))
+      throw Error("Invalid heightmap settings.");
+    map={kind:m.kind,spanMm:m.spanMm,roughness:int(m.roughness,"roughness",0,100)};
+    if(m.erosion!==undefined)map.erosion=readErosion(m.erosion,m.spanMm);
+    if(m.curve!==undefined){
+      const curve=readCurve(m.curve);
+      if(!isIdentity(curve))map.curve=curve;
+    }
+    if(m.regions!==undefined){
+      const regions=readRegions(m.regions);
+      if(regions.length)map.regions=regions;
+    }
+  }
   const terrain: Recipe["terrain"] = {
-    preset: "rolling-hills",
+    preset: generated ? "heightmap-v1" : "rolling-hills",
+    ...(map ? {map} : {}),
     baseMm: int(t.baseMm ?? DEFAULTS.terrain.baseMm, "terrain.baseMm", boundsMm[1], boundsMm[4]),
-    heightMm: int(t.heightMm ?? DEFAULTS.terrain.heightMm, "terrain.heightMm", 0, 16000),
+    heightMm: int(t.heightMm ?? DEFAULTS.terrain.heightMm, "terrain.heightMm", generated ? 1 : 0, generated ? 240000 : 16000),
   };
+  if (generated && (terrain.baseMm+terrain.heightMm>boundsMm[4]-250 ||
+      terrain.baseMm-terrain.heightMm/4<boundsMm[1]+250))
+    throw Error("The heightmap exceeds this world's elevation range.");
   const edits = normalizeEdits(r.edits, boundsMm, district);
-  const studio = r.studio === undefined ? undefined : layout(r.studio, boundsMm[3] === 320000 || boundsMm[3] === 160000 ? boundsMm[3] : 32000);
-  const format = formatNeeded(studio);
+  const tall = boundsMm[1]===-128000 && boundsMm[4]===384000 && (generated || edits.some(s=>s.profile?.pitchMm));
+  const studio = r.studio === undefined ? undefined : layout(r.studio,
+    boundsMm[3] === 320000 || boundsMm[3] === 160000 ? boundsMm[3] : 32000, tall);
+  if(studio?.marks?.some(m=>m.facing && m.points.some(p=>p[2]<boundsMm[1] || p[2]>boundsMm[4])))
+    throw Error("Paint must stay within the landscape's height range.");
+  const format = formatNeeded(studio, edits, terrain, boundsMm[3]);
   return { schema: SCHEMA, ...(format ? { format } : {}), seed, ...(district?{district}:{}), units: "mm", boundsMm, grid, terrain, edits, ...(studio ? { studio } : {}) };
 }
 
