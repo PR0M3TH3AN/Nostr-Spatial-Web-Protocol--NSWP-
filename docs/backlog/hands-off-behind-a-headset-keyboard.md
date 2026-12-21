@@ -1,6 +1,6 @@
 # Hands off the world while a headset's own keyboard is up
 
-- **Asked:** 2026-12-21, by the orchestrator, to go with [a scene asking for words](a-scene-asks-for-words.md): while a
+- **Asked:** 2026-12-21, by the orchestrator, to go with a scene asking for words (`a-scene-asks-for-words.md`): while a
   system keyboard is up (`visible-blurred`), in any browser, keep drawing, and keep sound, voice and other people going;
   ignore controllers and hands until the state is `visible` again; a held item stays held; never end the session or
   start a door because of it.
