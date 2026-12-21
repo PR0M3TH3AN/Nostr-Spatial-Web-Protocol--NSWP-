@@ -805,6 +805,7 @@ export function createHome(layout: Layout, opts: HomeOptions = {}): Home {
 export { PORTAL_WIDTH, PORTAL_HEIGHT } from "./models.js";
 // The door to the visitor's main place, where a world placed none (docs/backlog/the-cyberspace-door.md).
 export { leadsToMainPlace } from "./main-door.js";
+export { itemInReach, NOT_SHOWN, reachSpot, REACH_ROOM, REACH_SPOTS, type ItemInReach, type ItemInReachOptions, type ReachSpotOptions } from "./item-in-reach.js";
 export { mainDoorCandidates, mainDoorSpot, mainDoorTries, MAIN_DOOR_ROOM, MAIN_DOOR_SPOTS, type MainDoorCandidate, type MainDoorSpot, type MainDoorSpotOptions, type MainDoorTry } from "./main-door-spot.js";
 export { createDoorOffers, doorOfferPlaces, OFFER_COLUMN_X, OFFER_ICONS, OFFER_TILE, OFFER_TILES_KEPT, offerTilesInfo, offerTilesOf, type DoorOffers, type DoorOffersOptions } from "./door-offers.js";
 export { createEnvironment, GROUND, type Environment, type EnvironmentOptions } from "./environment.js";

@@ -1,0 +1,95 @@
+// The one item a visitor followed a link to see, stood near where they arrive (item-in-reach.ts; protocol/02-doors.md, "A
+// door to one thing"). Seen, pressed and refused in a real browser: trials/item-in-reach.mjs.
+import type { Item } from "@nswp/core";
+import * as THREE from "three";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { itemInReach, NOT_SHOWN, reachSpot, REACH_ROOM, type ItemInReachOptions } from "../src/item-in-reach.js";
+import { setShowsItems } from "../src/item-store.js";
+
+const MAKER = "a".repeat(64);
+const MUG = `37303:${MAKER}:tin-mug`;
+const note = { id: MUG, maker: MAKER, d: "tin-mug", title: "Tin mug", summary: "A mug of tea.", size: [0.12, 0.1, 0.09], fits: ["hand-right"] } as unknown as Item;
+const model = () => new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.09), new THREE.MeshStandardMaterial());
+const marker = () => new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.09), new THREE.MeshBasicMaterial({ wireframe: true }));
+const open = () => true;
+const asked = (o: Partial<ItemInReachOptions> = {}): ItemInReachOptions => ({
+  item: MUG,
+  items: { describe: vi.fn(async () => note), model: vi.fn(async () => model()) },
+  takes: () => true,
+  at: [0, 5],
+  yaw: 0,
+  canStand: open,
+  material: new THREE.MeshStandardMaterial(),
+  ...o,
+});
+
+afterEach(() => setShowsItems(true));
+
+describe("where it stands", () => {
+  it("is a step or two ahead and to one side, never across the way straight ahead", () => {
+    const s = reachSpot({ at: [0, 5], yaw: 0, canStand: open })!;
+    expect(s.z).toBeLessThan(5);
+    expect(s.x).toBeGreaterThan(REACH_ROOM.floor);
+    expect(Math.hypot(s.x, s.z - 5)).toBeLessThan(2.5);
+  });
+
+  it("goes to the other side where the first isn't clear, keeps from the doors, and is nowhere rather than in a wall", () => {
+    expect(reachSpot({ at: [0, 0], yaw: 0, canStand: (x) => x < 0.4 })!.x).toBeLessThan(0);
+    const first = reachSpot({ at: [0, 0], yaw: 0, canStand: open })!;
+    const s = reachSpot({ at: [0, 0], yaw: 0, canStand: open, doors: [[first.x, first.z]] })!;
+    expect(Math.hypot(s.x - first.x, s.z - first.z)).toBeGreaterThanOrEqual(REACH_ROOM.fromDoors);
+    expect(reachSpot({ at: [0, 0], yaw: 0, canStand: () => false })).toBeNull();
+    // Something standing between: not behind it.
+    const canSee = (x: number, z: number) => Math.hypot(x - first.x / 2, z - first.z / 2) > 0.2;
+    expect(reachSpot({ at: [0, 0], yaw: 0, canStand: open, canSee })).not.toEqual(first);
+  });
+});
+
+describe("the item a link names", () => {
+  it("stands on a plinth, facing the arrival, with a card of its own note's words", async () => {
+    const card = vi.fn(() => new THREE.Object3D());
+    const shown = await itemInReach(asked({ card, floor: 0.5 }));
+    if (!shown.ok) throw new Error(shown.why);
+    expect(shown.item.id).toBe(MUG);
+    expect(shown.group.position.y).toBe(0.5);
+    expect(card.mock.calls[0]).toEqual(["Tin mug", `A mug of tea.\nMade by ${"a".repeat(8)}… Press it to take it.`]);
+    shown.group.updateMatrixWorld(true);
+    const top = new THREE.Box3().setFromObject(shown.thing).max.y - 0.5;
+    expect(top).toBeGreaterThan(1);
+    expect(top).toBeLessThan(1.2);
+    expect(shown.footprint.at).toEqual([shown.group.position.x, shown.group.position.z]);
+  });
+
+  it("stands on the floor where it is too large for a plinth", async () => {
+    const big = { ...note, size: [1.4, 1.2, 1] } as unknown as Item;
+    const shown = await itemInReach(asked({ items: { describe: async () => big, model: async () => new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.2, 1), new THREE.MeshStandardMaterial()) } }));
+    if (!shown.ok) throw new Error(shown.why);
+    expect(shown.thing.children).toHaveLength(1);
+    expect(shown.footprint).toMatchObject({ w: 1.4, d: 1, height: 1.2 });
+  });
+
+  it("isn't shown, with one line, and nothing is fetched where the place, the visitor or the link rules it out", async () => {
+    const cases: [string, Partial<ItemInReachOptions>][] = [
+      ["no item", { item: `37300:${MAKER}:a-world` }],
+      ["not taken here", { takes: () => false }],
+      ["blocked", { blocked: [MAKER] }],
+      ["no floor", { canStand: () => false }],
+    ];
+    for (const [why, o] of cases) {
+      const a = asked(o);
+      expect(await itemInReach(a), why).toEqual({ ok: false, said: NOT_SHOWN, why });
+      expect(a.items.describe).not.toHaveBeenCalled();
+      expect(a.items.model).not.toHaveBeenCalled();
+    }
+    setShowsItems(false);
+    const off = asked();
+    expect(await itemInReach(off)).toMatchObject({ ok: false, why: "items off" });
+    expect(off.items.describe).not.toHaveBeenCalled();
+  });
+
+  it("isn't shown where no note is found, its model is only a marker, or anything throws", async () => {
+    expect(await itemInReach(asked({ items: { describe: async () => null, model: async () => model() } }))).toMatchObject({ ok: false, why: "no note" });
+    expect(await itemInReach(asked({ items: { describe: async () => note, model: async () => marker() } }))).toMatchObject({ ok: false, why: "no model" });
+    expect(await itemInReach(asked({ items: { describe: async () => Promise.reject(new Error("no")), model: async () => model() } }))).toMatchObject({ ok: false, said: NOT_SHOWN });
+  });
+});

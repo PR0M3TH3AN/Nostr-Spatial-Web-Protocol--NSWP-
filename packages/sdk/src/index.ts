@@ -713,7 +713,9 @@ export const portal = {
     const airlock = portal.airlockFor(opts);
     if (!airlock || (!opts.airlock && !namedHere(airlock))) return false;
     const immersive = opts.immersive ?? !!opts.xrSession;
-    const here = await portal.here();
+    // The item they followed a link to see is still in reach when they come back (protocol/02-doors.md, "A door to one thing").
+    const item = cached?.context?.item;
+    const here = { ...(await portal.here()), ...(item ? { item } : {}) };
     if (opts.xrSession) {
       try {
         await opts.xrSession.end();

@@ -17419,7 +17419,8 @@ ${e.o.says}`;
       const airlock = portal.airlockFor(opts);
       if (!airlock || !opts.airlock && !namedHere(airlock)) return false;
       const immersive = opts.immersive ?? !!opts.xrSession;
-      const here = await portal.here();
+      const item = cached?.context?.item;
+      const here = { ...await portal.here(), ...item ? { item } : {} };
       if (opts.xrSession) {
         try {
           await opts.xrSession.end();
