@@ -1930,7 +1930,7 @@ import { worldSaves } from "nswp-sdk/three";
 
 const saves = worldSaves();
 const last = await saves.load();                    // { data, at, from: "account" | "device" } or null
-const r = await saves.save(JSON.stringify(state));  // { kept: "account" | "device" | "nowhere", said }
+const r = await saves.save(JSON.stringify(state));  // { kept: "account" | "device" | "nowhere", said, later? }
 ```
 
 - **A save is text,** the world's own, 32 KB at most, in a slot (`"main"`
@@ -1938,6 +1938,16 @@ const r = await saves.save(JSON.stringify(state));  // { kept: "account" | "devi
 - **It is kept on the device at once,** whoever they are. For a visitor who
   is signed in here it is also kept with their account, on their own relays,
   encrypted so that only they can read it. `load` gives the newer of the two.
+- **Save as often as you like, within reason:** the first goes to their
+  account at once, then the newest at most every five minutes, and as they
+  leave by a door or the page is hidden. Until then `later` is true and
+  `r.said` says so. Closing the tab sends it too where a relay's connection
+  is still open (30 seconds after it was last used). Otherwise, or in a
+  crash, another device may be up to five minutes behind; this device never
+  is, and sends it the next time the world is opened.
+- **A Save button is different:** pass `{ now: true }` where the visitor
+  pressed for it (`saves.save(data, slot, { now: true })`), and it goes at
+  once.
 - **A world reaches its own saves and nobody else's.** It never says where
   one is kept: their signer works that out from the site's address.
 - **Say where it went** when it matters: `r.said` is words for them ("Saved

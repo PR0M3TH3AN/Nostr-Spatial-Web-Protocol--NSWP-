@@ -1,7 +1,8 @@
 import { finalizeEvent, getConversationKey, getPublicKey, openSave, saveAddress, sealSave, SAVE_KIND, verifyEvent, type Filter, type NostrEvent } from "@nswp/core";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sendLastWords } from "../src/leaving.js";
 import { createSaves } from "../src/saves.js";
 import type { WorldSigner } from "../src/signer.js";
 
@@ -89,10 +90,11 @@ describe("saves", () => {
     net.down = true;
     expect(await here.save("newest, offline")).toMatchObject({ kept: "device" });
     expect(await here.load()).toMatchObject({ data: "newest, offline", from: "device" });
-    // Back in reach: the next load takes it up into their account.
+    // Back in reach: opened again, the world takes it up into their account.
     net.down = false;
-    await here.load();
-    await new Promise((done) => setTimeout(done, 20));
+    const again = make();
+    await again.load();
+    await again.flush();
     expect(await make({ storage: device() }).load()).toMatchObject({ data: "newest, offline", from: "account" });
     void signer;
   });
@@ -146,5 +148,161 @@ describe("saves", () => {
     expect(await make().save("x".repeat(40_000))).toMatchObject({ kept: "nowhere" });
     expect(await make().save("x", "Not A Slot")).toMatchObject({ kept: "nowhere" });
     expect(await make().load("Not A Slot")).toBeNull();
+  });
+});
+
+/**
+ * How often a save goes to relays (BitRelay's 200 records a day, 2026-12-21): the first at once, then the newest at most
+ * every five minutes, and as the visitor leaves or the page is hidden. Nothing is ever lost on this device.
+ */
+describe("saves sent to relays", () => {
+  const MIN = 60_000;
+  beforeEach(() => void vi.useFakeTimers({ now: 1_800_000_000_000 }));
+  afterEach(() => void vi.useRealTimers());
+  const world = "https://arcade.example";
+  /** One world open in one tab: `page` is hidden or shown by hand. */
+  const open = (storage = device(), signer = signerFor(world, () => Date.now())) => {
+    const heard = new Set<() => void>();
+    const page = {
+      visibilityState: "visible",
+      addEventListener: (_: string, fn: () => void) => void heard.add(fn),
+      removeEventListener: (_: string, fn: () => void) => void heard.delete(fn),
+      show: (state: "visible" | "hidden") => {
+        page.visibilityState = state;
+        for (const fn of [...heard]) fn();
+      },
+    };
+    const saves = createSaves({ signer: signer as unknown as WorldSigner, storage, page: page as never, query: net.query as never, publish: net.publish as never, relays: ["wss://one.example"] });
+    // A signer dates a save to the second: here each is made a second after the last, as by a person.
+    const save: typeof saves.save = async (...a) => {
+      await vi.advanceTimersByTimeAsync(1000);
+      return saves.save(...a);
+    };
+    return { saves: { ...saves, save, clear: () => save("", undefined, { now: true }) }, page, heard, storage, signer };
+  };
+  /** What another device finds in their account now. */
+  const elsewhere = async () => (await open().saves.load())?.data ?? null;
+  beforeEach(() => void (net = relays()));
+
+  it("sends the first at once, then the newest and no other, five minutes on", async () => {
+    const { saves, heard } = open();
+    expect(await saves.save("1")).toMatchObject({ kept: "account" });
+    for (let i = 2; i <= 5; i++) {
+      await vi.advanceTimersByTimeAsync(MIN / 2);
+      expect(await saves.save(String(i))).toEqual({ kept: "device", later: true, said: "Saved. It reaches your account in a few minutes, or as you leave." });
+      expect(await saves.load()).toMatchObject({ data: String(i), from: "device" });
+    }
+    expect(net.kept).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(5 * MIN);
+    expect([net.kept.length, await elsewhere()]).toEqual([2, "5"]);
+    // Nothing waits: the page isn't listened to, and nothing more is sent.
+    expect(heard.size).toBe(0);
+    await vi.advanceTimersByTimeAsync(20 * MIN);
+    expect(net.kept).toHaveLength(2);
+  });
+
+  it("a save each minute is 13 records in an hour, not 60", async () => {
+    const { saves } = open();
+    for (let i = 0; i < 60; i++) {
+      await saves.save(`level ${i}`);
+      await vi.advanceTimersByTimeAsync(MIN);
+    }
+    expect(net.kept.length).toBeLessThanOrEqual(13);
+  });
+
+  it("sends the newest as they leave by a door, and holds the door no longer than a second", async () => {
+    const { saves } = open();
+    await saves.save("1");
+    await saves.save("2");
+    await sendLastWords();
+    expect(await elsewhere()).toBe("2");
+    expect(sendLastWords()).toBeNull();
+    // A relay that never answers.
+    await saves.save("3");
+    const stuck = createSaves({ signer: signerFor(world, () => Date.now()) as unknown as WorldSigner, storage: device(), page: null, query: net.query as never, publish: (() => new Promise(() => {})) as never, relays: ["wss://one.example"] });
+    void stuck.save("x");
+    await vi.advanceTimersByTimeAsync(10);
+    void stuck.save("y");
+    await vi.advanceTimersByTimeAsync(10);
+    let left = false;
+    void sendLastWords()!.then(() => (left = true));
+    await vi.advanceTimersByTimeAsync(990);
+    expect(left).toBe(false);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(left).toBe(true);
+  });
+
+  it("sends the newest as the page is hidden, and what is saved while it is", async () => {
+    const { saves, page } = open();
+    await saves.save("1");
+    await saves.save("2");
+    page.show("hidden");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await elsewhere()).toBe("2");
+    expect(await saves.save("3")).toMatchObject({ kept: "account" });
+    expect(await elsewhere()).toBe("3");
+  });
+
+  it("loses nothing on this device in a crash, and is five minutes behind at most on another", async () => {
+    const first = open();
+    await first.saves.save("1");
+    await vi.advanceTimersByTimeAsync(2 * MIN);
+    await first.saves.save("2");
+    // The browser is killed: nothing of that page runs again.
+    // (Clearing the clock's timers sets it back: put right.)
+    const at = Date.now();
+    vi.clearAllTimers();
+    vi.setSystemTime(at);
+    expect(await elsewhere()).toBe("1");
+    const second = open(first.storage);
+    expect(await second.saves.load()).toMatchObject({ data: "2", from: "device" });
+    await vi.advanceTimersByTimeAsync(3 * MIN + 1000);
+    expect(await elsewhere()).toBe("2");
+  });
+
+  it("sends one the visitor pressed for at once, and says so; and a slot cleared", async () => {
+    const { saves } = open();
+    await saves.save("1");
+    expect(await saves.save("2", undefined, { now: true })).toMatchObject({ kept: "account" });
+    expect(await elsewhere()).toBe("2");
+    expect(await saves.clear()).toMatchObject({ kept: "account" });
+    expect(await elsewhere()).toBeNull();
+  });
+
+  it("still sends what was signed when they sign out, as theirs; and says so where their sign-in refuses", async () => {
+    const { saves, signer, page } = open();
+    await saves.save("1");
+    await saves.save("2");
+    signer.state = "locked";
+    page.show("hidden");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await elsewhere()).toBe("2");
+    signer.state = "unlocked";
+    signer.refuse = true;
+    expect(await saves.save("3")).toEqual({ kept: "device", said: "Saved on this device. It didn't reach your account this time." });
+  });
+
+  it("tries again in five minutes where no relay took it", async () => {
+    const { saves } = open();
+    net.down = true;
+    expect(await saves.save("1")).toMatchObject({ kept: "device" });
+    net.down = false;
+    await vi.advanceTimersByTimeAsync(5 * MIN + 1);
+    expect(await elsewhere()).toBe("1");
+  });
+
+  it("never gives this device's copy back to an older save signed late", async () => {
+    const { saves, signer } = open();
+    const real = signer.save;
+    let go = () => {};
+    signer.save = async (slot, data) => {
+      if (data === "old") await new Promise<void>((done) => (go = done));
+      return real(slot, data);
+    };
+    const old = saves.save("old");
+    await saves.save("new");
+    go();
+    await old;
+    expect(await saves.load()).toMatchObject({ data: "new" });
   });
 });

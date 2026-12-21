@@ -23,3 +23,21 @@
     once. At the pace allowed today a player uses up a day's free records in 3 hours 20 minutes.
   - The kit signs in to BitRelay when asked, so signed-in people get the larger allowance.
   - Two live settings need the owner's word: an earlier cost stop, and more connections for each network.
+
+## Before it goes first (asked 2026-12-21)
+
+- **Saves sent less often.** A relay gives each person only so many records a
+  day, and a world that saved each minute used them up in an evening. Every
+  save stays on the device at once; the first goes to relays at once, then
+  the newest at most every five minutes, and as the visitor leaves or the
+  page is hidden (`packages/sdk/src/saves.ts`, NSWP-12). Tried in a real
+  Chrome by `trials/saves-as-they-leave.mjs`. Known and left: a tab closed
+  more than 30 seconds after a relay was last used sends nothing, so another
+  device is behind until the world is next opened here.
+- **Signing in to a relay that asks.** Where a relay answers
+  "auth-required", the kit signs in with the visitor's BitLogin on that
+  connection, with no new question put to them. The silent part is agreed
+  with BitLogin first. Not built.
+- **"Your relays" in the menu,** flat and in a headset: the list, remove on
+  each, and Add; one list for each person in every world. Waits for
+  BitLogin's shape. Not built.
