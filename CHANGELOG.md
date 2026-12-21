@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The first click counts, moving the intense way.** At a desk, a visitor's first click on the view used only to take the mouse, so a press on a panel or a button was lost. It now takes the mouse and presses what the dot is on. Doorways are still walked into. World details' Enter and Buy wait for the next click, and a world's own things that spend, sign or leave can too: `takingMouse()` (SDK `fps.ts`), `taking_mouse` in the Godot visitor. Trial: `trials/first-click-presses.mjs`.
 - **The Library's notes are true again.** Three of the eight on its walls told visitors how things used to be. The worst said others see you only
   after you press Join: since worlds put you in the room as you arrive, that was a false promise. It now says you can be seen, and how not to be. The
   notes on the page between doors and on saved doors now tell of doors straight through and of syncing.

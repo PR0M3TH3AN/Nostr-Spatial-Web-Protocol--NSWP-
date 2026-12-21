@@ -20,6 +20,7 @@
 import * as THREE from "three";
 import { checkWorldFileBytes, type DetailsShown, type WorldDetails, type DetailsPrice } from "@nswp/core";
 import { fetchAtByHash } from "./file-hosts.js";
+import { takingMouse } from "./fps.js";
 import type { Measure } from "./menu-drawing.js";
 import type { Panel, Panels } from "./panels.js";
 import { mayFetchUnasked } from "./unasked.js";
@@ -536,7 +537,8 @@ export function createDetailsPanel(o: DetailsPanelOptions): DetailsPanel {
         aspect: DETAILS.width / DETAILS.height,
         onPress(x, y) {
           const t = detailsAt(layout, x * DETAILS.width, y * DETAILS.height);
-          if (t) handle.press(t);
+          // Leaving for the world, or buying it, is meant: never the click that only brought the mouse back (fps.ts).
+          if (t && !((t === "enter" || t === "buy") && takingMouse())) handle.press(t);
         },
         onClose() {
           if (closed) return;
