@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Local headset panels.** A client can provide one interactive surface for a client tab in the floating console. Pointer hits and stick scrolling stay on that surface. Worlds cannot register one through the bridge.
+
+- **Headset conversations.** Recent messages show the correct age. Long thread names and suggestions stay within their fields, leaving Close, Send and the other tabs accessible.
+
 - **Forge headset editing.** Keep the brush and hands readable over water. Short pointer guides appear near visible menu panels and the wrist keyboard, leaving the open workspace clear.
 
 - **Forge construction.** Select a room to fit individual windows and passages, project or recess a bay, add a connected wing and switch architectural kits. Open Lantern Tarn · Builders from My Worlds for a local 640 m comparison.

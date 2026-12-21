@@ -9,6 +9,7 @@
   host and relay messages behind it). The orchestrator orders the work.
 - **State (2026-12-21):** The full Agents workspace is live in the BitBrowser
   Dev menu. The startup tab is optional. Quest 3S acceptance remains open.
+  BitPortal #610 passed 52 panel checks. Track the [in-world menu](agents-in-world-workspace.md) separately.
 - **Part of:** [all-my-agents-in-bitportal](all-my-agents-in-bitportal.md).
 
 ## Shipped and still to check

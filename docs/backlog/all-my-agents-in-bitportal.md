@@ -25,6 +25,7 @@ So it is a BitPortal feature for every visitor, not a tool for the owner alone: 
   Live questions and one-command approvals are limited to supported first turns
   of runner-started Codex threads. Writing to an active Claude Desktop thread
   and [physical Quest acceptance](agents-panel-in-bitbrowser.md) remain open.
+  Track the separate [in-world menu](agents-in-world-workspace.md) with its own controller checks.
 
 - **Original scope:** The notes below record the initial plan and decisions.
 

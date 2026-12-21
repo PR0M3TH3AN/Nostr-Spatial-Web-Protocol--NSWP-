@@ -72645,7 +72645,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i) });
         const now = saidNow();
         const section = view2.sections.find((s) => s.id === d.section);
-        const desk = opts.workspace && section?.world && view2.theme.scale <= 1 ? section.workspace?.() : void 0;
+        const local2 = opts.workspace && section && !section.world ? opts.localPanel?.(section.id) : void 0;
+        const desk = local2 ?? (opts.workspace && section?.world && view2.theme.scale <= 1 ? section.workspace?.() : void 0);
         const sig = JSON.stringify([desk?.key, view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, (desk && section ? [section] : view2.sections).map(slid), look, desk ? null : now]);
         let drew = false;
         if (sig !== sheetDrawn) {
@@ -72671,6 +72672,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             const blank = { id: "", kind: "line", x: 0, y: 0, w: 0, h: 0 };
             sheetLayout = {
               workspace: true,
+              ...local2 && { local: local2 },
               workspacePanels: out.panels,
               width,
               height,
@@ -72725,7 +72727,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           if (L2.more[side] && y < (L2.tabs[0]?.y ?? 0) + (L2.tabs[0]?.h ?? 0) && (side === "left" ? x < 1 + M.width : x >= L2.width - 1 - M.width)) return `tabs-${side}`;
         }
         const band = tabsBand(L2);
-        for (const t of L2.tabs) if (within4(t, L2.tabsScroll) && wholeTabShown(t, L2.tabsScroll, band)) return t.id;
+        for (const t of L2.tabs) if (within4(t, L2.tabsScroll) && (L2.local || wholeTabShown(t, L2.tabsScroll, band))) return t.id;
         if (L2.rowsAt && y >= L2.rowsAt.y + 1 && y < L2.rowsAt.y + L2.rowsAt.h) {
           const scroll = Math.max(0, Math.min(d.rowsScroll, L2.rowsContent - L2.rowsAt.h));
           for (const b of L2.rows) if (b.item && b.kind !== "line" && within4(b, 0, scroll)) return b.id;
