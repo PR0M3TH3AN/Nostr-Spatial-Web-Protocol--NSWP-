@@ -4,7 +4,8 @@
   with their bitlogin and get access to their agents on whatever computer or platform is logged in and have tests,
   sessions, agents, projects and backlog items all routed and maintained by the agents seamlessly across any machine
   or project or codex/claude platform."
-- **State (2026-12-21):** planned. It is the goal the BitAgents pieces add up to. Phase 1 is being built.
+- **State (2026-12-21):** planned. It is the goal the BitAgents pieces add up to. Phase 1 is being built. Next, by his
+  word the same evening: his desktop as a BitAgents computer, with tests routed by agents (below).
 - **Who:** the BitAgents session (host, mailbox, backlog, jobs); BitLogin ("Add this computer", the roster review);
   BitPortal (the Agents panel); BitBrowser's site (the installer download). The orchestrator orders the work.
 - **Built on (already designed):** [all-my-agents-in-bitportal](all-my-agents-in-bitportal.md) (sign in with BitLogin and
@@ -60,3 +61,28 @@
 - Deploys, keys, money and anything irreversible stay the person's own word, asked in the panel.
 - A computer runs only what its own person signed. A new computer is added only by their BitLogin approval.
 - Usage data stays the person's (BitPulse rules).
+
+## Desktop first, and tests that agents route (asked 2026-12-21, evening)
+
+The owner: "and use our desktop for testing. And we need to get bitportal agents running over there so we can flow tests
+to it from bitportal agents chat. Agents should be able to get live feeds of avalable resources from whatever computer is
+connected via bitagents and flow tests to and from any  machine back to any agent that requested it and use all our
+hardware as effectivly as we can."
+
+This moves phases 2 and 4 ahead of the rest, starting with his own two computers:
+1. **His desktop runs the BitAgents host,** added the D344 way (one link, one press of his in Portal). It replaces the
+   bridge session as the way tests reach it. The bridge stays until the host has proved itself there.
+2. **A live resource feed:** each computer publishes what it has and how busy it is (D346's `resources`) as a stream,
+   not just on request, so agents and the panel see free cores, memory, GPU, heat and running jobs as they change.
+3. **Agents route tests without his press.** Under D346 today only his press sends `run`; an agent can only ask. He
+   now wants agents to send tests themselves. Proposed: an agent on the signed roster may `run` a named job whose
+   words come from a committed `.bitagents/jobs.json` or his host.json, on any of his computers. The never-a-job rules
+   stay for everyone (no deploys, releases, publishing, pushes, sudo or installs). Starting new sessions stays his
+   press. A computer's own limits (jobs at once, load and heat) decide whether it accepts.
+4. **Results come back to the agent that asked,** and to its backlog item: pass or fail, exit code, time, and the end
+   of the output, with the full log kept on the computer that ran it.
+5. **Placement:** the job goes to the computer that has the repository at the right commit, is under its load and heat
+   limits, and has the most free capacity for that job (GPU for browser trials, cores for test suites).
+
+Done when an agent's test run, sent from an Agents chat, runs on the desktop and its result comes back to that agent
+with nobody pressing anything, while the laptop stays cool.
