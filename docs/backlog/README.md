@@ -387,4 +387,5 @@ urgent (a live fault), it goes first.
 | [agents-spatial-comments](agents-spatial-comments.md) | Messages to agents carry where you are; voice to text always in view; 3D comment lines in any world, knowing the Forge world's version; replaces the Forge's comments (asked 2026-12-18) | BitAgents, with the Forge | planned |
 | [bitbrowser-ad-blocking](bitbrowser-ad-blocking.md) | Brave's ad blocking (adblock-rust, MPL-2.0) in BitBrowser, with a switch for each site (asked 2026-12-18) | BitBrowser | planned |
 | [fleet-on-bitagents](fleet-on-bitagents.md) | Every Claude and Codex agent uses BitPortal Agents for backlog and chat across the fleet; the VR Agents menu; the signed roster; the name "BitAgents" proposed (asked 2026-12-21) | BitAgents; BitPortal; BitLogin | building |
-| [forge-own-claude-session](forge-own-claude-session.md) | The Forge gets its own Claude session (asked 2026-12-21) | the orchestrator | proposed |
+| [forge-own-claude-session](forge-own-claude-session.md) | The Forge gets its own Claude session (asked 2026-12-21) | the orchestrator | started; #1973 live |
+| [forge-roadmap-survey-and-far-lod](forge-roadmap-survey-and-far-lod.md) | Survey Codex's Forge roadmap; a 4x coarser far terrain LOD on the largest map (asked 2026-12-21) | the Forge session | building |
