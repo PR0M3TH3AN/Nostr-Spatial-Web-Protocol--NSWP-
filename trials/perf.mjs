@@ -106,7 +106,14 @@ const AB = !!flag("ab") && !!TRY;
 // task is printed with when it began and what spent it. No window, no summary; --out keeps the tracks and, beside
 // it, each visit's raw .cpuprofile. It also says when the page first asked a relay, how long each answer waited to be
 // read (the stand-ins answer at once, so that wait is the page's own), and what held the page meanwhile.
+// --relay-ms=N: every stand-in relay answers N ms after it is asked (0 without it), and the page's own part of each wait
+// is what is left over. --slow-relay=<part of its address>:<ms|silent> makes one relay slower than that, or never answer.
 const FROM_LOAD = Number(flag("from-load", 0));
+const RELAY_MS = Number(flag("relay-ms", 0));
+const [SLOW_RELAY, SLOW_MS] = (() => { const v = flag("slow-relay", ""), at = v.lastIndexOf(":"); return at > 0 ? [v.slice(0, at), v.slice(at + 1)] : ["", ""]; })();
+if (!(RELAY_MS >= 0) || (SLOW_RELAY && SLOW_MS !== "silent" && !(Number(SLOW_MS) >= 0))) throw new Error("--relay-ms=N and --slow-relay=<part of its address>:<ms|silent>");
+/** How long the stand-in at this address takes to answer, or null when it never does. */
+const relayTakes = (url) => (SLOW_RELAY && url.includes(SLOW_RELAY) ? (SLOW_MS === "silent" ? null : Number(SLOW_MS)) : RELAY_MS);
 const REFUSE = flag("refuse") ? new RegExp(flag("refuse")) : null;
 const WAYS = AB ? DEVICES.flatMap((d) => [d, `${d}+try`]) : DEVICES;
 const SOFTWARE = !!flag("software");
@@ -389,7 +396,9 @@ async function visit(device, tryScript = TRY) {
         sh.relays.add(ws.url().replace(/^wss?:\/\//, "").replace(/\/$/, ""));
         for (const v of [...(fl["#d"] ?? []), ...(fl.ids ?? [])]) sh.values.add(v);
       }
-      ws.send(JSON.stringify(["EOSE", m[1]]));
+      const takes = relayTakes(ws.url()), end = () => { if (relays.live.has(me)) ws.send(JSON.stringify(["EOSE", m[1]])); };
+      if (takes === 0) end();
+      else if (takes !== null) setTimeout(end, takes);
     });
   });
   const net = { requests: 0, bytes: 0, brotli: 0, byKind: {}, refused: new Set(), lastAt: Date.now(), list: [], repeats: { n: 0, bytes: 0, paths: {} }, squeezes: [] };
@@ -739,10 +748,12 @@ async function arrival(device, fr, cdp, profileAt, pressedAt, errors) {
   // Every frame's sockets (a shell's and its world's), on the drawing frame's clock.
   const socks = (await Promise.all(fr.page().frames().map((x) => x.evaluate(() => ({ origin: performance.timeOrigin, list: (window.__relayTimes ?? []).map((t) => ({ url: t.url, at: t.at, asked: Object.values(t.asked), waits: t.waits })) })).catch(() => null))))
     .filter(Boolean).flatMap((x) => { const d = x.origin - page.origin; return x.list.map((t) => ({ url: t.url, at: t.at + d, asked: t.asked.map((v) => v + d), waits: t.waits.map(([a, b]) => [a + d, b + d]) })); });
-  const waits = socks.flatMap((t) => t.waits), asked = socks.flatMap((t) => t.asked), worst = [...waits].sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
+  // The page's own part of each wait: without the time its stand-in took to answer.
+  const own = (t) => t.waits.map(([a, b]) => [a + (relayTakes(t.url) ?? 0), b]);
+  const waits = socks.flatMap(own), asked = socks.flatMap((t) => t.asked), worst = [...waits].sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
   const first = (l) => (l.length ? Math.min(...l) : null), whole = (v) => (v == null ? null : Math.round(v));
   const relayTimes = {
-    sockets: socks.length, openedAt: whole(first(socks.map((t) => t.at))), askedAt: whole(first(asked)), readAt: whole(first(waits.map((w) => w[1]))), asked: asked.length, read: waits.length,
+    sockets: socks.length, openedAt: whole(first(socks.map((t) => t.at))), askedAt: whole(first(asked)), lastAskedAt: whole(asked.length ? Math.max(...asked) : null), relayMs: RELAY_MS, slowRelay: SLOW_RELAY ? `${SLOW_RELAY}:${SLOW_MS}` : null, readAt: whole(first(waits.map((w) => w[1]))), asked: asked.length, read: waits.length,
     waitMs: waits.length ? { median: whole(quant(waits.map(([a, b]) => b - a), 0.5)), worst: whole(worst[1] - worst[0]) } : null,
     beforeOpening: socks.length ? spent(0, first(socks.map((t) => t.at)), 12) : null, duringWorstWait: worst ? { from: whole(worst[0]), to: whole(worst[1]), ...spent(worst[0], worst[1], 12) } : null,
     list: socks.map((t) => ({ url: t.url, at: whole(t.at), asked: t.asked.map(whole), waits: t.waits.map(([a, b]) => [whole(a), whole(b - a)]) })),
@@ -795,7 +806,7 @@ try {
         results.runs.push(r);
         console.log(`${device} run ${run} (load ${r.load}): ready at ${r.readyAt} ms, first draw ${r.firstDrawAt}, pressed ${r.pressedAt}, to ${r.endAt}; ${r.long.length} long tasks, ${r.longMs} ms; ${r.xrFrames} XR frames${r.errors.length ? `, ERRORS ${r.errors.length}` : ""}`);
         const t = r.relayTimes, by = (x) => (x ? `${x.ms} ms: ${x.inside.slice(0, 6).map((f) => `${f.fn} ${f.ms}`).join(" | ")}` : "-");
-        console.log(`  relays: ${t.sockets} sockets, first opened at ${t.openedAt}, first asked ${t.askedAt}, first answer read ${t.readAt}; ${t.read} of ${t.asked} read, waited ${t.waitMs ? `${t.waitMs.median} ms (worst ${t.waitMs.worst})` : "-"}\n    before opening: ${by(t.beforeOpening)}\n    in the worst wait: ${by(t.duringWorstWait)}`);
+        console.log(`  relays: ${t.sockets} sockets, first opened at ${t.openedAt}, first asked ${t.askedAt}, last asked ${t.lastAskedAt}, first answer read ${t.readAt}; ${t.read} of ${t.asked} read, waited for the page ${t.waitMs ? `${t.waitMs.median} ms (worst ${t.waitMs.worst})` : "-"}\n    before opening: ${by(t.beforeOpening)}\n    in the worst wait: ${by(t.duringWorstWait)}`);
         for (const l of r.long) console.log(`  at ${String(l.at).padStart(6)} ms  ${String(l.ms).padStart(5)} ms   ${l.spent.inside.slice(0, 4).map((f) => `${f.fn} ${f.ms}`).join(" | ")}\n${" ".repeat(28)}self: ${l.spent.self.slice(0, 4).map((f) => `${f.fn} ${f.ms}`).join(" | ")}`);
         continue;
       }
