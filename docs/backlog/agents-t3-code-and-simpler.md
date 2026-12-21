@@ -46,8 +46,11 @@
 - **Asked:** "and will agent threads and coversations be a catagory in bitrelay? And they should have a life span so
   they dont eat up all the space". The category was first asked earlier the same day and had been left for next week;
   now started.
-- **Found:** BitRelay's live relay does not act on NIP-40 `expiration` tags today: an expired record stays stored,
-  served and counted against the allowance. Its account page has no Agents category.
+- **Corrected (2026-12-21):** this entry first said BitRelay did not act on NIP-40 `expiration` tags. That was
+  wrong: BitRelay already enforced NIP-40 expiry. It refuses a record already expired, stops serving one once it
+  expires, and its sweep deletes it. [bitrelay #94](https://github.com/PR0M3TH3AN/bitrelay/pull/94) (2026-12-18)
+  added the last part: an expired record stops counting toward the allowance at its expiry. Codex's BitRelay release (migration 0014, live from branch
+  `codex/agents-release-1218`) also added the Agent threads inbox and its expiry.
 - **Decided (orchestrator):**
   - BitRelay honours NIP-40 for every record: refuses one already expired, stops serving one once expired, deletes it
     in the cron sweep, and it stops counting toward the allowance at its expiry.

@@ -5,7 +5,8 @@
   menu moved to the right wrist and stayed open (`{"showing":true,"open":true,"mount":"wrist","arm":"right"}`),
   instead of going away.
 - **Who:** the NSWP builder (`packages/sdk/src/arm-up.ts`, `console.ts`, `engine-hands.ts`).
-- **State:** built, in its PR (2026-12-16); goes out with the next kit release. The owner's Quest check 108.
+- **State (2026-12-21):** live since kit 0.167.0 (2026-12-16), in every world. The owner's Quest check 108 is open.
+  Earlier state: built, in its PR (2026-12-16).
 
 ## What it was
 

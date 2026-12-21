@@ -3,7 +3,9 @@
 - **Asked:** 2026-12-17, by the owner, after Plus's 1 GB of file room went live: "do we need to add a file manager
   section to bitrelay?" The orchestrator recommended yes.
 - **Who:** BitRelay (the account page and the file host).
-- **State (2026-12-17):** sent to BitRelay.
+- **State (2026-12-21):** building in the BitRelay session: its own Files and Drive, drawn by BitRelay on BitLogin's
+  Drive API, with no BitLogin frame (the owner, 2026-12-18, below).
+  Earlier state (2026-12-17): sent to BitRelay. The Drive inside the page went in with bitrelay #92.
 
 ## Wanted
 
@@ -45,3 +47,11 @@
   totals per folder, a share link for public files, a padlock on private ones, the storage meter in the Drive itself.
 - **Leaves "Experimental"** only after an end-to-end run against blossom.bitblocks.network (upload, nested folders,
   private open, public link, move, delete, quota full) passes; the Drive has never saved to a real server before.
+
+## Native to BitRelay, with no BitLogin frame (owner, 2026-12-18)
+
+- **Asked:** "i dont like the bitlogin frame around the files... It should be native to bitrelay."
+- **So:** BitRelay draws its own Files and Drive. It reads and writes through BitLogin's Drive API, so the files,
+  folders and private files stay the same ones BitLogin and BitPortal show. The framed BitLogin panel goes.
+- **What stays from above:** one Drive everywhere, Blossom underneath, and BitRelay's own parts (the meter, its file
+  host, reported and held marks).
