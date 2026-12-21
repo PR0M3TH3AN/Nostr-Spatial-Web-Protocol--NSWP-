@@ -279,10 +279,10 @@ void startWorld({
             const monitor=kit.monitor;
             if(monitor){
               pulse=new (await import("./stress-pulse.js")).StressPulse(performance.now(),stress640?640:320);
-              kit.controls.add({id:"forge-pulse",section:"view",icon:"vr",label:()=>pulse!.label(),
+              kit.controls.add({id:"forge-pulse",section:"view",icon:"vr",label:()=>pulse!.label(),hidden:()=>!!sharing?.aside(),
                 act:()=>{kit.controls.say(pulse!.label()+" · Local monitor");}});
               kit.controls.add({id:"forge-pulse-reset",section:"view",icon:"rewind",label:"Restart BitPulse sample",
-                hidden:()=>!!sharing?.busy,
+                hidden:()=>!!sharing?.aside(),
                 act:()=>{pulse!.reset();if(!monitor.active)monitor.toggle();kit.controls.add();}});
             }
           }else if (highlands) forge.populateGroves((await import("./highlands.js")).highlandGroves());

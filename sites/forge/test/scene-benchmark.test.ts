@@ -9,10 +9,11 @@ vi.mock("../src/test-readout.js", async (original) => ({
   ...(await original<typeof import("../src/test-readout.js")>()),
   saveJSON: vi.fn(),
 }));
+vi.mock("nswp-sdk/menu", () => ({ arrivesUnseen: () => false }));
 import { featureSize, landscapeTexture } from "../src/voxel/forms.js";
 
 afterEach(()=>vi.unstubAllGlobals());
-// Lets the headset's answer about 72 Hz arrive.
+// Lets an answer arrive: the headset's about 72 Hz, or the browser's about its graphics chip.
 const answered=()=>new Promise(done=>setTimeout(done));
 
 it("discards a 3 s warm-up, then uses all 30 seconds of rendered frames including hitches and actual draw counts",()=>{
@@ -26,7 +27,9 @@ it("discards a 3 s warm-up, then uses all 30 seconds of rendered frames includin
 
 function setup(xr=false) {
   vi.stubGlobal("document",Object.assign(new EventTarget(),{hidden:false}));
-  vi.stubGlobal("location",{search:""});
+  vi.stubGlobal("location",new URL("https://forge.bitblocks.network/"));
+  const page={};
+  vi.stubGlobal("window",Object.assign(page,{top:page}));
   const session=Object.assign(new EventTarget(),{frameRate:72});
   type Row={id:string;act:()=>void;hidden:()=>boolean;label:string|(()=>string)};
   const entries:Record<string,Row>={};
@@ -54,18 +57,15 @@ it("runs at full detail whatever the governor was at, gives it back, and shows i
   // Slow frames and leaving play would move it outside a test.
   f.frameBudget.reset();
   for (let i=0;i<=3400;i++) f.sceneFrame?.(i*10,812,451230,6);
+  await answered();
   expect(f.sceneFrame).toBeUndefined();
   expect(f.frameBudget.holding).toBe(false);
   expect([f.frameBudget.level,f.frameBudget.pressure]).toEqual([1,.4]);
   expect(label("-result")).toBe("VR · Play · baked · detailed trees · 100 FPS · p95 10 ms · peak 10 ms · work 6 ms · gpu not reported");
   expect(label("-verdict")).toBe("Smooth: yes. 100 FPS.");
   expect(label("-identity")).toBe("812 draws · 451230 triangles · 2 eyes · 72 Hz · level 0 held · build 01234567 · map fedcba98 · xr");
-  // Start only once the warm-up is over, then the end and the same readout the file gets.
-  const said=info.mock.calls.map(c=>String(c[0]).split(" "));
-  expect(said.map(w=>w.slice(0,2).join(" "))).toEqual(["FORGE-PERF start","FORGE-PERF end","FORGE-PERF result"]);
-  expect(new Set(said.map(w=>w[2])).size).toBe(1);
-  expect([said[0][3],said[1][3]]).toEqual(["map","map"]);
-  expect(JSON.parse(said[2].slice(3).join(" "))).toMatchObject({kind:"forge-readout",level:0,rows:[{name:"map",frames:3000}]});
+  // A real headset's numbers go nowhere but by Send, not even to its own log.
+  expect(info).not.toHaveBeenCalled();
   info.mockRestore();
   expect(entries["fg-access-test-map-save"].hidden()).toBe(false);
   entries["fg-access-test-map-save"].act();
@@ -87,6 +87,7 @@ it("waits for the pages a wider reach covers before it measures, and gives up on
   for (;i<=3700;i++) f.sceneFrame?.(i*10,812,451230,6);
   expect(f.sceneFrame).toBeDefined();
   for (;i<=3900;i++) f.sceneFrame?.(i*10,812,451230,6);
+  await answered();
   expect(f.sceneFrame).toBeUndefined();
   expect(label("-identity")).toMatch(/^812 draws/);
   expect(pressure.reach).toBe(48000);
@@ -110,6 +111,7 @@ it("asks for 72 Hz, measures only once the headset has answered, names the rate 
   answer();
   await answered();
   for (;i<=4100;i++) f.sceneFrame?.(i*10,812,451230,6);
+  await answered();
   expect(f.sceneFrame).toBeUndefined();
   expect(label("-identity")).toMatch(/^812 draws .* 72 Hz /);
   await answered();
@@ -126,7 +128,7 @@ it("asks for 72 Hz, measures only once the headset has answered, names the rate 
   expect(label("-result")).toBe("Run interrupted");
 });
 
-it("measures a flat desktop as one view with unknown Hz and releases the hold when discarded",()=>{
+it("measures a flat desktop as one view with unknown Hz and releases the hold when discarded",async()=>{
   const {f,entries,label}=setup(false);
   entries["fg-access-test-map"].act();
   for (let i=0;i<=500;i++) f.sceneFrame?.(i*10,5,500,NaN);
@@ -136,7 +138,29 @@ it("measures a flat desktop as one view with unknown Hz and releases the hold wh
   expect(entries["fg-access-test-map-save"].hidden()).toBe(true);
   entries["fg-access-test-map"].act();
   for (let i=0;i<=3400;i++) f.sceneFrame?.(i*10,5,500,NaN);
-  expect(label("-identity")).toBe("5 draws · 500 triangles · 1 view · ? Hz · level 0 held · build 01234567 · map fedcba98 · desktop-flat");
+  await answered();
+  expect(label("-identity")).toBe("5 draws · 500 triangles · 1 view · refresh rate isn't known · level 0 held · build 01234567 · map fedcba98 · desktop-flat");
+  expect(label("-local")).toBe("Only a test in VR can be sent. This one stays on this device.");
+});
+it("offers Send for a public map as visitors see it, and says why not for anything else",async()=>{
+  const {f,entries,label,session}=setup(true);
+  Object.assign(session,{frameRate:undefined});
+  const test=async()=>{
+    entries["fg-access-test-map"].act();
+    await answered();
+    for (let i=0;i<=2600;i++) f.sceneFrame?.(i*13.9,812,451230,6);
+    await answered();
+    return {send:!entries["fg-access-test-map-share-send"].hidden(),why:label("-local")};
+  };
+  Object.assign(f,{published:true});
+  vi.stubGlobal("location",new URL("https://forge.bitblocks.network/lantern-tarn"));
+  expect(await test()).toEqual({send:true,why:""});
+  expect(label("-identity")).toContain(" · about 72 Hz, from the frame times · ");
+  f.blockout.planting.lowPoly=true;
+  expect(await test()).toMatchObject({send:false,why:expect.stringMatching(/^To share a result, test in Play/)});
+  f.blockout.planting.lowPoly=false;
+  Object.assign(f,{performanceSample:undefined});
+  expect(await test()).toMatchObject({send:false,why:expect.stringMatching(/^Only Forge's own public maps/)});
 });
 it("stops on a map change or an interruption without a network submission",()=>{
   vi.stubGlobal("document",new EventTarget());

@@ -57,9 +57,10 @@ it("writes the two map lines and the Bellwater rows with every number a screensh
     warmupS: 3, seconds: 30, rows: [row],
   };
   expect(sceneLine(r)).toBe("812 draws · 451230 triangles · 2 eyes · 72 Hz · level 1 held · build abcdef01 · map 1234abcd · xr");
-  expect(identityLine({ ...r, eyes: 1, hz: null, build: null, map: null, session: "desktop-flat" }, false)).toBe(
-    "1 view · ? Hz · level 1 · build ? · map ? · desktop-flat",
+  expect(identityLine({ ...r, eyes: 1, hz: null, build: null, map: null, session: "desktop-flat" })).toBe(
+    "1 view · refresh rate isn't known · level 1 held · build ? · map ? · desktop-flat",
   );
+  expect(identityLine({ ...r, hzSource: "measured" })).toMatch(/^2 eyes · about 72 Hz, from the frame times · /);
   const views = [
     { ...row, name: "fires", fps: 72, p95Ms: 14.1, peakMs: 20 },
     { ...row, name: "forest", fps: 60.2, p95Ms: 22.75, peakMs: 41.5 },
@@ -100,10 +101,10 @@ it("gives a made-up headset its costs, never a yes or no about 72", () => {
   expect(say({ gpuMs: null, workMs: null })).toBe("Not a real headset, so no answer about 72.");
 });
 
-it("marks a headset test on the console for the headset's own log, and says nothing at a desk", () => {
+it("marks a made-up headset's test on the console for our trials, and never a real one's", () => {
   const info = vi.spyOn(console, "info").mockImplementation(() => {});
   const readout = { kind: "forge-readout", rows: [] } as unknown as Readout;
-  const log = perfLog("xr");
+  const log = perfLog("xr-emulated");
   log.start("fires");
   log.end("fires");
   log.result(readout);
@@ -112,7 +113,7 @@ it("marks a headset test on the console for the headset's own log, and says noth
   expect(run).toMatch(/^[0-9a-f]{8}$/);
   expect(said).toEqual(["FORGE-PERF start " + run + " fires", "FORGE-PERF end " + run + " fires", "FORGE-PERF result " + run + " " + JSON.stringify(readout)]);
   info.mockClear();
-  perfLog("desktop-flat").result(readout);
+  for (const real of ["xr", "desktop-flat"] as const) perfLog(real).result(readout);
   expect(info).not.toHaveBeenCalled();
   info.mockRestore();
 });

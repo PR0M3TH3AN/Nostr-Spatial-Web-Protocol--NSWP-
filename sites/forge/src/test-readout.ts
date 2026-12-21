@@ -1,9 +1,9 @@
-// One readout for Forge's two local performance tests ("Test this map
-// locally" and "Quest 3S · Compare locally"), so a headset screenshot or
+// One readout for Forge's two speed tests (the nine views of Bellwater
+// 640 m and "this map"), so a headset screenshot or
 // file and a laptop run can be set side by side for a frame-time ratio.
 // The saved shape is the one agreed with BitPulse ("forge-readout" v1):
 // plain, flat field names; ms rounded to 2 places; no positions, timestamps
-// or raw frames. Nothing here sends anything: results stay on the device.
+// or raw frames. Nothing here sends anything (speed-report.ts does, on a press).
 
 export type Session = "xr" | "xr-emulated" | "desktop-flat";
 
@@ -44,7 +44,8 @@ export type Readout = {
   /** Views rendered per frame: 2 in a stereo headset, 1 at a desk. */
   eyes: number;
   hz: number | null;
-  hzSource: "session" | "declared" | null;
+  /** `measured`: worked out from the frames, where the browser doesn't say (speed-report.ts, `rateOf`). */
+  hzSource: "session" | "measured" | null;
   /** The frame governor's level (0 full detail … 2 lowest), held for the whole test. */
   level: number;
   /** The streamed rings' reach in metres, held for the whole test; null when the map doesn't stream. */
@@ -160,11 +161,11 @@ export function timingLine(t: Pick<ReadoutRow, "fps" | "p95Ms" | "peakMs" | "wor
 }
 
 /** "2 eyes · 72 Hz · level 0 held · build abcd1234 · map 1234abcd · xr" */
-export function identityLine(r: Pick<Readout, "eyes" | "hz" | "level" | "build" | "map" | "session">, held = true) {
+export function identityLine(r: Pick<Readout, "eyes" | "hz" | "hzSource" | "level" | "build" | "map" | "session">) {
   return [
     r.eyes === 1 ? "1 view" : r.eyes + " eyes",
-    (r.hz === null ? "?" : two(r.hz)) + " Hz",
-    "level " + r.level + (held ? " held" : ""),
+    r.hz === null ? "refresh rate isn't known" : r.hzSource === "measured" ? "about " + r.hz + " Hz, from the frame times" : two(r.hz) + " Hz",
+    "level " + r.level + " held",
     "build " + (r.build ?? "?"),
     "map " + (r.map ?? "?"),
     r.session,
@@ -199,14 +200,13 @@ export function worstLine(rows: readonly ReadoutRow[]) {
 }
 
 /**
- * One headset test's lines on the console. No page can time a Quest's GPU, but the headset's own log can, once a
- * second, in the same file as these when a Dev build's log goes to the laptop: BitPulse's reader joins the two. The
- * same numbers as the wrist's, nothing about the visitor. A test that stops early prints no result.
+ * A made-up headset's test on the console, for our own trials to read. A real headset's results go nowhere but by Send
+ * (speed-report.ts). A test that stops early prints no result.
  */
 export function perfLog(session: Readout["session"]) {
   const run = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join("");
   const say = (what: string, rest: string) => {
-    if (session !== "desktop-flat") console.info("FORGE-PERF " + what + " " + run + " " + rest);
+    if (session === "xr-emulated") console.info("FORGE-PERF " + what + " " + run + " " + rest);
   };
   return {
     start: (view: string) => say("start", view),

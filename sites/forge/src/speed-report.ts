@@ -1,0 +1,301 @@
+import { runningBuild } from "nswp-sdk/three";
+import { arrivesUnseen } from "nswp-sdk/menu";
+import type { WorldKit } from "../../shared/world.js";
+import type { Forge } from "./forge.js";
+import { maps, post, publicSampleUrl, type Sample } from "./stress-share.js";
+import { emulatedXR, type Readout, type ReadoutRow } from "./test-readout.js";
+
+// One report for both speed tests (the nine views and "this map"). It is built from the numbers on screen, and leaves
+// the device only when the person who ran the test reads them and presses Send.
+
+export const speedMaps: Record<string, string> = {
+  ...maps,
+  "lantern-tarn": "Lantern Tarn",
+  "pump-house": "Pump House",
+  ferry: "Ferry",
+  "split-falls": "Split Falls",
+  "oak-grove": "Oak Grove",
+};
+
+/** How the headset's picture was drawn: which layer, one eye's size, its smoothing and what drew it. */
+export type Drawn = {
+  route: "base" | "projection" | null;
+  width: number | null;
+  height: number | null;
+  samples: 1 | 2 | 4 | null;
+  backend: "opengles" | "vulkan" | "other" | null;
+};
+/** One view's graphics chip, from a browser that can read it (BitBrowser). */
+type Chip = { gpuMs: number | null; busy: number | null; MHz: number | null; stale: number | null };
+export type Measured = { drawn: Drawn; graphics: "page" | "bitbrowser" | null; chips: (Chip | null)[] };
+
+const nothing: Drawn = { route: null, width: null, height: null, samples: null, backend: null };
+const oneOf = <T>(list: readonly T[], x: unknown) => (list.includes(x as T) ? (x as T) : null);
+const within = (x: unknown, max: number, min = 0) => (typeof x === "number" && x >= min && x <= max ? x : null);
+const whole = (x: unknown, max: number, min = 0) => within(typeof x === "number" ? Math.round(x) : x, max, min);
+
+type XR = NonNullable<ReturnType<NonNullable<WorldKit["editorXR"]>>>;
+/** What the page itself can tell. A browser that knows more fills in the rest. */
+export function drawnNow(xr?: XR): Drawn {
+  const session = xr?.getSession();
+  if (!xr || !session) return nothing;
+  const state = session.renderState as XRRenderState | undefined;
+  const route = state?.layers?.length ? "projection" : state?.baseLayer ? "base" : null;
+  const view = xr.getCamera?.()?.cameras?.[0]?.viewport;
+  const width = whole(view?.z, 8192, 1), height = whole(view?.w, 8192, 1);
+  const sized = width !== null && height !== null;
+  // The kit draws with antialias on, which three gives four samples on this route. The base layer's count is the browser's.
+  return { route, width: sized ? width : null, height: sized ? height : null, samples: route === "projection" ? 4 : null, backend: null };
+}
+
+type GpuTime = (seconds: number) => Promise<Record<string, unknown> | null>;
+async function ask(seconds: number) {
+  const nswp = (globalThis as { nswp?: { can?: (what: string) => unknown; gpuTime?: GpuTime } }).nswp;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    if (nswp?.can?.("gpuTime") !== true || !nswp.gpuTime) return null;
+    const late = new Promise<null>((resolve) => { timer = setTimeout(resolve, 1000, null); });
+    return (await Promise.race([nswp.gpuTime(seconds), late])) ?? null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Gathers what drew a run, view by view. A picture that changes size or layer half way makes it two tests, so it stops. */
+export class DrawnRun {
+  private drawn?: Drawn;
+  private readonly chips: (Chip | null)[] = [];
+  constructor(private readonly xr: XR | undefined, private readonly emulated = emulatedXR()) {}
+  /** Call once a view's frames are no longer counted: the browser may take up to a second to answer. */
+  async read(seconds: number) {
+    const page = drawnNow(this.xr);
+    const said = this.xr?.getSession() && !this.emulated ? await ask(seconds) : null;
+    const now: Drawn = said
+      ? {
+          route: oneOf(["base", "projection"] as const, said.route) ?? page.route,
+          width: whole(said.width, 8192, 1) ?? page.width,
+          height: whole(said.height, 8192, 1) ?? page.height,
+          samples: oneOf([1, 2, 4] as const, said.samples) ?? page.samples,
+          backend: oneOf(["opengles", "vulkan", "other"] as const, said.backend),
+        }
+      : page;
+    const was = this.drawn;
+    // One missed answer is no change: only two known values that differ are.
+    const differs = (k: keyof Drawn) => !!was && was[k] !== null && now[k] !== null && was[k] !== now[k];
+    if (differs("route") || differs("width") || differs("height")) throw Error("Drawing changed");
+    this.drawn = was ? (Object.fromEntries(Object.entries(was).map(([k, v]) => [k, v ?? now[k as keyof Drawn]])) as Drawn) : now;
+    this.chips.push(said && {
+      gpuMs: within(said.gpuMs, 600), busy: whole(said.gpuPct, 100), MHz: whole(said.gpuMHz, 2000), stale: whole(said.stale, 4000),
+    });
+  }
+  /** One clock for the whole run: the browser's if it answered for every view, else the page's own. */
+  finish(rows: ReadoutRow[]): { rows: ReadoutRow[]; more: Measured } {
+    const drawn = this.drawn ?? nothing;
+    if (this.chips.length === rows.length && this.chips.every(Boolean))
+      return {
+        rows: rows.map((r, i) => ({ ...r, gpuMs: this.chips[i]!.gpuMs === null ? null : +this.chips[i]!.gpuMs!.toFixed(2) })),
+        more: { drawn, graphics: "bitbrowser", chips: this.chips },
+      };
+    return { rows, more: { drawn, graphics: rows.some((r) => r.gpuMs !== null) ? "page" : null, chips: rows.map(() => null) } };
+  }
+}
+
+const rates = [72, 80, 90, 120] as const;
+/**
+ * The refresh rate the frames themselves show, for a browser that won't say: a headset shows each frame for a whole
+ * number of refreshes, so the rate is the one whose single refresh enough of them (a fifth) took. Null when none stands out.
+ */
+export function rateOf(gaps: ArrayLike<number>[]) {
+  const seen = rates.map(() => 0);
+  let n = 0;
+  for (const list of gaps)
+    for (let i = 0; i < list.length; i++, n++) {
+      const at = rates.findIndex((hz) => Math.abs((list[i] * hz) / 1000 - 1) <= 0.05);
+      if (at >= 0) seen[at]++;
+    }
+  const best = seen.indexOf(Math.max(...seen)), next = Math.max(...seen.filter((_, i) => i !== best));
+  return n && seen[best] >= n / 5 && seen[best] >= 2 * next ? rates[best] : null;
+}
+
+const layers = { base: "base layer", projection: "projection layer" }, drivers = { opengles: "OpenGL ES", vulkan: "Vulkan", other: "another driver" };
+/** "base layer · 1680 × 1760 an eye · 4x smoothing · OpenGL ES", leaving out what nobody could tell. */
+export function drawnLine({ drawn: d }: Measured) {
+  return [
+    d.route && layers[d.route],
+    d.width && d.width + " × " + d.height + " an eye",
+    d.samples && (d.samples === 1 ? "no smoothing" : d.samples + "x smoothing"),
+    d.backend && drivers[d.backend],
+  ].filter(Boolean).join(" · ");
+}
+/** The graphics chip in the view that asked most of it. */
+export function chipLine(rows: readonly ReadoutRow[], more: Measured) {
+  if (more.graphics !== "bitbrowser") return "";
+  const i = rows.reduce((a, r, b) => ((r.gpuMs ?? -1) > (rows[a].gpuMs ?? -1) ? b : a), 0), chip = more.chips[i]!;
+  return (rows.length > 1 ? "in " + rows[i].name + ": " : "") + [
+    "graphics chip " + (chip.busy === null ? "load not known" : chip.busy + "% busy"),
+    chip.MHz === null ? "clock not known" : chip.MHz + " MHz",
+    chip.stale === null ? "" : chip.stale + " stale frames",
+  ].filter(Boolean).join(" · ");
+}
+
+const hundredths = (ms: number) => Math.round(ms * 100);
+const hex = (bytes: number) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
+/** The report as it is sent: fixed fields and whole numbers, built anew and never copied from a world or a kit reading. */
+export function speedReport(r: Readout, more: Measured, choice: { quest3s: boolean; keep: boolean }, build = runningBuild()) {
+  const map = r.mapName;
+  if (!build || !/^[0-9a-f]{32}$/.test(build) || !map || !Object.hasOwn(speedMaps, map) || r.session === "desktop-flat") return;
+  const views = r.test === "bellwater640", emulated = r.session === "xr-emulated";
+  return {
+    v: 4 as const,
+    project: "forge" as const,
+    test: views ? ("views" as const) : ("map" as const),
+    map,
+    mapRoot: r.map,
+    // Our own trials' headset, never a visitor's.
+    synthetic: "__xr" in globalThis,
+    nonce: hex(16),
+    device: emulated ? ("desktop" as const) : choice.quest3s ? ("quest_3s" as const) : ("unspecified" as const),
+    session: r.session,
+    build,
+    eyes: r.eyes,
+    level: r.level,
+    reach: r.reach,
+    hz: r.hz === null ? null : Math.round(r.hz),
+    refreshSource: r.hz === null ? null : r.hzSource,
+    ...more.drawn,
+    warmupS: Math.round(r.warmupS * 10),
+    seconds: r.seconds,
+    graphics: more.graphics,
+    keep: choice.keep,
+    rows: r.rows.map((x, i) => {
+      const chip = more.chips[i];
+      return [
+        x.frames, hundredths(x.p50Ms), hundredths(x.p95Ms), hundredths(x.peakMs),
+        ...(x.workMs === null || x.workP95Ms === null ? [null, null] : [hundredths(x.workMs), hundredths(x.workP95Ms)]),
+        x.gpuMs === null ? null : hundredths(x.gpuMs),
+        chip?.busy ?? null, chip?.MHz ?? null, chip?.stale ?? null,
+        x.calls, x.triangles, x.slowFrames,
+        views ? hundredths(x.transitionPeakMs!) : null,
+      ];
+    }),
+  };
+}
+export type SpeedReport = NonNullable<ReturnType<typeof speedReport>>;
+
+/**
+ * May a finished test of this map be sent? Only an unchanged public map, on Forge's own page. A browser's "do not track"
+ * stops the counts Forge makes by itself, not this: nothing goes unless the person presses Send (README, Usage).
+ */
+export function speedAllowed(forge: Forge, sample?: Sample) {
+  if (!sample || sample !== forge.performanceSample || !forge.ready || forge.busyDrawing || forge.hydrating ||
+    forge.team?.active || forge.bench?.active || forge.stream?.editing || window.top !== window || unseen()) return false;
+  const href = emulatedXR() ? location.href.replace(/[?&]xr=emulate$/, "") : location.href;
+  return publicSampleUrl(href, sample.test, forge.published, speedMaps);
+}
+function unseen() {
+  try {
+    if (localStorage.getItem("nswp:unseen") === "1") return true;
+  } catch {
+    /* Storage unavailable: the kit's own answer stands. */
+  }
+  return arrivesUnseen();
+}
+
+type State = "ready" | "sending" | "sent" | "unconfirmed" | "full" | "limit" | "closed" | "refused";
+const words: Record<State, string> = {
+  ready: "", sending: "Sending to BitPulse…", sent: "BitPulse received",
+  unconfirmed: "Not confirmed. Send again, or save it.",
+  full: "No room to keep it for a year. You can still send it for a week.",
+  limit: "BitPulse has had enough for now. Try later.",
+  closed: "BitPulse isn't taking these yet. Save it, or try later.",
+  refused: "BitPulse didn't take this result. Nothing was kept.",
+};
+const answers: Record<number, State> = { 204: "sent", 400: "refused", 403: "refused", 429: "limit", 503: "closed", 507: "full" };
+const KEEP = "forge:speed-keep";
+
+/** A finished test's Send: what goes, the two choices, one button, and what came of it. */
+export class SpeedShare {
+  private run?: { readout: Readout; more: Measured; sample: Sample };
+  private body?: SpeedReport;
+  private state: State = "ready";
+  private request?: AbortController;
+  quest3s = false;
+  private kept = false;
+  constructor(private readonly kit: WorldKit, private readonly forge: Forge) {
+    try {
+      this.kept = localStorage.getItem(KEEP) === "1";
+    } catch {
+      /* Off, then. */
+    }
+  }
+  offer(readout: Readout, more: Measured, sample?: Sample) {
+    this.clear();
+    if (sample && speedReport(readout, more, { quest3s: false, keep: false })) this.run = { readout, more, sample };
+  }
+  clear() {
+    this.request?.abort();
+    this.request = this.run = this.body = undefined;
+    this.state = "ready";
+    this.quest3s = false;
+  }
+  private open = () => !!this.run && this.state !== "sent" && this.state !== "refused" && speedAllowed(this.forge, this.run.sample);
+  /** The choices belong to a result nobody has tried to send: after that a retry is the same report, byte for byte. */
+  private choosing = () => this.open() && !this.body;
+  async send() {
+    const run = this.run;
+    if (!run || this.request || !this.open()) return;
+    if (this.state === "full") this.body = { ...this.body!, keep: false };
+    const body = (this.body ??= speedReport(run.readout, run.more, { quest3s: this.quest3s, keep: this.kept }));
+    if (!body) return;
+    const request = (this.request = new AbortController()), c = this.kit.controls;
+    this.state = "sending";
+    c.add();
+    let state: State = "unconfirmed";
+    try {
+      state = answers[await post(body, request.signal)] ?? "unconfirmed";
+    } catch {
+      /* No answer: it may or may not have arrived. */
+    }
+    if (request.signal.aborted) return;
+    this.request = undefined;
+    this.state = state;
+    c.add();
+    c.say(this.status());
+  }
+  private status = () => words[this.state] + (this.state === "sent" && this.body ? " · " + this.body.nonce.slice(0, 10) : "");
+  rows(section: string, id: string, hidden: () => boolean) {
+    const c = this.kit.controls;
+    const line = (n: string, label: () => string, off: () => boolean) =>
+      ({ id: id + n, section, kind: "line" as const, label, hidden: () => hidden() || off(), act() {} });
+    return [
+      line("-share-what", () => "Send gives BitPulse's private operator these numbers, the map, how it was drawn and Forge's build. Nothing about you.", () => !this.choosing()),
+      line("-share-when", () => "Only when you press Send, even if your browser asks not to be tracked. Cloudflare sees your IP. Kept a week, then up to 30 days in backups.", () => !this.choosing()),
+      {
+        id: id + "-share-quest", section, label: "This is a Quest 3S", hidden: () => hidden() || !this.choosing() || this.run?.readout.session !== "xr",
+        on: () => this.quest3s,
+        act: () => { this.quest3s = !this.quest3s; c.add(); },
+      },
+      {
+        id: id + "-share-keep", section, label: "Keep this result for a year", hidden: () => hidden() || !this.choosing(),
+        on: () => this.kept,
+        act: () => {
+          this.kept = !this.kept;
+          try {
+            localStorage.setItem(KEEP, this.kept ? "1" : "0");
+          } catch {
+            /* For this visit only, then. */
+          }
+          c.add();
+        },
+      },
+      {
+        id: id + "-share-send", section, hidden: () => hidden() || !this.open() || this.state === "sending",
+        label: () => (this.state === "ready" ? "Send to BitPulse" : this.state === "full" ? "Send without keeping it a year" : "Send again"),
+        act: () => { void this.send(); },
+      },
+      line("-share-status", this.status, () => !words[this.state]),
+    ];
+  }
+}
