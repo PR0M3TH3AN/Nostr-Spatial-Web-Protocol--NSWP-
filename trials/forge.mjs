@@ -4242,7 +4242,13 @@ async function worldTrials() {
     await click("Materials");
     const palette=page.getByLabel("Forge inspector",{exact:true});
     await palette.getByRole("button",{name:"Natural ground"}).click({timeout:4000});
-    await palette.locator("summary").filter({hasText:"Terrain rules"}).click();
+    // Let the material change finish rebuilding the inspector before expanding
+    // its disclosure. The browser delivers the toggle event asynchronously.
+    check("erosion: natural surface selected", await h.until(async () =>
+      (await forge()).ready && await ev(() => window.__forge.recipe().studio.surface === "natural"), 4000), await forge());
+    const rules = palette.locator("summary").filter({hasText:"Terrain rules"});
+    await rules.click();
+    await palette.locator('main[data-rules="true"] details[open]').waitFor({timeout:4000});
     for(const [name,value] of [["Rock starts","55"],["Rock layers","75"]]) {
       await palette.getByRole("slider",{name,exact:true}).evaluate((node,n)=>{
         node.value=n;
