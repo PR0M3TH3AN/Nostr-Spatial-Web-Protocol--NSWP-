@@ -162,7 +162,13 @@ try {
     await c.addInitScript(NO_ICE);
     // Someone who chose the casual way here before: a click walks and presses. Left alone, a desk starts the intense way
     // (`VISITOR_DEFAULTS.deskIntense`, 2026-12-18), where a click takes the mouse and a doorway is walked into.
-    await c.addInitScript((key) => localStorage.setItem(key, "0"), "nswp:fps");
+    await c.addInitScript((key) => {
+      try {
+        localStorage.setItem(key, "0");
+      } catch {
+        /* a closed-off frame has no storage */
+      }
+    }, "nswp:fps");
     // The page names the stand-in client, as a world names its own (`trustedClients`): the one change to its start.
     await c.addInitScript((client) => {
       let real;
