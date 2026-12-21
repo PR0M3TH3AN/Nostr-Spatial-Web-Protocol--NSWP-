@@ -2294,3 +2294,34 @@ In BitBrowser on the Quest:
 **Say:** whether the water ever covered the brush or your hands, from any angle; whether a guide line showed when you
 were not reaching for the menu, or failed to show when you were; whether 2 cm early feels too soon or too late; and
 anything that stuttered over the water.
+
+## 112. The picker build: files, staying signed in, dictation, keyboard, sign-in popup, saving (ten minutes; BitBrowser 2026-12-21-picker is in the update feed)
+
+Added 2026-12-21. The weekend's Dev build (`bitbrowser-dev-2026-12-21-picker.apk`) changed the Agents workspace, the
+file picker, dictation and saving files, and none of it has been seen on a headset yet. Update BitBrowser first. Each
+part stands alone; do the ones you have time for and say which you skipped.
+
+1. **The file picker.** In Agents, press **+** to attach a file. "Choose a file" opens over the panel.
+   - Switch between **Grid** and **Large**. Are the thumbnails readable, uncropped, and does a long list scroll?
+   - Pick one and press **Choose**: does the right file appear in the message draft?
+   - Open it again and press **Cancel**: is the draft unchanged?
+   - Do the same from an ordinary site with an upload button (any page's "choose file").
+2. **Staying signed in.** Sign in to Agents with BitLogin, choosing to stay signed in. Quit BitBrowser fully (not just
+   leave VR), open it again, and send another message in the same thread.
+   - Does BitLogin ask you to approve again, or does the message just go?
+3. **The BitLogin popup.** When BitLogin's approval window opens from Agents, does it appear in front of you, and
+   after you approve does it come back to the same Agents session and thread?
+4. **Keyboard.** Point at the Agents message box and press the trigger. Does the keyboard come up under the panel, do
+   letters show as you type, and does the panel still take clicks after the keyboard closes?
+5. **Dictation.** In the message box, press **Dictate** and speak a short sentence, then pause.
+   - Expect: "Listening… Pause to insert text", then your words in the box. **Cancel** stops it.
+   - If it says something else instead, send its exact words. For example: "Set up keyboard voice in a regular tab
+     first", "Allow BitBrowser microphone access in Quest settings" or "Keyboard voice unavailable".
+   - The panel also shows "App mic: … · Site mic setting: …". Send that line.
+6. **Saving a file.** In Agents, open a file someone sent and save it (or any page that offers a generated download).
+   - Expect: a Save question in the same panel. Press Save, then open Files › All downloads and Refresh: is the file
+     there, with the right name, and does it open?
+   - Try again and press Cancel: nothing should appear in Downloads, and the panel should take clicks again.
+
+**Say:** for each part, whether it worked, and the exact words of any message you didn't expect. Photos of the picker
+in Grid and Large help.
