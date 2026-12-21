@@ -1194,8 +1194,10 @@ async function highlandTrial() {
       await press("");await press("-start");
       await frames(4); await press("");
       if(!await h.until(async()=>JSON.stringify(await status()).includes("discarded"),15000))throw Error("Cancel failed "+JSON.stringify(await status()));
+      const logged=[];
+      page.on("console",m=>{if(m.text().startsWith("FORGE-PERF "))logged.push(m.text());});
       await press("");await press("-start");
-      if(!await h.until(async()=>JSON.stringify(await status()).includes("forge-route-status"),160000))throw Error("Timeout "+JSON.stringify(await status()));
+      if(!await h.until(async()=>JSON.stringify(await status()).includes("forge-route-status"),220000))throw Error("Timeout "+JSON.stringify(await status()));
       if(!JSON.stringify(await status()).includes("forge-route-save"))throw Error(JSON.stringify(await status()));
       // The numbers must be readable in the headset, not only in the file: a screenshot is what comes back.
       const lines=Object.fromEntries(await status());
@@ -1222,6 +1224,10 @@ async function highlandTrial() {
       const readout=data.readout;
       check("saved readout has BitPulse's shape",readout?.kind==="forge-readout"&&readout.version===1&&readout.test==="bellwater640"&&readout.session==="xr-emulated"&&
         readout.eyes===2&&data.build.startsWith(readout.build)&&readout.level===0&&readout.reach===80&&readout.rows.length===9&&readout.rows.every(r=>r.workMs>0&&r.calls>0&&r.triangles>0),readout);
+      const routeLines=logged.splice(0).map(l=>l.split(" "));
+      check("the console marks nine views and the result, for the headset's own log",routeLines.length===19&&new Set(routeLines.map(w=>w[2])).size===1&&
+        routeLines.filter(w=>w[1]==="start").map(w=>w[3]).join()===readout.rows.map(r=>r.name).join()&&
+        JSON.stringify(JSON.parse(routeLines.at(-1).slice(3).join(" ")))===JSON.stringify(readout),routeLines.map(w=>w.slice(1,4).join(" ").slice(0,40)));
       await press("-discard");
       check("local deletion",!JSON.stringify(await status()).includes("forge-route-save"));
       // Test this map, pressed just after a slow spell has lowered the governor. Real slow frames, not a set level.
@@ -1252,6 +1258,7 @@ async function highlandTrial() {
       const scene=JSON.parse(readFileSync(await (await saved).path(),"utf8"));
       if(process.env.FORGE_SCENE_READOUT_OUT)writeFileSync(process.env.FORGE_SCENE_READOUT_OUT,JSON.stringify(scene)+"\n");
       check("Test this map saves the same shape",scene.kind==="forge-readout"&&scene.version===1&&scene.test==="map"&&scene.level===0&&scene.reach===80&&scene.eyes===2&&
+        logged.map(l=>l.split(" ")[1]).join()==="start,end,result"&&JSON.stringify(JSON.parse(logged[2].split(" ").slice(3).join(" ")))===JSON.stringify(scene)&&
         scene.rows.length===1&&scene.rows[0].workMs>0&&scene.rows[0].calls>0&&!reports.length&&!h.errors.length,[scene,h.errors.slice(0,3)]);
       return;
     }

@@ -45,6 +45,7 @@ it("runs at full detail whatever the governor was at, gives it back, and shows i
   const {f,entries,label}=setup(true);
   f.frameBudget.level=1;
   f.frameBudget.pressure=.4;
+  const info=vi.spyOn(console,"info").mockImplementation(()=>{});
   entries["fg-access-test-map"].act();
   expect([f.frameBudget.holding,f.frameBudget.level,f.frameBudget.pressure]).toEqual([true,0,0]);
   // Slow frames and leaving play would move it outside a test.
@@ -56,6 +57,13 @@ it("runs at full detail whatever the governor was at, gives it back, and shows i
   expect(label("-result")).toBe("VR · Play · baked · detailed trees · 100 FPS · p95 10 ms · peak 10 ms · work 6 ms · gpu not reported");
   expect(label("-verdict")).toBe("Smooth: yes. 100 FPS.");
   expect(label("-identity")).toBe("812 draws · 451230 triangles · 2 eyes · 72 Hz · level 0 held · build 01234567 · map fedcba98 · xr");
+  // Start only once the warm-up is over, then the end and the same readout the file gets.
+  const said=info.mock.calls.map(c=>String(c[0]).split(" "));
+  expect(said.map(w=>w.slice(0,2).join(" "))).toEqual(["FORGE-PERF start","FORGE-PERF end","FORGE-PERF result"]);
+  expect(new Set(said.map(w=>w[2])).size).toBe(1);
+  expect([said[0][3],said[1][3]]).toEqual(["map","map"]);
+  expect(JSON.parse(said[2].slice(3).join(" "))).toMatchObject({kind:"forge-readout",level:0,rows:[{name:"map",frames:3000}]});
+  info.mockRestore();
   expect(entries["fg-access-test-map-save"].hidden()).toBe(false);
   entries["fg-access-test-map-save"].act();
   expect(vi.mocked(saveJSON).mock.calls[0][0]).toEqual({kind:"forge-readout",version:1,test:"map",mapName:"lantern-tarn",

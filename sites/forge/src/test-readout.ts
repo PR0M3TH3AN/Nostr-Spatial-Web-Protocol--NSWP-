@@ -177,6 +177,23 @@ export function worstLine(rows: readonly ReadoutRow[]) {
   return w ? "worst view: " + w.name + " " + timingLine(w) : "";
 }
 
+/**
+ * One headset test's lines on the console. No page can time a Quest's GPU, but the headset's own log can, once a
+ * second, in the same file as these when a Dev build's log goes to the laptop: BitPulse's reader joins the two. The
+ * same numbers as the wrist's, nothing about the visitor. A test that stops early prints no result.
+ */
+export function perfLog(session: Readout["session"]) {
+  const run = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join("");
+  const say = (what: string, rest: string) => {
+    if (session !== "desktop-flat") console.info("FORGE-PERF " + what + " " + run + " " + rest);
+  };
+  return {
+    start: (view: string) => say("start", view),
+    end: (view: string) => say("end", view),
+    result: (r: Readout) => say("result", JSON.stringify(r)),
+  };
+}
+
 const budgetMs = 1000 / 72;
 /**
  * The first line of a result: did it hold 72, and if not, what held it back. From the slowest view. Smooth from
@@ -190,10 +207,11 @@ export function verdictLine(r: Pick<Readout, "rows" | "session">) {
   if (w.fps >= 71) return "Smooth: yes. " + w.fps + " FPS" + where + ".";
   const most = Math.max(w.workMs ?? 0, w.gpuMs ?? 0), allows = " ms a frame, and 72 FPS allows 13.9.";
   const why = most >= 0.85 * budgetMs
-    ? (most === w.gpuMs ? "Graphics takes " : "The app's own work takes ") + ms(most) + allows
+    ? (most === w.gpuMs ? "Graphics takes " : "Forge's own work takes ") + ms(most) + allows
     : w.gpuMs === null
-      ? "This browser does not report graphics time" + (w.workMs === null ? "." : "; the app's own work is only " + ms(w.workMs) + " ms.")
-      : "Neither graphics (" + ms(w.gpuMs) + " ms) nor the app's own work" + (w.workMs === null ? "" : " (" + ms(w.workMs) + " ms)") +
+      // A Quest's browsers never report it (Chromium keeps the timer off on Android), so say what the rest suggests.
+      ? w.workMs === null ? "This browser does not report what holds it back." : "Forge's own work is " + ms(w.workMs) + " ms, so it's probably graphics."
+      : "Neither graphics (" + ms(w.gpuMs) + " ms) nor Forge's own work" + (w.workMs === null ? "" : " (" + ms(w.workMs) + " ms)") +
         " fills the frame, so it is something this test does not time.";
   return "Smooth: " + (w.fps >= 65 ? "nearly. " : "no. ") + w.fps + " FPS" + where + ". " + why;
 }

@@ -4,6 +4,7 @@ import {
   TestClock,
   holdDetail,
   identityLine,
+  perfLog,
   quantile,
   readoutRow,
   sceneLine,
@@ -76,12 +77,30 @@ it("answers first: smooth or not, and whether graphics, the app or neither holds
   const say = (...rows: object[]) => verdictLine({ session: "xr", rows: rows.map((r) => ({ ...base, ...r })) });
   expect(say({ fps: 72 })).toBe("Smooth: yes. 72 FPS.");
   expect(say({ fps: 48, gpuMs: 19, workMs: 6 })).toBe("Smooth: no. 48 FPS. Graphics takes 19 ms a frame, and 72 FPS allows 13.9.");
-  expect(say({ fps: 66, workMs: 14.2 })).toBe("Smooth: nearly. 66 FPS. The app's own work takes 14.2 ms a frame, and 72 FPS allows 13.9.");
-  expect(say({ fps: 50 })).toBe("Smooth: no. 50 FPS. Neither graphics (9 ms) nor the app's own work (6 ms) fills the frame, so it is something this test does not time.");
-  expect(say({ fps: 50, gpuMs: null })).toBe("Smooth: no. 50 FPS. This browser does not report graphics time; the app's own work is only 6 ms.");
+  expect(say({ fps: 66, workMs: 14.2 })).toBe("Smooth: nearly. 66 FPS. Forge's own work takes 14.2 ms a frame, and 72 FPS allows 13.9.");
+  expect(say({ fps: 50 })).toBe("Smooth: no. 50 FPS. Neither graphics (9 ms) nor Forge's own work (6 ms) fills the frame, so it is something this test does not time.");
+  expect(say({ fps: 50, gpuMs: null })).toBe("Smooth: no. 50 FPS. Forge's own work is 6 ms, so it's probably graphics.");
   expect(say({ name: "fires", fps: 72 }, { name: "forest", fps: 60, gpuMs: 16 })).toBe(
     "Smooth: no. 60 FPS at the slowest view, forest. Graphics takes 16 ms a frame, and 72 FPS allows 13.9.");
+  expect(say({ fps: 50, gpuMs: null, workMs: null })).toBe("Smooth: no. 50 FPS. This browser does not report what holds it back.");
   expect(verdictLine({ session: "desktop-flat", rows: [base] })).toBe("");
+});
+
+it("marks a headset test on the console for the headset's own log, and says nothing at a desk", () => {
+  const info = vi.spyOn(console, "info").mockImplementation(() => {});
+  const readout = { kind: "forge-readout", rows: [] } as unknown as Readout;
+  const log = perfLog("xr");
+  log.start("fires");
+  log.end("fires");
+  log.result(readout);
+  const said = info.mock.calls.map((c) => String(c[0]));
+  const run = said[0].split(" ")[2];
+  expect(run).toMatch(/^[0-9a-f]{8}$/);
+  expect(said).toEqual(["FORGE-PERF start " + run + " fires", "FORGE-PERF end " + run + " fires", "FORGE-PERF result " + run + " " + JSON.stringify(readout)]);
+  info.mockClear();
+  perfLog("desktop-flat").result(readout);
+  expect(info).not.toHaveBeenCalled();
+  info.mockRestore();
 });
 
 it("runs a test at full detail and full reach, and gives back what was there", () => {

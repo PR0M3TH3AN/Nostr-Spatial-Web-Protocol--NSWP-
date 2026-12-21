@@ -2,7 +2,7 @@ import type { Forge } from "./forge.js";
 import type { WorldKit } from "../../shared/world.js";
 import { runningBuild } from "nswp-sdk/three";
 import {
-  holdDetail, readoutRow, saveJSON, sceneLine, sessionOf, short, timingLine, validHz, verdictLine, type Readout, type ReadoutRow,
+  holdDetail, perfLog, readoutRow, saveJSON, sceneLine, sessionOf, short, timingLine, validHz, verdictLine, type Readout, type ReadoutRow,
 } from "./test-readout.js";
 
 function q(xs: number[], p: number) {
@@ -47,6 +47,7 @@ export class SceneRun {
   private start?: number;
   private last = 0;
   private n = 0;
+  get measuring() { return this.start !== undefined; }
   private readonly columns = [0, 1, 2, 3].map(() => new Float64Array(most));
   /** Each main render's end; returns the row once 30 s have been measured. */
   frame(now:number, calls:number, triangles:number, work = NaN, gpuMs: () => number | null = () => null, settling = false): ReadoutRow | undefined {
@@ -102,6 +103,8 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       build:short(runningBuild()),map:short(f.root),session:sessionOf(xr),
       hz,hzSource:hz===null?null:"session" as const,level:hold.level,reach:hold.reach,warmupS,seconds:measuredS,
     };
+    const log=perfLog(identity0.session);
+    let measuring=false;
     const cancel=()=>finish("Run interrupted");
     function finish(message:string, done?:Readout) {
       f.sceneFrame=undefined;
@@ -134,10 +137,17 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
           baked!==f.bakedGround || simple!==f.blockout.planting.lowPoly) return cancel();
       try {
         const row=run.frame(now,calls,triangles,work,gpu,f.settling);
+        if (!measuring && run.measuring) {
+          measuring=true;
+          log.start("map");
+        }
         if (!row) return;
+        log.end("map");
         // Views actually rendered on the last frame (the kit's XR camera holds one per view).
         const eyes=xr?xrManager?.getCamera?.()?.cameras?.length||2:1;
-        finish(mode,{...identity0,eyes,rows:[row]});
+        const readout={...identity0,eyes,rows:[row]};
+        log.result(readout);
+        finish(mode,readout);
       } catch (error) { finish(f.settling && error instanceof Error ? error.message : "Run interrupted"); }
     };
     c.add();

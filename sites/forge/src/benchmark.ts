@@ -6,14 +6,16 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import stops from "./benchmark-route.json";
 import {
-  holdDetail, identityLine, readoutRow, sessionOf, short, verdictLine, viewLine, worstLine, type Readout, type ReadoutRow,
+  holdDetail, identityLine, perfLog, readoutRow, sessionOf, short, verdictLine, viewLine, worstLine, type Readout, type ReadoutRow,
 } from "./test-readout.js";
 
-const seconds = 3;
+// Each view of a report (BitPulse's fixed shape), and of a local comparison: longer, as the headset's own log
+// gives graphics time only once a second.
+const sentSeconds = 3, localSeconds = 6;
 const route = stops as [string, number, number, number][];
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 type Row = ReturnType<typeof sampleView>;
-// Discarded before each view's 3 s: 450 ms after landing, then 250 ms once
+// Discarded before each view: 450 ms after landing, then 250 ms once
 // loading is idle and the head is in place (that wait itself varies).
 const warmupS = 0.7;
 /** One view's frames ([interval, calls, triangles, app work]) as the shared readout's row. */
@@ -55,7 +57,7 @@ export function comparisonReport(build: string, hz: number, refreshSource: "decl
     nonce,
     device: "quest_3s",
     build,
-    seconds,
+    seconds: sentSeconds,
     refreshSource,
     metrics: { hz },
     views,
@@ -188,6 +190,8 @@ export function installBenchmark(
       const guard = () => {
         if (!valid()) throw Error("Interrupted");
       };
+      const seconds = send ? sentSeconds : localSeconds,
+        log = send ? undefined : perfLog(sessionOf(true));
       const rows: Row[] = [],
         readings: ReadoutRow[] = [];
       for (const [name, x, z, yaw] of route) {
@@ -223,8 +227,13 @@ export function installBenchmark(
         guard();
         const split = frames.length;
         forge.testClock.gpu.take();
-        await wait(seconds * 1000);
-        guard();
+        log?.start(name);
+        // In short steps, so Stop and an interruption end it at once rather than after the view.
+        for (let left = seconds * 1000, from = performance.now(); left > 0; left = seconds * 1000 - (performance.now() - from)) {
+          await wait(Math.min(100, left));
+          guard();
+        }
+        log?.end(name);
         forge.benchmarkFrame = undefined;
         const a = forge.adaptiveReading();
         if (a.busy || a.failed || a.stream?.failures || !inPlace()) throw Error("View changed");
@@ -264,6 +273,7 @@ export function installBenchmark(
         // Run & send doesn't hold the governor, so its file carries no readout.
         ...(hold ? { readout } : {}),
       };
+      log?.result(readout);
       status = "9 views complete · Save JSON in View";
       if (send && sample && hz && refreshSource !== "unknown" && valid()) {
         pending = { body: comparisonReport(build, hz, refreshSource, rows), sample, session };
@@ -423,7 +433,7 @@ export function installBenchmark(
       kind: "line",
       hidden: () => !available() || confirm !== "local" || lowPoly(),
       label:
-        "9 automatic teleports with turns. Stay still and look ahead. Open menu to stop. Local timings and draw counts only.",
+        "9 automatic teleports with turns. About 90 seconds. Stay still and look ahead. Open menu to stop. Local timings and draw counts only.",
       act() {},
     },
     {

@@ -79,7 +79,7 @@ it.each([
   expect(item("-start72").hidden()).toBe(!!frameRate);
   press(declare ? "-start72" : "-start");
   expect(running()).toBe(true);
-  await vi.advanceTimersByTimeAsync(36000);
+  await vi.advanceTimersByTimeAsync(63000);
   expect(running()).toBe(false);
   expect(forge.benchmarkLanding.mock.calls.map((args) => args.slice(0, 3))).toEqual(route.map((r) => r.slice(1)));
   expect(save).not.toHaveBeenCalled();
@@ -205,12 +205,13 @@ it("drops sharing when privacy changes, even if eligibility later returns", asyn
 it("runs a local route at full detail and shows each view's numbers on the wrist", async () => {
   const { item, press, save, forge, running } = setup(72);
   forge.frameBudget.level = 2;
+  const info = vi.spyOn(console, "info").mockImplementation(() => {});
   press("-start");
   await vi.advanceTimersByTimeAsync(2000);
   expect(running() && forge.frameBudget.holding).toBe(true);
   forge.frameBudget.reset();
   expect(forge.frameBudget.level).toBe(0);
-  await vi.advanceTimersByTimeAsync(36000);
+  await vi.advanceTimersByTimeAsync(63000);
   expect(running()).toBe(false);
   expect([forge.frameBudget.holding, forge.frameBudget.level]).toEqual([false, 2]);
   const label = (id: string) => {
@@ -231,7 +232,7 @@ it("runs a local route at full detail and shows each view's numbers on the wrist
   expect(file.rows[0]).not.toHaveProperty("workMs");
   expect(file.readout).toMatchObject({
     kind: "forge-readout", version: 1, test: "bellwater640", mapName: "bellwater640", build: "aaaaaaaa", map: "9a8b7c6d",
-    session: "xr", eyes: 2, hz: 72, hzSource: "session", level: 0, reach: 80, warmupS: 0.7, seconds: 3,
+    session: "xr", eyes: 2, hz: 72, hzSource: "session", level: 0, reach: 80, warmupS: 0.7, seconds: 6,
   });
   expect(file.readout.rows.map((r: { name: string }) => r.name)).toEqual(route.map((r) => r[0]));
   expect(Object.keys(file.readout.rows[0]).sort()).toEqual(
@@ -240,6 +241,11 @@ it("runs a local route at full detail and shows each view's numbers on the wrist
   expect(file.readout.rows[0]).toMatchObject({ workMs: 5.5, gpuMs: null, calls: 123, triangles: 2000 });
   press("-discard");
   expect(item("-worst").hidden() && item("-view-0").hidden() && item("-identity").hidden()).toBe(true);
+  const said = info.mock.calls.map((c) => String(c[0]).split(" "));
+  expect(said.map((w) => w[1])).toEqual([...Array.from({ length: 9 }, () => ["start", "end"]).flat(), "result"]);
+  expect(said[0][3]).toBe(file.readout.rows[0].name);
+  expect(JSON.parse(said.at(-1)!.slice(3).join(" "))).toEqual(file.readout);
+  info.mockRestore();
 });
 
 it("does not stay running when the detail cannot be set", async () => {
@@ -258,6 +264,6 @@ it("releases the hold when a local run is stopped", async () => {
   await vi.advanceTimersByTimeAsync(1500);
   expect(forge.frameBudget.holding).toBe(true);
   press();
-  await vi.advanceTimersByTimeAsync(3000);
+  await vi.advanceTimersByTimeAsync(150);
   expect(running() || forge.frameBudget.holding).toBe(false);
 });
