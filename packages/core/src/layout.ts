@@ -54,6 +54,8 @@ export interface LayoutRoom {
   /** Two hex colours: the room, and its accent. */
   color: string;
   accent: string;
+  /** A third: the light its lamps give, on what stands round them. Left out, they glow in the accent and light nothing. */
+  lamps?: string;
 }
 
 export interface LayoutInput {
@@ -86,7 +88,7 @@ export function buildLayoutEvent(l: LayoutInput): EventTemplate {
   const room = { ...DEFAULT_ROOM, ...l.room };
   const tags: string[][] = [["d", l.d]];
   if (l.title) tags.push(["title", l.title]);
-  tags.push(["room", room.template, room.color, room.accent]);
+  tags.push(["room", room.template, room.color, room.accent, ...(room.lamps ? [room.lamps] : [])]);
   for (const item of l.items ?? []) {
     tags.push(["item", item.type, item.position.map(num).join(" "), num(item.rotation ?? 0), ...(item.args ?? [])]);
   }
@@ -132,6 +134,10 @@ export function parseLayoutEvent(input: unknown): Result<Layout> {
     else c.warn("unknown_value", "tags.room", `Unknown room template "${roomTag[1] ?? ""}"; using "${room.template}".`);
     if (roomTag[2] && HEX_COLOR.test(roomTag[2])) room.color = roomTag[2];
     if (roomTag[3] && HEX_COLOR.test(roomTag[3])) room.accent = roomTag[3];
+    if (roomTag[4]) {
+      if (HEX_COLOR.test(roomTag[4])) room.lamps = roomTag[4];
+      else c.warn("unknown_value", "tags.room", `The lamps' colour "${roomTag[4]}" isn't a colour like "#ffa04d"; they glow in the accent.`);
+    }
   }
 
   const items: Placement[] = [];

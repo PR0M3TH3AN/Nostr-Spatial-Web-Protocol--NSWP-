@@ -35,6 +35,18 @@ describe("home layouts (spec §4.5)", () => {
     expect(r.value.items[1]).toMatchObject({ source: "builtin", position: [2.5, 0, -2.5], rotation: -40 });
   });
 
+  it("keeps the colour a home gives its lamps, writes none where it gives none, and says so of one that isn't a colour", () => {
+    const room = { template: "hall", color: "#101217", accent: "#3fc584" } as const;
+    expect(buildLayoutEvent({ d: "home", room }).tags[1]).toEqual(["room", "hall", "#101217", "#3fc584"]);
+    const event = buildLayoutEvent({ d: "home", room: { ...room, lamps: "#ffa04d" } });
+    expect(event.tags[1]).toEqual(["room", "hall", "#101217", "#3fc584", "#ffa04d"]);
+    const r = parseLayoutEvent(event);
+    expect(r.ok && r.value.room).toEqual({ ...room, lamps: "#ffa04d" });
+    const odd = withItems(["room", "hall", "#101217", "#3fc584", "warm"]);
+    expect(odd.ok && odd.value.room).toEqual(room);
+    expect(odd.ok && odd.warnings.map((w) => w.path)).toEqual(["tags.room"]);
+  });
+
   it("has a room even when the event names none", () => {
     const r = withItems();
     expect(r.ok && r.value.room).toEqual({ template: "hall", color: "#101217", accent: "#3fc584" });

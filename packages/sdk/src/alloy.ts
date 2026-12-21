@@ -21,7 +21,16 @@ export interface AlloyOptions {
   sheen?: number;
   /** How far apart the pulses that travel along the seams are, in units of flow (metres, for most things). Default 3. */
   reach?: number;
+  /**
+   * Lamps standing among what is drawn in it, by where they are in the world: each lights the faces turned to it, near
+   * it, in `color`, and what the builder marked (`MeshBuilder.lampLit`) glows in that colour. At most `ALLOY_LAMPS` of
+   * them light anything, each being worked out at every pixel. Left out, the surface is drawn as it is without any.
+   */
+  lamps?: { color: THREE.ColorRepresentation; at: readonly THREE.Vector3[] };
 }
+
+/** The most lamps a surface is lit by. */
+export const ALLOY_LAMPS = 4;
 
 export interface Alloy extends THREE.ShaderMaterial {
   /** Call each frame with seconds since the start. */
@@ -42,8 +51,12 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
 }`;
 
 export function createAlloy(accent: THREE.ColorRepresentation, opts: AlloyOptions = {}): Alloy {
+  const lamps = opts.lamps?.at.length ? { color: opts.lamps.color, at: opts.lamps.at.slice(0, ALLOY_LAMPS) } : null;
+  // Without lamps the program is letter for letter the one it was before there were any, so nothing drawn in it changes.
+  const glow = lamps ? "glow" : "vGlow";
   const material = new THREE.ShaderMaterial({
     uniforms: {
+      ...(lamps ? { uLamp: { value: lamps.at }, uWarm: { value: new THREE.Color(lamps.color) } } : {}),
       uAccent: { value: new THREE.Color(accent) },
       uGround: { value: new THREE.Color(opts.ground ?? 0x04070b) },
       uTime: { value: 0 },
@@ -70,7 +83,12 @@ export function createAlloy(accent: THREE.ColorRepresentation, opts: AlloyOption
       }`,
     fragmentShader: `
       uniform vec3 uAccent; uniform vec3 uGround; uniform float uTime; uniform float uAim; uniform float uGloss; uniform float uSpeed; uniform float uSheen; uniform float uReach; uniform float uOpacity;
-      varying vec3 vWorld; varying vec3 vNormal; varying vec3 vTone; varying float vGlow; varying float vFlow;
+      varying vec3 vWorld; varying vec3 vNormal; varying vec3 vTone; varying float vGlow; varying float vFlow;${
+        lamps
+          ? `
+      uniform vec3 uLamp[${lamps.at.length}]; uniform vec3 uWarm;`
+          : ""
+      }
       ${SKY_GLSL}
       void main(){
         vec3 N = normalize(vNormal);
@@ -85,22 +103,34 @@ export function createAlloy(accent: THREE.ColorRepresentation, opts: AlloyOption
         vec3 mirror = skyGlow(reflect(-V, N), uAccent, uGround);
         c += mirror * (0.1 + 0.75 * fresnel) * uGloss;
         // A rim of the place's light where the surface turns away.
-        c += uAccent * pow(1.0 - facing, 3.0) * 0.16;
+        c += uAccent * pow(1.0 - facing, 3.0) * 0.16;${
+          lamps
+            ? `
+        // Lamplight, on faces turned to a lamp, falling off with distance. A lamp's own lantern is marked by its glow.
+        float glow = vGlow > 1.5 ? vGlow - 2.0 : vGlow;
+        for (int i = 0; i < ${lamps.at.length}; i++) {
+          vec3 to = uLamp[i] - vWorld;
+          float d2 = dot(to, to);
+          float lit = max(dot(N, to) * inversesqrt(d2 + 0.0001), 0.0) * 0.85 + 0.15;
+          c += uWarm * (vTone * 9.0 + 0.03) * lit * 1.9 / (1.0 + d2 * 1.1);
+        }`
+            : ""
+        }
         // Colours that shift with the angle, for things meant to be looked at.
         if (uSheen > 0.0) {
           vec3 shift = 0.5 + 0.5 * cos(6.2831 * (facing * 1.2 + vec3(0.0, 0.33, 0.67)) + vWorld.y * 1.5);
           c = mix(c, c + shift * uAccent * 0.8 + shift * 0.1, uSheen * (0.3 + 0.7 * fresnel));
         }
         // Lights: the place's colour, with a brighter pulse travelling along them.
-        if (vGlow > 0.001) {
+        if (${glow} > 0.001) {
           float run = fract(vFlow / uReach - uTime * 0.22 * uSpeed);
           float pulse = smoothstep(0.8, 1.0, run) + smoothstep(0.1, 0.0, run) * 0.6;
-          vec3 light = mix(uAccent, vec3(1.0), 0.06 + 0.5 * pulse + 0.3 * uAim);
-          c = mix(c, light * (0.8 + 0.6 * pulse + 0.5 * uAim), vGlow);
+          vec3 light = mix(${lamps ? "vGlow > 1.5 ? uWarm : uAccent" : "uAccent"}, vec3(1.0), 0.06 + 0.5 * pulse + 0.3 * uAim);
+          c = mix(c, light * (0.8 + 0.6 * pulse + 0.5 * uAim), ${glow});
         }
         // Distance takes it into the ground's colour.
         float far = length(cameraPosition - vWorld);
-        c = mix(c, uGround, smoothstep(55.0, 290.0, far) * (1.0 - vGlow * 0.5));
+        c = mix(c, uGround, smoothstep(55.0, 290.0, far) * (1.0 - ${glow} * 0.5));
         gl_FragColor = vec4(c, uOpacity);
         #include <colorspace_fragment>
       }`,
