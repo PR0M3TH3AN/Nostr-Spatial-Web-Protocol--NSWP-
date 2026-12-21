@@ -26,6 +26,7 @@ import { startWorld } from "../../shared/world.js";
 import { deviceInputRows } from "./input-tools.js";
 import { Forge, WELCOME_AT } from "./forge.js";
 import { toolbar } from "./toolbar.js";
+import { visitorVR } from "./visitor-vr.js";
 import { desktopWelcome, mobileWelcome } from "./welcome.js";
 import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
@@ -334,6 +335,7 @@ void startWorld({
             forge.openInspector?.();
           }
         }
+        if (visiting) visitorVR(kit);
         if (o.refused) forge.refuse(o.refused);
         // The kit's welcome sign (drawn at `welcome`), held above the ground like the hash's: nothing sculpted buries it.
         const welcome = kit.scene.children.find(

@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A VR button you can see on Forge worlds.** Published Forge worlds and the example maps put the bottom bar away as they start, and Enter VR went into the menu with it. A VR button now stays beside the menu's mark while the browser offers VR. It steps aside for the menu, and is gone in VR
 - **A held item whose files come late shows up in the hand** at a desk and on a phone. What stood in for it was taken away and nothing took its place, since 4 December.
 - **A door that fails says what to do, and a chosen stay says nothing.** "That door didn't open" was said whatever had happened, even to a visitor who had just chosen to stay. A world that couldn't be reached now says so, any other fault says to try again, and a row of the menu or a link no longer talks of walking in. Worlds made in Godot and other engines say it too: they said nothing. For a world's own page: `stayed(why)`, `stayedLine(why)` and `whyStayed(error)`; for a browser: `can("navigateReason")`.
 
