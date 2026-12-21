@@ -1,0 +1,34 @@
+import { landscapeWorld, type TerrainChoice } from "./landscape-world.js";
+import type { MapSide } from "./map-size.js";
+import { biomePlants } from "./landscape-biomes.js";
+import { riverNetwork } from "./landscape-rivers.js";
+import { hillsHeight } from "./voxel/field.js";
+import { erosionSize, packErosion } from "./voxel/erosion-layer.js";
+import { hydraulic } from "./voxel/hydraulic.js";
+import { normalize } from "./voxel/recipe.js";
+
+export type GenerationOptions={erosion:number; rivers:boolean; vegetation:boolean};
+
+// Worker only. Resolve in physical order so scattering tests the actual
+// banks. No simulation is needed on reload, during strokes or in the renderer.
+export function generateLandscape(seed:number,side:MapSide,kind:TerrainChoice,relief=100,roughness=60,options?:GenerationOptions) {
+  const r=landscapeWorld(seed,side,kind,relief,roughness);
+  const map=r.terrain.map;
+  if(!map || !r.studio || !options)return r;
+  if(options.erosion) {
+    const n=erosionSize, half=(n-1)/2, step=map.spanMm/(n-1);
+    const heights=new Int32Array(n*n);
+    for(let j=0;j<n;j++)for(let i=0;i<n;i++)
+      heights[i+j*n]=hillsHeight(r,(i-half)*step,(j-half)*step);
+    map.erosion=packErosion(options.erosion,hydraulic(heights,n,step,seed,options.erosion));
+  }
+  if(options.rivers) {
+    const marks=riverNetwork(r);
+    if(marks.length)r.studio.marks=marks;
+  }
+  if(options.vegetation) {
+    const plants=biomePlants(r);
+    if(plants.length)r.studio.plants=plants;
+  }
+  return normalize(r);
+}

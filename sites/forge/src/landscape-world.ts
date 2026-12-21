@@ -20,10 +20,10 @@ export function landscapeWorld(seed:number, side:MapSide, kind:TerrainChoice, re
   r.terrain={preset:"heightmap-v1",baseMm:4000,heightMm,map:{kind,spanMm,roughness}};
   const s=studio();
   s.surface="natural";
-  const desert=kind==="dunes" || kind==="mesas" || kind==="badlands";
-  const icy=kind==="fjords" || kind==="alpine";
+  const desert=kind==="canyon" || kind==="dunes" || kind==="mesas" || kind==="badlands";
+  const icy=kind==="fjords" || kind==="rockies" || kind==="alpine";
   const ocean=kind==="volcano" || kind==="islands";
-  if(ocean || kind==="valley" || kind==="fjords")s.sea=4000;
+  if(ocean || kind==="canyon" || kind==="moor" || kind==="valley" || kind==="fjords")s.sea=4000;
   if(ocean)s.ocean=true;
   s.azimuth=135;
   s.elevation=32;
@@ -35,6 +35,8 @@ export function landscapeWorld(seed:number, side:MapSide, kind:TerrainChoice, re
     s.paint.grass=[680,433,215];
     s.paint.rock=[420,185,105];
   }
+  if(kind==="moor")s.paint.geology={...highland,stone:"slate",cover:"moss",snow:25000,damp:72,accent:"lichen"};
+  if(kind==="fold")s.paint.geology={...highland,stone:"limestone",snow:25000,accent:"moss"};
   if(kind==="volcano")s.paint.geology={...highland,stone:"basalt",soil:"talus",snow:25000,accent:"volcanic"};
   return normalize({...r,studio:s});
 }

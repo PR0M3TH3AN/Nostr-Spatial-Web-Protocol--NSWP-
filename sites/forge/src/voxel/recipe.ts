@@ -6,6 +6,8 @@
  * No world, kit or DOM dependency: this file can move into the kit as it is.
  */
 export {DISTRICT_MM,strokeReach,touchesDistrict} from "./district.js";
+import { readErosion } from "./erosion-layer.js";
+import { regions } from "./regions.js";
 import { landscapes, type LandformMap } from "./heightmap.js";
 import type { Process } from "./flow.js";
 import type { Landform } from "./forms.js";
@@ -26,10 +28,11 @@ export { SCHEMA } from "./strokes.js";
  *   5: landscape displacement lattice and extended vertical domain.
  *   6: editable lofts.
  *   7: seeded heightmap terrain.
+ *   8: regional landscapes and hydraulic erosion.
  */
-export const FORMAT = 7;
+export const FORMAT = 8;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain']) {
-  if (terrain?.map) return 7;
+  if (terrain?.map) return terrain.map.erosion || Object.hasOwn(regions,terrain.map.kind) ? 8 : 7;
   if (studio?.blocks.some(b=>b.loft)) return 6;
   if (edits?.some(s=>s.profile?.pitchMm)) return 5;
   if (studio?.zones?.some(z=>z.kind==="bitportal")) return 4;
@@ -128,9 +131,10 @@ export function normalize(input: unknown): Recipe {
     const m=t.map as LandformMap;
     if (!m || typeof m.kind!=="string" || !Object.hasOwn(landscapes,m.kind) ||
         ![64000,320000,640000].includes(m.spanMm) ||
-        Object.keys(m).some(k=>!["kind","spanMm","roughness"].includes(k)))
+        Object.keys(m).some(k=>!["kind","spanMm","roughness","erosion"].includes(k)))
       throw Error("Invalid heightmap settings.");
     map={kind:m.kind,spanMm:m.spanMm,roughness:int(m.roughness,"roughness",0,100)};
+    if(m.erosion!==undefined)map.erosion=readErosion(m.erosion,m.spanMm);
   }
   const terrain: Recipe["terrain"] = {
     preset: generated ? "heightmap-v1" : "rolling-hills",

@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Regional landscapes.** My Worlds → Terrain now offers Sandstone canyon, Rocky Mountains, Scottish Highlands and Appalachians. Each starts with 60% hydraulic erosion, automatic rivers and biome plants. Adjust these independently on all twelve heightmaps. Preview the channels and tree cover before creating a world. Erosion shapes the starting ground once. Water marks and plants remain editable. Where the water tool cannot follow a downhill route, try a different seed or lower Relief.
+
 - **Generate a landscape.** In My Worlds choose a size and open Terrain. Try Alpine mountains, River valley, Desert dunes, Badlands, Mesas, Volcanic island, Archipelago or Glacial fjords. Adjust Relief and Roughness, tap the shaded preview to shuffle the seed, then choose Create. New from seed recreates a landscape with the same settings. Sculpt, paint and save it like any other world. The generated base uses no stroke budget.
 
 - **Walk to the next district.** In a saved local atlas or a linked public atlas, approach an open edge in Explore. Forge prepares the adjoining ground and preserves your direction when you cross. Save your changes first. Use Worlds if the way is blocked.

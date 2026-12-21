@@ -11,7 +11,7 @@ export function reliefPreview(r:Recipe) {
   const image=ctx.createImageData(size,size);
   const heights=new Float64Array(size+1);
   const kind=r.terrain.map!.kind;
-  const arid=kind==="dunes" || kind==="badlands" || kind==="mesas";
+  const arid=kind==="canyon" || kind==="dunes" || kind==="badlands" || kind==="mesas";
   const dark=kind==="volcano";
   const low=arid?[201,114,65]:dark?[86,92,77]:[79,129,80];
   const high=arid?[255,215,141]:dark?[141,115,106]:[225,221,202];
@@ -38,5 +38,23 @@ export function reliefPreview(r:Recipe) {
     }
   }
   ctx.putImageData(image,0,0);
+  ctx.fillStyle="rgba(13,53,32,0.65)";
+  for(const p of r.studio?.plants??[]) {
+    if(p.kind==="oak" || p.kind==="pine")ctx.fillRect(p.x/step+64,p.z/step+64,1,1);
+  }
+  ctx.strokeStyle=ctx.fillStyle="#77def9";
+  ctx.lineCap=ctx.lineJoin="round";
+  for(const m of r.studio?.marks??[]){
+    ctx.beginPath();
+    if(m.kind==="pond") {
+      const [x,z]=m.points[0];
+      ctx.arc(x/step+64,z/step+64,Math.max(1,m.radius/step),0,Math.PI*2);
+      ctx.fill();
+    }else{
+      ctx.lineWidth=Math.max(1,2*m.radius/step);
+      for(const [x,z] of m.points)ctx.lineTo(x/step+64,z/step+64);
+      ctx.stroke();
+    }
+  }
   return canvas;
 }

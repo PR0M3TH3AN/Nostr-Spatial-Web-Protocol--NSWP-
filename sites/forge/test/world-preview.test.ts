@@ -94,11 +94,35 @@ it("queues only the latest landscape, drops stale images and never reads a save 
   await vi.waitFor(()=>expect(worker.postMessage).toHaveBeenCalledTimes(2));
   expect(worker.postMessage).toHaveBeenLastCalledWith({landscape:[3,640,"islands"]});
   expect(changed).not.toHaveBeenCalled();
-  worker.onmessage!({data:{width:128,close}});
+  const recipe=newRecipe(3,640);
+  const opening=list.generate(3,640,"islands");
+  worker.onmessage!({data:{bitmap:{width:128,close},recipe}});
+  expect(await opening).toBe(recipe);
+  expect(await list.generate(3,640,"islands")).toBe(recipe);
+  expect(worker.postMessage).toHaveBeenCalledTimes(2);
   await vi.waitFor(()=>expect(worker.terminate).toHaveBeenCalledOnce());
   expect(read).not.toHaveBeenCalled();
   expect(close).toHaveBeenCalledTimes(2);
   expect(changed).toHaveBeenCalledOnce();
   expect(drawImage).toHaveBeenCalledOnce();
   expect(list.landscape(3,640,"islands")).toBe(final);
+});
+
+it("generates a typed seed without a preview canvas and disposes failed and successful workers",async()=>{
+  vi.stubGlobal("document",{baseURI:"https://example.invalid/"});
+  const recipe=newRecipe(12,320),post=vi.fn(),terminate=vi.fn();
+  vi.stubGlobal("Worker",class {
+    onmessage?:(e:unknown)=>void;
+    terminate=terminate;
+    postMessage(data:{generate:unknown[]}){
+      post(data);
+      queueMicrotask(()=>this.onmessage?.({data:data.generate[0]===12?{recipe}:null}));
+    }
+  });
+  const list=worldPictures(vi.fn(),vi.fn());
+  const options={erosion:60,rivers:true,vegetation:false};
+  expect(await list.generate(12,320,"moor",100,60,options)).toBe(recipe);
+  expect(post).toHaveBeenCalledWith({generate:[12,320,"moor",100,60,options]});
+  await expect(list.generate(13,320,"moor",100,60,options)).rejects.toThrow(/generate/);
+  expect(terminate).toHaveBeenCalledTimes(2);
 });

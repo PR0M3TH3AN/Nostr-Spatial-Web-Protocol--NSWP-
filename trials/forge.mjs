@@ -1901,9 +1901,19 @@ async function editorLodTrial() {
       await choose("fg-world-size");
       await choose("fg-world-size");
       await choose("fg-flat");
-      await choose("fg-terrain-volcano");
-      await choose("fg-roughness");
-      await choose("fg-relief");
+      const regional=process.argv.includes("--regional");
+      const kind=regional?"moor":"volcano";
+      await choose("fg-terrain-"+kind);
+      if(regional){
+        await choose("fg-rainfall");
+        for(const id of ["fg-auto-rivers","fg-auto-vegetation"]){
+          await choose(id);
+          await choose(id);
+        }
+      }else{
+        await choose("fg-roughness");
+        await choose("fg-relief");
+      }
       const thumb=panel.locator('[data-id="fg-terrain-preview"] canvas');
       const visibleMap=()=>thumb.evaluate(c=>c.getContext("2d").getImageData(90,90,1,1).data[3] && c.toDataURL());
       const before=await until(visibleMap,8000);
@@ -1915,11 +1925,14 @@ async function editorLodTrial() {
       await h.shot("heightmap-picker");
       const seed=Number((await panel.locator('[data-id="fg-terrain-preview"]').textContent()).split("Seed ").pop());
       await choose("fg-new");
-      if(!await until(()=>ev(()=>window.__forge.recipe().terrain.map?.kind==="volcano"),30000))
+      if(!await until(()=>ev(k=>window.__forge.recipe().terrain.map?.kind===k,kind),30000))
         throw Error("Heightmap did not open. "+h.errors.join(" "));
       const initial=await h.settled(0);
       const r=await ev(()=>window.__forge.recipe());
-      check("heightmap · generated in the editor",initial && r.seed===seed && r.terrain.heightMm===180000 &&
+      if(regional)check("heightmap · regional map, baked erosion, streams and plants",initial && r.seed===seed && r.format===8 &&
+        r.terrain.map.erosion?.strength===100 && r.studio.marks?.some(m=>m.kind==="river") && r.studio.plants?.length>0,
+        [seed,r.studio.marks?.length,r.studio.plants?.length]);
+      else check("heightmap · generated in the editor",initial && r.seed===seed && r.terrain.heightMm===180000 &&
         r.terrain.map.roughness===100 && r.studio.ocean && r.format===7,r.terrain);
       await frames(10);
       await page.mouse.move(550,350);

@@ -632,11 +632,15 @@ function heightTile(r: Recipe, origin: number[], size: number, cell = r.grid.cel
 export class HillCache {
   private readonly tiles = new Map<string, Int32Array>();
   private base = "";
+  private erosion?:string;
   hits = 0;
   get(r: Recipe, origin: number[], size: number): Int32Array {
     if(r.boundsMm[1]===-128000)return heightTile(r,origin,size);
-    const base = [r.seed, r.district, r.terrain.preset, JSON.stringify(r.terrain.map), r.terrain.baseMm, r.terrain.heightMm, r.grid.cellMm, size].join("/");
-    if (base !== this.base) {
+    const m=r.terrain.map, erosion=m?.erosion?.deltas;
+    const base = [r.seed, r.district, r.terrain.preset, m?.kind, m?.spanMm, m?.roughness,
+      r.terrain.baseMm, r.terrain.heightMm, r.grid.cellMm, size].join("/");
+    if (base !== this.base || this.erosion!==erosion) {
+      this.erosion=erosion;
       this.tiles.clear();
       this.base = base;
     }

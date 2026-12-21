@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { generateLandscape } from "../src/landscape-generation.js";
 import { landscapeWorld } from "../src/landscape-world.js";
 import { checked } from "../src/library.js";
 import { resizedMap } from "../src/map-size.js";
@@ -11,7 +12,7 @@ for(const kind of Object.keys(landscapes) as (keyof typeof landscapes)[]) {
   it(kind+" generates bounded, reproducible relief without spending stroke budget",()=>{
     for(const size of [64,320,640] as const) {
       const r=checked(landscapeWorld(73,size,kind,150,100));
-      expect(r.format).toBe(7);
+      expect(r.format).toBe(["canyon","moor","rockies","fold"].includes(kind)?8:7);
       expect(checkBudget(r)).toBe(0);
       expect(recipeText(r).length).toBeLessThan(2048);
       const restored=normalize(JSON.parse(recipeText(r)));
@@ -70,5 +71,37 @@ it("pins v1 millimetre samples so changing the algorithm requires a new version"
     ["alpine",47432,63704,56843],["valley",65561,10135,38588],["dunes",30691,20252,11765],
     ["badlands",54753,56689,53304],["mesas",11114,12164,11568],["volcano",106909,57078,5971],
     ["islands",-11600,-10329,-11598],["fjords",77251,-3391,27969],
+    ["canyon",6714,12876,91583],["rockies",51657,47261,48841],
+    ["moor",14828,19039,57659],["fold",39568,52231,34820],
   ]);
+});
+
+it("bakes bounded erosion once, preserving spawn, atlas edges and the plain preset",()=>{
+  const plain=landscapeWorld(73,640,"valley");
+  const options={erosion:100,rivers:false,vegetation:false};
+  const eroded=checked(generateLandscape(73,640,"valley",100,60,options));
+  expect(checkBudget(eroded)).toBe(0);
+  expect(eroded.format).toBe(8);
+  expect(eroded.studio).toEqual(plain.studio);
+  expect(generateLandscape(73,640,"valley",100,60,{...options,erosion:0})).toEqual(plain);
+  const east=checked({...eroded,district:[1,0]});
+  const reopened=checked(JSON.parse(recipeText(eroded)));
+  const samples=(r:typeof plain)=>Array.from({length:128},(_,i)=>hillsHeight(r,5000*(i-64),15000));
+  const before=samples(plain),after=samples(eroded);
+  expect(after).not.toEqual(before);
+  expect(samples(reopened)).toEqual(after);
+  expect(samples(plain)).toEqual(before);
+  expect(hillsHeight(eroded,0,0)).toBe(hillsHeight(plain,0,0));
+  for(let z=-320000;z<=320000;z+=5000){
+    const edge=hillsHeight(plain,320000,z);
+    expect(hillsHeight(eroded,320000,z)).toBe(edge);
+    expect(hillsHeight(east,-320000,z)).toBe(edge);
+  }
+  const map=eroded.terrain.map!, layer=map.erosion!;
+  expect(reopened.terrain.map!.erosion).toBe(layer);
+  expect(()=>normalize({...eroded,terrain:{...eroded.terrain,map:{...map,spanMm:64000}}})).toThrow(/depth/);
+  for(const patch of [{strength:0},{strength:101},{deltas:""},{deltas:"!".repeat(layer.deltas.length)},
+    {deltas:"AQ"+layer.deltas.slice(2)},{ extra:true }]){
+    expect(()=>normalize({...eroded,terrain:{...eroded.terrain,map:{...map,erosion:{...layer,...patch}}}})).toThrow();
+  }
 });

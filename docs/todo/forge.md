@@ -16,11 +16,15 @@ The 20 December local pass completed 839 Forge tests and 3,814 repository tests.
 6. **Editable interior.** [Room tests](../../sites/forge/test/inn.test.ts) cover layout, stairs, openings and clearances. Choose a rectangular 9 × 9 m room and **Add upper floor and stairs**. Change the stair side, floor rise and window bay. Undo, save and reopen. Try [corner clipping and face pulls](../../sites/forge/test/face-edit.test.ts) on a separate simple room. The [kit](../../sites/forge/kits.md) does not yet cover arbitrary polygonal floor plans or visibility through a room graph.
 7. **Combined sample.** My Worlds → **Ferry Inn · Edit 640 m** opens a local forest with 746 planted trees, mountain, pond, road, lights and a two-storey inn and a lit ridge shelter with a clipped corner. The browser trial inspects probes and diffuse bounce, moves the mouse view away from spawn, reaches 1∶1 and returns to Fit without changing the world root. This single district is separate from the signed Bellwater comparison. No hardware result is inferred.
 
+**Regional generation.** In My Worlds → Terrain choose Scottish Highlands at 640 m with seed 73. Compare the preview with and without erosion, rivers and plants. Check the confluences, exposed banks and clear spawn. Raise a ridge, undo and redo, then save and reopen. Repeat with the other [regional shapes](../../sites/forge/src/voxel/regions.ts). Compare cold generation, warm creation from the preview, memory and frame times on physical Quest 3S. Water outside the existing height band and cross-district drainage remain open.
+
 Run from the repository root with built dependencies. The browser trials use the local sealed harness.
 
 ```sh
 node sites/forge/build.mjs
 npm run test:forge
+npm run trial -- trials/forge.mjs --editor-lod --heightmap
+npm run trial -- trials/forge.mjs --editor-lod --heightmap --regional
 npm run trial -- trials/forge.mjs --editor-lod --island
 npm run trial -- trials/forge.mjs --editor-lod --seam
 npm run trial -- trials/forge.mjs --stroke-study --wide-brush

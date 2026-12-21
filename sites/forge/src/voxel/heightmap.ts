@@ -1,3 +1,5 @@
+import { erosionAt, type Erosion } from "./erosion-layer.js";
+import { regions, regionalHeight } from "./regions.js";
 import { idiv, valueNoise } from "./noise.js";
 
 // Persist the algorithm version in terrain.preset. Never tune v1 in place
@@ -6,8 +8,9 @@ export const landscapes = {
   alpine: "Alpine mountains", valley: "River valley", dunes: "Desert dunes",
   badlands: "Badlands", mesas: "Mesas", volcano: "Volcanic island",
   islands: "Archipelago", fjords: "Glacial fjords",
+  ...regions,
 } as const;
-export type LandformMap = { kind: keyof typeof landscapes; spanMm: 64000 | 320000 | 640000; roughness: number };
+export type LandformMap = { kind: keyof typeof landscapes; spanMm: 64000 | 320000 | 640000; roughness: number; erosion?: Erosion };
 
 const clamp = (t:number) => Math.min(1, Math.max(0,t));
 function smooth(t:number) {
@@ -18,6 +21,10 @@ function smooth(t:number) {
 // Coordinates are unbounded lattice indices. Work in integer subcells
 // so domain warping remains repeatable even at distant atlas addresses.
 function elevation(m:LandformMap,seed:number,i:number,j:number) {
+  switch(m.kind) {
+    case "canyon": case "moor": case "rockies": case "fold":
+      return regionalHeight(m.kind,seed,i,j,m.roughness);
+  }
   const x=i*64,z=j*64;
   const noise=(u:number,v:number,width:number,k:number)=>valueNoise(seed,u,v,width*64,k)/65535-0.5;
   const bend=noise(x,z,57,0), drift=noise(x,z,46,1);
@@ -65,7 +72,7 @@ function elevation(m:LandformMap,seed:number,i:number,j:number) {
 // Zero means unevaluated. Only visited nodes pay the noise cost.
 type Page = { x:number; z:number; samples:Uint16Array };
 const pages: (Page|undefined)[]=[];
-let last:LandformMap|undefined, lastSeed:number;
+let last:LandformMap|undefined, lastSeed:number, lastRelief:number;
 function node(m:LandformMap,seed:number,i:number,j:number) {
   const x=Math.floor(i/32), z=Math.floor(j/32);
   const slot=(x&15)+16*(z&15);
@@ -79,24 +86,28 @@ function node(m:LandformMap,seed:number,i:number,j:number) {
     // Sheltered, dry spawn at the original district's centre.
     const weight=smooth((Math.sqrt(i*i+j*j)-3)/12);
     const centre=weight===1 ? h : Math.max(0.04,elevation(m,seed,0,0));
-    const y=centre+(h-centre)*weight;
+    const y=centre+(h-centre)*weight+(m.erosion ? erosionAt(m.erosion,i,j)/lastRelief : 0);
     p.samples[k]=1+Math.round(clamp((y+0.25)/1.25)*65534);
   }
   return p.samples[k]-1;
 }
-function pitch(m:LandformMap,seed:number) {
-  if (lastSeed!==seed || last?.kind!==m.kind || last.roughness!==m.roughness) {
+function pitch(m:LandformMap,seed:number,relief:number) {
+  if (lastSeed!==seed || last?.kind!==m.kind || last.roughness!==m.roughness ||
+      (last.erosion!==m.erosion && last.erosion?.deltas!==m.erosion?.deltas) || lastRelief!==relief) {
     pages.length=0;
     last={...m};
     lastSeed=seed;
+    lastRelief=relief;
   }
+  if(last.erosion!==m.erosion)last.erosion=m.erosion;
   return m.spanMm/256;
 }
 const decode=(q:number,relief:number)=>Math.round((1.25*q/65534-0.25)*relief);
 
 export function mapHeight(m:LandformMap,seed:number,relief:number,x:number,z:number) {
-  const step=pitch(m,seed),i=idiv(x,step),j=idiv(z,step);
+  const step=pitch(m,seed,relief),i=idiv(x,step),j=idiv(z,step);
   const dx=x-i*step,dz=z-j*step;
+  if(dx===0 && dz===0)return decode(node(m,seed,i,j),relief);
   const a=node(m,seed,i,j)*(step-dx)+node(m,seed,i+1,j)*dx;
   const b=node(m,seed,i,j+1)*(step-dx)+node(m,seed,i+1,j+1)*dx;
   return decode((a*(step-dz)+b*dz)/(step*step),relief);
@@ -104,7 +115,7 @@ export function mapHeight(m:LandformMap,seed:number,relief:number,x:number,z:num
 
 // Bilinear interpolation cannot overshoot the enclosing nodes.
 export function mapRange(m:LandformMap,seed:number,relief:number,x:number,z:number,span:number):[number,number] {
-  const step=pitch(m,seed);
+  const step=pitch(m,seed,relief);
   if(span>256*step)return [-Math.ceil(relief/4),relief];
   const east=Math.ceil((x+span)/step),south=Math.ceil((z+span)/step);
   let lo=65534,hi=0;

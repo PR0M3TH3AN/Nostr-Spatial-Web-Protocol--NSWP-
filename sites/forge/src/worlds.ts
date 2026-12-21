@@ -39,6 +39,8 @@ import {
   type Entry,
 } from "./library.js";
 import { asBackdrop } from "./scenery.js";
+import { regions } from "./voxel/regions.js";
+import type { GenerationOptions } from "./landscape-generation.js";
 import { landscapeWorld, terrainChoices, type TerrainChoice } from "./landscape-world.js";
 import { stateRoot, type Recipe } from "./voxel/recipe.js";
 
@@ -528,10 +530,22 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     );
   const randomSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
   let previewSeed=randomSeed();
+  const preferences=new Map<TerrainChoice,GenerationOptions>();
+  const features=()=>preferences.get(terrain) ?? (Object.hasOwn(regions,terrain)
+    ? {erosion:60,rivers:true,vegetation:true}
+    : {erosion:0,rivers:false,vegetation:false});
+  function updateTerrain(change:Partial<GenerationOptions>) {
+    preferences.set(terrain,{...features(),...change});
+    c.add();
+  }
+  const landscapeSettings=(seed:number):Parameters<typeof images.generate>=>[seed,side,terrain,relief,roughness,features()];
   function create(seed: number) {
-    return load(async () => {
-      return { recipe: landscapeWorld(seed,side,terrain,relief,roughness) };
-    });
+    const args=landscapeSettings(seed);
+    const [worldSeed,size,kind,height,detail]=args;
+    const {erosion,rivers,vegetation}=features();
+    return load(async () => ({
+      recipe:erosion || rivers || vegetation ? await images.generate(...args) : landscapeWorld(worldSeed,size,kind,height,detail),
+    }));
   }
   const browse = browser(
     kit,
@@ -1082,10 +1096,36 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     act(){ roughness=roughness===60?100:roughness===100?20:60; c.add(); },
   });
   add({
+    id:"fg-rainfall", icon:"raise", hidden:noHeightmap,
+    label:()=>"Hydraulic erosion · "+(features().erosion ? features().erosion+"%" : "Off"),
+    on:()=>!!features().erosion,
+    act(){updateTerrain({erosion:features().erosion===60?100:features().erosion?0:60});},
+  });
+  for(const key of ["rivers","vegetation"] as const)add({
+    id:"fg-auto-"+key, icon:"look", hidden:noHeightmap,
+    label:()=>(key==="rivers"?"Automatic rivers":"Biome plants")+" · "+(features()[key]?"On":"Off"),
+    on:()=>features()[key],
+    act(){updateTerrain({[key]:!features()[key]});},
+  });
+  add({
     id:"fg-terrain-preview",kind:"tile",icon:"shuffle",hidden:noHeightmap,
     label:()=>"Shuffle · Seed "+previewSeed,
-    picture:()=>noHeightmap()?null:images.landscape(previewSeed,side,terrain,relief,roughness),
+    picture:()=>noHeightmap()?null:images.landscape(...landscapeSettings(previewSeed)),
     act(){ previewSeed=randomSeed(); c.add(); },
+  });
+  add({
+    id:"fg-landscape-details",kind:"line",act(){},
+    hidden:noHeightmap,
+    label:()=>{
+      const r=images.previewRecipe(...landscapeSettings(previewSeed));
+      if(!features().rivers && !features().vegetation)return "Terrain only";
+      if(!r)return "Previewing streams and plants…";
+      const count=r.studio?.marks?.filter(m=>m.kind==="river").length;
+      const details=[];
+      if(features().rivers)details.push(count ? count+(count===1?" stream":" streams") : "No downhill route in range");
+      if(features().vegetation)details.push((r.studio?.plants?.length??0)+" plants");
+      return details.join(" · ");
+    },
   });
   add({
     id: "fg-new",

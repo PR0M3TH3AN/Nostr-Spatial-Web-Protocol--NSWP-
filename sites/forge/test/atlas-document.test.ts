@@ -1,4 +1,5 @@
 import {afterEach,expect,it,vi} from "vitest";
+import {generateLandscape} from "../src/landscape-generation.js";
 import {WorldAtlas, type AtlasStore} from "../src/world-atlas.js";
 import {packDistrict,unpackDistrict} from "../src/atlas-document.js";
 import {newRecipe,stateRoot,type Recipe} from "../src/voxel/recipe.js";
@@ -44,6 +45,15 @@ it("packs and restores an empty district and layered neighbour in the local stor
   await expect(unpackDistrict(store,right)).rejects.toThrow(/local/);
   expect(network).not.toHaveBeenCalled();
 });
+it("retains the eroded landscape, rivers and editable plants across district packing",async()=>{
+  const {store}=storage();
+  const doc=await document(generateLandscape(73,640,"moor",100,60,{erosion:60,rivers:true,vegetation:true}));
+  expect(doc.recipe.studio?.marks?.some(m=>m.kind==="river")).toBe(true);
+  expect(doc.recipe.studio?.plants?.length).toBeGreaterThan(0);
+  expect(doc.recipe.edits).toHaveLength(0);
+  const manifest=await packDistrict(store,doc);
+  expect(await unpackDistrict(store,manifest)).toEqual(doc);
+},15000);
 it("detects lost or mutated bytes on readback and refuses to return damaged documents",async()=>{
   const {store,bytes}=storage();
   const doc=await document(newRecipe(67,640));
