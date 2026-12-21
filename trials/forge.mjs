@@ -46,6 +46,9 @@ const STRESS=LARGE||process.argv.includes("--stress");
 const WORLD = STRESS || process.argv.includes("--test-links") || process.argv.includes("--editor-errors") ? "https://forge.bitblocks.network" : "https://forge.test";
 const DIST = process.env.FORGE_BENCH_DIST || join(NSWP, "sites", "forge", "dist");
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
+// The frame cost test compares two render routes. This emulator build offers only one, so its layers add-on goes on top.
+const LAYERS = process.argv.includes("--frame-cost") && !process.argv.includes("--no-layers")
+  ? readFileSync(join(NSWP, "node_modules", "webxr-layers-polyfill", "build", "webxr-layers-polyfill.min.js"), "utf8") + "\n;new WebXRLayersPolyfill();" : "";
 const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -144,7 +147,7 @@ async function context(headset = false, mobile = false, account = false) {
     });
   if (headset)
     await ctx.addInitScript(
-      `${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: ${STEREO || process.argv.includes("--stereo")} }); window.__xr.installRuntime({ forceInstall: true, polyfillLayers: ${process.argv.includes("--frame-cost")} }); ${process.env.FORGE_BENCH_OUT?"("+timeApp.toString()+")()":""}`,
+      `${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: ${STEREO || process.argv.includes("--stereo")} }); window.__xr.installRuntime({ forceInstall: true });${LAYERS} ${process.env.FORGE_BENCH_OUT?"("+timeApp.toString()+")()":""}`,
     );
   function timeApp(){
     // Time the app's XR callback independently of IWER's own GL readbacks.
@@ -293,6 +296,7 @@ async function drag(page, [x0, y0], [x1, y1], steps = 12) {
 }
 
 // One press and five entries to VR: node trials/forge.mjs --vulkan --stereo --stress640 --frame-cost
+// With --no-layers it must refuse to start, and with --eye-ignored its size check must fail.
 async function frameCostTrial(ctx,reports){
   const h=await open(ctx,"?example=stress640");
   const {page,ev,until,errors}=h, said=[], entered=[];
@@ -305,22 +309,27 @@ async function frameCostTrial(ctx,reports){
   const from=Date.now();
   await ev(()=>window.__nswpTest.controls.run("forge-cost"));
   const row=id=>ev(id=>window.__nswpTest.controls.view().sections.flatMap(s=>s.items).find(i=>i.id==="forge-cost"+id)?.label,id);
-  const status=await until(async()=>{const s=await row("-status");return /^Done|stopped/.test(s??"")?s:null;},400000);
+  const status=await until(async()=>{const s=await row("-status");return /^(Done|Turn off)|stopped/.test(s??"")?s:null;},330000);
   const seconds=(Date.now()-from)/1000, lines=said.map(x=>x[1].split(" "));
   console.log("Frame cost",status,Math.round(seconds)+" s");
   for(const [,l] of said)console.log(" ",l);
+  if(process.argv.includes("--no-layers")){
+    check("with no projection layer to compare, it says which switch to turn off and opens nothing",/^Turn off .Faster drawing in VR worlds./.test(status??"")&&!said.length&&!entered.length,[status,entered,said]);
+    return;
+  }
   const starts=lines.filter(l=>l[1]==="start"), ends=lines.filter(l=>l[1]==="end"), got=lines.filter(l=>l[0]==="FORGE-COST");
   const steps="projection-full,base-full,no-shadow,no-water,no-plants,no-particles,base-full,eye-0.7,eye-0.5,projection-full";
   check("one press runs all ten steps through five entries",/^Done/.test(status??"")&&got.length===5&&starts.map(l=>l[3]).join()===steps&&ends.map(l=>l[3]).join()===steps,[status,entered,errors.slice(0,3)]);
   check("one run id throughout",new Set(lines.map(l=>l[2])).size===1,lines.map(l=>l[2]));
   check("inside five minutes",seconds<300,seconds);
-  const at=said.filter(x=>x[1].includes(" start ")).map((x,i)=>said.filter(y=>y[1].includes(" end "))[i][0]-x[0]);
-  check("every step measures ten seconds",at.every(ms=>ms>=9800&&ms<11500),at);
+  const at=said.filter(x=>x[1].includes(" start ")).map((x,i)=>said.filter(y=>y[1].includes(" end "))[i]?.[0]-x[0]);
+  check("every step measures ten seconds",at.length===10&&at.every(ms=>ms>=9800&&ms<11500),at);
   const size=n=>starts.filter(l=>l[3]===n).map(l=>l[4].split("x").map(Number));
-  const near=(a,b,k)=>Math.abs(a[0]/b[0]-k)<.01&&Math.abs(a[1]/b[1]-k)<.01, full=size("base-full")[0];
+  const near=(a,b,k)=>!!a&&!!b&&Math.abs(a[0]/b[0]-k)<.01&&Math.abs(a[1]/b[1]-k)<.01, full=size("base-full")[0];
   check("the eye sizes really change",near(size("eye-0.7")[0],full,.7)&&near(size("eye-0.5")[0],full,.5)&&starts.filter(l=>!l[3].startsWith("eye")).every(l=>+l[4].split("x")[0]>0),starts.map(l=>l.slice(3).join(" ")));
-  const routes=got.map(l=>l[8]);
+  const routes=got.map(l=>l[9]);
   check("the render route really changes",routes.join()==="projection-layer,webgl-layer,webgl-layer,webgl-layer,projection-layer",routes);
+  if(!starts.length)return;
   const saved=page.waitForEvent("download",{timeout:5000});
   await ev(()=>window.__nswpTest.controls.run("forge-cost-save"));
   const data=JSON.parse(readFileSync(await (await saved).path(),"utf8")), rows=data.rows;
