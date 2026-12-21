@@ -15,3 +15,11 @@
   - Tests never write to the live relay.
 - **Done when:** a new visitor in each app reads from and writes to BitRelay first, each app has a place to add relays or
   remove it, and everything still works with BitRelay switched off.
+- **Before it goes first** (from BitRelay's measurements, 2026-12-21):
+  - Each app sends to every relay in its list and doesn't stop at the first that accepts. BitUnlock's messages to sellers
+    could otherwise rest only on BitRelay.
+  - Apps answer at the first good copy instead of waiting for every relay (the kit's `queryRelays`, COMBATRIG).
+  - The kit sends a world's saves to relays at most every 5 minutes and on leaving, with each save kept on the device at
+    once. At the pace allowed today a player uses up a day's free records in 3 hours 20 minutes.
+  - The kit signs in to BitRelay when asked, so signed-in people get the larger allowance.
+  - Two live settings need the owner's word: an earlier cost stop, and more connections for each network.
