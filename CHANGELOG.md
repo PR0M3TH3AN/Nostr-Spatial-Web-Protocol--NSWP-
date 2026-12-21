@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **BitRelay is the first of the usual relays** (`wss://relay.bitblocks.network`), for anyone who hasn't chosen their own. It is one relay more, never in place of a backup, so nothing is lost while it is down or refuses. Someone whose own relay list leaves it out sees no change, and a world that names its own relays keeps them. Rooms, terminals and other live messages never use it, as it only keeps records. For makers: `BITRELAY`, `LIVE_RELAYS` and `liveRelays` in core.
 - **A held item whose files come late shows up in the hand** at a desk and on a phone. What stood in for it was taken away and nothing took its place, since 4 December.
 - **A door that fails says what to do, and a chosen stay says nothing.** "That door didn't open" was said whatever had happened, even to a visitor who had just chosen to stay. A world that couldn't be reached now says so, any other fault says to try again, and a row of the menu or a link no longer talks of walking in. Worlds made in Godot and other engines say it too: they said nothing. For a world's own page: `stayed(why)`, `stayedLine(why)` and `whyStayed(error)`; for a browser: `can("navigateReason")`.
 

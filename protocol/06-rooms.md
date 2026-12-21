@@ -72,7 +72,9 @@ to find its private rooms.
 Members meet on relays (below). Every member of a room should ask the same
 ones, and as many as it can reach: two members who share no relay never find
 each other. The kit's are `ROOM_RELAYS`, eight relays run by eight
-operators; a world may name its own. A client that reaches fewer than two of
+operators; a world may name its own. A relay that only keeps records, as
+BitRelay does, refuses handshakes and is no use here: the kit leaves BitRelay
+out even where a world names it. A client that reaches fewer than two of
 them tells its visitor so.
 
 Each member speaks with a **session key**: a throwaway. A guest's is made

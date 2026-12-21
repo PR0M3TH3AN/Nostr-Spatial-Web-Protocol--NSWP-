@@ -9,7 +9,7 @@
  * and is never sent anywhere.
  */
 import { createNoAnswer } from "./no-answer.js";
-import { cleanRelayUrl, DISCOVERY, DISCOVERY_RELAYS, learnRelays, pickDiscovered, pickRelays, publishEvent, queryRelays, readRelayList, RELAY_DISCOVERY_KIND, RELAY_LIST_KIND, RELAY_PICK, verifyEvent, WRAP_KIND, type DiscoveredRelays, type Filter, type NostrEvent, type QueryResult, type RelayNotes } from "@nswp/core";
+import { BITRELAY, cleanRelayUrl, DISCOVERY, DISCOVERY_RELAYS, learnRelays, pickDiscovered, pickRelays, publishEvent, queryRelays, readRelayList, RELAY_DISCOVERY_KIND, RELAY_LIST_KIND, RELAY_PICK, usualBeside, verifyEvent, WRAP_KIND, type DiscoveredRelays, type Filter, type NostrEvent, type QueryResult, type RelayNotes } from "@nswp/core";
 
 /**
  * `queryRelays`, or a stand-in for it, as an option. Written as a method, so a stand-in made for one filter is taken
@@ -96,7 +96,7 @@ export async function sendWell(event: NostrEvent, o: { own: string[]; usual: str
   const tried = [...first.relays];
   if (took < RELAY_PICK.took && !(wrapped && took > 0)) {
     // The usual relays not yet tried, best first, leaving out any found closed to writing.
-    const rest = openOf(o.usual.filter((r) => !tried.includes(cleanRelayUrl(r))), "write", now());
+    const rest = openOf(usualBeside(o.own, o.usual).filter((r) => !tried.includes(cleanRelayUrl(r))), "write", now());
     if (rest.length) {
       const again = await publish(rest, event).catch(() => ({ relays: Object.fromEntries(rest.map((r) => [r, "error: not sent"])) }));
       learnFrom(again.relays, now());
@@ -339,8 +339,11 @@ export async function askOwn(
   const pending: Promise<unknown>[] = [];
   const ask = (urls: string[], ms: number) => askFirst(urls.filter((u) => !asked.has(u)), filter, ms, RELAY_PICK.graceMs, query, now, asked, events, pending);
   // How many answered to the end, and how many count: one that refused to be read (a sign-in, a payment) takes no place.
-  const answered = () => [...asked.values()].filter((a) => a.said === "eose").length;
-  const counted = () => [...asked.values()].filter((a) => !refusedReading(a.said)).length;
+  // Nor does BitRelay, beside others: it has nothing older than itself, so its "nothing here" says little, and a wrong
+  // "none" would start someone's Bag afresh over the one they have.
+  const telling = () => [...asked.entries()].filter(([url]) => url !== BITRELAY || asked.size === 1).map(([, a]) => a);
+  const answered = () => telling().filter((a) => a.said === "eose").length;
+  const counted = () => telling().filter((a) => !refusedReading(a.said)).length;
 
   // What is known of their list now, and what will be known when it comes.
   const known = mine ? keptList(who) : (lists.get(who) ?? null);
@@ -365,7 +368,7 @@ export async function askOwn(
     }
     // Too few answered to be sure there is none: a couple more of the usual relays, before the slow ones are asked again.
     if (events.size === 0 && answered() < Math.max(RELAY_PICK.least, Math.ceil(counted() / 2))) {
-      const wider = openOf(o.usual, "read", now()).filter((u) => !asked.has(u)).slice(0, ASK_WIDER);
+      const wider = openOf(usualBeside(own, o.usual), "read", now()).filter((u) => !asked.has(u)).slice(0, ASK_WIDER);
       if (wider.length) await ask(wider, RELAY_PICK.waveMs);
     }
     // Then once more, waited for longer, each that ran out of time.
@@ -505,6 +508,12 @@ const mayAskBackUp = (relays: readonly string[], o: { query?: unknown }): boolea
 const maySendBackUp = (relays: readonly string[], o: { publish?: unknown; query?: unknown }): boolean =>
   backup && relays.length > 0 && (o.publish ? !!o.query : !o.query && typeof document !== "undefined");
 
+/** Whether a relay answered: BitRelay saying it has nothing, where every other failed, is no answer to stop at. */
+const answeredWell = (got: QueryResult): boolean => {
+  const all = Object.entries(got.relays);
+  return all.some(([url, said]) => said === "eose" && (url !== BITRELAY || got.events.length > 0 || all.length === 1));
+};
+
 /**
  * Ask relays, and where none of them answers, ask a few that monitors have found working. The same call as the
  * core's `queryRelays`: for anything that asks relays and would rather have an answer than none.
@@ -515,7 +524,7 @@ export async function queryBacked(relays: string[], filter: Filter | Filter[], t
   const each = o.onEvent ? { onEvent: o.onEvent } : {};
   const got = await query(relays, filter, timeoutMs, each);
   learnFrom(got.relays, now());
-  if (!mayAskBackUp(relays, o) || Object.values(got.relays).some((said) => said === "eose")) return got;
+  if (!mayAskBackUp(relays, o) || answeredWell(got)) return got;
   const more = (await foundRelays({ not: relays, ...o })).open.slice(0, BACKUP_AT_ONCE);
   if (!more.length) return got;
   const again = await query(more, filter, timeoutMs, each).catch(() => null);

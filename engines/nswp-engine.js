@@ -6236,8 +6236,14 @@ var NSWP = (() => {
   }
 
   // packages/core/dist/relay.js
-  var DEFAULT_RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.snort.social", "wss://nostr.mom"];
-  var ROOM_RELAYS = [...DEFAULT_RELAYS, "wss://offchain.pub", "wss://relay.nostr.net", "wss://nostr.bitcoiner.social", "wss://nostr.oxtr.dev"];
+  var BITRELAY = "wss://relay.bitblocks.network";
+  var LIVE_RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.snort.social", "wss://nostr.mom"];
+  var DEFAULT_RELAYS = [BITRELAY, ...LIVE_RELAYS];
+  var ROOM_RELAYS = [...LIVE_RELAYS, "wss://offchain.pub", "wss://relay.nostr.net", "wss://nostr.bitcoiner.social", "wss://nostr.oxtr.dev"];
+  function liveRelays(named2, usual) {
+    const live = (named2 ?? []).filter((url) => cleanRelayUrl(url) !== BITRELAY);
+    return live.length ? live : [...usual];
+  }
   var RELAY_LIST_KIND = 10002;
   function cleanRelayUrl(url) {
     if (typeof url !== "string" || url.length > 200)
@@ -6315,6 +6321,13 @@ var NSWP = (() => {
      */
     graceMs: 1e3
   };
+  function usualBeside(own2, usual) {
+    const mine = own2.map(cleanRelayUrl).filter(Boolean);
+    if (!mine.length || mine.includes(BITRELAY))
+      return [...usual];
+    const others = usual.filter((url) => cleanRelayUrl(url) !== BITRELAY);
+    return others.length ? others : [...usual];
+  }
   function relayClosed(note, to, now) {
     const at = note?.closed?.[to];
     return at !== void 0 && now - at <= RELAY_PICK.staleMs;
@@ -6358,14 +6371,16 @@ var NSWP = (() => {
     const working = own2.filter((url) => score(url) >= RELAY_PICK.working).length;
     const added = [];
     const someWorking = () => working + added.filter((u) => score(u) >= RELAY_PICK.working).length > 0;
-    for (const url of best([...new Set(o.usual.map(cleanRelayUrl).filter(Boolean))].filter((u) => !own2.includes(u) && open3(u)))) {
+    const usual = [...new Set(usualBeside(o.own, o.usual).map(cleanRelayUrl).filter(Boolean))].filter((u) => !own2.includes(u) && open3(u));
+    const more = usual.length > 1 && usual.includes(BITRELAY) && score(BITRELAY) >= RELAY_PICK.working ? [BITRELAY] : [];
+    for (const url of best(usual.length > 1 ? usual.filter((u) => u !== BITRELAY) : usual)) {
       if (working + added.length >= RELAY_PICK.least && added.length >= (o.usualAtLeast ?? 0))
         break;
       if (score(url) < RELAY_PICK.working && added.length > 0 && someWorking())
         continue;
       added.push(url);
     }
-    return { relays: [...own2, ...added], own: own2.length, added };
+    return { relays: [...own2, ...more, ...added], own: own2.length, added: [...more, ...added] };
   }
   var RELAY_ANSWER_MS = 1500;
   var RELAY_KEEP_MS = 3e4;
@@ -12962,7 +12977,7 @@ postMessage({ t: "started" });
     let took = Object.values(sent.relays).filter((said3) => said3 === "ok").length;
     const tried = [...first.relays];
     if (took < RELAY_PICK.took && !(wrapped2 && took > 0)) {
-      const rest = openOf(o.usual.filter((r) => !tried.includes(cleanRelayUrl(r))), "write", now());
+      const rest = openOf(usualBeside(o.own, o.usual).filter((r) => !tried.includes(cleanRelayUrl(r))), "write", now());
       if (rest.length) {
         const again = await publish(rest, event).catch(() => ({ relays: Object.fromEntries(rest.map((r) => [r, "error: not sent"])) }));
         learnFrom(again.relays, now());
@@ -13102,8 +13117,9 @@ postMessage({ t: "started" });
     const events2 = /* @__PURE__ */ new Map();
     const pending = [];
     const ask = (urls, ms) => askFirst(urls.filter((u) => !asked2.has(u)), filter, ms, RELAY_PICK.graceMs, query, now, asked2, events2, pending);
-    const answered = () => [...asked2.values()].filter((a) => a.said === "eose").length;
-    const counted = () => [...asked2.values()].filter((a) => !refusedReading(a.said)).length;
+    const telling = () => [...asked2.entries()].filter(([url]) => url !== BITRELAY || asked2.size === 1).map(([, a]) => a);
+    const answered = () => telling().filter((a) => a.said === "eose").length;
+    const counted = () => telling().filter((a) => !refusedReading(a.said)).length;
     const known = mine ? keptList(who2) : lists.get(who2) ?? null;
     const coming = listOf(who2, { usual: o.usual, mine, query, ...o.publish ? { publish: o.publish } : {}, now });
     const ownOf = (list2) => readRelayList(list2 ? [list2] : [], who2)?.write ?? [];
@@ -13120,7 +13136,7 @@ postMessage({ t: "started" });
         await ask(batch, RELAY_PICK.waveMs);
       }
       if (events2.size === 0 && answered() < Math.max(RELAY_PICK.least, Math.ceil(counted() / 2))) {
-        const wider = openOf(o.usual, "read", now()).filter((u) => !asked2.has(u)).slice(0, ASK_WIDER);
+        const wider = openOf(usualBeside(own2, o.usual), "read", now()).filter((u) => !asked2.has(u)).slice(0, ASK_WIDER);
         if (wider.length) await ask(wider, RELAY_PICK.waveMs);
       }
       const late = [...asked2.entries()].filter(([, a]) => a.said === "timeout").map(([url]) => url);
@@ -13205,13 +13221,17 @@ postMessage({ t: "started" });
   var BACKUP_ROUNDS = 3;
   var mayAskBackUp = (relays, o) => backup && relays.length > 0 && (!!o.query || typeof document !== "undefined");
   var maySendBackUp = (relays, o) => backup && relays.length > 0 && (o.publish ? !!o.query : !o.query && typeof document !== "undefined");
+  var answeredWell = (got) => {
+    const all = Object.entries(got.relays);
+    return all.some(([url, said3]) => said3 === "eose" && (url !== BITRELAY || got.events.length > 0 || all.length === 1));
+  };
   async function queryBacked(relays, filter, timeoutMs = 4e3, o = {}) {
     const query = o.query ?? queryRelays;
     const now = o.now ?? (() => Date.now());
     const each = o.onEvent ? { onEvent: o.onEvent } : {};
     const got = await query(relays, filter, timeoutMs, each);
     learnFrom(got.relays, now());
-    if (!mayAskBackUp(relays, o) || Object.values(got.relays).some((said3) => said3 === "eose")) return got;
+    if (!mayAskBackUp(relays, o) || answeredWell(got)) return got;
     const more = (await foundRelays({ not: relays, ...o })).open.slice(0, BACKUP_AT_ONCE);
     if (!more.length) return got;
     const again = await query(more, filter, timeoutMs, each).catch(() => null);
@@ -15710,7 +15730,7 @@ ${e.o.says}`;
       this.world = world2;
       this.lobby = this.name === "lobby" || opts.open === true && lobbyName(1, this.name) !== null ? 1 : null;
       this.topic = roomTopic(world2, this.name);
-      this.relays = opts.relays ?? [...ROOM_RELAYS];
+      this.relays = liveRelays(opts.relays, ROOM_RELAYS);
       this.maxMembers = opts.maxMembers ?? ROOM_LIMITS.defaultMaxMembers;
       this.iceServers = opts.iceServers ?? DEFAULT_ICE;
       this.iceFrom = trialAsksNoIce() ? null : opts.iceFrom === void 0 ? ICE_FROM : opts.iceFrom;

@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { randomBytes } from "node:crypto";
-import { cleanWorldOrigin, DEFAULT_RELAYS, decodeNpub, encodeNpub, getPublicKey } from "@nswp/core";
+import { cleanWorldOrigin, decodeNpub, encodeNpub, getPublicKey, LIVE_RELAYS } from "@nswp/core";
 import { createBridge } from "./bridge.js";
 import { commandEars, whisperEars, type Ears, type Transcribe } from "./ears.js";
 
@@ -113,7 +113,7 @@ function main() {
   const command = args.tmux ? (slot: number) => ["tmux", "new-session", "-A", "-s", `nswp-bridge-${slot}`] : plain;
   const cwd = typeof args.cwd === "string" ? args.cwd : homedir();
   if (!existsSync(cwd)) fail(`There is no folder ${cwd}.`);
-  const relays = typeof args.relays === "string" ? args.relays.split(",").map((r) => r.trim()).filter(Boolean) : DEFAULT_RELAYS;
+  const relays = typeof args.relays === "string" ? args.relays.split(",").map((r) => r.trim()).filter(Boolean) : [...LIVE_RELAYS];
   if (!relays.length || relays.some((r) => !/^wss?:\/\//.test(r))) fail("--relays is a list of wss:// addresses, separated by commas.");
   const home = typeof args.home === "string" ? args.home : "https://portal.bitblocks.network/walk/";
 

@@ -20,6 +20,7 @@ import {
   emojiOnly,
   parseSay,
   type ChatGate,
+  liveRelays,
   ROOM_RELAYS,
   getPublicKey,
   guestColor,
@@ -670,7 +671,7 @@ export class RoomSession {
     // fills back up first.
     this.lobby = this.name === "lobby" || (opts.open === true && lobbyName(1, this.name) !== null) ? 1 : null;
     this.topic = roomTopic(world, this.name);
-    this.relays = opts.relays ?? [...ROOM_RELAYS];
+    this.relays = liveRelays(opts.relays, ROOM_RELAYS);
     this.maxMembers = opts.maxMembers ?? ROOM_LIMITS.defaultMaxMembers;
     this.iceServers = opts.iceServers ?? DEFAULT_ICE;
     this.iceFrom = trialAsksNoIce() ? null : opts.iceFrom === undefined ? ICE_FROM : opts.iceFrom;

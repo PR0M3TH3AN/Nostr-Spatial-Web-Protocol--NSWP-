@@ -1443,6 +1443,12 @@ const got = await askWell(filter, { own: theirWriteRelays, usual: DEFAULT_RELAYS
 const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kept } }); // { events, state, relays, own }
 ```
 
+- **BitRelay is the first of the usual relays** (`BITRELAY`, at the head of
+  `DEFAULT_RELAYS`), and always one more than would be asked without it, so
+  no backup loses its place. Someone whose own relay list leaves it out
+  isn't sent to it, or read from it as theirs. It refuses everything live
+  (kinds 20000 to 29999): for those take `LIVE_RELAYS`, `ROOM_RELAYS`, or
+  `liveRelays(named, usual)` for a list someone else wrote.
 - **It remembers how each relay answered,** on the device, and puts the ones
   that have been answering first. Lately counts for more, and a relay that
   hasn't been tried for a week is given another chance.

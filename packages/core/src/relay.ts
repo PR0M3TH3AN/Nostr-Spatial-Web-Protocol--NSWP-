@@ -15,19 +15,38 @@ export interface Filter {
   [tag: `#${string}`]: string[] | undefined;
 }
 
-// Checked 2026-11-17: these accepted WebSocket connections and the reference
-// announcements. relay.damus.io refused WebSocket upgrades from our test network.
-export const DEFAULT_RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.snort.social", "wss://nostr.mom"];
+/**
+ * BitRelay, the first of the usual relays (the owner, 2026-12-21). It keeps records and refuses everything live
+ * (kinds 20000 to 29999: a room's handshake, a terminal's, an agent's state), and has a daily allowance for each key.
+ * So it is always one relay more and never one instead of another (`pickRelays`), and never in a list for live kinds.
+ */
+export const BITRELAY = "wss://relay.bitblocks.network";
 
 /**
- * Where a room's handshake happens (protocol/06-rooms.md, "Finding each other"): eight relays, the four above and
+ * Four relays that also pass live kinds on. Checked 2026-11-17: these accepted WebSocket connections and the
+ * reference announcements. relay.damus.io refused WebSocket upgrades from our test network.
+ */
+export const LIVE_RELAYS: readonly string[] = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.snort.social", "wss://nostr.mom"];
+
+/** The usual relays: where records are looked for and sent, for a world and a person that name none of their own. */
+export const DEFAULT_RELAYS = [BITRELAY, ...LIVE_RELAYS];
+
+/**
+ * Where a room's handshake happens (protocol/06-rooms.md, "Finding each other"): eight relays, `LIVE_RELAYS` and
  * four more, each run by someone else, so two visitors who each reach most of them share several. The owner,
  * 2026-11-25: two of his computers met in the Grove's room on one relay only, one of them reaching nothing else.
  * The four were chosen on 2026-11-25 by the relay monitors' reports (NIP-66), each one's own document (NIP-11: no
  * sign-in, payment or proof of work asked) and an answer from here; all run strfry, which passes room handshakes on.
- * That they carry them is untried until rooms use them. A world that names its own relays uses those instead.
+ * That they carry them is untried until rooms use them. A world that names its own relays uses those instead, but for
+ * BitRelay (`liveRelays`).
  */
-export const ROOM_RELAYS: readonly string[] = [...DEFAULT_RELAYS, "wss://offchain.pub", "wss://relay.nostr.net", "wss://nostr.bitcoiner.social", "wss://nostr.oxtr.dev"];
+export const ROOM_RELAYS: readonly string[] = [...LIVE_RELAYS, "wss://offchain.pub", "wss://relay.nostr.net", "wss://nostr.bitcoiner.social", "wss://nostr.oxtr.dev"];
+
+/** The relays someone named, for a live kind: without BitRelay, which refuses them, and `usual` where that leaves none. */
+export function liveRelays(named: readonly string[] | null | undefined, usual: readonly string[]): string[] {
+  const live = (named ?? []).filter((url) => cleanRelayUrl(url) !== BITRELAY);
+  return live.length ? live : [...usual];
+}
 
 /** A person's own relay list (NIP-65): the relays they say they write to and read from. */
 export const RELAY_LIST_KIND = 10002;
@@ -91,8 +110,11 @@ export function writeRelaysFor(list: RelayList | null, fallback: string[]): { re
   const own = (list?.write ?? []).slice(0, 6);
   if (own.length >= 2) return { relays: own, own: own.length };
   const relays = [...own];
-  for (const url of fallback) {
-    if (relays.length >= 4) break;
+  const usual = usualBeside(own, fallback);
+  // BitRelay is one more, never one of the four.
+  const most = 4 + (usual.length > 1 && usual.includes(BITRELAY) ? 1 : 0);
+  for (const url of usual) {
+    if (relays.length >= most) break;
     if (!relays.includes(url)) relays.push(url);
   }
   return { relays, own: own.length };
@@ -160,6 +182,18 @@ export const RELAY_PICK = {
   graceMs: 1000,
 } as const;
 
+/**
+ * The usual relays, for someone whose own list is `own`. A list of their own that leaves BitRelay out is a choice, and
+ * kept to: BitRelay is no usual relay for them. Someone with no list has all of `usual`, as has everyone where it
+ * names nothing but BitRelay.
+ */
+export function usualBeside(own: readonly string[], usual: readonly string[]): string[] {
+  const mine = own.map(cleanRelayUrl).filter(Boolean);
+  if (!mine.length || mine.includes(BITRELAY)) return [...usual];
+  const others = usual.filter((url) => cleanRelayUrl(url) !== BITRELAY);
+  return others.length ? others : [...usual];
+}
+
 /** Whether a relay is closed to reading or to writing, by what is remembered of it. */
 function relayClosed(note: RelayNote | undefined, to: "read" | "write", now: number): boolean {
   const at = note?.closed?.[to];
@@ -208,6 +242,10 @@ export function learnRelays(notes: RelayNotes, results: Record<string, string>, 
  * look. They are put in order of how well they have been answering. If fewer than `least` of them are thought to
  * be working, the best of the usual relays are added, so that what is sent is kept somewhere that is up.
  * `own` is how many of the result are the person's own; `added` is which were added.
+ *
+ * BitRelay, among the usual relays, is one more than would otherwise be picked, first, while it is answering: with a
+ * daily allowance and nothing older than itself on it, it must not take a backup's place. Never for someone whose own
+ * list leaves it out (`usualBeside`).
  */
 export function pickRelays(o: { own: string[]; usual: string[]; notes: RelayNotes; now: number; for?: "read" | "write"; usualAtLeast?: number }): { relays: string[]; own: number; added: string[] } {
   // A relay found closed to what this is for takes no place: it is left out, theirs or not.
@@ -223,12 +261,14 @@ export function pickRelays(o: { own: string[]; usual: string[]; notes: RelayNote
   // have answered, never were (BitPortal's soak, 2026-12-03). A relay not thought to be working is passed over only
   // where one that is working is already asked.
   const someWorking = () => working + added.filter((u) => score(u) >= RELAY_PICK.working).length > 0;
-  for (const url of best([...new Set(o.usual.map(cleanRelayUrl).filter(Boolean))].filter((u) => !own.includes(u) && open(u)))) {
+  const usual = [...new Set(usualBeside(o.own, o.usual).map(cleanRelayUrl).filter(Boolean))].filter((u) => !own.includes(u) && open(u));
+  const more = usual.length > 1 && usual.includes(BITRELAY) && score(BITRELAY) >= RELAY_PICK.working ? [BITRELAY] : [];
+  for (const url of best(usual.length > 1 ? usual.filter((u) => u !== BITRELAY) : usual)) {
     if (working + added.length >= RELAY_PICK.least && added.length >= (o.usualAtLeast ?? 0)) break;
     if (score(url) < RELAY_PICK.working && added.length > 0 && someWorking()) continue;
     added.push(url);
   }
-  return { relays: [...own, ...added], own: own.length, added };
+  return { relays: [...own, ...more, ...added], own: own.length, added: [...more, ...added] };
 }
 
 export interface QueryResult {
