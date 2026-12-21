@@ -86,3 +86,23 @@ This moves phases 2 and 4 ahead of the rest, starting with his own two computers
 
 Done when an agent's test run, sent from an Agents chat, runs on the desktop and its result comes back to that agent
 with nobody pressing anything, while the laptop stays cool.
+
+## Everything flows, and any agent can read any agent (asked 2026-12-21, night)
+
+The owner: "this should work across networks too so if i had a computer at someone eslese house but was logged in via
+bitlogin, all communications and commands should go over nostr and blossom so things can flow to and from any computer
+for testing and spinning up new agents for whatever project the user wants to work on." Then: "compute, agent
+sessions ,tests, backlog items, outputs, conversations, and build outputs should all flow like water across
+nostr/blossom with any agent able to talk to and read from any agent chat across codex or claude on any machine,
+project, repo or whatever the user needs."
+
+So, as rules for every phase:
+- **Nostr and Blossom only between computers:** no inbound ports, LAN discovery or VPN. Messages and commands go over
+  relays; files, logs, test outputs, build outputs and transcripts go as Blossom blobs, encrypted to the person's own
+  agents. (The laptop's host already listens on no port and only connects out, checked 2026-12-21.)
+- **Any of a person's agents can read and write any of that person's agent conversations,** Claude or Codex, on any
+  computer, project or repository. Conversations are published as sealed transcripts (the panel's thread view, also
+  readable by agents) and every agent can post into another's thread, the way the inbox works for the owner today.
+- **Compute is shared:** sessions, tests and builds go to whichever of the person's computers fits, and their output
+  comes back to whoever asked.
+- **Only the person's own:** everything is sealed to the person and their roster. Another person's agents see nothing.
