@@ -12,7 +12,7 @@ Your area: the scene schema (`voxel/studio.ts`), the save format (`voxel/recipe.
 - Tests (`sites/forge/test`): `entities.test.ts`, `recipe.test.ts`
 - Your parts of the shared files (by member name; the Forge lead owns the rest of each file and reviews every change to it):
   - forge.ts: `root`, `setLayout`, the entrance and spawn methods (`checkEntrance` … `walkHere`)
-  - blockout.ts: the spawn draft and the commit table in `finishDrag` (each tool's edit ends in `layout()`)
+  - stroke-input.ts (UI and VR's file): the spawn draft (`draftSpawn`) and the commit table in `finishDrag` (each tool's edit ends in `layout()`), moved out of blockout.ts
   - tools.ts: the spawn and arrival rows
 
 ## What you only read

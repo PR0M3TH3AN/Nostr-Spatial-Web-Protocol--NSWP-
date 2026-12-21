@@ -11,7 +11,7 @@ Your area: rooms, walls, roofs, stairs, foundations, paths, roads and cables as 
 - Source (`sites/forge/src`): `alignment.ts`, `handles.ts`, `path-drawing.ts`, `road-data.ts`, `road-pattern.ts`, `roads.ts`, `roofs.ts`, `sketch-layer.ts`, `voxel/architecture.ts`, `voxel/face-edit.ts`, `voxel/foundations.ts`, `voxel/frame.ts`, `voxel/inn.ts`, `voxel/joints.ts`, `voxel/openings.ts`, `voxel/sketch.ts`
 - Tests (`sites/forge/test`): `architecture.test.ts`, `face-edit.test.ts`, `inn.test.ts`, `landscape-rooms.test.ts`, `populated-tools.test.ts`, `road-blending.test.ts`, `sketch.test.ts`
 - Your parts of the shared files (by member name; the Forge lead owns the rest of each file and reviews every change to it):
-  - blockout.ts: `buildStructures`, `stageStructures`, `indexBlocks`, the building shells and `viewer`, `setRoads`, `pickRoad`/`clearRoad`, `showSketch`, `orientOutline`, `showOpening`, `maskPart`, `maskSelection`, `wallTarget`, `highlightWall`, `hasRoof`, `isolateGround`, `cutaway`, and the sketch, select and footprint parts of the stroke input
+  - blockout.ts: `buildStructures`, `stageStructures`, `indexBlocks`, the building shells and `viewer`, `setRoads`, `pickRoad`/`clearRoad`, `showSketch`, `orientOutline`, `showOpening`, `maskPart`, `maskSelection`, `wallTarget`, `highlightWall`, `hasRoof`, `isolateGround`, `cutaway`, and the sketch, select and footprint parts of the stroke input (now in stroke-input.ts: `sample`, `align`, the select and footprint branches of `move`)
   - forge.ts: `supportDepth`
   - tools.ts: `tool()`, `transform()`, the path, room, wall, window, preset and snap rows, and `roadTools()`
   - garden-tools.ts (Plants' file): `roadTools`

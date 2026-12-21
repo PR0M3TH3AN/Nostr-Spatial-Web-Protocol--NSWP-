@@ -11,7 +11,7 @@ Your area: lights, shadows, light probes, shade and reflections.
 - Source (`sites/forge/src`): `contact.ts`, `light-guides.ts`, `light-lod.ts`, `light-worker.ts`, `lighting-probes.ts`, `local-reflection.ts`, `probe-grid.ts`, `probe-solve.ts`, `shade.ts`
 - Tests (`sites/forge/test`): `lighting-probes.test.ts`, `light-lod.test.ts`
 - Your parts of the shared files (by member name; the Forge lead owns the rest of each file and reviews every change to it):
-  - blockout.ts: `assignLights`, `updateLights`, `rescale`, `selectLightGuide`, and the light branches of the stroke input
+  - blockout.ts: `assignLights`, `updateLights`, `rescale`, `selectLightGuide`, and the light branches of the stroke input (now in stroke-input.ts)
   - tools.ts: the accent, local light and lamp rows
 
 ## What you only read

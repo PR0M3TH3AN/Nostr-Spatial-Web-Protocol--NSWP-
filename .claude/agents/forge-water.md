@@ -12,6 +12,7 @@ Your area: ponds, rivers, falls, the sea and coast, river beds, and the water ma
 - Tests (`sites/forge/test`): `bank-containment.test.ts`, `bed-reuse.test.ts`, `coast.test.ts`, `crags.test.ts`, `landscape.test.ts`, `ocean.test.ts`, `pond.test.ts`, `ribbons.test.ts`, `river-contact.test.ts`, `river-edit.test.ts`, `spray.test.ts`, `water-edge.test.ts`, `water-mouth.test.ts`, `water-sculpt.test.ts`
 - Your parts of the shared files (by member name; the Forge lead owns the rest of each file and reviews every change to it):
   - blockout.ts: the river, falls and rock state and methods (`riverMode` … `outlineRock`, `rockMode`), `applyLand`, `bindLandscape`, `waterDirty`, `waterMarks`, `resolvedLand`, and the water half of `refreshPlants`
+  - stroke-input.ts (UI and VR's file): the land-mark stroke (`draftMark`, `traceLand`), the rock drag (`rockDrag`) and the river-rock branches of `aim`/`begin`/`move`/`finishDrag`
   - tools.ts: the land layer, sea, ocean and water rows
   - appearance-tools.ts (Materials' file): `water()`
 

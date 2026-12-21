@@ -12,7 +12,7 @@ Both this page and the agent files are written by `node sites/forge/areas.mjs` f
 | Area | Agent | Source files | Tests | What it covers |
 |---|---|---:|---:|---|
 | Terrain | `forge-terrain` | 32 | 23 | the voxel field, sculpting, the mesher, heightmaps, erosion, world generation and ground paint |
-| Plants | `forge-plants` | 11 | 10 | species, growth, placement and scatter, the plant painter, forest recipes, and how plants are drawn |
+| Plants | `forge-plants` | 12 | 10 | species, growth, placement and scatter, the plant painter, forest recipes, and how plants are drawn |
 | Water | `forge-water` | 10 | 14 | ponds, rivers, falls, the sea and coast, river beds, and the water marks plan |
 | Sky | `forge-sky` | 7 | 3 | the day clock, sun and moon, stars, the sky and its backdrop |
 | Weather | `forge-weather` | 3 | 1 | wind, rain and snow, fog, clouds and weather over time |
@@ -26,7 +26,7 @@ Both this page and the agent files are written by `node sites/forge/areas.mjs` f
 | Entities and the scene model | `forge-entities` | 8 | 2 | the scene schema (`voxel/studio.ts`), the save format (`voxel/recipe.ts`), canonical hashing, presets and the spawn point |
 | Physics, machinery and vehicles | `forge-physics` | 8 | 4 | rigid bodies, machines, cables and rigs, fractures, motion and gravity, walking on the world, and vehicles |
 | Audio | `forge-audio` | 3 | 0 | Forge's sounds: wind, machines, music cues, and sound by place and weather |
-| UI and VR | `forge-ui-vr` | 18 | 8 | the editor's panels and their layout, the wrist, toolbar and inspector, desktop and headset input, and the tabletop view |
+| UI and VR | `forge-ui-vr` | 19 | 8 | the editor's panels and their layout, the wrist, toolbar and inspector, desktop and headset input, and the tabletop view |
 | Performance, streaming and architecture | `forge-performance` | 42 | 33 | the Quest 3S budgets, LOD and terrain residency, streamed Blossom pages and tiles, workers and jobs, and the stress and benchmark tools |
 | Multiplayer and co-op | `forge-multiplayer` | 3 | 2 | co-op editing (invites, approval, the shared edit patches) and play-mode networking |
 | Publishing | `forge-publishing` | 33 | 16 | saves and sync, releases and their tiles, doors and discovery, world pictures, review and comments, and the world atlas |
@@ -71,10 +71,10 @@ The voxel field, sculpting, the mesher, heightmaps, erosion, world generation an
 
 Species, growth, placement and scatter, the plant painter, forest recipes, and how plants are drawn.
 
-- Source: `canopy.ts`, `canopy-shade.ts`, `growth.ts`, `hierarchy.ts`, `landscape-biomes.ts`, `needles.ts`, `oak.ts`, `planting.ts`, `prepared-roots.ts`, `region-cover.ts`, `garden-tools.ts`
+- Source: `canopy.ts`, `canopy-shade.ts`, `growth.ts`, `hierarchy.ts`, `landscape-biomes.ts`, `needles.ts`, `oak.ts`, `planting.ts`, `prepared-roots.ts`, `region-cover.ts`, `garden-tools.ts`, `plant-stroke.ts`
 - Tests: `canopy`, `forest-coverage`, `garden`, `hierarchy`, `landscape-biomes`, `oak`, `plant-brush`, `prepared-roots`, `region-cover`, `stroke-ground`
 - In shared files:
-  - blockout.ts: `PlantGrid`, the plant fields (`draftPlants`, `pickPlant`, `specimen`, …), `canLift`, `refreshStroke`, `resettlePlants`, `invalidateGround`, `stagePlants`, `refreshPlants`, `refreshGroundProbes`, and the plant dab (`plant`)
+  - blockout.ts: the plant fields (`draftPlants`, `pickPlant`, `specimen`, …), `canLift`, `refreshStroke`, `resettlePlants`, `invalidateGround`, `stagePlants`, `refreshPlants`, `refreshGroundProbes`; the plant dab (`plant`) and `PlantGrid` moved to `plant-stroke.ts`, and the dab's stroke state (`lastDab`, `plantGrid`, `plantChanged`) lives in stroke-input.ts (UI and VR's file)
   - landscape.ts (Water's file): `compile`, `resettle` and `scatter`, the global placement pass
   - forge.ts: `populateGroves`
   - tools.ts: the plant rows and `plantTools()`
@@ -93,6 +93,7 @@ Ponds, rivers, falls, the sea and coast, river beds, and the water marks plan.
 - Tests: `bank-containment`, `bed-reuse`, `coast`, `crags`, `landscape`, `ocean`, `pond`, `ribbons`, `river-contact`, `river-edit`, `spray`, `water-edge`, `water-mouth`, `water-sculpt`
 - In shared files:
   - blockout.ts: the river, falls and rock state and methods (`riverMode` … `outlineRock`, `rockMode`), `applyLand`, `bindLandscape`, `waterDirty`, `waterMarks`, `resolvedLand`, and the water half of `refreshPlants`
+  - stroke-input.ts (UI and VR's file): the land-mark stroke (`draftMark`, `traceLand`), the rock drag (`rockDrag`) and the river-rock branches of `aim`/`begin`/`move`/`finishDrag`
   - tools.ts: the land layer, sea, ocean and water rows
   - appearance-tools.ts (Materials' file): `water()`
 - Seams:
@@ -139,7 +140,7 @@ Lights, shadows, light probes, shade and reflections.
 - Source: `contact.ts`, `light-guides.ts`, `light-lod.ts`, `light-worker.ts`, `lighting-probes.ts`, `local-reflection.ts`, `probe-grid.ts`, `probe-solve.ts`, `shade.ts`
 - Tests: `lighting-probes`, `light-lod`
 - In shared files:
-  - blockout.ts: `assignLights`, `updateLights`, `rescale`, `selectLightGuide`, and the light branches of the stroke input
+  - blockout.ts: `assignLights`, `updateLights`, `rescale`, `selectLightGuide`, and the light branches of the stroke input (now in stroke-input.ts)
   - tools.ts: the accent, local light and lamp rows
 - Seams:
   - `light-lod.ts` `lightGain`/`forgeLighting` is read by Water, FX and Plants: you decide.
@@ -169,7 +170,7 @@ Rooms, walls, roofs, stairs, foundations, paths, roads and cables as built thing
 - Source: `alignment.ts`, `handles.ts`, `path-drawing.ts`, `road-data.ts`, `road-pattern.ts`, `roads.ts`, `roofs.ts`, `sketch-layer.ts`, `voxel/architecture.ts`, `voxel/face-edit.ts`, `voxel/foundations.ts`, `voxel/frame.ts`, `voxel/inn.ts`, `voxel/joints.ts`, `voxel/openings.ts`, `voxel/sketch.ts`
 - Tests: `architecture`, `face-edit`, `inn`, `landscape-rooms`, `populated-tools`, `road-blending`, `sketch`
 - In shared files:
-  - blockout.ts: `buildStructures`, `stageStructures`, `indexBlocks`, the building shells and `viewer`, `setRoads`, `pickRoad`/`clearRoad`, `showSketch`, `orientOutline`, `showOpening`, `maskPart`, `maskSelection`, `wallTarget`, `highlightWall`, `hasRoof`, `isolateGround`, `cutaway`, and the sketch, select and footprint parts of the stroke input
+  - blockout.ts: `buildStructures`, `stageStructures`, `indexBlocks`, the building shells and `viewer`, `setRoads`, `pickRoad`/`clearRoad`, `showSketch`, `orientOutline`, `showOpening`, `maskPart`, `maskSelection`, `wallTarget`, `highlightWall`, `hasRoof`, `isolateGround`, `cutaway`, and the sketch, select and footprint parts of the stroke input (now in stroke-input.ts: `sample`, `align`, the select and footprint branches of `move`)
   - forge.ts: `supportDepth`
   - tools.ts: `tool()`, `transform()`, the path, room, wall, window, preset and snap rows, and `roadTools()`
   - garden-tools.ts (Plants' file): `roadTools`
@@ -230,7 +231,7 @@ Signals and circuits, rules, the director, zones, signs and displays, objectives
 - Tests: `game-hud`, `goal-book`, `journal`, `play-rules`, `room-objectives`, `volumes`
 - In shared files:
   - forge.ts: `trackSignal`, the signal routing in `impact`, `updateSign`
-  - blockout.ts: the zone drafts and the zone branches of the stroke input
+  - blockout.ts: the zone settings (`zoneKind` … `zoneSelection`, `onZonePreview`); the zone draft (`draftZone`) and the zone branches of the stroke input now live in stroke-input.ts
   - tools.ts: `zoneTools()`, the sign rows, `hudTools()`
   - main.ts: the expedition start
 - Seams:
@@ -246,7 +247,7 @@ The scene schema (`voxel/studio.ts`), the save format (`voxel/recipe.ts`), canon
 - Tests: `entities`, `recipe`
 - In shared files:
   - forge.ts: `root`, `setLayout`, the entrance and spawn methods (`checkEntrance` … `walkHere`)
-  - blockout.ts: the spawn draft and the commit table in `finishDrag` (each tool's edit ends in `layout()`)
+  - stroke-input.ts (UI and VR's file): the spawn draft (`draftSpawn`) and the commit table in `finishDrag` (each tool's edit ends in `layout()`), moved out of blockout.ts
   - tools.ts: the spawn and arrival rows
 - Seams:
   - You own the schema. Every area's new field, limit or type lands in `voxel/studio.ts` or `voxel/strokes.ts`, and you review it: an old save must still load and hash the same (`stateRoot`), a new field is optional or versioned, and `normalize` keeps every device's result identical.
@@ -286,11 +287,11 @@ Forge's sounds: wind, machines, music cues, and sound by place and weather.
 
 The editor's panels and their layout, the wrist, toolbar and inspector, desktop and headset input, and the tabletop view.
 
-- Source: `arm-workspace.ts`, `compass.ts`, `comment-voice.ts`, `dictate.ts`, `dictate.html`, `inspector.ts`, `input-map.ts`, `input-tools.ts`, `overview.ts`, `scale-guide.ts`, `slider-steps.ts`, `toolbar.ts`, `tool-icons.ts`, `welcome.ts`, `workspace.ts`, `world-panel.ts`, `wrist.ts`, `wrist-art.ts`
+- Source: `arm-workspace.ts`, `compass.ts`, `comment-voice.ts`, `dictate.ts`, `dictate.html`, `inspector.ts`, `input-map.ts`, `input-tools.ts`, `overview.ts`, `scale-guide.ts`, `slider-steps.ts`, `stroke-input.ts`, `toolbar.ts`, `tool-icons.ts`, `welcome.ts`, `workspace.ts`, `world-panel.ts`, `wrist.ts`, `wrist-art.ts`
 - Tests: `airlock`, `arm-workspace`, `comment-voice`, `input-map`, `palette-ray`, `slider-steps`, `welcome`, `wrist`
 - In shared files:
   - forge.ts: `listenDesk`, `headsetFrame`, `disconnectHand`, `grip`, `resizable`, `hit`, `setMode`, `resize`, `showBrush`, `paintNormal`, `toggleView`, `holdSign` … `placeSigns`, `warning`/`refuse`, and the constructor's key and pointer listeners
-  - blockout.ts: `overlays`, `drawing`, `dimensions`; the stroke input dispatcher (`aim`, `begin`, `move`, `cancel`, `finishDrag`) until it moves to its own module
+  - blockout.ts: `overlays`, and the thin delegating members (`aim`, `begin`, `move`, `cancel`, `finishDrag`, `drawing`, `dimensions`, `faceNormal`, `aimDir`, `screenUp`, `surfaceSlot`, `onSoil`) for the stroke input dispatcher, which is now `stroke-input.ts` (`StrokeInput`, yours) with the gesture state
   - tools.ts: the helpers and the slider step rows; each area owns its own rows
 - Seams:
   - `workspace.ts` (`topGroups`, `railGroups`, `skyGroups`) orders every action on desktop and in VR: you decide the order; each area decides its own rows' contents.

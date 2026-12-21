@@ -12,7 +12,7 @@ Your area: signals and circuits, rules, the director, zones, signs and displays,
 - Tests (`sites/forge/test`): `game-hud.test.ts`, `goal-book.test.ts`, `journal.test.ts`, `play-rules.test.ts`, `room-objectives.test.ts`, `volumes.test.ts`
 - Your parts of the shared files (by member name; the Forge lead owns the rest of each file and reviews every change to it):
   - forge.ts: `trackSignal`, the signal routing in `impact`, `updateSign`
-  - blockout.ts: the zone drafts and the zone branches of the stroke input
+  - blockout.ts: the zone settings (`zoneKind` … `zoneSelection`, `onZonePreview`); the zone draft (`draftZone`) and the zone branches of the stroke input now live in stroke-input.ts
   - tools.ts: `zoneTools()`, the sign rows, `hudTools()`
   - main.ts: the expedition start
 

@@ -42,11 +42,11 @@ export const areas = [
     id: "plants", title: "Plants",
     brief: "species, growth, placement and scatter, the plant painter, forest recipes, and how plants are drawn",
     src: words(`canopy.ts canopy-shade.ts growth.ts hierarchy.ts landscape-biomes.ts needles.ts oak.ts planting.ts
-      prepared-roots.ts region-cover.ts garden-tools.ts`),
+      prepared-roots.ts region-cover.ts garden-tools.ts plant-stroke.ts`),
     tests: words(`canopy forest-coverage garden hierarchy landscape-biomes oak plant-brush prepared-roots region-cover
       stroke-ground`),
     shared: [
-      "blockout.ts: `PlantGrid`, the plant fields (`draftPlants`, `pickPlant`, `specimen`, …), `canLift`, `refreshStroke`, `resettlePlants`, `invalidateGround`, `stagePlants`, `refreshPlants`, `refreshGroundProbes`, and the plant dab (`plant`)",
+      "blockout.ts: the plant fields (`draftPlants`, `pickPlant`, `specimen`, …), `canLift`, `refreshStroke`, `resettlePlants`, `invalidateGround`, `stagePlants`, `refreshPlants`, `refreshGroundProbes`; the plant dab (`plant`) and `PlantGrid` moved to `plant-stroke.ts`, and the dab's stroke state (`lastDab`, `plantGrid`, `plantChanged`) lives in stroke-input.ts (UI and VR's file)",
       "landscape.ts (Water's file): `compile`, `resettle` and `scatter`, the global placement pass",
       "forge.ts: `populateGroves`",
       "tools.ts: the plant rows and `plantTools()`",
@@ -68,6 +68,7 @@ export const areas = [
       water-edge water-mouth water-sculpt`),
     shared: [
       "blockout.ts: the river, falls and rock state and methods (`riverMode` … `outlineRock`, `rockMode`), `applyLand`, `bindLandscape`, `waterDirty`, `waterMarks`, `resolvedLand`, and the water half of `refreshPlants`",
+      "stroke-input.ts (UI and VR's file): the land-mark stroke (`draftMark`, `traceLand`), the rock drag (`rockDrag`) and the river-rock branches of `aim`/`begin`/`move`/`finishDrag`",
       "tools.ts: the land layer, sea, ocean and water rows",
       "appearance-tools.ts (Materials' file): `water()`",
     ],
@@ -118,7 +119,7 @@ export const areas = [
       probe-grid.ts probe-solve.ts shade.ts`),
     tests: words(`lighting-probes light-lod`),
     shared: [
-      "blockout.ts: `assignLights`, `updateLights`, `rescale`, `selectLightGuide`, and the light branches of the stroke input",
+      "blockout.ts: `assignLights`, `updateLights`, `rescale`, `selectLightGuide`, and the light branches of the stroke input (now in stroke-input.ts)",
       "tools.ts: the accent, local light and lamp rows",
     ],
     seams: [
@@ -154,7 +155,7 @@ export const areas = [
       voxel/openings.ts voxel/sketch.ts`),
     tests: words(`architecture face-edit inn landscape-rooms populated-tools road-blending sketch`),
     shared: [
-      "blockout.ts: `buildStructures`, `stageStructures`, `indexBlocks`, the building shells and `viewer`, `setRoads`, `pickRoad`/`clearRoad`, `showSketch`, `orientOutline`, `showOpening`, `maskPart`, `maskSelection`, `wallTarget`, `highlightWall`, `hasRoof`, `isolateGround`, `cutaway`, and the sketch, select and footprint parts of the stroke input",
+      "blockout.ts: `buildStructures`, `stageStructures`, `indexBlocks`, the building shells and `viewer`, `setRoads`, `pickRoad`/`clearRoad`, `showSketch`, `orientOutline`, `showOpening`, `maskPart`, `maskSelection`, `wallTarget`, `highlightWall`, `hasRoof`, `isolateGround`, `cutaway`, and the sketch, select and footprint parts of the stroke input (now in stroke-input.ts: `sample`, `align`, the select and footprint branches of `move`)",
       "forge.ts: `supportDepth`",
       "tools.ts: `tool()`, `transform()`, the path, room, wall, window, preset and snap rows, and `roadTools()`",
       "garden-tools.ts (Plants' file): `roadTools`",
@@ -224,7 +225,7 @@ export const areas = [
     tests: words(`game-hud goal-book journal play-rules room-objectives volumes`),
     shared: [
       "forge.ts: `trackSignal`, the signal routing in `impact`, `updateSign`",
-      "blockout.ts: the zone drafts and the zone branches of the stroke input",
+      "blockout.ts: the zone settings (`zoneKind` … `zoneSelection`, `onZonePreview`); the zone draft (`draftZone`) and the zone branches of the stroke input now live in stroke-input.ts",
       "tools.ts: `zoneTools()`, the sign rows, `hudTools()`",
       "main.ts: the expedition start",
     ],
@@ -242,7 +243,7 @@ export const areas = [
     tests: words(`entities recipe`),
     shared: [
       "forge.ts: `root`, `setLayout`, the entrance and spawn methods (`checkEntrance` … `walkHere`)",
-      "blockout.ts: the spawn draft and the commit table in `finishDrag` (each tool's edit ends in `layout()`)",
+      "stroke-input.ts (UI and VR's file): the spawn draft (`draftSpawn`) and the commit table in `finishDrag` (each tool's edit ends in `layout()`), moved out of blockout.ts",
       "tools.ts: the spawn and arrival rows",
     ],
     seams: [
@@ -287,12 +288,12 @@ export const areas = [
     id: "ui-vr", title: "UI and VR",
     brief: "the editor's panels and their layout, the wrist, toolbar and inspector, desktop and headset input, and the tabletop view",
     src: words(`arm-workspace.ts compass.ts comment-voice.ts dictate.ts dictate.html inspector.ts input-map.ts
-      input-tools.ts overview.ts scale-guide.ts slider-steps.ts toolbar.ts tool-icons.ts welcome.ts workspace.ts
-      world-panel.ts wrist.ts wrist-art.ts`),
+      input-tools.ts overview.ts scale-guide.ts slider-steps.ts stroke-input.ts toolbar.ts tool-icons.ts welcome.ts
+      workspace.ts world-panel.ts wrist.ts wrist-art.ts`),
     tests: words(`airlock arm-workspace comment-voice input-map palette-ray slider-steps welcome wrist`),
     shared: [
       "forge.ts: `listenDesk`, `headsetFrame`, `disconnectHand`, `grip`, `resizable`, `hit`, `setMode`, `resize`, `showBrush`, `paintNormal`, `toggleView`, `holdSign` … `placeSigns`, `warning`/`refuse`, and the constructor's key and pointer listeners",
-      "blockout.ts: `overlays`, `drawing`, `dimensions`; the stroke input dispatcher (`aim`, `begin`, `move`, `cancel`, `finishDrag`) until it moves to its own module",
+      "blockout.ts: `overlays`, and the thin delegating members (`aim`, `begin`, `move`, `cancel`, `finishDrag`, `drawing`, `dimensions`, `faceNormal`, `aimDir`, `screenUp`, `surfaceSlot`, `onSoil`) for the stroke input dispatcher, which is now `stroke-input.ts` (`StrokeInput`, yours) with the gesture state",
       "tools.ts: the helpers and the slider step rows; each area owns its own rows",
     ],
     seams: [

@@ -8,10 +8,10 @@ Your area: species, growth, placement and scatter, the plant painter, forest rec
 
 ## What you own
 
-- Source (`sites/forge/src`): `canopy.ts`, `canopy-shade.ts`, `growth.ts`, `hierarchy.ts`, `landscape-biomes.ts`, `needles.ts`, `oak.ts`, `planting.ts`, `prepared-roots.ts`, `region-cover.ts`, `garden-tools.ts`
+- Source (`sites/forge/src`): `canopy.ts`, `canopy-shade.ts`, `growth.ts`, `hierarchy.ts`, `landscape-biomes.ts`, `needles.ts`, `oak.ts`, `planting.ts`, `prepared-roots.ts`, `region-cover.ts`, `garden-tools.ts`, `plant-stroke.ts`
 - Tests (`sites/forge/test`): `canopy.test.ts`, `forest-coverage.test.ts`, `garden.test.ts`, `hierarchy.test.ts`, `landscape-biomes.test.ts`, `oak.test.ts`, `plant-brush.test.ts`, `prepared-roots.test.ts`, `region-cover.test.ts`, `stroke-ground.test.ts`
 - Your parts of the shared files (by member name; the Forge lead owns the rest of each file and reviews every change to it):
-  - blockout.ts: `PlantGrid`, the plant fields (`draftPlants`, `pickPlant`, `specimen`, …), `canLift`, `refreshStroke`, `resettlePlants`, `invalidateGround`, `stagePlants`, `refreshPlants`, `refreshGroundProbes`, and the plant dab (`plant`)
+  - blockout.ts: the plant fields (`draftPlants`, `pickPlant`, `specimen`, …), `canLift`, `refreshStroke`, `resettlePlants`, `invalidateGround`, `stagePlants`, `refreshPlants`, `refreshGroundProbes`; the plant dab (`plant`) and `PlantGrid` moved to `plant-stroke.ts`, and the dab's stroke state (`lastDab`, `plantGrid`, `plantChanged`) lives in stroke-input.ts (UI and VR's file)
   - landscape.ts (Water's file): `compile`, `resettle` and `scatter`, the global placement pass
   - forge.ts: `populateGroves`
   - tools.ts: the plant rows and `plantTools()`
@@ -21,10 +21,11 @@ Your area: species, growth, placement and scatter, the plant painter, forest rec
 - Entities and the scene model: `catalog.ts`, `voxel/recipe.ts`, `voxel/studio.ts`
 - Lighting: `contact.ts`, `light-lod.ts`
 - Materials: `appearance-tools.ts`
-- Performance, streaming and architecture: `detail.ts`, `editor-eye.ts`, `visibility.ts`
+- Performance, streaming and architecture: `detail.ts`, `editor-eye.ts`, `regional-budget.ts`, `visibility.ts`
 - Shared files (the Forge lead's): `forge.ts`
 - Structures and roads: `road-data.ts`, `voxel/architecture.ts`, `voxel/frame.ts`, `voxel/joints.ts`, `voxel/sketch.ts`
 - Terrain: `voxel/field.ts`, `voxel/heightmap.ts`, `voxel/noise.ts`
+- UI and VR: `stroke-input.ts`
 - Water: `landscape.ts`, `voxel/basins.ts`, `voxel/pond.ts`, `water-geometry.ts`
 - Weather: `wind.ts`
 - The kit (`packages/sdk`, `packages/core`) is the NSWP builder's: report a kit change you need to the Forge lead.

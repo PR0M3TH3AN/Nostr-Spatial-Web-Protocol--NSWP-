@@ -8,23 +8,26 @@ Your area: the editor's panels and their layout, the wrist, toolbar and inspecto
 
 ## What you own
 
-- Source (`sites/forge/src`): `arm-workspace.ts`, `compass.ts`, `comment-voice.ts`, `dictate.ts`, `dictate.html`, `inspector.ts`, `input-map.ts`, `input-tools.ts`, `overview.ts`, `scale-guide.ts`, `slider-steps.ts`, `toolbar.ts`, `tool-icons.ts`, `welcome.ts`, `workspace.ts`, `world-panel.ts`, `wrist.ts`, `wrist-art.ts`
+- Source (`sites/forge/src`): `arm-workspace.ts`, `compass.ts`, `comment-voice.ts`, `dictate.ts`, `dictate.html`, `inspector.ts`, `input-map.ts`, `input-tools.ts`, `overview.ts`, `scale-guide.ts`, `slider-steps.ts`, `stroke-input.ts`, `toolbar.ts`, `tool-icons.ts`, `welcome.ts`, `workspace.ts`, `world-panel.ts`, `wrist.ts`, `wrist-art.ts`
 - Tests (`sites/forge/test`): `airlock.test.ts`, `arm-workspace.test.ts`, `comment-voice.test.ts`, `input-map.test.ts`, `palette-ray.test.ts`, `slider-steps.test.ts`, `welcome.test.ts`, `wrist.test.ts`
 - Your parts of the shared files (by member name; the Forge lead owns the rest of each file and reviews every change to it):
   - forge.ts: `listenDesk`, `headsetFrame`, `disconnectHand`, `grip`, `resizable`, `hit`, `setMode`, `resize`, `showBrush`, `paintNormal`, `toggleView`, `holdSign` … `placeSigns`, `warning`/`refuse`, and the constructor's key and pointer listeners
-  - blockout.ts: `overlays`, `drawing`, `dimensions`; the stroke input dispatcher (`aim`, `begin`, `move`, `cancel`, `finishDrag`) until it moves to its own module
+  - blockout.ts: `overlays`, and the thin delegating members (`aim`, `begin`, `move`, `cancel`, `finishDrag`, `drawing`, `dimensions`, `faceNormal`, `aimDir`, `screenUp`, `surfaceSlot`, `onSoil`) for the stroke input dispatcher, which is now `stroke-input.ts` (`StrokeInput`, yours) with the gesture state
   - tools.ts: the helpers and the slider step rows; each area owns its own rows
 
 ## What you only read
 
-- Entities and the scene model: `voxel/canonical.ts`, `voxel/studio.ts`
+- Entities and the scene model: `catalog.ts`, `entities.ts`, `voxel/canonical.ts`, `voxel/studio.ts`
+- Gameplay director and triggers: `zones.ts`
 - Materials: `material-panel.ts`
 - Performance, streaming and architecture: `editor-preview.ts`
+- Plants: `plant-stroke.ts`
 - Publishing: `cloud.ts`
 - Shared files (the Forge lead's): `blockout.ts`, `forge.ts`
 - Sky: `sky-controls.ts`
-- Structures and roads: `voxel/architecture.ts`
-- Terrain: `elevation-controls.ts`, `voxel/field.ts`
+- Structures and roads: `handles.ts`, `path-drawing.ts`, `voxel/architecture.ts`, `voxel/frame.ts`, `voxel/joints.ts`, `voxel/sketch.ts`
+- Terrain: `elevation-controls.ts`, `geology.ts`, `voxel/field.ts`
+- Water: `landscape.ts`, `voxel/pond.ts`
 - The kit (`packages/sdk`, `packages/core`) is the NSWP builder's: report a kit change you need to the Forge lead.
 
 ## Seams, and who decides
