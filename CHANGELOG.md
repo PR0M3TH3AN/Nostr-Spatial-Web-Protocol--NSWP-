@@ -5,6 +5,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **A landing sounds as a jump does** (the owner: "there is a sound when landing that doesent sound right. Can we make the landing sound the same as the jumping sound"): two footsteps back to back, a little louder than a step, where a jump comes down (`addJump`), where a long move at once lands (`moved`) and for an engine's `play("land")` (the Godot visitor's). New `sounds.landed()`. A world's own `land` file still plays instead; a world that silenced `land` or its steps hears none.
+## 0.171.0
+
+- **The kit's plugin, cut for kit 0.171.0** (`plugins/bitportal-kit/`, version 0.171.0): nothing in it changed since kit 0.170.1, so there is nothing new to publish.
 - **Local headset panels.** A client can provide one interactive surface for a client tab in the floating console. Pointer hits and stick scrolling stay on that surface. Worlds cannot register one through the bridge.
 
 - **Headset conversations.** Recent messages show the correct age. Long thread names and suggestions stay within their fields, leaving Close, Send and the other tabs accessible.

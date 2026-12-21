@@ -4,68 +4,49 @@ Everything that waits on the owner, in one place. The orchestrator keeps it curr
 them, and adds new ones the day they come up. Nothing secret is written here. Quest checks have their full steps in
 [owner-quest-checks.md](owner-quest-checks.md); this list names them and says which come first.
 
-Last updated: 2026-12-16, after midnight (kit 0.168.0 live; BitLogin 36c6e3f live).
+Last updated: 2026-12-21 (kit 0.170.1 live; the BitBrowser update feed offers the Dev 2026-12-21 picker build).
 
-## On the computer (about 20 minutes in all)
+Done since 2026-12-16 and taken off: the Forge #1973 deploy (live 2026-12-21, build f464c5e7), Blossom on BitRelay, your BitRelay allowance, the kit plugin 0.166.1, and the
+BitUnlock steps up to listing both plans.
 
-### 1. ~~Blossom on BitRelay~~ Done
+## Your word, in a session (about 10 minutes in all)
 
-Your part finished on 2026-12-16: the buckets and the token permission (by the orchestrator, at your word), and CSAM
-scanning (you verified the email). [bitrelay PR #42](https://github.com/PR0M3TH3AN/bitrelay/pull/42) is merged, and
-BitRelay is deploying it: staging first, then blossom.bitblocks.network.
+- [ ] **1. Promote BitLogin beta to production.** Draft
+  [bitlogin #262](https://github.com/PR0M3TH3AN/bitlogin/pull/262) carries the reviewed Agents backlog work from
+  [#256](https://github.com/PR0M3TH3AN/bitlogin/pull/256). Say yes in the BitLogin session.
+- [ ] **2. BitRelay's production deploy,** after its release branch (`codex/agents-release-1218`) is merged into
+  main. BitRelay will say what changes. Say yes in the BitRelay session.
+- [ ] **3. Switch BitRelay's usage watch to the new script.** Say yes in the BitRelay session.
 
-### 2. ~~Claim your BitRelay allowance~~ Done
+## On the computer (about 15 minutes in all)
 
-Claimed on 2026-12-16 for your personal key (npub15jnt…), as an imported key. BitRelay's account page shows 10 MB and
-100 new records a day.
+- [ ] **4. Sign the BitAgents backlog roster in BitPortal, and approve the first backlog import.** The BitAgents
+  session is writing the exact steps: steps coming.
+- [ ] **5. In Brave, give BitLogin access again,** so the private ZIP live retry can run.
+- [ ] **6. Install the BitAgents mailbox for Claude sessions.** The change is being prepared; the session will say
+  when it is ready and what to run.
+- [ ] **7. Make one small real purchase of BitRelay Plus** (about 1,010 sats; as seller, 1,000 come back to you).
+  Still open from 2026-12-16; the steps are in BitUnlock's docs/PAID_PATH_TEST.md.
 
-### 3. ~~Publish kit plugin 0.166.1~~ Done
+## In the headset (about 30 minutes, in this order)
 
-Published by the orchestrator at your word on 2026-12-16: bitportal-kit@0.166.1, signed by the official key,
-read back from nos.lol and relay.primal.net. From now on the orchestrator publishes each release's plugin itself.
+Update BitBrowser first: the update feed offers the Dev 2026-12-21 picker build.
 
-### 4. BitUnlock, for BitRelay's paid plans (under way)
-
-Paid plans are built and live but switched off. On 2026-12-16 you chose your personal key (npub15jnt…) as the seller
-and said to deploy BitUnlock's site. BitUnlock's seller portal now has a Products form (bitunlock PRs 90–94, merged).
-The steps are in BitUnlock's docs/PAID_PATH_TEST.md; the orchestrator walks you through them in your Brave.
-
-- [x] Seller key chosen: your personal key. It is BitUnlock's admin key, so no allowlisting is needed.
-- [x] Deploy BitUnlock's site with the Products form: live since 2026-12-16; the seller-page fixes (PRs 97, 98) too.
-- [x] Sign in as your personal key and make the store account: done 2026-12-16 (fee cap 1%, 10 to 5,000 sats).
-- [x] Say where sales are paid: done 2026-12-16, by Lightning address (pr0m3th3an@coinos.io; Coinos confirms
-  payments). Wallet connections (NWC) were taken off /connect at your word.
-- [x] Sign BitRelay Plus (1,000 sats for 30 days): listed 2026-12-16.
-- [x] Sign BitRelay Creator (5,000 sats for 30 days): listed 2026-12-16.
-- [x] Say whether buying may open at bitlogin.network: yes, 2026-12-16 ("Yes buying may open. Test it however you
-  need to"). BitLogin runs a whole purchase with pretend money after its next release, then opens buying.
-- [ ] Make one small real purchase of Plus (about 1,010 sats; as seller, 1,000 come back to you).
-
-## In the headset (about 15 minutes, in this order)
-
-Update BitBrowser first: the update feed offers 19r.
-
-- [ ] **5. Post or follow in a world, signed in by phone.** This is the top priority. It has been fixed since kit
-  0.166.0, but only checked in code and unit tests, never on a real headset.
-  - Sign in with your phone, go into a world (the Grove, then Cyberspace), and post a note or follow someone.
-  - Expect: BitLogin asks once in each world, and it's sent. Not "That wasn't sent: your sign-in said no."
-  - Also say: what name Cyberspace shows for you.
-- [ ] **6. Quest check 105:** a far door by the trigger, and the words under the arm menu (3 minutes).
-- [ ] **7. Quest check 106:** into a COMBATRIG contract without the half-second freeze (2 minutes).
-- [ ] **8. Quest check 107:** a blocked world warns, and moves within COMBATRIG go straight through (3 minutes).
-  BitBrowser 19r covers it.
-- [ ] **9. Quest check 108:** the arm menu stays on its arm while your other hand presses it (2 minutes). Live
-  since kit 0.167.0 (2026-12-16), in every world.
-- [ ] **10. Quest check 109:** the doors are clear again (3 minutes). Live everywhere since 2026-12-16: kit 0.168.0
-  in every world, and BitPortal 568 in your room and Cyberspace.
+- [ ] **8. Three new Quest 3S checks,** each once it is out (111 and 112 are ready now):
+  - **Quest check 111. The Forge over water:** the brush, your hands and the menu's guide lines, at Lantern Tarn.
+    Live since 2026-12-21 (build f464c5e7). Also the three 30-second Lantern Tarn runs it lists.
+  - **Quest check 112. The BitBrowser Dev picker build:** the file picker, staying signed in, the microphone and
+    dictation, the keyboard, BitLogin's popup, and saving files. Ready now.
+  - **The Agents menu in VR,** once BitPortal deploys it. It gets its number and steps then; until then, BitPortal's
+    [Agents in VR checklist](https://github.com/PR0M3TH3AN/bitportal/blob/main/docs/TODO.md#agents-in-vr).
+- [ ] **9. Older Quest checks, still unanswered:** posting or following in a world signed in by phone, and checks
+  105 to 110 (a far door by the trigger, a COMBATRIG contract without the freeze, a blocked world's warning, the arm
+  menu staying on its arm, the doors clear again, the Agents tab in BitBrowser).
 
 For each check, tell the orchestrator what you saw, in a sentence or two. The full steps are in
 [owner-quest-checks.md](owner-quest-checks.md), under the same numbers.
 
 ## Decisions (none open)
 
-All the decisions put to you today are answered:
-- Blossom on the existing Worker, with the 6 GB stop and the free room;
-- the blossom.bitblocks.network address;
-- scripted Forge items in the first version;
-- relay plans bought through BitLogin.
+Your idea of calling BitPortal Agents "BitAgents" everywhere is written down as a proposal in
+[backlog/fleet-on-bitagents.md](backlog/fleet-on-bitagents.md); nothing waits on you for it today.

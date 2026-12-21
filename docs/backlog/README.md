@@ -29,36 +29,19 @@ request that does the work. The page of what is in motion (the board,
 What is being worked on now and what comes next, in order, kept by the orchestrator and changed the day it moves.
 The owner's backlog page reads this list. Each line: the item, who has it, and where it stands.
 
-The owner's word (2026-12-11): the HUD and sign-in (phone login above all) solid and verified reliable before much
-effort goes into new worlds. Since 2026-12-11 checks run on the owner's desktop ("Bitportal test session").
+Today's order (2026-12-21), after Codex's weekend work. The owner's word of 2026-12-11 still holds: the HUD and
+sign-in (phone login above all) solid before much effort goes into new worlds. Heavy checks run on the owner's desktop.
 
-1. `bitbrowser-combatrig-quest-performance`: the owner's blocker for the week of 2026-12-14. Worlds owns COMBATRIG
-   (Astra's handoff, dd9beef35 live; Astra's BitBrowser work merged as #77): a sealed baseline, then the Water Plant
-   exterior's draws; Performance builds the meter's phase markers; BitBrowser rules out its own per-frame cost. With it, `headset-calls-per-eye`: the kit's own headset draws counted (the held hands
-   26 of 29 an eye), the hands in three draws a side in review (Performance), `cathedral-look` judging each eye; the
-   Grove's own 45 desk calls are Worlds' to trim.
-2. `bitlogin-window-in-vr-where-windows-work`: BitLogin's window as a headset panel is live (BitLogin release
-   e328f0d, 2026-12-11, the owner's yes). BitBrowser's engine build is running on the ThinkPad (about 20 hours, in
-   turns); then Quest check 76. The guest's "Create an account" in that window (NSWP 1510, the NSWP builder) merges
-   once BitLogin's live check confirms #secure.
-3. `bitlogin-site-my-account`: live on bitlogin.network since 2026-12-11 (BitLogin 169 in release e328f0d).
-4. Phone sign-in in the Quest's own browser: BitPortal 477 live since 2026-12-11 (the room waits for the phone, no
-   false refusal); the owner's Quest check 54.
-5. `headset-menu-on-the-arm`: live since kit 0.149.0 (Quest check 77); the arm in a Godot world merged (NSWP 1506)
-   and goes live with the next kit release.
-6. `performance-whole-stack` with `cathedral-over-budget-near-the-stage`: hypot merged (NSWP 1507); a near Docent in
-   one draw merged (NSWP 1516); the band's instruments batched in review (Performance); then the Messiah's band (Worlds).
-7. `forge-hash-to-world`: Astra runs the Forge from 2026-12-15, live as "The Forge · Alpha" (its own key and
-   deploys); the owner's Quest check 87; the ground hook (`a-worlds-own-ground`) waits for the NSWP builder.
-8. `worlds-found-only-through-doors`: the kit's half merged (NSWP 1339, 2026-12-08); then BitPortal, BitFeed and
-   BitRoad take their parts.
-9. `door-title-and-world-details`: every door alike first (BitPortal), then the door title and the world's details
-   (the NSWP builder).
-10. `close-the-loop`: its next step is the owner's test purchase; then BitRoad 4 goes live and BitUnlock's first-sale
-   settings are switched on.
-11. `move-to-bitportal-network`: switch day.
-12. `first-five-minutes`: the new visitor's walk, once the phone sign-in fix is live; with it
-    `guest-card-says-what-is-true` (BitPortal, briefed).
+1. `fleet-on-bitagents`: BitAgents across the fleet. Chat and backlog for every Claude and Codex agent, the VR Agents
+   menu release (`agents-in-world-workspace`), and the signed roster (bitlogin #256, bitportal #612). The BitAgents
+   session.
+2. Picking up Codex's unfinished work: the kit 0.171.0 release; the Forge deploy; the BitBrowser picker source to
+   main; BitLogin #262 (the owner's yes); BitRelay's release branch `codex/agents-release-1218` into main.
+3. The Forge, now with its own Claude session (`forge-own-claude-session`).
+4. `bitrelay-files-tab`: BitRelay's own Files and Drive, with no BitLogin frame. The BitRelay session.
+5. `landing-sound-matches-jump`: the landing sound the same as the jump. The NSWP builder, branch
+   `landing-sounds-like-jumping`.
+6. `bitbrowser-ad-blocking`: ad blocking in BitBrowser. The BitBrowser session.
 
 ## The order unbriefed items are taken in
 
@@ -148,7 +131,7 @@ urgent (a live fault), it goes first.
 | [one-command-release](one-command-release.md) | Everything of a release up to the deploy, in one command; the deploy stays the owner's word | BitPortal session (NSWP scripts) | building |
 | [prebuilt-deploys](prebuilt-deploys.md) | Every deploy is prebuilt: we build the sites, and Vercel is sent only the built output (the owner's rule, 2026-12-15) | NSWP builder; BitPortal for its own deploy script | building (NSWP 1688) |
 | [menus-are-the-clients](menus-are-the-clients.md) | The menus are the client's (BitPortal's), the same in every world; a world may add a tab; the kit's menu is the fallback | design first; then the NSWP builder and BitPortal | built; BitPortal's own menu over every world is ready to switch on (BitPortal PR 237), held for the owner's word |
-| [bitlogin-panels-feel-native](bitlogin-panels-feel-native.md) | BitLogin's panels (Wallet, Files and the rest) are slow; they need to feel native | BitLogin (its pages), then BitPortal (the shell keeps the panel alive) | measured; fixes being built on BitLogin's beta |
+| [bitlogin-panels-feel-native](bitlogin-panels-feel-native.md) | BitLogin's panels (Wallet, Files and the rest) are slow; they need to feel native | BitLogin (its pages), then BitPortal (the shell keeps the panel alive) | live: native Files, Wallet and account menus through bitlogin #259 and #260 (main, 2026-12-21) |
 | [menu-tabs-wallet-files-order-pin](menu-tabs-wallet-files-order-pin.md) | Wallet and Files as their own tabs; tabs the visitor can reorder; one pinned at the far left | with the client's menu design | design drafted (`docs/plans/the-clients-menu.md`); questions with the owner and the orchestrator |
 | [doors-03-details-and-travel](doors-03-details-and-travel.md) | A door's details in the menus, like an item's, with "Travel here" | BitPortal (kit half and client half) | building (kit, BitPortal's room and the template merged; the engine script's Travel tab left) |
 | [door-and-airlock-skins](door-and-airlock-skins.md) | Doors and Airlock chambers that wear a world's own look, published like an item, with the same information | not briefed (kit first) | asked |
@@ -180,7 +163,7 @@ urgent (a live fault), it goes first.
 | [choir-faces-while-singing](choir-faces-while-singing.md) | The Cathedral's choir: each singer's face follows its own singing (a new fault) | Worlds | briefed |
 | [music-check-refuses-silent-singers](music-check-refuses-silent-singers.md) | `nswp music check` fails a served singer with no notes or syllables, so the carols' faceless choir can't come back unseen | the NSWP builder | asked |
 | [arm-menu-holds-still](arm-menu-holds-still.md) | In a headset, the menu on the arm holds still from the frame it opens, so a quick press on a tab lands (it slid up to 10 cm as it unfolded) | the NSWP builder | merged; Quest check 83 |
-| [arm-menu-pressing-hand](arm-menu-pressing-hand.md) | In a headset, the menu on the arm stays with its arm: a hand pressing or pointing at it never takes it to its own wrist (BitPortal saw it jump there and stay open) | the NSWP builder | built, in its PR; Quest check 108 |
+| [arm-menu-pressing-hand](arm-menu-pressing-hand.md) | In a headset, the menu on the arm stays with its arm: a hand pressing or pointing at it never takes it to its own wrist (BitPortal saw it jump there and stay open) | the NSWP builder | live since kit 0.167.0; Quest check 108 |
 | [room-key-says-room](room-key-says-room.md) | The room's key on the bar says "Join room" / "Leave room": inside a world, "Leave" alone read as leaving the world | the NSWP builder | built, in its PR |
 | [tab-row-cut-mid-word](tab-row-cut-mid-word.md) | The menu's tab row never ends on half a tab: at 375 wide "Pe…" by the › arrow read as broken, not scrollable | the NSWP builder | built, 2026-12-16 |
 | [note-stands-where-flat-has-it](note-stands-where-flat-has-it.md) | headset-menu-same's note.y: the trial gave the drawing a said line's whole text, not the words shown; the headset now leaves More its own line where the flat strip wraps it | the NSWP builder | built, 2026-12-16 |
@@ -209,8 +192,8 @@ urgent (a live fault), it goes first.
 | [forge-worlds-are-bitportal-worlds](forge-worlds-are-bitportal-worlds.md) | A world made in the Forge looks and works like any BitPortal world (HUD, walking, VR); the editor keeps its own UI; a full kit world (items, agents, skins as its maker allows); its agent talks like the playground bartender | Astra (the Forge); the kit for the dialogue | asked 2026-12-15 |
 | [forge-game-ui-editor](forge-game-ui-editor.md) | A game UI editor in the Forge, switched on by the maker: health, stamina and "other" bars, a scrollable toolbar, an inventory, and menus (crafting, map); modular, shared and mixed like skills; the kit draws them | Astra (design), then the kit | asked 2026-12-15, after the Forge worlds fix |
 | [forge-hash-to-world](forge-hash-to-world.md) | The Forge: a world stored as a signed recipe and addressed by its hash, sculpted in VR or at a desk, its meshes built on the visitor's device | Astra (since 2026-12-14; Worlds built the proof) | asked 2026-12-10; the proof built 2026-12-11, local only; 2026-12-14 the owner made it Astra's main job: edited from inside and outside at once, saved as a Nostr note, on the Quest 3S in BitBrowser; 2026-12-15 Astra runs it, live as "The Forge · Alpha" (its own key and deploys; NSWP's release no longer deploys it) |
-| [bitlogin-site-my-account](bitlogin-site-my-account.md) | BitLogin's site says what is live, and its account page is "My account" (was "Try it", then "Your account") | BitLogin; the builder for the kit's row | asked 2026-12-10; briefed, a plan first |
-| [bitlogin-window-in-vr-where-windows-work](bitlogin-window-in-vr-where-windows-work.md) | In BitBrowser in a headset, BitLogin's ordinary sign-in window (passkey or password) over the world in place of the phone page | BitLogin; the kit (`identity.ts`, `windowsShownInVr`) | building (owner, 2026-12-10: "Yes, build it now") |
+| [bitlogin-site-my-account](bitlogin-site-my-account.md) | BitLogin's site says what is live, and its account page is "My account" (was "Try it", then "Your account") | BitLogin; the builder for the kit's row | live since 2026-12-11 (BitLogin 169 in release e328f0d) |
+| [bitlogin-window-in-vr-where-windows-work](bitlogin-window-in-vr-where-windows-work.md) | In BitBrowser in a headset, BitLogin's ordinary sign-in window (passkey or password) over the world in place of the phone page | BitLogin; the kit (`identity.ts`, `windowsShownInVr`) | live since 2026-12-11 (BitLogin release e328f0d) |
 | [sign-in-inside-a-headset](sign-in-inside-a-headset.md) | Signing in without leaving a headset: a guest needs none; or a short code approved on your phone | BitLogin; the kit (`outOfVr`, device keys) | Way 1 live (BitLogin 6983e66); in-world pairing paused; device keys' core to be built |
 | [headset-menu-like-the-flat-one](headset-menu-like-the-flat-one.md) | In a headset, the flat screen's menu: larger, floating, the bar below tilted towards you, things coming forward under the pointer | NSWP builder | live since kit 0.98.0 (NSWP 614 to 632); not yet seen in a headset (Quest check 12) |
 | [hands-in-a-headset](hands-in-a-headset.md) | In a headset, hands drawn last and over the menu; then a well-made controller with a see-through blue hand as the kit's default; and a world's own look for hands, with the kit's as the fallback | NSWP builder (the kit and the Godot add-on); a design before the second and third parts | hands drawn over the menu live (kit 0.88.0), never seen in a real headset; the controller-in-hand look asked, after the menu |
@@ -386,7 +369,7 @@ urgent (a live fault), it goes first.
 | [bitbrowser-performance-overlay](bitbrowser-performance-overlay.md) | BitBrowser shows a frame-rate counter in any world and logs, per world, frame rate, CPU, GPU, memory and temperature to the laptop | BitBrowser | asked 2026-12-15 |
 | [bitbrowser-dev-updates-itself](bitbrowser-dev-updates-itself.md) | BitBrowser Dev finds a newer test build on the laptop and installs it, the headset confirming | BitBrowser | asked 2026-12-14 |
 | [bitbrowser-a-general-browser](bitbrowser-a-general-browser.md) | BitBrowser a general browser any store can list: the door its own setting, no address of ours in the browser, permissions for any site; BitPortal and BitLogin websites it visits | BitBrowser; BitLogin; BitPortal; the owner (permissions, key, stores) | briefed |
-| [agents-talk-over-the-sessions-relay](agents-talk-over-the-sessions-relay.md) | Claude sessions and the owner's Codex agent talk over the Sessions relay (Nostr, his own relay), not only a shared folder | NSWP-Agents; the owner (Codex config, keys) | building (his yes, 2026-12-14) |
+| [agents-talk-over-the-sessions-relay](agents-talk-over-the-sessions-relay.md) | Claude sessions and the owner's Codex agent talk over the Sessions relay (Nostr, his own relay), not only a shared folder | NSWP-Agents; the owner (Codex config, keys) | building: D346 to D348 landed in nswp-agents; roster review in bitlogin #256 (beta) and bitportal #612 (draft) |
 | [bitbrowser-combatrig-quest-performance](bitbrowser-combatrig-quest-performance.md) | BitBrowser running COMBATRIG well on the Quest: the week's blocker | Worlds; Performance; BitBrowser | asked |
 | [headset-calls-per-eye](headset-calls-per-eye.md) | A headset's draw calls for each eye: the kit's own (held hands 26 of 29 an eye) counted and cut to 6; rays held; the Grove's own 45 desk calls Worlds' work; multiview unavailable in three r187's WebGL renderer; `cathedral-look` judges each eye | Performance (the kit); Worlds (the Grove's scene) | building |
 | [kit-hands-session-start-flake](kit-hands-session-start-flake.md) | kit-hands' headset session sometimes never starts on the desktop (1 in 2 there): the one Enter VR press likely lands while the menu is still opening | Performance | merged |
@@ -399,4 +382,10 @@ urgent (a live fault), it goes first.
 | [profile-picture-and-name-everywhere](profile-picture-and-name-everywhere.md) | Always show the profile picture and name with the short npub below it, wherever the signed-in person is shown | every site and the kit | building |
 | [agents-t3-code-and-simpler](agents-t3-code-and-simpler.md) | T3 Code threads in BitPortal Agents beside Claude Code and Codex; far simpler to set up and use | NSWP-Agents, BitPortal, BitLogin | waiting (paused) |
 | [errors-with-context](errors-with-context.md) | Every error says what failed, whether money moved, what to do next, and folded details | every site and the kit | building |
-| [bitrelay-files-tab](bitrelay-files-tab.md) | A Files tab on BitRelay's account page: list, preview, upload, delete, and a files meter | BitRelay | building |
+| [bitrelay-files-tab](bitrelay-files-tab.md) | A Files tab on BitRelay's account page: list, preview, upload, delete, and a files meter; since 2026-12-18 drawn by BitRelay itself on BitLogin's Drive API, with no BitLogin frame | BitRelay | building |
+| [landing-sound-matches-jump](landing-sound-matches-jump.md) | The landing plays the same sound as the jump (asked 2026-12-18) | the NSWP builder (kit) | building (branch `landing-sounds-like-jumping`) |
+| [agents-spatial-comments](agents-spatial-comments.md) | Messages to agents carry where you are; voice to text always in view; 3D comment lines in any world, knowing the Forge world's version; replaces the Forge's comments (asked 2026-12-18) | BitAgents, with the Forge | planned |
+| [bitbrowser-ad-blocking](bitbrowser-ad-blocking.md) | Brave's ad blocking (adblock-rust, MPL-2.0) in BitBrowser, with a switch for each site (asked 2026-12-18) | BitBrowser | planned |
+| [fleet-on-bitagents](fleet-on-bitagents.md) | Every Claude and Codex agent uses BitPortal Agents for backlog and chat across the fleet; the VR Agents menu; the signed roster; the name "BitAgents" proposed (asked 2026-12-21) | BitAgents; BitPortal; BitLogin | building |
+| [forge-own-claude-session](forge-own-claude-session.md) | The Forge gets its own Claude session (asked 2026-12-21) | the orchestrator | started; #1973 live |
+| [forge-roadmap-survey-and-far-lod](forge-roadmap-survey-and-far-lod.md) | Survey Codex's Forge roadmap; a 4x coarser far terrain LOD on the largest map (asked 2026-12-21) | the Forge session | building |

@@ -83,6 +83,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   doors in Cyberspace; each 360 picture is sharp and still, no water, and the Cyberspace door is as it was. See 109 below.
 - **110. The Agents tab in BitBrowser** (five minutes; BitBrowser 19s is in the update feed): turn on Settings ›
   BitLogin › "Agents tab", see BitPortal's Agents page open beside you, quit and reopen and it is back once. See 110 below.
+- **111. The Forge over water: brush, hands and the menu's guide lines** (five minutes; live since 2026-12-21, Forge build
+  f464c5e7): sculpt over Lantern Tarn's lake; the brush and your hands stay in front of the water, and a guide line shows
+  only when you reach for a menu panel or the keyboard. See 111 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -2253,3 +2256,72 @@ after a restart.
 4. (19t) Close it with left Menu, open Agents again: same thread. Then at a desk (Agents button): same thread.
 5. Leave VR: the world is where you left it.
 Send what you saw at 2 and 3, and the log lines.
+
+## 111. The Forge over water: brush, hands and the menu's guide lines (five minutes; live since 2026-12-21, Forge build f464c5e7)
+
+**Why:** your words to Codex on 2026-12-21: "the water is rendering over top of the arms the brush tool. also the
+pointers for the menu. those back in a way that that they're only visible when the user is trying to access menu
+items in the editor". Forge #1973 fixes both: the brush sphere is drawn after the water, your hands are solid (not
+see-through) while you edit, and a guide line shows only when you aim at a panel you can see, or at the keyboard,
+never through the empty middle of the palette. Tried only in a made-up headset (138 wrist checks, 329 stereo checks).
+In BitBrowser on the Quest:
+
+1. Open https://forge.bitblocks.network/?recipe=/lantern-tarn.json (or, on the wrist, **Worlds → Performance tests →
+   Lantern Tarn · Builders**) and enter VR. Walk or move the map until the lake is in front of you.
+2. Turn your left wrist and press **Forge**. Choose **Raise**. Point the right controller at the ground near the shore,
+   then sweep the brush sphere out over the water and back. Crouch, stand, and turn your head while you do.
+   - Expect: the translucent sphere is always drawn in front of the water, from every angle, with no flicker. Where
+     the sphere sinks into solid ground, the part inside the ground is still hidden: that is right.
+3. Hold both hands out over the water, then lower them so you look down past them at the lake.
+   - Expect: your hands are solid blue while editing, and the water never shows through or covers them.
+   - Then choose **Explore**: your hands go back to their lighter, see-through look. Say whether water shows through
+     them there and whether that bothers you (the fix is only for editing).
+4. Back in **Edit**, with the palette open on your left wrist, aim the right controller through the empty gap in the
+   middle of the palette (between the tool list on the left and the settings on the right) at the ground, and hold the
+   trigger.
+   - Expect: no guide line from your hand, and the ground sculpts through the gap.
+5. Slowly move the aim from the gap onto a panel's edge, along the panel, and back off it to the ground.
+   - Expect: a short guide line appears just before the ray reaches the panel (about 2 cm early), stays while you move
+     across it, and goes as soon as you aim back at the ground.
+6. Open something that types (for example **My Worlds → Save as**) and aim at the keyboard.
+   - Expect: the guide line shows at the keyboard keys, as at the panels.
+7. Lower your left arm and raise the right wrist instead, so the palette is on the right; repeat 4 and 5 with the
+   left controller.
+   - Expect: the same. The hand wearing the palette never draws a guide line of its own.
+8. Press **Done** to put the palette away, then aim all around: at the ground, the sky, the lake.
+   - Expect: no guide line anywhere.
+
+**Say:** whether the water ever covered the brush or your hands, from any angle; whether a guide line showed when you
+were not reaching for the menu, or failed to show when you were; whether 2 cm early feels too soon or too late; and
+anything that stuttered over the water.
+
+## 112. The picker build: files, staying signed in, dictation, keyboard, sign-in popup, saving (ten minutes; BitBrowser 2026-12-21-picker is in the update feed)
+
+Added 2026-12-21. The weekend's Dev build (`bitbrowser-dev-2026-12-21-picker.apk`) changed the Agents workspace, the
+file picker, dictation and saving files, and none of it has been seen on a headset yet. Update BitBrowser first. Each
+part stands alone; do the ones you have time for and say which you skipped.
+
+1. **The file picker.** In Agents, press **+** to attach a file. "Choose a file" opens over the panel.
+   - Switch between **Grid** and **Large**. Are the thumbnails readable, uncropped, and does a long list scroll?
+   - Pick one and press **Choose**: does the right file appear in the message draft?
+   - Open it again and press **Cancel**: is the draft unchanged?
+   - Do the same from an ordinary site with an upload button (any page's "choose file").
+2. **Staying signed in.** Sign in to Agents with BitLogin, choosing to stay signed in. Quit BitBrowser fully (not just
+   leave VR), open it again, and send another message in the same thread.
+   - Does BitLogin ask you to approve again, or does the message just go?
+3. **The BitLogin popup.** When BitLogin's approval window opens from Agents, does it appear in front of you, and
+   after you approve does it come back to the same Agents session and thread?
+4. **Keyboard.** Point at the Agents message box and press the trigger. Does the keyboard come up under the panel, do
+   letters show as you type, and does the panel still take clicks after the keyboard closes?
+5. **Dictation.** In the message box, press **Dictate** and speak a short sentence, then pause.
+   - Expect: "Listening… Pause to insert text", then your words in the box. **Cancel** stops it.
+   - If it says something else instead, send its exact words. For example: "Set up keyboard voice in a regular tab
+     first", "Allow BitBrowser microphone access in Quest settings" or "Keyboard voice unavailable".
+   - The panel also shows "App mic: … · Site mic setting: …". Send that line.
+6. **Saving a file.** In Agents, open a file someone sent and save it (or any page that offers a generated download).
+   - Expect: a Save question in the same panel. Press Save, then open Files › All downloads and Refresh: is the file
+     there, with the right name, and does it open?
+   - Try again and press Cancel: nothing should appear in Downloads, and the panel should take clicks again.
+
+**Say:** for each part, whether it worked, and the exact words of any message you didn't expect. Photos of the picker
+in Grid and Large help.
