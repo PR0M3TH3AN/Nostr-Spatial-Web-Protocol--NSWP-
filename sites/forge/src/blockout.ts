@@ -2,7 +2,7 @@ import {padsFor,padWeight} from "./voxel/foundations.js";
 import {parseKey} from "./voxel/field.js";
 import { closePond } from "./voxel/pond.js";
 import type { RegionMaps } from "./region-stage.js";
-import {plantFilter,rootReach,type RegionCover} from "./region-cover.js";
+import {cachedFilter,decisionKey,plantFilter,rootReach,type RegionCover} from "./region-cover.js";
 import { registerWireTiers } from "./editor-preview.js";
 import {largeLimits,regionIndex} from "./regional-budget.js";
 import { LightGuides } from "./light-guides.js";
@@ -451,6 +451,8 @@ export class Blockout {
   private completeProbes=false;
   private supportsAllRoots=false;
   private decisions:{p:Plant;accepted:boolean}[]=[];
+  // Set by refreshStroke for one resettle: the previous decisions and the probes that moved.
+  private reuse?:{decisions:Map<string,boolean>;changed:ReadonlyMap<number,number>;state:Studio;plan:Landscape};
   private canLift(changed:Map<number,number>){
     // A foundation can change density before a candidate reaches the
     // filter. Repeat scatter whenever its altitude gate could have changed.
@@ -495,7 +497,16 @@ export class Blockout {
     const keep=(!this.waterDirty && !changed.size) || this.canLift(changed);
     if(keep)pack?.();
     if(keep && changed.size)this.planting.lift(changed);
-    this.refreshPlants(true,false,keys,false,undefined,undefined,keep?"retain":"resettle");
+    // Resettling repeats the whole scatter in its global order. Away from the stroke each candidate's filter
+    // inputs are unchanged, so its previous decision stands; only plants whose probes moved are tested again.
+    if(!keep && !this.waterDirty && this.plan && this.decisions.length){
+      const decisions=new Map<string,boolean>();
+      for(const {p,accepted} of this.decisions){const k=decisionKey(p);if(k!==undefined)decisions.set(k,accepted);}
+      this.reuse={decisions,changed,state:this.state,plan:this.plan};
+    }
+    try{
+      this.refreshPlants(true,false,keys,false,undefined,undefined,keep?"retain":"resettle");
+    }finally{this.reuse=undefined;}
   }
   resettlePlants(bounds: readonly number[][]) {
     const touches=(x:number,z:number,r=2000)=>bounds.some(([a,b,c,d])=>x>=a-r&&x<=c+r&&z>=b-r&&z<=d+r);
@@ -577,7 +588,10 @@ export class Blockout {
     }
     this.decisions=[];
     this.supportsAllRoots=false;
-    const filter=plantFilter(this.plan!,this.state,sample,(x,y,z,h)=>this.clear(x,y,z,h),this.maxHeightM);
+    const exact=plantFilter(this.plan!,this.state,sample,(x,y,z,h)=>this.clear(x,y,z,h),this.maxHeightM);
+    const reuse=stroke==="resettle" && this.reuse?.state===this.state && this.reuse.plan===this.plan ? this.reuse : undefined;
+    this.reuse=undefined;
+    const filter=reuse ? cachedFilter(exact,reuse.decisions,reuse.changed) : exact;
     const allow=(p:Plant)=>{
       const accepted=filter(p);
       if(this.decisions.length>=probeLimit)this.completeProbes=false;

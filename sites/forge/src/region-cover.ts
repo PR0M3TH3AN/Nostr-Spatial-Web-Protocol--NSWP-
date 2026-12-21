@@ -36,6 +36,23 @@ export function plantFilter(plan: Landscape, state: Studio, sample: Sample, clea
   };
 }
 
+// A previous filter decision, reused while none of the plant's five probes (its centre and four roots) moved and
+// nothing else it reads changed. The caller checks water, plan and state. A specimen with its own form is decided again.
+export const decisionKey=(p:Plant)=>p.form?undefined:p.kind+","+p.x+","+p.z+","+(p.scale??100);
+export function probesMoved(p:Plant,changed:ReadonlyMap<number,number>){
+  const key=p.x*1048576+p.z;
+  if(changed.has(key))return true;
+  if(small(p))return false;
+  const reach=rootReach(p);
+  return changed.has(key+reach)||changed.has(key-reach)||changed.has(key+reach*1048576)||changed.has(key-reach*1048576);
+}
+export function cachedFilter(filter:(p:Plant)=>boolean,previous:ReadonlyMap<string,boolean>,changed:ReadonlyMap<number,number>){
+  return (p:Plant)=>{
+    const key=decisionKey(p), was=key===undefined?undefined:previous.get(key);
+    return was===undefined || probesMoved(p,changed) ? filter(p) : was;
+  };
+}
+
 export type RegionCover={canopy?:Uint8Array;roots?:PreparedRoots;contacts?:ReturnType<Contacts["snapshot"]>;plan:Landscape;plants:Plant[];heights:Float64Array; clear:Uint8Array; water?:WaterBuffers;bed:ReturnType<typeof sculptedBasin>};
 
 // Worker-only transport. Preserve the authored plants (including detached
