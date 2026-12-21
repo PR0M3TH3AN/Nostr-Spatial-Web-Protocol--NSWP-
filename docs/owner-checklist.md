@@ -66,6 +66,11 @@ Answered 2026-12-21, "Yes to all":
 - [ ] **G. The starter room's warm lamps** (no hurry). Every new world starts in this room, and today it is all one colour. You have
   the pictures. **A (recommended):** two warm lamps beside the benches. **B:** three along the back wall. Or neither. In both, the
   plinth holds a small model of the room.
+- [ ] **H. May BitUnlock give sellers credit?** (no hurry; needed before selling opens to everyone). It would let a buyer scan one
+  code instead of two: the seller gets the full price, and BitUnlock bills the seller for its fee later. The risk is a
+  seller who never pays that fee and starts again under a new name. BitUnlock would lose those fees; a buyer never would.
+  The other way is a small balance a seller pays in first, which is safer but adds a step before their first sale.
+  Recommended: try it first with a few sellers you know, then decide.
 
 Your idea of calling BitPortal Agents "BitAgents" everywhere is written down as a proposal in
 [backlog/fleet-on-bitagents.md](backlog/fleet-on-bitagents.md). The BitAgents session will list what it would change
