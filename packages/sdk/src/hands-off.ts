@@ -11,7 +11,8 @@
  *   - the session's own events, a trigger or a grip pressed (`keepHandsOff`), before three or a world hears them;
  *   - sticks and buttons read each frame (`heardPad`).
  * A press that began in front of the world isn't the world's when it ends there: the last key pressed on a keyboard,
- * let go as the keyboard closes, presses nothing.
+ * let go as the keyboard closes, presses nothing. Where the browser took the controllers away, that key is still down
+ * as they are given back, and is told as a new press: one that starts before a hand has been read again isn't one.
  */
 import type { PadLike } from "./actions.js";
 
@@ -20,6 +21,9 @@ type Seen = Pick<XRSession, "visibilityState"> | null | undefined;
 
 /** How far a stick is pushed to count as held. */
 const PUSHED = 0.2;
+
+/** How soon after the world is back a press by a hand with no buttons to read (a pinch) is still the keyboard's, in ms. */
+const JUST_BACK_MS = 250;
 
 interface Kept {
   /** Hands not read since the session was last out of view: what each holds down as it comes back is found then. */
@@ -69,12 +73,19 @@ export function heardPad(session: Seen, source: { handedness: string; gamepad?: 
  * of a press that began in the world is always passed on, so nothing the world holds down stays down.
  */
 export function keepHandsOff(session: XRSession): void {
+  let backAt = -Infinity;
+  session.addEventListener("visibilitychange", () => {
+    if (!handsOff(session)) backAt = performance.now();
+  });
+  const unread = (s: XRInputSource) => !!s.gamepad && !!kept.get(session)?.unread.has(s.handedness);
+  /** Whether this hand was already pressing as the world came back. */
+  const wasDown = (s: XRInputSource) => (s.gamepad ? unread(s) : performance.now() - backAt < JUST_BACK_MS);
   for (const by of ["select", "squeeze"] as const) {
     // The hands whose press began in front of the world: theirs isn't the world's until it ends.
     const elsewhere = new Set<XRInputSource>();
     const stop = (e: Event) => e.stopImmediatePropagation();
     session.addEventListener(`${by}start`, (e) => {
-      if (handsOff(session)) elsewhere.add(e.inputSource);
+      if (handsOff(session) || wasDown(e.inputSource)) elsewhere.add(e.inputSource);
       else elsewhere.delete(e.inputSource);
       if (elsewhere.has(e.inputSource)) stop(e);
     });
@@ -83,6 +94,8 @@ export function keepHandsOff(session: XRSession): void {
     });
     session.addEventListener(`${by}end`, (e) => {
       if (elsewhere.delete(e.inputSource)) stop(e);
+      // Its hand has been let go in the world: on a page that never reads the buttons, the next press counts.
+      if (!handsOff(session) && unread(e.inputSource)) kept.get(session)!.unread.delete(e.inputSource.handedness);
     });
   }
 }

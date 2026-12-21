@@ -51,6 +51,44 @@ describe("a session's presses", () => {
     expect(heard).toEqual(["selectstart", "select", "selectend"]);
   });
 
+  it("nor where the controllers were taken away, and given back with the key still down", () => {
+    const { session, heard, press } = world();
+    const see = (v: XRVisibilityState) => ((session.visibilityState = v), session.dispatchEvent(new Event("visibilitychange")));
+    const right = { handedness: "right", gamepad: pad([0]) };
+    see("visible-blurred");
+    see("visible");
+    press(right);
+    expect(heard).toEqual([]);
+    // The next one is the world's, whether or not this page reads the buttons each frame.
+    press(right);
+    expect(heard).toEqual(["selectstart", "select", "selectend"]);
+    heard.length = 0;
+    see("visible-blurred");
+    see("visible");
+    heardPad(as(session), { handedness: "right", gamepad: pad() });
+    press(right);
+    expect(heard).toEqual(["selectstart", "select", "selectend"]);
+  });
+
+  it("nor a pinch still held then, by a hand with no buttons to read", () => {
+    vi.useFakeTimers({ toFake: ["performance"] });
+    try {
+      const { session, heard, press } = world();
+      const hand = { handedness: "right" };
+      session.visibilityState = "visible-blurred";
+      session.dispatchEvent(new Event("visibilitychange"));
+      session.visibilityState = "visible";
+      session.dispatchEvent(new Event("visibilitychange"));
+      press(hand);
+      expect(heard).toEqual([]);
+      vi.advanceTimersByTime(300);
+      press(hand);
+      expect(heard).toEqual(["selectstart", "select", "selectend"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("one begun in the world and ended in front of it is no press, but its end is told, so nothing stays down", () => {
     const { session, heard } = world();
     session.fire("selectstart", "right");
