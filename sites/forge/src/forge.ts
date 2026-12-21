@@ -1172,6 +1172,8 @@ export class Forge {
         "#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.), .8 * glint); diffuseColor.a *= .66 + 2.3 * edge * edge + 1.4 * glint;");
     };
     this.brush.name = "forge-brush";
+    // Draw after transparent water, spray and snow. Terrain still clips the sphere.
+    this.brush.renderOrder = 3;
     this.brush.visible = false;
     this.group.add(this.brush);
     this.elevation=new ElevationEditor(this,this.brush,()=>kit.controls.add());

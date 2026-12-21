@@ -1,8 +1,21 @@
 # Forge integration work list
 
-20 December 2026 · [Implementation plan](../plans/forge-implementation.md#large-worlds-on-quest-3s) · [Delivery map](../plans/forge-status.md) · [Current storage](../../sites/forge/storage.md)
+21 December 2026 · [Implementation plan](../plans/forge-implementation.md#large-worlds-on-quest-3s) · [Delivery map](../plans/forge-status.md) · [Current storage](../../sites/forge/storage.md)
 
 The first end-to-end target remains the [two-district walk](../plans/forge-districts-and-buildings.md#first-playable-test). The checks below distinguish local milestones from the longer integration goals.
+
+## Release and headset checks
+
+BitPortal Agents reads open checkboxes from this file through the NSWP backlog importer. Update the checklist alongside each change. Record the release separately from hardware verification. An import produces proposals and does not close existing relay items.
+
+- [x] Ship Lantern Tarn · Builders in My Worlds with the editable 640 m map and a local 30-second benchmark of the loaded world. [Forge #1972](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/1972) shipped at 83d57545. The production readback matched the map, app and workers.
+- [x] Add four regional heightmap presets, erosion, river generation, biome plants and editable global and regional curves. Keep the original heightmap and subsequent sculpt edits.
+- [x] Expand broad sculpt capacity and add peak softening. Keep separate limits for full-resolution volume operations.
+- [x] Edit roads after placement and start dirt and cobble without painted lines. Isolate baked ground from its render target and select active lights from a larger authored set.
+- [x] Fix Forge brush ordering over water and editor hand opacity. Limit headset guide lines to the visible menu panels and keyboard with a small aim margin. The simulated wrist trial passed 138 checks.
+- [ ] Deploy the Forge water and menu guide fix after release approval. Verify the build stamp and asset readback.
+- [ ] Check Forge editing on a physical Quest 3S over ocean, pond and waterfall surfaces. Aim at a menu edge, through the empty centre, at the keyboard and back at the ground. Verify hand visibility, brush clipping, both wrists, menu closure and Explore mode.
+- [ ] Measure Lantern Tarn · Builders on Quest 3S and laptop using the same build and route. Record cold and warm results, frame gaps and scene counts. Keep this local measurement separate from Bellwater reporting.
 
 ## Local integration checks
 
@@ -48,8 +61,9 @@ For a physical Quest 3S comparison, start cold and repeat warm on the same build
 
 ## Buildings
 
-- [ ] [Import a room and a traced shell](../plans/forge-districts-and-buildings.md#shared-editable-representation). Exercise face pull, corner clip, shared wall, multiple openings, attachment conflicts and one-step Undo.
-- [ ] [Build the Ferry Inn](../plans/forge-districts-and-buildings.md#author-the-ferry-inn) with two storeys, a stair, floor isolation and kit overrides. Verify clearances and stable switch and door links after restyling.
+- [x] Edit walls and faces, clip corners, place multiple fitted openings, inset or project a bay, attach a wing and restyle connected rooms. [Construction tests](../../sites/forge/test/architecture.test.ts) cover passage clearance, collision and retained openings.
+- [x] [Build the Ferry Inn](../plans/forge-districts-and-buildings.md#author-the-ferry-inn) with an upper floor, stairs, cutaway and editable kit features.
+- [ ] Verify a Forge room and traced shell through shared-wall edits, conflicting attachments and one-step Undo. Check that switch links and travel doors survive restyling, save and reopen.
 - [ ] [Check visibility](../plans/forge-districts-and-buildings.md#how-much-to-draw) in both eyes, glass, open doors, stairs and the exterior. Test a travel door and a transition volume separately.
 
 ## Landscape editing
@@ -60,6 +74,6 @@ For a physical Quest 3S comparison, start cold and repeat warm on the same build
 
 ## Lighting
 
-- [ ] [Add a baseline and inspection view](../plans/forge-lighting-probes.md#preview--lighting) on desktop and wrist. Show actual spacing, invalid samples, costs and direct versus indirect light. Exclude overlays from captures.
-- [ ] [Try occupied-space sky probes](../plans/forge-lighting-probes.md#a-bounded-first-implementation), then one diffuse bounce. Compare RGB and directional lighting under a fixed frame budget. Reject stale updates across walls and floors.
+- [x] Add [probe inspection](../plans/forge-lighting-probes.md#preview--lighting), spacing and validity overlays, direct and bounce previews and a bounded worker solve for one diffuse bounce.
+- [ ] Check Forge probe costs and overlay exclusion in captures on desktop and wrist. Compare RGB and directional light within the same frame budget and test stale updates across floors and walls.
 - [ ] [Qualify on hardware](../plans/forge-lighting-probes.md#evidence-for-promotion). Compare matched warm and cold runs at 72 Hz on Quest 3S with debug drawing off. Keep the baseline available if the effect costs too much.

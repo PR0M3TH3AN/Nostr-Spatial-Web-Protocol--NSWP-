@@ -8,7 +8,7 @@
  * console is.
  */
 import * as THREE from "three";
-import { boxAt, chatAt, chatSides, createMenuDrawing, drawBar, drawChat, drawSheet, headsetBar, layChat, sliderTrack, type ChatLayout, type ChatSide, type MenuBox, type MenuDrawing } from "./menu-drawing.js";
+import { boxAt, chatAt, chatSides, createMenuDrawing, drawBar, drawChat, drawSheet, headsetBar, layChat, sliderTrack, type ChatLayout, type ChatSide, type MenuBox, type MenuDrawing, type SheetLayout } from "./menu-drawing.js";
 import { pressMenu } from "./menu-press.js";
 import type { Controls } from "./ui/model.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
@@ -40,6 +40,7 @@ export interface SliderGrab {
 }
 export interface SheetMenu {
   readonly surface: THREE.Mesh;
+  readonly layout: SheetLayout | null;
   grabSlider(hit: string): SliderGrab | null;
   /** Its meshes, to add to the console's group. */
   readonly root: THREE.Group;
@@ -267,6 +268,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
   };
   const s: SheetMenu = {
     surface: sheet,
+    get layout() { return drawing().sheetLayout; },
     grabSlider(hit) {
       if (!hit.startsWith("sheet:act:")) return null;
       const d = drawing();
