@@ -65766,6 +65766,7 @@ void main() {
       mineModel?.removeFromParent();
       mineModel = model2;
       mineSha = described.model.sha256;
+      inHand = -2;
       placeMine();
       await play2?.held(described, model2);
     };

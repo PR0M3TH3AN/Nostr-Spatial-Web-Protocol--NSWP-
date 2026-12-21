@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A held item whose files come late shows up in the hand** at a desk and on a phone. What stood in for it was taken away and nothing took its place, since 4 December.
+
 ## 0.172.0
 
 - **The kit's plugin, cut for kit 0.172.0** (`plugins/bitportal-kit/`, version 0.172.0): changed since kit 0.171.0: check-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
