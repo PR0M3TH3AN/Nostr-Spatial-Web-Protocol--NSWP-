@@ -15299,6 +15299,21 @@ ${e.o.says}`;
     }
   }
 
+  // packages/sdk/src/why-stayed.ts
+  function whyStayed(error2) {
+    try {
+      return error2?.name === "NetworkError" ? "unreachable" : "failed";
+    } catch {
+      return "failed";
+    }
+  }
+  function stayedLine(why, what = "door") {
+    if (why === "dealt") return null;
+    if (why === "unreachable") return "That world couldn't be reached. Try again in a moment.";
+    if (what === "link") return "That link didn't open. Press it again to try.";
+    return what === "row" ? "That didn't open. Press it again to try." : "That door didn't open. Walk in or press it to try again.";
+  }
+
   // packages/sdk/src/file-hosts.ts
   var OWN_HOSTS_KEY = "nswp:files-own-hosts";
   var watchers5 = /* @__PURE__ */ new Set();
@@ -17291,7 +17306,7 @@ ${e.o.says}`;
     settings: currentSettings()
   });
   var GO_UNANSWERED_S = 10;
-  var listenForStaying = (answer, stayed, session2) => {
+  var listenForStaying = (answer, stayed, session2, saysWhy) => {
     let over = false;
     let timer;
     const stop = () => {
@@ -17299,6 +17314,7 @@ ${e.o.says}`;
       if (timer !== void 0) clearInterval(timer);
       removeEventListener("pagehide", stop);
     };
+    const no6 = saysWhy ? "dealt" : "refused";
     const once = (why) => {
       if (over) return;
       stop();
@@ -17306,13 +17322,13 @@ ${e.o.says}`;
     };
     addEventListener("pagehide", stop);
     if (answer === false) {
-      once("refused");
+      once(no6);
       return;
     }
     if (answer && typeof answer.then === "function") {
       answer.then(
-        (opened) => opened === false && once("refused"),
-        () => once("refused")
+        (opened) => opened === false && once(no6),
+        (error2) => once(whyStayed(error2))
       );
       return;
     }
@@ -17344,10 +17360,17 @@ ${e.o.says}`;
         let answer;
         try {
           answer = opts.card ? browser.navigate(dest, handed, opts.card) : browser.navigate(dest, handed);
-        } catch {
-          answer = false;
+        } catch (error2) {
+          answer = Promise.reject(error2);
+          answer.catch(() => {
+          });
         }
-        if (opts.stayed) listenForStaying(answer, opts.stayed, opts.xrSession ?? null);
+        let saysWhy = false;
+        try {
+          saysWhy = browser.can?.("navigateReason") === true;
+        } catch {
+        }
+        if (opts.stayed) listenForStaying(answer, opts.stayed, opts.xrSession ?? null, saysWhy);
         if (answer === void 0) opts.unanswered?.();
         return;
       }
@@ -17523,7 +17546,7 @@ ${e.o.says}`;
       cancelled = true;
       cancel.onclick = null;
       host.remove();
-      stayed?.("refused");
+      stayed?.("dealt");
     };
     go2.onclick = () => {
       if (!chk?.ok || go2.disabled || cancelled) return;
@@ -77578,19 +77601,22 @@ ${who2}`;
   function leaveThen(to, going) {
     if (room2?.state === "leaving" || room2?.state === "shut") return;
     const id2 = ++departure;
-    const stayed = () => {
+    const stayed = (why) => {
       if (id2 !== departure) return;
       departure++;
       room2?.stayed();
+      const line3 = stayedLine(why, "row");
+      if (line3) engineParts()?.controls.say(line3);
     };
+    const broke = (error2) => stayed(whyStayed(error2));
     const dispatch = () => {
       if (id2 === departure) void going(stayed).then((sent) => {
-        if (sent === false) stayed();
-      }, stayed);
+        if (sent === false) stayed("failed");
+      }, broke);
     };
     if (!room2) return dispatch();
     play("cross");
-    void room2.leave(to).then(dispatch, stayed);
+    void room2.leave(to).then(dispatch, broke);
   }
   function stateOf(text2) {
     const s = read5(text2);

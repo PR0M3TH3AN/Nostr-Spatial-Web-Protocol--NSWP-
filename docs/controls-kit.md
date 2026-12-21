@@ -790,9 +790,12 @@ await addViewControls(controls, { renderer, rig, camera, hud,
 - **Leaving,** the walls rise round them with the destination over the doors,
   and the page goes on to their Airlock about half a second later.
 - **A door that didn't open** never leaves them waiting. A browser that takes
-  doors itself is asked just after the frame. If it answers no (its `navigate`
-  settles false), they are put a metre back out of the arch, told "That door
-  didn't open. Walk in or press it to try again.", and the door works again.
+  doors itself is asked just after the frame. If it answers no, they are put a
+  metre back out of the arch and the door works again. What they are told
+  depends on why (`stayed(why)`, `stayedLine(why)`): nothing where they chose
+  to stay or their browser has told them already, "That world couldn't be
+  reached. Try again in a moment." where it couldn't, and otherwise "That door
+  didn't open. Walk in or press it to try again."
   If it gives no answer, a door walked into lets go once they walk a metre out
   of it, and a chosen door's shut chamber opens after 10 seconds in view
   (`GoOptions.stayed`, `stepOutOfDoor`; docs/backlog/door-didnt-open.md).
