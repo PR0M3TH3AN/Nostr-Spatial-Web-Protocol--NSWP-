@@ -254,7 +254,7 @@ export const areas = [
   },
   {
     id: "physics", title: "Physics, machinery and vehicles",
-    brief: "rigid bodies, machines, cables and rigs, fractures, motion and gravity, walking on the world, and vehicles",
+    brief: "rigid bodies, machines, cables and rigs, fractures, motion and gravity, walking on the world, and vehicles (wheels, boats, mounts) from their first design on",
     src: words(`cable-path.ts dynamics.ts fractures.ts mechanics.ts motion.ts physics-bounds.ts rigging.ts
       rigid-surfaces.ts`),
     tests: words(`fractures machinery motion physics-regions`),
@@ -267,7 +267,7 @@ export const areas = [
       "`motion.ts` is in the scene schema: new fields go through Entities.",
       "Walking feel and comfort in the headset follow the kit's movement rules (AGENTS.md, casual and intense): never make smooth movement a default.",
     ],
-    gaps: "no vehicles yet (wheels, boats, mounts), ragdolls, joints, a character controller beyond the kit's walk",
+    gaps: "no vehicles yet: wheels, boats and mounts are this area's to design and build when they are asked for, with Characters for the rider and Multiplayer for who drives; no ragdolls, joints, a character controller beyond the kit's walk",
   },
   {
     id: "audio", title: "Audio",

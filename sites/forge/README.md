@@ -290,6 +290,8 @@ A public link opens as a copy after you confirm. A file host can see a request f
 
 Build the core first with `npm run build -w @nswp/core`. Run `npm run test:forge`, `node sites/forge/build.mjs`, `npm run trial -- trials/forge.mjs --vulkan --stereo` and `npm run gate -- --quick`. Run `npm run trial -- trials/forge-play.mjs` after building the sites to exercise jumping, items, map gestures, volume editing, collision and local conversation. The trial substitutes a temporary signer and relays, exercises mobile and desktop, and emulates controllers in stereo. It makes no public posts.
 
+Run the `--vulkan` trials on a machine whose Chrome keeps a hardware WebGL context when headless. The laptop does. On the desktop test runner (Chrome 159, an NVIDIA RTX 5070 Ti) the context was lost and no `--vulkan` Forge trial has passed yet, so a failure there says nothing about a build.
+
 Run `node --import tsx sites/forge/bench.mjs` to compare a full replay with a warm erosion preview on the same 12 chunks of Ravine. The benchmark checks positions, normals, exposure and indices. It times field generation and meshing in one process. Worker messaging, the editor, display and headset compositor are excluded.
 
 Run `npm run trial -- trials/forge-room.mjs` for the three-browser WebRTC trial with local stand-in relays. Verify host approval, author-specific undo, late replay, relighting, revocation and ending a session.

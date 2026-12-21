@@ -24,7 +24,7 @@ Both this page and the agent files are written by `node sites/forge/areas.mjs` f
 | NPCs, dialogue and characters | `forge-characters` | 11 | 2 | NPCs and their behaviour, dialogue, stations, and character animation in Forge |
 | Gameplay director and triggers | `forge-gameplay` | 15 | 6 | signals and circuits, rules, the director, zones, signs and displays, objectives, the journal and game HUD |
 | Entities and the scene model | `forge-entities` | 8 | 2 | the scene schema (`voxel/studio.ts`), the save format (`voxel/recipe.ts`), canonical hashing, presets and the spawn point |
-| Physics, machinery and vehicles | `forge-physics` | 8 | 4 | rigid bodies, machines, cables and rigs, fractures, motion and gravity, walking on the world, and vehicles |
+| Physics, machinery and vehicles | `forge-physics` | 8 | 4 | rigid bodies, machines, cables and rigs, fractures, motion and gravity, walking on the world, and vehicles (wheels, boats, mounts) from their first design on |
 | Audio | `forge-audio` | 3 | 0 | Forge's sounds: wind, machines, music cues, and sound by place and weather |
 | UI and VR | `forge-ui-vr` | 18 | 8 | the editor's panels and their layout, the wrist, toolbar and inspector, desktop and headset input, and the tabletop view |
 | Performance, streaming and architecture | `forge-performance` | 42 | 33 | the Quest 3S budgets, LOD and terrain residency, streamed Blossom pages and tiles, workers and jobs, and the stress and benchmark tools |
@@ -256,7 +256,7 @@ The scene schema (`voxel/studio.ts`), the save format (`voxel/recipe.ts`), canon
 
 ### Physics, machinery and vehicles (`forge-physics`)
 
-Rigid bodies, machines, cables and rigs, fractures, motion and gravity, walking on the world, and vehicles.
+Rigid bodies, machines, cables and rigs, fractures, motion and gravity, walking on the world, and vehicles (wheels, boats, mounts) from their first design on.
 
 - Source: `cable-path.ts`, `dynamics.ts`, `fractures.ts`, `mechanics.ts`, `motion.ts`, `physics-bounds.ts`, `rigging.ts`, `rigid-surfaces.ts`
 - Tests: `fractures`, `machinery`, `motion`, `physics-regions`
@@ -267,7 +267,7 @@ Rigid bodies, machines, cables and rigs, fractures, motion and gravity, walking 
   - `mechanics.ts` `Mechanics`/`PhysicsRoom` is also the co-op physics election: agree changes with Multiplayer.
   - `motion.ts` is in the scene schema: new fields go through Entities.
   - Walking feel and comfort in the headset follow the kit's movement rules (AGENTS.md, casual and intense): never make smooth movement a default.
-- Gaps: no vehicles yet (wheels, boats, mounts), ragdolls, joints, a character controller beyond the kit's walk.
+- Gaps: no vehicles yet: wheels, boats and mounts are this area's to design and build when they are asked for, with Characters for the rider and Multiplayer for who drives; no ragdolls, joints, a character controller beyond the kit's walk.
 
 ### Audio (`forge-audio`)
 
