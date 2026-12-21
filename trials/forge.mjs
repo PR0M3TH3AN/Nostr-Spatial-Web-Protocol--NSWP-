@@ -1260,6 +1260,25 @@ async function highlandTrial() {
       check("Test this map saves the same shape",scene.kind==="forge-readout"&&scene.version===1&&scene.test==="map"&&scene.level===0&&scene.reach===80&&scene.eyes===2&&
         logged.map(l=>l.split(" ")[1]).join()==="start,end,result"&&JSON.stringify(JSON.parse(logged[2].split(" ").slice(3).join(" ")))===JSON.stringify(scene)&&
         scene.rows.length===1&&scene.rows[0].workMs>0&&scene.rows[0].calls>0&&!reports.length&&!h.errors.length,[scene,h.errors.slice(0,3)]);
+      // A browser that keeps a test log (BitBrowser) is told which map each stretch was on. On a page of its own: the
+      // meter times whole frames, which would keep Forge's graphics timer from running during the tests above.
+      await page.close();
+      await ctx.addInitScript(()=>{window.__visits=[];window.nswp={can:n=>n==="meter",meter:l=>{window.__visits.push(JSON.parse(l));}};});
+      const said2=[];
+      ctx.on("console",m=>{if(m.text().startsWith("FORGE-MAP "))said2.push(m.text());});
+      const named=await open(ctx,"?example=woodland-dive");
+      const titled=want=>named.until(async()=>(await named.page.title()).startsWith(want+" · The Forge · build "),60000);
+      const first=await titled("Woodland Dive");
+      await named.ev(()=>window.__nswpTest.controls.run("fg-bellwater640"));
+      const second=await titled("Bellwater 640 m");
+      await named.ev(()=>window.__nswpTest.controls.run("fg-blank"));
+      const third=await titled("own world");
+      const visit=await named.ev(()=>{window.dispatchEvent(new Event("pagehide"));return window.__visits.at(-1);});
+      console.log("Map names",said2,visit?.label,visit?.startup?.map(s=>s.name));
+      check("the page names each of our maps for the browser's log, and a visitor's world only as their own",first&&second&&third&&
+        said2.map(l=>l.replace(/ · build [0-9a-f]{8}$/,"")).join()==="FORGE-MAP Woodland Dive,FORGE-MAP Bellwater 640 m,FORGE-MAP own world"&&
+        /^Woodland Dive > Bellwater 640 m > own world · build [0-9a-f]{8}$/.test(visit?.label)&&!named.errors.length,
+        [first,second,third,said2,visit?.label,named.errors.slice(0,3)]);
       return;
     }
     if(LARGE && process.env.FORGE_BENCH_OUT){

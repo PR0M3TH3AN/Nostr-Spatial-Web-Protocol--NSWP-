@@ -1034,6 +1034,8 @@ export class Forge {
   performanceSample?: {test:string};
   // Error counts belong to the open document, independent of benchmark eligibility.
   editorSample?: {test:string};
+  /** Told the name of one of Forge's own maps when it opens, and nothing when any world loads or changes. */
+  mapNamed?:(name?:string)=>void;
   openSample(test:string) {
     this.performanceSample={test};
     this.editorSample={test};
@@ -2123,6 +2125,7 @@ export class Forge {
       }
     }
     this.performanceSample=undefined;
+    this.mapNamed?.();
     if(kind==="load" && !resizing){
       this.editorSample=undefined;
       this.issues.stopSharing?.();
