@@ -24,7 +24,7 @@
   - The kit signs in to BitRelay when asked, so signed-in people get the larger allowance.
   - Two live settings need the owner's word: an earlier cost stop, and more connections for each network.
 
-## Before it goes first (asked 2026-12-21)
+## Where those stand
 
 - **Saves sent less often.** A relay gives each person only so many records a
   day, and a world that saved each minute used them up in an evening. Every
