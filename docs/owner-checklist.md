@@ -29,7 +29,7 @@ Update BitBrowser first: the update feed offers the Dev 2026-12-21 picker build.
     Live since 2026-12-21 (build f464c5e7). Also the three 30-second Lantern Tarn runs it lists.
   - **Quest check 112. The BitBrowser Dev picker build:** the file picker, staying signed in, the microphone and
     dictation, the keyboard, BitLogin's popup, and saving files. Ready now.
-  - **Quest check 113. The Forge's Quest target,** about 15 minutes, ready now: three 30-second Lantern
+  - **Quest check 113. The Forge's Quest target,** about 10 minutes, parts A and C ready now (B waits on a Forge fix): three 30-second Lantern
     Tarn runs, one "Compare locally" at the Bellwater 640 station, and at Lantern Tarn zoomed all the way out with
     the performance monitor on, three normal strokes and three with the 24 m brush, a screenshot after each set.
   - **Quest check 114. The Agents menu in VR:** your threads and chat in one headset panel, drafts, long replies
