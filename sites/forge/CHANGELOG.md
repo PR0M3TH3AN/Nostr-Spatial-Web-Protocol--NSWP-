@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Forge publishing.** One press publishes a world and its door: every file goes up with progress ("Uploading 7 of 23 · 1.2 of 3.4 MB", "Checking public files · 9 of 23", "Publishing post…"), the door's previews and gallery with them, and the post is signed last. In the release trial's 17-file world that is 2 Forge presses (Share, then Upload and publish), down from 19. Where BitLogin saves many files at one press (`signer.filesAtOnce`), it asks once for the files and, for a map with region indexes, once more for those and the post, where it used to ask about every file. Elsewhere it still asks about each. A refusal stops with a clear line, and **Continue** picks up from the first file not yet confirmed.
+
 - **Forge zoomed out.** With a whole 640 m map on the table, terrain detail stays under the brush instead of in rings out to 160 m, and unedited overview patches use 16 m spacing. With the default brush, Bellwater 640 builds 568 terrain patches instead of 630, and Lantern Tarn 123 instead of 163.
 
 - **Forge headset editing.** Keep the brush and hands readable over water. Short pointer guides appear near visible menu panels and the wrist keyboard, leaving the open workspace clear.

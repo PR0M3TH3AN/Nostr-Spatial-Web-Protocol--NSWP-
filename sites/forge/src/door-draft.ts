@@ -9,7 +9,9 @@ import {
 } from "@nswp/core";
 import type { UiAction } from "nswp-sdk/ui";
 import { type DoorDetails, detailTags } from "./door-details.js";
-import { savePublicFile } from "./release.js";
+import type { WorldSigner } from "nswp-sdk/three";
+import type { Upload } from "./publish-run.js";
+import { confirmPublic, publicFileName } from "./release.js";
 import { sha256Hex } from "./voxel/canonical.js";
 
 type Asset<T> = T & { local?: Blob; thumb?: HTMLCanvasElement };
@@ -102,7 +104,11 @@ export class DoorDraft {
     return [...this.previews, ...this.media].filter((item) => item.local);
   }
   get ready() {
-    return !!this.summary.trim() && this.previews.length === 2 && this.pending.length === 0;
+    return this.drafted && this.pending.length === 0;
+  }
+  // Ready for the publish press, which uploads any pending files first.
+  get drafted() {
+    return !!this.summary.trim() && this.previews.length === 2;
   }
   details(): DoorDetails {
     if (!this.ready) throw Error("Add a summary, capture the entrance and upload the public files first.");
@@ -136,21 +142,26 @@ export class DoorDraft {
     if (this.media.some((p) => p.sha256 === item.sha256)) throw Error("Already in this gallery.");
     this.index = this.media.push(item) - 1;
   }
-  async upload(signer: Parameters<typeof savePublicFile>[2], check: () => void) {
-    const item = this.pending[0],
-      file = item?.local;
-    if (!file) throw Error("Nothing to upload.");
-    const slot = item.type === "webm" || item.type === "mp4" ? item.type : "webp";
-    const url = await savePublicFile(
-      { slot, hash: item.sha256, bytes: file.size },
-      new Uint8Array(await file.arrayBuffer()),
-      signer,
-      check,
-    );
-    check();
-    if (url.length > 400) throw Error("The public address is too long for a Nostr post.");
-    item.url = url;
-    delete item.local;
+  // Every preview and gallery file not yet public, in order, for the one-press publish (publish-run.ts).
+  uploads(signer: Pick<WorldSigner, "pubkey" | "vr">, check: () => void): Upload[] {
+    return this.pending.map((item) => {
+      const file = item.local!;
+      const slot = item.type === "webm" || item.type === "mp4" ? item.type : "webp";
+      const pin = { slot, hash: item.sha256, bytes: file.size } as const;
+      return {
+        ...publicFileName(pin),
+        size: file.size,
+        label: item.type,
+        read: async () => new Uint8Array(await file.arrayBuffer()),
+        accept: async (saved) => {
+          const url = await confirmPublic(pin, saved, signer, check);
+          check();
+          if (url.length > 400) throw Error("The public address is too long for a Nostr post.");
+          item.url = url;
+          delete item.local;
+        },
+      };
+    });
   }
 }
 
@@ -160,7 +171,6 @@ export function doorRows(
   refresh: () => void,
   capture: () => Promise<void>,
   append: (file?: Blob) => Promise<void>,
-  upload: () => Promise<void>,
   xr: () => boolean,
   signed: () => boolean,
 ) {
@@ -261,25 +271,7 @@ export function doorRows(
               ? "Capture the entrance. "
               : draft().ready
                 ? "Media verified for review."
-                : "Upload each file below."),
+                : "Publish uploads these files with the world."),
     act() {},
-  });
-  row({
-    id: "fg-door-upload",
-    tone: "warn",
-    hidden: () => !signed() || !draft().pending.length,
-    label: () => {
-      const p = draft().pending[0];
-      return (
-        "Upload public " +
-        p.type +
-        " to Blossom · " +
-        Math.ceil(p.local!.size / 1024) +
-        " KiB · " +
-        draft().pending.length +
-        " left"
-      );
-    },
-    act: upload,
   });
 }

@@ -17,7 +17,8 @@ import {inputRows} from "./input-tools.js";
 import { worldPictures } from "./world-pictures.js";
 import { device } from "./device.js";
 import {previewFor} from "./hud-tools.js";
-import { prepareParts, savePart } from "./release.js";
+import { prepareParts } from "./release.js";
+import { Stopped, expectedIndexes, inOneAsk, oneAtATime, partUpload, progressLine, publishLabel, publishRun, reviewLine } from "./publish-run.js";
 import { PageReuse } from "./page-reuse.js";
 import { type Pending, type Pin } from "./release-codec.js";
 import { openForgePage, opening } from "./opening.js";
@@ -83,7 +84,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if(verified.size>=322 && !verified.has(pin.hash))verified.delete(verified.keys().next().value!);
     verified.set(pin.hash,pin);
   }
-  function clearParts() { parts = []; pins = []; }
+  // A stopped one-press publish: its line, and the press reads Continue. Expected directories for the totals.
+  let stopped = "", expected = { files: 0, bytes: 0 }, reviewed = 0;
+  function clearParts() { parts = []; pins = []; stopped = ""; expected = { files: 0, bytes: 0 }; }
   // This is an intent to reopen the review only. Signing always requires a
   // fresh press after sign-in, with the current account and exact revision.
   let reviewAfterLogin: string | undefined;
@@ -1313,6 +1316,17 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
     return {files,locations};
   }
+  // What the publish press still uploads: leaves not yet confirmed, the door's files, the expected directories.
+  function waiting() {
+    const leaves = parts.slice(pins.length).filter(p => !verified.has(p.hash)), media = door?.pending ?? [];
+    const later = parts.some(p => p.slot === "branch") ? { files: 0, bytes: 0 } : expected;
+    const first = leaves.filter(p => p.slot !== "branch").length + media.length, index = leaves.length + media.length - first + later.files;
+    return {
+      asks: Number(first > 0) + Number(index > 0),
+      files: first + index,
+      bytes: leaves.reduce((n, p) => n + p.bytes, 0) + media.reduce((n, p) => n + p.local!.size, 0) + later.bytes,
+    };
+  }
   async function review(doc: Document, policy?: Policy, forceFiles = false, localPreview=false) {
     const owner = who, session = accountSession;
     const size = await storageSize(doc, policy);
@@ -1321,14 +1335,15 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     check(owner,session);
     const next=await approvals(prepared,[]);
     check(owner,session);
+    const guess=await expectedIndexes(next.files,verified);
+    check(owner,session);
     if ((!signed() && !localPreview) || !f.ready || doc.info.root !== f.root) throw Error("Landscape or account changed.");
     parts=next.files;
     pins=next.locations;
-    publishSize = parts[0]?.slot==="scene" ? "Public Blossom · Scene + "+(prepared.length-1)+" files, then indexes. "+prepared.filter(p=>verified.has(p.hash)).length+" already verified. Uploads stay public if cancelled." : parts[0]?.slot==="base"
-      ? "Public Blossom · Base + "+(parts.length-1)+" terrain tiles. Approve each file. Files stay public even if you cancel."
-      : parts.length
-      ? "Public Blossom files · " + parts.reduce((n, p) => n + p.bytes, 0) + " bytes. Uploaded files stay public even if you cancel the post."
-      : "About " + size.message + " bytes · " + size.encoded + "/" + POST_CHARS + " encoded characters. Relay limits vary.";
+    stopped="";
+    expected=guess;
+    reviewed = parts.filter(p=>verified.has(p.hash)).length;
+    publishSize = parts.length ? "" : "About " + size.message + " bytes · " + size.encoded + "/" + POST_CHARS + " encoded characters. Relay limits vary.";
     status = "Review before sharing.";
     listing = policy;
     confirm = doc;
@@ -1367,7 +1382,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({
     id: "fg-post-size",
     kind: "line",
-    label: () => publishSize,
+    // One review before the first upload: the title, how many files, how big, and that the post is public.
+    label: () => {
+      if (!parts.length || !confirm) return publishSize;
+      const left = waiting();
+      return reviewLine(confirm.info.name, left, reviewed, signer.filesAtOnce ? left.asks : undefined);
+    },
     hidden: () => !confirm,
     act() {},
   });
@@ -1390,10 +1410,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   doorRows(add,editingDoor,()=>c.add(),
     ()=>doorAction("Capturing the entrance…",async(draft,valid)=>draft.capture(await f.captureEntrance(valid))),
     file=>doorAction("Preparing gallery…",async draft=>{if(file)await draft.append(file);}),
-    ()=>doorAction("Checking public file…",async(draft,valid)=>{
-      if(!signed())throw Error("Sign in before uploading.");
-      await draft.upload(signer,valid);
-    }),()=>f.inXR,signed);
+    ()=>f.inXR,signed);
   add({
     id: "fg-listing",
     icon: "link",
@@ -1452,39 +1469,23 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     act() {},
   });
   add({
-    id: "fg-upload",
-    icon: "bag",
-    tone: "warn",
-    label: () => {
-      const part = parts[pins.length];
-      return part ? (verified.has(part.hash) ? "Check public " : "Save public ") + (part.slot==="branch"?"region index":part.system??part.region?.layer??part.slot) + (part.region?" "+part.region.cell:"") +
-        " · " + part.bytes + " bytes · " + (pins.length + 1) + "/" + parts.length : "Files verified";
-    },
-    hidden: () => !confirm || !signed() || pins.length >= parts.length,
-    act: () => run("Checking public file…", async () => {
-      const doc = confirm, owner = who, part = parts[pins.length];
-      if (!doc || !part) throw Error("Review files first.");
-      const current = () => confirm === doc && signed() && owner === who && f.ready && doc.info.root === f.root;
-      const pin = await savePart(part, signer, current, verified.get(part.hash));
-      if (!current()) throw Error("Review the current revision again.");
-      remember(pin);
-      const next=await approvals(parts,[...pins,pin]);
-      if(!current())throw Error("Review the current revision again.");
-      parts=next.files;
-      pins=next.locations;
-      say(pins.length === parts.length ? "Files verified. Review before posting." : "Verified. Continue with the next file.");
-    }),
+    id: "fg-publish-stopped",
+    kind: "line",
+    label: () => stopped,
+    hidden: () => !confirm || !stopped,
+    act() {},
   });
+  // One press: every public file, then the post (publish-run.ts). BitLogin asks once for each phase where it can.
   add({
     id: "fg-publish",
     icon: "note",
     tone: "warn",
-    label: () => door ? "Publish public post for door review" : "Publish public Nostr post",
-    hidden: () => !confirm || !signed() || !!door && !door.ready || pins.length !== parts.length,
+    label: () => publishLabel(waiting(), !!door, !!stopped),
+    hidden: () => !confirm || !signed() || !!door && !door.drafted,
     act: () =>
       run("Publishing…", async () => {
-        const doc = confirm!;
-        if (!doc || pins.length !== parts.length || doc.info.root !== f.root || !signed()) throw Error("Landscape or account changed.");
+        const doc = confirm, draft = door;
+        if (!doc || doc.info.root !== f.root || !signed()) throw Error("Landscape or account changed.");
         const options = listing && { ...listing };
         if (options) {
           if (!f.ready) throw Error("Finish editing before sharing a door.");
@@ -1492,11 +1493,49 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
           if (!check.ok) throw Error("Check the entrance. " + check.message);
         }
         const owner = who, session = accountSession;
-        const details=door?.details();
-        const ref = await share(doc, signer, options, pins.length ? pins : undefined,
-          () => session === accountSession && confirm === doc && owner === who && f.ready && doc.info.root === f.root,
-          event=>{lastPost=doc.recipe.district && pins.length ?
-            {event,ref:eventRef(event.id,event.pubkey,1),at:[...doc.recipe.district]}:undefined;},details);
+        const current = () => session === accountSession && confirm === doc && door === draft && owner === who &&
+          signed() && f.ready && doc.info.root === f.root;
+        const valid = () => { if (!current()) throw Error("Review the current revision again."); };
+        // pins stays the confirmed prefix of parts. A file confirmed past a gap waits here, and in verified.
+        const got = new Map<number, Pin>();
+        const settle = () => { if (current()) while (got.has(pins.length)) pins.push(got.get(pins.length)!); };
+        const upload = (from: number) => (part: Pending, i: number) =>
+          partUpload(part, signer, valid, pin => { remember(pin); got.set(from + i, pin); },
+            { done: from + i < pins.length, previous: verified.get(part.hash) });
+        const firstIndex = () => { const i = parts.findIndex(p => p.slot === "branch"); return i < 0 ? parts.length : i; };
+        let ref = "", details: DoorDetails | undefined;
+        stopped = "";
+        try {
+          await publishRun({
+            first: () => [...parts.slice(0, firstIndex()).map(upload(0)), ...draft?.uploads(signer, valid) ?? []],
+            second: async () => {
+              settle();
+              const next = await approvals(parts, pins);
+              valid();
+              parts = next.files;
+              pins = next.locations;
+              const from = firstIndex();
+              return parts.slice(from).map(upload(from));
+            },
+            expect: parts.some(p => p.slot === "branch") ? undefined : expected,
+            check: valid,
+            post: async () => {
+              settle();
+              if (pins.length !== parts.length) throw Error("Files changed. Review again.");
+              details = draft?.details();
+              ref = await share(doc, signer, options, pins.length ? pins : undefined, current,
+                event=>{lastPost=doc.recipe.district && pins.length ?
+                  {event,ref:eventRef(event.id,event.pubkey,1),at:[...doc.recipe.district]}:undefined;},details);
+            },
+          }, signer.filesAtOnce
+            ? inOneAsk((batch, progress) => signer.saveFiles(batch, progress), file => signer.saveFile(file),
+                "Publish “" + doc.info.name + "”" + (draft ? " and its door" : ""))
+            : oneAtATime(file => signer.saveFile(file), valid), p => { status = progressLine(p); c.add(); });
+        } catch (e) {
+          settle();
+          if (e instanceof Stopped && current()) stopped = e.message;
+          throw e;
+        }
         check(owner,session);
         confirm = undefined;
         clearParts();
