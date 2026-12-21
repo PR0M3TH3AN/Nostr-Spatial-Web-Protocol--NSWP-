@@ -450,6 +450,7 @@ export function describe(r: Report, schema: Schema, since = "ago") {
   return [
     `${r.app} · build ${r.build ?? "?"} · ${r.device ?? "device not known"} · ${smooth} of ${r.seconds.length} seconds smooth`,
     ...lines
+      .reverse() // The report is newest first, and sorting keeps ties as they are.
       .sort((a, b) => b[0] - a[0])
       .map(([t, text]) => `${when(t)} · ${text}`),
   ].join("\n");
