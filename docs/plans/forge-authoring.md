@@ -93,6 +93,8 @@ A cosmetic change updates the design root while preserving terrain, interactions
 
 ## 3. Interior level design with brushes
 
+The [shared building design](forge-districts-and-buildings.md#building-design-in-detail) connects brush and kit editing, face operations, interior visibility and district ownership. See the [Ferry Inn trial](forge-districts-and-buildings.md#author-the-ferry-inn) for the proposed sequence.
+
 ### Build with solids, rooms and openings
 
 A **brush** is an editable volume with faces, dimensions and a purpose. For architecture use precise planar shapes alongside the voxel field. A wall 120 mm thick and a 900 mm doorway should keep those measurements on a 250 mm terrain grid. Preserve the source shapes, stable references and construction order. Generate render surfaces, collision and navigation locally from them.

@@ -3,6 +3,7 @@
 export const toolStroke = 1.65;
 export const toolbarInk = "#f4f4f4";
 export const toolPaths = {
+  Heightmap:"M3 3v18h18M5 17c4 0 6-3 7-6s3-6 9-6M10 11h4m-2-2v4",
   Sky:"M6 19a4 4 0 0 1 0-8 6 6 0 0 1 12 0 4 4 0 0 1 0 8zM3 3l2 2m5-4v2M1 8h2",
   Settings:"M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4h4v4H7zM13 10h4v4h-4zM7 16h4v4H7z",
   Bag:"M4 8h16l1 13H3zM8 10V6a4 4 0 1 1 8 0v4",
@@ -12,9 +13,10 @@ export const toolPaths = {
   Jump: "M12 21V4m-7 7 7-7 7 7",
   Comments: "M4 4h16v12H9l-5 5zM8 8h8M8 12h5",
   HUD: "M3 4h18v14H3zM7 8h6M7 11h4M16 14h2",
-  Editor: "M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M9 15v6",
+  Preview: "M10 2a10 10 0 1 0 0 20V2Zm3 0q8 2 8 10t-8 10m0-16h6m-6 6h8m-8 6h6",
   Select: "M5 3l14 10-7 1-4 7z",
   Raise: "M2 19h20M6 15l6-10 6 10M12 5v11",
+  Lower: "M2 5h20M6 9l6 10 6-10M12 19V8",
   Nature: "M11 21V11M6 14L11 3l5 11h-3l4 4H5l4-4zM18 9l2-4 3 8h-4",
   Paint: "M9 14L19 3q3-2 2 2L12 17M9 14c-6 0-3 5-7 6 6 2 10 0 10-3z",
   Materials: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 3v18M12 8l4-4M12 13l7-7M12 18l9-9M15 20l6-6",

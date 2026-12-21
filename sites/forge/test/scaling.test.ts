@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
-import { BrushCache, chunkField } from "../src/voxel/field.js";
-import { normalize, stateRoot } from "../src/voxel/recipe.js";
+import { BrushCache, chunkField, chunksTouched } from "../src/voxel/field.js";
+import { newRecipe, normalize, stateRoot } from "../src/voxel/recipe.js";
 import { studio } from "../src/voxel/studio.js";
-import { checkBudget, checked, fileOf, transform } from "../src/library.js";
+import { checkBudget, checked, fileOf, fromFile, transform } from "../src/library.js";
 
 const profile = { curve: "round", core: 10, height: 400, noise: 42, scale: 2000 };
 const drag = (i: number) => ({
@@ -31,20 +31,19 @@ it("reuses local prefixes with halo samples and discards stale branches even wit
   expect(stale(at).values).toEqual(chunkField(first,at).values);
 });
 
-it("round trips ten times the profile history through file bytes in the lab, without relaxing live import", async () => {
+it("round trips ten times the history and budgets twenty times as many profiles without discounting volumes", async () => {
   const edits = Array.from({length:1030}, (_,i)=>drag(i));
   const recipe = normalize({seed:7,edits});
-  expect(()=>checked({...recipe,edits:edits.slice(0,103)})).not.toThrow();
-  expect(()=>checked({...recipe,edits:edits.slice(0,104)})).toThrow(/budget/);
-  checkBudget(recipe,true);
-  expect(()=>checked(recipe)).toThrow(/budget/);
-  expect(()=>checkBudget(normalize({seed:7,edits:edits.map(({profile,...s})=>s)}),true)).toThrow(/budget/);
-  expect(()=>checkBudget(normalize({seed:7,edits:Array.from({length:1100},(_,i)=>drag(i))}),true)).toThrow(/budget/);
+  expect(()=>checkBudget({...recipe,edits:edits.slice(0,103)},"volume")).not.toThrow();
+  expect(()=>checkBudget({...recipe,edits:edits.slice(0,104)},"volume")).toThrow(/budget/);
+  checked(recipe);
+  checkBudget(normalize({seed:7,edits:Array.from({length:2060},(_,i)=>drag(i))}));
+  expect(()=>checkBudget(normalize({seed:7,edits:edits.map(({profile,...s})=>s)}))).toThrow(/budget/);
+  expect(()=>checkBudget(normalize({seed:7,edits:Array.from({length:2100},(_,i)=>drag(i))}))).toThrow(/budget/);
   const root = await stateRoot(recipe);
   const bytes = fileOf({recipe,info:{name:"Scale",world:"1".repeat(24),root,date:0,seed:7,parent:null,count:edits.length,thumb:"A".repeat(192)}});
   const packed = await transform(bytes,true);
-  const restored = normalize(JSON.parse(new TextDecoder().decode(await transform(packed,false))).recipe);
-  checkBudget(restored,true);
+  const {recipe:restored} = await fromFile(await transform(packed,false));
   expect(await stateRoot(restored)).toBe(root);
 });
 
@@ -61,4 +60,21 @@ it("cuts each revised river exactly once after replaying the saved volume",()=>{
     }
   }
   expect(cache.checkpointHits).toBe(4);
+});
+
+it("keeps checkpoints when broad drags exceed the per-worker index",()=>{
+  const cache=new BrushCache();
+  const edits=Array.from({length:125},(_,i)=>({
+    ...drag(i),radiusMm:40000,profile:{...profile,noise:0},pointsMm:[[0,4000,0]]
+  }));
+  const r=checked({...newRecipe(77,640),edits});
+  expect(chunksTouched(r,r.edits[0]).length*(edits.length-1)).toBeGreaterThan(65536);
+  const read=cache.prepare(r);
+  for(const cx of [-6,5,6]){
+    const c={cx,cy:0,cz:0};
+    const ref=chunkField(r,c);
+    read(c);
+    expect(Buffer.from(read(c).values.buffer).equals(Buffer.from(ref.values.buffer))).toBe(true);
+  }
+  expect(cache.checkpointHits).toBe(2);
 });

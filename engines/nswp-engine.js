@@ -107,8 +107,13 @@ var NSWP = (() => {
     portal: "nswp/portal/0.3",
     arrival: "nswp/arrival/0.3"
   };
+  var VISITOR_DEFAULTS = Object.freeze({
+    deskIntense: true,
+    handPointers: false,
+    notificationSounds: false
+  });
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.169.0";
+  var KIT_VERSION = "0.170.1";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -12169,6 +12174,23 @@ postMessage({ t: "started" });
 /* For someone who has asked for less motion: nothing slides. It is there, and then it isn't. */
 :host(.still) .leaf { transition: none; }
 :host(.still) .line i { animation: none; transition: none; }
+
+/* No canvas or extra layer. The shell's own first paint is the same colour.
+   A departure interrupts an opening fade at full opacity, even on a hidden tab. */
+:host(.wormhole) { background: #050d20; transition: none; }
+:host(.wormhole[hidden]) { display: none; }
+:host(.wormhole.gone:not(.still)) { transition: opacity .26s ease-out; }
+:host(.wormhole) .way { inset: 0; width: auto; translate: none; border: 0;
+  display: grid; place-content: center; justify-items: center; gap: 16px; overflow: auto; padding: 24px;
+  background: radial-gradient(ellipse 19rem 7rem, #050d20 25%, transparent); }
+:host(.wormhole) svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+:host(.wormhole) .way::before { display: none; }
+:host(.wormhole) .sign { position: static; width: min(34rem, 84vw); height: auto; padding: 0;
+  background: none; text-shadow: 0 0 5px #050d20, 0 0 12px #050d20; font-size: clamp(14px, 2.2vh, 19px); overflow-wrap: anywhere; }
+:host(.wormhole) .sign span { white-space: normal; }
+:host(.wormhole) .line { position: static; width: min(16rem, 68vw); height: 4px; }
+:host(.wormhole) .line i { animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) { :host(.wormhole.gone:not(.still)) { transition: none; } }
 `;
   var rgbOf = (hex) => {
     const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
@@ -12176,6 +12198,42 @@ postMessage({ t: "started" });
     const n = parseInt(m[1], 16);
     return `${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255}`;
   };
+  function hyperspace() {
+    const ns = "http://www.w3.org/2000/svg";
+    const field = document.createElementNS(ns, "svg");
+    field.setAttribute("aria-hidden", "true");
+    field.setAttribute("viewBox", "-500 -500 1000 1000");
+    field.setAttribute("preserveAspectRatio", "xMidYMid slice");
+    const fract = (n) => n - Math.floor(n);
+    const paths = ["", "", ""];
+    for (let layer = 0; layer < 2; layer++) {
+      const count3 = 70 + layer * 40;
+      for (let cell = 0; cell < count3; cell++) {
+        const h = fract(Math.sin((cell + layer * 101) * 12.9898) * 43758.5453);
+        if (h < 0.35) continue;
+        const angle = ((cell + 0.5) / count3 - 0.5) * 2 * Math.PI;
+        const x = Math.cos(angle), y = Math.sin(angle);
+        const point = (r, w = 0) => `${(r * x - w * y).toFixed(1)} ${(r * y + w * x).toFixed(1)}`;
+        const scale = (1.5 + layer * 0.75) * 465 * (0.07 + 0.05 * h);
+        for (let k = 1; k <= 4; k++) {
+          const phase = k - fract(9 * h) + 0.03;
+          const head = Math.min(710, scale / phase);
+          const tail = scale / (phase + 0.31);
+          if (tail > 700) continue;
+          const width = head * 0.36 / count3;
+          const tint = k > 1 || h < 0.54 ? 0 : h < 0.85 ? 1 : 2;
+          paths[tint] += `M${point(tail)}L${point(head, width)}L${point(head, -width)}Z`;
+        }
+      }
+    }
+    ["#3668ad", "#73baff", "#d7edff"].forEach((fill, i) => {
+      const path = document.createElementNS(ns, "path");
+      path.setAttribute("d", paths[i]);
+      path.setAttribute("fill", fill);
+      field.append(path);
+    });
+    return field;
+  }
   function createEngineCrossing(o) {
     const host = document.createElement("nswp-crossing");
     host.setAttribute("role", "status");
@@ -12194,14 +12252,16 @@ postMessage({ t: "started" });
     const status = el2("em", "");
     const got = el2("i", "");
     const wall = (side) => el2("div", `wall ${side}`, el2("i", ""), el2("i", ""), el2("b", ""));
-    root.append(
-      style,
-      el2("div", "room"),
-      el2("div", "lid"),
-      wall("left"),
-      wall("right"),
-      el2("div", "way", el2("div", "sign", name, address, status), el2("div", "line", got), el2("div", "leaves", el2("div", "leaf l"), el2("div", "leaf r")))
-    );
+    const way = el2("div", "way", el2("div", "sign", name, address, status), el2("div", "line", got));
+    root.append(style);
+    if (o.wormhole) {
+      host.classList.add("wormhole");
+      root.append(hyperspace());
+    } else {
+      root.append(el2("div", "room"), el2("div", "lid"), wall("left"), wall("right"));
+      way.append(el2("div", "leaves", el2("div", "leaf l"), el2("div", "leaf r")));
+    }
+    root.append(way);
     const watchers10 = /* @__PURE__ */ new Set();
     let state = "arriving";
     let title = o.title;
@@ -12228,6 +12288,12 @@ postMessage({ t: "started" });
     (document.body ?? document.documentElement).append(host);
     if (!document.body) addEventListener("DOMContentLoaded", () => document.body?.append(host), { once: true });
     let gone;
+    let prior = "arriving";
+    let message = "The doors open when it's ready";
+    const hide = () => {
+      host.hidden = true;
+      set("none");
+    };
     return {
       get state() {
         return state;
@@ -12239,6 +12305,10 @@ postMessage({ t: "started" });
         if (known) got.style.setProperty("--got", `${Math.round(Math.min(1, fraction) * 100)}%`);
       },
       ready() {
+        if ((state === "leaving" || state === "shut") && prior === "arriving") {
+          prior = "opening";
+          return;
+        }
         if (state !== "arriving") return;
         host.classList.remove("waiting");
         got.style.setProperty("--got", "100%");
@@ -12246,6 +12316,11 @@ postMessage({ t: "started" });
         set("opening");
         host.style.pointerEvents = "none";
         clearTimeout(gone);
+        if (o.wormhole) {
+          host.classList.add("gone");
+          gone = setTimeout(hide, o.still ? 0 : 260);
+          return;
+        }
         gone = setTimeout(
           () => {
             host.classList.add("gone");
@@ -12261,19 +12336,45 @@ postMessage({ t: "started" });
         );
       },
       failed(words2) {
+        if ((state === "leaving" || state === "shut") && prior === "arriving") {
+          message = words2.slice(0, 240);
+          prior = "failed";
+          return;
+        }
         if (state !== "arriving") return;
         host.classList.remove("waiting");
         host.classList.add("failed");
-        say3(title, o.address, words2.slice(0, 240));
+        message = words2.slice(0, 240);
+        say3(title, o.address, message);
         set("failed");
       },
+      stayed() {
+        if (state !== "shut") return;
+        if (prior === "none" || prior === "opening") {
+          host.classList.add("gone");
+          host.style.pointerEvents = "none";
+          hide();
+          return;
+        }
+        say3(title, o.address, message);
+        host.classList.toggle("failed", prior === "failed");
+        host.classList.toggle("waiting", prior === "arriving");
+        set(prior);
+      },
       leave(to) {
+        prior = state;
         clearTimeout(gone);
         say3(`To ${to.title}`, to.address, "Your Airlock checks the address next");
         got.style.setProperty("--got", "100%");
         host.classList.remove("waiting", "failed", "gone");
         host.hidden = false;
         host.style.pointerEvents = "auto";
+        if (o.wormhole) {
+          host.classList.remove("open");
+          set("leaving");
+          set("shut");
+          return Promise.resolve();
+        }
         host.classList.add("coming", "open");
         set("leaving");
         return new Promise((done) => {
@@ -14827,9 +14928,13 @@ ${e.o.says}`;
     }
     return mayFillHere;
   }
-  function resumeFullscreen(presenting = () => false) {
+  function resumeFullscreen(presenting = () => false, mode = "resume") {
     if (resumed || typeof document === "undefined") return;
     resumed = true;
+    if (mode === "manual") {
+      meetClient();
+      return;
+    }
     const came = arrivedSettings().full;
     let kept2 = false;
     try {
@@ -16785,19 +16890,12 @@ ${e.o.says}`;
       this.setStatus("closed");
     }
   };
-  var room = {
-    /**
-     * Join a peer-to-peer room. Other members will see your IP address, so
-     * call this only after the user has agreed.
-     */
-    async join(opts = {}) {
-      if (typeof RTCPeerConnection === "undefined") throw new Error("nswp-sdk: this browser has no WebRTC support");
-      const session2 = new RoomSession(opts);
-      await session2.askForIce();
-      session2.start();
-      return session2;
-    }
-  };
+  async function prepareRoom(opts) {
+    if (typeof RTCPeerConnection === "undefined") throw new Error("nswp-sdk: this browser has no WebRTC support");
+    const session2 = new RoomSession(opts);
+    await session2.askForIce();
+    return session2;
+  }
 
   // packages/sdk/src/door-card.ts
   var DOOR_CARD = {
@@ -16864,7 +16962,9 @@ ${e.o.says}`;
   var defaultMain;
   var trustedClients = [];
   var cached;
+  var signerRetry = "reload";
   function configure(opts) {
+    if (opts.signerRetry !== void 0) signerRetry = opts.signerRetry;
     if (opts.defaultAirlock !== void 0) {
       const chk = checkDestination(opts.defaultAirlock);
       if (!chk.ok) throw new Error(`nswp-sdk: defaultAirlock must be an https URL (${chk.error.code})`);
@@ -17174,6 +17274,7 @@ ${e.o.says}`;
           answer = false;
         }
         if (opts.stayed) listenForStaying(answer, opts.stayed, opts.xrSession ?? null);
+        if (answer === void 0) opts.unanswered?.();
         return;
       }
       if (opts.xrSession) {
@@ -17189,7 +17290,7 @@ ${e.o.says}`;
         location.assign(to);
         return;
       }
-      showFallback(dest);
+      showFallback(dest, opts.stayed);
     },
     /**
      * Take the visitor back to their own client's start place (spec §6.3): the
@@ -17313,7 +17414,7 @@ ${e.o.says}`;
       return true;
     }
   };
-  function showFallback(dest) {
+  function showFallback(dest, stayed) {
     const chk = dest.url ? checkDestination(dest.url) : null;
     const host = document.createElement("div");
     host.setAttribute("role", "dialog");
@@ -17343,11 +17444,22 @@ ${e.o.says}`;
     for (const b of [cancel, go2]) b.style.cssText = "font:inherit;padding:10px 18px;border-radius:8px;border:1px solid #555;background:#23262d;color:#fff;cursor:pointer";
     go2.style.background = "#2f6df6";
     go2.disabled = !chk?.ok;
-    cancel.onclick = () => host.remove();
+    let cancelled = false;
+    cancel.onclick = () => {
+      cancelled = true;
+      cancel.onclick = null;
+      host.remove();
+      stayed?.("refused");
+    };
     go2.onclick = () => {
-      if (chk?.ok) void toLocal(buildArrivalUrl(chk.value.url, dest.entryPoint ? { entry: dest.entryPoint } : {})).then((to) => {
+      if (!chk?.ok || go2.disabled || cancelled) return;
+      go2.disabled = true;
+      void toLocal(buildArrivalUrl(chk.value.url, dest.entryPoint ? { entry: dest.entryPoint } : {})).then((to) => {
+        if (cancelled) return;
         leavingOnPurpose();
         location.assign(to);
+      }).catch(() => {
+        go2.disabled = false;
       });
     };
     row.append(cancel, go2);
@@ -17779,8 +17891,11 @@ ${e.o.says}`;
         if (signingInNow) return wait();
         if (again === 0) {
           again = 1;
-          reload();
-          return wait();
+          if (opts.retry !== "in-place") {
+            reload();
+            return wait();
+          }
+          tell2({ t: "state", id: `s${++n}` });
         }
         waited = true;
         asking = false;
@@ -18687,7 +18802,7 @@ ${e.o.says}`;
   }
   var signerInUse = () => {
     if (signerNow) return signerNow;
-    signerNow = createWorldSigner(signerPlace());
+    signerNow = createWorldSigner({ ...signerPlace(), retry: signerRetry });
     signerMadeHere = true;
     attachSigner(signerNow);
     if (typeof document !== "undefined" && signerNamed()) setInterval(() => void seekPass(), 6e4);
@@ -20174,9 +20289,10 @@ ${e.o.says}`;
     const prefers2 = arrivedSettings().intense;
     if (typeof prefers2 === "boolean") return prefers2;
     try {
-      return arrived3 || localStorage.getItem(key) === "1";
+      const saved = localStorage.getItem(key);
+      return saved === "0" ? false : saved === "1" || arrived3 || VISITOR_DEFAULTS.deskIntense;
     } catch {
-      return arrived3;
+      return arrived3 || VISITOR_DEFAULTS.deskIntense;
     }
   }
   function keepIntense(on4, key = DESK_KEY) {
@@ -20746,6 +20862,11 @@ ${e.o.says}`;
   // packages/sdk/src/sound.ts
   var KIT_LIMITER = { threshold: -14, knee: 10, ratio: 12, attack: 3e-3, release: 0.25 };
   var FOREIGN_SOUND = { seconds: 4, peak: 0.7, fades: 25, gone: 45 };
+  function signalCue(name) {
+    if (name === "message") return "notice";
+    if (!VISITOR_DEFAULTS.notificationSounds && ["notice", "leave", "chat", "arrive", "error"].includes(name)) return;
+    return CUES.includes(name) ? name : void 0;
+  }
   var GAP = { step: 0.14, hover: 0.08, bump: 0.5, land: 0.2, notice: 0.25, chat: 0.3 };
   var JUMP = 1.2;
   function createSounds(o = {}) {
@@ -20961,6 +21082,7 @@ ${e.o.says}`;
     };
     let foreignPlayed = 0;
     const play2 = (cue, from) => {
+      if (!VISITOR_DEFAULTS.notificationSounds && (cue === "arrive" || cue === "leave" || cue === "chat")) return;
       if (disposed || levels.off || levels.effects <= 0 || ctx.state !== "running") return;
       if (theme.cues[cue] === null) return;
       const now = ctx.currentTime;
@@ -21784,9 +21906,10 @@ ${e.o.says}`;
     );
     refresh();
     controls2.onSignal((name) => {
-      if (CUES.includes(name) && !opts.quiet?.(name)) sounds2.play(name);
+      const cue = signalCue(name);
+      if (cue && (name === "message" || !opts.quiet?.(cue))) sounds2.play(cue);
     });
-    controls2.onSay(() => void (opts.quiet?.("notice") || sounds2.play("notice")));
+    if (VISITOR_DEFAULTS.notificationSounds) controls2.onSay(() => void (opts.quiet?.("notice") || sounds2.play("notice")));
     sounds2.onChange(() => refresh());
     return { refresh };
   }
@@ -21810,26 +21933,38 @@ ${e.o.says}`;
     heard.addEventListener("built", fn);
     return () => heard.close();
   }
-  function reloadAfresh() {
-    let gone = false;
-    const go2 = () => {
-      if (gone) return;
-      gone = true;
+  async function reloadAfresh(ready2 = () => true, prepare) {
+    const url = location.href;
+    try {
+      const response = await fetch(url, { cache: "reload", credentials: "same-origin", redirect: "error", signal: AbortSignal.timeout(5e3) });
+      if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) return false;
+      await response.arrayBuffer();
+      if (!ready2() || prepare && !await prepare() || !ready2() || location.href !== url) return false;
       leavingOnPurpose();
       location.reload();
-    };
-    try {
-      void fetch(location.href, { cache: "reload", credentials: "same-origin" }).then(go2, go2);
-      setTimeout(go2, 4e3);
+      return true;
     } catch {
-      go2();
+      return false;
     }
   }
+  var valid = (v2) => typeof v2 === "string" && /^[a-f0-9]{32}$/.test(v2) ? v2 : null;
+  var runningBuild = () => typeof document === "undefined" || !document.querySelector ? null : valid(document.querySelector('meta[name="nswp-build"]')?.content);
+  async function siteBuild() {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const r = await fetch("/nswp-build.json", { cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(4e3) });
+        if (r.ok) return valid((await r.json())?.build);
+        if (r.status < 500) break;
+      } catch {
+      }
+    }
+    return null;
+  }
   var LEAST_MS = 3e4;
-  var EVERY_MS = 10 * 6e4;
+  var EVERY_MS = 6e4;
   async function markOf(url) {
     try {
-      const res = await fetch(url, { method: "HEAD", cache: "no-store", credentials: "same-origin" });
+      const res = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(4e3), cache: "no-store", credentials: "same-origin" });
       if (!res.ok) return null;
       const mark = res.headers.get("etag") ?? res.headers.get("last-modified");
       return mark ? `${mark}` : null;
@@ -21839,15 +21974,18 @@ ${e.o.says}`;
   }
   async function pageStamp() {
     const page = `${location.origin}${location.pathname}`;
-    const script = document.querySelector('script[type="module"][src], script[src]')?.src ?? "";
+    const script = (document.querySelector('script[type="module"][src]') ?? document.querySelector("script[src]"))?.src ?? "";
     const marks = await Promise.all([markOf(page), script && new URL(script).origin === location.origin ? markOf(script) : null]);
     return marks.every((m) => m !== null) || !script && marks[0] ? marks.join("|") : null;
   }
   function watchFresh(o = {}) {
-    const stamp2 = o.stamp ?? pageStamp;
+    const running = o.running ?? (o.stamp ? null : runningBuild());
+    const stamp2 = o.stamp ?? (running ? siteBuild : pageStamp);
     const now = o.now ?? (() => Date.now());
-    const reload = o.reload ?? reloadAfresh;
-    let first;
+    const reload = o.reload ?? (() => {
+      void reloadAfresh(() => !stopped && !o.busy?.());
+    });
+    let first = running ?? void 0;
     let stale = false;
     let told = false;
     let asked2 = -Infinity;
@@ -21865,11 +22003,11 @@ ${e.o.says}`;
       asking = stamp2().catch(() => null).then((mark) => {
         asking = null;
         if (stopped) return stale;
-        if (first === void 0) {
+        if (first == null) {
           first = mark;
           return false;
         }
-        if (first === null || mark === null || mark === first) return false;
+        if (mark === null || mark === first) return false;
         stale = true;
         if (returning && !o.busy?.()) reload();
         else if (!told) {
@@ -21926,30 +22064,74 @@ ${e.o.says}`;
 
   // packages/sdk/src/ui/fresh.ts
   var writing = () => {
-    const at = typeof document !== "undefined" ? document.activeElement : null;
+    let at = typeof document !== "undefined" ? document.activeElement : null;
+    while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
     return !!at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA" || at.isContentEditable === true);
   };
   function reloadWouldBreak(controls2, busy) {
     return controls2.view().chat.company || writing() || signingIn() || busy?.() === true;
   }
   function freshAction(controls2, opts = {}) {
+    let loading4 = false;
+    let confirmUntil = 0;
+    const build = runningBuild();
+    const busy = () => reloadWouldBreak(controls2, opts.busy);
+    const refresh = async (manual) => {
+      if (loading4) return;
+      const ready2 = () => !document.hidden && !writing() && !signingIn() && (manual || !busy()) && (opts.safe?.() ?? true);
+      loading4 = true;
+      try {
+        if (ready2() && await reloadAfresh(ready2, opts.prepare)) return;
+        controls2.say("World kept open. Finish edits and sign-in, check your connection and try again.");
+      } finally {
+        loading4 = false;
+        controls2.add();
+      }
+    };
     const fresh = opts.fresh ?? watchFresh({
-      busy: () => reloadWouldBreak(controls2, opts.busy),
+      busy,
+      reload: () => {
+        void refresh(false);
+      },
       onStale: () => {
-        controls2.say("This place has been updated since you opened it. Reload for the latest: it is on your bar, and under Help.");
+        controls2.say("World update available. Choose Refresh World in Help when ready.");
         controls2.signal("fresh");
+        controls2.add();
       }
     });
+    const confirming = () => Date.now() < confirmUntil;
+    const cancel = () => {
+      confirmUntil = 0;
+      controls2.add();
+    };
+    const act = () => {
+      if (loading4) return;
+      if (confirming()) {
+        cancel();
+        if (opts.fresh) fresh.reload();
+        else void refresh(true);
+      } else {
+        confirmUntil = Date.now() + 2e4;
+        controls2.say("Refresh now? This leaves VR and reconnects the world. Choose Later to stay here.");
+        controls2.add();
+      }
+    };
+    controls2.add(
+      { id: "refresh-world", section: "help", icon: "turn", label: () => loading4 ? "Checking world\u2026" : confirming() ? "Refresh now" : "Refresh World", act },
+      { id: "refresh-later", section: "help", label: "Later", hidden: () => !confirming(), act: cancel }
+    );
+    if (build) controls2.add({ id: "local-build", section: "help", kind: "line", label: "World build \xB7 " + build.slice(0, 10), act() {
+    } });
     return {
       id: "fresh",
       section: "help",
       icon: "turn",
       hotbar: true,
       tone: "primary",
-      label: "This place has been updated. Reload for the latest",
-      short: "Reload",
+      label: () => confirming() ? "Confirm refresh" : "Update available \xB7 Refresh World",
+      short: "Refresh",
       hidden: () => !fresh.stale,
-      act: () => fresh.reload()
+      act
     };
   }
 
@@ -39619,28 +39801,28 @@ ${word}`;
      * @return {boolean} Whether the keyframes are valid or not.
      */
     validate() {
-      let valid = true;
+      let valid2 = true;
       const valueSize = this.getValueSize();
       if (valueSize - Math.floor(valueSize) !== 0) {
         error("KeyframeTrack: Invalid value size in track.", this);
-        valid = false;
+        valid2 = false;
       }
       const times = this.times, values = this.values, nKeys = times.length;
       if (nKeys === 0) {
         error("KeyframeTrack: Track is empty.", this);
-        valid = false;
+        valid2 = false;
       }
       let prevTime = null;
       for (let i = 0; i !== nKeys; i++) {
         const currTime = times[i];
         if (typeof currTime === "number" && isNaN(currTime)) {
           error("KeyframeTrack: Time is not a valid number.", this, i, currTime);
-          valid = false;
+          valid2 = false;
           break;
         }
         if (prevTime !== null && prevTime > currTime) {
           error("KeyframeTrack: Out of order keys.", this, i, currTime, prevTime);
-          valid = false;
+          valid2 = false;
           break;
         }
         prevTime = currTime;
@@ -39651,13 +39833,13 @@ ${word}`;
             const value = values[i];
             if (isNaN(value)) {
               error("KeyframeTrack: Value is not a valid number.", this, i, value);
-              valid = false;
+              valid2 = false;
               break;
             }
           }
         }
       }
-      return valid;
+      return valid2;
     }
     /**
      * Optimizes this keyframe track by removing equivalent sequential keys (which are
@@ -40073,11 +40255,11 @@ ${word}`;
      * @return {boolean} Whether the clip's keyframes are valid or not.
      */
     validate() {
-      let valid = true;
+      let valid2 = true;
       for (let i = 0; i < this.tracks.length; i++) {
-        valid = valid && this.tracks[i].validate();
+        valid2 = valid2 && this.tracks[i].validate();
       }
-      return valid;
+      return valid2;
     }
     /**
      * Optimizes each track by removing equivalent sequential keys (which are
@@ -63142,6 +63324,99 @@ void main() {
     return out;
   }
 
+  // packages/sdk/src/door-privacy.ts
+  function transitPose() {
+    let safe2;
+    return {
+      reset() {
+        safe2 = void 0;
+      },
+      next(held2, current) {
+        if (held2) return safe2;
+        const pose = current();
+        safe2 = { head: pose.head };
+        return pose;
+      }
+    };
+  }
+  function arrivalOpacity(peer, clock, hidden2, motion) {
+    if (hidden2) return 0;
+    peer.placedAt ?? (peer.placedAt = clock);
+    return motion ? MathUtils.clamp((clock - peer.placedAt) / 0.3, 0, 1) : 1;
+  }
+  function doorPrivacy() {
+    const current = new Vector3(), before = new Vector3(), hit = new Vector3();
+    const local2 = new Matrix4(), box = new Box3();
+    const frames = /* @__PURE__ */ new WeakMap();
+    const positions = /* @__PURE__ */ new WeakMap();
+    function overlaps(object, inv, r, h, side) {
+      if (!object.visible) return false;
+      if (object.isMesh || object.isSprite || object.isLine) {
+        const mesh = object;
+        const geometry = mesh.geometry;
+        if (geometry) {
+          if (!geometry.boundingBox) geometry.computeBoundingBox();
+          if (!geometry.boundingBox) return true;
+          local2.multiplyMatrices(inv, mesh.matrixWorld);
+          box.copy(geometry.boundingBox).applyMatrix4(local2);
+          if ((side > 0 ? box.min.z <= 0 : box.max.z >= 0) && box.min.x <= r && box.max.x >= -r && box.min.y <= h && box.max.y >= 0) return true;
+        }
+      }
+      for (const child of object.children) if (overlaps(child, inv, r, h, side)) return true;
+      return false;
+    }
+    return (root, head, gates) => {
+      let record = positions.get(root);
+      if (!record) {
+        record = { previous: head.clone(), side: 1 };
+        positions.set(root, record);
+      }
+      const { previous } = record;
+      let hide = false, fresh = false, blocked = false;
+      for (const gate2 of gates) {
+        if (!gate2.eligible || gate2.pane?.visible === false) continue;
+        let parent = gate2.frame;
+        while (parent && parent.visible) parent = parent.parent;
+        if (parent) continue;
+        const matrix = gate2.frame.matrixWorld;
+        let f = frames.get(gate2.frame);
+        if (!f || !f.world.equals(matrix)) {
+          if (!(Math.abs(matrix.determinant()) > 1e-10)) continue;
+          const inv = matrix.clone().invert();
+          f = { world: matrix.clone(), inv, pad: 2 * inv.getMaxScaleOnAxis() };
+          frames.set(gate2.frame, f);
+        }
+        const r = gate2.profile.width / 2, h = gate2.profile.height;
+        current.copy(head).applyMatrix4(f.inv);
+        before.copy(previous).applyMatrix4(f.inv);
+        const latched = record.frame === gate2.frame && record.key === gate2.key && gate2.revision === record.revision;
+        const side = latched ? record.side : Math.sign(before.z) || Math.sign(current.z) || 1;
+        if (current.z * side <= 0) {
+          const t = latched || before.z === current.z ? 1 : before.z / (before.z - current.z);
+          hit.lerpVectors(before, current, t);
+          const rise = gate2.profile.shape === "rect" ? 0 : Math.max(0, hit.y - gate2.profile.spring);
+          if (hit.y >= 0 && hit.y <= h && hit.x * hit.x + rise * rise <= r * r) {
+            record.frame = gate2.frame;
+            record.key = gate2.key;
+            record.revision = gate2.revision;
+            record.side = side;
+            hide = blocked = true;
+            break;
+          }
+        }
+        if (Math.abs(current.z) > f.pad || Math.abs(current.x) > r + f.pad || current.y < -f.pad || current.y > h + f.pad) continue;
+        if (!fresh) {
+          root.updateWorldMatrix(true, true);
+          fresh = true;
+        }
+        if (overlaps(root, f.inv, r, h, side)) hide = true;
+      }
+      if (!blocked) record.frame = void 0;
+      previous.copy(head);
+      return hide;
+    };
+  }
+
   // packages/sdk/src/gone.ts
   var GONE_FRESH_MS = 3e3;
   function goneFrom(s, o) {
@@ -65845,6 +66120,7 @@ void main() {
     };
     const wearModel = (a, key, model2, mark) => {
       dropModel(a);
+      model2.visible = false;
       a.model = model2;
       a.modelFor = key;
       a.root.add(model2);
@@ -65901,6 +66177,8 @@ void main() {
       return a;
     };
     let hiddenAll = false;
+    let inTransit = false;
+    const outbound = transitPose(), touchesDoor = doorPrivacy();
     let tuneTrack = null;
     const tunes = /* @__PURE__ */ new Map();
     const tuneMuted = /* @__PURE__ */ new Set();
@@ -66095,16 +66373,19 @@ void main() {
       d.rig.position.x += ux * (ARRIVAL_GAP - dist);
       d.rig.position.z += uz * (ARRIVAL_GAP - dist);
     };
-    const leave = () => {
+    let joinVersion = 0;
+    const disconnect = () => {
+      const previous = session2;
+      session2 = null;
       if (sendTimer) clearInterval(sendTimer);
       sendTimer = void 0;
+      outbound.reset();
       quitting = true;
       try {
-        session2?.leave();
+        previous?.leave();
       } finally {
         quitting = false;
       }
-      session2 = null;
       roomSay2.left();
       stopScreen();
       screens.clear();
@@ -66114,8 +66395,14 @@ void main() {
       pendingStreams.clear();
       changed();
     };
+    const leave = () => {
+      joinVersion++;
+      disconnect();
+    };
     const join = async (name, options = {}) => {
-      leave();
+      const version = ++joinVersion;
+      disconnect();
+      if (version !== joinVersion) return;
       roomName = name;
       roomOpen = !!name && options.open === true;
       void listener.context.resume();
@@ -66132,6 +66419,7 @@ void main() {
       }
       const look = typeof d.look === "function" ? d.look() : d.look;
       const identity = await byName(typeof d.identity === "function" ? d.identity() : d.identity);
+      if (version !== joinVersion) return;
       const rules = rulesNow();
       const invitedOnly = rules.invited ?? null;
       if (invitedOnly && !identity) throw new Error("this world is by invitation. Sign in, then join.");
@@ -66142,8 +66430,14 @@ void main() {
       const asGuest = !!identity && identity.pass.tags.some((t) => t[0] === "nswp:guest" && t[1] === "1");
       if (asGuest && rules.takesGuests === false) throw new Error("this world doesn't take guests. Secure your account to come in.");
       const avatar = identity ? await (typeof d.avatar === "function" ? d.avatar() : d.avatar !== void 0 ? d.avatar : drawsModels() ? ownLookNote() : null) : null;
+      if (version !== joinVersion) return;
       if (identity?.device) void devicesOut().ask(whose);
-      const s = await room.join({ devicesOut: devicesOut(), ...name ? { name } : {}, ...roomOpen ? { open: true } : {}, ...look ? { look } : {}, ...identity ? { identity } : {}, ...avatar ? { avatar } : {}, blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...rules.takesGuests === false ? { takesGuests: false } : {} });
+      const s = await prepareRoom({ devicesOut: devicesOut(), ...name ? { name } : {}, ...roomOpen ? { open: true } : {}, ...look ? { look } : {}, ...identity ? { identity } : {}, ...avatar ? { avatar } : {}, blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...rules.takesGuests === false ? { takesGuests: false } : {} });
+      if (version !== joinVersion) {
+        s.leave();
+        return;
+      }
+      s.start();
       session2 = s;
       roomSay2.attach(s);
       if (!offsetApplied) {
@@ -66268,7 +66562,12 @@ void main() {
         if (a) attachAudio(a, stream);
       });
       if (micTrack) await s.setMicrophone(micTrack);
-      sendTimer = setInterval(() => s.sendPose(ownPose()), SEND_EVERY_MS);
+      if (version !== joinVersion) return;
+      sendTimer = setInterval(() => {
+        if (session2 !== s) return;
+        const pose = outbound.next(inTransit, ownPose);
+        if (pose) s.sendPose(pose);
+      }, SEND_EVERY_MS);
       changed();
     };
     const tp = new Vector3();
@@ -66637,6 +66936,13 @@ void main() {
       people() {
         return [...avatars.values()].map((a) => a.member);
       },
+      maskDoors(gates) {
+        if (!gates.length || hiddenAll) return;
+        for (const a of avatars.values()) if (a.placed && a.root.visible && touchesDoor(a.root, a.head.position, gates)) a.root.visible = false;
+      },
+      setTransit(held2) {
+        inTransit = held2;
+      },
       setHidden(hidden2) {
         hiddenAll = hidden2;
         if (hidden2) for (const a of avatars.values()) a.root.visible = false;
@@ -66767,11 +67073,16 @@ void main() {
         tendSize(dt);
         const k = 1 - Math.exp(-dt * 14);
         d.camera.getWorldPosition(v2);
+        const fadeIn = avatars.size > 0 && d.theme?.().motion !== false;
         const docents = [];
         const walkers = [];
         for (const a of avatars.values()) {
           if (!a.target) continue;
-          const near2 = MathUtils.clamp((a.head.position.distanceTo(v2) - FADE_END) / (FADE_START - FADE_END), 0, 1);
+          const snap = a.placed ? k : 1;
+          apply(a.head, a.target.head, snap);
+          a.placed = true;
+          const fade = arrivalOpacity(a, clock, hiddenAll, fadeIn);
+          const near2 = fade * MathUtils.clamp((a.head.position.distanceTo(v2) - FADE_END) / (FADE_START - FADE_END), 0, 1);
           for (const m of a.materials) m.material.opacity = m.opacity * near2;
           a.near = near2;
           a.materials[0].material.tick?.(performance.now() / 1e3);
@@ -66784,9 +67095,6 @@ void main() {
               a.bubble.position.y = (a.picture ? 0.78 : 0.5) + (a.lift ?? 0);
             }
           }
-          const snap = a.placed ? k : 1;
-          apply(a.head, a.target.head, snap);
-          a.placed = true;
           a.root.visible = !hiddenAll;
           const was = a.stepWas;
           const moved2 = was ? hypot(a.head.position.x - was.x, a.head.position.z - was.z) : 0;
@@ -70995,7 +71303,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     ];
   }
   function menu(options) {
-    if (filled2) return JSON.stringify({ moving, mouse: hasMouse() });
+    if (filled2) return JSON.stringify({ moving, mouse: hasMouse(), handPointers: VISITOR_DEFAULTS.handPointers });
     filled2 = true;
     const o = read4(options);
     const title = words(o.title, 80) || "A world";
@@ -71180,7 +71488,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (e.code !== "Escape" || moving !== "intense" || vr.presenting || h.open || document.pointerLockElement || clientPanelOpen()) return;
       if (performance.now() - closedAt > 80) h.setOpen(true);
     });
-    return JSON.stringify({ moving, mouse: hasMouse() });
+    return JSON.stringify({ moving, mouse: hasMouse(), handPointers: VISITOR_DEFAULTS.handPointers });
   }
   var whoNow = () => {
     const me = hereAs();
@@ -72337,7 +72645,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i) });
         const now = saidNow();
         const section = view2.sections.find((s) => s.id === d.section);
-        const desk = opts.workspace && section?.world && view2.theme.scale <= 1 ? section.workspace?.() : void 0;
+        const local2 = opts.workspace && section && !section.world ? opts.localPanel?.(section.id) : void 0;
+        const desk = local2 ?? (opts.workspace && section?.world && view2.theme.scale <= 1 ? section.workspace?.() : void 0);
         const sig = JSON.stringify([desk?.key, view2.title, view2.theme, view2.looks, view2.pins, view2.pinsFull, (desk && section ? [section] : view2.sections).map(slid), look, desk ? null : now]);
         let drew = false;
         if (sig !== sheetDrawn) {
@@ -72363,6 +72672,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             const blank = { id: "", kind: "line", x: 0, y: 0, w: 0, h: 0 };
             sheetLayout = {
               workspace: true,
+              ...local2 && { local: local2 },
               workspacePanels: out.panels,
               width,
               height,
@@ -72417,7 +72727,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           if (L2.more[side] && y < (L2.tabs[0]?.y ?? 0) + (L2.tabs[0]?.h ?? 0) && (side === "left" ? x < 1 + M.width : x >= L2.width - 1 - M.width)) return `tabs-${side}`;
         }
         const band = tabsBand(L2);
-        for (const t of L2.tabs) if (within4(t, L2.tabsScroll) && wholeTabShown(t, L2.tabsScroll, band)) return t.id;
+        for (const t of L2.tabs) if (within4(t, L2.tabsScroll) && (L2.local || wholeTabShown(t, L2.tabsScroll, band))) return t.id;
         if (L2.rowsAt && y >= L2.rowsAt.y + 1 && y < L2.rowsAt.y + L2.rowsAt.h) {
           const scroll = Math.max(0, Math.min(d.rowsScroll, L2.rowsContent - L2.rowsAt.h));
           for (const b of L2.rows) if (b.item && b.kind !== "line" && within4(b, 0, scroll)) return b.id;
@@ -75950,6 +76260,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           controls2.chat.add({ id: line3.id, who: m.name, text: line3.text, mine, color: `#${m.color.toString(16).padStart(6, "0")}` });
           if (mine || !showsChat()) return;
           controls2.signal("heard");
+          if (!VISITOR_DEFAULTS.notificationSounds) return;
           const where = presence3.whereIs(m.pubkey);
           opts.sounds?.play("chat", where ?? { distance: 3 });
         }),
@@ -76152,7 +76463,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           try {
             await presence3.join(invited);
             leftHere = false;
-            controls2.signal("join");
+            if (VISITOR_DEFAULTS.notificationSounds) controls2.signal("join");
           } catch (err) {
             const why = `Couldn't join: ${err instanceof Error ? err.message : String(err)}`;
             if (/Sign in, then join\.$/.test(why)) {
@@ -77071,6 +77382,7 @@ ${who2}`;
   var prefersStill2 = prefersReducedMotion;
   var room2 = null;
   var holdDoors = false;
+  var departure = 0;
   if (typeof document !== "undefined" && tag?.dataset.crossing !== "off") {
     const said3 = (name) => document.querySelector(`meta[name="nswp:${name}"]`)?.content ?? "";
     const accent = said3("accent") || tag?.dataset.accent || "";
@@ -77078,7 +77390,14 @@ ${who2}`;
       title: (said3("title") || tag?.dataset.title || document.title || location.host).slice(0, 80),
       address: location.host,
       ...accent ? { accent } : {},
-      still: prefersStill2()
+      still: prefersStill2(),
+      wormhole: tag?.dataset.crossing !== "chamber"
+    });
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) {
+        departure++;
+        room2?.stayed();
+      }
     });
     room2.onChange((state) => {
       roomChanged(state);
@@ -77107,17 +77426,30 @@ ${who2}`;
     loadingLine(null);
   }
   function ready() {
-    if (!room2 || room2.state !== "arriving") return;
+    if (!room2) return;
+    const arriving = room2.state === "arriving";
     room2.ready();
-    if (arrival.read().context) play("arrive");
+    if (arriving && arrival.read().context) play("arrive");
   }
   function failed(words2) {
     room2?.failed(typeof words2 === "string" && words2 ? words2 : "This world couldn't start.");
   }
   function leaveThen(to, going) {
-    if (!room2 || room2.state === "leaving" || room2.state === "shut") return going();
+    if (room2?.state === "leaving" || room2?.state === "shut") return;
+    const id2 = ++departure;
+    const stayed = () => {
+      if (id2 !== departure) return;
+      departure++;
+      room2?.stayed();
+    };
+    const dispatch = () => {
+      if (id2 === departure) void going(stayed).then((sent) => {
+        if (sent === false) stayed();
+      }, stayed);
+    };
+    if (!room2) return dispatch();
     play("cross");
-    void room2.leave(to).then(going, going);
+    void room2.leave(to).then(dispatch, stayed);
   }
   function stateOf(text2) {
     const s = read5(text2);
@@ -77191,15 +77523,17 @@ ${who2}`;
     }
     const st = stateOf(state);
     const label = typeof d.title === "string" && d.title ? d.title.slice(0, 60) : hostOf2(dest.url) || "another place";
-    leaveThen({ title: label, address: hostOf2(dest.url) }, () => void portal.go(dest, st).catch(() => {
-    }));
+    leaveThen({ title: label, address: hostOf2(dest.url) }, (stayed) => {
+      st.stayed = stayed;
+      return portal.go(dest, st);
+    });
     return "";
   }
   function main(state) {
     const place = arrival.mainPlace();
     if (!place) return false;
     const st = stateOf(state);
-    leaveThen({ title: place.title, address: hostOf2(place.url) }, () => void portal.main(st));
+    leaveThen({ title: place.title, address: hostOf2(place.url) }, () => portal.main(st));
     return true;
   }
   function mainDoor(url) {
@@ -77223,7 +77557,7 @@ ${who2}`;
     const airlock = portal.airlockFor();
     if (airlock === null) return false;
     const st = stateOf(state);
-    leaveThen({ title: "your home", address: hostOf2(airlock) }, () => void portal.home(st));
+    leaveThen({ title: "your home", address: hostOf2(airlock) }, () => portal.home(st));
     return true;
   }
   function signIn(state) {
@@ -77240,14 +77574,14 @@ ${who2}`;
     const host = identityHost();
     if (host === null) return false;
     const st = stateOf(state);
-    leaveThen({ title: "Your agents", address: host }, () => void portal.ask("agents", st));
+    leaveThen({ title: "Your agents", address: host }, () => portal.ask("agents", st));
     return true;
   }
   function doors2(state) {
     const airlock = portal.airlockFor();
     if (airlock === null) return false;
     const st = stateOf(state);
-    leaveThen({ title: "your doors", address: hostOf2(airlock) }, () => void portal.doors(st));
+    leaveThen({ title: "your doors", address: hostOf2(airlock) }, () => portal.doors(st));
     return true;
   }
   return __toCommonJS(engine_exports);

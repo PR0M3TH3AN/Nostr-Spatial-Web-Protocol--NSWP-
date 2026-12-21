@@ -1,5 +1,7 @@
 import type { WorldButton, WorldSheet, UiItemView } from "nswp-sdk/ui";
+import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { toolPaths, toolStroke } from "./tool-icons.js";
+import { isStepRow, STEP_DOWN, STEP_UP } from "./slider-steps.js";
 import { railGroups, topGroups, palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, type Focus } from "./workspace.js";
 import type { Forge } from "./forge.js";
 
@@ -12,6 +14,7 @@ const ink = "#f5f5f5",
 const width = 1190,
   height = 760;
 const pageNames: Record<string, string> = {
+  heightmap: "Heightmap",
   water: "Water",
   surface: "Surfaces",
   sky: "Sky",
@@ -24,7 +27,7 @@ const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // Only the property list scrolls. All coordinates are in logical pixels, including
 // the slider track and the button rectangles returned to the kit's ray picker.
-export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: ArmTool): WorldSheet {
+export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: ArmTool, previewOpen = false): WorldSheet {
   const b = f.blockout;
   const tool = b.tool ?? f.mode;
   const focus = page ? pageNames[page] : direct;
@@ -55,6 +58,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       f.view.landing,
       f.view.inclination,
       f.showScale,
+      f.previewMode.mode, f.previewMode.lighting,f.previewMode.lightPitch,f.previewMode.lightFrozen, f.previewMode.lightReadout,
+      previewOpen,
       b.free,
       b.tracing,
       b.alignment.mode,
@@ -158,7 +163,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         Comments: 128,
         Team: 86,
         HUD: 80,
-        Editor: 95,
+        Preview: 105,
         Explore: 107,
       };
       for (const [name, keys] of topGroups) {
@@ -170,7 +175,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         for (const key of keys) {
           const w = lengths[key];
           if (!w || (name === "View" && key !== "View" && !f.view.active)) continue;
-          const label = key === "View" ? (f.view.active ? "Ground" : "Overview") : key;
+          const label = key === "View" ? (f.view.active ? "Ground" : "Overview") :
+            key === "Preview" && f.previewMode.mode !== "game" ? (f.previewMode.mode === "wire" ? "LOD" : "Neutral") : key;
           const on =
             key === "XYZ"
               ? f.showScale
@@ -178,7 +184,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
                 ? f.view.inclination > 0.5
                 : key === "Walk"
                   ? f.view.landing
-                  : key === "Explore" || (key === "Editor" ? !["Comments", "Team", "HUD"].includes(title) : key === title);
+                  : key === "Explore" || (key === "Preview" ? previewOpen || f.previewMode.mode !== "game" : key === title);
           button(id(key), label, left, 9, w, 40, on, key);
           left += w + 2;
         }
@@ -189,22 +195,22 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       for (const [group, keys] of railGroups) {
         if (y > 73) rect(leftX + 10, y, 194, 1, 0, "#484848");
         header(group, leftX + 17, y + 14);
-        y += 25;
+        y += 23;
         keys.forEach((key, i) => {
           const label = key === "Clear" ? pan : key;
           button(
             id(key),
             label,
             leftX + 7 + (i % 2) * 101,
-            y + Math.floor(i / 2) * 44,
-            99,
-            42,
+            y + Math.floor(i / 2) * 42,
+            key==="Heightmap"?200:99,
+            40,
             active === label,
             label,
             true,
           );
         });
-        y += Math.ceil(keys.length / 2) * 44 + 2;
+        y += Math.ceil(keys.length / 2) * 42 + 2;
       }
       // The open middle stays transparent. Controls live on small islands.
       let optionX = 297;
@@ -232,6 +238,41 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           optionX += w + 2;
         }
       }
+      if (previewOpen) {
+        const lights=items.has("arm-indirect-bounce");
+        const controls=items.has("arm-probe-pitch");
+        panel(297, 128, 326, 167+(lights?39*lightKeys.length:0)+(controls?39*lightControls.length:0));
+        let row = 133;
+        for (const mode of Object.keys(previewModes) as PreviewMode[]) {
+          button("act:arm-preview-"+mode, previewModes[mode], 303, row, 314, 38, f.previewMode.mode === mode && (!f.previewMode.lighting||f.previewMode.lighting==="off"));
+          row += 39;
+        }
+        button("act:arm-properties", "Properties", 303, row, 314, 38);
+        if(lights)for(const key of lightKeys){
+          row+=39;
+          button("act:arm-indirect-"+key,lightViews[key],303,row,314,38,f.previewMode.lighting===key);
+        }
+        if(controls)for(const key of lightControls){
+          row+=39;
+          button("act:arm-probe-"+key,lightLabel(f.previewMode,key),303,row,314,38);
+        }
+      }
+      const view=f.previewMode.lighting;
+      if(view&&view!=="off"){
+        panel(297,655,326,94);
+        header(lightViews[view],313,677);
+        text(f.previewMode.lightReadout,313,702,15,ink,500,296);
+        text(view==="resolution"?"Mint near · Orange far":view==="validity"?"Mint open · Red blocked":"Game lighting to reset",313,727,14,muted);
+      }
+      if (f.previewMode.mode === "wire") {
+        panel(297, 630, 326, 119);
+        header("LOD · Terrain patch size", 313, 648);
+        bands.forEach(([name,color],i)=>{
+          const x = 314 + (i % 2) * 153, y = 677 + Math.floor(i / 2) * 27;
+          rect(x,y-5,10,10,2,color);
+          text(name,x+18,y,14,color);
+        });
+      }
       const x = 671,
         w = 391,
         top = 69,
@@ -249,7 +290,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         /^(fg-(build-(wall|room|floor|path|select)|lighting-(light|select)|smooth|erode|sign|zones|spawn)|forge-(add|dig))$/;
       for (const i of ordinary) {
         const k = i.id;
-        if (skip.test(k)) continue;
+        if (skip.test(k) || isStepRow(k)) continue;
         if (k === "fg-continue" || k === "fg-blank") {
           add("Draft", i);
           continue;
@@ -269,9 +310,9 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         if (!page && f.panel === "build" && /^(fg-(preset|snap|finish))$/.test(k) && b.tool === "select") continue;
         if (!page && f.panel === "terrain" && k === "fg-wrist-sculpt" && items.has("fg-sculpt-curve")) continue;
         if (k === "fg-wrist-back" || k === "fg-wrist-home") continue;
-        const group = focus === "Sky" ? skyGroup(k) : riverSetting(k) ? riverGroup : /^fg-plant-group-/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-(entrance|room-|join-|turn)/.test(k)
+        const group = focus === "Sky" ? skyGroup(k) : riverSetting(k) ? riverGroup : /^fg-plant-group-/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-room-wall-/.test(k)?"Walls & openings":/^fg-(entrance|room-|join-|turn)/.test(k)
           ? "Architecture"
-          : /^(fg-(preset|snap|finish|tune-(wall-height|width|path|core|noise|height|scale)|range-|size-(terrain|nature)|water-depth|sculpt-|path-|forms?$))/.test(
+          : /^(fg-(preset|snap|finish|tune-(wall-height|width|path|core|noise|height|scale|resolution)|range-|size-(terrain|nature)|water-depth|sculpt-|path-|forms?$))/.test(
                 k,
               )
             ? "Brush"
@@ -369,11 +410,21 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             y += 45;
             continue;
           }
-          const lines = wrap(item.label, w - (item.picture ? 76 : 48));
-          const h = (item.slider ? 56 : 41) + (lines.length - 1) * 19;
-          const box = { id: "act:" + item.id, x: x + 12, y, w: w - 28, h };
+          // A slider with step rows gets an arrow box at each end of its track, each its own ray target.
+          const arrows = !!item.slider && items.has(item.id + STEP_DOWN) && items.has(item.id + STEP_UP);
+          const side = arrows ? 46 : 0;
+          const lines = wrap(item.label, w - (item.picture ? 76 : 48) - 2 * side);
+          const h = item.id==="fg-elevation-graph" ? 203 : (item.slider ? 56 : 41) + (lines.length - 1) * 19;
+          const box = { id: "act:" + item.id, x: x + 12 + side, y, w: w - 28 - 2 * side, h };
           labels.set(box, lines);
           rows.push(box);
+          if (arrows) {
+            const down = { id: "act:" + item.id + STEP_DOWN, x: x + 12, y, w: side - 4, h };
+            const up = { id: "act:" + item.id + STEP_UP, x: x + w - 16 - side + 4, y, w: side - 4, h };
+            labels.set(down, ["‹"]);
+            labels.set(up, ["›"]);
+            rows.push(down, up);
+          }
           y += h + 4;
         }
       }
@@ -413,12 +464,22 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             hover ? "white" : i.tone === "warn" ? "#aaa" : undefined,
           );
         const picture = i.picture?.();
+        if(i.id==="fg-elevation-graph" && picture){
+          g.drawImage(picture,bx+5,by+4,bw-10,h-32);
+          text("Select next point",bx+bw/2,by+h-15,15,color,600,bw-10,true);
+          continue;
+        }
         if (picture && by + (h - 26) / 2 >= start + scroll && by + (h + 26) / 2 <= start + scroll + viewport.h) {
           if (on) rect(bx + 5, by + (h - 32) / 2, 32, 32, 5, "#333");
           g.drawImage(picture, bx + 8, by + (h - 26) / 2, 26, 26);
         }
         const swatch=i.kind==="swatch"&&i.color&&by+8>=start+scroll&&by+h-8<=start+scroll+viewport.h;
         if(swatch)rect(bx+9,by+h/2-9,24,18,3,i.color!,muted);
+        if (isStepRow(i.id)) {
+          // A step arrow: one large chevron centred in its box.
+          text(i.id.endsWith(STEP_DOWN) ? "‹" : "›", bx + bw / 2, by + h / 2, 24, color, 650, bw, true);
+          continue;
+        }
         const dx = picture||swatch ? 43 : 12;
         const lines = labels.get(box)!;
         const value = i.slider?.text?.() ?? "";
@@ -454,7 +515,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         }
       }
       if (more) {
-        const r = { id: "act:arm-editor", label: "All editor settings ›", x: x + 12, y, w: w - 28, h: 41 };
+        const r = { id: "act:arm-properties", label: "All editor settings ›", x: x + 12, y, w: w - 28, h: 41 };
         rows.push(r);
         rect(r.x, y, r.w, r.h, 6, hot === r.id ? "#505050" : "#333");
         text(r.label, r.x + 12, y + 20, 15);

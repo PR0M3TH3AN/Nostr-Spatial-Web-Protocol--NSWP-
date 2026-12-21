@@ -43,6 +43,17 @@ describe("portal.go with a browser that takes doors itself", () => {
     expect(navigate.mock.calls[0]![1]).toMatchObject({ immersive: true });
   });
 
+  it("permits walking away only for a legacy request which returned no answer", async () => {
+    const unanswered = vi.fn();
+    navigate.mockReturnValueOnce(Promise.resolve(false)).mockReturnValueOnce(undefined);
+    for (let i=0;i<2;i++) {
+      const pending = portal.go(DEST,{unanswered});
+      await vi.advanceTimersByTimeAsync(0);
+      await pending;
+      expect(unanswered).toHaveBeenCalledTimes(i);
+    }
+  });
+
   it("hears its no: a Promise settling false lets them go on, at once", async () => {
     navigate.mockReturnValue(Promise.resolve(false));
     const stayed = vi.fn();

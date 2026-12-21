@@ -14,7 +14,7 @@ export function installSurfaces(
   moving: MovingSurface[],
 ) {
   for (const z of b.state?.zones ?? []) {
-    if (z.kind !== "boundary" && z.kind !== "door" && z.kind !== "portal") continue;
+    if (z.kind !== "boundary" && z.kind !== "door" && z.kind !== "portal" && z.kind !== "bitportal") continue;
     world.createCollider(
       R.ColliderDesc.cuboid(z.w / 2000, z.h / 2000, z.d / 2000)
         .setTranslation(z.x / 1000, (z.y + z.h / 2) / 1000, z.z / 1000)

@@ -2,7 +2,7 @@ import {cage, type Cage} from "./studio-cage.js";
 import type { Detail } from "./detail.js";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { bake } from "./material-bake.js";
+import { bakeRows } from "./material-bake.js";
 import type { FinishLayer } from "./environment.js";
 import type { Model, Part } from "./studio-model.js";
 
@@ -34,9 +34,17 @@ export const enamel: FinishLayer = {
     },
   ],
 };
-function glaze() {
-  const side = 64,
-    raw = bake(enamel, side);
+// The procedural enamel tile is identical for all versions and poses.
+// Keep only immutable pixels. Each material still owns its GPU texture.
+let enamelPixels: Uint8Array | undefined;
+const side = 64;
+export function* prepareEnamel() {
+  if (enamelPixels) return;
+  const raw = new Uint8Array(side * side * 8);
+  for (let y = 0; y < side; y += 2) {
+    bakeRows(enamel, raw, y, 2, side);
+    yield;
+  }
   const pixels = raw.slice(0, side * side * 4);
   const rgb = new T.Color();
   for (let i = 0; i < pixels.length; i += 4) {
@@ -45,7 +53,11 @@ function glaze() {
     pixels[i + 1] = Math.round(rgb.g * 255);
     pixels[i + 2] = Math.round(rgb.b * 255);
   }
-  const map = new T.DataTexture(pixels, side, side);
+  enamelPixels = pixels;
+}
+function glaze() {
+  if (!enamelPixels) for (const _ of prepareEnamel()) { /* synchronous editor */ }
+  const map = new T.DataTexture(enamelPixels!, side, side);
   map.colorSpace = T.SRGBColorSpace;
   map.generateMipmaps = true;
   map.minFilter = T.LinearMipmapLinearFilter;
@@ -53,7 +65,53 @@ function glaze() {
   map.needsUpdate = true;
   return map;
 }
-function surface(finish: Part["finish"]) {
+// Keep one bounded texture pair per custom Studio material. Baking runs in
+// short strips when a model becomes resident and only once per recipe change.
+type Tile={albedo:Uint8Array;properties:Uint8Array};
+const tiles=new WeakMap<FinishLayer,Tile>();
+export function* prepareGlaze(f?:FinishLayer){
+  if(!f){yield* prepareEnamel();return;}
+  if(tiles.has(f))return;
+  const raw=new Uint8Array(side*side*8);
+  const base=new T.Color(f.color??0x808080), rgb=new T.Color();
+  const offset=side*side*4;
+  for(let y=0;y<side;y+=2){
+    bakeRows(f,raw,y,2,side);
+    for(let i=4*side*y;i<4*side*(y+2);i+=4){
+      const blend=1-raw[i+3]/255;
+      rgb.setRGB(raw[i]/255+blend*base.r,raw[i+1]/255+blend*base.g,raw[i+2]/255+blend*base.b).convertLinearToSRGB();
+      raw[i]=Math.round(rgb.r*255);
+      raw[i+1]=Math.round(rgb.g*255);
+      raw[i+2]=Math.round(rgb.b*255);
+      raw[i+3]=255;
+      raw[offset+i+2]=raw[offset+i+3];
+      raw[offset+i+3]=255;
+    }
+    yield;
+  }
+  tiles.set(f,{albedo:raw.slice(0,offset),properties:raw.slice(offset)});
+}
+function customGlaze(f:FinishLayer,m:T.MeshStandardMaterial) {
+  if(!tiles.has(f))for(const _ of prepareGlaze(f)){/* Turntable */}
+  const tile=tiles.get(f)!;
+  m.map=new T.DataTexture(tile.albedo,side,side);
+  m.map.colorSpace=T.SRGBColorSpace;
+  m.roughnessMap=m.metalnessMap=m.bumpMap=new T.DataTexture(tile.properties,side,side);
+  m.roughness=m.metalness=1;
+  m.bumpScale=.002;
+  for(const map of [m.map,m.roughnessMap]){
+    map.minFilter=T.LinearMipmapLinearFilter;
+    map.magFilter=T.LinearFilter;
+    map.generateMipmaps=map.needsUpdate=true;
+  }
+  m.userData.enamelBase=f.color??0x808080;
+}
+function disposeSurface(m:T.MeshStandardMaterial){
+  m.map?.dispose();
+  m.roughnessMap?.dispose();
+  m.dispose();
+}
+function surface(finish: Part["finish"],f?:FinishLayer) {
   const m = new T.MeshStandardMaterial({ name: finish, roughness: 0.52 });
   switch (finish) {
     case "Amber":
@@ -61,6 +119,7 @@ function surface(finish: Part["finish"]) {
       m.emissive.setHex(0xff9a22);
       break;
     case "Enamel":
+      if(f){customGlaze(f,m);break;}
       m.map = glaze();
       m.roughness = 0.38;
       break;
@@ -78,8 +137,8 @@ function surface(finish: Part["finish"]) {
   }
   return m;
 }
-function geometry(shape: Part["shape"], detail: Detail = 2): T.BufferGeometry {
-  const sides = [8, 12, 24][detail];
+function geometry(shape: Part["shape"], detail: Detail = 2, miniature = false): T.BufferGeometry {
+  const sides = miniature ? 4 : [8, 12, 24][detail];
   switch (shape) {
     case "Box":
       return new T.BoxGeometry();
@@ -92,11 +151,11 @@ function geometry(shape: Part["shape"], detail: Detail = 2): T.BufferGeometry {
     case "Plane":
       return new T.PlaneGeometry();
     case "Capsule":
-      return new T.CapsuleGeometry(0.5, 0.7, [2, 3, 5][detail], [8, 12, 20][detail]).scale(1, 1 / 1.7, 1);
+      return new T.CapsuleGeometry(0.5, 0.7, miniature ? 1 : [2, 3, 5][detail], miniature ? 4 : [8, 12, 20][detail]).scale(1, 1 / 1.7, 1);
     case "Sphere":
-      return new T.SphereGeometry(0.5, [8, 12, 16][detail], [4, 6, 10][detail]);
+      return new T.SphereGeometry(0.5, miniature ? 4 : [8, 12, 16][detail], miniature ? 3 : [4, 6, 10][detail]);
     case "Ring":
-      return new T.TorusGeometry(0.475, 0.025, [3, 4, 6][detail], [12, 20, 36][detail]).scale(1, 1, 20);
+      return new T.TorusGeometry(0.475, 0.025, [3, 4, 6][detail], miniature ? 6 : [12, 20, 36][detail]).scale(1, 1, 20);
   }
 }
 export function editedGeometry(data:Cage){
@@ -124,12 +183,20 @@ export class Parts {
   private surfaces = new Map<Part["finish"], T.MeshStandardMaterial>();
   private edited = new Map<string,T.BufferGeometry>();
   private shapes = new Map<Part["shape"], T.BufferGeometry>();
+  private glazeKey="";
   draw(model: Model) {
+    const key=JSON.stringify(model.glaze??null);
+    if(this.glazeKey!==key){
+      const old=this.surfaces.get("Enamel");
+      if(old)disposeSurface(old);
+      this.surfaces.delete("Enamel");
+      this.glazeKey=key;
+    }
     while (this.meshes.length > model.parts.length) this.group.remove(this.meshes.pop()!);
     const active = new Set<string>();
     model.parts.forEach((p, i) => {
       if (!this.shapes.has(p.shape)) this.shapes.set(p.shape, geometry(p.shape));
-      if (!this.surfaces.has(p.finish)) this.surfaces.set(p.finish, surface(p.finish));
+      if (!this.surfaces.has(p.finish)) this.surfaces.set(p.finish, surface(p.finish,model.glaze));
       const mat = this.surfaces.get(p.finish)!;
       let geo = this.shapes.get(p.shape)!;
       if (p.edits) {
@@ -163,16 +230,57 @@ export class Parts {
   get triangles() {
     return this.meshes.reduce((sum, m) => sum + (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3, 0);
   }
+  // When a whole asset is only a few pixels wide, bake the finish into
+  // vertex colors. Retain hand edits, lighting and the glow of lit parts.
+  miniature() {
+    const pieces = this.meshes.map(m => {
+      const g = m.userData.edited ? m.geometry.clone() : geometry(m.userData.shape, 0, true);
+      const tint = m.material.map ? new T.Color(m.material.userData.enamelBase??enamel.color) : m.material.color;
+      const colors = new Float32Array(g.attributes.position.count * 4);
+      for (let i = 0; i < colors.length; i += 4) {
+        tint.toArray(colors, i);
+        colors[i + 3] = m.material.name === "Amber" ? 1 : 0;
+      }
+      g.setAttribute("color", new T.BufferAttribute(colors, 4));
+      g.deleteAttribute("uv");
+      return g.applyMatrix4(m.matrix);
+    });
+    const combined = mergeGeometries(pieces);
+    for (const piece of pieces) piece.dispose();
+    if (!combined) throw Error("Could not combine miniature.");
+    const material = new T.MeshLambertMaterial({ vertexColors: true });
+    material.onBeforeCompile = shader => {
+      shader.uniforms.amber = { value: new T.Color(0xff9a22) };
+      shader.fragmentShader = "uniform vec3 amber;\n" + shader.fragmentShader.replace(
+        "#include <color_fragment>",
+        "#include <color_fragment>\n totalEmissiveRadiance += amber * diffuseColor.a; diffuseColor.a = 1.0;"
+      );
+    };
+    return { geometry: combined, material };
+  }
   // Merge by finish for placement. Never include preview pose, helpers, lights or scene objects.
   compact(detail: Detail = 2) {
+    const work = this.compactSteps(detail);
+    let next = work.next();
+    while (!next.done) next = work.next();
+    return next.value;
+  }
+  *compactSteps(detail: Detail) {
     const out = new T.Group();
     for (const material of this.surfaces.values()) {
-      const pieces = this.meshes.filter((m) => m.material === material).map((m) => (detail === 2 || m.userData.edited ? m.geometry.clone() : geometry(m.userData.shape, detail)).applyMatrix4(m.matrix));
+      const pieces: T.BufferGeometry[] = [];
+      for (const m of this.meshes) {
+        if (m.material !== material) continue;
+        const g = detail === 2 || m.userData.edited ? m.geometry.clone() : geometry(m.userData.shape, detail);
+        pieces.push(g.applyMatrix4(m.matrix));
+        if (pieces.length % 3 === 0) yield;
+      }
       if (!pieces.length) continue;
       const g = mergeGeometries(pieces);
       for (const p of pieces) p.dispose();
       if (!g) throw Error("Could not combine parts.");
       out.add(new T.Mesh(g, material));
+      yield;
     }
     return out;
   }
@@ -180,8 +288,7 @@ export class Parts {
     for (const g of this.edited.values()) g.dispose();
     for (const g of this.shapes.values()) g.dispose();
     for (const m of this.surfaces.values()) {
-      m.map?.dispose();
-      m.dispose();
+      disposeSurface(m);
     }
   }
 }

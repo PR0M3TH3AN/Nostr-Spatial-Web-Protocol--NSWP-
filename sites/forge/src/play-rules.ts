@@ -70,7 +70,7 @@ export function receivers(s: Studio, ch: number, source?: string) {
     if (v.kind === "sound") names.add("Sound zone");
     if (v.kind === "travel") names.add("Travel");
   }
-  for (const p of s.signs ?? []) if (p.channel === ch && p.action !== "level") {
+  for (const p of s.signs ?? []) if (p.channel === ch && p.action !== "level" && p.action !== "benchmark") {
     if (p.action === "wind") names.add("Wind");
     if (["gate","remove","spawn"].includes(p.action)) names.add("Prop");
     if (p.id !== source && (p.next || p.switch)) names.add("Sign");

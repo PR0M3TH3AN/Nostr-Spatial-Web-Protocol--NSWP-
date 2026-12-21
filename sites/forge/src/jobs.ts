@@ -1,8 +1,11 @@
+import type { StrokeRequest } from "./voxel/stroke-job.js";
 import type { Tile } from "./voxel/residency.js";
 import { studio as defaults } from "./voxel/studio.js";
 import {channel} from "./voxel/basins.js";
 import type { Recipe,Stroke } from "./voxel/recipe.js";
 import type { MeshAnswer, MeshJob,PaintInput } from "./voxel/worker.js";
+
+declare const __terrainVersion: string;
 
 type Batch = {
   pending: Set<string>;
@@ -11,6 +14,30 @@ type Batch = {
   reject: (reason: Error) => void;
   timer: ReturnType<typeof setTimeout>;
 };
+
+// Keep the layers of a tiled column together. They sample the same hill
+// grid, and sending every third layer to the same worker concentrates
+// empty upper layers on one worker and the surface on another.
+export function meshParts(keys: Set<string>, count: number, tiles?: ReadonlyMap<string, Tile>) {
+  const parts: string[][] = Array.from({ length: count }, () => []);
+  if (!tiles || keys.size < count * 4) {
+    let i = 0;
+    for (const key of keys) parts[i++ % count]!.push(key);
+    return parts;
+  }
+  let next = 0;
+  let previous: Tile | undefined;
+  for (const key of keys) {
+    const tile = tiles.get(key);
+    if (!tile || !previous || tile.x !== previous.x || tile.z !== previous.z || tile.span !== previous.span) {
+      next = 0;
+      for (let i = 1; i < count; i++) if (parts[i]!.length < parts[next]!.length) next = i;
+    }
+    parts[next]!.push(key);
+    previous = tile;
+  }
+  return parts;
+}
 
 /** A partial batch never reaches the scene. Late and duplicate answers have no effect. */
 export class MeshJobs {
@@ -22,19 +49,48 @@ export class MeshJobs {
   private jobs = 0;
   private stopped = false;
 
-  constructor(readonly count: number) {
-    for (let i = 0; i < count; i++) {
-      const worker = new Worker(new URL("./forge-worker.js", document.baseURI), { type: "module" });
-      worker.onmessage = (e: MessageEvent<MeshAnswer>) => this.answer(e.data);
-      worker.onerror = (e) => this.stop(e.message || "worker stopped");
-      worker.onmessageerror = () => this.stop("unreadable worker answer");
-      this.workers.push(worker);
+  constructor(private size: number) {
+    this.start(false);
+  }
+
+  get count() { return this.size; }
+  get failed() { return this.stopped; }
+
+  // One fresh fetch and a smaller pool on a failed initial load. Never replay an edit.
+  retryStartup(): boolean {
+    if (!this.stopped || this.retried) return false;
+    this.retried = true;
+    this.size = 1;
+    this.stopped = false;
+    this.start(true);
+    return !this.stopped;
+  }
+
+  private retried = false;
+  private start(retry: boolean) {
+    const url = new URL("./forge-worker.js", document.baseURI);
+    if (typeof __terrainVersion !== "undefined") url.searchParams.set("v", __terrainVersion);
+    if (retry) url.searchParams.set("retry", "1");
+    try {
+      for (let i = 0; i < this.size; i++) {
+        const worker = new Worker(url, { type: "module" });
+        this.workers.push(worker);
+        worker.onmessage = (e: MessageEvent<MeshAnswer>) => this.answer(e.data);
+        worker.onerror = (e) => this.stop(e.message || "worker stopped");
+        worker.onmessageerror = () => this.stop("unreadable worker answer");
+      }
+    } catch {
+      this.stop("Cannot start the ground maker");
     }
   }
 
   private stop(reason: string): void {
     this.stopped = true;
-    for (const worker of this.workers) worker.terminate();
+    for (const worker of this.workers) {
+      worker.onmessage = worker.onerror = worker.onmessageerror = null;
+      worker.terminate();
+    }
+    this.workers.length = 0;
     for (const batch of this.running.values()) {
       clearTimeout(batch.timer);
       batch.reject(new Error(reason + ". Reload to restart the ground maker."));
@@ -43,7 +99,27 @@ export class MeshJobs {
     this.residents.clear();
   }
 
+  async prepare(recipe: Recipe, request: StrokeRequest) {
+    const [answer] = await this.dispatch(recipe, ["stroke"], { prepare: request });
+    if (!answer?.prepared) throw Error("Missing terrain preparation. Reload the editor.");
+    return answer.prepared;
+  }
+
+  // A drag replaces only its tip. Pin the immutable base, so the next
+  // pointer move does not clone the entire stroke history into each worker.
+  preview(base: Recipe, tip: Stroke, keys: string[], tiles?: ReadonlyMap<string, Tile>) {
+    return this.dispatch(base, keys, { preview: true, tip, tiles });
+  }
+
   run(recipe: Recipe, keys: string[], digest = false,transport?:Stroke,repaint?: (key:string)=>PaintInput,preview=false,tiles?:ReadonlyMap<string,Tile>): Promise<MeshAnswer[]> {
+    return this.dispatch(recipe, keys, { digest, transport, repaint, preview, tiles });
+  }
+
+  private dispatch(recipe: Recipe, keys: string[], options: {
+    prepare?: StrokeRequest; tip?: Stroke; digest?: boolean; transport?: Stroke; repaint?: (key: string) => PaintInput;
+    preview?: boolean; tiles?: ReadonlyMap<string, Tile>;
+  }): Promise<MeshAnswer[]> {
+    const { prepare, tip, digest, transport, repaint, preview, tiles } = options;
     if (this.stopped) return Promise.reject(new Error("Ground maker stopped. Reload to restart."));
     if (!keys.length) return Promise.resolve([]);
     const job = ++this.jobs;
@@ -51,9 +127,7 @@ export class MeshJobs {
       const timer = setTimeout(() => this.stop("Ground maker timed out"), 60000);
       const pending = new Set(keys);
       this.running.set(job, { pending, answers: [], resolve, reject, timer });
-      const parts: string[][] = this.workers.map(() => []);
-      let i = 0;
-      for (const k of pending) parts[i++ % parts.length]!.push(k);
+      const parts = meshParts(pending, this.workers.length, preview ? undefined : tiles);
       try {
         const marks=recipe.studio?.marks?.filter(m=>channel(m)||m.kind==="drain"||m.facing)??[];
         const blocks=recipe.studio?.blocks.filter(b=>b.blend)??[];
@@ -66,12 +140,13 @@ export class MeshJobs {
           const inputs=repaint?Object.fromEntries(p.map(key=>[key,repaint(key)])):undefined;
           const patches=tiles?Object.fromEntries(p.map(key=>[key,tiles.get(key)!])):undefined;
           const worker=this.workers[n]!;
-          const saved=tiles && this.residents.get(worker);
+          const saved=(tiles || tip) && this.residents.get(worker);
           const reuse=saved?.recipe===recipe;
-          const revision=tiles ? (reuse ? saved.revision : job) : undefined;
-          worker.postMessage({job,patches,revision,
+          const revision=tiles || tip ? (reuse ? saved.revision : job) : undefined;
+          worker.postMessage({job,patches,revision,prepare,tip,
             recipe:reuse ? undefined : {...recipe,edits:repaint?[]:recipe.edits,studio},
             keys:p,digest,transport,repaint:inputs,preview} satisfies MeshJob);
+          if(prepare)return;
           if(revision!==undefined)this.residents.set(worker,{recipe,revision});
           else this.residents.delete(worker);
         });
@@ -88,7 +163,7 @@ export class MeshJobs {
     if (!a.error && batch.pending.size) return;
     this.running.delete(a.job);
     clearTimeout(batch.timer);
-    if (a.error) batch.reject(new Error("Chunk " + a.key + " failed. " + a.error));
+    if (a.error) batch.reject(new Error(a.key === "stroke" ? a.error : "Chunk " + a.key + " failed. " + a.error));
     else batch.resolve(batch.answers);
   }
 }

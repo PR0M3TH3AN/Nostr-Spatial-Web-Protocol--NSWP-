@@ -4,7 +4,7 @@ import * as T from "three";
 import {skeleton} from "./oak.js";
 import {oakStyle,type Growth} from "./growth.js";
 
-export function canopy(kind:"oak"|"pine",form:Growth={}):T.BufferGeometry {
+export function canopy(kind:"oak"|"pine",form:Growth={},miniature=false):T.BufferGeometry {
   const V=T.Vector3, tau=Math.PI*2;
   const positions:number[]=[], colors:number[]=[], flex:number[]=[], indices:number[]=[];
   const oak=kind==="oak", style=oak?oakStyle(form):0;
@@ -43,22 +43,22 @@ export function canopy(kind:"oak"|"pine",form:Growth={}):T.BufferGeometry {
   join(0,3,3);
   if(!oak){
     // Separate tier undersides preserve the characteristic sawtooth outline.
-    const tiers=Math.min(4,density);
+    const tiers=Math.min(miniature?2:4,density), sides=miniature?4:5;
     for(let i=0;i<tiers;i++) {
       const t=3*i/(tiers-1), y=2.08+.47*t;
       const color=new T.Color([0x286353,0x38775b,0x598958,0x84ab6e][Math.round(t)]).offsetHSL(hue,0,0);
       const bottom=point(new V(0,y-.15,0),color,.51);
-      for(let j=0;j<5;j++) {
-        const angle=j*tau/5+1.83*i+twist+seed*.017;
+      for(let j=0;j<sides;j++) {
+        const angle=j*tau/sides+1.83*i+twist+seed*.017;
         const length=(1.32-.21*t)*(1.08+.105*Math.sin(angle*3+seed));
         point(ring(new V(0,y+.08*Math.sin(3*angle),0),length,angle),color,.7+.1*Math.cos(angle));
       }
       const top=point(new V(.06+twist*.16,y+1.75,0),color,1.1);
-      cap(bottom+1,5,bottom,false);
-      cap(bottom+1,5,top,true);
+      cap(bottom+1,sides,bottom,false);
+      cap(bottom+1,sides,top,true);
     }
   } else {
-    if(tree && trunk) {
+    if(tree && trunk && (!miniature || bare)) {
       // Save triangles for visible forks on leafless trees. Root each
       // simplified limb on the proxy trunk, even for a very crooked oak.
       const tip=trunk.at(-1)!;
@@ -91,7 +91,7 @@ export function canopy(kind:"oak"|"pine",form:Growth={}):T.BufferGeometry {
       const low=Math.min(...clusters.map(c=>c.y))-.74*radius;
       const mid=(high+low)/2;
       const bottom=point(new V(head.x,low,head.z),leaf,.42);
-      for(let layer=0;layer<2;layer++)for(let i=0;i<8;i++){
+      for(let layer=0;layer<(miniature?1:2);layer++)for(let i=0;i<8;i++){
         const a=(i+.5*layer)*tau/8;
         let best=-Infinity, y=mid;
         for(const p of clusters){
@@ -99,15 +99,15 @@ export function canopy(kind:"oak"|"pine",form:Growth={}):T.BufferGeometry {
           const reach=p.x*Math.cos(a)+p.z*Math.sin(a)+.87*radius-.58*miss;
           if(reach>best){best=reach;y=p.y;}
         }
-        const t=layer?.71:.28;
+        const t=miniature?.5:layer?.71:.28;
         const h=low+(high-low)*t+.32*(y-mid);
         const length=Math.max(.2,best)*(layer?.87:1);
-        point(ring(new V(0,h,0),length,a),leaf,(layer?1.05:.63)+.1*Math.sin(3*a+seed));
+        point(ring(new V(0,h,0),length,a),leaf,(miniature?.84:layer?1.05:.63)+.1*Math.sin(3*a+seed));
       }
       const top=point(new V(style?peak.x:0,high,style?peak.z:0),leaf,1.36);
       cap(bottom+1,8,bottom,false);
-      join(bottom+1,bottom+9,8);
-      cap(bottom+9,8,top,true);
+      if(!miniature)join(bottom+1,bottom+9,8);
+      cap(bottom+(miniature?1:9),8,top,true);
     }
   }
   const g=new T.BufferGeometry();

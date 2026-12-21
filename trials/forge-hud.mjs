@@ -164,7 +164,7 @@ async function profile(mode) {
         await page.waitForFunction(before => document.querySelector('[aria-label="Forge workspace"]').shadowRoot.querySelector(".compass").toDataURL() !== before,before);
         assert.deepEqual(await axes.boundingBox(), pin);
         await click("Dig");
-        await panel.getByText(/Bigger brush/).waitFor();
+        await panel.getByRole("slider",{name:"Radius"}).waitFor();
         await click("Ground");
         await axes.waitFor({state:"hidden"});
       }

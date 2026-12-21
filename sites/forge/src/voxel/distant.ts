@@ -1,22 +1,18 @@
-// Render-only worker output. The original indices always occupy the prefix,
-// including in distant chunks. No substitute field, vertex or gameplay mesh.
+// Render-only worker output. Soil, collision and brush support always index
+// the untouched full-resolution prefix. The other ranges share its vertices.
 import { MeshoptSimplifier as reducer } from "three/examples/jsm/libs/meshopt_simplifier.module.js";
 import type { ChunkMesh } from "./mc.js";
 
-const ready = reducer.supported
-  ? reducer.ready.then(
-      () => true,
-      () => false,
-    )
-  : Promise.resolve(false);
+const ready = reducer.supported ? reducer.ready.then(() => true, () => false) : Promise.resolve(false);
 
-export async function distantIndices(m: ChunkMesh, paint: Uint8Array, span=8) {
+export type Levels = { indices: ChunkMesh["indices"]; horizon?: number; errors?: [number,number]; cutVertices?: [number,number] };
+export async function terrainLevels(m: ChunkMesh, paint: Uint8Array, span=8, wide=true): Promise<Levels> {
   const { indices, positions, normals, wear } = m;
-  if (indices.length < 600 || indices.length > 60000 || !(await ready)) return indices;
+  if (indices.length < 600 || indices.length > 60000 || !(await ready)) return { indices };
   try {
     const locks = new Uint8Array(wear.length);
     for (let i = 0; i < locks.length; i++) {
-      // Preserve contact points at chunk faces, weathering, and paint marks.
+      // Keep contact points at chunk faces, weathering, and paint marks.
       // LockBorder also covers open mesh boundaries away from those planes.
       if (
         positions[i * 3] % span === 0 ||
@@ -28,28 +24,44 @@ export async function distantIndices(m: ChunkMesh, paint: Uint8Array, span=8) {
       )
         locks[i] = 1;
     }
-    const [far, error] = reducer.simplifyWithAttributes(
-      indices,
-      positions,
-      3,
-      normals,
-      3,
-      [0.08, 0.08, 0.08],
-      locks,
-      Math.floor(indices.length / 12) * 3,
-      0.015,
-      ["LockBorder", "ErrorAbsolute"],
-    );
-    if (error > 0.015 || !far.length || far.length > indices.length * 0.85) return indices;
-    const packed =
-      indices instanceof Uint16Array
-        ? new Uint16Array(indices.length + far.length)
-        : new Uint32Array(indices.length + far.length);
+    // Reduce directly from the source each time so errors do not accumulate.
+    // Keep each cut's actual error in model metres. Flat adaptive patches
+    // can shed more triangles and switch sooner than a crag at the same range.
+    const reduce = (fraction:number, limit:number) => {
+      const [next, error] = reducer.simplifyWithAttributes(
+        indices, positions, 3, normals, 3, [0.08, 0.08, 0.08], locks,
+        Math.floor(indices.length * fraction / 3) * 3, limit,
+        ["LockBorder", "ErrorAbsolute"],
+      );
+      return error <= limit && next.length ? { next, error } : undefined;
+    };
+    const middle = reduce(wide ? .14 : .25,.015);
+    const mid = middle && middle.next.length <= indices.length * .85 ? middle.next : undefined;
+    const outer = wide ? reduce(.065,.09) : undefined;
+    const far = outer && outer.next.length <= (mid ?? indices).length * .8 ? outer.next : undefined;
+    if (!mid && !far) return { indices };
+    const end = indices.length + (mid?.length ?? 0);
+    const size = end + (far?.length ?? 0);
+    const packed = indices instanceof Uint16Array ? new Uint16Array(size) : new Uint32Array(size);
     packed.set(indices);
-    packed.set(far, indices.length);
-    return packed;
+    if (mid) packed.set(mid, indices.length);
+    if (far) packed.set(far, end);
+    // The packet builder needs a tight allocation bound. Reuse the now
+    // idle lock bytes as generation tags rather than scanning on the XR thread.
+    const distinct = (cut:typeof mid, tag:number) => {
+      let count=0;
+      if(cut)for(const v of cut)if(locks[v]!==tag){locks[v]=tag;count++;}
+      return count;
+    };
+    return { indices:packed, horizon:far ? end : undefined,
+      cutVertices:wide ? [distinct(mid,2),distinct(far,3)] : undefined,
+      errors:wide ? [middle?.error ?? 0,outer?.error ?? 0] : undefined };
   } catch {
     // Insufficient WebAssembly memory must not prevent opening or saving a world.
-    return indices;
+    return { indices };
   }
+}
+
+export async function distantIndices(m: ChunkMesh, paint: Uint8Array, span=8) {
+  return (await terrainLevels(m,paint,span,false)).indices;
 }

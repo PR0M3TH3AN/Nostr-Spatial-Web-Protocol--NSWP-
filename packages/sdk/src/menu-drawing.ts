@@ -44,6 +44,7 @@ export interface MenuBox {
 
 /** The sheet, laid out for one tab. */
 export interface SheetLayout {
+  local?: import("./ui/model.js").ConsolePanel;
   workspace?: true;
   workspacePanels?: readonly {x:number;y:number;w:number;h:number}[];
   width: number;
@@ -1148,6 +1149,7 @@ export interface MenuDrawingOptions {
   /** Whether it can be seen just now: nothing is drawn that nobody sees. */
   shown?: () => boolean;
   /** Local XR console only. Never draw a world's workspace on a client tab. */
+  localPanel?: (section: string) => import("./ui/model.js").ConsolePanel | undefined;
   workspace?: boolean;
   /** Told each time a picture has been drawn anew. */
   painted?: (what: "sheet" | "bar") => void;
@@ -1247,7 +1249,8 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
       const slid = (s: UiSectionView) => ({ ...s, items: s.items.map((i) => (i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i)) });
       const now = saidNow();
       const section = view.sections.find(s => s.id === d.section);
-      const desk = opts.workspace && section?.world && view.theme.scale <= 1 ? section.workspace?.() : undefined;
+      const local = opts.workspace && section && !section.world ? opts.localPanel?.(section.id) : undefined;
+      const desk = local ?? (opts.workspace && section?.world && view.theme.scale <= 1 ? section.workspace?.() : undefined);
       const sig = JSON.stringify([desk?.key, view.title, view.theme, view.looks, view.pins, view.pinsFull, (desk && section ? [section] : view.sections).map(slid), look, desk ? null : now]);
       let drew = false;
       if (sig !== sheetDrawn) {
@@ -1272,7 +1275,7 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
           };
           const fixed = out.fixed.map(box);
           const blank = {id:"",kind:"line",x:0,y:0,w:0,h:0};
-          sheetLayout = {workspace:true,workspacePanels:out.panels,width,height,section,tabs:fixed,tabsScroll:0,more:{left:false,right:false},
+          sheetLayout = {workspace:true, ...(local && {local}),workspacePanels:out.panels,width,height,section,tabs:fixed,tabsScroll:0,more:{left:false,right:false},
             rowsAt:out.viewport,rowsContent:out.content,rows:out.rows.map(box),note:null,said:null,says:blank,pin:null,
             close:fixed.find(b=>b.id==="close") ?? blank};
           d.rowsScroll = Math.max(0, Math.min(d.rowsScroll, out.content - out.viewport.h));
@@ -1313,7 +1316,7 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
         if (L.more[side] && y < (L.tabs[0]?.y ?? 0) + (L.tabs[0]?.h ?? 0) && (side === "left" ? x < 1 + M.width : x >= L.width - 1 - M.width)) return `tabs-${side}`;
       }
       const band = tabsBand(L);
-      for (const t of L.tabs) if (within(t, L.tabsScroll) && wholeTabShown(t, L.tabsScroll, band)) return t.id;
+      for (const t of L.tabs) if (within(t, L.tabsScroll) && (L.local || wholeTabShown(t, L.tabsScroll, band))) return t.id;
       if (L.rowsAt && y >= L.rowsAt.y + 1 && y < L.rowsAt.y + L.rowsAt.h) {
         const scroll = Math.max(0, Math.min(d.rowsScroll, L.rowsContent - L.rowsAt.h));
         for (const b of L.rows) if (b.item && b.kind !== "line" && within(b, 0, scroll)) return b.id;
@@ -1354,6 +1357,8 @@ export interface ChatLayout {
    * sends it with one press; the box still asks for other words.
    */
   write: MenuBox;
+  /** Display copy fitted to the field. Keep the complete recipient prompt on the control. */
+  writeLabel: string;
   send: MenuBox;
   /** The box shows a suggestion, not what to write. */
   suggested: boolean;
@@ -1372,7 +1377,9 @@ export interface ChatLayout {
 }
 
 const ago = (at: number): string => {
-  const s = Math.max(0, (Date.now() - at) / 1000);
+  // Feed posts and private letters both carry Unix seconds.
+  if (!Number.isFinite(at) || at <= 0) return "";
+  const s = Math.max(0, Date.now() / 1000 - at);
   if (s < 60) return "just now";
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
@@ -1439,15 +1446,37 @@ export function layChat(view: UiView, side: ChatSide, o: { measure: Measure; hei
   const bold = font(scale, 1, 650);
   const names: Record<ChatSide, string> = { room: view.chat.unread && side !== "room" ? `Room chat: ${view.chat.unread} new` : "Room chat", letters: view.letters.title, feed: "My public feed" };
   let tx = 1 + H.pad[3];
-  if (sides.length > 1) {
-    for (const s of sides) {
-      const w = 20 + m(names[s], bold);
-      tabs.push({ id: `chat-tab:${s}`, kind: "tab", x: tx, y: H.pad[0], w, h: H.tab, lines: [names[s]] });
-      tx += w + 4;
-    }
-  }
-  const title = side === "feed" ? view.feed.title : side === "letters" ? view.letters.title : view.chat.title;
   const close = { id: "chat-close", kind: "close", x: width - 2 - H.pad[1] - 30, y: H.pad[0], w: 30, h: 30 };
+  // Bound both the painted text and the hit boxes. A long private thread title
+  // must never steal the public feed tab, Close, or Send. Keep full labels in the model.
+  const fitted = (words: string, f: string, room: number): string => {
+    if (m(words,f) <= room) return words;
+    const chars = [...words];
+    let lo = 0, hi = chars.length;
+    while (lo < hi) {
+      const n = Math.ceil((lo+hi)/2);
+      if (m(chars.slice(0,n).join("")+"…",f) <= room) lo=n;
+      else hi=n-1;
+    }
+    return chars.slice(0,lo).join("").trimEnd()+"…";
+  };
+  const title = fitted(side === "feed" ? view.feed.title : side === "letters" ? view.letters.title : view.chat.title,
+    bold,close.x-tx-4);
+  if (sides.length > 1) {
+    // Share the spare width after reserving space for the shorter tabs.
+    const widths = sides.map(s => 20 + m(names[s],bold));
+    let room = close.x - tx - 4*sides.length;
+    const shortest = widths.map((_,i)=>i).sort((a,b)=>widths[a]-widths[b]);
+    shortest.forEach((i,n)=>{
+      widths[i] = Math.min(widths[i],room/(sides.length-n));
+      room -= widths[i];
+    });
+    sides.forEach((s,i)=>{
+      const w = widths[i];
+      tabs.push({ id: `chat-tab:${s}`, kind: "tab", x: tx, y: H.pad[0], w, h: H.tab, lines: [fitted(names[s],bold,w-20)] });
+      tx += w + 4;
+    });
+  }
   const inner = width - 2 - 2 * C.list.pad[1];
   const small = font(scale, 0.9);
   const lead = side !== "room" ? wrapWords(m, side === "feed" ? view.feed.lead : view.letters.lead, small, width - 2 - 28) .filter(Boolean) : [];
@@ -1463,16 +1492,11 @@ export function layChat(view: UiView, side: ChatSide, o: { measure: Measure; hei
   const sendW = 26 + m(sendWords, font(scale, 1, feed ? 650 : 500)) + 2;
   const formY = feed ? headH + leadH : o.height - 1 - formH;
   const writeW = width - 2 - 2 * C.form.pad - C.form.gap - sendW;
-  // A suggestion as much as fits on the box's one line, cut with an ellipsis.
-  const fitted = (words: string): string => {
-    const f = font(scale, 16 / (S * scale) * scale);
-    const room = writeW - 22;
-    if (m(words, f) <= room) return words;
-    let n = words.length;
-    while (n > 1 && m(`${words.slice(0, n).trimEnd()}…`, f) > room) n--;
-    return `${words.slice(0, n).trimEnd()}…`;
-  };
-  const write = { id: "chat-write", kind: "field", x: 1 + C.form.pad, y: formY + 1 + C.form.pad, w: writeW, h: C.form.box, lines: [feed ? "Write a post" : suggestion ? fitted(suggestion.replace(/\s+/g, " ")) : side === "letters" ? `Write to ${view.letters.with}, privately` : "Write to the room"] };
+  const placeholder = feed ? "Write a post" : suggestion ? suggestion.replace(/\s+/g, " ") :
+    side === "letters" ? `Write to ${view.letters.with}, privately` : "Write to the room";
+  const writeLabel = fitted(placeholder,font(scale, 16 / (S * scale) * scale),writeW-22);
+  const write = { id: "chat-write", kind: "field", x: 1 + C.form.pad, y: formY + 1 + C.form.pad, w: writeW, h: C.form.box,
+    lines: [suggestion ? writeLabel : placeholder] };
   const send = { id: suggestion ? "chat-suggestion" : "chat-write", kind: "row", x: write.x + write.w + C.form.gap, y: write.y, w: sendW, h: C.form.box, lines: [sendWords] };
   // The list: as many of the newest as fit.
   const listTop = feed ? formY + formH + saidH : headH + leadH;
@@ -1536,7 +1560,7 @@ export function layChat(view: UiView, side: ChatSide, o: { measure: Measure; hei
     }
   const emptyWords = side === "room" ? "Nobody has written anything yet. What is written here goes to the people in this room, and is kept nowhere." : side === "feed" ? (view.feed.loading ? "Finding your posts." : "You haven't sent out a post yet.") : "Nothing written yet.";
   const empty = raw.length ? [] : wrapWords(m, emptyWords, font(scale), width - 2 - 28);
-  return { width, height: o.height, side, tabs, title, close, write, send, suggested: !!suggestion, lead, said, lines, links, empty };
+  return { width, height: o.height, side, tabs, title, close, write, writeLabel, send, suggested: !!suggestion, lead, said, lines, links, empty };
 }
 
 /** Paint a laid-out panel onto `g`, at `o.scale`. */
@@ -1618,7 +1642,7 @@ export function drawChat(g: G, view: UiView, L: ChatLayout, o: { scale: number; 
   g.textBaseline = "middle";
   g.font = font(scale, 16 / (S * scale) * scale);
   g.fillStyle = ink(0.5);
-  g.fillText(L.write.lines?.[0] ?? "", L.write.x + 11, L.write.y + L.write.h / 2);
+  g.fillText(L.writeLabel, L.write.x + 11, L.write.y + L.write.h / 2, L.write.w - 22);
   box(L.send.x, L.send.y, L.send.w, L.send.h, 9);
   g.fillStyle = hot ? acc(1) : acc(0.18);
   g.fill();

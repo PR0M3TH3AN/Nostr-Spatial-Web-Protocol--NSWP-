@@ -22,7 +22,9 @@ import { drawnOver } from "./held-over.js";
 import { viewCovers } from "./view-covers.js";
 import { currentForm } from "./form.js";
 import { inPalette } from "./docent-paint.js";
-import { room, type JoinOptions, type Member, type RoomSession } from "./room.js";
+import { prepareRoom, type JoinOptions, type Member, type RoomSession } from "./room.js";
+import { arrivalOpacity, doorPrivacy, transitPose } from "./door-privacy.js";
+import type { DoorSurface } from "./portal-threshold.js";
 import { goneFrom } from "./gone.js";
 import { loadBlocked, storeBlocked, withBlocked, withoutBlocked, type Blocked } from "./blocks.js";
 import { MUSIC_DUCK, MUSIC_RANGE, musicFade, musicToHear, OTHERS_STEPS, stepsHeard, STRIDE } from "./sound-store.js";
@@ -538,6 +540,10 @@ export interface Presence {
    * someone standing in the same spot would otherwise be in it with them. They are still there, and still heard.
    */
   setHidden(hidden: boolean): void;
+  /** During a crossing, resend only a previously published head in this room. No arrival pose before release. */
+  setTransit(held: boolean): void;
+  /** After update and threshold sampling, before every drawing pass. */
+  maskDoors(gates: readonly DoorSurface[]): void;
   /** Whether this visitor is offering their music to people nearby. */
   readonly musicOn: boolean;
   /** How many members their music is going to now. */
@@ -759,6 +765,7 @@ interface Avatar {
   beamUntil?: number;
   target: Pose | null;
   placed: boolean;
+  placedAt?: number;
   /** Every material, with its normal opacity, for the personal-space fade. */
   materials: { material: THREE.Material; opacity: number }[];
   /** How much of them is shown, from 0 to 1, by how near they are. */
@@ -1811,6 +1818,8 @@ export function createPresence(d: PresenceOptions): Presence {
   };
   const wearModel = (a: Avatar, key: string, model: THREE.Object3D, mark: string) => {
     dropModel(a);
+    // Model loading can finish between frames. Wait for the next pose before showing it.
+    model.visible = false;
     a.model = model;
     a.modelFor = key;
     a.root.add(model);
@@ -1873,6 +1882,8 @@ export function createPresence(d: PresenceOptions): Presence {
 
   // Music: what this visitor shares, the lines other members' music arrives on, and whether they want to hear any.
   let hiddenAll = false;
+  let inTransit = false;
+  const outbound = transitPose(), touchesDoor = doorPrivacy();
   let tuneTrack: MediaStreamTrack | null = null;
   const tunes = new Map<string, MediaStream>();
   const tuneMuted = new Set<string>();
@@ -2101,17 +2112,22 @@ export function createPresence(d: PresenceOptions): Presence {
     d.rig.position.z += uz * (ARRIVAL_GAP - dist);
   };
 
-  const leave = () => {
+  let joinVersion = 0;
+  const disconnect = () => {
+    // Closing emits status and member changes synchronously. A room control may redirect
+    // a default join from its change handler, so it must never see the closing session.
+    const previous = session;
+    session = null;
     if (sendTimer) clearInterval(sendTimer);
     sendTimer = undefined;
+    outbound.reset();
     // Everyone is let go as the visitor leaves: nobody has gone anywhere, so nobody is said to have.
     quitting = true;
     try {
-      session?.leave();
+      previous?.leave();
     } finally {
       quitting = false;
     }
-    session = null;
     // What the others held goes with the room; what this page holds is kept for the next.
     roomSay.left();
     // A screen is shared with a room, and stops with it. So is music.
@@ -2124,8 +2140,17 @@ export function createPresence(d: PresenceOptions): Presence {
     changed();
   };
 
+  const leave = () => {
+    joinVersion++;
+    disconnect();
+  };
+
   const join = async (name: string | null, options: { open?: boolean } = {}) => {
-    leave();
+    // Only the most recent request owns the room and its pose sender. Leave invalidates
+    // a pending request even if it has not finished looking up its identity or TURN servers.
+    const version = ++joinVersion;
+    disconnect();
+    if (version !== joinVersion) return;
     roomName = name;
     roomOpen = !!name && options.open === true;
     void listener.context.resume();
@@ -2145,6 +2170,7 @@ export function createPresence(d: PresenceOptions): Presence {
     // By name only while they are signed in here: where their client named a signer, a pass they arrived with counts
     // once that signer is unlocked for this world, as the same person (ui/identity.ts).
     const identity = await byName(typeof d.identity === "function" ? d.identity() : d.identity);
+    if (version !== joinVersion) return;
     // The world's own rules: who its owner keeps out, and whether only named people are shown. A visitor they'd
     // keep out is told so here, before anyone else learns their address by being joined.
     const rules = rulesNow();
@@ -2160,10 +2186,16 @@ export function createPresence(d: PresenceOptions): Presence {
     if (asGuest && rules.takesGuests === false) throw new Error("this world doesn't take guests. Secure your account to come in.");
     // Their own look note, where they came as themselves with one and this world draws models: handed to each member.
     const avatar = identity ? await (typeof d.avatar === "function" ? d.avatar() : d.avatar !== undefined ? d.avatar : drawsModels() ? ownLookNote() : null) : null;
+    if (version !== joinVersion) return;
     // Going by a headset's pass: their own identity's list of devices signed out is read now and then, as everyone
     // else's is when they meet them; a device signed out is a guest here from the next look (`arrival.identity`).
     if (identity?.device) void devicesOut().ask(whose);
-    const s = await room.join({ devicesOut: devicesOut(), ...(name ? { name } : {}), ...(roomOpen ? { open: true } : {}), ...(look ? { look } : {}), ...(identity ? { identity } : {}), ...(avatar ? { avatar } : {}), blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...(rules.takesGuests === false ? { takesGuests: false } : {}) });
+    const s = await prepareRoom({ devicesOut: devicesOut(), ...(name ? { name } : {}), ...(roomOpen ? { open: true } : {}), ...(look ? { look } : {}), ...(identity ? { identity } : {}), ...(avatar ? { avatar } : {}), blocked: blockedKeys(), ownerBlocked: rules.blocked, namedOnly: rules.namedOnly, invited: invitedOnly, ...(rules.takesGuests === false ? { takesGuests: false } : {}) });
+    if (version !== joinVersion) {
+      s.leave();
+      return;
+    }
+    s.start();
     session = s;
     roomSay.attach(s);
     if (!offsetApplied) {
@@ -2310,7 +2342,12 @@ export function createPresence(d: PresenceOptions): Presence {
       if (a) attachAudio(a, stream);
     });
     if (micTrack) await s.setMicrophone(micTrack);
-    sendTimer = setInterval(() => s.sendPose(ownPose()), SEND_EVERY_MS);
+    if (version !== joinVersion) return;
+    sendTimer = setInterval(() => {
+      if (session !== s) return;
+      const pose = outbound.next(inTransit, ownPose);
+      if (pose) s.sendPose(pose);
+    }, SEND_EVERY_MS);
     changed();
   };
 
@@ -2698,6 +2735,13 @@ export function createPresence(d: PresenceOptions): Presence {
     people() {
       return [...avatars.values()].map((a) => a.member);
     },
+    maskDoors(gates) {
+      if (!gates.length || hiddenAll) return;
+      for (const a of avatars.values()) if (a.placed && a.root.visible && touchesDoor(a.root, a.head.position, gates)) a.root.visible = false;
+    },
+    setTransit(held) {
+      inTransit = held;
+    },
     setHidden(hidden) {
       hiddenAll = hidden;
       if (hidden) for (const a of avatars.values()) a.root.visible = false;
@@ -2832,12 +2876,17 @@ export function createPresence(d: PresenceOptions): Presence {
       tendSize(dt);
       const k = 1 - Math.exp(-dt * 14);
       d.camera.getWorldPosition(v);
+      const fadeIn = avatars.size > 0 && d.theme?.().motion !== false;
       const docents: { a: Avatar; far: number }[] = [];
       const walkers: { a: Avatar; far: number }[] = [];
       for (const a of avatars.values()) {
         if (!a.target) continue;
-        // Personal space: nobody's avatar can fill your view.
-        const near = THREE.MathUtils.clamp((a.head.position.distanceTo(v) - FADE_END) / (FADE_START - FADE_END), 0, 1);
+        // Measure the drawn pose, including the fresh peer's first position.
+        const snap = a.placed ? k : 1;
+        apply(a.head, a.target.head, snap);
+        a.placed = true;
+        const fade = arrivalOpacity(a, clock, hiddenAll, fadeIn);
+        const near = fade * THREE.MathUtils.clamp((a.head.position.distanceTo(v) - FADE_END) / (FADE_START - FADE_END), 0, 1);
         for (const m of a.materials) m.material.opacity = m.opacity * near;
         a.near = near;
         (a.materials[0]!.material as { tick?: (t: number) => void }).tick?.(performance.now() / 1000);
@@ -2851,9 +2900,6 @@ export function createPresence(d: PresenceOptions): Presence {
             a.bubble.position.y = (a.picture ? 0.78 : 0.5) + (a.lift ?? 0);
           }
         }
-        const snap = a.placed ? k : 1;
-        apply(a.head, a.target.head, snap);
-        a.placed = true;
         a.root.visible = !hiddenAll;
         // Their footsteps: how far they went along the floor this frame. Seated, a jump or an arrival (more than a
         // stride and a half at once), or slower than walking: not walking, and the count starts again.

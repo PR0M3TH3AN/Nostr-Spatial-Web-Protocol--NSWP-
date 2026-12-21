@@ -5,17 +5,60 @@
  *
  * No world, kit or DOM dependency: this file can move into the kit as it is.
  */
-import {physical,limit,N,flowPoints,type Process} from "./flow.js";
-import {landforms,type Landform} from "./forms.js";
+export {DISTRICT_MM,strokeReach,touchesDistrict} from "./district.js";
+import { isIdentity, readCurve, readRegions } from "./elevation-curve.js";
+import { readErosion } from "./erosion-layer.js";
+import { regions } from "./regions.js";
+import { landscapes, type LandformMap } from "./heightmap.js";
+import type { Process } from "./flow.js";
+import type { Landform } from "./forms.js";
+import { SCHEMA, DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, int, normalizeEdits, landscapeBounds } from "./strokes.js";
+export { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, LIMITS, normalizeEdits, landscapeBounds, landscapePitch } from "./strokes.js";
+import { regionIndex } from "../regional-budget.js";
 import { layout, type Studio } from "./studio.js";
 import { canonical, sha256Hex } from "./canonical.js";
 
-export const SCHEMA = "bp.forge/0";
+export { SCHEMA } from "./strokes.js";
+/**
+ * World format: the newest feature level this editor reads. A recipe states `format` only when it uses a feature from
+ * after level 0, so every older world keeps its bytes and hash. Raise it with each feature older editors can't read,
+ * and say which in `formatNeeded`. An editor refuses a world whose format is newer than its own, by name.
+ *   1: painted ground layer regions (`paint.regions`, `region` strokes), 2026-12-19.
+ *   2: optional visual ocean beyond the map.
+ *   3: enclosed pond outlines.
+ *   4: framed BitPortal door entities.
+ *   5: landscape displacement lattice and extended vertical domain.
+ *   6: editable lofts.
+ *   7: seeded heightmap terrain.
+ *   8: regional landscapes and hydraulic erosion.
+ *   9: elevation curves, painted regions and original channel freeboard.
+ *  10: custom roofs, pinned windows and additional regional lights.
+ *  11: per-wall fitted openings.
+ */
+export const FORMAT = 11;
+export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if (studio?.blocks.some(b=>b.openings)) return 11;
+  if (studio?.blocks.some(b=>b.roofStyle || b.openingProfile)) return 10;
+  // A legacy 640 m save could already contain four lights in each region.
+  if (studio && studio.lights.length > 4) {
+    const counts = new Uint8Array(25);
+    if (half !== 320000 || studio.lights.some(l => ++counts[regionIndex(l.x,l.z)] > 4)) return 10;
+  }
+  if (terrain?.map?.curve || terrain?.map?.regions?.length || studio?.marks?.some(m=>m.followBank!==undefined))return 9;
+  if (terrain?.map) return terrain.map.erosion || Object.hasOwn(regions,terrain.map.kind) ? 8 : 7;
+  if (studio?.blocks.some(b=>b.loft)) return 6;
+  if (edits?.some(s=>s.profile?.pitchMm)) return 5;
+  if (studio?.zones?.some(z=>z.kind==="bitportal")) return 4;
+  if (studio?.marks?.some(m=>m.enclosed)) return 3;
+  if (studio?.ocean) return 2;
+  return studio?.paint?.regions || studio?.marks?.some((m) => m.kind === "region") ? 1 : 0;
+}
 
 // Absence means the original swept sphere / weather pass. Keep old roots intact.
 export interface BrushProfile {
   curve: "round" | "ridge" | "linear" | "level";
   form?:Landform;
+  pitchMm?: number; // Saved landscape control spacing. Absent on fine and legacy strokes.
   core: number; // percent of the radius at full influence
   height: number; // millimetres per pass, bounded by the brush depth
   noise: number; // percent
@@ -42,35 +85,19 @@ export interface Stroke {
 
 export interface Recipe {
   schema: typeof SCHEMA;
+  /** The feature level this world needs, when above 0 (see FORMAT). Written by `normalize`. */
+  format?: number;
   seed: number;
+  /** Optional signed X/Z address, on the 640 m grid only. */
+  district?: [number,number];
   units: "mm";
   /** [minX, minY, minZ, maxX, maxY, maxZ]: nothing is made or edited outside. */
   boundsMm: [number, number, number, number, number, number];
   grid: { cellMm: number; chunkCells: number; fieldEncoding: "i16-mm-v1" };
-  terrain: { preset: "rolling-hills"; baseMm: number; heightMm: number };
+  terrain: { preset: "rolling-hills" | "heightmap-v1"; map?: LandformMap; baseMm: number; heightMm: number };
   edits: Stroke[];
   studio?: Studio;
 }
-
-/**
- * What every recipe says unless it says otherwise: a 64 × 32 × 64 m patch, 250 mm cells, 32-cell chunks, and hills
- * from 1.5 to 6.5 m high, inside one layer of chunks (0 to 8 m), so a column needs one chunk, not two.
- */
-export const DEFAULTS: Omit<Recipe, "seed" | "edits"> = {
-  schema: SCHEMA,
-  units: "mm",
-  boundsMm: [-32000, -8000, -32000, 32000, 24000, 32000],
-  grid: { cellMm: 250, chunkCells: 32, fieldEncoding: "i16-mm-v1" },
-  terrain: { preset: "rolling-hills", baseMm: 4000, heightMm: 4000 },
-};
-
-/** The most strokes, points in one stroke, and the widest brush a recipe may hold (a bound before hashing). */
-export const LIMITS = { strokes: 8192, points: 512, radiusMm: 1_000_000 };
-
-const int = (v: unknown, what: string, lo = Number.MIN_SAFE_INTEGER, hi = Number.MAX_SAFE_INTEGER): number => {
-  if (typeof v !== "number" || !Number.isSafeInteger(v) || v < lo || v > hi) throw new Error(`${what}: ${JSON.stringify(v)} is not a whole number from ${lo} to ${hi}`);
-  return v;
-};
 
 /**
  * The recipe with every default written out, checked, and its strokes made canonical: consecutive equal points
@@ -80,14 +107,20 @@ const int = (v: unknown, what: string, lo = Number.MIN_SAFE_INTEGER, hi = Number
 export function normalize(input: unknown): Recipe {
   if (typeof input !== "object" || input === null || Array.isArray(input)) throw new Error("a recipe is an object");
   const r = input as Record<string, unknown>;
-  for (const k of Object.keys(r)) if (!["schema", "seed", "units", "boundsMm", "grid", "terrain", "edits", "studio"].includes(k)) throw new Error(`unknown key "${k}"`);
+  for (const k of Object.keys(r)) if (!["schema", "format", "seed", "district", "units", "boundsMm", "grid", "terrain", "edits", "studio"].includes(k)) throw new Error(`unknown key "${k}"`);
   const schema = r.schema ?? SCHEMA;
   if (schema !== SCHEMA) throw new Error(`schema "${String(schema)}" is not ${SCHEMA}`);
+  if (r.format !== undefined) {
+    const format = int(r.format, "format", 1);
+    if (format > FORMAT) throw new Error(`This world needs a newer Forge: world format ${format}, and this editor reads up to ${FORMAT}.`);
+  }
   if ((r.units ?? "mm") !== "mm") throw new Error("units must be mm");
   const seed = int(r.seed, "seed", 0, 0xffffffff);
   const b = (r.boundsMm ?? DEFAULTS.boundsMm) as unknown[];
   if (!Array.isArray(b) || b.length !== 6) throw new Error("boundsMm is six whole numbers");
-  const boundsMm = b.map((v, i) => int(v, `boundsMm[${i}]`, -1_000_000, 1_000_000)) as Recipe["boundsMm"];
+  const t = (r.terrain ?? {}) as Record<string, unknown>;
+  const generated = t.preset === "heightmap-v1";
+  const boundsMm = landscapeBounds(b.map((v, i) => int(v, `boundsMm[${i}]`, -1_000_000, 1_000_000)) as Recipe["boundsMm"], r.edits, generated);
   if (!(boundsMm[0] < boundsMm[3] && boundsMm[1] < boundsMm[4] && boundsMm[2] < boundsMm[5])) throw new Error("boundsMm: each min below its max");
   const g = (r.grid ?? {}) as Record<string, unknown>;
   const grid: Recipe["grid"] = {
@@ -97,70 +130,63 @@ export function normalize(input: unknown): Recipe {
   };
   if ((g.fieldEncoding ?? "i16-mm-v1") !== "i16-mm-v1") throw new Error("grid.fieldEncoding must be i16-mm-v1");
   for (const v of boundsMm) if (v % (grid.cellMm * grid.chunkCells) !== 0) throw new Error("boundsMm must fall on chunk borders");
-  const t = (r.terrain ?? {}) as Record<string, unknown>;
-  if ((t.preset ?? "rolling-hills") !== "rolling-hills") throw new Error("terrain.preset must be rolling-hills");
+  let district:Recipe["district"];
+  if(r.district!==undefined){
+    if(!Array.isArray(r.district)||r.district.length!==2||boundsMm.some((v,i)=>v!==landscapeBounds(LARGE_BOUNDS,r.edits,generated)[i])||
+      grid.cellMm!==250||grid.chunkCells!==32)throw Error("District requires two coordinates and a 640 m landscape.");
+    district=[int(r.district[0],"district X",-2147483648,2147483647)||0,
+      int(r.district[1],"district Z",-2147483648,2147483647)||0];
+  }
+  if (!generated && ((t.preset ?? "rolling-hills") !== "rolling-hills" || t.map!==undefined))
+    throw new Error("Unknown terrain preset.");
+  let map: LandformMap | undefined;
+  if (generated) {
+    const m=t.map as LandformMap;
+    if (!m || typeof m.kind!=="string" || !Object.hasOwn(landscapes,m.kind) ||
+        ![64000,320000,640000].includes(m.spanMm) ||
+        Object.keys(m).some(k=>!["kind","spanMm","roughness","erosion","curve","regions"].includes(k)))
+      throw Error("Invalid heightmap settings.");
+    map={kind:m.kind,spanMm:m.spanMm,roughness:int(m.roughness,"roughness",0,100)};
+    if(m.erosion!==undefined)map.erosion=readErosion(m.erosion,m.spanMm);
+    if(m.curve!==undefined){
+      const curve=readCurve(m.curve);
+      if(!isIdentity(curve))map.curve=curve;
+    }
+    if(m.regions!==undefined){
+      const regions=readRegions(m.regions);
+      if(regions.length)map.regions=regions;
+    }
+  }
   const terrain: Recipe["terrain"] = {
-    preset: "rolling-hills",
+    preset: generated ? "heightmap-v1" : "rolling-hills",
+    ...(map ? {map} : {}),
     baseMm: int(t.baseMm ?? DEFAULTS.terrain.baseMm, "terrain.baseMm", boundsMm[1], boundsMm[4]),
-    heightMm: int(t.heightMm ?? DEFAULTS.terrain.heightMm, "terrain.heightMm", 0, 16000),
+    heightMm: int(t.heightMm ?? DEFAULTS.terrain.heightMm, "terrain.heightMm", generated ? 1 : 0, generated ? 240000 : 16000),
   };
-  const e = (r.edits ?? []) as unknown[];
-  if (!Array.isArray(e) || e.length > LIMITS.strokes) throw new Error(`edits: a list of at most ${LIMITS.strokes}`);
-  const edits: Stroke[] = [];
-  let lastId = 0;
-  e.forEach((s, i) => {
-    const o = s as Record<string, unknown>;
-    if (typeof o !== "object" || o === null) throw new Error(`edits[${i}] is an object`);
-    for (const k of Object.keys(o)) if (!["id", "op", "radiusMm", "pointsMm", "profile", "bank"].includes(k) && !(o.op === "smooth" && k==="strength") && !(o.op === "erode" && (k === "shapeOnly" || k === "flow" || k === "pattern" || k === "strength"))) throw new Error(`edits[${i}]: unknown key "${k}"`);
-    const id = int(o.id, `edits[${i}].id`, 1);
-    if (id <= lastId) throw new Error(`edits[${i}].id: ids rise in order`);
-    lastId = id;
-    if (o.op !== "add" && o.op !== "dig" && o.op !== "erode" && o.op !== "smooth") throw new Error(`edits[${i}].op: add, dig, smooth or erode`);
-    const weather: Pick<Stroke, "pattern" | "strength" | "profile" | "flow" | "shapeOnly"> = {};
-    if (o.profile !== undefined) {
-      const p = o.profile as Partial<BrushProfile>;
-      if (!p || typeof p !== "object" || Array.isArray(p) ||
-          Object.keys(p).some(k => !["curve","core","height","noise","scale","form"].includes(k)) ||
-          !(p.curve === "round" || p.curve === "ridge" || p.curve === "linear" ||
-            p.curve === "level" && (o.op === "add" || o.op === "dig"))) throw Error("Unknown brush profile.");
-      if(p.form!==undefined && (!landforms.includes(p.form)||p.curve==="level"||!(o.op==="add"||o.op==="dig")))throw Error("Unsupported landform.");
-      weather.profile = {
-        ...(p.form?{form:p.form}:{}),
-        curve: p.curve, core: int(p.core, "brush core", 0, 85),
-        height: int(p.height, "brush height", 10, 2000), noise: int(p.noise, "brush texture", 0, 100),
-        scale: int(p.scale, "brush wavelength", 500, 8000),
-      };
-    }
-    if(o.op==="smooth")weather.strength=int(o.strength,"smooth strength",1,3);
-    if (o.op === "erode") {
-      if (o.pattern !== "runoff" && o.pattern !== "strata" && !(weather.profile && (physical(o.pattern) || o.pattern === "scree" || o.pattern === "gullies"))) throw Error("Unknown erosion pattern.");
-      if (o.shapeOnly !== undefined) {
-        if (o.shapeOnly !== true) throw Error("Invalid erosion setting.");
-        weather.shapeOnly = true;
-      }
-      weather.pattern = o.pattern;
-      weather.strength = int(o.strength, "erosion strength", 1, 3);
-    }
-    const radiusMm = int(o.radiusMm, `edits[${i}].radiusMm`, 0, LIMITS.radiusMm);
-    const pts = o.pointsMm as unknown[];
-    if (!Array.isArray(pts) || pts.length > LIMITS.points) throw new Error(`edits[${i}].pointsMm: at most ${LIMITS.points} points`);
-    if(physical(weather.pattern)){
-      if(!Array.isArray(o.flow)||o.flow.length!==N*N||pts.length>flowPoints)throw Error("Invalid transport patch.");
-      weather.flow=o.flow.map(v=>int(v,"transport displacement",-limit(radiusMm),limit(radiusMm)));
-    }else if(o.flow!==undefined)throw Error("Unexpected transport patch.");
-    const pointsMm: Stroke["pointsMm"] = [];
-    pts.forEach((p, j) => {
-      if (!Array.isArray(p) || p.length !== 3) throw new Error(`edits[${i}].pointsMm[${j}]: three whole numbers`);
-      const q = p.map((v, k) => int(v, `edits[${i}].pointsMm[${j}][${k}]`, boundsMm[k]!, boundsMm[k + 3]!)) as [number, number, number];
-      const last = pointsMm[pointsMm.length - 1];
-      if (!last || last[0] !== q[0] || last[1] !== q[1] || last[2] !== q[2]) pointsMm.push(q);
-    });
-    // A stroke that changes nothing is not part of the world.
-    if (radiusMm === 0 || pointsMm.length === 0) return;
-    if (o.bank !== undefined && o.bank !== true) throw Error("Invalid bank setting.");
-    edits.push({ id, op: o.op, ...weather, ...(o.bank ? {bank:true as const} : {}), radiusMm, pointsMm });
-  });
-  return { schema: SCHEMA, seed, units: "mm", boundsMm, grid, terrain, edits, ...(r.studio === undefined ? {} : { studio: layout(r.studio, boundsMm[3] === 160000 ? 160000 : 32000) }) };
+  if (generated && (terrain.baseMm+terrain.heightMm>boundsMm[4]-250 ||
+      terrain.baseMm-terrain.heightMm/4<boundsMm[1]+250))
+    throw Error("The heightmap exceeds this world's elevation range.");
+  const edits = normalizeEdits(r.edits, boundsMm, district);
+  const tall = boundsMm[1]===-128000 && boundsMm[4]===384000 && (generated || edits.some(s=>s.profile?.pitchMm));
+  const studio = r.studio === undefined ? undefined : layout(r.studio,
+    boundsMm[3] === 320000 || boundsMm[3] === 160000 ? boundsMm[3] : 32000, tall);
+  if(studio?.marks?.some(m=>m.facing && m.points.some(p=>p[2]<boundsMm[1] || p[2]>boundsMm[4])))
+    throw Error("Paint must stay within the landscape's height range.");
+  const format = formatNeeded(studio, edits, terrain, boundsMm[3]);
+  return { schema: SCHEMA, ...(format ? { format } : {}), seed, ...(district?{district}:{}), units: "mm", boundsMm, grid, terrain, edits, ...(studio ? { studio } : {}) };
+}
+
+// Capture the immutable part of a verified recipe once per layout. In the
+// canonical key order only boundsMm and district precede edits. Neither can
+// contain a string. Never search for the closing bracket in a nested stroke.
+export function strokeFrame(r: Recipe) {
+  const verified = normalize(r);
+  const empty = canonical({ ...verified, edits: [] });
+  const marker = '"edits":[]';
+  const i = empty.indexOf(marker);
+  if (i < 0) throw Error("Missing edit history.");
+  const frame = { before: empty.slice(0, i + marker.length - 2), after: empty.slice(i + marker.length) };
+  return { frame, text: frame.before + canonical(verified.edits) + frame.after };
 }
 
 /** The recipe's canonical bytes (UTF-8 of its JCS text), normalized first. */
@@ -174,7 +200,6 @@ export function stateRoot(r: unknown): Promise<string> {
 }
 
 /** A new, empty recipe from a seed, every default written. */
-export const WIDE_BOUNDS: Recipe["boundsMm"] = [-160000,-8000,-160000,160000,24000,160000];
-export function newRecipe(seed: number, side:64|320=64): Recipe {
-  return normalize({ seed, boundsMm:side===320 ? WIDE_BOUNDS : DEFAULTS.boundsMm });
+export function newRecipe(seed: number, side:64|320|640=64): Recipe {
+  return normalize({ seed, boundsMm:side===640 ? LARGE_BOUNDS : side===320 ? WIDE_BOUNDS : DEFAULTS.boundsMm });
 }

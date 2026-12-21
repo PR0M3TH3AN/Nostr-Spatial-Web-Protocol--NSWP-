@@ -22,9 +22,7 @@ uniform float clock = 0.0;
 varying vec3 at;
 varying vec3 eye;
 
-float hash(float n) {
-	return fract(sin(n * 12.9898) * 43758.5453);
-}
+#include "hyperspace.gdshaderinc"
 
 void vertex() {
 	at = VERTEX;
@@ -40,41 +38,7 @@ void fragment() {
 	}
 	// The eye's line through this point, with the tunnel running away from the eye, whichever side it is on.
 	vec3 dir = normalize(at - eye);
-	float into = abs(dir.z) + 1e-4;
-	vec2 o = vec2(p.x, p.y - height * 0.5);
-	vec2 dxy = dir.xy;
-	vec3 c = blue * 0.05;
-	float a = dot(dxy, dxy) + 1e-6;
-	for (int i = 0; i < 3; i++) {
-		if (float(i) >= layers) {
-			break;
-		}
-		float fi = float(i);
-		float r = 1.5 + fi * 0.75;
-		float b = dot(o, dxy);
-		float cc = dot(o, o) - r * r;
-		float t = (-b + sqrt(max(b * b - a * cc, 0.0))) / a;
-		vec2 q = o + dxy * t;
-		float w = t * into;
-		float ang = atan(q.y, q.x) / 6.2831853 + 0.5;
-		float n = 70.0 + fi * 40.0;
-		float cell = floor(ang * n);
-		float h = hash(cell + fi * 101.0);
-		float across = abs(fract(ang * n) - 0.5);
-		float line = smoothstep(0.18, 0.0, across);
-		float seg = fract(w * (0.07 + 0.05 * h) + clock * (0.55 + 0.6 * h) + h * 9.0);
-		float streak = smoothstep(0.42, 0.0, seg) * smoothstep(0.0, 0.03, seg) * step(0.35, h);
-		float fade = exp(-w * 0.045) * smoothstep(0.0, 1.2, w);
-		vec3 tint = mix(blue * 1.25, vec3(0.85, 0.94, 1.0), streak * streak * 0.6 + 0.1 * h);
-		c += tint * line * streak * fade * (1.1 - fi * 0.22);
-		c += blue * 0.05 * fade * (1.0 - fi * 0.3);
-	}
-	// Far away, down the axis: a dark heart with a few still stars.
-	float far = 1.0 - smoothstep(0.0, 0.35, length(dxy) / into);
-	vec2 sp = dir.xy / into * 45.0;
-	vec2 sc = floor(sp);
-	float star = step(0.9, hash(sc.x + sc.y * 57.0)) * smoothstep(0.12, 0.0, length(fract(sp) - 0.5));
-	c = mix(c, vec3(0.0, 0.005, 0.02) + star * vec3(0.55, 0.7, 1.0) * 0.5, far * 0.85);
+	vec3 c = hyperspace(dir, vec2(p.x, p.y - height * 0.5), 0.0, false);
 	// Light along the rim of the opening, and the blue glow where it meets the floor.
 	c += blue * (exp(-d * 22.0) * 0.45 + exp(-p.y * 7.0) * 0.6);
 	c *= 1.0 + aim * 0.45;

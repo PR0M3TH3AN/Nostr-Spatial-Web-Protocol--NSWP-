@@ -1,3 +1,4 @@
+import { inPond, pondCells } from "./pond.js";
 // Water is sampled at cell centres. Meshing and the terrain worker
 // must agree about which stroke, pool or sea owns every cell.
 import type {Mark,Studio} from "./studio.js";
@@ -50,6 +51,11 @@ export function resolveMouths(marks: Mark[]) {
     for (let i=pools.length-1; i>=0; i--) {
       const pool=pools[i], level=pool.points[0][2];
       if (y<=level || y-level>Math.max(600, m.depth??350)) continue;
+      if(pool.enclosed && inPond(pool.points,x,z)){
+        const points=m.points.slice();
+        points[points.length-1]=[x,z,level];
+        return {...m,points};
+      }
       for(let k=0;k<pool.points.length;k++){
         const [a,b]=pool.points[Math.max(0,k-1)], [u,v]=pool.points[k];
         const dx=u-a,dz=v-b;
@@ -100,6 +106,11 @@ export class WaterPlan {
     if(!this.best.length){this.best=new Float32Array(this.side**2);this.touched=new Uint32Array(this.side**2);}
     const { points, radius: r } = m;
     let count = 0;
+    if(m.enclosed)pondCells(points,this.minX+CELL/2,this.minZ+CELL/2,this.side,CELL,a=>{
+      this.best[a]=1;
+      this.touched[count++]=a;
+      hit(a,a%this.side,Math.floor(a/this.side),0,0,0,0,0);
+    });
     const pixel = (v:number,origin:number) => Math.max(0, Math.min(this.side - 1, Math.floor((v-origin)/CELL)));
     for (let k = points.length === 1 ? 0 : 1; k < points.length; k++) {
       const [x, z] = points[Math.max(0, k - 1)],

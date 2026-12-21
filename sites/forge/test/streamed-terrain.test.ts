@@ -108,6 +108,31 @@ it("streams broad lakes without pinning the whole basin and honours the water be
   expect(old.removed.length).toBeGreaterThan(0);
 });
 
+it("releases a partially started pool and allows only one smaller recovery pool", async () => {
+  const started: URL[] = [];
+  const terminate = vi.fn();
+  class Fake {
+    terminate = terminate;
+    constructor(url: URL) {
+      started.push(url);
+      if (started.length === 2 || started.length === 3) throw Error("no worker slots");
+    }
+  }
+  vi.stubGlobal("Worker", Fake);
+  vi.stubGlobal("document", {baseURI:"https://forge.test/"});
+  try {
+    const jobs = new MeshJobs(3);
+    expect(terminate).toHaveBeenCalledTimes(1);
+    expect(jobs.failed).toBe(true);
+    await expect(jobs.run(empty, ["0,0,0"])).rejects.toThrow("stopped");
+    expect(jobs.retryStartup()).toBe(false);
+    expect(jobs.count).toBe(1);
+    expect(jobs.retryStartup()).toBe(false);
+    expect(started).toHaveLength(3);
+    expect(started[2].searchParams.get("retry")).toBe("1");
+  } finally { vi.unstubAllGlobals(); }
+});
+
 it("reuses one worker revision per immutable recipe and reloads it after a preview",async()=>{
   const sent:MeshJob[]=[];
   class Fake {

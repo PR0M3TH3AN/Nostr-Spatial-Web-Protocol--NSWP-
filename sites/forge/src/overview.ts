@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 const up = new THREE.Vector3(0, 1, 0);
 const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
-export const clampScale = (s: number, side=64) => THREE.MathUtils.clamp(s, 0.006*64/side, 0.4);
+export const clampScale = (s: number, side=64) => THREE.MathUtils.clamp(s, 0.006*64/side, 1);
 
 // Three gives the XR array camera a world matrix that includes the player rig,
 // but the camera itself has no parent. Its getters recompute that matrix from
@@ -20,6 +20,7 @@ export function cameraPose(camera: THREE.Camera, position: THREE.Vector3, rotati
 /** Move the model around a fixed point in its own coordinates. No edits, jobs or camera transforms. */
 export class Overview {
   side=64;
+  relief=0;
   active = false;
   landing = false;
   private mask = 0;
@@ -86,12 +87,14 @@ export class Overview {
       m.position.addScaledVector(forward.normalize(), 0.86);
       m.position.y -= 0.55;
       m.quaternion.setFromAxisAngle(up, Math.atan2(-forward.x, -forward.z));
-      m.scale.setScalar(0.017*64/this.side);
+      m.scale.setScalar(Math.min(0.017*64/this.side,.45/Math.max(1,this.relief)));
     } else {
       m.position.add(this.tmp.set(0, 0, -2).applyQuaternion(m.quaternion));
       m.quaternion.multiply(tilt);
       const p = camera.projectionMatrix.elements;
-      m.scale.setScalar(clampScale(3.24 / (this.side * Math.max(1.24*p[0], p[5])),this.side));
+      // Reserve depth for the highest visible summit in a top-down fit.
+      const datumScale=3.24 / (this.side * Math.max(1.24*p[0], p[5]));
+      m.scale.setScalar(clampScale(datumScale/(1+.5*this.relief*datumScale),this.side));
     }
     m.position.add(this.tmp.set(0, -4 * m.scale.x, 0).applyQuaternion(m.quaternion));
     m.updateMatrixWorld();
@@ -127,20 +130,6 @@ export class Overview {
     m.position.lerpVectors(this.start, this.target, t*t*(3-2*t));
     m.updateMatrixWorld();
     this.arrival = t === 1 ? -1 : t;
-  }
-  /** Pull or push the whole model without scaling it or moving the visitor. */
-  reach(head: THREE.Vector3, axis: number, dt: number) {
-    if (!this.active) return;
-    this.arrival = -1;
-    const m = this.model;
-    const outward = this.tmp.subVectors(m.position, head).setY(0);
-    const distance = outward.length();
-    if (!distance) return;
-    const travel = axis * Math.min(.05,dt) * Math.max(.65, distance);
-    const delta = axis > 0 ? Math.min(travel, Math.max(0,distance-.32)) :
-      Math.max(travel, Math.min(0,distance-6));
-    m.position.addScaledVector(outward, -delta/distance);
-    m.updateMatrixWorld();
   }
   stopArrival() { this.arrival = -1; }
   exit(height: number) {
@@ -188,7 +177,7 @@ export class Overview {
       this.angle = angle;
     } else {
       this.model.quaternion.setFromAxisAngle(up, angle - this.angle).multiply(this.rotation);
-      this.place(this.local, at, (this.scale * span) / this.span);
+      this.place(this.local, at, Math.min(.4, (this.scale * span) / this.span));
     }
     return true;
   }
@@ -197,5 +186,6 @@ export class Overview {
     this.model.worldToLocal(this.local.copy(from));
     this.model.rotateY(-angle);
     this.place(this.local, to, this.model.scale.x * ratio);
+    this.model.updateMatrixWorld();
   }
 }

@@ -101,3 +101,25 @@ describe("a conversation's suggested next message", () => {
     expect(L.write.lines).toEqual(["Write to grove-door, privately"]);
   });
 });
+
+it("keeps private titles out of adjacent targets and reads Unix seconds for the age", () => {
+  const c = createControls({title:"Room"});
+  const name = "Review the Cathedral " + "🌍".repeat(100);
+  const at = Math.floor(Date.now()/1000) - 125;
+  c.letters.attach({...conversation(()=>"").opts,with:name,
+    lines:()=>[{key:"reply",mine:false,who:"Claude",text:"Ready",at}]});
+  const view = c.view();
+  view.chat.ready = true;
+  const L = layChat(view,"letters",{measure,height:600});
+  expect(L.lines[0]?.small).toBe("2 min ago");
+  expect(L.tabs.length).toBeGreaterThan(1);
+  for (const t of L.tabs) {
+    expect(t.x+t.w).toBeLessThan(L.close.x);
+    expect(chatAt(L,t.x+t.w/2,t.y+t.h/2)).toBe(t.id);
+  }
+  expect(chatAt(L,L.close.x+15,L.close.y+15)).toBe("chat-close");
+  expect(L.write.lines![0]).toContain(name);
+  expect(L.writeLabel).toMatch(/…$/);
+  expect(L.writeLabel.length*16*0.55).toBeLessThanOrEqual(L.write.w-22);
+  expect(c.letters.view().with).toBe(name);
+});

@@ -1,10 +1,10 @@
 import { cleanFileName, fitsInSave, isHex64 } from "@nswp/core";
-import { DEFAULTS, WIDE_BOUNDS, normalize, recipeText, stateRoot, type Recipe } from "./voxel/recipe.js";
+import { DEFAULTS, normalize, recipeText, stateRoot, type Recipe } from "./voxel/recipe.js";
 import { contains, isStrip, knots, rail, worldPoint } from "./voxel/sketch.js";
 import { toPlan } from "./voxel/frame.js";
-import { strokeBox } from "./voxel/field.js";
+import { sculptBudget, MAX_BYTES } from "./voxel/sculpt-budget.js";
+export { checkBudget, MAX_BYTES, SCULPT_BUDGET, SCULPT_LIMIT, strokeWork, sculptBudget, sculptWork } from "./voxel/sculpt-budget.js";
 
-export const MAX_BYTES = 1024 * 1024;
 export const indexSlot = "forge-library-v1";
 export const id = () => crypto.randomUUID().replaceAll("-", "").slice(0, 24);
 export const title = (s: unknown) => Array.from(cleanFileName(s)).slice(0, 36).join("");
@@ -65,29 +65,11 @@ export function checked(input: unknown): Recipe {
   const r = normalize(input);
   if (r.studio?.backdrop) {
     if (r.studio.backdrop.source.boundsMm[3]>32000) throw Error("Choose a 64 m world for the miniature skybox.");
-    checkBudget(r.studio.backdrop.source);
+    sculptBudget(r.studio.backdrop.source);
   }
-  checkBudget(r);
+  sculptBudget(r);
   return r;
 }
-// Run the candidate accounting in the scale study only. Existing clients
-// must still be able to reopen everything the live editor accepts.
-export function checkBudget(r: Recipe, studyColumns = false) {
-  if ((![String(DEFAULTS.boundsMm),String(WIDE_BOUNDS)].includes(String(r.boundsMm))) || r.grid.cellMm !== 250 || r.grid.chunkCells !== 32)
-    throw Error("This world needs a different terrain grid.");
-  let work = 0;
-  for (const s of r.edits) {
-    const b = strokeBox(s);
-    const samples = (i: number) => 1 + Math.ceil((Math.min(r.boundsMm[i+3], b[i+3]) - Math.max(r.boundsMm[i], b[i])) / 250);
-    const n = s.pointsMm.length, depth = samples(1), volume = n * depth;
-    // Profile projection walks the path once per column, then updates the
-    // vertical samples. Reserve extra noise work and bound the discount.
-    const cost = studyColumns && s.profile ? Math.min(volume, Math.max(volume/10, n+depth+8)) : volume;
-    work += samples(0) * samples(2) * cost;
-    if (work > 600_000_000) throw Error("This landscape exceeds the alpha sculpting budget.");
-  }
-}
-
 export async function verify(info: Revision, input: unknown): Promise<Document> {
   const recipe = checked(input);
   if (info.seed !== recipe.seed || info.count !== recipe.edits.length || (await stateRoot(recipe)) !== info.root)

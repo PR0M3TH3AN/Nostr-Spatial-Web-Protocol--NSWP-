@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Private Agents download command content",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "session": { "type": "string", "pattern": "^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$" },
+    "id": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
+    "transfer": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
+    "ack": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "cancel": { "const": true }
+  },
+  "required": ["session", "id"],
+  "dependentRequired": { "transfer": ["ack"], "ack": ["transfer"], "cancel": ["transfer"] }
+}

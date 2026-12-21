@@ -68,6 +68,7 @@ export function worldPreview(r: Recipe) {
     layer.lineCap = layer.lineJoin = "round";
     for (const m of s?.marks ?? []) {
       const k = m.kind;
+      if (k === "region") continue;
       const group = k==="road" || k==="unroad" ? "road" :
         k==="forest" || k==="clear" ? "forest" :
         k==="pond" || k==="river" || k==="drain" ? "water" : "ground";
@@ -89,7 +90,7 @@ export function worldPreview(r: Recipe) {
   // Use the full recipe for heights, even where streaming has evicted a
   // chunk. The map has a fixed sample count for both 64 m and 320 m worlds.
   const top = fieldReader(r).top;
-  const sea = s?.sea ?? -32768;
+  const sea = s?.sea ?? -Infinity;
   const heights = new Float32Array(n*n);
   const wet = new Uint8Array(n*n);
   for (let j=0;j<n;j++) for (let i=0;i<n;i++) {

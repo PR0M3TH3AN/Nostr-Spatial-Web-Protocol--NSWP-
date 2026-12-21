@@ -1,0 +1,163 @@
+import * as T from "three";
+import type { PreparedModels } from "./studio-instances.js";
+import type { Crags } from "./crags.js";
+import type { RegionCover } from "./region-cover.js";
+import { waterFromBuffers } from "./water-geometry.js";
+
+function texture(data:Uint8Array,width:number,linear:boolean){
+  const t=new T.DataTexture(data,width,data.length/(4*width));
+  if(linear)t.magFilter=t.minFilter=T.LinearFilter;
+  t.needsUpdate=true;
+  return t;
+}
+
+// Resources are exclusive to the staged revision until the final commit.
+export class RegionMaps {
+  mask?:T.DataTexture;
+  roads?:T.DataTexture;
+  water?:T.BufferGeometry;
+  crags?:ReturnType<Crags["prepare"]>;
+  vegetation?:()=>void;
+  structures?:{key:string;install:()=>void};
+  models?:PreparedModels;
+  constructor(cover?:RegionCover){
+    if(!cover)return;
+    const {plan,water}=cover;
+    if(plan.atlas.length)this.mask=texture(plan.atlas,plan.atlasWidth,true);
+    if(plan.roads.data)this.roads=texture(plan.roads.data,plan.roads.atlasWidth,false);
+    if(water)this.water=waterFromBuffers(water);
+  }
+  dispose(){
+    this.models?.dispose();
+    this.mask?.dispose();
+    this.roads?.dispose();
+    this.water?.dispose();
+  }
+}
+
+// Three uploads the vertex attributes while visiting a mesh, before checking
+// material visibility. Use non-interactive proxies outside the world group so
+// no stage can draw, cast shadows, affect physics, picking or LOD diagnostics.
+// Use the kit's real frames (also in XR), never a second renderer or XR loop.
+export class RegionStage {
+  private group=new T.Group();
+  private material=Object.assign(new T.MeshBasicMaterial(),{visible:false});
+  private resume?:()=>void;
+  private used=0;
+  private started=0;
+  private pending=0;
+  private previous=0;
+  private pressure=0;
+  private get sliceMs(){
+    return this.renderer.xr?.isPresenting ? (this.pressure ? .5 : 1) : 1.5;
+  }
+  constructor(private scene:T.Scene,private renderer:T.WebGLRenderer){
+    this.group.name="forge-staging";
+  }
+  frame(){
+    this.resume?.();
+  }
+  async flush(){
+    if(this.group.children.length)this.scene.add(this.group);
+    await new Promise<void>(resolve=>{
+      // A suspended session can stop delivering frames while a save is pending.
+      const timer=setTimeout(()=>this.frame(),250);
+      this.resume=()=>{
+        clearTimeout(timer);
+        this.resume=undefined;
+        this.group.removeFromParent();
+        this.group.clear();
+        this.pending=this.used=0;
+        this.started=performance.now();
+        const xr=this.renderer.xr;
+        if(xr?.isPresenting){
+          // The frame monitor can be off. Back off after a missed XR
+          // deadline and require three healthy frames before recovering.
+          const hz=xr.getSession()?.frameRate || 72;
+          this.pressure=this.previous && this.started-this.previous>1500/hz ? 3 : Math.max(0,this.pressure-1);
+          this.previous=this.started;
+        }
+        resolve();
+      };
+    });
+  }
+  // A block is indivisible. Always allow one even on a slow device.
+  async assemble<T>(work:Generator<void,T>,valid:()=>boolean){
+    let count=0;
+    this.started=performance.now();
+    while(valid()){
+      const step=work.next();
+      if(step.done)return step.value;
+      if(++count>=32 || performance.now()-this.started>=this.sliceMs){
+        count=0;
+        await this.flush();
+      }
+    }
+  }
+  private add(geometry:T.BufferGeometry){
+    const proxy=new T.Mesh(geometry,this.material);
+    proxy.frustumCulled=false;
+    proxy.raycast=()=>{};
+    this.group.add(proxy);
+  }
+  async prepare<A>(answers:A[],make:(answer:A)=>T.Mesh|null,valid:()=>boolean,maps?:RegionMaps){
+    const staged:(T.Mesh|null)[]=[];
+    let ready=false;
+    try{
+      this.started=performance.now();
+      for(const answer of answers){
+        const mesh=make(answer);
+        staged.push(mesh);
+        if(!mesh)continue;
+        this.add(mesh.geometry);
+        const attributes=mesh.geometry.attributes;
+        // Interleaved land weights and layers share one buffer.
+        for(const key of Object.keys(attributes))if(key!=="landLayers")this.used+=attributes[key].array.byteLength;
+        this.used+=mesh.geometry.index?.array.byteLength??0;
+        const xr=this.renderer.xr?.isPresenting;
+        const maxMeshes=xr ? (this.pressure ? 6 : 12) : 32;
+        const maxKiB=xr ? (this.pressure ? 256 : 512) : 1024;
+        if(++this.pending>=maxMeshes||this.used>=maxKiB*1024||performance.now()-this.started>=this.sliceMs){
+          await this.flush();
+          if(!valid())return;
+        }
+      }
+      if(maps?.water)this.add(maps.water);
+      if(this.group.children.length)await this.flush();
+      for(const map of [maps?.roads,maps?.mask]){
+        if(!valid())return;
+        if(map){
+          const {data,width,height}=map.image;
+          if(this.renderer.xr?.isPresenting && data && data.byteLength>1024*1024){
+            // Allocate storage without a full upload. A separate, CPU-only
+            // source keeps Three on the typed-array copy path. The destination
+            // retains its original pixels for edits and context restoration.
+            map.source.dataReady=false;
+            try{this.renderer.initTexture(map);}finally{map.source.dataReady=true;}
+            const source=new T.DataTexture(data,width,height);
+            const offset=new T.Vector2(), band=new T.Box2();
+            for(let y=0;y<height;){
+              const rows=Math.max(1,Math.floor((this.pressure?512:1024)*1024/(width*4)));
+              const end=Math.min(height,y+rows);
+              band.min.set(0,y);
+              band.max.set(width,end);
+              this.renderer.copyTextureToTexture(source,map,band,offset.set(0,y));
+              await this.flush();
+              if(!valid())return;
+              y=end;
+            }
+          }else{
+            this.renderer.initTexture(map);
+            await this.flush();
+          }
+        }
+      }
+      if(!valid())return;
+      ready=true;
+      return staged;
+    }finally{
+      this.material.dispose();
+      if(!ready)for(const mesh of staged)mesh?.geometry.dispose();
+    }
+  }
+}

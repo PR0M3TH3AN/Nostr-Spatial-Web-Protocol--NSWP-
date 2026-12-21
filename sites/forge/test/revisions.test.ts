@@ -2,15 +2,24 @@ import { afterEach, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { checkArrival, defaultEntrance } from "../src/entities.js";
 import { Forge } from "../src/forge.js";
-import { normalize, stateRoot } from "../src/voxel/recipe.js";
+import { newRecipe, normalize, stateRoot } from "../src/voxel/recipe.js";
+import { prepareStroke } from "../src/voxel/stroke-job.js";
 import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
 import type { WorldKit } from "../../shared/world.js";
 
 // Hold replies until a test explicitly releases them, including a stale preview.
 const out: ((error?: string, empty?: boolean) => void)[] = [];
+const preparations: ((error?: string) => Promise<void>)[] = [];
 class ControlledWorker {
   onmessage!: (event: { data: MeshAnswer }) => void;
-  postMessage({ job, keys,repaint }: MeshJob) {
+  postMessage({ job, keys, repaint, prepare, recipe }: MeshJob) {
+    if (prepare) {
+      preparations.push(async error => {
+        const prepared = error ? undefined : await prepareStroke(recipe!, prepare);
+        this.onmessage({data: {job, key:keys[0], prepared, error, mesh:null, fieldMs:0, meshMs:0, digest:null}});
+      });
+      return;
+    }
     for (const key of keys) out.push((error, empty) => {
       if(repaint){
         const weights=new Uint8Array(repaint[key].positions.length/3*8);
@@ -26,31 +35,38 @@ class ControlledWorker {
 }
 
 afterEach(() => {
-  out.length = 0;
+  preparations.length = out.length = 0;
   vi.unstubAllGlobals();
 });
+
+async function prepareNext() {
+  expect(preparations).toHaveLength(1);
+  await preparations.shift()!();
+  // The worker answer passes through MeshJobs, then the commit continuation.
+  await Promise.resolve();
+}
 
 function flush() {
   while (out.length) out.pop()!();
 }
 
-async function fixture(flat = false) {
+async function fixture(flat = false, wide = false) {
   const notes: {root: string; strokes: number; ready: boolean; saved: boolean; revision: number}[] = [];
   const storage = new Map<string,string>();
   vi.stubGlobal("Worker", ControlledWorker);
   vi.stubGlobal("document", { baseURI: "https://forge.test/" });
   vi.stubGlobal("localStorage", { setItem: (key: string, text: string) => storage.set(key, text) });
   const scene = new THREE.Scene();
-  const move = vi.fn((change: () => void) => change());
-  const f = new Forge({ scene, editView: move, sign: () => new THREE.Sprite(), controls: { say() {}, add() {} }, sound() {},
+  const move = vi.fn((change: () => void) => change()), say=vi.fn();
+  const f = new Forge({ scene, head:new THREE.Vector3(), editView: move, sign: () => new THREE.Sprite(), controls: { say, add() {} }, sound() {},
     note: (_: string, payload: typeof notes[number]) => notes.push(payload) } as unknown as WorldKit,
-    flat ? normalize({seed:7, terrain:{heightMm:0}}) :
+    wide ? normalize({...newRecipe(7,640),terrain:{heightMm:0}}) : flat ? normalize({seed:7, terrain:{heightMm:0}}) :
       normalize({ seed: 7, edits: [{ id: 1, op: "add", radiusMm: 1500, pointsMm: [[0,4000,0]] }] }));
   const load = f.build();
   flush();
   await load;
   const chunks = () => f.group.children.filter(o => o.name.startsWith("chunk ")).map(o => o.uuid).sort();
-  return { f, storage, notes, chunks, move };
+  return { f, storage, notes, chunks, move, say };
 }
 
 it("never reports the new stroke count with the old hash, even while undo is pending", async () => {
@@ -59,6 +75,7 @@ it("never reports the new stroke count with the old hash, even while undo is pen
   const undo = f.undo();
   f.note();
   const pending = notes.at(-1)!;
+  await prepareNext();
   flush();
   await undo;
   expect(pending).toMatchObject({ root: before, strokes: 1 });
@@ -69,6 +86,7 @@ it("retains the entire previous mesh and history on one failed reply", async () 
   const { f, chunks, storage } = await fixture();
   const before = chunks(), root = f.root;
   const undo = f.undo();
+  await prepareNext();
   out.pop()!();
   const partial = chunks();
   out.pop()!("mesh failed");
@@ -87,8 +105,11 @@ it("queues rapid history changes and publishes a consistent snapshot at every st
   const empty = await stateRoot({ seed: 7 });
   const undo = f.undo(), redo = f.redo();
   expect(notes.at(-1)?.ready).toBe(false);
+  await prepareNext();
   flush();
-  await vi.waitFor(() => expect(out.length).toBeGreaterThan(0));
+  await vi.waitFor(() => expect(preparations).toHaveLength(1));
+  await prepareNext();
+  expect(out.length).toBeGreaterThan(0);
   flush();
   await Promise.all([undo, redo]);
   for (const n of notes) expect(n.root).toBe(n.strokes === 0 ? empty : original);
@@ -99,6 +120,7 @@ it("queues rapid history changes and publishes a consistent snapshot at every st
 it("restores a canceled preview and ignores its late answers, keeping redo", async () => {
   const { f, chunks } = await fixture();
   const undo = f.undo();
+  await prepareNext();
   flush();
   await undo;
   const before = chunks();
@@ -123,6 +145,7 @@ it("removes geometry for a successful empty result, reports a quota failure and 
   const count = chunks().length;
   vi.stubGlobal("localStorage", { setItem() { throw new Error("quota"); } });
   const undo = f.undo();
+  await prepareNext();
   out.pop()!(undefined, true);
   flush();
   await undo;
@@ -135,6 +158,7 @@ it("removes geometry for a successful empty result, reports a quota failure and 
 it("rejects failed commits without losing the previous geometry, redo branch or root", async () => {
   const { f, chunks } = await fixture();
   const undo = f.undo();
+  await prepareNext();
   flush();
   await undo;
   const before = chunks(), root = f.root;
@@ -143,6 +167,7 @@ it("rejects failed commits without losing the previous geometry, redo branch or 
   flush();
   await vi.waitFor(() => expect(chunks()).not.toEqual(before));
   const commit = f.end();
+  await prepareNext();
   out.pop()!("bad chunk");
   flush();
   await commit;
@@ -156,6 +181,7 @@ it("keeps a stable number of live meshes through 100 reversals", async () => {
   const count = chunks().length;
   for (let i = 0; i < 100; i++) {
     const step = i % 2 ? f.redo() : f.undo();
+    await prepareNext();
     flush();
     await step;
     expect(chunks()).toHaveLength(count);
@@ -272,4 +298,223 @@ it("uses station floors for walking, with no inherited terrain under the deck", 
   expect(f.groundBelow(f.recipe(),0,4,10)).toBeCloseTo(1.2);
   expect(f.groundBelow(f.recipe(),10,4,10)).toBeNull();
   expect(f.canStand(10,4)).toBe(false);
+});
+
+it("coalesces broad 640 m previews, then saves and reverses the whole range as a single edit", async () => {
+  const {f,storage,chunks}=await fixture(false,true);
+  const initial=f.root, original=chunks();
+  f.mode="add";
+  f.view.active=true;
+  f.group.scale.setScalar(.0017);
+  f.showScale=false;
+  f.radiusM=24;
+  const jobs=vi.spyOn(ControlledWorker.prototype,"postMessage");
+  expect(f.begin(new THREE.Vector3(-200,4,0),"mouse")).toBe(true);
+  const first=jobs.mock.calls.length;
+  expect(first).toBeGreaterThan(0);
+  for(const [job] of jobs.mock.calls){
+    expect(job.preview).toBe(true);
+    for(const key of job.keys)expect(job.patches![key].span).toBeGreaterThan(8);
+  }
+  f.extend(new THREE.Vector3(-192,4,0));
+  f.extend(new THREE.Vector3(-184,4,0));
+  expect(jobs.mock.calls.length).toBe(first);
+  flush();
+  await vi.waitFor(()=>expect(jobs.mock.calls.length).toBeGreaterThan(first));
+  expect(chunks()).not.toEqual(original);
+  expect(f.root).toBe(initial);
+  expect(f.strokes).toBe(0);
+  f.cancel();
+  flush();
+  await Promise.resolve();
+  expect(chunks()).toEqual(original);
+  expect(f.begin(new THREE.Vector3(-200,4,0),"mouse")).toBe(true);
+  for(let i=-192;i<=200;i+=8)f.extend(new THREE.Vector3(i,4,0));
+  const finish=f.end();
+  await prepareNext();
+  flush();
+  await finish;
+  expect(f.recipe().edits[0].pointsMm).toEqual([[-200000,4000,0],[200000,4000,0]]);
+  const saved=f.root;
+  expect(saved).toBe(await stateRoot(f.recipe()));
+  expect(storage.get("forge:last")).toBe(saved);
+  const undo=f.undo();
+  await prepareNext();
+  flush();
+  await undo;
+  expect(f.root).toBe(initial);
+  const redo=f.redo();
+  await prepareNext();
+  flush();
+  await redo;
+  expect(f.root).toBe(saved);
+  jobs.mockRestore();
+});
+
+it("refuses oversized stamps before meshing and finishes an overlong drag at its last valid point", async () => {
+  const {f,say}=await fixture(false,true);
+  f.mode="add";
+  f.view.active=true;
+  f.showScale=false;
+  f.sculptScale="Detail"; // Full-resolution override still observes the original guard.
+  f.radiusM=500;
+  expect(f.begin(new THREE.Vector3(0,4,0),"mouse")).toBe(false);
+  expect(say).toHaveBeenCalledWith(expect.stringMatching(/smaller radius/));
+  expect(out).toHaveLength(0);
+  expect(f.ready).toBe(true);
+  f.radiusM=180;
+  expect(f.begin(new THREE.Vector3(0,4,0),"mouse")).toBe(true);
+  f.extend(new THREE.Vector3(46,4,0));
+  expect(say).toHaveBeenCalledWith(expect.stringMatching(/Stopped at the sculpting limit/));
+  await prepareNext();
+  flush();
+  await vi.waitFor(()=>expect(f.ready).toBe(true));
+  expect(f.recipe().edits[0].pointsMm).toEqual([[0,4000,0]]);
+});
+
+it("resizes around existing content and preserves redo across map and layout changes", async () => {
+  const {f,storage}=await fixture();
+  const original=f.root;
+  const enlarge=f.resizeMap(320); flush();
+  expect(await enlarge).toBe(true);
+  const wide=f.root;
+  expect(f.view.side).toBe(320);
+  expect(f.blockout.halfExtent).toBe(160000);
+  expect(storage.get("forge:last")).toBe(wide);
+  const change=f.change({...f.blockout.state,fill:89}); flush(); await change;
+  const filled=f.root;
+  const enlargeAgain=f.resizeMap(640); flush(); expect(await enlargeAgain).toBe(true);
+  const large=f.root;
+  for(const root of [filled,wide,original]){
+    const undo=f.undo();flush();await undo;
+    expect(f.root).toBe(root);
+  }
+  for(const root of [wide,filled,large]){
+    const redo=f.redo();flush();await redo;
+    expect(f.root).toBe(root);
+  }
+  expect(f.view.side).toBe(640);
+  expect(f.recipe().edits).toHaveLength(1);
+  const fail=f.resizeMap(64);out.pop()!("failed");flush();expect(await fail).toBe(false);
+  expect(f.root).toBe(large);
+  expect(f.view.side).toBe(640);
+});
+
+it("keeps a failed preparation out of the mesh queue and the next saved history", async () => {
+  const { f, storage, chunks } = await fixture();
+  const before = chunks(), root = f.root;
+  const undo = f.undo();
+  await preparations.shift()!("Invalid stroke");
+  await undo;
+  expect(out).toHaveLength(0);
+  expect(chunks()).toEqual(before);
+  expect(storage.get("forge:last")).toBe(root);
+  expect(f.ready).toBe(true);
+  expect(f.root).toBe(root);
+  const retry = f.undo();
+  await prepareNext();
+  flush();
+  await retry;
+  expect(f.root).toBe(await stateRoot({seed:7}));
+});
+
+it("accepts a second press during preparation, then commits both in order", async () => {
+  const {f, storage} = await fixture(true);
+  f.mode = "add";
+  const stamp = (x:number) => {
+    expect(f.begin(new THREE.Vector3(x,4,0), "mouse")).toBe(true);
+    return f.end();
+  };
+  const first = stamp(-4), second = stamp(4);
+  expect(f.strokes).toBe(0);
+  await prepareNext();
+  flush();
+  await vi.waitFor(() => expect(preparations).toHaveLength(1));
+  expect(f.strokes).toBe(1);
+  await prepareNext();
+  flush();
+  await Promise.all([first,second]);
+  expect(f.recipe().edits.map(s=>s.pointsMm[0][0])).toEqual([-4000,4000]);
+  expect(storage.get("forge:last")).toBe(await stateRoot(f.recipe()));
+});
+
+it("keeps bends across a 640 m world with a 21.75 m Raise brush at 1:236",async()=>{
+  const {f,storage}=await fixture(false,true);
+  const initial=f.root;
+  f.mode="add";
+  f.view.active=true;
+  f.group.scale.setScalar(1/236);
+  f.showScale=false;
+  f.radiusM=21.75;
+  f.profile.height=1450;
+  expect(f.begin(new THREE.Vector3(-200,4,0),"mouse")).toBe(true);
+  for(let i=1;i<=50;i++)f.extend(new THREE.Vector3(-200+8*i,4,3*(i%2)));
+  const finish=f.end();
+  await prepareNext();
+  flush();
+  await finish;
+  expect(f.recipe().edits[0].pointsMm).toHaveLength(51);
+  expect(storage.get("forge:last")).toBe(await stateRoot(f.recipe()));
+  const undo=f.undo();
+  await prepareNext();
+  flush();
+  await undo;
+  expect(f.root).toBe(initial);
+});
+
+it("commits a map-scale lift, picks below its extended sky and reverses the frame format with Undo",async()=>{
+  const {f,say}=await fixture(false,true);
+  const root=f.root;
+  f.mode="add";
+  f.view.active=true;
+  f.showScale=false;
+  f.radiusM=320;
+  f.profile.height=100000;
+  expect(f.begin(new THREE.Vector3(0,4,0),"mouse")).toBe(true);
+  flush();
+  const commit=f.end();
+  await prepareNext();flush();await commit;
+  const raised=f.recipe();
+  expect(raised.format,JSON.stringify(say.mock.calls)).toBe(5);
+  expect(raised.edits.at(-1)?.profile?.pitchMm).toBe(8000);
+  expect(await stateRoot(raised)).toEqual(f.root);
+  f.group.updateMatrixWorld();
+  const origin=f.group.localToWorld(new THREE.Vector3(0,380,0));
+  expect(f.hit(origin,new THREE.Vector3(0,-1,0))?.y).toBeCloseTo(104,2);
+  const undo=f.undo();
+  await prepareNext();flush();await undo;
+  expect(f.root).toEqual(root);
+  expect(f.recipe().boundsMm[4]).toBe(24000);
+  const redo=f.redo();
+  await prepareNext();flush();await redo;
+  expect(f.root).toEqual(await stateRoot(raised));
+});
+
+it("accepts a map-wide Smooth from the controller, saves it, and restores both revisions",async()=>{
+  const {f,storage}=await fixture(false,true);
+  f.mode="smooth";
+  f.view.active=true;
+  f.group.scale.setScalar(.002);
+  f.showScale=false;
+  f.radiusM=320;
+  const start=f.root;
+  expect(f.begin(new THREE.Vector3(0,4,0),0)).toBe(true);
+  const finish=f.end();
+  await prepareNext();
+  flush();
+  await finish;
+  const saved=await stateRoot(f.recipe());
+  expect(f.recipe().edits[0]).toMatchObject({op:"smooth",radiusMm:320000});
+  expect(saved).not.toBe(start);
+  expect(storage.get("forge:last")).toBe(saved);
+  const undo=f.undo();
+  await prepareNext();
+  flush();
+  await undo;
+  expect(f.root).toBe(start);
+  const redo=f.redo();
+  await prepareNext();
+  flush();
+  await redo;
+  expect(f.root).toBe(saved);
 });

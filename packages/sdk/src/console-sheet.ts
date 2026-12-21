@@ -8,7 +8,7 @@
  * console is.
  */
 import * as THREE from "three";
-import { boxAt, chatAt, chatSides, createMenuDrawing, drawBar, drawChat, drawSheet, headsetBar, layChat, sliderTrack, type ChatLayout, type ChatSide, type MenuBox, type MenuDrawing } from "./menu-drawing.js";
+import { boxAt, chatAt, chatSides, createMenuDrawing, drawBar, drawChat, drawSheet, headsetBar, layChat, sliderTrack, type ChatLayout, type ChatSide, type MenuBox, type MenuDrawing, type SheetLayout } from "./menu-drawing.js";
 import { pressMenu } from "./menu-press.js";
 import type { Controls } from "./ui/model.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
@@ -40,6 +40,7 @@ export interface SliderGrab {
 }
 export interface SheetMenu {
   readonly surface: THREE.Mesh;
+  readonly layout: SheetLayout | null;
   grabSlider(hit: string): SliderGrab | null;
   /** Its meshes, to add to the console's group. */
   readonly root: THREE.Group;
@@ -76,6 +77,7 @@ const CHAT_GAP = 0.03;
 const CHAT_TURN = (20 * Math.PI) / 180;
 
 export interface SheetMenuOptions {
+  localPanel?: (section: string) => import("./ui/model.js").ConsolePanel | undefined;
   menuOrder?: number;
   motion: () => boolean;
   shown: () => boolean;
@@ -89,7 +91,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
   const order = opts.menuOrder ?? MENU_ORDER;
   const root = new THREE.Group();
   root.name = "nswp-menu-sheet";
-  const desk = createMenuDrawing(controls, { width: LOOK.sheet.wide, scale: SCALE, glass: 0.95, most: SHEET_MOST.floating, workspace:true, shown: opts.shown });
+  const desk = createMenuDrawing(controls, { width: LOOK.sheet.wide, scale: SCALE, glass: 0.95, most: SHEET_MOST.floating, workspace:true, ...(opts.localPanel && { localPanel: opts.localPanel }), shown: opts.shown });
   const narrow = createMenuDrawing(controls, { width: LOOK.sheet.narrow, scale: SCALE, glass: 0.95, most: SHEET_MOST.wrist, shown: opts.shown });
   let mount: "wrist" | "floating" = "floating";
   const drawing = (): MenuDrawing => (mount === "wrist" ? narrow : desk);
@@ -224,7 +226,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     const sides = chatSides(view);
     if (chatSide && !sides.includes(chatSide)) chatSide = sides[0] ?? null;
     const L = drawing().sheetLayout;
-    const show = !!chatSide && mount === "floating" && !!L;
+    const show = !!chatSide && mount === "floating" && !!L && !L.local;
     chat.visible = show;
     if (!show || !chatSide || !L) return;
     const sig = JSON.stringify([chatSide, view.theme, view.chat.version, view.feed.version, view.letters.version, view.letters.suggestion, sides, chatHot, L.height, Math.floor(Date.now() / 60000)]);
@@ -267,6 +269,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
   };
   const s: SheetMenu = {
     surface: sheet,
+    get layout() { return drawing().sheetLayout; },
     grabSlider(hit) {
       if (!hit.startsWith("sheet:act:")) return null;
       const d = drawing();
@@ -369,6 +372,10 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     },
     press(hit) {
       const d = drawing();
+      if (hit.startsWith("sheet:local:")) {
+        d.sheetLayout?.local?.press(hit.slice(6));
+        return;
+      }
       if (hit.startsWith("chat:")) {
         const id = hit.slice(5);
         if (id.startsWith("chat-tab:")) chatSide = id.slice(9) as ChatSide;
@@ -415,7 +422,9 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
         }
         const d = drawing();
         const L = d.sheetLayout;
-        if (L && Math.abs(y) > 0.15 && L.rowsAt) {
+        if (L?.local && Math.abs(y) > 0.15) {
+          L.local.scroll(lastPoint.x, lastPoint.y, y * dt * 600);
+        } else if (L && Math.abs(y) > 0.15 && L.rowsAt) {
           const most = Math.max(0, L.rowsContent - L.rowsAt.h);
           const was = d.rowsScroll;
           d.rowsScroll = Math.max(0, Math.min(most, d.rowsScroll + y * dt * 600));

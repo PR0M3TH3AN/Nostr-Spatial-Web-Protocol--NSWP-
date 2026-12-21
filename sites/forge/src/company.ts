@@ -1,5 +1,6 @@
 import { Group, Mesh, BoxGeometry, MeshBasicMaterial } from "three";
-import { createDocent } from "nswp-sdk/three";
+import { waterHeight } from "./landscape.js";
+import { createDocent, DOCENT_STANDING_EYES } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Door } from "./doors.js";
 import type { Forge } from "./forge.js";
@@ -75,20 +76,30 @@ export function company(kit: WorldKit, f: Forge, door: Pick<Door,"npc"|"companio
     map = cells;
   }
   const walkable = (x: number, z: number) => !!map?.[Math.floor((z + radius) * 4) * n + Math.floor((x + radius) * 4)];
-  function actor(role: "guide" | "companion", x: number, z: number) {
+  function actor(role: "guide" | "companion", x: number, z: number, base: number) {
     const figure = createDocent("forge-" + role, { designation: { emoji: role === "guide" ? "👋" : "⭐", title: role } });
     const body = new Group();
     figure.group.visible = false;
-    f.group.add(figure.group);
+    // The controller navigates in XZ. Only this anchor owns terrain height,
+    // even on frames skipped by the animation budget.
+    const anchor = new Group();
+    anchor.name = "forge-" + role + "-floor";
+    anchor.position.y = base;
+    if (role === "guide") figure.group.position.set(x, 0, z);
+    figure.head.position.set(role === "guide" ? 0 : x, DOCENT_STANDING_EYES, role === "guide" ? 0 : z);
+    anchor.add(figure.group);
+    f.group.add(anchor);
     const target = new Mesh(new BoxGeometry(0.62, 1.8, 0.55), new MeshBasicMaterial());
     target.visible = false;
-    f.group.add(target);
+    target.position.set(x, .9, z);
+    anchor.add(target);
     const v = {
       figure,
       body,
       target,
       interact: undefined as ReturnType<typeof c.means> | undefined,
-      feet: 4,
+      anchor,
+      posed: false,
       agent: null as null | import("./rules.mjs").Agent,
       ready: false,
       elapsed: 0,
@@ -97,8 +108,12 @@ export function company(kit: WorldKit, f: Forge, door: Pick<Door,"npc"|"companio
     return v;
   }
   const current = () => f.root === door.root;
-  const floor = (x: number, z: number) => f.groundBelow(f.recipe(), x, z, 4.5, 4.5);
-  const dry = (x: number, z: number, y: number) => (f.blockout.plan?.level(x * 1000, z * 1000) ?? -32768) <= y * 1000;
+  const floor = (x: number, z: number) => {
+    const r=f.recipe();
+    const from=r.boundsMm[4]>24000 ? r.boundsMm[4]/1000 : 4.5;
+    return f.groundBelow(r,x,z,from,4.5);
+  };
+  const dry = (x: number, z: number, y: number) => Number.isFinite(y) && waterHeight(f.blockout.plan, x * 1000, z * 1000) <= y * 1000;
   async function summon(role: "guide" | "companion") {
     if (!current() || actors.has(role)) return;
     // The standard spot can lie below a pond. Try the bank beside the entrance.
@@ -110,7 +125,7 @@ export function company(kit: WorldKit, f: Forge, door: Pick<Door,"npc"|"companio
       c.say("No space for a guide here.");
       return;
     }
-    const v = actor(role, x, z);
+    const v = actor(role, x, z, base);
     actors.set(role, v);
     try {
       const [rules, ready] = await Promise.all([
@@ -151,7 +166,7 @@ export function company(kit: WorldKit, f: Forge, door: Pick<Door,"npc"|"companio
     } catch {
       if (role === "companion") asked = false;
       actors.delete(role);
-      v.figure.group.removeFromParent();
+      v.anchor.removeFromParent();
       v.target.removeFromParent();
       v.target.geometry.dispose();
       v.target.material.dispose();
@@ -246,16 +261,24 @@ export function company(kit: WorldKit, f: Forge, door: Pick<Door,"npc"|"companio
         said = true;
       }
       v.elapsed += dt;
-      if (v.elapsed >= 1 / 24) {
+      if (!v.posed || v.elapsed >= 1 / 24) {
+        v.posed = true;
         const seconds = Math.min(v.elapsed, 0.09);
         v.elapsed = 0;
         v.agent.update(seconds, { x: kit.head.x, z: kit.head.z, eyes: kit.head.y });
         const { x, z } = v.body.position;
         if (!guide) kit.note("forge-follower", [x, z]);
-        v.feet = floor(x, z) ?? v.feet;
-        v.target.position.set(x, v.feet + 0.9, z);
-        v.figure.head.position.set(x, v.feet + 1.6, z);
-        v.figure.head.rotation.y = guide ? Math.atan2(x - kit.head.x, z - kit.head.z) : v.body.rotation.y + Math.PI;
+        if (!guide && (x !== v.target.position.x || z !== v.target.position.z)) {
+          v.anchor.position.y = floor(x, z) ?? v.anchor.position.y;
+        }
+        v.target.position.set(x, .9, z);
+        if (guide) {
+          // Rotate in place without inducing steps in the walking solver.
+          v.figure.group.rotation.y = Math.atan2(x - kit.head.x, z - kit.head.z);
+        } else {
+          v.figure.head.position.set(x, DOCENT_STANDING_EYES, z);
+          v.figure.head.rotation.y = v.body.rotation.y + Math.PI;
+        }
         v.figure.step(seconds, d > 7 ? 1 : 0);
         v.figure.tick(time);
       }

@@ -77,3 +77,86 @@ it("reduces remote clusters without changing contact, editing or the single draw
   expect(ix.array).toEqual(exact);
   expect(group.children).toHaveLength(1);
 });
+
+it("clips individual rocks on a moving table without disturbing full resolution editing",()=>{
+  const group=new T.Group(),crags=new Crags(group);
+  const second:Mark={...river,points:[[20000,-2200,7100],[20000,0,3000]]};
+  crags.viewer(new T.Vector3(0,3,100));
+  crags.rebuild([river,second],undefined,bed);
+  const mesh=group.children[0] as T.Mesh<T.BufferGeometry>;
+  const g=mesh.geometry, ix=g.index!, pos=g.attributes.position;
+  const ray=overhead(pos.getX(0)*1000,pos.getZ(0)*1000);
+  const hit=crags.hit(ray)!;
+  expect(hit).toBeDefined();
+  const both=g.drawRange.count;
+  expect(both).toBeLessThan(ix.count);
+  const view=new T.Frustum();
+  view.planes.forEach(p=>p.setComponents(1,0,0,-10));
+  expect(mesh.intersectsFrustum(view)).toBe(true);
+  expect(g.drawRange.count).toBeGreaterThan(0);
+  expect(g.drawRange.count).toBeLessThan(both);
+  const version=ix.version;
+  expect(mesh.intersectsFrustum(view)).toBe(true);
+  expect(ix.version).toBe(version);
+  group.position.x=-50;
+  group.updateMatrixWorld();
+  expect(mesh.intersectsFrustum(view)).toBe(false);
+  expect(crags.hit(ray)).toEqual(hit);
+  group.position.x=50;
+  group.updateMatrixWorld();
+  expect(mesh.intersectsFrustum(view)).toBe(true);
+  expect(g.drawRange.count).toBe(both);
+});
+
+it("stages dense rock contacts and normals without touching the prior river until commit",()=>{
+  const group=new T.Group(),crags=new Crags(group);
+  crags.rebuild([river],undefined,bed);
+  const mesh=group.children[0] as T.Mesh<T.BufferGeometry>;
+  const before=mesh.geometry,pos=before.attributes.position;
+  const ray=overhead(pos.getX(0)*1000,pos.getZ(0)*1000);
+  const prior=crags.hit(ray)!;
+  expect(prior).toBeDefined();
+  const marks=Array(12).fill(river);
+  let probes=0;
+  const pending=()=>{probes++;return 4800;};
+  const abandoned=crags.stage(marks,undefined,pending);
+  expect(abandoned.next().done).toBe(false);
+  expect(probes).toBeLessThan(72);
+  const work=crags.stage(marks,undefined,pending);
+  let step=work.next(),slices=0;
+  while(!step.done){
+    expect(mesh.geometry).toBe(before);
+    expect(crags.hit(ray)).toEqual(prior);
+    slices++;
+    step=work.next();
+  }
+  expect(slices).toBeGreaterThan(3);
+  const next=step.value;
+  expect(next.geometry!.attributes.normal.count).toBe(next.geometry!.attributes.position.count);
+  expect(next.geometry!.boundingSphere!.radius).toBeGreaterThan(0);
+  expect(mesh.geometry).toBe(before);
+  crags.rebuild(marks,undefined,()=>{throw Error("bed sampled during commit");},next);
+  expect(mesh.geometry).toBe(next.geometry);
+  expect(crags.hit(ray)!.y).toBeCloseTo(prior.y+1.8);
+  const reference=new T.Group();
+  new Crags(reference).rebuild(marks,undefined,()=>4800);
+  const direct=(reference.children[0] as T.Mesh<T.BufferGeometry>).geometry;
+  for(const key of ["position","normal","color","dampness"]){
+    const a=mesh.geometry.attributes[key].array,b=direct.attributes[key].array;
+    expect(a.length).toBe(b.length);
+    expect(a.every((v,i)=>v===b[i])).toBe(true);
+  }
+  expect(mesh.geometry.index!.array).toEqual(direct.index!.array);
+});
+
+it("rechecks rejected rock contacts and keeps the installed probes through cancelled staging",()=>{
+  const crags=new Crags(new T.Group());
+  crags.rebuild([river],undefined,()=>NaN);
+  expect(crags.unchanged(()=>NaN)).toBe(true);
+  expect(crags.unchanged(bed)).toBe(false);
+  crags.rebuild([river],undefined,bed);
+  const pending=crags.stage([river],undefined,()=>NaN);
+  pending.next();
+  expect(crags.unchanged(bed)).toBe(true);
+  expect(crags.unchanged(()=>4000)).toBe(false);
+});

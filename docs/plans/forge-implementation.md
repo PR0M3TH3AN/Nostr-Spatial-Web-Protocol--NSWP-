@@ -6,9 +6,140 @@ Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [F
 
 **First playable milestone.** Make the hillside pump house from an empty patch entirely inside Forge. Walk down to the stream, ring the bell, find out why the caretaker did or did not arrive, correct the design, then open it on a second device. This milestone is larger than the first collaborative terrain trial. Keep the smaller trial independently runnable throughout.
 
+## Editor usability · local changes
+
+- [x] Put the welcome notice ahead of editor controls. Leave desktop fullscreen to the user. Compensate for wrist scale in notifications.
+- [x] Give the Docent a stable terrain anchor and turn stationary guides without walking. Hide light guides during play. Use **Path → Steady hand** for hand jitter.
+- [x] Offer 64, 320 and 640 m sides beside gravity. Preserve coordinates and undo. Refuse unsafe shrinks. Resize a standalone copy outside co-op. Atlas districts stay at 640 m.
+- [x] Use a coarse preview for distant wide landscape strokes. Preserve the stroke recipe, reevaluate it with the existing fine detail on zoom, and leave volumetric carving and erosion on the exact path.
+- [x] Add group navigation, dimensions, transform gestures, reversible rectangular solids, mesh expansion, enamel layers and particle stamps to [Studio](../../sites/forge/kits.md).
+- [ ] Check the wrist at multiple scales, guide foot contact, long trails and mountain strokes on a physical Quest 3S. Compare interactive frame gaps at matched scales on populated maps.
+- [ ] Evaluate arbitrary mesh booleans, a wider range of material channels in Studio and support for editing effects on individual placements.
+
+### Sculpting and ground detail
+
+- [x] Move local stroke validation, budget checks, save hashing, river footprint changes and tile planning to a mesh worker. Keep the displayed revision intact on failure and reuse the base history for drag previews. Layout changes still prepare a fresh save frame on the main thread.
+- [x] Restore evicted fine ground pages when returning to the same area on 320 m and 640 m maps. The four-quadrant regression restores all four center pages without redrawing the coarse bake.
+- [x] Separate worker preparation, field sampling, remeshing, last reply and scene swap in the sealed stroke study. Reuse one unchanged raw water bed per mesh worker (up to 4 MiB of raster data). Group adjacent vertical layers for large tiled batches and keep previews and small requests round-robin.
+- [x] Separate local sculpt completion from camera refinement. Use the displayed surface grid for local profile strokes, refine in cancellable batches after hovering, and retain exact volume and stream handling.
+- [x] Update cached root heights and trunk colliders together. Replay deterministic placement if support or flood eligibility changes. Refresh affected litter and water pages, and fall back to full compilation when probes are incomplete.
+- [ ] Measure GPU uploads and presentation separately from scene swaps. Test rapid wide drags and Undo at several scales on Quest 3S. The 72 Hz target allows 13.9 ms per frame.
+- [x] Charge profile edits by column, retain the full volume guard for caves and cap the discount at 20×. Checkpoint dense histories even when the 65,536-reference index fills. Test editing and undoing a 400 m curved stroke at 1:236 with a 21.75 m brush.
+- [x] Support desktop 1:1 zoom. Run `--editor-lod` and `--editor-lod --populated` in the Forge browser trial to verify mouse pan, orbit, near detail and Fit on both 640 m maps.
+- [x] Expose Wave height and Wavelength directly under Water. Add an optional Infinite ocean switch that creates a water level when needed. One eight-triangle surround shares the existing water shader. The finite map still owns collision and swimming.
+- [x] Under Water → Paint pond, enable Trace shoreline and release a freehand loop to round and fill it as one stroke. Use Last lake level to adjust the most recent enclosed pond. Test local levels, Undo, Redo, reopening, concave shores and interior pages on all three map sizes.
+- [ ] Inspect banks after repeated sculpting across tile edges on Quest 3S. Check the distant ocean seam in both eyes and profile the extra water coverage.
+
+Run `npm run trial -- trials/forge.mjs --stroke-study` after building Forge. Set
+`FORGE_BENCH_DIST` to a prior Forge dist directory for comparison. In one
+paired sealed Chromium run on Bellwater 640 m with five drags, the median
+synchronous pointer release took 40.8 ms on `61b1eff8` and 1.8 ms with worker
+preparation. Full recipe posts fell from 63 to 20. All five save hashes
+matched across builds and Undo and Redo restored the expected hashes.
+Median stroke time through the scene update barely changed (283.3 to 285.6 ms).
+SwiftShader frame timing cannot predict headset FPS.
+
+The next sealed comparison used five identical drags per build, then
+repeated the builds in reverse order. The baseline was `f5865285` with the
+same timing probes. Medians cover ten gestures per build, measured in ms.
+
+| Measurement | Baseline | Bed reuse | Bed reuse + grouped layers |
+| --- | ---: | ---: | ---: |
+| Preparation request to reply | 53.8 | 53.2 | 53.9 |
+| Mesh dispatch to last reply | 160.2 | 154.1 | 116.8 |
+| Gap between first and last worker finishes | 53.7 | 38.5 | 33.5 |
+| Pointer release through scene swap | 247.7 | 238.5 | 202.5 |
+
+All save roots, chunk counts, nonempty mesh counts and full triangle
+counts matched. Undo and Redo restored their expected roots. The first
+244-chunk update still took 731 and 754 ms with both changes. The fourth
+drag produced 32, 31 and 29 surfaces per worker, previously 37, 32 and 23.
+Per-drag timings varied, and the cache alone won on that fourth drag.
+The trial reports each worker's field and mesh totals and the longest
+chunk. Preparation includes message delivery and scheduling on both sides.
+These timings exclude device save completion and display presentation.
+
+#### Local stroke completion on the 640 m map
+
+The sealed stroke trial now records `readyMs` from pointer release through the
+device write, planting, water, effects and final scene update. It excludes
+deferred camera refinement, GPU uploads and presentation. Add `--wide-brush`
+to the stroke trial to use a 24 m radius and cross the river. Run the current
+build without a dist override to check that detail follows the idle brush
+after Redo.
+
+One sealed desktop Chromium run per brush and build, five drags each.
+The control used `d9ac7064` with matching timing probes. Times are medians
+in milliseconds. Chunk counts sum the five committed batches.
+
+| Measurement | Standard control | Standard updated | 24 m control | 24 m updated |
+| --- | ---: | ---: | ---: | ---: |
+| Chunks rebuilt on commit | 512 | 23 | 152 | 121 |
+| Release through mesh swap | 246.3 | 105.1 | 218.2 | 204.6 |
+| Landscape refresh | 1287.3 | 28.4 | 1541.2 | 226.6 |
+| Release through final scene update | 1625.8 | 159.6 | 1787.8 | 487.9 |
+
+All ten saved roots matched their controls. Undo and Redo restored the
+expected roots in both trials. Keep the full downstream footprint for river
+recuts. Those three wide strokes still took 488–603 ms. Profile the cost
+of rebuilding root transforms and waiting for the slowest mesh worker on
+a physical headset before changing the global scatter order, reducing
+geometry detail or increasing worker count. SwiftShader cannot establish
+the Quest frame budget.
+
+### Editor errors and BitPulse
+
+World Settings shows a tab-local count of refused edits and failures, plus the last category. The counter covers Forge warnings, rejected edits and terrain refinement failures. It never stores raw errors. Some older tools still classify their messages by wording. Prefer explicit reason codes at new failure sites.
+
+The optional client is excluded from normal builds. Only build with `FORGE_EDITOR_ERRORS=1` after the matching BitPulse route and owner readback are approved. Creators can opt in before or after editing a built-in public sample. Editing, resizing, autosave, Undo and Redo preserve the choice. Replacing the document, entering Explore or closing the page ends sharing. Benchmark reporting still requires an unchanged sample. Private and streamed scenes, Studio drafts, co-op, embedded pages, unseen visits, privacy signals and usage opt-outs cannot send. No prior counts are uploaded.
+
+Each request to `/v1/forge-errors` includes only the version, project, tool category, operation, reason and outcome. One request at a time, at least five seconds apart, at most twenty per two-minute window. No retries. The network provider can see the IP. Treat these as indicators of common problems, not a complete census of errors.
+
 ## Large worlds on Quest 3S
 
-**17 December 2026.** The 320 m editor option and editable Bellwater Pass use local worker streaming with one verified recipe. The player or brush controls detail. New terrain patches replace old patches as a complete batch. The 64 m default remains until measured on Quest 3S. Keep vegetation paging, memory pressure and sustained headset timing open on the [storage checklist](../../sites/forge/storage.md#roadmap-for-tiled-worlds).
+**Priority after the door tools, 20 December 2026.** Follow the [continuous district plan and proposed building workflow](forge-districts-and-buildings.md). The first test crosses an atlas boundary without Travel while the adjoining ground loads under a frame budget. Track the [integration checklist](../todo/forge.md). The companion plans cover [large terrain strokes and local detail](forge-terrain-scales.md) and [indirect lighting and probe resolution](forge-lighting-probes.md). The notes below preserve earlier experiments and constraints.
+
+### Layer streaming and desktop comparison · local work
+
+- [x] Split spatial edits and scenery into eleven independently hashed layers. Load support before small decorative details. Keep required gameplay and its dependencies available through visual changes.
+- [x] Store Studio models by version. Verify the referenced version before showing a placement and reuse unchanged public files.
+- [x] Adapt the working set to frame and memory pressure. Batch distant terrain, simplify distant buildings and canopies, and keep far landmarks in the horizon layer.
+- [x] Track the render camera through editor pan, orbit and zoom. Use the stereo midpoint for detail, either eye for visibility and the brush for an active edit. Run `npm run trial -- trials/forge.mjs --stress640 --vulkan --timing-only --editor-eye`.
+- [x] Carry terrain edits and undo across local 640 m district edges. Add an optional [signed atlas](../../sites/forge/storage.md#sparse-district-atlas) of separately approved public releases.
+- [x] Separate audio, gameplay, movers, NPCs, physics, ropes and triggers from visual pages. Verify them before arrival and retain them for the active district.
+- [x] Provide the same nine player views on desktop and Quest with the [local comparison tool](../../sites/forge/benchmark.md). Record the editor overview separately on desktop.
+- [ ] Collect matched desktop and physical Quest 3S recordings across at least three builds. Inspect both eyes and measure sustained 72 Hz, including the slowest turns and swaps.
+- [ ] Support continuous traversal between districts, cross-district objects, flow and persistent simulations. Today travel is explicit and one district is active at a time.
+- [ ] Remove the remaining full-copy step for arbitrary object edits and republication. Keep the signed release and private draft separate.
+
+### Spatial streaming milestone · 18 December 2026
+
+1. **Local measurements ✓** Record frame intervals, draws, triangles, region reads, swap duration and tracked terrain pressure. The 640 m test uses the local BitPulse adapter. Both Bellwater sizes offer separate, opt-in BitPulse reports. The local comparison files and streaming measurements stay on the device.
+2. **Vegetation ✓** Page forest, ground cover, plant and rock recipes with terrain. Prepare masks, root samples and water beds in a worker for supported scenes. Keep precise root checks for the editor.
+3. **Structures and effects · partial** Stream independent blocks, their collision, static Studio placements, lights and eligible decorative loops. Keep linked buildings, event-driven effects, physics and tracked models resident. Future work needs stable IDs and resumable simulation state.
+4. **Editing · partial** Load the swept neighbourhood before committing a sculpt. Journal account-local changes against the source root, including undo and redo. Reuse verified public blobs during republication. Full tools and a new signed release still require reconstructing the complete source.
+5. **Index and horizon · partial** Group by spatial cell, query an in-memory bounds hierarchy and preserve large profiles at distance. The regional release below adds a bounded directory layer. Update only touched leaves and their ancestors. Add coarse visual and collision summaries per subtree before increasing range.
+6. **Dimensions · partial** Offer 640 × 640 m at 25 cm near spacing with sparse masks. The default remains 64 m. The vertical range remains −8 m to +24 m. Moving beyond the current grid needs tile-local coordinates, a versioned migration of height, water and mask encodings, and physical headset measurements.
+
+**Baseline ceilings before regional budgets.** Up to 32 regional files per signed index and 1 MiB aggregate decoded data. A complete authoring recipe still has safety limits including 8,192 strokes, 600 million weighted sculpting units, 3,072 trees, 16,384 ground-cover patches, 256 blocks, four local lights, 64 Studio placements across eight versions and 24 effect sites. Density limits must become regional before raising global caps. See [storage and compatibility](../../sites/forge/storage.md#streaming-public-terrain).
+
+**Repeatable checks.** Build Forge, then run `npm run trial -- trials/forge.mjs --stress640 --soak --vulkan` for the eastern route and `npm run trial -- trials/forge-release.mjs --regions` for an intercepted Blossom release. Use `--views` separately for desktop preview modes. The December desktop simulated XR run lasted 30.2 s, with median 60 FPS, p95 interval 20 ms, peak 185 ms, 6 of 25 regional files resident at peak, nine reads, zero failed reads and about 31.1 MiB of tracked buffers. The browser used bundled files. This excludes WAN latency, total heap and GPU memory. It does not qualify a Quest 3S. Next priority is to time-slice page installation and GPU uploads, then repeat on hardware with a 13.9 ms frame budget.
+
+### Regional streaming release · 18 December 2026
+
+- [x] Budget preparation of new terrain geometry across render frames. Warm texture uploads before changing visible terrain. Keep the last verified surface and collision during the handover. Record local sampled installation cost separately from total generation time.
+- [x] Add a bounded two-level [Blossom index](../../sites/forge/storage.md#streaming-public-terrain). A signed scene and up to 16 directory descriptors cover up to 128 independent regional files. Preserve flat release readers. Confirmed leaf URLs are needed to construct directory hashes. Test with `npm run trial -- trials/forge-release.mjs --tree`.
+- [x] Apply [regional object budgets](../../sites/forge/README.md) to 640 m authoring and keep a four-light runtime pool. Stress the eastern village with 264 editable brushes across the map and nine lamps. Keep the 1 MiB combined content limit and 128 KiB additional metadata bound.
+- [ ] Qualify sustained traversal on Quest 3S. Run the simulated route separately with `--timing-only --soak` to exclude screenshot stalls. Verify headroom and check distant building and canopy transitions in both eyes.
+- [ ] Replace full-copy requirements for object edits and republication with independently authenticated region journals. Keep one authoritative version of referenced simulation state. Larger vertical bounds and a higher file budget remain future work.
+
+### Next experiment · regional previews and optional detail
+
+Bellwater 640 m currently fits its local release index and 69 blobs in 41,590 bytes before transport overhead. The fixture exercises verified page reads on the same origin. It cannot establish real Blossom latency. Keep one editable regional source and derive ordinary terrain detail locally. A separate file at every LOD would multiply fetches and invalidate several copies per edit.
+
+- [ ] Extend the existing skyline with one small render-only preview per distant region. Keep it visible until the incoming region is verified and ready. Switch at a shared boundary with hysteresis. Collision, navigation and edits always use authoritative data.
+- [ ] Test optional, content-addressed detail for a heavy custom mesh or texture shared across regions. Reuse by hash, prefetch within a byte budget and evict cold detail. Missing detail must leave the base asset usable. Keep dirty edits pinned and invalidate affected previews, including neighbors at a seam, on save.
+- [ ] Compare cold and warm traversal with the same route and assets on Quest 3S. Measure requests, bytes, first usable frame, decode and upload cost, peak memory, frame gaps and visible changes around boundaries. Test rapid reversals, teleporting and missing detail. Adopt separate blobs only where they improve delivery or memory without hurting the 13.89 ms frame budget or editing.
 
 ### Large scene performance checklist
 
@@ -19,7 +150,7 @@ Draft · 15 December 2026 · [Authoring specification](forge-authoring.md) · [F
 - [x] Add a one-run opt-in to Bellwater in VR with private BitPulse receipt lookup, cancellation and a sealed browser test. See the [Forge instructions](../../sites/forge/README.md).
 - [ ] Qualify Bellwater on a physical Quest 3S at 72 Hz using private reports from multiple areas after warmup.
 - [ ] On Quest 3S, repeat the village, falls, forest and fast-travel route. Record sustained frame timing at 72 Hz, draw calls, triangles, memory pressure and any visible detail changes. Simulated stereo validates behavior only.
-- [ ] Page collision and remaining dense working data including road masks. Check sustained editing with dense caves before increasing the default world size.
+- [ ] Page remaining persistent simulation dependencies. Check sustained editing with dense caves before increasing the default world size.
 
 **Public terrain streaming.** [Version 2](../../sites/forge/storage.md#streaming-public-terrain) loads spatial files for play and verifies the full revision before editing. Test with `npm run trial -- trials/forge-release.mjs --tiles` using a disposable signer and intercepted file requests. Measure peak memory, plant reattachment, large edits spanning many cells and frame times on Quest before increasing file budgets.
 
@@ -69,7 +200,7 @@ Run `sh scripts/heavy.sh node --import tsx sites/forge/bench-scaling.mjs` and `n
 
 - **Visibility in the build.** The same unmetered Woodland Dive stereo walk pose now selects 205 of 424 eligible instances. Total submissions fell from 256,382 triangles and 164 calls to 202,874 and 154. Oak Grove fell from 123,574 and 94 to 114,994 and 90. Measure GPU and CPU time on device, including turns and instance buffer uploads. Keep the complete scene for shadows and interactions.
 - **Sculpting in the build.** Each worker keeps up to 1.5 MiB of pre-water fields, a separate bounded hill cache and at most 65,536 stroke references in its spatial index before falling back to full replay. An append advances local checkpoints. Undo or a divergent prefix invalidates them. The air gap around a stroke includes the normal halo. The erosion benchmark compared equal digests over 12 chunks at median 139.2 ms full replay and 16.5 ms cached on the development machine.
-- **Trial histories.** The column estimate allows 1,030 round 4 m radius drags where the live estimate stops at 103. For the scattered case the recipe alone used 762,345 bytes and 72,755 gzip bytes. A repeated central chunk took 7.4 ms median including index preparation. Cold construction still took 194 ms scattered and 567 ms concentrated for that chunk alone. These are local CPU samples. Production import, private sync, the public door and co-op retain the existing guard. Next, bound cold replay with versioned checkpoints, then test all brush profiles on device before allowing larger files.
+- **Trial histories.** The column estimate allows 1,030 round 4 m radius drags where the live estimate stops at 103. For the scattered case the recipe alone used 762,345 bytes and 72,755 gzip bytes. A repeated central chunk took 7.4 ms median including index preparation. Cold construction still took 194 ms scattered and 567 ms concentrated for that chunk alone. These are local CPU samples. This December 17 trial preceded the column-based guard described above. Next, bound cold replay with versioned checkpoints, then test all brush profiles on device before allowing larger files.
 - **Adaptive generation.** The study plans one 32-cell cube width at a time with 2:1 neighbours. It pins each edit and its immediate neighbours at 25 cm. Mixed base-hill edges use a shared linear profile. The 4 m setting is an internal sampling interval, never serialized into a recipe. Test transition topology, grazing views, normal continuity and projected error on device before wider rollout. Pinning every edited region is conservative and can lose the savings in a heavily authored world. Keep the original mesher for any unknown terrain configuration.
 - **Forest grouping.** Across four headings with 12,000 synthetic tree and fern spheres, 230–251 group tests left 3,685–3,975 individual tests and 2,968–3,226 selected. Every selected ID matched a full two-eye scan. This only measures selection. Benchmark actual instancing, shadows and GPU upload cost before wiring this hierarchy into the live renderer.
 

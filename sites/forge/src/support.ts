@@ -53,45 +53,51 @@ function surface(g: BufferGeometry, x: number, z: number, cell: number, count: n
   return top;
 }
 
-// Only coarse or transition columns need a lookup table. Cache it for
+// Index occupied layers in descending order, including tall volumes. Cache it for
 // this immutable residency plan so placing many plants is linear in the
 // patch count plus the number of roots, even at the far edge of a world.
-const patchKeys=new WeakMap<ReadonlyMap<string,Tile>, Map<number,string[]>>();
-function patchAt(tiles:ReadonlyMap<string,Tile>,cx:number,cz:number) {
-  let lookup=patchKeys.get(tiles);
-  if(!lookup){
-    patchKeys.set(tiles,lookup=new Map());
+const patchKeys=new WeakMap<ReadonlyMap<string,Tile>, {half:number;lookup:Map<number,string[]>}>();
+function patchIndex(tiles:ReadonlyMap<string,Tile>) {
+  let cached=patchKeys.get(tiles);
+  if(!cached){
+    // The plan covers the entire square, including distant proxy columns.
+    // Derive the clamp once so the final positive edge samples its last cell.
+    const lookup=new Map<number,string[]>();
+    let half=0;
     for(const [name,p] of tiles) {
-      if(!name.includes("/")) continue;
+      half=Math.max(half,p.x+p.span,p.z+p.span);
       for(let x=p.x/8;x<(p.x+p.span)/8;x++)for(let z=p.z/8;z<(p.z+p.span)/8;z++){
         const k=x*128+z;
         let layers=lookup.get(k);
         if(!layers)lookup.set(k,layers=[]);
-        layers[2-p.cy]=name;
+        layers.push(name);
       }
     }
+    for(const layers of lookup.values())if(layers.length>1)layers.sort((a,b)=>tiles.get(b)!.cy-tiles.get(a)!.cy);
+    patchKeys.set(tiles,cached={half,lookup});
   }
-  return lookup.get(cx*128+cz);
+  return cached;
 }
 
-// Each layer has 32 cells in either direction irrespective of detail.
+// The overview uses 16 cells per side. All other patches use 32.
 // Preview tombstones deliberately shadow the original geometry.
 export function soil(meshes: ReadonlyMap<string, Mesh>, preview: ReadonlyMap<string, Mesh | null>,
   xMm: number, zMm: number, ceilingMm=Infinity, tiles?:ReadonlyMap<string,Tile>) {
-  const half=tiles?160:32;
+  const index=tiles&&patchIndex(tiles), half=index?.half??32;
   if (Math.max(Math.abs(xMm), Math.abs(zMm)) > half*1000) return NaN;
   const x = Math.min(xMm / 1000, half-1e-7),
     z = Math.min(zMm / 1000, half-1e-7);
   const cx = Math.floor(x / 8),
     cz = Math.floor(z / 8);
-  const layers=tiles && patchAt(tiles,cx,cz);
-  for (let cy = 2; cy >= -1; cy--) {
-    const key = layers ? layers[2-cy] : cx + "," + cy + "," + cz;
+  const layers=index?.lookup.get(cx*128+cz);
+  for (let i=0; i<(layers?.length??4); i++) {
+    const key = layers ? layers[i] : cx + "," + (2-i) + "," + cz;
     if(!key)continue;
     const m = preview.has(key) ? preview.get(key) : meshes.get(key);
     if (!m) continue;
-    const cell=layers ? tiles!.get(key)!.span/32 : .25;
-    const y = surface(m.geometry, x, z, cell, 32,ceilingMm/1000);
+    const tile=layers ? tiles!.get(key) : undefined;
+    const count=tile?.cells??32;
+    const y = surface(m.geometry, x, z, (tile?.span??8)/count, count,ceilingMm/1000);
     if (Number.isFinite(y)) return Math.round(y * 1000);
   }
   return NaN;

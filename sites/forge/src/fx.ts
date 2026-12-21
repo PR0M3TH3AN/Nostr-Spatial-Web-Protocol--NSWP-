@@ -331,7 +331,7 @@ export class Workshop {
       reset,
     );
   }
-  apply(load: boolean) {
+  apply(load: boolean, region = false) {
     const state = this.b.state;
     const previous = this.nodes;
     this.nodes = state.effects ?? [];
@@ -351,7 +351,7 @@ export class Workshop {
     this.bake(load);
     if (this.lamp) this.lamp.shadow.needsUpdate = true;
     if (sig === this.signature && !load) {
-      this.models?.bindBodies(this.nodes,this.fixtures);
+      if (!region) this.models?.bindBodies(this.nodes,this.fixtures);
       if (this.obstacles?.refresh(this.nodes, this.fixtures)) {
         for (const cable of this.cables) cable.route.refit();
         this.lines();
@@ -360,7 +360,7 @@ export class Workshop {
         const idx = previous.indexOf(m.site as Site);
         if (idx >= 0) m.site = this.nodes[idx];
       }
-      this.rebuildStrokes();
+      this.rebuildStrokes(region);
       return;
     }
     this.gates = -1;
@@ -556,7 +556,7 @@ export class Workshop {
       this.solids.push(batch.mesh);
     }
     this.models?.bindBodies(this.nodes,this.fixtures);
-    this.rebuildStrokes();
+    this.rebuildStrokes(region);
     this.lines();
     this.root.visible = !!this.nodes.length;
   }
@@ -719,7 +719,11 @@ export class Workshop {
     return false;
   }
   private surfaces?: FireSurfaces;
-  rebuildStrokes() {
+  private sprayDelay=0;
+  updateSpray(){
+    if(this.sprayDelay && !--this.sprayDelay)this.rebuildSpray();
+  }
+  rebuildStrokes(region=false) {
     this.surfaces = undefined;
     for (const e of this.emitters) {
       if (e.site.kind !== "Paint") continue;
@@ -733,14 +737,37 @@ export class Workshop {
         bakeStroke(e.site, follow ? (this.surfaces ??= new FireSurfaces(this.b, this.models)) : undefined));
       e.point.copy(e.graph[0]?.point ?? pos(e.site));
     }
-    // Index fixed meshes only if a descending cell actually needs a
-    // probe. Reuse the paint index when fire and water share a scene.
+    this.gates = -1;
+    // Keep collision and fire in the commit. Rebuild decorative spray on
+    // a later frame, always from the latest committed banks and Studio poses.
+    this.sprayDelay=region ? 2 : 0;
+    if(region)this.b.water.spray.hide();
+    else this.rebuildSpray();
+  }
+  private rebuildSpray(){
+    // Only index fixed models near actual water queries. Include the
+    // page halo, a downstream step and the resolved paths of free strands.
+    const bounds=()=>{
+      const box=new T.Box3(), p=new T.Vector3();
+      for(const page of this.b.plan?.channels.values()??[])if(page.reach){
+        box.expandByPoint(p.set(page.minX*.001,0,page.minZ*.001));
+        box.expandByPoint(p.set(page.minX*.001+page.side*.25,0,page.minZ*.001+page.side*.25));
+      }
+      for(const mark of this.b.waterMarks)if(mark.falls?.layer){
+        const path=this.b.water.ribbons.paths.get(mark);
+        if(!path)return undefined;
+        for(const v of path)box.expandByPoint(v);
+      }
+      if(box.isEmpty())return undefined;
+      box.min.y=-Infinity;
+      box.max.y=Infinity;
+      return box.expandByScalar(.5);
+    };
     let support=this.surfaces;
     this.b.water.spray.rebuild(this.b.plan, (x,z,ceiling) => {
-      const surfaces = support ??= new FireSurfaces(this.b,this.models);
+      const surfaces = support ??= new FireSurfaces(this.b,this.models,bounds());
       return Math.max(1000*surfaces.support(x/1000,z/1000,ceiling/1000),this.b.water.crags.support(x,z,ceiling));
     },this.b.waterMarks,this.b.water.ribbons.paths);
-    this.gates = -1;
   }
   private coal = new T.Vector3();
   burning(m: T.Object3D) {
@@ -957,18 +984,24 @@ export class Workshop {
             this.stains.set(e.id, marks + 1);
           }
         }
+        // Fire, masks and deposits remain authoritative beyond the visible
+        // range. Only the particle births sleep. Never accumulate a backlog.
+        const distance = cells && !overview ? eye.distanceToSquared(e.core) : dist;
+        if (distance >= particleRangeSq) {
+          e.active = true;
+          continue;
+        }
         const density = !cells
           ? 1
           : s.burst === "Fire"
             ? Math.min(1.86, 1.18 + e.front * 0.018)
             : Math.min(4, 0.24 + e.front * 0.042);
-        const distance = cells && !overview ? eye.distanceToSquared(e.core) : dist;
         // Ease the requested spawn rate into the distance instead of allocating
         // full-size plumes for a tabletop view or the far edge of the world.
         const lod = overview ? 0.35 : birthFraction(distance, e.rate * density);
         const scale = particleScale(lod), fade = particleFade(distance);
         e.elapsed += Math.min(0.1, dt) * e.rate * density * lod;
-        const count = distance >= particleRangeSq ? 0 : loop ? Math.floor(e.elapsed) : e.active ? 0 : Math.ceil(e.rate * lod);
+        const count = loop ? Math.floor(e.elapsed) : e.active ? 0 : Math.ceil(e.rate * lod);
         e.elapsed %= 1;
         if (count && s.burst === "Fire") {
           // Keep each tongue local on long strokes. Sample once per birth,
@@ -996,7 +1029,9 @@ export class Workshop {
         this.sound.reset(e.id);
         e.age = e.front = 0;
       }
-      e.active = on && dist < particleRangeSq;
+      // A trigger edge is consumed once, even if the listener is elsewhere.
+      // Walking back into range must not replay an explosion or its sound.
+      e.active = on;
     }
     if (this.glow) {
       if ((this.exposureClock -= dt) <= 0) {

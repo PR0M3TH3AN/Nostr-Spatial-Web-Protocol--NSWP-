@@ -1,9 +1,12 @@
+import { restyle } from "../src/kits.js";
+import { placeOpening } from "../src/voxel/openings.js";
+import { bay, clipCorner } from "../src/voxel/face-edit.js";
 import { expect, it } from "vitest";
 import { Group, Scene, Vector3 } from "three";
 import { Blockout, groundMaterial } from "../src/blockout.js";
 import { collections, profiles, encodeKit, decodeKit } from "../src/catalog.js";
 import { pull } from "../src/handles.js";
-import { architecture, MAX_PARTS, outside, toggleConnection, validateClearance } from "../src/voxel/architecture.js";
+import { architecture, extendRoom, MAX_PARTS, outside, toggleConnection, validateClearance } from "../src/voxel/architecture.js";
 import { freeWall, rotate, toPlan } from "../src/voxel/frame.js";
 import { links, removeBrush, resize, sockets } from "../src/voxel/joints.js";
 import { normalize, stateRoot } from "../src/voxel/recipe.js";
@@ -215,4 +218,95 @@ it("slides a connected rotated building as one selection with no drift on tap or
   const moved = model(next.blocks,next.joints);
   const door = toPlan(next.blocks[0].frame,6376,1689);
   expect(moved.clear(door.x/1000,4.05,door.z/1000,1.7)).toBe(true);
+});
+
+it("indexes clearance across signed cell edges and drops stale rooms after a layout change",()=>{
+  const blocks=Array.from({length:12},(_,i)=>room(-22+12*(i%4),-16+16*Math.floor(i/4)));
+  blocks[1].frame={angle:4500,x:blocks[1].x,z:blocks[1].z};
+  const b=model(blocks),singles=blocks.map(block=>model([block]));
+  for(const x of [-16.25,-15.9,-8,0,16,20.1])for(const z of [-16.1,-13,-12,-.1,0,5,16.1,18]){
+    expect(b.clear(x,4.05,z,1.7)).toBe(singles.every(one=>one.clear(x,4.05,z,1.7)));
+  }
+  expect(b.clear(-15.9,4.05,-13,1.7)).toBe(false);
+  b.apply(layout({...studio(),blocks:blocks.slice(1)}));
+  expect(b.clear(-15.9,4.05,-13,1.7)).toBe(true);
+});
+
+
+it("restyles connected rooms in one edit without moving openings, custom roofs or unrelated rooms",()=>{
+  const s=studio();
+  s.blocks=[room(), room(6), room(20)];
+  for (const b of s.blocks) Object.assign(b,{windows:true,trim:true,profile:"timber",roof:true,roofStyle:"hip",roofPitch:30});
+  toggleConnection(s,0,"+X");
+  const parts=()=>s.blocks.map(b=>architecture(b).filter(p=>!p.detail));
+  const original=parts();
+  restyle(s,0,"tower",true);
+  expect(s.blocks.map(b=>b.profile)).toEqual(["tower","tower","timber"]);
+  expect(parts()).toEqual(original);
+  const r=normalize({seed:7,studio:s});
+  expect(r.format).toBe(10);
+  expect(r.studio?.blocks[0]).toMatchObject({roofStyle:"hip",roofPitch:30,openingProfile:"timber"});
+  expect(roofHeight(r.studio!.blocks[0])).toBe(1680);
+  const cut=clipCorner(s.blocks[2],0,500);
+  expect(layout({...studio(),blocks:[cut]}).blocks[0]).toMatchObject({roofStyle:"hip",roofPitch:30});
+});
+
+it("batches roof forms, masks them for cutaway and validates authoring limits",()=>{
+  const roof:Block={...room(),roof:true,roofStyle:"hip",roofPitch:30};
+  const m=model([roof,{...roof,x:9000,roofStyle:"shed"}]);
+  expect(m.roofs.meshes.map(m=>m.count)).toEqual([2,0,1,1]);
+  m.cutaway(true);
+  expect(m.roofs.meshes.every(m=>!m.visible)).toBe(true);
+  m.cutaway(false);
+  expect(m.roofs.meshes.filter(m=>m.visible).length).toBe(3);
+  for(const extra of [{roofPitch:61},{roofStyle:"bogus"},{roof:undefined},{roofPitch:0.5}])
+    expect(()=>layout({...studio(),blocks:[{...roof,...extra} as Block]})).toThrow();
+});
+
+it("keeps multiple fitted cuts, collision and the entrance when swapping kits or clipping a corner",()=>{
+  const p=room();
+  placeOpening(p,"+Z",false);
+  placeOpening(p,"+Z",false);
+  placeOpening(p,"+X",true);
+  const s={...studio(),blocks:[p]};
+  for(const profile of profiles){
+    restyle(s,0,profile,false);
+    const saved=normalize({seed:1,studio:s});
+    expect(normalize(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+    expect(saved.studio!.blocks[0].openings).toEqual(p.openings);
+    const b=model(saved.studio!.blocks);
+    expect(b.clear(5.9,4.05,2.5,1.7)).toBe(true);
+    expect(b.clear(3,4.05,4.95,1.7)).toBe(true);
+    expect(b.clear(1.15,4.05,4.95,1.7)).toBe(false);
+  }
+  const clipped=clipCorner(p,0,500);
+  expect(model([clipped]).clear(5.9,4.05,2.5,1.7)).toBe(true);
+  p.openings![0].offset=0;
+  expect(()=>layout(s)).toThrow(/Opening/);
+});
+
+it("projects and insets a brush face without losing its neighbouring entrance or fitted windows",()=>{
+  for(const depth of [-1200,1200]){
+    const p=room();
+    placeOpening(p,"-Z",false);
+    placeOpening(p,"+X",true);
+    const extended=bay(p,0,3000,depth);
+    const b=model([extended]);
+    expect(extended.sketch!.points).toHaveLength(8);
+    expect(extended.openings?.map(c=>c.wall)).toEqual([2,5]);
+    expect(b.clear(5.9,4.05,2.5,1.7)).toBe(true);
+    expect(b.clear(3,4.05,4.95,1.7)).toBe(true);
+    expect(b.clear(3,4.05,0.1-depth/1000,1.7)).toBe(false);
+  }
+});
+
+it("extends a brush into a linked, independently editable wing with a traversable seam",()=>{
+  const s:Studio={...studio(),blocks:[room()]};
+  s.blocks[0].profile="timber";
+  extendRoom(s,0,"+X",4000);
+  expect(s.blocks[1].profile).toBe("timber");
+  expect(s.joints).toEqual([[0,1]]);
+  expect(model(s.blocks,s.joints).clear(6,4.05,2.5,1.7)).toBe(true);
+  expect(()=>extendRoom(s,0,"+X",4000)).toThrow();
+  expect(s.blocks).toHaveLength(2);
 });

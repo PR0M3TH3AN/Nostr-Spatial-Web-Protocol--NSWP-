@@ -1039,7 +1039,7 @@ func _draw_marks() -> void:
 	if _step_spot != null:
 		# In a headset: where the hand that is choosing a step points. Small until a step may be taken.
 		var spot: Vector3 = _step_spot
-		_ring.visible = true
+		_ring.visible = Nswp.hand_pointers
 		_ring.global_position = spot + Vector3(0.0, 0.02, 0.0)
 		_ring.scale = Vector3.ONE * (1.0 if _step_ready else 0.55)
 	else:
@@ -1482,7 +1482,7 @@ func _hands_frame(delta: float) -> Vector3:
 	# The hands, where they are; and a line from the one choosing a step.
 	for i in _hand_marks.size():
 		_hand_marks[i].visible = _presenting and _hands[i].get_is_active()
-		_hand_lines[i].visible = _hand_marks[i].visible and aiming.has(float(i))
+		_hand_lines[i].visible = Nswp.hand_pointers and _hand_marks[i].visible and aiming.has(float(i))
 	return wish
 
 

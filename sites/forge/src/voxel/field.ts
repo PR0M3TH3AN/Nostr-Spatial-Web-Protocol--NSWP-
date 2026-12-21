@@ -1,3 +1,4 @@
+import { footprint } from "./pond.js";
 /**
  * The Forge's terrain field: a signed Int16 millimetre value at every corner of a 250 mm grid (the owner's design, v0.2,
  * section 5). Below 0 is solid, above 0 is air, 0 is the surface. Kept sparse, by 32-cell chunks named "x,y,z" (floor
@@ -10,18 +11,19 @@
  *
  * No world, kit or DOM dependency: this file can move into the kit as it is.
  */
+import {DISTRICT_MM, STROKE_MARGIN_MM, strokeReach} from "./district.js";
 import {foundations, grade, gradeAt, padWeight} from "./foundations.js";
 import {smoothReach} from "./smooth.js";
 import {displacement} from "./flow.js";
-import {shape} from "./forms.js";
-import { basin,locateBed,blendReach,bedAt,cutBed,channels } from "./basins.js";
+import {featureSize,shape} from "./forms.js";
+import { type BasinCache, basin,locateBed,pageIndex,type Plan,blendReach,bedAt,cutBed,channels } from "./basins.js";
 import type { Recipe, Stroke } from "./recipe.js";
 import type { Mark, Studio } from "./studio.js";
 
 /** The field's limits: a value saturates here (Int16). */
 export const FIELD_MAX = 32767;
 /** A stroke reaches every sample within this many millimetres beyond its brush, and no other. */
-export const STROKE_MARGIN_MM = 1000;
+export {STROKE_MARGIN_MM} from "./district.js";
 /** Samples a chunk holds along each axis: its 33 corners and one more each side, for normals. */
 export const HALO = 1;
 
@@ -37,42 +39,208 @@ export const parseKey = (k: string): ChunkKey => {
   return { cx, cy, cz };
 };
 
-/** Floor division of whole numbers, exact for any safe integers (negative ones too). */
-export function idiv(n: number, d: number): number {
-  let q = Math.floor(n / d);
-  if (q * d > n) q--;
-  else if ((q + 1) * d <= n) q++;
-  return q;
-}
+import { idiv, valueNoise } from "./noise.js";
+export { idiv, valueNoise } from "./noise.js";
+import { mapHeight, mapRange } from "./heightmap.js";
 
 const clamp16 = (v: number): number => (v > FIELD_MAX ? FIELD_MAX : v < -FIELD_MAX ? -FIELD_MAX : v);
 
-/** A 32-bit hash of (seed, i, j, octave): the noise's lattice values. */
-function lattice(seed: number, i: number, j: number, octave: number): number {
-  let h = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(i, 0xc2b2ae35) ^ Math.imul(j, 0x27d4eb2f) ^ Math.imul(octave + 1, 0x165667b1);
-  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
-  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
-  return (h ^ (h >>> 15)) >>> 0;
+// The mesh workers also see revisions from previews, Undo and streaming.
+// Limit cached control nodes per worker independently of stroke history.
+// A collision discards only a recomputable value. Exact key and layer tags
+// prevent aliasing across districts, seeds or branches reusing a stroke ID.
+const slots=131072; // 1.5 MiB, allocated only on the first landscape
+let nextLayer=0;
+function nodeTable(){
+  return {tags:new Uint32Array(slots),keys:new Int32Array(slots),values:new Int32Array(slots)};
+}
+let nodeCache:ReturnType<typeof nodeTable>|undefined;
+
+// All pitches divide the district stride, preserving nodes at a four-way
+// corner. Fine meshes, picking and distant shading share the reconstruction.
+// Only the procedural seed and district are needed to project a stroke.
+function latticeLayer(context:Pick<Recipe,"seed"|"district"|"boundsMm">,s:Stroke) {
+  const step=s.profile!.pitchMm!, b=strokeBox(s);
+  if(++nextLayer>0xffffffff){nodeCache=undefined;nextLayer=1;}
+  const tag=nextLayer;
+  const {tags,keys,values}=nodeCache??=nodeTable();
+  function node(i:number,j:number) {
+    // Within a stroke box both indices fit comfortably in 16 signed bits.
+    const key=(i<<16)|(j&65535);
+    const at=(Math.imul(i,73856093)^Math.imul(j,19349663)^Math.imul(tag,83492791))&(slots-1);
+    if(tags[at]===tag && keys[at]===key)return values[at];
+    const c=profileColumn(context,s,i*step,j*step);
+    const delta=c ? Math.round(-c.delta*c.weight) : 0;
+    tags[at]=tag;keys[at]=key;values[at]=delta;
+    return delta;
+  }
+  function sample(x:number,z:number) {
+    if (x<b[0] || x>b[3] || z<b[2] || z>b[5]) return 0;
+    const i=Math.floor(x/step),j=Math.floor(z/step), u=x-i*step,v=z-j*step;
+    // Compute in mm with integer weights and only one rounding step.
+    const a=node(i,j)*(step-u)+node(i+1,j)*u;
+    const d=node(i,j+1)*(step-u)+node(i+1,j+1)*u;
+    return Math.round((a*(step-v)+d*v)/(step*step));
+  }
+  function range(x:number,z:number,X:number,Z:number) {
+    if (x>X || z>Z || x>b[3] || X<b[0] || z>b[5] || Z<b[2]) return [0,0];
+    x=Math.max(x,b[0]);z=Math.max(z,b[2]);X=Math.min(X,b[3]);Z=Math.min(Z,b[5]);
+    let min=Infinity,max=-Infinity;
+    // A bilinear patch attains its extrema on the clipped corners.
+    for(let j=z;;j=Math.min(Z,(Math.floor(j/step)+1)*step)){
+      for(let i=x;;i=Math.min(X,(Math.floor(i/step)+1)*step)){
+        const v=sample(i,j);
+        min=Math.min(min,v);max=Math.max(max,v);
+        if(i>=X)break;
+      }
+      if(j>=Z)break;
+    }
+    return [min,max];
+  }
+  return {s,b,sample,range};
+}
+type Layer = ReturnType<typeof latticeLayer>;
+const lattices=new WeakMap<Stroke,{seed:number;dx:number;dz:number;half:number;layer:Layer}>();
+function layer(r:Recipe,s:Stroke) {
+  const seed=r.seed,dx=r.district?.[0]??0,dz=r.district?.[1]??0,half=r.boundsMm[3];
+  const saved=lattices.get(s);
+  if(saved && saved.seed===seed && saved.dx===dx && saved.dz===dz && saved.half===half) return saved.layer;
+  const next=latticeLayer({seed,district:r.district,boundsMm:r.boundsMm},s);
+  lattices.set(s,{seed,dx,dz,half,layer:next});
+  return next;
+}
+// Grow bucket width for broad histories instead of losing the entire
+// index after a handful of island strokes. Bound the references per reader,
+// preserve stroke order and keep out-of-district samples (normal halos).
+function columnIndex<T extends {b:number[]}>(entries:T[],initial:number) {
+  let span=initial;
+  const key=(x:number,z:number)=>x*16384+z;
+  for(;span<=512000;span*=2){
+    let refs=0;
+    for(const {b} of entries){
+      refs+=(idiv(b[3],span)-idiv(b[0],span)+1)*(idiv(b[5],span)-idiv(b[2],span)+1);
+      if(refs>16384)break;
+    }
+    if(refs>16384)continue;
+    const columns=new Map<number,T[]>();
+    for(const entry of entries){
+      const {b}=entry;
+      const x1=idiv(b[3],span),z1=idiv(b[5],span);
+      for(let x=idiv(b[0],span);x<=x1;x++)for(let z=idiv(b[2],span);z<=z1;z++){
+        const id=key(x,z),list=columns.get(id);
+        if(list)list.push(entry);
+        else columns.set(id,[entry]);
+      }
+    }
+    return (x:number,z:number)=>columns.get(key(idiv(x,span),idiv(z,span)));
+  }
+  return ()=>entries;
 }
 
-/** One octave of value noise at (x, z) mm, lattice spacing `l` mm: 0 to 65535, smooth between lattice points. */
-export function valueNoise(seed: number, x: number, z: number, l: number, octave: number): number {
-  const i = idiv(x, l);
-  const j = idiv(z, l);
-  const tx = x - i * l;
-  const tz = z - j * l;
-  // A whole-number smoothstep: 0 to l.
-  const sx = idiv(tx * tx * (3 * l - 2 * tx), l * l);
-  const sz = idiv(tz * tz * (3 * l - 2 * tz), l * l);
-  const v = (a: number, b: number) => lattice(seed, a, b, octave) >>> 16;
-  const top = v(i, j) + idiv((v(i + 1, j) - v(i, j)) * sx, l);
-  const bottom = v(i, j + 1) + idiv((v(i + 1, j + 1) - v(i, j + 1)) * sx, l);
-  return top + idiv((bottom - top) * sz, l);
+const layers=new WeakMap<Recipe,{length:number;last?:Stroke;data:Layer[]}>();
+function landscape(r:Recipe) {
+  const saved=layers.get(r),length=r.edits.length,last=r.edits[length-1];
+  if(saved && saved.length===length && saved.last===last)return saved.data;
+  const data=r.edits.filter(s=>s.profile?.pitchMm).map(s=>layer(r,s));
+  layers.set(r,{length,last,data});
+  return data;
+}
+const localLayers=new WeakMap<Layer[],ReturnType<typeof columnIndex<Layer>>>();
+const noLayers:Layer[]=[];
+function layersAt(r:Recipe,x:number,z:number){
+  const all=landscape(r);
+  if(all.length<12)return all;
+  let lookup=localLayers.get(all);
+  if(!lookup)localLayers.set(all,lookup=columnIndex(all,32000));
+  return lookup(x,z)??noLayers;
+}
+function baseReach(r:Recipe) {
+  const {map,heightMm}=r.terrain;
+  if(!map)return Math.ceil(heightMm*5/8);
+  return map.curve || map.regions ? heightMm*2+2 : heightMm;
+}
+function clipHeight(r:Recipe,height:number) {
+  return Math.max(r.boundsMm[1]+250,Math.min(r.boundsMm[4]-250,height));
+}
+// Fine operations retain their original frame. Moving the ground a second
+// time moves the previous detail (including caves) by the same local amount.
+export function laterLift(r:Recipe,s:Stroke,x:number,z:number) {
+  if (r.boundsMm[1]!==-128000) return 0;
+  const all=layersAt(r,x,z);
+  if(!all.length || all[all.length-1].s.id<=s.id)return 0;
+  let before=0,after=0;
+  for(const l of all) {
+    if(l.s.id>s.id)after+=l.sample(x,z);
+    else before+=l.sample(x,z);
+  }
+  if (!after) return 0;
+  // Only pay for extra noise at the ceiling or floor. A saturated lift
+  // moves fine detail by the actual rise, never the unclipped brush height.
+  const mid=r.terrain.baseMm+before,reach=baseReach(r);
+  if(mid+Math.min(0,after)-reach>=r.boundsMm[1]+250 &&
+     mid+Math.max(0,after)+reach<=r.boundsMm[4]-250)return after;
+  const initial=baseHeight(r,x,z)+before;
+  return clipHeight(r,initial+after)-clipHeight(r,initial);
+}
+const liftedBoxes=new WeakMap<Recipe,WeakMap<Stroke,ReturnType<typeof strokeBox>>>();
+export function liftedBox(r:Recipe,s:Stroke):ReturnType<typeof strokeBox> {
+  if(r.boundsMm[1]!==-128000 || s.profile?.pitchMm)return strokeBox(s);
+  let cache=liftedBoxes.get(r);
+  if(!cache) liftedBoxes.set(r,cache=new WeakMap());
+  const prior=cache.get(s);
+  if(prior)return prior;
+  const b=strokeBox(s);
+  const all=landscape(r);
+  if(all.length && all[all.length-1].s.id>s.id){
+    const reach=baseReach(r);
+    let low=r.terrain.baseMm-reach, high=r.terrain.baseMm+reach, min=0,max=0;
+    for(const l of all) {
+      const [a,d]=l.range(Math.max(b[0],r.boundsMm[0]-16000),Math.max(b[2],r.boundsMm[2]-16000),
+        Math.min(b[3],r.boundsMm[3]+16000),Math.min(b[5],r.boundsMm[5]+16000));
+      if(l.s.id>s.id){min+=a;max+=d;}
+      else {low+=a;high+=d;}
+    }
+    if(low+Math.min(0,min)<r.boundsMm[1]+250 || high+Math.max(0,max)>r.boundsMm[4]-250){
+      // Clipping can only shrink a shift towards zero. Intersect with
+      // the envelope of all differences of clipped endpoint heights.
+      min=Math.max(Math.min(0,min),clipHeight(r,low+min)-clipHeight(r,high));
+      max=Math.min(Math.max(0,max),clipHeight(r,high+max)-clipHeight(r,low));
+    }
+    b[1]+=min;b[4]+=max;
+  }
+  cache.set(s,b);
+  return b;
+}
+
+// Conservative elevation envelope in mm, over a patch specified in metres.
+export function hillRange(r:Recipe,x:number,z:number,span:number):[number,number] {
+  const reach=Math.ceil(r.terrain.heightMm*5/8);
+  let min=r.terrain.baseMm-reach,max=r.terrain.baseMm+reach;
+  if (r.terrain.map) {
+    const [dx,dz]=r.district ?? [0,0];
+    const [low,high]=mapRange(r.terrain.map,r.seed,r.terrain.heightMm,
+      x*1000+dx*DISTRICT_MM,z*1000+dz*DISTRICT_MM,span*1000);
+    min=clipHeight(r,r.terrain.baseMm+low);max=clipHeight(r,r.terrain.baseMm+high);
+  }
+  if (r.boundsMm[1]!==-128000) return [min,max];
+  for(const l of landscape(r)){
+    const [a,b]=l.range(x*1000,z*1000,(x+span)*1000,(z+span)*1000);
+    min+=a;max+=b;
+  }
+  return [clipHeight(r,min),clipHeight(r,max)];
 }
 
 /** The rolling hills' height at (x, z) mm: two octaves of noise over the base. */
 export function hillsHeight(r: Recipe, x: number, z: number): number {
+  let lift=0;
+  if(r.boundsMm[1]===-128000)for(const l of layersAt(r,x,z))lift+=l.sample(x,z);
+  const base=baseHeight(r,x,z);
+  return r.boundsMm[1]===-128000 ? clipHeight(r,base+lift) : base;
+}
+function baseHeight(r:Recipe,x:number,z:number) {
   const { baseMm, heightMm } = r.terrain;
+  if(r.district){x+=r.district[0]*DISTRICT_MM;z+=r.district[1]*DISTRICT_MM;}
+  if(r.terrain.map)return clipHeight(r,baseMm+mapHeight(r.terrain.map,r.seed,heightMm,x,z));
   const broad = valueNoise(r.seed, x, z, 16000, 0);
   const fine = valueNoise(r.seed, x, z, 5000, 1);
   return baseMm + idiv(broad * heightMm, 65535) + idiv(fine * idiv(heightMm, 4), 65535) - idiv(heightMm * 5, 8);
@@ -83,7 +251,7 @@ const verticalReach=(s:Stroke)=>s.op==="smooth"&&s.profile?smoothReach(s.radiusM
 export function strokeBox(s: Stroke): [number, number, number, number, number, number] {
   // Erosion has zero weight outside its radius. The halo for normals is
   // included by the chunk intersection, independently of this brush bound.
-  const reach = s.radiusMm + (s.profile || s.op === "erode" || s.op === "smooth" ? 0 : STROKE_MARGIN_MM);
+  const reach = strokeReach(s);
   const box: [number, number, number, number, number, number] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (const p of s.pointsMm) {
     for (let k = 0; k < 3; k++) {
@@ -175,7 +343,7 @@ export function contact(s: Stroke, x: number, z: number, segments?: number[]) {
   }
   return {target,weight:influence(Math.sqrt(best)/radius,p.core,p.curve),side,best};
 }
-export function profileColumn(r: Recipe, s: Stroke, x: number, z: number, segments?: number[]): Column | undefined {
+export function profileColumn(r: Pick<Recipe,"seed"|"district"|"boundsMm">, s: Stroke, x: number, z: number, segments?: number[]): Column | undefined {
   const seed=r.seed;
   const hit=contact(s,x,z,segments);
   if(!hit)return;
@@ -186,9 +354,11 @@ export function profileColumn(r: Recipe, s: Stroke, x: number, z: number, segmen
   }
   if (p.curve === "level") return {target:s.pointsMm[0]![1], weight, delta:0};
   if (s.op === "smooth") return {target, weight:weight*s.strength!/3, delta:0};
-  const size = p.scale;
+  // A wavelength shorter than a pair of control cells aliases into spikes.
+  const size = featureSize(p.scale,p.pitchMm);
   let relief = 1;
   if (s.op === "erode" || p.noise || p.form) {
+    if(r.district){x+=r.district[0]*DISTRICT_MM;z+=r.district[1]*DISTRICT_MM;}
     const wave = (a:number, b:number, length:number, octave:number) =>
       valueNoise(seed, Math.round(a), Math.round(b), Math.round(length), octave)/32768 - 1;
     const warp = wave(x,z,size*1.5,5)*size*.38;
@@ -208,7 +378,7 @@ export function profileColumn(r: Recipe, s: Stroke, x: number, z: number, segmen
       relief=shape(p.form,Math.sqrt(best)/radius,side,wide,grain,fracture,noise);
     } else relief += noise*(.7*wide + .3*grain);
   }
-  const delta = Math.min(radius*.45,p.height*relief) * (s.op === "add" ? -1 : 1);
+  const delta = Math.min(p.pitchMm ? Math.min(320000,radius) : radius*.45,p.height*relief) * (s.op === "add" ? -1 : 1);
   return {target, weight, delta};
 }
 
@@ -265,6 +435,7 @@ function sculpt(r: Recipe, s: Stroke, f: number, x: number, y: number, z: number
   const t = -d / s.radiusMm;
   const weight = t * t * (3 - 2 * t) * s.strength! / 3;
   const seed=r.seed;
+  if(r.district){x+=r.district[0]*DISTRICT_MM;z+=r.district[1]*DISTRICT_MM;}
   const warp = idiv(valueNoise(seed, x, z, 2250, 2) - 32768, 64);
   // Runoff follows winding ridges of noise. Strata cut along gently tilted beds.
   const band = s.pattern === "strata"
@@ -286,12 +457,11 @@ const bedCache = new WeakMap<Recipe,ReturnType<typeof basin>>();
 // Use the very same height, noise, falloff, volume and erosion operations as
 // the dry brush, sampled on the old bed once instead of at every voxel.
 function shift(r:Recipe,s:Stroke,x:number,z:number,y:number) {
-  return -sculpt(r,s,0,x,y,z);
+  return s.profile?.pitchMm ? layer(r,s).sample(x,z) : -sculpt(r,s,0,x,y,z);
 }
 
 // Ignore the entire pre-water history. Keep a two-metre index of only
 // relevant strokes for centreline queries on long or meandering rivers.
-const waterCell = (v:number) => Math.min(159,Math.max(0,Math.floor((v+160000)/2000)));
 function bankEdits(r:Recipe, marks:Mark[]) {
   let first = Infinity, legacy = false;
   for (const m of marks) {
@@ -301,25 +471,59 @@ function bankEdits(r:Recipe, marks:Mark[]) {
   return r.edits.filter(s=>s.id>first || (legacy && s.bank));
 }
 
+// A large uplift can take a channel above the water raster's ceiling,
+// or leave a hanging stream below it. Keep its continuous supported reach
+// and retain the original slot even when temporarily dry: waterfall rocks
+// and editor selections refer to the mark's index. Sample the immutable
+// base only. Later sculpt strokes are accounted for separately below.
+function supportedReach(r:Recipe,m:Mark):Mark {
+  if(m.followBank===undefined)return m;
+  const slack=Math.max(1500,m.depth??350);
+  let from=0,start=0,length=0;
+  for(let i=0;i<m.points.length;i++){
+    const [x,z,h]=m.points[i],y=baseHeight(r,x,z);
+    if(y>24000 || Math.abs(y-h)>slack){
+      from=i+1;
+    }else if(i-from+1>=length){
+      start=from;
+      length=i-from+1;
+    }
+  }
+  if(length===m.points.length)return m;
+  if(m.kind==="river" && length<2)length=0;
+  return {...m,points:m.points.slice(start,start+length)};
+}
+
 /** Render, collision and dirty tracking use this transient copy. Never feed
  * it back into the save, or the next pass would apply each stroke twice. */
 export function adjustedStudio(r:Recipe): Studio | undefined {
-  const input = r.studio;
-  if (!input?.marks || !r.edits.length) return input;
+  const source=r.studio;
+  if (!source?.marks) return source;
   const cached = waterCache.get(r);
   if (cached) return cached;
-  const rivers = input.marks.filter(m=>m.kind==="river");
+  const visible=source.marks.some(m=>m.followBank!==undefined)
+    ? source.marks.map(m=>supportedReach(r,m)) : source.marks;
+  const input=visible===source.marks ? source : {...source,marks:visible};
+  if(input!==source)waterCache.set(r,input);
+  if(!r.edits.length)return input;
+  const rivers = visible.filter(m=>m.kind==="river" && m.points.length);
   if (!rivers.length) return input;
   const edits = bankEdits(r,rivers);
   if (!edits.length) return input;
-  const cells: {s:Stroke,b:ReturnType<typeof strokeBox>}[][] = [];
+  const half=r.boundsMm[3], stride=Math.ceil(2*half/2000);
+  const waterCell = (v:number) => Math.min(stride-1,Math.max(0,Math.floor((v+half)/2000)));
+  // Store each broad pass once instead of copying a reference into
+  // up to 102,400 cells. Merge by ID at each sample to preserve replay.
+  type Entry={s:Stroke,b:ReturnType<typeof strokeBox>};
+  const cells:Entry[][]=[], broad:Entry[]=[];
   for (const s of edits) {
     const b=strokeBox(s), entry={s,b};
-    for (let j=waterCell(b[2]);j<=waterCell(b[5]);j++)
-      for (let i=waterCell(b[0]);i<=waterCell(b[3]);i++) (cells[i+j*160]??=[]).push(entry);
+    const x0=waterCell(b[0]),x1=waterCell(b[3]),z0=waterCell(b[2]),z1=waterCell(b[5]);
+    if((x1-x0+1)*(z1-z0+1)>256){broad.push(entry);continue;}
+    for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++) (cells[i+j*stride]??=[]).push(entry);
   }
   let changed = false;
-  const marks = input.marks.map(m=>{
+  const marks = visible.map(m=>{
     if (m.kind !== "river") return m;
     const depth = m.depth ?? 350;
     // A few intermediate samples let a short brush change the middle of a
@@ -334,7 +538,11 @@ export function adjustedStudio(r:Recipe): Studio | undefined {
         const x=Math.round(a+(u-a)*j/steps), z=Math.round(b+(v-b)*j/steps);
         const level=Math.round(h+(w-h)*j/steps);
         let y=level;
-        for (const {s,b} of cells[waterCell(x)+160*waterCell(z)]??[]) {
+        const local=cells[waterCell(x)+stride*waterCell(z)]??[];
+        let left=0,right=0;
+        while(left<local.length || right<broad.length){
+          const {s,b}=right>=broad.length || left<local.length && local[left].s.id<broad[right].s.id
+            ? local[left++] : broad[right++];
           if (!follows(m,s) || x<b[0] || x>b[3] || z<b[2] || z>b[5] || y-depth<b[1] || y-depth>b[4]) continue;
           // Only a direct hit on the centre moves the surface. Ponds remain level.
           y += Math.round(Math.min(180,Math.max(-180,.2*shift(r,s,x,z,y-depth))));
@@ -356,21 +564,42 @@ export function adjustedStudio(r:Recipe): Studio | undefined {
   return result;
 }
 
-export function sculptedBasin(r:Recipe) {
+// The local page worker already built this exact field for root probes.
+// Structured cloning drops the weak lookup from samples to world windows.
+export function restoreBed(r:Recipe,bed:Plan|null){
+  if(bed){
+    locateBed(bed);
+    if(bed.pages)for(const page of bed.pages.values())locateBed(page);
+  }
+  bedCache.set(r,bed);
+}
+
+export function sculptedBasin(r:Recipe, cache?: BasinCache) {
   const prior = bedCache.get(r);
   if (prior !== undefined) return prior;
   const studio = adjustedStudio(r);
-  const bed = basin(studio===r.studio ? r : {...r,studio});
-  if (!bed?.banks) {
+  const adjusted = studio===r.studio ? r : {...r,studio};
+  const bed = cache ? cache.read(adjusted) : basin(adjusted);
+  if (!bed || (!bed.banks && !bed.pages)) {
     bedCache.set(r,bed);
     return bed;
   }
-  const marks = channels(r);
-  const cut = bed.cut.slice(), fill = bed.fill?.slice();
+  const marks = channels(adjusted), edits=bankEdits(r,marks).map(s=>({s,b:strokeBox(s)}));
+  const result=!edits.length ? bed : bed.pages ?
+    pageIndex(new Map([...bed.pages].map(([key,page])=>[key,sculptPage(r,page,marks,edits)]))) :
+    sculptPage(r,bed,marks,edits);
+  bedCache.set(r,result);
+  return result;
+}
+
+function sculptPage(r:Recipe,bed:Plan,marks:Mark[],edits:{s:Stroke;b:ReturnType<typeof strokeBox>}[]):Plan{
+  if(!bed.banks)return bed;
+  // The raw bed already contains its rim. Copy only when an edit
+  // reaches an owned sample. Most 32 m pages are untouched by a drag.
+  let cut=bed.cut,fill=bed.fill;
   const lo = (v:number)=>Math.max(0,Math.ceil(v/250));
   const hi = (v:number)=>Math.min(bed.size-1,Math.floor(v/250));
-  for (const s of bankEdits(r,marks)) {
-    const b=strokeBox(s);
+  for (const {s,b} of edits) {
     const x1=hi(b[3]-bed.minX), z1=hi(b[5]-bed.minZ);
     for (let j=lo(b[2]-bed.minZ); j<=z1; j++) for (let i=lo(b[0]-bed.minX); i<=x1; i++) {
       const id=i+j*bed.size, owner=bed.banks[id];
@@ -383,10 +612,12 @@ export function sculptedBasin(r:Recipe) {
       const width=(owner&63)/63;
       const weight=.2+.8*ease(saturate((width-.25)/.7));
       const displacement=Math.round(weight*delta);
+      if(cut===bed.cut){cut=cut.slice();fill=fill?.slice();}
       cut[id]=Math.max(-7750,Math.min(24000, y+displacement));
       if (fill && fill[id]!==32767) fill[id]=Math.max(-8000,Math.min(24000,fill[id]+displacement));
     }
   }
+  if(cut===bed.cut)return bed;
   // Lowered banks can widen a channel up to its last drawn corner.
   // Reapply the minimum after sculpting so the sheet cannot float.
   if (bed.rim && fill) for(let i=0;i<cut.length;i++) {
@@ -397,7 +628,6 @@ export function sculptedBasin(r:Recipe) {
   }
   const plan={cut,fill,minX:bed.minX,minZ:bed.minZ,size:bed.size};
   locateBed(plan);
-  bedCache.set(r,plan);
   return plan;
 }
 
@@ -421,19 +651,35 @@ export function chunkSpan(r: Recipe, c: ChunkKey): { origin: [number, number, nu
   return { origin: [c.cx * n - HALO, c.cy * n - HALO, c.cz * n - HALO], size: n + 1 + 2 * HALO };
 }
 
-/** Whether a stroke's box meets a chunk's samples (halo included): the chunks a stroke changes, and must re-mesh. */
+// A column invalidation uses cy=0 as its key. The streaming planner
+// independently resolves the actual occupied layers of that column.
+function dirtyBox(r:Recipe,s:Stroke) {
+  const b=liftedBox(r,s);
+  if(s.profile?.pitchMm)b[1]=b[4]=r.grid.chunkCells*r.grid.cellMm/2;
+  return b;
+}
+
+/** Whether a chunk (or landscape column) must be refreshed, halo included. */
 export function strokeTouches(r: Recipe, s: Stroke, c: ChunkKey): boolean {
   const { origin, size } = chunkSpan(r, c);
   const cell = r.grid.cellMm;
-  const b = strokeBox(s);
+  const b = dirtyBox(r,s);
   for (let k = 0; k < 3; k++) if (origin[k]! * cell > b[k + 3]! || (origin[k]! + size - 1) * cell < b[k]!) return false;
   return true;
 }
 
 /** Every chunk inside the recipe's bounds whose samples a stroke reaches. */
-export function chunksTouched(r: Recipe, s: Stroke): ChunkKey[] {
+export function chunksTouched(r: Recipe, s: Stroke, streamed=false): ChunkKey[] {
   const span = r.grid.chunkCells * r.grid.cellMm;
-  return boxChunks(r,strokeBox(s),span);
+  // The streaming planner only consumes cx and cz. Do not build (and
+  // transfer) up to 64 copies of one column for a broad surface edit.
+  // Use a fresh box so the cached vertical bounds stay valid for meshing.
+  if(streamed && s.profile && s.radiusMm>=span){
+    const box=strokeBox(s);
+    box[1]=box[4]=span/2;
+    return boxChunks(r,box,span);
+  }
+  return boxChunks(r,dirtyBox(r,s),span);
 }
 
 export function foundationChunks(r:Recipe,pads=foundations(r)){
@@ -464,10 +710,23 @@ function heightTile(r: Recipe, origin: number[], size: number, cell = r.grid.cel
 export class HillCache {
   private readonly tiles = new Map<string, Int32Array>();
   private base = "";
+  private erosion?:string;
+  private map?:Recipe["terrain"]["map"];
+  private adjustment="";
   hits = 0;
   get(r: Recipe, origin: number[], size: number): Int32Array {
-    const base = [r.seed, r.terrain.preset, r.terrain.baseMm, r.terrain.heightMm, r.grid.cellMm, size].join("/");
-    if (base !== this.base) {
+    if(r.boundsMm[1]===-128000)return heightTile(r,origin,size);
+    const m=r.terrain.map, erosion=m?.erosion?.deltas;
+    const base = [r.seed, r.district, r.terrain.preset, m?.kind, m?.spanMm, m?.roughness,
+      r.terrain.baseMm, r.terrain.heightMm, r.grid.cellMm, size].join("/");
+    if(this.map?.curve!==m?.curve || this.map?.regions!==m?.regions){
+      const key=m?.curve || m?.regions ? JSON.stringify([m.curve,m.regions]) : "";
+      if(this.adjustment!==key)this.tiles.clear();
+      this.adjustment=key;
+      this.map=m;
+    }
+    if (base !== this.base || this.erosion!==erosion) {
+      this.erosion=erosion;
       this.tiles.clear();
       this.base = base;
     }
@@ -502,7 +761,8 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
   // A cached prefix already contains all edits except the current gesture.
   for (let e = start; e < r.edits.length; e++) {
     const s = r.edits[e]!;
-    const b = strokeBox(s);
+    if(s.profile?.pitchMm) continue;
+    const b = liftedBox(r,s);
     if(origin.some((v,i)=>v*cell>b[i+3] || (v+size-1)*cell<b[i]))continue;
     if (s.op === "erode" && !s.shapeOnly) wear ??= new Uint8Array(values.length);
     const range = (axis: number) => [Math.max(0, Math.ceil(b[axis]! / cell) - origin[axis]!), Math.min(size - 1, Math.floor(b[axis + 3]! / cell) - origin[axis]!)] as const;
@@ -511,23 +771,31 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
       // A profile is projected horizontally. Keep original segment IDs,
       // including the initial point, to preserve the first tie and side.
       const segments = indexed && s.pointsMm.length >= 8
-        ? profileSegments(s, origin, size, cell) : undefined;
+        ? profileSegments(s, origin[0]*cell, origin[2]*cell, (size-1)*cell) : undefined;
       if (segments?.length === 0) continue;
       for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
-        const col = profileColumn(r,s,(origin[0]+i)*cell,(origin[2]+k)*cell, segments);
+        const x=(origin[0]+i)*cell,z=(origin[2]+k)*cell;
+        const col = profileColumn(r,s,x,z,segments);
         if (!col) continue;
-        const lo = indexed ? Math.max(j0, Math.ceil((col.target-verticalReach(s))/cell)-origin[1]) : j0;
-        const hi = indexed ? Math.min(j1, Math.floor((col.target+verticalReach(s))/cell)-origin[1]) : j1;
+        const lift=laterLift(r,s,x,z);
+        const lo = indexed || lift ? Math.max(j0, Math.ceil((lift+col.target-verticalReach(s))/cell)-origin[1]) : j0;
+        const hi = indexed || lift ? Math.min(j1, Math.floor((lift+col.target+verticalReach(s))/cell)-origin[1]) : j1;
         for (let j = lo; j <= hi; j++) {
           const at = i + size * (j + size*k);
-          values[at] = applyProfile(s,col,values[at]!, (origin[1]+j)*cell,wear,at);
+          values[at] = applyProfile(s,col,values[at]!, (origin[1]+j)*cell-lift,wear,at);
         }
       }
       continue;
     }
-    for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const at = i + size * (j + size * k);
-      values[at] = sculpt(r, s, values[at]!, (origin[0] + i) * cell, (origin[1] + j) * cell, (origin[2] + k) * cell, wear, at);
+    const localBox=r.boundsMm[1]===-128000 ? strokeBox(s) : b;
+    for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
+      const x=(origin[0]+i)*cell,z=(origin[2]+k)*cell,lift=laterLift(r,s,x,z);
+      const lo=Math.max(j0,Math.ceil((localBox[1]+lift)/cell)-origin[1]);
+      const hi=Math.min(j1,Math.floor((localBox[4]+lift)/cell)-origin[1]);
+      for(let j=lo;j<=hi;j++){
+        const at = i + size * (j + size * k);
+        values[at] = sculpt(r, s, values[at]!, x,(origin[1]+j)*cell-lift,z, wear, at);
+      }
     }
   }
   for(const pad of foundations(r)){
@@ -574,6 +842,11 @@ export function candidateChunks(r: Recipe): ChunkKey[] {
   const [x0, y0, z0, x1, y1, z1] = r.boundsMm.map((v) => idiv(v, span)) as [number, number, number, number, number, number];
   const keys = new Map<string, ChunkKey>();
   for (let cz = z0; cz < z1; cz++) for (let cx = x0; cx < x1; cx++) {
+    if (r.boundsMm[1]===-128000 || r.terrain.map) {
+      const [lo,hi]=hillRange(r,cx*span/1000,cz*span/1000,span/1000);
+      for(let cy=idiv(lo-1,span);cy<=idiv(hi,span);cy++)keys.set(keyOf({cx,cy,cz}),{cx,cy,cz});
+      continue;
+    }
     let lo = Infinity, hi = -Infinity;
     for (let k = 0; k <= n; k += 4) for (let i = 0; i <= n; i += 4) {
       const h = hillsHeight(r, (cx * n + i) * cell, (cz * n + k) * cell);
@@ -583,7 +856,7 @@ export function candidateChunks(r: Recipe): ChunkKey[] {
     // Sampled every fourth corner: a margin of a metre either side covers what lies between.
     for (let cy = Math.max(y0, idiv(lo - 1000, span)); cy <= Math.min(y1 - 1, idiv(hi + 1000, span)); cy++) keys.set(keyOf({ cx, cy, cz }), { cx, cy, cz });
   }
-  for (const s of r.edits) for (const c of chunksTouched(r, s)) keys.set(keyOf(c), c);
+  for (const s of r.edits) if(!s.profile?.pitchMm) for (const c of chunksTouched(r, s)) keys.set(keyOf(c), c);
   for(const c of foundationChunks(r))keys.set(keyOf(c),c);
   for(const c of bedChunks(r))keys.set(keyOf(c),c);
   return [...keys.values()].sort((a, b) => a.cz - b.cz || a.cy - b.cy || a.cx - b.cx);
@@ -596,8 +869,9 @@ export function bedChunks(r:Recipe, marks=channels({ ...r, studio:adjustedStudio
   const out=new Map<string,ChunkKey>();
   for(const m of marks){
     const margin=m.radius+blendReach(m,r.terrain.baseMm)+halo;
-    for(let n=0;n<m.points.length;n++){
-      const [x,z]=m.points[n],[u,v]=m.points[Math.max(0,n-1)];
+    const footprintPoints=footprint(m);
+    for(let n=0;n<footprintPoints.length;n++){
+      const [x,z]=footprintPoints[n],[u,v]=footprintPoints[Math.max(0,n-1)];
       const lo=(a:number,b:number)=>Math.max(r.boundsMm[0]/span,Math.floor((Math.min(a,b)-margin-1)/span));
       const hi=(a:number,b:number)=>Math.min(r.boundsMm[3]/span-1,Math.floor((Math.max(a,b)+margin)/span));
       for(let cx=lo(x,u);cx<=hi(x,u);cx++)for(let cz=lo(z,v);cz<=hi(z,v);cz++)
@@ -613,9 +887,11 @@ export function bedChunks(r:Recipe, marks=channels({ ...r, studio:adjustedStudio
 export function fieldAt(r: Recipe, x: number, y: number, z: number): number {
   let f = clamp16(y - hillsHeight(r, x, z));
   for (const s of r.edits) {
+    if(s.profile?.pitchMm)continue;
     const b = strokeBox(s);
-    if (x < b[0] || y < b[1] || z < b[2] || x > b[3] || y > b[4] || z > b[5]) continue;
-    f = sculpt(r, s, f, x, y, z);
+    const local=y-laterLift(r,s,x,z);
+    if (x < b[0] || local < b[1] || z < b[2] || x > b[3] || local > b[4] || z > b[5]) continue;
+    f = sculpt(r, s, f, x, local, z);
   }
   f=gradeAt(foundations(r),f,x,y,z);
   const bed=sculptedBasin(r);
@@ -633,34 +909,16 @@ export function fieldReader(r: Recipe, base?: Sample) {
   const span = r.grid.chunkCells * r.grid.cellMm;
   const bed=sculptedBasin(r);
   const pads=foundations(r);
-  const entries = r.edits.map(s => ({ s, b: strokeBox(s) }));
-  const columns = new Map<number, typeof entries>();
-  // Bounds are ±1,000,000 mm, minimum span 200 mm plus the outer brush margin.
-  const key = (cx: number, cz: number) => cx * 16384 + cz;
-  let budget = 16384;
-  for (const entry of entries) {
-    const { b } = entry;
-    const x0 = idiv(b[0], span), x1 = idiv(b[3], span);
-    const z0 = idiv(b[2], span), z1 = idiv(b[5], span);
-    budget -= (x1 - x0 + 1) * (z1 - z0 + 1);
-    if (budget < 0) {
-      columns.clear();
-      break;
-    }
-    for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
-      const k = key(cx, cz);
-      const bucket = columns.get(k);
-      if (bucket) bucket.push(entry);
-      else columns.set(k, [entry]);
-    }
-  }
-  const column = (x: number, z: number) => budget < 0 ? entries : columns.get(key(idiv(x, span), idiv(z, span)));
+  const entries = r.edits.filter(s=>!s.profile?.pitchMm).map(s => ({ s, b: strokeBox(s) }));
+  const column=columnIndex(entries,span);
   const sample: Sample = (x, y, z) => {
     let f = base ? base(x, y, z) : clamp16(y - hillsHeight(r, x, z));
     const nearby = column(x, z);
     if (nearby) for (const { s, b } of nearby) {
-      if (x < b[0] || y < b[1] || z < b[2] || x > b[3] || y > b[4] || z > b[5]) continue;
-      f = sculpt(r, s, f, x, y, z);
+      if(x<b[0] || z<b[2] || x>b[3] || z>b[5])continue;
+      const local=y-laterLift(r,s,x,z);
+      if(local<b[1] || local>b[4])continue;
+      f = sculpt(r, s, f, x, local, z);
     }
     if(pads.length)f=gradeAt(pads,f,x,y,z);
     return bed?cutBed(f,y,bedAt(bed.cut,x,z),bed.fill?bedAt(bed.fill,x,z,true):undefined):f;
@@ -671,21 +929,58 @@ export function fieldReader(r: Recipe, base?: Sample) {
       let top = height;
       const nearby = column(x, z);
       if (nearby) for (const { s, b } of nearby) {
-        if ((s.flow || s.op === "add" || s.op === "smooth" || s.profile?.curve === "level") && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5]) top = Math.max(top, b[4] - (s.op==="smooth" ? verticalReach(s) : s.profile ? 0 : STROKE_MARGIN_MM));
+        if ((s.flow || s.op === "add" || s.op === "smooth" || s.profile?.curve === "level") && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5]) top = Math.max(top, b[4]+laterLift(r,s,x,z) - (s.op==="smooth" ? verticalReach(s) : s.profile ? 0 : STROKE_MARGIN_MM));
+      }
+      const grades:{y:number;weight:number}[]=[];
+      for(const pad of pads){
+        const weight=padWeight(pad,x,z);
+        if(weight)grades.push({y:pad.y,weight});
       }
       // An overlay only indexes the last stroke. Its base may contain raised ground.
       if (base) top = r.boundsMm[4];
       else {
         const baseFloor=bed?.fill?bedAt(bed.fill,x,z,true):32767;
         if(baseFloor!==32767)top=Math.max(top,baseFloor);
-        let graded=false;
-        for(const pad of pads)if(padWeight(pad,x,z)){
-          graded=true;
-          top=Math.max(top,pad.y);
+        for(const pad of grades)top=Math.max(top,pad.y);
+        if(!nearby&&!grades.length){
+          const cut=bed?bedAt(bed.cut,x,z):32767;
+          return cut===32767 ? height : Math.min(top,cut);
         }
-        if(!nearby&&!graded)return bed?Math.min(top,bedAt(bed.cut,x,z)):height;
       }
-      return terrainTop(r, sample, x, z, top);
+      // A vertical search visits the same horizontal sample dozens of
+      // times. Resolve the hills, banks and surface brush weights once.
+      // Keep the original stroke order, Y clipping and half-cell search
+      // for cavities, overlapping cuts and stacked surfaces.
+      const cut=bed?bedAt(bed.cut,x,z):32767;
+      const fill=bed?.fill?bedAt(bed.fill,x,z,true):32767;
+      const hits:{s:Stroke;b:number[];lift:number;col?:Column}[]=[];
+      // A broad brush may reach the ceiling yet raise the ground by only
+      // centimetres. Bound each profile's maximum lift with upward rounding.
+      // Volumetric edits, overlays and saturated base fields keep the full scan.
+      let ceiling=base || (r.boundsMm[1]!==-128000 && r.boundsMm[4]-height>FIELD_MAX) ? Infinity : height;
+      if(nearby)for(const {s,b} of nearby){
+        if(x<b[0]||z<b[2]||x>b[3]||z>b[5])continue;
+        const col=s.profile?profileColumn(r,s,x,z):undefined;
+        if(s.profile && !col)continue;
+        const lift=laterLift(r,s,x,z);
+        if(!s.profile)ceiling=Infinity;
+        else if(col){
+          if(s.op==="smooth" || s.profile.curve==="level")ceiling=Math.max(ceiling,Math.ceil(col.target+lift)+1);
+          else ceiling+=Math.ceil(Math.max(0,-col.delta))+1;
+        }
+        hits.push({s,b,col,lift});
+      }
+      for(const pad of grades)ceiling=Math.max(ceiling,pad.y);
+      if(fill!==32767)ceiling=Math.max(ceiling,fill);
+      return terrainTop(r,y=>{
+        let f=base?base(x,y,z):clamp16(y-height);
+        for(const {s,b,col,lift} of hits){
+          const local=y-lift;
+          if(local>=b[1] && local<=b[4])f=col?applyProfile(s,col,f,local):sculpt(r,s,f,x,local,z);
+        }
+        for(const pad of grades)if(Math.abs(y-pad.y)<2000)f=grade(f,y-pad.y,pad.weight);
+        return bed?cutBed(f,y,cut,fill):f;
+      },top,ceiling);
     },
   });
 }
@@ -694,16 +989,18 @@ export function fieldReader(r: Recipe, base?: Sample) {
  * clipped to each brush box, so its magnitude cannot safely skip empty air.
  * Raise and Smooth can put ground above the hills. Start at the highest possible
  * add in this column, then bracket the surface in half-cell steps. */
-function terrainTop(r: Recipe, sample: Sample, x: number, z: number, top: number): number {
+function terrainTop(r: Recipe, sample: (y:number)=>number, top: number, ceiling:number): number {
   let hi = Math.min(r.boundsMm[4], top);
   const step = Math.max(1, Math.floor(r.grid.cellMm / 2));
-  if (sample(x, hi, z) <= 0) return hi;
+  // Keep the same half-cell phase, including one known air sample.
+  if(hi>ceiling+step)hi-=step*Math.min(Math.floor((hi-r.boundsMm[1])/step),Math.floor((hi-ceiling-1)/step));
+  if (sample(hi) <= 0) return hi;
   while (hi > r.boundsMm[1]) {
     let lo = Math.max(hi - step, r.boundsMm[1]);
-    if (sample(x, lo, z) <= 0) {
+    if (sample(lo) <= 0) {
       while (hi - lo > 1) {
         const mid = Math.floor((hi + lo) / 2);
-        if (sample(x, mid, z) <= 0) lo = mid;
+        if (sample(mid) <= 0) lo = mid;
         else hi = mid;
       }
       return lo;
@@ -713,9 +1010,8 @@ function terrainTop(r: Recipe, sample: Sample, x: number, z: number, top: number
   return NaN;
 }
 
-function profileSegments(s: Stroke, origin: number[], size: number, cell: number) {
-  const x = origin[0]! * cell, z = origin[2]! * cell;
-  const span = (size - 1) * cell, r = s.radiusMm;
+export function profileSegments(s: Stroke, x:number, z:number, span:number) {
+  const r = s.radiusMm;
   const ids: number[] = [];
   for (let i = 0; i < s.pointsMm.length; i++) {
     const a = s.pointsMm[Math.max(0,i-1)]!, b = s.pointsMm[i]!;
@@ -733,7 +1029,20 @@ function strokeIndex(r: Recipe) {
   let remaining = 65536;
   for (const s of r.edits) {
     const keys = chunksTouched(r, s);
-    if ((remaining -= keys.length) < 0) return undefined;
+    if ((remaining -= keys.length) < 0) {
+      // Broad histories can fill the index even on a sparse map. Keep one
+      // box per stroke instead and scan only bounds for a requested chunk.
+      // Preserve order so checkpoint counts still refer to the same prefix.
+      const entries=r.edits.map(s=>({s,b:strokeBox(s)}));
+      return (c:ChunkKey) => {
+        const {origin,size}=chunkSpan(r,c), cell=r.grid.cellMm;
+        const matches:Stroke[]=[];
+        for(const {s,b} of entries){
+          if(!origin.some((v,i)=>v*cell>b[i+3] || (v+size-1)*cell<b[i]))matches.push(s);
+        }
+        return matches;
+      };
+    }
     for (const c of keys) {
       const k = keyOf(c);
       const list = buckets.get(k);
@@ -741,7 +1050,7 @@ function strokeIndex(r: Recipe) {
       else buckets.set(k, [s]);
     }
   }
-  return buckets;
+  return (c:ChunkKey) => buckets.get(keyOf(c)) ?? [];
 }
 
 /** Retain only pre-water, pre-gesture fields. Undo and remote branches can
@@ -756,12 +1065,15 @@ export class BrushCache {
   checkpointHits = 0;
   prepare(r: Recipe) {
     const last = r.edits.at(-1);
+    // Broad lifts move earlier detail. A cached prefix at fixed Y would
+    // point into the wrong band, so rebuild only the requested surface tiles.
+    if (r.boundsMm[1]===-128000) return (c:ChunkKey)=>chunkField(r,c,undefined,undefined,0,true);
     if (!last) return (c: ChunkKey) => chunkField(r, c, this.hills);
     const base = { ...r, studio: undefined, edits: r.edits.slice(0, -1) };
     // JSON array without the closing bracket gives an exact, append-only
     // prefix of complete records. An old asynchronous job cannot reuse or
     // overwrite a newer job's index or checkpoints.
-    const signature = JSON.stringify([base.seed, base.grid, base.boundsMm, base.terrain, ...base.edits]).slice(0,-1);
+    const signature = JSON.stringify([base.seed, base.district, base.grid, base.boundsMm, base.terrain, ...base.edits]).slice(0,-1);
     if (!signature.startsWith(this.signature)) {
       this.fields.clear();
       this.bytes = 0;
@@ -773,11 +1085,11 @@ export class BrushCache {
     const start = r.edits.length - 1;
     return (c: ChunkKey) => {
       const span = r.grid.cellMm * r.grid.chunkCells;
-      if (epoch !== this.epoch || !index || [c.cx,c.cy,c.cz].some((v,i) =>
+      if (epoch !== this.epoch || [c.cx,c.cy,c.cz].some((v,i) =>
           v*span < r.boundsMm[i] || v*span >= r.boundsMm[i+3])) return chunkField(r, c, this.hills);
       const key = keyOf(c);
       const prior = this.fields.get(key);
-      const edits = index.get(key) ?? [];
+      const edits = index(c);
       if (!edits.length) return chunkField(r, c, this.hills, undefined, start, true);
       if (prior) {
         this.fields.delete(key);

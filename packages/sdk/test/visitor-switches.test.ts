@@ -214,7 +214,7 @@ describe("Moving, which both fill", () => {
 describe("the one-time question, how you move at a desk, asked by a client", () => {
   /** A desk: a device whose pointer is a mouse. */
   const atADesk = () => vi.stubGlobal("matchMedia", (q: string) => ({ matches: /fine/.test(q) }));
-  beforeEach(() => vi.useFakeTimers());
+  beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal("location", { search: "?ask=moving" }); });
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();

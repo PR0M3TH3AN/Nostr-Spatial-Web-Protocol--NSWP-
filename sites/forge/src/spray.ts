@@ -1,5 +1,6 @@
 import * as T from "three";
-import { CELL, DRY, type Landscape } from "./landscape.js";
+import { spriteFootprint } from "./sprite-footprint.js";
+import { CELL, DRY, type ChannelPage, type Landscape } from "./landscape.js";
 import { ribbonStations } from "./ribbons.js";
 import type { Mark } from "./voxel/studio.js";
 import { weatherTile } from "./weathering.js";
@@ -11,14 +12,17 @@ type Cascade = { start: T.Vector3; end: T.Vector3; force: number; splash: boolea
 // Inspect the *resolved* channel (after pool and sea clipping). A painted
 // direction or grade alone doesn't imply a fall, e.g. inside a level pond.
 // Sample solid impacts at build time only, even for very wide spillways.
-function sources(plan: Landscape, surface: Surface, budget:number) {
-  const pages=[...plan.channels.values()].filter(p=>p.reach);
-  const falls: Cascade[] = [];
-  let probes = 0;
+// Channel pages are immutable once resolved. Keep only the bounded
+// sequence of steep sites, never the changing model or ground hits.
+const sites=new WeakMap<Landscape,{pages:ChannelPage[]; cells:number[]}>();
+function steepSites(plan:Landscape,pages:ChannelPage[]){
+  const prior=sites.get(plan);
+  if(prior && prior.pages.length===pages.length && pages.every((p,i)=>p===prior.pages[i]))return prior.cells;
+  const cells:number[]=[];
   // Round-robin over page cores. Halos provide up to eight upstream
   // probes, but never own a second emitter on a shared edge.
   const width=pages[0]?.width??0;
-  for(let cell=0;cell<width*width*pages.length && probes<budget;cell++){
+  for(let cell=0;cell<width*width*pages.length && cells.length<512;cell++){
     const page=pages[cell%pages.length],{levels,grade,flow,bank,side:N}=page;
     const order=(Math.floor(cell/pages.length)*40503)%(width*width);
     const i=order%width+page.halo+(Math.floor(order/width)+page.halo)*N;
@@ -31,10 +35,31 @@ function sources(plan: Landscape, surface: Surface, budget:number) {
     const x = (i % N + .5) * CELL+page.minX, z = (Math.floor(i/N) + .5) * CELL+page.minZ;
     const j = index(x+dx,z+dz);
     if (j < 0 || levels[j] === DRY || levels[i] - levels[j] < 80) continue;
+    cells.push(i*pages.length+cell%pages.length);
+  }
+  sites.set(plan,{pages,cells});
+  return cells;
+}
+
+function sources(plan: Landscape, surface: Surface, budget:number) {
+  const falls:Cascade[]=[];
+  if(budget<=0)return falls;
+  const pages=[...plan.channels.values()].filter(p=>p.reach);
+  const candidates=steepSites(plan,pages);
+  for(let n=0;n<Math.min(candidates.length,budget);n++){
+    const cell=candidates[n];
+    const page=pages[cell%pages.length],{levels,flow,bank,side:N}=page;
+    const i=Math.floor(cell/pages.length);
+    const index=(x:number,z:number)=>{
+      const u=Math.floor((x-page.minX)/CELL),v=Math.floor((z-page.minZ)/CELL);
+      return u<0||v<0||u>=N||v>=N?-1:u+v*N;
+    };
+    const dx = flow[2*i] * CELL / 100, dz = flow[2*i+1] * CELL / 100;
+    const x = (i % N + .5) * CELL+page.minX, z = (Math.floor(i/N) + .5) * CELL+page.minZ;
+    const j = index(x+dx,z+dz);
     const ahead = plan.level(x+2*dx,z+2*dz);
     // A solid face or ledge intercepts the moving sheet before it
     // reaches still water. Exclude high ceilings and submerged beds.
-    probes++;
     const hit = surface(x+dx,z+dz,levels[i]+100);
     const rock = Number.isFinite(hit) && hit <= levels[i]+100 && hit >= levels[j]-35;
     const base = rock ? Math.min(hit,levels[i]) : levels[j];
@@ -153,20 +178,20 @@ export class Spray {
   private readonly travel = new T.InstancedBufferAttribute(new Float32Array(3*cap),3);
   private readonly settings = new T.InstancedBufferAttribute(new Float32Array(4*cap),4);
   private readonly mesh: T.Mesh;
+  private readonly load = {value:0};
+  set pressure(p:number){this.load.value=T.MathUtils.clamp(p,0,1);}
   constructor(group: T.Group, clock: {value:number}, _sunlight?: T.Vector4, stream = new T.Vector4(0,0,1,0), ambient = new T.Color(1,1,1)) {
-    const quad = new T.PlaneGeometry(1,1);
     const g = this.geometry;
-    g.setIndex(quad.index);
-    g.setAttribute("position",quad.attributes.position);
+    spriteFootprint(g);
     g.setAttribute("origin",this.origin);
     g.setAttribute("travel",this.travel);
     g.setAttribute("settings",this.settings);
     g.instanceCount = 0;
     this.mesh = new T.Mesh(g,new T.ShaderMaterial({
       transparent:true, depthWrite:false,
-      uniforms:{ clockS:clock, stamps:{value:sprayStamps()}, stream:{value:stream}, ambientTint:{value:ambient}, grain:{value:weatherTile()} },
+      uniforms:{ pressure:this.load, clockS:clock, stamps:{value:sprayStamps()}, stream:{value:stream}, ambientTint:{value:ambient}, grain:{value:weatherTile()} },
       vertexShader:`
-        uniform float clockS;
+        uniform float clockS, pressure;
         uniform vec4 stream; uniform vec3 ambientTint;
         attribute vec3 origin, travel;
         attribute vec4 settings;
@@ -185,6 +210,20 @@ export class Spray {
           vec3 p = origin + travel*t;
           p.y += 4.*arc*t*(1.-t);
           vec4 eye = modelViewMatrix*vec4(p,1.);
+          // The entire billboard has one depth. Clip a fully faded drop
+          // before stretching it, so distant spray costs no fragment work.
+          if(-eye.z>=34. || -eye.z<=.04){
+            gl_Position=vec4(0.,0.,2.,1.);
+            return;
+          }
+          // Keep nearby trajectories intact. Thin distant droplets by
+          // stable instance rank and ease them out before clipping.
+          float trim = pressure*smoothstep(5.,20.,-eye.z)*mix(.45,.24,mist);
+          float rank = fract(float(gl_InstanceID)*.618034);
+          float keep = 1.-smoothstep(1.-trim,1.09-trim,rank);
+          alpha = mix(.78,.32,mist)*smoothstep(.0,.15,t)*(1.-smoothstep(.58,1.,t));
+          alpha *= smoothstep(.04,.36,-eye.z)*(1.-smoothstep(18.,34.,-eye.z))*keep*(1.+.55*trim);
+          if(alpha<.001){gl_Position=vec4(0.,0.,2.,1.);return;}
           vec3 tangent = travel + vec3(0.,4.*arc*(1.-2.*t),0.);
           float scale = length(modelViewMatrix[0].xyz);
           vec2 motion = (mat3(modelViewMatrix)*tangent).xy;
@@ -195,8 +234,6 @@ export class Spray {
           eye.xy += size*(vec2(axis.y,-axis.x)*position.x + axis*position.y*(1.+stretch));
           local = position.xy*2.;
           billow = local*.33 + vec2(settings.y,t*.32);
-          alpha = mix(.78,.32,mist)*smoothstep(.0,.15,t)*(1.-smoothstep(.58,1.,t));
-          alpha *= smoothstep(.04,.36,-eye.z)*(1.-smoothstep(18.,34.,-eye.z));
           tint = vec3(.83,.95,1.)*ambientTint;
           gl_Position = projectionMatrix*eye;
         }`,
@@ -223,6 +260,7 @@ export class Spray {
     this.mesh.renderOrder = 1;
     group.add(this.mesh);
   }
+  hide(){this.mesh.visible=false;}
   rebuild(plan: Landscape | undefined, surface: Surface, marks:Mark[]=[], paths?:ReadonlyMap<Mark,T.Vector3[]>) {
     const g = this.geometry;
     this.mesh.visible = false;

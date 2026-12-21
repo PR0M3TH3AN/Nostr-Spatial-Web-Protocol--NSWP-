@@ -77,3 +77,18 @@ describe("a held hand posed from a controller held as it was", () => {
     mixed.mockRestore();
   });
 });
+
+it("changes editor opacity without moving the controller or replacing the hand material", async () => {
+  const model = await build();
+  const skin = model.group.getObjectByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh;
+  const material = skin.material as THREE.Material;
+  model.pose(pad(REST));
+  expect(material.opacity).toBe(.55);
+  model.pose(pad(REST), true);
+  expect(material.opacity).toBe(1);
+  expect(material.depthTest).toBe(true);
+  expect(material.depthWrite).toBe(false);
+  model.pose(pad(REST));
+  expect(material.opacity).toBe(.55);
+  expect(skin.material).toBe(material);
+});

@@ -1690,9 +1690,14 @@ const files: Record<string, unknown> = {
   const send = buildAgentsRumor({ from: PK1, to: PK2, verb: "send", nonce: TWO, now: T0 + 5, content: { session: SESSION, text: "Make the door in the Grove a little wider." } })!;
   const state = buildAgentsRumor({ from: PK2, to: PK1, verb: "state", nonce: TWO, now: T0 + 1, answers: list.id, content: { host: "laptop", at: T0 + 1, sessions: [{ id: SESSION, kind: "claude", name: "grove-door", state: "idle", can: ["send", "wake"] }] } })!;
   const result = buildAgentsRumor({ from: PK2, to: PK1, verb: "result", nonce: ONE, now: T0 + 6, answers: send.id, content: { ok: true, how: "resume", delivery: "started" } })!;
+  const interaction = { id: TWO, expires: T0 + 600, kind: "permission", title: "Codex", questions: [{ text: "Run npm test in this project?", options: ["Allow once", "Deny"], free: false }] };
+  const answer = buildAgentsRumor({ from: PK1, to: PK2, verb: "answer", nonce: "ab".repeat(16), now: T0 + 15, content: { session: SESSION, id: TWO, answers: [1] } })!;
+  const download = buildAgentsRumor({ from: PK1, to: PK2, verb: "download", nonce: TWO, now: T0 + 12, content: { session: SESSION, id: ONE } })!;
   const tagsOf = (r: { tags: string[][] }) => r.tags;
   const opened = [
     { name: "list", description: "The owner asks a host for its sessions, and to be told of changes while the panel watches.", reader: "key2", wrap: wrap(list, KEY1, PK2) },
+    { name: "answer", description: "A paired owner declines one live request.", reader: "key2", wrap: wrap(answer, KEY1, PK2) },
+    { name: "download", description: "A paired owner requests a file offered for one session.", reader: "key2", wrap: wrap(download, KEY1, PK2) },
     { name: "send", description: "The owner's words for one session.", reader: "key2", wrap: wrap(send, KEY1, PK2) },
     { name: "state", description: "The host's answer to `list`: `answers` is the command's rumor id (its `e` tag).", reader: "key1", wrap: wrap(state, KEY2, PK1) },
     { name: "result", description: "The host's answer to `send`.", reader: "key1", wrap: wrap(result, KEY2, PK1) },
@@ -1721,6 +1726,8 @@ const files: Record<string, unknown> = {
   const drop = (name: string) => (opened.find((c) => c.name === name)!.expect as { drop?: string }).drop;
   const read = (name: string) => opened.find((c) => c.name === name)!.expect as { verb?: string; nonce?: string; answers?: string; content?: unknown; from?: string };
   expectEqual("agents/list", [read("list").verb, read("list").nonce, read("list").content, read("list").from], ["list", ONE, { watch: true }, PK1]);
+  expectEqual("agents/answer", [read("answer").verb, read("answer").content], ["answer", { session: SESSION, id: TWO, answers: [1] }]);
+  expectEqual("agents/download", [read("download").verb, read("download").content], ["download", { session: SESSION, id: ONE }]);
   expectEqual("agents/list_tags", tagsOf(list), [["p", PK2], ["v", AGENTS_VERSION], ["verb", "list"], ["nonce", ONE]]);
   expectEqual("agents/state_answers", [read("state").answers, read("result").answers], [list.id, send.id]);
   expectEqual(
@@ -1752,7 +1759,8 @@ const files: Record<string, unknown> = {
     kind: AGENTS_KIND,
     version: AGENTS_VERSION,
     limits: AGENTS_LIMITS,
-    written: { list, send, state, result },
+    interaction,
+    written: { list, send, download, answer, state, result },
     opened,
     refused,
     fresh,

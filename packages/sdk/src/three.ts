@@ -271,7 +271,11 @@ export function setPortalPicture(window: THREE.Object3D, pano: THREE.Texture | n
   if (soft) hold.soft = next;
   else hold.amount = next;
   // Gone at once: nothing of the old picture is read again.
-  if (!pano && fade === 0) uniform.value = blank();
+  if (!pano && fade === 0) {
+    uniform.value = blank();
+    if (hold.material.uniforms.water!.value < 0.5)
+      for (const r of hold.material.uniforms.ripples!.value as THREE.Vector4[]) r.w = 0;
+  }
   hold.material.uniforms.amount!.value = amountNow(hold);
   hold.material.uniforms.softAmount!.value = fadeNow(hold, hold.soft);
 }
@@ -294,11 +298,28 @@ const waters = new WeakMap<THREE.Object3D, WaterHold>();
 export function ripplePortal(window: THREE.Object3D, at: THREE.Vector3, strength = 1): void {
   const hold = waters.get(window);
   if (!hold || hold.material.uniforms.water!.value < 0.5) return;
+  impulse(window, hold, at, strength);
+}
+
+/** A confirmed passage through this particular pane. Ordinary water touches never disturb glass. */
+export function glassPassage(window: THREE.Object3D, at: THREE.Vector3, motion = true): void {
+  const hold = waters.get(window);
+  if (!hold || hold.material.uniforms.water!.value > 0.5 || !Number.isFinite(at.x + at.y + at.z)) return;
+  impulse(window, hold, at, motion && hold.motion() ? 1 : 0.25);
+}
+
+function impulse(window: THREE.Object3D, hold: WaterHold, at: THREE.Vector3, strength: number): void {
   window.updateWorldMatrix(true, false);
   const local = window.worldToLocal(at.clone());
   const { min, max } = hold.box;
   const u = THREE.MathUtils.clamp((local.x - min.x) / Math.max(1e-6, max.x - min.x), 0, 1);
   const v = THREE.MathUtils.clamp((local.y - min.y) / Math.max(1e-6, max.y - min.y), 0, 1);
+  if (hold.material.uniforms.water!.value < 0.5) {
+    const scale = new THREE.Vector3().setFromMatrixScale(window.matrixWorld);
+    const h = Math.max(1e-6, (max.y - min.y) * scale.y);
+    hold.material.uniforms.paneHeight!.value = h;
+    hold.material.uniforms.aspect!.value = (max.x - min.x) * scale.x / h;
+  }
   const slots = hold.material.uniforms.ripples!.value as THREE.Vector4[];
   slots[hold.next % PORTAL_WATER.ripples]!.set(u, v, hold.clock(), Math.max(0, Math.min(3, strength)));
   hold.next++;
@@ -366,6 +387,24 @@ const WINDOW_BODY = `      void main(){
             light += ring * 0.06;
             glint += max(ring, 0.0) * 0.05;
           }
+        } else if (rippling > 0.5) {
+          for (int i = 0; i < ${PORTAL_WATER.ripples}; i++) {
+            vec4 r = ripples[i];
+            float age = time - r.z;
+            if (r.w <= 0.0 || age < 0.0 || age >= rippleS) continue;
+            vec2 d = (vUv - r.xy) * vec2(aspect, 1.) * paneHeight;
+            float dist = length(d);
+            float fade = 1. - age / rippleS;
+            if (still > .5 || r.w < .5) {
+              glint += .05 * fade * (1. - smoothstep(0., .22, dist));
+            } else {
+              float front = dist - age * 1.6;
+              float wave = fade * (1. - smoothstep(.0, .045, abs(front)) +
+                .28 * (1. - smoothstep(.0, .036, abs(front + .115))));
+              glint += .37 * wave;
+              bend += .012 * wave * d / max(.001, dist);
+            }
+          }
         }
         // Under the water before any picture: a soft field of the door's own colour, dim at the foot and the sides and
         // lighter towards the top of the arch, bent by the same water so it reads as depth, not paint.
@@ -404,6 +443,7 @@ const WINDOW_BODY = `      void main(){
           }
           colour = colour * (1.0 + light) + vec3(0.55, 0.8, 1.0) * (edge * 0.4 + max(light, 0.0) * 0.2 + glint);
         }
+        if (water < .5) colour += vec3(.42, .74, 1.) * glint;
         gl_FragColor = vec4(colour, 1.0);
         #include <colorspace_fragment>
       }`;
@@ -416,7 +456,7 @@ const WINDOW_BODY = `      void main(){
  */
 export function windowFragment(batched: boolean): string {
   const own = `uniform sampler2D pano; uniform float amount; uniform sampler2D soft; uniform float softAmount; uniform vec3 field; uniform sampler2D mask; uniform float useMask; uniform mat3 toLocal; uniform vec3 center; uniform float reach;
-      uniform float flatPicture; uniform float water; uniform float still; uniform float time; uniform float aspect; uniform float rippleS; uniform float rippling;
+      uniform float paneHeight; uniform float flatPicture; uniform float water; uniform float still; uniform float time; uniform float aspect; uniform float rippleS; uniform float rippling;
       uniform vec4 ripples[${PORTAL_WATER.ripples}];
       varying vec3 vWorld; varying vec2 vUv;
       #define SOFT(at) texture2D(soft, at)
@@ -428,7 +468,7 @@ export function windowFragment(batched: boolean): string {
       varying vec3 vWorld; varying vec2 vUv; flat varying vec4 vLook; flat varying vec4 vState; flat varying vec3 vField; flat varying vec3 vCenter; flat varying mat3 vToLocal;
       #define SOFT(at) texture(softs, vec3(at, vState.z))
       #define PANO(at) vec4(0.0)
-      #define WINDOW_LOCALS float aspect = vLook.x; float reach = vLook.y; float flatPicture = vLook.z; float water = vLook.w; float time = vState.x; float still = vState.y; float softAmount = vState.w; float amount = 0.0; float rippling = 0.0; vec3 field = vField; vec3 center = vCenter; mat3 toLocal = vToLocal;
+      #define WINDOW_LOCALS float paneHeight = 1.; float aspect = vLook.x; float reach = vLook.y; float flatPicture = vLook.z; float water = vLook.w; float time = vState.x; float still = vState.y; float softAmount = vState.w; float amount = 0.0; float rippling = 0.0; vec3 field = vField; vec3 center = vCenter; mat3 toLocal = vToLocal;
 `;
   return `${batched ? shared : own}${WINDOW_BODY}`;
 }
@@ -469,7 +509,8 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
       still: { value: 0 },
       time: { value: 0 },
       aspect: { value: aspect },
-      rippleS: { value: PORTAL_WATER.rippleS },
+      paneHeight: { value: 1 },
+      rippleS: { value: water ? PORTAL_WATER.rippleS : 0.8 },
       rippling: { value: 0 },
       ripples: { value: Array.from({ length: PORTAL_WATER.ripples }, () => new THREE.Vector4(0, 0, -1e4, 0)) },
     },
@@ -503,7 +544,7 @@ export function createPortalWindow(geometry: THREE.BufferGeometry, pano: THREE.T
 
 /** Whether a ripple is spreading on a window now. */
 const ripplingAt = (hold: WaterHold, now: number): boolean =>
-  (hold.material.uniforms.ripples!.value as THREE.Vector4[]).some((r) => r.w > 0 && now - r.z >= 0 && now - r.z <= PORTAL_WATER.rippleS);
+  (hold.material.uniforms.ripples!.value as THREE.Vector4[]).some((r) => r.w > 0 && now - r.z >= 0 && now - r.z <= hold.material.uniforms.rippleS!.value);
 
 type WindowDrawn = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, window: THREE.Mesh) => void;
 let windowDrawn: WindowDrawn | null = null;
@@ -869,7 +910,7 @@ export { CASUAL_COMFORT, DEFAULT_COMFORT, INTENSE_COMFORT, isIntense, readPad, t
 export { addPanelControls, createPanels, type Panel, type PanelContent, type PanelInfo, type Panels, type PanelsOptions } from "./panels.js";
 export { LIBRARY_LIMITS, PANEL_LIMITS, PANEL_LOOKS, type LibraryItem, type PanelLook, type PanelPlace, type PanelRecord, type PanelSource } from "./panel-store.js";
 export { createStay, markComingBack, STAY_BACK_SEC, wasRefreshed, type Stay, type Stood } from "./stay.js";
-export { watchFresh, type Fresh, type FreshOptions } from "./fresh.js";
+export { runningBuild, watchFresh, type Fresh, type FreshOptions } from "./fresh.js";
 export { freshAction } from "./ui/fresh.js";
 export { createDragLook, createStepPace, createStroll, dotsBetween, DOUBLE_TAP, DRAG_LOOK, dragTurn, FACE_RATE, LEVEL_RATE, levelled, TILT_LIMIT, KEY_TURN, PATH_MOST, reachOf, RUN, TAP_REACH, TOP_SPEED, WALK_SPEED, type StepPace, type Stroll } from "./stroll.js";
 export { createFloorMarks, type FloorMarks } from "./floor-mark.js";
@@ -953,3 +994,4 @@ export { createDetailsPanel, costWords, DETAILS, detailsAt, detailsFacts, detail
 
 export { addCameraControls, canRecord, recordClip, saveFile, takePicture, takeSelfie, type Camera, type CameraOptions, type Capture, type Clip } from "./camera.js";
 export { addTalk, lineSeconds, talkLines, talkHeardFrom, TALK_HINT, TALK_PANEL, WALK_AWAY, OPENING_MS, ENDED_STAYS_S, type AddTalkOptions, type Talk, type TalkView, type TalkVoice } from "./talk.js";
+export { createPortalThreshold, createPortalProbe, createPortalWalk, type DoorSurface, type Contact, type Sample, type Decision, type Threshold } from "./portal-threshold.js";

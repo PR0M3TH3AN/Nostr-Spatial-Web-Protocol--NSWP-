@@ -75,9 +75,15 @@ function pageMayFill(): boolean {
  * `arrival.read()` calls it. A client's own page calls it itself, after
  * saying what the visitor arrived with (`arriveWith`).
  */
-export function resumeFullscreen(presenting: () => boolean = () => false): void {
+export function resumeFullscreen(presenting: () => boolean = () => false, mode: "resume" | "manual" = "resume"): void {
   if (resumed || typeof document === "undefined") return;
   resumed = true;
+  // Editors can reserve all initial presses for their tools. Call before
+  // arrival.read() so neither entry route installs a first-press listener.
+  if (mode === "manual") {
+    meetClient();
+    return;
+  }
   // What they arrived with comes first: it is what they prefer now, wherever they said so.
   const came = arrivedSettings().full;
   let kept = false;

@@ -1,3 +1,16 @@
+import {DistrictStage} from "./district-stage.js";
+import {DoorDraft,doorRows} from "./door-draft.js";
+import type {DoorDetails} from "./door-details.js";
+import { mapSides } from "./map-size.js";
+import { signedAtlas, remoteAtlas, stageAtlas } from "./atlas-network.js";
+import type { PublicDistrict } from "./atlas-publish.js";
+import { openRelease, prepareHosts } from "./release.js";
+import { RELEASE } from "./release-codec.js";
+import { canonical } from "./voxel/canonical.js";
+import { exactPublicEvent, postAtlas } from "./cloud.js";
+import {openAtlasDevice} from "./atlas-device.js";
+import {WorldAtlas} from "./world-atlas.js";
+import {editDistrict,readDistrict,type AtlasHead,type Address} from "./atlas-editor.js";
 import {defaultMotion, type Motion} from "./motion.js";
 import { BlossomTiles } from "./blossom-tiles.js";
 import {inputRows} from "./input-tools.js";
@@ -5,8 +18,9 @@ import { worldPictures } from "./world-pictures.js";
 import { device } from "./device.js";
 import {previewFor} from "./hud-tools.js";
 import { prepareParts, savePart } from "./release.js";
-import type { Pending, Pin } from "./release-codec.js";
-import { opening } from "./opening.js";
+import { PageReuse } from "./page-reuse.js";
+import { type Pending, type Pin } from "./release-codec.js";
+import { openForgePage, opening } from "./opening.js";
 import { worldSigner } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
@@ -25,7 +39,13 @@ import {
   type Entry,
 } from "./library.js";
 import { asBackdrop } from "./scenery.js";
-import { newRecipe, stateRoot, type Recipe } from "./voxel/recipe.js";
+import { regions } from "./voxel/regions.js";
+import type { GenerationOptions } from "./landscape-generation.js";
+import { elevationControls } from "./elevation-controls.js";
+import { identityCurve } from "./voxel/elevation-curve.js";
+import { seaControls } from "./elevation-tools.js";
+import { initialSea, landscapeWorld, terrainChoices, type TerrainChoice } from "./landscape-world.js";
+import { stateRoot, type Recipe } from "./voxel/recipe.js";
 
 import { browser } from "./browse.js";
 import { type Door } from "./doors.js";
@@ -42,8 +62,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let who = account(signer),
     busy = false,
     status = "",
-    flat = true,
-    side:64|320 = 64,
+    terrain:TerrainChoice = "flat",
+    choosingTerrain = false,
+    relief = 100,
+    roughness = 60,
+    side:64|320|640 = 64,
     page = 0;
   let rows: Entry[] = [],
     selected: Entry | undefined,
@@ -53,12 +76,20 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let publishSize = "";
   let parts: Pending[] = [], pins: Pin[] = [];
   // Only remember previously confirmed public files during this account's visit.
+  const reuse=new PageReuse(), districtReuse=new PageReuse();
   const verified = new Map<string, Pin>();
+  function remember(pin:Pin) {
+    // Two sets of scene, system, model, horizon, leaf and branch locations. Never reuse private files.
+    if(verified.size>=322 && !verified.has(pin.hash))verified.delete(verified.keys().next().value!);
+    verified.set(pin.hash,pin);
+  }
   function clearParts() { parts = []; pins = []; }
   // This is an intent to reopen the review only. Signing always requires a
   // fresh press after sign-in, with the current account and exact revision.
   let reviewAfterLogin: string | undefined;
   let listing: Policy | undefined;
+  let door: DoorDraft | undefined;
+  let priorDoor: {author:string;world:string;root:string;details:DoorDetails}|undefined;
   let confirm: Document | undefined,
     shared = "";
   if (who) f.prefix = localPrefix(who);
@@ -86,6 +117,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     history = "";
     page = 0;
     clearParts();
+    door = undefined;
     confirm = undefined;
   };
   const images = worldPictures(root=>device.body(localPrefix(who)+root),()=>c.add());
@@ -103,8 +135,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     c.add();
   }
   let pendingRefresh = false;
-  const check = (owner: string | null) => {
-    if (owner !== who || who !== account(signer)) throw Error("Account changed. Try again.");
+  // Returning to the same public key never revives a previous public review.
+  let accountSession = Symbol();
+  const check = (owner: string | null, session = accountSession) => {
+    if (session !== accountSession || owner !== who || who !== account(signer)) throw Error("Account changed. Try again.");
   };
   async function run(text: string, task: () => Promise<void>) {
     if (busy) {
@@ -118,7 +152,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       await task();
     } catch (e) {
       status=(e instanceof Error ? e.message : "World unavailable.").slice(0, 180);
-      f.warning(status);
+      f.warning(status,{tool:"world",operation:text.startsWith("Saving")?"save":text.startsWith("Opening")?"load":"other"});
     } finally {
       busy = false;
       display();
@@ -204,6 +238,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     active = rows.find((r) => key(r) === key(doc.info))!;
   }
   function save(name?: string) {
+    if(f.stream)return fullCopy(name);
     return run("Saving on this device…", async () => {
       check(who);
       const doc = snapshot(name ?? (f.team?.active && !f.team.hosting ? "Co-op copy" : undefined));
@@ -234,23 +269,67 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       }
     });
   }
+  // A refresh must leave an independently readable local revision, even if
+  // an account index already lists the root. No automatic uploads.
+  let verifiedRefresh: (() => boolean) | undefined;
+  const safe = () => !busy && f.ready && !f.hydrating && !f.busyDrawing && !f.placing &&
+    !f.team?.active && !f.team?.blocked && !f.stream?.editing && !f.pen.book?.draft &&
+    (!f.bench || f.bench.safeToRefresh) && who === account(signer);
+  f.refreshSafe = () => {
+    const final = verifiedRefresh;
+    verifiedRefresh = undefined;
+    return safe() && (!final || final());
+  };
+  f.prepareRefresh = async () => {
+    verifiedRefresh = undefined;
+    if (!safe()) return false;
+    const owner = who, prefix = f.prefix, root = f.root, stream = f.stream;
+    const current = () => safe() && owner === who && prefix === f.prefix && root === f.root && stream === f.stream;
+    if (!stream) {
+      const lib = new Library(device, prefix === "forge:" ? null : owner);
+      if (lib.prefix !== prefix) return false;
+      const doc = snapshot();
+      await lib.recoverDraft(root);
+      if (!current()) return false;
+      await lib.put(doc.info, doc.recipe, true);
+      if (!current() || !await lib.get(doc.info) || !lib.list().some(r => r.root === root) ||
+          device.getItem(prefix + "last") !== root) return false;
+    }
+    if (!current()) return false;
+    verifiedRefresh = () => {
+      if (!current()) return false;
+      if (!stream && !owner && root) window.history.replaceState({ ...window.history.state, forgeGuestRefresh: root }, "");
+      return true;
+    };
+    return true;
+  };
+  // Both scene changes and benchmark navigation must leave the current edit recoverable.
+  async function preserveDraft(owner: string | null, root: string | null) {
+    check(owner);
+    if (!f.ready || root !== f.root) throw Error("Landscape changed. Open again when ready.");
+    if (!f.stream && (f.strokes || f.recipe().studio) && root !== active?.root && !rows.some((r) => r.root === root)) {
+      const draft = snapshot();
+      // A guest drawing must not be silently promoted to an account save.
+      await new Library(device, f.prefix === "forge:" ? null : owner).put(draft.info, draft.recipe);
+      check(owner);
+      if(!f.ready||root!==f.root)throw Error("Landscape changed. Open again when ready.");
+    }
+  }
   // Resolve and verify everything first. Preserve unsaved edits locally before changing scenes.
-  function load(get: () => Promise<{ recipe: Recipe; info?: Entry; stream?:BlossomTiles }>, copy = false, play = false) {
+  type Visit = {atlas:WorldAtlas;at:Address;seed:number;terrain:string};
+  let visit:Visit|undefined;
+  function load(get: () => Promise<{ recipe: Recipe; info?: Entry; head?:AtlasHead; stream?:BlossomTiles; visit?:Visit }>, copy = false, play = false, sample?:"highlands"|"bellwater640") {
     return run("Opening landscape…", async () => {
-      const owner = who,
+      const owner = who, session = accountSession,
         root = f.root;
       if (!f.ready) throw Error("Finish sculpting first.");
-      const { recipe, info, stream } = await get();
-      check(owner);
-      if (!f.ready || root !== f.root) throw Error("Landscape changed. Open again when ready.");
-      if (!f.stream && (f.strokes || f.recipe().studio) && root !== active?.root && !rows.some((r) => r.root === root)) {
-        const draft = snapshot();
-        // A guest drawing must not be silently promoted to an account save.
-        await new Library(device, f.prefix === "forge:" ? null : owner).put(draft.info, draft.recipe);
-        check(owner);
-        if(!f.ready||root!==f.root)throw Error("Landscape changed. Open again when ready.");
-      }
-      await f.load(recipe, localPrefix(owner), () => owner === account(signer),stream);
+      const { recipe, info, stream, head, visit:nextVisit } = await get();
+      const current = () => owner === account(signer) && ((!head && !nextVisit) || session === accountSession);
+      if (!current()) throw Error("Account changed.");
+      await preserveDraft(owner, root);
+      await f.load(recipe, localPrefix(owner), current,stream);
+      if (!current()) throw Error("Account changed.");
+      if(sample)f.openSample(sample);
       previewFor(f)?.reset();
       level = undefined;
       reviewAfterLogin = undefined;
@@ -261,10 +340,15 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       browse.close();
       f.closeWorlds?.();
       active = info && !copy && !stream ? info : undefined;
+      neighbour.clear();
+      visit=nextVisit;
+      loadedRoot=f.root;
+      currentAtlas=head&&active?{head,world:active.world,prefix:localPrefix(owner)}:undefined;
+      heads=undefined;
       if(stream){
         f.arrivePublished();
         if(!kit.editingBlocked?.())kit.closeEditor?.();
-        say("Streaming "+info!.name+" · Edit loads a verified local copy.");
+        say("Streaming "+info!.name+(stream.spatial?" · Edit to sculpt locally. Save for all tools.":" · Edit loads a verified local copy."));
         return;
       }
       // Take the complete snapshot before starting the asynchronous view transition.
@@ -285,13 +369,40 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       say(copy ? "Opened a new local copy. Save to sync it." : "Opened " + (active?.name ?? "new landscape"));
     });
   }
+  async function fullCopy(name?:string){
+    const stream=f.stream;
+    if(!stream||busy||f.hydrating||!f.ready)return;
+    f.hydrating=true;
+    const owner=who, prefix=f.prefix;
+    try{
+      await load(async()=>{
+        const recipe=await stream.editable();
+        const info={...stream.index.info,...(name?{name:title(name)}:{})};
+        return {info,recipe};
+      },true);
+      if(f.stream||owner!==who||!active||active.root!==f.root)return;
+      if(!stream.bundled)for(const p of stream.allPins)remember(p);
+      if(stream.editing){
+        const key=stream.draftKey(prefix);
+        await device.write(key,[[key+"last","[]"]]).catch(()=>say("Copy saved. The regional draft is still available."));
+      }
+    }finally{f.hydrating=false;}
+  }
   f.editStream=()=>{
     const stream=f.stream;
-    if(!stream||busy||f.hydrating)return;
+    if(!stream||busy||f.hydrating||!f.ready)return;
+    if(!stream.spatial||stream.editing)return void fullCopy();
+    const owner=who,key=stream.draftKey(f.prefix);
     f.hydrating=true;
-    say("Checking all tiles before editing…");
-    void load(async()=>({info:stream.index.info,recipe:await stream.editable()}),true)
-      .finally(()=>{f.hydrating=false;});
+    stream.cancel();
+    void run("Checking regional draft…",async()=>{
+      await device.prepare(key);
+      const strokes=JSON.parse(device.getItem(key+"last")??"[]");
+      check(owner);
+      if(stream!==f.stream||!f.ready)throw Error("Landscape changed. Try again.");
+      await f.startRegionalEdit(strokes);
+      say("Regional sculpt · Undo and redo locally. Worlds → Save full copy unlocks every tool.");
+    }).finally(()=>{f.hydrating=false;});
   };
   async function retrieve(row: Entry) {
     const cached = await library()
@@ -326,17 +437,119 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const row = selected!;
     return load(() => retrieve(row), copy || rows.find((r) => r.world === row.world)?.root !== row.root);
   }
+  let loadedRoot:string|null=null;
+  async function stageNext(from:Visit,step:Address,signal:AbortSignal,focus:{x:number;z:number}){
+    const at:Address=[from.at[0]+step[0],from.at[1]+step[1]];
+    const release=await from.atlas.get(...at);
+    signal.throwIfAborted();
+    if(!release)return;
+    const doc=release.format===RELEASE ? await openRelease(release,signal) : await BlossomTiles.start(release,false,signal,focus);
+    signal.throwIfAborted();
+    const {seed,district}=doc.recipe;
+    if(!district||district[0]!==at[0]||district[1]!==at[1]||seed!==from.seed||
+        canonical(doc.recipe.terrain)!==from.terrain)throw Error("District does not match this atlas.");
+    return doc;
+  }
+  async function localNext(head:AtlasHead,at:Address,signal:AbortSignal){
+    const db=await openAtlasDevice(localPrefix(who));
+    try{
+      signal.throwIfAborted();
+      return await readDistrict(new WorldAtlas(db.store,head.root),at);
+    }finally{db.close();}
+  }
+  const eligible=()=>f.playing&&!f.view.active&&!busy&&!f.team?.active&&!f.stream?.editing&&
+    !f.hydrating&&f.mechanics.held===undefined&&!f.canRedo&&f.root===loadedRoot&&f.mapSide===640&&!!kit.shiftDistrict;
+  async function prepare(x:number,z:number,step:Address,signal:AbortSignal){
+    const from=visit,head=attached(),r=f.recipe(),here=r.district,session=accountSession;
+    if(!here)return;
+    const at:Address=[here[0]+step[0],here[1]+step[1]];
+    const focus={x:step[0]?-step[0]*316:x,z:step[1]?-step[1]*316:z};
+    const current=()=>!signal.aborted&&session===accountSession&&who===account(signer)&&eligible()&&from===visit&&
+      head===attached()&&f.recipe().district?.[0]===here[0]&&f.recipe().district?.[1]===here[1];
+    const doc=from?await stageNext(from,step,signal,focus):head?await localNext(head,at,signal):undefined;
+    if(!doc||!current()||doc.recipe.seed!==r.seed||canonical(doc.recipe.terrain)!==canonical(r.terrain))return;
+    const stage=await f.prepareDistrict(doc.recipe,step,focus,signal,"stream" in doc?doc.stream as BlossomTiles:undefined);
+    if(!stage)return;
+    return {stage,current,at,from,step,info:doc.info};
+  }
+  const neighbour=new DistrictStage<Awaited<ReturnType<typeof prepare>>>(16);
+  let walking=false;
+  f.approachDistrict=(x,z)=>{
+    f.districtExit=undefined;
+    if(walking)return;
+    if((!visit&&!currentAtlas)||(!x&&!z)||!eligible()||(!visit&&!attached())){neighbour.clear();return;}
+    neighbour.approach(x,z,(step,signal)=>prepare(x,z,step,signal));
+    const next=neighbour.ready;
+    if(!next)return;
+    if(!next.current()){neighbour.clear();return;}
+    const distance=x*next.step[0]+z*next.step[1];
+    if(distance<318||Math.abs(next.step[0]?z:x)>318||!f.clearPass(next.stage,x,z))return;
+    f.districtExit=next.step;
+    // Exact boundary vertices belong to either side. Require positive
+    // overshoot so a stationary player cannot oscillate on a shared edge.
+    if(distance<=320)return;
+    walking=true;
+    void f.crossDistrict(next.stage,next.current).then(ok=>{
+      if(!ok)return;
+      loadedRoot=f.root;
+      if(next.from)visit={...next.from,at:next.at};
+      else if(currentAtlas){
+        // Keep the persisted head as the CAS parent until an explicit save.
+        active=next.info;
+        currentAtlas.world=active.world;
+      }
+      previewFor(f)?.reset();
+      reset();
+    }).catch(()=>say("Could not cross this district. Open Worlds to travel."))
+      .finally(()=>{walking=false;neighbour.clear();f.districtExit=undefined;});
+  };
+  function openDistrict(source:string|Visit, step:Address=[0,0]){
+    if(f.stream?.editing||f.hydrating||f.team?.active)return say("Save a full copy or finish co-op before travelling.");
+    return load(async()=>{
+      const session=accountSession, owner=who, initial=typeof source==="string";
+      const link=initial?signedAtlas(await exactPublicEvent(source)):source;
+      check(owner,session);
+      await prepareHosts();
+      check(owner,session);
+      const atlas="atlas" in link ? link.atlas : remoteAtlas(link);
+      const at:Address=[link.at[0]+step[0],link.at[1]+step[1]];
+      neighbour.clear();
+      check(owner,session);
+      const release=await atlas.get(...at);
+      check(owner,session);
+      if(!release)throw Error("No published district at "+at.join(", ")+".");
+      const doc=release.format===RELEASE ? await openRelease(release) : await BlossomTiles.start(release);
+      const {seed,district}=doc.recipe, terrain=canonical(doc.recipe.terrain);
+      if(!district||district[0]!==at[0]||district[1]!==at[1]||
+        (!initial&&(seed!==source.seed||terrain!==source.terrain)))throw Error("District does not match this atlas.");
+      if(f.stream?.editing||f.hydrating)throw Error("Save a full copy before travelling.");
+      return {...doc,visit:{atlas,at,seed,terrain}};
+    },true,true);
+  }
   const fromRef = (s: string, latest = false) =>
     load(
       () => resolveWorld(s, signer, latest || (s.startsWith("https://") && new URL(s).searchParams.get("latest") === "1")),
       true,
     );
+  const randomSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
+  let previewSeed=randomSeed();
+  const preferences=new Map<TerrainChoice,GenerationOptions>();
+  let curveOpen=false;
+  const features=():GenerationOptions=>preferences.get(terrain) ?? (Object.hasOwn(regions,terrain)
+    ? {erosion:60,rivers:true,vegetation:true}
+    : {erosion:0,rivers:false,vegetation:false});
+  function updateTerrain(change:Partial<GenerationOptions>) {
+    preferences.set(terrain,{...features(),...change});
+    c.add();
+  }
+  const landscapeSettings=(seed:number):Parameters<typeof images.generate>=>[seed,side,terrain,relief,roughness,features()];
   function create(seed: number) {
-    return load(async () => {
-      const recipe = newRecipe(seed, side);
-      if (flat) recipe.terrain.heightMm = 0;
-      return { recipe };
-    });
+    const args=landscapeSettings(seed);
+    const [worldSeed,size,kind,height,detail]=args;
+    const {erosion,rivers,vegetation,curve,sea}=features();
+    return load(async () => ({
+      recipe:erosion || rivers || vegetation || curve || sea!==undefined ? await images.generate(...args) : landscapeWorld(worldSeed,size,kind,height,detail),
+    }));
   }
   const browse = browser(
     kit,
@@ -348,6 +561,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         async () => {
           if(play && row.tiles)return BlossomTiles.start(row.tiles);
           const doc = await row.read();
+          const details=row.details??doc.details;
+          if(mine && details)priorDoor={author:row.author,world:row.world,root:row.root,details};
           return mine && latest ? { recipe: doc.recipe, info: latest } : doc;
         },
         play || !mine,
@@ -397,13 +612,53 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       kit.closeEditor?.();
     },
   });
+  // Baked ground, for comparing frame times on a headset. Local to this
+  // device and this visit; the world is unchanged.
+  actions.push({
+    id: "fg-access-baked", section: "world-settings",
+    hidden: () => !!confirm || f.blockout.state.surface !== "natural",
+    label: () => {
+      const p = f.bakeProgress;
+      return "Baked ground (test)" + (p ? " · " + p.baked + " of " + p.pages + " areas" : " · Off");
+    },
+    on: () => f.bakedGround,
+    act() {
+      f.bakedGround = !f.bakedGround;
+      c.add();
+    },
+  });
+  actions.push({
+    id: "fg-access-baked-note", section: "world-settings", kind: "line",
+    hidden: () => !!confirm || f.blockout.state.surface !== "natural",
+    label: () => f.bakedGround
+      ? "Flat ground reads the bake. Steep ground, caves and areas you just edited stay live until they bake again."
+      : "Compare frame times with BitPulse: one run live, one run baked. Not saved with the world.",
+    act() {},
+  });
   const motion = () => f.blockout.state.motion ?? defaultMotion;
   const unavailable = () => f.playing || !!confirm;
+  actions.push({
+    id:"fg-access-issues",section:"world-settings",kind:"line",hidden:unavailable,
+    label:()=>f.issues.summary(),act(){},
+  });
   const adjust = (patch: Partial<Motion>) => {
     if (unavailable() || !f.ready) return;
     return f.change({ ...f.blockout.state, motion: { ...motion(), ...patch } })
       .catch(err => f.refuse(err.message));
   };
+  actions.push({
+    id:"fg-access-map-size", section:"world-settings", kind:"line", hidden:unavailable,
+    label:()=> "Map size · " + f.mapSide + " m per side. Resizing keeps positions and can be undone.", act() {},
+  });
+  for (const side of mapSides) actions.push({
+    id:"fg-access-map-"+side, section:"world-settings", hidden:unavailable,
+    label:side+" × "+side+" m", on:()=>side===f.mapSide,
+    act:async()=>{
+      if (unavailable() || side===f.mapSide) return;
+      if (busy || attached() || visit) return f.refuse("Finish My Worlds or open a standalone copy first.");
+      if (await f.resizeMap(side)) c.say("Map resized to "+side+" m per side. Undo to restore.");
+    },
+  });
   for (const [key, title] of [["ground", "Ground terrain"], ["swim", "Swimming"]] as const)
     actions.push({
       id: "fg-access-" + key, section: "world-settings", hidden: unavailable,
@@ -443,6 +698,35 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       hidden: () => main() || (id === "mine" && !signed()),
       act: () => browse.show(name),
     });
+  add({ id: "fg-tests", kind: "line", label: "Performance tests", hidden: main, act() {} });
+  add({
+    id:"fg-test-lantern",icon:"look",label:"Lantern Tarn · Builders · 640 m",hidden:main,
+    act:()=>load(async()=>{
+      const result=await opening(new URL("/?recipe=/lantern-tarn.json",location.href));
+      if(result.refused)throw Error("Lantern Tarn unavailable. Try again.");
+      return result;
+    }),
+  });
+  for (const [example, label] of [
+    ["stress", "Bellwater 320 m · BitPulse"],
+    ["stress640", "Bellwater 640 m · Streaming"],
+  ] as const) {
+    add({
+      id: "fg-test-" + example,
+      icon: "play",
+      label,
+      hidden: main,
+      act: () => run("Opening performance test…", async () => {
+        if (f.team?.active) throw Error("Leave co-op before starting a performance test.");
+        if (f.busyDrawing || f.hydrating || !f.ready) throw Error("Finish editing before starting a performance test.");
+        const stream = f.stream;
+        if (stream?.editing && (device.getItem(stream.draftKey(f.prefix) + "last") ?? "[]") !== JSON.stringify(stream.overlay))
+          throw Error("Save a full copy of the regional draft before leaving.");
+        await preserveDraft(who, f.root);
+        openForgePage(`/?example=${example}`, f.inXR);
+      }),
+    });
+  }
   add({
     id: "fg-login",
     icon: "key",
@@ -465,6 +749,20 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (signer.guest && !account(signer)) c.run("signer");
     },
   });
+  const atlasParam=params.get("atlas");
+  add({id:"fg-atlas-link",icon:"link",label:"Open linked public atlas",hidden:()=>main()||!atlasParam,
+    act:()=>openDistrict(atlasParam!)});
+  add({id:"fg-atlas-open",kind:"field",label:"Open public atlas link",hidden:main,act:s=>{
+    const text=(s??"").trim();
+    let ref:string|null=text;
+    try{if(text.startsWith("https://"))ref=new URL(text).searchParams.get("atlas");}catch{ref=null;}
+    if(ref)return openDistrict(ref);
+    say("Paste an atlas link or nevent.");
+  }});
+  for(const [name,x,z] of [["east",1,0],["west",-1,0],["north",0,-1],["south",0,1]] as const){
+    add({id:"fg-atlas-visit-"+name,hidden:()=>main()||!visit||!!f.stream?.editing||!f.playing,
+      label:()=>"Travel "+name+" from "+visit?.at.join(", "),act:()=>visit&&openDistrict(visit,[x,z])});
+  }
   add({
     id: "fg-link",
     icon: "link",
@@ -474,11 +772,21 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     act: () => fromRef(link!, params.get("latest") === "1"),
   });
   add({
+    id:"fg-door", icon:"link", label:"Publish or update a door…", hidden:()=>main()||f.playing,
+    act:()=>run("Preparing door…",async()=>{
+      const doc=snapshot();
+      await review(doc,policy(),false,true);
+      const prior=priorDoor?.author===who && priorDoor.world===doc.info.world ? priorDoor : undefined;
+      door=new DoorDraft(prior?.details,prior?.root===doc.info.root);
+      status="Review your entrance and public listing. The host approves each door.";
+    }),
+  });
+  add({
     id: "fg-save",
     icon: "save",
     tone: "primary",
     hidden: main,
-    label: () =>
+    label: () => f.stream?"Save full copy · Verify all regions":
       f.team?.active && !f.team.hosting
         ? "Save a co-op copy"
         : (who ? "Save to account" : "Save locally") +
@@ -486,6 +794,130 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
           (active?.name ?? (level && level.root === f.root ? level.name + " copy" : "Landscape " + f.recipe().seed)),
     act: () => save(),
   });
+  // Immutable local atlas heads are independent of ordinary account saves.
+  // Switching is explicit while only one editable district can be resident.
+  let heads:AtlasHead[]|undefined, atlasPage=0;
+  let currentAtlas:{head:AtlasHead;world:string;prefix:string}|undefined;
+  const editable=()=>!f.playing&&!f.stream&&!f.team?.active&&!f.hydrating&&!f.busyDrawing&&!f.placing&&f.ready;
+  const attached=()=>currentAtlas && active?.world===currentAtlas.world && currentAtlas.prefix===localPrefix(who)
+    ? currentAtlas.head:undefined;
+  add({id:"fg-districts",label:()=>heads?"Close local districts":"Local districts · Experimental",
+    hidden:()=>main()||!editable(),
+    act(){
+      if(heads){heads=undefined;display();return;}
+      void run("Checking local districts…",async()=>{
+        const owner=who,session=accountSession,db=await openAtlasDevice(localPrefix(owner));
+        try{
+          const saved=await db.list();
+          check(owner,session);
+          heads=saved;
+          atlasPage=0;
+        }finally{db.close();}
+      });
+    }});
+  const outside=()=>main()||!heads||!editable();
+  add({id:"fg-district-info",kind:"line",hidden:outside,act(){},
+    label:()=> "On this device only. Save before switching. Sculpt strokes continue across edges. Water simulation and objects stay in one district. Account saves cover the current district only."});
+  function district(step:Address,resume?:AtlasHead){
+    if(outside())return;
+    void load(async()=>{
+      const owner=who,session=accountSession,prefix=localPrefix(owner),root=f.root,prev=resume??attached();
+      const valid=()=>session===accountSession&&owner===account(signer)&&who===owner&&f.root===root&&editable();
+      const source=resume?undefined:snapshot();
+      const db=await openAtlasDevice(prefix);
+      try{
+        const atlas=new WorldAtlas(db.store,prev?.root??null);
+        if(resume){
+          const doc=await readDistrict(atlas,resume.at);
+          if(!doc||!valid())throw Error("Cannot reopen this district.");
+          return {...doc,head:resume};
+        }
+        if(!source||!valid())throw Error("Finish editing before switching districts.");
+        const name=prev?.name??source.info.name;
+        const next=await editDistrict(atlas,source,name,step,districtReuse);
+        const head:AtlasHead={name,id:prev?.id??id(),root:next.atlas.root!,at:next.current.recipe.district!};
+        await db.promote(prev,head,valid);
+        if(!valid())throw Error("The scene changed. Reopen the saved atlas.");
+        return {...next.current,head};
+      }finally{db.close();}
+    });
+  }
+  const small=()=>outside()||f.recipe().boundsMm[3]!==320000;
+  // A public atlas contains only explicitly selected, already published revisions.
+  let lastPost:PublicDistrict|undefined, atlasRef="";
+  const chosen=new Map<string,PublicDistrict>();
+  let staging:Awaited<ReturnType<typeof stageAtlas>>|undefined;
+  const noAtlas=()=>outside()||!signed();
+  add({id:"fg-atlas-add",hidden:()=>noAtlas()||!lastPost||!!staging,
+    label:()=>"Include last public post · "+lastPost?.at.join(", "),act(){
+      if(!signed()||!lastPost||staging||lastPost.event.pubkey!==who)return;
+      chosen.set(String(lastPost.at),lastPost);
+      display();
+    }});
+  add({id:"fg-atlas-details",kind:"line",hidden:()=>noAtlas()||!chosen.size,
+    label:()=>"Public atlas · "+chosen.size+" districts · start at "+chosen.values().next().value?.at.join(", ")+
+      ". Each file stays public even if you cancel. Use the same Blossom folder throughout.",act(){}});
+  let selectionPage=0;
+  for(let i=0;i<4;i++){
+    const pick=()=>Array.from(chosen.values())[selectionPage*4+i];
+    add({id:"fg-atlas-item-"+i,hidden:()=>noAtlas()||!pick(),
+      label:()=>{const p=pick();return p?(staging?"Included ":"Remove ")+p.at.join(", ")+" · "+p.event.id.slice(0,12):"";},
+      act(){const p=pick();if(!p||staging)return;chosen.delete(String(p.at));selectionPage=0;display();}});
+  }
+  add({id:"fg-atlas-next",hidden:()=>noAtlas()||chosen.size<=4,label:"Review more districts",act(){
+    selectionPage=(selectionPage+1)%Math.ceil(chosen.size/4);display();
+  }});
+  add({id:"fg-atlas-check",hidden:()=>noAtlas()||!chosen.size||!!staging,label:"Verify selected public districts",
+    act:()=>run("Verifying published files…",async()=>{
+      const owner=who;
+      if(!owner||!signed())throw Error("Sign in to review the atlas.");
+      const session=accountSession, selection=[...chosen.values()];
+      const guard=()=>check(owner,session);
+      await prepareHosts();
+      guard();
+      const next=await stageAtlas(owner,selection,undefined,guard);
+      guard();
+      staging=next;
+      say("Districts verified. Approve each public index file.");
+    })});
+  add({id:"fg-atlas-file",tone:"warn",hidden:()=>noAtlas()||!staging||staging.progress[0]===staging.progress[1],
+    label:()=>"Save public atlas index "+((staging?.progress[0]??0)+1)+" / "+staging?.progress[1],
+    act:()=>run("Verifying atlas file…",async()=>{
+      const owner=who, stage=staging;
+      if(!stage||!owner)throw Error("Review first.");
+      await stage.save(signer,()=>{check(owner);if(stage!==staging)throw Error("Review again.");});
+      say("Public file verified.");
+    })});
+  add({id:"fg-atlas-post",tone:"warn",hidden:()=>noAtlas()||!staging||staging.progress[0]!==staging.progress[1],
+    label:"Sign and publish public atlas",act:()=>run("Checking public atlas…",async()=>{
+      const owner=who,stage=staging;
+      if(!stage||!owner)throw Error("Review first.");
+      const current=()=>owner===who&&signed()&&stage===staging;
+      const note=await stage.review(()=>{if(!current())throw Error("Review again.");});
+      const ref=await postAtlas(note,signer,current);
+      if(!current())throw Error("Account changed.");
+      atlasRef=ref;
+      staging=undefined;
+      say("Published atlas. Copy the link below.");
+    })});
+  add({id:"fg-atlas-clear",hidden:()=>noAtlas()||!chosen.size,label:"Clear public selection",act(){
+    staging=undefined;chosen.clear();selectionPage=0;display();
+  }});
+  add({id:"fg-atlas-copy",kind:"copy",hidden:()=>main()||!atlasRef,label:"Copy last public atlas link",
+    copy:()=>location.origin+"/?atlas="+atlasRef,act(){}});
+  add({id:"fg-district-save",hidden:small,label:()=>attached()?"Save district "+(f.recipe().district??attached()!.at).join(", "):"Start local atlas from 640 m copy",
+    act:()=>district([0,0])});
+  for(const [dir,x,z] of [["east",1,0],["west",-1,0],["north",0,-1],["south",0,1]] as const)
+    add({id:"fg-district-"+dir,hidden:()=>small()||!attached(),label:"Save and open "+dir,act:()=>district([x,z])});
+  for(let i=0;i<5;i++){
+    const entry=()=>heads?.[atlasPage*5+i];
+    add({id:"fg-district-resume-"+i,hidden:()=>outside()||!entry(),
+      label:()=>{const h=entry();return h?"Resume "+h.name+" · "+h.at.join(", "):"Resume district";},
+      act:()=>{const h=entry();if(h)district([0,0],h);}});
+  }
+  add({id:"fg-district-more",hidden:()=>outside()||heads!.length<=5,label:"More local atlases",act:()=>{
+    atlasPage=(atlasPage+1)%Math.ceil(heads!.length/5);display();
+  }});
   add({
     id: "fg-back",
     icon: "previous",
@@ -649,12 +1081,110 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
   }
   add({
+    id: "fg-world-size", icon:"look", hidden:main,
+    label:()=>side===640?"New world size · 640 m (experimental)":side===320?"New world size · 320 m (experimental)":"New world size · 64 m",
+    act(){ side=side===64?320:side===320?640:64; c.add(); },
+  });
+  add({
+    id: "fg-flat", icon: "look", hidden: main,
+    label: () => choosingTerrain ? "Close terrain choices" : "Terrain · " + terrainChoices[terrain] + " ›",
+    act() { choosingTerrain=!choosingTerrain; c.add(); },
+  });
+  for (const kind of Object.keys(terrainChoices) as TerrainChoice[]) add({
+    id:"fg-terrain-"+kind, icon:"raise", label:terrainChoices[kind],
+    hidden:()=>main() || !choosingTerrain,
+    on:()=>kind===terrain,
+    act(){ terrain=kind; curveOpen=false; choosingTerrain=false; c.add(); },
+  });
+  const noHeightmap=()=>main() || choosingTerrain || terrain==="flat" || terrain==="rolling";
+  add({
+    id:"fg-relief", icon:"raise", hidden:noHeightmap,
+    label:()=>"Relief · "+relief+"%",
+    act(){ relief=relief===100?150:relief===150?50:100; c.add(); },
+  });
+  add({
+    id:"fg-roughness", icon:"look", hidden:noHeightmap,
+    label:()=>"Roughness · "+roughness+"%",
+    act(){ roughness=roughness===60?100:roughness===100?20:60; c.add(); },
+  });
+  add({
+    id:"fg-rainfall", icon:"raise", hidden:noHeightmap,
+    label:()=>"Hydraulic erosion · "+(features().erosion ? features().erosion+"%" : "Off"),
+    on:()=>!!features().erosion,
+    act(){updateTerrain({erosion:features().erosion===60?100:features().erosion?0:60});},
+  });
+  for(const key of ["rivers","vegetation"] as const)add({
+    id:"fg-auto-"+key, icon:"look", hidden:noHeightmap,
+    label:()=>(key==="rivers"?"Automatic rivers":"Biome plants")+" · "+(features()[key]?"On":"Off"),
+    on:()=>features()[key],
+    act(){updateTerrain({[key]:!features()[key]});},
+  });
+  add({id:"fg-new-curve",icon:"raise",hidden:noHeightmap,on:()=>curveOpen,
+    label:()=>curveOpen?"Close heightmap curve":"Heightmap curve ›",
+    act(){curveOpen=!curveOpen;c.add();}});
+  const curveHidden=()=>noHeightmap() || !curveOpen;
+  elevationControls(add,{prefix:"fg-new-elevation",hidden:curveHidden,
+    get:()=>features().curve??identityCurve(),set:curve=>preferences.set(terrain,{...features(),curve}),refresh:()=>c.add()});
+  seaControls(add,"fg-new-elevation",curveHidden,
+    ()=>features().sea===null?undefined:features().sea??initialSea(terrain),
+    sea=>updateTerrain({sea:sea??null}),()=>terrain);
+  add({
+    id:"fg-terrain-preview",kind:"tile",icon:"shuffle",hidden:noHeightmap,
+    label:()=>"Shuffle · Seed "+previewSeed,
+    picture:()=>noHeightmap()?null:images.landscape(...landscapeSettings(previewSeed)),
+    act(){ previewSeed=randomSeed(); c.add(); },
+  });
+  add({
+    id:"fg-landscape-details",kind:"line",act(){},
+    hidden:noHeightmap,
+    label:()=>{
+      const r=images.previewRecipe(...landscapeSettings(previewSeed));
+      if(!features().rivers && !features().vegetation)return "Terrain only";
+      if(!r)return "Previewing streams and plants…";
+      const count=r.studio?.marks?.filter(m=>m.kind==="river").length;
+      const details=[];
+      if(features().rivers)details.push(count ? count+(count===1?" stream":" streams") : "No downhill route in range");
+      if(features().vegetation)details.push((r.studio?.plants?.length??0)+" plants");
+      return details.join(" · ");
+    },
+  });
+  add({
+    id: "fg-new",
+    icon: "raise",
+    label: () => noHeightmap() ? "New world · random seed" : "Create "+terrainChoices[terrain],
+    hidden: () => main() || choosingTerrain,
+    act: () => create(noHeightmap() ? randomSeed() : previewSeed),
+  });
+  add({
+    id: "fg-seed",
+    kind: "field",
+    icon: "raise",
+    label: "New from seed",
+    hidden: () => main() || choosingTerrain,
+    act: (s) => {
+      if (!s || !/^\d{1,10}$/.test(s.trim()) || +s > 0xffffffff) return say("Choose a seed from 0 to 4294967295.");
+      return create(+s);
+    },
+  });
+  add({
     id:"fg-pump-house",icon:"look",label:"Pump House · Effects & lighting",hidden:main,
     act:()=>load(async()=>{
       const result=await opening(new URL("/?recipe=/pump-house.json",location.href));
       if(result.refused)throw Error("Pump House unavailable. Try again.");
       return result;
     }),
+  });
+  add({
+    id:"fg-ferry",icon:"look",label:"Ferry Inn · Edit 640 m",
+    hidden:main,act:()=>load(async()=>({recipe:(await import("./ferry-trial.js")).ferryTrial()})),
+  });
+  add({
+    id:"fg-region640",icon:"play",label:"Bellwater · Stream & sculpt 640 m",hidden:main,
+    act:()=>load(()=>BlossomTiles.example(),false,false,"bellwater640"),
+  });
+  add({
+    id:"fg-bellwater640",icon:"look",label:"Bellwater · Edit 640 m",hidden:main,
+    act:()=>load(async()=>({recipe:(await import("./stress640.js")).stressWorld640()}),false,false,"bellwater640"),
   });
   add({
     id:"fg-bellwater",icon:"look",label:"Bellwater Pass · Edit 320 m",hidden:main,
@@ -665,7 +1195,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       // needs each tree in the recipe for selection, removal and replay.
       recipe.studio!.plants=[...(recipe.studio!.plants??[]),...highlandGroves().flat()];
       return {recipe};
-    }),
+    },false,false,"highlands"),
   });
   add({
     id:"fg-split-falls",icon:"look",label:"Split Falls · Layered streams",hidden:main,
@@ -690,38 +1220,6 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if(result.refused)throw Error("Woodland unavailable. Try again.");
       return result;
     },false,true),
-  });
-  add({
-    id: "fg-world-size", icon:"look", hidden:main,
-    label:()=>side===320?"New world size · 320 m (experimental)":"New world size · 64 m",
-    act(){ side=side===64?320:64; c.add(); },
-  });
-  add({
-    id: "fg-new",
-    icon: "shuffle",
-    label: "New world · random seed",
-    hidden: main,
-    act: () => create(crypto.getRandomValues(new Uint32Array(1))[0]),
-  });
-  add({
-    id: "fg-flat",
-    icon: "look",
-    label: () => (flat ? "Terrain · Flat" : "Terrain · Rolling hills"),
-    hidden: main,
-    act() {
-      flat = !flat;
-    },
-  });
-  add({
-    id: "fg-seed",
-    kind: "field",
-    icon: "raise",
-    label: "New from seed",
-    hidden: main,
-    act: (s) => {
-      if (!s || !/^\d{1,10}$/.test(s.trim()) || +s > 0xffffffff) return say("Choose a seed from 0 to 4294967295.");
-      return create(+s);
-    },
   });
   add({
     id: "fg-reference",
@@ -793,15 +1291,40 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         say(post + " · " + account + " · File " + size.file + " bytes");
       }),
   });
-  async function review(doc: Document, policy?: Policy, forceFiles = false) {
-    const owner = who;
+  // Metadata is always regenerated. Reuse authorized content hashes from this
+  // visit only. The final share still reopens and verifies every dependency.
+  function reusePages(parts:Pending[],pins:Pin[]){
+    if(parts[0]?.slot!=="scene")return;
+    while(pins.length<parts.length){
+      const {body,...part}=parts[pins.length],prior=verified.get(part.hash);
+      if(!prior||prior.bytes!==part.bytes||prior.decoded!==part.decoded)break;
+      pins.push({...part,url:prior.url});
+    }
+  }
+  // Branch hashes depend on the exact public URLs confirmed by the signer.
+  // Stage the next approvals separately. A cancelled review or failed manifest
+  // must never expose a publish button for an incomplete file list.
+  async function approvals(prepared:Pending[],known:Pin[]){
+    const files=prepared.slice(),locations=known.slice();
+    reusePages(files,locations);
+    if(files[0]?.slot==="scene" && locations.length===files.length){
+      files.push(...await reuse.branches(locations));
+      reusePages(files,locations);
+    }
+    return {files,locations};
+  }
+  async function review(doc: Document, policy?: Policy, forceFiles = false, localPreview=false) {
+    const owner = who, session = accountSession;
     const size = await storageSize(doc, policy);
-    const prepared = forceFiles || !size.message ? await prepareParts(doc,true) : [];
-    check(owner);
-    if (!signed() || !f.ready || doc.info.root !== f.root) throw Error("Landscape or account changed.");
-    parts = prepared;
-    pins = [];
-    publishSize = parts[0]?.slot==="base"
+    check(owner,session);
+    const prepared = forceFiles || !size.message || doc.recipe.boundsMm[3]===320000 ? await prepareParts(doc,true,reuse) : [];
+    check(owner,session);
+    const next=await approvals(prepared,[]);
+    check(owner,session);
+    if ((!signed() && !localPreview) || !f.ready || doc.info.root !== f.root) throw Error("Landscape or account changed.");
+    parts=next.files;
+    pins=next.locations;
+    publishSize = parts[0]?.slot==="scene" ? "Public Blossom · Scene + "+(prepared.length-1)+" files, then indexes. "+prepared.filter(p=>verified.has(p.hash)).length+" already verified. Uploads stay public if cancelled." : parts[0]?.slot==="base"
       ? "Public Blossom · Base + "+(parts.length-1)+" terrain tiles. Approve each file. Files stay public even if you cancel."
       : parts.length
       ? "Public Blossom files · " + parts.reduce((n, p) => n + p.bytes, 0) + " bytes. Uploaded files stay public even if you cancel the post."
@@ -829,8 +1352,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({
     id: "fg-use-files",
     icon: "bag",
-    label: () => confirm?.recipe.boundsMm[3]===160000 && confirm.recipe.edits.length ? "Use streaming Blossom tiles…" : "Use public Blossom files…",
-    hidden: () => !confirm || !!parts.length,
+    label: () => confirm && confirm.recipe.boundsMm[3]>=160000 ? "Use streaming Blossom tiles…" : "Use public Blossom files…",
+    hidden: () => !confirm || !signed() || !!parts.length,
     act: () => run("Packaging game…", () => review(confirm!, listing, true)),
   });
   add({
@@ -848,10 +1371,33 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     hidden: () => !confirm,
     act() {},
   });
+  const editingDoor=()=>confirm&&listing?door:undefined;
+  const doorAction=(statusText:string,task:(draft:DoorDraft,valid:()=>void)=>Promise<void>)=>run(statusText,async()=>{
+    const draft=editingDoor(),doc=confirm,owner=who,session=accountSession;
+    if(!draft||!doc)throw Error("Open the door panel again.");
+    const valid=()=>{
+      check(owner,session);
+      if(draft!==editingDoor()||doc!==confirm||!f.ready||doc.info.root!==f.root||f.playing)
+        throw Error("World changed. Review the entrance again.");
+    };
+    valid();
+    await task(draft,valid);
+    valid();
+    status="Review your public door details.";
+  });
+  add({id:"fg-door-title",kind:"field",hidden:()=>!editingDoor(),label:()=>"Door name · "+confirm?.info.name,
+    act(v){if(confirm&&v?.trim()&&title(v)){confirm.info.name=title(v);c.add();}}});
+  doorRows(add,editingDoor,()=>c.add(),
+    ()=>doorAction("Capturing the entrance…",async(draft,valid)=>draft.capture(await f.captureEntrance(valid))),
+    file=>doorAction("Preparing gallery…",async draft=>{if(file)await draft.append(file);}),
+    ()=>doorAction("Checking public file…",async(draft,valid)=>{
+      if(!signed())throw Error("Sign in before uploading.");
+      await draft.upload(signer,valid);
+    }),()=>f.inXR,signed);
   add({
     id: "fg-listing",
     icon: "link",
-    hidden: () => !confirm,
+    hidden: () => !confirm || !!door,
     label: () => (listing ? "Door candidate · Switch to post only" : "Post only · Configure a door"),
     act() {
       listing = listing ? undefined : policy();
@@ -872,21 +1418,26 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       act: () => run("Updating visitor settings…", async () => {
         if (f.playing) throw Error("Return to Edit to change visitor settings.");
         if (f.team?.active || !f.ready) throw Error("Finish editing and end co-op to change visitor settings.");
-        const owner = who;
+        const owner = who, session = accountSession;
         const next = policy();
         if (key === "items") next.items = next.items === "none" ? "allowed" : "none";
         else next[key] = !next[key];
-        const reviewing = !!confirm, external = !!parts.length;
+        const reviewing = confirm, external = !!parts.length;
         confirm = undefined;
         clearParts();
         listing = undefined;
         await f.change({ ...f.blockout.state, visitors: next });
-        check(owner);
+        check(owner,session);
         if (!reviewing) {
           status = "Visitor settings updated. Save to keep this revision.";
           return;
         }
-        await review(snapshot(), next, external);
+        const updated=snapshot();
+        if(door){
+          updated.info.name=reviewing.info.name;
+          updated.info.world=reviewing.info.world;
+        }
+        await review(updated, next, external, !!door);
       }),
     };
     add(toggle);
@@ -906,19 +1457,21 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     tone: "warn",
     label: () => {
       const part = parts[pins.length];
-      return part ? (verified.has(part.hash) ? "Check public " : "Save public ") + part.slot + (part.region?" "+part.region.cell:"") +
+      return part ? (verified.has(part.hash) ? "Check public " : "Save public ") + (part.slot==="branch"?"region index":part.system??part.region?.layer??part.slot) + (part.region?" "+part.region.cell:"") +
         " · " + part.bytes + " bytes · " + (pins.length + 1) + "/" + parts.length : "Files verified";
     },
-    hidden: () => !confirm || pins.length >= parts.length,
+    hidden: () => !confirm || !signed() || pins.length >= parts.length,
     act: () => run("Checking public file…", async () => {
       const doc = confirm, owner = who, part = parts[pins.length];
       if (!doc || !part) throw Error("Review files first.");
       const current = () => confirm === doc && signed() && owner === who && f.ready && doc.info.root === f.root;
       const pin = await savePart(part, signer, current, verified.get(part.hash));
       if (!current()) throw Error("Review the current revision again.");
-      if (verified.size >= 68) verified.delete(verified.keys().next().value!);
-      verified.set(pin.hash, pin);
-      pins.push(pin);
+      remember(pin);
+      const next=await approvals(parts,[...pins,pin]);
+      if(!current())throw Error("Review the current revision again.");
+      parts=next.files;
+      pins=next.locations;
       say(pins.length === parts.length ? "Files verified. Review before posting." : "Verified. Continue with the next file.");
     }),
   });
@@ -926,8 +1479,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     id: "fg-publish",
     icon: "note",
     tone: "warn",
-    label: "Publish public Nostr post",
-    hidden: () => !confirm || pins.length !== parts.length,
+    label: () => door ? "Publish public post for door review" : "Publish public Nostr post",
+    hidden: () => !confirm || !signed() || !!door && !door.ready || pins.length !== parts.length,
     act: () =>
       run("Publishing…", async () => {
         const doc = confirm!;
@@ -938,12 +1491,17 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
           const check = f.checkEntrance();
           if (!check.ok) throw Error("Check the entrance. " + check.message);
         }
-        const owner = who;
+        const owner = who, session = accountSession;
+        const details=door?.details();
         const ref = await share(doc, signer, options, pins.length ? pins : undefined,
-          () => confirm === doc && owner === who && f.ready && doc.info.root === f.root);
-        check(owner);
+          () => session === accountSession && confirm === doc && owner === who && f.ready && doc.info.root === f.root,
+          event=>{lastPost=doc.recipe.district && pins.length ?
+            {event,ref:eventRef(event.id,event.pubkey,1),at:[...doc.recipe.district]}:undefined;},details);
+        check(owner,session);
         confirm = undefined;
         clearParts();
+        if(owner&&details)priorDoor={author:owner,world:doc.info.world,root:doc.info.root,details};
+        door=undefined;
         shared = ref;
         if (doc.info.root === f.root) {
           try{await keep(doc)}catch{check(owner);return say("Post verified. Copy your link below. Device save unavailable.")}
@@ -991,12 +1549,21 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const previous = who;
     if (previous) reviewAfterLogin = undefined;
     if (f.pen.enabled) f.setMode("off");
+    accountSession = Symbol();
+    currentAtlas=undefined;
+    heads=undefined;
     who = next;
     f.pen.reviews.restore(signer);
     suggested = null;
     active = undefined;
+    priorDoor=undefined;
     shared = "";
+    staging=lastPost=visit=undefined;
+    chosen.clear();selectionPage=0;atlasRef="";
     verified.clear();
+    reuse.clear();
+    districtReuse.clear();
+    neighbour.clear();
     browse.close();
     rows = [];
     images.clear();
@@ -1013,7 +1580,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
   });
   const initialRefresh = refreshNow();
-  if (link) kit.editMenu?.("my-worlds");
+  if (link||atlasParam) kit.editMenu?.("my-worlds");
   // An arrival carrying a post must offer its Open action when reporting ready.
   return link ? initialRefresh : undefined;
 }

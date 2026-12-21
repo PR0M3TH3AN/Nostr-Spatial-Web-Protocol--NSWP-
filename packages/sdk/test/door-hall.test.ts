@@ -84,6 +84,31 @@ const counting = () => {
 const head = (along: number) => new THREE.Vector3(0, 1.6, -along);
 
 describe("a hall of doors", () => {
+  it("extends the floor only through a visible, settled aperture for a continuous step", async () => {
+    const { createDoorHall } = await import("../src/door-hall.js");
+    const hall = createDoorHall({ feed: feeder({ size: 1, pages: 1 }).feed, fetch: counting().fetchFn });
+    const { WARM } = await import("../src/warm.js");
+    vi.useFakeTimers({ toFake:["setTimeout","clearTimeout"] });
+    try {
+      hall.update(.016,head(0));
+      await settled(hall);
+      hall.update(1,head(0));
+      await settled(hall);
+      expect(hall.canStandThrough(-2.2,-3)).toBe(false); // still held while its programs warm
+      vi.advanceTimersByTime(WARM.doorsWithinMs);
+      expect(hall.canStand(-2.2,-3)).toBe(false);
+      expect(hall.canStandThrough(-2.2,-3)).toBe(true);
+      expect(hall.canStandThrough(2.2,-3)).toBe(false);
+      expect(hall.canStandThrough(-2.2,-3.7)).toBe(false);
+      expect(hall.canStandThrough(-2.4,-3)).toBe(false);
+      hall.gates()[0]!.group.visible = false;
+      expect(hall.canStandThrough(-2.2,-3)).toBe(false);
+    } finally {
+      hall.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it("stands the doors near the visitor and takes away those far behind: the same however far they walk", async () => {
     const { createDoorHall, HALL_DOORS_MOST } = await import("../src/door-hall.js");
     const f = feeder();
@@ -259,6 +284,30 @@ describe("a hall of doors", () => {
     hall.dispose();
     // Given back: every picture kept is one no doorway shows, waiting its turn to go.
     expect(hallPicturesInfo().kept).toBe(hallPicturesInfo().idle);
+  });
+
+  it.each(["phone", "headset"] as const)("reuses all 16 panoramas on a return walk on %s, then trims the idle hall", async (device) => {
+    const { createDoorHall, hallPicturesInfo, HALL_PICTURES_KEPT } = await import("../src/door-hall.js");
+    const { urls, fetchFn } = counting();
+    const hall = createDoorHall({ feed: feeder({ size: 16, pages: 1 }).feed, device: () => device, fetch: fetchFn });
+    const step = async (along: number) => {
+      // Let the previous row finish fading before counting the pictures still in use.
+      hall.update(1, head(along));
+      await settled(hall);
+      hall.update(1, head(along));
+      await settled(hall);
+      expect(hall.info().pictures).toBeLessThanOrEqual(4);
+      expect(hallPicturesInfo().kept).toBeLessThanOrEqual(16);
+    };
+    try {
+      for (let i = 0; i <= 24; i++) await step(i);
+      expect(new Set(urls).size).toBe(16);
+      for (let i = 24; i >= 0; i--) await step(i);
+      expect(urls).toHaveLength(16);
+    } finally {
+      hall.dispose();
+    }
+    expect(hallPicturesInfo()).toMatchObject({ kept: HALL_PICTURES_KEPT, idle: HALL_PICTURES_KEPT });
   });
 
   it("keeps a picture whose bytes were coming as the visitor walked past: the next door with it fetches nothing", async () => {

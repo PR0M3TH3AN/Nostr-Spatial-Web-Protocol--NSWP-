@@ -133,6 +133,8 @@ export interface XrInputOptions {
    * can't be had, the kit's own drawing is kept, as for any other controller.
    */
   handsAt?: string;
+  /** Keep the hand readable over transparent scenery while using an editor. */
+  solidHands?: () => boolean;
   /**
    * Whether the sticks are the menu's just now: while a ray rests on the headset's menu, a stick scrolls it and
    * doesn't also walk or turn the visitor (`XrConsole.scrolling`). Left out, never.
@@ -673,7 +675,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
           // The kit's held hand where it has one for this controller, moved as it is held; the kit's own drawing otherwise.
           if (s.held) {
             s.held.group.visible = kind === "controller";
-            if (s.held.group.visible) s.held.pose(s.source?.gamepad);
+            if (s.held.group.visible) s.held.pose(s.source?.gamepad, opts.solidHands?.());
           }
           if (s.model) {
             s.model.group.visible = kind === "controller" && !s.held;

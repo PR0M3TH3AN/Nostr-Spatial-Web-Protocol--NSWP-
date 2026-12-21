@@ -79,6 +79,7 @@ const hostOf = (url: string | null | undefined): string => {
 const prefersStill = prefersReducedMotion;
 let room: EngineCrossing | null = null;
 let holdDoors = false;
+let departure = 0;
 if (typeof document !== "undefined" && tag?.dataset.crossing !== "off") {
   // The world's name and colour, said on the page so the room wears them before the engine has loaded: two tags
   // in the page's head, or on this script's own tag. Without them, the page's title and the kit's own colour.
@@ -89,6 +90,14 @@ if (typeof document !== "undefined" && tag?.dataset.crossing !== "off") {
     address: location.host,
     ...(accent ? { accent } : {}),
     still: prefersStill(),
+    wormhole: tag?.dataset.crossing !== "chamber",
+  });
+  // A history restore may resume this exact document, including its departure cover.
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) {
+      departure++;
+      room?.stayed();
+    }
   });
   room.onChange((state) => {
     roomChanged(state);
@@ -144,9 +153,10 @@ export function loaded(): void {
  * it only if it asked for its menu with `hold` true, to open the doors at a moment of its own choosing.
  */
 export function ready(): void {
-  if (!room || room.state !== "arriving") return;
+  if (!room) return;
+  const arriving = room.state === "arriving";
   room.ready();
-  if (arrivals.read().context) playCue("arrive");
+  if (arriving && arrivals.read().context) playCue("arrive");
 }
 
 /** The world couldn't start: the doors stay shut, and the sign says why. Plain words, shown as text. */
@@ -155,11 +165,20 @@ export function failed(words: string): void {
 }
 
 /** Shut the room's doors round the visitor, then go. Without a room, go at once. */
-function leaveThen(to: { title: string; address: string }, going: () => void): void {
-  if (!room || room.state === "leaving" || room.state === "shut") return going();
-  // The sound of a crossing: the world's own, or the kit's.
+function leaveThen(to: { title: string; address: string }, going: (stayed: () => void) => Promise<boolean | void>): void {
+  if (room?.state === "leaving" || room?.state === "shut") return;
+  const id = ++departure;
+  const stayed = () => {
+    if (id !== departure) return;
+    departure++;
+    room?.stayed();
+  };
+  const dispatch = () => {
+    if (id === departure) void going(stayed).then((sent) => { if (sent === false) stayed(); }, stayed);
+  };
+  if (!room) return dispatch();
   playCue("cross");
-  void room.leave(to).then(going, going);
+  void room.leave(to).then(dispatch, stayed);
 }
 
 /** What the visitor's state adds to the link that takes them on, from what the engine says of it. Nothing unknown passes. */
@@ -287,7 +306,10 @@ export function go(destination: string, state?: string): string {
   }
   const st = stateOf(state);
   const label = typeof d.title === "string" && d.title ? d.title.slice(0, 60) : hostOf(dest.url) || "another place";
-  leaveThen({ title: label, address: hostOf(dest.url) }, () => void portal.go(dest, st).catch(() => {}));
+  leaveThen({ title: label, address: hostOf(dest.url) }, (stayed) => {
+    st.stayed = stayed;
+    return portal.go(dest, st);
+  });
   return "";
 }
 
@@ -300,7 +322,7 @@ export function main(state?: string): boolean {
   const place = arrivals.mainPlace();
   if (!place) return false;
   const st = stateOf(state);
-  leaveThen({ title: place.title, address: hostOf(place.url) }, () => void portal.main(st));
+  leaveThen({ title: place.title, address: hostOf(place.url) }, () => portal.main(st));
   return true;
 }
 
@@ -349,7 +371,7 @@ export function home(state?: string): boolean {
   const airlock = portal.airlockFor();
   if (airlock === null) return false;
   const st = stateOf(state);
-  leaveThen({ title: "your home", address: hostOf(airlock) }, () => void portal.home(st));
+  leaveThen({ title: "your home", address: hostOf(airlock) }, () => portal.home(st));
   return true;
 }
 
@@ -390,7 +412,7 @@ export function agents(state?: string): boolean {
   const host = identityHost();
   if (host === null) return false;
   const st = stateOf(state);
-  leaveThen({ title: "Your agents", address: host }, () => void portal.ask("agents", st));
+  leaveThen({ title: "Your agents", address: host }, () => portal.ask("agents", st));
   return true;
 }
 
@@ -399,6 +421,6 @@ export function doors(state?: string): boolean {
   const airlock = portal.airlockFor();
   if (airlock === null) return false;
   const st = stateOf(state);
-  leaveThen({ title: "your doors", address: hostOf(airlock) }, () => void portal.doors(st));
+  leaveThen({ title: "your doors", address: hostOf(airlock) }, () => portal.doors(st));
   return true;
 }

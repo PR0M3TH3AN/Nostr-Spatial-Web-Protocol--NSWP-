@@ -1,4 +1,5 @@
 import { CapsuleGeometry, Group, Mesh, MeshBasicMaterial } from "three";
+import { waterHeight } from "./landscape.js";
 import { createDocent, DOCENT_STANDING_EYES } from "nswp-sdk/three";
 import { memoryStore } from "nswp-sdk/dialogue";
 import type { WorldKit } from "../../shared/world.js";
@@ -30,7 +31,7 @@ function perch(f: Forge, p: Sign) {
     const x = p.x / 1000 + dx,
       z = p.z / 1000 + dz;
     const y = f.groundBelow(r, x, z, base / 1000 + 1.6);
-    if (y === null || (b.plan?.level(x * 1000, z * 1000) ?? -32768) > y * 1000) continue;
+    if (y === null || waterHeight(b.plan, x * 1000, z * 1000) > y * 1000) continue;
     if (
       b.planting.clear(x, y, z, 1.75) && f.volumes.clear(x, y, z, 1.75) &&
       b.clear(x, y, z, 1.75) &&
@@ -63,16 +64,22 @@ export function spawnRanger(
   reach.position.y = 0.85;
   body.add(reach);
   const facing = () => Math.atan2(x - kit.head.x, z - kit.head.z);
-  guide.head.rotation.y = facing();
+  // Turn the entire stationary rig. Moving just the eyes makes the
+  // walking solver take a step around them and lower the pelvis.
+  guide.group.rotation.y = facing();
   // Only the animation is throttled. Parent the rig and the hit capsule
   // together so the floor, eyes and target move in the very same frame.
   body.position.set(x, y, z);
-  guide.head.position.set(x, y + DOCENT_STANDING_EYES, z);
+  guide.head.position.set(0, DOCENT_STANDING_EYES, 0);
   guide.group.name = "forge-station-figure";
-  f.group.add(guide.group, body);
+  body.add(guide.group);
+  f.group.add(body);
+  // One terrain-space floor for the animated skeleton, speech and hit area.
+  // The visitor's elevation only affects room-space interactions.
+  const eyeY = () => body.position.y + DOCENT_STANDING_EYES - f.groundOffset;
   const distance = () => (x-kit.head.x)**2 + (z-kit.head.z)**2 +
-    (guide.head.position.y - f.groundOffset - kit.head.y)**2;
-  let disposed = false,
+    (eyeY() - kit.head.y)**2;
+  let posed = false, disposed = false,
     ready = false,
     elapsed = 0;
   void guide.ready.then((ok) => {
@@ -89,7 +96,7 @@ export function spawnRanger(
   function position() {
     if (!output) return;
     output.positionX.value = x;
-    output.positionY.value = guide.head.position.y - f.groundOffset - 0.1;
+    output.positionY.value = eyeY() - 0.1;
     output.positionZ.value = z;
   }
   function say(text: string, caption = false) {
@@ -144,7 +151,7 @@ export function spawnRanger(
       if (closeBy()) talk.open();
     },
     update(dt: number, covered: boolean) {
-      if (output && output.positionY.value !== Math.fround(guide.head.position.y - f.groundOffset - 0.1)) position();
+      if (output && output.positionY.value !== Math.fround(eyeY() - 0.1)) position();
       const dist = distance();
       if (covered || dist > 9 || !available()) {
         if (talk.isOpen) talk.close();
@@ -153,12 +160,13 @@ export function spawnRanger(
       guide.group.visible = ready && dist < 32 * 32;
       if (!guide.group.visible) return;
       elapsed += dt;
-      if (elapsed < (dist < 25 ? 1 / 36 : dist < 144 ? 1 / 12 : 1 / 5)) return;
+      if (posed && elapsed < (dist < 25 ? 1 / 36 : dist < 144 ? 1 / 12 : 1 / 5)) return;
+      posed = true;
       const step = Math.min(0.25, elapsed);
       elapsed = 0;
       if (dist < 25) {
-        const delta = facing() - guide.head.rotation.y;
-        guide.head.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-step * 5));
+        const delta = facing() - guide.group.rotation.y;
+        guide.group.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-step * 5));
       }
       guide.step(step, dist < 25 ? 0 : dist < 144 ? 1 : 2, dist < 25 ? "full" : "glide");
     },

@@ -221,8 +221,8 @@ export function browser(kit: WorldKit, busy: () => boolean, edit: (row: Listing,
   add({
     id: "fg-summary",
     kind: "line",
-    hidden: () => !selection?.door,
-    label: () => selection?.door?.summary ?? "",
+    hidden: () => !selection?.door && !selection?.details,
+    label: () => selection?.door?.summary ?? selection?.details?.summary ?? "",
     act() {},
   });
   add({

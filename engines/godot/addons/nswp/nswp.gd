@@ -139,6 +139,7 @@ var menu_open: bool = false
 ## world with no gate is "free", and open.
 var gate_now: Dictionary = {"state": "free", "open": true, "reason": "", "why": "", "offers": [], "until": null}
 ## Whether there is a mouse to move the intense way with. False on a phone.
+var hand_pointers: bool = false
 var has_mouse: bool = true
 
 ## The numbers every world shares, so that moving about feels the same in all of them and a
@@ -186,6 +187,11 @@ var _frame_said: Dictionary = {}
 var _menu: bool = false
 ## Doors listed in the menu, by id: each a node with `enter()`, and what it is called.
 var _doors: Dictionary = {}
+
+## Optional scene hook. Draw a protected eye frame before an engine-owned WebXR session is ended.
+var travel_guard: Callable
+## A protected eye frame never supplies a new head position to the room.
+var transit_hidden := false
 ## The names this world hears from the room (`room_hear`): while there are any, what is heard is
 ## asked for each frame.
 var _hearing: Dictionary = {}
@@ -248,17 +254,17 @@ func _process(_delta: float) -> void:
 			"jump":
 				jump_pressed.emit()
 			"main":
-				go_main()
+				guarded_travel(go_main)
 			"home":
-				home()
+				guarded_travel(home)
 			"doors":
-				doors()
+				guarded_travel(doors)
 			"identity":
-				sign_in()
+				guarded_travel(sign_in)
 			"figure":
-				change_look()
+				guarded_travel(change_look)
 			"agents":
-				agents()
+				guarded_travel(agents)
 			"crossing":
 				crossing_changed.emit(str(event.get("state", "")))
 			"gate":
@@ -314,6 +320,9 @@ func items(rule: String, options: Dictionary = {}) -> Dictionary:
 func frame(view: Dictionary) -> Dictionary:
 	if _js == null:
 		return {}
+	if transit_hidden:
+		_frame_said.clear()
+		return _frame_now
 	var n := Engine.get_process_frames()
 	if n == _frame_at:
 		return _frame_now
@@ -627,6 +636,7 @@ func menu(title: String, accent: Color = Color("4cc9f0"), options: Dictionary = 
 		_js.door(JSON.stringify({"id": id, "label": str(_doors[id].label)}))
 	if typeof(began) == TYPE_DICTIONARY:
 		has_mouse = bool(began.get("mouse", true))
+		hand_pointers = bool(began.get("handPointers", false))
 		var starts := "intense" if str(began.get("moving", "")) == "intense" else "casual"
 		if starts != moving:
 			moving = starts
@@ -1174,6 +1184,13 @@ func place(visitor: Node3D, least: int = 0) -> bool:
 
 
 # ------------------------------------------------------------------------ leaving
+
+func guarded_travel(action: Callable, gate: Node3D = null) -> void:
+	if travel_guard.is_valid():
+		travel_guard.call(action, gate)
+	else:
+		action.call()
+
 
 ## Send the visitor through a door, to `url`. `naddr` is the world's announcement, if the door
 ## has it, and `entry_point` where in that world to arrive. Their own Airlock shows them the

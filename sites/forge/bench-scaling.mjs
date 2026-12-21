@@ -73,7 +73,7 @@ for (const scatter of [false,true]) {
       pointsMm:Array.from({length:33},(_,i)=>[x-16000+i*1000,4000,z])};
   });
   const r=normalize({seed:7,edits});
-  checkBudget(r,true);
+  checkBudget(r);
   const key={cx:0,cy:0,cz:0};
   const cache=new BrushCache();
   const reference=measure(()=>chunkField(r,key));

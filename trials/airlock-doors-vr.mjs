@@ -65,10 +65,13 @@ const check = (name, ok, got) => {
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const elsewhere = new Set();
 
-async function visit({ immersive, refuseFirst = false }) {
+async function visit({ immersive, refuseFirst = false, terrain }) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   await ctx.addInitScript(`window.__nswpTrial = { gate: true };`);
   await ctx.addInitScript(init(refuseFirst));
+  if (terrain) await ctx.addInitScript(() => {
+    window.nswp = { can: n => n === "navigate" || n === "airlock", navigate() {}, home() {} };
+  });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
     ws.onMessage((m) => {
       let msg;
@@ -82,6 +85,10 @@ async function visit({ immersive, refuseFirst = false }) {
     if (url.origin !== WORLD) {
       elsewhere.add(url.origin);
       return route.abort();
+    }
+    if (terrain && url.pathname === "/forge-worker.js") {
+      terrain.requests.push(url);
+      if (terrain.blocked && (terrain.persistent || !url.searchParams.has("retry"))) return route.abort();
     }
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
@@ -110,7 +117,7 @@ async function visit({ immersive, refuseFirst = false }) {
     const t0 = Date.now();
     const done = await until(async () => {
       const s = await crossing();
-      if (process.env.FORGE_EDITOR === "1" && s === "opening" && !seen.includes(s)) {
+      if (!terrain?.persistent && process.env.FORGE_EDITOR === "1" && s === "opening" && !seen.includes(s)) {
         const atDoor = await ev(() => {
           let scene = window.__nswpTest.console.group;
           while (scene.parent) scene = scene.parent;
@@ -190,6 +197,40 @@ try {
     const o = await v.opens();
     check(`D: came at a desk: the doors open within ${OPEN_MS / 1000} s, and nothing is asked`, !!v.ready && o.opened && (await v.asks()).length === 0, { ...o, asks: await v.asks() });
     check("D: no page errors", v.errors.length === 0, v.errors);
+    await v.ctx.close();
+  }
+  // E. The shared room may finish before the editor. A failed worker must not leave
+  // a floating welcome sign as the only indication of where the visitor arrived.
+  if (process.env.FORGE_EDITOR === "1") for (const persistent of [false, true]) {
+    const terrain = { blocked: true, persistent, requests: [] };
+    const v = await visit({ immersive: true, terrain });
+    const opened = await v.opens();
+    const ready = () => v.ev(() => {
+      const t = window.__nswpTest;
+      return t.state["forge-ready"] && t.state.forge?.overview && t.state.xr === "presenting" &&
+        t.console.describe().section === "forge" && t.console.describe().open &&
+        t.controls.view().sections.some(s => s.items.some(i => i.id === "fg-test-stress640"));
+    });
+    const urls = terrain.requests;
+    check("one versioned recovery worker, persistent=" + persistent, opened.opened &&
+      urls.some(u => !u.searchParams.has("retry")) &&
+      urls.every(u => /^[a-f0-9]{16}$/.test(u.searchParams.get("v"))) &&
+      urls.filter(u => u.searchParams.has("retry")).length === 1, urls.map(u => u.search));
+    if (persistent) {
+      const retry = await v.until(() => v.ev(() => {
+        const t = window.__nswpTest;
+        return t.state["forge-error"] && t.state["forge-failure-stage"] === "terrain worker" &&
+          t.console.describe().open && t.console.describe().section === "travel" &&
+          t.controls.view().sections.some(s => s.items.some(i => i.id === "forge-retry"));
+      }), 5000);
+      check("persistent terrain failure offers Retry Forge in Travel", !!retry, await v.ev(()=>window.__nswpTest.console.describe()));
+      terrain.blocked = false;
+      await Promise.all([v.page.waitForEvent("domcontentloaded", { timeout: 15000 }),
+        v.ev(() => window.__nswpTest.controls.run("forge-retry"))]);
+    }
+    check("immersive table and wrist after " + (persistent ? "manual" : "automatic") + " retry",
+      !!await v.until(ready, 15000), v.errors);
+    check("no page errors during recovery, persistent=" + persistent, !v.errors.length, v.errors);
     await v.ctx.close();
   }
 } catch (e) {

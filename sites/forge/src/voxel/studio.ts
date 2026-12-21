@@ -1,3 +1,8 @@
+import {readOpenings,type Opening} from "./openings.js";
+import {architecture} from "./architecture.js";
+import {readLoft,type Loft} from "./inn.js";
+import { pondBounds } from "./pond.js";
+import {largeLimits,checkRegions} from "../regional-budget.js";
 import {readMotion, type Motion} from "../motion.js";
 import {growth,specimenLimit,type Growth} from "../growth.js";
 import {roadSettings,type Road} from "../road-data.js";
@@ -18,7 +23,7 @@ import { visitorPolicy, type Policy } from "../policy.js";
 import { normalize, type Recipe } from "./recipe.js";
 import { endpoints, stairCount, validateSketch, type Sketch } from "./sketch.js";
 import { boundsOK, samePlane, toPlan, validateFrame, type Frame } from "./frame.js";
-import { links, type Joint } from "./joints.js";
+import { links, sockets, type Joint } from "./joints.js";
 import {windSettings,windSounds,type WindSettings,type WindSounds} from "../wind-settings.js";
 import {day,type Day} from "../environment.js";
 import { forms, profiles, type Profile, paint, type Paint } from "../catalog.js";
@@ -29,6 +34,8 @@ export type Finish = "gray" | "orange";
 export const faces = ["+Z", "-X", "-Z", "+X"] as const;
 export type Face = (typeof faces)[number];
 export interface Block {
+  loft?: Loft;
+  openings?: Opening[];
   frame?: Frame;
   sketch?: Sketch;
   cladding?: "boards" | "stone" | "panels";
@@ -38,7 +45,10 @@ export interface Block {
   /** Editable width of the grading zone around a room, in mm. */
   blend?: number;
   profile?: Profile;
+  openingProfile?: Profile; // window dimensions retained across kit changes
   roof?: true;
+  roofStyle?: 'gable' | 'hip' | 'shed' | 'flat';
+  roofPitch?: number; // rise per 100 units of full span
   windows?: true;
   trim?: true;
   tint?: number;
@@ -65,7 +75,9 @@ export type Plant = { detached?:true; form?:Growth; kind:"oak" | "pine" | "grass
 export const MAX_TREES=3072, MAX_GRASS=16384;
 function plants(input:Plant[]|undefined,half:number){
   if(input===undefined)return;
-  if(!Array.isArray(input) || input.length>MAX_TREES+MAX_GRASS) throw Error("Too many plantings.");
+  const large=half===320000;
+  const treeLimit=large?largeLimits.trees:MAX_TREES, grassLimit=large?largeLimits.grass:MAX_GRASS;
+  if(!Array.isArray(input) || input.length>treeLimit+grassLimit) throw Error("Too many plantings.");
   let trees=0,grass=0,unique=0;
   const out=input.map(({kind,x,z,scale,form,detached})=>{
     if (kind!=="oak" && kind!=="pine" && kind!=="grass" && kind!=="fern") throw Error("Unknown plant.");
@@ -74,7 +86,9 @@ function plants(input:Plant[]|undefined,half:number){
     if(form!==undefined&&++unique>specimenLimit)throw Error("Up to eight unique plants per world.");
     return {kind,...(detached?{detached:true as const}:{}),...(form!==undefined?{form:growth(form,kind)}:{}),...(scale===undefined || scale===100 ? {} : {scale:n(scale,form?1:20,250)}),x:n(x,-half,half),z:n(z,-half,half)};
   });
-  if(trees>MAX_TREES || grass>MAX_GRASS) throw Error(`Up to ${MAX_TREES} trees and ${MAX_GRASS} grass patches.`);
+  if(trees>treeLimit || grass>grassLimit) throw Error("Up to "+treeLimit+" trees and "+grassLimit+" grass patches.");
+  if(trees>MAX_TREES)checkRegions(out.filter(p=>p.kind==="pine"||p.kind==="oak"),MAX_TREES,"trees");
+  if(grass>MAX_GRASS)checkRegions(out.filter(p=>p.kind==="grass"||p.kind==="fern"),MAX_GRASS,"grass patches");
   return out.length?out:undefined;
 }
 export interface Backdrop {
@@ -94,7 +108,7 @@ function scenery(v: Backdrop): Backdrop {
 }
 
 // Points are X,Z,Y. The last coordinate is a water level or paint contact in mm.
-export const layers = ["pond","river","drain","grass","soil","rock","sand","mineral","restore","forest","clear","grow","shrink","road","unroad"] as const;
+export const layers = ["pond","river","drain","grass","soil","rock","sand","mineral","restore","forest","clear","grow","shrink","road","unroad","region"] as const;
 export type Layer = typeof layers[number];
 // Relative density of oak, pine, fern and grass. Missing means the original edge/shade ecology.
 export type ForestMix = [number, number, number, number];
@@ -126,11 +140,14 @@ function readFalls(m:Mark,half:number):Falls|undefined {
 }
 
 // Terrain edit ID at which this watercourse was drawn. Absent on older maps.
-export type Mark = {falls?:Falls;after?:number;mix?:ForestMix;fringe?:number;road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
+export type Mark = {
+  /** Generated channel freeboard in mm when the route differs from its seed. */
+  followBank?:number;
+  enclosed?:true;/** Region strokes: the ground layer set painted, 1–3, or 0 for the world's own (world format 1). */set?:number;falls?:Falls;after?:number;mix?:ForestMix;fringe?:number;road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
 function marks(input:Mark[]|undefined,half:number){
   if(input===undefined)return;
   if(!Array.isArray(input)||input.length>512) throw Error("Up to 512 landscape strokes.");
-  let budget=0;
+  let budget=0, followers=0;
   const list=input.map((m):Mark=>{
     if(!layers.includes(m.kind)||!Array.isArray(m.points)||!m.points.length||m.points.length>96)throw Error("Invalid landscape stroke.");
     if(m.fringe!==undefined&&m.kind!=="forest")throw Error("Unexpected forest edge.");
@@ -144,10 +161,25 @@ function marks(input:Mark[]|undefined,half:number){
     const radius=n(m.radius,250,1_000_000);
     const points=m.points.map((p):[number,number,number]=>{
       if(!Array.isArray(p)||p.length!==3)throw Error("Bad landscape point.");
-      return [n(p[0],-half,half),n(p[1],-half,half),n(p[2],-8000,24000)];
+      const widePaint=m.facing!==undefined && half>=160000;
+      return [n(p[0],-half,half),n(p[1],-half,half),widePaint?n(p[2],-128000,384000):n(p[2],-8000,24000)];
     });
+    if(m.enclosed!==undefined){
+      const last=points.at(-1)!;
+      if(m.enclosed!==true||m.kind!=="pond"||!m.natural||points.length<4||last[0]!==points[0][0]||last[1]!==points[0][1])
+        throw Error("Trace a closed pond.");
+      const [x,z,u,v]=pondBounds(points);
+      const area=points.slice(1).reduce((sum,[a,b],i)=>sum+points[i][0]*b-points[i][1]*a,0);
+      if(Math.abs(area)<500000)throw Error("Trace a wider pond without doubling back.");
+      if(Math.max(-x,-z,u,v)+radius+250>half)throw Error("Leave space for the pond bank inside the map.");
+      budget+=(u-x+2*radius)*(v-z+2*radius);
+    }
     if(m.after!==undefined && m.kind!=="pond" && m.kind!=="river")throw Error("Unexpected river history.");
-    const history=m.after===undefined?{}:{after:n(m.after,0,Number.MAX_SAFE_INTEGER)};
+    if(m.followBank!==undefined && (++followers>6 || !m.natural || m.after!==0 || m.enclosed || falls?.layer ||
+       (m.kind==="pond" ? points.length!==1 : m.kind!=="river" || points.length<2 || points.length>81)))
+      throw Error("Invalid generated channel.");
+    const history=m.after===undefined?{}:{after:n(m.after,0,Number.MAX_SAFE_INTEGER),
+      ...(m.followBank===undefined?{}:{followBank:n(m.followBank,120,293)})};
     if(m.natural!==undefined && (m.natural!==true || (m.kind!=="pond"&&m.kind!=="river")))throw Error("Invalid bank profile.");
     if(m.kind==="pond"&&points.some(p=>p[2]!==points[0][2]))throw Error("A pond needs one level.");
     if(m.kind==="river"&&points.some((p,i)=>i>0&&p[2]>points[i-1][2]))throw Error("A river must flow downhill.");
@@ -159,12 +191,17 @@ function marks(input:Mark[]|undefined,half:number){
       budget+=Math.min(half*2+500,width+Math.abs(x-u))*Math.min(half*2+500,width+Math.abs(z-v));
     }
     if(budget>(half===32000?96_000_000_000:256_000_000_000))throw Error("Landscape brush budget reached. Undo a stroke.");
+    if(m.set!==undefined&&m.kind!=="region")throw Error("Unexpected ground layer set.");
+    if(m.kind==="region"){
+      if(m.facing!==undefined)throw Error("Invalid ground layer stroke.");
+      return {kind:m.kind,radius,points,set:n(m.set!,0,3),softness:n(m.softness??50,0,100)};
+    }
     if(m.facing!==undefined){
       if(!surfaces3D.some(k=>m.kind===k)||!Array.isArray(m.facing)||m.facing.length!==points.length)throw Error("Invalid surface stroke.");
       return {kind:m.kind,radius,points,softness:n(m.softness!,0,100),facing:m.facing.map(f=>n(f,0,5))};
     }
     if(m.kind==="mineral"||m.softness!==undefined)throw Error("Missing paint surface.");
-    return {kind:m.kind,radius,points,...history,...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{...(m.fringe===undefined?{}:{fringe:n(m.fringe,0,100)}),scale:n(m.scale??100,20,250),...(mix?{mix}:{})}:{})};
+    return {kind:m.kind,radius,points,...(m.enclosed?{enclosed:true as const}:{}),...history,...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{...(m.fringe===undefined?{}:{fringe:n(m.fringe,0,100)}),scale:n(m.scale??100,20,250),...(mix?{mix}:{})}:{})};
   });
   return list.length?list:undefined;
 }
@@ -185,6 +222,7 @@ export interface Studio {
   wind?:WindSettings;
   sounds?:WindSounds;
   sea?:number;
+  ocean?:true;
   marks?: Mark[];
   backdrop?: Backdrop;
   plants?: Plant[];
@@ -202,7 +240,8 @@ export interface Studio {
   surface: Finish | "natural";
 }
 export const MAX_BLOCKS = 256,
-  MAX_LIGHTS = 4;
+  MAX_LIGHTS = 4, // shader slots, independent of authored light count
+  REGION_LIGHTS = 24;
 export const studio = (): Studio => ({
   blocks: [],
   lights: [],
@@ -222,15 +261,23 @@ function finish(f: Finish) {
   if (f !== "gray" && f !== "orange") throw Error("Unknown material.");
   return f;
 }
-function point(o: Block | Lamp,half:number) {
-  return { x: n(o.x, -half, half), y: n(o.y, -8000, 24000), z: n(o.z, -half, half) };
-}
-export function layout(input: unknown,half=32000): Studio {
+export function layout(input: unknown,half=32000,tall=false): Studio {
+  // Only recipes with a landscape layer extend the vertical domain.
+  // Lights and architecture move into that domain without growing the
+  // reach of a source, the dimensions of a room or the size of a footing.
+  if (tall && half!==160000 && half!==320000) throw Error("Unsupported landscape height.");
+  const bottom=tall ? -128000 : -8000, top=tall ? 384000 : 24000;
+  const point=(o:Block|Lamp,extent=half)=>({
+    x:n(o.x,-extent,extent), y:n(o.y,bottom,top), z:n(o.z,-extent,extent)
+  });
   const s = input as Studio;
-  if (!s || !Array.isArray(s.blocks) || s.blocks.length > MAX_BLOCKS || !Array.isArray(s.lights) || s.lights.length > MAX_LIGHTS)
+  if(s?.ocean!==undefined && (s.ocean!==true || s.sea===undefined))throw Error("Infinite ocean needs a water level.");
+  const large=half===320000;
+  if (!s || !Array.isArray(s.blocks) || s.blocks.length > (large?largeLimits.blocks:MAX_BLOCKS) ||
+    !Array.isArray(s.lights) || s.lights.length > (large?largeLimits.lights:REGION_LIGHTS))
     throw Error("Layout exceeds the editor limits.");
   const lights = s.lights.map((l) => ({
-    ...point(l,half),
+    ...point(l),
     ...(l.aboveSoil===undefined ? {} : {aboveSoil:n(l.aboveSoil,-32000,32000)}),
     color: n(l.color, 0, 0xffffff),
     power: n(l.power, 0, 300),
@@ -241,46 +288,87 @@ export function layout(input: unknown,half=32000): Studio {
     if (type !== "room" && type !== "wall" && type !== "floor") throw Error("Unknown brush.");
     if (b.cladding!==undefined && !["boards","stone","panels"].includes(b.cladding)) throw Error("Unknown cladding.");
     const frame = validateFrame(b,half);
-    const p = frame ? { x:n(b.x,-4*half,4*half), z:n(b.z,-4*half,4*half), y:n(b.y,-8000,24000) } : point(b,half),
+    const p = point(b,frame ? 4*half : half),
       w = n(b.w, 100, frame ? 91000 : 64000),
       d = n(b.d, 100, frame ? 91000 : 64000),
       h = n(b.h, 100, 12000),
       thickness = n(b.thickness, 100, 500);
-    if ((!b.sketch && !boundsOK(frame,p.x,p.z,w,d,half)) || p.y + h > 24000 || (type === "room" && (w < 3000 || d < 3000 || h < 2500)))
+    if ((!b.sketch && !boundsOK(frame,p.x,p.z,w,d,half)) || p.y + h > top || (type === "room" && (w < 3000 || d < 3000 || h < 2500)))
       throw Error("Keep the brush inside the map. Rooms need at least 3 × 3 m.");
+    if (tall && type==="room" && p.y-thickness<bottom) throw Error("Raise the room floor.");
     if (b.door !== undefined && (type !== "room" || !faces.includes(b.door))) throw Error("Unsupported doorway.");
-    if ([b.profile,b.roof,b.windows,b.trim,b.steps,b.base,b.blend].some(v => v !== undefined) && type !== "room")
+    if ([b.profile,b.openingProfile,b.roof,b.windows,b.trim,b.steps,b.base,b.blend].some(v => v !== undefined) && type !== "room")
       throw Error("Architecture needs a room.");
+    if (b.openingProfile !== undefined && !profiles.includes(b.openingProfile)) throw Error("Unknown window dimensions.");
     if (b.profile !== undefined && !profiles.includes(b.profile)) throw Error("Unknown architecture.");
     for (const flag of [b.roof,b.windows,b.trim])
       if (flag !== undefined && flag !== true) throw Error("Unknown room option.");
-    if (b.roof && p.y + h + roofHeight(b) > 24000) throw Error("Lower the roof to fit the map.");
+    if (b.roofStyle !== undefined || b.roofPitch !== undefined) {
+      if (!b.roof || !roofStyles.includes(b.roofStyle!)) throw Error("Choose a valid roof for the room.");
+      if (b.roofPitch !== undefined) n(b.roofPitch, 5, 60);
+    }
+    if (b.roof && p.y + h + roofHeight(b) > top) throw Error("Lower the roof to fit the map.");
     if (b.steps !== undefined) {
       const run = stairCount(n(b.steps, 100, 3000)) * 320;
       const side = b.door ?? "+Z";
       const across = side.endsWith("X");
       const x = across ? p.x + (side === "+X" ? w : -run) : p.x + w/2-900;
       const z = across ? p.z+d/2-900 : p.z + (side === "+Z" ? d : -run);
-      if ((!b.sketch && !boundsOK(frame,x,z,across ? run : 1800,across ? 1800 : run,half)) || p.y - b.steps < -8000) throw Error("Keep the stairs inside the map.");
+      if ((!b.sketch && !boundsOK(frame,x,z,across ? run : 1800,across ? 1800 : run,half)) || p.y - b.steps < bottom) throw Error("Keep the stairs inside the map.");
     }
-    const sketch=b.sketch===undefined ? undefined : validateSketch(b,half);
+    const openings=readOpenings(b);
+    const sketch=b.sketch===undefined ? undefined : validateSketch(b,half,tall);
     return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
       ...(b.cladding ? { cladding:b.cladding } : {}),
+      ...(b.loft!==undefined?{loft:readLoft(b)}:{}),
       ...(sketch ? { sketch } : {}),
+      ...(openings ? { openings } : {}),
       ...(frame ? { frame } : {}),
+      ...(b.openingProfile ? {openingProfile:b.openingProfile} : {}),
       ...(b.profile ? { profile: b.profile } : {}),
+      ...(b.roofStyle ? {roofStyle:b.roofStyle} : {}),
+      ...(b.roofPitch !== undefined ? {roofPitch:b.roofPitch} : {}),
       ...(b.roof ? { roof: true as const } : {}),
       ...(b.windows ? { windows: true as const } : {}),
       ...(b.trim ? { trim: true as const } : {}),
       ...(b.blend !== undefined ? { blend: n(b.blend, 250, 4000) } : {}),
-      ...(b.base !== undefined ? { base: n(b.base, 100, Math.min(12000, p.y + 8000)) } : {}),
+      ...(b.base !== undefined ? { base: n(b.base, 100, Math.min(12000, p.y - bottom)) } : {}),
       ...(b.steps !== undefined ? { steps: b.steps } : {}),
       ...(b.tint !== undefined ? { tint: n(b.tint, 0, 0xffffff) } : {}),
       ...(b.door && b.door !== "+Z" ? { door: b.door } : {}) };
   });
+  checkRegions(lights,REGION_LIGHTS,"lights");
   const joints = links(blocks, s.joints);
-  const effects=sites(s.effects,half);
+  if(blocks.some(b=>b.openings&&!b.sketch)){
+    const ports=sockets(blocks,joints);
+    blocks.forEach((b,i)=>{if(b.openings&&!b.sketch)architecture(b,ports[i]);});
+  }
+  if(blocks.length>MAX_BLOCKS){
+    if(joints?.length)throw Error("Connected buildings currently support up to 256 brushes per map.");
+    // Preserve the original renderer and collider work bound. A simple
+    // wall uses one instance, a standard room uses seven, a decorated room
+    // reserves all 80 parts. Traced geometry has a separate mesh budget.
+    let score=0, sketches=0;
+    for(const b of blocks){
+      if(b.sketch)sketches++;
+      else score+=b.type!=="room"?1:b.roof||b.trim||b.windows||b.steps||b.base||b.loft||b.openings?80:7;
+    }
+    if(score>MAX_BLOCKS*80||sketches>MAX_BLOCKS)
+      throw Error("Building detail budget reached. Simplify some rooms or traced brushes.");
+    checkRegions(blocks.map(b=>{
+      let left=Infinity,right=-Infinity,front=Infinity,back=-Infinity;
+      for(const [u,v] of b.sketch?.points??[[0,0],[0,b.d],[b.w,b.d],[b.w,0]]){
+        const p=toPlan(b.frame,b.x+u,b.z+v);
+        left=Math.min(left,Math.floor(p.x)); right=Math.max(right,Math.ceil(p.x));
+        front=Math.min(front,Math.floor(p.z)); back=Math.max(back,Math.ceil(p.z));
+      }
+      return {x:(left+right)/2,z:(front+back)/2};
+    }),MAX_BLOCKS,"building brushes");
+  }
   const models=s.models===undefined?undefined:readAssets(s.models,half);
+  const palette=s.paint!==undefined?paint(s.paint):undefined;
+  const rules=s.rules===undefined?undefined:readRules(s.rules);
+  const effects=sites(s.effects,half,s.effects&&s.effects.length>24?{...s,models,rules,paint:palette}:undefined);
   if (effects) fitBodies(effects, models);
   for(const {studioFace: face} of effects??[]) if(face){
     const asset=models?.find(a=>a.hash===face.hash);
@@ -290,12 +378,11 @@ export function layout(input: unknown,half=32000): Studio {
   const stickers=decals(s.decals);
   const placed=entities(s.entities),panels=signs(s.signs),volumes=zones(s.zones);
   const planting=plants(s.plants,half), strokes=marks(s.marks,half);
-  // Asset and entity readers accept either world size. Keep legacy worlds bounded.
+  // Asset and entity readers accept all world sizes. Keep legacy worlds bounded.
   for(const group of [stickers,placed,panels,volumes,effects,...(models??[]).map(m=>m.poses)]) {
     for(const p of group??[]) if(Math.max(Math.abs(p.x),Math.abs(p.z))>half)
       throw Error("Place the object inside the map.");
   }
-  const rules=s.rules===undefined?undefined:readRules(s.rules);
   const inputs=s.inputs===undefined?undefined:readInputs(s.inputs);
   if(panels?.some(p=>p.input&&!inputs?.[p.input]))throw Error("Assign a world action to this button.");
   return {
@@ -315,13 +402,14 @@ export function layout(input: unknown,half=32000): Studio {
     ...(s.visitors !== undefined ? { visitors: visitorPolicy(s.visitors) } : {}),
     ...(s.wind!==undefined ? {wind:windSettings(s.wind)} : {}),
     ...(s.sounds!==undefined ? {sounds:windSounds(s.sounds)} : {}),
+    ...(s.ocean?{ocean:true as const}:{}),
     ...(s.sea!==undefined ? {sea:n(s.sea,-8000,24000)} : {}),
     ...(strokes ? {marks:strokes} : {}),
     ...(planting ? {plants:planting} : {}),
     ...(joints ? { joints } : {}),
     blocks,
     lights,
-    ...(s.paint !== undefined ? { paint: paint(s.paint) } : {}),
+    ...(palette ? { paint: palette } : {}),
     ...(s.climate!==undefined?{climate:climate(s.climate)}:{}),
     ...(s.atmosphere!==undefined?{atmosphere:day(s.atmosphere)}:{}),
     sky: n(s.sky, 0, 0xffffff),
@@ -333,8 +421,9 @@ export function layout(input: unknown,half=32000): Studio {
   };
 }
 
+export const roofStyles = ["flat", "gable", "hip", "shed"] as const;
 export function roofHeight(b: Block) {
-  const pitch = forms[b.profile ?? "civic"].pitch;
+  const pitch = b.roofStyle === "flat" ? 0 : b.roofStyle ? (b.roofPitch ?? 25)/100 : forms[b.profile ?? "civic"].pitch;
   return 180 + Math.min(3000, Math.round(Math.min(b.w, b.d) * pitch));
 }
 export { stairCount };

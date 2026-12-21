@@ -432,9 +432,13 @@ draws it, so a dishonest world can draw it any way it likes. So:
   goes through, and moving the intense way it is the only way through one.
 - It comes up for a door **chosen from where the visitor stands**: a click, a
   trigger, the menu. A visitor who **walks into** a doorway is already going
-  through it, so nothing is brought up round them and they go at once. Either
-  way they arrive standing in the room at the other end, and its doors open
-  onto the new world.
+  through it, so they go at once without waiting for a departing chamber.
+  A client can immediately cover the view to stop either eye seeing behind
+  the door. Such a preview is reversible. Leaning into it never gives
+  permission to travel. A crossing or deliberate choice starts the usual
+  checks without waiting for an animation. Keep the real client's questions
+  usable throughout. Reveal the destination only when its view is ready,
+  or offer recovery if it fails.
 
 A world may draw a chamber of its own, or none. `createCrossing` in
 `nswp-sdk/three` is the reference one.

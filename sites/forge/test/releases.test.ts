@@ -217,3 +217,130 @@ it("will not sign a review that changed during file verification", async () => {
   await expect(share(game, signer, undefined, pins, () => false)).rejects.toThrow(/changed/);
   expect(signer.sign).not.toHaveBeenCalled();
 });
+
+it("publishes only approved public atlas nodes and reads just the selected signed path",async()=>{
+  const {stageAtlas,signedAtlas,remoteAtlas}=await import("../src/atlas-network.js");
+  const {newRecipe}=await import("../src/voxel/recipe.js");
+  const {sha256Hex}=await import("../src/voxel/canonical.js");
+  const {exactPublicEvent,postAtlas}=await import("../src/cloud.js");
+  const {files,signer,get}=await fixture();
+  const districts=await Promise.all([-1,0,1].map(async x=>{
+    const recipe=newRecipe(7,640);
+    const at:[number,number]=[x,0];
+    recipe.district=at;
+    const {files:district,event}=await fixture({recipe,info:{
+      world:String(x+2).repeat(24),root:await stateRoot(recipe),seed:7,count:0,date:1,parent:null,
+      thumb:thumbnail([],recipe),name:"Public district"
+    }});
+    for(const [url,body] of district)files.set(url,body);
+    return {at,event,ref:eventRef(event.id,pubkey,1)};
+  }));
+  vi.stubGlobal("fetch",get);
+  const stage=await stageAtlas(pubkey,districts);
+  const check=vi.fn();
+  expect(signer.saveFile).not.toHaveBeenCalled();
+  await expect(stage.review(check)).rejects.toThrow(/Finish/);
+  signer.saveFile.mockImplementation(async({bytes})=>{
+    const url=host+await sha256Hex(bytes)+".json";
+    files.set(url,bytes);
+    return {url,name:"index.json",size:bytes.length,private:false};
+  });
+  while(stage.progress[0]<stage.progress[1])await stage.save(signer,check);
+  // A file disappears while the author approves the atlas nodes. Keep
+  // the signed selection frozen, even if the UI later changes its copy.
+  const {release}=await inspectPost(districts[0].event);
+  const url=release!.parts[0].url, terrain=files.get(url)!;
+  files.delete(url);
+  await expect(stage.review(check)).rejects.toThrow(/verify terrain/);
+  expect(signer.sign).not.toHaveBeenCalled();
+  files.set(url,terrain);
+  districts[0].event.tags.length=0;
+  const note=await stage.review(check);
+  const event=sign(note);
+  const reply={own:[],relays:{},state:"found" as const,events:[event]};
+  vi.spyOn(relays,"askOwn").mockResolvedValue(reply);
+  const send=vi.spyOn(relays,"sendWell").mockResolvedValue({took:1,relays:[],own:0});
+  await expect(postAtlas(note,signer,()=>false)).rejects.toThrow(/changed/);
+  signer.sign.mockImplementationOnce(async input=>{
+    const template=prepareForWorld(input,origin,1700000000)!;
+    return finalizeEvent({...template,tags:[...template.tags,["nswp:world",origin]]},key);
+  });
+  await expect(postAtlas(note,signer,()=>true)).rejects.toThrow(/signed Forge atlas/);
+  expect(send).not.toHaveBeenCalled();
+  const ref=await postAtlas(note,signer,()=>true);
+  expect(send).toHaveBeenCalledTimes(1);
+  const signed=await exactPublicEvent(ref);
+  get.mockClear();
+  const link=signedAtlas(signed);
+  expect(link.at).toEqual([-1,0]);
+  expect(()=>signedAtlas(sign({...note,tags:[...note.tags,note.tags[1]]}))).toThrow();
+  expect(()=>signedAtlas({...signed,content:"altered"})).toThrow();
+  expect(()=>remoteAtlas({...link,url:"https://forge-local.invalid/"+link.root})).toThrow();
+  expect(get).not.toHaveBeenCalled();
+  const atlas=remoteAtlas(link);
+  expect((await atlas.get(1,0))?.info.world).toBe("3".repeat(24));
+  expect(get.mock.calls.length).toBeLessThan(stage.progress[1]);
+  expect(await atlas.get(1,1)).toBeUndefined();
+  files.set(link.url,new Uint8Array(33793));
+  await expect(remoteAtlas(link).get(0,0)).rejects.toThrow(/verify/);
+  await expect(stage.review(check)).rejects.toThrow(/verify/);
+});
+
+it("round trips the signed spawn previews and gallery without following remote hints on discovery",async()=>{
+  const {doorDetails}=await import("../src/door-details.js");
+  const {DoorDraft}=await import("../src/door-draft.js");
+  const {defaults}=await import("../src/policy.js");
+  const game=await dive();
+  const pins=await prepareParts(game);
+  const media=(n:string,width:number,height:number)=>({url:host+n.repeat(64),sha256:n.repeat(64),width,height});
+  const details={
+    summary:"Through the forest", description:"Walk from the valley to the lake.",
+    previews:[{...media("1",2048,1024),type:"pano"},{...media("2",256,128),type:"pano-soft"}],
+    media:[{...media("3",1200,800),type:"webp",alt:"The trail"},{...media("4",1280,720),type:"webm",alt:"River walk"}],
+  } as const;
+  const ask=vi.fn();
+  vi.stubGlobal("fetch",ask);
+  const note=await publicNote(game,game.recipe.studio?.visitors??defaults,
+    pins.map(({body,...p})=>({...p,url:host+p.hash})),{...details,previews:[...details.previews],media:[...details.media]});
+  const event=sign(note);
+  const restored=doorDetails(event);
+  expect(restored).toEqual(details);
+  expect((await scan([event],[],()=>true))[0]?.details).toEqual(details);
+  expect(ask).not.toHaveBeenCalled();
+  const same=new DoorDraft(restored,true);
+  expect(same.details()).toEqual(details);
+  const changed=new DoorDraft(restored,false);
+  expect(changed.ready).toBe(false);
+  expect(changed.media).toEqual(details.media);
+  expect(()=>changed.details()).toThrow();
+  expect(()=>doorDetails({tags:[...note.tags,["summary","extra"]]})).toThrow();
+  const altered=structuredClone(note);
+  altered.tags.find(t=>t[0]==="media")![1]=host+"0".repeat(64);
+  expect(()=>doorDetails(altered)).toThrow();
+});
+
+it("refuses private files, altered bytes and stale revisions before requesting a door signature", async () => {
+  const { signer, game, pins, files } = await fixture();
+  const { defaults } = await import("../src/policy.js");
+  const { DoorDraft } = await import("../src/door-draft.js");
+  const { sha256Hex } = await import("../src/voxel/canonical.js");
+  const { savePublicFile } = await import("../src/release.js");
+  const data = new Uint8Array([1, 2, 3]);
+  const hash = await sha256Hex(data), url = host + hash;
+  const pin = {slot:"webp" as const, hash, bytes:data.length};
+  signer.saveFile.mockResolvedValueOnce({name:"p.webp",size:data.length,url,private:true});
+  await expect(savePublicFile(pin,data,signer,()=>{})).rejects.toThrow(/not confirmed/);
+  expect(signer.saveFile).toHaveBeenCalledWith(expect.objectContaining({private:false,type:"image/webp"}));
+  const draft = new DoorDraft();
+  draft.summary = "The lake";
+  draft.previews = [
+    {type:"pano",width:2048,height:1024,url,sha256:hash},
+    {type:"pano-soft",width:256,height:128,url,sha256:hash},
+  ];
+  const publish = (current:()=>boolean) => share(game,signer,game.recipe.studio?.visitors??defaults,pins,current,undefined,draft.details());
+  files.set(url,new Uint8Array([1,2,4]));
+  await expect(publish(()=>true)).rejects.toThrow(/verify public door media/);
+  files.set(url,data);
+  await expect(publish(()=>false)).rejects.toThrow(/Review/);
+  expect(signer.sign).not.toHaveBeenCalled();
+});

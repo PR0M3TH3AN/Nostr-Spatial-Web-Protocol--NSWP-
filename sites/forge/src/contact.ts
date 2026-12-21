@@ -4,7 +4,7 @@ import type { Site } from "./fx-data.js";
 // Bake distance to nearby structural brushes in recipe space. A surface
 // samples a little outside itself, so only a SECOND nearby face should
 // make a tight seam. No per-eye depth buffer, UV unwrap or runtime rays.
-type Shape = { p: T.Vector3; half: T.Vector3; cos: number; sin: number };
+type Shape = { tint: number; p: T.Vector3; half: T.Vector3; cos: number; sin: number };
 const W = 128,
   H = 64,
   D = 128;
@@ -15,6 +15,7 @@ export class Contacts {
   readonly amount = { value: 0 };
   private strength = 0.85;
   private shapes: Shape[] = [];
+  get sources(): readonly Shape[] {return this.shapes;}
   private bounds = new T.Box3();
   private field = new Uint8Array(W * H * D);
   readonly map = new T.Data3DTexture(this.field, W, H, D);
@@ -33,7 +34,7 @@ export class Contacts {
     this.bounds.makeEmpty();
     this.amount.value = 0;
   }
-  add = (p: T.Vector3, s: T.Vector3, q: T.Quaternion) => {
+  add = (p: T.Vector3, s: T.Vector3, q: T.Quaternion, tint=0x99a1ab) => {
     const half = s.clone().multiplyScalar(0.5);
     const cos = 1 - 2 * q.y * q.y,
       sin = 2 * q.w * q.y;
@@ -43,8 +44,21 @@ export class Contacts {
       Math.abs(sin) * half.x + Math.abs(cos) * half.z,
     );
     this.bounds.expandByPoint(p.clone().sub(extent)).expandByPoint(p.clone().add(extent));
-    this.shapes.push({ p: p.clone(), half, cos, sin });
+    this.shapes.push({ p: p.clone(), half, cos, sin, tint });
   };
+  // A worker can bake this volume before the new buildings are visible.
+  // Keep the texture and uniform objects bound to the current material.
+  snapshot() {
+    return {data:this.field,origin:this.origin.toArray(),size:this.size.toArray()};
+  }
+  install(snapshot:ReturnType<Contacts["snapshot"]>){
+    this.origin.fromArray(snapshot.origin);
+    this.size.fromArray(snapshot.size);
+    this.field=snapshot.data;
+    this.map.image.data=this.field;
+    this.map.needsUpdate=true;
+    this.set(this.strength);
+  }
   bake(wheels: readonly Site[] = []) {
     if (!this.shapes.length) return;
     this.bounds.getSize(this.size).addScalar(2 * reach).max(new T.Vector3(8, 4, 8));

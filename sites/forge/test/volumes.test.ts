@@ -180,3 +180,45 @@ it("advances the kit playlist on the selected signal and debounces repeats", () 
   c.send(4, true);
   expect(nextMusic).toHaveBeenCalledOnce();
 });
+
+it("previews both authored door types only in play, respecting rotation, floor and replacement", () => {
+  const { v, visitWorld } = fixture();
+  const wood = { ...zone("door"), yaw: 90 };
+  v.apply([wood, zone("trigger", "333333333333")]);
+  expect(v.panels()).toBeUndefined();
+  v.play(true);
+  expect(v.panels()).toHaveLength(1);
+  const first = v.panels()![0]!;
+  const at = first.frame.localToWorld(new T.Vector3(0, 0, first.useOnly!.faceOffset));
+  expect(at.y).toBeCloseTo(wood.y / 1000);
+  expect(at.x).toBeCloseTo((wood.x + 0.59 * wood.d) / 1000);
+  expect(at.z).toBeCloseTo(wood.z / 1000);
+  v.apply([zone("portal")]);
+  expect(first.pane?.parent).toBeNull();
+  expect(v.panels()![0]!.key).not.toBe(first.key);
+  expect(v.panels()![0]!.useOnly!.faceOffset).toBe(0);
+  expect(visitWorld).not.toHaveBeenCalled();
+  v.play(false);
+  expect(v.panels()).toBeUndefined();
+});
+
+it("keeps a use-only BitPortal mesh separate from invisible level transitions",async()=>{
+  const {v,c,visitWorld,group}=fixture();
+  const door={...zone("bitportal"),level:address};
+  const trigger={...zone("travel","333333333333"),x:9000,channel:2};
+  const {formatNeeded}=await import("../src/voxel/recipe.js");
+  expect(formatNeeded({...studio(),zones:[trigger]})).toBe(0);
+  expect(formatNeeded({...studio(),zones:[trigger,door]})).toBe(4);
+  v.apply(zones([door,trigger])!);
+  v.play(true);
+  expect(group.getObjectByName("BitPortal door")).toBeTruthy();
+  expect(v.clear(0,4,0,1.6)).toBe(false);
+  expect(v.clear(9,4,0,1.6)).toBe(true);
+  v.step(-5,4,0);
+  v.step(0,4,0);
+  expect(visitWorld).not.toHaveBeenCalled();
+  c.volume(door,"use");
+  expect(visitWorld).toHaveBeenCalledWith(undefined,"World door",address);
+  v.step(9,4,0);
+  expect(visitWorld.mock.calls[1][0]).toBe("https://forge.bitblocks.network/woodland");
+});

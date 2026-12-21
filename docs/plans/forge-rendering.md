@@ -4,6 +4,10 @@
 
 Use the existing editable hill as the first graphics test scene. Preserve a fixed seed, stroke sequence, camera and eye size. Add the pump house, a row of repeated fence modules and vegetation as those systems become available. A technique earns a shared implementation when two worlds can demonstrate the benefit. Keep the current WebGL renderer usable throughout.
 
+## Large-world follow-up
+
+Compare [overview meshes and durable terrain samples](forge-terrain-scales.md) separately. Use the [lighting inspection design](forge-lighting-probes.md) to measure shared diffuse light on the [district crossing](forge-districts-and-buildings.md#first-playable-test). Track [hardware evidence](../todo/forge.md) before changing defaults.
+
 ## First experiments in the terrain prototype
 
 - Reuse the seed-dependent heights in each mesh worker, including for different vertical layers. Invalidate on seed, terrain, cell spacing and tile size. Cap each worker's height tiles at 320 KiB. Never cache an edited field under a base terrain key. Compare warm and cold field times and verify exact fields after edits and cache eviction.

@@ -22,13 +22,14 @@
  * Escape. So Escape is the menu: when the pointer comes back, the menu is
  * what the visitor finds, and a click on the view takes them in again.
  */
+import { VISITOR_DEFAULTS } from "@nswp/core";
 import type * as THREE from "three";
 import { aimScale, lookScale } from "./desk.js";
 import { plainPress } from "./means.js";
 import { startingForm } from "./form.js";
 import { clientPanelOpen, onClientSignIn } from "./client-frame.js";
 import { arrivedSettings, reportSettings } from "./settings.js";
-import { mayAskHowTheyMove } from "./ask-once.js";
+import { mayAskDeskMoving } from "./ask-once.js";
 import { RUN } from "./stroll.js";
 import { CROUCH_PACE } from "./crouch.js";
 import type { Controls } from "./ui/model.js";
@@ -108,16 +109,17 @@ export const DESK_WORDS = {
  * their fingers on a device that has both (form.ts).
  */
 export const hasMouse = (): boolean => startingForm() === "desk";
-/** Whether a visitor starts out moving the intense way at a desk: they arrived so, or chose it here before. */
+/** Whether a visitor starts out moving the intense way at a desk: a saved or carried choice overrides the kit default. */
 export function startsIntense(arrived: boolean, key = DESK_KEY): boolean {
   if (!hasMouse()) return false;
   // Their settings say which they prefer: that is it, either way, in place of what this site remembered.
   const prefers = arrivedSettings().intense;
   if (typeof prefers === "boolean") return prefers;
   try {
-    return arrived || localStorage.getItem(key) === "1";
+    const saved = localStorage.getItem(key);
+    return saved === "0" ? false : saved === "1" || arrived || VISITOR_DEFAULTS.deskIntense;
   } catch {
-    return arrived;
+    return arrived || VISITOR_DEFAULTS.deskIntense;
   }
 }
 /** Keep the choice: casual is kept as plainly as intense, so a visitor who chose casual isn't asked again. */
@@ -212,6 +214,9 @@ export function createFps(o: FpsOptions): Fps {
   const looking = () => document.pointerLockElement === o.dom;
   /** Whether this held the pointer when the browser last said: a change that changes nothing is not acted on. */
   let lockedBefore = typeof document !== "undefined" && looking();
+  // Games that provide a toggle for their own pause screen own Escape and
+  // keyboard focus. A movement key must not capture the mouse over their UI.
+  const gameMenu = () => o.controls.worldTile?.toggle === true;
   const active = () => enabled && !o.presenting() && !o.freeCursor?.();
 
   // A dot in the middle of the view: what F and a click will use.
@@ -282,7 +287,7 @@ export function createFps(o: FpsOptions): Fps {
     }
     for (const k of Object.keys(held) as (keyof Held)[]) held[k] = false;
     // The pointer came back without our asking: the visitor pressed Escape, and Escape is the menu.
-    if (active() && !weLetGo && o.hud && !o.hud.open) o.hud.setOpen(true);
+    if (active() && !gameMenu() && !weLetGo && o.hud && !o.hud.open) o.hud.setOpen(true);
     weLetGo = false;
   };
   const typing = (e: KeyboardEvent) => {
@@ -295,7 +300,7 @@ export function createFps(o: FpsOptions): Fps {
       // The menu took this press already (it is mounted first, and says so with preventDefault): in fullscreen
       // with the key held, the first press opened it and the next leaves fullscreen. Opening it again here would
       // make one press both, so all that is left is to give the pointer back.
-      if (e.defaultPrevented) {
+      if (e.defaultPrevented || gameMenu()) {
         if (looking()) letGo();
         return;
       }
@@ -308,7 +313,7 @@ export function createFps(o: FpsOptions): Fps {
     }
     if (o.hud?.open || panelUp()) return;
     // Any key is a press as far as a browser is concerned: the pointer is taken now, so nothing need be clicked.
-    if (!looking() && !e.repeat) look();
+    if (!looking() && !e.repeat && !gameMenu()) look();
     const which = heldKey(e.code);
     if (which) {
       held[which] = true;
@@ -415,7 +420,7 @@ export function createFps(o: FpsOptions): Fps {
     if (name === "menuClose" && asking) answer(false);
   });
   let askTimer = 0;
-  if (mouse && !answered && mayAskHowTheyMove()) {
+  if (mouse && !answered && mayAskDeskMoving()) {
     // A moment after the place is up, so the question isn't the first thing drawn over a page still building.
     askTimer = window.setTimeout(() => {
       if (answered || o.presenting() || o.mayAsk?.() === false) return;

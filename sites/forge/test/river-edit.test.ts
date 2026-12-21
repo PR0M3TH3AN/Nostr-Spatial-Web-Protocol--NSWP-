@@ -17,10 +17,14 @@ it("never stretches the river bank or flow onto a long triangle in open sea",()=
     const g=waterGeometry(l,swell);
     const {position:p,current,shore,impact}=g.attributes;
     let calm=0,bad=0;
-    for(let i=0;i<p.count;i+=4){
-      if(p.getX(i+2)-p.getX(i)<=.25)continue;
+    const indices=g.index!.array;
+    for(let i=0;i<indices.length;i+=6){
+      if(p.getX(indices[i+2])-p.getX(indices[i])<=.25)continue;
       calm++;
-      for(let j=i;j<i+4;j++)if(shore.getX(j)||current.getX(j)||current.getY(j)||impact.getX(j))bad++;
+      for(let k=i;k<i+6;k++){
+        const j=indices[k];
+        if(shore.getX(j)||current.getX(j)||current.getY(j)||impact.getX(j))bad++;
+      }
     }
     expect(calm).toBeGreaterThan(120);
     expect(bad).toBe(0);

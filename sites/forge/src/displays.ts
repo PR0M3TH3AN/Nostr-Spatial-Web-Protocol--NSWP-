@@ -140,7 +140,7 @@ export class Displays {
     if (this.hit) {
       this.selected = this.hit;
       this.kit.controls.add();
-      this.kit.controls.say("Sign selected · Open Editor to change it.");
+      this.kit.controls.say("Sign selected · Open Properties to change it.");
       return;
     }
     const normal = this.b.faceNormal;
@@ -218,9 +218,13 @@ export class Displays {
       return "Turn valve" + (panel ? " · " + ((this.signals.active(m.channel) && panel.next) || panel.text) : "");
     }
     const p = this.list[t.userData.index];
-    return (this.signals.active(p.channel) && p.next) || p.text;
+    return p.action === "benchmark" ? "Performance test" : (this.signals.active(p.channel) && p.next) || p.text;
   }
+  // Only a reachable, locally operated panel opens the kit prompt. No circuit,
+  // Director, network or replay event can start a test or opt the visitor in.
+  comparison?: () => void;
   private travel(t: T.Object3D) {
+    if (this.panel(t)?.action === "benchmark") return;
     const ch = this.machines.get(t)?.channel ?? this.list[t.userData.index]?.channel;
     return this.playing && ch && this.list[t.userData.index]?.action !== "level"
       ? this.workshop?.travel.get(ch)
@@ -257,6 +261,10 @@ export class Displays {
     }
     if (panel?.input && !this.binding(t)) {
       this.signals.refused(panel.channel, panel.id, "NO BINDING");
+      return;
+    }
+    if (panel?.action === "benchmark") {
+      this.comparison?.();
       return;
     }
     if (t.userData.crate !== undefined) {
@@ -577,7 +585,7 @@ export class Displays {
   private tintCap(t: T.Object3D) {
     const caps = this.caps!,
       p = this.list[t.userData.index];
-    const active = this.playing && this.signals.active(p.channel);
+    const active = this.playing && p.action !== "benchmark" && this.signals.active(p.channel);
     const state = this.travel(t);
     const color = new T.Color(
       state === "LOCKED" || state === "BLOCKED" || state === "JAMMED" || state === "NO TRACK"
@@ -604,7 +612,7 @@ export class Displays {
           side = pad(p);
         if (!side) continue;
         const w = p.width / 1000,
-          on = this.playing && this.signals.active(p.channel);
+          on = this.playing && p.action !== "benchmark" && this.signals.active(p.channel);
         const cap = new T.Object3D();
         cap.position.copy(t.position);
         cap.quaternion.copy(t.quaternion);
@@ -624,7 +632,7 @@ export class Displays {
     const map = this.mesh.material.map!;
     for (const [i, p] of this.list.entries()) {
       if (!pad(p)) continue;
-      const status = (this.playing && p.action !== "level" && this.workshop?.travel.get(p.channel)) || "";
+      const status = (this.playing && p.action !== "level" && p.action !== "benchmark" && this.workshop?.travel.get(p.channel)) || "";
       if (status === (this.lastPaint.get(i) ?? "")) continue;
       const canvas = map.image as HTMLCanvasElement;
       const c = canvas.getContext("2d")!;
@@ -638,7 +646,7 @@ export class Displays {
     const uv = this.mesh.geometry.getAttribute("uv"),
       height = 128 * Math.ceil(this.list.length / 2);
     for (const [i, p] of this.list.entries()) {
-      const on = this.playing && this.signals.active(p.channel),
+      const on = this.playing && p.action !== "benchmark" && this.signals.active(p.channel),
         tile = i * 2 + Number(on);
       let k = i * 4;
       for (const x of [2, 254])

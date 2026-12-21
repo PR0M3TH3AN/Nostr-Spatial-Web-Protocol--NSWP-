@@ -101,7 +101,7 @@ export class Circuits {
       {
         id: "forge-panels",
         rules: list
-          .filter((p) => button(p) && p.action !== "level")
+          .filter((p) => button(p) && p.action !== "level" && p.action !== "benchmark")
           .map((p) => ({
             id: "switch-" + p.id,
             when: "press-" + p.id,

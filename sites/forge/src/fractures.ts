@@ -1,3 +1,4 @@
+import { physicsLimitMm } from "./physics-bounds.js";
 import * as T from "three";
 import R from "@dimforge/rapier3d-compat";
 import type { Blockout } from "./blockout.js";
@@ -24,6 +25,7 @@ const integer = (x: number) => Math.round(T.MathUtils.clamp(x, -100, 100) * 1000
 
 export class Fractures {
   private pieces: Board[] = [];
+  private readonly limit: number;
   private dirty = false;
   private mesh?: T.InstancedMesh;
   private pose = new T.Matrix4();
@@ -37,7 +39,7 @@ export class Fractures {
     private boxes: Source[],
     private fx: Workshop,
     private b: Blockout,
-  ) {}
+  ) { this.limit = physicsLimitMm(b.halfExtent) / 1000; }
   private remove(i: number) {
     this.dirty = true;
     this.world.removeRigidBody(this.pieces[i].body);
@@ -111,7 +113,7 @@ export class Fractures {
         this.dirty = true;
       v.copy(t);
       p.rotation.copy(q);
-      if (--p.ticks <= 0 || Math.abs(v.x) > 36 || Math.abs(v.z) > 36 || v.y < -12 || v.y > 55) {
+      if (--p.ticks <= 0 || Math.abs(v.x) > this.limit || Math.abs(v.z) > this.limit || v.y < -12 || v.y > 55) {
         this.remove(i);
         continue;
       }
@@ -173,7 +175,8 @@ export class Fractures {
       return [
         p.key,
         p.burnt ? -p.ticks : p.ticks,
-        ...[...p.position.toArray(), ...p.rotation.toArray(), v.x, v.y, v.z, w.x, w.y, w.z].map(integer),
+        Math.round(p.position.x * 1000), integer(p.position.y), Math.round(p.position.z * 1000),
+        ...[...p.rotation.toArray(), v.x, v.y, v.z, w.x, w.y, w.z].map(integer),
       ];
     });
   }

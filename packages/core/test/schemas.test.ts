@@ -12,12 +12,29 @@ const root = join(import.meta.dirname, "../../..");
 const load = (p: string) => JSON.parse(readFileSync(join(root, p), "utf8"));
 
 const ajv = new Ajv2020({ strict: false, allErrors: true });
-for (const s of ["entry-assertion", "pass", "device-grant", "grant", "world-grant", "world-event", "manifest", "portal", "arrival", "look", "list", "performance"]) {
+for (const s of ["agents-interaction", "agents-answer", "agents-download", "entry-assertion", "pass", "device-grant", "grant", "world-grant", "world-event", "manifest", "portal", "arrival", "look", "list", "performance"]) {
   ajv.addSchema(load(`schemas/${s}.schema.json`), `${s}.schema.json`);
 }
 const validate = (schema: string, data: unknown) => ajv.validate(`${schema}.schema.json`, data);
 
 describe("JSON Schemas agree with the vectors", () => {
+  it("binds an answer to a request and separates skipping from granting", () => {
+    const { interaction, written } = load("vectors/agents.json");
+    const answer = JSON.parse(written.answer.content);
+    expect(validate("agents-interaction", interaction)).toBe(true);
+    expect(interaction.id).toBe(answer.id);
+    expect(validate("agents-answer", answer)).toBe(true);
+    for (const extra of [{ skip: true }, { answers: [-1] }, { answers: [" "] }, { allowAlways: true }])
+      expect(validate("agents-answer", { ...answer, ...extra })).toBe(false);
+    expect(validate("agents-interaction", { ...interaction, questions: [{ ...interaction.questions[0], free: true }] })).toBe(false);
+  });
+  it("requests an offered Agents file without ever taking a path", () => {
+    const first = JSON.parse(load("vectors/agents.json").written.download.content);
+    const next = { ...first, transfer: "b".repeat(32), ack: "a".repeat(64) };
+    for (const request of [first, next, { ...next, cancel: true }]) expect(validate("agents-download", request)).toBe(true);
+    for (const request of [{ ...first, path: "/other" }, { ...first, cancel: true }, { ...first, ack: next.ack }])
+      expect(validate("agents-download", request)).toBe(false);
+  });
   it("world events", () => {
     for (const v of load("vectors/world-events.json").vectors) {
       if (v.expect.valid) expect(validate("world-event", v.event), v.name).toBe(true);

@@ -106,7 +106,7 @@ export class Obstacles {
       boxes.push(o);
     });
     for (const z of b.state?.zones ?? []) {
-      if (!["boundary", "door", "portal"].includes(z.kind)) continue;
+      if (!["boundary", "door", "portal", "bitportal"].includes(z.kind)) continue;
       boxes.push(
         new Obstacle().set(
           new T.Vector3(z.x, z.y + z.h / 2, z.z).multiplyScalar(0.001),

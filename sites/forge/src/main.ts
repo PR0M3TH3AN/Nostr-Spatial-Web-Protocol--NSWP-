@@ -1,4 +1,6 @@
+import { sceneBenchmark } from "./scene-benchmark.js";
 import {gameInterface} from "./game.js";
+import { waterHeight } from "./landscape.js";
 /**
  * The Forge: a proof of concept of the owner's hash-to-world design (v0.2; docs/backlog/forge-hash-to-world.md). A
  * world kept as a recipe (a seed, rolling hills, then sculpt strokes in order), named by the SHA-256 of its canonical
@@ -15,26 +17,30 @@ import {gameInterface} from "./game.js";
  * Use ?resume=1 for the guest draft. Plain arrivals always open a flat, unsaved editor.
  */
 import * as THREE from "three";
-import { arrival } from "nswp-sdk";
+import { buildArrivalUrl } from "@nswp/core";
+import { freshAction, wasRefreshed, resumeFullscreen } from "nswp-sdk/three";
+import { arrival, configure } from "nswp-sdk";
 import type { UiAction } from "nswp-sdk/ui";
 import { Coop } from "./coop.js";
 import { startWorld } from "../../shared/world.js";
 import { deviceInputRows } from "./input-tools.js";
 import { Forge, WELCOME_AT } from "./forge.js";
-import { sculpt } from "./catalog.js";
 import { toolbar } from "./toolbar.js";
-import { mobileWelcome } from "./welcome.js";
+import { desktopWelcome, mobileWelcome } from "./welcome.js";
 import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
-import { opening } from "./opening.js";
+import { openForgePage, opening } from "./opening.js";
 
 import { doorAt, readLevel, visit } from "./doors.js";
 import { entryPoint, defaultEntrance } from "./entities.js";
+declare const __forgeErrorSharing: boolean;
+import { countPublicVisit } from "./usage.js";
 import { company } from "./company.js";
 
 const level = doorAt(location.pathname);
 // Bundled, read-only rendering trial. Never take expanded bounds from guest data.
-const stress=location.pathname==="/" && new URLSearchParams(location.search).get("example")==="stress";
+const stress640=location.pathname==="/" && new URLSearchParams(location.search).get("example")==="stress640";
+const stress=stress640 || location.pathname==="/" && new URLSearchParams(location.search).get("example")==="stress";
 const highlands = stress || location.pathname==="/" && new URLSearchParams(location.search).get("example")==="highlands";
 // The multiplayer fixture runs as play only. No arbitrary recipe or edit URL enables presence.
 const pump = location.pathname === "/" && new URLSearchParams(location.search).get("example") === "pump-dusk";
@@ -44,18 +50,22 @@ const visiting=!!level || highlands || pump;
 if (!visiting) addEventListener("keydown", e => {
   if (e.target instanceof Element && e.target.closest("#forge-welcome")) e.stopImmediatePropagation();
 }, true);
+resumeFullscreen(undefined, "manual");
 const phoneNotice = visiting ? undefined : mobileWelcome();
+let firstVisit = phoneNotice;
 let forge: Forge | null = null;
+// Keep the signer frame stable while editing, walking or in XR.
+configure({ signerRetry: "in-place" });
 void startWorld({
   site: pump ? "forge-pump-dusk" : highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
   quiet: !level,
   roomPresence: !!level || pump,
-  title: pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
+  title: stress640 ? "Bellwater 640 m · BitPulse" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
   items: level?.items ?? "allowed",
   localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
-  purpose: pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
+  purpose: stress640 ? "Press the Quest 3S test button at the entrance or open View to compare in VR." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
     level?.summary ??
     "Choose Add ground, Dig or Erode. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
   palette: { ground: 0x222222, accent: 0xdadada, text: "#f5f5f5" },
@@ -67,12 +77,19 @@ void startWorld({
   mainDoor: !!level,
   doors: [],
   middle: [0, 0],
-  reach: 227, // Forge.canStand enforces the active recipe bounds after world switches.
+  reach: 454, // Forge.canStand enforces the active recipe bounds after world switches.
   welcome: [WELCOME_AT[0], 2.4, WELCOME_AT[1]],
   // Leave the visitor's mix alone. Only an explicit preview or authored cue starts the playlist.
   manualMusic: true,
   sounds: { music: ["/sounds/kit/music/default.ogg", "/sounds/kit/music/default-2.ogg"] },
   build(kit) {
+    // Reserve the kit's action before asynchronous landscape hydration. No
+    // automatic reloads or unguarded fallback while opening a workspace.
+    if (!visiting) kit.controls.add(freshAction(kit.controls, {
+      busy: () => true,
+      prepare: () => forge?.prepareRefresh?.() ?? Promise.resolve(false),
+      safe: () => forge?.refreshSafe?.() ?? false,
+    }));
     // A neutral surround for the stock gray grid. Preserve custom skies and
     // restore the actual sky on the ground without editing the recipe.
     const backdrop = new THREE.Color(0x505050);
@@ -114,9 +131,9 @@ void startWorld({
           section,
           hidden: () => f.panel !== "terrain",
           icon: "raise",
-          label: "Add ground",
-          on: () => f.mode === "add",
-          act: () => f.setMode(f.mode === "add" ? "off" : sculpt.add.op),
+          label: () => (f.lowering ? "Lower ground" : "Add ground"),
+          on: () => f.shapingGround,
+          act: () => (f.shapingGround ? f.setMode("off") : f.useShape()),
         },
         {
           id: "forge-dig",
@@ -124,8 +141,8 @@ void startWorld({
           hidden: () => f.panel !== "terrain",
           icon: "dig",
           label: "Dig",
-          on: () => f.mode === "dig",
-          act: () => f.setMode(f.mode === "dig" ? "off" : sculpt.dig.op),
+          on: () => f.digging,
+          act: () => (f.digging ? f.setMode("off") : f.useDig()),
         },
         { id: "forge-undo", section, icon: "rewind", label: "Undo", act: () => void f.undo() },
         { id: "forge-redo", section, icon: "forward", label: "Redo", act: () => void f.redo() },
@@ -163,14 +180,6 @@ void startWorld({
           act: () => f.toggleView(true),
         },
         {
-          id: "forge-bigger",
-          section,
-          hidden: () => f.panel !== "terrain",
-          icon: "size",
-          label: () => `Bigger brush (${f.radiusM} m)`,
-          act: () => f.resize(0.25),
-        },
-        {
           id: "forge-signs",
           section,
           hidden: () => f.panel !== "terrain",
@@ -181,14 +190,6 @@ void startWorld({
             f.showSigns = !f.showSigns;
             f.updateSign();
           },
-        },
-        {
-          id: "forge-smaller",
-          section,
-          hidden: () => f.panel !== "terrain",
-          icon: "size",
-          label: "Smaller brush",
-          act: () => f.resize(-0.25),
         },
       ];
     };
@@ -202,9 +203,20 @@ void startWorld({
     let pulse:import("./stress-pulse.js").StressPulse|undefined;
     let sharing:import("./stress-share.js").StressShare|undefined;
     let monitoring=false;
-    const source = level ?? editing;
+    // The URL may still name a seed or an old example. A one-use, tab-local
+    // checkpoint lets a guest resume the exact verified edit instead. Account
+    // worlds are only opened from My Worlds after sign-in.
+    const resumeRoot = wasRefreshed() && !visiting ? history.state?.forgeGuestRefresh : null;
+    if (resumeRoot) {
+      const { forgeGuestRefresh, ...rest } = history.state;
+      history.replaceState(rest, "");
+    }
+    const source = level ?? (resumeRoot ? undefined : editing);
     const load:Promise<import("./opening.js").Opening & {stream?:import("./blossom-tiles.js").BlossomTiles}> = highlands
-      ? stress ? import("./stress.js").then(m=>({recipe:m.stressWorld(),from:"recipe" as const,refused:undefined}))
+      ? stress640 ? import("./blossom-tiles.js").then(async({BlossomTiles})=>{
+        const {recipe,stream}=await BlossomTiles.example();
+        return {recipe,stream,from:"recipe" as const,refused:undefined};
+      }) : stress ? import("./stress.js").then(m=>({recipe:m.stressWorld(),from:"recipe" as const,refused:undefined}))
       : import("./highlands.js").then(m=>({recipe:m.highlands(),from:"recipe" as const,refused:undefined}))
       : pump ? opening(new URL("/?recipe=/pump-dusk.json", location.origin)).then(o => {
         if(o.refused) throw Error(o.refused);
@@ -212,11 +224,15 @@ void startWorld({
       })
       : source
       ? readLevel(source,visiting).then(({ recipe,stream }) => ({ recipe,stream, from: "recipe" as const, refused: undefined }))
-      : opening(new URL(location.href));
+      : opening(resumeRoot ? new URL("/?root=" + encodeURIComponent(resumeRoot), location.origin) : new URL(location.href));
     let loading = true;
     let tabletop = false;
+    let failed = false;
+    let offeredRetry = false;
+    let stage = "world data";
     void load
       .then(async (o) => {
+        stage = "scene";
         forge = new Forge(kit, o.recipe, hands);
         forge.published = visiting;
         forge.stream=o.stream;
@@ -243,28 +259,29 @@ void startWorld({
         }
 
         kit.note("forge-open", { from: o.from, refused: o.refused });
+        stage = "terrain";
         if (!(await forge.build(!source && o.from !== "recovery" && o.from !== "new",highlands))) {
-          tabletop = false;
-          return;
+          if (forge.terrainUnavailable) stage = "terrain worker";
+          throw Error("Initial terrain unavailable");
         }
+        if((source || visiting) && !o.refused && o.from==="recipe") forge.openSample(source?.slug ?? (stress640?"bellwater640":stress?"bellwater":pump?"pump-dusk":"highlands"));
+        stage = visiting ? "world controls" : "editor tools";
         if (highlands || pump) {
           if(stress){
             guests=company(kit,forge,{npc:true,companion:false,slug:"bellwater",name:"Bellwater",
               root:forge.root!,summary:"West to the cascades. Follow the lanterns east to the village and the trail southeast to the cave."});
             const monitor=kit.monitor;
             if(monitor){
-              pulse=new (await import("./stress-pulse.js")).StressPulse(performance.now());
-              const {installSharing}=await import("./stress-controls.js");
-              sharing=installSharing(kit, monitor, pulse);
+              pulse=new (await import("./stress-pulse.js")).StressPulse(performance.now(),stress640?640:320);
               kit.controls.add({id:"forge-pulse",section:"view",icon:"vr",label:()=>pulse!.label(),
                 act:()=>{kit.controls.say(pulse!.label()+" · Local monitor");}});
               kit.controls.add({id:"forge-pulse-reset",section:"view",icon:"rewind",label:"Restart BitPulse sample",
-                hidden:()=>sharing?.state==="recording" || sharing?.state==="review",
+                hidden:()=>!!sharing?.busy,
                 act:()=>{pulse!.reset();if(!monitor.active)monitor.toggle();kit.controls.add();}});
             }
           }else if (highlands) forge.populateGroves((await import("./highlands.js")).highlandGroves());
           kit.controls.setPlaying(true);
-          kit.controls.add({id:"back-to-forge",section:"travel",icon:"raise",label:"Back to Forge",act:()=>location.assign("/")});
+          kit.controls.add({id:"back-to-forge",section:"travel",icon:"raise",label:"Back to Forge",act:()=>openForgePage("/", forge!.inXR)});
         } else if (level) {
           if (level.spawn) forge.arrivePublished(true);
           // The kit places this gate before the asynchronous recipe is ready.
@@ -277,7 +294,7 @@ void startWorld({
             const y = forge.groundBelow(r, x, z, forge.groundOffset + 1.6)
               ?? forge.groundBelow(r, x, z, r.boundsMm[4] / 1000);
             gate.position.y = Math.max(y ?? forge.groundOffset,
-              (forge.blockout.plan?.level(x * 1000, z * 1000) ?? -32768) / 1000);
+              waterHeight(forge.blockout.plan, x * 1000, z * 1000) / 1000);
             forge.group.add(gate);
           }
           guests = company(kit, forge, level);
@@ -289,9 +306,15 @@ void startWorld({
           forge.inspectEntrance();
           authoring(kit, forge, rows(forge));
           forge.team = new Coop(kit, forge);
-          const linkedWorld = myWorlds(kit, forge, editing, o.from === "new");
+          const linkedWorld = myWorlds(kit, forge, source, o.from === "new");
+          if (typeof __forgeErrorSharing !== "undefined" && __forgeErrorSharing) {
+            try {
+              const { installErrorSharing } = await import("./issue-controls.js");
+              installErrorSharing(kit, forge);
+            } catch { /* A missing optional reporter must never block the editor. */ }
+          }
           kit.controls.setPlaying(true);
-          refreshTools = toolbar(kit, forge, phoneNotice);
+          refreshTools = toolbar(kit, forge, firstVisit);
           if (linkedWorld) await linkedWorld;
           // A runner can take its owner straight to the trust prompt on desktop.
           // This never starts a login, sends feedback, or grants trust from a URL.
@@ -314,15 +337,62 @@ void startWorld({
             Math.abs(o.position.z - WELCOME_AT[1]) < 1e-6,
         );
         if (welcome) forge.holdSign(welcome, WELCOME_AT[0], WELCOME_AT[1]);
+        if(kit.monitor){
+          const {installSharing}=await import("./stress-controls.js");
+          sharing=installSharing(kit,kit.monitor,pulse,()=>forge!.adaptiveReading(),forge);
+        }
+        const sceneRows=sceneBenchmark(kit,forge,visiting);
+        if (!stress640) {
+          const current = forge;
+          // Use the normal My Worlds path for editable scenes. It preserves
+          // drafts and verifies streaming overlays before leaving the map.
+          let offered = false;
+          const section = "forge-comparison-trip";
+          kit.controls.addSection({id:section,label:"Quest test",icon:"vr"});
+          sceneRows(section,"fg-test-here",()=>!offered);
+          current.displays.comparison=()=>{
+            offered=true;
+            kit.controls.add();
+            kit.controls.signal("show:"+section);
+          };
+          kit.controls.add({
+            id:"fg-open-comparison",section,hidden:()=>!offered,
+            label:"Leave for Bellwater 640 m · Test in VR",
+            act(){
+              if(!offered)return;
+              offered=false;
+              if(visiting) openForgePage("/?example=stress640",current.inXR);
+              else if(!kit.controls.run("fg-test-stress640")) kit.controls.say("Open Bellwater 640 m from My Worlds.");
+              kit.controls.add();
+            }
+          },{id:"fg-stay",section,hidden:()=>!offered,label:"Stay here",act(){
+            offered=false;kit.controls.add();kit.closeEditor?.();
+          }});
+        }
         updateHud = gameInterface(kit, forge, level);
         kit.note("forge-ready", true);
         kit.note("picture-ready", true);
+        if (level || stress) countPublicVisit(kit, level?.slug, stress);
       })
       .catch((err) => {
         if(highlands) console.error(err);
         tabletop = false;
-        kit.controls.say("Cannot open this Forge world. Reload to retry.");
+        failed = true;
         kit.note("forge-error", true);
+        kit.note("forge-failure-stage", stage);
+        // The kit has already made a room and a welcome sign. Leave a usable
+        // way out even when the editor never got as far as mounting its UI.
+        const message = "Forge couldn't load the " + stage + ". Open Travel and choose Retry Forge.";
+        kit.sign("Forge couldn't start", message, [0, 1.55, -2], 2.2);
+        kit.controls.say(message);
+        kit.controls.add({
+          id: "forge-retry", section: "travel", icon: "repeat", label: "Retry Forge",
+          act() {
+            // Reload the same page, even when only the immersive fragment changes.
+            if (xr?.isPresenting) history.replaceState(history.state, "", buildArrivalUrl(location.href, { immersive: true }));
+            location.reload();
+          },
+        });
       })
       .finally(() => { loading = false; });
     // A trial's: the terrain's digest, and where a point of the terrain (the recipe's frame, m) is on the screen.
@@ -334,6 +404,8 @@ void startWorld({
         visibility: () => forge?.visibility.stats,
         stress:()=>pulse?{...pulse.report(),pages:forge?.blockout.plan?.pages,rooms:forge?.blockout.distantRooms}:null,
         adaptive: () => forge?.adaptiveReading(),
+        // Only the simulated headset installs this marker before boot.
+        ...("__xr" in window ? {freezeBudget:(on:boolean)=>forge?.frameBudget.freeze(on)} : {}),
         sky: () => forge?.blockout.atmosphere.reading(),
         performance: () => {
           const sample = kit.monitor?.reading;
@@ -341,6 +413,7 @@ void startWorld({
         },
         terrainDetail: () => forge ? { ...forge.terrainStats } : null,
         terrainDigest: () => forge?.terrainDigest() ?? null,
+        districtEdge:()=>forge?.districtExit,
         recipe: () => (forge ? structuredClone(forge.recipe()) : null),
         offset: () => forge?.groundOffset ?? null,
         groundHere: () => forge?.groundHere() ?? null,
@@ -359,6 +432,7 @@ void startWorld({
         if (xr) forge.view.atDoor(frame.origin, frame.forward, kit.head.y);
         return true;
       },
+      doorPanels: () => forge?.volumes.panels(),
       jumpEnabled: () => !!forge?.playing && !forge.usingPrimary && !forge.customMotion,
       xrEditor: () => visiting || !forge || forge.playing ? undefined :
         forge.view.active ? "overview" : forge.editing ? "tool" : "idle",
@@ -368,8 +442,19 @@ void startWorld({
         return forge?.previewExclusions() ?? [];
       },
       update(_t, dt) {
+        if (failed) {
+          if (!offeredRetry && !kit.crossingActive?.() && !kit.editingBlocked?.()) {
+            offeredRetry = true;
+            kit.controls.signal("show:travel");
+          }
+          return;
+        }
         if (!forge) return;
-        if(sharing?.state==="recording" && !kit.monitor?.active)sharing.cancel();
+        if(sharing?.busy){
+          if(sharing.state==="recording" && !kit.monitor?.active)sharing.cancel();
+          else sharing.check();
+        }
+        if(forge.frameProbe)forge.frameProbe.update(performance.now());
         if(pulse && forge.inXR!==monitoring){
           monitoring=forge.inXR;
           if(monitoring){pulse.reset();if(!kit.monitor?.active)kit.monitor?.toggle();}
@@ -409,3 +494,7 @@ void startWorld({
     };
   },
 });
+
+// startWorld has now configured the trusted signer. Start the account check
+// while the terrain loads, before the first toolbar frame.
+if (!visiting && !phoneNotice && new URLSearchParams(location.search).get("xr") !== "emulate") firstVisit = desktopWelcome();

@@ -214,9 +214,11 @@ export class Atmosphere {
     };
   }
   // Only skip fully hazed terrain between cached shadow passes.
+  terrainShadowsCached() {
+    return !this.localShadow && (!this.sun.castShadow || (!!this.sun.shadow.map && !this.sun.shadow.needsUpdate));
+  }
   terrainDepth() {
-    return this.scene.fog===this.haze && this.haze.density>0 && !this.localShadow &&
-      (!this.sun.castShadow || (this.sun.shadow.map && !this.sun.shadow.needsUpdate))
+    return this.scene.fog===this.haze && this.haze.density>0 && this.terrainShadowsCached()
       ? 2.64/this.haze.density : Infinity;
   }
   localShadow=false;

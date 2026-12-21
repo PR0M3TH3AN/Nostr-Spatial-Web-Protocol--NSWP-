@@ -1,5 +1,6 @@
-import { forgeWelcome } from "./welcome.js";
+import type { forgeWelcome } from "./welcome.js";
 import { fullscreenState } from "nswp-sdk/three";
+import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { topGroups, railGroups } from "./workspace.js";
 import { compass } from "./compass.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
@@ -12,20 +13,21 @@ import type { Forge } from "./forge.js";
 import type { Tool } from "./blockout.js";
 
 // Shortcuts to the same tools as the wrist menu. Keep the arch and the visitor's shortcuts available.
-export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof forgeWelcome>) {
+export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof forgeWelcome>) {
   const c = kit.controls;
   const host = document.createElement("aside");
   host.setAttribute("aria-label", "Forge workspace");
   host.hidden = true;
-  let welcome = phoneNotice;
+
   const wide = matchMedia("(min-width:941px)");
   const sheet=makeInspector(kit,f,host,wide);
   const axes = compass();
-  f.openInspector=()=>{
+  f.openInspector=(palette,forTool=false)=>{
     if (kit.editorCovered?.()||document.pointerLockElement) kit.editMenu?.("forge");
-    else sheet.open();
+    else sheet.open(forTool,palette);
   };
   const worlds = worldPanel(kit, host);
+  f.openWorlds=()=>{sheet.dismiss();worlds.open();};
   f.closeWorlds = worlds.dismiss;
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
@@ -52,6 +54,16 @@ export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof
     button svg{height:17px;width:17px;flex-shrink:0;pointer-events:none}
     nav button{flex-shrink:0}
     @media not all and ${wide.media}{:host([data-entity]) nav .other-tool,:host([data-entity]) nav hr:nth-of-type(2),:host([data-entity]) nav hr:nth-of-type(3){display:none}}
+    :host([data-views]){z-index:12}
+    .views{position:fixed;pointer-events:auto;z-index:3;display:grid;gap:3px;box-sizing:border-box;
+      min-width:180px;padding:6px;max-height:calc(100dvh - 96px);overflow:auto;border-radius:10px;
+      border:1px solid var(--line);background:var(--panel);box-shadow:0 5px 20px #0005}
+    .views button{flex-direction:row;text-align:left;justify-content:start}
+    .lod-key{position:fixed;bottom:120px;left:50%;transform:translateX(-50%);white-space:nowrap;
+      display:flex;gap:12px;flex-wrap:wrap;justify-content:center;padding:6px 10px;font-size:12px;
+      max-width:calc(100vw - 320px);border-radius:7px;background:#17191def;pointer-events:none}
+    @media(max-width:940px){.lod-key{max-width:calc(100vw - 36px);width:max-content;bottom:12px}}
+    :host([data-explore]) .lod-key{display:none}
     .inspector{display:flex;flex-direction:column;position:fixed;z-index:1;background:#202020fa;
       width:212px;max-width:calc(100vw - 24px);padding:9px 10px;color:#f4f4f4;border:1px solid #555555;
       box-shadow:0 5px 20px #0003;border-radius:18px;box-sizing:border-box}
@@ -103,6 +115,7 @@ export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof
       .rail h2{grid-column:1/-1;margin:10px 5px 3px;font-size:10px;font-weight:620;letter-spacing:.115em;text-transform:uppercase;color:#bbb}
       .rail button{padding:5px 0;flex-direction:column;justify-content:center;gap:4px;font-size:11px;line-height:14px;min-height:50px}
       .rail button[aria-pressed=true]:disabled{opacity:1}
+      .rail button[data-tool=Heightmap]{grid-column:1/-1;flex-direction:row}
       .rail button svg{height:21px;width:21px}
       .options{display:flex;gap:2px;max-width:calc(100vw - var(--side) - 196px);overflow-x:auto;
         padding:4px;top:70px;left:156px;scrollbar-width:thin}
@@ -157,7 +170,7 @@ export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof
         .top button[data-tool=Team],.top button[data-tool=Tilt]{font-size:0;gap:0;width:34px;justify-content:center}
       }
       @media(max-width:1080px){
-        .top button[data-tool=Comments],.top button[data-tool=HUD],.top button[data-tool=Editor],
+        .top button[data-tool=Comments],.top button[data-tool=HUD],.top button[data-tool=Preview],
         .top button[data-tool=Team],.top button[data-tool=XYZ],.top button[data-tool=Tilt]{font-size:0;gap:0;width:34px;justify-content:center}
       }
     }
@@ -246,7 +259,6 @@ export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof
   function updateDisplay() {
     if (immersive === undefined && c.has("vr")) {
       immersive = !!c.view().sections.find(s => s.id === "view")?.items.some(item => item.id === "vr");
-      if (!immersive && !welcome) welcome = forgeWelcome();
     }
     const state = fullscreenState();
     const filled = state === "fullscreen";
@@ -269,13 +281,114 @@ export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof
   }, () => f.pen.enabled);
   button("Team", () => { c.run("fg-tab-team"); sheet.open(); });
   button("HUD", () => { c.run("fg-tab-hud"); sheet.open(); });
-  button("Editor", () => sheet.open());
+  const views = document.createElement("div");
+  views.className = "views";
+  views.id = "preview-options";
+  views.setAttribute("role", "group");
+  views.setAttribute("aria-label", "Viewport preview");
+  views.hidden = true;
+  const legend = document.createElement("div");
+  legend.className = "lod-key";
+  legend.hidden = true;
+  for (const [name, color] of bands) {
+    const band = document.createElement("span");
+    band.style.color = color;
+    band.textContent = "■ " + name;
+    legend.append(band);
+  }
+  const togglePreview = (open: boolean) => {
+    views.hidden = !open;
+    host.toggleAttribute("data-views",open);
+    preview.setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    const anchor = preview.getBoundingClientRect();
+    views.style.top = Math.min(76, anchor.bottom + 10) + "px";
+    views.style.left = Math.max(8, Math.min(innerWidth - views.offsetWidth - 8, anchor.right - views.offsetWidth)) + "px";
+    views.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({preventScroll:true});
+  };
+  const preview = button("Preview", () => togglePreview(!!views.hidden), () => f.previewMode.mode !== "game" || f.previewMode.lighting!=="off");
+  preview.setAttribute("aria-label", "Preview");
+  preview.setAttribute("aria-controls", views.id);
+  preview.setAttribute("aria-expanded", "false");
+  const choice = (name:string, act:()=>void) => {
+    const option = document.createElement("button");
+    option.type = "button";
+    option.textContent = name;
+    option.onclick = () => {
+      togglePreview(false);
+      if (!f.transitioning && !f.playing) act();
+    };
+    views.append(option);
+    return option;
+  };
+  for (const mode of Object.keys(previewModes) as PreviewMode[]) {
+    const option = choice(previewModes[mode], () => {
+      f.previewMode.choose(mode);
+      f.refreshActions();
+      refresh();
+      preview.focus({preventScroll:true});
+    });
+    states.push(() => {
+      const pressed = String(f.previewMode.mode === mode && f.previewMode.lighting==="off");
+      if (option.getAttribute("aria-pressed") !== pressed) option.setAttribute("aria-pressed", pressed);
+    });
+  }
+  views.append(document.createElement("hr"));
+  choice("Properties", () => sheet.open());
+  views.append(document.createElement("hr"));
+  const lightLegend=document.createElement("div");
+  lightLegend.className="lod-key";
+  lightLegend.hidden=true;
+  for(const key of lightKeys){
+    const option=choice(lightViews[key],()=>{
+      f.previewMode.choose("game",key);
+      f.refreshActions();
+      refresh();
+      preview.focus({preventScroll:true});
+    });
+    states.push(()=>{
+      const pressed=String(key===f.previewMode.lighting);
+      if(option.getAttribute("aria-pressed")!==pressed)option.setAttribute("aria-pressed",pressed);
+    });
+  }
+  for(const key of lightControls){
+    const option=choice(lightLabel(f.previewMode,key),()=>{
+      f.previewMode.adjust(key);
+      refresh();
+      togglePreview(true);
+      option.focus({preventScroll:true});
+    });
+    states.push(()=>{
+      option.hidden=f.previewMode.lighting==="off";
+      const value=lightLabel(f.previewMode,key);
+      if(option.textContent!==value)option.textContent=value;
+    });
+  }
+  addEventListener("pointerdown", e => {
+    if (!views.hidden && !e.composedPath().includes(views) && !e.composedPath().includes(preview)) togglePreview(false);
+  }, true);
+  addEventListener("keydown", e => {
+    if (views.hidden || e.key !== "Escape") return;
+    togglePreview(false);
+    preview.focus({preventScroll:true});
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
   button("Select",
     () => tool("select"),
     () => f.blockout.tool === "select",
   );
   divide();
-  const raise = button("Raise", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.mode === "add");
+  const raise = button("Raise", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.shapingGround);
+  const direction = button("Lower", () => c.run("fg-lower"));
+  direction.title = "Raise or lower the ground";
+  button("Heightmap",()=>{
+    if(f.elevation.open){sheet.open(false,"Heightmap");return;}
+    f.setMode("off");
+    f.panel="terrain";
+    c.run("fg-elevation-open");
+    queueMicrotask(()=>sheet.open(false,"Heightmap"));
+  },()=>sheet.focus()==="Heightmap");
   for(const name of ["Water","Paint","Nature","Materials","Surfaces","Sky","Settings"] as const){
     button(name,()=>{
       if(name==="Materials")f.materialsOpen=true;
@@ -307,7 +420,8 @@ export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof
   },()=>f.blockout.tool==="plant"||plantArea());
   const plantArea=()=>f.panel==="terrain"&&f.blockout.tool==="land"&&["forest","grow","shrink","clear"].includes(f.blockout.layer);
   plants.title="Trees, plants and forests";
-  const dig = button("Dig", () => { f.panel = "terrain"; c.run("forge-dig"); }, () => f.mode === "dig");
+  const dig = button("Dig", () => { f.panel = "terrain"; c.run("forge-dig"); }, () => f.digging);
+  dig.title = "Dig: cut a sphere out for tunnels and caves";
   divide();
   button("Wall",
     () => tool("wall"),
@@ -428,7 +542,7 @@ export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof
     choice.onclick = () => c.run(id);
     resume.append(choice);
   }
-  shadow.append(style, resume, nav, meter, inspector, axes.canvas);
+  shadow.append(style, resume, nav, meter, inspector, axes.canvas, views, legend, lightLegend);
   const strip = [...nav.childNodes];
   function layout() {
     if (!wide.matches) {
@@ -494,20 +608,20 @@ export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof
   wide.addEventListener("change", () => { layout(); dirty = true; });
   document.body.append(host);
   let busy = false;
-  let dirty = true, scale = 0, drawing = false, lastUndo = false, lastRedo = false;
+  let dirty = true, selectionSize = "", scale = 0, drawing = false, lastUndo = false, lastRedo = false;
   let previousArrival = f.arrival;
   c.subscribe(() => { dirty = true; });
   return () => {
     const covered = !!kit.editorCovered?.() || !!document.pointerLockElement;
-    const browsing = worlds.update(covered);
-    const inspecting = sheet.update(covered || browsing || f.exploring);
-    const greeting = phoneNotice ? phoneNotice(f.inXR || f.playing || !!kit.crossingActive?.()) :
-      welcome?.(covered || browsing || inspecting || f.inXR || f.playing || f.transitioning || f.busyDrawing);
+    const greeting = !!welcome?.(f.inXR || f.playing || !!kit.crossingActive?.() || f.busyDrawing);
+    const browsing = worlds.update(covered || greeting);
+    const inspecting = sheet.update(covered || greeting || browsing || f.exploring);
     const hidden = covered || browsing || greeting || (inspecting && !wide.matches);
     const showAxes = !f.bench?.active && f.showScale && f.view.active && !f.playing && !kit.crossingActive?.() &&
       (f.inXR ? !kit.editingBlocked?.() : !hidden);
     axes.update(showAxes ? f.editorCamera : null, f.group, f.inXR, kit.gameArm?.());
     if (host.hidden !== hidden) { host.hidden = hidden; dirty = true; }
+    if (!views.hidden && (hidden || f.playing || f.transitioning || f.inXR)) togglePreview(false);
     if (hidden) return;
     const showOffer = !!f.startOffer?.visible();
     if (resume.hidden === showOffer) resume.hidden = !showOffer;
@@ -527,6 +641,20 @@ export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof
       dirty = true;
     }
 
+    const size = f.bench?.active ? f.bench.selectionSize : "";
+    if (size !== selectionSize) {
+      selectionSize = size;
+      dirty = true;
+    }
+    const probeView=f.previewMode.lighting;
+    const hideLight=probeView==="off" || !!f.bench?.active;
+    if(lightLegend.hidden!==hideLight)lightLegend.hidden=hideLight;
+    if(probeView!=="off"){
+      const key=probeView==="resolution"?" · Mint near · Orange far":
+        probeView==="validity"?" · Mint open · Red blocked":"";
+      const reading=lightViews[probeView]+" · "+f.previewMode.lightReadout+key;
+      if(lightLegend.textContent!==reading)lightLegend.textContent=reading;
+    }
     if (!(dirty || b.drawing || drawing || lastUndo !== f.canUndo || lastRedo !== f.canRedo || scale !== f.group.scale.x)) return;
     if (dirty) updateDisplay();
     dirty = false;
@@ -559,6 +687,8 @@ export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof
     studio.hidden = !wide.matches;
     kits.hidden = !wide.matches && !room;
     pattern.hidden = f.mode !== "erode";
+    direction.hidden = !f.shapingGround;
+    label(direction, f.lowering ? "Lower" : "Raise");
     strength.hidden = f.mode !== "erode" && f.mode !== "smooth";
     label(pattern, f.patternLabel);
     label(strength, f.intensity);
@@ -576,7 +706,7 @@ export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof
     label(release, f.view.active ? "Pan" : "Clear");
     const overview = f.view.active;
     if (walk.hidden !== !overview) walk.hidden = tilt.hidden = fit.hidden = guide.hidden = !overview;
-    const idle = !f.bench?.active && !f.editing && !f.view.landing;
+    const idle = !f.bench?.active && !f.editing && !f.view.landing && !f.elevation.open;
     if (release.disabled !== idle) release.disabled = idle;
     if (undo.disabled === lastUndo) undo.disabled = !lastUndo;
     if (redo.disabled === lastRedo) redo.disabled = !lastRedo;
@@ -584,26 +714,31 @@ export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof
     const symbol = f.view.active ? toolPaths.Pan : toolPaths.Clear;
     const path = release.querySelector("path")!;
     if (path.getAttribute("d") !== symbol) path.setAttribute("d", symbol);
-    const edit = buttons.get("Editor")!;
-    edit.setAttribute("aria-pressed", String(inspecting));
+    const mode = f.previewMode.mode;
+    label(preview, mode === "wire" ? "LOD" : mode === "neutral" ? "Neutral" : "Preview");
+    preview.title = "Preview · " + (probeView==="off"?previewModes[mode]:lightViews[probeView]);
+    legend.hidden = mode !== "wire" || !!f.bench?.active;
     release.setAttribute("aria-pressed",String(idle));
     release.title = f.view.active ? "Pan (H) · Hold Space and drag with any tool" : "Put the tool away (Escape)";
     const tool = b.tool ?? f.mode;
-    const help = f.bench?.active ? (f.bench.edit.editing ? "Ctrl-click to add · Drag selection · Shift for precision" : f.bench.moving ? "Drag a part · Shift for precision · Drag background to turn" : "Select a part · Drag to turn · Scroll to zoom") : busy ? "Updating view…" : f.exploring ? (f.displays.interactive ? (f.displays.inputs.desktop??"E / F")+" or click to use · Esc to edit" : "Escape or F2 to return.") : f.placing?"Click to place a copy · Esc to finish" :
+    const help = f.bench?.active ? (f.bench.edit.editing ? "Ctrl-click to add · Drag selection · Shift for precision" : f.bench.stamp ? "Click a top or side face to stamp" : f.bench.draft.members.length > 1 ? "Drag to move · Double-click to enter · Scroll to zoom" : f.bench.moving ? "Drag a part · Shift for precision · Drag background to turn" : "Select a part · Drag to turn · Scroll to zoom") : busy ? "Updating view…" : f.exploring ? (f.displays.interactive ? (f.displays.inputs.desktop??"E / F")+" or click to use · Esc to edit" : "Escape or F2 to return.") : f.placing?"Click to place a copy · Esc to finish" :
+      f.elevation.paintingRegion ? "Drag to paint · Space + drag to pan · Finish painting to adjust the curve" :
+      f.elevation.active ? "Heightmap preview · Apply to keep changes · Close to discard" :
       f.pen.enabled ? "Tap to pin · Drag to draw · Comments to add text" :
       f.view.landing ? "Choose open ground to walk there." :
       tool==="effect"?f.fx.testing?"Tap a surface to test its reaction":f.fx.current.kind==="Paint"?"Drag to paint · [ ] diameter":"Tap to place · Timeline to animate":tool==="zone" ? "Drag a box · Volumes to adjust type, sound or destination" : tool==="sign" ? "Tap a surface to place · Signs for properties" : tool==="spawn" ? (drawing?"Release to place · Esc cancels":"Tap or drag to move · Crosses need space") :
       tool==="smooth" ? "Brush over bumps and seams · Repeat for a softer slope" :
-      tool==="land" ? (b.roadActive?"Drag to lay or erase roads · Customize finishes in Materials":b.layer==="river"?(b.riverMode==="rock"?"Tap a rock to select · Drag to move":b.riverMode==="layer"?"Drag downhill over rock or water · [ ] for width":"Drag downhill · Trace over a ledge to make a waterfall"):b.layer==="forest"?"Tap for a grove or drag for a forest · Plant for settings":"Drag to paint · Paint for settings") :
+      tool==="land" ? (b.roadActive?"Drag to lay or erase roads · Customize finishes in Materials":b.layer==="river"?(b.riverMode==="rock"?"Tap a rock to select · Drag to move":b.riverMode==="layer"?"Drag downhill over rock or water · [ ] for width":"Drag downhill · Trace over a ledge to make a waterfall"):b.layer==="pond"&&b.enclosePond?"Trace the shoreline · Release to close and fill · [ ] for bank width":b.layer==="forest"?"Tap for a grove or drag for a forest · Plant for settings":"Drag to paint · Paint for settings") :
       tool==="erode" && f.transport ? "Drag across a slope · Release to move sediment" :
       tool==="erode" ? "Drag to weather · Repeat to deepen · Terrain → Natural ground for full coverage" :
       tool==="plant" ? b.pickPlant?"Tap the base of a plant to make it independent":b.selectedPlant?"Editing one "+b.selectedPlant.kind+" · Choose a species to plant again":"Drag to paint · [ ] for brush radius" :
       b.sketching ? (tool==="room" || tool==="floor" ? "Trace the perimeter · Release to close" :
         tool==="path" ? "Draw a path · Select to reshape" : "Sweep a curve · Select to reshape") :
-      tool === "select" && b.selectedBlock?.sketch ? "Drag gold points to reshape · Mint lifts · Violet rotates" :
+      tool === "select" && b.handles.clipping ? "Drag a coral corner to clip · Esc cancels" :
+      tool === "select" && b.selectedBlock?.sketch ? (b.selectedBlock.sketch.width || b.selectedBlock.type==="wall" ? "Drag gold points to reshape · Mint lifts · Violet rotates" : "Gold moves corners · Blue pulls edges · Mint lifts · Violet rotates") :
       tool === "select" && b.selectedBlock ? (drawing ? "Release to set · Esc cancels" :
-        "Drag to move · Gold resizes · Mint lifts · " + (b.state.joints?.some(p => p.includes(b.pick!.index)) ? "Editor turns group" : "Violet rotates")) :
-      tool === "select" ? (b.pick ? "Editor opens selection properties." : "Pick a brush or a light.") :
+        "Drag to move · Gold resizes · Mint lifts · " + (b.state.joints?.some(p => p.includes(b.pick!.index)) ? "Preview → Properties to turn group" : "Violet rotates")) :
+      tool === "select" ? (b.pick ? "Preview → Properties to edit the selection." : "Pick a brush or a light.") :
       tool === "light" ? "Tap a surface to place a light." :
       tool === "room" && b.selectedBlock && !b.drawing ? "Turn the door or drag another room." :
       tool === "room" ? (b.drawing ? "Release to build." : "Drag 3 × 3 m or more. " +
@@ -614,7 +749,7 @@ export function toolbar(kit: WorldKit, f: Forge, phoneNotice?: ReturnType<typeof
       tool !== "off" ? (f.view.active ? "Drag to sculpt · Shift + wheel for size · Space + drag to pan" : "Drag to sculpt. Scroll for radius.") :
       f.displays.interactive && !f.playing ? "Explore (F2) to test switches · "+(f.displays.inputs.desktop??"E / F")+" or click to use" : f.view.active ? "Pan · Wheel or pinch to zoom · Right drag to orbit · Double-click to walk" : f.exploring?"Space to jump · Use or tap people and doors":"Drag to look. WASD to walk.";
     const measure = spawn ? drawing ? f.arrival?.message : "Player spawn" : b.dimensions || (b.tool==="land"?b.layer==="river"&&b.riverMode==="rock"?"Rocks":b.layer==="river"&&b.riverMode==="layer"?"Layer · "+b.radius/500+" m wide":b.roadActive?"Road · "+b.radius/500+" m wide":b.layer+" · "+b.radius/1000+" m":b.tool==="plant"?b.seed+" · "+b.plantRadius/1000+" m"+(b.seed==="erase"?"":" · "+b.plantScale+"%"):f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : (f.shaping&&f.form?f.form+" · ":"Radius ") + f.radiusM + " m");
-    const info = f.bench?.active ? "Studio" : f.team?.summary || (f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure);
+    const info = f.bench?.active ? "Studio · " + selectionSize : f.team?.summary || (f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure);
     if (metrics.textContent !== info) metrics.textContent = info;
     const cue = drawing && b.alignment.label ? b.alignment.label + (b.alignment.mode==="Magnet" ? " · Aligned" : " · Guide") : help;
     if (hint.textContent !== cue) hint.textContent = cue;

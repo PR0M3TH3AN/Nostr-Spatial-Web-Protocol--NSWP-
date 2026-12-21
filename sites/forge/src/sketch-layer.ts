@@ -1,3 +1,4 @@
+import { registerWireTiers } from "./editor-preview.js";
 import * as T from "three";
 import { toPlan } from "./voxel/frame.js";
 import { contains, isStrip, solids, worldPoint, type Point } from "./voxel/sketch.js";
@@ -93,6 +94,13 @@ export class SketchLayer {
     material.forceSinglePass = true;
     material.color.setHex(0xffffff);
     this.mesh = new T.Mesh(this.geometry, material);
+    if (!preview) registerWireTiers(this.mesh,paint=>{
+      if (!this.source) return;
+      for (const g of this.groups) {
+        const band = g.trimmed ? 2 : g.keepTrim || g.trim === g.roof ? 5 : 0;
+        for (let i=g.first;i<g.end;i++) paint(this.source[i],band);
+      }
+    });
     this.mesh.visible = false;
     if (preview) this.mesh.renderOrder = 4;
   }
@@ -146,11 +154,22 @@ export class SketchLayer {
     const xs = rim.map((p) => p[0]),
       zs = rim.map((p) => p[1]);
     const span = (v: number[]) => Math.max(...v) - Math.min(...v);
-    const axis = span(xs) < span(zs) ? 0 : 1,
+    const axis = span(xs) < span(zs) || (block.roofStyle && span(xs) === span(zs)) ? 0 : 1,
       values = axis ? zs : xs;
     const half = span(values) / 2,
       mid = Math.min(...values) + half;
-    const height = (p: Point) => lo + rise * (1 - Math.abs(p[axis] - mid) / half);
+    // Match the instanced room profiles. Clip each triangle against the
+    // other roof planes so a clipped corner never fills a concave courtyard.
+    const cross = (p: Point) => (p[axis] - mid) / half;
+    const planes = block.roofStyle === "shed"
+      ? [(p: Point) => (1 + cross(p)) / 2]
+      : [(p: Point) => 1 + cross(p), (p: Point) => 1 - cross(p)];
+    if (block.roofStyle === "hip") {
+      const along = axis ? xs : zs, low = Math.min(...along), high = Math.max(...along);
+      const run = .27 * (high - low);
+      planes.push(p => (p[1-axis] - low) / run, p => (high - p[1-axis]) / run);
+    }
+    const height = (p: Point) => lo + rise * Math.min(...planes.map(fn=>fn(p)));
     const face = (p: Point, q: Point, r: Point, yp = height(p), yq = height(q), yr = height(r)) => {
       p = projected(p);
       q = projected(q);
@@ -167,37 +186,37 @@ export class SketchLayer {
       this.vertex(r, yr, normal);
       this.tri(v, v + 1, v + 2);
     };
-    const split = (p: Point, q: Point): Point => {
-      const t = (mid - p[axis]) / (q[axis] - p[axis]);
-      return [p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])];
-    };
-    for (const [i, j, k] of triangulate(rim)) {
-      const tri = [rim[k], rim[j], rim[i]];
-      for (const side of [-1, 1]) {
-        const poly: Point[] = [];
-        for (let m = 0; m < 3; m++) {
-          const p = tri[m],
-            q = tri[(m + 1) % 3],
-            u = (p[axis] - mid) * side,
-            v = (q[axis] - mid) * side;
-          if (u >= 0) poly.push(p);
-          if (u * v < 0) poly.push(split(p, q));
+    const facets = (points: Point[], emit: (part:Point[])=>void) => {
+      for (const plane of planes) {
+        let poly = points;
+        for (const other of planes) {
+          if (other === plane || !poly.length) continue;
+          const next: Point[] = [];
+          const segment = points.length === 2;
+          for (let i = 0; i < poly.length; i++) {
+            const p = poly[i], q = poly[(i+1)%poly.length];
+            const u = other(p)-plane(p), v = other(q)-plane(q);
+            if (u >= 0) next.push(p);
+            if (u*v < 0 && (!segment || i===0)) {
+              const t = u/(u-v);
+              next.push([p[0]+t*(q[0]-p[0]), p[1]+t*(q[1]-p[1])]);
+            }
+          }
+          poly = next;
         }
-        for (let n = 2; n < poly.length; n++) face(poly[0], poly[n - 1], poly[n]);
+        if (poly.length >= points.length) emit(poly);
       }
+    };
+    for (const [i,j,k] of triangulate(rim)) {
+      facets([rim[k],rim[j],rim[i]], poly => {
+        for (let n=2; n<poly.length; n++) face(poly[0],poly[n-1],poly[n]);
+      });
     }
-    for (let i = 0; i < rim.length; i++) {
-      const p = rim[i],
-        q = rim[(i + 1) % rim.length];
-      const side = (p: Point, q: Point) => {
+    for (let i=0; i<rim.length; i++) {
+      facets([rim[i],rim[(i+1)%rim.length]], ([p,q]) => {
         face(p, q, p, lo, lo, height(p));
         face(p, q, q, height(p), lo, height(q));
-      };
-      if ((p[axis] - mid) * (q[axis] - mid) < 0) {
-        const m = split(p, q);
-        side(p, m);
-        side(m, q);
-      } else side(p, q);
+      });
     }
   }
   add(block: Block, index: number, color: number, accent = color) {

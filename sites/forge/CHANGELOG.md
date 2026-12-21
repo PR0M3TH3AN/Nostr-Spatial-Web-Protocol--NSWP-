@@ -2,6 +2,56 @@
 
 ## Next
 
+- **Forge headset editing.** Keep the brush and hands readable over water. Short pointer guides appear near visible menu panels and the wrist keyboard, leaving the open workspace clear.
+
+- **Forge construction.** Select a room to fit individual windows and passages, project or recess a bay, add a connected wing and switch architectural kits. Open Lantern Tarn · Builders from My Worlds for a local 640 m comparison.
+
+- **Forge sculpting.** Broad surface brushes and long drags use a projected terrain estimate. Save and reopen larger histories without flattening earlier edits. Full-detail volume cuts keep their safety limits.
+
+- **Frame pacing.** If the hidden sign-in page stays silent for ten seconds, Forge checks it again without reloading it during editing or play. Press the sign-in control to request a fresh load. The [saved-map trial](benchmark.md#test-the-open-map) measures the authored entrance and can also repeat the original Explore camera.
+
+- **Buildings.** Set a roof shape and rise on a room, including a traced outline. Restyle all connected rooms at once. Retain existing window sizes across kit changes. The new overrides require format 10.
+- **Roads.** In Paint choose Roads and Pick existing road. Tap a route, change its width, pavement, footways or markings, then apply. New dirt and cobble selections start without lane paint.
+- **Terrain.** Soften peaks adjusts the effective noise of new landscape-scale lifts and digs. Switch it off for jagged formations. Generated landscapes use regional haze, clouds, terrain blending, sheltered planting and editable rocks on steep rivers.
+- **Lighting.** Author up to 24 lights per 128 m region and 64 in a 640 m world. Smaller worlds support 24 total. Four real point lights remain active at most. Ground baking isolates its render target, covers the extended height range and keeps cave pages live.
+- **Performance.** Run a 30-second local BitPulse test on the open map in Settings or through a performance sign. No map data is sent. The official Bellwater comparison stays separate.
+
+- **Reshape generated terrain.** Choose Heightmap curve in My Worlds when starting a landscape, or Heightmap under Terrain in Overview on a local generated map. Drag a point or select it on your wrist and adjust Height. Original selects the input elevation. Use Vertical scale for the whole range, Terraces for stepped slopes, and Sea level for the shoreline.
+- **Edit one area.** Choose Paint new region, drag across the ground and finish painting. Amber shows the feathered selection. Edit its curve and choose Apply. Next cycles through saved regions and the whole map. Remove region restores the layer underneath. Reset curve straightens the selected curve. Discard or close to leave the preview without applying it.
+- **Preview and undo.** The lightweight preview shows the base, broad lifts and sea. Apply restores detailed geometry, adjusts supported generated waterways and rechecks vegetation. Fine voxel edits and manually positioned objects keep their authored coordinates. Inspect them after a large height change. Each Apply is one undo step. Editing the shared base of an atlas or co-op session is unavailable.
+
+- **Regional landscapes.** My Worlds → Terrain now offers Sandstone canyon, Rocky Mountains, Scottish Highlands and Appalachians. Each starts with 60% hydraulic erosion, automatic rivers and biome plants. Adjust these independently on all twelve heightmaps. Preview the channels and tree cover before creating a world. Erosion shapes the starting ground once. Water marks and plants remain editable. Where the water tool cannot follow a downhill route, try a different seed or lower Relief.
+
+- **Generate a landscape.** In My Worlds choose a size and open Terrain. Try Alpine mountains, River valley, Desert dunes, Badlands, Mesas, Volcanic island, Archipelago or Glacial fjords. Adjust Relief and Roughness, tap the shaded preview to shuffle the seed, then choose Create. New from seed recreates a landscape with the same settings. Sculpt, paint and save it like any other world. The generated base uses no stroke budget.
+
+- **Walk to the next district.** In a saved local atlas or a linked public atlas, approach an open edge in Explore. Forge prepares the adjoining ground and preserves your direction when you cross. Save your changes first. Use Worlds if the way is blocked.
+- **Mountain shelter.** Ferry Inn now has a second building high on a ridge. Select a plain room or closed floor, choose Clip corner and drag a coral handle. Drag a blue midpoint to move a wall. The shelter, its foundation and its light remain editable.
+- **Lighting preview.** The probe readout shows the lit sample count and worker time. Walls and floors restrict how the preview blends light across rooms.
+
+- **Shape an island.** On a 320 m or 640 m map, choose Raise or Lower and increase the brush radius to at least 16 m. Cycle Auto, Landscape and Detail to see the sample spacing. Auto uses Landscape for wide brushes at overview scale or radii of 64 m and up. The stroke keeps its spacing when you zoom in. Use Detail for local work. The new vertical range for these landscapes is −128 m to +384 m.
+- **Ferry Inn.** In My Worlds choose **Ferry Inn · Edit 640 m**. Select a rectangular room to add an upper floor and stairs. In Preview try Light probes, Light resolution or Probe validity. Compare Direct only and Diffuse bounce, change spacing, freeze or step through updates. This lighting experiment stays local to the preview.
+- **District travel.** Travel still opens a published neighbour at its spawn. During atlas edits Forge can reuse files whose bytes remain unchanged. Keep an earlier copy for older editors before saving a landscape stroke or an upper floor.
+
+- **Raise or lower, and Dig.** Raise and Lower are one tool: switch direction beside it, as Erode switches pattern. Lower pushes the surface down without cutting under it. Dig cuts a sphere out where the brush is, for tunnels and caves.
+- **Sliders with arrows.** Bigger and smaller brush, wall height, thickness, path width, the brush profile, lamp power, range and placement height, snow line, moisture, paint softness, wind, water level, skybox size and turn, and sign turn and tilt are sliders. Every slider on the property sheet, the material colours and the wrist has a step arrow at each end.
+- **Sculpting without waiting.** Start the next terrain stroke while the last one is still building. It joins the queue instead of showing "Finishing the ground". Loading neighbouring regions and sediment moves still wait their turn. Wide sphere brushes on 320 m and 640 m maps preview on the detailed tiles while you drag.
+
+- **Baked ground (test).** **World Settings → Baked ground (test)** draws each 32 m area of natural ground once from above and then reads that colour on flat ground instead of working out the layers every frame. Every area bakes at 25 cm and the nine nearest at 6.25 cm. Steep ground, caves and areas you just edited stay live until they bake again. The switch stays on this device and is off by default. Run BitPulse once with it off and once with it on to compare frame times.
+- **Ground layer sets.** In **Materials → Ground layers**, choose **+ New set** for up to three extra sets of slope angles, stone, snow line and cover, earth and rock colours. Paint a set with **Paint → Paint ground layers**. **Restore world rules** paints the world's own rules back, and **Edge fade** softens the brush. Rock, soil and turf you paint inside a set take that set's colours. Where two sets meet directly, the change happens at the midpoint, with the ground's own noise breaking up the edge.
+- **World format.** A world states the format it needs once it uses ground layer sets, and editors refuse a newer format by name. See [World format](storage.md#world-format).
+- **One material editor.** Walls, rooms, floors, paths, roads, sidewalks, ground paint and water show their material with **Edit in material editor**, and a selected brush can remove its own colour and surface. The editor says what else shares the material and returns to the tool or selection. Road materials open on **Road pattern**: a top-down preview with pattern, repeat size, turn, strength and lane paint. Grass, soil and rock open **Ground layers**, a chart of which material the natural ground takes at each slope and height, with the rock, earth, fade and snow-line controls beside it.
+- **Editor detail.** Panning and zooming now move the detailed area across a map without requiring a brush. Both eyes share one level of detail. The renderer keeps objects visible to either eye.
+- **VR editing.** Walk and turn with the sticks while editing on foot. Change brush size on the wrist. Each hand keeps its guide just outside the palette.
+- **World storage.** Spatial releases can load scenery layers and Studio versions independently. Local districts extend a 640 m landscape. An optional public atlas connects individually published districts.
+- **Performance.** Distant terrain, buildings and forests need fewer draws. [Compare changes locally](benchmark.md) on the Bellwater 640 m route.
+
+- **Streaming performance.** Forge stages terrain buffers over multiple frames. Local 640 m diagnostics separate installation time from background work.
+- **Larger scenes.** Regional limits let 640 m worlds carry more independent buildings, plants, lights, Studio copies and decorative emitters. Bellwater exercises the new limits along the eastern road.
+- **Regional publishing.** For more than eight spatial files, the signed release lists verified directories. Forge reads nearby directories as needed and reuses unchanged files and directories when sharing an edit.
+
+- **Spatial worlds.** Try the 640 m Bellwater route, edit across page boundaries, and inspect local BitPulse measurements. New spatial releases group terrain and scenery into verified Blossom files. See [storage and compatibility](storage.md#streaming-public-terrain).
+- **Preview.** The top bar and wrist offer game lighting, neutral lighting and a colour-coded LOD wireframe. The former Editor panel is under Preview → Properties.
+
 - **Larger editable worlds.** Choose 320 m for a new map or edit Bellwater Pass. The terrain worker follows the viewer and brush. Terrain swaps preserve the previous surface until replacements are ready. Save cards illustrate local recipes without uploading new images.
 - **Atmosphere and effects.** Preview sky and fog on the editing table. Tune fog independently of rain or snow. Fire supports more particles and painted sources within a shared budget.
 - **Wrist palette.** The palette opens on entry with a contextual pointing ray, trigger drag for sliders and compact text entry.

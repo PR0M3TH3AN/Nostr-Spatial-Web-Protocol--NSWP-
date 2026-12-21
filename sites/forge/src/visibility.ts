@@ -1,3 +1,4 @@
+import { viewCentre } from "./editor-eye.js";
 import * as T from "three";
 
 // Test both eyes once. The light's shadow pass and all gameplay still have
@@ -22,8 +23,9 @@ export class ViewInstances extends T.InstancedMesh {
   private visibleCells = new Uint8Array(0);
   private cellCount = 0;
   constructor(g: T.BufferGeometry, material: T.Material | T.Material[], capacity: number,
-              private readonly canopy=false) {
+              private readonly canopy=false, private readonly skyline=false) {
     super(g, material, capacity);
+    if(skyline)this.skylineEye=new T.Vector3();
     const flex = g.getAttribute("forgeFlex");
     let margin = 0;
     // Bound the wind shader at full strength, including transverse flutter.
@@ -76,16 +78,32 @@ export class ViewInstances extends T.InstancedMesh {
     this.boundVersion = this.instanceMatrix.version;
   }
 
+  private fogDepth=Infinity;
+  private camera?:T.Camera;
+  private readonly skylineEye?:T.Vector3;
+  private seen(sphere:T.Sphere,view:T.Frustum | T.FrustumArray) {
+    return view.intersectsSphere(sphere) && (this.fogDepth===Infinity ||
+      !crownBehindHaze(sphere,this.camera!,this.fogDepth));
+  }
   private inView(i:number, scale:number, view:T.Frustum | T.FrustumArray) {
     if(this.cellCount && !this.visibleCells[this.slots[i]])return false;
     this.sphere.center.fromArray(this.bounds, i * 4).applyMatrix4(this.matrixWorld);
     this.sphere.radius = this.bounds[i * 4 + 3] * scale;
-    return view.intersectsSphere(this.sphere);
+    // A render-only skyline can never substitute for nearby geometry,
+    // even under interrupted delivery or a misleading distant file.
+    if(this.skylineEye && this.camera && this.sphere.distanceToPoint(this.skylineEye)<12*scale)return false;
+    return this.seen(this.sphere,view);
   }
 
   // Plant and Studio instance indices are render slots. Paint, motion,
   // physics and collision use stable identities in their original lists.
-  select(view: T.Frustum | T.FrustumArray) {
+  select(view: T.Frustum | T.FrustumArray, camera?:T.Camera, fogDepth=Infinity) {
+    // Only fogged canopy and skyline batches opt in. A disabled fog
+    // material (including the editor preview) must keep its instances.
+    const fogged=(this.skyline || this.canopy) && camera && fogDepth<Infinity &&
+      !Array.isArray(this.material) && "fog" in this.material && this.material.fog;
+    this.fogDepth=fogged ? fogDepth : Infinity;
+    this.camera=this.skyline || fogged ? camera : undefined;
     this.selected = -1;
     if (!this.frustumCulled || !this.visible) return this.count;
     const g = this.geometry;
@@ -95,12 +113,13 @@ export class ViewInstances extends T.InstancedMesh {
         this.boundVersion !== this.instanceMatrix.version ||
         !g.boundingSphere || !this.source.equals(g.boundingSphere)) this.computeBoundingSphere();
     if (!view.intersectsObject(this)) return this.selected = 0;
-    if (this.count < 2) return this.count;
+    if (this.count < 2 && !this.skyline && this.fogDepth===Infinity) return this.count;
+    if(this.skylineEye && camera)viewCentre(camera,this.skylineEye);
     const scale = this.matrixWorld.getMaxScaleOnAxis();
     // A single transformed sphere encloses all members even for a tilted
     // or scaled tabletop. Keep a cell visible if either eye can see it.
     for(let i=0;i<this.cellCount;i++)
-      this.visibleCells[i]=Number(view.intersectsSphere(this.sphere.copy(this.cells[i]).applyMatrix4(this.matrixWorld)));
+      this.visibleCells[i]=Number(this.seen(this.sphere.copy(this.cells[i]).applyMatrix4(this.matrixWorld),view));
     const fade = g.getAttribute("forgeFade") as T.InstancedBufferAttribute | undefined;
     let end = this.count, first = end;
     for (let i=0; i<end;) {
@@ -172,6 +191,31 @@ export function behindHaze(box:T.Box3, camera:T.Camera, depth:number) {
     m[10]*(m[10]>0?box.max.z:box.min.z)+m[14])>depth;
 }
 
+// Use the same circumscribed cube as the frustum pass without constructing
+// and copying a box per crown. Each eye can have a different forward axis.
+function crownBehindHaze(s:T.Sphere, camera:T.Camera, depth:number):boolean {
+  const cameras=(camera as T.ArrayCamera).cameras;
+  if(cameras) {
+    for(const c of cameras) if(!crownBehindHaze(s,c,depth))return false;
+    return cameras.length>0;
+  }
+  const m=camera.matrixWorldInverse.elements, p=s.center;
+  const reach=s.radius*(Math.abs(m[2])+Math.abs(m[6])+Math.abs(m[10]));
+  return -(m[2]*p.x+m[6]*p.y+m[10]*p.z+m[14]) > depth+reach;
+}
+
+// Play and unrotated editor tables need only scale and translation. Tilted,
+// mirrored and rotating tables keep Three's general eight-corner transform.
+export function worldBounds(out:T.Box3, box:T.Box3, matrix:T.Matrix4) {
+  const m=matrix.elements;
+  if(m[1] || m[2] || m[4] || m[6] || m[8] || m[9] || m[0]<0 || m[5]<0 || m[10]<0)
+    return out.copy(box).applyMatrix4(matrix);
+  const a=box.min,b=box.max;
+  out.min.set(m[0]*a.x+m[12],m[5]*a.y+m[13],m[10]*a.z+m[14]);
+  out.max.set(m[0]*b.x+m[12],m[5]*b.y+m[13],m[10]*b.z+m[14]);
+  return out;
+}
+
 export class Visibility {
   private hidden:TerrainMesh[]=[];
   private bounds=new T.Box3();
@@ -187,12 +231,13 @@ export class Visibility {
     this.stats.total = this.stats.selected = 0;
     for (const m of group.children) if (m instanceof ViewInstances && m.visible) {
       this.stats.total += m.count;
-      this.stats.selected += m.select(view);
+      this.stats.selected += m.select(view,camera,fogDepth);
     } else if(fogDepth<Infinity && m.visible && m instanceof TerrainMesh && m.geometry.boundingBox &&
-      behindHaze(this.bounds.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld),camera,fogDepth)) {
+      behindHaze(worldBounds(this.bounds,m.geometry.boundingBox,m.matrixWorld),camera,fogDepth)) {
       this.hidden.push(m);
       m.visible=false;
     }
+    return view;
   }
   end(group: T.Group) {
     for(const m of this.hidden)m.visible=true;
@@ -205,8 +250,13 @@ export class Visibility {
 // empty space above a slope without having to change detail distances.
 export class TerrainMesh extends T.Mesh {
   private readonly box = new T.Box3();
+  constructor(geometry?: T.BufferGeometry, material?: T.Material | T.Material[]) {
+    super(geometry, material);
+    // Baked ground draws terrain alone (ground-bake.ts BAKE_LAYER).
+    this.layers.enable(7);
+  }
   override intersectsFrustum(view: T.Frustum | T.FrustumArray) {
     const box = this.geometry.boundingBox;
-    return box ? view.intersectsBox(this.box.copy(box).applyMatrix4(this.matrixWorld)) : super.intersectsFrustum(view);
+    return box ? view.intersectsBox(worldBounds(this.box,box,this.matrixWorld)) : super.intersectsFrustum(view);
   }
 }

@@ -1,3 +1,5 @@
+import type {Studio} from "./voxel/studio.js";
+import {checkRegions,largeLimits} from "./regional-budget.js";
 import { track, lift, type Track } from "./timeline.js";
 import { designs, type Decal } from "./decal-data.js";
 
@@ -267,18 +269,27 @@ function pick<T extends string>(names: readonly T[], s: T) {
   if (!names.includes(s)) throw Error("Unknown effect option.");
   return s;
 }
-const offset = (v: number, axis: number) => axis === 1 ? n(v, -64000, 64000) : n(v, -320000, 320000);
-export function sites(list?: Site[], half = 160000) {
+const offset = (v: number, axis: number) => axis === 1 ? n(v, -64000, 64000) : n(v, -640000, 640000);
+// Only stateless, silent loops can be restarted on regional swaps.
+export function decorative(studio:Studio,site:Site) {
+  if(site.kind!=="Emitter" || site.burst==="Fire" || site.mode!=="Loop" || site.damage ||
+    site.track || site.channel || site.cue && site.cue!=="Silent" ||
+    studio.rules?.length || studio.models?.some(a=>a.poses.some(p=>p.track)))return false;
+  const style=studio.paint?.effects?.recipes?.[site.burst], defaults=preset(site.burst);
+  return (style?.stain??defaults.stain)==="None" && (style?.sound??defaults.sound)==="Silent";
+}
+export function sites(list?: Site[], half = 160000, studio?:Studio) {
   const horizontal = (v: number) => n(v, -half, half);
   if (list === undefined) return;
-  if (!Array.isArray(list) || list.length > 24) throw Error("Use up to 24 effects.");
+  const limit=half===320000?largeLimits.loops:24;
+  if (!Array.isArray(list) || list.length > limit) throw Error("Use up to "+limit+" effects.");
   if (!list.length) return;
   for (const k of ["Probe", "Lamp"])
     if (list.filter((p) => p.kind === k).length > 1) throw Error("Move the existing " + k + " first.");
   if (list.filter((p) => p.kind === "Mask").length > 8)
     throw Error("Use up to eight masks.");
   if (list.filter((p) => p.kind === "Crate").length > 12) throw Error("Use up to 12 dynamic crates.");
-  return list.map((p): Site => {
+  const result=list.map((p): Site => {
     if (p.kind === "Cable" && (!Array.isArray(p.end) || p.end.length !== 3)) throw Error("Missing cable endpoint.");
     if (p.kind === "Cable" && p.second !== undefined && (!Array.isArray(p.second) || p.second.length !== 3))
       throw Error("Invalid second pulley.");
@@ -369,6 +380,12 @@ export function sites(list?: Site[], half = 160000) {
       mode: pick(behaviors, p.mode),
     };
   });
+  if(result.length>24){
+    if(!studio||!result.every(site=>decorative(studio,site)))
+      throw Error("Use up to 24 effects when mixing interactive, fire or sound effects.");
+    checkRegions(result,24,"emitters");
+  }
+  return result;
 }
 export function readEffects(o: Effects) {
   if (!o || typeof o !== "object" || Array.isArray(o)) throw Error("Invalid effect kit.");

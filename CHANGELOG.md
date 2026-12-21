@@ -5,6 +5,93 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **A landing sounds as a jump does** (the owner: "there is a sound when landing that doesent sound right. Can we make the landing sound the same as the jumping sound"): two footsteps back to back, a little louder than a step, where a jump comes down (`addJump`), where a long move at once lands (`moved`) and for an engine's `play("land")` (the Godot visitor's). New `sounds.landed()`. A world's own `land` file still plays instead; a world that silenced `land` or its steps hears none.
+- **Local headset panels.** A client can provide one interactive surface for a client tab in the floating console. Pointer hits and stick scrolling stay on that surface. Worlds cannot register one through the bridge.
+
+- **Headset conversations.** Recent messages show the correct age. Long thread names and suggestions stay within their fields, leaving Close, Send and the other tabs accessible.
+
+- **Forge headset editing.** Keep the brush and hands readable over water. Short pointer guides appear near visible menu panels and the wrist keyboard, leaving the open workspace clear.
+
+- **Forge construction.** Select a room to fit individual windows and passages, project or recess a bay, add a connected wing and switch architectural kits. Open Lantern Tarn · Builders from My Worlds for a local 640 m comparison.
+
+- **Forge sculpting.** Broad surface brushes and long drags use a projected terrain estimate. Save and reopen larger histories without flattening earlier edits. Full-detail volume cuts keep their safety limits.
+
+- **Forge frame pacing.** Forge uses the [in-place signer retry](docs/integrating.md) to avoid a graphics stall when the sign-in service is unreachable. Other worlds retain their existing retry behavior.
+
+- **Forge authoring.** [Editable buildings](sites/forge/kits.md#shape-the-room) gain roof shapes, pitch and pinned window proportions across connected room kits. World format 10 also supports additional local lights while retaining four active shader slots. Existing saved layouts retain their earlier format. Road picking, smoother broad strokes, ground bake fixes and a [local loaded-map benchmark](sites/forge/benchmark.md#test-the-open-map) apply across worlds.
+
+- **Forge heightmap editor.** Adjust the whole landscape or paint feathered regions in Overview. Desktop and wrist controls share a non-destructive elevation curve. The [format 9 recipe](sites/forge/storage.md#world-format) retains the seed, erosion and sculpt history.
+
+- **Forge landscape generator.** My Worlds previews twelve seeded heightmaps in a worker. Format 8 adds four regional shapes and an optional hydraulic erosion layer. Downhill streams and biome vegetation use editable water marks and plant placements. The original eight plain heightmaps retain format 7. See [Forge storage](sites/forge/storage.md#world-format).
+
+- **Forge district walking and mountain construction.** Unchanged atlas visits can cross a verified open edge in Explore. The local Ferry Inn trial now includes a ridge shelter with a clipped corner. Editable room outlines support face pulls and bevels. Buildings, lamps and roof shading follow extended terrain heights. Probe preview limits light transfer through walls and floors and reports worker time.
+
+- **Forge landscape and lighting trials.** Wide surface brushes can save a coarse displacement layer on 320 m and 640 m maps (Forge recipe 5). Rectangular rooms can include editable upper floors and stairs (recipe 6). The 640 m Ferry Inn sample combines these features with optional worker-computed diffuse lighting and probe inspection. Atlas visits can prepare one adjacent destination and reuse unchanged edited-district pages. See the [integration checks](docs/todo/forge.md#local-integration-checks).
+
+- **Forge doors.** Place a framed BitPortal door or an invisible level transition and pick a signed destination. My Worlds can capture a spawn panorama, prepare a public Blossom gallery and sign the listing for host review. A map using the new frame requires recipe format 4. Existing volumes retain their format.
+
+- **Forge large brushes and zoom.** Surface strokes can cost up to 20× less against the sculpting budget. Volumetric edits keep their original limit. The desktop editor zooms to 1:1 and tracks detail below the original ground plane.
+
+- NSWP-14 describes private, single-use answers to a paired computer’s live questions and permission requests.
+
+- **Forge sculpting on large maps.** Surface strokes use the displayed terrain grid while editing. Detail catches up when the brush pauses. Local edits reuse unchanged roots, paint, rock contacts and waterfall sites. If a river moves, the editor rechecks flooded and newly exposed plants. World files and Undo history keep the full stroke.
+
+- **Forge terrain workers.** Large terrain updates now group vertical layers so each worker can reuse the same height samples. Each worker reuses the last unchanged river and pond bed while replaying bank edits, including Undo and Redo.
+
+- Add optional, owner-requested downloads of session exports to NSWP-14. Hosts return one encrypted temporary part at a time.
+
+- **Forge ponds.** Choose Paint pond, then Trace shoreline to outline an enclosed lake. Release to round the corners and fill it. The last lake has its own water level slider.
+
+- **Forge water.** Infinite ocean adds a level if needed and extends it to the horizon. Water shows Wave height and Wavelength directly. More water settings opens the water controls.
+
+- **Forge terrain editing.** Workers now prepare local sculpt strokes, Undo and Redo. Drag previews reuse the terrain history already on each worker. With Baked ground enabled, returning to an area restores its fine detail after eviction.
+
+- **Forge terrain tools.** Raise and lower share one tool with a direction switch. Dig always cuts a sphere out of the ground, for tunnels and caves. Buttons that stepped a value, such as brush size, wall height, lamp power, wind, water level and sign turn, are sliders now, and every slider in the Forge's sheet and wrist has a step arrow at each end.
+
+- **Forge sculpting.** A new terrain stroke no longer waits for the previous one to finish building: it starts at once and is committed straight after it. Wide sphere brushes on 320 m and 640 m maps now preview on the detailed tiles while dragging.
+- **Forge materials.** Every brush, road, paint layer and water tool opens the shared material editor on its own material and returns to the tool. Road pattern and Ground layers views in the editor. Up to three painted ground layer sets, each with its own slopes, stone, snow and colours. Recipes now state a world format when they need one (format 1: ground layer sets). Materials of their own per object and the paint-and-bake pipeline are planned in `docs/plans/forge-material-regions.md`.
+
+- **Forge.** Keep optional BitPulse error counts active while editing the same sample, including Undo and Redo. Keep performance comparisons restricted to unchanged samples.
+
+- **Forge editing feedback.** Existing stair overlaps no longer prevent unrelated edits in populated worlds. World Settings shows local issue counts. The optional BitPulse error client is disabled by default.
+
+- **Forge editor.** Added undoable map sizes, coarse previews for wide terrain strokes, path stabilization, editor-only light guides, grounded stationary Docents and a first-visit notice ahead of the toolbars. Studio gains nested groups, dimensions, reversible box solids, layered enamel and particle stamps.
+- **Three.js kit.** Account for the wrist console scale when drawing messages. Forge opts into manual fullscreen. Existing callers of `resumeFullscreen` retain their entry behavior.
+
+## 0.170.1
+
+- **The kit's plugin, cut for kit 0.170.1** (`plugins/bitportal-kit/`, version 0.170.1): nothing in it changed since kit 0.170.0, so there is nothing new to publish.
+- Desktop mouse controls start in Intense. A saved or carried Casual choice still wins. Phone and headset movement stay separate.
+- Show routine notifications silently, including room chat and arrival. Keep private message and other visitor join cues. Remove the controller beams and floor circles from normal headset use while keeping selection, movement and editor tools.
+
+## 0.170.0
+
+- **The kit's plugin, cut for kit 0.170.0** (`plugins/bitportal-kit/`, version 0.170.0): nothing in it changed since kit 0.169.2, so there is nothing new to publish.
+- **Forge.** Ordinary doors and water portals in play mode share the close-up particle view. The authored use action, solid collision and Airlock confirmation still control travel. Walking through the main arch in shared worlds now keeps the entry side for recovery.
+
+- **The Foundry.** The Gallery, Workshop and Cyberspace doors now protect the last Godot scene frame before browser handoff. A walk crosses the arch at eye height. A lean can be withdrawn. The engine uses one shared blue-white particle field and keeps head tracking live.
+
+- **Engine doors.** The Godot shell and shared engine page use a still view of the Cyberspace door’s blue-white particles. They wait for the existing ready signal and restore the prior view after a refusal. The built-in Stay here button now calls `GoOptions.stayed("refused")`.
+
+- **Doors.** The shared Three.js host checks a walk across each visible aperture, keeps both eyes covered during travel and tests a concealed view before revealing the destination. Headset motion is opt-in. See [wormhole crossing](docs/wormhole-crossing.md) for the kit API, room fallback and legacy switch.
+
+## 0.169.2
+
+- **The kit's plugin, cut for kit 0.169.2** (`plugins/bitportal-kit/`, version 0.169.2): nothing in it changed since kit 0.169.1, so there is nothing new to publish.
+- **Multiplayer.** Switching rooms or rejoining in Cyberspace can no longer leave an older join sending your movements back to you as another avatar with a copy of your held item.
+
+- **Forge.** Nearby terrain patches can share a draw when their visible detail and material agree. In XR, distant terrain, dense effects and water detail adapt to sustained frame misses. Large region changes transfer packed vegetation and upload map textures in smaller steps. The [Bellwater benchmark](sites/forge/benchmark.md) adds local GPU timings and a wider stereo test.
+
+- **Forge.** Adaptive terrain uses measured simplification error to keep nearby edges detailed. Rocks outside both eyes and fully fogged canopies cost less to draw. Water shares vertices, and fire, spray and local lights skip invisible work. In VR, large map transitions prepare buildings, plants, rocks, Studio models and colliders over several frames and switch them together. The local Bellwater trial can now break down stereo draws by group.
+
+## 0.169.1
+
+- **The kit's plugin, cut for kit 0.169.1** (`plugins/bitportal-kit/`, version 0.169.1): nothing in it changed since kit 0.169.0, so there is nothing new to publish.
+- **Door panoramas.** Phones and headsets can reuse all 16 pictures on a return walk through Cyberspace. Four still show at once. The shared cache returns to eight when the last picture is released.
+
+- **World updates.** Check the running build on entry, resume and once a minute while visible. Help offers Refresh World. Forge keeps the editor open unless a local copy can be verified.
+
+- **Forge.** Published door visits and Bellwater stress visits now contribute daily BitPulse totals by default. Disable in View or from the page. Editor activity stays local and sending VR performance results still takes explicit permission.
+
 ## 0.169.0
 
 - **The kit's plugin, cut for kit 0.169.0** (`plugins/bitportal-kit/`, version 0.169.0): changed since kit 0.168.0: check-in-every-mode, doors-and-announcing. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

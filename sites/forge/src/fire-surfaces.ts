@@ -17,6 +17,7 @@ export class FireSurfaces {
   constructor(
     private b: Blockout,
     models?: PlacedModels,
+    area?: T.Box3,
   ) {
     const edge = b.halfExtent / 1000;
     const tri = (a: T.Vector3, b: T.Vector3, c: T.Vector3) => {
@@ -46,7 +47,7 @@ export class FireSurfaces {
         }
     };
     b.sketches.facets(tri);
-    models?.facets(tri);
+    models?.facets(tri,false,area);
   }
   private local = new T.Vector3();
   private normal = new T.Vector3();

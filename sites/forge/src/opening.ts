@@ -1,7 +1,15 @@
+import { buildArrivalUrl } from "@nswp/core";
 import {woodlandDive} from "./dive.js";
 import { device } from "./device.js";
 import { checked, MAX_BYTES } from "./library.js";
 import { stateRoot, newRecipe, type Recipe } from "./voxel/recipe.js";
+
+// Same-origin shortcuts. Carry only the headset request, never editor links or invitations.
+// The kit consumes the arrival fragment before the 320 m reporting eligibility check.
+export function openForgePage(path: "/" | "/?example=stress" | "/?example=stress640", immersive: boolean) {
+  const target = new URL(path, location.origin).href;
+  location.assign(immersive ? buildArrivalUrl(target, { immersive: true }) : target);
+}
 
 export interface Opening {
   recipe: Recipe;
@@ -29,11 +37,11 @@ export async function opening(location: URL): Promise<Opening> {
         if (dive) woodlandDive(recipe.studio!);
         return { recipe: dive ? checked(recipe) : recipe, from: "recipe" };
       }
-      if (seed !== null) return { recipe: newRecipe(Number(seed) >>> 0,q.get("size")==="320"?320:64), from: "seed" };
+      if (seed !== null) return { recipe: newRecipe(Number(seed) >>> 0,q.get("size")==="640"?640:q.get("size")==="320"?320:64), from: "seed" };
       if(q.get("resume")==="1")await device.prepare("forge:");
       root = q.get("resume")==="1" ? device.getItem("forge:last") : null;
       if (root === null) {
-        const recipe = newRecipe(1,q.get("size")==="320"?320:64);
+        const recipe = newRecipe(1,q.get("size")==="640"?640:q.get("size")==="320"?320:64);
         recipe.terrain.heightMm = 0;
         return { recipe, from: "new" };
       }

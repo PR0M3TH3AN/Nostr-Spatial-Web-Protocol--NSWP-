@@ -34,15 +34,32 @@ export async function checkForge(v, check, worlds = false) {
   check("no kit door on the table" + (worlds ? " after offer" : ""), start.mainDoor === null, start.mainDoor);
   check("headset tabletop, no doors or walking", start.scale === 0.017 && start.figure && !start.doors && !start.stand, start);
   if (!worlds) {
-    await ev(() => window.__xr.controllers.left.updateAxes("thumbstick", 0, .95));
-    const reached = await v.until(() => ev(() => {
+    const tableDistance = () => ev(() => {
       let scene = window.__nswpTest.console.group;
       while (scene.parent) scene = scene.parent;
       const m = scene.getObjectByName("forge-terrain").matrixWorld.elements;
       const [x,z] = window.__nswpTest.where();
-      return Math.hypot(m[12]-x,m[14]-z) < .76;
-    }), 2500);
+      return Math.hypot(m[12]-x,m[14]-z);
+    });
+    const waitFrames = async () => {
+      const frame = await ev(() => window.__nswpTest.framesDrawn());
+      await page.waitForFunction(n => window.__nswpTest.framesDrawn() >= n + 6, frame, { timeout: 5000 });
+    };
+    await ev(() => window.__xr.controllers.left.updateAxes("thumbstick", 0, .95));
+    await waitFrames();
     await ev(() => window.__xr.controllers.left.updateAxes("thumbstick", 0, 0));
+    const distance = await tableDistance();
+    check("left stick no longer drags the miniature", Math.abs(distance-.86) < .015, distance);
+    await ev(() => {
+      const hand = window.__xr.controllers.right;
+      hand.position.set(.25,1.1,-.5);
+      hand.updateButtonValue("squeeze",1);
+    });
+    await waitFrames();
+    await ev(() => window.__xr.controllers.right.position.set(.25,1.1,-.3));
+    const reached = await v.until(async () => (await tableDistance()) < .76, 2500);
+    await ev(() => window.__xr.controllers.right.updateButtonValue("squeeze",0));
+    await waitFrames();
     const pulled = await state();
     check("pulling the table leaves the visitor, scale and world unchanged", reached &&
       pulled.at.every((x,i) => x===start.at[i]) && pulled.scale===start.scale &&
@@ -91,7 +108,7 @@ export async function checkForge(v, check, worlds = false) {
   };
   await page.waitForTimeout(400);
   await capture("home");
-  const clipped = await ev(() => ["Worlds","Comments","Team","HUD","Editor","Explore","Select","Wall","Room","Floor","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Studio","Settings","Done","Ground","Fit","Tilt","Walk","XYZ","Pan"]
+  const clipped = await ev(() => ["Worlds","Comments","Team","HUD","Preview","Explore","Select","Wall","Room","Floor","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Studio","Settings","Done","Ground","Fit","Tilt","Walk","XYZ","Pan"]
     .filter(label => !window.__nswpTest.console.sheet.whereIs(label)));
   check("home tools and view actions visible without scrolling" + (worlds ? " after offer" : ""), !clipped.length, clipped);
   for(const shown of [false,true]) {

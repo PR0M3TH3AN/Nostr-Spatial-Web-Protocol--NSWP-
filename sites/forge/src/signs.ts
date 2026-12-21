@@ -1,7 +1,7 @@
 // Pure recipe data. No script, URLs, remote fonts or markup in an imported sign.
 export const fonts = ["sans-serif", "serif", "monospace", "cursive"] as const;
 export const styles = ["Plaque", "Glass", "Letters"] as const;
-export const actions = ["none", "toggle", "start", "stop", "wind", "level", "gate", "spawn", "remove"] as const;
+export const actions = ["none", "toggle", "start", "stop", "wind", "level", "gate", "spawn", "remove", "benchmark"] as const;
 export const switches = ["Right", "Left", "Panel"] as const;
 export type Sign = {
   input?: "aux" | "alt";
@@ -42,6 +42,11 @@ export const defaults: Sign = {
   action: "none",
   channel: 1,
 };
+// This is only a prompt. A map cannot grant consent, choose a URL or supply measurements.
+export const comparisonButton = {
+  action: "benchmark", text: "Quest 3S test", idleLabel: "BitPulse", next: "",
+  switch: "Right", style: "Glass", color: 0x9cf5e3, width: 1050,
+} as const;
 export function signs(list?: Sign[]) {
   if (list === undefined) return;
   if (!Array.isArray(list) || list.length > 16) throw Error("This scene supports up to 16 signs.");
@@ -103,8 +108,8 @@ export function signs(list?: Sign[]) {
         ids.add(p.id);
         return {
           id: p.id,
-          x: num(p.x, -160000, 160000),
-          z: num(p.z, -160000, 160000),
+          x: num(p.x, -320000, 320000),
+          z: num(p.z, -320000, 320000),
           y: num(p.y, -8000, 24000),
           yaw: num(p.yaw, 0, 359),
           tilt: num(p.tilt, -90, 90),
@@ -127,5 +132,5 @@ export function signs(list?: Sign[]) {
       })
     : undefined;
 }
-export const button = (p: Sign) => ["toggle", "start", "stop", "wind", "level"].includes(p.action);
+export const button = (p: Sign) => ["toggle", "start", "stop", "wind", "level", "benchmark"].includes(p.action);
 export type Signal = { channel: number; on: boolean; source: string; action: Sign["action"] | "director" };

@@ -17,7 +17,7 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
   const current = () => b.selectedPlant?.form ?? b.state.paint?.garden?.[species()] ?? {};
   const write = (patch: Growth) =>
     change((s) => {
-      const p = s.plants?.find((q) => q.form && q.x * 524288 + q.z === b.specimen);
+      const p = s.plants?.find((q) => q.form && q.x * 1048576 + q.z === b.specimen);
       const next = { ...current(), ...(species() === "oak" ? { style: oakStyle(current()) } : {}), ...patch };
       if (p) p.form = next;
       else s.paint = { ...(s.paint ?? original), garden: { ...s.paint?.garden, [species()]: next } };
@@ -118,7 +118,7 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
     hidden: () => !b.selectedPlant || disabled(),
     act: () =>
       change((s) => {
-        const p = s.plants?.find((q) => q.form && q.x * 524288 + q.z === b.specimen);
+        const p = s.plants?.find((q) => q.form && q.x * 1048576 + q.z === b.specimen);
         if (p?.detached) s.plants = s.plants!.filter((q) => q !== p);
         else if (p) {
           delete p.form;
@@ -140,9 +140,32 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
       }),
   });
 }
-export function roadTools(f: Forge, add: Add, slider: Slider, refresh: () => void) {
+export function roadTools(f: Forge, add: Add, slider: Slider, refresh: () => void, change: Change) {
   const b = f.blockout;
   const hidden = () => b.tool !== "land" || b.layer !== "road";
+  add({
+    id:"fg-road-pick", hidden,
+    label:()=>b.pickingRoad ? "Tap a road · Cancel pick" : "Pick existing road",
+    on:()=>b.pickingRoad,
+    act(){ b.pickingRoad=!b.pickingRoad; refresh(); },
+  });
+  add({
+    id:"fg-road-apply", hidden:()=>hidden() || !b.selectedRoad || b.pickingRoad,
+    label:()=>{
+      const p=b.selectedRoad?.points[0];
+      return p ? "Apply to road at "+Math.round(p[0]/1000)+", "+Math.round(p[1]/1000)+" m" : "Apply to road";
+    },
+    act(){
+      const m=b.selectedRoad;
+      if (!m) return;
+      const index=b.state.marks!.indexOf(m);
+      return change(s=>{
+        const target=s.marks![index];
+        target.radius=b.roadRadius;
+        target.road={...b.road};
+      });
+    },
+  });
   const width = (n: number) => n / 10 + " m";
   slider(
     "fg-road-width",
@@ -167,6 +190,7 @@ export function roadTools(f: Forge, add: Add, slider: Slider, refresh: () => voi
         "#" + (b.state.paint?.finishes?.[surface]?.color ?? pavements[surface]).toString(16).padStart(6, "0"),
       on: () => b.road.surface === surface,
       act() {
+        if (b.road.surface !== surface && (surface==="dirt" || surface==="cobble")) b.road.line="None";
         b.road.surface = surface;
         refresh();
       },

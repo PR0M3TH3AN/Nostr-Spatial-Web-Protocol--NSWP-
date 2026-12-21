@@ -36,7 +36,7 @@
  *   // on select:         if (hit) xrConsole.press(hit);
  */
 import * as THREE from "three";
-import { createSheetMenu, type SliderGrab } from "./console-sheet.js";
+import { createSheetMenu, type SheetMenu, type SliderGrab } from "./console-sheet.js";
 import { archSwaps, type Controls, type UiView } from "./ui/model.js";
 import { createSaidLine } from "./said-line.js";
 import { hypot } from "@nswp/core";
@@ -48,6 +48,8 @@ export interface XrConsole {
   readonly gameAnchor?: THREE.Group;
   /** For opt-in wrist workspaces only. Grab immediately after pick. */
   readonly workspaceSurface?: THREE.Mesh | null;
+  /** Visible sheet and panel bounds for an editor aim guide. Exclude the supporting wrist. */
+  guideSheet?(slot: number): Pick<SheetMenu, "surface" | "layout"> | null;
   grabSlider?(hit: string): SliderGrab | null;
   /** Add this to the scene (not to the camera or the rig). */
   group: THREE.Group;
@@ -96,6 +98,7 @@ export function createConsole(
      * Whether a hand is busy with something of the world's (a held blaster being aimed): its palm turned up then
      * doesn't bring the arch up. A hand pressing any of its buttons never does.
      */
+    localPanel?: (section: string) => import("./ui/model.js").ConsolePanel | undefined;
     busy?: (hand: "left" | "right") => boolean;
     /** Keep a non-modal workspace on the same tracked arm until explicitly dismissed. */
     keepWrist?: (section: string) => boolean;
@@ -111,7 +114,7 @@ export function createConsole(
   };
   const sheetControls = new Proxy(controls, { get: (t, k) => (k === "view" ? () => ofMenu(t.view()) : Reflect.get(t, k, t)) }) as Controls;
   // The flat menu itself: the sheet, the bar under it, what is pointed at come forward, the chat panel beside it.
-  const sm = createSheetMenu(sheetControls, { menuOrder: MENU_ORDER, motion: () => controls.theme.motion, shown: () => group.visible, ...(opts.ask ? { ask: opts.ask } : {}), open: () => setOpen(true, "floating") });
+  const sm = createSheetMenu(sheetControls, { menuOrder: MENU_ORDER, ...(opts.localPanel && { localPanel: opts.localPanel }), motion: () => controls.theme.motion, shown: () => group.visible, ...(opts.ask ? { ask: opts.ask } : {}), open: () => setOpen(true, "floating") });
   sm.root.visible = false;
   group.add(sm.root);
 
@@ -404,6 +407,10 @@ export function createConsole(
 
   const con: XrConsole = {
     group, gameAnchor,
+    guideSheet(slot) {
+      if (!open || !group.visible || (mount === "wrist" && arm && grips[slot]?.hand === arm)) return null;
+      return sm;
+    },
     get workspaceSurface() {
       return open && opts.keepWrist?.(sm.section) ? sm.surface : null;
     },

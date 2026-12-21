@@ -14,7 +14,20 @@ So it is a BitPortal feature for every visitor, not a tool for the owner alone: 
 - BitBrowser: voice in and out, in a headset.
 - The orchestrator: the order of work and this page.
 
-**Status:** the priority. The unified design is [docs/plans/bitportal-agents.md](../plans/bitportal-agents.md), named BitPortal Agents (2026-12-15); Astra weighs in next, then phase 1.
+- **Asked:** 2026-12-15, by the owner, to manage Claude Code and Codex sessions across computers from BitPortal.
+- **Who:** NSWP-Agents handles computers and sessions, BitPortal provides the workspace and BitBrowser hosts the headset panel.
+- **Status (2026-12-21):** In use, with work still open. Follow
+  [Agents in VR](https://github.com/PR0M3TH3AN/bitportal/blob/main/docs/TODO.md#agents-in-vr)
+  for implementation and [the design](../plans/bitportal-agents.md) for the plan.
+  BitPortal shipped [New thread and shared chat](https://github.com/PR0M3TH3AN/bitportal/pull/604),
+  [Steer availability and Queue receipts](https://github.com/PR0M3TH3AN/bitportal/pull/606)
+  and [the shared website and panel layout](https://github.com/PR0M3TH3AN/bitportal/pull/610).
+  Live questions and one-command approvals are limited to supported first turns
+  of runner-started Codex threads. Writing to an active Claude Desktop thread
+  and [physical Quest acceptance](agents-panel-in-bitbrowser.md) remain open.
+  Track the separate [in-world menu](agents-in-world-workspace.md) with its own controller checks.
+
+- **Original scope:** The notes below record the initial plan and decisions.
 
 ## What is there already
 
@@ -124,8 +137,8 @@ recommendation, the owner's answer: "Yes, add the Agents button to BitBrowser".
   trusted panel over whatever is in front of the visitor: a world (without leaving VR), YouTube, any site.
 - **Sign-in** is BitLogin's, as in every world; nothing about agents is kept in the browser.
 - **Without BitBrowser,** Agents stays in every BitPortal world's menu.
-- **Who:** BitPortal gives the panel its own address and makes it work alone in a 480×760 window; BitBrowser adds the
-  button once that address is live.
+- **Delivered:** BitBrowser opens [Agents](https://portal.bitblocks.network/agents/) directly in its menu.
+  See [the panel release and Quest checks](agents-panel-in-bitbrowser.md).
 
 ## Terminal sessions reachable from VR (the owner, 2026-12-16)
 

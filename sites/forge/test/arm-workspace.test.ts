@@ -13,6 +13,7 @@ it.each([false, true])("keeps desktop controls and complete icon bounds inside t
     editing: true,
     showScale: true,
     blockout: { tool: "room", alignment: { mode: "Magnet" } },
+    previewMode: { mode: "game" },
     view: { active },
   } as unknown as Forge;
   const sheet = armWorkspace(f, false);
@@ -64,6 +65,17 @@ it.each([false, true])("keeps desktop controls and complete icon bounds inside t
       expect(p.y + p.size).toBeLessThanOrEqual(a.y + a.h - 3);
     }
     expect(draw(content - viewport.h).fixed).toEqual(fixed);
+    const choices = ["game","neutral","wire"].map(k=>"arm-preview-"+k);
+    const expanded = armWorkspace(f,false,undefined,undefined,true);
+    const items = [...ids,...choices,"arm-properties"].map(id=>({id,label:id,kind:"button"}));
+    const open = expanded.draw(g,{items} as unknown as UiSectionView,"",0,()=>({left:0,wide:1}));
+    expect(open.fixed).toHaveLength(fixed.length+4);
+    const modes = open.fixed.filter(b=>b.id.startsWith("act:arm-preview-"));
+    expect(modes.map(b=>b.label)).toEqual(["Game lighting","Neutral lighting","LOD wireframe"]);
+    for(const m of modes) {
+      expect(m.x+m.w).toBeLessThan(open.panels.at(-1)!.x);
+      expect(m.y+m.h).toBeLessThan(sheet.height);
+    }
   } finally {
     vi.unstubAllGlobals();
   }
@@ -73,6 +85,7 @@ it("keeps river modes and stream styles fully visible in two rows above the wate
   const f = {
     panel: "nature", mode: "off", editing: true,
     blockout: { tool: "land", layer: "river", alignment: { mode: "Magnet" } },
+    previewMode: { mode: "wire" },
     view: { active: true },
   } as unknown as Forge;
   const sheet = armWorkspace(f, false, "water");

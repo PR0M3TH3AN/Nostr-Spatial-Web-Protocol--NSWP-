@@ -1,13 +1,13 @@
 // Standalone Forge alpha. This world has its own publisher and is released independently.
 import { connectSrc } from "../../scripts/site-connect.mjs";
-import { ITEM_BOX_HTML, itemBoxCsp, verifyEvent, getTagValue } from "@nswp/core";
+import { encodeNaddr, ITEM_BOX_HTML, itemBoxCsp, verifyEvent, getTagValue } from "@nswp/core";
 import { ravine } from "./ravine.mjs";
 import { splitFalls } from "./split-falls.mjs";
 import { woodland } from "./woodland.mjs";
 import { grove } from "./grove.mjs";
 import { orchard } from "./orchard.mjs";
 import { createHash } from "node:crypto";
-import { KIT_VERSION, parseManifest, parseWorldEvent, verifyOrigin, stampPage, buildWorldEvent } from "@nswp/core";
+import { KIT_VERSION, parseManifest, parseWorldEvent, verifyOrigin, stampBuild, stampPage, buildWorldEvent } from "@nswp/core";
 import { build } from "esbuild";
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -20,11 +20,45 @@ const world = JSON.parse(readFileSync(join(dir, "door", "world.json"), "utf8"));
 const publisher = "1ebcbe55ca4870feb5a864fa57d041b4e2980c927771c70d9e8cffbaa91f1396";
 const read = (file) => JSON.parse(readFileSync(join(dir, "door", file), "utf8"));
 const catalog = read("catalog.json");
+// Ship coordinates only. The client resolves the current signed destination on use.
+const announcements = join(dir, "../announcements");
+const portalChoices = readdirSync(announcements).filter(name => name.endsWith(".event.json") && name !== "forge.event.json").sort().map(name => {
+  const event = JSON.parse(readFileSync(join(announcements,name),"utf8"));
+  if (!verifyEvent(event) || !parseWorldEvent(event).ok) throw Error("Invalid world announcement " + name);
+  return { name:getTagValue(event,"title"), level:encodeNaddr({kind:event.kind,pubkey:event.pubkey,identifier:getTagValue(event,"d")}) };
+});
 const shooting = process.argv.includes("--before-pictures");
 const framers = [new URL(config.airlock).origin, ...config.trustedClients.map((url) => new URL(url).origin)];
 const out = join(dir, "dist");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
+// Same-origin, content-addressed benchmark. Build once, load only on demand.
+// Bundle the pure recipe path so the standard node build needs no TS loader.
+const benchmark=await build({stdin:{resolveDir:dir,contents:
+  'export {doorDetails} from "./src/door-details.ts"; export {stressWorld640} from "./src/stress640.ts"; export {split,branches,TREE,LAYERED} from "./src/release-codec.ts"; export {thumbnail} from "./src/library.ts"; export {stateRoot} from "./src/voxel/recipe.ts";'},
+  bundle:true,platform:"node",format:"esm",write:false,external:["@nswp/core"]});
+const moduleFile=join(out,"benchmark.mjs");
+writeFileSync(moduleFile,benchmark.outputFiles[0].text);
+const {doorDetails,stressWorld640,split,branches,TREE,LAYERED,thumbnail,stateRoot}=await import(moduleFile);
+rmSync(moduleFile);
+// Keep the baseline out of app.js. A change here requires remeasuring both devices.
+const tarn=JSON.parse(readFileSync(join(dir,"lantern-tarn.json"),"utf8"));
+if(await stateRoot(tarn)!=="c3aa7dc67d1d4eba604d8463dab2162c1715d13cef5a8908d72e1fc5f36cf0bf")
+  throw Error("Lantern Tarn changed. Verify the new benchmark baseline.");
+writeFileSync(join(out,"lantern-tarn.json"),JSON.stringify(tarn));
+const fixture=stressWorld640();
+const info={world:"6".repeat(24),name:"Bellwater 640",count:fixture.edits.length,seed:fixture.seed,
+  parent:null,root:await stateRoot(fixture),date:0,thumb:thumbnail([],fixture)};
+const folder=join(out,"bellwater640");
+mkdirSync(folder);
+const storePart=({body,...p})=>{
+  writeFileSync(join(folder,p.hash),body);
+  return {...p,url:"https://forge.bitblocks.network/bellwater640/"+p.hash};
+};
+const leaves=(await split({info,recipe:fixture},true)).map(storePart);
+const indexes=(await branches(leaves)).map(storePart);
+if(!indexes.length)throw Error("The Bellwater test must exercise regional indexes.");
+writeFileSync(join(folder,"index.json"),JSON.stringify({format:leaves[0].layered?LAYERED:TREE,info,parts:[...leaves.filter(p=>p.slot!=="tile"),...indexes]}));
 const pumpModule=await build({entryPoints:[join(dir,"src/pump.ts")],bundle:true,platform:"node",format:"esm",write:false});
 const {pumpHouse}=await import("data:text/javascript;base64,"+Buffer.from(pumpModule.outputFiles[0].text).toString("base64"));
 writeFileSync(join(out,"pump-house.json"),JSON.stringify(pumpHouse()));
@@ -50,10 +84,19 @@ const common = {
   legalComments: "linked",
   logLevel: "warning",
 };
+// The mesher's worker, a file of its own beside the page.
+await build({
+  ...common,
+  entryPoints: { "light-worker": join(dir,"src","light-worker.ts"), "world-preview-worker": join(dir, "src", "world-preview-worker.ts"), "material-worker": join(dir, "src", "material-worker.ts"), "release-worker": join(dir, "src", "release-worker.ts"), "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
+  outdir: out,
+});
+const lightVersion = createHash("sha256").update(readFileSync(join(out, "light-worker.js"))).digest("hex").slice(0,16);
+const previewVersion = createHash("sha256").update(readFileSync(join(out,"world-preview-worker.js"))).digest("hex").slice(0,16);
+const terrainVersion = createHash("sha256").update(readFileSync(join(out, "forge-worker.js"))).digest("hex").slice(0, 16);
 await build({
   ...common,
   entryPoints: { app: join(dir, "src", "main.ts") },
-  define: { __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
+  define: { __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(portalChoices), __forgeErrorSharing: JSON.stringify(process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
   splitting: true,
   outdir: out,
   chunkNames: "chunks/[name]-[hash]",
@@ -74,12 +117,6 @@ for (const file of ["chimera.wasm","cmudict.txt.gz","CHIMERA-LICENSE.txt","CMUDI
 await build({...common,entryPoints:[join(root,"packages/sdk/src/chimera-worker.ts")],outfile:join(out,speech,"worker.js")});
 cpSync(join(root,"node_modules/@dimforge/rapier3d-compat/LICENSE"),join(out,"RAPIER-LICENSE.txt"));
 cpSync(join(dir,"MESHOPT-LICENSE.txt"),join(out,"MESHOPT-LICENSE.txt"));
-// The mesher's worker, a file of its own beside the page.
-await build({
-  ...common,
-  entryPoints: { "world-preview-worker": join(dir, "src", "world-preview-worker.ts"), "material-worker": join(dir, "src", "material-worker.ts"), "release-worker": join(dir, "src", "release-worker.ts"), "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
-  outdir: out,
-});
 writeFileSync(
   join(out, "index.html"),
   `<!doctype html>
@@ -260,7 +297,13 @@ for (const row of catalog) {
     !announcement.content.includes("#forge")
   )
     throw Error("Unverified door " + slug);
-  approved.push(parsedDoor.value);
+  const details = doorDetails(event);
+  if (details && (details.summary !== getTagValue(announcement, "summary") ||
+    announcement.content !== (details.description || details.summary)+"\n#forge" ||
+    JSON.stringify(announcement.tags.filter(t=>["preview","media"].includes(t[0]))) !==
+      JSON.stringify(event.tags.filter(t=>["preview","media"].includes(t[0])))))
+    throw Error("Signed door media or description changed for " + slug);
+  approved.push({door:parsedDoor.value, details});
   manifest.publishers[publisher].worlds.push(d);
   manifest.worlds[d] = {
     ...manifest.worlds[world.d],
@@ -295,9 +338,11 @@ if (!process.argv.includes("--before-pictures")) {
       throw Error("Preview mismatch for " + type);
     writeFileSync(join(out, "previews", file), bytes);
   }
-  for (const door of approved) {
+  for (const {door,details} of approved) {
     if (!verifyOrigin(door, parsed.value, new URL("/.well-known/nswp.json", world.url).href).verified)
       throw Error("Wrong origin " + door.title);
+    // Signed public Blossom previews are verified at staging and before publication.
+    if (details) continue;
     for (const type of ["pano", "pano-soft"]) {
       const image = door.previews.find((p) => p.type === type);
       const file = image.sha256 + ".webp",
@@ -319,4 +364,5 @@ if (!process.argv.includes("--before-pictures")) {
 writeFileSync(join(out, "vercel.json"), JSON.stringify({ headers, rewrites }, null, 2) + "\n");
 const html = join(out, "index.html");
 writeFileSync(html, stampPage(readFileSync(html, "utf8"), KIT_VERSION, headers));
+stampBuild(readdirSync(out, { recursive: true }), n => readFileSync(join(out, n)), (n, data) => writeFileSync(join(out, n), data));
 console.log(`The Forge: built into ${out}`);

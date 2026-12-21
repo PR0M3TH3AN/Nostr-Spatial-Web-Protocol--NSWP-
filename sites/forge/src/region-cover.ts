@@ -1,0 +1,133 @@
+import {addCanopy} from "./canopy-shade.js";
+import { waterBuffers, type WaterBuffers } from "./water-geometry.js";
+import { Landscape, small, waterHeight } from "./landscape.js";
+import { plantHeight } from "./growth.js";
+import { architecture, type Part } from "./voxel/architecture.js";
+import { sockets } from "./voxel/joints.js";
+import {original} from "./catalog.js";
+import {prepareRoots,type PreparedRoots} from "./prepared-roots.js";
+import { Contacts } from "./contact.js";
+import { Vector3, Quaternion, Box3, Matrix4 } from "three";
+import { radians, toPlan } from "./voxel/frame.js";
+import { adjustedStudio, fieldReader, sculptedBasin } from "./voxel/field.js";
+import type { Recipe } from "./voxel/recipe.js";
+import type { Plant, Studio } from "./voxel/studio.js";
+
+type Sample = (x:number,z:number)=>number;
+type Clear = (x:number,y:number,z:number,h:number)=>boolean;
+
+export const rootReach=(p:Plant)=>Math.round(375*(p.scale??100)/100);
+
+// The interactive brush and background page builder use identical root tests.
+export function plantFilter(plan: Landscape, state: Studio, sample: Sample, clear: Clear, maxHeightM=24) {
+  return (p:Plant)=>{
+    const level=waterHeight(plan,p.x,p.z);
+    if(level>=maxHeightM*1000)return false;
+    const y=sample(p.x,p.z),h=plantHeight(p,state.paint?.garden);
+    if(!Number.isFinite(y)||y<level-30||y/1000+h>maxHeightM)return false;
+    if(!small(p)){
+      const reach=rootReach(p);
+      for(const [dx,dz] of [[reach,0],[-reach,0],[0,reach],[0,-reach]]){
+        const y2=sample(p.x+dx,p.z+dz);
+        if(!Number.isFinite(y2)||Math.abs(y-y2)>reach*1.25)return false;
+      }
+    }
+    return clear(p.x/1000,y/1000,p.z/1000,h);
+  };
+}
+
+export type RegionCover={canopy?:Uint8Array;roots?:PreparedRoots;contacts?:ReturnType<Contacts["snapshot"]>;plan:Landscape;plants:Plant[];heights:Float64Array; clear:Uint8Array; water?:WaterBuffers;bed:ReturnType<typeof sculptedBasin>};
+
+// Worker-only transport. Preserve the authored plants (including detached
+// forms) in order, without structured-cloning every generated blade of grass.
+// Coordinates and scales are integral recipe units. -1 is an omitted scale.
+const species:Plant["kind"][]=["oak","pine","grass","fern"];
+export function packPlants(plants:Plant[]){
+  const rows=new Int32Array(plants.length*4);
+  const specimens=new Map<number,Plant>();
+  for(let i=0;i<plants.length;i++){
+    const p=plants[i],at=4*i;
+    rows[at]=p.x;
+    rows[at+1]=p.z;
+    rows[at+2]=species.indexOf(p.kind);
+    rows[at+3]=p.scale??-1;
+    if(p.form||p.detached)specimens.set(i,p);
+  }
+  return {rows,specimens};
+}
+export type WorkerCover=RegionCover & {packedPlants?:ReturnType<typeof packPlants>};
+export function* unpackPlants(cover:WorkerCover){
+  if(!cover.packedPlants)return;
+  const {rows,specimens}=cover.packedPlants;
+  for(let i=0;i<rows.length;i+=4){
+    const x=rows[i],z=rows[i+1],kind=species[rows[i+2]],scale=rows[i+3];
+    cover.plants.push(specimens.get(i/4)??(scale<0 ? {x,z,kind} : {x,z,kind,scale}));
+    if((i+4)%1024===0)yield;
+  }
+  delete cover.packedPlants;
+}
+
+// Use the same collision pieces as Blockout.clear, in recipe millimetres.
+// Traced architecture needs its sketch collider and stays on the editor path.
+function clearance(s:Studio,contacts?:Contacts):Clear{
+  const ports=sockets(s.blocks,s.joints);
+  const blocks=s.blocks.map((block,i)=>{
+    const pieces=architecture(block,ports[i]).filter(p=>!p.detail);
+    if(contacts){
+      const frame=block.frame;
+      const turn=new Matrix4().makeRotationY(-radians(frame));
+      if(frame){
+        const x=frame.x/1000,z=frame.z/1000,e=turn.elements;
+        turn.setPosition(x-x*e[0]-z*e[8],0,z-x*e[2]-z*e[10]);
+      }
+      const rotation=new Quaternion().setFromRotationMatrix(turn);
+      for(const p of pieces){
+        const box=new Box3(new Vector3(p.x,p.y,p.z).multiplyScalar(.001),
+          new Vector3(p.x+p.w,p.y+p.h,p.z+p.d).multiplyScalar(.001));
+        contacts.add(box.getCenter(new Vector3()).applyMatrix4(turn),box.getSize(new Vector3()),rotation);
+      }
+    }
+    return {frame:block.frame,pieces};
+  });
+  const overlaps=(b:Part,x:number,z:number)=>Math.max(0,b.x-x,x-b.x-b.w)**2+Math.max(0,b.z-z,z-b.z-b.d)**2<230**2;
+  return (x,y,z,h)=>{
+    for(const {frame,pieces} of blocks){
+      const local=toPlan(frame,x*1000,z*1000,true);
+      for(const b of pieces)if(b.y<(y+h+.12)*1000 && b.y+b.h>y*1000+25 && overlaps(b,local.x,local.z))return false;
+    }
+    return true;
+  };
+}
+
+export function prepareCover(recipe:Recipe):RegionCover{
+  const s=adjustedStudio(recipe)!;
+  const plan=new Landscape(recipe.boundsMm[3]/125),sample=fieldReader(recipe).top;
+  const heights=new Map<number,number>();
+  const ground=(x:number,z:number)=>{
+    const key=x*1048576+z;
+    let value=heights.get(key);
+    if(value===undefined){
+      value=sample(x,z);
+      if(heights.size<64000)heights.set(key,value);
+    }
+    return value;
+  };
+  const contacts=s.blocks.length?new Contacts():undefined;
+  const allowed=clearance(s,contacts);
+  contacts?.bake(s.effects);
+  const plants=plan.compile(s,s.plants??[],plantFilter(plan,s,ground,allowed,recipe.boundsMm[4]/1000),ground);
+  const roots=Float64Array.from(plants,p=>ground(p.x,p.z));
+  // Planting.apply also checks a minimum clearance for the walking capsule,
+  // which can be taller than a scaled-down specimen.
+  const clear=Uint8Array.from(plants,(p,i)=>Number(allowed(p.x/1000,roots[i]/1000,p.z/1000,small(p)?.25:2)));
+  const water=plan.wet ? waterBuffers(plan,(s.paint?.waterFX?.still?.height??0)>0) : undefined;
+  const width=recipe.boundsMm[3]/500,side=width>320?512:256;
+  let canopy:Uint8Array|undefined;
+  for(const p of plants)if(!small(p)){
+    const radius=plantHeight(p,s.paint?.garden)*.55;
+    if(!Number.isFinite(radius)||radius<.4)continue;
+    canopy??=new Uint8Array(side*side*4);
+    addCanopy(canopy,side,width,p.x/1000,p.z/1000,radius);
+  }
+  return {plan,plants,canopy,roots:prepareRoots(plants,roots,clear,s.paint??original,recipe.boundsMm[4]/1000),contacts:contacts?.snapshot(),bed:sculptedBasin(recipe),heights:roots,clear,water};
+}

@@ -1,3 +1,4 @@
+import { registerWireTiers } from "./editor-preview.js";
 import { detailAt, ViewSample, type Detail } from "./detail.js";
 import * as T from "three";
 import { DRY, N, type Landscape } from "./landscape.js";
@@ -202,6 +203,9 @@ export class Coast {
     g.setAttribute("position", new T.Float32BufferAttribute(xyz, 3));
     g.setAttribute("color", new T.Float32BufferAttribute(rgb, 3));
     g.setIndex(indices);
+    registerWireTiers(mesh,paint=>{
+      for (const p of this.scatter) for (const i of p.levels[p.detail]) paint(i,4-2*p.detail);
+    });
     g.setDrawRange(0, indices.length);
     g.computeVertexNormals();
     g.computeBoundingSphere();

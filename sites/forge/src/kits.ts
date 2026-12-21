@@ -7,6 +7,7 @@ import type { Forge } from "./forge.js";
 import {woodlandSounds,voices} from "./wind-settings.js";
 import {mineralColors,highland} from "./geology.js";
 import {cliffAngle, collections, decodeKit, encodeKit, original, type Collection } from "./catalog.js";
+import { connected } from "./voxel/frame.js";
 import type { Studio } from "./voxel/studio.js";
 
 const hex = (n: number) => "#" + n.toString(16).padStart(6, "0");
@@ -109,17 +110,12 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
       f.setMode("off", "room");
     },
   });
-  add({
-    id: "fg-kit-room", icon: "room", hidden: () => b.selectedBlock?.type !== "room",
-    label: () => "Restyle room · " + chosen.name,
-    act: () => change(s => {
-      const p = s.blocks[b.pick!.index];
-      if (chosen.profile) {
-        if (!p.profile && p.sketch && !p.trim && !p.roof && !p.windows) Object.assign(p,{roof:true,trim:true,windows:true});
-        p.profile = chosen.profile;
-      }
-      else delete p.profile;
-    }),
+  for (const building of [false,true]) add({
+    id: building ? "fg-kit-building" : "fg-kit-room", icon: "room",
+    hidden: () => b.selectedBlock?.type !== "room" ||
+      (building && !b.state.joints?.some(pair => pair.includes(b.pick!.index))),
+    label: () => (building ? "Restyle connected rooms · " : "Restyle room · ") + chosen.name,
+    act: () => change(s => restyle(s,b.pick!.index,chosen.profile,building)),
   });
   // Lazy pictures keep Worlds and the editing hot path free of catalog work.
   for (const [i, kit] of [...collections,pumpCollection].entries()) {
@@ -155,6 +151,7 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
       f.panel="terrain";
       f.setMode(brush.op);
       f.radiusM=brush.radius/1000;
+      f.sculptScale=brush.height>2000?"Landscape":"Auto";
       f.volume=brush.curve==="volume";f.form=brush.form;
       Object.assign(f.profile,{scale:brush.scale,height:brush.height,noise:brush.noise,core:brush.core,curve:f.volume?"round":brush.curve});
       if(brush.pattern)f.pattern=brush.pattern;
@@ -166,7 +163,7 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
     label: () => (op === "raise" ? "Raise" : "Dig") + " · " + chosen[op] / 1000 + " m radius",
     act() {
       f.panel = "terrain";
-      f.setMode(op === "raise" ? "add" : "dig");
+      if (op === "raise") { f.lowering = false; f.useShape(); } else f.useDig();
       f.radiusM = chosen[op] / 1000;
       f.note();
     },
@@ -284,4 +281,19 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
     },
   });
   choose(chosen);
+}
+
+// One transaction for the whole connected building. Dimensions of existing
+// openings belong to the plan even when a kit changes its frame and trim.
+export function restyle(s:Studio, index:number, profile:Collection["profile"], building:boolean) {
+  for (const i of building ? connected(s,index) : [index]) {
+    const p=s.blocks[i];
+    if (p.type !== "room") continue;
+    if (p.windows && p.profile !== profile) p.openingProfile ??= p.profile ?? "civic";
+    if (profile) {
+      if (!p.profile && p.sketch && !p.trim && !p.roof && !p.windows)
+        Object.assign(p,{roof:true,trim:true,windows:true});
+      p.profile=profile;
+    } else delete p.profile;
+  }
 }

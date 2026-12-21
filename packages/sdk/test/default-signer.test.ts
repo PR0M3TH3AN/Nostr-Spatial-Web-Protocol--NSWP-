@@ -71,3 +71,74 @@ describe("where a visitor signs in, by how they came", () => {
     expect(arrival.signer()).toBe("https://signin.example/");
   });
 });
+
+describe("when the hidden signer fails to answer", () => {
+  const origin = "https://signin.example";
+  const at = { signer: origin + "/signer/", window: origin + "/connect/" };
+  const load = vi.fn(), send = vi.fn();
+  let receive: (event: Partial<MessageEvent>) => void;
+  const source = { postMessage: send } as unknown as Window;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    load.mockClear();
+    send.mockClear();
+    const frame = {
+      style: {}, contentWindow: source, addEventListener() {}, setAttribute() {}, remove() {},
+      set src(url: string) { load(url); },
+    };
+    vi.stubGlobal("document", { createElement: () => frame, body: { append() {} } });
+    vi.stubGlobal("window", { parent: null });
+    vi.stubGlobal("location", { origin: "https://world.example", search: "", pathname: "/" });
+    vi.stubGlobal("addEventListener", (name: string, handler: typeof receive) => {
+      if (name === "message") receive = handler;
+    });
+    vi.stubGlobal("removeEventListener", vi.fn());
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps one automatic reload by default and never loops", async () => {
+    const { createWorldSigner } = await import("../src/signer.js");
+    const s = createWorldSigner({ at });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(load.mock.calls).toEqual([[at.signer], [at.signer]]);
+    expect(s.unanswered).toBe(false);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(s.unanswered).toBe(true);
+    expect(load).toHaveBeenCalledTimes(2);
+    s.dispose();
+  });
+
+  it("re-asks in place, accepts a late reply from the same signer and leaves the frame intact", async () => {
+    const { createWorldSigner } = await import("../src/signer.js");
+    const s = createWorldSigner({ at, retry: "in-place" });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(s.unanswered).toBe(true);
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ t: "state" }), origin);
+    const data = { nswp: "nswp-signer", v: 1, t: "state", id: send.mock.calls[0][0].id, unlocked: false };
+    receive({ source, origin: "https://elsewhere.example", data });
+    expect(s.unanswered).toBe(true);
+    receive({ source, origin, data });
+    expect(s.state).toBe("locked");
+    expect(s.unanswered).toBe(false);
+    expect(s.retry()).toBe(false);
+    expect(load).toHaveBeenCalledTimes(1);
+    s.dispose();
+  });
+
+  it("only reloads on a press in real-time mode, including after another timeout", async () => {
+    const { createWorldSigner } = await import("../src/signer.js");
+    const s = createWorldSigner({ at, retry: "in-place" });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(s.retry()).toBe(true);
+    expect(s.asking).toBe(true);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(load.mock.calls).toEqual([[at.signer], [at.signer]]);
+    expect(s.unanswered).toBe(true);
+    expect(s.asking).toBe(false);
+    s.dispose();
+  });
+});

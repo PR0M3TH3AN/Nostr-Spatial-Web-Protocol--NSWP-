@@ -26,6 +26,7 @@
  * Browsers hold all sound back until the visitor touches the page, so
  * nothing here is heard before their first tap or key.
  */
+import { VISITOR_DEFAULTS } from "@nswp/core";
 import { cleanAcoustics } from "@nswp/core";
 import { heardLatency, saidLatency, setSoundNudge } from "./audio-latency.js";
 import { soundNote } from "./sound-note.js";
@@ -271,6 +272,12 @@ export const KIT_LIMITER = { threshold: -14, knee: 10, ratio: 12, attack: 0.003,
 export const FOREIGN_SOUND = { seconds: 4, peak: 0.7, fades: 25, gone: 45 } as const;
 
 /** The least time between two of the same cue, in seconds: so held keys and busy frames don't make a buzz. */
+export function signalCue(name: string): Cue | undefined {
+  if (name === "message") return "notice";
+  if (!VISITOR_DEFAULTS.notificationSounds && ["notice", "leave", "chat", "arrive", "error"].includes(name)) return;
+  return (CUES as readonly string[]).includes(name) ? name as Cue : undefined;
+}
+
 const GAP: Partial<Record<Cue, number>> = { step: 0.14, hover: 0.08, bump: 0.5, land: 0.2, notice: 0.25, chat: 0.3 };
 /** Being moved further than this in one frame is a jump. */
 const JUMP = 1.2;
@@ -520,6 +527,7 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
   };
   let foreignPlayed = 0;
   const play = (cue: Cue, from?: SoundPlace) => {
+    if (!VISITOR_DEFAULTS.notificationSounds && (cue === "arrive" || cue === "leave" || cue === "chat")) return;
     if (disposed || levels.off || levels.effects <= 0 || ctx.state !== "running") return;
     if (theme.cues[cue] === null) return; // the world wants this one silent
     const now = ctx.currentTime;
@@ -1434,11 +1442,13 @@ export function addSoundControls(controls: Controls, sounds: Sounds, opts: Sound
     },
   );
   refresh();
-  // The kit's own controls, heard: whatever any part of it signals that is a cue, and a note when it speaks.
+  // A private message signals once after the inbox filters history, unknown
+  // senders and the open conversation. Never infer a DM from toast text.
   controls.onSignal((name) => {
-    if ((CUES as readonly string[]).includes(name) && !opts.quiet?.(name as Cue)) sounds.play(name as Cue);
+    const cue = signalCue(name);
+    if (cue && (name === "message" || !opts.quiet?.(cue))) sounds.play(cue);
   });
-  controls.onSay(() => void (opts.quiet?.("notice") || sounds.play("notice")));
+  if (VISITOR_DEFAULTS.notificationSounds) controls.onSay(() => void (opts.quiet?.("notice") || sounds.play("notice")));
   // A volume or the jukebox changed somewhere else: the words here are worked out again.
   sounds.onChange(() => refresh());
   return { refresh };

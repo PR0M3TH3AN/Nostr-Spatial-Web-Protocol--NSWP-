@@ -1,0 +1,290 @@
+// Render-only aggregation for adaptive terrain. Original chunks still serve
+// collision, support, brush previews, editing and shadow refreshes.
+import * as T from "three";
+import { wireBand } from "./editor-preview.js";
+import { TerrainMesh } from "./visibility.js";
+import { parseKey } from "./voxel/field.js";
+import type { Recipe } from "./voxel/recipe.js";
+import type { MeshAnswer } from "./voxel/worker.js";
+
+export function terrainMesh(key:string, data:NonNullable<MeshAnswer["mesh"]>, grid:Recipe["grid"], material:T.Material) {
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.BufferAttribute(data.positions, 3));
+  g.setAttribute("normal", new T.BufferAttribute(data.normals, 3));
+  g.setAttribute("exposureMask", new T.BufferAttribute(data.wear, 1, true));
+  const paint=new T.InterleavedBuffer(data.paint,8);
+  g.setAttribute("landWeights",new T.InterleavedBufferAttribute(paint,4,0,true));
+  g.setAttribute("landLayers",new T.InterleavedBufferAttribute(paint,4,4,true));
+  g.setIndex(new T.BufferAttribute(data.indices, 1));
+  g.userData.fullCount=data.fullCount;
+  g.userData.horizon=data.horizon;
+  g.userData.errors=data.errors;
+  g.userData.cutVertices=data.cutVertices;
+  g.setDrawRange(0,data.fullCount);
+  // Marching Cubes emits positions inside the chunk. Avoid a vertex scan on the XR thread.
+  const tile=key.includes("/") ? key.split("/") : undefined;
+  const { cx, cy, cz } = parseKey(tile?.[0] ?? key);
+  const { chunkCells, cellMm } = grid;
+  const span = Number(tile?.[1]) || (chunkCells * cellMm) / 1000;
+  g.boundingSphere = new T.Sphere(new T.Vector3(cx + 0.5, cy + 0.5, cz + 0.5).multiplyScalar(span), (span * Math.sqrt(3)) / 2 + 0.001);
+  if (data.bounds) g.boundingBox = new T.Box3(
+    new T.Vector3().fromArray(data.bounds), new T.Vector3().fromArray(data.bounds, 3),
+  ).expandByScalar(.001);
+  if(tile && g.boundingBox)g.boundingBox.getBoundingSphere(g.boundingSphere);
+  const m = new TerrainMesh(g, material);
+  m.castShadow=m.receiveShadow=true;
+  m.userData.worn = data.worn;
+  m.userData.patchTier = tile ? Math.log2(span / 8) : 0;
+  // A shared world-space grid lets neighbouring source tiers coalesce.
+  // Offset by half a cell so the spawn area doesn't split four ways.
+  const cell=Math.max(64,span*2);
+  m.userData.cluster=cell+":"+Math.round(cx*span/cell)+":"+Math.round(cz*span/cell);
+  m.name = `chunk ${key}`;
+  return m;
+}
+
+type Member = { mesh:T.Mesh; start:number; count:number; base:number };
+type Packet = { mesh:T.Mesh; indices:Uint16Array; selected:number; bytes:number };
+type Cluster = { members:Member[]; packet?:Packet; bound:number; scratch:number };
+const maxPatches = 24; // one bit per patch
+const maxBytes = 5 * 1024 * 1024;
+const perFrame = 512 * 1024;
+
+// First-use order is deterministic within each patch. Replay it on a
+// visibility change instead of retaining a second copy of every index.
+function writeIndices({mesh,start,count,base}:Member, remap:Uint16Array, indices:Uint16Array, at:number) {
+  const g=mesh.geometry, source=g.index!.array;
+  remap.fill(65535,0,g.getAttribute("position").count);
+  for (let i=start;i<start+count;i++) {
+    const v=source[i];
+    if (remap[v]===65535) remap[v]=base++;
+    indices[at++]=remap[v];
+  }
+  return base;
+}
+
+// Compact only vertices referenced by the chosen LOD. Keep the shader's
+// packed masks and normals byte-for-byte. No welded vertices across seams.
+function pack(members:Member[], remap:Uint16Array) {
+  let count = 0;
+  for (const member of members) count += member.count;
+  const indices = new Uint16Array(count);
+  let vertices = 0, at = 0;
+  for (const member of members) {
+    member.base=vertices;
+    vertices=writeIndices(member,remap,indices,at);
+    at+=member.count;
+  }
+  const pos=new Float32Array(3*vertices), normals=new Float32Array(3*vertices);
+  const wear=new Uint8Array(vertices), paint=new Uint8Array(8*vertices);
+  at=0;
+  let next=0;
+  for(const {mesh,start,count} of members) {
+    const g=mesh.geometry, source=g.index!.array;
+    const p=g.getAttribute("position").array, n=g.getAttribute("normal").array;
+    const w=g.getAttribute("exposureMask").array, b=g.getAttribute("landWeights").array;
+    for(let i=start;i<start+count;i++) {
+      // Remapped indices are assigned monotonically at first use.
+      if(indices[at++] !== next) continue;
+      const v=source[i];
+      wear[next]=w[v];
+      for(let j=0;j<3;j++){
+        pos[3*next+j]=p[3*v+j];
+        normals[3*next+j]=n[3*v+j];
+      }
+      for(let j=0;j<8;j++) paint[8*next+j]=b[8*v+j];
+      next++;
+    }
+  }
+  const weights=new T.InterleavedBuffer(paint,8);
+  const g=new T.BufferGeometry();
+  g.setAttribute("position",new T.BufferAttribute(pos,3));
+  g.setAttribute("normal",new T.BufferAttribute(normals,3));
+  g.setAttribute("exposureMask",new T.BufferAttribute(wear,1,true));
+  g.setAttribute("landWeights",new T.InterleavedBufferAttribute(weights,4,0,true));
+  g.setAttribute("landLayers",new T.InterleavedBufferAttribute(weights,4,4,true));
+  g.setIndex(new T.BufferAttribute(indices,1).setUsage(T.DynamicDrawUsage));
+  g.setDrawRange(0,count);
+  // Three sorts opaque draws using the centre even if culling is disabled.
+  // Reuse the worker bounds to avoid scanning the packet during rendering.
+  g.boundingBox=new T.Box3();
+  for(const {mesh} of members)g.boundingBox.union(mesh.geometry.boundingBox!);
+  g.boundingSphere=g.boundingBox.getBoundingSphere(new T.Sphere());
+  const mesh=new TerrainMesh(g,members[0].mesh.material);
+  mesh.userData.patchTier=wireBand(members[0].mesh);
+  mesh.name="forge-terrain-batch";
+  mesh.visible=false;
+  mesh.raycast=()=>{};
+  mesh.receiveShadow=true;
+  mesh.frustumCulled=false; // individual boxes tested against both eyes below
+  mesh.matrixAutoUpdate=false;
+  mesh.matrixWorldAutoUpdate=false;
+  return {mesh,indices,selected:(1<<members.length)-1,bytes:vertices*33+indices.byteLength};
+}
+
+// Rebuild the index prefix only when a whole patch enters or leaves view.
+// Reuse all upload buffers when the visible bit set stays the same.
+function select(packet:Packet, members:Member[], mask:number, remap:Uint16Array) {
+  if(mask===packet.selected)return;
+  const changed=packet.selected^mask;
+  packet.selected=mask;
+  const g=packet.mesh.geometry, index=g.index!;
+  let to=0;
+  for(let i=0;i<members.length;i++){
+    if(mask & (1<<i)) {
+      // Until the first changed bit, the previous prefix is still valid.
+      if(changed & ((2<<i)-1))writeIndices(members[i],remap,packet.indices,to);
+      to+=members[i].count;
+    }
+  }
+  index.clearUpdateRanges();
+  index.addUpdateRange(0,to);
+  index.needsUpdate=true;
+  g.setDrawRange(0,to);
+}
+
+export class TerrainBatches {
+  private readonly hidden:T.Mesh[]=[];
+  private readonly drawn:T.Mesh[]=[];
+  private remap=new Uint16Array(0);
+  private groups=new Map<string,Cluster>();
+  private limit=0;
+  private pressure=false;
+  readonly stats={groups:0,savedCalls:0,bytes:0};
+  dirty=true;
+
+  private drop(cluster:Cluster){
+    const packet=cluster.packet;
+    if(!packet)return;
+    this.stats.bytes-=packet.bytes;
+    packet.mesh.removeFromParent();
+    packet.mesh.geometry.dispose();
+    cluster.packet=undefined;
+  }
+
+  rebuild(chunks:ReadonlyMap<string,T.Mesh>, adaptive:boolean) {
+    this.dirty=false;
+    const old=this.groups, groups=new Map<string,Cluster>();
+    const parts=new Map<string,number>();
+    let sourceBytes=0, horizonBytes=0;
+    if(adaptive)for(const [key,mesh] of chunks){
+      const g=mesh.geometry, vertices=g.getAttribute("position").count;
+      const indices=g.index!.array;
+      // Same packed layout as terrainMesh. Charge the new outer LOD to
+      // the same allowance as the batches, even when a chunk draws alone.
+      const horizon=g.userData.horizon ?? indices.length;
+      sourceBytes+=vertices*33+horizon*indices.BYTES_PER_ELEMENT;
+      horizonBytes+=(indices.length-horizon)*indices.BYTES_PER_ELEMENT;
+      if(g.userData.exactPaint || Array.isArray(mesh.material) || !g.boundingBox ||
+         vertices>65535 || g.drawRange.count>60000 || !g.drawRange.count)continue;
+      if(mesh.userData.cluster===undefined){
+        const [cx,,cz]=key.split("/",1)[0].split(",").map(Number);
+        mesh.userData.cluster=Math.floor(cx/4)*128+Math.floor(cz/4);
+      }
+      // One wire colour per packet. The chosen range determines the effective tier.
+      const cell=mesh.material.id+","+mesh.userData.cluster+","+wireBand(mesh);
+      // Upper bound on a compacted packet, including its mutable index.
+      // Keep a single oversized chunk on the existing renderer path.
+      const start=g.drawRange.start;
+      const cut=start===horizon ? 1 : start===g.userData.fullCount ? 0 : -1;
+      const known=cut>=0 && g.drawRange.count===(cut ? indices.length : horizon)-start
+        ? g.userData.cutVertices?.[cut] : undefined;
+      const bound=(known || Math.min(vertices,g.drawRange.count))*33+g.drawRange.count*2;
+      if(bound>perFrame)continue;
+      let part=parts.get(cell)??0;
+      let group=groups.get(cell+"/"+part);
+      if(group && (group.members.length>=maxPatches || group.bound+bound>perFrame)){
+        parts.set(cell,++part);
+        group=undefined;
+      }
+      if(!group)groups.set(cell+"/"+part,group={members:[],bound:0,scratch:0});
+      group.bound+=bound;
+      group.scratch=Math.max(group.scratch,vertices);
+      group.members.push({mesh,start:g.drawRange.start,count:g.drawRange.count,base:0});
+    }
+    // Keep both additions below 15% of the original chunk buffers. Small
+    // scenes can spend up to one frame's upload allowance instead.
+    this.limit=Math.min(maxBytes,Math.max(perFrame,Math.floor(sourceBytes*.145))-horizonBytes);
+    let scratch=0;
+    for(const [key,group] of groups){
+      if(group.members.length<2 || group.bound+group.scratch*2>this.limit){
+        groups.delete(key);
+        continue;
+      }
+      scratch=Math.max(scratch,group.scratch);
+      const prior=old.get(key);
+      if(!prior?.packet || prior.members.length!==group.members.length)continue;
+      if(prior.members.every(({mesh,start,count},i)=>group.members[i].mesh===mesh&&group.members[i].start===start&&group.members[i].count===count)){
+        groups.set(key,prior);
+        old.delete(key);
+      }
+    }
+    for(const cluster of old.values())this.drop(cluster);
+    if(scratch!==this.remap.length){
+      this.stats.bytes+=2*scratch-this.remap.byteLength;
+      this.remap=new Uint16Array(scratch);
+    }
+    // Prefer the most calls saved per byte. Sort only on terrain changes,
+    // and retire expensive cached packets first as the landscape shrinks.
+    const ranked=[...groups].sort(([,a],[,b])=>a.bound*(b.members.length-1)-b.bound*(a.members.length-1));
+    this.groups=new Map(ranked);
+    for(let i=ranked.length-1;i>=0 && this.stats.bytes>this.limit;i--){
+      this.drop(ranked[i][1]);
+    }
+  }
+
+  begin(group:T.Group,view?:T.Frustum|T.FrustumArray) {
+    this.stats.groups=this.stats.savedCalls=0;
+    if(this.dirty || !view)return;
+    let created=0;
+    const reclaim=this.pressure;
+    this.pressure=false;
+    const start=performance.now();
+    for(const cluster of this.groups.values()){
+      const {members}=cluster;
+      let packet=cluster.packet;
+      if(!packet){
+        if(this.stats.bytes+cluster.bound>this.limit){this.pressure=true;continue;}
+        if(created+cluster.bound>perFrame || (created && performance.now()-start>1))continue;
+      }
+      let mask=0, visible=0;
+      for(let i=0;i<members.length;i++){
+        const m=members[i].mesh;
+        if(m.visible && m.intersectsFrustum(view)){mask|=1<<i; visible++;}
+      }
+      if(visible<2){
+        // Reclaim unseen packets on the normal visibility pass so a turn
+        // can't strand the entire allowance behind the viewer.
+        if(reclaim && packet)this.drop(cluster);
+        continue;
+      }
+      if(!packet){
+        packet=cluster.packet=pack(members,this.remap);
+        group.add(packet.mesh);
+        this.stats.bytes+=packet.bytes;
+        created+=packet.bytes;
+      }else if(mask!==packet.selected){
+        // A sudden turn can expose many previously cached packets. Keep
+        // uploads bounded and use the source draws until each prefix fits.
+        if(created+packet.indices.byteLength>perFrame || (created && performance.now()-start>1))continue;
+        created+=packet.indices.byteLength;
+      }
+      select(packet,members,mask,this.remap);
+      packet.mesh.matrixWorld.copy(group.matrixWorld);
+      packet.mesh.visible=true;
+      this.drawn.push(packet.mesh);
+      for(let i=0;i<members.length;i++)if(mask&(1<<i)){
+        const m=members[i].mesh;
+        this.hidden.push(m);
+        m.visible=false;
+      }
+      this.stats.groups++;
+      this.stats.savedCalls+=visible-1;
+    }
+  }
+  end(){
+    for(const mesh of this.drawn)mesh.visible=false;
+    for(const mesh of this.hidden)mesh.visible=true;
+    this.drawn.length=this.hidden.length=0;
+  }
+}

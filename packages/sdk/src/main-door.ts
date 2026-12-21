@@ -50,6 +50,52 @@ export function mainDoorFrameGeometry(): THREE.BufferGeometry {
   return frameGeometry;
 }
 
+/** Both the main doorway and the view inside its particle field use this exact distribution.
+ * The opening casts from the pane, the surrounding view from each tracked eye. */
+export const hyperspaceField = `
+      float hash(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
+      vec3 hyperspace(vec3 D, vec2 o, float axial, bool surrounding){
+        float into = abs(D.z) + 1e-4;
+        vec2 dxy = D.xy;
+        vec3 c = uBlue * 0.05;
+        float a = dot(dxy, dxy) + 1e-6;
+        for (int i = 0; i < 3; i++) {
+          if (float(i) >= uLayers) break;
+          float fi = float(i);
+          float R = 1.5 + fi * 0.75;
+          float b = dot(o, dxy);
+          float cc = dot(o, o) - R * R;
+          float t = (-b + sqrt(max(b * b - a * cc, 0.0))) / a;
+          vec2 q = o + dxy * t;
+          // Signed distance keeps the same particles continuous through the side view.
+          float w = surrounding ? axial + t * D.z : t * into;
+          float ang = atan(q.y, q.x) / 6.2831853 + 0.5;
+          float N = 70.0 + fi * 40.0;
+          float cell = floor(ang * N);
+          float h = hash(cell + fi * 101.0);
+          float across = abs(fract(ang * N) - 0.5);
+          float line = 1.0 - smoothstep(0.0, 0.18, across);
+          float seg = fract(w * (0.07 + 0.05 * h) + uTime * (0.55 + 0.6 * h) + h * 9.0);
+          float streak = (1.0 - smoothstep(0.0, 0.42, seg)) * smoothstep(0.0, 0.03, seg) * step(0.35, h);
+          float fade = exp(-abs(w) * 0.045);
+          if (!surrounding) fade *= smoothstep(0.0, 1.2, w);
+          vec3 tint = mix(uBlue * 1.25, vec3(0.85, 0.94, 1.0), streak * streak * 0.6 + 0.1 * h);
+          c += tint * line * streak * fade * (1.1 - fi * 0.22);
+          // Diffuse blue light only. No opaque surface at the particle radii.
+          c += uBlue * 0.05 * fade * (1.0 - fi * 0.3);
+        }
+        // Far away, down the axis: a dark heart with a few still stars.
+        float far = 1.0 - smoothstep(0.0, 0.35, length(dxy) / into);
+        vec2 sp = D.xy / into * 45.0;
+        vec2 sc = floor(sp);
+        float star = step(0.9, hash(sc.x + sc.y * 57.0)) * (1.0 - smoothstep(0.0, 0.12, length(fract(sp) - 0.5)));
+        c = mix(c, vec3(0.0, 0.005, 0.02) + star * vec3(0.55, 0.7, 1.0) * 0.5, far * 0.85);
+        return c;
+      }`;
+
+/** Shared only while the physical gate is alive. Carry its exact phase into the crossing. */
+export const hyperspaceClocks = new WeakMap<THREE.Object3D, () => number>();
+
 /**
  * Hyperspace, for the opening (a plane `PORTAL_WIDTH` by `MAIN_DOOR_HEIGHT`, centred on its own origin): streaks of
  * light on the inside of a tunnel behind it, found along the eye's line through each point, so the tunnel turns as the
@@ -76,7 +122,7 @@ export function hyperspaceMaterial(detail: MainDoorDetail = "full"): THREE.Shade
       }`,
     fragmentShader: `uniform float uTime; uniform float uAim; uniform float uLayers; uniform vec3 uBlue; uniform float uH; uniform float uSpring;
       varying vec3 vP; varying vec3 vEye;
-      float hash(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
+      ${hyperspaceField}
       void main(){
         // The opening: straight sides, then the round head.
         vec2 p = vec2(vP.x, vP.y + uH * 0.5);
@@ -85,40 +131,7 @@ export function hyperspaceMaterial(detail: MainDoorDetail = "full"): THREE.Shade
         if (d < 0.0) discard;
         // The eye's line through this point, with the tunnel running away from the eye, whichever side it is on.
         vec3 D = normalize(vP - vEye);
-        float into = abs(D.z) + 1e-4;
-        vec2 o = vec2(p.x, p.y - uH * 0.5); // from the tunnel's axis, at the middle of the opening
-        vec2 dxy = D.xy;
-        vec3 c = uBlue * 0.05;
-        float a = dot(dxy, dxy) + 1e-6;
-        for (int i = 0; i < 3; i++) {
-          if (float(i) >= uLayers) break;
-          float fi = float(i);
-          float R = 1.5 + fi * 0.75;
-          float b = dot(o, dxy);
-          float cc = dot(o, o) - R * R;
-          float t = (-b + sqrt(max(b * b - a * cc, 0.0))) / a;
-          vec2 q = o + dxy * t;
-          float w = t * into; // how deep into the tunnel it meets this wall
-          float ang = atan(q.y, q.x) / 6.2831853 + 0.5;
-          float N = 70.0 + fi * 40.0;
-          float cell = floor(ang * N);
-          float h = hash(cell + fi * 101.0);
-          float across = abs(fract(ang * N) - 0.5);
-          float line = smoothstep(0.18, 0.0, across);
-          float seg = fract(w * (0.07 + 0.05 * h) + uTime * (0.55 + 0.6 * h) + h * 9.0);
-          float streak = smoothstep(0.42, 0.0, seg) * smoothstep(0.0, 0.03, seg) * step(0.35, h);
-          float fade = exp(-w * 0.045) * smoothstep(0.0, 1.2, w);
-          vec3 tint = mix(uBlue * 1.25, vec3(0.85, 0.94, 1.0), streak * streak * 0.6 + 0.1 * h);
-          c += tint * line * streak * fade * (1.1 - fi * 0.22);
-          // A haze of the same blue along each wall, so the tunnel reads as a place between the streaks.
-          c += uBlue * 0.05 * fade * (1.0 - fi * 0.3);
-        }
-        // Far away, down the axis: a dark heart with a few still stars.
-        float far = 1.0 - smoothstep(0.0, 0.35, length(dxy) / into);
-        vec2 sp = D.xy / into * 45.0;
-        vec2 sc = floor(sp);
-        float star = step(0.9, hash(sc.x + sc.y * 57.0)) * smoothstep(0.12, 0.0, length(fract(sp) - 0.5));
-        c = mix(c, vec3(0.0, 0.005, 0.02) + star * vec3(0.55, 0.7, 1.0) * 0.5, far * 0.85);
+        vec3 c = hyperspace(D, vP.xy, 0.0, false);
         // Light along the rim of the opening, and the blue glow where it meets the floor.
         c += uBlue * (exp(-d * 22.0) * 0.45 + exp(-p.y * 7.0) * 0.6);
         c *= 1.0 + uAim * 0.45;

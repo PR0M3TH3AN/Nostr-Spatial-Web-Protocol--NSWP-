@@ -25,7 +25,7 @@ const PAGE = "https://hall.test";
 const PICTURES = "https://pictures.test";
 /**
  * The worlds' 360° pictures (sites/previews/index.json; not the small soft ones beside them, 53c313ed). A hall keeps
- * at most `HALL_PICTURES_KEPT` pictures that no doorway shows, by their hash, and lets the oldest go past that. How
+ * up to `HALL_PICTURES_KEPT` pictures even when all are idle, and can use spare desktop slots while active. How
  * many are shown at a moment depends on how fast the page draws (on a slow machine few may be, and all are idle), so
  * the doors are given at most that many different pictures: then none is ever let go, and each is fetched once.
  * Given more, a picture fetched again is the hall keeping to its limit, not a fault (seen at 6x slower drawing).

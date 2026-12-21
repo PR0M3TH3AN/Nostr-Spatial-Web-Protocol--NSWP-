@@ -1,6 +1,6 @@
 // Recipe data only. A destination is a reviewed Forge slug or a signed world coordinate.
 import { decodeNaddr, WORLD_KIND } from "@nswp/core";
-export const kinds = ["boundary", "trigger", "sound", "door", "portal", "travel"] as const;
+export const kinds = ["boundary", "trigger", "sound", "door", "portal", "travel", "bitportal"] as const;
 export const cues = ["notice", "press", "grab", "drop", "land", "chimes", "pulse", "next track"] as const;
 export type Cue = (typeof cues)[number];
 export type Zone = {
@@ -17,7 +17,8 @@ export type Zone = {
   cue?: Cue;
   level?: string;
 };
-export const isExit = (kind: Zone["kind"]) => kind === "door" || kind === "portal" || kind === "travel";
+export const isPanel = (kind: Zone["kind"]) => kind === "door" || kind === "portal" || kind === "bitportal";
+export const isExit = (kind: Zone["kind"]) => isPanel(kind) || kind === "travel";
 export function destination(s: string) {
   if (typeof s !== "string" || s.length > 512) return false;
   if (!s.startsWith("naddr1")) return /^[a-z][a-z0-9-]{1,38}$/.test(s);
@@ -58,9 +59,9 @@ export function zones(input?: Zone[]) {
         return {
           id: p.id,
           kind: p.kind,
-          x: num(p.x, -160000, 160000),
+          x: num(p.x, -320000, 320000),
           y: num(p.y, -8000, 24000 - h),
-          z: num(p.z, -160000, 160000),
+          z: num(p.z, -320000, 320000),
           w: num(p.w, 100, 64000),
           d: num(p.d, 100, 64000),
           h,
@@ -87,7 +88,7 @@ export function drawZone(
     z = snap(a[2]),
     dx = snap(end[0]) - x,
     dz = snap(end[2]) - z;
-  const flat = kind === "door" || kind === "portal";
+  const flat = isPanel(kind);
   const angle = flat && (dx || dz) ? (360 + Math.round((Math.atan2(-dz, dx) * 180) / Math.PI)) % 360 : 0;
   return {
     kind,

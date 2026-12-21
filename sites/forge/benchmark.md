@@ -1,0 +1,156 @@
+# Comparing Bellwater 640 m on desktop and Quest 3S
+
+Use the desktop trial to catch regressions before putting on the headset. At 72 Hz a frame has **13.89 ms**. Desktop stereo uses Chrome and a simulated headset, so its displayed frame rate can reflect the desktop refresh limit. A desktop FPS value alone cannot predict headset FPS.
+
+## Record and compare desktop builds
+
+Run from the NSWP repository root with the workspace dependencies, Node 22 and Chrome installed. Use the same desktop, power mode, Chrome version and GPU settings throughout. Close competing GPU workloads. The profile name is a short label you choose. Use a new one after hardware or graphics settings change.
+
+Build the baseline revision, then run the following commands. The sealed browser loads local files, including the 640 m fixture. It verifies hardware Vulkan through both WebGL and Chrome. A software renderer or unverifiable backend stops the recording.
+
+```sh
+npm run build -w @nswp/core
+node sites/forge/build.mjs
+mkdir -p "$HOME/forge-runs"
+runs="$HOME/forge-runs"
+for n in 1 2 3; do
+  npm run bench:forge -- record dev1 "$runs/before-$n.json" 3 || break
+done
+npm run bench:forge -- aggregate "$runs/before.json" "$runs/before-1.json" "$runs/before-2.json" "$runs/before-3.json"
+```
+
+Repeat on the candidate revision with `after` in place of `before`. Keep each build unchanged until its repeats finish. To test an archived distribution, set `FORGE_BENCH_DIST` to its absolute directory containing `nswp-build.json` and the site files. This must be the same distribution as the corresponding headset build for calibration.
+
+```sh
+npm run bench:forge -- compare "$runs/before.json" "$runs/after.json" --gate
+```
+
+- `record` measures [nine player views](src/benchmark-route.json) and a desktop-only editor overview. The default is three seconds per settled view. Use a whole number from 1 to 30 for desktop-only runs.
+- `aggregate` accepts two or more independent repeats on the same build and profile. It writes a new file and refuses to overwrite it. Values are medians of per-run summaries. Worst steady and transition gaps are retained separately. The image comes from the run closest to that view's median p95.
+- `compare` also works directly on two single desktop runs. Check results with multiple repeats before acting on a noisy sample. Older unverified records can be compared with each other, but calibration requires verified hardware.
+- `--gate` returns a nonzero exit code on any warning. Without it, review warnings in the table. Invalid input or a mismatched environment fails either way. There is no automatic release or headset certification.
+
+### Find the expensive draws
+
+Set `FORGE_DRAW_LOG` to a new private file for one diagnostic repeat. The sealed trial appends one JSON line per stop with the actual draw calls and triangles for each group across both eyes. The extra frame is captured after timing and the thumbnail. It records the stereo colour pass only. The time spent shading transparent pixels, shadow maps, and GPU stalls cannot be inferred from the triangle count.
+
+```sh
+FORGE_DRAW_LOG="$runs/groups.jsonl" npm run bench:forge -- record dev1 "$runs/diagnostic.json" 3
+```
+
+Check **Fires**, **Falls** and **Return** together. Compare terrain, rock and water submissions alongside the image and frame timings. At **Crossing**, also inspect the transition peak and the final install time in each raw file. The latter excludes work scheduled on previous frames. Keep the editor overview out of the player average.
+
+Use a separate profile beginning with `wide-` for a visibility sensitivity
+check. It requests a 1400 × 700 desktop viewport instead of 1100 × 700 for
+the stereo trial. Compare the same profile across builds. This exercises a
+wider view without claiming to reproduce a particular headset's optics.
+
+### Isolate GPU costs
+
+Run one **separate** diagnostic pass on the same distribution. Use a fresh output path for every run. The profiling pass changes the rendered scene temporarily, so keep its recording out of the comparison gate and headset calibration.
+
+```sh
+FORGE_GPU_LOG="$runs/gpu.jsonl" npm run bench:forge -- record dev1 "$runs/probe.json" 1
+```
+
+After timing and capturing each reference image, the sealed desktop trial cycles through six variants eight times, reversing their order on alternate rounds. When supported by the local build, it holds adaptive quality steady for the probe (`frozen`). Raw desktop rows include the stereo view count and terrain batch counters at the end of the normal sample. This diagnostic writes only to local files and adds no fields to headset reports.
+
+| Variant | Change from the normal stereo render |
+|:--|:--|
+| `full` | Unmodified reference |
+| `quarterPixels` | Half the width and height of each eye viewport. The target allocation and camera stay fixed. |
+| `noParticles` | Skip particle, spray, heat and weather draws |
+| `noWater` | Skip water and flowing ribbon draws |
+| `noPlants` | Skip foliage batches with a detail level |
+| `noTerrain` | Skip terrain chunks and merged terrain batches |
+
+Each JSON line holds one stop. Compare median `gpuMs` against `full` in that line. This measures elapsed time for the stereo scene pass with asynchronous WebGL 2 timer queries. Missing support, a busy query target, invalidated timing or fewer than eight valid samples leaves the affected median null. `submitMs` measures host time inside the render hooks and cannot substitute for GPU timing. The counters show median draws, triangles and skipped submissions. A zero `skipped` means no matching submissions were suppressed for the typical frame.
+
+A large `quarterPixels` saving points toward pixel costs. A saving from removing a group indicates its net impact including occlusion and overdraw. Removing terrain can expose hidden surfaces and cost more. Keep animation, other eyes, shadows and the underlying simulation in mind. Repeat a result before changing a quality budget. Only the physical headset test can establish headset frame rate.
+
+### How the XR frame budget works
+
+Only immersive play and Explore adapt to missed frames. Two consecutive
+half-second windows with at least 20% late frames raise pressure one step,
+up to level 2. Six healthy windows release a step. A pause longer than
+250 ms clears the timing window. The controller works with the monitor off.
+
+The raw desktop field `budget` records the level at the end of a stop.
+A capped simulator can trigger pressure even when the GPU has time to spare.
+Compare actual draws, triangles, image differences and frame gaps. Use the
+physical Quest run to judge the 72 Hz goal.
+
+At maximum pressure the terrain error allowance increases from 1 to about
+1.39 milliradians. The 11 m and 32 m minimum switch distances, painted
+vertices and patch borders stay protected. Fine grain, water detail and
+dense particle batches fade gradually. Editing, collisions and the data
+saved to the world keep their source detail.
+
+### What triggers review
+
+| Per-view measurement | Warning threshold |
+| --- | --- |
+| Median stereo draw calls | Increase over 10% and over 8 calls |
+| Median stereo triangles | Increase over 15% and over 10,000 triangles |
+| App XR callback p95 | Increase over 20% and over 1.5 ms |
+| Steady frame gap p95 | Increase over 15% and over 2 ms |
+| Share of steady gaps longer than 20.83 ms | Increase of at least 5 percentage points |
+| Peak gap during loading and settling | Increase over 30% and over 12 ms |
+| Tracked buffers | Increase over 15% and over 1 MiB |
+| 64 × 36 RGB reference | Mean absolute channel difference over 4% of full range |
+
+App time includes stalls during submission. It does not measure GPU execution directly. Tracked buffers cover selected terrain, stream and mask allocations. A transition peak is a single frame gap, not elapsed load time. Pixel differences can include weather or animation, and small missing objects can go undetected. Inspect flagged scenes and check visual quality in VR.
+
+## Send a matching Quest run with BitPulse
+
+Open **Worlds → Bellwater 640 m · Streaming** in VR on Quest 3S. Aim at the **Quest 3S test** station near the entrance and squeeze the trigger, or open **View → Quest 3S · BitPulse comparison**. Opening the prompt starts nothing. Read the movement and sharing notice. Select **Run & send** once per run. If the browser cannot report Hz, confirm 72 Hz only when you know that setting is active.
+
+Stay still and look ahead through nine automatic jumps and turns. Open the menu to stop. The test temporarily selects detailed trees, hides the performance monitor and requests 72 Hz when supported. It restores the previous settings after measurement. Wait for **BitPulse received** and the receipt. If delivery is uncertain, retry explicitly in View. No file transfer is needed.
+
+Only the official read-only fixture can send these comparisons. A creator can add a launcher from **Signs & buttons → Make a Quest test button**. On a custom map the button offers a local test of that map and a separate trip to Bellwater. Only the trip offers sharing. BitPulse receives a build stamp, device profile, refresh rate and source, fixed route, timing and rendering counts, and a random receipt. It receives no head pose, coordinates or account ID. The private operator can match the receipt to a desktop run by build. Privacy settings can disable sharing.
+
+## Capture a matching Quest run locally
+
+1. On a Quest 3S open **Worlds → Bellwater 640 m · Streaming** on the same build. Enter VR in the read-only test.
+2. Open **View → Quest 3S · Compare locally**. Read the movement notice. Start only when comfortable with nine automatic teleports and turns. Stay still and look ahead. Open the menu to stop and discard a run.
+3. After completion choose **View → Save comparison JSON**. Copy the file to your comparison machine. **Discard comparison** clears the in-memory result. Downloaded files remain until deleted separately.
+4. Use a 72 Hz run. If the browser cannot report the refresh rate, declare 72 Hz only if you have confirmed that setting. Declared rates are flagged and kept separate from browser-reported rates. Unknown or different rates cannot calibrate a 72 Hz estimate.
+
+Repeat for at least **three different builds**, pairing the desktop and Quest files by their embedded build stamp. Repeats of one build help reduce noise but count as one calibration point. Keep the same headset settings and three-second samples. Save an independent fourth desktop build for evaluation.
+
+```sh
+npm run bench:forge -- predict "$runs/candidate.json" \
+  "$runs/desktop-a.json" "$runs/quest-a.json" \
+  "$runs/desktop-b.json" "$runs/quest-b.json" \
+  "$runs/desktop-c.json" "$runs/quest-c.json"
+```
+
+Each estimate is for a single player view. The model scales measured headset p95 by the mean of four candidate-to-baseline desktop ratios for median and p95 app time, draws and triangles. It takes the median of the resulting estimates with a 13.89 ms floor. It checks each paired build against the other pairs. The displayed range uses the largest held-out relative error with a minimum 5% allowance. This is a screening heuristic, not a statistical confidence interval.
+
+An unpaired editor view, fewer than three distinct builds, sparse samples, over 25% desktop-to-headset draw or triangle mismatch, a candidate outside the measured workload neighborhood, uniformly refresh-limited headset data or over 15% held-out error withholds the affected estimate. A range exceeding 15 ms at the upper end deserves priority on the headset. Always verify actual 72 Hz performance, visual quality and comfort on the target device, especially after shader, resolution, runtime or thermal changes.
+
+## Keep results local
+
+The comparison route saves timings, counts, fixed view names, refresh information, profile and build. Desktop runs also save small images of the fixture. Keep results in a private directory outside the repository. The desktop comparison CLI and **Compare locally** do not upload data or read a BitPulse inbox. The separate [usage and optional reporting controls](README.md) are unchanged.
+
+For field context only, the CLI accepts one or two reviewed Forge v2 report bodies already available locally. This is separate from both **Save comparison JSON** and the streaming monitor's **Save local JSON**. The latter is a free-roam summary and cannot calibrate the route.
+
+```sh
+npm run bench:forge -- report "$runs/reviewed-a.json" "$runs/reviewed-b.json"
+```
+
+The command checks matching map, device label, mode, preview, scale and refresh rate, then displays the 30-second summaries side by side. It excludes the nonce and location from output and makes no requests. Those fields are still present in the input files. Keep them private. The v2 format cannot establish a matched build or route, so these observations never enter prediction.
+
+## Test the open map
+
+In Forge choose **Settings → BitPulse · Test this map locally**. In play, use a performance button or the Travel menu on a published map. Keep walking or looking around for 30 seconds. Reopen the control to see the result or stop early to discard. Changing maps, preview, baked ground, tree detail or XR session interrupts the sample. An official Bellwater 640 m station retains its dedicated comparison route.
+
+The test uses actual main-view frame intervals and the same statistics as the BitPulse comparison. FPS is the frame count divided by elapsed time. Draws and triangles are medians. The p95 and peak are in milliseconds. At 72 Hz a frame has about 13.89 ms. Check frame pacing and visible quality on the headset. For a steady-state comparison wait for baking and streaming to settle and repeat the same route. The summary stays in memory on the device. The official collector accepts designated fixtures only.
+
+For a local regression, supply an unmodified Forge export such as Lantern Tarn. After building, run `npm run trial -- trials/forge.mjs --loaded-map /path/to/Lantern-Tarn.forge.json`. The sealed browser checks the state root before and after a baked lighting preview, exercises the local run and reports WebGL errors. Its software renderer cannot qualify a headset.
+
+Add `--vulkan` to verify hardware rendering in Chrome. Add `--spawn-timing` for a separate ten-second sample after 90 warmup frames. This uses **Entities → Test arrival**, prints the X and Z coordinates in metres, and fails if the authored entrance requires a fallback. Add `--explore-start` to reproduce the older Explore camera. Earlier trials labelled that camera as spawn even on maps with a different entrance. This mode uses the same external frame counter for both builds, including versions without a local test button. Use `FORGE_BENCH_DIST` to select the archived site. Compare only matching cameras and quality settings.
+
+Use `--check-signer-retry` with `--spawn-timing` on current builds to reproduce a blocked sign-in service. The sealed browser counts sign-in frame loads across the timeout. It requires a single load until the measurement finishes, then presses Retry and checks that a second load recovers using a signed-out local fixture. The fixture never contacts a service. Leave this flag off for older builds that still reload automatically.
+
+For desktop throughput, add `--uncapped-spawn` to `--loaded-map FILE --spawn-timing --vulkan`. This changes the Chrome flag only for that launch. The headless browser on the test laptop supplied 30 animation callbacks per second even on a blank page. Compare three or more alternating runs and check geometry and frame-time spikes. Keep these results separate from refresh-paced playback and Quest calibration.
