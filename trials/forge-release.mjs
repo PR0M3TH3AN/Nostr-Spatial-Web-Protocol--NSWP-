@@ -333,8 +333,7 @@ async function atlasTrial(){
   for(const x of [0,1]){
     if(x)await writer.run("fg-district-east",null,has("fg-districts"));
     await writer.page.waitForFunction(x=>window.__forge.recipe().district?.[0]===x,x);
-    await writer.run("fg-share",null,s=>has("fg-upload")(s)||has("fg-publish")(s));
-    await saveFiles("fg-upload","fg-publish");
+    await writer.run("fg-share",null,has("fg-publish"));
     await writer.run("fg-publish",null,has("fg-post"));
     await writer.run("fg-districts",null,has("fg-atlas-add"));
     await writer.run("fg-atlas-add",null,has("fg-atlas-item-"+x));
@@ -366,13 +365,11 @@ async function atlasTrial(){
 async function regionTrial(){
   const has=id=>s=>s.items.some(i=>i.id===id);
   async function publish(session,expected){
-    await session.run("fg-share",null,has("fg-upload"));
-    for(let n=0;n<expected;n++){
-      const label=(await session.section()).items.find(i=>i.id==="fg-upload")?.label;
-      assert.ok(label);
-      await session.run("fg-upload",null,s=>has("fg-publish")(s)||s.items.some(i=>i.id==="fg-upload"&&i.label!==label));
-    }
-    assert.ok(has("fg-publish")(await session.section()));
+    // One press uploads every file in turn, then posts.
+    await session.run("fg-share",null,has("fg-publish"));
+    const label=(await session.section()).items.find(i=>i.id==="fg-publish").label;
+    assert.match(label,/^Upload \d+ files? \(.+\) and publish$/);
+    console.log(label,"· expected",expected,"uploads");
     await session.run("fg-publish",null,has("fg-post"));
     return (await session.section()).items.find(i=>i.id==="fg-post").copy;
   }
@@ -446,13 +443,10 @@ async function tileTrial(){
   const root=await writer.page.evaluate(()=>window.__nswpTest.state.forge.root);
   assert.equal(await writer.page.evaluate(()=>window.__forge.recipe().edits.length),5);
   await writer.run("fg-share",null,has("fg-use-files"));
-  await writer.run("fg-use-files",null,has("fg-upload"));
-  for(let i=1;i<=6;i++){
-    await writer.run("fg-upload",null,i===6?has("fg-publish"):s=>s.items.some(row=>
-      row.id==="fg-upload"&&row.label.includes((i+1)+"/6")));
-  }
-  assert.equal(blobs.size,6);
+  await writer.run("fg-use-files",null,has("fg-publish"));
+  assert.match((await writer.section()).items.find(i=>i.id==="fg-publish").label,/^Upload 6 files /);
   await writer.run("fg-publish",null,has("fg-post"));
+  assert.equal(blobs.size,6);
   await writer.ctx.close();
   const before=reads;
   const guest=await open("",false,false);
@@ -540,14 +534,12 @@ async function release(){
   console.log("Restored from encrypted revisions into second profile", root);
   await second.run("fg-share", null, has("fg-use-files"));
   if (withoutUrl) await second.run("fg-listing", null, has("fg-list-info"));
-  await second.run("fg-use-files", null, has("fg-upload"));
+  await second.run("fg-use-files", null, has("fg-publish"));
   assert.equal(blobs.size, 0);
-  assert.equal(has("fg-publish")(await second.section()), false);
-  await second.run("fg-upload", null, (s) => s.items.some((i) => i.id === "fg-upload" && i.label.includes("2/2")));
-  await second.run("fg-upload", null, has("fg-publish"));
-  assert.equal(blobs.size, 2);
   assert.equal(posts.size, 0);
+  assert.match((await second.section()).items.find((i) => i.id === "fg-publish").label, /^Upload 2 files /);
   await second.run("fg-publish", null, has("fg-post"));
+  assert.equal(blobs.size, 2);
   const ref = (await second.section()).items.find((i) => i.id === "fg-post").copy;
   assert.match(ref, /^nevent1/);
   assert.equal(posts.size, 1);
@@ -591,7 +583,7 @@ async function doorTrial(){
   await summary.fill("A walk at sunset");
   await summary.press("Enter");
   await writer.page.waitForFunction(()=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id==="fg-door-summary"&&i.label.includes("sunset"))));
-  await writer.run("fg-door-capture",null,has("fg-door-upload"));
+  await writer.run("fg-door-capture",null,has("fg-publish"));
   const canvas=writer.page.locator('[data-id="fg-door-capture"] canvas');
   await canvas.waitFor({state:"visible"});
   assert.ok(await canvas.evaluate(c=>{
@@ -608,7 +600,8 @@ async function doorTrial(){
     return;
   }
   assert.equal(blobs.size,0);
-  assert.ok(!has("fg-publish")(await writer.section()));
+  const publishLabel=async session=>(await session.section()).items.find(r=>r.id==="fg-publish")?.label;
+  assert.match(await publishLabel(writer),/^Upload 2 files \(.+\) and post for door review$/);
   await writer.page.evaluate(async()=>{
     const canvas=document.createElement("canvas");
     canvas.getContext("2d").fillRect(0,0,40,40);
@@ -616,15 +609,9 @@ async function doorTrial(){
     window.__nswpTest.controls.run("fg-door-file",undefined,file);
   });
   await writer.page.waitForFunction(()=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id==="fg-door-gallery")));
-  for(let i=0;i<3;i++){
-    const label=(await writer.section()).items.find(r=>r.id==="fg-door-upload").label;
-    await writer.run("fg-door-upload",null,s=>has("fg-door-title")(s)&&s.items.find(r=>r.id==="fg-door-upload")?.label!==label);
-  }
+  assert.match(await publishLabel(writer),/^Upload \d+ files \(.+\) and post for door review$/);
   assert.equal(posts.size,0);
-  while(has("fg-upload")(await writer.section())){
-    const label=(await writer.section()).items.find(r=>r.id==="fg-upload").label;
-    await writer.run("fg-upload",null,s=>has("fg-publish")(s)||s.items.some(r=>r.id==="fg-upload"&&r.label!==label));
-  }
+  // One press: the world's files, both previews and the gallery picture, then the post.
   await writer.run("fg-publish",null,has("fg-post"));
   const post=[...posts.values()][0];
   assert.ok(verifyEvent(post));
@@ -635,7 +622,7 @@ async function doorTrial(){
     assert.equal(createHash("sha256").update(blobs.get("/"+hash)).digest("hex"),hash);
   }
   await writer.run("fg-door",null,has("fg-door-gallery"));
-  assert.ok(!has("fg-door-upload")(await writer.section()));
+  assert.doesNotMatch(await publishLabel(writer),/^Upload/);
   await writer.ctx.close();
   const reopened=await open("recipe=/pump-dusk.json",true);
   await reopened.page.waitForFunction(()=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id==="fg-browse-mine")));
@@ -643,7 +630,7 @@ async function doorTrial(){
   await reopened.run("fg-result-0",null,has("fg-edit-post"));
   await reopened.run("fg-edit-post",null,has("fg-door"));
   await reopened.run("fg-door",null,has("fg-door-gallery"));
-  assert.ok(!has("fg-door-upload")(await reopened.section()));
+  assert.doesNotMatch(await publishLabel(reopened),/^Upload/);
   await reopened.run("fg-door-description","Updated trail notes",has("fg-publish"));
   await reopened.run("fg-publish",null,has("fg-post"));
   assert.equal(posts.size,2);

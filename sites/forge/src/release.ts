@@ -207,33 +207,49 @@ export async function savePart(
     if (!current()) throw Error("World or account changed. Review again.");
   };
   check();
-  if (
-    previous?.hash === pin.hash &&
-    addressesFor(pin.hash, previous.url).includes(previous.url) &&
-    (await exact(previous.url, pin))
-  ) {
+  if (await stillPublic(pin, previous)) {
     check();
-    return { ...pin, url: previous.url };
+    return { ...pin, url: previous!.url };
   }
   check();
   const url=await savePublicFile(pin,body,signer,check);
   return {...pin,url};
 }
 
+// A file confirmed earlier in this visit is read back by its exact URL and hash instead of being saved again.
+export async function stillPublic(pin: Pick<Pin,"hash"|"bytes">, previous?: Pin) {
+  return previous?.hash === pin.hash &&
+    addressesFor(pin.hash, previous.url).includes(previous.url) &&
+    !!(await exact(previous.url, pin));
+}
+
+type PublicSlot = Pick<Pin,"hash"|"bytes"> & {slot:Pin["slot"]|"atlas"|"webp"|"mp4"|"webm"};
+// The name and type a public file is saved under. Unchanged, so the same world asks BitLogin for the same files.
+export function publicFileName(pin: PublicSlot) {
+  const json=pin.slot==="atlas";
+  const media=pin.slot==="webp" || pin.slot==="mp4" || pin.slot==="webm";
+  return {
+    name: "forge-" + pin.slot + "-" + pin.hash.slice(0, 12) + (media ? "."+pin.slot : json ? ".json" : ".gz"),
+    type: media ? pin.slot==="webp" ? "image/webp" : "video/"+pin.slot : json ? "application/json" : "application/gzip",
+  };
+}
+
 export async function savePublicFile(
-  pin: Pick<Pin,"hash"|"bytes"> & {slot:Pin["slot"]|"atlas"|"webp"|"mp4"|"webm"}, body: Uint8Array,
+  pin: PublicSlot, body: Uint8Array,
   signer: Pick<WorldSigner, "saveFile" | "pubkey" | "vr">, check:()=>void,
 ){
   check();
-  const json=pin.slot==="atlas";
-  const media=pin.slot==="webp" || pin.slot==="mp4" || pin.slot==="webm";
-  const result = await signer.saveFile({
-    name: "forge-" + pin.slot + "-" + pin.hash.slice(0, 12) + (media ? "."+pin.slot : json ? ".json" : ".gz"),
-    type: media ? pin.slot==="webp" ? "image/webp" : "video/"+pin.slot : json ? "application/json" : "application/gzip",
-    bytes: body,
-    private: false,
-  });
+  const result = await signer.saveFile({ ...publicFileName(pin), bytes: body, private: false });
   check();
+  return confirmPublic(pin, result, signer, check);
+}
+
+// Checks what the signer says it saved: public, the exact size, and the exact bytes at its URL.
+export async function confirmPublic(
+  pin: Pick<Pin,"hash"|"bytes">,
+  result: { size: number; private?: boolean; url?: string | null } | null | undefined,
+  signer: Pick<WorldSigner, "pubkey" | "vr">, check:()=>void,
+){
   if (!result || result.private || result.size !== pin.bytes) throw Error("Public file save was not confirmed.");
   // Some VR signers return no URL. Only probe the author's own signed server list for a confirmed public save.
   const hosts =

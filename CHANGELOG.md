@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge publishing.** One press uploads every file in turn with progress ("Uploading 7 of 23 · 1.2 of 3.4 MB", then "Publishing post…"), and the door's previews and gallery go with it. Forge no longer asks for a press per file: the tiny 17-file release in the release trial went from 19 Forge presses (Share, 17 files, Publish) to 2 (Share, then Upload and publish). A refusal stops with a clear line and **Continue** picks up where it stopped. BitLogin still asks for each file until its one-approval batch lands.
+
 - **Forge zoomed out.** With a whole 640 m map on the table, terrain detail stays under the brush instead of in rings out to 160 m, and unedited overview patches use 16 m spacing. With the default brush, Bellwater 640 builds 568 terrain patches instead of 630, and Lantern Tarn 123 instead of 163.
 
 ## 0.171.0
