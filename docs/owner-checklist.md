@@ -48,8 +48,12 @@ For each check, tell the orchestrator what you saw, in a sentence or two. The fu
   the same tests on the laptop, and the pair sets the laptop's target. The goal is detail that adjusts itself to 72 fps
   ([the plan](backlog/forge-quest-target-and-adaptive-lod.md)).
 
-- [ ] **B. BitRoad's product page fix (BitRoad pull request 15):** opening a product lands you partway down its page. The
-  fix is tested; merging it puts it live on bitroad.network. Yes, or not yet.
+- [ ] **B. BitRoad's shop fixes (BitRoad pull requests 15, 16, 17 and 18):** merging them puts them live on bitroad.network.
+  You have before and after pictures. Yes to all four, or name the ones to leave.
+  - 15: a product opens at the top of its page, not partway down.
+  - 16: someone who arrives by a product link can browse and search the whole shop, not only that product.
+  - 17: the product page shows the picture, name, price and Buy first, and the store's name in place of a piece of its key.
+  - 18: every picture of a product, shown whole, and shop cards whose text no longer runs off the edge.
 - [ ] **C. One shop: the design.** Yes to all of these, or name the ones you'd change. The orchestrator recommends all:
   - BitRoad gives every item and paid world made for BitPortal its own page, so nobody lists a thing twice.
   - One proof of purchase, BitUnlock's receipt, works in both shops.
