@@ -24,6 +24,7 @@ import { HorizonRender } from "./horizon-render.js";
 import { Visibility } from "./visibility.js";
 import { detailReading } from "./performance.js";
 import {FrameBudget} from "./frame-budget.js";
+import {TestClock} from "./test-readout.js";
 import {ViewSample,terrainDetail} from "./detail.js";
 import { scaleGuide } from "./scale-guide.js";
 import { Wrist } from "./wrist.js";
@@ -543,8 +544,11 @@ export class Forge {
     // No table in the centre of view. Hold the last patch through menu glances.
     return prior??{x:0,z:0};
   }
-  sceneFrame?: (now:number, calls:number, triangles:number)=>void;
-  benchmarkFrame?: (now:number, calls:number, triangles:number)=>void;
+  // The two local performance tests' frame hooks. `work` is the app's own
+  // time this frame (ms, NaN when unseen); the clock also samples GPU time.
+  sceneFrame?: (now:number, calls:number, triangles:number, work:number)=>void;
+  benchmarkFrame?: (now:number, calls:number, triangles:number, work:number)=>void;
+  readonly testClock=new TestClock();
   // Keep both landing sites resident until the comfort transition completes.
   // The next normal focus update releases the origin, including after cancellation.
   async benchmarkLanding(x:number,z:number,yaw:number,current:()=>boolean) {
@@ -2888,12 +2892,14 @@ export class Forge {
       if(xr.isPresenting && xr.enabled && args[2]===xr.getCamera() && this.playing && this.group.visible)
         this.frameBudget.frame(performance.now(),xr.getSession()?.frameRate);
       if(this.sceneFrame && (xr.isPresenting ? xr.enabled && args[2]===xr.getCamera() : !args[0].getRenderTarget())) {
-        const {calls,triangles}=args[0].info.render;
-        this.sceneFrame(performance.now(),calls,triangles);
+        const {calls,triangles}=args[0].info.render, now=performance.now();
+        this.testClock.gpu.end();
+        this.sceneFrame(now,calls,triangles,this.testClock.work(now));
       }
       if(this.benchmarkFrame && args[0].xr.enabled && args[2]===args[0].xr.getCamera()) {
-        const {calls,triangles}=args[0].info.render;
-        this.benchmarkFrame(performance.now(),calls,triangles);
+        const {calls,triangles}=args[0].info.render, now=performance.now();
+        this.testClock.gpu.end();
+        this.benchmarkFrame(now,calls,triangles,this.testClock.work(now));
       }
       if(this.frameProbe && args[0].xr.enabled && args[2]===args[0].xr.getCamera())
         this.frameProbe.end(performance.now(),this.performancePlace);
@@ -2909,6 +2915,10 @@ export class Forge {
     this.kit.scene.onBeforeRender = (renderer, _scene, camera) => {
       if(this.frameProbe && renderer.xr.enabled && camera===renderer.xr.getCamera() && !this.kit.editingBlocked?.(true) && !this.kit.crossingActive?.())
         this.frameProbe.begin(renderer.getContext(),performance.now());
+      // A local test samples the main render's GPU time, one query a second at most.
+      if(this.sceneFrame ? (renderer.xr.isPresenting ? renderer.xr.enabled && camera===renderer.xr.getCamera() : !renderer.getRenderTarget()) :
+        this.benchmarkFrame && renderer.xr.enabled && camera===renderer.xr.getCamera())
+        this.testClock.gpu.begin(renderer.getContext(),performance.now());
       const preview = this.previewMode.mode !== "game" && this.group.visible && !this.playing &&
         !this.bench?.active && (renderer.xr.isPresenting || !renderer.getRenderTarget());
       this.blockout.atmosphere.before(renderer,this.view.active || preview);

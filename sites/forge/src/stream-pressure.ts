@@ -16,6 +16,15 @@ export class StreamPressure {
   private slow = 0;
   private cool = 0;
   private previous?: FrameWindow;
+  private held = false;
+
+  // A local performance test keeps the outer rings' reach for its whole run,
+  // whether or not the kit's monitor is giving frame windows.
+  hold(on: boolean) {
+    this.held = on;
+    this.slow = this.cool = 0;
+    this.previous = undefined;
+  }
 
   get reach() {
     return 80000 - 16000 * this.level;
@@ -26,6 +35,7 @@ export class StreamPressure {
   }
 
   sample(reading: Buffers, frame?: FrameWindow) {
+    if (this.held) return;
     const load = trackedTerrainBytes(reading) / terrainBudgetBytes;
     // A kit window lasts ~500 ms. A rapid movement or a retry must not
     // count it more than once, or turn a single miss into sustained load.

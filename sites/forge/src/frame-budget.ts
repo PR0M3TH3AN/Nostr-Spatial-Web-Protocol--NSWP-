@@ -10,18 +10,38 @@ export class FrameBudget {
   private late = 0;
   private streak = 0;
   private frozen = false;
+  private held = false;
 
   private clear() {
     this.elapsed = this.frames = this.late = 0;
   }
 
   freeze(on:boolean) {
-    this.frozen = on;
+    this.frozen = on || this.held;
     this.previous = this.streak = 0;
     this.clear();
   }
 
+  // A local performance test pins the level and the effects' pressure for
+  // its whole run, so a headset and a laptop measure the same detail. Not
+  // even a reset (leaving play or VR) moves it until the test releases it.
+  hold() {
+    this.held = true;
+    this.freeze(true);
+    return this.level;
+  }
+
+  release() {
+    this.held = false;
+    this.freeze(false);
+  }
+
+  get holding() {
+    return this.held;
+  }
+
   reset() {
+    if(this.held)return;
     this.level = this.pressure = 0;
     this.freeze(false);
   }

@@ -2482,7 +2482,8 @@ async function loadedMapTrial(file) {
     await run("fg-access-test-map");
     const result=()=>label("fg-access-test-map-result");
     await until(result,80000);
-    const report=await result();
+    // The readout is two wrist lines: timings, then draws, triangles and where it ran.
+    const report=[await result(),await label("fg-access-test-map-identity")].join(" · ");
     console.log("Loaded scene",report);
     check("loaded scene measured",/FPS.*p95.*draws.*triangles/.test(report),report);
     check("lighting and local run preserve save",(await forge()).root===saved.info.root);

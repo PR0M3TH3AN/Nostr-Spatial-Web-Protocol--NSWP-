@@ -454,6 +454,8 @@ void startWorld({
           if(sharing.state==="recording" && !kit.monitor?.active)sharing.cancel();
           else sharing.check();
         }
+        // The start of the world's frame: the local performance tests time the app's work from here.
+        forge.testClock.frameStart(performance.now());
         if(forge.frameProbe)forge.frameProbe.update(performance.now());
         if(pulse && forge.inXR!==monitoring){
           monitoring=forge.inXR;
