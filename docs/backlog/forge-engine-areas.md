@@ -95,4 +95,11 @@ presets. A painted area remembers its recipe, so editing the recipe can update i
 
 1. Define the specialist subagents, and split the brush input out of `blockout.ts`.
 2. The plant painter and recipes (Plants, with UI/VR and Entities for the layer schema).
+   - **Then step 3b: re-scatter only the zones a stroke touches.** On Bellwater 640 with the 24 m brush, a stroke that
+     can't lift plants in place re-runs the whole forest scatter: 140–160 ms of a ~250 ms plant refresh, of which the
+     per-plant filter is only 18–19 ms (11,596 calls; measured 2026-12-21). Step 3 reuses the filter's decisions away
+     from the stroke, so it saves at most about 15 ms. The real saving is to repeat the scatter only in the 128 m zones the
+     stroke touches, plus a margin for crown spacing, and keep the rest of the forest. It must give exactly the forest
+     a full scatter gives, so it needs its own plant-for-plant test like step 3's. Do it after the painter's design,
+     because editable density layers change how scatter works.
 3. Then by need, with the Quest 3S target first: Water, Weather and Sky; Vehicles; NPC/AI; Lighting.
