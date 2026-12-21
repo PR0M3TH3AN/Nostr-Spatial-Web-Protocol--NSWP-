@@ -1,0 +1,87 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { addressOf, chooseEye, chooseRoute, entries, layerOf, LeaveOut, readAt, skips, stepS, settleS, type Step } from "../src/frame-cost.js";
+import { perfLog } from "../src/test-readout.js";
+
+afterEach(() => vi.restoreAllMocks());
+
+it("runs the ten agreed steps in five entries, inside five minutes with loading", () => {
+  expect(entries.map((e) => [e.today, e.eye, e.steps.join()])).toEqual([
+    [true, 1, "aa4-full"],
+    [false, 1, "aa2-full,no-shadow,no-water,no-plants,no-particles,aa2-full"],
+    [false, 0.7, "eye-0.7"],
+    [false, 0.5, "eye-0.5"],
+    [true, 1, "aa4-full"],
+  ]);
+  let total = 0;
+  for (const e of entries) e.steps.forEach((s, i) => { total += stepS + settleS(s, e.steps[i - 1]); });
+  expect(total).toBeLessThanOrEqual(130); // leaves 34 s an entry for the page and its landing
+});
+
+it("keeps the run and the entry in the address, and reads nothing else", () => {
+  expect(readAt(addressOf({ run: "1a2b3c4d", entry: 3 }).slice(1))).toEqual({ run: "1a2b3c4d", entry: 3 });
+  for (const s of ["", "?example=stress640", "?cost=1a2b3c4d-6", "?cost=1a2b3c4d-0", "?cost=xyz-1", "?cost=1a2b3c4d-1<b>"]) expect(readAt(s)).toBeNull();
+});
+
+it("turns off three's own targets only for the entries that ask", () => {
+  const scope = () => { class B { createProjectionLayer() {} } return { XRWebGLBinding: B }; };
+  const has = (entry: number | null) => {
+    const s = scope();
+    chooseRoute(entry ? { run: "1a2b3c4d", entry } : null, s);
+    return "createProjectionLayer" in s.XRWebGLBinding.prototype;
+  };
+  expect([null, 1, 2, 3, 4, 5].map(has)).toEqual([true, true, false, false, false, true]);
+  expect(() => chooseRoute({ run: "1a2b3c4d", entry: 2 }, {})).not.toThrow();
+  const set = vi.fn();
+  chooseEye(null, { setFramebufferScaleFactor: set });
+  expect(set).not.toHaveBeenCalled();
+  for (const entry of [1, 3, 4]) chooseEye({ run: "1a2b3c4d", entry }, { setFramebufferScaleFactor: set });
+  expect(set.mock.calls.flat()).toEqual([1, 0.7, 0.5]);
+});
+
+it("says what the session really got, whichever layer it has", () => {
+  expect(layerOf({ renderState: { baseLayer: { framebufferWidth: 2352, framebufferHeight: 1232 } } })).toEqual({ route: "webgl-layer", width: 2352, height: 1232 });
+  expect(layerOf({ renderState: { baseLayer: null, layers: [{ textureWidth: 3360, textureHeight: 1760 }] } })).toEqual({ route: "projection-layer", width: 3360, height: 1760 });
+  expect(layerOf({ renderState: {} })).toBeNull();
+});
+
+it("leaves out only the step's own kind of thing", () => {
+  const thing = (name: string, userData = {}) => ({ name, userData });
+  const all = [thing("forge-water"), thing("forge-ribbons"), thing("forge-particles"), thing("forge-weather"), thing("", { formKey: "pine", detail: 1 }), thing("room", { detail: 0 })];
+  const left = (s: Step) => all.map((o) => +skips(s, o)).join("");
+  expect(left("no-water")).toBe("110000");
+  expect(left("no-particles")).toBe("001100");
+  expect(left("no-plants")).toBe("000010");
+  for (const s of ["aa4-full", "aa2-full", "no-shadow", "eye-0.7"] as const) expect(left(s)).toBe("000000");
+});
+
+it("skips draws in the headset's view only, and gives the renderer back every frame", () => {
+  const eye = {}, camera = { cameras: [eye] }, drawn: string[] = [];
+  const draw = (...p: unknown[]) => void drawn.push((p[4] as { name: string }).name);
+  const renderer = { xr: { isPresenting: true, getCamera: () => camera }, renderBufferDirect: draw, getContext: () => ({ SAMPLES: 1, getParameter: () => 4 }) };
+  const scene = { onBeforeRender() {}, onAfterRender() {} };
+  const { onBeforeRender, onAfterRender } = scene;
+  const out = new LeaveOut(scene as never);
+  const frame = () => {
+    (scene.onBeforeRender as (...a: unknown[]) => void)(renderer, scene, camera);
+    for (const c of [eye, {}]) for (const name of ["ground", "forge-water"]) renderer.renderBufferDirect(c, scene, null, null, { name, userData: {} });
+    (scene.onAfterRender as (...a: unknown[]) => void)(renderer, scene, camera);
+    expect(renderer.renderBufferDirect).toBe(draw);
+  };
+  frame();
+  expect(drawn).toHaveLength(4);
+  expect(out.samples).toBe(4);
+  out.step = "no-water";
+  drawn.length = 0;
+  frame();
+  expect(drawn).toEqual(["ground", "ground", "forge-water"]); // the other camera's (a shadow's, a probe's) stays
+  expect(out.skipped).toBe(1);
+  out.dispose();
+  expect([scene.onBeforeRender, scene.onAfterRender]).toEqual([onBeforeRender, onAfterRender]);
+});
+
+it("prints the agreed lines: one run through every entry, and the size on each start", () => {
+  const said = vi.spyOn(console, "info").mockImplementation(() => {});
+  const log = perfLog("xr", "1a2b3c4d");
+  log.start("eye-0.7", "2352x1232"); log.end("eye-0.7");
+  expect(said.mock.calls.flat()).toEqual(["FORGE-PERF start 1a2b3c4d eye-0.7 2352x1232", "FORGE-PERF end 1a2b3c4d eye-0.7"]);
+});
