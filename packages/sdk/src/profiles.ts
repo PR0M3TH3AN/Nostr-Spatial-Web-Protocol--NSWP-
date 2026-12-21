@@ -13,7 +13,7 @@
  */
 import { cleanAbout, cleanName, cleanPicture, DEFAULT_RELAYS, isHex64, queryRelays, verifyEvent, type NostrEvent } from "@nswp/core";
 import { createNoAnswer } from "./no-answer.js";
-import { askWell } from "./relay-book.js";
+import { askSoon } from "./relay-book.js";
 
 export interface Profile {
   name: string;
@@ -121,27 +121,29 @@ export function createProfiles(opts: ProfilesOptions = {}): Profiles {
         .slice(0, AT_ONCE);
       if (wanted.length === 0) return;
       for (const k of wanted) noAnswer.ask(k);
-      const got = await askWell({ kinds: [0], authors: wanted, limit: wanted.length * 2 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, query, timeoutMs: 4000, now }).catch(() => null);
-      const answered = !!got && Object.values(got.relays).some((said) => said === "eose");
-      let changed = false;
-      for (const e of got?.events ?? []) {
-        if (e.kind !== 0 || !wanted.includes(e.pubkey) || !verifyEvent(e)) continue;
-        const had = book[e.pubkey];
-        if (had && had.at >= e.created_at) continue;
-        book[e.pubkey] = { ...readProfile(e), asked: now() };
-        changed = true;
-      }
-      // Asked for and not found is remembered too, where a relay answered: they aren't asked about again today. Where
-      // none answered, it is held a while, longer each time, and asked again only after (`NO_ANSWER_HOLD`).
-      for (const k of wanted) {
-        if (answered) {
-          book[k] = { ...(book[k] ?? { name: "", picture: "", about: "", at: 0 }), asked: now() };
-          noAnswer.forget(k);
-        } else noAnswer.noAnswer(k);
-      }
-      save();
-      // Told only when something arrived: an empty answer that told them would have them ask again, and again.
-      if (changed) for (const fn of watchers) fn();
+      // Each name shown as soon as a relay has given it; who has none is said only once every relay has finished.
+      await askSoon({ kinds: [0], authors: wanted, limit: wanted.length * 2 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, query, timeoutMs: 4000, now }, (got, whole) => {
+        const answered = !!got && Object.values(got.relays).some((said) => said === "eose");
+        let changed = false;
+        for (const e of got?.events ?? []) {
+          if (e.kind !== 0 || !wanted.includes(e.pubkey) || !verifyEvent(e)) continue;
+          const had = book[e.pubkey];
+          if (had && had.at >= e.created_at) continue;
+          book[e.pubkey] = { ...readProfile(e), asked: now() };
+          changed = true;
+        }
+        // Asked for and not found is remembered too, where a relay answered: they aren't asked about again today. Where
+        // none answered, it is held a while, longer each time, and asked again only after (`NO_ANSWER_HOLD`).
+        if (whole) for (const k of wanted) {
+          if (answered) {
+            book[k] = { ...(book[k] ?? { name: "", picture: "", about: "", at: 0 }), asked: now() };
+            noAnswer.forget(k);
+          } else noAnswer.noAnswer(k);
+        }
+        save();
+        // Told only when something arrived: an empty answer that told them would have them ask again, and again.
+        if (changed) for (const fn of watchers) fn();
+      });
     },
     onChange(fn) {
       watchers.add(fn);

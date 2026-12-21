@@ -21,5 +21,7 @@
   - Apps answer at the first good copy instead of waiting for every relay (the kit's `queryRelays`, COMBATRIG).
   - The kit sends a world's saves to relays at most every 5 minutes and on leaving, with each save kept on the device at
     once. At the pace allowed today a player uses up a day's free records in 3 hours 20 minutes.
-  - The kit signs in to BitRelay when asked, so signed-in people get the larger allowance.
+  - Signed-in people get the larger allowance through BitLogin, not through a relay sign-in given to worlds (changed the
+    same day): a world hands BitLogin the signed record, BitLogin sends it to BitRelay as that person, and says whether it
+    was kept. Not needed before BitRelay goes first: until then a refused record is on the other relays, as today.
   - Two live settings need the owner's word: an earlier cost stop, and more connections for each network.
