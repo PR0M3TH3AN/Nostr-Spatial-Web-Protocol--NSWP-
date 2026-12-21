@@ -77,6 +77,8 @@ Answered 2026-12-21, "Yes to all":
   seller who never pays that fee and starts again under a new name. BitUnlock would lose those fees; a buyer never would.
   The other way is a small balance a seller pays in first, which is safer but adds a step before their first sale.
   Recommended: try it first with a few sellers you know, then decide.
+- [ ] **I. Which Lightning address should receive BitRoad's 8%?** The old one no longer works. Send the orchestrator any
+  Lightning address of yours; it will be public. Until then sellers get the whole price and BitRoad earns nothing.
 
 Your idea of calling BitPortal Agents "BitAgents" everywhere is written down as a proposal in
 [backlog/fleet-on-bitagents.md](backlog/fleet-on-bitagents.md). The BitAgents session will list what it would change
