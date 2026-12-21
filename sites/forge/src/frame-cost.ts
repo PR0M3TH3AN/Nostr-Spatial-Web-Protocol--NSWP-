@@ -1,13 +1,15 @@
 // "What costs a frame here": one press, five entries to VR, one thing changed at a time, at one spot on Bellwater 640.
-// No page can time a Quest's GPU, but the headset's own log can, once a second. This prints which step was on when,
-// so BitPulse's reader can set the two side by side. Nothing is sent, and nothing about the visitor is printed.
+// No page can time a Quest's GPU, and frame times alone don't answer: a step that keeps up reads 13.9 ms whatever it
+// costs. So it's offered only in a made-up headset, where the page has a timer, until a real one's browser hands the
+// page its graphics time (BitBrowser's `nswp.gpuTime`, agreed 2026-12-21, not built) and the steps here ask for it.
+// Nothing is sent, and nothing about the visitor is printed.
 import type * as T from "three";
 import { buildArrivalUrl } from "@nswp/core";
 import { runningBuild } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import stops from "./benchmark-route.json" with { type: "json" };
-import { holdDetail, perfLog, readoutRow, saveJSON, sessionOf, short, viewLine, type ReadoutRow } from "./test-readout.js";
+import { emulatedXR, holdDetail, perfLog, readoutRow, saveJSON, sessionOf, short, viewLine, type ReadoutRow } from "./test-readout.js";
 
 export type Step = "projection-full" | "base-full" | "no-shadow" | "no-water" | "no-plants" | "no-particles" | "eye-0.7" | "eye-0.5";
 type Entry = { /** three's own multisampled targets with a copy each frame (as today), or the browser's layer. */ today: boolean; eye: number; steps: readonly Step[] };
@@ -118,7 +120,7 @@ const read = (run: string): CostRow[] => {
     return kept0?.run === run && Array.isArray(kept0.rows) ? kept0.rows : [];
   } catch { return []; }
 };
-const keep = (run: string, rows: CostRow[]) => { try { sessionStorage.setItem(kept, JSON.stringify({ run, rows })); } catch { /* the log has them */ } };
+const keep = (run: string, rows: CostRow[]) => { try { sessionStorage.setItem(kept, JSON.stringify({ run, rows })); } catch { /* no storage: this entry's own rows only */ } };
 
 const spot = stops.find((s) => s[0] === "fires") as [string, number, number, number];
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -130,11 +132,12 @@ export function installFrameCost(kit: WorldKit, forge: Forge, at: At | null, off
   let status = "", running = false, rows: CostRow[] = at ? read(at.run) : [];
   const done = () => !!at && !running && at.entry === entries.length && status.startsWith("Done");
   const start = () => {
+    if (!emulatedXR()) return;
     if (!xr?.isPresenting) return c.say("Enter VR first.");
     if (!at && !offered) { status = switchOff; c.add(); return c.say(switchOff); }
     go({ run: Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join(""), entry: 1 });
   };
-  c.add({ id: "forge-cost", section: "view", icon: "vr", hidden: () => running, label: "What costs a frame here · 5 min", act: start },
+  c.add({ id: "forge-cost", section: "view", icon: "vr", hidden: () => running || !emulatedXR(), label: "What costs a frame here · 5 min", act: start },
     { id: "forge-cost-status", section: "view", kind: "line", hidden: () => !status, label: () => status, act() {} },
     { id: "forge-cost-look", section: "view", kind: "line", hidden: () => !done(), label: "Which looked better on railings and far branches: part 1 or part 2?", act() {} },
     ...entries.flatMap((e) => e.steps).map((_, i) => ({
@@ -215,7 +218,7 @@ export function installFrameCost(kit: WorldKit, forge: Forge, at: At | null, off
         keep(at.run, rows);
       }
       if (at.entry < entries.length) return go({ run: at.run, entry: at.entry + 1 });
-      status = "Done · The numbers are in the headset's log";
+      status = "Done · Save the result below";
     } catch (error) {
       const why = error instanceof Error ? error.message : "";
       status = why === switchOff ? why : part + " stopped" + (why && why !== "Interrupted" ? " · " + why : "") +

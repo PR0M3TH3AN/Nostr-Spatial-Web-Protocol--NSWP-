@@ -107,6 +107,12 @@ it("stops at once, and says which switch to turn off, where there is no projecti
     // And before a run is begun, nothing is opened at all.
     said.length = 0;
     installFrameCost(kit as never, forge as never, null, false);
+    // Not offered in a real headset, where the page can't tell what a step cost.
+    expect(rows.get("forge-cost")!.hidden!()).toBe(true);
+    rows.get("forge-cost")!.act();
+    expect(said).toEqual([]);
+    vi.stubGlobal("__xr", {});
+    expect(rows.get("forge-cost")!.hidden!()).toBe(false);
     rows.get("forge-cost")!.act();
     expect(said).toEqual([switchOff]);
     expect((rows.get("forge-cost-status")!.label as () => string)()).toBe(switchOff);
