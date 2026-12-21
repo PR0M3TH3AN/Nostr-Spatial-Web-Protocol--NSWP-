@@ -2403,3 +2403,17 @@ be signed in with BitLogin and paired with the laptop (you already are).
 
 **Say:** whether the panel was readable, whether switching and drafts behaved, how the long reply paged, and whether
 "VR test" came back answered.
+
+## 115. Which keys the headset's keyboard has (two minutes; ready now, nothing new to install)
+
+This settles how people in a headset will talk to an agent in their own words. Do it once in Meta's own browser and once
+in BitBrowser.
+
+1. **Open any BitPortal world in VR,** open **Chat** from the menu and press the box you write in.
+   - Say: which of these keys are on the bottom row: **Speak**, **Paste**, **Headset's keyboard**?
+2. **If "Headset's keyboard" is there, press it.**
+   - Say: is there a microphone on the keyboard that comes up, and does speaking fill the box?
+3. **If "Speak" is there, press it and say a sentence.**
+   - Say: what does it say or write?
+
+You don't need to send the message. A missing key is an answer too.
