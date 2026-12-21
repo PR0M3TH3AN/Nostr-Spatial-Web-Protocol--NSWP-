@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Door crossings cost a headset frame less.** In a headset, the door-crossing check (`createPortalProbe`, `createPortalWalk`) used to bring the visitor's camera, and everything attached to it, to the frame's pose every frame. Drawing does that again a moment later, so that was about 47 µs of the check's 75 µs a frame on the Grove at 4× CPU (performance session, runner job 62). It now works out each eye's place itself, with the same numbers to the last bit. It brings the camera forward early only while a door is active or covering, the one time the crossing reads it before drawing. Crossings are unchanged: the S01–S14 and V01–V03 cases, plus new headset cases.
 - **A landing sounds as a jump does** (the owner: "there is a sound when landing that doesent sound right. Can we make the landing sound the same as the jumping sound"): two footsteps back to back, a little louder than a step, where a jump comes down (`addJump`), where a long move at once lands (`moved`) and for an engine's `play("land")` (the Godot visitor's). New `sounds.landed()`. A world's own `land` file still plays instead; a world that silenced `land` or its steps hears none.
 - **Forge zoomed out.** With a whole 640 m map on the table, terrain detail stays under the brush instead of in rings out to 160 m, and unedited overview patches use 16 m spacing. With the default brush, Bellwater 640 builds 568 terrain patches instead of 630, and Lantern Tarn 123 instead of 163.
 

@@ -182,11 +182,14 @@ export function createPortalProbe() {
   const near: THREE.Vector3[] = [];
   const input: Sample = { previous:new THREE.Vector3(), current:new THREE.Vector3(), nearPoints:near, intent:"none", continuous:false, marginM:.02 };
   const start = new THREE.Vector3();
+  const eyeWorld = new THREE.Matrix4();
   let valid = false, still = 0, session: XRSession | null = null;
   function reset() { valid = false; still = 0; }
-  function view(c: THREE.Camera, offset: number) {
-    (near[offset] ??= new THREE.Vector3()).setFromMatrixPosition(c.matrixWorld);
-    for (let i=0;i<4;i++) (near[offset+i+1] ??= new THREE.Vector3()).set(i&1 ? 1 : -1, i&2 ? 1 : -1, -1).unproject(c);
+  /** `world` is the view's world matrix: `unproject` is `applyMatrix4(projectionMatrixInverse)` then this. */
+  function view(c: THREE.Camera, world: THREE.Matrix4, offset: number) {
+    (near[offset] ??= new THREE.Vector3()).setFromMatrixPosition(world);
+    for (let i=0;i<4;i++) (near[offset+i+1] ??= new THREE.Vector3()).set(i&1 ? 1 : -1, i&2 ? 1 : -1, -1)
+      .applyMatrix4(c.projectionMatrixInverse).applyMatrix4(world);
   }
   return {
     reset,
@@ -195,12 +198,19 @@ export function createPortalProbe() {
       const now = xr.isPresenting ? xr.getSession() : null;
       camera.updateWorldMatrix(true,false);
       if (xr.isPresenting) {
-        if ((camera as THREE.PerspectiveCamera).isPerspectiveCamera) xr.updateCamera(camera as THREE.PerspectiveCamera);
+        // Each eye where `xr.updateCamera` would put it (its view pose under the rig), worked out here: that call
+        // also moves the visitor's camera and every object under it, which drawing does again, and only a door
+        // the visitor is at needs the camera this early (`createPortalWalk` brings it then).
+        const fresh = (camera as THREE.PerspectiveCamera).isPerspectiveCamera, parent = camera.parent;
         const cameras = xr.getCamera().cameras;
-        for (let i=0;i<cameras.length;i++) view(cameras[i]!,i*5);
+        for (let i=0;i<cameras.length;i++) {
+          const eye = cameras[i]!;
+          if (!fresh) view(eye,eye.matrixWorld,i*5);
+          else view(eye,parent ? eyeWorld.multiplyMatrices(parent.matrixWorld,eye.matrix) : eyeWorld.copy(eye.matrix),i*5);
+        }
         near.length = cameras.length*5;
       } else {
-        view(camera,0);
+        view(camera,camera.matrixWorld,0);
         near.length = 5;
       }
       input.continuous = valid && session === now;
@@ -252,6 +262,10 @@ export function createPortalWalk() {
       anchor.y = Math.min(anchor.y,rig.position.y+1);
       const sample = probe.read(camera,renderer,anchor,allowed ? moved ? "move" : "auto" : "none",dt);
       const decision = threshold.sample(list,sample);
+      // At a door, what acts on this decision (the crossing turning to face it, the step through) reads the
+      // visitor's camera: bring it to this frame's pose, as drawing will. Anywhere else nothing reads it before then.
+      if (renderer.xr.isPresenting && (camera as THREE.PerspectiveCamera).isPerspectiveCamera && (decision.cover || decision.active !== undefined))
+        renderer.xr.updateCamera(camera as THREE.PerspectiveCamera);
       result.decision = decision;
       result.index = result.active = -1;
       if (decision.active) for (let i=0;i<list.length;i++) if (list[i]!.key===decision.active) {
