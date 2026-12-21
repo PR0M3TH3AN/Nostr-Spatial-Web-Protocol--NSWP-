@@ -2377,3 +2377,24 @@ screenshots), and the one word for C. Say if anything stuttered, went grey or re
 **What happens next:** these become the first Quest/laptop pair for the Forge's comparison tool. The laptop runs the
 same three steps on the same build, capped at 72 Hz. The target is then set from both: the same numbers on both
 devices, or the gap written down with a plan to close it.
+
+## 114. The Agents menu in VR (ten minutes; live since 2026-12-21, BitPortal 3042d5e on kit 0.171.0)
+
+The in-world menu's Agents tab now shows the website's thread list and chat together in one headset panel. You need to
+be signed in with BitLogin and paired with the laptop (you already are).
+
+1. **Open it.** In any world or your room, in VR, open the menu and choose **Agents**.
+   - Expect: one panel with your threads down the side and the chosen chat beside them, readable at arm's length.
+2. **Move between threads.** Pick "BitPortal Orchestrator", then another thread, then back.
+   - Expect: each thread's preview line in the list matches its last message, and switching is quick, with no blank
+     panel.
+3. **A private draft.** Start typing a message in one thread, switch to another, and come back.
+   - Expect: your draft is still there, only in that thread.
+4. **A long reply.** Open a thread with a long answer (mine are long).
+   - Expect: it pages on the wrist (history pages anchored to your wrist) instead of running off the panel. Page
+     forward and back.
+5. **Send one.** In "BitPortal Orchestrator", send "VR test".
+   - Expect: it shows as queued, and my answer appears under it within a minute or so.
+
+**Say:** whether the panel was readable, whether switching and drafts behaved, how the long reply paged, and whether
+"VR test" came back answered.
