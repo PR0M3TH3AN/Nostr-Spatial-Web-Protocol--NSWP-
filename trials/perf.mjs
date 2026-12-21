@@ -104,7 +104,8 @@ const AB = !!flag("ab") && !!TRY;
 // --from-load=N: the arrival, not the settled world. The CPU profile and the long tasks run from the first byte, the
 // press comes as soon as the world is ready (no settling first), and N seconds after the press it all stops: each long
 // task is printed with when it began and what spent it. No window, no summary; --out keeps the tracks and, beside
-// it, each visit's raw .cpuprofile.
+// it, each visit's raw .cpuprofile. It also says when the page first asked a relay, how long each answer waited to be
+// read (the stand-ins answer at once, so that wait is the page's own), and what held the page meanwhile.
 const FROM_LOAD = Number(flag("from-load", 0));
 const REFUSE = flag("refuse") ? new RegExp(flag("refuse")) : null;
 const WAYS = AB ? DEVICES.flatMap((d) => [d, `${d}+try`]) : DEVICES;
@@ -132,6 +133,35 @@ const brotli = (file, length) => {
   if (!brotliOf.has(file)) brotliOf.set(file, new Promise((ok) => brotliCompress(readFileSync(file), (e, out) => ok(e ? length : out.length))));
   return brotliOf.get(file);
 };
+
+// --from-load: when each socket was made, each REQ sent and each EOSE read, on the page's clock. Whatever puts its own
+// WebSocket in later (Playwright's stand-in) is wrapped as well.
+const RELAY_TIMES = `(() => {
+  if (window.__relayTimes) return;
+  const T = window.__relayTimes = [];
+  let W = window.WebSocket, of = null, made = null;
+  const wrapped = () => {
+    if (of === W) return made;
+    of = W;
+    return (made = class extends W {
+      constructor(...a) {
+        super(...a);
+        const me = (this.__times = { url: String(a[0]), at: performance.now(), asked: {}, waits: [] });
+        T.push(me);
+        this.addEventListener("message", (e) => {
+          if (typeof e.data !== "string" || !e.data.startsWith('["EOSE"')) return;
+          const id = JSON.parse(e.data)[1];
+          if (me.asked[id] !== undefined) me.waits.push([me.asked[id], performance.now()]);
+        });
+      }
+      send(d) {
+        if (typeof d === "string" && d.startsWith('["REQ"')) this.__times.asked[JSON.parse(d)[1]] = performance.now();
+        return super.send(d);
+      }
+    });
+  };
+  Object.defineProperty(window, "WebSocket", { configurable: true, get: wrapped, set: (v) => { W = v; } });
+})();`;
 
 // In every page and frame, before anything of the page's own: WebGL's own counts, frames, long tasks.
 const INSTRUMENT = `(() => {
@@ -333,6 +363,7 @@ async function visit(device, tryScript = TRY) {
     };
   });
   if (device === "headset") await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true }); window.__perf?.patchXr?.();`);
+  if (FROM_LOAD) await ctx.addInitScript(RELAY_TIMES);
   const relays = { shapes: {}, opened: 0, live: new Set(), reqs: 0, closes: 0, events: 0, subs: new Set(), byKind: {} };
   let sock = 0;
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
@@ -705,10 +736,21 @@ async function arrival(device, fr, cdp, profileAt, pressedAt, errors) {
     return { ms: r1(total / 1000), self: top(self), inside: top(inside) };
   };
   const long = page.long.map((l) => ({ ...l, spent: spent(l.at, l.at + l.ms, 6) }));
+  // Every frame's sockets (a shell's and its world's), on the drawing frame's clock.
+  const socks = (await Promise.all(fr.page().frames().map((x) => x.evaluate(() => ({ origin: performance.timeOrigin, list: (window.__relayTimes ?? []).map((t) => ({ url: t.url, at: t.at, asked: Object.values(t.asked), waits: t.waits })) })).catch(() => null))))
+    .filter(Boolean).flatMap((x) => { const d = x.origin - page.origin; return x.list.map((t) => ({ url: t.url, at: t.at + d, asked: t.asked.map((v) => v + d), waits: t.waits.map(([a, b]) => [a + d, b + d]) })); });
+  const waits = socks.flatMap((t) => t.waits), asked = socks.flatMap((t) => t.asked), worst = [...waits].sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
+  const first = (l) => (l.length ? Math.min(...l) : null), whole = (v) => (v == null ? null : Math.round(v));
+  const relayTimes = {
+    sockets: socks.length, openedAt: whole(first(socks.map((t) => t.at))), askedAt: whole(first(asked)), readAt: whole(first(waits.map((w) => w[1]))), asked: asked.length, read: waits.length,
+    waitMs: waits.length ? { median: whole(quant(waits.map(([a, b]) => b - a), 0.5)), worst: whole(worst[1] - worst[0]) } : null,
+    beforeOpening: socks.length ? spent(0, first(socks.map((t) => t.at)), 12) : null, duringWorstWait: worst ? { from: whole(worst[0]), to: whole(worst[1]), ...spent(worst[0], worst[1], 12) } : null,
+    list: socks.map((t) => ({ url: t.url, at: whole(t.at), asked: t.asked.map(whole), waits: t.waits.map(([a, b]) => [whole(a), whole(b - a)]) })),
+  };
   const track = {
     device, load: load(), pressedAt: pressedAt == null ? null : Math.round(pressedAt), readyAt: page.ready == null ? null : Math.round(page.ready), firstDrawAt: page.firstDraw == null ? null : Math.round(page.firstDraw), endAt: Math.round(page.now), xrFrames: page.xr,
     long, longMs: sum(long.map((l) => l.ms)), loaf: page.loaf.slice().sort((a, b) => b.ms - a.ms).slice(0, 12),
-    whole: spent(0, page.now, 25), errors,
+    whole: spent(0, page.now, 25), relayTimes, errors,
   };
   track.raw = profile;
   return track;
@@ -752,6 +794,8 @@ try {
         delete r.raw;
         results.runs.push(r);
         console.log(`${device} run ${run} (load ${r.load}): ready at ${r.readyAt} ms, first draw ${r.firstDrawAt}, pressed ${r.pressedAt}, to ${r.endAt}; ${r.long.length} long tasks, ${r.longMs} ms; ${r.xrFrames} XR frames${r.errors.length ? `, ERRORS ${r.errors.length}` : ""}`);
+        const t = r.relayTimes, by = (x) => (x ? `${x.ms} ms: ${x.inside.slice(0, 6).map((f) => `${f.fn} ${f.ms}`).join(" | ")}` : "-");
+        console.log(`  relays: ${t.sockets} sockets, first opened at ${t.openedAt}, first asked ${t.askedAt}, first answer read ${t.readAt}; ${t.read} of ${t.asked} read, waited ${t.waitMs ? `${t.waitMs.median} ms (worst ${t.waitMs.worst})` : "-"}\n    before opening: ${by(t.beforeOpening)}\n    in the worst wait: ${by(t.duringWorstWait)}`);
         for (const l of r.long) console.log(`  at ${String(l.at).padStart(6)} ms  ${String(l.ms).padStart(5)} ms   ${l.spent.inside.slice(0, 4).map((f) => `${f.fn} ${f.ms}`).join(" | ")}\n${" ".repeat(28)}self: ${l.spent.self.slice(0, 4).map((f) => `${f.fn} ${f.ms}`).join(" | ")}`);
         continue;
       }
