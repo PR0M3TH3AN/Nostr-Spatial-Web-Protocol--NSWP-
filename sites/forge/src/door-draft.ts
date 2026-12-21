@@ -151,6 +151,7 @@ export class DoorDraft {
       return {
         ...publicFileName(pin),
         size: file.size,
+        hash: item.sha256,
         label: item.type,
         read: async () => new Uint8Array(await file.arrayBuffer()),
         accept: async (saved) => {

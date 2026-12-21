@@ -15,7 +15,7 @@ import { branches } from "./manifest-tree.js";
 
 // `already`: BitLogin's Drive held the file before; it is still checked like any other.
 export type SavedFile = { url?: string | null; size: number; private?: boolean; sha256?: string; already?: boolean };
-export type FileRequest = { name: string; type: string; size: number; read: () => Uint8Array | Promise<Uint8Array> };
+export type FileRequest = { name: string; type: string; size: number; hash: string; read: () => Uint8Array | Promise<Uint8Array> };
 // `files` follow the input order, with a gap where a file was not saved; `partial` says some were not.
 // `pause`: the question could not be put without a fresh press (a browser blocks BitLogin's window), so nobody said no.
 export type Saves = { files: (SavedFile | null | undefined)[]; partial?: true; error?: unknown; pause?: true };
@@ -101,13 +101,17 @@ export async function publishRun(plan: PublishPlan, saveMany: SaveMany, report: 
     }
     show();
     if (!waiting.length) return;
-    const start = done, startSent = sent, files = waiting.map((w) => w.file);
+    // Two places can hold the same bytes (a clip added as preview and gallery, two alike tiles). They are one file:
+    // sent once, and its one answer goes to every place that uses it.
+    const start = done, startSent = sent, files: Upload[] = [], slot = new Map<string, number>();
+    for (const { file } of waiting) if (!slot.has(file.hash)) slot.set(file.hash, files.push(file) - 1);
     const saved = await saveMany(files, (n) => {
-      n = Math.max(0, Math.min(n, files.length));
-      done = start + n;
-      sent = startSent + sum(files.slice(0, n));
+      const ready = waiting.filter((w) => slot.get(w.file.hash)! < n);
+      done = start + ready.length;
+      sent = startSent + sum(ready.map((w) => w.file));
       show();
     }, last);
+    const answer = (file: Upload) => saved.files[slot.get(file.hash)!];
     done = start;
     sent = startSent;
     plan.check();
@@ -116,7 +120,7 @@ export async function publishRun(plan: PublishPlan, saveMany: SaveMany, report: 
     const failed = new Map<number, unknown>();
     show("check");
     await pool(waiting, CHECKS, async ({ file }, i) => {
-      const result = saved.files[i];
+      const result = answer(file);
       if (!result) return void failed.set(i, saved.error);
       try {
         await file.accept(result);
@@ -131,7 +135,7 @@ export async function publishRun(plan: PublishPlan, saveMany: SaveMany, report: 
     });
     if (!failed.size) return;
     const i = Math.min(...failed.keys()), { file, at } = waiting[i];
-    if (saved.pause && !saved.files[i])
+    if (saved.pause && !answer(file))
       throw new Stopped((done ? "Saved " + done + " of " + total() + ". " : "") +
         "BitLogin needs one more press to ask about the rest.", at, total());
     throw new Stopped(
@@ -252,6 +256,7 @@ export function partUpload(
   return {
     ...publicFileName(pin),
     size: pin.bytes,
+    hash: pin.hash,
     label: partLabel(pin),
     done: options.done,
     read: () => body,

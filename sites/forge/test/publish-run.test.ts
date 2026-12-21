@@ -32,6 +32,7 @@ function world(kept = new Set<string>(), sizes: Record<string, number> = {}) {
     name,
     type: "application/gzip",
     size: sizes[name] ?? 1000,
+    hash: "hash of " + name,
     label: name,
     done: kept.has(name),
     read: () => new TextEncoder().encode(name),
@@ -193,7 +194,7 @@ it("runs each phase as one batch ask, the second with the post, and resumes afte
 
 it("keeps batches inside BitLogin's limits, saves big clips alone, and shows a partial batch's reason", async () => {
   const many = (n: number, size: number, tag: string) =>
-    Array.from({ length: n }, (_, i) => ({ name: tag + i, type: "image/webp", size, read: () => new Uint8Array(1) }));
+    Array.from({ length: n }, (_, i) => ({ name: tag + i, type: "image/webp", size, hash: tag + i, read: () => new Uint8Array(1) }));
   const calls: { n: number; post?: boolean }[] = [];
   const single: string[] = [];
   const saveFiles: SaveFiles = async (ask) => {
@@ -260,6 +261,29 @@ it("asks for a press, not a retry, when a question could not open without one", 
   activation.isActive = true;
   await expect(publishRun(world().plan, inOneAsk(async () => null, one, "t"), () => {}))
     .rejects.toThrow("Stopped at file 1 of 8 (scene). BitLogin did not save it. Continue picks up there.");
+});
+
+it("sends files with the same bytes once and gives the answer to each place", async () => {
+  const { plan, log } = world();
+  const first = plan.first;
+  plan.first = async () => (await first()).map((f) => (f.name === "gallery" ? { ...f, hash: "hash of pano" } : f));
+  const asked: string[][] = [], reports: Progress[] = [];
+  const batch: SaveFiles = async (ask, progress) => {
+    asked.push(ask.files.map((f) => f.name));
+    ask.files.forEach((_, i) => progress?.(i + 1, ask.files.length));
+    return { files: ask.files.map(() => batched()), partial: false, reason: null };
+  };
+  await publishRun(plan, inOneAsk(batch, one, "t"), (p) => reports.push({ ...p }));
+  expect(asked[0]).toEqual(["scene", "model", "tile 0,0", "pano", "pano-soft"]);
+  expect(log).toContain("accept pano");
+  expect(log).toContain("accept gallery");
+  expect(reports.at(-1)).toMatchObject({ stage: "post", done: 8, total: 8 });
+  const each: string[] = [];
+  const again = world();
+  const files = again.plan.first;
+  again.plan.first = async () => (await files()).map((f) => (f.name === "gallery" ? { ...f, hash: "hash of pano" } : f));
+  await publishRun(again.plan, oneAtATime(async (f) => (each.push(f.name), saved()), () => {}), () => {});
+  expect(each).toHaveLength(7);
 });
 
 it("reads saved files back a few at a time", async () => {
