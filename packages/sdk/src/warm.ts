@@ -41,6 +41,11 @@ export const WARM = {
    * in a frame: a shorter hitch than before, the browser having compiled for this long already.
    */
   doorsWithinMs: 200,
+  /**
+   * The longest `holdUntilWarm` keeps a carried item undrawn as it reaches a hand, the visitor's or anyone's, in ms.
+   * Longer than the hands': an empty hand for a moment reads as the item on its way, and its files were just fetched.
+   */
+  itemsWithinMs: 1000,
 } as const;
 
 export interface Warmed {
