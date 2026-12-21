@@ -29,7 +29,7 @@ Update BitBrowser first: the update feed offers the Dev 2026-12-21 picker build.
     Live since 2026-12-21 (build f464c5e7). Also the three 30-second Lantern Tarn runs it lists.
   - **Quest check 112. The BitBrowser Dev picker build:** the file picker, staying signed in, the microphone and
     dictation, the keyboard, BitLogin's popup, and saving files. Ready now.
-  - **The Forge's Quest target,** about 15 minutes, once you choose a target (decision B): three 30-second Lantern
+  - **The Forge's Quest target,** about 15 minutes, once you choose a target (decision A): three 30-second Lantern
     Tarn runs, one "Compare locally" at the Bellwater 640 station, and at Lantern Tarn zoomed all the way out with
     the performance monitor on, three normal strokes and three with the 24 m brush, a screenshot after each set.
     It becomes Quest check 113.
@@ -44,9 +44,7 @@ For each check, tell the orchestrator what you saw, in a sentence or two. The fu
 
 ## Decisions
 
-- [ ] **A. The landing sound.** Play "Whole jump, new landing" and "Whole jump, today's landing" on your
-  [sound board](https://claude.ai/artifact/GaAqdf6eSZuqEMh3pR8A7i). If the new one is right, NSWP #1983 merges.
-- [ ] **B. The Forge's Quest target:** "the Quest feels like the laptop". Walking: 72 frames a second, at least 99%
+- [ ] **A. The Forge's Quest target:** "the Quest feels like the laptop". Walking: 72 frames a second, at least 99%
   of frames on time, never a pause over 50 ms. Editing zoomed all the way out on the 640 m map: smooth drags, the
   preview within 0.1 s, the ground settled within 0.25 s of letting go (0.5 s for the 24 m brush). The laptop must
   meet the same numbers on the same build.
