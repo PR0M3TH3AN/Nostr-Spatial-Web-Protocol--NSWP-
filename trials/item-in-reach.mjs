@@ -38,12 +38,24 @@ const check = (name, ok, got) => {
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(HOST), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 mkdirSync(SHOTS, { recursive: true });
-const visit = async ({ itemLists, off = false, found = true, phone = false } = {}) => {
+const visit = async ({ itemLists, off = false, found = true, phone = false, intense = false } = {}) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1100, height: 700 } }) });
   await ctx.addInitScript((o) => {
     window.__nswpTrial = { gate: true, ...(o.itemLists ? { itemLists: o.itemLists } : {}) };
-    if (o.off) localStorage.setItem("nswp:items", "off");
-  }, { itemLists, off });
+    // A frame closed off from the page has no storage. The casual way at a desk, where a click is a press on the thing.
+    try {
+      localStorage.setItem("nswp:fps", o.intense ? "1" : "0");
+      if (o.off) localStorage.setItem("nswp:items", "off");
+    } catch {
+      /* none here */
+    }
+    window.__said = [];
+    const hearing = setInterval(() => {
+      if (!window.__nswpTest?.controls?.onSay) return;
+      clearInterval(hearing);
+      window.__nswpTest.controls.onSay((t) => window.__said.push(t));
+    }, 20);
+  }, { itemLists, off, intense });
   const models = [];
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
     ws.onMessage((m) => {
@@ -76,7 +88,7 @@ const visit = async ({ itemLists, off = false, found = true, phone = false } = {
   const end = Date.now() + 180000;
   while (Date.now() < end && !(await page.evaluate(() => window.__nswpTest?.state?.ready === true).catch(() => false))) await page.waitForTimeout(250);
   const ev = (fn, a) => page.evaluate(fn, a);
-  const offeredInBag = () => ev(() => (window.__nswpTest.controls.view().sections.find((s) => s.id === "bag")?.items ?? []).some((i) => /offered here/.test(i.label)));
+  const offeredInBag = () => ev((name) => (window.__nswpTest.controls.view().sections.find((s) => s.id === "bag")?.items ?? []).some((i) => i.label.startsWith(name) && /offered here/.test(i.label)), described.title);
   const settled = async () => {
     for (let k = 0; k < 80; k++) {
       const s = await ev(() => window.__nswpTest.state.itemInReach ?? null);
@@ -97,7 +109,7 @@ try {
     check(`${on}: it stands, by its own coordinate, arrived at the main entrance`, s?.item === COORD && from === "main-entrance", { s, from });
     await v.page.waitForTimeout(1200);
     const seen = await v.ev(() => window.__nswpTest.itemInReach());
-    check(`${on}: in reach, off the way straight ahead, and all of it in view`, !!seen && seen.far <= 3.3 && Math.abs(seen.aside) > 0.5 && seen.inView, seen);
+    check(`${on}: in reach, off the way straight ahead, and all of it in view`, !!seen && seen.far <= 3.9 && Math.abs(seen.aside) > 0.5 && seen.inView, seen);
     const hand = await v.ev(() => window.__nswpTest.state.holding ?? null);
     check(`${on}: nothing in hand by the link alone, and it is offered in the Bag`, !hand && (await v.offeredInBag()), hand);
     await v.page.screenshot({ path: join(SHOTS, `item-in-reach-${phone ? "phone" : "desk"}.png`) });
@@ -108,6 +120,31 @@ try {
     check(`${on}: no page errors`, v.errors.length === 0, v.errors);
     await v.ctx.close();
   }
+  {
+    // The intense way, as a new visitor at a desk moves: turned until it is under the dot, and pressed there.
+    const v = await visit({ intense: true });
+    await v.settled();
+    await v.page.waitForFunction(() => window.__nswpTest.crossing() === "none", null, { timeout: 30000 });
+    await v.page.waitForTimeout(1200);
+    // The mouse is where it will press before they are turned, as in this way of moving a mouse that moves turns them.
+    await v.page.mouse.move(550, 350);
+    await v.page.waitForTimeout(400);
+    const under = await v.ev(() => {
+      const it = window.__nswpTest.itemInReach();
+      if (!it) return false;
+      window.__nswpTest.face(...it.look.map((a) => (a * 180) / Math.PI));
+      return true;
+    });
+    await v.page.waitForTimeout(600);
+    const before = await v.ev(() => window.__nswpTest.state.holding ?? null);
+    await v.page.mouse.down();
+    await v.page.mouse.up();
+    let held = null;
+    for (let k = 0; k < 40 && !held; k++) (held = await v.ev(() => window.__nswpTest.state.holding ?? null)) || (await v.page.waitForTimeout(250));
+    check("at a desk, the intense way: a real click with it under the dot takes it in hand", under === true && !before && held === COORD, { under, before, held, far: await v.ev(() => window.__nswpTest.itemInReach()) });
+    check("at a desk, the intense way: no page errors", v.errors.length === 0, v.errors);
+    await v.ctx.close();
+  }
   for (const [how, o, why] of [
     ["refused by the world's lists", { itemLists: { items_refused: [COORD] } }, "not taken here"],
     ["with the visitor's items off", { off: true }, "items off"],
@@ -115,7 +152,7 @@ try {
   ]) {
     const v = await visit(o);
     const s = await v.settled();
-    const said = await v.page.waitForFunction(() => document.body.innerText.includes("isn't shown here"), null, { timeout: 5000 }).then(() => true, () => false);
+    const said = await v.page.waitForFunction(() => window.__nswpTest.crossing() === "none" && window.__said.some((t) => t.includes("isn't shown here")), null, { timeout: 30000 }).then(() => true, () => false);
     check(`${how}: nothing stands, and one line says so`, s?.why === why && said, { s, said });
     check(`${how}: no model fetched, not offered in the Bag, no page errors`, v.models.length === 0 && !(await v.offeredInBag()) && v.errors.length === 0, { models: v.models, errors: v.errors });
     await v.ctx.close();

@@ -37,7 +37,15 @@ export const REACH_SPOTS: readonly (readonly [degrees: number, metres: number])[
   [52, 1.8],
   [-24, 3.2],
   [24, 3.2],
+  // For a view this narrow and no wider: a phone held upright sees about 18 degrees to each side.
+  [-12, 3.2],
+  [12, 3.2],
+  [-11, 3.8],
+  [11, 3.8],
 ];
+
+/** How wide what stands there is, from its middle, in metres: a plinth and what is on it, all of which is to be in view. */
+const REACH_HALF_WIDE = 0.3;
 
 /** The floor its plinth needs clear round its middle, and the room it keeps from the doors, in metres. */
 export const REACH_ROOM = { floor: 0.55, fromDoors: 1.8 } as const;
@@ -57,12 +65,18 @@ export interface ReachSpotOptions {
   canSee?(x: number, z: number): boolean;
   /** Where the doors stand (x, z). */
   doors?: readonly (readonly [number, number])[];
+  /** How far to a side their view reaches as they arrive, in degrees (`halfViewOf`). Spots in it are tried before any that isn't. */
+  halfView?: number;
 }
 
-/** The first spot clear all round and on the way to it, or null. */
+/** How far to a side a camera sees, in degrees: from its up-and-down field and the shape of the screen. */
+export const halfViewOf = (camera: { fov: number; aspect: number }): number => Math.atan(Math.tan((camera.fov * RAD) / 2) * camera.aspect) / RAD;
+
+/** The first spot clear all round and on the way to it, of those in view as they arrive before the rest, or null. */
 export function reachSpot(o: ReachSpotOptions): { x: number; z: number } | null {
   const sees = o.canSee ?? o.canStand;
-  for (const [deg, far] of REACH_SPOTS) {
+  const inView = ([deg, far]: readonly [number, number]) => Math.abs(deg) + Math.atan(REACH_HALF_WIDE / far) / RAD <= (o.halfView ?? 45);
+  for (const [deg, far] of [...REACH_SPOTS.filter(inView), ...REACH_SPOTS.filter((s) => !inView(s))]) {
     const a = (o.yaw + deg) * RAD;
     const x = o.at[0] - Math.sin(a) * far;
     const z = o.at[1] - Math.cos(a) * far;

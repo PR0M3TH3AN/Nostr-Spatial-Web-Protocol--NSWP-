@@ -3,7 +3,7 @@
 import type { Item } from "@nswp/core";
 import * as THREE from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { itemInReach, NOT_SHOWN, reachSpot, REACH_ROOM, type ItemInReachOptions } from "../src/item-in-reach.js";
+import { halfViewOf, itemInReach, NOT_SHOWN, reachSpot, REACH_ROOM, type ItemInReachOptions } from "../src/item-in-reach.js";
 import { setShowsItems } from "../src/item-store.js";
 
 const MAKER = "a".repeat(64);
@@ -42,6 +42,20 @@ describe("where it stands", () => {
     // Something standing between: not behind it.
     const canSee = (x: number, z: number) => Math.hypot(x - first.x / 2, z - first.z / 2) > 0.2;
     expect(reachSpot({ at: [0, 0], yaw: 0, canStand: open, canSee })).not.toEqual(first);
+  });
+
+  it("is in view as they arrive on a phone held upright, plinth and all, and still off the way straight ahead", () => {
+    const phone = halfViewOf({ fov: 70, aspect: 390 / 844 });
+    expect(phone).toBeCloseTo(17.9, 1);
+    const s = reachSpot({ at: [0, 0], yaw: 0, canStand: open, halfView: phone })!;
+    const far = Math.hypot(s.x, s.z);
+    expect((Math.atan2(Math.abs(s.x) + 0.3, Math.abs(s.z)) * 180) / Math.PI).toBeLessThan(phone + 0.5);
+    expect(far).toBeLessThan(4);
+    expect(Math.abs(s.x)).toBeGreaterThan(0.6);
+    // A desk's wider view takes the first, nearer spot; and where nothing in view is clear, one out of it will do.
+    const desk = halfViewOf({ fov: 70, aspect: 1100 / 700 });
+    expect(reachSpot({ at: [0, 0], yaw: 0, canStand: open, halfView: desk })).toEqual(reachSpot({ at: [0, 0], yaw: 0, canStand: open }));
+    expect(reachSpot({ at: [0, 0], yaw: 0, canStand: (x) => Math.abs(x) > 0.75, canSee: open, halfView: phone })).not.toBeNull();
   });
 });
 
