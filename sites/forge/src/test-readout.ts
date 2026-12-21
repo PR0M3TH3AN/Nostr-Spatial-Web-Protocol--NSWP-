@@ -210,7 +210,7 @@ export function verdictLine(r: Pick<Readout, "rows" | "session">) {
     ? (most === w.gpuMs ? "Graphics takes " : "Forge's own work takes ") + ms(most) + allows
     : w.gpuMs === null
       // A Quest's browsers never report it (Chromium keeps the timer off on Android), so say what the rest suggests.
-      ? w.workMs === null ? "This browser does not report what holds it back." : "Forge's own work is " + ms(w.workMs) + " ms, so it's probably graphics."
+      ? w.workMs === null ? "What holds it back was not recorded." : "Forge's own work is " + ms(w.workMs) + " ms, so it's probably graphics (graphics time not recorded)."
       : "Neither graphics (" + ms(w.gpuMs) + " ms) nor Forge's own work" + (w.workMs === null ? "" : " (" + ms(w.workMs) + " ms)") +
         " fills the frame, so it is something this test does not time.";
   return "Smooth: " + (w.fps >= 65 ? "nearly. " : "no. ") + w.fps + " FPS" + where + ". " + why;

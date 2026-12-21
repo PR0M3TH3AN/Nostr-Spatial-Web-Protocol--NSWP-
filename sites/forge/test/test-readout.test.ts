@@ -79,10 +79,10 @@ it("answers first: smooth or not, and whether graphics, the app or neither holds
   expect(say({ fps: 48, gpuMs: 19, workMs: 6 })).toBe("Smooth: no. 48 FPS. Graphics takes 19 ms a frame, and 72 FPS allows 13.9.");
   expect(say({ fps: 66, workMs: 14.2 })).toBe("Smooth: nearly. 66 FPS. Forge's own work takes 14.2 ms a frame, and 72 FPS allows 13.9.");
   expect(say({ fps: 50 })).toBe("Smooth: no. 50 FPS. Neither graphics (9 ms) nor Forge's own work (6 ms) fills the frame, so it is something this test does not time.");
-  expect(say({ fps: 50, gpuMs: null })).toBe("Smooth: no. 50 FPS. Forge's own work is 6 ms, so it's probably graphics.");
+  expect(say({ fps: 50, gpuMs: null })).toBe("Smooth: no. 50 FPS. Forge's own work is 6 ms, so it's probably graphics (graphics time not recorded).");
   expect(say({ name: "fires", fps: 72 }, { name: "forest", fps: 60, gpuMs: 16 })).toBe(
     "Smooth: no. 60 FPS at the slowest view, forest. Graphics takes 16 ms a frame, and 72 FPS allows 13.9.");
-  expect(say({ fps: 50, gpuMs: null, workMs: null })).toBe("Smooth: no. 50 FPS. This browser does not report what holds it back.");
+  expect(say({ fps: 50, gpuMs: null, workMs: null })).toBe("Smooth: no. 50 FPS. What holds it back was not recorded.");
   expect(verdictLine({ session: "desktop-flat", rows: [base] })).toBe("");
 });
 
