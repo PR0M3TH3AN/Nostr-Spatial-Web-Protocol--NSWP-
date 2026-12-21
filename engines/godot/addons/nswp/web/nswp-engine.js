@@ -77374,6 +77374,13 @@ ${who2}`;
     [0, 7]
   ];
   var MAIN_DOOR_ROOM = { halfWide: 1.4, before: 1.6, fromDoors: DOOR_SPACING + 1, mainHalf: 1.28, doorHalf: 1.01, openingHalf: PORTAL_WIDTH / 2, hiddenMost: 0.25 };
+  function centrepieceSetting(said3) {
+    const o = said3;
+    if (!o || typeof o !== "object" || !Array.isArray(o.at) || o.at.length !== 2 || !o.at.every((n) => typeof n === "number" && Number.isFinite(n))) return null;
+    const half = o.half === void 0 ? 1 : o.half;
+    if (typeof half !== "number" || !Number.isFinite(half) || half <= 0) return null;
+    return { at: [o.at[0], o.at[1]], half };
+  }
   var RAD = Math.PI / 180;
   function spotsFor(o, spots = MAIN_DOOR_SPOTS) {
     const [ax, az] = o.at;
@@ -77383,7 +77390,8 @@ ${who2}`;
       const x = ax - Math.sin(a) * far;
       const z = az - Math.cos(a) * far;
       const doors3 = o.doors ?? [];
-      const why = doors3.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors) ? "near a door" : doors3.some((d) => hides([ax, az], d, [x, z])) ? "hides a door" : (o.keepSeen ?? []).some((k) => hides([ax, az], k.at, [x, z], k.half)) ? "hides the welcome" : (
+      const c = o.centrepiece;
+      const why = c && (Math.hypot(c.at[0] - x, c.at[1] - z) < c.half + MAIN_DOOR_ROOM.mainHalf || hides([ax, az], c.at, [x, z], c.half, 0)) ? "hides the centrepiece" : doors3.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors) ? "near a door" : doors3.some((d) => hides([ax, az], d, [x, z])) ? "hides a door" : (o.keepSeen ?? []).some((k) => hides([ax, az], k.at, [x, z], k.half)) ? "hides the welcome" : (
         // The line straight ahead, as they arrive, is the world's own: what it is about stands there, solid or not (the
         // Observatory's orrery, 2026-12-21). The door's frame never crosses it.
         Math.cos(deg * RAD) > 0 && Math.abs(Math.sin(deg * RAD)) * far < MAIN_DOOR_ROOM.mainHalf ? "covers the middle" : null
@@ -77394,7 +77402,9 @@ ${who2}`;
     });
   }
   function mainDoorCandidates(o, which = "clear of the doors") {
-    return spotsFor(o).filter((c) => (c.why === null || c.why === "covers the middle") === (which === "clear of the doors")).map(({ x, z, facing, points, floor, between, why }) => ({ x, z, facing, points, floor, between, ...why === "covers the middle" ? { middle: true } : {} }));
+    const all = spotsFor(o).filter((c) => (c.why === null || c.why === "covers the middle") === (which === "clear of the doors"));
+    const besides = all.filter((c) => c.why !== "hides the centrepiece");
+    return (besides.length ? besides : all).map(({ x, z, facing, points, floor, between, why }) => ({ x, z, facing, points, floor, between, ...why === "covers the middle" ? { middle: true } : {} }));
   }
   function floorFor(ax, az, x, z) {
     const { halfWide, before } = MAIN_DOOR_ROOM;
@@ -77426,7 +77436,7 @@ ${who2}`;
     const r = (ps) => ps.map(([px, pz]) => [round2(px), round2(pz)]);
     return { floor: r(points), between: r(between) };
   }
-  function hides(at, door2, spot, doorHalf = MAIN_DOOR_ROOM.doorHalf) {
+  function hides(at, door2, spot, doorHalf = MAIN_DOOR_ROOM.doorHalf, hiddenMost = MAIN_DOOR_ROOM.hiddenMost) {
     const lx = door2[0] - at[0];
     const lz = door2[1] - at[1];
     const len = Math.hypot(lx, lz);
@@ -77434,7 +77444,7 @@ ${who2}`;
     const along = ((spot[0] - at[0]) * lx + (spot[1] - at[1]) * lz) / len;
     if (along <= 0 || along >= len) return false;
     const off = Math.abs((spot[0] - at[0]) * lz - (spot[1] - at[1]) * lx) / len;
-    const { mainHalf, hiddenMost } = MAIN_DOOR_ROOM;
+    const { mainHalf } = MAIN_DOOR_ROOM;
     const seen = doorHalf * along / len;
     return off < mainHalf + seen * (1 - 2 * hiddenMost);
   }
@@ -77638,8 +77648,9 @@ ${who2}`;
     const num5 = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? v2 : 0;
     const pair = (v2) => Array.isArray(v2) ? [num5(v2[0]), num5(v2[1])] : [0, 0];
     const doors3 = Array.isArray(o.doors) ? o.doors.slice(0, 200).map(pair) : [];
-    const spots = mainDoorCandidates({ at: pair(o.at), yaw: num5(o.yaw), doors: doors3 });
-    const rest = mainDoorCandidates({ at: pair(o.at), yaw: num5(o.yaw), doors: doors3 }, "the rest");
+    const asked2 = { at: pair(o.at), yaw: num5(o.yaw), doors: doors3, centrepiece: centrepieceSetting(o.centrepiece) };
+    const spots = mainDoorCandidates(asked2);
+    const rest = mainDoorCandidates(asked2, "the rest");
     return JSON.stringify({ place: { title: place.title, url: place.url }, spots, rest });
   }
   function wantsStill() {

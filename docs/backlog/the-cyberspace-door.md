@@ -46,7 +46,8 @@
     draw calls) and `trials/godot-main-door.mjs`. Since 2026-12-21 (the orchestrator, after a builder's walk found it in
     front of the Observatory's orrery): it keeps off the line from the arrival to the middle, with wider spots (to 60°)
     tried before that line and the line itself only where no side is clear; a sign over its own floor moves it; and a
-    world may say exactly where (`mainDoor: { at: [x, z], facing }`). The template takes the setting after the release.
+    world may say exactly where (`mainDoor: { at: [x, z], facing }`), and name its centrepiece in one setting
+    (`centrepiece: { at: [x, z], half }`), which the door never covers (the orchestrator, 2026-12-21). The template takes the setting after the release.
 - **The owner on the look (2026-12-11):** shown the trial's pictures (desk straight on, at an angle and close; the
   made-up headset and a phone straight on), and asked through the orchestrator whether the inside should be darker,
   as in his picture: "It looks right". The look stays as it is.

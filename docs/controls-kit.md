@@ -3386,12 +3386,18 @@ and it goes as that first row does (`portal.main`).
   the arrival (`mainDoorSetting` reads it; `exact` on `mainDoorSpot`). It
   stands there whatever the kit thinks of the place; the console says once
   what is wrong with it, if anything is.
+- **A world that is about one thing** names it: `centrepiece: { at: [x, z], half }`,
+  `half` being half its width in metres as those arriving see it (1 where left
+  out; `centrepieceSetting` reads it). The door never stands in front of any
+  part of it, nor in it ("hides the centrepiece"), unless every spot does.
+  Named or not, the line straight ahead is kept clear.
 - **Nothing where nobody named one:** a visitor who came straight in (no
   client), or whose client names none, or names one on another site than its
   Airlock (dropped whole), has no such door.
 - **Another engine** asks the engine script (`NSWP.mainDoorPlaces`): the same
   spots, each with the floor points it needs, to test with its own rays.
-  Godot's `NswpVisitor` does it by itself (`main_door`, on unless set off).
+  Godot's `NswpVisitor` does it by itself (`main_door`, on unless set off; `centrepiece`
+  and `centrepiece_half` for what the world is about).
 
 - **On a flat screen,** say what is pointed at beside the controls:
   `controls.setTarget("The Tour, at tour.example", ["Five stops that teach

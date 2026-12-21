@@ -83,10 +83,30 @@ export interface MainDoorSpotOptions {
    */
   keepSeen?: readonly { at: readonly [number, number]; half: number }[];
   /**
+   * What the world is about, where it names it (`centrepieceSetting`): the door never stands in front of any part of
+   * it as they arrive, nor in it. Left out, the way straight ahead is all that is kept clear for it.
+   */
+  centrepiece?: Centrepiece | null;
+  /**
    * The world's own word for where it stands (`mainDoorSetting`): there, and nowhere else is tried. What is wrong with
    * the place, if anything is, is said on the try (`but`), for the page to warn its maker.
    */
   exact?: { at: readonly [number, number]; facing?: number } | null;
+}
+
+/** What a world is about, on the floor: where its middle is (x, z), and half its width as seen by those arriving, in metres. */
+export interface Centrepiece {
+  at: readonly [number, number];
+  half: number;
+}
+
+/** A world's `centrepiece` setting, read: `{ "at": [x, z], "half": metres }` (half left out, 1). null for anything else. */
+export function centrepieceSetting(said: unknown): Centrepiece | null {
+  const o = said as { at?: unknown; half?: unknown } | null | undefined;
+  if (!o || typeof o !== "object" || !Array.isArray(o.at) || o.at.length !== 2 || !o.at.every((n) => typeof n === "number" && Number.isFinite(n))) return null;
+  const half = o.half === undefined ? 1 : o.half;
+  if (typeof half !== "number" || !Number.isFinite(half) || half <= 0) return null;
+  return { at: [o.at[0], o.at[1]], half };
 }
 
 /**
@@ -131,7 +151,7 @@ export interface MainDoorTry {
   z: number;
   /** Degrees to the left of the way they face, and metres away (`MAIN_DOOR_SPOTS`). */
   spot: readonly [number, number];
-  why: "near a door" | "hides a door" | "hides the welcome" | "covers the middle" | "no floor" | "in the way" | "not tried" | null;
+  why: MainDoorWhy | "not tried" | null;
   /**
    * On the one taken, what is still wrong with it: where the world said exactly where (`exact`), why the kit would have
    * passed it over; "covers the middle" where the kit found no clear spot to either side.
@@ -149,12 +169,12 @@ export interface MainDoorTry {
   leastBlocked?: { was: MainDoorWhy; blocked: number; of: number };
 }
 /** What can be wrong with a spot. */
-export type MainDoorWhy = "near a door" | "hides a door" | "hides the welcome" | "covers the middle" | "no floor" | "in the way";
+export type MainDoorWhy = "hides the centrepiece" | "near a door" | "hides a door" | "hides the welcome" | "covers the middle" | "no floor" | "in the way";
 
 const RAD = Math.PI / 180;
 
 /** Every spot in order, where it is and the floor it needs, and why it can't be, before any floor is asked. */
-function spotsFor(o: Omit<MainDoorSpotOptions, "canStand">, spots: readonly (readonly [number, number])[] = MAIN_DOOR_SPOTS): (MainDoorCandidate & { spot: readonly [number, number]; why: "near a door" | "hides a door" | "hides the welcome" | "covers the middle" | null })[] {
+function spotsFor(o: Omit<MainDoorSpotOptions, "canStand">, spots: readonly (readonly [number, number])[] = MAIN_DOOR_SPOTS): (MainDoorCandidate & { spot: readonly [number, number]; why: MainDoorWhy | null })[] {
   const [ax, az] = o.at;
   return spots.map((spot) => {
     const [deg, far] = spot;
@@ -163,7 +183,10 @@ function spotsFor(o: Omit<MainDoorSpotOptions, "canStand">, spots: readonly (rea
     const x = ax - Math.sin(a) * far;
     const z = az - Math.cos(a) * far;
     const doors = o.doors ?? [];
-    const why = doors.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors)
+    const c = o.centrepiece;
+    const why = c && (Math.hypot(c.at[0] - x, c.at[1] - z) < c.half + MAIN_DOOR_ROOM.mainHalf || hides([ax, az], c.at, [x, z], c.half, 0))
+      ? "hides the centrepiece"
+      : doors.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors)
       ? "near a door"
       : doors.some((d) => hides([ax, az], d, [x, z]))
         ? "hides a door"
@@ -184,11 +207,13 @@ function spotsFor(o: Omit<MainDoorSpotOptions, "canStand">, spots: readonly (rea
 /**
  * The spots to try, in order, each clear of the world's doors and hiding none of them, with the floor it needs: the
  * whole door's width, room in front to walk up to it, and the way back to where they arrive. An engine with floors of
- * its own (Godot) tries these with its own rays; `mainDoorSpot` with a world's `canStand`.
+ * its own (Godot) tries these with its own rays; `mainDoorSpot` with a world's `canStand`. `the rest`: those that would
+ * be in the way of something of the world's, for where there are no others; in front of its centrepiece only if all are.
  */
 export function mainDoorCandidates(o: Omit<MainDoorSpotOptions, "canStand">, which: "clear of the doors" | "the rest" = "clear of the doors"): MainDoorCandidate[] {
-  return spotsFor(o)
-    .filter((c) => (c.why === null || c.why === "covers the middle") === (which === "clear of the doors"))
+  const all = spotsFor(o).filter((c) => (c.why === null || c.why === "covers the middle") === (which === "clear of the doors"));
+  const besides = all.filter((c) => c.why !== "hides the centrepiece");
+  return (besides.length ? besides : all)
     .map(({ x, z, facing, points, floor, between, why }) => ({ x, z, facing, points, floor, between, ...(why === "covers the middle" ? { middle: true as const } : {}) }));
 }
 
@@ -228,9 +253,11 @@ export function mainDoorTries(o: MainDoorSpotOptions): MainDoorTry[] {
     return tries;
   }
   // Nowhere clear: the spot with the fewest points not clear, its floor and its view, of those clear of the doors and
-  // the welcome; failing any, of those that only hide the welcome; failing any, of them all.
-  const tier = spots.some((c) => c.why === null) ? 0 : spots.some((c) => c.why === "hides the welcome") ? 1 : 2;
-  const inTier = (why: (typeof spots)[number]["why"]) => (tier === 0 ? why === null : tier === 1 ? why === "hides the welcome" : why !== "covers the middle");
+  // the welcome; failing any, of those that only hide the welcome; failing any, of those near or hiding a door. In
+  // front of what the world is about only where every spot is.
+  const aboutTheWorld = (why: (typeof spots)[number]["why"]) => why === "covers the middle" || why === "hides the centrepiece";
+  const tiers: ((why: (typeof spots)[number]["why"]) => boolean)[] = [(why) => why === null, (why) => why === "hides the welcome", (why) => !aboutTheWorld(why), () => true];
+  const inTier = tiers.find((t) => spots.some((c) => t(c.why)))!;
   let best = -1;
   let fewest = Infinity;
   spots.forEach((c, i) => {
@@ -298,7 +325,7 @@ function floorFor(ax: number, az: number, x: number, z: number): { floor: [numbe
  * distance along the line, the far door looks `doorHalf * along / len` wide either side of the line; the main door
  * covers `mainHalf` either side of its own middle, `off` from the line.
  */
-function hides(at: readonly [number, number], door: readonly [number, number], spot: readonly [number, number], doorHalf: number = MAIN_DOOR_ROOM.doorHalf): boolean {
+function hides(at: readonly [number, number], door: readonly [number, number], spot: readonly [number, number], doorHalf: number = MAIN_DOOR_ROOM.doorHalf, hiddenMost: number = MAIN_DOOR_ROOM.hiddenMost): boolean {
   const lx = door[0] - at[0];
   const lz = door[1] - at[1];
   const len = Math.hypot(lx, lz);
@@ -307,7 +334,7 @@ function hides(at: readonly [number, number], door: readonly [number, number], s
   const along = ((spot[0] - at[0]) * lx + (spot[1] - at[1]) * lz) / len;
   if (along <= 0 || along >= len) return false;
   const off = Math.abs((spot[0] - at[0]) * lz - (spot[1] - at[1]) * lx) / len;
-  const { mainHalf, hiddenMost } = MAIN_DOOR_ROOM;
+  const { mainHalf } = MAIN_DOOR_ROOM;
   const seen = (doorHalf * along) / len;
   return off < mainHalf + seen * (1 - 2 * hiddenMost);
 }

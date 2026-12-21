@@ -919,6 +919,9 @@ func place_main_door(visitor: Node3D) -> Node3D:
 			doors.append([d.global_position.x, d.global_position.z])
 	var at := visitor.global_position
 	var asked := {"at": [at.x, at.z], "yaw": visitor.global_rotation_degrees.y, "doors": doors}
+	var about: Variant = visitor.get("centrepiece")
+	if about is Node3D:
+		asked["centrepiece"] = {"at": [about.global_position.x, about.global_position.z], "half": float(visitor.get("centrepiece_half"))}
 	var got: Variant = JSON.parse_string(str(_js.mainDoorPlaces(JSON.stringify(asked))))
 	if not got is Dictionary or not got.get("place") is Dictionary:
 		main_door_tried.append("no main place")

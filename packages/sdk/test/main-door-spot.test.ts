@@ -3,7 +3,7 @@
 // doors, facing them. The doors placed in our worlds, seen and pressed, are trials/main-door-placed.mjs's.
 import { describe, expect, it } from "vitest";
 import { mainDoorPlaces } from "../src/engine.js";
-import { MAIN_DOOR_ROOM, MAIN_DOOR_SPOTS, mainDoorCandidates, mainDoorSetting, mainDoorSpot, mainDoorTries } from "../src/main-door-spot.js";
+import { centrepieceSetting, MAIN_DOOR_ROOM, MAIN_DOOR_SPOTS, mainDoorCandidates, mainDoorSetting, mainDoorSpot, mainDoorTries } from "../src/main-door-spot.js";
 
 const open = () => true;
 const RAD = Math.PI / 180;
@@ -195,6 +195,39 @@ describe("the main door's spot", () => {
     expect(mainDoorTries({ ...o, exact: { at: [0, -2] } })[0]).toMatchObject({ x: 0, z: -2, why: null, but: "covers the middle" });
     expect(mainDoorTries({ ...o, exact: { at: [4, 1] }, doors: [[5, 1]] })[0]!.but).toBe("near a door");
     expect(mainDoorTries({ ...o, exact: { at: [4, 1] }, canStand: () => false })[0]!.but).toBe("no floor");
+  });
+
+  it("never stands in front of the centrepiece a world names, nor in it", () => {
+    // Every spot tried from the arrival at (0, 5) facing -Z, against things of several widths in several places.
+    for (const centrepiece of [{ at: [0, -3], half: 2.7 }, { at: [2.5, -4], half: 1.5 }, { at: [-2.5, 0.7], half: 0.5 }] as const) {
+      const taken = mainDoorTries({ at: [0, 5], yaw: 0, canStand: open, centrepiece }).find((t) => t.why === null)!;
+      expect(taken.leastBlocked).toBeUndefined();
+      // As seen from the arrival: the door's edges and the centrepiece's, by the angle each is at.
+      const seen = (x: number, z: number, half: number) => {
+        const [mid, wide] = [Math.atan2(x, 5 - z), Math.atan(half / Math.hypot(x, 5 - z))];
+        return [mid - wide, mid + wide];
+      };
+      const door = seen(taken.x, taken.z, MAIN_DOOR_ROOM.mainHalf);
+      const thing = seen(centrepiece.at[0], centrepiece.at[1], centrepiece.half);
+      expect(door[1]! < thing[0]! + 0.02 || door[0]! > thing[1]! - 0.02, JSON.stringify(centrepiece)).toBe(true);
+    }
+    // On the first spot itself, or the next: passed over by name.
+    const first = mainDoorTries({ at: [0, 0], yaw: 0, canStand: open })[0]!;
+    expect(mainDoorTries({ at: [0, 0], yaw: 0, canStand: open, centrepiece: { at: [first.x, first.z], half: 0.4 } })[0]!.why).toBe("hides the centrepiece");
+  });
+
+  it("covers the centrepiece only when every spot does, before which it would rather hide a door", () => {
+    const all = mainDoorTries({ at: [0, 0], yaw: 0, canStand: open, centrepiece: { at: [0, -9], half: 60 } });
+    expect(all.filter((t) => t.why === null)).toHaveLength(1);
+    const doors = MAIN_DOOR_SPOTS.map(([deg, far]) => [-Math.sin(deg * RAD) * far, -Math.cos(deg * RAD) * far] as const);
+    const taken = mainDoorTries({ at: [0, 0], yaw: 0, canStand: open, doors, centrepiece: { at: [0, -9], half: 2 } }).find((t) => t.why === null)!;
+    expect(taken.leastBlocked!.was).toBe("near a door");
+  });
+
+  it("reads a world's centrepiece: where, and half its width, a metre where it isn't said", () => {
+    expect(centrepieceSetting({ at: [0, -3], half: 2.7 })).toEqual({ at: [0, -3], half: 2.7 });
+    expect(centrepieceSetting({ at: [0, -3] })).toEqual({ at: [0, -3], half: 1 });
+    for (const said of [undefined, null, true, [0, -3], { at: [0] }, { at: [0, "3"] }, { at: [0, -3], half: 0 }, { at: [0, -3], half: "2" }]) expect(centrepieceSetting(said)).toBeNull();
   });
 
   it("reads a world's setting: none, exactly there, or the kit's choice", () => {
