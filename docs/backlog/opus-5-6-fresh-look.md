@@ -24,7 +24,7 @@ Ranked by how badly it hurts the person who meets it. "Merged" isn't live.
 | 12 | A buyer pays and isn't shown what they bought | BitUnlock | Being built |
 | 13 | A maker lists a product and gets nothing to share | BitUnlock | Its BitRoad page is the answer (decision C, yes); being built |
 | 14 | On 320 and 640 m Forge maps, only the middle 94 m has sun shadows | Forge | From the code; to be photographed, then costed |
-| 15 | The starter room opens on the back of a bench, all in one colour | Builder | Layout being changed; the second colour comes to the owner as pictures |
+| 15 | The starter room opens on the back of a bench, all in one colour | Builder | Layout ready (template 319); the owner chose warm lamps beside the benches, being built |
 | 16 | In the Observatory, the Cyberspace door hides the centrepiece | Builder | Approved, after 15 |
 | 17 | Publishing a world takes about eight commands and an upload | Builder | A plan first |
 | 18 | The playground's agents can't answer plain questions: 1 of 14 remarks got a fitting reply, and "What is this place?" was taken as an insult | NSWP-Agents | Written, being tested |

@@ -63,9 +63,7 @@ Answered 2026-12-21, "Yes to all":
 - [x] **F. Paying inside a world with any Lightning wallet:** scan each payment code. BitLogin builds it after its sign-in fix.
 - [x] **BitBrowser's new home page:** approved. It comes in the next BitBrowser update.
 
-- [ ] **G. The starter room's warm lamps** (no hurry). Every new world starts in this room, and today it is all one colour. You have
-  the pictures. **A (recommended):** two warm lamps beside the benches. **B:** three along the back wall. Or neither. In both, the
-  plinth holds a small model of the room.
+- [x] **G. The starter room's warm lamps:** A, two beside the benches (2026-12-21). It comes in the kit release after 0.172.0.
 - [ ] **H. May BitUnlock give sellers credit?** (no hurry; needed before selling opens to everyone). It would let a buyer scan one
   code instead of two: the seller gets the full price, and BitUnlock bills the seller for its fee later. The risk is a
   seller who never pays that fee and starts again under a new name. BitUnlock would lose those fees; a buyer never would.
