@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **One silent relay no longer holds up names, scores and what is for sale.** The kit waited for its slowest relay, up to four seconds and more, before showing what the first had already sent. Names, scoreboards, achievements, door ratings, a paid world's prices, and your own file hosts and relays now come 0.3 s after the first relay that has them finishes, and a newer version from a slower relay takes its place. "Not found" is still said only when every relay has finished. Who may enter a world, where a private message goes and which address a world is at still wait for them all. For makers: `askSoon` in the SDK, `soonMs` and `onRest` in core's `queryRelays`.
+
 ## 0.172.0
 
 - **The kit's plugin, cut for kit 0.172.0** (`plugins/bitportal-kit/`, version 0.172.0): changed since kit 0.171.0: check-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

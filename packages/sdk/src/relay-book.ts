@@ -9,15 +9,17 @@
  * and is never sent anywhere.
  */
 import { createNoAnswer } from "./no-answer.js";
-import { cleanRelayUrl, DISCOVERY, DISCOVERY_RELAYS, learnRelays, pickDiscovered, pickRelays, publishEvent, queryRelays, readRelayList, RELAY_DISCOVERY_KIND, RELAY_LIST_KIND, RELAY_PICK, verifyEvent, WRAP_KIND, type DiscoveredRelays, type Filter, type NostrEvent, type QueryResult, type RelayNotes } from "@nswp/core";
+import { cleanRelayUrl, DISCOVERY, DISCOVERY_RELAYS, learnRelays, pickDiscovered, pickRelays, publishEvent, queryRelays, readRelayList, RELAY_DISCOVERY_KIND, RELAY_LIST_KIND, RELAY_PICK, verifyEvent, WRAP_KIND, type DiscoveredRelays, type Filter, type NostrEvent, type QueryOptions, type QueryResult, type RelayNotes } from "@nswp/core";
 
 /**
  * `queryRelays`, or a stand-in for it, as an option. Written as a method, so a stand-in made for one filter is taken
  * as well: it is handed several only by a caller that asks with several (the item store, `ITEM_ASK_TOGETHER`).
  */
 interface Querying {
-  query?(relays: string[], filter: Filter | Filter[], timeoutMs?: number, o?: { onEvent?: (event: NostrEvent) => void }): Promise<QueryResult>;
+  query?(relays: string[], filter: Filter | Filter[], timeoutMs?: number, o?: Pick<QueryOptions, "onEvent" | "soonMs" | "onRest">): Promise<QueryResult>;
 }
+/** Answered soon after the first relay that has it, and told once more when all have finished (core `queryRelays`). */
+type Soon = Pick<QueryOptions, "soonMs" | "onRest">;
 
 const KEY = "nswp:relays";
 let notes: RelayNotes | null = null;
@@ -120,11 +122,27 @@ export async function sendWell(event: NostrEvent, o: { own: string[]; usual: str
 }
 
 /** Ask the relays that are working, and remember how each answered. */
-export async function askWell(filter: Filter | Filter[], o: { own: string[]; usual: string[]; timeoutMs?: number; now?: () => number; onEvent?: (event: NostrEvent) => void } & Querying): Promise<QueryResult> {
+export async function askWell(filter: Filter | Filter[], o: { own: string[]; usual: string[]; timeoutMs?: number; now?: () => number; onEvent?: (event: NostrEvent) => void } & Soon & Querying): Promise<QueryResult> {
   const now = o.now ?? (() => Date.now());
   const asked = relaysWell(o, now()).relays;
   // Where none of them answers, a few that monitors have found working are asked (NIP-66).
-  return queryBacked(asked, filter, o.timeoutMs ?? 4000, { ...(o.query ? { query: o.query } : {}), now, ...(o.onEvent ? { onEvent: o.onEvent } : {}) });
+  return queryBacked(asked, filter, o.timeoutMs ?? 4000, { ...(o.query ? { query: o.query } : {}), now, ...(o.onEvent ? { onEvent: o.onEvent } : {}), ...soonOf(o) });
+}
+const soonOf = (o: Soon): Soon => ({ ...(o.soonMs !== undefined ? { soonMs: o.soonMs } : {}), ...(o.onRest ? { onRest: o.onRest } : {}) });
+
+/**
+ * `askWell` for what a screen waits on: `use` is given what was found soon after the first relay that has it
+ * (`RELAY_PICK.soonMs`), and once more with everything when the last has finished. `whole` says which: only then does
+ * "not found" mean anything, and only then is a newer version of a note sure to have come. Null where asking failed.
+ * Done once `use` has been called the first time.
+ */
+export async function askSoon(filter: Filter | Filter[], o: Omit<Parameters<typeof askWell>[1], "soonMs" | "onRest">, use: (got: QueryResult | null, whole: boolean) => void): Promise<void> {
+  // The whole answer never comes before the first has been used.
+  let first = false;
+  let rest: QueryResult | null = null;
+  const got = await askWell(filter, { ...o, soonMs: RELAY_PICK.soonMs, onRest: (all) => (first ? use(all, true) : void (rest = all)) }).catch(() => null);
+  first = true;
+  use(rest ?? got, !!rest || !got?.early);
 }
 
 // ---- A person's own notes, looked for well. Asked of their own relays (NIP-65) and the usual ones, and where it is
@@ -509,11 +527,18 @@ const maySendBackUp = (relays: readonly string[], o: { publish?: unknown; query?
  * Ask relays, and where none of them answers, ask a few that monitors have found working. The same call as the
  * core's `queryRelays`: for anything that asks relays and would rather have an answer than none.
  */
-export async function queryBacked(relays: string[], filter: Filter | Filter[], timeoutMs = 4000, o: { now?: () => number; onEvent?: (event: NostrEvent) => void } & Querying = {}): Promise<QueryResult> {
+export async function queryBacked(relays: string[], filter: Filter | Filter[], timeoutMs = 4000, o: { now?: () => number; onEvent?: (event: NostrEvent) => void } & Soon & Querying = {}): Promise<QueryResult> {
   const query = o.query ?? queryRelays;
   const now = o.now ?? (() => Date.now());
   const each = o.onEvent ? { onEvent: o.onEvent } : {};
-  const got = await query(relays, filter, timeoutMs, each);
+  // Relays that hadn't finished at an early answer are remembered once they have: slow to answer is not failing.
+  let known: Record<string, string> = {};
+  const onRest = (whole: QueryResult) => {
+    learnFrom(Object.fromEntries(Object.entries(whole.relays).filter(([url]) => known[url] === undefined)), now());
+    o.onRest?.(whole);
+  };
+  const got = await query(relays, filter, timeoutMs, o.soonMs === undefined ? each : { ...each, soonMs: o.soonMs, onRest });
+  known = got.relays;
   learnFrom(got.relays, now());
   if (!mayAskBackUp(relays, o) || Object.values(got.relays).some((said) => said === "eose")) return got;
   const more = (await foundRelays({ not: relays, ...o })).open.slice(0, BACKUP_AT_ONCE);
