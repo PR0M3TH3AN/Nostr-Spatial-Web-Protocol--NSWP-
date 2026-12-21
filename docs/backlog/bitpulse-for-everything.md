@@ -18,7 +18,8 @@
   COMBATRIG matches and AI companions, and BitRoad's product and shop pages: what loads and what fails, never who or what
   was said. The owner's answer: "Yes, count them". The words beside the switch change first, and people who saw the old
   notice see the new one once. A small count shows as "under 5".
-- **Still open with the owner:** whether a speed test result someone has read may be sent with their own press when the
-  browser says not to track. The Forge's README promises today that reports honour that signal.
+- **Decided 2026-12-21:** the Forge's new speed test result may be sent when someone has read it and presses Send, also
+  where the browser says not to track. The owner's answer: "Yes, allow it". The Forge's README promised otherwise, so its
+  wording changes first. The daily totals and the older reports still honour that signal.
 - **Done when:** the orchestrator can answer "is it working, is it fast, what broke?" for each app from BitPulse alone, and
   the laptop route is gone from BitBrowser.
