@@ -20,10 +20,8 @@ your BitRelay allowance; the kit plugin 0.166.1; and the BitUnlock steps up to l
   nothing to do until the orchestrator says so. It waits on BitPortal's roster review (bitportal #612, now that BitLogin
   #262 is live), BitAgents' backlog tools (nswp-agents #222) and the import route (bitportal #602 with nswp-agents
   #218). Then it is: Agents, Backlog, Who takes part, tick the base agents, sign.
-- [ ] **4. On the desktop: one command for its network card** (a minute; needs your password there). Downloads on that
-  machine sometimes arrive damaged, on 2026-12-11 and again today, and its network card is the main suspect. This makes
-  Linux check each packet itself instead of trusting the card: `sudo ethtool -K eno1 rx off`. It lasts until the next
-  restart, and `sudo ethtool -K eno1 rx on` puts it back. If the damaged downloads stop, we make it permanent.
+- [x] **4. On the desktop: the network card's setting.** You ran it on 2026-12-21, and the desktop confirms it is on. A download
+  test under load is queued. The setting lasts until the next restart; if the test is good, one more command makes it permanent.
 
 ## In the headset (about 30 minutes, in this order)
 
@@ -65,7 +63,9 @@ Answered 2026-12-21, "Yes to all":
 - [x] **F. Paying inside a world with any Lightning wallet:** scan each payment code. BitLogin builds it after its sign-in fix.
 - [x] **BitBrowser's new home page:** approved. It comes in the next BitBrowser update.
 
-No decision is waiting on you now.
+- [ ] **G. The starter room's warm lamps** (no hurry). Every new world starts in this room, and today it is all one colour. You have
+  the pictures. **A (recommended):** two warm lamps beside the benches. **B:** three along the back wall. Or neither. In both, the
+  plinth holds a small model of the room.
 
 Your idea of calling BitPortal Agents "BitAgents" everywhere is written down as a proposal in
 [backlog/fleet-on-bitagents.md](backlog/fleet-on-bitagents.md). The BitAgents session will list what it would change
