@@ -61,6 +61,13 @@ For each check, tell the orchestrator what you saw, in a sentence or two. The fu
   selling plan says 8%. The orchestrator recommends 8% everywhere, since makers are already told that figure. Settle it
   before the first real seller joins. It comes out of the listed price; a buyer never pays it on top.
 
+- [ ] **E. Let every Claude session hear you from BitPortal Agents.** Today a session gets your reply only if it was told
+  to open its inbox. This adds two entries to your Claude settings (`~/.claude/settings.json`), run when a session starts
+  and each time it stops, so every session in the Claude app opens its inbox by itself and your message wakes it. Only
+  messages signed with your key count. Your other settings stay as they are, a copy of the old file is kept, and one
+  command takes it out. It covers Claude app sessions in every project on the laptop, not only BitBlocks. Tried on a
+  throwaway session, not yet inside the Claude app. The orchestrator recommends yes, and makes the change on your word.
+
 Your idea of calling BitPortal Agents "BitAgents" everywhere is written down as a proposal in
 [backlog/fleet-on-bitagents.md](backlog/fleet-on-bitagents.md). The BitAgents session will list what it would change
 and what each costs; nothing waits on you for it today.
