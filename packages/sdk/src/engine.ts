@@ -31,7 +31,7 @@ import { checkDestination, KIT_VERSION, startMeter, type PortalDestination } fro
 import { createEngineCrossing, type EngineCrossing } from "./engine-crossing.js";
 import { earlyMenu, engineParts, loadingLine, onMenu, play as playCue, roomChanged, tellEngine } from "./engine-menu.js";
 import { hereAs, identityHost } from "./ui/identity.js";
-import { arrival as arrivals, configure, portal, startingForm, type GoOptions } from "./index.js";
+import { arrival as arrivals, configure, portal, startingForm, stayedLine, whyStayed, type GoOptions, type StayedWhy } from "./index.js";
 
 export { acoustics, bounds, bump, check, claim, cover, door, events, gate, headset, jumped, kit, load, menu, moved, offers, open, play, playing, presence, run, save, say, target, view, who, worldMenu } from "./engine-menu.js";
 export { frame } from "./engine-world.js";
@@ -165,20 +165,23 @@ export function failed(words: string): void {
 }
 
 /** Shut the room's doors round the visitor, then go. Without a room, go at once. */
-function leaveThen(to: { title: string; address: string }, going: (stayed: () => void) => Promise<boolean | void>): void {
+function leaveThen(to: { title: string; address: string }, going: (stayed: (why: StayedWhy) => void) => Promise<boolean | void>): void {
   if (room?.state === "leaving" || room?.state === "shut") return;
   const id = ++departure;
-  const stayed = () => {
+  const stayed = (why: StayedWhy) => {
     if (id !== departure) return;
     departure++;
     room?.stayed();
+    const line = stayedLine(why, "row");
+    if (line) engineParts()?.controls.say(line);
   };
+  const broke = (error: unknown) => stayed(whyStayed(error));
   const dispatch = () => {
-    if (id === departure) void going(stayed).then((sent) => { if (sent === false) stayed(); }, stayed);
+    if (id === departure) void going(stayed).then((sent) => { if (sent === false) stayed("failed"); }, broke);
   };
   if (!room) return dispatch();
   playCue("cross");
-  void room.leave(to).then(dispatch, stayed);
+  void room.leave(to).then(dispatch, broke);
 }
 
 /** What the visitor's state adds to the link that takes them on, from what the engine says of it. Nothing unknown passes. */
