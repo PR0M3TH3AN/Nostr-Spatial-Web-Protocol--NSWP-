@@ -2360,11 +2360,11 @@ BitBrowser on the Quest, with the headset at its usual 72 Hz, after it has been 
 
 1. Back in Lantern Tarn (as in A1), turn the wrist, then **Forge → Settings → Performance monitor**. A small readout
    appears above and left of centre: frames per second, the headset's Hz and the longest frame in each half second.
-2. Press **Fit** so the whole map is on the table. Choose **Raise**.
+2. On the wrist, **View → Fit**, so the whole map is on the table. Then choose **Raise**.
 3. Make three strokes with the default brush, each about a hand's length across the table. Watch the readout while
    you drag, then for two seconds after letting go. Screenshot the readout just after the third.
-4. Press **A** until the brush is about 24 m across on its label (or as near as you can), and make three more strokes
-   the same way. Screenshot again.
+4. Hold **A** until the brush sphere is about 8 cm across on the table (about 48 m across on the map), and make
+   three more strokes the same way. Screenshot again.
    - Pass: the readout stays at 71 FPS or more while you drag, and the longest frame stays at 50 ms or less, during
      the drag and just after you let go.
    - Also say how the ground followed your hand: **instant**, **a beat behind**, or **laggy**. The readout can't show
