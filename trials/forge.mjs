@@ -1212,9 +1212,9 @@ async function highlandTrial() {
         window.__nswpTest.controls.signal("show:view");
       });
       await frames(14);
-      const shown=await ev(labels=>labels.map(l=>!!window.__nswpTest.console.sheet.whereIs(l)),[lines["forge-route-verdict"],lines["forge-route-worst"],...views,lines["forge-route-identity"]]);
-      console.log("Wrist lines in one view",shown.filter(Boolean).length,"of",shown.length);
-      check("the answer and the worst view are on the wrist without scrolling",shown[0]&&shown[1],shown);
+      // The lines have no place of their own to ask for (only what can be pressed has): they come in this order from an unscrolled list, and the picture is there to look at.
+      const panel=await ev(()=>({lines:window.__nswpTest.console.describe().lines,scroll:window.__nswpTest.console.sheet.state.rowsScroll}));
+      check("the answer and the worst view lead the wrist's lines, unscrolled",panel.scroll===0&&panel.lines[1]===lines["forge-route-verdict"]&&panel.lines[2]===lines["forge-route-worst"],panel);
       await h.shot("route-wrist");
       const download=page.waitForEvent("download",{timeout:5000});
       await press("-save");
@@ -1271,7 +1271,7 @@ async function highlandTrial() {
       const first=await titled("Woodland Dive");
       await named.ev(()=>window.__nswpTest.controls.run("fg-bellwater640"));
       const second=await titled("Bellwater 640 m");
-      await named.ev(()=>window.__nswpTest.controls.run("fg-blank"));
+      await named.ev(()=>window.__nswpTest.controls.run("fg-seed","7"));
       const third=await titled("own world");
       const visit=await named.ev(()=>{window.dispatchEvent(new Event("pagehide"));return window.__visits.at(-1);});
       console.log("Map names",said2,visit?.label,visit?.startup?.map(s=>s.name));
