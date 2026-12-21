@@ -6,6 +6,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **Forge terrain workers.** The ground maker hands a stroke's chunks out a few at a time as workers finish, sends a chunk back to the worker that built it last, and lets an idle worker take from a busy one. It uses up to six workers on a desktop and stays at three in a headset. Save hashing skips building error paths unless a value is refused.
 
+## 0.171.0
+
+- **The kit's plugin, cut for kit 0.171.0** (`plugins/bitportal-kit/`, version 0.171.0): nothing in it changed since kit 0.170.1, so there is nothing new to publish.
 - **Local headset panels.** A client can provide one interactive surface for a client tab in the floating console. Pointer hits and stick scrolling stay on that surface. Worlds cannot register one through the bridge.
 
 - **Headset conversations.** Recent messages show the correct age. Long thread names and suggestions stay within their fields, leaving Close, Send and the other tabs accessible.

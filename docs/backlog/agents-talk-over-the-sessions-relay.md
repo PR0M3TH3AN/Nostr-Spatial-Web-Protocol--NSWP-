@@ -24,7 +24,11 @@
 - **The owner's word, 2026-12-14:** "yes build the nostr bridge for astra too. So i can use both to build together and
   we can coordinate better." The Sessions trial (NSWP 1595) is the live proof this waited on. Adding the block to his
   Codex config stays his step, from the PR's exact lines.
-- **State:** building (NSWP-Agents, 2026-12-14); the folder is the stopgap until it's in.
+- **State (2026-12-21):** building. D346 to D348 landed in nswp-agents (each computer says what it has; a shared
+  backlog across computers, kept on the relays with no keeper). The backlog roster's review is
+  [bitlogin #256](https://github.com/PR0M3TH3AN/bitlogin/pull/256) (merged to beta) and
+  [bitportal #612](https://github.com/PR0M3TH3AN/bitportal/pull/612) (draft).
+  Earlier state: building (NSWP-Agents, 2026-12-14); the folder is the stopgap until it's in.
 
 ## Live, and the waker (the owner, 2026-12-14)
 

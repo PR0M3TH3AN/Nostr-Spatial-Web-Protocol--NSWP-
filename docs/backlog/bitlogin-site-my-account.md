@@ -5,7 +5,8 @@
   Account" or something?"
 - **Who:** BitLogin (its site and its account page); the builder for the kit's half (the You tab's row that opens
   the account page in a world).
-- **State:** asked; briefed to BitLogin the same day, as a plan first, then a branch to beta. Going to BitLogin's main
+- **State (2026-12-21):** live on bitlogin.network since 2026-12-11 (BitLogin 169, in release e328f0d).
+  Earlier state: asked; briefed to BitLogin the same day, as a plan first, then a branch to beta. Going to BitLogin's main
   is the owner's word, as every change there is.
 
 ## What is there today (read live, 2026-12-10)

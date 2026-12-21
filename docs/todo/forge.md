@@ -13,8 +13,8 @@ BitPortal Agents reads open checkboxes from this file through the NSWP backlog i
 - [x] Expand broad sculpt capacity and add peak softening. Keep separate limits for full-resolution volume operations.
 - [x] Edit roads after placement and start dirt and cobble without painted lines. Isolate baked ground from its render target and select active lights from a larger authored set.
 - [x] Fix Forge brush ordering over water and editor hand opacity. Limit headset guide lines to the visible menu panels and keyboard with a small aim margin. The simulated wrist trial passed 138 checks.
-- [ ] Deploy the Forge water and menu guide fix after release approval. Verify the build stamp and asset readback.
-- [ ] Check Forge editing on a physical Quest 3S over ocean, pond and waterfall surfaces. Aim at a menu edge, through the empty centre, at the keyboard and back at the ground. Verify hand visibility, brush clipping, both wrists, menu closure and Explore mode. Steps for the owner: [Quest check 111](../owner-quest-checks.md#111-the-forge-over-water-brush-hands-and-the-menus-guide-lines-five-minutes-once-forge-build-f464c5e7-is-live).
+- [x] Deploy the Forge water and menu guide fix after release approval. Verify the build stamp and asset readback. Live on 2026-12-21 as build f464c5e7 (main 358ab1c3). The build stamp, app, workers, maps and manifest matched the build, and the eight door events and seven posts read back.
+- [ ] Check Forge editing on a physical Quest 3S over ocean, pond and waterfall surfaces. Aim at a menu edge, through the empty centre, at the keyboard and back at the ground. Verify hand visibility, brush clipping, both wrists, menu closure and Explore mode. Steps for the owner: [Quest check 111](../owner-quest-checks.md#111-the-forge-over-water-brush-hands-and-the-menus-guide-lines-five-minutes-live-since-2026-12-21-forge-build-f464c5e7).
 - [ ] Measure Lantern Tarn · Builders on Quest 3S and laptop using the same build and route. Record cold and warm results, frame gaps and scene counts. Keep this local measurement separate from Bellwater reporting.
 
 ## Local integration checks
