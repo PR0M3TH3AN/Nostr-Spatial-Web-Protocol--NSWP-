@@ -182,13 +182,13 @@ export function worstLine(rows: readonly ReadoutRow[]) {
  * second, in the same file as these when a Dev build's log goes to the laptop: BitPulse's reader joins the two. The
  * same numbers as the wrist's, nothing about the visitor. A test that stops early prints no result.
  */
-export function perfLog(session: Readout["session"]) {
-  const run = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join("");
+export function perfLog(session: Readout["session"], run = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join("")) {
   const say = (what: string, rest: string) => {
     if (session !== "desktop-flat") console.info("FORGE-PERF " + what + " " + run + " " + rest);
   };
   return {
-    start: (view: string) => say("start", view),
+    /** `size` is the headset's real framebuffer, "3360x1760", where a test changes it. */
+    start: (view: string, size?: string) => say("start", size ? view + " " + size : view),
     end: (view: string) => say("end", view),
     result: (r: Readout) => say("result", JSON.stringify(r)),
   };

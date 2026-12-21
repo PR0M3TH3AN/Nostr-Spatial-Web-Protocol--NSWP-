@@ -222,8 +222,10 @@ export class Atmosphere {
       ? 2.64/this.haze.density : Infinity;
   }
   localShadow=false;
+  /** A test's: no sun shadow, as in the overview. */
+  shadowless=false;
   before(renderer: T.WebGLRenderer, overview: boolean) {
-    const enabled = this.requested && !overview && this.model.visible;
+    const enabled = this.requested && !this.shadowless && !overview && this.model.visible;
     if (enabled && !this.sun.castShadow) this.invalidate();
     this.sun.castShadow = enabled;
     if (!enabled && !this.localShadow) {

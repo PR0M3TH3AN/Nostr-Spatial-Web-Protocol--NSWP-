@@ -30,6 +30,7 @@ import { desktopWelcome, mobileWelcome } from "./welcome.js";
 import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
 import { openForgePage, opening } from "./opening.js";
+import { chooseEye, chooseRoute, installFrameCost, readAt } from "./frame-cost.js";
 import { mapLabel, ourMaps, startMap } from "./map-label.js";
 import { short } from "./test-readout.js";
 
@@ -58,6 +59,8 @@ let firstVisit = phoneNotice;
 let forge: Forge | null = null;
 // Keep the signer frame stable while editing, walking or in XR.
 configure({ signerRetry: "in-place" });
+const cost = stress640 ? readAt(location.search) : null;
+chooseRoute(cost);
 const label = mapLabel(() => short(runningBuild()));
 void startWorld({
   site: pump ? "forge-pump-dusk" : highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
@@ -100,6 +103,7 @@ void startWorld({
     // Register synchronously. An immediate headset arrival can connect both
     // controllers before the recipe loads or a window animation frame runs.
     const xr = kit.editorXR?.();
+    chooseEye(cost, xr);
     const hands: (XRInputSource | null)[] = [null, null];
     if (xr) for (const i of [0, 1]) {
       const ray = xr.getController(i);
@@ -347,6 +351,7 @@ void startWorld({
           const {installSharing}=await import("./stress-controls.js");
           sharing=installSharing(kit,kit.monitor,pulse,()=>forge!.adaptiveReading(),forge);
         }
+        if(stress640)installFrameCost(kit,forge,cost);
         const sceneRows=sceneBenchmark(kit,forge,visiting);
         if (!stress640) {
           const current = forge;
