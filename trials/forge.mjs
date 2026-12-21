@@ -2669,7 +2669,7 @@ async function worldTrials() {
     const a = await m.forge();
     await click("Preview");
     await click("Properties");
-    for (const label of ["Selected · Tint", "Selected · Power", "Selected · Range", "Ambient", "Sun", "Sun direction", "Sun altitude"]) {
+    for (const label of ["Selected · Tint", "Power", "Range", "Ambient", "Sun", "Sun direction", "Sun altitude"]) {
       if (label.startsWith("Selected")) await row(new RegExp("^" + label));
       else await sheet.getByRole("slider",{name:label,exact:true}).press("ArrowRight");
       check("lighting: " + label, await until(f => f.ready && f.root !== a.root && f.meshing.bytes === a.meshing.bytes), await m.forge());
