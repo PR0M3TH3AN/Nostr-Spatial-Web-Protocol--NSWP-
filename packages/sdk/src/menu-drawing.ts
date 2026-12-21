@@ -44,6 +44,7 @@ export interface MenuBox {
 
 /** The sheet, laid out for one tab. */
 export interface SheetLayout {
+  local?: import("./ui/model.js").ConsolePanel;
   workspace?: true;
   workspacePanels?: readonly {x:number;y:number;w:number;h:number}[];
   width: number;
@@ -1148,6 +1149,7 @@ export interface MenuDrawingOptions {
   /** Whether it can be seen just now: nothing is drawn that nobody sees. */
   shown?: () => boolean;
   /** Local XR console only. Never draw a world's workspace on a client tab. */
+  localPanel?: (section: string) => import("./ui/model.js").ConsolePanel | undefined;
   workspace?: boolean;
   /** Told each time a picture has been drawn anew. */
   painted?: (what: "sheet" | "bar") => void;
@@ -1247,7 +1249,8 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
       const slid = (s: UiSectionView) => ({ ...s, items: s.items.map((i) => (i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i)) });
       const now = saidNow();
       const section = view.sections.find(s => s.id === d.section);
-      const desk = opts.workspace && section?.world && view.theme.scale <= 1 ? section.workspace?.() : undefined;
+      const local = opts.workspace && section && !section.world ? opts.localPanel?.(section.id) : undefined;
+      const desk = local ?? (opts.workspace && section?.world && view.theme.scale <= 1 ? section.workspace?.() : undefined);
       const sig = JSON.stringify([desk?.key, view.title, view.theme, view.looks, view.pins, view.pinsFull, (desk && section ? [section] : view.sections).map(slid), look, desk ? null : now]);
       let drew = false;
       if (sig !== sheetDrawn) {
@@ -1272,7 +1275,7 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
           };
           const fixed = out.fixed.map(box);
           const blank = {id:"",kind:"line",x:0,y:0,w:0,h:0};
-          sheetLayout = {workspace:true,workspacePanels:out.panels,width,height,section,tabs:fixed,tabsScroll:0,more:{left:false,right:false},
+          sheetLayout = {workspace:true, ...(local && {local}),workspacePanels:out.panels,width,height,section,tabs:fixed,tabsScroll:0,more:{left:false,right:false},
             rowsAt:out.viewport,rowsContent:out.content,rows:out.rows.map(box),note:null,said:null,says:blank,pin:null,
             close:fixed.find(b=>b.id==="close") ?? blank};
           d.rowsScroll = Math.max(0, Math.min(d.rowsScroll, out.content - out.viewport.h));
@@ -1313,7 +1316,7 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
         if (L.more[side] && y < (L.tabs[0]?.y ?? 0) + (L.tabs[0]?.h ?? 0) && (side === "left" ? x < 1 + M.width : x >= L.width - 1 - M.width)) return `tabs-${side}`;
       }
       const band = tabsBand(L);
-      for (const t of L.tabs) if (within(t, L.tabsScroll) && wholeTabShown(t, L.tabsScroll, band)) return t.id;
+      for (const t of L.tabs) if (within(t, L.tabsScroll) && (L.local || wholeTabShown(t, L.tabsScroll, band))) return t.id;
       if (L.rowsAt && y >= L.rowsAt.y + 1 && y < L.rowsAt.y + L.rowsAt.h) {
         const scroll = Math.max(0, Math.min(d.rowsScroll, L.rowsContent - L.rowsAt.h));
         for (const b of L.rows) if (b.item && b.kind !== "line" && within(b, 0, scroll)) return b.id;

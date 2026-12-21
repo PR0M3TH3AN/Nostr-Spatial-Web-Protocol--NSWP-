@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Local headset panels.** A client can provide one interactive surface for a client tab in the floating console. Pointer hits and stick scrolling stay on that surface. Worlds cannot register one through the bridge.
+
 - **Headset conversations.** Recent messages show the correct age. Long thread names and suggestions stay within their fields, leaving Close, Send and the other tabs accessible.
 
 - **Forge doors.** Place a framed BitPortal door or an invisible level transition and pick a signed destination. My Worlds can capture a spawn panorama, prepare a public Blossom gallery and sign the listing for host review. A map using the new frame requires recipe format 4. Existing volumes retain their format.

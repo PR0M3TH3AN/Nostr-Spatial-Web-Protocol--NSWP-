@@ -170,6 +170,12 @@ export interface UiCard {
 }
 
 /** Optional local canvas layout for a world's own XR tools. Never sent over the menu bridge. */
+/** Local client code only. Never part of a section sent over a bridge. */
+export interface ConsolePanel extends WorldSheet {
+  press(id: string): void;
+  scroll(x: number, y: number, delta: number): void;
+}
+
 export interface WorldSheet {
   key: string;
   width: number;

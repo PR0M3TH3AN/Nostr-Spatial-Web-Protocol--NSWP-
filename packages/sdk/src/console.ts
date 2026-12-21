@@ -96,6 +96,7 @@ export function createConsole(
      * Whether a hand is busy with something of the world's (a held blaster being aimed): its palm turned up then
      * doesn't bring the arch up. A hand pressing any of its buttons never does.
      */
+    localPanel?: (section: string) => import("./ui/model.js").ConsolePanel | undefined;
     busy?: (hand: "left" | "right") => boolean;
     /** Keep a non-modal workspace on the same tracked arm until explicitly dismissed. */
     keepWrist?: (section: string) => boolean;
@@ -111,7 +112,7 @@ export function createConsole(
   };
   const sheetControls = new Proxy(controls, { get: (t, k) => (k === "view" ? () => ofMenu(t.view()) : Reflect.get(t, k, t)) }) as Controls;
   // The flat menu itself: the sheet, the bar under it, what is pointed at come forward, the chat panel beside it.
-  const sm = createSheetMenu(sheetControls, { menuOrder: MENU_ORDER, motion: () => controls.theme.motion, shown: () => group.visible, ...(opts.ask ? { ask: opts.ask } : {}), open: () => setOpen(true, "floating") });
+  const sm = createSheetMenu(sheetControls, { menuOrder: MENU_ORDER, ...(opts.localPanel && { localPanel: opts.localPanel }), motion: () => controls.theme.motion, shown: () => group.visible, ...(opts.ask ? { ask: opts.ask } : {}), open: () => setOpen(true, "floating") });
   sm.root.visible = false;
   group.add(sm.root);
 

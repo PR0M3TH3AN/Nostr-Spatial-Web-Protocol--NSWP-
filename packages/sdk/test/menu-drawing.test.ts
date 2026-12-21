@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { boxAt, chatAt, drawSheet, kindLaid, layChat, laySheet, layBar, tabsBand, wrapWords, type Measure } from "../src/menu-drawing.js";
+import { vi, describe, expect, it } from "vitest";
+import { createMenuDrawing, boxAt, chatAt, drawSheet, kindLaid, layChat, laySheet, layBar, tabsBand, wrapWords, type Measure } from "../src/menu-drawing.js";
 import { createControls, type UiItemView } from "../src/ui/model.js";
 import { scrollMore, SHEET_LOOK } from "../src/ui/sheet-look.js";
 
@@ -344,4 +344,34 @@ describe("links in the headset's room chat (docs/backlog/vr-chat-paste-and-links
     expect(L.lines.at(-1)!.parts).toBeDefined();
     expect(L.links).toEqual([]);
   });
+});
+
+it("allows a client panel only in the opted-in console and never for a world tab", () => {
+  const c = createControls({title:"Room"});
+  c.addSection({id:"client",label:"Client"});
+  c.add({id:"item",section:"client",label:"Item",act});
+  const g = new Proxy({createLinearGradient:()=>({addColorStop:act}),measureText:()=>({width:20})}, {get:(o,k)=>Reflect.get(o,k) ?? (()=>{})});
+  vi.stubGlobal("Path2D",class {});
+  vi.stubGlobal("document",{createElement:()=>({getContext:()=>g})});
+  try {
+    const localPanel = vi.fn(() => ({
+      width:1000,height:600,key:"panel",press:act,scroll:act,
+      draw:()=>({fixed:[{id:"local:send",label:"Send",x:945,y:535,w:50,h:50}],
+        rows:[],viewport:{y:0,h:600},content:600}),
+    }));
+    const draw = createMenuDrawing(c,{workspace:true,localPanel});
+    draw.section="client";
+    draw.paint();
+    expect(draw.sheetAt(980,550)).toBe("local:send");
+    expect(draw.sheetAt(930,550)).toBeNull();
+    const other = createMenuDrawing(c,{localPanel});
+    other.section="client";
+    other.paint();
+    const view=c.view();
+    view.sections.find(s=>s.id==="client")!.world=true;
+    vi.spyOn(c,"view").mockReturnValue(view);
+    draw.paint();
+    expect(draw.sheetLayout?.local).toBeUndefined();
+    expect(localPanel).toHaveBeenCalledTimes(1);
+  } finally { vi.unstubAllGlobals(); }
 });
