@@ -3660,13 +3660,7 @@ async function worldTrials() {
     // A cave: dig into the same ground.
     check("desk: Dig pressed on its toolbar", await press(/^Dig/), null);
     await d.until(async () => (await forge())?.mode === "dig", 5000);
-    // Dig defaults to a surface pass. To cut a cave and later exercise
-    // burial recovery, explicitly use the full sphere for these gestures.
-    const panel = page.getByLabel("Forge inspector");
-    for (const shape of ["Round","Ridge","Linear","Level"])
-      await panel.getByRole("button", {name:"Curve · "+shape,exact:true}).click({timeout:4000});
-    await panel.getByRole("button",{name:"Curve · Volume",exact:true}).waitFor();
-    check("desk: the volume brush is selectable", (await forge()).brushCurve === "Volume", await forge());
+    check("desk: Dig selects Volume for caves", (await forge()).brushCurve === "Volume", await forge());
     // The wheel over the view.
     await page.mouse.move(550, 380);
     for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -100);
@@ -3720,7 +3714,11 @@ async function worldTrials() {
     await frames(8);
     const before = (await forge()).respawns;
     const offBefore = await ev(() => window.__forge.offset());
-    check("desk: Raise retained Volume for the burial test", (await forge()).brushCurve === "Volume", await forge());
+    const panel = page.getByLabel("Forge inspector");
+    for (const shape of ["Round","Ridge","Linear","Level"])
+      await panel.getByRole("button", {name:"Curve · "+shape,exact:true}).click({timeout:4000});
+    await panel.getByRole("button",{name:"Curve · Volume",exact:true}).waitFor();
+    check("desk: Raise selects Volume for the burial test", (await forge()).brushCurve === "Volume", await forge());
     await drag(page, [550, 420], [552, 418], 2);
     const b = await settled(3);
     await d.until(async () => !(await forge())?.settling, 5000);
