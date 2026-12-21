@@ -60,8 +60,10 @@ function arrayOf(depth: number): THREE.DataArrayTexture {
   t.needsUpdate = true;
   return t;
 }
-/** Whether a soft picture can be a layer: a picture of the layer's size. */
+/** WebGL cannot copy a linear source into the shared sRGB array. Such
+ * windows still draw their pictures with their own material. */
 const fits = (t: THREE.Texture): boolean => {
+  if (t.colorSpace !== THREE.SRGBColorSpace || t.format !== THREE.RGBAFormat || t.type !== THREE.UnsignedByteType) return false;
   const img = t.image as { width?: number; height?: number } | null;
   return !!img && img.width === WINDOW_SOFT_LAYER.width && img.height === WINDOW_SOFT_LAYER.height;
 };

@@ -50,6 +50,7 @@ const rig = () => {
 };
 const soft = (width: number = WINDOW_SOFT_LAYER.width, height: number = WINDOW_SOFT_LAYER.height) => {
   const t = new THREE.Texture({ width, height } as unknown as HTMLImageElement);
+  t.colorSpace = THREE.SRGBColorSpace;
   return t;
 };
 const state = (mesh: THREE.InstancedMesh, i: number) => Array.from((mesh.geometry.getAttribute("aState").array as Float32Array).slice(i * 4, i * 4 + 4));
@@ -150,6 +151,21 @@ describe("every portal window in a scene, one draw", () => {
     setPortalPicture(full, null, { fade: 0 });
     draw();
     expect(windowBatchesOf(scene)[0]!.count).toBe(2);
+  });
+
+  it("keeps a linear preview out of the sRGB array, including after a full picture fades away", () => {
+    const { make, copies, draw } = rig();
+    const linear = new THREE.DataTexture(new Uint8Array(256 * 128 * 4), 256, 128);
+    const window = make(0, { soft: linear });
+    make(2);
+    draw();
+    draw();
+    expect(draw()).toEqual([window]);
+    setPortalPicture(window, soft(), { fade: 0 });
+    expect(draw()).toEqual([window]);
+    setPortalPicture(window, null, { fade: 0 });
+    expect(draw()).toEqual([window]);
+    expect(copies).toHaveLength(0);
   });
 
   it("reads each soft picture from a layer of one array, copied once, shared by every window showing it", () => {
