@@ -5,7 +5,7 @@
   ignore controllers and hands until the state is `visible` again; a held item stays held; never end the session or
   start a door because of it.
 - **Who:** the kit's builder.
-- **State:** built in the kit (`packages/sdk/src/hands-off.ts`). A change of its own, since `ctx.ask` is in the template.
+- **State:** built in the kit (`packages/sdk/src/hands-off.ts`), Quest check 116. A change of its own, since `ctx.ask` is in the template.
 
 ## What the kit did before
 

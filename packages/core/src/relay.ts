@@ -158,6 +158,11 @@ export const RELAY_PICK = {
    * that never answers holds nothing up once another has answered with it.
    */
   graceMs: 1000,
+  /**
+   * The same, where what comes later still replaces what was shown first (`queryRelays`, `soonMs` with `onRest`): a
+   * name, a score, what is for sale. Short, as nothing is lost by it.
+   */
+  soonMs: 300,
 } as const;
 
 /** Whether a relay is closed to reading or to writing, by what is remembered of it. */
@@ -235,6 +240,23 @@ export interface QueryResult {
   events: NostrEvent[];
   /** Per relay: "eose", "timeout", or an error message. */
   relays: Record<string, string>;
+  /** Given before every relay had finished (`soonMs`): a relay not in `relays` is still being heard. */
+  early?: true;
+}
+
+/** How `queryRelays` is told of more than its answer. */
+export interface QueryOptions {
+  /** Handed each new event as it comes, also those that come after an early answer. */
+  onEvent?: (event: NostrEvent) => void;
+  auth?: RelayAuth;
+  /**
+   * Answer this long after the first relay has said it sent everything, where something was found, and not only once
+   * the slowest has: one silent relay then holds nothing up. Nothing found yet is never an early answer, as another
+   * relay may have it. The rest are heard to their own end: `onRest`, and `onEvent`.
+   */
+  soonMs?: number;
+  /** Called once after an early answer, when every relay has finished: with everything found and how each answered. */
+  onRest?: (whole: QueryResult) => void;
 }
 
 /**
@@ -467,14 +489,24 @@ function leaveRelay(c: RelayConn, user: RelayUser): void {
  * `auth`, where given, answers a relay that refuses the asking until the visitor signs in (NIP-42: "auth-required:"):
  * it is handed that relay's address and the challenge it sent, and the asking is made again once the relay takes the
  * sign-in. Without it, such a relay's status says it was refused, as before.
+ *
+ * `soonMs` answers soon after the first relay that finishes, with `early: true`. The first to answer may hold an older
+ * version of a note that is replaced, so whoever uses it takes what `onRest` (or `onEvent`) brings after.
  */
-export async function queryRelays(relays: string[], filter: Filter | Filter[], timeoutMs = 4000, o: { onEvent?: (event: NostrEvent) => void; auth?: RelayAuth } = {}): Promise<QueryResult> {
+export async function queryRelays(relays: string[], filter: Filter | Filter[], timeoutMs = 4000, o: QueryOptions = {}): Promise<QueryResult> {
   // Several filters go in one REQ (NIP-01): a relay sends what any of them matches, then one EOSE.
   const filters = Array.isArray(filter) ? filter : [filter];
   if (!filters.length) return { events: [], relays: {} };
   const byId = new Map<string, NostrEvent>();
   const status: Record<string, string> = {};
-  await Promise.all(
+  let soon: ReturnType<typeof setTimeout> | undefined;
+  let answerSoon = () => {};
+  const early = o.soonMs === undefined ? null : new Promise<"early">((resolve) => (answerSoon = () => resolve("early")));
+  /** Something was found and a relay has finished: the rest have `soonMs` more before this is answered without them. */
+  const maybeSoon = () => {
+    if (early && soon === undefined && byId.size && Object.values(status).includes("eose")) soon = setTimeout(answerSoon, o.soonMs);
+  };
+  const all = Promise.all(
     [...new Set(relays)].map(
       (url) =>
         new Promise<void>((resolve) => {
@@ -507,6 +539,7 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
               if (s === "timeout" && c.heard === heardBefore) c.stale = true;
               leaveRelay(c, user);
             }
+            maybeSoon();
             resolve();
           };
           // One timer: each event only moves the deadline, and the timer, once it fires, waits on for what is left.
@@ -536,6 +569,7 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
                 if (verifyEvent(data[2])) {
                   const fresh = !byId.has(data[2].id);
                   byId.set(data[2].id, data[2]);
+                  maybeSoon();
                   if (fresh && o.onEvent) {
                     try {
                       o.onEvent(data[2]);
@@ -579,8 +613,20 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
           if (joined.open) user.opened();
         }),
     ),
-  );
-  return { events: [...byId.values()], relays: status };
+  ).then((): "whole" => (clearTimeout(soon), "whole"));
+  const so = (): QueryResult => ({ events: [...byId.values()], relays: { ...status } });
+  if (!early || (await Promise.race([all, early])) === "whole") {
+    await all;
+    return so();
+  }
+  void all.then(() => {
+    try {
+      o.onRest?.(so());
+    } catch {
+      /* a caller's own fault */
+    }
+  });
+  return { ...so(), early: true };
 }
 
 /** For addressable events: keep only the newest event per (pubkey, kind, d). */

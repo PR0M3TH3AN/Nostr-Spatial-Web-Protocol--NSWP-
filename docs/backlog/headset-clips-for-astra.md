@@ -1,5 +1,8 @@
 # Short headset clips, sent through BitBrowser and the drop, read by Astra
 
+> **Changed 2026-12-21:** nothing goes from the headset to the laptop any more. What this sent there goes through BitPulse
+> instead ([bitpulse-for-everything](bitpulse-for-everything.md)).
+
 **Asked:** the owner, 2026-12-15: "So astra now has video and audio understanding native. I wonder if we can integrate short screen recording and sending through our bitbowser and drop site? You could use it as an analyzer for clips."
 
 **Owners:** BitBrowser (the headset side), the orchestrator (the drop page on the laptop and the watcher), Astra (reading the clips).

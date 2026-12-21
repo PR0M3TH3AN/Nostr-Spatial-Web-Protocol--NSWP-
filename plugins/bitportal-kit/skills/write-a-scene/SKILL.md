@@ -62,6 +62,10 @@ What `ctx` gives you (`src/plumbing/types.ts`):
 - `ctx.layout` is `home.json`, parsed. `ctx.config` is `world.json`. `ctx.arrival` is how they arrived, or null.
 - `ctx.addPortal()`, `ctx.usePortals()`: the only ways out. See `doors-and-announcing`.
 - `ctx.controls`: everything a visitor can press. `ctx.sounds`: the world's sounds. `ctx.grabbable()`: something to pick up in a headset.
+- `await ctx.ask({ title, maxLength })` (from the kit release after 0.172.0): words of the visitor's own, a name or a
+  question. The kit's keyboard in a headset, a box on the page elsewhere. One line, trimmed, or `null` where they gave
+  up, went through a door or took the headset off. Ask at their own press, one at a time, and never make an `<input>`
+  of your own: nobody in a headset can see it.
 
 The handle may also return `figureStyle` (how other people are drawn) and `stepping`. From the kit release after 0.115.0, other people are always the Docent: `figureStyle.palette` re-colours it, and `material` and `omit` (the old figure's) are ignored.
 

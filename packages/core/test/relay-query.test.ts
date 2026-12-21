@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { finalizeEvent, queryRelays, RELAY_ANSWER_MS, type NostrEvent } from "../src/index.js";
+import { finalizeEvent, queryRelays, RELAY_ANSWER_MS, type NostrEvent, type QueryResult } from "../src/index.js";
 import { TEST_KEY_1 } from "./helpers.js";
 
 /** Asking relays (core relay.ts): each event handed over the moment it comes, while the slowest is still heard out. */
@@ -108,6 +108,59 @@ describe("asking relays", () => {
     const started = Date.now();
     expect((await queryRelays(["wss://never.example"], { kinds: [1] }, 300)).relays).toEqual({ "wss://never.example": "timeout" });
     expect(Date.now() - started).toBeLessThan(600);
+  });
+  describe("answering soon after the first relay that finishes (soonMs)", () => {
+    // On the relays' own clock, so a busy machine changes nothing.
+    const clocked = async <T>(run: () => Promise<T>): Promise<T> => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+      try {
+        return await run();
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+    const ask = (relays: string[], o: Parameters<typeof queryRelays>[3]) => {
+      const from = Date.now();
+      const seen: { got?: QueryResult; at?: number; rest: { all: QueryResult; at: number }[] } = { rest: [] };
+      void queryRelays(relays, { kinds: [1] }, 4000, { ...o, onRest: (all) => seen.rest.push({ all, at: Date.now() - from }) }).then((got) => {
+        seen.got = got;
+        seen.at = Date.now() - from;
+      });
+      return seen;
+    };
+
+    it("leaves a silent relay behind, says which it still hears, and tells the whole once it has given up", () =>
+      clocked(async () => {
+        vi.stubGlobal("WebSocket", sockets({ "wss://fast-s1.example": { eventMs: 10, endMs: 20 }, "wss://silent-s1.example": { endMs: 60_000 } }));
+        const seen = ask(["wss://fast-s1.example", "wss://silent-s1.example"], { soonMs: 300 });
+        await vi.advanceTimersByTimeAsync(300);
+        expect(seen.got).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(100);
+        expect(seen.got).toEqual({ events: [note], relays: { "wss://fast-s1.example": "eose" }, early: true });
+        expect(seen.rest).toEqual([]);
+        await vi.advanceTimersByTimeAsync(8000);
+        expect(seen.rest.map((r) => r.all.relays)).toEqual([{ "wss://fast-s1.example": "eose", "wss://silent-s1.example": "timeout" }]);
+      }));
+
+    it("never takes a first empty answer for nothing there: it waits for the relay that has it", () =>
+      clocked(async () => {
+        vi.stubGlobal("WebSocket", sockets({ "wss://empty-s2.example": { endMs: 10 }, "wss://slow-s2.example": { eventMs: 1500, endMs: 1600 }, "wss://silent-s2.example": { endMs: 60_000 } }));
+        const seen = ask(["wss://empty-s2.example", "wss://slow-s2.example", "wss://silent-s2.example"], { soonMs: 300 });
+        await vi.advanceTimersByTimeAsync(1400);
+        expect(seen.got).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(500);
+        expect([seen.got?.events.length, seen.got?.early]).toEqual([1, true]);
+      }));
+
+    it("is a whole answer, told once, where every relay finishes in time, and where none has it", () =>
+      clocked(async () => {
+        vi.stubGlobal("WebSocket", sockets({ "wss://one-s3.example": { eventMs: 10, endMs: 20 }, "wss://two-s3.example": { endMs: 100 }, "wss://none-s3.example": { endMs: 50 } }));
+        const both = ask(["wss://one-s3.example", "wss://two-s3.example"], { soonMs: 300 });
+        const none = ask(["wss://none-s3.example"], { soonMs: 300 });
+        await vi.advanceTimersByTimeAsync(5000);
+        expect([both.got?.early, Object.keys(both.got!.relays).length, both.rest.length]).toEqual([undefined, 2, 0]);
+        expect([none.got?.early, none.got?.events, none.rest.length]).toEqual([undefined, [], 0]);
+      }));
   });
   // BitPortal (2026-12-08, load 25): Cyberspace's pool asked for up to 500 announcements as its build ran; the relay was
   // still sending them, each checked on the page's own thread as it came, when its moment from the REQ ran out.

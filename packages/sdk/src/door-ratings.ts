@@ -14,7 +14,7 @@
  * own client, never from inside a world.
  */
 import { DEFAULT_RELAYS, queryRelays, RATING_KIND, tallyMark, tallyRatings, worldCoordinate, type NostrEvent, type Tally } from "@nswp/core";
-import { askWell } from "./relay-book.js";
+import { askSoon } from "./relay-book.js";
 
 export interface DoorRatingsOptions {
   /** Where this world's doors lead: each place's coordinate and its address. */
@@ -75,11 +75,14 @@ export function createDoorRatings(opts: DoorRatingsOptions): DoorRatings {
       asked = now();
       askedFor = me;
       // By world: nobody is told whose ratings are being looked for, or who is standing at which door.
-      const got = await askWell({ kinds: [RATING_KIND], "#a": [...doors.keys()], limit: 500 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, query, timeoutMs: 4000, now }).catch(() => null);
-      if (opts.me() !== me) return;
-      const byId = new Map((got?.events ?? []).filter((e) => e.kind === RATING_KIND).map((e) => [e.id, e]));
-      events = [...byId.values()];
-      for (const fn of watchers) fn();
+      const mine = asked;
+      await askSoon({ kinds: [RATING_KIND], "#a": [...doors.keys()], limit: 500 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, query, timeoutMs: 4000, now }, (got) => {
+        // Someone else by now, or asked afresh since: what the last relays bring is not for this.
+        if (opts.me() !== me || askedFor !== me || asked !== mine) return;
+        const byId = new Map((got?.events ?? []).filter((e) => e.kind === RATING_KIND).map((e) => [e.id, e]));
+        events = [...byId.values()];
+        for (const fn of watchers) fn();
+      });
     },
     tally,
     mark: (world) => tallyMark(tally(world)),
