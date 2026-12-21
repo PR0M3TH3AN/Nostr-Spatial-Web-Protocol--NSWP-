@@ -5,7 +5,9 @@ import { foundationChunks,bedChunks,chunkField, parseKey, strokeBox, hillRange, 
 import { meshChunk, type ChunkMesh } from "./mc.js";
 import type { Recipe, Stroke } from "./recipe.js";
 
-export type Focus = { x: number; z: number; radius?: number; minSpan?: number };
+// `far`: the whole map is in view (Fit or further). Detail stays under the
+// brush only, and the rest of a 640 m map uses the coarsest overview.
+export type Focus = { x: number; z: number; radius?: number; minSpan?: number; far?: true };
 export type Patch = {
   x: number; z: number; span: number;
   // Common edge sample spacing for west, east, north, south.
@@ -14,7 +16,7 @@ export type Patch = {
   volume?: true;
   // A tall, single-valued surface can use a direct grid even at 25 cm.
   surface?: true;
-  cells?: 16;
+  cells?: 8 | 16;
 };
 type Rect = { x: number; z: number; span: number };
 const base = 8;
@@ -114,9 +116,9 @@ export function terrainPlan(r: Recipe, focus: Focus[]) {
   function visit(p: Rect) {
     const {x,z,span} = p;
     if (x>=x1 || z>=z1) return;
-    const distance = ranges[Math.log2(span/base)];
+    const ring = ranges[Math.log2(span/base)];
     const refine = x+span>x1 || z+span>z1 || required(x,z,span)<span ||
-      focus.some(f => span>(f.minSpan??base) && Math.hypot(Math.max(x-f.x,f.x-x-span,0), Math.max(z-f.z,f.z-z-span,0)) <= distance+(f.radius??0)) ||
+      focus.some(f => span>(f.minSpan??base) && Math.hypot(Math.max(x-f.x,f.x-x-span,0), Math.max(z-f.z,f.z-z-span,0)) <= (f.far?0:ring)+(f.radius??0)) ||
       boxes.some(b => b[0] <= (x+span+base)*1000 && b[3] >= (x-base)*1000 &&
                       b[2] <= (z+span+base)*1000 && b[5] >= (z-base)*1000);
     if (span>base && refine) children(p).forEach(visit);
@@ -154,7 +156,9 @@ export function terrainPlan(r: Recipe, focus: Focus[]) {
   }
   // Only reduce the interior of whole overview pages. Keep the original
   // subdivision beside detail, paint, water and volume constraints.
-  const overview=focus.every(f=>(f.minSpan??base)>=128);
+  const overview=focus.every(f=>(f.minSpan??base)>=128 || f.far);
+  // Fully zoomed out on the largest map, a 16 m overview: a quarter of the samples.
+  const sparseCells=side===640 && focus.every(f=>f.far) ? 8 : 16, sparseStep=128/sparseCells;
   const sparse=new Set<number>();
   const key=(x:number,z:number)=>x*1024+z;
   if(overview)for(const p of leaves){
@@ -167,10 +171,10 @@ export function terrainPlan(r: Recipe, focus: Focus[]) {
     const constrained=required(p.x,p.z,p.span)<Infinity;
     const volume=p.span>base && constrained;
     const surface=p.span===base && r.boundsMm[4]>24000 && !constrained && !contacts.has(p.x/8*128+p.z/8);
-    const cells=sparse.has(key(p.x,p.z))?16:undefined;
+    const cells=sparse.has(key(p.x,p.z))?sparseCells:undefined;
     const edges=adjacent(p,0).map((n,i)=>{
       const across=key(p.x+(i===0?-128:i===1?128:0),p.z+(i===2?-128:i===3?128:0));
-      return cells || (n===128 && sparse.has(across)) ? 8 : Math.max(p.span,n)/32;
+      return cells || (n===128 && sparse.has(across)) ? sparseStep : Math.max(p.span,n)/32;
     });
     return {...p,...(volume?{volume:true}:{}),...(surface?{surface:true}:{}),...(cells?{cells}:{}),edges};
   });
@@ -270,7 +274,7 @@ export type Tile = Patch & { cy:number };
 function tileKey(p:Patch,cy:number) {
   const name=[p.x/p.span,cy,p.z/p.span].join();
   return !p.surface && p.span===base && p.edges.every(e=>e===.25)
-    ? name : name+"/"+p.span+"/"+p.edges.join()+(p.volume?"/v":p.surface?"/s":p.cells?"/16":"");
+    ? name : name+"/"+p.span+"/"+p.edges.join()+(p.volume?"/v":p.surface?"/s":p.cells?"/"+p.cells:"");
 }
 
 // Do not march the empty gap between a low contact and a high ridge.
@@ -364,7 +368,7 @@ export function activeFocus(eye:Focus,brush:Focus|undefined,prior?:Focus,scale=1
   const focus=nextFocus(x,z,prior);
   const radius=brush ? Math.min(16,Math.ceil((brush.radius??0)/4)*4) : 0;
   // A 25 cm sample is only 0.43 mm on a fitted 640 m table. Aim for
-  // 2.5–5 mm on the tabletop, keeping at least three samples per brush
+  // 2.5–5 mm on the tabletop, keeping at least six samples per brush
   // radius. Retain a little hysteresis while pinching near a boundary.
   // This is a focus hint only. Caves, contacts and seam balancing win.
   let span=base;
@@ -374,8 +378,10 @@ export function activeFocus(eye:Focus,brush:Focus|undefined,prior?:Focus,scale=1
     span*=2;
   }
   if ((!brush || (brush.radius??0)>=48) && scale<((prior?.minSpan??0)>=128 ? .0055 : .005)) span=128;
-  if (focus===prior && (focus.radius??0)===radius && (focus.minSpan??base)===span) return focus;
-  return {x:focus.x,z:focus.z,...(radius?{radius}:{}),...(span>base?{minSpan:span}:{})};
+  // The whole 640 m map in view: Fit is about .0024 at a desk and .0017 in XR.
+  const far=scale<(prior?.far ? .0028 : .0026);
+  if (focus===prior && (focus.radius??0)===radius && (focus.minSpan??base)===span && !!focus.far===far) return focus;
+  return {x:focus.x,z:focus.z,...(radius?{radius}:{}),...(span>base?{minSpan:span}:{}),...(far?{far:true}:{})};
 }
 
 // During a drag, reuse the displayed patch partition. Planning the world

@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge zoomed out.** With a whole 640 m map on the table, terrain detail stays under the brush instead of in rings out to 160 m, and unedited overview patches use 16 m spacing. With the default brush, Bellwater 640 builds 568 terrain patches instead of 630, and Lantern Tarn 123 instead of 163.
+
 ## 0.171.0
 
 - **The kit's plugin, cut for kit 0.171.0** (`plugins/bitportal-kit/`, version 0.171.0): nothing in it changed since kit 0.170.1, so there is nothing new to publish.

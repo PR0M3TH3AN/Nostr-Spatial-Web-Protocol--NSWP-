@@ -40,7 +40,7 @@ import {tilePlan,type Focus} from "./voxel/residency.js";
 const plans=new WeakMap<Document["recipe"],{focus:Focus;tiles:ReturnType<typeof tilePlan>}>();
 export async function regionTiles(recipe:Document["recipe"],focus:Focus,changed:boolean){
   const prior=plans.get(recipe);
-  if(prior && prior.focus.x===focus.x && prior.focus.z===focus.z && prior.focus.radius===focus.radius && prior.focus.minSpan===focus.minSpan)return prior.tiles;
+  if(prior && prior.focus.x===focus.x && prior.focus.z===focus.z && prior.focus.radius===focus.radius && prior.focus.minSpan===focus.minSpan && prior.focus.far===focus.far)return prior.tiles;
   // A new spatial revision invalidates the channel and foundation index.
   // Build its quadtree away from XR. Avoid worker startup on ordinary steps.
   const tiles=changed ? await job({terrain:recipe,focus},async()=>tilePlan(recipe,[focus])) : tilePlan(recipe,[focus]);
