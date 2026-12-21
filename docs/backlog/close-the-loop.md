@@ -181,6 +181,14 @@ tab signs out). A loop that leads a stranger into those is not closed.
   orchestrator's first reading of the cause, the order of two statements, was wrong); its trial now holds the
   block lists unanswered until inside, so it is met on purpose (32 of 32 in the orchestrator's run at load 30).
 
+## Real payments
+
+**Asked 2026-12-21, by the owner:** "please do real sats for real tests", after "spend whatever you need up to 1000 sats
+to test whatever. Let me know if you need more sats". Automatic tests keep using pretend sats, but no payment feature is
+called done until one real purchase has gone through it: any Lightning wallet, BitLogin's wallet, one stopped after the
+first code and finished later, and BitRoad's shop once a test product can be kept from strangers. The owner pays by
+hand; no session moves sats. BitUnlock's session writes the one plan, with BitLogin's and BitRoad's.
+
 ## It must not
 
 Be closed by us doing a step for the stranger, or be called closed

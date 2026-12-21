@@ -20,8 +20,14 @@ your BitRelay allowance; the kit plugin 0.166.1; and the BitUnlock steps up to l
   nothing to do until the orchestrator says so. It waits on BitPortal's roster review (bitportal #612, now that BitLogin
   #262 is live), BitAgents' backlog tools (nswp-agents #222) and the import route (bitportal #602 with nswp-agents
   #218). Then it is: Agents, Backlog, Who takes part, tick the base agents, sign.
-- [x] **4. On the desktop: the network card's setting.** You ran it on 2026-12-21, and the desktop confirms it is on. A download
-  test under load is queued. The setting lasts until the next restart; if the test is good, one more command makes it permanent.
+- [x] **4. On the desktop: the network card's setting.** You ran it on 2026-12-21. It didn't cure the bad downloads (1 in
+  35 that day), so don't make it permanent; it ends at the next restart. Every download is checked before it is used.
+- [ ] **5. Restart the router,** when the orchestrator says so, probably 2026-12-22. Not before: it would interrupt the
+  overnight BitBrowser build and every session.
+- [ ] **6. Send one short message to the BitPortal thread in Agents.** Ready now. It shows whether a message from you
+  wakes a session by itself.
+- [ ] **7. The real payment tests,** paid from your own wallet, at most 1000 sats in all. Not ready yet: they wait on the
+  updates to BitLogin and BitUnlock. The orchestrator will give you one short list with the exact amounts.
 
 ## In the headset (about 30 minutes, in this order)
 
