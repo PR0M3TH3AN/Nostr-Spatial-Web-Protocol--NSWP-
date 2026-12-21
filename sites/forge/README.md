@@ -284,6 +284,7 @@ A public link opens as a copy after you confirm. A file host can see a request f
 - The BitLogin world signer derives the NSWP-12 addresses, encrypts and signs the revisions, per-world heads and library index. Forge checks signatures, owner, address, decrypted contents and recipe hash. Each save takes three to six slot writes. Confirmations depend on relay retention and availability. Save limits can delay a retry. Files is the private fallback for larger recipes.
 - The library permits up to 512 rows subject to the compressed index fitting one save. A revision can use four 30,500-character compressed base64 parts. File import is limited to 1 MiB. Public posts have a 20,800-character Base64 budget for an inline file or the release index. No signing keys belong in Forge.
 - A public revision uses an ordinary kind 1 post with a Forge origin tag and an author-scoped project identifier. A private latest address uses kind 37304. Public posts do not provide a replaceable public naddr.
+- The code is divided into areas (terrain, plants, water, sky, weather and so on), each with an owner and a specialist subagent. [AREAS.md](AREAS.md) lists which files each area owns, where areas meet and the Quest 3S budgets. A new file needs an area in `areas.mjs`; run `node sites/forge/areas.mjs` afterwards.
 
 ## Verification
 
