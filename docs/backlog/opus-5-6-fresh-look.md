@@ -27,6 +27,9 @@ Ranked by how badly it hurts the person who meets it. "Merged" isn't live.
 | 15 | The starter room opens on the back of a bench, all in one colour | Builder | Layout being changed; the second colour comes to the owner as pictures |
 | 16 | In the Observatory, the Cyberspace door hides the centrepiece | Builder | Approved, after 15 |
 | 17 | Publishing a world takes about eight commands and an upload | Builder | A plan first |
+| 18 | The playground's agents can't answer plain questions: 1 of 14 remarks got a fitting reply, and "What is this place?" was taken as an insult | NSWP-Agents | Written, being tested |
+| 19 | The talk panel covers the agent you are talking to, and the same line shows in three places | NSWP-Agents | Approved, after 18 |
+| 20 | In a headset you can't talk to an agent in your own words | NSWP-Agents | A plan first, starting from BitBrowser's dictation |
 
 Quest speed has its own list: [performance-whole-stack](performance-whole-stack.md).
 
