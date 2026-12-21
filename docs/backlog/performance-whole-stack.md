@@ -42,6 +42,54 @@ written (`--try`), measured with and without it in turn (`--ab`), or a part's co
 Frame times are this shared laptop's, so they compare one way against another; draw calls, bytes and memory carry
 across.
 
+## The ranked Quest list (2026-12-21)
+
+The owner asked for performance above all on the Forge and BitBrowser, on the Quest 3S. This is the one list for the
+whole stack: what costs a visitor frame time, load time or heat, dearest first. The performance session keeps it.
+The budget at 72 Hz is 13.9 ms a frame.
+
+**How each figure was measured:**
+- **Quest:** a real Quest 3S, from BitBrowser's test logs of 15 to 18 December (the headset's own counters once a second,
+  and the kit's meter report for each visit). Nothing after 18 December 15:51 has been measured on one.
+- **Runner:** the desktop runner's made-up headset. Good for counts and for one build against another, never for a
+  Quest's frame rate.
+- **Inferred:** reasoned from the two above. It says so.
+
+| # | What costs | The figure | Measured | Whose | Expected gain |
+|---|---|---|---|---|---|
+| 1 | **COMBATRIG in the field: the main thread** | 6 to 11 fps on foot in rain; 4 fps for 43 s while the field built. The main thread's side of a frame read 95 to 100 ms | Quest, 15 Dec, build 742febdc. Many fixes are live since; not measured again | Worlds | Largest of all. Contract 2010 drew about 1,035 calls on the runner on 16 Dec; the plan's target is 125 an eye |
+| 2 | **The Forge: the headset's GPU** | 30 to 47 fps; 15 to 24 ms of GPU a frame, 48 in the worst half minute. Script only 8 to 10 ms | Quest, 18 Dec. On 16 and 17 Dec: 68 to 71 fps, 8 to 9.5 ms | Forge | Up to 72 fps, as before. About as many draws and triangles cost 2.5 times the GPU time on the 18th, so the cost of each pixel is the likely cause (inferred; the log doesn't name the maps, which may differ) |
+| 3 | **Foveation is off, in every world** | `Fov=0` in all 19,437 samples, though three.js asks for the most at every session | Quest, all logs | BitBrowser | Helps every world the GPU holds back, the Forge first. How much, only a Quest can say |
+| 4 | **The Forge freezes** | Single frames of 0.7 to 2.6 s; 73 long tasks, 13.5 s in all, in one 8-minute visit | Quest, 18 Dec | Forge | No freeze over 50 ms (check 113's own bar). Likely causes: a page commit, a district crossing and planning tiles, none split over frames (read from the code) |
+| 5 | **A stalled world holds the headset's picture for up to 250 ms** | 212 of 6,931 logged seconds have a frame of 243 to 266 ms: they pile up at BitBrowser's 250 ms wait | Quest, 15 to 18 Dec | BitBrowser | The world still stalls, but the view and BitBrowser's panels keep moving. Needs care: a shorter wait must not show a stale or torn picture |
+| 6 | **Arriving in Cyberspace** | Visits under 10 s missed 4 to 27% of their frames (middle 18%); visits over 20 s missed 4 to 17% (middle 10%). Two visits had a frame of over a second (2.3 s and 1.1 s) | Quest, 16 to 18 Dec, kits 0.161.0 to 0.169.1 | BitPortal, with the kit | A smooth first few seconds, the first thing a visitor feels. The cause isn't known yet |
+| 7 | **The Cathedral's memory** | 896 MB in the headset with its choir (kit 0.140.0); the bar is 1,240.5 | Made-up headset, 9 Dec | Worlds, with the kit | Whether a Quest keeps the tab. No figure can answer it but a Quest |
+| 8 | **Working out where everything is, each frame** | 0.92 ms of Cyberspace's 5.07 ms frame | Runner, slowed 4×, 16 Dec | the kit; BitPortal for its still walls | Up to about 0.9 ms there, more in worlds with more objects |
+| 9 | **The door check, while near a door** | 81 → 24 µs a frame | Runner, slowed 4× (NSWP 2008) | the kit | Done; in the next kit release |
+| 10 | **The extra copy of every frame** | 0.16 ms of GPU an eye | Quest, 16 to 18 Dec | BitBrowser | At most about 0.3 ms: not worth a risky change now |
+
+**Not ranked yet:** the picture windows in doorways (a figure sent on 21 December was wrong and is being measured again),
+and BitBrowser's and the Forge's own entries, which their sessions are sending.
+
+**What this changes:**
+- For the Forge, find out what a pixel costs before cutting more triangles.
+- In BitBrowser, foveation comes before the frame copy. The copy is small.
+- Cyberspace's steady frame is fine on a Quest (a middle frame of 13.8 to 15.2 ms, script 3 to 8). Its arrival is not.
+
+### One short headset session (about 25 minutes)
+
+Only a real Quest can settle these. Use BitBrowser with its test log on, so the figures are read from the log and the
+owner needn't write any down. In this order, so the most useful answers come first:
+
+1. **The Forge today (entries 2 and 4):** [Quest check 113](../owner-quest-checks.md), parts A and C. About 10 minutes.
+2. **COMBATRIG today (entry 1):** check 92, a minute seated and a minute on foot. About 5 minutes.
+3. **COMBATRIG drawn once for both eyes:** check 102. About 5 minutes.
+4. **Cyberspace's arrival (entry 6):** arrive, stand still for 20 seconds, leave and arrive again. About 2 minutes. Say
+   whether the first seconds stutter.
+5. **The Cathedral (entry 7):** stay for three minutes with the choir singing. Say whether the page reloads or closes.
+
+Entries 3 and 5 need a BitBrowser build with the change in it first; they join a later session.
+
 ## How small a frame difference can be seen (2026-12-21)
 
 Measured on the desktop runner with the made-up headset at cpu=4 and 4 runs a build (runner job 60c, BitPortal PR 573). One build was run against itself, in the order X Y Y X X Y Y X. One arm came out **0.35 ms slower** a frame (onAnimationFrame median), with the same pattern a real regression would show: updateMatrixWorld +75 µs, render +229 µs, and functions the change never touched slower too. That was larger than 573's own gap in A B B A order (+0.19 ms), so 573 was cleared. Runs within one build varied by about 1 ms. Early runs were slower while the box cooled from earlier work.
