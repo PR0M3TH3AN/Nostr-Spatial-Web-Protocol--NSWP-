@@ -73639,7 +73639,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         keep7(k, got);
         return `The receipt came: ${name} is yours, in every world.`;
       }
-      return `No receipt for ${name} yet. Press Buy again to look for it: what you paid is found first, and you see what is left to pay before anything goes.`;
+      return `No receipt for ${name} yet. Press Buy again to look for it: what you paid is looked for first, and you see what is left to pay before anything goes.`;
     };
     const keep7 = (k, got) => {
       answered.set(k, { event: got.event, proof: got.proof ?? null });
@@ -73676,7 +73676,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           return { ok: true, said: `${sale.name} is yours, in every world.` };
         }
         if (answer.is === "bought" || answer.is === "unconfirmed") return { ok: false, said: "Paid, but the receipt isn't here yet. Don't pay again: it is being looked for.", later: lookAgain(thing, k, sale.name) };
-        if (answer.is === "declined") return { ok: false, said: unfinished.has(k) ? `Nothing more was charged for ${sale.name}. What you paid before still counts: press Buy again to finish.` : `Not bought: nothing was charged for ${sale.name}.` };
+        if (answer.is === "declined") return { ok: false, said: unfinished.has(k) ? `Nothing more was charged for ${sale.name}. Press Buy again when you want to finish it.` : `Not bought: nothing was charged for ${sale.name}.` };
         return { ok: false, said: answer.is === "refused" ? answer.words : UNSURE };
       },
       onChange(fn) {
@@ -74195,7 +74195,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             id: "bag-buy",
             icon: "save",
             tone: "primary",
-            label: buying ? `${sale.thing.name}: for sale, ${salePrice(sale.thing)}. Checking whether you have it\u2026` : unfinished ? `Buy ${sale.thing.name} again: it finds what you paid` : `Buy ${sale.thing.name} \xB7 ${salePrice(sale.thing)}`,
+            label: buying ? `${sale.thing.name}: for sale, ${salePrice(sale.thing)}. Checking whether you have it\u2026` : unfinished ? `Buy ${sale.thing.name} again: what you paid is looked for first` : `Buy ${sale.thing.name} \xB7 ${salePrice(sale.thing)}`,
             short: unfinished ? "Buy again" : "Buy",
             act: async () => {
               if (buying) return say3("Checking whether you have it already: a moment.");

@@ -205,7 +205,7 @@ describe("a paid thing, to a visitor", () => {
       const s = selling(async () => answers.shift()!);
       await s.selling.buy(HAT);
       const { said } = await s.selling.buy(HAT);
-      expect(said).toMatch(/^Nothing more was charged for A hat\. What you paid before still counts/);
+      expect(said).toMatch(/^Nothing more was charged for A hat\. Press Buy again when you want to finish it/);
     });
   });
 

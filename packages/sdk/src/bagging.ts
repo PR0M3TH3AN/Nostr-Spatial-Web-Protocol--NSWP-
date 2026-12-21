@@ -752,7 +752,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
           id: "bag-buy",
           icon: "save",
           tone: "primary",
-          label: buying ? `${sale.thing.name}: for sale, ${salePrice(sale.thing)}. Checking whether you have it…` : unfinished ? `Buy ${sale.thing.name} again: it finds what you paid` : `Buy ${sale.thing.name} · ${salePrice(sale.thing)}`,
+          label: buying ? `${sale.thing.name}: for sale, ${salePrice(sale.thing)}. Checking whether you have it…` : unfinished ? `Buy ${sale.thing.name} again: what you paid is looked for first` : `Buy ${sale.thing.name} · ${salePrice(sale.thing)}`,
           short: unfinished ? "Buy again" : "Buy",
           act: async () => {
             if (buying) return say("Checking whether you have it already: a moment.");
