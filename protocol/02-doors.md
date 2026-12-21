@@ -1086,7 +1086,8 @@ session is running (`state.headset.presenting`). A client takes from it only
 comfort and layout, by name: how they move and turn (`headset`, `intense`,
 `turn`, `hand`, `narrow`, `fade`, `look`, `fov`, `wrist`), the volumes
 (`sound`), whether things move (`motion`), the size of text (`text`), and
-the order of their tabs and their pins (`tabs`, `pins`). And their size
+the order of their tabs and their pins (`tabs`, `pins`), and that they were
+told once about the mouse (`mouseNoted`). And their size
 (`size`), which only a headset reads, and so only the world they wear it
 in: the client keeps it, and says it to the next world in its first word,
 since a link never carries it. "Drawn at my own size" (`ownSize`) is taken

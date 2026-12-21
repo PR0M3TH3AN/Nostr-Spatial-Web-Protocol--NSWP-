@@ -5804,6 +5804,8 @@ var NSWP = (() => {
       out.doors = s.doors;
     if (s.doorsNoted === true)
       out.doorsNoted = true;
+    if (s.mouseNoted === true)
+      out.mouseNoted = true;
     if (s.wearing === "")
       out.wearing = "";
     else {
@@ -10071,7 +10073,7 @@ ${roomName}`)));
   function cleanMenuSettings(input) {
     return cleanSettings(input);
   }
-  var MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size"];
+  var MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size", "mouseNoted"];
   function reportedSettings(input) {
     const clean3 = cleanSettings(input);
     const out = {};

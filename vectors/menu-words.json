@@ -109,7 +109,8 @@
     "text",
     "tabs",
     "pins",
-    "size"
+    "size",
+    "mouseNoted"
   ],
   "describing": [
     {
