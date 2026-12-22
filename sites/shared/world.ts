@@ -23,7 +23,7 @@ import { Captions, type JukeboxChannel, type Performer } from "nswp-sdk/music";
 import { keptJukeboxChannel, type JukeboxRoom } from "./jukebox-channel.js";
 import { VISITOR_DEFAULTS, hypot, pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
 import { halfViewOf, itemInReach, addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, leadsToMainPlace, mainDoorSetting, mainDoorTries, centrepieceSetting, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, throughDoorway, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
-import { createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor } from "nswp-sdk/three";
+import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 import { cutAcross } from "./cut-across.js";
@@ -221,8 +221,16 @@ export interface WorldKit {
    * Make something a visitor in a headset can pick up: with a controller's
    * grip, or a pinch of tracked fingers. Give the object a `name` to tell it
    * apart. Nobody needs to pick anything up to get around.
+   *
+   * Returns a function that takes it back, for something that comes and goes: held just then, the hand is free at once.
+   * Taken back twice is no error.
    */
-  grabbable(object: THREE.Object3D, options?: GrabOptions): void;
+  grabbable(object: THREE.Object3D, options?: GrabOptions): () => void;
+  /**
+   * Let go of something a visitor holds, because your world says so: a wall in between, or somebody else has it. It just
+   * drops, and is never thrown, however their hand moves (`onRelease` gets a throw of nought). True where a hand held it.
+   */
+  letGo(object: THREE.Object3D): boolean;
   /**
    * Hang a panel: a note, a picture or a video in a frame a visitor can
    * move, resize and put away. Without a place it hangs in front of where
@@ -920,7 +928,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   camera.getWorldPosition(head);
   // Hands in a headset are set up further down, once there is something to point with.
   let input: XrInput | null = null;
-  const toHold: [THREE.Object3D, GrabOptions | undefined][] = [];
+  const toHold = createEarlyGrabs();
   /** The halls of doors this world stands (`kit.useHall`), followed once the page can point at doors. */
   const halls: { hall: DoorHall; section?: string }[] = [];
   /** Once the page can point at doors: follows a hall stood after that. */
@@ -1223,10 +1231,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     achievements,
     play: worldsPlay,
     itemUsesPress: () => !!playNow?.does?.use,
-    grabbable(object, options) {
-      if (input) input.grabbable(object, options);
-      else toHold.push([object, options]);
-    },
+    grabbable: toHold.grabbable,
+    letGo: toHold.letGo,
     panel(content, place) {
       let hung: { close(): void } | undefined, gone = false;
       const hang = () => {
@@ -2373,7 +2379,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     // While a ray rests on the menu, a stick scrolls it and doesn't also walk or turn them.
     sticksTaken: () => xrConsole.scrolling || crossing.holding || handle.xrEditor?.() === "overview",
   });
-  for (const [object, options] of toHold) input.grabbable(object, options);
+  toHold.begin(input);
   hooks.input = () => input!.info();
   // Panels: notes, pictures and video in frames a visitor can move about. Taken by the bar with a grip, or pressed
   // with a select like everything else.
@@ -2892,8 +2898,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     stick.position.set(x, y, z);
     scene.add(stick);
     const options: GrabOptions = { release: "stay", far: false, reach: 0.4, strikes: true, blocks: true };
-    if (input) input.grabbable(stick, options);
-    else toHold.push([stick, options]);
+    toHold.grabbable(stick, options);
   };
   hooks.strikePost = (x, y, z) => {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.4, 0.2), new THREE.MeshStandardMaterial({ color: 0xe63946 }));
@@ -2906,8 +2911,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     box.name = "trial-throw-box";
     box.position.set(x, y, z);
     scene.add(box);
-    if (input) input.grabbable(box, { release: "throw", far: false, reach: 0.15 });
-    else toHold.push([box, { release: "throw", far: false, reach: 0.15 }]);
+    toHold.grabbable(box, { release: "throw", far: false, reach: 0.15 });
   };
   hooks.heldHold = (hold) => void (trialHold = hold);
   hooks.heldOnView = () => presence.heldOnView();
