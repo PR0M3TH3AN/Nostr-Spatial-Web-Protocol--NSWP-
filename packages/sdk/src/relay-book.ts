@@ -350,11 +350,13 @@ export async function relaysOf(who: string, o: { usual: string[]; mine?: boolean
  *   begins. Their newest note, found or `mine.kept` on the device, is put back where it is missing (`RELAY_PICK.mend`).
  *   Anyone else's note gets the first look and no more: no waves, nothing put back.
  * - "none" only once every relay there was to ask was asked, and at least half of those asked answered to the end,
- *   and never fewer than three of them (or all, where fewer than three could be asked). Otherwise "unreached".
+ *   and never fewer than three of them (or all, where fewer than three could be asked). Otherwise "unreached". For the
+ *   visitor's own note (`mine`), which may be written over on that word, more than half (`surelyNone`).
  * - Relays found closed to reading take no place, in this look too: one that answered CLOSED "auth-required:" or
  *   "restricted:" counts neither as asked nor as answered. One that answered with a challenge to sign in and then to the end
  *   answered like any other.
- * - Where nobody answered at all, a few relays monitors found working are asked, as `askWell` does.
+ * - Where nobody answered at all, a few relays monitors found working are asked, as `askWell` does. What they have is
+ *   taken; that they have nothing says nothing, since nothing of this person's was ever sent to them.
  */
 export async function askOwn(
   filter: Filter,
@@ -381,7 +383,9 @@ export async function askOwn(
   // How many answered to the end, and how many count: one that refused to be read (a sign-in, a payment) takes no place.
   // Nor does BitRelay, beside others: it has nothing older than itself, so its "nothing here" says little, and a wrong
   // "none" would start someone's Bag afresh over the one they have.
-  const telling = () => [...asked.entries()].filter(([url]) => url !== BITRELAY || asked.size === 1).map(([, a]) => a);
+  // And no backup (NIP-66), asked at the last where nobody else answered: it was never sent anything of theirs.
+  const spare = new Set<string>();
+  const telling = () => [...asked.entries()].filter(([url]) => !spare.has(url) && (url !== BITRELAY || asked.size === 1)).map(([, a]) => a);
   const answered = () => telling().filter((a) => a.said === "eose").length;
   const counted = () => telling().filter((a) => !refusedReading(a.said)).length;
 
@@ -407,7 +411,7 @@ export async function askOwn(
       await ask(batch, RELAY_PICK.waveMs);
     }
     // Too few answered to be sure there is none: a couple more of the usual relays, before the slow ones are asked again.
-    if (events.size === 0 && answered() < Math.max(RELAY_PICK.least, Math.ceil(counted() / 2))) {
+    if (events.size === 0 && answered() < Math.max(RELAY_PICK.least, moreThanHalf(counted()))) {
       const wider = openOf(usualBeside(own, o.usual), "read", now()).filter((u) => !asked.has(u)).slice(0, ASK_WIDER);
       if (wider.length) await ask(wider, RELAY_PICK.waveMs);
     }
@@ -422,20 +426,22 @@ export async function askOwn(
   // Nobody answered: a few found by monitors, as everywhere else.
   if (answered() === 0 && events.size === 0 && mayAskBackUp([...asked.keys()], o)) {
     const more = (await foundRelays({ not: [...asked.keys()], ...(o.query ? { query: o.query } : {}), now })).open.slice(0, BACKUP_AT_ONCE);
+    for (const url of more) spare.add(url);
     if (more.length) await ask(more, first);
   }
 
   const all = [...events.values()];
-  // Without BitRelay where it says it has nothing, beside others: whoever counts these answers isn't misled by it.
-  const saidBy = () => Object.fromEntries([...asked.entries()].filter(([url, a]) => url !== BITRELAY || asked.size === 1 || a.ids.size > 0).map(([url, a]) => [url, a.said]));
+  // Without BitRelay where it says it has nothing, beside others, and without a backup that has nothing: whoever counts
+  // these answers isn't misled by them.
+  const saidBy = () => Object.fromEntries([...asked.entries()].filter(([url, a]) => a.ids.size > 0 || (!spare.has(url) && (url !== BITRELAY || asked.size === 1))).map(([url, a]) => [url, a.said]));
   const relays = saidBy();
   let state: AskedOwn["state"] = "found";
   if (!all.length) {
     const n = counted();
-    const need = Math.min(n, Math.max(3, Math.ceil(n / 2)));
     // Mine: every listed relay of theirs that could be asked, was.
     const everyOne = !mine || openOf(own, "read", now()).every((u) => asked.has(u) || (bitrelay && u === BITRELAY));
-    state = n > 0 && answered() >= need && everyOne ? "none" : "unreached";
+    const enough = mine ? surelyNone(relays, now()) : n > 0 && answered() >= Math.min(n, Math.max(3, Math.ceil(n / 2)));
+    state = enough && everyOne ? "none" : "unreached";
   }
   // Once every asking has come to its end: a newer note from a slower relay is taken when it comes, and the caller
   // is told (`onNewer`); and only then is anything put back, the newest of all, so an older one is never put back
@@ -654,14 +660,28 @@ const silences = (): Record<string, Silence> => {
   }
   return out;
 };
+const moreThanHalf = (n: number) => Math.floor(n / 2) + 1;
 /**
- * Whether what these relays said (`AskedOwn.relays`, where none had the note) is enough to believe there is none: more
- * than half of those with a say answered, and never fewer than three, or all where there are fewer. A note goes to
- * three relays, and with six asked, the three silent ones could be the three that have it. One that refuses to be read
- * has no say, nor one long silent (`SILENT_GONE`); that is kept on the device, and forgotten the moment it answers.
+ * Whether what these relays said, where none had the note, is enough to believe there is none. A note not found and a
+ * note that isn't there look alike, and one written over the first is lost: ask this before writing a first one.
+ *
+ * - `relays` alone, as `askOwn` gives them (a person's own and the usual ones): more than half of those with a say
+ *   answered, and never fewer than three, or all where there are fewer. A note goes to three relays, and with six
+ *   asked, the three silent ones could be the three that have it.
+ * - With `own`, the person's own relays: every one of them with a say answered, and nobody else is counted. For a page
+ *   that asked with `queryBacked`, whose answer has the word of backups too, which were never sent anything of theirs.
+ *   Where they have named none, give the relays the page writes their notes to.
+ *
+ * One that refuses to be read has no say, nor one long silent (`SILENT_GONE`); that is kept on the device, and
+ * forgotten the moment it answers. Nor BitRelay beside others. `now` is in milliseconds.
  */
-export function surelyNone(relays: Record<string, string>, now: number): boolean {
-  const asked = Object.entries(relays).filter(([, said]) => !refusedReading(said));
+export function surelyNone(relays: Record<string, string>, now: number, own?: readonly string[]): boolean {
+  const said = new Map(Object.entries(relays).map(([url, word]) => [cleanRelayUrl(url) || url, word]));
+  const all = own ? [...new Set(own.map((url) => cleanRelayUrl(url) || url))] : [...said.keys()];
+  const counting = all.length > 1 ? all.filter((url) => url !== BITRELAY) : all;
+  // One of theirs that wasn't even asked may be the one that has it.
+  if (counting.some((url) => !said.has(url))) return false;
+  const asked = counting.map((url): [string, string] => [url, said.get(url)!]).filter(([, word]) => !refusedReading(word));
   const answered = asked.filter(([, said]) => said === "eose").length;
   // With nobody answering it is as likely the visitor's own network: nothing is learnt of any relay.
   if (!answered) return false;
@@ -681,7 +701,7 @@ export function surelyNone(relays: Record<string, string>, now: number): boolean
   }
   const gone = (s: Silence | undefined) => !!s && s.times >= SILENT_GONE.times && now - s.since >= SILENT_GONE.overMs;
   const n = asked.filter(([url, said]) => said === "eose" || !gone(silent[url])).length;
-  return answered >= Math.min(n, Math.max(3, Math.floor(n / 2) + 1));
+  return answered >= (own ? n : Math.min(n, Math.max(3, moreThanHalf(n))));
 }
 
 /** For tests: forget everything. */
