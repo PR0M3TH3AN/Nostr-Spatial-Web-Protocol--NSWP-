@@ -1,5 +1,6 @@
 // Quest tests in a made-up headset: the panel, the list, both tests. Sealed: every host but Forge is refused.
 // node --import tsx trials/forge-quest-tests.mjs      (after building Forge; DIST=<folder> for another build)
+// With --order: only the drawing order test, from its button to its result. About three minutes.
 import { readFileSync, existsSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
 const root = process.cwd(), pw = await import(join(root, "node_modules/playwright-core/index.mjs"));
@@ -111,6 +112,38 @@ try {
     const off = ((Math.atan2(d[0], d[2]) - look) * 180 / Math.PI + 540) % 360 - 180;
     return { metres: Math.hypot(d[0], d[2]), below: -d[1], degrees: off };
   });
+  if (process.argv.includes("--order")) {
+    await board(.5, .478, "Drawing order · 2 minutes");
+    check("Bellwater's own page", await until(() => ev(() => location.search === "?example=stress640"), 30000));
+    check("it is ready", await ready());
+    if (!await inVr()) { await ev(() => window.__nswpTest.controls.run("vr")); await inVr(); console.log("     VR had to be pressed again"); }
+    const still = () => ev(() => { const { left: l, right: r } = window.__xr.controllers; l.position.set(-.25, 1.15, -.3); l.quaternion.set(0, 0, 0, 1); r.position.set(.25, 1.15, -.3); r.quaternion.set(0, 0, 0, 1); });
+    await still(); await page.waitForTimeout(4000); await pic("order-1-start");
+    // Which orders were really drawn: the ground's, and that of the plants farther off, three times a second.
+    await ev(() => {
+      let top = window.__nswpTest.console.group; while (top.parent) top = top.parent;
+      window.__orders = [];
+      window.__ordersNow = () => {
+        let ground = 0, far = 0;
+        top.traverse((o) => { if (!o.isMesh || [o.material].flat().some((m) => m.transparent)) return; if (o.userData.detail === 0 || o.userData.detail === 1) far = Math.max(far, o.renderOrder); else if (o.renderOrder === 1) ground = 1; });
+        return ground + "" + far;
+      };
+      setInterval(() => { const now = window.__ordersNow(); if (now !== window.__orders.at(-1)) window.__orders.push(now); }, 300);
+    });
+    await board(.27, .85, "Start");
+    const says = () => ev(() => Object.fromEntries(window.__nswpTest.controls.view().sections.flatMap((s) => s.items).filter((i) => /^forge-route-(verdict|status|order-\d|share-send)$/.test(i.id) && i.label).map((i) => [i.id.slice(12), i.label])));
+    const began = Date.now(); await still();
+    check("it measures, with the panel out of the picture", await until(() => ev(() => !window.__nswpTest.panels.info().some((p) => p.title === "Quest tests")), 30000));
+    check("the result comes up", await until(() => ev(() => window.__nswpTest.panels.info().some((p) => p.title === "Quest tests")), 240000));
+    console.log("     it took " + Math.round((Date.now() - began) / 1000) + " s");
+    await page.waitForTimeout(2000); await pic("order-2-result");
+    const told = await says(), orders = await ev(() => window.__orders); console.log("     it says:", JSON.stringify(told, null, 1)); console.log("     orders drawn:", orders.join(" "));
+    check("both places in all three orders, there and back", orders.join(" ") === "00 10 12 10 00 10 12 10 00", orders.join(" "));
+    check("a verdict, a line for each place and one for the clock", !!told.verdict && /^Fires: today \d/.test(told["order-0"]) && /^Ridge: today \d/.test(told["order-1"]) && !!told["order-2"], JSON.stringify(told));
+    check("nothing to send, and nothing was sent", !told["share-send"] && sends === 0, String(sends)); check("no page errors", !errors.length, errors.join(" ; "));
+    console.log(bad ? "bad " + bad : "all good"); process.exitCode = bad ? 1 : 0;
+    await browser.close(); process.exit();
+  }
   let spot = await where(); console.log("     the panel, from the eyes:", JSON.stringify(spot));
   check("it is straight ahead, a little under the eyes, an arm and a half away", spot && Math.abs(spot.degrees) < 5 && spot.below > 0 && spot.below < .2 && spot.metres > 1 && spot.metres < 1.4, JSON.stringify(spot));
   // They turn a quarter round as VR begins: it comes too.

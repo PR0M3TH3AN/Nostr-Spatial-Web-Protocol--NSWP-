@@ -246,24 +246,25 @@ export function oak(form: Growth, detail: Detail) {
         continue;
       }
       for (const [j, bud] of cluster.entries()) {
-        if (detail === 1 && j !== 0 && j !== 1 && j !== 4) continue;
+        if (detail === 1 && !realistic && j !== 0 && j !== 1 && j !== 4) continue;
         const rand = noise(seed + 953 * i + 31 * j + 741);
         const r = radius * (cluster.length === 1 ? 1.03 : j === 0 ? 0.91 : 0.72) * (0.88 + rand() * 0.25);
         const color = shade.clone().multiplyScalar(0.76 + rand() * 0.42);
-        tuft(
+        // In the middle distance one core behind each cluster is enough. The leaves hide the rest.
+        if (!(realistic && detail === 1) || j === 0) tuft(
           bud,
-          r * (detail === 1 ? (realistic ? 0.9 : 1.19) : realistic ? 0.48 : 1),
+          r * (realistic && detail === 1 ? 0.62 : realistic ? 0.48 : detail === 1 ? 1.19 : 1),
           detail === 1 ? 3 : 5,
           rand,
           color,
         );
         if (style === 1 || (detail === 1 && painted)) continue;
-        const count = detail === 1 ? 4 : Math.round((painted ? 4 : 23) * density);
+        const count = detail === 1 ? (j === 0 ? 6 : 3) : Math.round((painted ? 4 : 23) * density);
         for (let k = 0; k < count; k++) {
           const a = k * 2.4 + i,
             tilt = rand() * 1.9 - 0.74;
           const dir = radial(a, Math.cos(tilt), Math.sin(tilt));
-          const tip = bud.clone().addScaledVector(dir, r * (0.76 + rand() * 0.53) * (detail === 1 ? 1.28 : 1));
+          const tip = bud.clone().addScaledVector(dir, r * (0.76 + rand() * 0.53) * (detail === 1 ? 1.12 : 1));
           const light = color.clone().offsetHSL(-0.027 * dir.y, 0, dir.y * 0.065 + (rand() - 0.48) * 0.06);
           if (painted) {
             // Soft, overlapping elliptical dabs. Each starts inside its parent.
@@ -274,7 +275,7 @@ export function oak(form: Growth, detail: Detail) {
             const base = bud.clone().lerp(tip, 0.23);
             const side = radial(a + 1.57, 1, rand() * 2 - 1)
               .normalize()
-              .multiplyScalar(0.46 * r);
+              .multiplyScalar((detail === 1 ? 0.8 : 0.46) * r);
             const h = point(base.clone().sub(side), light, 0.505, 0.006);
             point(base.clone().add(side), light, 0.996, 0.006);
             point(tip.clone().add(side), light, 0.996, 0.994, 0.42);

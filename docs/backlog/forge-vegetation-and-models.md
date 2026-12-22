@@ -20,7 +20,7 @@
   cool".
 - **Who:** the Forge session.
 - **State (2026-12-22):** step 1 is merged. Better middle and far plants are being built, real sizes come next, then the
-  generator. The biomes are the Forge session's proposal; the owner has not answered it yet.
+  generator. All eight first biomes are approved: "yes lets do each of them".
 - **Related:** [the painter and recipes](forge-engine-areas.md#the-plant-painter-cryengine-like),
   [mesh modelling](forge-mesh-modelling.md), [the laptop target](forge-quest-target-and-adaptive-lod.md),
   [the water](forge-water.md).
@@ -105,6 +105,7 @@ real range.
 ## First biomes
 
 An ecosystem (step 3) says what grows and where. A biome adds ground, water, light, weather, sound and scatter.
+The owner approved all eight on 22 December 2026.
 In this order, because the island needs the first three and each reuses plants from the one before.
 
 | # | Biome | The feeling | Plants | Ground and scatter |
