@@ -127,6 +127,29 @@ it("opens an encrypted, editable Quest scene on a clean laptop and preserves pin
   net.db.set(getTagValue(e, "d")!, { ...e, content: "tampered" });
   await expect(a.exact(row.event!)).rejects.toThrow();
 });
+it("finds the list of worlds on a new browser though half of the owner's relays are slow, and keeps it whole", async () => {
+  const key = crypto.getRandomValues(new Uint8Array(32)), net = relays(), at = (n: number) => `wss://relay-${n}.example.com`;
+  const before = await new Cloud(device(key).signer, net.query, net.publish).save(await doc(), []);
+  const mine = finalizeEvent({ kind: 10002, created_at: ++clock, content: "", tags: [1, 2, 3, 4, 5, 6].map((n) => ["r", at(n)]) }, key);
+  // The first three never got the saves and say so. The last three have them, and are too slow the first time they are asked.
+  const asked = new Map<string, number>(), put = new Set<string>();
+  const query = async (urls: string[], filter: Filter | Filter[]) => {
+    const f = Array.isArray(filter) ? filter[0] : filter, all = (await net.query(urls, filter)).events;
+    if (f.kinds?.includes(10002)) return { relays: Object.fromEntries(urls.map((u) => [u, "eose"])), events: [mine] };
+    const say = (u: string) => {
+      const k = u + JSON.stringify(f), n = (asked.get(k) ?? 0) + 1;
+      asked.set(k, n);
+      return ![4, 5, 6].some((r) => u.startsWith(at(r))) || n > 1 ? "eose" : "timeout";
+    };
+    const said = urls.map((u) => [u, say(u)]);
+    return { relays: Object.fromEntries(said), events: said.some(([u, w]) => w === "eose" && (put.has(u) || [4, 5, 6].some((r) => u.startsWith(at(r))))) ? all : [] };
+  };
+  const clean = new Cloud(device(key).signer, query, async (urls, e) => { for (const u of urls) put.add(u); return net.publish(urls, e); });
+  expect(await clean.index()).toEqual(before);
+  const after = await clean.save(await doc(9), []);
+  expect(after.map((r) => r.world)).toEqual(expect.arrayContaining(before.map((r) => r.world)));
+  expect(after).toHaveLength(2);
+});
 it("refuses readback loss, locked devices, altered files and oversized layouts", async () => {
   const { signer } = device(crypto.getRandomValues(new Uint8Array(32)));
   const net = relays();

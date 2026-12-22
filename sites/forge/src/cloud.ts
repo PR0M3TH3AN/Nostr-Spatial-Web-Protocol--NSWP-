@@ -99,7 +99,8 @@ export class Cloud {
       usual: DEFAULT_RELAYS,
       query: this.query,
       publish: this.publish,
-      mine: false,
+      // These are the owner's own saves: ask all their relays before calling one missing, and put a missing copy back.
+      mine: { kept: null },
     });
     this.check();
     if (got.state === "unreached") throw Error("Account relays unavailable. Try Refresh.");

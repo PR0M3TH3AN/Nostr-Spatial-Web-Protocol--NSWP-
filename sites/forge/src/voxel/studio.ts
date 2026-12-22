@@ -1,4 +1,4 @@
-import { isLow, isSpecies, type Species } from "../flora.js";
+import { isLow, isSpecies, type Species, maxScale } from "../flora.js";
 import {readOpenings,type Opening} from "./openings.js";
 import {architecture} from "./architecture.js";
 import {readLoft,type Loft} from "./inn.js";
@@ -85,7 +85,7 @@ function plants(input:Plant[]|undefined,half:number){
     if(isLow(kind)) grass++; else trees++;
     if(detached!==undefined&&(detached!==true||!form))throw Error("Invalid detached plant.");
     if(form!==undefined&&++unique>specimenLimit)throw Error("Up to eight unique plants per world.");
-    return {kind,...(detached?{detached:true as const}:{}),...(form!==undefined?{form:growth(form,kind)}:{}),...(scale===undefined || scale===100 ? {} : {scale:n(scale,form?1:20,250)}),x:n(x,-half,half),z:n(z,-half,half)};
+    return {kind,...(detached?{detached:true as const}:{}),...(form!==undefined?{form:growth(form,kind)}:{}),...(scale===undefined || scale===100 ? {} : {scale:n(scale,form?1:20,maxScale)}),x:n(x,-half,half),z:n(z,-half,half)};
   });
   if(trees>treeLimit || grass>grassLimit) throw Error("Up to "+treeLimit+" trees and "+grassLimit+" grass patches.");
   if(trees>MAX_TREES)checkRegions(out.filter(p=>!isLow(p.kind)),MAX_TREES,"trees");
@@ -144,7 +144,7 @@ function readFalls(m:Mark,half:number):Falls|undefined {
 export type Mark = {
   /** Generated channel freeboard in mm when the route differs from its seed. */
   followBank?:number;
-  enclosed?:true;/** Region strokes: the ground layer set painted, 1–3, or 0 for the world's own (world format 1). */set?:number;falls?:Falls;after?:number;mix?:ForestMix;fringe?:number;road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
+  enclosed?:true;/** Region strokes: the ground layer set painted, 1–3, or 0 for the world's own (world format 1). */set?:number;falls?:Falls;after?:number;mix?:ForestMix;/** Forests: scale is in percent of a real plant. Older ones count from the small sizes. */real?:true;fringe?:number;road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
 function marks(input:Mark[]|undefined,half:number){
   if(input===undefined)return;
   if(!Array.isArray(input)||input.length>512) throw Error("Up to 512 landscape strokes.");
@@ -152,6 +152,7 @@ function marks(input:Mark[]|undefined,half:number){
   const list=input.map((m):Mark=>{
     if(!layers.includes(m.kind)||!Array.isArray(m.points)||!m.points.length||m.points.length>96)throw Error("Invalid landscape stroke.");
     if(m.fringe!==undefined&&m.kind!=="forest")throw Error("Unexpected forest edge.");
+    if(m.real!==undefined&&(m.real!==true||m.kind!=="forest"))throw Error("Invalid plant size.");
     let mix:ForestMix|undefined;
     if(m.mix!==undefined){
       if(m.kind!=="forest"||!Array.isArray(m.mix)||m.mix.length!==4)throw Error("Invalid forest mix.");
@@ -202,7 +203,7 @@ function marks(input:Mark[]|undefined,half:number){
       return {kind:m.kind,radius,points,softness:n(m.softness!,0,100),facing:m.facing.map(f=>n(f,0,5))};
     }
     if(m.kind==="mineral"||m.softness!==undefined)throw Error("Missing paint surface.");
-    return {kind:m.kind,radius,points,...(m.enclosed?{enclosed:true as const}:{}),...history,...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{...(m.fringe===undefined?{}:{fringe:n(m.fringe,0,100)}),scale:n(m.scale??100,20,250),...(mix?{mix}:{})}:{})};
+    return {kind:m.kind,radius,points,...(m.enclosed?{enclosed:true as const}:{}),...history,...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{...(m.fringe===undefined?{}:{fringe:n(m.fringe,0,100)}),scale:n(m.scale??100,20,250),...(m.real?{real:true as const}:{}),...(mix?{mix}:{})}:{})};
   });
   return list.length?list:undefined;
 }

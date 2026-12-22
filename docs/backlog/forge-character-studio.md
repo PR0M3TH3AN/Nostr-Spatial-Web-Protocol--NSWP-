@@ -45,6 +45,12 @@
   approval. The agent never holds the person's key: it proposes, and the person signs at one press.
 - Looks step 3, so characters move with their own clips.
 
+## 22 December 2026: as easy for an agent as Blender
+
+The owner asked that agents can drive the studio as easily as Blender, with Blender's Python scripts and Claude's 3D Builds
+supported, and that people and agents change the same model live. The plan is in
+[agents build in the Forge](forge-agents-build-too.md).
+
 ## Widened the same day: one studio for everything made, and motion captured in VR
 
 - **Asked:** 2026-12-16, by the owner, right after: "maybe it's the same kind of editor, and we don't call it the
