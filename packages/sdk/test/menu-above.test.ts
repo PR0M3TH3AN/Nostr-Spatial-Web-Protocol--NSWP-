@@ -383,6 +383,40 @@ describe("what a world takes from above", () => {
     expect(out).toBe(1);
   });
 
+  it("says whether it can sign the visitor out, whatever its state says, and tells the maker once where it can't", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const page = (opts: Record<string, unknown>) => {
+      const controls = createControls({ title: "The Gallery" });
+      let hear: ((word: unknown) => void) | null = null;
+      const sent: Record<string, unknown>[] = [];
+      const above = portAbove(controls, {
+        above: { framed: () => true, sinceHere: () => 0, say: (word: Record<string, unknown>) => void sent.push(word), hear: (fn: ((word: unknown) => void) | null) => void (hear = fn) },
+        keys: { addEventListener: (() => {}) as never, removeEventListener: (() => {}) as never },
+        ...opts,
+      } as never);
+      hear!(HAS);
+      const state = () => cleanMenuWorld(sent.filter((w) => w.world).at(-1)!.world)!.state;
+      return { controls, state, above };
+    };
+    try {
+      const can = page({ state: () => ({ named: true }), signOut: () => {} });
+      expect(can.state()).toMatchObject({ named: true, signOut: true });
+      // Nobody it knows, or a guest, who is never offered it: nothing to tell the maker.
+      expect(page({ state: () => ({ named: false }) }).state()).toMatchObject({ named: false, signOut: false });
+      expect(page({ state: () => ({ named: true, guest: true }) }).state().signOut).toBe(false);
+      expect(warn).not.toHaveBeenCalled();
+      const cannot = page({ state: () => ({ named: true, signOut: true }) });
+      expect(cannot.state()).toMatchObject({ named: true, signOut: false });
+      for (let i = 0; i < 3; i++) {
+        cannot.controls.setTarget(`Painting ${i}`);
+        await vi.advanceTimersByTimeAsync(500);
+      }
+      expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([expect.stringMatching(/^nswp: .*`named`.*`signOut`/)]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("is to go home, asked once", () => {
     const w = make();
     w.say(HAS);

@@ -770,6 +770,9 @@ Plain data. Nothing in it is run, and every word is shown as text.
   "A guest"; only where `named`),
   `signIn` (where the world's own way of signing in stands: `none`,
   `ready`, `asking` or `unanswered`),
+  `signOut` (whether the world does anything when the client says
+  `sign: "out"`, below: `false` where it doesn't, and the client then
+  shows no "Sign out"; a world that doesn't say is taken to),
   `holding` (the address of what is in their hand), `heldSide` (`left`
   while what is held is in the left hand, drawn low on the left of the
   view at a desk and on a phone, so the client's lines said over the
@@ -888,7 +891,7 @@ describes the visitor's tabs has them left out as before.
 **You is the client's alone.** A world never puts a row there: a sign-in
 row under a world's name, naming a host, is exactly what a visitor should
 never be taught to trust. The world says facts (`state.named`,
-`state.guest`, `state.signIn`), and the client words its own rows from
+`state.guest`, `state.signIn`, `state.signOut`), and the client words its own rows from
 them: "Sign in to <the world>", "Asking your sign-in address…", "Your
 sign-in address didn't answer", "Sign out"; and to a guest account, "Other
 ways to sign in" and "Keep this guest as your account". A world never supplies

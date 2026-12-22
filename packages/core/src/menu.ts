@@ -259,6 +259,11 @@ export interface MenuState {
   guest: boolean;
   /** Where the world's own way of signing in stands (`MENU_SIGN_IN`). */
   signIn: MenuSignIn;
+  /**
+   * Whether the world does anything at the client's own "Sign out". Only an exact `false` hides that row; left out, as
+   * by a page from before this was said, the row is shown.
+   */
+  signOut?: boolean;
   /** The address of what is in their hand, or "". */
   holding: string;
   /**
@@ -524,6 +529,7 @@ function readState(raw: unknown): MenuState {
     items: cleanItemsRule(s.items),
     hum: s.hum === true,
     echo: s.echo === true,
+    ...(typeof s.signOut === "boolean" ? { signOut: s.signOut } : {}),
   };
 }
 

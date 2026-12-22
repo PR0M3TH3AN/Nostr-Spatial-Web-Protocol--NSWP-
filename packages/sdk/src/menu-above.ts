@@ -76,6 +76,7 @@ export interface MenuAboveOptions {
   /**
    * Sign the visitor out of this world: lock whatever signs for them here and forget their name. Their client's own
    * row was pressed. It is done without asking, and it can only take away: there is no word for signing in.
+   * Give it wherever `state` says `named`. Without it the client is told so, and offers no "Sign out".
    */
   signOut?: () => void;
   /** Leave for home, carrying what the visitor carries: the client's Home was pressed. */
@@ -342,6 +343,17 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
       .slice(0, MENU_LIMITS.buttons);
     return boxes.length ? { buttons: boxes } : {};
   };
+  /** What `state` says, and whether this page can sign the visitor out, which only this port knows. */
+  let toldNoSignOut = false;
+  const stateNow = (): Partial<MenuState> => {
+    const state = opts.state?.() ?? {};
+    // A guest is never offered it, so nothing is missing there.
+    if (state.named && !state.guest && !opts.signOut && !toldNoSignOut) {
+      toldNoSignOut = true;
+      globalThis.console?.warn?.("nswp: this page says who the visitor is (`named`) and gives portAbove no `signOut`, so the menu above offers no \"Sign out\" here. Give it one that forgets them on this page.");
+    }
+    return { ...state, signOut: !!opts.signOut };
+  };
   let last = "";
   let lastAt = -Infinity;
   let waiting: ReturnType<typeof setTimeout> | null = null;
@@ -349,7 +361,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     waiting = null;
     if (!has) return;
     const view = controls.view();
-    const world: Record<string, unknown> = { ...describeWorld(view, opts.state?.(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView() };
+    const world: Record<string, unknown> = { ...describeWorld(view, stateNow(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView() };
     const text = JSON.stringify(world);
     if (text !== last) {
       last = text;

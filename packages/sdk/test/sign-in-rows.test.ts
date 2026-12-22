@@ -8,7 +8,7 @@ import { signInRows } from "../src/ui/port-below.js";
  * an account. Now the world says `state.guest`, and a guest is told who they are as one, offered an account, and
  * offered to secure this one.
  */
-type State = { named: boolean; guest: boolean; signIn: "none" | "ready" | "asking" | "unanswered" };
+type State = { named: boolean; guest: boolean; signIn: "none" | "ready" | "asking" | "unanswered"; signOut?: boolean };
 function client(state: State) {
   const c = createControls({ title: "The portal" });
   const ask = vi.fn();
@@ -42,6 +42,11 @@ describe("the client's You rows for the world in its frame", () => {
     const k = client({ named: true, guest: false, signIn: "ready" });
     expect(k.shown()).toEqual([{ id: "world-sign-out", label: "Sign out" }]);
     expect(k.c.view().sections.find((s) => s.id === "you")?.items[0]?.detail).toBe("Here only: you become a guest in The Grove");
+  });
+
+  it("to an account where the world can't sign them out: no Sign out, which would do nothing; an older page that doesn't say has it", () => {
+    const at = (signOut?: boolean) => client({ named: true, guest: false, signIn: "ready", ...(signOut === undefined ? {} : { signOut }) }).shown().map((i) => i.id);
+    expect([at(false), at(true), at()]).toEqual([[], ["world-sign-out"], ["world-sign-out"]]);
   });
 
   it("to nobody yet, as before: Sign in to the world", () => {
