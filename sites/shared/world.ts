@@ -3452,7 +3452,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
           }
           if (offer || door >= 0 || spot) lit = hand;
         });
-        guard("what a press would act on", () => {
+        guard("what is pointed at by a hand", () => {
           if (editing || crossing.state !== "none") return;
           rayFrom(c);
           const panel = !!(onMenu || onPanel);
