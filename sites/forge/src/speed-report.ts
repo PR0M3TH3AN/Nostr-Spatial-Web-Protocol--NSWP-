@@ -1,5 +1,6 @@
 import { runningBuild } from "nswp-sdk/three";
 import { arrivesUnseen } from "nswp-sdk/menu";
+import { here, inBitBrowser, loadLine, namedQuest, quests, ranLine, whatRan, type Quest, type Ran } from "./ran.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { maps, post, publicSampleUrl, type Sample } from "./stress-share.js";
@@ -194,8 +195,7 @@ export function knownRate(reported: number | null, gaps: ArrayLike<number>[], se
   if (reported !== null) return { hz: reported, hzSource: "session" };
   const seen = session === "desktop-flat" ? null : rateOf(gaps);
   if (seen !== null) return { hz: seen, hzSource: "measured" };
-  const bitBrowser = /BitBrowser\//.test(agent) || typeof (globalThis as { nswp?: { can?: unknown } }).nswp?.can === "function";
-  return session === "xr" && bitBrowser && !/\bQuest (2|Pro)\b/.test(agent) ? { hz: 72, hzSource: "declared" } : { hz: null, hzSource: null };
+  return session === "xr" && inBitBrowser({ ...here(), agent }) && !/\bQuest (2|Pro)\b/.test(agent) ? { hz: 72, hzSource: "declared" } : { hz: null, hzSource: null };
 }
 
 const layers = { base: "base layer", projection: "projection layer" }, drivers = { opengles: "OpenGL ES", vulkan: "Vulkan", other: "another driver" };
@@ -223,7 +223,7 @@ export function chipLine(rows: readonly ReadoutRow[], more: Measured) {
 const hundredths = (ms: number) => Math.round(ms * 100);
 const hex = (bytes: number) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
 /** The report as it is sent: fixed fields and whole numbers, built anew and never copied from a world or a kit reading. */
-export function speedReport(r: Readout, more: Measured, choice: { quest3s: boolean; keep: boolean }, build = runningBuild()) {
+export function speedReport(r: Readout, more: Measured, choice: { ran: Ran; keep: boolean }, build = runningBuild()) {
   const map = r.mapName;
   if (!build || !/^[0-9a-f]{32}$/.test(build) || !map || !Object.hasOwn(speedMaps, map) || r.session === "desktop-flat") return;
   const views = r.test === "bellwater640", emulated = r.session === "xr-emulated";
@@ -236,7 +236,9 @@ export function speedReport(r: Readout, more: Measured, choice: { quest3s: boole
     // Our own trials' headset, never a visitor's.
     synthetic: "__xr" in globalThis,
     nonce: hex(16),
-    device: emulated ? ("desktop" as const) : choice.quest3s ? ("quest_3s" as const) : ("unspecified" as const),
+    ran: choice.ran,
+    // How hard the headset worked over the whole test: only BitBrowser can say, and it can't yet.
+    load: null,
     session: r.session,
     build,
     eyes: r.eyes,
@@ -298,41 +300,58 @@ const words: Record<State, string> = {
   refused: "BitPulse didn't take this result. Nothing was kept.",
 };
 const answers: Record<number, State> = { 204: "sent", 400: "refused", 403: "refused", 429: "limit", 503: "closed", 507: "full" };
-const KEEP = "forge:speed-keep";
+const KEEP = "forge:speed-keep", QUEST = "forge:speed-quest";
 
 /** A finished test's Send: what goes, the two choices, one button, and what came of it. */
 export class SpeedShare {
-  private run?: { readout: Readout; more: Measured; sample: Sample };
+  private run?: { readout: Readout; more: Measured; sample: Sample; when: Date };
   private body?: SpeedReport;
   private state: State = "ready";
   private request?: AbortController;
-  quest3s = false;
+  /** Which Quest the person says this is, where the browser doesn't name it or may be a step behind. */
+  private quest: Quest | null = null;
   private kept = false;
   constructor(private readonly kit: WorldKit, private readonly forge: Forge) {
     try {
       this.kept = localStorage.getItem(KEEP) === "1";
+      const said = localStorage.getItem(QUEST);
+      if (said && Object.hasOwn(quests, said)) this.quest = said as Quest;
     } catch {
       /* Off, then. */
     }
   }
   offer(readout: Readout, more: Measured, sample?: Sample) {
     this.clear();
-    if (sample && speedReport(readout, more, { quest3s: false, keep: false })) this.run = { readout, more, sample };
+    const run = { readout, more, when: new Date() };
+    if (sample && speedReport(readout, more, { ran: this.ran(run), keep: false })) this.run = { ...run, sample };
   }
   clear() {
     this.request?.abort();
     this.request = this.run = this.body = undefined;
     this.state = "ready";
-    this.quest3s = false;
   }
+  /** Asked in a real headset whose browser names no Quest, or only "Quest 3", which a 3S may be called too. */
+  private asks = (session?: Readout["session"]) =>
+    session === "xr" && [null, "quest_3"].includes(namedQuest()) && whatRan({ emulated: false, person: null }).device !== "desktop";
+  /** What a run ran in, as it would be sent. */
+  ran(run: { readout: Pick<Readout, "session">; when: Date } | undefined = this.run) {
+    const session = run?.readout.session;
+    return whatRan({ emulated: session === "xr-emulated", person: this.asks(session) ? this.quest : null, now: run?.when });
+  }
+  /** BitBrowser never names the Quest, and its graphics figures mean nothing without it. */
+  private unanswered = () => inBitBrowser() && this.ran().device === "unspecified";
   private open = () => !!this.run && this.state !== "sent" && this.state !== "refused" && speedAllowed(this.forge, this.run.sample);
   /** The choices belong to a result nobody has tried to send: after that a retry is the same report, byte for byte. */
   private choosing = () => this.open() && !this.body;
   async send() {
     const run = this.run;
     if (!run || this.request || !this.open()) return;
+    if (!this.body && this.unanswered()) {
+      this.kit.controls.say("First say which Quest this is, then press Send.");
+      return;
+    }
     if (this.state === "full") this.body = { ...this.body!, keep: false };
-    const body = (this.body ??= speedReport(run.readout, run.more, { quest3s: this.quest3s, keep: this.kept }));
+    const body = (this.body ??= speedReport(run.readout, run.more, { ran: this.ran(run), keep: this.kept }));
     if (!body) return;
     const request = (this.request = new AbortController()), c = this.kit.controls;
     this.state = "sending";
@@ -355,12 +374,28 @@ export class SpeedShare {
     const line = (n: string, label: () => string, off: () => boolean) =>
       ({ id: id + n, section, kind: "line" as const, label, hidden: () => hidden() || off(), act() {} });
     return [
-      line("-share-what", () => "Send gives BitPulse's private operator these numbers, the map, how it was drawn, how long you had been in VR and Forge's build. Nothing else about you.", () => !this.choosing()),
+      line("-share-ran", () => ranLine(this.ran()), () => !this.open()),
+      line("-share-load", () => loadLine(this.ran()), () => !this.open() || !loadLine(this.ran())),
+      line("-share-what", () => "Send gives BitPulse's private operator these numbers, the map, how it was drawn and Forge's build.", () => !this.choosing()),
+      line("-share-names", () => "It names your browser and its version, your headset and its software version, the day, how long you had been in VR and how many tests you had run.", () => !this.choosing()),
+      line("-share-worked", () => "In BitBrowser it also holds how hard the headset worked: graphics and processor use, memory, heat and battery.", () => !this.choosing()),
       line("-share-when", () => "Only when you press Send, even if your browser asks not to be tracked. Cloudflare sees your IP. Kept a week, then up to 30 days in backups.", () => !this.choosing()),
       {
-        id: id + "-share-quest", section, label: "This is a Quest 3S", hidden: () => hidden() || !this.choosing() || this.run?.readout.session !== "xr",
-        on: () => this.quest3s,
-        act: () => { this.quest3s = !this.quest3s; c.add(); },
+        id: id + "-share-quest", section, hidden: () => hidden() || !this.choosing() || !this.asks(this.run?.readout.session),
+        label: () => {
+          const { device } = this.ran();
+          return device in quests ? "Headset: " + quests[device as Quest] + " · press to change" : "Which Quest is this? Press to choose";
+        },
+        act: () => {
+          const all = Object.keys(quests) as Quest[], { device } = this.ran();
+          this.quest = all[(all.indexOf(device as Quest) + 1) % all.length];
+          try {
+            localStorage.setItem(QUEST, this.quest);
+          } catch {
+            /* For this visit only, then. */
+          }
+          c.add();
+        },
       },
       {
         id: id + "-share-keep", section, label: "Keep this result for a year", hidden: () => hidden() || !this.choosing(),

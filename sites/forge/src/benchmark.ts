@@ -39,7 +39,7 @@ export function installBenchmark(
   let confirm = false;
   let running = false,
     status = "",
-    result: ((quest3s: boolean) => object) | undefined,
+    result: ((device: string) => object) | undefined,
     // The wrist readout of the finished run: the answer, the worst view, one row per view, and where it ran.
     lines: { verdict: string; worst: string; views: string[]; identity: string; drawn: string; chip: string; paced: string; visit: string } | undefined,
     aborted = false;
@@ -189,11 +189,11 @@ export function installBenchmark(
         verdict: verdictLine(readout), worst: worstLine(measured), views: measured.map(viewLine), identity: identityLine(readout),
         drawn: drawnLine(more), chip: chipLine(measured, more), paced: pacedLine(measured), visit: visitLine(more),
       };
-      result = (quest3s) => ({
+      result = (device) => ({
         version: 1,
         route: "bellwater640-1",
         // compare.mjs pairs Quest 3S files only, so a file says so only where the person did.
-        device: readout.session === "xr-emulated" ? "desktop" : quest3s ? "quest_3s" : "unspecified",
+        device: device === "desktop" || device === "quest_3s" ? device : "unspecified",
         profile: "quest3s-default",
         build,
         hz,
@@ -321,7 +321,7 @@ export function installBenchmark(
       hidden: unread,
       label: "Save as a file",
       act() {
-        if (result) save(result(share.quest3s), "forge-quest3s-640.json");
+        if (result) save(result(share.ran({ readout: { session: sessionOf(true) }, when: new Date() }).device), "forge-quest3s-640.json");
       },
     },
     {

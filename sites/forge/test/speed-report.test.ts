@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { chipLine, DrawnRun, drawnLine, knownRate, rateOf, speedAllowed, speedReport, SpeedShare, visitLine, watchVR, type Measured } from "../src/speed-report.js";
+import type { Ran } from "../src/ran.js";
 import route from "../src/benchmark-route.json";
 import type { Readout, ReadoutRow } from "../src/test-readout.js";
 
@@ -35,14 +36,18 @@ const plain: Measured = {
   visit: { foveationAsked: 100, vrMinutes: 12, runInVisit: 2, tileSmoothing: true },
 };
 const chip = { gpuMs: 10.2, busy: 87, MHz: 492, stale: 3 };
-const no = { quest3s: false, keep: false };
+const bitAgent = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Mobile VR BitBrowser/1.5-2026-12-21-engine Wolvic/1.5";
+const ran: Ran = {
+  browser: "bitbrowser", browserVersion: "1.5", engineVersion: 150, browserBuild: "2026-12-21-engine", device: "quest_3s", deviceFrom: "person", os: null, kit: "0.172.0", day: "2026-12-22",
+};
+const no = { ran, keep: false };
 
 it("builds the report from fixed fields and whole numbers", () => {
   const more: Measured = { ...plain, graphics: "bitbrowser", chips: route.map(() => chip) };
-  const body = speedReport({ ...views, rows: views.rows.map((r) => ({ ...r, gpuMs: 10.2, refreshes: [400, 28, 2, 0] as [number, number, number, number] })) }, more, { quest3s: true, keep: true }, build)!;
+  const body = speedReport({ ...views, rows: views.rows.map((r) => ({ ...r, gpuMs: 10.2, refreshes: [400, 28, 2, 0] as [number, number, number, number] })) }, more, { ran, keep: true }, build)!;
   expect(body).toEqual({
     v: 4, project: "forge", test: "views", map: "bellwater640", mapRoot: "cab96b0b", synthetic: false, nonce: expect.stringMatching(/^[0-9a-f]{32}$/),
-    device: "quest_3s", session: "xr", build, eyes: 2, level: 0, reach: 80, hz: 72, refreshSource: "session",
+    ran, load: null, session: "xr", build, eyes: 2, level: 0, reach: 80, hz: 72, refreshSource: "session",
     route: "base", width: 1680, height: 1760, samples: 4, backend: "opengles", warmupS: 7, seconds: 6, graphics: "bitbrowser", keep: true,
     foveationAsked: 100, vrMinutes: 12, runInVisit: 2, tileSmoothing: true,
     rows: route.map(() => [430, 1389, 1402, 2555, 610, 780, 1020, 87, 492, 3, 125, 230123, 2, 3300, [400, 28, 2, 0]]),
@@ -50,10 +55,9 @@ it("builds the report from fixed fields and whole numbers", () => {
   expect(Object.keys(body).slice(-10)).toEqual(["backend", "foveationAsked", "tileSmoothing", "warmupS", "vrMinutes", "runInVisit", "seconds", "graphics", "keep", "rows"]);
   const { transitionPeakMs: _, ...one } = row("map");
   const map = speedReport({ ...views, test: "map", mapName: "ferry", warmupS: 3, seconds: 30, hz: null, hzSource: null, rows: [{ ...one, workMs: null, workP95Ms: null }] }, { ...plain, chips: [null] }, no, build)!;
-  expect(map).toMatchObject({ test: "map", map: "ferry", device: "unspecified", hz: null, refreshSource: null, warmupS: 30, seconds: 30, graphics: null });
+  expect(map).toMatchObject({ test: "map", map: "ferry", hz: null, refreshSource: null, warmupS: 30, seconds: 30, graphics: null });
   expect(map.rows).toEqual([[430, 1389, 1402, 2555, null, null, null, null, null, null, 125, 230123, 2, null, null]]);
-  // A made-up headset is a computer, whatever was ticked. A person's own map, a desk and an unstamped page have no report.
-  expect(speedReport({ ...views, session: "xr-emulated" }, plain, { quest3s: true, keep: false }, build)!.device).toBe("desktop");
+  // A person's own map, a desk and an unstamped page have no report.
   expect(speedReport({ ...views, mapName: null }, plain, no, build)).toBeUndefined();
   expect(speedReport({ ...views, mapName: "constructor" }, plain, no, build)).toBeUndefined();
   expect(speedReport({ ...views, session: "desktop-flat" }, plain, no, build)).toBeUndefined();
@@ -232,18 +236,47 @@ function sharing(...statuses: number[]) {
 }
 
 it("sends once, on the press, and shows the receipt", async () => {
-  const { share, rows, press, label, post, body } = sharing(204);
+  vi.stubGlobal("navigator", { userAgent: bitAgent });
+  const { share, rows, press, label, post, body, controls } = sharing(204);
   expect(rows.send.hidden()).toBe(true);
   share.offer(views, plain, sample);
+  expect(label("ran")).toMatch(/^BitBrowser 1\.5 \(2026-12-21-engine\) · engine 150 · headset not named · /);
+  // BitBrowser never names the Quest, and BitPulse can't use its graphics figures without it.
+  await press("send");
+  expect(controls.say).toHaveBeenCalledWith("First say which Quest this is, then press Send.");
   expect(post).not.toHaveBeenCalled();
+  expect(label("quest")).toBe("Which Quest is this? Press to choose");
   await press("quest");
+  expect(label("quest")).toBe("Headset: Quest 3S · press to change");
+  await press("quest");
+  expect(label("ran")).toContain("Quest 3, as you said");
+  for (let i = 0; i < 3; i++) await press("quest");
+  expect([label("ran").includes("Quest 3S, as you said"), kept.get("forge:speed-quest")]).toEqual([true, "quest_3s"]);
   await press("send");
   const sent = JSON.parse(body(0));
-  expect(sent).toMatchObject({ v: 4, device: "quest_3s", keep: false });
+  expect(sent).toMatchObject({ v: 4, ran: { browser: "bitbrowser", device: "quest_3s", deviceFrom: "person" }, load: null, keep: false });
   expect(label("status")).toBe("BitPulse received · " + sent.nonce.slice(0, 10));
   expect(Object.entries(rows).filter(([, r]) => !r.hidden()).map(([id]) => id)).toEqual(["status"]);
   await share.send();
   expect(post).toHaveBeenCalledTimes(1);
+});
+
+it("asks for the headset once, and only where the browser doesn't settle it", () => {
+  const at = (userAgent: string, session: Readout["session"] = "xr") => {
+    vi.stubGlobal("navigator", { userAgent });
+    const { share, rows, label } = sharing();
+    share.offer({ ...views, session }, plain, sample);
+    return [rows.quest.hidden(), label("ran").match(/Quest [^,·]+, as [^·]+|a computer|headset not named/)?.[0].trim()];
+  };
+  const meta = (model: string) => "Mozilla/5.0 (X11; Linux x86_64; " + model + ") OculusBrowser/158.0.0.43 Chrome/158.0.0.0 VR";
+  expect(at(meta("Quest 3S"))).toEqual([true, "Quest 3S, as the browser says"]);
+  expect(at(meta("Quest 3"))).toEqual([false, "Quest 3, as the browser says"]);
+  kept.set("forge:speed-quest", "quest_3s");
+  expect(at(bitAgent)).toEqual([false, "Quest 3S, as you said"]);
+  expect(at(meta("Quest 3"))).toEqual([false, "Quest 3S, as you said"]);
+  expect(at(meta("Quest 2"))).toEqual([true, "Quest 2, as the browser says"]);
+  expect(at("Mozilla/5.0 (X11; Linux x86_64) Chrome/146.0.0.0 Safari/537.36")).toEqual([true, "a computer"]);
+  expect(at(bitAgent, "xr-emulated")).toEqual([true, "a computer"]);
 });
 
 it("sends the same report again only when pressed, and offers one without the year where there is no room", async () => {
