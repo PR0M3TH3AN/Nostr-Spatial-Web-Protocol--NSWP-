@@ -44,10 +44,10 @@ const DOOR = "That door didn't open. Walk in or press it to try again.";
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 /** A fresh page, a step and a half in front of the world's first door, facing it; `answer`: what the browser says. */
-const visit = async (answer, { phone = false } = {}) => {
+const visit = async (answer, { phone = false, home = false } = {}) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1100, height: 700 } }) });
   await ctx.addInitScript(
-    ({ answer, phone, ordinary }) => {
+    ({ answer, phone, ordinary, home }) => {
       window.__nswpTrial = { gate: true };
       if (!phone) {
         const media = window.matchMedia.bind(window);
@@ -59,8 +59,8 @@ const visit = async (answer, { phone = false } = {}) => {
         /* a frame with no storage */
       }
       if (ordinary) {
-        // They came by a client that said where home is: the menu has "Go home" only then.
-        sessionStorage.setItem("nswp:return-airlock", "https://client.example/go/");
+        // Come by a client that said where home is: the menu has "Go home" only then.
+        if (home && window === window.top) sessionStorage.setItem("nswp:return-airlock", "https://client.example/go/");
         return;
       }
       window.__asked = 0;
@@ -78,7 +78,7 @@ const visit = async (answer, { phone = false } = {}) => {
         },
       };
     },
-    { answer, phone, ordinary: ORDINARY.includes(answer) },
+    { answer, phone, home, ordinary: ORDINARY.includes(answer) },
   );
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   const went = [];
@@ -221,7 +221,7 @@ try {
   }
   // By a row of the menu: the same, in a row's words, where they stood; and the row works again.
   for (const [row, label] of [["Home", /^go home$/i], ["the main place", /^go to /i], ["their own client", /^(your agents|agents|change (your )?look|your look|sign in|switch profile)\b/i]]) {
-    const v = await visit("empty");
+    const v = await visit("empty", { home: row === "Home" });
     const n = (what) => `desk, ordinary browser, ${row}, empty: ${what}`;
     const press = () =>
       v.ev(([source]) => {
