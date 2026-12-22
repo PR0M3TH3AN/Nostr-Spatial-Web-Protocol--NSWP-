@@ -170,7 +170,8 @@ export function followed(r: { behind?: [number, number]; after?: [number, number
 
 const speedLabel = "Speed test · 4 minutes", sculptLabel = "Sculpting · 4 minutes";
 /** The speed test's own result rows, in the order they are read out. */
-const results = ["forge-route-verdict", "forge-route-worst", "forge-route-status"];
+const results = ["forge-route-verdict", "forge-route-worst", "forge-route-chip", "forge-route-status"];
+const sendRow = "forge-route-share-send", sendHint = "To send it, turn your left wrist up, read what goes, and press Send to BitPulse.";
 
 export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; start: boolean; where: () => ReturnType<typeof whereItRan> }) {
   const c = kit.controls, board = new Board(kit);
@@ -273,7 +274,8 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
     } else if (phase === "speed-done" && now >= nextRead) {
       nextRead = now + 500;
       const rows = c.view().sections.flatMap((s) => s.items);
-      const lines = results.flatMap((id) => rows.find((r) => r.id === id)?.label ?? []);
+      const lines = results.flatMap((id) => rows.find((r) => r.id === id)?.label || []);
+      if (rows.some((r) => r.id === sendRow)) lines.push(sendHint);
       board.say({ title: "Speed test · your result", lines, small: small(), buttons: [back] });
       if (!board.up) phase = "";
     } else if (phase === "sculpt-wait" && settled) {

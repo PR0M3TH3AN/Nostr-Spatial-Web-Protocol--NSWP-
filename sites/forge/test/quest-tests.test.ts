@@ -136,6 +136,12 @@ it("goes to Bellwater the way My Worlds does, so the edit is kept, and opens the
   const shown = there.words();
   expect(shown).toContain("BitPulse received · abcde");
   expect(shown).toContain("Quest Browser 41 · build 01234567");
+  expect(shown).not.toContain("To send it");
+  there.results.push({ id: "forge-route-chip", label: "Graphics time from BitBrowser" }, { id: "forge-route-share-send", label: "Send to BitPulse" });
+  there.update(1000);
+  const more = there.words();
+  expect(more).toContain("Graphics time from BitBrowser");
+  expect(more).toContain("turn your left wrist up");
   there.press(0, 1);
   expect(openForgePage).toHaveBeenCalledWith("/", true);
 });

@@ -4,13 +4,16 @@ import {
   TestClock,
   holdDetail,
   identityLine,
+  pacedLine,
   perfLog,
   quantile,
   readoutRow,
+  refreshCounts,
   sceneLine,
   sessionOf,
   short,
   timingLine,
+  ask72,
   verdictLine,
   viewLine,
   worstLine,
@@ -56,9 +59,11 @@ it("writes the two map lines and the Bellwater rows with every number a screensh
     warmupS: 3, seconds: 30, rows: [row],
   };
   expect(sceneLine(r)).toBe("812 draws · 451230 triangles · 2 eyes · 72 Hz · level 1 held · build abcdef01 · map 1234abcd · xr");
-  expect(identityLine({ ...r, eyes: 1, hz: null, build: null, map: null, session: "desktop-flat" }, false)).toBe(
-    "1 view · ? Hz · level 1 · build ? · map ? · desktop-flat",
+  expect(identityLine({ ...r, eyes: 1, hz: null, build: null, map: null, session: "desktop-flat" })).toBe(
+    "1 view · refresh rate isn't known · level 1 held · build ? · map ? · desktop-flat",
   );
+  expect(identityLine({ ...r, hzSource: "measured" })).toMatch(/^2 eyes · about 72 Hz, from the frame times · /);
+  expect(identityLine({ ...r, hzSource: "declared" })).toMatch(/^2 eyes · 72 Hz asked for by BitBrowser, not confirmed · /);
   const views = [
     { ...row, name: "fires", fps: 72, p95Ms: 14.1, peakMs: 20 },
     { ...row, name: "forest", fps: 60.2, p95Ms: 22.75, peakMs: 41.5 },
@@ -66,6 +71,7 @@ it("writes the two map lines and the Bellwater rows with every number a screensh
   ];
   expect(viewLine(views[0])).toBe("fires 72 FPS · p95 14.1 · peak 20 · work 6.1 · gpu 9.25 ms");
   expect(viewLine(views[2])).toBe("tower 70 FPS · p95 22.75 · peak 30 · gpu 9.25 ms");
+  expect(viewLine({ ...views[0], refreshes: [12, 190, 8, 0] })).toMatch(/ · gpu 9\.25 ms · held 1, 2, 3, 4\+ refreshes: 12, 190, 8, 0$/);
   expect(viewLine({ ...views[0], gpuMs: null })).toBe("fires 72 FPS · p95 14.1 · peak 20 · work 6.1 · gpu ? ms");
   expect(worstLine(views)).toBe("worst view: forest 60.2 FPS · p95 22.75 ms · peak 41.5 ms · work 6.1 ms · gpu 9.25 ms");
   expect(short("xyz")).toBeNull();
@@ -74,7 +80,7 @@ it("writes the two map lines and the Bellwater rows with every number a screensh
 
 it("answers first: smooth or not, and whether graphics, the app or neither holds it back", () => {
   const base = readoutRow("map", fill(10, 13.8), fill(10, 1), fill(10, 1), fill(10, 6), 9);
-  const say = (...rows: object[]) => verdictLine({ session: "xr", rows: rows.map((r) => ({ ...base, ...r })) });
+  const say = (...rows: object[]) => verdictLine({ session: "xr", hz: 72, rows: rows.map((r) => ({ ...base, ...r })) });
   expect(say({ fps: 72 })).toBe("Smooth: yes. 72 FPS.");
   expect(say({ fps: 48, gpuMs: 19, workMs: 6 })).toBe("Smooth: no. 48 FPS. Graphics takes 19 ms a frame, and 72 FPS allows 13.9.");
   expect(say({ fps: 66, workMs: 14.2 })).toBe("Smooth: nearly. 66 FPS. Forge's own work takes 14.2 ms a frame, and 72 FPS allows 13.9.");
@@ -83,13 +89,26 @@ it("answers first: smooth or not, and whether graphics, the app or neither holds
   expect(say({ name: "fires", fps: 72 }, { name: "forest", fps: 60, gpuMs: 16 })).toBe(
     "Smooth: no. 60 FPS at the slowest view, forest. Graphics takes 16 ms a frame, and 72 FPS allows 13.9.");
   expect(say({ fps: 50, gpuMs: null, workMs: null })).toBe("Smooth: no. 50 FPS. What holds it back was not recorded.");
-  expect(verdictLine({ session: "desktop-flat", rows: [base] })).toBe("");
+  expect(verdictLine({ session: "desktop-flat", hz: null, rows: [base] })).toBe("");
+  // Held at one rate: the dearest of them is named, and the slowest still decides.
+  expect(say({ name: "fires", fps: 36, gpuMs: 15 }, { name: "falls", fps: 36.1, gpuMs: 17 }, { name: "tower", fps: 40, gpuMs: 20 })).toBe(
+    "Smooth: no. 36 FPS at the slowest view, falls. Graphics takes 17 ms a frame, and 72 FPS allows 13.9.");
+  expect(say({ name: "fires", fps: 70.6 }, { name: "falls", fps: 71.2, workMs: 12 })).toMatch(/^Smooth: nearly\. 70\.6 FPS at the slowest view, falls\./);
 });
 
-it("marks a headset test on the console for the headset's own log, and says nothing at a desk", () => {
+it("gives a made-up headset its costs, never a yes or no about 72", () => {
+  const base = readoutRow("map", fill(10, 33.3), fill(10, 1), fill(10, 1), fill(10, 6), 9);
+  const say = (...rows: object[]) => verdictLine({ session: "xr-emulated", hz: 90, rows: rows.map((r) => ({ ...base, ...r })) });
+  expect(say({ name: "tower", workMs: 11.7 }, { name: "falls", gpuMs: 13.9 })).toBe(
+    "Not a real headset, so no answer about 72. The most a frame costs is 11.7 ms of Forge's own work in tower and 13.9 ms of graphics in falls.");
+  expect(say({ gpuMs: null })).toBe("Not a real headset, so no answer about 72. The most a frame costs is 6 ms of Forge's own work.");
+  expect(say({ gpuMs: null, workMs: null })).toBe("Not a real headset, so no answer about 72.");
+});
+
+it("marks a made-up headset's test on the console for our trials, and never a real one's", () => {
   const info = vi.spyOn(console, "info").mockImplementation(() => {});
   const readout = { kind: "forge-readout", rows: [] } as unknown as Readout;
-  const log = perfLog("xr");
+  const log = perfLog("xr-emulated");
   log.start("fires");
   log.end("fires");
   log.result(readout);
@@ -98,7 +117,7 @@ it("marks a headset test on the console for the headset's own log, and says noth
   expect(run).toMatch(/^[0-9a-f]{8}$/);
   expect(said).toEqual(["FORGE-PERF start " + run + " fires", "FORGE-PERF end " + run + " fires", "FORGE-PERF result " + run + " " + JSON.stringify(readout)]);
   info.mockClear();
-  perfLog("desktop-flat").result(readout);
+  for (const real of ["xr", "desktop-flat"] as const) perfLog(real).result(readout);
   expect(info).not.toHaveBeenCalled();
   info.mockRestore();
 });
@@ -147,8 +166,22 @@ it("times the app's work from the frame's start once per frame", () => {
   const clock = new TestClock();
   expect(clock.work(10)).toBeNaN();
   clock.frameStart(100);
+  expect(clock.started(106.5)).toBe(100);
   expect(clock.work(106.5)).toBe(6.5);
   expect(clock.work(120)).toBeNaN();
+  expect(clock.started(120)).toBe(120);
+});
+
+it("counts how many refreshes each frame was held for, and says nothing without the headset's rate", () => {
+  const one = 1000 / 72;
+  expect(refreshCounts([one, one * 1.4, one * 1.6, one * 2, one * 3, one * 4, one * 9, 2], 72)).toEqual([3, 2, 1, 2]);
+  expect(refreshCounts([one, one], null)).toBeUndefined();
+  const row = (name: string, gap: number) => {
+    const gaps = [gap, gap, gap], same = [1, 1, 1];
+    return { ...readoutRow(name, gaps, same, same, same, null), refreshes: refreshCounts(gaps, 72) };
+  };
+  expect(pacedLine([row("fires", one * 2), row("forest", one)])).toBe("in fires: frames held for 1 refresh: 0, 2: 3, 3: 0, 4 or more: 0");
+  expect(pacedLine([{ ...row("fires", one), refreshes: undefined }])).toBe("");
 });
 
 it("samples GPU time with four timer queries a second at most and never waits on one", () => {
@@ -194,4 +227,38 @@ it("samples GPU time with four timer queries a second at most and never waits on
   const none = new GpuSampler();
   none.begin({ ...gl, getExtension: () => null } as unknown as WebGL2RenderingContext, 0);
   expect(none.take()).toBeNull();
+});
+
+it("names a rate the headset ran at instead of 72, and says no only where a frame costs more than 72 allows", () => {
+  const say = (hz: number | null, row: object) => verdictLine({ session: "xr", hz, rows: [{ ...readoutRow("map", fill(10, 22.2), fill(10, 1), fill(10, 1), fill(10, 6), null), ...row }] });
+  expect(say(90, { fps: 45, workMs: 6, gpuMs: null })).toBe(
+    "The headset ran at 90 Hz, not 72, so no answer about 72. 45 FPS. Forge's own work is 6 ms, so it's probably graphics (graphics time not recorded).");
+  expect(say(90, { fps: 45, gpuMs: 19 })).toBe(
+    "Smooth: no. 45 FPS. Graphics takes 19 ms a frame, and 72 FPS allows 13.9. The headset ran at 90 Hz, not 72.");
+  expect(say(90, { fps: 88 })).toBe("Smooth: yes. 88 FPS. The headset ran at 90 Hz, not 72.");
+  expect(say(72, { fps: 45, gpuMs: null })).toMatch(/^Smooth: no\. 45 FPS\./);
+  expect(say(null, { fps: 45, gpuMs: null })).toMatch(/^Smooth: no\. 45 FPS\./);
+});
+
+it("asks for 72 Hz only where the headset offers it, and hands back the way to the old rate", async () => {
+  const headset = (frameRate: number | undefined, rates: number[], answer: () => Promise<void> = async () => {}) => {
+    const s = { frameRate, supportedFrameRates: rates, updateTargetFrameRate: vi.fn((_hz: number) => answer()) };
+    return s;
+  };
+  const at90 = headset(90, [72, 90]);
+  const back = await ask72(at90);
+  await back!();
+  expect(at90.updateTargetFrameRate.mock.calls).toEqual([[72], [90]]);
+  for (const s of [headset(72, [72, 90]), headset(undefined, [72, 90]), headset(90, [80, 90])]) {
+    expect(await ask72(s)).toBeUndefined();
+    expect(s.updateTargetFrameRate).not.toHaveBeenCalled();
+  }
+  expect(await ask72({ frameRate: 90 })).toBeUndefined();
+  expect(await ask72(headset(90, [72, 90], async () => { throw Error("refused"); }))).toBeUndefined();
+  vi.useFakeTimers();
+  try {
+    const silent = ask72(headset(90, [72, 90], () => new Promise(() => {})));
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await silent).toBeTypeOf("function");
+  } finally { vi.useRealTimers(); }
 });

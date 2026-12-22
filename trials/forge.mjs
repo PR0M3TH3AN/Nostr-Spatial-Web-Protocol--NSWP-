@@ -1176,17 +1176,21 @@ async function highlandTrial() {
         await ev(()=>window.__xr.controllers.right.updateButtonValue("trigger",0));
         await frames(9);
         const options=await status();
-        if(!options.some(([id])=>id==="forge-route-send"))throw Error("No opt-in "+JSON.stringify(options));
-        const label=options.find(([id])=>id==="forge-route-send")[1];
+        if(!options.some(([id])=>id==="forge-route-start"))throw Error("No opt-in "+JSON.stringify(options));
+        const label=options.find(([id])=>id==="forge-route-start")[1];
         const visible=await ev(s=>!!window.__nswpTest.console.sheet.whereIs(s),label);
-        check("station opens reachable Run & send without sending",visible && !reports.length,await ev(()=>window.__nswpTest.console.describe()));
-        await press("-send");
-        if(!await h.until(async()=>JSON.stringify(await status()).includes("forge-route-status"),160000))throw Error("Timeout "+JSON.stringify(await status()));
+        check("station opens a reachable Start without starting",visible && !reports.length,await ev(()=>window.__nswpTest.console.describe()));
+        await press("-start");
+        if(!await h.until(async()=>JSON.stringify(await status()).includes("forge-route-verdict"),220000))throw Error("Timeout "+JSON.stringify(await status()));
+        check("the result waits for a press",!reports.length&&(await status()).some(([id])=>id==="forge-route-share-send"));
+        await press("-share-send");
+        await h.until(async()=>JSON.stringify(await status()).includes("BitPulse received"),15000);
         const result=await status();
         console.log("Route result",result);
         const body=reports[0]?.body;
-        check("one automatic comparison",reports.length===1&&body?.v===3&&body.test==="bellwater640-1"&&
-          body.views?.length===9&&body.build===await ev(()=>document.querySelector('meta[name="nswp-build"]').content)&&
+        check("one report, marked as ours, on one press",reports.length===1&&body?.v===4&&body.test==="views"&&body.map==="bellwater640"&&body.synthetic&&body.ran?.device==="desktop"&&body.ran.browser==="chrome"&&body.ran.kit&&body.load===null&&
+          (body.foveationAsked===null||Number.isInteger(body.foveationAsked)&&body.foveationAsked>=0&&body.foveationAsked<=100)&&typeof body.tileSmoothing==="boolean"&&body.vrMinutes===0&&body.runInVisit===1&&
+          body.session==="xr-emulated"&&body.rows?.length===9&&body.rows.every(r=>r.length===15&&(body.hz===null?r[14]===null:r[14].reduce((a,b)=>a+b)===r[0]))&&body.width>0&&body.build===await ev(()=>document.querySelector('meta[name="nswp-build"]').content)&&
           JSON.stringify(result).includes(body.nonce.slice(0,10))&&!h.errors.length,[body,h.errors]);
         if(body && process.env.FORGE_COMPARE_CAPTURE)writeFileSync(process.env.FORGE_COMPARE_CAPTURE,JSON.stringify(body),{mode:0o600});
         return;
@@ -1197,29 +1201,29 @@ async function highlandTrial() {
       const logged=[];
       page.on("console",m=>{if(m.text().startsWith("FORGE-PERF "))logged.push(m.text());});
       await press("");await press("-start");
-      if(!await h.until(async()=>JSON.stringify(await status()).includes("forge-route-status"),220000))throw Error("Timeout "+JSON.stringify(await status()));
+      if(!await h.until(async()=>/forge-route-(verdict|status)/.test(JSON.stringify(await status())),220000))throw Error("Timeout "+JSON.stringify(await status()));
       if(!JSON.stringify(await status()).includes("forge-route-save"))throw Error(JSON.stringify(await status()));
       // The numbers must be readable in the headset, not only in the file: a screenshot is what comes back.
       const lines=Object.fromEntries(await status());
       const views=Object.keys(lines).filter(id=>id.startsWith("forge-route-view-")).map(id=>lines[id]);
-      check("wrist shows the worst view, nine views and the build",/^worst view: \S+ [\d.]+ FPS · p95 .+ · peak .+ · gpu /.test(lines["forge-route-worst"]) && /^Smooth: (yes|nearly|no)\. /.test(lines["forge-route-verdict"]) &&
-        views.length===9 && views.every(v=>/^\S+ [\d.]+ FPS · p95 [\d.]+ · peak [\d.]+ · work [\d.]+ · gpu ([\d.]+|\?) ms$/.test(v)) &&
+      check("wrist shows the worst view, nine views and the build",/^worst view: \S+ [\d.]+ FPS · p95 .+ · peak .+ · gpu /.test(lines["forge-route-worst"]) && /^Not a real headset, so no answer about 72\. The most a frame costs is /.test(lines["forge-route-verdict"]) &&
+        views.length===9 && views.every(v=>/^\S+ [\d.]+ FPS · p95 [\d.]+ · peak [\d.]+ · work [\d.]+ · gpu ([\d.]+|\?) ms( · held 1, 2, 3, 4\+ refreshes: \d+, \d+, \d+, \d+)?$/.test(v)) &&
         /^2 eyes · .+ · level 0 held · build [0-9a-f]{8} · map [0-9a-f]{8} · xr-emulated$/.test(lines["forge-route-identity"]),lines);
       await ev(()=>{
         const l=window.__xr.controllers.left;
         l.position.set(.17,1.24,-.43);
         l.quaternion.set(-.270598,-.653281,.270598,.653281);
-        window.__nswpTest.controls.signal("show:view");
+        window.__nswpTest.controls.signal("show:forge-compare");
       });
       await frames(14);
       // The lines have no place of their own to ask for (only what can be pressed has): they come in this order from an unscrolled list, and the picture is there to look at.
       const panel=await ev(()=>({lines:window.__nswpTest.console.describe().lines,scroll:window.__nswpTest.console.sheet.state.rowsScroll}));
-      check("the answer and the worst view lead the wrist's lines, unscrolled",panel.scroll===0&&panel.lines[1]===lines["forge-route-verdict"]&&panel.lines[2]===lines["forge-route-worst"],panel);
+      check("the answer and the worst view lead the wrist's lines, unscrolled",panel.scroll===0&&panel.lines[0]===lines["forge-route-verdict"]&&panel.lines[1]===lines["forge-route-worst"],panel);
       await h.shot("route-wrist");
       const download=page.waitForEvent("download",{timeout:5000});
       await press("-save");
       const data=JSON.parse(readFileSync(await (await download).path(),"utf8"));
-      check("local calibration",data.device==="quest_3s"&&data.rows.length===9&&!reports.length&&!h.errors.length,data.rows.map(r=>[r.name,r.calls,r.triangles]));
+      check("local calibration",data.device==="desktop"&&data.rows.length===9&&!reports.length&&!h.errors.length,data.rows.map(r=>[r.name,r.calls,r.triangles]));
       if(process.env.FORGE_READOUT_OUT)writeFileSync(process.env.FORGE_READOUT_OUT,JSON.stringify(data.readout)+"\n");
       const readout=data.readout;
       check("saved readout has BitPulse's shape",readout?.kind==="forge-readout"&&readout.version===1&&readout.test==="bellwater640"&&readout.session==="xr-emulated"&&
@@ -1251,7 +1255,7 @@ async function highlandTrial() {
       check("the lowered level comes back",(await detail()).level>0,await detail());
       const said={verdict:await map("-verdict"),result:await map("-result"),identity:await map("-identity")};
       console.log("Test this map",said);
-      check("the map's answer, timings and place are on the wrist",/^Smooth: (yes|nearly|no)\. /.test(said.verdict)&&/ FPS · p95 .+ · gpu /.test(said.result)&&
+      check("the map's answer, timings and place are on the wrist",/^Not a real headset, so no answer about 72\. The most a frame costs is /.test(said.verdict)&&/ FPS · p95 .+ · gpu /.test(said.result)&&
         /draws · .+ triangles · 2 eyes · .+ · level 0 held · build [0-9a-f]{8} · map [0-9a-f]{8} · xr-emulated$/.test(said.identity),said);
       const saved=page.waitForEvent("download",{timeout:5000});
       await run("-save");

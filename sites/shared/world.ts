@@ -72,6 +72,8 @@ export interface WorldKit {
   editorPaletteOpen?(): boolean;
   /** Register controller listeners before immersive arrival attaches the session. */
   editorXR?(): THREE.WebXRManager;
+  /** When this frame began (`performance.now()`): before hands, panels, doors and people, not when the world's turn comes. */
+  readonly frameAt?: number;
   editorRayBlocked?(slot: number): boolean;
   editorCovered?(): boolean;
   closeDialogue?(): boolean;
@@ -1067,6 +1069,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     // sampling this workload while still pausing for modal screens.
     blocked: () => !!kit.editingBlocked?.(true) || !!kit.crossingActive?.(),
   });
+  let frameAt = 0;
   const kit: WorldKit = {
     monitor,
     gameArm: () => xrConsole.gameAnchor,
@@ -1083,6 +1086,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     closeEditor: () => renderer.xr.isPresenting ? xrConsole.setOpen(false) : hud.setOpen(false),
     visitWorld: (url, title, naddr, entryPoint) => void goLink(url, title, naddr, entryPoint),
     editorXR: () => renderer.xr,
+    get frameAt() { return frameAt; },
     editorRayBlocked: (slot) => {
       if (sliderDrag?.slot === slot) return true;
       aimFrom(controllers[slot]!);
@@ -3213,7 +3217,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     doorWalk.reset();
   });
   renderer.setAnimationLoop(() => {
-    const t = (performance.now() - startedAt) / 1000;
+    frameAt = performance.now();
+    const t = (frameAt - startedAt) / 1000;
     const dt = Math.min(t - lastT, 0.1);
     lastT = t;
     guard("how they play", () => controls.setMoving(playingAs()));

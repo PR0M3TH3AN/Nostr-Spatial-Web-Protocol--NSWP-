@@ -280,10 +280,10 @@ void startWorld({
             const monitor=kit.monitor;
             if(monitor){
               pulse=new (await import("./stress-pulse.js")).StressPulse(performance.now(),stress640?640:320);
-              kit.controls.add({id:"forge-pulse",section:"view",icon:"vr",label:()=>pulse!.label(),
+              kit.controls.add({id:"forge-pulse",section:"view",icon:"vr",label:()=>pulse!.label(),hidden:()=>!!sharing?.aside(),
                 act:()=>{kit.controls.say(pulse!.label()+" · Local monitor");}});
               kit.controls.add({id:"forge-pulse-reset",section:"view",icon:"rewind",label:"Restart BitPulse sample",
-                hidden:()=>!!sharing?.busy,
+                hidden:()=>!!sharing?.aside(),
                 act:()=>{pulse!.reset();if(!monitor.active)monitor.toggle();kit.controls.add();}});
             }
           }else if (highlands) forge.populateGroves((await import("./highlands.js")).highlandGroves());
@@ -468,8 +468,9 @@ void startWorld({
           if(sharing.state==="recording" && !kit.monitor?.active)sharing.cancel();
           else sharing.check();
         }
-        // The start of the world's frame: the local performance tests time the app's work from here.
-        forge.testClock.frameStart(performance.now());
+        // The performance tests time every frame, and the page's work in it, from the frame's own start: the kit's hands,
+        // panels, doors and people come before this line, and take longer in some frames than in others.
+        forge.testClock.frameStart(kit.frameAt || performance.now());
         if(forge.frameProbe)forge.frameProbe.update(performance.now());
         if(pulse && forge.inXR!==monitoring){
           monitoring=forge.inXR;
