@@ -247,6 +247,9 @@ function createSky(glow: THREE.Color, ground: THREE.Color, seed: number, plan: S
   );
   sky.frustumCulled = false;
   sky.renderOrder = SKY_ORDER;
+  // Drawn behind everything, though the ball it is drawn on is a metre round the middle of the world: never between the
+  // eye and the floor (floor-clear.ts). Without this, a press on the floor past the middle walked nobody anywhere.
+  sky.userData.nswpFar = true;
   return sky;
 }
 
