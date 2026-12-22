@@ -16,7 +16,7 @@ import {foundations, grade, gradeAt, padWeight} from "./foundations.js";
 import {smoothReach} from "./smooth.js";
 import {displacement} from "./flow.js";
 import {featureSize,shape} from "./forms.js";
-import { type BasinCache, basin,locateBed,pageIndex,type Plan,blendReach,bedAt,cutBed,channels } from "./basins.js";
+import { type BasinCache, basin,bedPage,bedPages,needsBanks,pageBox,resolveMouths,locateBed,pageIndex,type Plan,blendReach,bedAt,cutBed,channels } from "./basins.js";
 import type { Recipe, Stroke } from "./recipe.js";
 import type { Mark, Studio } from "./studio.js";
 
@@ -64,12 +64,27 @@ function latticeLayer(context:Pick<Recipe,"seed"|"district"|"boundsMm">,s:Stroke
   if(++nextLayer>0xffffffff){nodeCache=undefined;nextLayer=1;}
   const tag=nextLayer;
   const {tags,keys,values}=nodeCache??=nodeTable();
+  // Only a few segments of a long stroke reach any one node. Find them once
+  // for a block of 8 by 8 nodes, by their original numbers, so every contact
+  // and tie is the one the whole stroke gives, at a cost that doesn't grow
+  // with its length.
+  const blocks=s.pointsMm.length<8 ? undefined : new Map<number,number[]>();
+  function near(i:number,j:number) {
+    if(!blocks)return;
+    const a=i>>3,b=j>>3,key=(a<<16)|(b&65535);
+    let ids=blocks.get(key);
+    if(!ids){
+      if(blocks.size>=1024)blocks.clear();
+      blocks.set(key,ids=profileSegments(s,a*8*step,b*8*step,7*step));
+    }
+    return ids;
+  }
   function node(i:number,j:number) {
     // Within a stroke box both indices fit comfortably in 16 signed bits.
     const key=(i<<16)|(j&65535);
     const at=(Math.imul(i,73856093)^Math.imul(j,19349663)^Math.imul(tag,83492791))&(slots-1);
     if(tags[at]===tag && keys[at]===key)return values[at];
-    const c=profileColumn(context,s,i*step,j*step);
+    const c=profileColumn(context,s,i*step,j*step,near(i,j));
     const delta=c ? Math.round(-c.delta*c.weight) : 0;
     tags[at]=tag;keys[at]=key;values[at]=delta;
     return delta;
@@ -590,6 +605,38 @@ export function sculptedBasin(r:Recipe, cache?: BasinCache) {
     sculptPage(r,bed,marks,edits);
   bedCache.set(r,result);
   return result;
+}
+
+/**
+ * The streams under a stroke still being drawn, exactly as the finished
+ * stroke will cut them, but only for the pages under the patches asked for.
+ * So the cost follows the brush, not the stroke's length or the map's water.
+ * `r` is the open map, `base`, with the stroke added. It must serve no other patch.
+ */
+export function previewBasin(base:Recipe, r:Recipe, tip:Stroke, patches:{x:number;z:number;span:number}[], cache:BasinCache) {
+  if(r.boundsMm[3]!==320000)return;
+  const prior=sculptedBasin(base,cache);
+  if(!prior)return;
+  const over=(r:Recipe)=>{const studio=adjustedStudio(r);return studio===r.studio ? r : {...r,studio};};
+  const before=over(base), after=over(r), marks=channels(after), raw=cache.read(before);
+  // A stroke that crosses a stream moves its centre, and so the reach below.
+  const same=raw?.pages && needsBanks(before,marks)===needsBanks(after,marks) && String(r.boundsMm)===String(base.boundsMm) &&
+    (after.studio===before.studio || JSON.stringify(marks)===JSON.stringify(channels(before)));
+  const resolved=resolveMouths(marks), edits=bankEdits(r,marks).map(s=>({s,b:strokeBox(s)})), b=strokeBox(tip);
+  const pages=new Map<number,Plan>();
+  for(const key of same ? raw.pages!.keys() : bedPages(after,resolved)){
+    const [x0,z0,x1,z1]=pageBox(key);
+    const reaches=(x:number,z:number,X:number,Z:number)=>x<=x1 && X>=x0 && z<=z1 && Z>=z0;
+    // A patch also samples its neighbours' edge, for normals and seams.
+    const shown=patches.some(({x,z,span})=>{
+      const halo=span*1000/8;
+      return reaches(x*1000-halo,z*1000-halo,(x+span)*1000+halo,(z+span)*1000+halo);
+    });
+    const kept=prior.pages?.get(key);
+    if(kept && (!shown || same && !reaches(b[0],b[2],b[3],b[5])))pages.set(key,kept);
+    else if(shown)pages.set(key,sculptPage(r,same ? raw.pages!.get(key)! : bedPage(after,resolved,key),marks,edits));
+  }
+  bedCache.set(r,pageIndex(pages));
 }
 
 function sculptPage(r:Recipe,bed:Plan,marks:Mark[],edits:{s:Stroke;b:ReturnType<typeof strokeBox>}[]):Plan{

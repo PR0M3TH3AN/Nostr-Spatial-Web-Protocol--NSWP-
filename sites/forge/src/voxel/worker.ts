@@ -11,7 +11,7 @@ import {terrainLevels,type Levels} from "./distant.js";
 import {surfaceWeights} from "./surface.js";
 import { sha256Hex } from "./canonical.js";
 import { BasinCache } from "./basins.js";
-import { BrushCache, parseKey, sculptedBasin } from "./field.js";
+import { BrushCache, parseKey, previewBasin, sculptedBasin } from "./field.js";
 import { meshChunk } from "./mc.js";
 import {transport} from "./transport.js";
 import { prepareStroke, type PreparedStroke, type StrokeRequest } from "./stroke-job.js";
@@ -45,6 +45,8 @@ export interface MeshAnswer {
   fieldMs: number;
   meshMs: number;
   digest: string | null;
+  /** Why a preview had to cut every stream, on the first answer only. The ground is right, only late. */
+  slow?: string;
   /** Why this chunk couldn't be made, where it couldn't: the answer still comes, so nothing waits for it forever. */
   error?: string;
 }
@@ -90,6 +92,13 @@ scope.onmessage = async (e) => {
   const cached = e.data.transport || e.data.repaint ? undefined : prior?.field ?? deferredField(base);
   resident = revision !== undefined && cached ? { recipe: base, revision, field: cached } : undefined;
   const field = e.data.tip ? deferredField(recipe) : cached;
+  // Without these pages the first patch cuts every stream instead: slower, the same ground.
+  let slow: string | undefined;
+  if (e.data.tip && e.data.preview && e.data.patches) try {
+    previewBasin(base, recipe, e.data.tip, Object.values(e.data.patches), beds);
+  } catch (err) {
+    slow = String((err as Error)?.message ?? err).slice(0, 200) || "Worker error";
+  }
   for (const key of keys) {
     try {
       const input=e.data.repaint?.[key];
@@ -104,7 +113,9 @@ scope.onmessage = async (e) => {
         scope.postMessage({job,key,flow,mesh:null,fieldMs:performance.now()-start,meshMs:0,digest:null} satisfies MeshAnswer,[]);
         continue;
       }
-      scope.postMessage(...(await make(job, recipe, key, field!, digest, e.data.preview, e.data.patches?.[key])));
+      const [answer, transfer] = await make(job, recipe, key, field!, digest, e.data.preview, e.data.patches?.[key]);
+      if (slow) { answer.slow = slow; slow = undefined; }
+      scope.postMessage(answer, transfer);
     } catch (err) {
       scope.postMessage({ job, key, mesh: null, fieldMs: 0, meshMs: 0, digest: null, error: String((err as Error)?.message ?? err).slice(0, 200) || "Worker error" } satisfies MeshAnswer, []);
     }
