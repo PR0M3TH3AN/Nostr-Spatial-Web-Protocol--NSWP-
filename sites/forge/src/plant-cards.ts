@@ -15,6 +15,8 @@ export class PlantCards {
   readonly arrived = new Set<string>();
   constructor(private readonly base: T.MeshLambertMaterial) {}
 
+  /** A picture is still on its way. A speed test waits, or its steps would draw different trees. */
+  get taking() { return this.busy !== undefined || this.asked.size > 0; }
   get(ask: CardAsk): Far | undefined {
     const far = this.ready.get(ask.key);
     if (far || this.off) return far;

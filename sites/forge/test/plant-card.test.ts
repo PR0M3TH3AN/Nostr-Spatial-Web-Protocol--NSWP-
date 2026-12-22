@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import * as T from "three";
 import { original } from "../src/catalog.js";
 import { heights, sides, takePictures } from "../src/plant-card.js";
@@ -71,4 +71,19 @@ it("draws far natural trees as their picture once it is there, and low-poly ones
   b.apply([], () => 0, original, () => true); b.apply(plants, () => 0, original, () => true);
   b.cards.add("pine", pictures({ kind: "pine" }, 16)); b.viewer(0, 0, false, 1.6, new T.Vector3(0, 1.6, 0), 0.01);
   expect(b.batches.get("pine@card")!.material).not.toBe(old);
+});
+
+it("says while a picture is on its way", async () => {
+  const sent: { key: string }[] = []; let done!: (e: { data: unknown }) => void;
+  vi.stubGlobal("document", { baseURI: "https://forge.test/" });
+  vi.stubGlobal("Worker", class { set onmessage(f: typeof done) { done = f; } postMessage(m: { key: string }) { sent.push(m); } });
+  try {
+    const { PlantCards } = await import("../src/plant-cards.js"), c = new PlantCards(new T.MeshLambertMaterial());
+    expect(c.taking).toBe(false);
+    for (const key of ["pine", "oak"]) c.get({ key, kind: key as "pine" | "oak" });
+    expect([c.taking, sent.length]).toEqual([true, 1]);
+    const card = pictures({ kind: "pine" }, 16);
+    done({ data: { key: "pine", card } }); expect([c.taking, sent.length]).toEqual([true, 2]);
+    done({ data: { key: "oak", card } }); expect(c.taking).toBe(false);
+  } finally { vi.unstubAllGlobals(); }
 });
