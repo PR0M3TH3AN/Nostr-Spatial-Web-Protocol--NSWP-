@@ -15220,6 +15220,10 @@ ${e.o.says}`;
       leaving = false;
     }
   }
+  function fullPlace(o) {
+    if (o.left >= o.from + o.gap && o.right <= o.to - o.gap) return "middle";
+    return o.to - o.from >= o.tile + 2 * o.gap ? "beside" : "under";
+  }
   var presentingNow = () => false;
   var fullscreenButton = {
     shown() {
@@ -69185,6 +69189,8 @@ svg { width: ${SHEET_LOOK.text.icon}em; height: ${SHEET_LOOK.text.icon}em; fill:
 .mark { width: ${A.w}px; height: ${A.h}px; border-radius: ${A.top}px ${A.top}px ${A.bottom}px ${A.bottom}px; flex: none; position: relative;
   background: linear-gradient(rgba(var(--accent), ${MARK3.fill.top}), rgba(var(--accent), ${MARK3.fill.foot})); box-shadow: 0 0 ${MARK3.glow}px rgba(var(--accent), ${MARK3.glowAlpha}); }
 .mark::after { content: ""; position: absolute; left: -${L.over}px; right: -${L.over}px; bottom: -${L.below}px; height: ${L.h}px; background: rgb(var(--ink)); border-radius: ${L.h / 2}px; }
+/* Without this a long name was as wide as its words, out of its box and under the menu's tile, never cut short. */
+.id > div { min-width: 0; }
 .id b { display: block; font-weight: 650; font-size: 1.12em; letter-spacing: .005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .id .mono { display: block; font-size: .86em; color: rgba(var(--ink), .68); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -69212,6 +69218,15 @@ svg { width: ${SHEET_LOOK.text.icon}em; height: ${SHEET_LOOK.text.icon}em; fill:
 .full svg { width: 16px; height: 16px; }
 .full:hover, .full:focus-visible { border-color: rgb(var(--accent)); color: rgb(var(--accent)); }
 .full[hidden] { display: none; }
+/* Where the middle would be over the place's name (\`placeFull\`): the icon alone, a tile like the menu's, beside the menu's;
+   and where the name takes that room too, under it. The words are still its name, for a screen reader and on hover. */
+.full:is([data-at="beside"], [data-at="under"]) { left: auto; right: var(--full-right, 12px); translate: none; justify-content: center; gap: 0;
+  width: ${T.w}px; height: ${T.h}px; padding: 0; border-radius: ${T.top}px ${T.top}px ${T.bottom}px ${T.bottom}px; }
+.full:is([data-at="beside"], [data-at="under"]) span { display: none; }
+.full:is([data-at="beside"], [data-at="under"]) svg { width: 18px; height: 18px; }
+.full[data-at="under"] { top: calc(max(12px, env(safe-area-inset-top)) + ${T.h + 8}px); }
+/* The hints of the tiles above it are read over it. */
+:is(.menu, .world-tile):hover { z-index: 1; }
 kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-align: center; border-radius: 5px;
   border: 1px solid rgba(var(--ink), .3); color: rgba(var(--ink), .75); }
 
@@ -69594,7 +69609,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* A world's skin with the bar on top: the bar, what is pointed at and what is loading, along the top edge, under the
    world's name and the menu's mark where the screen is narrow. */
 :host([data-bar-top]) .low { bottom: auto; top: max(10px, env(safe-area-inset-top)); flex-direction: column-reverse; }
-@media (max-width: 760px) { :host([data-bar-top]) .low { top: calc(max(12px, env(safe-area-inset-top)) + 60px * var(--s)); } }
+@media (max-width: 760px) { :host([data-bar-top]) .low { top: calc(max(12px, env(safe-area-inset-top)) + 60px * var(--s)); }
+  :host([data-bar-top]) .full[data-at="under"]:not([hidden]) ~ .low { top: calc(max(12px, env(safe-area-inset-top)) + ${2 * (T.h + 8) + 4}px); } }
 /* A touch screen's stick and buttons up (touch-pad.ts): what is said stands over the stick, left of the buttons. */
 :host([data-pad]) .says { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 160px); max-width: min(calc(100vw - 150px), 360px); }
 /* Keys the world has switched off aren't advertised. */
@@ -69656,6 +69672,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* ---- a phone: the same things, closer together */
 @media (max-width: 640px) {
   .id { max-width: calc(100vw - 86px); padding: 6px 10px 6px 8px; }
+  /* The world's own tile beside the menu's: the name ends before it. */
+  .id:has(~ .world-tile:not([hidden])) { max-width: calc(100vw - ${86 + T.w + 8}px); }
   .key .num { display: none; }
   .hotbar { gap: 4px; padding: 10px 8px 6px; }
   .bar .more { width: 26px; }
@@ -69743,7 +69761,26 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const asLead = el("small");
     const asName = el("b");
     const asWho = el("div", { class: "as glass", role: "status" }, asFace, el("span", { class: "who" }, asLead, asName));
-    const full = el("button", { class: "full glass", type: "button", hidden: "" }, icon("full"), el("span", {}, fullscreenButton.label));
+    const full = el("button", { class: "full glass", type: "button", "aria-label": fullscreenButton.label, hidden: "" }, icon("full"), el("span", {}, fullscreenButton.label));
+    const FULL_GAP = 8;
+    let fullAt = "middle";
+    const placeFull = () => {
+      if (full.hidden || !full.isConnected) return;
+      const all = host.getBoundingClientRect();
+      full.removeAttribute("data-at");
+      const own2 = full.getBoundingClientRect();
+      const tiles = [menu2, worldTile, quiet].map((t) => t.getBoundingClientRect()).filter((t) => t.width > 0 && t.top < own2.bottom && t.left > all.left + all.width / 2);
+      const name = [id2, quiet].map((t) => t.getBoundingClientRect()).filter((t) => t.width > 0 && t.top < own2.bottom && t.left <= all.left + all.width / 2);
+      const from = Math.max(all.left, ...name.map((t) => t.right));
+      const to = Math.min(all.right, ...tiles.map((t) => t.left));
+      fullAt = fullPlace({ from, to, left: own2.left, right: own2.right, tile: T.w, gap: FULL_GAP });
+      if (fullAt === "middle") return void full.removeAttribute("title");
+      full.dataset.at = fullAt;
+      full.title = fullscreenButton.label;
+      const edge = fullAt === "beside" ? to - FULL_GAP : Math.max(all.left, ...tiles.map((t) => t.right));
+      full.style.setProperty("--full-right", `${Math.round(all.right - edge)}px`);
+      if (open3 && fullAt === "under") full.hidden = true;
+    };
     const tabs = el("div", { class: "tabs", role: "tablist" });
     tabs.addEventListener("click", (e) => {
       const b = e.target?.closest?.("button[data-tab]");
@@ -70676,6 +70713,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }, 120);
     };
     addEventListener("resize", onWindowSize);
+    const topWatch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(placeFull);
+    for (const thing of [host, id2, menu2, worldTile, quiet]) topWatch?.observe(thing);
     const fitSays = () => {
       if (!sheet.hidden && heldTall > 0) return;
       sheet.style.height = "";
@@ -70756,7 +70795,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       address.textContent = view2.address;
       const you = whole2.sections.find((section2) => section2.id === "you")?.card ?? null;
       sayWho(you && you.copy && you.tag !== "Guest" ? you : null);
-      full.hidden = view2.presence === "quiet" && !whole2.world?.press && archSwaps(whole2) || !fullscreenButton.shown() || view2.presence === "hidden" || asWho.classList.contains("shown");
+      const noFull = view2.presence === "quiet" && !whole2.world?.press && archSwaps(whole2) || !fullscreenButton.shown() || view2.presence === "hidden" || asWho.classList.contains("shown");
+      if (full.hidden && !noFull) {
+        full.hidden = false;
+        placeFull();
+      }
+      full.hidden = noFull || open3 && fullAt === "under";
       const loads = view2.loading;
       loadingLine2.hidden = !loads || open3;
       if (loads) {
@@ -71389,6 +71433,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         stopAsking();
         removeEventListener("focus", onPageFocus);
         removeEventListener("resize", onWindowSize);
+        topWatch?.disconnect();
         for (const type of INPUTS2) removeEventListener(type, onInput, { capture: true });
         removeEventListener("blur", onBlurKeys);
         if (resized) clearTimeout(resized);
