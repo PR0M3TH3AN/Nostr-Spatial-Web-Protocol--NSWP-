@@ -28,13 +28,13 @@ const over = new T.InstancedBufferGeometry();
 over.setAttribute("position", new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
 const veil = new T.Mesh(over, new T.RawShaderMaterial({
   name: "room-layers", glslVersion: T.GLSL3, transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
-  blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor, uniforms: { over: { value: 2 } },
+  blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor, uniforms: { over: { value: 2 }, loops: { value: 8 } },
   vertexShader: "in vec3 position; void main() { gl_Position = vec4(position.xy, 0., 1.); }",
   fragmentShader: `precision highp float; precision highp int;
-uniform float over; out vec4 color;
+uniform int loops; uniform float over; out vec4 color;
 void main() {
   vec4 v = fract(gl_FragCoord.xyxy * vec4(.13, .17, .19, .23));
-  for (int i = 0; i < 8; i++) v = fract(v * 1.37 + v.yzwx * .61 + .11);
+  for (int i = 0; i < loops; i++) v = fract(v * 1.37 + v.yzwx * .61 + .11);
   color = vec4(max(vec3(0.), v.xyz - over), 0.);
 }`,
 }));
