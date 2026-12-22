@@ -431,7 +431,7 @@ export class Water {
   roll(seconds: number) {
     beatAt(seconds, this.still, this.heading, this.calmBeat);
     beatAt(seconds, this.current, this.heading, this.streamBeat);
-    if (this.rolling) seaAt(seconds, this.stillWaves, this.surf!, this.heading, this.rolls);
+    if (this.rolling) seaAt(seconds, this.stillWaves, this.surf ?? 0, this.heading, this.rolls);
   }
   update(kit: WorldKit, dt: number, offset: number, overview: boolean, sky: number) {
     if (!this.visible && !this.underwater) return;

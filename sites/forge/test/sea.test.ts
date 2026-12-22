@@ -7,6 +7,7 @@ import { Wind } from "../src/wind.js";
 import { Landscape } from "../src/landscape.js";
 import { studio } from "../src/voxel/studio.js";
 import { coatings, waves } from "../src/environment.js";
+import { normalize } from "../src/voxel/recipe.js";
 
 it.each([[0, 0], [3.26, -7.74], [-101.4, 55.9], [12.01, 11.99], [0.5, 0.49]])("covers the sea once, without a gap, seen from %f, %f", (x, z) => {
   const grid = new SeaGrid(0.5, 90), at = grid.geometry.getAttribute("position"), index = grid.geometry.index!;
@@ -71,4 +72,11 @@ it("rolls only where the builder asked for it", () => {
   expect(water.surfaceLevel(1000, 1000)).not.toBe(was);
   expect(coatings({ waterFX: { surf: 70 } })).toEqual({ waterFX: { surf: 70 } });
   expect(() => coatings({ waterFX: { surf: 101 } })).toThrow();
+});
+it("names the world format only for a rolling sea, so an older Forge says it needs a newer one", () => {
+  const world = (waterFX?: object) => normalize({ seed: 1, studio: { ...studio(), paint: { ...coatings(), ...(waterFX ? { waterFX } : {}) } } });
+  expect(world({ surf: 60 }).format).toBe(14);
+  expect(world({ surf: 0 }).studio!.paint!.waterFX).toEqual({ surf: 0 });
+  expect(world({ still: waves.Ocean })).not.toHaveProperty("format");
+  expect(world()).not.toHaveProperty("format");
 });

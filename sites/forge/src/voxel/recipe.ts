@@ -36,9 +36,12 @@ export { SCHEMA } from "./strokes.js";
  *  10: custom roofs, pinned windows and additional regional lights.
  *  11: per-wall fitted openings.
  *  12: plants and forests in real sizes.
+ *  13: grown plants (kept for the jungle plants, which are to merge first).
+ *  14: a sea with waves that turn to the beach and break (`paint.waterFX.surf`).
  */
-export const FORMAT = 12;
+export const FORMAT = 14;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if (studio?.paint?.waterFX?.surf !== undefined) return 14;
   if (studio?.plants?.some(p=>(p.scale ?? 100) > oldScale) || studio?.marks?.some(m=>m.real)) return 12;
   if (studio?.blocks.some(b=>b.openings)) return 11;
   if (studio?.blocks.some(b=>b.roofStyle || b.openingProfile)) return 10;
