@@ -84,6 +84,16 @@ After the building designer, by the owner's order of 22 December 2026. The steps
 - [ ] A real shoreline: large waves weaken in the shallows, run up the beach and leave wet sand and foam. Measure on Quest 3S before going on.
 - [ ] Several wave sizes together, lasting foam, better rivers and waterfalls, and light in water.
 
+## Plants, scatter and models
+
+Beside the numbered order, by the owner's word of 22 December 2026. The steps are in [plants, scatter and models](../backlog/forge-vegetation-and-models.md).
+
+- [ ] One table of plants that everything reads. Saved worlds look exactly the same.
+- [ ] Jungle and shore plants: palm, jungle tree, tree fern, banana, bush, reeds and bamboo, each with three levels of detail.
+- [ ] A real painter, then recipes to keep and share.
+- [ ] Rocks, logs and debris from the same brush, then vines and moss on buildings.
+- [ ] Decor kits, then creatures and vehicles.
+
 ## Lighting
 
 The owner's order of 22 December 2026 is in the [delivery map](../plans/forge-status.md#current-priority--22-december-2026), and the whole ask in [the lights](../backlog/forge-lights.md).

@@ -85,7 +85,13 @@ Set by the owner on 22 December 2026. It replaces the order of 21 December, whic
 5. **Global illumination in normal play**, with moving shadows. See [the lighting plan](forge-lighting-probes.md).
 6. **Real fog volumes** lit by it.
 
-The owner has not placed these in the order yet: one-press publishing and Blossom space, agents that help build, the tree and plant designer, worlds larger than 640 m, and the path from an empty map to a published game.
+**The goal all of this aims at** is [the island game](../backlog/forge-island-game.md): a full single-player VR game made in the Forge. The owner wants the systems in place before it is started.
+
+**Beside the numbered steps:** [plants, scatter, decor and models](../backlog/forge-vegetation-and-models.md), asked by the owner on 22 December 2026. It mostly touches other files, so it can move at the same time. The tree and plant designer is part of it.
+
+**Smoothness is judged on the laptop,** as a stand-in for the Quest, by the owner's word of 22 December 2026. See [the laptop target](../backlog/forge-quest-target-and-adaptive-lod.md).
+
+The owner has not placed these in the order yet: one-press publishing and Blossom space, agents that help build, worlds larger than 640 m, and the path from an empty map to a published game.
 
 ### Continuous districts · as planned on 21 December
 
