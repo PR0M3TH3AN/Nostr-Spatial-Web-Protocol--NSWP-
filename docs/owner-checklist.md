@@ -71,11 +71,9 @@ Answered 2026-12-21, "Yes to all":
 - [x] **BitBrowser's new home page:** approved. It comes in the next BitBrowser update.
 
 - [x] **G. The starter room's warm lamps:** A, two beside the benches (2026-12-21). It comes in the kit release after 0.172.0.
-- [ ] **H. May BitUnlock give sellers credit?** (no hurry; needed before selling opens to everyone). It would let a buyer scan one
-  code instead of two: the seller gets the full price, and BitUnlock bills the seller for its fee later. The risk is a
-  seller who never pays that fee and starts again under a new name. BitUnlock would lose those fees; a buyer never would.
-  The other way is a small balance a seller pays in first, which is safer but adds a step before their first sale.
-  Recommended: try it first with a few sellers you know, then decide.
+- [x] **H. One invoice instead of two:** yes, for your own products first (2026-12-21). The buyer scans one code, the seller
+  gets the full price, and BitUnlock bills its fee later. BitUnlock is planning it; nothing has changed yet. Whether other
+  sellers get it too is a new question, for when yours have worked for a while.
 - [ ] **I. Which Lightning address should receive BitRoad's 8%?** The old one no longer works. Send the orchestrator any
   Lightning address of yours; it will be public. Until then sellers get the whole price and BitRoad earns nothing.
 
