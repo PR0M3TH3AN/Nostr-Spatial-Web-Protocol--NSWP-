@@ -2420,3 +2420,19 @@ nothing from them.
      pressed.
 
 **Say:** whether the ball stayed, and whether anything in the world answered while you typed.
+
+## 117. Signing in from BitPortal's front page, in BitBrowser (three minutes; live since 2026-12-21, BitPortal 8f940b73)
+
+If you are signed in already, step 2 will show your account instead of the sign-in button. That is fine: say so and stop there,
+or do the check in a private window.
+
+1. In BitBrowser on the Quest, open https://portal.bitblocks.network and, **before entering VR**, press **Sign in** at the
+   top.
+   - Expect: your room opens with one large **Sign in** button in the middle of the view.
+2. **Enter VR without pressing it.**
+   - Expect: the menu opens in front of you on **You**, with Sign in first, and stays open.
+   - Say: did it stay, or open and vanish?
+3. **Leave VR, then do it the other way round:** enter VR first in your room, open the menu, choose **You**, then **Sign in**.
+   - Expect: you can finish signing in without losing your place.
+
+**Say:** what each step did, and whether anything was too far away, too small or hard to press.
