@@ -7,6 +7,10 @@
   builders. And our framework. So that its consistent for everyone."
 - **Who:** the NSWP builder: the template's plumbing, and a check that
   keeps the two in step.
+- **State (2026-12-22):** the template is level with kit 0.173.1 (template 323), but for three things written down as
+  differences on 2026-12-02 and never brought across: a phone's fire, reload and crouch buttons, crouching, and a game's
+  page kept open while it is played. The check now says them on every run (`"owed": true`). Next: one template PR with
+  all three, and a trial of a door that really stays shut.
 - **State (2026-12-08):** building, as each gap is found. The mends of
   2026-12-02 are in (template 164 to 167, 171); the parity check `npm run
   template:parity` is in the gate since kit 0.111.0 (NSWP 853); what waited
