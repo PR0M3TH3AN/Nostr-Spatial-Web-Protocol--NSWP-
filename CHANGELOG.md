@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A trial of a door that stays shut** (`trials/door-stays-shut.mjs`): the visitor is put a step back out, told the right words for the reason, and the door works again. It opens our Grove or a template world, and the phone buttons, crouch and keep-open trials can now open a template world too.
 - **Forge: the speed test says how hard the headset worked.** In BitBrowser on a Quest, both speed tests now ask the browser for graphics and processor use, the graphics chip's clock and time, free memory, heat, battery and frames shown again, over the whole test. The figures stand with the result before Send, and go only with that press. No real headset has sent them before, so for now a report that has them goes marked as a test, and the panel says so. The Quest's own browser doesn't tell pages this, and nothing is estimated.
 - **Forge: letting go of the brush no longer plants a big wooded map again.** After each stroke, Forge checks which plants stand on ground that moved. It could only remember 63,488 heights for that, and Lantern Tarn needs 71,498, so there every stroke, however small, planted the whole map again and held up the picture for about half a second. In a made-up headset on a laptop, the finished ground now shows about 160 ms after letting go, where it took about 660. Now a stroke only looks at the plants near it, the first one after opening a saved map included. Not yet tried on a Quest.
 
