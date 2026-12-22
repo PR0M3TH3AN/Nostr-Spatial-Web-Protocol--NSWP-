@@ -2492,3 +2492,15 @@ in the Forge's own toolbar at the top, and say that it went too soon.
 
 **Say:** whether anything sits wrong in any of the four, whether the smallest words can be read, and whether either
 button is hard to hit.
+
+## 120. The short line on what you can press (three minutes; once a world is live with kit 0.173.2)
+
+1. Enter VR in the Gallery and point a hand at the floor, then at the open menu.
+   - Expect: nothing on the floor. On the menu, a short white line from the controller's tip and a small dot where you point.
+2. **Put the menu away and point at a door from two or three steps, then from across the room.**
+   - Expect: the line and dot near the door, and neither from across the room, where a press wouldn't take you through.
+3. **Walk past the door while pointing at it.**
+   - Expect: nothing shows while you walk.
+
+**Say:** whether the dot is easy to find on the menu and on the door, whether the line seems to come from the controller,
+and whether either was ever in your way.

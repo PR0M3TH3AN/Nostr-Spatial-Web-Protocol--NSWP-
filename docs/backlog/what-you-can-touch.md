@@ -8,7 +8,9 @@
   UI/UX thing for picking up items laying around. Like guns or other objects. Kinda like we have the seats in the church or
   benches".
 - **Who:** the NSWP builder, in the kit, so every world has it without doing anything. Then Forge and the other worlds.
-- **State (2026-12-22):** designed, nothing built. The pointer line is meant for kit 0.173.2, the grab mark after it.
+- **State (2026-12-22):** the pointer line is built in the kit and our own worlds' page, meant for kit 0.173.2, and not yet
+  tried on a Quest ([check 120](../owner-quest-checks.md)). Still to do for it: the template's page, Godot, the Forge (which
+  has a line of its own), and the switches for a world and a visitor. The grab mark is designed, nothing built.
 - **Related:** [things-to-pick-up-and-an-inventory](things-to-pick-up-and-an-inventory.md),
   [how-things-are-held](how-things-are-held.md), and [Quest check 111](../owner-quest-checks.md).
 
@@ -20,8 +22,8 @@ should be context aware." When in doubt, show nothing.
 ## The pointer line
 
 - **The look.** The owner: "the old pointer had really long lines and circles on the end that i did not like. It should look
-  more like the quests native UI pointers". So: a thin, soft, white line that starts a little in front of the hand and fades
-  out after 20 to 30 cm, and a small filled dot flat on the thing itself. Never a ring, and never on the floor.
+  more like the quests native UI pointers". So: a thin, soft, white line that starts at the controller's tip and fades
+  out after 20 to 30 cm, and a small filled dot with a thin dark edge, flat on the thing itself. Never a ring, and never on the floor.
 - **When.** Only while a hand points at something a press would act on now: the menu, a keyboard, a panel, a sign, a seat, a
   door in reach. It reaches as far as the press does (2 m, doors about 3 m), so it never promises a press that won't work.
   One line at most, from the hand that leads.

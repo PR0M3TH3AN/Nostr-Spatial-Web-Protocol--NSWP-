@@ -13,6 +13,7 @@ import { boxAt, chatAt, chatSides, createMenuDrawing, drawBar, drawChat, drawShe
 import { pressMenu } from "./menu-press.js";
 import type { Controls } from "./ui/model.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
+import { noteHit } from "./press-pointer.js";
 
 /** The sheet's width, in metres, floating (the owner's B) and on the wrist. */
 export const SHEET_M = { floating: 1.0, wrist: 0.36 } as const;
@@ -338,6 +339,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       if (chat.visible && chatLayout) {
         const onChat = raycaster.intersectObject(chat, false)[0];
         if (onChat?.uv) {
+          noteHit(raycaster, onChat);
           far = onChat.distance;
           const id = chatAt(chatLayout, onChat.uv.x * chatLayout.width, (1 - onChat.uv.y) * chatLayout.height);
           return id ? `chat:${id}` : "pane";
@@ -351,6 +353,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
         // A workspace may have a transparent centre through which the user edits.
         if (L.workspacePanels && !L.workspacePanels.some(p =>
           x >= p.x && x <= p.x+p.w && y >= p.y && y <= p.y+p.h)) return null;
+        noteHit(raycaster, onSheet);
         lastPoint = { x, y };
         // What has come forward stays so until the ray is a centimetre clear of it: no flicker as the hand shakes.
         if (aimed?.startsWith("sheet:")) {
@@ -365,6 +368,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       if (barShown && bar.visible && B) {
         const onBar = raycaster.intersectObject(bar, false)[0];
         if (onBar?.uv) {
+          noteHit(raycaster, onBar);
           far = onBar.distance;
           const id = d.barAt(onBar.uv.x * B.width, (1 - onBar.uv.y) * B.height);
           return id ? `bar:${id}` : "pane";
