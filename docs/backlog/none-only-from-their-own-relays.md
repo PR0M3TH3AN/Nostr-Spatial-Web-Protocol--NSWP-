@@ -11,4 +11,4 @@ nothing, their Bag was "empty" and a new one would be started over it. The same 
 - The visitor's own notes go by one rule, `surelyNone`: the Bag, the follow list, the relays for messages, and saves.
 - With a person's relays given, every one of them must have answered, but for one long silent.
 
-**Left:** Forge asks for its owner's library with `mine: false`, so half is still enough there. Told to Forge.
+The Forge asked for its owner's library with half still enough. It mended that itself (2164, 2026-12-22).
