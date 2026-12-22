@@ -509,6 +509,8 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     /** The box round it in its own space, and how far from that box's middle its corners are; looked at again now and then. */
     box: THREE.Box3;
     round: number;
+    /** From its own place, in the scene: further than this, squared, and no hand is by it. The one sum made for what is far off. */
+    past: number;
   }
   interface Held {
     thing: Grabbable;
@@ -773,19 +775,27 @@ export function createXrInput(opts: XrInputOptions): XrInput {
   const rigWas = new THREE.Vector3(NaN, 0, 0);
   let speed = 0;
   let looked = 0;
-  const measure = (thing: Grabbable) => void (thing.round = ownBox(thing.object, thing.box).isEmpty() ? 0 : thing.box.getSize(lookAt).length() / 2);
+  const measure = (thing: Grabbable): void => {
+    const none = ownBox(thing.object, thing.box).isEmpty();
+    thing.round = none ? 0 : thing.box.getSize(lookAt).length() / 2;
+    // Turned, the box round it in the scene is larger than its own: never more than this much.
+    const whole = none ? 0 : (thing.box.getCenter(lookAt).length() + thing.round * 1.74) * thing.object.matrixWorld.getMaxScaleOnAxis();
+    thing.past = (whole + Math.max(GRAB_MARK.near, thing.reach) + GRAB_MARK.leave) ** 2;
+  };
   /** The nearest few to a hand, each with how far off its ball is: found from what is kept of each thing, nothing walked through. */
   const few: { thing: Grabbable; far: number }[] = [];
   const nearestFew = (from: THREE.Vector3): void => {
     few.length = 0;
     for (const thing of things.values()) {
-      if (!thing.mark || !thing.object.visible || isHeld(thing.object)) continue;
       const m = thing.object.matrixWorld;
+      const x = m.elements[12]! - from.x;
+      const y = m.elements[13]! - from.y;
+      const z = m.elements[14]! - from.z;
+      if (x * x + y * y + z * z > thing.past || !thing.mark || !thing.object.visible || isHeld(thing.object)) continue;
       const round = thing.round * m.getMaxScaleOnAxis();
       if (thing.box.isEmpty()) lookAt.setFromMatrixPosition(m);
       else thing.box.getCenter(lookAt).applyMatrix4(m);
       const off = lookAt.distanceTo(from);
-      // Turned, the box round it in the scene is larger than its own: never more than this.
       if (off - round * 1.74 > Math.max(GRAB_MARK.near, thing.reach) + GRAB_MARK.leave) continue;
       const far = off - round;
       if (few.length === GRAB_MARK.closely && far >= few[few.length - 1]!.far) continue;
@@ -1052,7 +1062,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     update,
     jump,
     grabbable(object, o = {}) {
-      const thing: Grabbable = { object, box: new THREE.Box3(), round: 0, attach: o.attach ?? true, mark: o.mark ?? true, ...(o.farReach !== undefined ? { farReach: o.farReach } : {}), ...(o.grips ? { grips: o.grips } : {}), ...(o.may ? { may: o.may } : {}), ...(o.onCarry ? { onCarry: o.onCarry } : {}), reach: o.reach ?? 0.1, far: o.far ?? true, pull: o.pull ?? true, release: o.release ?? "stay", ...(o.onGrab ? { onGrab: o.onGrab } : {}), ...(o.onRelease ? { onRelease: o.onRelease } : {}), ...(o.strikes ? { strikes: true } : {}), ...(o.onStrike ? { onStrike: o.onStrike } : {}), ...(o.blocks ? { blocks: true } : {}), ...(o.onBlock ? { onBlock: o.onBlock } : {}) };
+      const thing: Grabbable = { object, box: new THREE.Box3(), round: 0, past: Infinity, attach: o.attach ?? true, mark: o.mark ?? true, ...(o.farReach !== undefined ? { farReach: o.farReach } : {}), ...(o.grips ? { grips: o.grips } : {}), ...(o.may ? { may: o.may } : {}), ...(o.onCarry ? { onCarry: o.onCarry } : {}), reach: o.reach ?? 0.1, far: o.far ?? true, pull: o.pull ?? true, release: o.release ?? "stay", ...(o.onGrab ? { onGrab: o.onGrab } : {}), ...(o.onRelease ? { onRelease: o.onRelease } : {}), ...(o.strikes ? { strikes: true } : {}), ...(o.onStrike ? { onStrike: o.onStrike } : {}), ...(o.blocks ? { blocks: true } : {}), ...(o.onBlock ? { onBlock: o.onBlock } : {}) };
       measure(thing);
       things.set(object, thing);
       return () => {
