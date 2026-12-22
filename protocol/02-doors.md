@@ -280,7 +280,15 @@ does nothing else:
   visitor alone. Where the world refuses the item, or the visitor has items
   off or has blocked its maker, or no note is found for it, they arrive as
   usual, and one quiet line says the item isn't shown here.
-- **It is for that one arrival.** A world never passes it on to the next.
+- **It is for that one arrival.** A world never passes it on to the next. A
+  world that sends its visitor to their Airlock and back (`who=1`) names it
+  again, so it still stands there when they return.
+- **A stranger may have written it,** as they may the entry point. Both
+  describe a place, and neither is ever read as saying who the visitor is or
+  where they came from. So both go to a site with a manifest even when the
+  visitor shares nothing about themselves; a site without one gets nothing.
+- **A browser that takes doors itself** says it carries both from
+  `navigate`'s first argument with `nswp.can("arrivalItem")`.
 
 ## Staying joined
 
