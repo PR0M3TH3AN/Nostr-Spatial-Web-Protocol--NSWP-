@@ -86,8 +86,8 @@ it("counts a slow run in BitBrowser against the 72 it asks for, and guesses nowh
     expect(knownRate(null, slow, session, agent)).toEqual({ hz: null, hzSource: null });
 });
 
-const xr = (viewport: object, state: object = { baseLayer: {} }) =>
-  ({ getSession: () => ({ renderState: state }), getCamera: () => ({ cameras: [{ viewport }] }) }) as never;
+const xr = (viewport: object, state: object = { baseLayer: {} }, session = { renderState: state }) =>
+  ({ getSession: () => session, getCamera: () => ({ cameras: [{ viewport }] }) }) as never;
 /** BitBrowser's call as it works (its docs/gpu-time.md): the seconds after the call, one at a time, hundredths of a ms. */
 function says(...answers: (object | null)[]) {
   let open = false;
@@ -113,7 +113,9 @@ async function view(run: DrawnRun, seconds = 6) {
 it("asks the browser as each view starts and waits for its answer, in hundredths of a millisecond", async () => {
   vi.useFakeTimers();
   const two = [row("fires"), { ...row("falls"), gpuMs: 9 }], asked = says(answer, { ...answer, gpuMs: 1020, gpuMHz: null });
-  const run = new DrawnRun(xr({ z: 1000, w: 1100 }), true, false);
+  const headset = xr({ z: 1000, w: 1100 });
+  watchVR(headset);
+  const run = new DrawnRun(headset, true, false);
   await view(run);
   await view(run);
   const { rows, more } = run.finish(two);
@@ -178,6 +180,12 @@ it("says how long VR had been on, which run it was, and what was asked of the br
   session.renderState = { baseLayer: { fixedFoveation: null } };
   vi.advanceTimersByTime(400 * 60000);
   expect(new DrawnRun(manager, false, false).finish([]).more.visit).toMatchObject({ foveationAsked: null, vrMinutes: 240 });
+  // At a desk the page has been open for hours and nobody was in VR: it says nothing of it, and there is no report.
+  current = null;
+  const desk = new DrawnRun(manager, false, false).finish([]).more;
+  expect([desk.visit.vrMinutes, visitLine(desk).startsWith("speed test ")]).toEqual([null, true]);
+  expect(speedReport(views, plain, no, build)).toBeDefined();
+  expect(speedReport(views, { ...plain, visit: desk.visit }, no, build)).toBeUndefined();
 });
 
 it("asks a browser nothing in a made-up headset, and doesn't wait for ever for one", async () => {

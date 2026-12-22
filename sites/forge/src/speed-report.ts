@@ -33,8 +33,8 @@ export type Measured = { drawn: Drawn; graphics: "page" | "bitbrowser" | null; c
 export type Visit = {
   /** How much softer the page asked for the edges of the view, 0 to 100; null where the browser has no such setting. */
   foveationAsked: number | null;
-  /** Whole minutes in VR on this page before the test, to 240: a warm headset runs slower. */
-  vrMinutes: number;
+  /** Whole minutes in VR on this page before the test, to 240: a warm headset runs slower. Null outside VR. */
+  vrMinutes: number | null;
   /** Which of this page's speed tests it was, to 99, stopped ones too: the first also makes the shaders. */
   runInVisit: number;
   /** The browser offers the cheap way to smooth edges (WEBGL_multisampled_render_to_texture). */
@@ -64,10 +64,10 @@ function visitNow(xr: XR | undefined, tileSmoothing: boolean): Visit {
   const session = xr?.getSession(), state = session?.renderState as XRRenderState | undefined;
   const layer = (state?.layers?.[0] ?? state?.baseLayer) as { fixedFoveation?: number | null } | null | undefined;
   const asked = typeof layer?.fixedFoveation === "number" ? (xr!.getFoveation?.() ?? null) : null;
-  const since = session && began.get(session);
+  const since = session ? began.get(session) : undefined;
   return {
     foveationAsked: asked === null ? null : whole(asked * 100, 100),
-    vrMinutes: since === undefined ? 0 : Math.min(240, Math.max(0, Math.floor((performance.now() - since) / 60000))),
+    vrMinutes: since === undefined ? null : Math.min(240, Math.max(0, Math.floor((performance.now() - since) / 60000))),
     runInVisit: Math.min(99, ++runs),
     tileSmoothing,
   };
@@ -75,11 +75,11 @@ function visitNow(xr: XR | undefined, tileSmoothing: boolean): Visit {
 /** "12 minutes in VR before it · speed test 2 of this visit · …": the visit in plain words. */
 export function visitLine({ visit: v }: Measured) {
   return [
-    v.vrMinutes + (v.vrMinutes === 1 ? " minute" : " minutes") + " in VR before it",
+    v.vrMinutes === null ? "" : v.vrMinutes + (v.vrMinutes === 1 ? " minute" : " minutes") + " in VR before it",
     "speed test " + v.runInVisit + " of this visit",
     v.foveationAsked === null ? "this browser has no setting for softer edges of view" : "softer edges of view asked for: " + v.foveationAsked + "%",
     "quick edge smoothing " + (v.tileSmoothing ? "offered" : "not offered") + " by the browser",
-  ].join(" · ");
+  ].filter(Boolean).join(" · ");
 }
 
 /** What the page itself can tell. A browser that knows more fills in the rest. */
@@ -229,6 +229,8 @@ const hex = (bytes: number) => Array.from(crypto.getRandomValues(new Uint8Array(
 export function speedReport(r: Readout, more: Measured, choice: { ran: Ran; keep: boolean }, build = runningBuild()) {
   const map = r.mapName;
   if (!build || !/^[0-9a-f]{32}$/.test(build) || !map || !Object.hasOwn(speedMaps, map) || r.session === "desktop-flat") return;
+  // Never a time in VR nobody measured.
+  if (more.visit.vrMinutes === null) return;
   const views = r.test === "bellwater640", emulated = r.session === "xr-emulated";
   return {
     v: 4 as const,

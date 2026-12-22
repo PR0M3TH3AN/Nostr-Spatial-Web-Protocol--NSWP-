@@ -223,10 +223,13 @@ async function open(ctx, query = "") {
     if(!errors.length) console.error(e.stack?.slice(0,600));
     errors.push(String(e).slice(0, 200));
   });
+  // Said where nothing is wrong: an NVIDIA driver on a slow read, and a page giving up a WebGL context by itself.
+  const harmless = /GL Driver Message \(OpenGL, Performance, [^)]*\): GPU stall due to ReadPixels|loseContext: context lost/;
   page.on(
     "console",
     (m) =>
       (m.type() === "error" || m.type() === "warning") &&
+      !harmless.test(m.text()) &&
       (m.text().includes("[nswp]") || /shader|WebGL|GLSL|Content Security|^(TypeError|ReferenceError|RangeError|Error):/i.test(m.text())) &&
       errors.push(m.text().slice(0, 300)),
   );
