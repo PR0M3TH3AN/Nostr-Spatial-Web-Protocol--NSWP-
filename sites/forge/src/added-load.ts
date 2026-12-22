@@ -1,6 +1,7 @@
 // The added-load test: three views of Bellwater, each measured four times. As it is, with more of the page's own work,
 // with more graphics, and as it is again. What lengthens a frame, and what doesn't, tells where its time goes.
 import * as T from "three";
+import type { Order } from "./ground-order.js";
 import type { ReadoutRow, TestClock } from "./test-readout.js";
 
 export const loadViews = ["fires", "forest", "tower"] as const;
@@ -39,8 +40,8 @@ export type Parts = number[];
 const partNames = ["frameMs", "pageMs", "commandsMs", "copyMs", "askMs", "waitMs"] as const;
 const vrNames = ["hz", "foveationLevel", "cpuLevel", "gpuLevel", "cpuMHz", "busiestCorePct", "overlapFrames", "positionAgeMs"] as const;
 
-/** `loops`: how much graphics was added at each of the three places. */
-export type Steps = { loops: number[]; loopsFrom: "measured" | "fixed"; vr: Vr | null; frameParts: (Parts | null)[] | null };
+/** `loops`: how much graphics was added at each of the three places. `drawOrders`: part two (ground-order.ts), null where it didn't run. */
+export type Steps = { loops: number[]; loopsFrom: "measured" | "fixed"; vr: Vr | null; frameParts: (Parts | null)[] | null; drawOrders: Order[] | null };
 
 const number = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
 const numbers = (x: unknown, n: number) => (Array.isArray(x) && x.length === n && x.every((v) => number(v) !== null) ? (x as number[]) : null);
