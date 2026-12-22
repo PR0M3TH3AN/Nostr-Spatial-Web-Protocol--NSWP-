@@ -16,7 +16,7 @@
   so i can load it in and do a quest test on the new trees, terrain and water then we can run that test on the laptop and
   get a new baseline performance target on this laptop so we can move faster without needed to test everything on quest?
   make sure we have the latest Forge and BitBrowser live so i can check both at the same time." It is Palm Bay 640 m:
-  **Quest tests → Trees, land and sea**. Built; the Quest run and the laptop's own come next.
+  **Quest tests → Trees, land and sea**. Live since 2026-12-22 (Forge c59d5a9d); the laptop has run it, the Quest comes next.
 - **Related:** [forge-engine-areas](forge-engine-areas.md), [forge-roadmap-survey-and-far-lod](forge-roadmap-survey-and-far-lod.md),
   docs/owner-quest-checks.md (check 113).
 
@@ -54,25 +54,33 @@ a first rule and not a proof.
 | tower | 10.8, 10.3, 10.6 | 66.5 |
 | return | 20.9, 20.4, 21.5 | 57.7 |
 
-**The working rule:** aim for **13 ms or less** on the quiet laptop. Such views ran at 66 to 72 frames on the Quest. Views of 20 ms
-or more ran at 58 to 62. Between 13 and 20 ms nothing is measured yet.
+**The working rule is a ratio, not milliseconds.** The laptop's own speed moves from day to day: the same three views took 7.8 ms
+on 21 December and 12.1 ms the day after. So every run times Bellwater's forest, village and crossing as well, from a build
+that never changes (Forge 8f123506), and a view counts by its share of their average. Today that average is 12.1 ms.
+
+- **Up to about 1.07 times:** such views ran at 66 to 72 frames on the Quest.
+- **1.7 times or more:** 58 to 62.
+- **Between:** nothing measured yet.
+
+Two light views, tower and east, still ran at only 66 to 68 on the Quest. So the laptop's graphics time may not explain the
+Quest by itself, and Bellwater's other six views will test the target that Palm Bay sets.
 
 **The laptop has to be quiet.** With other work beside it (load 11) the same views came out up to 6 ms higher, and two passes
 differed by up to 6 ms. Such a run says nothing.
 
 Palm Bay fills the gap, since five of its views stand between the two groups:
 
-| View | Laptop graphics, three passes (ms) | What the rule says |
-| --- | --- | --- |
-| beach | 10.3, 10.1, 10.5 | near 72 |
-| surf | 9.1, 9.3, 9.3 | near 72 |
-| reef | 13.7, 13.9, 14.2 | between, can't say yet |
-| palms | 17.2, 17.6, 17.0 | between, can't say yet |
-| jungle | 15.5, 15.4, 15.2 | between, can't say yet |
-| clearing | 17.0, 17.3, 16.7 | between, can't say yet |
-| ridge | 19.6, 21.0, 19.7 | between, can't say yet |
-| summit | 11.2, 11.2, 11.0 | near 72 |
-| return | 10.0, 10.1, 9.7 | near 72 |
+| View | Laptop graphics, three passes (ms) | Times the reference | What the rule says |
+| --- | --- | --- | --- |
+| beach | 10.3, 10.1, 10.5 | 0.85 | near 72 |
+| surf | 9.1, 9.3, 9.3 | 0.77 | near 72 |
+| reef | 13.7, 13.9, 14.2 | 1.15 | between: the Quest will tell |
+| palms | 17.2, 17.6, 17.0 | 1.42 | between: the Quest will tell |
+| jungle | 15.5, 15.4, 15.2 | 1.28 | between: the Quest will tell |
+| clearing | 17.0, 17.3, 16.7 | 1.41 | between: the Quest will tell |
+| ridge | 19.6, 21.0, 19.7 | 1.63 | between: the Quest will tell |
+| summit | 11.2, 11.2, 11.0 | 0.92 | near 72 |
+| return | 10.0, 10.1, 9.7 | 0.82 | near 72 |
 
 The owner's run of Palm Bay on the Quest settles where 72 is lost. BitBrowser runs slower than the Quest's own browser and
 needs a rule of its own. A Quest run is still needed when a change moves the work between the page and the graphics chip,

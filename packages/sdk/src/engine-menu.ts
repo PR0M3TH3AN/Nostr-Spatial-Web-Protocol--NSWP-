@@ -47,7 +47,7 @@ import { reportSettings } from "./settings.js";
 import { enginePresence } from "./engine-presence.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
 import { AGENTS_ROW } from "./ui/agents-row.js";
-import { accountAction, addSavesControls, filesAction, libraryAction, keepGuestAction, otherSignInAction, switchAccountAction, walletAction, hereAs, identityHost, identitySection, identityWords, onHereAs, signerAction, signerNamed, worldGate, worldPeople, worldSaves } from "./ui/identity.js";
+import { accountAction, addSavesControls, filesAction, libraryAction, keepGuestAction, otherSignInAction, switchAccountAction, walletAction, hereAs, identityHost, identitySection, identityWords, onHereAs, signerAction, signerNamed, signInFacts, worldGate, worldPeople, worldSaves, worldSigner } from "./ui/identity.js";
 // Loaded with the script, so that the page's `here` says this world speaks the menu's words (menu-above.ts): where
 // its client above has the menu, this script draws none, and describes what the engine added upward.
 import { portAbove, type MenuAbove } from "./menu-above.js";
@@ -104,7 +104,12 @@ const meet = (c: Controls): KeptMenu => {
       musicAbove = on;
       sounds?.stepBack(on);
     },
-    state: () => ({ headset: { supported: vr.supported, presenting: vr.presenting }, hum: sounds?.hasHum === true, echo: !!sounds?.room?.reverb }),
+    // Who they are here only once the engine has asked for its menu: what signs for them is known from then on.
+    state: () => ({ headset: { supported: vr.supported, presenting: vr.presenting }, hum: sounds?.hasHum === true, echo: !!sounds?.room?.reverb, ...(filled ? signInFacts() : {}) }),
+    // The client's own "Sign out" was pressed: what signs for them here is locked, and they are a guest again.
+    signOut: () => {
+      if (signerNamed()) worldSigner().lock();
+    },
     help: () => helpSaid,
     // The engine does the going: it may have a headset session to end first.
     home: () => tell({ type: arrival.atHome() ? "doors" : "home" }),

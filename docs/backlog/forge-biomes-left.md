@@ -61,6 +61,12 @@ A biome is ready when it can be painted as one ecosystem, looks right from close
 
 ## Known gaps
 
+- **Oak trunks grow too thick with height.** A full-size oak on Palm Bay's ridge has a trunk of about two metres (the
+  orchestrator, 2026-12-22). The trunk need not grow as fast as the height.
+- **An unsaved drawing can drop out of every list.** When an older Forge meets a drawing it can't read and somebody then draws in
+  the same browser, the drawing stays on the device but no list shows it. The release that opens the new plants for everybody
+  brings the mend: My Worlds looks through the drawings kept on the device and shows them as "Not saved yet".
+
 - **On the skyline** the new plants still show as oak-shaped lumps (`sites/forge/src/horizon.ts`).
 - **A dense wood has not been measured on a Quest.** Do that with pictures against solid shapes before a real map gets one.
 - **Far trees have not been seen in a headset.** Look for edges that shimmer when the head moves, a visible change on the
