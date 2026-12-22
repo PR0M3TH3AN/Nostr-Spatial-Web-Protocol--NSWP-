@@ -43,6 +43,7 @@ import { hypot } from "@nswp/core";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
 import { tileNamed, whereTile, type ConsoleTiles } from "./console-tiles.js";
 import { ARM_MENU, ARM_TILE, armPlace, createArmKeeper, createHandsInUse, FIND_ARM_LINE, FOUND_ARM, palmUpNow, rayHand, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
+import { noteHit } from "./press-pointer.js";
 
 export interface XrConsole {
   readonly gameAnchor?: THREE.Group;
@@ -330,8 +331,10 @@ export function createConsole(
       const onSheet = sm.pick(raycaster);
       if (onSheet) return onSheet;
     }
-    if (worldTile.mesh.visible && raycaster.intersectObject(worldTile.mesh, false).length) return "world";
-    if (arch.mesh.visible && raycaster.intersectObject(arch.mesh, false).length) return "open";
+    for (const [mesh, id] of [[worldTile.mesh, "world"], [arch.mesh, "open"]] as const) {
+      const hit = mesh.visible ? raycaster.intersectObject(mesh, false)[0] : undefined;
+      if (hit) return noteHit(raycaster, hit), id;
+    }
     return null;
   };
   /** The hand a ray on the console comes from: the tracked grip it starts nearest. */

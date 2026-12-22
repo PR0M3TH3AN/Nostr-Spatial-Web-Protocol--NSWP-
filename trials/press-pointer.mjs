@@ -1,0 +1,241 @@
+// The short line and the dot that show what a press would act on (sdk/press-pointer.ts), in the Gallery, in a made-up
+// Quest 3 (iwer): the dot is there on the menu, on a sign with a meaning and on a door in reach, and pressing there does
+// something; it is not there on the floor, on a door or a sign out of reach, on the world behind an open menu, or once
+// the hand points away. Never more than the two small shapes.
+//
+// What is real: this checkout's build of the Gallery, its kit, a real Chrome, the world's own rays and frame loop.
+// Made up: the headset (iwer), and the sign, put up by this trial. Nothing is fetched from anywhere else.
+//
+//   node scripts/build-sites.mjs gallery && npm run trial -- trials/press-pointer.mjs
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { extname, join, normalize } from "node:path";
+import { ROOT as NSWP, SHOTS, siteRules, fulfill, releaseRead } from "./lib.mjs";
+const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
+
+const WORLD = "https://gallery.test";
+const SIGN_IN = "https://bitlogin.network";
+const DIST = join(NSWP, "sites", "gallery", "dist");
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".wasm": "application/wasm", ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".woff2": "font/woff2" };
+if (!existsSync(join(DIST, "index.html"))) throw new Error("Build the Gallery first: node scripts/build-sites.mjs gallery");
+mkdirSync(SHOTS, { recursive: true });
+const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
+
+const results = {};
+const fail = [];
+const check = (name, ok, got) => {
+  results[name] = ok ? "ok" : { failed: got ?? null };
+  if (!ok) fail.push(name);
+};
+
+// BitLogin's frame, standing in: nobody signed in.
+const signerPage = `<!doctype html><meta charset="utf-8"><script>
+const say = (m) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...m }, ${JSON.stringify(WORLD)});
+addEventListener("message", (e) => { const d = e.data; if (!d || d.nswp !== "nswp-signer") return; if (d.t === "state") say({ t: "state", ...(d.id ? { id: d.id } : {}), unlocked: false }); });
+say({ t: "ready" });
+</script>`;
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist", "--host-resolver-rules=MAP * ~NOTFOUND"] });
+try {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
+  const timer = setTimeout(() => {
+    console.error("press-pointer: out of time");
+    process.exit(2);
+  }, 240000);
+  timer.unref();
+  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
+  const elsewhere = new Set();
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (url.origin === SIGN_IN && url.pathname === "/signer/") return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: signerPage });
+    // The kit's TURN service is answered as it answers a page not of bitblocks.network: no TURN. Nothing goes to it.
+    if (url.origin === "https://bitblocks-ice.bitunlock.workers.dev") return fulfill(route, { status: 403, contentType: "text/plain", body: "" });
+    if (url.origin !== WORLD) {
+      elsewhere.add(url.origin);
+      return route.abort();
+    }
+    const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
+    if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  const until = async (ask, ms = 15000) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      const got = await Promise.resolve().then(ask).catch(() => null);
+      if (got || Date.now() > end) return got;
+      await page.waitForTimeout(150);
+    }
+  };
+  await page.goto(`${WORLD}/`, { timeout: 60000 });
+  await until(() => page.evaluate(() => window.__nswpTest?.state?.ready === true), 60000);
+  await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "look"));
+  const enter = page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first();
+  await until(() => enter.isVisible(), 10000);
+  const box = await enter.boundingBox();
+  if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  check("a real press starts a session in the made-up headset", await until(() => page.evaluate(() => window.__nswpTest.state.xr === "presenting"), 30000), null);
+  await page.waitForTimeout(800);
+
+  /** Point a controller at a place in the room, from below and beside the eyes, as a hand held out does: hands apart. */
+  const aimAt = (side, target) =>
+    page.evaluate(
+      ([side, target]) => {
+        const c = window.__nswpTest.console;
+        let top = c.group;
+        while (top.parent) top = top.parent;
+        let cam = null;
+        top.traverse((o) => {
+          if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o;
+        });
+        const rig = cam.parent;
+        rig.updateMatrixWorld(true);
+        const eyes = cam.getWorldPosition(cam.position.clone());
+        const from = eyes.clone().set(eyes.x + (side === "right" ? 0.16 : -0.25), eyes.y - 0.2, eyes.z - 0.32);
+        const a = rig.worldToLocal(from.clone());
+        const b = rig.worldToLocal(eyes.clone().set(...target));
+        const d = b.clone().sub(a).normalize();
+        const v = { x: d.y, y: -d.x, z: 0 };
+        const w = 1 - d.z;
+        const n = Math.hypot(v.x, v.y, v.z, w) || 1;
+        const ctl = window.__xr.controllers[side];
+        ctl.position.x = a.x;
+        ctl.position.y = a.y;
+        ctl.position.z = a.z;
+        ctl.quaternion.x = v.x / n;
+        ctl.quaternion.y = v.y / n;
+        ctl.quaternion.z = v.z / n;
+        ctl.quaternion.w = w / n;
+      },
+      [side, target],
+    );
+  const trigger = async (side) => {
+    await page.evaluate((side) => window.__xr.controllers[side].updateButtonValue("trigger", 1), side);
+    await page.waitForTimeout(120);
+  };
+  const release = async (side) => {
+    await releaseRead(page, side);
+    await page.waitForTimeout(300);
+  };
+  /** What is drawn of the pointer now, and what the frame loop says it is on. */
+  const seen = () =>
+    page.evaluate(() => {
+      let top = window.__nswpTest.console.group;
+      while (top.parent) top = top.parent;
+      let cam = null;
+      top.traverse((o) => {
+        if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o;
+      });
+      const eyes = cam.getWorldPosition(cam.position.clone());
+      const g = top.getObjectByName("nswp-press-pointer");
+      const [line, dot] = [g.getObjectByName("nswp-press-line"), g.getObjectByName("nswp-press-dot")];
+      return { on: window.__nswpTest.state.aimLit?.points ?? null, dot: g.visible ? Math.round(dot.material.opacity * 100) / 100 : 0, line: g.visible && line.visible ? Math.round(line.material.opacity * 100) / 100 : 0, at: dot.position.toArray().map((n) => Math.round(n * 100) / 100), across: Math.round(dot.scale.x * 10000) / 10000, degrees: Math.round((dot.scale.x / dot.position.distanceTo(eyes)) * 57.3 * 100) / 100 };
+    });
+  const pointed = async (at, side = "right") => {
+    await aimAt(side, at);
+    await page.waitForTimeout(900);
+    return seen();
+  };
+  const near = (a, b, by) => Math.hypot(...a.map((n, i) => n - b[i])) < by;
+  const shot = (name) => page.screenshot({ path: join(SHOTS, `press-pointer-${name}.png`) });
+  await aimAt("left", [0, -40, -1]);
+
+  // ---- The menu.
+  await page.evaluate(() => window.__nswpTest.console.setOpen(true));
+  await page.waitForTimeout(900);
+  const tab = await page.evaluate(() => {
+    const c = window.__nswpTest.console;
+    return c.describe().sections.map((label) => ({ label, at: c.sheet.whereIs(label) })).filter((x) => x.at)[2] ?? null;
+  });
+  const menu = await pointed(tab.at);
+  check("on the menu: the dot is where the hand points, and the line with it", menu.on === "panel" && menu.dot === 1 && menu.line > 0.5 && near(menu.at, tab.at, 0.03), { menu, tab });
+  await shot("menu");
+  await trigger("right");
+  await page.waitForTimeout(250);
+  const down = await seen();
+  check("the dot is smaller while the trigger is down", down.across < menu.across * 0.8, { up: menu.across, down: down.across });
+  await release("right");
+  const off = await pointed([0, 0, -2.2]);
+  check("with the menu open, the world behind it shows nothing", off.on === null && off.dot === 0, off);
+  await page.evaluate(() => window.__nswpTest.console.setOpen(false));
+  await page.waitForTimeout(500);
+
+  // ---- A sign with a meaning.
+  const signAt = await page.evaluate(() => {
+    const t = window.__nswpTest;
+    let top = t.console.group;
+    while (top.parent) top = top.parent;
+    let flat = null;
+    top.traverse((o) => {
+      if (!flat && o.isMesh && !o.isInstancedMesh && o.geometry.type === "PlaneGeometry" && o.material.isMeshBasicMaterial && o.material.map?.isCanvasTexture) flat = o;
+    });
+    const canvas = Object.assign(document.createElement("canvas"), { width: 512, height: 320 });
+    const g = canvas.getContext("2d");
+    g.fillStyle = "#10303c";
+    g.fillRect(0, 0, 512, 320);
+    g.strokeStyle = "#7ff0d8";
+    g.lineWidth = 10;
+    g.strokeRect(8, 8, 496, 304);
+    g.fillStyle = "#eafffa";
+    g.font = "bold 58px sans-serif";
+    g.textAlign = "center";
+    g.fillText("Start the show", 256, 180);
+    const sign = new flat.constructor(flat.geometry.clone(), flat.material.clone());
+    sign.material.map = new flat.material.map.constructor(canvas);
+    sign.material.color.set(0xffffff);
+    Object.assign(sign.material, { transparent: false, opacity: 1, depthTest: true, depthWrite: true });
+    sign.geometry.computeBoundingBox();
+    const b = sign.geometry.boundingBox;
+    sign.scale.set(0.9 / (b.max.x - b.min.x), 0.56 / (b.max.y - b.min.y), 1);
+    let cam = null;
+    top.traverse((o) => {
+      if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o;
+    });
+    const eyes = cam.getWorldPosition(cam.position.clone());
+    sign.position.set(eyes.x + 0.15, 1.35, eyes.z - 1.6);
+    top.add(sign);
+    window.__pressed = 0;
+    window.__sign = sign;
+    t.controls.means([{ meaning: "use", says: "Start the show", things: [sign] }]).on("use", () => window.__pressed++);
+    return sign.position.toArray();
+  });
+  const spot = [signAt[0] + 0.2, signAt[1] - 0.12, signAt[2]];
+  const sign = await pointed(spot);
+  check("on a sign in reach: the dot is on it", sign.on === "mean" && sign.dot === 1 && near(sign.at, spot, 0.03), { sign, spot });
+  check("it looks the same size as on the menu", Math.abs(sign.degrees - menu.degrees) < 0.08 && sign.degrees > 0.4, { sign: sign.degrees, menu: menu.degrees });
+  await shot("sign");
+  await trigger("right");
+  await release("right");
+  check("and a press there does what the sign means", (await page.evaluate(() => window.__pressed)) === 1, null);
+  await page.evaluate(() => void (window.__sign.position.z -= 2.5));
+  const farSign = await pointed([signAt[0], signAt[1], signAt[2] - 2.5]);
+  check("on the same sign out of reach: nothing", farSign.on === null && farSign.dot === 0, farSign);
+  await page.evaluate(() => window.__sign.removeFromParent());
+
+  // ---- A door.
+  await page.evaluate(() => window.__nswpTest.teleport(0, -6));
+  await page.waitForTimeout(900);
+  const doors = await page.evaluate(() => window.__nswpTest.doors().map((d) => [d.at[0], 1.4, d.at[2]]));
+  const door = await pointed(doors[0]);
+  check("on a door in reach: the dot is on it", door.on === "door" && door.dot === 1, { door, doors });
+  await shot("door");
+  await page.evaluate(() => window.__nswpTest.teleport(0, -2));
+  await page.waitForTimeout(900);
+  const farDoor = await pointed(doors[0]);
+  check("on a door out of reach: nothing", farDoor.on === null && farDoor.dot === 0, farDoor);
+  const floor = await pointed([0.4, 0, -4]);
+  check("on the floor: nothing", floor.on === null && floor.dot === 0, floor);
+  await shot("floor");
+
+  check("nothing went wrong on the page", errors.length === 0, errors);
+  check("nothing was asked of anywhere else", elsewhere.size === 0, [...elsewhere]);
+} finally {
+  await browser.close();
+}
+
+console.log(JSON.stringify(results, null, 2));
+const total = Object.keys(results).length;
+console.log(fail.length ? `\n${fail.length} of ${total} checks failed: ${fail.join("; ")}` : `\nall ${total} checks passed`);
+process.exit(fail.length ? 1 : 0);

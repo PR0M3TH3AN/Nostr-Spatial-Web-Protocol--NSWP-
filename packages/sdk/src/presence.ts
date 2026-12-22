@@ -49,6 +49,7 @@ import { LOOK_HEIGHT, lookHeight, markGrid, type NostrEvent } from "@nswp/core";
 import type { PaidShown } from "./paid-shown.js";
 import { headYaw } from "./turn.js";
 import { makeLabel, setLabelText, type LabelMaker, type LabelOptions } from "./label-atlas.js";
+import { noteHit } from "./press-pointer.js";
 
 
 /** How long after joining a visitor counts as arriving: within this, someone found inside them moves them aside. */
@@ -2697,6 +2698,7 @@ export function createPresence(d: PresenceOptions): Presence {
       const badges = [...avatars.values()].filter((a) => a.picture && a.root.visible).map((a) => a.picture!);
       if (!badges.length) return null;
       const hit = raycaster.intersectObjects(badges, false)[0];
+      if (hit) noteHit(raycaster, hit);
       return hit ? String(hit.object.userData.person) : null;
     },
     whereIs(pubkey) {

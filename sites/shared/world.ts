@@ -11,6 +11,7 @@
 import * as THREE from "three";
 import { paletteRay } from "./palette-ray.js";
 import { createPerformanceMonitor, type PerformanceMonitor } from "nswp-sdk/three";
+import { createPressPointer, lastHit, noteHit, pointsTo, type RayHit } from "nswp-sdk/three";
 import { arrival, configure, createLeadHand, doorCard, portal, stayedLine, whyStayed, type PortalDestination, type StayedWhy } from "nswp-sdk";
 // Loaded with the page, never later: it is what tells the page above that this world speaks the menu's words.
 import { portAbove } from "nswp-sdk/menu-above";
@@ -1830,7 +1831,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   /** How far along what was last pointed along the shut gate is, or null where it isn't pointed at. */
   const gateAimedFar = (): number | null => {
     if (!veil?.visible) return null;
-    return raycaster.intersectObject(veil, false)[0]?.distance ?? null;
+    const hit = raycaster.intersectObject(veil, false)[0];
+    if (hit) noteHit(raycaster, hit);
+    return hit?.distance ?? null;
   };
   // Where a press would take them, where they are going and the way there: drawn for this visitor and nobody else.
   const marks = createFloorMarks(accent);
@@ -1964,6 +1967,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     )[0];
     for (let o: THREE.Object3D | null = hit?.object ?? null; o; o = o.parent) {
       const m = list.find((x) => x.thing === o);
+      if (m) noteHit(raycaster, hit!);
       if (m) return { meaning: m.meaning, ...(m.says ? { says: m.says } : {}), thing: m.thing, point: hit!.point.clone() };
     }
     return null;
@@ -2105,7 +2109,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     rotation.identity().extractRotation(source.matrixWorld);
     raycaster.ray.origin.setFromMatrixPosition(source.matrixWorld);
     raycaster.ray.direction.set(0, 0, -1).applyMatrix4(rotation);
-    return anyDoorAt(raycaster.intersectObjects(targets, false)[0]?.object);
+    const hit = raycaster.intersectObjects(targets, false)[0];
+    if (hit) noteHit(raycaster, hit);
+    return anyDoorAt(hit?.object);
   };
   /** Point the ray where this hand points, and say which door it meets near enough to choose, or -1. */
   const aimFrom = (source: THREE.Object3D): number => {
@@ -2113,6 +2119,24 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     return i >= 0 && doorLit(doorFar(i)) ? i : -1;
   };
   const controllers: THREE.Group[] = [];
+  // The short line and the dot on what a press would act on now (`createPressPointer`): the lead hand's, and only then.
+  const pressPointer = createPressPointer(scene);
+  const triggerDown = [false, false];
+  const rigWas = rig.position.clone();
+  let rigSpeed = 0;
+  // A thing with a meaning is looked for every third frame, as a flat pointer's is: a big world may name hundreds. In
+  // between, the dot moves over the plane it was last met on.
+  const thingPlane = new THREE.Plane();
+  let thingSeen = null as { hand: number; meant: NonNullable<ReturnType<typeof meantAt>>; hit: RayHit } | null;
+  let thingLook = 0;
+  const thingFor = (hand: number) => {
+    if (thingLook++ % 3 === 0 || (thingSeen && thingSeen.hand !== hand)) {
+      const meant = meantAt();
+      const met = meant && lastHit(raycaster);
+      thingSeen = met ? { hand, meant, hit: { point: met.point.clone(), facing: met.facing.clone() } } : null;
+    } else if (thingSeen) raycaster.ray.intersectPlane(thingPlane.setFromNormalAndCoplanarPoint(thingSeen.hit.facing, thingSeen.hit.point), thingSeen.hit.point);
+    return thingSeen;
+  };
   const controllerLines: THREE.Line[] = [];
   const typingOnWrist = () => renderer.xr.isPresenting && paletteOpen() && !!panels?.keyboard.open &&
     !panels.keyboard.isLive && !panels.library.showing && crossing.state === "none";
@@ -2144,6 +2168,19 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     pos.setXYZ(1, end.x, end.y, end.z);
     pos.needsUpdate = true;
     guide.visible = true;
+  };
+  /** What hand `i`'s trigger would meet, for `pressOf`: the press itself and the line that shows it ask the same. */
+  const triggerHit = (i: number, panel: boolean, meant: ReturnType<typeof meantAt>, person: boolean, doorHit: number): PressHit => {
+    const gate = gateAimedFar();
+    return {
+      ...(panel ? { panel: true } : {}),
+      ...(meant ? { meant: { meaning: meant.meaning, far: farFromThing(meant.thing) } } : {}),
+      ...(presence.play?.does?.use ? { item: { hand: i === presence.holdingHand } } : {}),
+      ...(person ? { person: true } : {}),
+      ...(doorHit >= 0 ? { door: { door: doorHit, far: doorFar(doorHit) } } : {}),
+      ...(gate !== null ? { gate: { far: gate } } : {}),
+      floor: true,
+    };
   };
   // Capture one slider and its world-space axis on trigger down. Turning the
   // pointer cannot steer this drag or press a different control on release.
@@ -2185,6 +2222,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     c.addEventListener("selectstart", () => {
       // The hand that presses leads: what is lit is what it points at (`createLeadHand`).
       leadHand.pressed(i);
+      triggerDown[i] = true;
       aimDoorFrom(c);
       crossing.dragStart(i, raycaster);
       // The surface under the initial press owns the gesture through release.
@@ -2203,6 +2241,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       }
     });
     c.addEventListener("selectend", () => {
+      triggerDown[i] = false;
       crossing.dragEnd(i);
       if (sliderDrag?.slot === i) slide(true);
     });
@@ -2230,15 +2269,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       const meant = button || key || onPanel ? null : meantAt();
       // The same rule as a click (`pressOf`): the console and the keyboard are a panel, and the hand that holds
       // something that does something has its trigger taken by it, on anything but a panel.
-      const hit: PressHit = {
-        ...(button || key || onPanel ? { panel: true } : {}),
-        ...(meant ? { meant: { meaning: meant.meaning, far: farFromThing(meant.thing) } } : {}),
-        ...(presence.play?.does?.use ? { item: { hand: i === presence.holdingHand } } : {}),
-        ...(presence.personAt(raycaster) ? { person: true } : {}),
-        ...(doorHit >= 0 ? { door: { door: doorHit, far: doorFar(doorHit) } } : {}),
-        ...(gateAimedFar() !== null ? { gate: { far: gateAimedFar()! } } : {}),
-        floor: true,
-      };
+      const hit = triggerHit(i, !!(button || key || onPanel), meant, !!presence.personAt(raycaster), doorHit);
       let press = pressOf("trigger", hit);
       if (press.does === "item") {
         if (itemControls?.trigger(i)) return void input?.pulse(i, 0.4, 25);
@@ -3330,6 +3361,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       // thing lit, never two, and always what a press of the lead would press (Worlds, 2026-12-16: the right hand's row
       // stayed lit while the left pressed another). The lead is the hand that last pressed, or moved of itself.
       let lit = null as number | null;
+      // What the pointer shows: the first hand with something a press would act on now.
+      let points = null as { hand: number; from: THREE.Vector3; hit: RayHit; thing: string | null } | null;
+      const moved = Math.hypot(rig.position.x - rigWas.x, rig.position.z - rigWas.z);
+      rigWas.copy(rig.position);
+      // A jump isn't moving: over in one frame.
+      if (dt > 0 && moved < 0.5) rigSpeed += (moved / dt - rigSpeed) * Math.min(1, dt * 12);
+      const menuUp = xrConsole.open || !!panels?.keyboard.open || !!panels?.library.showing;
       const at = new THREE.Vector3();
       const toward = new THREE.Vector3();
       const poses = controllers.map((c) =>
@@ -3345,6 +3383,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         if (onCard) {
           cardAimed = onCard;
           lit = hand;
+          points = { hand, from: raycaster.ray.origin.clone(), hit: lastHit(raycaster)!, thing: null };
           continue;
         }
         // The menu and the keyboard first, in a step of their own: pointing at them works whatever the rest does.
@@ -3356,6 +3395,20 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
           if (!key && typingOnWrist()) return;
           onMenu = key ? null : xrConsole.pick(raycaster);
           onPanel = onMenu ? null : (key ?? panels!.pick(raycaster));
+          if (!editing && crossing.state === "none") {
+            const panel = !!(onMenu || onPanel);
+            // Read straight after each pick: the next one's hit takes its place.
+            const met = (): RayHit => ({ point: lastHit(raycaster)!.point.clone(), facing: lastHit(raycaster)!.facing.clone() });
+            const onIt = panel ? met() : null;
+            const seen = panel || menuUp ? null : thingFor(hand);
+            const person = !panel && !menuUp && presence.personAt(raycaster) ? met() : null;
+            const door = panel ? -1 : aimDoorFrom(c);
+            const atDoor = door >= 0 ? met() : null;
+            const press = pressOf("trigger", triggerHit(hand, panel, seen?.meant ?? null, !!person, door));
+            const does = press.does;
+            const hit = does === "mean" ? seen!.hit : does === "door" ? atDoor : does === "gate" ? met() : does === "person" ? person : onIt;
+            if (hit && pointsTo({ press, menuOpen: menuUp, speed: rigSpeed })) points = { hand, from: raycaster.ray.origin.clone(), hit, thing: does };
+          }
         });
         guard("pointing at doors and the floor", () => {
           const door = aimFrom(c);
@@ -3374,13 +3427,15 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         });
         if (onMenu) button = onMenu;
         else if (onPanel) panelAimed = onPanel;
-        if (onMenu || onPanel) lit = hand;
+        if (onMenu || onPanel || points) lit = hand;
       }
+      pressPointer.update(dt, camera, points && { from: points.from, hit: points.hit, down: triggerDown[points.hand]! });
       // For the trials: the hand whose target is lit, and what it is.
-      state.aimLit = { hand: lit, lead: leadHand.lead, menu: button, panel: panelAimed, door: aimed >= 0 ? aimed : null, card: cardAimed };
+      state.aimLit = { hand: lit, lead: leadHand.lead, menu: button, panel: panelAimed, door: aimed >= 0 ? aimed : null, card: cardAimed, points: points && (points.thing ?? "card") };
       guard("the menu", () => xrConsole.aim(button));
       guard("the crossing's card", () => crossing.aim(cardAimed));
     } else {
+      pressPointer.hide();
       guard("walking and looking", () => {
         // Game controls have the visitor's movement when they are on, and aim from the middle of the view.
         const activeFps = fps!.update(dt);

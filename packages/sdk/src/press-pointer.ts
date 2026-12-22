@@ -1,0 +1,214 @@
+/**
+ * What shows that a hand in a headset points at something it can press: a short line from the hand, fading to nothing,
+ * and a small dot on the thing itself. There while a press would do something now, gone otherwise (the owner,
+ * 2026-12-21: "they should be there when the user needs them and gone when they are not needed or might get in the
+ * way"). Never a line that runs to the thing, a ring, or anything on the floor.
+ *
+ * `pointsTo` is the rule, in plain facts, so every page asks the same thing. `createPressPointer` draws it: two small
+ * shapes, no light, nothing drawn while there is nothing to press.
+ *
+ *   const pointer = createPressPointer(scene);
+ *   // each frame, in XR, after aiming with the lead hand:
+ *   pointer.update(dt, camera, hit && pointsTo(facts) ? { from: raycaster.ray.origin, hit, down } : null);
+ */
+import * as THREE from "three";
+import type { PressDoes } from "@nswp/core";
+
+/** How it looks and how long it takes. First guesses at the Quest's own: here together, to be changed after a headset has shown them. */
+export const PRESS_POINTER = {
+  /** The line, in metres: it begins this far in front of the hand, and has faded out by `ends`. */
+  begins: 0.04,
+  ends: 0.28,
+  /** Its width at the hand and where it fades out, in metres. */
+  width: [0.005, 0.0015],
+  lineAlpha: 0.85,
+  /** The dot, in degrees across as the eye sees it, and its size while the trigger is down. */
+  dot: 0.6,
+  pressed: 0.65,
+  /** Nearer than this, in metres, a finger is at the thing: the dot alone. */
+  touching: 0.12,
+  /** Seconds to come and go, and to wait after leaving, so an edge doesn't flicker. */
+  fade: 0.1,
+  hold: 0.1,
+  /** Metres a second: faster than this over the ground, nothing in the world shows. */
+  moving: 0.6,
+} as const;
+
+/** Where a ray met something, and the way that surface faces, in the scene's own space. */
+export interface RayHit {
+  point: THREE.Vector3;
+  facing: THREE.Vector3;
+}
+
+const hits = new WeakMap<THREE.Raycaster, RayHit>();
+const turn = new THREE.Matrix3();
+/** Kept by whatever picks with a ray, as it finds its thing: where it was met. `lastHit` gives the last one back: read it straight after the pick. */
+export function noteHit(raycaster: THREE.Raycaster, hit: THREE.Intersection): void {
+  let kept = hits.get(raycaster);
+  if (!kept) hits.set(raycaster, (kept = { point: new THREE.Vector3(), facing: new THREE.Vector3() }));
+  kept.point.copy(hit.point);
+  const toward = raycaster.ray.direction;
+  if (hit.face) kept.facing.copy(hit.face.normal).applyMatrix3(turn.getNormalMatrix(hit.object.matrixWorld)).normalize();
+  if (!hit.face || !(kept.facing.lengthSq() > 0.5)) kept.facing.copy(toward).negate();
+  // The side the ray came from: a sheet seen from behind has its dot on that side.
+  if (kept.facing.dot(toward) > 0) kept.facing.negate();
+}
+export const lastHit = (raycaster: THREE.Raycaster): RayHit | null => hits.get(raycaster) ?? null;
+
+/** What a page knows of the hand that leads, as it aims. */
+export interface PointingFacts {
+  /** What a press of its trigger would do now (`pressOf`). */
+  press: PressDoes;
+  /** The menu, the keyboard or a card is up: only those are pointed at. */
+  menuOpen: boolean;
+  /** How fast they are moving over the ground, in metres a second. */
+  speed: number;
+  /** The world says no for now: a fight, hands on the controls. Its menus still show. */
+  quiet?: boolean;
+}
+
+/** Whether the line and dot show: on what a press would act on now, and never where they would be in the way. */
+export function pointsTo(f: PointingFacts): boolean {
+  if (f.press.does === "panel") return true;
+  if (f.menuOpen || f.quiet || f.speed > PRESS_POINTER.moving) return false;
+  // A press on a thing out of reach takes them to it first: not something to press from here.
+  if (f.press.does === "mean") return !f.press.walk;
+  return f.press.does === "person" || f.press.does === "door" || f.press.does === "gate";
+}
+
+export interface PressPointer {
+  readonly group: THREE.Group;
+  /** Each frame: where the hand is and what its ray met, or null for nothing to press. */
+  update(dt: number, camera: THREE.Camera, on: { from: THREE.Vector3; hit: RayHit; down: boolean } | null): void;
+  /** At once, with no fade: the headset is off, or a crossing has begun. */
+  hide(): void;
+  dispose(): void;
+}
+
+/** One shape with its own clearness at each corner, so it is soft at the edges with no picture and no shader of its own. */
+function soft(at: number[], shade: number[], index: number[]): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(shade, 4));
+  g.setIndex(index);
+  return g;
+}
+
+/** The line, lying along z from the hand: brightest a little way out, rounded at its start, nothing at its end. */
+function lineShape(): THREE.BufferGeometry {
+  const { begins, ends, width } = PRESS_POINTER;
+  const steps = 10;
+  const at: number[] = [];
+  const shade: number[] = [];
+  const index: number[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const k = i / steps;
+    const half = ((width[0] + (width[1] - width[0]) * k) / 2) * (i === 0 ? 0.3 : 1);
+    const clear = i === 0 ? 0 : (1 - k) ** 1.4;
+    for (const [x, a] of [[-half, 0], [0, clear], [half, 0]] as const) {
+      at.push(x, 0, begins + (ends - begins) * k);
+      shade.push(1, 1, 1, a);
+    }
+    if (i < steps) for (const j of [i * 3, i * 3 + 1]) index.push(j, j + 1, j + 3, j + 1, j + 4, j + 3);
+  }
+  return soft(at, shade, index);
+}
+
+/** The dot, one across: white and filled, with a faint dark edge fading out, so it is seen on a white sign too. */
+function dotShape(): THREE.BufferGeometry {
+  const around = 28;
+  // How far out, how light, how solid.
+  const rings = [[0.42, 1, 1], [0.5, 1, 0.9], [0.54, 0, 0.28], [0.74, 0, 0]] as const;
+  const at = [0, 0, 0];
+  const shade = [1, 1, 1, 1];
+  const index: number[] = [];
+  rings.forEach(([out, light, solid], r) => {
+    for (let i = 0; i < around; i++) {
+      const a = (i / around) * Math.PI * 2;
+      at.push(Math.cos(a) * out, Math.sin(a) * out, 0);
+      shade.push(light, light, light, solid);
+      const [me, next] = [1 + r * around + i, 1 + r * around + ((i + 1) % around)];
+      if (r === 0) index.push(0, me, next);
+      else index.push(me - around, me, next, me - around, next, next - around);
+    }
+  });
+  return soft(at, shade, index);
+}
+
+export function createPressPointer(parent: THREE.Object3D): PressPointer {
+  const material = () => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, side: THREE.DoubleSide, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
+  const group = new THREE.Group();
+  group.name = "nswp-press-pointer";
+  const line = new THREE.Mesh(lineShape(), material());
+  const dot = new THREE.Mesh(dotShape(), material());
+  line.name = "nswp-press-line";
+  dot.name = "nswp-press-dot";
+  for (const m of [line, dot]) {
+    m.frustumCulled = false;
+    m.renderOrder = 40;
+    m.raycast = () => {}; // never in the way of a ray itself
+    group.add(m);
+  }
+  group.visible = false;
+  parent.add(group);
+  let shown = 0;
+  let left = Infinity;
+  let size = 1;
+  let withLine = 1;
+  const eye = new THREE.Vector3();
+  const from = new THREE.Vector3();
+  const point = new THREE.Vector3();
+  const facing = new THREE.Vector3();
+  const [x, y, z] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const basis = new THREE.Matrix4();
+  const front = new THREE.Vector3(0, 0, 1);
+  return {
+    group,
+    update(dt, camera, on) {
+      const step = PRESS_POINTER.fade > 0 ? dt / PRESS_POINTER.fade : 1;
+      if (on) {
+        left = 0;
+        from.copy(on.from);
+        point.copy(on.hit.point);
+        facing.copy(on.hit.facing);
+        size += ((on.down ? PRESS_POINTER.pressed : 1) - size) * Math.min(1, step);
+      } else left += dt;
+      shown = Math.min(1, Math.max(0, shown + (left <= PRESS_POINTER.hold ? step : -step)));
+      group.visible = shown > 0;
+      if (!group.visible) return;
+      camera.getWorldPosition(eye);
+      const far = z.copy(point).sub(from).length();
+      const wants = far > PRESS_POINTER.touching ? 1 : 0;
+      withLine += (wants - withLine) * Math.min(1, step);
+      if (far > 1e-4) {
+        // Along the ray, and turned about it to face the eye: a ribbon seen flat on from anywhere.
+        z.divideScalar(far);
+        x.crossVectors(z, y.copy(eye).sub(from)).normalize();
+        if (x.lengthSq() < 0.5) x.set(1, 0, 0);
+        y.crossVectors(z, x);
+        line.quaternion.setFromRotationMatrix(basis.makeBasis(x, y, z));
+        line.position.copy(from);
+        // Never past the thing: near one, the whole line is shorter.
+        line.scale.set(1, 1, Math.min(1, (far * 0.8) / PRESS_POINTER.ends));
+      }
+      line.material.opacity = PRESS_POINTER.lineAlpha * shown * withLine;
+      line.visible = line.material.opacity > 0.01;
+      dot.material.opacity = shown;
+      dot.quaternion.setFromUnitVectors(front, facing);
+      dot.position.copy(point).addScaledVector(facing, 0.002);
+      dot.scale.setScalar(2 * eye.distanceTo(point) * Math.tan(THREE.MathUtils.degToRad(PRESS_POINTER.dot / 2)) * size);
+    },
+    hide() {
+      shown = 0;
+      left = Infinity;
+      group.visible = false;
+    },
+    dispose() {
+      group.removeFromParent();
+      for (const m of [line, dot]) {
+        m.geometry.dispose();
+        m.material.dispose();
+      }
+    },
+  };
+}
