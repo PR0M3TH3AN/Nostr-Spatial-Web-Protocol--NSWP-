@@ -12,7 +12,7 @@
  * It is there only for a visitor who came through a client: with no Airlock
  * to go back to, there is nobody to ask.
  */
-import { encodeNpub, getPublicKey, shortNpub, signerAt, verifyRoomPass, type NostrEvent } from "@nswp/core";
+import { encodeNpub, getPublicKey, shortNpub, signerAt, verifyRoomPass, type MenuState, type NostrEvent } from "@nswp/core";
 import { askClientForSignIn, onClientScreen } from "../client-frame.js";
 import { arrival, namedHere, portal, signerRetry, type GoOptions, type StayedWhy } from "../index.js";
 import { createPaidGate, type PaidGate, type PaidGateOptions } from "../front-room.js";
@@ -54,6 +54,17 @@ export function hereAs(): ReturnType<typeof arrival.identity> {
   if (!signerNamed() && !handed) return undefined;
   const signer = worldSigner();
   return signer.state === "unlocked" && signer.pubkey === who.pubkey ? who : undefined;
+}
+
+/**
+ * What a page says of signing in to the menu above it (core `MenuState`): whether something signs for the visitor here,
+ * whether that is a guest account, and where signing in stands. The client words its own rows from it.
+ */
+export function signInFacts(): Pick<MenuState, "named" | "guest" | "signIn"> {
+  if (!signerNamed()) return { named: false, guest: false, signIn: "none" };
+  const signer = worldSigner();
+  const named = signer.state === "unlocked";
+  return { named, guest: named && signer.guest === true, signIn: signer.asking ? "asking" : signer.unanswered ? "unanswered" : signer.state === "none" ? "none" : "ready" };
 }
 
 const hereWatchers = new Set<() => void>();
