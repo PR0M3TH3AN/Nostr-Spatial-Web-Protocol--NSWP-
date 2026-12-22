@@ -1,4 +1,4 @@
-import { isLow } from "./flora.js";
+import { flora, isLow, maxScale, oldScale, type Species } from "./flora.js";
 import { footprint } from "./voxel/pond.js";
 // One bounded plan for water, hand-painted ground and generated planting.
 // Work in recipe space, irrespective of the visitor's scale or origin.
@@ -45,6 +45,8 @@ export class ChannelPage extends WaterPlan {
   }
   at(x:number,z:number){return (x-this.x+this.halo)+(z-this.z+this.halo)*this.side;}
 }
+// Added to a cell's size where the forest is painted in real sizes. Sizes end at 250.
+const REAL=1024;
 class CoverPage extends WaterPlan {
   constructor(readonly x:number,readonly z:number,width:number,half:number,public rgba:Uint8Array=new Uint8Array(width**2*4)){
     super(width,x*CELL-half,z*CELL-half,true);
@@ -78,7 +80,7 @@ class CoverPage extends WaterPlan {
           this.depths![a] = depth;
           const fringe=m.fringe??25;
           this.density![a]=fringe?Math.round(255*fade(depth/(10*fringe))):255;
-          this.sizes![a] = m.scale ?? 100;
+          this.sizes![a] = (m.scale ?? 100) + (m.real ? REAL : 0);
           candidates.add(((this.x+i) >> 3) + ((this.z+j) >> 3) * columns);
         }
       } else if (kind === "clear" && this.depths) {
@@ -498,7 +500,11 @@ export class Landscape {
             if(w && (!ground||Math.abs(ground(x,z)-pad.y)<2000))cover*=1-w;
           }
           if(cover<1 && hash(x,z,understory?92:91)>=(understory?Math.sqrt(cover):cover))continue;
-          const factor = (page.sizes![at] * page.adjust![at]) / 100;
+          const painted=page.sizes![at], real=painted>=REAL;
+          const factor = ((painted%REAL) * page.adjust![at]) / 100;
+          // Real trees stand as close as their crowns let them. A percent of the real size becomes the plant's own scale last.
+          const sized=(kind:Species,scale:number)=>real?Math.round(Math.min(maxScale,Math.max(20,scale*flora[kind].real/100))):scale;
+          const apart=(scale:number)=>real?1700:1470+scale*3;
           const rnd = hash(i, j, a + 5);
           const near = crowns.get(bin(x,z))?.reduce(
             (d, p) => Math.min(d, ((x - p.x) ** 2 + (z - p.z) ** 2) / ((p.scale ?? 100) / 100) ** 2),
@@ -518,11 +524,13 @@ export class Landscape {
             if (understory) {
               if (plants.length-trees.length>=grassMax) break;
               if (near < 300 ** 2) continue;
-              add({x,z,kind:left?"fern":"grass",scale:Math.round(Math.min(250,factor*(.75+rnd*.5)))});
+              const kind=left?"fern":"grass";
+              add({x,z,kind,scale:sized(kind,Math.round(Math.min(oldScale,factor*(.75+rnd*.5))))});
             } else {
-              const scale=Math.round(Math.min(250,Math.max(20,factor*(.66+depth*.65)*(.85+rnd*.3))));
-              if (near < (1470+scale*3)**2) continue;
-              add({x,z,kind:left?"oak":"pine",scale});
+              const scale=Math.round(Math.min(oldScale,Math.max(20,factor*(.66+depth*.65)*(.85+rnd*.3))));
+              if (near < apart(scale)**2) continue;
+              const kind=left?"oak":"pine";
+              add({x,z,kind,scale:sized(kind,scale)});
             }
             continue;
           }
@@ -530,11 +538,13 @@ export class Landscape {
             if (plants.length - trees.length >= grassMax) break;
             const patch=.5+.25*Math.sin(x*.0014+z*.00039)+.25*Math.sin(z*.00175-x*.00065);
             if (near < 300 ** 2 || rnd < .09+.37*patch) continue;
-            add({ x, z, kind: near < (1550+800*patch) ** 2 ? "fern" : "grass", scale: Math.round(Math.min(210, factor * (0.52 + rnd * 0.73))) });
+            const kind = near < (1550+800*patch) ** 2 ? "fern" : "grass";
+            add({ x, z, kind, scale: sized(kind, Math.round(Math.min(210, factor * (0.52 + rnd * 0.73)))) });
           } else {
-            const scale = Math.round(Math.min(250, Math.max(20, factor * (0.34 + depth * 1.14) * (0.85 + 0.35 * rnd))));
-            if (near < (1470 + scale * 3) ** 2 || (depth < 0.18 && rnd < 0.35)) continue;
-            add({ x, z, kind: depth > 0.45 || rnd > 0.54 ? "pine" : "oak", scale });
+            const scale = Math.round(Math.min(oldScale, Math.max(20, factor * (0.34 + depth * 1.14) * (0.85 + 0.35 * rnd))));
+            if (near < apart(scale) ** 2 || (depth < 0.18 && rnd < 0.35)) continue;
+            const kind = depth > 0.45 || rnd > 0.54 ? "pine" : "oak";
+            add({ x, z, kind, scale: sized(kind, scale) });
           }
         }
       }

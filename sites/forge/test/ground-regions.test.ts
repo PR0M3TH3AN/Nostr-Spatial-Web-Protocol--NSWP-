@@ -22,7 +22,7 @@ it("writes the world format only when a world uses ground layer sets, and refuse
   expect(painted.format).toBe(1);
   expect(normalize(JSON.parse(recipeText(painted))).format).toBe(1);
   expect(() => normalize({ seed: 1, format: FORMAT + 1 } as unknown as Recipe)).toThrow(
-    "This world needs a newer Forge: world format " + (FORMAT + 1) + ", and this editor reads up to " + FORMAT + ".",
+    "This world needs a newer Forge: world format " + (FORMAT + 1) + ", and this one reads up to " + FORMAT + ". Reload to get the newest.",
   );
 });
 

@@ -1,4 +1,4 @@
-import { species } from "./flora.js";
+import { ceiling, species } from "./flora.js";
 import {addCanopy} from "./canopy-shade.js";
 import { waterBuffers, type WaterBuffers } from "./water-geometry.js";
 import { Landscape, small, waterHeight } from "./landscape.js";
@@ -25,7 +25,7 @@ export function plantFilter(plan: Landscape, state: Studio, sample: Sample, clea
     const level=waterHeight(plan,p.x,p.z);
     if(level>=maxHeightM*1000)return false;
     const y=sample(p.x,p.z),h=plantHeight(p,state.paint?.garden);
-    if(!Number.isFinite(y)||y<level-30||y/1000+h>maxHeightM)return false;
+    if(!Number.isFinite(y)||y<level-30||y/1000+h>ceiling(p.scale,maxHeightM))return false;
     if(!small(p)){
       const reach=rootReach(p);
       for(const [dx,dz] of [[reach,0],[-reach,0],[0,reach],[0,-reach]]){
