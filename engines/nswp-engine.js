@@ -23039,25 +23039,28 @@ ${e.o.says}`;
     /** How far from a hand's grip a ray may start and still be that hand's, in metres. */
     rayFrom: 0.2
   };
-  var ARM_TILE = { width: 0.045, gap: 0.01 };
-  var ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 };
+  var ARM_TILE = { width: 0.031, gap: 0.01, press: 0.045 };
+  var ARM_MENU = { scale: 0.26, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 };
   var FOREARM = {
     /** The wrist from the grip, in the grip's own space: toward the back of the hand (against `palm`), along y, along z. */
-    wrist: { back: 0.038, y: 0.056, z: 8e-3 },
+    wrist: { back: 0.021, y: 0.0335, z: 0.0335 },
     /** The way up the forearm from the wrist, in the grip's own space: against `palm`, along y, along z. */
     elbow: { back: 0.122, y: 0.702, z: 0.702 },
     /**
      * The arch, a watch face just behind the wrist: this far up the forearm from the wrist, and this far off its
      * middle, on the face seen.
      */
-    tiles: { up: 0.05, off: 0.035 },
+    tiles: { up: 0.0805, off: 0.035 },
     /**
      * The menu, beside the forearm on its edge that is up as the eyes see it (the owner's drawing: up and away from the
      * arm), its bar along that edge and the sheet beyond it, so its words are upright: the middle of its lower edge this
      * far up the forearm from the wrist (`along`), this far from the forearm's middle toward that edge (`edge`, past
-     * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface).
+     * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface). Then
+     * two turns, in degrees, the same on both arms: `around`, the whole menu round the forearm as one piece, about the
+     * line up it through the wrist, from the face seen (0) toward the edge the menu is on (90); and `tip`, about its own
+     * right through the middle of its lower edge, its top edge toward the eyes.
      */
-    menu: { along: 0.14, edge: 0.045, lift: 0.02 },
+    menu: { along: 0.103, edge: 0.0265, lift: 45e-4, around: -13, tip: -11.5 },
     /**
      * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
      * other edge must be seen above the one the menu is on before it moves there.
@@ -23073,6 +23076,10 @@ ${e.o.says}`;
   };
   var armOff = (from, by, k) => [from[0] + by[0] * k, from[1] + by[1] * k, from[2] + by[2] * k];
   var armAcross = (v2, along, or) => armNorm(armOff(v2, along, -armDot(v2, along)), or);
+  var armTurned = (a, b, degrees) => {
+    const [c, s] = [Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180)];
+    return { a: [a[0] * c + b[0] * s, a[1] * c + b[1] * s, a[2] * c + b[2] * s], b: [b[0] * c - a[0] * s, b[1] * c - a[1] * s, b[2] * c - a[2] * s] };
+  };
   function armPlace(grip, side, head, was) {
     const x = side === "left" ? grip.palm : [-grip.palm[0], -grip.palm[1], -grip.palm[2]];
     const z = grip.z;
@@ -23098,8 +23105,10 @@ ${e.o.says}`;
     const tiles = armOff(armOff(wrist, elbow, FOREARM.tiles.up), top, FOREARM.tiles.off);
     const world2 = armOff(tiles, elbow, ARM_TILE.width + ARM_TILE.gap);
     const m = FOREARM.menu;
-    const foot = armOff(armOff(armOff(wrist, elbow, m.along), out, m.edge), top, m.lift);
-    return { wrist, elbow, top, seen, out, edge, tiles, world: world2, arch: flat, menu: { foot, ...flat } };
+    const round3 = armTurned(top, out, m.around);
+    const foot = armOff(armOff(armOff(wrist, elbow, m.along), round3.b, m.edge), round3.a, m.lift);
+    const tipped = armTurned(round3.b, round3.a, m.tip);
+    return { wrist, elbow, top, seen, out, edge, tiles, world: world2, arch: flat, menu: { foot, right, up: tipped.a, face: tipped.b } };
   }
   var FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
   var FOUND_ARM = "nswp.console.found-arm";

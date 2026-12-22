@@ -6,14 +6,16 @@
 // and which edge of the forearm is the one seen. What should hold (the owner, 2026-12-11: "it should be aligned with
 // the arm. Not angled to the face"; and his drawings):
 //   A. The left hand held out as one holds a controller, palm in: nothing of the menu shows.
-//   B. Turned palm up: the arch comes onto the forearm, a watch face 3 to 8 cm up it from the wrist, flat on the
+//   B. Turned palm up: the arch comes onto the forearm, a watch face 7 to 9 cm up it from the wrist (as the owner set it by hand, 2026-12-21), flat on the
 //      face of it seen (the inside, palm up), its normal within 3° of the forearm's own. Where the kit put it before
 //      2026-12-11 (10 cm along the grip's z) is off the forearm, beside it.
 //   B2. Held thumb up with the back of the hand seen (his drawing): the arch shows, flat on the back of the wrist.
 //   C. The other hand's trigger on it: BitPortal's menu, lying flat beside the forearm in its plane: its normal within
-//      3° of the forearm's, its lower edge along the forearm (within 3°), the middle of that edge 11 to 17 cm up the
-//      forearm from the wrist, beside it (3 to 6 cm off its middle, in its plane) and on its surface (within 4 cm of
-//      it), at 0.3 of its floating size: about the forearm's length.
+//      3° of the forearm's, its lower edge along the forearm (within 3°), the middle of that edge 9 to 11.5 cm up the
+//      forearm from the wrist, beside it (2 to 3 cm off its middle, in its plane) and on its surface (within 2 cm of
+//      it), at 0.26 of its floating size: about the forearm's length. The trigger is pulled 2 cm off the arch's middle,
+//      past its drawn edge, on the world's tile's side: what can be pressed is larger than what is drawn, and between
+//      the two the nearer has it.
 //   D. The forearm turned across the body to read it, the inside of the wrist to the eyes: the menu stays open, flat
 //      on that face, beside the edge seen uppermost, its words upright and running toward the hand.
 //   E. A watch checked, the back of the wrist up: the menu moves to the back, flat on it, beside its far edge, upright.
@@ -213,7 +215,7 @@ try {
    */
   const forearmOf = (m) => {
     const { at, x, y, z } = m.grip;
-    const wrist = v.add(at, v.by(x, -0.038), v.by(y, 0.056), v.by(z, 0.008));
+    const wrist = v.add(at, v.by(x, -0.021), v.by(y, 0.0335), v.by(z, 0.0335));
     const up = m.forearm;
     const palm = v.unit(v.sub(x, v.by(up, v.dot(x, up))));
     const toEyes = v.unit(v.sub(m.eyes, wrist));
@@ -278,7 +280,7 @@ try {
   if (mb.arch) {
     const facts = archFacts(mb);
     console.log("arch, palm up:", JSON.stringify(facts));
-    check("B. the arch is 3 to 8 cm up the forearm from the wrist, within 6 cm of its middle", facts.upIt > 0.03 && facts.upIt < 0.08 && facts.offIt < 0.06, facts);
+    check("B. the arch is 7 to 9 cm up the forearm from the wrist, within 6 cm of its middle", facts.upIt > 0.07 && facts.upIt < 0.09 && facts.offIt < 0.06, facts);
     check("B. it lies flat on the face seen (the inside, palm up): its normal within 3° of the forearm's", facts.fromPlane < 3 && facts.onInside && facts.faceSeen === "inside" && facts.onFaceSeen > 0.02, facts);
     check("B. where the kit put it before 2026-12-11 is off the forearm, beside it", facts.beforeOffIt > 0.06, facts);
   } else check("B. the arch is drawn", false, mb);
@@ -295,7 +297,7 @@ try {
   if (b2) {
     const facts = archFacts(b2);
     console.log("arch, thumb up:", JSON.stringify(facts));
-    check("B2. thumb up, the back of the hand seen: the arch shows, flat on the back of the wrist (within 3°)", facts.fromPlane < 3 && !facts.onInside && facts.upIt > 0.03 && facts.upIt < 0.08 && facts.onFaceSeen > 0.02, facts);
+    check("B2. thumb up, the back of the hand seen: the arch shows, flat on the back of the wrist (within 3°)", facts.fromPlane < 3 && !facts.onInside && facts.upIt > 0.07 && facts.upIt < 0.09 && facts.onFaceSeen > 0.02, facts);
   } else check("B2. thumb up, the back of the hand seen: the arch shows on the back of the wrist", false, { described: await described(), measured: await measure().then((m) => (m.arch ? archFacts(m) : m)) });
   await shot("arch-thumb-up");
   await pose(ahead, palmUp);
@@ -338,24 +340,43 @@ try {
   };
 
   // ---- C. The menu opened there: flat beside the forearm, in its plane.
-  if (mb2.arch) await pressAt(mb2.arch.at);
+  // 2 cm toward the elbow: off the drawn arch (1.55 cm), where the world's tile's own pressed area begins too.
+  if (mb2.arch) await pressAt(v.add(mb2.arch.at, v.by(mb2.forearm, 0.02)));
   const c = await until(async () => {
     const d = await described();
     return d.open && d.mount === "wrist" ? d : null;
   }, 5000);
-  check("C. the other hand's trigger on the arch opens BitPortal's menu on the arm", !!c && c.menu === "kit", await described());
+  check("C. the other hand's trigger just past the arch's edge opens BitPortal's menu on the arm", !!c && c.menu === "kit", await described());
   await page.waitForTimeout(1000);
   const menuChecks = (tag, m, face) => {
     const facts = menuFacts(m);
     console.log(`menu, ${tag}:`, JSON.stringify(facts));
     check(`${tag}: the menu lies flat on the ${face} of the forearm, its normal within 3° of the forearm's`, facts.fromPlane < 3 && facts.faceSeen === face && facts.onFaceSeen && facts.onInside === (face === "inside"), facts);
-    check(`${tag}: its lower edge along the forearm (within 3°), 11 to 17 cm up it from the wrist`, facts.alongForearm < 3 && facts.upIt > 0.11 && facts.upIt < 0.17, facts);
-    check(`${tag}: beside the forearm, in its plane: 3 to 6 cm off its middle across it, within 4 cm of its surface`, facts.beside > 0.03 && facts.beside < 0.06 && Math.abs(facts.offFace) < 0.04, facts);
-    check(`${tag}: at 0.3 of its floating size, about the forearm's length`, Math.abs(facts.scale - 0.3) < 0.01, facts);
+    check(`${tag}: its lower edge along the forearm (within 3°), 9 to 11.5 cm up it from the wrist`, facts.alongForearm < 3 && facts.upIt > 0.09 && facts.upIt < 0.115, facts);
+    check(`${tag}: beside the forearm, in its plane: 2 to 3 cm off its middle across it, within 2 cm of its surface`, facts.beside > 0.02 && facts.beside < 0.03 && Math.abs(facts.offFace) < 0.02, facts);
+    check(`${tag}: at 0.26 of its floating size, about the forearm's length`, Math.abs(facts.scale - 0.26) < 0.01, facts);
     return facts;
   };
   menuChecks("C, palm up", await measure(), "inside");
   await shot("menu-palm-up");
+  // What the kit says while the menu is open lies below the arch and the world's tile, not over them.
+  await page.evaluate(() => window.__nswpTest.controls.say("Something the kit says while the menu is open on the arm."));
+  const saidOff = await until(() => page.evaluate(() => {
+    const g = window.__nswpTest.console.group;
+    g.updateMatrixWorld(true);
+    const box = (name) => {
+      const o = g.getObjectByName(name);
+      if (!o?.visible) return null;
+      const m = o.isMesh ? o : o.getObjectByProperty("isMesh", true);
+      m.geometry.computeBoundingBox();
+      const b = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld.clone().premultiply(g.matrixWorld.clone().invert()));
+      return [b.min.y, b.max.y];
+    };
+    const [said, arch, world] = ["nswp-said", "nswp-arch", "nswp-world-tile"].map(box);
+    return said && arch && world ? { said, arch, world } : null;
+  }), 5000);
+  check("C. a line said with the menu open lies below the arch and the world's tile", !!saidOff && saidOff.said[1] < Math.min(saidOff.arch[0], saidOff.world[0]), saidOff);
+  await shot("menu-said");
 
   // ---- D. Turned across the body to read it: the inside of the wrist to the eyes, thumb up.
   await pose([-0.05, -0.3, 0.35], rayTurn(-70, 0, 30));

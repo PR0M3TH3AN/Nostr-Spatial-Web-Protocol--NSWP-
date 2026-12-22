@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The menu on the wrist sits where the owner set it by hand.** The arch, the world's button and the open menu are smaller and closer to the hand, on both arms and both faces of the wrist, in the kit's worlds and in Godot (`FOREARM`, `ARM_TILE`, `ARM_MENU`). The two buttons can still be pressed over their old, larger area (`ARM_TILE.press`), and what the kit says while the menu is open lies below them instead of over them.
+
 ## 0.173.0
 
 - **The kit's plugin, cut for kit 0.173.0** (`plugins/bitportal-kit/`, version 0.173.0): changed since kit 0.172.0: write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

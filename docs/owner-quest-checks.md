@@ -2449,3 +2449,15 @@ The bar goes away by itself once the Forge has loaded. If it has gone before you
 top right and press VR there, and say that it went too soon.
 
 **Say:** whether the first press started VR, and whether the view ever followed your hand.
+
+## 119. The wrist menus as you set them (three minutes; once a world is live with kit 0.173.1)
+
+1. Enter VR in the Gallery and turn your left palm up.
+   - Expect: the arch and the world's button where you put them in the placement tool, smaller and closer to your hand.
+2. **Press the arch with your other hand, then read a few rows of the menu.**
+   - Expect: the menu where you put it, nothing of it inside your hand or arm.
+3. **Turn that wrist over, as if to look at a watch.** Then do all of it with the right hand.
+   - Expect: the same places, mirrored. You set them with the left palm up only, so these three are the ones to judge.
+
+**Say:** whether anything sits wrong in any of the four, whether the smallest words can be read, and whether either
+button is hard to hit.

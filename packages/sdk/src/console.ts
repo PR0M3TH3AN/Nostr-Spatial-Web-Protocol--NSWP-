@@ -137,7 +137,11 @@ export function createConsole(
     m.name = name;
     m.renderOrder = MENU_ORDER;
     m.visible = false;
-    return { mesh: m, texture };
+    // What a ray presses, about the tile's middle: never drawn, and on the arm larger than the tile (`ARM_TILE.press`).
+    const pad = new THREE.Mesh(m.geometry, m.material);
+    pad.visible = false;
+    m.add(pad);
+    return { mesh: m, pad, texture };
   };
   const arch = tileMesh(archCanvas, "nswp-arch");
   const worldTile = tileMesh(worldCanvas, "nswp-world-tile");
@@ -168,11 +172,13 @@ export function createConsole(
     group.updateMatrixWorld(true);
     fromRoom.copy(group.matrixWorld).invert();
     menuBox.makeEmpty();
+    const boxOf = (m: THREE.Mesh) => {
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      return meshBox.copy(m.geometry.boundingBox!).applyMatrix4(toGroup.multiplyMatrices(fromRoom, m.matrixWorld));
+    };
     sm.root.traverseVisible((o) => {
       const m = o as THREE.Mesh;
-      if (!m.isMesh || !m.geometry) return;
-      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
-      menuBox.union(meshBox.copy(m.geometry.boundingBox!).applyMatrix4(toGroup.multiplyMatrices(fromRoom, m.matrixWorld)));
+      if (m.isMesh && m.geometry) menuBox.union(boxOf(m));
     });
     if (menuBox.isEmpty()) return null;
     beside.up = false;
@@ -182,9 +188,12 @@ export function createConsole(
     beside.at.set((menuBox.min.x + menuBox.max.x) / 2, menuBox.min.y, (menuBox.min.z + menuBox.max.z) / 2).applyMatrix4(group.matrixWorld);
     beside.lies = null;
     if (mount === "wrist") {
-      // On the arm the line lies as the menu does, 1 cm below that edge along the menu itself.
+      // On the arm the line lies as the menu does, 1 cm below that edge along the menu itself, or below the arch and the
+      // world's tile, which lie there too: over them it hid them, and took the presses meant for them.
       beside.lies = group.getWorldQuaternion(menuLies);
-      beside.at.add(lower.set(0, -0.01, 0).applyQuaternion(menuLies));
+      let low = menuBox.min.y;
+      for (const tile of [arch.mesh, worldTile.mesh]) if (tile.visible) low = Math.min(low, boxOf(tile).min.y);
+      beside.at.add(lower.set(0, (low - menuBox.min.y) * group.scale.y - 0.01, 0).applyQuaternion(menuLies));
       return beside;
     }
     const y = beside.at.y - 0.02;
@@ -210,6 +219,7 @@ export function createConsole(
   const inUse = createHandsInUse();
   /** What a ray rests on while the menu is put away: the arch or the world's tile. */
   let aimedTile: "open" | "world" | null = null;
+  const tileMiddle = new THREE.Vector3();
 
   /**
    * The arch's spot is the way back to the game: a world whose arch is a toggle with its own interface
@@ -330,9 +340,18 @@ export function createConsole(
       const onSheet = sm.pick(raycaster);
       if (onSheet) return onSheet;
     }
-    if (worldTile.mesh.visible && raycaster.intersectObject(worldTile.mesh, false).length) return "world";
-    if (arch.mesh.visible && raycaster.intersectObject(arch.mesh, false).length) return "open";
-    return null;
+    return tileOn(raycaster);
+  };
+  /** The tile a ray rests on; where their pressed areas meet, the one whose middle is nearer. */
+  const tileOn = (raycaster: THREE.Raycaster): "open" | "world" | null => {
+    let on: "open" | "world" | null = null;
+    let least = Infinity;
+    for (const [name, tile] of [["world", worldTile], ["open", arch]] as const) {
+      const hit = tile.mesh.visible ? raycaster.intersectObject(tile.pad, false)[0] : undefined;
+      const off = hit ? hit.point.distanceTo(tile.mesh.getWorldPosition(tileMiddle)) : Infinity;
+      if (off < least) [on, least] = [name, off];
+    }
+    return on;
   };
   /** The hand a ray on the console comes from: the tracked grip it starts nearest. */
   const pointedBy = (raycaster: THREE.Raycaster) => {
@@ -610,6 +629,7 @@ export function createConsole(
         group.getWorldQuaternion(groupTurn);
         onArm.quaternion.copy(groupTurn.invert().multiply(flatTurn));
         const archW = ARM_TILE.width;
+        for (const tile of [arch, worldTile]) tile.pad.scale.setScalar(ARM_TILE.press / archW);
         arch.mesh.scale.setScalar(archW * (aimedTile === "open" ? 1.08 : 1));
         worldTile.mesh.scale.setScalar(archW * (aimedTile === "world" ? 1.08 : 1));
         // The world's tile on the elbow's side of the arch, along the forearm.
@@ -621,6 +641,7 @@ export function createConsole(
         onArm.quaternion.identity();
         onArm.scale.setScalar(1);
         arch.mesh.scale.setScalar(0.15 * (aimedTile === "open" ? 1.1 : 1));
+        arch.pad.scale.setScalar(1);
         arch.mesh.position.set(0, 0, 0);
       }
       // Floating, the arch steps aside while the menu is open.
