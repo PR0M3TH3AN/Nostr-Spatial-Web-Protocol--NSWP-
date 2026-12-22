@@ -2268,7 +2268,7 @@ Send what you saw at 2 and 3, and the log lines.
 You never type an address on the Quest. Each check below starts from a door, a menu or a button.
 
 - **The Forge:** go in by its door in Cyberspace or from your list of places, then press **VR**. For a test,
-  the **Quest tests** panel stands in front of you as VR begins (live since 2026-12-22, build 997c48bb). **Quest tests** is
+  the **Quest tests** panel stands in front of you as VR begins (live since 2026-12-22). **Quest tests** is
   also a row in Travel and in Worlds.
 - **BitBrowser:** update it first, **Menu → Updates → Check for updates**. The feed offers the Dev 2026-12-21-voice build.
 - **VR starts in BitBrowser now.** You, on 2026-12-22, with the build before that one: "yes it did start in vr now". If VR
@@ -2366,8 +2366,8 @@ What follows from it: [BitBrowser as smooth as the Quest's browser](backlog/bitb
 [the ground follows the hand](backlog/forge-ground-follows-the-hand.md).
 
 **Still wanted, when the orchestrator says a new build is ready:** part A in BitBrowser and in the Quest's own browser, on the
-same evening. Then part B, once the Forge's faster ground is live. Nothing goes to the laptop: you press Send, and the
-orchestrator reads the result in BitPulse.
+same evening. **Part B is ready now:** the Forge's faster ground is live since 2026-12-22 (Forge 94c78a67). Part A goes to
+BitPulse when you press Send, and the orchestrator reads it there. Part B sends nothing.
 
 **A. Bellwater, once in each browser (about four minutes)**
 
@@ -2390,8 +2390,13 @@ any website, the server sees your internet address.
 2. Make three strokes with the default brush, each about a hand's length across the table.
 3. Hold **A** until the brush sphere is about 8 cm across on the table, and make three more.
 4. Say how the ground followed your hand: **instant**, **a beat behind** or **laggy**.
+5. Make one short stroke and one long one, and let go after each.
+   - Expect: the ground stays with your hand to the end, on the long stroke as on the short one.
+   - Expect, for now: the picture may stop for about half a second when you let go. That is being fixed next. Say if it is
+     longer.
 
-**Tell the orchestrator:** which browser, your one word from B, and whether anything stuttered, went grey or reloaded.
+**Tell the orchestrator:** which browser, your one word from B, whether the long stroke lagged more than the short one, how
+letting go felt, and whether anything stuttered, went grey or reloaded.
 
 ## 114. The Agents menu in VR (ten minutes; live since 2026-12-21, BitPortal 3042d5e on kit 0.171.0)
 
