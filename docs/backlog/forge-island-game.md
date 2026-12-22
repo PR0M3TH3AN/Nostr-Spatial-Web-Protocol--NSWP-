@@ -10,7 +10,10 @@
   checkpoints between them. New dinos and animations and NPC skills for each. Weather system that impact the player and
   the world."
 - **Who:** the Forge session. Creatures, held items and loading between levels touch the kit: the NSWP builder.
-- **State (2026-12-22):** asked. Nothing is built. Everything under "Proposed" waits for the owner's word.
+- **State (2026-12-22):** the goal the engine work aims at, not started. The owner, the same day: "Im not sure we should
+  start yet. We need to get all the systems in place [...] This is what i want you to keep in mind." The systems come
+  first, with [plants, scatter and models](forge-vegetation-and-models.md) among them. Everything under "Proposed"
+  waits for the owner's word.
 - **Related:** [levels and doors](forge-doors-and-level-transitions.md), [forge-engine-areas](forge-engine-areas.md),
   [forge-lights](forge-lights.md), [forge-water](forge-water.md), [characters](forge-character-studio.md),
   [game-worlds-kit-gaps](game-worlds-kit-gaps.md).
