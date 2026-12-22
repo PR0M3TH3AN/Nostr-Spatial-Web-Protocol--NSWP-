@@ -1,6 +1,6 @@
 import { sampleView } from "./scene-benchmark.js";
 export { sampleView };
-import { chipLine, DrawnRun, drawnLine, knownRate, SpeedShare } from "./speed-report.js";
+import { chipLine, DrawnRun, drawnLine, knownRate, SpeedShare, visitLine, watchVR } from "./speed-report.js";
 import { runningBuild } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -34,13 +34,14 @@ export function installBenchmark(
 ) {
   const xr = kit.editorXR?.();
   const { controls } = kit;
+  watchVR(xr);
   const share = new SpeedShare(kit, forge);
   let confirm = false;
   let running = false,
     status = "",
     result: ((quest3s: boolean) => object) | undefined,
     // The wrist readout of the finished run: the answer, the worst view, one row per view, and where it ran.
-    lines: { verdict: string; worst: string; views: string[]; identity: string; drawn: string; chip: string; paced: string } | undefined,
+    lines: { verdict: string; worst: string; views: string[]; identity: string; drawn: string; chip: string; paced: string; visit: string } | undefined,
     aborted = false;
   const available = () =>
     !!xr?.isPresenting &&
@@ -108,7 +109,7 @@ export function installBenchmark(
         if (!valid()) throw Error("Interrupted");
       };
       const log = perfLog(sessionOf(true)),
-        drawn = new DrawnRun(xr);
+        drawn = new DrawnRun(xr, forge.tileSmoothing);
       const rows: Row[] = [],
         readings: ReadoutRow[] = [],
         gaps: number[][] = [];
@@ -186,7 +187,7 @@ export function installBenchmark(
       };
       lines = {
         verdict: verdictLine(readout), worst: worstLine(measured), views: measured.map(viewLine), identity: identityLine(readout),
-        drawn: drawnLine(more), chip: chipLine(measured, more), paced: pacedLine(measured),
+        drawn: drawnLine(more), chip: chipLine(measured, more), paced: pacedLine(measured), visit: visitLine(more),
       };
       result = (quest3s) => ({
         version: 1,
@@ -312,6 +313,7 @@ export function installBenchmark(
     row("paced", () => lines?.paced ?? ""),
     row("chip", () => lines?.chip ?? ""),
     row("drawn", () => lines?.drawn ?? ""),
+    row("visit", () => lines?.visit ?? ""),
     row("identity", () => lines?.identity ?? ""),
     {
       id: "forge-route-save",

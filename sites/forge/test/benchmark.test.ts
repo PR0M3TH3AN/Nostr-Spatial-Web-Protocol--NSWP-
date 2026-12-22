@@ -180,7 +180,7 @@ it("runs a local route at full detail and shows each view's numbers on the wrist
   expect(label("-worst")).toMatch(/^worst view: \w+ [\d.]+ FPS · p95 1[45](\.\d+)? ms · peak [\d.]+ ms · work 5.5 ms · gpu not reported$/);
   route.forEach(([name], i) => {
     expect(item("-view-" + i).hidden()).toBe(false);
-    expect(label("-view-" + i)).toMatch(new RegExp("^" + name + " [\\d.]+ FPS · p95 [\\d.]+ · peak [\\d.]+ · work 5.5 · gpu \\? ms$"));
+    expect(label("-view-" + i)).toMatch(new RegExp("^" + name + " [\\d.]+ FPS · p95 [\\d.]+ · peak [\\d.]+ · work 5.5 · gpu \\? ms · held 1, 2, 3, 4\\+ refreshes: \\d+, 0, 0, 0$"));
   });
   expect(label("-identity")).toBe("2 eyes · 72 Hz · level 0 held · build aaaaaaaa · map 9a8b7c6d · xr");
   press("-save");

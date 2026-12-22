@@ -27,7 +27,18 @@ export type Drawn = {
 };
 /** One view's graphics chip, from a browser that can read it (BitBrowser). */
 type Chip = { gpuMs: number | null; busy: number | null; MHz: number | null; stale: number | null };
-export type Measured = { drawn: Drawn; graphics: "page" | "bitbrowser" | null; chips: (Chip | null)[] };
+export type Measured = { drawn: Drawn; graphics: "page" | "bitbrowser" | null; chips: (Chip | null)[]; visit: Visit };
+/** What the page knows of the visit a test ran in, as it began. */
+export type Visit = {
+  /** How much softer the page asked for the edges of the view, 0 to 100; null where the browser has no such setting. */
+  foveationAsked: number | null;
+  /** Whole minutes in VR on this page before the test, to 240: a warm headset runs slower. */
+  vrMinutes: number;
+  /** Which of this page's speed tests it was, to 99, stopped ones too: the first also makes the shaders. */
+  runInVisit: number;
+  /** The browser offers the cheap way to smooth edges (WEBGL_multisampled_render_to_texture). */
+  tileSmoothing: boolean;
+};
 
 const nothing: Drawn = { route: null, width: null, height: null, samples: null, backend: null };
 const oneOf = <T>(list: readonly T[], x: unknown) => (list.includes(x as T) ? (x as T) : null);
@@ -35,6 +46,41 @@ const within = (x: unknown, max: number, min = 0) => (typeof x === "number" && x
 const whole = (x: unknown, max: number, min = 0) => within(typeof x === "number" ? Math.round(x) : x, max, min);
 
 type XR = NonNullable<ReturnType<NonNullable<WorldKit["editorXR"]>>>;
+const began = new WeakMap<object, number>(), watched = new WeakSet<object>();
+/** Notes when VR begins, for `vrMinutes`. A session already running when the page opened came through a door with the visitor. */
+export function watchVR(xr?: XR) {
+  if (!xr || watched.has(xr)) return;
+  watched.add(xr);
+  const running = xr.getSession();
+  if (running) began.set(running, 0);
+  (xr as Partial<XR>).addEventListener?.("sessionstart", () => {
+    const session = xr.getSession();
+    if (session) began.set(session, performance.now());
+  });
+}
+let runs = 0;
+function visitNow(xr: XR | undefined, tileSmoothing: boolean): Visit {
+  const session = xr?.getSession(), state = session?.renderState as XRRenderState | undefined;
+  const layer = (state?.layers?.[0] ?? state?.baseLayer) as { fixedFoveation?: number | null } | null | undefined;
+  const asked = typeof layer?.fixedFoveation === "number" ? (xr!.getFoveation?.() ?? null) : null;
+  const since = session && began.get(session);
+  return {
+    foveationAsked: asked === null ? null : whole(asked * 100, 100),
+    vrMinutes: since === undefined ? 0 : Math.min(240, Math.max(0, Math.floor((performance.now() - since) / 60000))),
+    runInVisit: Math.min(99, ++runs),
+    tileSmoothing,
+  };
+}
+/** "12 minutes in VR before it · speed test 2 of this visit · …": the visit in plain words. */
+export function visitLine({ visit: v }: Measured) {
+  return [
+    v.vrMinutes + (v.vrMinutes === 1 ? " minute" : " minutes") + " in VR before it",
+    "speed test " + v.runInVisit + " of this visit",
+    v.foveationAsked === null ? "this browser has no setting for softer edges of view" : "softer edges of view asked for: " + v.foveationAsked + "%",
+    "quick edge smoothing " + (v.tileSmoothing ? "offered" : "not offered") + " by the browser",
+  ].join(" · ");
+}
+
 /** What the page itself can tell. A browser that knows more fills in the rest. */
 export function drawnNow(xr?: XR): Drawn {
   const session = xr?.getSession();
@@ -79,7 +125,11 @@ export class DrawnRun {
   private told?: Drawn;
   private readonly chips: (Chip | null)[] = [];
   private asked?: Promise<Said>;
-  constructor(private readonly xr: XR | undefined, private readonly emulated = emulatedXR()) {}
+  private readonly visit: Visit;
+  /** Make it as the test begins. */
+  constructor(private readonly xr: XR | undefined, tileSmoothing = false, private readonly emulated = emulatedXR()) {
+    this.visit = visitNow(xr, tileSmoothing);
+  }
   /** Call as a view's frames start to be counted, with the whole seconds they are counted for. */
   start(seconds: number) {
     this.asked = this.xr?.getSession() && !this.emulated ? ask(seconds) : undefined;
@@ -108,13 +158,13 @@ export class DrawnRun {
   }
   /** One clock for the whole run: the browser's if it answered at all, with nothing where it didn't, else the page's own. */
   finish(rows: ReadoutRow[]): { rows: ReadoutRow[]; more: Measured } {
-    const drawn = { ...(this.page ?? nothing), ...known(this.told ?? nothing) };
+    const drawn = { ...(this.page ?? nothing), ...known(this.told ?? nothing) }, visit = this.visit;
     if (this.chips.some(Boolean))
       return {
         rows: rows.map((r, i) => ({ ...r, gpuMs: this.chips[i]?.gpuMs ?? null })),
-        more: { drawn, graphics: "bitbrowser", chips: this.chips },
+        more: { drawn, graphics: "bitbrowser", chips: this.chips, visit },
       };
-    return { rows, more: { drawn, graphics: rows.some((r) => r.gpuMs !== null) ? "page" : null, chips: rows.map(() => null) } };
+    return { rows, more: { drawn, graphics: rows.some((r) => r.gpuMs !== null) ? "page" : null, chips: rows.map(() => null), visit } };
   }
 }
 
@@ -198,6 +248,10 @@ export function speedReport(r: Readout, more: Measured, choice: { quest3s: boole
     warmupS: Math.round(r.warmupS * 10),
     seconds: r.seconds,
     graphics: more.graphics,
+    foveationAsked: more.visit.foveationAsked,
+    vrMinutes: more.visit.vrMinutes,
+    runInVisit: more.visit.runInVisit,
+    tileSmoothing: more.visit.tileSmoothing,
     keep: choice.keep,
     rows: r.rows.map((x, i) => {
       const chip = more.chips[i];
@@ -208,6 +262,7 @@ export function speedReport(r: Readout, more: Measured, choice: { quest3s: boole
         chip?.busy ?? null, chip?.MHz ?? null, chip?.stale ?? null,
         x.calls, x.triangles, x.slowFrames,
         views ? hundredths(x.transitionPeakMs!) : null,
+        x.refreshes ?? null,
       ];
     }),
   };
@@ -300,7 +355,7 @@ export class SpeedShare {
     const line = (n: string, label: () => string, off: () => boolean) =>
       ({ id: id + n, section, kind: "line" as const, label, hidden: () => hidden() || off(), act() {} });
     return [
-      line("-share-what", () => "Send gives BitPulse's private operator these numbers, the map, how it was drawn and Forge's build. Nothing about you.", () => !this.choosing()),
+      line("-share-what", () => "Send gives BitPulse's private operator these numbers, the map, how it was drawn, how long you had been in VR and Forge's build. Nothing else about you.", () => !this.choosing()),
       line("-share-when", () => "Only when you press Send, even if your browser asks not to be tracked. Cloudflare sees your IP. Kept a week, then up to 30 days in backups.", () => !this.choosing()),
       {
         id: id + "-share-quest", section, label: "This is a Quest 3S", hidden: () => hidden() || !this.choosing() || this.run?.readout.session !== "xr",

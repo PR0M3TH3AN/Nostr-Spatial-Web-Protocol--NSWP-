@@ -200,7 +200,8 @@ export function sceneLine(r: Readout) {
 export function viewLine(r: ReadoutRow) {
   return (
     r.name + " " + r.fps + " FPS · p95 " + ms(r.p95Ms) + " · peak " + ms(r.peakMs) +
-    (r.workMs === null ? "" : " · work " + ms(r.workMs)) + " · " + (r.gpuMs === null ? "gpu ?" : "gpu " + ms(r.gpuMs)) + " ms"
+    (r.workMs === null ? "" : " · work " + ms(r.workMs)) + " · " + (r.gpuMs === null ? "gpu ?" : "gpu " + ms(r.gpuMs)) + " ms" +
+    (r.refreshes ? " · held 1, 2, 3, 4+ refreshes: " + r.refreshes.join(", ") : "")
   );
 }
 

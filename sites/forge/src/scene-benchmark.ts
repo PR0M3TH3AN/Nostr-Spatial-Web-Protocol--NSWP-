@@ -4,7 +4,7 @@ import { runningBuild } from "nswp-sdk/three";
 import {
   ask72, holdDetail, pacedLine, perfLog, readoutRow, refreshCounts, saveJSON, sceneLine, sessionOf, short, timingLine, validHz, verdictLine, type Readout, type ReadoutRow,
 } from "./test-readout.js";
-import { chipLine, DrawnRun, drawnLine, knownRate, SpeedShare, type Measured } from "./speed-report.js";
+import { chipLine, DrawnRun, drawnLine, knownRate, SpeedShare, visitLine, watchVR, type Measured } from "./speed-report.js";
 
 function q(xs: number[], p: number) {
   return +xs.sort((a, b) => a - b)[Math.ceil(p * xs.length) - 1].toFixed(2);
@@ -81,7 +81,8 @@ export class SceneRun {
 export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
   const c=kit.controls;
   const share=new SpeedShare(kit,f);
-  let status="", verdict="", identity="", drawing="", chip="", paced="", local="", result:Readout|undefined;
+  watchVR(kit.editorXR?.());
+  let status="", verdict="", identity="", drawing="", chip="", paced="", visit="", local="", result:Readout|undefined;
   let lastRecipe:WeakRef<ReturnType<Forge['recipe']>>|undefined;
   let stop:()=>void;
   const toggle=()=>{
@@ -99,7 +100,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     // Full detail for the whole run, so every run of a map measures the same thing on the headset and the laptop.
     const hold=holdDetail(f.frameBudget,f.stream?.pressure,()=>f.widenDetail());
     const rate=()=>xr?validHz(session?.frameRate):null, source=f.performanceSample, sample=source?.test;
-    const drawn=new DrawnRun(xr?xrManager:undefined);
+    const drawn=new DrawnRun(xr?xrManager:undefined,f.tileSmoothing);
     // Only a visitor's own view of a map compares: in Play, lit as the game is, with every tree and the baked ground.
     const plain=xr && play && (!lighting || lighting==="off") && baked && !simple;
     let over=false;
@@ -138,6 +139,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       drawing=done&&more?drawnLine(more):"";
       chip=done&&more?chipLine(done.rows,more):"";
       paced=done?pacedLine(done.rows):"";
+      visit=done&&more&&xr?visitLine(more):"";
       share.clear();
       if(done&&more&&plain) share.offer(done,more,source);
       local=!done?"":!xr?"Only a test in VR can be sent. This one stays on this device."
@@ -150,7 +152,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     session?.addEventListener("end",cancel);
     session?.addEventListener("visibilitychange",cancel);
     stop=()=>finish("Run discarded");
-    status=verdict=identity=drawing=chip=paced=local="";
+    status=verdict=identity=drawing=chip=paced=visit=local="";
     result=undefined;
     share.clear();
     f.testClock.gpu.stop();
@@ -203,6 +205,8 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       id:id+"-chip",section,kind:"line",hidden:()=>!shown() || !chip,label:()=>chip,act(){},
     },{
       id:id+"-paced",section,kind:"line",hidden:()=>!shown() || !paced,label:()=>paced,act(){},
+    },{
+      id:id+"-visit",section,kind:"line",hidden:()=>!shown() || !visit,label:()=>visit,act(){},
     },{
       id:id+"-drawn",section,kind:"line",hidden:()=>!shown() || !drawing,label:()=>drawing,act(){},
     },{

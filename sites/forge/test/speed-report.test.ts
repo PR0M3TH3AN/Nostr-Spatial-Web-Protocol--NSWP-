@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { chipLine, DrawnRun, drawnLine, knownRate, rateOf, speedAllowed, speedReport, SpeedShare, type Measured } from "../src/speed-report.js";
+import { chipLine, DrawnRun, drawnLine, knownRate, rateOf, speedAllowed, speedReport, SpeedShare, visitLine, watchVR, type Measured } from "../src/speed-report.js";
 import route from "../src/benchmark-route.json";
 import type { Readout, ReadoutRow } from "../src/test-readout.js";
 
@@ -32,23 +32,25 @@ const views: Readout = {
 };
 const plain: Measured = {
   drawn: { route: "base", width: 1680, height: 1760, samples: 4, backend: "opengles" }, graphics: null, chips: route.map(() => null),
+  visit: { foveationAsked: 100, vrMinutes: 12, runInVisit: 2, tileSmoothing: true },
 };
 const chip = { gpuMs: 10.2, busy: 87, MHz: 492, stale: 3 };
 const no = { quest3s: false, keep: false };
 
 it("builds the report from fixed fields and whole numbers", () => {
   const more: Measured = { ...plain, graphics: "bitbrowser", chips: route.map(() => chip) };
-  const body = speedReport({ ...views, rows: views.rows.map((r) => ({ ...r, gpuMs: 10.2 })) }, more, { quest3s: true, keep: true }, build)!;
+  const body = speedReport({ ...views, rows: views.rows.map((r) => ({ ...r, gpuMs: 10.2, refreshes: [400, 28, 2, 0] as [number, number, number, number] })) }, more, { quest3s: true, keep: true }, build)!;
   expect(body).toEqual({
     v: 4, project: "forge", test: "views", map: "bellwater640", mapRoot: "cab96b0b", synthetic: false, nonce: expect.stringMatching(/^[0-9a-f]{32}$/),
     device: "quest_3s", session: "xr", build, eyes: 2, level: 0, reach: 80, hz: 72, refreshSource: "session",
     route: "base", width: 1680, height: 1760, samples: 4, backend: "opengles", warmupS: 7, seconds: 6, graphics: "bitbrowser", keep: true,
-    rows: route.map(() => [430, 1389, 1402, 2555, 610, 780, 1020, 87, 492, 3, 125, 230123, 2, 3300]),
+    foveationAsked: 100, vrMinutes: 12, runInVisit: 2, tileSmoothing: true,
+    rows: route.map(() => [430, 1389, 1402, 2555, 610, 780, 1020, 87, 492, 3, 125, 230123, 2, 3300, [400, 28, 2, 0]]),
   });
   const { transitionPeakMs: _, ...one } = row("map");
   const map = speedReport({ ...views, test: "map", mapName: "ferry", warmupS: 3, seconds: 30, hz: null, hzSource: null, rows: [{ ...one, workMs: null, workP95Ms: null }] }, { ...plain, chips: [null] }, no, build)!;
   expect(map).toMatchObject({ test: "map", map: "ferry", device: "unspecified", hz: null, refreshSource: null, warmupS: 30, seconds: 30, graphics: null });
-  expect(map.rows).toEqual([[430, 1389, 1402, 2555, null, null, null, null, null, null, 125, 230123, 2, null]]);
+  expect(map.rows).toEqual([[430, 1389, 1402, 2555, null, null, null, null, null, null, 125, 230123, 2, null, null]]);
   // A made-up headset is a computer, whatever was ticked. A person's own map, a desk and an unstamped page have no report.
   expect(speedReport({ ...views, session: "xr-emulated" }, plain, { quest3s: true, keep: false }, build)!.device).toBe("desktop");
   expect(speedReport({ ...views, mapName: null }, plain, no, build)).toBeUndefined();
@@ -106,7 +108,7 @@ async function view(run: DrawnRun, seconds = 6) {
 it("asks the browser as each view starts and waits for its answer, in hundredths of a millisecond", async () => {
   vi.useFakeTimers();
   const two = [row("fires"), { ...row("falls"), gpuMs: 9 }], asked = says(answer, { ...answer, gpuMs: 1020, gpuMHz: null });
-  const run = new DrawnRun(xr({ z: 1000, w: 1100 }), false);
+  const run = new DrawnRun(xr({ z: 1000, w: 1100 }), true, false);
   await view(run);
   await view(run);
   const { rows, more } = run.finish(two);
@@ -125,7 +127,7 @@ it("keeps the views a browser answered for when it missed one, and the page's ow
   // The page counts an eye differently from the browser: a missed answer is no change of picture.
   for (const answers of [[answer, null], [null, answer]]) {
     says(...answers);
-    const run = new DrawnRun(xr({ z: 1000, w: 1100 }), false);
+    const run = new DrawnRun(xr({ z: 1000, w: 1100 }), true, false);
     await view(run);
     await view(run);
     const { rows, more } = run.finish(two), at = answers.indexOf(answer);
@@ -134,22 +136,45 @@ it("keeps the views a browser answered for when it missed one, and the page's ow
     expect(chipLine(rows, more)).toBe("in " + two[at].name + ": graphics chip 87% busy · 492 MHz · 3 stale frames");
   }
   says(null, null);
-  const run = new DrawnRun(xr({ z: 1680, w: 1760 }), false);
+  const run = new DrawnRun(xr({ z: 1680, w: 1760 }), true, false);
   await view(run);
   await view(run);
   const { rows, more } = run.finish(two);
   expect([rows, more.graphics, more.chips, chipLine(rows, more)]).toEqual([two, "page", [null, null], ""]);
 });
 
+it("says how long VR had been on, which run it was, and what was asked of the browser, in plain words", () => {
+  vi.useFakeTimers({ toFake: ["performance"] });
+  let start = () => {};
+  const session: { renderState: object } = { renderState: { baseLayer: { fixedFoveation: 1 } } };
+  let current: object | null = null;
+  const manager = { getSession: () => current, getFoveation: () => 0.5, addEventListener: (_: string, f: () => void) => { start = f; } } as never;
+  watchVR(manager);
+  watchVR(manager);
+  vi.advanceTimersByTime(5 * 60000);
+  current = session;
+  start();
+  vi.advanceTimersByTime(12.9 * 60000);
+  const first = new DrawnRun(manager, true, false).finish([]).more, second = new DrawnRun(manager, false, false).finish([]).more;
+  expect(first.visit).toMatchObject({ foveationAsked: 50, vrMinutes: 12, tileSmoothing: true });
+  expect(second.visit.runInVisit).toBe(first.visit.runInVisit + 1);
+  expect(visitLine({ ...first, visit: { ...first.visit, runInVisit: 2 } })).toBe(
+    "12 minutes in VR before it · speed test 2 of this visit · softer edges of view asked for: 50% · quick edge smoothing offered by the browser");
+  // A browser without the setting gives null there, whatever three was told.
+  session.renderState = { baseLayer: { fixedFoveation: null } };
+  vi.advanceTimersByTime(400 * 60000);
+  expect(new DrawnRun(manager, false, false).finish([]).more.visit).toMatchObject({ foveationAsked: null, vrMinutes: 240 });
+});
+
 it("asks a browser nothing in a made-up headset, and doesn't wait for ever for one", async () => {
   vi.useFakeTimers();
   const gpuTime = vi.fn(() => new Promise(() => {}));
   vi.stubGlobal("nswp", { can: () => true, gpuTime });
-  const made = new DrawnRun(xr({ z: 1680, w: 1760 }, { layers: [{}] }), true);
+  const made = new DrawnRun(xr({ z: 1680, w: 1760 }, { layers: [{}] }), true, true);
   await view(made);
   expect(gpuTime).not.toHaveBeenCalled();
-  expect(made.finish([row("map")]).more).toEqual({ drawn: { route: "projection", width: 1680, height: 1760, samples: 4, backend: null }, graphics: null, chips: [null] });
-  const real = new DrawnRun(xr({ z: 1680, w: 1760 }), false);
+  expect(made.finish([row("map")]).more).toMatchObject({ drawn: { route: "projection", width: 1680, height: 1760, samples: 4, backend: null }, graphics: null, chips: [null] });
+  const real = new DrawnRun(xr({ z: 1680, w: 1760 }), true, false);
   await view(real);
   expect(real.finish([row("map")]).more.drawn).toMatchObject({ route: "base", samples: null, backend: null });
 });
@@ -157,7 +182,7 @@ it("asks a browser nothing in a made-up headset, and doesn't wait for ever for o
 it("stops where the picture changes size between views", async () => {
   vi.useFakeTimers();
   says(answer, { ...answer, width: 1400 });
-  const run = new DrawnRun(xr({ z: 1680, w: 1760 }), false);
+  const run = new DrawnRun(xr({ z: 1680, w: 1760 }), true, false);
   await view(run);
   await expect(view(run)).rejects.toThrow("Drawing changed");
 });

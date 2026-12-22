@@ -71,6 +71,7 @@ it("writes the two map lines and the Bellwater rows with every number a screensh
   ];
   expect(viewLine(views[0])).toBe("fires 72 FPS · p95 14.1 · peak 20 · work 6.1 · gpu 9.25 ms");
   expect(viewLine(views[2])).toBe("tower 70 FPS · p95 22.75 · peak 30 · gpu 9.25 ms");
+  expect(viewLine({ ...views[0], refreshes: [12, 190, 8, 0] })).toMatch(/ · gpu 9\.25 ms · held 1, 2, 3, 4\+ refreshes: 12, 190, 8, 0$/);
   expect(viewLine({ ...views[0], gpuMs: null })).toBe("fires 72 FPS · p95 14.1 · peak 20 · work 6.1 · gpu ? ms");
   expect(worstLine(views)).toBe("worst view: forest 60.2 FPS · p95 22.75 ms · peak 41.5 ms · work 6.1 ms · gpu 9.25 ms");
   expect(short("xyz")).toBeNull();
