@@ -104,7 +104,8 @@ export function journal(
       if (save) {
         const data = encodeProgress(place, start);
         decodeProgress(place, data, allowed, trail);
-        const result = await saves.save(data, slot);
+        // Their own press on Save: sent to their account at once, not at the kit's five-minute pace.
+        const result = await saves.save(data, slot, { now: true });
         if (current())
           notice =
             result.kept === "account"
