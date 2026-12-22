@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Sign as one of the owner's keys, named by its npub, for the owner and at his word: the kit's own `sign-world`,
-// `sign-list` or `sign-item` (packages/cli), handed that key's file and nothing else.
+// `sign-list`, `sign-item` or `sign-layout` (packages/cli), handed that key's file and nothing else.
 //
 //   node scripts/sign-as.mjs <npub> sign-world <world-input.json> [--out <file>]
 //   node scripts/sign-as.mjs <npub> sign-list <list-input.json> [--out <file>]
 //   node scripts/sign-as.mjs <npub> sign-item <item-input.json> [--out <file> | --out-dir <dir>]
+//   node scripts/sign-as.mjs <npub> sign-layout <home.json> [--out <file>]
 //   node scripts/sign-as.mjs <npub> bitgate-list <add|remove> <list> <entry> [--new] [--namespace <ns>] [--relays <urls>] [--yes]
 //   node scripts/sign-as.mjs <npub> bitgate-list new <list> [--namespace <ns>] [--relays <urls>] [--yes]
 //   node scripts/sign-as.mjs <npub> tessera-release <plugin-folder> --version <v> [--changelog <text>] [--topics <a,b>]
@@ -50,14 +51,14 @@
 //   - a key file that isn't the person running this's own, isn't a plain file, or that group or others can read or
 //     write (chmod 600 it);
 //   - a key that doesn't derive to the npub asked for;
-//   - any command but those six, and any flag but `--out` (and `--out-dir` for sign-item), or, for bitgate-list,
+//   - any command but those seven, and any flag but `--out` (and `--out-dir` for sign-item), or, for bitgate-list,
 //     anything but `add` or `remove`, a list's name, one entry, and `--yes`, `--new` (with add), `--namespace` and
 //     `--relays`, or `new`, a list's name and no entry, and only `--yes`, `--namespace` and `--relays`, or, for tessera-release, anything but a plugin's folder, `--version`, `--changelog` and `--topics`, or, for tessera-stack-publish, anything but a slug;
 //   - for tessera-release, a folder with no plugin.json, or a `--version` that isn't its plugin.json's.
 // The key is read here to check what it derives to. It is never printed, copied, moved or written anywhere: its
 // file's path goes to the kit's command (or BitGate's), which reads it itself; for Tessera, which takes no key file,
 // the key itself goes in the one place Tessera reads it from, `TESSERA_SEC` in its environment, and nowhere else (never
-// in its arguments). The kit's three commands publish nothing: that is `nswp publish`, on the owner's word each time.
+// in its arguments). The kit's four commands publish nothing: that is `nswp publish`, on the owner's word each time.
 // `bitgate-list … --yes`, `tessera-release` and `tessera-stack-publish` publish.
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -69,8 +70,8 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const CLI = join(ROOT, "packages", "cli", "dist", "nswp.mjs");
 /** The kit's commands this hands a key to: signing only. */
-export const SIGN_COMMANDS = ["sign-world", "sign-list", "sign-item"];
-const FLAGS = { "sign-world": ["--out"], "sign-list": ["--out"], "sign-item": ["--out", "--out-dir"] };
+export const SIGN_COMMANDS = ["sign-world", "sign-list", "sign-item", "sign-layout"];
+const FLAGS = { "sign-world": ["--out"], "sign-list": ["--out"], "sign-item": ["--out", "--out-dir"], "sign-layout": ["--out"] };
 /** BitGate's list command, where the owner's operator lists are kept: only adding to one, taking from one, and starting one empty. */
 const BITGATE_OPS = ["add", "remove", "new"];
 const BITGATE_FLAGS = ["--namespace", "--relays"];
@@ -136,7 +137,7 @@ export function keyFileFor(npub, { home = homedir(), core, uid = process.getuid?
   return { file, pubkey: want };
 }
 
-/** The kit's command and its arguments, checked: only the three signing commands, and only their output flags. */
+/** The kit's command and its arguments, checked: only the four signing commands, and only their output flags. */
 export function signingArgs(args) {
   const [command, input, ...rest] = args;
   if (command === "bitgate-list") return bitgateArgs(args.slice(1));
@@ -378,7 +379,7 @@ export function runBitgate(asked, key, { home = homedir(), env = process.env } =
 async function main(argv) {
   const [npub, ...rest] = argv;
   if (!npub || npub === "--help") {
-    console.log("usage: node scripts/sign-as.mjs <npub> <sign-world|sign-list|sign-item> <input.json> [--out <file> | --out-dir <dir>]");
+    console.log("usage: node scripts/sign-as.mjs <npub> <sign-world|sign-list|sign-item|sign-layout> <input.json> [--out <file> | --out-dir <dir>]");
     console.log("       node scripts/sign-as.mjs <npub> bitgate-list <add|remove> <list> <entry> [--new] [--namespace <ns>] [--relays <urls>] [--yes]");
     console.log("       node scripts/sign-as.mjs <npub> bitgate-list new <list> [--namespace <ns>] [--relays <urls>] [--yes]");
     console.log("bitgate-list runs BitGate's own `bitgate lists` in BITGATE_CHECKOUT (left out, ~/Documents/GitHub/bitgate-lists).");
