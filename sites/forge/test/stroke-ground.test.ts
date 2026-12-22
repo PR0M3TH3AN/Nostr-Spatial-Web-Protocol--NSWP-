@@ -77,7 +77,8 @@ it("does not plant the whole of Lantern Tarn again for a small stroke, and leave
   }
   expect(snapshot(b)).toEqual(snapshot(grown(r)));
   expect(compile).not.toHaveBeenCalled();
-});
+  // Plants the whole map twice to compare: seconds of plain work, more on a busy machine.
+},30000);
 
 it("matches point sampling when searching a column through overlapping surface and volume edits",()=>{
   const edits:Stroke[]=[
