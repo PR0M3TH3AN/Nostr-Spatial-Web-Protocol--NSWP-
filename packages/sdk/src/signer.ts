@@ -910,10 +910,10 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
         if (reply.why === "declined") return { is: "declined" };
         if (reply.why === "unclear") return { is: "unanswered" };
         if (reply.words) return { is: "refused", words: reply.words };
-        // Refused before they could say yes to it anywhere: certain.
-        if (!asked || asked.unpaid || asked.since === undefined) return { is: "declined" };
-        // A plain no after another question was asked is read as nothing heard, too.
-        return asked.past || Date.now() - asked.since >= ASK_PERSON_MS - RAN_OUT_WITHIN_MS ? null : { is: "refused", words: null };
+        // It doesn't say why, or a word this kit doesn't know: never a certain no, whenever it comes. After a yes pressed
+        // here, after another question, or at the end of its time, nothing was heard.
+        if (asked?.yes || asked?.past || (asked?.since !== undefined && Date.now() - asked.since >= ASK_PERSON_MS - RAN_OUT_WITHIN_MS)) return { is: "unanswered" };
+        return { is: "refused", words: null };
       },
       { whole: true, money: true },
     );

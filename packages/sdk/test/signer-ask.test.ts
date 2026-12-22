@@ -297,10 +297,11 @@ describe("asking the person: careful kinds, and a wallet", () => {
     say({ t: "asking", id: worded.id });
     say({ t: "refused", id: worded.id, words: "Add sats, then ask again." });
     expect(await worded.answer).toEqual({ is: "refused", words: "Add sats, then ask again." });
-    // Refused before it was put to them, or its page couldn't be shown: nothing was paid.
+    // Refused before it was put to them, without saying why: not finished, and no more certain than that.
     const never = ask();
     say({ t: "refused", id: never.id });
-    expect(await never.answer).toEqual({ is: "declined" });
+    expect(await never.answer).toEqual({ is: "refused", words: null });
+    // Its page couldn't be shown: nothing was paid.
     opened.mockReturnValueOnce(null);
     const unshown = ask();
     say({ t: "asking", id: unshown.id });
