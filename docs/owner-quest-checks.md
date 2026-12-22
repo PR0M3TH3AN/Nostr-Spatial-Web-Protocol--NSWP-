@@ -88,6 +88,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **111. The Forge over water: brush, hands and the menu's guide lines** (five minutes; live since 2026-12-21, Forge build
   1597b58f): sculpt over Lantern Tarn's lake; the brush and your hands stay in front of the water, and a guide line shows
   only when you reach for a menu panel or the keyboard. See 111 below.
+- **116. Typing over a world with something in your hand** (two minutes; once kit 0.173.0 is live): hold the Grove's
+  ball, type on the headset's own keyboard, close it; the ball is still in your hand and nothing behind the keys was
+  pressed. See 116 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -2403,3 +2406,17 @@ in BitBrowser.
    - Say: what does it say or write?
 
 You don't need to send the message. A missing key is an answer too.
+
+## 116. Typing over a world with something in your hand (two minutes; once kit 0.173.0 is live)
+
+While the headset's own keyboard is up, your hands are the keyboard's: the world keeps drawing and sounding, and takes
+nothing from them.
+
+1. **In the Grove, in VR, pick up the ball by the grip and keep holding it.**
+2. **With your other hand, open Chat from the menu, press the box and choose "Headset's keyboard".** If that key isn't
+   there, say so and stop: check 115 covers it.
+3. **Type a few letters with the trigger, push a stick, then close the keyboard.**
+   - Expect: the ball is still in your hand, you haven't moved or turned, and nothing in the world behind the keys was
+     pressed.
+
+**Say:** whether the ball stayed, and whether anything in the world answered while you typed.

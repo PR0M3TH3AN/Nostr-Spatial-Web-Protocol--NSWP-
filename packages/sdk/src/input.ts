@@ -23,6 +23,7 @@
  *   // on select:   if (input.claimed(i)) return;   // that pinch picked something up
  *   input.grabbable(mesh);
  */
+import { handsOff, heardPad } from "./hands-off.js";
 import { pinchTaken } from "./pinch-taken.js";
 import * as THREE from "three";
 import { FADE_S, Locomotion, NO_PAD, readPad, type Comfort, type Handedness, type HeldPad, type PadLike, type PadState, isIntense } from "./actions.js";
@@ -297,6 +298,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     listen(ray, "connected", ((e: { data?: Source }) => {
       const source = e.data ?? null;
       slot.source = source;
+      takeBack(i);
       // A Quest's controller, where the world serves the kit's held hands: the artist's hand and controller on its grip.
       const side = source?.handedness;
       if (opts.handsAt && opts.models !== false && source?.gamepad && !source.hand && (side === "left" || side === "right") && wantsHeldHands(source.profiles))
@@ -314,7 +316,9 @@ export function createXrInput(opts: XrInputOptions): XrInput {
       slot.source = null;
       if (slot.held) slot.held.group.parent?.remove(slot.held.group);
       slot.held = null;
-      release(i);
+      // Gone a moment, as a headset's own keyboard comes up: what it held waits for it (`tendGone`).
+      const h = held.get(i);
+      if (h) h.gone = { side: h.side, s: 0 };
     }) as never);
     for (const o of [ray, grip, hand]) if (!o.parent) rig.add(o);
     if (opts.models !== false) {
@@ -459,6 +463,9 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     home: { parent: THREE.Object3D | null; position: THREE.Vector3; quaternion: THREE.Quaternion };
     /** Coming to the hand from a distance: where it started, in the hand's own space, and how far along it is. */
     pull?: { from: THREE.Vector3; t: number };
+    /** Which hand it is, and, once its controller went away, that hand and for how long the world has been in use without it. */
+    side: Handedness;
+    gone?: { side: Handedness; s: number };
   }
   const things = new Map<THREE.Object3D, Grabbable>();
   const held = new Map<number, Held>();
@@ -568,7 +575,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     const home = { parent: object.parent, position: object.position.clone(), quaternion: object.quaternion.clone() };
     const hand = s.grip.visible ? s.grip : s.ray;
     hand.attach(object); // keeps it where it is in the world, and from now on it moves with the hand
-    held.set(slot, { thing: best, by, home, ...(pulled ? { pull: { from: object.position.clone(), t: 0 } } : {}) });
+    held.set(slot, { thing: best, by, home, side: handOf(s), ...(pulled ? { pull: { from: object.position.clone(), t: 0 } } : {}) });
     pulse(slot, 0.6, 35);
     best.onGrab?.(slot);
     return true;
@@ -593,24 +600,69 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     h.thing.onRelease?.(slot, thrown);
   }
 
+  /** Seconds a hand's controller may be away, in a world in use, before what it held is let go: put down, not a keyboard. */
+  const GONE_S = 0.5;
+  /**
+   * A controller back after a moment away takes up what its hand held, in whichever slot it now has: a headset's own
+   * keyboard takes the controllers and gives them back, and what was held stays held (hands-off.ts).
+   */
+  function takeBack(slot: number): void {
+    const s = slots[slot];
+    if (!s) return;
+    const was = [...held].find(([, h]) => h.gone && (h.gone.side === handOf(s) || h.gone.side === "none"));
+    if (!was) return;
+    const [from, h] = was;
+    delete h.gone;
+    h.by = kindOf(s) === "hand" ? "pinch" : "squeeze";
+    handSamples.set(slot, []);
+    if (from === slot) return;
+    // As it lay in the hand, in the slot the hand has now; what that slot's own hand held waits in the other.
+    const to = (h2: Held, there: number, now: number) => {
+      const [old, next] = [slots[there]!, slots[now]!];
+      (h2.thing.object.parent === old.ray ? next.ray : next.grip).add(h2.thing.object);
+      held.set(now, h2);
+      handSamples.set(now, []);
+      swingWas.delete(now);
+    };
+    const other = held.get(slot);
+    held.delete(from);
+    handSamples.delete(from);
+    swingWas.delete(from);
+    if (other) to(other, slot, from);
+    to(h, from, slot);
+  }
+  /** What a hand held whose controller hasn't come back: let go, once the world has been in use without it a moment. */
+  const tendGone = (dt: number, off: boolean): void => {
+    for (const [slot, h] of [...held]) {
+      if (off) {
+        // The hand moves on the keyboard: no throw and no swing is read from it.
+        handSamples.set(slot, []);
+        swingWas.delete(slot);
+      } else if (h.gone && (h.gone.s += dt) > GONE_S) release(slot);
+    }
+  };
+
   slots.forEach((s, i) => {
     // A controller's grip picks up; a tracked hand has no grip, so its pinch does, when something is in reach.
     listen(s.ray, "squeezestart", (() => void grab(i, "squeeze")) as never);
     listen(s.ray, "squeezeend", (() => {
-      if (held.get(i)?.by === "squeeze") release(i);
+      if (held.get(i)?.by === "squeeze" && !handsOff(renderer.xr.getSession?.())) release(i);
     }) as never);
     listen(s.ray, "selectstart", (() => {
       if (kindOf(s) === "hand") grab(i, "pinch");
     }) as never);
     listen(s.ray, "selectend", (() => {
-      if (held.get(i)?.by === "pinch") release(i);
+      if (held.get(i)?.by === "pinch" && !handsOff(renderer.xr.getSession?.())) release(i);
     }) as never);
   });
 
   // -------------------------------------------------------------- each frame
   let aiming: number[] = [];
   const read = (): HeldPad[] =>
-    slots.flatMap((s, index) => (kindOf(s) === "controller" && s.source?.gamepad ? [{ index, hand: handOf(s), pad: readPad(s.source.gamepad) }] : []));
+    slots.flatMap((s, index) => {
+      const pad = kindOf(s) === "controller" && s.source ? heardPad(renderer.xr.getSession?.(), s.source as never) : null;
+      return pad ? [{ index, hand: handOf(s), pad: readPad(pad) }] : [];
+    });
 
   const guardFrame = createFrameGuard("headset input");
   const update = (dt: number) => {
@@ -692,11 +744,13 @@ export function createXrInput(opts: XrInputOptions): XrInput {
       // step is no more than a tenth of a second however long a frame took, so on a page that stalls mid-swing, steps
       // added up would make a throw too fast.
     });
+    const off = handsOff(renderer.xr.getSession?.());
+    guardFrame("what a hand held as it went", () => tendGone(dt, off));
     handClock = typeof performance === "undefined" ? handClock + dt : performance.now() / 1000;
     guardFrame("hands for a throw", () => {
       for (const [slot] of held) {
         const s = slots[slot];
-        if (!s) continue;
+        if (!s || off) continue;
         const hand = s.grip.visible ? s.grip : s.ray;
         const at = hand.getWorldPosition(new THREE.Vector3());
         const turn = hand.getWorldQuaternion(new THREE.Quaternion());
@@ -709,6 +763,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     guardFrame("strikes and blocks", () => {
       // What is held, swung: a strike where it meets a shape of the world fast enough; a block held across the body.
       for (const [slot, h] of held) {
+        if (off) continue;
         const thing = h.thing;
         if (!thing.strikes && !thing.blocks) continue;
         box.setFromObject(thing.object).getBoundingSphere(ball);

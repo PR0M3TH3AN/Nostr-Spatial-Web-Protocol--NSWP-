@@ -375,6 +375,22 @@ The pure part, `actions.ts`, turns a gamepad into intent and has no three.js in
 it: `readPad`, `Locomotion`, `Comfort`. Use it alone in a world that draws and
 moves things its own way.
 
+### While the headset's own keyboard or menu is up
+
+A headset's own keyboard or menu, or a browser's panel, leaves the session running and marks it `visible-blurred`. The
+kit goes on drawing the world, with its sound, voices and people. Until the session is `visible` again, what a hand does
+is meant for what is in front of the world, so:
+
+- no trigger, grip, stick or button reaches the world, and a press begun on the keyboard and let go in the world
+  presses nothing;
+- a thing in the hand stays held, whether the browser leaves the controllers or takes them away and gives them back. If
+  the hand has let its grip go meanwhile, the next grip let go lets the thing go;
+- nothing ends the session or opens a door because of it.
+
+The kit's own controls do this for every session they begin. A page that starts its own session says
+`keepHandsOff(session)` before `renderer.xr.setSession(session)`, and asks `handsOff(session)` before it reads a pad
+itself (both in `nswp-sdk/three`).
+
 ## Panels
 
 A panel is a flat thing a visitor hangs in the air: a note, a picture or a
