@@ -36,6 +36,10 @@ Built so, with three things decided on the way. A board also counts when it is o
 level over a lectern isn't interrupted either. The hint never takes the place of another line. And with nothing to read about, it
 comes half a second into the session instead of in its first frame.
 
+**Seen in its trial, not changed:** the room's notice ("You are in the room More") comes up over the same panel for about ten
+seconds, seated, and it answers nothing the person did. Proposed: while a board is being read, every line goes over its top edge
+at once, as the hint does after half a minute. Nothing would wait, and nothing would cover what is read.
+
 **Godot** keeps saying it at once (`engine-hands.ts`): the kit's script there isn't told what boards the world has.
 
 ## Done looks like

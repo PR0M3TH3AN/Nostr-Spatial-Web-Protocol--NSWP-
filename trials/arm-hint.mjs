@@ -154,6 +154,10 @@ try {
     check("standing at the panel: nine seconds of reading, and no hint", !read.said.some((s) => s.words === "HINT"), read);
     check("and it isn't marked as said", read.marked === null, read);
     await v.shot("1-standing-reading");
+    // The room's own notice is up for about ten seconds, and the hint never takes another line's place: once it has gone.
+    check("the room's notice goes by itself, and still no hint", await v.until(async () => (await v.seen()).saying === "", 12000), await v.seen());
+    await v.page.waitForTimeout(700);
+    check("reading on in silence: no hint", (await v.seen()).saying === "", await v.seen());
     const turned = Date.now();
     await v.page.evaluate(() => window.__trial.look(5, 100));
     const came = await v.until(async () => (await v.seen()).saying === HINT, 5000);
