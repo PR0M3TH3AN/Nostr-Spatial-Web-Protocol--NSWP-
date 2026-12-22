@@ -1203,8 +1203,8 @@ rows itself, in place of the world's, so a press on one is a press it saw. It
 opens the world's log with a press on `log-read`, shows the world's lines
 under the world's name and its own under its own, and copies both together.
 On Clear it says `{ nswp: "menu", log: "clear" }` down, which carries nothing.
-A world acts on that only from a client it names itself. Nothing of the
-client's own log goes down to the world.
+A world acts on that only from a client it names itself, or one on its own
+site. Nothing of the client's own log goes down to the world.
 
 **In a headset** the world draws the menu, so it asks:
 
@@ -1219,10 +1219,10 @@ client's own log goes down to the world.
   out whatever is only for its own page. Any other world hears nothing, and
   its switch and Clear are for its own log alone.
 - The world shows an answer only if it asked within the last 1.5 seconds, the
-  client is one it names itself, and every word and number in the report is on
-  the list that came with it. It heads those lines with the client's address
-  as the browser gave it, never a name the page says of itself, and lets go of
-  them when the session ends.
+  client is one it names itself or on its own site, and every word and number
+  in the report is on the list that came with it. It heads those lines with
+  the client's address as the browser gave it, never a name the page says of
+  itself, and lets go of them when the session ends.
 
 So in a headset, in a world on somebody else's site, turning the log off stops
 that world's and not the client's. The client's is turned off at a desk, on a

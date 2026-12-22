@@ -342,6 +342,47 @@ describe("one fault log, in a headset, where the world draws the menu", () => {
   });
 });
 
+describe("one fault log, in a client's own room: the page names nobody, and is on its client's site", () => {
+  const here = globalThis as unknown as { location?: unknown };
+  let was: unknown;
+  beforeEach(() => {
+    was = here.location;
+    here.location = { origin: CLIENT };
+    worldAt = CLIENT;
+    configure({ defaultSigner: null, defaultAirlock: "https://another.example/go/", trustedClients: null });
+  });
+  afterEach(() => void (here.location = was));
+  const own = () => {
+    const mine = clientLog();
+    return { ...mine, t: both({ client: { ...mine.mine, ours: (origin) => origin === CLIENT } }) };
+  };
+
+  it("in a headset, shows the client's part", async () => {
+    const { t } = own();
+    t.headset(true);
+    await t.worldPress("log-read");
+    expect(t.worldHelp()).toContain("From portal.example:");
+  });
+  it("at a desk, the client's Clear empties the room's log too", async () => {
+    const { t, log } = own();
+    await t.press("Read the fault log");
+    await t.press("Clear the fault log");
+    expect([t.me.text(), log.text()].join()).not.toMatch(/door/);
+  });
+  it.each(["https://elsewhere.example", "null"])("still believes no page from elsewhere: %s", async (at) => {
+    clientAt = at;
+    // A sandboxed page calls its own site "null", and so does every other one.
+    if (at === "null") here.location = { origin: "null" };
+    const { t } = own();
+    await t.press("Read the fault log");
+    await t.press("Clear the fault log");
+    expect(t.me.text()).toContain("doors");
+    t.headset(true);
+    await t.worldPress("log-read");
+    expect(t.worldHelp().join()).not.toContain("From ");
+  });
+});
+
 describe("the switch, as a setting that travels", () => {
   const alone = (device = store()) => {
     const t = both({ device });

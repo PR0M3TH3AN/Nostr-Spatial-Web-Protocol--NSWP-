@@ -265,7 +265,7 @@ export function addLogControls(controls: Controls, me: WorldLog): void {
   const askAbove = async () => {
     const asked = read;
     const said = await askClientForLog();
-    if (!said || read !== asked || !me.inHeadset || !namedHere(said.origin)) return;
+    if (!said || read !== asked || !me.inHeadset || !clientBelieved(said.origin)) return;
     const parts = checkedParts(said.parts);
     if (!parts.length) return;
     // Whose it is by the browser's word, never by a name the page gives itself.
@@ -288,7 +288,7 @@ export function addLogControls(controls: Controls, me: WorldLog): void {
   const came = arrivedSettings().faultLog;
   if (came !== undefined && came !== me.on) me.take(came);
   onClientLogClear((origin) => {
-    if (!namedHere(origin)) return;
+    if (!clientBelieved(origin)) return;
     me.log.clear();
     // Left open if it was: the client closes it with a press of its own, which would open one closed here.
     if (read) read = readNow();
@@ -344,3 +344,9 @@ export function addLogControls(controls: Controls, me: WorldLog): void {
   );
 }
 const NOTHING = "Nothing has been noted yet.";
+/**
+ * Whether the client above may add to this log and clear it: one this page names, or one on this page's own site, as
+ * BitPortal's own room is under its shell. For the log only: `namedHere` also decides where signing in is offered. A
+ * sandboxed page's site is "null", which is nobody's.
+ */
+const clientBelieved = (origin: string): boolean => namedHere(origin) || (typeof location !== "undefined" && origin !== "null" && origin === location.origin);
