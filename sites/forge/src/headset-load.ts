@@ -25,7 +25,7 @@ export type Load = {
 };
 
 type Answer = Record<string, unknown> | null | undefined;
-type Browser = { can?: (what: string) => unknown; load?: (what: "start" | "end") => Promise<unknown> };
+type Browser = { can?: (what: string) => unknown; load?: (what: "start" | "step" | "end") => Promise<unknown> };
 const browser = () => {
   const nswp = (globalThis as { nswp?: Browser }).nswp;
   try {
@@ -59,22 +59,39 @@ export function loadOf(said: unknown): Load | null {
 
 /** How long the browser may take to answer; its "end" takes about 0.4 seconds. */
 const lateMs = 3000;
+/** The answer, or null when it takes too long. */
+export async function soon<T>(asked: Promise<T>, ms = lateMs): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => { timer = setTimeout(resolve, ms, null); });
+  const said = await Promise.race([asked, late]);
+  clearTimeout(timer);
+  return said;
+}
 /** One speed test's load: begun as its frames start to count, ended once they no longer do. */
 export class HeadsetLoad {
   private begun?: Promise<unknown>;
+  /** How the headset was set, as the browser said it with the last `end`. */
+  vr: unknown = null;
   start() {
     this.begun ??= browser()?.load!("start").catch(() => null);
+  }
+  /**
+   * The frame's parts since the last "step", or since "start": call it as a step begins, and leave the answer, and again
+   * as it ends. Null from a browser that doesn't know it.
+   */
+  async step(): Promise<unknown> {
+    if (!this.begun) return null;
+    const asked = this.begun.then((on) => (on === true ? browser()?.load!("step") : null)).catch(() => null) as Promise<Answer>;
+    return (await soon(asked))?.frameParts ?? null;
   }
   /** The browser takes one call at a time, so this waits for "start" to be answered. A stopped test ends too: it goes on reading otherwise. */
   async end(): Promise<Load | null> {
     const begun = this.begun;
     this.begun = undefined;
     if (!begun) return null;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<null>((resolve) => { timer = setTimeout(resolve, lateMs, null); });
     const asked = begun.then((on) => (on === true ? browser()?.load!("end") : null)).catch(() => null) as Promise<Answer>;
-    const said = await Promise.race([asked, late]);
-    clearTimeout(timer);
+    const said = await soon(asked);
+    this.vr = said?.vr ?? null;
     return loadOf(said?.load);
   }
 }

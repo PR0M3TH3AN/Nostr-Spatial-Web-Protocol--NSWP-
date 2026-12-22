@@ -1176,6 +1176,34 @@ async function highlandTrial() {
       check("private atlas stays local",!reports.length&&!editor.errors.length,editor.errors);
       return;
     }
+    if(LARGE && process.argv.includes("--load-steps")){
+      // The added-load test: offered in a made-up headset only, and never sent.
+      await enterStereo();
+      const items=()=>ev(()=>window.__nswpTest.controls.view().sections.flatMap(s=>s.items).filter(i=>/^forge-(route|steps)/.test(i.id)).map(i=>[i.id,i.label]));
+      const press=id=>ev(id=>window.__nswpTest.controls.run(id),id);
+      const has=async id=>(await items()).some(([i])=>i===id);
+      page.on("console",m=>{if(m.text().startsWith("FORGE-PERF tries"))console.log(m.text());});
+      await press("forge-steps");
+      check("load steps: nothing starts before Start",await h.until(()=>has("forge-route-start"),5000)&&!await has("forge-route-verdict"),await items());
+      await press("forge-route-start");
+      if(!await h.until(async()=>/forge-route-(verdict|status)/.test(JSON.stringify(await items())),280000))throw Error("Timeout "+JSON.stringify(await items()));
+      const lines=Object.fromEntries(await items());
+      console.log("Load steps",lines);
+      check("load steps: a result, no Send",/^Not a real headset, .+ (3 ms more page work made|No answer)/.test(lines["forge-route-verdict"])&&!Object.keys(lines).some(id=>id.includes("-share-")),lines);
+      await h.shot("load-steps");
+      const download=page.waitForEvent("download",{timeout:5000});
+      await press("forge-route-save");
+      const data=JSON.parse(readFileSync(await (await download).path(),"utf8")), r=data.readout.rows;
+      const each=k=>[0,4,8].map(i=>[r[i],r[i+1],r[i+2],r[i+3]].map(x=>x[k]));
+      console.log("Load steps: loops",data.loops,data.loopsFrom,"work",JSON.stringify(each("workMs")),"graphics",JSON.stringify(each("gpuMs")),"fps",JSON.stringify(each("fps")));
+      // The middle of the three places: a busy computer's own times drift by milliseconds between one step and the next.
+      const grew=(k,step)=>each(k).map(x=>x[step]-(x[0]+x[3])/2).sort((a,b)=>a-b)[1];
+      const work=[grew("workMs",1),grew("workMs",2)], drawing=[grew("gpuMs",1),grew("gpuMs",2)];
+      check("load steps: twelve, and page work grew by 3 ms where it was added",r.length===12&&Math.abs(work[0]-3)<1.5&&Math.abs(work[1])<1.5,[work,each("workMs")]);
+      check("load steps: graphics grew by about 3 ms where it was added",Math.abs(drawing[0])<1.5&&drawing[1]>1.5&&drawing[1]<6,[drawing,each("gpuMs")]);
+      check("load steps: nothing sent, no errors",!reports.length&&!h.errors.length&&data.vr===null&&data.frameParts===null,[reports.length,h.errors]);
+      return;
+    }
     if(LARGE && process.argv.includes("--route-test")){
       await enterStereo();
       const press=id=>ev(id=>window.__nswpTest.controls.run("forge-route"+id),id);
