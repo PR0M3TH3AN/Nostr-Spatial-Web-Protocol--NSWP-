@@ -246,7 +246,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
       offered = true;
       root = f.root;
       board.say({ title: "Quest tests", lines: ["Speed or sculpting, about four minutes each. One press sets it up."], buttons: [{ label: "Open", act: list }] });
-      board.show(.82, .3, .62, .42);
+      board.show(.42, .25, .85, .42);
     } else if (offered && !phase && o.start && board.up && (f.root !== root || f.busyDrawing)) {
       o.start = false;
       board.hide();
@@ -296,7 +296,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
         small: small(),
         buttons: [{ label: "Done", act: finish }, back],
       });
-      board.show(-.82, .15, .7, .55);
+      board.show(-.52, .15, .85, .5);
     } else if (phase === "sculpt-on") strokes.read(f.busyDrawing, kit.monitor?.reading);
   };
 }

@@ -141,19 +141,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const check = (owner: string | null, session = accountSession) => {
     if (session !== accountSession || owner !== who || who !== account(signer)) throw Error("Account changed. Try again.");
   };
-  /** True once the task is done, false where it was refused or failed (said to the builder here). */
-  async function run(text: string, task: () => Promise<void>): Promise<boolean> {
+  async function run(text: string, task: () => Promise<void>) {
     if (busy) {
       c.say("Please wait for My Worlds.");
-      return false;
+      return;
     }
     busy = true;
     status = text;
     c.add();
-    let done = false;
     try {
       await task();
-      done = true;
     } catch (e) {
       status=(e instanceof Error ? e.message : "World unavailable.").slice(0, 180);
       f.warning(status,{tool:"world",operation:text.startsWith("Saving")?"save":text.startsWith("Opening")?"load":"other"});
@@ -165,7 +162,6 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         void refreshNow();
       }
     }
-    return done;
   }
   async function refresh() {
     const owner = who;
@@ -704,11 +700,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       hidden: () => main() || (id === "mine" && !signed()),
       act: () => browse.show(name),
     });
-  const openLantern = f.openLantern = () => load(async()=>{
-    const result=await opening(new URL("/?recipe=/lantern-tarn.json",location.href));
-    if(result.refused)throw Error("Lantern Tarn unavailable. Try again.");
-    return result;
-  },false,false,undefined,"lantern-tarn");
+  // True once the map is in. Where it was refused or failed, the builder has been told why.
+  const openLantern = f.openLantern = async () => {
+    const was=f.recipe();
+    await load(async()=>{
+      const result=await opening(new URL("/?recipe=/lantern-tarn.json",location.href));
+      if(result.refused)throw Error("Lantern Tarn unavailable. Try again.");
+      return result;
+    },false,false,undefined,"lantern-tarn");
+    return f.recipe()!==was;
+  };
   // A test's page, or back from one. Whatever is being drawn is kept on this device before the page changes.
   const leaveFor = (path: Parameters<typeof openForgePage>[0], text: string, doing: string) => run(text, async () => {
     if (f.team?.active) throw Error("Leave co-op before " + doing + ".");
