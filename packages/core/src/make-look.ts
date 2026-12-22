@@ -12,7 +12,8 @@ import { cleanChest, cleanEye, LOOK_COLORS, LOOK_PARTS } from "./avatar.js";
 import { AVATAR_KIND } from "./constants.js";
 import type { NostrEvent } from "./event.js";
 import { glbJson, LOOK_BUDGET, LOOK_HEIGHT, type LookFormat } from "./look-model.js";
-import { ITEM_THUMB_MOST, modelWhy, pictureType, type ThumbType } from "./make-item.js";
+import { ITEM_THUMB_MOST, pictureType, type ThumbType } from "./item-picture.js";
+import { modelWhy } from "./make-item.js";
 import { readGlb } from "./glb.js";
 
 /** A look's parts as a world passes them to a signer, in the order the signer writes them: NSWP-05's, the mark never one. */

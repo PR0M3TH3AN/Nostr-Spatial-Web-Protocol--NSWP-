@@ -11,19 +11,13 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { MODEL_BUDGET, measureGlb, readGlb, type GlbCount, type GlbRead, type ModelBudget } from "./glb.js";
 import { howHeld } from "./held.js";
+import { ITEM_PICTURE_SIDE, ITEM_THUMB_MOST, itemPictureSize, type ThumbType } from "./item-picture.js";
 import { buildItem, HAT_BUDGET, itemProblems, parseItem, type Item, type ItemFile, type ItemInput } from "./item.js";
 import { SCRIPT_LIMITS } from "./play.js";
 
 /** What an item made from a model is for: held in a hand, placed in a room, or worn on the head. */
 export const MADE_KINDS = ["held", "placed", "worn"] as const;
 export type MadeKind = (typeof MADE_KINDS)[number];
-
-/** The most an item's own small picture (`thumb`) may weigh, in bytes: a world fetches no more of one. */
-export const ITEM_THUMB_MOST = 200_000;
-
-/** The pictures an item's `thumb` may be. */
-export const THUMB_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
-export type ThumbType = (typeof THUMB_TYPES)[number];
 
 /** The longest side an item may have, in metres: as NSWP-17 says. */
 const LONGEST_SIDE = 4;
@@ -146,14 +140,6 @@ export function nameFromTitle(title: string): string {
     .replace(/-+$/, "");
 }
 
-/** What a picture's first bytes say it is, of the three a thumb may be; null for anything else. */
-export function pictureType(b: Uint8Array): ThumbType | null {
-  if (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
-  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
-  if (b.length > 12 && String.fromCharCode(...b.subarray(0, 4)) === "RIFF" && String.fromCharCode(...b.subarray(8, 12)) === "WEBP") return "image/webp";
-  return null;
-}
-
 const EXT: Record<string, string> = { "model/gltf-binary": "glb", "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "text/javascript": "js" };
 
 /**
@@ -190,9 +176,11 @@ export function makeItem(glb: Uint8Array, o: MakeItemOptions): MadeItem {
   if (kind === "worn" && !readGlb(glb, HAT_BUDGET).ok) return no("over-hat", `It can't be worn: it has ${overHatLimits(glb.length, measured.count)}.`);
   let thumb: MadeFile | undefined;
   if (o.thumb) {
-    const type = pictureType(o.thumb.bytes);
-    if (!type || (o.thumb.type && o.thumb.type !== type)) return no("thumb", "Its picture isn't a PNG, JPEG or WebP.");
+    const size = itemPictureSize(o.thumb.bytes);
+    const type = size?.type;
+    if (!size || !type || (o.thumb.type && o.thumb.type !== type)) return no("thumb", "Its picture isn't a PNG, JPEG or WebP.");
     if (o.thumb.bytes.length > ITEM_THUMB_MOST) return no("thumb", `Its picture is ${Math.ceil(o.thumb.bytes.length / 1000)} KB, and a world fetches ${ITEM_THUMB_MOST / 1000} KB at most of one.`);
+    if (size.width > ITEM_PICTURE_SIDE || size.height > ITEM_PICTURE_SIDE) return no("thumb", `Its picture is ${size.width} × ${size.height} pixels, and a world shows one of ${ITEM_PICTURE_SIDE} at most along either side.`);
     thumb = { bytes: o.thumb.bytes, sha256: bytesToHex(sha256(o.thumb.bytes)), type };
   }
   let script: MadeFile | undefined;

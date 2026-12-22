@@ -6,6 +6,7 @@ import { ENTRY_ASSERTION_KIND, LIMITS, SCHEMAS } from "./constants.js";
 import { isHttpsUrl } from "./destination.js";
 import { getPublicKey, getTags, getTagValue, hasEventShape, isHex64, nowSeconds, verifyEvent, type EventTemplate, type NostrEvent } from "./event.js";
 import { decodeLook } from "./avatar.js";
+import { itemCoordinate } from "./bag.js";
 import { decodeNaddr } from "./nip19.js";
 import { Collector, isPlainObject, type Result } from "./result.js";
 
@@ -45,6 +46,13 @@ export function readMainPlace(v: unknown, airlock: string | undefined): MainPlac
 export interface Arrival {
   v: string;
   entry?: string;
+  /**
+   * One item the visitor followed a link to see (protocol/02-doors.md, "A door to one thing"): its coordinate. The
+   * world stands it near where they arrive, where it takes that item and they have items on. It names a thing and
+   * nothing more: it buys, signs, equips, holds and bags nothing, and what they read of it is from its own signed note.
+   * For this arrival only: never passed on to the next world.
+   */
+  item?: string;
   /** Return address for outbound portals (spec §6.3). */
   airlock?: string;
   /**
@@ -170,6 +178,11 @@ export function decodeArrival(value: string): Result<Arrival> {
   if (json.entry !== undefined) {
     if (typeof json.entry === "string" && ENTRY_POINT.test(json.entry)) out.entry = json.entry;
     else c.warn("invalid_entry_point", "entry", "Ignoring an invalid entry point.");
+  }
+  if (json.item !== undefined) {
+    const item = itemCoordinate(json.item);
+    if (item) out.item = item;
+    else c.warn("invalid_item", "item", "Ignoring an item that isn't an item's coordinate.");
   }
   if (json.airlock !== undefined) {
     if (isHttpsUrl(json.airlock)) out.airlock = json.airlock;
