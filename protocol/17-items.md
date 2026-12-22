@@ -373,6 +373,36 @@ One form serves every engine: the script is JavaScript, run in the
 browser's own locked box, and the kit passes what it asks for to whichever
 engine is drawing the world.
 
+### An item's picture
+
+An item's own picture is its `thumb`: an address and the file's sha256, in
+the item's note. A shop's list or an item's own page shows it, so that nobody
+loads a whole model to look at a row of things. Only the item's maker writes
+it, in the note they sign. Anyone may be a maker, so a page that shows one
+treats it as a stranger's file:
+
+- **What it may be:** a PNG, JPEG or WebP, told by its own first bytes and
+  never by its name or what a host says it is. At most 200,000 bytes
+  (`ITEM_THUMB_MOST`), and at most 1024 pixels along either side
+  (`ITEM_PICTURE_SIDE`), read from the file's header before anything unpacks
+  it: a small file may be of a huge picture.
+- **Where it is asked for:** the file hosts first, by its hash
+  (`FILE_HOSTS`), then the address in the note, only where that may be asked
+  at all ("Where a file is fetched from", above). A shop shows many makers'
+  things at once, and in this order the fewest hosts learn who is looking.
+  In a list, a maker's own address is asked only for what is on the screen or
+  about to be.
+- **How:** no cookies, no referrer, no redirect followed, and no more read
+  than it may weigh. A page draws the bytes it checked, and never puts the
+  note's address in an image of its own.
+- **Where there is none, or it isn't shown:** a plain tile with the item's
+  name. The model isn't loaded in its place in a list, and the picture isn't
+  asked for again on that visit to the page.
+
+A reader's Bag asks for it as it does an item's other files, under the same
+limits. Core's `itemPictureAddresses` and `checkItemPicture` are these rules,
+and `vectors/item-pictures.json` holds cases for a reader of its own.
+
 ### The box
 
 The box is a page of its own (`ITEM_BOX_HTML` in the core), which a world

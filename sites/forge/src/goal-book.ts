@@ -74,7 +74,8 @@ export function goalBook(
         const kept = previous ? decodeGoals(scope, previous.data, outputs) : 0;
         const data = encodeGoals(scope, done | kept);
         decodeGoals(scope, data, outputs);
-        const result = await saves.save(data, slot);
+        // Their own press on Save: sent to their account at once, not at the kit's five-minute pace.
+        const result = await saves.save(data, slot, { now: true });
         if (!valid()) return;
         notice = result.kept === "account" ? "Goals saved to BitLogin." :
           result.kept === "nowhere" ? "Could not save goals. Try again." :

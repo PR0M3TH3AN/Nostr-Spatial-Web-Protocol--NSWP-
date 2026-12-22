@@ -29,10 +29,12 @@
  *   const answer = await crossing.ask({ title, address, lines, switches, choices, pages, buttons, lead, countdown });
  *   // and route its presses as the console's: const hit = crossing.pick(raycaster); crossing.aim(hit); crossing.press(hit)
  */
+import { heardPad } from "./hands-off.js";
 import * as THREE from "three";
 import { createAlloy, type Alloy } from "./alloy.js";
 import { MeshBuilder } from "./mesh.js";
 import { CARD, cardAt, createCardModel, drawCard, layCard, wrapWhole, type CardLayout, type CardRead, type CrossingAnswer, type CrossingCard } from "./crossing-card.js";
+import { noteWorld } from "./noted.js";
 import { prefersReducedMotion } from "./reduced-motion.js";
 import type { DoorSurface } from "./portal-threshold.js";
 import { wormhole } from "./wormhole.js";
@@ -487,6 +489,8 @@ export function createCrossing(o: CrossingOptions): Crossing {
     }
   };
   const enter = (next: CrossingState) => {
+    // The doors of the arrival room open on the world: how long after the page began.
+    if (state === "arriving" && (next === "opening" || next === "none")) noteWorld("open", { step: "entrance", result: "ok", ms: performance.now() });
     state = next;
     since = 0;
     if (!tunnel) keepInSight(next !== "none");
@@ -516,6 +520,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
   const fail = (error: unknown) => {
     protect("shut", ["Unable to open this place", "", "Use Back to return"]);
     failure = true;
+    noteWorld("open", { step: "entrance", result: "failed", ms: performance.now() });
     // Offer recovery only after installing the fallback. An error in the caller must not skip the clear.
     try { o.onFailure?.(error); } catch { /* remain covered with the Back instruction */ }
   };
@@ -720,8 +725,9 @@ export function createCrossing(o: CrossingOptions): Crossing {
   const stickScroll = (dt: number) => {
     if (!aimed || !laid || laid.content <= laid.view.h) return;
     let y = 0;
-    for (const source of o.session?.()?.inputSources ?? []) {
-      const axes = source.gamepad?.axes ?? [];
+    const session = o.session?.();
+    for (const source of session?.inputSources ?? []) {
+      const axes = heardPad(session, source)?.axes ?? [];
       const v = axes[3] ?? axes[1] ?? 0;
       if (Math.abs(v) > Math.abs(y)) y = v;
     }

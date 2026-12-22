@@ -25,3 +25,18 @@ in reach.
 **2026-12-21, evening: approved.** The owner's "Yes to all" covered the design (all six parts) and the platform's share, 8%
 everywhere. BitRoad starts with a page for every item and paid world; the NSWP builder does `thumb` and the address. A new
 web address and opening sales are still asked separately.
+
+**2026-12-21, later:** the owner said yes to the one-shop design ("Yes to all"). The kit's builder and BitRoad's session
+agreed both shapes the same day:
+
+- **An item's picture** is the `thumb` its note may already carry: the rules are in `protocol/17-items.md`, "An item's
+  picture". One picture an item, no second larger one; those we draw ourselves are 1024 by 768. State: the check is in
+  core. Still to do: a command that draws an item's picture from its model, the Grove serving pictures (it copies and
+  allows only models, scripts and sounds today), and our own items' pictures, whose notes are then signed again.
+- **A link that opens a world with an item in reach:** `<airlock>#to=<world's naddr>&item=<item's naddr>`. It names one
+  item and nothing else: it never buys, signs, equips, holds or bags it. What a visitor reads of the item comes from its
+  own signed note. A world that refuses the item, or a visitor who has items off, arrives as usual. State (2026-12-21): in core
+  and the kit (NSWP 2033, on main), and in our worlds (in review). Still to do: BitPortal's Airlock and the template.
+- **Which world:** one that stocks the item or its maker, otherwise one world of ours that the orchestrator chooses.
+- BitRoad's button says "See it in BitPortal", and stays hidden until the whole path is live. Its pages for items will
+  be at `https://bitroad.network/#/p/<naddr>`.

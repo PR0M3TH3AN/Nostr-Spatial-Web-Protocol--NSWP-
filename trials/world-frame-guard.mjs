@@ -21,7 +21,7 @@ const DIST = join(NSWP, "sites", "grove", "dist");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp" };
 if (!existsSync(join(DIST, "app.js"))) throw new Error("Build the sites first: npm run build");
 const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
-const WORDS = "Part of this world stopped working. The menu and the way out still work.";
+const WORDS = "Part of this world stopped working. The menu and the way out still work. Help has a fault log you can copy.";
 
 const results = {};
 const fail = [];

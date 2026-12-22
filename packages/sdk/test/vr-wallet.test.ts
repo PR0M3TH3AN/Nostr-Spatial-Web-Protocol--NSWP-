@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PAY_UNHEARD, type PayAnswer } from "../src/pay-answer.js";
 
 /**
  * BitLogin's wallet and Files, drawn in the menu, the VR way (ui/vr-wallet.ts). The signer is a stand-in; the menu is
@@ -17,7 +18,7 @@ const fake = {
   walletState: vi.fn(async () => ({ balance: 1200, mints: [{ mint: "https://mint.example", sats: 1200 }] })),
   walletReceive: vi.fn(async (sats: number) => ({ invoice: "lnbc1u1pexample", quote: "q1", sats })),
   walletClaim: vi.fn(async () => (++fake.claims >= 2 ? { balance: 1300, mints: [], claimed: true } : { balance: 1200, mints: [], claimed: false })),
-  walletSend: vi.fn(async () => ({ preimage: null })),
+  walletSendAnswer: vi.fn(async (): Promise<PayAnswer> => ({ is: "paid", preimage: null, proven: false })),
   walletTake: vi.fn(async () => ({ balance: 1500, mints: [] })),
   filesList: vi.fn(async () => [
     { id: "f1", name: "notes.txt", size: 11, type: "text/plain", private: true, folder: "Notes" },
@@ -94,11 +95,27 @@ describe("the wallet, drawn in the menu", () => {
     expect(fake.walletReceive).not.toHaveBeenCalled();
     m.controls.run("wallet-send", "lnbc10n1pexample");
     await flush();
-    expect(fake.walletSend).toHaveBeenCalledWith("lnbc10n1pexample");
+    expect(fake.walletSendAnswer).toHaveBeenCalledWith("lnbc10n1pexample");
     expect(m.said).toContain("Paid.");
     m.controls.run("wallet-take", "cashuAexampletokenexample");
     await flush();
     expect(m.said).toContain("Taken. Your wallet holds 1,500 sats.");
+  });
+
+  it("says a payment may have gone where nothing was heard, and nothing of money after a No or BitLogin's own words", async () => {
+    const m = menu();
+    await flush();
+    const after = async (answer: PayAnswer) => {
+      m.said.length = 0;
+      fake.walletSendAnswer.mockResolvedValueOnce(answer);
+      m.controls.run("wallet-send", "lnbc10n1pexample");
+      await flush();
+      return [...m.said];
+    };
+    expect(await after({ is: "unanswered" })).toEqual([PAY_UNHEARD]);
+    expect(await after({ is: "refused", words: null })).toEqual([PAY_UNHEARD]);
+    expect(await after({ is: "refused", words: "Add sats, then ask again." })).toEqual([]);
+    expect(await after({ is: "declined" })).toEqual([]);
   });
 
   it("isn't there where the visitor didn't choose it", () => {

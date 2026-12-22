@@ -155,11 +155,13 @@ export function createConsole(
   const said = createSaidLine(controls);
   group.add(said.object);
   const menuBox = new THREE.Box3();
-  const beside = { at: new THREE.Vector3(), up: false };
+  const beside: { at: THREE.Vector3; up: boolean; lies: THREE.Quaternion | null } = { at: new THREE.Vector3(), up: false, lies: null };
+  const menuLies = new THREE.Quaternion();
   /** Where the said line goes while the menu is open: under it, at its own distance (said-line.ts). */
   const meshBox = new THREE.Box3();
   const toGroup = new THREE.Matrix4();
   const fromRoom = new THREE.Matrix4();
+  const lower = new THREE.Vector3();
   const besideMenu = () => {
     if (!open || !said.showing) return null;
     // The menu's box in its own frame (the group's): its lower edge is its own, whichever way the menu lies.
@@ -174,10 +176,17 @@ export function createConsole(
     });
     if (menuBox.isEmpty()) return null;
     beside.up = false;
-    // The middle of that lower edge, in the room, and 2 cm below it. Under an upright menu, as ever. On the arm, where the
+    // The middle of that lower edge, in the room, and just below it. Under an upright menu, as ever. On the arm, where the
     // menu lies nearly flat, it is the edge nearest the eyes (the bar's): the words hang below the menu in view. Under
     // the middle of the box in the room, they were beneath the sheet, hidden by the menu they were about (2026-12-16).
     beside.at.set((menuBox.min.x + menuBox.max.x) / 2, menuBox.min.y, (menuBox.min.z + menuBox.max.z) / 2).applyMatrix4(group.matrixWorld);
+    beside.lies = null;
+    if (mount === "wrist") {
+      // On the arm the line lies as the menu does, 1 cm below that edge along the menu itself.
+      beside.lies = group.getWorldQuaternion(menuLies);
+      beside.at.add(lower.set(0, -0.01, 0).applyQuaternion(menuLies));
+      return beside;
+    }
     const y = beside.at.y - 0.02;
     beside.at.lerp(head, 0.03);
     beside.at.y = y;

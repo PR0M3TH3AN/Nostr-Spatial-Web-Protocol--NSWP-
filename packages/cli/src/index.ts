@@ -9,6 +9,7 @@
  *   nswp world-file <file> --host <https://…/> [--logo] [--alt <words>] [--size <w>x<h>] [--files <dir>]
  *   nswp sign-list <list-input.json> --key-file <path> [--out <file>]
  *   nswp sign-world-list <block|allow> <world> [people...] --key-file <path> [--out <file>]
+ *   nswp sign-layout <home.json> --key-file <path> [--out <file>]
  *   nswp make-item <model.glb> --title <name> --host <https://…/> [--kind held|placed|worn] [--d <name>] [--summary <words>] [--out <file>] [--files <dir>]
  *     [--price <sats> --terms <platform-terms.json> [--days <n>] [--shop <percent>]]   (closed while SELLING_OPEN is false)
  *   nswp sign-item <item-input.json> --key-file <path> [--out <file> | --out-dir <dir>] [--relays ...]
@@ -49,6 +50,7 @@ import {
   readOwnerList,
   measureGlb,
   readGlb,
+  buildLayoutEvent,
   buildListEvent,
   buildWorldEvent,
   discoveryOf,
@@ -65,6 +67,7 @@ import {
   hasEventShape,
   latestAddressable,
   parseItem,
+  parseLayoutEvent,
   parseListEvent,
   parseManifest,
   parsePortal,
@@ -77,6 +80,7 @@ import {
   WORLD_KIND,
   type Issue,
   type ItemInput,
+  type LayoutInput,
   type ListInput,
   type NostrEvent,
   type WorldInput,
@@ -736,6 +740,38 @@ function signList(inputPath: string): number {
   return 0;
 }
 
+/**
+ * A home's layout (a template world's home.json), signed as it is written: refused if any part of it would be dropped by
+ * a reader, so what is signed is what is drawn. The announcement beside it is not touched.
+ */
+function signLayout(inputPath: string): number {
+  const keyFile = flag("key-file");
+  if (!keyFile) {
+    console.log(`${BAD} --key-file is required`);
+    return 1;
+  }
+  const input = JSON.parse(readFileSync(inputPath, "utf8")) as LayoutInput;
+  if (typeof input.d !== "string" || !input.d || !Array.isArray(input.items)) {
+    console.log(`${BAD} A layout needs "d" and "items" (an array of placements).`);
+    return 1;
+  }
+  const template = buildLayoutEvent(input);
+  const r = parseLayoutEvent(template);
+  if (!r.ok || r.warnings.length || r.value.items.length !== input.items.length) {
+    printIssues(r.ok ? [] : r.errors, r.warnings);
+    console.log(`${BAD} Part of this layout would not be drawn. Nothing was signed.`);
+    return 1;
+  }
+  const event = finalizeEvent(template, readKey(keyFile));
+  const text = `${JSON.stringify(event, null, 2)}\n`;
+  const outPath = flag("out");
+  if (outPath) {
+    writeFileSync(outPath, text);
+    console.log(`${OK} Signed the layout "${input.title ?? input.d}" (${input.items.length} placement${input.items.length === 1 ? "" : "s"}) → ${outPath}`);
+  } else process.stdout.write(text);
+  return 0;
+}
+
 /** Every world announced on the relays, newest first: what a curator reads to find something to list. */
 async function worlds(): Promise<number> {
   const json = has("json");
@@ -892,6 +928,9 @@ async function main(): Promise<number> {
       break;
     case "sign-world-list":
       return signWorldList(arg, positional[2], positional.slice(3));
+    case "sign-layout":
+      if (arg) return signLayout(arg);
+      break;
     case "make-item":
       if (arg) return makeItem(arg);
       break;
@@ -947,6 +986,7 @@ async function main(): Promise<number> {
   nswp sign-list <input.json> --key-file <f> [--out f]    sign a list of worlds: { "d", "title", "description", "worlds": [addresses] }
   nswp sign-world-list <block|allow> <world> [people...] --key-file <f> [--out f]
                                                           sign a world owner's whole list of who is kept out or let in (anyone can read it)
+  nswp sign-layout <home.json> --key-file <f> [--out f]   sign a home's layout, and nothing beside it
   nswp make-item <model.glb> --title <name> --host <https://…/> [--kind held|placed|worn] [--d name] [--summary words] [--out f] [--files dir]
                  [--price sats --terms f [--days n] [--shop percent]]  sell it through a platform (closed until selling is open)
                                                           describe an item from a model made in any tool (NSWP-17)

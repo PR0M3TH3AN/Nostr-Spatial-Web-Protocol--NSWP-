@@ -24,6 +24,7 @@
  */
 import type * as THREE from "three";
 import { labelAtlas, type AtlasRenderer } from "./label-atlas.js";
+import { noteWorld } from "./noted.js";
 import { onSceneFrame, type SceneFrame } from "./scene-frame.js";
 
 export const WARM = {
@@ -85,6 +86,7 @@ export async function warmPrograms(renderer: THREE.WebGLRenderer, scene: THREE.O
     clearTimeout(timer);
   } catch {
     // A material three can't make says so at its first frame, as it always did.
+    noteWorld("open", { step: "shaders", result: "failed", ms: performance.now() - start });
     return counted(false);
   }
   // three's own first-use check, now rather than in the first frame: quick for a program the browser has finished, and
@@ -108,6 +110,7 @@ export async function warmPrograms(renderer: THREE.WebGLRenderer, scene: THREE.O
       /* its fault is told at its first frame, as before */
     }
   }
+  noteWorld("open", { step: "shaders", result: whole ? "ok" : "slow", ms: performance.now() - start });
   return counted(whole);
 }
 

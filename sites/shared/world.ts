@@ -21,8 +21,8 @@ import type { MadeStatus, Voice, VoiceSpec } from "nswp-sdk/voice";
 import { Captions, type JukeboxChannel, type Performer } from "nswp-sdk/music";
 import { keptJukeboxChannel, type JukeboxRoom } from "./jukebox-channel.js";
 import { VISITOR_DEFAULTS, hypot, pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
-import { addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, leadsToMainPlace, mainDoorTries, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, throughDoorway, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
-import { createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor } from "nswp-sdk/three";
+import { halfViewOf, itemInReach, addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, leadsToMainPlace, mainDoorSetting, mainDoorTries, centrepieceSetting, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, throughDoorway, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
+import { createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 import { cutAcross } from "./cut-across.js";
@@ -314,9 +314,15 @@ export interface WorldConfig {
   /**
    * False where this world wants no door to the visitor's main place by itself (docs/backlog/the-cyberspace-door.md):
    * left out, a visitor whose client names one (Cyberspace, under BitPortal) finds it near where they arrive
-   * (`mainDoorSpot`), unless one of this world's own doors already leads there.
+   * (`mainDoorSpot`), unless one of this world's own doors already leads there. `{ at: [x, z] }` stands it exactly
+   * there instead, with `facing` in degrees where it shouldn't face the arrival (`mainDoorSetting`).
    */
-  mainDoor?: boolean;
+  mainDoor?: boolean | { at: [number, number]; facing?: number };
+  /**
+   * What this world is about, on the floor: where its middle is, and half its width in metres as seen by those arriving.
+   * The main place's door never stands in front of it (`centrepieceSetting`).
+   */
+  centrepiece?: { at: [number, number]; half?: number };
   sharedMusic?: boolean;
   /**
    * Where the world's own built mesh (`kit.builder`) is cut in two across the hall (a z, `cut-across.ts`): what lies
@@ -560,6 +566,8 @@ type TestHooks = {
   hall?: () => unknown;
   /** Set a thing ahead of the visitor that this world offers (`kit.offerItem`), named "offered-thing". */
   offerThing?: (item: string) => boolean;
+  /** The item they followed a link to see, where it stands (`itemInReach`): how far, how much to a side, and on the screen. */
+  itemInReach?: () => { far: number; aside: number; inView: boolean; screen: number[]; look: number[] } | null;
   /** The doors' windows, where a preview is shown (null where none yet), and a ripple on one of them from a point. */
   windows?: () => (THREE.Mesh | null)[];
   /** The main place's door, where the kit placed one: where it is, and its middle and the floor before it on the screen. */
@@ -976,6 +984,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const trialOffered = isLocalHost(location.hostname) && Array.isArray(window.__nswpTrial?.itemsOffered) ? window.__nswpTrial.itemsOffered : null;
   // Never what it refuses itself (the build refuses a world.json that offers one; a trial's offer is held to it too).
   const itemsHere = itemsOffered({ items_offered: trialOffered ?? cfg.itemsOffered ?? [] }).filter((e) => itemAllowed({ items: itemsRule, ...itemLists() }, offeredCoordinate(e)));
+  /** The item they followed a link to see, once it stands (`itemInReach`). */
+  let cameToSee = "";
   let pressOffered: (item: string) => Promise<void> = async () => {};
   const offerItem = offerItemFor(controls, { offered: () => itemsHere, press: (item) => pressOffered(item) });
   const worldsPlay: WorldPlay | null = itemsRule === "play" ? worldPlay(() => playNow, { items, listen: (fn) => void landedFns.add(fn), me: () => meNow() }) : null;
@@ -1930,7 +1940,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     // intense way, a door is gone through by walking into it and no other way.
     const press = pressOf("use", { ...(onPanel ? { panel: true } : {}), ...(presence.personAt(raycaster) ? { person: true } : {}) });
     if (press.does === "panel") return void panels!.press(onPanel!);
-    if (press.does === "person") presence.pressAt(raycaster);
+    if (press.does === "person") return void presence.pressAt(raycaster);
+    // The one item they followed a link to see, under the dot and in reach: its card says to press it, so a press takes
+    // it this way of moving too, from anywhere it may stand by the arrival. Not while they hold it, nor while what they hold is used by the same press;
+    // nor by the click that takes the mouse, which may be meant for nothing else: taking it signs their bag.
+    if (!cameToSee || takingMouse() || presence.holding === cameToSee || presence.play?.does?.use) return;
+    const meant = meantAt();
+    if (meant && meant.thing.name === "nswp-item-in-reach-thing" && farFromThing(meant.thing) <= 4) void pressOffered(cameToSee);
   };
   // Where this world's client draws the menu, the client asks how they move at a desk, once, and says the answer.
   fps = createFps({ freeCursor: handle.freeCursor, mayAsk: () => !above.has, dom: renderer.domElement, camera, rig, controls, hud, canStand, presenting: () => renderer.xr.isPresenting, onUse: use, onBlocked: () => sounds.bump(), arrived: context?.moving === "intense" && !context.immersive, crouched: () => crouch.down });
@@ -2643,7 +2659,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   if (mainPlace && cfg.mainDoor !== false && !gates.some((g) => leadsToMainPlace(g.destination.url))) {
     // Never in front of the world's welcome sign as they arrive (2026-12-16: the Workshop's).
     const keepSeen = [{ at: [welcome.position.x, welcome.position.z] as const, half: welcome.scale.x / 2 }];
-    const tries = mainDoorTries({ at: [spawn.position[0], spawn.position[2]], yaw: spawn.yaw, canStand, canSee, keepSeen, doors: allGates().map((g) => g.group.getWorldPosition(new THREE.Vector3())).map((p) => [p.x, p.z] as const) });
+    const tries = mainDoorTries({ at: [spawn.position[0], spawn.position[2]], yaw: spawn.yaw, exact: mainDoorSetting(cfg.mainDoor) || null, centrepiece: centrepieceSetting(cfg.centrepiece), canStand, canSee, keepSeen, doors: allGates().map((g) => g.group.getWorldPosition(new THREE.Vector3())).map((p) => [p.x, p.z] as const) });
     // Why each spot before the one taken was passed over: for the trials, and a world's maker wondering where it went.
     state.mainDoorTried = tries.filter((s) => s.why !== "not tried");
     const taken = tries.find((s) => s.why === null);
@@ -2652,7 +2668,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       const b = taken.leastBlocked;
       console.warn(`[nswp] The main door: no spot near where visitors arrive is clear, so it stands at (${taken.x}, ${taken.z}), the least blocked (${b.was}: ${b.blocked} of its ${b.of} points). Leave it clear floor in sight of the arrival, or set mainDoor: false.`);
     }
-    const spot = taken ? { x: taken.x, z: taken.z, facing: (Math.atan2(spawn.position[0] - taken.x, spawn.position[2] - taken.z) * 180) / Math.PI } : null;
+    if (taken?.but && mainDoorSetting(cfg.mainDoor)) console.warn(`[nswp] The main door stands where this world says, at (${taken.x}, ${taken.z}), which isn't clear: ${taken.but}.`);
+    const spot = taken ? { x: taken.x, z: taken.z, facing: taken.facing ?? (Math.atan2(spawn.position[0] - taken.x, spawn.position[2] - taken.z) * 180) / Math.PI } : null;
     if (spot) {
       const gate = createPortalGate({ url: mainPlace.url }, { label: mainPlace.title, color: accent, textColor: cfg.palette.text, main: true });
       gate.group.name = "nswp-main-door";
@@ -2739,12 +2756,50 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     keyboard: () => panels?.keyboard ?? null,
     presenting: () => renderer.xr.isPresenting,
     // What this world offers, as tiles; added by the visitor's signer where it may: a guest, or an account asked once.
-    offered: () => itemsHere.map((e) => offeredCoordinate(e)),
+    // And the one thing they followed a link to see, once it stands.
+    offered: () => [...itemsHere.map((e) => offeredCoordinate(e)), ...(cameToSee ? [cameToSee] : [])],
     allowed: adding.allowed,
     ask: adding.ask,
   });
   pressOffered = (item) => bagging.press(item);
   if (signerNamed()) worldSigner().onChange(() => bagging.refresh());
+  // The one item they followed a link to see (`Arrival.item`; protocol/02-doors.md, "A door to one thing"), in reach of
+  // where they arrive: for this visitor alone and this arrival. A press on it is the press on any thing offered here.
+  if (context?.item) {
+    const metal = alloy();
+    const wanted = context.item;
+    const blockedNow = () => [...(context.blocked ?? []), ...presence.blocked().map((b) => b.key)];
+    void itemInReach({
+      item: wanted,
+      items,
+      takes: (i) => activeRule() !== "none" && itemAllowed({ items: activeRule(), ...itemLists() }, i),
+      blocked: blockedNow(),
+      at: [spawn.position[0], spawn.position[2]],
+      yaw: spawn.yaw,
+      floor: spawn.position[1],
+      // In a headset the eyes see further to a side than a flat screen does.
+      ...(renderer.xr.isPresenting ? {} : { halfView: halfViewOf(camera) }),
+      canStand,
+      canSee,
+      doors: allGates().map((g) => g.group.getWorldPosition(new THREE.Vector3())).map((p) => [p.x, p.z] as const),
+      material: metal,
+      card: (heading, words) => textSprite([heading, ...wrap(words, 34)].join("\n"), cfg.palette.text, 1.1),
+    }).then((shown) => {
+      state.itemInReach = shown.ok ? { item: shown.item.id, at: shown.group.position.toArray() } : { why: shown.why };
+      if (!shown.ok) {
+        // Known before the arrival's doors have opened, more often than not: said once they can see it.
+        const tell = () => void (crossing.state === "none" ? controls.say(shown.said) : setTimeout(tell, 250));
+        return tell();
+      }
+      cameToSee = wanted;
+      scene.add(shown.group);
+      solids.add(shown.footprint);
+      controls.means([{ meaning: "take", says: "Take it", things: [shown.thing] }]).on("take", (on, which) => {
+        if (on && which === shown.thing) void bagging.press(wanted);
+      });
+      bagging.refresh();
+    });
+  }
   // What is in their hand, pressed: on the bar, by the mouse and R at a desk, by the trigger in a headset.
   itemControls = addItemControls(controls, { play: () => presence.play, holdingHand: () => presence.holdingHand, dom: renderer.domElement, sight: (on) => presence.setSighting(on), presenting: () => renderer.xr.isPresenting, swap: { holds: () => presence.holdsAnything, side: () => presence.heldSide, swap: () => presence.swapHands() } });
   hooks.thumbs = () => itemControls?.thumbs() ?? null;
@@ -2958,6 +3013,27 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       }),
     });
     return true;
+  };
+  // The item they followed a link to see, for a trial: how far and how much to a side of the arrival, and on the screen.
+  hooks.itemInReach = () => {
+    const group = scene.getObjectByName("nswp-item-in-reach");
+    if (!group) return null;
+    // The item and its card: a plinth this near has its foot under the bottom of a flat view.
+    const box = new THREE.Box3().setFromObject(group.getObjectByName("nswp-item-in-reach-thing")!.children.at(-1)!).expandByObject(group.children.at(-1)!);
+    const corners = [box.min, box.max].flatMap((a) => [box.min, box.max].flatMap((b) => [box.min, box.max].map((c) => new THREE.Vector3(a.x, b.y, c.z).project(camera))));
+    const model = group.getObjectByName("nswp-item-in-reach-thing")!.children.at(-1)!;
+    const at = new THREE.Box3().setFromObject(model).getCenter(new THREE.Vector3());
+    const mid = at.clone().project(camera);
+    const to = at.sub(camera.getWorldPosition(new THREE.Vector3()));
+    const [dx, dz] = [group.position.x - spawn.position[0], group.position.z - spawn.position[2]];
+    const a = THREE.MathUtils.degToRad(spawn.yaw);
+    return {
+      far: hypot(dx, dz),
+      aside: dx * Math.cos(a) - dz * Math.sin(a),
+      inView: corners.every((c) => c.z < 1 && Math.abs(c.x) <= 1 && Math.abs(c.y) <= 1),
+      screen: [Math.round(((mid.x + 1) / 2) * innerWidth), Math.round(((1 - mid.y) / 2) * innerHeight)],
+      look: [Math.atan2(-to.x, -to.z), Math.atan2(to.y, hypot(to.x, to.z))],
+    };
   };
   // A thing a scene offers, set a couple of metres ahead of the visitor as a world's code would (`kit.offerItem`).
   hooks.offerThing = (item) => {

@@ -18,6 +18,7 @@ import type { Controls, UiAction, UiCard, UiSection } from "./model.js";
 import { worldSigner } from "./identity.js";
 import { vrHas } from "./vr-way.js";
 import { setKeptElsewhere } from "../save-file.js";
+import { PAY_UNHEARD, type PayAnswer } from "../pay-answer.js";
 
 // Twelve letters at most, as a client's menu takes a tab's id (core menu.ts, `TAB_NAME`): "bl" for BitLogin.
 export const VR_WALLET_TAB = "bl-wallet";
@@ -165,11 +166,13 @@ export function vrWalletActions(controls: Controls): UiAction[] {
       hidden: home,
       act: async (typed) => {
         if (!String(typed ?? "").trim()) return controls.say("Paste or type the invoice to pay, then press Pay.");
-        const paid = await signer.walletSend(String(typed)).catch(() => null);
-        if (paid) {
+        const answer = await signer.walletSendAnswer(String(typed)).catch((): PayAnswer => ({ is: "unanswered" }));
+        if (answer.is === "paid") {
           controls.say("Paid.");
           void load();
         }
+        // Their No needs no words, and BitLogin's own are said as they come. Of anything else, only what is known.
+        else if (answer.is === "unanswered" || (answer.is === "refused" && !answer.words)) controls.say(PAY_UNHEARD);
       },
     },
     {

@@ -68,6 +68,7 @@ import {
   type LookModel,
 } from "@nswp/core";
 import type { DevicesOut } from "./devices-out.js";
+import { noteWorld } from "./noted.js";
 import { readValueWord, VALUE_NAMES_PER_MEMBER, VALUE_SAID } from "./room-values.js";
 
 export interface Member {
@@ -795,6 +796,7 @@ export class RoomSession {
   private setStatus(s: RoomStatus): void {
     if (this.status === s) return;
     this.status = s;
+    noteWorld("room", { state: s, people: this.peers.size, ms: Date.now() - this.joinedAt * 1000 });
     this.emit("status", s);
   }
 
@@ -901,7 +903,10 @@ export class RoomSession {
           // The lobby is full: on to the next, where there is one, while this visitor has only just joined it, and only
           // from someone heard here. A room by name is one room, and stays as it is.
           if (!this.mayMoveOn()) return;
-          if (this.heardHello.has(from)) return this.moveOn(this.lobby! + 1);
+          if (this.heardHello.has(from)) {
+            noteWorld("room", { state: "full", people: this.peers.size });
+            return this.moveOn(this.lobby! + 1);
+          }
           if (this.fullBefore.size < 50) this.fullBefore.add(from);
           return;
       }

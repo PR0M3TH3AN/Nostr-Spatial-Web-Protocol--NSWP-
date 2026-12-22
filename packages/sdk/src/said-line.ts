@@ -79,6 +79,12 @@ export interface SaidLine {
 export interface SaidBeside {
   at: THREE.Vector3;
   up: boolean;
+  /**
+   * The way the menu lies, in the room, for one that lies along an arm: the line lies the same way, below the menu's own
+   * lower edge. Upright and turned to the eyes, it stood slanted across a menu looked down on (seen 2026-12-21). Left
+   * out for an upright menu.
+   */
+  lies?: THREE.Quaternion | null;
 }
 
 export function createSaidLine(controls: Controls): SaidLine {
@@ -124,6 +130,7 @@ export function createSaidLine(controls: Controls): SaidLine {
   const parentScale = new THREE.Vector3();
   const parentTurn = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
+  const lineUp = new THREE.Vector3();
 
   const paint = () => {
     const t = controls.theme;
@@ -251,8 +258,10 @@ export function createSaidLine(controls: Controls): SaidLine {
         // low in front of the eyes again.
         size = Math.max(
           0.5,
-          hypot(beside.at.x - head.x, beside.at.z - head.z) /
-            SAID_LINE.ahead,
+          beside.lies
+            ? beside.at.distanceTo(head) / hypot(SAID_LINE.ahead, SAID_LINE.below)
+            : hypot(beside.at.x - head.x, beside.at.z - head.z) /
+                SAID_LINE.ahead,
         );
         at.copy(beside.at);
         if (beside.up) at.y += painted * tall * size;
@@ -277,10 +286,13 @@ export function createSaidLine(controls: Controls): SaidLine {
           }
         }
       }
-      // Turned to the eyes, upright; its top edge at `at`, so the words hang down from there.
-      turn.setFromAxisAngle(up, Math.atan2(head.x - at.x, head.z - at.z));
+      // Turned to the eyes, upright, or as the menu on an arm lies; its top edge at `at`, so the words hang down from there.
+      if (beside?.lies) turn.copy(beside.lies);
+      else turn.setFromAxisAngle(up, Math.atan2(head.x - at.x, head.z - at.z));
       parent.updateWorldMatrix(true, false);
-      local.copy(at).addScaledVector(up, (-tall / 2) * size);
+      lineUp.copy(up);
+      if (beside?.lies) lineUp.applyQuaternion(turn);
+      local.copy(at).addScaledVector(lineUp, (-tall / 2) * size);
       // The anchor and reading distance above are already in viewer metres.
       // The console changes scale when mounted on the wrist, even mid-message.
       parent.getWorldScale(parentScale);

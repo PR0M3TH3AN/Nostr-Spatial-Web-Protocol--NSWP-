@@ -27,6 +27,11 @@ export const SAVE_LIMITS = {
   burst: 6,
   perMs: 60_000,
   hourly: 60,
+  /**
+   * A slot is sent to relays no oftener than this, and when the visitor leaves: a relay gives each person only so many
+   * records a day (BitRelay, 200), and a game that saves each minute would use them up in an evening.
+   */
+  sendMs: 300_000,
 } as const;
 
 /** The slot a world uses when it names none. */

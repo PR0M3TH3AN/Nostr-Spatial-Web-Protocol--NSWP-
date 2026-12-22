@@ -15,6 +15,12 @@ let tile: { toggle: boolean } | undefined;
 let signals: ((name: string) => void)[];
 let uses: boolean[];
 let onUse: () => void;
+let kept: Map<string, string>;
+let said: string[];
+let menuKey: string | null;
+let presence: string;
+let inHeadset: boolean;
+let make: () => void;
 
 const lockChange = (el: unknown) => {
   doc.pointerLockElement = el;
@@ -29,6 +35,11 @@ beforeEach(async () => {
   uses = [];
   signals = [];
   tile = undefined;
+  kept = new Map([["nswp:fps", "1"]]);
+  said = [];
+  menuKey = "m";
+  presence = "full";
+  inHeadset = false;
   doc = Object.assign(new EventTarget(), {
     pointerLockElement: null as unknown,
     activeElement: null as unknown,
@@ -43,21 +54,22 @@ beforeEach(async () => {
   vi.stubGlobal("addEventListener", win.addEventListener.bind(win));
   vi.stubGlobal("removeEventListener", win.removeEventListener.bind(win));
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {} }));
-  vi.stubGlobal("localStorage", { getItem: () => "1", setItem() {} });
+  vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
   mod = await import("../src/fps.js");
   hud = { open: false, setOpen: (open) => void (hud.open = open) };
   onUse = () => void uses.push(mod.takingMouse());
   const v = { x: 0, y: 0, z: 0 };
-  mod.createFps({
+  make = () => void mod.createFps({
     dom: dom as unknown as HTMLElement,
     camera: { position: { clone: () => ({ ...v }) }, rotation: { ...v } } as never,
     rig: { position: { ...v }, rotation: { ...v } } as never,
-    controls: { add() {}, addSection() {}, remove() {}, say() {}, signal() {}, onSignal: (f: (name: string) => void) => (signals.push(f), () => {}), get worldTile() { return tile; } } as never,
+    controls: { add() {}, addSection() {}, remove() {}, say: (line: string) => void said.push(line), view: () => ({ keys: { menu: menuKey }, presence }), signal() {}, onSignal: (f: (name: string) => void) => (signals.push(f), () => {}), get worldTile() { return tile; } } as never,
     hud,
     canStand: () => true,
-    presenting: () => false,
+    presenting: () => inHeadset,
     onUse: () => onUse(),
   });
+  make();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -117,5 +129,64 @@ describe("the first click, moving the intense way", () => {
     click();
     expect(uses).toEqual([]);
     expect(asked).toBe(1);
+  });
+});
+
+describe("the first time the mouse is really taken", () => {
+  const LINE = "The mouse looks round now. Press M or Esc for the menu.";
+
+  it("says how to get the menu when the mouse is given, not when it is asked for, and once", () => {
+    click();
+    expect(said).toEqual([]);
+    lockChange(dom);
+    expect(said).toEqual([LINE]);
+    lockChange(null);
+    hud.open = false;
+    click();
+    lockChange(dom);
+    expect(said).toEqual([LINE]);
+    expect(kept.get("nswp:mouse-noted")).toBe("1");
+  });
+
+  it("goes on with them, and is not said to someone told in the world before", async () => {
+    const settings = await import("../src/settings.js");
+    expect(settings.currentSettings().mouseNoted).toBeUndefined();
+    settings.changeSettings({ mouseNoted: true });
+    click();
+    lockChange(dom);
+    expect(said).toEqual([]);
+    expect(settings.currentSettings().mouseNoted).toBe(true);
+  });
+
+  it("is not said again on the next visit", () => {
+    kept.set("nswp:mouse-noted", "1");
+    make();
+    lockChange(dom);
+    // The first one, made before the note was kept, says it; the one made after doesn't.
+    expect(said).toEqual([LINE]);
+  });
+
+  it("names Esc alone where the menu has no key, or is put away", () => {
+    menuKey = null;
+    click();
+    lockChange(dom);
+    expect(said).toEqual(["The mouse looks round now. Press Esc for the menu."]);
+  });
+
+  it("says nothing in a game with its own pause screen, or where the mouse is given back at once", () => {
+    tile = { toggle: true };
+    lockChange(dom);
+    lockChange(null);
+    tile = undefined;
+    hud.open = true;
+    lockChange(dom);
+    expect(said).toEqual([]);
+    expect(kept.has("nswp:mouse-noted")).toBe(false);
+  });
+
+  it("says nothing in a headset", () => {
+    inHeadset = true;
+    lockChange(dom);
+    expect(said).toEqual([]);
   });
 });
