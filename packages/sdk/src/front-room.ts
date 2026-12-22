@@ -866,7 +866,7 @@ export function addGateControls(
       () => {
         const buying = gate.buy(offer.listing).then((bought) => {
           if (bought) controls.say(`Bought: ${offer.name}. The way is open ${untilWords(gate.until)}.`);
-          else controls.say("That didn't finish, and the way is still shut. If you did pay, press Buy again: it finds what you paid for and charges nothing more.");
+          else controls.say("That didn't finish, and the way is still shut. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.");
         });
         return { shown: true, gone: buying };
       },

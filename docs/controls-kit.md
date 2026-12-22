@@ -1930,7 +1930,7 @@ import { worldSaves } from "nswp-sdk/three";
 
 const saves = worldSaves();
 const last = await saves.load();                    // { data, at, from: "account" | "device" } or null
-const r = await saves.save(JSON.stringify(state));  // { kept: "account" | "device" | "nowhere", said }
+const r = await saves.save(JSON.stringify(state));  // { kept: "account" | "device" | "nowhere", said, later? }
 ```
 
 - **A save is text,** the world's own, 32 KB at most, in a slot (`"main"`
@@ -1938,6 +1938,16 @@ const r = await saves.save(JSON.stringify(state));  // { kept: "account" | "devi
 - **It is kept on the device at once,** whoever they are. For a visitor who
   is signed in here it is also kept with their account, on their own relays,
   encrypted so that only they can read it. `load` gives the newer of the two.
+- **Save as often as you like, within reason:** the first goes to their
+  account at once, then the newest at most every five minutes, and as they
+  leave by a door or the page is hidden. Until then `later` is true and
+  `r.said` says so. Closing the tab sends it too where a relay's connection
+  is still open (30 seconds after it was last used). Otherwise, or in a
+  crash, another device may be up to five minutes behind; this device never
+  is, and sends it the next time the world is opened.
+- **A Save button is different:** pass `{ now: true }` where the visitor
+  pressed for it (`saves.save(data, slot, { now: true })`), and it goes at
+  once.
 - **A world reaches its own saves and nobody else's.** It never says where
   one is kept: their signer works that out from the site's address.
 - **Say where it went** when it matters: `r.said` is words for them ("Saved
@@ -3184,6 +3194,11 @@ const fps = createFps({
 - The menu, under Moving, has "Desk controls: casual / intense" (this) and
   "Headset controls: casual / intense" (`createXrInput`, which takes
   `arrivedIntense` the same way). Each is kept for the site, by itself.
+- The first time a world really has the mouse, it says once: "The mouse looks
+  round now. Press M or Esc for the menu." Once for each person: it goes on
+  with their settings (`mouseNoted`). A world with no menu key names Esc
+  alone, and one with a pause screen of its own (`worldTile`, `toggle`) says
+  nothing.
 - The mouse looks, at once: a visitor who arrives moving the intense way is
   moving that way before they have pressed anything. A browser hands a page
   the pointer only after a press, so until then the kit turns the view from
@@ -3386,10 +3401,11 @@ door.
 ([the backlog](backlog/the-cyberspace-door.md), State 2026-12-15): a visitor
 whose client names a main place (Cyberspace, under BitPortal) finds its door
 near where they arrive, in sight. `mainDoorSpot({ at, yaw, canStand, doors })`
-says where: the first of the spots in `MAIN_DOOR_SPOTS`, all within 45° of
+says where: the first of the spots in `MAIN_DOOR_SPOTS`, within 45° of
 the way they face as they arrive so it is in view at a desk and in a headset
 (to one side first, the right before the left since the welcome sign is a
-little to the left; then further out; straight ahead last), where the whole
+little to the left; then further out; then up to 60° round, a small turn
+away), where the whole
 door with its wings, room in front to walk up to it and the floor back to
 them are all somewhere a visitor can stand (`canStand`), at least 3.5 m from
 the world's own doors, and hiding no more than a quarter of any of them as
@@ -3401,7 +3417,12 @@ metre, so it is never behind a plinth, a lamp or a table that is a solid
 return; a line of sight may pass close by one, `canSee`), nor behind a
 world's sign hanging low enough to cover it (`kit.sign`), and never in front
 of the world's welcome sign as they arrive (`keepSeen`; "hides the welcome"). Its own floor is
-clear across its whole width, from just behind its face to the room in front.
+clear across its whole width, from just behind its face to the room in front,
+with no sign hanging over it. **It keeps off the line straight ahead** as they
+arrive ("covers the middle"): what a world is about stands there, and it need
+not be a solid for the kit to know (the Observatory's orrery had the door in
+front of it, 2026-12-21). Only where no spot to either side is clear and
+straight ahead is, as in a narrow hall, does it stand there.
 It
 faces them. `mainDoorTries` says why each spot before it was passed over ("no
 floor", "in the way", "near a door", "hides a door"). Where no spot is clear,
@@ -3418,12 +3439,23 @@ and it goes as that first row does (`portal.main`).
   own. A world that wants none says `mainDoor: false` (our worlds' config;
   the template's `world.json` after its next release). One whose own doors
   already lead to the main place gets no second.
+- **A world that wants it somewhere exact** says where:
+  `mainDoor: { at: [x, z] }`, and `facing` in degrees where it shouldn't face
+  the arrival (`mainDoorSetting` reads it; `exact` on `mainDoorSpot`). It
+  stands there whatever the kit thinks of the place; the console says once
+  what is wrong with it, if anything is.
+- **A world that is about one thing** names it: `centrepiece: { at: [x, z], half }`,
+  `half` being half its width in metres as those arriving see it (1 where left
+  out; `centrepieceSetting` reads it). The door never stands in front of any
+  part of it, nor in it ("hides the centrepiece"), unless every spot does.
+  Named or not, the line straight ahead is kept clear.
 - **Nothing where nobody named one:** a visitor who came straight in (no
   client), or whose client names none, or names one on another site than its
   Airlock (dropped whole), has no such door.
 - **Another engine** asks the engine script (`NSWP.mainDoorPlaces`): the same
   spots, each with the floor points it needs, to test with its own rays.
-  Godot's `NswpVisitor` does it by itself (`main_door`, on unless set off).
+  Godot's `NswpVisitor` does it by itself (`main_door`, on unless set off; `centrepiece`
+  and `centrepiece_half` for what the world is about).
 
 - **On a flat screen,** say what is pointed at beside the controls:
   `controls.setTarget("The Tour, at tour.example", ["Five stops that teach

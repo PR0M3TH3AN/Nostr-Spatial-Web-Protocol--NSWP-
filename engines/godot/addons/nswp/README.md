@@ -113,6 +113,8 @@ func _ready() -> void:
   floor its rays find and whose way back to them is clear
   (`Nswp.place_main_door`; the kit's rule, `NSWP.mainDoorPlaces`). Going
   through it is `Nswp.go_main()`. Set the visitor's `main_door` off for none.
+  Set its `centrepiece` to the thing your world is about, and
+  `centrepiece_half` to half its width: the door never stands in front of it.
   A door makes its own shape to walk into, lists itself in the menu, and
   lights when a visitor points at it from within ten feet. Moving the casual
   way, a press then goes through; moving the intense way, it is

@@ -22,6 +22,8 @@ void startWorld({
     { to: "library", label: "The Library", position: [6.2, 0, -8.6] },
   ],
   middle: MIDDLE,
+  // The orrery, as wide as its hoops.
+  centrepiece: { at: MIDDLE, half: 2.7 },
   reach: 8.9,
   // The ringed world, large and straight ahead, a little to the left: it is what this place is about.
   environment: { planet: { turn: -14, height: 29, size: 1.8 }, seed: 41 },

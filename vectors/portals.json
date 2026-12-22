@@ -1,5 +1,5 @@
 {
-  "description": "Portals (spec §6.1) and NIP-19 naddr round-trips.",
+  "description": "Portals (spec §6.1) and NIP-19 naddr round-trips. `itemOnALink`: the item an Airlock's fragment names, by its coordinate, or null (protocol/02-doors.md, \"A door to one thing\").",
   "portals": [
     {
       "name": "naddr_and_url",
@@ -81,6 +81,38 @@
         "identifier": "tiny"
       },
       "naddr": "naddr1qqz8g6tw0ypzp8efrmcand578ud7cjf47r798vhywxps2zdde7qjspmyq679k67kqvzqqqy3kseejrhn"
+    }
+  ],
+  "itemOnALink": [
+    {
+      "name": "an_item",
+      "fragment": "#to=naddr1qq8x27rpd4cxcefdd46hxet4d5pzp8efrmcand578ud7cjf47r798vhywxps2zdde7qjspmyq679k67kqvzqqqy3ks5q2s65&item=naddr1qqrhg6tw94kh2eczyqqm2dcw89uyxqwrudrmqyczvm4mqpw9cc2phevzuvkd5lpkw2zuvqcyqqqfrdckx290s",
+      "item": "37303:01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6:tin-mug"
+    },
+    {
+      "name": "its_relays_left_out",
+      "fragment": "#to=naddr1qq8x27rpd4cxcefdd46hxet4d5pzp8efrmcand578ud7cjf47r798vhywxps2zdde7qjspmyq679k67kqvzqqqy3ks5q2s65&item=naddr1qqrhg6tw94kh2ecpzamhxue69uhk2mrnv4mksetjv5hx27rpd4cxcegzyqqm2dcw89uyxqwrudrmqyczvm4mqpw9cc2phevzuvkd5lpkw2zuvqcyqqqfrdcdjsm7s",
+      "item": "37303:01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6:tin-mug"
+    },
+    {
+      "name": "a_world_is_no_item",
+      "fragment": "#to=naddr1qq8x27rpd4cxcefdd46hxet4d5pzp8efrmcand578ud7cjf47r798vhywxps2zdde7qjspmyq679k67kqvzqqqy3ks5q2s65&item=naddr1qqrhg6tw94kh2eczyqqm2dcw89uyxqwrudrmqyczvm4mqpw9cc2phevzuvkd5lpkw2zuvqcyqqqfrdqanx3y7",
+      "item": null
+    },
+    {
+      "name": "a_name_no_item_has",
+      "fragment": "#to=naddr1qq8x27rpd4cxcefdd46hxet4d5pzp8efrmcand578ud7cjf47r798vhywxps2zdde7qjspmyq679k67kqvzqqqy3ks5q2s65&item=naddr1qqr4g6twypxh2eczyqqm2dcw89uyxqwrudrmqyczvm4mqpw9cc2phevzuvkd5lpkw2zuvqcyqqqfrdcmls84z",
+      "item": null
+    },
+    {
+      "name": "not_an_address",
+      "fragment": "#to=naddr1qq8x27rpd4cxcefdd46hxet4d5pzp8efrmcand578ud7cjf47r798vhywxps2zdde7qjspmyq679k67kqvzqqqy3ks5q2s65&item=https://shop.example/mug",
+      "item": null
+    },
+    {
+      "name": "none",
+      "fragment": "#to=naddr1qq8x27rpd4cxcefdd46hxet4d5pzp8efrmcand578ud7cjf47r798vhywxps2zdde7qjspmyq679k67kqvzqqqy3ks5q2s65",
+      "item": null
     }
   ]
 }

@@ -69,12 +69,24 @@ const glbU32 = (b: Uint8Array, at: number): number => (b[at]! | (b[at + 1]! << 8
 export function pictureSize(b: Uint8Array): [number, number] | null {
   if (b.length >= 24 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) {
     const be = (at: number) => ((b[at]! << 24) | (b[at + 1]! << 16) | (b[at + 2]! << 8) | b[at + 3]!) >>> 0;
-    return [be(16), be(20)];
+    // Its first chunk is always its header (IHDR).
+    return be(12) === 0x49484452 ? [be(16), be(20)] : null;
   }
   if (b.length >= 4 && b[0] === 0xff && b[1] === 0xd8) {
-    for (let at = 2; at + 9 < b.length; ) {
+    for (let at = 2; at + 9 <= b.length; ) {
       if (b[at] !== 0xff) return null;
       const marker = b[at + 1]!;
+      if (marker === 0xff) {
+        // Filling before a marker, as the format allows.
+        at++;
+        continue;
+      }
+      if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+        at += 2; // a marker with nothing after it
+        continue;
+      }
+      // Its picture begun, or ended, before any frame header.
+      if (marker >= 0xd8 && marker <= 0xda) return null;
       const length = (b[at + 2]! << 8) | b[at + 3]!;
       // A frame header says how large the picture is.
       if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return [(b[at + 7]! << 8) | b[at + 8]!, (b[at + 5]! << 8) | b[at + 6]!];

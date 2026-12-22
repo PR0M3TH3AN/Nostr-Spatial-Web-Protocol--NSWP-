@@ -5099,13 +5099,23 @@ var NSWP = (() => {
   function pictureSize(b) {
     if (b.length >= 24 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) {
       const be = (at) => (b[at] << 24 | b[at + 1] << 16 | b[at + 2] << 8 | b[at + 3]) >>> 0;
-      return [be(16), be(20)];
+      return be(12) === 1229472850 ? [be(16), be(20)] : null;
     }
     if (b.length >= 4 && b[0] === 255 && b[1] === 216) {
-      for (let at = 2; at + 9 < b.length; ) {
+      for (let at = 2; at + 9 <= b.length; ) {
         if (b[at] !== 255)
           return null;
         const marker = b[at + 1];
+        if (marker === 255) {
+          at++;
+          continue;
+        }
+        if (marker === 1 || marker >= 208 && marker <= 215) {
+          at += 2;
+          continue;
+        }
+        if (marker >= 216 && marker <= 218)
+          return null;
         const length = b[at + 2] << 8 | b[at + 3];
         if (marker >= 192 && marker <= 207 && marker !== 196 && marker !== 200 && marker !== 204)
           return [b[at + 7] << 8 | b[at + 8], b[at + 5] << 8 | b[at + 6]];
@@ -5804,6 +5814,8 @@ var NSWP = (() => {
       out.doors = s.doors;
     if (s.doorsNoted === true)
       out.doorsNoted = true;
+    if (s.mouseNoted === true)
+      out.mouseNoted = true;
     if (s.wearing === "")
       out.wearing = "";
     else {
@@ -6047,6 +6059,13 @@ var NSWP = (() => {
       else
         c.warn("invalid_entry_point", "entry", "Ignoring an invalid entry point.");
     }
+    if (json.item !== void 0) {
+      const item = itemCoordinate(json.item);
+      if (item)
+        out.item = item;
+      else
+        c.warn("invalid_item", "item", "Ignoring an item that isn't an item's coordinate.");
+    }
     if (json.airlock !== void 0) {
       if (isHttpsUrl(json.airlock))
         out.airlock = json.airlock;
@@ -6225,6 +6244,9 @@ var NSWP = (() => {
       parts4.push(`url=${encodeURIComponent(dest.url)}`);
     if (dest.entryPoint)
       parts4.push(`entry=${encodeURIComponent(dest.entryPoint)}`);
+    const item = parseCoordinate(itemCoordinate(dest.item));
+    if (item)
+      parts4.push(`item=${encodeNaddr({ kind: item.kind, pubkey: item.pubkey, identifier: item.identifier })}`);
     parts4.push(...opts.ask ? ["ask=1"] : [], ...opts.who === "look" ? ["who=look"] : opts.who === "agents" ? ["who=agents"] : opts.who ? ["who=1"] : [], ...stateFlags(opts), ...isForm(opts.form) ? [`form=${opts.form}`] : [], ...settingsFlag(opts), ...blockedFlag(opts));
     u.hash = parts4.join("&");
     return u.href;
@@ -7908,7 +7930,12 @@ ${roomName}`)));
     /** A world may write no more than this many saves in `perMs`, and in an hour: often enough to keep up with a game, not to flood. */
     burst: 6,
     perMs: 6e4,
-    hourly: 60
+    hourly: 60,
+    /**
+     * A slot is sent to relays no oftener than this, and when the visitor leaves: a relay gives each person only so many
+     * records a day (BitRelay, 200), and a game that saves each minute would use them up in an evening.
+     */
+    sendMs: 3e5
   };
   var SAVE_SLOT = "main";
   var SLOT = /^[a-z0-9][a-z0-9-]{0,31}$/;
@@ -8197,6 +8224,142 @@ ${roomName}`)));
   function lookFacing(json) {
     const ext = json.extensions;
     return ext && typeof ext === "object" && "VRM" in ext && !("VRMC_vrm" in ext) ? "-z" : "+z";
+  }
+
+  // packages/core/dist/file-hosts.js
+  var FILE_HOST_LIST_KIND = 10063;
+  var FILE_HOSTS = ["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/", "https://blossom.bitblocks.network/"];
+  var SAME_FILES = [["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"]];
+  function onceEachHost(urls, same = SAME_FILES) {
+    const seen = /* @__PURE__ */ new Set();
+    const out = [];
+    for (const url of urls) {
+      const group = same.find((g) => g.some((host) => url.startsWith(host)));
+      if (group) {
+        if (seen.has(group))
+          continue;
+        seen.add(group);
+      }
+      if (!out.includes(url))
+        out.push(url);
+    }
+    return out;
+  }
+  var FILE_HOST_LIMITS = { list: 6, url: 200 };
+  function cleanFileHost(input) {
+    if (typeof input !== "string" || input.length > FILE_HOST_LIMITS.url)
+      return null;
+    try {
+      const u = new URL(input.trim());
+      if (u.protocol !== "https:" || u.username || u.password)
+        return null;
+      u.search = "";
+      u.hash = "";
+      const href = u.href;
+      return href.endsWith("/") ? href : `${href}/`;
+    } catch {
+      return null;
+    }
+  }
+  function fileExtension(hint2) {
+    try {
+      const last = new URL(hint2).pathname.split("/").pop() ?? "";
+      const ext = /\.[a-z0-9]{1,8}$/i.exec(last)?.[0];
+      return ext ? ext.toLowerCase() : "";
+    } catch {
+      return "";
+    }
+  }
+  function fileAt(host, sha2562, hint2 = "") {
+    return `${host}${sha2562}${fileExtension(hint2)}`;
+  }
+  var NOT_PUBLIC = /(^|\.)(local|localhost|internal|test|home\.arpa)$/;
+  function publicAddressProblem(url) {
+    if (typeof url !== "string")
+      return "address";
+    let u;
+    try {
+      u = new URL(url);
+    } catch {
+      return "address";
+    }
+    if (u.protocol !== "https:" || u.username || u.password)
+      return "address";
+    const host = u.hostname.toLowerCase();
+    if (host.endsWith(".") || host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host) || !host.includes(".") || NOT_PUBLIC.test(host))
+      return "name";
+    if (u.port !== "")
+      return "port";
+    return null;
+  }
+  function hintProblem(hint2, sha2562) {
+    if (typeof hint2 !== "string" || /[?#]/.test(hint2))
+      return "address";
+    const problem = publicAddressProblem(hint2);
+    if (problem === "address")
+      return "address";
+    const last = new URL(hint2).pathname.split("/").pop() ?? "";
+    if (!/^[0-9a-f]{64}$/.test(sha2562) || !new RegExp(`^${sha2562}(\\.[a-z0-9]{1,8})?$`, "i").test(last))
+      return "not-hash";
+    return problem;
+  }
+  function onFileHost(url, hosts2) {
+    let href;
+    try {
+      const u = new URL(url);
+      if (u.protocol !== "https:" || u.username || u.password)
+        return false;
+      href = u.href;
+    } catch {
+      return false;
+    }
+    return hosts2.some((host) => href.startsWith(host));
+  }
+  function parseFileHostList(events2, pubkey) {
+    const newest2 = events2.filter((e) => e.kind === FILE_HOST_LIST_KIND && e.pubkey === pubkey && verifyEvent(e)).sort((a, b) => b.created_at - a.created_at)[0];
+    if (!newest2)
+      return [];
+    const hosts2 = [];
+    for (const tag2 of newest2.tags) {
+      if (tag2[0] !== "server")
+        continue;
+      const host = cleanFileHost(tag2[1]);
+      if (host && !hosts2.includes(host))
+        hosts2.push(host);
+      if (hosts2.length >= FILE_HOST_LIMITS.list)
+        break;
+    }
+    return hosts2;
+  }
+
+  // packages/core/dist/item-picture.js
+  var ITEM_THUMB_MOST = 2e5;
+  var ITEM_PICTURE_SIDE = 1024;
+  function pictureType(b) {
+    if (b.length > 8 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71)
+      return "image/png";
+    if (b.length > 3 && b[0] === 255 && b[1] === 216 && b[2] === 255)
+      return "image/jpeg";
+    if (b.length > 12 && String.fromCharCode(...b.subarray(0, 4)) === "RIFF" && String.fromCharCode(...b.subarray(8, 12)) === "WEBP")
+      return "image/webp";
+    return null;
+  }
+  function itemPictureSize(bytes) {
+    const type = pictureType(bytes);
+    const size = type && pictureSize(bytes);
+    return size && size[0] > 0 && size[1] > 0 ? { type, width: size[0], height: size[1] } : null;
+  }
+  function checkItemPicture(bytes, hash) {
+    if (bytes.length > ITEM_THUMB_MOST)
+      return { ok: false, why: "bytes" };
+    if (bytesToHex(sha256(bytes)) !== hash)
+      return { ok: false, why: "hash" };
+    const size = itemPictureSize(bytes);
+    if (!size)
+      return { ok: false, why: "type" };
+    if (size.width > ITEM_PICTURE_SIDE || size.height > ITEM_PICTURE_SIDE)
+      return { ok: false, why: "side" };
+    return { ok: true, ...size };
   }
 
   // packages/core/dist/selling-terms.js
@@ -9155,7 +9318,6 @@ ${roomName}`)));
   }
 
   // packages/core/dist/make-item.js
-  var ITEM_THUMB_MOST = 2e5;
   function overHatLimits(bytes, count3) {
     const over = [];
     if (bytes > HAT_BUDGET.bytes)
@@ -9606,7 +9768,7 @@ ${roomName}`)));
     return d.nswp === SIGNER_PROTOCOL && d.v === SIGNER_VERSION && typeof d.t === "string" ? d : null;
   };
   var signerMessage = (message) => ({ nswp: SIGNER_PROTOCOL, v: SIGNER_VERSION, ...message });
-  var REFUSED_WORDS = 160;
+  var REFUSED_WORDS = 360;
   function readSignerReply(data) {
     const d = wrapped(data);
     if (!d)
@@ -9661,7 +9823,7 @@ ${roomName}`)));
       return asked2 ? { t: "confirm", id: d.id, ...asked2 } : null;
     }
     if (d.t === "refused")
-      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" ? { why: "not-sessions" } : {} };
+      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" || d.why === "declined" ? { why: d.why } : {} };
     if (d.t === "bagAdded" && hasEventShape(d.event))
       return { t: "bagAdded", id: d.id, event: d.event, ...d.had === true ? { had: true } : {} };
     if (d.t === "asking")
@@ -9672,6 +9834,8 @@ ${roomName}`)));
       return { t: "paid", id: d.id, ...isHex64(d.preimage) ? { preimage: d.preimage } : {} };
     if (d.t === "none")
       return { t: "none", id: d.id };
+    if (d.t === "unconfirmed")
+      return { t: "unconfirmed", id: d.id, ...typeof d.order === "string" && /^[\w-]{1,100}$/.test(d.order) ? { order: d.order } : {} };
     if ((d.t === "bought" || d.t === "receipt") && d.receipt && typeof d.receipt === "object") {
       const delivery = d.t === "bought" && typeof d.delivery === "string" && d.delivery.length > 0 && d.delivery.length <= DELIVERY_LIMIT ? d.delivery : void 0;
       const proof = parseProofWord(d.proof) ? { proof: d.proof } : {};
@@ -10071,7 +10235,7 @@ ${roomName}`)));
   function cleanMenuSettings(input) {
     return cleanSettings(input);
   }
-  var MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size"];
+  var MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size", "mouseNoted"];
   function reportedSettings(input) {
     const clean3 = cleanSettings(input);
     const out = {};
@@ -10241,112 +10405,6 @@ ${roomName}`)));
     if (data.mic !== void 0)
       return MIC_ANSWERS.includes(data.mic) ? { what: "mic", mic: data.mic } : null;
     return null;
-  }
-
-  // packages/core/dist/file-hosts.js
-  var FILE_HOST_LIST_KIND = 10063;
-  var FILE_HOSTS = ["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/", "https://blossom.bitblocks.network/"];
-  var SAME_FILES = [["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"]];
-  function onceEachHost(urls, same = SAME_FILES) {
-    const seen = /* @__PURE__ */ new Set();
-    const out = [];
-    for (const url of urls) {
-      const group = same.find((g) => g.some((host) => url.startsWith(host)));
-      if (group) {
-        if (seen.has(group))
-          continue;
-        seen.add(group);
-      }
-      if (!out.includes(url))
-        out.push(url);
-    }
-    return out;
-  }
-  var FILE_HOST_LIMITS = { list: 6, url: 200 };
-  function cleanFileHost(input) {
-    if (typeof input !== "string" || input.length > FILE_HOST_LIMITS.url)
-      return null;
-    try {
-      const u = new URL(input.trim());
-      if (u.protocol !== "https:" || u.username || u.password)
-        return null;
-      u.search = "";
-      u.hash = "";
-      const href = u.href;
-      return href.endsWith("/") ? href : `${href}/`;
-    } catch {
-      return null;
-    }
-  }
-  function fileExtension(hint2) {
-    try {
-      const last = new URL(hint2).pathname.split("/").pop() ?? "";
-      const ext = /\.[a-z0-9]{1,8}$/i.exec(last)?.[0];
-      return ext ? ext.toLowerCase() : "";
-    } catch {
-      return "";
-    }
-  }
-  function fileAt(host, sha2562, hint2 = "") {
-    return `${host}${sha2562}${fileExtension(hint2)}`;
-  }
-  var NOT_PUBLIC = /(^|\.)(local|localhost|internal|test|home\.arpa)$/;
-  function publicAddressProblem(url) {
-    if (typeof url !== "string")
-      return "address";
-    let u;
-    try {
-      u = new URL(url);
-    } catch {
-      return "address";
-    }
-    if (u.protocol !== "https:" || u.username || u.password)
-      return "address";
-    const host = u.hostname.toLowerCase();
-    if (host.endsWith(".") || host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host) || !host.includes(".") || NOT_PUBLIC.test(host))
-      return "name";
-    if (u.port !== "")
-      return "port";
-    return null;
-  }
-  function hintProblem(hint2, sha2562) {
-    if (typeof hint2 !== "string" || /[?#]/.test(hint2))
-      return "address";
-    const problem = publicAddressProblem(hint2);
-    if (problem === "address")
-      return "address";
-    const last = new URL(hint2).pathname.split("/").pop() ?? "";
-    if (!/^[0-9a-f]{64}$/.test(sha2562) || !new RegExp(`^${sha2562}(\\.[a-z0-9]{1,8})?$`, "i").test(last))
-      return "not-hash";
-    return problem;
-  }
-  function onFileHost(url, hosts2) {
-    let href;
-    try {
-      const u = new URL(url);
-      if (u.protocol !== "https:" || u.username || u.password)
-        return false;
-      href = u.href;
-    } catch {
-      return false;
-    }
-    return hosts2.some((host) => href.startsWith(host));
-  }
-  function parseFileHostList(events2, pubkey) {
-    const newest2 = events2.filter((e) => e.kind === FILE_HOST_LIST_KIND && e.pubkey === pubkey && verifyEvent(e)).sort((a, b) => b.created_at - a.created_at)[0];
-    if (!newest2)
-      return [];
-    const hosts2 = [];
-    for (const tag2 of newest2.tags) {
-      if (tag2[0] !== "server")
-        continue;
-      const host = cleanFileHost(tag2[1]);
-      if (host && !hosts2.includes(host))
-        hosts2.push(host);
-      if (hosts2.length >= FILE_HOST_LIMITS.list)
-        break;
-    }
-    return hosts2;
   }
 
   // packages/core/dist/acoustics.js
@@ -15269,6 +15327,22 @@ ${e.o.says}`;
 
   // packages/sdk/src/leaving.ts
   var onPurposeUntil = 0;
+  var LAST_WORDS_MS = 1e3;
+  var lastWords = /* @__PURE__ */ new Set();
+  function beforeLeaving(send) {
+    lastWords.add(send);
+    return () => void lastWords.delete(send);
+  }
+  function sendLastWords() {
+    if (!lastWords.size) return null;
+    return new Promise((done) => {
+      const timer = setTimeout(done, LAST_WORDS_MS);
+      void Promise.allSettled([...lastWords].map(async (send) => send())).then(() => {
+        clearTimeout(timer);
+        done();
+      });
+    });
+  }
   function leavingOnPurpose() {
     onPurposeUntil = Date.now() + 5e3;
   }
@@ -17380,6 +17454,7 @@ ${e.o.says}`;
         if (!chk.ok) throw new Error(`nswp-sdk: refusing portal destination (${chk.error.code})`);
       }
       const immersive = opts.immersive ?? !!opts.xrSession;
+      const lastWords2 = sendLastWords();
       const browser = window.nswp;
       const note = noteDoor(opts.ask ? "link" : void 0);
       const stay = (why) => {
@@ -17415,6 +17490,7 @@ ${e.o.says}`;
       const airlock = portal.airlockFor(opts);
       if (airlock) {
         const to = await toLocal(buildAirlockUrl(airlock, dest, carried(opts, immersive)));
+        if (lastWords2) await lastWords2;
         note("went");
         leavingOnPurpose();
         location.assign(to);
@@ -17438,6 +17514,7 @@ ${e.o.says}`;
         }
       }
       const way = await toLocal(buildWayUrl(airlock, carried(opts, immersive)));
+      await sendLastWords();
       noteDoor("home")("went");
       leavingOnPurpose();
       location.assign(way);
@@ -17458,6 +17535,7 @@ ${e.o.says}`;
         }
       }
       const way = await toLocal(buildWayUrl(main2.url, carried(opts, immersive)));
+      await sendLastWords();
       noteDoor("main")("went");
       leavingOnPurpose();
       location.assign(way);
@@ -17520,6 +17598,7 @@ ${e.o.says}`;
         }
       }
       const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "identity" ? true : what }));
+      await sendLastWords();
       leavingOnPurpose();
       location.assign(to);
       return true;
@@ -17541,6 +17620,7 @@ ${e.o.says}`;
         }
       }
       const doors3 = await toLocal(buildWayUrl(airlock, { ...carried(opts, immersive), doors: true }));
+      await sendLastWords();
       leavingOnPurpose();
       location.assign(doors3);
       return true;
@@ -17586,7 +17666,7 @@ ${e.o.says}`;
     go2.onclick = () => {
       if (!chk?.ok || go2.disabled || cancelled) return;
       go2.disabled = true;
-      void toLocal(buildArrivalUrl(chk.value.url, dest.entryPoint ? { entry: dest.entryPoint } : {})).then((to) => {
+      void toLocal(buildArrivalUrl(chk.value.url, { ...dest.entryPoint ? { entry: dest.entryPoint } : {}, ...dest.item ? { item: dest.item } : {} })).then((to) => {
         if (cancelled) return;
         leavingOnPurpose();
         location.assign(to);
@@ -17758,7 +17838,7 @@ ${e.o.says}`;
     const readLocal = (who2, slot) => {
       try {
         const kept2 = JSON.parse(store2?.getItem(keyFor(who2, slot)) ?? "null");
-        return kept2 && typeof kept2.data === "string" && typeof kept2.at === "number" ? { data: kept2.data, at: kept2.at } : null;
+        return kept2 && typeof kept2.data === "string" && typeof kept2.at === "number" ? { data: kept2.data, at: kept2.at, ...typeof kept2.sent === "number" ? { sent: kept2.sent } : {} } : null;
       } catch {
         return null;
       }
@@ -17766,7 +17846,8 @@ ${e.o.says}`;
     const writeLocal = (who2, slot, kept2) => {
       try {
         if (!store2) return false;
-        store2.setItem(keyFor(who2, slot), JSON.stringify(kept2));
+        const sent = kept2.sent ?? readLocal(who2, slot)?.sent;
+        store2.setItem(keyFor(who2, slot), JSON.stringify({ data: kept2.data, at: kept2.at, ...sent !== void 0 ? { sent } : {} }));
         return true;
       } catch {
         return false;
@@ -17794,23 +17875,96 @@ ${e.o.says}`;
       const there = who2 ? await fromAccount(slot).catch(() => null) : null;
       const newest2 = there && (!here || there.at >= here.at) ? { ...there, from: "account" } : here ? { ...here, from: "device" } : null;
       if (newest2?.from === "account") writeLocal(who2, slot, { data: newest2.data, at: newest2.at });
-      if (who2 && newest2?.from === "device" && !taking.has(slot)) {
+      if (who2 && newest2?.from === "device" && !taking.has(slot) && !waiting3.has(keyFor(who2, slot))) {
         taking.add(slot);
         void toAccount(newest2.data, slot, who2).catch(() => false).then(() => taking.delete(slot));
       }
-      return newest2 && newest2.data !== "" ? newest2 : null;
+      return newest2 && newest2.data !== "" ? { data: newest2.data, at: newest2.at, from: newest2.from } : null;
     };
     const taking = /* @__PURE__ */ new Set();
-    const toAccount = async (data, slot, who2) => {
+    const waiting3 = /* @__PURE__ */ new Map();
+    const ownKnown = /* @__PURE__ */ new Map();
+    const lastSent = /* @__PURE__ */ new Map();
+    const sentAt = (who2, slot) => {
+      const at = Math.max(lastSent.get(keyFor(who2, slot)) ?? -Infinity, readLocal(who2, slot)?.sent ?? -Infinity);
+      return at > now() ? -Infinity : at;
+    };
+    const page = opts.page !== void 0 ? opts.page : typeof document !== "undefined" ? document : null;
+    const hidden2 = () => page?.visibilityState === "hidden";
+    const onHidden = () => {
+      if (hidden2()) void flush();
+    };
+    const flush = async () => {
+      await Promise.all([...waiting3.values()].map((w) => sendNow(w, true)));
+    };
+    let stopLeaving = null;
+    const listen = () => {
+      if (waiting3.size > 0 && !stopLeaving) {
+        page?.addEventListener("visibilitychange", onHidden);
+        const stop = beforeLeaving(flush);
+        stopLeaving = () => {
+          page?.removeEventListener("visibilitychange", onHidden);
+          stop();
+        };
+      } else if (waiting3.size === 0) {
+        stopLeaving?.();
+        stopLeaving = null;
+      }
+    };
+    const drop = (w) => {
+      clearTimeout(w.timer);
+      const key = keyFor(w.who, w.slot);
+      if (waiting3.get(key) === w) waiting3.delete(key);
+      listen();
+    };
+    const wait = (w, ms) => {
+      const key = keyFor(w.who, w.slot);
+      const before = waiting3.get(key);
+      if (before) clearTimeout(before.timer);
+      waiting3.set(key, w);
+      w.timer = setTimeout(() => void sendNow(w), ms);
+      w.timer.unref?.();
+      listen();
+    };
+    const sendNow = async (w, leaving3 = false) => {
+      const key = keyFor(w.who, w.slot);
+      drop(w);
+      const signed = await w.signed;
+      if (!signed) return false;
+      const before = sentAt(w.who, w.slot);
+      lastSent.set(key, now());
+      const own2 = leaving3 && ownKnown.get(w.who) || await ownRelays(w.who);
+      ownKnown.set(w.who, own2);
+      const sent = await sendWell(signed, { own: own2, usual: usual(), publish, query, now }).catch(() => null);
+      if (sent && sent.took > 0) {
+        const here = readLocal(w.who, w.slot);
+        if (here) writeLocal(w.who, w.slot, { ...here, sent: now() });
+        return true;
+      }
+      lastSent.set(key, before);
+      if (!waiting3.has(key)) wait(w, SAVE_LIMITS.sendMs);
+      return false;
+    };
+    const toAccount = async (data, slot, who2, atOnce = false) => {
       const s = signer();
       if (!s || s.state !== "unlocked" || s.pubkey !== who2) return false;
-      const signed = await s.save(slot, data).catch(() => null);
-      if (!signed) return false;
-      writeLocal(who2, slot, { data, at: signed.created_at });
-      const sent = await sendWell(signed, { own: await ownRelays(who2), usual: usual(), publish, query, now }).catch(() => null);
-      return !!sent && sent.took > 0;
+      const signed = s.save(slot, data).then(
+        (event) => {
+          const here = readLocal(who2, slot);
+          if (event && (!here || here.data === data)) writeLocal(who2, slot, { data, at: event.created_at });
+          return event;
+        },
+        () => null
+      );
+      const w = { who: who2, slot, signed };
+      const due = sentAt(who2, slot) + SAVE_LIMITS.sendMs - now();
+      wait(w, Math.max(0, Math.min(due, SAVE_LIMITS.sendMs)));
+      if (atOnce || hidden2() || due <= 0) return await sendNow(w) ? "sent" : false;
+      if (await signed) return "waits";
+      drop(w);
+      return false;
     };
-    const save2 = async (data, slotIn) => {
+    const save2 = async (data, slotIn, how = {}) => {
       const slot = cleanSlot(slotIn ?? SAVE_SLOT);
       if (!slot || !fitsInSave(data)) return { kept: "nowhere", said: "That is too much to save, or not a slot's name." };
       const s = signer();
@@ -17818,10 +17972,12 @@ ${e.o.says}`;
       const at = Math.floor(now() / 1e3);
       const here = writeLocal(who2, slot, { data, at });
       if (!s || !who2) return here ? { kept: "device", said: "Saved on this device. Sign in to keep it with your account." } : { kept: "nowhere", said: "This browser wouldn't keep it." };
-      if (await toAccount(data, slot, who2).catch(() => false)) return { kept: "account", said: "Saved to your account." };
+      const went = await toAccount(data, slot, who2, how.now === true).catch(() => false);
+      if (went === "sent") return { kept: "account", said: "Saved to your account." };
+      if (went === "waits") return { kept: "device", later: true, said: "Saved. It reaches your account in a few minutes, or as you leave." };
       return here ? { kept: "device", said: "Saved on this device. It didn't reach your account this time." } : { kept: "nowhere", said: "That wasn't saved." };
     };
-    return { load: load3, save: save2, clear: (slot) => save2("", slot) };
+    return { load: load3, save: save2, flush, clear: (slot) => save2("", slot, { now: true }) };
   }
 
   // packages/sdk/src/signing-in.ts
@@ -17884,6 +18040,7 @@ ${e.o.says}`;
     pickFile: () => Promise.resolve(null),
     tip: () => Promise.resolve(false),
     buy: () => Promise.resolve(null),
+    buyAnswer: () => Promise.resolve({ is: "unanswered" }),
     have: () => Promise.resolve(null),
     panel: false,
     lock() {
@@ -18074,7 +18231,7 @@ ${e.o.says}`;
         o.unanswered?.();
         done(null);
       }, o.within ?? 8e3);
-      put.set(request.id, { shown: false, finish: (reply) => done(reply ? read6(reply) : null), timer, ...o.drawn ? { drawn: o.drawn } : {}, ...o.progress ? { progress: o.progress } : {} });
+      put.set(request.id, { shown: false, finish: (reply) => done(reply ? read6(reply) : null), timer, ...o.whole ? { whole: true } : {}, ...o.drawn ? { drawn: o.drawn } : {}, ...o.progress ? { progress: o.progress } : {} });
       tell2(request);
     });
     const onMessage = (e) => {
@@ -18158,7 +18315,7 @@ ${e.o.says}`;
           return;
         }
         if (reply.t === "refused") heard(reply.words);
-        if (reply.t !== "asking" || askedFor !== void 0) return end(reply.t === "refused" && !reply.why || reply.t === "confirm" ? null : reply);
+        if (reply.t !== "asking" || askedFor !== void 0) return end(reply.t === "refused" && !reply.why && !personal.whole || reply.t === "confirm" ? null : reply.t === "refused" && personal.no ? { ...reply, why: "declined" } : reply);
         if (personal.shown) return;
         personal.shown = true;
         clearTimeout(personal.timer);
@@ -18391,6 +18548,7 @@ ${e.o.says}`;
         answering.set(id2, c.ask);
         const personal = put.get(c.ask);
         if (personal) {
+          personal.no = !yes;
           clearTimeout(personal.timer);
           personal.timer = setTimeout(() => {
             put.delete(c.ask);
@@ -18518,14 +18676,27 @@ ${e.o.says}`;
         if (state !== "unlocked" || !frame2 || sats === null || o.to !== void 0 && !isHex64(o.to)) return Promise.resolve(false);
         return putToThem({ t: "tip", id: `t${++n}`, sats, ...o.to ? { to: o.to } : {} }, (reply) => reply.t === "paid" ? true : null).then((paid) => paid === true);
       },
-      buy(listing) {
+      async buy(listing) {
+        const answer = await this.buyAnswer(listing);
+        if (answer.is !== "bought") return null;
+        const { is: _is, ...got } = answer;
+        return got;
+      },
+      async buyAnswer(listing) {
         const asked2 = cleanListing(listing) || cleanThingSold(listing);
-        if (state !== "unlocked" || !frame2 || !asked2) return Promise.resolve(null);
-        return putToThem({ t: "buy", id: `b${++n}`, listing: asked2 }, (reply) => {
-          if (reply.t !== "bought") return null;
-          const checked = readReceipt(reply.receipt, { listing: asked2, buyer: pubkey ?? "" });
-          return checked.ok ? { ...checked.receipt, event: reply.receipt, delivery: reply.delivery ?? null, proof: reply.proof ?? null } : null;
-        });
+        if (state !== "unlocked" || !frame2 || !asked2) return { is: "unanswered" };
+        const answer = await putToThem(
+          { t: "buy", id: `b${++n}`, listing: asked2 },
+          (reply) => {
+            if (reply.t === "unconfirmed") return { is: "unconfirmed", order: reply.order ?? null };
+            if (reply.t === "refused") return reply.why === "declined" ? { is: "declined" } : reply.words ? { is: "refused", words: reply.words } : null;
+            if (reply.t !== "bought") return null;
+            const checked = readReceipt(reply.receipt, { listing: asked2, buyer: pubkey ?? "" });
+            return checked.ok ? { is: "bought", ...checked.receipt, event: reply.receipt, delivery: reply.delivery ?? null, proof: reply.proof ?? null } : { is: "unconfirmed", order: null };
+          },
+          { whole: true }
+        );
+        return answer ?? { is: "unanswered" };
       },
       have(listing) {
         const asked2 = cleanListing(listing) || cleanThingSold(listing);
@@ -20133,7 +20304,7 @@ ${e.o.says}`;
         () => {
           const buying = gate2.buy(offer.listing).then((bought) => {
             if (bought) controls2.say(`Bought: ${offer.name}. The way is open ${untilWords(gate2.until)}.`);
-            else controls2.say("That didn't finish, and the way is still shut. If you did pay, press Buy again: it finds what you paid for and charges nothing more.");
+            else controls2.say("That didn't finish, and the way is still shut. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.");
           });
           return { shown: true, gone: buying };
         },
@@ -59641,7 +59812,9 @@ void main() {
         return named2 && showsItems() ? file(named2, ITEM_BUDGET.sound, item.id) : null;
       },
       async thumb(item) {
-        return item.thumb && showsItems() ? file(item.thumb, ITEM_BUDGET.thumb, item.id) : null;
+        if (!item.thumb || !showsItems()) return null;
+        const bytes = await file(item.thumb, ITEM_BUDGET.thumb, item.id);
+        return bytes && checkItemPicture(bytes, item.thumb.sha256).ok ? bytes : null;
       },
       elsewhere: (item) => [item.model, item.script].some((f) => !!f && refused.has(f.sha256)),
       fault: (item) => [item.model, item.script].map((f) => f ? faults.get(f.sha256) : void 0).find((f) => !!f) ?? null,
@@ -73664,17 +73837,25 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
 
   // packages/sdk/src/selling.ts
+  var LOOK_AGAIN_MS = [4e3, 1e4, 2e4, 4e4, 9e4];
+  var UNSURE = "That didn't finish. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.";
   function salePrice(thing) {
     const sats = `${thing.sats.toLocaleString("en-US")} sat${thing.sats === 1 ? "" : "s"}`;
     if (thing.term === null) return sats;
     const days = thing.term / 86400;
     return Number.isInteger(days) ? `${sats} for ${days} day${days === 1 ? "" : "s"}` : `${sats} for ${Math.round(thing.term / 3600)} hours`;
   }
+  var buyFrom = async (signer, thing) => {
+    if (signer.buyAnswer) return signer.buyAnswer(thing);
+    const got = await signer.buy(thing);
+    return got ? { is: "bought", delivery: null, ...got, proof: got.proof ?? null } : { is: "unanswered" };
+  };
   function createSelling(o) {
     const open3 = o.open ?? SELLING_OPEN;
     const now = o.now ?? (() => Math.floor(Date.now() / 1e3));
     const answered = /* @__PURE__ */ new Map();
     const asking = /* @__PURE__ */ new Set();
+    const unfinished = /* @__PURE__ */ new Map();
     const listeners = /* @__PURE__ */ new Set();
     const changed = () => {
       for (const fn of [...listeners]) {
@@ -73708,6 +73889,26 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         changed();
       });
     };
+    const lookAgain = async (thing, k, name) => {
+      const mine = {};
+      unfinished.set(k, mine);
+      changed();
+      for (const ms of LOOK_AGAIN_MS) {
+        await new Promise((ok) => setTimeout(ok, ms));
+        if (unfinished.get(k) !== mine || key(thing) !== k) return null;
+        const got = await o.signer()?.have(thing).catch(() => null) ?? null;
+        if (unfinished.get(k) !== mine || key(thing) !== k) return null;
+        if (!got || !check2(thing, got.event)) continue;
+        keep7(k, got);
+        return `The receipt came: ${name} is yours, in every world.`;
+      }
+      return `No receipt for ${name} yet. Press Buy again to look for it: what you paid is looked for first, and you see what is left to pay before anything goes.`;
+    };
+    const keep7 = (k, got) => {
+      answered.set(k, { event: got.event, proof: got.proof ?? null });
+      unfinished.delete(k);
+      changed();
+    };
     return {
       answer(thing) {
         const sale = forSale(thing);
@@ -73719,7 +73920,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         }
         const got = answered.get(k) ?? null;
         const held2 = check2(thing, got?.event ?? null);
-        return held2 && got ? { is: "yours", thing: sale, until: held2.until, receipt: got.event, proof: got.proof } : { is: "for-sale", thing: sale };
+        return held2 && got ? { is: "yours", thing: sale, until: held2.until, receipt: got.event, proof: got.proof } : { is: "for-sale", thing: sale, ...unfinished.has(k) ? { unfinished: true } : {} };
       },
       own(thing) {
         const a = this.answer(thing);
@@ -73731,12 +73932,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (!sale) return { ok: false, said: "That isn't for sale." };
         const signer = o.signer();
         if (!signer || !o.me()) return { ok: false, said: "Sign in to buy it: what you buy goes with you to every world." };
-        const got = await signer.buy(thing).catch(() => null);
-        const held2 = check2(thing, got?.event ?? null);
-        if (!got || !held2) return { ok: false, said: `Not bought: nothing was charged for ${sale.name}.` };
-        answered.set(key(thing), { event: got.event, proof: got.proof ?? null });
-        changed();
-        return { ok: true, said: `${sale.name} is yours, in every world.` };
+        const k = key(thing);
+        const answer = await buyFrom(signer, thing).catch(() => ({ is: "unanswered" }));
+        if (answer.is === "bought" && check2(thing, answer.event)) {
+          keep7(k, answer);
+          return { ok: true, said: `${sale.name} is yours, in every world.` };
+        }
+        if (answer.is === "bought" || answer.is === "unconfirmed") return { ok: false, said: "Paid, but the receipt isn't here yet. Don't pay again: it is being looked for.", later: lookAgain(thing, k, sale.name) };
+        if (answer.is === "declined") return { ok: false, said: unfinished.has(k) ? `Nothing more was charged for ${sale.name}. Press Buy again when you want to finish it.` : `Not bought: nothing was charged for ${sale.name}.` };
+        return { ok: false, said: answer.is === "refused" ? answer.words : UNSURE };
       },
       onChange(fn) {
         listeners.add(fn);
@@ -73855,6 +74059,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (!(adding ? bag.canAdd() : bag.canChange())) return say3("Your bag is changed at your home, not from here.");
       if (opts.allowed && !opts.allowed() && opts.ask) return say3(opts.ask(() => void now()));
       void now();
+    };
+    const buyIt = async (item) => {
+      const done = await opts.selling.buy(item);
+      refresh();
+      void done.later?.then((words2) => {
+        if (words2) say3(words2);
+        refresh();
+      });
+      return done;
     };
     const saleOf = (item) => opts.selling?.answer(item) ?? { is: "free" };
     const priced = (item) => {
@@ -74240,18 +74453,17 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           } });
         if (sale.is === "for-sale" || sale.is === "not-known") {
           const buying = sale.is === "not-known";
+          const unfinished = sale.is === "for-sale" && !!sale.unfinished;
           add({
             id: "bag-buy",
             icon: "save",
             tone: "primary",
-            label: buying ? `${sale.thing.name}: for sale, ${salePrice(sale.thing)}. Checking whether you have it\u2026` : `Buy ${sale.thing.name} \xB7 ${salePrice(sale.thing)}`,
-            short: "Buy",
+            label: buying ? `${sale.thing.name}: for sale, ${salePrice(sale.thing)}. Checking whether you have it\u2026` : unfinished ? `Buy ${sale.thing.name} again: what you paid is looked for first` : `Buy ${sale.thing.name} \xB7 ${salePrice(sale.thing)}`,
+            short: unfinished ? "Buy again" : "Buy",
             act: async () => {
               if (buying) return say3("Checking whether you have it already: a moment.");
               say3(`Buying ${sale.thing.name}: your sign-in address shows the price and who gets what.`);
-              const done = await opts.selling.buy(item);
-              say3(done.said);
-              refresh();
+              say3((await buyIt(item)).said);
             }
           });
         } else if (puttingOn === item) add({ id: "bag-taking", icon: "check", label: `Putting ${titleOf(item)} on\u2026`, act: () => say3("It is on its way: its files are being fetched and checked.") });
@@ -74515,9 +74727,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       },
       async buy(item) {
         if (!opts.selling) return { ok: false, said: "Nothing is sold here." };
-        const done = await opts.selling.buy(item);
-        refresh();
-        return done;
+        return buyIt(item);
       },
       async wear(item) {
         if (!opts.wear) return { ok: false, said: "Nothing is worn on the head in this place." };
@@ -77482,26 +77692,46 @@ ${who2}`;
     [22, 7.5],
     [-14, 8.5],
     [14, 8.5],
+    [-54, 8],
+    [54, 8],
+    [-57, 6.5],
+    [57, 6.5],
+    [-60, 5.5],
+    [60, 5.5],
     [0, 7]
   ];
   var MAIN_DOOR_ROOM = { halfWide: 1.4, before: 1.6, fromDoors: DOOR_SPACING + 1, mainHalf: 1.28, doorHalf: 1.01, openingHalf: PORTAL_WIDTH / 2, hiddenMost: 0.25 };
+  function centrepieceSetting(said3) {
+    const o = said3;
+    if (!o || typeof o !== "object" || !Array.isArray(o.at) || o.at.length !== 2 || !o.at.every((n) => typeof n === "number" && Number.isFinite(n))) return null;
+    const half = o.half === void 0 ? 1 : o.half;
+    if (typeof half !== "number" || !Number.isFinite(half) || half <= 0) return null;
+    return { at: [o.at[0], o.at[1]], half };
+  }
   var RAD = Math.PI / 180;
-  function spotsFor(o) {
+  function spotsFor(o, spots = MAIN_DOOR_SPOTS) {
     const [ax, az] = o.at;
-    return MAIN_DOOR_SPOTS.map((spot) => {
+    return spots.map((spot) => {
       const [deg, far] = spot;
       const a = (o.yaw + deg) * RAD;
       const x = ax - Math.sin(a) * far;
       const z = az - Math.cos(a) * far;
       const doors3 = o.doors ?? [];
-      const why = doors3.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors) ? "near a door" : doors3.some((d) => hides([ax, az], d, [x, z])) ? "hides a door" : (o.keepSeen ?? []).some((k) => hides([ax, az], k.at, [x, z], k.half)) ? "hides the welcome" : null;
+      const c = o.centrepiece;
+      const why = c && (Math.hypot(c.at[0] - x, c.at[1] - z) < c.half + MAIN_DOOR_ROOM.mainHalf || hides([ax, az], c.at, [x, z], c.half, 0)) ? "hides the centrepiece" : doors3.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors) ? "near a door" : doors3.some((d) => hides([ax, az], d, [x, z])) ? "hides a door" : (o.keepSeen ?? []).some((k) => hides([ax, az], k.at, [x, z], k.half)) ? "hides the welcome" : (
+        // The line straight ahead, as they arrive, is the world's own: what it is about stands there, solid or not (the
+        // Observatory's orrery, 2026-12-21). The door's frame never crosses it.
+        Math.cos(deg * RAD) > 0 && Math.abs(Math.sin(deg * RAD)) * far < MAIN_DOOR_ROOM.mainHalf ? "covers the middle" : null
+      );
       const facing = Math.atan2(ax - x, az - z) / RAD;
       const { floor, between } = floorFor(ax, az, x, z);
       return { x: round2(x), z: round2(z), facing: round2(facing), points: [...floor, ...between], floor, between, spot, why };
     });
   }
   function mainDoorCandidates(o, which = "clear of the doors") {
-    return spotsFor(o).filter((c) => c.why === null === (which === "clear of the doors")).map(({ x, z, facing, points, floor, between }) => ({ x, z, facing, points, floor, between }));
+    const all = spotsFor(o).filter((c) => (c.why === null || c.why === "covers the middle") === (which === "clear of the doors"));
+    const besides = all.filter((c) => c.why !== "hides the centrepiece");
+    return (besides.length ? besides : all).map(({ x, z, facing, points, floor, between, why }) => ({ x, z, facing, points, floor, between, ...why === "covers the middle" ? { middle: true } : {} }));
   }
   function floorFor(ax, az, x, z) {
     const { halfWide, before } = MAIN_DOOR_ROOM;
@@ -77533,7 +77763,7 @@ ${who2}`;
     const r = (ps) => ps.map(([px, pz]) => [round2(px), round2(pz)]);
     return { floor: r(points), between: r(between) };
   }
-  function hides(at, door2, spot, doorHalf = MAIN_DOOR_ROOM.doorHalf) {
+  function hides(at, door2, spot, doorHalf = MAIN_DOOR_ROOM.doorHalf, hiddenMost = MAIN_DOOR_ROOM.hiddenMost) {
     const lx = door2[0] - at[0];
     const lz = door2[1] - at[1];
     const len = Math.hypot(lx, lz);
@@ -77541,7 +77771,7 @@ ${who2}`;
     const along = ((spot[0] - at[0]) * lx + (spot[1] - at[1]) * lz) / len;
     if (along <= 0 || along >= len) return false;
     const off = Math.abs((spot[0] - at[0]) * lz - (spot[1] - at[1]) * lx) / len;
-    const { mainHalf, hiddenMost } = MAIN_DOOR_ROOM;
+    const { mainHalf } = MAIN_DOOR_ROOM;
     const seen = doorHalf * along / len;
     return off < mainHalf + seen * (1 - 2 * hiddenMost);
   }
@@ -77748,8 +77978,9 @@ ${who2}`;
     const num5 = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? v2 : 0;
     const pair = (v2) => Array.isArray(v2) ? [num5(v2[0]), num5(v2[1])] : [0, 0];
     const doors3 = Array.isArray(o.doors) ? o.doors.slice(0, 200).map(pair) : [];
-    const spots = mainDoorCandidates({ at: pair(o.at), yaw: num5(o.yaw), doors: doors3 });
-    const rest = mainDoorCandidates({ at: pair(o.at), yaw: num5(o.yaw), doors: doors3 }, "the rest");
+    const asked2 = { at: pair(o.at), yaw: num5(o.yaw), doors: doors3, centrepiece: centrepieceSetting(o.centrepiece) };
+    const spots = mainDoorCandidates(asked2);
+    const rest = mainDoorCandidates(asked2, "the rest");
     return JSON.stringify({ place: { title: place.title, url: place.url }, spots, rest });
   }
   function wantsStill() {
