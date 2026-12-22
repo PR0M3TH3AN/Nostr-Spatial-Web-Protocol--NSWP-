@@ -41,7 +41,7 @@ engine can pass to a page:
 | `NSWP.signIn(state)` | To their own client, to say who they are, for a visitor whose client named no sign-in address. Where it named one (the reference client does), signing in is the menu's own row, in a window of that address, and they never leave your world: see "The same sign-in" below. False if they came through no client, or through one on a site the page doesn't name. |
 | `NSWP.who()` | Who they are here, now, as JSON: `guest` true, or `name`, `pubkey`, `picture` and `about`. A `who` event says when it changes: they signed in or out in the menu. |
 | `NSWP.save(data, slot)` | Keep this text for the visitor, in a slot (`"main"` unless named). On their device at once, and with their account if they are signed in here. A `saved` event says where: `kept` is `account`, `device` or `nowhere`, with `said` as words for them. |
-| `NSWP.load(slot)` | Ask for what was kept. A `loaded` event answers: `found`, and then `data`, `at` and `from`. |
+| `NSWP.load(slot)` | Ask for what was kept. A `loaded` event answers: `found`, and then `data`, `at` and `from`; `away` is true where their account couldn't be asked. |
 | `NSWP.crossing()` | Where the crossing's room is: `"arriving"`, `"opening"`, `"none"`, `"leaving"`, `"shut"` or `"failed"`. A `crossing` event says when it changes. |
 | `NSWP.loading(fraction, words?)` | How much of the world has arrived, 0 to 1 (-1 where it can't be said). Before the doors open, the line of light over them fills: the page that starts the engine calls it. Once the visitor is in, it is a line in their menu, with `words` (plain text, at most 80 characters). |
 | `NSWP.loaded()` | The world has finished loading: the line in the menu goes. `loading(1)` does the same. |
