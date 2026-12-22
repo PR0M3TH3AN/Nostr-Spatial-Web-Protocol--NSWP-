@@ -4,13 +4,16 @@
   terminal open.
 - **Who:** the NSWP builder (the kit), then BitPortal (a few lines in its shell).
 - **State:** proven, for kit 0.176.0. Until then the menu's own rows ("Put your computers away", "Close your
-  computers") work.
+  computers") work, and Escape frees the mouse.
 
 ## What goes wrong
 
 At a computer, somebody who moves the intense way has "Your computers" open over a world and closes the menu. The world
 takes the mouse to look round with, as it does whenever the menu closes. The next press on the window's "Put away" then
 goes to the world, though nothing lies over the button. With the mouse free, the same press works at once.
+
+Measured: before the press the world's canvas holds the mouse, and it hears all of the press; the page above hears none.
+From the kit's code, not measured: that it is the closing menu which asks for the mouse.
 
 ## What changes
 
@@ -26,6 +29,6 @@ goes to the world, though nothing lies over the button. With the mouse free, the
 ## Done looks like
 
 - A trial in a browser that does give the mouse to a page: window open, menu closed, one press on "Put away" and one on
-  "Close", each heard at once. It is red today.
+  "Close", each heard at once. The mouse must be the world's before each press, or it is green by luck. Red today.
 - After that: BitPortal closes the menu as it opens the window, and the chat's own guard for the same thing
   (`src/shell/conversation.ts` there) can go.
