@@ -57,3 +57,17 @@
 - **State:** BitBrowser's build 2026-12-21-voice opens that box in front, and is on the update feed. **Not proven on a Quest.**
   If the screen still goes black, there is another cause.
 - In that build, listening ends at the first pause of about a second. Speak without a break, or press again.
+
+## Pictures Claude sends, in the chat (asked 2026-12-22)
+
+- The owner, in the Agents panel: "I still can not see images that Claude sends in its thoughts or chat inside agents chat.
+  The runner should post them to blossom and link them as private image files in my blossom".
+- **Why:** the helper only ever offered a file in an export folder, linked by its path. Claude's sessions don't work that way. In
+  three days those on the laptop had sent about 1,350 pictures and looked at about 4,700, and none could show.
+- **Done looks like:** a picture Claude sent stands in its reply and opens by itself. One it looked at is under its steps.
+  Blossom holds only sealed bytes.
+- **State:** built the same day, not merged (nswp-agents 284, D393, and BitPortal 701). The desktop's tests come first, then one
+  restart of the helper. Not tried with the live Blossom or on a Quest.
+- **Not as asked yet:** they are held on Blossom for a day under the computer's own key, not in the owner's own Files. Only
+  BitLogin can write there, with a press each time. After a day the computer sends them again, if it still has them.
+- **Left:** Codex's pictures, clips, and the pictures the owner put in (shown as "[picture]").
