@@ -5,6 +5,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **A world's own door names BitRelay and two more relays.** A world that puts BitRelay first named it and one other, so the door had one relay less than it seemed. A world that doesn't name BitRelay keeps the same address, and a door made earlier is still the same door (`relayHints` in core, docs/controls-kit.md).
+- **Forge: a world that loads in pieces no longer plants everything again after each stroke.** Letting go of the brush there held the picture, on a wooded map for most of a second. Only plants on ground that moved are checked now, as in a world opened whole. The first stroke after new land arrives still plants everything. Every plant ends up exactly where it did before.
 
 ## 0.174.0
 
