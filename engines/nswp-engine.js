@@ -65974,6 +65974,8 @@ void main() {
     d.scene.add(heldTag.group);
     const ownGrips = createOwnGrips({ renderer: d.renderer, controllers: d.controllers, rig: d.rig, ...d.grips ? { grips: d.grips } : {} });
     const gripOf = (side) => ownGrips.of(side);
+    const badges = [];
+    const badgesMet = [];
     const avatars = /* @__PURE__ */ new Map();
     const roomId = createRoomIds();
     const pendingStreams = /* @__PURE__ */ new Map();
@@ -67420,9 +67422,10 @@ void main() {
         return read6?.ok ? read6.value.look : plainSeed ?? (plainSeed = `plain-${Math.random().toString(36).slice(2, 12)}`);
       },
       personAt(raycaster) {
-        const badges = [...avatars.values()].filter((a) => a.picture && a.root.visible).map((a) => a.picture);
+        badges.length = badgesMet.length = 0;
+        for (const a of avatars.values()) if (a.picture && a.root.visible) badges.push(a.picture);
         if (!badges.length) return null;
-        const hit = raycaster.intersectObjects(badges, false)[0];
+        const hit = raycaster.intersectObjects(badges, false, badgesMet)[0];
         if (hit) noteHit(raycaster, hit);
         return hit ? String(hit.object.userData.person) : null;
       },
