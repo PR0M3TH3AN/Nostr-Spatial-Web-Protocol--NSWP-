@@ -700,14 +700,31 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       hidden: () => main() || (id === "mine" && !signed()),
       act: () => browse.show(name),
     });
-  add({ id: "fg-tests", kind: "line", label: "Performance tests", hidden: main, act() {} });
-  add({
-    id:"fg-test-lantern",icon:"look",label:"Lantern Tarn · Builders · 640 m",hidden:main,
-    act:()=>load(async()=>{
+  // True once the map is in. Where it was refused or failed, the builder has been told why.
+  const openLantern = f.openLantern = async () => {
+    const was=f.recipe();
+    await load(async()=>{
       const result=await opening(new URL("/?recipe=/lantern-tarn.json",location.href));
       if(result.refused)throw Error("Lantern Tarn unavailable. Try again.");
       return result;
-    },false,false,undefined,"lantern-tarn"),
+    },false,false,undefined,"lantern-tarn");
+    return f.recipe()!==was;
+  };
+  // A test's page, or back from one. Whatever is being drawn is kept on this device before the page changes.
+  const leaveFor = (path: Parameters<typeof openForgePage>[0], text: string, doing: string) => run(text, async () => {
+    if (f.team?.active) throw Error("Leave co-op before " + doing + ".");
+    if (f.busyDrawing || f.hydrating || !f.ready) throw Error("Finish editing before " + doing + ".");
+    const stream = f.stream;
+    if (stream?.editing && (device.getItem(stream.draftKey(f.prefix) + "last") ?? "[]") !== JSON.stringify(stream.overlay))
+      throw Error("Save a full copy of the regional draft before leaving.");
+    await preserveDraft(who, f.root);
+    openForgePage(path, f.inXR);
+  });
+  f.leaveTest = () => void leaveFor("/", "Opening Forge…", "going back");
+  add({ id: "fg-tests", kind: "line", label: "Performance tests", hidden: main, act() {} });
+  add({
+    id:"fg-test-lantern",icon:"look",label:"Lantern Tarn · Builders · 640 m",hidden:main,
+    act:()=>void openLantern(),
   });
   for (const [example, label] of [
     ["stress", "Bellwater 320 m · BitPulse"],
@@ -718,15 +735,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       icon: "play",
       label,
       hidden: main,
-      act: () => run("Opening performance test…", async () => {
-        if (f.team?.active) throw Error("Leave co-op before starting a performance test.");
-        if (f.busyDrawing || f.hydrating || !f.ready) throw Error("Finish editing before starting a performance test.");
-        const stream = f.stream;
-        if (stream?.editing && (device.getItem(stream.draftKey(f.prefix) + "last") ?? "[]") !== JSON.stringify(stream.overlay))
-          throw Error("Save a full copy of the regional draft before leaving.");
-        await preserveDraft(who, f.root);
-        openForgePage(`/?example=${example}`, f.inXR);
-      }),
+      act: () => void leaveFor(`/?example=${example}`, "Opening performance test…", "starting a performance test"),
     });
   }
   add({
