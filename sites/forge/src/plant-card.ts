@@ -6,7 +6,9 @@ export const heights = [6, 36, 68] as const;
 /** A grown plant as plain lists, so a worker can take its pictures. */
 export type Shape = { position: ArrayLike<number>; color: ArrayLike<number>; uv?: ArrayLike<number>; index: ArrayLike<number> };
 export type Leaf = { data: ArrayLike<number>; width: number; height: number; cut: number };
-export type Card = { data: Uint8Array; tile: number; width: number; height: number; centre: [number, number, number]; radius: number };
+export type Card = { data: Uint8Array; tile: number; width: number; height: number; centre: [number, number, number]; radius: number;
+  /** For each height, the part of the picture any of its sides fills: left, bottom, right and top, from -1 to 1. */
+  boxes: [number, number, number, number][] };
 
 /** How bright the underside of a leaf is beside its top, and how fast it darkens on the way there. */
 export type Shade = { under: number; fall: number };
@@ -97,5 +99,11 @@ export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Le
       data[to4 + 3] = Math.round(sum[q * 4 + 3] * 63.75);
     }
   }
-  return { data, tile, width, height, centre, radius };
+  // Empty points cost a headset as much as full ones, so the card is only as big as the plant. Three points stay free around it for the smaller copies.
+  const boxes = heights.map((_, row) => {
+    let l = tile, b = tile, r = 0, t = 0;
+    for (let v = 0; v < tile; v++) for (let u = 0; u < width; u++) if (data[((row * tile + v) * width + u) * 4 + 3]) { const x = u % tile; l = Math.min(l, x); r = Math.max(r, x + 1); b = Math.min(b, v); t = Math.max(t, v + 1); }
+    return [Math.max(0, l - 3), Math.max(0, b - 3), Math.min(tile, r + 3), Math.min(tile, t + 3)].map((n) => (n / tile) * 2 - 1) as [number, number, number, number];
+  });
+  return { data, tile, width, height, centre, radius, boxes };
 }

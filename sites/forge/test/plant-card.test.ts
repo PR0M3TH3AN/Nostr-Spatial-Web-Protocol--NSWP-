@@ -34,6 +34,15 @@ it("fills every picture of a natural tree, and leaves its corners empty", () => 
       expect([at(c, side, row, 0, 0)[3], at(c, side, row, 0.99, 0.99)[3]]).toEqual([0, 0]);
     }
   }
+  // The card is no bigger than the plant, and nothing of the plant is outside it.
+  for (const kind of ["oak", "pine"] as const) {
+    const c = pictures(kind === "oak" ? { kind, form: { style: 3 } } : { kind }, 64);
+    c.boxes.forEach(([l, b, r, t], row) => {
+      expect(((r - l) * (t - b)) / 4).toBeLessThan(kind === "pine" ? 0.75 : 0.9);
+      for (let side = 0; side < sides; side++) for (let v = 0; v < 64; v++) for (let u = 0; u < 64; u++)
+        if (at(c, side, row, u / 64, v / 64)[3]) expect(u / 32 - 1 >= l && (u + 1) / 32 - 1 <= r && v / 32 - 1 >= b && (v + 1) / 32 - 1 <= t).toBe(true);
+    });
+  }
   expect(pictures({ kind: "pine" }, 32).data).toEqual(pictures({ kind: "pine" }, 32).data);
 });
 

@@ -24,7 +24,7 @@ export function cardGeometry(card: Card, solid: T.BufferGeometry) {
 
 const turn = heights.slice(1).map((h, i) => Math.sin(((h + heights[i]) / 2) * Math.PI / 180).toFixed(5));
 /** Goes before the vertex shader's own code. `forgeEye` is where the head is, in the plants' own space. */
-export const cardPars = `uniform vec4 forgeCard; vec3 cardRight, cardUp, cardOut; vec2 cardTile;
+export const cardPars = `uniform vec4 forgeCard; uniform vec4 forgeBox[${heights.length}]; vec3 cardRight, cardUp, cardOut; vec2 cardTile, cardAt;
 void standCard(vec3 eye) {
   mat3 m = mat3(instanceMatrix); float size2 = dot(m[0], m[0]);
   vec3 to = normalize(((eye - instanceMatrix[3].xyz) * m) / size2 - forgeCard.xyz);
@@ -34,20 +34,23 @@ void standCard(vec3 eye) {
   vec2 d = vec2(cos(a), sin(a));
   cardOut = vec3(cos(e) * d.x, sin(e), cos(e) * d.y); cardRight = vec3(d.y, 0., -d.x); cardUp = vec3(-sin(e) * d.x, cos(e), -sin(e) * d.y);
   cardTile = vec2(mod(side, ${sides}.), row);
+  vec4 box = row < .5 ? forgeBox[0] : row < 1.5 ? forgeBox[1] : forgeBox[2];
+  cardAt = mix(box.xy, box.zw, position.xy * .5 + .5);
 }
 `;
 /** The light falls on it as on a round crown. */
-export const cardNormal = `standCard(forgeEye); vec3 objectNormal = normalize(cardRight * position.x * .6 + cardUp * (.2 + position.y * .36) + cardOut * .65);`;
-export const cardVertex = `vec3 transformed = forgeCard.xyz + (cardRight * position.x + cardUp * position.y) * forgeCard.w;
-vMapUv = (cardTile + uv) / vec2(${sides}., ${heights.length}.);`;
+export const cardNormal = `standCard(forgeEye); vec3 objectNormal = normalize(cardRight * cardAt.x * .6 + cardUp * (.2 + cardAt.y * .36) + cardOut * .65);`;
+export const cardVertex = `vec3 transformed = forgeCard.xyz + (cardRight * cardAt.x + cardUp * cardAt.y) * forgeCard.w;
+vMapUv = (cardTile + cardAt * .5 + .5) / vec2(${sides}., ${heights.length}.);`;
 /** Gives a plant material the card's picture and stance. `plants` is the plants' own shader change: wind, fading and light. */
 export function cardMaterial(card: Card, base: T.MeshLambertMaterial) {
   const m = base.clone();
   m.flatShading = false; m.side = T.FrontSide; m.shadowSide = T.DoubleSide; m.vertexColors = false; m.map = cardTexture(card);
   const at = { value: new T.Vector4(...card.centre, card.radius) };
+  const boxes = { value: card.boxes.map((b) => new T.Vector4(...b)) };
   m.onBeforeCompile = (shader, renderer) => {
     base.onBeforeCompile(shader, renderer);
-    shader.uniforms.forgeCard = at;
+    shader.uniforms.forgeCard = at; shader.uniforms.forgeBox = boxes;
     shader.vertexShader = shader.vertexShader.replace("void main() {", cardPars + "void main() {").replace("#include <beginnormal_vertex>", cardNormal).replace("#include <begin_vertex>", cardVertex);
     // Cut here, not with alphaTest: the shadow would ask the picture too, and it is drawn from the solid shape.
     shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\nif (diffuseColor.a < .4) discard;");
