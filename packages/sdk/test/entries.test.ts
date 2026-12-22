@@ -28,10 +28,10 @@ async function namesRenderer(file: string): Promise<string[]> {
 
 describe("the kit's entries", () => {
   it("are these, each a file of the kit's own", () => {
-    expect(Object.keys(exportsOf)).toEqual([".", "./three", "./arrive", "./dialogue", "./voice", "./home", "./ui", "./menu", "./menu-above", "./bag", "./terminal", "./keep-open", "./music"]);
+    expect(Object.keys(exportsOf)).toEqual([".", "./three", "./arrive", "./dialogue", "./voice", "./home", "./ui", "./menu", "./menu-above", "./bag", "./terminal", "./keep-open", "./music", "./debug-log"]);
   });
 
-  for (const entry of [".", "./arrive", "./dialogue", "./voice", "./ui", "./menu", "./menu-above", "./bag", "./keep-open"]) {
+  for (const entry of [".", "./arrive", "./dialogue", "./voice", "./ui", "./menu", "./menu-above", "./bag", "./keep-open", "./debug-log"]) {
     it(`${entry === "." ? "nswp-sdk" : `nswp-sdk/${entry.slice(2)}`} names no renderer: nothing it reaches imports Three.js`, async () => {
       expect(await namesRenderer(join(sdk, exportsOf[entry]!))).toEqual([]);
     }, 60000);
@@ -102,7 +102,7 @@ describe("the stand-in client", () => {
     const from = [...readFileSync(main, "utf8").matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]!);
     expect(from.length).toBeGreaterThan(2);
     expect(from.filter((f) => f.includes("packages/"))).toEqual([]);
-    expect(from.filter((f) => f.startsWith("nswp-sdk") || f.startsWith("@nswp/")).sort()).toEqual(["nswp-sdk/bag", "nswp-sdk/menu", "nswp-sdk/ui"]);
+    expect(from.filter((f) => f.startsWith("nswp-sdk") || f.startsWith("@nswp/")).sort()).toEqual(["nswp-sdk/bag", "nswp-sdk/debug-log", "nswp-sdk/menu", "nswp-sdk/ui"]);
     // Its Bag is given nothing about any item: what an item is comes from the kit's store, by the item's address.
     expect(from.filter((f) => f.endsWith(".json"))).toEqual([]);
   });

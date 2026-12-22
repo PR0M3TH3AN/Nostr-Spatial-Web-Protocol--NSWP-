@@ -65,7 +65,7 @@ afterEach(() => {
 describe("the world's debug log", () => {
   it("has a list of fixed words only, and no way to send anything", () => {
     expect(() => checkSchema(worldEvents)).not.toThrow();
-    for (const file of ["debug-log.ts", "debug-frames.ts", "world-events.ts", "world-log.ts", "noted.ts"]) {
+    for (const file of ["debug-log.ts", "debug-frames.ts", "world-events.ts", "world-log.ts", "noted.ts", "log-lines.ts", "ui/client-log.ts"]) {
       const code = source(file).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
       expect(code, file).not.toMatch(/fetch\(|WebSocket|XMLHttpRequest|sendBeacon|EventSource|RTCPeer|import\(|https?:/);
     }
@@ -207,7 +207,7 @@ describe("the log in the menu's Help", () => {
     expect(seen()).toEqual(["Read the fault log", "Keep a fault log"]);
     noteWorld("part", { stopped: "doors" });
     void rows.get("log-read")!.act("" as never);
-    expect(seen()).toEqual(["Close the fault log", "Copy the fault log", "0.0 s ago · part · stopped doors", "Keep a fault log"]);
+    expect(seen()).toEqual(["Close the fault log", "Copy the fault log", "0.0 s ago · part · stopped doors", "Clear the fault log", "Keep a fault log"]);
     expect(text(rows.get("log-copy")!.copy)).toBe(me.text());
     void rows.get("log-on")!.act("" as never);
     expect(seen()).toEqual(["Keep a fault log"]);

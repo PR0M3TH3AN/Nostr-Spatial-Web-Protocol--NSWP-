@@ -265,7 +265,7 @@ export const noLoad = (r: Ran | null | undefined) =>
   r?.browser === "quest-browser"
     ? "The Quest's own browser doesn't tell pages how hard the headset is working"
     : canTellLoad(r ?? null)
-      ? "BitBrowser gave no figures for how hard the headset was working"
+      ? "No figures for how hard the headset was working: BitBrowser gave none, or the app didn't ask"
       : "";
 /** One plain phrase for each figure that is known. */
 export function loadWords(l: Load | Reading): string[] {
@@ -323,6 +323,17 @@ export function checkSchema({ app, causes, events }: Schema) {
       } else words(f);
     }
   }
+}
+
+function pack(r: Report): Report {
+  const size = () => JSON.stringify(r).length;
+  while (size() > MAX_BYTES && r.seconds.length + r.load.length) {
+    r.seconds.length = Math.floor(r.seconds.length * 0.8);
+    r.load.length = Math.floor(r.load.length * 0.8);
+  }
+  while (size() > MAX_BYTES)
+    r.events.length = Math.floor(r.events.length * 0.8);
+  return r;
 }
 
 export class DebugLog<E extends Events> {
@@ -561,15 +572,13 @@ export class DebugLog<E extends Events> {
 
   /** The report, cut to its size limit. Events stay; the oldest seconds go first. */
   packed(): Report {
-    const r = this.report();
-    const size = () => JSON.stringify(r).length;
-    while (size() > MAX_BYTES && r.seconds.length + r.load.length) {
-      r.seconds.length = Math.floor(r.seconds.length * 0.8);
-      r.load.length = Math.floor(r.load.length * 0.8);
-    }
-    while (size() > MAX_BYTES)
-      r.events.length = Math.floor(r.events.length * 0.8);
-    return r;
+    return pack(this.report());
+  }
+  /** The page before this one, as a copy: checked when it was read, and cut to the
+   * same limit. Its times count back from when that page closed, so describe it
+   * with "before it closed". */
+  previous(): Report | undefined {
+    return this.earlier && pack(structuredClone(this.earlier));
   }
 
   /** For a person to read or copy: this page, then the one before it. */
@@ -596,26 +605,26 @@ export class DebugLog<E extends Events> {
   clear() {
     this.written = this.seconds = this.loaded = 0;
     this.earlier = undefined;
-    try {
-      this.store?.removeItem(keyOf(this.schema));
-    } catch {
-      /* Nothing was kept. */
-    }
+    if (this.store) forgetKept(this.schema, this.store);
   }
   private takeEarlier() {
     if (!this.store) return;
     const kept = readKept(this.schema, this.store);
-    try {
-      this.store.removeItem(keyOf(this.schema));
-    } catch {
-      /* Shown once more next time. */
-    }
+    forgetKept(this.schema, this.store); // If that fails, it's shown once more.
     return kept?.report;
   }
 }
 
 const keyOf = (schema: Schema) => "bitpulse.debug." + schema.app;
 const DAY_MS = 86_400_000;
+/** Remove what another page kept, for a person's own "clear". */
+export function forgetKept(schema: Schema, store: Pick<Storage, "removeItem">) {
+  try {
+    store.removeItem(keyOf(schema));
+  } catch {
+    /* Nothing was kept. */
+  }
+}
 /** What another page kept in the last day, checked, and left where it is. */
 export function readKept(
   schema: Schema,

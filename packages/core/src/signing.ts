@@ -438,6 +438,8 @@ export type SignerReply =
    * (NSWP-10, "A device's own key": "Do this from your phone"), and the VR way ("Do this on BitLogin's own page.").
    * To a `buy`, a no with no `why` may also mean the question ran out, so it doesn't prove nothing was paid; `declined`
    * does: the person said no, before any payment.
+   * To a `sign` or a `pass`, `slow`: this site has asked for more in a minute or an hour than it gets, and the same
+   * ask may be answered later.
    */
   | { t: "refused"; id: string; words?: string; why?: BagAddRefusal | LookRefusal | ItemRefusal | "not-sessions" | "declined" }
   /**

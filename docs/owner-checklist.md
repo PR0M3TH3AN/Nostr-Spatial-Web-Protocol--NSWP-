@@ -4,118 +4,97 @@ Everything that waits on the owner, in one place. The orchestrator keeps it curr
 them, and adds new ones the day they come up. Nothing secret is written here. Quest checks have their full steps in
 [owner-quest-checks.md](owner-quest-checks.md); this list names them and says which come first.
 
-Last updated: 2026-12-22 (kit 0.173.0 is live on every site but the Forge and the playground, which are released on their own;
-the BitBrowser update feed offers the Dev 2026-12-21-voice build). Since 2026-12-21 you work through the orchestrator:
-answer it there, and it passes your words to the session that owns each item.
+Last updated: 2026-12-22, 11:10. Tell the orchestrator what you did or saw, in a sentence or two. Only the items marked
+**in its own chat** need your answer somewhere else: those sessions may only act on a yes you give them yourself.
 
-Done on 2026-12-22 and taken off: Satisfied's bill ("ok paid satisfied's bill, orders loaded"); the speed test and the
-sculpting in the Quest's own browser (Quest check 113); VR starting in BitBrowser ("yes it did start in vr now"); your
-layout for the wrist menu, saved and going into kit 0.173.1.
+**Short of time? Do 1, 2, 2a, 5 and 6.** They hold up the most.
 
-Done since 2026-12-16 and taken off: your short message to the BitPortal thread in Agents (your reply showed under test,
-2026-12-21); the private ZIP live retry (2026-12-21: BitBrowser-window.zip, 10.7 MB, came through signed-in Agents in Brave and saved to Downloads, with no new BitLogin prompt); talking to the orchestrator from BitPortal Agents (your "test" reached it at 19:50 UTC on 2026-12-21; nswp-agents #224, host restarted on your yes); the real BitRelay Plus purchase (done; your account is on the lower paid tier, as you said on 2026-12-21); the BitRelay usage watch switched to the new script (2026-12-21); the framed Drive taken out of BitRelay (#99 merged, deploying); your yes to BitLogin #262 (merged 2026-12-21 as b177cd90; its deploy follows); the Forge #1973 deploy (live 2026-12-21, build f464c5e7); BitRelay #97, which
-brought the live Agent release into main, and its deploy (live 2026-12-21, c7ddaca1, with the framed Drive for
-now: BitRelay is taking that frame out on your word); your yes to a native Files page that holds your files ("Yes
-bitrelay can hold them. Go native"); Blossom on BitRelay;
-your BitRelay allowance; the kit plugin 0.166.1; and the BitUnlock steps up to listing both plans.
+## At the computer (about 10 minutes)
 
-## On the computer (about 15 minutes in all)
-
-- [ ] **1. Sign the BitAgents backlog roster in BitPortal, and approve the first backlog import.** Not ready yet:
-  nothing to do until the orchestrator says so. It waits on BitPortal's roster review (bitportal #612, now that BitLogin
-  #262 is live), BitAgents' backlog tools (nswp-agents #222) and the import route (bitportal #602 with nswp-agents
-  #218). Then it is: Agents, Backlog, Who takes part, tick the base agents, sign.
-- [x] **4. On the desktop: the network card's setting.** You ran it on 2026-12-21. It didn't cure the bad downloads (1 in
-  35 that day), so don't make it permanent; it ends at the next restart. Every download is checked before it is used.
-- [ ] **5. Restart the router,** when the orchestrator says so, probably 2026-12-22. Not before: it would interrupt the
-  overnight BitBrowser build and every session.
-- [x] **7. The real payment tests: done** (2026-12-21, evening). You bought both test products with real sats, one with an
-  ordinary Lightning wallet and one with BitLogin's own. Each was charged once, pressing Buy again charged nothing, and
-  neither can be bought any more.
+- [ ] **1. BitPulse's update: say yes in its own chat.** It puts the dashboard and the collector live, with the new counts
+  still off. BitPortal's counting notice waits for it.
+- [ ] **2. The AI companions' playground: say yes in its own chat.** It puts the version with quicker voices live.
+- [ ] **2a. BitPortal's public counting script: say yes in its own chat too.** What is published can't be taken back, so it asks you
+  itself. It goes out without the names of the AI models the companions use.
+- [ ] **3. Press "Test this mint" once in BitLogin.** It should say: "Passed: nothing spent. Sats you add at this mint from now
+  on can be restored from your key." If it says anything else, send the orchestrator the whole sentence.
+- [ ] **4. Look at "Your relays" in BitLogin.** My account at login.bitblocks.network (reload the page once), then "Your relays".
+  Press "Tidy up" or "Send your account to these" only on a device where you made your newest password or signed in with
+  it. Don't sign in with an old password on any device until the orchestrator says so.
 
 ## In the headset (about 30 minutes, in this order)
 
-Update BitBrowser first: **Menu → Updates → Check for updates**. The feed offers the Dev 2026-12-21-voice build. VR starts in
-BitBrowser now. You never type an address on the Quest: each check says which door, menu or button to use.
+You never type an address on the Quest: each step names the menu or button.
 
-- [ ] **2. New Quest 3S checks,** each once it is out (111, 112, 114 to 118 and 121 are ready now):
-  - **Quest check 111. The Forge over water:** the brush, your hands and the menu's guide lines, at Lantern Tarn.
-    Live since 2026-12-21. On the wrist: Worlds, then Performance tests, then Lantern Tarn.
-  - **Quest check 112. The BitBrowser Dev picker build:** the file picker, staying signed in, the microphone and
-    dictation, the keyboard, BitLogin's popup, and saving files. Ready now. New in it: does a voice message with the
-    keyboard's microphone still freeze the screen?
-  - **Quest check 113. The Forge's Quest target: done in the Quest's own browser** (2026-12-22): 65 to 67 frames a second.
-    BitBrowser gave 43.7 the same evening. Once more in both when BitBrowser's next speed build is out; the orchestrator
-    says when. **Part B, sculpting, is ready now:** the ground should stay with your hand (Forge ec0fc1ac). Four minutes.
-  - **Quest check 114. The Agents menu in VR:** your threads and chat in one headset panel, drafts, long replies
-    paged on the wrist, and sending me "VR test". Live now (BitPortal 3042d5e).
-  - **Quest check 115. Which keys the headset's keyboard has:** two minutes, once in Meta's browser and once in
-    BitBrowser. Ready now.
-  - **Quest check 116. Typing over a world with something in your hand:** two minutes, in the Grove. Live since kit 0.173.0.
-  - **Quest check 117. Signing in from BitPortal's front page:** three minutes, in BitBrowser. Live now (BitPortal 8f940b73).
-  - **Quest check 118. Pressing VR before the menu is open:** two minutes. Live now (Forge 997c48bb).
-  - **Quest check 121. The empty room, in both browsers:** two minutes in each, on the same evening. Live now (Forge ec0fc1ac).
-- [ ] **3. Older Quest checks, still unanswered:** posting or following in a world signed in by phone, and checks
-  105 to 110 (a far door by the trigger, a COMBATRIG contract without the freeze, a blocked world's warning, the arm
-  menu staying on its arm, the doors clear again, the Agents tab in BitBrowser).
-
-For each check, tell the orchestrator what you saw, in a sentence or two. The full steps are in
-[owner-quest-checks.md](owner-quest-checks.md), under the same numbers.
+- [ ] **5. Update BitBrowser, and say whether all your windows appear.** First read Menu → Settings → About & help → Last crash,
+  and note what it says. Then Menu → Updates → Check for updates: it offers the Dev 2026-12-22-hands build. If a window
+  doesn't appear, don't uninstall anything; tell the orchestrator. No newer build goes out until you have answered.
+  In the same build, speak a message in Agents and pause for a moment: it should wait about three seconds after your last
+  word. The first time, it downloads a speech model of 41 MB.
+- [ ] **6. The empty room, in both browsers** (Quest check 121, two minutes in each). In the Forge's Quest tests menu, "Empty
+  room · 2 minutes", in BitBrowser and straight afterwards in the Quest's own browser. Nothing is sent: tell the
+  orchestrator both results, or send a screenshot. This is the quickest way to find out why BitBrowser is slower.
+- [ ] **7. Sculpting and the speed test** (Quest check 113, about ten minutes). In the same menu, "Sculpting · 4 minutes" with one
+  short stroke and one long one; then the speed test, in BitBrowser and in the Quest's own browser on the same evening,
+  off the charger. For now the speed report still
+  needs your press on Send; that goes away once reports send themselves.
+- [ ] **8. COMBATRIG** (Quest check 122, ten minutes). Fly one contract alone from the hangar.
+  - Does the result screen appear, and does the pay arrive? Contracts won since 13 December aren't paid afterwards.
+  - Is the pointer line in the hangar and on the dash easy to see, and does it ever get in the way?
+  - Killed on foot: does A bring you back?
+  - With the Quest's own menu open: does the mech ignore your hands and head?
+- [ ] **9. The pointer line in the Forge's editor** (two minutes). A short white line at your hand and a dot on a panel, and none
+  over the map. Does it ever get in the way?
+- [ ] **10. Your wrist menus and the pointer line in our worlds** (Quest checks 119 and 120): your own saved layout, as you set it.
+- [ ] **11. The other Quest checks,** when you have time, newest first: 118 (pressing VR before the menu is open), 117 (signing in
+  from BitPortal's front page), 116 (typing with something in your hand), 115 (which keys the headset's keyboard has),
+  114 (the Agents menu in VR), 112 (the file picker, staying signed in and saving files), 111 (the Forge over water), and 105 to 110.
 
 ## Decisions
 
-**Waiting for you** (added 2026-12-22):
+- [ ] **J. May BitPulse count the reports it turned away? Say it in its own chat.** The recommendation is yes. One new table in
+  its live database: the day, the app, the kind of report, the answer code and a count, kept 28 days. Nothing about who
+  sent it. Not urgent.
+- [ ] **I. Which Lightning address should receive BitRoad's 8%?** The old one no longer works. Any Lightning address of yours will
+  do; it will be public. Until then sellers get the whole price and BitRoad earns nothing.
 
-- [ ] **J. May BitPulse count the reports it turned away?** One new table in its live database, `turned_away_daily`: the day,
-  the app, the kind of report, the answer code and a count. Nothing about who sent it. Kept 28 days. Today a refused report
-  looks the same as one that was never sent. Built, not live. Please answer this one in BitPulse's own chat.
-- [ ] **K. May BitBrowser send why it last stopped, when somebody presses Send?** A new kind of report with a table of its
-  own, kept 90 days, plus up to 30 more in backups. It holds the day (no time), the part that stopped, the reason and the
-  place in the browser's own code, the build, the headset and the memory used. No page, name or account. The person reads
-  all of it first. Not built.
-- [ ] **L. The Forge's next speed test (v5): may it be sent where the browser says not to track,** once somebody has read it and
-  pressed Send? You said yes to that for the present one. The new one adds a little work on purpose, to see where the time
-  goes.
-- [ ] **M. How should the mark look that shows where a thing can be taken?** Three pictures, A, B and C. The orchestrator's
-  pick is B ([the design](backlog/what-you-can-touch.md)).
-- [ ] **N. A paid world: may the buyer keep a copy, and bring people in to edit it?** The recommendation: the seller chooses, and
-  both are off at first ([sealed things](backlog/sealed-things.md)).
-- [ ] **O. Links in a renewal reminder:** any link the seller likes, or only the link to the product? The recommendation is the
-  second ([standing payments](backlog/standing-payments.md)).
+## When it suits you
 
-Answered 2026-12-21 and 22:
+- [ ] **12. Start the Tessera session.** The orchestrator has the one line to paste into a new session in the tessera folder.
+- [ ] **13. Let the desktop run its download test: say yes in its own chat** ("BitLogin gate and BitPortal 519"). It fetches one
+  public file of 227 MB five times, to find out why some big downloads break there.
+- [ ] **14. One real purchase of your own product,** as the last check that a buyer pays a single invoice.
 
-- [x] **BitUnlock's switch for one invoice, per store:** "Yes, add them", said of its database columns. Live, with the limit on
-  unpaid fees. No store was switched over.
-- [x] **BitUnlock's smallest bill:** 100 sats ("yes go with your recommendations"). Live.
-- [x] **"Ask for it back",** for a BitUnlock fee paid twice: "Yes, add it", for its one table, `fee_returns`. Live since
-  2026-12-22. You send the sats back by hand; no program sends any.
-- [x] **Selling a sealed file, first step:** "Yes, build it". Pretend sats only, not live.
-- [x] **Renewals from the BitLogin wallet:** yes to the design and a trial with pretend sats.
+## Not ready yet, nothing to do
 
-- [x] **A. The Forge's Quest target:** answered 2026-12-21. Run Quest check 113 on the Quest; the Forge session runs
-  the same tests on the laptop, and the pair sets the laptop's target. The goal is detail that adjusts itself to 72 fps
-  ([the plan](backlog/forge-quest-target-and-adaptive-lod.md)).
+- Signing the BitAgents backlog roster in BitPortal, and approving the first import. The orchestrator says when.
+- Pictures of COMBATRIG's next update, with calling a new rig when you are stuck on foot. They come to you before it goes live.
+- Restarting the router: not needed now.
 
-Answered 2026-12-21, "Yes to all":
+## Answered
 
-- [x] **B. BitRoad's shop fixes** (15, 16, 17, 18): merged and live on bitroad.network the same evening.
-- [x] **C. One shop: the design.** All parts as recommended. BitRoad and the NSWP builder are starting on it. A web address
-  for strangers' games will still be asked separately.
-- [x] **D. The platform's share:** 8% everywhere, out of the listed price. BitRoad still takes 10% on ordinary sales until its
-  change is live.
-- [x] **E. Every Claude session hears you from BitPortal Agents.** Yes. It goes in once a small safety fix has passed its tests
-  (nswp-agents 240: undoing it brings back your original settings file).
-- [x] **F. Paying inside a world with any Lightning wallet:** scan each payment code. BitLogin builds it after its sign-in fix.
-- [x] **BitBrowser's new home page:** approved. It comes in the next BitBrowser update.
+2026-12-22, "Go with your recommendations for all open questions" and "Go with all your recommendations for the tow questions":
 
-- [x] **G. The starter room's warm lamps:** A, two beside the benches (2026-12-21). It comes in the kit release after 0.172.0.
-- [x] **H. One invoice instead of two:** yes, for your own products first (2026-12-21). BitUnlock then found that your
-  real products already sell that way: your BitRelay plans and Satisfied. Only the test products use two. The limit
-  on unpaid fees and the switch per store are live since 2026-12-22. Other sellers are a new question.
-- [ ] **I. Which Lightning address should receive BitRoad's 8%?** The old one no longer works. Send the orchestrator any
-  Lightning address of yours; it will be public. Until then sellers get the whole price and BitRoad earns nothing.
+- [x] BitLogin's new "Change password" page and what comes with it: live once every check has passed.
+- [x] BitUnlock's table of what each seller was offered (`billing_offers`): this evening. No store is switched over by it.
+- [x] BitPulse's newer counting script in BitPortal's public code.
+- [x] Worlds you have allowed may ask who you are up to 10 times a minute and 120 times an hour.
+- [x] BitLogin's panel on our own sites, with login.bitunlock.network and login.bitroad.network; buying in the panel only where the
+  browser confirms that nothing covers it.
+- [x] **K and L.** Speed and crash reports are on and send themselves, with one switch, and Do Not Track is respected ("Respect do
+  not track but make reports on and sending by default"; [the rule](backlog/speed-reports-by-themselves.md)). Not built yet.
+- [x] **M.** The grab mark: A, the ring near the hand ("I like the first one. Ring near hand";
+  [the design](backlog/what-you-can-touch.md)). It comes after the next kit release, with pictures first.
+- [x] **N.** A paid world: the seller chooses whether a buyer may keep a copy and bring people in to edit it, both off at first
+  ([sealed things](backlog/sealed-things.md)).
+- [x] **O.** A renewal reminder links only to the product ([standing payments](backlog/standing-payments.md)).
 
-Your idea of calling BitPortal Agents "BitAgents" everywhere is written down as a proposal in
-[backlog/fleet-on-bitagents.md](backlog/fleet-on-bitagents.md). The BitAgents session will list what it would change
-and what each costs; nothing waits on you for it today.
+Earlier on 2026-12-22: Satisfied's bill paid; the speed test and the sculpting in the Quest's own browser; VR starting in
+BitBrowser; your layout for the wrist menu, live since kit 0.173.1; BitUnlock's switch for one invoice per store, its smallest
+bill of 100 sats, and "Ask for it back" for a fee paid twice (you send those sats by hand); selling a sealed file and
+renewals from the BitLogin wallet, both with pretend sats only.
+
+2026-12-21: the real payment tests; the Forge's Quest target ([the plan](backlog/forge-quest-target-and-adaptive-lod.md)); BitRoad's
+shop fixes; the design for one shop; the 8% share; every Claude session hearing you from BitPortal Agents; paying inside a
+world with any Lightning wallet; BitBrowser's new home page; the starter room's warm lamps; one invoice instead of two for
+your own products. Other sellers are a new question.

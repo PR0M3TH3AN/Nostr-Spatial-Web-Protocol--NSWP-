@@ -85,4 +85,6 @@ working.
 - **Known and not:** from reading the code. Two phones that couldn't connect
   stood 0.00 m apart in BitPortal's sealed trial. Nobody has seen a late
   connection happen.
-- **State:** not built. Not urgent, by BitPortal's own word.
+- **State (2026-12-22):** built in the kit (NSWP 2083); it goes out with the next kit release after it is merged. In a
+  headset a head may shift 25 cm or turn 20 degrees and still count as not having moved. Left as it is: a press in the
+  menu of a page above the world isn't heard by the world, so it doesn't count.

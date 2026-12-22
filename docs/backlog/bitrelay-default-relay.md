@@ -21,8 +21,10 @@
   - Apps answer at the first good copy instead of waiting for every relay (the kit's `queryRelays`, COMBATRIG).
   - The kit sends a world's saves to relays at most every 5 minutes and on leaving, with each save kept on the device at
     once. At the pace allowed today a player uses up a day's free records in 3 hours 20 minutes.
-  - The kit signs in to BitRelay when asked, so signed-in people get the larger allowance.
-  - Two live settings need the owner's word: an earlier cost stop, and more connections for each network.
+  - Signed-in people get the larger allowance through BitLogin, not through a relay sign-in given to worlds (changed the
+    same day): a world hands BitLogin the signed record, BitLogin sends it to BitRelay as that person, and says whether it
+    was kept. Not needed before BitRelay goes first: until then a refused record is on the other relays, as today.
+  - Its new limits are live since 2026-12-21, 02:17 UTC (told by the orchestrator).
 
 ## Where those stand
 
@@ -34,6 +36,22 @@
   Chrome by `trials/saves-as-they-leave.mjs`. Known and left: a tab closed
   more than 30 seconds after a relay was last used sends nothing, so another
   device is behind until the world is next opened here.
+- **No screen waits for BitRelay.** Measured with every other relay answering
+  in 0.2 s and BitRelay connected but silent: the first look for a save took
+  6 to 12 s and a send 6 s; now 0.7 s each
+  (`packages/sdk/test/bitrelay-silent.test.ts`). The Grove opens as soon
+  either way, and its room asks BitRelay for nothing live
+  (`trials/bitrelay-silent.mjs`).
+- **Its limits on questions** (found by BitFeed, 2026-12-22): 100 values of
+  a tag, 500 authors and 8 filters in one, 20 open on a connection. Of the
+  kit's own, only the ratings of more than 100 doors could pass one, and the
+  command line's look for more than 100 worlds. `queryRelays` now asks in
+  parts, so a world's own questions through it are safe too. The kit has
+  never had more than 8 open on a connection.
+- **Removing it.** Someone whose own relay list (NIP-65) leaves it out has
+  nothing of theirs sent there. Public things, such as names and scores, may
+  still be looked for on it. Until "Your relays" is built, that list is
+  changed in another Nostr app.
 - **Signing in to a relay that asks.** Where a relay answers
   "auth-required", the kit signs in with the visitor's BitLogin on that
   connection, with no new question put to them. The silent part is agreed

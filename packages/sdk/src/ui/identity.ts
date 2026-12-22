@@ -17,7 +17,8 @@ import { askClientForSignIn, onClientScreen } from "../client-frame.js";
 import { arrival, namedHere, portal, signerRetry, type GoOptions, type StayedWhy } from "../index.js";
 import { createPaidGate, type PaidGate, type PaidGateOptions } from "../front-room.js";
 import { createPeople, type People } from "../people.js";
-import { createSaves, type Saves } from "../saves.js";
+import { leavingOnPurpose } from "../leaving.js";
+import { createSaves, OTHER_SAVES, type Saves } from "../saves.js";
 import { createWorldSigner, type WorldSigner } from "../signer.js";
 import type { Controls, UiAction, UiCard, UiSection } from "./model.js";
 import { offerSignIn } from "./sign-in-here.js";
@@ -70,10 +71,24 @@ let seeking: Promise<void> | null = null;
  */
 let seekAfter = 0;
 /**
+ * The waits, in minutes, after a pass refused only because this site asked for much in a short while (`passSlow`).
+ * The first is a minute, never less; together they outlast an hour, the longest a signer counts over
+ * (protocol/10-identity.md, "Limits"). After the last, a no is a no.
+ */
+export const PASS_WAITS_MIN = [1, 2, 5, 15, 40] as const;
+let slowSoFar = 0;
+let seekAgain: ReturnType<typeof setTimeout> | undefined;
+const noMoreWaiting = () => {
+  slowSoFar = 0;
+  clearTimeout(seekAgain);
+};
+/**
  * A pass from the signer (protocol/10-identity.md, "A pass from the signer"). Signed in here with no pass for
  * that key (their client sent none, or one for someone else, or it ran out), the signer is asked for one: for a
  * session key made here, for this site. What comes back is checked and kept as an arrival's pass is. A signer
- * that makes none never answers, and the visitor stays a guest.
+ * that makes none never answers, and the visitor stays a guest. One that said "not so fast" is asked again by
+ * itself, a few times and ever more slowly (`PASS_WAITS_MIN`), with nothing said to the visitor: once it comes, they
+ * are known here, and whoever listens to `onHereAs` hears it.
  */
 export function seekPass(): Promise<void> {
   if (seeking) return seeking;
@@ -89,8 +104,21 @@ export function seekPass(): Promise<void> {
     .then((got) => {
       // Signed out, or in as someone else, while it was on its way: it is nobody's now. A headset's pass comes with its grant.
       if (got && signer.state === "unlocked" && signer.pubkey === key && arrival.keepIdentity(got.pass, sessionKey, got.device)) {
+        noMoreWaiting();
         for (const fn of [...hereWatchers]) fn();
-      } else if (!got) seekAfter = Infinity;
+      } else if (!got) {
+        const minutes = signer.passSlow === true ? PASS_WAITS_MIN[slowSoFar] : undefined;
+        seekAfter = minutes === undefined ? Infinity : Date.now() + minutes * 60_000;
+        clearTimeout(seekAgain);
+        if (minutes === undefined) return;
+        slowSoFar++;
+        // It opens its own gate: a timer runs on another clock than `Date.now()`, which may be set back meanwhile, and
+        // an asking skipped here would be the last.
+        seekAgain = setTimeout(() => {
+          seekAfter = 0;
+          void seekPass();
+        }, minutes * 60_000);
+      }
     })
     .catch(() => {})
     .finally(() => {
@@ -269,7 +297,10 @@ const attachSigner = (signer: WorldSigner): void => {
   signerUnhook?.();
   const offChange = signer.onChange(() => {
     // Signed in with no pass for that key: one is asked for. A refusal is not asked about again (seekPass).
-    if (signer.state !== "unlocked") seekAfter = 0;
+    if (signer.state !== "unlocked") {
+      seekAfter = 0;
+      noMoreWaiting();
+    }
     void seekPass();
     for (const fn of [...signerChangeFns]) fn();
   });
@@ -359,7 +390,69 @@ let kept: Saves | null = null;
  * visitor who is signed in here. One for the page, using the page's one signer.
  */
 export function worldSaves(): Saves {
-  return (kept ??= createSaves({ signer: () => (signerNamed() ? worldSigner() : null) }));
+  return (kept ??= createSaves({ signer: () => (signerNamed() ? worldSigner() : null), onNews: (words) => (savesSay ? savesSay(words) : void savesNews.push(words)) }));
+}
+/** What the visitor should hear about their saves, until the menu is there to say it. */
+const savesNews: string[] = [];
+let savesSay: ((words: string) => void) | null = null;
+
+/** How long a press on "Use your other save" waits for the second. */
+const USE_OTHER_MS = 20_000;
+/**
+ * The way back to a save that was set aside (saves.ts, `others`), under You, and the words said when one is: a row for
+ * each, there only while there is one. Two presses, as the world opens again with it. `addViewControls` adds these.
+ */
+export function addSavesControls(controls: Controls, opts: { presenting?: () => boolean; saves?: () => Saves; reload?: () => void } = {}): void {
+  const saves = opts.saves ?? worldSaves;
+  let sure: { slot: string; at: number; until: number } | null = null;
+  let busy = false;
+  const one = (i: number) => saves().others()[i];
+  const isSure = (o: { slot: string; at: number } | undefined) => !!o && !!sure && sure.slot === o.slot && sure.at === o.at && Date.now() < sure.until;
+  const when = (at: number) => new Date(at * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const reload =
+    opts.reload ??
+    (() => {
+      leavingOnPurpose();
+      location.reload();
+    });
+  controls.add(
+    ...Array.from({ length: OTHER_SAVES.most }, (_, i) => ({
+      id: `other-save-${i}`,
+      section: "you",
+      icon: "turn" as const,
+      label: () => {
+        const o = one(i);
+        return !o ? "" : isSure(o) ? "Yes, use that save" : `Use your other save, ${when(o.at)}`;
+      },
+      hidden: () => !one(i),
+      act: () => {
+        const o = one(i);
+        if (!o || busy) return;
+        if (!isSure(o)) {
+          sure = { slot: o.slot, at: o.at, until: Date.now() + USE_OTHER_MS };
+          controls.say(`Use the save from ${when(o.at)}?`, `Press again to use it. The world opens again with it${opts.presenting?.() ? ", which leaves VR" : ""}. The save you have now is kept, so you can come back to it.`);
+          controls.add();
+          return;
+        }
+        busy = true;
+        void saves()
+          .useOther(o.slot, o.at)
+          .catch(() => null)
+          .then((r) => {
+            busy = false;
+            sure = null;
+            if (r && r.kept !== "nowhere") return reload();
+            controls.say(r?.said ?? "That save couldn't be used just now.");
+            controls.add();
+          });
+      },
+    })),
+  );
+  saves().onOthers(() => controls.add());
+  if (!opts.saves) {
+    savesSay = (words) => controls.say(words);
+    for (const words of savesNews.splice(0)) controls.say(words);
+  }
 }
 
 /**
@@ -445,7 +538,10 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
         controls.say(
           who
             ? `You are signed in here as ${who.name || short()}${signer.remembered === false ? ", for this visit" : ""}. People in a room see your name and picture, and you can send out posts. Signing out is under You.`
-            : `You are signed in here as ${signer.name ?? short()}, and can send out posts. In a room you are still a guest: ${signer.host ?? "your sign-in address"} gave no pass with your name on it.`,
+            : `You are signed in here as ${signer.name ?? short()}, and can send out posts.${
+                // One that only has to wait is on its way (`seekPass`): the room says so itself when it comes.
+                signer.passSlow === true ? "" : ` In a room you are still a guest: ${signer.host ?? "your sign-in address"} gave no pass with your name on it.`
+              }`,
         );
       });
     }
