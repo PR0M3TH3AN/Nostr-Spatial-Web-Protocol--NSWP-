@@ -5,6 +5,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **In a headset, you can see what your hand can press.** Pointing at the menu, a panel, a sign or a seat in reach, someone's picture or a door in reach shows a short white line at the hand, fading out, and a small dot on the thing. It goes by the press's own rule (`pointsTo`, `pressOf`), so it is never on something a press wouldn't act on from where you stand, and it is gone over the floor, behind an open menu, while you move fast, and for a hand whose trigger belongs to what it holds.
+
 ## 0.173.1
 
 - **The kit's plugin, cut for kit 0.173.1** (`plugins/bitportal-kit/`, version 0.173.1): nothing in it changed since kit 0.173.0, so there is nothing new to publish.
