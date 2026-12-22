@@ -1,8 +1,8 @@
 # Stopped on the way out: the visitor stayed behind the closed cover
 
 Found 2026-12-22 by `trials/door-stays-shut.mjs`, in the Grove and in a template world alike. Fixed the same day, for
-kit 0.173.2. The template's page needs one small change besides (its `leaving`), for the rows that go to the visitor's
-own client.
+kit 0.173.2. The template's page needed its half besides, for its menu's rows: Home, your doors and the main place, and
+those that go to the visitor's own client.
 
 **What happened.** In an ordinary browser (one that doesn't take doors itself), a door closes the cover and sends the
 page to the visitor's Airlock. If that page never came (Stop, an empty answer, no answer), the world was still there and
