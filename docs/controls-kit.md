@@ -226,7 +226,7 @@ once it is held. Each hand has one at most, on what that hand would take. What a
 
 | Option | What it does |
 |---|---|
-| `grips` | The places to hold, in the thing's own space. The ring sits on the nearest. Left out, it sits on the thing's nearest side |
+| `grips` | The places to hold, in the thing's own space, before its scale. The ring sits on the nearest. Left out, it sits on the thing's nearest side |
 | `may(slot)` | `true`, or why not in a few plain words ("Someone else has it."). A no shows no ring, and a squeeze there takes nothing and says the reason; `""` says nothing. Asked every frame a hand is near, so keep it cheap |
 | `farReach` | How far from the eyes, in metres, it may be taken by pointing. Left out, 6 m from the hand |
 | `mark: false` | No ring, for a game that hides what can be taken |
@@ -236,7 +236,8 @@ If your page draws the pointer's line, leave it out for a hand where `input.mark
 
 **Something the world moves itself**, such as a physics body, takes `attach: false`. The kit never moves it or puts it in the
 hand. While it is held, `onCarry(slot, { middle, at, turn })` says each frame where it would be, for your physics to pull
-it there. `onRelease(slot, thrown)` says how it was let go, and the flight is yours. To let go of it yourself, because
+it there: the middle of the box round it, its own position, and its turn, all in the scene's space (world space). If your
+thing sits in a group that is moved or turned, convert them. `onRelease(slot, thrown)` says how it was let go, and the flight is yours. To let go of it yourself, because
 something got in the way, call `input.letGo(mesh)`.
 
 ```js

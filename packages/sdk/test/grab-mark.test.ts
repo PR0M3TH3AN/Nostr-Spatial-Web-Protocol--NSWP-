@@ -274,6 +274,61 @@ describe("a thing the world moves itself", () => {
     expect([told.length, crate.parent === w.scene, crate.position.toArray(), w.groups[1]!.grip.children.length]).toEqual([n, true, [0, 1, -1], 0]);
   });
 
+  it("has its ring and is told of in the scene's own space when it is a scaled cube that never stands still, in a group moved and turned", () => {
+    // As the Forge's boxes are: a cube of one metre scaled to size, moved by the physics every frame, also while held.
+    const w = world();
+    const land = new THREE.Group();
+    land.position.set(3, 0.5, -2);
+    land.rotation.y = 0.7;
+    w.scene.add(land);
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+    crate.name = "crate";
+    crate.scale.set(0.6, 0.2, 0.3);
+    land.add(crate);
+    const told: { at: THREE.Vector3; turn: THREE.Quaternion }[] = [];
+    w.input.grabbable(crate, { attach: false, far: false, onCarry: (_, to) => void told.push({ at: to.at.clone(), turn: to.turn.clone() }) });
+    let t = 0;
+    const move = () => {
+      t += 1 / 72;
+      crate.position.set(Math.sin(t * 2) * 0.4, 0.3 + t * 0.1, 0);
+      crate.rotation.set(t * 0.5, t, 0);
+      crate.updateWorldMatrix(true, false);
+    };
+    /** The right hand, this far out from the middle of the crate's right end. */
+    const by = (out: number) => {
+      const at = crate.localToWorld(new THREE.Vector3(0.5 + out / 0.6, 0, 0));
+      w.put(1, at.x, at.y, at.z);
+    };
+    for (let k = 0; k < 144; k++) {
+      move();
+      by(0.25);
+      w.frames(1);
+      const end = crate.localToWorld(new THREE.Vector3(0.5, 0, 0));
+      if (k > 0) expect(w.rings()[0]!.position.distanceTo(end)).toBeLessThan(1e-6);
+      // Closed exactly where the squeeze below would take it: from the ball round the crate as it lies now.
+      const ball = new THREE.Box3().setFromObject(crate).getBoundingSphere(new THREE.Sphere());
+      const hand = w.groups[1]!.grip.getWorldPosition(new THREE.Vector3());
+      const off = ball.center.distanceTo(hand) - ball.radius;
+      if (off < 0.1) expect(w.marks()[1]).toEqual({ thing: "crate", closed: true });
+      else if (off > 0.1 + GRAB_MARK.keep) expect(w.marks()[1]).toEqual({ thing: "crate", closed: false });
+    }
+    by(0.02);
+    w.frames(2);
+    expect(w.marks()[1]!.closed).toBe(true);
+    const [was, turned] = [crate.getWorldPosition(new THREE.Vector3()), crate.getWorldQuaternion(new THREE.Quaternion())];
+    w.say(1, "squeezestart");
+    for (let k = 0; k < 30; k++) {
+      move();
+      w.frames(1);
+    }
+    // The hand is still, so it would be where it was taken, whatever the world does with it meanwhile.
+    expect(told).toHaveLength(30);
+    expect(told.at(-1)!.at.distanceTo(was)).toBeLessThan(1e-6);
+    expect(Math.abs(told.at(-1)!.turn.dot(turned))).toBeCloseTo(1);
+    expect([crate.parent === land, crate.scale.toArray()]).toEqual([true, [0.6, 0.2, 0.3]]);
+    expect(w.rings()).toHaveLength(0);
+  });
+
   it("tells its middle where that isn't its own place", () => {
     const w = world();
     let middle: number[] = [];

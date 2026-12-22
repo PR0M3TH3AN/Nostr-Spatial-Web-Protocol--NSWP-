@@ -38,6 +38,7 @@ export function ownBox(object: THREE.Object3D, into = new THREE.Box3()): THREE.B
   object.updateWorldMatrix(true, true);
   const back = new THREE.Matrix4().copy(object.matrixWorld).invert();
   const one = new THREE.Box3();
+  const own = new THREE.Matrix4();
   object.traverse((o) => {
     const mesh = o as THREE.Mesh & { boundingBox?: THREE.Box3 | null; computeBoundingBox?(): void };
     if (!mesh.geometry) return;
@@ -49,7 +50,8 @@ export function ownBox(object: THREE.Object3D, into = new THREE.Box3()): THREE.B
       if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
       one.copy(mesh.geometry.boundingBox!);
     }
-    if (!one.isEmpty()) into.union(one.applyMatrix4(mesh.matrixWorld).applyMatrix4(back));
+    // Straight into the thing's own space: by way of the scene, a box that is turned there comes back larger.
+    if (!one.isEmpty()) into.union(one.applyMatrix4(own.multiplyMatrices(back, mesh.matrixWorld)));
   });
   return into;
 }
