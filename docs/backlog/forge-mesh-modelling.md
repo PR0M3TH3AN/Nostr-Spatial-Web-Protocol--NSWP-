@@ -38,6 +38,55 @@ See [Studio mesh controls](../../sites/forge/kits.md#shape-a-mesh) for the box a
 - **Reference images:** an image placed as a plane to model against, for example a sketch from a phone.
 - **Export:** GLB through the kit's makeItem and publishLook, at one press.
 
+## Asked on 22 December 2026: meshes from Blender and 3D Builds
+
+Bring a mesh in, give it Forge materials, edit it here, and take up a newer version without losing that work. See
+[agents build in the Forge](forge-agents-build-too.md#4-meshes-come-in-from-blender-and-from-3d-builds).
+
+## Asked on 22 December 2026: see inside a mesh, and detail that looks after itself
+
+The owner: "studio needs a cross section cut view so we can see inside a mesh. As well as transparent mode and wire frame
+so we can see how its put together. And we should think about how meshes made in studio are LOD adjusted for different
+distances. If that could be something our engine does on its own that would be really great."
+
+**State:** asked, nothing built. Everything below is the Forge session's proposal.
+
+### Three ways to look
+
+They change only what the maker sees, never the model, a save or an export. They can be combined, and each is one press
+at a desk and on the wrist.
+
+- **Cut:** a flat plane through the model, moved and turned by hand, or set to front, side or top. What is in front of it
+  disappears, and the cut faces are filled so that walls show their thickness. In VR the plane can sit on a controller, so
+  you slice by moving your hand.
+- **See-through:** the whole model, or everything but the selected part.
+- **Wireframe:** the edges of the real faces, not every triangle, over the solid model or by themselves. A second press
+  shows the triangles, and the lighter versions for a distance, so the cost can be seen.
+
+Selecting and editing go on working in all three, and a part behind the cut can't be picked by accident. An agent gets the
+same views in the pictures it asks for ([agents build in the Forge](forge-agents-build-too.md)).
+
+### Detail by itself
+
+Today a studio model's curves already use fewer segments in the world. A shape edited by hand, or a mesh brought in from
+elsewhere, has no such saving. Proposed, with nothing for the maker to do:
+
+1. **Made in a worker when the model is saved or brought in:** a near, a middle and a far version. Terrain already has a
+   simplifier of this kind. It keeps the outline, hard edges, the borders between materials and flat walls.
+2. **Checked by eye, not by a fixed share:** each version may differ from the full one by about a pixel at the distance
+   where it takes over, so a simple crate keeps its shape and a detailed engine loses a lot.
+3. **Very far away** a complicated model becomes a picture of itself, as the trees do.
+4. **Copies share one set** and are drawn together. The engine picks the version by the model's size on the screen, so a
+   large building stays detailed longer than a cup, and moves the distances with the measured frame rate.
+5. **The maker can look and object:** a slider shows each version up close, and one part can be marked "keep".
+6. Collision and hands keep using the full shape or its simple stand-in, so nothing moves when the detail changes.
+
+The versions are made from the recipe with a version number, so they aren't saved in the world and a better simplifier
+improves every old world too.
+
+**It works when** the change from one version to the next can't be seen in a headset on three models (a crate, a chair and
+a machine), and a room full of them is measured cheaper than today, before and after in the same way.
+
 ## Later (v2 and on)
 
 - Booleans (union, difference, intersect) on manifold meshes, for example manifold-3d in WebAssembly, run in a

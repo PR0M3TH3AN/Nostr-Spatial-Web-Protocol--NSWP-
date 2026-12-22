@@ -222,7 +222,8 @@ export class Displays {
   }
   // Only a reachable, locally operated panel opens the kit prompt. No circuit,
   // Director, network or replay event can start a test or opt the visitor in.
-  comparison?: () => void;
+  /** `order`: the test of three drawing orders, not the nine views. */
+  comparison?: (order?: boolean) => void;
   private travel(t: T.Object3D) {
     if (this.panel(t)?.action === "benchmark") return;
     const ch = this.machines.get(t)?.channel ?? this.list[t.userData.index]?.channel;

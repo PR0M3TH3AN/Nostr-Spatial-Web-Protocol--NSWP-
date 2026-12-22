@@ -1,6 +1,7 @@
 // Part two of the added-load test: does it pay to draw the ground after the solid things that hide it? Two places of
 // Bellwater, one where that should save graphics time and one where it should cost some, each measured four times.
-import type { Object3D } from "three";
+// "Drawing order" under Quest tests asks the same by itself, with a third order: the ground, then the far plants.
+import type { Material, Mesh, Object3D } from "three";
 import { TerrainMesh } from "./visibility.js";
 
 /** Name, x, z and turn. The fires are the speed test's own. The ridge was chosen because ground last was slower there on a laptop. */
@@ -12,19 +13,38 @@ export const orderS = 12;
 /** Set before any run on a headset (Performance, 22 December). */
 const apartMs = 0.5, apartClock = 5, readings = 8, saves = 1, costs = 0.5;
 
+/** One way to draw: the ground after the solid things near by or not, and then the plants farther off after the ground. */
+export type Way = { last: boolean; far?: boolean };
+/** "Drawing order": three ways, there and back. Eight counted seconds each, so that both places take about two minutes. */
+export const threeWays: readonly Way[] = [{ last: false }, { last: true }, { last: true, far: true }, { last: true, far: true }, { last: true }, { last: false }];
+export const waysS = 8;
+/** Of those eight seconds: the browser reads the chip once a second, and the first or last reading may fall outside. */
+const waysReadings = 6;
+
+/** Solid plants and placed things in their two simpler forms. See-through things keep their order: it shows in the picture. */
+const farPlant = (o: Object3D) => {
+  const { detail } = o.userData, material = (o as Mesh).material as Material | Material[] | undefined;
+  return (detail === 0 || detail === 1) && !!material && ![material].flat().some((m) => m.transparent);
+};
+const place = (o: Object3D, last: boolean, far: boolean) => (o instanceof TerrainMesh ? (last ? 1 : 0) : farPlant(o) ? (far ? 2 : 0) : null);
 /** three.js sorts solid things by material age before distance, and the ground's material is the oldest. */
-export function groundLast(scene: Object3D, last: boolean) {
-  scene.traverse((o) => { if (o instanceof TerrainMesh) o.renderOrder = last ? 1 : 0; });
+export function groundLast(scene: Object3D, last: boolean, far = false) {
+  scene.traverse((o) => { const at = place(o, last, far); if (at !== null) o.renderOrder = at; });
 }
-/** Every piece of ground is in this order. One that was built since is in today's. */
-export function groundIs(scene: Object3D, last: boolean) {
+/** Every piece of ground, and every far plant, is in this order. One that was built since is in today's. */
+export function groundIs(scene: Object3D, last: boolean, far = false) {
   let n = 0, all = true;
-  scene.traverse((o) => { if (o instanceof TerrainMesh) { n++; all &&= o.renderOrder === (last ? 1 : 0); } });
+  scene.traverse((o) => {
+    const at = place(o, last, far);
+    if (at === null) return;
+    if (o instanceof TerrainMesh) n++;
+    all &&= o.renderOrder === at;
+  });
   return n > 0 && all;
 }
 
 export type OrderStep = {
-  place: string; last: boolean; frames: number;
+  place: string; last: boolean; far?: boolean; frames: number;
   /** What the middle frame drew: the same in all four steps of a place, or something else changed. */
   calls: number; triangles: number;
   gpuMs: number | null; MHz: number | null; busy: number | null;
@@ -77,3 +97,49 @@ export function orderVerdict(steps: readonly OrderStep[] | null) {
 export const orderLines = (steps: readonly OrderStep[] | null) => (steps ?? []).length ? orderViews.map(([place]) =>
   place + ": " + four(steps!, place).map((s) => (s.last ? "ground last " : "today ") + (s.gpuMs === null ? "graphics time not known" : s.gpuMs.toFixed(1) + " ms") +
     (s.MHz === null ? "" : " at " + s.MHz + " MHz") + (s.busy === null ? "" : ", " + s.busy + "% busy") + (s.seconds === null ? "" : ", " + s.seconds + " readings")).join(" · ")) : [];
+
+// ---- "Drawing order": three ways, at the same two places and by the same limits.
+type Saved = { ground: number; far: number };
+const hundredths = (s: OrderStep) => Math.round(s.gpuMs! * 100);
+/** What each of the two new orders saves at a place, or why it can't be told. */
+function savedBoth(steps: readonly OrderStep[], place: string): Saved | string {
+  const s = four(steps, place), today = s.filter((x) => !x.last), clock = s.map((x) => x.MHz);
+  if (s.some((x) => x.gpuMs === null)) return "a step has no graphics time";
+  const apart = Math.abs(hundredths(today[0]!) - hundredths(today[1]!)) / 100;
+  if (apart > apartMs) return "today's order differs from itself by " + apart.toFixed(2) + " ms";
+  if (clock.includes(null)) return "the graphics clock isn't known";
+  if (!within(clock as number[], apartClock)) return "the graphics clock changed";
+  if (s.some((x) => x.seconds === null || x.seconds < waysReadings)) return "too few readings";
+  const sum = (of: OrderStep[]) => of.reduce((n, x) => n + hundredths(x), 0);
+  const by = (far: boolean) => (sum(today) - sum(s.filter((x) => x.last && !!x.far === far))) / 200;
+  return { ground: by(false), far: by(true) };
+}
+/** Nothing but the order may differ between the six steps of a place. */
+const alikeWays = (steps: readonly OrderStep[]) => orderViews.every(([place]) => {
+  const s = four(steps, place);
+  return s.length === threeWays.length && within(s.map((x) => x.calls), 1) && within(s.map((x) => x.triangles), 1);
+});
+/** The answer in one line. The far plants after the ground only count where the ground last by itself costs too much at the ridge. */
+export function waysVerdict(steps: readonly OrderStep[]) {
+  if (!alikeWays(steps)) return "No answer: more than the order changed between the steps.";
+  const each = orderViews.map(([place]) => [place, savedBoth(steps, place)] as const), unclear = each.filter(([, s]) => typeof s === "string");
+  if (unclear.length) return "Not clear. " + unclear.map(([place, why]) => "At the " + place + ", " + why).join(". ") + ".";
+  const [fires, ridge] = each.map(([, s]) => s as Saved) as [Saved, Saved];
+  const tells = (way: keyof Saved) => words(fires[way]) + " graphics at the fires, " + words(ridge[way]) + " at the ridge.";
+  const pays = (way: keyof Saved) => fires[way] >= saves && ridge[way] > -costs;
+  if (pays("ground")) return "Draw the ground last: " + tells("ground");
+  if (ridge.ground <= -costs && pays("far")) return "Draw the ground last, then the far plants: " + tells("far");
+  return "Keep today's order. The ground last: " + tells("ground");
+}
+/** "Fires: today 13.0 and 13.2 ms · ground last 11.6 and 11.8 · then far plants 11.9 and 12.0", and the clock's range. */
+export function waysLines(steps: readonly OrderStep[]) {
+  const ms = (of: OrderStep[]) => of.map((s) => (s.gpuMs === null ? "not known" : s.gpuMs.toFixed(1))).join(" and ");
+  const clock = steps.flatMap((s) => (s.MHz === null ? [] : [s.MHz]));
+  return [
+    ...orderViews.map(([place]) => {
+      const s = four(steps, place);
+      return place[0]!.toUpperCase() + place.slice(1) + ": today " + ms(s.filter((x) => !x.last)) + " ms · ground last " + ms(s.filter((x) => x.last && !x.far)) + " · then far plants " + ms(s.filter((x) => x.far));
+    }),
+    clock.length ? "Graphics clock " + Math.min(...clock) + " to " + Math.max(...clock) + " MHz" : "The browser didn't give the graphics clock.",
+  ];
+}
