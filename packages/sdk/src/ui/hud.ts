@@ -43,7 +43,7 @@ import { ago } from "./feed.js";
 import { chatParts } from "./chat.js";
 import { archSwaps, sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiPinView, type UiView } from "./model.js";
 import { createHoldWatch, isSummons } from "./summon.js";
-import { escapeDoes, escapeHeld, fullscreenButton, leaveFullscreen, onBrowserLeftFullscreen } from "./fullscreen.js";
+import { escapeDoes, escapeHeld, fullPlace, type FullPlace, fullscreenButton, leaveFullscreen, onBrowserLeftFullscreen } from "./fullscreen.js";
 import { rgb } from "./theme.js";
 import { PIECE_SELECTORS, skinCss, skinnable } from "./skin.js";
 import { addViewCover, viewCovers } from "../view-covers.js";
@@ -121,6 +121,8 @@ svg { width: ${LOOK.text.icon}em; height: ${LOOK.text.icon}em; fill: none; strok
 .mark { width: ${A.w}px; height: ${A.h}px; border-radius: ${A.top}px ${A.top}px ${A.bottom}px ${A.bottom}px; flex: none; position: relative;
   background: linear-gradient(rgba(var(--accent), ${MARK.fill.top}), rgba(var(--accent), ${MARK.fill.foot})); box-shadow: 0 0 ${MARK.glow}px rgba(var(--accent), ${MARK.glowAlpha}); }
 .mark::after { content: ""; position: absolute; left: -${L.over}px; right: -${L.over}px; bottom: -${L.below}px; height: ${L.h}px; background: rgb(var(--ink)); border-radius: ${L.h / 2}px; }
+/* Without this a long name was as wide as its words, out of its box and under the menu's tile, never cut short. */
+.id > div { min-width: 0; }
 .id b { display: block; font-weight: 650; font-size: 1.12em; letter-spacing: .005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .id .mono { display: block; font-size: .86em; color: rgba(var(--ink), .68); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -148,6 +150,15 @@ svg { width: ${LOOK.text.icon}em; height: ${LOOK.text.icon}em; fill: none; strok
 .full svg { width: 16px; height: 16px; }
 .full:hover, .full:focus-visible { border-color: rgb(var(--accent)); color: rgb(var(--accent)); }
 .full[hidden] { display: none; }
+/* Where the middle would be over the place's name (\`placeFull\`): the icon alone, a tile like the menu's, beside the menu's;
+   and where the name takes that room too, under it. The words are still its name, for a screen reader and on hover. */
+.full:is([data-at="beside"], [data-at="under"]) { left: auto; right: var(--full-right, 12px); translate: none; justify-content: center; gap: 0;
+  width: ${T.w}px; height: ${T.h}px; padding: 0; border-radius: ${T.top}px ${T.top}px ${T.bottom}px ${T.bottom}px; }
+.full:is([data-at="beside"], [data-at="under"]) span { display: none; }
+.full:is([data-at="beside"], [data-at="under"]) svg { width: 18px; height: 18px; }
+.full[data-at="under"] { top: calc(max(12px, env(safe-area-inset-top)) + ${T.h + 8}px); }
+/* The hints of the tiles above it are read over it. */
+:is(.menu, .world-tile):hover { z-index: 1; }
 kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-align: center; border-radius: 5px;
   border: 1px solid rgba(var(--ink), .3); color: rgba(var(--ink), .75); }
 
@@ -530,7 +541,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* A world's skin with the bar on top: the bar, what is pointed at and what is loading, along the top edge, under the
    world's name and the menu's mark where the screen is narrow. */
 :host([data-bar-top]) .low { bottom: auto; top: max(10px, env(safe-area-inset-top)); flex-direction: column-reverse; }
-@media (max-width: 760px) { :host([data-bar-top]) .low { top: calc(max(12px, env(safe-area-inset-top)) + 60px * var(--s)); } }
+@media (max-width: 760px) { :host([data-bar-top]) .low { top: calc(max(12px, env(safe-area-inset-top)) + 60px * var(--s)); }
+  :host([data-bar-top]) .full[data-at="under"]:not([hidden]) ~ .low { top: calc(max(12px, env(safe-area-inset-top)) + ${2 * (T.h + 8) + 4}px); } }
 /* A touch screen's stick and buttons up (touch-pad.ts): what is said stands over the stick, left of the buttons. */
 :host([data-pad]) .says { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 160px); max-width: min(calc(100vw - 150px), 360px); }
 /* Keys the world has switched off aren't advertised. */
@@ -592,6 +604,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* ---- a phone: the same things, closer together */
 @media (max-width: 640px) {
   .id { max-width: calc(100vw - 86px); padding: 6px 10px 6px 8px; }
+  /* The world's own tile beside the menu's: the name ends before it. */
+  .id:has(~ .world-tile:not([hidden])) { max-width: calc(100vw - ${86 + T.w + 8}px); }
   .key .num { display: none; }
   .hotbar { gap: 4px; padding: 10px 8px 6px; }
   .bar .more { width: 26px; }
@@ -723,7 +737,32 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   const asName = el("b");
   const asWho = el("div", { class: "as glass", role: "status" }, asFace, el("span", { class: "who" }, asLead, asName));
   // A small way to fill the screen, top centre, on a desk while the screen isn't filled (the owner's ask, 2026-11-21).
-  const full = el("button", { class: "full glass", type: "button", hidden: "" }, icon("full"), el("span", {}, fullscreenButton.label));
+  const full = el("button", { class: "full glass", type: "button", "aria-label": fullscreenButton.label, hidden: "" }, icon("full"), el("span", {}, fullscreenButton.label));
+  /**
+   * Where the way to fill the screen stands: the middle of the top, while that is clear of the place's name and of the
+   * tiles at the right (BitPortal's finding, 2026-12-21: in a narrow window it covered the end of the name and part of
+   * the address). Where it isn't, the icon alone beside the menu's tile; and where a long name leaves no room there
+   * either, under it. Read from where things are, so a long name, larger text or a world's skin is counted as it is.
+   */
+  const FULL_GAP = 8;
+  let fullAt: FullPlace = "middle";
+  const placeFull = () => {
+    if (full.hidden || !full.isConnected) return;
+    const all = host.getBoundingClientRect();
+    full.removeAttribute("data-at");
+    const own = full.getBoundingClientRect();
+    const tiles = [menu, worldTile, quiet].map((t) => t.getBoundingClientRect()).filter((t) => t.width > 0 && t.top < own.bottom && t.left > all.left + all.width / 2);
+    const name = [id, quiet].map((t) => t.getBoundingClientRect()).filter((t) => t.width > 0 && t.top < own.bottom && t.left <= all.left + all.width / 2);
+    const from = Math.max(all.left, ...name.map((t) => t.right));
+    const to = Math.min(all.right, ...tiles.map((t) => t.left));
+    fullAt = fullPlace({ from, to, left: own.left, right: own.right, tile: T.w, gap: FULL_GAP });
+    if (fullAt === "middle") return void full.removeAttribute("title");
+    full.dataset.at = fullAt;
+    full.title = fullscreenButton.label;
+    const edge = fullAt === "beside" ? to - FULL_GAP : Math.max(all.left, ...tiles.map((t) => t.right));
+    full.style.setProperty("--full-right", `${Math.round(all.right - edge)}px`);
+    if (open && fullAt === "under") full.hidden = true;
+  };
   const tabs = el("div", { class: "tabs", role: "tablist" });
   // A tab pressed: the row's one listener, for tabs built anew at each change to them.
   tabs.addEventListener("click", (e) => {
@@ -1919,6 +1958,9 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     }, 120);
   };
   addEventListener("resize", onWindowSize);
+  // What the button at the top must keep clear of has changed: the window, the name, the text's size, a tile come or gone.
+  const topWatch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(placeFull);
+  for (const thing of [host, id, menu, worldTile, quiet]) topWatch?.observe(thing);
   const fitSays = () => {
     // The sheet is held one size by `sizeSheet`, at each drawing: a line that comes or goes between drawings takes
     // its room from inside the sheet, and the sheet's size is not touched.
@@ -2034,7 +2076,13 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const you = whole.sections.find((section) => section.id === "you")?.card ?? null;
     sayWho(you && you.copy && you.tag !== "Guest" ? you : null);
     // The way to fill the screen, where there is one and it isn't filled: out of the way while who they are is said there.
-    full.hidden = (view.presence === "quiet" && !whole.world?.press && archSwaps(whole)) || !fullscreenButton.shown() || view.presence === "hidden" || asWho.classList.contains("shown");
+    // Under the menu's tile it would take room from the open menu, which has a row for it: put away meanwhile.
+    const noFull = (view.presence === "quiet" && !whole.world?.press && archSwaps(whole)) || !fullscreenButton.shown() || view.presence === "hidden" || asWho.classList.contains("shown");
+    if (full.hidden && !noFull) {
+      full.hidden = false;
+      placeFull();
+    }
+    full.hidden = noFull || (open && fullAt === "under");
     // Still loading: said in the world's own words, as text, with how far along where it can say.
     const loads = view.loading;
     // Out of the way while the menu is up, where it would sit over the sheet's foot; back when it is put away.
@@ -2813,6 +2861,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       stopAsking();
       removeEventListener("focus", onPageFocus);
       removeEventListener("resize", onWindowSize);
+      topWatch?.disconnect();
       for (const type of INPUTS) removeEventListener(type, onInput, { capture: true });
       removeEventListener("blur", onBlurKeys);
       if (resized) clearTimeout(resized);

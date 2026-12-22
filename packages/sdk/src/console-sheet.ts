@@ -7,6 +7,7 @@
  * Drawn over the room and under the visitor's own hands (`MENU_ORDER`, then `HANDS_ORDER`, input.ts), as the
  * console is.
  */
+import { heardPad } from "./hands-off.js";
 import * as THREE from "three";
 import { boxAt, chatAt, chatSides, createMenuDrawing, drawBar, drawChat, drawSheet, headsetBar, layChat, sliderTrack, type ChatLayout, type ChatSide, type MenuBox, type MenuDrawing, type SheetLayout } from "./menu-drawing.js";
 import { pressMenu } from "./menu-press.js";
@@ -414,7 +415,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
         let x = 0;
         let y = 0;
         for (const source of session?.inputSources ?? []) {
-          const axes = source.gamepad?.axes ?? [];
+          const axes = heardPad(session, source)?.axes ?? [];
           const sx = axes[2] ?? 0;
           const sy = axes[3] ?? 0;
           if (Math.abs(sx) > Math.abs(x)) x = sx;

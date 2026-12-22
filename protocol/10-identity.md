@@ -822,6 +822,16 @@ always will. A world can put them to the visitor instead:
   publish), `parts` (a value off a list), `model` (a model that breaks a rule)
   or `slow` (asked too often). Not drawn in a headset until the VR way below
   draws it: there, the visitor changes it on their sign-in address's own page.
+- **What a world may say of a payment** (`pay`, `tip`, `walletSend`). Running
+  out of time is not a no: a payment may have been under way. A sign-in
+  address ends a question that ran out with a plain `refused`, so one that
+  comes at the end of the five minutes is read the same way as nothing
+  heard. The world then says it didn't hear whether it was paid, and to look
+  in the wallet before sending it again. It says that nothing went only where
+  that is certain: `why: "declined"`, a No to a question the world drew
+  itself, or a question never put to the person. Any other plain `refused` is
+  said as not finished; with `words`, the world shows the words and adds
+  nothing about money. (Kit: `payAnswer`, `tipAnswer`, `walletSendAnswer`.)
 - **To be paid, a world asks for one payment** (`pay`). It makes the
   invoice itself, with whoever it takes payments through, and the sign-in
   address shows the visitor the amount and pays at their press. The world
@@ -984,7 +994,7 @@ buying.**
   world's own `/.well-known/nswp.json`, read from the world's own
   address), shows the visitor who it is for with the address beside the
   name, and pays at their press. The world hears `paid` or `refused`,
-  and nothing else. Nothing is owned afterwards and no one takes a share.
+  and nothing else, and reads them by "What a world may say of a payment". Nothing is owned afterwards and no one takes a share.
   A world can't call a payment to itself a tip to somebody.
 - **A purchase** (`buy`): a listing's coordinate,
   `30078:<the seller's key>:<its name>`, or, for a thing sold through a
