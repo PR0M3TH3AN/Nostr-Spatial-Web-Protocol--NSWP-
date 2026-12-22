@@ -6,7 +6,8 @@
   terrain edit test."
 - **Who:** the Forge session.
 - **State (2026-12-22):** the first change is **live in Forge** since 02:15 EST, build 94c78a67 from NSWP 1c3f471d (NSWP 2093).
-  Not tried on a Quest. The stop on letting go has its own change, built and tested, not merged.
+  The shorter stop on letting go (NSWP 2097) is live since 03:39 EST, build 27dad218 from NSWP 1e792023. Neither is tried on a
+  Quest.
 - **Related:** [forge-engine-areas](forge-engine-areas.md),
   [forge-quest-target-and-adaptive-lod](forge-quest-target-and-adaptive-lod.md).
 
@@ -38,7 +39,7 @@
 ground heights the plants looked at, and that memory stopped at 63,488. Lantern Tarn needs 71,498. With a limit that fits the
 largest map, that step took 2 to 26 ms in a test on the laptop, against 334 to 550 ms before. From letting go to the
 finished picture, twelve strokes in a made-up headset on the laptop took 661 ms in the middle before and 158 ms with it. Not
-tried on a Quest. The PR is from `claude/forge-plants-stay`.
+tried on a Quest. Live since 2026-12-22 (NSWP 2097).
 
 **A published world that loads in pieces** doesn't use that quick path at all, from the code. It is its own item, not measured.
 

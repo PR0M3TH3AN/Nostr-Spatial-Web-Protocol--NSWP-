@@ -2268,8 +2268,8 @@ Send what you saw at 2 and 3, and the log lines.
 You never type an address on the Quest. Each check below starts from a door, a menu or a button.
 
 - **The Forge:** go in by its door in Cyberspace or from your list of places, then press **VR**. For a test,
-  the **Quest tests** panel stands in front of you as VR begins (live since 2026-12-22). **Quest tests** is
-  also a row in Travel and in Worlds, for a browser where the panel doesn't come up.
+  choose **Travel → Quest tests** on the wrist. The panel stands in front of you by itself as VR begins only in a browser where
+  you've used these tests, or had saved a Forge world before 2026-12-22. **Quest tests** is also a row in Worlds.
 - **BitBrowser:** update it first, **Menu → Updates → Check for updates**. The feed offers the Dev 2026-12-21-voice build.
 - **VR starts in BitBrowser now.** You, on 2026-12-22, with the build before that one: "yes it did start in vr now". If VR
   doesn't start at the first press, open the menu with the arch at the top right, press VR there, and say so.
@@ -2366,7 +2366,7 @@ What follows from it: [BitBrowser as smooth as the Quest's browser](backlog/bitb
 [the ground follows the hand](backlog/forge-ground-follows-the-hand.md).
 
 **Still wanted, when the orchestrator says a new build is ready:** part A in BitBrowser and in the Quest's own browser, on the
-same evening. **Part B is ready now:** the Forge's faster ground is live since 2026-12-22 (Forge 94c78a67). Part A goes to
+same evening. **Part B is ready now:** the Forge's faster ground is live since 2026-12-22 (now Forge 27dad218). Part A goes to
 BitPulse when you press Send, and the orchestrator reads it there. Part B sends nothing.
 
 **A. Bellwater, once in each browser (about four minutes)**
@@ -2391,8 +2391,7 @@ any website, the server sees your internet address.
 4. Say how the ground followed your hand: **instant**, **a beat behind** or **laggy**.
 5. Make one short stroke and one long one, and let go after each.
    - Expect: the ground stays with your hand to the end, on the long stroke as on the short one.
-   - Expect, for now: the picture may stop for about half a second when you let go. That is being fixed next. Say if it is
-     longer.
+   - Expect: hardly any stop when you let go. It was about half a second before Forge 27dad218. Say if you still see it.
 
 **Tell the orchestrator:** which browser, your one word from B, whether the long stroke lagged more than the short one, how
 letting go felt, and whether anything stuttered, went grey or reloaded.
