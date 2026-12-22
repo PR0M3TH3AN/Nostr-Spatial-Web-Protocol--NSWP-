@@ -66,3 +66,23 @@ working.
 - Break a door or link that names an entry point today.
 - Raise how far a visitor can walk or reach to make room (the owner's
   numbers stand).
+
+## Someone who connects late (asked by BitPortal, 2026-12-21)
+
+- **Now:** a visitor is stepped aside only if someone who was there before
+  them is drawn within six seconds of their joining (`tendArrival`,
+  `ARRIVING_SECONDS` in `packages/sdk/src/presence.ts`). Two people whose
+  connection takes longer stay on one spot, and appear inside each other when
+  it comes up.
+- **Why it matters more soon:** BitPortal is to join a room only after its
+  first picture, and an upright phone lands on one exact spot.
+- **Asked for:** the first time each person who was there first is drawn,
+  look once, for as long as the visitor hasn't moved, turned or touched
+  anything since arriving. After anything they do, never.
+- **To settle when it is built:** in a headset the head is never quite still,
+  so "hasn't moved" needs a small allowance there; and opening the menu or
+  writing in the chat counts as touching something.
+- **Known and not:** from reading the code. Two phones that couldn't connect
+  stood 0.00 m apart in BitPortal's sealed trial. Nobody has seen a late
+  connection happen.
+- **State:** not built. Not urgent, by BitPortal's own word.

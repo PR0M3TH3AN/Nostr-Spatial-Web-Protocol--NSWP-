@@ -18,6 +18,9 @@
   Let's document into the backlog." So it comes after the nine pieces of
   `ai-keys-and-agents`, and BitUnlock is the service that sells it, counts
   the use and makes the calls. Not started, and nobody is briefed.
+- **Paying by itself each month** is now designed for the BitLogin wallet
+  ([standing-payments](standing-payments.md), 2026-12-21; a trial with
+  pretend sats only is approved).
 - **What "seamless" asks of the design:** a visitor who has subscribed
   never sees a key, an invoice for each call, or a prompt for each world.
   They subscribe once, and an agent in any world that takes agents simply
