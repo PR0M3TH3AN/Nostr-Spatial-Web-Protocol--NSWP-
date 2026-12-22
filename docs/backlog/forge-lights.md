@@ -34,7 +34,7 @@
    - Light groups: a light falls only on the groups it is given. The first use: while the player talks to a character, a
      faint light on that character alone, without a shadow.
 2. **The building designer**, as planned in [the building plan](../plans/forge-districts-and-buildings.md). Window rays
-   need its real windows and walls.
+   need its real windows and walls. [Water](forge-water.md) comes after it, before step 3.
 3. **Shadow types and window rays.** Each light gets one of: no shadow, a soft blob, a still shadow, a moving shadow.
    Window rays are see-through beams in the shape of the window they come through.
 4. **Global illumination in normal play**, with moving shadows changing the bounced light.
