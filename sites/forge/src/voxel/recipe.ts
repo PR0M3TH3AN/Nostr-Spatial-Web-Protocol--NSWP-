@@ -16,7 +16,7 @@ import { SCHEMA, DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, int, normalizeEdits, lands
 export { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, LIMITS, normalizeEdits, landscapeBounds, landscapePitch } from "./strokes.js";
 import { regionIndex } from "../regional-budget.js";
 import { layout, type Studio } from "./studio.js";
-import { oldScale } from "../flora.js";
+import { isGrown, oldScale, type Species } from "../flora.js";
 import { canonical, sha256Hex } from "./canonical.js";
 
 export { SCHEMA } from "./strokes.js";
@@ -36,9 +36,11 @@ export { SCHEMA } from "./strokes.js";
  *  10: custom roofs, pinned windows and additional regional lights.
  *  11: per-wall fitted openings.
  *  12: plants and forests in real sizes.
+ *  13: grown plants: the coconut palm.
  */
-export const FORMAT = 12;
+export const FORMAT = 13;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if (studio?.plants?.some(p=>isGrown(p.kind)) || Object.keys(studio?.paint?.garden ?? {}).some(k=>isGrown(k as Species))) return 13;
   if (studio?.plants?.some(p=>(p.scale ?? 100) > oldScale) || studio?.marks?.some(m=>m.real)) return 12;
   if (studio?.blocks.some(b=>b.openings)) return 11;
   if (studio?.blocks.some(b=>b.roofStyle || b.openingProfile)) return 10;

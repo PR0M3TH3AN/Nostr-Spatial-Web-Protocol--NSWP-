@@ -36,7 +36,7 @@ export const recipes = {
   coconut: {
     version: GROWER,
     trunk: { height: [14, 4], width: [0.3, 0.04], top: 0.62, foot: 1.75, lean: [0.2, 0.18], bark: 0xc4b39c },
-    fronds: { count: [31, 4], length: [5.2, 0.7], width: 0.78, young: 80, old: -34, hang: 88, fold: 30, stalk: 0.17, fresh: 0xa3c94e, aged: 0xc0bb58, dead: [2, 2], dry: 0xb58d5c },
+    fronds: { count: [31, 4], length: [5.2, 0.7], width: 0.66, young: 80, old: -34, hang: 88, fold: 38, stalk: 0.17, fresh: 0xa3c94e, aged: 0xc0bb58, dead: [2, 2], dry: 0xb58d5c },
     fruit: { count: [8, 5], size: 0.16, tone: 0xb3bd4e },
   },
 } as const satisfies Record<string, PlantRecipe>;
@@ -60,7 +60,7 @@ export function frondAtlas() {
   // Rings where old leaves fell off, each a little uneven. The top meets the bottom.
   for (let y = 0; y < h; y++) for (let x = 0; x < w / 2; x++) {
     const a = (x * 2 * Math.PI) / (w / 2), ring = (((y + 3 * Math.sin(a * 2) + 2 * Math.sin(a * 5 + 1)) / 64) % 1 + 1) % 1;
-    dot(x, y, 196 - 74 * Math.exp(-((ring - 0.08) ** 2) / 0.003) + 20 * ring + 13 * Math.sin(x * 0.55 + 2 * Math.sin(y * 0.0368)) + 20 * (roll() - 0.5));
+    dot(x, y, 222 - 84 * Math.exp(-((ring - 0.08) ** 2) / 0.003) + 20 * ring + 13 * Math.sin(x * 0.55 + 2 * Math.sin(y * 0.0368)) + 20 * (roll() - 0.5));
   }
   const rib = w * 0.75, reach = w / 4 - 4, count = 42;
   for (const side of [-1, 1]) for (let j = 0; j < count; j++) {
@@ -78,8 +78,12 @@ export function frondAtlas() {
   return t;
 }
 
-/** One plant. The seed alone decides where everything is, so nearer and farther shapes of it agree. */
-export function grow(recipe: PlantRecipe, seed: number, detail: Detail) {
+/** Long leaves let the sun through: seen from below they glow a little, where other leaves would go dark. */
+export const glow = (shader: { fragmentShader: string }) => {
+  shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nif (!gl_FrontFacing) { normal = -normal; diffuseColor.rgb *= vec3(.8, .78, .5); }");
+};
+/** One plant; `leafy` is how many leaves it has beside the recipe's. The seed alone decides where everything is, so nearer and farther shapes of it agree. */
+export function grow(recipe: PlantRecipe, seed: number, detail: Detail, leafy = 1) {
   const { trunk, fronds, fruit } = recipe, roll = stream(seed), some = ([m, s]: Vary) => m + s * (roll() * 2 - 1);
   const pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], flex: number[] = [], index: number[] = [];
   const height = some(trunk.height), width = some(trunk.width) / 2, lean = Math.max(0, some(trunk.lean)) * height, way = roll() * 2 * Math.PI, wave = (roll() - 0.5) * 0.05 * height;
@@ -106,14 +110,14 @@ export function grow(recipe: PlantRecipe, seed: number, detail: Detail) {
       if (i && j) index.push(id - sides - 2, id - sides - 1, id, id - sides - 2, id, id - 1);
     }
   }
-  const top = stem(1), crown = stem(1).sub(stem(0.97)).normalize(), count = Math.round(some(fronds.count)), dead = Math.max(0, Math.round(some(fronds.dead)));
+  const top = stem(1), crown = stem(1).sub(stem(0.97)).normalize(), count = Math.max(3, Math.round(some(fronds.count) * leafy)), dead = Math.max(0, Math.round(some(fronds.dead)));
   const fresh = new T.Color(fronds.fresh), aged = new T.Color(fronds.aged), dry = new T.Color(fronds.dry), turn = roll() * 6.28;
   const steps = [2, 3, 7][detail], skip = detail === 2 ? 1 : 2;
   for (let i = 0; i < count + dead; i++) {
     // The youngest stand up in the middle, the oldest hang. Every plant draws the same numbers at every distance.
     const gone = i >= count, age = gone ? 1 : i / (count - 1), a = turn + i * 2.39996 + (roll() - 0.5) * 0.3, long = some(fronds.length) * (gone ? 0.8 : mix(0.72, 1, Math.min(1, age * 3))), lift = gone ? -74 : mix(fronds.young, fronds.old, age ** 0.85) + (roll() - 0.5) * 14, hang = fronds.hang * (0.75 + 0.5 * roll()) * (gone ? 0.2 : mix(0.45, 1, Math.min(1, age * 2.6)) * mix(1, 0.6, Math.max(0, age - 0.6) * 2.5)), tone = 0.86 + 0.28 * roll(), twist = (roll() - 0.5) * 0.7;
     if (i % skip) continue;
-    const wide = fronds.width * (gone ? 0.5 : 1) * (skip > 1 ? 1.45 : 1), colour = gone ? dry : fresh.clone().lerp(aged, age ** 2);
+    const wide = fronds.width * (gone ? 0.5 : 1) * (skip > 1 ? 1.3 : 1), colour = gone ? dry : fresh.clone().lerp(aged, age ** 2);
     const out = new V(Math.cos(a), 0, Math.sin(a)), right = new V(-Math.sin(a), 0, Math.cos(a)), p = top.clone().addScaledVector(crown, -0.25 * age).addScaledVector(out, width * trunk.top * 0.7);
     let before = -1;
     for (let k = 0; k <= steps; k++) {

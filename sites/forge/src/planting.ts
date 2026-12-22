@@ -1,4 +1,5 @@
-import { isLow } from "./flora.js";
+import { isGrown, isLow, tallness } from "./flora.js";
+import { frondAtlas, glow, grow, recipes, type RecipeName } from "./plant-recipe.js";
 import { forgeLighting } from "./light-lod.js";
 import { viewCentre } from "./editor-eye.js";
 import { ViewInstances } from "./visibility.js";
@@ -19,9 +20,29 @@ import type { Paint } from "./catalog.js";
 export type Seed = Plant["kind"] | "erase";
 type V = [number, number, number];
 
+/** The height, spread, lean and leaf colour an artist chose, on a grown plant. */
+function shaped(g:T.BufferGeometry,form?:Growth) {
+  if(!form)return g;
+  const p=g.getAttribute("position"),c=g.getAttribute("color"),n=g.getAttribute("normal"),color=new T.Color(),hsl={h:0,s:0,l:0};
+  const high=(form.height??100)/100,wide=(form.spread??100)/100,lean=(form.lean??0)/100,v=new T.Vector3();
+  for(let i=0;i<p.count;i++){
+    const y=p.getY(i)*high;
+    p.setXYZ(i,p.getX(i)*wide+Math.max(0,y)*lean,y,p.getZ(i)*wide);
+    v.set(n.getX(i)/wide,(n.getY(i)-(y>0?n.getX(i)/wide*lean*high:0))/high,n.getZ(i)/wide).normalize();
+    n.setXYZ(i,v.x,v.y,v.z);
+    if(form.hue&&c.getY(i)>=c.getX(i)){
+      color.fromBufferAttribute(c,i).getHSL(hsl);
+      color.setHSL(hsl.h+form.hue/360,hsl.s,hsl.l);
+      c.setXYZ(i,color.r,color.g,color.b);
+    }
+  }
+  return g;
+}
+
 // Original templates remain unchanged for worlds saved before styled oaks.
 export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
   if(kind==="oak"&&form?.style)return oak(form,detail);
+  if(isGrown(kind))return shaped(grow(recipes[kind as RecipeName],form?.seed??359,detail,(form?.density??4)/4),form);
   const points: number[] = [],
     colors: number[] = [],
     indices: number[] = [];
@@ -406,16 +427,16 @@ export class Planting {
     let miniature=this.dense;
     const radius=this.miniature?140:180;
     for (const p of this.trunks) {
-      const oak=p.kind==="oak" && !!p.form?.style;
-      if(!oak&&!this.dense)continue;
+      const oak=p.kind==="oak" && !!p.form?.style, tall=tallness(p.kind);
+      if(!oak&&!this.dense&&!isGrown(p.kind))continue;
       const m=p.matrix.elements;
-      const dx=m[12]-this.head.x,dy=m[13]+2.5*p.size-this.head.y,dz=m[14]-this.head.z;
+      const dx=m[12]-this.head.x,dy=m[13]+2.5*tall*p.size-this.head.y,dz=m[14]-this.head.z;
       const range=Math.sqrt(dx*dx+dy*dy+dz*dz);
-      if(range<radius*p.size)miniature=false;
+      if(range<radius*tall*p.size)miniature=false;
       const along=dx*this.forward.x+dy*this.forward.y+dz*this.forward.z;
       // Let a crown straddling the camera plane keep its detail.
-      const away=along < -2.5*p.size;
-      p.distance=(away?1000:0)+range/p.size*(p.detail===2?.86:p.detail===1?.94:1);
+      const away=along < -2.5*tall*p.size;
+      p.distance=(away?1000:0)+range/(tall*p.size)*(p.detail===2?.86:p.detail===1?.94:1);
       if(this.simple || p.distance>=(oak?25:32))this.change(p,0,blend);
       else (oak?this.closeOaks:this.closeTrees).push(p);
     }
@@ -423,7 +444,7 @@ export class Planting {
       this.miniature=miniature;
       for(const p of this.trunks)this.changedKeys.add(p.key);
     }
-    if(this.dense){
+    if(this.closeTrees.length){
       this.closeTrees.sort((a,b)=>a.distance-b.distance);
       for(let i=0;i<this.closeTrees.length;i++){
         const p=this.closeTrees[i];
@@ -432,7 +453,7 @@ export class Planting {
     }
     this.closeOaks.sort((a, b) => a.distance - b.distance);
     for (const p of this.localCover()) {
-      if (p.form?.style || (this.dense && p.trunk)) continue;
+      if (p.form?.style || (this.dense && p.trunk) || isGrown(p.kind)) continue;
       const low = isLow(p.kind);
       const m = p.matrix.elements;
       const dx = m[12] - this.head.x, dz = m[14] - this.head.z;
@@ -506,7 +527,7 @@ export class Planting {
       const m=p.matrix.elements;
       const y=heights.get(Math.round(m[12]*1000)*1048576+Math.round(m[14]*1000));
       if(y===undefined)continue;
-      p.top=y/1000+2.35*m[5]*(p.form?.height??100)/100;
+      p.top=y/1000+2.35*tallness(p.kind)*m[5]*(p.form?.height??100)/100;
       m[13]=y/1000;
       this.changedKeys.add(p.key);
     }
@@ -637,6 +658,17 @@ export class Planting {
     }
     return this.spruce;
   }
+  private frond?: T.MeshLambertMaterial;
+  private frondMaterial(){
+    if(!this.frond){
+      this.frond=this.material.clone();
+      this.frond.onBeforeCompile=(shader,renderer)=>{this.material.onBeforeCompile(shader,renderer);glow(shader);};
+      this.frond.flatShading=false;
+      this.frond.alphaTest=.4;
+      this.frond.map=frondAtlas();
+    }
+    return this.frond;
+  }
   private oakMaterial(textured: boolean) {
     if (textured && this.natural) return this.natural;
     if (!textured && this.wood) return this.wood;
@@ -672,14 +704,14 @@ export class Planting {
     const style = p.form?.style;
     const distant=this.dense && detail===0 && p.trunk>0 && !p.form?.fixed;
     // A natural tree never turns into a low-poly one. Far away it is a picture of itself.
-    const natural=detail===0 && p.trunk>0 && (p.kind==="pine" || p.kind==="oak" && !!style && style>1);
+    const natural=detail===0 && p.trunk>0 && (p.kind==="pine" || isGrown(p.kind) || p.kind==="oak" && !!style && style>1);
     const far=natural ? this.cards.get({key:p.key,kind:p.kind,form:p.form}) : undefined;
     const key = far ? p.key+"@card" : distant ? p.key+"@canopy@0" : style || detail !== 2 ? p.key + "@" + detail : p.key;
     let mesh = this.batches.get(key);
     const needed=this.population.get(p.key)!;
     // Allocate for the population of this design, not the world ceiling.
     // Grow geometrically so a painted stroke rarely reallocates a batch.
-    if(mesh && (mesh.instanceMatrix.count<needed || (distant && !far && mesh.userData.miniature!==this.miniature) || (far && mesh.material!==far.material))){
+    if(mesh && (mesh.instanceMatrix.count<needed || (distant && !far && !isGrown(p.kind) && mesh.userData.miniature!==this.miniature) || (far && mesh.material!==far.material))){
       this.group.remove(mesh);
       mesh.dispose();
       mesh.geometry.dispose();
@@ -687,8 +719,9 @@ export class Planting {
     }
     if (!mesh) {
       const grass = isLow(p.kind);
-      const material = far ? far.material : p.kind==="pine" && detail>0 ? this.pineMaterial() : style && style > 1 ? this.oakMaterial(style === 3 && detail > 0) : this.material;
-      const solid=distant || far ? canopy(p.kind==="oak"?"oak":"pine",p.form,this.miniature) : template(p.kind,p.form,detail);
+      const grown=isGrown(p.kind);
+      const material = far ? far.material : grown ? this.frondMaterial() : p.kind==="pine" && detail>0 ? this.pineMaterial() : style && style > 1 ? this.oakMaterial(style === 3 && detail > 0) : this.material;
+      const solid=!grown && (distant || far) ? canopy(p.kind==="oak"?"oak":"pine",p.form,this.miniature) : template(p.kind,p.form,detail);
       const geometry=far ? cardGeometry(far.card,solid) : solid;
       const capacity=Math.max(8,2**Math.ceil(Math.log2(needed)));
       mesh = new ViewInstances(geometry, material, capacity, distant || !!far);

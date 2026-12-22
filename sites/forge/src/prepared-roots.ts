@@ -1,4 +1,4 @@
-import { isLow, ceiling } from "./flora.js";
+import { isGrown, isLow, ceiling, tallness } from "./flora.js";
 import type { Paint } from "./catalog.js";
 import { design, oakStyle, plantHeight, type Growth } from "./growth.js";
 import type { Plant } from "./voxel/studio.js";
@@ -27,11 +27,11 @@ export function prepareRoots(
     let form=design(p,paint.garden);
     if(p.kind==="oak" && oakStyle(form))form={...form,style:oakStyle(form)};
     const detailed=p.kind==="oak" && !!form?.style;
-    const fixed=detailed && !!form?.fixed;
+    const grown=isGrown(p.kind), fixed=detailed && !!form?.fixed;
     const hash=(Math.imul(p.x,73856093)^Math.imul(p.z,19349663))>>>0;
     // Four reusable silhouettes for a painted population. Fixed specimens
     // keep their exact pose for art direction.
-    if(detailed && !fixed)form={...form,seed:((form?.seed??359)+((hash>>>12)%4)*223)%1000};
+    if((detailed || grown) && !fixed)form={...form,seed:((form?.seed??359)+((hash>>>12)%4)*223)%1000};
     const key=form && Object.keys(form).length?p.kind+JSON.stringify(form):p.kind;
     let id=ids.get(key);
     if(id===undefined){
@@ -52,7 +52,7 @@ export function prepareRoots(
     rows[i++]=fixed?1:.84+(.24*(hash%31))/30;
     rows[i++]=(size*Math.max(form?.height??100,form?.spread??100))/100;
     rows[i++]=grass?0:(detailed?.25:.16)*size*(form?.spread??100)/100;
-    rows[i++]=y+2.35*size*(form?.height??100)/100;
+    rows[i++]=y+2.35*tallness(p.kind)*size*(form?.height??100)/100;
   }
   return {rows:rows.subarray(0,i),designs};
 }
