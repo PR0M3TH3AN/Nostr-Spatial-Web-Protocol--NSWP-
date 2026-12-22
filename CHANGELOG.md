@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A world's own door names BitRelay and two more relays.** A world that puts BitRelay first named it and one other, so the door had one relay less than it seemed. A world that doesn't name BitRelay keeps the same address, and a door made earlier is still the same door (`relayHints` in core, docs/controls-kit.md).
+
 ## 0.174.0
 
 - **The kit's plugin, cut for kit 0.174.0** (`plugins/bitportal-kit/`, version 0.174.0): nothing in it changed since kit 0.173.2, so there is nothing new to publish.
