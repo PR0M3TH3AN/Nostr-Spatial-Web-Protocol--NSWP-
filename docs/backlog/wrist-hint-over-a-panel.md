@@ -2,7 +2,8 @@
 
 - **Asked:** 2026-12-22, by BitPortal's session, through the orchestrator. Seen in Cyberspace in a made-up headset.
 - **Who:** the NSWP builder, in the kit. BitPortal then tells the kit which of its boards are read.
-- **State (2026-12-22):** looked into, nothing built. Not seen on a Quest.
+- **State (2026-12-22):** built in the kit (`packages/sdk/src/arm-hint.ts`, `board-read.ts`, `trials/arm-hint.mjs`), not in a release yet. BitPortal then
+  names its boards in `createConsole`'s `reading`. The template has no board of its own to name. Not seen on a Quest.
 - **Related:** [headset-menu-on-the-arm](headset-menu-on-the-arm.md), [what-you-can-touch](what-you-can-touch.md).
 
 ## What happens
@@ -29,7 +30,17 @@ must still come for somebody who hasn't found the menu.
 5. **The world names what is read.** `createConsole` takes the boards (`reading: () => [lectern, …]`), since the kit can't tell a
    panel from a wall. A world that names none keeps today's behaviour. The kit's own cards and keyboard count by themselves.
 
-The numbers are first guesses.
+The numbers are first guesses (`ARM_HINT`, `BOARD_READ`).
+
+Built so, with three things decided on the way. A board also counts when it is only where the hint would hang, so somebody looking
+level over a lectern isn't interrupted either. The hint never takes the place of another line. And with nothing to read about, it
+comes half a second into the session instead of in its first frame.
+
+**Every line, not only the hint** (the orchestrator's yes, 2026-12-22): the room's notice ("You are in the room") came up over the same panel for about ten
+seconds. Now, while a board is being read, every line goes over its top edge at once (`packages/sdk/src/board-read.ts`). Nothing
+but the hint waits, and a line stays by a board for half a second after the eyes leave it, so a glance aside doesn't move it.
+
+**Godot** keeps saying it at once (`engine-hands.ts`): the kit's script there isn't told what boards the world has.
 
 ## Done looks like
 

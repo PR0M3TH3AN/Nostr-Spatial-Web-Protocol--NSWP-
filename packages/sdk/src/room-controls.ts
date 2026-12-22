@@ -30,7 +30,7 @@ import { addMessagingControls, type Messaging, type MessagingHand } from "./mess
 import { createSessions } from "./sessions.js";
 import { addSessionsControls, type SessionsTab } from "./sessions-tab.js";
 import { sessionsRelayHere } from "@nswp/core";
-import { hereAs, onHereAs, signerNamed, unansweredWords, worldPeople, worldSigner } from "./ui/identity.js";
+import { hereAs, onHereAs, paymentIsOpen, signerNamed, unansweredWords, worldPeople, worldSigner } from "./ui/identity.js";
 import type { Panel, Panels } from "./panels.js";
 import type { Sounds } from "./sound.js";
 import { LEVEL_WORDS, levelStep, nextLevel } from "./sound-store.js";
@@ -275,6 +275,7 @@ export function addRoomControls(
   /** Whose amounts are showing: a person's key, "world", or nobody's. */
   let tipping: string | null = null;
   const sendTip = (to: string | null, name: string, sats: number): void => {
+    if (paymentIsOpen(worldSigner())) return;
     const host = notes.host?.() ?? worldSigner().host ?? "your sign-in address";
     tipping = null;
     tell(`${host} is asking: ${sats} sats to ${name}. Say yes there, and it goes.`);
@@ -1037,6 +1038,7 @@ export function addRoomControls(
         if (notes.ready()) return openFeed();
         const why = notes.unanswered?.();
         if (why) return tell(why);
+        if (paymentIsOpen(worldSigner())) return;
         const host = notes.host?.() ?? "your sign-in address";
         // In a headset, signing in is the sign-in row's own: from their phone, out of VR for a moment (ui/vr-aside.ts).
         if (presence.presenting) return signInFirst(controls, "Sign in first to send out a post.");

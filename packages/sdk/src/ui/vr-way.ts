@@ -13,7 +13,8 @@
  */
 import { VR_CONFIRM, type VrConfirm, type VrPart } from "@nswp/core";
 import type { Controls, UiAction, UiCard, UiSection } from "./model.js";
-import { worldSigner } from "./identity.js";
+import { paymentIsOpen, worldSigner } from "./identity.js";
+import { PAYMENT_FIRST } from "../refused.js";
 import { outOfVr, whenScreenGone, windowsShownInVr, type Opened, type VrAsideWhy } from "./vr-aside.js";
 
 /** The tab a question is drawn in, there only while one is up. */
@@ -281,6 +282,8 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
   });
   signer.onRefusedWords((words) => {
     controls.say(words);
+    // The payment to finish first is drawn here: its question comes back up, with its own two presses.
+    if (words === PAYMENT_FIRST && up()) controls.signal(`show:${VR_ASKS_TAB}`);
     if (words === OWN_PAGE_WORDS) {
       ownPageUntil = Date.now() + VR_CONFIRM.withinMs;
       controls.signal("signer");
@@ -335,6 +338,7 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
       // For a minute after BitLogin said that is where it is done.
       hidden: () => Date.now() > ownPageUntil,
       act: () => {
+        if (paymentIsOpen(signer)) return;
         ownPageUntil = 0;
         outOfVr(controls, () => ({ shown: signer.unlock(), gone: whenScreenGone(signer.panel) }), vrAsideFor(lastWhat));
       },

@@ -88,9 +88,13 @@ After the building designer, by the owner's order of 22 December 2026. The steps
 
 Beside the numbered order, by the owner's word of 22 December 2026. The steps are in [plants, scatter and models](../backlog/forge-vegetation-and-models.md).
 
-- [ ] One table of plants that everything reads. Saved worlds look exactly the same.
+- [x] One table of plants that everything reads. Saved worlds look exactly the same.
+- [ ] Middle and far plants that look like the plant close by. Natural or low-poly, never both on one plant.
+- [ ] Real sizes for everything newly planted. Saved worlds keep theirs.
 - [ ] A plant generator: a species is a recipe that grows endless natural plants. First recipes: palm, jungle tree, tree fern, banana, bush, reeds and bamboo.
 - [ ] Ecosystems to set and paint, with starters to keep, edit and share.
+- [ ] The first biomes, tropical coast, deep jungle and overgrown facility, then five more.
+- [ ] Seasons for every plant.
 - [ ] Shape one plant by hand: pull, thicken, cut or grow its trunk, branches and roots.
 - [ ] Rocks, logs and debris from the same brush, then vines and moss on buildings.
 - [ ] Decor kits, then creatures and vehicles.

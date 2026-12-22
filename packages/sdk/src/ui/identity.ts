@@ -71,7 +71,8 @@ let seeking: Promise<void> | null = null;
  */
 let seekAfter = 0;
 /**
- * The waits, in minutes, after a pass refused only because this site asked for much in a short while (`passSlow`).
+ * The waits, in minutes, after a pass refused only because this site asked for much in a short while (`passSlow`), or
+ * asked of a signer that isn't answering (`passSilent`).
  * The first is a minute, never less; together they outlast an hour, the longest a signer counts over
  * (protocol/10-identity.md, "Limits"). After the last, a no is a no.
  */
@@ -81,14 +82,47 @@ let seekAgain: ReturnType<typeof setTimeout> | undefined;
 const noMoreWaiting = () => {
   slowSoFar = 0;
   clearTimeout(seekAgain);
+  waitingPass = null;
+};
+
+/** Why somebody signed in has no pass just now, though one may come; `over` once it has been asked for the last time. */
+export interface PassWait {
+  why: "slow" | "silent";
+  over: boolean;
+}
+let waitingPass: (PassWait & { key: string }) | null = null;
+const waitWatchers = new Set<(began: boolean) => void>();
+/**
+ * What is waited for, for the visitor who is signed in here now, or null: nothing for a guest account, which has no name to
+ * lose, nor for somebody the room already knows.
+ */
+export function passWait(): PassWait | null {
+  if (!waitingPass || !signerNamed() || hereAs()) return null;
+  const signer = worldSigner();
+  return signer.state === "unlocked" && signer.guest !== true && signer.pubkey === waitingPass.key ? waitingPass : null;
+}
+/** Told as such a wait begins (true), once for each, and when what is said of it changes. */
+function onPassWait(fn: (began: boolean) => void): () => void {
+  waitWatchers.add(fn);
+  return () => void waitWatchers.delete(fn);
+}
+/** What a world says of it, in one line and in You: the words BitPortal's own room has. */
+export function passWaitWords(wait: PassWait, host: string): string {
+  const why = wait.why === "slow" ? `${host} is busy` : `${host} isn't answering`;
+  return wait.over ? `The room sees you as a guest. ${why}. Load this page again later to be named.` : `The room sees you as a guest for a moment. ${why}, trying again.`;
+}
+const waitWordsNow = (): string => {
+  const wait = passWait();
+  return wait ? passWaitWords(wait, worldSigner().host ?? "Your sign-in address") : "";
 };
 /**
  * A pass from the signer (protocol/10-identity.md, "A pass from the signer"). Signed in here with no pass for
  * that key (their client sent none, or one for someone else, or it ran out), the signer is asked for one: for a
  * session key made here, for this site. What comes back is checked and kept as an arrival's pass is. A signer
- * that makes none never answers, and the visitor stays a guest. One that said "not so fast" is asked again by
- * itself, a few times and ever more slowly (`PASS_WAITS_MIN`), with nothing said to the visitor: once it comes, they
- * are known here, and whoever listens to `onHereAs` hears it.
+ * that makes none never answers, and the visitor stays a guest. One that said "not so fast", or isn't answering at
+ * all, is asked again by itself, a few times and ever more slowly (`PASS_WAITS_MIN`); the visitor is told once that the
+ * room sees a guest meanwhile, and why (`passWait`). Once it comes, they are known here, and whoever listens to
+ * `onHereAs` hears it.
  */
 export function seekPass(): Promise<void> {
   if (seeking) return seeking;
@@ -107,9 +141,13 @@ export function seekPass(): Promise<void> {
         noMoreWaiting();
         for (const fn of [...hereWatchers]) fn();
       } else if (!got) {
-        const minutes = signer.passSlow === true ? PASS_WAITS_MIN[slowSoFar] : undefined;
+        const why = signer.passSlow === true ? "slow" : signer.passSilent === true ? "silent" : null;
+        const minutes = why ? PASS_WAITS_MIN[slowSoFar] : undefined;
         seekAfter = minutes === undefined ? Infinity : Date.now() + minutes * 60_000;
         clearTimeout(seekAgain);
+        const began = !!why && waitingPass?.key !== key;
+        waitingPass = why ? { why, over: minutes === undefined, key } : null;
+        for (const fn of [...waitWatchers]) fn(began);
         if (minutes === undefined) return;
         slowSoFar++;
         // It opens its own gate: a timer runs on another clock than `Date.now()`, which may be set back meanwhile, and
@@ -224,6 +262,9 @@ export const identitySection = (): UiSection => ({
   note: () => {
     const host = identityHost();
     if (!signerNamed()) return host ? `Who you are and how you look are kept by ${host}, the same in every world. Changing either takes you there and back.` : "";
+    // Signed in, and the room sees a guest for now: why, and that it is being seen to.
+    const waits = waitWordsNow();
+    if (waits) return waits;
     const at = worldSigner().host ?? "your sign-in address";
     // For this visit only: said, so that being asked again next time is no surprise.
     const visit = worldSigner().state === "unlocked" && worldSigner().remembered === false ? ` For this visit: next time, ${at} asks again.` : "";
@@ -507,6 +548,13 @@ export function worldPeople(): People {
 }
 
 /**
+ * Whether a payment is open, so that a press that would open another of the sign-in address's pages does nothing: the
+ * payment comes to the front, and the kit says to finish it first (`WorldSigner.paymentFirst`). False for a signer of
+ * an older shape, handed over.
+ */
+export const paymentIsOpen = (signer: WorldSigner): boolean => signer.paymentFirst?.() === true;
+
+/**
  * Whether a "Sign in" press is wanted where a tab says to sign in (signInHere): a sign-in address was named and the
  * visitor isn't signed in with it. Decided here and nowhere else, so that a guest's account can change it (one is
  * being designed: a guest's row would become "Secure your account", or go where a guest can use the tab).
@@ -530,19 +578,22 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
   signer.onChange(() => {
     if (signer.state === "unlocked" && was !== "unlocked") {
       // A pass may be on its way from the signer: what is said waits a moment for it.
-      void Promise.race([seekPass(), soon(4000)]).then(() => {
-        if (signer.state !== "unlocked") return;
+      let asked = true;
+      const pass = seekPass().then(() => void (asked = false));
+      const guestStill = () => ` In a room you are still a guest: ${signer.host ?? "your sign-in address"} gave no pass with your name on it.`;
+      void Promise.race([pass, soon(4000)]).then(() => {
+        // One that only has to wait: said already, as the wait began.
+        if (signer.state !== "unlocked" || passWait()) return;
         const who = hereAs();
         // A guest account (protocol/10-identity.md, "A guest"), said plainly: the same guest everywhere, kept here only.
         if (signer.guest === true) return controls.say(GUEST_WORDS);
         controls.say(
           who
             ? `You are signed in here as ${who.name || short()}${signer.remembered === false ? ", for this visit" : ""}. People in a room see your name and picture, and you can send out posts. Signing out is under You.`
-            : `You are signed in here as ${signer.name ?? short()}, and can send out posts.${
-                // One that only has to wait is on its way (`seekPass`): the room says so itself when it comes.
-                signer.passSlow === true ? "" : ` In a room you are still a guest: ${signer.host ?? "your sign-in address"} gave no pass with your name on it.`
-              }`,
+            : `You are signed in here as ${signer.name ?? short()}, and can send out posts.${asked ? "" : guestStill()}`,
         );
+        // Still being asked: whether it gave none is known only when that ends.
+        if (!who && asked) void pass.then(() => signer.state === "unlocked" && !hereAs() && !passWait() && controls.say(guestStill().trim()));
       });
     }
     if (signer.state === "locked" && was === "unlocked") controls.say("You are signed out here. Everyone sees a guest, and nothing more can be signed as you.");
@@ -554,6 +605,11 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
     controls.signal("signer");
   });
   onHereAs(() => controls.signal("signer"));
+  onPassWait((began) => {
+    const words = began ? waitWordsNow() : "";
+    if (words) controls.say(words);
+    controls.signal("signer");
+  });
   /** What it says signed out: whose window will open, or that it is being asked again, or didn't answer. */
   const signedOut = () =>
     // In a headset, signing in is from their phone (the owner's words for the press), or, where the browser shows
@@ -570,6 +626,7 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
       if (signer.retry()) return controls.say(`Asking ${host} again. It has ten seconds to answer.`);
       return controls.say(unansweredWords(signer));
     }
+    if (paymentIsOpen(signer)) return;
     // In a headset: their phone (BitLogin's "Way 1"), its page outside VR for a moment, and back in one press. Where
     // the browser shows windows in VR (BitBrowser), BitLogin's own sign-in window instead, as a desk gets it (passkey
     // or password, or making an account), over the world with VR going on; it closes itself once they are signed in
@@ -596,6 +653,7 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
   };
   /** "Secure this account": the sign-in address's own page, in the panel the visitor's client draws, where there is one. */
   const secure = () => {
+    if (paymentIsOpen(signer)) return;
     if (opts.presenting?.()) {
       outOfVr(controls, () => ({ shown: askClientForSignIn("secure"), gone: whenScreenGone(true) }), "secure");
       return;
@@ -645,6 +703,7 @@ function signedOutStuck(signer: WorldSigner): string {
  * the phone scans. In a headset, out of VR for a moment and back in one press.
  */
 function signInByPhone(controls: Controls, signer: WorldSigner, opts: { presenting?: () => boolean }): void {
+  if (paymentIsOpen(signer)) return;
   outOfVr(
     controls,
     () => {
@@ -673,6 +732,7 @@ export function otherSignInAction(controls: Controls, opts: { presenting?: () =>
     short: "Sign in",
     hidden: () => signer.state === "none" || (signer.state === "unlocked" && signer.guest !== true) || signer.asking || signer.unanswered,
     act: () => {
+      if (paymentIsOpen(signer)) return;
       const host = signer.host ?? "your own client";
       if (opts.presenting?.()) {
         outOfVr(controls, () => ({ shown: signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in");
@@ -701,6 +761,7 @@ export function keepGuestAction(controls: Controls, opts: { presenting?: () => b
     short: "Keep",
     hidden: () => !(signer.state === "unlocked" && signer.guest === true),
     act: () => {
+      if (paymentIsOpen(signer)) return;
       const host = signer.host ?? "Your sign-in address";
       if (opts.presenting?.()) {
         if (windowsShownInVr()) {
@@ -738,6 +799,7 @@ export function switchAccountAction(controls: Controls, opts: { presenting?: () 
     short: "Switch",
     hidden: () => !(signer.state === "unlocked" && signer.guest !== true),
     act: () => {
+      if (paymentIsOpen(signer)) return;
       const host = signer.host ?? "your sign-in address";
       const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("switch") || signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in").shown;
       if (!shown && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);
@@ -775,6 +837,7 @@ export function accountAction(controls: Controls, opts: { presenting?: () => boo
     // Their things are a signed-in visitor's or a guest's: signed out, "Other ways to sign in" is the way there.
     hidden: () => !signer.panel || signer.state !== "unlocked",
     act: () => {
+      if (paymentIsOpen(signer)) return;
       const host = signer.host ?? "your sign-in address";
       const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("account"), gone: whenScreenGone(true) }), "wallet").shown;
       if (!shown && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);
@@ -801,6 +864,7 @@ export function filesAction(controls: Controls, opts: { presenting?: () => boole
     hidden: () => signer.state !== "unlocked" || (!signer.panel && !signer.vr.includes("files")),
     act: () => {
       if (signer.vr.includes("files")) return controls.signal("show:bl-files");
+      if (paymentIsOpen(signer)) return;
       const host = signer.host ?? "your sign-in address";
       const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("files"), gone: whenScreenGone(true) }), "files").shown;
       if (!shown && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);
@@ -824,6 +888,7 @@ export function libraryAction(controls: Controls, opts: { presenting?: () => boo
     short: "Purchases",
     hidden: () => !signer.panel || signer.state !== "unlocked",
     act: () => {
+      if (paymentIsOpen(signer)) return;
       const host = signer.host ?? "your sign-in address";
       const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("library"), gone: whenScreenGone(true) }), "wallet").shown;
       if (!shown && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);
@@ -848,6 +913,7 @@ export function walletAction(controls: Controls, opts: { presenting?: () => bool
     hidden: () => signer.state !== "unlocked" || (!signer.panel && !signer.vr.includes("wallet")),
     act: () => {
       if (signer.vr.includes("wallet")) return controls.signal("show:bl-wallet");
+      if (paymentIsOpen(signer)) return;
       const host = signer.host ?? "your sign-in address";
       const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("wallet"), gone: whenScreenGone(true) }), "wallet").shown;
       if (!shown && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);

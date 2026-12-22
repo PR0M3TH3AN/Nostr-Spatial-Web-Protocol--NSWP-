@@ -78,7 +78,7 @@ export interface GrabOptions {
    */
   release?: "stay" | "return" | "throw";
   onGrab?: (slot: number) => void;
-  /** Let go, and how it was thrown (`handThrow`): nought from a still hand. A world's own game may fly it itself. */
+  /** Let go, and how it was thrown (`handThrow`): nought from a still hand, or where the world let go (`letGo`). A world's own game may fly it itself. */
   onRelease?: (slot: number, thrown: HandThrow) => void;
   /**
    * While held, its swing meeting a shape of the world is a strike (swing.ts): told what it met, where, and how hard
@@ -217,9 +217,13 @@ export interface XrInput {
    * back: nothing is seen to move. Otherwise `fn` runs now, an instant cut, as intense keeps.
    */
   jump(fn: () => void): void;
-  /** Make something a visitor can pick up. Returns a function that takes that back. */
+  /** Make something a visitor can pick up. Returns a function that takes that back, for a thing that goes away: held just then, the
+   * hand is free at once (`onRelease`, no throw), and the kit moves the thing no more. Twice is no error. */
   grabbable(object: THREE.Object3D, opts?: GrabOptions): () => void;
-  /** Let go of this thing, whichever hand has it: it ends as if the hand had (`onRelease`). True where one did. */
+  /**
+   * Let go of this thing, whichever hand has it, because the world says so. Never a throw, however the hand moves: it drops
+   * (`release: "throw"`), goes back (`"return"`) or stays, and `onRelease` gets a throw of nought. True where a hand had it.
+   */
   letGo(object: THREE.Object3D): boolean;
   /** Whether this hand is by something it could take, and shows its ring: the pointer's line and dot are not that hand's then. */
   marking(slot: number): boolean;
@@ -683,11 +687,16 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     return true;
   };
 
-  function release(slot: number): void {
+  /**
+   * What a hand holds, let go: by the `hand`, which may throw it; by the world, which only drops it (`letGo`); or because the
+   * world takes the thing back (`taken`), and the kit leaves it where it is.
+   */
+  function release(slot: number, by: "hand" | "world" | "taken" = "hand"): void {
     const h = held.get(slot);
     if (!h) return;
     held.delete(slot);
-    const thrown = handThrow(handSamples.get(slot) ?? []);
+    // No samples, no throw: a hand that swings as the world lets go hasn't thrown it.
+    const thrown = handThrow(by === "hand" ? handSamples.get(slot) ?? [] : []);
     handSamples.delete(slot);
     swingWas.delete(slot);
     if (blockingNow.delete(slot)) h.thing.onBlock?.(slot, false);
@@ -696,6 +705,13 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     if (h.body !== object) {
       // The world's own to move: only the stand-in leaves the hand.
       h.body.removeFromParent();
+      pulse(slot, 0.25, 20);
+      h.thing.onRelease?.(slot, thrown);
+      return;
+    }
+    if (by === "taken") {
+      // Not where the world has put it elsewhere already, or out of the scene: it stays there.
+      if (object.parent === slots[slot]!.ray || object.parent === slots[slot]!.grip) (h.home.parent ?? opts.scene).attach(object);
       pulse(slot, 0.25, 20);
       h.thing.onRelease?.(slot, thrown);
       return;
@@ -1066,14 +1082,17 @@ export function createXrInput(opts: XrInputOptions): XrInput {
       measure(thing);
       things.set(object, thing);
       return () => {
-        for (const [slot, h] of held) if (h.thing.object === object) release(slot);
+        if (things.get(object) !== thing) return; // taken back already, or given again since: that is another giving
         things.delete(object);
+        for (const [slot, h] of held) if (h.thing.object === object) release(slot, "taken");
+        // In the air, or on its way back to its place: the world's from here.
+        for (const list of [flying, returning]) for (let i = list.length; i--; ) if (list[i]!.object === object) list.splice(i, 1);
       };
     },
     letGo(object) {
       for (const [slot, h] of held)
         if (h.thing.object === object) {
-          release(slot);
+          release(slot, "world");
           return true;
         }
       return false;

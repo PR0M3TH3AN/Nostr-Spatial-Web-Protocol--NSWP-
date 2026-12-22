@@ -23,6 +23,7 @@ import { wrapText } from "./panel-store.js";
 import { createVoice, type Voice } from "./speech.js";
 import { LiveKeys, placeLiveKeys } from "./term-keys.js";
 import { noteHit } from "./press-pointer.js";
+import { kitBoard } from "./kit-boards.js";
 
 export interface KeyboardOptions {
   scene: THREE.Scene;
@@ -126,6 +127,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
   group.add(board);
   group.visible = false;
   o.scene.add(group);
+  const unread = kitBoard(group);
 
   let entry = new TextEntry();
   let title = "";
@@ -431,6 +433,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       finish(null);
       closeLive();
       unheard();
+      unread();
       o.scene.remove(group);
       board.geometry.dispose();
       (board.material as THREE.Material).dispose();
