@@ -2268,8 +2268,8 @@ Send what you saw at 2 and 3, and the log lines.
 You never type an address on the Quest. Each check below starts from a door, a menu or a button.
 
 - **The Forge:** go in by its door in Cyberspace or from your list of places, then press **VR**. For a test,
-  use the wrist menu: **Worlds → Performance tests**. Once the Forge is live with kit 0.173.0 there is a shorter way: a
-  **Quest tests** panel stands in front of you as VR begins, and **Quest tests** is a row in Travel and in Worlds.
+  the **Quest tests** panel stands in front of you as VR begins (live since 2026-12-22, build 997c48bb). **Quest tests** is
+  also a row in Travel and in Worlds.
 - **BitBrowser:** update it first, **Menu → Updates → Check for updates**. The feed offers the Dev 2026-12-21-voice build.
 - **VR starts in BitBrowser now.** You, on 2026-12-22, with the build before that one: "yes it did start in vr now". If VR
   doesn't start at the first press, open the menu with the arch at the top right, press VR there, and say so.
@@ -2461,7 +2461,7 @@ BitBrowser, skip steps 1 and 2 and do step 3, from the home page's door.
 
 **Say:** what each step did, and whether anything was too far away, too small or hard to press.
 
-## 118. Pressing VR before the menu is open (two minutes; once the Forge is live with kit 0.173.0)
+## 118. Pressing VR before the menu is open (two minutes; live since 2026-12-22, Forge 997c48bb)
 
 VR starts in BitBrowser since its build 2026-12-21-vrstart, as you found on 2026-12-22. This checks the kit's own fix, which
 every headset browser gets, and which hasn't been tried on a Quest.
@@ -2472,7 +2472,7 @@ every headset browser gets, and which hasn't been tried on a Quest.
 3. **Leave VR, press somewhere on the world, and move your hand.**
    - Expect: the view stays still. It doesn't follow your hand.
 
-The bar goes away by itself once the Forge has loaded. If it has gone before you press, open the menu with the arch at the
-top right and press VR there, and say that it went too soon.
+The bar goes away by itself about a second and a half after the Forge has loaded. If it has gone before you press, use **VR**
+in the Forge's own toolbar at the top, and say that it went too soon.
 
 **Say:** whether the first press started VR, and whether the view ever followed your hand.

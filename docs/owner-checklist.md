@@ -53,7 +53,7 @@ BitBrowser now. You never type an address on the Quest: each check says which do
     BitBrowser. Ready now.
   - **Quest check 116. Typing over a world with something in your hand:** two minutes, in the Grove. Live since kit 0.173.0.
   - **Quest check 117. Signing in from BitPortal's front page:** three minutes, in BitBrowser. Live now (BitPortal 8f940b73).
-  - **Quest check 118. Pressing VR before the menu is open:** two minutes, once the Forge is live with the new kit.
+  - **Quest check 118. Pressing VR before the menu is open:** two minutes. Live now (Forge 997c48bb).
 - [ ] **3. Older Quest checks, still unanswered:** posting or following in a world signed in by phone, and checks
   105 to 110 (a far door by the trigger, a COMBATRIG contract without the freeze, a blocked world's warning, the arm
   menu staying on its arm, the doors clear again, the Agents tab in BitBrowser).
