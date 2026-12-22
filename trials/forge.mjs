@@ -1189,7 +1189,7 @@ async function highlandTrial() {
         console.log("Route result",result);
         const body=reports[0]?.body;
         check("one report, marked as ours, on one press",reports.length===1&&body?.v===4&&body.test==="views"&&body.map==="bellwater640"&&body.synthetic&&body.ran?.device==="desktop"&&body.ran.browser==="chrome"&&body.ran.kit&&body.load===null&&
-          [0,100].includes(body.foveationAsked??0)&&typeof body.tileSmoothing==="boolean"&&body.vrMinutes===0&&body.runInVisit===1&&
+          (body.foveationAsked===null||Number.isInteger(body.foveationAsked)&&body.foveationAsked>=0&&body.foveationAsked<=100)&&typeof body.tileSmoothing==="boolean"&&body.vrMinutes===0&&body.runInVisit===1&&
           body.session==="xr-emulated"&&body.rows?.length===9&&body.rows.every(r=>r.length===15&&(body.hz===null?r[14]===null:r[14].reduce((a,b)=>a+b)===r[0]))&&body.width>0&&body.build===await ev(()=>document.querySelector('meta[name="nswp-build"]').content)&&
           JSON.stringify(result).includes(body.nonce.slice(0,10))&&!h.errors.length,[body,h.errors]);
         if(body && process.env.FORGE_COMPARE_CAPTURE)writeFileSync(process.env.FORGE_COMPARE_CAPTURE,JSON.stringify(body),{mode:0o600});
