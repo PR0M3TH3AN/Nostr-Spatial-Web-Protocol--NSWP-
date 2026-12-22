@@ -14,7 +14,7 @@
  */
 import { encodeNpub, getPublicKey, shortNpub, signerAt, verifyRoomPass, type NostrEvent } from "@nswp/core";
 import { askClientForSignIn, onClientScreen } from "../client-frame.js";
-import { arrival, namedHere, portal, signerRetry, type GoOptions } from "../index.js";
+import { arrival, namedHere, portal, signerRetry, type GoOptions, type StayedWhy } from "../index.js";
 import { createPaidGate, type PaidGate, type PaidGateOptions } from "../front-room.js";
 import { createPeople, type People } from "../people.js";
 import { createSaves, type Saves } from "../saves.js";
@@ -213,12 +213,19 @@ const leave = async (controls: Controls, what: "identity" | "look", leaving: Lea
   going = true;
   const host = identityHost() ?? "your own client";
   controls.say(what === "look" ? `Taking you to ${host} to change how you look.` : `Taking you to ${host} to say who you are.`);
+  // Still here after all: the row works again, and the world lets them go on (its own `stayed`).
+  let to: GoOptions = {};
+  const stayed = (why: StayedWhy) => {
+    going = false;
+    to.stayed?.(why);
+  };
   try {
-    if (await portal.ask(what, await leaving({ title: what === "look" ? "Your look" : "Who you are", address: host }))) return;
+    to = await leaving({ title: what === "look" ? "Your look" : "Who you are", address: host });
+    if (await portal.ask(what, { ...to, stayed })) return;
   } catch {
     /* they stay */
   }
-  going = false;
+  stayed("failed");
 };
 
 /**
