@@ -2,7 +2,8 @@
 // panel close in front of somebody new, its top edge 1.15 m up as Cyberspace's search panel's:
 //
 //   - standing at it: no hint while they read, and the hint within a second or so of looking away, marked as said only then;
-//   - seated at it, reading all along: nothing for half a minute, then the hint over the panel's top edge, clear of it.
+//   - seated at it, reading all along: nothing for half a minute, then the hint over the panel's top edge, clear of it;
+//   - either way, what else is said (the room's notice) comes at once, over the panel's top edge and never on it.
 //
 // What is real: this checkout's build of the Gallery, its kit, a real Chrome, the world's own frame loop, and the panel,
 // which is the kit's (it names itself: the page says nothing). Made up: the headset, and the panel's words.
@@ -83,6 +84,7 @@ const visit = async (name, eye) => {
     const panel = t.panels.open({ kind: "note", title: "Search", text }, { keep: false, place: { width: 0.9 } });
     window.__trial = {
       rig,
+      panel: panel.group,
       hang() {
         rig.updateMatrixWorld(true);
         const yaw = (Math.atan2(rig.matrixWorld.elements[8], rig.matrixWorld.elements[10]) * 180) / Math.PI;
@@ -142,14 +144,48 @@ const visit = async (name, eye) => {
     setInterval(look, 50);
   }, [HINT]);
   const seen = () => page.evaluate((k) => ({ saying: window.__nswpTest.console.saying, marked: localStorage.getItem(k), said: window.__said }), FOUND);
+  /** Where the line's painted part is in view, against the panel: both in the eyes' own picture, up is +1. */
+  const place = () => page.evaluate(() => {
+    let top = window.__nswpTest.console.group;
+    while (top.parent) top = top.parent;
+    const line = top.getObjectByName("nswp-said");
+    let cam = null;
+    top.traverse((o) => {
+      if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o;
+    });
+    // How much of the plane is painted, from its own picture: the last row with anything on it.
+    const from = line.material.map.image;
+    const data = from.getContext("2d").getImageData(0, 0, from.width, from.height).data;
+    let row = from.height - 1;
+    const bare = (y) => {
+      for (let x = 0; x < from.width; x += 4) if (data[(y * from.width + x) * 4 + 3] > 8) return false;
+      return true;
+    };
+    while (row > 0 && bare(row)) row--;
+    const { min, max } = (line.geometry.computeBoundingBox(), line.geometry.boundingBox);
+    const see = (o, x, y, z) => o.localToWorld(line.position.clone().set(x, y, z)).project(cam).y;
+    const lower = see(line, 0, max.y - ((row + 1) / from.height) * (max.y - min.y), 0);
+    // The panel's highest point in the picture.
+    let panel = -Infinity;
+    window.__trial.panel.traverseVisible((m) => {
+      if (!m.geometry) return;
+      m.geometry.computeBoundingBox();
+      const b = m.geometry.boundingBox;
+      for (let i = 0; i < 8; i++) panel = Math.max(panel, see(m, i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z));
+    });
+    return { words: window.__nswpTest.console.saying, shown: line.visible, lower: +lower.toFixed(3), panel: +panel.toFixed(3), painted: +((row + 1) / from.height).toFixed(2) };
+  });
   const shot = (what) => page.screenshot({ path: join(SHOTS, `arm-hint-${what}.png`) });
-  return { ctx, page, errors, until, seen, shot, started };
+  return { ctx, page, errors, until, seen, shot, place, started };
 };
 
 try {
   {
     const v = await visit("standing", 1.65);
-    await v.page.waitForTimeout(9000);
+    const notice = await v.until(async () => { const p = await v.place(); return p.words && p.shown ? p : null; }, 8000);
+    check("standing: the room's notice is over the panel, not on it", notice && notice.words !== HINT && notice.lower > notice.panel, notice ?? (await v.seen()));
+    await v.shot("0-standing-notice");
+    await v.page.waitForTimeout(Math.max(0, 9000 - (Date.now() - v.started)));
     const read = await v.seen();
     check("standing at the panel: nine seconds of reading, and no hint", !read.said.some((s) => s.words === "HINT"), read);
     check("and it isn't marked as said", read.marked === null, read);
@@ -171,7 +207,9 @@ try {
   }
   {
     const v = await visit("seated", 1.2);
-    await v.page.waitForTimeout(4000);
+    const notice = await v.until(async () => { const p = await v.place(); return p.words && p.shown ? p : null; }, 8000);
+    check("seated: the room's notice is over the panel, not on it", notice && notice.words !== HINT && notice.lower > notice.panel, notice ?? (await v.seen()));
+    await v.page.waitForTimeout(Math.max(0, 4000 - (Date.now() - v.started)));
     await v.shot("3-seated-reading");
     await v.page.waitForTimeout(Math.max(0, 26000 - (Date.now() - v.started)));
     const read = await v.seen();
@@ -180,15 +218,8 @@ try {
     const after = Date.now() - v.started;
     check("still reading after half a minute: the hint", came && after > 28000 && after < 36000, { after, ...(await v.seen()) });
     await v.page.waitForTimeout(400);
-    const place = await v.page.evaluate(() => {
-      let top = window.__nswpTest.console.group;
-      while (top.parent) top = top.parent;
-      const line = top.getObjectByName("nswp-said");
-      // The words hang from the plane's top edge, as tall as three rows at most: the hint takes two.
-      const upper = window.__trial.edge(line, "top");
-      return { panel: window.__trial.panelTop(), upper, scale: line.getWorldScale(line.position.clone()).y };
-    });
-    check("over the panel's top edge, clear of it", place.upper > place.panel + 0.05, place);
+    const hung = await v.place();
+    check("over the panel's top edge, clear of it", hung.lower > hung.panel, hung);
     await v.shot("4-seated-after-half-a-minute");
     check("seated: no page errors", v.errors.length === 0, v.errors);
     await v.ctx.close();

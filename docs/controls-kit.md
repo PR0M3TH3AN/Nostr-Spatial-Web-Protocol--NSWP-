@@ -56,19 +56,22 @@ if (hit) xrConsole.press(hit);
 ```
 
 **A board that people read, in a headset.** The first time somebody is in a
-headset, one line low ahead of their eyes tells them where the menu is. That is
-also where a lectern or a search panel close by is read. Name yours, and the
-line waits until it has been out of the way for half a second:
+headset, one line tells them where the menu is, and everything else the kit
+says comes up in the same place, low ahead of their eyes. That is also where a
+lectern or a search panel close by is read. Name yours, and nothing said
+covers it:
 
 ```ts
 const xrConsole = createConsole(controls, { renderer, rig, reading: () => [lectern.group, searchPanel.mesh] });
 ```
 
 A board counts within 2.5 m, in the middle of the view or where the line would
-hang, while it is drawn. Read for half a minute without a break, it gets the
-line over its top edge instead. The kit's panels, keyboard, library and
-crossing card count by themselves. Nothing else that is said waits: a refusal
-or "Saved." answers what somebody just did.
+hang, while it is drawn. While somebody reads one, every line comes at once, as
+ever, but over the board's top edge; under a board too tall to look up over. A
+wall of text that fills the view has it on the board, as high as is
+comfortable. The line about the menu waits as well: until no board has been in
+the way for half a second, or for half a minute at most. The kit's panels,
+keyboard, library and crossing card count by themselves.
 
 **Both hands pointing: one lit, the lead hand's.** A page that walks its
 controllers each frame and keeps the last one's target lights the right hand's

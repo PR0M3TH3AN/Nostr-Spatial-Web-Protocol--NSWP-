@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
-import { ARM_HINT, boardRead, createArmHint, overBoard } from "../src/arm-hint.js";
+import { ARM_HINT, createArmHint } from "../src/arm-hint.js";
 import { FIND_ARM_LINE, FOUND_ARM } from "../src/arm-up.js";
+import { BOARD_READ } from "../src/board-read.js";
 import { createConsole } from "../src/console.js";
-import { kitBoard } from "../src/kit-boards.js";
+import { SAID_LINE } from "../src/said-line.js";
 import { createControls } from "../src/ui/model.js";
 
 /** A lectern as Cyberspace's search panel: its top edge 1.15 m up, leaning back, `ahead` metres before the visitor. */
@@ -16,83 +17,8 @@ function lectern(scene: THREE.Scene, ahead = 0.75): THREE.Group {
   scene.add(board);
   return board;
 }
-const looking = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).normalize();
 const STANDING = new THREE.Vector3(0, 1.65, 0);
 const SEATED = new THREE.Vector3(0, 1.2, 0);
-
-describe("what is being read", () => {
-  it("is a board in the middle of the view, or where the hint would hang, no further than 2.5 m", () => {
-    const scene = new THREE.Scene();
-    const board = lectern(scene);
-    // Reading it, standing and seated; and looking level over it, where the hint would still come down on it.
-    for (const head of [STANDING, SEATED]) {
-      expect(boardRead([board], head, looking(0, 0.95 - head.y, -0.75))).toBe(board);
-      expect(boardRead([board], head, looking(0, 0, -1))).toBe(board);
-      // Turned away to a side, or round.
-      expect(boardRead([board], head, looking(1, 0, 0))).toBeNull();
-      expect(boardRead([board], head, looking(0, 0, 1))).toBeNull();
-    }
-    board.position.z = -4;
-    expect(boardRead([board], STANDING, looking(0, 0, -1))).toBeNull();
-  });
-
-  it("is none that isn't drawn, and of two the one looked at", () => {
-    const scene = new THREE.Scene();
-    const board = lectern(scene);
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.4), new THREE.MeshBasicMaterial());
-    wall.position.set(0, 1.65, -1.6);
-    scene.add(wall);
-    expect(boardRead([board, null, wall], STANDING, looking(0, 0, -1))).toBe(wall);
-    expect(boardRead([board, wall], STANDING, looking(0, -0.9, -0.75))).toBe(board);
-    wall.visible = false;
-    expect(boardRead([board, wall], STANDING, looking(0, 0, -1))).toBe(board);
-    board.removeFromParent();
-    expect(boardRead([board, wall], STANDING, looking(0, 0, -1))).toBeNull();
-  });
-
-  it("is found on a board that is scaled, and in a group that is turned", () => {
-    const scene = new THREE.Scene();
-    const room = new THREE.Group();
-    room.rotation.y = Math.PI / 2;
-    room.scale.setScalar(2);
-    scene.add(room);
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial());
-    board.scale.set(0.5, 0.3, 1);
-    board.position.set(0, 0.8, -0.5); // in the room: 1 m along -x, 1.6 m up
-    room.add(board);
-    expect(boardRead([board], STANDING, looking(-1, 0, 0))).toBe(board);
-    expect(boardRead([board], STANDING, looking(0, 0, -1))).toBeNull();
-  });
-
-  it("counts the kit's own boards without being told of them, until they are gone", () => {
-    const board = lectern(new THREE.Scene());
-    const stop = kitBoard(board);
-    expect(boardRead([], STANDING, looking(0, 0, -1))).toBe(board);
-    stop();
-    expect(boardRead([], STANDING, looking(0, 0, -1))).toBeNull();
-  });
-});
-
-describe("the place over a board", () => {
-  it("is the middle of its top edge, clear of it", () => {
-    const board = lectern(new THREE.Scene());
-    const at = overBoard(board, STANDING, new THREE.Vector3());
-    expect(at.x).toBeCloseTo(0);
-    expect(at.y).toBeCloseTo(1.15 + ARM_HINT.over);
-    // Of one turned to a side too.
-    board.rotation.set(0, 0.8, 0);
-    const turned = overBoard(board, STANDING, new THREE.Vector3());
-    expect(turned.distanceTo(new THREE.Vector3(0, board.position.y + 0.35 + ARM_HINT.over, board.position.z))).toBeLessThan(1e-6);
-  });
-
-  it("is never out of view over a tall one", () => {
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(4, 5), new THREE.MeshBasicMaterial());
-    wall.position.set(0, 2.5, -2);
-    new THREE.Scene().add(wall);
-    const at = overBoard(wall, STANDING, new THREE.Vector3());
-    expect(THREE.MathUtils.radToDeg(Math.atan2(at.y - STANDING.y, 2))).toBeCloseTo(ARM_HINT.high);
-  });
-});
 
 describe("when the hint is due", () => {
   it("comes half a second after nothing is read any more, or after half a minute, never over another line", () => {
@@ -132,7 +58,7 @@ describe("in the console", () => {
     vi.unstubAllGlobals();
   });
 
-  function visit(reading: (scene: THREE.Scene) => THREE.Object3D[], named = true) {
+  function visit(reading: (scene: THREE.Scene) => THREE.Object3D[], named = true, asked = () => {}) {
     const scene = new THREE.Scene();
     const rig = new THREE.Group();
     const camera = new THREE.PerspectiveCamera();
@@ -142,7 +68,7 @@ describe("in the console", () => {
     const renderer = { xr: { isPresenting: true, getControllerGrip: (i: number) => grips[i], getSession: () => null } } as unknown as THREE.WebGLRenderer;
     const boards = reading(scene);
     const controls = createControls({ title: "Cyberspace" });
-    const con = createConsole(controls, { renderer, rig, ...(named ? { reading: () => boards } : {}) });
+    const con = createConsole(controls, { renderer, rig, ...(named ? { reading: () => (asked(), boards) } : {}) });
     scene.add(con.group);
     const look = (head: THREE.Vector3, to: [number, number, number]) => {
       camera.position.copy(head);
@@ -199,9 +125,9 @@ describe("in the console", () => {
     expect(at.z).toBeLessThan(-0.75);
     const mesh = v.line() as THREE.Mesh<THREE.PlaneGeometry>;
     const top = at.y + (mesh.geometry.parameters.height / 2) * mesh.getWorldScale(new THREE.Vector3()).y;
-    expect(top).toBeGreaterThan(1.15 + ARM_HINT.over + 0.03);
+    expect(top).toBeGreaterThan(1.15 + BOARD_READ.off + 0.03);
     v.look(STANDING, [1, 0, 0]);
-    v.pass(0.3);
+    v.pass(0.7);
     expect(v.con.saying).toBe(FIND_ARM_LINE);
     expect(v.line().getWorldPosition(new THREE.Vector3()).x).toBeGreaterThan(0.7);
   });
@@ -215,6 +141,61 @@ describe("in the console", () => {
     v.pass(40);
     expect(v.con.saying).toBe("");
     expect(kept.get(FOUND_ARM)).toBe("1");
+  });
+
+  /** The painted part's upper edge, and how tall the painted part is at most (three rows), in metres. */
+  const upper = (line: THREE.Object3D) => {
+    const mesh = line as THREE.Mesh<THREE.PlaneGeometry>;
+    mesh.updateWorldMatrix(true, false);
+    return mesh.getWorldPosition(new THREE.Vector3()).y + (mesh.geometry.parameters.height / 2) * mesh.getWorldScale(new THREE.Vector3()).y;
+  };
+
+  it("puts every line over a board being read, from the first frame, and low ahead soon after the eyes leave it", () => {
+    for (const head of [STANDING, SEATED]) {
+      const v = visit((s) => [lectern(s)]);
+      v.look(head, [0, 0.95 - head.y, -0.75]);
+      v.pass(1);
+      v.controls.say("You are in the room.");
+      v.pass(0.05);
+      expect(v.con.saying).toBe("You are in the room.");
+      // Over the middle of its top edge: 0.95 m ahead, and the painted part up from there.
+      expect(v.line().getWorldPosition(new THREE.Vector3()).z).toBeCloseTo(-0.75 - Math.sin(0.6) * 0.35);
+      expect(upper(v.line())).toBeGreaterThan(1.15 + BOARD_READ.off + 0.03);
+      const first = upper(v.line());
+      v.pass(1);
+      expect(upper(v.line())).toBeCloseTo(first); // it stays there
+      v.look(head, [1, 0, 0]);
+      v.pass(0.3);
+      expect(v.line().getWorldPosition(new THREE.Vector3()).x).toBeLessThan(0.1); // a glance aside doesn't move it
+      v.pass(0.5);
+      expect(v.line().getWorldPosition(new THREE.Vector3()).x).toBeGreaterThan(0.7);
+    }
+  });
+
+  it("puts the line low ahead again when the board is put away, with nothing out of place on the way", () => {
+    kept.set(FOUND_ARM, "1");
+    const v = visit((s) => [lectern(s)]);
+    v.pass(1);
+    v.controls.say("Saved.");
+    v.pass(0.2);
+    expect(v.line().getWorldPosition(new THREE.Vector3()).z).toBeCloseTo(-0.75 - Math.sin(0.6) * 0.35);
+    v.boards[0]!.visible = false;
+    v.pass(0.05);
+    expect(v.con.saying).toBe("Saved.");
+    expect(Number.isFinite(upper(v.line()))).toBe(true);
+    expect(upper(v.line())).toBeCloseTo(STANDING.y - SAID_LINE.below);
+  });
+
+  it("asks a world for its boards only while something is said, once the hint has been", () => {
+    kept.set(FOUND_ARM, "1");
+    let asked = 0;
+    const v = visit((s) => [lectern(s)], true, () => void asked++);
+    v.pass(5);
+    expect(asked).toBeLessThanOrEqual(1);
+    v.controls.say("Saved.");
+    v.pass(1);
+    expect(asked).toBeGreaterThan(5);
+    expect(asked).toBeLessThan(15);
   });
 
   it("lets everything else be said over a board at once, and takes the place of none of it", () => {

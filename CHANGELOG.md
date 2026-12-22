@@ -4,7 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **In a headset, the first-time line about the menu on your wrist no longer covers what you are reading.** It waits until no panel, keyboard or board has been in its way for half a second. If you read one for half a minute without a break, it comes over the board's top edge. It counts as said only once it has been shown, and somebody who opens the menu first never sees it. For worlds: name your own boards in `createConsole`'s `reading`; the kit's own count by themselves (docs/controls-kit.md, "A board that people read"). (`trials/arm-hint.mjs`)
+- **In a headset, nothing the kit says covers what you are reading.** While you read a panel, a keyboard or a board, every line comes over its top edge instead of low in front of your eyes. The first-time line about the menu on your wrist also waits until you look up, or for half a minute at most. It counts as said only once it has been shown, and somebody who opens the menu first never sees it. For worlds: name your own boards in `createConsole`'s `reading`; the kit's own count by themselves (docs/controls-kit.md, "A board that people read"). (`trials/arm-hint.mjs`)
 
 ## 0.174.0
 
