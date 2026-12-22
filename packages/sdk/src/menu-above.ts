@@ -14,7 +14,7 @@
  * This file is not the menu and doesn't load it. It is small, and is what lets a framed world never fetch the menu.
  */
 import { LEAVE_MS, MENU_CARD_PICTURE, MENU_KEYS, MENU_TURNING_HZ, reportedSettings, MENU_LIMITS, MENU_MAKING_MS, MENU_SAVE_MS, menuSaveType, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, readMenuWordDown, type MenuCovers, type MenuKey, type MenuState } from "@nswp/core";
-import { framed, hearClientMenu, heardClientHas, heardClientMic, sayToClient, setSaver, sinceHere, speakMenu } from "./client-frame.js";
+import { framed, hearClientMenu, heardClientHas, heardClientLog, heardClientMic, sayToClient, setSaver, sinceHere, speakMenu } from "./client-frame.js";
 import { barWheel, overWorld } from "./ui/bar-wheel.js";
 import { startingForm } from "./form.js";
 import { plainPress } from "./means.js";
@@ -239,6 +239,11 @@ export function describeWorld(view: UiView, state: Partial<MenuState> = {}, help
         rows: s.items.filter((i) => !(s.id === "travel" && !own && VISITORS_ROWS.includes(i.id)) && !kits(i.id) && i.kind !== "slider").map((i) => rowOf(i, onBar.has(i.id) && !i.id.startsWith(OFFER_ROW))),
       }))
       .filter((s) => s.rows.length > 0 || s.card || (s.id === "help" && about)),
+    // That there is a fault log here the client can work, and whether it is open (world-log.ts, `addLogControls`).
+    ...(() => {
+      const help = view.sections.find((s) => s.id === "help")?.items ?? [];
+      return help.some((i) => i.id === "log-on") ? { log: { open: help.some((i) => i.id === "log-copy") } } : {};
+    })(),
     // The world's own tile beside the client's arch (core `MenuTile`): its name and icon, and its tabs or its press.
     ...(view.world ? { tile: { name: view.world.name, ...(view.world.icon ? { icon: view.world.icon } : {}), ...(view.world.press ? { press: true as const, ...(view.world.toggle ? { toggle: true as const } : {}) } : { tabs: view.world.tabs }) } } : {}),
     // What is in the visitor's hand does on a press ("Fire", "Reload"): the keys that lead the world's own bar. They
@@ -537,6 +542,8 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     if (word.what === "covers") return void (covers = word.covers);
     // The client's answer to this page's asking for the microphone (client-frame.ts, `askClientForMic`).
     if (word.what === "mic") return void heardClientMic(word.mic);
+    // The fault log: the client's part of it, where this page asked, or that the visitor cleared it (world-log.ts).
+    if (word.what === "log") return void heardClientLog(word.log);
     if (word.what === "clientTab") return void lent.take(word.tab);
     // Only for something this world last described: a press is by id, and nothing else can be pressed from above.
     // The world's tile pressed above, where it is a press of the world's own: only while it says it is one.

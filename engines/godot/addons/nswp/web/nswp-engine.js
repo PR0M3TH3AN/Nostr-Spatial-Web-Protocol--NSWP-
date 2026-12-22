@@ -5816,6 +5816,8 @@ var NSWP = (() => {
       out.doorsNoted = true;
     if (s.mouseNoted === true)
       out.mouseNoted = true;
+    if (typeof s.faultLog === "boolean")
+      out.faultLog = s.faultLog;
     if (s.wearing === "")
       out.wearing = "";
     else {
@@ -6161,6 +6163,8 @@ var NSWP = (() => {
       const settings = cleanSettings(json.settings);
       if (settings.unseen === false)
         delete settings.unseen;
+      if (settings.faultLog === true)
+        delete settings.faultLog;
       if (hasSettings(settings))
         out.settings = settings;
       else
@@ -6258,8 +6262,14 @@ var NSWP = (() => {
   }
 
   // packages/core/dist/relay.js
-  var DEFAULT_RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.snort.social", "wss://nostr.mom"];
-  var ROOM_RELAYS = [...DEFAULT_RELAYS, "wss://offchain.pub", "wss://relay.nostr.net", "wss://nostr.bitcoiner.social", "wss://nostr.oxtr.dev"];
+  var BITRELAY = "wss://relay.bitblocks.network";
+  var LIVE_RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.snort.social", "wss://nostr.mom"];
+  var DEFAULT_RELAYS = [BITRELAY, ...LIVE_RELAYS];
+  var ROOM_RELAYS = [...LIVE_RELAYS, "wss://offchain.pub", "wss://relay.nostr.net", "wss://nostr.bitcoiner.social", "wss://nostr.oxtr.dev"];
+  function liveRelays(named2, usual) {
+    const live = (named2 ?? []).filter((url) => cleanRelayUrl(url) !== BITRELAY);
+    return live.length ? live : [...usual];
+  }
   var RELAY_LIST_KIND = 10002;
   function cleanRelayUrl(url) {
     if (typeof url !== "string" || url.length > 200)
@@ -6340,7 +6350,28 @@ var NSWP = (() => {
      * The same, where what comes later still replaces what was shown first (`queryRelays`, `soonMs` with `onRest`): a
      * name, a score, what is for sale. Short, as nothing is lost by it.
      */
-    soonMs: 300
+    soonMs: 300,
+    /** BitRelay is one relay more: once every other has finished and one has answered, it is waited for this much longer. */
+    oneMoreMs: 500
+  };
+  function usualBeside(own2, usual) {
+    const mine = own2.map(cleanRelayUrl).filter(Boolean);
+    if (!mine.length || mine.includes(BITRELAY))
+      return [...usual];
+    const others = usual.filter((url) => cleanRelayUrl(url) !== BITRELAY);
+    return others.length ? others : [...usual];
+  }
+  var allButOneMore = async (urls, all, status, answer) => {
+    const others = all.filter((_, i) => cleanRelayUrl(urls[i]) !== BITRELAY);
+    const whole2 = Promise.all(all).then(() => ({ left: false }));
+    if (!others.length || others.length === all.length)
+      return whole2;
+    let timer;
+    const without = Promise.all(others).then(() => new Promise((resolve) => {
+      if (Object.entries(status).some(([url, said3]) => said3 === answer && cleanRelayUrl(url) !== BITRELAY))
+        timer = setTimeout(() => resolve({ left: true }), RELAY_PICK.oneMoreMs);
+    }));
+    return Promise.race([whole2, without]).finally(() => clearTimeout(timer));
   };
   function relayClosed(note, to, now) {
     const at = note?.closed?.[to];
@@ -6385,18 +6416,52 @@ var NSWP = (() => {
     const working = own2.filter((url) => score(url) >= RELAY_PICK.working).length;
     const added = [];
     const someWorking = () => working + added.filter((u) => score(u) >= RELAY_PICK.working).length > 0;
-    for (const url of best([...new Set(o.usual.map(cleanRelayUrl).filter(Boolean))].filter((u) => !own2.includes(u) && open3(u)))) {
+    const usual = [...new Set(usualBeside(o.own, o.usual).map(cleanRelayUrl).filter(Boolean))].filter((u) => !own2.includes(u) && open3(u));
+    const more = usual.length > 1 && usual.includes(BITRELAY) && score(BITRELAY) >= RELAY_PICK.working ? [BITRELAY] : [];
+    for (const url of best(usual.length > 1 ? usual.filter((u) => u !== BITRELAY) : usual)) {
       if (working + added.length >= RELAY_PICK.least && added.length >= (o.usualAtLeast ?? 0))
         break;
       if (score(url) < RELAY_PICK.working && added.length > 0 && someWorking())
         continue;
       added.push(url);
     }
-    return { relays: [...own2, ...added], own: own2.length, added };
+    return { relays: [...own2, ...more, ...added], own: own2.length, added: [...more, ...added] };
   }
   var RELAY_ANSWER_MS = 1500;
   var RELAY_KEEP_MS = 3e4;
   var RELAY_SUBS_PER_SOCKET = 8;
+  var RELAY_ASK_MOST = { tagValues: 100, authors: 500, filters: 8 };
+  function relayQuestions(filters) {
+    const mostOf = (key) => key.startsWith("#") ? RELAY_ASK_MOST.tagValues : key === "authors" ? RELAY_ASK_MOST.authors : Infinity;
+    const small = [];
+    const cut = (f) => {
+      for (const [key, list] of Object.entries(f)) {
+        const most = mostOf(key);
+        if (!Array.isArray(list) || list.length <= most)
+          continue;
+        for (let i = 0; i < list.length; i += most)
+          cut({ ...f, [key]: list.slice(i, i + most) });
+        return;
+      }
+      small.push(f);
+    };
+    filters.forEach(cut);
+    const questions = [];
+    let held2 = {};
+    for (const f of small) {
+      const sizes = Object.entries(f).flatMap(([key, list]) => Array.isArray(list) && mostOf(key) < Infinity ? [[key, list.length]] : []);
+      const last = questions.at(-1);
+      if (last && last.length < RELAY_ASK_MOST.filters && sizes.every(([key, n]) => (held2[key] ?? 0) + n <= mostOf(key)))
+        last.push(f);
+      else {
+        questions.push([f]);
+        held2 = {};
+      }
+      for (const [key, n] of sizes)
+        held2[key] = (held2[key] ?? 0) + n;
+    }
+    return questions;
+  }
   var AUTH_KIND = 22242;
   var RELAY_AUTH_MS = 4e3;
   function isRelayAuthFor(event, relay, challenge2) {
@@ -6549,6 +6614,7 @@ var NSWP = (() => {
     const filters = Array.isArray(filter) ? filter : [filter];
     if (!filters.length)
       return { events: [], relays: {} };
+    const parts4 = relayQuestions(filters);
     const byId = /* @__PURE__ */ new Map();
     const status = {};
     let soon2;
@@ -6559,8 +6625,12 @@ var NSWP = (() => {
       if (early2 && soon2 === void 0 && byId.size && Object.values(status).includes("eose"))
         soon2 = setTimeout(answerSoon, o.soonMs);
     };
-    const all = Promise.all([...new Set(relays)].map((url) => new Promise((resolve) => {
-      const subId = `nswp-${Math.random().toString(36).slice(2, 10)}`;
+    const urls = [...new Set(relays)];
+    let left = false;
+    const all = allButOneMore(urls, urls.map((url) => new Promise((resolve) => {
+      const name = `nswp-${Math.random().toString(36).slice(2, 10)}`;
+      let part = 0;
+      let subId = name;
       let conn = null;
       let asked2 = false;
       const joinedAt = Date.now();
@@ -6573,6 +6643,8 @@ var NSWP = (() => {
         if (status[url])
           return;
         status[url] = s;
+        if (left)
+          o.onLate?.({ [url]: s });
         clearTimeout(timer);
         const c = conn;
         if (c && !c.ended) {
@@ -6589,9 +6661,9 @@ var NSWP = (() => {
         resolve();
       };
       const due = () => {
-        const left = deadline - Date.now();
-        if (left > 1)
-          timer = setTimeout(due, left);
+        const left2 = deadline - Date.now();
+        if (left2 > 1)
+          timer = setTimeout(due, left2);
         else
           done("timeout");
       };
@@ -6601,7 +6673,7 @@ var NSWP = (() => {
           if (status[url] || asked2 || !conn)
             return;
           asked2 = true;
-          conn.ws.send(JSON.stringify(["REQ", subId, ...filters]));
+          conn.ws.send(JSON.stringify(["REQ", subId, ...parts4[part]]));
           const now = Date.now();
           hardest = now + timeoutMs + fair;
           if (now + fair > deadline) {
@@ -6626,9 +6698,14 @@ var NSWP = (() => {
               }
             }
             deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
-          } else if (data[0] === "EOSE")
-            done("eose");
-          else if (data[0] === "CLOSED") {
+          } else if (data[0] === "EOSE") {
+            if (part + 1 >= parts4.length || !conn)
+              return done("eose");
+            conn.ws.send(JSON.stringify(["CLOSE", subId]));
+            subId = `${name}-${++part}`;
+            deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
+            conn.ws.send(JSON.stringify(["REQ", subId, ...parts4[part]]));
+          } else if (data[0] === "CLOSED") {
             const c = conn;
             if (!o.auth || signing || !c || !wantsAuth(data[2]))
               return done(`closed: ${String(data[2] ?? "")}`);
@@ -6641,7 +6718,7 @@ var NSWP = (() => {
               if (!ok || c.ended)
                 return done(refused);
               try {
-                c.ws.send(JSON.stringify(["REQ", subId, ...filters]));
+                c.ws.send(JSON.stringify(["REQ", subId, ...parts4[part]]));
               } catch {
                 return done(refused);
               }
@@ -6661,7 +6738,7 @@ var NSWP = (() => {
       heardBefore = joined.heard;
       if (joined.open)
         user.opened();
-    }))).then(() => (clearTimeout(soon2), "whole"));
+    })), status, "eose").then((got) => (left = got.left, clearTimeout(soon2), "whole"));
     const so = () => ({ events: [...byId.values()], relays: { ...status } });
     if (!early2 || await Promise.race([all, early2]) === "whole") {
       await all;
@@ -6677,7 +6754,9 @@ var NSWP = (() => {
   }
   async function publishEvent(relays, event, timeoutMs = 6e3, o = {}) {
     const status = {};
-    await Promise.all([...new Set(relays)].map((url) => new Promise((resolve) => {
+    const urls = [...new Set(relays)];
+    let left = false;
+    const got = await allButOneMore(urls, urls.map((url) => new Promise((resolve) => {
       let conn = null;
       let sent = false;
       let signing = false;
@@ -6685,6 +6764,8 @@ var NSWP = (() => {
         if (status[url])
           return;
         status[url] = s;
+        if (left)
+          o.onLate?.({ [url]: s });
         clearTimeout(timer);
         if (conn && !conn.ended)
           leaveRelay(conn, user);
@@ -6731,8 +6812,9 @@ var NSWP = (() => {
       conn = joined;
       if (joined.open)
         user.opened();
-    })));
-    return { relays: status };
+    })), status, "ok");
+    left = got.left;
+    return { relays: { ...status } };
   }
 
   // packages/core/dist/relay-discovery.js
@@ -9928,7 +10010,10 @@ ${roomName}`)));
     /** Characters in a message of a conversation a client lends a world (`clientTab.letters`): a session's 8,000. */
     letter: 8e3,
     /** Lines of that conversation, the newest: older ones stay with the client. */
-    letterLines: 60
+    letterLines: 60,
+    /** Reports in a client's answer with its fault log, and characters in all of it as JSON. */
+    logParts: 3,
+    log: 65536
   };
   var MENU_WAIT_MS = 100;
   var MENU_SHOW_KEEP_MS = 2e3;
@@ -9955,6 +10040,7 @@ ${roomName}`)));
     toldDropped.add(key);
     globalThis.console?.warn?.(`nswp: this place's menu has more than ${MENU_LIMITS.sections} tabs; these are left out: ${ids.join(", ")}`);
   }
+  var MENU_LOG_PARTS = ["now", "before", "door"];
   var MENU_TILE_REFUSED = { names: ["bitportal", "menu", "bitportal's menu", "bitportal menu"], icons: ["menu", "door"], nameMost: 24 };
   var TAB_NAME = /^[a-z][a-z0-9-]{0,11}$/;
   var ICON_NAME = /^[a-z][a-z0-9-]{0,23}$/;
@@ -10221,6 +10307,8 @@ ${roomName}`)));
       if (!refused && name && (t.press === true || tabs2.length))
         world2.tile = { name, ...icon2 ? { icon: icon2 } : {}, ...t.press === true ? { press: true, ...t.toggle === true ? { toggle: true } : {} } : { tabs: tabs2 } };
     }
+    if (isObject2(input.log))
+      world2.log = { open: input.log.open === true };
     return menuBytes(world2) > MENU_LIMITS.bytes ? null : world2;
   }
   function menuBytes(world2) {
@@ -10235,7 +10323,7 @@ ${roomName}`)));
   function cleanMenuSettings(input) {
     return cleanSettings(input);
   }
-  var MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size", "mouseNoted"];
+  var MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size", "mouseNoted", "faultLog"];
   function reportedSettings(input) {
     const clean3 = cleanSettings(input);
     const out = {};
@@ -10341,6 +10429,24 @@ ${roomName}`)));
     }
     return JSON.stringify(tab).length <= MENU_LIMITS.bytes ? tab : null;
   }
+  function cleanLogParts(input) {
+    if (!Array.isArray(input) || input.length > MENU_LIMITS.logParts)
+      return null;
+    const parts4 = [];
+    for (const p of input) {
+      if (!isObject2(p) || !isObject2(p.words) || !isObject2(p.report))
+        return null;
+      const which = MENU_LOG_PARTS.find((w) => w === p.which);
+      if (!which || parts4.some((q2) => q2.which === which))
+        return null;
+      parts4.push({ which, words: p.words, report: p.report });
+    }
+    try {
+      return JSON.stringify(parts4).length <= MENU_LIMITS.log ? parts4 : null;
+    } catch {
+      return null;
+    }
+  }
   var isMenu = (data) => isObject2(data) && data.nswp === "menu";
   var UP_ONLY = ["world", "key", "say", "more", "picture", "save", "id", "making", "show", "tabPress", "typed"];
   var hasAny = (data, names) => names.some((n) => data[n] !== void 0);
@@ -10404,6 +10510,10 @@ ${roomName}`)));
     }
     if (data.mic !== void 0)
       return MIC_ANSWERS.includes(data.mic) ? { what: "mic", mic: data.mic } : null;
+    if (data.log !== void 0) {
+      const log2 = data.log === "clear" ? "clear" : cleanLogParts(data.log);
+      return log2 ? { what: "log", log: log2 } : null;
+    }
     return null;
   }
 
@@ -12662,6 +12772,12 @@ postMessage({ t: "started" });
   function heardClientMic(answer) {
     micAnswer?.(answer);
   }
+  var logAnswer = null;
+  var logClears = /* @__PURE__ */ new Set();
+  function heardClientLog(log2) {
+    if (log2 === "clear") for (const fn of [...logClears]) fn(parentOrigin);
+    else logAnswer?.({ parts: log2, origin: parentOrigin });
+  }
   var framedBy = () => {
     try {
       const above2 = framed() ? location.ancestorOrigins?.[0] : void 0;
@@ -13099,12 +13215,13 @@ postMessage({ t: "started" });
     const now = o.now ?? (() => Date.now());
     const wrapped2 = event.kind === WRAP_KIND;
     const first = relaysWell({ own: o.own, usual: o.usual, for: "write", ...wrapped2 ? {} : { usualAtLeast: RELAY_PICK.usual } }, now());
-    const sent = await publish(first.relays, event).catch(() => ({ relays: Object.fromEntries(first.relays.map((r) => [r, "error: not sent"])) }));
+    const onLate = (late) => learnFrom(late, now());
+    const sent = await publish(first.relays, event, void 0, { onLate }).catch(() => ({ relays: Object.fromEntries(first.relays.map((r) => [r, "error: not sent"])) }));
     learnFrom(sent.relays, now());
     let took = Object.values(sent.relays).filter((said3) => said3 === "ok").length;
     const tried = [...first.relays];
     if (took < RELAY_PICK.took && !(wrapped2 && took > 0)) {
-      const rest = openOf(o.usual.filter((r) => !tried.includes(cleanRelayUrl(r))), "write", now());
+      const rest = openOf(usualBeside(o.own, o.usual).filter((r) => !tried.includes(cleanRelayUrl(r))), "write", now());
       if (rest.length) {
         const again = await publish(rest, event).catch(() => ({ relays: Object.fromEntries(rest.map((r) => [r, "error: not sent"])) }));
         learnFrom(again.relays, now());
@@ -13204,11 +13321,13 @@ postMessage({ t: "started" });
   var askFirst = (urls, filter, most, grace, query, now, into, events2, pending) => new Promise((done) => {
     let left = urls.length;
     let graceTimer = null;
+    let oneMore = null;
     let finished = false;
     const finish = () => {
       if (finished) return;
       finished = true;
       if (graceTimer) clearTimeout(graceTimer);
+      if (oneMore) clearTimeout(oneMore);
       clearTimeout(cap);
       done();
     };
@@ -13219,6 +13338,7 @@ postMessage({ t: "started" });
         left--;
         if (events2.size && !graceTimer) graceTimer = setTimeout(finish, grace);
         if (left === 0) finish();
+        else if (left === 1 && !oneMore && urls.includes(BITRELAY) && !into.has(BITRELAY) && urls.some((u) => into.get(u)?.said === "eose")) oneMore = setTimeout(finish, RELAY_PICK.oneMoreMs);
       });
       pending?.push(asking);
     }
@@ -13251,9 +13371,15 @@ postMessage({ t: "started" });
     const asked2 = /* @__PURE__ */ new Map();
     const events2 = /* @__PURE__ */ new Map();
     const pending = [];
-    const ask = (urls, ms) => askFirst(urls.filter((u) => !asked2.has(u)), filter, ms, RELAY_PICK.graceMs, query, now, asked2, events2, pending);
-    const answered = () => [...asked2.values()].filter((a) => a.said === "eose").length;
-    const counted = () => [...asked2.values()].filter((a) => !refusedReading(a.said)).length;
+    let bitrelay = false;
+    const ask = (urls, ms) => {
+      const next = urls.filter((u) => !asked2.has(u) && !(bitrelay && u === BITRELAY));
+      bitrelay || (bitrelay = next.includes(BITRELAY));
+      return askFirst(next, filter, ms, RELAY_PICK.graceMs, query, now, asked2, events2, pending);
+    };
+    const telling = () => [...asked2.entries()].filter(([url]) => url !== BITRELAY || asked2.size === 1).map(([, a]) => a);
+    const answered = () => telling().filter((a) => a.said === "eose").length;
+    const counted = () => telling().filter((a) => !refusedReading(a.said)).length;
     const known = mine ? keptList(who2) : lists.get(who2) ?? null;
     const coming = listOf(who2, { usual: o.usual, mine, query, ...o.publish ? { publish: o.publish } : {}, now });
     const ownOf = (list2) => readRelayList(list2 ? [list2] : [], who2)?.write ?? [];
@@ -13270,10 +13396,10 @@ postMessage({ t: "started" });
         await ask(batch, RELAY_PICK.waveMs);
       }
       if (events2.size === 0 && answered() < Math.max(RELAY_PICK.least, Math.ceil(counted() / 2))) {
-        const wider = openOf(o.usual, "read", now()).filter((u) => !asked2.has(u)).slice(0, ASK_WIDER);
+        const wider = openOf(usualBeside(own2, o.usual), "read", now()).filter((u) => !asked2.has(u)).slice(0, ASK_WIDER);
         if (wider.length) await ask(wider, RELAY_PICK.waveMs);
       }
-      const late = [...asked2.entries()].filter(([, a]) => a.said === "timeout").map(([url]) => url);
+      const late = [...asked2.entries()].filter(([url, a]) => a.said === "timeout" && (url !== BITRELAY || asked2.size === 1)).map(([url]) => url);
       for (let i = 0, wave = 1; i < late.length && events2.size === 0; i += RELAY_PICK.wave, wave++) {
         o.onWave?.(wave, askedOfOwn(), own2.length);
         await askFirst(late.slice(i, i + RELAY_PICK.wave), filter, RELAY_PICK.lateMs, RELAY_PICK.graceMs, query, now, asked2, events2, pending);
@@ -13284,12 +13410,13 @@ postMessage({ t: "started" });
       if (more.length) await ask(more, first);
     }
     const all = [...events2.values()];
-    const relays = Object.fromEntries([...asked2.entries()].map(([url, a]) => [url, a.said]));
+    const saidBy = () => Object.fromEntries([...asked2.entries()].filter(([url, a]) => url !== BITRELAY || asked2.size === 1 || a.ids.size > 0).map(([url, a]) => [url, a.said]));
+    const relays = saidBy();
     let state = "found";
     if (!all.length) {
       const n = counted();
       const need = Math.min(n, Math.max(3, Math.ceil(n / 2)));
-      const everyOne = !mine || openOf(own2, "read", now()).every((u) => asked2.has(u));
+      const everyOne = !mine || openOf(own2, "read", now()).every((u) => asked2.has(u) || bitrelay && u === BITRELAY);
       state = n > 0 && answered() >= need && everyOne ? "none" : "unreached";
     }
     const ownDevice = o.mine;
@@ -13298,7 +13425,7 @@ postMessage({ t: "started" });
       const everything = [...events2.values()];
       const latest = newest(everything);
       if (latest && shown5 && latest.id !== shown5.id && latest.created_at > shown5.created_at && o.onNewer)
-        o.onNewer({ events: everything, state: "found", relays: Object.fromEntries([...asked2.entries()].map(([url, a]) => [url, a.said])), own: own2 });
+        o.onNewer({ events: everything, state: "found", relays: saidBy(), own: own2 });
       if (ownDevice) {
         const note = newest([...everything, ...ownDevice.kept ? [ownDevice.kept] : []]);
         if (note && note.pubkey === who2) putBack(note, asked2, { ...o.publish ? { publish: o.publish } : {}, now, first: own2 });
@@ -13355,19 +13482,25 @@ postMessage({ t: "started" });
   var BACKUP_ROUNDS = 3;
   var mayAskBackUp = (relays, o) => backup && relays.length > 0 && (!!o.query || typeof document !== "undefined");
   var maySendBackUp = (relays, o) => backup && relays.length > 0 && (o.publish ? !!o.query : !o.query && typeof document !== "undefined");
+  var answeredWell = (got) => {
+    const all = Object.entries(got.relays);
+    return all.some(([url, said3]) => said3 === "eose" && (url !== BITRELAY || got.events.length > 0 || all.length === 1));
+  };
+  var withoutBareWord = (got) => answeredWell(got) || !(BITRELAY in got.relays) ? got : { ...got, relays: Object.fromEntries(Object.entries(got.relays).filter(([url]) => url !== BITRELAY)) };
   async function queryBacked(relays, filter, timeoutMs = 4e3, o = {}) {
     const query = o.query ?? queryRelays;
     const now = o.now ?? (() => Date.now());
-    const each = o.onEvent ? { onEvent: o.onEvent } : {};
+    const each = { ...o.onEvent ? { onEvent: o.onEvent } : {}, onLate: (late) => learnFrom(late, now()) };
     let known = {};
     const onRest = (whole2) => {
       learnFrom(Object.fromEntries(Object.entries(whole2.relays).filter(([url]) => known[url] === void 0)), now());
-      o.onRest?.(whole2);
+      o.onRest?.(withoutBareWord(whole2));
     };
-    const got = await query(relays, filter, timeoutMs, o.soonMs === void 0 ? each : { ...each, soonMs: o.soonMs, onRest });
-    known = got.relays;
-    learnFrom(got.relays, now());
-    if (!mayAskBackUp(relays, o) || Object.values(got.relays).some((said3) => said3 === "eose")) return got;
+    const all = await query(relays, filter, timeoutMs, o.soonMs === void 0 ? each : { ...each, soonMs: o.soonMs, onRest });
+    known = all.relays;
+    learnFrom(all.relays, now());
+    const got = withoutBareWord(all);
+    if (!mayAskBackUp(relays, o) || answeredWell(got)) return got;
     const more = (await foundRelays({ not: relays, ...o })).open.slice(0, BACKUP_AT_ONCE);
     if (!more.length) return got;
     const again = await query(more, filter, timeoutMs, each).catch(() => null);
@@ -15947,7 +16080,7 @@ ${e.o.says}`;
       this.world = world2;
       this.lobby = this.name === "lobby" || opts.open === true && lobbyName(1, this.name) !== null ? 1 : null;
       this.topic = roomTopic(world2, this.name);
-      this.relays = opts.relays ?? [...ROOM_RELAYS];
+      this.relays = liveRelays(opts.relays, ROOM_RELAYS);
       this.maxMembers = opts.maxMembers ?? ROOM_LIMITS.defaultMaxMembers;
       this.iceServers = opts.iceServers ?? DEFAULT_ICE;
       this.iceFrom = trialAsksNoIce() ? null : opts.iceFrom === void 0 ? ICE_FROM : opts.iceFrom;
@@ -66209,6 +66342,41 @@ void main() {
     return Math.atan2(-ahead.x, -ahead.z);
   }
 
+  // packages/sdk/src/arrival-still.ts
+  var ARRIVAL_STILL = { flat: { metres: 0.05, degrees: 3 }, headset: { metres: 0.25, degrees: 20 } };
+  var TOUCHES = ["pointerdown", "keydown", "wheel", "touchstart"];
+  var PRESSES = ["selectstart", "squeezestart"];
+  function watchArrival(o) {
+    const at = new Vector3();
+    const degrees = (a, b) => Math.abs(MathUtils.radToDeg(Math.atan2(Math.sin(a - b), Math.cos(a - b))));
+    const facing = new Quaternion();
+    const yaw = () => headYaw(o.camera.getWorldQuaternion(facing));
+    const from = { head: o.camera.getWorldPosition(new Vector3()), yaw: yaw(), x: o.rig.position.x, z: o.rig.position.z, turned: o.rig.rotation.y };
+    let done = false;
+    const touched = () => end();
+    const pads = o.controllers ?? [];
+    const end = () => {
+      if (done) return;
+      done = true;
+      for (const name of TOUCHES) globalThis.removeEventListener?.(name, touched, true);
+      for (const c of pads) for (const name of PRESSES) c.removeEventListener(name, touched);
+    };
+    for (const name of TOUCHES) globalThis.addEventListener?.(name, touched, { capture: true, passive: true });
+    for (const c of pads) for (const name of PRESSES) c.addEventListener(name, touched);
+    return {
+      still() {
+        if (done) return false;
+        const most = o.presenting?.() ? ARRIVAL_STILL.headset : ARRIVAL_STILL.flat;
+        const flat = ARRIVAL_STILL.flat;
+        o.camera.getWorldPosition(at);
+        const ok = hypot(o.rig.position.x - from.x, o.rig.position.z - from.z) <= flat.metres && degrees(o.rig.rotation.y, from.turned) <= flat.degrees && hypot(at.x - from.head.x, at.z - from.head.z) <= most.metres && degrees(yaw(), from.yaw) <= most.degrees;
+        if (!ok) end();
+        return ok;
+      },
+      end
+    };
+  }
+
   // packages/sdk/src/press-pointer.ts
   var hits = /* @__PURE__ */ new WeakMap();
   var turn = new Matrix3();
@@ -66407,20 +66575,28 @@ void main() {
     let offsetApplied = false;
     let arriving = null;
     let clock = 0;
+    const arrived3 = () => {
+      arriving?.still.end();
+      arriving = null;
+    };
     const tendArrival = () => {
       if (!arriving) return;
+      const late = clock > arriving.until;
+      if (late && !arriving.still.still()) return arrived3();
+      const here = [...avatars.values()].filter((a) => a.target && !a.member.joinedAfterYou);
+      const met2 = arriving.met;
+      const look = late ? here.filter((a) => !met2.has(a.member.pubkey)) : here;
+      if (late && !look.length) return;
       const head = d.camera.getWorldPosition(new Vector3());
-      if (clock > arriving.until || hypot(head.x - arriving.from.x, head.z - arriving.from.z) > ENTRY_CLEAR) return void (arriving = null);
-      const others = [...avatars.values()].filter((a) => a.target && !a.member.joinedAfterYou).map((a) => {
-        const h = a.head.getWorldPosition(new Vector3());
-        return [h.x, h.z];
-      });
-      if (!others.some(([x, z]) => hypot(x - head.x, z - head.z) < ENTRY_CLEAR)) return;
+      if (hypot(head.x - arriving.from.x, head.z - arriving.from.z) > ENTRY_CLEAR) return arrived3();
+      const others = here.map((a) => [a.target.head.position[0], a.target.head.position[2]]);
+      const inside = look.some((a) => hypot(a.target.head.position[0] - head.x, a.target.head.position[2] - head.z) < ENTRY_CLEAR);
+      if (!inside) return void look.forEach((a) => met2.add(a.member.pubkey));
       if (arriving.moving?.()) return;
       const i = pickEntryPlace(arriving.places, others, arriving.canStand);
       const to = arriving.places[i];
       const jump = arriving.jump ?? ((fn) => fn());
-      arriving = null;
+      arrived3();
       if (!to) return;
       const dx = to.position[0] - head.x;
       const dz = to.position[2] - head.z;
@@ -67345,6 +67521,7 @@ void main() {
     };
     const leave = () => {
       joinVersion++;
+      arrived3();
       disconnect();
     };
     const join = async (name, options = {}) => {
@@ -67392,7 +67569,7 @@ void main() {
         offsetApplied = true;
         const at = d.arrival?.() ?? null;
         if (at && at.places.length) {
-          arriving = { until: clock + ARRIVING_SECONDS, from: d.camera.getWorldPosition(new Vector3()), places: at.places, ...at.jump ? { jump: at.jump } : {}, ...at.canStand ? { canStand: at.canStand } : {}, ...at.moving ? { moving: at.moving } : {} };
+          arriving = { until: clock + ARRIVING_SECONDS, still: watchArrival({ rig: d.rig, camera: d.camera, controllers: d.controllers, presenting: () => d.renderer.xr.isPresenting }), met: /* @__PURE__ */ new Set(), from: d.camera.getWorldPosition(new Vector3()), places: at.places, ...at.jump ? { jump: at.jump } : {}, ...at.canStand ? { canStand: at.canStand } : {}, ...at.moving ? { moving: at.moving } : {} };
         } else {
           const off = spawnOffset(s.self.pubkey);
           (at?.jump ?? ((fn) => fn()))(() => {
@@ -69092,6 +69269,11 @@ void main() {
         // Not the visitor's own rows, and not a bar that is moved along: no word of these carries one.
         rows: s.items.filter((i) => !(s.id === "travel" && !own2 && VISITORS_ROWS.includes(i.id)) && !kits(i.id) && i.kind !== "slider").map((i) => rowOf(i, onBar.has(i.id) && !i.id.startsWith(OFFER_ROW)))
       })).filter((s) => s.rows.length > 0 || s.card || s.id === "help" && about),
+      // That there is a fault log here the client can work, and whether it is open (world-log.ts, `addLogControls`).
+      ...(() => {
+        const help2 = view2.sections.find((s) => s.id === "help")?.items ?? [];
+        return help2.some((i) => i.id === "log-on") ? { log: { open: help2.some((i) => i.id === "log-copy") } } : {};
+      })(),
       // The world's own tile beside the client's arch (core `MenuTile`): its name and icon, and its tabs or its press.
       ...view2.world ? { tile: { name: view2.world.name, ...view2.world.icon ? { icon: view2.world.icon } : {}, ...view2.world.press ? { press: true, ...view2.world.toggle ? { toggle: true } : {} } : { tabs: view2.world.tabs } } } : {},
       // What is in the visitor's hand does on a press ("Fire", "Reload"): the keys that lead the world's own bar. They
@@ -69316,6 +69498,7 @@ void main() {
       if (word.what === "playing") return void hearPlaying(word.playing);
       if (word.what === "covers") return void (covers = word.covers);
       if (word.what === "mic") return void heardClientMic(word.mic);
+      if (word.what === "log") return void heardClientLog(word.log);
       if (word.what === "clientTab") return void lent.take(word.tab);
       if (word.what === "tile") return void (controls2.view().world?.press && controls2.worldTile?.press?.());
       if (word.what === "press") {
@@ -71460,8 +71643,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (e.pointerType !== "touch") pointerAt = { x: e.clientX, y: e.clientY };
     };
     addEventListener("pointermove", onPointerAt, { capture: true, passive: true });
-    const PRESSES = ["pointerdown", "keydown"];
-    for (const type of PRESSES) addEventListener(type, onAnyPress, { capture: true, passive: true });
+    const PRESSES2 = ["pointerdown", "keydown"];
+    for (const type of PRESSES2) addEventListener(type, onAnyPress, { capture: true, passive: true });
     const draw = () => {
       if (pressing()) return void (owed = true);
       owed = false;
@@ -72167,7 +72350,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         document.removeEventListener("fullscreenchange", draw);
         removeEventListener("keydown", onSummonKey, listening);
         removeEventListener("pointerdown", onGamePress, true);
-        for (const type of PRESSES) removeEventListener(type, onAnyPress, true);
+        for (const type of PRESSES2) removeEventListener(type, onAnyPress, true);
         removeEventListener("pointermove", onPointerAt, true);
         cancelAnimationFrame(stayFrame);
         rowsSized?.disconnect();

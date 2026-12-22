@@ -1123,7 +1123,9 @@ told once about the mouse (`mouseNoted`). And their size
 (`size`), which only a headset reads, and so only the world they wear it
 in: the client keeps it, and says it to the next world in its first word,
 since a link never carries it. "Drawn at my own size" (`ownSize`) is taken
-from a report only as off. Everything else in it is dropped: a world's
+from a report only as off. "Keep a fault log" (`faultLog`) is taken only
+from a world on a site of the client's own ("The fault log", below).
+Everything else in it is dropped: a world's
 report can never turn a privacy switch on, or change who the visitor is,
 what they hold or what they see of other people.
 
@@ -1181,6 +1183,50 @@ has listed as theirs, while they are in a headset in it. A world opened
 any other way, straight in BitBrowser with no BitPortal around it, or by
 a key that isn't theirs, is lent nothing: its menu's Agents row takes the
 visitor to their own room instead (`who=agents`, above).
+
+### The fault log
+
+A world may keep a short fault log on the visitor's device, and so may the
+client above it. The visitor is shown one: one Read, one Copy, one Clear and
+one switch, "Keep a fault log". Neither page sends the log anywhere.
+
+- **A world that keeps one says so in its description:** `log: { open }`,
+  where `open` is whether it is open for reading just now. In its Help tab its
+  rows are `log-read` (which opens and closes it), `log-copy`, `log-line-0`
+  and on, `log-clear` and `log-on`.
+- **The switch is a setting that travels,** `faultLog`
+  ([NSWP-11](11-the-visitors-console.md)). Off stops both logs and empties
+  them.
+
+**Where the client draws the menu** (at a desk, on a phone) it draws these
+rows itself, in place of the world's, so a press on one is a press it saw. It
+opens the world's log with a press on `log-read`, shows the world's lines
+under the world's name and its own under its own, and copies both together.
+On Clear it says `{ nswp: "menu", log: "clear" }` down, which carries nothing.
+A world acts on that only from a client it names itself. Nothing of the
+client's own log goes down to the world.
+
+**In a headset** the world draws the menu, so it asks:
+
+- `{ nswp: "menu", log: "wanted" }` up, when the visitor presses Read, and
+  `{ nswp: "menu", log: "clear" }` up, when they press Clear.
+- The client answers `wanted` with `{ nswp: "menu", log: [{ which, words,
+  report }] }`, three at most: `which` is `now`, `before` (its page before
+  this one) or `door` (the last door they went through); `words` is the list
+  of fixed words the report is written in.
+- A client answers, and takes `clear`, only while the world says its headset
+  session is running, and only from a place on a site of its own. It leaves
+  out whatever is only for its own page. Any other world hears nothing, and
+  its switch and Clear are for its own log alone.
+- The world shows an answer only if it asked within the last 1.5 seconds, the
+  client is one it names itself, and every word and number in the report is on
+  the list that came with it. It heads those lines with the client's address
+  as the browser gave it, never a name the page says of itself, and lets go of
+  them when the session ends.
+
+So in a headset, in a world on somebody else's site, turning the log off stops
+that world's and not the client's. The client's is turned off at a desk, on a
+phone, or in any world on the client's own sites.
 
 ## A world that moves
 

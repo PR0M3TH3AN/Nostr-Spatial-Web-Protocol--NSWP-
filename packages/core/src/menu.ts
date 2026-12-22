@@ -70,6 +70,9 @@ export const MENU_LIMITS = {
   letter: 8000,
   /** Lines of that conversation, the newest: older ones stay with the client. */
   letterLines: 60,
+  /** Reports in a client's answer with its fault log, and characters in all of it as JSON. */
+  logParts: 3,
+  log: 65536,
 } as const;
 
 /**
@@ -308,7 +311,22 @@ export interface MenuWorld {
    * the arch's own name or icon (`MENU_TILE_REFUSED`), and only tabs of the world's own, never the visitor's.
    */
   tile?: MenuTile;
+  /**
+   * That this world keeps a fault log its client can work (protocol/02-doors.md, "The fault log"), and whether it is
+   * open for reading just now. A client with a log of its own then draws the rows for both.
+   */
+  log?: { open: boolean };
 }
+
+/** One report of a client's fault log, as it answers a world with it. Read here for its shape only: the kit checks it. */
+export interface MenuLogPart {
+  /** This page of the client's, the one before it, or the last door the visitor went through. */
+  which: (typeof MENU_LOG_PARTS)[number];
+  /** The fixed words the report is written in. */
+  words: Record<string, unknown>;
+  report: Record<string, unknown>;
+}
+export const MENU_LOG_PARTS = ["now", "before", "door"] as const;
 
 /** A world's tile as a client keeps it (`MenuWorld.tile`). */
 export interface MenuTile {
@@ -630,6 +648,7 @@ export function cleanMenuWorld(input: unknown, opts: MenuReadOptions = {}): Menu
     const tabs = Array.isArray(t.tabs) ? [...new Set(t.tabs.slice(0, MENU_LIMITS.sections).filter((id): id is string => typeof id === "string" && ownTabs.has(id)))] : [];
     if (!refused && name && (t.press === true || tabs.length)) world.tile = { name, ...(icon ? { icon } : {}), ...(t.press === true ? { press: true as const, ...(t.toggle === true ? { toggle: true as const } : {}) } : { tabs }) };
   }
+  if (isObject(input.log)) world.log = { open: input.log.open === true };
   return menuBytes(world) > MENU_LIMITS.bytes ? null : world;
 }
 
@@ -663,9 +682,10 @@ export function cleanMenuSettings(input: unknown): MenuSettings {
  * The settings a world may report back, by name: comfort and layout, and nothing else. A world's report can never
  * turn a privacy switch on, or change who the visitor is, what they hold or what they see of other people. And their
  * size (`size`), which only a headset reads, and so only the world they wear it in: their own client keeps it for
- * the next world. "Drawn at my own size" (`ownSize`) is taken from a report only as off.
+ * the next world. "Drawn at my own size" (`ownSize`) is taken from a report only as off. "Keep a fault log" (`faultLog`)
+ * covers the client's own log too, so a client takes it only from a world on a site of its own.
  */
-export const MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size", "mouseNoted"] as const;
+export const MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size", "mouseNoted", "faultLog"] as const;
 
 /** What a client takes from the settings a world reported: the ones named in `MENU_REPORTED`, cleaned. Never throws. */
 export function reportedSettings(input: unknown): TravelSettings {
@@ -859,6 +879,23 @@ export function cleanMenuClientTab(input: unknown): MenuClientTab | null {
   return JSON.stringify(tab).length <= MENU_LIMITS.bytes ? tab : null;
 }
 
+/** A client's fault log as it was said: whole, or null. Whether the reports are what they say, the kit checks. */
+function cleanLogParts(input: unknown): MenuLogPart[] | null {
+  if (!Array.isArray(input) || input.length > MENU_LIMITS.logParts) return null;
+  const parts: MenuLogPart[] = [];
+  for (const p of input as unknown[]) {
+    if (!isObject(p) || !isObject(p.words) || !isObject(p.report)) return null;
+    const which = MENU_LOG_PARTS.find((w) => w === p.which);
+    if (!which || parts.some((q) => q.which === which)) return null;
+    parts.push({ which, words: p.words, report: p.report });
+  }
+  try {
+    return JSON.stringify(parts).length <= MENU_LIMITS.log ? parts : null;
+  } catch {
+    return null; // something that goes round in itself
+  }
+}
+
 /** What a client may say to a world. */
 export type MenuWordDown =
   | {
@@ -889,7 +926,9 @@ export type MenuWordDown =
   | { what: "covers"; covers: MenuCovers }
   | { what: "mic"; mic: MenuMicAnswer }
   /** A tab of the client's lent to the world to draw in its own menu, or null to take it back. */
-  | { what: "clientTab"; tab: MenuClientTab | null };
+  | { what: "clientTab"; tab: MenuClientTab | null }
+  /** The visitor cleared the fault log in their client's menu; or the client's own reports, to a world that asked. */
+  | { what: "log"; log: "clear" | MenuLogPart[] };
 
 /** What a world may say to a client. */
 export type MenuWordUp =
@@ -902,18 +941,20 @@ export type MenuWordUp =
   | { what: "making"; id: string }
   | { what: "show"; show?: string }
   | { what: "mic"; mic: "wanted" }
+  /** In a headset the visitor pressed "Read the fault log" (the client's part is wanted), or "Clear the fault log". */
+  | { what: "log"; log: "wanted" | "clear" }
   /** A press on a row of a lent tab, or a message sent in its conversation (`typed`), by id. */
   | { what: "tabPress"; id: string; typed?: string };
 
 const isMenu = (data: unknown): data is Record<string, unknown> => isObject(data) && data.nswp === "menu";
-/** Only `settings` is said both ways. A word with anything of the other side's in it is not this side's to read. */
+/** Only `settings`, `mic` and `log` are said both ways. A word with anything of the other side's in it is not this side's to read. */
 const DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers", "room", "look", "avatar", "clientTab"] as const;
 const UP_ONLY = ["world", "key", "say", "more", "picture", "save", "id", "making", "show", "tabPress", "typed"] as const;
 const hasAny = (data: Record<string, unknown>, names: readonly string[]): boolean => names.some((n) => data[n] !== undefined);
 
 /**
  * A word from the page above, as a world reads it, or null if it is none of these words. One word says one thing:
- * the first of `has`, `settings`, `press`, `open`, `go`, `sign`, `playing`, `covers`, `mic` that is there. A word with anything in it that only a world
+ * the first of `has`, `settings`, `press`, `open`, `go`, `sign`, `playing`, `covers`, `mic`, `log` that is there. A word with anything in it that only a world
  * says is not read at all. Never throws.
  *
  * A `press` is given whatever its id: only the world knows what it last described, and it checks. A press may
@@ -981,12 +1022,17 @@ export function readMenuWordDown(data: unknown): MenuWordDown | null {
   // The client's answer to a world that asked for the microphone: one of three words and nothing else. `mic` is said
   // both ways, so it is read by what it says: "wanted" is a world's, and is no answer.
   if (data.mic !== undefined) return (MIC_ANSWERS as readonly unknown[]).includes(data.mic) ? { what: "mic", mic: data.mic as MenuMicAnswer } : null;
+  // The fault log: cleared, or the client's own reports. "wanted" is a world's word, and is neither.
+  if (data.log !== undefined) {
+    const log = data.log === "clear" ? "clear" : cleanLogParts(data.log);
+    return log ? { what: "log", log } : null;
+  }
   return null;
 }
 
 /**
  * A word from the page in the frame, as a client reads it, or null if it is none of these words. One word says one
- * thing: the first of `world`, `key`, `say`, `settings`, `picture`, `save`, `making`, `show`, `mic` that is there. A word with anything in
+ * thing: the first of `world`, `key`, `say`, `settings`, `picture`, `save`, `making`, `show`, `mic`, `log` that is there. A word with anything in
  * it that only a client says is not read at all. Never throws.
  *
  * A `save` is read here for what it is (a picture or a clip, within the limit, for a row by id). Whether it is the
@@ -1036,6 +1082,9 @@ export function readMenuWordUp(data: unknown, opts: MenuReadOptions = {}): MenuW
   // its client (protocol/02-doors.md, "The client has the menu"). It carries nothing else. Whether the visitor really
   // pressed, the client tells for itself, from its own page's activation: a world can say this whenever it likes.
   if (data.mic !== undefined) return data.mic === "wanted" ? { what: "mic", mic: "wanted" } : null;
+  // The fault log, from a headset, where only the world draws the menu. Whether this world may have or clear the
+  // client's own, the client decides from its origin.
+  if (data.log !== undefined) return data.log === "wanted" || data.log === "clear" ? { what: "log", log: data.log } : null;
   // A press on a lent tab's row, or a message sent in its conversation. Read for what it is: whether the id is one
   // the client last lent, and may be typed into, only the client knows, and it checks. What was typed is carried
   // whole or not at all.
