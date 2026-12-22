@@ -2263,14 +2263,14 @@ after a restart.
 5. Leave VR: the world is where you left it.
 Send what you saw at 2 and 3, and the log lines.
 
-## Checks 111 to 118: getting there without typing (2026-12-22)
+## Checks 111 to 121: getting there without typing (2026-12-22)
 
 You never type an address on the Quest. Each check below starts from a door, a menu or a button.
 
 - **The Forge:** go in by its door in Cyberspace or from your list of places, then press **VR**. For a test,
   choose **Travel → Quest tests** on the wrist. The panel stands in front of you by itself as VR begins only in a browser where
   you've used these tests, or had saved a Forge world before 2026-12-22. **Quest tests** is also a row in Worlds.
-- **BitBrowser:** update it first, **Menu → Updates → Check for updates**. The feed offers the Dev 2026-12-21-voice build.
+- **BitBrowser:** update it first, **Menu → Updates → Check for updates**. The feed offers the Dev 2026-12-22-hands build.
 - **VR starts in BitBrowser now.** You, on 2026-12-22, with the build before that one: "yes it did start in vr now". If VR
   doesn't start at the first press, open the menu with the arch at the top right, press VR there, and say so.
 
@@ -2366,7 +2366,7 @@ What follows from it: [BitBrowser as smooth as the Quest's browser](backlog/bitb
 [the ground follows the hand](backlog/forge-ground-follows-the-hand.md).
 
 **Still wanted, when the orchestrator says a new build is ready:** part A in BitBrowser and in the Quest's own browser, on the
-same evening. **Part B is ready now:** the Forge's faster ground is live since 2026-12-22 (now Forge 971616bc). Part A goes to
+same evening. **Part B is ready now:** the Forge's faster ground is live since 2026-12-22 (now Forge ec0fc1ac). Part A goes to
 BitPulse when you press Send, and the orchestrator reads it there. Part B sends nothing.
 
 **A. Bellwater, once in each browser (about four minutes)**
@@ -2480,7 +2480,7 @@ in the Forge's own toolbar at the top, and say that it went too soon.
 
 **Say:** whether the first press started VR, and whether the view ever followed your hand.
 
-## 119. The wrist menus as you set them (three minutes; once a world is live with kit 0.173.1)
+## 119. The wrist menus as you set them (three minutes; live since kit 0.173.1, 2026-12-22)
 
 1. Enter VR in the Gallery and turn your left palm up.
    - Expect: the arch and the world's button where you put them in the placement tool, smaller and closer to your hand.
@@ -2492,7 +2492,7 @@ in the Forge's own toolbar at the top, and say that it went too soon.
 **Say:** whether anything sits wrong in any of the four, whether the smallest words can be read, and whether either
 button is hard to hit.
 
-## 120. The short line on what you can press (three minutes; once a world is live with kit 0.173.2)
+## 120. The short line on what you can press (three minutes; live since kit 0.173.2, 2026-12-22)
 
 1. Enter VR in the Gallery and point a hand at the floor, then at the open menu.
    - Expect: nothing on the floor. On the menu, a short white line from the controller's tip and a small dot where you point.
@@ -2503,3 +2503,34 @@ button is hard to hit.
 
 **Say:** whether the dot is easy to find on the menu and on the door, whether the line seems to come from the controller,
 and whether either was ever in your way.
+
+## 121. The empty room, in both browsers (two minutes in each; live since 2026-12-22, Forge ec0fc1ac)
+
+One small cube, and a load that grows in steps. It shows how much each browser can carry before pictures come late, with none of
+the Forge's own work in the way. It sends nothing. Do it on the same evening in BitBrowser and in the Quest's own browser.
+
+1. Go to the Forge by its door in Cyberspace or from your list of places, and press **VR**. On the wrist, choose
+   **Travel → Quest tests**, if that panel isn't in front of you already.
+2. **Before you press, point at the panel.**
+   - Expect: a short white line at your hand and a small dot on the panel. Over the map: neither.
+3. **Press Empty room.** Look straight ahead and touch nothing until it says it's done.
+   - Expect: it starts by itself after a few seconds and counts its steps. Opening a menu stops it.
+4. **When the result stands there, take a picture of the whole panel.** Then do the same in the other browser.
+
+**Say:** which picture is from which browser, whether anything flickered or went black, and whether you could read the panel. If
+it says "This browser stopped drawing for a moment", press **Again** and say that it happened.
+
+## 122. COMBATRIG: one contract, the line, and on foot (ten minutes; live since 2026-12-22, COMBATRIG 9ccecd0e)
+
+1. In the hangar, in VR, point your left hand at the menu, then away from it.
+   - Expect: a short line and a small dot on what a press would choose. Away from the menu, neither.
+2. **Pilot a rig, choose a contract, and fly it alone.** In the cockpit, point your left hand at a button on the dash.
+   - Expect: the line and dot on the button; your left trigger presses it. Your right trigger always fires.
+3. **Open the Quest's own menu while you fly, and move your head and hands.** Close it with the trigger.
+   - Expect: no line behind that menu, the mech does nothing meanwhile, and closing it fires no shot.
+4. **Win the contract.**
+   - Expect: the result screen comes, and the pay is in your account in the hangar. Contracts won since 13 December aren't paid afterwards.
+5. **In another battle, stop, press EXIT on the dash, and let yourself be killed on foot.** Then press A.
+   - Expect: you are back on your feet after a short wait.
+
+**Say:** whether the line is easy to see and ever in the way, whether the result and the pay came, and whether A brought you back.
