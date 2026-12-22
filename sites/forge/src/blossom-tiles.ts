@@ -7,6 +7,7 @@ import { forPoses, readDefinition, footprint, compose, pageTree, type Scene, typ
 import { strokeBox } from "./voxel/field.js";
 import { MAX_BYTES, checked, checkBudget, sculptBudget, SCULPT_BUDGET, SCULPT_LIMIT, fileOf, verify } from "./library.js";
 import { entrance } from "./entities.js";
+import { testMaps, type TestMap } from "./test-maps.js";
 import { decodeSpatial, readExample, decodePages, prepareHosts, readPin, readPins } from "./release.js";
 import { decodeScene, readRelease, SPATIAL, TILED, tileBase, unpackPart, type Bounds, type Pin, type Release } from "./release-codec.js";
 import { toPlan } from "./voxel/frame.js";
@@ -139,17 +140,17 @@ export class BlossomTiles {
     this.readBytes+=bodies.reduce((n,b)=>n+b.length,0);
   }
 
-  get bundled(){return this.reader===readExample;}
-  static async example(){
-    const response=await fetch("/bellwater640/index.json",{credentials:"omit",redirect:"error",signal:AbortSignal.timeout(8000)});
-    if(!response.ok)throw Error("Bellwater index unavailable.");
-    return BlossomTiles.start(await response.json(),true);
+  get bundled(){return Object.values(readExample).includes(this.reader);}
+  static async example(map:TestMap="bellwater640"){
+    const response=await fetch("/"+map+"/index.json",{credentials:"omit",redirect:"error",signal:AbortSignal.timeout(8000)});
+    if(!response.ok)throw Error(testMaps[map].name+" is unavailable.");
+    return BlossomTiles.start(await response.json(),map);
   }
-  static async start(input:Release,example=false,signal?:AbortSignal,landing?:{x:number;z:number}){
+  static async start(input:Release,example:boolean|TestMap=false,signal?:AbortSignal,landing?:{x:number;z:number}){
     const index=readRelease(input);
     if(index.format!==TILED&&index.format!==SPATIAL&&index.format!==TREE&&index.format!==LAYERED)throw Error("Expected a tiled release.");
     if(!example)await prepareHosts();
-    const first=index.parts[0],reader=example?readExample:readPin;
+    const first=index.parts[0],reader=example?readExample[example===true?"bellwater640":example]:readPin;
     const horizonPin=index.parts.find(p=>p.slot==="horizon");
     const required=[first,...index.parts.filter(p=>p.slot==="system"||p.slot==="horizon")];
     // The skyline is derived art. A missing copy must not trap the visitor

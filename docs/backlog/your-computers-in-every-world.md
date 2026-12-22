@@ -47,3 +47,5 @@
 
 - Adding a computer with no link at all: the Bridge publishes a pairing request on relays and the visitor accepts it
   in the menu, in any world, at a desk or in a headset. A Bridge change in NSWP; not started.
+- Getting the Bridge without a copy of this repository: inside the BitAgents installer
+  ([agents-installer](agents-installer.md)), decided 2026-12-22.

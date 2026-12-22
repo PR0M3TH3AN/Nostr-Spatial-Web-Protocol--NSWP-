@@ -84,6 +84,8 @@ export type WaterFX = {
   reach?: number;
   scatter?: number;
   debris?: "Pebbles" | "Shells" | "Driftwood" | "Mixed";
+  /** Waves that come in and break on the beach, in percent. Set at all, the sea rolls the new way. */
+  surf?: number;
   still?: Waves;
   current?: Waves;
   bed?: Mineral;
@@ -189,9 +191,9 @@ export function coatings(p: Finishes) {
   }
   if (p.waterFX !== undefined) {
     const w = p.waterFX;
-    keys(w, ["shore", "bed", "still", "current", "clarity", "edge", "reach", "scatter", "debris"]);
+    keys(w, ["shore", "bed", "still", "current", "clarity", "edge", "reach", "scatter", "surf", "debris"]);
     out.waterFX = {};
-    for (const k of ["clarity", "edge", "reach", "scatter"] as const)
+    for (const k of ["clarity", "edge", "reach", "scatter", "surf"] as const)
       if (w[k] !== undefined) {
         bounds(w[k]);
         out.waterFX[k] = w[k];

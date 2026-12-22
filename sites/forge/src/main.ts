@@ -34,6 +34,7 @@ import { mapLabel, ourMaps, startMap } from "./map-label.js";
 import { short } from "./test-readout.js";
 
 import { doorAt, readLevel, visit } from "./doors.js";
+import { testMapAt, testMaps } from "./test-maps.js";
 import { entryPoint, defaultEntrance } from "./entities.js";
 declare const __forgeErrorSharing: boolean;
 import { countPublicVisit } from "./usage.js";
@@ -41,9 +42,10 @@ import { company } from "./company.js";
 
 const level = doorAt(location.pathname);
 // Bundled, read-only rendering trial. Never take expanded bounds from guest data.
-const stress640=location.pathname==="/" && new URLSearchParams(location.search).get("example")==="stress640";
+const testMap=testMapAt(location);
+const stress640=testMap==="bellwater640", palmBay=testMap==="palmbay640";
 const stress=stress640 || location.pathname==="/" && new URLSearchParams(location.search).get("example")==="stress";
-const highlands = stress || location.pathname==="/" && new URLSearchParams(location.search).get("example")==="highlands";
+const highlands = stress || palmBay || location.pathname==="/" && new URLSearchParams(location.search).get("example")==="highlands";
 // The multiplayer fixture runs as play only. No arbitrary recipe or edit URL enables presence.
 const pump = location.pathname === "/" && new URLSearchParams(location.search).get("example") === "pump-dusk";
 const visiting=!!level || highlands || pump;
@@ -63,18 +65,18 @@ void startWorld({
   site: pump ? "forge-pump-dusk" : highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
   quiet: !level,
   roomPresence: !!level || pump,
-  title: stress640 ? "Bellwater 640 m · BitPulse" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
+  title: testMap ? testMaps[testMap].name+" · BitPulse" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
   items: level?.items ?? "allowed",
   localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
-  purpose: stress640 ? "Press the Quest 3S test button at the entrance or open View to compare in VR." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
+  purpose: testMap ? "Press the Quest 3S test button at the entrance or open View to compare in VR." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
     level?.summary ??
     "Choose Add ground, Dig or Erode. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
   palette: { ground: 0x222222, accent: 0xdadada, text: "#f5f5f5" },
   environment: { skyline: false, constellations: false, dust: false },
   entryPoints: {
-    "main-entrance": entryPoint(level?.spawn ?? defaultEntrance),
+    "main-entrance": entryPoint(testMap ? testMaps[testMap].entrance : level?.spawn ?? defaultEntrance),
   },
   // The workspace is a scale model. Keep the return trip in Travel, outside the editable scene.
   mainDoor: !!level,
@@ -217,8 +219,8 @@ void startWorld({
     }
     const source = level ?? (resumeRoot ? undefined : editing);
     const load:Promise<import("./opening.js").Opening & {stream?:import("./blossom-tiles.js").BlossomTiles}> = highlands
-      ? stress640 ? import("./blossom-tiles.js").then(async({BlossomTiles})=>{
-        const {recipe,stream}=await BlossomTiles.example();
+      ? testMap ? import("./blossom-tiles.js").then(async({BlossomTiles})=>{
+        const {recipe,stream}=await BlossomTiles.example(testMap);
         return {recipe,stream,from:"recipe" as const,refused:undefined};
       }) : stress ? import("./stress.js").then(m=>({recipe:m.stressWorld(),from:"recipe" as const,refused:undefined}))
       : import("./highlands.js").then(m=>({recipe:m.highlands(),from:"recipe" as const,refused:undefined}))
@@ -269,17 +271,17 @@ void startWorld({
           if (forge.terrainUnavailable) stage = "terrain worker";
           throw Error("Initial terrain unavailable");
         }
-        if((source || visiting) && !o.refused && o.from==="recipe") forge.openSample(source?.slug ?? (stress640?"bellwater640":stress?"bellwater":pump?"pump-dusk":"highlands"));
-        const example=stress640?"bellwater640":stress?"bellwater":pump?"pump-dusk":highlands?"highlands":new URLSearchParams(location.search).get("example")??"";
+        if((source || visiting) && !o.refused && o.from==="recipe") forge.openSample(source?.slug ?? (testMap??(stress?"bellwater":pump?"pump-dusk":"highlands")));
+        const example=testMap?testMap:stress?"bellwater":pump?"pump-dusk":highlands?"highlands":new URLSearchParams(location.search).get("example")??"";
         if(!o.refused)forge.mapNamed?.(source?.name ?? (o.from==="new"?startMap:o.from==="recipe" && Object.hasOwn(ourMaps,example)?ourMaps[example]:undefined));
         stage = visiting ? "world controls" : "editor tools";
         if (highlands || pump) {
-          if(stress){
-            guests=company(kit,forge,{npc:true,companion:false,slug:"bellwater",name:"Bellwater",
+          if(stress || palmBay){
+            if(stress)guests=company(kit,forge,{npc:true,companion:false,slug:"bellwater",name:"Bellwater",
               root:forge.root!,summary:"West to the cascades. Follow the lanterns east to the village and the trail southeast to the cave."});
             const monitor=kit.monitor;
             if(monitor){
-              pulse=new (await import("./stress-pulse.js")).StressPulse(performance.now(),stress640?640:320);
+              pulse=new (await import("./stress-pulse.js")).StressPulse(performance.now(),testMap?640:320);
               kit.controls.add({id:"forge-pulse",section:"view",icon:"vr",label:()=>pulse!.label(),hidden:()=>!!sharing?.aside(),
                 act:()=>{kit.controls.say(pulse!.label()+" · Local monitor");}});
               kit.controls.add({id:"forge-pulse-reset",section:"view",icon:"rewind",label:"Restart BitPulse sample",
@@ -287,6 +289,7 @@ void startWorld({
                 act:()=>{pulse!.reset();if(!monitor.active)monitor.toggle();kit.controls.add();}});
             }
           }else if (highlands) forge.populateGroves((await import("./highlands.js")).highlandGroves());
+          if (palmBay) forge.arrivePublished(true);
           kit.controls.setPlaying(true);
           kit.controls.add({id:"back-to-forge",section:"travel",icon:"raise",label:"Back to Forge",act:()=>openForgePage("/", forge!.inXR)});
         } else if (level) {
@@ -349,7 +352,7 @@ void startWorld({
           sharing=installSharing(kit,kit.monitor,pulse,()=>forge!.adaptiveReading(),forge);
         }
         const sceneRows=sceneBenchmark(kit,forge,visiting);
-        if (!stress640) {
+        if (!testMap) {
           const current = forge;
           // Use the normal My Worlds path for editable scenes. It preserves
           // drafts and verifies streaming overlays before leaving the map.
@@ -376,10 +379,10 @@ void startWorld({
             offered=false;kit.controls.add();kit.closeEditor?.();
           }});
         }
-        if (!visiting || stress640) {
+        if (!visiting || testMap) {
           try {
             const {questTests,whereItRan}=await import("./quest-tests.js");
-            tests=questTests(kit,forge,{bellwater:stress640,start:!source && o.from==="new",where:()=>whereItRan(navigator.userAgent,runningBuild()??"?")});
+            tests=questTests(kit,forge,{here:testMap,start:!source && o.from==="new",where:()=>whereItRan(navigator.userAgent,runningBuild()??"?")});
           } catch { /* The tests are extra. The map and its tools work without them. */ }
         }
         updateHud = gameInterface(kit, forge, level);

@@ -10,16 +10,18 @@ export type Card = { data: Uint8Array; tile: number; width: number; height: numb
   /** For each height, the part of the picture any of its sides fills: left, bottom, right and top, from -1 to 1. */
   boxes: [number, number, number, number][] };
 
-/** How bright the underside of a leaf is beside its top, and how fast it darkens on the way there. */
-export type Shade = { under: number; fall: number };
+/** How bright the underside of a leaf is beside its top, how fast it darkens on the way there, and how light the whole plant is. */
+export type Shade = { under: number; fall: number; light?: number };
 const srgb = (v: number) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.min(1, v) ** (1 / 2.4) - 0.055);
+// Bark repeats up a trunk.
+const along = (v: number) => (v > 1 ? v % 1 : v);
 /** The way from the plant to the eye, and the card's right and up, for one picture. */
 export function facing(side: number, height: number) {
   const a = (side * 2 * Math.PI) / sides, e = (heights[height] * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
   return { out: [Math.cos(e) * c, Math.sin(e), Math.cos(e) * s], right: [s, 0, -c], up: [-Math.sin(e) * c, Math.cos(e), -Math.sin(e) * s] };
 }
 
-export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Leaf, tile = 128, { under, fall }: Shade = { under: 0.3, fall: 1 }): Card {
+export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Leaf, tile = 128, { under, fall, light: gain = 1 }: Shade = { under: 0.3, fall: 1 }): Card {
   const count = p.length / 3, low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < p.length; i++) { low[i % 3] = Math.min(low[i % 3], p[i]); high[i % 3] = Math.max(high[i % 3], p[i]); }
   const centre = low.map((v, i) => (v + high[i]) / 2) as Card["centre"];
@@ -60,10 +62,10 @@ export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Le
           if (a < 0 || b < 0 || c < 0) continue;
           const at = u + v * fine, d = a * z[i] + b * z[j] + c * z[k];
           if (d <= depth[at]) continue;
-          let light = shade;
+          let light = shade * gain;
           if (leaf && uv) {
             const s = Math.min(leaf.width - 1, Math.max(0, Math.floor((a * uv[i * 2] + b * uv[j * 2] + c * uv[k * 2]) * leaf.width)));
-            const r = Math.min(leaf.height - 1, Math.max(0, Math.floor((a * uv[i * 2 + 1] + b * uv[j * 2 + 1] + c * uv[k * 2 + 1]) * leaf.height)));
+            const r = Math.min(leaf.height - 1, Math.max(0, Math.floor(along(a * uv[i * 2 + 1] + b * uv[j * 2 + 1] + c * uv[k * 2 + 1]) * leaf.height)));
             const q = (s + r * leaf.width) * 4;
             if (leaf.data[q + 3] < cut) continue;
             light *= leaf.data[q] / 255;

@@ -233,6 +233,9 @@ the same way. The orchestrator says what is live.
       read a changed file (`readersOf`): any test that calls `readFileSync` and names the file in quotes or after a
       slash. `READ_BY` keeps only what that can't see. A test of a file's text holds the order and what matters,
       never a line's exact words.
+      And it runs `template:parity` every time (2026-12-22): the world template's page lacked the pointer's line from
+      kit 0.173.1 on, and only 0.175.0's gate said so. It names what the template is due to take, and fails a pull
+      request only where that one changed what the check reads (`PARITY_READS`).
 
 17. **A trial meets what the live site sends** (the orchestrator,
     2026-12-01, after a fault that was live for days). A browser trial

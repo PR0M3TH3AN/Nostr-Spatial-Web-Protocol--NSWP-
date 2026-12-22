@@ -5,7 +5,7 @@
   setup with codex and/or claude code? Can we make it an easy installer? Like .exe, .dmg, flatpak, .deb etc?"
   ("The runner" here is the Agents program, the nswp-agents host: the program on a computer that lets the VR Agents
   panel see and talk to its Claude Code and Codex sessions.)
-- **Who:** NSWP-Agents builds it; BitBrowser's site carries the downloads; BitLogin adds the "Add this computer" step.
+- **Who:** BitAgents builds it (the host, its key and its list of computers are its own; corrected 2026-12-22); BitBrowser's site carries the downloads; BitLogin adds the "Add this computer" step.
 - **When:** after the Agents host's current work (H2–H6, `start` and `app`, the permission relay for terminal
   sessions), and after the owner's own laptop and desktop have run it without trouble.
 - **Asked next, the same evening:** "what should it be officialy called? And can it have the bitbrowser brand look and
@@ -71,6 +71,20 @@ desktop client, not only a tray icon.
   Linux; Windows and macOS builds need those systems (a GitHub runner, or a borrowed machine).
 - **It updates itself** from the BitBrowser site, checking a signed release note, like BitBrowser's own updates
   ([bitbrowser-dev-updates-itself](bitbrowser-dev-updates-itself.md)).
+
+## It carries the Bridge too (decided 2026-12-22, by the orchestrator)
+
+"Your computers" in BitPortal opens a terminal on a visitor's own computer, through the Bridge (`packages/bridge`). To
+run the Bridge today, a person copies this repository and uses npm and a terminal. That stops everybody who isn't a
+developer, so the installer brings it along, instead of a second download, a second key and a second list.
+
+- **"Terminal on this computer"** is a switch of its own, off until the person turns it on.
+- **Sessions and terminals are two separate permissions.** Somebody who lets their account see their Claude Code
+  sessions hasn't agreed to a terminal.
+- The Bridge's own question at the computer stays as it is.
+- One "Add this computer?" on the phone, and one list of computers.
+- **To answer first:** can the Bridge share the host's key and list, or does it need its own?
+- When it exists, BitPortal's page and its pairing sheet say "Get BitAgents for this computer" in place of the guide.
 
 ## The owner's word needed
 

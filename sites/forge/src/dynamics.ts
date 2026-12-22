@@ -48,6 +48,7 @@ export class Dynamics {
     return speed;
   }
   private inverse = new T.Quaternion();
+  private turning = new T.Matrix4();
   private pull(active: (channel: number) => boolean) {
     this.fx.obstacles?.update(this.fx.fixtures);
     for (const { route, a, b } of this.ropes) {
@@ -247,17 +248,27 @@ export class Dynamics {
     const p = x.m.position,
       s = this.fx.list[x.id],
       body = x.body;
-    const level = (this.b.water?.waterLevel(Math.round(p.x * 1000), Math.round(p.z * 1000)) ?? -Infinity) / 1000;
-    const wet = T.MathUtils.clamp((level - p.y) / x.m.scale.y + 0.5, 0, 1);
-    if (wet > 0) {
-      if (!x.wet && x.old.y < -0.8) this.fx.hit(new T.Vector3(p.x, level, p.z), up, "Water");
-      const v = body.linvel(),
-        k = step * body.mass() * wet;
-      body.applyImpulse(
-        { x: -2 * k * v.x, y: k * (-this.world.gravity.y * (s.buoyancy ?? 165) * 0.01 - 5 * v.y), z: -2 * k * v.z },
-        true,
-      );
+    // Held up at four points, each by the water under it as it is drawn, so it rises and tilts with the waves.
+    const e = this.turning.makeRotationFromQuaternion(x.m.quaternion).elements, size = x.m.scale;
+    const tall = Math.abs(e[1]) * size.x + Math.abs(e[5]) * size.y + Math.abs(e[9]) * size.z;
+    const top = (a: number, b: number) => (this.b.water?.surfaceLevel(Math.round(a * 1000), Math.round(b * 1000)) ?? -Infinity) / 1000;
+    let wet = 0;
+    const middle = this.b.water ? top(p.x, p.z) : -Infinity;
+    if (middle + 1 > p.y - tall) {
+      const v = body.linvel(), spin = body.angvel(), mass = body.mass(), lift = -this.world.gravity.y * (s.buoyancy ?? 165) * 0.01;
+      if (!x.wet && x.old.y < -0.8 && middle > p.y - tall / 2) this.fx.hit(new T.Vector3(p.x, middle, p.z), up, "Water");
+      for (let i = 0; i < 4; i++) {
+        const a = size.x * (i & 1 ? 0.25 : -0.25), b = size.z * (i & 2 ? 0.25 : -0.25);
+        const r = this.lever.set(a * e[0] + b * e[8], a * e[1] + b * e[9], a * e[2] + b * e[10]);
+        const at = this.pullA.addVectors(p, r), share = T.MathUtils.clamp((top(at.x, at.z) - at.y) / tall + 0.5, 0, 1) / 4;
+        if (!share) continue;
+        wet += share;
+        const k = step * mass * share, go = this.pullB.set(spin.x, spin.y, spin.z).cross(r).add(v);
+        body.applyImpulseAtPoint({ x: -2 * k * go.x, y: k * (lift - 5 * go.y), z: -2 * k * go.z }, at, true);
+      }
     }
+    // Water slows a spin. Without this a square crate rocks to twice the slope of the wave under it.
+    if (x.wet !== wet > 0) body.setAngularDamping(wet > 0 ? 2 : 0);
     x.wet = wet > 0;
     const duration = s.burn ?? 12;
     if (!duration || wet > 0.26) {
