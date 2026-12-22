@@ -4,7 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A microphone travels to the next world only if the visitor let it at the door.** It opened there on their client's word that it was on where they came from. Now the arrival has to say it may come, too (protocol/02-doors.md, "Staying joined").
 - **In a headset, nothing the kit says covers what you are reading.** While you read a panel, a keyboard or a board, every line comes over its top edge instead of low in front of your eyes. The first-time line about the menu on your wrist also waits until you look up, or for half a minute at most. It counts as said only once it has been shown, and somebody who opens the menu first never sees it. For worlds: name your own boards in `createConsole`'s `reading`; the kit's own count by themselves (docs/controls-kit.md, "A board that people read"). (`trials/arm-hint.mjs`)
+- **A world's own door names BitRelay and two more relays.** A world that puts BitRelay first named it and one other, so the door had one relay less than it seemed. A world that doesn't name BitRelay keeps the same address, and a door made earlier is still the same door (`relayHints` in core, docs/controls-kit.md).
+- **Forge: a world that loads in pieces no longer plants everything again after each stroke.** Letting go of the brush there held the picture, on a wooded map for most of a second. Only plants on ground that moved are checked now, as in a world opened whole. The first stroke after new land arrives still plants everything. Every plant ends up exactly where it did before.
+- **In a headset, a ring shows where a hand can take a thing.** Faint as the hand comes near, bright where a squeeze takes it, gone once it is held; one for each hand. A thing can say who may take it, and why not (`may`), and a world's own physics can move what is held (`attach: false`, `onCarry`, `letGo`; docs/controls-kit.md).
 
 ## 0.174.0
 

@@ -3,6 +3,7 @@ import { LIMITS, MODES, parseKitVersion, SCHEMAS, WELL_KNOWN_PATH, WORLD_KIND } 
 import { isHttpsUrl, isWssUrl, normalizeUrl } from "./destination.js";
 import { isHex64 } from "./event.js";
 import { encodeNaddr } from "./nip19.js";
+import { relayHints } from "./relay.js";
 import { ACCESS_MOST } from "./listing.js";
 import { OWNER_LIST_LIMITS } from "./owner-lists.js";
 
@@ -315,7 +316,7 @@ export function doorFor(manifest: Manifest, url: string): { naddr?: string; url:
   const d = Object.keys(manifest.worlds).find((id) => normalizeUrl(manifest.worlds[id]!.entry.url) === here);
   const publishers = d === undefined ? [] : Object.keys(manifest.publishers).filter((key) => manifest.publishers[key]!.worlds.includes(d));
   if (d === undefined || publishers.length !== 1) return { url };
-  return { naddr: encodeNaddr({ kind: WORLD_KIND, pubkey: publishers[0]!, identifier: d, relays: manifest.relays.slice(0, 2) }), url };
+  return { naddr: encodeNaddr({ kind: WORLD_KIND, pubkey: publishers[0]!, identifier: d, relays: relayHints(manifest.relays) }), url };
 }
 
 /**
