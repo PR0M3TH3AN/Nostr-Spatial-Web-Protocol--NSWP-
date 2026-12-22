@@ -109,7 +109,7 @@ function onPassWait(fn: (began: boolean) => void): () => void {
 /** What a world says of it, in one line and in You: the words BitPortal's own room has. */
 export function passWaitWords(wait: PassWait, host: string): string {
   const why = wait.why === "slow" ? `${host} is busy` : `${host} isn't answering`;
-  return wait.over ? `You're here as a guest. ${why}. Load this page again later to be named.` : `You're here as a guest for a moment. ${why}, trying again.`;
+  return wait.over ? `The room sees you as a guest. ${why}. Load this page again later to be named.` : `The room sees you as a guest for a moment. ${why}, trying again.`;
 }
 const waitWordsNow = (): string => {
   const wait = passWait();

@@ -19682,7 +19682,7 @@ ${e.o.says}`;
   }
   function passWaitWords(wait, host) {
     const why = wait.why === "slow" ? `${host} is busy` : `${host} isn't answering`;
-    return wait.over ? `You're here as a guest. ${why}. Load this page again later to be named.` : `You're here as a guest for a moment. ${why}, trying again.`;
+    return wait.over ? `The room sees you as a guest. ${why}. Load this page again later to be named.` : `The room sees you as a guest for a moment. ${why}, trying again.`;
   }
   var waitWordsNow = () => {
     const wait = passWait();

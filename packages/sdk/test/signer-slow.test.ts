@@ -209,8 +209,8 @@ describe("what a visitor is told of it", () => {
     identity.signerAction(controls);
     return { said, you: () => (identity.identitySection().note as () => string)() };
   };
-  const BUSY = "You're here as a guest for a moment. signin.example is busy, trying again.";
-  const SILENT = "You're here as a guest for a moment. signin.example isn't answering, trying again.";
+  const BUSY = "The room sees you as a guest for a moment. signin.example is busy, trying again.";
+  const SILENT = "The room sees you as a guest for a moment. signin.example isn't answering, trying again.";
 
   it("busy: one line at once, the same in You, said once however often it is asked, and gone with the pass", async () => {
     const m = await menu();
@@ -240,7 +240,7 @@ describe("what a visitor is told of it", () => {
     expect(m.said.slice(1)).toEqual([SILENT]);
     await wait(70 * MIN);
     expect(m.said).toHaveLength(2);
-    expect(m.you()).toBe("You're here as a guest. signin.example isn't answering. Load this page again later to be named.");
+    expect(m.you()).toBe("The room sees you as a guest. signin.example isn't answering. Load this page again later to be named.");
     await wait(120 * MIN);
     expect(sent("pass")).toHaveLength(1 + identity.PASS_WAITS_MIN.length);
   });

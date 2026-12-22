@@ -1343,8 +1343,8 @@ more in a minute or an hour than it gets. For a pass there is nothing to do:
 the kit asks again by itself, after 1, 2, 5, 15 and 40 minutes, and
 `onHereAs` tells you when they are known. After kit 0.174.0 it does the same
 when the sign-in address doesn't answer at all, and tells the visitor once,
-and in You for as long as it lasts: "You're here as a guest for a moment.
-bitlogin.network is busy, trying again." (or "isn't answering"). For a world
+and in You for as long as it lasts: "The room sees you as a guest for a
+moment. bitlogin.network is busy, trying again." (or "isn't answering"). For a world
 with a menu of its own, `passWait()` says why, or null, and
 `passWaitWords(wait, host)` gives the line. A post keeps what the
 visitor wrote, back in the box, with "One moment, then try again." If your

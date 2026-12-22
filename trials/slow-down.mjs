@@ -32,8 +32,8 @@ if (!existsSync(join(DIST, "index.html"))) throw new Error("Build the Grove firs
 /** A made-up key for the stand-in, used nowhere else. */
 const KEY = new Uint8Array(32).fill(41);
 const ME = getPublicKey(KEY);
-const BUSY = "You're here as a guest for a moment. bitlogin.network is busy, trying again.";
-const SILENT = "You're here as a guest for a moment. bitlogin.network isn't answering, trying again.";
+const BUSY = "The room sees you as a guest for a moment. bitlogin.network is busy, trying again.";
+const SILENT = "The room sees you as a guest for a moment. bitlogin.network isn't answering, trying again.";
 const WORDS = "Lanterns are lit in the Grove tonight.";
 
 const results = {};

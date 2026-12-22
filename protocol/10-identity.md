@@ -1700,9 +1700,9 @@ vouched for them first. So the signer can make the pass.
   refusal means "a guest", not "try later". Two things do mean later: a
   refusal with `why: "slow"`, and a signer that isn't answering. Then the
   reader asks again by itself, after a minute at the soonest and a few times
-  at most, and tells the visitor once that they are a guest for now, and why.
-  When the pass comes, they are known from then on. (The kit asks after 1, 2,
-  5, 15 and 40 minutes.)
+  at most, and tells the visitor once that the room sees a guest for now, and
+  why. When the pass comes, they are known from then on. (The kit asks after
+  1, 2, 5, 15 and 40 minutes.)
 - **A signer that makes none says nothing,** and nothing breaks: the reader
   stops waiting, and the visitor is a guest in a room who can still sign. To
   tell it from one that isn't answering, a reader asks for `state`, which
