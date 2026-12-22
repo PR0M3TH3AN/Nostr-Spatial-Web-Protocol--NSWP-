@@ -33,7 +33,7 @@ What it should do:
 
 1. At a desk and on a phone, the client that draws the menu puts its own lines under the world's, with their own heading,
    and Copy takes both. Nothing goes down to the world. The client draws the switch and Clear itself, so their presses
-   are ones it saw.
+   are ones it saw. It tells the world of a Clear, so the world's own lines go too.
 2. In a headset the world draws the menu, so it asks the client for its lines when the visitor presses Read. BitPortal
    answers places on its own sites only. A report is shown only if it passes `checkSchema` and `checkReport`, and comes
    from a client this page names (`namedHere`).
