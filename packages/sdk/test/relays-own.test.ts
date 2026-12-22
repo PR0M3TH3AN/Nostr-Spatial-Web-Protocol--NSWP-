@@ -1,12 +1,12 @@
 // A visitor's own notes, looked for and sent well: on stand-in relays that answer late, refuse, or keep nothing.
 // Each of these failed on kit 0.89.0, in what is live (the owner's empty bag on his phone, 2026-11-24). Nothing here
 // reaches a real relay: every asking and every sending is the stand-in's.
-import { BAG_KIND, bagIn, finalizeEvent, getPublicKey, RELAY_LIST_KIND, RELAY_PICK, WRAP_KIND, type Filter, type NostrEvent } from "@nswp/core";
+import { BAG_KIND, bagIn, finalizeEvent, getPublicKey, RELAY_DISCOVERY_KIND, RELAY_LIST_KIND, RELAY_PICK, WRAP_KIND, type Filter, type NostrEvent } from "@nswp/core";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBag, type BagHand } from "../src/bag.js";
-import { askOwn, forgetRelays } from "../src/relay-book.js";
+import { askOwn, forgetRelays, surelyNone } from "../src/relay-book.js";
 
 const KEY = sha256(utf8ToBytes("nswp sdk own-notes test key"));
 const OTHER = sha256(utf8ToBytes("nswp sdk own-notes test someone else"));
@@ -166,6 +166,48 @@ describe("a guest's first bag, with no relay list anywhere (the orchestrator, 20
     expect(await bag.load()).toBeNull();
     expect((await bag.start([LANTERN, BOOK])).ok).toBe(false);
     expect(Object.values(n.relays).some((r) => r.kept.some((e) => e.kind === BAG_KIND))).toBe(false);
+  });
+});
+
+describe("'none' is for the relays a person's notes go to to say", () => {
+  const spares = Array.from({ length: 4 }, (_, i) => `wss://spare-${i + 1}.example`);
+  /** Two monitors that found the spares working: asked where nobody else answers (NIP-66). */
+  const withSpares = (relays: Record<string, Relay>) => {
+    const n = net({ ...relays, ...all(spares) });
+    const found = spares.flatMap((url) =>
+      [1, 2].map((by) =>
+        finalizeEvent({ kind: RELAY_DISCOVERY_KIND, created_at: Math.floor(T / 1000) - 600, tags: [["d", url], ["n", "clearnet"], ["R", "!auth"], ["R", "!payment"], ["rtt-open", "150"]], content: "" }, sha256(utf8ToBytes(`nswp own-notes monitor ${by}`))),
+      ),
+    );
+    const query: typeof n.query = async (urls, filter, ms) => (filter.kinds?.includes(RELAY_DISCOVERY_KIND) ? { events: found, relays: Object.fromEntries(urls.map((u) => [u, "eose"])) } : n.query(urls, filter, ms));
+    return { ...n, query };
+  };
+  const bags = (n: { relays: Record<string, Relay> }) => Object.entries(n.relays).filter(([, r]) => r.kept.some((e) => e.kind === BAG_KIND)).map(([url]) => url);
+
+  it("four backups that never had anything of theirs are no 'none': no bag is started over the one not reached", async () => {
+    const down = Object.fromEntries(USUAL.map((u) => [u, { kept: [bagNote([LANTERN])], down: true }]));
+    const n = withSpares(all(USUAL, down));
+    const bag = bagOn(n, { hand: true });
+    expect(await bag.load()).toBeNull();
+    expect(n.asked.filter((a) => a.kinds.includes(BAG_KIND) && spares.includes(a.url)).length).toBe(4);
+    expect(await bag.start([BOOK])).toMatchObject({ ok: false, why: "unreachable" });
+    expect(bags(n)).toEqual(USUAL);
+    // And whoever counts the answers of a look isn't told of them either; one that does have the note is.
+    const look = () => askOwn({ kinds: [BAG_KIND], authors: [me] }, me, { usual: USUAL, mine: { kept: null }, query: n.query, publish: n.publish, now: clock });
+    const got = await look();
+    expect([got.state, surelyNone(got.relays, T), spares.some((u) => u in got.relays)]).toEqual(["unreached", false, false]);
+    n.relays[spares[1]!]!.kept.push(bagNote([BOOK]));
+    expect(await look()).toMatchObject({ state: "found", relays: { [spares[1]!]: "eose" } });
+  });
+
+  it("three of six are no 'none' either: a bag goes to three relays, and the silent three may be those", async () => {
+    const mine = own(3);
+    const slow = { kept: [bagNote([LANTERN])], down: true };
+    const n = net(all([...USUAL.slice(0, 3), ...mine], { [USUAL[0]!]: { kept: [listNote(mine)] }, ...Object.fromEntries(mine.map((u) => [u, slow])) }));
+    const bag = createBag({ me: () => me, hand: hand(), relays: USUAL.slice(0, 3), storage: memory(), now: clock, query: n.query, publish: n.publish });
+    expect(await bag.load()).toBeNull();
+    expect(await bag.start([BOOK])).toMatchObject({ ok: false, why: "unreachable" });
+    expect(bags(n)).toEqual(mine);
   });
 });
 

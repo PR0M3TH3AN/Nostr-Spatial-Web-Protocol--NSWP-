@@ -3,7 +3,8 @@
 //
 //   - standing at it: no hint while they read, and the hint within a second or so of looking away, marked as said only then;
 //   - seated at it, reading all along: nothing for half a minute, then the hint over the panel's top edge, clear of it;
-//   - either way, what else is said (the room's notice) comes at once, over the panel's top edge and never on it.
+//   - either way, what else is said (the room's notice) comes at once, over the panel's top edge and never on it;
+//   - and the same at one of the Gallery's own low signs, which its page names (`kit.sign`), with no panel there.
 //
 // What is real: this checkout's build of the Gallery, its kit, a real Chrome, the world's own frame loop, and the panel,
 // which is the kit's (it names itself: the page says nothing). Made up: the headset, and the panel's words.
@@ -40,10 +41,13 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 setTimeout(() => {
   console.error("arm-hint: out of time");
   process.exit(2);
-}, 150000).unref();
+}, 190000).unref();
 
-/** Somebody new in the made-up headset, their eyes `eye` metres up, with the panel hung before a real press takes them in. */
-const visit = async (name, eye) => {
+/**
+ * Somebody new in the made-up headset, their eyes `eye` metres up, with the panel hung before a real press takes them in;
+ * or, `atSign`, standing 1.3 m before one of the Gallery's own signs.
+ */
+const visit = async (name, eye, atSign = false) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 800 } });
   await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
   await ctx.routeWebSocket(/^wss?:\/\//, () => {});
@@ -70,7 +74,7 @@ const visit = async (name, eye) => {
   };
   await page.goto(`${WORLD}/`, { timeout: 60000 });
   await until(() => page.evaluate(() => window.__nswpTest?.state?.ready === true), 60000);
-  await page.evaluate((eye) => {
+  await page.evaluate(([eye, atSign]) => {
     const t = window.__nswpTest;
     let top = t.console.group;
     while (top.parent) top = top.parent;
@@ -81,11 +85,22 @@ const visit = async (name, eye) => {
     const rig = cam.parent;
     // A panel 0.75 m ahead, its bar's top edge 1.15 m up, leaning back, as a lectern. Hung again each time the rig moves.
     const text = "Search\n\n# Tags\nStrangers' worlds\nNew this week\nNear your friends";
-    const panel = t.panels.open({ kind: "note", title: "Search", text }, { keep: false, place: { width: 0.9 } });
+    const panel = atSign ? null : t.panels.open({ kind: "note", title: "Search", text }, { keep: false, place: { width: 0.9 } });
+    // The lowest of the world's own signs.
+    const signs = [];
+    if (atSign) top.traverse((o) => void (o.name === "nswp-sign" && signs.push(o)));
+    const sign = signs.sort((a, b) => a.position.y - b.position.y)[0];
     window.__trial = {
       rig,
-      panel: panel.group,
+      panel: panel ? panel.group : sign,
       hang() {
+        if (sign) {
+          rig.rotation.set(0, 0, 0);
+          rig.position.x = sign.position.x;
+          rig.position.z = sign.position.z + 1.3;
+          rig.updateMatrixWorld(true);
+          return;
+        }
         rig.updateMatrixWorld(true);
         const yaw = (Math.atan2(rig.matrixWorld.elements[8], rig.matrixWorld.elements[10]) * 180) / Math.PI;
         panel.moveTo({ yaw, pitch: -30 });
@@ -110,7 +125,7 @@ const visit = async (name, eye) => {
         });
         return best;
       },
-      panelTop: () => window.__trial.edge(panel.group, "top"),
+      panelTop: () => window.__trial.edge(window.__trial.panel, "top"),
       look: (down, right) => {
         // Turned to the right about up, then down.
         const [a, b] = [(-down * Math.PI) / 360, (-right * Math.PI) / 360];
@@ -121,9 +136,9 @@ const visit = async (name, eye) => {
     window.__xr.controllers.left.position.set(-0.4, 0.6, 0);
     window.__xr.controllers.right.position.set(0.4, 0.6, 0);
     // Down at the panel's middle.
-    window.__trial.look((Math.atan2(eye - 0.9, 0.75) * 180) / Math.PI, 0);
+    window.__trial.look((Math.atan2(eye - (sign ? sign.position.y : 0.9), sign ? 1.3 : 0.75) * 180) / Math.PI, 0);
     window.__trial.hang();
-  }, eye);
+  }, [eye, atSign]);
   await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "look"));
   const enter = page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first();
   await until(() => enter.isVisible(), 10000);
@@ -222,6 +237,17 @@ try {
     check("over the panel's top edge, clear of it", hung.lower > hung.panel, hung);
     await v.shot("4-seated-after-half-a-minute");
     check("seated: no page errors", v.errors.length === 0, v.errors);
+    await v.ctx.close();
+  }
+  {
+    const v = await visit("sign", 1.65, true);
+    const notice = await v.until(async () => { const p = await v.place(); return p.words && p.shown ? p : null; }, 8000);
+    check("at the Gallery's own sign: the room's notice is over the sign, not on it", notice && notice.words !== HINT && notice.lower > notice.panel, notice ?? (await v.seen()));
+    await v.shot("5-at-a-sign");
+    await v.page.waitForTimeout(Math.max(0, 7000 - (Date.now() - v.started)));
+    const read = await v.seen();
+    check("at the sign: seven seconds of reading, and no hint", !read.said.some((s) => s.words === "HINT") && read.marked === null, read);
+    check("at the sign: no page errors", v.errors.length === 0, v.errors);
     await v.ctx.close();
   }
 } finally {

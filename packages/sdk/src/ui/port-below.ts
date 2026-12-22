@@ -1142,7 +1142,8 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
  * - Signing in opens the sign-in address's own panel for the world in the frame, which is the client's to do
  *   (`ask`): a world's word can't open it.
  * - Signing out tells the world, which does it without asking (`below.signOut`).
- * - Where the world names nothing that signs for a visitor, neither row is shown.
+ * - Where the world names nothing that signs for a visitor, neither row is shown. Nor is signing out where it says
+ *   it can't (`state.signOut` false): the press would do nothing.
  */
 export function signInRows(below: Pick<MenuBelow, "world" | "signOut">, opts: { ask(): void; secure?(): void }): UiAction[] {
   const state = () => below.world?.state;
@@ -1177,7 +1178,7 @@ export function signInRows(below: Pick<MenuBelow, "world" | "signOut">, opts: { 
       id: "world-sign-out",
       section: "you",
       icon: "leave",
-      hidden: () => !state()?.named || guest(),
+      hidden: () => !state()?.named || guest() || state()?.signOut === false,
       label: "Sign out",
       detail: () => `Here only: you become a guest in ${where()}`,
       short: "Sign out",

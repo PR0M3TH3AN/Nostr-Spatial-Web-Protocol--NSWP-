@@ -118,7 +118,7 @@ export function heardClientHas(room: { joined: true; mic: true } | null | undefi
 
 /**
  * Be told once the client's first word has come (or at once, if it has), with what it said of the look and the origin
- * it came from: a world takes it only from a client it names (index.ts, `namedHere`). Returns how to stop.
+ * it came from: a world takes it only from a client it believes (index.ts, `clientBelieved`). Returns how to stop.
  */
 export function onClientHas(fn: (look: ClientLookWord, origin: string) => void): () => void {
   if (firstHas) {
@@ -136,7 +136,7 @@ export function onClientHas(fn: (look: ClientLookWord, origin: string) => void):
 /**
  * The client's word about the room this visitor came from: `{ joined, mic }` where the page above said, in its first
  * word, that their microphone was on there, and `named` takes its origin (a world believes it only from a client it
- * names itself: index.ts, `namedHere`; never from an arrival, which a link writes). Null where it said nothing, isn't
+ * names or on its own site: index.ts, `clientBelieved`; never from an arrival, which a link writes). Null where it said nothing, isn't
  * named, or hasn't spoken within `waitMs`. Null at once outside a frame.
  */
 export function clientRoomWord(named: (origin: string) => boolean, waitMs: number = CLIENT_WORD_MS): Promise<{ joined: true; mic: true } | null> {
@@ -404,7 +404,7 @@ export function meetClient(): void {
   addEventListener("message", (e: MessageEvent) => {
     if (e.source !== window.parent) return;
     // Who the page above is, by the browser's own word: what a client says that opens anything is believed only from
-    // a client this page names itself (`clientRoomWord`).
+    // a client believed here (index.ts, `clientBelieved`).
     parentOrigin = typeof e.origin === "string" ? e.origin : "";
     const said = e.data as { nswp?: unknown; holds?: unknown; filled?: unknown; signIn?: unknown; open?: unknown; failed?: unknown; allowed?: unknown } | null;
     if (!said || typeof said !== "object") return;

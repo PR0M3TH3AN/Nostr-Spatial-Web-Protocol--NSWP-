@@ -39,6 +39,25 @@ describe("what is being read", () => {
     expect(boardRead([board], STANDING, looking(0, 0, -1))).toBeNull();
   });
 
+  // A sign of our own worlds (`kit.sign`) is a sprite: a flat piece that turns to the reader and says so to nobody.
+  it("is a world's own sign, from the front and from the side, with the line over its top edge", () => {
+    const scene = new THREE.Scene();
+    const sign = new THREE.Sprite(new THREE.SpriteMaterial());
+    sign.scale.set(1.8, 0.6, 1);
+    sign.position.set(0, 1.2, 0);
+    scene.add(sign);
+    for (const [x, z] of [[0, 1.6], [1.2, 1.2], [1.6, 0], [-1.6, 0.2]] as const) {
+      const head = new THREE.Vector3(x, 1.65, z);
+      expect(boardRead([sign], head, sign.position.clone().sub(head).normalize())).toBe(sign);
+      const at = new THREE.Vector3();
+      expect(byBoard(sign, head, at)).toBe(true);
+      expect(at.y).toBeGreaterThan(1.5);
+      expect(boardRead([sign], head, head.clone().sub(sign.position).setY(0).normalize())).toBeNull();
+    }
+    sign.removeFromParent();
+    expect(boardRead([sign], new THREE.Vector3(0, 1.65, 1.6), looking(0, -0.3, -1))).toBeNull();
+  });
+
   it("is none that isn't drawn, and of two the one looked at", () => {
     const scene = new THREE.Scene();
     const board = lectern(scene);

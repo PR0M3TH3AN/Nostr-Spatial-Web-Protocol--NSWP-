@@ -103,7 +103,7 @@ function seenAs(look: string | null | undefined, avatar: string | null | undefin
 
 /**
  * Under a client (this page in a frame), the look waits for the client's first word, which says it on every load: up
- * to `CLIENT_WORD_MS`, while the world draws and the visitor moves. A word from a client this page names, with a
+ * to `CLIENT_WORD_MS`, while the world draws and the visitor moves. A word from a client believed here, with a
  * look or plain, rules; a fragment's look never overrides it. Without that word in time, the Airlock arrival's look
  * (`held`) is taken; a word that comes later still wins.
  */
@@ -115,12 +115,12 @@ function waitForClientLook(held: { look?: string | undefined; avatar?: string | 
     seenAs(held.look, held.avatar);
   }, CLIENT_WORD_MS) : undefined;
   onClientHas((word, origin) => {
-    if (word.said && namedHere(origin)) {
+    if (word.said && clientBelieved(origin)) {
       decided = true;
       clearTimeout(late);
       return seenAs(word.look, word.avatar);
     }
-    // Said nothing of it, or isn't a client this page names: the Airlock arrival's word, at once.
+    // Said nothing of it, or isn't a client believed here: the Airlock arrival's word, at once.
     if (!decided && held) {
       decided = true;
       clearTimeout(late);
@@ -223,6 +223,20 @@ export function namedHere(address: string | null | undefined): boolean {
     }
   });
   return [...own, ...trustedClients].includes(site);
+}
+
+/**
+ * Whether the page above this one is believed, by its origin as the browser gave it with a message: a client this page
+ * names (`namedHere`), or a page on this page's own site, as BitPortal's shell is above BitPortal's own room, which
+ * names nobody. A page of the same site above can reach into this one anyway, so believing it gives nothing away.
+ *
+ * Only a web address is a site. A sandboxed page's origin is the text "null", and so is every other sandboxed page's;
+ * a file's or a data page's may be too: those are never each other's own. Never for an address an arrival gives, which
+ * a link writes: that is `namedHere`.
+ */
+export function clientBelieved(origin: string | null | undefined): boolean {
+  if (!origin) return false;
+  return namedHere(origin) || (/^https?:\/\//.test(origin) && typeof location !== "undefined" && origin === location.origin);
 }
 
 function session(): Storage | null {
