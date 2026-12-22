@@ -336,11 +336,15 @@ export function createConsole(
     if (!group.visible) return null;
     // A said line with the rest behind More, low in view or under the open menu: More, pressed by a ray.
     if (said.hit(raycaster)) return "said-more";
+    const tile = tileOn(raycaster);
     if (open) {
       const onSheet = sm.pick(raycaster);
-      if (onSheet) return onSheet;
+      // On the arm the arch and the world's tile stand off the skin, a little nearer the eyes than the menu beside them:
+      // a ray that meets one as it is drawn, before the menu, is on it. The unseen room round it is never the menu's.
+      const drawn = onSheet && tile ? raycaster.intersectObject((tile === "world" ? worldTile : arch).mesh, false)[0] : undefined;
+      if (onSheet && !(drawn && drawn.distance < sm.far)) return onSheet;
     }
-    return tileOn(raycaster);
+    return tile;
   };
   /** The tile a ray rests on; where their pressed areas meet, the one whose middle is nearer. */
   const tileOn = (raycaster: THREE.Raycaster): "open" | "world" | null => {
@@ -467,7 +471,9 @@ export function createConsole(
     setOpen: (next) => setOpen(next, arm ? "wrist" : "floating"),
     pick(raycaster) {
       const hit = pickOn(raycaster);
-      if (hit) {
+      // Not the said line: it comes and goes by itself, and a forearm turned up to take the menu pointed its hand at it,
+      // which held the menu off that arm until the line had gone (8 s in the trial, 2026-12-22).
+      if (hit && hit !== "said-more") {
         const side = pointedBy(raycaster);
         if (side) inUse.use(side);
       }

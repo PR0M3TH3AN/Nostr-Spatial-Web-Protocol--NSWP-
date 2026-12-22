@@ -395,6 +395,14 @@ try {
   const fe = menuChecks("E, watch", await measure(), "back");
   check("E. beside the far edge, its words upright as seen, running toward the hand", fe.upSeen > 0.5 && fe.towardHand > 0.9, fe);
   await shot("menu-watch");
+  // F. The arch, in front of the menu's bar on the forearm, still puts the menu away.
+  await pose(ahead, palmUp);
+  await page.waitForTimeout(1500);
+  const mf = await measure();
+  if (mf.arch) await pressAt(mf.arch.at);
+  await page.waitForTimeout(800);
+  const f = await described();
+  check("F. palm up again, the arch pressed: the menu is put away", !!mf.arch && !f.open, f);
   check("the headset session goes on through all of it", await page.evaluate(() => window.__nswpTest.state.xr === "presenting"), null);
   check("no page errors", errors.length === 0, errors);
   await ctx.close();
