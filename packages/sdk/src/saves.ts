@@ -76,6 +76,12 @@ export interface Saves {
   /** Clear a slot: here, and with their account if they are signed in. */
   clear(slot?: string): Promise<SaveResult>;
   /**
+   * What their account said of a slot when it was last asked, by a load or before a send: "found"; "none", enough relays
+   * answered to say there is none; or "unreached", too few did, so there may be one that isn't here. A `load` that gives
+   * null has one of the last two behind it: a world that would start someone anew can say which. null: not asked yet.
+   */
+  looked(slot?: string): "found" | "none" | "unreached" | null;
+  /**
    * The saves set aside on this device in the slots this page has used, newest first: where their account and this device
    * had both moved on, the one that wasn't used.
    */
@@ -300,6 +306,13 @@ export function createSaves(opts: SavesOptions = {}): Saves {
   const isNews = (key: string, there: Copy | null, base: number | undefined, tried: number | undefined): there is Copy =>
     !!there && there.at > (base ?? -Infinity) && there.at !== tried && !sentHere.has(`${key} ${there.at}`);
 
+  /**
+   * Whether what their relays said is enough to send a save on. One that goes on from the account's own copy needs any
+   * answer. One that goes on from none (a new game on a new device) needs enough to say there is none: a single relay
+   * without it, the rest silent, proves nothing, and this would go over what the account has.
+   */
+  const enough = (seen: Look | undefined, base: number | undefined): seen is Look => !!seen && (base === undefined ? seen.reached : seen.some);
+
   /** Slots this page has used, for `others`; and those where another save was chosen, until they are loaded again. */
   const used = new Set<string>();
   const chosen = new Set<string>();
@@ -315,7 +328,7 @@ export function createSaves(opts: SavesOptions = {}): Saves {
     }
     const key = keyFor(who, slot);
     used.add(slot);
-    const { there, reached, some } = await look(who, slot);
+    const { there, reached } = await look(who, slot);
     chosen.delete(key);
     // What this device has: theirs, and what a guest kept here before anyone signed in, once.
     const own = readLocal(who, slot);
@@ -344,7 +357,7 @@ export function createSaves(opts: SavesOptions = {}): Saves {
     }
     if (!here) {
       from.set(key, undefined);
-      if (!some) tell("awayNone", who, slot);
+      if (!reached) tell("awayNone", who, slot);
       return null;
     }
     // This device's is the newer, or all there is to be had. Where the account has one it doesn't go on from, that is kept.
@@ -443,21 +456,22 @@ export function createSaves(opts: SavesOptions = {}): Saves {
   const mayGo = async (w: Waiting, event: NostrEvent, leaving: boolean): Promise<"yes" | "no" | "behind"> => {
     const key = keyFor(w.who, w.slot);
     let seen = looks.get(key);
-    // Kept on this device, it can wait for the next visit. With nothing kept here it goes: this is its only chance.
-    if (leaving && !seen?.some) return store ? "no" : "yes";
-    if (!seen?.some || (!leaving && now() - seen.when > LOOK_FRESH_MS)) {
+    const here = readLocal(w.who, w.slot);
+    const base = from.get(key) ?? agreedOf(here);
+    // Kept on this device, it can wait for the next visit. With nothing kept here, and their relays never asked, it
+    // goes: this is its only chance.
+    if (leaving && !enough(seen, base)) return store || seen ? "no" : "yes";
+    if (!enough(seen, base) || (!leaving && now() - seen.when > LOOK_FRESH_MS)) {
       const asking = look(w.who, w.slot);
       let timer: ReturnType<typeof setTimeout> | undefined;
       const late = new Promise<null>((done) => (timer = setTimeout(() => done(null), LOOK_MOST_MS)));
       const got = await Promise.race([asking, late]);
       clearTimeout(timer);
       // Slower than that: it goes when they have answered.
-      if (!got) void asking.then((l) => l.some && waiting.get(key) === w && void sendNow(w));
-      if (!got?.some) return "no";
+      if (!got) void asking.then((l) => enough(l, base) && waiting.get(key) === w && void sendNow(w));
+      if (!got || !enough(got, base)) return "no";
       seen = looks.get(key) ?? got;
     }
-    const here = readLocal(w.who, w.slot);
-    const base = from.has(key) ? from.get(key) : agreedOf(here);
     const there = seen.there;
     if (!isNews(key, there, base, here?.tried) || there.at === event.created_at) return "yes";
     if (there.data !== here?.data) {
@@ -616,5 +630,12 @@ export function createSaves(opts: SavesOptions = {}): Saves {
     return () => void asideWatchers.delete(fn);
   };
 
-  return { load, save, flush, clear: (slot) => save("", slot, { now: true }), others, useOther, onOthers };
+  const looked = (slotIn?: string) => {
+    const who = signer()?.pubkey;
+    const slot = cleanSlot(slotIn ?? SAVE_SLOT);
+    const seen = who && slot ? looks.get(keyFor(who, slot)) : undefined;
+    return !seen ? null : !seen.reached ? "unreached" : seen.there ? "found" : "none";
+  };
+
+  return { load, save, flush, looked, clear: (slot) => save("", slot, { now: true }), others, useOther, onOthers };
 }

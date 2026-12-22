@@ -126,7 +126,10 @@ the save on the device, and says so.
   another device, which the relays that answered may not have had.
 - **Asks before it sends.** A save goes out only once the visitor's relays
   have been asked what they hold. With none in reach, the world plays from
-  the device's copy and says so, and the save waits on the device.
+  the device's copy and says so, and the save waits on the device. A save
+  that goes on from no copy of the account's (a new game on a new device)
+  waits until enough of them have answered to say there is none: one relay
+  without it, the others silent, proves nothing.
 - **Keeps both where both went on.** Each copy on the device remembers which
   of the account's it goes on from. Where the account has one it doesn't, the
   newer is used and the other is kept on the device, for the visitor to go

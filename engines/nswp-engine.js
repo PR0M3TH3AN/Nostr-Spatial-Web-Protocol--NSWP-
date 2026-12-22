@@ -17951,6 +17951,7 @@ ${e.o.says}`;
     const guestTaken = /* @__PURE__ */ new Map();
     const sentHere = /* @__PURE__ */ new Set();
     const isNews = (key, there, base, tried) => !!there && there.at > (base ?? -Infinity) && there.at !== tried && !sentHere.has(`${key} ${there.at}`);
+    const enough = (seen, base) => !!seen && (base === void 0 ? seen.reached : seen.some);
     const used2 = /* @__PURE__ */ new Set();
     const chosen = /* @__PURE__ */ new Set();
     const load3 = async (slotIn) => {
@@ -17964,7 +17965,7 @@ ${e.o.says}`;
       }
       const key = keyFor(who2, slot);
       used2.add(slot);
-      const { there, reached, some } = await look(who2, slot);
+      const { there, reached } = await look(who2, slot);
       chosen.delete(key);
       const own2 = readLocal(who2, slot);
       const g = readLocal(null, slot);
@@ -17990,7 +17991,7 @@ ${e.o.says}`;
       }
       if (!here) {
         from.set(key, void 0);
-        if (!some) tell2("awayNone", who2, slot);
+        if (!reached) tell2("awayNone", who2, slot);
         return null;
       }
       let agreed = guest ? void 0 : agreedOf(own2);
@@ -18072,19 +18073,19 @@ ${e.o.says}`;
     const mayGo = async (w, event, leaving3) => {
       const key = keyFor(w.who, w.slot);
       let seen = looks.get(key);
-      if (leaving3 && !seen?.some) return store2 ? "no" : "yes";
-      if (!seen?.some || !leaving3 && now() - seen.when > LOOK_FRESH_MS) {
+      const here = readLocal(w.who, w.slot);
+      const base = from.get(key) ?? agreedOf(here);
+      if (leaving3 && !enough(seen, base)) return store2 || seen ? "no" : "yes";
+      if (!enough(seen, base) || !leaving3 && now() - seen.when > LOOK_FRESH_MS) {
         const asking = look(w.who, w.slot);
         let timer;
         const late = new Promise((done) => timer = setTimeout(() => done(null), LOOK_MOST_MS));
         const got = await Promise.race([asking, late]);
         clearTimeout(timer);
-        if (!got) void asking.then((l) => l.some && waiting3.get(key) === w && void sendNow(w));
-        if (!got?.some) return "no";
+        if (!got) void asking.then((l) => enough(l, base) && waiting3.get(key) === w && void sendNow(w));
+        if (!got || !enough(got, base)) return "no";
         seen = looks.get(key) ?? got;
       }
-      const here = readLocal(w.who, w.slot);
-      const base = from.has(key) ? from.get(key) : agreedOf(here);
       const there = seen.there;
       if (!isNews(key, there, base, here?.tried) || there.at === event.created_at) return "yes";
       if (there.data !== here?.data) {
@@ -18221,7 +18222,13 @@ ${e.o.says}`;
       asideWatchers.add(fn);
       return () => void asideWatchers.delete(fn);
     };
-    return { load: load3, save: save2, flush, clear: (slot) => save2("", slot, { now: true }), others, useOther, onOthers };
+    const looked = (slotIn) => {
+      const who2 = signer()?.pubkey;
+      const slot = cleanSlot(slotIn ?? SAVE_SLOT);
+      const seen = who2 && slot ? looks.get(keyFor(who2, slot)) : void 0;
+      return !seen ? null : !seen.reached ? "unreached" : seen.there ? "found" : "none";
+    };
+    return { load: load3, save: save2, flush, looked, clear: (slot) => save2("", slot, { now: true }), others, useOther, onOthers };
   }
 
   // packages/sdk/src/signing-in.ts

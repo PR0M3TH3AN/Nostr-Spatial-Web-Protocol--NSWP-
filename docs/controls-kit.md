@@ -1966,7 +1966,8 @@ const r = await saves.save(JSON.stringify(state));  // { kept: "account" | "devi
 - **An older copy never replaces a newer one.** Opening a world signs nothing
   that was signed before. With their relays out of reach, `load` gives this
   device's copy with `away: true`, the menu says so, and nothing is sent until
-  they have been asked.
+  they have been asked. Where `load` gives null, `saves.looked(slot)` says which
+  it was: "none", or "unreached" (there may be one that isn't here yet).
 - **Where two devices both went on,** the newer save is used and the other is
   kept on this device for 30 days (three for each slot). The menu says so, and
   offers it under You: "Use your other save, 14 Dec, 18:20". Pressed twice,

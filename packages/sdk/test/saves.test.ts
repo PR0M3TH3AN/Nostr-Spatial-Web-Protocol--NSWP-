@@ -318,6 +318,8 @@ describe("a save and another device", () => {
     const clock = () => (t += 10);
     const at: Record<string, NostrEvent> = {};
     const away = new Set<string>();
+    /** Answers what it is asked, and takes nothing. */
+    const full = new Set<string>();
     const sent: NostrEvent[] = [];
     let asked = 0;
     const query = async (rs: string[], f: Filter) => {
@@ -327,8 +329,8 @@ describe("a save and another device", () => {
     };
     const publish = async (rs: string[], e: NostrEvent) => {
       sent.push(e);
-      for (const r of rs) if (!away.has(r) && (at[r]?.created_at ?? 0) < e.created_at) at[r] = e;
-      return { relays: Object.fromEntries(rs.map((r) => [r, away.has(r) ? "timeout" : "ok"])) };
+      for (const r of rs) if (!away.has(r) && !full.has(r) && (at[r]?.created_at ?? 0) < e.created_at) at[r] = e;
+      return { relays: Object.fromEntries(rs.map((r) => [r, away.has(r) ? "timeout" : full.has(r) ? "rejected: full" : "ok"])) };
     };
     const signer = signerFor("https://w.example", clock);
     const signed: string[] = [];
@@ -341,13 +343,13 @@ describe("a save and another device", () => {
     const open = (storage: ReturnType<typeof device> | null, who: typeof signer | null = signer) =>
       createSaves({ signer: who as unknown as WorldSigner | null, storage, now: clock, query: query as never, publish: publish as never, relays: R, page: null, onNews: (w) => void said.push(w) });
     return {
-      at, away, sent, signed, said, signer, open,
+      at, away, full, sent, signed, said, signer, open,
       later: (min = 60) => void (t += min * 60_000),
       asked: () => asked,
       /** What the account holds: read by a device that never was here. */
       account: async () => (await open(null).load())?.data ?? null,
       cut: () => R.forEach((r) => away.add(r)),
-      back: () => away.clear(),
+      back: () => (away.clear(), full.clear()),
     };
   };
   const rest = () => new Promise((done) => setTimeout(done, 30));
@@ -355,7 +357,7 @@ describe("a save and another device", () => {
   const twoDevices = async (w: ReturnType<typeof world>, thin = false) => {
     const [A, B] = [device(), device()];
     // With `thin`, one relay alone ever took any of it.
-    if (thin) R.slice(1).forEach((r) => w.away.add(r));
+    if (thin) R.slice(1).forEach((r) => w.full.add(r));
     await w.open(A).save("from A");
     w.later();
     const b = w.open(B);
@@ -552,6 +554,34 @@ describe("a save and another device", () => {
     expect(again.others()).toMatchObject([{ data: "further, on B" }]);
   });
 
+  it("a new game on a new device never goes over the account's on one relay's word", async () => {
+    const w = world();
+    // One relay alone has it; a new device hears "nothing here" from another, and the rest are silent.
+    R.slice(1).forEach((r) => w.full.add(r));
+    await w.open(device()).save("the account's");
+    w.later();
+    w.back();
+    [R[0]!, R[2]!].forEach((r) => w.away.add(r));
+    const a = w.open(device());
+    expect(a.looked()).toBeNull();
+    expect(await a.load()).toBeNull();
+    expect(a.looked()).toBe("unreached");
+    expect(w.said).toEqual([SAVE_NEWS.awayNone]);
+    const n = w.sent.length;
+    expect(await a.save("a new game")).toMatchObject({ kept: "device" });
+    await a.flush();
+    expect(w.sent).toHaveLength(n);
+    w.back();
+    // Everyone answers: the account's is found, and neither is dropped.
+    expect(await a.save("a new game, on", undefined, { now: true })).toMatchObject({ kept: "account" });
+    expect(a.others()).toMatchObject([{ data: "the account's" }]);
+    expect(a.looked()).toBe("found");
+    // Where there really is none, enough of them say so.
+    const b = w.open(device());
+    expect(await b.load("another")).toBeNull();
+    expect(b.looked("another")).toBe("none");
+  });
+
   it("a guest's save is taken up only once their relays were asked, and the account's own is kept", async () => {
     const w = world();
     await w.open(device()).save("the account's");
@@ -594,7 +624,7 @@ describe("a save and another device", () => {
   it("one too few relays took goes to the others at the next visit, as it is", async () => {
     const w = world();
     const A = device();
-    R.slice(1).forEach((r) => w.away.add(r));
+    R.slice(1).forEach((r) => w.full.add(r));
     expect(await w.open(A).save("x")).toMatchObject({ kept: "account" });
     const id = w.at[R[0]!]!.id;
     w.back();
