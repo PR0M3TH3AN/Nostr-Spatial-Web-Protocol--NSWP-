@@ -253,7 +253,7 @@ export function followed(r: { behind?: [number, number]; after?: [number, number
   ];
 }
 
-const speedLabel = "Speed test · 4 minutes", sculptLabel = "Sculpting · 4 minutes";
+const speedLabel = "Speed test · 4 minutes", sculptLabel = "Sculpting · 4 minutes", roomLabel = "Empty room · 2 minutes";
 /** What the speed test's own rows say, by the end of their names: one report, one set of words, here and on the wrist. */
 const resultRows = ["verdict", "status", "share-status"], sentRows = ["share-ran", "share-load", "share-new", "share-what", "share-names", "share-worked", "share-when", "worst", "chip"];
 const sendShort = "Send gives BitPulse's operator these numbers, your browser, your headset and the day. No name, no account.";
@@ -353,6 +353,14 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
     phase = open ? "sculpt-wait" : "";
     if (open && !f.inXR) c.say("Press VR. The sculpting test starts when you're in.");
   }
+  /** A page of its own, with none of Forge in it: how much this browser can carry beside one cube. */
+  function room() {
+    o.start = false;
+    nowUsed();
+    board.hide();
+    if (o.bellwater) openForgePage("/empty-room/", f.inXR);
+    else if (!c.run("fg-test-room")) c.say("Finish what is open in My Worlds, then press Empty room again.");
+  }
   function finish() {
     phase = "";
     const say = (felt?: string) => board.say({
@@ -371,6 +379,8 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
     { id: "fg-quest-speed-about", section, kind: "line", label: "Bellwater 640 m, nine views. You see what it sends before you press.", act() {} },
     { id: "fg-quest-sculpt", section, icon: "raise", tone: "primary", label: sculptLabel, act: () => void sculpting() },
     { id: "fg-quest-sculpt-about", section, kind: "line", label: "Lantern Tarn on the table, with Raise and the performance monitor on. Sends nothing.", act() {} },
+    { id: "fg-quest-room", section, icon: "vr", tone: "primary", label: roomLabel, act: room },
+    { id: "fg-quest-room-about", section, kind: "line", label: "One cube and a growing load, to compare two browsers. Sends nothing.", act() {} },
     { id: "fg-quest-open", section: "travel", icon: "vr", label: "Quest tests", act: list },
   );
   if (!o.bellwater) c.add({ id: "fg-quest-open-forge", section: "my-worlds", icon: "vr", label: "Quest tests", hidden: () => !f.inXR, act: list });
@@ -393,7 +403,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
       root = f.root;
       board.say({
         title: "Quest tests", stacked: true, lines: ["One press sets it all up."],
-        buttons: [{ label: speedLabel, act: speed }, { label: sculptLabel, act: () => void sculpting() }],
+        buttons: [{ label: speedLabel, act: speed }, { label: sculptLabel, act: () => void sculpting() }, { label: roomLabel, act: room }],
       });
       board.show(...ahead);
     } else if (offered && !phase && o.start && board.up) {

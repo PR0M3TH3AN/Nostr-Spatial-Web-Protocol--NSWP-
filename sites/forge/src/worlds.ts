@@ -739,6 +739,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     });
   }
   add({
+    id: "fg-test-room", icon: "vr", label: "Empty room · two browsers compared", hidden: main,
+    act: () => void leaveFor("/empty-room/", "Opening the empty room…", "starting a performance test"),
+  });
+  add({
     id: "fg-login",
     icon: "key",
     label: () => "Sign in at " + (signer.host || "BitLogin"),

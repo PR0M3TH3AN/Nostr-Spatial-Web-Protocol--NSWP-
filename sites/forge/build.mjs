@@ -104,6 +104,11 @@ await build({
 // The native keyboard entry window needs no editor code or microphone access.
 cpSync(join(dir, "src", "dictate.html"), join(out, "dictate.html"));
 await build({ ...common, entryPoints: [join(dir, "src", "dictate.ts")], outfile: join(out, "dictate.js") });
+// "Empty room", a Quest test: one cube with the Forge's three.js and settings, and none of the Forge (src/empty-room.ts).
+mkdirSync(join(out, "empty-room"));
+await build({ ...common, entryPoints: [join(dir, "src", "empty-room.ts")], outfile: join(out, "empty-room", "room.js") });
+writeFileSync(join(out, "empty-room", "index.html"), readFileSync(join(dir, "src", "empty-room.html"), "utf8")
+  .replace("./room.js", "./room.js?v=" + createHash("sha256").update(readFileSync(join(out, "empty-room", "room.js"))).digest("hex").slice(0, 16)));
 // Only this opt-in build carries local character speech. These files are fetched on first use.
 const speech = "chimera/60ae9f9";
 const voiceDir = join(root,"packages/sdk/assets",speech);
@@ -245,6 +250,9 @@ headers.push({source:"/item-box\\.html", headers:[
   {key:"Referrer-Policy",value:"no-referrer"},
   {key:"X-Content-Type-Options",value:"nosniff"}
 ]});
+// It sends nothing, and may ask no address for anything.
+headers.push({source:"/empty-room/(.*)", headers: headers[0].headers.map((h) => h.key === "Content-Security-Policy"
+  ? {...h, value: csp.replace(/connect-src [^;]+/, "connect-src 'none'").replace(/frame-src [^;]+/, "frame-src 'none'").replace(/worker-src [^;]+/, "worker-src 'none'")} : h)});
 // Vercel rejects a noncapturing group at the start of a path segment.
 if (world.items === "allowed") {
   headers.push({ source: "/", headers: carried }, { source: "/index\\.html", headers: carried });
