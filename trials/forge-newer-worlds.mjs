@@ -1,5 +1,5 @@
 // An older Forge meets worlds a newer one saved: same account, same browser. It must leave alone what it can't read.
-//   OLD=<dist> NEW=<dist> node --import tsx trials/forge-newer-worlds.mjs     Two to four minutes. No outside network.
+//   OLD=<dist> NEW=<dist> node --import tsx trials/forge-newer-worlds.mjs     About a minute. No outside network.
 //   OLD_READS=12 for a Forge from before the new plants (a6ac5dbd): it reads world formats up to that one.
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";

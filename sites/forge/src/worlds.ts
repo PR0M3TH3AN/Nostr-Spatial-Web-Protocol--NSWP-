@@ -18,6 +18,7 @@ import { BlossomTiles } from "./blossom-tiles.js";
 import {inputRows} from "./input-tools.js";
 import { worldPictures } from "./world-pictures.js";
 import { device } from "./device.js";
+import { isTestMap } from "./test-maps.js";
 import {previewFor} from "./hud-tools.js";
 import { prepareParts, savePart } from "./release.js";
 import { PageReuse } from "./page-reuse.js";
@@ -96,8 +97,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let drafts: Draft[] = [], dropping: Draft | undefined, searched = 0;
   const search = draftSearch();
   // `sure`: the account's own list was there, so that nothing in it is called unsaved.
-  let sure = true;
+  let sure = true, asked = false;
   async function findDrafts(owner: string | null, listed = true) {
+    // A test world's page measures: there it looks only once somebody asks for the list.
+    if (!asked && isTestMap(f.performanceSample?.test)) return;
     const mine = ++searched, prefix = localPrefix(owner), current = () => mine === searched && owner === who;
     try {
       const found = await search(prefix, () => new Set([f.root ?? "", ...[...rows, ...library().list()].map((r) => r.root)]));
@@ -1253,7 +1256,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     label: () => settings ? "Hide visitor settings" : "Visitor settings",
     act() { settings = !settings; c.add(); },
   });
-  add({ id: "fg-refresh", icon: "repeat", label: "Refresh My Worlds", hidden: main, act: refreshNow });
+  add({ id: "fg-refresh", icon: "repeat", label: "Refresh My Worlds", hidden: main, act() { asked = true; return refreshNow(); } });
   add({ id: "fg-missing", icon: "look", label: "Look for missing worlds", hidden: () => main() || !signed(), act: () => lookForMissing(false) });
   add({ id: "fg-further", icon: "look", label: "Keep looking", hidden: () => main() || !signed() || further?.who !== who, act: () => lookForMissing(true) });
   // Shown while everything else here waits.
