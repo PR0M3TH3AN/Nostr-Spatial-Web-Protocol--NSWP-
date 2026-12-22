@@ -1,6 +1,7 @@
 import { runningBuild } from "nswp-sdk/three";
 import { arrivesUnseen } from "nswp-sdk/menu";
-import { HeadsetLoad, type Load } from "./headset-load.js";
+import { loadTest, partsOf, vrOf, workAdded, type Parts, type Steps } from "./added-load.js";
+import { HeadsetLoad, soon, type Load } from "./headset-load.js";
 import { here, inBitBrowser, loadLine, namedQuest, quests, ranLine, whatRan, whichQuest, type Quest, type Ran } from "./ran.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -29,7 +30,7 @@ export type Drawn = {
 };
 /** One view's graphics chip, from a browser that can read it (BitBrowser). */
 type Chip = { gpuMs: number | null; busy: number | null; MHz: number | null; stale: number | null };
-export type Measured = { drawn: Drawn; graphics: "page" | "bitbrowser" | null; chips: (Chip | null)[]; visit: Visit; load: Load | null };
+export type Measured = { drawn: Drawn; graphics: "page" | "bitbrowser" | null; chips: (Chip | null)[]; visit: Visit; load: Load | null; /** The added-load test only. */ steps?: Steps };
 /** What the page knows of the visit a test ran in, as it began. */
 export type Visit = {
   /** How much softer the page asked for the edges of the view, 0 to 100; null where the browser has no such setting. */
@@ -109,8 +110,11 @@ async function ask(seconds: number): Promise<Said> {
     return null;
   }
 }
-/** How long an answer may come after the view it is about. */
-const lateMs = 3000;
+/** The browser's graphics time over the next seconds, in milliseconds, or null: made-up headsets have none. */
+export async function graphicsTime(seconds: number, emulated = emulatedXR()) {
+  const said = emulated ? null : await soon(ask(seconds), seconds * 1000 + 3000);
+  return typeof said?.gpuMs === "number" ? within(said.gpuMs / 100, 600) : null;
+}
 
 const known = (d: Drawn) => Object.fromEntries(Object.entries(d).filter(([, v]) => v !== null)) as Partial<Drawn>;
 /** The two views' drawing as one, or a stop where it changed. One missed answer is no change: only two known values that differ are. */
@@ -130,15 +134,21 @@ export class DrawnRun {
   private readonly working = new HeadsetLoad();
   private load: Load | null = null;
   private readonly visit: Visit;
-  /** Make it as the test begins. */
-  constructor(private readonly xr: XR | undefined, tileSmoothing = false, private readonly emulated = emulatedXR()) {
+  private readonly parts: (Parts | null)[] = [];
+  private under = false;
+  /** Make it as the test begins. With `loops`, each view is a step of the added-load test, and its frames' parts are asked for too. */
+  constructor(private readonly xr: XR | undefined, tileSmoothing = false, private readonly emulated = emulatedXR(), private readonly loops?: Pick<Steps, "loops" | "loopsFrom">) {
     this.visit = visitNow(xr, tileSmoothing);
   }
   /** Call as a view's frames start to be counted, with the whole seconds they are counted for. */
   start(seconds: number) {
     const headset = !!this.xr?.getSession() && !this.emulated;
     this.asked = headset ? ask(seconds) : undefined;
-    if (headset) this.working.start();
+    if (!headset) return;
+    // What came between two steps belongs to neither.
+    if (this.loops && this.under) void this.working.step();
+    this.working.start();
+    this.under = true;
   }
   /** Call once after the last view's `read`, and when a test is stopped: the browser reads the headset until then. */
   async end() {
@@ -147,10 +157,10 @@ export class DrawnRun {
   /** Call once they are no longer counted. */
   async read() {
     const page = drawnNow(this.xr);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<null>((resolve) => { timer = setTimeout(resolve, lateMs, null); });
-    const said = this.asked ? await Promise.race([this.asked, late]) : null;
-    clearTimeout(timer);
+    // At once: every frame from here on is no longer this step's.
+    const parts = this.loops ? this.working.step() : undefined;
+    const said = this.asked ? await soon(this.asked) : null;
+    if (parts) this.parts.push(partsOf(await parts));
     this.asked = undefined;
     this.page = same(this.page, page);
     if (said)
@@ -169,12 +179,13 @@ export class DrawnRun {
   /** One clock for the whole run: the browser's if it measured anything, with nothing where it didn't, else the page's own. */
   finish(rows: ReadoutRow[]): { rows: ReadoutRow[]; more: Measured } {
     const drawn = { ...(this.page ?? nothing), ...known(this.told ?? nothing) }, { visit, load } = this;
+    const steps = this.loops && { steps: { ...this.loops, vr: vrOf(this.working.vr), frameParts: this.parts.some((p) => p) ? this.parts : null } };
     if (this.chips.some((c) => c && Object.values(c).some((v) => v !== null)))
       return {
         rows: rows.map((r, i) => ({ ...r, gpuMs: this.chips[i]?.gpuMs ?? null })),
-        more: { drawn, graphics: "bitbrowser", chips: this.chips, visit, load },
+        more: { drawn, graphics: "bitbrowser", chips: this.chips, visit, load, ...steps },
       };
-    return { rows, more: { drawn, graphics: rows.some((r) => r.gpuMs !== null) ? "page" : null, chips: rows.map(() => null), visit, load } };
+    return { rows, more: { drawn, graphics: rows.some((r) => r.gpuMs !== null) ? "page" : null, chips: rows.map(() => null), visit, load, ...steps } };
   }
 }
 
@@ -290,7 +301,31 @@ export function speedReport(r: Readout, more: Measured, choice: { ran: Ran; keep
     }),
   };
 }
+/** The added-load test's: the same, without the year's keeping and the landing's gap, and with what was added and where the frames went. */
+export function stepsReport(r: Readout, more: Measured, choice: { ran: Ran }, build = runningBuild()) {
+  const whole = more.steps && speedReport(r, more, { ...choice, keep: false }, build);
+  if (!whole || !more.steps || r.mapName !== "bellwater640" || r.rows.length !== 12) return;
+  const { keep: _, rows, ...top } = whole, { loops, loopsFrom, vr, frameParts } = more.steps;
+  // An amount can only have been measured by a browser that times graphics.
+  if (loopsFrom === "measured" && !more.graphics) return;
+  const headset = choice.ran.browser === "bitbrowser" && choice.ran.device in quests;
+  return {
+    ...top, v: 5 as const, test: "steps" as const,
+    // All of them, until BitPulse says these read well.
+    synthetic: true,
+    workAdded, loops, loopsFrom,
+    vr: headset ? vr : null,
+    rows: rows.map((x) => [...x.slice(0, 13), x[14]]),
+    frameParts: headset ? frameParts : null,
+  };
+}
 export type SpeedReport = NonNullable<ReturnType<typeof speedReport>>;
+export type StepsReport = NonNullable<ReturnType<typeof stepsReport>>;
+/** The owner's yes to sending with "do not track" on was for the speed tests, not for this one. */
+const untracked = () => {
+  const n = navigator as Navigator & { globalPrivacyControl?: boolean };
+  return !!n.globalPrivacyControl || n.doNotTrack === "1" || n.doNotTrack === "yes";
+};
 
 /**
  * May a finished test of this map be sent? Only an unchanged public map, on Forge's own page. A browser's "do not track"
@@ -326,7 +361,7 @@ const KEEP = "forge:speed-keep", QUEST = "forge:speed-quest";
 /** A finished test's Send: what goes, the two choices, one button, and what came of it. */
 export class SpeedShare {
   private run?: { readout: Readout; more: Measured; sample: Sample; when: Date };
-  private body?: SpeedReport;
+  private body?: SpeedReport | StepsReport;
   private state: State = "ready";
   private request?: AbortController;
   /** Which Quest the person says this is, where the browser doesn't name it or may be a step behind. */
@@ -344,8 +379,14 @@ export class SpeedShare {
   offer(readout: Readout, more: Measured, sample?: Sample) {
     this.clear();
     const run = { readout, more, when: new Date() };
-    if (sample && speedReport(readout, more, { ran: this.ran(run), keep: false })) this.run = { ...run, sample };
+    if (sample && this.report({ ...run, sample }, false)) this.run = { ...run, sample };
   }
+  private report(run: NonNullable<typeof this.run>, keep: boolean) {
+    const ran = this.ran(run);
+    return run.more.steps ? stepsReport(run.readout, run.more, { ran }) : speedReport(run.readout, run.more, { ran, keep });
+  }
+  /** The added-load test goes nowhere until its switch is on. */
+  private closed = () => !!this.run?.more.steps && (!loadTest.send || untracked());
   clear() {
     this.request?.abort();
     this.request = this.run = this.body = undefined;
@@ -361,7 +402,7 @@ export class SpeedShare {
   }
   /** BitBrowser never names the Quest, and its graphics figures mean nothing without it. */
   private unanswered = () => inBitBrowser() && this.ran().device === "unspecified";
-  private open = () => !!this.run && this.state !== "sent" && this.state !== "refused" && speedAllowed(this.forge, this.run.sample);
+  private open = () => !!this.run && !this.closed() && this.state !== "sent" && this.state !== "refused" && speedAllowed(this.forge, this.run.sample);
   /** The choices belong to a result nobody has tried to send: after that a retry is the same report, byte for byte. */
   private choosing = () => this.open() && !this.body;
   async send() {
@@ -371,8 +412,8 @@ export class SpeedShare {
       this.kit.controls.say("First say which Quest this is, then press Send.");
       return;
     }
-    if (this.state === "full") this.body = { ...this.body!, keep: false };
-    const body = (this.body ??= speedReport(run.readout, run.more, { ran: this.ran(run), keep: this.kept }));
+    if (this.state === "full" && this.body && "keep" in this.body) this.body = { ...this.body, keep: false };
+    const body = (this.body ??= this.report(run, this.kept));
     if (!body) return;
     const request = (this.request = new AbortController()), c = this.kit.controls;
     this.state = "sending";
@@ -400,8 +441,9 @@ export class SpeedShare {
       line("-share-new", () => "These headset figures are new, so it goes marked as a test.", () => !this.choosing() || !loadIsNew(this.run?.more.load ?? null)),
       line("-share-what", () => "Send gives BitPulse's private operator these numbers, the map, how it was drawn and Forge's build.", () => !this.choosing()),
       line("-share-names", () => "It names your browser and its version, your headset and its software version, the day, how long you had been in VR and how many tests you had run.", () => !this.choosing()),
-      line("-share-worked", () => "In BitBrowser it also holds how hard the headset worked: graphics and processor use, memory, heat and battery.", () => !this.choosing()),
-      line("-share-when", () => "Only when you press Send, even if your browser asks not to be tracked. Cloudflare sees your IP. Kept a week, then up to 30 days in backups.", () => !this.choosing()),
+      line("-share-worked", () => "In BitBrowser it also holds how hard the headset worked: graphics and processor use, memory, heat and battery." +
+        (this.run?.more.steps ? " And how the headset was set, how old your hands and head were when shown, and where each step's frames went." : ""), () => !this.choosing()),
+      line("-share-when", () => "Only when you press Send" + (this.run?.more.steps ? "" : ", even if your browser asks not to be tracked") + ". Cloudflare sees your IP. Kept a week, then up to 30 days in backups.", () => !this.choosing()),
       {
         id: id + "-share-quest", section, hidden: () => hidden() || !this.choosing() || !this.asks(this.run?.readout.session),
         label: () => {
@@ -420,7 +462,7 @@ export class SpeedShare {
         },
       },
       {
-        id: id + "-share-keep", section, label: "Keep this result for a year", hidden: () => hidden() || !this.choosing(),
+        id: id + "-share-keep", section, label: "Keep this result for a year", hidden: () => hidden() || !this.choosing() || !!this.run?.more.steps,
         on: () => this.kept,
         act: () => {
           this.kept = !this.kept;

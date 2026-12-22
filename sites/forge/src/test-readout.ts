@@ -36,7 +36,7 @@ export type ReadoutRow = {
 export type Readout = {
   kind: "forge-readout";
   version: 1;
-  test: "map" | "bellwater640";
+  test: "map" | "bellwater640" | "steps";
   /** The public sample's slug (stress-share.ts `maps`), or null for any other map. */
   mapName: string | null;
   /** The first 8 hex of the running build, or null when the page is unstamped. */
@@ -398,9 +398,12 @@ export class GpuSampler {
  */
 export class TestClock {
   readonly gpu = new GpuSampler();
+  /** Milliseconds of page work the added-load test puts into every frame, inside what counts as the app's own. */
+  added = 0;
   private start = NaN;
   frameStart(now: number) {
     this.start = now;
+    if (this.added > 0) for (const until = performance.now() + this.added; performance.now() < until; );
   }
   /** When this frame began, or `now` when its start wasn't seen. Read it before `work`. */
   started(now: number) {
