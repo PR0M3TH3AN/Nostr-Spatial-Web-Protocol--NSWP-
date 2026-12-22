@@ -2,7 +2,7 @@ import { buildArrivalUrl } from "@nswp/core";
 import {woodlandDive} from "./dive.js";
 import { device } from "./device.js";
 import { checked, MAX_BYTES } from "./library.js";
-import { stateRoot, newRecipe, type Recipe } from "./voxel/recipe.js";
+import { needsNewer, newerWords, stateRoot, newRecipe, type Recipe } from "./voxel/recipe.js";
 
 // Same-origin shortcuts. Carry only the headset request, never editor links or invitations.
 // The kit consumes the arrival fragment before the 320 m reporting eligibility check.
@@ -49,7 +49,9 @@ export async function opening(location: URL): Promise<Opening> {
     if (!/^[0-9a-f]{64}$/.test(root)) throw Error("Invalid hash");
     const text = await device.body(`forge:${root}`);
     if (!text) throw Error("Missing save");
-    const recipe = checked(JSON.parse(text));
+    const kept = JSON.parse(text);
+    if (needsNewer(kept)) return { recipe: newRecipe(1), from: "recovery", refused: newerWords(1) + " Showing a temporary landscape." };
+    const recipe = checked(kept);
     if ((await stateRoot(recipe)) !== root) throw Error("Hash mismatch");
     return { recipe, from: q.has("root") ? "root" : "last" };
   } catch {
