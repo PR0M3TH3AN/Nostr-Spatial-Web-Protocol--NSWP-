@@ -119,6 +119,19 @@ export function rateOf(gaps: ArrayLike<number>[]) {
   return n && seen[best] >= n / 5 && seen[best] >= 2 * next ? rates[best] : null;
 }
 
+/**
+ * The rate a test's frames are counted against, and how it's known: the headset's own word, else the frames themselves,
+ * else 72 in BitBrowser. BitBrowser never tells a page the rate, and a run too slow for single refreshes doesn't show
+ * it; but it asks the Quest 3 and 3S for 72 (its patch 0020). It doesn't on a Quest 2 or Pro, so there it stays unknown.
+ */
+export function knownRate(reported: number | null, gaps: ArrayLike<number>[], session: Readout["session"], agent = globalThis.navigator?.userAgent ?? ""): Pick<Readout, "hz" | "hzSource"> {
+  if (reported !== null) return { hz: reported, hzSource: "session" };
+  const seen = session === "desktop-flat" ? null : rateOf(gaps);
+  if (seen !== null) return { hz: seen, hzSource: "measured" };
+  const bitBrowser = /BitBrowser\//.test(agent) || typeof (globalThis as { nswp?: { can?: unknown } }).nswp?.can === "function";
+  return session === "xr" && bitBrowser && !/\bQuest (2|Pro)\b/.test(agent) ? { hz: 72, hzSource: "declared" } : { hz: null, hzSource: null };
+}
+
 const layers = { base: "base layer", projection: "projection layer" }, drivers = { opengles: "OpenGL ES", vulkan: "Vulkan", other: "another driver" };
 /** "base layer · 1680 × 1760 an eye · 4x smoothing · OpenGL ES", leaving out what nobody could tell. */
 export function drawnLine({ drawn: d }: Measured) {

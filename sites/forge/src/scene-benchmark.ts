@@ -4,7 +4,7 @@ import { runningBuild } from "nswp-sdk/three";
 import {
   ask72, holdDetail, pacedLine, perfLog, readoutRow, refreshCounts, saveJSON, sceneLine, sessionOf, short, timingLine, validHz, verdictLine, type Readout, type ReadoutRow,
 } from "./test-readout.js";
-import { chipLine, DrawnRun, drawnLine, rateOf, SpeedShare, type Measured } from "./speed-report.js";
+import { chipLine, DrawnRun, drawnLine, knownRate, SpeedShare, type Measured } from "./speed-report.js";
 
 function q(xs: number[], p: number) {
   return +xs.sort((a, b) => a - b)[Math.ceil(p * xs.length) - 1].toFixed(2);
@@ -174,9 +174,9 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
         f.sceneFrame=()=>{};
         drawn.read(measuredS).then(()=>{
           if (over) return;
-          const { rows, more }=drawn.finish([row]), known=hz ?? (xr ? rateOf([run.gaps]) : null);
-          rows[0].refreshes=refreshCounts(run.gaps,known);
-          const readout:Readout={...identity0,hz:known,hzSource:known===null?null:hz===null?"measured":"session",eyes,rows};
+          const { rows, more }=drawn.finish([row]), known=knownRate(hz,[run.gaps],identity0.session);
+          rows[0].refreshes=refreshCounts(run.gaps,known.hz);
+          const readout:Readout={...identity0,...known,eyes,rows};
           log.result(readout);
           finish(mode,readout,more);
         }).catch(cancel);

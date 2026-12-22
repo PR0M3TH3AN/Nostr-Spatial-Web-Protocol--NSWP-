@@ -1,6 +1,6 @@
 import { sampleView } from "./scene-benchmark.js";
 export { sampleView };
-import { chipLine, DrawnRun, drawnLine, rateOf, SpeedShare } from "./speed-report.js";
+import { chipLine, DrawnRun, drawnLine, knownRate, SpeedShare } from "./speed-report.js";
 import { runningBuild } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -163,8 +163,7 @@ export function installBenchmark(
       }
       const { rows: measured, more } = drawn.finish(readings);
       // A rate worked out from the frames is said to be that, and never stands in for one the headset reported.
-      const hz = reported ?? rateOf(gaps),
-        hzSource = reported ? ("session" as const) : hz ? ("measured" as const) : null;
+      const { hz, hzSource } = knownRate(reported, gaps, sessionOf(true));
       measured.forEach((r, i) => { r.refreshes = refreshCounts(gaps[i], hz); });
       const readout: Readout = {
         kind: "forge-readout",

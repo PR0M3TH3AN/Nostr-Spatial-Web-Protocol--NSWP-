@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { chipLine, DrawnRun, drawnLine, rateOf, speedAllowed, speedReport, SpeedShare, type Measured } from "../src/speed-report.js";
+import { chipLine, DrawnRun, drawnLine, knownRate, rateOf, speedAllowed, speedReport, SpeedShare, type Measured } from "../src/speed-report.js";
 import route from "../src/benchmark-route.json";
 import type { Readout, ReadoutRow } from "../src/test-readout.js";
 
@@ -66,6 +66,17 @@ it("works out the refresh rate only where enough frames took a single refresh", 
   expect(rateOf([every(16.7, 400)])).toBeNull();
   expect(rateOf([every(13.9, 200), every(12.5, 200)])).toBeNull();
   expect(rateOf([])).toBeNull();
+});
+
+it("counts a slow run in BitBrowser against the 72 it asks for, and guesses nowhere else", () => {
+  const every = (ms: number, n: number) => Array.from({ length: n }, () => ms), slow = [every(28.6, 200)];
+  const bit = "Mozilla/5.0 (Linux; Android 14; Quest 3S) Chrome/140 BitBrowser/1.5-2026-12-19u", meta = "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) OculusBrowser/40.0";
+  expect(knownRate(null, slow, "xr", bit)).toEqual({ hz: 72, hzSource: "declared" });
+  // What the headset says, then what the frames show, both come before it.
+  expect(knownRate(90, slow, "xr", bit)).toEqual({ hz: 90, hzSource: "session" });
+  expect(knownRate(null, [every(11.1, 200)], "xr", bit)).toEqual({ hz: 90, hzSource: "measured" });
+  for (const [session, agent] of [["xr", meta], ["xr", bit.replace("3S", "2")], ["xr", bit.replace("3S", "Pro")], ["xr-emulated", bit], ["desktop-flat", bit]] as const)
+    expect(knownRate(null, slow, session, agent)).toEqual({ hz: null, hzSource: null });
 });
 
 const xr = (viewport: object, state: object = { baseLayer: {} }) =>

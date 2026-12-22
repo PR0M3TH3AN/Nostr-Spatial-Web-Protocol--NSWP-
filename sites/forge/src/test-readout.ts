@@ -47,8 +47,8 @@ export type Readout = {
   /** Views rendered per frame: 2 in a stereo headset, 1 at a desk. */
   eyes: number;
   hz: number | null;
-  /** `measured`: worked out from the frames, where the browser doesn't say (speed-report.ts, `rateOf`). */
-  hzSource: "session" | "measured" | null;
+  /** Where the browser doesn't say: `measured` from the frames, or `declared`, what BitBrowser asks for (speed-report.ts, `knownRate`). */
+  hzSource: "session" | "measured" | "declared" | null;
   /** The frame governor's level (0 full detail … 2 lowest), held for the whole test. */
   level: number;
   /** The streamed rings' reach in metres, held for the whole test; null when the map doesn't stream. */
@@ -182,7 +182,7 @@ export function timingLine(t: Pick<ReadoutRow, "fps" | "p95Ms" | "peakMs" | "wor
 export function identityLine(r: Pick<Readout, "eyes" | "hz" | "hzSource" | "level" | "build" | "map" | "session">) {
   return [
     r.eyes === 1 ? "1 view" : r.eyes + " eyes",
-    r.hz === null ? "refresh rate isn't known" : r.hzSource === "measured" ? "about " + r.hz + " Hz, from the frame times" : two(r.hz) + " Hz",
+    r.hz === null ? "refresh rate isn't known" : r.hzSource === "measured" ? "about " + r.hz + " Hz, from the frame times" : two(r.hz) + (r.hzSource === "declared" ? " Hz asked for by BitBrowser, not confirmed" : " Hz"),
     "level " + r.level + " held",
     "build " + (r.build ?? "?"),
     "map " + (r.map ?? "?"),
