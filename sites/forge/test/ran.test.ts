@@ -51,7 +51,9 @@ it("names other browsers, and guesses at none", () => {
 });
 
 it("says it in plain words", () => {
-  expect(ranLine(ran(bit, "quest_3s"))).toBe("BitBrowser 1.5 (2026-12-21-engine) · engine 150 · Quest 3S, as you said · headset software version not given · kit " + KIT_VERSION + " · 2026-12-22");
+  expect(ranLine(ran(bit, "quest_3s"))).toBe("BitBrowser 1.5 (2026-12-21-engine) · engine 150 · Quest 3S, as you said · kit " + KIT_VERSION + " · 2026-12-22");
+  // A headset that hides the browser's version: said once, at the end, and nothing else that isn't known is named.
+  expect(ranLine({ ...ran(bit, "quest_3s"), browserVersion: null, browserBuild: null })).toBe("BitBrowser · engine 150 · Quest 3S, as you said · kit " + KIT_VERSION + " · 2026-12-22 · BitBrowser didn't give its version");
   expect(ranLine(ran(quest))).toContain("Quest Browser 158.0.0.43 · engine 158 · Quest 3, as the browser says");
   expect([loadLine(ran(quest)), loadLine(ran(linux))]).toEqual(["The Quest's own browser doesn't tell pages how hard the headset is working.", ""]);
 });

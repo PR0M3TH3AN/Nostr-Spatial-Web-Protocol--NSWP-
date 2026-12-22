@@ -3,7 +3,7 @@ import * as T from "three";
 
 const { openForgePage } = vi.hoisted(() => ({ openForgePage: vi.fn() }));
 vi.mock("../src/opening.js", () => ({ openForgePage }));
-import { arrive, carry, followed, pages, places, pressed, questTests, section, Strokes, usedBefore, whereItRan } from "../src/quest-tests.js";
+import { arrive, carry, followed, listed, pages, places, pressed, questTests, section, Strokes, usedBefore, whereItRan, wrap } from "../src/quest-tests.js";
 import { whichQuest } from "../src/ran.js";
 
 function store() {
@@ -68,6 +68,23 @@ it("finds the button a press landed on", () => {
   }
   expect(pressed(.5, .1, 2)).toBe(-1);
   expect(pages(["a".repeat(200), "b".repeat(200), "c"])).toEqual([["a".repeat(200)], ["b".repeat(200), "c"]]);
+});
+
+it("begins and ends no line with a dot", () => {
+  const g = { measureText: (t: string) => ({ width: t.length }) as TextMetrics }, row = "Quest 3S, as you said · kit 0.173.1 · 2026-12-22";
+  for (let most = 12; most < 50; most++) for (const line of wrap(g, row, most)) expect(line).not.toMatch(/^·|·$/);
+  expect(wrap(g, row, 24)).toEqual(["Quest 3S, as you said", "kit 0.173.1 · 2026-12-22"]);
+  // "kit" stays with its number, though it would have fitted the line before.
+  expect(wrap(g, row, 28)).toEqual(["Quest 3S, as you said", "kit 0.173.1 · 2026-12-22"]);
+  expect(wrap(g, "one long sentence · that has to break", 12)).toEqual(["one long", "sentence", "that has to", "break"]);
+});
+it("lists the headset's figures one under the other, each whole, on one page", () => {
+  const row = "Headset over the whole test: graphics chip 88%, 97% at most · processor 41%, 55% at most · graphics clock 545 MHz, 492 at the lowest · " +
+    "graphics 13.1 ms a frame, 15.9 at most · 2210 MiB of memory free · heat light · battery 70% · 112 frames shown again";
+  expect(listed(row)).toEqual(["Headset over the whole test:", "graphics chip 88%, 97% at most", "processor 41%, 55% at most",
+    "graphics clock 545 MHz, 492 at the lowest", "graphics 13.1 ms a frame, 15.9 at most", "2210 MiB of memory free · heat light", "battery 70% · 112 frames shown again"]);
+  expect(pages(listed(row))).toHaveLength(1);
+  for (const plain of ["", "BitBrowser didn't give how hard the headset worked over the whole test."]) expect(listed(plain)).toEqual([plain]);
 });
 
 function world(o: { bellwater?: boolean; start?: boolean } = {}) {
@@ -219,7 +236,7 @@ it("runs the speed test, shows what Send gives and sends, all from the panel, an
   expect(there.ran.at(-1)).toBe("forge-route-share-quest");
   say("share-quest", "Headset: Quest 3S · press to change");
   there.update(1800);
-  expect(there.words()).toMatch(/Send to BitPulse \| Headset: Quest 3S · change \| What is sent \| Back to Forge$/);
+  expect(there.words()).toMatch(/Send to BitPulse \| Quest 3S · change \| What is sent \| Back to Forge$/);
   // Everything it gives, a page at a time, and back.
   there.press(2, 4);
   expect(there.words()).toMatch(/^What Send gives · 1 of 2 \| Send gives these.*More \| Back to the result$/);
@@ -230,9 +247,14 @@ it("runs the speed test, shows what Send gives and sends, all from the panel, an
   expect(there.ran.filter((id) => id === "forge-route-share-send")).toHaveLength(0);
   there.press(0, 4);
   expect(there.ran.at(-1)).toBe("forge-route-share-send");
-  for (const id of ["share-send", "share-quest", "share-what", "share-names"]) say(id, "");
+  // Figures nobody has sent before: the result says it is marked and what that means, before Send.
+  expect(there.words()).not.toContain("Marked as a test");
+  say("share-new", "New here, in full.");
+  there.update(2100);
+  expect(there.words()).toMatch(/no account\..*Marked as a test: a real run, kept out of the averages\..*Send to BitPulse/);
+  for (const id of ["share-send", "share-quest", "share-what", "share-names", "share-new"]) say(id, "");
   say("share-status", "BitPulse received · abcde");
-  there.update(2400);
+  there.update(2700);
   expect(there.words()).toMatch(/BitPulse received · abcde \| Quest Browser 41 \| Back to Forge$/);
   there.press(0, 1);
   expect(openForgePage).toHaveBeenCalledWith("/", true);
@@ -266,7 +288,15 @@ it("sets the sculpting test up in one press: the map, the table, Raise and the m
   w.forge.busyDrawing = false;
   w.update(3);
   w.words();
+  // The box of frame rates is there to be read while they sculpt, clear of the panel, and gone from over the result.
+  expect([w.monitor.options.blocked!(), w.up()[0].place.position[0] > .5]).toEqual([false, true]);
+  // Turned to read the panel, the box would cover its corner; back at the table it is there again.
+  w.look(30);
+  expect(w.monitor.options.blocked!()).toBe(true);
+  w.look(0);
+  expect(w.monitor.options.blocked!()).toBe(false);
   w.press(0, 2);
+  expect(w.monitor.options.blocked!()).toBe(true);
   const result = w.words();
   expect(result).toContain("1 stroke · lowest 55 frames a second · longest frame 25 ms");
   expect(result).toContain("Ground behind your hand: 80 to 420 ms");
