@@ -5,6 +5,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **Forge: the ground keeps up with your hand on maps with water.** Each time the ground was redrawn under a moving brush, every stream and tarn on the map was cut into it again, wherever the brush was: on Lantern Tarn that was most of the wait, and it grew with the length of the stroke. Now only the 32 m squares under the brush are cut again, and a long stroke is worked out from the segments near each spot instead of from all of it. The ground is the same to the millimetre, while you draw and when you let go. Not yet timed on a Quest.
+- **At a desk with no headset, a world that takes the screen has it at once again.** In 0.173.0 the whole bar stayed up to 8 seconds, over the world's own buttons (the Forge's "Worlds" and undo). It now stays only where VR can be entered from it: a headset's browser, or a computer with a headset plugged in.
 
 ## 0.173.0
 

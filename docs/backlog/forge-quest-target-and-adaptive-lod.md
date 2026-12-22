@@ -7,6 +7,9 @@
   ability to render them near a 72 fps target." Then: "the bitpulse performance test integration is important".
 - **Who:** the Forge session, with its Performance specialist (forge-performance) and Performance across the stack.
 - **State (2026-12-21):** planned. It answers the checklist's decision on the Forge's Quest target.
+- **First answers from the Quest (2026-12-22, UTC):** Bellwater 640 m at 65.4 and 66.6 frames a second in the Quest's own
+  browser, 43.7 in BitBrowser ([bitbrowser-as-smooth-as-the-quest-browser](bitbrowser-as-smooth-as-the-quest-browser.md)).
+  The laptop's half isn't set beside them yet.
 - **Related:** [forge-engine-areas](forge-engine-areas.md), [forge-roadmap-survey-and-far-lod](forge-roadmap-survey-and-far-lod.md),
   docs/owner-quest-checks.md (check 113).
 
