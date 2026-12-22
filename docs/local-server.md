@@ -28,6 +28,11 @@ certificate the first time (below). Run without `--lan --https`, the script
 still serves plain `http://localhost` on the same ports, to this machine
 only.
 
+The addresses are printed once every site is listening, so they can be opened
+at once. If something else already has one of the ports, nothing is served and
+one sentence names the port. `PORT=5300` starts from another one, and `PORT=0`
+takes free ports from the system.
+
 ## Links lead to the copies served here
 
 A world is built for its real address, and stays that way: what you try is

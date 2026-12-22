@@ -15,6 +15,9 @@
 //   - the calls each makes on what it imports from the kit (`arrival.mainPlace`, `portal.main`): the template held
 //     `arrival` and `portal` and had no door to the main place until its 294, which only these showed.
 // Only what ours has and the template's doesn't counts. An exception that is no longer needed is said, not failed.
+// One written down with `"owed": true` is no decision to differ: the template is to take it, and each run says so.
+// (The touch pad, crouching and keeping a game's page open sat among the decided ones from 2026-12-02 to 2026-12-22,
+// and are in the template since its 325.)
 //
 // A name is held to the template only from the release after the one that added it. The template can take a part of
 // the kit only once it has the kit that has it, which is after the release that brings it; until the next release it
@@ -208,10 +211,13 @@ export function pageNames(text) {
   return names;
 }
 
-/** What a page imports from the kit (`nswp-sdk` and its entries), by name: values only, a type's import left out. */
+/**
+ * What a page imports from the kit (`nswp-sdk` and its entries), by name: values only, a type's import left out. The
+ * template's page names the kit's newer entries by their file (`../../vendor/nswp/sdk/music.js`): the same import.
+ */
 export function kitImports(text) {
   const names = new Set();
-  for (const m of text.matchAll(/import\s*\{([^}]*)\}\s*from\s*["'](nswp-sdk(?:\/[\w-]+)?)["']/g)) {
+  for (const m of text.matchAll(/import\s*\{([^}]*)\}\s*from\s*["'](nswp-sdk(?:\/[\w-]+)?|(?:\.\.\/)+vendor\/nswp\/sdk\/[\w-]+\.js)["']/g)) {
     for (const part of m[1].split(",")) {
       const n = part.trim();
       if (!n || n.startsWith("type ")) continue;
@@ -261,6 +267,7 @@ export function compare(ours, theirs, exceptions, released = null) {
     missing: released ? unwritten.filter((n) => released.has(n)) : unwritten,
     owed: released ? unwritten.filter((n) => !released.has(n)) : [],
     excepted: missing.filter((n) => excepted.has(n)),
+    waiting: missing.filter((n) => excepted.get(n)?.owed === true),
     stale: exceptions.filter((e) => !missing.includes(e.name)).map((e) => e.name),
   };
 }
@@ -304,6 +311,7 @@ export function checkExceptions(list) {
   for (const e of list) {
     if (!e || typeof e.name !== "string" || !e.name) bad.push(`an exception with no name: ${JSON.stringify(e)}`);
     else if (typeof e.reason !== "string" || e.reason.trim().length < 8) bad.push(`${e.name}: no reason`);
+    else if (e.owed !== undefined && e.owed !== true) bad.push(`${e.name}: "owed" is true, or left out`);
     else if (typeof e.accepted !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(e.accepted)) bad.push(`${e.name}: no date it was accepted (YYYY-MM-DD)`);
   }
   return bad;
@@ -359,12 +367,13 @@ function main() {
   if (!last) console.log("! The page the template is held to couldn't be read: everything the template lacks is held to it, as before.");
   else console.log(`  The template is held to our page at kit ${last.version} (${last.commit}); what came since (in ${last.since} or after) is owed.`);
   for (const n of r.owed) console.log(`~ ${n}: new in our page since kit ${last?.version}: owed by the template's catch-up, and held to it from the release after the one that brings it.`);
+  for (const n of r.waiting) console.log(`~ ${n}: written down as owed: ${exceptions.find((e) => e.name === n).reason.replace(/^Owed: /, "")}`);
   for (const n of r.stale) console.log(`! ${n}: written down as a difference, but the template has it now (or ours no longer uses it). Take it out of scripts/template-parity.json.`);
   if (r.missing.length) {
     for (const n of r.missing) console.error(`✘ ${n}: our page uses it and the template's doesn't. Bring it across (src/plumbing/), or write it down in scripts/template-parity.json with its reason and the date.`);
     return 1;
   }
-  console.log("✔ the template's page has everything ours does, but what is written down.");
+  console.log(`✔ the template's page has everything ours does, but what is written down${r.waiting.length ? `; ${r.waiting.length} of those it is still owed` : ""}.`);
   return 0;
 }
 

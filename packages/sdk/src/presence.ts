@@ -49,6 +49,7 @@ import { LOOK_HEIGHT, lookHeight, markGrid, type NostrEvent } from "@nswp/core";
 import type { PaidShown } from "./paid-shown.js";
 import { headYaw } from "./turn.js";
 import { makeLabel, setLabelText, type LabelMaker, type LabelOptions } from "./label-atlas.js";
+import { noteHit } from "./press-pointer.js";
 
 
 /** How long after joining a visitor counts as arriving: within this, someone found inside them moves them aside. */
@@ -963,6 +964,8 @@ export function createPresence(d: PresenceOptions): Presence {
   const ownGrips = createOwnGrips({ renderer: d.renderer as OwnGripsOptions["renderer"], controllers: d.controllers, rig: d.rig, ...(d.grips ? { grips: d.grips } : {}) });
   const gripOf = (side: "left" | "right"): THREE.Object3D | null => ownGrips.of(side);
 
+  const badges: THREE.Sprite[] = [];
+  const badgesMet: THREE.Intersection[] = [];
   const avatars = new Map<string, Avatar>();
   /** This page's own names for the room's members, for a world's scene (`roomHeads`). */
   const roomId = createRoomIds();
@@ -2694,9 +2697,12 @@ export function createPresence(d: PresenceOptions): Presence {
       return read?.ok ? read.value.look : (plainSeed ??= `plain-${Math.random().toString(36).slice(2, 12)}`);
     },
     personAt(raycaster) {
-      const badges = [...avatars.values()].filter((a) => a.picture && a.root.visible).map((a) => a.picture!);
+      // Asked while a hand points, in a room of hundreds: the two lists are kept, not made anew.
+      badges.length = badgesMet.length = 0;
+      for (const a of avatars.values()) if (a.picture && a.root.visible) badges.push(a.picture);
       if (!badges.length) return null;
-      const hit = raycaster.intersectObjects(badges, false)[0];
+      const hit = raycaster.intersectObjects(badges, false, badgesMet)[0];
+      if (hit) noteHit(raycaster, hit);
       return hit ? String(hit.object.userData.person) : null;
     },
     whereIs(pubkey) {

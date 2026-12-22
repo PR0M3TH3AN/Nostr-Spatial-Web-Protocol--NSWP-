@@ -12,7 +12,7 @@ import { ElevationEditor } from "./elevation-tools.js";
 import { prepareElevation } from "./elevation-preview.js";
 import { waterHeight } from "./landscape.js";
 import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
-import {noteWorld,startingForm} from "nswp-sdk/three";
+import {handsOff,heardPad,noteWorld,startingForm} from "nswp-sdk/three";
 import {VerticalMotion} from "./motion.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
 import { regionCover, regionTiles } from "./release.js";
@@ -190,11 +190,18 @@ export class Forge {
   private get rightHand() {
     return this.hands[0]?.handedness === "right" ? 0 : this.hands[1]?.handedness === "right" ? 1 : -1;
   }
+  /**
+   * What a hand holds down, by button, as far as the world may hear it, by the kit's rule: nothing while the headset's
+   * own keyboard or menu is in front, nor what was already down as that went, until it is let go. Read no pad directly.
+   */
+  private pressing(source?: XRInputSource | null) {
+    return source ? heardPad(this.renderer?.xr.getSession(), source as Parameters<typeof heardPad>[1])?.buttons : undefined;
+  }
   // Only reserve A in worlds that opted in. X remains jump, including when
   // pointing at a panel. The kit asks before it dispatches the jump edge.
   get usingPrimary() {
     return this.inXR && this.displays.inputs.vr === "A" &&
-      !!this.hands[this.rightHand]?.gamepad?.buttons[4]?.pressed;
+      !!this.pressing(this.hands[this.rightHand])?.[4]?.pressed;
   }
   updateEffects(dt:number){
     this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview,this.trackSignal);
@@ -204,13 +211,13 @@ export class Forge {
     const ray = this.inXR && this.playing && this.rightHand >= 0
       ? this.renderer!.xr.getController(this.rightHand) : undefined;
     this.displays.update(this.localEye,blocked || this.inXR ? null : this.camera,!blocked && ray?.visible ? ray : undefined,
-      this.inXR && !!this.hands[this.rightHand]?.gamepad?.buttons[1]?.pressed);
+      this.inXR && !!this.pressing(this.hands[this.rightHand])?.[1]?.pressed);
     this.mechanics.tick(dt,this.localEye,this.playing?this.root:null,this.fxSignal,this.published,this.displays.signals);
     this.fx.lines();
     if (ray) {
-      const right = this.hands[this.rightHand]?.gamepad?.buttons;
+      const right = this.pressing(this.hands[this.rightHand]);
       const other = this.hands[1-this.rightHand];
-      const left = other?.handedness === "left" ? other.gamepad?.buttons : undefined;
+      const left = other?.handedness === "left" ? this.pressing(other) : undefined;
       this.buttons((this.usingPrimary ? 1 : 0) | (right?.[5]?.pressed ? 2 : 0) |
         (left?.[5]?.pressed ? 4 : 0) | (right?.[0]?.pressed ? 8 : 0), !!ray.visible && !blocked);
     } else this.buttons(0,false);
@@ -2405,8 +2412,8 @@ export class Forge {
       const floor = this.groundBelow(r,head.x,head.z,this.groundOffset + STEP_UP,this.groundOffset + SLAB_STEP);
       const water = m.swim && m.ground ? this.blockout.water.waterLevel(head.x*1000, head.z*1000)/1000 : -Infinity;
       const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
-      const left = this.inXR ? this.hands.find(h => h?.handedness === "left")?.gamepad?.buttons : undefined;
-      const primary = !this.usingPrimary && this.hands[this.rightHand]?.gamepad?.buttons[4]?.pressed;
+      const left = this.inXR ? this.pressing(this.hands.find(h => h?.handedness === "left")) : undefined;
+      const primary = !this.usingPrimary && this.pressing(this.hands[this.rightHand])?.[4]?.pressed;
       const up = !blocked && (this.inXR ? !!left?.[4]?.pressed || !!primary : this.rising || this.tap || this.touchStroke > 0);
       const down = !blocked && (this.inXR ? !!left?.[1]?.pressed : this.diving || this.touchStroke < 0);
       this.touchStroke = Math.sign(this.touchStroke) * Math.max(0,Math.abs(this.touchStroke)-dt);
@@ -3311,6 +3318,7 @@ export class Forge {
     if (!src) return null;
     const p = this.grips[i];
     if (src.hand) {
+      if (handsOff(x.getSession())) return null;
       const hand = x.getHand(i);
       const index = hand.joints["index-finger-tip"],
         thumb = hand.joints["thumb-tip"];
@@ -3319,7 +3327,7 @@ export class Forge {
       thumb.getWorldPosition(this.thumb);
       return p.distanceToSquared(this.thumb) < 0.0009 ? p.lerp(this.thumb, 0.5) : null;
     }
-    if (!src.gamepad?.buttons[1]?.pressed) return null;
+    if (!this.pressing(src)?.[1]?.pressed) return null;
     const grip = x.getControllerGrip(i);
     const source = grip.visible ? grip : x.getController(i);
     return source.visible ? source.getWorldPosition(p) : null;
@@ -3352,7 +3360,7 @@ export class Forge {
     const blocked = this.playing || this.switching || this.kit.crossingActive?.() || this.kit.editingBlocked?.(palette);
     if (blocked) this.view.reset();
     const movingPart=this.bench?.active && this.bench.grab(this.grip(x,0),this.grip(x,1),
-      !!this.hands[0]?.gamepad?.buttons[0]?.pressed||!!this.hands[1]?.gamepad?.buttons[0]?.pressed,!!blocked);
+      !!this.pressing(this.hands[0])?.[0]?.pressed||!!this.pressing(this.hands[1])?.[0]?.pressed,!!blocked);
     const grabbing = !blocked && !this.bench?.active && this.view.active && this.view.grab(this.grip(x, 0), this.grip(x, 1));
     if (this.grabbing && !grabbing) this.note();
     this.grabbing = grabbing;
@@ -3361,9 +3369,9 @@ export class Forge {
       this.cancel();
       this.brush.visible = false;
       for (let i = 0; i < 2; i++) {
-        this.triggerWas[i] = !!this.hands[i]?.gamepad?.buttons[0]?.pressed;
-        this.repeatSize[i] = this.hands[i]?.gamepad?.buttons[4]?.pressed ? Infinity : 0;
-        this.upper[i] = !!this.hands[i]?.gamepad?.buttons[5]?.pressed;
+        this.triggerWas[i] = !!this.pressing(this.hands[i])?.[0]?.pressed;
+        this.repeatSize[i] = this.pressing(this.hands[i])?.[4]?.pressed ? Infinity : 0;
+        this.upper[i] = !!this.pressing(this.hands[i])?.[5]?.pressed;
       }
       return;
     }
@@ -3375,17 +3383,17 @@ export class Forge {
     const first = this.hands[1]?.handedness === "right" ? 1 : 0;
     for (let slot = 0; slot < 2; slot++) {
       const i = slot === 0 ? first : 1 - first;
-      const src = this.hands[i];
-      const held = !!src?.gamepad?.buttons[0]?.pressed;
+      const src = this.hands[i], down = this.pressing(src);
+      const held = !!down?.[0]?.pressed;
       // A grows, X shrinks. Latch during play, grabs and menus until release.
-      if (!src?.gamepad?.buttons[4]?.pressed) this.repeatSize[i] = 0;
+      if (!src || !down?.[4]?.pressed) this.repeatSize[i] = 0;
       else if (!this.ready || !this.resizable()) this.repeatSize[i] = Infinity;
       else if (performance.now() >= this.repeatSize[i]) {
         this.resize(src.handedness === "right" ? 0.25 : -0.25);
         this.repeatSize[i] = performance.now() + (this.repeatSize[i] ? 125 : 350);
       }
       // B finishes a comment, Y still undoes a stroke. Both undo with other brushes.
-      const up = !!src?.gamepad?.buttons[5]?.pressed;
+      const up = !!down?.[5]?.pressed;
       if (up && !this.upper[i] && this.pen.enabled && src?.handedness === "right") {
         this.upper[i] = true;
         this.triggerWas[i] = held;
@@ -3412,8 +3420,8 @@ export class Forge {
         if (!held || !c.visible) this.bench.edit.end(id,!c.visible);
         else if (!this.triggerWas[i] || this.bench.edit.active(id)) {
           this.ray.set(o,this.aimDirection.set(0,0,-1).applyQuaternion(q));
-          if(!this.triggerWas[i])this.bench.pick(this.ray,id,!!src?.gamepad?.buttons[4]?.pressed);
-          else this.bench.edit.move(id,this.ray.ray,!!src?.gamepad?.buttons[1]?.pressed);
+          if(!this.triggerWas[i])this.bench.pick(this.ray,id,!!down?.[4]?.pressed);
+          else this.bench.edit.move(id,this.ray.ray,!!down?.[1]?.pressed);
         }
         this.triggerWas[i] = held;
         continue;

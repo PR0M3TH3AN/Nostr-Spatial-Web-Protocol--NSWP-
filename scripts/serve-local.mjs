@@ -7,6 +7,10 @@
 //   ... --site ../my-world/dist --all                                     theirs and ours together
 //   ... --sessions-relay ws://127.0.0.1:4374                              the owner's Sessions relay, carried too
 //
+// The first port is 4300, or PORT's; PORT=0 takes a free one from the system for each site. What is served is printed
+// once every site is listening, never before: whoever reads "Serving to" can ask at once. A port that something else
+// has is said in one sentence, and nothing is left running.
+//
 // With --site, a builder's own world is served: a built dist/ with its world.json beside it, under the content rules
 // its own build wrote (refused where there are none), on the next port. With any --site, only those are served,
 // unless --all (docs/backlog/serve-your-own-world-locally.md). Running it with --lan --https stays the owner's own
@@ -153,7 +157,7 @@ if (wantHttps) {
   }
 }
 // Which sites are being served, and where: the map every one of them publishes.
-const served = sites.map(([name, dist, note, real, headers], i) => ({ name, dist, note, real, headers, port: first + i, built: existsSync(join(dist, "index.html")) }));
+const served = sites.map(([name, dist, note, real, headers], i) => ({ name, dist, note, real, headers, port: first === 0 ? 0 : first + i, built: existsSync(join(dist, "index.html")) }));
 /** The map for someone who reached this server as `host`: each real address, to its copy at that same host. */
 function localMap(host, secure) {
   // The host a browser used is echoed back only if it is this machine by a name this server knows.
@@ -163,9 +167,22 @@ function localMap(host, secure) {
   return Object.fromEntries(served.filter((s) => s.built && s.real).map((s) => [s.real, `${secure ? "https" : "http"}://${known ? name : "localhost"}:${s.port}`]));
 }
 
-for (const { name, dist, note, headers, port: here, built } of served) {
+/** Listens on this site's port, and keeps the one the system gave where none was named. */
+const listen = (server, site) =>
+  new Promise((ok, no) => {
+    server.once("error", no);
+    server.listen(site.port, lan ? "0.0.0.0" : "127.0.0.1", () => {
+      server.off("error", no);
+      site.port = server.address().port;
+      ok();
+    });
+  });
+/** Said once every site is listening. */
+const lines = [];
+for (const site of served) {
+  const { name, dist, note, headers, built } = site;
   if (!built) {
-    console.log(`  (not built) ${name}: ${dist}`);
+    lines.push(`  (not built) ${name}: ${dist}`);
     continue;
   }
   const extra = headersOf(dist, headers);
@@ -204,10 +221,11 @@ for (const { name, dist, note, headers, port: here, built } of served) {
   // https at this machine's network address. Anything else (plain http, localhost, 127.0.0.1) is sent on to it.
   // Two addresses for one site were two different sites to a browser: a different sign-in, a different room, and
   // on plain http no signing at all. One address behaves the way the real one will.
-  const only = tls && address ? `https://${address}:${here}` : null;
+  const only = () => (tls && address ? `https://${address}:${site.port}` : null);
+  const elsewhere = (req) => only() !== null && (!req.socket.encrypted || String(req.headers.host ?? "").toLowerCase() !== `${address}:${site.port}`);
   const answer = (req, res) => {
-    if (only && (!req.socket.encrypted || String(req.headers.host ?? "").toLowerCase() !== `${address}:${here}`)) {
-      return res.writeHead(308, { location: `${only}${req.url ?? "/"}`, "cache-control": "no-store" }).end(`This site is at ${only} on this network.\n`);
+    if (elsewhere(req)) {
+      return res.writeHead(308, { location: `${only()}${req.url ?? "/"}`, "cache-control": "no-store" }).end(`This site is at ${only()} on this network.\n`);
     }
     let path;
     try {
@@ -269,18 +287,17 @@ for (const { name, dist, note, headers, port: here, built } of served) {
     } catch {
       /* not an address: refused below */
     }
-    const elsewhere = only && (!req.socket.encrypted || String(req.headers.host ?? "").toLowerCase() !== `${address}:${here}`);
-    if (!relay || path !== SESSIONS_RELAY_PATH || elsewhere) return socket.end("HTTP/1.1 404 Not Found\r\nconnection: close\r\n\r\n");
+    if (!relay || path !== SESSIONS_RELAY_PATH || elsewhere(req)) return socket.end("HTTP/1.1 404 Not Found\r\nconnection: close\r\n\r\n");
     carryUpgrade(req, socket, head, relay);
   };
   const plain = createServer(answer);
   plain.on("upgrade", upgrade);
-  const listenOn = lan ? "0.0.0.0" : "127.0.0.1";
+  let server = plain;
   if (tls) {
     // One port, both ways: an https connection always begins with the byte 22, and plain http with a letter.
     const secure = createSecureServer({ key: tls.key, cert: tls.cert }, answer);
     secure.on("upgrade", upgrade);
-    createSocketServer((socket) => {
+    server = createSocketServer((socket) => {
       socket.on("error", () => {});
       socket.once("data", (first) => {
         socket.pause();
@@ -288,13 +305,22 @@ for (const { name, dist, note, headers, port: here, built } of served) {
         (first[0] === 22 ? secure : plain).emit("connection", socket);
         process.nextTick(() => socket.resume());
       });
-    }).listen(here, listenOn);
-  } else plain.listen(here, listenOn);
-  const elsewhere = address ? `   ${tls ? "https" : "http"}://${address}:${here}/` : "";
-  console.log(only ? `  ${name.padEnd(20)} ${only}/${note ? `   (${note})` : ""}` : `  ${name.padEnd(20)} http://localhost:${here}/${elsewhere}${note ? `   (${note})` : ""}`);
+    });
+  }
+  try {
+    await listen(server, site);
+  } catch (err) {
+    const why = err.code === "EADDRINUSE" ? `port ${site.port} is already in use on this machine` : err.code === "EACCES" ? `this machine doesn't allow it port ${site.port}` : `it can't listen on port ${site.port} (${err.message})`;
+    console.error(`Nothing is being served: ${why}, and ${name} needs it. ${err.code === "EADDRINUSE" ? "Stop what is using it, or start" : "Start"} from another port: PORT=5300, for one.`);
+    process.exit(1);
+  }
+  const here = site.port;
+  const onNetwork = address ? `   ${tls ? "https" : "http"}://${address}:${here}/` : "";
+  lines.push(only() ? `  ${name.padEnd(20)} ${only()}/${note ? `   (${note})` : ""}` : `  ${name.padEnd(20)} http://localhost:${here}/${onNetwork}${note ? `   (${note})` : ""}`);
   // A trial's pages, under this site if it is the one that answers for them. Never deployed: they are not in its build.
-  if (name === TRIAL_PAGES_SITE) for (const at of trialPagesIn(trialPages)) console.log(`  ${"  a trial's page".padEnd(20)} ${only ?? `http://localhost:${here}`}${at}   (served here only, never deployed)`);
+  if (name === TRIAL_PAGES_SITE) for (const at of trialPagesIn(trialPages)) lines.push(`  ${"  a trial's page".padEnd(20)} ${only() ?? `http://localhost:${here}`}${at}   (served here only, never deployed)`);
 }
+for (const line of lines) console.log(line);
 console.log(`\n${lan ? "Serving to this network." : "Serving to this machine only (add --lan for other devices)."} Links between these sites lead to the copies here; anything else leads to the real site.`);
 if (relay) {
   const lists = relayLists({ https: !!tls, address: tls ? address : null, ports: served.filter((s) => s.built).map((s) => s.port) });

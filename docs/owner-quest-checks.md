@@ -2269,7 +2269,7 @@ You never type an address on the Quest. Each check below starts from a door, a m
 
 - **The Forge:** go in by its door in Cyberspace or from your list of places, then press **VR**. For a test,
   the **Quest tests** panel stands in front of you as VR begins (live since 2026-12-22). **Quest tests** is
-  also a row in Travel and in Worlds.
+  also a row in Travel and in Worlds, for a browser where the panel doesn't come up.
 - **BitBrowser:** update it first, **Menu → Updates → Check for updates**. The feed offers the Dev 2026-12-21-voice build.
 - **VR starts in BitBrowser now.** You, on 2026-12-22, with the build before that one: "yes it did start in vr now". If VR
   doesn't start at the first press, open the menu with the arch at the top right, press VR there, and say so.
@@ -2371,9 +2371,8 @@ BitPulse when you press Send, and the orchestrator reads it there. Part B sends 
 
 **A. Bellwater, once in each browser (about four minutes)**
 
-1. In the Forge, press **VR**. On the **Quest tests** panel press **Speed test · 4 minutes**. No panel there yet? On the wrist:
-   **Worlds → Performance tests → Bellwater 640 m · Streaming**, then **VR** again if you left it, and the orange button on the
-   sign in front of you.
+1. In the Forge, press **VR**. On the **Quest tests** panel press **Speed test · 4 minutes**. No panel there? On the wrist choose
+   **Travel → Quest tests**; from then on the panel comes up by itself.
 2. Press **Start**, or the button that names the Quest 3S on the older sign. Look straight ahead and touch nothing. It moves
    you between nine views, with fades. Opening the menu stops it.
 3. Read the result and press **Send**. The older sign sends by itself at the end. It should say that BitPulse received it.
@@ -2493,3 +2492,15 @@ in the Forge's own toolbar at the top, and say that it went too soon.
 
 **Say:** whether anything sits wrong in any of the four, whether the smallest words can be read, and whether either
 button is hard to hit.
+
+## 120. The short line on what you can press (three minutes; once a world is live with kit 0.173.2)
+
+1. Enter VR in the Gallery and point a hand at the floor, then at the open menu.
+   - Expect: nothing on the floor. On the menu, a short white line from the controller's tip and a small dot where you point.
+2. **Put the menu away and point at a door from two or three steps, then from across the room.**
+   - Expect: the line and dot near the door, and neither from across the room, where a press wouldn't take you through.
+3. **Walk past the door while pointing at it.**
+   - Expect: nothing shows while you walk.
+
+**Say:** whether the dot is easy to find on the menu and on the door, whether the line seems to come from the controller,
+and whether either was ever in your way.
