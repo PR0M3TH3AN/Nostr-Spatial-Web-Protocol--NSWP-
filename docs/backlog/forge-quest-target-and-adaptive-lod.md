@@ -60,7 +60,7 @@ or more ran at 58 to 62. Between 13 and 20 ms nothing is measured yet.
 **The laptop has to be quiet.** With other work beside it (load 11) the same views came out up to 6 ms higher, and two passes
 differed by up to 6 ms. Such a run says nothing.
 
-Palm Bay fills the gap, since four of its views stand between the two groups:
+Palm Bay fills the gap, since five of its views stand between the two groups:
 
 | View | Laptop graphics, three passes (ms) | What the rule says |
 | --- | --- | --- |
