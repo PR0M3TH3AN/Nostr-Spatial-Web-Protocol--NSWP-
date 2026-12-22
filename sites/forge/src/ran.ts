@@ -23,11 +23,11 @@ export type Ran = {
   /** The day it ran, UTC. */
   day: string;
 };
-type Page = { agent: string; bitBrowser: boolean; brave: boolean };
+type Page = { agent: string; bitBrowser: boolean; brave: boolean; brands?: readonly { brand: string; version: string }[] };
 export const here = (): Page => {
-  const nav = globalThis.navigator as (Navigator & { brave?: unknown }) | undefined;
+  const nav = globalThis.navigator as (Navigator & { brave?: unknown; userAgentData?: { brands?: Page["brands"] } }) | undefined;
   return {
-    agent: nav?.userAgent ?? "", brave: !!nav?.brave,
+    agent: nav?.userAgent ?? "", brave: !!nav?.brave, brands: nav?.userAgentData?.brands,
     bitBrowser: typeof (globalThis as { nswp?: { can?: unknown } }).nswp?.can === "function",
   };
 };
@@ -53,6 +53,13 @@ function browserOf(page: Page): Pick<Ran, "browser" | "browserVersion" | "engine
   return { browser: "other", browserVersion: null, engineVersion: null };
 }
 
+/** A made-up headset puts a Quest's words in place of the browser's own. Its list of brands stays true. */
+function behind({ brands = [] }: Page): Pick<Ran, "browser" | "browserVersion" | "engineVersion"> {
+  const of = (...names: string[]) => brands.find((b) => names.includes(b.brand))?.version ?? null;
+  const chromium = major(of("Chromium")), chrome = of("Google Chrome", "HeadlessChrome"), edge = of("Microsoft Edge"), brave = of("Brave");
+  return { browser: brave ? "brave" : edge ? "edge" : chrome ? "chrome" : "other", browserVersion: version("v/" + (brave ?? edge ?? chrome ?? ""), "v"), engineVersion: chromium };
+}
+
 /** The Quest the browser itself names, if it does. */
 export function namedQuest(agent = here().agent): Quest | null {
   const model = /\bQuest (3S|3|2|Pro)\b/.exec(agent)?.[1];
@@ -60,7 +67,7 @@ export function namedQuest(agent = here().agent): Quest | null {
 }
 
 export function whatRan(o: { emulated: boolean; person: Quest | null; now?: Date }, page = here()): Ran {
-  const { agent } = page, named = namedQuest(agent), what = browserOf(page);
+  const { agent } = page, named = namedQuest(agent), what = o.emulated ? behind(page) : browserOf(page);
   const build = what.browser === "bitbrowser" ? /\bBitBrowser\/[\d.]+-(20\d\d-\d\d-\d\d(?:[a-z]{1,2}|-[a-z]{1,12})?)(?![\w-])/.exec(agent)?.[1] ?? null : null;
   // A made-up headset is the computer it is made up on. BitBrowser and the Quest's own run on headsets only.
   const computer = what.browser !== "bitbrowser" && what.browser !== "quest-browser" && /\b(Windows NT|Macintosh|X11|CrOS)\b/.test(agent);

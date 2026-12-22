@@ -28,7 +28,9 @@ it("takes the person's word for the headset over a browser's, and says whose it 
   expect(ran(quest, "quest_3")).toMatchObject({ device: "quest_3", deviceFrom: "browser" });
   expect(ran(quest.replace("Quest 3", "Quest 3S"))).toMatchObject({ device: "quest_3s", deviceFrom: "browser" });
   // A made-up headset is a computer, whatever it calls itself.
-  expect(ran(quest, "quest_3s", {}, true)).toMatchObject({ device: "desktop", deviceFrom: "browser" });
+  const brands = [{ brand: "Not.A/Brand", version: "8" }, { brand: "Chromium", version: "146" }, { brand: "HeadlessChrome", version: "146" }];
+  expect(ran(quest, "quest_3s", { brands }, true)).toMatchObject({ browser: "chrome", browserVersion: "146", engineVersion: 146, browserBuild: null, device: "desktop", deviceFrom: "browser" });
+  expect(ran(quest, null, {}, true)).toMatchObject({ browser: "other", browserVersion: null, engineVersion: null, device: "desktop" });
 });
 
 it("names other browsers, and guesses at none", () => {

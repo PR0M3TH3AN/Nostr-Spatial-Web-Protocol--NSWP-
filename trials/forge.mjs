@@ -1188,8 +1188,9 @@ async function highlandTrial() {
         const result=await status();
         console.log("Route result",result);
         const body=reports[0]?.body;
-        check("one report, marked as ours, on one press",reports.length===1&&body?.v===4&&body.test==="views"&&body.map==="bellwater640"&&body.synthetic&&body.device==="desktop"&&
-          body.session==="xr-emulated"&&body.rows?.length===9&&body.width>0&&body.build===await ev(()=>document.querySelector('meta[name="nswp-build"]').content)&&
+        check("one report, marked as ours, on one press",reports.length===1&&body?.v===4&&body.test==="views"&&body.map==="bellwater640"&&body.synthetic&&body.ran?.device==="desktop"&&body.ran.browser==="chrome"&&body.ran.kit&&body.load===null&&
+          [0,100].includes(body.foveationAsked??0)&&typeof body.tileSmoothing==="boolean"&&body.vrMinutes===0&&body.runInVisit===1&&
+          body.session==="xr-emulated"&&body.rows?.length===9&&body.rows.every(r=>r.length===15&&(body.hz===null?r[14]===null:r[14].reduce((a,b)=>a+b)===r[0]))&&body.width>0&&body.build===await ev(()=>document.querySelector('meta[name="nswp-build"]').content)&&
           JSON.stringify(result).includes(body.nonce.slice(0,10))&&!h.errors.length,[body,h.errors]);
         if(body && process.env.FORGE_COMPARE_CAPTURE)writeFileSync(process.env.FORGE_COMPARE_CAPTURE,JSON.stringify(body),{mode:0o600});
         return;
@@ -1206,7 +1207,7 @@ async function highlandTrial() {
       const lines=Object.fromEntries(await status());
       const views=Object.keys(lines).filter(id=>id.startsWith("forge-route-view-")).map(id=>lines[id]);
       check("wrist shows the worst view, nine views and the build",/^worst view: \S+ [\d.]+ FPS · p95 .+ · peak .+ · gpu /.test(lines["forge-route-worst"]) && /^Not a real headset, so no answer about 72\. The most a frame costs is /.test(lines["forge-route-verdict"]) &&
-        views.length===9 && views.every(v=>/^\S+ [\d.]+ FPS · p95 [\d.]+ · peak [\d.]+ · work [\d.]+ · gpu ([\d.]+|\?) ms$/.test(v)) &&
+        views.length===9 && views.every(v=>/^\S+ [\d.]+ FPS · p95 [\d.]+ · peak [\d.]+ · work [\d.]+ · gpu ([\d.]+|\?) ms( · held 1, 2, 3, 4\+ refreshes: \d+, \d+, \d+, \d+)?$/.test(v)) &&
         /^2 eyes · .+ · level 0 held · build [0-9a-f]{8} · map [0-9a-f]{8} · xr-emulated$/.test(lines["forge-route-identity"]),lines);
       await ev(()=>{
         const l=window.__xr.controllers.left;
