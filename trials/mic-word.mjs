@@ -11,6 +11,7 @@
 //   D. the portal says the word: the microphone is opened without a press, with no setting of the world's own;
 //   E. the portal says nothing of the room: the microphone offered, not opened.
 //   F. as A, but the arrival says no `mic`, as where they unticked it at the door: not opened.
+//   G. the same in the stranger's world.
 // What is said there is read from the client's side, from what the world tells its menu, as a client would.
 // What is real: the Gallery as built, its rules, the kit's room and menu port in it, a real Chrome and its made-up
 // microphone. Stand-ins: the client (on client.localhost), and every relay (answered here, nothing reaching anywhere).
@@ -63,6 +64,8 @@ const visit = async (name, { room, named, stranger = false, came = true }) => {
     window.__nswpTrial = client ? { trustedClients: [client] } : {};
     // The lines the world says as they arrive, whole: they go by, and the Room tab's note doesn't keep them.
     window.__told = [];
+    // The client's page hears them from any world, in the menu's words.
+    if (window === top) addEventListener("message", (e) => e.data?.nswp === "menu" && typeof e.data.say === "string" && window.__told.push(e.data.more ? `${e.data.say}. ${e.data.more}` : e.data.say));
     const hook = setInterval(() => {
       const c = window.__nswpTest?.controls;
       if (!c?.onSay) return;
@@ -106,8 +109,9 @@ const visit = async (name, { room, named, stranger = false, came = true }) => {
       await page.waitForTimeout(300);
     }
     const said = await page.evaluate(() => window.__client?.below?.world?.sections?.find((s) => s.id === "room")?.note ?? null).catch(() => null);
+    const told = await page.evaluate(() => window.__told).catch(() => []);
     await ctx.close();
-    return { name, joined: !!room?.joined, mic: room?.mic ?? null, said, errors };
+    return { name, joined: !!room?.joined, mic: room?.mic ?? null, said, told, errors };
   }
   let frame = null;
   for (let i = 0; i < 400 && !frame; i++) {
@@ -143,15 +147,17 @@ const C = await visit("C, the word, not named", { room: true, named: false });
 const D = await visit("D, a stranger's world, the portal's word", { room: true, named: false, stranger: true });
 const E = await visit("E, a stranger's world, no word", { room: false, named: false, stranger: true });
 const F = await visit("F, the word, the arrival without it", { room: true, named: true, came: false });
-results.visits = [A, B, C, D, E, F];
+const G = await visit("G, a stranger's world, the word, the arrival without it", { room: true, named: false, stranger: true, came: false });
+results.visits = [A, B, C, D, E, F, G];
 check("A: in the room, the microphone opened without a press, and said so", A.joined && A.mic === true && /Your microphone is on\./.test(A.said ?? ""), A);
 check("B: in the room, the microphone offered, not opened", B.joined && B.mic === false, B);
 check("C: in the room, the word from a client the world doesn't name not believed", C.joined && C.mic === false, C);
 check("D: a stranger's world, in the room, the microphone opened without a press, and said so", D.joined && D.mic === true && /Your microphone is on\./.test(D.said ?? ""), D);
 check("E: a stranger's world, in the room, the microphone offered, not opened", E.joined && E.mic === false, E);
 check("F: in the room, the microphone not opened, as they left it behind at the door, and said so with the one press", F.joined && F.mic === false && /Your microphone is off here: Mic, beside Leave, turns it on\./.test((F.told ?? []).join(" ")), F);
+check("G: a stranger's world, the same: not opened, and said so with the one press", G.joined && G.mic === false && /Your microphone is off here: Mic, beside Leave, turns it on\./.test((G.told ?? []).join(" ")), G);
 check("A: and the line as they arrive says it is on, for others to hear", /others here can see and hear you\. Your microphone is on\./i.test((A.told ?? []).join(" ")), A);
-check("no page errors", [A, B, C, D, E, F].every((v) => (v.errors ?? []).length === 0), [A, B, C, D, E, F].map((v) => v.errors));
+check("no page errors", [A, B, C, D, E, F, G].every((v) => (v.errors ?? []).length === 0), [A, B, C, D, E, F, G].map((v) => v.errors));
 await browser.close();
 console.log(JSON.stringify(results, null, 1));
 if (fail.length) {
