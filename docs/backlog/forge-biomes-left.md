@@ -4,9 +4,8 @@
   document whats left in the bioms and save it for later or make subagents take on the tasks and move over to the water
   system we talked about."
 - **Who:** the Forge session, with a helper for one group of plants at a time.
-- **State (2026-12-22):** seven jungle plants are built and stand in the test map Palm Bay. **Next:** one line opens them, and
-  the rolling sea, for everybody's own worlds: `newKinds.open` in `sites/forge/src/new-kinds.ts`. It waits one release, so that
-  the Forge we could go back to can open such worlds. The rest is written down here for later, while the Forge session works
+- **State (2026-12-22):** seven jungle plants are built and stand in the test map Palm Bay, live since the evening (Forge
+  c59d5a9d). The release after it opens them, and the rolling sea, for everybody's own worlds. The rest is written down here for later, while the Forge session works
   on [the water](forge-water.md).
 - **Related:** [the whole plan for plants, biomes and sizes](forge-vegetation-and-models.md). This page only says how far it
   is and what comes next.
