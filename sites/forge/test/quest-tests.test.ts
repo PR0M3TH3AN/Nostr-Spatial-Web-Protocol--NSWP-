@@ -3,7 +3,8 @@ import * as T from "three";
 
 const { openForgePage } = vi.hoisted(() => ({ openForgePage: vi.fn() }));
 vi.mock("../src/opening.js", () => ({ openForgePage }));
-import { arrive, carry, followed, places, pressed, questTests, section, Strokes, whereItRan } from "../src/quest-tests.js";
+import { arrive, carry, followed, pages, places, pressed, questTests, section, Strokes, whereItRan } from "../src/quest-tests.js";
+import { whichQuest } from "../src/ran.js";
 
 function store() {
   const kept = new Map<string, string>();
@@ -57,19 +58,26 @@ it("reads frames only while a stroke is being made", () => {
 });
 
 it("finds the button a press landed on", () => {
-  for (const n of [1, 2, 3]) places(n).forEach((b, i) => expect(pressed((b.x + b.w / 2) / 1024, (b.y + b.h / 2) / 720, n)).toBe(i));
+  for (const stacked of [false, true]) for (const n of stacked ? [1, 2] : [1, 2, 3, 4]) {
+    const all = places(n, stacked);
+    all.forEach((b, i) => expect(pressed((b.x + b.w / 2) / 1024, (b.y + b.h / 2) / 720, n, stacked)).toBe(i));
+    for (const b of all) expect([b.x >= 48, b.x + b.w <= 976.01, b.y + b.h <= 672, b.w > 280]).toEqual([true, true, true, true]);
+  }
   expect(pressed(.5, .1, 2)).toBe(-1);
+  expect(pages(["a".repeat(200), "b".repeat(200), "c"])).toEqual([["a".repeat(200)], ["b".repeat(200), "c"]]);
 });
 
 function world(o: { bellwater?: boolean; start?: boolean } = {}) {
   const rows = new Map<string, { id: string; section?: string; label: unknown; act(): void; hidden?: () => boolean }>();
-  const boards: { onPress(x: number, y: number): void; open: boolean; words(): string[] }[] = [];
+  const boards: { onPress(x: number, y: number): void; open: boolean; place: { position: number[] }; words(): string[] }[] = [];
   const said: string[] = [], signals: string[] = [], ran: string[] = [];
   const results: { id: string; label: string }[] = [];
   const monitor = { active: false, reading: { fps: 55, peakMs: 25 }, toggle() { this.active = !this.active; } };
+  const camera = new T.PerspectiveCamera();
+  const look = (degrees: number) => { camera.rotation.y = -degrees * Math.PI / 180; camera.updateMatrixWorld(); };
   const kit = {
     head: new T.Vector3(0, 1.6, 0), monitor, closeEditor: vi.fn(),
-    editorXR: () => ({ isPresenting: true, getCamera: () => new T.PerspectiveCamera() }),
+    editorXR: () => ({ isPresenting: true, getCamera: () => camera }),
     panel(content: { onPress(x: number, y: number): void }, place: { position: number[] }) {
       const b = { ...content, open: true, place, words: () => (document as unknown as { words: string[] }).words };
       boards.push(b);
@@ -88,62 +96,129 @@ function world(o: { bellwater?: boolean; start?: boolean } = {}) {
   };
   const update = questTests(kit as never, forge as never, { bellwater: !!o.bellwater, start: !!o.start, where: () => ({ name: "Quest Browser 41", ran: "Quest Browser 41 · build 01234567", load: "No load here." }) });
   const up = () => boards.filter((b) => b.open);
-  const press = (i: number, of: number) => { const b = places(of)[i]; up()[0].onPress((b.x + b.w / 2) / 1024, (b.y + b.h / 2) / 720); };
+  const press = (i: number, of: number, stacked = false) => { const b = places(of, stacked)[i]; up()[0].onPress((b.x + b.w / 2) / 1024, (b.y + b.h / 2) / 720); };
   const words = () => (document as unknown as { words: string[] }).words.splice(0).join(" | ");
-  return { rows, boards, up, press, words, said, signals, ran, results, monitor, forge, update };
+  return { rows, boards, up, press, words, said, signals, ran, results, monitor, forge, update, look, kit };
 }
 
-it("stands a button beside the opening map in VR, and takes it away at the first stroke", () => {
+it("stands both tests straight ahead as VR begins, comes round with the first look, and goes at the first stroke", () => {
   const w = world({ start: true });
   w.forge.inXR = false;
   w.update(0);
   expect(w.boards).toHaveLength(0);
   w.forge.inXR = true;
-  w.update(1);
+  w.update(1000);
   expect(w.up()).toHaveLength(1);
-  w.press(0, 1);
-  expect(w.signals).toEqual(["show:" + section]);
+  const [x, y, z] = w.up()[0].place.position;
+  expect([x, y, z].map((v) => Math.round(v * 100) / 100 + 0)).toEqual([0, 1.5, -1.2]);
+  expect(w.words()).toMatch(/Speed test · 4 minutes.*Sculpting · 4 minutes/);
+  // A glance away leaves it; looking away brings it.
+  w.look(90);
+  w.update(2000);
+  w.look(0);
+  w.update(2900);
+  expect(w.boards).toHaveLength(1);
+  w.look(90);
+  w.update(3000);
+  w.update(3700);
+  expect(w.boards).toHaveLength(2);
+  expect(w.up()).toHaveLength(1);
+  expect(w.up()[0].place.position[0]).toBeCloseTo(1.2);
+  // Settled in: it no longer follows someone who works on the map.
+  w.look(0);
+  w.update(9500);
+  w.update(10500);
+  expect(w.boards).toHaveLength(2);
   w.forge.busyDrawing = true;
-  w.update(2);
+  w.update(10600);
   expect(w.up()).toHaveLength(0);
   w.forge.busyDrawing = false;
-  w.update(3);
-  expect(w.boards).toHaveLength(1);
+  w.update(10700);
+  expect(w.boards).toHaveLength(2);
 });
 
-it("goes to Bellwater the way My Worlds does, so the edit is kept, and opens the send screen there without pressing it", () => {
+it("starts either test from the panel in one press", async () => {
+  const speed = world({ start: true });
+  speed.update(1);
+  speed.press(0, 2, true);
+  expect(speed.ran).toEqual(["fg-test-stress640"]);
+  const sculpt = world({ start: true });
+  sculpt.update(1);
+  sculpt.press(1, 2, true);
+  expect(sculpt.forge.openLantern).toHaveBeenCalledTimes(1);
+});
+
+it("runs the speed test, shows what Send gives and sends, all from the panel, and sends nothing by itself", () => {
   const here = world();
   here.rows.get("fg-quest-speed")!.act();
   expect(here.ran).toEqual(["fg-test-stress640"]);
-  const there = world({ bellwater: true });
+  const there = world({ bellwater: true }), say = (id: string, label: string) => {
+    const at = there.results.findIndex((r) => r.id === "forge-route-" + id);
+    if (at >= 0) there.results.splice(at, 1);
+    if (label) there.results.push({ id: "forge-route-" + id, label });
+  };
   there.forge.inXR = false;
   there.update(0);
-  expect(there.forge.displays.comparison).not.toHaveBeenCalled();
+  expect(there.up()).toHaveLength(0);
   there.forge.inXR = true;
   there.update(1);
-  there.update(2);
-  expect(there.forge.displays.comparison).toHaveBeenCalledTimes(1);
-  expect(there.ran).toEqual([]);
+  expect(there.up()).toHaveLength(1);
+  expect(there.words()).toMatch(/Nothing is sent\..*Quest Browser 41 · build 01234567.*Start/);
+  expect([there.ran, there.forge.displays.comparison.mock.calls.length]).toEqual([[], 0]);
+  there.press(0, 2);
+  expect([there.ran, there.forge.displays.comparison.mock.calls.length]).toEqual([["forge-route-start"], 1]);
   // Nothing of ours is in the picture while it measures, and the result comes up after.
   there.forge.benchmarkFrame = () => {};
   there.update(3);
   expect(there.up()).toHaveLength(0);
   there.forge.benchmarkFrame = undefined;
-  there.results.push({ id: "forge-route-status", label: "BitPulse received · abcde" });
-  there.update(4);
+  say("verdict", "Smooth: yes.");
+  say("share-send", "Send to BitPulse");
+  say("share-quest", whichQuest);
+  say("share-what", "Send gives " + "these numbers ".repeat(20));
+  say("share-names", "It names your browser. " + "And more. ".repeat(10));
   there.words();
-  there.update(5);
-  const shown = there.words();
-  expect(shown).toContain("BitPulse received · abcde");
-  expect(shown).toContain("Quest Browser 41 · build 01234567");
-  expect(shown).not.toContain("To send it");
-  there.results.push({ id: "forge-route-chip", label: "Graphics time from BitBrowser" }, { id: "forge-route-share-send", label: "Send to BitPulse" });
-  there.update(1000);
-  const more = there.words();
-  expect(more).toContain("Graphics time from BitBrowser");
-  expect(more).toContain("turn your left wrist up");
+  there.update(600);
+  there.update(1200);
+  expect(there.kit.closeEditor).toHaveBeenCalledTimes(1);
+  // Which Quest first: Send isn't there until they have said.
+  expect(there.words()).toMatch(/Smooth: yes\..*no account\..*Which Quest is this\? \| What is sent \| Back to Forge$/);
+  there.press(0, 3);
+  expect(there.ran.at(-1)).toBe("forge-route-share-quest");
+  say("share-quest", "Headset: Quest 3S · press to change");
+  there.update(1800);
+  expect(there.words()).toMatch(/Send to BitPulse \| Headset: Quest 3S · change \| What is sent \| Back to Forge$/);
+  // Everything it gives, a page at a time, and back.
+  there.press(2, 4);
+  expect(there.words()).toMatch(/^What Send gives · 1 of 2 \| Send gives these.*More \| Back to the result$/);
+  there.press(0, 2);
+  expect(there.words()).toMatch(/2 of 2 \| It names your browser/);
+  there.press(0, 1);
+  there.words();
+  expect(there.ran.filter((id) => id === "forge-route-share-send")).toHaveLength(0);
+  there.press(0, 4);
+  expect(there.ran.at(-1)).toBe("forge-route-share-send");
+  for (const id of ["share-send", "share-quest", "share-what", "share-names"]) say(id, "");
+  say("share-status", "BitPulse received · abcde");
+  there.update(2400);
+  expect(there.words()).toMatch(/BitPulse received · abcde \| Quest Browser 41 \| Back to Forge$/);
   there.press(0, 1);
   expect(openForgePage).toHaveBeenCalledWith("/", true);
+});
+
+it("says why a speed test stopped, and starts it again", () => {
+  const w = world({ bellwater: true });
+  w.rows.get("fg-quest-speed")!.act();
+  w.update(1);
+  w.forge.benchmarkFrame = () => {};
+  w.update(2);
+  w.forge.benchmarkFrame = undefined;
+  w.results.push({ id: "forge-route-status", label: "Stopped." });
+  w.words();
+  w.update(3);
+  expect(w.words()).toMatch(/Stopped\. \| Quest Browser 41 \| Start again \| Back to Forge$/);
+  w.press(0, 2);
+  expect(w.ran).toEqual(["forge-route-start"]);
 });
 
 it("sets the sculpting test up in one press: the map, the table, Raise and the monitor", async () => {

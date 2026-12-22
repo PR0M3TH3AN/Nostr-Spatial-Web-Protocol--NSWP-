@@ -1,6 +1,6 @@
 import { runningBuild } from "nswp-sdk/three";
 import { arrivesUnseen } from "nswp-sdk/menu";
-import { here, inBitBrowser, loadLine, namedQuest, quests, ranLine, whatRan, type Quest, type Ran } from "./ran.js";
+import { here, inBitBrowser, loadLine, namedQuest, quests, ranLine, whatRan, whichQuest, type Quest, type Ran } from "./ran.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { maps, post, publicSampleUrl, type Sample } from "./stress-share.js";
@@ -389,7 +389,7 @@ export class SpeedShare {
         id: id + "-share-quest", section, hidden: () => hidden() || !this.choosing() || !this.asks(this.run?.readout.session),
         label: () => {
           const { device } = this.ran();
-          return device in quests ? "Headset: " + quests[device as Quest] + " · press to change" : "Which Quest is this? Press to choose";
+          return device in quests ? "Headset: " + quests[device as Quest] + " · press to change" : whichQuest;
         },
         act: () => {
           const all = Object.keys(quests) as Quest[], { device } = this.ran();

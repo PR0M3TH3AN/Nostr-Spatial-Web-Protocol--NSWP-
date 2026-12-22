@@ -2,10 +2,11 @@ import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { openForgePage } from "./opening.js";
+import { whichQuest } from "./ran.js";
 
 // "Quest tests": one short list, opened from the menu or from a button beside the opening map. A press sets the whole
 // test up, so nothing is left to find in Settings. What to do, and the result, stand on a panel in the world. Nothing
-// is sent from here: the speed test's own screen says what would go, and waits for its own press.
+// is sent by a test: the result says what would go, and Send is a press of its own, here or on the wrist.
 export const section = "forge-quest-tests";
 export type Test = "speed" | "sculpting";
 
@@ -67,15 +68,30 @@ export class Strokes {
 }
 
 export type Press = { label: string; act(): void };
-export type Words = { title: string; lines: string[]; small?: string[]; buttons: Press[] };
-const wide = 1024, high = 720, pad = 48, row = 92;
-/** Where each button is on the panel, as shares of its picture. */
-export function places(count: number) {
-  const gap = 24, w = (wide - 2 * pad - gap * (count - 1)) / Math.max(1, count);
-  return Array.from({ length: count }, (_, i) => ({ x: pad + i * (w + gap), y: high - pad - row, w, h: row }));
+/** `stacked`: each button the whole width, one above the other. */
+export type Words = { title: string; lines: string[]; small?: string[]; buttons: Press[]; stacked?: boolean };
+const wide = 1024, high = 720, pad = 48, gap = 24, row = 112;
+/** Where each button is on the panel, in its picture's pixels: side by side, two by two when there are four, or stacked. */
+export function places(count: number, stacked = false) {
+  const across = stacked ? 1 : count === 4 ? 2 : Math.max(1, count), rows = Math.ceil(count / across), w = (wide - 2 * pad - gap * (across - 1)) / across;
+  return Array.from({ length: count }, (_, i) => ({
+    x: pad + (i % across) * (w + gap), y: high - pad - row - (rows - 1 - Math.floor(i / across)) * (row + gap), w, h: row,
+  }));
 }
-export function pressed(x: number, y: number, count: number) {
-  return places(count).findIndex((b) => x * wide >= b.x && x * wide <= b.x + b.w && y * high >= b.y && y * high <= b.y + b.h);
+export function pressed(x: number, y: number, count: number, stacked = false) {
+  return places(count, stacked).findIndex((b) => x * wide >= b.x && x * wide <= b.x + b.w && y * high >= b.y && y * high <= b.y + b.h);
+}
+/** Lines that don't fit one page in large words, as pages. About 46 letters go on a line, and eight lines on a page. */
+export function pages(lines: string[]) {
+  const out: string[][] = [[]];
+  let left = 8;
+  for (const line of lines) {
+    const tall = Math.ceil(line.length / 46);
+    if (tall > left && out[out.length - 1].length) { out.push([]); left = 8; }
+    out[out.length - 1].push(line);
+    left -= tall;
+  }
+  return out;
 }
 function wrap(ctx: Pick<CanvasRenderingContext2D, "measureText">, text: string, most: number) {
   const out: string[] = [];
@@ -104,53 +120,78 @@ class Board {
   get up() { return !!this.away; }
   say(words: Words) {
     this.words = words;
-    const next = JSON.stringify([words.title, words.lines, words.small, words.buttons.map((b) => b.label)]);
+    const next = JSON.stringify([words.title, words.lines, words.small, words.stacked, words.buttons.map((b) => b.label)]);
     if (next === this.drawn) return;
     this.drawn = next;
-    const g = this.canvas.getContext("2d")!;
+    const g = this.canvas.getContext("2d")!, most = wide - 2 * pad, buttons = places(words.buttons.length, words.stacked), top = pad + 84;
     g.fillStyle = "#101719";
     g.fillRect(0, 0, wide, high);
     g.textBaseline = "top";
     g.fillStyle = "#9cf5e3";
     g.font = "600 56px system-ui, sans-serif";
-    g.fillText(words.title, pad, pad, wide - 2 * pad);
-    g.fillStyle = "#f3f7f6";
-    g.font = "36px system-ui, sans-serif";
-    let y = pad + 88;
-    for (const line of words.lines) {
-      for (const part of wrap(g, line, wide - 2 * pad)) { g.fillText(part, pad, y); y += 46; }
-      y += 12;
+    g.fillText(words.title, pad, pad, most);
+    // As large as fits above the buttons.
+    for (const size of [38, 34, 30, 27, 24]) {
+      const put: [string, string, string, number][] = [];
+      let y = top;
+      for (const [lines, colour, px] of [[words.lines, "#f3f7f6", size], [words.small ?? [], "#b9c9c6", Math.min(size, 28)]] as const) {
+        const font = px + "px system-ui, sans-serif";
+        g.font = font;
+        for (const line of lines) {
+          for (const part of wrap(g, line, most)) { put.push([part, colour, font, y]); y += px * 1.25; }
+          y += px / 3;
+        }
+      }
+      if (size > 24 && y > (buttons[0]?.y ?? high) - 8) continue;
+      for (const [part, colour, font, at] of put) { g.fillStyle = colour; g.font = font; g.fillText(part, pad, at); }
+      break;
     }
-    g.fillStyle = "#b9c9c6";
-    g.font = "28px system-ui, sans-serif";
-    for (const line of words.small ?? []) for (const part of wrap(g, line, wide - 2 * pad)) { g.fillText(part, pad, y); y += 36; }
     g.textBaseline = "middle";
     g.textAlign = "center";
-    g.font = "600 34px system-ui, sans-serif";
-    places(words.buttons.length).forEach((b, i) => {
+    buttons.forEach((b, i) => {
       g.fillStyle = "#9cf5e3";
       g.fillRect(b.x, b.y, b.w, b.h);
       g.fillStyle = "#101719";
-      g.fillText(words.buttons[i].label, b.x + b.w / 2, b.y + b.h / 2, b.w - 20);
+      g.font = "600 " + (words.stacked ? 48 : 38) + "px system-ui, sans-serif";
+      const parts = wrap(g, words.buttons[i].label, b.w - 28);
+      parts.forEach((part, k) => g.fillText(part, b.x + b.w / 2, b.y + b.h / 2 + (k - (parts.length - 1) / 2) * 42, b.w - 20));
     });
     g.textAlign = "left";
     this.texture.needsUpdate = true;
   }
-  /** Beside what the visitor looks at: `right`, `down` and `ahead` in metres from their head, turned to face them. */
-  show(right: number, down: number, ahead: number, width: number) {
-    this.hide();
+  private put?: [right: number, down: number, ahead: number, width: number];
+  private aside?: number;
+  /** Which way they look, on the level. */
+  private looking() {
     const xr = this.kit.editorXR?.(), forward = new T.Vector3(0, 0, -1);
     if (xr?.isPresenting) forward.transformDirection(xr.getCamera().matrixWorld);
     forward.setY(0);
-    if (forward.lengthSq() < .01) forward.set(0, 0, -1);
-    forward.normalize();
-    const { head } = this.kit;
+    return forward.lengthSq() < .01 ? forward.set(0, 0, -1) : forward.normalize();
+  }
+  /** Where they look now: `right`, `down` and `ahead` in metres from their head, turned to face them. */
+  show(right: number, down: number, ahead: number, width: number) {
+    this.hide();
+    this.put = [right, down, ahead, width];
+    const forward = this.looking(), { head } = this.kit;
     const x = head.x + forward.x * ahead - forward.z * right, z = head.z + forward.z * ahead + forward.x * right;
+    this.at.set(x, 0, z);
     this.away = this.kit.panel({
       kind: "custom", title: "Quest tests", texture: this.texture, aspect: wide / high,
-      onPress: (px, py) => this.words.buttons[pressed(px, py, this.words.buttons.length)]?.act(),
+      onPress: (px, py) => this.words.buttons[pressed(px, py, this.words.buttons.length, this.words.stacked)]?.act(),
       onClose: () => { this.away = undefined; },
     }, { position: [x, head.y - down, z], yaw: Math.atan2(head.x - x, head.z - z) * 180 / Math.PI, pitch: 0, width });
+  }
+  private readonly at = new T.Vector3();
+  /** Each frame it should stay in front of them: brought round once they have looked well away from it for a moment. */
+  follow(now: number) {
+    if (!this.away || !this.put) return;
+    const to = this.at.clone().sub(this.kit.head).setY(0), far = to.length(), turned = Math.atan2(this.put[0], this.put[2]);
+    const angle = Math.abs(this.looking().angleTo(to) - Math.abs(turned));
+    if (angle < Math.PI / 5 && far < 2.5) this.aside = undefined;
+    else if (now - (this.aside ??= now) > 600) {
+      this.aside = undefined;
+      this.show(...this.put);
+    }
   }
   hide() {
     const away = this.away;
@@ -169,16 +210,23 @@ export function followed(r: { behind?: [number, number]; after?: [number, number
 }
 
 const speedLabel = "Speed test · 4 minutes", sculptLabel = "Sculpting · 4 minutes";
-/** The speed test's own result rows, in the order they are read out. */
-const results = ["forge-route-verdict", "forge-route-worst", "forge-route-chip", "forge-route-status"];
-const sendRow = "forge-route-share-send", sendHint = "To send it, turn your left wrist up, read what goes, and press Send to BitPulse.";
+/** What the speed test's own rows say, by the end of their names: one report, one set of words, here and on the wrist. */
+const resultRows = ["verdict", "status", "share-status"], sentRows = ["share-ran", "share-load", "share-what", "share-names", "share-worked", "share-when", "worst", "chip"];
+const sendShort = "Send gives BitPulse's operator these numbers, your browser, your headset and the day. No name, no account.";
+/** Straight ahead, a little under the eyes, between the hands and above where they rest. */
+const ahead = [0, .1, 1.2, .95] as const;
 
 export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; start: boolean; where: () => ReturnType<typeof whereItRan> }) {
   const c = kit.controls, board = new Board(kit);
   /** Beside every step and result, before anything is sent. */
   const small = () => { const { ran, load } = o.where(); return load ? [ran, load] : [ran]; };
   let phase: "" | "speed-wait" | "speed-open" | "speed-run" | "speed-done" | "opening" | "sculpt-wait" | "sculpt-fit" | "sculpt-on" = "";
-  let strokes = new Strokes(), offered = false, nextRead = 0, root = f.root;
+  let strokes = new Strokes(), offered = 0, nextRead = 0, root = f.root, page = 0, tidied = false;
+  const rowsNow = () => {
+    const all = c.view().sections.flatMap((s) => s.items);
+    return (id: string) => all.find((r) => r.id === "forge-route-" + id)?.label || "";
+  };
+  const press = (id: string) => () => { c.run("forge-route-" + id); nextRead = 0; };
   const back: Press = {
     label: "Back to Forge",
     act() {
@@ -189,6 +237,47 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
     },
   };
   const list = () => { c.add(); c.signal("show:" + section); };
+  function ready(status = "") {
+    board.say({
+      title: speedLabel,
+      lines: [...(status ? [status] : []), "Press Start, look straight ahead and touch nothing.", "It moves you between nine views for about 90 seconds. Opening the menu stops it.", "Nothing is sent. You see the result first, and choose."],
+      small: small(),
+      buttons: [{ label: "Start", act: begin }, back],
+    });
+  }
+  /** The same Start as on the wrist: this opens its question and answers it, and the test shuts the menu itself. */
+  function begin() {
+    phase = "speed-open";
+    f.displays.comparison?.();
+    c.run("forge-route-start");
+    nextRead = 0;
+  }
+  /** The result, and everything Send would give, before the press. The rows are the wrist's own. */
+  function result() {
+    const says = rowsNow(), send = says("share-send"), quest = says("share-quest"), goes = says("share-what");
+    const turn = (to: number) => () => { page = to; nextRead = 0; result(); };
+    const more = goes ? pages(sentRows.map(says).filter(Boolean)) : [];
+    if (page > more.length) page = 0;
+    if (page) return board.say({
+      title: "What Send gives · " + page + " of " + more.length,
+      lines: more[page - 1],
+      buttons: [...(page < more.length ? [{ label: "More", act: turn(page + 1) }] : []), { label: "Back to the result", act: turn(0) }],
+    });
+    board.say({
+      title: "Speed test · your result",
+      lines: [...resultRows.map(says).filter(Boolean), ...(goes ? [sendShort] : [])],
+      small: [o.where().name],
+      buttons: [
+        // Until they say which Quest it is, that is the first press, and Send comes after it.
+        ...(send && quest !== whichQuest ? [{ label: send, act: press("share-send") }] : []),
+        ...(quest ? [{ label: quest === whichQuest ? "Which Quest is this?" : quest.replace(" · press to change", " · change"), act: press("share-quest") }] : []),
+        ...(goes ? [{ label: "What is sent", act: turn(1) }] : []),
+        // Stopped before it had an answer.
+        ...(says("verdict") ? [] : [{ label: "Start again", act: begin }]),
+        back,
+      ],
+    });
+  }
 
   function speed() {
     if (!o.bellwater) {
@@ -223,6 +312,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
       buttons: felt ? [back] : ["Instant", "A beat behind", "Laggy"].map((label) => ({ label, act: () => say(label.toLowerCase()) })),
     });
     say();
+    board.show(...ahead);
   }
 
   c.addSection({ id: section, label: "Quest tests", icon: "vr", note: () => o.where().name });
@@ -244,40 +334,53 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
     const settled = f.inXR && f.ready && !f.transitioning && !kit.crossingActive?.();
     // The button beside the opening map, until they draw, open another map or put it away.
     if (o.start && !offered && settled && f.view.active && !phase) {
-      offered = true;
+      offered = now || 1;
       root = f.root;
-      board.say({ title: "Quest tests", lines: ["Speed or sculpting, about four minutes each. One press sets it up."], buttons: [{ label: "Open", act: list }] });
-      board.show(.42, .25, .85, .42);
-    } else if (offered && !phase && o.start && board.up && (f.root !== root || f.busyDrawing)) {
-      o.start = false;
-      board.hide();
+      board.say({
+        title: "Quest tests", stacked: true, lines: ["One press sets it all up."],
+        buttons: [{ label: speedLabel, act: speed }, { label: sculptLabel, act: () => void sculpting() }],
+      });
+      board.show(...ahead);
+    } else if (offered && !phase && o.start && board.up) {
+      if (f.root !== root || f.busyDrawing) {
+        o.start = false;
+        board.hide();
+        // The first look round as VR begins; after that it stays where it is, out of the way of the map.
+      } else if (now - offered < 8000) board.follow(now);
     }
     if (!phase) return;
     if (phase === "speed-wait" && settled) {
       phase = "speed-open";
-      board.say({
-        title: speedLabel,
-        lines: ["1. Press Run & send on your wrist.", "2. Look straight ahead and touch nothing. It moves you between nine views.", "Opening the menu stops it. Your result comes up here."],
-        small: small(),
-        buttons: [back],
-      });
-      board.show(-.75, .1, 1.25, .8);
-      f.displays.comparison?.();
+      ready();
+      board.show(...ahead);
     } else if (phase === "speed-open" && f.benchmarkFrame) {
       // Out of the picture while it measures.
       board.hide();
       phase = "speed-run";
+    } else if (phase === "speed-open") {
+      if (!board.up) return void (phase = "");
+      board.follow(now);
+      if (now < nextRead) return;
+      nextRead = now + 500;
+      // Why it didn't start, if it didn't.
+      ready(rowsNow()("status"));
     } else if (phase === "speed-run" && !f.benchmarkFrame && settled) {
       phase = "speed-done";
-      nextRead = 0;
-      board.show(0, .1, 1.25, .9);
-    } else if (phase === "speed-done" && now >= nextRead) {
+      nextRead = page = 0;
+      tidied = false;
+      result();
+      board.show(...ahead);
+    } else if (phase === "speed-done") {
+      if (!board.up) return void (phase = "");
+      board.follow(now);
+      if (now < nextRead) return;
       nextRead = now + 500;
-      const rows = c.view().sections.flatMap((s) => s.items);
-      const lines = results.flatMap((id) => rows.find((r) => r.id === id)?.label || []);
-      if (rows.some((r) => r.id === sendRow)) lines.push(sendHint);
-      board.say({ title: "Speed test · your result", lines, small: small(), buttons: [back] });
-      if (!board.up) phase = "";
+      result();
+      // The test ends by opening the same result on the wrist, across this one. It stays a press away in the menu.
+      if (!tidied && rowsNow()("verdict")) {
+        tidied = true;
+        kit.closeEditor?.();
+      }
     } else if (phase === "sculpt-wait" && settled) {
       phase = "sculpt-fit";
       f.panel = "terrain";
@@ -298,7 +401,8 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
         small: small(),
         buttons: [{ label: "Done", act: finish }, back],
       });
-      board.show(-.52, .15, .85, .5);
+      // Beside the table, above the hand that rests there.
+      board.show(-.62, -.1, 1.1, .7);
     } else if (phase === "sculpt-on") strokes.read(f.busyDrawing, kit.monitor?.reading);
   };
 }
