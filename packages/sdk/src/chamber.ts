@@ -39,6 +39,7 @@ import { prefersReducedMotion } from "./reduced-motion.js";
 import type { DoorSurface } from "./portal-threshold.js";
 import { wormhole } from "./wormhole.js";
 import { hypot } from "@nswp/core";
+import { noteHit } from "./press-pointer.js";
 
 const R = 1.8; // from the middle to the wall
 /**
@@ -965,6 +966,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
       const hit = ray.intersectObject(cardMesh, false)[0];
       if (!hit?.uv) return null;
       const target = cardAt(laid, hit.uv.x * laid.width, (1 - hit.uv.y) * laid.height, scroll);
+      if (target) noteHit(raycaster, hit);
       return target ? `card:${target}` : null;
     },
     aim(hit) {
