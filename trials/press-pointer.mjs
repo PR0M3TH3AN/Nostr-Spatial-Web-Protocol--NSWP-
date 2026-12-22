@@ -245,22 +245,22 @@ try {
     [ctl.quaternion.x, ctl.quaternion.y, ctl.quaternion.z, ctl.quaternion.w] = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
   });
   await page.waitForTimeout(1500);
-  /** A place on the arch's face, in shares of half its width from its middle; and how far off a place is, the same way. */
-  const onArch = (out, place) =>
-    page.evaluate(
-      ([out, place]) => {
-        const m = window.__nswpTest.console.group.getObjectByName("nswp-arch");
-        m.updateWorldMatrix(true, false);
-        m.geometry.computeBoundingBox();
-        const half = m.geometry.boundingBox.max.x;
-        const p = m.position.clone();
-        return place ? m.worldToLocal(p.set(...place)).x / half : m.localToWorld(p.set(half * out, 0, 0)).toArray();
-      },
-      [out, place],
-    );
+  /** A place on the arch's face, `out` halves of its width from its middle; and how far out the dot is, the same way. */
+  const onArch = (out) =>
+    page.evaluate((out) => {
+      const m = window.__nswpTest.console.group.getObjectByName("nswp-arch");
+      m.updateWorldMatrix(true, false);
+      m.geometry.computeBoundingBox();
+      const half = m.geometry.boundingBox.max.x;
+      if (out !== null) return m.localToWorld(m.position.clone().set(half * out, 0, 0)).toArray();
+      let top = m;
+      while (top.parent) top = top.parent;
+      return m.worldToLocal(top.getObjectByName("nswp-press-dot").getWorldPosition(m.position.clone())).x / half;
+    }, out);
   const beside = await pointed(await onArch(1.25));
-  const across = await onArch(0, beside.at);
-  check("just beside the arch, where it still takes a press: the dot is on the arch's edge", beside.on === "panel" && beside.dot === 1 && Math.abs(Math.abs(across) - 1) < 0.1, { beside, across });
+  const out = await onArch(null);
+  check("just beside the arch, where it still takes a press: the dot is on the arch's edge", beside.on === "panel" && beside.dot === 1 && Math.abs(Math.abs(out) - 1) < 0.06, { beside, out });
+  console.log("the dot beside the arch, in halves of its width from its middle:", out);
   await shot("arch");
 
   check("nothing went wrong on the page", errors.length === 0, errors);
