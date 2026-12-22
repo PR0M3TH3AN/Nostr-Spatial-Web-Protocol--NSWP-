@@ -16,14 +16,14 @@ import type { PressDoes } from "@nswp/core";
 
 /** How it looks and how long it takes. First guesses at the Quest's own: here together, to be changed after a headset has shown them. */
 export const PRESS_POINTER = {
-  /** The line, in metres: it begins this far in front of the hand, and has faded out by `ends`. */
-  begins: 0.04,
+  /** The line, in metres: it begins this far in front of where the hand's ray does, its tip, and has faded out by `ends`. */
+  begins: 0,
   ends: 0.28,
   /** Its width at the hand and where it fades out, in metres. */
   width: [0.005, 0.0015],
   lineAlpha: 0.85,
   /** The dot, in degrees across as the eye sees it, and its size while the trigger is down. */
-  dot: 0.6,
+  dot: 0.8,
   pressed: 0.65,
   /** Nearer than this, in metres, a finger is at the thing: the dot alone. */
   touching: 0.12,
@@ -94,7 +94,7 @@ function soft(at: number[], shade: number[], index: number[]): THREE.BufferGeome
   return g;
 }
 
-/** The line, lying along z from the hand: brightest a little way out, rounded at its start, nothing at its end. */
+/** The line, lying along z from the hand: brightest at the tip, rounded there, nothing at its end. */
 function lineShape(): THREE.BufferGeometry {
   const { begins, ends, width } = PRESS_POINTER;
   const steps = 10;
@@ -104,7 +104,7 @@ function lineShape(): THREE.BufferGeometry {
   for (let i = 0; i <= steps; i++) {
     const k = i / steps;
     const half = ((width[0] + (width[1] - width[0]) * k) / 2) * (i === 0 ? 0.3 : 1);
-    const clear = i === 0 ? 0 : (1 - k) ** 1.4;
+    const clear = (1 - k) ** 1.4;
     for (const [x, a] of [[-half, 0], [0, clear], [half, 0]] as const) {
       at.push(x, 0, begins + (ends - begins) * k);
       shade.push(1, 1, 1, a);
@@ -114,11 +114,11 @@ function lineShape(): THREE.BufferGeometry {
   return soft(at, shade, index);
 }
 
-/** The dot, one across: white and filled, with a faint dark edge fading out, so it is seen on a white sign too. */
+/** The dot, one across: white and filled, with a thin dark edge, soft on its outer side, so it is seen on a bright thing too. */
 function dotShape(): THREE.BufferGeometry {
   const around = 28;
   // How far out, how light, how solid.
-  const rings = [[0.42, 1, 1], [0.5, 1, 0.9], [0.54, 0, 0.28], [0.74, 0, 0]] as const;
+  const rings = [[0.46, 1, 1], [0.5, 1, 1], [0.52, 0, 0.8], [0.58, 0, 0.7], [0.68, 0, 0]] as const;
   const at = [0, 0, 0];
   const shade = [1, 1, 1, 1];
   const index: number[] = [];
