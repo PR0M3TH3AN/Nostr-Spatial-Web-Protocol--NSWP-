@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The menu on the wrist sits where the owner set it by hand.** The arch, the world's button and the open menu are smaller and closer to the hand, on both arms and both faces of the wrist, in the kit's worlds and in Godot (`FOREARM`, `ARM_TILE`, `ARM_MENU`). The two buttons can still be pressed over their old, larger area (`ARM_TILE.press`), and what the kit says while the menu is open lies below them instead of over them.
 - **At a desk with no headset, a world that takes the screen has it at once again.** In 0.173.0 the whole bar stayed up to 8 seconds, over the world's own buttons (the Forge's "Worlds" and undo). It now stays only where VR can be entered from it: a headset's browser, or a computer with a headset plugged in.
 
 ## 0.173.0

@@ -53,16 +53,17 @@ export const ARM_UP = {
 } as const;
 
 /**
- * The arch and the world's tile on the forearm: each 4.5 cm wide, 1 cm apart. At the 45 cm or so a forearm turned up
- * is from the eyes, that is 5.7° across: the floating arch's 15 cm at 75 cm was 11.4°, a pointing target of the same
- * order as the bar's keys.
+ * The arch and the world's tile on the forearm: each 3.1 cm wide, 1 cm apart, as the owner set them by hand
+ * (2026-12-21; 4.5 cm before). At the 45 cm or so a forearm turned up is from the eyes, that is 3.9° across. What a ray
+ * can press is as large as it was, `press` wide about each one's middle and not drawn; where the two areas meet, the
+ * tile whose middle is nearer has it.
  */
-export const ARM_TILE = { width: 0.045, gap: 0.01 } as const;
+export const ARM_TILE = { width: 0.031, gap: 0.01, press: 0.045 } as const;
 /**
- * The menu opened on the arm: the same horizontal menu with its bar, at 0.3 of its floating size, so 0.3 m wide, about
- * the forearm's length (the owner's drawing, 2026-12-11), lying flat beside the forearm in its own plane (`armPlace`).
- * At the 40 to 50 cm a forearm turned to the eyes is from them, that is 34° to 40° across: its words about seven
- * tenths the size of the floating menu's. `above` and `towardEyes` are what an engine script before version 30 placed
+ * The menu opened on the arm: the same horizontal menu with its bar, at 0.26 of its floating size, so 0.26 m wide, about
+ * the forearm's length (the owner's drawing, 2026-12-11; set by hand 2026-12-21, 0.3 before), lying flat beside the
+ * forearm in its own plane, within 1.5° (`armPlace`). At the 40 to 50 cm a forearm turned to the eyes is from them,
+ * that is 29° to 36° across: its words about six tenths the size of the floating menu's. `above` and `towardEyes` are what an engine script before version 30 placed
  * it by (12 cm above the forearm, a fifth of the way to the eyes); `hands()` now answers `armPlace` instead.
  *
  * Opened before a hand's pose is tracked (the first frames after a crossing, 2026-12-16: "The menus got very large"),
@@ -70,7 +71,7 @@ export const ARM_TILE = { width: 0.045, gap: 0.01 } as const;
  * forearm is there to put it on. `waitS`: how long a session with no hand or controller at all is taken for one whose
  * hands haven't come yet; after that, nothing having come, the menu is a floating one (gaze and pinch).
  */
-export const ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 } as const;
+export const ARM_MENU = { scale: 0.26, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 } as const;
 
 /**
  * The forearm, from a hand's grip (docs/backlog/headset-menu-on-the-arm.md, "Where it sits, from the owner's Quest").
@@ -88,21 +89,24 @@ export const ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2, ahead: 0.45,
  */
 export const FOREARM = {
   /** The wrist from the grip, in the grip's own space: toward the back of the hand (against `palm`), along y, along z. */
-  wrist: { back: 0.038, y: 0.056, z: 0.008 },
+  wrist: { back: 0.021, y: 0.0335, z: 0.0335 },
   /** The way up the forearm from the wrist, in the grip's own space: against `palm`, along y, along z. */
   elbow: { back: 0.122, y: 0.702, z: 0.702 },
   /**
    * The arch, a watch face just behind the wrist: this far up the forearm from the wrist, and this far off its
    * middle, on the face seen.
    */
-  tiles: { up: 0.05, off: 0.035 },
+  tiles: { up: 0.0805, off: 0.035 },
   /**
    * The menu, beside the forearm on its edge that is up as the eyes see it (the owner's drawing: up and away from the
    * arm), its bar along that edge and the sheet beyond it, so its words are upright: the middle of its lower edge this
    * far up the forearm from the wrist (`along`), this far from the forearm's middle toward that edge (`edge`, past
-   * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface).
+   * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface). Then
+   * two turns, in degrees, the same on both arms: `around`, the whole menu round the forearm as one piece, about the
+   * line up it through the wrist, from the face seen (0) toward the edge the menu is on (90); and `tip`, about its own
+   * right through the middle of its lower edge, its top edge toward the eyes.
    */
-  menu: { along: 0.14, edge: 0.045, lift: 0.02 },
+  menu: { along: 0.103, edge: 0.0265, lift: 0.0045, around: -13, tip: -11.5 },
   /**
    * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
    * other edge must be seen above the one the menu is on before it moves there.
@@ -166,6 +170,12 @@ const armOff = (from: Vec3, by: Vec3, k: number): [number, number, number] => [f
 /** `v` with its share along the unit `along` taken out, made unit: or `or`. */
 const armAcross = (v: Vec3, along: Vec3, or: Vec3) => armNorm(armOff(v, along, -armDot(v, along)), or);
 
+/** Two ways square to each other, turned `degrees` in their own plane, `a` toward `b`. */
+const armTurned = (a: Vec3, b: Vec3, degrees: number): { a: Vec3; b: Vec3 } => {
+  const [c, s] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+  return { a: [a[0] * c + b[0] * s, a[1] * c + b[1] * s, a[2] * c + b[2] * s], b: [b[0] * c - a[0] * s, b[1] * c - a[1] * s, b[2] * c - a[2] * s] };
+};
+
 /**
  * Where the arch and the menu go on the forearm of the hand whose grip this is, seen from `head`. The same in every
  * world: console.ts places by it, and `hands()` answers it to an engine. `was` is what it chose last frame (`seen`
@@ -203,8 +213,11 @@ export function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?
   const tiles = armOff(armOff(wrist, elbow, FOREARM.tiles.up), top, FOREARM.tiles.off);
   const world = armOff(tiles, elbow, ARM_TILE.width + ARM_TILE.gap);
   const m = FOREARM.menu;
-  const foot = armOff(armOff(armOff(wrist, elbow, m.along), out, m.edge), top, m.lift);
-  return { wrist, elbow, top, seen, out, edge, tiles, world, arch: flat, menu: { foot, ...flat } };
+  // Round the forearm, both ways turned together; then tipped about its own right, its foot where it was.
+  const round = armTurned(top, out, m.around);
+  const foot = armOff(armOff(armOff(wrist, elbow, m.along), round.b, m.edge), round.a, m.lift);
+  const tipped = armTurned(round.b, round.a, m.tip);
+  return { wrist, elbow, top, seen, out, edge, tiles, world, arch: flat, menu: { foot, right, up: tipped.a, face: tipped.b } };
 }
 
 /** The line said once, the first time a visitor is in a headset: how to find the menu. */

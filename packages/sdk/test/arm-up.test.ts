@@ -204,8 +204,12 @@ describe("where the arch and the menu sit on the forearm (the owner's Quest and 
       // forearm, not from the eyes.
       const foot = v(p.menu.foot).sub(v(p.wrist));
       expect(foot.dot(v(p.elbow)), "up the forearm").toBeCloseTo(FOREARM.menu.along, 3);
-      expect(foot.dot(v(p.out)), "beside it, past its edge").toBeCloseTo(FOREARM.menu.edge, 3);
-      expect(foot.dot(v(p.top)), "about its surface on the face seen").toBeCloseTo(FOREARM.menu.lift, 3);
+      // As the owner set it by hand (2026-12-21): round the forearm by -13°, away from the edge it is on, so a little
+      // nearer the middle and higher off it; then tipped back by 11.5°, which leaves it all but flat (above).
+      expect(foot.dot(v(p.out)), "beside it, past its edge").toBeCloseTo(0.0248, 3);
+      expect(foot.dot(v(p.top)), "about its surface on the face seen").toBeCloseTo(0.0103, 3);
+      expect(v(p.menu.up).angleTo(v(p.out)) / DEG, "round and tip together").toBeCloseTo(1.5, 3);
+      expect(v(p.menu.up).dot(v(p.top)), "its top edge toward the eyes").toBeGreaterThan(0);
     });
   }
 
