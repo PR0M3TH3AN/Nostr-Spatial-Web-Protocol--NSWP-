@@ -6,7 +6,7 @@
 import { VISITOR_DEFAULTS } from "@nswp/core";
 import * as THREE from "three";
 import { askClientForMic, clientRoomWord, clientSpokeMenu, mayShareScreen, micLentHere, screenNotHere } from "./client-frame.js";
-import { namedHere } from "./index.js";
+import { clientBelieved } from "./index.js";
 import { CHAT_LIMITS, emojiOnly, cleanLightningAddress, DEFAULT_RELAYS, guestName, DELETION_KIND, encodeNpub, shortNpub, verifyEvent, type NostrEvent, type SignerMore } from "@nswp/core";
 import { askOwn, relaysOf, sendWell } from "./relay-book.js";
 import { type Member, type RoomSession } from "./room.js";
@@ -1269,7 +1269,7 @@ export function addRoomControls(
         // index.ts), so they are joined as they will be seen; and, from its own record that their microphone was on
         // where they were (never a link's), the microphone is opened here at once, the browser asked now, and shown on
         // the bar before anything is said.
-        const word = carried.from !== "refresh" ? await clientRoomWord(namedHere) : null;
+        const word = carried.from !== "refresh" ? await clientRoomWord(clientBelieved) : null;
         // Arriving unseen: nothing joined, Join where it always is.
         if (carried.from === "arrived" && arrivesUnseen()) return;
         await presence.join(carried.from === "refresh" ? invited : null);

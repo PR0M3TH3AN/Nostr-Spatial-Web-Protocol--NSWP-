@@ -73,6 +73,10 @@ comfortable. The line about the menu waits as well: until no board has been in
 the way for half a second, or for half a minute at most. The kit's panels,
 keyboard, library and crossing card count by themselves.
 
+A world on our own page has its signs (`kit.sign`) counted, and names any other
+board with `kit.readable(board)`; a scene made from the template, with
+`ctx.readable(board)`. Both return how to stop.
+
 **Both hands pointing: one lit, the lead hand's.** A page that walks its
 controllers each frame and keeps the last one's target lights the right hand's
 row while the left presses another. Ask `createLeadHand()` (from `nswp-sdk`)
@@ -263,8 +267,8 @@ The hand takes nothing again until it is opened and squeezed once more.
 **Something that comes and goes**, such as a crate that breaks: `grabbable` returns a function that takes it back. Held just
 then, the hand is free at once, the ring goes, and `onRelease` is called with a throw of nought. The kit leaves the thing
 where it is and moves it no more, also one that was flying. Taking it back twice is no error. A world built on our page has both without the input: `kit.grabbable`
-returns the same function, also for a thing given before the headset's input is there, and `kit.letGo(mesh)` lets go. In a
-page of your own, `createEarlyGrabs()` does that: hand its `grabbable` and `letGo` to your world's code, and call
+returns the same function, also for a thing given before the headset's input is there, and `kit.letGo(mesh)` lets go; in a scene made from the template,
+`ctx.grabbable` and `ctx.letGo(mesh)`. In a page of your own, `createEarlyGrabs()` does that: hand its `grabbable` and `letGo` to your world's code, and call
 `begin(input)` once you have made the input.
 
 ```js
@@ -1622,9 +1626,11 @@ const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kep
   put back on up to six relays that answered without it
   (`RELAY_PICK.mend`), each once a day; their relay list is kept on the
   device and put back on a usual relay that lacks it. `state` is "none"
-  only once every relay there was to ask was asked and at least half of
+  only once every relay there was to ask was asked and more than half of
   them, never fewer than three, answered to the end; otherwise
-  "unreached", never "empty". Someone else's note gets the first look only.
+  "unreached", never "empty". A relay silent three times over more than a
+  day has no more say in it until it answers. Someone else's note gets the
+  first look only, and there half is enough.
 - **If nothing takes it at all,** the rest of the usual relays are tried once.
 - **If still nothing, there is a backup** (NIP-66). Relay monitors publish
   which relays they found working. The kit asks for that only then, takes
@@ -1636,7 +1642,15 @@ const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kep
   sent to a backup: it goes where its reader said, or nowhere.
 - **For a page that calls relays itself,** `queryBacked` and
   `publishBacked` (from `nswp-sdk/ui`) are called exactly as the core's
-  `queryRelays` and `publishEvent`, with the backup behind them.
+  `queryRelays` and `publishEvent`, with the backup behind them. A backup's
+  "nothing here" says nothing of a person's notes: none was ever sent to it.
+- **Before your page writes a first note of someone's** (their settings, a
+  list), because it found none: ask
+  `surelyNone(answer.relays, Date.now(), theirRelays)` (from `nswp-sdk/ui`).
+  True only when every one of their relays answered and none had it, but for
+  those that refuse to be read or have long been silent. False: keep what you
+  have on the device, and look again later. A note written over one you only
+  failed to reach is lost.
 - What is remembered is about relays, never about a person, and is sent
   nowhere. A visitor's relay list is theirs: the kit never changes it.
 

@@ -705,6 +705,28 @@ describe("a save and another device", () => {
       expect([0, 1, 2, 3].map((h) => silent(h * H))).toEqual([false, false, false, false]);
     });
 
+    it("with the person's own relays named, is every one of theirs, and nobody else's word", () => {
+      store();
+      const spares = Object.fromEntries([1, 2, 3, 4].map((n) => [`wss://spare-${n}.example`, "eose"]));
+      const BITRELAY = "wss://relay.bitblocks.network";
+      // Four backups and one of theirs say nothing: the other one of theirs may have it.
+      expect(surelyNone({ [one]: "eose", [slow]: "timeout", ...spares }, T, [one, slow])).toBe(false);
+      expect(surelyNone({ [one]: "timeout", [slow]: "timeout", ...spares }, T, [one, slow])).toBe(false);
+      expect(surelyNone({ [one]: "eose", [two]: "eose", [slow]: "timeout" }, T, [one, `${two}/`])).toBe(true);
+      // One of theirs never asked, or none of theirs named, is no answer. One that lets nobody read has no say.
+      expect(surelyNone({ [one]: "eose" }, T, [one, two])).toBe(false);
+      expect(surelyNone(spares, T, [])).toBe(false);
+      expect(surelyNone({ [one]: "eose", [two]: "closed: auth-required: sign in" }, T, [one, two])).toBe(true);
+      // BitRelay beside others isn't counted, either way; alone it is.
+      expect([surelyNone({ [one]: "timeout", [BITRELAY]: "eose" }, T, [one, BITRELAY]), surelyNone({ [one]: "eose", [BITRELAY]: "timeout" }, T, [one, BITRELAY]), surelyNone({ [BITRELAY]: "eose" }, T, [BITRELAY])]).toEqual([false, true, true]);
+    });
+
+    it("waits for one of theirs that is silent until it has been so three times over a day", () => {
+      store();
+      const at = (h: number) => surelyNone({ [one]: "eose", [slow]: "timeout" }, T + h * H, [one, slow]);
+      expect([at(0), at(23), at(25)]).toEqual([false, false, true]);
+    });
+
     it("reads a number, as first kept, as one silence, and anything broken as none", () => {
       store({ [slow]: T });
       expect([24 * H, 48 * H].map(silent)).toEqual([false, true]);

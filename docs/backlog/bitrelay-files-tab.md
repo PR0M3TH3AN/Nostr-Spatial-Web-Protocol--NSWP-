@@ -55,3 +55,9 @@
   folders and private files stay the same ones BitLogin and BitPortal show. The framed BitLogin panel goes.
 - **What stays from above:** one Drive everywhere, Blossom underneath, and BitRelay's own parts (the meter, its file
   host, reported and held marks).
+
+## Asked once, then open (decided 2026-12-22)
+
+"Yes, ask once". The first time somebody opens their files on BitRelay, BitLogin asks "Let BitRelay open your files?". Each person
+presses Allow once. The answer is kept with their account, so another device doesn't ask again. Not built yet: it comes with
+BitLogin's part that lets a site draw the files itself, and BitRelay's page already has the words for "not yet allowed".

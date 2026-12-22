@@ -330,10 +330,12 @@ act on it:
   microphone without a press: it asks the browser at once, shows the
   microphone on before anything is said, and tells the visitor it is on. The
   world believes the word only from a client it names itself (its own
-  default Airlock's site, its signer's, or a client it lists): the page
-  above's origin, as the browser gives it with the word, must be one of
-  those. Never by what an arrival says, since a link writes that. Anything
-  else that frames the world is not believed about it.
+  default Airlock's site, its signer's, or a client it lists) or one on its
+  own site: the page above's origin, as the browser gives it with the word,
+  must be one of those. An origin that isn't a web address (`null`, as every
+  sandboxed page's is) is nobody's own site. Never by what an arrival says,
+  since a link writes that. Anything else that frames the world is not
+  believed about it.
   A client that says nothing, or a world that has waited 1.5 seconds without
   its word, offers the microphone in one press, as above. So does a world
   whose client says the microphone was on where the arrival has no `mic`: it
@@ -770,6 +772,9 @@ Plain data. Nothing in it is run, and every word is shown as text.
   "A guest"; only where `named`),
   `signIn` (where the world's own way of signing in stands: `none`,
   `ready`, `asking` or `unanswered`),
+  `signOut` (whether the world does anything when the client says
+  `sign: "out"`, below: `false` where it doesn't, and the client then
+  shows no "Sign out"; a world that doesn't say is taken to),
   `holding` (the address of what is in their hand), `heldSide` (`left`
   while what is held is in the left hand, drawn low on the left of the
   view at a desk and on a phone, so the client's lines said over the
@@ -888,7 +893,7 @@ describes the visitor's tabs has them left out as before.
 **You is the client's alone.** A world never puts a row there: a sign-in
 row under a world's name, naming a host, is exactly what a visitor should
 never be taught to trust. The world says facts (`state.named`,
-`state.guest`, `state.signIn`), and the client words its own rows from
+`state.guest`, `state.signIn`, `state.signOut`), and the client words its own rows from
 them: "Sign in to <the world>", "Asking your sign-in address…", "Your
 sign-in address didn't answer", "Sign out"; and to a guest account, "Other
 ways to sign in" and "Keep this guest as your account". A world never supplies

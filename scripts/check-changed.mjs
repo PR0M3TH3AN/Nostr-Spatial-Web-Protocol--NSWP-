@@ -40,6 +40,9 @@ export function readersOf(changed, tests) {
   return [...found];
 }
 
+/** What `template:parity` reads here: a pull request that changes one of these answers for what the template then lacks. */
+export const PARITY_READS = ["sites/shared/world.ts", "scripts/template-parity.mjs", "scripts/template-parity.json"];
+
 /** The repository's tests, as vitest collects them (vitest.config.mjs's TEST_FILES), with their text. */
 const repoTests = () =>
   execFileSync("git", ["ls-files", "--", ":(glob)packages/*/test/**/*.test.ts"], { cwd: root, encoding: "utf8" })
@@ -82,6 +85,12 @@ function main() {
     const status = step(words, "node", [script]);
     failed ||= status;
   }
+  // What the world template's page still owes ours, every time (a third of a second): our page used the pointer's line for
+  // three releases before 0.175.0's gate stopped on it (2026-12-22). It fails a pull request only that changed what it
+  // reads; for any other it is there to read.
+  const parity = step("what the world template's page owes ours (template:parity)", "node", ["scripts/template-parity.mjs"]);
+  if (changed.some((f) => PARITY_READS.includes(f))) failed ||= parity;
+  else if (parity) console.log("  Not this change's doing, so it doesn't fail here. The next release's gate stops on it.");
   if (code.length) {
     const tests = step(`the tests of what changed (vitest related, ${code.length} files)`, "npx", ["vitest", "related", "--run", "--passWithNoTests", ...code]);
     failed ||= tests;

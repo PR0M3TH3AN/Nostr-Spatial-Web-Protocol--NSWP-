@@ -10206,7 +10206,8 @@ ${roomName}`)));
       heldSide: s.heldSide === "left" && id(s.holding) ? "left" : "right",
       items: cleanItemsRule(s.items),
       hum: s.hum === true,
-      echo: s.echo === true
+      echo: s.echo === true,
+      ...typeof s.signOut === "boolean" ? { signOut: s.signOut } : {}
     };
   }
   var MENU_HAND_REFUSED = { icons: ["home", "menu"], words: ["home"] };
@@ -13398,7 +13399,8 @@ postMessage({ t: "started" });
       bitrelay || (bitrelay = next.includes(BITRELAY));
       return askFirst(next, filter, ms, RELAY_PICK.graceMs, query, now, asked2, events2, pending);
     };
-    const telling = () => [...asked2.entries()].filter(([url]) => url !== BITRELAY || asked2.size === 1).map(([, a]) => a);
+    const spare = /* @__PURE__ */ new Set();
+    const telling = () => [...asked2.entries()].filter(([url]) => !spare.has(url) && (url !== BITRELAY || asked2.size === 1)).map(([, a]) => a);
     const answered = () => telling().filter((a) => a.said === "eose").length;
     const counted = () => telling().filter((a) => !refusedReading(a.said)).length;
     const known = mine ? keptList(who2) : lists.get(who2) ?? null;
@@ -13416,7 +13418,7 @@ postMessage({ t: "started" });
         o.onWave?.(wave, askedOfOwn() + batch.length, own2.length);
         await ask(batch, RELAY_PICK.waveMs);
       }
-      if (events2.size === 0 && answered() < Math.max(RELAY_PICK.least, Math.ceil(counted() / 2))) {
+      if (events2.size === 0 && answered() < Math.max(RELAY_PICK.least, moreThanHalf(counted()))) {
         const wider = openOf(usualBeside(own2, o.usual), "read", now()).filter((u) => !asked2.has(u)).slice(0, ASK_WIDER);
         if (wider.length) await ask(wider, RELAY_PICK.waveMs);
       }
@@ -13428,17 +13430,18 @@ postMessage({ t: "started" });
     }
     if (answered() === 0 && events2.size === 0 && mayAskBackUp([...asked2.keys()], o)) {
       const more = (await foundRelays({ not: [...asked2.keys()], ...o.query ? { query: o.query } : {}, now })).open.slice(0, BACKUP_AT_ONCE);
+      for (const url of more) spare.add(url);
       if (more.length) await ask(more, first);
     }
     const all = [...events2.values()];
-    const saidBy = () => Object.fromEntries([...asked2.entries()].filter(([url, a]) => url !== BITRELAY || asked2.size === 1 || a.ids.size > 0).map(([url, a]) => [url, a.said]));
+    const saidBy = () => Object.fromEntries([...asked2.entries()].filter(([url, a]) => a.ids.size > 0 || !spare.has(url) && (url !== BITRELAY || asked2.size === 1)).map(([url, a]) => [url, a.said]));
     const relays = saidBy();
     let state = "found";
     if (!all.length) {
       const n = counted();
-      const need = Math.min(n, Math.max(3, Math.ceil(n / 2)));
       const everyOne = !mine || openOf(own2, "read", now()).every((u) => asked2.has(u) || bitrelay && u === BITRELAY);
-      state = n > 0 && answered() >= need && everyOne ? "none" : "unreached";
+      const enough = mine ? surelyNone(relays, now()) : n > 0 && answered() >= Math.min(n, Math.max(3, Math.ceil(n / 2)));
+      state = enough && everyOne ? "none" : "unreached";
     }
     const ownDevice = o.mine;
     const shown5 = newest(all);
@@ -13551,14 +13554,19 @@ postMessage({ t: "started" });
     }
     return out;
   };
-  function surelyNone(relays, now) {
-    const asked2 = Object.entries(relays).filter(([, said3]) => !refusedReading(said3));
-    const answered = asked2.filter(([, said3]) => said3 === "eose").length;
+  var moreThanHalf = (n) => Math.floor(n / 2) + 1;
+  function surelyNone(relays, now, own2) {
+    const said3 = new Map(Object.entries(relays).map(([url, word]) => [cleanRelayUrl(url) || url, word]));
+    const all = own2 ? [...new Set(own2.map((url) => cleanRelayUrl(url) || url))] : [...said3.keys()];
+    const counting = all.length > 1 ? all.filter((url) => url !== BITRELAY) : all;
+    if (counting.some((url) => !said3.has(url))) return false;
+    const asked2 = counting.map((url) => [url, said3.get(url)]).filter(([, word]) => !refusedReading(word));
+    const answered = asked2.filter(([, said4]) => said4 === "eose").length;
     if (!answered) return false;
     const silent = silences();
-    for (const [url, said3] of asked2) {
+    for (const [url, said4] of asked2) {
       const had = silent[url];
-      if (said3 === "eose") delete silent[url];
+      if (said4 === "eose") delete silent[url];
       else if (!had || had.last > now) silent[url] = { since: now, last: now, times: 1 };
       else if (now - had.last >= SILENT_GONE.apartMs) silent[url] = { since: had.since, last: now, times: had.times + 1 };
     }
@@ -13568,8 +13576,8 @@ postMessage({ t: "started" });
     } catch {
     }
     const gone = (s) => !!s && s.times >= SILENT_GONE.times && now - s.since >= SILENT_GONE.overMs;
-    const n = asked2.filter(([url, said3]) => said3 === "eose" || !gone(silent[url])).length;
-    return answered >= Math.min(n, Math.max(3, Math.floor(n / 2) + 1));
+    const n = asked2.filter(([url, said4]) => said4 === "eose" || !gone(silent[url])).length;
+    return answered >= (own2 ? n : Math.min(n, Math.max(3, moreThanHalf(n))));
   }
 
   // packages/sdk/src/profiles.ts
@@ -17382,7 +17390,7 @@ ${e.o.says}`;
       seenAs(held2.look, held2.avatar);
     }, CLIENT_WORD_MS) : void 0;
     onClientHas((word, origin) => {
-      if (word.said && namedHere(origin)) {
+      if (word.said && clientBelieved(origin)) {
         decided = true;
         clearTimeout(late);
         return seenAs(word.look, word.avatar);
@@ -17449,6 +17457,10 @@ ${e.o.says}`;
       }
     });
     return [...own2, ...trustedClients].includes(site);
+  }
+  function clientBelieved(origin) {
+    if (!origin) return false;
+    return namedHere(origin) || /^https?:\/\//.test(origin) && typeof location !== "undefined" && origin === location.origin;
   }
   function session() {
     try {
@@ -69499,6 +69511,15 @@ void main() {
       const boxes = viewCovers(["buttons"]).map((b) => ({ x: px(b.x), y: px(b.y), width: px(b.w), height: px(b.h) })).filter((b) => b.width > 0 && b.height > 0).slice(0, MENU_LIMITS.buttons);
       return boxes.length ? { buttons: boxes } : {};
     };
+    let toldNoSignOut = false;
+    const stateNow = () => {
+      const state = opts.state?.() ?? {};
+      if (state.named && !state.guest && !opts.signOut && !toldNoSignOut) {
+        toldNoSignOut = true;
+        globalThis.console?.warn?.('nswp: this page says who the visitor is (`named`) and gives portAbove no `signOut`, so the menu above offers no "Sign out" here. Give it one that forgets them on this page.');
+      }
+      return { ...state, signOut: !!opts.signOut };
+    };
     let last = "";
     let lastAt = -Infinity;
     let waiting3 = null;
@@ -69506,7 +69527,7 @@ void main() {
       waiting3 = null;
       if (!has) return;
       const view2 = controls2.view();
-      const world2 = { ...describeWorld(view2, opts.state?.(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView() };
+      const world2 = { ...describeWorld(view2, stateNow(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView() };
       const text2 = JSON.stringify(world2);
       if (text2 !== last) {
         last = text2;
@@ -78103,7 +78124,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       busy = true;
       void (async () => {
         try {
-          const word = carried2.from !== "refresh" ? await clientRoomWord(namedHere) : null;
+          const word = carried2.from !== "refresh" ? await clientRoomWord(clientBelieved) : null;
           if (carried2.from === "arrived" && arrivesUnseen()) return;
           await presence3.join(carried2.from === "refresh" ? invited : null);
           const open3 = opensMic(carried2, word);

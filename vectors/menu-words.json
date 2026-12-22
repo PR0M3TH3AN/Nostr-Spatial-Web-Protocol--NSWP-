@@ -398,6 +398,121 @@
       }
     },
     {
+      "name": "signs_out",
+      "why": "`signOut` is whether the world does anything when the client says `sign: \"out\"`.",
+      "world": {
+        "state": {
+          "signOut": true
+        }
+      },
+      "expect": {
+        "title": "",
+        "level": "full",
+        "keys": true,
+        "state": {
+          "room": {
+            "has": false,
+            "joined": false,
+            "mic": null,
+            "count": 0
+          },
+          "headset": {
+            "supported": false,
+            "presenting": false
+          },
+          "named": false,
+          "guest": false,
+          "signIn": "none",
+          "holding": "",
+          "heldSide": "right",
+          "items": "allowed",
+          "hum": false,
+          "echo": false,
+          "signOut": true
+        },
+        "target": [],
+        "loading": null,
+        "sections": []
+      }
+    },
+    {
+      "name": "cannot_sign_out",
+      "why": "An exact `false`: the client shows no Sign out there.",
+      "world": {
+        "state": {
+          "named": true,
+          "signOut": false
+        }
+      },
+      "expect": {
+        "title": "",
+        "level": "full",
+        "keys": true,
+        "state": {
+          "room": {
+            "has": false,
+            "joined": false,
+            "mic": null,
+            "count": 0
+          },
+          "headset": {
+            "supported": false,
+            "presenting": false
+          },
+          "named": true,
+          "guest": false,
+          "signIn": "none",
+          "holding": "",
+          "heldSide": "right",
+          "items": "allowed",
+          "hum": false,
+          "echo": false,
+          "signOut": false
+        },
+        "target": [],
+        "loading": null,
+        "sections": []
+      }
+    },
+    {
+      "name": "sign_out_not_said",
+      "why": "Anything but true or false is not said at all, as by an older page, and the client shows its Sign out as before.",
+      "world": {
+        "state": {
+          "named": true,
+          "signOut": "no"
+        }
+      },
+      "expect": {
+        "title": "",
+        "level": "full",
+        "keys": true,
+        "state": {
+          "room": {
+            "has": false,
+            "joined": false,
+            "mic": null,
+            "count": 0
+          },
+          "headset": {
+            "supported": false,
+            "presenting": false
+          },
+          "named": true,
+          "guest": false,
+          "signIn": "none",
+          "holding": "",
+          "heldSide": "right",
+          "items": "allowed",
+          "hum": false,
+          "echo": false
+        },
+        "target": [],
+        "loading": null,
+        "sections": []
+      }
+    },
+    {
       "name": "a_guest_nobody_named",
       "why": "`guest` is said of who the world has: where it has nobody (`named` false), it is not taken.",
       "world": {
