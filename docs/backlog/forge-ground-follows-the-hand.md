@@ -5,7 +5,8 @@
   longer strokes took longer than that". And: "i saw that we were hitting about 80FPS in quest browser at some point in the
   terrain edit test."
 - **Who:** the Forge session.
-- **State (2026-12-22):** a likely cause is found and two changes are on branches. Neither is merged or timed in a full run.
+- **State (2026-12-22):** the first change is **live in Forge** since 02:15 EST, build 94c78a67 from NSWP 1c3f471d (NSWP 2093).
+  Not tried on a Quest. The stop on letting go has its own change, built and tested, not merged.
 - **Related:** [forge-engine-areas](forge-engine-areas.md),
   [forge-quest-target-and-adaptive-lod](forge-quest-target-and-adaptive-lod.md).
 
@@ -18,13 +19,27 @@
   don't help with that part.
 - Only one preview runs at a time. A point drawn just after one has started waits for that one and then for its own.
 
-## What is being tried
+## What was done
 
-1. **Cut only the streams near the stroke.** In the same timings the first piece fell to between 2 and 21 ms.
-2. **Workers that share out what is left** (NSWP 1986), which should mostly shorten the wait after letting go.
+1. **Cut only the streams near the stroke: live** (NSWP 2093). Measured on the desktop in a made-up headset at Lantern Tarn:
 
-Each goes in only if it is clearly faster in repeated runs: for the first, the middle time while drawing at least a third
-lower. If the longest waits are still over a tenth of a second, the next step is to send the pieces nearest the hand first.
+   | | Before | After |
+   |---|---:|---:|
+   | How far the ground runs behind the hand, middle | 259 to 271 ms | 20 to 21 ms |
+   | The same, longest | 303 to 336 ms | 23 to 29 ms |
+   | First ground after the stroke begins | 137 to 173 ms | 21 to 23 ms |
+   | Finished ground after letting go | 758 to 947 ms | 552 to 616 ms |
+
+2. **Workers that share out what is left** (NSWP 1986): no faster in repeated runs, so it stays out.
+
+## What is next
+
+**The stop on letting go.** Most of what is left after a stroke is Forge planting the whole map again. It must remember the
+ground heights the plants looked at, and that memory stopped at 63,488. Lantern Tarn needs 71,498. With a limit that fits the
+largest map, that step took 2 to 26 ms in a test on the laptop, against 334 to 550 ms before. The whole wait isn't measured with it yet.
+It is on `claude/forge-plants-stay`.
+
+**A published world that loads in pieces** doesn't use that quick path at all, from the code. It is its own item, not measured.
 
 ## Done looks like
 
@@ -35,4 +50,4 @@ lower. If the longest waits are still over a tenth of a second, the next step is
 ## Not known
 
 How far this goes on a Quest. Its processor is slower than the laptop's, and nothing has been measured there from hand to
-ground. The Quest tests in kit 0.173.0 say that figure, once they are live in Forge.
+ground. The Quest tests' sculpting run is live in Forge, and [Quest check 113](../owner-quest-checks.md), part B, asks for it.
