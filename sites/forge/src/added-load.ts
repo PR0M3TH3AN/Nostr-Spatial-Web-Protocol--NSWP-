@@ -141,10 +141,12 @@ export async function findLoops(measure: (loops: number) => Promise<number | nul
 const average = (r: ReadoutRow) => 1000 / r.fps;
 const f1 = (n: number) => n.toFixed(1);
 const views = (rows: readonly ReadoutRow[]) => loadViews.map((name, i) => {
-  const ms = rows.slice(i * 4, i * 4 + 4).map(average);
-  return { name, ms, holds: Math.abs(ms[3] - ms[0]) <= 1, plain: (ms[0] + ms[3]) / 2 };
+  const four = rows.slice(i * 4, i * 4 + 4), ms = four.map(average), gpu = four.map((r) => r.gpuMs);
+  // What the added graphics really cost here: a chip runs its clock by its load, so the same drawing costs more at one place than another.
+  const drew = gpu[0] === null || gpu[2] === null || gpu[3] === null ? null : gpu[2] - (gpu[0] + gpu[3]) / 2;
+  return { name, ms, drew, holds: Math.abs(ms[3] - ms[0]) <= 1, plain: (ms[0] + ms[3]) / 2 };
 });
-/** "3 ms more page work made a frame 2.9 ms longer; about 3 ms more graphics, 0.1 ms." over the views that held still. */
+/** "3 ms more page work made a frame 2.9 ms longer. 3.1 ms more graphics made it 0.1 ms longer.", over the views that held still. */
 export function stepsVerdict(rows: readonly ReadoutRow[]) {
   const good = views(rows).filter((v) => v.holds);
   if (!good.length) return "No answer: every view changed by itself while it was measured. Let the headset cool and try again.";
@@ -152,13 +154,14 @@ export function stepsVerdict(rows: readonly ReadoutRow[]) {
     const ms = good.reduce((a, v) => a + v.ms[step] - v.plain, 0) / good.length;
     return f1(Math.abs(ms)) + " ms " + (ms < 0 ? "shorter" : "longer");
   };
-  return "3 ms more page work made a frame " + longer(1) + ". About 3 ms more graphics made it " + longer(2) + "." +
+  const drew = good.every((v) => v.drew !== null) ? f1(good.reduce((a, v) => a + v.drew!, 0) / good.length) + " ms" : "About 3 ms";
+  return "3 ms more page work made a frame " + longer(1) + ". " + drew + " more graphics made it " + longer(2) + "." +
     (good.length < 3 ? " From " + good.map((v) => v.name).join(" and ") + " only." : "");
 }
 /** "fires: 22.1 ms a frame · more page work 25.0 · more graphics 22.3 · as it is again 22.0" */
-export const stepsLines = (rows: readonly ReadoutRow[]) => views(rows).map(({ name, ms, holds }) =>
+export const stepsLines = (rows: readonly ReadoutRow[]) => views(rows).map(({ name, ms, drew, holds }) =>
   name + ": " + f1(ms[0]) + " ms a frame · " + ms.slice(1).map((n, i) => loadSteps[i + 1] + " " + f1(n)).join(" · ") +
-  (holds ? "" : " · doesn't count, it changed by itself"));
+  (drew === null ? "" : " · graphics added " + f1(drew) + " ms") + (holds ? "" : " · doesn't count, it changed by itself"));
 
 /** What the headset said of itself. The average age of the hands comes first: the middle only moves by whole refreshes. */
 export function vrLine(v: Vr | null) {

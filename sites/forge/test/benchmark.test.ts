@@ -341,8 +341,8 @@ it("shows the hands' age first, and has no Send while its switch is off", async 
   w.entries["forge-steps"].act();
   w.press("-start");
   await vi.advanceTimersByTimeAsync(150000);
-  expect(said(w.item("-verdict") as never)).toMatch(/^3 ms more page work made a frame [\d.]+ ms (longer|shorter)\. About 3 ms more graphics made it /);
-  expect(said(w.item("-view-0") as never)).toMatch(/^fires: [\d.]+ ms a frame · more page work [\d.]+ · more graphics [\d.]+ · as it is again [\d.]+$/);
+  expect(said(w.item("-verdict") as never)).toMatch(/^3 ms more page work made a frame [\d.]+ ms (longer|shorter)\. 3\.\d ms more graphics made it /);
+  expect(said(w.item("-view-0") as never)).toMatch(/^fires: [\d.]+ ms a frame · more page work [\d.]+ · more graphics [\d.]+ · as it is again [\d.]+ · graphics added 3\.\d ms$/);
   expect(w.item("-view-3").hidden()).toBe(true);
   expect(said(w.item("-vr") as never)).toMatch(/^Hands and head were 68 ms old when shown, on average\. Middle 55\.6, 95th percentile 69\.5 · overlapped frames off · 72 Hz/);
   expect(["-share-send", "-share-what", "-share-keep"].every((id) => w.item(id).hidden())).toBe(true);

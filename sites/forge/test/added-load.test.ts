@@ -49,15 +49,17 @@ it("finds the amount that adds about 3 ms, whatever the headset's speed, and giv
   expect(await findLoops(async () => null, 220)).toEqual({ loops: 220, loopsFrom: "fixed" });
 });
 
-const rows = (ms: number[][]) => ["fires", "forest", "tower"].slice(0, ms.length).flatMap((name, v) => ms[v].map((n, i) => ({ name: name + " " + (i + 1), fps: 1000 / n, gpuMs: 10 }) as ReadoutRow));
+const rows = (ms: number[][]) => ["fires", "forest", "tower"].slice(0, ms.length).flatMap((name, v) => ms[v].map((n, i) => ({ name: name + " " + (i + 1), fps: 1000 / n, gpuMs: i === 2 ? 13.1 + v : 10 }) as ReadoutRow));
 
 it("says what each load did to a frame, and leaves out a view that changed by itself", () => {
   const steady = rows([[20, 23, 20.2, 20], [22, 25, 22.2, 22], [18, 21, 18.2, 18]]);
-  expect(stepsVerdict(steady)).toBe("3 ms more page work made a frame 3.0 ms longer. About 3 ms more graphics made it 0.2 ms longer.");
-  expect(stepsLines(steady)[0]).toBe("fires: 20.0 ms a frame · more page work 23.0 · more graphics 20.2 · as it is again 20.0");
+  expect(stepsVerdict(steady)).toBe("3 ms more page work made a frame 3.0 ms longer. 4.1 ms more graphics made it 0.2 ms longer.");
+  // Nobody timed the graphics: the amount asked for, and said to be about that.
+  expect(stepsVerdict(steady.map((r) => ({ ...r, gpuMs: null })))).toMatch(/About 3 ms more graphics made it 0\.2 ms longer\.$/);
+  expect(stepsLines(steady)[0]).toBe("fires: 20.0 ms a frame · more page work 23.0 · more graphics 20.2 · as it is again 20.0 · graphics added 3.1 ms");
   const one = rows([[20, 23, 20.2, 20], [22, 40, 50, 24], [18, 21, 18.2, 18]]);
-  expect(stepsVerdict(one)).toBe("3 ms more page work made a frame 3.0 ms longer. About 3 ms more graphics made it 0.2 ms longer. From fires and tower only.");
-  expect(stepsLines(one)[1]).toMatch(/ · doesn't count, it changed by itself$/);
+  expect(stepsVerdict(one)).toBe("3 ms more page work made a frame 3.0 ms longer. 4.1 ms more graphics made it 0.2 ms longer. From fires and tower only.");
+  expect(stepsLines(one)[1]).toMatch(/ · graphics added 4\.1 ms · doesn't count, it changed by itself$/);
   expect(stepsVerdict(rows([[20, 23, 20, 25], [22, 25, 22, 27], [18, 21, 18, 23]]))).toMatch(/^No answer: /);
 });
 
