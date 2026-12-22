@@ -22,7 +22,7 @@ import { Captions, type JukeboxChannel, type Performer } from "nswp-sdk/music";
 import { keptJukeboxChannel, type JukeboxRoom } from "./jukebox-channel.js";
 import { VISITOR_DEFAULTS, hypot, pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
 import { halfViewOf, itemInReach, addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, leadsToMainPlace, mainDoorSetting, mainDoorTries, centrepieceSetting, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, throughDoorway, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
-import { createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor } from "nswp-sdk/three";
+import { createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, walkInLine, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 import { cutAcross } from "./cut-across.js";
@@ -1938,15 +1938,26 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     const onPanel = panels?.pick(raycaster);
     // The kit's one rule (`pressOf`): a panel, then someone's picture over their head, and nothing else. Moving the
     // intense way, a door is gone through by walking into it and no other way.
-    const press = pressOf("use", { ...(onPanel ? { panel: true } : {}), ...(presence.personAt(raycaster) ? { person: true } : {}) });
+    const doorHit = anyDoorAt(raycaster.intersectObjects(targets, false)[0]?.object);
+    const hit: PressHit = {
+      ...(onPanel ? { panel: true } : {}),
+      ...(presence.personAt(raycaster) ? { person: true } : {}),
+      ...(presence.play?.does?.use ? { item: {} } : {}),
+      ...(doorHit >= 0 ? { door: { door: doorHit, far: doorFar(doorHit) } } : {}),
+    };
+    const press = pressOf("use", hit);
     if (press.does === "panel") return void panels!.press(onPanel!);
     if (press.does === "person") return void presence.pressAt(raycaster);
     // The one item they followed a link to see, under the dot and in reach: its card says to press it, so a press takes
     // it this way of moving too, from anywhere it may stand by the arrival. Not while they hold it, nor while what they hold is used by the same press;
     // nor by the click that takes the mouse, which may be meant for nothing else: taking it signs their bag.
-    if (!cameToSee || takingMouse() || presence.holding === cameToSee || presence.play?.does?.use) return;
-    const meant = meantAt();
-    if (meant && meant.thing.name === "nswp-item-in-reach-thing" && farFromThing(meant.thing) <= 4) void pressOffered(cameToSee);
+    if (cameToSee && !takingMouse() && presence.holding !== cameToSee && !presence.play?.does?.use) {
+      const meant = meantAt();
+      if (meant && meant.thing.name === "nswp-item-in-reach-thing" && farFromThing(meant.thing) <= 4) return void pressOffered(cameToSee);
+    }
+    // A door is walked into, moving this way. Pressed, it says so.
+    const line = walkInLine(hit, press);
+    if (line) controls.say(line);
   };
   // Where this world's client draws the menu, the client asks how they move at a desk, once, and says the answer.
   fps = createFps({ freeCursor: handle.freeCursor, mayAsk: () => !above.has, dom: renderer.domElement, camera, rig, controls, hud, canStand, presenting: () => renderer.xr.isPresenting, onUse: use, onBlocked: () => sounds.bump(), arrived: context?.moving === "intense" && !context.immersive, crouched: () => crouch.down });

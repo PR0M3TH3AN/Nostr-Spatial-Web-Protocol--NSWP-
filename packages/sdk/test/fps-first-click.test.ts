@@ -21,6 +21,10 @@ let menuKey: string | null;
 let presence: string;
 let inHeadset: boolean;
 let make: () => void;
+let win: EventTarget;
+let rows: { id: string; label: unknown; on?: () => boolean; act(): void }[];
+let fps: import("../src/fps.js").Fps;
+let camera: { position: { clone(): unknown }; rotation: { x: number } };
 
 const lockChange = (el: unknown) => {
   doc.pointerLockElement = el;
@@ -48,7 +52,8 @@ beforeEach(async () => {
     body: { append() {} },
   });
   dom = Object.assign(new EventTarget(), { style: {} as Record<string, string>, requestPointerLock: () => void asked++ });
-  const win = new EventTarget();
+  win = new EventTarget();
+  rows = [];
   vi.stubGlobal("document", doc);
   vi.stubGlobal("window", globalThis);
   vi.stubGlobal("addEventListener", win.addEventListener.bind(win));
@@ -59,16 +64,17 @@ beforeEach(async () => {
   hud = { open: false, setOpen: (open) => void (hud.open = open) };
   onUse = () => void uses.push(mod.takingMouse());
   const v = { x: 0, y: 0, z: 0 };
-  make = () => void mod.createFps({
+  camera = { position: { clone: () => ({ ...v }) }, rotation: { ...v } };
+  make = () => void (fps = mod.createFps({
     dom: dom as unknown as HTMLElement,
-    camera: { position: { clone: () => ({ ...v }) }, rotation: { ...v } } as never,
+    camera: camera as never,
     rig: { position: { ...v }, rotation: { ...v } } as never,
-    controls: { add() {}, addSection() {}, remove() {}, say: (line: string) => void said.push(line), view: () => ({ keys: { menu: menuKey }, presence }), signal() {}, onSignal: (f: (name: string) => void) => (signals.push(f), () => {}), get worldTile() { return tile; } } as never,
+    controls: { add: (...all: typeof rows) => void rows.push(...all), addSection() {}, remove() {}, say: (line: string) => void said.push(line), view: () => ({ keys: { menu: menuKey }, presence }), signal() {}, onSignal: (f: (name: string) => void) => (signals.push(f), () => {}), get worldTile() { return tile; } } as never,
     hud,
     canStand: () => true,
     presenting: () => inHeadset,
     onUse: () => onUse(),
-  });
+  }));
   make();
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -188,5 +194,108 @@ describe("the first time the mouse is really taken", () => {
     inHeadset = true;
     lockChange(dom);
     expect(said).toEqual([]);
+  });
+});
+
+describe("a browser that won't let the page hold the mouse", () => {
+  const no = () => doc.dispatchEvent(new Event("pointerlockerror"));
+  const up = () => win.dispatchEvent(Object.assign(new Event("mouseup"), { button: 0 }));
+  const row = () => rows.filter((r) => r.id === "fps").at(-1)!;
+  const words = () => (row().label as () => string)();
+  const after = () => new Promise((done) => setTimeout(done, 5));
+
+  it("has them move the casual way, says so once, and leaves what they chose alone", async () => {
+    camera.rotation.x = 0.4;
+    click();
+    no();
+    // Not before the press is over: it would be a casual click as well, and go through a door.
+    expect(fps.enabled).toBe(true);
+    up();
+    expect(fps.enabled).toBe(true);
+    await after();
+    expect(fps.enabled).toBe(false);
+    expect(fps.update(0.016)).toBe(false);
+    expect(camera.rotation.x).toBe(0);
+    expect(said).toEqual([mod.DESK_WORDS.mouseRefused]);
+    expect(words()).toBe(mod.DESK_WORDS.casual);
+    expect(row().on!()).toBe(false);
+    expect(kept.get("nswp:fps")).toBe("1");
+    click();
+    no();
+    up();
+    await after();
+    expect(said).toHaveLength(1);
+    expect(asked).toBe(1);
+  });
+
+  it("is seen where the refusal comes after the button is up, and where the browser has no such thing at all", async () => {
+    click();
+    up();
+    no();
+    expect(fps.enabled).toBe(false);
+    make();
+    dom.requestPointerLock = () => {
+      throw new TypeError("not a function");
+    };
+    click();
+    up();
+    await after();
+    expect(fps.enabled).toBe(false);
+  });
+
+  it("isn't taken from the moment after Escape, nor from a refusal no press on the view made", async () => {
+    no();
+    expect(fps.enabled).toBe(true);
+    const clock = vi.spyOn(performance, "now");
+    click();
+    up();
+    const then = performance.now();
+    clock.mockReturnValue(then + 2500);
+    no();
+    clock.mockRestore();
+    expect(fps.enabled).toBe(true);
+    click();
+    lockChange(dom);
+    lockChange(null);
+    hud.open = false;
+    click();
+    no();
+    up();
+    await after();
+    expect(fps.enabled).toBe(true);
+  });
+
+  it("is tried again when they press Moving for it", () => {
+    click();
+    up();
+    no();
+    row().act();
+    expect(fps.enabled).toBe(true);
+    expect(words()).toBe(mod.DESK_WORDS.intense);
+    click();
+    expect(asked).toBe(2);
+    lockChange(dom);
+    expect(fps.looking).toBe(true);
+    row().act();
+    expect(fps.enabled).toBe(false);
+    expect(kept.get("nswp:fps")).toBe("0");
+  });
+});
+
+describe("a press on a door, moving the intense way", () => {
+  it("says to walk in, twice a visit and no more", async () => {
+    const { walkInLine, WALK_IN } = await import("../src/walk-in.js");
+    const nothing = { does: "nothing" } as const;
+    const door = { door: { door: 0, far: 2 } };
+    expect(walkInLine({}, nothing)).toBeNull();
+    expect(walkInLine({ ...door, item: {} }, nothing)).toBeNull();
+    expect(walkInLine({ ...door, panel: true }, { does: "panel" })).toBeNull();
+    const lines: (string | null)[] = [];
+    onUse = () => void lines.push(walkInLine(door, nothing));
+    // The click that takes the mouse is answered by the mouse's own line.
+    click();
+    lockChange(dom);
+    for (let i = 0; i < 3; i++) click();
+    expect(lines).toEqual([null, WALK_IN, WALK_IN, null]);
   });
 });

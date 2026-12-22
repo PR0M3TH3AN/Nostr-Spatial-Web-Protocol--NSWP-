@@ -20679,6 +20679,8 @@ ${e.o.says}`;
     intense: "Desk controls: intense",
     casual: "Desk controls: casual",
     nowIntense: "Intense: the mouse looks round. W, A, S, D walk, Shift runs, Space jumps, F uses what is in front of you, and Escape brings up this menu.",
+    /** The browser wouldn't let the page hold the mouse, so they move the casual way on this page. */
+    mouseRefused: "Your browser kept the mouse, so you move the casual way here: click where you want to stand, and drag to look round.",
     nowCasual: "Casual: click where you want to stand, twice to run there, and drag to look round. W, A, S, D walk, Shift runs and Space jumps."
   };
   var hasMouse = () => startingForm() === "desk";

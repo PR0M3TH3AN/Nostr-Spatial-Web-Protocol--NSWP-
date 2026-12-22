@@ -991,6 +991,7 @@ export { publishItem, type PublishedItem, type PublishItemRefusal } from "./publ
 // For a page shown inside a client that draws the sign-in address's panel over it (protocol/02-doors.md).
 export { askClientForSignIn, clientPanelOpen, clientSignsInAt, onClientSignIn, type ClientPanelMode } from "./client-frame.js";
 export { currentForm, deviceForms, formFor, startingForm, usedForm, type DeviceForms, type Form } from "./form.js";
+export { walkInLine, WALK_IN, WALK_IN_MOST } from "./walk-in.js";
 export { createFps, heldKey, lookAfter, strideOf, takingMouse, LOOK_SPEED, PITCH_LIMIT, SPRINT, type Fps, type FpsOptions, type Held } from "./fps.js";
 export { addSoundControls, createSounds, CUES, type Cue, type Jukebox, type Song, type SoundLevels, type Sounds, type SoundsOptions, type SoundTheme } from "./sound.js";
 export { addWavlakeControls, cleanRelease, cleanTrack, createWavlake, releaseTracks, searchWavlake, WAVLAKE, WAVLAKE_PREVIEW_SAID, wavlakeMatch, wavlakeSong, type WavlakeCatalog, type WavlakeControlsOptions, type WavlakeFound, type WavlakeOptions, type WavlakeRelease, type WavlakeTrack } from "./wavlake.js";

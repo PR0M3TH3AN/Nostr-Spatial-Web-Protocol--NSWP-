@@ -3217,6 +3217,10 @@ const fps = createFps({
   with their settings (`mouseNoted`). A world with no menu key names Esc
   alone, and one with a pause screen of its own (`worldTile`, `toggle`) says
   nothing.
+- A browser that won't let the page hold the mouse has the visitor move the
+  casual way on that page, and it says so. `fps.enabled` is false then and
+  Moving says casual, but what they chose is kept. Only a refusal of their own
+  press on the view counts, on a page that never held the mouse.
 - The mouse looks, at once: a visitor who arrives moving the intense way is
   moving that way before they have pressed anything. A browser hands a page
   the pointer only after a press, so until then the kit turns the view from
@@ -3292,6 +3296,11 @@ if (stroll.going && !dragging) rig.rotation.y = stroll.face(rig.rotation.y, dt);
   who means to go from where they stand.
 - **Moving the intense way, a doorway is walked into.** F and a click use
   panels and buttons, never a door.
+- **A press on a door is answered.** People click doors, so where the press
+  came to nothing the kit's page says "Walk in with W.", twice a visit at
+  most. A page that casts its own ray gets the words from
+  `walkInLine(hit, did)`: `hit` is what it gave `pressOf`, with the door and
+  what is in hand, and `did` what `pressOf` gave back. null: say nothing.
 - **One rule decides every press: `pressOf(way, hit)`** in `@nswp/core`.
   A page casts its own ray and hands over what it met (a panel, a thing
   given a meaning, the held thing, someone, a door and how far it is, a

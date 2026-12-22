@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **At a desk, a click on a door is answered, and a browser that keeps the mouse no longer leaves you stuck.** Where the mouse looks round, doorways are walked into, and a click on one did nothing. It now says "Walk in with W.", twice a visit at most. If your browser won't let the page hold the mouse, you move the casual way there and are told why; what you chose under Moving stays. For worlds with their own ray: `walkInLine(hit, did)`.
 - **When part of a world stops working, the visitor is told where to read why.** The line said at that moment now ends "Help has a fault log you can copy." A world that says `WORLD_PART_STOPPED`, as the template does, has it with no change.
 - **Our worlds stand the item a link names** (the one shop, 2026-12-21): on a plinth a step or two from where the visitor arrives, off the way straight ahead, with a card of its own note's words, for that visitor alone. A click, a tap or a trigger on it takes it, as any thing offered. Where the world refuses it, items are off, its maker is blocked or no note is found, one quiet line says it isn't shown here (`itemInReach` in `nswp-sdk/home`). Signing in from the world and coming back keeps it (`portal.ask`).
 - **What is said while the menu is open on your arm lies along it,** just below its bar. It stood upright there, so it was seen slanted across the menu's own buttons.

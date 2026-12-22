@@ -95,6 +95,9 @@ export function heldKey(code: string): keyof Held | null {
   }
 }
 
+/** How long after a visitor's own press on the view a browser's refusal of the mouse is that press's, in milliseconds. */
+export const MOUSE_REFUSED_WITHIN = 2000;
+
 /** Where the choice is kept, for this site, unless a world names another place. */
 export const DESK_KEY = "nswp:fps";
 /** What the control says, and what is said when it is pressed. One wording, whatever draws the world. */
@@ -102,6 +105,8 @@ export const DESK_WORDS = {
   intense: "Desk controls: intense",
   casual: "Desk controls: casual",
   nowIntense: "Intense: the mouse looks round. W, A, S, D walk, Shift runs, Space jumps, F uses what is in front of you, and Escape brings up this menu.",
+  /** The browser wouldn't let the page hold the mouse, so they move the casual way on this page. */
+  mouseRefused: "Your browser kept the mouse, so you move the casual way here: click where you want to stand, and drag to look round.",
   nowCasual: "Casual: click where you want to stand, twice to run there, and drag to look round. W, A, S, D walk, Shift runs and Space jumps.",
 } as const;
 /**
@@ -209,7 +214,10 @@ function boxHasKeys(): boolean {
 const isTypingBox = (t: HTMLElement): boolean => t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT";
 
 export interface Fps {
-  /** Whether the visitor has chosen this way of moving. */
+  /**
+   * Whether the visitor is moving this way: they chose it (or it is how a desk starts), and nothing stands in its way. False
+   * where their browser wouldn't let the page hold the mouse, though what they chose is kept.
+   */
   readonly enabled: boolean;
   setEnabled(on: boolean): void;
   /** Whether the mouse is looking round now (the pointer is the page's). */
@@ -277,7 +285,47 @@ export function createFps(o: FpsOptions): Fps {
   // Games that provide a toggle for their own pause screen own Escape and
   // keyboard focus. A movement key must not capture the mouse over their UI.
   const gameMenu = () => o.controls.worldTile?.toggle === true;
-  const active = () => enabled && !o.presenting() && !o.freeCursor?.();
+  /**
+   * The browser wouldn't let this page hold the mouse. The intense way needs it: without, they turn only until a pointer
+   * they can't see reaches the window's edge. So they move the casual way on this page, and what they chose is left alone.
+   */
+  let refused = false;
+  /** Whether this page ever held it: a browser that has given it once also refuses for a moment after Escape. */
+  let everHeld = lockedBefore;
+  /** When they last pressed the view for it, whether that button is still down, and whether a refusal waits for it to come up. */
+  let pressedAt = -Infinity;
+  let buttonDown = false;
+  let refusalWaits = false;
+  const active = () => enabled && !refused && !o.presenting() && !o.freeCursor?.();
+  const level = () => {
+    pitch = 0;
+    o.camera.rotation.x = 0;
+    onBlur();
+    dot.style.display = "none";
+    o.dom.style.cursor = "";
+    shown = false;
+  };
+  const refuse = () => {
+    refusalWaits = false;
+    if (!active() || everHeld) return;
+    refused = true;
+    level();
+    o.controls.say(DESK_WORDS.mouseRefused);
+  };
+  /** The browser said no. Only a refusal of their own press on the view counts. */
+  const onRefused = () => {
+    if (!active() || everHeld || refusalWaits || performance.now() - pressedAt > MOUSE_REFUSED_WITHIN) return;
+    // The button is still down as a rule. Casual before it comes up, that same press would be a casual click too: a
+    // walk, or a door gone through. So it waits until the press is over.
+    if (buttonDown) refusalWaits = true;
+    else refuse();
+  };
+  const onUp = (e: MouseEvent) => {
+    if (e.button !== 0) return;
+    buttonDown = false;
+    // After this press's own events, the page's click among them.
+    if (refusalWaits) setTimeout(refuse, 0);
+  };
 
   // A dot in the middle of the view: what F and a click will use.
   const dot = document.createElement("div");
@@ -299,7 +347,8 @@ export function createFps(o: FpsOptions): Fps {
       // A browser refuses for a moment after Escape; the next click asks again.
       asked?.catch?.(() => {});
     } catch {
-      /* not this time */
+      // A browser with no way to hold the mouse at all.
+      onRefused();
     }
   };
   const letGo = () => {
@@ -324,6 +373,8 @@ export function createFps(o: FpsOptions): Fps {
   const onDown = (e: MouseEvent) => {
     // With the client's panel up, a press on what shows of the view beside it is not a press in the world.
     if (!active() || e.button !== 0 || panelUp()) return;
+    buttonDown = true;
+    pressedAt = performance.now();
     if (looking()) return o.onUse();
     // The first click takes the pointer, and uses what is in the middle of the view as every click after it does: the
     // dot was on it, and a press that only took the mouse was a press lost (BitPortal's search lectern, 2026-12-21).
@@ -354,6 +405,7 @@ export function createFps(o: FpsOptions): Fps {
     pressedAsking = false;
     clicked = false;
     if (now) {
+      everHeld = true;
       // The pointer has just been given. A browser takes a moment to give it, and the panel or the menu may have
       // come up in that moment: asked for as the client's menu went, with the panel said up 30 ms later, there was
       // nothing yet to let go when the panel came, and the pointer then arrived under it (found 2026-11-24 by
@@ -414,6 +466,8 @@ export function createFps(o: FpsOptions): Fps {
   o.dom.addEventListener("mousedown", onDown);
   document.addEventListener("mousemove", onMove);
   document.addEventListener("pointerlockchange", onLock);
+  document.addEventListener("pointerlockerror", onRefused);
+  addEventListener("mouseup", onUp);
   addEventListener("keydown", onKey);
   addEventListener("keyup", onKeyUp);
   addEventListener("blur", onBlur);
@@ -461,11 +515,7 @@ export function createFps(o: FpsOptions): Fps {
     enabled = next;
     if (!enabled) {
       letGo();
-      pitch = 0;
-      o.camera.rotation.x = 0;
-      onBlur();
-      dot.style.display = "none";
-      o.dom.style.cursor = "";
+      level();
     }
   };
 
@@ -473,12 +523,15 @@ export function createFps(o: FpsOptions): Fps {
     id: "fps",
     section: "moving",
     icon: "step",
-    on: () => enabled,
+    on: () => enabled && !refused,
     // No mouse, no mouse look. And not in a headset, where it has no meaning.
     hidden: () => !mouse || o.presenting(),
-    label: () => (enabled ? DESK_WORDS.intense : DESK_WORDS.casual),
+    // How they move now: casual where the browser kept the mouse, whatever they chose. Pressed then, it is tried again.
+    label: () => (enabled && !refused ? DESK_WORDS.intense : DESK_WORDS.casual),
     act: () => {
-      setEnabled(!enabled);
+      const next = !enabled || refused;
+      refused = false;
+      setEnabled(next);
       // These words say it too.
       if (enabled) noteTold();
       o.controls.say(enabled ? DESK_WORDS.nowIntense : DESK_WORDS.nowCasual);
@@ -517,7 +570,7 @@ export function createFps(o: FpsOptions): Fps {
   const at = o.camera.position.clone();
   return {
     get enabled() {
-      return enabled && !o.freeCursor?.();
+      return enabled && !refused && !o.freeCursor?.();
     },
     setEnabled,
     get looking() {
@@ -567,6 +620,8 @@ export function createFps(o: FpsOptions): Fps {
       o.dom.removeEventListener("mousedown", onDown);
       document.removeEventListener("mousemove", onMove);
       document.removeEventListener("pointerlockchange", onLock);
+      document.removeEventListener("pointerlockerror", onRefused);
+      removeEventListener("mouseup", onUp);
       removeEventListener("keydown", onKey);
       removeEventListener("keyup", onKeyUp);
       removeEventListener("blur", onBlur);
