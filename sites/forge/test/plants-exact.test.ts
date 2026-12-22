@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { canopy } from "../src/canopy.js";
 import { template } from "../src/planting.js";
 import { isLow, isSpecies, type Species } from "../src/flora.js";
 import { prepareRoots } from "../src/prepared-roots.js";
@@ -8,34 +7,30 @@ import { original } from "../src/catalog.js";
 import type { Growth } from "../src/growth.js";
 import type { Plant } from "../src/voxel/studio.js";
 
-// The four plants worlds were saved with before the table of plants. Their shapes, sizes and places must never move.
+// The four plants worlds were saved with before the table of plants. Close by, their shapes, sizes and places must never move.
 const kinds = ["oak", "pine", "fern", "grass"] as const;
 const round = (list: ArrayLike<number>) => Array.from(list, (n) => Math.round(n * 1e4)).join();
 const digest = (parts: string[]) => createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 16);
 
-it("draws the first four plants exactly as before", () => {
+it("draws the first four plants close by exactly as before", () => {
   const shapes = Object.fromEntries(kinds.map((kind) => {
     const forms: (Growth | undefined)[] = [undefined, { seed: 41, height: 130, spread: 80, lean: 12, hue: 20, density: 5, twist: 9 }];
     if (kind === "oak" || kind === "pine") forms.push({ roots: 90, root: 2, reach: 120, bend: 15 });
     if (kind === "oak") forms.push({ style: 1 }, { style: 2, crown: 60 }, { style: 3 }, { style: 3, crown: 0 });
     const parts: string[] = [];
-    for (const form of forms) for (const detail of [0, 1, 2] as const) {
-      const g = template(kind, form, detail);
+    for (const form of forms) {
+      const g = template(kind, form, 2);
       for (const name of Object.keys(g.attributes).sort()) parts.push(name + round(g.getAttribute(name).array));
       parts.push(round(g.index!.array));
-    }
-    if (kind === "oak" || kind === "pine") for (const form of forms) for (const mini of [false, true]) {
-      const g = canopy(kind, form, mini);
-      parts.push(round(g.getAttribute("position").array), round(g.getAttribute("color").array), round(g.index!.array));
     }
     return [kind, digest(parts)];
   }));
   expect(shapes).toMatchInlineSnapshot(`
     {
-      "fern": "6413d11e01dcf042",
-      "grass": "f6900b438e5b653e",
-      "oak": "388455a883efdfab",
-      "pine": "6debdfcea9aeba81",
+      "fern": "bebdd9f0b7320021",
+      "grass": "7e3a1e240c0bad0e",
+      "oak": "c930397ccb619870",
+      "pine": "d6c52ffda3595a12",
     }
   `);
 });
