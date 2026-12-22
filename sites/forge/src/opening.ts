@@ -6,7 +6,7 @@ import { stateRoot, newRecipe, type Recipe } from "./voxel/recipe.js";
 
 // Same-origin shortcuts. Carry only the headset request, never editor links or invitations.
 // The kit consumes the arrival fragment before the 320 m reporting eligibility check.
-export function openForgePage(path: "/" | "/?example=stress" | "/?example=stress640", immersive: boolean) {
+export function openForgePage(path: "/" | "/?example=stress" | "/?example=stress640" | "/empty-room/", immersive: boolean) {
   const target = new URL(path, location.origin).href;
   location.assign(immersive ? buildArrivalUrl(target, { immersive: true }) : target);
 }

@@ -110,7 +110,7 @@ try {
   await ev(() => window.__xr.quaternion.set(0, -Math.SQRT1_2, 0, Math.SQRT1_2)); await page.waitForTimeout(1600); spot = await where();
   check("it comes round to where they look", spot && Math.abs(spot.degrees) < 5, JSON.stringify(spot)); await pic("2-turned");
   await ev(() => window.__xr.quaternion.set(0, 0, 0, 1)); await page.waitForTimeout(1600);
-  await board(.5, .85, "Sculpting · 4 minutes");
+  await board(.5, .67, "Sculpting · 4 minutes");
   check("Lantern Tarn, Raise and the table", await until(() => ev(() => window.__nswpTest.panels.info().some((p) => p.title === "Quest tests") && window.__forge.recipe().boundsMm[3] === 320000 && !!window.__forge.performance()), 60000));
   await page.waitForTimeout(2500); at = await state(); console.log("     sculpting:", JSON.stringify(at.panels), "menu open:", at.con.open); await pic("3-sculpting");
   const root = await ev(() => window.__nswpTest.state["forge-root"] ?? JSON.stringify(window.__forge.recipe()).length);
@@ -148,6 +148,13 @@ try {
   await page.waitForTimeout(2000); at = await state(); console.log("     at the end: menu open:", at.con.open); await pic("7-result");
   check("the wrist's result isn't across it", !at.con.open);
   await board(.5, .85, "What is sent"); await pic("8-what-is-sent");
+  // The third test is a page of its own. From Forge's opening panel, one press, and VR comes along.
+  await page.goto(WORLD + "/");
+  await ready(); await page.waitForTimeout(2500);
+  await ev(() => window.__xr.position.set(0, 1.6, 0));
+  await ev(() => window.__nswpTest.controls.run("vr")); await inVr(); await page.waitForTimeout(3500);
+  await board(.5, .86, "Empty room · 2 minutes");
+  check("the empty room, in VR with no other press", await until(() => ev(() => location.pathname === "/empty-room/" && ["ready", "warm"].includes(window.__room?.now.phase)), 30000)); await pic("9-empty-room");
   check("nothing was sent", sends === 0, String(sends)); check("no page errors", !errors.length, errors.join(" ; "));
   console.log("     refused hosts:", [...refused].join(" ") || "none"); console.log(bad ? "bad " + bad : "all good"); process.exitCode = bad ? 1 : 0;
 } finally { await browser.close(); }

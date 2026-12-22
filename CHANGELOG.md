@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: a third Quest test, Empty room, to compare two browsers.** One press opens a page with a single cube and none of Forge in it. A load grows in steps: the page's own work, then see-through layers, then the work again on top of half those layers. After about two minutes a panel says in large words how much this browser carried before pictures came late, and what it needs for itself. It works in every headset browser, sends nothing, and its rules let it ask no address for anything. The result stays on the page after VR. Not yet tried on a Quest.
 - **Forge: the Quest tests panel is easier to read.** Under **What is sent**, the headset's figures stand one under the other. A result with those figures says what "marked as a test" means: a real run, kept out of BitPulse's averages. While you sculpt, the panel hangs on the right, and the frame-rate box steps aside while you read it or the result. No line begins with a dot, and a version nobody gave is left out.
 - **Forge: a floor laid level with the ground is whole.** The ground showed through it in stripes that moved as you moved your head. The ground is now drawn a hair further off than what lies on it: little enough that a floor 10 mm under the ground stays hidden from 56 m.
 

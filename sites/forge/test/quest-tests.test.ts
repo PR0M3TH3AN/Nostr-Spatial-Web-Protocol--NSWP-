@@ -183,15 +183,24 @@ it("comes up by itself only on a device where these tests have been used, which 
   expect(usedBefore()).toBe(false);
 });
 
-it("starts either test from the panel in one press", async () => {
+it("starts any of the three tests from the panel in one press", async () => {
   const speed = world({ start: true });
   speed.update(1);
-  speed.press(0, 2, true);
+  speed.press(0, 3, true);
   expect(speed.ran).toEqual(["fg-test-stress640"]);
   const sculpt = world({ start: true });
   sculpt.update(1);
-  sculpt.press(1, 2, true);
+  sculpt.press(1, 3, true);
   expect(sculpt.forge.openLantern).toHaveBeenCalledTimes(1);
+  // The empty room is a page of its own. My Worlds keeps the edit before it opens.
+  const room = world({ start: true });
+  room.update(1);
+  room.press(2, 3, true);
+  expect(room.ran).toEqual(["fg-test-room"]);
+  expect(openForgePage).not.toHaveBeenCalled();
+  const there = world({ bellwater: true });
+  there.rows.get("fg-quest-room")!.act();
+  expect(openForgePage).toHaveBeenCalledWith("/empty-room/", true);
 });
 
 it("runs the speed test, shows what Send gives and sends, all from the panel, and sends nothing by itself", () => {
@@ -311,7 +320,7 @@ it("sets the sculpting test up in one press: the map, the table, Raise and the m
 it("keeps the question after Done when the test was chosen on the opening panel", async () => {
   const w = world({ start: true });
   w.update(1);
-  w.press(1, 2, true);
+  w.press(1, 3, true);
   // Lantern Tarn is another map than the one the opening panel stood beside.
   w.forge.root = "b";
   await vi.waitFor(() => { w.update(100); expect(w.forge.toggleView).toHaveBeenCalledWith(true); });
