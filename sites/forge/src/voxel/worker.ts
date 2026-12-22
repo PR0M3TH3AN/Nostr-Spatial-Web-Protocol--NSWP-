@@ -11,7 +11,7 @@ import {terrainLevels,type Levels} from "./distant.js";
 import {surfaceWeights} from "./surface.js";
 import { sha256Hex } from "./canonical.js";
 import { BasinCache } from "./basins.js";
-import { BrushCache, parseKey, sculptedBasin } from "./field.js";
+import { BrushCache, parseKey, previewBasin, sculptedBasin } from "./field.js";
 import { meshChunk } from "./mc.js";
 import {transport} from "./transport.js";
 import { prepareStroke, type PreparedStroke, type StrokeRequest } from "./stroke-job.js";
@@ -90,6 +90,10 @@ scope.onmessage = async (e) => {
   const cached = e.data.transport || e.data.repaint ? undefined : prior?.field ?? deferredField(base);
   resident = revision !== undefined && cached ? { recipe: base, revision, field: cached } : undefined;
   const field = e.data.tip ? deferredField(recipe) : cached;
+  // A failure here comes back again, and is answered, with the first patch.
+  if (e.data.tip && e.data.preview && e.data.patches) try {
+    previewBasin(base, recipe, e.data.tip, Object.values(e.data.patches), beds);
+  } catch {}
   for (const key of keys) {
     try {
       const input=e.data.repaint?.[key];

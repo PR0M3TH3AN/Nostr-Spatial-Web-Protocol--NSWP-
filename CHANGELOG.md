@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: the ground keeps up with your hand on maps with water.** Each time the ground was redrawn under a moving brush, every stream and tarn on the map was cut into it again, wherever the brush was: on Lantern Tarn that was most of the wait, and it grew with the length of the stroke. Now only the 32 m squares under the brush are cut again, and a long stroke is worked out from the segments near each spot instead of from all of it. The ground is the same to the millimetre, while you draw and when you let go. Not yet timed on a Quest.
 - **When part of a world stops working, the visitor is told where to read why.** The line said at that moment now ends "Help has a fault log you can copy." A world that says `WORLD_PART_STOPPED`, as the template does, has it with no change.
 - **Our worlds stand the item a link names** (the one shop, 2026-12-21): on a plinth a step or two from where the visitor arrives, off the way straight ahead, with a card of its own note's words, for that visitor alone. A click, a tap or a trigger on it takes it, as any thing offered. Where the world refuses it, items are off, its maker is blocked or no note is found, one quiet line says it isn't shown here (`itemInReach` in `nswp-sdk/home`). Signing in from the world and coming back keeps it (`portal.ask`).
 - **What is said while the menu is open on your arm lies along it,** just below its bar. It stood upright there, so it was seen slanted across the menu's own buttons.
