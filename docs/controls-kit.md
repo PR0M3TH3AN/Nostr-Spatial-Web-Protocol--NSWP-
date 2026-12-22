@@ -966,7 +966,10 @@ await addViewControls(controls, { renderer, rig, camera, hud,
     program is made, never waiting on another's) are never held past
     `WARM.doorsWithinMs` (200 ms): a visitor looks at the hall first, and
     uncapped, a hall's doors stood bare for up to half a second at a Quest's
-    speed. The cap is read at each frame as well as by a timer, which can
+    speed. **An item a visitor carries**, in their own hand or anyone's, is
+    held the same way, up to `WARM.itemsWithinMs` (1 s): the hand is empty
+    a moment longer, and the frame it arrives in doesn't wait for its
+    programs. The cap is read at each frame as well as by a timer, which can
     wait behind a long task. Measured at a quarter speed (made-up Quest 3,
     BitPortal's Cyberspace, five visits): doorways held 33 to 197 ms, the
     doors' shared draws 131 to 279 ms, offer tiles 32 to 135 ms, the hands

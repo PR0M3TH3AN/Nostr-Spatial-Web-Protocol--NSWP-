@@ -51,6 +51,7 @@ import { headYaw } from "./turn.js";
 import { watchArrival, type ArrivalStill } from "./arrival-still.js";
 import { makeLabel, setLabelText, type LabelMaker, type LabelOptions } from "./label-atlas.js";
 import { noteHit } from "./press-pointer.js";
+import { holdUntilWarm, WARM } from "./warm.js";
 
 
 /** How long after joining a visitor counts as arriving, whatever they do: within this, someone found inside them moves them aside. */
@@ -1286,6 +1287,11 @@ export function createPresence(d: PresenceOptions): Presence {
     const upper = source?.gamepad?.buttons[5];
     heldTag.update(dt, { grip: side ? gripOf(side) : null, side, does: heldDoes(), touching: !!upper && (upper.touched || upper.pressed), camera: d.camera, accent: d.theme?.().accent });
   };
+  /** A model on its way to a hand: drawn once its shader programs are made, so the frame it arrives in doesn't wait. */
+  const itemOnItsWay = (model: THREE.Object3D): THREE.Object3D => {
+    holdUntilWarm(model, { withinMs: WARM.itemsWithinMs });
+    return model;
+  };
   /** What the visitor holds, drawn again in their hand: its files may have come since it was drawn as a box. */
   const redrawMine = async (item: string) => {
     const described = d.items?.known(item);
@@ -1294,7 +1300,7 @@ export function createPresence(d: PresenceOptions): Presence {
     if (mine !== item) return;
     if (mineModel) drawnOver(mineModel, false);
     mineModel?.removeFromParent();
-    mineModel = model;
+    mineModel = itemOnItsWay(model);
     mineSha = described.model.sha256;
     // Put in the hand anew: at a desk and on a phone `placeMine` only does that when the hand changes.
     inHand = -2;
@@ -1495,7 +1501,7 @@ export function createPresence(d: PresenceOptions): Presence {
     if (a.heldItem !== item) return;
     // They may have said their colours while it was being fetched.
     if (a.tints) applyTints(model, described, a.tints);
-    a.held = model;
+    a.held = itemOnItsWay(model);
     placeHeld(a);
     closeHandsOf(a);
   };
@@ -2499,7 +2505,7 @@ export function createPresence(d: PresenceOptions): Presence {
       // A thing from the Bag takes the hand: the world's own thing in it is let go.
       releaseOwn();
       mine = item;
-      mineModel = model;
+      mineModel = itemOnItsWay(model);
       mineSha = described.model.sha256;
       placeMine();
       session?.setHolding(told(item));

@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A carried item no longer has to make its shaders in the frame it reaches a hand.** The visitor's own item, and anyone else's, is held undrawn until its programs are made between frames (`holdUntilWarm`, as doors and hands already are), for a second at most (`WARM.itemsWithinMs`). On a real Quest 3S every one of 11 visits to Cyberspace on 18 December stood still for about 250 ms as the visitor's item arrived. New trial: `trials/held-item-freeze.mjs`.
 - **A microphone travels to the next world only if the visitor let it at the door.** It opened there on their client's word that it was on where they came from. Now the arrival has to say it may come, too (protocol/02-doors.md, "Staying joined").
 - **A world's own door names BitRelay and two more relays.** A world that puts BitRelay first named it and one other, so the door had one relay less than it seemed. A world that doesn't name BitRelay keeps the same address, and a door made earlier is still the same door (`relayHints` in core, docs/controls-kit.md).
 - **Forge: a world that loads in pieces no longer plants everything again after each stroke.** Letting go of the brush there held the picture, on a wooded map for most of a second. Only plants on ground that moved are checked now, as in a world opened whole. The first stroke after new land arrives still plants everything. Every plant ends up exactly where it did before.
