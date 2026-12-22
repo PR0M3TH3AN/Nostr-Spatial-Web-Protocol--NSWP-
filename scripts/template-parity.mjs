@@ -16,7 +16,8 @@
 //     `arrival` and `portal` and had no door to the main place until its 294, which only these showed.
 // Only what ours has and the template's doesn't counts. An exception that is no longer needed is said, not failed.
 // One written down with `"owed": true` is no decision to differ: the template is to take it, and each run says so.
-// (The touch pad, crouching and keeping a game's page open sat among the decided ones from 2026-12-02 to 2026-12-22.)
+// (The touch pad, crouching and keeping a game's page open sat among the decided ones from 2026-12-02 to 2026-12-22,
+// and are in the template since its 325.)
 //
 // A name is held to the template only from the release after the one that added it. The template can take a part of
 // the kit only once it has the kit that has it, which is after the release that brings it; until the next release it
@@ -210,10 +211,13 @@ export function pageNames(text) {
   return names;
 }
 
-/** What a page imports from the kit (`nswp-sdk` and its entries), by name: values only, a type's import left out. */
+/**
+ * What a page imports from the kit (`nswp-sdk` and its entries), by name: values only, a type's import left out. The
+ * template's page names the kit's newer entries by their file (`../../vendor/nswp/sdk/music.js`): the same import.
+ */
 export function kitImports(text) {
   const names = new Set();
-  for (const m of text.matchAll(/import\s*\{([^}]*)\}\s*from\s*["'](nswp-sdk(?:\/[\w-]+)?)["']/g)) {
+  for (const m of text.matchAll(/import\s*\{([^}]*)\}\s*from\s*["'](nswp-sdk(?:\/[\w-]+)?|(?:\.\.\/)+vendor\/nswp\/sdk\/[\w-]+\.js)["']/g)) {
     for (const part of m[1].split(",")) {
       const n = part.trim();
       if (!n || n.startsWith("type ")) continue;

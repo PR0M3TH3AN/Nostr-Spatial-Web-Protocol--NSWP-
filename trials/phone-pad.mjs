@@ -22,7 +22,8 @@ const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://grove.test";
 const REAL = "https://grove.bitblocks.network";
-const DIST = join(NSWP, "sites", "grove", "dist");
+// This checkout's Grove, or a template world's build (TPL_DIST, its dist), which wires the same parts of the kit itself.
+const DIST = process.env.TPL_DIST || join(NSWP, "sites", "grove", "dist");
 const SHOTS = join(NSWP, ".shots");
 mkdirSync(SHOTS, { recursive: true });
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp" };
