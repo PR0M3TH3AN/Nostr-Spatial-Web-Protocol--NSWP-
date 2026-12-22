@@ -38,7 +38,7 @@ function fixture() {
 it("previews only missing goals and requires local confirmation before a restore or an offer", async () => {
   const {book,room,saves,stop} = fixture();
   await book.run(true);
-  expect(saves.save).toHaveBeenCalledWith(encodeGoals(scope,96),await goalSlot(scope,true));
+  expect(saves.save).toHaveBeenCalledWith(encodeGoals(scope,96),await goalSlot(scope,true),{now:true});
   await book.run(false);
   expect(book.review?.bits).toBe(64);
   expect(room.restoreGoals).not.toHaveBeenCalled();
@@ -100,7 +100,7 @@ it("merges disjoint saved goals and never overwrites unreadable progress",async(
   const {book,room,saves} = fixture();
   saves.load.mockResolvedValueOnce({from:"account",data:encodeGoals(scope,64)});
   await book.run(true);
-  expect(saves.save).toHaveBeenCalledWith(encodeGoals(scope,96),await goalSlot(scope,true));
+  expect(saves.save).toHaveBeenCalledWith(encodeGoals(scope,96),await goalSlot(scope,true),{now:true});
   expect(room.completedGoals).toBe(32);
   saves.load.mockResolvedValueOnce({from:"account",data:"{}"});
   await book.run(true);
