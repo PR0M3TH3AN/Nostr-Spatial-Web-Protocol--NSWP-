@@ -17,7 +17,7 @@ export const clumps = {
   bamboo: {
     version: GROWER, far: 0.57,
     stems: { count: [20, 2], height: [9.2, 1.6], width: 0.036, root: 0.42, lean: 13, arch: 74, young: 0x8fb552, old: 0xb9b45c },
-plume: { leaf: "plume", from: 0.28, width: 0.85, fresh: 0xa6cc58, aged: 0x86a648 },
+    plume: { leaf: "plume", from: 0.28, width: 0.85, fresh: 0xa6cc58, aged: 0x86a648 },
   },
 } as const satisfies Record<string, ClumpRecipe>;
 export type ClumpName = keyof typeof clumps;
