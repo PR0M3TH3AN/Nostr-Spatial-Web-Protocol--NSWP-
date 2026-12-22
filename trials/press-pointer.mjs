@@ -1,7 +1,7 @@
 // The short line and the dot that show what a press would act on (sdk/press-pointer.ts), in the Gallery, in a made-up
 // Quest 3 (iwer): the dot is there on the menu, on a sign with a meaning and on a door in reach, and pressing there does
 // something; it is not there on the floor, on a door or a sign out of reach, on the world behind an open menu, or once
-// the hand points away. Never more than the two small shapes.
+// the hand points away; and beside the arch on a forearm it stays on the arch. Never more than the two small shapes.
 //
 // What is real: this checkout's build of the Gallery, its kit, a real Chrome, the world's own rays and frame loop.
 // Made up: the headset (iwer), and the sign, put up by this trial. Nothing is fetched from anywhere else.
@@ -228,6 +228,40 @@ try {
   const floor = await pointed([0.4, 0, -4]);
   check("on the floor: nothing", floor.on === null && floor.dot === 0, floor);
   await shot("floor");
+
+  // ---- The arch on a forearm turned palm up: pressed over more than is drawn, with the dot kept on what is drawn.
+  await page.evaluate(() => {
+    let top = window.__nswpTest.console.group;
+    while (top.parent) top = top.parent;
+    let cam = null;
+    top.traverse((o) => {
+      if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o;
+    });
+    cam.parent.updateMatrixWorld(true);
+    const eyes = cam.getWorldPosition(cam.position.clone());
+    const a = cam.parent.worldToLocal(eyes.clone().set(eyes.x - 0.06, eyes.y - 0.3, eyes.z - 0.32));
+    const ctl = window.__xr.controllers.left;
+    [ctl.position.x, ctl.position.y, ctl.position.z] = a.toArray();
+    [ctl.quaternion.x, ctl.quaternion.y, ctl.quaternion.z, ctl.quaternion.w] = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
+  });
+  await page.waitForTimeout(1500);
+  /** A place on the arch's face, in shares of half its width from its middle; and how far off a place is, the same way. */
+  const onArch = (out, place) =>
+    page.evaluate(
+      ([out, place]) => {
+        const m = window.__nswpTest.console.group.getObjectByName("nswp-arch");
+        m.updateWorldMatrix(true, false);
+        m.geometry.computeBoundingBox();
+        const half = m.geometry.boundingBox.max.x;
+        const p = m.position.clone();
+        return place ? m.worldToLocal(p.set(...place)).x / half : m.localToWorld(p.set(half * out, 0, 0)).toArray();
+      },
+      [out, place],
+    );
+  const beside = await pointed(await onArch(1.25));
+  const across = await onArch(0, beside.at);
+  check("just beside the arch, where it still takes a press: the dot is on the arch's edge", beside.on === "panel" && beside.dot === 1 && Math.abs(Math.abs(across) - 1) < 0.1, { beside, across });
+  await shot("arch");
 
   check("nothing went wrong on the page", errors.length === 0, errors);
   check("nothing was asked of anywhere else", elsewhere.size === 0, [...elsewhere]);
