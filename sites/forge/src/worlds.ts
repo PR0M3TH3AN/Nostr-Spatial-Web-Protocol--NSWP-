@@ -141,16 +141,19 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const check = (owner: string | null, session = accountSession) => {
     if (session !== accountSession || owner !== who || who !== account(signer)) throw Error("Account changed. Try again.");
   };
-  async function run(text: string, task: () => Promise<void>) {
+  /** True once the task is done, false where it was refused or failed (said to the builder here). */
+  async function run(text: string, task: () => Promise<void>): Promise<boolean> {
     if (busy) {
       c.say("Please wait for My Worlds.");
-      return;
+      return false;
     }
     busy = true;
     status = text;
     c.add();
+    let done = false;
     try {
       await task();
+      done = true;
     } catch (e) {
       status=(e instanceof Error ? e.message : "World unavailable.").slice(0, 180);
       f.warning(status,{tool:"world",operation:text.startsWith("Saving")?"save":text.startsWith("Opening")?"load":"other"});
@@ -162,6 +165,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         void refreshNow();
       }
     }
+    return done;
   }
   async function refresh() {
     const owner = who;
@@ -700,14 +704,26 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       hidden: () => main() || (id === "mine" && !signed()),
       act: () => browse.show(name),
     });
+  const openLantern = f.openLantern = () => load(async()=>{
+    const result=await opening(new URL("/?recipe=/lantern-tarn.json",location.href));
+    if(result.refused)throw Error("Lantern Tarn unavailable. Try again.");
+    return result;
+  },false,false,undefined,"lantern-tarn");
+  // A test's page, or back from one. Whatever is being drawn is kept on this device before the page changes.
+  const leaveFor = (path: Parameters<typeof openForgePage>[0], text: string, doing: string) => run(text, async () => {
+    if (f.team?.active) throw Error("Leave co-op before " + doing + ".");
+    if (f.busyDrawing || f.hydrating || !f.ready) throw Error("Finish editing before " + doing + ".");
+    const stream = f.stream;
+    if (stream?.editing && (device.getItem(stream.draftKey(f.prefix) + "last") ?? "[]") !== JSON.stringify(stream.overlay))
+      throw Error("Save a full copy of the regional draft before leaving.");
+    await preserveDraft(who, f.root);
+    openForgePage(path, f.inXR);
+  });
+  f.leaveTest = () => void leaveFor("/", "Opening Forge…", "going back");
   add({ id: "fg-tests", kind: "line", label: "Performance tests", hidden: main, act() {} });
   add({
     id:"fg-test-lantern",icon:"look",label:"Lantern Tarn · Builders · 640 m",hidden:main,
-    act:()=>load(async()=>{
-      const result=await opening(new URL("/?recipe=/lantern-tarn.json",location.href));
-      if(result.refused)throw Error("Lantern Tarn unavailable. Try again.");
-      return result;
-    },false,false,undefined,"lantern-tarn"),
+    act:()=>void openLantern(),
   });
   for (const [example, label] of [
     ["stress", "Bellwater 320 m · BitPulse"],
@@ -718,15 +734,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       icon: "play",
       label,
       hidden: main,
-      act: () => run("Opening performance test…", async () => {
-        if (f.team?.active) throw Error("Leave co-op before starting a performance test.");
-        if (f.busyDrawing || f.hydrating || !f.ready) throw Error("Finish editing before starting a performance test.");
-        const stream = f.stream;
-        if (stream?.editing && (device.getItem(stream.draftKey(f.prefix) + "last") ?? "[]") !== JSON.stringify(stream.overlay))
-          throw Error("Save a full copy of the regional draft before leaving.");
-        await preserveDraft(who, f.root);
-        openForgePage(`/?example=${example}`, f.inXR);
-      }),
+      act: () => void leaveFor(`/?example=${example}`, "Opening performance test…", "starting a performance test"),
     });
   }
   add({

@@ -122,6 +122,7 @@ void startWorld({
     }
     let guests: ((dt: number) => void) | undefined;
     let updateHud: ((dt:number)=>void) | undefined;
+    let tests: ((now:number)=>void) | undefined;
     let refreshTools: (() => void) | undefined;
     const environment = kit.scene.getObjectByName("environment");
     if (environment) environment.visible = false;
@@ -375,6 +376,12 @@ void startWorld({
             offered=false;kit.controls.add();kit.closeEditor?.();
           }});
         }
+        if (!visiting || stress640) {
+          try {
+            const {questTests,browserName}=await import("./quest-tests.js");
+            tests=questTests(kit,forge,{bellwater:stress640,start:!source && o.from==="new",build:runningBuild()??"?",browser:()=>browserName(navigator.userAgent)});
+          } catch { /* The tests are extra. The map and its tools work without them. */ }
+        }
         updateHud = gameInterface(kit, forge, level);
         kit.note("forge-ready", true);
         kit.note("picture-ready", true);
@@ -495,6 +502,7 @@ void startWorld({
           b.weather.fog,b.weather.tint,!!active,b.wind.vector.value);
         // The room can be ready while the arrival doors still cover the view.
         // Start the expedition, its wrist HUD and Mira together once inside.
+        tests?.(performance.now());
         if (!level || !kit.crossingActive?.()) updateHud?.(dt);
         guests?.(dt);
       },

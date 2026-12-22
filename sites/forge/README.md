@@ -12,6 +12,8 @@
 
 **Test the open map.** Use **Settings → BitPulse · Test this map locally** or activate a performance sign in play. Walk or look around for 30 seconds. The [local test](benchmark.md#test-the-open-map) reports frame times, FPS, draw calls and triangles on your device. Your map stays open.
 
+**Quest tests.** In VR, press **Open** on the **Quest tests** panel beside the opening map, or choose **Quest tests** in Travel or Worlds. **Speed test** keeps your current edit, opens Bellwater 640 m and shows what would be sent before you press Run & send. **Sculpting** opens Lantern Tarn on the table with Raise and the performance monitor on, reads the lowest frame rate and the longest frame while you draw, and sends nothing. The steps and the result stand on a panel, with the browser and build beside them. **Back to Forge** returns.
+
 **Performance tests.** On your wrist or desktop, open **Worlds** and choose **Bellwater 320 m · BitPulse** or **Bellwater 640 m · Streaming**. Both launch a read-only test. Use **Travel → Back to Forge** to return. Both offer optional VR performance reports.
 
 **Repeatable comparison.** In the standalone Bellwater 640 m stress test on Quest 3S, activate the **Quest 3S test** station and choose **Run & send** to share one comparison with BitPulse, or select **View → Quest 3S · Compare locally** to keep it on your device. This optional run moves you between nine viewpoints with fades. Stop at any time. Save or discard the local result. See [desktop comparisons](benchmark.md) to test a change against the same route.

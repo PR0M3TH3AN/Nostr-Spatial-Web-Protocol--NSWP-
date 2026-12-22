@@ -224,9 +224,9 @@ export interface WorldKit {
    * Hang a panel: a note, a picture or a video in a frame a visitor can
    * move, resize and put away. Without a place it hangs in front of where
    * they arrive. A world's own panels are there for every visitor, and are
-   * not kept by any of them.
+   * not kept by any of them. Returns how to put it away.
    */
-  panel(content: PanelContent, place?: Partial<PanelPlace>): void;
+  panel(content: PanelContent, place?: Partial<PanelPlace>): () => void;
   /**
    * Name a thing in the world as one this world offers (an item's coordinate, or an `naddr` naming one): a click or
    * a tap on it is one press, held and put in the visitor's bag at once (BitLogin's `bagAdd`, where no client writes
@@ -923,7 +923,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   /** Once the page can point at doors: follows a hall stood after that. */
   let followLater: ((h: { hall: DoorHall; section?: string }) => unknown) | null = null;
   let panels: Panels | null = null;
-  const toHang: [PanelContent, Partial<PanelPlace> | undefined][] = [];
+  const toHang: (() => void)[] = [];
   // Scores, for a world that names boards (protocol/15-scores.md). The world's own code records what a visitor
   // scored; it is kept on the device, and posted only when the visitor says to, from the menu.
   const signedInHere = () => signerNamed() && worldSigner().state === "unlocked";
@@ -1223,8 +1223,17 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       else toHold.push([object, options]);
     },
     panel(content, place) {
-      if (panels) panels.open(content, { ...(place ? { place } : {}), keep: false });
-      else toHang.push([content, place]);
+      let hung: { close(): void } | undefined, gone = false;
+      const hang = () => {
+        if (!gone) hung = panels!.open(content, { ...(place ? { place } : {}), keep: false });
+      };
+      if (panels) hang();
+      else toHang.push(hang);
+      return () => {
+        if (gone) return;
+        gone = true;
+        hung?.close();
+      };
     },
     offerItem: (thing, item) => offerItem(thing, item),
     say: (name, value, options) => presenceNow?.say(name, value, options) ?? false,
@@ -2308,7 +2317,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Panels: notes, pictures and video in frames a visitor can move about. Taken by the bar with a grip, or pressed
   // with a select like everything else.
   panels = createPanels({ scene, camera, accent, textColor: cfg.palette.text, input, session: () => renderer.xr.getSession() });
-  for (const [content, place] of toHang) panels.open(content, { ...(place ? { place } : {}), keep: false });
+  for (const hang of toHang) hang();
   // The visitor's own panels, as in every world: a note, a picture or a video of theirs, hung where they like.
   addPanelControls(controls, panels, { presenting: () => renderer.xr.isPresenting });
   hooks.panels = panels;

@@ -477,6 +477,9 @@ export class Forge {
 
   stream?:BlossomTiles;
   editStream?:()=>void;
+  /** Quest tests: Lantern Tarn in place of this map, and the way back. Both keep the current edit first. */
+  openLantern?:()=>Promise<boolean>;
+  leaveTest?:()=>void;
   private retryAt=0;
   private target?:Focus;
   private tiles?: Map<string,Tile>;
