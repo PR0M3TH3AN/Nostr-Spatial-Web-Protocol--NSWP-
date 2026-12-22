@@ -7908,7 +7908,12 @@ ${roomName}`)));
     /** A world may write no more than this many saves in `perMs`, and in an hour: often enough to keep up with a game, not to flood. */
     burst: 6,
     perMs: 6e4,
-    hourly: 60
+    hourly: 60,
+    /**
+     * A slot is sent to relays no oftener than this, and when the visitor leaves: a relay gives each person only so many
+     * records a day (BitRelay, 200), and a game that saves each minute would use them up in an evening.
+     */
+    sendMs: 3e5
   };
   var SAVE_SLOT = "main";
   var SLOT = /^[a-z0-9][a-z0-9-]{0,31}$/;
@@ -15271,6 +15276,22 @@ ${e.o.says}`;
 
   // packages/sdk/src/leaving.ts
   var onPurposeUntil = 0;
+  var LAST_WORDS_MS = 1e3;
+  var lastWords = /* @__PURE__ */ new Set();
+  function beforeLeaving(send) {
+    lastWords.add(send);
+    return () => void lastWords.delete(send);
+  }
+  function sendLastWords() {
+    if (!lastWords.size) return null;
+    return new Promise((done) => {
+      const timer = setTimeout(done, LAST_WORDS_MS);
+      void Promise.allSettled([...lastWords].map(async (send) => send())).then(() => {
+        clearTimeout(timer);
+        done();
+      });
+    });
+  }
   function leavingOnPurpose() {
     onPurposeUntil = Date.now() + 5e3;
   }
@@ -17355,6 +17376,7 @@ ${e.o.says}`;
         if (!chk.ok) throw new Error(`nswp-sdk: refusing portal destination (${chk.error.code})`);
       }
       const immersive = opts.immersive ?? !!opts.xrSession;
+      const lastWords2 = sendLastWords();
       const browser = window.nswp;
       if (typeof browser?.navigate === "function") {
         const handed = carried(opts, immersive);
@@ -17385,6 +17407,7 @@ ${e.o.says}`;
       const airlock = portal.airlockFor(opts);
       if (airlock) {
         const to = await toLocal(buildAirlockUrl(airlock, dest, carried(opts, immersive)));
+        if (lastWords2) await lastWords2;
         leavingOnPurpose();
         location.assign(to);
         return;
@@ -17407,6 +17430,7 @@ ${e.o.says}`;
         }
       }
       const way = await toLocal(buildWayUrl(airlock, carried(opts, immersive)));
+      await sendLastWords();
       leavingOnPurpose();
       location.assign(way);
       return true;
@@ -17426,6 +17450,7 @@ ${e.o.says}`;
         }
       }
       const way = await toLocal(buildWayUrl(main2.url, carried(opts, immersive)));
+      await sendLastWords();
       leavingOnPurpose();
       location.assign(way);
       return true;
@@ -17487,6 +17512,7 @@ ${e.o.says}`;
         }
       }
       const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "identity" ? true : what }));
+      await sendLastWords();
       leavingOnPurpose();
       location.assign(to);
       return true;
@@ -17508,6 +17534,7 @@ ${e.o.says}`;
         }
       }
       const doors3 = await toLocal(buildWayUrl(airlock, { ...carried(opts, immersive), doors: true }));
+      await sendLastWords();
       leavingOnPurpose();
       location.assign(doors3);
       return true;
@@ -17725,7 +17752,7 @@ ${e.o.says}`;
     const readLocal = (who2, slot) => {
       try {
         const kept2 = JSON.parse(store2?.getItem(keyFor(who2, slot)) ?? "null");
-        return kept2 && typeof kept2.data === "string" && typeof kept2.at === "number" ? { data: kept2.data, at: kept2.at } : null;
+        return kept2 && typeof kept2.data === "string" && typeof kept2.at === "number" ? { data: kept2.data, at: kept2.at, ...typeof kept2.sent === "number" ? { sent: kept2.sent } : {} } : null;
       } catch {
         return null;
       }
@@ -17733,7 +17760,8 @@ ${e.o.says}`;
     const writeLocal = (who2, slot, kept2) => {
       try {
         if (!store2) return false;
-        store2.setItem(keyFor(who2, slot), JSON.stringify(kept2));
+        const sent = kept2.sent ?? readLocal(who2, slot)?.sent;
+        store2.setItem(keyFor(who2, slot), JSON.stringify({ data: kept2.data, at: kept2.at, ...sent !== void 0 ? { sent } : {} }));
         return true;
       } catch {
         return false;
@@ -17761,23 +17789,96 @@ ${e.o.says}`;
       const there = who2 ? await fromAccount(slot).catch(() => null) : null;
       const newest2 = there && (!here || there.at >= here.at) ? { ...there, from: "account" } : here ? { ...here, from: "device" } : null;
       if (newest2?.from === "account") writeLocal(who2, slot, { data: newest2.data, at: newest2.at });
-      if (who2 && newest2?.from === "device" && !taking.has(slot)) {
+      if (who2 && newest2?.from === "device" && !taking.has(slot) && !waiting3.has(keyFor(who2, slot))) {
         taking.add(slot);
         void toAccount(newest2.data, slot, who2).catch(() => false).then(() => taking.delete(slot));
       }
-      return newest2 && newest2.data !== "" ? newest2 : null;
+      return newest2 && newest2.data !== "" ? { data: newest2.data, at: newest2.at, from: newest2.from } : null;
     };
     const taking = /* @__PURE__ */ new Set();
-    const toAccount = async (data, slot, who2) => {
+    const waiting3 = /* @__PURE__ */ new Map();
+    const ownKnown = /* @__PURE__ */ new Map();
+    const lastSent = /* @__PURE__ */ new Map();
+    const sentAt = (who2, slot) => {
+      const at = Math.max(lastSent.get(keyFor(who2, slot)) ?? -Infinity, readLocal(who2, slot)?.sent ?? -Infinity);
+      return at > now() ? -Infinity : at;
+    };
+    const page = opts.page !== void 0 ? opts.page : typeof document !== "undefined" ? document : null;
+    const hidden2 = () => page?.visibilityState === "hidden";
+    const onHidden = () => {
+      if (hidden2()) void flush();
+    };
+    const flush = async () => {
+      await Promise.all([...waiting3.values()].map((w) => sendNow(w, true)));
+    };
+    let stopLeaving = null;
+    const listen = () => {
+      if (waiting3.size > 0 && !stopLeaving) {
+        page?.addEventListener("visibilitychange", onHidden);
+        const stop = beforeLeaving(flush);
+        stopLeaving = () => {
+          page?.removeEventListener("visibilitychange", onHidden);
+          stop();
+        };
+      } else if (waiting3.size === 0) {
+        stopLeaving?.();
+        stopLeaving = null;
+      }
+    };
+    const drop = (w) => {
+      clearTimeout(w.timer);
+      const key = keyFor(w.who, w.slot);
+      if (waiting3.get(key) === w) waiting3.delete(key);
+      listen();
+    };
+    const wait = (w, ms) => {
+      const key = keyFor(w.who, w.slot);
+      const before = waiting3.get(key);
+      if (before) clearTimeout(before.timer);
+      waiting3.set(key, w);
+      w.timer = setTimeout(() => void sendNow(w), ms);
+      w.timer.unref?.();
+      listen();
+    };
+    const sendNow = async (w, leaving3 = false) => {
+      const key = keyFor(w.who, w.slot);
+      drop(w);
+      const signed = await w.signed;
+      if (!signed) return false;
+      const before = sentAt(w.who, w.slot);
+      lastSent.set(key, now());
+      const own2 = leaving3 && ownKnown.get(w.who) || await ownRelays(w.who);
+      ownKnown.set(w.who, own2);
+      const sent = await sendWell(signed, { own: own2, usual: usual(), publish, query, now }).catch(() => null);
+      if (sent && sent.took > 0) {
+        const here = readLocal(w.who, w.slot);
+        if (here) writeLocal(w.who, w.slot, { ...here, sent: now() });
+        return true;
+      }
+      lastSent.set(key, before);
+      if (!waiting3.has(key)) wait(w, SAVE_LIMITS.sendMs);
+      return false;
+    };
+    const toAccount = async (data, slot, who2, atOnce = false) => {
       const s = signer();
       if (!s || s.state !== "unlocked" || s.pubkey !== who2) return false;
-      const signed = await s.save(slot, data).catch(() => null);
-      if (!signed) return false;
-      writeLocal(who2, slot, { data, at: signed.created_at });
-      const sent = await sendWell(signed, { own: await ownRelays(who2), usual: usual(), publish, query, now }).catch(() => null);
-      return !!sent && sent.took > 0;
+      const signed = s.save(slot, data).then(
+        (event) => {
+          const here = readLocal(who2, slot);
+          if (event && (!here || here.data === data)) writeLocal(who2, slot, { data, at: event.created_at });
+          return event;
+        },
+        () => null
+      );
+      const w = { who: who2, slot, signed };
+      const due = sentAt(who2, slot) + SAVE_LIMITS.sendMs - now();
+      wait(w, Math.max(0, Math.min(due, SAVE_LIMITS.sendMs)));
+      if (atOnce || hidden2() || due <= 0) return await sendNow(w) ? "sent" : false;
+      if (await signed) return "waits";
+      drop(w);
+      return false;
     };
-    const save2 = async (data, slotIn) => {
+    const save2 = async (data, slotIn, how = {}) => {
       const slot = cleanSlot(slotIn ?? SAVE_SLOT);
       if (!slot || !fitsInSave(data)) return { kept: "nowhere", said: "That is too much to save, or not a slot's name." };
       const s = signer();
@@ -17785,10 +17886,12 @@ ${e.o.says}`;
       const at = Math.floor(now() / 1e3);
       const here = writeLocal(who2, slot, { data, at });
       if (!s || !who2) return here ? { kept: "device", said: "Saved on this device. Sign in to keep it with your account." } : { kept: "nowhere", said: "This browser wouldn't keep it." };
-      if (await toAccount(data, slot, who2).catch(() => false)) return { kept: "account", said: "Saved to your account." };
+      const went = await toAccount(data, slot, who2, how.now === true).catch(() => false);
+      if (went === "sent") return { kept: "account", said: "Saved to your account." };
+      if (went === "waits") return { kept: "device", later: true, said: "Saved. It reaches your account in a few minutes, or as you leave." };
       return here ? { kept: "device", said: "Saved on this device. It didn't reach your account this time." } : { kept: "nowhere", said: "That wasn't saved." };
     };
-    return { load: load3, save: save2, clear: (slot) => save2("", slot) };
+    return { load: load3, save: save2, flush, clear: (slot) => save2("", slot, { now: true }) };
   }
 
   // packages/sdk/src/signing-in.ts
