@@ -76,7 +76,8 @@ export function visit(kit: import("../../shared/world.js").WorldKit, door: Door,
     identifier: edit ? "forge" : "forge-" + door.slug,
     kind: WORLD_KIND,
     pubkey: publisher,
-    relays: DEFAULT_RELAYS.slice(0, 2),
+    // BitRelay, and two others.
+    relays: DEFAULT_RELAYS.slice(0, 3),
   });
   // Keep the signed editor URL intact. Airlocks prefer its address to any query supplied by a link.
   if (edit) kit.visitWorld?.(origin + "/", "The Forge", naddr, "edit-" + door.slug);

@@ -235,7 +235,7 @@ async function check(url: string): Promise<number> {
     out(`      ${discoveryOf(w.value) === "doors" ? "found only through doors: left out of search, feeds and other people's lists (the maker's wish, not secrecy)" : "found everywhere"}`);
     if (v && !v.verified) for (const c of v.checks.filter((x) => !x.ok)) out(`      ${BAD} ${c.message}`);
     printIssues([], w.warnings, "      ");
-    const naddr = encodeNaddr({ kind: WORLD_KIND, pubkey: e.pubkey, identifier: w.value.d, relays: relays.slice(0, 2) });
+    const naddr = encodeNaddr({ kind: WORLD_KIND, pubkey: e.pubkey, identifier: w.value.d, relays: relays.slice(0, 3) });
     out(dim(`      ${naddr}`));
     const airlock = m.manifest?.worlds[w.value.d]?.airlock;
     if (v?.verified && airlock && !seeDoor) seeDoor = `${airlock}#to=${naddr}`;
@@ -290,7 +290,7 @@ function validateFile(path: string): number {
 
 /** An addressable thing's coordinate and its address (`naddr1…`), as the Bag's "Add by address" takes it, for its maker. */
 function addressLines(kind: number, pubkey: string, d: string): string[] {
-  return [`  coordinate ${kind}:${pubkey}:${d}`, `  address    ${encodeNaddr({ kind, pubkey, identifier: d, relays: relaysArg().slice(0, 2) })}`];
+  return [`  coordinate ${kind}:${pubkey}:${d}`, `  address    ${encodeNaddr({ kind, pubkey, identifier: d, relays: relaysArg().slice(0, 3) })}`];
 }
 
 
@@ -734,7 +734,7 @@ function signList(inputPath: string): number {
     writeFileSync(outPath, text);
     console.log(`${OK} Signed "${r.value.title}" (${r.value.worlds.length} world${r.value.worlds.length === 1 ? "" : "s"}) → ${outPath}`);
     console.log(`  Once published, this is the address people follow it by:`);
-    console.log(`  ${encodeNaddr({ kind: CURATION_SET_KIND, pubkey: event.pubkey, identifier: input.d, relays: relaysArg().slice(0, 2) })}`);
+    console.log(`  ${encodeNaddr({ kind: CURATION_SET_KIND, pubkey: event.pubkey, identifier: input.d, relays: relaysArg().slice(0, 3) })}`);
   } else process.stdout.write(text);
   printIssues([], r.warnings);
   return 0;
@@ -802,7 +802,7 @@ async function worlds(): Promise<number> {
       const m = await fetchManifest(w.value.url);
       verified = m.manifest ? verifyOrigin(w.value, m.manifest, m.url).verified : false;
     }
-    const naddr = encodeNaddr({ kind: WORLD_KIND, pubkey: e.pubkey, identifier: w.value.d, relays: relays.slice(0, 2) });
+    const naddr = encodeNaddr({ kind: WORLD_KIND, pubkey: e.pubkey, identifier: w.value.d, relays: relays.slice(0, 3) });
     rows.push({ coordinate: w.value.coordinate, title: w.value.title, url: w.value.url, announced: new Date(e.created_at * 1000).toISOString().slice(0, 10), verified, naddr });
     if (!json) {
       const mark = verified === null ? " " : verified ? OK : WARN;

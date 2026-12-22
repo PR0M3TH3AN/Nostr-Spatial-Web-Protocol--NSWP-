@@ -15,19 +15,38 @@ export interface Filter {
   [tag: `#${string}`]: string[] | undefined;
 }
 
-// Checked 2026-11-17: these accepted WebSocket connections and the reference
-// announcements. relay.damus.io refused WebSocket upgrades from our test network.
-export const DEFAULT_RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.snort.social", "wss://nostr.mom"];
+/**
+ * BitRelay, the first of the usual relays (the owner, 2026-12-21). It keeps records and refuses everything live
+ * (kinds 20000 to 29999: a room's handshake, a terminal's, an agent's state), and has a daily allowance for each key.
+ * So it is always one relay more and never one instead of another (`pickRelays`), and never in a list for live kinds.
+ */
+export const BITRELAY = "wss://relay.bitblocks.network";
 
 /**
- * Where a room's handshake happens (protocol/06-rooms.md, "Finding each other"): eight relays, the four above and
+ * Four relays that also pass live kinds on. Checked 2026-11-17: these accepted WebSocket connections and the
+ * reference announcements. relay.damus.io refused WebSocket upgrades from our test network.
+ */
+export const LIVE_RELAYS: readonly string[] = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.snort.social", "wss://nostr.mom"];
+
+/** The usual relays: where records are looked for and sent, for a world and a person that name none of their own. */
+export const DEFAULT_RELAYS = [BITRELAY, ...LIVE_RELAYS];
+
+/**
+ * Where a room's handshake happens (protocol/06-rooms.md, "Finding each other"): eight relays, `LIVE_RELAYS` and
  * four more, each run by someone else, so two visitors who each reach most of them share several. The owner,
  * 2026-11-25: two of his computers met in the Grove's room on one relay only, one of them reaching nothing else.
  * The four were chosen on 2026-11-25 by the relay monitors' reports (NIP-66), each one's own document (NIP-11: no
  * sign-in, payment or proof of work asked) and an answer from here; all run strfry, which passes room handshakes on.
- * That they carry them is untried until rooms use them. A world that names its own relays uses those instead.
+ * That they carry them is untried until rooms use them. A world that names its own relays uses those instead, but for
+ * BitRelay (`liveRelays`).
  */
-export const ROOM_RELAYS: readonly string[] = [...DEFAULT_RELAYS, "wss://offchain.pub", "wss://relay.nostr.net", "wss://nostr.bitcoiner.social", "wss://nostr.oxtr.dev"];
+export const ROOM_RELAYS: readonly string[] = [...LIVE_RELAYS, "wss://offchain.pub", "wss://relay.nostr.net", "wss://nostr.bitcoiner.social", "wss://nostr.oxtr.dev"];
+
+/** The relays someone named, for a live kind: without BitRelay, which refuses them, and `usual` where that leaves none. */
+export function liveRelays(named: readonly string[] | null | undefined, usual: readonly string[]): string[] {
+  const live = (named ?? []).filter((url) => cleanRelayUrl(url) !== BITRELAY);
+  return live.length ? live : [...usual];
+}
 
 /** A person's own relay list (NIP-65): the relays they say they write to and read from. */
 export const RELAY_LIST_KIND = 10002;
@@ -91,8 +110,11 @@ export function writeRelaysFor(list: RelayList | null, fallback: string[]): { re
   const own = (list?.write ?? []).slice(0, 6);
   if (own.length >= 2) return { relays: own, own: own.length };
   const relays = [...own];
-  for (const url of fallback) {
-    if (relays.length >= 4) break;
+  const usual = usualBeside(own, fallback);
+  // BitRelay is one more, never one of the four.
+  const most = 4 + (usual.length > 1 && usual.includes(BITRELAY) ? 1 : 0);
+  for (const url of usual) {
+    if (relays.length >= most) break;
     if (!relays.includes(url)) relays.push(url);
   }
   return { relays, own: own.length };
@@ -163,7 +185,36 @@ export const RELAY_PICK = {
    * name, a score, what is for sale. Short, as nothing is lost by it.
    */
   soonMs: 300,
+  /** BitRelay is one relay more: once every other has finished and one has answered, it is waited for this much longer. */
+  oneMoreMs: 500,
 } as const;
+
+/**
+ * The usual relays, for someone whose own list is `own`. A list of their own that leaves BitRelay out is a choice, and
+ * kept to: BitRelay is no usual relay for them. Someone with no list has all of `usual`, as has everyone where it
+ * names nothing but BitRelay.
+ */
+export function usualBeside(own: readonly string[], usual: readonly string[]): string[] {
+  const mine = own.map(cleanRelayUrl).filter(Boolean);
+  if (!mine.length || mine.includes(BITRELAY)) return [...usual];
+  const others = usual.filter((url) => cleanRelayUrl(url) !== BITRELAY);
+  return others.length ? others : [...usual];
+}
+
+/**
+ * Done once all of `all` are, or `RELAY_PICK.oneMoreMs` after every relay but BitRelay is, where one of those gave an
+ * `answer`: a BitRelay that never answers holds nothing up. `left` says whether it was left behind.
+ */
+const allButOneMore = async (urls: string[], all: Promise<void>[], status: Record<string, string>, answer: string): Promise<{ left: boolean }> => {
+  const others = all.filter((_, i) => cleanRelayUrl(urls[i]!) !== BITRELAY);
+  const whole = Promise.all(all).then(() => ({ left: false }));
+  if (!others.length || others.length === all.length) return whole;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const without = Promise.all(others).then(() => new Promise<{ left: boolean }>((resolve) => {
+    if (Object.entries(status).some(([url, said]) => said === answer && cleanRelayUrl(url) !== BITRELAY)) timer = setTimeout(() => resolve({ left: true }), RELAY_PICK.oneMoreMs);
+  }));
+  return Promise.race([whole, without]).finally(() => clearTimeout(timer));
+};
 
 /** Whether a relay is closed to reading or to writing, by what is remembered of it. */
 function relayClosed(note: RelayNote | undefined, to: "read" | "write", now: number): boolean {
@@ -213,6 +264,10 @@ export function learnRelays(notes: RelayNotes, results: Record<string, string>, 
  * look. They are put in order of how well they have been answering. If fewer than `least` of them are thought to
  * be working, the best of the usual relays are added, so that what is sent is kept somewhere that is up.
  * `own` is how many of the result are the person's own; `added` is which were added.
+ *
+ * BitRelay, among the usual relays, is one more than would otherwise be picked, first, while it is answering: with a
+ * daily allowance and nothing older than itself on it, it must not take a backup's place. Never for someone whose own
+ * list leaves it out (`usualBeside`).
  */
 export function pickRelays(o: { own: string[]; usual: string[]; notes: RelayNotes; now: number; for?: "read" | "write"; usualAtLeast?: number }): { relays: string[]; own: number; added: string[] } {
   // A relay found closed to what this is for takes no place: it is left out, theirs or not.
@@ -228,12 +283,14 @@ export function pickRelays(o: { own: string[]; usual: string[]; notes: RelayNote
   // have answered, never were (BitPortal's soak, 2026-12-03). A relay not thought to be working is passed over only
   // where one that is working is already asked.
   const someWorking = () => working + added.filter((u) => score(u) >= RELAY_PICK.working).length > 0;
-  for (const url of best([...new Set(o.usual.map(cleanRelayUrl).filter(Boolean))].filter((u) => !own.includes(u) && open(u)))) {
+  const usual = [...new Set(usualBeside(o.own, o.usual).map(cleanRelayUrl).filter(Boolean))].filter((u) => !own.includes(u) && open(u));
+  const more = usual.length > 1 && usual.includes(BITRELAY) && score(BITRELAY) >= RELAY_PICK.working ? [BITRELAY] : [];
+  for (const url of best(usual.length > 1 ? usual.filter((u) => u !== BITRELAY) : usual)) {
     if (working + added.length >= RELAY_PICK.least && added.length >= (o.usualAtLeast ?? 0)) break;
     if (score(url) < RELAY_PICK.working && added.length > 0 && someWorking()) continue;
     added.push(url);
   }
-  return { relays: [...own, ...added], own: own.length, added };
+  return { relays: [...own, ...more, ...added], own: own.length, added: [...more, ...added] };
 }
 
 export interface QueryResult {
@@ -257,6 +314,11 @@ export interface QueryOptions {
   soonMs?: number;
   /** Called once after an early answer, when every relay has finished: with everything found and how each answered. */
   onRest?: (whole: QueryResult) => void;
+  /**
+   * Called where the answer was given without BitRelay (`RELAY_PICK.oneMoreMs`), with how it ended after all. It is not
+   * in the answer's `relays`: slow to answer is not failing.
+   */
+  onLate?: (relays: Record<string, string>) => void;
 }
 
 /**
@@ -285,6 +347,40 @@ export const RELAY_KEEP_MS = 30_000;
  * connection meets no more on one than it can take (many allow 10 to 20).
  */
 export const RELAY_SUBS_PER_SOCKET = 8;
+/**
+ * The most one question may hold, over all its filters: values of one tag, authors, and filters. BitRelay refuses a larger
+ * one whole (2026-12-22), and with it whatever only it has, so `queryRelays` asks such a question in parts.
+ */
+export const RELAY_ASK_MOST = { tagValues: 100, authors: 500, filters: 8 } as const;
+
+/** These filters as questions of a size every relay takes (`RELAY_ASK_MOST`). A `limit` then holds for each part. */
+export function relayQuestions(filters: readonly Filter[]): Filter[][] {
+  const mostOf = (key: string) => (key.startsWith("#") ? RELAY_ASK_MOST.tagValues : key === "authors" ? RELAY_ASK_MOST.authors : Infinity);
+  const small: Filter[] = [];
+  const cut = (f: Filter): void => {
+    for (const [key, list] of Object.entries(f)) {
+      const most = mostOf(key);
+      if (!Array.isArray(list) || list.length <= most) continue;
+      for (let i = 0; i < list.length; i += most) cut({ ...f, [key]: list.slice(i, i + most) });
+      return;
+    }
+    small.push(f);
+  };
+  filters.forEach(cut);
+  const questions: Filter[][] = [];
+  let held: Record<string, number> = {};
+  for (const f of small) {
+    const sizes = Object.entries(f).flatMap(([key, list]): [string, number][] => (Array.isArray(list) && mostOf(key) < Infinity ? [[key, list.length]] : []));
+    const last = questions.at(-1);
+    if (last && last.length < RELAY_ASK_MOST.filters && sizes.every(([key, n]) => (held[key] ?? 0) + n <= mostOf(key))) last.push(f);
+    else {
+      questions.push([f]);
+      held = {};
+    }
+    for (const [key, n] of sizes) held[key] = (held[key] ?? 0) + n;
+  }
+  return questions;
+}
 
 /**
  * Signing in to a relay that asks (NIP-42): given the relay's address and the challenge it sent on this connection,
@@ -490,6 +586,9 @@ function leaveRelay(c: RelayConn, user: RelayUser): void {
  * it is handed that relay's address and the challenge it sent, and the asking is made again once the relay takes the
  * sign-in. Without it, such a relay's status says it was refused, as before.
  *
+ * A question too large for some relays (`RELAY_ASK_MOST`) is asked in parts, one after another on the same connection:
+ * a relay has answered once it has answered them all, and one that refuses any has not.
+ *
  * `soonMs` answers soon after the first relay that finishes, with `early: true`. The first to answer may hold an older
  * version of a note that is replaced, so whoever uses it takes what `onRest` (or `onEvent`) brings after.
  */
@@ -497,6 +596,7 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
   // Several filters go in one REQ (NIP-01): a relay sends what any of them matches, then one EOSE.
   const filters = Array.isArray(filter) ? filter : [filter];
   if (!filters.length) return { events: [], relays: {} };
+  const parts = relayQuestions(filters);
   const byId = new Map<string, NostrEvent>();
   const status: Record<string, string> = {};
   let soon: ReturnType<typeof setTimeout> | undefined;
@@ -506,11 +606,17 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
   const maybeSoon = () => {
     if (early && soon === undefined && byId.size && Object.values(status).includes("eose")) soon = setTimeout(answerSoon, o.soonMs);
   };
-  const all = Promise.all(
-    [...new Set(relays)].map(
+  const urls = [...new Set(relays)];
+  /** Answered without BitRelay: what it says after is told on its own (`onLate`). */
+  let left = false;
+  const all = allButOneMore(
+    urls,
+    urls.map(
       (url) =>
         new Promise<void>((resolve) => {
-          const subId = `nswp-${Math.random().toString(36).slice(2, 10)}`;
+          const name = `nswp-${Math.random().toString(36).slice(2, 10)}`;
+          let part = 0;
+          let subId = name;
           let conn: RelayConn | null = null;
           let asked = false;
           const joinedAt = Date.now();
@@ -525,6 +631,7 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
           const done = (s: string) => {
             if (status[url]) return;
             status[url] = s;
+            if (left) o.onLate?.({ [url]: s });
             clearTimeout(timer);
             const c = conn;
             if (c && !c.ended) {
@@ -553,7 +660,7 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
             opened() {
               if (status[url] || asked || !conn) return;
               asked = true;
-              conn.ws.send(JSON.stringify(["REQ", subId, ...filters]));
+              conn.ws.send(JSON.stringify(["REQ", subId, ...parts[part]!]));
               const now = Date.now();
               hardest = now + timeoutMs + fair;
               // Opened late: a fair moment to answer from now, not only what is left of the bound.
@@ -580,7 +687,14 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
                 }
                 // Still sending: a fair moment from the last thing it sent (after the checking, which takes the time).
                 deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
-              } else if (data[0] === "EOSE") done("eose");
+              } else if (data[0] === "EOSE") {
+                if (part + 1 >= parts.length || !conn) return done("eose");
+                // The next part, once this one is closed: a relay has one question of this asking open at a time.
+                conn.ws.send(JSON.stringify(["CLOSE", subId]));
+                subId = `${name}-${++part}`;
+                deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
+                conn.ws.send(JSON.stringify(["REQ", subId, ...parts[part]!]));
+              }
               else if (data[0] === "CLOSED") {
                 const c = conn;
                 if (!o.auth || signing || !c || !wantsAuth(data[2])) return done(`closed: ${String(data[2] ?? "")}`);
@@ -593,7 +707,7 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
                   if (status[url]) return;
                   if (!ok || c.ended) return done(refused);
                   try {
-                    c.ws.send(JSON.stringify(["REQ", subId, ...filters]));
+                    c.ws.send(JSON.stringify(["REQ", subId, ...parts[part]!]));
                   } catch {
                     return done(refused);
                   }
@@ -613,7 +727,9 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
           if (joined.open) user.opened();
         }),
     ),
-  ).then((): "whole" => (clearTimeout(soon), "whole"));
+    status,
+    "eose",
+  ).then((got): "whole" => ((left = got.left), clearTimeout(soon), "whole"));
   const so = (): QueryResult => ({ events: [...byId.values()], relays: { ...status } });
   if (!early || (await Promise.race([all, early])) === "whole") {
     await all;
@@ -651,10 +767,13 @@ export interface PublishResult {
  * signs in to a relay that refuses it until the visitor does (NIP-42: "auth-required:"), and the event is sent again
  * once the relay takes the sign-in, with the bound given again.
  */
-export async function publishEvent(relays: string[], event: NostrEvent, timeoutMs = 6000, o: { auth?: RelayAuth } = {}): Promise<PublishResult> {
+export async function publishEvent(relays: string[], event: NostrEvent, timeoutMs = 6000, o: { auth?: RelayAuth; onLate?: (relays: Record<string, string>) => void } = {}): Promise<PublishResult> {
   const status: Record<string, string> = {};
-  await Promise.all(
-    [...new Set(relays)].map(
+  const urls = [...new Set(relays)];
+  let left = false;
+  const got = await allButOneMore(
+    urls,
+    urls.map(
       (url) =>
         new Promise<void>((resolve) => {
           let conn: RelayConn | null = null;
@@ -663,6 +782,7 @@ export async function publishEvent(relays: string[], event: NostrEvent, timeoutM
           const done = (s: string) => {
             if (status[url]) return;
             status[url] = s;
+            if (left) o.onLate?.({ [url]: s });
             clearTimeout(timer);
             if (conn && !conn.ended) leaveRelay(conn, user);
             resolve();
@@ -703,6 +823,9 @@ export async function publishEvent(relays: string[], event: NostrEvent, timeoutM
           if (joined.open) user.opened();
         }),
     ),
+    status,
+    "ok",
   );
-  return { relays: status };
+  left = got.left;
+  return { relays: { ...status } };
 }

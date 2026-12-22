@@ -18,7 +18,7 @@
 import { askClientForSignIn, clientSignsInAt } from "./client-frame.js";
 import { markSigningIn } from "./signing-in.js";
 import { checkDestination, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
-import { tellRefused } from "./refused.js";
+import { tellRefused, tellSlow } from "./refused.js";
 import type { PayAnswer } from "./pay-answer.js";
 import { cleanBatchTitle, fileHash, FILE_BATCH, urlNamesHash, type FileBatchReason } from "@nswp/core";
 import { ITEM_REFUSALS, isItemAsked, itemAskOf, type ItemFile, type ItemRefusal, type MadeDescription, type MadeFiles } from "@nswp/core";
@@ -325,6 +325,11 @@ export interface WorldSigner {
    */
   passWithGrant(session: string): Promise<{ pass: NostrEvent; device?: NostrEvent } | null>;
   /**
+   * The last pass asked for was refused only because this site has asked for much in a short while (`why: "slow"`):
+   * a pass may come later. `seekPass` waits and asks again by itself. False, or missing, for any other no.
+   */
+  readonly passSlow?: boolean;
+  /**
    * Ask for something to be kept for this world, in a slot (protocol/12-saves.md). What comes back is a signed
    * save that only the visitor can read: this page sends it to their relays. Null if it is locked, or it
    * refused, or it is a signer that keeps nothing, or what came back isn't a save by the key it holds.
@@ -621,6 +626,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   let family: boolean | null = null;
   let guest: boolean | null = null;
   let device = false;
+  let passSlow = false;
   let vr: VrPart[] = [];
   let confirming: (VrConfirm & { shown: number; ask: string }) | null = null;
   let allowInVr = false;
@@ -745,7 +751,11 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   const changed = () => {
     for (const fn of watchers) fn();
   };
-  const tell = (message: Parameters<typeof signerMessage>[0]) => frame?.contentWindow?.postMessage(signerMessage(message), origin);
+  const tell = (message: Parameters<typeof signerMessage>[0]) => {
+    // A new ask: what is said of its answer is its own, never the last one's "not so fast".
+    tellSlow(false);
+    frame?.contentWindow?.postMessage(signerMessage(message), origin);
+  };
 
   /**
    * Show the sign-in address's own page, at the visitor's press: its panel, where this world is in the frame of a
@@ -833,6 +843,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     if (!reply) return;
     // A signer holding only a device key says no to what only the identity's key may sign, and may say what to do.
     if (reply.t === "refused" && device) tellRefused({ device, words: reply.words ?? "" });
+    // "Not so fast" is said of what the visitor did. A pass is the page's own asking, and is asked for again without a word.
+    if (reply.t === "refused" && !pending.get(reply.id)?.session) tellSlow(reply.why === "slow");
     if (reply.t === "ready") {
       asking = false;
       if (state === "none") state = "locked";
@@ -983,6 +995,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     if (!waiting) return;
     pending.delete(reply.id);
     clearTimeout(waiting.timer);
+    if (waiting.session) passSlow = reply.t === "refused" && reply.why === "slow";
     // Only a signed note answers these: an answer about a save that nothing here asked for is dropped.
     if (reply.t !== "signed") return waiting.done(null);
     // What comes back is checked like anything else that arrives: a real signature, by the key it said it holds,
@@ -1073,6 +1086,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       // A signer that makes no passes says nothing at all to this: then there is none.
       const timer = setTimeout(() => {
         pending.delete(id);
+        passSlow = false;
         done(null);
       }, 8000);
       pending.set(id, { session, done, timer });
@@ -1101,6 +1115,9 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     },
     get device() {
       return device;
+    },
+    get passSlow() {
+      return passSlow;
     },
     get guest() {
       return guest;

@@ -86,7 +86,7 @@ export interface SheetMenuOptions {
   motion: () => boolean;
   shown: () => boolean;
   /** Ask for words on the kit's keyboard (keyboard.ts, `ask`), for a typed row and the chat panel. Null: no keyboard. */
-  ask?: (o: { title: string; maxLength?: number; multiline?: boolean }) => Promise<string | null>;
+  ask?: (o: { title: string; value?: string; maxLength?: number; multiline?: boolean }) => Promise<string | null>;
   /** Bring the menu up: the chat panel stands beside it, so asking for the panel brings it up too. */
   open?: () => void;
 }
@@ -261,7 +261,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     const side = chatSide;
     const ask =
       side === "feed"
-        ? { title: "Write a post. Done sends it out, for anyone to read.", maxLength: view.feed.limit }
+        ? { title: "Write a post. Done sends it out, for anyone to read.", maxLength: view.feed.limit, ...(view.feed.unsent ? { value: view.feed.unsent } : {}) }
         : side === "letters"
           ? { title: `Write to ${view.letters.with}. Only they can read it. Done sends it.`, maxLength: view.letters.limit, multiline: true }
           : { title: "Write to the room. Done sends it.", maxLength: view.chat.limit };

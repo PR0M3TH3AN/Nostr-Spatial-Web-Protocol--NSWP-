@@ -7,7 +7,7 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { decodeNaddr, ITEM_KIND } from "../src/index.js";
+import { BITRELAY, decodeNaddr, DEFAULT_RELAYS, ITEM_KIND } from "../src/index.js";
 
 const root = join(import.meta.dirname, "../../..");
 const CLI = join(root, "packages", "cli", "dist", "nswp.mjs");
@@ -74,7 +74,9 @@ describe("nswp sign-item and nswp address", () => {
     const [c, naddr] = lines(r.stdout);
     expect(c).toBe(coordinate);
     expect(decodeNaddr(naddr!)).toMatchObject({ kind: ITEM_KIND, pubkey: event.pubkey, identifier: "my-mug" });
-    expect(decodeNaddr(naddr!).relays?.length).toBe(2);
+    // BitRelay and two others, as BitRelay never stands in for another.
+    expect(decodeNaddr(naddr!).relays).toEqual(DEFAULT_RELAYS.slice(0, 3));
+    expect(DEFAULT_RELAYS[0]).toBe(BITRELAY);
     const a = nswp("address", "mug.event.json");
     expect(a.status, said(a)).toBe(0);
     expect(lines(a.stdout)).toEqual([coordinate, naddr]);

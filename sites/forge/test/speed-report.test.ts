@@ -402,7 +402,7 @@ it("leaves the load unknown when the browser can't, won't or never answers, and 
 
 const parts = [360, 1390, 1490, 600, 700, 300, 400, 20, 120, 10, 110, 200, 300];
 const steps: Steps = {
-  loops: [220, 180, 204], loopsFrom: "measured", frameParts: Array.from({ length: 12 }, (_, i) => (i === 4 ? null : parts)),
+  loops: [220, 180, 204], loopsFrom: "measured", drawOrders: Array.from({ length: 8 }, () => [860, 1300, 545]), frameParts: Array.from({ length: 12 }, (_, i) => (i === 4 ? null : parts)),
   vr: { hz: 72, foveationLevel: 2, cpuLevel: 4, gpuLevel: 4, cpuMHz: [1382, 1382], busiestCorePct: [70, 95], overlapFrames: false, positionAgeMs: [5560, 6950, 6812] },
 };
 const twelve: Readout = {
@@ -415,13 +415,14 @@ it("builds the added-load report from the speed test's fields and its own, in th
   const body = stepsReport(twelve, loaded, { ran }, build)!;
   expect(body).toMatchObject({ v: 5, test: "steps", map: "bellwater640", synthetic: true, seconds: 5, warmupS: 10, workAdded: 300, loops: [220, 180, 204], loopsFrom: "measured", ran, load: worked });
   expect(Object.keys(body)).toEqual([
-    ...Object.keys(speedReport(views, plain, no, build)!).slice(0, -2), "workAdded", "loops", "loopsFrom", "vr", "rows", "frameParts"]);
+    ...Object.keys(speedReport(views, plain, no, build)!).slice(0, -2), "workAdded", "loops", "loopsFrom", "vr", "rows", "frameParts", "drawOrders"]);
+  expect(body.drawOrders).toEqual(steps.drawOrders);
   expect(body.vr).toEqual(steps.vr);
   expect(body.rows).toEqual(twelve.rows.map(() => [430, 1389, 1402, 2555, 610, 780, 1020, 87, 492, 3, 125, 230123, 2, [400, 28, 2, 0]]));
   expect([body.frameParts?.length, body.frameParts?.[0], body.frameParts?.[4]]).toEqual([12, parts, null]);
   // What only BitBrowser on a Quest can say is never sent for anything else, whatever the page held.
   for (const other of [{ ...ran, browser: "meta_quest" as never }, { ...ran, device: "desktop" as never }])
-    expect(stepsReport(twelve, loaded, { ran: other }, build)).toMatchObject({ vr: null, frameParts: null, load: null });
+    expect(stepsReport(twelve, loaded, { ran: other }, build)).toMatchObject({ vr: null, frameParts: null, drawOrders: null, load: null });
   // An amount nobody could have measured, a run cut short, another map, or a speed test make no report.
   expect(stepsReport(twelve, { ...loaded, graphics: null }, { ran }, build)).toBeUndefined();
   expect(stepsReport(twelve, { ...loaded, graphics: null, steps: { ...steps, loopsFrom: "fixed" } }, { ran }, build)).toMatchObject({ graphics: null, loopsFrom: "fixed" });

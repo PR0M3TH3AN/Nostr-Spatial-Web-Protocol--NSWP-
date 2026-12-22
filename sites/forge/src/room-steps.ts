@@ -67,7 +67,7 @@ function ownPart(done: readonly Done[], part: Part, rate: number): Own {
 const mean = (n: number[]) => (n.length ? n.reduce((a, b) => a + b, 0) / n.length : 0);
 
 /** Whether page work and graphics overlap or take turns. `share`: of the time that turns would add, how much came. */
-export type Kind = { kind: "overlap" | "turns" | "unclear"; share: number | null };
+export type Kind = { kind: "overlap" | "turns" | "unclear" | "light" | "full"; share: number | null };
 export type Result = {
   rate: number;
   rateSaid: boolean;
@@ -89,11 +89,12 @@ const overlap = 0.3, turns = 0.7, uneven = 1.2;
 function kindOf(r: Omit<Result, "kind">): Kind {
   const unclear: Kind = { kind: "unclear", share: null };
   // Where every layer tried held, half of them needn't fill half a frame, and nothing can be read from what they add.
-  if (!r.c || !r.ownOn || !r.steady || r.allLayers) return unclear;
+  if (r.allLayers) return { kind: "light", share: null };
+  if (!r.c || !r.ownOn || !r.steady) return unclear;
   if (r.own.ms !== null && r.ownOn.ms !== null) {
     // In turns, C's layers take their share of what the browser had free. Under 1 ms of that is lost in the unevenness.
     const due = (r.layersOn / r.layers) * (1000 / r.rate - r.own.ms);
-    if (due < 1) return unclear;
+    if (due < 1) return { kind: "full", share: null };
     const share = (r.ownOn.ms - r.own.ms) / due;
     return { kind: share <= overlap ? "overlap" : share >= turns ? "turns" : "unclear", share };
   }
@@ -123,7 +124,10 @@ export function large(r: Result) {
   const own = "Own part: " + known(r.own.ms, " ms") + ", with layers " + (r.ownOn ? known(on) : "not measured");
   return r.own.ms !== null && on !== null ? [own, held] : [held, own];
 }
-const kinds = { overlap: "Page work and graphics overlap", turns: "Page work and graphics take turns", unclear: "Not clear whether page work and graphics overlap" };
+const kinds = { overlap: "Page work and graphics overlap", turns: "Page work and graphics take turns", unclear: "Not clear whether page work and graphics overlap",
+  // Another run would say the same of these two.
+  light: "The layers were too light to tell whether page work and graphics overlap.", full: "This browser had too little time left to tell whether page work and graphics overlap.",
+};
 /** The rest, small, below them. */
 export const rest = (r: Result) => [
   kinds[r.kind.kind] + (r.kind.share === null ? "" : " (share " + two(r.kind.share) + ")") + (r.kind.kind === "unclear" ? ". Run it again." : ""),

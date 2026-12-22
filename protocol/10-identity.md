@@ -663,8 +663,10 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 A world asks `state` once the frame has loaded, and again a few times: the
 answer is how it knows a signer is there. A signer never sends anything to
 a page whose address it doesn't know. Where the browser tells it which page
-embeds it, it may say `ready` to that page, unasked. A refusal never says
-why, with one exception: a signer holding only a device key ("A device's own
+embeds it, it may say `ready` to that page, unasked. A refusal of a note or a
+pass never says why, with two exceptions. `why: "slow"` says that the site
+has asked for more than it gets ("Limits", below), and nothing about the
+visitor. And a signer holding only a device key ("A device's own
 key") says `device: true` in its `state` once unlocked, and may give a refusal
 `words`, one line of at most 360 characters, saying what to do instead. A
 world shows those words, or "Do this from your phone.", where it would
@@ -684,7 +686,12 @@ otherwise say that something wasn't signed.
 - **Limits:** 8,000 characters, 60 tags; three notes a minute and twenty
   an hour for one world: the pace of a person. A world the visitor allowed
   still can't pour notes out under their name. A pass is counted apart, so
-  signing in doesn't use up a post: two a minute and ten an hour.
+  signing in doesn't use up a post: two a minute and ten an hour. A signer
+  may say that this is why it refused, with `why: "slow"`. For a note, a
+  world then says that a moment's wait is all it takes, and keeps what the
+  visitor wrote. For a pass, see "A pass from the signer". A reader that
+  doesn't know the word takes it as any refusal. (The kit's half: after kit
+  0.173.2. BitLogin's half is on its way.)
 - **How long it lasts is the signer's to say,** and it says so in `until`.
   The visitor locking it ends it at once. A signer may remember that a
   world was allowed, so the visitor isn't asked again each time its page is
@@ -1690,7 +1697,11 @@ vouched for them first. So the signer can make the pass.
   in, and again once a pass has run out. A pass the visitor's client sent
   for the same key is used as it is. A reader that was refused, or got no
   answer, doesn't ask again until the visitor signs in afresh or the page is
-  loaded again: a refusal means "a guest", not "try later".
+  loaded again: a refusal means "a guest", not "try later". The exception
+  is a refusal with `why: "slow"`, which does mean later: the reader asks
+  again by itself, after a minute at the soonest and a few times at most,
+  and says nothing of it to the visitor. When the pass comes, they are known
+  from then on. (The kit asks after 1, 2, 5, 15 and 40 minutes.)
 - **A signer that makes none says nothing,** and nothing breaks: the reader
   stops waiting, and the visitor is a guest in a room who can still sign.
 - **The `state` reply's `name`, `picture` and `about`** are for the

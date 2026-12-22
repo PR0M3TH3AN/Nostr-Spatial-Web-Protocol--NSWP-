@@ -807,6 +807,17 @@ const arrivalVectors = [
     expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", settings: { text: 1.1, unseen: true } }, warnings: [] },
   },
   {
+    name: "fault_log_on_from_a_link_dropped",
+    description: "\"Keep a fault log\" (protocol/11-the-visitors-console.md) from an arrival: only off. A link can stop a log, never start one the visitor turned off.",
+    value: Buffer.from(JSON.stringify({ v: "nswp/arrival/0.3", entry: "main-entrance", settings: { faultLog: true, text: 1.1 } })).toString("base64url"),
+    expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", settings: { text: 1.1 } }, warnings: [] },
+  },
+  {
+    name: "fault_log_off_from_a_link",
+    value: Buffer.from(JSON.stringify({ v: "nswp/arrival/0.3", entry: "main-entrance", settings: { faultLog: false, text: 1.1 } })).toString("base64url"),
+    expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", settings: { text: 1.1, faultLog: false } }, warnings: [] },
+  },
+  {
     name: "arrive_unseen_off_from_a_link_dropped",
     value: Buffer.from(JSON.stringify({ v: "nswp/arrival/0.3", entry: "main-entrance", settings: { unseen: false, text: 1.1 } })).toString("base64url"),
     expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", settings: { text: 1.1 } }, warnings: [] },
@@ -3331,6 +3342,8 @@ const files: Record<string, unknown> = {
       },
     },
     { name: "nothing_said", why: "An empty description is a world with no name and no tabs.", world: {}, expect: bare() },
+    { name: "a_fault_log", why: "That a world keeps a fault log its client can work, and whether it is open for reading: nothing else of it.", world: { log: { open: true, lines: ["x"] } }, expect: bare({ log: { open: true } }) },
+    { name: "a_fault_log_said_wrongly", why: "`log` is a pair of braces or it is nothing.", world: { log: "open" }, expect: bare() },
     { name: "a_guest_nobody_named", why: "`guest` is said of who the world has: where it has nobody (`named` false), it is not taken.", world: { state: { named: false, guest: true } }, expect: bare() },
     { name: "not_a_description", why: "Text, a list or nothing is no description.", world: ["room"], expect: null },
     {
@@ -3688,6 +3701,15 @@ const files: Record<string, unknown> = {
     { name: "mic_carries_nothing_else", word: { nswp: "menu", mic: "again", allow: "microphone", at: "/" }, expect: { what: "mic", mic: "again" } },
     { name: "mic_wanted_is_a_worlds", word: { nswp: "menu", mic: "wanted" }, expect: null },
     { name: "mic_said_wrongly", word: { nswp: "menu", mic: true }, expect: null },
+    // The fault log (protocol/02-doors.md, "The fault log"): cleared, or the client's own reports to a world that asked.
+    { name: "log_clear", word: { nswp: "menu", log: "clear" }, expect: { what: "log", log: "clear" } },
+    { name: "log_answered", word: { nswp: "menu", log: [{ which: "now", words: { app: "shell" }, report: { v: 2 }, sent: true }] }, expect: { what: "log", log: [{ which: "now", words: { app: "shell" }, report: { v: 2 } }] } },
+    { name: "log_answered_with_nothing", word: { nswp: "menu", log: [] }, expect: { what: "log", log: [] } },
+    { name: "log_with_a_report_of_no_kind", word: { nswp: "menu", log: [{ which: "yesterday", words: {}, report: {} }] }, expect: null },
+    { name: "log_with_one_kind_twice", word: { nswp: "menu", log: [{ which: "now", words: {}, report: {} }, { which: "now", words: {}, report: {} }] }, expect: null },
+    { name: "log_with_a_report_that_is_text", word: { nswp: "menu", log: [{ which: "now", words: {}, report: "all well" }] }, expect: null },
+    { name: "log_over_the_limit", word: { nswp: "menu", log: [{ which: "now", words: {}, report: { said: "x".repeat(MENU_LIMITS.log) } }] }, expect: null },
+    { name: "log_wanted_is_a_worlds", word: { nswp: "menu", log: "wanted" }, expect: null },
     { name: "another_topic", word: { nswp: "screen", holds: true, filled: false }, expect: null },
     { name: "not_a_word", word: "menu", expect: null },
     { name: "a_worlds_word", word: { nswp: "menu", settings: { turn: 90 }, say: "Hello" }, expect: null },
@@ -3773,6 +3795,11 @@ const files: Record<string, unknown> = {
     { name: "mic_wanted", word: { nswp: "menu", mic: "wanted" }, expect: { what: "mic", mic: "wanted" } },
     { name: "mic_wanted_carries_nothing_else", word: { nswp: "menu", mic: "wanted", pressed: true, at: 12 }, expect: { what: "mic", mic: "wanted" } },
     { name: "mic_answers_are_a_clients", word: { nswp: "menu", mic: "yours" }, expect: null },
+    // In a headset, where the world draws the menu: the visitor pressed Read, or Clear.
+    { name: "log_wanted", word: { nswp: "menu", log: "wanted" }, expect: { what: "log", log: "wanted" } },
+    { name: "log_clear", word: { nswp: "menu", log: "clear" }, expect: { what: "log", log: "clear" } },
+    { name: "log_reports_are_a_clients", word: { nswp: "menu", log: [{ which: "now", words: {}, report: {} }] }, expect: null },
+    { name: "settings_fault_log", word: { nswp: "menu", settings: { faultLog: false } }, expect: { what: "settings", settings: { faultLog: false } } },
     { name: "a_clients_word", word: { nswp: "menu", has: true, v: 1, settings: {} }, expect: null },
     // A press on a tab the client lent, and a message sent in its conversation: by id, typed carried whole or not at all.
     { name: "tab_press", word: { nswp: "menu", tabPress: "agents-s-1" }, expect: { what: "tabPress", id: "agents-s-1" } },

@@ -36,6 +36,20 @@ it("takes a step's frame parts in one order, or none of them", () => {
   expect([partsLine([], null), partsLine([], [null, null])]).toEqual(["", ""]);
 });
 
+it("adds the waking up and the headset's own wait only as two, and never one alone", () => {
+  const said = { frames: 360, frameMs: [1389, 1402], pageMs: [610, 780], commandsMs: [120, 180], copyMs: [60, 90], askMs: [40, 70], waitMs: [420, 530] };
+  const parts = [360, 1389, 1402, 610, 780, 120, 180, 60, 90, 40, 70, 420, 530];
+  const both = partsOf({ ...said, wakesMs: [85, 210], paceMs: [240, 330], another: 1 })!;
+  expect(both).toEqual([...parts, [85, 210], [240, 330]]);
+  expect(partsOf({ ...said, wakesMs: null, paceMs: null })).toEqual([...parts, null, null]);
+  for (const odd of [{}, { wakesMs: [85, 210] }, { wakesMs: null, paceMs: [240, 330] }, { wakesMs: [85, 210], paceMs: null }, { wakesMs: [85], paceMs: [240, 330] },
+    { wakesMs: [85, 65536], paceMs: [240, 330] }, { wakesMs: [85.5, 210], paceMs: [240, 330] }, { wakesMs: "85", paceMs: [240, 330] }])
+    expect(partsOf({ ...said, ...odd }), JSON.stringify(odd)).toEqual(parts);
+  const line = (p: ReturnType<typeof partsOf>) => partsLine(rows([[14, 14, 14, 14]]), [p]);
+  expect(line(both)).toMatch(/ · handing over 4\.2 ms\. Parts of handing over: waking up 0\.8, the headset's own wait 2\.4 ms$/);
+  expect(line([...parts, null, null])).toMatch(/ · handing over 4\.2 ms$/);
+});
+
 it("finds the amount that adds about 3 ms, whatever the headset's speed, and gives up rather than guess", async () => {
   for (const each of [0.001, 0.01, 0.2, 1.5]) {
     const asked: number[] = [], loops = await findLoops(async (n) => { asked.push(n); return 10 + n * each; });

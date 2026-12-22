@@ -47,7 +47,7 @@ import { reportSettings } from "./settings.js";
 import { enginePresence } from "./engine-presence.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
 import { AGENTS_ROW } from "./ui/agents-row.js";
-import { accountAction, filesAction, libraryAction, keepGuestAction, otherSignInAction, switchAccountAction, walletAction, hereAs, identityHost, identitySection, identityWords, onHereAs, signerAction, signerNamed, worldGate, worldPeople, worldSaves } from "./ui/identity.js";
+import { accountAction, addSavesControls, filesAction, libraryAction, keepGuestAction, otherSignInAction, switchAccountAction, walletAction, hereAs, identityHost, identitySection, identityWords, onHereAs, signerAction, signerNamed, worldGate, worldPeople, worldSaves } from "./ui/identity.js";
 // Loaded with the script, so that the page's `here` says this world speaks the menu's words (menu-above.ts): where
 // its client above has the menu, this script draws none, and describes what the engine added upward.
 import { portAbove, type MenuAbove } from "./menu-above.js";
@@ -395,6 +395,8 @@ export function menu(options?: string): string {
   };
   // A world that moved says once what stayed at its old address (carried.ts).
   sayWhatStayed(c);
+  // A save set aside because another device had gone on too: the way back to it (saves.ts).
+  addSavesControls(c, { presenting: () => vr.presenting });
   hostVrAside(c, {
     presenting: () => vr.presenting,
     end: () =>
@@ -651,7 +653,7 @@ export function load(slot?: string): void {
   void worldSaves()
     .load(name)
     .catch(() => null)
-    .then((got) => tell(got ? { type: "loaded", slot: name, found: true, data: got.data, at: got.at, from: got.from } : { type: "loaded", slot: name, found: false, data: "", at: 0, from: "" }));
+    .then((got) => tell(got ? { type: "loaded", slot: name, found: true, data: got.data, at: got.at, from: got.from, ...(got.away ? { away: true } : {}) } : { type: "loaded", slot: name, found: false, data: "", at: 0, from: "" }));
 }
 
 /** What happened since the engine last asked, as a JSON list, oldest first. Ask every frame. */

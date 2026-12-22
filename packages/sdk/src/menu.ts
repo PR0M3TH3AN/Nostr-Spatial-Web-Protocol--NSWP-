@@ -15,6 +15,9 @@
  * The world's end of that is not here: `nswp-sdk/menu-above` is small, and is what a world loads in the menu's place.
  */
 export { mountMenu, type Hud as Menu } from "./ui/hud.js";
+// A client's own fault log, made one with the world's in Help (`portBelow`'s `log`). The log is `nswp-sdk/debug-log`.
+export type { ClientLog } from "./ui/client-log.js";
+export type { ClientLogPart } from "./log-lines.js";
 export { portHere, type WorldPort } from "./ui/port.js";
 export { LOOK_FADE_MS, LOOK_WAIT_MS, mergeView, portBelow, signInRows, type MenuBelow, type MenuBelowOptions, type SavedAbout } from "./ui/port-below.js";
 // The visitor's own rows that stand in tabs a world fills. A client adds them to its own controls, and a world

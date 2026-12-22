@@ -4,7 +4,7 @@ Everything that waits on the owner, in one place. The orchestrator keeps it curr
 them, and adds new ones the day they come up. Nothing secret is written here. Quest checks have their full steps in
 [owner-quest-checks.md](owner-quest-checks.md); this list names them and says which come first.
 
-Last updated: 2026-12-22, 11:00. Tell the orchestrator what you did or saw, in a sentence or two. Only the items marked
+Last updated: 2026-12-22, 11:10. Tell the orchestrator what you did or saw, in a sentence or two. Only the items marked
 **in its own chat** need your answer somewhere else: those sessions may only act on a yes you give them yourself.
 
 **Short of time? Do 1, 2, 2a, 5 and 6.** They hold up the most.
@@ -36,7 +36,8 @@ You never type an address on the Quest: each step names the menu or button.
   orchestrator both results, or send a screenshot. This is the quickest way to find out why BitBrowser is slower.
 - [ ] **7. Sculpting and the speed test** (Quest check 113, about ten minutes). In the same menu, "Sculpting · 4 minutes" with one
   short stroke and one long one; then the speed test, in BitBrowser and in the Quest's own browser on the same evening,
-  off the charger. Sending the speed report is your own press.
+  off the charger. For now the speed report still
+  needs your press on Send; that goes away once reports send themselves.
 - [ ] **8. COMBATRIG** (Quest check 122, ten minutes). Fly one contract alone from the hangar.
   - Does the result screen appear, and does the pay arrive? Contracts won since 13 December aren't paid afterwards.
   - Is the pointer line in the hangar and on the dash easy to see, and does it ever get in the way?
@@ -80,9 +81,8 @@ You never type an address on the Quest: each step names the menu or button.
 - [x] Worlds you have allowed may ask who you are up to 10 times a minute and 120 times an hour.
 - [x] BitLogin's panel on our own sites, with login.bitunlock.network and login.bitroad.network; buying in the panel only where the
   browser confirms that nothing covers it.
-- [x] **K.** BitBrowser may send why it last stopped, when somebody has read it and presses Send ("Yes for both"): the day, never
-  the time, kept 90 days plus up to 30 in backups.
-- [x] **L.** The Forge's next speed test may be sent the same way where the browser says not to track ("Yes for both").
+- [x] **K and L.** Speed and crash reports are on and send themselves, with one switch, and Do Not Track is respected ("Respect do
+  not track but make reports on and sending by default"; [the rule](backlog/speed-reports-by-themselves.md)). Not built yet.
 - [x] **M.** The grab mark: A, the ring near the hand ("I like the first one. Ring near hand";
   [the design](backlog/what-you-can-touch.md)). It comes after the next kit release, with pictures first.
 - [x] **N.** A paid world: the seller chooses whether a buyer may keep a copy and bring people in to edit it, both off at first

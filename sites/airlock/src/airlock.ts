@@ -99,7 +99,7 @@ async function assess(): Promise<Assessment | { fatal: Issue }> {
   // 1. Resolve the world announcement, if the portal named one.
   if (req.to.startsWith("naddr1") && !req.naddr) return { fatal: { code: "naddr_invalid", path: "to", message: "The portal's world reference is malformed." } };
   if (req.naddr) {
-    const relays = [...new Set([...(req.naddr.relays ?? []), ...DEFAULT_RELAYS])].slice(0, 5);
+    const relays = [...new Set([...(req.naddr.relays ?? []), ...DEFAULT_RELAYS])].slice(0, 6);
     const res = await queryRelays(relays, { kinds: [WORLD_KIND], authors: [req.naddr.pubkey], "#d": [req.naddr.identifier] });
     relayStatus = res.relays;
     const latest = latestAddressable(res.events)[0];
