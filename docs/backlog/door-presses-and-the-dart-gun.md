@@ -14,6 +14,13 @@
   Cyberspace 33 of 33 in the orchestrator's run), and the template's own order is the kit's since template 199: no
   page of ours keeps an order of its own.
 
+- **One exception, found 2026-12-21: the glowing Cyberspace door in BitPortal's room.** The room registers it as one of
+  its own buttons, so the rule never saw it, and a press opens it from any distance. With a mouse that sent visitors
+  through by accident, on the click that only takes the mouse: BitPortal 646 gives the mouse the 3 metres. On a phone and
+  in a headset one press from anywhere still takes them in, as it is live: such a press is meant, and it is the way to
+  Cyberspace from the first screen. That is the orchestrator's choice, told to the owner that evening. A press that fires
+  a thing in the hand must never open it, there either.
+
 ## What was found (read on 2026-12-03, kit a2247ac2, BitPortal f3f9d8a)
 
 - **The kit's own world page is right.** `sites/shared/world.ts` decides a
