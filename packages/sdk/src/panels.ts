@@ -31,6 +31,7 @@ import { createLibrary, fileStore, type Library } from "./library.js";
 import { MeshBuilder } from "./mesh.js";
 import type { Controls } from "./ui/model.js";
 import { cleanLook, cleanPin, cleanPlace, cleanRecords, cleanSource, facing, inFront, newId, nextLook, PANEL_LIMITS, tagAlong, wrapText, type Follow, type PanelLook, type PanelPlace, type PanelRecord, type PanelSource, type V3 } from "./panel-store.js";
+import { noteHit } from "./press-pointer.js";
 
 export type { PanelLook, PanelPlace, PanelRecord, PanelSource } from "./panel-store.js";
 export { PANEL_LOOKS } from "./panel-store.js";
@@ -662,6 +663,7 @@ export function createPanels(o: PanelsOptions): Panels {
       if (above) return above;
       if (!root.visible) return null;
       const hit = raycaster.intersectObjects(targets(), false)[0];
+      if (hit) noteHit(raycaster, hit);
       // Where on the picture, for a panel that wants to know.
       pointed = hit?.uv ? { name: hit.object.name, x: hit.uv.x, y: 1 - hit.uv.y } : null;
       return hit ? hit.object.name : null;

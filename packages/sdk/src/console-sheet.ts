@@ -13,6 +13,7 @@ import { boxAt, chatAt, chatSides, createMenuDrawing, drawBar, drawChat, drawShe
 import { pressMenu } from "./menu-press.js";
 import type { Controls } from "./ui/model.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
+import { noteHit } from "./press-pointer.js";
 
 /** The sheet's width, in metres, floating (the owner's B) and on the wrist. */
 export const SHEET_M = { floating: 1.0, wrist: 0.36 } as const;
@@ -51,6 +52,8 @@ export interface SheetMenu {
   paint(mount: "wrist" | "floating"): void;
   /** What this ray points at: "sheet:<id>", "bar:<id>", "pane" (the glass, nothing on it), or null. */
   pick(raycaster: THREE.Raycaster): string | null;
+  /** How far along its ray the last `pick` met the menu, in metres. */
+  readonly far: number;
   aim(hit: string | null): void;
   /** Do what pressing it does. Says "close" where it closed the menu. */
   press(hit: string): "close" | void;
@@ -268,8 +271,10 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       if (trouble) controls.say(trouble);
     });
   };
+  let far = Infinity;
   const s: SheetMenu = {
     surface: sheet,
+    get far() { return far; },
     get layout() { return drawing().sheetLayout; },
     grabSlider(hit) {
       if (!hit.startsWith("sheet:act:")) return null;
@@ -334,17 +339,21 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       if (chat.visible && chatLayout) {
         const onChat = raycaster.intersectObject(chat, false)[0];
         if (onChat?.uv) {
+          noteHit(raycaster, onChat);
+          far = onChat.distance;
           const id = chatAt(chatLayout, onChat.uv.x * chatLayout.width, (1 - onChat.uv.y) * chatLayout.height);
           return id ? `chat:${id}` : "pane";
         }
       }
       const onSheet = raycaster.intersectObject(sheet, false)[0];
       if (onSheet?.uv) {
+        far = onSheet.distance;
         const x = onSheet.uv.x * L.width;
         const y = (1 - onSheet.uv.y) * L.height;
         // A workspace may have a transparent centre through which the user edits.
         if (L.workspacePanels && !L.workspacePanels.some(p =>
           x >= p.x && x <= p.x+p.w && y >= p.y && y <= p.y+p.h)) return null;
+        noteHit(raycaster, onSheet);
         lastPoint = { x, y };
         // What has come forward stays so until the ray is a centimetre clear of it: no flicker as the hand shakes.
         if (aimed?.startsWith("sheet:")) {
@@ -359,6 +368,8 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       if (barShown && bar.visible && B) {
         const onBar = raycaster.intersectObject(bar, false)[0];
         if (onBar?.uv) {
+          noteHit(raycaster, onBar);
+          far = onBar.distance;
           const id = d.barAt(onBar.uv.x * B.width, (1 - onBar.uv.y) * B.height);
           return id ? `bar:${id}` : "pane";
         }

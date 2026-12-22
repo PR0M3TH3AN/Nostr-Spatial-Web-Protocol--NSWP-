@@ -5,13 +5,13 @@
 // no button opens it. What should hold:
 //   A. Hands with grips, the palms in, as controllers are held: the kit answers with the arm, and nothing is on it.
 //   B. The left palm turned up, near and in view: the arch and the world's tile come onto that forearm, where the kit's
-//      own worlds put them (arm-up.ts `armPlace`: 5 cm up the forearm from the wrist, on the face of it seen), flat
+//      own worlds put them (arm-up.ts `armPlace`: 8 cm up the forearm from the wrist, on the face of it seen), flat
 //      on that face (within 3° of the forearm's own normal), from a grip turned as a Quest's is (its forearm 45°
 //      between the grip's y and z, as Meta's ray runs).
 //   C. B held on the other hand: nothing opens.
 //   D. The right hand pointed at the arch lights it; its trigger opens BitPortal's menu lying flat beside the forearm
-//      in its plane (its normal within 3° of the forearm's, its lower edge along it, 11 to 17 cm up it from the
-//      wrist, 3 to 6 cm off its middle), at 0.3 of its size, and the arch pressed again puts it away.
+//      in its plane (its normal within 3° of the forearm's, its lower edge along it, 9 to 11.5 cm up it from the
+//      wrist, 2 to 3 cm off its middle), at 0.26 of its size, and the arch pressed again puts it away.
 //   E. The world's tile pressed: the world's own tab, in the same menu on the arm.
 //   F. The palm turned back in: after a moment the tiles go, and the menu with them.
 //   G. Hands with no grip (an engine that gives none): the arm isn't used, and B still opens the menu, as before.
@@ -122,12 +122,12 @@ try {
   };
   /** Where the kit's own worlds put the arch on that forearm (arm-up.ts `armPlace`), worked out here on its own. */
   const archWanted = (at, x, g) => {
-    const wrist = add(at, by(x, -0.038), by(g.y, 0.056), by(g.z, 0.008));
+    const wrist = add(at, by(x, -0.021), by(g.y, 0.0335), by(g.z, 0.0335));
     const elbow = norm(add(by(x, -0.122), by(g.y, 0.702), by(g.z, 0.702)));
     // The face of the forearm seen: the palm's way square to it, or the back's, whichever is toward the eyes.
     const palmWay = norm(add(x, by(elbow, -dot(x, elbow))));
     const top = dot(palmWay, add(head, by(wrist, -1))) >= 0 ? palmWay : by(palmWay, -1);
-    return { wrist, elbow, top, arch: add(wrist, by(elbow, 0.05), by(top, 0.035)) };
+    return { wrist, elbow, top, arch: add(wrist, by(elbow, 0.0805), by(top, 0.035)) };
   };
   const deg = (a, b) => (Math.acos(Math.max(-1, Math.min(1, dot(norm(a), norm(b))))) * 180) / Math.PI;
   // Palm in, as a controller is held: the left palm faces right.
@@ -156,7 +156,7 @@ try {
   const want = archWanted(leftAt, palm, questZ(palm, by(ahead, -1)));
   const archOff = b ? Math.hypot(...b.arch_at.map((v, i) => v - want.arch[i])) : null;
   const apart = b ? Math.hypot(...b.world_at.map((v, i) => v - b.arch_at[i])) : null;
-  check("B. the left palm turned up: the arch and the world's tile come onto that forearm, 5 cm up it from the wrist, on the face seen", !!b && archOff < 0.01 && Math.abs(apart - 0.055) < 0.005, { got: b, want: want.arch, archOff, apart });
+  check("B. the left palm turned up: the arch and the world's tile come onto that forearm, 8 cm up it from the wrist, on the face seen", !!b && archOff < 0.01 && Math.abs(apart - 0.041) < 0.005, { got: b, want: want.arch, archOff, apart });
   const archFlat = b?.arch_face ? deg(b.arch_face, want.top) : null;
   check("B. the arch lies flat on that face: its normal within 3° of the forearm's", archFlat !== null && archFlat < 3, { archFace: b?.arch_face, want: want.top, archFlat });
   const k = await page.evaluate(() => JSON.parse(window.NSWP.armTiles("{}")));
@@ -172,10 +172,11 @@ try {
   check("C. B held on the other hand opens nothing", c.open === false && c.shown === false, c);
 
   // ---- D. The arch, pointed at and pressed: BitPortal's menu above the forearm, at half size.
-  aimAt = b.arch_at;
+  // 2 cm toward the elbow: past the arch's drawn edge, where what can be pressed is its still (the nearer of the two).
+  aimAt = add(b.arch_at, by(want.elbow, 0.02));
   await send();
   const lit = await until(async () => { const x = await arm(); return x.aimed === "open" ? x : null; }, 8000);
-  check("D. the right hand pointed at the arch lights it", !!lit, await arm());
+  check("D. the right hand pointed just past the arch's edge lights it", !!lit, await arm());
   rightExtra = { trigger: 1 };
   await send();
   const d = await until(async () => { const x = await con(); return x.open && x.shown ? x : null; }, 10000);
@@ -196,7 +197,7 @@ try {
   const offFace = dot(across, want.top);
   const beside = Math.hypot(...add(across, by(want.top, -offFace)));
   const facts = { normalFromForearm: deg(normal, want.top), alongForearm: Math.min(deg(menuRight, want.elbow), deg(menuRight, by(want.elbow, -1))), upIt, beside, offFace, scale: dArm.scale };
-  check("D. its trigger opens the menu on the arm, lying flat beside the forearm in its plane: its normal within 3° of the forearm's, its lower edge along it 11 to 17 cm up from the wrist, 3 to 6 cm off its middle, at 0.3 of its size", !!d && dArm.mount === "wrist" && facts.normalFromForearm < 3 && facts.alongForearm < 3 && upIt > 0.11 && upIt < 0.17 && beside > 0.03 && beside < 0.06 && Math.abs(offFace) < 0.04 && Math.abs(dArm.scale - 0.3) < 0.01, { console: d, arm: dArm, facts });
+  check("D. its trigger opens the menu on the arm, lying flat beside the forearm in its plane: its normal within 3° of the forearm's, its lower edge along it 9 to 11.5 cm up from the wrist, 2 to 3 cm off its middle, at 0.26 of its size", !!d && dArm.mount === "wrist" && facts.normalFromForearm < 3 && facts.alongForearm < 3 && upIt > 0.09 && upIt < 0.115 && beside > 0.02 && beside < 0.03 && Math.abs(offFace) < 0.02 && Math.abs(dArm.scale - 0.26) < 0.01, { console: d, arm: dArm, facts });
   await page.waitForTimeout(400);
   rightExtra = { trigger: 1 };
   await send();

@@ -288,10 +288,11 @@ says, onSit, onStand })` is one press to take, in every way of playing:
 | Swings a thing into a shape of the world (`strikes: true`) | A strike: `onStrike(slot, met, { at, speed, velocity })`, at least 1 m/s where it met, one on one thing per 0.3 s, no help. A slower push is a touch, and nothing |
 | Holds a thing across the front of their body (`blocks: true`) | A block: `onBlock(slot, true)` as it begins, `false` as it ends (its length within 30° of straight across, its middle a forearm in front, below the eyes) |
 | Swings a thing and opens the hand (`release: "throw"`) | It leaves with the hand's own speed and way over its last tenth of a second, spinning as the wrist turned, falls, and rests on the floor. No help: it goes where the hand sent it. `onRelease(slot, thrown)` is told the throw either way, for a game's own physics |
+| Points a hand at something its trigger would act on now, in a headset: the menu, a keyboard, a panel, a card, a sign or seat in reach, a person, a door in reach | A short white line from the controller's tip, fading out after 28 cm, and a small dot on the thing, 0.8° across to the eye however far it is, with a thin dark edge. Only from the hand that leads. Nothing over the floor, on what is out of reach, on the world behind an open menu, while they move faster than 0.6 m a second, or from a hand whose trigger is the held thing's (`createPressPointer`, `pointsTo`, `PRESS_POINTER`, from `nswp-sdk/three`) |
 | Points at a thing across the room and squeezes | It comes to their hand |
 | Squeezes the free hand's grip on the item the other hand holds, or pinches it with a free bare hand | Takes it into that hand, by that hand's grip (mirrored), in the same frame: nothing is dropped between, and the first hand opens with its controller drawn again. The tag, the trigger and B or Y follow it (Y on the left). Within `SWAP_REACH` (6 cm) of the thing, from the grip, or for a bare hand from where it pinches (between the thumb's and index's tips, `ownGrips.pinchAt`); farther off it takes nothing of it. A bare hand's pinch is its select too: the pinch that took it is no press of what that hand points at (`input.claimed(slot)`, which a page already asks before a select presses anything), and the next pinch is. Everywhere else it is the Bag tab's "Swap hands" press (`presence.swapHands`). The room is told (`hand:left`, NSWP-06), and others see it move to that hand of the holder's Docent |
 | Presses B or Y | The world's: no controller button opens the console. On a free hand it is `onUpper(slot)` (`createXrInput`), for the world to use. While a hand holds something with a second press, that hand's B or Y is the press (Reload). A tag over the holding hand says so ("Trigger Fire", "B Reload"; Y on the left) for a few seconds when the thing is taken up, and again while the thumb rests on B or Y (`held-tag.ts`), and the console's bar leads with Fire and Reload while it is held |
-| Turns a hand palm up, or a wrist toward the eyes as to read a watch, and holds it a moment (a controller, or a bare hand) | The arch, a watch face, and the world's own tile if it has one, lie flat on the face of that forearm the eyes see. The other hand's trigger or pinch on the arch opens BitPortal's menu lying flat beside the forearm in its plane, 0.3 of its size, its bar along the forearm's upper edge as seen and its words upright, turning with the arm and never toward the eyes (`armPlace`, arm-up.ts); on the world's tile, the world's menu. The wrist turned away puts both away. A hand that holds or presses anything never brings it up, so aiming a held thing doesn't. The first time in a headset, one line says "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu." Nothing else of the menu floats in front of the visitor, but where no hand is tracked at all: then the arch floats low in front. Pressed in a session's first seconds (`ARM_MENU.waitS`), or once a hand or controller has been seen, the menu opens at the arm's size, `ARM_MENU.ahead` in front, and goes on to the forearm when one turns up: the hands' poses come a moment after a crossing, and it was full size a metre ahead until 2026-12-16. With no hand or controller past that, it is the floating menu, full size |
+| Turns a hand palm up, or a wrist toward the eyes as to read a watch, and holds it a moment (a controller, or a bare hand) | The arch, a watch face, and the world's own tile if it has one, lie flat on the face of that forearm the eyes see. The other hand's trigger or pinch on the arch opens BitPortal's menu lying flat beside the forearm in its plane, 0.26 of its size, its bar along the forearm's upper edge as seen and its words upright, turning with the arm and never toward the eyes (`armPlace`, arm-up.ts); on the world's tile, the world's menu. Each tile is drawn 3.1 cm wide and can be pressed 4.5 cm wide (`ARM_TILE`). What the kit says while that menu is open lies below the tiles. The wrist turned away puts both away. A hand that holds or presses anything never brings it up, so aiming a held thing doesn't. The first time in a headset, one line says "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu." Nothing else of the menu floats in front of the visitor, but where no hand is tracked at all: then the arch floats low in front. Pressed in a session's first seconds (`ARM_MENU.waitS`), or once a hand or controller has been seen, the menu opens at the arm's size, `ARM_MENU.ahead` in front, and goes on to the forearm when one turns up: the hands' poses come a moment after a crossing, and it was full size a metre ahead until 2026-12-16. With no hand or controller past that, it is the floating menu, full size |
 
 - **Any controller.** WebXR gives every tracked controller the same layout, so
   nothing here knows a make or a model. A wand with a touchpad and no stick
@@ -2712,16 +2713,22 @@ copy it to whoever is helping them, or turn it off (then what it held is gone).
   was new in the worst one; a part of the frame that stopped (`frame-guard`);
   a door and what came of it; the room's state; the graphics being lost; a
   headset session beginning and ending.
-- **What it can't hold:** anything but the words and capped numbers in
-  `packages/sdk/src/world-events.ts`. Never which world, who is in it, a key,
+- **What it ran in** is its first line: the browser and its version,
+  BitBrowser's build, the kit, the day, and the device where the browser says
+  which. BitBrowser names no Quest, so there it says "Device not given".
+  `whereItRan()` from `@nswp/core` reads it. Use it for a report or a test of
+  your own too, so every one says it the same way.
+- **What it can't hold:** anything but that line and the words and capped
+  numbers in `packages/sdk/src/world-events.ts`. Never which world, who is in it, a key,
   an address or an error's text. It has no network code.
 - **After a reload** the page before is still there, under "The page before
   this one": the fault that made someone reload isn't lost with it.
 - **To note something of your world's own,** use a word already on the list:
   `noteWorld("open", { step: "world-code", result: "failed", ms })` from
   `nswp-sdk/three`. An unlisted word is kept as unknown.
-- **A world with a log of its own** (`DebugLog`, `watchFrames`) counts the
-  frames in one of them only: `worldLog()!.countFrames = false`.
+- **A world with a log of its own** (`new DebugLog(list, { ran: whereItRan(),
+  build })`, `watchFrames`) counts the frames in one of them only:
+  `worldLog()!.countFrames = false`.
 
 It doesn't replace `?meter` (docs/headset-checklist.md), which measures one
 run when it is asked to.

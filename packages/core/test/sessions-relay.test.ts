@@ -66,33 +66,25 @@ describe("the local server carrying it (this machine only, plain http)", () => {
     }
   };
   /**
-   * serve-local on a random port, once it answers: "Serving to this machine only" is printed as `listen` is called,
-   * before the port is open, so its words alone don't say it is ready. A busy machine can take seconds to get there,
-   * so this waits on the server itself, bounded only by the test's own 30 s. A port another process holds ends the
-   * child at once (EADDRINUSE): then another port, up to five. A child that ended otherwise, or never answered, is
-   * a failure that says what the child said; `refusal` is for the one test that wants it to end.
+   * serve-local on a port the system gives it (PORT=0), once it says it is serving, which it says only once it
+   * listens. A busy machine can take seconds to get there, so this waits on its word, bounded only by the test's own
+   * 30 s. A child that ended, or never answered, is a failure that says what the child said; `refusal` is for the one
+   * test that wants it to end.
    */
   const serve = async (args: string[], { refusal = false } = {}) => {
-    for (let attempt = 1; ; attempt++) {
-      const port = 46_000 + Math.floor(Math.random() * 900);
-      const child = spawn(process.execPath, [join(root, "scripts", "serve-local.mjs"), "--site", world(), ...args], { env: { ...process.env, PORT: String(port), NSWP_SESSIONS_RELAY: "" }, stdio: ["ignore", "pipe", "pipe"] });
-      let said = "";
-      child.stdout.on("data", (b) => (said += String(b)));
-      child.stderr.on("data", (b) => (said += String(b)));
-      let ended = false;
-      const exited = new Promise<number | null>((ok) => child.on("exit", (code) => ((ended = true), ok(code))));
-      const s = { port, child, said: () => said, exited };
-      const until = Date.now() + 25_000;
-      while (!ended && Date.now() < until) {
-        if (said.includes("Serving to this machine only") && (await answers(port))) break;
-        await new Promise((ok) => setTimeout(ok, 50));
-      }
-      if (refusal) return s;
-      if (!ended && (await answers(port))) return s;
-      if (ended && /EADDRINUSE/.test(said) && attempt < 5) continue;
-      child.kill();
-      throw new Error(`serve-local on ${port} ${ended ? "ended" : "didn't answer in 25 s"}; it said:\n${said}`);
-    }
+    const child = spawn(process.execPath, [join(root, "scripts", "serve-local.mjs"), "--site", world(), ...args], { env: { ...process.env, PORT: "0", NSWP_SESSIONS_RELAY: "" }, stdio: ["ignore", "pipe", "pipe"] });
+    let said = "";
+    child.stdout.on("data", (b) => (said += String(b)));
+    child.stderr.on("data", (b) => (said += String(b)));
+    let ended = false;
+    const exited = new Promise<number | null>((ok) => child.on("exit", (code) => ((ended = true), ok(code))));
+    const until = Date.now() + 25_000;
+    while (!ended && Date.now() < until && !said.includes("Serving to this machine only")) await new Promise((ok) => setTimeout(ok, 50));
+    const port = Number(/http:\/\/localhost:(\d+)\//.exec(said)?.[1] ?? 0);
+    const s = { port, child, said: () => said, exited };
+    if (refusal || (port && (await answers(port)))) return s;
+    child.kill();
+    throw new Error(`serve-local ${ended ? "ended" : "didn't answer in 25 s"}; it said:\n${said}`);
   };
   /** Send a raw upgrade and gather what comes back for a moment. */
   const upgrade = (port: number, path: string, then?: (s: Socket) => void) =>

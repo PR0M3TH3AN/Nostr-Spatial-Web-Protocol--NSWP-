@@ -10,8 +10,8 @@
  * `worldLog()!.countFrames = false`, or every frame would be counted twice.
  */
 import type * as THREE from "three";
-import { MENU_LIMITS } from "@nswp/core";
-import { DebugLog, type Device } from "./debug-log.js";
+import { KIT_VERSION, MENU_LIMITS, whereItRan } from "@nswp/core";
+import { DebugLog } from "./debug-log.js";
 import { watchFrames } from "./debug-frames.js";
 import { runningBuild } from "./fresh.js";
 import { takeNotes } from "./noted.js";
@@ -49,13 +49,6 @@ export interface WorldLogOptions {
   clock?: () => number;
 }
 
-/** The kind of device, from what its browser says; null where it is none of the three the log knows. */
-export function logDevice(agent: string): Device | null {
-  if (/Quest 3S/i.test(agent)) return "quest-3s";
-  if (/Quest|OculusBrowser|Vision|Pico/i.test(agent)) return null;
-  return /Android|iPhone|iPad|Mobile/i.test(agent) ? "phone" : "desktop";
-}
-
 const storeOf = (which: "localStorage" | "sessionStorage"): Storage | null => {
   try {
     return globalThis[which] ?? null;
@@ -71,7 +64,7 @@ export function createWorldLog(renderer: LogRenderer, opts: WorldLogOptions = {}
   const device = opts.device !== undefined ? opts.device : storeOf("localStorage");
   const tab = opts.tab !== undefined ? opts.tab : storeOf("sessionStorage");
   const build = opts.build ?? runningBuild() ?? "";
-  const log = new DebugLog(worldEvents, { device: logDevice(opts.agent ?? navigator.userAgent), build: build.slice(0, 8).toLowerCase() }, opts.clock, tab ?? undefined);
+  const log = new DebugLog(worldEvents, { ran: whereItRan({ agent: opts.agent, kit: KIT_VERSION }), build: build.slice(0, 8).toLowerCase() }, opts.clock, tab ?? undefined);
   try {
     log.on = device?.getItem(WORLD_LOG_KEY) !== "0";
   } catch {
@@ -211,9 +204,9 @@ export function startWorldLog(renderer: LogRenderer, controls: Controls): WorldL
 /** What the menu shows of the log, newest first, and what its Copy takes: this page, then the one before it. */
 export function logShown(text: string, copyMost = Infinity): { lines: string[]; copy: string } {
   const [now = "", before] = text.split("\n\n");
-  // A line on the menu leaves out what was drawn: that is for whoever is sent the copy.
+  // A line on the menu leaves out what was drawn, and what no browser could tell: that is for whoever is sent the copy.
   const newest = (part: string, most: number) =>
-    part.split("\n").slice(1).reverse().slice(0, most).map((l) => l.replace(/ · \d+ draws( · \d+ triangles)?$/, ""));
+    part.split("\n").slice(1).filter((l) => /^\d/.test(l)).reverse().slice(0, most).map((l) => l.replace(/ · \d+ draws( · \d+ triangles)?$/, ""));
   const lines = before ? [...newest(now, 4), "The page before this one:", ...newest(before.split("\n").slice(1).join("\n"), 3)] : newest(now, LOG_LINES);
   // The newest of each that fits, whole lines only, under the line that says the build and the device.
   const fit = (part: string, most: number) => {

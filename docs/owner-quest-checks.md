@@ -2268,8 +2268,8 @@ Send what you saw at 2 and 3, and the log lines.
 You never type an address on the Quest. Each check below starts from a door, a menu or a button.
 
 - **The Forge:** go in by its door in Cyberspace or from your list of places, then press **VR**. For a test,
-  the **Quest tests** panel stands in front of you as VR begins (live since 2026-12-22, build 997c48bb). **Quest tests** is
-  also a row in Travel and in Worlds.
+  the **Quest tests** panel stands in front of you as VR begins (live since 2026-12-22). **Quest tests** is
+  also a row in Travel and in Worlds, for a browser where the panel doesn't come up.
 - **BitBrowser:** update it first, **Menu → Updates → Check for updates**. The feed offers the Dev 2026-12-21-voice build.
 - **VR starts in BitBrowser now.** You, on 2026-12-22, with the build before that one: "yes it did start in vr now". If VR
   doesn't start at the first press, open the menu with the arch at the top right, press VR there, and say so.
@@ -2366,14 +2366,13 @@ What follows from it: [BitBrowser as smooth as the Quest's browser](backlog/bitb
 [the ground follows the hand](backlog/forge-ground-follows-the-hand.md).
 
 **Still wanted, when the orchestrator says a new build is ready:** part A in BitBrowser and in the Quest's own browser, on the
-same evening. Then part B, once the Forge's faster ground is live. Nothing goes to the laptop: you press Send, and the
-orchestrator reads the result in BitPulse.
+same evening. **Part B is ready now:** the Forge's faster ground is live since 2026-12-22 (Forge 94c78a67). Part A goes to
+BitPulse when you press Send, and the orchestrator reads it there. Part B sends nothing.
 
 **A. Bellwater, once in each browser (about four minutes)**
 
-1. In the Forge, press **VR**. On the **Quest tests** panel press **Speed test · 4 minutes**. No panel there yet? On the wrist:
-   **Worlds → Performance tests → Bellwater 640 m · Streaming**, then **VR** again if you left it, and the orange button on the
-   sign in front of you.
+1. In the Forge, press **VR**. On the **Quest tests** panel press **Speed test · 4 minutes**. No panel there? On the wrist choose
+   **Travel → Quest tests**; from then on the panel comes up by itself.
 2. Press **Start**, or the button that names the Quest 3S on the older sign. Look straight ahead and touch nothing. It moves
    you between nine views, with fades. Opening the menu stops it.
 3. Read the result and press **Send**. The older sign sends by itself at the end. It should say that BitPulse received it.
@@ -2390,8 +2389,13 @@ any website, the server sees your internet address.
 2. Make three strokes with the default brush, each about a hand's length across the table.
 3. Hold **A** until the brush sphere is about 8 cm across on the table, and make three more.
 4. Say how the ground followed your hand: **instant**, **a beat behind** or **laggy**.
+5. Make one short stroke and one long one, and let go after each.
+   - Expect: the ground stays with your hand to the end, on the long stroke as on the short one.
+   - Expect, for now: the picture may stop for about half a second when you let go. That is being fixed next. Say if it is
+     longer.
 
-**Tell the orchestrator:** which browser, your one word from B, and whether anything stuttered, went grey or reloaded.
+**Tell the orchestrator:** which browser, your one word from B, whether the long stroke lagged more than the short one, how
+letting go felt, and whether anything stuttered, went grey or reloaded.
 
 ## 114. The Agents menu in VR (ten minutes; live since 2026-12-21, BitPortal 3042d5e on kit 0.171.0)
 
@@ -2476,3 +2480,27 @@ The bar goes away by itself about a second and a half after the Forge has loaded
 in the Forge's own toolbar at the top, and say that it went too soon.
 
 **Say:** whether the first press started VR, and whether the view ever followed your hand.
+
+## 119. The wrist menus as you set them (three minutes; once a world is live with kit 0.173.1)
+
+1. Enter VR in the Gallery and turn your left palm up.
+   - Expect: the arch and the world's button where you put them in the placement tool, smaller and closer to your hand.
+2. **Press the arch with your other hand, then read a few rows of the menu.**
+   - Expect: the menu where you put it, nothing of it inside your hand or arm.
+3. **Turn that wrist over, as if to look at a watch.** Then do all of it with the right hand.
+   - Expect: the same places, mirrored. You set them with the left palm up only, so these three are the ones to judge.
+
+**Say:** whether anything sits wrong in any of the four, whether the smallest words can be read, and whether either
+button is hard to hit.
+
+## 120. The short line on what you can press (three minutes; once a world is live with kit 0.173.2)
+
+1. Enter VR in the Gallery and point a hand at the floor, then at the open menu.
+   - Expect: nothing on the floor. On the menu, a short white line from the controller's tip and a small dot where you point.
+2. **Put the menu away and point at a door from two or three steps, then from across the room.**
+   - Expect: the line and dot near the door, and neither from across the room, where a press wouldn't take you through.
+3. **Walk past the door while pointing at it.**
+   - Expect: nothing shows while you walk.
+
+**Say:** whether the dot is easy to find on the menu and on the door, whether the line seems to come from the controller,
+and whether either was ever in your way.
