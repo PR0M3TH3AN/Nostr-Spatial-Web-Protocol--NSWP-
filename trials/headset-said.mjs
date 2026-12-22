@@ -32,7 +32,7 @@ const { createHash } = await import("node:crypto");
 const described = JSON.parse(readFileSync(join(NSWP, "sites", "items", "items.json"), "utf8")).find((i) => i.d === "dart-blaster");
 const BLASTER = core.finalizeEvent(core.buildItem({ ...described, now: Math.floor(Date.now() / 1000) }), new Uint8Array(createHash("sha256").update("headset-said stand-in maker").digest()));
 const COORD = `${BLASTER.kind}:${BLASTER.pubkey}:dart-blaster`;
-const BROKEN = "Part of this world stopped working. The menu and the way out still work.";
+const BROKEN = "Part of this world stopped working. The menu and the way out still work. Help has a fault log you can copy.";
 
 const results = {};
 const fail = [];
