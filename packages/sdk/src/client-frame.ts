@@ -10,7 +10,8 @@
  *
  * - the world, as it loads: `{ nswp: "here", at }`, where `at` is its own path. So the client knows the place in
  *   its frame came up (and can go to it the ordinary way if it didn't), and where to come back to.
- * - the client, in answer and whenever it changes: `{ nswp: "screen", holds: true, filled }`.
+ * - the client, in answer and whenever it changes: `{ nswp: "screen", holds: true, filled }`, with `mouse: "free"`
+ *   for as long as a window of the client's own lies over the world (mouse-free.ts).
  * - the world, at the visitor's press: `{ nswp: "screen", fill }`. A browser fills a screen only on a press, and a
  *   press in a frame counts for the page that holds it.
  *
@@ -273,6 +274,9 @@ let menuHearer: ((word: unknown) => void) | null = null;
 let menuUnheard: unknown[] = [];
 let met = false;
 const watchers = new Set<() => void>();
+/** Whether the page above asked, in its last word about the screen, for the mouse to be left free (mouse-free.ts). */
+let mouseWord = false;
+const mouseWatchers = new Set<() => void>();
 /** The sign-in address the client shows a panel for, by its origin, or null. */
 let signInAt: string | null = null;
 let panelOpen = false;
@@ -311,6 +315,14 @@ export const clientScreenFilled = (): boolean => holds && filled;
 export function onClientScreen(fn: () => void): () => void {
   watchers.add(fn);
   return () => void watchers.delete(fn);
+}
+
+/** What the page above last said of the mouse, and who it is: read through mouse-free.ts, which asks if it is believed. */
+export const clientMouse = (): { free: boolean; origin: string } => ({ free: mouseWord, origin: parentOrigin });
+/** Be told when that word changes. */
+export function onClientMouseWord(fn: () => void): () => void {
+  mouseWatchers.add(fn);
+  return () => void mouseWatchers.delete(fn);
 }
 
 const say = (words: Record<string, unknown>): void => {
@@ -406,7 +418,7 @@ export function meetClient(): void {
     // Who the page above is, by the browser's own word: what a client says that opens anything is believed only from
     // a client believed here (index.ts, `clientBelieved`).
     parentOrigin = typeof e.origin === "string" ? e.origin : "";
-    const said = e.data as { nswp?: unknown; holds?: unknown; filled?: unknown; signIn?: unknown; open?: unknown; failed?: unknown; allowed?: unknown } | null;
+    const said = e.data as { nswp?: unknown; holds?: unknown; filled?: unknown; signIn?: unknown; open?: unknown; failed?: unknown; allowed?: unknown; mouse?: unknown } | null;
     if (!said || typeof said !== "object") return;
     if (said.nswp === "menu") {
       if (menuHearer) menuHearer(said);
@@ -435,6 +447,11 @@ export function meetClient(): void {
     // Said once, with the first answer; a client that stops saying it hasn't taken it back.
     if (said.signIn !== undefined && !panelFailed) signInAt = secureOrigin(said.signIn);
     if (was !== `${holds}${filled}${signInAt}`) for (const fn of watchers) fn();
+    // Said in every word for as long as it lasts: one without it has ended it.
+    const free = said.mouse === "free";
+    if (free === mouseWord) return;
+    mouseWord = free;
+    for (const fn of mouseWatchers) fn();
   });
   let at = "/";
   try {

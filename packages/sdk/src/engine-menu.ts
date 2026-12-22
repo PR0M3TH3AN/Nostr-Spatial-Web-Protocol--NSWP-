@@ -34,6 +34,7 @@ import { addSoundControls, createSounds, CUES, type Cue, type Sounds, type Sound
 import { JUMP_GRAVITY, JUMP_HEIGHT } from "./jump.js";
 import { DOUBLE_TAP, DRAG_LOOK, FACE_RATE, LEVEL_RATE, PATH_MOST, TAP_REACH, TILT_LIMIT, TOP_SPEED, WALK_SPEED } from "./stroll.js";
 import { clientPanelOpen, onClientSignIn } from "./client-frame.js";
+import { clientFreesMouse, onClientFreesMouse } from "./mouse-free.js";
 import { freshAction } from "./ui/fresh.js";
 import { fullscreenAction } from "./ui/fullscreen.js";
 import { offerHeadset, type HeadsetOffer } from "./ui/headset.js";
@@ -119,6 +120,11 @@ const meet = (c: Controls): KeptMenu => {
 let sounds: Sounds | null = null;
 let musicAbove = false;
 let moving: "casual" | "intense" = "casual";
+/**
+ * How the engine is to move them now: what they chose, or casual while the client above has a window over the world and
+ * asks for the mouse to be left free (mouse-free.ts). The engine is told this one; what they chose goes through a door.
+ */
+const movesNow = (): "casual" | "intense" => (clientFreesMouse() ? "casual" : moving);
 const vr = { supported: false, presenting: false };
 /** The world's name, for the offer below. */
 let named = "";
@@ -335,7 +341,7 @@ export function whoRows(tell: (type: "figure" | "identity") => void): UiAction[]
 }
 
 export function menu(options?: string): string {
-  if (filled) return JSON.stringify({ moving, mouse: hasMouse(), handPointers: VISITOR_DEFAULTS.handPointers });
+  if (filled) return JSON.stringify({ moving: movesNow(), mouse: hasMouse(), handPointers: VISITOR_DEFAULTS.handPointers });
   filled = true;
   const o = read(options);
   const title = words(o.title, 80) || "A world";
@@ -460,7 +466,7 @@ export function menu(options?: string): string {
         if (typeof now.intense !== "boolean" || (now.intense ? "intense" : "casual") === moving) return;
         moving = now.intense ? "intense" : "casual";
         keepIntense(moving === "intense");
-        tell({ type: "moving", moving });
+        tell({ type: "moving", moving: movesNow() });
       },
     );
   c.add({
@@ -473,7 +479,7 @@ export function menu(options?: string): string {
     act: () => {
       moving = moving === "intense" ? "casual" : "intense";
       keepIntense(moving === "intense");
-      tell({ type: "moving", moving });
+      tell({ type: "moving", moving: movesNow() });
       c.say(moving === "intense" ? DESK_WORDS.nowIntense : DESK_WORDS.nowCasual);
     },
   });
@@ -551,16 +557,25 @@ export function menu(options?: string): string {
     if (name === "menuOpen" || name === "menuClose") tellMenu();
   });
   onClientSignIn(() => tellMenu());
+  // The client's window over the world comes up: the engine hears that they move the casual way, and as it goes, what
+  // they chose. An engine lets go of the pointer at that word; this page lets go of it at once, whatever it does.
+  onClientFreesMouse((free) => {
+    if (moving !== "intense") return;
+    tell({ type: "moving", moving: movesNow() });
+    if (free && document.pointerLockElement) document.exitPointerLock();
+  });
   // Moving the intense way, the pointer is the view's. When the visitor takes it back with Escape, that is the menu.
   document.addEventListener("pointerlockchange", () => {
-    if (document.pointerLockElement || moving !== "intense" || vr.presenting || h.open || clientPanelOpen()) return;
+    // Given a moment after the client's window came up: let go again.
+    if (document.pointerLockElement && clientFreesMouse()) return document.exitPointerLock();
+    if (document.pointerLockElement || movesNow() !== "intense" || vr.presenting || h.open || clientPanelOpen()) return;
     if (performance.now() - closedAt > 80) h.setOpen(true);
   });
   addEventListener("keydown", (e) => {
-    if (e.code !== "Escape" || moving !== "intense" || vr.presenting || h.open || document.pointerLockElement || clientPanelOpen()) return;
+    if (e.code !== "Escape" || movesNow() !== "intense" || vr.presenting || h.open || document.pointerLockElement || clientPanelOpen()) return;
     if (performance.now() - closedAt > 80) h.setOpen(true);
   });
-  return JSON.stringify({ moving, mouse: hasMouse(), handPointers: VISITOR_DEFAULTS.handPointers });
+  return JSON.stringify({ moving: movesNow(), mouse: hasMouse(), handPointers: VISITOR_DEFAULTS.handPointers });
 }
 
 /** Who the visitor is here, as plain fields: a guest, or someone signed in with a name, a key, a picture and a line about them. */

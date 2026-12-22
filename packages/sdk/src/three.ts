@@ -995,6 +995,8 @@ export { publishLook, type PublishedLook, type PublishLookOptions, type PublishL
 export { publishItem, type PublishedItem, type PublishItemRefusal } from "./publish-item.js";
 // For a page shown inside a client that draws the sign-in address's panel over it (protocol/02-doors.md).
 export { askClientForSignIn, clientPanelOpen, clientSignsInAt, onClientSignIn, type ClientPanelMode } from "./client-frame.js";
+// The same client, with a window of its own over the world: whether the mouse is to be left free for it.
+export { clientFreesMouse, onClientFreesMouse } from "./mouse-free.js";
 export { currentForm, deviceForms, formFor, startingForm, usedForm, type DeviceForms, type Form } from "./form.js";
 export { createFps, heldKey, lookAfter, strideOf, takingMouse, LOOK_SPEED, PITCH_LIMIT, SPRINT, type Fps, type FpsOptions, type Held } from "./fps.js";
 export { addSoundControls, createSounds, CUES, type Cue, type Jukebox, type Song, type SoundLevels, type Sounds, type SoundsOptions, type SoundTheme } from "./sound.js";

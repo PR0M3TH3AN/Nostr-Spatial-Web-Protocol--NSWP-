@@ -29,6 +29,7 @@ import { plainPress } from "./means.js";
 import { startingForm } from "./form.js";
 import { headsetBrowser } from "./headset-browser.js";
 import { clientPanelOpen, onClientSignIn } from "./client-frame.js";
+import { clientFreesMouse, onClientFreesMouse } from "./mouse-free.js";
 import { arrivedSettings, reportSettings } from "./settings.js";
 import { mayAskDeskMoving } from "./ask-once.js";
 import { RUN } from "./stroll.js";
@@ -212,7 +213,7 @@ function boxHasKeys(): boolean {
 const isTypingBox = (t: HTMLElement): boolean => t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT";
 
 export interface Fps {
-  /** Whether the visitor has chosen this way of moving. */
+  /** Whether the visitor has chosen this way of moving, and nothing asks for the mouse to be left free just now. */
   readonly enabled: boolean;
   setEnabled(on: boolean): void;
   /** Whether the mouse is looking round now (the pointer is the page's). */
@@ -280,7 +281,10 @@ export function createFps(o: FpsOptions): Fps {
   // Games that provide a toggle for their own pause screen own Escape and
   // keyboard focus. A movement key must not capture the mouse over their UI.
   const gameMenu = () => o.controls.worldTile?.toggle === true;
-  const active = () => enabled && !o.presenting() && !o.freeCursor?.();
+  // The mouse is to be left free: by this page's own editor, or for a window the client above has over the world
+  // (mouse-free.ts). They move the casual way for as long as it lasts, and what they chose stands.
+  const leftFree = () => !!o.freeCursor?.() || clientFreesMouse();
+  const active = () => enabled && !o.presenting() && !leftFree();
 
   // A dot in the middle of the view: what F and a click will use.
   const dot = document.createElement("div");
@@ -440,6 +444,16 @@ export function createFps(o: FpsOptions): Fps {
     for (const k of Object.keys(held) as (keyof Held)[]) held[k] = false;
     letGo();
   });
+  // The client's window comes up over the world: the mouse is let go at once, and the view handed over level, as at a
+  // change to casual. As it goes there is nothing to do: their next press or key in the world takes the mouse again.
+  const stopFreed = onClientFreesMouse((free) => {
+    if (!free || !enabled || o.presenting()) return;
+    letGo();
+    clicked = false;
+    pitch = 0;
+    o.camera.rotation.x = 0;
+    onBlur();
+  });
   const stopSignals = o.controls.onSignal((name) => {
     // The menu is open: the pointer is needed for it. Closed: the next click on the view looks round again.
     if (name === "menuOpen") {
@@ -520,7 +534,7 @@ export function createFps(o: FpsOptions): Fps {
   const at = o.camera.position.clone();
   return {
     get enabled() {
-      return enabled && !o.freeCursor?.();
+      return enabled && !leftFree();
     },
     setEnabled,
     get looking() {
@@ -566,6 +580,7 @@ export function createFps(o: FpsOptions): Fps {
       dot.remove();
       stopSignals();
       stopPanel();
+      stopFreed();
       o.controls.remove("fps");
       o.dom.removeEventListener("mousedown", onDown);
       document.removeEventListener("mousemove", onMove);

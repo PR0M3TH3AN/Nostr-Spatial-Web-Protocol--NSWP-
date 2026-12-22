@@ -237,7 +237,9 @@ draws its own) sees the early console go as they open. A page with no room
 | `NSWP.offers(world)` | What a world offers, for the tiles beside its door: thirteen lines in a set order, each lit or dark with a sentence for it, and a drawing for the eight a door shows. From what the place's announcement says (`modes`, `capabilities`, `items`, `access`), and nothing else. Draw them in that order beside the door, and say the sentence when one is pointed at. |
 | `NSWP.gate(options)` | A paid world's gate: what the visitor holds, what is for sale, and `gate-buy` in the menu. Returns JSON (`state`, `open`, `reason`, `why`, `offers`, `until`); a `gate` event with the same fields comes when it changes. `{"paid":false}` makes nothing. See "A paid world's gate" |
 
-The events are `moving` (they chose casual or intense), `menu` (it opened or
+The events are `moving` (they chose casual or intense, or their client asks
+for the mouse to be left free for a window of its own: casual until it has
+gone. At casual, let the pointer go), `menu` (it opened or
 closed: stop moving them, and let the pointer go), `vr` (they pressed Enter
 VR or Leave VR), `jump` (they pressed Jump, which is how it is asked for
 where there is no keyboard), `home`, `doors`, `door`, `changed`
