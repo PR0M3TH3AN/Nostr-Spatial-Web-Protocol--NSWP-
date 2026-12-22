@@ -82,15 +82,16 @@ export function whatRan(o: { emulated: boolean; person: Quest | null; now?: Date
   return { ...what, browserBuild: build, device, deviceFrom, os: null, kit: KIT_VERSION, day: (o.now ?? new Date()).toISOString().slice(0, 10) };
 }
 
-/** "BitBrowser 1.5 (2026-12-19u) · engine 150 · Quest 3S, as you said · headset software version not given · …" */
+/** "BitBrowser 1.5 (2026-12-19u) · engine 150 · Quest 3S, as you said · kit 0.173.1 · 2026-12-22": only what is known. */
 export function ranLine(r: Ran) {
   return [
-    browsers[r.browser] + (r.browserVersion ? " " + r.browserVersion : ", version not given") + (r.browserBuild ? " (" + r.browserBuild + ")" : ""),
+    browsers[r.browser] + (r.browserVersion ? " " + r.browserVersion : "") + (r.browserBuild ? " (" + r.browserBuild + ")" : ""),
     r.engineVersion === null ? "" : "engine " + r.engineVersion,
     r.device === "unspecified" ? "headset not named" : r.device === "desktop" ? "a computer" : quests[r.device] + (r.deviceFrom === "person" ? ", as you said" : ", as the browser says"),
-    r.device === "desktop" ? "" : "headset software version " + (r.os ?? "not given"),
+    r.os ? "headset software " + r.os : "",
     r.kit ? "kit " + r.kit : "",
     r.day,
+    r.browserVersion || r.browser === "other" ? "" : browsers[r.browser] + " didn't give its version",
   ].filter(Boolean).join(" · ");
 }
 /** Only BitBrowser can pass on how hard the headset worked. */

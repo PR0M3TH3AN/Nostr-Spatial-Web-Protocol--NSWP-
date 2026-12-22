@@ -46,7 +46,7 @@ BitBrowser now. You never type an address on the Quest: each check says which do
     keyboard's microphone still freeze the screen?
   - **Quest check 113. The Forge's Quest target: done in the Quest's own browser** (2026-12-22): 65 to 67 frames a second.
     BitBrowser gave 43.7 the same evening. Once more in both when BitBrowser's next speed build is out; the orchestrator
-    says when. **Part B, sculpting, is ready now:** the ground should stay with your hand (Forge 94c78a67). Four minutes.
+    says when. **Part B, sculpting, is ready now:** the ground should stay with your hand (Forge 27dad218). Four minutes.
   - **Quest check 114. The Agents menu in VR:** your threads and chat in one headset panel, drafts, long replies
     paged on the wrist, and sending me "VR test". Live now (BitPortal 3042d5e).
   - **Quest check 115. Which keys the headset's keyboard has:** two minutes, once in Meta's browser and once in

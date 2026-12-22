@@ -780,6 +780,14 @@ export class Blockout {
     private natural: THREE.Material & { coating?:CoatingShader;roads?:(t:THREE.DataTexture|null)=>void;regions?:(t:THREE.DataTexture|null,width?:number)=>void;layers?:(t:THREE.DataTexture|null)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
   ) {
     if(natural.coating){natural.coating.atlas=this.cladding.atlas;natural.coating.shade=this.cladding.shade;}
+    // The ground is drawn a hair further off than it is, so what is laid level with it wins instead of showing through in
+    // stripes. The step is the smallest the depth picture can tell, and more on a slant: without that a low eye still sees
+    // stripes, and at 1/8 a floor 10 mm under the ground shows through from 56 m.
+    for(const m of [natural,this.ground,this.wornGrid]){
+      m.polygonOffset=true;
+      m.polygonOffsetFactor=1/16;
+      m.polygonOffsetUnits=1;
+    }
     this.water=new Water(model,this.wind);
     this.weather=new Weather(scene);
     this.planting=new Planting(model,this.wind);
