@@ -178,6 +178,20 @@ export function deleted(rows: Entry[], marks: Mark[]): Mark[] {
   for (const r of rows) last.set(r.world, Math.max(last.get(r.world) ?? 0, r.date));
   return mergeMarks(marks).filter((m) => m.name !== null && m.at >= (last.get(m.world) ?? 0));
 }
+export const plural = (n: number, word: string) => n.toLocaleString("en-US") + " " + word + (n === 1 ? "" : "s");
+/** What a look for missing worlds came to. */
+export function lookedWords(got: { found: Entry[]; broken: number; read: number; stopped: boolean; sure: boolean; own: boolean; next?: unknown }) {
+  const names = [...new Set(got.found.map((r) => r.name))], n = names.length, cut = !!got.next && !got.stopped && !got.own;
+  return [
+    got.stopped ? "Stopped after " + plural(got.read, "save") + "." : cut ? "Looked at your newest " + plural(got.read, "save") + "." : "",
+    n ? "Put back " + (n > 3 ? plural(n, "world") : names.join(", ")) + "." : "",
+    got.stopped || cut ? (n ? "" : "Nothing missing so far.")
+      : !got.sure ? "Some of your relays didn't answer. Try again."
+      : n ? "" : "Nothing is missing" + (got.own ? " on your own relays" : "") + ". " + plural(got.read, "save") + " read.",
+    got.broken ? plural(got.broken, "world") + (got.broken === 1 ? " is" : " are") + " missing a part and can't be opened now." : "",
+    got.next ? got.own ? "Keep looking asks Forge's usual relays too." : "Keep looking goes on from here." : "",
+  ].filter(Boolean).join(" ");
+}
 /** What the owner is asked. `door`: the name of its public door, null for none, undefined when that isn't known. */
 export function deleteQuestion(name: string, versions: number, inAccount: boolean, door?: string | null) {
   const what = "Delete " + name + (versions > 1 ? " and its " + versions + " versions" : "") + "? It leaves My Worlds";

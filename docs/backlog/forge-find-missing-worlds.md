@@ -41,6 +41,9 @@ BitPortal joins its lists of saved doors by the same rule (its pull request 693)
 
 ## Left for later
 
+- **Reading less.** Every relay sends every piece of every world, large as they are, only for Forge to find the small ones
+  among them. Lantern Tarn takes 3 saves for each version, 116 kB together: 2,000 such saves are 78 MB from each relay. A
+  relay that compares lists before it sends (NIP-77), or a mark on the small saves, would make that a few hundred kB.
 - Erasing a deleted world's saves from the relays for good.
 - "Keep only the newest versions", to make room in a full list.
 - Finding older versions of a world, not only its newest.

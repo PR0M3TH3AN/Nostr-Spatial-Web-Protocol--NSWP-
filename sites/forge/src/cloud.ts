@@ -54,7 +54,8 @@ export function account(s: Signer) {
 }
 export const eventRef = (id: string, author: string, kind = SAVE_KIND) => neventEncode({ id, author, kind });
 export const headRef = (address: string, pubkey: string) => encodeNaddr({ identifier: address, pubkey, kind: SAVE_KIND });
-export const newest = (a: NostrEvent, b: NostrEvent) => b.created_at - a.created_at || a.id.localeCompare(b.id);
+type Dated = Pick<NostrEvent, "id" | "created_at">;
+export const newest = (a: Dated, b: Dated) => b.created_at - a.created_at || a.id.localeCompare(b.id);
 
 export function pointer(input: string) {
   let value = input.trim();
@@ -85,6 +86,10 @@ async function confirmRead<T>(read: () => Promise<T>, ok: (result: T) => boolean
 /** What a world's own save says: its newest version; and once deleted, when, and the versions the list had. */
 type Tip = { event: string; root: string; world: string; gone?: number; rows?: string };
 // A world's own save is about 700 characters once encrypted; a piece of a world is thousands.
+/** How far a look for missing worlds has come: the relays left to ask, and what was seen. */
+export type Look = { walks: string[][]; asked: string[][]; until?: number; heads: Map<string, Dated>; seen: Set<string>; silent: Set<string> };
+/** `sure`: enough relays answered to say that nothing else is missing. `own`: on the owner's own relays, the usual ones weren't asked. */
+export type Looked = { rows: Entry[]; found: Entry[]; broken: number; read: number; stopped: boolean; sure: boolean; own: boolean; next?: Look };
 const HEAD_CHARS = 2000,
   PAGE = 50,
   MOST_PAGES = 40;
@@ -176,6 +181,8 @@ export class Cloud {
     const e = await this.put(studioSlot, data);
     return { id: e.id, model: copy, hash };
   }
+  /** The most pages one look reads. */
+  stretch = MOST_PAGES;
   /** The worlds that were deleted or brought back, as the last look at the list had them. */
   marks: Mark[] = [];
   async index() {
@@ -245,31 +252,41 @@ export class Cloud {
     return { ...info, date: Math.max(info.date, ...others.map((r) => r.date + 1)), address, event: tip.event };
   }
   /**
-   * Look for worlds the list has lost. A relay can't say which save is whose world (the address is made from the owner's
-   * key), so all of the account's saves are read. A world's own save is small, so only the small ones are opened. One
-   * whose newest version the list lacks is put back; a deleted one is not.
+   * Look for worlds the list has lost. A relay can't say which save is whose world (the address is made from the
+   * owner's key), so all of the account's saves are read. A world's own save is small, so only the small ones are
+   * opened. One whose newest version the list lacks is put back; a deleted one is not.
+   *
+   * Every relay sends the same large pieces, so the owner's own relays are asked first, and the usual ones only when
+   * some of those didn't answer, or in the next stretch. One look reads at most `stretch` pages: pass `next` to go on.
    */
-  async lookForMissing(told: (looked: number, found: number) => void = () => {}, stopped: () => boolean = () => false) {
+  async lookForMissing(told: (looked: number, found: number) => void = () => {}, stopped: () => boolean = () => false, from?: Look): Promise<Looked> {
     const rows = await this.index();
-    const own = this.own.slice(0, 8), relays = [...new Set([...own, ...DEFAULT_RELAYS])].slice(0, 8);
-    const heads = new Set<string>(), seen = new Set<string>(), whole = new Map(relays.map((r) => [r, true]));
+    const own = this.own.slice(0, 8), usual = DEFAULT_RELAYS.filter((r) => !own.includes(r)).slice(0, 8 - own.length);
+    const at: Look = from ?? { walks: (own.length ? [own, usual] : [usual]).filter((w) => w.length), heads: new Map(), seen: new Set(), silent: new Set(), asked: [] };
     const deletedNow = new Set(this.marks.filter((m) => m.name !== null && !rows.some((r) => r.world === m.world)).map((m) => m.world));
     const found: Entry[] = [];
-    let until: number | undefined, more = true, broken = 0;
-    for (let n = 0; n < MOST_PAGES && more && !stopped(); n++) {
-      const got = await this.query(relays, { kinds: [SAVE_KIND], authors: [this.owner], limit: PAGE, ...(until === undefined ? {} : { until }) }, 8000);
+    let broken = 0;
+    const most = () => at.asked.every((w) => w.filter((r) => !at.silent.has(r)).length * 2 > w.length);
+    const all = () => at.asked.flat().every((r) => !at.silent.has(r));
+    for (let n = 0; n < this.stretch && at.walks.length && !stopped(); n++) {
+      const walk = at.walks[0], answering = walk.filter((r) => !at.silent.has(r));
+      // One that ran out of time isn't waited for again on every page. A page can be 2 MB from each relay.
+      const relays = answering.length ? answering : walk;
+      if (!at.asked.includes(walk)) at.asked.push(walk);
+      const got = await this.query(relays, { kinds: [SAVE_KIND], authors: [this.owner], limit: PAGE, ...(at.until === undefined ? {} : { until: at.until }) }, 15000);
       this.check();
-      for (const r of relays) if (got.relays[r] !== "eose") whole.set(r, false);
+      for (const r of relays) if (got.relays[r] !== "eose") at.silent.add(r);
       // A relay that doesn't keep to `until` would send the same page for ever.
-      const page = got.events.filter((e) => e.kind === SAVE_KIND && e.pubkey === this.owner && (until === undefined || e.created_at <= until)).sort(newest);
-      const fresh = page.filter((e) => !seen.has(e.id));
-      for (const e of fresh) {
+      const page = got.events.filter((e) => e.kind === SAVE_KIND && e.pubkey === this.owner && (at.until === undefined || e.created_at <= at.until)).sort(newest);
+      let fresh = 0;
+      for (const e of page) {
         if (stopped()) break;
-        seen.add(e.id);
-        // The newest first, so the first one seen at an address is the one that counts.
-        const d = getTagValue(e, "d") ?? "";
-        if (!heads.has(d) && verifyEvent(e)) {
-          heads.add(d);
+        if (at.seen.has(e.id)) continue;
+        at.seen.add(e.id);
+        fresh++;
+        const d = getTagValue(e, "d") ?? "", old = at.heads.get(d);
+        if ((!old || newest(e, old) < 0) && verifyEvent(e)) {
+          at.heads.set(d, { id: e.id, created_at: e.created_at });
           // Longer: a piece of a world, or a deleted world with its history. Another site's save opens to nothing here.
           const opened = e.content.length > HEAD_CHARS ? null : await this.signer.open(e);
           this.check();
@@ -282,19 +299,25 @@ export class Cloud {
               broken++;
             }
         }
-        told(seen.size, found.length);
+        told(at.seen.size, found.length);
       }
-      if (!page.length) more = false;
-      else {
+      // Stopped in the middle of a page: that page is read again when the look goes on.
+      if (stopped()) break;
+      if (page.length) {
         // Each relay sent its newest `PAGE` at most, so down to the `PAGE`th newest of all nothing was left out by any.
         const next = page[Math.min(page.length, PAGE) - 1].created_at;
-        until = fresh.length && next !== until ? next : next - 1;
+        at.until = fresh && next !== at.until ? next : next - 1;
+      } else {
+        at.until = undefined;
+        at.walks.shift();
+        // The owner's own relays all answered: the usual ones are for whoever wants to go on.
+        if (all()) break;
       }
     }
     const list = found.length ? await this.list(merge(found, await this.index())) : rows;
-    // "Nothing is missing" needs most of the owner's own relays to have answered every time, and most of all asked.
-    const most = (urls: string[]) => urls.filter((r) => whole.get(r)).length * 2 > urls.length;
-    return { rows: list, found, broken, read: seen.size, stopped: more && stopped(), sure: !more && most(relays) && (!own.length || most(own)) };
+    const between = at.walks.length > 0 && at.until === undefined && !stopped();
+    return { rows: list, found, broken, read: at.seen.size, stopped: at.walks.length > 0 && stopped(), sure: (between || !at.walks.length) && most(),
+      own: between, next: at.walks.length ? at : undefined };
   }
   /** A found version keeps its own date, so an older one never takes a newer one's place. Unless it says it came next. */
   private async lost(tip: Tip, address: string, here: Entry[]): Promise<Entry> {

@@ -14,7 +14,7 @@ import {
   type NostrEvent,
 } from "@nswp/core";
 import { Cloud, eventRef, headRef, pointer, openPost, publicNote, storageSize, share } from "../src/cloud.js";
-import { checked, deleted, deleteQuestion, fileOf, fromFile, indexSlot, Library, living, id, packIndex, thumbnail, writeList, type Document } from "../src/library.js";
+import { checked, deleted, deleteQuestion, lookedWords, fileOf, fromFile, indexSlot, Library, living, id, packIndex, thumbnail, writeList, type Document } from "../src/library.js";
 import { Overview } from "../src/overview.js";
 import { newRecipe, stateRoot } from "../src/voxel/recipe.js";
 import { footprint, layout, pieces, studio } from "../src/voxel/studio.js";
@@ -263,6 +263,58 @@ it("calls nothing missing only when the owner's own relays answered, and writes 
   silent = 1;
   expect(await careful.lookForMissing()).toMatchObject({ found: [], sure: true });
   expect(wrote).toBe(0);
+});
+it("goes on from where a look ended, to a lost world beyond the first stretch", async () => {
+  const key = crypto.getRandomValues(new Uint8Array(32)), net = relays(), mine = device(key).signer;
+  const asked: { until?: number; urls: string[] }[] = [];
+  const cloud = new Cloud(mine, async (urls, filter) => {
+    const f = Array.isArray(filter) ? filter[0] : filter, got = await net.query(urls, filter);
+    if (f.kinds?.[0] === 37304 && !f["#d"] && !f.ids) asked.push({ until: f.until, urls });
+    return { ...got, events: got.events.filter((e) => f.until === undefined || e.created_at <= f.until).sort((x, y) => y.created_at - x.created_at).slice(0, f.limit) };
+  }, net.publish);
+  // The lost world is the oldest of all, below more saves than two pages hold.
+  const lost = await doc(1);
+  await cloud.save(lost, []);
+  for (let n = 0; n < 130; n++) await net.publish(["r"], await mine.save("other-" + n, "small"));
+  await cloud["put"](indexSlot, await packIndex([]));
+  cloud.stretch = 2;
+  const first = await cloud.lookForMissing();
+  expect(first).toMatchObject({ found: [], sure: false, stopped: false, own: false });
+  expect(first.read).toBeLessThan(130);
+  expect(lookedWords(first)).toBe("Looked at your newest " + first.read + " saves. Nothing missing so far. Keep looking goes on from here.");
+  const before = asked.length, second = await cloud.lookForMissing(undefined, undefined, first.next);
+  expect(asked[before].until).toBeLessThan(Math.max(...[...net.db.values()].map((e) => e.created_at)));
+  expect(second.found.map((r) => r.root)).toEqual([lost.info.root]);
+  expect((await cloud.index()).map((r) => r.root)).toEqual([lost.info.root]);
+  expect(second.read).toBeGreaterThan(130);
+});
+it("asks the owner's own relays first, and the usual ones when some are silent or the owner goes on", async () => {
+  const mine = device(crypto.getRandomValues(new Uint8Array(32))).signer, net = relays();
+  await new Cloud(mine, net.query, net.publish).save(await doc(1), []);
+  const own = ["wss://mine-1.example", "wss://mine-2.example", "wss://mine-3.example"], asked = new Set<string>();
+  let silent = "", waits = 0;
+  const cloud = new Cloud(mine, async (urls, f) => {
+    const got = await net.query(urls, f), one = Array.isArray(f) ? f[0] : f;
+    if (one["#d"] || one.ids || one.kinds?.[0] !== 37304) return got;
+    urls.forEach((u) => asked.add(u));
+    if (urls.includes(silent)) waits++;
+    return { events: got.events.filter((e) => one.until === undefined || e.created_at <= one.until), relays: Object.fromEntries(urls.map((u) => [u, u === silent ? "timeout" : "eose"])) };
+  }, net.publish);
+  const index = cloud.index.bind(cloud);
+  cloud.index = async () => { const rows = await index(); cloud["own"] = own; return rows; };
+  const mineOnly = await cloud.lookForMissing();
+  expect([...asked]).toEqual(own);
+  expect(mineOnly).toMatchObject({ sure: true, own: true });
+  expect(lookedWords(mineOnly)).toMatch(/^Nothing is missing on your own relays\. \d+ saves read\. Keep looking asks Forge's usual relays too\.$/);
+  const rest = await cloud.lookForMissing(undefined, undefined, mineOnly.next);
+  expect(asked.size).toBeGreaterThan(own.length);
+  expect(rest).toMatchObject({ sure: true, own: false, next: undefined });
+  expect(lookedWords(rest)).toMatch(/^Nothing is missing\. /);
+  asked.clear();
+  silent = own[0];
+  expect(await cloud.lookForMissing()).toMatchObject({ sure: true, own: false, next: undefined });
+  expect(waits).toBe(1);
+  expect(asked.size).toBeGreaterThan(own.length);
 });
 it("says before a deletion what becomes of the door and the copies", () => {
   expect(deleteQuestion("Mill", 3, true, "Old mill")).toBe("Delete Mill and its 3 versions? It leaves My Worlds on all your devices. You can bring it back from Deleted worlds. Its public door “Old mill” stays open to visitors. Copies stay on your relays, and anything you published stays public.");

@@ -96,9 +96,12 @@ try {
   await c.says(/^Looked at \d+ saves?…$/);
   await c.shot("looking");
   await c.button("Stop looking").click();
-  await c.says(/^Stopped after \d+ saves?\. Nothing missing so far\.$/);
+  await c.says(/^Stopped after \d+ saves?\. Nothing missing so far\. Keep looking goes on from here\.$/);
   kept.slow = 0;
-  console.log("a look says how far it is, and can be stopped");
+  await c.shot("stopped");
+  await c.button("Keep looking").click();
+  await c.says(/^Nothing is missing/);
+  console.log("a look says how far it is, can be stopped, and goes on from there");
   await c.button(/^Harbour ·/).click();
   await c.button("Open world").click();
   await c.page.waitForFunction(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").note.startsWith("Opened Harbour"));
