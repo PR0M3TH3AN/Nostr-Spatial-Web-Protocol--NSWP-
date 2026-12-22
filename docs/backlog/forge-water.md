@@ -93,8 +93,8 @@ a world takes the cheaper version by itself, and the builder can preview that ve
 
 - Each step has a before and after measured the same way on a Quest 3S at 72 Hz.
 - Every water setting works on a flat screen and in VR.
-- **From above, the map's own sea is a paler square** with a hard edge to the ocean outside it (seen 2026-12-22 on a 64 m
-  archipelago, with the rolling sea off and on). From the shore it doesn't show.
 - A world saved before a step opens unchanged. A new look for its water is the builder's choice.
 
 **Seen on Palm Bay (2026-12-22):** the lower edge of the breaking foam is stepped, in short level lines, when a wave breaks close to you. To mend with the lasting foam.
+
+**Seen from above (2026-12-22):** the map's own sea is a paler square with a hard edge to the ocean outside it, on a 64 m archipelago, with the rolling sea off and on. From the shore it doesn't show.
