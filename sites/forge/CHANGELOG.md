@@ -2,6 +2,7 @@
 
 ## Next
 
+- **Forge: natural plants for the jungle floor, and bamboo.** Sword ferns, tufts of long grass and elephant ears, in their real sizes, are under Plant, **Plants**, and clumps of bamboo stand with the trees. They are drawn in the same style as the palms, no two alike, with a few triangles each, so that thousands can cover the ground. The low-poly grass and fern are still there and look as they did. A world with one of the new plants needs a newer Forge, as one with a palm does.
 - **Forge: the first jungle plants.** Coconut palms, tree ferns and bananas, in their real sizes, on the Plant tool. Each grows from a few numbers and a seed, so no two stand alike, and height, spread, lean and colour can be changed as on an oak. Near, middle and far they are the same plant. A world with one says it needs a newer Forge when an older one opens it.
 - **Forge: far tree pictures have a limit.** However many designs a world holds, the eight most planted have a full picture, the next twelve a small one, and the rest borrow one of their kind: about 22 MiB of graphics memory at most.
 - **Forge: far trees look like the trees they are.** A natural oak or pine used to turn into a green low-poly lump in the distance. Now it is a picture of itself, taken from eight sides and three heights, and it stands where the tree stands, with the same wind, light, fog and shadow. In between, the oak keeps its own leaves in place of plain balls. A low-poly tree stays low-poly, with its separate branches, all the way out. Trees close by are exactly as before.

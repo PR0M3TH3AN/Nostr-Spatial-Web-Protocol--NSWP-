@@ -1,5 +1,7 @@
-import { isGrown, isLow, tallness } from "./flora.js";
+import { flora, isGrown, isLow, tallness } from "./flora.js";
 import { frondAtlas, glow, grow, recipes, type RecipeName } from "./plant-recipe.js";
+import { clumps, growClump, type ClumpName } from "./clump-recipe.js";
+import { growLow, lowRecipes, type LowName } from "./low-recipe.js";
 import { forgeLighting } from "./light-lod.js";
 import { viewCentre } from "./editor-eye.js";
 import { ViewInstances } from "./visibility.js";
@@ -42,7 +44,11 @@ function shaped(g:T.BufferGeometry,form?:Growth) {
 // Original templates remain unchanged for worlds saved before styled oaks.
 export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
   if(kind==="oak"&&form?.style)return oak(form,detail);
-  if(isGrown(kind))return shaped(grow(recipes[kind as RecipeName],form?.seed??359,detail,(form?.density??4)/4),form);
+  if(isGrown(kind)){
+    const seed=form?.seed??359,leafy=(form?.density??4)/4;
+    return shaped(isLow(kind) ? growLow(lowRecipes[kind as LowName],seed,detail,leafy) :
+      kind in clumps ? growClump(clumps[kind as ClumpName],seed,detail,leafy) : grow(recipes[kind as RecipeName],seed,detail,leafy),form);
+  }
   const points: number[] = [],
     colors: number[] = [],
     indices: number[] = [];
@@ -453,11 +459,13 @@ export class Planting {
     }
     this.closeOaks.sort((a, b) => a.distance - b.distance);
     for (const p of this.localCover()) {
-      if (p.form?.style || (this.dense && p.trunk) || isGrown(p.kind)) continue;
+      if (p.form?.style || p.trunk && (this.dense || isGrown(p.kind))) continue;
       const low = isLow(p.kind);
       const m = p.matrix.elements;
       const dx = m[12] - this.head.x, dz = m[14] - this.head.z;
       const dy = m[13] + (low ? .18 : 2.4) * p.size - this.head.y;
+      // The first low plants are half a metre tall at scale 100. A taller kind keeps its detail for longer.
+      const reach = low && isGrown(p.kind) ? flora[p.kind].height * 1.8 : 1;
       const squared=dx*dx+dy*dy+dz*dz;
       if(low && this.coverFade.value){
         const hidden=squared>(p.hidden?23:24)**2;
@@ -465,7 +473,7 @@ export class Planting {
         if(hidden)continue;
       }
       const next = this.simple && !low ? 0 : this.viewed || this.coverFade.value ? detailAt(squared, p.detail,
-        (low ? 5 : 14) * p.size, (low ? 13 : 32) * p.size) : 2;
+        (low ? 5 : 14) * reach * p.size, (low ? 13 : 32) * reach * p.size) : 2;
       this.change(p,next,blend);
     }
     for (let rank = 0; rank < this.closeOaks.length; rank++) {

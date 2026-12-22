@@ -57,18 +57,38 @@ export const recipes = {
 export type RecipeName = keyof typeof recipes;
 
 const V = T.Vector3, up = new V(0, 1, 0), rad = Math.PI / 180;
-function stream(seed: number) {
+export function stream(seed: number) {
   let state = Math.imul(seed + 1, 2654435761) >>> 0;
   return () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296;
 }
-const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
-/** The leaves in the shared picture, after the bark: a palm's, a banana's and a fern's. */
-export const leaves = ["feather", "broad", "fern"] as const;
+/** The leaves in the shared picture, after the bark: a palm's, a banana's, a tree fern's, a bunch of grass, an elephant ear, a sword fern's and the many small leaves of bamboo. */
+export const leaves = ["feather", "broad", "fern", "blades", "ear", "sword", "plume"] as const;
 const COLUMN = 256;
+export const COLUMNS = leaves.length + 1;
+/** Where a leaf's rib is across the picture, and how far its edges are from there. */
+export const column = (leaf: (typeof leaves)[number]) => (leaves.indexOf(leaf) + 1.5) / COLUMNS;
+column.half = 0.492 / COLUMNS;
+/** The picture at half the size, a quarter and so on. Thin blades of grass would fade away in these, so theirs stay fuller. */
+function smaller(data: Uint8Array, width: number, height: number) {
+  const all = [{ data, width, height }], blades = leaves.indexOf("blades") + 1;
+  for (let last = all[0]; last.width > 1 || last.height > 1; all.push(last)) {
+    const w = Math.max(1, last.width >> 1), h = Math.max(1, last.height >> 1), next = new Uint8Array(w * h * 4), from = last.data, right = last.width > 1 ? 4 : 0, down = last.height > 1 ? last.width * 4 : 0;
+    const first = (blades * w) / COLUMNS, end = ((blades + 1) * w) / COLUMNS;
+    for (let y = 0, o = 0; y < h; y++) for (let x = 0, i = y * 2 * down; x < w; x++, o += 4, i += 2 * right) {
+      // The picture is grey, so one colour does for all three.
+      next[o] = next[o + 1] = next[o + 2] = (from[i] + from[i + right] + from[i + down] + from[i + right + down] + 2) >> 2;
+      const solid = from[i + 3] + from[i + right + 3] + from[i + down + 3] + from[i + right + down + 3];
+      next[o + 3] = Math.min(255, x >= first && x < end ? solid * 0.3375 : (solid + 2) >> 2);
+    }
+    last = { data: next, width: w, height: h };
+  }
+  return all;
+}
 /** One picture for every grown plant: bark, then a column for each leaf with its rib in the middle. */
 export function frondAtlas() {
-  const w = COLUMN * 4, h = 512, data = new Uint8Array(w * h * 4), roll = stream(71);
+  const w = COLUMN * COLUMNS, h = 512, data = new Uint8Array(w * h * 4), roll = stream(71);
   const dot = (x: number, y: number, n: number) => {
     x = Math.round(x); y = Math.round(y);
     if (x < 0 || x >= w || y < 0 || y >= h) return;
@@ -118,9 +138,65 @@ export function frondAtlas() {
     }
   }
   rib(middle(2));
+  // A bunch of grass: thin blades from one foot, each its own length, the outer ones leaning out.
+  for (let j = 0; j < 13; j++) {
+    const lean = ((j * 5) % 13) / 6 - 1, foot = lean * 80 + 12 * (roll() - 0.5), tip = lean * (reach - 6) + 26 * (roll() - 0.5), long = (h - 8) * (0.58 + 0.42 * roll()) * (1 - 0.2 * lean * lean), light = 178 + 60 * roll();
+    for (let y = 0; y < long; y += 0.5) {
+      const s = y / long, half = 9.5 * (1 - s) ** 0.75 + 0.8, x = middle(3) + mix(foot, tip, s ** 1.35);
+      for (let k = -half; k <= half; k += 0.5) if (Math.abs(x + k - middle(3)) < reach) dot(x + k, y, light + (k > 0 ? 12 : -12) + 14 * s);
+    }
+  }
+  // An elephant ear: a heart with a notch where the stalk holds on, a pale rib, and pale veins that lean to the tip.
+  const notch = 0.2 * h;
+  for (const side of [-1, 1]) for (let y = 3; y < h - 6; y += 0.5) {
+    const t = y / h, edge = reach * (t < 0.3 ? Math.sqrt(1 - ((0.3 - t) / 0.3) ** 2) : Math.cos(((t - 0.3) / 0.7) * Math.PI / 2) ** 0.8) * (1 + 0.012 * Math.sin(y * 0.16)), gap = y < notch ? 34 * (1 - y / notch) ** 0.7 : 0;
+    for (let x = gap; x <= Math.min(edge, reach + 2); x += 0.5) {
+      const vein = Math.abs((((y - 0.55 * x) / 58) % 1 + 1) % 1 - 0.5) * 58, rim = edge - x;
+      dot(middle(4) + side * x, y, 198 + 8 * Math.sin(x * 0.05 + y * 0.03) + 40 * Math.exp(-((vein / 2.6) ** 2)) - 10 * Math.exp(-(((vein - 9) / 7) ** 2)) + (rim < 4 ? 16 : 0) + 6 * (roll() - 0.5));
+    }
+  }
+  for (let y = notch - 6; y < h - 10; y++) for (let k = -4; k <= 4; k++) if (Math.abs(k) <= 4 * (1 - y / h) + 0.8) dot(middle(4) + k, y, 250 - 6 * Math.abs(k));
+  // A sword fern's leaf is feathered once, and nearly as wide at the foot as in the middle.
+  for (const side of [-1, 1]) for (let j = 0; j < 21; j++) {
+    const t = (j + (side > 0 ? 0.5 : 0.1)) / 21, long = reach * Math.min(1, 0.55 + 1.4 * t) * Math.min(1, 0.1 + 2.2 * (1 - t)) * (0.95 + 0.05 * roll()), y = 4 + t * (h - 30), light = 194 + 40 * roll();
+    for (let i = 2; i < long; i += 0.5) {
+      const s = i / long, half = 8.6 * Math.min(1, 0.75 + 2 * s) * (1 - s ** 1.8) + 1, rise = 24 * s ** 1.5;
+      for (let k = -half; k <= half; k += 0.5) dot(middle(5) + side * i, y + rise + k, light + (Math.abs(k) < 1 ? 20 : k > 0 ? 6 : -14) - 10 * s);
+    }
+  }
+  rib(middle(5));
+  // Bamboo has too many leaves to draw each: side twigs with fans of small pointed ones, and air in between. The top meets the bottom.
+  for (let j = 0; j < 12; j++) {
+    const side = j % 2 ? 1 : -1, y = ((j + 0.7 * roll()) * h) / 12, reaches = 34 + 34 * roll(), rise = 0.5 + 0.5 * roll(), wrap = (n: number) => ((Math.round(n) % h) + h) % h;
+    for (let x = 0; x < reaches; x += 0.5) dot(middle(6) + side * x, wrap(y + rise * x), 170);
+    for (let l = 0; l < 13; l++) {
+      const at = reaches * (0.25 + 0.75 * roll()), open = 0.35 + 1.9 * roll(), long = 42 + 30 * roll(), light = 160 + 80 * roll(), cx = Math.sin(open) * side, cy = Math.cos(open);
+      for (let i = 0; i < long; i += 0.5) {
+        const s = i / long, half = 5.4 * Math.min(1, 0.3 + 4 * s) * (1 - s ** 1.6) + 0.5;
+        for (let k = -half; k <= half; k += 0.5) { const x = side * at + cx * i + cy * k; if (Math.abs(x) < reach) dot(middle(6) + x, wrap(y + rise * at + cy * i - cx * k), light + (Math.abs(k) < 1 ? 14 : k > 0 ? 5 : -9)); }
+      }
+    }
+  }
   const t = new T.DataTexture(data, w, h);
-  t.wrapT = T.RepeatWrapping; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.needsUpdate = true;
+  t.mipmaps = smaller(data, w, h); t.generateMipmaps = false;
+  t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.needsUpdate = true;
   return t;
+}
+
+/** Collects one plant's corners and triangles. */
+export function shape() {
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], flex: number[] = [], index: number[] = [];
+  const put = (p: T.Vector3, n: T.Vector3, c: T.Color, light: number, u: number, v: number, bend: number, flutter = 0) => {
+    pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z); col.push(c.r * light, c.g * light, c.b * light); uv.push(u, v); flex.push(bend, flutter);
+    return pos.length / 3 - 1;
+  };
+  const done = () => {
+    const g = new T.BufferGeometry();
+    for (const [name, values, size] of [["position", pos, 3], ["normal", nor, 3], ["color", col, 3], ["uv", uv, 2], ["forgeFlex", flex, 2]] as const) g.setAttribute(name, new T.Float32BufferAttribute(values, size));
+    g.setIndex(index);
+    return g;
+  };
+  return { put, index, done };
 }
 
 /** Long leaves let the sun through: seen from below they glow a little, where other leaves would go dark. */
@@ -151,13 +227,13 @@ export function grow(recipe: PlantRecipe, seed: number, detail: Detail, leafy = 
     if (!i) at.y -= 0.35;
     for (let j = 0; j <= sides; j++) {
       const a = (j / sides) * 2 * Math.PI, n = across.clone().multiplyScalar(Math.cos(a)).addScaledVector(other, Math.sin(a));
-      const id = put(at.clone().addScaledVector(n, r), n, bark, 0.72 + 0.28 * Math.min(1, t * 6), 0.002 + (0.245 * j) / sides, (t * height) / 1.5);
+      const id = put(at.clone().addScaledVector(n, r), n, bark, 0.72 + 0.28 * Math.min(1, t * 6), (0.008 + (0.98 * j) / sides) / COLUMNS, (t * height) / 1.5);
       if (i && j) index.push(id - sides - 2, id - sides - 1, id, id - sides - 2, id, id - 1);
     }
   }
   const top = stem(1), crown = stem(1).sub(stem(0.97)).normalize(), count = Math.max(3, Math.round(some(fronds.count) * leafy)), dead = Math.max(0, Math.round(some(fronds.dead)));
   const fresh = new T.Color(fronds.fresh), aged = new T.Color(fronds.aged), dry = new T.Color(fronds.dry), turn = roll() * 6.28;
-  const steps = [2, 3, 7][detail], skip = detail === 2 || count < 14 ? 1 : 2, mid = (leaves.indexOf(fronds.leaf) + 1.5) / 4;
+  const steps = [2, 3, 7][detail], skip = detail === 2 || count < 14 ? 1 : 2, mid = column(fronds.leaf);
   for (let i = 0; i < count + dead; i++) {
     // The youngest stand up in the middle, the oldest hang. Every plant draws the same numbers at every distance.
     const gone = i >= count, age = gone ? 1 : i / (count - 1), a = turn + i * 2.39996 + (roll() - 0.5) * 0.3, long = (gone ? Math.min(height * 1.05, some(fronds.length)) : some(fronds.length)) * (gone ? 0.8 : mix(0.72, 1, Math.min(1, age * 3))), lift = gone ? -74 : mix(fronds.young, fronds.old, age ** 0.85) + (roll() - 0.5) * 14, hang = fronds.hang * (0.75 + 0.5 * roll()) * (gone ? 0.2 : mix(0.45, 1, Math.min(1, age * 2.6)) * mix(1, 0.6, Math.max(0, age - 0.6) * 2.5)), tone = 0.86 + 0.28 * roll(), twist = (roll() - 0.5) * 0.7;
@@ -179,7 +255,7 @@ export function grow(recipe: PlantRecipe, seed: number, detail: Detail, leafy = 
       // Lit as part of a round crown: mostly by its own face, partly by the way out and up.
       const n = (side: number) => face.clone().addScaledVector(flat, side * 0.45).addScaledVector(out, 0.2).normalize();
       const low = Math.max(0.002, v), pinch = v < 0 ? 0.03 : 1;
-      const l = put(pinch < 1 ? p.clone().addScaledVector(flat, -0.05) : edge(-1), n(-1), colour, light, mid - 0.123 * pinch, low, 0.3 * t), c = put(p, face, colour, light, mid, low, 0.3 * t), r = put(pinch < 1 ? p.clone().addScaledVector(flat, 0.05) : edge(1), n(1), colour, light, mid + 0.123 * pinch, low, 0.3 * t);
+      const l = put(pinch < 1 ? p.clone().addScaledVector(flat, -0.05) : edge(-1), n(-1), colour, light, mid - column.half * pinch, low, 0.3 * t), c = put(p, face, colour, light, mid, low, 0.3 * t), r = put(pinch < 1 ? p.clone().addScaledVector(flat, 0.05) : edge(1), n(1), colour, light, mid + column.half * pinch, low, 0.3 * t);
       if (k) index.push(before, before + 1, c, before, c, l, before + 1, before + 2, r, before + 1, r, c);
       before = l;
     }
@@ -189,7 +265,7 @@ export function grow(recipe: PlantRecipe, seed: number, detail: Detail, leafy = 
     for (let i = 0; i < n; i++) {
       const a = turn + i * 2.1 + roll(), at = top.clone().add(new V(Math.cos(a) * 0.36, -0.5 - 0.34 * roll(), Math.sin(a) * 0.36)), light = 0.7 + 0.4 * roll();
       const base = pos.length / 3;
-      for (const d of ball) put(at.clone().add(d.clone().multiplyScalar(fruit.size).multiply(new V(1, 1.25, 1))), d, tone, light * (d.y < 0 ? 0.6 : 1), 0.1, 0.06);
+      for (const d of ball) put(at.clone().add(d.clone().multiplyScalar(fruit.size).multiply(new V(1, 1.25, 1))), d, tone, light * (d.y < 0 ? 0.6 : 1), 0.4 / COLUMNS, 0.06);
       for (let j = 1; j <= 4; j++) { const k = (j % 4) + 1; index.push(base, base + k, base + j, base + 5, base + j, base + k); }
     }
   }
