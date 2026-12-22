@@ -3,12 +3,12 @@ import * as T from "three";
 
 const { openForgePage } = vi.hoisted(() => ({ openForgePage: vi.fn() }));
 vi.mock("../src/opening.js", () => ({ openForgePage }));
-import { arrive, carry, followed, pages, places, pressed, questTests, section, Strokes, whereItRan } from "../src/quest-tests.js";
+import { arrive, carry, followed, pages, places, pressed, questTests, section, Strokes, usedBefore, whereItRan } from "../src/quest-tests.js";
 import { whichQuest } from "../src/ran.js";
 
 function store() {
   const kept = new Map<string, string>();
-  return { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+  return { get length() { return kept.size; }, key: (i: number) => [...kept.keys()][i] ?? null, getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
 }
 beforeEach(() => {
   openForgePage.mockClear();
@@ -16,6 +16,9 @@ beforeEach(() => {
   const g = new Proxy({}, { get: (_t, k) => k === "measureText" ? (t: string) => ({ width: t.length * 10 }) : k === "fillText" ? (t: string) => words.push(t) : () => {}, set: () => true });
   vi.stubGlobal("document", { createElement: () => ({ getContext: () => g }), words });
   vi.stubGlobal("sessionStorage", store());
+  // A device these tests have been used on, unless a test says otherwise.
+  vi.stubGlobal("localStorage", store());
+  localStorage.setItem("forge:quest-tests-used", "1");
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -135,6 +138,32 @@ it("stands both tests straight ahead as VR begins, comes round with the first lo
   w.forge.busyDrawing = false;
   w.update(10700);
   expect(w.boards).toHaveLength(2);
+});
+
+it("comes up by itself only on a device where these tests have been used, which the first visit settles", () => {
+  const with_ = (...keys: string[]) => { const s = store() as unknown as Storage; for (const k of keys) s.setItem(k, "x"); return s; };
+  // Before this rule: a saved world, signed in or not, or an answer to "which Quest is this" counts.
+  for (const known of ["forge:last", "forge:user:" + "a".repeat(64) + ":last", "forge:speed-quest"]) expect(usedBefore(with_("nswp:theme", known))).toBe(true);
+  for (const other of [[], ["forge:library"], ["forge:draft:last-one"], ["other:last"]]) expect(usedBefore(with_(...other))).toBe(false);
+  // A newcomer who saves a world later still isn't met by it.
+  const fresh = with_();
+  expect(usedBefore(fresh)).toBe(false);
+  fresh.setItem("forge:last", "x");
+  expect(usedBefore(fresh)).toBe(false);
+  vi.stubGlobal("localStorage", fresh);
+  const w = world({ start: true });
+  w.update(1);
+  expect(w.up()).toHaveLength(0);
+  // They find the tests in the menu, and from then on the panel comes up.
+  expect([w.rows.get("fg-quest-open")!.section, w.rows.get("fg-quest-open-forge")!.section]).toEqual(["travel", "my-worlds"]);
+  w.rows.get("fg-quest-speed")!.act();
+  expect(w.ran).toEqual(["fg-test-stress640"]);
+  const again = world({ start: true });
+  again.update(1);
+  expect(again.up()).toHaveLength(1);
+  // A browser that keeps nothing never shows it.
+  vi.stubGlobal("localStorage", undefined);
+  expect(usedBefore()).toBe(false);
 });
 
 it("starts either test from the panel in one press", async () => {

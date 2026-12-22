@@ -171,13 +171,19 @@
 - **Now** (`armPlace` in `arm-up.ts`, used by the kit's own worlds and answered by `hands()` to an engine):
   - **The face:** whichever face of the forearm the eyes see, the back of the wrist or the inside. The other is
     taken only once it is turned well past edge-on (0.2), so nothing flickers between them.
-  - **The arch:** a watch face 5 cm up the forearm from the wrist, flat on that face, 3.5 cm off the forearm's middle
+  - **Set by hand since 2026-12-21:** the owner put the arch, the world's tile and the menu where they want them in the
+    placement tool (bitportal-art, `assets/hands/wrist-poser/`), with the left palm up. Kept in `arm-up.ts` as `FOREARM`,
+    `ARM_TILE` and `ARM_MENU`; the numbers below are theirs. The same layout serves the back of the wrist and,
+    mirrored, the right arm.
+  - **The arch:** a watch face 8 cm up the forearm from the wrist, flat on that face, 3.5 cm off the forearm's middle
     (about its surface), turning with it. The world's tile beside it, toward the elbow.
   - **The menu:** flat on the same face, in the forearm's plane, turning with its roll and never toward the eyes. Its
-    bar runs along the forearm's edge and its sheet lies beyond, the middle of its lower edge 14 cm up the forearm
-    from the wrist and 4.5 cm off its middle across it. 0.3 of its floating size: 0.3 m wide, about the forearm's
-    length; at the 40 to 50 cm a forearm is from the eyes, 34° to 40° across, its words about seven tenths the size of
-    the floating menu's.
+    bar runs along the forearm's edge and its sheet lies beyond, the middle of its lower edge 10 cm up the forearm
+    from the wrist, 2.5 cm off its middle across it and 1 cm off its middle toward the eyes (the owner's 13° round the
+    forearm and 11.5° tip together; they leave it 1.5° from the forearm's plane). 0.26 of its floating size: 0.26 m
+    wide; at the 40 to 50 cm a forearm is from the eyes, 29° to 36° across, its words about six tenths the size of the
+    floating menu's: a row's 0.55° high at 45 cm, the smallest (a card's tag) 0.42°.
+  - **The said line,** while the menu is open there, lies below the arch and the world's tile, not over them.
   - **Which edge:** the one that is up as the eyes see it, so its words are upright. That is the edge in his drawing
     and needs no other choice. The inside of the wrist to the eyes (the forearm across the body, thumb up) makes it
     the thumb's edge. A watch checked (the back of the wrist up) makes it the far edge, the little finger's, since
@@ -196,10 +202,10 @@
   3S's). The grip and the forearm are worked out from the ray and Meta's offset in the trial itself, and everything is
   measured from the forearm and the wrist, not the head:
   - A: held as a controller is held, palm in: nothing shows.
-  - B: palm up: the arch 3 to 8 cm up the forearm from the wrist, its normal within 3° of the forearm's own.
+  - B: palm up: the arch 7 to 9 cm up the forearm from the wrist, its normal within 3° of the forearm's own.
   - B2: thumb up, the back of the hand seen: the arch flat on the back of the wrist.
   - C: the menu opened, palm up: its normal within 3° of the forearm's, its lower edge along the forearm within 3°,
-    11 to 17 cm up from the wrist, 3 to 6 cm off the forearm's middle and within 4 cm of its surface, at 0.3 size.
+    9 to 11.5 cm up from the wrist, 2 to 3 cm off the forearm's middle and within 2 cm of its surface, at 0.26 size.
   - D: turned across the body to read, the inside of the wrist to the eyes: the same, its words upright and toward
     the hand.
   - E: a watch checked: the same on the back of the wrist.
@@ -218,6 +224,8 @@
   `world_menu`. In the made-up headset: palm up shows the arch and the tile on the forearm; the arch opens BitPortal's
   menu above it, and the tile the world's. B held opens nothing. Nothing floats while a hand is tracked.
 - **Measured for a 3S** (`ARM_TILE` and `ARM_MENU` in `console.ts`):
+  - (Before the owner's layout of 2026-12-21, above: the tiles are now 3.1 cm wide, 3.9° across, still pressed over
+    4.5 cm; the menu 0.26 of its size.)
   - The tiles on the arm are 4.5 cm wide, about 45 cm from the eyes: 5.7° across, about 110 of the 3S's roughly 19
     pixels a degree. The floating arch was 11.4°.
   - The menu on the arm is half the floating menu's size, and nearer: 0.5 m wide at about 0.45 m, 58° across, against

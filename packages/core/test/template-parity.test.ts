@@ -86,7 +86,7 @@ describe("template:parity", () => {
     const ours = new Set(["a", "b", "c", "d"]);
     const theirs = new Set(["a", "c", "z"]);
     const r = compare(ours, theirs, [{ name: "b", reason: "a reason", accepted: "2026-12-02" }, { name: "c", reason: "brought across", accepted: "2026-12-01" }]);
-    expect(r).toEqual({ missing: ["d"], owed: [], excepted: ["b"], stale: ["c"] });
+    expect(r).toEqual({ missing: ["d"], owed: [], excepted: ["b"], waiting: [], stale: ["c"] });
   });
 
   it("holds the template to what the last released kit's page had; a name new since is owed by its next vendoring, not failed", () => {
@@ -95,9 +95,9 @@ describe("template:parity", () => {
     // Our page at the last released kit had `old` and `written`; `new` came after it.
     const released = new Set(["a", "old", "written"]);
     const r = compare(ours, theirs, [{ name: "written", reason: "a reason", accepted: "2026-12-04" }], released);
-    expect(r).toEqual({ missing: ["old"], owed: ["new"], excepted: ["written"], stale: [] });
+    expect(r).toEqual({ missing: ["old"], owed: ["new"], excepted: ["written"], waiting: [], stale: [] });
     // Without the last release's page (mid-release, not yet committed), everything lacking is held to, as before.
-    expect(compare(ours, theirs, [], null)).toEqual({ missing: ["new", "old", "written"], owed: [], excepted: [], stale: [] });
+    expect(compare(ours, theirs, [], null)).toEqual({ missing: ["new", "old", "written"], owed: [], excepted: [], waiting: [], stale: [] });
   });
 
   // A release's cycle, in a repository of its own: the template is held to our page at the release before the one
@@ -150,6 +150,17 @@ describe("template:parity", () => {
     expect(h!.version).not.toBe(committed);
     expect(h!.commit).toMatch(/^[0-9a-f]{8}$/);
     expect(namesOfOurs(h!.text).has("kit.scene")).toBe(true);
+  });
+
+  it("tells what is written down as owed from what was decided, and says it until the template has it", () => {
+    const written = [
+      { name: "ours", reason: "our worlds' own", accepted: "2026-12-02" },
+      { name: "pad", reason: "Owed: the buttons", accepted: "2026-12-02", owed: true },
+    ];
+    expect(compare(new Set(["ours", "pad"]), new Set(), written)).toEqual({ missing: [], owed: [], excepted: ["ours", "pad"], waiting: ["pad"], stale: [] });
+    expect(compare(new Set(["ours", "pad"]), new Set(["pad"]), written)).toMatchObject({ waiting: [], stale: ["pad"] });
+    expect(checkExceptions(written)).toEqual([]);
+    expect(checkExceptions([{ ...written[1], owed: "yes" }])).toHaveLength(1);
   });
 
   it("each difference written down says why and when; the repository's own list does", () => {

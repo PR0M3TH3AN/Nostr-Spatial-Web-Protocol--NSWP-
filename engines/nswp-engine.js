@@ -113,7 +113,7 @@ var NSWP = (() => {
     notificationSounds: false
   });
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.173.0";
+  var KIT_VERSION = "0.173.1";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -11340,6 +11340,66 @@ postMessage({ t: "started" });
   // packages/core/dist/performance.js
   var PERFORMANCE_SECONDS_MOST = 4 * 3600;
 
+  // packages/core/dist/where-it-ran.js
+  var HEADSET_BROWSERS = /\b(?:BitBrowser|OculusBrowser|Wolvic|PicoBrowser|Quest|Mobile VR)\b/i;
+  function numbers2(said3) {
+    const parts4 = [];
+    for (const p of (said3 ?? "").split(".").slice(0, 4)) {
+      if (!/^\d{1,5}$/.test(p))
+        break;
+      parts4.push(p);
+    }
+    return parts4.join(".") || null;
+  }
+  var NAMED = [
+    ["bitbrowser", /\bBitBrowser\b/i, /\bBitBrowser\/([\d.]+)/i],
+    ["quest-browser", /\bOculusBrowser\b/i, /\bOculusBrowser\/([\d.]+)/i],
+    ["other", /\b(?:Wolvic|PicoBrowser|OPR|OPiOS|Opera|SamsungBrowser|Vivaldi|YaBrowser|DuckDuckGo|Ddg)\b/i, null],
+    ["edge", /\bEdg(?:A|iOS)?\//, /\bEdg(?:A|iOS)?\/([\d.]+)/],
+    ["firefox", /\b(?:Firefox|FxiOS)\//, /\b(?:Firefox|FxiOS)\/([\d.]+)/],
+    // A test's browser with no window says HeadlessChrome.
+    ["chrome", /(?:Chrome|\bCriOS)\//, /(?:Chrome|\bCriOS)\/([\d.]+)/],
+    ["safari", /\bSafari\//, /\bVersion\/([\d.]+)/]
+  ];
+  function deviceOf(agent, touches) {
+    if (/\bQuest 3S\b/i.test(agent))
+      return "quest_3s";
+    if (/\bQuest 3\b/i.test(agent))
+      return "quest_3";
+    if (/\bQuest Pro\b/i.test(agent))
+      return "quest_pro";
+    if (/\bQuest 2\b/i.test(agent))
+      return "quest_2";
+    if (HEADSET_BROWSERS.test(agent) || /\b(?:Pico|Vision)/i.test(agent))
+      return "unspecified";
+    if (/\biP(?:hone|od)\b/.test(agent) || /\bAndroid\b/.test(agent) && /\bMobile\b/.test(agent))
+      return "phone";
+    if (/\b(?:iPad|Android)\b/.test(agent) || /\bMacintosh\b/.test(agent) && touches > 1)
+      return "unspecified";
+    return /\b(?:Windows NT|Macintosh|X11|CrOS|Linux)\b/.test(agent) ? "desktop" : "unspecified";
+  }
+  function whereItRan(o = {}) {
+    const nav = globalThis.navigator;
+    const agent = o.agent ?? nav?.userAgent ?? "";
+    const [said3, , version] = NAMED.find(([, name]) => name.test(agent)) ?? ["other", null, null];
+    const brave = said3 === "chrome" && (o.brave ?? (o.agent === void 0 && !!nav?.brave));
+    const engine = /(?:Chrome|\bFirefox)\/(\d{1,3})\b/.exec(agent) ?? /\bAppleWebKit\/(\d{1,3})\b/.exec(agent);
+    const device = deviceOf(agent, o.touches ?? (o.agent === void 0 ? nav?.maxTouchPoints ?? 0 : 0));
+    return {
+      browser: brave ? "brave" : said3,
+      // Brave gives Chrome's number and not its own.
+      browserVersion: brave || !version ? null : numbers2(version.exec(agent)?.[1]),
+      engineVersion: Number(engine?.[1]) || null,
+      // "BitBrowser/1.5-2026-12-19u": 1.5 is its version and the rest is its build.
+      browserBuild: /\bBitBrowser\/[\d.]+-(20\d\d-\d\d-\d\d(?:[a-z]{1,2}|-[a-z]{1,12})?)(?![\w-])/i.exec(agent)?.[1] ?? null,
+      device,
+      deviceFrom: device === "unspecified" ? null : "browser",
+      os: null,
+      kit: numbers2(o.kit),
+      day: new Date(o.now ?? Date.now()).toISOString().slice(0, 10)
+    };
+  }
+
   // packages/core/dist/meter.js
   var METER = {
     /** Frames from VR's first this long are not counted: the session settling, the first uploads. */
@@ -11638,20 +11698,18 @@ postMessage({ t: "started" });
       return { parts: reached.map((p, i) => ({ part: i + 1, ...summarise(p) })), whole: summarise(all) };
     }
   };
+  var BROWSER_NAMES = {
+    "quest-browser": "Quest Browser",
+    bitbrowser: "BitBrowser",
+    chrome: "Chrome",
+    brave: "Brave",
+    edge: "Edge",
+    firefox: "Firefox",
+    safari: "Safari",
+    other: "other"
+  };
   function browserName(ua) {
-    if (/BitBrowser|Wolvic/i.test(ua))
-      return "BitBrowser";
-    if (/OculusBrowser/i.test(ua))
-      return "Quest Browser";
-    if (/Firefox\//.test(ua))
-      return "Firefox";
-    if (/Edg\//.test(ua))
-      return "Edge";
-    if (/Chrome\//.test(ua))
-      return "Chrome";
-    if (/Safari\//.test(ua))
-      return "Safari";
-    return "other";
+    return /Wolvic/i.test(ua) ? "BitBrowser" : BROWSER_NAMES[whereItRan({ agent: ua }).browser];
   }
   function buzz(session2, times = 1) {
     const once = () => {
@@ -15670,9 +15728,9 @@ ${e.o.says}`;
       for (const s of got.iceServers.slice(0, 8)) {
         const urls = (Array.isArray(s?.urls) ? s.urls : []).filter((u) => typeof u === "string" && u.length < 200 && /^(stun|turns?):[^\s]+$/.test(u)).slice(0, 8);
         if (!urls.length) continue;
-        const turn = urls.some((u) => u.startsWith("turn"));
-        if (turn && (typeof s.username !== "string" || typeof s.credential !== "string")) continue;
-        servers.push(turn ? { urls, username: s.username, credential: s.credential } : { urls });
+        const turn2 = urls.some((u) => u.startsWith("turn"));
+        if (turn2 && (typeof s.username !== "string" || typeof s.credential !== "string")) continue;
+        servers.push(turn2 ? { urls, username: s.username, credential: s.credential } : { urls });
       }
       return servers.length ? { servers, ttl: Math.min(got.ttl, 86400) } : null;
     } catch {
@@ -20967,7 +21025,6 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/headset-browser.ts
-  var HEADSET_BROWSERS = /\b(?:BitBrowser|OculusBrowser|Wolvic|PicoBrowser|Quest|Mobile VR)\b/i;
   function headsetBrowser(agent = typeof navigator === "undefined" ? "" : navigator.userAgent ?? "") {
     return HEADSET_BROWSERS.test(agent);
   }
@@ -21905,7 +21962,7 @@ ${e.o.says}`;
       let turning = false;
       let stopped = false;
       const curve = (rising) => Float32Array.from({ length: 32 }, (_, k) => (rising ? Math.sin : Math.cos)(k / 31 * Math.PI / 2));
-      const turn = () => {
+      const turn2 = () => {
         if (turning || stopped) return;
         turning = true;
         const from = decks[active];
@@ -21936,10 +21993,10 @@ ${e.o.says}`;
       for (const d of decks) {
         d.audio.addEventListener("timeupdate", () => {
           if (d !== decks[active] || !Number.isFinite(d.audio.duration)) return;
-          if (d.audio.duration - d.audio.currentTime <= fade + 0.35) turn();
+          if (d.audio.duration - d.audio.currentTime <= fade + 0.35) turn2();
         });
         d.audio.addEventListener("ended", () => {
-          if (d === decks[active]) turn();
+          if (d === decks[active]) turn2();
         });
         d.audio.addEventListener("error", () => {
           if (stopped || d !== decks[active] || turning) return;
@@ -21977,7 +22034,7 @@ ${e.o.says}`;
         /** Hand on to the next piece now. */
         next() {
           if (tracks.length < 2 || turning || stopped) return false;
-          turn();
+          turn2();
           return true;
         }
       };
@@ -23377,25 +23434,28 @@ ${e.o.says}`;
     /** How far from a hand's grip a ray may start and still be that hand's, in metres. */
     rayFrom: 0.2
   };
-  var ARM_TILE = { width: 0.045, gap: 0.01 };
-  var ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 };
+  var ARM_TILE = { width: 0.031, gap: 0.01, press: 0.045 };
+  var ARM_MENU = { scale: 0.26, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 };
   var FOREARM = {
     /** The wrist from the grip, in the grip's own space: toward the back of the hand (against `palm`), along y, along z. */
-    wrist: { back: 0.038, y: 0.056, z: 8e-3 },
+    wrist: { back: 0.021, y: 0.0335, z: 0.0335 },
     /** The way up the forearm from the wrist, in the grip's own space: against `palm`, along y, along z. */
     elbow: { back: 0.122, y: 0.702, z: 0.702 },
     /**
      * The arch, a watch face just behind the wrist: this far up the forearm from the wrist, and this far off its
      * middle, on the face seen.
      */
-    tiles: { up: 0.05, off: 0.035 },
+    tiles: { up: 0.0805, off: 0.035 },
     /**
      * The menu, beside the forearm on its edge that is up as the eyes see it (the owner's drawing: up and away from the
      * arm), its bar along that edge and the sheet beyond it, so its words are upright: the middle of its lower edge this
      * far up the forearm from the wrist (`along`), this far from the forearm's middle toward that edge (`edge`, past
-     * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface).
+     * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface). Then
+     * two turns, in degrees, the same on both arms: `around`, the whole menu round the forearm as one piece, about the
+     * line up it through the wrist, from the face seen (0) toward the edge the menu is on (90); and `tip`, about its own
+     * right through the middle of its lower edge, its top edge toward the eyes.
      */
-    menu: { along: 0.14, edge: 0.045, lift: 0.02 },
+    menu: { along: 0.103, edge: 0.0265, lift: 45e-4, around: -13, tip: -11.5 },
     /**
      * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
      * other edge must be seen above the one the menu is on before it moves there.
@@ -23411,6 +23471,10 @@ ${e.o.says}`;
   };
   var armOff = (from, by, k) => [from[0] + by[0] * k, from[1] + by[1] * k, from[2] + by[2] * k];
   var armAcross = (v2, along, or) => armNorm(armOff(v2, along, -armDot(v2, along)), or);
+  var armTurned = (a, b, degrees) => {
+    const [c, s] = [Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180)];
+    return { a: [a[0] * c + b[0] * s, a[1] * c + b[1] * s, a[2] * c + b[2] * s], b: [b[0] * c - a[0] * s, b[1] * c - a[1] * s, b[2] * c - a[2] * s] };
+  };
   function armPlace(grip, side, head, was) {
     const x = side === "left" ? grip.palm : [-grip.palm[0], -grip.palm[1], -grip.palm[2]];
     const z = grip.z;
@@ -23436,8 +23500,10 @@ ${e.o.says}`;
     const tiles = armOff(armOff(wrist, elbow, FOREARM.tiles.up), top, FOREARM.tiles.off);
     const world2 = armOff(tiles, elbow, ARM_TILE.width + ARM_TILE.gap);
     const m = FOREARM.menu;
-    const foot = armOff(armOff(armOff(wrist, elbow, m.along), out, m.edge), top, m.lift);
-    return { wrist, elbow, top, seen, out, edge, tiles, world: world2, arch: flat, menu: { foot, ...flat } };
+    const round3 = armTurned(top, out, m.around);
+    const foot = armOff(armOff(armOff(wrist, elbow, m.along), round3.b, m.edge), round3.a, m.lift);
+    const tipped = armTurned(round3.b, round3.a, m.tip);
+    return { wrist, elbow, top, seen, out, edge, tiles, world: world2, arch: flat, menu: { foot, right, up: tipped.a, face: tipped.b } };
   }
   var FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
   var FOUND_ARM = "nswp.console.found-arm";
@@ -56994,13 +57060,13 @@ void main() {
     const i = read3(view2);
     const nudge = w.set && (Math.abs(w.rig.position.x - w.set.x) > 1e-4 || Math.abs(w.rig.position.z - w.set.z) > 1e-4) ? [w.rig.position.x - w.set.x, w.rig.position.z - w.set.z] : null;
     const head = three(i.head);
-    const turn = Array.isArray(i.turn) && i.turn.length === 4 && i.turn.every((x) => typeof x === "number" && Number.isFinite(x)) ? i.turn : null;
+    const turn2 = Array.isArray(i.turn) && i.turn.length === 4 && i.turn.every((x) => typeof x === "number" && Number.isFinite(x)) ? i.turn : null;
     if (head) {
       w.camera.position.fromArray(head);
       w.rig.position.set(head[0], num4(i.floor, head[1] - 1.6), head[2]);
       w.set = { x: head[0], z: head[2] };
     }
-    if (turn) w.camera.quaternion.fromArray(turn).normalize();
+    if (turn2) w.camera.quaternion.fromArray(turn2).normalize();
     w.camera.fov = Math.min(140, Math.max(10, num4(i.fov, w.camera.fov)));
     w.camera.aspect = Math.min(8, Math.max(0.1, num4(i.aspect, w.camera.aspect)));
     w.presenting = i.presenting === true;
@@ -60976,8 +61042,8 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
   }
   function buildBody(b, look, main2, accent, omit, proven = false) {
     const k = look.build === "slight" ? 0.86 : look.build === "broad" ? 1.2 : 1;
-    const cloth = (row, rows, side, sides, turn = 0) => {
-      const a = (side + 0.5) / sides * Math.PI * 2 + turn;
+    const cloth = (row, rows, side, sides, turn2 = 0) => {
+      const a = (side + 0.5) / sides * Math.PI * 2 + turn2;
       switch (look.pattern) {
         case "halves":
           return Math.cos(a) > 0 ? accent : main2;
@@ -60991,7 +61057,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
           return main2;
       }
     };
-    const turned = (profile, sides, band, turn = 0) => b.lathe(profile, [0, 0, 0], sides, (row, side) => row === 0 ? { glow: 0.4 } : row === band ? { glow: 0.75 } : { color: cloth(row, profile.length - 1, side, sides, turn), shade: 0.9 + row % 2 * 0.18 }, { turn });
+    const turned = (profile, sides, band, turn2 = 0) => b.lathe(profile, [0, 0, 0], sides, (row, side) => row === 0 ? { glow: 0.4 } : row === band ? { glow: 0.75 } : { color: cloth(row, profile.length - 1, side, sides, turn2), shade: 0.9 + row % 2 * 0.18 }, { turn: turn2 });
     let chest;
     switch (look.body) {
       case "coat":
@@ -61395,20 +61461,20 @@ if (vPart > 0.5) {
       geometry.setAttribute(n, new BufferAttribute(out, a.itemSize, a.normalized));
     }
     const at = new Matrix4();
-    const turn = new Matrix3();
+    const turn2 = new Matrix3();
     const v2 = new Vector3();
     let k = body;
     const indices = [];
     for (const m of meshes) {
       at.multiplyMatrices(toBone, m.matrixWorld).premultiply(into);
-      turn.getNormalMatrix(at);
+      turn2.getNormalMatrix(at);
       const g = m.geometry;
       const n = g.attributes.position.count;
       const set = (attr, i, ...c) => c.forEach((x, j) => geometry.attributes[attr].setComponent(k + i, j, x));
       for (let i = 0; i < n; i++) {
         v2.fromBufferAttribute(g.attributes.position, i).applyMatrix4(at);
         set("position", i, v2.x, v2.y, v2.z);
-        v2.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(turn).normalize();
+        v2.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(turn2).normalize();
         set("normal", i, v2.x, v2.y, v2.z);
         const uv = g.attributes.uv;
         set("uv", i, uv.getX(i), uv.getY(i));
@@ -61877,15 +61943,15 @@ else diffuseColor.rgb = pGlow * 0.3;`
   function heldInPalm(thing, palm, grip, o = {}) {
     palm.updateWorldMatrix(true, false);
     palm.matrixWorld.decompose(inPalmP, inPalmQ, inPalmS);
-    let turn = inPalmQ.clone().multiply(heldTurn(grip));
+    let turn2 = inPalmQ.clone().multiply(heldTurn(grip));
     if (o.along && o.along.lengthSq() > 1e-9) {
-      const front = new Vector3(0, 0, -1).applyQuaternion(turn);
-      turn = new Quaternion().setFromUnitVectors(front, o.along.clone().normalize()).multiply(turn);
+      const front = new Vector3(0, 0, -1).applyQuaternion(turn2);
+      turn2 = new Quaternion().setFromUnitVectors(front, o.along.clone().normalize()).multiply(turn2);
     } else if (o.facing && hypot(o.facing.x, o.facing.z) > 1e-6) {
-      turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-o.facing.x, -o.facing.z));
+      turn2 = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-o.facing.x, -o.facing.z));
     }
-    const at = inPalmP.clone().sub(new Vector3(...grip.at).applyQuaternion(turn));
-    thing.quaternion.copy(inPalmQ.clone().invert().multiply(turn));
+    const at = inPalmP.clone().sub(new Vector3(...grip.at).applyQuaternion(turn2));
+    thing.quaternion.copy(inPalmQ.clone().invert().multiply(turn2));
     thing.position.copy(palm.worldToLocal(at));
     thing.scale.set(1 / inPalmS.x, 1 / inPalmS.y, 1 / inPalmS.z);
   }
@@ -62590,11 +62656,11 @@ if (fuv.x <= 1.0) {
         });
         performBones = { body: b, bones };
       }
-      const turn = new Quaternion();
+      const turn2 = new Quaternion();
       const upper = performBones.bones.some((x) => x.name === "upperChest");
       for (const { bone, rest, name } of performBones.bones) {
         const e = name === "chest" ? new Euler(upper ? 0 : -0.08 * performNow.breath, 0, performNow.sway) : name === "upperChest" ? new Euler(-0.08 * performNow.breath, 0, 0) : new Euler(0, 0, (name === "leftShoulder" ? 1 : -1) * 0.1 * performNow.breath);
-        bone.quaternion.copy(rest).multiply(turn.setFromEuler(e));
+        bone.quaternion.copy(rest).multiply(turn2.setFromEuler(e));
       }
       b.neck.rotation.x += performNow.nod;
       b.spine.rotation.x += performNow.lean;
@@ -62850,12 +62916,12 @@ if (fuv.x <= 1.0) {
         thing.scale.setScalar(1);
         thing.updateMatrixWorld(true);
         const box = new Box3().setFromObject(thing);
-        const turn = heldTurn(how.grips[0]);
-        const front = new Vector3(0, 0, -1).applyQuaternion(turn);
-        const aimTurn = new Quaternion().setFromUnitVectors(front, DOCENT_RAY_IN_PALM).multiply(turn);
+        const turn2 = heldTurn(how.grips[0]);
+        const front = new Vector3(0, 0, -1).applyQuaternion(turn2);
+        const aimTurn = new Quaternion().setFromUnitVectors(front, DOCENT_RAY_IN_PALM).multiply(turn2);
         heldSocket.add(thing);
-        inPalm = { thing, how, said: said3, by, box, at: new Vector3(...how.grips[0].at), turn, aimTurn };
-        socketBy(turn);
+        inPalm = { thing, how, said: said3, by, box, at: new Vector3(...how.grips[0].at), turn: turn2, aimTurn };
+        socketBy(turn2);
       },
       get held() {
         return inPalm ? { thing: inPalm.thing, how: inPalm.said, side: inPalm.by === 1 ? "left" : "right" } : null;
@@ -63013,15 +63079,15 @@ if (fuv.x <= 1.0) {
         if (!h) return null;
         const r = (n) => Math.round(n * 1e3) / 1e3;
         h.thing.updateWorldMatrix(true, true);
-        const turn = h.thing.getWorldQuaternion(new Quaternion());
-        const up = new Vector3(0, 1, 0).applyQuaternion(turn);
-        const front = new Vector3(0, 0, -1).applyQuaternion(turn).setY(0);
+        const turn2 = h.thing.getWorldQuaternion(new Quaternion());
+        const up = new Vector3(0, 1, 0).applyQuaternion(turn2);
+        const front = new Vector3(0, 0, -1).applyQuaternion(turn2).setY(0);
         const body = new Vector3(0, 0, 1).applyQuaternion(docentTurnOf(model2, new Quaternion())).setY(0);
         const grips = h.side === "left" ? h.how.grips.map(mirroredGrip) : h.how.grips;
         const gripAt = (i) => h.thing.localToWorld(new Vector3(...grips[i].at));
         const [mainPalm, otherPalm] = h.side === "left" ? ["leftPalm", "rightPalm"] : ["rightPalm", "leftPalm"];
         const second2 = grips[1] ? gripAt(1).distanceTo(at(otherPalm)) : null;
-        const ahead = new Vector3(0, 0, -1).applyQuaternion(turn);
+        const ahead = new Vector3(0, 0, -1).applyQuaternion(turn2);
         return {
           front: [r(ahead.x), r(ahead.y), r(ahead.z)],
           tilt: deg(up.angleTo(new Vector3(0, 1, 0))),
@@ -63967,13 +64033,13 @@ void main() {
     turn: [0.05, 0.07, 0.02]
   };
   var heldSize = (size) => ({ wide: size[0] ?? 0.2, tall: size[1] ?? 0.3, long: size[2] ?? 0.2 });
-  function shownSize(size, turn) {
-    const [rx, ry, rz] = turn.map(Math.abs);
+  function shownSize(size, turn2) {
+    const [rx, ry, rz] = turn2.map(Math.abs);
     const wide = size.wide * Math.cos(ry) + size.long * Math.sin(ry) + size.tall * Math.sin(rz);
     const tall = size.tall * Math.cos(rz) * Math.cos(rx) + size.wide * Math.sin(rz) + size.long * Math.sin(rx);
     return { wide, tall };
   }
-  var nearEnd = (size, turn) => size.long / 2 * Math.cos(turn[1] ?? 0) * Math.cos(turn[0] ?? 0);
+  var nearEnd = (size, turn2) => size.long / 2 * Math.cos(turn2[1] ?? 0) * Math.cos(turn2[0] ?? 0);
   function placeInView(view2, hold, size) {
     const half = Math.tan(view2.fov * Math.PI / 360);
     const shown5 = shownSize(size, hold.turn);
@@ -64765,7 +64831,7 @@ void main() {
       o.onLanded?.(came);
       for (const fn of landedFns) fn(came);
     };
-    const headMiddle = (eyes, turn) => eyes.clone().add(new Vector3(0, HEAD_BALL.up, HEAD_BALL.back).applyQuaternion(turn ?? new Quaternion()));
+    const headMiddle = (eyes, turn2) => eyes.clone().add(new Vector3(0, HEAD_BALL.up, HEAD_BALL.back).applyQuaternion(turn2 ?? new Quaternion()));
     const partOf = (thing, middle) => {
       const at = thing.landedAt ?? thing.t;
       for (let t = Math.max(0, at - 0.25); t <= at + 0.1; t += 1 / 240) {
@@ -65803,9 +65869,9 @@ void main() {
       return { eye: Math.round(standing * 100) / 100, reach: Math.round(reach * 100) / 100, sitting: false };
     };
     return {
-      sample(eye, head, turn, hands2, dt) {
+      sample(eye, head, turn2, hands2, dt) {
         const step = sizeDue(dt);
-        if (step > 0) sizeTake(eye, head, turn, hands2, step);
+        if (step > 0) sizeTake(eye, head, turn2, hands2, step);
       },
       sampleWhenDue(dt, read6) {
         const step = sizeDue(dt);
@@ -65829,8 +65895,8 @@ void main() {
       since = 0;
       return step;
     }
-    function sizeTake(eye, head, turn, hands2, step) {
-      const { pitch, roll } = tilt(turn);
+    function sizeTake(eye, head, turn2, hands2, step) {
+      const { pitch, roll } = tilt(turn2);
       const rising = lastEye === null ? 0 : Math.abs(eye - lastEye) / step;
       lastEye = eye;
       if (Number.isFinite(eye) && eye > 0 && pitch <= R.pitch && roll <= R.roll && rising < R.steady) {
@@ -65840,7 +65906,7 @@ void main() {
       }
       while (kept3.length && kept3[0].at < clock - R.windowSeconds) eyes.remove(kept3.shift().eye);
       const standing = eyes.at(R.eyeAt) ?? eye;
-      const [lx, lz] = leftOf(turn);
+      const [lx, lz] = leftOf(turn2);
       const k = sizeBody(standing);
       hands2.forEach((hand, i) => {
         if (!hand) return;
@@ -66064,6 +66130,19 @@ void main() {
     return Math.atan2(-ahead.x, -ahead.z);
   }
 
+  // packages/sdk/src/press-pointer.ts
+  var hits = /* @__PURE__ */ new WeakMap();
+  var turn = new Matrix3();
+  function noteHit(raycaster, hit) {
+    let kept3 = hits.get(raycaster);
+    if (!kept3) hits.set(raycaster, kept3 = { point: new Vector3(), facing: new Vector3() });
+    kept3.point.copy(hit.point);
+    const toward = raycaster.ray.direction;
+    if (hit.face) kept3.facing.copy(hit.face.normal).applyMatrix3(turn.getNormalMatrix(hit.object.matrixWorld)).normalize();
+    if (!hit.face || !(kept3.facing.lengthSq() > 0.5)) kept3.facing.copy(toward).negate();
+    if (kept3.facing.dot(toward) > 0) kept3.facing.negate();
+  }
+
   // packages/sdk/src/presence.ts
   var ARRIVING_SECONDS = 6;
   var SWAP_REACH = 0.06;
@@ -66233,6 +66312,8 @@ void main() {
     d.scene.add(heldTag.group);
     const ownGrips = createOwnGrips({ renderer: d.renderer, controllers: d.controllers, rig: d.rig, ...d.grips ? { grips: d.grips } : {} });
     const gripOf = (side) => ownGrips.of(side);
+    const badges = [];
+    const badgesMet = [];
     const avatars = /* @__PURE__ */ new Map();
     const roomId = createRoomIds();
     const pendingStreams = /* @__PURE__ */ new Map();
@@ -67442,7 +67523,7 @@ void main() {
         changed();
       },
       setHolding(itemIn2, tints) {
-        const turn = async () => {
+        const turn2 = async () => {
           const item = itemCoordinate(itemIn2);
           const put = () => {
             mine = "";
@@ -67480,7 +67561,7 @@ void main() {
           await play2?.held(described, model2);
           return { ok: true, said: isTryingItem(item) ? `You are trying ${described.title}. It isn't published: only you see it, on this machine.` : `You are holding ${described.title}. People here can see it.` };
         };
-        const result = holdTurn.then(turn, turn);
+        const result = holdTurn.then(turn2, turn2);
         holdTurn = result.then(() => changed(), () => changed());
         return result;
       },
@@ -67488,7 +67569,7 @@ void main() {
         return myHat?.item ?? "";
       },
       setWearing(itemIn2, tints) {
-        const turn = async () => {
+        const turn2 = async () => {
           const item = itemCoordinate(itemIn2);
           if (!item) {
             const had = myHat;
@@ -67516,7 +67597,7 @@ void main() {
           sayProofs();
           return { ok: true, said: wantsDocent() ? `You are wearing ${described.title}. People here see it on your head.` : `You are wearing ${described.title}. This place draws people without hats, so it shows in the next world that draws them.` };
         };
-        const result = wearTurn.then(turn, turn);
+        const result = wearTurn.then(turn2, turn2);
         wearTurn = result.then(() => changed(), () => changed());
         return result;
       },
@@ -67624,9 +67705,9 @@ void main() {
         mineModel.updateWorldMatrix(true, false);
         const controller = ownHeld.model?.group.children[0] ?? null;
         const gripOff = mineModel.localToWorld(new Vector3(...handGrip.at)).distanceTo(ownHeld.palm.getWorldPosition(new Vector3()));
-        const turn = mineModel.getWorldQuaternion(new Quaternion());
-        const front = new Vector3(0, 0, -1).applyQuaternion(turn);
-        const heldUp = new Vector3(0, 1, 0).applyQuaternion(turn);
+        const turn2 = mineModel.getWorldQuaternion(new Quaternion());
+        const front = new Vector3(0, 0, -1).applyQuaternion(turn2);
+        const heldUp = new Vector3(0, 1, 0).applyQuaternion(turn2);
         const rayTurn = d.controllers[i].getWorldQuaternion(new Quaternion());
         const ray = new Vector3(0, 0, -1).applyQuaternion(rayTurn);
         const side = handed === "left" || handed === "right" ? handed : null;
@@ -67679,9 +67760,11 @@ void main() {
         return read6?.ok ? read6.value.look : plainSeed ?? (plainSeed = `plain-${Math.random().toString(36).slice(2, 12)}`);
       },
       personAt(raycaster) {
-        const badges = [...avatars.values()].filter((a) => a.picture && a.root.visible).map((a) => a.picture);
+        badges.length = badgesMet.length = 0;
+        for (const a of avatars.values()) if (a.picture && a.root.visible) badges.push(a.picture);
         if (!badges.length) return null;
-        const hit = raycaster.intersectObjects(badges, false)[0];
+        const hit = raycaster.intersectObjects(badges, false, badgesMet)[0];
+        if (hit) noteHit(raycaster, hit);
         return hit ? String(hit.object.userData.person) : null;
       },
       whereIs(pubkey) {
@@ -67965,14 +68048,14 @@ void main() {
       },
       roomHeads() {
         const at = new Vector3();
-        const turn = new Quaternion();
+        const turn2 = new Quaternion();
         return [...avatars.values()].filter((a) => a.root.visible).map((a) => {
           a.head.getWorldPosition(at);
-          a.head.getWorldQuaternion(turn);
+          a.head.getWorldQuaternion(turn2);
           return {
             id: roomId(a.member.pubkey),
             at: [at.x, at.y, at.z],
-            yaw: headYaw(turn),
+            yaw: headYaw(turn2),
             headset: inHeadset(a.target)
           };
         });

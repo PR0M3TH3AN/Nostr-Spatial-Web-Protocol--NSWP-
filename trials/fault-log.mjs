@@ -51,6 +51,7 @@ try {
   await press("log-read");
   rows = await help();
   const text = rows.find((r) => r.id === "log-copy")?.copy ?? "";
+  check("its first line says the browser, the device and the kit", /^world · build \S+ · Chrome [\d.]+ · engine \d+ · Desktop · kit [\d.]+ · 20\d\d-\d\d-\d\d UTC · /.test(text), text.split("\n")[0]);
   console.log(text);
   check("1. it has the menu, the shaders and the first picture", ["step menu · result ok", "step shaders", "step ready · result ok"].every((w) => text.includes(w)), text);
   check("2. and the part that stopped", text.includes("part · stopped world-code"), text);

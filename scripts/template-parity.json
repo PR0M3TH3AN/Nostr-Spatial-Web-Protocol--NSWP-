@@ -1,5 +1,5 @@
 {
-  "about": "Differences between our worlds' page (sites/shared/world.ts, WorldKit) and the world template's (src/plumbing/boot.ts, SceneContext) that are written down: each with its reason and the date it was accepted. scripts/template-parity.mjs fails on any other. Take a line out when the template has it.",
+  "about": "Differences between our worlds' page (sites/shared/world.ts, WorldKit) and the world template's (src/plumbing/boot.ts, SceneContext) that are written down: each with its reason and the date it was accepted. scripts/template-parity.mjs fails on any other. Take a line out when the template has it. One with \"owed\" is no decision to differ: the template is to take it, and every run says so until it has.",
   "exceptions": [
     {
       "name": "kit.closeDialogue",
@@ -93,13 +93,15 @@
     },
     {
       "name": "import.createTouchPad",
-      "reason": "The kit's touch pad (step 6, NSWP 857). Waits for the release that vendors 857, then the template's page makes it as ours does.",
-      "accepted": "2026-12-02"
+      "reason": "Owed: a phone's or tablet's fire, reload and crouch buttons (nswp-sdk/three createTouchPad). The template has had this part of the kit since 2026-12-02, and its page never took it (found 2026-12-22).",
+      "accepted": "2026-12-02",
+      "owed": true
     },
     {
       "name": "import.padMeanings",
-      "reason": "The kit's touch pad (step 6, NSWP 857): its buttons' meanings. Waits for the release that vendors 857.",
-      "accepted": "2026-12-02"
+      "reason": "Owed: a phone's or tablet's fire, reload and crouch buttons: what each means to a world's own code. The template has had this part of the kit since 2026-12-02, and its page never took it (found 2026-12-22).",
+      "accepted": "2026-12-02",
+      "owed": true
     },
     {
       "name": "import.createEnvironment",
@@ -109,11 +111,6 @@
     {
       "name": "import.createHalo",
       "reason": "Our worlds' own building kit (kit.halo).",
-      "accepted": "2026-12-02"
-    },
-    {
-      "name": "import.textSprite",
-      "reason": "Our worlds' own building kit (kit.sign).",
       "accepted": "2026-12-02"
     },
     {
@@ -138,38 +135,45 @@
     },
     {
       "name": "import.keepOpen",
-      "reason": "Keys held while playing (docs/plans/keys-held-while-playing.md): our page keeps itself open while played with nswp-sdk/keep-open, checked again as the way of playing changes. The template takes it after the release that vendors it, as the plan's step 4.",
-      "accepted": "2026-12-02"
+      "reason": "Owed: a page kept open while a game is played, and its keys held in full screen (nswp-sdk/keep-open). The template has had this part of the kit since 2026-12-02, and its page never took it (found 2026-12-22).",
+      "accepted": "2026-12-02",
+      "owed": true
     },
     {
       "name": "controls.onMoving",
-      "reason": "Keys held while playing (docs/plans/keys-held-while-playing.md): our page keeps itself open while played with nswp-sdk/keep-open, checked again as the way of playing changes. The template takes it after the release that vendors it, as the plan's step 4.",
-      "accepted": "2026-12-02"
+      "reason": "Owed: a page kept open while a game is played: looked at again as the way of playing changes. The template has had this part of the kit since 2026-12-02, and its page never took it (found 2026-12-22).",
+      "accepted": "2026-12-02",
+      "owed": true
     },
     {
       "name": "controls.view",
-      "reason": "Keys held while playing (docs/plans/keys-held-while-playing.md): our page keeps itself open while played with nswp-sdk/keep-open, checked again as the way of playing changes. The template takes it after the release that vendors it, as the plan's step 4.",
-      "accepted": "2026-12-02"
+      "reason": "Owed: a page kept open while a game is played: whether a round is on. The template has had this part of the kit since 2026-12-02, and its page never took it (found 2026-12-22).",
+      "accepted": "2026-12-02",
+      "owed": true
     },
     {
       "name": "import.createCrouch",
-      "reason": "Keys held while playing (docs/plans/keys-held-while-playing.md, step 3): the view goes down with crouch and walking is slower (nswp-sdk/three createCrouch, CROUCH_PACE; createFps's crouched). The template takes it after the release that vendors it, as the plan's step 4.",
-      "accepted": "2026-12-02"
+      "reason": "Owed: crouching: the view goes down and walking is slower (nswp-sdk/three createCrouch). The template has had this part of the kit since 2026-12-02, and its page never took it (found 2026-12-22).",
+      "accepted": "2026-12-02",
+      "owed": true
     },
     {
       "name": "import.CROUCH_PACE",
-      "reason": "Keys held while playing (docs/plans/keys-held-while-playing.md, step 3): the view goes down with crouch and walking is slower (nswp-sdk/three createCrouch, CROUCH_PACE; createFps's crouched). The template takes it after the release that vendors it, as the plan's step 4.",
-      "accepted": "2026-12-02"
+      "reason": "Owed: crouching: how much slower. The template has had this part of the kit since 2026-12-02, and its page never took it (found 2026-12-22).",
+      "accepted": "2026-12-02",
+      "owed": true
     },
     {
       "name": "createFps.crouched",
-      "reason": "Keys held while playing (docs/plans/keys-held-while-playing.md, step 3): the view goes down with crouch and walking is slower (nswp-sdk/three createCrouch, CROUCH_PACE; createFps's crouched). The template takes it after the release that vendors it, as the plan's step 4.",
-      "accepted": "2026-12-02"
+      "reason": "Owed: crouching: told to the way of walking at a desk. The template has had this part of the kit since 2026-12-02, and its page never took it (found 2026-12-22).",
+      "accepted": "2026-12-02",
+      "owed": true
     },
     {
       "name": "import.refuseShortcuts",
-      "reason": "Keys held while playing (docs/plans/keys-held-while-playing.md): a world's page under a client refuses the browser's Ctrl shortcuts for the game's keys (BitPortal's finding). The template takes it with keepOpen at the plan's step 4.",
-      "accepted": "2026-12-02"
+      "reason": "Owed: a world's page under a client refuses the browser's Ctrl shortcuts for the game's keys. The template has had this part of the kit since 2026-12-02, and its page never took it (found 2026-12-22).",
+      "accepted": "2026-12-02",
+      "owed": true
     },
     {
       "name": "import.addLookEditor",

@@ -2,6 +2,7 @@ import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { openForgePage } from "./opening.js";
+import { tellsLoad } from "./headset-load.js";
 import { whichQuest } from "./ran.js";
 
 // "Quest tests": one short list, opened from the menu or from a button beside the opening map. A press sets the whole
@@ -14,6 +15,29 @@ const carried = "forge:quest-test", carriedForMs = 180_000;
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 const tab = (): Store | undefined => {
   try { return sessionStorage; } catch { return undefined; }
+};
+const used = "forge:quest-tests-used";
+const lasting = (): Storage | undefined => {
+  try { return localStorage; } catch { return undefined; }
+};
+/**
+ * Whether the panel may come up by itself: only on a device where somebody has used these tests. Everyone else finds
+ * them under Travel and Worlds. The first visit since this rule settles it for a device that came before it: one with
+ * a saved world or a sent speed test counts as having used them. After that only a press of a test does.
+ */
+export function usedBefore(store = lasting()) {
+  try {
+    if (!store) return false;
+    const kept = store.getItem(used);
+    if (kept) return kept === "1";
+    let known = store.getItem("forge:speed-quest") !== null;
+    for (let i = 0; i < store.length && !known; i++) known = /^forge:(user:[^:]+:)?last$/.test(store.key(i) ?? "");
+    store.setItem(used, known ? "1" : "0");
+    return known;
+  } catch { return false; }
+}
+const nowUsed = (store = lasting()) => {
+  try { store?.setItem(used, "1"); } catch { /* the rows in the menu are still there */ }
 };
 /** The speed test needs Bellwater's own page. This tab remembers the press, once, for a few minutes. */
 export function carry(test: Test, store = tab(), now = Date.now()) {
@@ -42,7 +66,7 @@ export function whereItRan(agent: string, build: string, now = new Date(), bitBr
     name,
     ran: [name, (ours || quest) && chromium && "Chromium " + chromium, model && "Quest " + model, now.toISOString().slice(0, 10), "Forge " + build.slice(0, 8)].filter(Boolean).join(" · "),
     // Only the headset knows its load, and only BitBrowser can pass it on. Never a guess.
-    load: ours ? "BitBrowser doesn't give this page the headset's load yet." : quest ? "The Quest's own browser doesn't tell pages how hard the headset is working." : "",
+    load: ours ? tellsLoad() ? "" : "This BitBrowser doesn't give this page the headset's load yet." : quest ? "The Quest's own browser doesn't tell pages how hard the headset is working." : "",
   };
 }
 
@@ -211,13 +235,13 @@ export function followed(r: { behind?: [number, number]; after?: [number, number
 
 const speedLabel = "Speed test · 4 minutes", sculptLabel = "Sculpting · 4 minutes";
 /** What the speed test's own rows say, by the end of their names: one report, one set of words, here and on the wrist. */
-const resultRows = ["verdict", "status", "share-status"], sentRows = ["share-ran", "share-load", "share-what", "share-names", "share-worked", "share-when", "worst", "chip"];
+const resultRows = ["verdict", "status", "share-status"], sentRows = ["share-ran", "share-load", "share-new", "share-what", "share-names", "share-worked", "share-when", "worst", "chip"];
 const sendShort = "Send gives BitPulse's operator these numbers, your browser, your headset and the day. No name, no account.";
 /** Straight ahead, a little under the eyes, between the hands and above where they rest. */
 const ahead = [0, .1, 1.2, .95] as const;
 
 export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; start: boolean; where: () => ReturnType<typeof whereItRan> }) {
-  const c = kit.controls, board = new Board(kit);
+  const c = kit.controls, board = new Board(kit), before = usedBefore();
   /** Beside every step and result, before anything is sent. */
   const small = () => { const { ran, load } = o.where(); return load ? [ran, load] : [ran]; };
   let phase: "" | "speed-wait" | "speed-open" | "speed-run" | "speed-done" | "opening" | "sculpt-wait" | "sculpt-fit" | "sculpt-on" = "";
@@ -265,7 +289,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
     });
     board.say({
       title: "Speed test · your result",
-      lines: [...resultRows.map(says).filter(Boolean), ...(goes ? [sendShort] : [])],
+      lines: [...resultRows.map(says).filter(Boolean), ...(goes ? [sendShort, says("share-new")].filter(Boolean) : [])],
       small: [o.where().name],
       buttons: [
         // Until they say which Quest it is, that is the first press, and Send comes after it.
@@ -281,6 +305,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
 
   function speed() {
     o.start = false;
+    nowUsed();
     if (!o.bellwater) {
       carry("speed");
       board.hide();
@@ -293,6 +318,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
   }
   async function sculpting() {
     o.start = false;
+    nowUsed();
     if (o.bellwater) {
       carry("sculpting");
       return openForgePage("/", f.inXR);
@@ -339,8 +365,8 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
   /** Each frame. Everything waits for VR and a settled map, so a press is never lost to loading. */
   return function update(now: number) {
     const settled = f.inXR && f.ready && !f.transitioning && !kit.crossingActive?.();
-    // The button beside the opening map, until they choose a test, draw, open another map or put it away.
-    if (o.start && !offered && settled && f.view.active && !phase) {
+    // The button beside the opening map, where these tests have been used before, until they choose a test, draw, open another map or put it away.
+    if (o.start && before && !offered && settled && f.view.active && !phase) {
       offered = now || 1;
       root = f.root;
       board.say({

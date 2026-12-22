@@ -22,6 +22,7 @@ import * as THREE from "three";
 import { sayStays, sayWhole, type Controls } from "./ui/model.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { hypot } from "@nswp/core";
+import { noteHit } from "./press-pointer.js";
 
 export const SAID_LINE = {
   /** How far ahead of the eyes, and how far below them, in metres. */
@@ -234,7 +235,9 @@ export function createSaidLine(controls: Controls): SaidLine {
       hits.length = 0;
       THREE.Mesh.prototype.raycast.call(object, raycaster, hits);
       // On the painted box only: the plane is taller than a short line, and the rest of it is see-through.
-      return hits.some((h) => !!h.uv && h.uv.y >= 1 - painted);
+      const on = hits.find((h) => !!h.uv && h.uv.y >= 1 - painted);
+      if (on) noteHit(raycaster, on);
+      return !!on;
     },
     update(dt, head, facing, parent, presenting, beside) {
       if (!presenting || !words) {
@@ -256,8 +259,9 @@ export function createSaidLine(controls: Controls): SaidLine {
       if (beside) {
         // By the open menu: where it says, as big in view as low in front of the eyes. Put away, the menu leaves it
         // low in front of the eyes again.
+        // On an arm it is nearer than that, and held to the same size in view there.
         size = Math.max(
-          0.5,
+          beside.lies ? 0.3 : 0.5,
           beside.lies
             ? beside.at.distanceTo(head) / hypot(SAID_LINE.ahead, SAID_LINE.below)
             : hypot(beside.at.x - head.x, beside.at.z - head.z) /
