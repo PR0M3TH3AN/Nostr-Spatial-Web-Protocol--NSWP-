@@ -836,7 +836,11 @@ always will. A world can put them to the visitor instead:
   heard. The world then says it didn't hear whether it was paid, and to look
   in the wallet before sending it again. It says that nothing went only where
   that is certain: `why: "declined"`, a No to a question the world drew
-  itself, or a question never put to the person. Any other plain `refused` is
+  itself, or a question the world itself never put. A `refused` without that
+  word, or with one the world doesn't know, is never certain, whenever it
+  comes: also one that comes before `asking`, or where there is none, as in
+  the VR way. After a yes to a question the world drew, it is read the same
+  way as nothing heard. Any other plain `refused` is
   said as not finished; with `words`, the world shows the words and adds
   nothing about money. `why: "unclear"` is never read as a no: they said
   yes, and the sign-in address doesn't know how it ended, so the world says

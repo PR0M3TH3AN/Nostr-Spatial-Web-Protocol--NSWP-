@@ -18890,8 +18890,8 @@ ${e.o.says}`;
           if (reply.why === "declined") return { is: "declined" };
           if (reply.why === "unclear") return { is: "unanswered" };
           if (reply.words) return { is: "refused", words: reply.words };
-          if (!asked2 || asked2.unpaid || asked2.since === void 0) return { is: "declined" };
-          return asked2.past || Date.now() - asked2.since >= ASK_PERSON_MS - RAN_OUT_WITHIN_MS ? null : { is: "refused", words: null };
+          if (asked2?.yes || asked2?.past || asked2?.since !== void 0 && Date.now() - asked2.since >= ASK_PERSON_MS - RAN_OUT_WITHIN_MS) return { is: "unanswered" };
+          return { is: "refused", words: null };
         },
         { whole: true, money: true }
       );

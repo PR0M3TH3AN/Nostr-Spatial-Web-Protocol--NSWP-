@@ -283,7 +283,7 @@ describe("the VR way", () => {
     signer.confirm(true);
     say({ t: "paid", id: last("confirmed").id, preimage: "ab".repeat(32) });
     expect(await paid).toEqual({ preimage: "ab".repeat(32) });
-    // Nothing was paid for certain: a No, or the question let go by, whoever's minute ends first.
+    // Nothing was paid for certain: a No, or the question let go by. Ended by their signer without saying why, it isn't.
     const put = () => {
       const answer = signer.walletSendAnswer("lnbc10n1pexample");
       say({ t: "confirm", id: last("walletSend").id, confirm: C1, what: "pay", sats: 1, fee: 1 });
@@ -299,7 +299,7 @@ describe("the VR way", () => {
     expect(await byOurs).toEqual({ is: "declined" });
     const byTheirs = put();
     say({ t: "refused", id: last("walletSend").id });
-    expect(await byTheirs).toEqual({ is: "declined" });
+    expect(await byTheirs).toEqual({ is: "refused", words: null });
     // Pressed yes, and nothing heard: it may have been paid.
     const unheard = put();
     signer.confirm(true);

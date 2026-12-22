@@ -288,6 +288,45 @@ describe("the sign-in address's own word that something is open, or that it does
   });
 });
 
+describe("a refusal of a payment that doesn't say why", () => {
+  const four: [string, string, () => Promise<{ is: string }>][] = [
+    ["pay", "pay", () => signer.payAnswer(INVOICE)],
+    ["tip", "pay", () => signer.tipAnswer({ sats: 21 })],
+    ["walletSend", "pay", () => signer.walletSendAnswer(INVOICE)],
+    ["buy", "buy", () => signer.buyAnswer(LISTING)],
+  ];
+  /** Where the question stands as the refusal comes, and the id it comes under. */
+  const when: [string, (id: string, what: string) => Promise<string>][] = [
+    ["before anything was said of it", async (id) => id],
+    ["with its page up", async (id) => (say({ t: "asking", id }), id)],
+    ["drawn here, and not pressed", async (id, what) => (drawn(id, what), id)],
+    ["after a yes pressed here", async (id, what) => {
+      drawn(id, what);
+      await vi.advanceTimersByTimeAsync(VR_CONFIRM.guardMs);
+      expect(signer.confirm(true)).toBe(true);
+      return last("confirmed").id;
+    }],
+  ];
+  it.each(when)("%s: never a certain no, with the word left out or one the kit doesn't know", async (_, put) => {
+    unlocked({ vr: ["wallet", "buy"] });
+    for (const [t, what, ask] of four) {
+      for (const why of [undefined, "something new"]) {
+        const answer = ask();
+        const id = await put(last(t).id, what);
+        say({ t: "refused", id, ...(why ? { why } : {}) } as never);
+        const got = await answer;
+        expect(["refused", "unanswered"], `${t} ${why}`).toContain(got.is);
+        expect((got as { words?: string | null }).words ?? null).toBeNull();
+      }
+      // The one word that is certain, at the same moment.
+      const answer = ask();
+      const id = await put(last(t).id, what);
+      say({ t: "refused", id, why: "declined" });
+      expect(await answer, t).toEqual({ is: "declined" });
+    }
+  });
+});
+
 describe("a payment drawn in VR", () => {
   beforeEach(() => unlocked({ vr: ["wallet", "buy"] }));
 
@@ -323,7 +362,6 @@ describe("a payment drawn in VR", () => {
     expect(await pressed).toEqual({ is: "unanswered" });
   });
 
-  // The sign-in address answers a yes pressed in the headset with words and no `why`, whatever became of the money.
   it("once yes was pressed, a refusal that doesn't say why is never a certain no: its words are given, or nothing was heard", async () => {
     const words = "Your mint didn't say whether this was paid. Check your wallet in a few minutes before you pay it again.";
     const three: [string, string, () => Promise<{ is: string }>][] = [
