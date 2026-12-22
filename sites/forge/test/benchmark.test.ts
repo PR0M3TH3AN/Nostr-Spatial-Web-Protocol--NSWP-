@@ -204,6 +204,30 @@ it("runs a local route at full detail and shows each view's numbers on the wrist
   info.mockRestore();
 });
 
+it("gets BitBrowser's graphics time for all nine views, measured while each is counted", async () => {
+  const { press, save, forge, running } = setup();
+  // As its docs/gpu-time.md says: the seconds after the call, one call at a time, hundredths of a millisecond.
+  let open = false;
+  const counting: boolean[] = [];
+  const gpuTime = vi.fn((s: number) => {
+    counting.push(!!forge.benchmarkFrame);
+    if (open) return Promise.resolve(null);
+    open = true;
+    return new Promise((done) => setTimeout(() => {
+      open = false;
+      done({ gpuMs: 2380, gpuMHz: 492, gpuPct: 87, stale: 3, route: "base", width: 1680, height: 1760, samples: 4, backend: "opengles" });
+    }, s * 1000 + 600));
+  });
+  vi.stubGlobal("nswp", { can: (n: string) => n === "gpuTime", gpuTime });
+  press("-start");
+  await vi.advanceTimersByTimeAsync(80000);
+  expect(running()).toBe(false);
+  expect(gpuTime.mock.calls).toEqual(route.map(() => [6]));
+  expect(counting).toEqual(route.map(() => true));
+  press("-save");
+  expect(save.mock.calls[0][0].readout.rows.map((r: { gpuMs: number }) => r.gpuMs)).toEqual(route.map(() => 23.8));
+});
+
 it("does not stay running when the detail cannot be set", async () => {
   const { press, forge, running } = setup(72);
   vi.spyOn(forge.frameBudget, "hold").mockImplementation(() => {

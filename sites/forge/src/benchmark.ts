@@ -146,6 +146,7 @@ export function installBenchmark(
         const split = frames.length;
         forge.testClock.gpu.take();
         log.start(name);
+        drawn.start(seconds);
         // In short steps, so Stop and an interruption end it at once rather than after the view.
         for (let left = seconds * 1000, from = performance.now(); left > 0; left = seconds * 1000 - (performance.now() - from)) {
           await wait(Math.min(100, left));
@@ -158,7 +159,7 @@ export function installBenchmark(
         rows.push(sampleView(name, frames, split));
         readings.push(viewRow(name, frames, split, forge.testClock.gpu.take()));
         gaps.push(frames.slice(split).map((f) => f[0]));
-        await drawn.read(seconds);
+        await drawn.read();
         guard();
       }
       const { rows: measured, more } = drawn.finish(readings);

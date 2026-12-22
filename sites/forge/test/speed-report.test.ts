@@ -81,48 +81,85 @@ it("counts a slow run in BitBrowser against the 72 it asks for, and guesses nowh
 
 const xr = (viewport: object, state: object = { baseLayer: {} }) =>
   ({ getSession: () => ({ renderState: state }), getCamera: () => ({ cameras: [{ viewport }] }) }) as never;
-const says = (...answers: (object | null)[]) =>
-  vi.stubGlobal("nswp", { can: (n: string) => n === "gpuTime", gpuTime: vi.fn(async () => answers.shift() ?? null) });
-const answer = { gpuMs: 10.204, gpuMHz: 492, gpuPct: 87.4, stale: 3, route: "base", width: 1680, height: 1760, samples: 4, backend: "opengles" };
+/** BitBrowser's call as it works (its docs/gpu-time.md): the seconds after the call, one at a time, hundredths of a ms. */
+function says(...answers: (object | null)[]) {
+  let open = false;
+  const gpuTime = vi.fn((seconds: number) => {
+    if (open) return Promise.resolve(null);
+    open = true;
+    return new Promise<object | null>((done) => setTimeout(() => { open = false; done(answers.shift() ?? null); }, seconds * 1000 + 600));
+  });
+  vi.stubGlobal("nswp", { can: (n: string) => n === "gpuTime", gpuTime });
+  return gpuTime;
+}
+const answer = { gpuMs: 2380, gpuMHz: 492, gpuPct: 87.4, stale: 3, route: "base", width: 1680, height: 1760, samples: 4, backend: "opengles" };
+/** One view as the tests run it: asked as its frames start to count, read once they have. */
+async function view(run: DrawnRun, seconds = 6) {
+  run.start(seconds);
+  await vi.advanceTimersByTimeAsync(seconds * 1000);
+  const read = run.read();
+  read.catch(() => {});
+  await vi.advanceTimersByTimeAsync(3000);
+  await read;
+}
 
-it("takes the graphics chip from a browser that answers for every view, else keeps the page's own time and no chip", async () => {
-  const two = [row("fires"), { ...row("falls"), gpuMs: 9 }];
-  says(answer, { ...answer, gpuMs: 12, gpuMHz: null });
-  let run = new DrawnRun(xr({ z: 1000, w: 1100 }), false);
-  await run.read(6);
-  await run.read(6);
-  let { rows, more } = run.finish(two);
-  expect(rows.map((r) => r.gpuMs)).toEqual([10.2, 12]);
-  expect([more.graphics, more.drawn.width, more.chips[0]]).toEqual(["bitbrowser", 1680, { gpuMs: 10.204, busy: 87, MHz: 492, stale: 3 }]);
-  expect(chipLine(rows, more)).toBe("in falls: graphics chip 87% busy · clock not known · 3 stale frames");
+it("asks the browser as each view starts and waits for its answer, in hundredths of a millisecond", async () => {
+  vi.useFakeTimers();
+  const two = [row("fires"), { ...row("falls"), gpuMs: 9 }], asked = says(answer, { ...answer, gpuMs: 1020, gpuMHz: null });
+  const run = new DrawnRun(xr({ z: 1000, w: 1100 }), false);
+  await view(run);
+  await view(run);
+  const { rows, more } = run.finish(two);
+  expect(asked.mock.calls).toEqual([[6], [6]]);
+  expect(rows.map((r) => r.gpuMs)).toEqual([23.8, 10.2]);
+  expect([more.graphics, more.drawn.width, more.chips[0]]).toEqual(["bitbrowser", 1680, { gpuMs: 23.8, busy: 87, MHz: 492, stale: 3 }]);
+  expect(chipLine(rows, more)).toBe("in fires: graphics chip 87% busy · 492 MHz · 3 stale frames");
   expect(drawnLine(more)).toBe("base layer · 1680 × 1760 an eye · 4x smoothing · OpenGL ES");
-  says(answer, null);
-  run = new DrawnRun(xr({ z: 1680, w: 1760 }), false);
-  await run.read(6);
-  await run.read(6);
-  ({ rows, more } = run.finish(two));
+  const sent = speedReport({ ...views, rows: route.map((r) => ({ ...rows[0], name: r[0] as string })) }, { ...more, chips: route.map(() => more.chips[0]) }, no, build)!;
+  expect(sent.rows[0].slice(6, 10)).toEqual([2380, 87, 492, 3]);
+});
+
+it("keeps the views a browser answered for when it missed one, and the page's own time only when it answered for none", async () => {
+  vi.useFakeTimers();
+  const two = [row("fires"), { ...row("falls"), gpuMs: 9 }];
+  // The page counts an eye differently from the browser: a missed answer is no change of picture.
+  for (const answers of [[answer, null], [null, answer]]) {
+    says(...answers);
+    const run = new DrawnRun(xr({ z: 1000, w: 1100 }), false);
+    await view(run);
+    await view(run);
+    const { rows, more } = run.finish(two), at = answers.indexOf(answer);
+    expect(rows.map((r) => r.gpuMs)).toEqual(answers.map((a) => (a ? 23.8 : null)));
+    expect([more.graphics, more.drawn.width, more.chips[1 - at]]).toEqual(["bitbrowser", 1680, null]);
+    expect(chipLine(rows, more)).toBe("in " + two[at].name + ": graphics chip 87% busy · 492 MHz · 3 stale frames");
+  }
+  says(null, null);
+  const run = new DrawnRun(xr({ z: 1680, w: 1760 }), false);
+  await view(run);
+  await view(run);
+  const { rows, more } = run.finish(two);
   expect([rows, more.graphics, more.chips, chipLine(rows, more)]).toEqual([two, "page", [null, null], ""]);
 });
 
-it("asks a browser nothing in a made-up headset, and waits a second at most for one", async () => {
+it("asks a browser nothing in a made-up headset, and doesn't wait for ever for one", async () => {
   vi.useFakeTimers();
   const gpuTime = vi.fn(() => new Promise(() => {}));
   vi.stubGlobal("nswp", { can: () => true, gpuTime });
   const made = new DrawnRun(xr({ z: 1680, w: 1760 }, { layers: [{}] }), true);
-  await made.read(6);
+  await view(made);
   expect(gpuTime).not.toHaveBeenCalled();
   expect(made.finish([row("map")]).more).toEqual({ drawn: { route: "projection", width: 1680, height: 1760, samples: 4, backend: null }, graphics: null, chips: [null] });
-  const real = new DrawnRun(xr({ z: 1680, w: 1760 }), false), read = real.read(6);
-  await vi.advanceTimersByTimeAsync(1000);
-  await read;
+  const real = new DrawnRun(xr({ z: 1680, w: 1760 }), false);
+  await view(real);
   expect(real.finish([row("map")]).more.drawn).toMatchObject({ route: "base", samples: null, backend: null });
 });
 
 it("stops where the picture changes size between views", async () => {
+  vi.useFakeTimers();
   says(answer, { ...answer, width: 1400 });
   const run = new DrawnRun(xr({ z: 1680, w: 1760 }), false);
-  await run.read(6);
-  await expect(run.read(6)).rejects.toThrow("Drawing changed");
+  await view(run);
+  await expect(view(run)).rejects.toThrow("Drawing changed");
 });
 
 const sample = { test: "bellwater640" };

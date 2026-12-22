@@ -165,6 +165,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
           measuring=true;
           hz=rate();
           log.start("map");
+          drawn.start(measuredS);
         }
         if (!row) return;
         log.end("map");
@@ -172,7 +173,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
         const eyes=xr?xrManager?.getCamera?.()?.cameras?.length||2:1;
         // Still running, but nothing more is counted while the browser is asked what the graphics chip did.
         f.sceneFrame=()=>{};
-        drawn.read(measuredS).then(()=>{
+        drawn.read().then(()=>{
           if (over) return;
           const { rows, more }=drawn.finish([row]), known=knownRate(hz,[run.gaps],identity0.session);
           rows[0].refreshes=refreshCounts(run.gaps,known.hz);

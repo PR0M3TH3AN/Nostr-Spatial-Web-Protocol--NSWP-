@@ -48,54 +48,70 @@ export function drawnNow(xr?: XR): Drawn {
   return { route, width: sized ? width : null, height: sized ? height : null, samples: route === "projection" ? 4 : null, backend: null };
 }
 
-type GpuTime = (seconds: number) => Promise<Record<string, unknown> | null>;
-async function ask(seconds: number) {
-  const nswp = (globalThis as { nswp?: { can?: (what: string) => unknown; gpuTime?: GpuTime } }).nswp;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+type Said = Record<string, unknown> | null;
+/**
+ * BitBrowser's reading of the graphics chip over the *next* whole seconds (its docs/gpu-time.md): it answers once they
+ * have passed, has one reading open at a time, and says null for any other asked meanwhile.
+ */
+async function ask(seconds: number): Promise<Said> {
+  const nswp = (globalThis as { nswp?: { can?: (what: string) => unknown; gpuTime?: (seconds: number) => Promise<Said> } }).nswp;
   try {
-    if (nswp?.can?.("gpuTime") !== true || !nswp.gpuTime) return null;
-    const late = new Promise<null>((resolve) => { timer = setTimeout(resolve, 1000, null); });
-    return (await Promise.race([nswp.gpuTime(seconds), late])) ?? null;
+    return nswp?.can?.("gpuTime") === true && nswp.gpuTime ? ((await nswp.gpuTime(seconds)) ?? null) : null;
   } catch {
     return null;
-  } finally {
-    clearTimeout(timer);
   }
+}
+/** How long an answer may come after the view it is about. */
+const lateMs = 3000;
+
+const known = (d: Drawn) => Object.fromEntries(Object.entries(d).filter(([, v]) => v !== null)) as Partial<Drawn>;
+/** The two views' drawing as one, or a stop where it changed. One missed answer is no change: only two known values that differ are. */
+function same(was: Drawn | undefined, now: Drawn): Drawn {
+  if (!was) return now;
+  for (const k of ["route", "width", "height"] as const) if (was[k] !== null && now[k] !== null && was[k] !== now[k]) throw Error("Drawing changed");
+  return { ...now, ...known(was) };
 }
 
 /** Gathers what drew a run, view by view. A picture that changes size or layer half way makes it two tests, so it stops. */
 export class DrawnRun {
-  private drawn?: Drawn;
+  // What the page can tell and what the browser told, each compared only with itself: they needn't count alike.
+  private page?: Drawn;
+  private told?: Drawn;
   private readonly chips: (Chip | null)[] = [];
+  private asked?: Promise<Said>;
   constructor(private readonly xr: XR | undefined, private readonly emulated = emulatedXR()) {}
-  /** Call once a view's frames are no longer counted: the browser may take up to a second to answer. */
-  async read(seconds: number) {
+  /** Call as a view's frames start to be counted, with the whole seconds they are counted for. */
+  start(seconds: number) {
+    this.asked = this.xr?.getSession() && !this.emulated ? ask(seconds) : undefined;
+  }
+  /** Call once they are no longer counted. */
+  async read() {
     const page = drawnNow(this.xr);
-    const said = this.xr?.getSession() && !this.emulated ? await ask(seconds) : null;
-    const now: Drawn = said
-      ? {
-          route: oneOf(["base", "projection"] as const, said.route) ?? page.route,
-          width: whole(said.width, 8192, 1) ?? page.width,
-          height: whole(said.height, 8192, 1) ?? page.height,
-          samples: oneOf([1, 2, 4] as const, said.samples) ?? page.samples,
-          backend: oneOf(["opengles", "vulkan", "other"] as const, said.backend),
-        }
-      : page;
-    const was = this.drawn;
-    // One missed answer is no change: only two known values that differ are.
-    const differs = (k: keyof Drawn) => !!was && was[k] !== null && now[k] !== null && was[k] !== now[k];
-    if (differs("route") || differs("width") || differs("height")) throw Error("Drawing changed");
-    this.drawn = was ? (Object.fromEntries(Object.entries(was).map(([k, v]) => [k, v ?? now[k as keyof Drawn]])) as Drawn) : now;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => { timer = setTimeout(resolve, lateMs, null); });
+    const said = this.asked ? await Promise.race([this.asked, late]) : null;
+    clearTimeout(timer);
+    this.asked = undefined;
+    this.page = same(this.page, page);
+    if (said)
+      this.told = same(this.told, {
+        route: oneOf(["base", "projection"] as const, said.route),
+        width: whole(said.width, 8192, 1),
+        height: whole(said.height, 8192, 1),
+        samples: oneOf([1, 2, 4] as const, said.samples),
+        backend: oneOf(["opengles", "vulkan", "other"] as const, said.backend),
+      });
     this.chips.push(said && {
-      gpuMs: within(said.gpuMs, 600), busy: whole(said.gpuPct, 100), MHz: whole(said.gpuMHz, 2000), stale: whole(said.stale, 4000),
+      // Hundredths of a millisecond, as it says them.
+      gpuMs: typeof said.gpuMs === "number" ? within(said.gpuMs / 100, 600) : null, busy: whole(said.gpuPct, 100), MHz: whole(said.gpuMHz, 2000), stale: whole(said.stale, 4000),
     });
   }
-  /** One clock for the whole run: the browser's if it answered for every view, else the page's own. */
+  /** One clock for the whole run: the browser's if it answered at all, with nothing where it didn't, else the page's own. */
   finish(rows: ReadoutRow[]): { rows: ReadoutRow[]; more: Measured } {
-    const drawn = this.drawn ?? nothing;
-    if (this.chips.length === rows.length && this.chips.every(Boolean))
+    const drawn = { ...(this.page ?? nothing), ...known(this.told ?? nothing) };
+    if (this.chips.some(Boolean))
       return {
-        rows: rows.map((r, i) => ({ ...r, gpuMs: this.chips[i]!.gpuMs === null ? null : +this.chips[i]!.gpuMs!.toFixed(2) })),
+        rows: rows.map((r, i) => ({ ...r, gpuMs: this.chips[i]?.gpuMs ?? null })),
         more: { drawn, graphics: "bitbrowser", chips: this.chips },
       };
     return { rows, more: { drawn, graphics: rows.some((r) => r.gpuMs !== null) ? "page" : null, chips: rows.map(() => null) } };
@@ -145,7 +161,8 @@ export function drawnLine({ drawn: d }: Measured) {
 /** The graphics chip in the view that asked most of it. */
 export function chipLine(rows: readonly ReadoutRow[], more: Measured) {
   if (more.graphics !== "bitbrowser") return "";
-  const i = rows.reduce((a, r, b) => ((r.gpuMs ?? -1) > (rows[a].gpuMs ?? -1) ? b : a), 0), chip = more.chips[i]!;
+  const i = rows.reduce((a, r, b) => ((r.gpuMs ?? -1) > (rows[a].gpuMs ?? -1) ? b : a), 0), chip = more.chips[i];
+  if (!chip) return "";
   return (rows.length > 1 ? "in " + rows[i].name + ": " : "") + [
     "graphics chip " + (chip.busy === null ? "load not known" : chip.busy + "% busy"),
     chip.MHz === null ? "clock not known" : chip.MHz + " MHz",

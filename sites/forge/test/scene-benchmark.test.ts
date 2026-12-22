@@ -74,6 +74,20 @@ it("runs at full detail whatever the governor was at, gives it back, and shows i
     rows:[{name:"map",frames:3000,fps:100,p50Ms:10,p95Ms:10,peakMs:10,workMs:6,workP95Ms:6,gpuMs:null,calls:812,triangles:451230,slowFrames:0,refreshes:[3000,0,0,0]}]});
 });
 
+it("asks BitBrowser for its graphics time as the thirty seconds start, not after them",async()=>{
+  const {f,entries,label}=setup(true);
+  let frame=0, at=-1;
+  const gpuTime=vi.fn(async()=>{at=frame;return {gpuMs:2380,gpuMHz:492,gpuPct:87,stale:3};});
+  vi.stubGlobal("nswp",{can:(n:string)=>n==="gpuTime",gpuTime});
+  entries["fg-access-test-map"].act();
+  await answered();
+  for (;frame<=3400;frame++) f.sceneFrame?.(frame*10,812,451230,6);
+  await answered();
+  expect(gpuTime.mock.calls).toEqual([[30]]);
+  expect(at).toBe(300);
+  expect(label("-result")).toMatch(/ · gpu 23\.8 ms$/);
+});
+
 it("waits for the pages a wider reach covers before it measures, and gives up on ones that never come",async()=>{
   const {f,entries,label}=setup(true), pressure=f.stream.pressure;
   pressure.sample({bytes:terrainBudgetBytes*1.3});
