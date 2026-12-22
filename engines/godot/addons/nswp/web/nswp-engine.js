@@ -17594,7 +17594,8 @@ ${e.o.says}`;
       const airlock = portal.airlockFor(opts);
       if (!airlock || !opts.airlock && !namedHere(airlock)) return false;
       const immersive = opts.immersive ?? !!opts.xrSession;
-      const here = await portal.here();
+      const item = cached?.context?.item;
+      const here = { ...await portal.here(), ...item ? { item } : {} };
       if (opts.xrSession) {
         try {
           await opts.xrSession.end();
@@ -18071,8 +18072,8 @@ ${e.o.says}`;
     const mayGo = async (w, event, leaving3) => {
       const key = keyFor(w.who, w.slot);
       let seen = looks.get(key);
-      if (leaving3) return seen?.some || !store2 ? "yes" : "no";
-      if (!seen?.some || now() - seen.when > LOOK_FRESH_MS) {
+      if (leaving3 && !seen?.some) return store2 ? "no" : "yes";
+      if (!seen?.some || !leaving3 && now() - seen.when > LOOK_FRESH_MS) {
         const asking = look(w.who, w.slot);
         let timer;
         const late = new Promise((done) => timer = setTimeout(() => done(null), LOOK_MOST_MS));

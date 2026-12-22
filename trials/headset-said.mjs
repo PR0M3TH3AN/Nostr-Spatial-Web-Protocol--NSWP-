@@ -32,7 +32,7 @@ const { createHash } = await import("node:crypto");
 const described = JSON.parse(readFileSync(join(NSWP, "sites", "items", "items.json"), "utf8")).find((i) => i.d === "dart-blaster");
 const BLASTER = core.finalizeEvent(core.buildItem({ ...described, now: Math.floor(Date.now() / 1000) }), new Uint8Array(createHash("sha256").update("headset-said stand-in maker").digest()));
 const COORD = `${BLASTER.kind}:${BLASTER.pubkey}:dart-blaster`;
-const BROKEN = "Part of this world stopped working. The menu and the way out still work.";
+const BROKEN = "Part of this world stopped working. The menu and the way out still work. Help has a fault log you can copy.";
 
 const results = {};
 const fail = [];
@@ -129,8 +129,9 @@ try {
   // By the page's own clock, from when the words were said to when they are gone.
   const gone = await until(() => ev(() => (window.__nswpTest.console.saying ? null : (performance.now() - window.__saidAt) / 1000)), 12000);
   const lasted = gone;
-  // 72 letters: the desk's strip keeps it 4.2 s and 0.07 s for each letter past sixty, 5.04 s.
-  check("gone after as long as the desk's strip keeps it (about 5 s for these words)", !!gone && lasted > 3.5 && lasted < 7, { lasted });
+  // The desk's strip keeps it 4.2 s and 0.07 s for each letter past sixty.
+  const keeps = 4.2 + 0.07 * Math.max(0, BROKEN.length - 60);
+  check("gone after as long as the desk's strip keeps it", !!gone && lasted > keeps - 1.5 && lasted < keeps + 2, { lasted, keeps });
   await ev(() => window.__nswpTest.breakWorldUpdate(false));
 
   // ---- The menu open: a row of the People tab pressed with the trigger says its words, under the menu.

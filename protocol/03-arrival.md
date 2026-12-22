@@ -56,7 +56,9 @@ Rules for the client that sends it:
   protocol gets a plain visit, with nothing added to its address.
 - **Everything about the visitor is optional,** and present only if they chose
   it at the Airlock, on this trip. `airlock` and `entry` say nothing about
-  them, and `item` only which link they followed.
+  them, and `item` only which link they followed: both describe a place, so
+  they go to a site with a manifest even when the visitor shares nothing. A
+  world reads both as written by a stranger.
 
 Rules for the world that reads it:
 
