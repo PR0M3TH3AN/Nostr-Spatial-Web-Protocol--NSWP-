@@ -1542,7 +1542,7 @@ async function budgetTrial() {
       check(name + " distinct recipe", !!root && !roots.has(root), root);
       roots.add(root);
       // Forge's own button, the one that stays: the kit's Menu button is there only for a new world's first two seconds.
-      await page.getByRole("button", { name: "Enter VR", exact: true }).first().click({ timeout: 10000 });
+      await page.getByLabel("Forge workspace").getByRole("button", { name: "Enter VR", exact: true }).click({ timeout: 10000 });
       if (!await h.until(() => ev(() => window.__nswpTest.state.xr === "presenting"))) throw Error(name + " XR entry");
       await ev(() => window.__xr.position.set(0, 1.6, 0));
       await frames(10);
