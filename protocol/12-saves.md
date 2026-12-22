@@ -130,9 +130,10 @@ the save on the device, and says so.
   that goes on from no copy of the account's (a new game on a new device)
   waits until enough of them have answered to say there is none: more than
   half, and at least three, or all where there are fewer. One relay without
-  it, the others silent, proves nothing. A relay silent for a whole day while
-  others answered is not waited for, so that a list with many dead relays
-  still saves.
+  it, the others silent, proves nothing. A relay that was silent three separate
+  times or more, an hour or more apart and over at least a day, while others
+  answered each time, is not waited for, so that a list with many dead
+  relays still saves. One answer, and it is waited for again.
 - **Keeps both where both went on.** Each copy on the device remembers which
   of the account's it goes on from. Where the account has one it doesn't, the
   newer is used and the other is kept on the device, for the visitor to go

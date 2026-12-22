@@ -13319,29 +13319,44 @@ postMessage({ t: "started" });
     return { events: [...byId.values()], relays: { ...got.relays, ...again.relays } };
   }
   var SILENT_KEY = "nswp:relays:silent";
-  var SILENT_GONE_MS = 24 * 3600 * 1e3;
+  var SILENT_GONE = { times: 3, overMs: 24 * 3600 * 1e3, apartMs: 3600 * 1e3 };
   var silentHere = {};
-  function surelyNone(relays, now) {
-    let silent = silentHere;
+  var silences = () => {
+    let kept3 = null;
     try {
-      const kept3 = JSON.parse(globalThis.localStorage?.getItem(SILENT_KEY) ?? "null");
-      if (kept3 && typeof kept3 === "object" && !Array.isArray(kept3)) silent = kept3;
+      kept3 = JSON.parse(globalThis.localStorage?.getItem(SILENT_KEY) ?? "null");
     } catch {
     }
+    if (!kept3 || typeof kept3 !== "object" || Array.isArray(kept3)) return { ...silentHere };
+    const when = (n) => typeof n === "number" && Number.isFinite(n) && n > 0;
+    const out = {};
+    for (const [url, v2] of Object.entries(kept3)) {
+      if (when(v2)) out[url] = { since: v2, last: v2, times: 1 };
+      else if (v2 && typeof v2 === "object") {
+        const { since, last, times } = v2;
+        if (when(since) && when(last) && since <= last && Number.isInteger(times) && times > 0) out[url] = { since, last, times };
+      }
+    }
+    return out;
+  };
+  function surelyNone(relays, now) {
     const asked2 = Object.entries(relays).filter(([, said3]) => !refusedReading(said3));
     const answered = asked2.filter(([, said3]) => said3 === "eose").length;
     if (!answered) return false;
-    silent = { ...silent };
+    const silent = silences();
     for (const [url, said3] of asked2) {
+      const had = silent[url];
       if (said3 === "eose") delete silent[url];
-      else if (typeof silent[url] !== "number" || silent[url] > now) silent[url] = now;
+      else if (!had || had.last > now) silent[url] = { since: now, last: now, times: 1 };
+      else if (now - had.last >= SILENT_GONE.apartMs) silent[url] = { since: had.since, last: now, times: had.times + 1 };
     }
-    silentHere = silent = Object.fromEntries(Object.entries(silent).sort((a, b) => b[1] - a[1]).slice(0, RELAY_PICK.kept));
+    silentHere = Object.fromEntries(Object.entries(silent).sort((a, b) => b[1].last - a[1].last).slice(0, RELAY_PICK.kept));
     try {
-      globalThis.localStorage?.setItem(SILENT_KEY, JSON.stringify(silent));
+      globalThis.localStorage?.setItem(SILENT_KEY, JSON.stringify(silentHere));
     } catch {
     }
-    const n = asked2.filter(([url, said3]) => said3 === "eose" || now - (silent[url] ?? now) < SILENT_GONE_MS).length;
+    const gone = (s) => !!s && s.times >= SILENT_GONE.times && now - s.since >= SILENT_GONE.overMs;
+    const n = asked2.filter(([url, said3]) => said3 === "eose" || !gone(silent[url])).length;
     return answered >= Math.min(n, Math.max(3, Math.floor(n / 2) + 1));
   }
 

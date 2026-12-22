@@ -3,7 +3,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendLastWords } from "../src/leaving.js";
-import { forgetRelays } from "../src/relay-book.js";
+import { forgetRelays, surelyNone } from "../src/relay-book.js";
 import { createSaves, SAVE_NEWS } from "../src/saves.js";
 import type { WorldSigner } from "../src/signer.js";
 
@@ -652,7 +652,7 @@ describe("a save and another device", () => {
     ["eight, six of them dead", D(8, 2), four],
     ["four, two of them dead, and the world asks no others", D(4, 2), D(4, 2)],
     ["two, one of them dead, and the world asks no others", D(2, 1), D(2, 1)],
-  ])("and of someone with %s, once those have been silent for a day", async (_, list, usual) => {
+  ])("and of someone with %s, once those have been silent three times over a day", async (_, list, usual) => {
     const w = world({ list, usual });
     list.filter((r) => r.includes("dead")).forEach((r) => w.away.add(r));
     const A = device();
@@ -662,6 +662,72 @@ describe("a save and another device", () => {
     expect(await w.open(A).save("on", undefined, { now: true })).toMatchObject({ kept: "device" });
     w.later(2 * 60);
     expect(await w.open(A).save("and on", undefined, { now: true })).toMatchObject({ kept: "account" });
+  });
+
+  describe("a relay's say in whether there is a save", () => {
+    const H = 3600_000;
+    const T = 1_800_000_000_000;
+    const [one, two, slow] = R as [string, string, string];
+    /** Two of three answer, the third doesn't: enough only once the third has no say. */
+    const silent = (at: number) => surelyNone({ [one]: "eose", [two]: "eose", [slow]: "timeout" }, T + at);
+    const store = (kept?: unknown) => {
+      const d = device();
+      if (kept !== undefined) d.setItem("nswp:relays:silent", typeof kept === "string" ? kept : JSON.stringify(kept));
+      vi.stubGlobal("localStorage", d);
+      return () => JSON.parse(d.getItem("nswp:relays:silent") ?? "null") as unknown;
+    };
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("is kept after two silences, though they are 14 days apart", () => {
+      const kept = store();
+      expect(silent(0)).toBe(false);
+      expect(silent(14 * 24 * H)).toBe(false);
+      expect(kept()).toEqual({ [slow]: { since: T, last: T + 14 * 24 * H, times: 2 } });
+    });
+
+    it("is lost after three on different days, and had again at one answer", () => {
+      const kept = store();
+      expect([0, 24 * H, 48 * H].map(silent)).toEqual([false, false, true]);
+      expect(surelyNone({ [one]: "eose", [two]: "timeout", [slow]: "eose" }, T + 49 * H)).toBe(false);
+      expect(kept()).toEqual({ [two]: { since: T + 49 * H, last: T + 49 * H, times: 1 } });
+      expect(silent(50 * H)).toBe(false);
+    });
+
+    it("counts ten reloads in five minutes as one silence, and three in one evening as too soon", () => {
+      const kept = store();
+      for (let i = 0; i < 10; i++) expect(silent(i * 30_000)).toBe(false);
+      expect(kept()).toEqual({ [slow]: { since: T, last: T, times: 1 } });
+      expect(silent(24 * H)).toBe(false);
+      for (let i = 0; i < 10; i++) expect(silent(24 * H + i * 30_000)).toBe(false);
+      expect(silent(25 * H)).toBe(true);
+      store();
+      forgetRelays();
+      expect([0, 1, 2, 3].map((h) => silent(h * H))).toEqual([false, false, false, false]);
+    });
+
+    it("reads a number, as first kept, as one silence, and anything broken as none", () => {
+      store({ [slow]: T });
+      expect([24 * H, 48 * H].map(silent)).toEqual([false, true]);
+      for (const bad of [{ [slow]: "x" }, { [slow]: { since: 1, last: 2 } }, { [slow]: { since: 5, last: 2, times: 9 } }, { [slow]: null }, [1], "{oh", { [slow]: { since: T + 99 * H, last: T + 99 * H, times: 9 } }]) {
+        store(bad);
+        expect(silent(0)).toBe(false);
+        expect(silent(24 * H)).toBe(false);
+      }
+    });
+  });
+
+  it("keeps the account's newer save from an older game where its one relay was slow twice, two weeks apart", async () => {
+    const w = world();
+    R.slice(0, 2).forEach((r) => w.full.add(r));
+    await w.open(device()).save("the account's");
+    w.back();
+    w.away.add(R[2]!);
+    const A = device();
+    expect(await w.open(A).load()).toBeNull();
+    w.later(14 * 24 * 60);
+    const a = w.open(A);
+    expect(await a.load()).toBeNull();
+    expect(await a.save("a new game")).toMatchObject({ kept: "device" });
   });
 
   it("half is not enough: with six asked, the three silent ones may be the three that have it", async () => {
