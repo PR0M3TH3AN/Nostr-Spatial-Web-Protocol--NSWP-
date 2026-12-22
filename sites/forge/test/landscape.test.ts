@@ -67,7 +67,8 @@ it("grows and shrinks lone plants and restores erased textures without changing 
   b.terrain = () => 4000;
   b.tool = "plant";
   b.seed = "fern";
-  b.plantScale = 80;
+  // A fern half as tall as a real one is at 80 of the scale saved plants use.
+  b.plantScale = 50;
   b.begin(new Vector3(0, 4, 0));
   b.apply(b.finishDrag());
   for (const layer of ["grow", "shrink", "rock", "restore", "clear"] as const) {

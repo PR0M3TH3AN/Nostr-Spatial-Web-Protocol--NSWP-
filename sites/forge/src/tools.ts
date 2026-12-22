@@ -1,4 +1,4 @@
-import { flora, isLow, species } from "./flora.js";
+import { flora, isLow, realScale, species } from "./flora.js";
 import { receivers } from "./play-rules.js";
 import {plantTools,roadTools} from "./garden-tools.js";
 import {Workbench} from "./studio-bench.js";
@@ -755,6 +755,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       mark.fringe=b.forestFringe;
       if(b.forestMix)mark.mix=[...b.forestMix];else delete mark.mix;
     })});
+  const lastForest=(s=b.state)=>s.marks?.filter(m=>m.kind==="forest").at(-1);
+  add({id:"fg-plant-real",label:"Real-sized trees in last forest",hidden:()=>noForest()||!lastForest()||!!lastForest()!.real,
+    act:()=>change(s=>{lastForest(s)!.real=true;})});
   plantTools(f,add,environment.slider,change);
   const geo=()=>b.state.paint?.geology??highland;
   const terrainSetting=(patch:Partial<Geology>)=>change(s=>{
@@ -898,7 +901,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   for(const sectionName of ["nature","terrain"]){
     section=sectionName;
     environment.slider("fg-size-"+sectionName,"Plant size",()=>b.pickPlant||!!b.selectedPlant||b.tool==="plant"&&b.seed==="erase"||b.tool!=="plant" && !(b.tool==="land"&&b.layer==="forest"),
-      ()=>b.plantScale,async n=>{b.plantScale=n;c.add();},250,20);
+      ()=>b.plantScale,async n=>{b.plantScale=n;c.add();},250,20,
+      n=>b.tool==="plant"&&b.seed!=="erase"&&!isLow(b.seed)?n+"% · "+Math.round(flora[b.seed].height*realScale(b.seed,n)/100)+" m":n+"%");
   }
   section="nature";
   land("road","Roads");land("unroad","Erase road");
