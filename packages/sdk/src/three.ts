@@ -26,6 +26,7 @@ export { createGameHud, type GameButton } from "./game-hud.js";
 export { createConsole, type XrConsole } from "./console.js";
 // Which hand leads when both point (also from `nswp-sdk`): plain numbers, for a page that takes this entry only.
 export { createLeadHand, LEAD_HAND, type HandPose, type LeadHand } from "./lead-hand.js";
+export { createGrabMark, GRAB_MARK, type GrabMark } from "./grab-mark.js";
 export { createPressPointer, lastHit, noteHit, pointsTo, PRESS_POINTER, type PointingFacts, type PressPointer, type RayHit } from "./press-pointer.js";
 import type { Controls } from "./ui/model.js";
 import { fullscreenAction } from "./ui/fullscreen.js";
@@ -913,7 +914,7 @@ export { createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, type Crouch } fr
 export { createDoorHall, hallMayShow, hallPicturesInfo, HALL_DOORS_MOST, HALL_GATES_KEPT, HALL_WALL_X, HALL_WALLS_PAST_END, HALL_PICTURE_SIZE, HALL_PICTURES_KEPT, HALL_PICTURES_MOST, HALL_WORDS, type DoorHall, type DoorHallOptions, type HallDevice, type HallDoor, type HallPage } from "./door-hall.js";
 export { checkHallDoor, followHall, HALL_SECTION, SITE_CHECK_KEPT_MS, type FollowedHall, type HallChecked, type HallPageHooks } from "./follow-hall.js";
 export { padMeanings } from "./ui/model.js";
-export { createXrInput, type GrabOptions, type XrInput, type XrInputInfo, type XrInputOptions } from "./input.js";
+export { createXrInput, type Carried, type GrabOptions, type XrInput, type XrInputInfo, type XrInputOptions } from "./input.js";
 export { createFrameGuard, FRAME_GUARD_SAYS, WORLD_PART_STOPPED, type FrameGuard } from "./frame-guard.js";
 export { worldPlay, WORLD_BODIES_MOST, type WorldBody, type WorldLanded, type WorldPlay } from "./world-play.js";
 export { handsOff, heardPad, keepHandsOff } from "./hands-off.js";
