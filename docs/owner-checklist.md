@@ -33,7 +33,7 @@ your BitRelay allowance; the kit plugin 0.166.1; and the BitUnlock steps up to l
 
 Update BitBrowser first: **Menu → Updates → Check for updates**. The feed offers the Dev 2026-12-21-engine build.
 
-- [ ] **2. New Quest 3S checks,** each once it is out (111, 112, 114 and 115 are ready now):
+- [ ] **2. New Quest 3S checks,** each once it is out (111, 112, 114, 115 and 117 are ready now):
   - **Quest check 111. The Forge over water:** the brush, your hands and the menu's guide lines, at Lantern Tarn.
     Live since 2026-12-21; the newest Forge (build 0801d858) has it too.
   - **Quest check 112. The BitBrowser Dev picker build:** the file picker, staying signed in, the microphone and
@@ -44,6 +44,7 @@ Update BitBrowser first: **Menu → Updates → Check for updates**. The feed of
     paged on the wrist, and sending me "VR test". Live now (BitPortal 3042d5e).
   - **Quest check 115. Which keys the headset's keyboard has:** two minutes, once in Meta's browser and once in
     BitBrowser. Ready now.
+  - **Quest check 117. Signing in from BitPortal's front page:** three minutes, in BitBrowser. Live now (BitPortal 8f940b73).
 - [ ] **3. Older Quest checks, still unanswered:** posting or following in a world signed in by phone, and checks
   105 to 110 (a far door by the trigger, a COMBATRIG contract without the freeze, a blocked world's warning, the arm
   menu staying on its arm, the doors clear again, the Agents tab in BitBrowser).
