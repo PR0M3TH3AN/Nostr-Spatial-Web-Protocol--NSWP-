@@ -1,9 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { Scene, type Mesh, type RawShaderMaterial } from "three";
+import { BufferGeometry, Scene, type Mesh, type RawShaderMaterial } from "three";
 import { lastLoad, loadTest } from "../src/added-load.js";
 import { installBenchmark } from "../src/benchmark.js";
 import route from "../src/benchmark-route.json";
 import { FrameBudget } from "../src/frame-budget.js";
+import { TerrainMesh } from "../src/visibility.js";
 import { StreamPressure } from "../src/stream-pressure.js";
 import { TestClock } from "../src/test-readout.js";
 
@@ -276,7 +277,8 @@ it("releases the hold when a local run is stopped", async () => {
 /** A BitBrowser whose graphics take 10 ms, and `cost` hundredths of a millisecond more for each loop of the added load. */
 function stepped(o: { gpu?: boolean; vr?: object | null; cost?: () => number } = {}) {
   vi.spyOn(loadTest, "offered").mockReturnValue(true);
-  const run = setup(72), calls: string[] = [];
+  const run = setup(72), calls: string[] = [], ground = new TerrainMesh(new BufferGeometry());
+  run.kit.scene.add(ground);
   const mesh = () => run.kit.scene.getObjectByName("forge-added-load") as Mesh<never, RawShaderMaterial> | undefined;
   const loops = () => {
     const m = mesh();
@@ -295,12 +297,13 @@ function stepped(o: { gpu?: boolean; vr?: object | null; cost?: () => number } =
   const gpuTime = (s: number) => {
     if (open) return Promise.resolve(null);
     open = true;
-    const gpuMs = 1000 + Math.round(loops() * (o.cost?.() ?? 1));
-    return new Promise((done) => setTimeout(() => { open = false; done({ gpuMs, gpuMHz: 492, gpuPct: 87, stale: 3, route: "base", width: 1680, height: 1760, samples: 4 }); }, s * 1000 + 400));
+    // Ground last saves 2 ms.
+    const gpuMs = 1000 + Math.round(loops() * (o.cost?.() ?? 1)) - 200 * ground.renderOrder;
+    return new Promise((done) => setTimeout(() => { open = false; done({ gpuMs, gpuMHz: 492, gpuPct: 87, stale: 3, seconds: s - 1, route: "base", width: 1680, height: 1760, samples: 4 }); }, s * 1000 + 400));
   };
   vi.stubGlobal("nswp", { can: (n: string) => n === "load" || (n === "gpuTime" && o.gpu !== false), load, gpuTime });
   run.press("-cancel");
-  return { ...run, calls, mesh, loops };
+  return { ...run, calls, mesh, loops, ground };
 }
 const vr = { hz: 72, foveationLevel: 2, cpuLevel: 4, gpuLevel: 4, cpuMHz: [1382, 1382], busiestCorePct: [70, 95], overlapFrames: false, positionAgeMs: [5560, 6950, 6812] };
 const said = (e: { label?: unknown }) => { const l = e.label as string | (() => string); return typeof l === "function" ? l() : l; };
@@ -313,9 +316,9 @@ it("measures three places four times each, with only the load that step adds, an
   const start = w.forge.testClock.gpu.take.bind(w.forge.testClock.gpu);
   vi.spyOn(w.forge.testClock.gpu, "take").mockImplementation(() => { added.push([w.forge.testClock.added, w.loops()]); return start(); });
   w.press("-start");
-  await vi.advanceTimersByTimeAsync(150000);
+  await vi.advanceTimersByTimeAsync(260000);
   expect(w.running()).toBe(false);
-  expect(w.forge.benchmarkLanding.mock.calls.map((a) => a.slice(0, 3))).toEqual([[0, 0, -24], [-122, -40, 0], [296, 12, 90]]);
+  expect(w.forge.benchmarkLanding.mock.calls.map((a) => a.slice(0, 3))).toEqual([[0, 0, -24], [-122, -40, 0], [296, 12, 90], [0, 0, -24], [-15, -75, 180]]);
   expect([w.forge.testClock.added, w.mesh()]).toEqual([0, undefined]);
   // One reading for the whole test. Between steps one answer is thrown away; the one kept is asked as the step stops counting.
   expect(w.calls).toEqual(["start", ...Array.from({ length: 11 }, () => ["step after", "step"]).flat(), "step after", "end after"]);
@@ -327,20 +330,44 @@ it("measures three places four times each, with only the load that step adds, an
   // Each step takes the clock as it begins and as it ends. Finding the amount takes it too, with no page work, just before its step.
   for (const n of loops) expect(added.filter(([work, l]) => !work && l === n).length).toBeGreaterThanOrEqual(2);
   expect(added.filter(([work]) => work)).toEqual(Array(6).fill([3, 0]));
-  expect(added.slice(-4)).toEqual([[0, loops[2]], [0, loops[2]], [0, 0], [0, 0]]);
+  // Part two's eight steps take it as well, with no load at all.
+  expect(added.slice(-16)).toEqual(Array(16).fill([0, 0]));
+  expect(added.slice(-20, -16)).toEqual([[0, loops[2]], [0, loops[2]], [0, 0], [0, 0]]);
   expect(file).toMatchObject({ kind: "forge-added-load", loops, loopsFrom: "measured", vr, load: { seconds: 90 }, readout: { test: "steps", seconds: 5, warmupS: 1 } });
   expect(file.readout.rows.map((r: { name: string }) => r.name).slice(0, 5)).toEqual(
     ["fires, as it is", "fires, more page work", "fires, more graphics", "fires, as it is again", "forest, as it is"]);
   expect(file.readout.rows.map((r: { workMs: number }) => r.workMs).slice(0, 4)).toEqual([5.5, 8.5, 5.5, 5.5]);
+  const { drawOrders } = file as { drawOrders: number[][] };
+  expect(drawOrders.map((o) => o.slice(1))).toEqual([...Array(2)].flatMap(() => [[1000, 492], [800, 492], [800, 492], [1000, 492]]));
+  expect(drawOrders.every(([frames]) => Math.abs(frames - 857) < 5)).toBe(true);
+  expect(said(w.item("-order-0") as never)).toBe("Ground drawn last: 2.0 ms less graphics at the fires, 2.0 ms less at the ridge. That is enough to use it.");
+  expect(w.ground.renderOrder).toBe(0);
   expect(file.frameParts).toHaveLength(12);
   expect(file.frameParts[0]).toEqual([360, 1390, 1490, 600, 700, 300, 400, 20, 120, 10, 110, 200, 300]);
+});
+
+it("keeps part one when part two is stopped, puts the ground's order back, and says so", async () => {
+  const w = stepped();
+  w.entries["forge-steps"].act();
+  w.press("-start");
+  for (let i = 0; i < 2600 && !w.ground.renderOrder; i++) await vi.advanceTimersByTimeAsync(100);
+  expect(w.ground.renderOrder).toBe(1);
+  w.press();
+  await vi.advanceTimersByTimeAsync(4000);
+  expect([w.running(), w.ground.renderOrder, w.forge.benchmarkFrame]).toEqual([false, 0, undefined]);
+  expect(said(w.item("-verdict") as never)).toMatch(/^3 ms more page work made a frame/);
+  expect(said(w.item("-order-0") as never)).toMatch(/not measured, this part was stopped/);
+  expect(w.item("-order-1").hidden()).toBe(true);
+  w.press("-save");
+  expect(w.save.mock.calls[0][0]).toMatchObject({ drawOrders: null, groundOrder: null });
+  expect(w.save.mock.calls[0][0].readout.rows).toHaveLength(12);
 });
 
 it("draws the last run's load again when asked, and says why when it can't", async () => {
   const kept = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
   let cost = 1, told: unknown = "";
-  const w = stepped({ cost: () => cost }), run = async () => { w.press("-start"); await vi.advanceTimersByTimeAsync(150000); w.press("-save"); told = w.item("-same").hidden() ? "" : said(w.item("-same") as never); w.press("-discard"); return w.save.mock.calls.at(-1)![0] as { loops: number[]; loopsFrom: string }; };
+  const w = stepped({ cost: () => cost }), run = async () => { w.press("-start"); await vi.advanceTimersByTimeAsync(260000); w.press("-save"); told = w.item("-same").hidden() ? "" : said(w.item("-same") as never); w.press("-discard"); return w.save.mock.calls.at(-1)![0] as { loops: number[]; loopsFrom: string }; };
   const open = () => { w.entries["forge-steps"].act(); return [w.item("-again").hidden(), w.item("-differs").hidden()]; };
   expect(open()).toEqual([true, true]);
   const first = await run();
@@ -374,7 +401,7 @@ it("shows the hands' age first, and has no Send while its switch is off", async 
   vi.stubGlobal("fetch", post);
   w.entries["forge-steps"].act();
   w.press("-start");
-  await vi.advanceTimersByTimeAsync(150000);
+  await vi.advanceTimersByTimeAsync(260000);
   expect(said(w.item("-verdict") as never)).toMatch(/^3 ms more page work made a frame [\d.]+ ms (longer|shorter)\. 3\.\d ms more graphics made it /);
   expect(said(w.item("-view-0") as never)).toMatch(/^fires: [\d.]+ ms a frame · more page work [\d.]+ · more graphics [\d.]+ · as it is again [\d.]+ · graphics added 3\.\d ms$/);
   expect(w.item("-view-3").hidden()).toBe(true);
