@@ -21441,16 +21441,6 @@ ${e.o.says}`;
     });
   }
 
-  // packages/sdk/src/ask-once.ts
-  function mayAskHowTheyMove() {
-    try {
-      if (new URLSearchParams(globalThis.location?.search ?? "").get("ask") === "moving") return true;
-      return !globalThis.navigator?.webdriver;
-    } catch {
-      return false;
-    }
-  }
-
   // packages/sdk/src/stroll.ts
   var WALK_SPEED = 2.4;
   var RUN = 1.75;
@@ -21481,6 +21471,16 @@ ${e.o.says}`;
         return Math.max(0, (readyAt - now()) / 1e3);
       }
     };
+  }
+
+  // packages/sdk/src/ask-once.ts
+  function mayAskHowTheyMove() {
+    try {
+      if (new URLSearchParams(globalThis.location?.search ?? "").get("ask") === "moving") return true;
+      return !globalThis.navigator?.webdriver;
+    } catch {
+      return false;
+    }
   }
 
   // packages/sdk/src/fps.ts
