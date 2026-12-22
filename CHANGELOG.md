@@ -4,8 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **The Foundry no longer writes four errors to the log each time it opens.** "Parse JSON failed" came from its own hooks for tests: with no test there, it read nothing as if it were JSON. Nothing was missing because of it. If you began a Godot world from the example, take `_hook` and `_hook_json` from its `main.gd`, or take the hooks out. (`trials/godot-quiet.mjs`)
 - **A world's own door names BitRelay and two more relays.** A world that puts BitRelay first named it and one other, so the door had one relay less than it seemed. A world that doesn't name BitRelay keeps the same address, and a door made earlier is still the same door (`relayHints` in core, docs/controls-kit.md).
+- **The Foundry no longer writes four errors to the log each time it opens.** "Parse JSON failed" came from its own hooks for tests: with no test there, it read nothing as if it were JSON. Nothing was missing because of it. If you began a Godot world from the example, take `_hook` and `_hook_json` from its `main.gd`, or take the hooks out. (`trials/godot-quiet.mjs`)
 - **Forge: a world that loads in pieces no longer plants everything again after each stroke.** Letting go of the brush there held the picture, on a wooded map for most of a second. Only plants on ground that moved are checked now, as in a world opened whole. The first stroke after new land arrives still plants everything. Every plant ends up exactly where it did before.
 
 ## 0.174.0
