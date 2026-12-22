@@ -124,7 +124,8 @@ and ask before publishing. It lives in this repository and follows the shared fo
 
 ### 7. The engine looks after speed
 
-Neither a person nor an agent should have to make lighter versions by hand. On import and on saving, the engine makes them,
+Neither a person nor an agent should have to make lighter versions by hand
+([how, for models](forge-mesh-modelling.md#detail-by-itself)). On import and on saving, the engine makes them,
 shares materials, sets what streams when, and refuses or offers a cheaper version when a place gets too heavy. While
 playing, detail follows the measured frame rate ([the plan](forge-quest-target-and-adaptive-lod.md)). What a browser or
 headset can do is asked for at the start, so better hardware gets more without the world being made again.
