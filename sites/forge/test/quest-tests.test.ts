@@ -61,7 +61,7 @@ it("reads frames only while a stroke is being made", () => {
 });
 
 it("finds the button a press landed on", () => {
-  for (const stacked of [false, true]) for (const n of stacked ? [1, 2] : [1, 2, 3, 4]) {
+  for (const stacked of [false, true]) for (const n of [1, 2, 3, 4]) {
     const all = places(n, stacked);
     all.forEach((b, i) => expect(pressed((b.x + b.w / 2) / 1024, (b.y + b.h / 2) / 720, n, stacked)).toBe(i));
     for (const b of all) expect([b.x >= 48, b.x + b.w <= 976.01, b.y + b.h <= 672, b.w > 280]).toEqual([true, true, true, true]);
@@ -131,7 +131,7 @@ it("stands both tests straight ahead as VR begins, comes round with the first lo
   expect(w.up()).toHaveLength(1);
   const [x, y, z] = w.up()[0].place.position;
   expect([x, y, z].map((v) => Math.round(v * 100) / 100 + 0)).toEqual([0, 1.5, -1.2]);
-  expect(w.words()).toMatch(/Speed test · 4 minutes.*Sculpting · 4 minutes/);
+  expect(w.words()).toMatch(/Speed test · 4 minutes.*Drawing order · 2 minutes.*Sculpting · 4 minutes.*Empty room · 2 minutes/);
   // A glance away leaves it; looking away brings it.
   w.look(90);
   w.update(2000);
@@ -183,19 +183,25 @@ it("comes up by itself only on a device where these tests have been used, which 
   expect(usedBefore()).toBe(false);
 });
 
-it("starts any of the three tests from the panel in one press", async () => {
+it("starts any of the four tests from the panel in one press", async () => {
   const speed = world({ start: true });
   speed.update(1);
-  speed.press(0, 3, true);
+  speed.press(0, 4, true);
   expect(speed.ran).toEqual(["fg-test-stress640"]);
+  expect(arrive()).toBe("speed");
+  const order = world({ start: true });
+  order.update(1);
+  order.press(1, 4, true);
+  expect(order.ran).toEqual(["fg-test-stress640"]);
+  expect(arrive()).toBe("order");
   const sculpt = world({ start: true });
   sculpt.update(1);
-  sculpt.press(1, 3, true);
+  sculpt.press(2, 4, true);
   expect(sculpt.forge.openLantern).toHaveBeenCalledTimes(1);
   // The empty room is a page of its own. My Worlds keeps the edit before it opens.
   const room = world({ start: true });
   room.update(1);
-  room.press(2, 3, true);
+  room.press(3, 4, true);
   expect(room.ran).toEqual(["fg-test-room"]);
   expect(openForgePage).not.toHaveBeenCalled();
   const there = world({ bellwater: true });
@@ -284,6 +290,29 @@ it("says why a speed test stopped, and starts it again", () => {
   expect(w.ran).toEqual(["forge-route-start"]);
 });
 
+it("runs the drawing order test from its own row, shows the answer and every figure, and offers nothing to send", () => {
+  const w = world({ bellwater: true });
+  w.rows.get("fg-quest-order")!.act();
+  w.update(1);
+  expect(w.words()).toMatch(/^Drawing order · 2 minutes.*In BitBrowser only\. Nothing is sent\..*Start \| Back to Forge$/);
+  w.press(0, 2);
+  expect([w.ran, w.forge.displays.comparison.mock.calls]).toEqual([["forge-route-start"], [[true]]]);
+  w.forge.benchmarkFrame = () => {};
+  w.update(2);
+  expect(w.up()).toHaveLength(0);
+  w.forge.benchmarkFrame = undefined;
+  for (const [id, label] of [["verdict", "Keep today's order."], ["order-0", "Fires: today 13.0"], ["order-1", "Ridge: today 9.0"], ["order-2", "Graphics clock 545 to 545 MHz"]])
+    w.results.push({ id: "forge-route-" + id, label });
+  w.words();
+  w.update(600);
+  expect(w.words()).toBe("Drawing order · your result | Keep today's order. | Fires: today 13.0 | Ridge: today 9.0 | Graphics clock 545 to 545 MHz | " +
+    "Nothing was sent. A picture of this panel is all we need. | Quest Browser 41 | Back to Forge");
+  // The other test's Start would open this result and not begin.
+  w.rows.get("fg-quest-speed")!.act();
+  expect(w.said.at(-1)).toBe("Clear the last test's result first, then press Speed test again.");
+  expect(w.forge.displays.comparison).toHaveBeenCalledTimes(1);
+});
+
 it("sets the sculpting test up in one press: the map, the table, Raise and the monitor", async () => {
   const w = world();
   w.rows.get("fg-quest-sculpt")!.act();
@@ -320,7 +349,7 @@ it("sets the sculpting test up in one press: the map, the table, Raise and the m
 it("keeps the question after Done when the test was chosen on the opening panel", async () => {
   const w = world({ start: true });
   w.update(1);
-  w.press(1, 3, true);
+  w.press(2, 4, true);
   // Lantern Tarn is another map than the one the opening panel stood beside.
   w.forge.root = "b";
   await vi.waitFor(() => { w.update(100); expect(w.forge.toggleView).toHaveBeenCalledWith(true); });

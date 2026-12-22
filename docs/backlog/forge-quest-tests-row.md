@@ -25,6 +25,9 @@
   "marked as a test" means.
 - **Empty room, 2 minutes,** since Forge ec0fc1ac (2026-12-22): one cube on a page of its own, with a load that grows in steps, to
   compare two browsers without the Forge's own work. It sends nothing ([check 121](../owner-quest-checks.md)).
+- **Drawing order, 2 minutes** (written 2026-12-22, not live yet): two places on Bellwater, each drawn in three orders, there and
+  back. The panel says which order is worth using, with every reading. BitBrowser only, because it needs the graphics time.
+  It sends nothing until BitPulse takes its figures.
 - **What a press would act on** shows while editing too, since the same build: a short line at the hand and a dot on the panel,
   and neither over the map.
 
