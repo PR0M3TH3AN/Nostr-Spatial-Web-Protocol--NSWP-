@@ -1,3 +1,4 @@
+import { isLow } from "./flora.js";
 import { footprint } from "./voxel/pond.js";
 // One bounded plan for water, hand-painted ground and generated planting.
 // Work in recipe space, irrespective of the visitor's scale or origin.
@@ -14,7 +15,7 @@ export function waterHeight(plan:Pick<Landscape,"level">|undefined,x:number,z:nu
 }
 export const materials = ["restore", "grass", "soil", "rock", "sand"] as const;
 export const waterTools = ["pond", "river", "drain"] as const;
-export const small = (p: Plant) => p.kind === "grass" || p.kind === "fern";
+export const small = (p: Plant) => isLow(p.kind);
 export const index = (x:number,z:number,side=N) =>
   Math.abs(x) > (side*CELL/2) || Math.abs(z) > (side*CELL/2)
     ? -1

@@ -1,3 +1,4 @@
+import { isLow } from "./flora.js";
 import { hillsHeight } from "./voxel/field.js";
 import type { Recipe } from "./voxel/recipe.js";
 
@@ -40,7 +41,7 @@ export function reliefPreview(r:Recipe) {
   ctx.putImageData(image,0,0);
   ctx.fillStyle="rgba(13,53,32,0.65)";
   for(const p of r.studio?.plants??[]) {
-    if(p.kind==="oak" || p.kind==="pine")ctx.fillRect(p.x/step+64,p.z/step+64,1,1);
+    if(!isLow(p.kind))ctx.fillRect(p.x/step+64,p.z/step+64,1,1);
   }
   ctx.strokeStyle=ctx.fillStyle="#77def9";
   ctx.lineCap=ctx.lineJoin="round";
