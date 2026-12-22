@@ -26,8 +26,9 @@ You never type an address on the Quest: each step names the menu or button.
   browser itself takes, and why BitBrowser is slower than the Quest's own. In the Forge: Quest tests → "Empty room · 2 minutes", in
   one browser and straight afterwards in the other. Send both results or a screenshot. Skip it if you have done it.
 
-**Coming soon: Palm Bay,** the Forge's new test map with the new trees, terrain and water that you asked for. The orchestrator sends
-the exact steps once it is live. If you have time for one thing only, wait for that one.
+**First of all, if you have time for one thing only: Palm Bay,** the Forge's new test map with the new trees, terrain and water that
+you asked for (Quest check 125, about twelve minutes in each browser; live since 2026-12-22). In each browser: Quest tests →
+"Speed test · 4 minutes" once, then "Trees, land and sea · 4 minutes" twice. Press "Send to BitPulse" after each.
 
 ## At the computer, when it suits you
 

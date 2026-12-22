@@ -33,11 +33,11 @@
 //   npm run template:parity -- --template <folder> [--ref <ref>]
 //
 // With no --ref it reads the template's `origin/main` as last fetched (`git show`, nothing is fetched), and says
-// which commit that is. Where there is no sibling template folder, it says "skipped" and exits 0: the gate runs it
+// which commit that is and when it was fetched; where something is lacking, how to have a newer one. Where there is no sibling template folder, it says "skipped" and exits 0: the gate runs it
 // when there is one. `npm run release:prepare` runs it first, against the template's origin/main as it fetched it,
 // before anything is cut, pushed or merged.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -311,6 +311,30 @@ export function heldPage(dir = root) {
   }
 }
 
+/**
+ * Which copy of the template is read, in words, and how to have a newer one: nothing is fetched here, so what it lacks
+ * may be in the template's main already. Null where `ref` isn't there. Read from its working files, with no `ref`.
+ */
+export function templateRead(folder, ref) {
+  const ask = (...args) => {
+    try {
+      return gitIn(folder, args).trim();
+    } catch {
+      return "";
+    }
+  };
+  const at = ask("rev-parse", "--short=8", "--verify", ref ?? "HEAD");
+  if (ref && !at) return null;
+  const fetchHead = ask("rev-parse", "--path-format=absolute", "--git-path", "FETCH_HEAD");
+  const when = fetchHead && existsSync(fetchHead) ? statSync(fetchHead).mtime : null;
+  const two = (n) => String(n).padStart(2, "0");
+  const fetched = when ? `, last fetched ${when.getFullYear()}-${two(when.getMonth() + 1)}-${two(when.getDate())} ${two(when.getHours())}:${two(when.getMinutes())}` : "";
+  if (ref?.startsWith(at)) return { words: `commit ${at}`, newer: "name a newer one, or leave --ref out" };
+  if (ref) return { words: `${ref} at ${at}${ref.startsWith("origin/") ? fetched : ""}`, newer: `git -C ${folder} fetch origin` };
+  const behind = Number(ask("rev-list", "--count", "HEAD..origin/main")) || 0;
+  return { words: `its working files${at ? `, on ${at}` : ""}${behind ? `, ${behind} behind its origin/main` : ""}`, newer: "bring that folder to the template's newest main" };
+}
+
 /** Each exception says what, why, and when it was accepted. */
 export function checkExceptions(list) {
   const bad = [];
@@ -342,14 +366,10 @@ function main() {
     if (!ref) return readFileSync(join(folder, path), "utf8");
     return execFileSync("git", ["-C", folder, "show", `${ref}:${path}`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 24 });
   };
-  let commit = "its working files";
-  if (ref) {
-    try {
-      commit = `${ref} at ${execFileSync("git", ["-C", folder, "rev-parse", "--short", ref], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()}`;
-    } catch {
-      console.error(`template:parity: the template at ${folder} has no ${ref} to read.`);
-      return 1;
-    }
+  const read = templateRead(folder, ref);
+  if (!read) {
+    console.error(`template:parity: the template at ${folder} has no ${ref} to read.`);
+    return 1;
   }
   const oursWorld = readFileSync(join(root, "sites", "shared", "world.ts"), "utf8");
   const ours = namesOfOurs(oursWorld);
@@ -369,15 +389,19 @@ function main() {
     return 1;
   }
   const r = compare(ours, theirs, exceptions, last ? namesOfOurs(last.text) : null, last ? namesOfOurs(last.latest) : null);
-  console.log(`template:parity: our page against the template's (${folder}, ${commit}): ${ours.size} names of ours, ${r.excepted.length} written down as differences.`);
+  console.log(`template:parity: our page against the template's (${folder}, ${read.words}): ${ours.size} names of ours, ${r.excepted.length} written down as differences.`);
   if (!last) console.log("! The page the template is held to couldn't be read: everything the template lacks is held to it, as before.");
   else console.log(`  The template is held to our page at kit ${last.version} (${last.commit}); what came since (in ${last.since} or after) is owed.`);
   for (const n of r.due) console.log(`! ${n}: in kit ${last?.since}, and the template's page hasn't taken it. Bring it across now: the gate of the release after ${last?.since} stops on it.`);
   for (const n of r.owed.filter((n) => !r.due.includes(n))) console.log(`~ ${n}: new in our page since kit ${last?.version}: owed by the template's catch-up, and held to it from the release after the one that brings it.`);
   for (const n of r.waiting) console.log(`~ ${n}: written down as owed: ${exceptions.find((e) => e.name === n).reason.replace(/^Owed: /, "")}`);
   for (const n of r.stale) console.log(`! ${n}: written down as a difference, but the template has it now (or ours no longer uses it). Take it out of scripts/template-parity.json.`);
+  // What it lacks may have been taken already, in a newer template than the one read here.
+  const older = `  Read from the template's ${read.words.replace(/^its /, "")}. If its main is newer, it may have this already: ${read.newer}, then run this again.`;
+  if (r.due.length && !r.missing.length) console.log(older);
   if (r.missing.length) {
     for (const n of r.missing) console.error(`✘ ${n}: our page uses it and the template's doesn't. Bring it across (src/plumbing/), or write it down in scripts/template-parity.json with its reason and the date.`);
+    console.error(older);
     return 1;
   }
   console.log(`✔ the template's page has everything ours does, but what is written down${r.waiting.length ? `; ${r.waiting.length} of those it is still owed` : ""}.`);
