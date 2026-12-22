@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAirlockUrl, buildWayUrl, decodeNaddr, doorFor, parseAirlockFragment, wayWithoutDestination, WORLD_KIND, type Manifest } from "../src/index.js";
+import { BITRELAY, buildAirlockUrl, buildWayUrl, decodeNaddr, doorFor, encodeNaddr, parseAirlockFragment, parsePortal, relayHints, wayWithoutDestination, WORLD_KIND, type Manifest } from "../src/index.js";
 
 const KEY = "a".repeat(64);
 const OTHER = "b".repeat(64);
@@ -66,6 +66,34 @@ describe("a world's own door", () => {
     const pointer = decodeNaddr(door.naddr!);
     expect(pointer).toMatchObject({ kind: WORLD_KIND, pubkey: KEY, identifier: "garden" });
     expect(pointer.relays).toEqual(["wss://one.example", "wss://two.example"]);
+  });
+
+  it("names two relays beside BitRelay, where BitRelay is one of the world's own", () => {
+    const own = { ...manifest({ [KEY]: { worlds: ["garden"] } }), relays: [BITRELAY, "wss://one.example", "wss://two.example", "wss://three.example"] };
+    expect(decodeNaddr(doorFor(own, "https://garden.example/").naddr!).relays).toEqual([BITRELAY, "wss://one.example", "wss://two.example"]);
+    // Wherever it stands among them, and however it is written; and never put there by the kit.
+    expect(relayHints(["wss://one.example", `${BITRELAY}/`, "wss://two.example", "wss://three.example"])).toEqual(["wss://one.example", `${BITRELAY}/`, "wss://two.example"]);
+    expect(relayHints(["wss://one.example", "wss://two.example", BITRELAY])).toEqual(["wss://one.example", "wss://two.example"]);
+    expect([relayHints([BITRELAY]), relayHints([])]).toEqual([[BITRELAY], []]);
+  });
+
+  it("opens as before from an address made earlier, with two relays: it is the same door", () => {
+    const own = { ...manifest({ [KEY]: { worlds: ["garden"] } }), relays: [BITRELAY, "wss://one.example", "wss://two.example"] };
+    const url = "https://garden.example/";
+    const now = doorFor(own, url).naddr!;
+    const old = encodeNaddr({ kind: WORLD_KIND, pubkey: KEY, identifier: "garden", relays: [BITRELAY, "wss://one.example"] });
+    expect(old).not.toBe(now);
+    const opened = [old, now].map((naddr) => {
+      const door = parsePortal({ schema: "nswp/portal/0.3", label: "The Garden", destination: { naddr, url } });
+      if (!door.ok) throw new Error(JSON.stringify(door.errors));
+      expect(door.warnings).toEqual([]);
+      const asked = parseAirlockFragment(new URL(buildAirlockUrl("https://lobby.example/go/", door.value.destination)).hash);
+      const { kind, pubkey, identifier, relays } = asked!.naddr!;
+      return { world: { kind, pubkey, identifier, url: asked!.url }, relays };
+    });
+    expect(opened[0]!.world).toEqual({ kind: WORLD_KIND, pubkey: KEY, identifier: "garden", url });
+    expect(opened[1]!.world).toEqual(opened[0]!.world);
+    expect(opened.map((o) => o.relays!.length)).toEqual([2, 3]);
   });
 
   it("is the address alone when the manifest lists nothing for it", () => {
