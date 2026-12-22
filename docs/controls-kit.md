@@ -1469,7 +1469,12 @@ const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kep
 
 - **BitRelay is the first of the usual relays** (`BITRELAY`, at the head of
   `DEFAULT_RELAYS`), and always one more than would be asked without it, so
-  no backup loses its place. Someone whose own relay list leaves it out
+  no backup loses its place. It holds nobody up either: once the other
+  relays have finished and one has answered, it is waited for half a second
+  more (`RELAY_PICK.oneMoreMs`), by `queryRelays` and `publishEvent` too; what
+  it says after comes to `onLate`. Its having nothing isn't taken for an
+  answer, as it holds nothing older than itself.
+  Someone whose own relay list leaves it out
   isn't sent to it, or read from it as theirs. It refuses everything live
   (kinds 20000 to 29999): for those take `LIVE_RELAYS`, `ROOM_RELAYS`, or
   `liveRelays(named, usual)` for a list someone else wrote.

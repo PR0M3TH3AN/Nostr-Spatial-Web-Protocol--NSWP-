@@ -24,7 +24,7 @@
   - Signed-in people get the larger allowance through BitLogin, not through a relay sign-in given to worlds (changed the
     same day): a world hands BitLogin the signed record, BitLogin sends it to BitRelay as that person, and says whether it
     was kept. Not needed before BitRelay goes first: until then a refused record is on the other relays, as today.
-  - Two live settings need the owner's word: an earlier cost stop, and more connections for each network.
+  - Its new limits are live since 2026-12-21, 02:17 UTC (told by the orchestrator).
 
 ## Where those stand
 
@@ -36,6 +36,16 @@
   Chrome by `trials/saves-as-they-leave.mjs`. Known and left: a tab closed
   more than 30 seconds after a relay was last used sends nothing, so another
   device is behind until the world is next opened here.
+- **No screen waits for BitRelay.** Measured with every other relay answering
+  in 0.2 s and BitRelay connected but silent: the first look for a save took
+  6 to 12 s and a send 6 s; now 0.7 s each
+  (`packages/sdk/test/bitrelay-silent.test.ts`). The Grove opens as soon
+  either way, and its room asks BitRelay for nothing live
+  (`trials/bitrelay-silent.mjs`).
+- **Removing it.** Someone whose own relay list (NIP-65) leaves it out has
+  nothing of theirs sent there. Public things, such as names and scores, may
+  still be looked for on it. Until "Your relays" is built, that list is
+  changed in another Nostr app.
 - **Signing in to a relay that asks.** Where a relay answers
   "auth-required", the kit signs in with the visitor's BitLogin on that
   connection, with no new question put to them. The silent part is agreed
