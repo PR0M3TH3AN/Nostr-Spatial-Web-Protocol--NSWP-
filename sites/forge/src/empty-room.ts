@@ -28,13 +28,13 @@ const over = new T.InstancedBufferGeometry();
 over.setAttribute("position", new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
 const veil = new T.Mesh(over, new T.RawShaderMaterial({
   name: "room-layers", glslVersion: T.GLSL3, transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
-  blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor, uniforms: { over: { value: 2 } },
+  blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor, uniforms: { over: { value: 2 }, loops: { value: 8 } },
   vertexShader: "in vec3 position; void main() { gl_Position = vec4(position.xy, 0., 1.); }",
   fragmentShader: `precision highp float; precision highp int;
-uniform float over; out vec4 color;
+uniform int loops; uniform float over; out vec4 color;
 void main() {
   vec4 v = fract(gl_FragCoord.xyxy * vec4(.13, .17, .19, .23));
-  for (int i = 0; i < 8; i++) v = fract(v * 1.37 + v.yzwx * .61 + .11);
+  for (int i = 0; i < loops; i++) v = fract(v * 1.37 + v.yzwx * .61 + .11);
   color = vec4(max(vec3(0.), v.xyz - over), 0.);
 }`,
 }));
@@ -82,7 +82,7 @@ class Sign {
     const w = (wide - 96 - 24 * (this.buttons.length - 1)) / this.buttons.length;
     return { x: 48 + i * (w + 24), y: this.h - 128, w, h: 88 };
   }
-  say(big: string[], small: string[] = [], buttons: Button[] = []) {
+  say(big: readonly string[], small: readonly string[] = [], buttons: Button[] = []) {
     const { g } = this;
     this.buttons = buttons;
     g.fillStyle = "#101719";
@@ -194,19 +194,28 @@ let step: Step = { part: "A", way: "up", work: 0, layers: 0 }, done: Done[] = []
 let eye = "", samples: number | null = null, route = "";
 const before = "forge:empty-room";
 
+const readyWords = [["Look straight ahead and touch nothing."], ["It starts by itself and takes about two minutes. Opening a menu stops it. Nothing is sent."]] as const;
 function begin() {
   run++;
   done = [];
+  begun = performance.now();
+  inView = 0;
+  waiting = broken = false;
   timed.clear();
   loadBegins();
   phase = "ready";
   since = performance.now();
   for (const line of hands) line.visible = false;
-  panel.say(["Look straight ahead and touch nothing."], ["It starts by itself and takes about two minutes. Opening a menu stops it. Nothing is sent."]);
+  panel.say(...readyWords);
+  status.textContent = "In VR.";
   cube.visible = false;
   place = 5;
   // Its shader is made now, not in a step.
   layersOn(1);
+  if (renderer.getContext().isContextLost()) {
+    lostRun = true;
+    fail(stopped);
+  } else if (noLayers) fail(noLayers);
 }
 /** Frames until the panel is put in front of them: a new session's first ones don't know yet where the head is. */
 let place = 0;
@@ -277,6 +286,91 @@ function finish() {
   });
 }
 
+// ---- When it can't go on. Somebody stands in a headset waiting, so it never just stays as it is.
+/** When this run began, since when the room has been in plain view, and when a frame was last really drawn. */
+let begun = 0, inView = 0, drew = 0;
+/** It has said that something stands in front of the room; a frame of this run has thrown. */
+let waiting = false, broken = false;
+const running = () => phase === "ready" || phase === "warm" || phase === "steps";
+/** On the panel if anything can still be drawn, on the flat page in any case. */
+function fail(why: string) {
+  if (!running()) return;
+  stop(why);
+  leaveTheDark();
+}
+/** If nothing is drawn within five seconds from now, VR ends, so they see the flat page and not a black room. */
+function leaveTheDark() {
+  const from = performance.now(), session = renderer.xr.getSession();
+  if (session) setTimeout(() => { if (drew <= from && renderer.xr.getSession() === session) leave(session); }, 5000);
+}
+const leave = (session: XRSession) => void session.end().catch(() => {});
+const stopped = "This browser stopped drawing. Leave VR and try again.";
+/** A run was stopped because the graphics were lost: once they are back, it says so. */
+let lostRun = false;
+renderer.domElement.addEventListener("webglcontextlost", () => {
+  lostRun ||= running();
+  fail(stopped);
+  leaveTheDark();
+});
+/**
+ * The graphics are back, all of three.js's own with them, but what the headset draws from was made with the lost ones:
+ * given the session again, three.js makes that anew. If that fails, nothing would ever show, so VR ends.
+ */
+renderer.domElement.addEventListener("webglcontextrestored", async () => {
+  const session = renderer.xr.getSession(), say = lostRun;
+  lostRun = false;
+  // It may have come in the middle of beginning.
+  if (say || running()) end(["Stopped: no result."], ["This browser stopped drawing for a moment."]);
+  if (!session) return;
+  leaveTheDark();
+  try {
+    await (renderer.getContext() as WebGL2RenderingContext).makeXRCompatible();
+    if (renderer.xr.getSession() === session) await renderer.xr.setSession(session);
+    place = 5;
+  } catch (error) {
+    console.error("Empty room: the headset's picture could not be made again", error);
+    leave(session);
+  }
+});
+/**
+ * Why no run on this page can count. A layer that isn't drawn costs nothing, and the numbers would look like an answer.
+ * three.js looks at a shader once, so a second run would not hear of it.
+ */
+let noLayers = "";
+renderer.debug.onShaderError = (gl, program) => {
+  const lost = gl.isContextLost();
+  console.error("Empty room: a shader failed", lost ? "(graphics context lost)" : gl.getProgramInfoLog(program));
+  if (!lost) noLayers = "This browser couldn't draw what the test needs. Leave VR and open this page again.";
+  fail(noLayers || stopped);
+};
+/** Once a second, by the clock: frames may be what is missing. */
+function watch() {
+  const session = renderer.xr.getSession(), now = performance.now();
+  if (!session || !running()) return;
+  if (session.visibilityState !== "visible") {
+    inView = 0;
+    if (waiting || now - begun < 15_000) return;
+    waiting = true;
+    status.textContent = "Something is in front of the room. Close it, and the test starts by itself.";
+    panel.say(["Waiting for you."], [status.textContent]);
+    return;
+  }
+  inView ||= now;
+  if (waiting) {
+    waiting = false;
+    status.textContent = "In VR.";
+    panel.say(...readyWords);
+  }
+  if (now - Math.max(drew, inView) > 5000) fail(stopped);
+  // It takes about nine seconds.
+  else if (phase !== "steps" && now - inView > 15_000) {
+    fail("It couldn't begin. Leave VR and try again.");
+    // Whatever kept it, it may show nothing either.
+    leave(session);
+  }
+}
+setInterval(watch, 1000);
+
 cube.onBeforeRender = () => {
   // Asked once a run: the answer has to come back from the graphics side.
   if (phase !== "warm" || eye) return;
@@ -289,6 +383,16 @@ cube.onBeforeRender = () => {
 
 renderer.setAnimationLoop(() => {
   if (!renderer.xr.isPresenting) return;
+  try {
+    frame();
+    if (!renderer.getContext().isContextLost()) drew = performance.now();
+  } catch (error) {
+    if (!broken) console.error("Empty room:", error);
+    broken = true;
+    fail(stopped);
+  }
+});
+function frame() {
   const now = performance.now();
   // Everything a step adds to the page comes first, before anything is drawn.
   const sum = smallSum();
@@ -315,7 +419,7 @@ renderer.setAnimationLoop(() => {
   cube.rotation.y = now / 3000;
   if (place && !--place) bring(panel.mesh, 1.5, 0.05);
   renderer.render(scene, camera);
-});
+}
 function onward(now: number) {
   const next = nextStep(done, rate);
   if (!next) return finish();
@@ -340,9 +444,10 @@ function ask() {
     });
     // The one thing Forge doesn't ask for: both browsers at 72, where a page may choose.
     if (session.supportedFrameRates?.includes(72)) await session.updateTargetFrameRate(72).catch(() => {});
+    // Graphics lost in the last visit leave the page's own picture without a size.
+    renderer.setSize(innerWidth, innerHeight);
     await renderer.xr.setSession(session);
     enter.hidden = true;
-    status.textContent = "In VR.";
     begin();
   }).catch(() => { status.textContent = "Press Enter VR."; }).finally(() => { asking = null; });
 }
@@ -363,4 +468,4 @@ async function open() {
 }
 void open();
 // For the trial alone: what the layers draw, looked at from outside.
-if ("__xr" in window) Object.assign(window, { __room: { get now() { return { phase, step, done, rate, layers: veil.visible ? over.instanceCount : 0 }; }, renderer, scene, camera, layersOn } });
+if ("__xr" in window) Object.assign(window, { __room: { get now() { return { phase, run, step, done, rate, layers: veil.visible ? over.instanceCount : 0 }; }, renderer, scene, camera, layersOn, over: veil.material.uniforms.over } });
