@@ -38,7 +38,7 @@ your BitRelay allowance; the kit plugin 0.166.1; and the BitUnlock steps up to l
 Update BitBrowser first: **Menu → Updates → Check for updates**. The feed offers the Dev 2026-12-21-voice build. VR starts in
 BitBrowser now. You never type an address on the Quest: each check says which door, menu or button to use.
 
-- [ ] **2. New Quest 3S checks,** each once it is out (111, 112, 114, 115, 116 and 117 are ready now):
+- [ ] **2. New Quest 3S checks,** each once it is out (111, 112, 114 to 118 and 121 are ready now):
   - **Quest check 111. The Forge over water:** the brush, your hands and the menu's guide lines, at Lantern Tarn.
     Live since 2026-12-21. On the wrist: Worlds, then Performance tests, then Lantern Tarn.
   - **Quest check 112. The BitBrowser Dev picker build:** the file picker, staying signed in, the microphone and
@@ -46,7 +46,7 @@ BitBrowser now. You never type an address on the Quest: each check says which do
     keyboard's microphone still freeze the screen?
   - **Quest check 113. The Forge's Quest target: done in the Quest's own browser** (2026-12-22): 65 to 67 frames a second.
     BitBrowser gave 43.7 the same evening. Once more in both when BitBrowser's next speed build is out; the orchestrator
-    says when. **Part B, sculpting, is ready now:** the ground should stay with your hand (Forge 971616bc). Four minutes.
+    says when. **Part B, sculpting, is ready now:** the ground should stay with your hand (Forge ec0fc1ac). Four minutes.
   - **Quest check 114. The Agents menu in VR:** your threads and chat in one headset panel, drafts, long replies
     paged on the wrist, and sending me "VR test". Live now (BitPortal 3042d5e).
   - **Quest check 115. Which keys the headset's keyboard has:** two minutes, once in Meta's browser and once in
@@ -54,6 +54,7 @@ BitBrowser now. You never type an address on the Quest: each check says which do
   - **Quest check 116. Typing over a world with something in your hand:** two minutes, in the Grove. Live since kit 0.173.0.
   - **Quest check 117. Signing in from BitPortal's front page:** three minutes, in BitBrowser. Live now (BitPortal 8f940b73).
   - **Quest check 118. Pressing VR before the menu is open:** two minutes. Live now (Forge 997c48bb).
+  - **Quest check 121. The empty room, in both browsers:** two minutes in each, on the same evening. Live now (Forge ec0fc1ac).
 - [ ] **3. Older Quest checks, still unanswered:** posting or following in a world signed in by phone, and checks
   105 to 110 (a far door by the trigger, a COMBATRIG contract without the freeze, a blocked world's warning, the arm
   menu staying on its arm, the doors clear again, the Agents tab in BitBrowser).
