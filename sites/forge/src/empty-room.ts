@@ -4,6 +4,7 @@
 import * as T from "three";
 import { arrivalParam, buildArrivalUrl, stripArrivalParam } from "@nswp/core";
 import { sessionInit } from "../../../packages/sdk/src/arrive.js";
+import { HeadsetLoad } from "./headset-load.js";
 import { ranLine, whatRan } from "./ran.js";
 import { countMs, large, nextStep, rateOf, read, rest, settleMs, stepWords, type Done, type Part, type Step } from "./room-steps.js";
 
@@ -62,8 +63,8 @@ function spend(ms: number) {
 }
 
 // ---- Words in the room.
-type Button = { label: string; act(): void };
-const wide = 1024, high = 760;
+type Button = { label: string; quiet?: boolean; act(): void };
+const wide = 1024, high = 860;
 class Sign {
   readonly mesh: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>;
   private readonly g: CanvasRenderingContext2D;
@@ -89,7 +90,7 @@ class Sign {
     g.textBaseline = "top";
     g.textAlign = "left";
     let y = 36;
-    for (const [lines, colour, px] of [[big, "#f3f7f6", 54], [small, "#d5e0de", 32]] as const) {
+    for (const [lines, colour, px] of [[big, "#f3f7f6", 48], [small, "#d5e0de", 32]] as const) {
       g.fillStyle = colour;
       g.font = (px > 40 ? "600 " : "") + px + "px system-ui, sans-serif";
       for (const line of lines) for (const part of wrapped(g, line)) { g.fillText(part, 48, y); y += px * 1.24; }
@@ -100,9 +101,9 @@ class Sign {
     g.font = "600 38px system-ui, sans-serif";
     buttons.forEach((b, i) => {
       const at = this.place(i);
-      g.fillStyle = "#9cf5e3";
+      g.fillStyle = b.quiet ? "#26363a" : "#9cf5e3";
       g.fillRect(at.x, at.y, at.w, at.h);
-      g.fillStyle = "#101719";
+      g.fillStyle = b.quiet ? "#f3f7f6" : "#101719";
       g.fillText(b.label, at.x + at.w / 2, at.y + at.h / 2, at.w - 20);
     });
     this.mesh.material.map!.needsUpdate = true;
@@ -147,22 +148,42 @@ const hands = [0, 1].map((i) => {
 });
 
 // ---- The browser's own graphics timer, where there is one. Extra: the test is the same without it.
+/** `gpuMs` in hundredths of a millisecond. */
 type Timed = { gpuMs?: number | null; gpuMHz?: number | null } | null;
 const nswp = (globalThis as { nswp?: { can?(what: string): unknown; gpuTime?(seconds: number): Promise<Timed> } }).nswp;
 let timing = false;
 const timed = new Map<Part, Timed>();
-/** One call at a time, and over before the next part begins: A and C last 42 seconds, B six at the least. */
+/** A and C, which last 42 seconds each. One call at a time. */
 async function timePart(part: Part, now: number) {
-  if (timing || nswp?.can?.("gpuTime") !== true || !nswp.gpuTime) return;
+  if (part === "B" || timing || nswp?.can?.("gpuTime") !== true || !nswp.gpuTime) return;
   timing = true;
-  const answer = await nswp.gpuTime(part === "B" ? 5 : 30).catch(() => null);
+  const answer = await nswp.gpuTime(30).catch(() => null);
   timing = false;
   if (run === now) timed.set(part, answer);
 }
 const chipWords = () => {
-  const parts = [...timed].flatMap(([part, t]) => (t && typeof t.gpuMs === "number" ? [part + " " + t.gpuMs.toFixed(1) + " ms" + (typeof t.gpuMHz === "number" ? " at " + t.gpuMHz + " MHz" : "")] : []));
-  return parts.length ? ["Graphics chip: " + parts.join(" · ")] : [];
+  const parts = [...timed].flatMap(([part, t]) => (t && typeof t.gpuMs === "number" ? [(part === "A" ? "" : "with layers ") + (t.gpuMs / 100).toFixed(1) + " ms" + (typeof t.gpuMHz === "number" ? " at " + t.gpuMHz + " MHz" : "")] : []));
+  return parts.length ? ["Graphics chip: " + parts.join(", ")] : [];
 };
+
+/** BitBrowser's switch for overlapped frames changes what part C measures. It says how it stood once its readings end. */
+let load: HeadsetLoad | null = null, ended: Promise<unknown> = Promise.resolve();
+function loadBegins() {
+  const mine = (load = new HeadsetLoad());
+  // The last run's readings end first.
+  void ended.then(() => { if (load === mine) mine.start(); });
+}
+/** The line for the panel, or null from a browser that has no such readings. A stopped run ends them too. */
+async function loadEnds() {
+  const mine = load;
+  load = null;
+  if (!mine) return null;
+  const tells = nswp?.can?.("load") === true, over = mine.end();
+  ended = over;
+  await over;
+  const on = (mine.vr as { overlapFrames?: unknown } | null)?.overlapFrames;
+  return tells ? "Overlap frames: " + (on === true ? "on" : on === false ? "off" : "not known") : null;
+}
 
 // ---- The test.
 let phase: "flat" | "ready" | "warm" | "steps" | "over" = "flat";
@@ -177,6 +198,7 @@ function begin() {
   run++;
   done = [];
   timed.clear();
+  loadBegins();
   phase = "ready";
   since = performance.now();
   for (const line of hands) line.visible = false;
@@ -209,14 +231,14 @@ const outcome = (): Done => ({ ...step, ms: (last - first) / (counted - 1), fps:
 const build = document.querySelector<HTMLMetaElement>('meta[name="nswp-build"]')?.content.slice(0, 8) ?? "?";
 const ran = () => {
   const what = whatRan({ emulated: "__xr" in window, person: null });
-  return [ranLine(what), [eye + " an eye", (samples ?? "not known") + (samples === null ? " samples" : samples === 1 ? " sample" : " samples"), route, "page " + build].join(" · ")];
+  return [ranLine(what), [eye + " an eye", samples === null ? "samples not known" : samples ? samples + " samples" : "no smoothing", route, "page " + build].join(" · ")];
 };
 function flat(big: string[], small: string[], steps: string[] = []) {
   shown.replaceChildren(...big.map((t) => Object.assign(document.createElement("h2"), { textContent: t })), ...small.map((t) => Object.assign(document.createElement("p"), { textContent: t })));
   all.replaceChildren(...steps.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
 }
 const buttons: Button[] = [{ label: "Again", act: begin }, {
-  label: "Back to Forge",
+  label: "Back to Forge", quiet: true,
   act: () => location.assign(buildArrivalUrl(new URL("/", location.origin).href, { immersive: true })),
 }];
 function end(big: string[], small: string[], steps: string[] = []) {
@@ -231,13 +253,28 @@ function end(big: string[], small: string[], steps: string[] = []) {
   flat(big, small, steps);
   status.textContent = "";
 }
-const stop = (why: string) => end(["Stopped: no result."], [why]);
+function stop(why: string) {
+  end(["Stopped: no result."], [why]);
+  void loadEnds();
+}
 function finish() {
-  const r = read(done, rate, rateSaid), big = large(r), small = [...rest(r), ...chipWords(), ...ran()];
-  end(big, small, done.map((d) => stepWords(d, rate)));
-  try {
-    localStorage.setItem(before, JSON.stringify({ big, small }));
-  } catch { /* It stands here all the same. */ }
+  const r = read(done, rate, rateSaid), big = large(r), first = [...rest(r), ...chipWords()], last = ran(), steps = done.map((d) => stepWords(d, rate));
+  const keep = (small: string[]) => {
+    try {
+      localStorage.setItem(before, JSON.stringify({ big, small }));
+    } catch { /* It stands here all the same. */ }
+  };
+  end(big, [...first, ...last], steps);
+  keep([...first, ...last]);
+  // The result stands at once. This line joins it when the browser answers, about 0.4 seconds later.
+  const now = run;
+  void loadEnds().then((line) => {
+    if (!line || run !== now) return;
+    const small = [...first, line, ...last];
+    panel.say(big, small, buttons);
+    flat(big, small, steps);
+    keep(small);
+  });
 }
 
 cube.onBeforeRender = () => {
@@ -245,7 +282,8 @@ cube.onBeforeRender = () => {
   if (phase !== "warm" || eye) return;
   const view = (renderer.xr.getCamera().cameras[0] as T.PerspectiveCamera & { viewport?: T.Vector4 } | undefined)?.viewport, gl = renderer.getContext();
   eye = view ? view.z + " × " + view.w : "size not known";
-  samples = (gl.getParameter(gl.SAMPLES) as number) || null;
+  const said: unknown = gl.getParameter(gl.SAMPLES);
+  samples = typeof said === "number" ? said : null;
   route = "XRProjectionLayer" in window && renderer.xr.getBaseLayer() instanceof XRProjectionLayer ? "projection layer" : "base layer";
 };
 

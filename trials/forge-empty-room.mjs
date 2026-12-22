@@ -40,6 +40,20 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
   await ctx.addInitScript(`${PACE}; ${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });
     { const xr = navigator.xr, ask = xr.requestSession.bind(xr); xr.requestSession = async (...a) => { window.__asked = a; return (window.__session = await ask(...a)); }; }`);
+  // What BitBrowser adds: it takes one call at a time, and says its switch for overlapped frames once its readings end.
+  await ctx.addInitScript(() => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)), told = (window.__told = { calls: [], wrong: [] });
+    let on = false, busy = 0;
+    window.nswp = {
+      can: (what) => what === "load" || what === "gpuTime",
+      async load(what) {
+        told.calls.push(what); if (busy++) told.wrong.push("two at once"); if ((what === "start") === on) told.wrong.push(what + " out of turn");
+        on = what === "start"; await wait(400); busy--;
+        return on ? true : { load: {}, vr: { overlapFrames: window.__overlap } };
+      },
+      async gpuTime(seconds) { await wait(seconds * 1000); return { gpuMs: 140, gpuMHz: 599, seconds }; },
+    };
+  });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => { refused.add(ws.url()); ws.close(); });
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
@@ -104,10 +118,11 @@ try {
   };
   const runs = [];
   const go = async (name, pace) => {
-    await ev((p) => Object.assign(window.__pace, p), pace);
+    await ev((p) => { Object.assign(window.__pace, p); window.__overlap = p.turns ? false : p.said; }, pace);
     await press(.25, .9);
     check(name + ": one press starts it", (await now()).phase === "ready");
     const from = Date.now(), over = await until(() => now().then((r) => r?.phase === "over"), 170000);
+    await page.waitForTimeout(1200);
     const got = { seconds: Math.round((Date.now() - from) / 1000), words: await words(), done: (await now()).done };
     check(name + ": it comes to an end", over, got.seconds + " s, " + got.done.length + " steps");
     for (const line of got.words) console.log("      ", line);
@@ -115,17 +130,18 @@ try {
     runs.push(got); await page.waitForTimeout(300); await pic("3-" + name.replace(/ /g, "-"));
     return got;
   };
-  const one = await go("overlapping", { own: 3, layer: 1.5, turns: false });
-  const two = await go("overlapping again", { own: 3, layer: 1.5, turns: false });
+  const one = await go("overlapping", { own: 3, layer: 1.5, turns: false, said: true });
+  const two = await go("overlapping again", { own: 3, layer: 1.5, turns: false, said: null });
   const apart = one.done.map((d, i) => Math.abs(d.fps - (two.done[i]?.fps ?? 0))).sort((x, y) => x - y);
-  const held = (r, i) => +/: (\d+) ms/.exec(r.words[i])?.[1], own = (r) => /part: ([\d.]+) ms, with half the layers ([\d.]+) ms/.exec(r.words[2])?.slice(1).map(Number) ?? [NaN, NaN];
-  check("two runs give the same two numbers, or one step apart", [0, 1].every((i) => Math.abs(held(one, i) - held(two, i)) <= 3), [one.words.slice(0, 2), two.words.slice(0, 2)]);
-  check("and the browser's own part within 1.5 ms", own(one).every((ms, i) => Math.abs(ms - own(two)[i]) <= 1.5), [own(one), own(two)]);
+  const pair = (line) => /: ([\d.]+) ms, with layers ([\d.]+)/.exec(line)?.slice(1).map(Number) ?? [NaN, NaN], own = (r) => pair(r.words[0]), held = (r) => pair(r.words[1]);
+  check("two runs hold the same page work, or one step apart", held(one).every((ms, i) => Math.abs(ms - held(two)[i]) <= 3), [held(one), held(two)]);
+  check("and find the browser's own part within 1.5 ms", own(one).every((ms, i) => Math.abs(ms - own(two)[i]) <= 1.5), [own(one), own(two)]);
   console.log("       pictures a second, step by step, two runs apart: middle", apart[apart.length >> 1]?.toFixed(2), "most", apart.at(-1)?.toFixed(2));
   const turns = await go("taking turns", { own: 3, layer: 1.5, turns: true });
-  check("page work alone is the same in both kinds, or one step apart", Math.abs(held(two, 0) - held(turns, 0)) <= 3, [two.words[0], turns.words[0]]);
-  const on = turns.done.find((d) => d.part === "C").layers * 1.5, more = (r) => own(r)[1] - own(r)[0];
-  check("with layers, the own part grows by their time only where they take turns", Math.abs(more(two)) < 1.5 && Math.abs(more(turns) - on) < 1.5, { overlapping: more(two).toFixed(1), turns: more(turns).toFixed(1), layers: on });
+  check("page work alone is the same in both kinds, or one step apart", Math.abs(held(two)[0] - held(turns)[0]) <= 3, [held(two), held(turns)]);
+  check("the words are right for each kind", [one, two].every((r) => /^Page work and graphics overlap /.test(r.words[2])) && /take turns/.test(turns.words[2]), [one, two, turns].map((r) => r.words[2]));
+  check("the browser's switch is named, and not guessed", [one, two, turns].map((r) => r.words.find((w) => /^Overlap frames/.test(w))).join() === "Overlap frames: on,Overlap frames: not known,Overlap frames: off");
+  check("its graphics time is in milliseconds", turns.words.includes("Graphics chip: 1.4 ms at 599 MHz, with layers 1.4 ms at 599 MHz"), turns.words.find((w) => /^Graphics chip/.test(w)));
 
   await ev(() => window.__session.end()); await page.waitForTimeout(600);
   check("after VR the result stands on the page, with every step", (await words())[0] === turns.words[0] && (await ev(() => document.querySelectorAll("#steps li").length)) === turns.done.length && await page.locator("#enter").isVisible());
@@ -142,6 +158,9 @@ try {
   await until(() => now().then((r) => r?.phase === "warm"), 20000);
   await ev(() => { Object.defineProperty(window.__session, "visibilityState", { configurable: true, get: () => "hidden" }); window.__session.dispatchEvent(new Event("visibilitychange")); delete window.__session.visibilityState; });
   check("no address but Forge's was asked for", !refused.size, [...refused].join(" "));
+  await page.waitForTimeout(1200);
+  const told = await ev(() => window.__told);
+  check("the browser's readings are begun and ended in turn, also by a stopped run", !told.wrong.length && told.calls.length >= 4 && told.calls.at(-1) === "end", told);
   check("no errors", !errors.length, errors.join(" ; "));
   await press(.75, .9);
   check("Back to Forge goes back", await until(async () => new URL(page.url()).pathname === "/", 10000), new URL(page.url()).pathname);

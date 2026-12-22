@@ -28,40 +28,62 @@ it("goes up and down with page work, up with layers until two miss, and again on
   expect(done.length * (settleMs + countMs)).toBeLessThan(120_000);
 });
 
-it("tells a browser whose page work and graphics take turns from one where they overlap", () => {
+it("says which of the two kinds a browser is, in words", () => {
   const over = go({ own: 3, layer: 1.5, turns: false }).r, turns = go({ own: 3, layer: 1.5, turns: true }).r;
-  expect([over.a.held, over.c!.held]).toEqual([9, 9]);
-  expect([turns.a.held, turns.c!.held]).toEqual([9, 3]);
-  expect(large(turns)).toEqual(["Page work: 9 ms", "With half the layers: 3 ms"]);
-  // Finer than any step: four layers of 1.5 ms stand in a frame only where they take turns.
-  expect([over.fixed, over.fixedOn]).toEqual([expect.closeTo(3), expect.closeTo(3)]);
-  expect([turns.fixed, turns.fixedOn]).toEqual([expect.closeTo(3), expect.closeTo(9)]);
-  expect(rest(turns)[0]).toBe("The browser's own part: 3.0 ms, with half the layers 9.0 ms");
+  expect(large(over)).toEqual(["Own part: 3.0 ms, with layers 3.0", "Page work held: 9 ms, with layers 9"]);
+  expect(rest(over)[0]).toBe("Page work and graphics overlap (share 0.00)");
+  // Seven layers of 1.5 ms held, four used: 6 ms more, where 4/7 of the 10.9 ms it had free is 6.2.
+  expect([turns.layers, turns.layersOn]).toEqual([7, 4]);
+  expect(large(turns)).toEqual(["Own part: 3.0 ms, with layers 9.0", "Page work held: 9 ms, with layers 3"]);
+  expect(rest(turns).slice(0, 2)).toEqual(["Page work and graphics take turns (share 0.96)", "Layers: 7 held, 4 used with page work"]);
 });
 
-it("gives the browser's own part only where frames grow with the work", () => {
-  expect(go({ own: 4.5, layer: 1.5, turns: false }).r.fixed).toBeCloseTo(4.5);
-  const jumps = go({ own: 4.5, layer: 1.5, turns: false, jumps: true }).r;
-  expect(jumps.fixed).toBeNull();
-  expect(jumps.a.held).toBe(9);
-  expect(rest(jumps)[0]).toMatch(/not known/);
+it("never takes one kind for the other, uneven frames or not, where the steps alone often can't tell", () => {
+  let n = 7, oneStep = 0;
+  const some = () => (n = (n * 48271) % 2147483647) / 2147483647;
+  for (let i = 0; i < 400; i++) {
+    const turns = i % 2 === 0, b = { own: 1 + some() * 6, layer: 0.3 + some() * 2, turns };
+    const { r } = go(b, (_s, ms) => Math.max(1000 / 72, ms + (some() - 0.5) * 0.6));
+    expect([turns ? "turns" : "overlap", "unclear"]).toContain(r.kind.kind);
+    if (turns && r.kind.kind === "turns" && work.indexOf(r.a.held as 0) - (r.c!.held === null ? -1 : work.indexOf(r.c!.held as 0)) < 2) oneStep++;
+  }
+  expect(oneStep).toBeGreaterThan(50);
+});
+
+it("doesn't lose the own part to one uneven step", () => {
+  const { r } = go({ own: 3, layer: 1.5, turns: false }, (s, ms) => (s.work === 15 ? ms - 1.8 : ms));
+  expect(r.own.ms).toBeCloseTo(2.4);
+});
+
+it("goes by the steps where frames jump to two refreshes, and a single step down is not clear", () => {
+  const over = go({ own: 4.5, layer: 1.5, turns: false, jumps: true }).r, turns = go({ own: 1, layer: 1.5, turns: true, jumps: true }).r;
+  expect([over.own.ms, over.ownOn!.ms, over.kind]).toEqual([null, null, { kind: "overlap", share: null }]);
+  expect(large(over)).toEqual(["Page work held: 9 ms, with layers 9", "Own part: not known"]);
+  expect([turns.a.held, turns.c!.held, turns.kind.kind]).toEqual([12, 6, "turns"]);
+  const one = go({ own: 3, layer: 1.5, turns: false, jumps: true }, (s, ms) => (s.part === "C" && s.work >= 9 ? 27.8 : ms)).r;
+  expect([one.a.held, one.c!.held, rest(one)[0]]).toEqual([9, 6, "Not clear whether page work and graphics overlap. Run it again."]);
+});
+
+it("reads nothing from layers that are too light to fill a frame", () => {
+  const light = go({ own: 3, layer: 0.05, turns: true }).r;
+  expect([light.allLayers, light.kind]).toEqual([true, { kind: "unclear", share: null }]);
 });
 
 it("says when up and down disagree by more than a step, and not for one", () => {
   const warmer = (from: number) => go({ own: 3, layer: 1.5, turns: false }, (s, ms) => (s.part === "A" && s.way === "down" && s.work >= from ? 20 : ms)).r;
   expect(warmer(9).a).toEqual({ held: 6, up: 9, down: 6, clear: true });
-  expect(large(warmer(3))[0]).toBe("Page work: not clear, 9 ms going up and 0 ms going down");
+  expect(large(warmer(3)).join()).toContain("Page work held: not clear (9 going up, 0 going down), with layers 9");
 });
 
 it("ends in words when a browser holds everything, or nothing", () => {
   const strong = go({ own: 0, layer: 0.01, turns: false }, () => 1000 / 72);
   expect(strong.r.allLayers && strong.r.layers === layers.at(-1)).toBe(true);
-  expect(large(strong.r)[0]).toBe("Page work: 18 ms or more");
+  expect(large(strong.r)[0]).toBe("Page work held: 18 ms or more, with layers 18 or more");
   const weak = go({ own: 20, layer: 1, turns: true });
   expect(layersHeld(weak.done, 72)).toBe(0);
   expect(weak.done.length).toBe(16);
-  expect(large(weak.r)).toEqual(["Page work: none", "With half the layers: not measured"]);
-  expect(rest(weak.r)[1]).toBe("Layers: not even one");
+  expect(large(weak.r)).toEqual(["Page work held: none, with layers not measured", "Own part: 20.0 ms, with layers not measured"]);
+  expect(rest(weak.r).slice(0, 2)).toEqual(["Not clear whether page work and graphics overlap. Run it again.", "Layers: not even one held"]);
 });
 
 it("counts against the rate the headset really has, and says when it isn't 72", () => {
@@ -78,10 +100,11 @@ it("counts against the rate the headset really has, and says when it isn't 72", 
   expect(rest(fast)[3]).toMatch(/90 pictures.*Not 72/);
 });
 
-it("says when the processor's own speed changed between steps", () => {
-  const { done } = go({ own: 3, layer: 1.5, turns: false });
-  const slow = done.map((d, i) => ({ ...d, sum: i > 20 ? 0.36 : 0.3 }));
-  expect(rest(read(slow, 72, true))[2]).toBe("Processor check: 0.30 ms, from 0.30 to 0.36");
-  expect(rest(read(done, 72, true))[2]).toBe("Processor check: 0.30 ms, steady");
-  expect(work.at(-1)).toBe(18);
+it("reads nothing when the processor ran at another speed in part C, and lets the other steps differ", () => {
+  const { done } = go({ own: 3, layer: 1.5, turns: false }), slower = (part: string, sum: number) => read(done.map((d) => (d.part === part ? { ...d, sum } : d)), 72, true);
+  expect(rest(slower("C", 0.38)).filter((_, i) => i === 0 || i === 2)).toEqual([
+    "Not clear whether page work and graphics overlap. Run it again.", "Processor check: 0.30 ms, with layers 0.38. Too far apart: its speed changed",
+  ]);
+  expect(rest(slower("C", 0.35))[2]).toBe("Processor check: 0.30 ms, with layers 0.35");
+  expect(slower("B", 0.6).kind.kind).toBe("overlap");
 });
