@@ -2,7 +2,8 @@ import { sampleView } from "./scene-benchmark.js";
 export { sampleView };
 import { AddedLoad, disturbedLine, findLoops, fixedLoops, keepLoad, lastLoad, loadSteps, loadTest, loadViews, partsLine, stepsLines, stepsVerdict, vrLine, type Steps } from "./added-load.js";
 import { inBitBrowser } from "./ran.js";
-import { chipLine, DrawnRun, drawnLine, graphicsTime, knownRate, SpeedShare, visitLine, watchVR } from "./speed-report.js";
+import { groundIs, groundLast, orderLines, orderS, ordersSent, orderSteps, orderVerdict, orderViews, type OrderStep } from "./ground-order.js";
+import { chipLine, DrawnRun, drawnLine, drawnNow, graphicsFigures, graphicsTime, knownRate, SpeedShare, visitLine, watchVR } from "./speed-report.js";
 import { runningBuild } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -50,7 +51,7 @@ export function installBenchmark(
     status = "",
     result: ((device: string) => object) | undefined,
     // The wrist readout of the finished run: the answer, the worst view, one row per view, and where it ran.
-    lines: { verdict: string; worst: string; views: string[]; identity: string; drawn: string; chip: string; paced: string; visit: string; vr?: string; parts?: string; disturbed?: string; same?: string } | undefined,
+    lines: { verdict: string; worst: string; views: string[]; identity: string; drawn: string; chip: string; paced: string; visit: string; vr?: string; parts?: string; disturbed?: string; same?: string; orders?: string[] } | undefined,
     aborted = false;
   const available = () =>
     !!xr?.isPresenting &&
@@ -126,22 +127,26 @@ export function installBenchmark(
       const rows: Row[] = [],
         readings: ReadoutRow[] = [],
         gaps: number[][] = [];
-      for (const [name, x, z, yaw] of stops) {
-        view = name;
+      /** Lands and waits until all is still. `restart` counts frames anew, `pass` ends at once when anything interrupts. */
+      const stand = async (x: number, z: number, yaw: number, limit: number) => {
         const frames: number[][] = [];
-        let prev = performance.now(),
+        let prev = 0,
           measuring = false;
         const inPlace = () => Math.hypot(kit.head.x - x, kit.head.z - z) <= 1;
-        const deadline = prev + (steps ? 120000 : 45000);
-        const count = () => { forge.benchmarkFrame = (now, calls, triangles, work) => {
-          if (!valid() || (measuring && !inPlace()) || frames.length >= 12000) {
-            stop();
-            return;
-          }
-          frames.push([now - prev, calls, triangles, work]);
-          prev = now;
-        }; };
-        count();
+        const deadline = performance.now() + limit;
+        const restart = () => {
+          frames.length = 0;
+          prev = performance.now();
+          forge.benchmarkFrame = (now, calls, triangles, work) => {
+            if (!valid() || (measuring && !inPlace()) || frames.length >= 12000) {
+              stop();
+              return;
+            }
+            frames.push([now - prev, calls, triangles, work]);
+            prev = now;
+          };
+        };
+        restart();
         const settle = async (landed: boolean) => {
           for (;;) {
             guard();
@@ -163,6 +168,15 @@ export function installBenchmark(
             guard();
           }
         };
+        const still = () => {
+          const a = forge.adaptiveReading();
+          if (a.busy || a.failed || a.stream?.failures || !inPlace()) throw Error("View changed");
+        };
+        return { frames, restart, settle, pass, still };
+      };
+      for (const [name, x, z, yaw] of stops) {
+        view = name;
+        const { frames, restart, settle, pass, still } = await stand(x, z, yaw, steps ? 120000 : 45000);
         const measure = async (loops: number) => {
           extra!.graphics(loops);
           await pass(settleS);
@@ -181,17 +195,14 @@ export function installBenchmark(
           view = steps ? name + ", " + loadSteps[step] : name;
           if (steps) {
             // The nine views keep what came before: their row holds the landing's longest gap.
-            frames.length = 0;
-            prev = performance.now();
-            count();
+            restart();
             extra!.set(step, 0);
             if (step === 2) {
               const tries: [number, number][] = [], { loops, loopsFrom } = amount!;
               loops.push(loopsFrom === "fixed" ? again?.[loops.length] ?? fixedLoops! : await findLoops(measure, loops.at(-1), tries));
               if (tries.length) log.tries(tries);
               extra!.set(step, loops.at(-1)!);
-              frames.length = 0;
-              prev = performance.now();
+              restart();
             }
             await pass(settleS);
             await settle(true);
@@ -204,8 +215,7 @@ export function installBenchmark(
           await pass(seconds);
           log.end(view);
           forge.benchmarkFrame = undefined;
-          const a = forge.adaptiveReading();
-          if (a.busy || a.failed || a.stream?.failures || !inPlace()) throw Error("View changed");
+          still();
           if (!steps) rows.push(sampleView(name, frames, split));
           readings.push(viewRow(view, frames, split, forge.testClock.gpu.take()));
           gaps.push(frames.slice(split).map((f) => f[0]));
@@ -238,18 +248,51 @@ export function installBenchmark(
         seconds,
         rows: measured,
       };
+      // Part two, where graphics can be timed. If it is stopped, part one still stands.
+      let orders: OrderStep[] | null = null;
+      const compared = !!more.steps && (more.graphics === "bitbrowser" || emulatedXR());
+      if (compared)
+        try {
+          const list: OrderStep[] = [], picture = JSON.stringify(drawnNow(xr));
+          for (const [place, x, z, yaw] of orderViews) {
+            const { frames, restart, settle, pass, still } = await stand(x, z, yaw, 120000);
+            for (const last of orderSteps) {
+              groundLast(kit.scene, last);
+              restart();
+              await pass(settleS);
+              await settle(true);
+              const split = frames.length;
+              forge.testClock.gpu.take();
+              const asked = graphicsFigures(orderS);
+              await pass(orderS);
+              forge.benchmarkFrame = undefined;
+              still();
+              if (!groundIs(kit.scene, last) || JSON.stringify(drawnNow(xr)) !== picture) throw Error("Drawing changed");
+              const own = forge.testClock.gpu.take(), told = await asked, seen = viewRow(place, frames, split, null);
+              guard();
+              list.push({ place, last, frames: seen.frames, calls: seen.calls, triangles: seen.triangles, ...(told ?? { gpuMs: own, MHz: null, busy: null, seconds: null }) });
+            }
+          }
+          orders = list;
+          more.steps!.drawOrders = ordersSent(orders);
+        } catch {
+          /* Said on the panel, and null in the report. */
+        } finally {
+          groundLast(kit.scene, false);
+        }
       lines = {
         ...(more.steps
           ? {
             verdict: (emulatedXR() ? "Not a real headset, so this says nothing about one. " : "") + stepsVerdict(measured), worst: "", views: stepsLines(measured), vr: vrLine(more.steps.vr),
             parts: partsLine(measured, more.steps.frameParts), disturbed: disturbedLine(measured, !emulatedXR() && inBitBrowser()),
             same: again ? "Same load as the run before, so the two can be compared." : "",
+            orders: compared ? [orderVerdict(orders), ...orderLines(orders)] : [],
           }
           : { verdict: verdictLine(readout), worst: worstLine(measured), views: measured.map(viewLine) }),
         identity: identityLine(readout),
         drawn: drawnLine(more), chip: chipLine(measured, more), paced: steps ? "" : pacedLine(measured), visit: visitLine(more),
       };
-      result = (device) => (more.steps ? { kind: "forge-added-load", version: 1, device, build, readout, load: more.load, ...more.steps } : {
+      result = (device) => (more.steps ? { kind: "forge-added-load", version: 1, device, build, readout, load: more.load, ...more.steps, groundOrder: orders } : {
         version: 1,
         route: "bellwater640-1",
         // compare.mjs pairs Quest 3S files only, so a file says so only where the person did.
@@ -321,7 +364,7 @@ export function installBenchmark(
   });
   const notice = [
     () => loaded
-      ? "Three places, each measured four times: as it is, with more page work, with more graphics, and as it is again. About 2 minutes. Stay still and look ahead. Open the menu to stop."
+      ? "Three places, each measured four times: as it is, with more page work, with more graphics, and as it is again. Then two places with the ground drawn in another order. About 4 minutes. Stay still and look ahead. Open the menu to stop."
       : "Nine automatic jumps and turns, about 90 seconds. Stay still and look ahead. Open the menu to stop.",
     "Uses detailed trees and asks for 72 Hz. Your settings come back afterwards.",
     () => loaded && !loadTest.send ? "Nothing is sent. You see the result, and can save it as a file." : "Nothing is sent. You see the result first, and choose.",
@@ -345,7 +388,7 @@ export function installBenchmark(
       section: "view",
       icon: "vr",
       hidden: () => !loadTest.offered(emulatedXR()) || !available() || running || !!result,
-      label: "What slows a frame here · 2 min",
+      label: "What slows a frame here · 4 min",
       act: () => open(true),
     },
     ...notice.map((label, i) => ({
@@ -407,6 +450,7 @@ export function installBenchmark(
     row("worst", () => lines?.worst ?? ""),
     ...share.rows(compare, "forge-route", unread),
     ...route.map(([name], i) => row("view-" + i, () => (lines ? lines.views[i] ?? "" : name))),
+    ...[0, 1, 2].map((i) => row("order-" + i, () => lines?.orders?.[i] ?? "")),
     row("same", () => lines?.same ?? ""),
     row("disturbed", () => lines?.disturbed ?? ""),
     row("vr", () => lines?.vr ?? ""),

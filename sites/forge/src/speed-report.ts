@@ -110,11 +110,15 @@ async function ask(seconds: number): Promise<Said> {
     return null;
   }
 }
-/** The browser's graphics time over the next seconds, in milliseconds, or null: made-up headsets have none. */
-export async function graphicsTime(seconds: number, emulated = emulatedXR()) {
+/** The browser's graphics figures over the next seconds, the time in milliseconds, or null: made-up headsets have none. */
+export async function graphicsFigures(seconds: number, emulated = emulatedXR()) {
   const said = emulated ? null : await soon(ask(seconds), seconds * 1000 + 3000);
-  return typeof said?.gpuMs === "number" ? within(said.gpuMs / 100, 600) : null;
+  return said && {
+    gpuMs: typeof said.gpuMs === "number" ? within(said.gpuMs / 100, 600) : null,
+    MHz: whole(said.gpuMHz, 2000, 1), busy: whole(said.gpuPct, 100), seconds: whole(said.seconds, 60),
+  };
 }
+export const graphicsTime = async (seconds: number, emulated = emulatedXR()) => (await graphicsFigures(seconds, emulated))?.gpuMs ?? null;
 
 const known = (d: Drawn) => Object.fromEntries(Object.entries(d).filter(([, v]) => v !== null)) as Partial<Drawn>;
 /** The two views' drawing as one, or a stop where it changed. One missed answer is no change: only two known values that differ are. */
@@ -179,7 +183,7 @@ export class DrawnRun {
   /** One clock for the whole run: the browser's if it measured anything, with nothing where it didn't, else the page's own. */
   finish(rows: ReadoutRow[]): { rows: ReadoutRow[]; more: Measured } {
     const drawn = { ...(this.page ?? nothing), ...known(this.told ?? nothing) }, { visit, load } = this;
-    const steps = this.loops && { steps: { ...this.loops, vr: vrOf(this.working.vr), frameParts: this.parts.some((p) => p) ? this.parts : null } };
+    const steps = this.loops && { steps: { ...this.loops, vr: vrOf(this.working.vr), frameParts: this.parts.some((p) => p) ? this.parts : null, drawOrders: null } };
     if (this.chips.some((c) => c && Object.values(c).some((v) => v !== null)))
       return {
         rows: rows.map((r, i) => ({ ...r, gpuMs: this.chips[i]?.gpuMs ?? null })),
@@ -305,7 +309,7 @@ export function speedReport(r: Readout, more: Measured, choice: { ran: Ran; keep
 export function stepsReport(r: Readout, more: Measured, choice: { ran: Ran }, build = runningBuild()) {
   const whole = more.steps && speedReport(r, more, { ...choice, keep: false }, build);
   if (!whole || !more.steps || r.mapName !== "bellwater640" || r.rows.length !== 12) return;
-  const { keep: _, rows, ...top } = whole, { loops, loopsFrom, vr, frameParts } = more.steps;
+  const { keep: _, rows, ...top } = whole, { loops, loopsFrom, vr, frameParts, drawOrders } = more.steps;
   // An amount can only have been measured by a browser that times graphics.
   if (loopsFrom === "measured" && !more.graphics || loops.length !== 3) return;
   const headset = choice.ran.browser === "bitbrowser" && choice.ran.device in quests;
@@ -317,6 +321,7 @@ export function stepsReport(r: Readout, more: Measured, choice: { ran: Ran }, bu
     vr: headset ? vr : null,
     rows: rows.map((x) => [...x.slice(0, 13), x[14]]),
     frameParts: headset ? frameParts : null,
+    drawOrders: headset ? drawOrders : null,
   };
 }
 export type SpeedReport = NonNullable<ReturnType<typeof speedReport>>;

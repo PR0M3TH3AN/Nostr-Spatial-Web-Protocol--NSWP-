@@ -1186,7 +1186,7 @@ async function highlandTrial() {
       await press("forge-steps");
       check("load steps: nothing starts before Start",await h.until(()=>has("forge-route-start"),5000)&&!await has("forge-route-verdict"),await items());
       await press("forge-route-start");
-      if(!await h.until(async()=>/forge-route-(verdict|status)/.test(JSON.stringify(await items())),280000))throw Error("Timeout "+JSON.stringify(await items()));
+      if(!await h.until(async()=>/forge-route-(verdict|status)/.test(JSON.stringify(await items())),400000))throw Error("Timeout "+JSON.stringify(await items()));
       const lines=Object.fromEntries(await items());
       console.log("Load steps",lines);
       check("load steps: a result, no Send",/^Not a real headset, .+ (3 ms more page work made|No answer)/.test(lines["forge-route-verdict"])&&!Object.keys(lines).some(id=>id.includes("-share-")),lines);
@@ -1196,6 +1196,9 @@ async function highlandTrial() {
       const data=JSON.parse(readFileSync(await (await download).path(),"utf8")), r=data.readout.rows;
       const each=k=>[0,4,8].map(i=>[r[i],r[i+1],r[i+2],r[i+3]].map(x=>x[k]));
       console.log("Load steps: loops",data.loops,data.loopsFrom,"work",JSON.stringify(each("workMs")),"graphics",JSON.stringify(each("gpuMs")),"fps",JSON.stringify(each("fps")));
+      console.log("Load steps: ground order",JSON.stringify(data.groundOrder?.map(o=>[o.place,o.last,o.frames,o.calls,o.triangles,o.gpuMs])),lines["forge-route-order-0"]);
+      check("load steps: the ground in both orders, twice at each of two places",data.groundOrder?.map(o=>o.place+o.last).join()==="firesfalse,firestrue,firestrue,firesfalse,ridgefalse,ridgetrue,ridgetrue,ridgefalse"&&
+        ["fires","ridge"].every(p=>{const s=data.groundOrder.filter(o=>o.place===p),same=k=>Math.max(...s.map(o=>o[k]))<=1.01*Math.min(...s.map(o=>o[k]));return same("calls")&&same("triangles");}),lines["forge-route-order-0"]);
       // The middle of the three places: a busy computer's own times drift by milliseconds between one step and the next.
       const grew=(k,step)=>each(k).map(x=>x[step]-(x[0]+x[3])/2).sort((a,b)=>a-b)[1];
       const work=[grew("workMs",1),grew("workMs",2)], drawing=[grew("gpuMs",1),grew("gpuMs",2)];
@@ -1205,7 +1208,7 @@ async function highlandTrial() {
       await press("forge-route-discard");await press("forge-steps");
       const offered=await items();
       await press("forge-route-again");await h.shot("load-steps-again");await press("forge-route-start");
-      if(!await h.until(async()=>/forge-route-(verdict|status)/.test(JSON.stringify(await items())),200000))throw Error("Timeout "+JSON.stringify(await items()));
+      if(!await h.until(async()=>/forge-route-(verdict|status)/.test(JSON.stringify(await items())),320000))throw Error("Timeout "+JSON.stringify(await items()));
       const once=page.waitForEvent("download",{timeout:5000}), told=Object.fromEntries(await items())["forge-route-same"];
       await press("forge-route-save");
       const again=JSON.parse(readFileSync(await (await once).path(),"utf8"));

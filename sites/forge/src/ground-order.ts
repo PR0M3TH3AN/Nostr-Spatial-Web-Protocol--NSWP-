@@ -1,0 +1,75 @@
+// Part two of the added-load test: does it pay to draw the ground after the solid things that hide it? Two places of
+// Bellwater, one where that should save graphics time and one where it should cost some, each measured four times.
+import type { Object3D } from "three";
+import { TerrainMesh } from "./visibility.js";
+
+/** Name, x, z and turn. The fires are the speed test's own. The ridge was chosen because ground last was slower there on a laptop. */
+export const orderViews = [["fires", 0, 0, -24], ["ridge", -15, -75, 180]] as const;
+/** Whether the ground is drawn last. There and back, so a headset that warms up touches both orders alike. */
+export const orderSteps = [false, true, true, false] as const;
+/** Seconds counted in a step. */
+export const orderS = 12;
+/** Set before any run on a headset (Performance, 22 December). */
+const apartMs = 0.5, apartClock = 0.05, readings = 8, saves = 1, costs = 0.5;
+
+/** three.js sorts solid things by material age before distance, and the ground's material is the oldest. */
+export function groundLast(scene: Object3D, last: boolean) {
+  scene.traverse((o) => { if (o instanceof TerrainMesh) o.renderOrder = last ? 1 : 0; });
+}
+/** Every piece of ground is in this order. One that was built since is in today's. */
+export function groundIs(scene: Object3D, last: boolean) {
+  let n = 0, all = true;
+  scene.traverse((o) => { if (o instanceof TerrainMesh) { n++; all &&= o.renderOrder === (last ? 1 : 0); } });
+  return n > 0 && all;
+}
+
+export type OrderStep = {
+  place: string; last: boolean; frames: number;
+  /** What the middle frame drew: the same in all four steps of a place, or something else changed. */
+  calls: number; triangles: number;
+  gpuMs: number | null; MHz: number | null; busy: number | null;
+  /** One-second readings the browser's figures come from. */
+  seconds: number | null;
+};
+/** One step as it is sent: frames, graphics in hundredths of a millisecond, clock in MHz. */
+export type Order = [number, number | null, number | null];
+
+const four = (steps: readonly OrderStep[], place: string) => steps.filter((s) => s.place === place);
+const spread = (n: number[]) => Math.max(...n) / Math.min(...n) - 1;
+/** Nothing but the order may differ: what is drawn stays within a hundredth. */
+export const alike = (steps: readonly OrderStep[]) => orderViews.every(([place]) => {
+  const s = four(steps, place);
+  return s.length === orderSteps.length && spread(s.map((x) => x.calls)) <= 0.01 && spread(s.map((x) => x.triangles)) <= 0.01;
+});
+const known = (s: OrderStep) => (s.gpuMs !== null && s.seconds !== null && s.seconds >= readings ? s.gpuMs : null);
+/** For the report: every step or nothing. */
+export function ordersSent(steps: readonly OrderStep[] | null): Order[] | null {
+  if (!steps || !alike(steps) || steps.some((s) => s.frames < 20 || s.frames > 500 * orderS)) return null;
+  return steps.map((s) => { const ms = known(s); return [s.frames, ms === null ? null : Math.round(ms * 100), s.MHz]; });
+}
+
+/** Graphics time ground last saves at a place, or why it can't be told. */
+function saved(steps: readonly OrderStep[], place: string): number | string {
+  const s = four(steps, place), ms = s.map((x) => x.gpuMs), clock = s.map((x) => x.MHz);
+  if (ms.includes(null)) return "a step has no graphics time";
+  const mean = (last: boolean) => s.reduce((a, x) => a + (x.last === last ? x.gpuMs! : 0), 0) / 2, apart = Math.abs(ms[0]! - ms[3]!);
+  if (apart > apartMs) return "today's order differs from itself by " + apart.toFixed(1) + " ms";
+  if (clock.includes(null)) return "the graphics clock isn't known";
+  if (spread(clock as number[]) > apartClock) return "the graphics clock changed";
+  return s.some((x) => known(x) === null) ? "too few readings" : mean(false) - mean(true);
+}
+const words = (ms: number) => Math.abs(ms).toFixed(1) + " ms " + (ms < 0 ? "more" : "less");
+/** "Ground drawn last: 1.4 ms less graphics at the fires, 0.2 ms more at the ridge. That is enough to use it." */
+export function orderVerdict(steps: readonly OrderStep[] | null) {
+  if (!steps) return "Drawing the ground last: not measured, this part was stopped or something changed.";
+  if (!alike(steps)) return "Drawing the ground last: no answer, more than the order changed between the steps.";
+  const each = orderViews.map(([place]) => [place, saved(steps, place)] as const), unclear = each.filter(([, s]) => typeof s === "string");
+  if (unclear.length) return "Drawing the ground last: not clear. " + unclear.map(([place, why]) => "At the " + place + ", " + why).join(". ") + ".";
+  const [fires, ridge] = each.map(([, s]) => s as number);
+  return "Ground drawn last: " + words(fires) + " graphics at the fires, " + words(ridge) + " at the ridge. " +
+    (fires >= saves && ridge > -costs ? "That is enough to use it." : "Not enough to use it: today's order stays.");
+}
+/** "fires: today 13.1 ms at 545 MHz, 87% busy, 11 readings · ground last 11.7 ms …" */
+export const orderLines = (steps: readonly OrderStep[] | null) => (steps ?? []).length ? orderViews.map(([place]) =>
+  place + ": " + four(steps!, place).map((s) => (s.last ? "ground last " : "today ") + (s.gpuMs === null ? "graphics time not known" : s.gpuMs.toFixed(1) + " ms") +
+    (s.MHz === null ? "" : " at " + s.MHz + " MHz") + (s.busy === null ? "" : ", " + s.busy + "% busy") + (s.seconds === null ? "" : ", " + s.seconds + " readings")).join(" · ")) : [];
