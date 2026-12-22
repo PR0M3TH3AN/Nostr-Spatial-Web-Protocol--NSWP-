@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **In a headset, the first-time line about the menu on your wrist no longer covers what you are reading.** It waits until no panel, keyboard or board has been in its way for half a second. If you read one for half a minute without a break, it comes over the board's top edge. It counts as said only once it has been shown, and somebody who opens the menu first never sees it. For worlds: name your own boards in `createConsole`'s `reading`; the kit's own count by themselves (docs/controls-kit.md, "A board that people read"). (`trials/arm-hint.mjs`)
+
 ## 0.174.0
 
 - **The kit's plugin, cut for kit 0.174.0** (`plugins/bitportal-kit/`, version 0.174.0): nothing in it changed since kit 0.173.2, so there is nothing new to publish.

@@ -44,6 +44,7 @@ import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
 import { tileNamed, whereTile, type ConsoleTiles } from "./console-tiles.js";
 import { ARM_MENU, ARM_TILE, armPlace, createArmKeeper, createHandsInUse, FIND_ARM_LINE, FOUND_ARM, palmUpNow, rayHand, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
 import { noteHit } from "./press-pointer.js";
+import { ARM_HINT, boardRead, createArmHint, overBoard } from "./arm-hint.js";
 
 export interface XrConsole {
   readonly gameAnchor?: THREE.Group;
@@ -103,6 +104,12 @@ export function createConsole(
     busy?: (hand: "left" | "right") => boolean;
     /** Keep a non-modal workspace on the same tracked arm until explicitly dismissed. */
     keepWrist?: (section: string) => boolean;
+    /**
+     * The boards of your world that people read: a lectern, a search panel, a wall of text. The first-time hint for the
+     * menu on the wrist then never comes up over one (arm-hint.ts). The kit's own panels and keyboard count by themselves.
+     * Asked ten times a second until the hint has been said, and never again after that.
+     */
+    reading?: () => Iterable<THREE.Object3D | null | undefined>;
   },
 ): XrConsole {
   const group = new THREE.Group();
@@ -413,6 +420,7 @@ export function createConsole(
   };
   /** The arch pressed: BitPortal's menu. The world's tile: the world's own, or its press. Pressed again, put away. */
   const openMenu = (which: "kit" | "world") => {
+    if (!armHint.done) armFound();
     const w = controls.view().world;
     // The arch, worn as the game's tile while BitPortal's menu is open: back to the game, as Close puts the menu away
     // (the game hears menuClose; its press would toggle its own menu).
@@ -437,18 +445,50 @@ export function createConsole(
   void stop;
   paintArch(false);
 
-  // Said once ever, the first time in a headset: where the menu is now there is no floating arch.
-  let toldArm = false;
-  const tellOfArm = () => {
-    if (toldArm) return;
-    toldArm = true;
+  // Said once ever, the first time in a headset: where the menu is now there is no floating arch. Never over what
+  // somebody is reading, and not to somebody who has opened the menu (arm-hint.ts).
+  const armHint = createArmHint();
+  /** The board the hint hangs over, while it is up in front of one somebody has read all along. */
+  let hintOver: THREE.Object3D | null = null;
+  let readBoard: THREE.Object3D | null = null;
+  let looked = -Infinity;
+  const hintAt = new THREE.Vector3();
+  const armFound = () => {
+    armHint.stop();
     try {
-      if (localStorage.getItem(FOUND_ARM)) return;
       localStorage.setItem(FOUND_ARM, "1");
     } catch {
-      /* said each visit, then */
+      /* known for this visit, then */
     }
+  };
+  const tellOfArm = () => {
+    if (armHint.done && !hintOver) return;
+    const now = performance.now() / 1000;
+    if (looked === -Infinity) {
+      try {
+        if (localStorage.getItem(FOUND_ARM)) armHint.stop();
+      } catch {
+        /* said each visit, then */
+      }
+    }
+    if (now - looked >= ARM_HINT.lookS) {
+      looked = now;
+      readBoard = armHint.done && !hintOver ? null : boardRead(opts.reading?.() ?? [], head, facing);
+      // Looked away from, or put away: the hint comes low in front of the eyes, as everything said.
+      if (hintOver && (readBoard !== hintOver || said.showing !== FIND_ARM_LINE)) hintOver = null;
+    }
+    if (!armHint.frame(now, !!readBoard, !!said.showing)) return;
+    hintOver = readBoard;
+    armFound();
     controls.say(FIND_ARM_LINE);
+  };
+  /** Where the hint goes over the board it waited for; null for anywhere else. */
+  const overRead = () => {
+    if (!hintOver || said.showing !== FIND_ARM_LINE) return null;
+    beside.at.copy(overBoard(hintOver, head, hintAt));
+    beside.up = true;
+    beside.lies = null;
+    return beside;
   };
 
   const con: XrConsole = {
@@ -515,6 +555,8 @@ export function createConsole(
       inUse.frame(dt);
       if (!presenting) {
         said.update(dt, head, facing, group, false);
+        armHint.away();
+        hintOver = null;
         if (group.visible) {
           group.visible = false;
           armKeeper.drop();
@@ -526,9 +568,9 @@ export function createConsole(
         return;
       }
       presentFor += dt;
-      tellOfArm();
       camera.getWorldPosition(head);
       camera.getWorldDirection(facing);
+      tellOfArm();
       const t = controls.theme;
       const presence = controls.presence;
 
@@ -667,7 +709,7 @@ export function createConsole(
       // Floating, the arch steps aside while the menu is open.
       if (open && !armGrip) arch.mesh.visible = false;
       group.visible = true;
-      said.update(dt, head, facing, group, true, besideMenu());
+      said.update(dt, head, facing, group, true, besideMenu() ?? overRead());
 
       if (open) {
         // It unfolds upward as it opens, then scrolls and brings things forward.
