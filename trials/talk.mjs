@@ -62,6 +62,9 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 async function open(phone, headset = false) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1100, height: 700 } }) });
   await ctx.addInitScript(`window.__nswpTrial = { gate: true };`);
+  // Somebody who chose casual here: the kit starts a new visitor at a desk the intense way since 2026-12-18, where a
+  // figure is faced and F talks to it, and pointing at it says nothing. This desk is tried casual first, then intense.
+  if (!phone && !headset) await ctx.addInitScript(() => { try { localStorage.setItem("nswp:fps", "0"); } catch { /* a page that keeps nothing */ } });
   if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
     ws.onMessage((m) => {
@@ -124,6 +127,7 @@ try {
   // ---- A casual desk, then an intense one.
   {
     const { ctx, page, errors, until, ev, onScreen, figure, talk, line } = await open(false);
+    check("desk: they move the casual way, as they chose", await ev(() => window.__nswpTest.moving()) === "casual", await ev(() => window.__nswpTest.moving()));
     const f = await onScreen(await figure());
     check("desk: the figure is in view", f.ahead && f.x > 0 && f.x < 1100 && f.y > 0 && f.y < 700, f);
     await page.mouse.move(f.x, f.y);
