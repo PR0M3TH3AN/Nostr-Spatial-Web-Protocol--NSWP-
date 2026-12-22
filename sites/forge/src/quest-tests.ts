@@ -1,3 +1,4 @@
+import { beforehand } from "./speed-report.js";
 import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -240,7 +241,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
   function ready(status = "") {
     board.say({
       title: speedLabel,
-      lines: [...(status ? [status] : []), "Press Start, look straight ahead and touch nothing.", "It moves you between nine views for about 90 seconds. Opening the menu stops it.", "Nothing is sent. You see the result first, and choose."],
+      lines: [...(status ? [status] : []), "Press Start, look straight ahead and touch nothing.", "It moves you between nine views for about 90 seconds. Opening the menu stops it.", beforehand()],
       small: small(),
       buttons: [{ label: "Start", act: begin }, back],
     });

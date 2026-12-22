@@ -1,5 +1,6 @@
 import { expect, it, vi, afterEach } from "vitest";
 import { sceneBenchmark, SceneRun } from "../src/scene-benchmark.js";
+import { sending } from "../src/speed-report.js";
 import { FrameBudget } from "../src/frame-budget.js";
 import { StreamPressure, terrainBudgetBytes } from "../src/stream-pressure.js";
 import { TestClock, saveJSON } from "../src/test-readout.js";
@@ -12,6 +13,8 @@ vi.mock("../src/test-readout.js", async (original) => ({
 vi.mock("nswp-sdk/menu", () => ({ arrivesUnseen: () => false }));
 import { featureSize, landscapeTexture } from "../src/voxel/forms.js";
 
+// These are about Forge with sending switched on.
+sending.on=true;
 afterEach(()=>vi.unstubAllGlobals());
 // Lets an answer arrive: the headset's about 72 Hz, or the browser's about its graphics chip.
 const answered=()=>new Promise(done=>setTimeout(done));

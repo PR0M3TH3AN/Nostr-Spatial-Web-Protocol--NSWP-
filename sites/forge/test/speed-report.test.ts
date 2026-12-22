@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { chipLine, DrawnRun, drawnLine, knownRate, rateOf, speedAllowed, speedReport, SpeedShare, visitLine, watchVR, type Measured } from "../src/speed-report.js";
+import { chipLine, DrawnRun, drawnLine, knownRate, rateOf, sending, speedAllowed, speedReport, SpeedShare, visitLine, watchVR, type Measured } from "../src/speed-report.js";
 import type { Ran } from "../src/ran.js";
 import route from "../src/benchmark-route.json";
 import type { Readout, ReadoutRow } from "../src/test-readout.js";
@@ -13,6 +13,7 @@ const kept = new Map<string, string>();
 beforeEach(() => {
   kept.clear();
   unseen.on = false;
+  sending.on = true;
   const page = {};
   vi.stubGlobal("window", Object.assign(page, { top: page }));
   vi.stubGlobal("location", new URL("https://forge.bitblocks.network/?example=stress640"));
@@ -272,6 +273,17 @@ it("sends once, on the press, and shows the receipt", async () => {
   expect(Object.entries(rows).filter(([, r]) => !r.hidden()).map(([id]) => id)).toEqual(["status"]);
   await share.send();
   expect(post).toHaveBeenCalledTimes(1);
+});
+
+it("offers nothing to send while sending is off, and says so beside the result", async () => {
+  sending.on = false;
+  const { share, rows, label, post } = sharing(204);
+  expect(Object.values(rows).every((r) => r.hidden())).toBe(true);
+  share.offer(views, plain, sample);
+  expect(Object.entries(rows).filter(([, r]) => !r.hidden()).map(([id]) => id)).toEqual(["status"]);
+  expect(label("status")).toBe("Sending isn't on yet. Save it, or take a picture of it.");
+  await share.send();
+  expect(post).not.toHaveBeenCalled();
 });
 
 it("asks for the headset once, and only where the browser doesn't settle it", () => {

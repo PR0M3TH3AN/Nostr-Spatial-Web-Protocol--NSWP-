@@ -1,6 +1,6 @@
 import { sampleView } from "./scene-benchmark.js";
 export { sampleView };
-import { chipLine, DrawnRun, drawnLine, knownRate, SpeedShare, visitLine, watchVR } from "./speed-report.js";
+import { beforehand, chipLine, DrawnRun, drawnLine, knownRate, SpeedShare, visitLine, watchVR } from "./speed-report.js";
 import { runningBuild } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -254,7 +254,7 @@ export function installBenchmark(
   const notice = [
     "Nine automatic jumps and turns, about 90 seconds. Stay still and look ahead. Open the menu to stop.",
     "Uses detailed trees and asks for 72 Hz. Your settings come back afterwards.",
-    "Nothing is sent. You see the result first, and choose.",
+    beforehand(),
   ];
 
   controls.add(

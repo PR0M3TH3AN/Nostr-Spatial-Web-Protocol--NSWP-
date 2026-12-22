@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { installBenchmark } from "../src/benchmark.js";
+import { sending } from "../src/speed-report.js";
 import route from "../src/benchmark-route.json";
 import { FrameBudget } from "../src/frame-budget.js";
 import { StreamPressure } from "../src/stream-pressure.js";
@@ -8,6 +9,8 @@ import { TestClock } from "../src/test-readout.js";
 vi.mock("nswp-sdk/three", () => ({ runningBuild: () => "a".repeat(32) }));
 vi.mock("nswp-sdk/menu", () => ({ arrivesUnseen: () => false }));
 
+// These are about Forge with sending switched on.
+sending.on = true;
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();

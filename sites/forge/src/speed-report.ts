@@ -307,6 +307,11 @@ const words: Record<State, string> = {
 const answers: Record<number, State> = { 204: "sent", 400: "refused", 403: "refused", 429: "limit", 503: "closed", 507: "full" };
 const KEEP = "forge:speed-keep", QUEST = "forge:speed-quest";
 
+/** Off until BitPulse takes these reports. Off, a result is shown and can be saved, and nothing offers to send it. */
+export const sending = { on: false };
+/** What a test says of its result before it starts. */
+export const beforehand = () => sending.on ? "Nothing is sent. You see the result first, and choose." : "Nothing is sent. The result comes up here.";
+
 /** A finished test's Send: what goes, the two choices, one button, and what came of it. */
 export class SpeedShare {
   private run?: { readout: Readout; more: Measured; sample: Sample; when: Date };
@@ -345,7 +350,7 @@ export class SpeedShare {
   }
   /** BitBrowser never names the Quest, and its graphics figures mean nothing without it. */
   private unanswered = () => inBitBrowser() && this.ran().device === "unspecified";
-  private open = () => !!this.run && this.state !== "sent" && this.state !== "refused" && speedAllowed(this.forge, this.run.sample);
+  private open = () => sending.on && !!this.run && this.state !== "sent" && this.state !== "refused" && speedAllowed(this.forge, this.run.sample);
   /** The choices belong to a result nobody has tried to send: after that a retry is the same report, byte for byte. */
   private choosing = () => this.open() && !this.body;
   async send() {
@@ -373,7 +378,8 @@ export class SpeedShare {
     c.add();
     c.say(this.status());
   }
-  private status = () => words[this.state] + (this.state === "sent" && this.body ? " · " + this.body.nonce.slice(0, 10) : "");
+  private off = () => !sending.on && !!this.run;
+  private status = () => this.off() ? "Sending isn't on yet. Save it, or take a picture of it." : words[this.state] + (this.state === "sent" && this.body ? " · " + this.body.nonce.slice(0, 10) : "");
   rows(section: string, id: string, hidden: () => boolean) {
     const c = this.kit.controls;
     const line = (n: string, label: () => string, off: () => boolean) =>
@@ -420,7 +426,7 @@ export class SpeedShare {
         label: () => (this.state === "ready" ? "Send to BitPulse" : this.state === "full" ? "Send without keeping it a year" : "Send again"),
         act: () => { void this.send(); },
       },
-      line("-share-status", this.status, () => !words[this.state]),
+      line("-share-status", this.status, () => !this.off() && !words[this.state]),
     ];
   }
 }

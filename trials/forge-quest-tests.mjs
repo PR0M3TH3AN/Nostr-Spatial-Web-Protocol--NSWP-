@@ -125,7 +125,7 @@ try {
   check("the result comes up", await until(() => ev(() => window.__nswpTest.panels.info().some((p) => p.title === "Quest tests")), 150000));
   await page.waitForTimeout(2000); at = await state(); console.log("     at the end: menu open:", at.con.open); await pic("7-result");
   check("the wrist's result isn't across it", !at.con.open);
-  await board(.5, .85, "What is sent"); await pic("8-what-is-sent");
+  check("it says sending isn't on, and offers none", await ev(() => { const rows = window.__nswpTest.controls.view().sections.flatMap((s) => s.items); return rows.some((r) => r.label.startsWith("Sending isn't on yet")) && !rows.some((r) => r.label === "Send to BitPulse"); }));
   check("nothing was sent", sends === 0, String(sends)); check("no page errors", !errors.length, errors.join(" ; "));
   console.log("     refused hosts:", [...refused].join(" ") || "none"); console.log(bad ? "bad " + bad : "all good"); process.exitCode = bad ? 1 : 0;
 } finally { await browser.close(); }
