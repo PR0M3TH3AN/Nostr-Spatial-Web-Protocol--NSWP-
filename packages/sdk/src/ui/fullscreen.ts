@@ -326,6 +326,17 @@ export async function leaveFullscreen(): Promise<void> {
   }
 }
 
+/** Where the button at the top stands: the middle, or as an icon beside the menu's tile, or under it. */
+export type FullPlace = "middle" | "beside" | "under";
+/**
+ * Which of those, so that it never covers the place's name: `from` is where the name ends and `to` where the tiles at
+ * the right begin, `left` and `right` its own edges in the middle with its words, `tile` its width as an icon.
+ */
+export function fullPlace(o: { from: number; to: number; left: number; right: number; tile: number; gap: number }): FullPlace {
+  if (o.left >= o.from + o.gap && o.right <= o.to - o.gap) return "middle";
+  return o.to - o.from >= o.tile + 2 * o.gap ? "beside" : "under";
+}
+
 let presentingNow: () => boolean = () => false;
 /**
  * The small "Full screen" button at the top centre: shown on a desk, where this page may fill the screen and

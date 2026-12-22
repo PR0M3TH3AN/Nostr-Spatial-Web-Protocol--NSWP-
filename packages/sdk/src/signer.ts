@@ -19,6 +19,7 @@ import { askClientForSignIn, clientSignsInAt } from "./client-frame.js";
 import { markSigningIn } from "./signing-in.js";
 import { checkDestination, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
 import { tellRefused } from "./refused.js";
+import type { PayAnswer } from "./pay-answer.js";
 import { cleanBatchTitle, fileHash, FILE_BATCH, urlNamesHash, type FileBatchReason } from "@nswp/core";
 import { ITEM_REFUSALS, isItemAsked, itemAskOf, type ItemFile, type ItemRefusal, type MadeDescription, type MadeFiles } from "@nswp/core";
 import { BAG_ADD_REFUSALS, isLookAsked, isLookAskModel, LOOK_ASK_PARTS, LOOK_REFUSALS, lookAskValue, type LookAskModel, type LookAskParts, type LookRefusal } from "@nswp/core";
@@ -114,6 +115,8 @@ export interface WorldSigner {
   walletReceive(sats: number, mint?: string): Promise<{ invoice: string; quote: string; sats: number } | null>;
   walletClaim(quote: string): Promise<VrWallet | null>;
   walletSend(invoice: string): Promise<{ preimage: string | null } | null>;
+  /** `walletSend`, saying what became of it (`PayAnswer`). */
+  walletSendAnswer(invoice: string): Promise<PayAnswer>;
   walletTake(token: string): Promise<VrWallet | null>;
   /**
    * The VR way's files: the visitor's files as BitLogin lists them, one opened, and one saved into this world's own
@@ -215,6 +218,11 @@ export interface WorldSigner {
    */
   pay(invoice: string): Promise<{ preimage: string | null; proven: boolean } | null>;
   /**
+   * `pay`, saying what became of it (`PayAnswer`): null from `pay` may be a payment nothing was heard of in time, and a
+   * world that offers to pay again should know the difference.
+   */
+  payAnswer(invoice: string): Promise<PayAnswer>;
+  /**
    * Offer the visitor a file to keep among their own files, kept by their
    * sign-in address on servers they chose. Their sign-in address shows them
    * where it would go (a folder of this world's, unless they choose
@@ -260,6 +268,8 @@ export interface WorldSigner {
    * was paid, false if not; never why not. Nothing is owned afterwards.
    */
   tip(o: { to?: string; sats: number }): Promise<boolean>;
+  /** `tip`, saying what became of it (`PayAnswer`): false from `tip` may be a tip nothing was heard of in time. */
+  tipAnswer(o: { to?: string; sats: number }): Promise<PayAnswer>;
   /**
    * Ask the visitor to buy a listing (`30078:<seller>:<name>`). Their
    * sign-in address reads the listing, shows what it is, whose, and what
@@ -494,6 +504,7 @@ const NONE: WorldSigner = {
   walletReceive: async () => null,
   walletClaim: async () => null,
   walletSend: async () => null,
+  walletSendAnswer: async () => ({ is: "declined" }),
   walletTake: async () => null,
   filesList: async () => null,
   fileOpen: async () => null,
@@ -513,11 +524,13 @@ const NONE: WorldSigner = {
   propose: () => Promise.resolve(null),
   wallet: () => Promise.resolve(null),
   pay: () => Promise.resolve(null),
+  payAnswer: () => Promise.resolve({ is: "declined" }),
   saveFile: () => Promise.resolve(null),
   filesAtOnce: false,
   saveFiles: () => Promise.resolve(null),
   pickFile: () => Promise.resolve(null),
   tip: () => Promise.resolve(false),
+  tipAnswer: () => Promise.resolve({ is: "declined" }),
   buy: () => Promise.resolve(null),
   buyAnswer: () => Promise.resolve({ is: "unanswered" }),
   have: () => Promise.resolve(null),
@@ -562,6 +575,11 @@ function namedAddresses(at: { signer: string; window: string }): { origin: strin
 
 /** How long the visitor has to answer a question put to them: as long as the sign-in address keeps it. */
 const ASK_PERSON_MS = 5 * 60_000;
+/**
+ * The sign-in address ends a question that ran out with the same plain no as a press on No, and its five minutes began a
+ * moment before the kit's. So a plain no this near the end is taken as the question having run out, not as a no.
+ */
+const RAN_OUT_WITHIN_MS = 10_000;
 /** How long after the sign-in window it opened is shut signing in is still counted: the signer's answer comes then. */
 const SIGN_IN_GRACE_MS = 3000;
 
@@ -589,8 +607,11 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
    * Questions put to the visitor themselves ("Asking the person"): answered twice. First "asking", at which the
    * sign-in address's page is shown; then, at their press there, the answer.
    */
-  /** `whole`: a no comes to the question with its words, whatever it says. `no`: they pressed No on the question drawn here. */
-  const put = new Map<string, { whole?: boolean; no?: boolean; shown: boolean; finish: (reply: SignerReply | null) => void; timer: ReturnType<typeof setTimeout>; drawn?: () => void; progress?: (done: number, total: number) => void }>();
+  /**
+   * `whole`: a no comes to the question with its words, whatever it says. `no`: they pressed No on the question drawn
+   * here. `unpaid`: it ended with nothing they could have pressed yes to. `since`: when they were last given their time.
+   */
+  const put = new Map<string, { whole?: boolean; no?: boolean; unpaid?: boolean; since?: number; shown: boolean; finish: (reply: SignerReply | null) => void; timer: ReturnType<typeof setTimeout>; drawn?: () => void; progress?: (done: number, total: number) => void }>();
   let state: SignerState = "none";
   let pubkey: string | null = null;
   let name: string | null = null;
@@ -753,6 +774,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       for (const [id, earlier] of put) {
         put.delete(id);
         clearTimeout(earlier.timer);
+        if (confirming?.ask === id) earlier.unpaid = true;
         earlier.finish(null);
         if (confirming?.ask === id) {
           confirming = null;
@@ -768,6 +790,41 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       put.set(request.id, { shown: false, finish: (reply) => done(reply ? read(reply) : null), timer, ...(o.whole ? { whole: true } : {}), ...(o.drawn ? { drawn: o.drawn } : {}), ...(o.progress ? { progress: o.progress } : {}) });
       tell(request);
     });
+
+  /** Put a payment to the visitor, and say what became of it. Shared by `pay`, `tip` and `walletSend`. */
+  const putPayment = async (request: Extract<SignerRequest, { t: "pay" | "tip" | "walletSend" }>): Promise<PayAnswer> => {
+    const answered = putToThem<PayAnswer>(
+      request,
+      (reply) => {
+        if (reply.t === "paid") {
+          const preimage = reply.preimage ?? null;
+          return { is: "paid", preimage, proven: !!preimage && request.t !== "tip" && provesPayment(request.invoice, preimage) };
+        }
+        if (reply.t !== "refused") return null;
+        if (reply.why === "declined") return { is: "declined" };
+        if (reply.words) return { is: "refused", words: reply.words };
+        // Refused before they could say yes to it anywhere: certain.
+        if (!asked || asked.unpaid || asked.since === undefined) return { is: "declined" };
+        return Date.now() - asked.since >= ASK_PERSON_MS - RAN_OUT_WITHIN_MS ? null : { is: "refused", words: null };
+      },
+      { whole: true },
+    );
+    const asked = put.get(request.id);
+    return (await answered) ?? (asked?.unpaid || asked?.no ? { is: "declined" } : { is: "unanswered" });
+  };
+  const payAnswer = async (given: string): Promise<PayAnswer> => {
+    const invoice = cleanInvoice(given);
+    return state === "unlocked" && frame && invoice ? putPayment({ t: "pay", id: `y${++n}`, invoice }) : { is: "declined" };
+  };
+  const walletSendAnswer = async (given: string): Promise<PayAnswer> => {
+    const invoice = cleanInvoice(given);
+    return vrAsk("wallet") && invoice ? putPayment({ t: "walletSend", id: `wp${++n}`, invoice }) : { is: "declined" };
+  };
+  const tipAnswer = async (o: { to?: string; sats: number }): Promise<PayAnswer> => {
+    const sats = cleanTip(o.sats);
+    if (state !== "unlocked" || !frame || sats === null || (o.to !== undefined && !isHex64(o.to))) return { is: "declined" };
+    return putPayment({ t: "tip", id: `t${++n}`, sats, ...(o.to ? { to: o.to } : {}) });
+  };
 
   const onMessage = (e: MessageEvent) => {
     // Only the signer itself is listened to: that frame, at that address.
@@ -834,6 +891,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
         put.delete(forAsk);
         clearTimeout(personal.timer);
         if (confirming?.ask === forAsk) {
+          // Drawn here, and still unpressed.
+          personal.unpaid = true;
           confirming = null;
           changed();
         }
@@ -855,7 +914,10 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (reply.t === "confirm" && askedFor === undefined) {
         const { t: _t, id: _id, ...asked } = reply;
         clearTimeout(personal.timer);
-        personal.timer = setTimeout(() => end(null), VR_CONFIRM.withinMs);
+        personal.timer = setTimeout(() => {
+          personal.unpaid = true;
+          end(null);
+        }, VR_CONFIRM.withinMs);
         confirming = { ...asked, ask: forAsk, shown: Date.now() };
         personal.drawn?.();
         changed();
@@ -868,9 +930,13 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       personal.shown = true;
       // They have as long as the sign-in address keeps the question, and no longer.
       clearTimeout(personal.timer);
+      personal.since = Date.now();
       personal.timer = setTimeout(() => end(null), ASK_PERSON_MS);
       // The page where they are asked: nothing to wait for if it can't be shown.
-      if (!showPage()) end(null);
+      if (!showPage()) {
+        personal.unpaid = true;
+        end(null);
+      }
       return;
     }
     // A note to post, or a change of who they follow, that the sign-in address puts to the person first ("asking",
@@ -1135,6 +1201,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       const personal = put.get(c.ask);
       if (personal) {
         personal.no = !yes;
+        personal.since = Date.now();
         clearTimeout(personal.timer);
         personal.timer = setTimeout(() => {
           put.delete(c.ask);
@@ -1179,11 +1246,11 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (!vrAsk("wallet") || !quote || quote.length > 200) return Promise.resolve(null);
       return askAbout({ t: "walletClaim", id: `wc${++n}`, quote }, (reply) => (reply.t === "wallet-state" ? walletOf(reply) : null));
     },
-    walletSend(invoice) {
-      const asked = cleanInvoice(invoice);
-      if (!vrAsk("wallet") || !asked) return Promise.resolve(null);
-      return putToThem({ t: "walletSend", id: `wp${++n}`, invoice: asked }, (reply) => (reply.t === "paid" ? { preimage: reply.preimage ?? null } : null));
+    async walletSend(invoice) {
+      const answer = await walletSendAnswer(invoice);
+      return answer.is === "paid" ? { preimage: answer.preimage } : null;
     },
+    walletSendAnswer,
     walletTake(token) {
       const asked = token.trim();
       if (!vrAsk("wallet") || !VR_TOKEN.test(asked)) return Promise.resolve(null);
@@ -1260,11 +1327,10 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (state !== "unlocked" || !frame) return Promise.resolve(null);
       return putToThem({ t: "file-pick", id: `fp${++n}` }, (reply) => (reply.t === "file" ? { name: reply.name, type: reply.type, bytes: reply.bytes, url: reply.url && fileUrlNames(reply.url, reply.bytes) ? reply.url : null } : null));
     },
-    tip(o) {
-      const sats = cleanTip(o.sats);
-      if (state !== "unlocked" || !frame || sats === null || (o.to !== undefined && !isHex64(o.to))) return Promise.resolve(false);
-      return putToThem({ t: "tip", id: `t${++n}`, sats, ...(o.to ? { to: o.to } : {}) }, (reply) => (reply.t === "paid" ? true : null)).then((paid) => paid === true);
+    async tip(o) {
+      return (await tipAnswer(o)).is === "paid";
     },
+    tipAnswer,
     async buy(listing) {
       const answer = await this.buyAnswer(listing);
       if (answer.is !== "bought") return null;
@@ -1298,11 +1364,11 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
         return checked.ok ? { ...checked.receipt, event: reply.receipt, proof: reply.proof ?? null } : null;
       });
     },
-    pay(invoice) {
-      const asked = cleanInvoice(invoice);
-      if (state !== "unlocked" || !frame || !asked) return Promise.resolve(null);
-      return putToThem({ t: "pay", id: `y${++n}`, invoice: asked }, (reply) => (reply.t === "paid" ? { preimage: reply.preimage ?? null, proven: !!reply.preimage && provesPayment(asked, reply.preimage) } : null));
+    async pay(invoice) {
+      const answer = await payAnswer(invoice);
+      return answer.is === "paid" ? { preimage: answer.preimage, proven: answer.proven } : null;
     },
+    payAnswer,
     lock() {
       if (state === "unlocked") tell({ t: "lock", id: `l${++n}` });
     },

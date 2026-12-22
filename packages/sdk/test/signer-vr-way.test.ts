@@ -283,6 +283,28 @@ describe("the VR way", () => {
     signer.confirm(true);
     say({ t: "paid", id: last("confirmed").id, preimage: "ab".repeat(32) });
     expect(await paid).toEqual({ preimage: "ab".repeat(32) });
+    // Nothing was paid for certain: a No, or the question let go by, whoever's minute ends first.
+    const put = () => {
+      const answer = signer.walletSendAnswer("lnbc10n1pexample");
+      say({ t: "confirm", id: last("walletSend").id, confirm: C1, what: "pay", sats: 1, fee: 1 });
+      vi.advanceTimersByTime(VR_CONFIRM.guardMs);
+      return answer;
+    };
+    const no = put();
+    signer.confirm(false);
+    say({ t: "refused", id: last("confirmed").id });
+    expect(await no).toEqual({ is: "declined" });
+    const byOurs = put();
+    vi.advanceTimersByTime(VR_CONFIRM.withinMs);
+    expect(await byOurs).toEqual({ is: "declined" });
+    const byTheirs = put();
+    say({ t: "refused", id: last("walletSend").id });
+    expect(await byTheirs).toEqual({ is: "declined" });
+    // Pressed yes, and nothing heard: it may have been paid.
+    const unheard = put();
+    signer.confirm(true);
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(await unheard).toEqual({ is: "unanswered" });
     // A token that isn't one is never sent.
     expect(await signer.walletTake("not a token")).toBeNull();
     expect(sentTo().filter((m) => m.t === "walletTake")).toEqual([]);

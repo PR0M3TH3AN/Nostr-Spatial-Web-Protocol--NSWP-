@@ -12,6 +12,7 @@
  * This is the Phase 4b spike: guests only. Joining a room shows your IP
  * address to the other members, so join only after the visitor has agreed.
  */
+import { keepHandsOff } from "./hands-off.js";
 import * as THREE from "three";
 import { addPerformanceControl, createPerformanceMonitor, type PerformanceMonitor } from "./performance.js";
 export { createPerformanceMonitor, type PerformanceMonitor, type MonitorOptions, type MonitorDetail, type MonitorReading } from "./performance.js";
@@ -36,6 +37,8 @@ import { hostVrAside } from "./ui/vr-aside.js";
 import { sayWhatStayed } from "./carried.js";
 import { addDeskControls, watchFov } from "./desk.js";
 import { freshAction } from "./ui/fresh.js";
+import { noteWorld } from "./noted.js";
+import { startWorldLog } from "./world-log.js";
 import { accountAction, filesAction, libraryAction, figureAction, identityAction, identityHost, identitySection, keepGuestAction, otherSignInAction, signerAction, switchAccountAction, walletAction, type Leaving } from "./ui/identity.js";
 import { agentsAction, AGENTS_ROW } from "./ui/agents-row.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
@@ -623,6 +626,8 @@ export async function addViewControls(
   // The latest, always: a visitor is told when the world has been updated since they opened it, and is given it
   // at once on coming back to the tab with nothing in hand (ui/fresh.ts). In every world, since every world has these.
   if (!controls.has("fresh")) controls.add(freshAction(controls, { busy: () => d.renderer.xr.isPresenting }));
+  // What goes wrong here, kept on the visitor's device for them to read or copy from Help (world-log.ts).
+  if (startWorldLog(d.renderer, controls)) noteWorld("open", { step: "menu", result: "ok", ms: performance.now() });
   const xr = navigator.xr;
   // The headset meter, only where the address asks for it (`?meter`; core's meter.ts): one measured run per session.
   const meter = startMeter({
@@ -691,6 +696,8 @@ export async function addViewControls(
       session.removeEventListener("end", gone);
       if (over) return;
     }
+    // While the headset's own keyboard or menu is in front, no press reaches the world: heard before three hears it.
+    keepHandsOff(session);
     meter?.watch(session);
     // The sources the session says it added while three takes it over, three hears too: only the others are said again.
     const heard = new Set<XRInputSource>();
@@ -906,12 +913,17 @@ export { padMeanings } from "./ui/model.js";
 export { createXrInput, type GrabOptions, type XrInput, type XrInputInfo, type XrInputOptions } from "./input.js";
 export { createFrameGuard, FRAME_GUARD_SAYS, WORLD_PART_STOPPED, type FrameGuard } from "./frame-guard.js";
 export { worldPlay, WORLD_BODIES_MOST, type WorldBody, type WorldLanded, type WorldPlay } from "./world-play.js";
+export { handsOff, heardPad, keepHandsOff } from "./hands-off.js";
 export { CASUAL_COMFORT, DEFAULT_COMFORT, INTENSE_COMFORT, isIntense, readPad, type Comfort, type PadState } from "./actions.js";
 export { addPanelControls, createPanels, type Panel, type PanelContent, type PanelInfo, type Panels, type PanelsOptions } from "./panels.js";
 export { LIBRARY_LIMITS, PANEL_LIMITS, PANEL_LOOKS, type LibraryItem, type PanelLook, type PanelPlace, type PanelRecord, type PanelSource } from "./panel-store.js";
 export { createStay, markComingBack, STAY_BACK_SEC, wasRefreshed, type Stay, type Stood } from "./stay.js";
 export { runningBuild, watchFresh, type Fresh, type FreshOptions } from "./fresh.js";
 export { freshAction } from "./ui/fresh.js";
+export { worldLog, type WorldLog } from "./world-log.js";
+export { noteWorld } from "./noted.js";
+export { DebugLog, checkSchema, describe as describeLog, readKept, type Schema } from "./debug-log.js";
+export { drawCauses, watchFrames } from "./debug-frames.js";
 export { createDragLook, createStepPace, createStroll, dotsBetween, DOUBLE_TAP, DRAG_LOOK, dragTurn, FACE_RATE, LEVEL_RATE, levelled, TILT_LIMIT, KEY_TURN, PATH_MOST, reachOf, RUN, TAP_REACH, TOP_SPEED, WALK_SPEED, type StepPace, type Stroll } from "./stroll.js";
 export { createFloorMarks, type FloorMarks } from "./floor-mark.js";
 export { DOOR_REACH, DOOR_SPACING } from "./gate-size.js";
@@ -973,6 +985,7 @@ export { createProfiles, readProfile, type Profile, type Profiles } from "./prof
 export { createPeople, type FollowHand, type FollowResult, type FollowWhy, type People, type PeopleOptions } from "./people.js";
 export { askOwn, askSoon, askWell, learnFrom, relaysWell, sendWell, type AskedOwn, type SentWell } from "./relay-book.js";
 export { BAG_ADD_WAIT_MS, createWorldSigner, type BagAdded, type BuyAnswer, type ItemAsked, type LookAsked, type SignerState, type WorldSigner } from "./signer.js";
+export { PAY_UNHEARD, type PayAnswer } from "./pay-answer.js";
 export { publishLook, type PublishedLook, type PublishLookOptions, type PublishLookRefusal } from "./publish-look.js";
 export { publishItem, type PublishedItem, type PublishItemRefusal } from "./publish-item.js";
 // For a page shown inside a client that draws the sign-in address's panel over it (protocol/02-doors.md).

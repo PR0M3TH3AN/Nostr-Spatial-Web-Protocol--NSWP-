@@ -38,6 +38,7 @@ import { LEVEL_WORDS, levelStep, nextLevel } from "./sound-store.js";
 import type { Presence } from "./presence.js";
 import { wasRefreshed } from "./stay.js";
 import { refusedWords } from "./refused.js";
+import { tipEnded, type PayAnswer } from "./pay-answer.js";
 
 /**
  * Which lobby of an open room this is, past the first (the world's "lobby-2", or an open room by name's "cyberspace-2"),
@@ -174,10 +175,11 @@ export function addRoomControls(
     /**
      * What sends a tip when the visitor asks (docs/plans/paying-for-things.md, 7.5): a person, by their key, or
      * with no `to` this place itself. Left out, the page's own signer, which puts it to the visitor at their
-     * sign-in address. A visitor's own client gives its own. Resolves whether it went, and never why not. Null
+     * sign-in address. A visitor's own client gives its own. Resolves what became of it (`PayAnswer`), or only
+     * whether it went: a false then reads as one that wasn't finished, never as money that didn't go. Null
      * where nothing here can send one: then no tip is offered at all.
      */
-    tip?: ((o: { to?: string; sats: number }) => Promise<boolean>) | null;
+    tip?: ((o: { to?: string; sats: number }) => Promise<boolean | PayAnswer>) | null;
     /**
      * Whether this place takes tips. Left out, it is read from the place's own `/.well-known/nswp.json`, which
      * names an address for them (`tip`) if it does: the same file the visitor's sign-in address reads the address
@@ -269,7 +271,7 @@ export function addRoomControls(
   // owned afterwards, and nobody takes a share. Three amounts and no more: a row to type a number in is a row a
   // headset can't use, and the visitor's own limit is theirs to keep at their sign-in address.
   const TIP_AMOUNTS = [21, 100, 500] as const;
-  const tipper = opts.tip === null ? null : (opts.tip ?? ((o: { to?: string; sats: number }) => worldSigner().tip(o)));
+  const tipper = opts.tip === null ? null : (opts.tip ?? ((o: { to?: string; sats: number }) => worldSigner().tipAnswer(o)));
   /** Whose amounts are showing: a person's key, "world", or nobody's. */
   let tipping: string | null = null;
   const sendTip = (to: string | null, name: string, sats: number): void => {
@@ -282,8 +284,8 @@ export function addRoomControls(
       controls,
       () => {
         const going = tipper({ sats, ...(to ? { to } : {}) })
-          .catch(() => false)
-          .then((went) => tell(went ? `${sats} sats went to ${name}.` : `The tip to ${name} didn't go.`));
+          .catch((): PayAnswer => ({ is: "unanswered" }))
+          .then((answer) => tell(tipEnded(answer, sats, name)));
         return { shown: true, gone: going };
       },
       "buy",

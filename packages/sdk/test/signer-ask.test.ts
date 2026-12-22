@@ -263,6 +263,52 @@ describe("asking the person: careful kinds, and a wallet", () => {
     const before = sentTo().filter((m) => m.t === "tip").length;
     for (const bad of [{ sats: 0 }, { sats: 1.5 }, { sats: 2_000_000 }, { sats: 21, to: "ada" }]) expect(await signer.tip(bad)).toBe(false);
     expect(sentTo().filter((m) => m.t === "tip").length).toBe(before);
+    expect(await signer.tipAnswer({ sats: 0 })).toEqual({ is: "declined" });
+  });
+
+  it("never takes a tip that ran out for a no: not on the kit's own time, nor by the sign-in address's plain no at the end of its", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    const ask = () => {
+      const answer = signer.tipAnswer({ sats: 21 });
+      const id = last("tip").id;
+      return { answer, id };
+    };
+    const quiet = ask();
+    say({ t: "asking", id: quiet.id });
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(await quiet.answer).toEqual({ is: "unanswered" });
+    // Its five minutes began before ours, so its plain no comes first.
+    const ended = ask();
+    say({ t: "asking", id: ended.id });
+    await vi.advanceTimersByTimeAsync(5 * 60_000 - 200);
+    say({ t: "refused", id: ended.id });
+    expect(await ended.answer).toEqual({ is: "unanswered" });
+    // Nothing back at all, not even that it is asking.
+    const silent = ask();
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(await silent.answer).toEqual({ is: "unanswered" });
+    // A new question ends the one before it, which may have been being paid.
+    const first = ask();
+    say({ t: "asking", id: first.id });
+    const second = ask();
+    expect(await first.answer).toEqual({ is: "unanswered" });
+    // A plain no soon after is a refusal, and no more certain than that; with words, they are handed on.
+    say({ t: "asking", id: second.id });
+    await vi.advanceTimersByTimeAsync(20_000);
+    say({ t: "refused", id: second.id });
+    expect(await second.answer).toEqual({ is: "refused", words: null });
+    const worded = ask();
+    say({ t: "asking", id: worded.id });
+    say({ t: "refused", id: worded.id, words: "Add sats, then ask again." });
+    expect(await worded.answer).toEqual({ is: "refused", words: "Add sats, then ask again." });
+    // Refused before it was put to them, or its page couldn't be shown: nothing was paid.
+    const never = ask();
+    say({ t: "refused", id: never.id });
+    expect(await never.answer).toEqual({ is: "declined" });
+    opened.mockReturnValueOnce(null);
+    const unshown = ask();
+    say({ t: "asking", id: unshown.id });
+    expect(await unshown.answer).toEqual({ is: "declined" });
   });
 });
 

@@ -252,3 +252,22 @@ describe("in a frame: whether this page may fill the screen is read only once it
     expect(reads).toBe(1);
   });
 });
+
+describe("where the button at the top stands", () => {
+  // The button with its words is 110 wide, in the middle of the window; the menu's tile begins 56 from its right.
+  const at = (wide: number, name: number, tiles = wide - 56) => fs.fullPlace({ from: name, to: tiles, left: wide / 2 - 55, right: wide / 2 + 55, tile: 44, gap: 8 });
+
+  it("is the middle while that is clear of the name and the tiles, with a gap", () => {
+    expect(at(1280, 432)).toBe("middle");
+    expect(at(768, 321)).toBe("middle");
+    expect(at(768, 322)).toBe("beside");
+    expect(at(320, 0)).toBe("middle");
+  });
+  it("is an icon beside the menu's tile where it isn't, and under it where a long name leaves no room there", () => {
+    expect([at(390, 222), at(517, 222), at(768, 432)]).toEqual(["beside", "beside", "beside"]);
+    expect([at(320, 222), at(390, 316), at(517, 432)]).toEqual(["under", "under", "under"]);
+    // The world's own tile beside the menu's takes that much more.
+    expect(at(390, 222, 390 - 108)).toBe("beside");
+    expect(at(390, 223, 390 - 108)).toBe("under");
+  });
+});
