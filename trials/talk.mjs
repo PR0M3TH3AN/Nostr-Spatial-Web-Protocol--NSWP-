@@ -184,21 +184,22 @@ try {
     await page.waitForTimeout(500);
     const before1 = await talk();
     const left = new Promise((done) => page.on("framenavigated", (fr) => fr === page.mainFrame() && done(fr.url())));
-    // The trip may take the page away before it can be asked: the page itself says how the panel stands, once the key has
-    // been heard and at each frame after, for as long as it is there.
+    // The trip may take the page away before a timer or a frame of it runs (seen 2026-12-22), so nothing here waits: the
+    // page says how the panel stands in the same turn as the key, after the kit has heard it, and again as it is asked to
+    // leave. To the console, which needs no answer.
     const after = [];
-    await page.exposeFunction("__panelNow", (how) => void after.push(how));
-    await ev(() => addEventListener("keydown", () => {
-      let left = 30;
-      const tell = () => { window.__panelNow(window.__talk.describe()); if (--left > 0) requestAnimationFrame(tell); };
-      setTimeout(tell, 0);
-    }, { once: true, capture: true }));
+    page.on("console", (m) => m.text().startsWith("panel-now ") && after.push(JSON.parse(m.text().slice(10))));
+    await ev(() => {
+      const tell = (at) => console.info(`panel-now ${JSON.stringify({ at, ...window.__talk.describe() })}`);
+      addEventListener("keydown", (e) => { if (e.code === "Digit1") tell("key"); });
+      addEventListener("beforeunload", () => tell("leaving"));
+    });
     await page.keyboard.press("Digit1");
     const went = await Promise.race([left, page.waitForTimeout(15000).then(() => null)]);
     const crossing = went ? "navigated" : await ev(() => window.__nswpTest.crossing?.()).catch(() => null);
     // The trip may end the talk by taking them away from it. What the key must not do is say a line or move the mark.
     const asBefore = (a) => a.says === before1.says && a.marked === before1.marked;
-    check("desk: a number key chooses nothing in the conversation; the bar has it (its 1 starts the trip)", before1.open && after[0]?.open === true && after.every((a) => !a.open || asBefore(a)) && (!!went || (crossing && crossing !== "none")), { before1, told: after.length, first: after[0] ?? null, changed: after.find((a) => a.open && !asBefore(a)) ?? null, went, crossing });
+    check("desk: a number key chooses nothing in the conversation; the bar has it (its 1 starts the trip)", before1.open && after[0]?.open === true && after.every((a) => !a.open || asBefore(a)) && (!!went || (crossing && crossing !== "none")), { before1, told: after.map((a) => a.at), first: after[0] ?? null, changed: after.find((a) => a.open && !asBefore(a)) ?? null, went, crossing });
     check("desk: no page errors", errors.filter((e) => !e.startsWith("navigated to")).length === 0, errors);
     await ctx.close();
   }
