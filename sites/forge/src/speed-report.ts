@@ -1,5 +1,6 @@
 import { runningBuild } from "nswp-sdk/three";
 import { arrivesUnseen } from "nswp-sdk/menu";
+import { HeadsetLoad, type Load } from "./headset-load.js";
 import { here, inBitBrowser, loadLine, namedQuest, quests, ranLine, whatRan, whichQuest, type Quest, type Ran } from "./ran.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -28,7 +29,7 @@ export type Drawn = {
 };
 /** One view's graphics chip, from a browser that can read it (BitBrowser). */
 type Chip = { gpuMs: number | null; busy: number | null; MHz: number | null; stale: number | null };
-export type Measured = { drawn: Drawn; graphics: "page" | "bitbrowser" | null; chips: (Chip | null)[]; visit: Visit };
+export type Measured = { drawn: Drawn; graphics: "page" | "bitbrowser" | null; chips: (Chip | null)[]; visit: Visit; load: Load | null };
 /** What the page knows of the visit a test ran in, as it began. */
 export type Visit = {
   /** How much softer the page asked for the edges of the view, 0 to 100; null where the browser has no such setting. */
@@ -126,6 +127,8 @@ export class DrawnRun {
   private told?: Drawn;
   private readonly chips: (Chip | null)[] = [];
   private asked?: Promise<Said>;
+  private readonly working = new HeadsetLoad();
+  private load: Load | null = null;
   private readonly visit: Visit;
   /** Make it as the test begins. */
   constructor(private readonly xr: XR | undefined, tileSmoothing = false, private readonly emulated = emulatedXR()) {
@@ -133,7 +136,13 @@ export class DrawnRun {
   }
   /** Call as a view's frames start to be counted, with the whole seconds they are counted for. */
   start(seconds: number) {
-    this.asked = this.xr?.getSession() && !this.emulated ? ask(seconds) : undefined;
+    const headset = !!this.xr?.getSession() && !this.emulated;
+    this.asked = headset ? ask(seconds) : undefined;
+    if (headset) this.working.start();
+  }
+  /** Call once after the last view's `read`, and when a test is stopped: the browser reads the headset until then. */
+  async end() {
+    this.load = await this.working.end();
   }
   /** Call once they are no longer counted. */
   async read() {
@@ -159,13 +168,13 @@ export class DrawnRun {
   }
   /** One clock for the whole run: the browser's if it measured anything, with nothing where it didn't, else the page's own. */
   finish(rows: ReadoutRow[]): { rows: ReadoutRow[]; more: Measured } {
-    const drawn = { ...(this.page ?? nothing), ...known(this.told ?? nothing) }, visit = this.visit;
+    const drawn = { ...(this.page ?? nothing), ...known(this.told ?? nothing) }, { visit, load } = this;
     if (this.chips.some((c) => c && Object.values(c).some((v) => v !== null)))
       return {
         rows: rows.map((r, i) => ({ ...r, gpuMs: this.chips[i]?.gpuMs ?? null })),
-        more: { drawn, graphics: "bitbrowser", chips: this.chips, visit },
+        more: { drawn, graphics: "bitbrowser", chips: this.chips, visit, load },
       };
-    return { rows, more: { drawn, graphics: rows.some((r) => r.gpuMs !== null) ? "page" : null, chips: rows.map(() => null), visit } };
+    return { rows, more: { drawn, graphics: rows.some((r) => r.gpuMs !== null) ? "page" : null, chips: rows.map(() => null), visit, load } };
   }
 }
 
@@ -223,6 +232,12 @@ export function chipLine(rows: readonly ReadoutRow[], more: Measured) {
   ].filter(Boolean).join(" · "));
 }
 
+/**
+ * No real headset had filled `load` before this build. Until BitPulse has read one back, a report that has it goes
+ * marked as a test, and the person is told so before Send. Remove this once BitPulse says it reads well.
+ */
+export const loadIsNew = (l: Load | null) => l !== null;
+
 const hundredths = (ms: number) => Math.round(ms * 100);
 const hex = (bytes: number) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
 /** The report as it is sent: fixed fields and whole numbers, built anew and never copied from a world or a kit reading. */
@@ -232,18 +247,19 @@ export function speedReport(r: Readout, more: Measured, choice: { ran: Ran; keep
   // Never a time in VR nobody measured.
   if (more.visit.vrMinutes === null) return;
   const views = r.test === "bellwater640", emulated = r.session === "xr-emulated";
+  const load = choice.ran.browser === "bitbrowser" && choice.ran.device in quests ? more.load : null;
   return {
     v: 4 as const,
     project: "forge" as const,
     test: views ? ("views" as const) : ("map" as const),
     map,
     mapRoot: r.map,
-    // Our own trials' headset, never a visitor's.
-    synthetic: "__xr" in globalThis,
+    // Our own trials' headset, or the first ones with the headset's load.
+    synthetic: "__xr" in globalThis || loadIsNew(load),
     nonce: hex(16),
     ran: choice.ran,
-    // How hard the headset worked over the whole test: only BitBrowser can say, and it can't yet.
-    load: null,
+    // How hard the headset worked over the whole test: only BitBrowser on a Quest can say.
+    load,
     session: r.session,
     build,
     eyes: r.eyes,
@@ -380,7 +396,8 @@ export class SpeedShare {
       ({ id: id + n, section, kind: "line" as const, label, hidden: () => hidden() || off(), act() {} });
     return [
       line("-share-ran", () => ranLine(this.ran()), () => !this.open()),
-      line("-share-load", () => loadLine(this.ran()), () => !this.open() || !loadLine(this.ran())),
+      line("-share-load", () => loadLine(this.ran(), this.run?.more.load), () => !this.open() || !loadLine(this.ran(), this.run?.more.load)),
+      line("-share-new", () => "These headset figures are new, so it goes marked as a test.", () => !this.choosing() || !loadIsNew(this.run?.more.load ?? null)),
       line("-share-what", () => "Send gives BitPulse's private operator these numbers, the map, how it was drawn and Forge's build.", () => !this.choosing()),
       line("-share-names", () => "It names your browser and its version, your headset and its software version, the day, how long you had been in VR and how many tests you had run.", () => !this.choosing()),
       line("-share-worked", () => "In BitBrowser it also holds how hard the headset worked: graphics and processor use, memory, heat and battery.", () => !this.choosing()),

@@ -82,7 +82,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
   const c=kit.controls;
   const share=new SpeedShare(kit,f);
   watchVR(kit.editorXR?.());
-  let status="", verdict="", identity="", drawing="", chip="", paced="", visit="", local="", result:Readout|undefined;
+  let status="", verdict="", identity="", drawing="", chip="", paced="", visit="", local="", result:Readout|undefined, load:Measured["load"]=null;
   let lastRecipe:WeakRef<ReturnType<Forge['recipe']>>|undefined;
   let stop:()=>void;
   const toggle=()=>{
@@ -119,6 +119,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     function finish(message:string, done?:Readout, more?:Measured) {
       if (over) return;
       over=true;
+      void drawn.end();
       f.sceneFrame=undefined;
       f.testClock.gpu.stop();
       hold.release();
@@ -133,6 +134,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       // Three wrist lines: the answer, what ran and how fast, then the counts and where it
       // ran, so one screenshot holds everything a laptop run is set against.
       result=done;
+      load=more?.load??null;
       status=done?message+" · "+timingLine(done.rows[0]):message;
       verdict=done?verdictLine(done):"";
       identity=done?sceneLine(done):"";
@@ -175,7 +177,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
         const eyes=xr?xrManager?.getCamera?.()?.cameras?.length||2:1;
         // Still running, but nothing more is counted while the browser is asked what the graphics chip did.
         f.sceneFrame=()=>{};
-        drawn.read().then(()=>{
+        drawn.read().then(()=>drawn.end()).then(()=>{
           if (over) return;
           const { rows, more }=drawn.finish([row]), known=knownRate(hz,[run.gaps],identity0.session);
           rows[0].refreshes=refreshCounts(run.gaps,known.hz);
@@ -213,7 +215,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       id:id+"-local",section,kind:"line",hidden:()=>!shown() || !local,label:()=>local,act(){},
     },...share.rows(section,id,()=>!shown() || !result || !!f.sceneFrame),{
       id:id+"-save",section,hidden:()=>!shown() || !result || !!f.sceneFrame,label:"Save as a file",
-      act(){ if (result) saveJSON(result,"forge-map-test.json"); },
+      act(){ if (result) saveJSON(load?{...result,load}:result,"forge-map-test.json"); },
     });
   };
   rows(visiting?"travel":"world-settings","fg-access-test-map",()=>false);
