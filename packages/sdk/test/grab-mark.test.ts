@@ -74,8 +74,8 @@ describe("the ring", () => {
     w.frames();
     expect(w.marks()[1]).toEqual({ thing: "cup", closed: false });
     expect(w.rings()).toHaveLength(1);
-    // On the side of the box nearest the hand.
-    expect(w.rings()[0]!.position.z).toBeCloseTo(-0.95);
+    // Round the middle of a thing this small, or within a hair of it.
+    expect(w.rings()[0]!.position.distanceTo(cup.position)).toBeLessThan(0.005);
     expect(w.input.marking(1)).toBe(true);
     expect(w.input.marking(0)).toBe(false);
     w.put(1, 0, 1, -1 + TAKES - 0.01);
@@ -140,6 +140,27 @@ describe("the ring", () => {
     w.put(1, 0, 1, -0.6);
     w.frames();
     expect(w.rings()[0]!.position.z).toBeCloseTo(-0.8);
+  });
+
+  it("lies on the side of a large thing toward the hand, clear of its edges, and glides round its corner", () => {
+    const w = world();
+    w.box("crate", [0, 1, -1], {}, 0.6);
+    w.put(1, 0.1, 1.29, -0.5);
+    w.frames();
+    const at = w.rings()[0]!.position;
+    expect(at.z).toBeCloseTo(-0.7, 2);
+    expect([at.x, at.y].map((n) => Math.round(n * 100) / 100)).toEqual([0.1, 1.25]);
+    // From in front of it round to its right side, 20 cm off: no step longer than a little more than the hand's own.
+    let was: THREE.Vector3 | null = null;
+    for (let a = 0; a <= 90; a += 1) {
+      const t = (a * Math.PI) / 180;
+      w.put(1, 0.25 + Math.sin(t) * 0.25, 1, -0.75 + Math.cos(t) * 0.25);
+      w.frames(1);
+      const now = w.rings()[0]!.position.clone();
+      if (was) expect(now.distanceTo(was)).toBeLessThan(0.01);
+      was = now;
+    }
+    expect(was!.x).toBeCloseTo(0.3, 2);
   });
 
   it("never shows on what may not be taken; a squeeze there says why, takes nothing, and reaches for nothing behind it", () => {
@@ -222,7 +243,9 @@ describe("the ring", () => {
     w.put(1, 0.3, 1, -0.7);
     w.frames();
     expect(w.marks()[1]!.thing).toBe("late");
-    expect(w.rings()[0]!.position.x).toBeCloseTo(0.2);
+    // Toward the hand along its length, clear of its end, and in the middle of its thickness.
+    expect(Math.abs(w.rings()[0]!.position.x - (0.2 - GRAB_MARK.open.r))).toBeLessThan(0.01);
+    expect(w.rings()[0]!.position.z).toBeCloseTo(-1, 1);
     w.put(1, 0, 1, 0.85);
     w.frames();
     expect(w.marks()[1]).toBeNull();
@@ -304,7 +327,7 @@ describe("a thing the world moves itself", () => {
       by(0.25);
       w.frames(1);
       const end = crate.localToWorld(new THREE.Vector3(0.5, 0, 0));
-      if (k > 0) expect(w.rings()[0]!.position.distanceTo(end)).toBeLessThan(1e-6);
+      if (k > 0) expect(w.rings()[0]!.position.distanceTo(end)).toBeLessThan(0.001);
       // Closed exactly where the squeeze below would take it: from the ball round the crate as it lies now.
       const ball = new THREE.Box3().setFromObject(crate).getBoundingSphere(new THREE.Sphere());
       const hand = w.groups[1]!.grip.getWorldPosition(new THREE.Vector3());

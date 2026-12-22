@@ -43,6 +43,8 @@ const visit = async (site) => {
   const [WORLD, DIST] = [WORLDS[site], dist(site)];
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 800 } });
   await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
+  // The hint for the wrist menu, said once to somebody new, is left out of the pictures.
+  await ctx.addInitScript(() => localStorage.setItem("nswp.console.found-arm", "1"));
   await ctx.routeWebSocket(/^wss?:\/\//, () => {});
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
@@ -202,27 +204,33 @@ try {
 
   // ---- The Workshop's own table by the way in: a block, a spindle and a ring, under "Pick these up".
   const w = await visit("workshop");
-  // Before the table, facing it, where somebody would stand: the pieces 58 cm ahead, the spindle in the middle.
-  await w.page.evaluate(() => {
-    const { rig } = window.__trial;
-    rig.position.set(1.72, rig.position.y, 3.4);
-    rig.rotation.set(0, -Math.PI / 2, 0);
-    window.__xr.quaternion.set(-0.2, 0, 0, 0.98);
-  });
-  await w.page.waitForTimeout(700);
-  const over = await w.put(0.3, 1.5, 0.15);
-  check("workshop: a hand well above the table: nothing", over.rings.length === 0 && over.mark === null, over);
-  await w.shot("8-workshop-far");
-  const wNear = await w.put(0.1, 1.08, 0.38);
+  // Facing the table: first from two metres off, as somebody comes to it, then at arm's length, the pieces 80 cm ahead.
+  const stand = async (x, down) => {
+    await w.page.evaluate(([x, down]) => {
+      const { rig } = window.__trial;
+      rig.position.set(x, rig.position.y, 3.4);
+      rig.rotation.set(0, -Math.PI / 2, 0);
+      window.__xr.quaternion.set(-Math.sin(down / 2), 0, 0, Math.cos(down / 2));
+    }, [x, down]);
+    await w.page.waitForTimeout(700);
+  };
+  await stand(0.3, 0.1);
+  await w.put(0.3, 1.1, 0.35);
+  await w.shot("8-workshop-from-afar");
+  await stand(1.5, 0.6);
+  const over = await w.put(0.3, 1.25, 0.3);
+  check("workshop: a hand well short of the table: nothing", over.rings.length === 0 && over.mark === null, over);
+  await w.shot("9-workshop-far");
+  const wNear = await w.put(0.13, 1.02, 0.6);
   check("workshop: a hand near the spindle: one ring, open", wNear.rings.length === 1 && wNear.mark?.thing === "a spindle" && !wNear.mark.closed, wNear);
-  await w.shot("9-workshop-near");
-  const wTakes = await w.put(0.05, 0.95, 0.5);
+  await w.shot("10-workshop-near");
+  const wTakes = await w.put(0.05, 0.92, 0.73);
   check("workshop: close enough: closed", wTakes.rings.length === 1 && wTakes.mark?.closed === true && wTakes.mark.thing === "a spindle", wTakes);
-  await w.shot("10-workshop-close-enough");
+  await w.shot("11-workshop-close-enough");
   await w.squeeze(1);
-  const wHeld = await w.put(0.1, 1.2, 0.42);
+  const wHeld = await w.put(0.1, 1.15, 0.55);
   check("workshop: squeezed, the spindle is in the hand and the ring is gone", wHeld.holding === "a spindle" && wHeld.rings.length === 0, wHeld);
-  await w.shot("11-workshop-holding");
+  await w.shot("12-workshop-holding");
   await w.squeeze(0);
   check("workshop: no page errors", w.errors.length === 0, w.errors);
 } finally {

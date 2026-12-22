@@ -226,7 +226,7 @@ once it is held. Each hand has one at most, on what that hand would take. What a
 
 | Option | What it does |
 |---|---|
-| `grips` | The places to hold, in the thing's own space, before its scale. The ring sits on the nearest. Left out, it sits on the thing's nearest side |
+| `grips` | The places to hold, in the thing's own space, before its scale. The ring sits on the nearest. Left out, it goes round the middle of a small thing, and lies on the nearest side of a large one |
 | `may(slot)` | `true`, or why not in a few plain words ("Someone else has it."). A no shows no ring, and a squeeze there takes nothing and says the reason; `""` says nothing. Asked every frame a hand is near, so keep it cheap |
 | `farReach` | How far from the eyes, in metres, it may be taken by pointing. Left out, 6 m from the hand |
 | `mark: false` | No ring, for a game that hides what can be taken |

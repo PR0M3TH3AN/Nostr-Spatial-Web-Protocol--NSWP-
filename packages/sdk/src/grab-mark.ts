@@ -57,23 +57,49 @@ export function ownBox(object: THREE.Object3D, into = new THREE.Box3()): THREE.B
 }
 
 const back = new THREE.Matrix4();
-const try_ = new THREE.Vector3();
-/** Where the ring sits, in the scene: the nearest of the thing's own places to hold, or the point of its box nearest the hand. */
-export function placeToHold(object: THREE.Object3D, box: THREE.Box3, grips: readonly THREE.Vector3Like[] | undefined, hand: THREE.Vector3, into: THREE.Vector3): THREE.Vector3 {
+const spot = new THREE.Vector3();
+const middle = new THREE.Vector3();
+const AXES = ["x", "y", "z"] as const;
+/**
+ * Where the ring sits, in the scene (`into`), and how far the hand is from the thing there, in metres. On the nearest of
+ * the thing's own places to hold. Without any, round the middle of a small thing or a thin one, as round a handle; on the
+ * side of a large one toward the hand, clear of its edges. It glides from one to the other: no corner makes it jump.
+ */
+export function placeToHold(object: THREE.Object3D, box: THREE.Box3, grips: readonly THREE.Vector3Like[] | undefined, hand: THREE.Vector3, into: THREE.Vector3): number {
+  const m = object.matrixWorld;
   if (grips?.length) {
     let best = Infinity;
     for (const g of grips) {
-      const far = try_.set(g.x, g.y, g.z).applyMatrix4(object.matrixWorld).distanceToSquared(hand);
+      const far = spot.set(g.x, g.y, g.z).applyMatrix4(m).distanceTo(hand);
       if (far < best) {
         best = far;
-        into.copy(try_);
+        into.copy(spot);
       }
     }
-    return into;
+    return best;
   }
-  if (box.isEmpty()) return into.setFromMatrixPosition(object.matrixWorld);
-  back.copy(object.matrixWorld).invert();
-  return box.clampPoint(into.copy(hand).applyMatrix4(back), into).applyMatrix4(object.matrixWorld);
+  if (box.isEmpty()) return into.setFromMatrixPosition(m).distanceTo(hand);
+  back.copy(m).invert();
+  spot.copy(hand).applyMatrix4(back);
+  box.clampPoint(spot, into);
+  // How far the hand is off each side of the box, in metres along that side: the way it comes from.
+  const e = m.elements;
+  const long = (k: number) => Math.hypot(e[k * 4]!, e[k * 4 + 1]!, e[k * 4 + 2]!);
+  const { r } = GRAB_MARK.open;
+  let all = 0.02 ** 2;
+  AXES.forEach((axis, k) => void (all += ((spot[axis] - into[axis]) * long(k)) ** 2));
+  box.getCenter(middle);
+  AXES.forEach((axis, k) => {
+    const size = long(k) || 1;
+    const half = ((box.max[axis] - box.min[axis]) / 2) * size;
+    // On the surface only the way the hand comes from, and only of what is thick that way: from 6 cm, wholly by 12.
+    const from = ((spot[axis] - into[axis]) * size) ** 2 / all;
+    const inset = r * (1 - from * Math.min(1, Math.max(0, (half - 0.06) / 0.06)));
+    const most = Math.max(0, half - inset) / size;
+    into[axis] = middle[axis] + Math.min(most, Math.max(-most, spot[axis] - middle[axis]));
+  });
+  into.applyMatrix4(m);
+  return box.clampPoint(spot, spot).applyMatrix4(m).distanceTo(hand);
 }
 
 export interface GrabMark {

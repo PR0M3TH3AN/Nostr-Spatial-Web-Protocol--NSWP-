@@ -52,7 +52,7 @@ export interface GrabOptions {
   farReach?: number;
   /**
    * Where it is held, in the thing's own space: the ring that shows it can be taken sits on the nearest of them to the
-   * hand (grab-mark.ts). Left out, the nearest point of the thing itself.
+   * hand (grab-mark.ts). Left out, round the middle of a small thing, or on the side of a large one toward the hand.
    */
   grips?: readonly THREE.Vector3Like[];
   /**
@@ -828,8 +828,8 @@ export function createXrInput(opts: XrInputOptions): XrInput {
           const same = was?.thing === thing;
           const far = farFrom(thing, handAt);
           const closed = far <= thing.reach + (same && was.closed ? GRAB_MARK.keep : 0);
-          placeToHold(thing.object, thing.box, thing.grips, handAt, placeAt);
-          if (!closed && placeAt.distanceTo(handAt) > GRAB_MARK.near + (same ? GRAB_MARK.leave : 0)) continue;
+          const near = placeToHold(thing.object, thing.box, thing.grips, handAt, placeAt);
+          if (!closed && near > GRAB_MARK.near + (same ? GRAB_MARK.leave : 0)) continue;
           // What a squeeze takes before what it doesn't yet, then the nearest; and no going back and forth between two.
           const rank = far - (same ? GRAB_MARK.keep : 0) - (closed ? 1000 : 0);
           if (rank >= best || (thing.may?.(slot) ?? true) !== true) continue;
