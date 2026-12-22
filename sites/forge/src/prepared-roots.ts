@@ -1,4 +1,4 @@
-import { isLow } from "./flora.js";
+import { isLow, ceiling } from "./flora.js";
 import type { Paint } from "./catalog.js";
 import { design, oakStyle, plantHeight, type Growth } from "./growth.js";
 import type { Plant } from "./voxel/studio.js";
@@ -22,7 +22,7 @@ export function prepareRoots(
     const p=plants[index], x=p.x/1000,z=p.z/1000;
     const y=(typeof ground==="function" ? ground(p.x,p.z) : ground?.[index]??0)/1000;
     const grass=isLow(p.kind);
-    if(!Number.isFinite(y) || y+plantHeight(p,paint.garden)>maxHeightM ||
+    if(!Number.isFinite(y) || y+plantHeight(p,paint.garden)>ceiling(p.scale,maxHeightM) ||
        !(typeof clear==="function"?clear(x,y,z,grass?.25:2):clear[index]))continue;
     let form=design(p,paint.garden);
     if(p.kind==="oak" && oakStyle(form))form={...form,style:oakStyle(form)};

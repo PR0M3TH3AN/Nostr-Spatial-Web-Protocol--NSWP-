@@ -4,19 +4,27 @@ export type Flora = {
   low: boolean;
   /** Metres between two of them under the plant brush. */
   spacing: number;
-  /** Metres tall at full size, to keep them under a world's ceiling. */
+  /** Metres tall at scale 100, to keep them under a world's ceiling. */
   height: number;
+  /** The scale that makes it as tall as a real one. What is planted now starts here; saved plants keep the scale they have. */
+  real: number;
   name: string;
   /** What its button says. */
   action: string;
 };
 export const flora = {
-  oak: { low: false, spacing: 2.5, height: 6, name: "Oak", action: "Plant oak" },
-  pine: { low: false, spacing: 1.8, height: 6, name: "Pine", action: "Plant pine" },
-  grass: { low: true, spacing: 0.64, height: 0.5, name: "Grass", action: "Paint grass" },
-  fern: { low: true, spacing: 0.62, height: 0.5, name: "Fern", action: "Plant fern" },
+  oak: { low: false, spacing: 2.5, height: 6, real: 340, name: "Oak", action: "Plant oak" },
+  pine: { low: false, spacing: 1.8, height: 6, real: 540, name: "Pine", action: "Plant pine" },
+  grass: { low: true, spacing: 0.64, height: 0.5, real: 130, name: "Grass", action: "Paint grass" },
+  fern: { low: true, spacing: 0.62, height: 0.5, real: 160, name: "Fern", action: "Plant fern" },
 } as const satisfies Record<string, Flora>;
 export type Species = keyof typeof flora;
+/** The largest scale a world may hold, and the largest there was before plants had real sizes. */
+export const maxScale = 1000, oldScale = 250;
+/** `size` is in percent of a real plant. */
+export const realScale = (kind: Species, size = 100) => Math.min(maxScale, Math.max(20, Math.round((flora[kind].real * size) / 100)));
+/** Metres. The limit is for what is built: a tree with a real size may stand taller. */
+export const ceiling = (scale: number | undefined, built: number) => ((scale ?? 100) > oldScale ? Math.max(built, 96) : built);
 export const species = Object.keys(flora) as Species[];
 export const isSpecies = (kind: unknown): kind is Species => typeof kind === "string" && Object.hasOwn(flora, kind);
 /** A row that has not been checked yet may hold any name. It counts as a tree, and the check refuses it later. */

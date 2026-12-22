@@ -1,4 +1,4 @@
-import { flora, isLow } from "./flora.js";
+import { ceiling, flora, isLow, realScale } from "./flora.js";
 import {padsFor,padWeight} from "./voxel/foundations.js";
 import {parseKey} from "./voxel/field.js";
 import { closePond } from "./voxel/pond.js";
@@ -188,6 +188,7 @@ export class Blockout {
   readonly planting:Planting;
   seed:Seed="oak";
   layer:Layer="pond";
+  /** In percent of a real plant. */
   plantScale=100;
   plantRadius=250;
   forestFringe=25;
@@ -646,7 +647,7 @@ export class Blockout {
       this.draftPlants=kept;
     } else {
       const grass=isLow(kind);
-      const gap=1000*flora[kind].spacing, regional=grass?MAX_GRASS:MAX_TREES;
+      const scale=realScale(kind,this.plantScale), gap=10*flora[kind].spacing*scale, regional=grass?MAX_GRASS:MAX_TREES;
       const limit=this.halfExtent===320000?(grass?largeLimits.grass:largeLimits.trees):regional;
       if (this.plantGrid?.plants !== list || this.plantGrid.gap !== gap || this.plantGrid.grass !== grass)
         this.plantGrid = new PlantGrid(list,gap,grass);
@@ -655,7 +656,7 @@ export class Blockout {
       if(!left){if(!this.plantChanged)this.traceError="Planting limit reached. Clear a patch first.";return;}
       const before=list.length;
       let full=false;
-      const h=plantHeight({kind,x,z,scale:this.plantScale},this.state.paint?.garden);
+      const h=plantHeight({kind,x,z,scale},this.state.paint?.garden);
       // One centre placement for a small dab. Spread a finite number of
       // candidates over even a world-sized disk. Upload instances once per dab.
       const reach=Math.min(r,Math.ceil(this.halfExtent*2*Math.SQRT2));
@@ -669,8 +670,8 @@ export class Blockout {
         if(grid.occupied(u,v))continue;
         const ground=i?(this.soil??this.terrain)?.(u,v)??at.y*1000:at.y*1000;
         if(!Number.isFinite(ground)||ground<waterHeight(this.plan,u,v)-30||
-          ground/1000+h>this.maxHeightM||!this.clear(u/1000,ground/1000,v/1000,h))continue;
-        const plant = {kind,x:u,z:v,...(this.plantScale!==100?{scale:this.plantScale}:{})};
+          ground/1000+h>ceiling(scale,this.maxHeightM)||!this.clear(u/1000,ground/1000,v/1000,h))continue;
+        const plant = {kind,x:u,z:v,...(scale!==100?{scale}:{})};
         grid.add(plant);
         list.push(plant);
         left--;
@@ -1472,7 +1473,7 @@ export class Blockout {
     }
     if(this.tool==="land"){
       this.samples=[];this.heights=[];
-      this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{fringe:this.forestFringe,scale:this.plantScale,...(this.forestMix?{mix:[...this.forestMix]}:{})}:{}),...(this.layer==="region"?{set:this.regionSet,softness:this.regionSoftness}:{})};
+      this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{fringe:this.forestFringe,scale:this.plantScale,real:true as const,...(this.forestMix?{mix:[...this.forestMix]}:{})}:{}),...(this.layer==="region"?{set:this.regionSet,softness:this.regionSoftness}:{})};
       if(this.layer==="pond"&&this.enclosePond)this.draftMark.enclosed=true;
       if(this.layer==="river")this.draftMark.falls=this.flowOptions();
       if(this.facingAt && surfaces3D.some(k=>k===this.layer)){

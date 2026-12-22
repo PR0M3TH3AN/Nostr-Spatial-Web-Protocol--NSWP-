@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: trees you plant now are as tall as real ones.** An oak grows to about 20 metres and a pine to about 28, where both used to be about 5. Taller trees stand farther apart, and in a small world they may rise above the 24 metre building limit. Plant size is now in percent of a real plant. Saved worlds keep every tree as it was; **Real-sized trees in last forest** changes one forest when you want it.
 - **Forge and other worlds: a thing that goes away leaves the hand, and a world can let go of one.** `grabbable` returns a function that takes the thing back: held just then, the hand is free at once, and the kit moves the thing no more. `letGo` drops what somebody holds, for a wall in between, and never throws it, however their hand moves. Worlds on our page have both as `kit.grabbable` and `kit.letGo`, also before the headset's input is there (docs/controls-kit.md).
 - **A microphone travels to the next world only if the visitor let it at the door.** It opened there on their client's word that it was on where they came from. Now the arrival has to say it may come, too (protocol/02-doors.md, "Staying joined").
 - **A world's own door names BitRelay and two more relays.** A world that puts BitRelay first named it and one other, so the door had one relay less than it seemed. A world that doesn't name BitRelay keeps the same address, and a door made earlier is still the same door (`relayHints` in core, docs/controls-kit.md).
