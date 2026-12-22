@@ -66,12 +66,44 @@ describe("the item a link names", () => {
     if (!shown.ok) throw new Error(shown.why);
     expect(shown.item.id).toBe(MUG);
     expect(shown.group.position.y).toBe(0.5);
-    expect(card.mock.calls[0]).toEqual(["Tin mug", `A mug of tea.\nMade by ${"a".repeat(8)}… Press it to take it.`]);
+    expect(card.mock.calls[0]).toEqual(["Tin mug", `A mug of tea.\nMade by ${"a".repeat(8)}…\nPress it to take it.`]);
     shown.group.updateMatrixWorld(true);
     const top = new THREE.Box3().setFromObject(shown.thing).max.y - 0.5;
     expect(top).toBeGreaterThan(1);
     expect(top).toBeLessThan(1.2);
     expect(shown.footprint.at).toEqual([shown.group.position.x, shown.group.position.z]);
+  });
+
+  it("hangs its card all in view on a phone held upright, on either side and whichever way they arrive, and over the item", async () => {
+    const wide = () => {
+      const c = new THREE.Object3D();
+      c.scale.set(1.1, 0.4, 1);
+      return c;
+    };
+    const eye = new THREE.PerspectiveCamera(70, 390 / 844, 0.05, 100);
+    for (const yaw of [0, 135]) {
+      for (const side of [1, -1]) {
+        const turn = (yaw * Math.PI) / 180;
+        const aside = (x: number, z: number) => x * Math.cos(turn) - (z - 5) * Math.sin(turn);
+        const shown = await itemInReach(asked({ card: wide, yaw, halfView: halfViewOf(eye), canStand: (x, z) => aside(x, z) * side > 0, canSee: open }));
+        if (!shown.ok) throw new Error(shown.why);
+        eye.position.set(0, 1.6, 5);
+        eye.rotation.set(0, turn, 0);
+        eye.updateMatrixWorld(true);
+        shown.group.updateMatrixWorld(true);
+        const at = eye.worldToLocal(shown.group.children.at(-1)!.getWorldPosition(new THREE.Vector3()));
+        const reach = -at.z * Math.tan((halfViewOf(eye) * Math.PI) / 180);
+        expect(Math.sign(at.x)).toBe(side);
+        expect(Math.abs(at.x) + 0.55).toBeLessThan(reach);
+        const thing = eye.worldToLocal(shown.group.getWorldPosition(new THREE.Vector3()));
+        expect(Math.abs(thing.x - at.x)).toBeLessThan(0.45);
+      }
+    }
+    // Where the view is wide enough, or not known (a headset), it hangs straight over the item.
+    for (const halfView of [halfViewOf({ fov: 70, aspect: 1100 / 700 }), undefined]) {
+      const shown = await itemInReach(asked({ card: wide, ...(halfView ? { halfView } : {}) }));
+      expect(shown.ok && Math.abs(shown.group.children.at(-1)!.position.x)).toBe(0);
+    }
   });
 
   it("stands on the floor where it is too large for a plinth", async () => {

@@ -72,6 +72,20 @@ export interface ReachSpotOptions {
 /** How far to a side a camera sees, in degrees: from its up-and-down field and the shape of the screen. */
 export const halfViewOf = (camera: { fov: number; aspect: number }): number => Math.atan(Math.tan((camera.fov * RAD) / 2) * camera.aspect) / RAD;
 
+/** What a card keeps from the edge of the view, in metres where it hangs. */
+const CARD_FROM_EDGE = 0.06;
+
+/**
+ * How far towards the middle of the view a card `wide` metres across is moved to be all in view as they arrive, in
+ * metres; 0 where it is already. It hangs over a thing `far` metres off and `deg` degrees to a side, and stays over it:
+ * in a view too narrow for both, its outer edge stops just past the thing.
+ */
+export function cardInward(deg: number, far: number, wide: number, halfView: number): number {
+  const [a, t] = [Math.abs(deg) * RAD, Math.tan(halfView * RAD)];
+  const room = (far * (t * Math.cos(a) - Math.sin(a)) - CARD_FROM_EDGE - wide / 2) / (Math.cos(a) + t * Math.sin(a));
+  return Math.min(Math.max(0, -room), Math.max(0, wide / 2 - 0.1));
+}
+
 /** The first spot clear all round and on the way to it, of those in view as they arrive before the rest, or null. */
 export function reachSpot(o: ReachSpotOptions): { x: number; z: number } | null {
   const sees = o.canSee ?? o.canStand;
@@ -101,7 +115,7 @@ export interface ItemInReachOptions extends ReachSpotOptions {
   floor?: number;
   /** What its plinth is made of: the place's own metal. */
   material: THREE.Material;
-  /** Its card: a sprite with these words, made as the place makes its signs. Left out, no card. */
+  /** Its card: a sprite with these words, made as the place makes its signs (its `scale.x` is its width). Left out, no card. */
   card?(heading: string, words: string): THREE.Object3D;
 }
 
@@ -168,10 +182,14 @@ export async function itemInReach(o: ItemInReachOptions): Promise<ItemInReach> {
     model.rotation.y += note.fits.includes("head") ? Math.PI - 0.5 : -0.5;
     thing.add(model);
     group.add(thing);
-    const words = `${note.summary ? `${note.summary}\n` : ""}Made by ${maker.slice(0, 8)}… Press it to take it.`;
+    const words = `${note.summary ? `${note.summary}\n` : ""}Made by ${maker.slice(0, 8)}…\nPress it to take it.`;
     const card = o.card?.(note.title, words);
     if (card) {
-      card.position.set(0, (small ? PLINTH_TOP : 0) + h + 0.42, 0);
+      // To the right of the way they face, or the left: the card moves back towards the middle of a narrow view.
+      const [dx, dz, yaw] = [spot.x - o.at[0], spot.z - o.at[1], o.yaw * RAD];
+      const [aside, ahead] = [dx * Math.cos(yaw) - dz * Math.sin(yaw), -dx * Math.sin(yaw) - dz * Math.cos(yaw)];
+      const inward = o.halfView === undefined ? 0 : cardInward(Math.atan2(aside, ahead) / RAD, Math.hypot(dx, dz), card.scale.x, o.halfView);
+      card.position.set(-Math.sign(aside) * inward, (small ? PLINTH_TOP : 0) + h + 0.42, 0);
       group.add(card);
     }
     return { ok: true, item: note, group, thing, footprint };
