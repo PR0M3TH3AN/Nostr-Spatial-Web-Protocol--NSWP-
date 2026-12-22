@@ -1,4 +1,4 @@
-import { finalizeEvent, getConversationKey, getPublicKey, openSave, saveAddress, sealSave, SAVE_KIND, verifyEvent, type Filter, type NostrEvent } from "@nswp/core";
+import { BITRELAY, LIVE_RELAYS, finalizeEvent, getConversationKey, getPublicKey, openSave, saveAddress, sealSave, SAVE_KIND, verifyEvent, type Filter, type NostrEvent } from "@nswp/core";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -728,6 +728,25 @@ describe("a save and another device", () => {
     const a = w.open(A);
     expect(await a.load()).toBeNull();
     expect(await a.save("a new game")).toMatchObject({ kept: "device" });
+  });
+
+  it("BitRelay's word alone sends nothing: not a new game, nor one that goes on from the account's save", async () => {
+    const usual = [BITRELAY, ...LIVE_RELAYS];
+    const w = world({ usual });
+    LIVE_RELAYS.forEach((r) => w.away.add(r));
+    const a = w.open(device());
+    expect(await a.load()).toBeNull();
+    expect(a.looked()).toBe("unreached");
+    expect(await a.save("a new game")).toMatchObject({ kept: "device" });
+    expect(w.sent).toEqual([]);
+  });
+
+  it("three of the usual four with BitRelay silent: a new game goes at once", async () => {
+    const w = world({ usual: [BITRELAY, ...LIVE_RELAYS] });
+    w.away.add(BITRELAY);
+    const a = w.open(device());
+    expect(await a.load()).toBeNull();
+    expect(await a.save("a new game")).toMatchObject({ kept: "account" });
   });
 
   it("half is not enough: with six asked, the three silent ones may be the three that have it", async () => {

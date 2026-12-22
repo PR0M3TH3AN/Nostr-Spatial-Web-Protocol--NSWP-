@@ -2,7 +2,7 @@ import { BITRELAY, finalizeEvent, learnRelays, pickRelays, RELAY_DISCOVERY_KIND,
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { beforeEach, describe, expect, it } from "vitest";
-import { askOwn, askSoon, askWell, forgetRelays, learnFrom, publishBacked, queryBacked, relayBackup, relaysWell, sendWell } from "../src/relay-book.js";
+import { askOwn, askSoon, askWell, forgetRelays, learnFrom, publishBacked, queryBacked, relayBackup, relaysWell, sendWell, surelyNone } from "../src/relay-book.js";
 import { createProfiles } from "../src/profiles.js";
 
 const A = "wss://a.example";
@@ -387,5 +387,14 @@ describe("a relay that asks for a sign-in or a payment (NIP-01's reasons)", () =
     } finally {
       (globalThis as { WebSocket: unknown }).WebSocket = real;
     }
+  });
+
+  it("a relay that closed the question hasn't said there is nothing there", () => {
+    // BitRelay closes a question that is over its limits: never "none", however many others ended theirs.
+    for (const why of ["blocked: too many tag values", "rate-limited: slow down", "error: x"]) {
+      forgetRelays();
+      expect(surelyNone({ [A]: "eose", [B]: "eose", [C]: `closed: ${why}` }, t)).toBe(false);
+    }
+    expect(surelyNone({ [A]: "closed: error: x" }, t)).toBe(false);
   });
 });
