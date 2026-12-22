@@ -16,7 +16,8 @@ import { SEALED, ROOT as NSWP, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://grove.test";
-const DIST = join(NSWP, "sites", "grove", "dist");
+// This checkout's Grove, or a template world's build (TPL_DIST, its dist), which wires the same parts of the kit itself.
+const DIST = process.env.TPL_DIST || join(NSWP, "sites", "grove", "dist");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg" };
 if (!existsSync(join(DIST, "app.js"))) throw new Error("Build the sites first: npm run build");
 

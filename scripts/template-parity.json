@@ -92,18 +92,6 @@
       "accepted": "2026-12-02"
     },
     {
-      "name": "import.createTouchPad",
-      "reason": "Owed: a phone's or tablet's fire, reload and crouch buttons (nswp-sdk/three createTouchPad). The template has had this part of the kit since 2026-12-02, and its page never took it (found 2026-12-22).",
-      "accepted": "2026-12-02",
-      "owed": true
-    },
-    {
-      "name": "import.padMeanings",
-      "reason": "Owed: a phone's or tablet's fire, reload and crouch buttons: what each means to a world's own code. The template has had this part of the kit since 2026-12-02, and its page never took it (found 2026-12-22).",
-      "accepted": "2026-12-02",
-      "owed": true
-    },
-    {
       "name": "import.createEnvironment",
       "reason": "Our worlds' own shared environment (sky, ground, distant city). The template's scene draws its own.",
       "accepted": "2026-12-02"
@@ -132,48 +120,6 @@
       "name": "import.worldGate",
       "reason": "A paid or shut world's gate: not wanted in the template now (the owner, 2026-12-02).",
       "accepted": "2026-12-02"
-    },
-    {
-      "name": "import.keepOpen",
-      "reason": "Owed: a page kept open while a game is played, and its keys held in full screen (nswp-sdk/keep-open). The template has had this part of the kit since 2026-12-02, and its page never took it (found 2026-12-22).",
-      "accepted": "2026-12-02",
-      "owed": true
-    },
-    {
-      "name": "controls.onMoving",
-      "reason": "Owed: a page kept open while a game is played: looked at again as the way of playing changes. The template has had this part of the kit since 2026-12-02, and its page never took it (found 2026-12-22).",
-      "accepted": "2026-12-02",
-      "owed": true
-    },
-    {
-      "name": "controls.view",
-      "reason": "Owed: a page kept open while a game is played: whether a round is on. The template has had this part of the kit since 2026-12-02, and its page never took it (found 2026-12-22).",
-      "accepted": "2026-12-02",
-      "owed": true
-    },
-    {
-      "name": "import.createCrouch",
-      "reason": "Owed: crouching: the view goes down and walking is slower (nswp-sdk/three createCrouch). The template has had this part of the kit since 2026-12-02, and its page never took it (found 2026-12-22).",
-      "accepted": "2026-12-02",
-      "owed": true
-    },
-    {
-      "name": "import.CROUCH_PACE",
-      "reason": "Owed: crouching: how much slower. The template has had this part of the kit since 2026-12-02, and its page never took it (found 2026-12-22).",
-      "accepted": "2026-12-02",
-      "owed": true
-    },
-    {
-      "name": "createFps.crouched",
-      "reason": "Owed: crouching: told to the way of walking at a desk. The template has had this part of the kit since 2026-12-02, and its page never took it (found 2026-12-22).",
-      "accepted": "2026-12-02",
-      "owed": true
-    },
-    {
-      "name": "import.refuseShortcuts",
-      "reason": "Owed: a world's page under a client refuses the browser's Ctrl shortcuts for the game's keys. The template has had this part of the kit since 2026-12-02, and its page never took it (found 2026-12-22).",
-      "accepted": "2026-12-02",
-      "owed": true
     },
     {
       "name": "import.addLookEditor",

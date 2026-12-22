@@ -461,9 +461,10 @@ export interface GoOptions {
   xrSession?: XRSession | null;
   /**
    * The door didn't open and the visitor is still here: they pressed Stay here on the fallback, or a browser taking the door
-   * answered no, failed, or gave no answer and the page has been in front of them `GO_UNANSWERED_S` seconds since. Let
-   * them go on: the door should work again. `why` says what to tell them (`stayedLine(why)`: nothing where the browser
-   * has dealt with it). Never called once the page is going.
+   * answered no, failed, or gave no answer and the page has been in front of them `GO_UNANSWERED_S` seconds since; or, in
+   * any browser, the page this one was sent to was stopped, or hasn't come in as long. Let them go on: the door should
+   * work again. A page still on its way is never called off by it, and may come yet. `why` says what to tell them (`stayedLine(why)`: nothing where the browser
+   * has dealt with it). Never called once the page has gone.
    */
   stayed?: (why: StayedWhy) => void;
   /** A legacy browser returned no answer at all. It may still refuse by timeout. Never evidence of departure. */
@@ -583,6 +584,64 @@ const listenForStaying = (answer: unknown, stayed: (why: StayedWhy) => void, ses
   }, STEP);
 };
 
+/** Stops the watch on the way out taken last: another taken since is the one that counts. */
+let lastWayOut: (() => void) | null = null;
+
+/**
+ * Leave for `to`, by one of the kit's own ways out, and hear if the visitor is still here after all: they pressed Stop
+ * (heard at once where the browser says so, the Navigation API's `navigate` event and its signal), or the page hasn't
+ * come and this one has been in front of them `GO_UNANSWERED_S` seconds (an empty answer, or none). Said as
+ * "unanswered", and nothing is called off: a slow page that comes late still comes. `docs/backlog/stopped-on-the-way-out.md`.
+ */
+const leaveFor = (to: string, stayed: (why: StayedWhy) => void, went: () => void = () => {}): void => {
+  lastWayOut?.();
+  // Nothing to watch by: a page with no events of its own (a test's) is only sent on.
+  if (typeof addEventListener !== "function" || typeof document === "undefined") return leavingOnPurpose(), location.assign(to);
+  let over = false;
+  let seen = 0;
+  const STEP = 250;
+  const navigation = (globalThis as { navigation?: EventTarget }).navigation;
+  const stop = () => {
+    over = true;
+    if (lastWayOut === stop) lastWayOut = null;
+    clearInterval(timer);
+    removeEventListener("pagehide", gone);
+    navigation?.removeEventListener?.("navigate", hear);
+  };
+  const still = () => {
+    if (over) return;
+    stop();
+    stayed("unanswered");
+  };
+  const gone = () => {
+    if (over) return;
+    stop();
+    went();
+  };
+  const hear = (e: Event) => {
+    const { destination, signal } = e as Event & { destination?: { url?: string }; signal?: AbortSignal };
+    if (destination?.url !== new URL(to, location.href).href) return;
+    navigation?.removeEventListener("navigate", hear);
+    // A moment later, so that a page being left says so first (`pagehide`), and another way out taken instead counts.
+    signal?.addEventListener("abort", () => setTimeout(still, STEP), { once: true });
+  };
+  const timer = setInterval(() => {
+    if (document.visibilityState === "visible") seen += STEP;
+    if (seen >= GO_UNANSWERED_S * 1000) still();
+  }, STEP);
+  lastWayOut = stop;
+  addEventListener("pagehide", gone);
+  navigation?.addEventListener?.("navigate", hear);
+  leavingOnPurpose();
+  location.assign(to);
+};
+
+/** Leave by a row of the menu that is noted in the debug log, as a door is. */
+const leaveNoted = (how: "home" | "main", way: string, opts: GoOptions) => {
+  const note = noteDoor(how);
+  leaveFor(way, (why) => (note(why), opts.stayed?.(why)), () => note("went"));
+};
+
 export const portal = {
   /** Which Airlock `go()` would use right now, or null for the built-in screen. */
   airlockFor(opts: GoOptions = {}): string | null {
@@ -645,9 +704,7 @@ export const portal = {
       // The Airlock's own address is followed to its local copy on a development server, and nowhere else.
       const to = await toLocal(buildAirlockUrl(airlock, dest, carried(opts, immersive)));
       if (lastWords) await lastWords;
-      note("went");
-      leavingOnPurpose();
-      location.assign(to);
+      leaveFor(to, stay, () => note("went"));
       return;
     }
     showFallback(dest, stay);
@@ -672,9 +729,7 @@ export const portal = {
     // An Airlock opened with no destination is the way home. Saying "from a headset" doesn't make it a destination.
     const way = await toLocal(buildWayUrl(airlock, carried(opts, immersive)));
     await sendLastWords();
-    noteDoor("home")("went");
-    leavingOnPurpose();
-    location.assign(way);
+    leaveNoted("home", way, opts);
     return true;
   },
 
@@ -695,9 +750,7 @@ export const portal = {
     }
     const way = await toLocal(buildWayUrl(main.url, carried(opts, immersive)));
     await sendLastWords();
-    noteDoor("main")("went");
-    leavingOnPurpose();
-    location.assign(way);
+    leaveNoted("main", way, opts);
     return true;
   },
 
@@ -767,8 +820,7 @@ export const portal = {
     }
     const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "identity" ? true : what }));
     await sendLastWords();
-    leavingOnPurpose();
-    location.assign(to);
+    leaveFor(to, (why) => opts.stayed?.(why));
     return true;
   },
 
@@ -791,8 +843,7 @@ export const portal = {
     }
     const doors = await toLocal(buildWayUrl(airlock, { ...carried(opts, immersive), doors: true }));
     await sendLastWords();
-    leavingOnPurpose();
-    location.assign(doors);
+    leaveFor(doors, (why) => opts.stayed?.(why));
     return true;
   },
 };
@@ -859,8 +910,8 @@ function showFallback(dest: PortalDestination, stayed?: GoOptions["stayed"]): vo
     go.disabled = true;
     void toLocal(buildArrivalUrl(chk.value.url, { ...(dest.entryPoint ? { entry: dest.entryPoint } : {}), ...(dest.item ? { item: dest.item } : {}) })).then((to) => {
       if (cancelled) return;
-      leavingOnPurpose();
-      location.assign(to);
+      // Still here: this card is too, with both its buttons.
+      leaveFor(to, () => (go.disabled = false));
     }).catch(() => { go.disabled = false; });
   };
   row.append(cancel, go);

@@ -325,7 +325,7 @@ export function main(state?: string): boolean {
   const place = arrivals.mainPlace();
   if (!place) return false;
   const st = stateOf(state);
-  leaveThen({ title: place.title, address: hostOf(place.url) }, () => portal.main(st));
+  leaveThen({ title: place.title, address: hostOf(place.url) }, (stayed) => portal.main({ ...st, stayed }));
   return true;
 }
 
@@ -375,7 +375,7 @@ export function home(state?: string): boolean {
   const airlock = portal.airlockFor();
   if (airlock === null) return false;
   const st = stateOf(state);
-  leaveThen({ title: "your home", address: hostOf(airlock) }, () => portal.home(st));
+  leaveThen({ title: "your home", address: hostOf(airlock) }, (stayed) => portal.home({ ...st, stayed }));
   return true;
 }
 
@@ -416,7 +416,7 @@ export function agents(state?: string): boolean {
   const host = identityHost();
   if (host === null) return false;
   const st = stateOf(state);
-  leaveThen({ title: "Your agents", address: host }, () => portal.ask("agents", st));
+  leaveThen({ title: "Your agents", address: host }, (stayed) => portal.ask("agents", { ...st, stayed }));
   return true;
 }
 
@@ -425,6 +425,6 @@ export function doors(state?: string): boolean {
   const airlock = portal.airlockFor();
   if (airlock === null) return false;
   const st = stateOf(state);
-  leaveThen({ title: "your doors", address: hostOf(airlock) }, () => portal.doors(st));
+  leaveThen({ title: "your doors", address: hostOf(airlock) }, (stayed) => portal.doors({ ...st, stayed }));
   return true;
 }
