@@ -91,6 +91,10 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **116. Typing over a world with something in your hand** (two minutes; live since kit 0.173.0, 2026-12-22): hold the
   Grove's ball, type on the headset's own keyboard, close it; the ball is still in your hand and nothing behind the keys was
   pressed. See 116 below.
+- **123. A message must not cover what you are reading** (three minutes; live since kit 0.175.0, 2026-12-22): in the
+  Workshop, read the board to your left and press Leave room on your wrist. The line should come up above the board.
+- **124. A ring shows what your hand can take** (two minutes; live since kit 0.175.0, 2026-12-22): on the Workshop's table,
+  bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -2263,7 +2267,7 @@ after a restart.
 5. Leave VR: the world is where you left it.
 Send what you saw at 2 and 3, and the log lines.
 
-## Checks 111 to 121: getting there without typing (2026-12-22)
+## Checks 111 to 124: getting there without typing (2026-12-22)
 
 You never type an address on the Quest. Each check below starts from a door, a menu or a button.
 
@@ -2534,3 +2538,49 @@ it says "This browser stopped drawing for a moment", press **Again** and say tha
    - Expect: you are back on your feet after a short wait.
 
 **Say:** whether the line is easy to see and ever in the way, whether the result and the pay came, and whether A brought you back.
+
+## 123. A message must not cover what you are reading (three minutes; live since kit 0.175.0, 2026-12-22)
+
+**Getting there, with nothing to type.** Open BitPortal in the headset and go to the Gallery, one of our own worlds. In the
+Gallery, look at your left wrist as at a watch, or turn that hand palm up: a menu opens on your arm. Choose **Travel**, then
+**The Workshop**, and go through. The Workshop is a hall that shows the parts our worlds are built from.
+
+**What this is about.** In a headset, our worlds tell you things in one short line that floats low in front of your eyes: "You
+left the room.", for example. If you stood reading a board, that line came up on top of the words. Now it should come up
+just above the board. This has been tried only in a made-up headset on a computer, never in a real one.
+
+1. As you arrive, turn to your left. About four steps away a board hangs at eye height, with the title **A panel** and a few
+   lines of text. Walk up until you are one step from it, and read it.
+2. Stay facing it. Open the menu on your wrist, choose **Room**, then press **Leave room**. That only takes you out of the
+   shared room, where others see and hear you. You stay where you are.
+3. Look at the board again at once.
+   - **Right:** "You left the room." stands just above the board's top edge. You can read it, and every word on the board.
+   - **Wrong:** the line lies over the board's words, is nowhere to be seen, jumps about, or hangs so high that you have to
+     tip your head back.
+4. Press **Join room** in the same place. It says nothing: that is meant. Now turn away from the board, so that nothing to read
+   is in front of you, and press **Leave room** again. The line comes up low in front of you, as it always has.
+   - **Right:** you notice it without looking for it. **Wrong:** it is so low or so small that you'd have missed it.
+
+Press **Join room** once more if you want to be with others again.
+
+**Say:** right or wrong at 3 and at 4, and what you saw if it was wrong.
+
+## 124. A ring shows what your hand can take (two minutes; live since kit 0.175.0, 2026-12-22)
+
+In the Workshop too: 123 says how to get there.
+
+**What this is about.** You chose this look on 22 December: "I like the first one. Ring near hand". Some things in our worlds
+can be picked up, and nothing showed which ones. Now a thin ring of light should.
+
+1. From where you arrive, a table stands a few steps ahead of you and to the right, with three small things on it: a block, a
+   spindle and a ring-shaped piece. Walk up to it.
+2. Move an empty hand slowly towards the block, and stop just before you touch it.
+   - **Right:** a faint ring comes up at the block as your hand gets near, and brightens once you are close enough to take it.
+   - **Wrong:** no ring, a ring on something else, or a ring that flickers.
+3. Squeeze the grip, the button under your middle finger, and lift the block. Without controllers, pinch it.
+   - **Right:** the ring is gone while you hold it. **Wrong:** it stays on, or gets in your way.
+4. Let go. The block goes back to the table by itself: that is meant.
+5. Take your hand well away, and look at the hand and the table.
+   - **Right:** no ring anywhere.
+
+**Say:** whether the ring came early enough to help, and whether it was ever in your way.
