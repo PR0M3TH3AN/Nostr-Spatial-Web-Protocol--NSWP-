@@ -112,6 +112,12 @@ describe("a receipt: who bought what, and until when", () => {
     expect(readSignerReply(signerMessage({ t: "receipt", id: "h1", receipt: e }))).toEqual({ t: "receipt", id: "h1", receipt: e });
     expect(readSignerReply(signerMessage({ t: "none", id: "h1" }))).toEqual({ t: "none", id: "h1" });
     expect(readSignerReply({ ...signerMessage({ t: "none", id: "b1" }), t: "bought", receipt: "yes" })).toBeNull();
+    // Paid, with no receipt yet: its own answer, with the order only where it is a plain name.
+    expect(readSignerReply(signerMessage({ t: "unconfirmed", id: "b1", order: "order_ab12" }))).toEqual({ t: "unconfirmed", id: "b1", order: "order_ab12" });
+    expect(readSignerReply(signerMessage({ t: "unconfirmed", id: "b1", order: "an order <b>" }))).toEqual({ t: "unconfirmed", id: "b1" });
+    // A certain no, and any other `why` left out.
+    expect(readSignerReply(signerMessage({ t: "refused", id: "b1", why: "declined" }))).toEqual({ t: "refused", id: "b1", why: "declined" });
+    expect(readSignerReply({ ...signerMessage({ t: "refused", id: "b1" }), why: "because" })).toEqual({ t: "refused", id: "b1" });
   });
 });
 

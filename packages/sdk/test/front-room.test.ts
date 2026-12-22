@@ -376,7 +376,7 @@ describe("the one control", () => {
       await pass(0);
       await pass(0);
       expect([gate.state, gate.open]).toEqual(["shut", false]);
-      expect(c.said.at(-1)).toBe("That didn't finish, and the way is still shut. If you did pay, press Buy again: it finds what you paid for and charges nothing more.");
+      expect(c.said.at(-1)).toBe("That didn't finish, and the way is still shut. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.");
       gate.dispose();
     }
   });

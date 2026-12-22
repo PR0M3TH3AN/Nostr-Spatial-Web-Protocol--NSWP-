@@ -135,6 +135,7 @@ urgent (a live fault), it goes first.
 | [menu-tabs-wallet-files-order-pin](menu-tabs-wallet-files-order-pin.md) | Wallet and Files as their own tabs; tabs the visitor can reorder; one pinned at the far left | with the client's menu design | design drafted (`docs/plans/the-clients-menu.md`); questions with the owner and the orchestrator |
 | [doors-03-details-and-travel](doors-03-details-and-travel.md) | A door's details in the menus, like an item's, with "Travel here" | BitPortal (kit half and client half) | building (kit, BitPortal's room and the template merged; the engine script's Travel tab left) |
 | [door-and-airlock-skins](door-and-airlock-skins.md) | Doors and Airlock chambers that wear a world's own look, published like an item, with the same information | not briefed (kit first) | asked |
+| [paid-but-told-nothing-was-charged](paid-but-told-nothing-was-charged.md) | A buyer who paid is told so, never "nothing was charged"; before sales open | NSWP builder (kit); BitLogin its half | building, for 0.173.0 |
 | [paid-front-room](paid-front-room.md) | The first thing in a world that asks to buy | NSWP builder | live (kit 0.73.0; no world paid) |
 | [scores-across-worlds](scores-across-worlds.md) | A leaderboard shared by several worlds | not briefed | asked |
 | [scores-checked](scores-checked.md) | Scores somebody has checked, not only claimed | not briefed | asked |
