@@ -13,7 +13,8 @@ let bad = 0; const refused = new Set(); let sends = 0;
 const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, ok && typeof got !== "string" ? "" : got ?? ""); if (!ok) bad++; };
 try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
-  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });`);
+  await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });
+    { const xr = navigator.xr, ask = xr.requestSession.bind(xr); xr.requestSession = async (...a) => (window.__session = await ask(...a)); }`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
@@ -78,6 +79,16 @@ try {
   check("Forge is ready", await ready());
   await page.waitForTimeout(2500);
   await ev(() => window.__xr.position.set(0, 1.6, 0));
+  // Someone who has never used these tests isn't met by them.
+  await ev(() => window.__nswpTest.controls.run("vr"));
+  check("a newcomer is in VR", await inVr());
+  await page.waitForTimeout(3500);
+  check("and no panel comes up by itself", !(await state()).panels?.includes("Quest tests")); await pic("0-newcomer");
+  await ev(() => localStorage.setItem("forge:quest-tests-used", "1"));
+  await page.goto(WORLD + "/");
+  check("Forge is ready again", await ready());
+  await page.waitForTimeout(2500);
+  await ev(() => window.__xr.position.set(0, 1.6, 0));
   await ev(() => window.__nswpTest.controls.run("vr"));
   check("in VR", await inVr());
   await page.waitForTimeout(3500);
@@ -108,6 +119,17 @@ try {
   for (let i = 0; i < 12; i++) { await ev((i) => window.__xr.controllers.right.position.set(.05 + i * .012, 1.35, -.35), i); await page.waitForTimeout(80); }
   await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0)); await page.waitForTimeout(3000);
   check("the stroke changed the ground", root !== await ev(() => window.__nswpTest.state["forge-root"] ?? JSON.stringify(window.__forge.recipe()).length));
+  // The headset's own keyboard in front, in a browser that goes on saying what the controllers do.
+  const map = () => ev(() => window.__nswpTest.state["forge-root"] ?? JSON.stringify(window.__forge.recipe()).length), before = await map();
+  const front = (on) => ev((on) => { if (on) Object.defineProperty(window.__session, "visibilityState", { configurable: true, get: () => "visible-blurred" }); else delete window.__session.visibilityState; window.__session.dispatchEvent(new Event("visibilitychange")); }, on);
+  const trigger = (v) => ev((v) => window.__xr.controllers.right.updateButtonValue("trigger", v), v);
+  const sweep = async () => { for (let i = 0; i < 8; i++) { await ev((i) => window.__xr.controllers.right.position.set(.05 + i * .012, 1.35, -.35), i); await page.waitForTimeout(80); } };
+  await front(true); await page.waitForTimeout(200);
+  await trigger(1); await sweep(); await trigger(0); await page.waitForTimeout(200);
+  await trigger(1); await page.waitForTimeout(200); await front(false); await sweep(); await trigger(0); await page.waitForTimeout(3000);
+  check("typing on the headset's keyboard doesn't sculpt, nor does its last key as it closes", before === await map());
+  await trigger(1); await sweep(); await trigger(0); await page.waitForTimeout(3000);
+  check("the next pull of the trigger does", before !== await map());
   await board(.27, .85, "Done"); await pic("4-how");
   await board(.5, .85, "A beat behind"); await pic("5-done");
   // The speed test, from the list on the wrist: the second way in.

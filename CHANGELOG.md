@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: typing on the headset's keyboard no longer sculpts.** While the headset's own keyboard or menu is in front of Forge, no trigger, grip or button reaches the map, and the key still held as it closes does nothing until it is let go. A stroke under way ends where it was. Forge now follows the kit's own rule in every place it reads a controller.
+- **Forge: the Quest tests panel comes up by itself only where it's wanted.** It stands in front of you in VR on a device where these tests have been used, or that had a saved Forge world before this change. Everyone else finds **Quest tests** under Travel and Worlds.
+
 ## 0.173.1
 
 - **The kit's plugin, cut for kit 0.173.1** (`plugins/bitportal-kit/`, version 0.173.1): nothing in it changed since kit 0.173.0, so there is nothing new to publish.
