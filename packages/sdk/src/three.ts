@@ -26,6 +26,7 @@ export { createGameHud, type GameButton } from "./game-hud.js";
 export { createConsole, type XrConsole } from "./console.js";
 // Which hand leads when both point (also from `nswp-sdk`): plain numbers, for a page that takes this entry only.
 export { createLeadHand, LEAD_HAND, type HandPose, type LeadHand } from "./lead-hand.js";
+export { createPressPointer, lastHit, noteHit, pointsTo, PRESS_POINTER, type PointingFacts, type PressPointer, type RayHit } from "./press-pointer.js";
 import type { Controls } from "./ui/model.js";
 import { fullscreenAction } from "./ui/fullscreen.js";
 import { PANORAMA_VIEWS, paintPanorama, panoramaWidth, type PanoramaPainter } from "./panorama.js";
@@ -39,7 +40,7 @@ import { addDeskControls, watchFov } from "./desk.js";
 import { freshAction } from "./ui/fresh.js";
 import { noteWorld } from "./noted.js";
 import { startWorldLog } from "./world-log.js";
-import { accountAction, filesAction, libraryAction, figureAction, identityAction, identityHost, identitySection, keepGuestAction, otherSignInAction, signerAction, switchAccountAction, walletAction, type Leaving } from "./ui/identity.js";
+import { accountAction, addSavesControls, filesAction, libraryAction, figureAction, identityAction, identityHost, identitySection, keepGuestAction, otherSignInAction, signerAction, switchAccountAction, walletAction, type Leaving } from "./ui/identity.js";
 import { agentsAction, AGENTS_ROW } from "./ui/agents-row.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
 import { portal, type GoOptions } from "./index.js";
@@ -626,6 +627,8 @@ export async function addViewControls(
   // The latest, always: a visitor is told when the world has been updated since they opened it, and is given it
   // at once on coming back to the tab with nothing in hand (ui/fresh.ts). In every world, since every world has these.
   if (!controls.has("fresh")) controls.add(freshAction(controls, { busy: () => d.renderer.xr.isPresenting }));
+  // A save set aside because another device had gone on too: the way back to it (saves.ts).
+  addSavesControls(controls, { presenting: () => d.renderer.xr.isPresenting });
   // What goes wrong here, kept on the visitor's device for them to read or copy from Help (world-log.ts).
   if (startWorldLog(d.renderer, controls)) noteWorld("open", { step: "menu", result: "ok", ms: performance.now() });
   const xr = navigator.xr;
@@ -949,11 +952,11 @@ export { heldUntilWarm, holdUntilWarm, warmPrograms, WARM, type Warmed } from ".
 export { loadPicture, loadPictureDots, onPicturesChange, PICTURE_LIMITS, setShowsPictures, showsPictures } from "./picture.js";
 export { addDeskControls, FOV_STEPS, LOOK_STEPS, lookScale, onDeskChange, setLookScale, setVisitorFov, visitorFov, watchFov } from "./desk.js";
 export { agentsAction, AGENTS_ROW };
-export { byName, figureAction, hereAs, identityAction, identityHost, identitySection, identityWords, onHereAs, seekPass, signerAction, signerNamed, useWorldSigner, worldGate, worldPeople, worldSaves, worldSigner, youCard, type Leaving } from "./ui/identity.js";
+export { addSavesControls, byName, figureAction, hereAs, identityAction, identityHost, identitySection, identityWords, onHereAs, seekPass, signerAction, signerNamed, useWorldSigner, worldGate, worldPeople, worldSaves, worldSigner, youCard, type Leaving } from "./ui/identity.js";
 export { addVrWayControls, VR_WAY_TABS, type VrWayControlsOptions } from "./ui/vr-way-controls.js";
 export { OWN_PAGE_WORDS } from "./ui/vr-way.js";
 export { addGateControls, createPaidGate, GATE_TIMES, type GateOffer, type GateReason, type GateSigner, type GateState, type PaidGate, type PaidGateOptions } from "./front-room.js";
-export { createSaves, type Saved, type SaveResult, type Saves, type SavesOptions } from "./saves.js";
+export { createSaves, OTHER_SAVES, SAVE_NEWS, type OtherSave, type Saved, type SaveResult, type Saves, type SavesOptions } from "./saves.js";
 export { foundRelays, publishBacked, queryBacked, relayBackup } from "./relay-book.js";
 export { createScores, type ScoreHand, type Scores, type ScoresOptions } from "./scores.js";
 export { addScoreControls, type Scoring, type ScoringOptions } from "./scoring.js";

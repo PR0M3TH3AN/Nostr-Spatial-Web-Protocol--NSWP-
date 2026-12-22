@@ -1,18 +1,19 @@
-// One readout for Forge's two local performance tests ("Test this map
-// locally" and "Quest 3S · Compare locally"), so a headset screenshot or
+// One readout for Forge's two speed tests (the nine views of Bellwater
+// 640 m and "this map"), so a headset screenshot or
 // file and a laptop run can be set side by side for a frame-time ratio.
 // The saved shape is the one agreed with BitPulse ("forge-readout" v1):
 // plain, flat field names; ms rounded to 2 places; no positions, timestamps
-// or raw frames. Nothing here sends anything: results stay on the device.
+// or raw frames. Nothing here sends anything (speed-report.ts does, on a press).
 
 export type Session = "xr" | "xr-emulated" | "desktop-flat";
 
+export type Refreshes = [number, number, number, number];
 export type ReadoutRow = {
   name: string;
   frames: number;
   /** Frames ÷ measured seconds. */
   fps: number;
-  /** Frame intervals. */
+  /** From the start of one frame to the start of the next. */
   p50Ms: number;
   p95Ms: number;
   peakMs: number;
@@ -26,6 +27,8 @@ export type ReadoutRow = {
   triangles: number;
   /** Intervals over 1500/72 ms, benchmark.ts's rule. */
   slowFrames: number;
+  /** Frames that took 1, 2, 3, and 4 or more refreshes of the headset's screen; left out when its rate isn't known. */
+  refreshes?: Refreshes;
   /** Bellwater only: the worst interval from the landing to the measured window. */
   transitionPeakMs?: number;
 };
@@ -33,7 +36,7 @@ export type ReadoutRow = {
 export type Readout = {
   kind: "forge-readout";
   version: 1;
-  test: "map" | "bellwater640";
+  test: "map" | "bellwater640" | "steps";
   /** The public sample's slug (stress-share.ts `maps`), or null for any other map. */
   mapName: string | null;
   /** The first 8 hex of the running build, or null when the page is unstamped. */
@@ -44,7 +47,8 @@ export type Readout = {
   /** Views rendered per frame: 2 in a stereo headset, 1 at a desk. */
   eyes: number;
   hz: number | null;
-  hzSource: "session" | "declared" | null;
+  /** Where the browser doesn't say: `measured` from the frames, or `declared`, what BitBrowser asks for (speed-report.ts, `knownRate`). */
+  hzSource: "session" | "measured" | "declared" | null;
   /** The frame governor's level (0 full detail … 2 lowest), held for the whole test. */
   level: number;
   /** The streamed rings' reach in metres, held for the whole test; null when the map doesn't stream. */
@@ -100,6 +104,21 @@ export function readoutRow(
   };
 }
 
+/** How frames were paced: each interval as the nearest whole number of refreshes. */
+export function refreshCounts(gaps: ArrayLike<number>, hz: number | null): Refreshes | undefined {
+  if (hz === null) return;
+  const counts: Refreshes = [0, 0, 0, 0];
+  for (let i = 0; i < gaps.length; i++) counts[Math.min(4, Math.max(1, Math.round((gaps[i] * hz) / 1000))) - 1]++;
+  return counts;
+}
+/** "in fires: frames held for 1 refresh: 12, 2: 190, 3: 8, 4 or more: 0": the slowest view's. */
+export function pacedLine(rows: readonly ReadoutRow[]) {
+  const w = worstView(rows);
+  if (!w?.refreshes) return "";
+  const [a, b, c, d] = w.refreshes;
+  return (rows.length > 1 ? "in " + w.name + ": " : "") + "frames held for 1 refresh: " + a + ", 2: " + b + ", 3: " + c + ", 4 or more: " + d;
+}
+
 export const short = (hex?: string | null) => (hex && /^[0-9a-f]{8}/i.test(hex) ? hex.slice(0, 8).toLowerCase() : null);
 
 export function sessionOf(xr: boolean, emulated = emulatedXR()): Session {
@@ -117,6 +136,27 @@ export function emulatedXR() {
 
 export function validHz(hz: unknown) {
   return typeof hz === "number" && Number.isFinite(hz) && hz > 0 && hz <= 500 ? hz : null;
+}
+
+type Rated = {
+  frameRate?: number;
+  supportedFrameRates?: ArrayLike<number>;
+  updateTargetFrameRate?(hz: number): Promise<void>;
+};
+/**
+ * Ask the headset for 72 Hz, the rate the answer is about: at 90 Hz slightly late frames drop a world to 45 FPS that
+ * would hold 72. Resolves to what puts the old rate back, or nothing where there is nothing to
+ * put back. A headset that never answers is waited for 2 s; the tests read the rate it then says it runs at.
+ */
+export async function ask72(session: Rated) {
+  const before = validHz(session.frameRate);
+  if (before === null || before === 72 || !session.updateTargetFrameRate || !Array.from(session.supportedFrameRates ?? []).includes(72)) return;
+  try {
+    await Promise.race([session.updateTargetFrameRate(72), new Promise((resolve) => setTimeout(resolve, 2000))]);
+  } catch {
+    return;
+  }
+  return () => session.updateTargetFrameRate!(before);
 }
 
 const ms = (n: number) => String(two(n));
@@ -139,11 +179,11 @@ export function timingLine(t: Pick<ReadoutRow, "fps" | "p95Ms" | "peakMs" | "wor
 }
 
 /** "2 eyes · 72 Hz · level 0 held · build abcd1234 · map 1234abcd · xr" */
-export function identityLine(r: Pick<Readout, "eyes" | "hz" | "level" | "build" | "map" | "session">, held = true) {
+export function identityLine(r: Pick<Readout, "eyes" | "hz" | "hzSource" | "level" | "build" | "map" | "session">) {
   return [
     r.eyes === 1 ? "1 view" : r.eyes + " eyes",
-    (r.hz === null ? "?" : two(r.hz)) + " Hz",
-    "level " + r.level + (held ? " held" : ""),
+    r.hz === null ? "refresh rate isn't known" : r.hzSource === "measured" ? "about " + r.hz + " Hz, from the frame times" : two(r.hz) + (r.hzSource === "declared" ? " Hz asked for by BitBrowser, not confirmed" : " Hz"),
+    "level " + r.level + " held",
     "build " + (r.build ?? "?"),
     "map " + (r.map ?? "?"),
     r.session,
@@ -160,7 +200,8 @@ export function sceneLine(r: Readout) {
 export function viewLine(r: ReadoutRow) {
   return (
     r.name + " " + r.fps + " FPS · p95 " + ms(r.p95Ms) + " · peak " + ms(r.peakMs) +
-    (r.workMs === null ? "" : " · work " + ms(r.workMs)) + " · " + (r.gpuMs === null ? "gpu ?" : "gpu " + ms(r.gpuMs)) + " ms"
+    (r.workMs === null ? "" : " · work " + ms(r.workMs)) + " · " + (r.gpuMs === null ? "gpu ?" : "gpu " + ms(r.gpuMs)) + " ms" +
+    (r.refreshes ? " · held 1, 2, 3, 4+ refreshes: " + r.refreshes.join(", ") : "")
   );
 }
 
@@ -178,18 +219,19 @@ export function worstLine(rows: readonly ReadoutRow[]) {
 }
 
 /**
- * One headset test's lines on the console. No page can time a Quest's GPU, but the headset's own log can, once a
- * second, in the same file as these when a Dev build's log goes to the laptop: BitPulse's reader joins the two. The
- * same numbers as the wrist's, nothing about the visitor. A test that stops early prints no result.
+ * A made-up headset's test on the console, for our own trials to read. A real headset's results go nowhere but by Send
+ * (speed-report.ts). A test that stops early prints no result.
  */
 export function perfLog(session: Readout["session"]) {
   const run = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join("");
   const say = (what: string, rest: string) => {
-    if (session !== "desktop-flat") console.info("FORGE-PERF " + what + " " + run + " " + rest);
+    if (session === "xr-emulated") console.info("FORGE-PERF " + what + " " + run + " " + rest);
   };
   return {
     start: (view: string) => say("start", view),
     end: (view: string) => say("end", view),
+    /** The added-load test: how many loops added how many milliseconds of graphics, try by try. */
+    tries: (t: readonly (readonly [number, number])[]) => say("tries", JSON.stringify(t)),
     result: (r: Readout) => say("result", JSON.stringify(r)),
   };
 }
@@ -197,14 +239,26 @@ export function perfLog(session: Readout["session"]) {
 const budgetMs = 1000 / 72;
 /**
  * The first line of a result: did it hold 72, and if not, what held it back. From the slowest view. Smooth from
- * 71 FPS, nearly from 65; a cause is named once it fills 85% of the 13.9 ms a frame has. A headset only: at a desk
- * the screen sets the rate.
+ * 71 FPS, nearly from 65; a cause is named once it fills 85% of the 13.9 ms a frame has. A real headset only: at a desk
+ * the screen sets the rate, and a made-up headset is held to the computer's, so that one gets its costs and no answer.
+ * A headset that ran at another rate has it named, and is told "no" only where a frame costs more than 72 allows.
  */
-export function verdictLine(r: Pick<Readout, "rows" | "session">) {
+export function verdictLine(r: Pick<Readout, "rows" | "session" | "hz">) {
   if (r.session === "desktop-flat" || !r.rows.length) return "";
-  const w = r.rows.reduce((a, b) => (b.fps < a.fps ? b : a));
+  if (r.session === "xr-emulated") {
+    const most = (what: "workMs" | "gpuMs", words: string) => {
+      const w = r.rows.reduce((a, b) => ((b[what] ?? -1) > (a[what] ?? -1) ? b : a));
+      return w[what] === null ? "" : ms(w[what]) + " ms of " + words + (r.rows.length > 1 ? " in " + w.name : "");
+    };
+    const costs = [most("workMs", "Forge's own work"), most("gpuMs", "graphics")].filter(Boolean).join(" and ");
+    return "Not a real headset, so no answer about 72." + (costs && " The most a frame costs is " + costs + ".");
+  }
+  // Views the headset holds at the same rate differ by a hair of it, so among those the dearest is the one to name.
+  const fps = Math.min(...r.rows.map((x) => x.fps)), cost = (x: ReadoutRow) => Math.max(x.workMs ?? 0, x.gpuMs ?? 0);
+  const w = r.rows.filter((x) => x.fps <= fps + 1).reduce((a, b) => (cost(b) > cost(a) ? b : a));
   const where = r.rows.length > 1 ? " at the slowest view, " + w.name : "";
-  if (w.fps >= 71) return "Smooth: yes. " + w.fps + " FPS" + where + ".";
+  const other = r.hz !== null && Math.abs(r.hz - 72) >= 1 ? "The headset ran at " + two(r.hz) + " Hz, not 72" : "";
+  if (fps >= 71) return "Smooth: yes. " + fps + " FPS" + where + "." + (other && " " + other + ".");
   const most = Math.max(w.workMs ?? 0, w.gpuMs ?? 0), allows = " ms a frame, and 72 FPS allows 13.9.";
   const why = most >= 0.85 * budgetMs
     ? (most === w.gpuMs ? "Graphics takes " : "Forge's own work takes ") + ms(most) + allows
@@ -213,7 +267,8 @@ export function verdictLine(r: Pick<Readout, "rows" | "session">) {
       ? w.workMs === null ? "What holds it back was not recorded." : "Forge's own work is " + ms(w.workMs) + " ms, so it's probably graphics (graphics time not recorded)."
       : "Neither graphics (" + ms(w.gpuMs) + " ms) nor Forge's own work" + (w.workMs === null ? "" : " (" + ms(w.workMs) + " ms)") +
         " fills the frame, so it is something this test does not time.";
-  return "Smooth: " + (w.fps >= 65 ? "nearly. " : "no. ") + w.fps + " FPS" + where + ". " + why;
+  if (other && most < budgetMs) return other + ", so no answer about 72. " + fps + " FPS" + where + ". " + why;
+  return "Smooth: " + (fps >= 65 ? "nearly. " : "no. ") + fps + " FPS" + where + ". " + why + (other && " " + other + ".");
 }
 
 type Held = { hold(): number; release(): void };
@@ -340,14 +395,21 @@ export class GpuSampler {
 }
 
 /**
- * The clock the two tests read each frame: the main loop stamps the start of
- * the world's frame callback, the main render's end reads the app's work time.
+ * The clock the two tests read each frame: the main loop stamps the frame's
+ * own start, the main render's end reads that and the app's work time.
  */
 export class TestClock {
   readonly gpu = new GpuSampler();
+  /** Milliseconds of page work the added-load test puts into every frame, inside what counts as the app's own. */
+  added = 0;
   private start = NaN;
   frameStart(now: number) {
     this.start = now;
+    if (this.added > 0) for (const until = performance.now() + this.added; performance.now() < until; );
+  }
+  /** When this frame began, or `now` when its start wasn't seen. Read it before `work`. */
+  started(now: number) {
+    return this.start <= now ? this.start : now;
   }
   /** The app's work this frame (ms), or NaN when the frame's start wasn't seen. Reads once per frame. */
   work(now: number) {

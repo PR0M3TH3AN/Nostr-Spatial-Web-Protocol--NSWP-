@@ -1,4 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { Scene, type Mesh, type RawShaderMaterial } from "three";
+import { lastLoad, loadTest } from "../src/added-load.js";
 import { installBenchmark } from "../src/benchmark.js";
 import route from "../src/benchmark-route.json";
 import { FrameBudget } from "../src/frame-budget.js";
@@ -6,15 +8,20 @@ import { StreamPressure } from "../src/stream-pressure.js";
 import { TestClock } from "../src/test-readout.js";
 
 vi.mock("nswp-sdk/three", () => ({ runningBuild: () => "a".repeat(32) }));
+vi.mock("nswp-sdk/menu", () => ({ arrivesUnseen: () => false }));
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
-function setup(frameRate?: number) {
+function setup(frameRate?: number, every = 14, href = "https://forge.bitblocks.network/?example=stress640") {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance"] });
   vi.stubGlobal("document", Object.assign(new EventTarget(), { hidden: false }));
+  const page = {}; Object.assign(page, { top: page });
+  vi.stubGlobal("window", page);
+  vi.stubGlobal("location", new URL(href));
   const session = Object.assign(new EventTarget(), { frameRate, visibilityState: "visible" });
   const xr = { isPresenting: true, getSession: () => session };
   type Entry = { id: string; act: () => void; hidden: () => boolean };
@@ -36,11 +43,13 @@ function setup(frameRate?: number) {
       this.active = !this.active;
     },
   };
-  const kit = { head, controls, monitor, editorXR: () => xr, editingBlocked: vi.fn(() => false) };
+  const kit = { scene: new Scene(), head, controls, monitor, editorXR: () => xr, editingBlocked: vi.fn(() => false) };
   const forge = {
     displays: { comparison: undefined as undefined | (() => void) },
     blockout: { planting: { lowPoly: false } },
     published: true,
+    ready: true,
+    widenDetail: vi.fn(),
     stream: { bundled: true, pressure: new StreamPressure() },
     frameBudget: new FrameBudget(),
     testClock: new TestClock(),
@@ -55,59 +64,70 @@ function setup(frameRate?: number) {
     }),
   };
   const save = vi.fn();
-  const eligible = vi.fn(() => forge.performanceSample as typeof forge.performanceSample | undefined);
-  const running = installBenchmark(kit as never, forge as never, () => false, save, eligible);
+  const { running, showing } = installBenchmark(kit as never, forge as never, () => false, save);
   const item = (suffix = "") => entries["forge-route" + suffix];
   const press = (suffix = "") => {
     expect(item(suffix).hidden()).toBe(false);
     item(suffix).act();
   };
-  setInterval(() => forge.benchmarkFrame?.(performance.now(), 123, 2000, 5.5), 14);
+  setInterval(() => {
+    // The page's part is spent as the frame starts, as in the main loop.
+    const began = performance.now();
+    forge.benchmarkFrame?.(began, 123, 2000, 5.5 + forge.testClock.added);
+  }, every);
   press();
-  return { item, press, save, running, kit, forge, session, eligible };
+  return { item, press, save, running, showing, kit, forge, session, entries };
 }
 
 it.each([
-  [72, false, 72, "session"],
-  [90, false, 90, "session"],
-  [undefined, true, 72, "declared"],
-  [undefined, false, null, "unknown"],
-  [0, false, null, "unknown"],
-] as const)("records session %s and declaration %s without guessing", async (frameRate, declare, hz, refreshSource) => {
-  const { item, press, save, forge, running } = setup(frameRate);
-  expect(item("-send").hidden()).toBe(true);
-  expect(item("-start72").hidden()).toBe(!!frameRate);
-  press(declare ? "-start72" : "-start");
-  expect(running()).toBe(true);
-  await vi.advanceTimersByTimeAsync(63000);
-  expect(running()).toBe(false);
+  [72, 14, 72, "session"],
+  [90, 14, 90, "session"],
+  [undefined, 14, 72, "measured"],
+  [undefined, 11, 90, "measured"],
+  [0, 17, null, "unknown"],
+] as const)("records session %s, frames %s ms apart, as %s Hz (%s)", async (frameRate, every, hz, refreshSource) => {
+  const { item, press, save, forge, running, showing, kit } = setup(frameRate, every);
+  expect(showing()).toBe(false);
+  press("-start");
+  expect(running() && showing()).toBe(true);
+  await vi.advanceTimersByTimeAsync(64000);
+  expect([running(), showing()]).toEqual([false, true]);
   expect(forge.benchmarkLanding.mock.calls.map((args) => args.slice(0, 3))).toEqual(route.map((r) => r.slice(1)));
+  // The answer is what the wearer is told, and what the menu opens on.
+  expect(kit.controls.say).toHaveBeenLastCalledWith(expect.stringMatching(/^(Smooth: |The headset ran at 90 Hz)/));
+  expect(kit.controls.signal).toHaveBeenLastCalledWith("show:forge-compare");
   expect(save).not.toHaveBeenCalled();
   press("-save");
   const report = save.mock.calls[0][0];
-  expect(report).toMatchObject({ hz, refreshSource });
+  expect(report).toMatchObject({ hz, refreshSource, device: "unspecified" });
   expect(report.rows.map((r: { name: string }) => r.name)).toEqual(route.map((r) => r[0]));
   press("-discard");
-  expect(item("-save").hidden()).toBe(true);
+  expect(item("-save").hidden() && !showing()).toBe(true);
 });
 
-it("keeps the tree preference and blocks exporting low-poly under the default profile", () => {
-  const { item, running, forge } = setup();
-  forge.blockout.planting.lowPoly = true;
-  expect(item("-profile").hidden()).toBe(false);
-  for (const id of ["-start", "-start72"]) {
-    expect(item(id).hidden()).toBe(true);
-    item(id).act();
-    expect(running()).toBe(false);
-  }
-  expect(forge.blockout.planting.lowPoly).toBe(true);
+it("has the browser read the headset's load once over all nine views, saves the figures, and ends it when stopped", async () => {
+  const calls: string[] = [], load = { seconds: 88, gpuPct: [88, 97] };
+  vi.stubGlobal("nswp", { can: (n: string) => n === "load", load: async (what: string) => { calls.push(what); return what === "start" ? true : { load }; } });
+  const whole = setup(72);
+  expect(calls).toEqual([]);
+  whole.press("-start");
+  await vi.advanceTimersByTimeAsync(64000);
+  expect([whole.running(), calls]).toEqual([false, ["start", "end"]]);
+  whole.press("-save");
+  expect(whole.save.mock.calls[0][0]).toMatchObject({ readout: { kind: "forge-readout" }, load: { ...load, cpuPct: null, heat: null } });
+  const cut = setup(72);
+  cut.press("-start");
+  await vi.advanceTimersByTimeAsync(1500);
+  cut.press();
+  await vi.advanceTimersByTimeAsync(3000);
+  expect([cut.running(), calls]).toEqual([false, ["start", "end", "start", "end"]]);
 });
 
 it.each(["movement", "menu", "refresh", "session", "stop", "trees"])(
   "discards even transient %s during a view",
   async (reason) => {
     const { item, kit, session, forge, running, press } = setup();
-    press("-start72");
+    press("-start");
     await vi.advanceTimersByTimeAsync(1500);
     if (reason === "trees") forge.blockout.planting.lowPoly = true;
     if (reason === "movement") kit.head.z += 1.01;
@@ -127,81 +147,44 @@ it.each(["movement", "menu", "refresh", "session", "stop", "trees"])(
   },
 );
 
-it("opens the station without sending, runs once, then restores rate, trees and monitor", async () => {
+it("opens the station without starting, uses detailed trees and no monitor, then restores rate, trees and monitor", async () => {
   const { forge, session, kit, press, running, item } = setup(90);
   const change = vi.fn(async (n: number) => {
     session.frameRate = n;
   });
   Object.assign(session, { supportedFrameRates: [72, 90], updateTargetFrameRate: change });
-  const post = vi.fn(async (_url: string, _init: RequestInit) => ({ status: 204 }));
-  vi.stubGlobal("fetch", post);
-  forge.blockout.planting.lowPoly = true;
-  forge.displays.comparison?.();
-  expect(kit.controls.signal).toHaveBeenCalledWith("show:forge-compare");
-  expect(post).not.toHaveBeenCalled();
-  press("-send");
-  item("-send").act();
-  expect(running()).toBe(true);
-  expect(kit.monitor.active || forge.blockout.planting.lowPoly).toBe(false);
-  // Run & send keeps its own conditions: the local tests' hold is not applied.
-  expect(forge.frameBudget.holding).toBe(false);
-  await vi.advanceTimersByTimeAsync(36500);
-  expect(change.mock.calls).toEqual([[72], [90]]);
-  expect(kit.monitor.active && forge.blockout.planting.lowPoly).toBe(true);
-  expect(post).toHaveBeenCalledTimes(1);
-  const init = post.mock.calls[0][1];
-  expect(init).toMatchObject({
-    credentials: "omit",
-    referrerPolicy: "no-referrer",
-    redirect: "error",
-    cache: "no-store",
-  });
-  const body = JSON.parse(String(init.body));
-  expect(body).toMatchObject({
-    v: 3,
-    metrics: { hz: 72 },
-    test: "bellwater640-1",
-    build: "a".repeat(32),
-    synthetic: false,
-  });
-  expect(body.views).toHaveLength(9);
-  expect(kit.controls.say).toHaveBeenCalledWith("BitPulse received · " + body.nonce.slice(0, 10));
-});
-it("only retries explicitly and keeps the receipt", async () => {
-  const { press, item } = setup(72);
-  const post = vi.fn(async (_url: string, _init: RequestInit) => ({ status: 429 }));
-  vi.stubGlobal("fetch", post);
-  press("-quick");
-  expect(item("-start").hidden()).toBe(true);
-  press("-send");
-  await vi.advanceTimersByTimeAsync(60000);
-  expect(post).toHaveBeenCalledTimes(1);
-  expect(item("-save").hidden()).toBe(false);
-  press("-retry");
-  await vi.advanceTimersByTimeAsync(50);
-  expect(post).toHaveBeenCalledTimes(2);
-  expect(post.mock.calls[0][1].body).toEqual(post.mock.calls[1][1].body);
-  press("-discard");
-  expect(item("-retry").hidden()).toBe(true);
-});
-it("drops sharing when privacy changes, even if eligibility later returns", async () => {
-  const { eligible, press, forge, kit, item } = setup(72);
   const post = vi.fn();
   vi.stubGlobal("fetch", post);
   forge.blockout.planting.lowPoly = true;
-  press("-quick");
+  press("-cancel");
   expect(item("-start").hidden()).toBe(true);
-  press("-send");
-  await vi.advanceTimersByTimeAsync(1200);
-  eligible.mockReturnValue(undefined);
-  await vi.advanceTimersByTimeAsync(45);
-  eligible.mockReturnValue(forge.performanceSample);
-  await vi.advanceTimersByTimeAsync(36500);
-  expect(post).not.toHaveBeenCalled();
-  expect(item("-retry").hidden()).toBe(true);
+  forge.displays.comparison?.();
+  expect(kit.controls.signal).toHaveBeenCalledWith("show:forge-compare");
+  expect(running()).toBe(false);
+  press("-start");
+  item("-start").act();
+  expect(running()).toBe(true);
+  expect(kit.monitor.active || forge.blockout.planting.lowPoly).toBe(false);
+  await vi.advanceTimersByTimeAsync(64000);
+  expect(change.mock.calls).toEqual([[72], [90]]);
   expect(kit.monitor.active && forge.blockout.planting.lowPoly).toBe(true);
+  // Finishing sends nothing: that is a press of its own.
+  expect(post).not.toHaveBeenCalled();
+  expect(item("-share-send").hidden()).toBe(false);
 });
-
+it.each([[true, 72], [false, 90]])("asks for 72 Hz, puts the old rate back, and keeps the rate it got (given: %s)", async (given, hz) => {
+  const { session, press, item, save } = setup(90);
+  const change = vi.fn(async (n: number) => {
+    if (given) session.frameRate = n;
+  });
+  Object.assign(session, { supportedFrameRates: [72, 90], updateTargetFrameRate: change });
+  press("-start");
+  await vi.advanceTimersByTimeAsync(63000);
+  expect(change.mock.calls).toEqual([[72], [90]]);
+  expect(item("-save").hidden()).toBe(false);
+  press("-save");
+  expect(save.mock.calls[0][0]).toMatchObject({ hz, readout: { hz, hzSource: "session" } });
+});
 it("runs a local route at full detail and shows each view's numbers on the wrist", async () => {
   const { item, press, save, forge, running } = setup(72);
   forge.frameBudget.level = 2;
@@ -222,13 +205,13 @@ it("runs a local route at full detail and shows each view's numbers on the wrist
   expect(label("-worst")).toMatch(/^worst view: \w+ [\d.]+ FPS · p95 1[45](\.\d+)? ms · peak [\d.]+ ms · work 5.5 ms · gpu not reported$/);
   route.forEach(([name], i) => {
     expect(item("-view-" + i).hidden()).toBe(false);
-    expect(label("-view-" + i)).toMatch(new RegExp("^" + name + " [\\d.]+ FPS · p95 [\\d.]+ · peak [\\d.]+ · work 5.5 · gpu \\? ms$"));
+    expect(label("-view-" + i)).toMatch(new RegExp("^" + name + " [\\d.]+ FPS · p95 [\\d.]+ · peak [\\d.]+ · work 5.5 · gpu \\? ms · held 1, 2, 3, 4\\+ refreshes: \\d+, 0, 0, 0$"));
   });
   expect(label("-identity")).toBe("2 eyes · 72 Hz · level 0 held · build aaaaaaaa · map 9a8b7c6d · xr");
   press("-save");
   const file = save.mock.calls[0][0];
   // The older fields stay for compare.mjs; the agreed readout sits beside them.
-  expect(file).toMatchObject({ version: 1, route: "bellwater640-1", device: "quest_3s", build: "a".repeat(32), hz: 72 });
+  expect(file).toMatchObject({ version: 1, route: "bellwater640-1", device: "unspecified", build: "a".repeat(32), hz: 72 });
   expect(file.rows[0]).not.toHaveProperty("workMs");
   expect(file.readout).toMatchObject({
     kind: "forge-readout", version: 1, test: "bellwater640", mapName: "bellwater640", build: "aaaaaaaa", map: "9a8b7c6d",
@@ -236,16 +219,38 @@ it("runs a local route at full detail and shows each view's numbers on the wrist
   });
   expect(file.readout.rows.map((r: { name: string }) => r.name)).toEqual(route.map((r) => r[0]));
   expect(Object.keys(file.readout.rows[0]).sort()).toEqual(
-    ["calls", "fps", "frames", "gpuMs", "name", "p50Ms", "p95Ms", "peakMs", "slowFrames", "transitionPeakMs", "triangles", "workMs", "workP95Ms"],
+    ["calls", "fps", "frames", "gpuMs", "name", "p50Ms", "p95Ms", "peakMs", "refreshes", "slowFrames", "transitionPeakMs", "triangles", "workMs", "workP95Ms"],
   );
   expect(file.readout.rows[0]).toMatchObject({ workMs: 5.5, gpuMs: null, calls: 123, triangles: 2000 });
   press("-discard");
   expect(item("-worst").hidden() && item("-view-0").hidden() && item("-identity").hidden()).toBe(true);
-  const said = info.mock.calls.map((c) => String(c[0]).split(" "));
-  expect(said.map((w) => w[1])).toEqual([...Array.from({ length: 9 }, () => ["start", "end"]).flat(), "result"]);
-  expect(said[0][3]).toBe(file.readout.rows[0].name);
-  expect(JSON.parse(said.at(-1)!.slice(3).join(" "))).toEqual(file.readout);
+  // A real headset's numbers go nowhere but by Send, not even to its own log.
+  expect(info).not.toHaveBeenCalled();
   info.mockRestore();
+});
+
+it("gets BitBrowser's graphics time for all nine views, measured while each is counted", async () => {
+  const { press, save, forge, running } = setup();
+  // As its docs/gpu-time.md says: the seconds after the call, one call at a time, hundredths of a millisecond.
+  let open = false;
+  const counting: boolean[] = [];
+  const gpuTime = vi.fn((s: number) => {
+    counting.push(!!forge.benchmarkFrame);
+    if (open) return Promise.resolve(null);
+    open = true;
+    return new Promise((done) => setTimeout(() => {
+      open = false;
+      done({ gpuMs: 2380, gpuMHz: 492, gpuPct: 87, stale: 3, route: "base", width: 1680, height: 1760, samples: 4, backend: "opengles" });
+    }, s * 1000 + 600));
+  });
+  vi.stubGlobal("nswp", { can: (n: string) => n === "gpuTime", gpuTime });
+  press("-start");
+  await vi.advanceTimersByTimeAsync(80000);
+  expect(running()).toBe(false);
+  expect(gpuTime.mock.calls).toEqual(route.map(() => [6]));
+  expect(counting).toEqual(route.map(() => true));
+  press("-save");
+  expect(save.mock.calls[0][0].readout.rows.map((r: { gpuMs: number }) => r.gpuMs)).toEqual(route.map(() => 23.8));
 });
 
 it("does not stay running when the detail cannot be set", async () => {
@@ -266,4 +271,140 @@ it("releases the hold when a local run is stopped", async () => {
   press();
   await vi.advanceTimersByTimeAsync(150);
   expect(running() || forge.frameBudget.holding).toBe(false);
+});
+
+/** A BitBrowser whose graphics take 10 ms, and `cost` hundredths of a millisecond more for each loop of the added load. */
+function stepped(o: { gpu?: boolean; vr?: object | null; cost?: () => number } = {}) {
+  vi.spyOn(loadTest, "offered").mockReturnValue(true);
+  const run = setup(72), calls: string[] = [];
+  const mesh = () => run.kit.scene.getObjectByName("forge-added-load") as Mesh<never, RawShaderMaterial> | undefined;
+  const loops = () => {
+    const m = mesh();
+    if (!m?.visible) return 0;
+    m.onBeforeRender({ xr: { isPresenting: true, enabled: true } } as never, ...([] as unknown as [never, never, never, never, never]));
+    return m.material.uniforms.loops.value as number;
+  };
+  let open = false;
+  const pair = (n: number) => [n, n + 100];
+  const load = async (what: string) => {
+    calls.push(what + (run.forge.benchmarkFrame ? "" : " after"));
+    if (what === "start") return true;
+    if (what === "step") return { frameParts: { frames: 360, frameMs: pair(1390), pageMs: pair(600), commandsMs: pair(300), copyMs: pair(20), askMs: pair(10), waitMs: pair(200), more: 1 } };
+    return { load: { seconds: 90 }, vr: o.vr === undefined ? vr : o.vr };
+  };
+  const gpuTime = (s: number) => {
+    if (open) return Promise.resolve(null);
+    open = true;
+    const gpuMs = 1000 + Math.round(loops() * (o.cost?.() ?? 1));
+    return new Promise((done) => setTimeout(() => { open = false; done({ gpuMs, gpuMHz: 492, gpuPct: 87, stale: 3, route: "base", width: 1680, height: 1760, samples: 4 }); }, s * 1000 + 400));
+  };
+  vi.stubGlobal("nswp", { can: (n: string) => n === "load" || (n === "gpuTime" && o.gpu !== false), load, gpuTime });
+  run.press("-cancel");
+  return { ...run, calls, mesh, loops };
+}
+const vr = { hz: 72, foveationLevel: 2, cpuLevel: 4, gpuLevel: 4, cpuMHz: [1382, 1382], busiestCorePct: [70, 95], overlapFrames: false, positionAgeMs: [5560, 6950, 6812] };
+const said = (e: { label?: unknown }) => { const l = e.label as string | (() => string); return typeof l === "function" ? l() : l; };
+
+it("measures three places four times each, with only the load that step adds, and leaves nothing behind", async () => {
+  // The second place's graphics clock runs at half the speed: half as much there costs the same.
+  const w: ReturnType<typeof stepped> = stepped({ cost: () => (w.forge.benchmarkLanding.mock.calls.length === 2 ? 2 : 1) }), added: [number, number][] = [];
+  w.entries["forge-steps"].act();
+  expect(said(w.item("-about-0") as never)).toMatch(/^Three places, each measured four times/);
+  const start = w.forge.testClock.gpu.take.bind(w.forge.testClock.gpu);
+  vi.spyOn(w.forge.testClock.gpu, "take").mockImplementation(() => { added.push([w.forge.testClock.added, w.loops()]); return start(); });
+  w.press("-start");
+  await vi.advanceTimersByTimeAsync(150000);
+  expect(w.running()).toBe(false);
+  expect(w.forge.benchmarkLanding.mock.calls.map((a) => a.slice(0, 3))).toEqual([[0, 0, -24], [-122, -40, 0], [296, 12, 90]]);
+  expect([w.forge.testClock.added, w.mesh()]).toEqual([0, undefined]);
+  // One reading for the whole test. Between steps one answer is thrown away; the one kept is asked as the step stops counting.
+  expect(w.calls).toEqual(["start", ...Array.from({ length: 11 }, () => ["step after", "step"]).flat(), "step after", "end after"]);
+  w.press("-save");
+  const file = w.save.mock.calls[0][0];
+  expect(w.save.mock.calls[0][1]).toBe("forge-added-load-640.json");
+  const { loops } = file as { loops: number[] };
+  expect(loops.map((n, i) => Math.abs(n * [1, 2, 1][i] - 300) <= 50)).toEqual([true, true, true]);
+  // Each step takes the clock as it begins and as it ends. Finding the amount takes it too, with no page work, just before its step.
+  for (const n of loops) expect(added.filter(([work, l]) => !work && l === n).length).toBeGreaterThanOrEqual(2);
+  expect(added.filter(([work]) => work)).toEqual(Array(6).fill([3, 0]));
+  expect(added.slice(-4)).toEqual([[0, loops[2]], [0, loops[2]], [0, 0], [0, 0]]);
+  expect(file).toMatchObject({ kind: "forge-added-load", loops, loopsFrom: "measured", vr, load: { seconds: 90 }, readout: { test: "steps", seconds: 5, warmupS: 1 } });
+  expect(file.readout.rows.map((r: { name: string }) => r.name).slice(0, 5)).toEqual(
+    ["fires, as it is", "fires, more page work", "fires, more graphics", "fires, as it is again", "forest, as it is"]);
+  expect(file.readout.rows.map((r: { workMs: number }) => r.workMs).slice(0, 4)).toEqual([5.5, 8.5, 5.5, 5.5]);
+  expect(file.frameParts).toHaveLength(12);
+  expect(file.frameParts[0]).toEqual([360, 1390, 1490, 600, 700, 300, 400, 20, 120, 10, 110, 200, 300]);
+});
+
+it("draws the last run's load again when asked, and says why when it can't", async () => {
+  const kept = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+  let cost = 1, told: unknown = "";
+  const w = stepped({ cost: () => cost }), run = async () => { w.press("-start"); await vi.advanceTimersByTimeAsync(150000); w.press("-save"); told = w.item("-same").hidden() ? "" : said(w.item("-same") as never); w.press("-discard"); return w.save.mock.calls.at(-1)![0] as { loops: number[]; loopsFrom: string }; };
+  const open = () => { w.entries["forge-steps"].act(); return [w.item("-again").hidden(), w.item("-differs").hidden()]; };
+  expect(open()).toEqual([true, true]);
+  const first = await run();
+  expect(first.loopsFrom).toBe("measured");
+  // The graphics chip is slower now: a new search would end at a third.
+  cost = 3;
+  expect(open()).toEqual([false, true]);
+  expect(w.item("-again").on!()).toBe(false);
+  w.press("-again");
+  expect(await run()).toMatchObject({ loops: first.loops, loopsFrom: "fixed" });
+  expect(told).toBe("Same load as the run before, so the two can be compared.");
+  // The choice is for one run.
+  open();
+  expect(w.item("-again").on!()).toBe(false);
+  const own = await run();
+  expect(told).toBe("");
+  expect([own.loopsFrom, own.loops[0] < first.loops[0] / 2]).toEqual(["measured", true]);
+  const [key, text] = [...kept].find(([, v]) => v.includes("loops"))!;
+  kept.set(key, JSON.stringify({ ...JSON.parse(text), build: "another", map: "another" }));
+  expect(open()).toEqual([true, false]);
+  expect(said(w.item("-differs") as never)).toBe("The last run's load can't be used again: Forge has changed, the map has changed. This run finds its own.");
+  // The headset was not named in this test: naming it since is no change, two different names are.
+  const at = (device: string, now: string) => { kept.set(key, JSON.stringify({ ...JSON.parse(text), device })); return lastLoad({ ...JSON.parse(text), device: now })!.why; };
+  expect([at("unspecified", "quest_3s"), at("quest_3s", "quest_3s"), at("quest_3", "quest_3s")]).toEqual(["", "", "it was on another headset"]);
+  kept.set(key, JSON.stringify({ ...JSON.parse(text), loops: [1, 2] }));
+  expect([w.item("-again").hidden(), w.item("-differs").hidden()]).toEqual([true, true]);
+});
+
+it("shows the hands' age first, and has no Send while its switch is off", async () => {
+  const w = stepped(), post = vi.fn();
+  vi.stubGlobal("fetch", post);
+  w.entries["forge-steps"].act();
+  w.press("-start");
+  await vi.advanceTimersByTimeAsync(150000);
+  expect(said(w.item("-verdict") as never)).toMatch(/^3 ms more page work made a frame [\d.]+ ms (longer|shorter)\. 3\.\d ms more graphics made it /);
+  expect(said(w.item("-view-0") as never)).toMatch(/^fires: [\d.]+ ms a frame · more page work [\d.]+ · more graphics [\d.]+ · as it is again [\d.]+ · graphics added 3\.\d ms$/);
+  expect(w.item("-view-3").hidden()).toBe(true);
+  expect(said(w.item("-vr") as never)).toMatch(/^Hands and head were 68 ms old when shown, on average\. Middle 55\.6, 95th percentile 69\.5 · overlapped frames off · 72 Hz/);
+  expect(["-share-send", "-share-what", "-share-keep"].every((id) => w.item(id).hidden())).toBe(true);
+  w.item("-share-send").act();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("says why it can't start where graphics can't be timed, and takes its load away when stopped", async () => {
+  const blind = stepped({ gpu: false });
+  blind.entries["forge-steps"].act();
+  blind.press("-start");
+  await vi.advanceTimersByTimeAsync(15000);
+  expect([blind.running(), blind.forge.testClock.added, blind.mesh()]).toEqual([false, 0, undefined]);
+  expect(blind.kit.controls.say).toHaveBeenLastCalledWith(expect.stringMatching(/^Added-load test stopped at fires · discarded · This browser can't time graphics/));
+  const cut = stepped();
+  cut.entries["forge-steps"].act();
+  cut.press("-start");
+  for (let i = 0; i < 400 && !cut.forge.testClock.added; i++) await vi.advanceTimersByTimeAsync(100);
+  expect(cut.forge.testClock.added).toBe(3);
+  cut.press();
+  await vi.advanceTimersByTimeAsync(4000);
+  expect([cut.running(), cut.forge.testClock.added, cut.mesh(), cut.calls.at(-1)]).toEqual([false, 0, undefined, "end after"]);
+});
+
+it("is offered to nobody in a real headset", () => {
+  vi.restoreAllMocks();
+  const { entries, press } = setup(72);
+  press("-cancel");
+  expect([entries["forge-steps"].hidden(), loadTest.offered(false), loadTest.send]).toEqual([true, false, false]);
 });

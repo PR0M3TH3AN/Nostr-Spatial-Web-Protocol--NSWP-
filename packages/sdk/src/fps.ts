@@ -27,6 +27,7 @@ import type * as THREE from "three";
 import { aimScale, lookScale } from "./desk.js";
 import { plainPress } from "./means.js";
 import { startingForm } from "./form.js";
+import { headsetBrowser } from "./headset-browser.js";
 import { clientPanelOpen, onClientSignIn } from "./client-frame.js";
 import { arrivedSettings, reportSettings } from "./settings.js";
 import { mayAskDeskMoving } from "./ask-once.js";
@@ -107,8 +108,10 @@ export const DESK_WORDS = {
 /**
  * A way of moving that needs a mouse is not offered where there isn't one, or to a visitor who arrived using
  * their fingers on a device that has both (form.ts).
+ *
+ * Never in a headset's own browser: what points there is a hand or a controller, whatever the browser calls it.
  */
-export const hasMouse = (): boolean => startingForm() === "desk";
+export const hasMouse = (): boolean => startingForm() === "desk" && !headsetBrowser();
 /** Whether a visitor starts out moving the intense way at a desk: a saved or carried choice overrides the kit default. */
 export function startsIntense(arrived: boolean, key = DESK_KEY): boolean {
   if (!hasMouse()) return false;

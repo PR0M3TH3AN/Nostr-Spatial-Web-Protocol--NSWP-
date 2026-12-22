@@ -25,6 +25,15 @@
 - **A new world deploys prebuilt from day one.** The template's README ("Hosting notes") and the kit's
   `doors-and-announcing` skill give the human's commands.
 
+## When the command never comes back (2026-12-22)
+
+`vercel deploy` sometimes hangs although its deployment is live: on 2026-12-22 for four minutes on Arcade, with a whole
+release waiting behind it. `deployPrebuilt` now gives the command 100 seconds and stops it. It then asks Vercel for the
+project's newest deployment, up to six times, and goes on only if that is this very one (each deploy carries a random
+mark of its own, `--meta nswpDeploy=…`), READY, and in production PROMOTED. Anything else fails, and says why. An upload
+that truly needs more than 100 seconds fails too: `DEPLOY_WAITS.command` is that limit. Tried against a stand-in
+command, not yet against a real hang.
+
 ## Why a plain deploy cost so much
 
 A plain `vercel deploy <dist>` still starts a build on Vercel, and that build only copies the folder. Vercel bills it a

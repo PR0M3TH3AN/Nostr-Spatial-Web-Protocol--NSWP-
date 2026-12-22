@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Empty room · Forge</title>
+<link rel="icon" href="/mark.svg" type="image/svg+xml">
+<style>
+  body { margin: 0 auto; max-width: 44rem; padding: 2rem 1.25rem; background: #101719; color: #f3f7f6; font: 1.125rem/1.5 system-ui, sans-serif; }
+  h1 { font-size: 1.25rem; color: #9cf5e3; }
+  h2 { font-size: 2rem; line-height: 1.2; margin: .5rem 0; }
+  #result p, #steps, .about { color: #b9c9c6; margin: .25rem 0; }
+  #steps { font-size: 1rem; columns: 20rem; }
+  button { font: 600 1.75rem system-ui, sans-serif; padding: 1.25rem 2.5rem; margin: 1rem 0; border: 0; border-radius: .5rem; background: #9cf5e3; color: #101719; }
+  a { color: #9cf5e3; }
+</style>
+</head>
+<body>
+<h1>Empty room</h1>
+<p class="about">One cube, and a load that grows in steps. It shows how much this browser can carry before pictures come late. About two minutes in VR. Nothing is sent.</p>
+<button id="enter" hidden>Enter VR</button>
+<p id="status" role="status"></p>
+<div id="result" aria-live="polite"></div>
+<ol id="steps"></ol>
+<p><a href="/">Back to Forge</a></p>
+<script type="module" src="./room.js"></script>
+</body>
+</html>

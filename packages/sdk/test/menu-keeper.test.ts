@@ -68,6 +68,21 @@ describe("who draws the menu", () => {
     expect(w.keeper.own).not.toBeNull();
   });
 
+  it("never builds the whole menu to see whether there is something to write to, however often things change", async () => {
+    const w = make({ has: true });
+    await w.keeper.ready;
+    const real = w.controls.view.bind(w.controls);
+    let built = 0;
+    w.controls.view = () => (built++, real());
+    for (let i = 0; i < 60; i++) w.controls.add({ id: `row-${i}`, section: "travel", icon: "door", label: `Row ${i}`, act: () => {} });
+    expect(built).toBe(0);
+    expect(w.on()).toEqual([]);
+    // And the moment there is, the pane comes, in that same change.
+    w.controls.feed.attach({ who: "Ada", send: async () => ({ ok: true, said: "" }) });
+    expect(w.on()).toEqual(["chat"]);
+    expect(built).toBe(0);
+  });
+
   it("is nobody here, where the client has it", async () => {
     const w = make({ has: true });
     await w.keeper.ready;

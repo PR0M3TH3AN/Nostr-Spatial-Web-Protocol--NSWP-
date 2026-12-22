@@ -12,7 +12,7 @@ import { ElevationEditor } from "./elevation-tools.js";
 import { prepareElevation } from "./elevation-preview.js";
 import { waterHeight } from "./landscape.js";
 import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
-import {startingForm} from "nswp-sdk/three";
+import {handsOff,heardPad,noteWorld,startingForm} from "nswp-sdk/three";
 import {VerticalMotion} from "./motion.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
 import { regionCover, regionTiles } from "./release.js";
@@ -80,6 +80,7 @@ import { Planting } from "./planting.js";
 import type { Plant } from "./voxel/studio.js";
 import { MeshJobs } from "./jobs.js";
 import type { MeshAnswer } from "./voxel/worker.js";
+import { StrokeClock } from "./stroke-clock.js";
 
 type Mode = "off" | Stroke["op"];
 const brushColor = (mode: Mode) => mode === "erode" ? 0x69def1 : mode === "dig" ? 0xff9a3c : 0x8cff6a;
@@ -189,11 +190,18 @@ export class Forge {
   private get rightHand() {
     return this.hands[0]?.handedness === "right" ? 0 : this.hands[1]?.handedness === "right" ? 1 : -1;
   }
+  /**
+   * What a hand holds down, by button, as far as the world may hear it, by the kit's rule: nothing while the headset's
+   * own keyboard or menu is in front, nor what was already down as that went, until it is let go. Read no pad directly.
+   */
+  private pressing(source?: XRInputSource | null) {
+    return source ? heardPad(this.renderer?.xr.getSession(), source as Parameters<typeof heardPad>[1])?.buttons : undefined;
+  }
   // Only reserve A in worlds that opted in. X remains jump, including when
   // pointing at a panel. The kit asks before it dispatches the jump edge.
   get usingPrimary() {
     return this.inXR && this.displays.inputs.vr === "A" &&
-      !!this.hands[this.rightHand]?.gamepad?.buttons[4]?.pressed;
+      !!this.pressing(this.hands[this.rightHand])?.[4]?.pressed;
   }
   updateEffects(dt:number){
     this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview,this.trackSignal);
@@ -203,13 +211,13 @@ export class Forge {
     const ray = this.inXR && this.playing && this.rightHand >= 0
       ? this.renderer!.xr.getController(this.rightHand) : undefined;
     this.displays.update(this.localEye,blocked || this.inXR ? null : this.camera,!blocked && ray?.visible ? ray : undefined,
-      this.inXR && !!this.hands[this.rightHand]?.gamepad?.buttons[1]?.pressed);
+      this.inXR && !!this.pressing(this.hands[this.rightHand])?.[1]?.pressed);
     this.mechanics.tick(dt,this.localEye,this.playing?this.root:null,this.fxSignal,this.published,this.displays.signals);
     this.fx.lines();
     if (ray) {
-      const right = this.hands[this.rightHand]?.gamepad?.buttons;
+      const right = this.pressing(this.hands[this.rightHand]);
       const other = this.hands[1-this.rightHand];
-      const left = other?.handedness === "left" ? other.gamepad?.buttons : undefined;
+      const left = other?.handedness === "left" ? this.pressing(other) : undefined;
       this.buttons((this.usingPrimary ? 1 : 0) | (right?.[5]?.pressed ? 2 : 0) |
         (left?.[5]?.pressed ? 4 : 0) | (right?.[0]?.pressed ? 8 : 0), !!ray.visible && !blocked);
     } else this.buttons(0,false);
@@ -332,6 +340,8 @@ export class Forge {
     return grip?.visible ? grip : undefined;
   }
   get inXR() { return !!this.renderer?.xr.isPresenting; }
+  /** Whether the browser offers the cheap way to smooth edges, for a speed test's report. */
+  get tileSmoothing() { return !!this.renderer?.extensions.has("WEBGL_multisampled_render_to_texture"); }
   refreshActions() { this.kit.controls.add(); }
   get playing() { return this.published || this.exploring; }
   get cursorFree() { return !this.exploring || this.view.active || this.editing || this.switching; }
@@ -477,6 +487,9 @@ export class Forge {
 
   stream?:BlossomTiles;
   editStream?:()=>void;
+  /** Quest tests: Lantern Tarn in place of this map, and the way back. Both keep the current edit first. */
+  openLantern?:()=>Promise<boolean>;
+  leaveTest?:()=>void;
   private retryAt=0;
   private target?:Focus;
   private tiles?: Map<string,Tile>;
@@ -551,8 +564,11 @@ export class Forge {
   }
   // The two local performance tests' frame hooks. `work` is the app's own
   // time this frame (ms, NaN when unseen); the clock also samples GPU time.
-  sceneFrame?: (now:number, calls:number, triangles:number, work:number)=>void;
-  benchmarkFrame?: (now:number, calls:number, triangles:number, work:number)=>void;
+  /** Each frame of a running speed test, with the moment that frame began. */
+  sceneFrame?: (began:number, calls:number, triangles:number, work:number)=>void;
+  /** A panel in front of them shows the speed test's result, so no message repeats it. */
+  resultPanel?: () => boolean;
+  benchmarkFrame?: (began:number, calls:number, triangles:number, work:number)=>void;
   readonly testClock=new TestClock();
   // Keep both landing sites resident until the comfort transition completes.
   // The next normal focus update releases the origin, including after cancellation.
@@ -885,7 +901,7 @@ export class Forge {
   private requested = 0;
   private historyLength = 0;
   private readonly previews = new Map<string, THREE.Mesh | null>();
-  private stroke: { s: Stroke; remaining:number; ridge?:RidgeDrag; hand: number | "mouse"; sourceY?:number[] } | null = null;
+  private stroke: { s: Stroke; remaining:number; ridge?:RidgeDrag; hand: number | "mouse"; sourceY?:number[]; slow?:boolean } | null = null;
   private readonly readerBeds = new BasinCache();
   private readonly readers = new WeakMap<Recipe, ReturnType<typeof fieldReader>>();
   private previewField: Recipe | null = null;
@@ -1420,6 +1436,7 @@ export class Forge {
       return false;
     }
     if(this.tiles && this.view.active)this.stroke.ridge=RidgeDrag.forStroke(this.stroke.s,this.group.scale.x);
+    this.strokeClock.begin(performance.now());
     this.preview({...this.stroke.s,pointsMm:this.stroke.s.pointsMm.slice()});
     this.note();
     return true;
@@ -1466,6 +1483,9 @@ export class Forge {
     if (st.s.pointsMm.length+skipped >= (physical(st.s.pattern)?flowPoints:this.team?.active ? 96 : LIMITS.points)) void this.end();
   }
 
+  /** Hand to ground, for the Quest test and trials. */
+  readonly strokeClock = new StrokeClock();
+
   /** A preview of the stroke so far: one job at a time; what is asked meanwhile goes with the next. */
   private preview(segment?:Stroke): void {
     if(segment){
@@ -1475,6 +1495,7 @@ export class Forge {
       // now; coarse height tiles keep their shape until the release.
       if(physical(segment.pattern) || (segment.radiusMm>8000 && !this.tiles))return;
       this.previewWanted.push(segment);
+      this.strokeClock.point(performance.now());
     }
     if (this.previewBusy || !this.stroke || !this.previewWanted.length) return;
     const r=this.editBase(), segments=this.previewWanted.splice(0);
@@ -1488,13 +1509,21 @@ export class Forge {
     if (!send.length) return;
     this.previewBusy = true;
     const st = this.stroke;
-    const start = performance.now();
+    const start = performance.now(), batch = this.strokeClock.send(start, send.length);
     const extra = { ...st.s, pointsMm: st.s.pointsMm.slice() };
     const preview = { ...r, edits: [...r.edits, extra], boundsMm: extra.profile?.pitchMm ? landscapeBounds(r.boundsMm,[extra]) : r.boundsMm };
     void this.jobs
       .preview(r, extra, send, patches)
       .then((answers) => {
         if (this.stroke !== st) return;
+        const answered = performance.now();
+        const slow = answers.find((a) => a.slow)?.slow;
+        if (slow && !st.slow) {
+          // Seen only as a slow brush, so say it once a stroke: a fixed word in the fault log, the reason in the console.
+          st.slow = true;
+          noteWorld("part", { stopped: "world-code" });
+          console.warn("Forge brush preview cut every stream: " + slow);
+        }
         // Check a transient overlay without rebuilding the index of earlier strokes.
         if(!this.view.active && r.boundsMm[1]===-8000 && !extra.profile?.pitchMm && !basin(r) && !foundations(r).length)this.readers.set(preview, fieldReader({ ...r, edits: [extra] }, this.reader(r)));
         const h = this.lastHead;
@@ -1522,7 +1551,9 @@ export class Forge {
         this.blockout.planting.preview(columns, this.blockout.soil!,this.blockout.halfExtent);
         this.blockout.followSoil();
         this.previewField = preview;
-        this.stats.previewMs.push(performance.now() - start);
+        const drawn = performance.now();
+        this.stats.previewMs.push(drawn - start);
+        this.strokeClock.drew(batch, answered, drawn, answers);
       })
       .catch((err) => {
         if (this.stroke === st) {
@@ -1548,6 +1579,7 @@ export class Forge {
     if (!this.stroke) return;
     this.stroke = null;
     this.previewWanted = [];
+    this.strokeClock.drop();
     this.clearPreviews();
     this.note();
   }
@@ -1582,6 +1614,7 @@ export class Forge {
     if (!st) return;
     this.stroke = null;
     this.previewWanted = [];
+    this.strokeClock.release(st.s.id, performance.now());
     const stream=this.stream;
     // Loading neighbours and moving sediment both change the ground under a
     // running commit, so they wait for it. New presses are held meanwhile.
@@ -1903,6 +1936,7 @@ export class Forge {
 
   private async replace(r: Recipe, history: Stroke[], keys: string[], kind: Change, save = true, valid = () => true, resizing = false, strokeFrom?: number,crossing?:Crossing): Promise<boolean> {
     const start = performance.now();
+    let preparedAt = start, meshedAt = start, made: MeshAnswer[] = [];
     const previous=this.recipe();
     const wide=r.boundsMm[3]>=160000;
     const remapping=kind==="load" && resizing && r.boundsMm[3]===previous.boundsMm[3];
@@ -1935,6 +1969,7 @@ export class Forge {
           focus: wide ? focus : undefined, prior: this.tiles && new Set(this.tiles.keys()),
         });
         keys = prepared.keys;
+        preparedAt = performance.now();
       } catch (err) {
         this.clearPreviews();
         this.refuse("Ground unchanged. " + (err as Error).message, {
@@ -1986,6 +2021,8 @@ export class Forge {
         });
       }
       const [answers, hash] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text)]);
+      meshedAt = performance.now();
+      made = answers;
       if (!valid()) return false;
       const stream=crossing?crossing.stream:this.stream;
       root = stream?.index.info.root ?? hash;
@@ -2102,6 +2139,7 @@ export class Forge {
       this.historyLength = history.length;
     } else if (kind === "commit") {
       this.stats.strokeMs.push(ms);
+      this.strokeClock.land(r.edits.at(-1)?.id ?? 0, { started: start, prepared: preparedAt, meshed: meshedAt }, performance.now(), made);
       prepared?.stamps?.push(performance.timeOrigin + performance.now());
     }
     let saved = false;
@@ -2374,8 +2412,8 @@ export class Forge {
       const floor = this.groundBelow(r,head.x,head.z,this.groundOffset + STEP_UP,this.groundOffset + SLAB_STEP);
       const water = m.swim && m.ground ? this.blockout.water.waterLevel(head.x*1000, head.z*1000)/1000 : -Infinity;
       const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
-      const left = this.inXR ? this.hands.find(h => h?.handedness === "left")?.gamepad?.buttons : undefined;
-      const primary = !this.usingPrimary && this.hands[this.rightHand]?.gamepad?.buttons[4]?.pressed;
+      const left = this.inXR ? this.pressing(this.hands.find(h => h?.handedness === "left")) : undefined;
+      const primary = !this.usingPrimary && this.pressing(this.hands[this.rightHand])?.[4]?.pressed;
       const up = !blocked && (this.inXR ? !!left?.[4]?.pressed || !!primary : this.rising || this.tap || this.touchStroke > 0);
       const down = !blocked && (this.inXR ? !!left?.[1]?.pressed : this.diving || this.touchStroke < 0);
       this.touchStroke = Math.sign(this.touchStroke) * Math.max(0,Math.abs(this.touchStroke)-dt);
@@ -2903,15 +2941,17 @@ export class Forge {
       if(this.sceneFrame && (xr.isPresenting ? xr.enabled && args[2]===xr.getCamera() : !args[0].getRenderTarget())) {
         const {calls,triangles}=args[0].info.render, now=performance.now();
         this.testClock.gpu.end();
-        this.sceneFrame(now,calls,triangles,this.testClock.work(now));
+        this.sceneFrame(this.testClock.started(now),calls,triangles,this.testClock.work(now));
       }
       if(this.benchmarkFrame && args[0].xr.enabled && args[2]===args[0].xr.getCamera()) {
         const {calls,triangles}=args[0].info.render, now=performance.now();
         this.testClock.gpu.end();
-        this.benchmarkFrame(now,calls,triangles,this.testClock.work(now));
+        this.benchmarkFrame(this.testClock.started(now),calls,triangles,this.testClock.work(now));
       }
       if(this.frameProbe && args[0].xr.enabled && args[2]===args[0].xr.getCamera())
         this.frameProbe.end(performance.now(),this.performancePlace);
+      if (args[0].xr.isPresenting ? args[0].xr.enabled && args[2]===args[0].xr.getCamera() : !args[0].getRenderTarget())
+        this.strokeClock.frame(performance.now());
       this.elevation.after();
       this.previewMode.end(this.kit.scene, this.blockout.water);
       this.blockout.coatings.shade.probes.end();
@@ -3278,6 +3318,7 @@ export class Forge {
     if (!src) return null;
     const p = this.grips[i];
     if (src.hand) {
+      if (handsOff(x.getSession())) return null;
       const hand = x.getHand(i);
       const index = hand.joints["index-finger-tip"],
         thumb = hand.joints["thumb-tip"];
@@ -3286,7 +3327,7 @@ export class Forge {
       thumb.getWorldPosition(this.thumb);
       return p.distanceToSquared(this.thumb) < 0.0009 ? p.lerp(this.thumb, 0.5) : null;
     }
-    if (!src.gamepad?.buttons[1]?.pressed) return null;
+    if (!this.pressing(src)?.[1]?.pressed) return null;
     const grip = x.getControllerGrip(i);
     const source = grip.visible ? grip : x.getController(i);
     return source.visible ? source.getWorldPosition(p) : null;
@@ -3319,7 +3360,7 @@ export class Forge {
     const blocked = this.playing || this.switching || this.kit.crossingActive?.() || this.kit.editingBlocked?.(palette);
     if (blocked) this.view.reset();
     const movingPart=this.bench?.active && this.bench.grab(this.grip(x,0),this.grip(x,1),
-      !!this.hands[0]?.gamepad?.buttons[0]?.pressed||!!this.hands[1]?.gamepad?.buttons[0]?.pressed,!!blocked);
+      !!this.pressing(this.hands[0])?.[0]?.pressed||!!this.pressing(this.hands[1])?.[0]?.pressed,!!blocked);
     const grabbing = !blocked && !this.bench?.active && this.view.active && this.view.grab(this.grip(x, 0), this.grip(x, 1));
     if (this.grabbing && !grabbing) this.note();
     this.grabbing = grabbing;
@@ -3328,9 +3369,9 @@ export class Forge {
       this.cancel();
       this.brush.visible = false;
       for (let i = 0; i < 2; i++) {
-        this.triggerWas[i] = !!this.hands[i]?.gamepad?.buttons[0]?.pressed;
-        this.repeatSize[i] = this.hands[i]?.gamepad?.buttons[4]?.pressed ? Infinity : 0;
-        this.upper[i] = !!this.hands[i]?.gamepad?.buttons[5]?.pressed;
+        this.triggerWas[i] = !!this.pressing(this.hands[i])?.[0]?.pressed;
+        this.repeatSize[i] = this.pressing(this.hands[i])?.[4]?.pressed ? Infinity : 0;
+        this.upper[i] = !!this.pressing(this.hands[i])?.[5]?.pressed;
       }
       return;
     }
@@ -3342,17 +3383,17 @@ export class Forge {
     const first = this.hands[1]?.handedness === "right" ? 1 : 0;
     for (let slot = 0; slot < 2; slot++) {
       const i = slot === 0 ? first : 1 - first;
-      const src = this.hands[i];
-      const held = !!src?.gamepad?.buttons[0]?.pressed;
+      const src = this.hands[i], down = this.pressing(src);
+      const held = !!down?.[0]?.pressed;
       // A grows, X shrinks. Latch during play, grabs and menus until release.
-      if (!src?.gamepad?.buttons[4]?.pressed) this.repeatSize[i] = 0;
+      if (!src || !down?.[4]?.pressed) this.repeatSize[i] = 0;
       else if (!this.ready || !this.resizable()) this.repeatSize[i] = Infinity;
       else if (performance.now() >= this.repeatSize[i]) {
         this.resize(src.handedness === "right" ? 0.25 : -0.25);
         this.repeatSize[i] = performance.now() + (this.repeatSize[i] ? 125 : 350);
       }
       // B finishes a comment, Y still undoes a stroke. Both undo with other brushes.
-      const up = !!src?.gamepad?.buttons[5]?.pressed;
+      const up = !!down?.[5]?.pressed;
       if (up && !this.upper[i] && this.pen.enabled && src?.handedness === "right") {
         this.upper[i] = true;
         this.triggerWas[i] = held;
@@ -3379,8 +3420,8 @@ export class Forge {
         if (!held || !c.visible) this.bench.edit.end(id,!c.visible);
         else if (!this.triggerWas[i] || this.bench.edit.active(id)) {
           this.ray.set(o,this.aimDirection.set(0,0,-1).applyQuaternion(q));
-          if(!this.triggerWas[i])this.bench.pick(this.ray,id,!!src?.gamepad?.buttons[4]?.pressed);
-          else this.bench.edit.move(id,this.ray.ray,!!src?.gamepad?.buttons[1]?.pressed);
+          if(!this.triggerWas[i])this.bench.pick(this.ray,id,!!down?.[4]?.pressed);
+          else this.bench.edit.move(id,this.ray.ray,!!down?.[1]?.pressed);
         }
         this.triggerWas[i] = held;
         continue;

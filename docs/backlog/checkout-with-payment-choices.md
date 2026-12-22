@@ -41,7 +41,9 @@ sites? That would be a better user experience i think"
   bills its fee afterwards. **The owner's answer, the same evening: "Yes, start with mine".** It covers
   the owner's own seller accounts, no other seller. BitUnlock looked the same evening: the owner's
   real products already sell with one invoice, so nothing had to be switched. A limit on unpaid fees and a switch per store
-  come before any other seller.
+  come before any other seller. **Both are live since 2026-12-22** (the owner, on the database columns they needed: "Yes,
+  add them"). No store has been switched over. BitUnlock's bills to sellers now start at 100 sats ("yes go with your
+  recommendations").
 - **BitLogin as a panel on all our own sites.** BitPortal has it, and BitRelay for buying and Drive. BitLogin was asked for
   a plan. The condition that matters most: someone already signed in at bitlogin.network must not have to sign in again
   because it is a panel (Brave and Safari keep a framed page's storage apart). Where a browser can't do that, it keeps the

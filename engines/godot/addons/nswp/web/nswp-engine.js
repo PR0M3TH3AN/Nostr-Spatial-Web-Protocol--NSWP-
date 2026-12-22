@@ -113,7 +113,7 @@ var NSWP = (() => {
     notificationSounds: false
   });
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.172.0";
+  var KIT_VERSION = "0.173.2";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -11418,6 +11418,66 @@ postMessage({ t: "started" });
   // packages/core/dist/performance.js
   var PERFORMANCE_SECONDS_MOST = 4 * 3600;
 
+  // packages/core/dist/where-it-ran.js
+  var HEADSET_BROWSERS = /\b(?:BitBrowser|OculusBrowser|Wolvic|PicoBrowser|Quest|Mobile VR)\b/i;
+  function numbers2(said3) {
+    const parts4 = [];
+    for (const p of (said3 ?? "").split(".").slice(0, 4)) {
+      if (!/^\d{1,5}$/.test(p))
+        break;
+      parts4.push(p);
+    }
+    return parts4.join(".") || null;
+  }
+  var NAMED = [
+    ["bitbrowser", /\bBitBrowser\b/i, /\bBitBrowser\/([\d.]+)/i],
+    ["quest-browser", /\bOculusBrowser\b/i, /\bOculusBrowser\/([\d.]+)/i],
+    ["other", /\b(?:Wolvic|PicoBrowser|OPR|OPiOS|Opera|SamsungBrowser|Vivaldi|YaBrowser|DuckDuckGo|Ddg)\b/i, null],
+    ["edge", /\bEdg(?:A|iOS)?\//, /\bEdg(?:A|iOS)?\/([\d.]+)/],
+    ["firefox", /\b(?:Firefox|FxiOS)\//, /\b(?:Firefox|FxiOS)\/([\d.]+)/],
+    // A test's browser with no window says HeadlessChrome.
+    ["chrome", /(?:Chrome|\bCriOS)\//, /(?:Chrome|\bCriOS)\/([\d.]+)/],
+    ["safari", /\bSafari\//, /\bVersion\/([\d.]+)/]
+  ];
+  function deviceOf(agent, touches) {
+    if (/\bQuest 3S\b/i.test(agent))
+      return "quest_3s";
+    if (/\bQuest 3\b/i.test(agent))
+      return "quest_3";
+    if (/\bQuest Pro\b/i.test(agent))
+      return "quest_pro";
+    if (/\bQuest 2\b/i.test(agent))
+      return "quest_2";
+    if (HEADSET_BROWSERS.test(agent) || /\b(?:Pico|Vision)/i.test(agent))
+      return "unspecified";
+    if (/\biP(?:hone|od)\b/.test(agent) || /\bAndroid\b/.test(agent) && /\bMobile\b/.test(agent))
+      return "phone";
+    if (/\b(?:iPad|Android)\b/.test(agent) || /\bMacintosh\b/.test(agent) && touches > 1)
+      return "unspecified";
+    return /\b(?:Windows NT|Macintosh|X11|CrOS|Linux)\b/.test(agent) ? "desktop" : "unspecified";
+  }
+  function whereItRan(o = {}) {
+    const nav = globalThis.navigator;
+    const agent = o.agent ?? nav?.userAgent ?? "";
+    const [said3, , version] = NAMED.find(([, name]) => name.test(agent)) ?? ["other", null, null];
+    const brave = said3 === "chrome" && (o.brave ?? (o.agent === void 0 && !!nav?.brave));
+    const engine = /(?:Chrome|\bFirefox)\/(\d{1,3})\b/.exec(agent) ?? /\bAppleWebKit\/(\d{1,3})\b/.exec(agent);
+    const device = deviceOf(agent, o.touches ?? (o.agent === void 0 ? nav?.maxTouchPoints ?? 0 : 0));
+    return {
+      browser: brave ? "brave" : said3,
+      // Brave gives Chrome's number and not its own.
+      browserVersion: brave || !version ? null : numbers2(version.exec(agent)?.[1]),
+      engineVersion: Number(engine?.[1]) || null,
+      // "BitBrowser/1.5-2026-12-19u": 1.5 is its version and the rest is its build.
+      browserBuild: /\bBitBrowser\/[\d.]+-(20\d\d-\d\d-\d\d(?:[a-z]{1,2}|-[a-z]{1,12})?)(?![\w-])/i.exec(agent)?.[1] ?? null,
+      device,
+      deviceFrom: device === "unspecified" ? null : "browser",
+      os: null,
+      kit: numbers2(o.kit),
+      day: new Date(o.now ?? Date.now()).toISOString().slice(0, 10)
+    };
+  }
+
   // packages/core/dist/meter.js
   var METER = {
     /** Frames from VR's first this long are not counted: the session settling, the first uploads. */
@@ -11716,20 +11776,18 @@ postMessage({ t: "started" });
       return { parts: reached.map((p, i) => ({ part: i + 1, ...summarise(p) })), whole: summarise(all) };
     }
   };
+  var BROWSER_NAMES = {
+    "quest-browser": "Quest Browser",
+    bitbrowser: "BitBrowser",
+    chrome: "Chrome",
+    brave: "Brave",
+    edge: "Edge",
+    firefox: "Firefox",
+    safari: "Safari",
+    other: "other"
+  };
   function browserName(ua) {
-    if (/BitBrowser|Wolvic/i.test(ua))
-      return "BitBrowser";
-    if (/OculusBrowser/i.test(ua))
-      return "Quest Browser";
-    if (/Firefox\//.test(ua))
-      return "Firefox";
-    if (/Edg\//.test(ua))
-      return "Edge";
-    if (/Chrome\//.test(ua))
-      return "Chrome";
-    if (/Safari\//.test(ua))
-      return "Safari";
-    return "other";
+    return /Wolvic/i.test(ua) ? "BitBrowser" : BROWSER_NAMES[whereItRan({ agent: ua }).browser];
   }
   function buzz(session2, times = 1) {
     const once = () => {
@@ -13412,6 +13470,47 @@ postMessage({ t: "started" });
     learnFrom(again.relays, now());
     const byId = new Map([...got.events, ...again.events].map((e) => [e.id, e]));
     return { events: [...byId.values()], relays: { ...got.relays, ...again.relays } };
+  }
+  var SILENT_KEY = "nswp:relays:silent";
+  var SILENT_GONE = { times: 3, overMs: 24 * 3600 * 1e3, apartMs: 3600 * 1e3 };
+  var silentHere = {};
+  var silences = () => {
+    let kept3 = null;
+    try {
+      kept3 = JSON.parse(globalThis.localStorage?.getItem(SILENT_KEY) ?? "null");
+    } catch {
+    }
+    if (!kept3 || typeof kept3 !== "object" || Array.isArray(kept3)) return { ...silentHere };
+    const when = (n) => typeof n === "number" && Number.isFinite(n) && n > 0;
+    const out = {};
+    for (const [url, v2] of Object.entries(kept3)) {
+      if (when(v2)) out[url] = { since: v2, last: v2, times: 1 };
+      else if (v2 && typeof v2 === "object") {
+        const { since, last, times } = v2;
+        if (when(since) && when(last) && since <= last && Number.isInteger(times) && times > 0) out[url] = { since, last, times };
+      }
+    }
+    return out;
+  };
+  function surelyNone(relays, now) {
+    const asked2 = Object.entries(relays).filter(([, said3]) => !refusedReading(said3));
+    const answered = asked2.filter(([, said3]) => said3 === "eose").length;
+    if (!answered) return false;
+    const silent = silences();
+    for (const [url, said3] of asked2) {
+      const had = silent[url];
+      if (said3 === "eose") delete silent[url];
+      else if (!had || had.last > now) silent[url] = { since: now, last: now, times: 1 };
+      else if (now - had.last >= SILENT_GONE.apartMs) silent[url] = { since: had.since, last: now, times: had.times + 1 };
+    }
+    silentHere = Object.fromEntries(Object.entries(silent).sort((a, b) => b[1].last - a[1].last).slice(0, RELAY_PICK.kept));
+    try {
+      globalThis.localStorage?.setItem(SILENT_KEY, JSON.stringify(silentHere));
+    } catch {
+    }
+    const gone = (s) => !!s && s.times >= SILENT_GONE.times && now - s.since >= SILENT_GONE.overMs;
+    const n = asked2.filter(([url, said3]) => said3 === "eose" || !gone(silent[url])).length;
+    return answered >= Math.min(n, Math.max(3, Math.floor(n / 2) + 1));
   }
 
   // packages/sdk/src/profiles.ts
@@ -15724,9 +15823,9 @@ ${e.o.says}`;
       for (const s of got.iceServers.slice(0, 8)) {
         const urls = (Array.isArray(s?.urls) ? s.urls : []).filter((u) => typeof u === "string" && u.length < 200 && /^(stun|turns?):[^\s]+$/.test(u)).slice(0, 8);
         if (!urls.length) continue;
-        const turn = urls.some((u) => u.startsWith("turn"));
-        if (turn && (typeof s.username !== "string" || typeof s.credential !== "string")) continue;
-        servers.push(turn ? { urls, username: s.username, credential: s.credential } : { urls });
+        const turn2 = urls.some((u) => u.startsWith("turn"));
+        if (turn2 && (typeof s.username !== "string" || typeof s.credential !== "string")) continue;
+        servers.push(turn2 ? { urls, username: s.username, credential: s.credential } : { urls });
       }
       return servers.length ? { servers, ttl: Math.min(got.ttl, 86400) } : null;
     } catch {
@@ -17541,6 +17640,52 @@ ${e.o.says}`;
       if (seen >= GO_UNANSWERED_S * 1e3) once("unanswered");
     }, STEP);
   };
+  var lastWayOut = null;
+  var leaveFor = (to, stayed, went = () => {
+  }) => {
+    lastWayOut?.();
+    if (typeof addEventListener !== "function" || typeof document === "undefined") return leavingOnPurpose(), location.assign(to);
+    let over = false;
+    let seen = 0;
+    const STEP = 250;
+    const navigation = globalThis.navigation;
+    const stop = () => {
+      over = true;
+      if (lastWayOut === stop) lastWayOut = null;
+      clearInterval(timer);
+      removeEventListener("pagehide", gone);
+      navigation?.removeEventListener?.("navigate", hear);
+    };
+    const still = () => {
+      if (over) return;
+      stop();
+      stayed("unanswered");
+    };
+    const gone = () => {
+      if (over) return;
+      stop();
+      went();
+    };
+    const hear = (e) => {
+      const { destination, signal } = e;
+      if (destination?.url !== new URL(to, location.href).href) return;
+      navigation?.removeEventListener("navigate", hear);
+      signal?.addEventListener("abort", () => setTimeout(still, STEP), { once: true });
+    };
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") seen += STEP;
+      if (seen >= GO_UNANSWERED_S * 1e3) still();
+    }, STEP);
+    lastWayOut = stop;
+    addEventListener("pagehide", gone);
+    navigation?.addEventListener?.("navigate", hear);
+    leavingOnPurpose();
+    location.assign(to);
+  };
+  var leaveNoted = (how, way, opts) => {
+    const note = noteDoor(how);
+    leaveFor(way, (why) => (note(why), opts.stayed?.(why)), () => note("went"));
+  };
   var portal = {
     /** Which Airlock `go()` would use right now, or null for the built-in screen. */
     airlockFor(opts = {}) {
@@ -17590,9 +17735,7 @@ ${e.o.says}`;
       if (airlock) {
         const to = await toLocal(buildAirlockUrl(airlock, dest, carried(opts, immersive)));
         if (lastWords2) await lastWords2;
-        note("went");
-        leavingOnPurpose();
-        location.assign(to);
+        leaveFor(to, stay, () => note("went"));
         return;
       }
       showFallback(dest, stay);
@@ -17614,9 +17757,7 @@ ${e.o.says}`;
       }
       const way = await toLocal(buildWayUrl(airlock, carried(opts, immersive)));
       await sendLastWords();
-      noteDoor("home")("went");
-      leavingOnPurpose();
-      location.assign(way);
+      leaveNoted("home", way, opts);
       return true;
     },
     /**
@@ -17635,9 +17776,7 @@ ${e.o.says}`;
       }
       const way = await toLocal(buildWayUrl(main2.url, carried(opts, immersive)));
       await sendLastWords();
-      noteDoor("main")("went");
-      leavingOnPurpose();
-      location.assign(way);
+      leaveNoted("main", way, opts);
       return true;
     },
     /**
@@ -17699,8 +17838,7 @@ ${e.o.says}`;
       }
       const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "identity" ? true : what }));
       await sendLastWords();
-      leavingOnPurpose();
-      location.assign(to);
+      leaveFor(to, (why) => opts.stayed?.(why));
       return true;
     },
     /**
@@ -17721,8 +17859,7 @@ ${e.o.says}`;
       }
       const doors3 = await toLocal(buildWayUrl(airlock, { ...carried(opts, immersive), doors: true }));
       await sendLastWords();
-      leavingOnPurpose();
-      location.assign(doors3);
+      leaveFor(doors3, (why) => opts.stayed?.(why));
       return true;
     }
   };
@@ -17768,8 +17905,7 @@ ${e.o.says}`;
       go2.disabled = true;
       void toLocal(buildArrivalUrl(chk.value.url, { ...dest.entryPoint ? { entry: dest.entryPoint } : {}, ...dest.item ? { item: dest.item } : {} })).then((to) => {
         if (cancelled) return;
-        leavingOnPurpose();
-        location.assign(to);
+        leaveFor(to, () => go2.disabled = false);
       }).catch(() => {
         go2.disabled = false;
       });
@@ -17920,6 +18056,15 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/saves.ts
+  var SAVE_NEWS = {
+    away: "Your account couldn't be reached, so this is the save on this device. It may not be your newest.",
+    awayNone: "Your account couldn't be reached. If you have a save there, it isn't here yet.",
+    otherKept: "You have a save from another device too. It is kept: open the menu, then You, to use it.",
+    hereKept: "A newer save came from another device. The one from here is kept: open the menu, then You, to use it."
+  };
+  var OTHER_SAVES = { most: 3, forMs: 30 * 24 * 3600 * 1e3 };
+  var LOOK_FRESH_MS = 6e4;
+  var LOOK_MOST_MS = 6e3;
   function createSaves(opts = {}) {
     const now = opts.now ?? (() => Date.now());
     const query = opts.query ?? queryRelays;
@@ -17935,51 +18080,173 @@ ${e.o.says}`;
       }
     })();
     const keyFor = (who2, slot) => `nswp:save:${who2 ?? "guest"}:${slot}`;
+    const time = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? v2 : void 0;
     const readLocal = (who2, slot) => {
       try {
         const kept3 = JSON.parse(store2?.getItem(keyFor(who2, slot)) ?? "null");
-        return kept3 && typeof kept3.data === "string" && typeof kept3.at === "number" ? { data: kept3.data, at: kept3.at, ...typeof kept3.sent === "number" ? { sent: kept3.sent } : {} } : null;
+        if (!kept3 || typeof kept3.data !== "string" || typeof kept3.at !== "number") return null;
+        const local2 = { data: kept3.data, at: kept3.at };
+        for (const k of ["sent", "agreed", "tried", "guest"]) {
+          const v2 = time(kept3[k]);
+          if (v2 !== void 0) local2[k] = v2;
+        }
+        if (kept3.mine === true) local2.mine = true;
+        const e = kept3.event;
+        if (e && verifyEvent(e) && e.kind === SAVE_KIND && e.pubkey === who2 && e.created_at === kept3.at) local2.event = e;
+        return local2;
       } catch {
         return null;
       }
     };
     const writeLocal = (who2, slot, kept3) => {
+      if (!store2) return false;
+      const { event, ...plain } = kept3;
+      for (const one of event ? [kept3, plain] : [plain]) {
+        try {
+          store2.setItem(keyFor(who2, slot), JSON.stringify(one));
+          return true;
+        } catch {
+        }
+      }
+      return false;
+    };
+    const agreedOf = (l) => l ? l.agreed ?? (l.mine ? void 0 : l.at) : void 0;
+    const asideHere = /* @__PURE__ */ new Map();
+    const asideWatchers = /* @__PURE__ */ new Set();
+    const asideKey = (who2, slot) => `${keyFor(who2, slot)}:others`;
+    const aside = (who2, slot) => {
+      let list = asideHere.get(keyFor(who2, slot)) ?? [];
       try {
-        if (!store2) return false;
-        const sent = kept3.sent ?? readLocal(who2, slot)?.sent;
-        store2.setItem(keyFor(who2, slot), JSON.stringify({ data: kept3.data, at: kept3.at, ...sent !== void 0 ? { sent } : {} }));
-        return true;
+        const kept3 = JSON.parse(store2?.getItem(asideKey(who2, slot)) ?? "null");
+        if (Array.isArray(kept3)) list = kept3.filter((o) => o && typeof o.data === "string" && time(o.at) !== void 0 && time(o.kept) !== void 0);
       } catch {
-        return false;
+      }
+      return list.filter((o) => now() - o.kept < OTHER_SAVES.forMs);
+    };
+    const setAside = (who2, slot, list) => {
+      const next = list.sort((a, b) => b.at - a.at).slice(0, OTHER_SAVES.most);
+      asideHere.set(keyFor(who2, slot), next);
+      try {
+        if (next.length) store2?.setItem(asideKey(who2, slot), JSON.stringify(next));
+        else store2?.removeItem(asideKey(who2, slot));
+      } catch {
+      }
+      for (const fn of [...asideWatchers]) fn();
+    };
+    const putAside = (who2, slot, copy) => {
+      if (copy.data === "") return;
+      setAside(who2, slot, [...aside(who2, slot).filter((o) => o.data !== copy.data), { data: copy.data, at: copy.at, kept: now() }]);
+    };
+    const notAside = (who2, slot, data) => {
+      const list = aside(who2, slot);
+      if (list.some((o) => o.data === data)) setAside(who2, slot, list.filter((o) => o.data !== data));
+    };
+    const toldOf = /* @__PURE__ */ new Set();
+    const tell2 = (what, who2, slot) => {
+      const once = `${what} ${keyFor(who2, slot)}`;
+      if (toldOf.has(once)) return;
+      toldOf.add(once);
+      try {
+        opts.onNews?.(SAVE_NEWS[what]);
+      } catch {
       }
     };
     const ownRelays = (key) => relaysOf(key, { usual: usual(), mine: true, query, publish, now });
-    const fromAccount = async (slot) => {
+    const looks = /* @__PURE__ */ new Map();
+    const look = async (who2, slot) => {
+      const key = keyFor(who2, slot);
       const s = signer();
-      const who2 = s?.state === "unlocked" ? s.pubkey : null;
-      if (!s || !who2) return null;
-      const d = await s.find(slot);
-      if (!d) return null;
-      const got = await askOwn({ kinds: [SAVE_KIND], authors: [who2], "#d": [d], limit: 4 }, who2, { usual: usual(), mine: { kept: null }, query, publish, timeoutMs: 3500, now }).catch(() => null);
-      const newest2 = (got?.events ?? []).filter((e) => e.kind === SAVE_KIND && e.pubkey === who2 && e.tags.some((t) => t[0] === "d" && t[1] === d) && verifyEvent(e)).sort((a, b) => b.created_at - a.created_at)[0];
-      if (!newest2) return null;
-      const opened = await s.open(newest2);
-      return opened && opened.slot === slot ? { data: opened.data, at: opened.at } : null;
+      const nothing = (some = false) => ({ there: null, reached: false, some, when: now() });
+      const answer = await (async () => {
+        const d = s?.state === "unlocked" && s.pubkey === who2 ? await s.find(slot) : null;
+        if (!s || !d) return nothing();
+        const read6 = async (events2) => {
+          const newest2 = events2.filter((e) => e.kind === SAVE_KIND && e.pubkey === who2 && e.tags.some((t) => t[0] === "d" && t[1] === d) && verifyEvent(e)).sort((a, b) => b.created_at - a.created_at)[0];
+          if (!newest2) return void 0;
+          const opened = await s.open(newest2);
+          return opened && opened.slot === slot ? { data: opened.data, at: opened.at } : null;
+        };
+        const onNewer = (later) => void read6(later.events).catch(() => null).then((copy) => {
+          const known = looks.get(key);
+          if (copy && known && copy.at > (known.there?.at ?? -Infinity)) looks.set(key, { ...known, there: copy });
+        });
+        const got = await askOwn({ kinds: [SAVE_KIND], authors: [who2], "#d": [d], limit: 4 }, who2, { usual: usual(), mine: { kept: null }, query, publish, timeoutMs: 3500, now, onNewer });
+        const there = await read6(got.events);
+        const some = got.events.length > 0 || Object.values(got.relays).includes("eose");
+        const reached = got.events.length > 0 || surelyNone(got.relays, now());
+        return there === null ? nothing(some) : { there: there ?? null, reached, some, when: now() };
+      })().catch(() => nothing());
+      looks.set(key, answer);
+      return answer;
     };
+    const from = /* @__PURE__ */ new Map();
+    const guestTaken = /* @__PURE__ */ new Map();
+    const sentHere = /* @__PURE__ */ new Set();
+    const isNews = (key, there, base, tried) => !!there && there.at > (base ?? -Infinity) && there.at !== tried && !sentHere.has(`${key} ${there.at}`);
+    const enough = (seen, base) => !!seen && (base === void 0 ? seen.reached : seen.some);
+    const used2 = /* @__PURE__ */ new Set();
+    const chosen = /* @__PURE__ */ new Set();
     const load3 = async (slotIn) => {
       const slot = cleanSlot(slotIn ?? SAVE_SLOT);
       if (!slot) return null;
       const s = signer();
       const who2 = s?.state === "unlocked" ? s.pubkey : null;
-      const here = [readLocal(who2, slot), who2 ? readLocal(null, slot) : null].filter((x) => !!x).sort((a, b) => b.at - a.at)[0] ?? null;
-      const there = who2 ? await fromAccount(slot).catch(() => null) : null;
-      const newest2 = there && (!here || there.at >= here.at) ? { ...there, from: "account" } : here ? { ...here, from: "device" } : null;
-      if (newest2?.from === "account") writeLocal(who2, slot, { data: newest2.data, at: newest2.at });
-      if (who2 && newest2?.from === "device" && !taking.has(slot) && !waiting3.has(keyFor(who2, slot))) {
-        taking.add(slot);
-        void toAccount(newest2.data, slot, who2).catch(() => false).then(() => taking.delete(slot));
+      if (!who2) {
+        const here2 = readLocal(null, slot);
+        return here2 && here2.data !== "" ? { data: here2.data, at: here2.at, from: "device" } : null;
       }
-      return newest2 && newest2.data !== "" ? { data: newest2.data, at: newest2.at, from: newest2.from } : null;
+      const key = keyFor(who2, slot);
+      used2.add(slot);
+      const { there, reached } = await look(who2, slot);
+      chosen.delete(key);
+      const own2 = readLocal(who2, slot);
+      const g = readLocal(null, slot);
+      const guest = g && g.data !== "" && g.at > (own2?.at ?? -Infinity) && g.at > (own2?.guest ?? -Infinity) ? g : null;
+      const here = guest ? { data: guest.data, at: guest.at, mine: true } : own2;
+      const marks = { ...own2?.sent !== void 0 ? { sent: own2.sent } : {}, ...own2?.tried !== void 0 ? { tried: own2.tried } : {} };
+      const taken = guest?.at ?? own2?.guest;
+      if (guest && own2?.mine && own2.data !== guest.data) putAside(who2, slot, own2);
+      if (there && (!here || there.at >= here.at)) {
+        if (here?.mine && here.data !== there.data) {
+          putAside(who2, slot, here);
+          if (here.data !== "" && there.data !== "") tell2("hereKept", who2, slot);
+        }
+        const same = own2?.at === there.at ? own2.event : void 0;
+        writeLocal(who2, slot, { data: there.data, at: there.at, agreed: there.at, ...marks, ...taken !== void 0 ? { guest: taken } : {}, ...same ? { event: same } : {} });
+        notAside(who2, slot, there.data);
+        from.set(key, there.at);
+        guestTaken.delete(key);
+        const old = waiting3.get(key);
+        if (old && !same) drop(old);
+        if (same && !old) again(who2, slot, same);
+        return there.data !== "" ? { data: there.data, at: there.at, from: "account" } : null;
+      }
+      if (!here) {
+        from.set(key, void 0);
+        if (!reached) tell2("awayNone", who2, slot);
+        return null;
+      }
+      let agreed = guest ? void 0 : agreedOf(own2);
+      if (here.mine && isNews(key, there, agreed, own2?.tried)) {
+        if (there.data !== here.data) {
+          putAside(who2, slot, there);
+          if (here.data !== "" && there.data !== "") tell2("otherKept", who2, slot);
+        }
+        agreed = there.at;
+        if (!guest) writeLocal(who2, slot, { ...here, agreed });
+      }
+      from.set(key, agreed);
+      if (guest) guestTaken.set(key, guest.at);
+      if (!waiting3.has(key) && !taking.has(key)) {
+        if (here.event) again(who2, slot, here.event);
+        else if (here.mine && reached) {
+          taking.add(key);
+          writeLocal(who2, slot, { data: here.data, at: here.at, mine: true, ...agreed !== void 0 ? { agreed } : {}, ...marks, ...taken !== void 0 ? { guest: taken } : {} });
+          void toAccount(here.data, slot, who2).catch(() => false).then(() => taking.delete(key));
+        }
+      }
+      if (!reached && here.data !== "") tell2("away", who2, slot);
+      return here.data !== "" ? { data: here.data, at: here.at, from: "device", ...reached ? {} : { away: true } } : null;
     };
     const taking = /* @__PURE__ */ new Set();
     const waiting3 = /* @__PURE__ */ new Map();
@@ -17994,6 +18261,9 @@ ${e.o.says}`;
     const onHidden = () => {
       if (hidden2()) void flush();
     };
+    const onOnline = () => {
+      for (const w of [...waiting3.values()]) void sendNow(w);
+    };
     const flush = async () => {
       await Promise.all([...waiting3.values()].map((w) => sendNow(w, true)));
     };
@@ -18001,9 +18271,11 @@ ${e.o.says}`;
     const listen = () => {
       if (waiting3.size > 0 && !stopLeaving) {
         page?.addEventListener("visibilitychange", onHidden);
+        globalThis.addEventListener?.("online", onOnline);
         const stop = beforeLeaving(flush);
         stopLeaving = () => {
           page?.removeEventListener("visibilitychange", onHidden);
+          globalThis.removeEventListener?.("online", onOnline);
           stop();
         };
       } else if (waiting3.size === 0) {
@@ -18026,24 +18298,87 @@ ${e.o.says}`;
       w.timer.unref?.();
       listen();
     };
+    const again = (who2, slot, event) => {
+      const due = sentAt(who2, slot) + SAVE_LIMITS.sendMs - now();
+      wait({ who: who2, slot, signed: Promise.resolve(event) }, Math.max(0, Math.min(due, SAVE_LIMITS.sendMs)));
+    };
+    const mayGo = async (w, event, leaving3) => {
+      const key = keyFor(w.who, w.slot);
+      let seen = looks.get(key);
+      const here = readLocal(w.who, w.slot);
+      const base = from.get(key) ?? agreedOf(here);
+      if (leaving3 && !enough(seen, base)) return store2 || seen ? "no" : "yes";
+      if (!enough(seen, base) || !leaving3 && now() - seen.when > LOOK_FRESH_MS) {
+        const asking = look(w.who, w.slot);
+        let timer;
+        const late = new Promise((done) => timer = setTimeout(() => done(null), LOOK_MOST_MS));
+        const got = await Promise.race([asking, late]);
+        clearTimeout(timer);
+        if (!got) void asking.then((l) => enough(l, base) && waiting3.get(key) === w && void sendNow(w));
+        if (!got || !enough(got, base)) return "no";
+        seen = looks.get(key) ?? got;
+      }
+      const there = seen.there;
+      if (!isNews(key, there, base, here?.tried) || there.at === event.created_at) return "yes";
+      if (there.data !== here?.data) {
+        putAside(w.who, w.slot, there);
+        if (there.data !== "") tell2("otherKept", w.who, w.slot);
+      }
+      from.set(key, there.at);
+      if (there.at > event.created_at) return "behind";
+      if (here) writeLocal(w.who, w.slot, { ...here, agreed: there.at });
+      return "yes";
+    };
     const sendNow = async (w, leaving3 = false) => {
       const key = keyFor(w.who, w.slot);
-      drop(w);
-      const signed = await w.signed;
-      if (!signed) return false;
+      clearTimeout(w.timer);
       const before = sentAt(w.who, w.slot);
+      const failed2 = () => {
+        lastSent.set(key, before);
+        if (!waiting3.has(key) || waiting3.get(key) === w) wait(w, SAVE_LIMITS.sendMs);
+        return false;
+      };
+      const signed = await w.signed;
+      if (!signed) {
+        drop(w);
+        return false;
+      }
       lastSent.set(key, now());
+      const may = await mayGo(w, signed, leaving3);
+      const newer = waiting3.get(key);
+      if (newer && newer !== w) {
+        lastSent.set(key, before);
+        return sendNow(newer, leaving3);
+      }
+      if (!newer) return readLocal(w.who, w.slot)?.mine !== true;
+      if (may === "no") return failed2();
+      drop(w);
+      sentHere.add(`${key} ${signed.created_at}`);
+      if (may === "behind") {
+        lastSent.set(key, before);
+        return false;
+      }
+      const trying = readLocal(w.who, w.slot);
+      if (trying) writeLocal(w.who, w.slot, { ...trying, tried: signed.created_at });
       const own2 = leaving3 && ownKnown.get(w.who) || await ownRelays(w.who);
       ownKnown.set(w.who, own2);
       const sent = await sendWell(signed, { own: own2, usual: usual(), publish, query, now }).catch(() => null);
-      if (sent && sent.took > 0) {
-        const here = readLocal(w.who, w.slot);
-        if (here) writeLocal(w.who, w.slot, { ...here, sent: now() });
-        return true;
+      if (!sent || sent.took === 0) return failed2();
+      from.set(key, Math.max(from.get(key) ?? -Infinity, signed.created_at));
+      const here = readLocal(w.who, w.slot);
+      if (here) {
+        const { mine, event, ...rest } = here;
+        const isIt = here.at === signed.created_at;
+        writeLocal(w.who, w.slot, {
+          ...rest,
+          sent: now(),
+          agreed: Math.max(here.agreed ?? -Infinity, signed.created_at),
+          ...!isIt && mine ? { mine } : {},
+          // Kept signed until enough relays have it: sent again, as it is, when the world is next opened.
+          ...event && (!isIt || sent.took < RELAY_PICK.took) ? { event } : {}
+        });
       }
-      lastSent.set(key, before);
-      if (!waiting3.has(key)) wait(w, SAVE_LIMITS.sendMs);
-      return false;
+      return true;
     };
     const toAccount = async (data, slot, who2, atOnce = false) => {
       const s = signer();
@@ -18051,7 +18386,7 @@ ${e.o.says}`;
       const signed = s.save(slot, data).then(
         (event) => {
           const here = readLocal(who2, slot);
-          if (event && (!here || here.data === data)) writeLocal(who2, slot, { data, at: event.created_at });
+          if (event && here?.data === data) writeLocal(who2, slot, { ...here, at: event.created_at, event });
           return event;
         },
         () => null
@@ -18059,7 +18394,7 @@ ${e.o.says}`;
       const w = { who: who2, slot, signed };
       const due = sentAt(who2, slot) + SAVE_LIMITS.sendMs - now();
       wait(w, Math.max(0, Math.min(due, SAVE_LIMITS.sendMs)));
-      if (atOnce || hidden2() || due <= 0) return await sendNow(w) ? "sent" : false;
+      if (atOnce || hidden2() || due <= 0) return await sendNow(w, hidden2()) ? "sent" : false;
       if (await signed) return "waits";
       drop(w);
       return false;
@@ -18070,14 +18405,62 @@ ${e.o.says}`;
       const s = signer();
       const who2 = s?.state === "unlocked" ? s.pubkey : null;
       const at = Math.floor(now() / 1e3);
-      const here = writeLocal(who2, slot, { data, at });
+      if (who2) used2.add(slot);
+      const key = keyFor(who2, slot);
+      if (chosen.has(key)) return { kept: "device", said: "You chose another save. Open the world again to go on from it." };
+      const had = who2 ? readLocal(who2, slot) : null;
+      if (had && !had.mine && had.data === data && had.agreed === had.at && (!from.has(key) || from.get(key) === had.at)) return { kept: "account", said: "Saved to your account." };
+      const agreed = from.has(key) ? from.get(key) : agreedOf(had);
+      const guest = guestTaken.get(key) ?? had?.guest;
+      const here = writeLocal(who2, slot, {
+        data,
+        at,
+        ...who2 ? {
+          mine: true,
+          ...agreed !== void 0 ? { agreed } : {},
+          ...guest !== void 0 ? { guest } : {},
+          ...had?.sent !== void 0 ? { sent: had.sent } : {},
+          ...had?.tried !== void 0 ? { tried: had.tried } : {}
+        } : {}
+      });
       if (!s || !who2) return here ? { kept: "device", said: "Saved on this device. Sign in to keep it with your account." } : { kept: "nowhere", said: "This browser wouldn't keep it." };
       const went = await toAccount(data, slot, who2, how.now === true).catch(() => false);
       if (went === "sent") return { kept: "account", said: "Saved to your account." };
       if (went === "waits") return { kept: "device", later: true, said: "Saved. It reaches your account in a few minutes, or as you leave." };
       return here ? { kept: "device", said: "Saved on this device. It didn't reach your account this time." } : { kept: "nowhere", said: "That wasn't saved." };
     };
-    return { load: load3, save: save2, flush, clear: (slot) => save2("", slot, { now: true }) };
+    const others = () => {
+      if (!used2.size) return [];
+      const s = signer();
+      const who2 = s?.state === "unlocked" ? s.pubkey : null;
+      if (!who2) return [];
+      return [...used2].flatMap((slot) => aside(who2, slot).map(({ data, at }) => ({ slot, data, at }))).sort((a, b) => b.at - a.at);
+    };
+    const useOther = async (slot, at) => {
+      const s = signer();
+      const who2 = s?.state === "unlocked" ? s.pubkey : null;
+      const other = who2 ? aside(who2, slot).find((o) => o.at === at) : void 0;
+      if (!who2 || !other) return { kept: "nowhere", said: "That save isn't here any more." };
+      const now_ = readLocal(who2, slot);
+      if (now_ && now_.data !== other.data) putAside(who2, slot, now_);
+      const result = await save2(other.data, slot, { now: true });
+      if (result.kept !== "nowhere") {
+        notAside(who2, slot, other.data);
+        chosen.add(keyFor(who2, slot));
+      }
+      return result;
+    };
+    const onOthers = (fn) => {
+      asideWatchers.add(fn);
+      return () => void asideWatchers.delete(fn);
+    };
+    const looked = (slotIn) => {
+      const who2 = signer()?.pubkey;
+      const slot = cleanSlot(slotIn ?? SAVE_SLOT);
+      const seen = who2 && slot ? looks.get(keyFor(who2, slot)) : void 0;
+      return !seen ? null : !seen.reached ? "unreached" : seen.there ? "found" : "none";
+    };
+    return { load: load3, save: save2, flush, looked, clear: (slot) => save2("", slot, { now: true }), others, useOther, onOthers };
   }
 
   // packages/sdk/src/signing-in.ts
@@ -19313,7 +19696,57 @@ ${e.o.says}`;
   }
   var kept = null;
   function worldSaves() {
-    return kept ?? (kept = createSaves({ signer: () => signerNamed() ? worldSigner() : null }));
+    return kept ?? (kept = createSaves({ signer: () => signerNamed() ? worldSigner() : null, onNews: (words2) => savesSay ? savesSay(words2) : void savesNews.push(words2) }));
+  }
+  var savesNews = [];
+  var savesSay = null;
+  var USE_OTHER_MS = 2e4;
+  function addSavesControls(controls2, opts = {}) {
+    const saves = opts.saves ?? worldSaves;
+    let sure = null;
+    let busy = false;
+    const one = (i) => saves().others()[i];
+    const isSure = (o) => !!o && !!sure && sure.slot === o.slot && sure.at === o.at && Date.now() < sure.until;
+    const when = (at) => new Date(at * 1e3).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const reload = opts.reload ?? (() => {
+      leavingOnPurpose();
+      location.reload();
+    });
+    controls2.add(
+      ...Array.from({ length: OTHER_SAVES.most }, (_, i) => ({
+        id: `other-save-${i}`,
+        section: "you",
+        icon: "turn",
+        label: () => {
+          const o = one(i);
+          return !o ? "" : isSure(o) ? "Yes, use that save" : `Use your other save, ${when(o.at)}`;
+        },
+        hidden: () => !one(i),
+        act: () => {
+          const o = one(i);
+          if (!o || busy) return;
+          if (!isSure(o)) {
+            sure = { slot: o.slot, at: o.at, until: Date.now() + USE_OTHER_MS };
+            controls2.say(`Use the save from ${when(o.at)}?`, `Press again to use it. The world opens again with it${opts.presenting?.() ? ", which leaves VR" : ""}. The save you have now is kept, so you can come back to it.`);
+            controls2.add();
+            return;
+          }
+          busy = true;
+          void saves().useOther(o.slot, o.at).catch(() => null).then((r) => {
+            busy = false;
+            sure = null;
+            if (r && r.kept !== "nowhere") return reload();
+            controls2.say(r?.said ?? "That save couldn't be used just now.");
+            controls2.add();
+          });
+        }
+      }))
+    );
+    saves().onOthers(() => controls2.add());
+    if (!opts.saves) {
+      savesSay = (words2) => controls2.say(words2);
+      for (const words2 of savesNews.splice(0)) controls2.say(words2);
+    }
   }
   function worldGate(opts = {}) {
     const gate2 = createPaidGate({ ...opts, signer: () => signerNamed() ? worldSigner() : null });
@@ -20723,6 +21156,11 @@ ${e.o.says}`;
     onDeskChange(() => controls2.setTarget(""));
   }
 
+  // packages/sdk/src/headset-browser.ts
+  function headsetBrowser(agent = typeof navigator === "undefined" ? "" : navigator.userAgent ?? "") {
+    return HEADSET_BROWSERS.test(agent);
+  }
+
   // packages/sdk/src/ask-once.ts
   function mayAskHowTheyMove() {
     try {
@@ -20776,7 +21214,7 @@ ${e.o.says}`;
     nowIntense: "Intense: the mouse looks round. W, A, S, D walk, Shift runs, Space jumps, F uses what is in front of you, and Escape brings up this menu.",
     nowCasual: "Casual: click where you want to stand, twice to run there, and drag to look round. W, A, S, D walk, Shift runs and Space jumps."
   };
-  var hasMouse = () => startingForm() === "desk";
+  var hasMouse = () => startingForm() === "desk" && !headsetBrowser();
   function startsIntense(arrived3, key = DESK_KEY) {
     if (!hasMouse()) return false;
     const prefers2 = arrivedSettings().intense;
@@ -21656,7 +22094,7 @@ ${e.o.says}`;
       let turning = false;
       let stopped = false;
       const curve = (rising) => Float32Array.from({ length: 32 }, (_, k) => (rising ? Math.sin : Math.cos)(k / 31 * Math.PI / 2));
-      const turn = () => {
+      const turn2 = () => {
         if (turning || stopped) return;
         turning = true;
         const from = decks[active];
@@ -21687,10 +22125,10 @@ ${e.o.says}`;
       for (const d of decks) {
         d.audio.addEventListener("timeupdate", () => {
           if (d !== decks[active] || !Number.isFinite(d.audio.duration)) return;
-          if (d.audio.duration - d.audio.currentTime <= fade + 0.35) turn();
+          if (d.audio.duration - d.audio.currentTime <= fade + 0.35) turn2();
         });
         d.audio.addEventListener("ended", () => {
-          if (d === decks[active]) turn();
+          if (d === decks[active]) turn2();
         });
         d.audio.addEventListener("error", () => {
           if (stopped || d !== decks[active] || turning) return;
@@ -21728,7 +22166,7 @@ ${e.o.says}`;
         /** Hand on to the next piece now. */
         next() {
           if (tracks.length < 2 || turning || stopped) return false;
-          turn();
+          turn2();
           return true;
         }
       };
@@ -23128,25 +23566,28 @@ ${e.o.says}`;
     /** How far from a hand's grip a ray may start and still be that hand's, in metres. */
     rayFrom: 0.2
   };
-  var ARM_TILE = { width: 0.045, gap: 0.01 };
-  var ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 };
+  var ARM_TILE = { width: 0.031, gap: 0.01, press: 0.045 };
+  var ARM_MENU = { scale: 0.26, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 };
   var FOREARM = {
     /** The wrist from the grip, in the grip's own space: toward the back of the hand (against `palm`), along y, along z. */
-    wrist: { back: 0.038, y: 0.056, z: 8e-3 },
+    wrist: { back: 0.021, y: 0.0335, z: 0.0335 },
     /** The way up the forearm from the wrist, in the grip's own space: against `palm`, along y, along z. */
     elbow: { back: 0.122, y: 0.702, z: 0.702 },
     /**
      * The arch, a watch face just behind the wrist: this far up the forearm from the wrist, and this far off its
      * middle, on the face seen.
      */
-    tiles: { up: 0.05, off: 0.035 },
+    tiles: { up: 0.0805, off: 0.035 },
     /**
      * The menu, beside the forearm on its edge that is up as the eyes see it (the owner's drawing: up and away from the
      * arm), its bar along that edge and the sheet beyond it, so its words are upright: the middle of its lower edge this
      * far up the forearm from the wrist (`along`), this far from the forearm's middle toward that edge (`edge`, past
-     * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface).
+     * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface). Then
+     * two turns, in degrees, the same on both arms: `around`, the whole menu round the forearm as one piece, about the
+     * line up it through the wrist, from the face seen (0) toward the edge the menu is on (90); and `tip`, about its own
+     * right through the middle of its lower edge, its top edge toward the eyes.
      */
-    menu: { along: 0.14, edge: 0.045, lift: 0.02 },
+    menu: { along: 0.103, edge: 0.0265, lift: 45e-4, around: -13, tip: -11.5 },
     /**
      * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
      * other edge must be seen above the one the menu is on before it moves there.
@@ -23162,6 +23603,10 @@ ${e.o.says}`;
   };
   var armOff = (from, by, k) => [from[0] + by[0] * k, from[1] + by[1] * k, from[2] + by[2] * k];
   var armAcross = (v2, along, or) => armNorm(armOff(v2, along, -armDot(v2, along)), or);
+  var armTurned = (a, b, degrees) => {
+    const [c, s] = [Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180)];
+    return { a: [a[0] * c + b[0] * s, a[1] * c + b[1] * s, a[2] * c + b[2] * s], b: [b[0] * c - a[0] * s, b[1] * c - a[1] * s, b[2] * c - a[2] * s] };
+  };
   function armPlace(grip, side, head, was) {
     const x = side === "left" ? grip.palm : [-grip.palm[0], -grip.palm[1], -grip.palm[2]];
     const z = grip.z;
@@ -23187,8 +23632,10 @@ ${e.o.says}`;
     const tiles = armOff(armOff(wrist, elbow, FOREARM.tiles.up), top, FOREARM.tiles.off);
     const world2 = armOff(tiles, elbow, ARM_TILE.width + ARM_TILE.gap);
     const m = FOREARM.menu;
-    const foot = armOff(armOff(armOff(wrist, elbow, m.along), out, m.edge), top, m.lift);
-    return { wrist, elbow, top, seen, out, edge, tiles, world: world2, arch: flat, menu: { foot, ...flat } };
+    const round3 = armTurned(top, out, m.around);
+    const foot = armOff(armOff(armOff(wrist, elbow, m.along), round3.b, m.edge), round3.a, m.lift);
+    const tipped = armTurned(round3.b, round3.a, m.tip);
+    return { wrist, elbow, top, seen, out, edge, tiles, world: world2, arch: flat, menu: { foot, right, up: tipped.a, face: tipped.b } };
   }
   var FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
   var FOUND_ARM = "nswp.console.found-arm";
@@ -56745,13 +57192,13 @@ void main() {
     const i = read3(view2);
     const nudge = w.set && (Math.abs(w.rig.position.x - w.set.x) > 1e-4 || Math.abs(w.rig.position.z - w.set.z) > 1e-4) ? [w.rig.position.x - w.set.x, w.rig.position.z - w.set.z] : null;
     const head = three(i.head);
-    const turn = Array.isArray(i.turn) && i.turn.length === 4 && i.turn.every((x) => typeof x === "number" && Number.isFinite(x)) ? i.turn : null;
+    const turn2 = Array.isArray(i.turn) && i.turn.length === 4 && i.turn.every((x) => typeof x === "number" && Number.isFinite(x)) ? i.turn : null;
     if (head) {
       w.camera.position.fromArray(head);
       w.rig.position.set(head[0], num4(i.floor, head[1] - 1.6), head[2]);
       w.set = { x: head[0], z: head[2] };
     }
-    if (turn) w.camera.quaternion.fromArray(turn).normalize();
+    if (turn2) w.camera.quaternion.fromArray(turn2).normalize();
     w.camera.fov = Math.min(140, Math.max(10, num4(i.fov, w.camera.fov)));
     w.camera.aspect = Math.min(8, Math.max(0.1, num4(i.aspect, w.camera.aspect)));
     w.presenting = i.presenting === true;
@@ -60727,8 +61174,8 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
   }
   function buildBody(b, look, main2, accent, omit, proven = false) {
     const k = look.build === "slight" ? 0.86 : look.build === "broad" ? 1.2 : 1;
-    const cloth = (row, rows, side, sides, turn = 0) => {
-      const a = (side + 0.5) / sides * Math.PI * 2 + turn;
+    const cloth = (row, rows, side, sides, turn2 = 0) => {
+      const a = (side + 0.5) / sides * Math.PI * 2 + turn2;
       switch (look.pattern) {
         case "halves":
           return Math.cos(a) > 0 ? accent : main2;
@@ -60742,7 +61189,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
           return main2;
       }
     };
-    const turned = (profile, sides, band, turn = 0) => b.lathe(profile, [0, 0, 0], sides, (row, side) => row === 0 ? { glow: 0.4 } : row === band ? { glow: 0.75 } : { color: cloth(row, profile.length - 1, side, sides, turn), shade: 0.9 + row % 2 * 0.18 }, { turn });
+    const turned = (profile, sides, band, turn2 = 0) => b.lathe(profile, [0, 0, 0], sides, (row, side) => row === 0 ? { glow: 0.4 } : row === band ? { glow: 0.75 } : { color: cloth(row, profile.length - 1, side, sides, turn2), shade: 0.9 + row % 2 * 0.18 }, { turn: turn2 });
     let chest;
     switch (look.body) {
       case "coat":
@@ -61146,20 +61593,20 @@ if (vPart > 0.5) {
       geometry.setAttribute(n, new BufferAttribute(out, a.itemSize, a.normalized));
     }
     const at = new Matrix4();
-    const turn = new Matrix3();
+    const turn2 = new Matrix3();
     const v2 = new Vector3();
     let k = body;
     const indices = [];
     for (const m of meshes) {
       at.multiplyMatrices(toBone, m.matrixWorld).premultiply(into);
-      turn.getNormalMatrix(at);
+      turn2.getNormalMatrix(at);
       const g = m.geometry;
       const n = g.attributes.position.count;
       const set = (attr, i, ...c) => c.forEach((x, j) => geometry.attributes[attr].setComponent(k + i, j, x));
       for (let i = 0; i < n; i++) {
         v2.fromBufferAttribute(g.attributes.position, i).applyMatrix4(at);
         set("position", i, v2.x, v2.y, v2.z);
-        v2.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(turn).normalize();
+        v2.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(turn2).normalize();
         set("normal", i, v2.x, v2.y, v2.z);
         const uv = g.attributes.uv;
         set("uv", i, uv.getX(i), uv.getY(i));
@@ -61628,15 +62075,15 @@ else diffuseColor.rgb = pGlow * 0.3;`
   function heldInPalm(thing, palm, grip, o = {}) {
     palm.updateWorldMatrix(true, false);
     palm.matrixWorld.decompose(inPalmP, inPalmQ, inPalmS);
-    let turn = inPalmQ.clone().multiply(heldTurn(grip));
+    let turn2 = inPalmQ.clone().multiply(heldTurn(grip));
     if (o.along && o.along.lengthSq() > 1e-9) {
-      const front = new Vector3(0, 0, -1).applyQuaternion(turn);
-      turn = new Quaternion().setFromUnitVectors(front, o.along.clone().normalize()).multiply(turn);
+      const front = new Vector3(0, 0, -1).applyQuaternion(turn2);
+      turn2 = new Quaternion().setFromUnitVectors(front, o.along.clone().normalize()).multiply(turn2);
     } else if (o.facing && hypot(o.facing.x, o.facing.z) > 1e-6) {
-      turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-o.facing.x, -o.facing.z));
+      turn2 = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-o.facing.x, -o.facing.z));
     }
-    const at = inPalmP.clone().sub(new Vector3(...grip.at).applyQuaternion(turn));
-    thing.quaternion.copy(inPalmQ.clone().invert().multiply(turn));
+    const at = inPalmP.clone().sub(new Vector3(...grip.at).applyQuaternion(turn2));
+    thing.quaternion.copy(inPalmQ.clone().invert().multiply(turn2));
     thing.position.copy(palm.worldToLocal(at));
     thing.scale.set(1 / inPalmS.x, 1 / inPalmS.y, 1 / inPalmS.z);
   }
@@ -62341,11 +62788,11 @@ if (fuv.x <= 1.0) {
         });
         performBones = { body: b, bones };
       }
-      const turn = new Quaternion();
+      const turn2 = new Quaternion();
       const upper = performBones.bones.some((x) => x.name === "upperChest");
       for (const { bone, rest, name } of performBones.bones) {
         const e = name === "chest" ? new Euler(upper ? 0 : -0.08 * performNow.breath, 0, performNow.sway) : name === "upperChest" ? new Euler(-0.08 * performNow.breath, 0, 0) : new Euler(0, 0, (name === "leftShoulder" ? 1 : -1) * 0.1 * performNow.breath);
-        bone.quaternion.copy(rest).multiply(turn.setFromEuler(e));
+        bone.quaternion.copy(rest).multiply(turn2.setFromEuler(e));
       }
       b.neck.rotation.x += performNow.nod;
       b.spine.rotation.x += performNow.lean;
@@ -62601,12 +63048,12 @@ if (fuv.x <= 1.0) {
         thing.scale.setScalar(1);
         thing.updateMatrixWorld(true);
         const box = new Box3().setFromObject(thing);
-        const turn = heldTurn(how.grips[0]);
-        const front = new Vector3(0, 0, -1).applyQuaternion(turn);
-        const aimTurn = new Quaternion().setFromUnitVectors(front, DOCENT_RAY_IN_PALM).multiply(turn);
+        const turn2 = heldTurn(how.grips[0]);
+        const front = new Vector3(0, 0, -1).applyQuaternion(turn2);
+        const aimTurn = new Quaternion().setFromUnitVectors(front, DOCENT_RAY_IN_PALM).multiply(turn2);
         heldSocket.add(thing);
-        inPalm = { thing, how, said: said3, by, box, at: new Vector3(...how.grips[0].at), turn, aimTurn };
-        socketBy(turn);
+        inPalm = { thing, how, said: said3, by, box, at: new Vector3(...how.grips[0].at), turn: turn2, aimTurn };
+        socketBy(turn2);
       },
       get held() {
         return inPalm ? { thing: inPalm.thing, how: inPalm.said, side: inPalm.by === 1 ? "left" : "right" } : null;
@@ -62764,15 +63211,15 @@ if (fuv.x <= 1.0) {
         if (!h) return null;
         const r = (n) => Math.round(n * 1e3) / 1e3;
         h.thing.updateWorldMatrix(true, true);
-        const turn = h.thing.getWorldQuaternion(new Quaternion());
-        const up = new Vector3(0, 1, 0).applyQuaternion(turn);
-        const front = new Vector3(0, 0, -1).applyQuaternion(turn).setY(0);
+        const turn2 = h.thing.getWorldQuaternion(new Quaternion());
+        const up = new Vector3(0, 1, 0).applyQuaternion(turn2);
+        const front = new Vector3(0, 0, -1).applyQuaternion(turn2).setY(0);
         const body = new Vector3(0, 0, 1).applyQuaternion(docentTurnOf(model2, new Quaternion())).setY(0);
         const grips = h.side === "left" ? h.how.grips.map(mirroredGrip) : h.how.grips;
         const gripAt = (i) => h.thing.localToWorld(new Vector3(...grips[i].at));
         const [mainPalm, otherPalm] = h.side === "left" ? ["leftPalm", "rightPalm"] : ["rightPalm", "leftPalm"];
         const second2 = grips[1] ? gripAt(1).distanceTo(at(otherPalm)) : null;
-        const ahead = new Vector3(0, 0, -1).applyQuaternion(turn);
+        const ahead = new Vector3(0, 0, -1).applyQuaternion(turn2);
         return {
           front: [r(ahead.x), r(ahead.y), r(ahead.z)],
           tilt: deg(up.angleTo(new Vector3(0, 1, 0))),
@@ -63718,13 +64165,13 @@ void main() {
     turn: [0.05, 0.07, 0.02]
   };
   var heldSize = (size) => ({ wide: size[0] ?? 0.2, tall: size[1] ?? 0.3, long: size[2] ?? 0.2 });
-  function shownSize(size, turn) {
-    const [rx, ry, rz] = turn.map(Math.abs);
+  function shownSize(size, turn2) {
+    const [rx, ry, rz] = turn2.map(Math.abs);
     const wide = size.wide * Math.cos(ry) + size.long * Math.sin(ry) + size.tall * Math.sin(rz);
     const tall = size.tall * Math.cos(rz) * Math.cos(rx) + size.wide * Math.sin(rz) + size.long * Math.sin(rx);
     return { wide, tall };
   }
-  var nearEnd = (size, turn) => size.long / 2 * Math.cos(turn[1] ?? 0) * Math.cos(turn[0] ?? 0);
+  var nearEnd = (size, turn2) => size.long / 2 * Math.cos(turn2[1] ?? 0) * Math.cos(turn2[0] ?? 0);
   function placeInView(view2, hold, size) {
     const half = Math.tan(view2.fov * Math.PI / 360);
     const shown5 = shownSize(size, hold.turn);
@@ -64516,7 +64963,7 @@ void main() {
       o.onLanded?.(came);
       for (const fn of landedFns) fn(came);
     };
-    const headMiddle = (eyes, turn) => eyes.clone().add(new Vector3(0, HEAD_BALL.up, HEAD_BALL.back).applyQuaternion(turn ?? new Quaternion()));
+    const headMiddle = (eyes, turn2) => eyes.clone().add(new Vector3(0, HEAD_BALL.up, HEAD_BALL.back).applyQuaternion(turn2 ?? new Quaternion()));
     const partOf = (thing, middle) => {
       const at = thing.landedAt ?? thing.t;
       for (let t = Math.max(0, at - 0.25); t <= at + 0.1; t += 1 / 240) {
@@ -65554,9 +66001,9 @@ void main() {
       return { eye: Math.round(standing * 100) / 100, reach: Math.round(reach * 100) / 100, sitting: false };
     };
     return {
-      sample(eye, head, turn, hands2, dt) {
+      sample(eye, head, turn2, hands2, dt) {
         const step = sizeDue(dt);
-        if (step > 0) sizeTake(eye, head, turn, hands2, step);
+        if (step > 0) sizeTake(eye, head, turn2, hands2, step);
       },
       sampleWhenDue(dt, read6) {
         const step = sizeDue(dt);
@@ -65580,8 +66027,8 @@ void main() {
       since = 0;
       return step;
     }
-    function sizeTake(eye, head, turn, hands2, step) {
-      const { pitch, roll } = tilt(turn);
+    function sizeTake(eye, head, turn2, hands2, step) {
+      const { pitch, roll } = tilt(turn2);
       const rising = lastEye === null ? 0 : Math.abs(eye - lastEye) / step;
       lastEye = eye;
       if (Number.isFinite(eye) && eye > 0 && pitch <= R.pitch && roll <= R.roll && rising < R.steady) {
@@ -65591,7 +66038,7 @@ void main() {
       }
       while (kept3.length && kept3[0].at < clock - R.windowSeconds) eyes.remove(kept3.shift().eye);
       const standing = eyes.at(R.eyeAt) ?? eye;
-      const [lx, lz] = leftOf(turn);
+      const [lx, lz] = leftOf(turn2);
       const k = sizeBody(standing);
       hands2.forEach((hand, i) => {
         if (!hand) return;
@@ -65815,6 +66262,54 @@ void main() {
     return Math.atan2(-ahead.x, -ahead.z);
   }
 
+  // packages/sdk/src/arrival-still.ts
+  var ARRIVAL_STILL = { flat: { metres: 0.05, degrees: 3 }, headset: { metres: 0.25, degrees: 20 } };
+  var TOUCHES = ["pointerdown", "keydown", "wheel", "touchstart"];
+  var PRESSES = ["selectstart", "squeezestart"];
+  function watchArrival(o) {
+    const at = new Vector3();
+    const degrees = (a, b) => Math.abs(MathUtils.radToDeg(Math.atan2(Math.sin(a - b), Math.cos(a - b))));
+    const facing = new Quaternion();
+    const yaw = () => headYaw(o.camera.getWorldQuaternion(facing));
+    const from = { head: o.camera.getWorldPosition(new Vector3()), yaw: yaw(), x: o.rig.position.x, z: o.rig.position.z, turned: o.rig.rotation.y };
+    let done = false;
+    const touched = () => end();
+    const pads = o.controllers ?? [];
+    const end = () => {
+      if (done) return;
+      done = true;
+      for (const name of TOUCHES) globalThis.removeEventListener?.(name, touched, true);
+      for (const c of pads) for (const name of PRESSES) c.removeEventListener(name, touched);
+    };
+    for (const name of TOUCHES) globalThis.addEventListener?.(name, touched, { capture: true, passive: true });
+    for (const c of pads) for (const name of PRESSES) c.addEventListener(name, touched);
+    return {
+      still() {
+        if (done) return false;
+        const most = o.presenting?.() ? ARRIVAL_STILL.headset : ARRIVAL_STILL.flat;
+        const flat = ARRIVAL_STILL.flat;
+        o.camera.getWorldPosition(at);
+        const ok = hypot(o.rig.position.x - from.x, o.rig.position.z - from.z) <= flat.metres && degrees(o.rig.rotation.y, from.turned) <= flat.degrees && hypot(at.x - from.head.x, at.z - from.head.z) <= most.metres && degrees(yaw(), from.yaw) <= most.degrees;
+        if (!ok) end();
+        return ok;
+      },
+      end
+    };
+  }
+
+  // packages/sdk/src/press-pointer.ts
+  var hits = /* @__PURE__ */ new WeakMap();
+  var turn = new Matrix3();
+  function noteHit(raycaster, hit) {
+    let kept3 = hits.get(raycaster);
+    if (!kept3) hits.set(raycaster, kept3 = { point: new Vector3(), facing: new Vector3() });
+    kept3.point.copy(hit.point);
+    const toward = raycaster.ray.direction;
+    if (hit.face) kept3.facing.copy(hit.face.normal).applyMatrix3(turn.getNormalMatrix(hit.object.matrixWorld)).normalize();
+    if (!hit.face || !(kept3.facing.lengthSq() > 0.5)) kept3.facing.copy(toward).negate();
+    if (kept3.facing.dot(toward) > 0) kept3.facing.negate();
+  }
+
   // packages/sdk/src/presence.ts
   var ARRIVING_SECONDS = 6;
   var SWAP_REACH = 0.06;
@@ -65984,6 +66479,8 @@ void main() {
     d.scene.add(heldTag.group);
     const ownGrips = createOwnGrips({ renderer: d.renderer, controllers: d.controllers, rig: d.rig, ...d.grips ? { grips: d.grips } : {} });
     const gripOf = (side) => ownGrips.of(side);
+    const badges = [];
+    const badgesMet = [];
     const avatars = /* @__PURE__ */ new Map();
     const roomId = createRoomIds();
     const pendingStreams = /* @__PURE__ */ new Map();
@@ -65998,20 +66495,28 @@ void main() {
     let offsetApplied = false;
     let arriving = null;
     let clock = 0;
+    const arrived3 = () => {
+      arriving?.still.end();
+      arriving = null;
+    };
     const tendArrival = () => {
       if (!arriving) return;
+      const late = clock > arriving.until;
+      if (late && !arriving.still.still()) return arrived3();
+      const here = [...avatars.values()].filter((a) => a.target && !a.member.joinedAfterYou);
+      const met2 = arriving.met;
+      const look = late ? here.filter((a) => !met2.has(a.member.pubkey)) : here;
+      if (late && !look.length) return;
       const head = d.camera.getWorldPosition(new Vector3());
-      if (clock > arriving.until || hypot(head.x - arriving.from.x, head.z - arriving.from.z) > ENTRY_CLEAR) return void (arriving = null);
-      const others = [...avatars.values()].filter((a) => a.target && !a.member.joinedAfterYou).map((a) => {
-        const h = a.head.getWorldPosition(new Vector3());
-        return [h.x, h.z];
-      });
-      if (!others.some(([x, z]) => hypot(x - head.x, z - head.z) < ENTRY_CLEAR)) return;
+      if (hypot(head.x - arriving.from.x, head.z - arriving.from.z) > ENTRY_CLEAR) return arrived3();
+      const others = here.map((a) => [a.target.head.position[0], a.target.head.position[2]]);
+      const inside = look.some((a) => hypot(a.target.head.position[0] - head.x, a.target.head.position[2] - head.z) < ENTRY_CLEAR);
+      if (!inside) return void look.forEach((a) => met2.add(a.member.pubkey));
       if (arriving.moving?.()) return;
       const i = pickEntryPlace(arriving.places, others, arriving.canStand);
       const to = arriving.places[i];
       const jump = arriving.jump ?? ((fn) => fn());
-      arriving = null;
+      arrived3();
       if (!to) return;
       const dx = to.position[0] - head.x;
       const dz = to.position[2] - head.z;
@@ -66936,6 +67441,7 @@ void main() {
     };
     const leave = () => {
       joinVersion++;
+      arrived3();
       disconnect();
     };
     const join = async (name, options = {}) => {
@@ -66983,7 +67489,7 @@ void main() {
         offsetApplied = true;
         const at = d.arrival?.() ?? null;
         if (at && at.places.length) {
-          arriving = { until: clock + ARRIVING_SECONDS, from: d.camera.getWorldPosition(new Vector3()), places: at.places, ...at.jump ? { jump: at.jump } : {}, ...at.canStand ? { canStand: at.canStand } : {}, ...at.moving ? { moving: at.moving } : {} };
+          arriving = { until: clock + ARRIVING_SECONDS, still: watchArrival({ rig: d.rig, camera: d.camera, controllers: d.controllers, presenting: () => d.renderer.xr.isPresenting }), met: /* @__PURE__ */ new Set(), from: d.camera.getWorldPosition(new Vector3()), places: at.places, ...at.jump ? { jump: at.jump } : {}, ...at.canStand ? { canStand: at.canStand } : {}, ...at.moving ? { moving: at.moving } : {} };
         } else {
           const off = spawnOffset(s.self.pubkey);
           (at?.jump ?? ((fn) => fn()))(() => {
@@ -67193,7 +67699,7 @@ void main() {
         changed();
       },
       setHolding(itemIn2, tints) {
-        const turn = async () => {
+        const turn2 = async () => {
           const item = itemCoordinate(itemIn2);
           const put = () => {
             mine = "";
@@ -67231,7 +67737,7 @@ void main() {
           await play2?.held(described, model2);
           return { ok: true, said: isTryingItem(item) ? `You are trying ${described.title}. It isn't published: only you see it, on this machine.` : `You are holding ${described.title}. People here can see it.` };
         };
-        const result = holdTurn.then(turn, turn);
+        const result = holdTurn.then(turn2, turn2);
         holdTurn = result.then(() => changed(), () => changed());
         return result;
       },
@@ -67239,7 +67745,7 @@ void main() {
         return myHat?.item ?? "";
       },
       setWearing(itemIn2, tints) {
-        const turn = async () => {
+        const turn2 = async () => {
           const item = itemCoordinate(itemIn2);
           if (!item) {
             const had = myHat;
@@ -67267,7 +67773,7 @@ void main() {
           sayProofs();
           return { ok: true, said: wantsDocent() ? `You are wearing ${described.title}. People here see it on your head.` : `You are wearing ${described.title}. This place draws people without hats, so it shows in the next world that draws them.` };
         };
-        const result = wearTurn.then(turn, turn);
+        const result = wearTurn.then(turn2, turn2);
         wearTurn = result.then(() => changed(), () => changed());
         return result;
       },
@@ -67375,9 +67881,9 @@ void main() {
         mineModel.updateWorldMatrix(true, false);
         const controller = ownHeld.model?.group.children[0] ?? null;
         const gripOff = mineModel.localToWorld(new Vector3(...handGrip.at)).distanceTo(ownHeld.palm.getWorldPosition(new Vector3()));
-        const turn = mineModel.getWorldQuaternion(new Quaternion());
-        const front = new Vector3(0, 0, -1).applyQuaternion(turn);
-        const heldUp = new Vector3(0, 1, 0).applyQuaternion(turn);
+        const turn2 = mineModel.getWorldQuaternion(new Quaternion());
+        const front = new Vector3(0, 0, -1).applyQuaternion(turn2);
+        const heldUp = new Vector3(0, 1, 0).applyQuaternion(turn2);
         const rayTurn = d.controllers[i].getWorldQuaternion(new Quaternion());
         const ray = new Vector3(0, 0, -1).applyQuaternion(rayTurn);
         const side = handed === "left" || handed === "right" ? handed : null;
@@ -67430,9 +67936,11 @@ void main() {
         return read6?.ok ? read6.value.look : plainSeed ?? (plainSeed = `plain-${Math.random().toString(36).slice(2, 12)}`);
       },
       personAt(raycaster) {
-        const badges = [...avatars.values()].filter((a) => a.picture && a.root.visible).map((a) => a.picture);
+        badges.length = badgesMet.length = 0;
+        for (const a of avatars.values()) if (a.picture && a.root.visible) badges.push(a.picture);
         if (!badges.length) return null;
-        const hit = raycaster.intersectObjects(badges, false)[0];
+        const hit = raycaster.intersectObjects(badges, false, badgesMet)[0];
+        if (hit) noteHit(raycaster, hit);
         return hit ? String(hit.object.userData.person) : null;
       },
       whereIs(pubkey) {
@@ -67716,14 +68224,14 @@ void main() {
       },
       roomHeads() {
         const at = new Vector3();
-        const turn = new Quaternion();
+        const turn2 = new Quaternion();
         return [...avatars.values()].filter((a) => a.root.visible).map((a) => {
           a.head.getWorldPosition(at);
-          a.head.getWorldQuaternion(turn);
+          a.head.getWorldQuaternion(turn2);
           return {
             id: roomId(a.member.pubkey),
             at: [at.x, at.y, at.z],
-            yaw: headYaw(turn),
+            yaw: headYaw(turn2),
             headset: inHeadset(a.target)
           };
         });
@@ -68397,8 +68905,7 @@ void main() {
     let gone = false;
     const chatIfNeeded = () => {
       if (gone || !above2.has || own2 || chatPane || chatComing) return;
-      const now = controls2.view();
-      if (!now.chat.ready && !now.feed.ready && !now.letters.ready) return;
+      if (!controls2.chat.view().ready && !controls2.feed.view().ready && !controls2.letters.view().ready) return;
       chatComing = true;
       void Promise.resolve(mount("chat")).then(
         (pane) => {
@@ -69127,6 +69634,59 @@ void main() {
       },
       now: (key) => slotsNow.get(key),
       holds: (node) => held2.has(node)
+    };
+  }
+
+  // packages/sdk/src/ui/bar-stays.ts
+  var BAR_STAYS = { ms: 1500, most: 8e3, frame: 250, pressed: 1e3 };
+  function createNearing() {
+    let last = null;
+    return (at, box) => {
+      if (!at) return false;
+      const far = hypot(Math.max(box.left - at.x, 0, at.x - box.right), Math.max(box.top - at.y, 0, at.y - box.bottom));
+      const nearer = last !== null && far < last;
+      last = far;
+      return nearer;
+    };
+  }
+  function createVrMay(headset2, xr) {
+    let may = headset2 && typeof xr?.isSessionSupported === "function";
+    if (may)
+      void Promise.resolve().then(() => xr.isSessionSupported("immersive-vr")).then((yes) => void (may = yes), () => void (may = false));
+    return (keyOnBar) => keyOnBar || may;
+  }
+  function createBarStays() {
+    let was = false;
+    let staying = false;
+    let gone = 0;
+    let all = 0;
+    return {
+      drawn(shown5, sincePress, vrMay) {
+        if (shown5 || !vrMay) staying = false;
+        else if (was && sincePress > BAR_STAYS.pressed) {
+          staying = true;
+          gone = all = 0;
+        }
+        was = shown5;
+        return shown5 || staying;
+      },
+      frame(ms, pointed) {
+        if (!staying) return false;
+        const counted = Math.min(ms, BAR_STAYS.frame);
+        all += counted;
+        gone = pointed ? 0 : gone + counted;
+        if (gone < BAR_STAYS.ms && all < BAR_STAYS.most) return false;
+        staying = false;
+        return true;
+      },
+      pressedWorld() {
+        const it = staying;
+        staying = false;
+        return it;
+      },
+      get staying() {
+        return staying;
+      }
     };
   }
 
@@ -70969,6 +71529,32 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const PRESS_ENDS = ["pointerup", "pointercancel", "blur"];
     for (const type of PRESS_ENDS) addEventListener(type, pressOver, true);
     document.addEventListener("visibilitychange", pressOver);
+    const barStays = createBarStays();
+    const vrMay = createVrMay(headsetBrowser(), navigator.xr);
+    let lastPress = -Infinity;
+    let stayFrame = 0;
+    let stayAt = 0;
+    const stayOn = (now) => {
+      stayFrame = 0;
+      const ms = stayAt ? now - stayAt : 0;
+      stayAt = now;
+      const coming = nearing(pointerAt, bar.getBoundingClientRect());
+      if (barStays.frame(ms, coming || bar.matches(":hover"))) draw();
+      if (barStays.staying) stayFrame = requestAnimationFrame(stayOn);
+      else stayAt = 0;
+    };
+    const onAnyPress = (e) => {
+      lastPress = performance.now();
+      if (e.type === "pointerdown" && !e.composedPath().includes(host) && barStays.pressedWorld()) draw();
+    };
+    const nearing = createNearing();
+    let pointerAt = null;
+    const onPointerAt = (e) => {
+      if (e.pointerType !== "touch") pointerAt = { x: e.clientX, y: e.clientY };
+    };
+    addEventListener("pointermove", onPointerAt, { capture: true, passive: true });
+    const PRESSES2 = ["pointerdown", "keydown"];
+    for (const type of PRESSES2) addEventListener(type, onAnyPress, { capture: true, passive: true });
     const draw = () => {
       if (pressing()) return void (owed = true);
       owed = false;
@@ -70978,6 +71564,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const view2 = ofSheet(whole2);
       if (up && view2.presence !== "quiet") up = false;
       if (up) view2.presence = "full";
+      else if (barStays.drawn(view2.presence === "full", view2.presence === "quiet" && view2.hud !== "own" ? performance.now() - lastPress : 0, vrMay(view2.hotbar.some((i) => i.id === "vr"))) && view2.presence === "quiet") {
+        view2.presence = "full";
+        if (!stayFrame) stayFrame = requestAnimationFrame(stayOn);
+      }
       const t = view2.theme;
       host.style.setProperty("--accent", rgb(t.accent));
       host.style.setProperty("--ink", rgb(t.ink));
@@ -71670,6 +72260,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         document.removeEventListener("fullscreenchange", draw);
         removeEventListener("keydown", onSummonKey, listening);
         removeEventListener("pointerdown", onGamePress, true);
+        for (const type of PRESSES2) removeEventListener(type, onAnyPress, true);
+        removeEventListener("pointermove", onPointerAt, true);
+        cancelAnimationFrame(stayFrame);
         rowsSized?.disconnect();
         removeEventListener("keydown", onTabKey, true);
         removeEventListener("keyup", swallow, listening);
@@ -71945,6 +72538,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }, o2);
     };
     sayWhatStayed(c);
+    addSavesControls(c, { presenting: () => vr.presenting });
     hostVrAside(c, {
       presenting: () => vr.presenting,
       end: () => new Promise((done) => {
@@ -72122,7 +72716,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
   function load2(slot) {
     const name = slot || "main";
-    void worldSaves().load(name).catch(() => null).then((got) => tell(got ? { type: "loaded", slot: name, found: true, data: got.data, at: got.at, from: got.from } : { type: "loaded", slot: name, found: false, data: "", at: 0, from: "" }));
+    void worldSaves().load(name).catch(() => null).then((got) => tell(got ? { type: "loaded", slot: name, found: true, data: got.data, at: got.at, from: got.from, ...got.away ? { away: true } : {} } : { type: "loaded", slot: name, found: false, data: "", at: 0, from: "" }));
   }
   function events() {
     if (!queue.length) return "[]";
@@ -78194,7 +78788,7 @@ ${who2}`;
     const place = arrival.mainPlace();
     if (!place) return false;
     const st = stateOf(state);
-    leaveThen({ title: place.title, address: hostOf2(place.url) }, () => portal.main(st));
+    leaveThen({ title: place.title, address: hostOf2(place.url) }, (stayed) => portal.main({ ...st, stayed }));
     return true;
   }
   function mainDoor(url) {
@@ -78219,7 +78813,7 @@ ${who2}`;
     const airlock = portal.airlockFor();
     if (airlock === null) return false;
     const st = stateOf(state);
-    leaveThen({ title: "your home", address: hostOf2(airlock) }, () => portal.home(st));
+    leaveThen({ title: "your home", address: hostOf2(airlock) }, (stayed) => portal.home({ ...st, stayed }));
     return true;
   }
   function signIn(state) {
@@ -78236,14 +78830,14 @@ ${who2}`;
     const host = identityHost();
     if (host === null) return false;
     const st = stateOf(state);
-    leaveThen({ title: "Your agents", address: host }, () => portal.ask("agents", st));
+    leaveThen({ title: "Your agents", address: host }, (stayed) => portal.ask("agents", { ...st, stayed }));
     return true;
   }
   function doors2(state) {
     const airlock = portal.airlockFor();
     if (airlock === null) return false;
     const st = stateOf(state);
-    leaveThen({ title: "your doors", address: hostOf2(airlock) }, () => portal.doors(st));
+    leaveThen({ title: "your doors", address: hostOf2(airlock) }, (stayed) => portal.doors({ ...st, stayed }));
     return true;
   }
   return __toCommonJS(engine_exports);

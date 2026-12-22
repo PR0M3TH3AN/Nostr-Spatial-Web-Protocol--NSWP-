@@ -43,6 +43,7 @@ import { hypot } from "@nswp/core";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
 import { tileNamed, whereTile, type ConsoleTiles } from "./console-tiles.js";
 import { ARM_MENU, ARM_TILE, armPlace, createArmKeeper, createHandsInUse, FIND_ARM_LINE, FOUND_ARM, palmUpNow, rayHand, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
+import { noteHit } from "./press-pointer.js";
 
 export interface XrConsole {
   readonly gameAnchor?: THREE.Group;
@@ -137,7 +138,11 @@ export function createConsole(
     m.name = name;
     m.renderOrder = MENU_ORDER;
     m.visible = false;
-    return { mesh: m, texture };
+    // What a ray presses, about the tile's middle: never drawn, and on the arm larger than the tile (`ARM_TILE.press`).
+    const pad = new THREE.Mesh(m.geometry, m.material);
+    pad.visible = false;
+    m.add(pad);
+    return { mesh: m, pad, texture };
   };
   const arch = tileMesh(archCanvas, "nswp-arch");
   const worldTile = tileMesh(worldCanvas, "nswp-world-tile");
@@ -168,11 +173,13 @@ export function createConsole(
     group.updateMatrixWorld(true);
     fromRoom.copy(group.matrixWorld).invert();
     menuBox.makeEmpty();
+    const boxOf = (m: THREE.Mesh) => {
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      return meshBox.copy(m.geometry.boundingBox!).applyMatrix4(toGroup.multiplyMatrices(fromRoom, m.matrixWorld));
+    };
     sm.root.traverseVisible((o) => {
       const m = o as THREE.Mesh;
-      if (!m.isMesh || !m.geometry) return;
-      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
-      menuBox.union(meshBox.copy(m.geometry.boundingBox!).applyMatrix4(toGroup.multiplyMatrices(fromRoom, m.matrixWorld)));
+      if (m.isMesh && m.geometry) menuBox.union(boxOf(m));
     });
     if (menuBox.isEmpty()) return null;
     beside.up = false;
@@ -182,9 +189,12 @@ export function createConsole(
     beside.at.set((menuBox.min.x + menuBox.max.x) / 2, menuBox.min.y, (menuBox.min.z + menuBox.max.z) / 2).applyMatrix4(group.matrixWorld);
     beside.lies = null;
     if (mount === "wrist") {
-      // On the arm the line lies as the menu does, 1 cm below that edge along the menu itself.
+      // On the arm the line lies as the menu does, 1 cm below that edge along the menu itself, or below the arch and the
+      // world's tile, which lie there too: over them it hid them, and took the presses meant for them.
       beside.lies = group.getWorldQuaternion(menuLies);
-      beside.at.add(lower.set(0, -0.01, 0).applyQuaternion(menuLies));
+      let low = menuBox.min.y;
+      for (const tile of [arch.mesh, worldTile.mesh]) if (tile.visible) low = Math.min(low, boxOf(tile).min.y);
+      beside.at.add(lower.set(0, (low - menuBox.min.y) * group.scale.y - 0.01, 0).applyQuaternion(menuLies));
       return beside;
     }
     const y = beside.at.y - 0.02;
@@ -210,6 +220,9 @@ export function createConsole(
   const inUse = createHandsInUse();
   /** What a ray rests on while the menu is put away: the arch or the world's tile. */
   let aimedTile: "open" | "world" | null = null;
+  const tileMiddle = new THREE.Vector3();
+  /** Where the last ray met the tile `tileOn` named. */
+  let tileHit: THREE.Intersection | undefined;
 
   /**
    * The arch's spot is the way back to the game: a world whose arch is a toggle with its own interface
@@ -225,13 +238,16 @@ export function createConsole(
   };
   let worldPainted = "";
   const paintWorld = (hot: boolean) => {
-    const v = controls.view();
-    const w = v.world;
+    // Read from the tile and the colours themselves, not from `controls.view()`: this is asked at every change, dozens
+    // of them while a world is set up, headset or none, and the whole view builds every tab and row.
+    const tile = controls.worldTile;
+    const theme = controls.theme;
+    const w = tile && { icon: tile.icon ?? null, ...(tile.picture ? { picture: tile.picture } : {}), accent: controls.worldColours.accent };
     const picture = w?.picture?.() ?? null;
-    const sig = JSON.stringify([w?.name, w?.icon, w?.accent, hot, v.theme.glass, picture ? 1 : 0]);
+    const sig = JSON.stringify([tile?.name, w?.icon, w?.accent, hot, theme.glass, picture ? 1 : 0]);
     if (sig === worldPainted && !picture) return;
     worldPainted = sig;
-    paintWorldTile(worldCanvas.getContext("2d")!, worldCanvas.width, worldCanvas.height, v, hot);
+    paintWorldTile(worldCanvas.getContext("2d")!, worldCanvas.width, worldCanvas.height, { theme, world: w }, hot);
     worldTile.texture.needsUpdate = true;
   };
 
@@ -326,13 +342,34 @@ export function createConsole(
     if (!group.visible) return null;
     // A said line with the rest behind More, low in view or under the open menu: More, pressed by a ray.
     if (said.hit(raycaster)) return "said-more";
+    const tile = tileOn(raycaster);
     if (open) {
       const onSheet = sm.pick(raycaster);
-      if (onSheet) return onSheet;
+      // On the arm the arch and the world's tile stand off the skin, a little nearer the eyes than the menu beside them:
+      // a ray that meets one as it is drawn, before the menu, is on it. The unseen room round it is never the menu's.
+      const drawn = onSheet && tile ? raycaster.intersectObject((tile === "world" ? worldTile : arch).mesh, false)[0] : undefined;
+      if (onSheet && !(drawn && drawn.distance < sm.far)) return onSheet;
     }
-    if (worldTile.mesh.visible && raycaster.intersectObject(worldTile.mesh, false).length) return "world";
-    if (arch.mesh.visible && raycaster.intersectObject(arch.mesh, false).length) return "open";
-    return null;
+    // Met in the unseen room round a tile, the pointer's dot stays on the tile's edge: never in the air beside it.
+    if (tile && tileHit) {
+      const { mesh } = tile === "world" ? worldTile : arch;
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      mesh.localToWorld(mesh.geometry.boundingBox!.clampPoint(mesh.worldToLocal(tileHit.point), tileHit.point));
+      noteHit(raycaster, tileHit);
+    }
+    return tile;
+  };
+  /** The tile a ray rests on; where their pressed areas meet, the one whose middle is nearer. */
+  const tileOn = (raycaster: THREE.Raycaster): "open" | "world" | null => {
+    let on: "open" | "world" | null = null;
+    let least = Infinity;
+    tileHit = undefined;
+    for (const [name, tile] of [["world", worldTile], ["open", arch]] as const) {
+      const hit = tile.mesh.visible ? raycaster.intersectObject(tile.pad, false)[0] : undefined;
+      const off = hit ? hit.point.distanceTo(tile.mesh.getWorldPosition(tileMiddle)) : Infinity;
+      if (off < least) [on, least, tileHit] = [name, off, hit];
+    }
+    return on;
   };
   /** The hand a ray on the console comes from: the tracked grip it starts nearest. */
   const pointedBy = (raycaster: THREE.Raycaster) => {
@@ -448,7 +485,9 @@ export function createConsole(
     setOpen: (next) => setOpen(next, arm ? "wrist" : "floating"),
     pick(raycaster) {
       const hit = pickOn(raycaster);
-      if (hit) {
+      // Not the said line: it comes and goes by itself, and a forearm turned up to take the menu pointed its hand at it,
+      // which held the menu off that arm until the line had gone (8 s in the trial, 2026-12-22).
+      if (hit && hit !== "said-more") {
         const side = pointedBy(raycaster);
         if (side) inUse.use(side);
       }
@@ -610,6 +649,7 @@ export function createConsole(
         group.getWorldQuaternion(groupTurn);
         onArm.quaternion.copy(groupTurn.invert().multiply(flatTurn));
         const archW = ARM_TILE.width;
+        for (const tile of [arch, worldTile]) tile.pad.scale.setScalar(ARM_TILE.press / archW);
         arch.mesh.scale.setScalar(archW * (aimedTile === "open" ? 1.08 : 1));
         worldTile.mesh.scale.setScalar(archW * (aimedTile === "world" ? 1.08 : 1));
         // The world's tile on the elbow's side of the arch, along the forearm.
@@ -621,6 +661,7 @@ export function createConsole(
         onArm.quaternion.identity();
         onArm.scale.setScalar(1);
         arch.mesh.scale.setScalar(0.15 * (aimedTile === "open" ? 1.1 : 1));
+        arch.pad.scale.setScalar(1);
         arch.mesh.position.set(0, 0, 0);
       }
       // Floating, the arch steps aside while the menu is open.

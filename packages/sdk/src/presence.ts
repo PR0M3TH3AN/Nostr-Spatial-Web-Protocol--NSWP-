@@ -48,10 +48,12 @@ import { chooseLooks, createLookModels, lookBudget, worldDrawsModels, onModelsCh
 import { LOOK_HEIGHT, lookHeight, markGrid, type NostrEvent } from "@nswp/core";
 import type { PaidShown } from "./paid-shown.js";
 import { headYaw } from "./turn.js";
+import { watchArrival, type ArrivalStill } from "./arrival-still.js";
 import { makeLabel, setLabelText, type LabelMaker, type LabelOptions } from "./label-atlas.js";
+import { noteHit } from "./press-pointer.js";
 
 
-/** How long after joining a visitor counts as arriving: within this, someone found inside them moves them aside. */
+/** How long after joining a visitor counts as arriving, whatever they do: within this, someone found inside them moves them aside. */
 const ARRIVING_SECONDS = 6;
 /**
  * How near the free hand's grip must be to what the other hand holds for its grip press to take it, in metres from the
@@ -963,6 +965,8 @@ export function createPresence(d: PresenceOptions): Presence {
   const ownGrips = createOwnGrips({ renderer: d.renderer as OwnGripsOptions["renderer"], controllers: d.controllers, rig: d.rig, ...(d.grips ? { grips: d.grips } : {}) });
   const gripOf = (side: "left" | "right"): THREE.Object3D | null => ownGrips.of(side);
 
+  const badges: THREE.Sprite[] = [];
+  const badgesMet: THREE.Intersection[] = [];
   const avatars = new Map<string, Avatar>();
   /** This page's own names for the room's members, for a world's scene (`roomHeads`). */
   const roomId = createRoomIds();
@@ -980,24 +984,41 @@ export function createPresence(d: PresenceOptions): Presence {
   let micTrack: MediaStreamTrack | null = null;
   let offsetApplied = false;
   /** Their arrival, while it can still be put right: until when, and where they stood when they joined. */
-  let arriving: { until: number; from: THREE.Vector3; places: readonly EntryPlace[]; canStand?: (x: number, z: number) => boolean; moving?: () => boolean; jump?: (fn: () => void) => void } | null = null;
+  let arriving: { until: number; still: ArrivalStill; met: Set<string>; from: THREE.Vector3; places: readonly EntryPlace[]; canStand?: (x: number, z: number) => boolean; moving?: () => boolean; jump?: (fn: () => void) => void } | null = null;
   let clock = 0;
-  /** Step an arriving visitor aside if someone is within a person's room of them: once, and only them. */
+  const arrived = () => {
+    arriving?.still.end();
+    arriving = null;
+  };
+  /**
+   * Step an arriving visitor aside if someone is within a person's room of them: once, and only them. For the first
+   * `ARRIVING_SECONDS` whoever is drawn; after that, while they have done nothing at all, each person who was there
+   * first is looked at once, as they are first drawn: their connection took longer (BitPortal, 2026-12-21).
+   */
   const tendArrival = () => {
     if (!arriving) return;
-    const head = d.camera.getWorldPosition(new THREE.Vector3());
-    // Gone, or walked off on their own: they are not arriving any more.
-    if (clock > arriving.until || hypot(head.x - arriving.from.x, head.z - arriving.from.z) > ENTRY_CLEAR) return void (arriving = null);
+    const late = clock > arriving.until;
+    if (late && !arriving.still.still()) return arrived();
     // Those already here when they joined. Anyone who joined after them is the one arriving there, and steps aside
     // themselves: this visitor is never moved for them.
-    const others = [...avatars.values()].filter((a) => a.target && !a.member.joinedAfterYou).map((a) => { const h = a.head.getWorldPosition(new THREE.Vector3()); return [h.x, h.z] as [number, number]; });
-    if (!others.some(([x, z]) => hypot(x - head.x, z - head.z) < ENTRY_CLEAR)) return;
+    const here = [...avatars.values()].filter((a) => a.target && !a.member.joinedAfterYou);
+    const met = arriving.met;
+    // Late, only those not looked at before: someone who comes up to them since moves nobody.
+    const look = late ? here.filter((a) => !met.has(a.member.pubkey)) : here;
+    if (late && !look.length) return;
+    const head = d.camera.getWorldPosition(new THREE.Vector3());
+    // Walked off on their own: they are not arriving any more.
+    if (hypot(head.x - arriving.from.x, head.z - arriving.from.z) > ENTRY_CLEAR) return arrived();
+    // Where each says they are: someone first drawn this frame isn't in their place in the scene yet.
+    const others = here.map((a) => [a.target!.head.position[0], a.target!.head.position[2]] as [number, number]);
+    const inside = look.some((a) => hypot(a.target!.head.position[0] - head.x, a.target!.head.position[2] - head.z) < ENTRY_CLEAR);
+    if (!inside) return void look.forEach((a) => met.add(a.member.pubkey));
     // Never mid-step or mid-turn: wait for them to be still.
     if (arriving.moving?.()) return;
     const i = pickEntryPlace(arriving.places, others, arriving.canStand);
     const to = arriving.places[i];
     const jump = arriving.jump ?? ((fn: () => void) => fn());
-    arriving = null;
+    arrived();
     if (!to) return;
     // Moved so that their head, not the rig's middle, is on the place: in a headset the head is off the middle. The
     // way they face is theirs, and stays. A jump, as a step is: nothing slides, and it fades for someone who fades.
@@ -2147,6 +2168,7 @@ export function createPresence(d: PresenceOptions): Presence {
 
   const leave = () => {
     joinVersion++;
+    arrived();
     disconnect();
   };
 
@@ -2208,7 +2230,7 @@ export function createPresence(d: PresenceOptions): Presence {
       const at = d.arrival?.() ?? null;
       if (at && at.places.length) {
         // Where they stand is checked against the people in the room as they come in (`tendArrival`).
-        arriving = { until: clock + ARRIVING_SECONDS, from: d.camera.getWorldPosition(new THREE.Vector3()), places: at.places, ...(at.jump ? { jump: at.jump } : {}), ...(at.canStand ? { canStand: at.canStand } : {}), ...(at.moving ? { moving: at.moving } : {}) };
+        arriving = { until: clock + ARRIVING_SECONDS, still: watchArrival({ rig: d.rig, camera: d.camera, controllers: d.controllers, presenting: () => d.renderer.xr.isPresenting }), met: new Set(), from: d.camera.getWorldPosition(new THREE.Vector3()), places: at.places, ...(at.jump ? { jump: at.jump } : {}), ...(at.canStand ? { canStand: at.canStand } : {}), ...(at.moving ? { moving: at.moving } : {}) };
       } else {
         // A world that says nothing of its places: stepped a little way round its spot, as before.
         const off = spawnOffset(s.self.pubkey);
@@ -2694,9 +2716,12 @@ export function createPresence(d: PresenceOptions): Presence {
       return read?.ok ? read.value.look : (plainSeed ??= `plain-${Math.random().toString(36).slice(2, 12)}`);
     },
     personAt(raycaster) {
-      const badges = [...avatars.values()].filter((a) => a.picture && a.root.visible).map((a) => a.picture!);
+      // Asked while a hand points, in a room of hundreds: the two lists are kept, not made anew.
+      badges.length = badgesMet.length = 0;
+      for (const a of avatars.values()) if (a.picture && a.root.visible) badges.push(a.picture);
       if (!badges.length) return null;
-      const hit = raycaster.intersectObjects(badges, false)[0];
+      const hit = raycaster.intersectObjects(badges, false, badgesMet)[0];
+      if (hit) noteHit(raycaster, hit);
       return hit ? String(hit.object.userData.person) : null;
     },
     whereIs(pubkey) {

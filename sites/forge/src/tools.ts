@@ -1081,7 +1081,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     hidden:()=>sign().action!=="toggle",act:()=>update({hold:sign().hold?undefined:true})});
   control({id:"fg-sign-help",kind:"line",hidden:()=>!activePanel(sign()),label:()=>{
     const channel=sign().channel;
-    if(sign().action==="benchmark")return inputName()+" → Test this map locally or open the official Bellwater test.";
+    if(sign().action==="benchmark")return inputName()+" → Speed test this map or open the official Bellwater test.";
     const linked=receivers(b.state,channel,sign().id);
     return inputName()+" → "+(linked.length?"Signal "+channel+" → "+linked.join(", "):"Match the signal on the device")+" · Explore to test";
   },act(){}});

@@ -22,6 +22,7 @@ import { keyAt, placeKeys, TextEntry, type PlacedKey } from "./keys.js";
 import { wrapText } from "./panel-store.js";
 import { createVoice, type Voice } from "./speech.js";
 import { LiveKeys, placeLiveKeys } from "./term-keys.js";
+import { noteHit } from "./press-pointer.js";
 
 export interface KeyboardOptions {
   scene: THREE.Scene;
@@ -372,6 +373,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       const y = (1 - hit.uv.y) * canvas.height;
       // Up for a terminal there is nothing above its one line, and the terminal behind can be pointed at.
       if (live && y < SHOW - LIVE_STRIP) return null;
+      noteHit(raycaster, hit);
       const k = y >= SHOW ? keyAt(keys, hit.uv.x, (y - SHOW) / KEYS) : null;
       return `kb:${k?.id ?? ""}`;
     },
