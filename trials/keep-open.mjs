@@ -23,7 +23,8 @@ const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 const pwOther = process.env.PW_OTHER ? await import(`${process.env.PW_OTHER}/index.mjs`) : null;
 
 const WORLD = "https://grove.test";
-const DIST = join(NSWP, "sites", "grove", "dist");
+// This checkout's Grove, or a template world's build (TPL_DIST, its dist), which wires the same parts of the kit itself.
+const DIST = process.env.TPL_DIST || join(NSWP, "sites", "grove", "dist");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg" };
 if (!existsSync(join(DIST, "app.js"))) throw new Error("Build the sites first: npm run build");
 // The kit's own list and line, read from its source.
@@ -184,7 +185,7 @@ for (const engine of ENGINES.filter((e) => !only || e.name === only)) {
     check(n("while a round is played, leaving asks first (the browser's own question)"), asked.includes("beforeunload") && open, { dialogs: asked, open });
     if (open) {
       dialogs.length = 0;
-      const doors = await ev(() => window.__nswpTest.doors().length);
+      const doors = await ev(() => (window.__nswpTest.doors?.() ?? window.__nswpTest.portals()).length);
       navigations.length = 0;
       await ev(() => void window.__nswpTest.goThrough(0));
       // The page went on to the visitor's Airlock (refused here, as every other address is).

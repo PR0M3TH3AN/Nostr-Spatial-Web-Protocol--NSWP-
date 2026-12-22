@@ -59,6 +59,9 @@ describe("template:parity", () => {
   it("reads what a page imports from the kit, by name, values only", () => {
     const page = `import { createFrameGuard, type FrameGuard, createTouchPad as pad } from "nswp-sdk/three";\nimport { keepMenu } from 'nswp-sdk/menu-above';\nimport { arrival } from "nswp-sdk";\nimport { parseItem } from "@nswp/core";\nimport * as THREE from "three";`;
     expect([...kitImports(page)].sort()).toEqual(["import.arrival", "import.createFrameGuard", "import.createTouchPad", "import.keepMenu"]);
+    // The template's page names the newer entries by their file, so that an older world's tsconfig.json needn't name them.
+    const byFile = 'import { keepMenu, type KeptMenu } from "../../vendor/nswp/sdk/menu-above.js";\nimport { createAsk } from "./ask.js";';
+    expect([...kitImports(byFile)]).toEqual(["import.keepMenu"]);
   });
 
   it("reads the calls a page makes on what it imports from the kit, by name: not a comment's, another object's or a local one's", () => {
