@@ -22,7 +22,7 @@
  */
 import { cleanSlot, DEFAULT_RELAYS, fitsInSave, publishEvent, queryRelays, RELAY_PICK, SAVE_KIND, SAVE_LIMITS, SAVE_SLOT, verifyEvent, type NostrEvent } from "@nswp/core";
 import { beforeLeaving } from "./leaving.js";
-import { askOwn, relaysOf, sendWell } from "./relay-book.js";
+import { askOwn, relaysOf, sendWell, surelyNone } from "./relay-book.js";
 import type { WorldSigner } from "./signer.js";
 
 export interface Saved {
@@ -290,8 +290,9 @@ export function createSaves(opts: SavesOptions = {}): Saves {
       const got = await askOwn({ kinds: [SAVE_KIND], authors: [who], "#d": [d], limit: 4 }, who, { usual: usual(), mine: { kept: null }, query, publish, timeoutMs: 3500, now, onNewer });
       const there = await read(got.events);
       const some = got.events.length > 0 || Object.values(got.relays).includes("eose");
+      const reached = got.events.length > 0 || surelyNone(got.relays, now());
       // One there that couldn't be opened just now: not the same as none.
-      return there === null ? nothing(some) : { there: there ?? null, reached: got.state !== "unreached", some, when: now() };
+      return there === null ? nothing(some) : { there: there ?? null, reached, some, when: now() };
     })().catch(() => nothing());
     looks.set(key, answer);
     return answer;

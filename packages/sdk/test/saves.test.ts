@@ -3,6 +3,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendLastWords } from "../src/leaving.js";
+import { forgetRelays } from "../src/relay-book.js";
 import { createSaves, SAVE_NEWS } from "../src/saves.js";
 import type { WorldSigner } from "../src/signer.js";
 
@@ -313,7 +314,10 @@ describe("saves sent to relays", () => {
  */
 describe("a save and another device", () => {
   const R = ["wss://a.example", "wss://b.example", "wss://c.example"];
-  const world = () => {
+  beforeEach(() => forgetRelays());
+  /** `list`: their own relay list; `usual`: the relays the world asks beside. */
+  const world = ({ list, usual = R }: { list?: string[]; usual?: string[] } = {}) => {
+    const theirs = list && finalizeEvent({ kind: 10002, created_at: 1_700_000_000, content: "", tags: list.map((r) => ["r", r]) }, KEY);
     let t = 1_800_000_000_000;
     const clock = () => (t += 10);
     const at: Record<string, NostrEvent> = {};
@@ -325,6 +329,7 @@ describe("a save and another device", () => {
     const query = async (rs: string[], f: Filter) => {
       asked++;
       const got = rs.filter((r) => !away.has(r) && at[r] && f.kinds?.includes(at[r]!.kind)).map((r) => at[r]!);
+      if (theirs && f.kinds?.includes(10002) && rs.some((r) => !away.has(r))) got.push(theirs);
       return { events: [...new Map(got.map((e) => [e.id, e])).values()], relays: Object.fromEntries(rs.map((r) => [r, away.has(r) ? "timeout" : "eose"])) };
     };
     const publish = async (rs: string[], e: NostrEvent) => {
@@ -341,7 +346,7 @@ describe("a save and another device", () => {
     };
     const said: string[] = [];
     const open = (storage: ReturnType<typeof device> | null, who: typeof signer | null = signer) =>
-      createSaves({ signer: who as unknown as WorldSigner | null, storage, now: clock, query: query as never, publish: publish as never, relays: R, page: null, onNews: (w) => void said.push(w) });
+      createSaves({ signer: who as unknown as WorldSigner | null, storage, now: clock, query: query as never, publish: publish as never, relays: usual, page: null, onNews: (w) => void said.push(w) });
     return {
       at, away, full, sent, signed, said, signer, open,
       later: (min = 60) => void (t += min * 60_000),
@@ -580,6 +585,134 @@ describe("a save and another device", () => {
     const b = w.open(device());
     expect(await b.load("another")).toBeNull();
     expect(b.looked("another")).toBe("none");
+  });
+
+  it("too few relays for a whole visit: kept here and never said to be with the account, asked again, and sent in the end", async () => {
+    vi.useFakeTimers();
+    try {
+      const w = world();
+      const settled = async <T>(p: Promise<T>): Promise<T> => {
+        await vi.advanceTimersByTimeAsync(20_000);
+        return p;
+      };
+      R.slice(1).forEach((r) => w.away.add(r));
+      const A = device();
+      const a = w.open(A);
+      expect(await settled(a.load())).toBeNull();
+      expect(w.said).toEqual([SAVE_NEWS.awayNone]);
+      const saved = await settled(a.save("a new game"));
+      expect(saved).toEqual({ kept: "device", said: "Saved on this device. It didn't reach your account this time." });
+      const id = (JSON.parse(A.m.get(`nswp:save:${me}:main`)!) as { event: NostrEvent }).event.id;
+      // The same visit: asked again five minutes on, and still held; pressed for, it still says so.
+      const n = w.asked();
+      w.later(5);
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(w.asked()).toBeGreaterThan(n);
+      expect(await settled(a.save("a new game", undefined, { now: true }))).toMatchObject({ kept: "device" });
+      await settled(a.flush());
+      expect(w.sent).toEqual([]);
+      // The next visit, no better: still here, still held.
+      w.later();
+      const b = w.open(A);
+      expect(await settled(b.load())).toMatchObject({ data: "a new game", from: "device", away: true });
+      await settled(b.flush());
+      expect(w.sent).toEqual([]);
+      // Enough of them answer, in that same visit: it goes by itself, as it was signed.
+      w.back();
+      w.later(5);
+      await vi.advanceTimersByTimeAsync(330_000);
+      expect(w.sent.length).toBeGreaterThan(0);
+      expect(await settled(w.account())).toBe("a new game");
+      expect(w.sent.every((e) => e.id === w.sent[0]!.id)).toBe(true);
+      expect(id).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  const D = (n: number, up: number) => Array.from({ length: n }, (_, i) => `wss://${i < up ? "up" : "dead"}${i}.example`);
+  const four = [...R, "wss://d.example"];
+  it.each([
+    ["one relay of their own", D(1, 1), four],
+    ["two", D(2, 2), four],
+    ["two, both the world's as well", D(2, 2), D(2, 2)],
+    ["one, and it is all the world asks", D(1, 1), D(1, 1)],
+    ["four, two of them dead", D(4, 2), four],
+    ["six, four of them dead", D(6, 2), four],
+  ])("a new game reaches the account of someone with %s, at once", async (_, list, usual) => {
+    const w = world({ list, usual });
+    list.filter((r) => r.includes("dead")).forEach((r) => w.away.add(r));
+    const a = w.open(device());
+    expect(await a.load()).toBeNull();
+    expect(a.looked()).toBe("none");
+    expect(await a.save("a new game")).toMatchObject({ kept: "account" });
+  });
+
+  it.each([
+    ["eight, six of them dead", D(8, 2), four],
+    ["four, two of them dead, and the world asks no others", D(4, 2), D(4, 2)],
+    ["two, one of them dead, and the world asks no others", D(2, 1), D(2, 1)],
+  ])("and of someone with %s, once those have been silent for a day", async (_, list, usual) => {
+    const w = world({ list, usual });
+    list.filter((r) => r.includes("dead")).forEach((r) => w.away.add(r));
+    const A = device();
+    const a = w.open(A);
+    expect(await a.save("a new game")).toMatchObject({ kept: "device" });
+    w.later(23 * 60);
+    expect(await w.open(A).save("on", undefined, { now: true })).toMatchObject({ kept: "device" });
+    w.later(2 * 60);
+    expect(await w.open(A).save("and on", undefined, { now: true })).toMatchObject({ kept: "account" });
+  });
+
+  it("half is not enough: with six asked, the three silent ones may be the three that have it", async () => {
+    const six = [...four, "wss://e.example", "wss://f.example"];
+    const w = world({ list: six, usual: six });
+    six.slice(3).forEach((r) => w.full.add(r));
+    await w.open(device()).save("the account's");
+    w.later();
+    w.back();
+    six.slice(0, 3).forEach((r) => w.away.add(r));
+    const a = w.open(device());
+    expect(await a.load()).toBeNull();
+    expect(a.looked()).toBe("unreached");
+    expect(await a.save("a new game")).toMatchObject({ kept: "device" });
+  });
+
+  it("a network that is away says nothing of any relay: a day of it wins nobody a say", async () => {
+    const w = world();
+    const A = device();
+    w.cut();
+    await w.open(A).save("a new game");
+    w.later(25 * 60);
+    w.back();
+    R.slice(1).forEach((r) => w.away.add(r));
+    expect(await w.open(A).save("on", undefined, { now: true })).toMatchObject({ kept: "device" });
+  });
+
+  it("an older save that turns up after a new game was begun: the game being played goes on, the older is offered", async () => {
+    const w = world();
+    R.slice(1).forEach((r) => w.full.add(r));
+    await w.open(device()).save("the old game");
+    w.back();
+    w.later();
+    [R[0]!, R[2]!].forEach((r) => w.away.add(r));
+    const C = device();
+    const c = w.open(C);
+    expect(await c.load()).toBeNull();
+    await c.save("a new game");
+    w.back();
+    w.later();
+    expect(await c.save("a new game, on", undefined, { now: true })).toMatchObject({ kept: "account" });
+    expect(w.said).toEqual([SAVE_NEWS.awayNone, SAVE_NEWS.otherKept]);
+    expect(c.others()).toMatchObject([{ slot: "main", data: "the old game" }]);
+    // At the next visit too, and it can still be gone back to.
+    w.later();
+    const next = w.open(C);
+    expect(await next.load()).toMatchObject({ data: "a new game, on" });
+    expect(next.others()).toMatchObject([{ data: "the old game" }]);
+    expect(await next.useOther("main", next.others()[0]!.at)).toMatchObject({ kept: "account" });
+    expect(await w.account()).toBe("the old game");
+    expect(next.others()).toMatchObject([{ data: "a new game, on" }]);
   });
 
   it("a guest's save is taken up only once their relays were asked, and the account's own is kept", async () => {

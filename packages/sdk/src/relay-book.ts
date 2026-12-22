@@ -577,11 +577,53 @@ export async function publishBacked(relays: string[], event: NostrEvent, o: { pu
   return { relays: all };
 }
 
+// ---- Whether there is really none. A person's list may name many relays that are long gone: what they would say is not
+// waited for for ever, and what one that is only down for an hour would say is.
+
+const SILENT_KEY = "nswp:relays:silent";
+/** A relay silent for this long, each time others answered, has no more say in whether a person has a note at all. */
+export const SILENT_GONE_MS = 24 * 3600 * 1000;
+let silentHere: Record<string, number> = {};
+/**
+ * Whether what these relays said (`AskedOwn.relays`, where none had the note) is enough to believe there is none: more
+ * than half of those with a say answered, and never fewer than three, or all where there are fewer. A note goes to
+ * three relays, and with six asked, the three silent ones could be the three that have it. One that refuses to be read
+ * has no say, nor one that has been silent for `SILENT_GONE_MS` while others answered; that is kept on the device, and
+ * forgotten the moment it answers.
+ */
+export function surelyNone(relays: Record<string, string>, now: number): boolean {
+  let silent = silentHere;
+  try {
+    const kept = JSON.parse(globalThis.localStorage?.getItem(SILENT_KEY) ?? "null") as unknown;
+    if (kept && typeof kept === "object" && !Array.isArray(kept)) silent = kept as Record<string, number>;
+  } catch {
+    /* this page's own */
+  }
+  const asked = Object.entries(relays).filter(([, said]) => !refusedReading(said));
+  const answered = asked.filter(([, said]) => said === "eose").length;
+  // With nobody answering it is as likely the visitor's own network: nothing is learnt of any relay.
+  if (!answered) return false;
+  silent = { ...silent };
+  for (const [url, said] of asked) {
+    if (said === "eose") delete silent[url];
+    else if (typeof silent[url] !== "number" || silent[url]! > now) silent[url] = now;
+  }
+  silentHere = silent = Object.fromEntries(Object.entries(silent).sort((a, b) => b[1] - a[1]).slice(0, RELAY_PICK.kept));
+  try {
+    globalThis.localStorage?.setItem(SILENT_KEY, JSON.stringify(silent));
+  } catch {
+    /* for this page */
+  }
+  const n = asked.filter(([url, said]) => said === "eose" || now - (silent[url] ?? now) < SILENT_GONE_MS).length;
+  return answered >= Math.min(n, Math.max(3, Math.floor(n / 2) + 1));
+}
+
 /** For tests: forget everything. */
 export function forgetRelays(): void {
   notes = {};
   lists.clear();
   mendedHere = {};
+  silentHere = {};
   found = null;
   discoveryMiss = createNoAnswer(() => discoveryNow());
   backup = true;
@@ -590,6 +632,7 @@ export function forgetRelays(): void {
     globalThis.localStorage?.removeItem(KEY);
     globalThis.localStorage?.removeItem(LIST_KEY);
     globalThis.localStorage?.removeItem(MENDED_KEY);
+    globalThis.localStorage?.removeItem(SILENT_KEY);
   } catch {
     /* nothing kept */
   }
