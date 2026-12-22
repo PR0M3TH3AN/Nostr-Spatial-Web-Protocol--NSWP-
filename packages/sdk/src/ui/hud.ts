@@ -25,6 +25,7 @@ import { onClientSignIn, setMenuPlace } from "../client-frame.js";
 import { plainPress } from "../means.js";
 import { placeAll, rowsKept } from "./rows-kept.js";
 import { keysKept } from "./bar-keys.js";
+import { createBarStays } from "./bar-stays.js";
 import { ICONS, type IconName } from "./icons.js";
 import { portHere, type WorldPort } from "./port.js";
 import { keepSheet } from "./sheet-box.js";
@@ -2017,6 +2018,26 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   for (const type of PRESS_ENDS) addEventListener(type, pressOver, true);
   document.addEventListener("visibilitychange", pressOver);
 
+  const barStays = createBarStays();
+  let lastPress = -Infinity;
+  let stayFrame = 0;
+  let stayAt = 0;
+  const stayOn = (now: number) => {
+    stayFrame = 0;
+    const ms = stayAt ? now - stayAt : 0;
+    stayAt = now;
+    // Drawn again once it is over; a press on the bar holds that drawing until it is done (`pressing`).
+    if (barStays.frame(ms, bar.matches(":hover"))) draw();
+    if (barStays.staying) stayFrame = requestAnimationFrame(stayOn);
+    else stayAt = 0;
+  };
+  const onAnyPress = (e: Event) => {
+    lastPress = performance.now();
+    if (e.type === "pointerdown" && !e.composedPath().includes(host) && barStays.pressedWorld()) draw();
+  };
+  const PRESSES = ["pointerdown", "keydown"] as const;
+  for (const type of PRESSES) addEventListener(type, onAnyPress, { capture: true, passive: true });
+
   const draw = () => {
     if (pressing()) return void (owed = true);
     owed = false;
@@ -2028,6 +2049,11 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // Stepped in where the world has the screen: the whole HUD, in its places, as at "full".
     if (up && view.presence !== "quiet") up = false;
     if (up) view.presence = "full";
+    // The world has taken the screen by itself: the bar stays a moment, so a press on its way to it still finds it.
+    else if (barStays.drawn(view.presence === "full", view.presence === "quiet" && view.hud !== "own" ? performance.now() - lastPress : 0) && view.presence === "quiet") {
+      view.presence = "full";
+      if (!stayFrame) stayFrame = requestAnimationFrame(stayOn);
+    }
     const t = view.theme;
     host.style.setProperty("--accent", rgb(t.accent));
     host.style.setProperty("--ink", rgb(t.ink));
@@ -2879,6 +2905,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       document.removeEventListener("fullscreenchange", draw);
       removeEventListener("keydown", onSummonKey, listening);
       removeEventListener("pointerdown", onGamePress, true);
+      for (const type of PRESSES) removeEventListener(type, onAnyPress, true);
+      cancelAnimationFrame(stayFrame);
       rowsSized?.disconnect();
       removeEventListener("keydown", onTabKey, true);
       removeEventListener("keyup", swallow, listening);

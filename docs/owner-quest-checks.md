@@ -2436,3 +2436,16 @@ or do the check in a private window.
    - Expect: you can finish signing in without losing your place.
 
 **Say:** what each step did, and whether anything was too far away, too small or hard to press.
+
+## 118. Pressing VR before the menu is open (two minutes; once the Forge is live with kit 0.173.0)
+
+1. In BitBrowser on the Quest, go to the Forge from a door or from your list of places, and stay on the flat page.
+2. **As soon as the bar with VR shows at the bottom, point at VR and press once.** Leave the menu closed.
+   - Expect: VR starts at that first press.
+3. **Leave VR, press somewhere on the world, and move your hand.**
+   - Expect: the view stays still. It doesn't follow your hand.
+
+The bar goes away by itself once the Forge has loaded. If it has gone before you press, open the menu with the arch at the
+top right and press VR there, and say that it went too soon.
+
+**Say:** whether the first press started VR, and whether the view ever followed your hand.
