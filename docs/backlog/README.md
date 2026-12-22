@@ -135,6 +135,7 @@ urgent (a live fault), it goes first.
 | [menu-tabs-wallet-files-order-pin](menu-tabs-wallet-files-order-pin.md) | Wallet and Files as their own tabs; tabs the visitor can reorder; one pinned at the far left | with the client's menu design | design drafted (`docs/plans/the-clients-menu.md`); questions with the owner and the orchestrator |
 | [doors-03-details-and-travel](doors-03-details-and-travel.md) | A door's details in the menus, like an item's, with "Travel here" | BitPortal (kit half and client half) | building (kit, BitPortal's room and the template merged; the engine script's Travel tab left) |
 | [door-and-airlock-skins](door-and-airlock-skins.md) | Doors and Airlock chambers that wear a world's own look, published like an item, with the same information | not briefed (kit first) | asked |
+| [paid-but-told-nothing-was-charged](paid-but-told-nothing-was-charged.md) | A buyer who paid is told so, never "nothing was charged"; before sales open | NSWP builder (kit); BitLogin its half | building, for 0.173.0 |
 | [paid-front-room](paid-front-room.md) | The first thing in a world that asks to buy | NSWP builder | live (kit 0.73.0; no world paid) |
 | [scores-across-worlds](scores-across-worlds.md) | A leaderboard shared by several worlds | not briefed | asked |
 | [scores-checked](scores-checked.md) | Scores somebody has checked, not only claimed | not briefed | asked |
@@ -398,6 +399,7 @@ urgent (a live fault), it goes first.
 | [forge-quest-target-and-adaptive-lod](forge-quest-target-and-adaptive-lod.md) | The Quest target measured on the Quest and the laptop with the same BitPulse test, and a detail governor that keeps any world near 72 fps on any device (asked 2026-12-21) | Forge | planned |
 | [forge-doors-and-level-transitions](forge-doors-and-level-transitions.md) | The standard BitPortal door as a placeable Forge item; volume doors as plain level transitions with no hyperspace, to another level or another world (asked 2026-12-21) | Forge | asked |
 | [opus-5-6-fresh-look](opus-5-6-fresh-look.md) | Every session on Opus 5.6 resumes, then takes a fresh look at design, art, performance (the Forge and BitBrowser on the Quest 3S first) and use (asked 2026-12-21) | every session | briefed |
+| [the-mouse-says-how-to-open-the-menu](the-mouse-says-how-to-open-the-menu.md) | The first time a world takes the mouse at a desk, it says once that M or Esc opens the menu (2026-12-21) | NSWP builder | building |
 | [first-click-takes-and-presses](first-click-takes-and-presses.md) | At a desk in intense, the first click on something pressable takes the mouse and presses it (2026-12-21) | NSWP builder | briefed |
 | [forge-engine-areas](forge-engine-areas.md) | Forge as a serious engine: one specialist subagent per area under the Forge session; a CryEngine-like plant painter; forest recipes as presets (asked 2026-12-21) | Forge | planned |
 | [forge-roadmap-survey-and-far-lod](forge-roadmap-survey-and-far-lod.md) | Survey Codex's Forge roadmap; a 4x coarser far terrain LOD on the largest map (asked 2026-12-21) | the Forge session | building |

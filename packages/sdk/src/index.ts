@@ -38,7 +38,7 @@ import { arriveAs, currentForm, type Form } from "./form.js";
 import { arriveWith, currentSettings } from "./settings.js";
 import { resumeFullscreen } from "./ui/fullscreen.js";
 import { devicesOut } from "./devices-out.js";
-import { leavingOnPurpose } from "./leaving.js";
+import { leavingOnPurpose, sendLastWords } from "./leaving.js";
 import { CLIENT_WORD_MS, framed, onClientHas } from "./client-frame.js";
 import { signerForPage } from "./signer-site.js";
 import type { DoorCard } from "./door-card.js";
@@ -579,6 +579,8 @@ export const portal = {
       if (!chk.ok) throw new Error(`nswp-sdk: refusing portal destination (${chk.error.code})`);
     }
     const immersive = opts.immersive ?? !!opts.xrSession;
+    // What is still to be sent (a save) goes as the way is taken. A browser that keeps the screen isn't held up for it.
+    const lastWords = sendLastWords();
     // A browser made for this takes the door itself, and is asked first: with the headset session still running,
     // since how and when that ends is then the browser's to manage (it may want the last frame, or to put its own
     // room up before the page's goes). Ending it here first took that from it.
@@ -620,6 +622,7 @@ export const portal = {
     if (airlock) {
       // The Airlock's own address is followed to its local copy on a development server, and nowhere else.
       const to = await toLocal(buildAirlockUrl(airlock, dest, carried(opts, immersive)));
+      if (lastWords) await lastWords;
       leavingOnPurpose();
       location.assign(to);
       return;
@@ -645,6 +648,7 @@ export const portal = {
     }
     // An Airlock opened with no destination is the way home. Saying "from a headset" doesn't make it a destination.
     const way = await toLocal(buildWayUrl(airlock, carried(opts, immersive)));
+    await sendLastWords();
     leavingOnPurpose();
     location.assign(way);
     return true;
@@ -666,6 +670,7 @@ export const portal = {
       }
     }
     const way = await toLocal(buildWayUrl(main.url, carried(opts, immersive)));
+    await sendLastWords();
     leavingOnPurpose();
     location.assign(way);
     return true;
@@ -734,6 +739,7 @@ export const portal = {
       }
     }
     const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "identity" ? true : what }));
+    await sendLastWords();
     leavingOnPurpose();
     location.assign(to);
     return true;
@@ -757,6 +763,7 @@ export const portal = {
       }
     }
     const doors = await toLocal(buildWayUrl(airlock, { ...carried(opts, immersive), doors: true }));
+    await sendLastWords();
     leavingOnPurpose();
     location.assign(doors);
     return true;
@@ -823,7 +830,7 @@ function showFallback(dest: PortalDestination, stayed?: GoOptions["stayed"]): vo
   go.onclick = () => {
     if (!chk?.ok || go.disabled || cancelled) return;
     go.disabled = true;
-    void toLocal(buildArrivalUrl(chk.value.url, dest.entryPoint ? { entry: dest.entryPoint } : {})).then((to) => {
+    void toLocal(buildArrivalUrl(chk.value.url, { ...(dest.entryPoint ? { entry: dest.entryPoint } : {}), ...(dest.item ? { item: dest.item } : {}) })).then((to) => {
       if (cancelled) return;
       leavingOnPurpose();
       location.assign(to);
