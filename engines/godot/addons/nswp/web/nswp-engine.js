@@ -13318,6 +13318,32 @@ postMessage({ t: "started" });
     const byId = new Map([...got.events, ...again.events].map((e) => [e.id, e]));
     return { events: [...byId.values()], relays: { ...got.relays, ...again.relays } };
   }
+  var SILENT_KEY = "nswp:relays:silent";
+  var SILENT_GONE_MS = 24 * 3600 * 1e3;
+  var silentHere = {};
+  function surelyNone(relays, now) {
+    let silent = silentHere;
+    try {
+      const kept3 = JSON.parse(globalThis.localStorage?.getItem(SILENT_KEY) ?? "null");
+      if (kept3 && typeof kept3 === "object" && !Array.isArray(kept3)) silent = kept3;
+    } catch {
+    }
+    const asked2 = Object.entries(relays).filter(([, said3]) => !refusedReading(said3));
+    const answered = asked2.filter(([, said3]) => said3 === "eose").length;
+    if (!answered) return false;
+    silent = { ...silent };
+    for (const [url, said3] of asked2) {
+      if (said3 === "eose") delete silent[url];
+      else if (typeof silent[url] !== "number" || silent[url] > now) silent[url] = now;
+    }
+    silentHere = silent = Object.fromEntries(Object.entries(silent).sort((a, b) => b[1] - a[1]).slice(0, RELAY_PICK.kept));
+    try {
+      globalThis.localStorage?.setItem(SILENT_KEY, JSON.stringify(silent));
+    } catch {
+    }
+    const n = asked2.filter(([url, said3]) => said3 === "eose" || now - (silent[url] ?? now) < SILENT_GONE_MS).length;
+    return answered >= Math.min(n, Math.max(3, Math.floor(n / 2) + 1));
+  }
 
   // packages/sdk/src/profiles.ts
   var KEY3 = "nswp:profiles";
@@ -17942,7 +17968,8 @@ ${e.o.says}`;
         const got = await askOwn({ kinds: [SAVE_KIND], authors: [who2], "#d": [d], limit: 4 }, who2, { usual: usual(), mine: { kept: null }, query, publish, timeoutMs: 3500, now, onNewer });
         const there = await read6(got.events);
         const some = got.events.length > 0 || Object.values(got.relays).includes("eose");
-        return there === null ? nothing(some) : { there: there ?? null, reached: got.state !== "unreached", some, when: now() };
+        const reached = got.events.length > 0 || surelyNone(got.relays, now());
+        return there === null ? nothing(some) : { there: there ?? null, reached, some, when: now() };
       })().catch(() => nothing());
       looks.set(key, answer);
       return answer;
