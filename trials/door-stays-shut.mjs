@@ -7,8 +7,8 @@
 //   - an older browser's plain no (it settles false, and can't say why);
 //   - a browser that has said it all on its own screen (it settles false, and can say why): nothing is said here;
 //   - an ordinary browser (docs/backlog/stopped-on-the-way-out.md), sent to the visitor's Airlock, whose page never
-//     comes: an empty answer (a 204), no answer at all, and Stop pressed while it loads. By a door, and by the menu's
-//     Home and a link for the empty answer;
+//     comes: an empty answer (a 204), no answer at all, and Stop pressed while it loads. By a door; and the
+//     empty answer by two rows of the menu, Home and one of those that go to the visitor's own client;
 //   - the same browser with an Airlock that answers late, after they were let go of: the page still comes.
 //
 // What is real: the world as built, its own content rules, the kit in it, the keys and the finger. Stand-ins: the
@@ -215,21 +215,27 @@ try {
     await cdp.send("Page.stopLoading").catch(() => {});
     await v.ctx.close();
   }
-  {
-    // By the menu's Home: the same, in a row's words, where they stood.
+  // By a row of the menu: the same, in a row's words, where they stood; and the row works again.
+  for (const [row, label] of [["Home", /^(go )?home\b/i], ["their own client", /^(your agents|agents|change (your )?look|your look|sign in|switch profile)\b/i]]) {
     const v = await visit("empty");
-    const n = (what) => `desk, ordinary browser, Home, empty: ${what}`;
-    const ran = await v.ev(() => {
-      const c = window.__nswpTest.controls;
-      const row = c.view().sections.flatMap((s) => s.items).find((i) => i.id === "home" || i.id === "main-place" || /^(Go )?[Hh]ome\b|^Go to /.test(i.label));
-      if (!row) return null;
-      void c.run(row.id);
-      return row.label;
-    });
-    check(n("the row sends them"), !!ran && !!(await v.until(() => v.went.length === 1, 12000)), { ran, rows: await v.ev(() => window.__nswpTest.controls.view().sections.flatMap((s) => s.items.map((i) => `${i.id}: ${i.label}`))) });
+    const n = (what) => `desk, ordinary browser, ${row}, empty: ${what}`;
+    const press = () =>
+      v.ev(([source]) => {
+        const c = window.__nswpTest.controls;
+        const it = c.view().sections.flatMap((s) => s.items).find((i) => new RegExp(source, "i").test(i.label));
+        if (it) void c.run(it.id);
+        return it ? `${it.id}: ${it.label}` : null;
+      }, [label.source]);
+    const ran = await press();
+    seen[n("the row")] = ran ?? (await v.ev(() => window.__nswpTest.controls.view().sections.flatMap((s) => s.items.map((i) => `${i.id}: ${i.label}`))));
+    check(n("the row sends them"), !!ran && !!(await v.until(() => v.went.length === 1, 12000)), { ran, went: v.went });
     const free = await v.until(async () => !(await v.leaving()), 20000);
-    check(n("the cover opens again"), !!free && !!(await v.until(async () => (await v.now()).crossing === "none", 6000)), { free });
-    check(n(`told "${ROW}"`), (await v.now()).said.includes(ROW), (await v.now())?.said);
+    check(n("the cover opens again"), !!free && !!(await v.until(async () => { const at = await v.now(); return !at.dimmed && at.crossing === "none"; }, 6000)), { free });
+    const said = (await v.now())?.said;
+    check(n(`told "${ROW}"`), said.filter((w) => w === ROW).length === 1, said);
+    await press();
+    check(n("the row works again"), !!(await v.until(() => v.went.length === 2, 12000)), v.went);
+    check(n("no page errors"), v.errors.length === 0, v.errors);
     await v.ctx.close();
   }
   {
