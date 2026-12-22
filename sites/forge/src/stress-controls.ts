@@ -32,7 +32,7 @@ export function installSharing(
       if (unseen) share.suspend();
     }
   });
-  let benchmarking = () => false;
+  let benchmark: ReturnType<typeof installBenchmark> | undefined;
   const eligibleSample = () => {
     const sample = forge?.performanceSample;
     if (
@@ -68,7 +68,7 @@ export function installSharing(
       ? sample
       : undefined;
   };
-  const allowed = () => benchmarking() ? undefined : eligibleSample();
+  const allowed = () => benchmark?.running() ? undefined : eligibleSample();
   const share = new StressShare(
     allowed,
     (message) => {
@@ -385,6 +385,7 @@ export function installSharing(
     );
   }
   if(forge && diagnostics?.sideM===640 && forge.published)
-    benchmarking=installBenchmark(kit,forge,()=>share.busy,saveJSON,eligibleSample);
+    benchmark=installBenchmark(kit,forge,()=>share.busy,saveJSON);
+  share.aside=()=>share.busy || !!benchmark?.showing();
   return share;
 }

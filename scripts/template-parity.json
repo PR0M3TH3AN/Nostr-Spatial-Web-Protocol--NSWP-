@@ -190,6 +190,16 @@
       "name": "arrival.avatar",
       "reason": "A trial's hook in our page (hooks.seenAs, how this visitor is seen now). The kit wears the visitor's avatar itself, in both pages.",
       "accepted": "2026-12-16"
+    },
+    {
+      "name": "createXrInput.solidHands",
+      "reason": "Forge alone. While its editor is open in VR the hands are drawn solid, so they read over water and the brush. A template world has no editor, and its hands stay see-through.",
+      "accepted": "2026-12-21"
+    },
+    {
+      "name": "kit.shiftDistrict",
+      "reason": "Forge alone, on its Bellwater map: it moves the visitor's frame when a large ground's next part is brought in. Offered only with cfg.site \"forge\" and no room. A template world has one ground and no parts to move between.",
+      "accepted": "2026-12-21"
     }
   ]
 }
