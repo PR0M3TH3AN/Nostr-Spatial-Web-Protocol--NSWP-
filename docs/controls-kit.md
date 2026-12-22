@@ -1094,7 +1094,9 @@ report `full` from `document.fullscreenElement`.
 On a desk, while the screen isn't filled, the HUD shows a small "Full
 screen" button at the top centre (`fullscreenButton`): never on a touch
 screen or in a headset, and gone once the screen is filled. Keep the top
-centre of your own interface clear for it. In fullscreen the kit holds
+centre of your own interface clear for it. In a window too
+narrow for it to be clear of your world's name it is an icon beside the menu's
+button at the top right, or just under it. In fullscreen the kit holds
 Escape where the browser lets a page (Chromium's Keyboard Lock): the first
 Escape brings up the menu, and Escape again with the menu open leaves
 fullscreen (`escapeDoes` is the one rule; don't answer Escape yourself as
