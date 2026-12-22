@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A world made in Godot offers signing in under BitPortal's menu too.** The engine script said nothing upward of who signs for the visitor, so the menu above had no "Sign in" there, and no "Sign out". It now says both, and does what is pressed. A world has it with the new engine script; its own code changes nothing.
 - **In a headset, nothing the kit says covers a sign in our own worlds either.** Their signs now count as boards you read, so a line comes over a sign's top edge and not on its words. A world names any other board of its own with `kit.readable(board)`.
 - **A client's own room believes its own client.** A page under a client on its own site, as BitPortal's own room is, now takes the client's word about the look and the room, as it did about the fault log. So a microphone left ticked at the door opens there with no press too, and one that was unticked never does (protocol/02-doors.md, "Staying joined"). A sandboxed page is nobody's own site.
 - **The menu above a world offers "Sign out" only where the world does something at it.** A page that knows the visitor's name and gave `portAbove` no `signOut` got a row there that did nothing. It now says so upward (`state.signOut`, protocol/02-doors.md), the row stays away, and the maker is told once in the console. A page from before says nothing of it and keeps the row.

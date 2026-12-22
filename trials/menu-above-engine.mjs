@@ -10,6 +10,8 @@
 //
 // Three clients, each on a freshly loaded page: "has" answers `here` at once, "never" says nothing, "late" answers
 // 900 ms after `here`. The engine script's menu is in its one file, so there is no fetch for an answer to land in.
+// A fourth, "signs", has the menu while the world names a sign-in address (a stand-in for it, served here): the world
+// says where signing in stands, says who has signed in there, and signs them out at the client's own press.
 //
 // This is not a trial about presses, so the script reads the world's page directly.
 //
@@ -21,6 +23,17 @@ const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const CLIENT = "https://client.test";
 const WORLD = "https://hall.test";
+const SIGN_IN = "https://sign.test";
+// Signed out until this script says otherwise (`__allow`), and again once it is told to lock.
+const signerPage = `<!doctype html><meta charset="utf-8"><script>
+let who = null;
+window.locks = 0;
+const say = (m) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...m }, ${JSON.stringify(WORLD)});
+const state = (id) => say({ t: "state", ...(id ? { id } : {}), unlocked: !!who, ...(who ? { pubkey: who, name: "Trial visitor", remembered: true } : {}) });
+window.__allow = () => { who = "ab".repeat(32); state(); };
+addEventListener("message", (e) => { const d = e.data; if (!d || d.nswp !== "nswp-signer") return; if (d.t === "lock") { window.locks++; who = null; } if (d.t === "lock" || d.t === "state") state(d.id); });
+say({ t: "ready" });
+</script>`;
 const ENGINE = join(NSWP, "engines", "nswp-engine.js");
 if (!existsSync(ENGINE)) throw new Error("Build the engine script first: npm run build:engine");
 const engineJs = readFileSync(ENGINE, "utf8");
@@ -39,7 +52,7 @@ addEventListener("message", (e) => {
   window.heard.push({ from: e.origin, word: e.data });
   if (e.data.nswp !== "here") return;
   const answer = () => say({ has: true, v: 1, settings: { text: 1.3 } });
-  if (mode === "has") answer();
+  if (mode === "has" || mode === "signs") answer();
   if (mode === "late") setTimeout(answer, 900);
 });
 </script>`;
@@ -67,6 +80,7 @@ async function visit(mode) {
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (url.origin === SIGN_IN && url.pathname === "/signer/") return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: signerPage });
     if (url.origin === CLIENT) return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: clientPage });
     if (url.origin === WORLD) return url.pathname === "/nswp-engine.js" ? fulfill(route, { status: 200, contentType: "text/javascript; charset=utf-8", body: engineJs }) : url.pathname === "/" ? fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: worldPage }) : fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
     refused.add(url.origin);
@@ -126,6 +140,24 @@ try {
     check("has/when the client stops, the script's own menu comes up", await v.until(async () => (await menus(v)) === 1));
     results["has/refused, as everything but the two sites is"] = [...v.refused];
     results["has/relays asked for, and answered here with nothing"] = [...v.sockets];
+    await v.ctx.close();
+  }
+  // ---- A client that has the menu, over a world that names a sign-in address.
+  {
+    const v = await visit("signs");
+    const last = async () => (await heard(v)).filter((h) => h.word.nswp === "menu" && h.word.world).map((h) => h.word.world.state).at(-1);
+    await v.world().evaluate((at) => {
+      window.NSWP.start(JSON.stringify({ airlock: "https://client.test/go/", signer: at }));
+      window.NSWP.menu(JSON.stringify({ title: "The Bare Hall, at last" }));
+    }, `${SIGN_IN}/`);
+    check("signs/signed out: the world says it can be signed in to, and has no name", await v.until(async () => { const s = await last(); return s?.signIn === "ready" && s.named === false; }), await last());
+    const signer = () => v.page.frames().find((f) => f.url().startsWith(SIGN_IN));
+    await signer()?.evaluate(() => window.__allow());
+    check("signs/signed in there: the world says it has their name, and that it can sign them out", await v.until(async () => { const s = await last(); return s?.named === true && s.guest === false && s.signOut === true; }), await last());
+    await v.page.evaluate(() => window.say({ sign: "out" }));
+    check("signs/the client's own Sign out: the sign-in address is told to lock, once", await v.until(async () => (await signer()?.evaluate(() => window.locks)) === 1), await signer()?.evaluate(() => window.locks));
+    check("signs/and the world says it has no name again", await v.until(async () => { const s = await last(); return s?.named === false && s.signIn === "ready"; }), await last());
+    check("signs/still no menu of its own", (await menus(v)) === 0, await menus(v));
     await v.ctx.close();
   }
   // ---- No client says anything.

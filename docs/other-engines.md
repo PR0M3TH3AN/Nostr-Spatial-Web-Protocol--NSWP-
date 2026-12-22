@@ -113,6 +113,11 @@ Signed in, the card at the head of You has their picture, name and key, and
 (`{"type":"who", ...}`), and `NSWP.who()` says who they are now. A name is
 theirs only while they are signed in here: write none over a guest.
 
+Where the visitor's client has the menu above your page, its own rows for this
+are in it, "Sign in" and "Sign out". The script tells it which one is due, and
+does what is pressed. Your engine has nothing to do for it but call
+`NSWP.menu`.
+
 It is the same row however the visitor came. Someone a client brought signs
 in where that client says. Someone who opened your address themselves signs
 in at the address you pass as `signer` to `NSWP.start` (the Godot addon:

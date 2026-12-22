@@ -19733,6 +19733,12 @@ ${e.o.says}`;
     const signer = worldSigner();
     return signer.state === "unlocked" && signer.pubkey === who2.pubkey ? who2 : void 0;
   }
+  function signInFacts() {
+    if (!signerNamed()) return { named: false, guest: false, signIn: "none" };
+    const signer = worldSigner();
+    const named2 = signer.state === "unlocked";
+    return { named: named2, guest: named2 && signer.guest === true, signIn: signer.asking ? "asking" : signer.unanswered ? "unanswered" : signer.state === "none" ? "none" : "ready" };
+  }
   var hereWatchers = /* @__PURE__ */ new Set();
   function onHereAs(fn) {
     hereWatchers.add(fn);
@@ -72605,7 +72611,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         musicAbove = on4;
         sounds?.stepBack(on4);
       },
-      state: () => ({ headset: { supported: vr.supported, presenting: vr.presenting }, hum: sounds?.hasHum === true, echo: !!sounds?.room?.reverb }),
+      // Who they are here only once the engine has asked for its menu: what signs for them is known from then on.
+      state: () => ({ headset: { supported: vr.supported, presenting: vr.presenting }, hum: sounds?.hasHum === true, echo: !!sounds?.room?.reverb, ...filled2 ? signInFacts() : {} }),
+      // The client's own "Sign out" was pressed: what signs for them here is locked, and they are a guest again.
+      signOut: () => {
+        if (signerNamed()) worldSigner().lock();
+      },
       help: () => helpSaid,
       // The engine does the going: it may have a headset session to end first.
       home: () => tell({ type: arrival.atHome() ? "doors" : "home" })
