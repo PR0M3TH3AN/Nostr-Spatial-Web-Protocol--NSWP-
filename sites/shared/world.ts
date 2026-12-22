@@ -1555,10 +1555,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     const card = doorCard({ title: door.label, summary: checkHallDoor(door).world?.summary, image: door.picture, announcement: door.announcement });
     await portal.go(gate.destination, { xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow(), ...watcher, card }).catch((error) => watcher.stayed(whyStayed(error)));
   };
-  const direct = (go:Promise<boolean>) => {
+  const direct = (go: (stayed: (why: StayedWhy) => void) => Promise<boolean>) => {
     const id = ++attempt;
     const stayed = (why: StayedWhy) => { if (id===attempt) letGo(why); };
-    return go.then(went => { if (!went) stayed("failed"); }, (error) => stayed(whyStayed(error)));
+    return go(stayed).then(went => { if (!went) stayed("failed"); }, (error) => stayed(whyStayed(error)));
   };
   const goHome = async () => {
     const back = arrival.returnAirlock();
@@ -1569,7 +1569,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (left) controls.say(left);
     await crossing.leave({ title: "home", address: new URL(back).host });
     document.body.classList.add("leaving");
-    await direct(portal.home({ xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow() }));
+    await direct((stayed) => portal.home({ xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow(), stayed }));
   };
   // The visitor's client's main place (protocol/03-arrival.md, "The main place"): the first row of the Travel tab and of
   // the bar, ahead of Home (the owner, 2026-12-03: "all travel tab UIs need to have it as the top link"). Going shows
@@ -1589,7 +1589,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (left) controls.say(left);
     if (how === "chosen" || !wormhole) await crossing.leave({ title: mainPlace.title, address: new URL(mainPlace.url).host });
     document.body.classList.add("leaving");
-    await direct(portal.main({ xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow() }));
+    await direct((stayed) => portal.main({ xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow(), stayed }));
   };
   /**
    * Through a link someone wrote in the room's chat (docs/backlog/vr-chat-paste-and-links.md): a door chosen for the
@@ -3202,7 +3202,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       sounds.play("cross");
       await crossing.leave(to);
       document.body.classList.add("leaving");
-      return { ...travelling(), moving: movingNow() };
+      const id = ++attempt;
+      return { ...travelling(), moving: movingNow(), stayed: (why) => { if (id === attempt) letGo(why); } };
     },
   });
   if (!state.vrSupported) offered = false;
