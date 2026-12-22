@@ -4,9 +4,11 @@ import {
   TestClock,
   holdDetail,
   identityLine,
+  pacedLine,
   perfLog,
   quantile,
   readoutRow,
+  refreshCounts,
   sceneLine,
   sessionOf,
   short,
@@ -162,8 +164,22 @@ it("times the app's work from the frame's start once per frame", () => {
   const clock = new TestClock();
   expect(clock.work(10)).toBeNaN();
   clock.frameStart(100);
+  expect(clock.started(106.5)).toBe(100);
   expect(clock.work(106.5)).toBe(6.5);
   expect(clock.work(120)).toBeNaN();
+  expect(clock.started(120)).toBe(120);
+});
+
+it("counts how many refreshes each frame was held for, and says nothing without the headset's rate", () => {
+  const one = 1000 / 72;
+  expect(refreshCounts([one, one * 1.4, one * 1.6, one * 2, one * 3, one * 4, one * 9, 2], 72)).toEqual([3, 2, 1, 2]);
+  expect(refreshCounts([one, one], null)).toBeUndefined();
+  const row = (name: string, gap: number) => {
+    const gaps = [gap, gap, gap], same = [1, 1, 1];
+    return { ...readoutRow(name, gaps, same, same, same, null), refreshes: refreshCounts(gaps, 72) };
+  };
+  expect(pacedLine([row("fires", one * 2), row("forest", one)])).toBe("in fires: frames held for 1 refresh: 0, 2: 3, 3: 0, 4 or more: 0");
+  expect(pacedLine([{ ...row("fires", one), refreshes: undefined }])).toBe("");
 });
 
 it("samples GPU time with four timer queries a second at most and never waits on one", () => {

@@ -551,8 +551,9 @@ export class Forge {
   }
   // The two local performance tests' frame hooks. `work` is the app's own
   // time this frame (ms, NaN when unseen); the clock also samples GPU time.
-  sceneFrame?: (now:number, calls:number, triangles:number, work:number)=>void;
-  benchmarkFrame?: (now:number, calls:number, triangles:number, work:number)=>void;
+  /** Each frame of a running speed test, with the moment that frame began. */
+  sceneFrame?: (began:number, calls:number, triangles:number, work:number)=>void;
+  benchmarkFrame?: (began:number, calls:number, triangles:number, work:number)=>void;
   readonly testClock=new TestClock();
   // Keep both landing sites resident until the comfort transition completes.
   // The next normal focus update releases the origin, including after cancellation.
@@ -2903,12 +2904,12 @@ export class Forge {
       if(this.sceneFrame && (xr.isPresenting ? xr.enabled && args[2]===xr.getCamera() : !args[0].getRenderTarget())) {
         const {calls,triangles}=args[0].info.render, now=performance.now();
         this.testClock.gpu.end();
-        this.sceneFrame(now,calls,triangles,this.testClock.work(now));
+        this.sceneFrame(this.testClock.started(now),calls,triangles,this.testClock.work(now));
       }
       if(this.benchmarkFrame && args[0].xr.enabled && args[2]===args[0].xr.getCamera()) {
         const {calls,triangles}=args[0].info.render, now=performance.now();
         this.testClock.gpu.end();
-        this.benchmarkFrame(now,calls,triangles,this.testClock.work(now));
+        this.benchmarkFrame(this.testClock.started(now),calls,triangles,this.testClock.work(now));
       }
       if(this.frameProbe && args[0].xr.enabled && args[2]===args[0].xr.getCamera())
         this.frameProbe.end(performance.now(),this.performancePlace);

@@ -2,7 +2,7 @@ import type { Forge } from "./forge.js";
 import type { WorldKit } from "../../shared/world.js";
 import { runningBuild } from "nswp-sdk/three";
 import {
-  ask72, holdDetail, perfLog, readoutRow, saveJSON, sceneLine, sessionOf, short, timingLine, validHz, verdictLine, type Readout, type ReadoutRow,
+  ask72, holdDetail, pacedLine, perfLog, readoutRow, refreshCounts, saveJSON, sceneLine, sessionOf, short, timingLine, validHz, verdictLine, type Readout, type ReadoutRow,
 } from "./test-readout.js";
 import { chipLine, DrawnRun, drawnLine, rateOf, SpeedShare, type Measured } from "./speed-report.js";
 
@@ -51,7 +51,7 @@ export class SceneRun {
   /** The measured intervals so far. */
   get gaps() { return this.columns[0].subarray(0, this.n); }
   private readonly columns = [0, 1, 2, 3].map(() => new Float64Array(most));
-  /** Each main render's end; returns the row once 30 s have been measured. */
+  /** Each main render, by when its frame began; returns the row once 30 s have been measured. */
   frame(now:number, calls:number, triangles:number, work = NaN, gpuMs: () => number | null = () => null, settling = false): ReadoutRow | undefined {
     if (this.first === undefined) this.first = now;
     if (this.start === undefined) {
@@ -81,7 +81,7 @@ export class SceneRun {
 export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
   const c=kit.controls;
   const share=new SpeedShare(kit,f);
-  let status="", verdict="", identity="", drawing="", chip="", local="", result:Readout|undefined;
+  let status="", verdict="", identity="", drawing="", chip="", paced="", local="", result:Readout|undefined;
   let lastRecipe:WeakRef<ReturnType<Forge['recipe']>>|undefined;
   let stop:()=>void;
   const toggle=()=>{
@@ -137,6 +137,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       identity=done?sceneLine(done):"";
       drawing=done&&more?drawnLine(more):"";
       chip=done&&more?chipLine(done.rows,more):"";
+      paced=done?pacedLine(done.rows):"";
       share.clear();
       if(done&&more&&plain) share.offer(done,more,source);
       local=!done?"":!xr?"Only a test in VR can be sent. This one stays on this device."
@@ -149,7 +150,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     session?.addEventListener("end",cancel);
     session?.addEventListener("visibilitychange",cancel);
     stop=()=>finish("Run discarded");
-    status=verdict=identity=drawing=chip=local="";
+    status=verdict=identity=drawing=chip=paced=local="";
     result=undefined;
     share.clear();
     f.testClock.gpu.stop();
@@ -174,6 +175,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
         drawn.read(measuredS).then(()=>{
           if (over) return;
           const { rows, more }=drawn.finish([row]), known=hz ?? (xr ? rateOf([run.gaps]) : null);
+          rows[0].refreshes=refreshCounts(run.gaps,known);
           const readout:Readout={...identity0,hz:known,hzSource:known===null?null:hz===null?"measured":"session",eyes,rows};
           log.result(readout);
           finish(mode,readout,more);
@@ -198,6 +200,8 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       id:id+"-identity",section,kind:"line",hidden:()=>!shown() || !identity,label:()=>identity,act(){},
     },{
       id:id+"-chip",section,kind:"line",hidden:()=>!shown() || !chip,label:()=>chip,act(){},
+    },{
+      id:id+"-paced",section,kind:"line",hidden:()=>!shown() || !paced,label:()=>paced,act(){},
     },{
       id:id+"-drawn",section,kind:"line",hidden:()=>!shown() || !drawing,label:()=>drawing,act(){},
     },{

@@ -194,7 +194,7 @@ it("runs a local route at full detail and shows each view's numbers on the wrist
   });
   expect(file.readout.rows.map((r: { name: string }) => r.name)).toEqual(route.map((r) => r[0]));
   expect(Object.keys(file.readout.rows[0]).sort()).toEqual(
-    ["calls", "fps", "frames", "gpuMs", "name", "p50Ms", "p95Ms", "peakMs", "slowFrames", "transitionPeakMs", "triangles", "workMs", "workP95Ms"],
+    ["calls", "fps", "frames", "gpuMs", "name", "p50Ms", "p95Ms", "peakMs", "refreshes", "slowFrames", "transitionPeakMs", "triangles", "workMs", "workP95Ms"],
   );
   expect(file.readout.rows[0]).toMatchObject({ workMs: 5.5, gpuMs: null, calls: 123, triangles: 2000 });
   press("-discard");

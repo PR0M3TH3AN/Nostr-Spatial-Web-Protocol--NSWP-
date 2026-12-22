@@ -71,7 +71,7 @@ it("runs at full detail whatever the governor was at, gives it back, and shows i
   entries["fg-access-test-map-save"].act();
   expect(vi.mocked(saveJSON).mock.calls[0][0]).toEqual({kind:"forge-readout",version:1,test:"map",mapName:"lantern-tarn",
     build:"01234567",map:"fedcba98",session:"xr",eyes:2,hz:72,hzSource:"session",level:0,reach:80,warmupS:3,seconds:30,
-    rows:[{name:"map",frames:3000,fps:100,p50Ms:10,p95Ms:10,peakMs:10,workMs:6,workP95Ms:6,gpuMs:null,calls:812,triangles:451230,slowFrames:0}]});
+    rows:[{name:"map",frames:3000,fps:100,p50Ms:10,p95Ms:10,peakMs:10,workMs:6,workP95Ms:6,gpuMs:null,calls:812,triangles:451230,slowFrames:0,refreshes:[3000,0,0,0]}]});
 });
 
 it("waits for the pages a wider reach covers before it measures, and gives up on ones that never come",async()=>{

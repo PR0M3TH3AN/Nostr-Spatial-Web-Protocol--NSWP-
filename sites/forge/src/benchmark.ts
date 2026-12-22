@@ -6,7 +6,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import stops from "./benchmark-route.json";
 import {
-  ask72, holdDetail, identityLine, perfLog, readoutRow, sessionOf, short, verdictLine, viewLine, worstLine, type Readout, type ReadoutRow,
+  ask72, holdDetail, identityLine, pacedLine, perfLog, refreshCounts, readoutRow, sessionOf, short, verdictLine, viewLine, worstLine, type Readout, type ReadoutRow,
 } from "./test-readout.js";
 
 // Six seconds a view: a browser that can read the graphics chip does so once a second.
@@ -40,7 +40,7 @@ export function installBenchmark(
     status = "",
     result: ((quest3s: boolean) => object) | undefined,
     // The wrist readout of the finished run: the answer, the worst view, one row per view, and where it ran.
-    lines: { verdict: string; worst: string; views: string[]; identity: string; drawn: string; chip: string } | undefined,
+    lines: { verdict: string; worst: string; views: string[]; identity: string; drawn: string; chip: string; paced: string } | undefined,
     aborted = false;
   const available = () =>
     !!xr?.isPresenting &&
@@ -165,6 +165,7 @@ export function installBenchmark(
       // A rate worked out from the frames is said to be that, and never stands in for one the headset reported.
       const hz = reported ?? rateOf(gaps),
         hzSource = reported ? ("session" as const) : hz ? ("measured" as const) : null;
+      measured.forEach((r, i) => { r.refreshes = refreshCounts(gaps[i], hz); });
       const readout: Readout = {
         kind: "forge-readout",
         version: 1,
@@ -185,7 +186,7 @@ export function installBenchmark(
       };
       lines = {
         verdict: verdictLine(readout), worst: worstLine(measured), views: measured.map(viewLine), identity: identityLine(readout),
-        drawn: drawnLine(more), chip: chipLine(measured, more),
+        drawn: drawnLine(more), chip: chipLine(measured, more), paced: pacedLine(measured),
       };
       result = (quest3s) => ({
         version: 1,
@@ -308,6 +309,7 @@ export function installBenchmark(
     row("worst", () => lines?.worst ?? ""),
     ...share.rows(compare, "forge-route", unread),
     ...route.map(([name], i) => row("view-" + i, () => lines?.views[i] ?? name)),
+    row("paced", () => lines?.paced ?? ""),
     row("chip", () => lines?.chip ?? ""),
     row("drawn", () => lines?.drawn ?? ""),
     row("identity", () => lines?.identity ?? ""),

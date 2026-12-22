@@ -7,12 +7,13 @@
 
 export type Session = "xr" | "xr-emulated" | "desktop-flat";
 
+export type Refreshes = [number, number, number, number];
 export type ReadoutRow = {
   name: string;
   frames: number;
   /** Frames ÷ measured seconds. */
   fps: number;
-  /** Frame intervals. */
+  /** From the start of one frame to the start of the next. */
   p50Ms: number;
   p95Ms: number;
   peakMs: number;
@@ -26,6 +27,8 @@ export type ReadoutRow = {
   triangles: number;
   /** Intervals over 1500/72 ms, benchmark.ts's rule. */
   slowFrames: number;
+  /** Frames that took 1, 2, 3, and 4 or more refreshes of the headset's screen; left out when its rate isn't known. */
+  refreshes?: Refreshes;
   /** Bellwater only: the worst interval from the landing to the measured window. */
   transitionPeakMs?: number;
 };
@@ -99,6 +102,21 @@ export function readoutRow(
     triangles: quantile(triangles, 0.5)!,
     slowFrames: slow,
   };
+}
+
+/** How frames were paced: each interval as the nearest whole number of refreshes. */
+export function refreshCounts(gaps: ArrayLike<number>, hz: number | null): Refreshes | undefined {
+  if (hz === null) return;
+  const counts: Refreshes = [0, 0, 0, 0];
+  for (let i = 0; i < gaps.length; i++) counts[Math.min(4, Math.max(1, Math.round((gaps[i] * hz) / 1000))) - 1]++;
+  return counts;
+}
+/** "in fires: frames held for 1 refresh: 12, 2: 190, 3: 8, 4 or more: 0": the slowest view's. */
+export function pacedLine(rows: readonly ReadoutRow[]) {
+  const w = worstView(rows);
+  if (!w?.refreshes) return "";
+  const [a, b, c, d] = w.refreshes;
+  return (rows.length > 1 ? "in " + w.name + ": " : "") + "frames held for 1 refresh: " + a + ", 2: " + b + ", 3: " + c + ", 4 or more: " + d;
 }
 
 export const short = (hex?: string | null) => (hex && /^[0-9a-f]{8}/i.test(hex) ? hex.slice(0, 8).toLowerCase() : null);
@@ -374,14 +392,18 @@ export class GpuSampler {
 }
 
 /**
- * The clock the two tests read each frame: the main loop stamps the start of
- * the world's frame callback, the main render's end reads the app's work time.
+ * The clock the two tests read each frame: the main loop stamps the frame's
+ * own start, the main render's end reads that and the app's work time.
  */
 export class TestClock {
   readonly gpu = new GpuSampler();
   private start = NaN;
   frameStart(now: number) {
     this.start = now;
+  }
+  /** When this frame began, or `now` when its start wasn't seen. Read it before `work`. */
+  started(now: number) {
+    return this.start <= now ? this.start : now;
   }
   /** The app's work this frame (ms), or NaN when the frame's start wasn't seen. Reads once per frame. */
   work(now: number) {
