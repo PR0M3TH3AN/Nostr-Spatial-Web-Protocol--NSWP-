@@ -40,6 +40,7 @@ import type { DoorSurface } from "./portal-threshold.js";
 import { wormhole } from "./wormhole.js";
 import { hypot } from "@nswp/core";
 import { noteHit } from "./press-pointer.js";
+import { kitBoard } from "./kit-boards.js";
 
 const R = 1.8; // from the middle to the wall
 /**
@@ -539,6 +540,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
   const K = 2;
   const METRES = 0.8 / CARD.width;
   let cardMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
+  let cardUnread = () => {};
   let canvas: HTMLCanvasElement | null = null;
   let laid: CardLayout | null = null;
   let drawn = "";
@@ -579,6 +581,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
       cardMesh.name = "nswp-crossing-card";
       cardMesh.renderOrder = CHAMBER_ORDER + 1;
       o.scene.add(cardMesh);
+      cardUnread = kitBoard(cardMesh);
     }
     o.camera.getWorldPosition(at);
     o.camera.getWorldDirection(facing);
@@ -1046,6 +1049,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
       cardMesh?.material.dispose();
       cardMesh?.geometry.dispose();
       cardMesh?.removeFromParent();
+      cardUnread();
       cardMesh = null;
       backLine?.material.map?.dispose();
       backLine?.material.dispose();

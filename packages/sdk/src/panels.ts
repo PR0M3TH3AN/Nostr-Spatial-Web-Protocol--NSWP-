@@ -32,6 +32,7 @@ import { MeshBuilder } from "./mesh.js";
 import type { Controls } from "./ui/model.js";
 import { cleanLook, cleanPin, cleanPlace, cleanRecords, cleanSource, facing, inFront, newId, nextLook, PANEL_LIMITS, tagAlong, wrapText, type Follow, type PanelLook, type PanelPlace, type PanelRecord, type PanelSource, type V3 } from "./panel-store.js";
 import { noteHit } from "./press-pointer.js";
+import { kitBoard } from "./kit-boards.js";
 
 export type { PanelLook, PanelPlace, PanelRecord, PanelSource } from "./panel-store.js";
 export { PANEL_LOOKS } from "./panel-store.js";
@@ -255,6 +256,7 @@ export function createPanels(o: PanelsOptions): Panels {
   root.name = "panels";
   o.scene.add(root);
   const live = new Map<string, Live>();
+  const unread = new Map<string, () => void>();
   const metal: Alloy = createAlloy(accent, { gloss: 0.5 });
   const glyphs = new Map<Glyph, THREE.CanvasTexture>();
   const glyph = (g: Glyph) => glyphs.get(g) ?? (glyphs.set(g, glyphTexture(g, ink)), glyphs.get(g)!);
@@ -411,6 +413,8 @@ export function createPanels(o: PanelsOptions): Panels {
 
   const close = (p: Live) => {
     if (!live.delete(p.id)) return;
+    unread.get(p.id)?.();
+    unread.delete(p.id);
     p.release?.();
     p.video?.pause();
     if (p.video) p.video.src = "";
@@ -440,6 +444,7 @@ export function createPanels(o: PanelsOptions): Panels {
     live.get(id)?.close();
     const group = new THREE.Group();
     group.name = `panel:${id}`;
+    unread.set(id, kitBoard(group));
     const body = flat(null);
     body.name = `${id}:body`;
     const bar = flat(barTexture(source.title || (source.kind === "note" ? "Note" : source.kind === "picture" ? "Picture" : source.kind === "video" ? "Video" : ""), ink), 1, BAR);
@@ -765,6 +770,8 @@ export function createPanels(o: PanelsOptions): Panels {
         if (p.blobUrl) URL.revokeObjectURL(p.blobUrl);
       }
       live.clear();
+      for (const stop of unread.values()) stop();
+      unread.clear();
       keyboard.dispose();
       library.dispose();
       o.scene.remove(root);

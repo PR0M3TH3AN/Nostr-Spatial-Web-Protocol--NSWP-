@@ -14,6 +14,7 @@ import * as THREE from "three";
 import { fileStore } from "./file-store.js";
 import { cleanLibrary, LIBRARY_LIMITS, libraryPage, newId, PANEL_LIMITS, type LibraryItem } from "./panel-store.js";
 import { noteHit } from "./press-pointer.js";
+import { kitBoard } from "./kit-boards.js";
 
 export { fileStore };
 
@@ -138,6 +139,7 @@ export function createLibrary(o: LibraryOptions): Library {
   group.add(board);
   group.visible = false;
   o.scene.add(group);
+  const unread = kitBoard(group);
 
   let page = 0;
   let removing = false;
@@ -330,6 +332,7 @@ export function createLibrary(o: LibraryOptions): Library {
       if (group.visible && stale) paint();
     },
     dispose() {
+      unread();
       o.scene.remove(group);
       board.geometry.dispose();
       (board.material as THREE.Material).dispose();
