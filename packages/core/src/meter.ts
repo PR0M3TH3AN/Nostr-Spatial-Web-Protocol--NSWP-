@@ -32,6 +32,7 @@
  * own trace says that. A rate the session doesn't give is assumed (`hzSource: "assumed"`), and a GPU time not given is
  * `"not given"`, never a guess. Each run has an id of its own, made up on the spot, to match it with the device's trace.
  */
+import { whereItRan, type RanBrowser } from "./where-it-ran.js";
 
 /** The meter's fixed numbers. */
 export const METER = {
@@ -436,15 +437,19 @@ export class MeterCount {
   }
 }
 
-/** The browser, by its own name. */
+const BROWSER_NAMES: Record<RanBrowser, string> = {
+  "quest-browser": "Quest Browser",
+  bitbrowser: "BitBrowser",
+  chrome: "Chrome",
+  brave: "Brave",
+  edge: "Edge",
+  firefox: "Firefox",
+  safari: "Safari",
+  other: "other",
+};
+/** The browser, by its own name. BitBrowser's first builds said only Wolvic, which it is made from. */
 export function browserName(ua: string): string {
-  if (/BitBrowser|Wolvic/i.test(ua)) return "BitBrowser";
-  if (/OculusBrowser/i.test(ua)) return "Quest Browser";
-  if (/Firefox\//.test(ua)) return "Firefox";
-  if (/Edg\//.test(ua)) return "Edge";
-  if (/Chrome\//.test(ua)) return "Chrome";
-  if (/Safari\//.test(ua)) return "Safari";
-  return "other";
+  return /Wolvic/i.test(ua) ? "BitBrowser" : BROWSER_NAMES[whereItRan({ agent: ua }).browser];
 }
 
 export interface MeterOptions {

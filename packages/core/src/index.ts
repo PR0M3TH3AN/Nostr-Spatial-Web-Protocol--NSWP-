@@ -72,6 +72,7 @@ export * from "./meanings.js";
 export * from "./press.js";
 export * from "./performance.js";
 export * from "./meter.js";
+export * from "./where-it-ran.js";
 export * from "./cast.js";
 export * from "./made-parts.js";
 export * from "./webm-pieces.js";

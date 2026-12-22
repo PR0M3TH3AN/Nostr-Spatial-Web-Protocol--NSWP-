@@ -5,10 +5,11 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { KIT_VERSION } from "@nswp/core";
 import { checkReport, checkSchema } from "../src/debug-log.js";
 import { createFrameGuard, partWord } from "../src/frame-guard.js";
 import { noteWorld, takeNotes } from "../src/noted.js";
-import { addLogControls, createWorldLog, logDevice, logShown, WORLD_LOG_KEY, type WorldLog } from "../src/world-log.js";
+import { addLogControls, createWorldLog, logShown, WORLD_LOG_KEY, type WorldLog } from "../src/world-log.js";
 import { worldEvents } from "../src/world-events.js";
 import type { Controls, UiAction } from "../src/ui/model.js";
 
@@ -32,7 +33,7 @@ class Session extends Loop {
   visibilityState = "visible";
   frameRate = 72;
 }
-const setup = (o: { tab?: ReturnType<typeof store>; device?: ReturnType<typeof store> } = {}) => {
+const setup = (o: { tab?: ReturnType<typeof store>; device?: ReturnType<typeof store>; agent?: string } = {}) => {
   const page = new Loop();
   const xr = Object.assign(new EventTarget(), {
     session: null as Session | null,
@@ -44,7 +45,7 @@ const setup = (o: { tab?: ReturnType<typeof store>; device?: ReturnType<typeof s
   const tab = o.tab ?? store();
   const device = o.device ?? store();
   let at = 0;
-  const me = createWorldLog(renderer as never, { page: page as never, agent: "Quest 3S", device, tab, build: "ABCDEF0123456789", clock: () => at });
+  const me = createWorldLog(renderer as never, { page: page as never, agent: o.agent ?? "Quest 3S", device, tab, build: "ABCDEF0123456789", clock: () => at });
   open.push(me);
   return {
     me, page, xr, renderer, tab, device,
@@ -82,7 +83,7 @@ describe("the world's debug log", () => {
     renderer.domElement.dispatchEvent(new Event("webglcontextlost"));
     now(3000);
     const text = me.text();
-    expect(text).toContain("world · build abcdef01 · quest-3s");
+    expect(text).toMatch(/^world · build abcdef01 · .* · Quest 3S · /);
     for (const line of ["2.0 s ago · open · step entrance · result ok · ms 900", "door · how link · result unreachable · ms 4000", "room · state open · people 3 · ms 700", "part · stopped world-code", "graphics · state lost"]) expect(text).toContain(line);
     expect(text).not.toMatch(/npub|https|example/);
     expect(checkReport(me.log.report(), worldEvents)).toBe(true);
@@ -162,11 +163,21 @@ describe("the world's debug log", () => {
     takeNotes(null);
   });
 
-  it("knows the kinds of device it lists, and no other", () => {
-    expect(logDevice("Mozilla/5.0 (X11; Linux x86_64; Quest 3S) OculusBrowser/40.0")).toBe("quest-3s");
-    expect(logDevice("Mozilla/5.0 (X11; Linux x86_64; Quest 2) OculusBrowser/40.0")).toBeNull();
-    expect(logDevice("Mozilla/5.0 (Linux; Android 15; Pixel 9) Mobile")).toBe("phone");
-    expect(logDevice("Mozilla/5.0 (X11; Linux x86_64) Chrome/140")).toBe("desktop");
+  it("says first which browser, version, build, device and kit it ran in", () => {
+    const { me } = setup();
+    expect(checkReport(me.log.report(), worldEvents)).toBe(true);
+    expect(me.log.report().ran).toMatchObject({ device: "quest_3s", deviceFrom: "browser", kit: KIT_VERSION });
+    const agent = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Mobile VR BitBrowser/1.5-2026-12-19u Wolvic/1.5-2026-12-19u";
+    const b = setup({ agent });
+    expect(b.me.text().split("\n")[0]).toMatch(/^world · build abcdef01 · BitBrowser 1\.5 \(2026-12-19u\) · engine 150 · Device not given · kit [\d.]+ · 20\d\d-\d\d-\d\d UTC · /);
+  });
+
+  it("keeps what a browser can't tell for the copy, not the menu's lines", () => {
+    const { me } = setup({ agent: "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/41.2.0.12.53 Chrome/138.0.0.0 VR Safari/537.36" });
+    noteWorld("part", { stopped: "doors" });
+    const shown = logShown(me.text());
+    expect(shown.copy).toContain("The Quest's own browser doesn't tell pages how hard the headset is working");
+    expect(shown.lines).toEqual([expect.stringContaining("part · stopped doors")]);
   });
 
   it("has a word for every part of a kit world's frame", () => {

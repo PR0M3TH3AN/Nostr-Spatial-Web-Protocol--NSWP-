@@ -11340,6 +11340,66 @@ postMessage({ t: "started" });
   // packages/core/dist/performance.js
   var PERFORMANCE_SECONDS_MOST = 4 * 3600;
 
+  // packages/core/dist/where-it-ran.js
+  var HEADSET_BROWSERS = /\b(?:BitBrowser|OculusBrowser|Wolvic|PicoBrowser|Quest|Mobile VR)\b/i;
+  function numbers2(said3) {
+    const parts4 = [];
+    for (const p of (said3 ?? "").split(".").slice(0, 4)) {
+      if (!/^\d{1,5}$/.test(p))
+        break;
+      parts4.push(p);
+    }
+    return parts4.join(".") || null;
+  }
+  var NAMED = [
+    ["bitbrowser", /\bBitBrowser\b/i, /\bBitBrowser\/([\d.]+)/i],
+    ["quest-browser", /\bOculusBrowser\b/i, /\bOculusBrowser\/([\d.]+)/i],
+    ["other", /\b(?:Wolvic|PicoBrowser|OPR|OPiOS|Opera|SamsungBrowser|Vivaldi|YaBrowser|DuckDuckGo|Ddg)\b/i, null],
+    ["edge", /\bEdg(?:A|iOS)?\//, /\bEdg(?:A|iOS)?\/([\d.]+)/],
+    ["firefox", /\b(?:Firefox|FxiOS)\//, /\b(?:Firefox|FxiOS)\/([\d.]+)/],
+    // A test's browser with no window says HeadlessChrome.
+    ["chrome", /(?:Chrome|\bCriOS)\//, /(?:Chrome|\bCriOS)\/([\d.]+)/],
+    ["safari", /\bSafari\//, /\bVersion\/([\d.]+)/]
+  ];
+  function deviceOf(agent, touches) {
+    if (/\bQuest 3S\b/i.test(agent))
+      return "quest_3s";
+    if (/\bQuest 3\b/i.test(agent))
+      return "quest_3";
+    if (/\bQuest Pro\b/i.test(agent))
+      return "quest_pro";
+    if (/\bQuest 2\b/i.test(agent))
+      return "quest_2";
+    if (HEADSET_BROWSERS.test(agent) || /\b(?:Pico|Vision)/i.test(agent))
+      return "unspecified";
+    if (/\biP(?:hone|od)\b/.test(agent) || /\bAndroid\b/.test(agent) && /\bMobile\b/.test(agent))
+      return "phone";
+    if (/\b(?:iPad|Android)\b/.test(agent) || /\bMacintosh\b/.test(agent) && touches > 1)
+      return "unspecified";
+    return /\b(?:Windows NT|Macintosh|X11|CrOS|Linux)\b/.test(agent) ? "desktop" : "unspecified";
+  }
+  function whereItRan(o = {}) {
+    const nav = globalThis.navigator;
+    const agent = o.agent ?? nav?.userAgent ?? "";
+    const [said3, , version] = NAMED.find(([, name]) => name.test(agent)) ?? ["other", null, null];
+    const brave = said3 === "chrome" && (o.brave ?? (o.agent === void 0 && !!nav?.brave));
+    const engine = /(?:Chrome|\bFirefox)\/(\d{1,3})\b/.exec(agent) ?? /\bAppleWebKit\/(\d{1,3})\b/.exec(agent);
+    const device = deviceOf(agent, o.touches ?? (o.agent === void 0 ? nav?.maxTouchPoints ?? 0 : 0));
+    return {
+      browser: brave ? "brave" : said3,
+      // Brave gives Chrome's number and not its own.
+      browserVersion: brave || !version ? null : numbers2(version.exec(agent)?.[1]),
+      engineVersion: Number(engine?.[1]) || null,
+      // "BitBrowser/1.5-2026-12-19u": 1.5 is its version and the rest is its build.
+      browserBuild: /\bBitBrowser\/[\d.]+-(20\d\d-\d\d-\d\d(?:[a-z]{1,2}|-[a-z]{1,12})?)(?![\w-])/i.exec(agent)?.[1] ?? null,
+      device,
+      deviceFrom: device === "unspecified" ? null : "browser",
+      os: null,
+      kit: numbers2(o.kit),
+      day: new Date(o.now ?? Date.now()).toISOString().slice(0, 10)
+    };
+  }
+
   // packages/core/dist/meter.js
   var METER = {
     /** Frames from VR's first this long are not counted: the session settling, the first uploads. */
@@ -11638,20 +11698,18 @@ postMessage({ t: "started" });
       return { parts: reached.map((p, i) => ({ part: i + 1, ...summarise(p) })), whole: summarise(all) };
     }
   };
+  var BROWSER_NAMES = {
+    "quest-browser": "Quest Browser",
+    bitbrowser: "BitBrowser",
+    chrome: "Chrome",
+    brave: "Brave",
+    edge: "Edge",
+    firefox: "Firefox",
+    safari: "Safari",
+    other: "other"
+  };
   function browserName(ua) {
-    if (/BitBrowser|Wolvic/i.test(ua))
-      return "BitBrowser";
-    if (/OculusBrowser/i.test(ua))
-      return "Quest Browser";
-    if (/Firefox\//.test(ua))
-      return "Firefox";
-    if (/Edg\//.test(ua))
-      return "Edge";
-    if (/Chrome\//.test(ua))
-      return "Chrome";
-    if (/Safari\//.test(ua))
-      return "Safari";
-    return "other";
+    return /Wolvic/i.test(ua) ? "BitBrowser" : BROWSER_NAMES[whereItRan({ agent: ua }).browser];
   }
   function buzz(session2, times = 1) {
     const once = () => {
@@ -20629,7 +20687,6 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/headset-browser.ts
-  var HEADSET_BROWSERS = /\b(?:BitBrowser|OculusBrowser|Wolvic|PicoBrowser|Quest|Mobile VR)\b/i;
   function headsetBrowser(agent = typeof navigator === "undefined" ? "" : navigator.userAgent ?? "") {
     return HEADSET_BROWSERS.test(agent);
   }

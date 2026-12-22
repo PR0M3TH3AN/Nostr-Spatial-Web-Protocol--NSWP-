@@ -19,8 +19,105 @@ type Value<F> = F extends readonly (infer W)[]
     : number;
 type Values<F> = { [K in keyof F]?: Value<F[K]> };
 
-export const devices = ["quest-3s", "phone", "desktop"] as const;
-export type Device = (typeof devices)[number];
+/** Every browser that can be named, and the words a person sees. */
+export const browsers = {
+  "quest-browser": "Quest Browser",
+  bitbrowser: "BitBrowser",
+  chrome: "Chrome",
+  brave: "Brave",
+  edge: "Edge",
+  firefox: "Firefox",
+  safari: "Safari",
+  other: "Another browser",
+} as const;
+export const devices = {
+  quest_3s: "Quest 3S",
+  quest_3: "Quest 3",
+  quest_pro: "Quest Pro",
+  quest_2: "Quest 2",
+  phone: "Phone",
+  desktop: "Desktop",
+  unspecified: "Device not given",
+} as const;
+export type Browser = keyof typeof browsers;
+export type Device = keyof typeof devices;
+/** What a test or a log ran in. The same block goes in every report a person sends. */
+export type Ran = {
+  browser: Browser;
+  /** One to four numbers with dots. A browser that says more is cut to four. */
+  browserVersion: string | null;
+  /** The main number of Chromium, Gecko or WebKit. */
+  engineVersion: number | null;
+  /** BitBrowser only: its build as its feed names it, which starts with its date. */
+  browserBuild: string | null;
+  device: Device;
+  /** Whether the browser said which device, or the person did. */
+  deviceFrom: "browser" | "person" | null;
+  /** The headset's own software version. */
+  os: string | null;
+  /** The kit's version. */
+  kit: string | null;
+  /** The day it ran, UTC. Never a time. */
+  day: string;
+};
+export const heats = [
+  "none",
+  "light",
+  "moderate",
+  "severe",
+  "critical",
+] as const;
+type Heat = (typeof heats)[number];
+/** How hard the headset is working now. Only BitBrowser can tell, so a page never
+ * guesses: anything it wasn't told is null. */
+export type Reading = {
+  /** Percent. */
+  gpuPct: number | null;
+  cpuPct: number | null;
+  gpuMHz: number | null;
+  /** Hundredths of a millisecond. */
+  gpuMs: number | null;
+  /** All of the browser's processes together. */
+  ramUsedMiB: number | null;
+  /** What the headset has left. */
+  ramFreeMiB: number | null;
+  heat: Heat | null;
+  /** The headset slowed its chip down to cool off. */
+  slowed: boolean | null;
+  /** Percent, in tens. */
+  battery: number | null;
+  charging: boolean | null;
+  /** Frames shown twice, and frames missed, from the headset's compositor. */
+  stale: number | null;
+  dropped: number | null;
+};
+/** The same for a whole test, from one-second readings. A pair is the middle and
+ * the highest, so the hardest second and never the slowest frame. The clock's
+ * pair is the lowest and the middle: a falling clock is what explains a slow run. */
+export type Load = Omit<Reading, "gpuPct" | "cpuPct" | "gpuMHz" | "gpuMs"> & {
+  /** How many one-second readings it comes from. */
+  seconds: number;
+  gpuPct: [number, number] | null;
+  cpuPct: [number, number] | null;
+  gpuMHz: [lowest: number, middle: number] | null;
+  gpuMs: [number, number] | null;
+};
+const PAIRS = ["gpuPct", "cpuPct", "gpuMHz", "gpuMs"];
+const LOAD = {
+  gpuPct: 100,
+  cpuPct: 100,
+  gpuMHz: 2000,
+  gpuMs: 60000,
+  ramUsedMiB: 65536,
+  ramFreeMiB: 65536,
+  heat: heats,
+  slowed: 1,
+  battery: 100,
+  charging: 1,
+  stale: 100000,
+  dropped: 100000,
+} as const;
+const LOADS = Object.entries(LOAD) as [keyof Reading, number | typeof heats][];
 /** [tenths of a second ago, times, event, …fields in order]. Null is unknown. */
 export type EventRow = [
   number,
@@ -39,14 +136,17 @@ export type SecondRow = [
   number | null,
   number | null,
 ];
+/** [tenths of a second ago, …a Reading's values in order] */
+export type LoadRow = [number, ...(number | string | boolean | null)[]];
 export type Report = {
-  v: 1;
+  v: 2;
   app: string;
   build: string | null;
-  /** Null when the app can't tell. */
-  device: Device | null;
+  /** Null when the app didn't say. Such a log can be read but never sent. */
+  ran: Ran | null;
   events: EventRow[];
   seconds: SecondRow[];
+  load: LoadRow[];
 };
 
 const MAX_FIELDS = 8;
@@ -54,6 +154,9 @@ const EVENT_ROWS = 256;
 const EVENT_SIZE = 3 + MAX_FIELDS; // time, times, event, fields
 const SECOND_ROWS = 600;
 const SECOND_SIZE = 8;
+const LOAD_ROWS = 60;
+const LOAD_SIZE = 1 + LOADS.length;
+const LOAD_EVERY_MS = 9_500; // Asked every ten seconds, give or take a late timer.
 const KEEP_MS = 600_000;
 const AWAY_MS = 10_000; // A longer gap is a hidden page or a headset put down.
 const MAX_BYTES = 8192;
@@ -69,6 +172,130 @@ export const about = (n: number) => {
 };
 const listed = (mask: number, words: readonly string[]) =>
   words.filter((_, i) => mask & (1 << i));
+
+const VERSION = /^\d{1,5}(?:\.\d{1,5}){0,3}$/;
+const DAY = /^20\d\d-\d\d-\d\d$/;
+const BUILD = /^(20\d\d-\d\d-\d\d)(?:[a-z]{1,2}|-[a-z]{1,12})?$/;
+const isDay = (s: unknown): s is string => {
+  if (typeof s !== "string" || !DAY.test(s)) return false;
+  const t = Date.parse(s);
+  return t > 0 && new Date(t).toISOString().slice(0, 10) === s;
+};
+const isVersion = (s: unknown) =>
+  s === null || (typeof s === "string" && VERSION.test(s));
+const has = (names: object, s: unknown) =>
+  typeof s === "string" && Object.hasOwn(names, s);
+const keys = (o: unknown, names: string) =>
+  !!o &&
+  typeof o === "object" &&
+  !Array.isArray(o) &&
+  Object.keys(o).join() === names;
+
+/** Exactly the listed names, in order, or false. The one check for every report. */
+export function checkRan(r: unknown): r is Ran {
+  const o = r as Ran;
+  return (
+    keys(
+      r,
+      "browser,browserVersion,engineVersion,browserBuild,device,deviceFrom,os,kit,day",
+    ) &&
+    has(browsers, o.browser) &&
+    isVersion(o.browserVersion) &&
+    (o.engineVersion === null ||
+      (isWhole(o.engineVersion, 999) && o.engineVersion > 0)) &&
+    (o.browserBuild === null ||
+      (o.browser === "bitbrowser" &&
+        typeof o.browserBuild === "string" &&
+        isDay(BUILD.exec(o.browserBuild)?.[1]))) &&
+    has(devices, o.device) &&
+    (o.device === "unspecified"
+      ? o.deviceFrom === null
+      : o.deviceFrom === "browser" || o.deviceFrom === "person") &&
+    isVersion(o.os) &&
+    isVersion(o.kit) &&
+    isDay(o.day)
+  );
+}
+/** Only BitBrowser, on a headset, can know how hard the headset is working. */
+export const canTellLoad = (r: Ran | null) =>
+  r?.browser === "bitbrowser" && r.device.startsWith("quest");
+
+function isReading(name: keyof Reading, v: unknown) {
+  if (v === null) return true;
+  if (name === "heat") return heats.includes(v as Heat);
+  if (name === "slowed" || name === "charging") return typeof v === "boolean";
+  return (
+    isWhole(v, LOAD[name]) &&
+    (name !== "battery" || v % 10 === 0) &&
+    (name !== "gpuMs" || v > 0) // The headset says 0 when it doesn't know.
+  );
+}
+/** How hard the headset worked in a whole test, or null where nothing could tell. */
+export function checkLoad(l: unknown, ran: Ran): l is Load | null {
+  if (l === null) return true;
+  const o = l as Load;
+  return (
+    canTellLoad(ran) &&
+    keys(l, "seconds," + LOADS.map(([name]) => name).join()) &&
+    isWhole(o.seconds, 600) &&
+    o.seconds > 1 &&
+    LOADS.some(([name]) => o[name] !== null) &&
+    LOADS.every(([name]) => {
+      const v: unknown = o[name];
+      if (v === null || !PAIRS.includes(name)) return isReading(name, v);
+      return (
+        Array.isArray(v) &&
+        v.length === 2 &&
+        v.every((n) => n !== null && isReading(name, n)) &&
+        v[0] <= v[1]
+      );
+    })
+  );
+}
+
+/** "BitBrowser 1.9 (2026-12-21-engine)", or "Browser not recorded". */
+export const browserName = (r: Ran | null | undefined) =>
+  r
+    ? browsers[r.browser] +
+      (r.browserVersion ? " " + r.browserVersion : "") +
+      (r.browserBuild ? ` (${r.browserBuild})` : "")
+    : "Browser not recorded";
+/** Why there are no figures from the headset, or nothing when none are expected. */
+export const noLoad = (r: Ran | null | undefined) =>
+  r?.browser === "quest-browser"
+    ? "The Quest's own browser doesn't tell pages how hard the headset is working"
+    : canTellLoad(r ?? null)
+      ? "BitBrowser gave no figures for how hard the headset was working"
+      : "";
+/** One plain phrase for each figure that is known. */
+export function loadWords(l: Load | Reading): string[] {
+  const both = (v: number | [number, number], unit: string, by = 1) =>
+    Array.isArray(v)
+      ? `${v[0] / by}${unit}, ${v[1] / by}${unit} in the highest second`
+      : v / by + unit;
+  return [
+    l.gpuPct === null ? "" : "graphics chip " + both(l.gpuPct, "%"),
+    l.cpuPct === null ? "" : "processor " + both(l.cpuPct, "%"),
+    l.gpuMHz === null
+      ? ""
+      : Array.isArray(l.gpuMHz)
+        ? `graphics clock ${l.gpuMHz[1]} MHz, ${l.gpuMHz[0]} MHz at its lowest`
+        : `graphics clock ${l.gpuMHz} MHz`,
+    l.gpuMs === null ? "" : "graphics time " + both(l.gpuMs, " ms", 100),
+    l.ramUsedMiB === null ? "" : `browser's memory ${l.ramUsedMiB} MiB`,
+    l.ramFreeMiB === null ? "" : `memory free ${l.ramFreeMiB} MiB`,
+    l.heat === null ? "" : `heat ${l.heat}`,
+    l.slowed === null
+      ? ""
+      : l.slowed
+        ? "slowed down to cool"
+        : "not slowed by heat",
+    l.battery === null ? "" : `battery ${l.battery}%`,
+    l.charging === null ? "" : l.charging ? "charging" : "not charging",
+    l.stale === null ? "" : `${l.stale} frames shown twice`,
+    l.dropped === null ? "" : `${l.dropped} frames missed`,
+  ].filter(Boolean);
+}
 
 /** Refuses a list of names that could carry anything but fixed words. */
 export function checkSchema({ app, causes, events }: Schema) {
@@ -112,17 +339,24 @@ export class DebugLog<E extends Events> {
   private before = 0; // The last frame's causes: an upload often lands a frame late.
   private readonly names: readonly string[];
   private readonly lists: readonly (readonly [string, Field][])[];
+  private readonly loads = new Int32Array(LOAD_ROWS * LOAD_SIZE);
+  private loaded = 0;
   private earlier?: Report;
+  private readonly schema: Schema<E>;
+  private readonly about_: { ran: Ran | null; build?: string };
+  private readonly clock: () => number;
+  private readonly store?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
   constructor(
-    private readonly schema: Schema<E>,
-    private readonly about_: { device: Device | null; build?: string },
-    private readonly clock: () => number = () => performance.now(),
-    private readonly store?: Pick<
-      Storage,
-      "getItem" | "setItem" | "removeItem"
-    >,
+    schema: Schema<E>,
+    about: { ran: Ran | null; build?: string },
+    clock: () => number = () => performance.now(),
+    store?: Pick<Storage, "getItem" | "setItem" | "removeItem">,
   ) {
+    this.schema = schema;
+    this.about_ = about;
+    this.clock = clock;
+    this.store = store;
     checkSchema(schema);
     this.names = Object.keys(schema.events);
     this.lists = Object.values(schema.events).map((f) => Object.entries(f));
@@ -183,6 +417,32 @@ export class DebugLog<E extends Events> {
     this.secs[at + 7] = triangles;
     s[0] = now;
     s[2] = s[3] = s[4] = s[5] = 0;
+  }
+
+  /** What BitBrowser said about the headset, every ten seconds. Sooner is ignored,
+   * and so is any figure from a browser that can't know. */
+  load(reading: Partial<Reading>) {
+    if (!this.on || !canTellLoad(this.about_.ran)) return;
+    try {
+      const now = this.clock();
+      const last = ((this.loaded - 1) % LOAD_ROWS) * LOAD_SIZE;
+      if (this.loaded && now - this.loads[last]! < LOAD_EVERY_MS) return;
+      const row = [now];
+      for (const [name] of LOADS) {
+        const v = reading[name] ?? null;
+        row.push(
+          v === null || !isReading(name, v)
+            ? -1
+            : name === "heat"
+              ? heats.indexOf(v as Heat)
+              : Number(v),
+        );
+      }
+      if (row.every((n, i) => !i || n < 0)) return;
+      this.loads.set(row, (this.loaded++ % LOAD_ROWS) * LOAD_SIZE);
+    } catch {
+      /* The app goes on. */
+    }
   }
 
   /** One thing that happened. Anything not on the list is kept as unknown. */
@@ -272,14 +532,30 @@ export class DebugLog<E extends Events> {
         triangles! < 0 ? null : about(triangles!),
       ]);
     }
-    const { device, build } = this.about_;
+    const load: LoadRow[] = [];
+    for (let i = this.loaded - 1; i >= 0 && i >= this.loaded - LOAD_ROWS; i--) {
+      const at = (i % LOAD_ROWS) * LOAD_SIZE;
+      const [t, ...cells] = this.loads.subarray(at, at + LOAD_SIZE);
+      if (now - t! > KEEP_MS) break;
+      load.push([
+        ago(t!),
+        ...LOADS.map(([name], c) => {
+          const n = cells[c]!;
+          if (n < 0) return null;
+          if (name === "heat") return heats[n]!;
+          return name === "slowed" || name === "charging" ? n === 1 : n;
+        }),
+      ]);
+    }
+    const { ran, build } = this.about_;
     return {
-      v: 1,
+      v: 2,
       app,
       build: /^[0-9a-f]{8}$/.test(build ?? "") ? build! : null,
-      device: devices.includes(device!) ? device : null,
+      ran: checkRan(ran) ? { ...ran } : null,
       events,
       seconds,
+      load,
     };
   }
 
@@ -287,8 +563,10 @@ export class DebugLog<E extends Events> {
   packed(): Report {
     const r = this.report();
     const size = () => JSON.stringify(r).length;
-    while (size() > MAX_BYTES && r.seconds.length)
+    while (size() > MAX_BYTES && r.seconds.length + r.load.length) {
       r.seconds.length = Math.floor(r.seconds.length * 0.8);
+      r.load.length = Math.floor(r.load.length * 0.8);
+    }
     while (size() > MAX_BYTES)
       r.events.length = Math.floor(r.events.length * 0.8);
     return r;
@@ -316,7 +594,7 @@ export class DebugLog<E extends Events> {
   }
   /** Forget everything, here and in the tab. */
   clear() {
-    this.written = this.seconds = 0;
+    this.written = this.seconds = this.loaded = 0;
     this.earlier = undefined;
     try {
       this.store?.removeItem(keyOf(this.schema));
@@ -369,12 +647,12 @@ export function checkReport(r: unknown, schema: Schema): r is Report {
   return (
     !!o &&
     typeof o === "object" &&
-    Object.keys(o).join() === "v,app,build,device,events,seconds" &&
-    o.v === 1 &&
+    Object.keys(o).join() === "v,app,build,ran,events,seconds,load" &&
+    o.v === 2 &&
     o.app === schema.app &&
     (o.build === null ||
       (typeof o.build === "string" && /^[0-9a-f]{8}$/.test(o.build))) &&
-    (o.device === null || devices.includes(o.device)) &&
+    (o.ran === null || checkRan(o.ran)) &&
     Array.isArray(o.events) &&
     o.events.length <= EVENT_ROWS &&
     o.events.every((row) => {
@@ -405,6 +683,15 @@ export function checkReport(r: unknown, schema: Schema): r is Report {
         row.slice(1, 4).every((n) => isWhole(n)) &&
         isSet(row[4], schema.causes) &&
         row.slice(5).every((n) => n === null || isWhole(n)),
+    ) &&
+    Array.isArray(o.load) &&
+    o.load.length <= (canTellLoad(o.ran) ? LOAD_ROWS : 0) &&
+    o.load.every(
+      (row) =>
+        Array.isArray(row) &&
+        row.length === LOAD_SIZE &&
+        isWhole(row[0], KEEP_MS / 100) &&
+        LOADS.every(([name], i) => isReading(name, row[i + 1])),
     )
   );
 }
@@ -446,9 +733,38 @@ export function describe(r: Report, schema: Schema, since = "ago") {
         .join(" · "),
     ]);
   }
+  for (const [ago, ...cells] of r.load)
+    lines.push([
+      ago,
+      [
+        "headset",
+        ...loadWords(
+          Object.fromEntries(
+            LOADS.map(([name], i) => [name, cells[i]]),
+          ) as Reading,
+        ),
+      ].join(" · "),
+    ]);
   const smooth = r.seconds.filter(([, , slow]) => !slow).length;
   return [
-    `${r.app} · build ${r.build ?? "?"} · ${r.device ?? "device not known"} · ${smooth} of ${r.seconds.length} seconds smooth`,
+    [
+      r.app,
+      `build ${r.build ?? "?"}`,
+      browserName(r.ran),
+      ...(r.ran
+        ? [
+            r.ran.engineVersion === null ? "" : `engine ${r.ran.engineVersion}`,
+            devices[r.ran.device],
+            r.ran.os === null ? "" : `headset software ${r.ran.os}`,
+            r.ran.kit === null ? "" : `kit ${r.ran.kit}`,
+            `${r.ran.day} UTC`,
+          ]
+        : []),
+      `${smooth} of ${r.seconds.length} seconds smooth`,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    ...(noLoad(r.ran) && !r.load.length ? [noLoad(r.ran)] : []),
     ...lines
       .reverse() // The report is newest first, and sorting keeps ties as they are.
       .sort((a, b) => b[0] - a[0])
