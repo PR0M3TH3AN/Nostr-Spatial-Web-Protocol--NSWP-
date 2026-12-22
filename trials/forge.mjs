@@ -244,6 +244,18 @@ async function open(ctx, query = "") {
     }
   };
   const ev = (fn, arg) => page.evaluate(fn, arg);
+  // A new map stays hidden until it is framed as the overview. Shown at life size before that, it would be a real fault.
+  await page.addInitScript(() => {
+    if (top !== window) return;
+    const look = () => {
+      let scene = window.__nswpTest?.console?.group;
+      while (scene?.parent) scene = scene.parent;
+      const map = scene?.getObjectByName("forge-terrain");
+      if (map?.visible && window.__nswpTest.state["forge-open"]) window.__shownFirst = map.scale.x === 1 ? "life size" : "overview";
+      else requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
   await page.goto(`${WORLD}/${query}`, { timeout: 60000 });
   const ready = await until(() => errors.length || ev(() => window.__nswpTest?.state?.ready === true && window.__nswpTest?.state?.["forge-ready"] === true), 120000);
   if(!ready || errors.length) throw Error("Forge startup failed " + errors.slice(0,2).join(" "));
@@ -280,7 +292,13 @@ async function open(ctx, query = "") {
     await page.screenshot({ path });
     shots.push(path);
   };
-  return { page, errors, until, ev, forge, frames, settled, press, shot };
+  /** What a new map opened as. "Ready" comes one drawn frame before the overview, and on a busy machine that is a while. */
+  const opened = async () => {
+    await until(async () => (await forge()).overview, 2000);
+    const f = await forge(), shownFirst = await ev(() => window.__shownFirst ?? "nothing");
+    return { ok: f.overview && shownFirst === "overview", shownFirst, forge: f };
+  };
+  return { page, errors, until, ev, forge, frames, settled, press, shot, opened };
 }
 
 /** A drag across the view by real mouse presses, from (x0, y0) to (x1, y1) in steps. */
@@ -3480,7 +3498,8 @@ async function worldTrials() {
       await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
       await m.frames(4);
     };
-    check("plants: starts in overview", (await m.forge()).overview, await m.forge());
+    const opening = await m.opened();
+    check("plants: starts in overview", opening.ok, opening);
     const rootY = () => m.ev(() => {
       let scene = window.__nswpTest.console.group;
       while (scene.parent) scene = scene.parent;
@@ -3607,7 +3626,8 @@ async function worldTrials() {
     const doors = await ev(() => window.__nswpTest.doors());
     const mainDoor = await ev(() => window.__nswpTest.state.mainDoor);
     check("arrive: no kit door in the workspace", mainDoor === null, mainDoor);
-    check("arrive: blank overview with no preset doors", doors.length === 0 && (await a.forge()).overview, doors);
+    const blank = await a.opened();
+    check("arrive: blank overview with no preset doors", doors.length === 0 && blank.ok, { doors, ...blank });
     // Enter VR is offered only where a headset is (a desk without one is shown none): the headset part below goes in
     // by a real press of it.
     const menu = await hud.getByRole("button", { name: /menu/i }).first().isVisible({ timeout: 5000 }).catch(() => false);
@@ -4103,7 +4123,8 @@ async function worldTrials() {
       await frames(5);
     };
     const scene = () => ev(() => window.__forge.recipe().studio);
-    check("build: blank studio in overview", (await forge()).overview, await forge());
+    const blank = await h.opened();
+    check("build: blank studio in overview", blank.ok, blank);
     const before = await forge();
     await click("Room");
     await drag(page,[453,243],[597,360],5);
@@ -4215,7 +4236,8 @@ async function worldTrials() {
       await page.mouse.up();
       await frames(6);
     };
-    check("freehand: blank studio in overview", (await forge()).overview, await forge());
+    const blank = await h.opened();
+    check("freehand: blank studio in overview", blank.ok, blank);
     const before=await forge();
     await click("Wall");
     await click("Trace");
@@ -4344,8 +4366,8 @@ async function worldTrials() {
       await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
       await frames(4);
     };
-    const before = await forge();
-    check("erode: blank studio in overview", before.overview, before);
+    const blank = await h.opened(), before = blank.forge;
+    check("erode: blank studio in overview", blank.ok, blank);
     await click("Erode");
     await click("Runoff");
     await click("Medium");

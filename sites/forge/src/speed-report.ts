@@ -438,7 +438,7 @@ export class SpeedShare {
     return [
       line("-share-ran", () => ranLine(this.ran()), () => !this.open()),
       line("-share-load", () => loadLine(this.ran(), this.run?.more.load), () => !this.open() || !loadLine(this.ran(), this.run?.more.load)),
-      line("-share-new", () => "These headset figures are new, so it goes marked as a test.", () => !this.choosing() || !loadIsNew(this.run?.more.load ?? null)),
+      line("-share-new", () => "The headset's own figures are new here, so this goes marked as a test. It is a real run, but BitPulse keeps it out of the averages and comparisons.", () => !this.choosing() || !loadIsNew(this.run?.more.load ?? null)),
       line("-share-what", () => "Send gives BitPulse's private operator these numbers, the map, how it was drawn and Forge's build.", () => !this.choosing()),
       line("-share-names", () => "It names your browser and its version, your headset and its software version, the day, how long you had been in VR and how many tests you had run.", () => !this.choosing()),
       line("-share-worked", () => "In BitBrowser it also holds how hard the headset worked: graphics and processor use, memory, heat and battery." +

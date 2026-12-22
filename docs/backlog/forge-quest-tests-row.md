@@ -13,14 +13,16 @@
 ## What it does
 
 - **On entering VR** in Forge, a **Quest tests** panel stands straight ahead with both tests as large buttons. **Quest
-  tests** is also a row in Travel and in Worlds. Built, not live: the panel comes up by itself only where Quest tests were
-  used before, or where a Forge world was saved before that change, so other visitors don't meet it.
+  tests** is also a row in Travel and in Worlds. Live since 2026-12-22 (27dad218): the panel comes up by itself only where Quest
+  tests were used before, or where a Forge world was saved before that change, so other visitors don't meet it.
 - **Speed test, 4 minutes:** keeps the edit you were on, opens Bellwater 640 m, and holds Start, the result, what would be
   sent, and Send on the same panel. Nothing is sent before that press.
 - **Sculpting, 4 minutes:** opens Lantern Tarn on the table, with Raise chosen and the frame rate showing. It says how far the
   ground ran behind the hand, and asks how it felt: instant, a beat behind, or laggy. It sends nothing.
 - **Both** say which browser and version they ran in, the headset where the browser names it, the day and Forge's build.
   **Back to Forge** returns.
+- **Easier to read** since Forge 971616bc (2026-12-22): the headset's figures stand one under the other, and a result says what
+  "marked as a test" means.
 
 ## The longer way
 

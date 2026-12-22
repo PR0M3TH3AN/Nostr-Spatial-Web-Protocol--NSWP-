@@ -288,7 +288,7 @@ it("shows the headset's load before Send, and marks the report that has it as a 
   share.offer(views, { ...plain, load: loadOf(worked)! }, sample);
   expect(label("load")).toBe("Headset over the whole test: graphics chip 88%, 97% at most · processor 41%, 55% at most · graphics clock 545 MHz, 492 at the lowest · " +
     "graphics 13.1 ms a frame, 15.9 at most · 2210 MiB of memory free · heat light · battery 70% · 12 frames shown again");
-  expect([rows.new.hidden(), label("new")]).toEqual([false, "These headset figures are new, so it goes marked as a test."]);
+  expect([rows.new.hidden(), label("new")]).toEqual([false, "The headset's own figures are new here, so this goes marked as a test. It is a real run, but BitPulse keeps it out of the averages and comparisons."]);
   await press("send");
   const { seconds, ...rest } = worked;
   expect(JSON.parse(body(0))).toMatchObject({ v: 4, synthetic: true, load: { seconds, ...rest } });

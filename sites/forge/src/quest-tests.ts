@@ -117,13 +117,31 @@ export function pages(lines: string[]) {
   }
   return out;
 }
-function wrap(ctx: Pick<CanvasRenderingContext2D, "measureText">, text: string, most: number) {
-  const out: string[] = [];
+/** A long row of figures as short lines, each figure whole: its heading first, then as many to a line as fit in large words. */
+export function listed(row: string) {
+  const [head, rest] = row.split(/: (.*)/s), out = [head + ":"];
+  if (!rest) return [row];
   let line = "";
-  for (const word of text.split(" ")) {
-    const next = line ? line + " " + word : word;
-    if (line && ctx.measureText(next).width > most) { out.push(line); line = word; }
+  for (const part of rest.split(" · ")) {
+    const next = line ? line + " · " + part : part;
+    if (line && next.length > 46) { out.push(line); line = part; }
     else line = next;
+  }
+  return [...out, line];
+}
+export function wrap(ctx: Pick<CanvasRenderingContext2D, "measureText">, text: string, most: number) {
+  const out: string[] = [], fits = (line: string) => ctx.measureText(line).width <= most;
+  let line = "";
+  // A dot stands between two things on one line, so none begins or ends a line. A thing that fits a line isn't broken.
+  for (const part of text.split(" · ")) {
+    if (line && fits(line + " · " + part)) { line += " · " + part; continue; }
+    if (line) out.push(line);
+    line = "";
+    for (const word of part.split(" ")) {
+      const next = line ? line + " " + word : word;
+      if (line && !fits(next)) { out.push(line); line = word; }
+      else line = next;
+    }
   }
   return line ? [...out, line] : out;
 }
@@ -206,6 +224,8 @@ class Board {
     }, { position: [x, head.y - down, z], yaw: Math.atan2(head.x - x, head.z - z) * 180 / Math.PI, pitch: 0, width });
   }
   private readonly at = new T.Vector3();
+  /** They look at it, not past it: within 18 degrees of its middle, where the frame-rate box would cover its corner. */
+  get faced() { return !!this.away && this.looking().angleTo(this.at.clone().sub(this.kit.head).setY(0)) < Math.PI / 10; }
   /** Each frame it should stay in front of them: brought round once they have looked well away from it for a moment. */
   follow(now: number) {
     if (!this.away || !this.put) return;
@@ -237,6 +257,8 @@ const speedLabel = "Speed test · 4 minutes", sculptLabel = "Sculpting · 4 minu
 /** What the speed test's own rows say, by the end of their names: one report, one set of words, here and on the wrist. */
 const resultRows = ["verdict", "status", "share-status"], sentRows = ["share-ran", "share-load", "share-new", "share-what", "share-names", "share-worked", "share-when", "worst", "chip"];
 const sendShort = "Send gives BitPulse's operator these numbers, your browser, your headset and the day. No name, no account.";
+/** The result's own words for the "share-new" row, which stands in full under "What is sent". */
+const newShort = "Marked as a test: a real run, kept out of the averages.";
 /** Straight ahead, a little under the eyes, between the hands and above where they rest. */
 const ahead = [0, .1, 1.2, .95] as const;
 
@@ -280,7 +302,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
   function result() {
     const says = rowsNow(), send = says("share-send"), quest = says("share-quest"), goes = says("share-what");
     const turn = (to: number) => () => { page = to; nextRead = 0; result(); };
-    const more = goes ? pages(sentRows.map(says).filter(Boolean)) : [];
+    const more = goes ? pages(sentRows.flatMap((id) => (id === "share-load" ? listed(says(id)) : says(id))).filter(Boolean)) : [];
     if (page > more.length) page = 0;
     if (page) return board.say({
       title: "What Send gives · " + page + " of " + more.length,
@@ -289,12 +311,12 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
     });
     board.say({
       title: "Speed test · your result",
-      lines: [...resultRows.map(says).filter(Boolean), ...(goes ? [sendShort, says("share-new")].filter(Boolean) : [])],
+      lines: [...resultRows.map(says).filter(Boolean), ...(goes ? [sendShort, ...(says("share-new") ? [newShort] : [])] : [])],
       small: [o.where().name],
       buttons: [
         // Until they say which Quest it is, that is the first press, and Send comes after it.
         ...(send && quest !== whichQuest ? [{ label: send, act: press("share-send") }] : []),
-        ...(quest ? [{ label: quest === whichQuest ? "Which Quest is this?" : quest.replace(" · press to change", " · change"), act: press("share-quest") }] : []),
+        ...(quest ? [{ label: quest === whichQuest ? "Which Quest is this?" : quest.replace("Headset: ", "").replace(" · press to change", " · change"), act: press("share-quest") }] : []),
         ...(goes ? [{ label: "What is sent", act: turn(1) }] : []),
         // Stopped before it had an answer.
         ...(says("verdict") ? [] : [{ label: "Start again", act: begin }]),
@@ -354,9 +376,9 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
   if (!o.bellwater) c.add({ id: "fg-quest-open-forge", section: "my-worlds", icon: "vr", label: "Quest tests", hidden: () => !f.inXR, act: list });
 
   f.resultPanel = () => f.inXR && (phase === "speed-run" || phase === "speed-done");
-  // The frame-rate box hangs across the top of the view, where the speed test's panel stands.
+  // The frame-rate box hangs across the top left of the view, over a panel that stands ahead. Only sculpting needs it, and not while they read the panel.
   const box = kit.monitor?.options, blocked = box?.blocked;
-  if (box) box.blocked = () => (blocked?.() ?? false) || (board.up && phase.startsWith("speed"));
+  if (box) box.blocked = () => (blocked?.() ?? false) || (phase === "sculpt-on" ? board.faced : board.up);
 
   const next = arrive();
   if (next === "speed" && o.bellwater) speed();
@@ -434,8 +456,8 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
         small: small(),
         buttons: [{ label: "Done", act: finish }, back],
       });
-      // Beside the table, above the hand that rests there.
-      board.show(-.62, -.1, 1.1, .7);
+      // Beside the table on the right: the menu's hand and the frame-rate box have the left.
+      board.show(.62, -.1, 1.1, .7);
     } else if (phase === "sculpt-on") strokes.read(f.busyDrawing, kit.monitor?.reading);
   };
 }
