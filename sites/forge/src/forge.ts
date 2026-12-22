@@ -863,6 +863,14 @@ export class Forge {
       this.retryAt=0;
   }
   private installRegion(recipe:Recipe,ground:number[][],cover?:RegionCover,maps?:RegionMaps){
+    try{this.installPieces(recipe,ground,cover,maps);}
+    catch(error){
+      // Half in place: the next stroke must not trust what it knew of the plants.
+      this.blockout.forgetPlants();
+      throw error;
+    }
+  }
+  private installPieces(recipe:Recipe,ground:number[][],cover?:RegionCover,maps?:RegionMaps){
     const before=this.recipe();
     const redo=this.displayed.history.slice(this.strokes);
     this.displayed={...this.displayed,recipe,frame:undefined,work:undefined,history:recipe.edits.concat(redo)};
@@ -2190,7 +2198,9 @@ export class Forge {
     this.volumes.play(this.playing);
     this.blockout.resolvedLand(land,recut);
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
-    if(prepared && !this.stream && wide && ground)
+    // Also where the world loads in pieces: an arriving piece makes Blockout forget what it knew of the plants, so the
+    // stroke after it plants everything and the ones after that only what stands on moved ground.
+    if(prepared && wide && ground)
       this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm);
     else this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys);
     if(kind!=="layout"||recut)this.blockout.terrainRevision++;
