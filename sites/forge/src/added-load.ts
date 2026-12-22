@@ -35,8 +35,11 @@ export type Vr = {
   /** From reading the head and hands to when the headset expects to show the picture: [middle, 95th percentile, average]. */
   positionAgeMs: [number, number, number] | null;
 };
-/** One step's frames, then [middle, 95th percentile] of six times in hundredths of a millisecond: `partNames`. */
-export type Parts = number[];
+/**
+ * One step's frames, then [middle, 95th percentile] of six times in hundredths of a millisecond: `partNames`. 13 numbers,
+ * and from a browser that knows them two more places, `wakesMs` and `paceMs`: a pair each, or null for both.
+ */
+export type Parts = (number | Pair | null)[];
 const partNames = ["frameMs", "pageMs", "commandsMs", "copyMs", "askMs", "waitMs"] as const;
 const vrNames = ["hz", "foveationLevel", "cpuLevel", "gpuLevel", "cpuMHz", "busiestCorePct", "overlapFrames", "positionAgeMs"] as const;
 
@@ -62,7 +65,11 @@ export function vrOf(said: unknown): Vr | null {
 export function partsOf(said: unknown): Parts | null {
   if (!said || typeof said !== "object") return null;
   const p = said as Record<string, unknown>, frames = number(p.frames), pairs = partNames.map((k) => numbers(p[k], 2));
-  return frames === null || pairs.includes(null) ? null : [frames, ...pairs.flatMap((x) => x!)];
+  if (frames === null || pairs.includes(null)) return null;
+  // Both or neither, never one alone: an older browser has neither, and "didn't measure" is null for both.
+  const within = [p.wakesMs, p.paceMs].map((x) => (x === null ? null : numbers(x, 2)?.every((n) => Number.isInteger(n) && n >= 0 && n <= 65535) ? (x as Pair) : undefined));
+  const both = within.every((x) => x) || within.every((x) => x === null);
+  return [frames, ...pairs.flatMap((x) => x!), ...(both ? (within as (Pair | null)[]) : [])];
 }
 
 /** The two loads, in place only for this test. The page's part is spent by the test's own clock as each frame starts. */
@@ -210,8 +217,9 @@ export function vrLine(v: Vr | null) {
 export function partsLine(rows: readonly ReadoutRow[], parts: Steps["frameParts"]) {
   const i = parts?.findIndex((p) => p) ?? -1;
   if (i < 0) return "";
-  const words = ["whole frame", "the page", "drawing orders", "copying", "asking for the next", "handing over"], p = parts![i]!;
-  return rows[i].name + ", middle of " + p[0] + " frames (not to be added up): " + words.map((w, k) => w + " " + f1(p[1 + 2 * k] / 100)).join(" · ") + " ms";
+  const words = ["whole frame", "the page", "drawing orders", "copying", "asking for the next", "handing over"], p = parts![i]!, [wakes, pace] = p.slice(13);
+  return rows[i].name + ", middle of " + p[0] + " frames (not to be added up): " + words.map((w, k) => w + " " + f1((p[1 + 2 * k] as number) / 100)).join(" · ") + " ms" +
+    (Array.isArray(wakes) && Array.isArray(pace) ? ". Parts of handing over: waking up " + f1(wakes[0] / 100) + ", the headset's own wait " + f1(pace[0] / 100) + " ms" : "");
 }
 /** In BitBrowser a step without a graphics time may have had a menu open. */
 export function disturbedLine(rows: readonly ReadoutRow[], bitbrowser: boolean) {
