@@ -15,8 +15,7 @@
  * The world's end of that is not here: `nswp-sdk/menu-above` is small, and is what a world loads in the menu's place.
  */
 export { mountMenu, type Hud as Menu } from "./ui/hud.js";
-// A client's own fault log, made one with the world's in Help (`portBelow`'s `log`): the same log as the kit's own.
-export { DebugLog, checkReport, checkSchema, describe as describeLog, forgetKept, readKept, type Report as LogReport, type Schema } from "./debug-log.js";
+// A client's own fault log, made one with the world's in Help (`portBelow`'s `log`). The log is `nswp-sdk/debug-log`.
 export type { ClientLog } from "./ui/client-log.js";
 export type { ClientLogPart } from "./log-lines.js";
 export { portHere, type WorldPort } from "./ui/port.js";

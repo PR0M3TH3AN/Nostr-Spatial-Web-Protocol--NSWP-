@@ -6,8 +6,9 @@
 // Bundled and served by the trial that uses it (trials/menu-client.mjs). `?home=` is where its Home goes.
 // Only the kit's entries, as a client with a copy of the kit would load them: never a path into the kit's own files.
 // (It used to reach four things by path, and a real client then found they could not be had from an entry at all.)
-import { addDeskControls, addSoundControls, askDeskMoving, chatSwitch, createSounds, currentSettings, DebugLog, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, setArrivesUnseen, signInRows, sizeSwitch, unseenSwitch } from "nswp-sdk/menu";
+import { addDeskControls, addSoundControls, askDeskMoving, chatSwitch, createSounds, currentSettings, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, setArrivesUnseen, signInRows, sizeSwitch, unseenSwitch } from "nswp-sdk/menu";
 import { addBagControls, createItemStore, mayHold, scriptAllowed } from "nswp-sdk/bag";
+import { DebugLog } from "nswp-sdk/debug-log";
 import { createControls } from "nswp-sdk/ui";
 
 const frame = document.getElementById("view") as HTMLIFrameElement;

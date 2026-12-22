@@ -2767,11 +2767,12 @@ portBelow(frame, { controls, log });
   what is only for the client's own page.
 - `ours` says which places may have them there, and may clear or switch the
   client's log. Left out, none may.
-- Leave `faultLog` out of `settings`: `portBelow` says it from `on()`. It never
-  reaches `onReported`.
-- `DebugLog`, `checkSchema`, `checkReport`, `describeLog`, `readKept` and
-  `forgetKept` are in `nswp-sdk/menu` too, so a client keeps the same log as
-  the kit's.
+- `portBelow` says the switch to each world (`faultLog`) from `on()`. It never
+  reaches `onReported`. A client whose first file answers a world's `here`
+  before the menu has loaded says it there itself, in that word's `settings`.
+- The log is **`nswp-sdk/debug-log`** (`DebugLog`, `checkSchema`,
+  `checkReport`, `describe`, `readKept`, `forgetKept`): one file that loads
+  nothing else, for a client's first file.
 
 It doesn't replace `?meter` (docs/headset-checklist.md), which measures one
 run when it is asked to.

@@ -298,7 +298,7 @@ export interface MenuBelowOptions {
   mic?: { lent(): boolean; lend(): void | Promise<void> };
   /**
    * This client's own fault log (`DebugLog`), made one with the world's in Help: `ClientLog`. Its switch is said to
-   * every world as a setting (`faultLog`), so leave that out of `settings`. A world's report of it is never handed to
+   * every world as a setting (`faultLog`), whatever `settings` says of it. A world's report of it is never handed to
    * `onReported`: it is taken here, and only from a place `ours` names. Left out, Help has the world's log alone.
    */
   log?: ClientLog;
