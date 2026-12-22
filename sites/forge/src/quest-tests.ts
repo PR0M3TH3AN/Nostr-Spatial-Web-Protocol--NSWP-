@@ -148,6 +148,15 @@ class Board {
   }
 }
 
+/** How long the ground took to follow: while drawing, and once they let go. */
+export function followed(r: { behind?: [number, number]; after?: [number, number] }) {
+  const range = ([low, high]: [number, number]) => low === high ? low + " ms" : low + " to " + high + " ms";
+  return [
+    ...(r.behind ? ["Ground behind your hand: " + range(r.behind)] : []),
+    ...(r.after ? ["Finished after letting go: " + range(r.after)] : []),
+  ];
+}
+
 const speedLabel = "Speed test · 4 minutes", sculptLabel = "Sculpting · 4 minutes";
 /** The speed test's own result rows, in the order they are read out. */
 const results = ["forge-route-verdict", "forge-route-worst", "forge-route-status"];
@@ -196,7 +205,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
     phase = "";
     const say = (felt?: string) => board.say({
       title: felt ? "Done · " + felt : "How did the ground follow your hand?",
-      lines: [strokes.line(), ran(), ...(felt ? ["Nothing was sent. Tell us these two lines and your word."] : [])],
+      lines: [strokes.line(), ...followed(f.strokeClock.reading()), ran(), ...(felt ? ["Nothing was sent. A picture of this panel is all we need."] : [])],
       buttons: felt ? [back] : ["Instant", "A beat behind", "Laggy"].map((label) => ({ label, act: () => say(label.toLowerCase()) })),
     });
     say();
@@ -266,6 +275,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
     } else if (phase === "sculpt-fit" && settled && f.view.active) {
       phase = "sculpt-on";
       strokes = new Strokes();
+      f.strokeClock.clear();
       board.say({
         title: sculptLabel,
         lines: ["1. Hold the trigger and draw three strokes, each about a hand long.", "2. Hold A until the brush is about 8 cm wide. Draw three more.", "3. Press Done.", ran()],

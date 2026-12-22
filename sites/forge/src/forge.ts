@@ -80,6 +80,7 @@ import { Planting } from "./planting.js";
 import type { Plant } from "./voxel/studio.js";
 import { MeshJobs } from "./jobs.js";
 import type { MeshAnswer } from "./voxel/worker.js";
+import { StrokeClock } from "./stroke-clock.js";
 
 type Mode = "off" | Stroke["op"];
 const brushColor = (mode: Mode) => mode === "erode" ? 0x69def1 : mode === "dig" ? 0xff9a3c : 0x8cff6a;
@@ -1423,6 +1424,7 @@ export class Forge {
       return false;
     }
     if(this.tiles && this.view.active)this.stroke.ridge=RidgeDrag.forStroke(this.stroke.s,this.group.scale.x);
+    this.strokeClock.begin(performance.now());
     this.preview({...this.stroke.s,pointsMm:this.stroke.s.pointsMm.slice()});
     this.note();
     return true;
@@ -1469,6 +1471,9 @@ export class Forge {
     if (st.s.pointsMm.length+skipped >= (physical(st.s.pattern)?flowPoints:this.team?.active ? 96 : LIMITS.points)) void this.end();
   }
 
+  /** Hand to ground, for the Quest test and trials. */
+  readonly strokeClock = new StrokeClock();
+
   /** A preview of the stroke so far: one job at a time; what is asked meanwhile goes with the next. */
   private preview(segment?:Stroke): void {
     if(segment){
@@ -1478,6 +1483,7 @@ export class Forge {
       // now; coarse height tiles keep their shape until the release.
       if(physical(segment.pattern) || (segment.radiusMm>8000 && !this.tiles))return;
       this.previewWanted.push(segment);
+      this.strokeClock.point(performance.now());
     }
     if (this.previewBusy || !this.stroke || !this.previewWanted.length) return;
     const r=this.editBase(), segments=this.previewWanted.splice(0);
@@ -1491,13 +1497,14 @@ export class Forge {
     if (!send.length) return;
     this.previewBusy = true;
     const st = this.stroke;
-    const start = performance.now();
+    const start = performance.now(), batch = this.strokeClock.send(start, send.length);
     const extra = { ...st.s, pointsMm: st.s.pointsMm.slice() };
     const preview = { ...r, edits: [...r.edits, extra], boundsMm: extra.profile?.pitchMm ? landscapeBounds(r.boundsMm,[extra]) : r.boundsMm };
     void this.jobs
       .preview(r, extra, send, patches)
       .then((answers) => {
         if (this.stroke !== st) return;
+        const answered = performance.now();
         // Check a transient overlay without rebuilding the index of earlier strokes.
         if(!this.view.active && r.boundsMm[1]===-8000 && !extra.profile?.pitchMm && !basin(r) && !foundations(r).length)this.readers.set(preview, fieldReader({ ...r, edits: [extra] }, this.reader(r)));
         const h = this.lastHead;
@@ -1525,7 +1532,9 @@ export class Forge {
         this.blockout.planting.preview(columns, this.blockout.soil!,this.blockout.halfExtent);
         this.blockout.followSoil();
         this.previewField = preview;
-        this.stats.previewMs.push(performance.now() - start);
+        const drawn = performance.now();
+        this.stats.previewMs.push(drawn - start);
+        this.strokeClock.drew(batch, answered, drawn, answers);
       })
       .catch((err) => {
         if (this.stroke === st) {
@@ -1551,6 +1560,7 @@ export class Forge {
     if (!this.stroke) return;
     this.stroke = null;
     this.previewWanted = [];
+    this.strokeClock.drop();
     this.clearPreviews();
     this.note();
   }
@@ -1585,6 +1595,7 @@ export class Forge {
     if (!st) return;
     this.stroke = null;
     this.previewWanted = [];
+    this.strokeClock.release(st.s.id, performance.now());
     const stream=this.stream;
     // Loading neighbours and moving sediment both change the ground under a
     // running commit, so they wait for it. New presses are held meanwhile.
@@ -1906,6 +1917,7 @@ export class Forge {
 
   private async replace(r: Recipe, history: Stroke[], keys: string[], kind: Change, save = true, valid = () => true, resizing = false, strokeFrom?: number,crossing?:Crossing): Promise<boolean> {
     const start = performance.now();
+    let preparedAt = start, meshedAt = start, made: MeshAnswer[] = [];
     const previous=this.recipe();
     const wide=r.boundsMm[3]>=160000;
     const remapping=kind==="load" && resizing && r.boundsMm[3]===previous.boundsMm[3];
@@ -1938,6 +1950,7 @@ export class Forge {
           focus: wide ? focus : undefined, prior: this.tiles && new Set(this.tiles.keys()),
         });
         keys = prepared.keys;
+        preparedAt = performance.now();
       } catch (err) {
         this.clearPreviews();
         this.refuse("Ground unchanged. " + (err as Error).message, {
@@ -1989,6 +2002,8 @@ export class Forge {
         });
       }
       const [answers, hash] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text)]);
+      meshedAt = performance.now();
+      made = answers;
       if (!valid()) return false;
       const stream=crossing?crossing.stream:this.stream;
       root = stream?.index.info.root ?? hash;
@@ -2105,6 +2120,7 @@ export class Forge {
       this.historyLength = history.length;
     } else if (kind === "commit") {
       this.stats.strokeMs.push(ms);
+      this.strokeClock.land(r.edits.at(-1)?.id ?? 0, { started: start, prepared: preparedAt, meshed: meshedAt }, performance.now(), made);
       prepared?.stamps?.push(performance.timeOrigin + performance.now());
     }
     let saved = false;
@@ -2915,6 +2931,8 @@ export class Forge {
       }
       if(this.frameProbe && args[0].xr.enabled && args[2]===args[0].xr.getCamera())
         this.frameProbe.end(performance.now(),this.performancePlace);
+      if (args[0].xr.isPresenting ? args[0].xr.enabled && args[2]===args[0].xr.getCamera() : !args[0].getRenderTarget())
+        this.strokeClock.frame(performance.now());
       this.elevation.after();
       this.previewMode.end(this.kit.scene, this.blockout.water);
       this.blockout.coatings.shade.probes.end();

@@ -3,7 +3,7 @@ import * as T from "three";
 
 const { openForgePage } = vi.hoisted(() => ({ openForgePage: vi.fn() }));
 vi.mock("../src/opening.js", () => ({ openForgePage }));
-import { arrive, browserName, carry, places, pressed, questTests, section, Strokes } from "../src/quest-tests.js";
+import { arrive, browserName, carry, followed, places, pressed, questTests, section, Strokes } from "../src/quest-tests.js";
 
 function store() {
   const kept = new Map<string, string>();
@@ -77,6 +77,7 @@ function world(o: { bellwater?: boolean; start?: boolean } = {}) {
   const forge = {
     root: "a", ready: true, inXR: true, transitioning: false, busyDrawing: false, view: { active: true }, displays: { comparison: vi.fn() },
     benchmarkFrame: undefined as unknown, panel: "", lowering: true, useShape: vi.fn(), toggleView: vi.fn(), openLantern: vi.fn(async () => true), leaveTest: vi.fn(),
+    strokeClock: { clear: vi.fn(), reading: () => ({ behind: [80, 420], after: [900, 900] }) },
   };
   const update = questTests(kit as never, forge as never, { bellwater: !!o.bellwater, start: !!o.start, build: "0123456789abcdef", browser: () => "Quest Browser 41" });
   const up = () => boards.filter((b) => b.open);
@@ -146,7 +147,10 @@ it("sets the sculpting test up in one press: the map, the table, Raise and the m
   w.update(3);
   w.words();
   w.press(0, 2);
-  expect(w.words()).toContain("1 stroke · lowest 55 frames a second · longest frame 25 ms");
+  const result = w.words();
+  expect(result).toContain("1 stroke · lowest 55 frames a second · longest frame 25 ms");
+  expect(result).toContain("Ground behind your hand: 80 to 420 ms");
+  expect(result).toContain("Finished after letting go: 900 ms");
   w.press(1, 3);
   expect(w.words()).toContain("Done · a beat behind");
   w.press(0, 1);

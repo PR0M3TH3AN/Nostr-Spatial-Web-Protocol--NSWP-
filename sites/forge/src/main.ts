@@ -417,6 +417,7 @@ void startWorld({
         visibility: () => forge?.visibility.stats,
         stress:()=>pulse?{...pulse.report(),pages:forge?.blockout.plan?.pages,rooms:forge?.blockout.distantRooms}:null,
         adaptive: () => forge?.adaptiveReading(),
+        strokes: (clear?: boolean) => { if (clear) forge?.strokeClock.clear(); return forge ? structuredClone({ batches: forge.strokeClock.batches, ends: forge.strokeClock.ends }) : null; },
         // Only the simulated headset installs this marker before boot.
         ...("__xr" in window ? {freezeBudget:(on:boolean)=>forge?.frameBudget.freeze(on)} : {}),
         sky: () => forge?.blockout.atmosphere.reading(),
