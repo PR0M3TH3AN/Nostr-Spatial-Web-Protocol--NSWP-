@@ -240,7 +240,7 @@ describe("a payment drawn in VR", () => {
     expect(await pressed).toEqual({ is: "unanswered" });
   });
 
-  it("asked a second time after a yes, and left, it isn't called a no", async () => {
+  it("once yes was pressed, an end with no answer is never called a no", async () => {
     const answer = signer.walletSendAnswer(INVOICE);
     const { id } = last("walletSend");
     drawn(id, "pay");
