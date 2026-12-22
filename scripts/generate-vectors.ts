@@ -30,6 +30,7 @@ import { decodeSettings as decodeTravel, encodeSettings as encodeTravel } from "
 import { cleanMenuSettings, cleanMenuWorld, LEAVE_MS, MENU_CARD_PICTURE, MENU_FILE_KINDS, MENU_TURNING_HZ, MENU_KEYS, MENU_MAKING_MS, MENU_SAVE_MS, MENU_SAVE_TYPES, MENU_SHOW_KEEP_MS, MENU_SIGN_IN, MENU_LIMITS, MENU_REPORTED, MENU_VERSION, MENU_VISITOR_TABS, MENU_WAIT_MS, MENU_WORLD_TABS, menuBytes, menuVersionOf, readMenuWordDown, readMenuWordUp, reportedSettings, type MenuReadOptions } from "../packages/core/src/menu.js";
 import { accessFor } from "../packages/core/src/manifest.js";
 import { cleanItemLists, itemAllowed, ITEM_REFUSED_WORDS, ITEMS_LISTED_MOST, itemsWords } from "../packages/core/src/item-lists.js";
+import { checkItemPicture, ITEM_PICTURE_SIDE, ITEM_THUMB_MOST, itemPictureAddresses } from "../packages/core/src/item-picture.js";
 import { LOOK_BUDGET, LOOK_HEIGHT, lookHeight, readLookModel } from "../packages/core/src/look-model.js";
 import {
   buildAvatarEvent,
@@ -819,6 +820,17 @@ const arrivalVectors = [
   {
     name: "doors_setting_keeps_only_its_two_words",
     value: Buffer.from(JSON.stringify({ v: "nswp/arrival/0.3", entry: "main-entrance", settings: { doors: "never", doorsNoted: false, text: 1.1 } })).toString("base64url"),
+    expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", settings: { text: 1.1 } }, warnings: [] },
+  },
+  {
+    name: "mouse_note_travels",
+    description: "That a visitor was told once that the mouse looks round and which keys bring the menu (protocol/11-the-visitors-console.md): `mouseNoted`, only true.",
+    value: Buffer.from(JSON.stringify({ v: "nswp/arrival/0.3", entry: "main-entrance", settings: { mouseNoted: true, text: 1.1 } })).toString("base64url"),
+    expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", settings: { text: 1.1, mouseNoted: true } }, warnings: [] },
+  },
+  {
+    name: "mouse_note_only_as_true",
+    value: Buffer.from(JSON.stringify({ v: "nswp/arrival/0.3", entry: "main-entrance", settings: { mouseNoted: "yes", text: 1.1 } })).toString("base64url"),
     expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", settings: { text: 1.1 } }, warnings: [] },
   },
   {
@@ -4058,6 +4070,89 @@ if (failures.length) {
     openRoom: { base: "cyberspace", namePattern: "^[A-Za-z0-9_-]{1,44}$", lobbies: openLobbies, notOpenNames: ["", "c".repeat(45), "cyber space"] },
     full: { t: "full" },
     relays: [...ROOM_RELAYS],
+  };
+}
+
+// ---------------------------------------------------------------- items' pictures
+{
+  // Six real pictures of 8 by 6 pixels, one of each way a header is written, and a GIF.
+  const real = {
+    png: "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAHUlEQVR4nGPUONHDgA0wYRUlQmJB2CQ0CUaS7QAAjMUEi5MLegYAAAAASUVORK5CYII=",
+    jpeg: "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABsSFBcUERsXFhceHBsgKEIrKCUlKFE6PTBCYFVlZF9VXVtqeJmBanGQc1tdhbWGkJ6jq62rZ4C8ybqmx5moq6T/2wBDARweHigjKE4rK06kbl1upKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKT/wAARCAAGAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCWiiikeUf/2Q==",
+    jpegProgressive: "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABsSFBcUERsXFhceHBsgKEIrKCUlKFE6PTBCYFVlZF9VXVtqeJmBanGQc1tdhbWGkJ6jq62rZ4C8ybqmx5moq6T/2wBDARweHigjKE4rK06kbl1upKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKT/wgARCAAGAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAL/xAAVAQEBAAAAAAAAAAAAAAAAAAABBP/aAAwDAQACEAMQAAABoEn/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAEFAn//xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oACAEDAQE/AX//xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oACAECAQE/AX//xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAY/An//xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAE/IX//2gAMAwEAAgADAAAAEP8A/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPxB//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPxB//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxB//9k=",
+    webpLossy: "UklGRjQAAABXRUJQVlA4ICgAAABQAQCdASoIAAYABABoJbAABAAAAP7I7fg6mqV//8K1/K1/K1i8AAAA",
+    webpLossless: "UklGRioAAABXRUJQVlA4TB4AAAAvB0ABAA9wD9WDId/Dbf5DCwrSNmD8a96JjYj+BwI=",
+    webpAlpha: "UklGRmYAAABXRUJQVlA4WAoAAAAQAAAABwAABQAAQUxQSBUAAAABD/Ct/4iIoCBtA8a/5p3YiOh/IAAAVlA4ICoAAABQAQCdASoIAAYABABoJbAABAAAAP7I7fg6mqV//2MR05rvu/1of0YX4AA=",
+    gif: "R0lGODdhCAAGAIEAACjIjMgeHgAAAAAAACwAAAAACAAGAAAIDwABCBxIsKDBggEOKjQYEAA7",
+  };
+  const of = (b64: string) => Uint8Array.from(Buffer.from(b64, "base64"));
+  const written = (b: Uint8Array) => Buffer.from(b).toString("base64");
+  const text = (x: string) => new Uint8Array(Buffer.from(x, "utf8"));
+  /** The PNG with another size written in its header. */
+  const pngSaying = (w: number, h: number) => {
+    const b = of(real.png);
+    const v = new DataView(b.buffer);
+    v.setUint32(16, w);
+    v.setUint32(20, h);
+    return b;
+  };
+  /** Bytes with nothings after them, to this length. */
+  const padded = (b: Uint8Array, n: number) => {
+    const out = new Uint8Array(n);
+    out.set(b);
+    return out;
+  };
+  const jpeg = of(real.jpeg);
+  const shown = (type: string, width = 8, height = 6) => ({ ok: true, type, width, height });
+  const no = (why: string) => ({ ok: false, why });
+  type Case = { name: string; bytes: Uint8Array; padTo?: number; hash?: string; expect: unknown };
+  const cases: Case[] = [
+    { name: "a_png", bytes: of(real.png), expect: shown("image/png") },
+    { name: "a_jpeg", bytes: jpeg, expect: shown("image/jpeg") },
+    { name: "a_progressive_jpeg", bytes: of(real.jpegProgressive), expect: shown("image/jpeg") },
+    { name: "a_webp", bytes: of(real.webpLossy), expect: shown("image/webp") },
+    { name: "a_lossless_webp", bytes: of(real.webpLossless), expect: shown("image/webp") },
+    { name: "a_webp_with_see_through_parts", bytes: of(real.webpAlpha), expect: shown("image/webp") },
+    { name: "as_wide_as_may_be", bytes: pngSaying(1024, 768), expect: shown("image/png", 1024, 768) },
+    { name: "one_pixel_too_wide", bytes: pngSaying(1025, 768), expect: no("side") },
+    { name: "one_pixel_too_tall", bytes: pngSaying(768, 1025), expect: no("side") },
+    { name: "a_small_file_of_a_huge_picture", bytes: pngSaying(60000, 60000), expect: no("side") },
+    { name: "no_width", bytes: pngSaying(0, 6), expect: no("type") },
+    { name: "as_heavy_as_may_be", bytes: of(real.png), padTo: 200_000, expect: shown("image/png") },
+    { name: "one_byte_too_heavy", bytes: of(real.png), padTo: 200_001, expect: no("bytes") },
+    { name: "not_the_file_its_note_named", bytes: of(real.png), hash: "a".repeat(64), expect: no("hash") },
+    { name: "a_gif", bytes: of(real.gif), expect: no("type") },
+    { name: "an_svg", bytes: text('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="6"/>'), expect: no("type") },
+    { name: "a_page", bytes: text("<!doctype html><title>Not found</title>"), expect: no("type") },
+    { name: "a_png_cut_short", bytes: of(real.png).slice(0, 20), expect: no("type") },
+    { name: "a_jpeg_cut_short", bytes: jpeg.slice(0, 40), expect: no("type") },
+    { name: "a_webp_cut_short", bytes: of(real.webpLossy).slice(0, 24), expect: no("type") },
+    { name: "nothing", bytes: new Uint8Array(0), expect: no("type") },
+  ];
+  const checking = cases.map((c) => {
+    const bytes = c.padTo ? padded(c.bytes, c.padTo) : c.bytes;
+    const hash = c.hash ?? bytesToHex(sha256(bytes));
+    expectEqual(`item-pictures/checking/${c.name}`, checkItemPicture(bytes, hash), c.expect);
+    return { name: c.name, bytes: written(c.bytes), ...(c.padTo ? { padTo: c.padTo } : {}), sha256: hash, expect: c.expect };
+  });
+  const H = "a".repeat(64);
+  const hosts = (ext: string) => [`https://grove.bitblocks.network/items/${H}${ext}`, `https://blossom.bitblocks.network/${H}${ext}`];
+  const asked = [
+    { name: "a_makers_own_site_last", url: `https://maker.example/files/${H}.webp`, expect: [...hosts(".webp"), `https://maker.example/files/${H}.webp`] },
+    { name: "kept_on_ours_asked_once", url: `https://blossom.bitblocks.network/${H}.png`, expect: hosts(".png") },
+    { name: "not_named_by_its_hash", url: "https://maker.example/files/mug.webp", expect: hosts(".webp") },
+    { name: "with_words_after_it", url: `https://maker.example/${H}.webp?who=me`, expect: hosts(".webp") },
+    { name: "on_the_visitors_own_network", url: `https://192.168.1.1/${H}.webp`, expect: hosts(".webp") },
+    { name: "at_another_port", url: `https://maker.example:8443/${H}.webp`, expect: hosts(".webp") },
+  ];
+  for (const a of asked) expectEqual(`item-pictures/asking/${a.name}`, itemPictureAddresses({ url: a.url, sha256: H }), a.expect);
+  expectEqual("item-pictures/most", [ITEM_THUMB_MOST, ITEM_PICTURE_SIDE], [200_000, 1024]);
+  files["item-pictures.json"] = {
+    description:
+      "An item's picture (protocol/17-items.md, `thumb`), for whoever shows one. `checking`: whether the bytes that came may be shown, before anything unpacks them (`checkItemPicture`): `bytes` is the file in base64, with zeros after it up to `padTo` bytes where that is given, and `sha256` the hash its note named. `ok` with its type and its size from its own header, or why not, the first of these that holds: `bytes` (more than `most.bytes`), `hash` (not the file the note named), `type` (not a PNG, JPEG or WebP whose size can be read), `side` (more than `most.side` pixels along either side). `asking`: where a picture whose note says `url` and `sha256` is asked for, in order (`itemPictureAddresses`): the kit's file hosts by its hash, then the note's own address, only where it is https, on a public name and the default port, with nothing after a ? or #, and named by the hash.",
+    most: { bytes: ITEM_THUMB_MOST, side: ITEM_PICTURE_SIDE },
+    checking,
+    asking: asked.map((a) => ({ name: a.name, url: a.url, sha256: H, expect: a.expect })),
   };
 }
 

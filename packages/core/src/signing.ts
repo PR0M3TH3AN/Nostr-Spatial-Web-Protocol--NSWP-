@@ -423,6 +423,12 @@ export type SignerReply =
    * what others are shown beside the thing, never the receipt.
    */
   | { t: "bought"; id: string; receipt: NostrEvent; delivery?: string; proof?: string }
+  /**
+   * Answers `buy` where money went and there is no receipt this world can be given yet: a part was paid, or all of it
+   * with the selling service not answering. Never a no: whoever reads it must not say nothing was charged. `order` is
+   * the service's name for it, where the signer knows it.
+   */
+  | { t: "unconfirmed"; id: string; order?: string }
   /** Answers `have`: the visitor's receipt for that listing, and its `proof` where there is one. */
   | { t: "receipt"; id: string; receipt: NostrEvent; proof?: string }
   /** Answers `have`: they hold none that this world may be told of. */
@@ -430,8 +436,10 @@ export type SignerReply =
   /**
    * It said no. Never why, except where it may say in `words` what to do instead: a signer holding only a device key
    * (NSWP-10, "A device's own key": "Do this from your phone"), and the VR way ("Do this on BitLogin's own page.").
+   * To a `buy`, a no with no `why` may also mean the question ran out, so it doesn't prove nothing was paid; `declined`
+   * does: the person said no, before any payment.
    */
-  | { t: "refused"; id: string; words?: string; why?: BagAddRefusal | LookRefusal | ItemRefusal | "not-sessions" }
+  | { t: "refused"; id: string; words?: string; why?: BagAddRefusal | LookRefusal | ItemRefusal | "not-sessions" | "declined" }
   /**
    * Answers `bagAdd`: the visitor's bag with the item in it, signed, for the world to publish; `had` where it was in
    * it already, and this is their bag as it is.
@@ -524,8 +532,8 @@ function cleanFamily(value: unknown): string {
   return typeof value === "string" && value.length <= 260 && /^https:\/\/\*\.[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(value) ? value : "";
 }
 
-/** The most a refusal's `words` may say: one line. */
-export const REFUSED_WORDS = 160;
+/** The most a refusal's `words` may say: one line. Long enough for what a sign-in address says of a part-paid purchase. */
+export const REFUSED_WORDS = 360;
 
 export function readSignerReply(data: unknown): SignerReply | null {
   const d = wrapped(data);
@@ -575,13 +583,14 @@ export function readSignerReply(data: unknown): SignerReply | null {
     const asked = readVrConfirm(d);
     return asked ? { t: "confirm", id: d.id, ...asked } : null;
   }
-  if (d.t === "refused") return { t: "refused", id: d.id, ...(cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}), ...((BAG_ADD_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as BagAddRefusal } : (LOOK_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as LookRefusal } : (ITEM_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as ItemRefusal } : d.why === "not-sessions" ? { why: "not-sessions" as const } : {}) };
+  if (d.t === "refused") return { t: "refused", id: d.id, ...(cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}), ...((BAG_ADD_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as BagAddRefusal } : (LOOK_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as LookRefusal } : (ITEM_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as ItemRefusal } : d.why === "not-sessions" || d.why === "declined" ? { why: d.why } : {}) };
   // A bag is taken as a signed note and nothing more here: whoever asked checks it (`isBagAdded`).
   if (d.t === "bagAdded" && hasEventShape(d.event)) return { t: "bagAdded", id: d.id, event: d.event, ...(d.had === true ? { had: true as const } : {}) };
   if (d.t === "asking") return { t: "asking", id: d.id };
   if (d.t === "wallet" && cleanWalletUri(d.uri)) return { t: "wallet", id: d.id, uri: cleanWalletUri(d.uri) };
   if (d.t === "paid") return { t: "paid", id: d.id, ...(isHex64(d.preimage) ? { preimage: d.preimage } : {}) };
   if (d.t === "none") return { t: "none", id: d.id };
+  if (d.t === "unconfirmed") return { t: "unconfirmed", id: d.id, ...(typeof d.order === "string" && /^[\w-]{1,100}$/.test(d.order) ? { order: d.order } : {}) };
   // A receipt is taken as a signed note and nothing more here: whoever asked checks it (`readReceipt`).
   if ((d.t === "bought" || d.t === "receipt") && d.receipt && typeof d.receipt === "object") {
     const delivery = d.t === "bought" && typeof d.delivery === "string" && d.delivery.length > 0 && d.delivery.length <= DELIVERY_LIMIT ? d.delivery : undefined;

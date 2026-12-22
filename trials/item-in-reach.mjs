@@ -137,11 +137,18 @@ try {
     });
     await v.page.waitForTimeout(600);
     const before = await v.ev(() => window.__nswpTest.state.holding ?? null);
+    // Their first click also takes the mouse, and may be meant for that alone: taking the item signs their bag, so it waits.
+    await v.page.mouse.down();
+    await v.page.mouse.up();
+    const taken = await v.page.waitForFunction(() => !!document.pointerLockElement, null, { timeout: 10000 }).then(() => true, () => false);
+    await v.page.waitForTimeout(2500);
+    const first = await v.ev(() => window.__nswpTest.state.holding ?? null);
+    check("at a desk, the intense way: the click that takes the mouse doesn't take it", taken && !first, { taken, first });
     await v.page.mouse.down();
     await v.page.mouse.up();
     let held = null;
     for (let k = 0; k < 40 && !held; k++) (held = await v.ev(() => window.__nswpTest.state.holding ?? null)) || (await v.page.waitForTimeout(250));
-    check("at a desk, the intense way: a real click with it under the dot takes it in hand", under === true && !before && held === COORD, { under, before, held, far: await v.ev(() => window.__nswpTest.itemInReach()) });
+    check("at a desk, the intense way: the next click, with it under the dot, takes it in hand", under === true && !before && held === COORD, { under, before, held, far: await v.ev(() => window.__nswpTest.itemInReach()) });
     check("at a desk, the intense way: no page errors", v.errors.length === 0, v.errors);
     await v.ctx.close();
   }

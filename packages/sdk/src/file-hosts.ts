@@ -13,7 +13,7 @@
 import { DEFAULT_RELAYS, FILE_HOST_LIST_KIND, FILE_HOSTS, fileAt, onceEachHost, hintProblem, isTryingHost, onFileHost, parseFileHostList, queryRelays } from "@nswp/core";
 import { sha256 as hash } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { askWell } from "./relay-book.js";
+import { askSoon } from "./relay-book.js";
 import { arrivedSettings, reportSettings } from "./settings.js";
 
 const OWN_HOSTS_KEY = "nswp:files-own-hosts";
@@ -104,17 +104,18 @@ export function learnFileHosts(pubkey: string | null, opts: FileHostsOptions = {
     return Promise.resolve([]);
   }
   if (own?.pubkey === pubkey) return own.asked;
+  let heard = false;
   const mine: NonNullable<typeof own> = {
     pubkey,
     hosts: [],
-    asked: askWell({ kinds: [FILE_HOST_LIST_KIND], authors: [pubkey], limit: 4 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, ...(opts.query ? { query: opts.query } : {}), timeoutMs: 4000, ...(opts.now ? { now: opts.now } : {}) })
-      .then((got) => parseFileHostList(got.events, pubkey))
-      .catch(() => [] as string[])
-      .then((hosts) => {
-        mine.hosts = hosts;
-        if (own === mine) for (const fn of watchers) fn();
-        return hosts;
-      }),
+    // Used as soon as a relay has given it; a newer one from a slower relay takes its place.
+    asked: askSoon({ kinds: [FILE_HOST_LIST_KIND], authors: [pubkey], limit: 4 }, { own: [], usual: opts.relays ?? DEFAULT_RELAYS, ...(opts.query ? { query: opts.query } : {}), timeoutMs: 4000, ...(opts.now ? { now: opts.now } : {}) }, (got) => {
+      const hosts = parseFileHostList(got?.events ?? [], pubkey);
+      const same = heard && hosts.join() === mine.hosts.join();
+      heard = true;
+      mine.hosts = hosts;
+      if (own === mine && !same) for (const fn of watchers) fn();
+    }).then(() => mine.hosts),
   };
   own = mine;
   return mine.asked;

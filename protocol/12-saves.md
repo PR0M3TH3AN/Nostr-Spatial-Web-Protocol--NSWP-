@@ -70,6 +70,7 @@ opening a save checks them twice.
 | `data` | 32,768 bytes of UTF-8. It has to fit in one note that any relay will take |
 | A slot's name | Lower-case letters, digits and hyphens; 32 at most; starts with a letter or digit. `main` when a world names none |
 | How often | 6 saves a minute and 60 an hour for one world. Counted apart from notes and passes |
+| How often it is sent | The kit keeps every save on the device at once, and sends a slot to relays at most every 5 minutes, and when the visitor leaves or the page is hidden. A relay gives each person only so many records a day |
 
 A world with more to keep than that keeps it itself, and saves where it is.
 An empty `data` clears a slot.

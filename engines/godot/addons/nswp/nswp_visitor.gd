@@ -61,6 +61,10 @@ signal headset_failed(why: String)
 ## Stand the door to the visitor's main place (Cyberspace, under BitPortal) near where they
 ## arrive, where the world has no door there of its own (`Nswp.place_main_door`). Off, none.
 @export var main_door: bool = true
+## What the world is about, if it has one thing: that door never stands in front of it.
+@export var centrepiece: Node3D
+## Half the centrepiece's width as seen by those arriving, in metres.
+@export var centrepiece_half: float = 1.0
 
 var flat_camera: Camera3D
 var headset_camera: XRCamera3D

@@ -138,6 +138,15 @@ export function keptIntense(key = DESK_KEY): boolean {
     return false;
   }
 }
+/**
+ * What a visitor is told the first time a world takes their mouse, once for each person and device: with the pointer
+ * gone, the bar and the menu's button are in plain sight and can't be clicked. `key`: the menu's own key here, or null
+ * where the world has none.
+ */
+export const mouseNote = (key: string | null): string => `The mouse looks round now. Press ${key ? `${key.toUpperCase()} or ` : ""}Esc for the menu.`;
+/** Where it is kept that they have been told. */
+export const MOUSE_NOTED_KEY = "nswp:mouse-noted";
+
 /** The words of the question asked once, the first time a visitor is at a desk with a mouse and no choice said or kept. */
 export const DESK_QUESTION = {
   casual: "Casual: click to walk, drag to look",
@@ -227,6 +236,32 @@ export function createFps(o: FpsOptions): Fps {
     // Their client's menu changed how they move at a desk (settings.ts, `changeSettings`).
     reportSettings("moving", () => (answered ? { intense: enabled } : {}), (now) => void (typeof now.intense === "boolean" && setEnabled(now.intense)));
   }
+  let noted = false;
+  try {
+    noted = localStorage.getItem(MOUSE_NOTED_KEY) === "1";
+  } catch {
+    /* told again next visit, at worst */
+  }
+  /** They have been told about the mouse, here or in the world before (their settings say so): not again. */
+  const noteTold = () => {
+    if (noted) return;
+    noted = true;
+    try {
+      localStorage.setItem(MOUSE_NOTED_KEY, "1");
+    } catch {
+      /* for this visit */
+    }
+  };
+  // It goes on with them, and up to their client where that draws the menu, so the next world doesn't say it again.
+  if (mouse) reportSettings("mouse-noted", () => (noted || arrivedSettings().mouseNoted ? { mouseNoted: true } : {}), (now) => void (now.mouseNoted && noteTold()));
+  const tellMouse = () => {
+    if (arrivedSettings().mouseNoted) noteTold();
+    // A world with a pause screen of its own has Escape for that, and says so itself.
+    if (noted || gameMenu()) return;
+    noteTold();
+    const { keys, presence } = o.controls.view();
+    o.controls.say(mouseNote(presence === "hidden" ? null : keys.menu));
+  };
   const held: Held = {};
   let pitch = 0;
   let weLetGo = false;
@@ -326,6 +361,7 @@ export function createFps(o: FpsOptions): Fps {
       // go at once.
       // The same for a box the press that asked for the pointer has opened since.
       if (!active() || panelUp() || o.hud?.open || (afterPress && boxHasKeys())) letGo();
+      else tellMouse();
       return;
     }
     for (const k of Object.keys(held) as (keyof Held)[]) held[k] = false;
@@ -443,6 +479,8 @@ export function createFps(o: FpsOptions): Fps {
     label: () => (enabled ? DESK_WORDS.intense : DESK_WORDS.casual),
     act: () => {
       setEnabled(!enabled);
+      // These words say it too.
+      if (enabled) noteTold();
       o.controls.say(enabled ? DESK_WORDS.nowIntense : DESK_WORDS.nowCasual);
     },
   });
@@ -455,6 +493,7 @@ export function createFps(o: FpsOptions): Fps {
   const answer = (intense: boolean) => {
     asking = false;
     setEnabled(intense);
+    if (intense) noteTold();
     o.controls.say(intense ? DESK_WORDS.nowIntense : DESK_WORDS.nowCasual);
   };
   o.controls.addSection({ id: "how-you-move-desk", label: "How you move", icon: "step", note: () => (asking ? "You can change this whenever you like, in Moving." : "") });

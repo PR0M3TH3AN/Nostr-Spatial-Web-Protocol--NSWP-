@@ -916,7 +916,7 @@ export { createDragLook, createStepPace, createStroll, dotsBetween, DOUBLE_TAP, 
 export { createFloorMarks, type FloorMarks } from "./floor-mark.js";
 export { DOOR_REACH, DOOR_SPACING } from "./gate-size.js";
 export { hyperspaceMaterial, leadsToMainPlace, mainDoorDetail, mainDoorFrameGeometry, MAIN_DOOR_HEIGHT, MAIN_DOOR_HYPERSPACE, MAIN_DOOR_NEON, MAIN_DOOR_SCALE, MAIN_DOOR_SIGN_HEIGHT, MAIN_DOOR_SPRING, type MainDoorDetail } from "./main-door.js";
-export { mainDoorCandidates, mainDoorSpot, mainDoorTries, MAIN_DOOR_ROOM, MAIN_DOOR_SPOTS, type MainDoorCandidate, type MainDoorSpot, type MainDoorSpotOptions, type MainDoorTry } from "./main-door-spot.js";
+export { centrepieceSetting, mainDoorCandidates, mainDoorSetting, mainDoorSpot, mainDoorTries, MAIN_DOOR_ROOM, MAIN_DOOR_SPOTS, type Centrepiece, type MainDoorCandidate, type MainDoorSpot, type MainDoorSpotOptions, type MainDoorTry, type MainDoorWhy } from "./main-door-spot.js";
 export { doorArcStep, doorRow, doorsOnArc, doorsTooClose, type DoorPlace } from "./door-layout.js";
 export { addJump, createJump, JUMP_GRAVITY, JUMP_HEIGHT, JUMP_SPEED, type AddJumpOptions, type Jump } from "./jump.js";
 export { viewScale } from "./sign.js";
@@ -971,8 +971,8 @@ export { addMessagingControls, type Messaging, type MessagingHand, type Messagin
 export { addFollowingControls, keyIn, type Following, type FollowingHand, type FollowingOptions } from "./following.js";
 export { createProfiles, readProfile, type Profile, type Profiles } from "./profiles.js";
 export { createPeople, type FollowHand, type FollowResult, type FollowWhy, type People, type PeopleOptions } from "./people.js";
-export { askOwn, askWell, learnFrom, relaysWell, sendWell, type AskedOwn, type SentWell } from "./relay-book.js";
-export { BAG_ADD_WAIT_MS, createWorldSigner, type BagAdded, type ItemAsked, type LookAsked, type SignerState, type WorldSigner } from "./signer.js";
+export { askOwn, askSoon, askWell, learnFrom, relaysWell, sendWell, type AskedOwn, type SentWell } from "./relay-book.js";
+export { BAG_ADD_WAIT_MS, createWorldSigner, type BagAdded, type BuyAnswer, type ItemAsked, type LookAsked, type SignerState, type WorldSigner } from "./signer.js";
 export { publishLook, type PublishedLook, type PublishLookOptions, type PublishLookRefusal } from "./publish-look.js";
 export { publishItem, type PublishedItem, type PublishItemRefusal } from "./publish-item.js";
 // For a page shown inside a client that draws the sign-in address's panel over it (protocol/02-doors.md).

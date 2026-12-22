@@ -37,9 +37,9 @@ const boxGlb = (w: number, h: number, d: number): Uint8Array => {
   out.set(head, 20);
   return out;
 };
-const png = (n = 64) => {
+const png = (n = 64, side = 64) => {
   const b = new Uint8Array(n);
-  b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, side >> 8, side & 255, 0, 0, side >> 8, side & 255]);
   return b;
 };
 
@@ -133,6 +133,10 @@ describe("makeItem: an item from a model's bytes", () => {
     expect(makeItem(mug, { title: "My mug", thumb: { bytes: new Uint8Array(64), type: "image/png" } })).toMatchObject({ ok: false, why: "thumb" });
     expect(makeItem(mug, { title: "My mug", thumb: { bytes: png(), type: "image/webp" } })).toMatchObject({ ok: false, why: "thumb" });
     expect(makeItem(mug, { title: "My mug", thumb: { bytes: png(250_000), type: "image/png" } })).toMatchObject({ ok: false, why: "thumb" });
+    expect(makeItem(mug, { title: "My mug", thumb: { bytes: png(64, 1024), type: "image/png" } })).toMatchObject({ ok: true });
+    const wide = makeItem(mug, { title: "My mug", thumb: { bytes: png(64, 1025), type: "image/png" } });
+    expect(wide).toMatchObject({ ok: false, why: "thumb" });
+    expect(!wide.ok && wide.words).toContain("1025 × 1025 pixels");
   });
 
   it("takes a script, as text within what a world fetches of one, kept as a file by its hash like the model (the owner, 2026-12-16)", () => {

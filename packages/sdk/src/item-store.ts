@@ -16,7 +16,7 @@
  * marker. A visitor who would rather nothing were fetched has one switch for all items
  * (`showsItems`).
  */
-import { DEFAULT_RELAYS, ITEM_KIND, ITEM_THUMB_MOST, isTryingHost, isTryingItem, itemCoordinate, MODEL_BUDGET, parseItem, queryRelays, readGlb, SCRIPT_LIMITS, tryingItem, verifyEvent, type GlbCount, type Item, type ItemInput, type NostrEvent, type QueryResult } from "@nswp/core";
+import { checkItemPicture, DEFAULT_RELAYS, ITEM_KIND, ITEM_THUMB_MOST, isTryingHost, isTryingItem, itemCoordinate, MODEL_BUDGET, parseItem, queryRelays, readGlb, SCRIPT_LIMITS, tryingItem, verifyEvent, type GlbCount, type Item, type ItemInput, type NostrEvent, type QueryResult } from "@nswp/core";
 import { sha256 as sha256Of } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { fetchAtByHash, fetchByHashSaying, onFileHostsChange, type FileFault } from "./file-hosts.js";
@@ -153,7 +153,7 @@ export interface ItemStore {
   sound(item: Item, name: string): Promise<Uint8Array | null>;
   /**
    * An item's own small picture (`thumb`), as its bytes: fetched and checked against its hash, within
-   * `ITEM_BUDGET.thumb`. Null if it has none, it failed, or items are off. Shown only until its model is drawn.
+   * `ITEM_BUDGET.thumb` and 1024 pixels a side. Null if it has none, it failed, or items are off. Shown only until its model is drawn.
    */
   thumb(item: Item): Promise<Uint8Array | null>;
   /** An item's script, as its text: fetched and checked against its hash. Null if it has none, or it failed. */
@@ -534,7 +534,10 @@ export function createItemStore(opts: ItemStoreOptions = {}): ItemStore {
       return named && showsItems() ? file(named, ITEM_BUDGET.sound, item.id) : null;
     },
     async thumb(item) {
-      return item.thumb && showsItems() ? file(item.thumb, ITEM_BUDGET.thumb, item.id) : null;
+      if (!item.thumb || !showsItems()) return null;
+      const bytes = await file(item.thumb, ITEM_BUDGET.thumb, item.id);
+      // Its own header is read before anything unpacks it: a small file may be of a huge picture.
+      return bytes && checkItemPicture(bytes, item.thumb.sha256).ok ? bytes : null;
     },
     elsewhere: (item) => [item.model, item.script].some((f) => !!f && refused.has(f.sha256)),
     fault: (item) => [item.model, item.script].map((f) => (f ? faults.get(f.sha256) : undefined)).find((f) => !!f) ?? null,

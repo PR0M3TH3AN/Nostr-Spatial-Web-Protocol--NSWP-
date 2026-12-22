@@ -1,0 +1,273 @@
+{
+  "description": "An item's picture (protocol/17-items.md, `thumb`), for whoever shows one. `checking`: whether the bytes that came may be shown, before anything unpacks them (`checkItemPicture`): `bytes` is the file in base64, with zeros after it up to `padTo` bytes where that is given, and `sha256` the hash its note named. `ok` with its type and its size from its own header, or why not, the first of these that holds: `bytes` (more than `most.bytes`), `hash` (not the file the note named), `type` (not a PNG, JPEG or WebP whose size can be read), `side` (more than `most.side` pixels along either side). `asking`: where a picture whose note says `url` and `sha256` is asked for, in order (`itemPictureAddresses`): the kit's file hosts by its hash, then the note's own address, only where it is https, on a public name and the default port, with nothing after a ? or #, and named by the hash.",
+  "most": {
+    "bytes": 200000,
+    "side": 1024
+  },
+  "checking": [
+    {
+      "name": "a_png",
+      "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAHUlEQVR4nGPUONHDgA0wYRUlQmJB2CQ0CUaS7QAAjMUEi5MLegYAAAAASUVORK5CYII=",
+      "sha256": "ebc546544fdd08b92a9d47e444b545a0b08b6ef7e4180ee7de1e05e0b75f096d",
+      "expect": {
+        "ok": true,
+        "type": "image/png",
+        "width": 8,
+        "height": 6
+      }
+    },
+    {
+      "name": "a_jpeg",
+      "bytes": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABsSFBcUERsXFhceHBsgKEIrKCUlKFE6PTBCYFVlZF9VXVtqeJmBanGQc1tdhbWGkJ6jq62rZ4C8ybqmx5moq6T/2wBDARweHigjKE4rK06kbl1upKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKT/wAARCAAGAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCWiiikeUf/2Q==",
+      "sha256": "8413d134df79685a6931992ff03830cd972f98b2b85d8615e9afffe21e31bb6f",
+      "expect": {
+        "ok": true,
+        "type": "image/jpeg",
+        "width": 8,
+        "height": 6
+      }
+    },
+    {
+      "name": "a_progressive_jpeg",
+      "bytes": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABsSFBcUERsXFhceHBsgKEIrKCUlKFE6PTBCYFVlZF9VXVtqeJmBanGQc1tdhbWGkJ6jq62rZ4C8ybqmx5moq6T/2wBDARweHigjKE4rK06kbl1upKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKT/wgARCAAGAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAL/xAAVAQEBAAAAAAAAAAAAAAAAAAABBP/aAAwDAQACEAMQAAABoEn/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAEFAn//xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oACAEDAQE/AX//xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oACAECAQE/AX//xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAY/An//xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAE/IX//2gAMAwEAAgADAAAAEP8A/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPxB//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPxB//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxB//9k=",
+      "sha256": "a09688ed4e48a92d0b2ec0f3fa5835c2ea9bcb5af12a57d9695d260389753ddb",
+      "expect": {
+        "ok": true,
+        "type": "image/jpeg",
+        "width": 8,
+        "height": 6
+      }
+    },
+    {
+      "name": "a_webp",
+      "bytes": "UklGRjQAAABXRUJQVlA4ICgAAABQAQCdASoIAAYABABoJbAABAAAAP7I7fg6mqV//8K1/K1/K1i8AAAA",
+      "sha256": "308f88139ed409af3ddb297ed684f93610eaea05e62b3fc1b2337a180251c8de",
+      "expect": {
+        "ok": true,
+        "type": "image/webp",
+        "width": 8,
+        "height": 6
+      }
+    },
+    {
+      "name": "a_lossless_webp",
+      "bytes": "UklGRioAAABXRUJQVlA4TB4AAAAvB0ABAA9wD9WDId/Dbf5DCwrSNmD8a96JjYj+BwI=",
+      "sha256": "9ba58a11f552469f50cfaa5121fc310559f086ed7a707225c8bce92f8a181544",
+      "expect": {
+        "ok": true,
+        "type": "image/webp",
+        "width": 8,
+        "height": 6
+      }
+    },
+    {
+      "name": "a_webp_with_see_through_parts",
+      "bytes": "UklGRmYAAABXRUJQVlA4WAoAAAAQAAAABwAABQAAQUxQSBUAAAABD/Ct/4iIoCBtA8a/5p3YiOh/IAAAVlA4ICoAAABQAQCdASoIAAYABABoJbAABAAAAP7I7fg6mqV//2MR05rvu/1of0YX4AA=",
+      "sha256": "c320dc1da4763f2fe832e979b3ff2a184c2ab454553504478d62e6de4add6804",
+      "expect": {
+        "ok": true,
+        "type": "image/webp",
+        "width": 8,
+        "height": 6
+      }
+    },
+    {
+      "name": "as_wide_as_may_be",
+      "bytes": "iVBORw0KGgoAAAANSUhEUgAABAAAAAMACAIAAABxZ0isAAAAHUlEQVR4nGPUONHDgA0wYRUlQmJB2CQ0CUaS7QAAjMUEi5MLegYAAAAASUVORK5CYII=",
+      "sha256": "5b1bed2633801d4d205a495eed7aaa72de851aaaa175aa5939c501dba19ca93f",
+      "expect": {
+        "ok": true,
+        "type": "image/png",
+        "width": 1024,
+        "height": 768
+      }
+    },
+    {
+      "name": "one_pixel_too_wide",
+      "bytes": "iVBORw0KGgoAAAANSUhEUgAABAEAAAMACAIAAABxZ0isAAAAHUlEQVR4nGPUONHDgA0wYRUlQmJB2CQ0CUaS7QAAjMUEi5MLegYAAAAASUVORK5CYII=",
+      "sha256": "ae3067f6b741f60ed7606eeb8a0077e54efe52b2c4196242e5ce0636757e74e5",
+      "expect": {
+        "ok": false,
+        "why": "side"
+      }
+    },
+    {
+      "name": "one_pixel_too_tall",
+      "bytes": "iVBORw0KGgoAAAANSUhEUgAAAwAAAAQBCAIAAABxZ0isAAAAHUlEQVR4nGPUONHDgA0wYRUlQmJB2CQ0CUaS7QAAjMUEi5MLegYAAAAASUVORK5CYII=",
+      "sha256": "5c5e3f0299ea9e1ce7fdfa769f94743433097e7a2337a351b74c0be52468c500",
+      "expect": {
+        "ok": false,
+        "why": "side"
+      }
+    },
+    {
+      "name": "a_small_file_of_a_huge_picture",
+      "bytes": "iVBORw0KGgoAAAANSUhEUgAA6mAAAOpgCAIAAABxZ0isAAAAHUlEQVR4nGPUONHDgA0wYRUlQmJB2CQ0CUaS7QAAjMUEi5MLegYAAAAASUVORK5CYII=",
+      "sha256": "0c2544b8dcd62b2be38455182e01af4384b88cef26c3a162248414ab085c023b",
+      "expect": {
+        "ok": false,
+        "why": "side"
+      }
+    },
+    {
+      "name": "no_width",
+      "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAAAAAAGCAIAAABxZ0isAAAAHUlEQVR4nGPUONHDgA0wYRUlQmJB2CQ0CUaS7QAAjMUEi5MLegYAAAAASUVORK5CYII=",
+      "sha256": "6e38cb8275948918af0332c2bb0f5211e4246f67c0a0d8d3602a7d31490b8014",
+      "expect": {
+        "ok": false,
+        "why": "type"
+      }
+    },
+    {
+      "name": "as_heavy_as_may_be",
+      "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAHUlEQVR4nGPUONHDgA0wYRUlQmJB2CQ0CUaS7QAAjMUEi5MLegYAAAAASUVORK5CYII=",
+      "padTo": 200000,
+      "sha256": "cb022e5831bf553d73baea0a6c3d92e46ccd87d2aea695baa32b8d25252f752d",
+      "expect": {
+        "ok": true,
+        "type": "image/png",
+        "width": 8,
+        "height": 6
+      }
+    },
+    {
+      "name": "one_byte_too_heavy",
+      "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAHUlEQVR4nGPUONHDgA0wYRUlQmJB2CQ0CUaS7QAAjMUEi5MLegYAAAAASUVORK5CYII=",
+      "padTo": 200001,
+      "sha256": "a44be5974c4d11d84c2d383866213182b3a5a6fd9958fca6377e5e53e1f1b37c",
+      "expect": {
+        "ok": false,
+        "why": "bytes"
+      }
+    },
+    {
+      "name": "not_the_file_its_note_named",
+      "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAHUlEQVR4nGPUONHDgA0wYRUlQmJB2CQ0CUaS7QAAjMUEi5MLegYAAAAASUVORK5CYII=",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expect": {
+        "ok": false,
+        "why": "hash"
+      }
+    },
+    {
+      "name": "a_gif",
+      "bytes": "R0lGODdhCAAGAIEAACjIjMgeHgAAAAAAACwAAAAACAAGAAAIDwABCBxIsKDBggEOKjQYEAA7",
+      "sha256": "ecfb00bfed1e0d4c14da43ecda6a4dd57ac14feae19f37bf0267bdefa06df933",
+      "expect": {
+        "ok": false,
+        "why": "type"
+      }
+    },
+    {
+      "name": "an_svg",
+      "bytes": "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjYiLz4=",
+      "sha256": "d49ed3aa63ad719214fd95d863af7b56ed01423c7273a8b42ce067e2947f4829",
+      "expect": {
+        "ok": false,
+        "why": "type"
+      }
+    },
+    {
+      "name": "a_page",
+      "bytes": "PCFkb2N0eXBlIGh0bWw+PHRpdGxlPk5vdCBmb3VuZDwvdGl0bGU+",
+      "sha256": "1ae044afddd9b669f0a5f2fba4ed038f3c6fbfec20185ae8224c6bdeeba9558f",
+      "expect": {
+        "ok": false,
+        "why": "type"
+      }
+    },
+    {
+      "name": "a_png_cut_short",
+      "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAg=",
+      "sha256": "5d2e0ba437a713e4ed40a735fde4c2396841f321b0d68a7d6961da1e5e335d9c",
+      "expect": {
+        "ok": false,
+        "why": "type"
+      }
+    },
+    {
+      "name": "a_jpeg_cut_short",
+      "bytes": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABsSFBcUERsXFhceHBsgKA==",
+      "sha256": "f0d70a987a546440da86e7bb4192f40690e399581b9cddfd926bf0c5736710f1",
+      "expect": {
+        "ok": false,
+        "why": "type"
+      }
+    },
+    {
+      "name": "a_webp_cut_short",
+      "bytes": "UklGRjQAAABXRUJQVlA4ICgAAABQAQCd",
+      "sha256": "c02bdcfe84c0600bf46146166e145d6a162ae2b63ccf9f3899aee089946b98c6",
+      "expect": {
+        "ok": false,
+        "why": "type"
+      }
+    },
+    {
+      "name": "nothing",
+      "bytes": "",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "expect": {
+        "ok": false,
+        "why": "type"
+      }
+    }
+  ],
+  "asking": [
+    {
+      "name": "a_makers_own_site_last",
+      "url": "https://maker.example/files/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expect": [
+        "https://grove.bitblocks.network/items/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp",
+        "https://blossom.bitblocks.network/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp",
+        "https://maker.example/files/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp"
+      ]
+    },
+    {
+      "name": "kept_on_ours_asked_once",
+      "url": "https://blossom.bitblocks.network/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expect": [
+        "https://grove.bitblocks.network/items/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png",
+        "https://blossom.bitblocks.network/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png"
+      ]
+    },
+    {
+      "name": "not_named_by_its_hash",
+      "url": "https://maker.example/files/mug.webp",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expect": [
+        "https://grove.bitblocks.network/items/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp",
+        "https://blossom.bitblocks.network/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp"
+      ]
+    },
+    {
+      "name": "with_words_after_it",
+      "url": "https://maker.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp?who=me",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expect": [
+        "https://grove.bitblocks.network/items/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp",
+        "https://blossom.bitblocks.network/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp"
+      ]
+    },
+    {
+      "name": "on_the_visitors_own_network",
+      "url": "https://192.168.1.1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expect": [
+        "https://grove.bitblocks.network/items/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp",
+        "https://blossom.bitblocks.network/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp"
+      ]
+    },
+    {
+      "name": "at_another_port",
+      "url": "https://maker.example:8443/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expect": [
+        "https://grove.bitblocks.network/items/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp",
+        "https://blossom.bitblocks.network/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp"
+      ]
+    }
+  ]
+}
