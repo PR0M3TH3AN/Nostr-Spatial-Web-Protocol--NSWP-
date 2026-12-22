@@ -354,41 +354,51 @@ func _report() -> void:
 	# A value a test says to the room for this world: `window.nswpRoomSay`, as JSON [name, value,
 	# n] (n only makes a repeat a change). Taken only when it changes; what `room_say` gave is
 	# `room_said` above.
-	var room_ask := str(window.nswpRoomSay)
+	var room_ask := _hook(window.nswpRoomSay)
 	if room_ask != _room_asked:
 		_room_asked = room_ask
-		var asked: Variant = JSON.parse_string(room_ask)
+		var asked: Variant = _hook_json(room_ask)
 		if typeof(asked) == TYPE_ARRAY and asked.size() >= 2:
 			_room_said = Nswp.room_say(str(asked[0]), asked[1])
 	# Hands a test makes up, in place of a headset's controllers, so that moving in a headset can be
 	# tried on a flat page: `window.nswpPretendHands`, as JSON, each as `Nswp.hands` takes it and
 	# saying where it is and the way it points. "[]" ends it. Taken only when it changes.
-	var pretend := str(window.nswpPretendHands)
+	var pretend := _hook(window.nswpPretendHands)
 	if pretend != _pretended:
 		_pretended = pretend
-		var hands: Variant = JSON.parse_string(pretend)
+		var hands: Variant = _hook_json(pretend)
 		_visitor.pretend_hands(hands if typeof(hands) == TYPE_ARRAY else [])
 	# Where a test stands the visitor and which way they face: `window.nswpStandAt`, as JSON
 	# {"x", "z", "yaw"} (yaw in radians, 0 facing -Z). Taken only when it changes.
-	var stand := str(window.nswpStandAt)
+	var stand := _hook(window.nswpStandAt)
 	if stand != _stood:
 		_stood = stand
-		var at: Variant = JSON.parse_string(stand)
+		var at: Variant = _hook_json(stand)
 		if typeof(at) == TYPE_DICTIONARY:
 			_visitor.global_position = Vector3(float(at.get("x", 0.0)), _visitor.global_position.y, float(at.get("z", 0.0)))
 			_visitor.rotation.y = float(at.get("yaw", 0.0))
 	# How many more Docents a test draws, to measure what they cost: `window.nswpDocentCrowd`, a number.
-	var crowd := str(window.nswpDocentCrowd)
+	var crowd := _hook(window.nswpDocentCrowd)
 	if crowd != _crowded:
 		_crowded = crowd
 		_people.crowd(int(crowd) if crowd.is_valid_int() else 0)
 	_measure_pixels(window)
 
 
-var _crowded := "null"
-var _stood := "null"
-var _pretended := "null"
-var _measured := "null"
+## What a test left on the page, as words, or "" where there is nothing. `str()` of nothing is
+## "<null>", which isn't JSON: read as if it were, it was four errors in the log at every opening.
+func _hook(value: Variant) -> String:
+	return "" if value == null else str(value)
+
+
+func _hook_json(text: String) -> Variant:
+	return null if text.is_empty() else JSON.parse_string(text)
+
+
+var _crowded := ""
+var _stood := ""
+var _pretended := ""
+var _measured := ""
 var _pixels_shown: ImageTexture = null
 
 
@@ -399,11 +409,11 @@ var _pixels_shown: ImageTexture = null
 ## step is timed, in microseconds: getting it across, making an image of it, and putting the
 ## image on a texture. Nothing a world needs: take it out of your own.
 func _measure_pixels(window: JavaScriptObject) -> void:
-	var ask := str(window.nswpMeasurePixels)
+	var ask := _hook(window.nswpMeasurePixels)
 	if ask == _measured:
 		return
 	_measured = ask
-	var want: Variant = JSON.parse_string(ask)
+	var want: Variant = _hook_json(ask)
 	if typeof(want) != TYPE_DICTIONARY:
 		return
 	var w := int(want.get("w", 1024))
