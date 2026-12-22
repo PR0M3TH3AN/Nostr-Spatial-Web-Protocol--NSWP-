@@ -1,3 +1,4 @@
+import { isLow, isSpecies, type Species } from "../flora.js";
 import {readOpenings,type Opening} from "./openings.js";
 import {architecture} from "./architecture.js";
 import {readLoft,type Loft} from "./inn.js";
@@ -71,7 +72,7 @@ export interface Lamp {
   range: number;
   color: number;
 }
-export type Plant = { detached?:true; form?:Growth; kind:"oak" | "pine" | "grass" | "fern"; x:number; z:number; scale?:number };
+export type Plant = { detached?:true; form?:Growth; kind:Species; x:number; z:number; scale?:number };
 export const MAX_TREES=3072, MAX_GRASS=16384;
 function plants(input:Plant[]|undefined,half:number){
   if(input===undefined)return;
@@ -80,15 +81,15 @@ function plants(input:Plant[]|undefined,half:number){
   if(!Array.isArray(input) || input.length>treeLimit+grassLimit) throw Error("Too many plantings.");
   let trees=0,grass=0,unique=0;
   const out=input.map(({kind,x,z,scale,form,detached})=>{
-    if (kind!=="oak" && kind!=="pine" && kind!=="grass" && kind!=="fern") throw Error("Unknown plant.");
-    if(kind==="grass" || kind==="fern") grass++; else trees++;
+    if (!isSpecies(kind)) throw Error("Unknown plant.");
+    if(isLow(kind)) grass++; else trees++;
     if(detached!==undefined&&(detached!==true||!form))throw Error("Invalid detached plant.");
     if(form!==undefined&&++unique>specimenLimit)throw Error("Up to eight unique plants per world.");
     return {kind,...(detached?{detached:true as const}:{}),...(form!==undefined?{form:growth(form,kind)}:{}),...(scale===undefined || scale===100 ? {} : {scale:n(scale,form?1:20,250)}),x:n(x,-half,half),z:n(z,-half,half)};
   });
   if(trees>treeLimit || grass>grassLimit) throw Error("Up to "+treeLimit+" trees and "+grassLimit+" grass patches.");
-  if(trees>MAX_TREES)checkRegions(out.filter(p=>p.kind==="pine"||p.kind==="oak"),MAX_TREES,"trees");
-  if(grass>MAX_GRASS)checkRegions(out.filter(p=>p.kind==="grass"||p.kind==="fern"),MAX_GRASS,"grass patches");
+  if(trees>MAX_TREES)checkRegions(out.filter(p=>!isLow(p.kind)),MAX_TREES,"trees");
+  if(grass>MAX_GRASS)checkRegions(out.filter(p=>isLow(p.kind)),MAX_GRASS,"grass patches");
   return out.length?out:undefined;
 }
 export interface Backdrop {

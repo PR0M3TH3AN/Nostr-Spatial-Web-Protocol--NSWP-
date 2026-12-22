@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { Group, Scene, Vector3 } from "three";
 import { Blockout, groundMaterial } from "../src/blockout.js";
-import { spacing, type Seed } from "../src/planting.js";
+import { flora } from "../src/flora.js";
+import type { Seed } from "../src/planting.js";
 
 function garden() {
   const b=new Blockout(new Scene(),new Group(),groundMaterial());
@@ -21,7 +22,7 @@ it("paints hundreds of evenly separated pines and replaces only those erased",()
   const b=garden();
   const grove=dab(b,"pine",31000);
   expect(grove.length).toBeGreaterThan(400);
-  const gap=1000*spacing.pine;
+  const gap=1000*flora.pine.spacing;
   const separated=grove.every((p,i)=>grove.every((q,j)=>j>=i || (p.x-q.x)**2+(p.z-q.z)**2>=gap**2));
   expect(separated).toBe(true);
   const kept=dab(b,"erase",11000);

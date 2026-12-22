@@ -1,5 +1,6 @@
 // A low-resolution oblique illustration of a saved recipe. No session camera,
 // moving objects, editor overlays, new WebGL context or image in the event.
+import { isLow } from "./flora.js";
 import { resolveSky } from "./solar.js";
 import { original, waters } from "./catalog.js";
 import { pavements } from "./road-data.js";
@@ -153,7 +154,7 @@ export function worldPreview(r: Recipe) {
       }
     });
   }
-  for(const p of s?.plants ?? []) if(p.kind==="pine"||p.kind==="oak")
+  for(const p of s?.plants ?? []) if(!isLow(p.kind))
     tree(col(p.x),row(p.z),p.kind==="pine",(p.scale??100)/100);
   for(let j=1;j<n;j+=3)for(let i=1;i<n;i+=3) {
     if(forest[4*(j*n+i)+3]<90)continue;

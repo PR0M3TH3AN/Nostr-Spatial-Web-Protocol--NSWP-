@@ -1,3 +1,4 @@
+import { species } from "./flora.js";
 import {addCanopy} from "./canopy-shade.js";
 import { waterBuffers, type WaterBuffers } from "./water-geometry.js";
 import { Landscape, small, waterHeight } from "./landscape.js";
@@ -41,7 +42,6 @@ export type RegionCover={canopy?:Uint8Array;roots?:PreparedRoots;contacts?:Retur
 // Worker-only transport. Preserve the authored plants (including detached
 // forms) in order, without structured-cloning every generated blade of grass.
 // Coordinates and scales are integral recipe units. -1 is an omitted scale.
-const species:Plant["kind"][]=["oak","pine","grass","fern"];
 export function packPlants(plants:Plant[]){
   const rows=new Int32Array(plants.length*4);
   const specimens=new Map<number,Plant>();

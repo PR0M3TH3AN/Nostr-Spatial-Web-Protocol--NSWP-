@@ -1,3 +1,4 @@
+import { flora, isLow } from "./flora.js";
 import {padsFor,padWeight} from "./voxel/foundations.js";
 import {parseKey} from "./voxel/field.js";
 import { closePond } from "./voxel/pond.js";
@@ -23,7 +24,7 @@ import {plantHeight,design,specimenLimit} from "./growth.js";
 import {roadAt,roadSide} from "./roads.js";
 import {GroundRegions} from "./region-paint.js";
 import type {Road} from "./road-data.js";
-import { Planting, spacing, type Seed } from "./planting.js";
+import { Planting, type Seed } from "./planting.js";
 import { surfaceTile, surfaceKind } from "./finishes.js";
 import { pathControls } from "./path-drawing.js";
 import { Alignment } from "./alignment.js";
@@ -644,8 +645,8 @@ export class Blockout {
       if(kept.length===list.length)return;
       this.draftPlants=kept;
     } else {
-      const grass=kind==="grass"||kind==="fern";
-      const gap=1000*spacing[kind], regional=grass?MAX_GRASS:MAX_TREES;
+      const grass=isLow(kind);
+      const gap=1000*flora[kind].spacing, regional=grass?MAX_GRASS:MAX_TREES;
       const limit=this.halfExtent===320000?(grass?largeLimits.grass:largeLimits.trees):regional;
       if (this.plantGrid?.plants !== list || this.plantGrid.gap !== gap || this.plantGrid.grass !== grass)
         this.plantGrid = new PlantGrid(list,gap,grass);
