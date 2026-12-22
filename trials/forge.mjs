@@ -1183,6 +1183,15 @@ async function highlandTrial() {
       const work=[grew("workMs",1),grew("workMs",2)], drawing=[grew("gpuMs",1),grew("gpuMs",2)];
       check("load steps: twelve, and page work grew by 3 ms where it was added",r.length===12&&Math.abs(work[0]-3)<1.5&&Math.abs(work[1])<1.5,[work,each("workMs")]);
       check("load steps: graphics grew by about 3 ms where it was added",Math.abs(drawing[0])<1.5&&drawing[1]>1.5&&drawing[1]<6,[drawing,each("gpuMs")]);
+      // A second run to compare with: the same load, without looking for one.
+      await press("forge-route-discard");await press("forge-steps");
+      const offered=await items();
+      await press("forge-route-again");await h.shot("load-steps-again");await press("forge-route-start");
+      if(!await h.until(async()=>/forge-route-(verdict|status)/.test(JSON.stringify(await items())),200000))throw Error("Timeout "+JSON.stringify(await items()));
+      const once=page.waitForEvent("download",{timeout:5000}), told=Object.fromEntries(await items())["forge-route-same"];
+      await press("forge-route-save");
+      const again=JSON.parse(readFileSync(await (await once).path(),"utf8"));
+      check("load steps: a second run can use the first one's load",again.loopsFrom==="fixed"&&JSON.stringify(again.loops)===JSON.stringify(data.loops)&&/^Same load/.test(told),[data.loops,again.loops,again.loopsFrom,told,offered]);
       check("load steps: nothing sent, no errors",!reports.length&&!h.errors.length&&data.vr===null&&data.frameParts===null,[reports.length,h.errors]);
       return;
     }
