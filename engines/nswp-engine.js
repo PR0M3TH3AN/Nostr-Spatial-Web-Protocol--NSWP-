@@ -15351,6 +15351,15 @@ ${e.o.says}`;
     onPurposeUntil = Date.now() + 5e3;
   }
 
+  // packages/sdk/src/noted.ts
+  var noteTaker = null;
+  var noteWorld = (event, values) => {
+    try {
+      noteTaker?.(event, values);
+    } catch {
+    }
+  };
+
   // packages/sdk/src/signer-site.ts
   var BITLOGIN = "https://bitlogin.network";
   var BITLOGIN_ON_BITPORTAL = "https://login.bitportal.network";
@@ -15938,6 +15947,7 @@ ${e.o.says}`;
     setStatus(s) {
       if (this.status === s) return;
       this.status = s;
+      noteWorld("room", { state: s, people: this.peers.size, ms: Date.now() - this.joinedAt * 1e3 });
       this.emit("status", s);
     }
     connectRelay(url) {
@@ -16030,7 +16040,10 @@ ${e.o.says}`;
             return;
           case "full":
             if (!this.mayMoveOn()) return;
-            if (this.heardHello.has(from)) return this.moveOn(this.lobby + 1);
+            if (this.heardHello.has(from)) {
+              noteWorld("room", { state: "full", people: this.peers.size });
+              return this.moveOn(this.lobby + 1);
+            }
             if (this.fullBefore.size < 50) this.fullBefore.add(from);
             return;
         }
@@ -17384,13 +17397,23 @@ ${e.o.says}`;
     settings: currentSettings()
   });
   var GO_UNANSWERED_S = 10;
-  var listenForStaying = (answer, stayed, session2, saysWhy) => {
+  var noteDoor = (how) => {
+    const began = performance.now();
+    let told = false;
+    return (result) => {
+      if (told) return;
+      told = true;
+      const word = result === "dealt" ? "stayed" : result === "refused" ? "failed" : result;
+      noteWorld("door", { ...how ? { how } : {}, result: word, ms: performance.now() - began });
+    };
+  };
+  var listenForStaying = (answer, stayed, session2, saysWhy, went) => {
     let over = false;
     let timer;
     const stop = () => {
       over = true;
       if (timer !== void 0) clearInterval(timer);
-      removeEventListener("pagehide", stop);
+      removeEventListener("pagehide", gone);
     };
     const no6 = saysWhy ? "dealt" : "refused";
     const once = (why) => {
@@ -17398,7 +17421,11 @@ ${e.o.says}`;
       stop();
       stayed(why);
     };
-    addEventListener("pagehide", stop);
+    const gone = () => {
+      if (!over) went();
+      stop();
+    };
+    addEventListener("pagehide", gone);
     if (answer === false) {
       once(no6);
       return;
@@ -17433,6 +17460,11 @@ ${e.o.says}`;
       const immersive = opts.immersive ?? !!opts.xrSession;
       const lastWords2 = sendLastWords();
       const browser = window.nswp;
+      const note = noteDoor(opts.ask ? "link" : void 0);
+      const stay = (why) => {
+        note(why);
+        opts.stayed?.(why);
+      };
       if (typeof browser?.navigate === "function") {
         const handed = carried(opts, immersive);
         await new Promise((done) => setTimeout(done, 0));
@@ -17449,7 +17481,7 @@ ${e.o.says}`;
           saysWhy = browser.can?.("navigateReason") === true;
         } catch {
         }
-        if (opts.stayed) listenForStaying(answer, opts.stayed, opts.xrSession ?? null, saysWhy);
+        listenForStaying(answer, stay, opts.xrSession ?? null, saysWhy, () => note("went"));
         if (answer === void 0) opts.unanswered?.();
         return;
       }
@@ -17463,11 +17495,12 @@ ${e.o.says}`;
       if (airlock) {
         const to = await toLocal(buildAirlockUrl(airlock, dest, carried(opts, immersive)));
         if (lastWords2) await lastWords2;
+        note("went");
         leavingOnPurpose();
         location.assign(to);
         return;
       }
-      showFallback(dest, opts.stayed);
+      showFallback(dest, stay);
     },
     /**
      * Take the visitor back to their own client's start place (spec §6.3): the
@@ -17486,6 +17519,7 @@ ${e.o.says}`;
       }
       const way = await toLocal(buildWayUrl(airlock, carried(opts, immersive)));
       await sendLastWords();
+      noteDoor("home")("went");
       leavingOnPurpose();
       location.assign(way);
       return true;
@@ -17506,6 +17540,7 @@ ${e.o.says}`;
       }
       const way = await toLocal(buildWayUrl(main2.url, carried(opts, immersive)));
       await sendLastWords();
+      noteDoor("main")("went");
       leavingOnPurpose();
       location.assign(way);
       return true;
