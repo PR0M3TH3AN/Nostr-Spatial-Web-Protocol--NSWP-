@@ -10,6 +10,8 @@
   so any kit world can use them; the Forge is where a maker puts them together.
 - **When:** after [forge-worlds-are-bitportal-worlds](forge-worlds-are-bitportal-worlds.md) is done. That item's "a
   world's own game UI waits for a Forge UI system" is this.
+- **Related (2026-12-21):** [forge-place-on-the-player](forge-place-on-the-player.md): holsters, a backpack and wrist menus
+  set by hand in VR, in Forge.
 - **State (2026-12-15):** [Woodland Dive and the first editor](../forge-game-hud.md) are implemented locally. The standalone catalog, shared actor authority and device measurements remain open.
 
 ## Wanted

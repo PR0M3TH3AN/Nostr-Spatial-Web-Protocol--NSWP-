@@ -10,6 +10,8 @@
 - **Who:** the playground first (the agents session, its world format and
   its body), as seats were (`seats-and-solid-things`); then the kit and
   NSWP-17 by the names below. Not briefed to build.
+- **Related (2026-12-21):** [what-you-can-touch](what-you-can-touch.md): the
+  mark that shows where a thing can be taken sits at its `grip`.
 - **State (2026-12-08):** live in kits 0.105.0 and 0.106.0 (NSWP 761, 763, 765, 768, 770): a held thing in the
   Docent's palm, by a said grip, carry and muzzle, and in a visitor's own hand in a headset with the artist's newer
   hands. Left, the owner's: the dart blaster is signed again and published (2026-12-03); the other five starter items

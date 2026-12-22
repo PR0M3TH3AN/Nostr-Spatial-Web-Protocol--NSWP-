@@ -83,13 +83,13 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   doors in Cyberspace; each 360 picture is sharp and still, no water, and the Cyberspace door is as it was. See 109 below.
 - **110. The Agents tab in BitBrowser** (five minutes; BitBrowser 19s is in the update feed): turn on Settings ›
   BitLogin › "Agents tab", see BitPortal's Agents page open beside you, quit and reopen and it is back once. See 110 below.
-- **113. Setting the Forge's Quest target** (two parts, eight minutes; ready on the live Forge): one press runs nine views
-  and sends the result to BitPulse, then a short sculpting pass. Nothing goes to the laptop. See 113 below.
-- **111. The Forge over water: brush, hands and the menu's guide lines** (five minutes; live since 2026-12-21, Forge build
-  1597b58f): sculpt over Lantern Tarn's lake; the brush and your hands stay in front of the water, and a guide line shows
-  only when you reach for a menu panel or the keyboard. See 111 below.
-- **116. Typing over a world with something in your hand** (two minutes; once kit 0.173.0 is live): hold the Grove's
-  ball, type on the headset's own keyboard, close it; the ball is still in your hand and nothing behind the keys was
+- **113. Setting the Forge's Quest target**: **done in the Quest's own browser, 2026-12-22** (speed test and sculpting).
+  Once more in BitBrowser when its next speed build is out; the orchestrator says when. See 113 below.
+- **111. The Forge over water: brush, hands and the menu's guide lines** (five minutes; live since 2026-12-21): sculpt over
+  Lantern Tarn's lake; the brush and your hands stay in front of the water, and a guide line shows only when you reach for a
+  menu panel or the keyboard. Nothing to type. See 111 below.
+- **116. Typing over a world with something in your hand** (two minutes; live since kit 0.173.0, 2026-12-22): hold the
+  Grove's ball, type on the headset's own keyboard, close it; the ball is still in your hand and nothing behind the keys was
   pressed. See 116 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
@@ -111,8 +111,7 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   menu opens. See 83 below.
 - **85. The arch as a toggle, in a game** (three minutes; once COMBATRIG takes up the next kit release): your "I see
   the arch icon as a toggle" of 2026-12-14. See 85 below.
-- **86. Can the meter's report send itself?** (five minutes; once the next kit release is live): whether a world may
-  send its meter report to the laptop by itself, so you can stay in VR. See 86 below.
+- **86. Can the meter's report send itself?** Skip it (2026-12-21): reports go through BitPulse now, not to the laptop.
 - **88. The room's notice in one line, and More** (five minutes; live since kit 0.158.0): "You are in the room" in
   one line, the rest behind More, pressed by the trigger in VR; and Sign in in sight on your phone. See 88 below.
 - **89. Crossing in VR from world to world, with no white page** (five minutes; BitBrowser 18w, live since kit
@@ -187,18 +186,19 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 
 ## The laptop's certificate, for every page served from it
 
-Pages at `https://192.168.68.82:…` are served by this laptop only, with a
-certificate made on it. A device warns about it the first time. Before
-accepting, check the fingerprint it shows is this one (SHA-256):
+Pages at the laptop's own address on the home network are served by this
+laptop only, with a certificate made on it. The address isn't written here:
+this page is public. The service prints it as it starts. A device warns
+about the certificate the first time. Before accepting, check the
+fingerprint it shows is this one (SHA-256):
 
 `73:F7:D2:09:EA:F3:79:5B:27:BF:FF:DC:DF:F3:BA:BA:BC:59:82:84:6C:00:88:39:A1:AA:86:62:6C:AF:29:08`
 
-It changed on 2026-12-14, when the laptop's motherboard was replaced (its
-address is now 192.168.68.82; before, .84 and .85, and the fingerprint began
-`6B:36:EE:5B`). The local service makes a new certificate when the machine's
-addresses change, so a device that accepted the old one warns once more.
-Older checks below that name .84 or .85 mean this laptop: use .82. The service
-prints the current fingerprint as it starts, and that is the one to trust:
+It changed on 2026-12-14, when the laptop's motherboard was replaced (before, the
+fingerprint began `6B:36:EE:5B`). The local service makes a new certificate
+when the machine's addresses change, so a device that accepted the old one
+warns once more. The service prints the current fingerprint as it starts,
+and that is the one to trust:
 
 ```bash
 journalctl --user -u nswp-local-sites -n 40 --no-pager
@@ -218,9 +218,8 @@ the hands in VR", and then "ok lets draw the hands last". Read from the
 code, today's headset menu is painted over the hands. Nobody has looked in
 a headset.
 
-1. On the same visit, go to `https://192.168.68.84:4301/` (the Gallery's
-   local copy), or to `https://gallery.bitblocks.network/` (the live one,
-   kit 0.87.0). Either will do.
+1. On the same visit, go to the Gallery, by a door or your list of places
+   (the live one, kit 0.87.0 or later).
 2. On the current kit enter VR, raise a wrist and select the forearm Arch.
 3. Hold each hand in front of the menu, then to its edges.
 
@@ -350,8 +349,9 @@ not on the internet and is never deployed.
 
 1. On the Quest, open **BitBrowser** (it shows as Wolvic, in the app library
    under Unknown sources), not the Quest's own browser.
-2. Go to `https://192.168.68.84:4301/trial-pages/bitbrowser-panel/`. The
-   first time, check the certificate's fingerprint (at the top of this page) before accepting.
+2. Open the trial page `bitbrowser-panel` from the laptop (ask the
+   orchestrator to bring it up on the headset; nothing to type). The first time, check the
+   certificate's fingerprint (at the top of this page) before accepting.
 3. Press **Enter VR**. The room is one colour that slowly changes.
 4. Pull the **trigger**. A white window should open in front of you.
 5. Try its text box, then its **Close** button with the trigger. Then open
@@ -1455,9 +1455,8 @@ through, so its card comes up.
 In the Starter Home you walked into the Grove's door in BitBrowser, nothing happened, and every door stayed dead. Now,
 when a door doesn't open, you're put a step back out of it, told so, and the door works again.
 
-Install BitBrowser's newest test build first (on the headset: "Download the newest test build" at
-http://192.168.68.84:8898/). Doors that check out now go straight through, so for this check turn on BitBrowser's
-Settings > Privacy > "Ask at each door", and turn it off again after. In BitBrowser, open the Grove (or any of our
+Take BitBrowser's newest build first (on the headset: Menu → Updates → Check for updates). Doors that check out now go straight
+through, so for this check turn on BitBrowser's Settings > Privacy > "Ask at each door", and turn it off again after. In BitBrowser, open the Grove (or any of our
 worlds) and press Enter VR.
 
 1. Walk into any door with the stick. BitBrowser's own card comes up for it. Choose Stay.
@@ -1511,8 +1510,8 @@ for BitLogin:
 
 ## 74. BitBrowser with no questions (five minutes; build bitbrowser-noask3, 2026-12-09)
 
-Your "these are annoying. can we make the ui just do the thing", built. Install bitbrowser-noask3 from
-http://192.168.68.84:8898 (BitBrowser's page there; its SHA-256 begins 5565a05d). Then:
+Your "these are annoying. can we make the ui just do the thing", built. It is in every build since
+bitbrowser-noask3: take the newest (Menu → Updates → Check for updates). Then:
 
 1. Go into a world with a microphone button and turn it on. It should just turn on, with no question.
 2. Go into a world that signs you in. It should use your saved sign-in with no question.
@@ -1551,8 +1550,8 @@ world the window it opens, so BitLogin's sign-in shows as a panel over the world
 with the window open, the window stays in the flat browser, the sign-in isn't lost, and Back into VR gives your hands
 back.
 
-Install the newest test build from http://192.168.68.85:8898/apk (the laptop's page; any build from
-bitbrowser-windows-2026-12-11 on has these steps). Builds since then are signed with the desktop's test key, so if
+Take the newest build (Menu → Updates → Check for updates; any build from bitbrowser-windows-2026-12-11 on has these
+steps). Builds since then are signed with the desktop's test key, so if
 the BitBrowser you have came from the laptop, uninstall it first (its settings, saved sign-ins, site storage and tabs
 go with it); a desktop build installs over another. Then:
 
@@ -1577,7 +1576,7 @@ go with it); a desktop build installs over another. Then:
    - Expect: BitLogin's window opens over the room as in step 2, without leaving VR, on its account page.
 
 - Say: what you saw at each Expect, and where it differed.
-- If anything goes wrong, notes and screenshots can go from the drop page at http://192.168.68.85:8898/.
+- If anything goes wrong, tell the orchestrator in a sentence what you saw.
 
 One more, for the sign-in without a phone: in BitBrowser's flat browser, open https://webauthn.io and press
 **Register** with any name. Say whether a passkey was offered and made, or nothing happened or it failed. If it fails,
@@ -1622,7 +1621,8 @@ cd ~/Documents/GitHub/Nostr-Spatial-Web-Protocol--NSWP- && git pull && npm run b
 npm run serve:local -- --lan --https --site sites/forge/dist
 ```
 
-On the Quest's browser, open the address it prints (on this laptop's Wi-Fi today, https://192.168.68.85:4300/). Then:
+**Since 2026-12-15 the Forge is live, and check 87 does this there, with no address to type.** The steps here are kept as a
+record, for a copy served from the laptop:
 
 1. Read the two signs ahead. Both should be whole and side by side.
 2. Choose **Add ground** from the bar (a mound with a plus), point at the hills, hold the trigger and sweep. A hill
@@ -1683,8 +1683,7 @@ says it carries a reload of the VR page in every build, so the kit should take y
 world during a sign-in and goes back into VR whenever BitBrowser hands VR back; this build keeps the world awake under
 BitLogin's window, hands VR back after a sign-in, logs each step of the hand-off, and adds Tabs inside a world.
 
-Install the build from http://192.168.68.85:8898/apk (bitbrowser-signin-vr-2026-12-11.apk, SHA-256 2043e460…fcd86,
-signed with the desktop's test key, so it installs over your current build). Then:
+Take the newest build (Menu → Updates → Check for updates; any build from bitbrowser-signin-vr-2026-12-11 on). Then:
 
 1. Open BitBrowser, press the door into Cyberspace, and in the room's menu, You, press **Sign in**. Sign in by phone.
    - Expect: after "You're signed in" the window closes and you are back in the room, in VR, with your hands, signed
@@ -1707,8 +1706,7 @@ signed with the desktop's test key, so it installs over your current build). The
 whatever search engine you pick, and BitPortal's address is no longer written into the browser. BitPortal's worlds
 are one place for permissions: one yes to the microphone covers all of them, and any other site asks for itself.
 
-Install the build from http://192.168.68.85:8898/apk (bitbrowser-door-place-2026-12-14.apk, SHA-256 c418d01f…eaef88,
-signed with the desktop's test key, so it installs over your current build). Then:
+Take the newest build (Menu → Updates → Check for updates; any build from bitbrowser-door-place-2026-12-14 on). Then:
 
 1. On the home page, press the door with nothing typed.
    - Expect: straight into Cyberspace in VR, as before.
@@ -1784,10 +1782,13 @@ pull of the trigger in VR may send it. A world can't reach the laptop's drop pag
 world's content rules refuse), so the laptop now also takes reports over https, at the address its pages already use.
 Tried only in a made-up headset. Do it first in BitBrowser, then in the Quest's own browser. The laptop must be on.
 
-1. Open `https://192.168.68.82:4300/`. If a certificate warning comes up, check the fingerprint against the one at the
+**Skip this one (2026-12-21):** nothing goes from a device straight to the laptop any more; reports go through BitPulse
+([bitpulse-for-everything](backlog/bitpulse-for-everything.md)). The steps are kept as a record.
+
+1. Open the laptop's own address, port 4300. If a certificate warning comes up, check the fingerprint against the one at the
    top of this page (it begins `73:F7:D2:09`), and accept.
-2. Open `https://workshop.bitblocks.network/meter-check/?meterTo=192.168.68.82:4300`. If the browser asks to look for
-   or connect to devices on your local network, allow it, and remember what it said.
+2. Open `https://workshop.bitblocks.network/meter-check/` with `?meterTo=` and the laptop's address and port. If the
+   browser asks to look for or connect to devices on your local network, allow it, and remember what it said.
 3. Press **Start**. In VR the view is dark blue: wait about 10 seconds. When it turns amber and the controllers buzz,
    pull the trigger. Green means done.
 4. Come back to the check page (leave VR if you are still in it) and read its five lines.
@@ -2262,7 +2263,18 @@ after a restart.
 5. Leave VR: the world is where you left it.
 Send what you saw at 2 and 3, and the log lines.
 
-## 111. The Forge over water: brush, hands and the menu's guide lines (five minutes; live since 2026-12-21, Forge build now 1597b58f)
+## Checks 111 to 118: getting there without typing (2026-12-22)
+
+You never type an address on the Quest. Each check below starts from a door, a menu or a button.
+
+- **The Forge:** go in by its door in Cyberspace or from your list of places, then press **VR**. For a test,
+  use the wrist menu: **Worlds → Performance tests**. Once the Forge is live with kit 0.173.0 there is a shorter way: a
+  **Quest tests** panel stands in front of you as VR begins, and **Quest tests** is a row in Travel and in Worlds.
+- **BitBrowser:** update it first, **Menu → Updates → Check for updates**. The feed offers the Dev 2026-12-21-voice build.
+- **VR starts in BitBrowser now.** You, on 2026-12-22, with the build before that one: "yes it did start in vr now". If VR
+  doesn't start at the first press, open the menu with the arch at the top right, press VR there, and say so.
+
+## 111. The Forge over water: brush, hands and the menu's guide lines (five minutes; live since 2026-12-21)
 
 **Why:** your words to Codex on 2026-12-21: "the water is rendering over top of the arms the brush tool. also the
 pointers for the menu. those back in a way that that they're only visible when the user is trying to access menu
@@ -2271,8 +2283,8 @@ see-through) while you edit, and a guide line shows only when you aim at a panel
 never through the empty middle of the palette. Tried only in a made-up headset (138 wrist checks, 329 stereo checks).
 In BitBrowser on the Quest:
 
-1. Open https://forge.bitblocks.network/?recipe=/lantern-tarn.json (or, on the wrist, **Worlds → Performance tests →
-   Lantern Tarn · Builders**) and enter VR. Walk or move the map until the lake is in front of you.
+1. In the Forge, press **VR**. On the wrist, choose **Worlds → Performance tests → Lantern Tarn · Builders**. Walk or
+   move the map until the lake is in front of you.
 2. Turn your left wrist and press **Forge**. Choose **Raise**. Point the right controller at the ground near the shore,
    then sweep the brush sphere out over the water and back. Crouch, stand, and turn your head while you do.
    - Expect: the translucent sphere is always drawn in front of the water, from every angle, with no flicker. Where
@@ -2300,7 +2312,7 @@ In BitBrowser on the Quest:
 were not reaching for the menu, or failed to show when you were; whether 2 cm early feels too soon or too late; and
 anything that stuttered over the water.
 
-## 112. The picker build: files, staying signed in, dictation, keyboard, sign-in popup, saving (ten minutes; BitBrowser 2026-12-21-picker is in the update feed)
+## 112. The picker build: files, staying signed in, dictation, keyboard, sign-in popup, saving (ten minutes; in every BitBrowser build since 2026-12-21-picker)
 
 Added 2026-12-21. The weekend's Dev build (`bitbrowser-dev-2026-12-21-picker.apk`) changed the Agents workspace, the
 file picker, dictation and saving files, and none of it has been seen on a headset yet. Update BitBrowser first. Each
@@ -2323,6 +2335,10 @@ part stands alone; do the ones you have time for and say which you skipped.
    - If it says something else instead, send its exact words. For example: "Set up keyboard voice in a regular tab
      first", "Allow BitBrowser microphone access in Quest settings" or "Keyboard voice unavailable".
    - The panel also shows "App mic: … · Site mic setting: …". Send that line.
+   - **Changed 2026-12-22:** you found that a voice message with the keyboard's microphone froze the screen, which then went
+     black. In the build 2026-12-21-voice its listening box opens in front of the Agents menu. Nobody has tried that on a
+     Quest yet: does it still freeze or go black? The first use downloads a 41 MB speech model, so wait for the bar to fill.
+     Listening ends at the first pause of about a second: speak without a break, or press again.
 6. **Saving a file.** In Agents, open a file someone sent and save it (or any page that offers a generated download).
    - Expect: a Save question in the same panel. Press Save, then open Files › All downloads and Refresh: is the file
      there, with the right name, and does it open?
@@ -2331,46 +2347,51 @@ part stands alone; do the ones you have time for and say which you skipped.
 **Say:** for each part, whether it worked, and the exact words of any message you didn't expect. Photos of the picker
 in Grid and Large help.
 
-## 113. Setting the Forge's Quest target (two parts, about eight minutes; ready on the live Forge)
+## 113. Setting the Forge's Quest target (done in the Quest's own browser, 2026-12-22; in BitBrowser again later)
 
-**Changed 2026-12-21, evening, on your word:** "It should all go through bitpulse." Nothing goes from the headset to the
-laptop any more: no log, no address to type, no screenshots. You press send, and the orchestrator reads the result in
-BitPulse. The old parts A and B are replaced by A below. Anything you already did for the sculpting part still counts.
+**Why:** you asked for a laptop target that puts the Quest near 72 frames a second. These runs are the Quest's half.
 
-**Why:** you asked for a laptop target that puts the Quest near 72 frames a second. BitPulse already holds four of these
-runs from your Quest, 18 to 20 December, on older builds: about 27 to 49 frames a second, depending on the view. This run
-shows where the present build stands. The same test on the laptop then gives the other half.
+**Done by you on 2026-12-22 (UTC), in the Quest's own browser: the speed test and the sculpting.** You said: "ok i ran both
+tests in the quest browser. They were ok. Seemed pretty smooth. The terrain edit was maybe half a second lag and longer
+strokes took longer than that". And: "i saw that we were hitting about 80FPS in quest browser at some point in the terrain
+edit test."
 
-**A. Bellwater, once (about four minutes)**
+| Bellwater 640 m, nine views | Frames a second, on average |
+|---|---:|
+| The Quest's own browser, two runs | 65.4 and 66.6 |
+| BitBrowser, one run the same evening | 43.7 |
+| Four older runs, 18 to 20 December, older builds, probably BitBrowser | 34 to 37 |
 
-1. In BitBrowser, open https://forge.bitblocks.network/?example=stress640 and wait until it has loaded. No VR button at the
-   bottom? Press the mark in the corner, then **View → Enter VR**.
-2. A **Quest 3S test** sign stands in front of you. Point at its orange button and pull the trigger, then press **I confirm
-   72 Hz · Run & send**, or **Quest 3S · Run & send** if that is what it says.
-3. Look straight ahead and touch nothing. It moves you between nine views, with fades. Opening the menu stops it.
-4. Open **View** again. It should say **BitPulse received**, with a short code. That's all: the orchestrator finds it.
+What follows from it: [BitBrowser as smooth as the Quest's browser](backlog/bitbrowser-as-smooth-as-the-quest-browser.md) and
+[the ground follows the hand](backlog/forge-ground-follows-the-hand.md).
 
-The sign is new since 21 December and hasn't been tried on a Quest or in BitBrowser. If it isn't there, use the wrist: **View
-→ Quest 3S · BitPulse comparison**, then the same button.
+**Still wanted, when the orchestrator says a new build is ready:** part A in BitBrowser and in the Quest's own browser, on the
+same evening. Then part B, once the Forge's faster ground is live. Nothing goes to the laptop: you press Send, and the
+orchestrator reads the result in BitPulse.
 
-What it sends: the build, "Quest 3S", 72 Hz, and for each view the frame times, draws and triangles. No name, key
-or position. BitPulse keeps it for 167 hours; as with any website, the server sees your internet address.
+**A. Bellwater, once in each browser (about four minutes)**
+
+1. In the Forge, press **VR**. On the **Quest tests** panel press **Speed test · 4 minutes**. No panel there yet? On the wrist:
+   **Worlds → Performance tests → Bellwater 640 m · Streaming**, then **VR** again if you left it, and the orange button on the
+   sign in front of you.
+2. Press **Start**, or the button that names the Quest 3S on the older sign. Look straight ahead and touch nothing. It moves
+   you between nine views, with fades. Opening the menu stops it.
+3. Read the result and press **Send**. The older sign sends by itself at the end. It should say that BitPulse received it.
+
+What it sends: the build, the headset, the refresh rate, and for each view the frame times, draws and triangles; in the new
+form also the browser with its version, and the day. No name, key or position. BitPulse keeps it for 167 hours; as with
+any website, the server sees your internet address.
 
 **B. Sculpting fully zoomed out (about four minutes)**
 
-1. Open https://forge.bitblocks.network/?recipe=/lantern-tarn.json and enter VR. Turn the wrist, then **Forge → Settings
-   → Performance monitor**. A small readout appears: frames per second, the headset's Hz and the longest frame.
-2. On the wrist, **View → Fit**, so the whole map is on the table. Then choose **Raise**.
-3. Make three strokes with the default brush, each about a hand's length across the table. Note roughly the lowest frames
-   per second you saw.
-4. Hold **A** until the brush sphere is about 8 cm across on the table, and make three more strokes. Note it again.
-5. Say how the ground followed your hand: **instant**, **a beat behind** or **laggy**.
+1. On the **Quest tests** panel press **Sculpting · 4 minutes**: it opens the map on the table, with Raise chosen and the frame
+   rate showing. No panel there yet? On the wrist: **Worlds → Performance tests → Lantern Tarn · Builders**, then **Forge →
+   Settings → Performance monitor**, **View → Fit**, and **Raise**.
+2. Make three strokes with the default brush, each about a hand's length across the table.
+3. Hold **A** until the brush sphere is about 8 cm across on the table, and make three more.
+4. Say how the ground followed your hand: **instant**, **a beat behind** or **laggy**.
 
-**Tell the orchestrator:** "A done", the two numbers from B and your one word. Say if anything stuttered, went grey or
-reloaded.
-
-**What it can't show yet:** how long the headset's graphics chip took, which a web page can't read on a Quest. BitBrowser
-will give that to BitPulse in a later build.
+**Tell the orchestrator:** which browser, your one word from B, and whether anything stuttered, went grey or reloaded.
 
 ## 114. The Agents menu in VR (ten minutes; live since 2026-12-21, BitPortal 3042d5e on kit 0.171.0)
 
@@ -2393,12 +2414,13 @@ be signed in with BitLogin and paired with the laptop (you already are).
 **Say:** whether the panel was readable, whether switching and drafts behaved, how the long reply paged, and whether
 "VR test" came back answered.
 
-## 115. Which keys the headset's keyboard has (two minutes; ready now, nothing new to install)
+## 115. Which keys the headset's keyboard has (two minutes; ready now)
 
 This settles how people in a headset will talk to an agent in their own words. Do it once in Meta's own browser and once
 in BitBrowser.
 
-1. **Open any BitPortal world in VR,** open **Chat** from the menu and press the box you write in.
+1. **Go into any BitPortal world in VR** (in BitBrowser, the home page's door; in Meta's browser, a world you have open or in
+   your history), open **Chat** from the menu and press the box you write in.
    - Say: which of these keys are on the bottom row: **Speak**, **Paste**, **Headset's keyboard**?
 2. **If "Headset's keyboard" is there, press it.**
    - Say: is there a microphone on the keyboard that comes up, and does speaking fill the box?
@@ -2407,7 +2429,7 @@ in BitBrowser.
 
 You don't need to send the message. A missing key is an answer too.
 
-## 116. Typing over a world with something in your hand (two minutes; once kit 0.173.0 is live)
+## 116. Typing over a world with something in your hand (two minutes; live since kit 0.173.0, 2026-12-22)
 
 While the headset's own keyboard is up, your hands are the keyboard's: the world keeps drawing and sounding, and takes
 nothing from them.
@@ -2426,8 +2448,10 @@ nothing from them.
 If you are signed in already, step 2 will show your account instead of the sign-in button. That is fine: say so and stop there,
 or do the check in a private window.
 
-1. In BitBrowser on the Quest, open https://portal.bitblocks.network and, **before entering VR**, press **Sign in** at the
-   top.
+There is no menu path to the front page yet, so nothing to type: if it isn't among your open tabs or your history in
+BitBrowser, skip steps 1 and 2 and do step 3, from the home page's door.
+
+1. In BitBrowser on the Quest, go to BitPortal's front page and, **before entering VR**, press **Sign in** at the top.
    - Expect: your room opens with one large **Sign in** button in the middle of the view.
 2. **Enter VR without pressing it.**
    - Expect: the menu opens in front of you on **You**, with Sign in first, and stays open.
@@ -2436,3 +2460,19 @@ or do the check in a private window.
    - Expect: you can finish signing in without losing your place.
 
 **Say:** what each step did, and whether anything was too far away, too small or hard to press.
+
+## 118. Pressing VR before the menu is open (two minutes; once the Forge is live with kit 0.173.0)
+
+VR starts in BitBrowser since its build 2026-12-21-vrstart, as you found on 2026-12-22. This checks the kit's own fix, which
+every headset browser gets, and which hasn't been tried on a Quest.
+
+1. In BitBrowser on the Quest, go to the Forge from a door or from your list of places, and stay on the flat page.
+2. **As soon as the bar with VR shows at the bottom, point at VR and press once.** Leave the menu closed.
+   - Expect: VR starts at that first press.
+3. **Leave VR, press somewhere on the world, and move your hand.**
+   - Expect: the view stays still. It doesn't follow your hand.
+
+The bar goes away by itself once the Forge has loaded. If it has gone before you press, open the menu with the arch at the
+top right and press VR there, and say that it went too soon.
+
+**Say:** whether the first press started VR, and whether the view ever followed your hand.

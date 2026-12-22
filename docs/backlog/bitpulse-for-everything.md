@@ -21,5 +21,7 @@
 - **Decided 2026-12-21:** the Forge's new speed test result may be sent when someone has read it and presses Send, also
   where the browser says not to track. The owner's answer: "Yes, allow it". The Forge's README promised otherwise, so its
   wording changes first. The daily totals and the older reports still honour that signal.
+- **Asked 2026-12-22 (UTC):** every test and debug log says which browser, build and headset it ran in
+  ([tests-say-where-they-ran](tests-say-where-they-ran.md)).
 - **Done when:** the orchestrator can answer "is it working, is it fast, what broke?" for each app from BitPulse alone, and
   the laptop route is gone from BitBrowser.

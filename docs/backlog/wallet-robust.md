@@ -6,6 +6,8 @@
   BitLogin's panel over BitPortal's room, signed in, the wallet's screen
   saying "Your wallet couldn't be opened. Nothing was changed."
 - **Who:** the Bitlogin session. Briefed the same hour.
+- **Related (2026-12-21):** [standing-payments](standing-payments.md), renewals
+  paid from this wallet by rules the person set.
 - **State (2026-12-08):** live: the mends below, each released on the owner's word, the refresh mend's last correction
   (d3b2b37) included; and since, on bitlogin.network, restoring from the key at mints that pass the trial (BitLogin
   68, 2026-11-26), the wallet's opening (BitLogin 80, 2026-12-03) and the wallet door's store opened again (BitLogin

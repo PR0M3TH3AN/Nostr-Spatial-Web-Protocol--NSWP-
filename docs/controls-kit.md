@@ -2227,6 +2227,7 @@ controls.setPresence("quiet");  // a game: the same console, the keyboard the wo
 controls.setPresence("hidden"); // a cutscene, or a world that draws these itself
 
 controls.setPlaying(true);      // a round begins: the bar steps aside, one mark in the corner
+                                // (a second and a half later where no press of theirs began it, so a press on its way still lands)
 controls.setPlaying(false);     // the round is over: the bar is back at once
 ```
 

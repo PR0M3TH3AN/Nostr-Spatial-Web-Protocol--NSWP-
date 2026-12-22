@@ -156,7 +156,8 @@ try {
   {
     const { ctx, page, view, shown, box } = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     await page.evaluate(() => window.__nswpTest.controls.setPlaying(true));
-    await page.waitForTimeout(500);
+    // The bar stays a moment where no press of theirs began the round (ui/bar-stays.ts).
+    await page.waitForTimeout(2500);
     const mark = await box(".quiet");
     const bg = await page.evaluate(() => getComputedStyle(document.querySelector("nswp-hud").shadowRoot.querySelector(".quiet")).backgroundColor);
     check("a round played on a phone: the mark floats alone, smaller, with no tile behind it, and no bar", !!mark && mark.width < 44 && /rgba\(0, 0, 0, 0\)|transparent/.test(bg) && !(await shown(".bar")), { mark, bg });
