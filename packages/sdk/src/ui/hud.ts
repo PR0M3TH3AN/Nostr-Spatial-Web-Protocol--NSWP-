@@ -25,7 +25,8 @@ import { onClientSignIn, setMenuPlace } from "../client-frame.js";
 import { plainPress } from "../means.js";
 import { placeAll, rowsKept } from "./rows-kept.js";
 import { keysKept } from "./bar-keys.js";
-import { createBarStays, createNearing } from "./bar-stays.js";
+import { createBarStays, createNearing, createVrMay } from "./bar-stays.js";
+import { headsetBrowser } from "../headset-browser.js";
 import { ICONS, type IconName } from "./icons.js";
 import { portHere, type WorldPort } from "./port.js";
 import { keepSheet } from "./sheet-box.js";
@@ -2019,6 +2020,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   document.addEventListener("visibilitychange", pressOver);
 
   const barStays = createBarStays();
+  const vrMay = createVrMay(headsetBrowser(), (navigator as { xr?: Parameters<typeof createVrMay>[1] }).xr);
   let lastPress = -Infinity;
   let stayFrame = 0;
   let stayAt = 0;
@@ -2058,7 +2060,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (up && view.presence !== "quiet") up = false;
     if (up) view.presence = "full";
     // The world has taken the screen by itself: the bar stays a moment, so a press on its way to it still finds it.
-    else if (barStays.drawn(view.presence === "full", view.presence === "quiet" && view.hud !== "own" ? performance.now() - lastPress : 0) && view.presence === "quiet") {
+    else if (barStays.drawn(view.presence === "full", view.presence === "quiet" && view.hud !== "own" ? performance.now() - lastPress : 0, vrMay(view.hotbar.some((i) => i.id === "vr"))) && view.presence === "quiet") {
       view.presence = "full";
       if (!stayFrame) stayFrame = requestAnimationFrame(stayOn);
     }

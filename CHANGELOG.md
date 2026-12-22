@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **At a desk with no headset, a world that takes the screen has it at once again.** In 0.173.0 the whole bar stayed up to 8 seconds, over the world's own buttons (the Forge's "Worlds" and undo). It now stays only where VR can be entered from it: a headset's browser, or a computer with a headset plugged in.
+
 ## 0.173.0
 
 - **The kit's plugin, cut for kit 0.173.0** (`plugins/bitportal-kit/`, version 0.173.0): changed since kit 0.172.0: write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
