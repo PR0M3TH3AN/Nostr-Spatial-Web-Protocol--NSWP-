@@ -122,6 +122,7 @@ void startWorld({
     }
     let guests: ((dt: number) => void) | undefined;
     let updateHud: ((dt:number)=>void) | undefined;
+    let tests: ((now:number)=>void) | undefined;
     let refreshTools: (() => void) | undefined;
     const environment = kit.scene.getObjectByName("environment");
     if (environment) environment.visible = false;
@@ -375,6 +376,12 @@ void startWorld({
             offered=false;kit.controls.add();kit.closeEditor?.();
           }});
         }
+        if (!visiting || stress640) {
+          try {
+            const {questTests,whereItRan}=await import("./quest-tests.js");
+            tests=questTests(kit,forge,{bellwater:stress640,start:!source && o.from==="new",where:()=>whereItRan(navigator.userAgent,runningBuild()??"?")});
+          } catch { /* The tests are extra. The map and its tools work without them. */ }
+        }
         updateHud = gameInterface(kit, forge, level);
         kit.note("forge-ready", true);
         kit.note("picture-ready", true);
@@ -410,6 +417,7 @@ void startWorld({
         visibility: () => forge?.visibility.stats,
         stress:()=>pulse?{...pulse.report(),pages:forge?.blockout.plan?.pages,rooms:forge?.blockout.distantRooms}:null,
         adaptive: () => forge?.adaptiveReading(),
+        strokes: (clear?: boolean) => { if (clear) forge?.strokeClock.clear(); return forge ? structuredClone({ batches: forge.strokeClock.batches, ends: forge.strokeClock.ends }) : null; },
         // Only the simulated headset installs this marker before boot.
         ...("__xr" in window ? {freezeBudget:(on:boolean)=>forge?.frameBudget.freeze(on)} : {}),
         sky: () => forge?.blockout.atmosphere.reading(),
@@ -495,6 +503,7 @@ void startWorld({
           b.weather.fog,b.weather.tint,!!active,b.wind.vector.value);
         // The room can be ready while the arrival doors still cover the view.
         // Start the expedition, its wrist HUD and Mira together once inside.
+        tests?.(performance.now());
         if (!level || !kit.crossingActive?.()) updateHud?.(dt);
         guests?.(dt);
       },
