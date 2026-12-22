@@ -96,6 +96,20 @@ for (const [name, agent] of [["BitBrowser", BITBROWSER], ["the Quest's browser",
   }
 
 {
+  // A slow page, as the Forge is while it loads: under two seconds of a pointer's way take many more to be drawn.
+  const v = await visit(BITBROWSER);
+  const at = await v.until(v.vr, 20000);
+  await v.page.mouse.move(500, 100);
+  await v.play(true);
+  for (let i = 1; i <= 16; i++) { await v.page.mouse.move(500 + ((at[0] - 500) * i) / 16, 100 + ((at[1] - 100) * i) / 16); await v.page.waitForTimeout(200); }
+  await v.page.mouse.down();
+  await v.page.waitForTimeout(90);
+  await v.page.mouse.up();
+  const inVr = await v.until(() => v.ev(() => window.__nswpTest.state.xr === "presenting"), 15000);
+  check("a pointer more than three seconds on its way to VR still finds it", !!inVr, await v.heard());
+  await v.ctx.close();
+}
+{
   const v = await visit(BITBROWSER);
   const fine = await v.ev(() => matchMedia("(pointer: fine)").matches);
   await v.page.mouse.click(500, 250);

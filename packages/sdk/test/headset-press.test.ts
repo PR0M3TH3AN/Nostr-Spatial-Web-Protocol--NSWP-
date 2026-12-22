@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { headsetBrowser } from "../src/headset-browser.js";
 import { hasMouse, startsIntense } from "../src/fps.js";
-import { BAR_STAYS, createBarStays } from "../src/ui/bar-stays.js";
+import { BAR_STAYS, createBarStays, createNearing } from "../src/ui/bar-stays.js";
 
 const HEADSETS = {
   "BitBrowser (a Quest 3S's log)": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Mobile VR BitBrowser/1.5-2026-12-19u Wolvic/1.5-2026-12-19u",
@@ -79,6 +79,18 @@ describe("the bar, as a world takes the screen", () => {
     const { b } = taken();
     expect(b.frame(6000, false)).toBe(false);
     expect(b.drawn(false, LONG)).toBe(true);
+  });
+  it("waits for a pointer on its way to it, however slowly the page is drawn, and not for one that turns back", () => {
+    const box = { left: 400, right: 700, top: 600, bottom: 690 };
+    for (const [to, held] of [[1, true], [-1, false]] as const) {
+      const { b } = taken();
+      const nearing = createNearing();
+      let over = false;
+      for (let i = 0; i < 12; i++) over = b.frame(1200, nearing({ x: 500, y: 300 + to * i * 20 }, box)) || over;
+      expect(over, held ? "coming" : "going").toBe(!held);
+    }
+    const still = createNearing();
+    expect([still(null, box), still({ x: 1, y: 1 }, box), still({ x: 1, y: 1 }, box), still({ x: 1, y: 2 }, box)]).toEqual([false, false, false, true]);
   });
   it("goes as they press the world", () => {
     const { b } = taken();

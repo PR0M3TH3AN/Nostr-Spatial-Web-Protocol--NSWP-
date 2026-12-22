@@ -69043,6 +69043,16 @@ void main() {
 
   // packages/sdk/src/ui/bar-stays.ts
   var BAR_STAYS = { ms: 1500, most: 8e3, frame: 250, pressed: 1e3 };
+  function createNearing() {
+    let last = null;
+    return (at, box) => {
+      if (!at) return false;
+      const far = hypot(Math.max(box.left - at.x, 0, at.x - box.right), Math.max(box.top - at.y, 0, at.y - box.bottom));
+      const nearer = last !== null && far < last;
+      last = far;
+      return nearer;
+    };
+  }
   function createBarStays() {
     let was = false;
     let staying = false;
@@ -70925,7 +70935,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       stayFrame = 0;
       const ms = stayAt ? now - stayAt : 0;
       stayAt = now;
-      if (barStays.frame(ms, bar.matches(":hover"))) draw();
+      const coming = nearing(pointerAt, bar.getBoundingClientRect());
+      if (barStays.frame(ms, coming || bar.matches(":hover"))) draw();
       if (barStays.staying) stayFrame = requestAnimationFrame(stayOn);
       else stayAt = 0;
     };
@@ -70933,6 +70944,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       lastPress = performance.now();
       if (e.type === "pointerdown" && !e.composedPath().includes(host) && barStays.pressedWorld()) draw();
     };
+    const nearing = createNearing();
+    let pointerAt = null;
+    const onPointerAt = (e) => {
+      if (e.pointerType !== "touch") pointerAt = { x: e.clientX, y: e.clientY };
+    };
+    addEventListener("pointermove", onPointerAt, { capture: true, passive: true });
     const PRESSES = ["pointerdown", "keydown"];
     for (const type of PRESSES) addEventListener(type, onAnyPress, { capture: true, passive: true });
     const draw = () => {
@@ -71641,6 +71658,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         removeEventListener("keydown", onSummonKey, listening);
         removeEventListener("pointerdown", onGamePress, true);
         for (const type of PRESSES) removeEventListener(type, onAnyPress, true);
+        removeEventListener("pointermove", onPointerAt, true);
         cancelAnimationFrame(stayFrame);
         rowsSized?.disconnect();
         removeEventListener("keydown", onTabKey, true);

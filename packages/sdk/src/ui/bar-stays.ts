@@ -3,13 +3,28 @@
  * seconds after its page is up, when it has loaded: the whole bar went in that instant, and a press already on its way
  * to VR fell on the world behind it (the owner's Quest 3S, 2026-12-21; the same on the laptop with nothing touched).
  *
- * So the bar is there `ms` longer, to be pressed as ever, and for as long as the pointer is on it, `most` in all. It
- * goes at once, as it always has, where the visitor's own press began the game, or as they press the world.
+ * So the bar is there `ms` longer, to be pressed as ever, and for as long as the pointer is on it or on its way to it
+ * (nearer each frame: `createNearing`), `most` in all. It goes at once, as it always has, where the visitor's own press
+ * began the game, or as they press the world.
  *
  * Counted in frames drawn, none for more than `frame`: a page that stalls as it loads hears a press only after the
  * stall, and the bar must still be there then.
  */
+import { hypot } from "@nswp/core";
+
 export const BAR_STAYS = { ms: 1500, most: 8000, frame: 250, pressed: 1000 } as const;
+
+/** Asked once a frame while the bar stays: whether the pointer has come nearer to the box since the frame before. */
+export function createNearing(): (at: { x: number; y: number } | null, box: { left: number; right: number; top: number; bottom: number }) => boolean {
+  let last: number | null = null;
+  return (at, box) => {
+    if (!at) return false;
+    const far = hypot(Math.max(box.left - at.x, 0, at.x - box.right), Math.max(box.top - at.y, 0, at.y - box.bottom));
+    const nearer = last !== null && far < last;
+    last = far;
+    return nearer;
+  };
+}
 
 export interface BarStays {
   /** At each drawing: whether the world has the bar shown now, and how long since the visitor pressed anything. Returns whether to draw it. */
