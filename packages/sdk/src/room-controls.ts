@@ -37,7 +37,7 @@ import { LEVEL_WORDS, levelStep, nextLevel } from "./sound-store.js";
 
 import type { Presence } from "./presence.js";
 import { wasRefreshed } from "./stay.js";
-import { refusedWords } from "./refused.js";
+import { refusedForNow, refusedWords } from "./refused.js";
 import { tipEnded, type PayAnswer } from "./pay-answer.js";
 
 /**
@@ -889,11 +889,11 @@ export function addRoomControls(
   const ownRelays = (key: string | null | undefined): Promise<string[]> => (key ? relaysOf(key, { usual: usualRelays(), mine: true }) : Promise.resolve([]));
   /** They pressed the row while signed out: once they are signed in, their feed is what they asked for. */
   let wantsFeed = false;
-  const postNote = async (words: string): Promise<{ ok: boolean; said: string; id?: string }> => {
+  const postNote = async (words: string): Promise<{ ok: boolean; said: string; id?: string; again?: boolean }> => {
     const signed = await notes.sign({ kind: 1, content: words, tags: [] }).catch(() => null);
     // Whatever signed it, what is sent on is checked first: a real signature, on a note, saying what was written.
     const note = signed && verifyEvent(signed) && signed.kind === 1 && signed.content === words ? signed : null;
-    if (!note) return { ok: false, said: refusedWords("That wasn't sent: your sign-in said no.") };
+    if (!note) return { ok: false, said: refusedWords("That wasn't sent: your sign-in said no."), ...(refusedForNow() ? { again: true } : {}) };
     // Their own relays, the ones that have been answering first, and a few of the usual ones if too few of theirs
     // are up (relay-book.ts).
     const to = await sendWell(note, { own: await ownRelays(note.pubkey), usual: usualRelays() }).catch(() => null);

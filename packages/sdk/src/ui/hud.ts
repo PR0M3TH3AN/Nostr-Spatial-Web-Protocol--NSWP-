@@ -1431,6 +1431,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   /** Which side of it is up while it is open: what the room writes, or the visitor's own public feed. */
   let dockTab: "room" | "feed" | "letters" = "room";
   let chatDrawn = "";
+  /** The unsent post last put back in the box, so that it is put back once. */
+  let putBack = "";
   let chatNewest = "";
   let peekTimer: ReturnType<typeof setTimeout> | undefined;
   let goingTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1502,6 +1504,9 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (showing === "feed") {
       feedLead.textContent = f.lead;
       feedSaid.textContent = f.said;
+      // What didn't go for want of a moment is back in the box, once, and never over what they have written since.
+      if (f.unsent && f.unsent !== putBack && !chatField.value) chatField.value = f.unsent;
+      putBack = f.unsent;
       const nowSec = Math.floor(Date.now() / 1000);
       // Every word is set as text. A post may hold an address: it is shown as words, and nothing is fetched or opened.
       chatLines.replaceChildren(
@@ -1625,6 +1630,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     const trouble = dockTab === "feed" ? controls.feed.send(text) : dockTab === "letters" ? controls.letters.send(text) : controls.chat.send(text);
     chatHint.textContent = trouble ?? "";
     if (!trouble) chatField.value = "";
+    if (!trouble && dockTab === "feed") putBack = "";
     if (!trouble && dockTab === "feed") chatLines.scrollTop = 0;
     chatField.focus({ preventScroll: true });
   });

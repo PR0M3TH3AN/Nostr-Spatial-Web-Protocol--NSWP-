@@ -47,6 +47,11 @@ export interface FeedView {
   said: string;
   /** What the window says where they write: that it is public, as whom, and how a post is marked. */
   lead: string;
+  /**
+   * What they wrote, where it wasn't sent only because their sign-in asked for a moment: a renderer puts it back in
+   * the box, if the box is empty, so that trying again is one press. "" for nothing.
+   */
+  unsent: string;
   /** The most characters in one post written here. */
   limit: number;
   /** A post here can be asked to be deleted: the visitor's sign-in address can be asked to sign that. */
@@ -70,8 +75,11 @@ export interface FeedOptions {
    * the world that asked (protocol/10-identity.md, "Signing from a world"), and the visitor is told so.
    */
   marked?: string;
-  /** Sign and send what they wrote. Resolves to a few words on how it went, whether it did, and the note's id if it went. */
-  send(text: string): Promise<{ ok: boolean; said: string; id?: string }>;
+  /**
+   * Sign and send what they wrote. Resolves to a few words on how it went, whether it did, and the note's id if it
+   * went. `again`: it didn't, and the same words may go in a moment, so they are handed back to the box (`unsent`).
+   */
+  send(text: string): Promise<{ ok: boolean; said: string; id?: string; again?: boolean }>;
   /**
    * Ask for one of their posts to be deleted, by the note's id: a deletion they sign themselves, at their own
    * sign-in address (protocol/10-identity.md, "Asking the person"). Left out where nothing can ask them.
@@ -101,6 +109,7 @@ export function createUiFeed(changed: () => void, now: () => number = () => Date
   let posts: FeedPost[] = [];
   let loading = false;
   let said = "";
+  let unsent = "";
   let version = 0;
   let count = 0;
   let asked = 0;
@@ -118,6 +127,7 @@ export function createUiFeed(changed: () => void, now: () => number = () => Date
     attach(next) {
       opts = next;
       posts = [];
+      unsent = "";
       loading = false;
       said = "";
       asked = 0;
@@ -127,6 +137,7 @@ export function createUiFeed(changed: () => void, now: () => number = () => Date
       if (!opts) return;
       opts = null;
       posts = [];
+      unsent = "";
       loading = false;
       said = "";
       bump();
@@ -164,17 +175,21 @@ export function createUiFeed(changed: () => void, now: () => number = () => Date
       const words = cleanChat(text);
       if (!words) return null;
       const post: FeedPost = { key: `new-${++count}`, text: words, at: Math.floor(now() / 1000), state: "sending" };
+      // The same words that didn't go a moment ago: this is that post, tried again.
+      if (unsent === words) posts = posts.filter((p) => p.state !== "failed" || p.text !== words);
       posts.unshift(post);
       said = "";
+      unsent = "";
       bump();
       void mine
         .send(words)
-        .catch((): { ok: boolean; said: string; id?: string } => ({ ok: false, said: "That wasn't sent." }))
+        .catch((): Awaited<ReturnType<FeedOptions["send"]>> => ({ ok: false, said: "That wasn't sent." }))
         .then((how) => {
           if (opts !== mine) return;
           post.state = how.ok ? "out" : "failed";
           if (how.ok && how.id) post.id = how.id;
           said = how.said;
+          if (!how.ok && how.again) unsent = words;
           bump();
         });
       return null;
@@ -205,7 +220,7 @@ export function createUiFeed(changed: () => void, now: () => number = () => Date
       // A deletion is a request relays may honour: said plainly, so nobody posts on the strength of it.
       const back = opts?.remove ? "and deleting it later only asks relays to drop it: copies may remain" : "and it can't be taken back";
       const lead = `Public, like a tweet: anyone can read what you send out here, as ${who}, ${back}.${opts?.marked ? ` Each post is marked as sent from ${opts.marked}.` : ""}`;
-      return { ready: !!opts, title: "My public feed", who, posts, loading, said, lead, limit: CHAT_LIMITS.chars, removable: !!opts?.remove, version };
+      return { ready: !!opts, title: "My public feed", who, posts, loading, said, lead, unsent, limit: CHAT_LIMITS.chars, removable: !!opts?.remove, version };
     },
   };
 }

@@ -1306,6 +1306,17 @@ with no pass for that key, the kit asks their signer for one
 where `arrival.identity()` finds it; `onHereAs(fn)` says when who they are
 here has changed.
 
+**BitLogin asks sites to slow down, and the kit waits** (after kit 0.173.2).
+A sign-in address may refuse with `why: "slow"` when a site has asked for
+more in a minute or an hour than it gets. For a pass there is nothing to do:
+the kit asks again by itself, after 1, 2, 5, 15 and 40 minutes, says nothing
+of it, and `onHereAs` tells you when they are known. A post keeps what the
+visitor wrote, back in the box, with "One moment, then try again." If your
+world asks for a signature of its own (`signer.sign`), use
+`refusedWords("Your own words for a no.")` from `nswp-sdk/three` straight
+after a null: it gives that sentence when that is why, and
+`refusedForNow()` says whether it was, so you can keep what they made.
+
 A tab of yours that says to sign in can have the same press right there:
 `controls.add(signInHere(controls, "my-tab"))` (from `nswp-sdk/ui`), before
 the tab's other rows, puts a **Sign in, at bitlogin.network** row at its top,
@@ -1442,7 +1453,7 @@ if (note) await publishEvent(relays, note);                               // sen
   posts are read from the same. `addRoomControls(..., { noteRelays })`
   names the usual relays: where that list is looked for, and where a post
   goes for someone who has published none. `controls.feed.view()` has `{ ready, title, who, posts, loading,
-  said }` if you draw it yourself.
+  said, unsent }` if you draw it yourself; `unsent` is a post to put back in an empty box, for them to try again.
 - A world has nothing more to do. `{ notes }` is for a visitor's own client,
   in a room of its own where they are already signed in: it gives a signer
   of its own in place of the world signer. A world never passes one: it has

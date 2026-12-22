@@ -70,10 +70,24 @@ let seeking: Promise<void> | null = null;
  */
 let seekAfter = 0;
 /**
+ * The waits, in minutes, after a pass refused only because this site asked for much in a short while (`passSlow`).
+ * The first is a minute, never less; together they outlast an hour, the longest a signer counts over
+ * (protocol/10-identity.md, "Limits"). After the last, a no is a no.
+ */
+export const PASS_WAITS_MIN = [1, 2, 5, 15, 40] as const;
+let slowSoFar = 0;
+let seekAgain: ReturnType<typeof setTimeout> | undefined;
+const noMoreWaiting = () => {
+  slowSoFar = 0;
+  clearTimeout(seekAgain);
+};
+/**
  * A pass from the signer (protocol/10-identity.md, "A pass from the signer"). Signed in here with no pass for
  * that key (their client sent none, or one for someone else, or it ran out), the signer is asked for one: for a
  * session key made here, for this site. What comes back is checked and kept as an arrival's pass is. A signer
- * that makes none never answers, and the visitor stays a guest.
+ * that makes none never answers, and the visitor stays a guest. One that said "not so fast" is asked again by
+ * itself, a few times and ever more slowly (`PASS_WAITS_MIN`), with nothing said to the visitor: once it comes, they
+ * are known here, and whoever listens to `onHereAs` hears it.
  */
 export function seekPass(): Promise<void> {
   if (seeking) return seeking;
@@ -89,8 +103,16 @@ export function seekPass(): Promise<void> {
     .then((got) => {
       // Signed out, or in as someone else, while it was on its way: it is nobody's now. A headset's pass comes with its grant.
       if (got && signer.state === "unlocked" && signer.pubkey === key && arrival.keepIdentity(got.pass, sessionKey, got.device)) {
+        noMoreWaiting();
         for (const fn of [...hereWatchers]) fn();
-      } else if (!got) seekAfter = Infinity;
+      } else if (!got) {
+        const minutes = signer.passSlow === true ? PASS_WAITS_MIN[slowSoFar] : undefined;
+        seekAfter = minutes === undefined ? Infinity : Date.now() + minutes * 60_000;
+        clearTimeout(seekAgain);
+        if (minutes === undefined) return;
+        slowSoFar++;
+        seekAgain = setTimeout(() => void seekPass(), minutes * 60_000);
+      }
     })
     .catch(() => {})
     .finally(() => {
@@ -269,7 +291,10 @@ const attachSigner = (signer: WorldSigner): void => {
   signerUnhook?.();
   const offChange = signer.onChange(() => {
     // Signed in with no pass for that key: one is asked for. A refusal is not asked about again (seekPass).
-    if (signer.state !== "unlocked") seekAfter = 0;
+    if (signer.state !== "unlocked") {
+      seekAfter = 0;
+      noMoreWaiting();
+    }
     void seekPass();
     for (const fn of [...signerChangeFns]) fn();
   });
@@ -445,7 +470,10 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
         controls.say(
           who
             ? `You are signed in here as ${who.name || short()}${signer.remembered === false ? ", for this visit" : ""}. People in a room see your name and picture, and you can send out posts. Signing out is under You.`
-            : `You are signed in here as ${signer.name ?? short()}, and can send out posts. In a room you are still a guest: ${signer.host ?? "your sign-in address"} gave no pass with your name on it.`,
+            : `You are signed in here as ${signer.name ?? short()}, and can send out posts.${
+                // One that only has to wait is on its way (`seekPass`): the room says so itself when it comes.
+                signer.passSlow === true ? "" : ` In a room you are still a guest: ${signer.host ?? "your sign-in address"} gave no pass with your name on it.`
+              }`,
         );
       });
     }

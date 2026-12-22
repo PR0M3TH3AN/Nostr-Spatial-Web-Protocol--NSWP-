@@ -109,6 +109,31 @@ describe("my public feed (protocol/10-identity.md, Posting from a world)", () =>
     expect(sent).toHaveLength(2);
   });
 
+  it("hands back the words of a post that only has to wait a moment, and takes them as that same post when sent again", async () => {
+    let how: { ok: boolean; said: string; again?: boolean } = { ok: false, said: "One moment, then try again.", again: true };
+    const feed = createUiFeed(() => {});
+    feed.attach({ who: "Ada", send: async () => how });
+    feed.send("hello  there");
+    expect(feed.view().unsent).toBe("");
+    await tick();
+    expect(feed.view()).toMatchObject({ unsent: "hello there", said: "One moment, then try again." });
+    how = { ok: true, said: "Sent out." };
+    feed.send(feed.view().unsent);
+    await tick();
+    expect(feed.view().posts.map((p) => [p.text, p.state])).toEqual([["hello there", "out"]]);
+    expect(feed.view().unsent).toBe("");
+    // Any other no hands nothing back, as before; and one person's words are never put in another's box.
+    how = { ok: false, said: "That wasn't sent." };
+    feed.send("no");
+    await tick();
+    expect(feed.view().unsent).toBe("");
+    how = { ok: false, said: "One moment, then try again.", again: true };
+    feed.send("mine alone");
+    await tick();
+    feed.attach({ who: "Bo", send: async () => how });
+    expect(feed.view().unsent).toBe("");
+  });
+
   it("forgets one person's posts when another signs in", async () => {
     const feed = createUiFeed(() => {});
     feed.attach({ who: "Ada", send: async () => ({ ok: true, said: "" }) });

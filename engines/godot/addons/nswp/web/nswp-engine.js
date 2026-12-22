@@ -13919,6 +13919,7 @@ ${e.o.says}`;
     let posts = [];
     let loading4 = false;
     let said3 = "";
+    let unsent = "";
     let version = 0;
     let count3 = 0;
     let asked2 = 0;
@@ -13935,6 +13936,7 @@ ${e.o.says}`;
       attach(next) {
         opts = next;
         posts = [];
+        unsent = "";
         loading4 = false;
         said3 = "";
         asked2 = 0;
@@ -13944,6 +13946,7 @@ ${e.o.says}`;
         if (!opts) return;
         opts = null;
         posts = [];
+        unsent = "";
         loading4 = false;
         said3 = "";
         bump2();
@@ -13977,14 +13980,17 @@ ${e.o.says}`;
         const words2 = cleanChat(text2);
         if (!words2) return null;
         const post = { key: `new-${++count3}`, text: words2, at: Math.floor(now() / 1e3), state: "sending" };
+        if (unsent === words2) posts = posts.filter((p) => p.state !== "failed" || p.text !== words2);
         posts.unshift(post);
         said3 = "";
+        unsent = "";
         bump2();
         void mine.send(words2).catch(() => ({ ok: false, said: "That wasn't sent." })).then((how) => {
           if (opts !== mine) return;
           post.state = how.ok ? "out" : "failed";
           if (how.ok && how.id) post.id = how.id;
           said3 = how.said;
+          if (!how.ok && how.again) unsent = words2;
           bump2();
         });
         return null;
@@ -14010,7 +14016,7 @@ ${e.o.says}`;
         const who2 = typeof opts?.who === "function" ? opts.who() : opts?.who ?? "";
         const back = opts?.remove ? "and deleting it later only asks relays to drop it: copies may remain" : "and it can't be taken back";
         const lead = `Public, like a tweet: anyone can read what you send out here, as ${who2}, ${back}.${opts?.marked ? ` Each post is marked as sent from ${opts.marked}.` : ""}`;
-        return { ready: !!opts, title: "My public feed", who: who2, posts, loading: loading4, said: said3, lead, limit: CHAT_LIMITS.chars, removable: !!opts?.remove, version };
+        return { ready: !!opts, title: "My public feed", who: who2, posts, loading: loading4, said: said3, lead, unsent, limit: CHAT_LIMITS.chars, removable: !!opts?.remove, version };
       }
     };
   }
@@ -17783,14 +17789,21 @@ ${e.o.says}`;
 
   // packages/sdk/src/refused.ts
   var FROM_YOUR_PHONE = "Do this from your phone.";
+  var ONE_MOMENT = "One moment, then try again.";
   var onDevice = false;
+  var askedToWait = false;
   var wordsFromSigner = "";
   function tellRefused(o) {
     onDevice = o.device;
     if (o.words !== void 0) wordsFromSigner = o.words;
     if (!onDevice) wordsFromSigner = "";
   }
+  function tellSlow(slow) {
+    askedToWait = slow;
+  }
+  var refusedForNow = () => askedToWait;
   function refusedWords(otherwise) {
+    if (askedToWait) return ONE_MOMENT;
     return onDevice ? wordsFromSigner || FROM_YOUR_PHONE : otherwise;
   }
 
@@ -18214,6 +18227,7 @@ ${e.o.says}`;
     let family = null;
     let guest = null;
     let device = false;
+    let passSlow = false;
     let vr2 = [];
     let confirming = null;
     let allowInVr = false;
@@ -18305,7 +18319,10 @@ ${e.o.says}`;
     const changed = () => {
       for (const fn of watchers10) fn();
     };
-    const tell2 = (message) => frame2?.contentWindow?.postMessage(signerMessage(message), origin);
+    const tell2 = (message) => {
+      tellSlow(false);
+      frame2?.contentWindow?.postMessage(signerMessage(message), origin);
+    };
     const showPage = (signIn2 = false) => {
       if (!windowAt) return false;
       if (!test && clientSignsInAt() === real.origin && askClientForSignIn("ask")) {
@@ -18376,6 +18393,7 @@ ${e.o.says}`;
       const reply = readSignerReply(e.data);
       if (!reply) return;
       if (reply.t === "refused" && device) tellRefused({ device, words: reply.words ?? "" });
+      if (reply.t === "refused" && !pending.get(reply.id)?.session) tellSlow(reply.why === "slow");
       if (reply.t === "ready") {
         asking = false;
         if (state === "none") state = "locked";
@@ -18505,6 +18523,7 @@ ${e.o.says}`;
       if (!waiting4) return;
       pending.delete(reply.id);
       clearTimeout(waiting4.timer);
+      if (waiting4.session) passSlow = reply.t === "refused" && reply.why === "slow";
       if (reply.t !== "signed") return waiting4.done(null);
       const signed = reply.event;
       if (waiting4.session) {
@@ -18575,6 +18594,7 @@ ${e.o.says}`;
         const done = (pass, grant) => answer(pass ? { pass, ...grant ? { device: grant } : {} } : null);
         const timer = setTimeout(() => {
           pending.delete(id2);
+          passSlow = false;
           done(null);
         }, 8e3);
         pending.set(id2, { session: session2, done, timer });
@@ -18602,6 +18622,9 @@ ${e.o.says}`;
       },
       get device() {
         return device;
+      },
+      get passSlow() {
+        return passSlow;
       },
       get guest() {
         return guest;
@@ -19178,6 +19201,13 @@ ${e.o.says}`;
   }
   var seeking = null;
   var seekAfter = 0;
+  var PASS_WAITS_MIN = [1, 2, 5, 15, 40];
+  var slowSoFar = 0;
+  var seekAgain;
+  var noMoreWaiting = () => {
+    slowSoFar = 0;
+    clearTimeout(seekAgain);
+  };
   function seekPass() {
     if (seeking) return seeking;
     if (!signerNamed()) return Promise.resolve();
@@ -19189,8 +19219,16 @@ ${e.o.says}`;
     const sessionKey = [...secret].map((b) => b.toString(16).padStart(2, "0")).join("");
     seeking = signer.passWithGrant(getPublicKey(secret)).then((got) => {
       if (got && signer.state === "unlocked" && signer.pubkey === key && arrival.keepIdentity(got.pass, sessionKey, got.device)) {
+        noMoreWaiting();
         for (const fn of [...hereWatchers]) fn();
-      } else if (!got) seekAfter = Infinity;
+      } else if (!got) {
+        const minutes = signer.passSlow === true ? PASS_WAITS_MIN[slowSoFar] : void 0;
+        seekAfter = minutes === void 0 ? Infinity : Date.now() + minutes * 6e4;
+        clearTimeout(seekAgain);
+        if (minutes === void 0) return;
+        slowSoFar++;
+        seekAgain = setTimeout(() => void seekPass(), minutes * 6e4);
+      }
     }).catch(() => {
     }).finally(() => {
       seeking = null;
@@ -19273,7 +19311,10 @@ ${e.o.says}`;
   var attachSigner = (signer) => {
     signerUnhook?.();
     const offChange = signer.onChange(() => {
-      if (signer.state !== "unlocked") seekAfter = 0;
+      if (signer.state !== "unlocked") {
+        seekAfter = 0;
+        noMoreWaiting();
+      }
       void seekPass();
       for (const fn of [...signerChangeFns]) fn();
     });
@@ -19362,7 +19403,8 @@ ${e.o.says}`;
           const who2 = hereAs();
           if (signer.guest === true) return controls2.say(GUEST_WORDS);
           controls2.say(
-            who2 ? `You are signed in here as ${who2.name || short()}${signer.remembered === false ? ", for this visit" : ""}. People in a room see your name and picture, and you can send out posts. Signing out is under You.` : `You are signed in here as ${signer.name ?? short()}, and can send out posts. In a room you are still a guest: ${signer.host ?? "your sign-in address"} gave no pass with your name on it.`
+            who2 ? `You are signed in here as ${who2.name || short()}${signer.remembered === false ? ", for this visit" : ""}. People in a room see your name and picture, and you can send out posts. Signing out is under You.` : `You are signed in here as ${signer.name ?? short()}, and can send out posts.${// One that only has to wait is on its way (`seekPass`): the room says so itself when it comes.
+            signer.passSlow === true ? "" : ` In a room you are still a guest: ${signer.host ?? "your sign-in address"} gave no pass with your name on it.`}`
           );
         });
       }
@@ -70613,6 +70655,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let chatState = "closed";
     let dockTab = "room";
     let chatDrawn = "";
+    let putBack2 = "";
     let chatNewest = "";
     let peekTimer;
     let goingTimer;
@@ -70679,6 +70722,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (showing2 === "feed") {
         feedLead.textContent = f.lead;
         feedSaid.textContent = f.said;
+        if (f.unsent && f.unsent !== putBack2 && !chatField.value) chatField.value = f.unsent;
+        putBack2 = f.unsent;
         const nowSec = Math.floor(Date.now() / 1e3);
         chatLines.replaceChildren(
           ...f.posts.map((p) => {
@@ -70789,6 +70834,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const trouble = dockTab === "feed" ? controls2.feed.send(text2) : dockTab === "letters" ? controls2.letters.send(text2) : controls2.chat.send(text2);
       chatHint.textContent = trouble ?? "";
       if (!trouble) chatField.value = "";
+      if (!trouble && dockTab === "feed") putBack2 = "";
       if (!trouble && dockTab === "feed") chatLines.scrollTop = 0;
       chatField.focus({ preventScroll: true });
     });
@@ -77067,7 +77113,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const postNote = async (words2) => {
       const signed = await notes2.sign({ kind: 1, content: words2, tags: [] }).catch(() => null);
       const note = signed && verifyEvent(signed) && signed.kind === 1 && signed.content === words2 ? signed : null;
-      if (!note) return { ok: false, said: refusedWords("That wasn't sent: your sign-in said no.") };
+      if (!note) return { ok: false, said: refusedWords("That wasn't sent: your sign-in said no."), ...refusedForNow() ? { again: true } : {} };
       const to = await sendWell(note, { own: await ownRelays(note.pubkey), usual: usualRelays() }).catch(() => null);
       const kept4 = to?.took ?? 0;
       const n = to?.relays.length ?? 0;
