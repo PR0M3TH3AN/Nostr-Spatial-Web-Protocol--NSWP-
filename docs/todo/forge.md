@@ -81,6 +81,7 @@ For a physical Quest 3S comparison, start cold and repeat warm on the same build
 The owner's order of 22 December 2026 is in the [delivery map](../plans/forge-status.md#current-priority--22-december-2026), and the whole ask in [the lights](../backlog/forge-lights.md).
 
 - [ ] Light kit: spotlights, projected and masked light, lights pinned to objects and characters, and light groups. Show the light budget while building, and preview the cheaper version a Quest takes.
+- [ ] During the light kit: measure one PBR wall under several lights on Quest 3S against today's material. Then add [PBR to the layer editor](../backlog/forge-pbr-materials.md), beside today's materials. No node is ever needed.
 - [ ] After the building designer: shadow types (none, soft blob, still, moving) and window rays.
 - [ ] Global illumination in normal play, with moving shadows changing the bounced light.
 - [ ] Real fog volumes lit by global illumination. Try one small room on Quest 3S first.
