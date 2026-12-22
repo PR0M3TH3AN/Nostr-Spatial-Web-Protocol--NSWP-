@@ -12,7 +12,7 @@ import { ElevationEditor } from "./elevation-tools.js";
 import { prepareElevation } from "./elevation-preview.js";
 import { waterHeight } from "./landscape.js";
 import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
-import {startingForm} from "nswp-sdk/three";
+import {noteWorld,startingForm} from "nswp-sdk/three";
 import {VerticalMotion} from "./motion.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
 import { regionCover, regionTiles } from "./release.js";
@@ -894,7 +894,7 @@ export class Forge {
   private requested = 0;
   private historyLength = 0;
   private readonly previews = new Map<string, THREE.Mesh | null>();
-  private stroke: { s: Stroke; remaining:number; ridge?:RidgeDrag; hand: number | "mouse"; sourceY?:number[] } | null = null;
+  private stroke: { s: Stroke; remaining:number; ridge?:RidgeDrag; hand: number | "mouse"; sourceY?:number[]; slow?:boolean } | null = null;
   private readonly readerBeds = new BasinCache();
   private readonly readers = new WeakMap<Recipe, ReturnType<typeof fieldReader>>();
   private previewField: Recipe | null = null;
@@ -1510,6 +1510,13 @@ export class Forge {
       .then((answers) => {
         if (this.stroke !== st) return;
         const answered = performance.now();
+        const slow = answers.find((a) => a.slow)?.slow;
+        if (slow && !st.slow) {
+          // Seen only as a slow brush, so say it once a stroke: a fixed word in the fault log, the reason in the console.
+          st.slow = true;
+          noteWorld("part", { stopped: "world-code" });
+          console.warn("Forge brush preview cut every stream: " + slow);
+        }
         // Check a transient overlay without rebuilding the index of earlier strokes.
         if(!this.view.active && r.boundsMm[1]===-8000 && !extra.profile?.pitchMm && !basin(r) && !foundations(r).length)this.readers.set(preview, fieldReader({ ...r, edits: [extra] }, this.reader(r)));
         const h = this.lastHead;
