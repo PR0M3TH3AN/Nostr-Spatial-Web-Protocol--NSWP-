@@ -277,6 +277,28 @@ function finish() {
   });
 }
 
+// ---- When the browser loses the graphics for a moment. A run's figures are wrong from then on; before a run, nothing is.
+renderer.domElement.addEventListener("webglcontextlost", () => {
+  if (phase === "warm" || phase === "steps") stop("This browser stopped drawing for a moment.");
+});
+/**
+ * All of three.js's own is made again by now, but not what the headset draws from: given the session again, three.js
+ * makes that too. If it can't, nothing would ever show, so VR ends.
+ */
+renderer.domElement.addEventListener("webglcontextrestored", async () => {
+  const session = renderer.xr.getSession();
+  if (!session) return;
+  try {
+    await (renderer.getContext() as WebGL2RenderingContext).makeXRCompatible();
+    if (renderer.xr.getSession() === session) await renderer.xr.setSession(session);
+    if (phase === "ready") since = performance.now();
+    place = 5;
+  } catch (error) {
+    console.error("Empty room: the headset's picture could not be made again", error);
+    void session.end().catch(() => {});
+  }
+});
+
 cube.onBeforeRender = () => {
   // Asked once a run: the answer has to come back from the graphics side.
   if (phase !== "warm" || eye) return;
@@ -340,6 +362,8 @@ function ask() {
     });
     // The one thing Forge doesn't ask for: both browsers at 72, where a page may choose.
     if (session.supportedFrameRates?.includes(72)) await session.updateTargetFrameRate(72).catch(() => {});
+    // Graphics lost in the last visit leave the page's own picture without a size.
+    renderer.setSize(innerWidth, innerHeight);
     await renderer.xr.setSession(session);
     enter.hidden = true;
     status.textContent = "In VR.";
@@ -363,4 +387,4 @@ async function open() {
 }
 void open();
 // For the trial alone: what the layers draw, looked at from outside.
-if ("__xr" in window) Object.assign(window, { __room: { get now() { return { phase, step, done, rate, layers: veil.visible ? over.instanceCount : 0 }; }, renderer, scene, camera, layersOn } });
+if ("__xr" in window) Object.assign(window, { __room: { get now() { return { phase, run, step, done, rate, layers: veil.visible ? over.instanceCount : 0 }; }, renderer, scene, camera, layersOn, over: veil.material.uniforms.over } });
