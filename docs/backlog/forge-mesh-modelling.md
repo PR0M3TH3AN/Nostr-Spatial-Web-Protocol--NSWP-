@@ -38,6 +38,11 @@ See [Studio mesh controls](../../sites/forge/kits.md#shape-a-mesh) for the box a
 - **Reference images:** an image placed as a plane to model against, for example a sketch from a phone.
 - **Export:** GLB through the kit's makeItem and publishLook, at one press.
 
+## Asked on 22 December 2026: meshes from Blender and 3D Builds
+
+Bring a mesh in, give it Forge materials, edit it here, and take up a newer version without losing that work. See
+[agents build in the Forge](forge-agents-build-too.md#4-meshes-come-in-from-blender-and-from-3d-builds).
+
 ## Later (v2 and on)
 
 - Booleans (union, difference, intersect) on manifold meshes, for example manifold-3d in WebAssembly, run in a
