@@ -11357,7 +11357,8 @@ postMessage({ t: "started" });
     ["other", /\b(?:Wolvic|PicoBrowser|OPR|OPiOS|Opera|SamsungBrowser|Vivaldi|YaBrowser|DuckDuckGo|Ddg)\b/i, null],
     ["edge", /\bEdg(?:A|iOS)?\//, /\bEdg(?:A|iOS)?\/([\d.]+)/],
     ["firefox", /\b(?:Firefox|FxiOS)\//, /\b(?:Firefox|FxiOS)\/([\d.]+)/],
-    ["chrome", /\b(?:Chrome|CriOS)\//, /\b(?:Chrome|CriOS)\/([\d.]+)/],
+    // A test's browser with no window says HeadlessChrome.
+    ["chrome", /(?:Chrome|\bCriOS)\//, /(?:Chrome|\bCriOS)\/([\d.]+)/],
     ["safari", /\bSafari\//, /\bVersion\/([\d.]+)/]
   ];
   function deviceOf(agent, touches) {
@@ -11382,7 +11383,7 @@ postMessage({ t: "started" });
     const agent = o.agent ?? nav?.userAgent ?? "";
     const [said3, , version] = NAMED.find(([, name]) => name.test(agent)) ?? ["other", null, null];
     const brave = said3 === "chrome" && (o.brave ?? (o.agent === void 0 && !!nav?.brave));
-    const engine = /\b(?:Chrome|Firefox)\/(\d{1,3})\b/.exec(agent) ?? /\bAppleWebKit\/(\d{1,3})\b/.exec(agent);
+    const engine = /(?:Chrome|\bFirefox)\/(\d{1,3})\b/.exec(agent) ?? /\bAppleWebKit\/(\d{1,3})\b/.exec(agent);
     const device = deviceOf(agent, o.touches ?? (o.agent === void 0 ? nav?.maxTouchPoints ?? 0 : 0));
     return {
       browser: brave ? "brave" : said3,

@@ -57,6 +57,7 @@ describe("where it ran", () => {
     expect(at(`Mozilla/5.0 (Linux; Android 10; K) ${WEBKIT} Chrome/143.0.0.0 Mobile Safari/537.36`)).toEqual(["chrome", "143.0.0.0", 143, "phone"]);
     expect(at(`Mozilla/5.0 (Linux; Android 10; K) ${WEBKIT} Chrome/143.0.0.0 Safari/537.36`)).toEqual(["chrome", "143.0.0.0", 143, "unspecified"]); // a tablet
     expect(at(`${CHROME} OPR/125.0.0.0`)).toEqual(["other", null, 143, "desktop"]);
+    expect(at(CHROME.replace("Chrome/", "HeadlessChrome/"))).toEqual(["chrome", "143.0.0.0", 143, "desktop"]); // a test's own
     expect(at("")).toEqual(["other", null, null, "unspecified"]);
   });
 

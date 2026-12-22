@@ -58,7 +58,8 @@ const NAMED: readonly [RanBrowser, RegExp, RegExp | null][] = [
   ["other", /\b(?:Wolvic|PicoBrowser|OPR|OPiOS|Opera|SamsungBrowser|Vivaldi|YaBrowser|DuckDuckGo|Ddg)\b/i, null],
   ["edge", /\bEdg(?:A|iOS)?\//, /\bEdg(?:A|iOS)?\/([\d.]+)/],
   ["firefox", /\b(?:Firefox|FxiOS)\//, /\b(?:Firefox|FxiOS)\/([\d.]+)/],
-  ["chrome", /\b(?:Chrome|CriOS)\//, /\b(?:Chrome|CriOS)\/([\d.]+)/],
+  // A test's browser with no window says HeadlessChrome.
+  ["chrome", /(?:Chrome|\bCriOS)\//, /(?:Chrome|\bCriOS)\/([\d.]+)/],
   ["safari", /\bSafari\//, /\bVersion\/([\d.]+)/],
 ];
 
@@ -80,7 +81,7 @@ export function whereItRan(o: WhereItRanOptions = {}): WhereItRan {
   const agent = o.agent ?? nav?.userAgent ?? "";
   const [said, , version] = NAMED.find(([, name]) => name.test(agent)) ?? (["other", null, null] as const);
   const brave = said === "chrome" && (o.brave ?? (o.agent === undefined && !!nav?.brave));
-  const engine = /\b(?:Chrome|Firefox)\/(\d{1,3})\b/.exec(agent) ?? /\bAppleWebKit\/(\d{1,3})\b/.exec(agent);
+  const engine = /(?:Chrome|\bFirefox)\/(\d{1,3})\b/.exec(agent) ?? /\bAppleWebKit\/(\d{1,3})\b/.exec(agent);
   const device = deviceOf(agent, o.touches ?? (o.agent === undefined ? (nav?.maxTouchPoints ?? 0) : 0));
   return {
     browser: brave ? "brave" : said,
