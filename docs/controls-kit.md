@@ -55,6 +55,24 @@ const hit = xrConsole.pick(raycaster); xrConsole.aim(hit);
 if (hit) xrConsole.press(hit);
 ```
 
+**A board that people read, in a headset.** The first time somebody is in a
+headset, one line tells them where the menu is, and everything else the kit
+says comes up in the same place, low ahead of their eyes. That is also where a
+lectern or a search panel close by is read. Name yours, and nothing said
+covers it:
+
+```ts
+const xrConsole = createConsole(controls, { renderer, rig, reading: () => [lectern.group, searchPanel.mesh] });
+```
+
+A board counts within 2.5 m, in the middle of the view or where the line would
+hang, while it is drawn. While somebody reads one, every line comes at once, as
+ever, but over the board's top edge; under a board too tall to look up over. A
+wall of text that fills the view has it on the board, as high as is
+comfortable. The line about the menu waits as well: until no board has been in
+the way for half a second, or for half a minute at most. The kit's panels,
+keyboard, library and crossing card count by themselves.
+
 **Both hands pointing: one lit, the lead hand's.** A page that walks its
 controllers each frame and keeps the last one's target lights the right hand's
 row while the left presses another. Ask `createLeadHand()` (from `nswp-sdk`)
@@ -332,7 +350,7 @@ says, onSit, onStand })` is one press to take, in every way of playing:
 | Points at a thing across the room and squeezes | It comes to their hand |
 | Squeezes the free hand's grip on the item the other hand holds, or pinches it with a free bare hand | Takes it into that hand, by that hand's grip (mirrored), in the same frame: nothing is dropped between, and the first hand opens with its controller drawn again. The tag, the trigger and B or Y follow it (Y on the left). Within `SWAP_REACH` (6 cm) of the thing, from the grip, or for a bare hand from where it pinches (between the thumb's and index's tips, `ownGrips.pinchAt`); farther off it takes nothing of it. A bare hand's pinch is its select too: the pinch that took it is no press of what that hand points at (`input.claimed(slot)`, which a page already asks before a select presses anything), and the next pinch is. Everywhere else it is the Bag tab's "Swap hands" press (`presence.swapHands`). The room is told (`hand:left`, NSWP-06), and others see it move to that hand of the holder's Docent |
 | Presses B or Y | The world's: no controller button opens the console. On a free hand it is `onUpper(slot)` (`createXrInput`), for the world to use. While a hand holds something with a second press, that hand's B or Y is the press (Reload). A tag over the holding hand says so ("Trigger Fire", "B Reload"; Y on the left) for a few seconds when the thing is taken up, and again while the thumb rests on B or Y (`held-tag.ts`), and the console's bar leads with Fire and Reload while it is held |
-| Turns a hand palm up, or a wrist toward the eyes as to read a watch, and holds it a moment (a controller, or a bare hand) | The arch, a watch face, and the world's own tile if it has one, lie flat on the face of that forearm the eyes see. The other hand's trigger or pinch on the arch opens BitPortal's menu lying flat beside the forearm in its plane, 0.26 of its size, its bar along the forearm's upper edge as seen and its words upright, turning with the arm and never toward the eyes (`armPlace`, arm-up.ts); on the world's tile, the world's menu. Each tile is drawn 3.1 cm wide and can be pressed 4.5 cm wide (`ARM_TILE`). What the kit says while that menu is open lies below the tiles. The wrist turned away puts both away. A hand that holds or presses anything never brings it up, so aiming a held thing doesn't. The first time in a headset, one line says "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu." Nothing else of the menu floats in front of the visitor, but where no hand is tracked at all: then the arch floats low in front. Pressed in a session's first seconds (`ARM_MENU.waitS`), or once a hand or controller has been seen, the menu opens at the arm's size, `ARM_MENU.ahead` in front, and goes on to the forearm when one turns up: the hands' poses come a moment after a crossing, and it was full size a metre ahead until 2026-12-16. With no hand or controller past that, it is the floating menu, full size |
+| Turns a hand palm up, or a wrist toward the eyes as to read a watch, and holds it a moment (a controller, or a bare hand) | The arch, a watch face, and the world's own tile if it has one, lie flat on the face of that forearm the eyes see. The other hand's trigger or pinch on the arch opens BitPortal's menu lying flat beside the forearm in its plane, 0.26 of its size, its bar along the forearm's upper edge as seen and its words upright, turning with the arm and never toward the eyes (`armPlace`, arm-up.ts); on the world's tile, the world's menu. Each tile is drawn 3.1 cm wide and can be pressed 4.5 cm wide (`ARM_TILE`). What the kit says while that menu is open lies below the tiles. The wrist turned away puts both away. A hand that holds or presses anything never brings it up, so aiming a held thing doesn't. The first time in a headset, one line says "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu." It waits while they read a board and comes when they look away, or over the board after half a minute; somebody who opens the menu first never hears it (`reading`, below). Nothing else of the menu floats in front of the visitor, but where no hand is tracked at all: then the arch floats low in front. Pressed in a session's first seconds (`ARM_MENU.waitS`), or once a hand or controller has been seen, the menu opens at the arm's size, `ARM_MENU.ahead` in front, and goes on to the forearm when one turns up: the hands' poses come a moment after a crossing, and it was full size a metre ahead until 2026-12-16. With no hand or controller past that, it is the floating menu, full size |
 
 - **Any controller.** WebXR gives every tracked controller the same layout, so
   nothing here knows a make or a model. A wand with a touchpad and no stick

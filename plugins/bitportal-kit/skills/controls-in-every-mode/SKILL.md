@@ -154,6 +154,7 @@ If your scene's `update` throws, do not count on anything catching it. The kit r
 A world can have the visitor's console drawn in its style: `ui` in world.json, `{ hud, skin, mark }` (the kit guide's "A world's skin"). `hud: "restyled"` draws the same pieces with the world's corners, type, icon weight, bar side and size; `hud: "own"` leaves only the mark, for a world that draws its own HUD.
 
 - `own` needs `controls.means`: with no action meant, the kit keeps the bar (drawn restyled), because it is then the only place a visitor finds the keys.
+- A lectern, a search panel or a wall of text of your own that people stand close to: name it in `createConsole`'s `reading: () => [board]`, so nothing the kit says in a headset comes up over it: lines go over its top edge while somebody reads it (kits after 0.174.0). The kit's own panels and keyboard count by themselves.
 - Keep the Arch reachable. Reserve opening the visitor UI for deliberate Arch activation. Give the game its own menu action, below.
 - Colours under the contrast floors are lifted by the kit; `uiProblems` (core) says which, so fix them in world.json.
 - Check it in all three modes: the bar on top on a phone sits under the name and the mark; at `own` there is no bar on a phone either, and nothing in a headset until a hand is turned palm up.
