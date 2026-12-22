@@ -2712,16 +2712,22 @@ copy it to whoever is helping them, or turn it off (then what it held is gone).
   was new in the worst one; a part of the frame that stopped (`frame-guard`);
   a door and what came of it; the room's state; the graphics being lost; a
   headset session beginning and ending.
-- **What it can't hold:** anything but the words and capped numbers in
-  `packages/sdk/src/world-events.ts`. Never which world, who is in it, a key,
+- **What it ran in** is its first line: the browser and its version,
+  BitBrowser's build, the kit, the day, and the device where the browser says
+  which. BitBrowser names no Quest, so there it says "Device not given".
+  `whereItRan()` from `@nswp/core` reads it. Use it for a report or a test of
+  your own too, so every one says it the same way.
+- **What it can't hold:** anything but that line and the words and capped
+  numbers in `packages/sdk/src/world-events.ts`. Never which world, who is in it, a key,
   an address or an error's text. It has no network code.
 - **After a reload** the page before is still there, under "The page before
   this one": the fault that made someone reload isn't lost with it.
 - **To note something of your world's own,** use a word already on the list:
   `noteWorld("open", { step: "world-code", result: "failed", ms })` from
   `nswp-sdk/three`. An unlisted word is kept as unknown.
-- **A world with a log of its own** (`DebugLog`, `watchFrames`) counts the
-  frames in one of them only: `worldLog()!.countFrames = false`.
+- **A world with a log of its own** (`new DebugLog(list, { ran: whereItRan(),
+  build })`, `watchFrames`) counts the frames in one of them only:
+  `worldLog()!.countFrames = false`.
 
 It doesn't replace `?meter` (docs/headset-checklist.md), which measures one
 run when it is asked to.
