@@ -33,7 +33,8 @@ should be context aware." When in doubt, show nothing.
 - A quiet mark at the place to hold, when a hand comes within about 35 cm. It closes, with one light buzz, when a squeeze would
   take the thing. It goes once the thing is held.
 - One thing for each hand, the nearest: a shelf of twenty things shows one mark. A thing that can't be taken shows none.
-- **How it looks is the owner's to choose,** from three pictures. The recommendation is the second (B).
+- **How it looks: A, the ring near the hand.** The owner chose it from three pictures on 2026-12-22: "I like the first one. Ring
+  near hand". It belongs to grabbing alone: the pointer line keeps its plain dot, and one hand never shows both.
 
 ## What changes with the moment
 
