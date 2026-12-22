@@ -8,7 +8,7 @@
  * Shown only towards a client on a site this page names (`namedHere`), as who they are is: a place with no client to
  * go back to (opened by itself, with no Airlock named) has nobody's room to open.
  */
-import { namedHere, portal } from "../index.js";
+import { namedHere, portal, type GoOptions, type StayedWhy } from "../index.js";
 import { markComingBack } from "../stay.js";
 import { identityHost, type Leaving } from "./identity.js";
 import type { Controls, UiAction } from "./model.js";
@@ -32,14 +32,20 @@ export function agentsAction(controls: Controls, leaving: Leaving = () => ({})):
       going = true;
       const host = identityHost() ?? "your own client";
       controls.say(`Taking you to your room at ${host}, with your agents open. Its way back brings you here, where you stand.`);
+      // Still here after all: the row works again, and the world lets them go on (its own `stayed`).
+      let to: GoOptions = {};
+      const stayed = (why: StayedWhy) => {
+        going = false;
+        to.stayed?.(why);
+      };
       try {
-        const to = await leaving({ title: "Your agents", address: host });
+        to = await leaving({ title: "Your agents", address: host });
         markComingBack();
-        if (await portal.ask("agents", to)) return;
+        if (await portal.ask("agents", { ...to, stayed })) return;
       } catch {
         /* they stay */
       }
-      going = false;
+      stayed("failed");
     },
   };
 }
