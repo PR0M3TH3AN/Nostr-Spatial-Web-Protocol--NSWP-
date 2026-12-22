@@ -6,6 +6,8 @@
 // comes first, and a press on the window reaches the window; a drag on the view beside it turns the visitor and W
 // walks; no menu comes up. As it ends, the pointer stays free until the next press on the view. And without the word
 // the same steps go wrong as they did (BitPortal, 2026-12-22): that round is the proof that the others try something.
+// Every round begins with the pointer held by the world, and fails if it isn't: a window pressed with the pointer free
+// already would say nothing.
 //
 // Real: this checkout's Gallery and engine script, the browser's own pointer lock, a real mouse and real keys. Stand-ins:
 // the client, and for the engine a page with a canvas that takes the pointer at a press as Godot's does. Every address
@@ -134,6 +136,9 @@ try {
       const r = (n) => Math.round(n * 1000) / 1000;
       return { at: [r(camera.parent.position.x), r(camera.parent.position.z)], facing: r(camera.parent.rotation.y), holds: document.pointerLockElement !== null, intense: t.fps.enabled === true };
     });
+    // Every asking for the pointer is counted from here on.
+    await v.world().evaluate(() => { const real = Element.prototype.requestPointerLock; window.__asked = 0; Element.prototype.requestPointerLock = function (...a) { window.__asked++; return real.apply(this, a); }; });
+    const asked = () => v.world().evaluate(() => window.__asked);
     await v.pressView();
     check("gallery/a press on the view takes the pointer", !!(await v.until(v.holds)), await now());
     // Without the word: the fault, as it was found.
@@ -145,9 +150,13 @@ try {
     for (const word of ["first", "after"]) {
       const name = `gallery/the word said ${word === "first" ? "before" : "30 ms after"} the menu goes`;
       if (!(await v.holds())) await v.pressView();
-      await v.until(v.holds);
+      check(`${name}: (the world holds the pointer as the round begins)`, !!(await v.until(v.holds)), await now());
       const calls = await v.summoned();
+      const askedBefore = await asked();
       await v.windowOpens(word);
+      // Said before, it isn't asked for at all; said after, it had been, and what was given is let go.
+      const askedFor = (await asked()) - askedBefore;
+      check(`${name}: ${word === "first" ? "the menu's going asks for no pointer" : "the menu's going had asked for the pointer, so this round tries it"}`, word === "first" ? askedFor === 0 : askedFor >= 1, askedFor);
       check(`${name}: the world doesn't hold the pointer`, (await v.holds()) === false, await now());
       check(`${name}: a press on the window reaches it`, (await v.pressAway()) === 1);
       const before = await now();
@@ -175,6 +184,7 @@ try {
       check(`${name}: the next press on the view takes it`, !!(await v.until(v.holds)), await now());
     }
     // The window comes up with no menu before it, over a world that holds the pointer.
+    check("gallery/(the world holds the pointer again, its client's menu down)", await v.holds(), await now());
     const calls = await v.summoned();
     await v.tell("screenWord", true);
     check("gallery/said while the world holds the pointer: let go, with no menu for it", !!(await v.until(async () => !(await v.holds()))) && (await v.summoned()) === calls, { now: await now(), calls: await v.summoned() });
@@ -190,6 +200,8 @@ try {
     check("engine/a press on the view takes the pointer", !!(await v.until(v.holds)), await hall());
     const calls = await v.summoned();
     await v.tell("showWindow", true);
+    const lost = await v.pressAway();
+    check("engine/without the word a press on the window is lost to the world, which holds the pointer", lost === 0 && (await v.holds()), { lost, hall: await hall() });
     await v.tell("screenWord", true);
     check("engine/the word: the pointer is let go, and the engine is told casual", !!(await v.until(async () => !(await v.holds()) && (await hall()).moving === "casual")), await hall());
     await v.page.waitForTimeout(300);
