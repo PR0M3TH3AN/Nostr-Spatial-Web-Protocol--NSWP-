@@ -73,6 +73,10 @@ comfortable. The line about the menu waits as well: until no board has been in
 the way for half a second, or for half a minute at most. The kit's panels,
 keyboard, library and crossing card count by themselves.
 
+A world on our own page has its signs (`kit.sign`) counted, and names any other
+board with `kit.readable(board)`; a scene made from the template, with
+`ctx.readable(board)`. Both return how to stop.
+
 **Both hands pointing: one lit, the lead hand's.** A page that walks its
 controllers each frame and keeps the last one's target lights the right hand's
 row while the left presses another. Ask `createLeadHand()` (from `nswp-sdk`)
