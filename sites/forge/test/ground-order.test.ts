@@ -16,9 +16,20 @@ it("puts ground last in only for 1 ms or more at the fires and under 0.5 ms lost
   expect(orderVerdict(run([13, 10, 10, 13], [9, 9.6, 9.6, 9]))).toMatch(/3\.0 ms less .* 0\.6 ms more at the ridge\. Not enough/);
 });
 
+it("meets every limit exactly, as BitPulse does", () => {
+  const same = [9, 9, 9, 9], clock = (low: number) => orderVerdict(run([13, 11, 11, 13], same, (_, i) => (i === 1 ? { MHz: low } : { MHz: 600 })));
+  expect(orderVerdict(run([13, 11, 11, 13.5], same))).toMatch(/^Ground drawn last/);
+  expect(orderVerdict(run([13, 11, 11, 13.51], same))).toMatch(/by 0\.51 ms/);
+  expect(orderVerdict(run([13.1, 12.1, 12.1, 13.1], [9.3, 9.79, 9.79, 9.3]))).toMatch(/That is enough/);
+  expect(orderVerdict(run([13.1, 12.11, 12.1, 13.1], same))).toMatch(/Not enough/);
+  expect(orderVerdict(run([13.1, 12.1, 12.1, 13.1], [9.3, 9.8, 9.8, 9.3]))).toMatch(/Not enough/);
+  // 5% of the highest clock.
+  expect([clock(570), clock(569)]).toEqual([expect.stringMatching(/^Ground drawn last/), expect.stringMatching(/clock changed/)]);
+});
+
 it("says what makes a place not clear", () => {
   const good = [9, 9, 9, 9];
-  expect(orderVerdict(run([13, 11, 11, 13.6], good))).toBe("Drawing the ground last: not clear. At the fires, today's order differs from itself by 0.6 ms.");
+  expect(orderVerdict(run([13, 11, 11, 13.6], good))).toBe("Drawing the ground last: not clear. At the fires, today's order differs from itself by 0.60 ms.");
   expect(orderVerdict(run([13, 11, 11, 13], good, (_, i) => (i === 6 ? { MHz: 492 } : {})))).toMatch(/not clear\. At the ridge, the graphics clock changed\.$/);
   expect(orderVerdict(run([13, 11, 11, 13], good, (_, i) => (i === 1 ? { MHz: null } : {})))).toMatch(/At the fires, the graphics clock isn't known\.$/);
   expect(orderVerdict(run([13, 11, 11, 13], good, (_, i) => (i === 1 ? { seconds: 7 } : {})))).toMatch(/At the fires, too few readings\.$/);

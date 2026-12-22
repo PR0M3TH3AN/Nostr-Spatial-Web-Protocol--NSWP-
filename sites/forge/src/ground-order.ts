@@ -10,7 +10,7 @@ export const orderSteps = [false, true, true, false] as const;
 /** Seconds counted in a step. */
 export const orderS = 12;
 /** Set before any run on a headset (Performance, 22 December). */
-const apartMs = 0.5, apartClock = 0.05, readings = 8, saves = 1, costs = 0.5;
+const apartMs = 0.5, apartClock = 5, readings = 8, saves = 1, costs = 0.5;
 
 /** three.js sorts solid things by material age before distance, and the ground's material is the oldest. */
 export function groundLast(scene: Object3D, last: boolean) {
@@ -35,11 +35,12 @@ export type OrderStep = {
 export type Order = [number, number | null, number | null];
 
 const four = (steps: readonly OrderStep[], place: string) => steps.filter((s) => s.place === place);
-const spread = (n: number[]) => Math.max(...n) / Math.min(...n) - 1;
+/** Lowest and highest are at most this many hundredths of the highest apart. */
+const within = (n: number[], percent: number) => (Math.max(...n) - Math.min(...n)) * 100 <= percent * Math.max(...n);
 /** Nothing but the order may differ: what is drawn stays within a hundredth. */
 export const alike = (steps: readonly OrderStep[]) => orderViews.every(([place]) => {
   const s = four(steps, place);
-  return s.length === orderSteps.length && spread(s.map((x) => x.calls)) <= 0.01 && spread(s.map((x) => x.triangles)) <= 0.01;
+  return s.length === orderSteps.length && within(s.map((x) => x.calls), 1) && within(s.map((x) => x.triangles), 1);
 });
 const known = (s: OrderStep) => (s.gpuMs !== null && s.seconds !== null && s.seconds >= readings ? s.gpuMs : null);
 /** For the report: every step or nothing. */
@@ -48,15 +49,18 @@ export function ordersSent(steps: readonly OrderStep[] | null): Order[] | null {
   return steps.map((s) => { const ms = known(s); return [s.frames, ms === null ? null : Math.round(ms * 100), s.MHz]; });
 }
 
-/** Graphics time ground last saves at a place, or why it can't be told. */
+/**
+ * Graphics time ground last saves at a place, or why it can't be told. Counted in whole hundredths of a millisecond, as
+ * they are sent, so the panel and whoever reads the report meet every limit alike.
+ */
 function saved(steps: readonly OrderStep[], place: string): number | string {
-  const s = four(steps, place), ms = s.map((x) => x.gpuMs), clock = s.map((x) => x.MHz);
+  const s = four(steps, place), ms = s.map((x) => (x.gpuMs === null ? null : Math.round(x.gpuMs * 100))), clock = s.map((x) => x.MHz);
   if (ms.includes(null)) return "a step has no graphics time";
-  const mean = (last: boolean) => s.reduce((a, x) => a + (x.last === last ? x.gpuMs! : 0), 0) / 2, apart = Math.abs(ms[0]! - ms[3]!);
-  if (apart > apartMs) return "today's order differs from itself by " + apart.toFixed(1) + " ms";
+  const apart = Math.abs(ms[0]! - ms[3]!) / 100;
+  if (apart > apartMs) return "today's order differs from itself by " + apart.toFixed(2) + " ms";
   if (clock.includes(null)) return "the graphics clock isn't known";
-  if (spread(clock as number[]) > apartClock) return "the graphics clock changed";
-  return s.some((x) => known(x) === null) ? "too few readings" : mean(false) - mean(true);
+  if (!within(clock as number[], apartClock)) return "the graphics clock changed";
+  return s.some((x) => known(x) === null) ? "too few readings" : (ms[0]! + ms[3]! - ms[1]! - ms[2]!) / 200;
 }
 const words = (ms: number) => Math.abs(ms).toFixed(1) + " ms " + (ms < 0 ? "more" : "less");
 /** "Ground drawn last: 1.4 ms less graphics at the fires, 0.2 ms more at the ridge. That is enough to use it." */

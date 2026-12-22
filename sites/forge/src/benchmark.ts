@@ -270,7 +270,7 @@ export function installBenchmark(
               if (!groundIs(kit.scene, last) || JSON.stringify(drawnNow(xr)) !== picture) throw Error("Drawing changed");
               const own = forge.testClock.gpu.take(), told = await asked, seen = viewRow(place, frames, split, null);
               guard();
-              list.push({ place, last, frames: seen.frames, calls: seen.calls, triangles: seen.triangles, ...(told ?? { gpuMs: own, MHz: null, busy: null, seconds: null }) });
+              list.push({ place, last, frames: seen.frames, calls: seen.calls, triangles: seen.triangles, ...(told ?? { gpuMs: emulatedXR() ? own : null, MHz: null, busy: null, seconds: null }) });
             }
           }
           orders = list;
