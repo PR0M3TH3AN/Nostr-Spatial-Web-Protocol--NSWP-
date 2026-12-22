@@ -118,14 +118,23 @@ try {
     const other = checked({ ...worlds.Draft, seed: 7 }), otherRoot = await stateRoot(other);
     const big = (k, v) => e.page.evaluate(([k, v]) => new Promise((done, no) => { const o = indexedDB.open("forge-device", 1); o.onerror = () => no(o.error); o.onsuccess = () => {
       const t = o.result.transaction("revisions", "readwrite"), s = t.objectStore("revisions"), r = v ? s.put(v, k) : s.get(k); t.oncomplete = () => { o.result.close(); done(r.result ?? null); }; t.onerror = () => no(t.error); }; }), [k, v]);
-    await big(mine + otherRoot, recipeText(other)); await e.go("new");
-    const loose = e.button(/^Not saved yet · 2$/); await loose.waitFor({ timeout: 10000 }).catch(() => {}); check("4. My Worlds says two drawings aren't saved yet", !!(await loose.count()));
+    // From that one start two went on their own ways: with five things in all, and with seven.
+    const on = (n, from) => checked({ ...other, studio: { ...other.studio, plants: [...plants("bamboo"), ...Array.from({ length: n }, (_, i) => ({ ...plants("oak")[0], x: from + i * 2000, z: -6000, seed: from + i }))] } });
+    const short = on(2, 100), long = on(4, 20000), shortRoot = await stateRoot(short), longRoot = await stateRoot(long);
+    for (const [root, w] of [[otherRoot, other], [shortRoot, short], [longRoot, long], [roots.Palms, worlds.Palms]]) await big(mine + root, recipeText(w));
+    await e.go("new");
+    // Palms is saved in the account, and only its body lies here: it is no unsaved drawing.
+    const loose = e.button(/^Not saved yet · 3$/); await loose.waitFor({ timeout: 15000 }).catch(() => {}); check("4. My Worlds says three drawings aren't saved yet", !!(await loose.count()), await e.page.evaluate(() => document.body.innerText.match(/Not saved yet[^\n]*/)?.[0] ?? "no such row"));
     await loose.click(); await e.shot("new-not-saved");
-    const ask = () => e.button("Delete this drawing…").last().click(), has = async (root) => !!(await big(mine + root));
-    await ask(); check("4. Delete asks first", !!(await e.button("Delete drawing").count()) && await has(otherRoot)); await e.shot("new-delete-asks");
-    await e.button("Keep it").click(); check("4. Keep it keeps it", await has(otherRoot));
-    await ask(); await e.after(() => e.button("Delete drawing").click());
-    check("4. Delete takes that drawing and leaves the other", !(await has(otherRoot)) && (await store())[mine + draft] === body, await e.note());
+    const at = async (words) => (await e.page.getByLabel("Forge worlds", { exact: true }).getByRole("button", { name: /^Go on · / }).allTextContents()).findIndex((t) => t.includes(words));
+    const ask = async (words) => e.button("Delete this drawing…").nth(await at(words)).click(), has = async (root) => !!(await big(mine + root));
+    await ask("5 things"); check("4. Delete asks first", !!(await e.button("Delete drawing").count()) && await has(shortRoot)); await e.shot("new-delete-asks");
+    await e.button("Keep it").click(); check("4. Keep it keeps it", await has(shortRoot));
+    await ask("5 things"); await e.after(() => e.button("Delete drawing").click());
+    check("4. Delete takes that drawing alone, not the one begun the same way, nor their beginning", !(await has(shortRoot)) && await has(longRoot) && await has(otherRoot) && (await store())[mine + draft] === body, await e.note());
+    if (!(await e.button(/^Go on · /).count())) await e.button(/^Not saved yet · 2$/).click();
+    await ask("7 things"); await e.after(() => e.button("Delete drawing").click());
+    check("4. deleting the other then takes the beginning too", !(await has(longRoot)) && !(await has(otherRoot)) && await has(roots.Palms) && (await store())[mine + draft] === body, await e.note());
     if (!(await e.button(/^Go on · /).count())) await e.button(/^Not saved yet · 1$/).click();
     await e.after(() => e.button(/^Go on · 1 stroke/).click()); check("4. Go on opens it whole", (await e.root()) === draft, await e.note());
   }

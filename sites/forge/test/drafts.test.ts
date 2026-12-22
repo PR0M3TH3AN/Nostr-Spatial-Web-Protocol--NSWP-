@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { unsaved } from "../src/drafts.js";
+import { sharing, stateOf, unsaved } from "../src/drafts.js";
 import { lookedWords } from "../src/library.js";
 import { FORMAT, needsNewer, newerWords, newRecipe, recipeText, type Recipe } from "../src/voxel/recipe.js";
 
@@ -8,29 +8,57 @@ const stroke = (id: number, x = id) => ({ id, x }) as unknown as Recipe["edits"]
 const world = (seed: number, edits: number[], studio?: object, format?: number) =>
   JSON.stringify({ ...newRecipe(seed), edits: edits.map((n) => stroke(n)), ...(studio ? { studio } : {}), ...(format ? { format } : {}) });
 const plant = (x: number) => ({ kind: "oak", x, z: 0 });
-async function look(kept: Record<number, string>, listed: number[] = [], onScreen?: number) {
-  const roots = Object.keys(kept).map((n) => hash(Number(n)));
-  const got = await unsaved(roots, async (r) => kept[parseInt(r, 16)] ?? null, listed.map((n) => ({ root: hash(n) })), onScreen === undefined ? null : hash(onScreen), FORMAT);
-  return got.map((d) => ({ ...d, root: parseInt(d.root, 16), roots: d.roots.map((r) => parseInt(r, 16)) }));
+function look(kept: Record<number, string>, listed: number[] = [], onScreen?: number, last?: number) {
+  const share = sharing(), states = Object.entries(kept).map(([n, text]) => stateOf(hash(Number(n)), text, FORMAT)).filter((s) => !!s).map(share);
+  const got = unsaved(states, new Set([...listed, ...(onScreen === undefined ? [] : [onScreen])].map(hash)), last === undefined ? null : hash(last));
+  return got.map((d) => ({ ...d, root: parseInt(d.root, 16), roots: d.roots.map((r) => parseInt(r, 16)).sort((a, b) => a - b) }));
 }
 
-it("shows a drawing once, at its furthest, however many strokes kept a state of it", async () => {
-  const got = await look({ 1: world(5, [1]), 2: world(5, [1, 2]), 3: world(5, [1, 2, 3]), 4: world(9, [7]) });
+it("shows a drawing once, at its furthest, however many strokes kept a state of it", () => {
+  const got = look({ 1: world(5, [1]), 2: world(5, [1, 2]), 3: world(5, [1, 2, 3]), 4: world(9, [7]) });
   expect(got).toMatchObject([{ root: 3, strokes: 3, seed: 5, side: 64, newer: false }, { root: 4, strokes: 1 }]);
-  expect(got[0].roots.sort()).toEqual([1, 2, 3]);
+  expect(got[0].roots).toEqual([1, 2, 3]);
 });
-it("joins the states before and after the first stroke", async () => {
+it("joins the states before and after the first stroke", () => {
   // The state that has both comes last, and still brings the two together.
-  expect(await look({ 1: world(5, [], { plants: [plant(1)] }), 2: world(5, [1]), 3: world(5, [1, 2], { plants: [plant(1), plant(2)] }) })).toMatchObject([{ root: 3, placed: 2 }]);
+  expect(look({ 1: world(5, [], { plants: [plant(1)] }), 2: world(5, [1]), 3: world(5, [1, 2], { plants: [plant(1), plant(2)] }) })).toMatchObject([{ root: 3, placed: 2 }]);
 });
-it("leaves out what a list shows, what is on screen, and an empty landscape", async () => {
+it("leaves out what a list shows, what is on screen, and an empty landscape", () => {
   const kept = { 1: world(5, [1]), 2: world(5, [1, 2]), 3: world(6, [4]), 4: world(1, []) };
-  expect(await look(kept, [2], 3)).toEqual([]);
+  expect(look(kept, [2], 3)).toEqual([]);
   // Drawn on after the last save: that part is in no list. The saved state is never among what Delete takes away.
-  expect(await look(kept, [1], 3)).toMatchObject([{ root: 2, roots: [2] }]);
+  expect(look(kept, [1], 3)).toMatchObject([{ root: 2, roots: [2] }]);
 });
-it("finds a drawing this Forge can't read, and says so", async () => {
-  expect(await look({ 1: world(5, [], { plants: [{ kind: "not known yet", x: 1 }] }, FORMAT + 1), 2: "{broken", 3: "null" })).toMatchObject([{ root: 1, newer: true }]);
+it("shows two drawings begun from one saved world as two, and Delete takes one", () => {
+  const kept = { 1: world(5, [1]), 2: world(5, [1, 20]), 3: world(5, [1, 20, 21]), 4: world(5, [1, 40]), 5: world(5, [1, 40, 41]), 6: world(5, [1, 40, 41, 42]) };
+  expect(look(kept, [1])).toMatchObject([{ root: 6, roots: [4, 5, 6], kin: true, small: false }, { root: 3, roots: [2, 3], kin: true, small: false }]);
+  // One of them saved: the other is still found, and nothing of the saved one goes with it.
+  expect(look(kept, [1, 6])).toMatchObject([{ root: 3, roots: [2, 3], small: false }]);
+  // Where nothing was saved, the common beginning belongs to neither, and goes with the last one.
+  expect(look(kept).map((d) => d.roots)).toEqual([[4, 5, 6], [2, 3]]);
+  const { 4: _a, 5: _b, 6: _c, ...rest } = kept;
+  expect(look(rest).map((d) => d.roots)).toEqual([[1, 2, 3]]);
+});
+it("puts single steps last, never away, and never into another drawing's Delete", () => {
+  const got = look({ 1: world(5, [1, 2]), 2: world(5, [1, 2, 3]), 3: world(5, [1, 2, 9]), 4: world(5, [1, 2, 3, 4]) });
+  expect(got).toMatchObject([{ root: 4, roots: [2, 4], small: false }, { root: 3, roots: [3], small: true }]);
+});
+it("takes a thing moved many times for one drawing, the newest state first", () => {
+  const at = (n: number) => world(5, [1], { plants: [0, 1, 2, 3, 4, 5].map((i) => plant(i < n ? 100 + i : i)) });
+  const got = look({ 1: at(0), 2: at(1), 3: at(2), 4: at(3), 5: at(4), 6: at(5), 7: at(6) }, [], undefined, 7);
+  expect(got).toHaveLength(7);
+  expect(got.filter((d) => !d.small)).toMatchObject([{ root: 7 }]);
+});
+it("shares what states have in common, whichever comes first", () => {
+  for (const order of [[1, 2, 3], [3, 2, 1], [2, 3, 1]]) {
+    const share = sharing(), states = order.map((n) => share(stateOf(hash(n), world(5, [1, 2, 3].slice(0, n)), FORMAT)!));
+    expect(new Set(states.map((s) => s.lists.edits.all)).size).toBe(1);
+    expect(states.map((s) => s.lists.edits.n)).toEqual(order);
+    expect(states[0].lists.edits.all.chain).toHaveLength(3);
+  }
+});
+it("finds a drawing this Forge can't read, and says so", () => {
+  expect(look({ 1: world(5, [], { plants: [{ kind: "not known yet", x: 1 }] }, FORMAT + 1), 2: "{broken", 3: "null" })).toMatchObject([{ root: 1, newer: true }]);
   expect(needsNewer(JSON.parse(recipeText(newRecipe(1))))).toBe(false);
   expect(needsNewer(null)).toBe(false);
   expect(needsNewer({ format: FORMAT + 1 })).toBe(true);

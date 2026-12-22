@@ -57,6 +57,10 @@ export const device = {
     }
     prepared.add(prefix);
   },
+  /** From the older, small store alone, which a worker can't read. */
+  near(key: string) {
+    return legacy(key);
+  },
   /** The states of drawings kept under this prefix, by their hash. */
   async roots(prefix: string) {
     const found = new Set<string>(), hash = /^[0-9a-f]{64}$/;

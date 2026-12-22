@@ -54,8 +54,9 @@ import { elevationControls } from "./elevation-controls.js";
 import { identityCurve } from "./voxel/elevation-curve.js";
 import { seaControls } from "./elevation-tools.js";
 import { initialSea, landscapeWorld, terrainChoices, type TerrainChoice } from "./landscape-world.js";
-import { FORMAT, needsNewer, newerWords, stateRoot, type Recipe } from "./voxel/recipe.js";
-import { unsaved, type Draft } from "./drafts.js";
+import { needsNewer, newerWords, stateRoot, type Recipe } from "./voxel/recipe.js";
+import type { Draft } from "./drafts.js";
+import { draftSearch } from "./draft-search.js";
 
 import { browser } from "./browse.js";
 import { catalog, currentDoors, type Door } from "./doors.js";
@@ -93,18 +94,23 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const binned = () => deleted(rows, marks);
   // Drawings on this device that no list shows, and the one somebody is asked about before it is deleted.
   let drafts: Draft[] = [], dropping: Draft | undefined, searched = 0;
-  async function findDrafts(owner: string | null) {
+  const search = draftSearch();
+  // `sure`: the account's own list was there, so that nothing in it is called unsaved.
+  let sure = true;
+  async function findDrafts(owner: string | null, listed = true) {
     const mine = ++searched, prefix = localPrefix(owner), current = () => mine === searched && owner === who;
     try {
-      const found = await unsaved(await device.roots(prefix), (root) => current() ? device.body(prefix + root) : Promise.resolve(null), rows, f.root, FORMAT);
+      const found = await search(prefix, () => new Set([f.root ?? "", ...[...rows, ...library().list()].map((r) => r.root)]));
       if (!current()) return;
       drafts = found;
+      sure = listed;
       if (!drafts.length) loose = false;
       c.add();
     } catch {
       /* Storage is closed to this page: there is nothing to show. */
     }
   }
+  const whole = () => drafts.filter((d) => !d.small).length;
   const draftWords = (d: Draft) => [d.strokes ? plural(d.strokes, "stroke") : "", d.placed ? plural(d.placed, "thing") + " placed" : "", d.side + " m"].filter(Boolean).join(" · ");
   const goOn = (d: Draft) => load(async () => {
     const kept = JSON.parse(await device.body(localPrefix(who) + d.root) ?? "null");
@@ -114,13 +120,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     return { recipe };
   });
   const drop = (d: Draft) => run("Deleting the drawing…", async () => {
-    const owner = who, prefix = localPrefix(owner), keep = new Set([f.root, ...library().list().map((r) => r.root)]);
+    const owner = who, prefix = localPrefix(owner), keep = new Set([f.root, ...[...rows, ...library().list()].map((r) => r.root)]);
     const last = device.getItem(prefix + "last"), roots = d.roots.filter((r) => !keep.has(r));
     if (last && roots.includes(last)) await device.write(prefix, [[prefix + "last", ""]]);
     await device.forget(prefix, roots);
     check(owner);
     dropping = undefined;
     drafts = drafts.filter((x) => x !== d);
+    // What led up to it and to another drawing too is now the other's alone.
+    await findDrafts(owner, sure);
+    check(owner);
     if (!drafts.length) loose = false;
     page = 0;
     say("Deleted the drawing from this device");
@@ -238,13 +247,19 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
     reset();
     display();
-    void findDrafts(owner);
+    // Another account's drawings, or none, until this one's are read.
+    drafts = [];
+    if (!owner) void findDrafts(owner);
     if (owner) {
-      const cloud = new Cloud(signer), remote = await cloud.index();
+      const cloud = new Cloud(signer), remote = await cloud.index().catch((e) => {
+        if (owner === who) void findDrafts(owner, false);
+        throw e;
+      });
       check(owner);
       rows = merge(rows, remote);
       await heed(cloud.marks);
       check(owner);
+      void findDrafts(owner);
       if (level && owner === level.author && level.root === f.root && !active) {
         const world = level.world;
         const latest = living(rows, marks).find(r => r.world === world);
@@ -326,6 +341,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       rows = merge(rows, got.rows);
       await heed(cloud.marks);
       check(owner);
+      void findDrafts(owner);
       say(lookedWords(got));
     } finally {
       looking = "";
@@ -1116,7 +1132,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       act: () => bringBack(gone()!),
     });
     const draft = () => loose && !dropping ? drafts[page * pageSize + i] : undefined;
-    add({ id: "fg-loose-" + i, icon: "play", label: () => draft() ? "Go on · " + draftWords(draft()!) : "", hidden: () => !draft(), act: () => goOn(draft()!) });
+    add({ id: "fg-loose-" + i, icon: "play", label: () => draft() ? (draft()!.small ? "Go on · one step apart · " : "Go on · ") + draftWords(draft()!) : "", hidden: () => !draft(), act: () => goOn(draft()!) });
     add({ id: "fg-loose-delete-" + i, icon: "close", label: "Delete this drawing…", hidden: () => !draft(), act() { dropping = draft(); c.add(); } });
   }
   add({
@@ -1244,9 +1260,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   actions.push({ id: "fg-stop", section: "my-worlds", icon: "close", label: "Stop looking", hidden: () => looking !== "going" || browse.active(),
     act() { looking = "stop"; c.add(); } });
   add({ id: "fg-drop-ask", kind: "line", hidden: () => !dropping, act() {},
-    label: () => dropping ? "Delete this drawing (" + draftWords(dropping) + ")? It is only on this device and can't be brought back." : "" });
+    label: () => dropping ? "Delete this drawing (" + draftWords(dropping) + ")? " + (sure ? "It is only on this device and can't be brought back." : "Your account's list couldn't be read, so it may be saved there. On this device it can't be brought back.") + (dropping.kin ? " Others begun the same way stay." : "") : "" });
   add({ id: "fg-drop-yes", icon: "close", tone: "warn", label: "Delete drawing", hidden: () => !dropping, act: () => drop(dropping!) });
-  add({ id: "fg-loose", icon: "save", label: () => "Not saved yet · " + drafts.length, hidden: () => main() || !drafts.length,
+  add({ id: "fg-loose", icon: "save", label: () => whole() ? "Not saved yet · " + whole() : "Not saved yet · small steps", hidden: () => main() || !drafts.length,
     act() { loose = true; page = 0; } });
   add({ id: "fg-bin", icon: "rewind", label: () => "Deleted worlds · " + binned().length, hidden: () => main() || !binned().length,
     act() { bin = true; page = 0; } });
