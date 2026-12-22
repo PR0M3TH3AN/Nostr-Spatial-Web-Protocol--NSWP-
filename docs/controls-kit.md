@@ -256,7 +256,16 @@ If your page draws the pointer's line, leave it out for a hand where `input.mark
 hand. While it is held, `onCarry(slot, { middle, at, turn })` says each frame where it would be, for your physics to pull
 it there: the middle of the box round it, its own position, and its turn, all in the scene's space (world space). If your
 thing sits in a group that is moved or turned, convert them. `onRelease(slot, thrown)` says how it was let go, and the flight is yours. To let go of it yourself, because
-something got in the way, call `input.letGo(mesh)`.
+something got in the way, call `input.letGo(mesh)`. **That is never a throw**, even from a hand in mid-swing: the thing just
+drops. `onRelease` gets a throw of nought (`thrown.speed` is 0), and with `release: "throw"` the kit lets it fall where it is.
+The hand takes nothing again until it is opened and squeezed once more.
+
+**Something that comes and goes**, such as a crate that breaks: `grabbable` returns a function that takes it back. Held just
+then, the hand is free at once, the ring goes, and `onRelease` is called with a throw of nought. The kit leaves the thing
+where it is and moves it no more, also one that was flying. Taking it back twice is no error. A world built on our page has both without the input: `kit.grabbable`
+returns the same function, also for a thing given before the headset's input is there, and `kit.letGo(mesh)` lets go. In a
+page of your own, `createEarlyGrabs()` does that: hand its `grabbable` and `letGo` to your world's code, and call
+`begin(input)` once you have made the input.
 
 ```js
 input.grabbable(crate, {

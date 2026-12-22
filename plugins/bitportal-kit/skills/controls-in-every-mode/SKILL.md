@@ -23,6 +23,7 @@ Compare with the world's kit version before you write a line (see `bitportal-kit
 | `ctx.grabbable` with `release: "throw"` | Kit 0.108.0 and later |
 | `ctx.grabbable` with `strikes`, `onStrike`, `blocks`, `onBlock` | Kit 0.110.0 and later |
 | `ctx.grabbable` with `may`, `grips`, `farReach`, `mark`, `attach`, `onCarry`, and the ring that shows what can be taken | Kits after 0.174.0 |
+| Taking a thing back (`grabbable` returns a function for it) and `letGo(mesh)` | From `createXrInput`: kits after 0.174.0. On the template's `ctx`: not yet; look for `letGo` in its `types.ts` |
 | A meaning's `things`, and the listener's second argument | Kit 0.111.0 and later. The template's page gives a click or a tap on a thing (`controls.meanOn`) |
 | `controls.offer` | Kit 0.111.0 and later |
 
