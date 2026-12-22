@@ -1,10 +1,20 @@
 import { gridGLSL } from "./sea-grid.js";
 import { seaGLSL } from "./sea.js";
 
+/**
+ * Outside the map nothing lies under the water, and the pale sky behind it would shine through. It has a bed of its own,
+ * from a little inside the border on, as the ground stops short of it here and there.
+ */
+export const bedGLSL = (at: string, color: string) => `if(ocean&&!submerged){
+          float own=smoothstep(-2.5,-1.,max(abs(${at}.x),abs(${at}.y))-waterSpan*.5)*smoothstep(0.,.3,alpha);
+          float over=mix(alpha,1.,own);
+          ${color}=mix(vec3(.11,.12,.1)*light,${color},over>0.?alpha/over:1.);alpha=over;
+        }`;
+
 export const seaVertex = (levels: number) => `
       varying vec3 p,eye;
       varying vec2 slope;
-      varying float lift;
+      varying float lift,front;
       ${gridGLSL(levels)}
       ${seaGLSL}
       uniform float still,edge;
@@ -15,6 +25,7 @@ export const seaVertex = (levels: number) => `
         if(!ocean)at=clamp(at,-edge,edge);
         vec2 shore=shoreAt(at);
         lift=seaHeight(at,shore,point.z);
+        front=shoreFront(shore.y,point.z).x;
         float e=max(.3,point.z*.5);
         vec2 x=vec2(e,0.),z=vec2(0.,e);
         slope=vec2(seaHeight(at+x,shoreAt(at+x),point.z)-seaHeight(at-x,shoreAt(at-x),point.z),
@@ -27,7 +38,7 @@ export const seaVertex = (levels: number) => `
 export const seaFragment = `
       varying vec3 p,eye;
       varying vec2 slope;
-      varying float lift;
+      varying float lift,front;
       uniform sampler2D grain;
       uniform bool submerged;
       uniform float clockS;
@@ -85,10 +96,10 @@ export const seaFragment = `
         float thick=froth.x*smoothstep(.3,.75,length(slope))*smoothstep(-.05,.3,lift)*.8;
         if(surf.x>0.&&shore.y<30.){
           vec2 wave=shoreWave(at,shore.y);
-          float high=surf.x*wave.x*(1.-smoothstep(9.,30.,shore.y)),u=wave.y;
+          float high=surf.x*wave.x*(1.-smoothstep(9.,30.,shore.y)),u=wave.y-front+.14;
           // It breaks where the water is no longer deep enough for it.
           float breaking=smoothstep(.55,1.2,high/(.62*max(.02,shore.x)+.12))*smoothstep(0.,.2,high);
-          float roll=smoothstep(.02,.09,u)*(1.-smoothstep(.12,.3,u)),trail=smoothstep(.04,.1,u)*(1.-u)*(1.-u);
+          float roll=smoothstep(.02,.09,u)*(1.-smoothstep(.12,.3,u)),trail=smoothstep(.04,.1,u)*(1.-wave.y)*(1.-wave.y);
           thick=max(thick,breaking*max(roll*.95,trail*.9));
         }
         // The last hand's breadth before the sand.
@@ -102,7 +113,8 @@ export const seaFragment = `
         float alpha=1.-(1.-absorb)*(1.-mirror)*(1.-foam)*(1.-min(.9,glint))*(.65+.3*optics.x);
         // Nothing of a sheet that has run dry.
         alpha*=smoothstep(0.,.03,shore.x+lift);
-        gl_FragColor=vec4(color,clamp(alpha,0.,.99));
+        ${bedGLSL('at','color')}
+        gl_FragColor=vec4(color,clamp(alpha,0.,1.));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`;

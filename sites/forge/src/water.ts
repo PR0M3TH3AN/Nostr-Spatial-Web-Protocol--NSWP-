@@ -9,9 +9,9 @@ import { waters, type Paint, type WaterStyle } from "./catalog.js";
 import { waterHeight, type Landscape } from "./landscape.js";
 import { drawnWater, oceanRing, openSea, waterGeometry } from "./water-geometry.js";
 import { beatAt, liftAt, swellGLSL } from "./swell.js";
-import { newSea, seaAt, seaHeight, shoreAt } from "./sea.js";
+import { FINEST, newSea, seaAt, seaHeight, shoreAt } from "./sea.js";
 import { SeaGrid } from "./sea-grid.js";
-import { seaFragment, seaVertex } from "./sea-shader.js";
+import { bedGLSL, seaFragment, seaVertex } from "./sea-shader.js";
 export { waterGeometry };
 import type { Wind } from "./wind.js";
 import { weatherTile } from "./weathering.js";
@@ -197,7 +197,8 @@ export class Water {
           b=mix(b,detail,fine);
         }
         vec2 coast=texture2D(shoreMap,p.xz/waterSpan+.5).rg;
-        if(ocean) coast=mix(coast,vec2(1.),smoothstep(0.,5.,max(abs(p.x),abs(p.z))-waterSpan*.5));
+        float outside=max(abs(p.x),abs(p.z))-waterSpan*.5;
+        if(ocean&&outside>0.)coast=vec2(mix(max(coast.x,.09),1.,smoothstep(0.,30.,outside)),min(1.,coast.y+outside/7.97));
         vec3 v=normalize(eye);
         vec3 facet=normalize(vec3((a.r-b.g)*surface.x,1.,(b.r-a.g)*surface.x));
         vec3 r=reflect(-v,facet);
@@ -281,14 +282,15 @@ export class Water {
         float alpha=1.-(1.-absorb)*(1.-mirror)*(1.-foam)*(1.-min(.9,spec))*(.65+.3*optics.x);
         float fringe=bank+(a.r-.5)*.11*(1.-bank);
         float cover=1.-smoothstep(.78-.2*cascade,1.-.06*cascade,fringe);
-        gl_FragColor=vec4(c,clamp(alpha,.06,.99)*cover);
+        ${bedGLSL("p.xz","c")}
+        gl_FragColor=vec4(c,clamp(alpha,.06,1.)*cover);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
     }),
   );
   private readonly rolls = newSea();
-  private grid = new SeaGrid(.5, 1);
+  private grid = new SeaGrid(FINEST, 1);
   private rollingMesh?: T.Mesh<T.BufferGeometry, T.ShaderMaterial>;
   /** The whole map is one sea, and its builder asked for waves that come in. */
   private get rolling() { return !!this.rollingMesh?.visible; }
@@ -299,7 +301,7 @@ export class Water {
     if (!this.rollingMesh || this.rollingMesh.userData.reach !== reach) {
       this.grid.dispose();
       this.rollingMesh?.material.dispose();
-      this.grid = new SeaGrid(.5, reach);
+      this.grid = new SeaGrid(FINEST, reach);
       const u = this.mesh.material.uniforms;
       const material = new T.ShaderMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true,
         uniforms: { ...u, swells: { value: this.rolls.swells }, surf: { value: this.rolls.surf }, shoreFar: { value: this.coast.farTexture },

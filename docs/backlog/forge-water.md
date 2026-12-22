@@ -8,7 +8,9 @@
 - **Who:** the Forge session.
 - **The look:** 2026-12-22, by the owner: "These are your visual targets for the water system. Think Crysis/Farcry 3."
   With it came notes that put WebGL2 first, and four pictures, described [below](#how-it-should-look).
-- **State (2026-12-22):** step 1 is built, not live yet. Step 2 is next.
+- **State (2026-12-22):** steps 1 and 2 are built and live in the test map Palm Bay; the next release opens the rolling sea
+  for everybody's own worlds. The shore has not been measured on a Quest yet: the owner's Palm Bay runs do that, and the
+  later steps wait for them. Of step 2, wet sand is still to come.
 - **Related:** [forge-lights](forge-lights.md), [forge-pbr-materials](forge-pbr-materials.md),
   [forge-engine-areas](forge-engine-areas.md).
 
@@ -16,7 +18,8 @@
 
 - Ripples, two simple rolling waves, shoreline foam, sky reflections, rivers, waterfalls with spray, and an underwater
   view.
-- Floating things rise and tilt with the waves (step 1, built 2026-12-22, not live yet).
+- Floating things rise and tilt with the waves (step 1).
+- A rolling sea: six waves from large to small that feel the bottom, close up, break and run up the beach (step 2).
 
 ## How it should look
 
@@ -95,6 +98,12 @@ a world takes the cheaper version by itself, and the builder can preview that ve
 - Every water setting works on a flat screen and in VR.
 - A world saved before a step opens unchanged. A new look for its water is the builder's choice.
 
-**Seen on Palm Bay (2026-12-22):** the lower edge of the breaking foam is stepped, in short level lines, when a wave breaks close to you. To mend with the lasting foam.
+## Known gaps
 
-**Seen from above (2026-12-22):** the map's own sea is a paler square with a hard edge to the ocean outside it, on a 64 m archipelago, with the rolling sea off and on. From the shore it doesn't show.
+- **Small teeth far out.** Where the points of the sheet stand two metres apart, a breaking crest still shows small peaks.
+- **Waves lose their height far off,** beyond about 25 to 50 metres, because the points there stand too far apart. The lines
+  of foam stay.
+- **On the largest maps the shore is known every five metres only,** so a small cove gets no waves of its own shape.
+
+Mended 2026-12-22: the stepped lower edge of breaking foam close to you, and the pale square of the map's own sea seen from
+above.
