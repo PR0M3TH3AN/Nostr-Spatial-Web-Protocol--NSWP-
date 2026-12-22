@@ -1491,6 +1491,8 @@ const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kep
   larger one in parts (`RELAY_ASK_MOST`) and puts at most 8 on a connection;
   a relay that refuses any part has not answered. A world with a socket of
   its own keeps to these itself: `relayQuestions(filters)` cuts them.
+  In an address (`naddr`) name `relayHints(relays)`: the first two, and
+  BitRelay as well where it comes among them.
   Someone whose own relay list leaves it out
   isn't sent to it, or read from it as theirs. It refuses everything live
   (kinds 20000 to 29999): for those take `LIVE_RELAYS`, `ROOM_RELAYS`, or
