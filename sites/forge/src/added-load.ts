@@ -13,7 +13,7 @@ export const workAdded = 300;
  */
 export const fixedLoops: number | null = null;
 /**
- * Offered only in a made-up headset, and never sent: no Quest has run it, and BitPulse isn't taking its results yet.
+ * Offered only in a made-up headset, and never sent: no Quest has run it yet.
  * Turning on `send` is a decision of its own.
  */
 export const loadTest = { offered: (emulated: boolean) => emulated, send: false };
