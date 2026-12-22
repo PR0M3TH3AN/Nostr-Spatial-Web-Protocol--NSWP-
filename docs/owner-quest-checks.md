@@ -2269,7 +2269,7 @@ You never type an address on the Quest. Each check below starts from a door, a m
 
 - **The Forge:** go in by its door in Cyberspace or from your list of places, then press **VR**. For a test,
   the **Quest tests** panel stands in front of you as VR begins (live since 2026-12-22). **Quest tests** is
-  also a row in Travel and in Worlds.
+  also a row in Travel and in Worlds, for a browser where the panel doesn't come up.
 - **BitBrowser:** update it first, **Menu → Updates → Check for updates**. The feed offers the Dev 2026-12-21-voice build.
 - **VR starts in BitBrowser now.** You, on 2026-12-22, with the build before that one: "yes it did start in vr now". If VR
   doesn't start at the first press, open the menu with the arch at the top right, press VR there, and say so.
@@ -2371,9 +2371,8 @@ BitPulse when you press Send, and the orchestrator reads it there. Part B sends 
 
 **A. Bellwater, once in each browser (about four minutes)**
 
-1. In the Forge, press **VR**. On the **Quest tests** panel press **Speed test · 4 minutes**. No panel there yet? On the wrist:
-   **Worlds → Performance tests → Bellwater 640 m · Streaming**, then **VR** again if you left it, and the orange button on the
-   sign in front of you.
+1. In the Forge, press **VR**. On the **Quest tests** panel press **Speed test · 4 minutes**. No panel there? On the wrist choose
+   **Travel → Quest tests**; from then on the panel comes up by itself.
 2. Press **Start**, or the button that names the Quest 3S on the older sign. Look straight ahead and touch nothing. It moves
    you between nine views, with fades. Opening the menu stops it.
 3. Read the result and press **Send**. The older sign sends by itself at the end. It should say that BitPulse received it.
