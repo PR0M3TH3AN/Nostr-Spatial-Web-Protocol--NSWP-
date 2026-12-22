@@ -276,7 +276,8 @@ try {
     // Somewhere in view first, so that the headset says what it is tracking and the kit draws it.
     const w0 = await where();
     await hold(kind, { left: along(w0.eyes, w0.grid[3], 0.5), right: along(w0.eyes, w0.grid[5], 0.5) });
-    const drawn = await until(async () => ((await page.evaluate(() => window.__hands.meshes().length)) >= (kind === "controller" ? 6 : 20) ? true : null), 8000);
+    // A Quest's controller is drawn as the held hand and its controller, two pieces a side; the plain one is three.
+    const drawn = await until(async () => ((await page.evaluate(() => window.__hands.meshes().length)) >= (kind === "controller" ? 4 : 20) ? true : null), 8000);
     check(`${called} in each hand is drawn by the kit`, !!drawn, await page.evaluate(() => window.__hands.meshes().length));
     results[`how ${called} is drawn: each mesh's order and pass`] = [...new Set((await drawnHow()).map((m) => JSON.stringify(m)))].map((m) => JSON.parse(m));
 

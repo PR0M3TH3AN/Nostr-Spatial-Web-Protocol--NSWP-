@@ -13,6 +13,7 @@
 import * as THREE from "three";
 import { fileStore } from "./file-store.js";
 import { cleanLibrary, LIBRARY_LIMITS, libraryPage, newId, PANEL_LIMITS, type LibraryItem } from "./panel-store.js";
+import { noteHit } from "./press-pointer.js";
 
 export { fileStore };
 
@@ -292,6 +293,7 @@ export function createLibrary(o: LibraryOptions): Library {
       if (!group.visible) return null;
       const hit = raycaster.intersectObject(board, false)[0];
       if (!hit?.uv) return null;
+      noteHit(raycaster, hit);
       const [x, y] = [hit.uv.x * W, (1 - hit.uv.y) * H];
       const r = regions.find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h);
       return `lib:${r?.id ?? ""}`;

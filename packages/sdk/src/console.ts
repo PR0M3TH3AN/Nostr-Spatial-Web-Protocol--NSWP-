@@ -43,6 +43,7 @@ import { hypot } from "@nswp/core";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
 import { tileNamed, whereTile, type ConsoleTiles } from "./console-tiles.js";
 import { ARM_MENU, ARM_TILE, armPlace, createArmKeeper, createHandsInUse, FIND_ARM_LINE, FOUND_ARM, palmUpNow, rayHand, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
+import { noteHit } from "./press-pointer.js";
 
 export interface XrConsole {
   readonly gameAnchor?: THREE.Group;
@@ -220,6 +221,8 @@ export function createConsole(
   /** What a ray rests on while the menu is put away: the arch or the world's tile. */
   let aimedTile: "open" | "world" | null = null;
   const tileMiddle = new THREE.Vector3();
+  /** Where the last ray met the tile `tileOn` named. */
+  let tileHit: THREE.Intersection | undefined;
 
   /**
    * The arch's spot is the way back to the game: a world whose arch is a toggle with its own interface
@@ -344,16 +347,24 @@ export function createConsole(
       const drawn = onSheet && tile ? raycaster.intersectObject((tile === "world" ? worldTile : arch).mesh, false)[0] : undefined;
       if (onSheet && !(drawn && drawn.distance < sm.far)) return onSheet;
     }
+    // Met in the unseen room round a tile, the pointer's dot stays on the tile's edge: never in the air beside it.
+    if (tile && tileHit) {
+      const { mesh } = tile === "world" ? worldTile : arch;
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      mesh.localToWorld(mesh.geometry.boundingBox!.clampPoint(mesh.worldToLocal(tileHit.point), tileHit.point));
+      noteHit(raycaster, tileHit);
+    }
     return tile;
   };
   /** The tile a ray rests on; where their pressed areas meet, the one whose middle is nearer. */
   const tileOn = (raycaster: THREE.Raycaster): "open" | "world" | null => {
     let on: "open" | "world" | null = null;
     let least = Infinity;
+    tileHit = undefined;
     for (const [name, tile] of [["world", worldTile], ["open", arch]] as const) {
       const hit = tile.mesh.visible ? raycaster.intersectObject(tile.pad, false)[0] : undefined;
       const off = hit ? hit.point.distanceTo(tile.mesh.getWorldPosition(tileMiddle)) : Infinity;
-      if (off < least) [on, least] = [name, off];
+      if (off < least) [on, least, tileHit] = [name, off, hit];
     }
     return on;
   };

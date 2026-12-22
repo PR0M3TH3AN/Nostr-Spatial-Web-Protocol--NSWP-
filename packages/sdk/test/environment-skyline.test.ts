@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { bakePlaced, createEnvironment } from "../src/environment.js";
+import { floorIsClear } from "../src/floor-clear.js";
 
 /** A small non-indexed shape with every attribute MeshBuilder gives. */
 const shape = () => {
@@ -16,6 +17,19 @@ const shape = () => {
   g.setAttribute("flow", new THREE.Float32BufferAttribute([1, 2, 3], 1));
   return g;
 };
+
+describe("the environment and the floor", () => {
+  it("never stands between the eye and the floor: a press on the floor past the middle of the world is a walk", () => {
+    const env = createEnvironment(0x6cf0ff);
+    env.group.updateMatrixWorld(true);
+    // Where a new world's visitor stands, looking at the floor across the middle, straight ahead and to a side.
+    const eye = new THREE.Vector3(0, 1.6, 4);
+    for (const at of [new THREE.Vector3(0, 0, -1.3), new THREE.Vector3(-1.1, 0, 0.2), new THREE.Vector3(0, 0, -6)]) {
+      const ray = new THREE.Raycaster(eye, at.clone().sub(eye).normalize());
+      expect(floorIsClear(ray, at, [env.group])).toBe(true);
+    }
+  });
+});
 
 describe("the skyline", () => {
   it("is one mesh of the alloy, with no InstancedMesh left, and as many vertices as its towers and arches placed", () => {
