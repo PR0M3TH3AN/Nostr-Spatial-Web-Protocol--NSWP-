@@ -1,5 +1,5 @@
 // Moving in a headset in a Godot world (docs/plans/godot-headset-controls.md): the add-on's visitor reads two hands,
-// asks the kit what they mean (`NSWP.hands`), and does it. Casual: a stick held forward shows where a step would
+// asks the kit what they mean (`NSWP.hands`), and does it. Casual: a stick held forward chooses where a step would
 // land, letting go steps there, a stick pulled back steps back, the other stick turns a notch. Intense: one stick
 // walks, the other turns, smoothly.
 //
@@ -107,13 +107,15 @@ try {
     await v.hands();
     await v.settle();
 
-    // A stick held forward: a ring where the hand points. Letting go: the step.
+    // A stick held forward: a step is chosen where the hand points. Letting go: the step.
     s = await v.said();
     const [fx, fz] = v.ahead(s.yaw);
     const there = [s.at[0] + fx * 2, s.at[1] + fz * 2];
     await v.hands({ stick: [0, 1] });
     const aimed = await v.until(async () => { const now = await v.said(); return now.hands.spot ? now : null; }, 5000);
-    check("casual/the left stick held forward shows where a step would land: the floor two metres ahead, where the hand points", !!aimed && v.far(aimed.hands.spot, there) < 0.2 && aimed.marks.ring === true && aimed.hands.meant.aiming.length === 1, aimed && [aimed.hands.spot, there, aimed.marks.ring]);
+    // No ring is drawn on the floor there: the owner took the beams and floor circles out of headsets on 2026-12-18
+    // (`VISITOR_DEFAULTS.handPointers`).
+    check("casual/the left stick held forward chooses where a step would land: the floor two metres ahead, where the hand points, with no circle drawn", !!aimed && v.far(aimed.hands.spot, there) < 0.2 && aimed.marks.ring === false && aimed.hands.meant.aiming.length === 1, aimed && [aimed.hands.spot, there, aimed.marks.ring]);
     check("casual/and nothing has moved them yet", v.far((await v.said()).at, s.at) < 0.05, [(await v.said()).at, s.at]);
     await v.page.screenshot({ path: join(SHOTS, "godot-hands-1-aiming.png") });
     await v.hands();
