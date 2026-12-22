@@ -71,9 +71,9 @@ Answered 2026-12-21, "Yes to all":
 - [x] **BitBrowser's new home page:** approved. It comes in the next BitBrowser update.
 
 - [x] **G. The starter room's warm lamps:** A, two beside the benches (2026-12-21). It comes in the kit release after 0.172.0.
-- [x] **H. One invoice instead of two:** yes, for your own products first (2026-12-21). The buyer scans one code, the seller
-  gets the full price, and BitUnlock bills its fee later. BitUnlock is planning it; nothing has changed yet. Whether other
-  sellers get it too is a new question, for when yours have worked for a while.
+- [x] **H. One invoice instead of two:** yes, for your own products first (2026-12-21). BitUnlock then found that your
+  real products already sell that way: your BitRelay plans and Satisfied. Only the test products use two. Before anyone
+  else gets it, BitUnlock builds a limit on unpaid fees and one switch per store. Other sellers are a new question.
 - [ ] **I. Which Lightning address should receive BitRoad's 8%?** The old one no longer works. Send the orchestrator any
   Lightning address of yours; it will be public. Until then sellers get the whole price and BitRoad earns nothing.
 
