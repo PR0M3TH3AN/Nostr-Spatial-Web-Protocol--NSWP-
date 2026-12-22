@@ -5,6 +5,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **The local server says it is serving only once it is.** `npm run serve:local` printed its addresses before the ports were open, and a port already in use ended it with a stack trace after it had said "Serving". The addresses now come once every site is listening, and a taken port is one sentence that names it. `PORT=0` takes free ports from the system, which its tests now use.
+
 ## 0.173.1
 
 - **The kit's plugin, cut for kit 0.173.1** (`plugins/bitportal-kit/`, version 0.173.1): nothing in it changed since kit 0.173.0, so there is nothing new to publish.
