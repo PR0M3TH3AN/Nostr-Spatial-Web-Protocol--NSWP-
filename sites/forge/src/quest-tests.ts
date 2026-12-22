@@ -281,6 +281,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
   }
 
   function speed() {
+    o.start = false;
     if (!o.bellwater) {
       carry("speed");
       board.hide();
@@ -292,6 +293,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
     if (!f.inXR) c.say("Press VR. The speed test opens when you're in.");
   }
   async function sculpting() {
+    o.start = false;
     if (o.bellwater) {
       carry("sculpting");
       return openForgePage("/", f.inXR);
@@ -326,6 +328,11 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
   );
   if (!o.bellwater) c.add({ id: "fg-quest-open-forge", section: "my-worlds", icon: "vr", label: "Quest tests", hidden: () => !f.inXR, act: list });
 
+  f.resultPanel = () => f.inXR && (phase === "speed-run" || phase === "speed-done");
+  // The frame-rate box hangs across the top of the view, where the speed test's panel stands.
+  const box = kit.monitor?.options, blocked = box?.blocked;
+  if (box) box.blocked = () => (blocked?.() ?? false) || (board.up && phase.startsWith("speed"));
+
   const next = arrive();
   if (next === "speed" && o.bellwater) speed();
   if (next === "sculpting" && !o.bellwater) void sculpting();
@@ -333,7 +340,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
   /** Each frame. Everything waits for VR and a settled map, so a press is never lost to loading. */
   return function update(now: number) {
     const settled = f.inXR && f.ready && !f.transitioning && !kit.crossingActive?.();
-    // The button beside the opening map, until they draw, open another map or put it away.
+    // The button beside the opening map, until they choose a test, draw, open another map or put it away.
     if (o.start && !offered && settled && f.view.active && !phase) {
       offered = now || 1;
       root = f.root;

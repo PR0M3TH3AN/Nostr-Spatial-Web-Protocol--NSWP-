@@ -559,6 +559,8 @@ export class Forge {
   // time this frame (ms, NaN when unseen); the clock also samples GPU time.
   /** Each frame of a running speed test, with the moment that frame began. */
   sceneFrame?: (began:number, calls:number, triangles:number, work:number)=>void;
+  /** A panel in front of them shows the speed test's result, so no message repeats it. */
+  resultPanel?: () => boolean;
   benchmarkFrame?: (began:number, calls:number, triangles:number, work:number)=>void;
   readonly testClock=new TestClock();
   // Keep both landing sites resident until the comfort transition completes.
