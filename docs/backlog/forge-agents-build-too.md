@@ -153,8 +153,10 @@ watches in a headset, points at a wall, says what to change and sees it change.
 - Open the editor to other programs on the computer without the person's yes.
 - Load a mesh nobody has checked for size and cost.
 
-## Open questions
+## Decided
 
-- Which agent goes first at the desk: Claude, Codex, or both from the start?
-- Should an agent's changes appear at once, or wait as a preview until the person says keep? Proposed: at once, with one
-  press to undo all of the agent's last job.
+By the orchestrator on 22 December 2026. The owner is free to change either.
+
+- **Which agent first:** the local program speaks MCP, so Claude and Codex both work from the start. Claude is the one it is
+  tried with.
+- **When an agent's changes appear:** at once, with one press that undoes its whole last job.
