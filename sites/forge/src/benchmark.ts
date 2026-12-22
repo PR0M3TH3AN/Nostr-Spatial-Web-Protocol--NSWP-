@@ -227,7 +227,7 @@ export function installBenchmark(
       session.removeEventListener("end", stop);
       running = false;
       controls.add();
-      controls.say(status);
+      if (!forge.resultPanel?.()) controls.say(status);
       if (result) controls.signal("show:" + compare);
     }
   }

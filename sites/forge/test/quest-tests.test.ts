@@ -72,7 +72,7 @@ function world(o: { bellwater?: boolean; start?: boolean } = {}) {
   const boards: { onPress(x: number, y: number): void; open: boolean; place: { position: number[] }; words(): string[] }[] = [];
   const said: string[] = [], signals: string[] = [], ran: string[] = [];
   const results: { id: string; label: string }[] = [];
-  const monitor = { active: false, reading: { fps: 55, peakMs: 25 }, toggle() { this.active = !this.active; } };
+  const monitor = { active: false, options: {} as { blocked?: () => boolean }, reading: { fps: 55, peakMs: 25 }, toggle() { this.active = !this.active; } };
   const camera = new T.PerspectiveCamera();
   const look = (degrees: number) => { camera.rotation.y = -degrees * Math.PI / 180; camera.updateMatrixWorld(); };
   const kit = {
@@ -91,7 +91,7 @@ function world(o: { bellwater?: boolean; start?: boolean } = {}) {
   };
   const forge = {
     root: "a", ready: true, inXR: true, transitioning: false, busyDrawing: false, view: { active: true }, displays: { comparison: vi.fn() },
-    benchmarkFrame: undefined as unknown, panel: "", lowering: true, useShape: vi.fn(), toggleView: vi.fn(), openLantern: vi.fn(async () => true), leaveTest: vi.fn(),
+    benchmarkFrame: undefined as unknown, resultPanel: undefined as undefined | (() => boolean), panel: "", lowering: true, useShape: vi.fn(), toggleView: vi.fn(), openLantern: vi.fn(async () => true), leaveTest: vi.fn(),
     strokeClock: { clear: vi.fn(), reading: () => ({ behind: [80, 420], after: [900, 900] }) },
   };
   const update = questTests(kit as never, forge as never, { bellwater: !!o.bellwater, start: !!o.start, where: () => ({ name: "Quest Browser 41", ran: "Quest Browser 41 · build 01234567", load: "No load here." }) });
@@ -165,12 +165,15 @@ it("runs the speed test, shows what Send gives and sends, all from the panel, an
   expect(there.up()).toHaveLength(1);
   expect(there.words()).toMatch(/Nothing is sent\..*Quest Browser 41 · build 01234567.*Start/);
   expect([there.ran, there.forge.displays.comparison.mock.calls.length]).toEqual([[], 0]);
+  // The frame-rate box is out of the way of the panel, and back while the test measures.
+  expect(there.monitor.options.blocked!()).toBe(true);
   there.press(0, 2);
   expect([there.ran, there.forge.displays.comparison.mock.calls.length]).toEqual([["forge-route-start"], 1]);
   // Nothing of ours is in the picture while it measures, and the result comes up after.
   there.forge.benchmarkFrame = () => {};
   there.update(3);
   expect(there.up()).toHaveLength(0);
+  expect([there.monitor.options.blocked!(), there.forge.resultPanel!()]).toEqual([false, true]);
   there.forge.benchmarkFrame = undefined;
   say("verdict", "Smooth: yes.");
   say("share-send", "Send to BitPulse");
@@ -244,6 +247,25 @@ it("sets the sculpting test up in one press: the map, the table, Raise and the m
   w.press(0, 1);
   expect(w.forge.leaveTest).toHaveBeenCalled();
   expect(openForgePage).not.toHaveBeenCalled();
+});
+
+it("keeps the question after Done when the test was chosen on the opening panel", async () => {
+  const w = world({ start: true });
+  w.update(1);
+  w.press(1, 2, true);
+  // Lantern Tarn is another map than the one the opening panel stood beside.
+  w.forge.root = "b";
+  await vi.waitFor(() => { w.update(100); expect(w.forge.toggleView).toHaveBeenCalledWith(true); });
+  w.update(200);
+  w.words();
+  w.press(0, 2);
+  for (const now of [300, 400, 500, 9000]) w.update(now);
+  expect(w.up()).toHaveLength(1);
+  expect(w.words()).toMatch(/How did the ground follow your hand\?.*Instant \| A beat behind \| Laggy$/);
+  w.press(1, 3);
+  for (const now of [9100, 9200, 18000]) w.update(now);
+  expect(w.up()).toHaveLength(1);
+  expect(w.words()).toContain("Done · a beat behind");
 });
 
 it("starts nothing when Lantern Tarn can't open", async () => {
