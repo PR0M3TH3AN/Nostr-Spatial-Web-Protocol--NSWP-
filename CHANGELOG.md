@@ -5,6 +5,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **The fault log says what it ran in.** Its first line now names the browser and its version, BitBrowser's build, the headset where the browser says which, the kit and the day. The browser's whole text is never kept. One function reads all of it, `whereItRan()`, and the performance meter goes by the same reading. The log can also hold how hard the headset is working, once a browser tells a page; none does yet.
+
 ## 0.173.0
 
 - **The kit's plugin, cut for kit 0.173.0** (`plugins/bitportal-kit/`, version 0.173.0): changed since kit 0.172.0: write-a-scene. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
