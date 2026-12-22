@@ -25,7 +25,9 @@
 // at the release before the one this checkout has committed (`heldPage`): read from what is committed, never from the
 // working tree, so a release's cut (its KIT_VERSION rewritten and not yet committed, as release:prepare does before its
 // gate) is judged as its step 0 was, and main's gate is never red between a release and the template's catch-up. A name
-// the template still lacks a whole release later fails.
+// the template still lacks a whole release later fails. Before that, from the release that brings it, it is said to be due:
+// the pointer's line sat unsaid from kit 0.173.1 until 0.175.0's gate stopped on it (2026-12-22). `npm run check:changed`
+// runs this for every pull request, so that it is said there.
 //
 //   npm run template:parity                                  the sibling ../nswp-world-template, its origin/main
 //   npm run template:parity -- --template <folder> [--ref <ref>]
@@ -257,15 +259,18 @@ export function interfaceNames(text, name) {
 /**
  * Ours against the template's: what ours has that the template's doesn't, less what is written down. With `released`
  * (our page's names at the release the template is held to, `heldPage`), a name ours gained since is `owed` by the
- * template's catch-up, not `missing`.
+ * template's catch-up, not `missing`. With `latest` (our page's names at the newest release), the owed ones that release
+ * already has are `due`: the template can take them now, and the next release's gate stops on them.
  */
-export function compare(ours, theirs, exceptions, released = null) {
+export function compare(ours, theirs, exceptions, released = null, latest = null) {
   const excepted = new Map(exceptions.map((e) => [e.name, e]));
   const missing = [...ours].filter((n) => !theirs.has(n)).sort();
   const unwritten = missing.filter((n) => !excepted.has(n));
+  const owed = released ? unwritten.filter((n) => !released.has(n)) : [];
   return {
     missing: released ? unwritten.filter((n) => released.has(n)) : unwritten,
-    owed: released ? unwritten.filter((n) => !released.has(n)) : [],
+    owed,
+    due: latest ? owed.filter((n) => latest.has(n)) : [],
     excepted: missing.filter((n) => excepted.has(n)),
     waiting: missing.filter((n) => excepted.get(n)?.owed === true),
     stale: exceptions.filter((e) => !missing.includes(e.name)).map((e) => e.name),
@@ -299,7 +304,8 @@ export function heldPage(dir = root) {
     const before = versionIn(at(`${released}^`));
     const held = before ? setBy(before) : null;
     if (!before || !held) return null;
-    return { version: before, commit: held.slice(0, 8), since: committed, text: gitIn(dir, ["show", `${held}:sites/shared/world.ts`]) };
+    const page = (rev) => gitIn(dir, ["show", `${rev}:sites/shared/world.ts`]);
+    return { version: before, commit: held.slice(0, 8), since: committed, text: page(held), latest: page(released) };
   } catch {
     return null;
   }
@@ -362,11 +368,12 @@ function main() {
     for (const b of bad) console.error(`✘ scripts/template-parity.json: ${b}`);
     return 1;
   }
-  const r = compare(ours, theirs, exceptions, last ? namesOfOurs(last.text) : null);
+  const r = compare(ours, theirs, exceptions, last ? namesOfOurs(last.text) : null, last ? namesOfOurs(last.latest) : null);
   console.log(`template:parity: our page against the template's (${folder}, ${commit}): ${ours.size} names of ours, ${r.excepted.length} written down as differences.`);
   if (!last) console.log("! The page the template is held to couldn't be read: everything the template lacks is held to it, as before.");
   else console.log(`  The template is held to our page at kit ${last.version} (${last.commit}); what came since (in ${last.since} or after) is owed.`);
-  for (const n of r.owed) console.log(`~ ${n}: new in our page since kit ${last?.version}: owed by the template's catch-up, and held to it from the release after the one that brings it.`);
+  for (const n of r.due) console.log(`! ${n}: in kit ${last?.since}, and the template's page hasn't taken it. Bring it across now: the gate of the release after ${last?.since} stops on it.`);
+  for (const n of r.owed.filter((n) => !r.due.includes(n))) console.log(`~ ${n}: new in our page since kit ${last?.version}: owed by the template's catch-up, and held to it from the release after the one that brings it.`);
   for (const n of r.waiting) console.log(`~ ${n}: written down as owed: ${exceptions.find((e) => e.name === n).reason.replace(/^Owed: /, "")}`);
   for (const n of r.stale) console.log(`! ${n}: written down as a difference, but the template has it now (or ours no longer uses it). Take it out of scripts/template-parity.json.`);
   if (r.missing.length) {
