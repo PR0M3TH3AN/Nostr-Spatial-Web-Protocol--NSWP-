@@ -2366,7 +2366,7 @@ What follows from it: [BitBrowser as smooth as the Quest's browser](backlog/bitb
 [the ground follows the hand](backlog/forge-ground-follows-the-hand.md).
 
 **Still wanted, when the orchestrator says a new build is ready:** part A in BitBrowser and in the Quest's own browser, on the
-same evening. **Part B is ready now:** the Forge's faster ground is live since 2026-12-22 (now Forge 27dad218). Part A goes to
+same evening. **Part B is ready now:** the Forge's faster ground is live since 2026-12-22 (now Forge 971616bc). Part A goes to
 BitPulse when you press Send, and the orchestrator reads it there. Part B sends nothing.
 
 **A. Bellwater, once in each browser (about four minutes)**

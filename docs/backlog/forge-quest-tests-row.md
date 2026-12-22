@@ -21,6 +21,8 @@
   ground ran behind the hand, and asks how it felt: instant, a beat behind, or laggy. It sends nothing.
 - **Both** say which browser and version they ran in, the headset where the browser names it, the day and Forge's build.
   **Back to Forge** returns.
+- **Easier to read** since Forge 971616bc (2026-12-22): the headset's figures stand one under the other, and a result says what
+  "marked as a test" means.
 
 ## The longer way
 
