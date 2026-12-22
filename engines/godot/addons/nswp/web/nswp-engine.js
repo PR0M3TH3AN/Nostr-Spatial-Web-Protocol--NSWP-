@@ -5099,13 +5099,23 @@ var NSWP = (() => {
   function pictureSize(b) {
     if (b.length >= 24 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) {
       const be = (at) => (b[at] << 24 | b[at + 1] << 16 | b[at + 2] << 8 | b[at + 3]) >>> 0;
-      return [be(16), be(20)];
+      return be(12) === 1229472850 ? [be(16), be(20)] : null;
     }
     if (b.length >= 4 && b[0] === 255 && b[1] === 216) {
-      for (let at = 2; at + 9 < b.length; ) {
+      for (let at = 2; at + 9 <= b.length; ) {
         if (b[at] !== 255)
           return null;
         const marker = b[at + 1];
+        if (marker === 255) {
+          at++;
+          continue;
+        }
+        if (marker === 1 || marker >= 208 && marker <= 215) {
+          at += 2;
+          continue;
+        }
+        if (marker >= 216 && marker <= 218)
+          return null;
         const length = b[at + 2] << 8 | b[at + 3];
         if (marker >= 192 && marker <= 207 && marker !== 196 && marker !== 200 && marker !== 204)
           return [b[at + 7] << 8 | b[at + 8], b[at + 5] << 8 | b[at + 6]];
@@ -8206,6 +8216,142 @@ ${roomName}`)));
     return ext && typeof ext === "object" && "VRM" in ext && !("VRMC_vrm" in ext) ? "-z" : "+z";
   }
 
+  // packages/core/dist/file-hosts.js
+  var FILE_HOST_LIST_KIND = 10063;
+  var FILE_HOSTS = ["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/", "https://blossom.bitblocks.network/"];
+  var SAME_FILES = [["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"]];
+  function onceEachHost(urls, same = SAME_FILES) {
+    const seen = /* @__PURE__ */ new Set();
+    const out = [];
+    for (const url of urls) {
+      const group = same.find((g) => g.some((host) => url.startsWith(host)));
+      if (group) {
+        if (seen.has(group))
+          continue;
+        seen.add(group);
+      }
+      if (!out.includes(url))
+        out.push(url);
+    }
+    return out;
+  }
+  var FILE_HOST_LIMITS = { list: 6, url: 200 };
+  function cleanFileHost(input) {
+    if (typeof input !== "string" || input.length > FILE_HOST_LIMITS.url)
+      return null;
+    try {
+      const u = new URL(input.trim());
+      if (u.protocol !== "https:" || u.username || u.password)
+        return null;
+      u.search = "";
+      u.hash = "";
+      const href = u.href;
+      return href.endsWith("/") ? href : `${href}/`;
+    } catch {
+      return null;
+    }
+  }
+  function fileExtension(hint2) {
+    try {
+      const last = new URL(hint2).pathname.split("/").pop() ?? "";
+      const ext = /\.[a-z0-9]{1,8}$/i.exec(last)?.[0];
+      return ext ? ext.toLowerCase() : "";
+    } catch {
+      return "";
+    }
+  }
+  function fileAt(host, sha2562, hint2 = "") {
+    return `${host}${sha2562}${fileExtension(hint2)}`;
+  }
+  var NOT_PUBLIC = /(^|\.)(local|localhost|internal|test|home\.arpa)$/;
+  function publicAddressProblem(url) {
+    if (typeof url !== "string")
+      return "address";
+    let u;
+    try {
+      u = new URL(url);
+    } catch {
+      return "address";
+    }
+    if (u.protocol !== "https:" || u.username || u.password)
+      return "address";
+    const host = u.hostname.toLowerCase();
+    if (host.endsWith(".") || host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host) || !host.includes(".") || NOT_PUBLIC.test(host))
+      return "name";
+    if (u.port !== "")
+      return "port";
+    return null;
+  }
+  function hintProblem(hint2, sha2562) {
+    if (typeof hint2 !== "string" || /[?#]/.test(hint2))
+      return "address";
+    const problem = publicAddressProblem(hint2);
+    if (problem === "address")
+      return "address";
+    const last = new URL(hint2).pathname.split("/").pop() ?? "";
+    if (!/^[0-9a-f]{64}$/.test(sha2562) || !new RegExp(`^${sha2562}(\\.[a-z0-9]{1,8})?$`, "i").test(last))
+      return "not-hash";
+    return problem;
+  }
+  function onFileHost(url, hosts2) {
+    let href;
+    try {
+      const u = new URL(url);
+      if (u.protocol !== "https:" || u.username || u.password)
+        return false;
+      href = u.href;
+    } catch {
+      return false;
+    }
+    return hosts2.some((host) => href.startsWith(host));
+  }
+  function parseFileHostList(events2, pubkey) {
+    const newest2 = events2.filter((e) => e.kind === FILE_HOST_LIST_KIND && e.pubkey === pubkey && verifyEvent(e)).sort((a, b) => b.created_at - a.created_at)[0];
+    if (!newest2)
+      return [];
+    const hosts2 = [];
+    for (const tag2 of newest2.tags) {
+      if (tag2[0] !== "server")
+        continue;
+      const host = cleanFileHost(tag2[1]);
+      if (host && !hosts2.includes(host))
+        hosts2.push(host);
+      if (hosts2.length >= FILE_HOST_LIMITS.list)
+        break;
+    }
+    return hosts2;
+  }
+
+  // packages/core/dist/item-picture.js
+  var ITEM_THUMB_MOST = 2e5;
+  var ITEM_PICTURE_SIDE = 1024;
+  function pictureType(b) {
+    if (b.length > 8 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71)
+      return "image/png";
+    if (b.length > 3 && b[0] === 255 && b[1] === 216 && b[2] === 255)
+      return "image/jpeg";
+    if (b.length > 12 && String.fromCharCode(...b.subarray(0, 4)) === "RIFF" && String.fromCharCode(...b.subarray(8, 12)) === "WEBP")
+      return "image/webp";
+    return null;
+  }
+  function itemPictureSize(bytes) {
+    const type = pictureType(bytes);
+    const size = type && pictureSize(bytes);
+    return size && size[0] > 0 && size[1] > 0 ? { type, width: size[0], height: size[1] } : null;
+  }
+  function checkItemPicture(bytes, hash) {
+    if (bytes.length > ITEM_THUMB_MOST)
+      return { ok: false, why: "bytes" };
+    if (bytesToHex(sha256(bytes)) !== hash)
+      return { ok: false, why: "hash" };
+    const size = itemPictureSize(bytes);
+    if (!size)
+      return { ok: false, why: "type" };
+    if (size.width > ITEM_PICTURE_SIDE || size.height > ITEM_PICTURE_SIDE)
+      return { ok: false, why: "side" };
+    return { ok: true, ...size };
+  }
+
   // packages/core/dist/selling-terms.js
   var DELIVERY2 = "seller-unlock-service-v1";
   function saleProblem(sale) {
@@ -9162,7 +9308,6 @@ ${roomName}`)));
   }
 
   // packages/core/dist/make-item.js
-  var ITEM_THUMB_MOST = 2e5;
   function overHatLimits(bytes, count3) {
     const over = [];
     if (bytes > HAT_BUDGET.bytes)
@@ -10250,112 +10395,6 @@ ${roomName}`)));
     if (data.mic !== void 0)
       return MIC_ANSWERS.includes(data.mic) ? { what: "mic", mic: data.mic } : null;
     return null;
-  }
-
-  // packages/core/dist/file-hosts.js
-  var FILE_HOST_LIST_KIND = 10063;
-  var FILE_HOSTS = ["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/", "https://blossom.bitblocks.network/"];
-  var SAME_FILES = [["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"]];
-  function onceEachHost(urls, same = SAME_FILES) {
-    const seen = /* @__PURE__ */ new Set();
-    const out = [];
-    for (const url of urls) {
-      const group = same.find((g) => g.some((host) => url.startsWith(host)));
-      if (group) {
-        if (seen.has(group))
-          continue;
-        seen.add(group);
-      }
-      if (!out.includes(url))
-        out.push(url);
-    }
-    return out;
-  }
-  var FILE_HOST_LIMITS = { list: 6, url: 200 };
-  function cleanFileHost(input) {
-    if (typeof input !== "string" || input.length > FILE_HOST_LIMITS.url)
-      return null;
-    try {
-      const u = new URL(input.trim());
-      if (u.protocol !== "https:" || u.username || u.password)
-        return null;
-      u.search = "";
-      u.hash = "";
-      const href = u.href;
-      return href.endsWith("/") ? href : `${href}/`;
-    } catch {
-      return null;
-    }
-  }
-  function fileExtension(hint2) {
-    try {
-      const last = new URL(hint2).pathname.split("/").pop() ?? "";
-      const ext = /\.[a-z0-9]{1,8}$/i.exec(last)?.[0];
-      return ext ? ext.toLowerCase() : "";
-    } catch {
-      return "";
-    }
-  }
-  function fileAt(host, sha2562, hint2 = "") {
-    return `${host}${sha2562}${fileExtension(hint2)}`;
-  }
-  var NOT_PUBLIC = /(^|\.)(local|localhost|internal|test|home\.arpa)$/;
-  function publicAddressProblem(url) {
-    if (typeof url !== "string")
-      return "address";
-    let u;
-    try {
-      u = new URL(url);
-    } catch {
-      return "address";
-    }
-    if (u.protocol !== "https:" || u.username || u.password)
-      return "address";
-    const host = u.hostname.toLowerCase();
-    if (host.endsWith(".") || host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host) || !host.includes(".") || NOT_PUBLIC.test(host))
-      return "name";
-    if (u.port !== "")
-      return "port";
-    return null;
-  }
-  function hintProblem(hint2, sha2562) {
-    if (typeof hint2 !== "string" || /[?#]/.test(hint2))
-      return "address";
-    const problem = publicAddressProblem(hint2);
-    if (problem === "address")
-      return "address";
-    const last = new URL(hint2).pathname.split("/").pop() ?? "";
-    if (!/^[0-9a-f]{64}$/.test(sha2562) || !new RegExp(`^${sha2562}(\\.[a-z0-9]{1,8})?$`, "i").test(last))
-      return "not-hash";
-    return problem;
-  }
-  function onFileHost(url, hosts2) {
-    let href;
-    try {
-      const u = new URL(url);
-      if (u.protocol !== "https:" || u.username || u.password)
-        return false;
-      href = u.href;
-    } catch {
-      return false;
-    }
-    return hosts2.some((host) => href.startsWith(host));
-  }
-  function parseFileHostList(events2, pubkey) {
-    const newest2 = events2.filter((e) => e.kind === FILE_HOST_LIST_KIND && e.pubkey === pubkey && verifyEvent(e)).sort((a, b) => b.created_at - a.created_at)[0];
-    if (!newest2)
-      return [];
-    const hosts2 = [];
-    for (const tag2 of newest2.tags) {
-      if (tag2[0] !== "server")
-        continue;
-      const host = cleanFileHost(tag2[1]);
-      if (host && !hosts2.includes(host))
-        hosts2.push(host);
-      if (hosts2.length >= FILE_HOST_LIMITS.list)
-        break;
-    }
-    return hosts2;
   }
 
   // packages/core/dist/acoustics.js
@@ -59728,7 +59767,9 @@ void main() {
         return named2 && showsItems() ? file(named2, ITEM_BUDGET.sound, item.id) : null;
       },
       async thumb(item) {
-        return item.thumb && showsItems() ? file(item.thumb, ITEM_BUDGET.thumb, item.id) : null;
+        if (!item.thumb || !showsItems()) return null;
+        const bytes = await file(item.thumb, ITEM_BUDGET.thumb, item.id);
+        return bytes && checkItemPicture(bytes, item.thumb.sha256).ok ? bytes : null;
       },
       elsewhere: (item) => [item.model, item.script].some((f) => !!f && refused.has(f.sha256)),
       fault: (item) => [item.model, item.script].map((f) => f ? faults.get(f.sha256) : void 0).find((f) => !!f) ?? null,
