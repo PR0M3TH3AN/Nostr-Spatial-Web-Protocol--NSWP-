@@ -1,6 +1,7 @@
 // Builds the reference sites into sites/<name>/dist as plain static files.
 import { build } from "esbuild";
 import { copySitePages } from "./site-pages.mjs";
+import { sitesAsked } from "./site-names.mjs";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +12,8 @@ const { serveMusic } = await import("./music-site.mjs");
 const { scriptSrc, voiceOf, webassemblyOf, VOICE_FROM_CHIMERA } = await import("./site-webassembly.mjs");
 const { connectSrc } = await import("./site-connect.mjs");
 const config = JSON.parse(readFileSync(join(root, "sites", "sites.json"), "utf8"));
+// Every world in sites.json, and the reference Airlock. Pass names to build only those.
+const asked = sitesAsked(process.argv.slice(2), [...Object.keys(config.worlds), "airlock"]);
 // A door says what kind of place it leads to, from sites.json. That must be the place's own word, in its world.json.
 for (const [name, file] of [...Object.keys(config.worlds).map((n) => [n, join(root, "sites", n, "world.json")]), ["starter", join(root, "sites", "template-demo", "world.json")], ["foundry", join(root, "engines", "godot", "world.json")]]) {
   const said = (config.worlds[name] ?? config.elsewhere[name])?.category;
@@ -128,10 +131,8 @@ const xrTestPost = async () =>
   (xrTestPostBuilt ??= (
     await build({ entryPoints: [join(root, "sites", "shared", "xr-test-post.js")], bundle: true, format: "iife", target: "es2022", minify: true, write: false, legalComments: "none", logLevel: "warning" })
   ).outputFiles[0].text);
-// Every world in sites.json, and the reference Airlock. Pass names to build only those.
-const only = process.argv.slice(2);
 const sites = [...Object.keys(config.worlds).map((name) => ({ name, entry: "src/main.ts", world: true })), { name: "airlock", entry: "src/airlock.ts", world: false }].filter(
-  (s) => !only.length || only.includes(s.name),
+  (s) => asked.includes(s.name),
 );
 
 // The mark, as each site's page icon: the kit's own `markSvg` (packages/sdk/src/ui/mark.ts), in the site's own accent,
