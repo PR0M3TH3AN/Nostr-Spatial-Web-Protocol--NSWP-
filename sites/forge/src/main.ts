@@ -18,7 +18,7 @@ import { waterHeight } from "./landscape.js";
  */
 import * as THREE from "three";
 import { buildArrivalUrl } from "@nswp/core";
-import { freshAction, wasRefreshed, resumeFullscreen } from "nswp-sdk/three";
+import { freshAction, wasRefreshed, resumeFullscreen, runningBuild } from "nswp-sdk/three";
 import { arrival, configure } from "nswp-sdk";
 import type { UiAction } from "nswp-sdk/ui";
 import { Coop } from "./coop.js";
@@ -30,6 +30,8 @@ import { desktopWelcome, mobileWelcome } from "./welcome.js";
 import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
 import { openForgePage, opening } from "./opening.js";
+import { mapLabel, ourMaps, startMap } from "./map-label.js";
+import { short } from "./test-readout.js";
 
 import { doorAt, readLevel, visit } from "./doors.js";
 import { entryPoint, defaultEntrance } from "./entities.js";
@@ -56,6 +58,7 @@ let firstVisit = phoneNotice;
 let forge: Forge | null = null;
 // Keep the signer frame stable while editing, walking or in XR.
 configure({ signerRetry: "in-place" });
+const label = mapLabel(() => short(runningBuild()));
 void startWorld({
   site: pump ? "forge-pump-dusk" : highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
   quiet: !level,
@@ -236,6 +239,7 @@ void startWorld({
         forge = new Forge(kit, o.recipe, hands);
         forge.published = visiting;
         forge.stream=o.stream;
+        forge.mapNamed=label?.open;
         kit.controls.add(...deviceInputRows(forge,visiting,()=>kit.controls.add()));
         const trees = forge.blockout.planting;
         const preference = "forge.lowPolyTrees";
@@ -265,6 +269,8 @@ void startWorld({
           throw Error("Initial terrain unavailable");
         }
         if((source || visiting) && !o.refused && o.from==="recipe") forge.openSample(source?.slug ?? (stress640?"bellwater640":stress?"bellwater":pump?"pump-dusk":"highlands"));
+        const example=stress640?"bellwater640":stress?"bellwater":pump?"pump-dusk":highlands?"highlands":new URLSearchParams(location.search).get("example")??"";
+        if(!o.refused)forge.mapNamed?.(source?.name ?? (o.from==="new"?startMap:o.from==="recipe" && Object.hasOwn(ourMaps,example)?ourMaps[example]:undefined));
         stage = visiting ? "world controls" : "editor tools";
         if (highlands || pump) {
           if(stress){
@@ -454,6 +460,8 @@ void startWorld({
           if(sharing.state==="recording" && !kit.monitor?.active)sharing.cancel();
           else sharing.check();
         }
+        // The start of the world's frame: the local performance tests time the app's work from here.
+        forge.testClock.frameStart(performance.now());
         if(forge.frameProbe)forge.frameProbe.update(performance.now());
         if(pulse && forge.inXR!==monitoring){
           monitoring=forge.inXR;

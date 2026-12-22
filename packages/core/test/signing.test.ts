@@ -185,7 +185,7 @@ describe("what a world and the signer say to each other", () => {
     // A no may say what to do instead, in one line; nothing else of it is read.
     expect(readSignerReply(signerMessage({ t: "refused", id: "s1", words: "Do this from your phone." }))).toEqual({ t: "refused", id: "s1", words: "Do this from your phone." });
     expect(readSignerReply({ nswp: "nswp-signer", v: 1, t: "refused", id: "s1", words: 7 })).toEqual({ t: "refused", id: "s1" });
-    expect((readSignerReply({ nswp: "nswp-signer", v: 1, t: "refused", id: "s1", words: "w".repeat(500) }) as { words: string }).words.length).toBe(160);
+    expect((readSignerReply({ nswp: "nswp-signer", v: 1, t: "refused", id: "s1", words: "w".repeat(500) }) as { words: string }).words.length).toBe(360);
     // Anything that isn't an event's shape is left out; whoever asked checks the rest.
     expect(readSignerReply({ nswp: "nswp-signer", v: 1, t: "signed", id: "p1", event, device: "a grant" })).toEqual({ t: "signed", id: "p1", event });
   });

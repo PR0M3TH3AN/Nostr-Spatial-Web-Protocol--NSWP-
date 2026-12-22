@@ -632,7 +632,7 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 
 | From the world | The signer answers |
 |---|---|
-| `state` | `state`: `unlocked`, and once unlocked `pubkey`, `name`, `picture`, `about`, `until`, `remembered`, `device: true` where it holds only a device key, and `vr` where the visitor chose BitLogin inside VR ("The VR way"). Said again, unasked, whenever it changes |
+| `state` | `state`: `unlocked`, and once unlocked `pubkey`, `name`, `picture`, `about`, `until`, `remembered`, `device: true` where it holds only a device key, and `vr` where the visitor chose BitLogin inside VR ("The VR way"), and `supportsFileBatch: true` where it saves many public files at one press (`file-save-batch`). Said again, unasked, whenever it changes |
 | `sign`, with `event`: `kind`, `content`, `tags` | `signed`, with the whole signed note; or `refused`. Or, where the sign-in address puts it to the person first (a note to post, for a visitor signed in with no Allow), `asking` at once, then under the same `id` `signed` or `refused` ("Asking the person", below) |
 | `pass`, with `session`: a session public key | `signed`, with a room pass the signer wrote, and `device`, the grant behind it, where its own device key wrote it ("A device's own key", above); or `refused` ("A pass from the signer", below) |
 | `lock` | `state`, locked. The visitor's own way to end it, from the world's menu |
@@ -645,9 +645,10 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 | `wallet` | `asking` at once; then, under the same `id`, `wallet` with `uri`, or `refused` ("Asking the person", below) |
 | `pay`, with `invoice`: a Lightning invoice the world made | `asking` at once; then, under the same `id`, `paid`, with `preimage` where there is one, or `refused` ("Asking the person", below) |
 | `file-save`, with `name`, `type`, `bytes`, and `private` (true unless said) | `asking` at once; then, under the same `id`, `file-saved` with `name`, `size`, `private`, and `url` for a public file; or `refused` ("Asking the person", below) |
+| `file-save-batch`, with `title` (one plain line, 120 characters at most), `files`: each `name`, `type` and `bytes`, all public; and `post: true` where a note follows | `asking` at once; then, under the same `id`, `files-saving` with `done` and `total` after each file, and `files-saved` with `files`, each `sha256`, `url` and `size` and `already: true` where the person's files held it before, in the order asked; with `partial: true` and `reason` where only some were saved; or `refused` ("Many files at one press", below) |
 | `file-pick` | `asking` at once; then, under the same `id`, `file` with `name`, `type`, `bytes`, and `url` for a public file; or `refused` ("Asking the person", below) |
 | `tip`, with `sats`, and `to` (a person's key) or nobody (this world itself) | `asking` at once; then, under the same `id`, `paid`, or `refused` ("Tips, buying, and receipts", below) |
-| `buy`, with `listing`: a listing's coordinate | `asking` at once; then, under the same `id`, `bought` with `receipt`, `delivery` where something is released, and `proof` where the service signed one ("A proof's form", below); or `refused` ("Tips, buying, and receipts", below) |
+| `buy`, with `listing`: a listing's coordinate | `asking` at once; then, under the same `id`, `bought` with `receipt`, `delivery` where something is released, and `proof` where the service signed one ("A proof's form", below); `unconfirmed`, with `order` where it is known; or `refused` ("Tips, buying, and receipts", below) |
 | `have`, with `listing` | At once, and with no question put to anyone: `receipt` with the visitor's receipt and its `proof` where there is one, or `none` ("Tips, buying, and receipts", below) |
 | `follow`, with `list` and `add` or `remove` | `signed`, with the visitor's new follow list; or `refused` ([NSWP-14](14-people-and-messages.md)). Or, where the sign-in address puts it to the person first, `asking` at once, then under the same `id` `signed` or `refused` ("Asking the person", below) |
 | `seal`, with `to` and `text` | `sealed`, with the message as written and its two seals; or `refused` ([NSWP-14](14-people-and-messages.md)) |
@@ -665,7 +666,7 @@ a page whose address it doesn't know. Where the browser tells it which page
 embeds it, it may say `ready` to that page, unasked. A refusal never says
 why, with one exception: a signer holding only a device key ("A device's own
 key") says `device: true` in its `state` once unlocked, and may give a refusal
-`words`, one line of at most 160 characters, saying what to do instead. A
+`words`, one line of at most 360 characters, saying what to do instead. A
 world shows those words, or "Do this from your phone.", where it would
 otherwise say that something wasn't signed.
 
@@ -849,6 +850,26 @@ always will. A world can put them to the visitor instead:
   Saving can fail for reasons that are nobody's fault (a server that
   takes only pictures refuses a sealed file): the visitor is told why on
   that page, and the world hears `refused` only if they give up.
+- **Many files at one press** (`file-save-batch`, `signer.saveFiles`), for
+  a signer whose `state` says `supportsFileBatch`. A world that publishes
+  many public files together (the Forge's world and its door: up to ~160
+  files, each its own question until 2026-12-21) asks once. The sign-in
+  address shows the title, how many files, how much in all, where they
+  go, and "then one post" where `post` is set; at the person's one press
+  it saves every one, saying `files-saving` after each, and answers
+  `files-saved` in the order asked. Only public files: one marked
+  private refuses the whole batch, as does one that isn't sound; at most
+  200 files and 200 MB, 25 MB each. Where only some were saved (a server
+  refused, the space is full, the window was closed), it answers those
+  with `partial: true` and why (`server-refused`, `payment-needed`,
+  `full`, `too-big`, `no-server`, `window-closed`); the rest is a new
+  batch and a new press. With `post`, after a whole batch, the next
+  ordinary note the world asks to sign within ten minutes skips the
+  first-time "are you sure?", once; every other rule on notes stands.
+  The kit passes on each `url` only where it names that file's own
+  bytes, and takes the order from the bytes, not from the answer. A
+  signer that doesn't say `supportsFileBatch` (a guest, a headset's own
+  key, an older one) is asked one `file-save` at a time.
 - **A wallet connection is spending power.** What comes back from `wallet`
   is a Nostr Wallet Connect address: this world can spend with it, within
   what the wallet itself allows. A world asks for one only for something
@@ -973,6 +994,21 @@ buying.**
   listing, shows what it is, whose and what it costs, pays, and keeps the
   receipt. The world never signs as the buyer: that kind of note stays
   off a world's signer for good.
+- **What a world may say of a purchase.** Only the sign-in address knows
+  whether money went, so a world says no more than it was told:
+  - `unconfirmed`: money went, a part of the price or all of it, and there
+    is no receipt to give yet. The world says so, tells the person not to
+    pay as if anew, and may ask `have` again by itself. A `bought` whose
+    receipt doesn't check out is read the same way.
+  - `refused` with `why: "declined"`: the person said no, before any
+    payment. Only then may a world say that nothing was charged. A No to a
+    question the world drew itself ("The VR way") is as certain.
+  - `refused` with `words`: the world shows the words, and adds nothing
+    about money.
+  - Any other `refused`, or no answer: nothing is certain. A question that
+    ran out gets the same plain no, perhaps with a payment under way. The
+    world says it didn't finish, and that asking to buy again looks for
+    what was paid first.
 - **What is held** (`have`): answered at once, from what the signer has
   been handed, with no question and no network. A world is told only of
   its own listings (sold by a key its own manifest names) and of things

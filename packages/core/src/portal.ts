@@ -1,8 +1,9 @@
 /** Portal objects and Airlock fragments (spec §6.1–§6.3). */
+import { itemCoordinate } from "./bag.js";
 import { SCHEMAS, WORLD_KIND, LIMITS } from "./constants.js";
 import { checkDestination } from "./destination.js";
 import type { Capability } from "./constants.js";
-import { decodeNaddr, type AddressPointer } from "./nip19.js";
+import { decodeNaddr, encodeNaddr, parseCoordinate, type AddressPointer } from "./nip19.js";
 import { Collector, isPlainObject, type Result } from "./result.js";
 import { decodeSettings, encodeSettings, hasSettings, SETTINGS_LINK_LIMIT, type TravelSettings } from "./settings.js";
 
@@ -10,6 +11,8 @@ export interface PortalDestination {
   naddr?: string;
   url?: string;
   entryPoint?: string;
+  /** One item to have in reach there: its coordinate (`Arrival.item`; protocol/02-doors.md, "A door to one thing"). */
+  item?: string;
 }
 
 export interface Portal {
@@ -177,6 +180,8 @@ export function buildAirlockUrl(airlock: string, dest: PortalDestination, opts: 
   const parts = [`to=${encodeURIComponent(to)}`];
   if (dest.naddr && dest.url) parts.push(`url=${encodeURIComponent(dest.url)}`);
   if (dest.entryPoint) parts.push(`entry=${encodeURIComponent(dest.entryPoint)}`);
+  const item = parseCoordinate(itemCoordinate(dest.item));
+  if (item) parts.push(`item=${encodeNaddr({ kind: item.kind, pubkey: item.pubkey, identifier: item.identifier })}`);
   parts.push(...(opts.ask ? ["ask=1"] : []), ...(opts.who === "look" ? ["who=look"] : opts.who === "agents" ? ["who=agents"] : opts.who ? ["who=1"] : []), ...stateFlags(opts), ...(isForm(opts.form) ? [`form=${opts.form}`] : []), ...settingsFlag(opts), ...blockedFlag(opts));
   u.hash = parts.join("&");
   return u.href;
@@ -188,6 +193,11 @@ export interface AirlockRequest {
   naddr?: AddressPointer & { raw: string };
   url?: string;
   entryPoint?: string;
+  /**
+   * The link names one item to have in reach there (`item=<naddr>`): its coordinate, with any relays the `naddr` named
+   * left out, so a link never chooses where a page connects. Anything that isn't an item is left out.
+   */
+  item?: string;
   /** Someone other than the visitor chose this door for them (`ask=1`): the whole card, whatever their setting. */
   ask?: boolean;
   /** The visitor left a headset session to come here (`xr=1`). */
@@ -255,6 +265,17 @@ export function buildWayUrl(airlock: string, opts: AirlockUrlOptions & { doors?:
 /** A capability a world's manifest may name: it can be the place its owner starts (protocol/07-homes.md). */
 export const HOME_CAPABILITY = "home" satisfies Capability;
 
+/** The item a link names by its `naddr`, as its coordinate; "" for anything else. */
+function itemOnLink(value: string | undefined): string {
+  if (!value) return "";
+  try {
+    const p = decodeNaddr(value);
+    return itemCoordinate(`${p.kind}:${p.pubkey}:${p.identifier}`);
+  } catch {
+    return "";
+  }
+}
+
 /** Parse an Airlock fragment. Returns null when there is no destination. */
 export function parseAirlockFragment(hash: string): AirlockRequest | null {
   const params = new Map<string, string>();
@@ -281,6 +302,8 @@ export function parseAirlockFragment(hash: string): AirlockRequest | null {
   } else req.url = to;
   const entry = params.get("entry");
   if (entry && ENTRY_POINT.test(entry)) req.entryPoint = entry;
+  const item = itemOnLink(params.get("item"));
+  if (item) req.item = item;
   if (params.get("xr") === "1") req.immersive = true;
   if (params.get("ask") === "1") req.ask = true;
   if (params.get("who") === "1") req.who = "identity";

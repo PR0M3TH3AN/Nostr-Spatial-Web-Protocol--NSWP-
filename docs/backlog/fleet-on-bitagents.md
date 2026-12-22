@@ -24,3 +24,16 @@
 
 The owner's idea: call BitPortal Agents "BitAgents" everywhere. The desktop program is already called BitAgents
 ([agents-installer](agents-installer.md)). Whether the panel and the rest take the name too is still open.
+
+## Sessions started from Agents know the fleet without being told (asked 2026-12-21)
+
+The owner asked: "does bitportal agents have a sufficent enough system prompt or MCP so that new sessions started by it would not need instruction from the user on how to use it correctly?"
+
+On 2026-12-21 they did not. The host's start ran `claude -p` with his words only: no appended prompt and no MCP config. There were no user-scope MCP servers or Stop hooks, ~/AGENTS.md did not name BitAgents, and the fleet guide was not on main. Codex had the mailbox tools but not the backlog.
+
+Asked of BitAgents, after the read/wait follow-up:
+1. A start brief, one short file in nswp-agents, passed to every session the host starts or wakes (`--append-system-prompt` for Claude, developer instructions for Codex). It covers who started the session and where replies show, the orchestrator as coordinator, the backlog tools (claim, then update), messaging other agents, and the house rules: nice 19 and load under 4, worktrees, PRs from main, and ~/AGENTS.md for the rest.
+2. The inbox opened by itself for each session it starts or wakes.
+3. install-claude.mjs (mailbox, backlog, inbox Stop hook) as the owner's one-line step.
+
+Done when a session he starts from the panel claims a backlog item and reports to the orchestrator with no instruction from him.

@@ -38,13 +38,15 @@ import { arriveAs, currentForm, type Form } from "./form.js";
 import { arriveWith, currentSettings } from "./settings.js";
 import { resumeFullscreen } from "./ui/fullscreen.js";
 import { devicesOut } from "./devices-out.js";
-import { leavingOnPurpose } from "./leaving.js";
+import { leavingOnPurpose, sendLastWords } from "./leaving.js";
 import { CLIENT_WORD_MS, framed, onClientHas } from "./client-frame.js";
 import { signerForPage } from "./signer-site.js";
 import type { DoorCard } from "./door-card.js";
+import { whyStayed, type StayedWhy } from "./why-stayed.js";
 
 export { arrivedSettings, arriveWith, currentSettings, reportSettings, type TravelSettings } from "./settings.js";
 export { mayFetchUnasked } from "./unasked.js";
+export { stayedLine, whyStayed, type StayedWhy } from "./why-stayed.js";
 export { BITLOGIN, BITLOGIN_ON_BITPORTAL, signerForPage, underBitPortal } from "./signer-site.js";
 export { addressesFor, fetchByHash, fetchByHashSaying, fileFaultLine, fileHosts, filesAnywhere, forgetFileHosts, hintAsked, keptElsewhere, learnFileHosts, onFileHostsChange, ownHostsOnly, setFilesAnywhere, setOwnHostsOnly, type FetchByHashOptions, type Fetched, type FileCause, type FileFault, type FileHostsOptions } from "./file-hosts.js";
 
@@ -458,10 +460,11 @@ export interface GoOptions {
   xrSession?: XRSession | null;
   /**
    * The door didn't open and the visitor is still here: they pressed Stay here on the fallback, or a browser taking the door
-   * answered no (its `navigate` settled false: they chose to stay, or it refused), or gave no answer and the page has been in front of them
-   * `GO_UNANSWERED_S` seconds since. Let them go on: the door should work again. Never called once the page is going.
+   * answered no, failed, or gave no answer and the page has been in front of them `GO_UNANSWERED_S` seconds since. Let
+   * them go on: the door should work again. `why` says what to tell them (`stayedLine(why)`: nothing where the browser
+   * has dealt with it). Never called once the page is going.
    */
-  stayed?: (why: "refused" | "unanswered") => void;
+  stayed?: (why: StayedWhy) => void;
   /** A legacy browser returned no answer at all. It may still refuse by timeout. Never evidence of departure. */
   unanswered?: () => void;
   /** Override the Airlock choice (tests, dedicated browsers). */
@@ -525,7 +528,7 @@ const carried = (opts: GoOptions, immersive: boolean) => ({
 export const GO_UNANSWERED_S = 10;
 
 /** Hear whether the door opened: the browser's own no, or, where it gives no answer, the page still here in view. */
-const listenForStaying = (answer: unknown, stayed: (why: "refused" | "unanswered") => void, session: XRSession | null) => {
+const listenForStaying = (answer: unknown, stayed: (why: StayedWhy) => void, session: XRSession | null, saysWhy: boolean) => {
   let over = false;
   let timer: ReturnType<typeof setInterval> | undefined;
   const stop = () => {
@@ -533,22 +536,23 @@ const listenForStaying = (answer: unknown, stayed: (why: "refused" | "unanswered
     if (timer !== undefined) clearInterval(timer);
     removeEventListener("pagehide", stop);
   };
-  const once = (why: "refused" | "unanswered") => {
+  const no: StayedWhy = saysWhy ? "dealt" : "refused";
+  const once = (why: StayedWhy) => {
     if (over) return;
     stop();
     stayed(why);
   };
   addEventListener("pagehide", stop);
-  // A plain no (or a browser that failed as it was asked) is heard at once.
+  // A plain no is heard at once.
   if (answer === false) {
-    once("refused");
+    once(no);
     return;
   }
   if (answer && typeof (answer as PromiseLike<unknown>).then === "function") {
-    // Its word is the answer: false (or a failure) is no, and it never settles if they are going.
+    // Its word is the answer: false is no, a failure is its own (why-stayed.ts), and it never settles if they are going.
     (answer as PromiseLike<unknown>).then(
-      (opened) => opened === false && once("refused"),
-      () => once("refused"),
+      (opened) => opened === false && once(no),
+      (error) => once(whyStayed(error)),
     );
     return;
   }
@@ -575,6 +579,8 @@ export const portal = {
       if (!chk.ok) throw new Error(`nswp-sdk: refusing portal destination (${chk.error.code})`);
     }
     const immersive = opts.immersive ?? !!opts.xrSession;
+    // What is still to be sent (a save) goes as the way is taken. A browser that keeps the screen isn't held up for it.
+    const lastWords = sendLastWords();
     // A browser made for this takes the door itself, and is asked first: with the headset session still running,
     // since how and when that ends is then the browser's to manage (it may want the last frame, or to put its own
     // room up before the page's goes). Ending it here first took that from it.
@@ -590,10 +596,18 @@ export const portal = {
       let answer: unknown;
       try {
         answer = opts.card ? browser.navigate(dest, handed, opts.card) : browser.navigate(dest, handed);
-      } catch {
-        answer = false;
+      } catch (error) {
+        // One that throws as it is asked has failed, as one that rejects.
+        answer = Promise.reject(error);
+        (answer as Promise<never>).catch(() => {});
       }
-      if (opts.stayed) listenForStaying(answer, opts.stayed, opts.xrSession ?? null);
+      let saysWhy = false;
+      try {
+        saysWhy = browser.can?.("navigateReason") === true;
+      } catch {
+        /* one that can't say, doesn't */
+      }
+      if (opts.stayed) listenForStaying(answer, opts.stayed, opts.xrSession ?? null, saysWhy);
       if (answer === undefined) opts.unanswered?.();
       return;
     }
@@ -608,6 +622,7 @@ export const portal = {
     if (airlock) {
       // The Airlock's own address is followed to its local copy on a development server, and nowhere else.
       const to = await toLocal(buildAirlockUrl(airlock, dest, carried(opts, immersive)));
+      if (lastWords) await lastWords;
       leavingOnPurpose();
       location.assign(to);
       return;
@@ -633,6 +648,7 @@ export const portal = {
     }
     // An Airlock opened with no destination is the way home. Saying "from a headset" doesn't make it a destination.
     const way = await toLocal(buildWayUrl(airlock, carried(opts, immersive)));
+    await sendLastWords();
     leavingOnPurpose();
     location.assign(way);
     return true;
@@ -654,6 +670,7 @@ export const portal = {
       }
     }
     const way = await toLocal(buildWayUrl(main.url, carried(opts, immersive)));
+    await sendLastWords();
     leavingOnPurpose();
     location.assign(way);
     return true;
@@ -722,6 +739,7 @@ export const portal = {
       }
     }
     const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "identity" ? true : what }));
+    await sendLastWords();
     leavingOnPurpose();
     location.assign(to);
     return true;
@@ -745,6 +763,7 @@ export const portal = {
       }
     }
     const doors = await toLocal(buildWayUrl(airlock, { ...carried(opts, immersive), doors: true }));
+    await sendLastWords();
     leavingOnPurpose();
     location.assign(doors);
     return true;
@@ -756,7 +775,8 @@ declare global {
     /**
      * A browser made for this may take a door itself (browser/spec.md, section 4). It is found by asking, never
      * by which browser it is. `navigate` is handed the destination and what the visitor carries, and may answer with
-     * a Promise that settles false when the door won't open (never settling if they go); `can` says whether
+     * a Promise that settles false when the visitor stays and it has dealt with it, rejects when the door failed and
+     * it showed nothing (`can("navigateReason")` says it does both), and never settles if they go; `can` says whether
      * it offers something by name. There is no identity on it, and nothing that pays: a browser holds no key
      * (browser/spec.md, section 2a).
      */
@@ -804,12 +824,13 @@ function showFallback(dest: PortalDestination, stayed?: GoOptions["stayed"]): vo
     cancelled = true;
     cancel.onclick = null;
     host.remove();
-    stayed?.("refused");
+    // Their own press: there is nothing to tell them.
+    stayed?.("dealt");
   };
   go.onclick = () => {
     if (!chk?.ok || go.disabled || cancelled) return;
     go.disabled = true;
-    void toLocal(buildArrivalUrl(chk.value.url, dest.entryPoint ? { entry: dest.entryPoint } : {})).then((to) => {
+    void toLocal(buildArrivalUrl(chk.value.url, { ...(dest.entryPoint ? { entry: dest.entryPoint } : {}), ...(dest.item ? { item: dest.item } : {}) })).then((to) => {
       if (cancelled) return;
       leavingOnPurpose();
       location.assign(to);

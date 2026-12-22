@@ -30,7 +30,7 @@ import { ACCESS_MOST, accessFor, cleanAccess, cleanListing, DEFAULT_RELAYS, isHe
 import { keyIn } from "./following.js";
 import { copiedRefused } from "./client-frame.js";
 import { createProfiles, type Profiles, type ProfilesOptions } from "./profiles.js";
-import { askWell, sendWell } from "./relay-book.js";
+import { askSoon, askWell, sendWell } from "./relay-book.js";
 import type { WorldSigner } from "./signer.js";
 import type { Controls } from "./ui/model.js";
 import { guestHere, signInFirst } from "./ui/sign-in-here.js";
@@ -458,29 +458,34 @@ export function createPaidGate(opts: PaidGateOptions): PaidGate {
     if (!want.length || disposed) return;
     const name = (l: string) => l.slice(71);
     const filter: Filter = { kinds: [LISTING_KIND], authors: [...new Set(want.map(listingSeller))], "#d": want.map(name) };
-    const got = await askWell(filter, { own: ownRelays, usual: opts.relays ?? DEFAULT_RELAYS, ...(opts.query ? { query: opts.query } : {}), now }).catch(() => null);
-    if (disposed) return;
-    const answered = !!got && Object.values(got.relays).some((said) => said === "eose");
-    for (const l of want) {
-      // The newest the seller signed under that name is the listing: an older one was replaced.
-      const newest = (got?.events ?? []).filter((e) => e && e.kind === LISTING_KIND && e.pubkey === listingSeller(l) && Array.isArray(e.tags) && e.tags.some((t) => t[0] === "d" && t[1] === name(l))).sort((a, b) => b.created_at - a.created_at)[0];
-      if (!newest) {
-        unread.set(l, answered ? "not-found" : "no-relay");
-        continue;
+    // Shown soon after the first relay that has it; what couldn't be found is said, and a newer listing taken, once
+    // every relay has finished.
+    await askSoon(filter, { own: ownRelays, usual: opts.relays ?? DEFAULT_RELAYS, ...(opts.query ? { query: opts.query } : {}), now }, (got, whole) => {
+      if (disposed) return;
+      const answered = !!got && Object.values(got.relays).some((said) => said === "eose");
+      for (const l of want) {
+        // The newest the seller signed under that name is the listing: an older one was replaced.
+        const newest = (got?.events ?? []).filter((e) => e && e.kind === LISTING_KIND && e.pubkey === listingSeller(l) && Array.isArray(e.tags) && e.tags.some((t) => t[0] === "d" && t[1] === name(l))).sort((a, b) => b.created_at - a.created_at)[0];
+        if (!newest) {
+          if (whole) unread.set(l, answered ? "not-found" : "no-relay");
+          continue;
+        }
+        const read = readListing(newest, l);
+        offers.delete(l);
+        if (!read.ok) unread.set(l, read.why);
+        // Where it says what it is for, that is this world. Sold for somewhere else, it isn't offered here.
+        else if (read.listing.for && worldName && read.listing.for !== `${WORLD_KIND}:${read.listing.seller}:${worldName}`) unread.set(l, "not-for-here");
+        else {
+          offers.set(l, read.listing);
+          unread.delete(l);
+        }
       }
-      const read = readListing(newest, l);
-      if (!read.ok) unread.set(l, read.why);
-      // Where it says what it is for, that is this world. Sold for somewhere else, it isn't offered here.
-      else if (read.listing.for && worldName && read.listing.for !== `${WORLD_KIND}:${read.listing.seller}:${worldName}`) unread.set(l, "not-for-here");
-      else {
-        offers.set(l, read.listing);
-        unread.delete(l);
-      }
-    }
-    changed();
-    // What couldn't be had is asked for again, less and less often: a relay that was down comes back.
-    clearTimeout(retryTimer);
-    if ([...unread.values()].some((w) => w === "no-relay" || w === "not-found")) retryTimer = setTimeout(() => void readOffers(), Math.min(20_000 * 2 ** retries++, GATE_TIMES.look * 1000));
+      changed();
+      if (!whole) return;
+      // What couldn't be had is asked for again, less and less often: a relay that was down comes back.
+      clearTimeout(retryTimer);
+      if ([...unread.values()].some((w) => w === "no-relay" || w === "not-found")) retryTimer = setTimeout(() => void readOffers(), Math.min(20_000 * 2 ** retries++, GATE_TIMES.look * 1000));
+    });
   };
 
   /** The keys whose lists count for one of this world's coordinates: its keepers, or by default that coordinate's own key. */
@@ -537,6 +542,7 @@ export function createPaidGate(opts: PaidGateOptions): PaidGate {
     if (!lists || disposed) return;
     const scopes: ("user-deny" | "user-allow")[] = byInvitation ? ["user-deny", "user-allow"] : ["user-deny"];
     const filter: Filter = { kinds: [LIST_KIND], authors: [...new Set(lists.subjects.flatMap(rootOf))], "#d": lists.subjects.flatMap((s) => scopes.map((scope) => listD(scope, s))) };
+    // Every relay is waited for: who is kept out, or let in, is never decided on what may be an older list.
     const got = await askWell(filter, { own: ownRelays, usual: opts.relays ?? DEFAULT_RELAYS, ...(opts.query ? { query: opts.query } : {}), now }).catch(() => null);
     if (disposed) return;
     const answered = !!got && Object.values(got.relays).some((said) => said === "eose");
@@ -860,7 +866,7 @@ export function addGateControls(
       () => {
         const buying = gate.buy(offer.listing).then((bought) => {
           if (bought) controls.say(`Bought: ${offer.name}. The way is open ${untilWords(gate.until)}.`);
-          else controls.say("That didn't finish, and the way is still shut. If you did pay, press Buy again: it finds what you paid for and charges nothing more.");
+          else controls.say("That didn't finish, and the way is still shut. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.");
         });
         return { shown: true, gone: buying };
       },

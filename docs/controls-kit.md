@@ -506,6 +506,10 @@ select, like everything else, so it works on every headset.
 const text = await panels.keyboard.ask({ title: "A name for the room", maxLength: 48 });   // null if they gave up
 ```
 
+In a world made from the template, a scene asks with `ctx.ask({ title, maxLength })`: the same keyboard in a headset, a
+box on the page on a flat screen, one at a time, and `null` where they gave up, went through a door or took the headset
+off. The console's own rows are written the same way.
+
 - It comes up low in front of the visitor, leaning back like something on a
   desk, with what they have written above the keys.
 - Letters, a second layer of numbers and marks, shift (once for one capital,
@@ -790,9 +794,12 @@ await addViewControls(controls, { renderer, rig, camera, hud,
 - **Leaving,** the walls rise round them with the destination over the doors,
   and the page goes on to their Airlock about half a second later.
 - **A door that didn't open** never leaves them waiting. A browser that takes
-  doors itself is asked just after the frame. If it answers no (its `navigate`
-  settles false), they are put a metre back out of the arch, told "That door
-  didn't open. Walk in or press it to try again.", and the door works again.
+  doors itself is asked just after the frame. If it answers no, they are put a
+  metre back out of the arch and the door works again. What they are told
+  depends on why (`stayed(why)`, `stayedLine(why)`): nothing where they chose
+  to stay or their browser has told them already, "That world couldn't be
+  reached. Try again in a moment." where it couldn't, and otherwise "That door
+  didn't open. Walk in or press it to try again."
   If it gives no answer, a door walked into lets go once they walk a metre out
   of it, and a chosen door's shut chamber opens after 10 seconds in view
   (`GoOptions.stayed`, `stepOutOfDoor`; docs/backlog/door-didnt-open.md).
@@ -1432,10 +1439,12 @@ anyone looking for it will look. The kit adds one thing, which is knowing
 which relays are working.
 
 ```ts
-import { askOwn, askWell, sendWell } from "nswp-sdk/three";
+import { askOwn, askSoon, askWell, sendWell } from "nswp-sdk/three";
 
 const sent = await sendWell(event, { own: theirWriteRelays, usual: DEFAULT_RELAYS }); // { took, relays, own }
 const got = await askWell(filter, { own: theirWriteRelays, usual: DEFAULT_RELAYS });
+// For what a screen waits on: called soon after the first relay that has it, and once more when all have finished.
+await askSoon(filter, { own: [], usual: DEFAULT_RELAYS }, (got, whole) => show(got, whole));
 // A person's own note: their relay list found for you, and "none" said only when it is so.
 const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kept } }); // { events, state, relays, own }
 ```
@@ -1443,6 +1452,14 @@ const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kep
 - **It remembers how each relay answered,** on the device, and puts the ones
   that have been answering first. Lately counts for more, and a relay that
   hasn't been tried for a week is given another chance.
+- **`askSoon` doesn't wait for the slowest relay.** One silent relay used to
+  hold a name or a score up for four seconds and more. `use` now has what was
+  found 0.3 s after the first relay that has it finishes
+  (`RELAY_PICK.soonMs`), and again with everything at the end. So take the
+  newest version of a note each time, and say "not found" only when `whole`
+  is true: another relay may still have it. Where an older version would do
+  harm (who may come in, where a message is sent, which address a world is
+  at), use `askWell`, which waits for them all.
 - **Their own relays are never dropped** for being down. If fewer than three
   of them are up, the best of the usual relays are added, so what is sent is
   kept somewhere that is.
@@ -1913,7 +1930,7 @@ import { worldSaves } from "nswp-sdk/three";
 
 const saves = worldSaves();
 const last = await saves.load();                    // { data, at, from: "account" | "device" } or null
-const r = await saves.save(JSON.stringify(state));  // { kept: "account" | "device" | "nowhere", said }
+const r = await saves.save(JSON.stringify(state));  // { kept: "account" | "device" | "nowhere", said, later? }
 ```
 
 - **A save is text,** the world's own, 32 KB at most, in a slot (`"main"`
@@ -1921,6 +1938,16 @@ const r = await saves.save(JSON.stringify(state));  // { kept: "account" | "devi
 - **It is kept on the device at once,** whoever they are. For a visitor who
   is signed in here it is also kept with their account, on their own relays,
   encrypted so that only they can read it. `load` gives the newer of the two.
+- **Save as often as you like, within reason:** the first goes to their
+  account at once, then the newest at most every five minutes, and as they
+  leave by a door or the page is hidden. Until then `later` is true and
+  `r.said` says so. Closing the tab sends it too where a relay's connection
+  is still open (30 seconds after it was last used). Otherwise, or in a
+  crash, another device may be up to five minutes behind; this device never
+  is, and sends it the next time the world is opened.
+- **A Save button is different:** pass `{ now: true }` where the visitor
+  pressed for it (`saves.save(data, slot, { now: true })`), and it goes at
+  once.
 - **A world reaches its own saves and nobody else's.** It never says where
   one is kept: their signer works that out from the site's address.
 - **Say where it went** when it matters: `r.said` is words for them ("Saved
@@ -2813,6 +2840,12 @@ sounds.moved(metres);
   `leave`, `micOn`, `micOff`, `notice`, `chat`, `error`. Each has a default
   made in the browser. `play(cue, { distance, pan })` plays one from where
   somebody stands: `chat` is, when someone writes.
+- **A jump and its landing sound the same:** two footsteps back to back, a
+  little louder than a step (`jumped()`, `landed()`; the owner, 2026-12-17).
+  The landing is heard where a jump comes down (`addJump`) and where a long
+  move at once lands (`moved`, past 1.2 m in a frame). A theme's own `land`
+  file is played in its place; a theme that sets `land` or `step` to `null`
+  hears no landing. An engine's `play("land")` is the same landing.
 - **The kit's own files.** Serve `packages/sdk/sounds/` from your site and
   pass its address: `createSounds({ kit: "/sounds/kit/" })`. The defaults are
   then recorded: seventeen cues, a room's hum, a piece of music. Without it,
@@ -3135,6 +3168,11 @@ const fps = createFps({
 - The menu, under Moving, has "Desk controls: casual / intense" (this) and
   "Headset controls: casual / intense" (`createXrInput`, which takes
   `arrivedIntense` the same way). Each is kept for the site, by itself.
+- The first time a world really has the mouse, it says once: "The mouse looks
+  round now. Press M or Esc for the menu." Once for each person: it goes on
+  with their settings (`mouseNoted`). A world with no menu key names Esc
+  alone, and one with a pause screen of its own (`worldTile`, `toggle`) says
+  nothing.
 - The mouse looks, at once: a visitor who arrives moving the intense way is
   moving that way before they have pressed anything. A browser hands a page
   the pointer only after a press, so until then the kit turns the view from
@@ -3142,6 +3180,16 @@ const fps = createFps({
   hidden, and takes the pointer at the first key or click. Leave the
   canvas's `cursor` alone while `fps.enabled`. W A S D and the arrows
   walk, Shift runs, F or a click uses, Escape brings up the menu.
+- **The first click counts.** The click that takes the pointer also calls
+  `onUse`, so a press on the thing under the dot is never lost. On empty air
+  it only takes the pointer. A doorway is still walked into, never clicked.
+  They may only have meant to get back into the world, so a thing that
+  spends, signs, or takes them out of the world waits for the next click:
+  `if (takingMouse()) return;` (`nswp-sdk/three`), asked as the press
+  arrives, before awaiting anything. The kit's world details do this for
+  Enter and Buy. In Godot it is `visitor.taking_mouse`, read in your `used`
+  handler. A game with its own pause screen (`worldTile.toggle`) keeps its
+  first click for that, as before.
 - While they are on, aim from the middle of the view: set your pointer to
   (0, 0) when `fps.update` returns true.
 - `addViewControls` adds Fullscreen to the menu.
@@ -3327,10 +3375,11 @@ door.
 ([the backlog](backlog/the-cyberspace-door.md), State 2026-12-15): a visitor
 whose client names a main place (Cyberspace, under BitPortal) finds its door
 near where they arrive, in sight. `mainDoorSpot({ at, yaw, canStand, doors })`
-says where: the first of the spots in `MAIN_DOOR_SPOTS`, all within 45° of
+says where: the first of the spots in `MAIN_DOOR_SPOTS`, within 45° of
 the way they face as they arrive so it is in view at a desk and in a headset
 (to one side first, the right before the left since the welcome sign is a
-little to the left; then further out; straight ahead last), where the whole
+little to the left; then further out; then up to 60° round, a small turn
+away), where the whole
 door with its wings, room in front to walk up to it and the floor back to
 them are all somewhere a visitor can stand (`canStand`), at least 3.5 m from
 the world's own doors, and hiding no more than a quarter of any of them as
@@ -3342,7 +3391,12 @@ metre, so it is never behind a plinth, a lamp or a table that is a solid
 return; a line of sight may pass close by one, `canSee`), nor behind a
 world's sign hanging low enough to cover it (`kit.sign`), and never in front
 of the world's welcome sign as they arrive (`keepSeen`; "hides the welcome"). Its own floor is
-clear across its whole width, from just behind its face to the room in front.
+clear across its whole width, from just behind its face to the room in front,
+with no sign hanging over it. **It keeps off the line straight ahead** as they
+arrive ("covers the middle"): what a world is about stands there, and it need
+not be a solid for the kit to know (the Observatory's orrery had the door in
+front of it, 2026-12-21). Only where no spot to either side is clear and
+straight ahead is, as in a narrow hall, does it stand there.
 It
 faces them. `mainDoorTries` says why each spot before it was passed over ("no
 floor", "in the way", "near a door", "hides a door"). Where no spot is clear,
@@ -3359,12 +3413,23 @@ and it goes as that first row does (`portal.main`).
   own. A world that wants none says `mainDoor: false` (our worlds' config;
   the template's `world.json` after its next release). One whose own doors
   already lead to the main place gets no second.
+- **A world that wants it somewhere exact** says where:
+  `mainDoor: { at: [x, z] }`, and `facing` in degrees where it shouldn't face
+  the arrival (`mainDoorSetting` reads it; `exact` on `mainDoorSpot`). It
+  stands there whatever the kit thinks of the place; the console says once
+  what is wrong with it, if anything is.
+- **A world that is about one thing** names it: `centrepiece: { at: [x, z], half }`,
+  `half` being half its width in metres as those arriving see it (1 where left
+  out; `centrepieceSetting` reads it). The door never stands in front of any
+  part of it, nor in it ("hides the centrepiece"), unless every spot does.
+  Named or not, the line straight ahead is kept clear.
 - **Nothing where nobody named one:** a visitor who came straight in (no
   client), or whose client names none, or names one on another site than its
   Airlock (dropped whole), has no such door.
 - **Another engine** asks the engine script (`NSWP.mainDoorPlaces`): the same
   spots, each with the floor points it needs, to test with its own rays.
-  Godot's `NswpVisitor` does it by itself (`main_door`, on unless set off).
+  Godot's `NswpVisitor` does it by itself (`main_door`, on unless set off; `centrepiece`
+  and `centrepiece_half` for what the world is about).
 
 - **On a flat screen,** say what is pointed at beside the controls:
   `controls.setTarget("The Tour, at tour.example", ["Five stops that teach

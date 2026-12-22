@@ -20,7 +20,7 @@ import { copiedRefused } from "./client-frame.js";
 import type { ItemKeep } from "./item-keep.js";
 import type { ItemPreviews } from "./item-preview.js";
 import { keptStills } from "./kept-stills.js";
-import { salePrice, type SaleAnswer, type Selling } from "./selling.js";
+import { salePrice, type Buying, type SaleAnswer, type Selling } from "./selling.js";
 import { onItemsChange, setShowsItems, showsItems, type ItemStore } from "./item-store.js";
 import { setShowsBought, showsBought } from "./shows-bought.js";
 import type { Items } from "./items.js";
@@ -281,6 +281,16 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
    * Returns what to say.
    */
   /** What a thing is to this visitor: free where nothing sells it. */
+  /** Buy it, and where the receipt is still to come, say later how that went. */
+  const buyIt = async (item: string): Promise<Buying> => {
+    const done = await opts.selling!.buy(item);
+    refresh();
+    void done.later?.then((words) => {
+      if (words) say(words);
+      refresh();
+    });
+    return done;
+  };
   const saleOf = (item: string): SaleAnswer => opts.selling?.answer(item) ?? { is: "free" };
   /**
    * A paid thing that isn't theirs: its price, for "Your look"'s Hat row; one that is theirs: `bought`, so it can say
@@ -737,18 +747,17 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
         // A paid thing that isn't theirs: its price and "Buy", where Hold or Wear would be. The panel that buys it is
         // their sign-in address's own, which this page can't press.
         const buying = sale.is === "not-known";
+        const unfinished = sale.is === "for-sale" && !!sale.unfinished;
         add({
           id: "bag-buy",
           icon: "save",
           tone: "primary",
-          label: buying ? `${sale.thing.name}: for sale, ${salePrice(sale.thing)}. Checking whether you have it…` : `Buy ${sale.thing.name} · ${salePrice(sale.thing)}`,
-          short: "Buy",
+          label: buying ? `${sale.thing.name}: for sale, ${salePrice(sale.thing)}. Checking whether you have it…` : unfinished ? `Buy ${sale.thing.name} again: what you paid is looked for first` : `Buy ${sale.thing.name} · ${salePrice(sale.thing)}`,
+          short: unfinished ? "Buy again" : "Buy",
           act: async () => {
             if (buying) return say("Checking whether you have it already: a moment.");
             say(`Buying ${sale.thing.name}: your sign-in address shows the price and who gets what.`);
-            const done = await opts.selling!.buy(item);
-            say(done.said);
-            refresh();
+            say((await buyIt(item)).said);
           },
         });
       } else if (puttingOn === item) add({ id: "bag-taking", icon: "check", label: `Putting ${titleOf(item)} on…`, act: () => say("It is on its way: its files are being fetched and checked.") });
@@ -1033,9 +1042,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     },
     async buy(item) {
       if (!opts.selling) return { ok: false, said: "Nothing is sold here." };
-      const done = await opts.selling.buy(item);
-      refresh();
-      return done;
+      return buyIt(item);
     },
     async wear(item) {
       if (!opts.wear) return { ok: false, said: "Nothing is worn on the head in this place." };

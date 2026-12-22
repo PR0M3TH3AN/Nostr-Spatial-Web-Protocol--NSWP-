@@ -4,6 +4,12 @@
 
 - **Forge terrain workers.** The ground maker hands a stroke's chunks out a few at a time as workers finish, sends a chunk back to the worker that built it last, and lets an idle worker take from a busy one. It uses up to six workers on a desktop and stays at three in a headset. Save hashing skips building error paths unless a value is refused.
 
+- **Forge performance tests: one readout you can compare.** **Test this map locally** and **Quest 3S · Compare locally** now run at full detail for their whole length, whatever the frame governor had lowered (and give it back afterwards), so every run of a map, on a headset or a laptop, measures the same thing. Test this map settles for 3 s, then measures 30 s, and shows whether it held 72 and, if not, whether graphics or the app's own work held it back; then FPS, p95, peak, the app's own work per frame and GPU time (or that the browser doesn't report it, as on a Quest; a headset test therefore also marks its start, end and result on the console, for reading against the headset's own log); then draws, triangles, eyes, Hz, the held level, the build, the map and the kind of session. It can now also save a JSON file. Compare locally shows the same answer, the worst view and one row per view (FPS, p95, peak, work, GPU) on the wrist, so a screenshot carries the numbers, and its saved file adds the same readout beside the older fields. Both files use the shape agreed with BitPulse (`forge-readout` v1). Nothing is sent.
+
+- **Forge says which map a headset visit was on.** In a browser that keeps a test log (BitBrowser), the page's title, the kit's meter and one console line name Forge's own example maps and the build, stretch by stretch when several are opened. Any other world, and an example once edited, is only "own world". Other browsers see no change.
+
+- **Forge zoomed out.** With a whole 640 m map on the table, terrain detail stays under the brush instead of in rings out to 160 m, and unedited overview patches use 16 m spacing. With the default brush, Bellwater 640 builds 568 terrain patches instead of 630, and Lantern Tarn 123 instead of 163.
+
 - **Forge headset editing.** Keep the brush and hands readable over water. Short pointer guides appear near visible menu panels and the wrist keyboard, leaving the open workspace clear.
 
 - **Forge construction.** Select a room to fit individual windows and passages, project or recess a bay, add a connected wing and switch architectural kits. Open Lantern Tarn · Builders from My Worlds for a local 640 m comparison.

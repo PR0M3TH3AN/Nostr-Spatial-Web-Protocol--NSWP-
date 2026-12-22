@@ -19,6 +19,7 @@ import { askClientForSignIn, clientSignsInAt } from "./client-frame.js";
 import { markSigningIn } from "./signing-in.js";
 import { checkDestination, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
 import { tellRefused } from "./refused.js";
+import { cleanBatchTitle, fileHash, FILE_BATCH, urlNamesHash, type FileBatchReason } from "@nswp/core";
 import { ITEM_REFUSALS, isItemAsked, itemAskOf, type ItemFile, type ItemRefusal, type MadeDescription, type MadeFiles } from "@nswp/core";
 import { BAG_ADD_REFUSALS, isLookAsked, isLookAskModel, LOOK_ASK_PARTS, LOOK_REFUSALS, lookAskValue, type LookAskModel, type LookAskParts, type LookRefusal } from "@nswp/core";
 import { VR_CONFIRM, VR_TOKEN, type VrConfirm, type VrFile, type VrPart, type VrWallet } from "@nswp/core";
@@ -26,6 +27,14 @@ import { cleanChallenge, cleanSessionsText, isSessionsAuthAsked, isSessionsSealA
 
 /** "none": the visitor has no client here that offers one. "locked": there is one, and it hasn't been unlocked for this world. */
 export type SignerState = "none" | "locked" | "unlocked";
+
+/** What `saveFiles` saved: each file in the order given, or null where it wasn't; and, where not all were, why. */
+export interface FilesSaved {
+  files: ({ sha256: string; url: string; size: number; already: boolean } | null)[];
+  partial: boolean;
+  /** The signer's reason, or "not-these-bytes" where what it named wasn't a file that was given. */
+  reason: FileBatchReason | "not-these-bytes" | null;
+}
 
 export interface WorldSigner {
   readonly state: SignerState;
@@ -219,6 +228,22 @@ export interface WorldSigner {
    */
   saveFile(file: { name: string; type?: string; bytes: Uint8Array | ArrayBuffer; private?: boolean }): Promise<{ name: string; size: number; private: boolean; url: string | null } | null>;
   /**
+   * Whether `saveFiles` can be asked: the signer saves many public files at one press. False for one that doesn't
+   * (a guest, a headset's own key, an older sign-in address): then save them one at a time, with `saveFile`.
+   */
+  readonly filesAtOnce: boolean;
+  /**
+   * Offer the visitor many public files to keep at one press (the Forge's publish, 2026-12-21: the owner was asked
+   * once for each of up to ~160 files). Their sign-in address shows `title`, how many files and how much, where they
+   * go, and "then one post" with `post`; at their press it saves every one, telling `progress` after each. With
+   * `post`, the next note this world asks to sign, within 10 minutes, isn't asked about again. Call it from a press.
+   * Public files only, at most `FILE_BATCH` (200 files, 200 MB, 25 MB each). Resolves null where it can't be asked
+   * (`filesAtOnce` false, or a file that isn't sound), or they said no; else each file in the order given, where it
+   * is kept, or null where it wasn't saved (`partial`, with why). An address is passed on only if it names exactly
+   * that file's bytes. Nothing else may be asked of them while it runs: a new question ends this one.
+   */
+  saveFiles(batch: { title: string; files: { name: string; type?: string; bytes: Uint8Array | ArrayBuffer }[]; post?: boolean }, progress?: (done: number, total: number) => void): Promise<FilesSaved | null>;
+  /**
    * Ask the visitor to hand this world one of their files: they browse
    * their own files on their sign-in address's page, choose one, and say
    * yes. Call it from a press. Resolves with the file (already opened, if
@@ -245,8 +270,12 @@ export interface WorldSigner {
    * listing releases something. Something already held costs nothing.
    * `proof` is what others are shown beside a paid thing held or worn,
    * where the service signed one: never the receipt.
+   *
+   * Null doesn't say nothing was paid: `buyAnswer` tells those apart, and is the one to choose words by.
    */
   buy(listing: string): Promise<(Receipt & { event: NostrEvent; delivery: string | null; proof: string | null }) | null>;
+  /** `buy`, saying what became of it (`BuyAnswer`): what a visitor is told about their money comes from this. */
+  buyAnswer(listing: string): Promise<BuyAnswer>;
   /**
    * Whether the visitor already holds this listing, with no question put
    * to them. Null if they don't, or if this world may not be told: a
@@ -429,6 +458,21 @@ export type LookAsked = { event: NostrEvent } | { refused: LookRefusal | null };
 /** What came of asking the visitor to publish an item: the note their signer signed and published, with where its files were saved; or why not. */
 export type ItemAsked = { event: NostrEvent; files: { model: ItemFile; thumb?: ItemFile; script?: ItemFile } } | { refused: ItemRefusal | null; unanswered?: true };
 
+/**
+ * What became of asking the visitor to buy. Only `declined` means nothing was paid; only `unconfirmed` means money went.
+ * - `bought`: with the receipt, checked here;
+ * - `unconfirmed`: money went, and there is no receipt this world can be given yet. Never asked for as if anew;
+ * - `declined`: they said no, before any payment;
+ * - `refused`: the sign-in address said no in words of its own, which are what to show;
+ * - `unanswered`: nothing said for certain (it ran out, went wrong, or was a no that doesn't say which).
+ */
+export type BuyAnswer =
+  | ({ readonly is: "bought" } & Receipt & { event: NostrEvent; delivery: string | null; proof: string | null })
+  | { readonly is: "unconfirmed"; readonly order: string | null }
+  | { readonly is: "declined" }
+  | { readonly is: "refused"; readonly words: string }
+  | { readonly is: "unanswered" };
+
 const NONE: WorldSigner = {
   state: "none",
   pubkey: null,
@@ -470,9 +514,12 @@ const NONE: WorldSigner = {
   wallet: () => Promise.resolve(null),
   pay: () => Promise.resolve(null),
   saveFile: () => Promise.resolve(null),
+  filesAtOnce: false,
+  saveFiles: () => Promise.resolve(null),
   pickFile: () => Promise.resolve(null),
   tip: () => Promise.resolve(false),
   buy: () => Promise.resolve(null),
+  buyAnswer: () => Promise.resolve({ is: "unanswered" }),
   have: () => Promise.resolve(null),
   panel: false,
   lock() {},
@@ -542,7 +589,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
    * Questions put to the visitor themselves ("Asking the person"): answered twice. First "asking", at which the
    * sign-in address's page is shown; then, at their press there, the answer.
    */
-  const put = new Map<string, { shown: boolean; finish: (reply: SignerReply | null) => void; timer: ReturnType<typeof setTimeout>; drawn?: () => void }>();
+  /** `whole`: a no comes to the question with its words, whatever it says. `no`: they pressed No on the question drawn here. */
+  const put = new Map<string, { whole?: boolean; no?: boolean; shown: boolean; finish: (reply: SignerReply | null) => void; timer: ReturnType<typeof setTimeout>; drawn?: () => void; progress?: (done: number, total: number) => void }>();
   let state: SignerState = "none";
   let pubkey: string | null = null;
   let name: string | null = null;
@@ -555,6 +603,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   let vr: VrPart[] = [];
   let confirming: (VrConfirm & { shown: number; ask: string }) | null = null;
   let allowInVr = false;
+  /** That the signer saves many public files at one press (`saveFiles`), as its state last said. */
+  let filesAtOnce = false;
   /** The press on a question, by its own id: which careful ask it answers. */
   const answering = new Map<string, string>();
   const wordsHeard = new Set<(words: string) => void>();
@@ -697,7 +747,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     }
   };
   /** Put a question to the visitor themselves, and read its answer. A signer that doesn't do this says nothing: then there is none. */
-  const putToThem = <T>(request: SignerRequest, read: (reply: SignerReply) => T | null, o: { within?: number; drawn?: () => void; unanswered?: () => void } = {}): Promise<T | null> =>
+  const putToThem = <T>(request: SignerRequest, read: (reply: SignerReply) => T | null, o: { within?: number; drawn?: () => void; unanswered?: () => void; progress?: (done: number, total: number) => void; whole?: boolean } = {}): Promise<T | null> =>
     new Promise((done) => {
       // One at a time, as the sign-in address keeps them: a new question ends the one before.
       for (const [id, earlier] of put) {
@@ -715,7 +765,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
         o.unanswered?.();
         done(null);
       }, o.within ?? 8000);
-      put.set(request.id, { shown: false, finish: (reply) => done(reply ? read(reply) : null), timer, ...(o.drawn ? { drawn: o.drawn } : {}) });
+      put.set(request.id, { shown: false, finish: (reply) => done(reply ? read(reply) : null), timer, ...(o.whole ? { whole: true } : {}), ...(o.drawn ? { drawn: o.drawn } : {}), ...(o.progress ? { progress: o.progress } : {}) });
       tell(request);
     });
 
@@ -756,6 +806,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (state === "unlocked" && guest !== true) endSignIn();
       vr = reply.unlocked ? [...(reply.vr ?? [])] : [];
       allowInVr = reply.allowInVr === true;
+      filesAtOnce = reply.unlocked && reply.supportsFileBatch === true;
       // A question up stays only while the signer still lets it be drawn: its VR way, or for an Allow, allowInVr.
       if (confirming && !vr.length && !(allowInVr && confirming.what === "allow")) confirming = null;
       // The answer to a press on an Allow drawn in VR (`confirmed`): that question is done.
@@ -788,6 +839,18 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
         }
         personal.finish(answer);
       };
+      // Files being saved, after the person's press (`saveFiles`): told, and not the answer. Each file has as long as a
+      // question does, from the one before.
+      if (reply.t === "files-saving" && askedFor === undefined) {
+        clearTimeout(personal.timer);
+        personal.timer = setTimeout(() => end(null), ASK_PERSON_MS);
+        try {
+          personal.progress?.(reply.done, reply.total);
+        } catch {
+          /* the world's own: nothing of the signer's */
+        }
+        return;
+      }
       // The VR way: a question to draw, in BitLogin's own words. It holds for a minute, and no longer.
       if (reply.t === "confirm" && askedFor === undefined) {
         const { t: _t, id: _id, ...asked } = reply;
@@ -800,7 +863,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       }
       if (reply.t === "refused") heard(reply.words);
       // A refusal that says why (a look's) goes to the question, to be said; any other is no answer.
-      if (reply.t !== "asking" || askedFor !== undefined) return end((reply.t === "refused" && !reply.why) || reply.t === "confirm" ? null : reply);
+      if (reply.t !== "asking" || askedFor !== undefined) return end((reply.t === "refused" && !reply.why && !personal.whole) || reply.t === "confirm" ? null : reply.t === "refused" && personal.no ? { ...reply, why: "declined" } : reply);
       if (personal.shown) return;
       personal.shown = true;
       // They have as long as the sign-in address keeps the question, and no longer.
@@ -1014,6 +1077,9 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
         return null;
       }
     },
+    get filesAtOnce() {
+      return filesAtOnce;
+    },
     get panel() {
       // Only the panel of this signer's own address can find this signer: any other client's is no use here.
       return !test && clientSignsInAt() === real.origin;
@@ -1068,6 +1134,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       // What the press does may take a moment (a payment, a purchase): as long as a question to the person may.
       const personal = put.get(c.ask);
       if (personal) {
+        personal.no = !yes;
         clearTimeout(personal.timer);
         personal.timer = setTimeout(() => {
           put.delete(c.ask);
@@ -1161,6 +1228,34 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
         reply.t === "file-saved" ? { name: reply.name, size: reply.size, private: reply.private, url: !reply.private && reply.url && fileUrlNames(reply.url, bytes) ? reply.url : null } : null,
       );
     },
+    saveFiles(batch, progress) {
+      const title = cleanBatchTitle(batch?.title);
+      const asked = Array.isArray(batch?.files) ? batch.files : [];
+      const files = asked.map((f) => ({ name: cleanFileName(f?.name), type: cleanFileType(f?.type), bytes: cleanFileBytes(f?.bytes) }));
+      const sound = files.length > 0 && files.length <= FILE_BATCH.files && files.every((f) => f.name && f.bytes) && files.reduce((sum, f) => sum + f.bytes!.length, 0) <= FILE_BATCH.bytes;
+      if (state !== "unlocked" || !frame || !filesAtOnce || !title || !sound) return Promise.resolve(null);
+      const given = files as { name: string; type: string; bytes: Uint8Array }[];
+      const hashes = given.map((f) => fileHash(f.bytes));
+      const request = { t: "file-save-batch" as const, id: `fb${++n}`, title, files: given, ...(batch.post === true ? { post: true as const } : {}) };
+      return putToThem<FilesSaved>(
+        request,
+        (reply) => {
+          if (reply.t !== "files-saved") return null;
+          // Each one named goes to the first file given with those bytes, not yet named, and only with an address that
+          // names them. Anything else it names is no file of these.
+          const out: FilesSaved["files"] = given.map(() => null);
+          let stranger = false;
+          for (const f of reply.files) {
+            const at = hashes.findIndex((hash, i) => hash === f.sha256 && out[i] === null);
+            if (at < 0 || !urlNamesHash(f.url, f.sha256)) stranger = true;
+            else out[at] = { sha256: f.sha256, url: f.url, size: f.size, already: f.already === true };
+          }
+          const partial = reply.partial === true || out.some((f) => f === null);
+          return { files: out, partial, reason: reply.reason ?? (partial ? (stranger || reply.partial !== true ? "not-these-bytes" : null) : null) };
+        },
+        progress ? { progress } : {},
+      );
+    },
     pickFile() {
       if (state !== "unlocked" || !frame) return Promise.resolve(null);
       return putToThem({ t: "file-pick", id: `fp${++n}` }, (reply) => (reply.t === "file" ? { name: reply.name, type: reply.type, bytes: reply.bytes, url: reply.url && fileUrlNames(reply.url, reply.bytes) ? reply.url : null } : null));
@@ -1170,15 +1265,29 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       if (state !== "unlocked" || !frame || sats === null || (o.to !== undefined && !isHex64(o.to))) return Promise.resolve(false);
       return putToThem({ t: "tip", id: `t${++n}`, sats, ...(o.to ? { to: o.to } : {}) }, (reply) => (reply.t === "paid" ? true : null)).then((paid) => paid === true);
     },
-    buy(listing) {
+    async buy(listing) {
+      const answer = await this.buyAnswer(listing);
+      if (answer.is !== "bought") return null;
+      const { is: _is, ...got } = answer;
+      return got;
+    },
+    async buyAnswer(listing) {
       const asked = cleanListing(listing) || cleanThingSold(listing);
-      if (state !== "unlocked" || !frame || !asked) return Promise.resolve(null);
-      return putToThem({ t: "buy", id: `b${++n}`, listing: asked }, (reply) => {
-        if (reply.t !== "bought") return null;
-        // The word "bought" is not believed: the receipt is, if it is this listing's and this visitor's.
-        const checked = readReceipt(reply.receipt, { listing: asked, buyer: pubkey ?? "" });
-        return checked.ok ? { ...checked.receipt, event: reply.receipt, delivery: reply.delivery ?? null, proof: reply.proof ?? null } : null;
-      });
+      if (state !== "unlocked" || !frame || !asked) return { is: "unanswered" };
+      const answer = await putToThem<BuyAnswer>(
+        { t: "buy", id: `b${++n}`, listing: asked },
+        (reply) => {
+          if (reply.t === "unconfirmed") return { is: "unconfirmed", order: reply.order ?? null };
+          if (reply.t === "refused") return reply.why === "declined" ? { is: "declined" } : reply.words ? { is: "refused", words: reply.words } : null;
+          if (reply.t !== "bought") return null;
+          // The word "bought" is not believed as theirs: the receipt is, if it is this listing's and this visitor's. But
+          // a sign-in address that says it was paid is never answered with "nothing was charged".
+          const checked = readReceipt(reply.receipt, { listing: asked, buyer: pubkey ?? "" });
+          return checked.ok ? { is: "bought", ...checked.receipt, event: reply.receipt, delivery: reply.delivery ?? null, proof: reply.proof ?? null } : { is: "unconfirmed", order: null };
+        },
+        { whole: true },
+      );
+      return answer ?? { is: "unanswered" };
     },
     have(listing) {
       const asked = cleanListing(listing) || cleanThingSold(listing);

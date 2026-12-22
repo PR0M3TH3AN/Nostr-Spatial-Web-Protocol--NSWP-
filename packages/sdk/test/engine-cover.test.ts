@@ -90,5 +90,5 @@ it("the fallback's Stay here reports one refusal without starting navigation", a
   const cancel = nodes.find(n => n.textContent === "Stay here")!;
   cancel.onclick!();
   expect(cancel.onclick).toBeNull();
-  expect(stayed).toHaveBeenCalledExactlyOnceWith("refused");
+  expect(stayed).toHaveBeenCalledExactlyOnceWith("dealt");
 });

@@ -59,8 +59,8 @@ npm run check:live -- https://your-world.example/
 
 Check each of these in a browser on this machine:
 
-- Casual, which a visitor gets: click where you want to stand, drag to look round. W, A, S, D walk.
-- Intense, chosen in the menu: the mouse looks, W A S D walk, Shift runs, F or a click uses what is in the middle of the view, Escape brings up the menu. While it is on, the mouse pointer has no position. A scene that reacts to clicks must aim from the middle of the view.
+- Casual, chosen in the menu: click where you want to stand, drag to look round. W, A, S, D walk.
+- Intense, which a visitor with a mouse gets: the mouse looks, W A S D walk, Shift runs, F or a click uses what is in the middle of the view, Escape brings up the menu. The first click takes the mouse and is used as well: anything of yours that spends, signs or leaves waits for the next one (`if (takingMouse()) return;`). While it is on, the mouse pointer has no position. A scene that reacts to clicks must aim from the middle of the view.
 - A click on a portal leaves for the Airlock.
 - The visitor cannot walk into a wall or past an edge (`canStand`), nor through a bench or anything else made solid (`ctx.solid`), by the keys or a click on the floor beyond it.
 - The key left of 1 summons the menu appropriate to the world, whatever the scene has done with the keys. Do not use that key for anything else.

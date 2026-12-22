@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
-import { createPortalThreshold, createPortalProbe, type DoorSurface, type Sample } from "../src/portal-threshold.js";
+import { createPortalThreshold, createPortalProbe, createPortalWalk, type DoorSurface, type Sample } from "../src/portal-threshold.js";
+import type { PortalGate } from "../src/home.js";
 
 function door(key = "a"): DoorSurface {
   return { key, revision: 1, frame: new THREE.Group(), profile: { width: 1.5, height: 2.1, spring: 1.35 }, sides: "both", eligible: true };
@@ -111,4 +112,73 @@ it("blends at either face of a thick use-only door without crossing or holding c
     expect(through.cover).toBe(false);
     expect(threshold.sample([gate], sample(-side * .12, -side * 3)).active).toBeUndefined();
   }
+});
+
+/** A made-up headset: a visitor's camera under a turned, moved rig, and two eyes whose view poses the session set. */
+function headset() {
+  const rig = new THREE.Group(), camera = new THREE.PerspectiveCamera(80, 1, .1, 100);
+  rig.position.set(3, .2, -4); rig.rotation.y = .7; rig.scale.setScalar(1.25);
+  rig.add(camera);
+  const hud = new THREE.Group(); camera.add(hud);
+  const eyes = [-1, 1].map((s) => {
+    const eye = new THREE.PerspectiveCamera(90, .9, .1, 100);
+    eye.matrix.compose(new THREE.Vector3(s * .032, 1.6, .05), new THREE.Quaternion().setFromEuler(new THREE.Euler(-.1, .2 * s, .03)), new THREE.Vector3(1, 1, 1));
+    eye.matrixWorld.makeTranslation(99, 99, 99); // last frame's, stale until the camera is updated
+    return eye;
+  });
+  const array = new THREE.ArrayCamera(eyes);
+  const updateCamera = vi.fn((c: THREE.PerspectiveCamera) => {
+    // three's own (WebXRManager.updateCamera): each eye under the camera's parent, then the camera and all under it.
+    for (const eye of eyes) eye.matrixWorld.multiplyMatrices(c.parent!.matrixWorld, eye.matrix);
+    c.matrix.copy(c.parent!.matrixWorld).invert().multiply(eyes[0]!.matrixWorld);
+    c.matrix.decompose(c.position, c.quaternion, c.scale);
+    c.updateMatrixWorld(true);
+  });
+  const session = {} as XRSession;
+  const renderer = { xr: { isPresenting: true, getSession: () => session, getCamera: () => array, updateCamera } } as unknown as THREE.WebGLRenderer;
+  return { rig, camera, eyes, renderer, updateCamera };
+}
+
+describe("in a headset", () => {
+  it("puts both eyes' points exactly where three's camera update would, without running it", () => {
+    const { rig, camera, eyes, renderer, updateCamera } = headset();
+    const got = createPortalProbe().read(camera, renderer, new THREE.Vector3(3, 1.6, -4), "move", .016).nearPoints.map((v) => v.toArray());
+    expect(updateCamera).not.toHaveBeenCalled();
+    rig.updateWorldMatrix(true, false);
+    const want: number[][] = [];
+    for (const eye of eyes) {
+      eye.matrixWorld.multiplyMatrices(rig.matrixWorld, eye.matrix);
+      want.push(new THREE.Vector3().setFromMatrixPosition(eye.matrixWorld).toArray());
+      for (let i = 0; i < 4; i++) want.push(new THREE.Vector3(i & 1 ? 1 : -1, i & 2 ? 1 : -1, -1).unproject(eye).toArray());
+    }
+    expect(got).toEqual(want); // the same arithmetic, so the same numbers to the last bit
+    expect(got.length).toBe(10);
+  });
+
+  it("brings the visitor's camera to this frame's pose only at a door, before the crossing acts on it", () => {
+    const { rig, camera, eyes, renderer, updateCamera } = headset();
+    const group = new THREE.Group();
+    const gate = { group, main: false } as unknown as PortalGate;
+    const scene = new THREE.Scene(); scene.add(rig, group);
+    const walk = createPortalWalk();
+    const at = (x: number, z: number) => { rig.position.set(x, 0, z); rig.rotation.y = 0; rig.scale.setScalar(1); for (const e of eyes) e.matrix.makeTranslation(0, 1.6, 0); };
+    at(0, 6);
+    walk.update([gate], camera, renderer, rig, .016, true);
+    walk.update([gate], camera, renderer, rig, .016, true);
+    expect(updateCamera).not.toHaveBeenCalled(); // far from any door: drawing updates it, as before
+    at(0, .9);
+    const near = walk.update([gate], camera, renderer, rig, .016, true);
+    expect(near.active).toBe(0);
+    expect(updateCamera).toHaveBeenCalledTimes(1);
+    expect(new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld).z).toBeCloseTo(.9); // the pose the crossing reads
+    at(0, -.4);
+    const through = walk.update([gate], camera, renderer, rig, .016, true);
+    expect(through.index).toBe(0);
+    expect(updateCamera).toHaveBeenCalledTimes(2);
+    (renderer.xr as { isPresenting: boolean }).isPresenting = false;
+    walk.reset();
+    at(0, .9);
+    walk.update([gate], camera, renderer, rig, .016, true);
+    expect(updateCamera).toHaveBeenCalledTimes(2); // no headset, no XR camera to update
+  });
 });

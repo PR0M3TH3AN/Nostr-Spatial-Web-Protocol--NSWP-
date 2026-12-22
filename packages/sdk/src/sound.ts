@@ -182,6 +182,12 @@ export interface Sounds {
    * sound where it named one, silent where it silenced it, and at the visitor's own volume for effects.
    */
   jumped(): void;
+  /**
+   * They landed: the same as a jump's sound, two footsteps back to back, a little louder (the owner, 2026-12-17: "can
+   * we make the landing sound the same as the jumping sound"). The world's own `land` sound where it named one, and
+   * silent where it silenced `land` or its steps.
+   */
+  landed(): void;
   readonly levels: SoundLevels;
   setLevels(patch: Partial<SoundLevels>): void;
   /** The visitor's own music. */
@@ -566,6 +572,17 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
     // A step taken just after is still spaced from these, as steps are.
     last.set("step", now + JUMP_STEPS.gap);
   };
+  /** A landing: the world's own `land` where it named one, else the jump's own two footsteps. */
+  const landed = () => {
+    if (typeof theme.cues.land === "string") return play("land");
+    if (theme.cues.land === null) return; // the world silenced its landings
+    if (disposed || levels.off || levels.effects <= 0 || ctx.state !== "running") return;
+    const now = ctx.currentTime;
+    // Spaced as the cue is: a landing heard twice in a moment (the jump's own and a long move's) is heard once.
+    if (now - (last.get("land") ?? -1) < (GAP.land ?? 0.03)) return;
+    last.set("land", now);
+    jumped();
+  };
 
   let walked = 0;
   /** Other people's steps heard: for tests. */
@@ -574,7 +591,7 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
     if (!(metres > 0.0005)) return;
     if (metres > JUMP) {
       walked = 0;
-      return play("land");
+      return landed();
     }
     walked += metres;
     if (walked >= STRIDE) {
@@ -992,6 +1009,7 @@ export function createSounds(o: SoundsOptions = {}): Sounds {
       return stepsFrom;
     },
     jumped,
+    landed,
     get levels() {
       return levels;
     },

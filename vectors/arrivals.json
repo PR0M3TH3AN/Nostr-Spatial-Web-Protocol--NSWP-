@@ -15,6 +15,35 @@
       }
     },
     {
+      "name": "with_an_item_in_reach",
+      "description": "One item the visitor followed a link to see, by its coordinate.",
+      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsIml0ZW0iOiIzNzMwMzowMWI1MzcwZTM5Nzg0MzAxYzNlMzQ3YjAxMzAyNjZlYmIwMDVjNWM2MTQxYmU1ODJlMzJjZGE3YzM2NzI4NWM2OnRpbi1tdWcifQ",
+      "expect": {
+        "valid": true,
+        "decoded": {
+          "v": "nswp/arrival/0.3",
+          "entry": "main-entrance",
+          "item": "37303:01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6:tin-mug"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "name": "an_item_that_isnt_one_dropped",
+      "description": "A world's coordinate where an item's should be is dropped, and the visit goes on.",
+      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsIml0ZW0iOiIzNzMwMDowMWI1MzcwZTM5Nzg0MzAxYzNlMzQ3YjAxMzAyNjZlYmIwMDVjNWM2MTQxYmU1ODJlMzJjZGE3YzM2NzI4NWM2OnRpbi1tdWcifQ",
+      "expect": {
+        "valid": true,
+        "decoded": {
+          "v": "nswp/arrival/0.3",
+          "entry": "main-entrance"
+        },
+        "warnings": [
+          "invalid_item"
+        ]
+      }
+    },
+    {
       "name": "with_a_main_place",
       "description": "The client's main place, on its Airlock's own site: the first row of every Travel tab.",
       "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImFpcmxvY2siOiJodHRwczovL3BvcnRhbC5leGFtcGxlL2dvLyIsIm1haW4iOnsidGl0bGUiOiJDeWJlcnNwYWNlIiwidXJsIjoiaHR0cHM6Ly9wb3J0YWwuZXhhbXBsZS93YWxrL2N5YmVyc3BhY2UvIn19",
@@ -535,6 +564,38 @@
     {
       "name": "doors_setting_keeps_only_its_two_words",
       "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsInNldHRpbmdzIjp7ImRvb3JzIjoibmV2ZXIiLCJkb29yc05vdGVkIjpmYWxzZSwidGV4dCI6MS4xfX0",
+      "expect": {
+        "valid": true,
+        "decoded": {
+          "v": "nswp/arrival/0.3",
+          "entry": "main-entrance",
+          "settings": {
+            "text": 1.1
+          }
+        },
+        "warnings": []
+      }
+    },
+    {
+      "name": "mouse_note_travels",
+      "description": "That a visitor was told once that the mouse looks round and which keys bring the menu (protocol/11-the-visitors-console.md): `mouseNoted`, only true.",
+      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsInNldHRpbmdzIjp7Im1vdXNlTm90ZWQiOnRydWUsInRleHQiOjEuMX19",
+      "expect": {
+        "valid": true,
+        "decoded": {
+          "v": "nswp/arrival/0.3",
+          "entry": "main-entrance",
+          "settings": {
+            "text": 1.1,
+            "mouseNoted": true
+          }
+        },
+        "warnings": []
+      }
+    },
+    {
+      "name": "mouse_note_only_as_true",
+      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsInNldHRpbmdzIjp7Im1vdXNlTm90ZWQiOiJ5ZXMiLCJ0ZXh0IjoxLjF9fQ",
       "expect": {
         "valid": true,
         "decoded": {
