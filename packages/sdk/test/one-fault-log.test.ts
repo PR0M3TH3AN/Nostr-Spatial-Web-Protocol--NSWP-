@@ -269,6 +269,18 @@ describe("one fault log, in a headset, where the world draws the menu", () => {
     expect(t.help()).toContain("The Grove: 0.0 s ago · part · stopped doors");
   });
 
+  it("is closed as a session begins, so that what was read at a desk is read again with both parts", async () => {
+    const t = both({ client: clientLog().mine });
+    await t.press("Read the fault log");
+    const session = t.headset(true);
+    expect(t.worldHelp()).toEqual(["The pond is deep.", "Read the fault log", "Keep a fault log"]);
+    await t.worldPress("log-read");
+    expect(t.worldHelp()).toContain("From portal.example:");
+    session!.dispatchEvent(new Event("end"));
+    t.headset(false);
+    expect(t.help()).toEqual(["Show the tour again", "Read the fault log", "Keep a fault log", "The Grove: The pond is deep."]);
+  });
+
   it("gets nothing from a client whose site it isn't on, and can't clear or switch that client's log", async () => {
     worldAt = "https://stranger.example";
     const own = clientLog();

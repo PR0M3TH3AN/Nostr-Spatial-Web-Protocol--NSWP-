@@ -820,6 +820,8 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       const text = pictured ? "" : JSON.stringify(word.world);
       if (world && text && text === worldText) return;
       worldText = text;
+      // As a headset session begins or ends the other page draws the menu, and the fault log is read again there.
+      if (world && world.state.headset.presenting !== word.world.state.headset.presenting) logRows?.close();
       world = word.world;
       heldAsTheyLeft = cleanMenuSettings(opts.settings ? opts.settings() : currentSettings()).holding;
       // A picture lasts as long as the thing it is of: gone with a row or a card the world no longer describes.

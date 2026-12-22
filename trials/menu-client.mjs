@@ -989,11 +989,13 @@ VISITS.log = async () => {
   };
   await page.goto(`${PORTAL}/?log=1&home=${encodeURIComponent(`${PORTAL}/home.html`)}`, { timeout: 60000 });
   const world = () => page.frames().find((f) => f.url().startsWith(WORLD));
+  let presses = 0;
   const help = () => page.evaluate(() => window.__client.below.port.view().sections.find((s) => s.id === "help").items.map((i) => (i.from ? `${i.from}: ${i.label}` : i.label)));
   const logRows = async () => (await help()).filter((l) => /fault log$/.test(l));
   const worldRows = () => world().evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "help").items.map((i) => i.label));
-  const row = (name) => page.locator("nswp-hud").getByRole("button", { name, exact: true });
-  const press = async (name) => (await until(() => row(name).isVisible())) && pressWhenOnTop(page, row(name));
+  // A switch's name ends with how it stands: "Keep a fault log On".
+  const row = (name) => page.locator("nswp-hud").getByRole("button", { name: new RegExp(`^${name}( On| Off)?$`) });
+  const press = async (name) => check(`log/pressed: ${name} (${++presses})`, !!((await until(() => row(name).isVisible(), 10000)) && (await pressWhenOnTop(page, row(name)))));
   check("log/the world says it keeps one", await until(() => page.evaluate(() => window.__client.below.world?.log?.open === false), 90000), await page.evaluate(() => window.__client.below.world?.log ?? null));
   await until(() => world().evaluate(() => window.__nswpTest?.state?.ready === true), 90000);
   await world().evaluate(() => window.__nswpTest.breakWorldUpdate(true));
@@ -1025,6 +1027,10 @@ VISITS.log = async () => {
   // ---- In a headset the world draws the menu, and asks. Its rows are pressed through its own controls: the made-up
   // headset has no hands.
   await press("Keep a fault log");
+  await until(() => page.evaluate(() => window.__client.shellLog.on));
+  // Left open at the desk: the headset begins with it closed, and reads both parts.
+  await press("Read the fault log");
+  await until(async () => (await worldRows()).includes("Close the fault log"));
   await page.evaluate(() => {
     window.__client.shellLog.add("door", { step: "open" });
     window.__client.shellLog.add("panel", { state: "open" });

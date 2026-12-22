@@ -38,6 +38,8 @@ export interface WorldLog {
   take(on: boolean): void;
   /** Whether the visitor is in a headset, where this page draws the menu itself. */
   readonly inHeadset: boolean;
+  /** Called as a headset session begins and as it ends: another page draws the menu from then on. */
+  onHeadset: (() => void) | null;
   /** False where the world's own log counts the frames. */
   countFrames: boolean;
   /** All of it in plain lines, the page before this one after it. */
@@ -90,6 +92,7 @@ export function createWorldLog(renderer: LogRenderer, opts: WorldLogOptions = {}
     get inHeadset() {
       return session !== null;
     },
+    onHeadset: null,
     get on() {
       return log.on;
     },
@@ -139,6 +142,7 @@ export function createWorldLog(renderer: LogRenderer, opts: WorldLogOptions = {}
     const s = renderer.xr.getSession();
     if (!s || s === session) return;
     session = s;
+    me.onHeadset?.();
     const inHeadset = (t: number) => {
       if (over || session !== s) return;
       count(t);
@@ -167,6 +171,7 @@ export function createWorldLog(renderer: LogRenderer, opts: WorldLogOptions = {}
         s.removeEventListener("visibilitychange", seen);
         if (session !== s) return;
         session = null;
+        me.onHeadset?.();
         log.setHz(72);
         log.add("headset", { state: "ended" });
         if (!over) next = page.requestAnimationFrame(onScreen);
@@ -241,7 +246,7 @@ export function logShown(text: string, copyMost = Infinity): { lines: string[]; 
  */
 export function addLogControls(controls: Controls, me: WorldLog): void {
   let read: { text: string; lines: string[] } | null = null;
-  /** The client's part, while it is read in a headset: gone with the session. */
+  /** The client's part, while it is read in a headset. */
   let above: { lines: string[]; copy: string } | null = null;
   // A client's page that draws this world's menu is sent no more than its own limit; this page's own menu takes it all.
   const framed = typeof window !== "undefined" && window.parent !== window;
@@ -255,6 +260,8 @@ export function addLogControls(controls: Controls, me: WorldLog): void {
     read = above = null;
     controls.add();
   };
+  // Read again there: a log left open would have only half of it, and be as old as when it was opened.
+  me.onHeadset = () => void (read && close());
   const askAbove = async () => {
     const asked = read;
     const said = await askClientForLog();
