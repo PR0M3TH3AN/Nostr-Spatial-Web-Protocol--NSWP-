@@ -1,8 +1,11 @@
 // BitLogin asks sites to slow down, and the kit waits (protocol/10-identity.md, "Limits" and "A pass from the signer").
 // Someone signs in in the Grove. The first room pass is refused with `why: "slow"`: the page asks again by itself a
-// minute later, says nothing of it, and they are known, with no reload. Meanwhile they write a post, and that is
+// minute later, tells them once that they are a guest for a moment, and they are known, with no reload. Meanwhile they write a post, and that is
 // refused as slow too: "One moment, then try again." stands where the no would, their words are back in the box, and
 // Enter sends them.
+//
+// Then the page is opened again with a signer that goes silent once it has said who is signed in: the same line, with
+// "isn't answering".
 //
 // What is real: this checkout's own build of the Grove, in a real Chrome, typed with the keyboard, and the minute.
 // What is stood in: BitLogin's hidden signer (a made-up key, which signs here), and every relay. Nothing is fetched
@@ -29,6 +32,8 @@ if (!existsSync(join(DIST, "index.html"))) throw new Error("Build the Grove firs
 /** A made-up key for the stand-in, used nowhere else. */
 const KEY = new Uint8Array(32).fill(41);
 const ME = getPublicKey(KEY);
+const BUSY = "You're here as a guest for a moment. bitlogin.network is busy, trying again.";
+const SILENT = "You're here as a guest for a moment. bitlogin.network isn't answering, trying again.";
 const WORDS = "Lanterns are lit in the Grove tonight.";
 
 const results = {};
@@ -39,19 +44,22 @@ const check = (name, ok, got) => {
 };
 
 /** BitLogin's hidden signer, stood in: signed in at once. What it answers to a pass and a note is decided out here. */
-const signerPage = `<!doctype html><meta charset="utf-8"><script>
+const signerPage = (silent) => `<!doctype html><meta charset="utf-8"><script>
 const WORLD = ${JSON.stringify(WORLD)};
 const say = (m) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...m }, WORLD);
 const state = (id) => say({ t: "state", ...(id ? { id } : {}), unlocked: true, pubkey: ${JSON.stringify(ME)}, name: "Test Person", remembered: true });
 addEventListener("message", async (e) => {
   const d = e.data;
   if (e.origin !== WORLD || !d || d.nswp !== "nswp-signer") return;
-  if (d.t === "state") return state(d.id);
+  if (${silent} && window.told) return;
+  if (d.t === "state") return (window.told = true), state(d.id);
   if (d.t === "pass" || d.t === "sign") say({ id: d.id, ...(await window.__answer(d)) });
 });
 say({ t: "ready" });
 </script>`;
 
+/** The second visit: the signer goes silent. */
+let silent = false;
 const passes = [];
 const notes = [];
 const slow = { t: "refused", why: "slow" };
@@ -83,7 +91,7 @@ try {
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-    if (url.origin === SIGN_IN && url.pathname === "/signer/") return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: signerPage });
+    if (url.origin === SIGN_IN && url.pathname === "/signer/") return fulfill(route, { status: 200, contentType: "text/html; charset=utf-8", body: signerPage(silent) });
     if (url.origin !== WORLD) return route.abort();
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
@@ -139,9 +147,19 @@ try {
   check("a minute after the first, and not before", waited >= 59.9 && waited < 75, waited);
   check("and then they are known here, by name", await until(async () => (await card())?.proven === true, 5000), await card());
   check("with no reload", loads === 1, loads);
-  check("no words of a wait, a pass or a guest", !said.some((t) => /moment|slow|wait|pass\b|guest/i.test(t)), said);
+  check("they were told once why they were a guest for now", said.filter((t) => t === BUSY).length === 1, said);
   check("and the room says who it sees, once it does", said.includes("The room sees you as Test Person now."), said);
   if (SHOTS) await page.screenshot({ path: join(SHOTS, "slow-known.png") });
+
+  silent = true;
+  const again = await ctx.newPage();
+  // Nothing kept from the first visit: its pass would still be good.
+  await again.addInitScript(() => sessionStorage.clear());
+  await again.goto(`${WORLD}/`, { timeout: 60000 });
+  await again.waitForFunction(() => window.__nswpTest?.signer?.()?.state === "unlocked", null, { timeout: 60000 }).catch(() => {});
+  const note = () => again.evaluate(() => { const n = window.__nswpTest.controls.view().sections.find((s) => s.id === "you")?.note; return typeof n === "function" ? n() : (n ?? null); });
+  check("a signer that goes silent: You says that it isn't answering, and is being asked again", await until(async () => (await note()) === SILENT, 15_000), await note());
+  if (SHOTS) await again.screenshot({ path: join(SHOTS, "slow-silent.png") });
 } finally {
   await browser.close();
 }

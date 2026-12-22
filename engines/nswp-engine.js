@@ -18670,6 +18670,9 @@ ${e.o.says}`;
     let guest = null;
     let device = false;
     let passSlow = false;
+    let passSilent = false;
+    let makesPasses = false;
+    let heardSince2 = true;
     let vr2 = [];
     let confirming = null;
     let allowInVr = false;
@@ -18834,6 +18837,7 @@ ${e.o.says}`;
       if (!frame2 || e.source !== frame2.contentWindow || e.origin !== origin) return;
       const reply = readSignerReply(e.data);
       if (!reply) return;
+      heardSince2 = true;
       if (reply.t === "refused" && device) tellRefused({ device, words: reply.words ?? "" });
       if (reply.t === "refused" && !pending.get(reply.id)?.session) tellSlow(reply.why === "slow");
       if (reply.t === "ready") {
@@ -18965,7 +18969,11 @@ ${e.o.says}`;
       if (!waiting4) return;
       pending.delete(reply.id);
       clearTimeout(waiting4.timer);
-      if (waiting4.session) passSlow = reply.t === "refused" && reply.why === "slow";
+      if (waiting4.session) {
+        makesPasses = true;
+        passSlow = reply.t === "refused" && reply.why === "slow";
+        passSilent = false;
+      }
       if (reply.t !== "signed") return waiting4.done(null);
       const signed = reply.event;
       if (waiting4.session) {
@@ -19034,11 +19042,18 @@ ${e.o.says}`;
       const id2 = `p${++n}`;
       return new Promise((answer) => {
         const done = (pass, grant) => answer(pass ? { pass, ...grant ? { device: grant } : {} } : null);
-        const timer = setTimeout(() => {
-          pending.delete(id2);
-          passSlow = false;
-          done(null);
-        }, 8e3);
+        let timer = setTimeout(() => {
+          const waiting4 = pending.get(id2);
+          if (!waiting4) return;
+          heardSince2 = false;
+          tell2({ t: "state", id: `s${++n}` });
+          waiting4.timer = timer = setTimeout(() => {
+            pending.delete(id2);
+            passSlow = false;
+            passSilent = makesPasses || !heardSince2;
+            done(null);
+          }, 3e3);
+        }, 5e3);
         pending.set(id2, { session: session2, done, timer });
         tell2({ t: "pass", id: id2, session: session2 });
       });
@@ -19067,6 +19082,9 @@ ${e.o.says}`;
       },
       get passSlow() {
         return passSlow;
+      },
+      get passSilent() {
+        return passSilent;
       },
       get guest() {
         return guest;
@@ -19649,6 +19667,26 @@ ${e.o.says}`;
   var noMoreWaiting = () => {
     slowSoFar = 0;
     clearTimeout(seekAgain);
+    waitingPass = null;
+  };
+  var waitingPass = null;
+  var waitWatchers = /* @__PURE__ */ new Set();
+  function passWait() {
+    if (!waitingPass || !signerNamed() || hereAs()) return null;
+    const signer = worldSigner();
+    return signer.state === "unlocked" && signer.guest !== true && signer.pubkey === waitingPass.key ? waitingPass : null;
+  }
+  function onPassWait(fn) {
+    waitWatchers.add(fn);
+    return () => void waitWatchers.delete(fn);
+  }
+  function passWaitWords(wait, host) {
+    const why = wait.why === "slow" ? `${host} is busy` : `${host} isn't answering`;
+    return wait.over ? `You're here as a guest. ${why}. Load this page again later to be named.` : `You're here as a guest for a moment. ${why}, trying again.`;
+  }
+  var waitWordsNow = () => {
+    const wait = passWait();
+    return wait ? passWaitWords(wait, worldSigner().host ?? "Your sign-in address") : "";
   };
   function seekPass() {
     if (seeking) return seeking;
@@ -19664,9 +19702,13 @@ ${e.o.says}`;
         noMoreWaiting();
         for (const fn of [...hereWatchers]) fn();
       } else if (!got) {
-        const minutes = signer.passSlow === true ? PASS_WAITS_MIN[slowSoFar] : void 0;
+        const why = signer.passSlow === true ? "slow" : signer.passSilent === true ? "silent" : null;
+        const minutes = why ? PASS_WAITS_MIN[slowSoFar] : void 0;
         seekAfter = minutes === void 0 ? Infinity : Date.now() + minutes * 6e4;
         clearTimeout(seekAgain);
+        const began = !!why && waitingPass?.key !== key;
+        waitingPass = why ? { why, over: minutes === void 0, key } : null;
+        for (const fn of [...waitWatchers]) fn(began);
         if (minutes === void 0) return;
         slowSoFar++;
         seekAgain = setTimeout(() => {
@@ -19737,6 +19779,8 @@ ${e.o.says}`;
     note: () => {
       const host = identityHost();
       if (!signerNamed()) return host ? `Who you are and how you look are kept by ${host}, the same in every world. Changing either takes you there and back.` : "";
+      const waits = waitWordsNow();
+      if (waits) return waits;
       const at = worldSigner().host ?? "your sign-in address";
       const visit = worldSigner().state === "unlocked" && worldSigner().remembered === false ? ` For this visit: next time, ${at} asks again.` : "";
       if (worldSigner().state !== "unlocked") return `Signing in is done by ${at}, which asks you itself. This world never sees a password.`;
@@ -19893,14 +19937,17 @@ ${e.o.says}`;
     const short = () => shortNpub(signer.pubkey ?? "");
     signer.onChange(() => {
       if (signer.state === "unlocked" && was !== "unlocked") {
-        void Promise.race([seekPass(), soon(4e3)]).then(() => {
-          if (signer.state !== "unlocked") return;
+        let asked2 = true;
+        const pass = seekPass().then(() => void (asked2 = false));
+        const guestStill = () => ` In a room you are still a guest: ${signer.host ?? "your sign-in address"} gave no pass with your name on it.`;
+        void Promise.race([pass, soon(4e3)]).then(() => {
+          if (signer.state !== "unlocked" || passWait()) return;
           const who2 = hereAs();
           if (signer.guest === true) return controls2.say(GUEST_WORDS);
           controls2.say(
-            who2 ? `You are signed in here as ${who2.name || short()}${signer.remembered === false ? ", for this visit" : ""}. People in a room see your name and picture, and you can send out posts. Signing out is under You.` : `You are signed in here as ${signer.name ?? short()}, and can send out posts.${// One that only has to wait is on its way (`seekPass`): the room says so itself when it comes.
-            signer.passSlow === true ? "" : ` In a room you are still a guest: ${signer.host ?? "your sign-in address"} gave no pass with your name on it.`}`
+            who2 ? `You are signed in here as ${who2.name || short()}${signer.remembered === false ? ", for this visit" : ""}. People in a room see your name and picture, and you can send out posts. Signing out is under You.` : `You are signed in here as ${signer.name ?? short()}, and can send out posts.${asked2 ? "" : guestStill()}`
           );
+          if (!who2 && asked2) void pass.then(() => signer.state === "unlocked" && !hereAs() && !passWait() && controls2.say(guestStill().trim()));
         });
       }
       if (signer.state === "locked" && was === "unlocked") controls2.say("You are signed out here. Everyone sees a guest, and nothing more can be signed as you.");
@@ -19911,6 +19958,11 @@ ${e.o.says}`;
       controls2.signal("signer");
     });
     onHereAs(() => controls2.signal("signer"));
+    onPassWait((began) => {
+      const words2 = began ? waitWordsNow() : "";
+      if (words2) controls2.say(words2);
+      controls2.signal("signer");
+    });
     const signedOut = () => (
       // In a headset, signing in is from their phone (the owner's words for the press), or, where the browser shows
       // windows in VR (BitBrowser), in BitLogin's own window, as at a desk.

@@ -67,7 +67,7 @@ afterEach(() => {
 });
 
 describe("a room pass refused as slow", () => {
-  it("is asked for again a minute later, without a word, and then they are known", async () => {
+  it("is asked for again a minute later, and then they are known", async () => {
     const known = vi.fn();
     identity.onHereAs(known);
     signIn();
@@ -134,16 +134,17 @@ describe("a room pass refused as slow", () => {
     expect(identity.hereAs()?.pubkey).toBe(me);
   });
 
-  it("isn't asked for again after any other no, or none, as before", async () => {
+  it("isn't asked for again after any other no", async () => {
     signIn();
     await wait(0);
     say({ t: "refused", id: last("pass").id });
     await wait(120 * MIN);
     expect(sent("pass")).toHaveLength(1);
-    // Signed out and in again: asked afresh, and this one never answered.
+    expect(identity.passWait()).toBeNull();
+    // Signed out and in again: asked afresh.
     say({ t: "state", unlocked: false });
     signIn();
-    await wait(120 * MIN);
+    await wait(0);
     expect(sent("pass")).toHaveLength(2);
   });
 
@@ -155,6 +156,120 @@ describe("a room pass refused as slow", () => {
     say({ t: "state", unlocked: false });
     await wait(120 * MIN);
     expect(sent("pass")).toHaveLength(1);
+  });
+});
+
+describe("a room pass that isn't answered", () => {
+  it("is asked for again when the signer isn't there at all, at the same times, and then they are known", async () => {
+    signIn();
+    await wait(0);
+    await wait(7999);
+    expect(identity.passWait()).toBeNull();
+    await wait(1);
+    expect(identity.passWait()).toMatchObject({ why: "silent", over: false });
+    await wait(MIN);
+    expect(sent("pass")).toHaveLength(2);
+    givePass();
+    await wait(0);
+    expect(identity.passWait()).toBeNull();
+    expect(identity.hereAs()?.pubkey).toBe(me);
+  });
+
+  it("isn't asked for again of a signer that is there and makes none: it says nothing to that, and answers for its state", async () => {
+    signIn();
+    await wait(0);
+    const states = sent("state").length;
+    await wait(5000);
+    expect(sent("state")).toHaveLength(states + 1);
+    say({ t: "state", id: last("state").id, unlocked: true, pubkey: me, name: "Test Person" });
+    await wait(120 * MIN);
+    expect(sent("pass")).toHaveLength(1);
+    expect(identity.passWait()).toBeNull();
+  });
+
+  it("counts as no answer from a signer that has given or refused one before, though it is there", async () => {
+    signIn();
+    await wait(0);
+    say({ t: "refused", id: last("pass").id, why: "slow" });
+    await wait(MIN);
+    expect(sent("pass")).toHaveLength(2);
+    await wait(5000);
+    say({ t: "state", id: last("state").id, unlocked: true, pubkey: me, name: "Test Person" });
+    await wait(3000);
+    expect(identity.passWait()).toMatchObject({ why: "silent" });
+  });
+});
+
+describe("what a visitor is told of it", () => {
+  const menu = async () => {
+    const { createControls } = await import("../src/ui/model.js");
+    const controls = createControls({ title: "Shed" });
+    const said: string[] = [];
+    controls.onSay((t) => void said.push(t));
+    identity.signerAction(controls);
+    return { said, you: () => (identity.identitySection().note as () => string)() };
+  };
+  const BUSY = "You're here as a guest for a moment. signin.example is busy, trying again.";
+  const SILENT = "You're here as a guest for a moment. signin.example isn't answering, trying again.";
+
+  it("busy: one line at once, the same in You, said once however often it is asked, and gone with the pass", async () => {
+    const m = await menu();
+    signIn();
+    await wait(0);
+    say({ t: "refused", id: last("pass").id, why: "slow" });
+    await wait(0);
+    expect(m.said).toEqual([BUSY]);
+    expect(m.you()).toBe(BUSY);
+    await wait(MIN);
+    say({ t: "refused", id: last("pass").id, why: "slow" });
+    await wait(4000);
+    expect(m.said).toEqual([BUSY]);
+    await wait(2 * MIN);
+    givePass();
+    await wait(0);
+    expect(m.said).toEqual([BUSY]);
+    expect(m.you()).toContain("Your things are kept by signin.example");
+  });
+
+  it("no answer: that they are signed in, then the line, and after the last try that it is over", async () => {
+    const m = await menu();
+    signIn();
+    await wait(4000);
+    expect(m.said).toEqual(["You are signed in here as Test Person, and can send out posts."]);
+    await wait(4000);
+    expect(m.said.slice(1)).toEqual([SILENT]);
+    await wait(70 * MIN);
+    expect(m.said).toHaveLength(2);
+    expect(m.you()).toBe("You're here as a guest. signin.example isn't answering. Load this page again later to be named.");
+    await wait(120 * MIN);
+    expect(sent("pass")).toHaveLength(1 + identity.PASS_WAITS_MIN.length);
+  });
+
+  it("a signer that makes no passes: as before, that it gave none, and nothing about a wait", async () => {
+    const m = await menu();
+    signIn();
+    await wait(5000);
+    say({ t: "state", id: last("state").id, unlocked: true, pubkey: me, name: "Test Person" });
+    await wait(10 * MIN);
+    expect(m.said).toEqual(["You are signed in here as Test Person, and can send out posts.", "In a room you are still a guest: signin.example gave no pass with your name on it."]);
+  });
+
+  it("nothing about it to a guest account, nor after signing out", async () => {
+    const m = await menu();
+    say({ t: "state", unlocked: true, pubkey: me, name: "Guest", guest: true });
+    await wait(0);
+    say({ t: "refused", id: last("pass").id, why: "slow" });
+    await wait(0);
+    expect(m.said.some((t) => /for a moment/.test(t))).toBe(false);
+    expect(identity.passWait()).toBeNull();
+    say({ t: "state", unlocked: false });
+    signIn();
+    await wait(0);
+    say({ t: "refused", id: last("pass").id, why: "slow" });
+    await wait(0);
+    expect(m.said.at(-1)).toBe(BUSY);
+    say({ t: "state", unlocked: false });
+    expect(identity.passWait()).toBeNull();
   });
 });
 
