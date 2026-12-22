@@ -1,4 +1,4 @@
-# Forge delivery map · 21 December 2026
+# Forge delivery map · 22 December 2026
 
 This is a snapshot of the alpha, based on the [editor guide](../../sites/forge/README.md), [kit recipes](../../sites/forge/kits.md), [game HUD](../forge-game-hud.md), [storage limits](../../sites/forge/storage.md) and [door process](../../sites/forge/doors.md). “Working” means an implemented path exists. Real Quest comfort, sustained speed, public relay retention and multi-device recovery need separate tests.
 
@@ -73,7 +73,20 @@ Try the [daylight workshop](https://forge.bitblocks.network/?recipe=/pump-house.
 - [x] [Multi-selection and welding](../../sites/forge/kits.md#move-and-combine-selections), desktop part dragging and two-grip translation, yaw and uniform scaling of one part. Browser trials cover selection, triangle export, simulated grip measurements and undo.
 - [ ] Verify physical grip precision, panel reach, tiny edges and long edits on Quest. Next add symmetry and subdivision. Track the rest in the [mesh plan](../backlog/forge-mesh-modelling.md).
 
-## Current priority · 21 December 2026
+## Current priority · 22 December 2026
+
+Set by the owner on 22 December 2026. It replaces the order of 21 December, which put continuous districts first.
+
+0. **Performance first.** Sculpting that keeps up on the largest map, simpler distant ground, and matched runs on Quest 3S and laptop.
+1. **The light kit.** Spotlights, projected and masked light, lights pinned to objects and characters, and light groups. See [the lights](../backlog/forge-lights.md).
+2. **The building designer.** One editable building from brushes and kits. See [the building plan](forge-districts-and-buildings.md).
+3. **Shadow types and window rays.**
+4. **Global illumination in normal play**, with moving shadows. See [the lighting plan](forge-lighting-probes.md).
+5. **Real fog volumes** lit by it.
+
+The owner has not placed these in the order yet: one-press publishing and Blossom space, agents that help build, the tree and plant designer, worlds larger than 640 m, and the path from an empty map to a published game.
+
+### Continuous districts · as planned on 21 December
 
 [Continuous districts and editable buildings](forge-districts-and-buildings.md) takes priority after the door tools. Prove a walk across two 640 m districts first. Test a building and river on the boundary, local edits and recovery, then measure a four-district crossing on Quest 3S. The [integration checklist](../todo/forge.md) tracks the proposed building workflow, [multiscale sculpting](forge-terrain-scales.md) and [probe lighting](forge-lighting-probes.md) separately from delivered features.
 
@@ -99,6 +112,6 @@ The [six spatial streaming phases](forge-implementation.md#large-worlds-on-quest
 2. **Finish one creator-to-player loop.** The [sealed release trial](../../sites/forge/storage.md) covers editing a spawn, station response and rule, restoring the encrypted save in a second profile, approving each file, signing a test post with or without a door policy and opening it on a guest phone profile. Verify with a real second device, capture an entry panorama and follow the separate door approval process. Preserve prior versions and permission checks. Include the feedback and revision loop.
 3. **Make Woodland Dive reproducible without custom code.** Designers can edit Mira’s responses, link lines, gate choices, mark the trail and wire replies to traced rules. Personal station checkpoints cover the current revision. Pump House covers active room progress and explicit checklist recovery after everyone leaves. Verify on physical devices, then tackle revision migration and durable co-op world state. Then support reusable actors, skill packages and conversations outside the dive station.
 4. **Expand Studio and distribution.** Verify the Studio lantern grip on Quest and in a receiving world. Extend mesh editing, add behavior previews and free, versioned kit discovery before paid distribution. Then extend to characters, capture and animation.
-5. **Grow the world.** This work now leads the [current priority](forge-districts-and-buildings.md). Keep existing saves readable and measure the same device route before increasing defaults.
+5. **Grow the world.** This work led until 22 December 2026. The [current priority](#current-priority--22-december-2026) comes first now. Keep existing saves readable and measure the same device route before increasing defaults.
 
 See the [implementation plan](forge-implementation.md) for the detailed requirements and proposed work.
