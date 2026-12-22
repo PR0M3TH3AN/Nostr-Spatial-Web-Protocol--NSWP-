@@ -10,6 +10,8 @@
 // (https://portal.bitblocks.network, answered here, nothing reaching the real one), and:
 //   D. the portal says the word: the microphone is opened without a press, with no setting of the world's own;
 //   E. the portal says nothing of the room: the microphone offered, not opened.
+//   F. as A, but the arrival says no `mic`, as where they unticked it at the door: not opened.
+//   G. the same in the stranger's world.
 // What is said there is read from the client's side, from what the world tells its menu, as a client would.
 // What is real: the Gallery as built, its rules, the kit's room and menu port in it, a real Chrome and its made-up
 // microphone. Stand-ins: the client (on client.localhost), and every relay (answered here, nothing reaching anywhere).
@@ -36,9 +38,9 @@ if (!existsSync(join(TDIST, "app.js"))) throw new Error(`Build a template world 
 const bundle = await build({ entryPoints: [join(NSWP, "trials", "stand-in-client", "main.ts")], bundle: true, format: "esm", target: "es2022", write: false, logLevel: "warning", absWorkingDir: NSWP });
 const clientJs = bundle.outputFiles[0].text;
 // Arrived joined, with `mic`, from the stand-in client's own Airlock, as a client writes it.
-const clientPage = (client, world) => `<!doctype html><meta charset="utf-8"><title>stand-in client</title>
+const clientPage = (client, world, mic = true) => `<!doctype html><meta charset="utf-8"><title>stand-in client</title>
 <style>html,body{margin:0;height:100%;background:#000}iframe{border:0;width:100%;height:100%;display:block}</style>
-<iframe id="view" src="${world}/#nswp=${core.encodeArrival({ airlock: `${client}/go/`, joined: true, mic: true })}" allow="xr-spatial-tracking *; microphone *; autoplay *; fullscreen 'none'"></iframe>
+<iframe id="view" src="${world}/#nswp=${core.encodeArrival({ airlock: `${client}/go/`, joined: true, ...(mic ? { mic: true } : {}) })}" allow="xr-spatial-tracking *; microphone *; autoplay *; fullscreen 'none'"></iframe>
 <script type="module" src="/app.js"></script>`;
 
 const relay = [];
@@ -52,7 +54,7 @@ const check = (name, ok, got) => {
 };
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
-const visit = async (name, { room, named, stranger = false }) => {
+const visit = async (name, { room, named, stranger = false, came = true }) => {
   const client = stranger ? PORTAL : CLIENT;
   const world = stranger ? STRANGER : WORLD;
   const dist = stranger ? TDIST : DIST;
@@ -60,6 +62,16 @@ const visit = async (name, { room, named, stranger = false }) => {
   // The world names the stand-in client only where the visit says so (its trial word, on a local name only).
   await ctx.addInitScript((client) => {
     window.__nswpTrial = client ? { trustedClients: [client] } : {};
+    // The lines the world says as they arrive, whole: they go by, and the Room tab's note doesn't keep them.
+    window.__told = [];
+    // The client's page hears them from any world, in the menu's words.
+    if (window === top) addEventListener("message", (e) => e.data?.nswp === "menu" && typeof e.data.say === "string" && window.__told.push(e.data.more ? `${e.data.say}. ${e.data.more}` : e.data.say));
+    const hook = setInterval(() => {
+      const c = window.__nswpTest?.controls;
+      if (!c?.onSay) return;
+      clearInterval(hook);
+      c.onSay((text, more) => window.__told.push(more ? `${text}. ${more}` : text));
+    }, 20);
   }, named ? CLIENT : null);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
     let m;
@@ -73,7 +85,7 @@ const visit = async (name, { room, named, stranger = false }) => {
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     // The stand-in client is only its own page: its signer's (a world names the signer beside its Airlock) isn't here,
     // and serving the client there put a client, and a world, in every sign-in frame.
-    if (url.origin === client) return url.pathname === "/app.js" ? fulfill(route, { status: 200, contentType: TYPES[".js"], body: clientJs }) : url.pathname === "/" ? fulfill(route, { status: 200, contentType: TYPES[".html"], body: clientPage(client, world) }) : fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+    if (url.origin === client) return url.pathname === "/app.js" ? fulfill(route, { status: 200, contentType: TYPES[".js"], body: clientJs }) : url.pathname === "/" ? fulfill(route, { status: 200, contentType: TYPES[".html"], body: clientPage(client, world, came) }) : fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
     if (url.origin !== world) return route.abort();
     const on = normalize(join(dist, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
     if (!on.startsWith(dist) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
@@ -97,8 +109,9 @@ const visit = async (name, { room, named, stranger = false }) => {
       await page.waitForTimeout(300);
     }
     const said = await page.evaluate(() => window.__client?.below?.world?.sections?.find((s) => s.id === "room")?.note ?? null).catch(() => null);
+    const told = await page.evaluate(() => window.__told).catch(() => []);
     await ctx.close();
-    return { name, joined: !!room?.joined, mic: room?.mic ?? null, said, errors };
+    return { name, joined: !!room?.joined, mic: room?.mic ?? null, said, told, errors };
   }
   let frame = null;
   for (let i = 0; i < 400 && !frame; i++) {
@@ -114,11 +127,18 @@ const visit = async (name, { room, named, stranger = false }) => {
     if (state && i > 15) break;
     await page.waitForTimeout(250);
   }
+  // And until the line about the room has been said, which waits for the world to be seen.
+  let told = [];
+  for (let i = 0; i < 40; i++) {
+    told = await frame.evaluate(() => window.__told).catch(() => []);
+    if (told.some((t) => t.startsWith("You are still in the room"))) break;
+    await page.waitForTimeout(250);
+  }
   // What the Room tab says of them now (room-controls.ts, its note): "Your microphone is on." where it is.
   const said = await frame.evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "room")?.note ?? null).catch(() => null);
   const mic = await frame.evaluate(() => window.__nswpTest.state.room?.mic ?? null).catch(() => null);
   await ctx.close();
-  return { name, joined: !!state, mic, said, errors };
+  return { name, joined: !!state, mic, said, told, errors };
 };
 
 const A = await visit("A, the client's word, named", { room: true, named: true });
@@ -126,13 +146,18 @@ const B = await visit("B, no word", { room: false, named: true });
 const C = await visit("C, the word, not named", { room: true, named: false });
 const D = await visit("D, a stranger's world, the portal's word", { room: true, named: false, stranger: true });
 const E = await visit("E, a stranger's world, no word", { room: false, named: false, stranger: true });
-results.visits = [A, B, C, D, E];
+const F = await visit("F, the word, the arrival without it", { room: true, named: true, came: false });
+const G = await visit("G, a stranger's world, the word, the arrival without it", { room: true, named: false, stranger: true, came: false });
+results.visits = [A, B, C, D, E, F, G];
 check("A: in the room, the microphone opened without a press, and said so", A.joined && A.mic === true && /Your microphone is on\./.test(A.said ?? ""), A);
 check("B: in the room, the microphone offered, not opened", B.joined && B.mic === false, B);
 check("C: in the room, the word from a client the world doesn't name not believed", C.joined && C.mic === false, C);
 check("D: a stranger's world, in the room, the microphone opened without a press, and said so", D.joined && D.mic === true && /Your microphone is on\./.test(D.said ?? ""), D);
 check("E: a stranger's world, in the room, the microphone offered, not opened", E.joined && E.mic === false, E);
-check("no page errors", [A, B, C, D, E].every((v) => (v.errors ?? []).length === 0), [A, B, C, D, E].map((v) => v.errors));
+check("F: in the room, the microphone not opened, as they left it behind at the door, and said so with the one press", F.joined && F.mic === false && /Your microphone is off here: Mic, beside Leave, turns it on\./.test((F.told ?? []).join(" ")), F);
+check("G: a stranger's world, the same: not opened, and said so with the one press", G.joined && G.mic === false && /Your microphone is off here: Mic, beside Leave, turns it on\./.test((G.told ?? []).join(" ")), G);
+check("A: and the line as they arrive says it is on, for others to hear", /others here can see and hear you\. Your microphone is on\./i.test((A.told ?? []).join(" ")), A);
+check("no page errors", [A, B, C, D, E, F, G].every((v) => (v.errors ?? []).length === 0), [A, B, C, D, E, F, G].map((v) => v.errors));
 await browser.close();
 console.log(JSON.stringify(results, null, 1));
 if (fail.length) {
