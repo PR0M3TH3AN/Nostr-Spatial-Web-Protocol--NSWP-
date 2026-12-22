@@ -112,7 +112,12 @@ export function seekPass(): Promise<void> {
         clearTimeout(seekAgain);
         if (minutes === undefined) return;
         slowSoFar++;
-        seekAgain = setTimeout(() => void seekPass(), minutes * 60_000);
+        // It opens its own gate: a timer runs on another clock than `Date.now()`, which may be set back meanwhile, and
+        // an asking skipped here would be the last.
+        seekAgain = setTimeout(() => {
+          seekAfter = 0;
+          void seekPass();
+        }, minutes * 60_000);
       }
     })
     .catch(() => {})

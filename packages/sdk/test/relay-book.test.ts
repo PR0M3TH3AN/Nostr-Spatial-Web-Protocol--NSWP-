@@ -109,6 +109,30 @@ describe("sending well", () => {
     expect(sent.relays).toContain(U3);
   });
 
+  it("goes on where BitRelay makes up the number that is enough: it is one more, never one instead of another", async () => {
+    const some = Array.from({ length: 8 }, (_, i) => `wss://some-${i}.example`);
+    const sendWhere = async (up: string[]) => {
+      forgetRelays();
+      const tried: string[][] = [];
+      const publish = async (relays: string[]) => {
+        tried.push(relays);
+        return { relays: Object.fromEntries(relays.map((r) => [r, up.includes(r) ? "ok" : "timeout"])) };
+      };
+      const sent = await sendWell(event, { own: [], usual: [BITRELAY, ...some], publish: publish as never, now: () => t });
+      return { tried, took: sent.took };
+    };
+    // Those of the first round but BitRelay, and enough of them to need nothing more.
+    const first = (await sendWhere([])).tried[0]!.filter((r) => r !== BITRELAY);
+    expect(first.length).toBeGreaterThanOrEqual(RELAY_PICK.took);
+    const short = await sendWhere([BITRELAY, ...first.slice(0, RELAY_PICK.took - 1), some[7]!]);
+    expect(short.tried).toHaveLength(2);
+    expect(short.tried[1]).toContain(some[7]);
+    // All that took it are counted, BitRelay too.
+    expect(short.took).toBe(RELAY_PICK.took + 1);
+    const enough = await sendWhere([BITRELAY, ...first.slice(0, RELAY_PICK.took), some[7]!]);
+    expect([enough.tried.length, enough.took]).toEqual([1, RELAY_PICK.took + 1]);
+  });
+
   it("says plainly when nothing took it anywhere", async () => {
     const publish = async (to: string[]) => ({ relays: Object.fromEntries(to.map((r) => [r, "timeout"])) });
     expect((await sendWell(event, { own: [], usual, publish: publish as never, now: () => t })).took).toBe(0);
@@ -148,6 +172,13 @@ describe("a backup from relay monitors (NIP-66)", () => {
     const sent = await sendWell(note, { own: OWN, usual: USUAL, publish: n.publish, query: n.query, now: () => NOW });
     expect(sent.took).toBeGreaterThan(0);
     expect(n.asked).toEqual([]);
+  });
+
+  it("is asked for where BitRelay alone took it, as it would be with nobody", async () => {
+    const n = net(USUAL);
+    const sent = await sendWell(note, { own: [], usual: [BITRELAY, ...USUAL], publish: n.publish, query: n.query, now: () => NOW });
+    expect(n.kept.map((k) => k.relay)).toEqual([BITRELAY, "wss://spare.example"]);
+    expect(sent.took).toBe(2);
   });
 
   it("takes what is sent when everything they chose is down: a relay two monitors found, never one found by one", async () => {

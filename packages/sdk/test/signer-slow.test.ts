@@ -115,6 +115,25 @@ describe("a room pass refused as slow", () => {
     expect(at).toEqual([0, 1, 3, 8, 23, 63]);
   });
 
+  it("is asked for again though the device's clock is set back during the wait", async () => {
+    signIn();
+    await wait(0);
+    say({ t: "refused", id: last("pass").id, why: "slow" });
+    await wait(0);
+    vi.setSystemTime(Date.now() - 10_000);
+    await wait(MIN);
+    expect(sent("pass")).toHaveLength(2);
+    // And the wait after it, the same way.
+    say({ t: "refused", id: last("pass").id, why: "slow" });
+    await wait(0);
+    vi.setSystemTime(Date.now() - 10_000);
+    await wait(2 * MIN);
+    expect(sent("pass")).toHaveLength(3);
+    givePass();
+    await wait(0);
+    expect(identity.hereAs()?.pubkey).toBe(me);
+  });
+
   it("isn't asked for again after any other no, or none, as before", async () => {
     signIn();
     await wait(0);

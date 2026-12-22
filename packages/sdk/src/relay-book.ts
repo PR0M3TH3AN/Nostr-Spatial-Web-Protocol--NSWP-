@@ -95,27 +95,38 @@ export async function sendWell(event: NostrEvent, o: { own: string[]; usual: str
   const onLate = (late: Record<string, string>) => learnFrom(late, now());
   const sent = await publish(first.relays, event, undefined, { onLate }).catch(() => ({ relays: Object.fromEntries(first.relays.map((r) => [r, "error: not sent"])) }));
   learnFrom(sent.relays, now());
-  let took = Object.values(sent.relays).filter((said) => said === "ok").length;
+  // Two counts: every relay that took it, and those beside BitRelay. BitRelay is one more and never stands in for
+  // another, so whether to go on is by the others. A private message has arrived once any of their relays has it.
+  let took = 0;
+  let others = 0;
+  const count = (relays: Record<string, string>) => {
+    for (const [url, said] of Object.entries(relays)) {
+      if (said !== "ok") continue;
+      took++;
+      if (cleanRelayUrl(url) !== BITRELAY) others++;
+    }
+  };
+  count(sent.relays);
   const tried = [...first.relays];
-  if (took < RELAY_PICK.took && !(wrapped && took > 0)) {
+  if (others < RELAY_PICK.took && !(wrapped && took > 0)) {
     // The usual relays not yet tried, best first, leaving out any found closed to writing.
     const rest = openOf(usualBeside(o.own, o.usual).filter((r) => !tried.includes(cleanRelayUrl(r))), "write", now());
     if (rest.length) {
       const again = await publish(rest, event).catch(() => ({ relays: Object.fromEntries(rest.map((r) => [r, "error: not sent"])) }));
       learnFrom(again.relays, now());
-      took += Object.values(again.relays).filter((said) => said === "ok").length;
+      count(again.relays);
       tried.push(...rest);
     }
   }
   // Still nothing: a few relays that monitors have found working (NIP-66), once. Never a private message.
-  if (took === 0 && maySendBackUp(tried, o) && event.kind !== WRAP_KIND) {
+  if (others === 0 && maySendBackUp(tried, o) && event.kind !== WRAP_KIND) {
     const more = (await foundRelays({ not: tried, now, ...(o.query ? { query: o.query } : {}) })).open;
-    for (let round = 0; round < BACKUP_ROUNDS && took === 0; round++) {
+    for (let round = 0; round < BACKUP_ROUNDS && others === 0; round++) {
       const batch = more.slice(round * BACKUP_AT_ONCE, (round + 1) * BACKUP_AT_ONCE);
       if (!batch.length) break;
       const last = await publish(batch, event).catch(() => ({ relays: Object.fromEntries(batch.map((r) => [r, "error: not sent"])) }));
       learnFrom(last.relays, now());
-      took = Object.values(last.relays).filter((said) => said === "ok").length;
+      count(last.relays);
       tried.push(...batch);
     }
   }
