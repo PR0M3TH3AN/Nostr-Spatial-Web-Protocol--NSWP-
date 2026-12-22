@@ -52,6 +52,8 @@ export interface SheetMenu {
   paint(mount: "wrist" | "floating"): void;
   /** What this ray points at: "sheet:<id>", "bar:<id>", "pane" (the glass, nothing on it), or null. */
   pick(raycaster: THREE.Raycaster): string | null;
+  /** How far along its ray the last `pick` met the menu, in metres. */
+  readonly far: number;
   aim(hit: string | null): void;
   /** Do what pressing it does. Says "close" where it closed the menu. */
   press(hit: string): "close" | void;
@@ -269,8 +271,10 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       if (trouble) controls.say(trouble);
     });
   };
+  let far = Infinity;
   const s: SheetMenu = {
     surface: sheet,
+    get far() { return far; },
     get layout() { return drawing().sheetLayout; },
     grabSlider(hit) {
       if (!hit.startsWith("sheet:act:")) return null;
@@ -336,12 +340,14 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
         const onChat = raycaster.intersectObject(chat, false)[0];
         if (onChat?.uv) {
           noteHit(raycaster, onChat);
+          far = onChat.distance;
           const id = chatAt(chatLayout, onChat.uv.x * chatLayout.width, (1 - onChat.uv.y) * chatLayout.height);
           return id ? `chat:${id}` : "pane";
         }
       }
       const onSheet = raycaster.intersectObject(sheet, false)[0];
       if (onSheet?.uv) {
+        far = onSheet.distance;
         const x = onSheet.uv.x * L.width;
         const y = (1 - onSheet.uv.y) * L.height;
         // A workspace may have a transparent centre through which the user edits.
@@ -363,6 +369,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
         const onBar = raycaster.intersectObject(bar, false)[0];
         if (onBar?.uv) {
           noteHit(raycaster, onBar);
+          far = onBar.distance;
           const id = d.barAt(onBar.uv.x * B.width, (1 - onBar.uv.y) * B.height);
           return id ? `bar:${id}` : "pane";
         }

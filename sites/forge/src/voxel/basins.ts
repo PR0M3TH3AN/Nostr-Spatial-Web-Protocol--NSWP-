@@ -46,7 +46,7 @@ export function blendReach(m:Mark, base:number) {
   return Math.max(reach,apron(m))+rasterRadius(m)-m.radius;
 }
 
-function needsBanks(r: Recipe, marks: Mark[]) {
+export function needsBanks(r: Recipe, marks: Mark[]) {
   const last = r.edits.at(-1)?.id ?? 0;
   return r.edits.some(s => s.bank) || marks.some(m => m.after !== undefined && m.after < last);
 }
@@ -67,13 +67,15 @@ export class BasinCache {
     if (this.previous?.signature === signature) return this.previous.plan;
     this.previous = undefined;
     const plan = basin(r)!;
-    // A very wet map should not pin another full set of cut/fill pages
-    // across revisions. Large beds still use the recipe-local WeakMap.
+    // The open recipe already holds its own bed, so keeping it here costs
+    // little and saves cutting every stream again for each preview of a
+    // stroke. Only a very wet map should not pin a second set of pages:
+    // 16 MiB is about 100 pages of 32 m. Lantern Tarn has 28.
     let bytes = 0;
     for (const p of plan.pages?.values() ?? [plan]) {
       bytes += p.cut.byteLength + (p.fill?.byteLength ?? 0) + (p.banks?.byteLength ?? 0) + (p.rim?.byteLength ?? 0);
     }
-    if (bytes <= 4 * 1024 * 1024) this.previous = { signature, plan };
+    if (bytes <= 16 * 1024 * 1024) this.previous = { signature, plan };
     return plan;
   }
 }
@@ -92,22 +94,7 @@ export function basin(r: Recipe) {
     // Retain a 32 m patch only where a bed is actually cut. The halo
     // covers all three blend passes, neighbouring water and interpolation.
     // Resolve mouths once and preserve stroke ids across all windows.
-    const pages=new Map<number,Plan>(), keys=new Set<number>();
-    const page=(v:number)=>Math.max(0,Math.min(19,Math.floor((v+320000)/32000)));
-    for(const m of marks){
-      const d=m.radius+blendReach(m,r.terrain.baseMm)+cell;
-      const footprintPoints=footprint(m);
-      for(let i=0;i<footprintPoints.length;i++){
-        const [x,z]=footprintPoints[i],[u,v]=footprintPoints[i-1]??footprintPoints[i];
-        for(let j=page(Math.min(z,v)-d);j<=page(Math.max(z,v)+d);j++)
-          for(let k=page(Math.min(x,u)-d);k<=page(Math.max(x,u)+d);k++)
-            keys.add(k+j*20);
-      }
-    }
-    const origin=(i:number)=>Math.max(-320000,Math.min(284000,i*32000-322000));
-    for(const key of keys)
-      pages.set(key,raster(r,marks,origin(key%20),origin(Math.floor(key/20)),145));
-    const plan=pageIndex(pages);
+    const plan=pageIndex(new Map([...bedPages(r,marks)].map(key=>[key,bedPage(r,marks,key)])));
     cache.set(r,plan);
     return plan;
   }
@@ -135,6 +122,32 @@ export function basin(r: Recipe) {
   cache.set(r,plan);
   return plan;
 }
+
+/** The 32 m pages of a 640 m map that these resolved channels cut. */
+export function bedPages(r:Recipe,marks:Mark[]) {
+  const keys=new Set<number>();
+  const page=(v:number)=>Math.max(0,Math.min(19,Math.floor((v+320000)/32000)));
+  for(const m of marks){
+    const d=m.radius+blendReach(m,r.terrain.baseMm)+cell;
+    const footprintPoints=footprint(m);
+    for(let i=0;i<footprintPoints.length;i++){
+      const [x,z]=footprintPoints[i],[u,v]=footprintPoints[i-1]??footprintPoints[i];
+      for(let j=page(Math.min(z,v)-d);j<=page(Math.max(z,v)+d);j++)
+        for(let k=page(Math.min(x,u)-d);k<=page(Math.max(x,u)+d);k++)
+          keys.add(k+j*20);
+    }
+  }
+  return keys;
+}
+const pageOrigin=(i:number)=>Math.max(-320000,Math.min(284000,i*32000-322000));
+/** Where a page's samples lie, in mm, halo included. */
+export const pageBox=(key:number)=>{
+  const x=pageOrigin(key%20), z=pageOrigin(Math.floor(key/20));
+  return [x,z,x+144*cell,z+144*cell] as const;
+};
+/** One page alone. No page reads another, so a preview can cut just the ones it shows. */
+export const bedPage=(r:Recipe,marks:Mark[],key:number)=>
+  raster(r,marks,pageOrigin(key%20),pageOrigin(Math.floor(key/20)),145);
 
 // Keep the sampling interface common to dense and paged worlds. Empty
 // typed arrays on the index identify its cut and fill in the weak cache.
