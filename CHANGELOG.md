@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **In a headset, a ring shows where a hand can take a thing.** Faint as the hand comes near, bright where a squeeze takes it, gone once it is held; one for each hand. A thing can say who may take it, and why not (`may`), and a world's own physics can move what is held (`attach: false`, `onCarry`, `letGo`; docs/controls-kit.md).
+
 ## 0.174.0
 
 - **The kit's plugin, cut for kit 0.174.0** (`plugins/bitportal-kit/`, version 0.174.0): nothing in it changed since kit 0.173.2, so there is nothing new to publish.

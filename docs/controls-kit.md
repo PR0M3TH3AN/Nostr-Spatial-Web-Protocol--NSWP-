@@ -220,6 +220,35 @@ const input = createXrInput({
 input.grabbable(mesh, { release: "return" });
 ```
 
+**The ring where a hand can take a thing** comes by itself for everything given to `grabbable`: open and faint when a hand
+is within 35 cm of the place to hold, closed and bright, with one light buzz, where a squeeze takes the thing, and gone
+once it is held. Each hand has one at most, on what that hand would take. What a thing can say for itself:
+
+| Option | What it does |
+|---|---|
+| `grips` | The places to hold, in the thing's own space. The ring sits on the nearest. Left out, it sits on the thing's nearest side |
+| `may(slot)` | `true`, or why not in a few plain words ("Someone else has it."). A no shows no ring, and a squeeze there takes nothing and says the reason; `""` says nothing. Asked every frame a hand is near, so keep it cheap |
+| `farReach` | How far from the eyes, in metres, it may be taken by pointing. Left out, 6 m from the hand |
+| `mark: false` | No ring, for a game that hides what can be taken |
+
+Tell `createXrInput` when nothing should show with `quiet(slot)`: a round is on, or that hand holds something of your own.
+If your page draws the pointer's line, leave it out for a hand where `input.marking(slot)` is true.
+
+**Something the world moves itself**, such as a physics body, takes `attach: false`. The kit never moves it or puts it in the
+hand. While it is held, `onCarry(slot, { middle, at, turn })` says each frame where it would be, for your physics to pull
+it there. `onRelease(slot, thrown)` says how it was let go, and the flight is yours. To let go of it yourself, because
+something got in the way, call `input.letGo(mesh)`.
+
+```js
+input.grabbable(crate, {
+  attach: false,
+  farReach: 3.2,
+  may: () => heldBySomeoneElse(crate) ? "Someone else has it." : true,
+  onCarry: (slot, to) => blocked(to.middle) ? input.letGo(crate) : physics.pull(crate, to.middle),
+  onRelease: (slot, thrown) => physics.let(crate, thrown.velocity),
+});
+```
+
 **Solid things** (docs/plans/seats.md): a bench, a plinth or a model of your own that
 nobody should walk through goes in one list, which your `canStand` asks. The kit's
 pieces hand back their footprints where you placed them, and a bench its seat:
@@ -289,6 +318,7 @@ says, onSit, onStand })` is one press to take, in every way of playing:
 | Holds a thing across the front of their body (`blocks: true`) | A block: `onBlock(slot, true)` as it begins, `false` as it ends (its length within 30° of straight across, its middle a forearm in front, below the eyes) |
 | Swings a thing and opens the hand (`release: "throw"`) | It leaves with the hand's own speed and way over its last tenth of a second, spinning as the wrist turned, falls, and rests on the floor. No help: it goes where the hand sent it. `onRelease(slot, thrown)` is told the throw either way, for a game's own physics |
 | Points a hand at something its trigger would act on now, in a headset: the menu, a keyboard, a panel, a card, a sign or seat in reach, a person, a door in reach | A short white line from the controller's tip, fading out after 28 cm, and a small dot on the thing, 0.8° across to the eye however far it is, with a thin dark edge. Only from the hand that leads. Nothing over the floor, on what is out of reach, on the world behind an open menu, while they move faster than 0.6 m a second, or from a hand whose trigger is the held thing's (`createPressPointer`, `pointsTo`, `PRESS_POINTER`, from `nswp-sdk/three`) |
+| Brings a hand within 35 cm of a thing that can be taken | A soft ring round the place to hold, in the world's accent. Where a squeeze takes the thing, it is smaller, bright and filled, with one light buzz. One for each hand, on what that hand would take; no line and dot from that hand meanwhile. None on what may not be taken, what the other hand holds, while a menu is open, or while they move faster than 0.6 m a second (`GRAB_MARK`, from `nswp-sdk/three`) |
 | Points at a thing across the room and squeezes | It comes to their hand |
 | Squeezes the free hand's grip on the item the other hand holds, or pinches it with a free bare hand | Takes it into that hand, by that hand's grip (mirrored), in the same frame: nothing is dropped between, and the first hand opens with its controller drawn again. The tag, the trigger and B or Y follow it (Y on the left). Within `SWAP_REACH` (6 cm) of the thing, from the grip, or for a bare hand from where it pinches (between the thumb's and index's tips, `ownGrips.pinchAt`); farther off it takes nothing of it. A bare hand's pinch is its select too: the pinch that took it is no press of what that hand points at (`input.claimed(slot)`, which a page already asks before a select presses anything), and the next pinch is. Everywhere else it is the Bag tab's "Swap hands" press (`presence.swapHands`). The room is told (`hand:left`, NSWP-06), and others see it move to that hand of the holder's Docent |
 | Presses B or Y | The world's: no controller button opens the console. On a free hand it is `onUpper(slot)` (`createXrInput`), for the world to use. While a hand holds something with a second press, that hand's B or Y is the press (Reload). A tag over the holding hand says so ("Trigger Fire", "B Reload"; Y on the left) for a few seconds when the thing is taken up, and again while the thumb rests on B or Y (`held-tag.ts`), and the console's bar leads with Fire and Reload while it is held |

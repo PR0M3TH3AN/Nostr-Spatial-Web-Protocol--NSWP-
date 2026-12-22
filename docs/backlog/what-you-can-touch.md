@@ -10,8 +10,8 @@
 - **Who:** the NSWP builder, in the kit, so every world has it without doing anything. Then Forge and the other worlds.
 - **State (2026-12-22):** the pointer line is built in the kit and our own worlds' page, meant for kit 0.173.2, and not yet
   tried on a Quest ([check 120](../owner-quest-checks.md)). Still to do for it: the template's page, Godot, the Forge (which
-  has a line of its own), and the switches for a world and a visitor. The grab mark's look is
-  chosen (22 December: the ring), nothing built.
+  has a line of its own), and the switches for a world and a visitor. The grab mark is built
+  in the kit (22 December: the ring), tried in a made-up headset only. The Forge's boxes come next.
 - **Related:** [things-to-pick-up-and-an-inventory](things-to-pick-up-and-an-inventory.md),
   [how-things-are-held](how-things-are-held.md), and [Quest check 111](../owner-quest-checks.md).
 
