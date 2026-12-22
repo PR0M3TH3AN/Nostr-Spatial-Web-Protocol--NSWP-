@@ -22,10 +22,11 @@ Compare with the world's kit version before you write a line (see `bitportal-kit
 | `controls.cover()`, `controls.onCover(fn)` | Kit 0.108.0 and later |
 | `ctx.grabbable` with `release: "throw"` | Kit 0.108.0 and later |
 | `ctx.grabbable` with `strikes`, `onStrike`, `blocks`, `onBlock` | Kit 0.110.0 and later |
+| `ctx.grabbable` with `may`, `grips`, `farReach`, `mark`, `attach`, `onCarry`, and the ring that shows what can be taken | Kits after 0.174.0 |
 | A meaning's `things`, and the listener's second argument | Kit 0.111.0 and later. The template's page gives a click or a tap on a thing (`controls.meanOn`) |
 | `controls.offer` | Kit 0.111.0 and later |
 
-The template's kit today is 0.127.0, which has all of these. A world made earlier may not. Check a world's own kit:
+The template's kit today is 0.127.0, which has all of these but what says otherwise. A world made earlier may not. Check a world's own kit:
 
 ```sh
 grep -n "things?:" vendor/nswp/sdk-types/means.d.ts
@@ -138,7 +139,7 @@ The hands are the controls, with no help.
 - A thing of your world's own held as a Bag item is: `presence.holdOwn(thing, how, { use: "Fire", second: "Reload", onSecond, onSide })` in the kit's worlds. It gives the hand, the other hand's take, the room's hand word, the tag and B to the second press; keep the trigger's first press. `how` is `howHeld({ size, colliders: [], carry, muzzle })`, with the thing's origin at its foot. In a template scene it is `ctx.hold(thing, how, { use, second, onSecond, onSide })` (template 243), which gives back `{ side, release() }`. Only the hand, with none of the rest: `holdInHand(thing, palm, how, side, points)` from `nswp-sdk/three`, with `palm` from `heldModelOn(grip)?.palm`. Do not copy the kit's grip arithmetic.
 - Signing in or out changes who the room sees. With the world's own signer the kit leaves and joins the room again by itself, the microphone back on if it was. A page that signs a visitor in or out itself without a reload (a client's own room; a world never shows a sign-in) calls `rejoinAsSignedIn()` on what `addRoomControls` returned, after each change. Never write the leave and join yourself.
 - Values of your world's own that everyone in the room should see alike (which hall a group is in, a turn, a place on a board): `presence.say("<world>:<word>", value)` and `presence.heard(name, (sessionPubkey, value) => …)` (`kit.say` / `kit.heard` in our worlds' page, `ctx.say` / `ctx.heard` in a template scene, `Nswp.room_say` / `Nswp.room_hear` and the signal `room_heard` in Godot). JSON of 4096 bytes at most, the latest of each, one a second at most, over the room only and kept by nobody; `heard` is told `null` when a member lets it go or leaves, and stays through a rejoin. Never `juke:` or `room:`. Details: docs/controls-kit.md, "Values of your own, said to the room".
-- The grip takes a thing you made grabbable: `ctx.grabbable(mesh, options)`. `release: "throw"` lets it go with the hand's own speed and way. `strikes` and `onStrike` tell you when it meets a shape of the world at 1 m/s or more, and how hard. `blocks` and `onBlock` tell you when it is held across the front of the body.
+- The grip takes a thing you made grabbable: `ctx.grabbable(mesh, options)`. `release: "throw"` lets it go with the hand's own speed and way. `strikes` and `onStrike` tell you when it meets a shape of the world at 1 m/s or more, and how hard. `blocks` and `onBlock` tell you when it is held across the front of the body. In kits after 0.174.0 a ring shows where a hand can take it, with nothing for you to do: `may` answers `true` or why not, `grips` says where it is held, and `attach: false` with `onCarry` leaves the moving to your own physics.
 - Never make the grip the only way to do something a visitor needs.
 
 If your scene's `update` throws, do not count on anything catching it. The kit repository's worlds guard each step of a frame. The template's own frame does not yet.

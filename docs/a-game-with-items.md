@@ -70,8 +70,9 @@ nowhere:
 - **Mark what someone has done** with `kit.achievements.earn(id)`.
 - **Take a thing the visitor reaches for,** with a click or a tap on it at a
   desk or on a phone (`things`), or with the grip in a headset
-  (`grabbable`). In a headset a thing held can be thrown, can strike and can
-  block.
+  (`grabbable`). In a headset a ring shows where a hand can take it, a thing
+  held can be thrown, can strike and can block, and your physics may move it
+  (`attach: false`).
 - **Offer a thing to take away,** in this repository's worlds: list it in
   the world's `items_offered` (its world.json, and `itemsOffered` in its
   configuration, the same list; the build checks they agree), and name a

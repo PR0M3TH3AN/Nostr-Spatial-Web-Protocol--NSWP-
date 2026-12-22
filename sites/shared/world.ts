@@ -2364,6 +2364,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     // hand's B or Y is the menu, as before. A world's own held thing (`presence.holdOwn`) is the same as a Bag item.
     holding: () => (presence.heldDoes?.second ? presence.holdingHand : -1),
     menuOpen: () => xrConsole.open,
+    // No ring on what this hand could take while it holds an item, or while a panel or a crossing is in front.
+    quiet: (slot) => presence.holdingHand === slot || !!panels?.keyboard.open || !!panels?.library.showing || crossing.state !== "none",
     onSecond: () => {
       if (presence.heldDoes?.second) presence.pressSecond();
     },
@@ -3473,7 +3475,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
           const press = pressOf("trigger", triggerHit(hand, panel, seen?.on ?? null, !!person, doorHit));
           const does = press.does;
           const hit = does === "mean" ? seen?.hit : does === "door" ? metDoor : does === "gate" ? metGate : does === "person" ? person?.hit : panel ? metPanel : null;
-          if (hit && pointsTo({ press, menuOpen: menuUp, speed: rigSpeed })) points = { hand, from: pointedFrom.copy(raycaster.ray.origin), hit, thing: does };
+          // A hand by something it could take has the ring there, and not the line and dot as well.
+          if (hit && !input?.marking(hand) && pointsTo({ press, menuOpen: menuUp, speed: rigSpeed })) points = { hand, from: pointedFrom.copy(raycaster.ray.origin), hit, thing: does };
         });
         if (onMenu) button = onMenu;
         else if (onPanel) panelAimed = onPanel;

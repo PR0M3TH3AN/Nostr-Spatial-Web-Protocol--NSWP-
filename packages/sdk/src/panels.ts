@@ -580,6 +580,8 @@ export function createPanels(o: PanelsOptions): Panels {
       p.release = o.input.grabbable(bar, {
         reach: 0.12,
         pull: false,
+        // The bar is its own mark. A ring by it would put the pointer away for a hand that reads or presses the panel.
+        mark: false,
         onGrab: () => {
           p.held = true;
         },
