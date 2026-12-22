@@ -709,6 +709,8 @@ func _arm_frame(delta: float, pads: Array) -> Array:
 	var size: Dictionary = Nswp.kit.get("armTile", {"width": 0.045, "gap": 0.01})
 	var wide := float(size.get("width", 0.045))
 	var gap := float(size.get("gap", 0.01))
+	# What a ray presses is this wide about each tile's middle, not drawn; an older script, the tile itself.
+	var press := float(size.get("press", wide)) / wide
 	# The tiles: a watch face just behind the wrist, flat on the face of the forearm the eyes see and
 	# turning with it, its up toward the thumb's side, the world's tile beside it towards the elbow.
 	# Where the kit says (`armPlace`, engine script 30), as console.ts does; an older script, the old
@@ -742,14 +744,16 @@ func _arm_frame(delta: float, pads: Array) -> Array:
 		if typeof(pad) != TYPE_DICTIONARY or str(pad.get("hand", "")) == _arm:
 			continue
 		var slot := int(pad.get("index", 0))
-		# The open menu takes a ray first, as in the kit's own worlds.
+		# The open menu takes a ray first, unless a tile as it is drawn is in front of it there (`_console_at`), as in
+		# the kit's own worlds.
 		if _console_at(slot, pads) != null:
 			continue
+		# Where the two pressed areas meet, the tile whose middle is nearer, as console.ts does.
 		var hit := ""
-		if _arm_hits(_arm_arch, slot, pads):
-			hit = "open"
-		elif _arm_has_world and _arm_hits(_arm_world, slot, pads):
-			hit = "world"
+		var off_arch := _arm_hit(_arm_arch, slot, pads, press).x
+		var off_world := _arm_hit(_arm_world, slot, pads, press).x if _arm_has_world else INF
+		if off_arch < INF or off_world < INF:
+			hit = "open" if off_arch <= off_world else "world"
 		if hit == "":
 			continue
 		on.append(slot)
@@ -800,24 +804,27 @@ func _arm_take(now: Dictionary) -> void:
 	_arm_stamp = stamp
 
 
-## Whether a hand's ray meets a tile.
-func _arm_hits(tile: MeshInstance3D, slot: int, pads: Array) -> bool:
+## Where a hand's ray meets a tile, `press` times its drawn size counting: how far from its middle (x), and how far
+## along the ray (y). INF, both, where it doesn't.
+func _arm_hit(tile: MeshInstance3D, slot: int, pads: Array, press: float) -> Vector2:
 	var ray := _hand_ray(slot, pads)
 	if ray.is_empty():
-		return false
+		return Vector2(INF, INF)
 	var from: Vector3 = ray[0]
 	var towards: Vector3 = ray[1]
 	var face := tile.global_transform
 	var normal := face.basis.z.normalized()
 	var along := towards.dot(normal)
 	if absf(along) < 0.0001:
-		return false
+		return Vector2(INF, INF)
 	var far := (face.origin - from).dot(normal) / along
 	if far <= 0.0:
-		return false
+		return Vector2(INF, INF)
 	var on := face.affine_inverse() * (from + towards * far)
-	var size := (tile.mesh as QuadMesh).size
-	return absf(on.x) <= size.x * 0.5 and absf(on.y) <= size.y * 0.5
+	var size := (tile.mesh as QuadMesh).size * press
+	if absf(on.x) > size.x * 0.5 or absf(on.y) > size.y * 0.5:
+		return Vector2(INF, INF)
+	return Vector2(Vector2(on.x, on.y).length(), far)
 
 
 ## Where the kit says the arch and the menu go on the forearm this frame (`hands()`'s `armPlace`,
@@ -947,6 +954,10 @@ func _console_at(slot: int, pads: Array) -> Variant:
 	var size := (_console.mesh as QuadMesh).size
 	if absf(on.x) > size.x * 0.5 or absf(on.y) > size.y * 0.5:
 		return null
+	# The arch and the world's tile stand a little nearer the eyes than the menu beside them.
+	for tile: MeshInstance3D in [_arm_arch, _arm_world]:
+		if tile.visible and _arm_hit(tile, slot, pads, 1.0).y < far:
+			return null
 	return Vector2((on.x / size.x + 0.5) * _console_units.x, (0.5 - on.y / size.y) * _console_units.y)
 
 
