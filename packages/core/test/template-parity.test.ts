@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { blank, checkExceptions, compare, heldPage, interfaceNames, kitCalls, kitImports, namesOfOurs, pageNames } from "../../../scripts/template-parity.mjs";
+import { blank, checkExceptions, compare, heldPage, interfaceNames, kitCalls, kitImports, namesOfOurs, pageNames, templateRead } from "../../../scripts/template-parity.mjs";
 
 const root = join(import.meta.dirname, "../../..");
 
@@ -146,6 +146,34 @@ describe("template:parity", () => {
       git("commit", "-q", "-am", "Kit 0.3.0");
       expect(held()).toEqual({ version: "0.2.0", since: "0.3.0", names: ["kit.a", "kit.b"] });
       expect(compare(ours, new Set(["kit.a"]), [], new Set(held()!.names))).toMatchObject({ missing: ["kit.b"], owed: ["kit.c", "kit.d"] });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("says which copy of the template it read, when it was fetched, and how to have a newer one", () => {
+    const dir = mkdtempSync(join(tmpdir(), "parity-read-"));
+    const at = (folder: string) => (...a: string[]) => execFileSync("git", ["-C", folder, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    const [theirs, copy] = [join(dir, "theirs"), join(dir, "copy")];
+    try {
+      mkdirSync(theirs);
+      const main = at(theirs);
+      main("init", "-q", "-b", "main");
+      main("commit", "-q", "--allow-empty", "-m", "one");
+      execFileSync("git", ["clone", "-q", theirs, copy], { stdio: "ignore" });
+      const one = main("rev-parse", "--short=8", "HEAD");
+      expect(templateRead(copy, "origin/main")!.words).toBe(`origin/main at ${one}`);
+      main("commit", "-q", "--allow-empty", "-m", "two");
+      // Nothing is fetched by asking: the copy's own main, still, and the way to a newer one.
+      expect(templateRead(copy, "origin/main")).toEqual({ words: `origin/main at ${one}`, newer: `git -C ${copy} fetch origin` });
+      at(copy)("fetch", "-q", "origin");
+      const two = main("rev-parse", "--short=8", "HEAD");
+      expect(templateRead(copy, "origin/main")!.words).toMatch(new RegExp(`^origin/main at ${two}, last fetched \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}$`));
+      expect(templateRead(copy, null)!.words).toBe(`its working files, on ${one}, 1 behind its origin/main`);
+      expect(templateRead(copy, "origin/none")).toBeNull();
+      expect(templateRead(copy, main("rev-parse", "HEAD"))!.words).toBe(`commit ${two}`);
+      // A folder that is no checkout is read as it is.
+      expect(templateRead(dir, null)!.words).toBe("its working files");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
