@@ -28,7 +28,8 @@ your BitRelay allowance; the kit plugin 0.166.1; and the BitUnlock steps up to l
 - [ ] **7. The real payment tests: ready for you (2026-12-21, evening).** Two purchases of 100 sats, in Brave on the laptop,
   paid by you: one with any Lightning wallet, one with BitLogin's own. You need 150 sats at one mint for the second, and
   about 180 of the 200 comes back to your store's wallet. Never pay more than 300 in all. The orchestrator has sent you the
-  steps. Tell it when you're ready, and wait for its go-ahead: the test page is started just for you and stopped afterwards.
+  steps. The test page is running: do them on the evening of
+  2026-12-21 whenever it suits you, and tell the orchestrator when you're done. It stops the page afterwards.
 
 ## In the headset (about 30 minutes, in this order)
 
