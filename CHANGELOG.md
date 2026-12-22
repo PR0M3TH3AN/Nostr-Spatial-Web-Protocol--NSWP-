@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: a floor laid level with the ground is whole.** The ground showed through it in stripes that moved as you moved your head. The ground is now drawn a hair further off than what lies on it. Edges where water, plants or walls meet the ground move by about a pixel.
+
 ## 0.173.1
 
 - **The kit's plugin, cut for kit 0.173.1** (`plugins/bitportal-kit/`, version 0.173.1): nothing in it changed since kit 0.173.0, so there is nothing new to publish.
