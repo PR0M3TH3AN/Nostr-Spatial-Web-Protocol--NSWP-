@@ -38,8 +38,8 @@ sites? That would be a better user experience i think"
 
 - **One invoice.** BitLogin's wallet already pays both parts at one press. Any other wallet scans two codes. BitUnlock has
   had the one-code way since 2026-07-30 (its `docs/FEE_ACCRUAL_PLAN.md`): the seller gets the whole price, and BitUnlock
-  bills its fee afterwards. Using it for sellers is decision H on the owner's checklist. BitUnlock was asked what turning
-  it on takes; nothing changes before the owner's answer.
+  bills its fee afterwards. **The owner's answer, the same evening: "Yes, start with mine".** It covers
+  the owner's own seller accounts, no other seller. BitUnlock sends a plan before it changes anything.
 - **BitLogin as a panel on all our own sites.** BitPortal has it, and BitRelay for buying and Drive. BitLogin was asked for
   a plan. The condition that matters most: someone already signed in at bitlogin.network must not have to sign in again
   because it is a panel (Brave and Safari keep a framed page's storage apart). Where a browser can't do that, it keeps the
