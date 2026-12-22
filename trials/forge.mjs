@@ -954,7 +954,9 @@ async function testLinksTrial() {
       for (const example of ["stress", "stress640"]) {
         if(vr) {
           const label=example==="stress"?"Bellwater 320 m · BitPulse":"Bellwater 640 m · Streaming";
-          const target=await ev(label=>!!window.__nswpTest.console.sheet.whereIs(label),label);
+          // The builder's own worlds come first: the first test is on the panel as it opens, the next may need a scroll.
+          const target=await ev(([label,first])=>first?!!window.__nswpTest.console.sheet.whereIs(label):
+            window.__nswpTest.console.describe().buttons.includes(label),[label,example==="stress"]);
           check("wrist target "+example,target,await ev(()=>window.__nswpTest.console.describe()));
           if(!await ev(label=>window.__nswpTest.console.pressLabelled(label),label))throw Error("Missing wrist button "+label);
         } else {
