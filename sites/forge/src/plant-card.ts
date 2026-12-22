@@ -8,8 +8,8 @@ export type Shape = { position: ArrayLike<number>; color: ArrayLike<number>; uv?
 export type Leaf = { data: ArrayLike<number>; width: number; height: number; cut: number };
 export type Card = { data: Uint8Array; tile: number; width: number; height: number; centre: [number, number, number]; radius: number };
 
-/** How bright the underside of a leaf is beside its top. */
-const under = 0.3;
+/** How bright the underside of a leaf is beside its top, and how fast it darkens on the way there. */
+export type Shade = { under: number; fall: number };
 const srgb = (v: number) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.min(1, v) ** (1 / 2.4) - 0.055);
 /** The way from the plant to the eye, and the card's right and up, for one picture. */
 export function facing(side: number, height: number) {
@@ -17,7 +17,7 @@ export function facing(side: number, height: number) {
   return { out: [Math.cos(e) * c, Math.sin(e), Math.cos(e) * s], right: [s, 0, -c], up: [-Math.sin(e) * c, Math.cos(e), -Math.sin(e) * s] };
 }
 
-export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Leaf, tile = 128): Card {
+export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Leaf, tile = 128, { under, fall }: Shade = { under: 0.3, fall: 1 }): Card {
   const count = p.length / 3, low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < p.length; i++) { low[i % 3] = Math.min(low[i % 3], p[i]); high[i % 3] = Math.max(high[i % 3], p[i]); }
   const centre = low.map((v, i) => (v + high[i]) / 2) as Card["centre"];
@@ -44,9 +44,10 @@ export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Le
       const u0 = Math.max(0, Math.ceil(Math.min(x[i], x[j], x[k]) - 0.5)), u1 = Math.min(fine - 1, Math.floor(Math.max(x[i], x[j], x[k]) - 0.5));
       const v0 = Math.max(0, Math.ceil(Math.min(y[i], y[j], y[k]) - 0.5)), v1 = Math.min(fine - 1, Math.floor(Math.max(y[i], y[j], y[k]) - 0.5));
       // The side of a leaf that is seen from here. Undersides are dark on the near plant, so they are dark here too.
+      // Wood is redder than it is green, and it stands: its sides are as light as the near trunk's.
       const ax = p[j * 3] - p[i * 3], ay = p[j * 3 + 1] - p[i * 3 + 1], az = p[j * 3 + 2] - p[i * 3 + 2], bx = p[k * 3] - p[i * 3], by = p[k * 3 + 1] - p[i * 3 + 1], bz = p[k * 3 + 2] - p[i * 3 + 2];
       const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, long = Math.hypot(nx, ny, nz) || 1;
-      const lift = ((nx * out[0] + ny * out[1] + nz * out[2] < 0 ? -ny : ny) / long) * 0.5 + 0.5, shade = under + (1 - under) * lift;
+      const lift = ((nx * out[0] + ny * out[1] + nz * out[2] < 0 ? -ny : ny) / long) * 0.5 + 0.5, wood = color[i * 3] > color[i * 3 + 1], shade = wood ? 0.8 + 0.2 * lift : under + (1 - under) * lift ** fall;
       // Steps along a row and between rows, so each point costs three additions.
       const bu = (y[k] - y[i]) / area, bv = -(x[k] - x[i]) / area, cu = -(y[j] - y[i]) / area, cv = (x[j] - x[i]) / area;
       for (let v = v0; v <= v1; v++) {
