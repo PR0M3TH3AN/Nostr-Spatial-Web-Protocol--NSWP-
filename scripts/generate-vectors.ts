@@ -56,6 +56,7 @@ import {
   getPublicKey,
   markFor,
   markGrid,
+  parseAirlockFragment,
   parseAvatarEvent,
   parseListEvent,
   resolveList,
@@ -662,6 +663,18 @@ const arrivalGrant = sign(buildDeviceGrant({ device: PK2, origin: "https://museu
 const arrivalVectors = [
   { name: "entry_and_return_airlock", value: encodeArrival({ entry: "main-entrance", airlock: "https://airlock.example/go" }), expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", airlock: "https://airlock.example/go" }, warnings: [] as string[] } },
   {
+    name: "with_an_item_in_reach",
+    description: "One item the visitor followed a link to see, by its coordinate.",
+    value: encodeArrival({ entry: "main-entrance", item: `37303:${PK1}:tin-mug` }),
+    expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", item: `37303:${PK1}:tin-mug` }, warnings: [] as string[] },
+  },
+  {
+    name: "an_item_that_isnt_one_dropped",
+    description: "A world's coordinate where an item's should be is dropped, and the visit goes on.",
+    value: encodeArrival({ entry: "main-entrance", item: `37300:${PK1}:tin-mug` }),
+    expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance" }, warnings: ["invalid_item"] },
+  },
+  {
     name: "with_a_main_place",
     description: "The client's main place, on its Airlock's own site: the first row of every Travel tab.",
     value: encodeArrival({ airlock: "https://portal.example/go/", main: { title: "Cyberspace", url: "https://portal.example/walk/cyberspace/" } }),
@@ -902,6 +915,22 @@ for (const v of arrivalVectors) {
   expectEqual(`arrival/${v.name} valid`, r.ok, v.expect.valid);
   if (r.ok) expectEqual(`arrival/${v.name} decoded`, r.value, v.expect.decoded);
   expectEqual(`arrival/${v.name} warnings`, codes(r.warnings), [...v.expect.warnings].sort());
+}
+
+// ------------------------------------------------- the item a link names
+const itemNaddr = (kind: number, identifier: string, relays?: string[]) => encodeNaddr({ kind, pubkey: PK1, identifier, ...(relays ? { relays } : {}) });
+const toMuseum = `#to=${encodeNaddr({ kind: WORLD_KIND, pubkey: PK2, identifier: "example-museum" })}`;
+const itemLinkVectors = [
+  { name: "an_item", fragment: `${toMuseum}&item=${itemNaddr(37303, "tin-mug")}`, item: `37303:${PK1}:tin-mug` },
+  { name: "its_relays_left_out", fragment: `${toMuseum}&item=${itemNaddr(37303, "tin-mug", ["wss://elsewhere.example"])}`, item: `37303:${PK1}:tin-mug` },
+  { name: "a_world_is_no_item", fragment: `${toMuseum}&item=${itemNaddr(37300, "tin-mug")}`, item: null },
+  { name: "a_name_no_item_has", fragment: `${toMuseum}&item=${itemNaddr(37303, "Tin Mug")}`, item: null },
+  { name: "not_an_address", fragment: `${toMuseum}&item=https://shop.example/mug`, item: null },
+  { name: "none", fragment: toMuseum, item: null },
+];
+for (const v of itemLinkVectors) {
+  const req = parseAirlockFragment(v.fragment);
+  expectEqual(`portals/item on a link/${v.name}`, [req?.item ?? null, !!req?.naddr], [v.item, true]);
 }
 
 // ---------------------------------------------------------- portals and naddr
@@ -1437,7 +1466,7 @@ const files: Record<string, unknown> = {
       vectors: listChoiceVectors,
     },
   },
-  "portals.json": { description: "Portals (spec §6.1) and NIP-19 naddr round-trips.", portals: portalVectors, naddr: naddrVectors },
+  "portals.json": { description: "Portals (spec §6.1) and NIP-19 naddr round-trips. `itemOnALink`: the item an Airlock's fragment names, by its coordinate, or null (protocol/02-doors.md, \"A door to one thing\").", portals: portalVectors, naddr: naddrVectors, itemOnALink: itemLinkVectors },
 };
 
 // ---- Saves (protocol/12-saves.md). A signer's whole side: work out an address, seal a save, and open one only for

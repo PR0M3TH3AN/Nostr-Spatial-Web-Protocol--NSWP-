@@ -36,10 +36,11 @@ A world sends the visitor to an Airlock with the destination in the
 **fragment**, never the query string, so no server logs where anyone went:
 
 ```text
-<airlock>#to=<naddr or url>&url=<url, when both are given>&entry=<entry point>&who=1|look&xr=1&moving=intense&joined=1&mic=1&form=touch&set=<settings>&blocked=<key>,<key>
+<airlock>#to=<naddr or url>&url=<url, when both are given>&entry=<entry point>&item=<naddr>&who=1|look&xr=1&moving=intense&joined=1&mic=1&form=touch&set=<settings>&blocked=<key>,<key>
 ```
 
-Each value is percent-encoded. `xr=1` is there only when the visitor is in a
+Each value is percent-encoded. `item` names one thing to have in reach there
+("A door to one thing", below). `xr=1` is there only when the visitor is in a
 headset session as they leave, which the world ends first. It lets the next
 place offer the way back into one at once.
 
@@ -257,6 +258,29 @@ and one where the browser allows it. Each party keeps its own count down:
   (`offerSession`), gives it the world to start.
 - Lets the visitor in before it is ready, and finishes loading behind the
   chamber's doors.
+
+## A door to one thing
+
+A shop's page, a message or a note may lead to a world with one item in reach:
+`item=<naddr>` beside the destination, naming an item (kind `37303`,
+[NSWP-17](17-items.md)). Anyone can write such a link, so it names a thing and
+does nothing else:
+
+- **It never buys, signs, equips, holds or bags anything,** opens no sign-in
+  and no payment, and starts no item's script. Each of those is the visitor's
+  own press, in the world.
+- **It says nothing of the item but which it is.** Its title, picture, maker
+  and price are read from its own signed note. Any relay addresses in the
+  `naddr` are left out, so a link never chooses where a page connects. A value
+  that isn't an item's address is ignored, and the visit is as any other.
+- **An Airlock passes it on** as `item` in the arrival context
+  ([NSWP-03](03-arrival.md)), by its coordinate, and keeps it while the visitor
+  signs in or changes their look on the way. It shows nothing more for it.
+- **The world stands it near where they arrive,** with its card, for this
+  visitor alone. Where the world refuses the item, or the visitor has items
+  off or has blocked its maker, or no note is found for it, they arrive as
+  usual, and one quiet line says the item isn't shown here.
+- **It is for that one arrival.** A world never passes it on to the next.
 
 ## Staying joined
 

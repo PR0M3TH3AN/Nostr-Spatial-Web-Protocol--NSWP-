@@ -6059,6 +6059,13 @@ var NSWP = (() => {
       else
         c.warn("invalid_entry_point", "entry", "Ignoring an invalid entry point.");
     }
+    if (json.item !== void 0) {
+      const item = itemCoordinate(json.item);
+      if (item)
+        out.item = item;
+      else
+        c.warn("invalid_item", "item", "Ignoring an item that isn't an item's coordinate.");
+    }
     if (json.airlock !== void 0) {
       if (isHttpsUrl(json.airlock))
         out.airlock = json.airlock;
@@ -6237,6 +6244,9 @@ var NSWP = (() => {
       parts4.push(`url=${encodeURIComponent(dest.url)}`);
     if (dest.entryPoint)
       parts4.push(`entry=${encodeURIComponent(dest.entryPoint)}`);
+    const item = parseCoordinate(itemCoordinate(dest.item));
+    if (item)
+      parts4.push(`item=${encodeNaddr({ kind: item.kind, pubkey: item.pubkey, identifier: item.identifier })}`);
     parts4.push(...opts.ask ? ["ask=1"] : [], ...opts.who === "look" ? ["who=look"] : opts.who === "agents" ? ["who=agents"] : opts.who ? ["who=1"] : [], ...stateFlags(opts), ...isForm(opts.form) ? [`form=${opts.form}`] : [], ...settingsFlag(opts), ...blockedFlag(opts));
     u.hash = parts4.join("&");
     return u.href;
@@ -17621,7 +17631,7 @@ ${e.o.says}`;
     go2.onclick = () => {
       if (!chk?.ok || go2.disabled || cancelled) return;
       go2.disabled = true;
-      void toLocal(buildArrivalUrl(chk.value.url, dest.entryPoint ? { entry: dest.entryPoint } : {})).then((to) => {
+      void toLocal(buildArrivalUrl(chk.value.url, { ...dest.entryPoint ? { entry: dest.entryPoint } : {}, ...dest.item ? { item: dest.item } : {} })).then((to) => {
         if (cancelled) return;
         leavingOnPurpose();
         location.assign(to);
