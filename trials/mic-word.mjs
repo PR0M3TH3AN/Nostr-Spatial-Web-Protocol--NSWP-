@@ -61,6 +61,14 @@ const visit = async (name, { room, named, stranger = false, came = true }) => {
   // The world names the stand-in client only where the visit says so (its trial word, on a local name only).
   await ctx.addInitScript((client) => {
     window.__nswpTrial = client ? { trustedClients: [client] } : {};
+    // The lines the world says as they arrive, whole: they go by, and the Room tab's note doesn't keep them.
+    window.__told = [];
+    const hook = setInterval(() => {
+      const c = window.__nswpTest?.controls;
+      if (!c?.onSay) return;
+      clearInterval(hook);
+      c.onSay((text, more) => window.__told.push(more ? `${text}. ${more}` : text));
+    }, 20);
   }, named ? CLIENT : null);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
     let m;
@@ -115,11 +123,18 @@ const visit = async (name, { room, named, stranger = false, came = true }) => {
     if (state && i > 15) break;
     await page.waitForTimeout(250);
   }
+  // And until the line about the room has been said, which waits for the world to be seen.
+  let told = [];
+  for (let i = 0; i < 40; i++) {
+    told = await frame.evaluate(() => window.__told).catch(() => []);
+    if (told.some((t) => t.startsWith("You are still in the room"))) break;
+    await page.waitForTimeout(250);
+  }
   // What the Room tab says of them now (room-controls.ts, its note): "Your microphone is on." where it is.
   const said = await frame.evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "room")?.note ?? null).catch(() => null);
   const mic = await frame.evaluate(() => window.__nswpTest.state.room?.mic ?? null).catch(() => null);
   await ctx.close();
-  return { name, joined: !!state, mic, said, errors };
+  return { name, joined: !!state, mic, said, told, errors };
 };
 
 const A = await visit("A, the client's word, named", { room: true, named: true });
@@ -134,7 +149,8 @@ check("B: in the room, the microphone offered, not opened", B.joined && B.mic ==
 check("C: in the room, the word from a client the world doesn't name not believed", C.joined && C.mic === false, C);
 check("D: a stranger's world, in the room, the microphone opened without a press, and said so", D.joined && D.mic === true && /Your microphone is on\./.test(D.said ?? ""), D);
 check("E: a stranger's world, in the room, the microphone offered, not opened", E.joined && E.mic === false, E);
-check("F: in the room, the microphone not opened, as they left it behind at the door, and said so with the one press", F.joined && F.mic === false && /Your microphone is off here: Mic, beside Leave, turns it on\./.test(F.said ?? ""), F);
+check("F: in the room, the microphone not opened, as they left it behind at the door, and said so with the one press", F.joined && F.mic === false && /Your microphone is off here: Mic, beside Leave, turns it on\./.test((F.told ?? []).join(" ")), F);
+check("A: and the line as they arrive says it is on, for others to hear", /others here can see and hear you\. Your microphone is on\./i.test((A.told ?? []).join(" ")), A);
 check("no page errors", [A, B, C, D, E, F].every((v) => (v.errors ?? []).length === 0), [A, B, C, D, E, F].map((v) => v.errors));
 await browser.close();
 console.log(JSON.stringify(results, null, 1));
