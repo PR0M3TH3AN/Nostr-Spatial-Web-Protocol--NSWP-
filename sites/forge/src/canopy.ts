@@ -86,17 +86,39 @@ export function canopy(kind:"oak"|"pine",form:Growth={},miniature=false):T.Buffe
         Array.from({length:density},(_,i)=>ring(new V(0,2.86+.24*Math.sin(i+seed),0),.89,tau*i/density+.2+twist*i*.23));
       const leaf=new T.Color([0x8da849,0x8bb946,0x74bb64,0x80aa49][style]).offsetHSL(hue,0,0);
       if(style<2){
-        // A faceted tree stays one: every branch keeps its own lump of leaves, down to the far distance.
-        const sides=miniature?4:5, r=(style?1.02*(form.crown??100)/100*(.64+.09*density):1.02);
-        for(const [i,c] of [...clusters,...(style?[]:[new V(0,3.74,0)])].entries()){
-          const shade=.9+.13*Math.sin(i*2.4+seed), under=point(new V(c.x,c.y-.74*r,c.z),leaf,.42*shade);
-          for(let j=0;j<sides;j++){
-            const a=(j+.37*i)*tau/sides;
-            point(ring(new V(c.x,c.y+.12*r*Math.sin(2*a+i),c.z),1.08*r,a),leaf,shade*(.84+.12*Math.sin(3*a+i)));
+        // A faceted tree stays one down to the far distance: branches that stand together share a lump of leaves. Four at most, or two
+        // for the classic oak, which stays within 48 triangles.
+        const lumps:T.Vector3[][]=[...clusters,...(style?[]:[new V(0,3.74,0)])].map(c=>[c]);
+        const middle=(l:T.Vector3[])=>l.reduce((sum,p)=>sum.add(p),new V()).multiplyScalar(1/l.length);
+        while(lumps.length>(style?4:2)){
+          let best=Infinity,into=0,from=1;
+          for(let i=0;i<lumps.length;i++)for(let j=i+1;j<lumps.length;j++){
+            const d=middle(lumps[i]).distanceTo(middle(lumps[j]))*(lumps[i].length+lumps[j].length);
+            if(d<best){best=d;into=i;from=j;}
           }
-          const top=point(new V(c.x+.08,c.y+.86*r,c.z),leaf,1.24*shade);
+          lumps[into].push(...lumps.splice(from,1)[0]);
+        }
+        const high=(l:T.Vector3[])=>Math.max(...l.map(p=>p.y));
+        lumps.sort((a,b)=>high(a)-high(b));
+        const r=(style?1.02*(form.crown??100)/100*(.64+.09*density):1.02), sides=5;
+        for(const [i,l] of lumps.entries()){
+          const c=middle(l), top=high(l)+r/1.02, bottom=Math.min(...l.map(p=>p.y))-.7*r, tall=top-bottom;
+          // As wide as its branches reach in each direction, and a little uneven.
+          const rim=(k:number,y:number,wide:number,light:number)=>{
+            for(let j=0;j<sides;j++){
+              const a=(j+k+.37*i)*tau/sides, x=Math.cos(a), z=Math.sin(a);
+              const reach=Math.max(...l.map(p=>(p.x-c.x)*x+(p.z-c.z)*z))+r*(1.08+.07*Math.sin(5*a+i));
+              point(new V(c.x+x*reach*wide,bottom+tall*y+.06*r*Math.sin(3*a+i),c.z+z*reach*wide),leaf,light*(1+.08*Math.sin(2*a+i)));
+            }
+          };
+          const shade=.92+.12*Math.sin(i*2.4+seed), under=point(new V(c.x,bottom,c.z),leaf,.42*shade);
+          rim(0,.36,1.04,.72*shade);
+          const round=!miniature;
+          if(round)rim(.5,.72,.82,1.02*shade);
+          const tip=point(new V(c.x+.08,top,c.z),leaf,1.24*shade);
           cap(under+1,sides,under,false);
-          cap(under+1,sides,top,true);
+          if(round)join(under+1,under+1+sides,sides);
+          cap(under+(round?1+sides:1),sides,tip,true);
         }
       }else{
       const radius=style?1.25*(form.crown??100)/100*(.64+.09*density):1.08;
