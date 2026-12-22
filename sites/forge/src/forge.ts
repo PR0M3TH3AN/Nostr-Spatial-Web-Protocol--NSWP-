@@ -7,6 +7,7 @@
  *   (`groundOffset`), eased only while they walk, never while they stand and sculpt;
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
+import { isTestMap } from "./test-maps.js";
 import { landscapeTexture } from "./voxel/forms.js";
 import { ElevationEditor } from "./elevation-tools.js";
 import { prepareElevation } from "./elevation-preview.js";
@@ -574,7 +575,7 @@ export class Forge {
   // The next normal focus update releases the origin, including after cancellation.
   async benchmarkLanding(x:number,z:number,yaw:number,current:()=>boolean) {
     const stream=this.stream;
-    if(!this.published || this.performanceSample?.test!=="bellwater640" || !stream?.bundled ||
+    if(!this.published || !isTestMap(this.performanceSample?.test) || !stream?.bundled ||
       !this.ready || this.refining || !current() || !this.kit.editView)return false;
     const focus=nextFocus(x,z);
     this.refining=true;

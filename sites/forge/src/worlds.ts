@@ -826,6 +826,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   for (const [example, label] of [
     ["stress", "Bellwater 320 m · BitPulse"],
     ["stress640", "Bellwater 640 m · Streaming"],
+    ["palmbay640", "Palm Bay 640 m · Trees, land and sea"],
   ] as const) {
     add({
       id: "fg-test-" + example,
