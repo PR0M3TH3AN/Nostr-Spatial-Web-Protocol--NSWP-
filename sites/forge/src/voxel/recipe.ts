@@ -36,7 +36,7 @@ export { SCHEMA } from "./strokes.js";
  *  10: custom roofs, pinned windows and additional regional lights.
  *  11: per-wall fitted openings.
  *  12: plants and forests in real sizes.
- *  13: grown plants: the coconut palm.
+ *  13: grown plants: coconut palm, tree fern and banana.
  */
 export const FORMAT = 13;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {

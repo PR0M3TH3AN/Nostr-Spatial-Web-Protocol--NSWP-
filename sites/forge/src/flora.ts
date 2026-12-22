@@ -24,6 +24,8 @@ export const flora = {
   grass: { low: true, spacing: 0.64, height: 0.5, real: 130, name: "Grass", action: "Paint grass" },
   fern: { low: true, spacing: 0.62, height: 0.5, real: 160, name: "Fern", action: "Plant fern" },
   coconut: { low: false, spacing: 5, height: 14, real: 100, grown: true, name: "Coconut palm", action: "Plant coconut palm" },
+  treefern: { low: false, spacing: 3, height: 5.4, real: 100, grown: true, name: "Tree fern", action: "Plant tree fern" },
+  banana: { low: false, spacing: 2, height: 4, real: 100, grown: true, name: "Banana", action: "Plant banana" },
 } as const satisfies Record<string, Flora>;
 export type Species = keyof typeof flora;
 /** The largest scale a world may hold, and the largest there was before plants had real sizes. */

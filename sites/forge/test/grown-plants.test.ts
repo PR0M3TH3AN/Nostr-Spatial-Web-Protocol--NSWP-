@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { flora, species, tallness } from "../src/flora.js";
+import { flora, isGrown, species, tallness } from "../src/flora.js";
 import { template } from "../src/planting.js";
 import { pictures } from "../src/plant-card-worker.js";
 import { prepareRoots } from "../src/prepared-roots.js";
@@ -8,7 +8,7 @@ import { formatNeeded } from "../src/voxel/recipe.js";
 import type { Plant, Studio } from "../src/voxel/studio.js";
 
 it("stands after the older plants, whose places packed rows count by", () => {
-  expect(species.slice(0, 5)).toEqual(["oak", "pine", "grass", "fern", "coconut"]);
+  expect(species.slice(0, 7)).toEqual(["oak", "pine", "grass", "fern", "coconut", "treefern", "banana"]);
 });
 it("needs a world format of its own, also when only its design is saved", () => {
   const world = (s: Partial<Studio>) => formatNeeded({ blocks: [], lights: [], ...s } as unknown as Studio);
@@ -47,4 +47,15 @@ it("grows a grove from four shapes, with a trunk as high as the palm to walk aro
 it("has a far picture that no side leaves empty", () => {
   const card = pictures({ kind: "coconut", form: { seed: 359 } }, 32);
   for (const [l, b, r, t] of card.boxes) { expect(r - l).toBeGreaterThan(0.5); expect(t - b).toBeGreaterThan(0.5); }
+});
+it("grows every kind within its triangles, and different kinds differ", () => {
+  for (const kind of species.filter(isGrown)) {
+    const count = ([2, 1, 0] as const).map((d) => template(kind, undefined, d).index!.count / 3);
+    expect(count[0]).toBeLessThan(1500); expect(count[1]).toBeLessThan(420); expect(count[2]).toBeLessThan(200);
+    expect(count[1]).toBeLessThan(count[0]); expect(count[2]).toBeLessThan(count[1]);
+    const g = template(kind); g.computeBoundingBox();
+    expect(g.boundingBox!.max.y / flora[kind].height).toBeGreaterThan(0.6); expect(g.boundingBox!.max.y / flora[kind].height).toBeLessThan(1.9);
+    const uv = g.getAttribute("uv").array;
+    for (let i = 0; i < uv.length; i += 2) { expect(uv[i]).toBeGreaterThanOrEqual(0); expect(uv[i]).toBeLessThanOrEqual(1); }
+  }
 });
