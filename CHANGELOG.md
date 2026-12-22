@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: a world that loads in pieces no longer plants everything again after each stroke.** Letting go of the brush there held the picture, on a wooded map for most of a second. Only plants on ground that moved are checked now, as in a world opened whole. The first stroke after new land arrives still plants everything. Every plant ends up exactly where it did before.
+
 ## 0.174.0
 
 - **The kit's plugin, cut for kit 0.174.0** (`plugins/bitportal-kit/`, version 0.174.0): nothing in it changed since kit 0.173.2, so there is nothing new to publish.
