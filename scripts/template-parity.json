@@ -150,6 +150,30 @@
       "name": "kit.shiftDistrict",
       "reason": "Forge alone, on its Bellwater map: it moves the visitor's frame when a large ground's next part is brought in. Offered only with cfg.site \"forge\" and no room. A template world has one ground and no parts to move between.",
       "accepted": "2026-12-21"
+    },
+    {
+      "name": "import.createPressPointer",
+      "reason": "Owed: in a headset, the short line at the hand and the dot on what a press would act on (nswp-sdk/three createPressPointer), in the kit since 0.173.2. The template takes it with kit 0.175.0, together with the ring on what a hand can take: the two are never drawn on the same hand at once.",
+      "accepted": "2026-12-22",
+      "owed": true
+    },
+    {
+      "name": "import.lastHit",
+      "reason": "Owed: where the pointer line's dot is drawn, read from what the page's own aim last met. Comes with createPressPointer.",
+      "accepted": "2026-12-22",
+      "owed": true
+    },
+    {
+      "name": "import.noteHit",
+      "reason": "Owed: the page's aim tells the pointer line what it met. Comes with createPressPointer.",
+      "accepted": "2026-12-22",
+      "owed": true
+    },
+    {
+      "name": "import.pointsTo",
+      "reason": "Owed: when the pointer line is shown, and when it is out of the way. Comes with createPressPointer.",
+      "accepted": "2026-12-22",
+      "owed": true
     }
   ]
 }
