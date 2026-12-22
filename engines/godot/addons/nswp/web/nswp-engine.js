@@ -6426,6 +6426,38 @@ var NSWP = (() => {
   var RELAY_ANSWER_MS = 1500;
   var RELAY_KEEP_MS = 3e4;
   var RELAY_SUBS_PER_SOCKET = 8;
+  var RELAY_ASK_MOST = { tagValues: 100, authors: 500, filters: 8 };
+  function relayQuestions(filters) {
+    const mostOf = (key) => key.startsWith("#") ? RELAY_ASK_MOST.tagValues : key === "authors" ? RELAY_ASK_MOST.authors : Infinity;
+    const small = [];
+    const cut = (f) => {
+      for (const [key, list] of Object.entries(f)) {
+        const most = mostOf(key);
+        if (!Array.isArray(list) || list.length <= most)
+          continue;
+        for (let i = 0; i < list.length; i += most)
+          cut({ ...f, [key]: list.slice(i, i + most) });
+        return;
+      }
+      small.push(f);
+    };
+    filters.forEach(cut);
+    const questions = [];
+    let held2 = {};
+    for (const f of small) {
+      const sizes = Object.entries(f).flatMap(([key, list]) => Array.isArray(list) && mostOf(key) < Infinity ? [[key, list.length]] : []);
+      const last = questions.at(-1);
+      if (last && last.length < RELAY_ASK_MOST.filters && sizes.every(([key, n]) => (held2[key] ?? 0) + n <= mostOf(key)))
+        last.push(f);
+      else {
+        questions.push([f]);
+        held2 = {};
+      }
+      for (const [key, n] of sizes)
+        held2[key] = (held2[key] ?? 0) + n;
+    }
+    return questions;
+  }
   var AUTH_KIND = 22242;
   var RELAY_AUTH_MS = 4e3;
   function isRelayAuthFor(event, relay, challenge2) {
@@ -6578,6 +6610,7 @@ var NSWP = (() => {
     const filters = Array.isArray(filter) ? filter : [filter];
     if (!filters.length)
       return { events: [], relays: {} };
+    const parts4 = relayQuestions(filters);
     const byId = /* @__PURE__ */ new Map();
     const status = {};
     let soon2;
@@ -6591,7 +6624,9 @@ var NSWP = (() => {
     const urls = [...new Set(relays)];
     let left = false;
     const all = allButOneMore(urls, urls.map((url) => new Promise((resolve) => {
-      const subId = `nswp-${Math.random().toString(36).slice(2, 10)}`;
+      const name = `nswp-${Math.random().toString(36).slice(2, 10)}`;
+      let part = 0;
+      let subId = name;
       let conn = null;
       let asked2 = false;
       const joinedAt = Date.now();
@@ -6634,7 +6669,7 @@ var NSWP = (() => {
           if (status[url] || asked2 || !conn)
             return;
           asked2 = true;
-          conn.ws.send(JSON.stringify(["REQ", subId, ...filters]));
+          conn.ws.send(JSON.stringify(["REQ", subId, ...parts4[part]]));
           const now = Date.now();
           hardest = now + timeoutMs + fair;
           if (now + fair > deadline) {
@@ -6659,9 +6694,14 @@ var NSWP = (() => {
               }
             }
             deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
-          } else if (data[0] === "EOSE")
-            done("eose");
-          else if (data[0] === "CLOSED") {
+          } else if (data[0] === "EOSE") {
+            if (part + 1 >= parts4.length || !conn)
+              return done("eose");
+            conn.ws.send(JSON.stringify(["CLOSE", subId]));
+            subId = `${name}-${++part}`;
+            deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
+            conn.ws.send(JSON.stringify(["REQ", subId, ...parts4[part]]));
+          } else if (data[0] === "CLOSED") {
             const c = conn;
             if (!o.auth || signing || !c || !wantsAuth(data[2]))
               return done(`closed: ${String(data[2] ?? "")}`);
@@ -6674,7 +6714,7 @@ var NSWP = (() => {
               if (!ok || c.ended)
                 return done(refused);
               try {
-                c.ws.send(JSON.stringify(["REQ", subId, ...filters]));
+                c.ws.send(JSON.stringify(["REQ", subId, ...parts4[part]]));
               } catch {
                 return done(refused);
               }
@@ -13350,6 +13390,7 @@ postMessage({ t: "started" });
     const all = Object.entries(got.relays);
     return all.some(([url, said3]) => said3 === "eose" && (url !== BITRELAY || got.events.length > 0 || all.length === 1));
   };
+  var withoutBareWord = (got) => answeredWell(got) || !(BITRELAY in got.relays) ? got : { ...got, relays: Object.fromEntries(Object.entries(got.relays).filter(([url]) => url !== BITRELAY)) };
   async function queryBacked(relays, filter, timeoutMs = 4e3, o = {}) {
     const query = o.query ?? queryRelays;
     const now = o.now ?? (() => Date.now());
@@ -13357,11 +13398,12 @@ postMessage({ t: "started" });
     let known = {};
     const onRest = (whole2) => {
       learnFrom(Object.fromEntries(Object.entries(whole2.relays).filter(([url]) => known[url] === void 0)), now());
-      o.onRest?.(whole2);
+      o.onRest?.(withoutBareWord(whole2));
     };
-    const got = await query(relays, filter, timeoutMs, o.soonMs === void 0 ? each : { ...each, soonMs: o.soonMs, onRest });
-    known = got.relays;
-    learnFrom(got.relays, now());
+    const all = await query(relays, filter, timeoutMs, o.soonMs === void 0 ? each : { ...each, soonMs: o.soonMs, onRest });
+    known = all.relays;
+    learnFrom(all.relays, now());
+    const got = withoutBareWord(all);
     if (!mayAskBackUp(relays, o) || answeredWell(got)) return got;
     const more = (await foundRelays({ not: relays, ...o })).open.slice(0, BACKUP_AT_ONCE);
     if (!more.length) return got;

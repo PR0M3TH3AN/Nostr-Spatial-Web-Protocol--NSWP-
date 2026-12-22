@@ -42,6 +42,12 @@
   (`packages/sdk/test/bitrelay-silent.test.ts`). The Grove opens as soon
   either way, and its room asks BitRelay for nothing live
   (`trials/bitrelay-silent.mjs`).
+- **Its limits on questions** (found by BitFeed, 2026-12-22): 100 values of
+  a tag, 500 authors and 8 filters in one, 20 open on a connection. Of the
+  kit's own, only the ratings of more than 100 doors could pass one, and the
+  command line's look for more than 100 worlds. `queryRelays` now asks in
+  parts, so a world's own questions through it are safe too. The kit has
+  never had more than 8 open on a connection.
 - **Removing it.** Someone whose own relay list (NIP-65) leaves it out has
   nothing of theirs sent there. Public things, such as names and scores, may
   still be looked for on it. Until "Your relays" is built, that list is

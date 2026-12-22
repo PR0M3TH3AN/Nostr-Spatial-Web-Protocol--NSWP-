@@ -544,6 +544,11 @@ const answeredWell = (got: QueryResult): boolean => {
   const all = Object.entries(got.relays);
   return all.some(([url, said]) => said === "eose" && (url !== BITRELAY || got.events.length > 0 || all.length === 1));
 };
+/**
+ * The answer without BitRelay's "nothing here", where no other relay answered: whoever reads it to say "there is none"
+ * (no name, no scores, nobody blocked) is told instead that nobody answered.
+ */
+const withoutBareWord = (got: QueryResult): QueryResult => (answeredWell(got) || !(BITRELAY in got.relays) ? got : { ...got, relays: Object.fromEntries(Object.entries(got.relays).filter(([url]) => url !== BITRELAY)) });
 
 /**
  * Ask relays, and where none of them answers, ask a few that monitors have found working. The same call as the
@@ -557,11 +562,12 @@ export async function queryBacked(relays: string[], filter: Filter | Filter[], t
   let known: Record<string, string> = {};
   const onRest = (whole: QueryResult) => {
     learnFrom(Object.fromEntries(Object.entries(whole.relays).filter(([url]) => known[url] === undefined)), now());
-    o.onRest?.(whole);
+    o.onRest?.(withoutBareWord(whole));
   };
-  const got = await query(relays, filter, timeoutMs, o.soonMs === undefined ? each : { ...each, soonMs: o.soonMs, onRest });
-  known = got.relays;
-  learnFrom(got.relays, now());
+  const all = await query(relays, filter, timeoutMs, o.soonMs === undefined ? each : { ...each, soonMs: o.soonMs, onRest });
+  known = all.relays;
+  learnFrom(all.relays, now());
+  const got = withoutBareWord(all);
   if (!mayAskBackUp(relays, o) || answeredWell(got)) return got;
   const more = (await foundRelays({ not: relays, ...o })).open.slice(0, BACKUP_AT_ONCE);
   if (!more.length) return got;

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { finalizeEvent, publishEvent, queryRelays, RELAY_KEEP_MS, RELAY_SUBS_PER_SOCKET } from "../src/index.js";
+import { finalizeEvent, publishEvent, queryRelays, RELAY_ASK_MOST, RELAY_KEEP_MS, RELAY_SUBS_PER_SOCKET, relayQuestions } from "../src/index.js";
 import { TEST_KEY_1 } from "./helpers.js";
 
 // Askings of one relay share its connection (core relay.ts, RELAY_KEEP_MS): what reaches the relay is the same
@@ -37,6 +37,9 @@ const relays = (how: Record<string, "silent" | "noEnd" | "drops" | "ok" | "tampe
       const say = (w: unknown[]) => setTimeout(() => this.readyState === 1 && this.onmessage?.({ data: JSON.stringify(w) }), way === "slow" ? 300 : 2);
       if (word[0] === "EVENT") return say(["OK", (word[1] as { id: string }).id, true, ""]);
       if (word[0] !== "REQ" || way === "silent") return;
+      // As BitRelay does: a question over its size is refused whole.
+      if (way === "strict" && (word.length - 2 > 8 || (word.slice(2) as { "#a"?: string[] }[]).reduce((n, f) => n + (f["#a"]?.length ?? 0), 0) > 100)) return say(["CLOSED", word[1], "blocked: too many tag values"]);
+      if (way === "refuses the second" && said.filter((s) => s.url === this.url && s.word[0] === "REQ").length === 2) return say(["CLOSED", word[1], "error: too much"]);
       const kinds = word.slice(2).flatMap((f) => (f as { kinds: number[] }).kinds);
       // A hostile relay answers at once, each note tampered under its genuine id and signature: a name taken off a list.
       if (way === "tampers") {
@@ -183,6 +186,40 @@ describe("a relay's connection, shared", () => {
     await Promise.all(Array.from({ length: RELAY_SUBS_PER_SOCKET + 1 }, () => queryRelays(["wss://busy.example"], { kinds: [1] }, 1000)));
     expect(made.length).toBe(2);
     expect(said.filter((s) => s.word[0] === "REQ").length).toBe(RELAY_SUBS_PER_SOCKET + 1);
+  });
+
+  describe("a question too large for one", () => {
+    const many = Array.from({ length: 250 }, (_, i) => `37303:${"a".repeat(64)}:place-${i}`);
+    it("goes in parts, one open at a time, to the end, and every value is asked for once", async () => {
+      const { made, said } = relays({ "wss://strict.example": "strict" });
+      const got = await queryRelays(["wss://strict.example"], { kinds: [1], "#a": many }, 1000);
+      expect(got.relays).toEqual({ "wss://strict.example": "eose" });
+      expect(got.events).toHaveLength(1);
+      expect(made).toHaveLength(1);
+      const reqs = said.filter((s) => s.word[0] === "REQ");
+      expect(reqs.flatMap((r) => (r.word[2] as { "#a": string[] })["#a"])).toEqual(many);
+      expect(new Set(reqs.map((r) => r.word[1])).size).toBe(3);
+      let open = 0;
+      for (const { word } of said) expect((open += word[0] === "REQ" ? 1 : word[0] === "CLOSE" ? -1 : 0)).toBeLessThanOrEqual(1);
+      expect(open).toBe(0);
+    });
+
+    it("has no answer where a relay refuses one part of it", async () => {
+      relays({ "wss://r.example": "refuses the second" });
+      expect((await queryRelays(["wss://r.example"], { kinds: [1], "#a": many }, 1000)).relays).toEqual({ "wss://r.example": "closed: error: too much" });
+    });
+
+    it("is cut by tag, by author and by filter; one that fits is left as it is", () => {
+      const fits = [{ kinds: [1], "#a": many.slice(0, 100), limit: 5 }];
+      expect(relayQuestions(fits)).toEqual([fits]);
+      const parts = relayQuestions([{ "#a": many, "#t": many, limit: 5 }]);
+      expect(parts.flat()).toHaveLength(9);
+      expect(parts.every((p) => p.reduce((n, f) => n + f["#a"]!.length, 0) <= RELAY_ASK_MOST.tagValues)).toBe(true);
+      expect(relayQuestions(Array.from({ length: 8 }, (_, i) => ({ authors: ["a"], "#d": [String(i)] })))).toHaveLength(1);
+      expect(parts.flat().every((f) => f["#a"]!.length <= RELAY_ASK_MOST.tagValues && f["#t"]!.length <= RELAY_ASK_MOST.tagValues && f.limit === 5)).toBe(true);
+      expect(relayQuestions([{ authors: Array.from({ length: 1001 }, (_, i) => String(i)) }]).flat().map((f) => f.authors!.length)).toEqual([500, 500, 1]);
+      expect(relayQuestions(Array.from({ length: 20 }, () => ({ kinds: [1] }))).map((p) => p.length)).toEqual([8, 8, 4]);
+    });
   });
 
   it("publishing shares the connection with an asking, and still waits for its own OK", async () => {

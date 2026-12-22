@@ -2,6 +2,7 @@ import { BITRELAY, finalizeEvent, getPublicKey, LIVE_RELAYS, queryRelays, RELAY_
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createProfiles } from "../src/profiles.js";
 import { askOwn, askSoon, askWell, forgetRelays, publishBacked, relaysWell, sendWell } from "../src/relay-book.js";
 
 /**
@@ -21,6 +22,9 @@ let list: NostrEvent | null;
 let has: boolean;
 let bitrelayHas: boolean;
 let asked: string[];
+/** What BitRelay refuses every question with, and whether the others do too. */
+let closes: string | null;
+let everyCloses: boolean;
 class Socket {
   static OPEN = 1;
   readyState = 0;
@@ -41,6 +45,7 @@ class Socket {
     const say = (word: unknown[]) => this.readyState === 1 && this.onmessage?.({ data: JSON.stringify(word) });
     setTimeout(() => {
       if (type === "EVENT") return void say(["OK", (sub as NostrEvent).id, true, ""]);
+      if (closes && (it || everyCloses)) return void say(["CLOSED", sub, closes]);
       if (first.kinds?.includes(10002) && list) say(["EVENT", sub, list]);
       if (first.kinds?.includes(30078) && (it ? bitrelayHas : has)) say(["EVENT", sub, note]);
       say(["EOSE", sub]);
@@ -63,6 +68,7 @@ beforeEach(() => {
   vi.stubGlobal("WebSocket", Socket);
   forgetRelays();
   [bitrelayMs, othersMs, list, has, bitrelayHas, asked] = [200, 200, null, false, false, []];
+  [closes, everyCloses] = [null, false];
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -134,6 +140,38 @@ describe("a BitRelay that never answers", () => {
     bitrelayMs = null;
     await timed(() => own(withIt));
     expect(asked.filter((u) => u.startsWith(BITRELAY))).toHaveLength(1);
+  });
+});
+
+describe("a refusal, or BitRelay's word alone, where no other relay answers", () => {
+  it("is nobody answering, not 'there is none'", async () => {
+    othersMs = null;
+    for (const refuses of [null, "blocked: too many tag values", "rate-limited: slow down"]) {
+      forgetRelays();
+      closes = refuses;
+      const got = (await timed(() => askWell(filter, { own: [], usual: withIt }))).got;
+      expect(Object.values(got.relays)).not.toContain("eose");
+      const soon = (await timed(() => new Promise<string[]>((done) => void askSoon(filter, { own: [], usual: withIt }, (all) => done(Object.values(all?.relays ?? {})))))).got;
+      expect(soon).not.toContain("eose");
+    }
+  });
+
+  it("so someone's name isn't put down as none for the day", async () => {
+    othersMs = null;
+    const kept = new Map<string, string>();
+    const book = createProfiles({ relays: withIt, storage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } as never });
+    await timed(() => book.fetch([me]));
+    expect(book.get(me)).toBeNull();
+    othersMs = 200;
+    forgetRelays();
+    await timed(() => book.fetch([me], { fresh: true }));
+    expect(book.get(me)).not.toBeNull();
+  });
+
+  it("from every relay leaves a look at 'unreached'", async () => {
+    closes = "blocked: too many tag values";
+    everyCloses = true;
+    expect((await timed(() => own(withIt))).got.state).toBe("unreached");
   });
 });
 

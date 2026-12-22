@@ -347,6 +347,40 @@ export const RELAY_KEEP_MS = 30_000;
  * connection meets no more on one than it can take (many allow 10 to 20).
  */
 export const RELAY_SUBS_PER_SOCKET = 8;
+/**
+ * The most one question may hold, over all its filters: values of one tag, authors, and filters. BitRelay refuses a larger
+ * one whole (2026-12-22), and with it whatever only it has, so `queryRelays` asks such a question in parts.
+ */
+export const RELAY_ASK_MOST = { tagValues: 100, authors: 500, filters: 8 } as const;
+
+/** These filters as questions of a size every relay takes (`RELAY_ASK_MOST`). A `limit` then holds for each part. */
+export function relayQuestions(filters: readonly Filter[]): Filter[][] {
+  const mostOf = (key: string) => (key.startsWith("#") ? RELAY_ASK_MOST.tagValues : key === "authors" ? RELAY_ASK_MOST.authors : Infinity);
+  const small: Filter[] = [];
+  const cut = (f: Filter): void => {
+    for (const [key, list] of Object.entries(f)) {
+      const most = mostOf(key);
+      if (!Array.isArray(list) || list.length <= most) continue;
+      for (let i = 0; i < list.length; i += most) cut({ ...f, [key]: list.slice(i, i + most) });
+      return;
+    }
+    small.push(f);
+  };
+  filters.forEach(cut);
+  const questions: Filter[][] = [];
+  let held: Record<string, number> = {};
+  for (const f of small) {
+    const sizes = Object.entries(f).flatMap(([key, list]): [string, number][] => (Array.isArray(list) && mostOf(key) < Infinity ? [[key, list.length]] : []));
+    const last = questions.at(-1);
+    if (last && last.length < RELAY_ASK_MOST.filters && sizes.every(([key, n]) => (held[key] ?? 0) + n <= mostOf(key))) last.push(f);
+    else {
+      questions.push([f]);
+      held = {};
+    }
+    for (const [key, n] of sizes) held[key] = (held[key] ?? 0) + n;
+  }
+  return questions;
+}
 
 /**
  * Signing in to a relay that asks (NIP-42): given the relay's address and the challenge it sent on this connection,
@@ -552,6 +586,9 @@ function leaveRelay(c: RelayConn, user: RelayUser): void {
  * it is handed that relay's address and the challenge it sent, and the asking is made again once the relay takes the
  * sign-in. Without it, such a relay's status says it was refused, as before.
  *
+ * A question too large for some relays (`RELAY_ASK_MOST`) is asked in parts, one after another on the same connection:
+ * a relay has answered once it has answered them all, and one that refuses any has not.
+ *
  * `soonMs` answers soon after the first relay that finishes, with `early: true`. The first to answer may hold an older
  * version of a note that is replaced, so whoever uses it takes what `onRest` (or `onEvent`) brings after.
  */
@@ -559,6 +596,7 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
   // Several filters go in one REQ (NIP-01): a relay sends what any of them matches, then one EOSE.
   const filters = Array.isArray(filter) ? filter : [filter];
   if (!filters.length) return { events: [], relays: {} };
+  const parts = relayQuestions(filters);
   const byId = new Map<string, NostrEvent>();
   const status: Record<string, string> = {};
   let soon: ReturnType<typeof setTimeout> | undefined;
@@ -576,7 +614,9 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
     urls.map(
       (url) =>
         new Promise<void>((resolve) => {
-          const subId = `nswp-${Math.random().toString(36).slice(2, 10)}`;
+          const name = `nswp-${Math.random().toString(36).slice(2, 10)}`;
+          let part = 0;
+          let subId = name;
           let conn: RelayConn | null = null;
           let asked = false;
           const joinedAt = Date.now();
@@ -620,7 +660,7 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
             opened() {
               if (status[url] || asked || !conn) return;
               asked = true;
-              conn.ws.send(JSON.stringify(["REQ", subId, ...filters]));
+              conn.ws.send(JSON.stringify(["REQ", subId, ...parts[part]!]));
               const now = Date.now();
               hardest = now + timeoutMs + fair;
               // Opened late: a fair moment to answer from now, not only what is left of the bound.
@@ -647,7 +687,14 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
                 }
                 // Still sending: a fair moment from the last thing it sent (after the checking, which takes the time).
                 deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
-              } else if (data[0] === "EOSE") done("eose");
+              } else if (data[0] === "EOSE") {
+                if (part + 1 >= parts.length || !conn) return done("eose");
+                // The next part, once this one is closed: a relay has one question of this asking open at a time.
+                conn.ws.send(JSON.stringify(["CLOSE", subId]));
+                subId = `${name}-${++part}`;
+                deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
+                conn.ws.send(JSON.stringify(["REQ", subId, ...parts[part]!]));
+              }
               else if (data[0] === "CLOSED") {
                 const c = conn;
                 if (!o.auth || signing || !c || !wantsAuth(data[2])) return done(`closed: ${String(data[2] ?? "")}`);
@@ -660,7 +707,7 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
                   if (status[url]) return;
                   if (!ok || c.ended) return done(refused);
                   try {
-                    c.ws.send(JSON.stringify(["REQ", subId, ...filters]));
+                    c.ws.send(JSON.stringify(["REQ", subId, ...parts[part]!]));
                   } catch {
                     return done(refused);
                   }

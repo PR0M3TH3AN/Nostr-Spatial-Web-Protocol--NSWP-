@@ -1,5 +1,6 @@
 // A world opened with BitRelay connected but never answering (docs/backlog/bitrelay-default-relay.md): it must be
-// playing as soon as it is where BitRelay answers, and the room it joins must never ask BitRelay for anything.
+// playing as soon as it is where BitRelay answers, and the room it joins must never ask BitRelay for anything. With the
+// menu and the chat opened too, no question may be larger, nor more of them open at once, than BitRelay takes.
 //
 // The Grove from this checkout's own build (`node scripts/build-sites.mjs grove`), opened as a guest, by turns with
 // BitRelay answering and with it silent, each in a profile of its own so nothing is remembered. What is a stand-in:
@@ -31,15 +32,29 @@ async function open(silent) {
     if (!on.startsWith(dist) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
     return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: Object.assign({}, ...rules.filter((r) => r.fits.test(url.pathname)).map((r) => r.headers)), body: readFileSync(on) });
   });
-  /** The kinds each relay was asked for or sent. */
+  /** The kinds each relay was asked for or sent; and the largest questions, and the most open at once on a connection. */
   const kinds = {};
+  const most = { open: 0, filters: 0, values: 0, connections: 0 };
+  const sockets = {};
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
     const relay = ws.url().replace(/\/$/, "");
     const seen = (kinds[relay] ??= new Set());
+    const subs = new Set();
+    sockets[relay] = (sockets[relay] ?? 0) + 1;
+    most.connections = Math.max(most.connections, sockets[relay]);
     ws.onMessage((text) => {
       const [type, a, ...rest] = JSON.parse(String(text));
       if (type === "REQ") for (const f of rest) for (const k of f.kinds ?? ["any"]) seen.add(k);
       if (type === "EVENT") seen.add(a.kind);
+      if (type === "CLOSE") subs.delete(a);
+      if (type === "REQ") {
+        subs.add(a);
+        const values = {};
+        for (const f of rest) for (const [k, v] of Object.entries(f)) if (k.startsWith("#")) values[k] = (values[k] ?? 0) + v.length;
+        most.open = Math.max(most.open, subs.size);
+        most.filters = Math.max(most.filters, rest.length);
+        most.values = Math.max(most.values, 0, ...Object.values(values));
+      }
       if (silent && relay === BITRELAY) return;
       setTimeout(() => { try { ws.send(JSON.stringify(type === "EVENT" ? ["OK", a.id, true, ""] : ["EOSE", a])); } catch { /* gone */ } }, 80);
     });
@@ -50,9 +65,23 @@ async function open(silent) {
   await page.goto(`${origin}/`, { timeout: 120000 });
   const ready = await page.waitForFunction(() => window.__nswpTest?.state?.ready === true, null, { timeout: 120000, polling: 50 }).then(() => Math.round(performance.now() - from), () => null);
   if (ready !== null) await page.evaluate(() => window.__nswpTest.controls.run("desk-casual"));
-  await page.waitForTimeout(6000);
+  await page.waitForTimeout(3000);
+  // The menu opened on each of its tabs in turn, then the chat, which puts the menu away: what a visitor can have asked.
+  const tabs = ready === null ? { ids: [], chat: false } : await page.evaluate(async () => {
+    const t = window.__nswpTest;
+    const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+    t.hud.setOpen(true);
+    await wait(300);
+    const ids = [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll('[role="tab"][data-tab]')].map((b) => b.dataset.tab);
+    for (const id of ids) { t.hud.setOpen(true, id); await wait(400); }
+    for (let i = 0; i < 40 && !t.controls.view().chat.ready; i++) await wait(250);
+    t.hud.setChatOpen(true, "room");
+    await wait(300);
+    return { ids, chat: t.hud.chatOpen };
+  });
+  await page.waitForTimeout(3000);
   await ctx.close();
-  return { ready, kinds: Object.fromEntries(Object.entries(kinds).map(([k, v]) => [k, [...v]])) };
+  return { ready, most, tabs, kinds: Object.fromEntries(Object.entries(kinds).map(([k, v]) => [k, [...v]])) };
 }
 
 const runs = { answers: [], silent: [] };
@@ -69,9 +98,11 @@ const checks = [
   ["and never for anything live", all.every((x) => !(x.kinds[BITRELAY] ?? []).some(live))],
   ["the room did ask other relays for its live kinds", all.every((x) => Object.entries(x.kinds).filter(([r, k]) => r !== BITRELAY && k.some(live)).length >= 3)],
   ["no slower to open with BitRelay silent (a second at most, or a quarter)", silent - answers <= Math.max(1000, answers / 4)],
+  ["the menu was opened on its tabs, and the chat after", all.every((x) => x.tabs.ids.length >= 3 && x.tabs.chat)],
+  ["within what BitRelay takes: 20 questions open on a connection, 8 filters and 100 values of a tag in one", all.every((x) => x.most.open <= 20 && x.most.filters <= 8 && x.most.values <= 100)],
   ["no page errors", errors.length === 0],
 ];
-console.log(JSON.stringify({ readyMs: { answers: runs.answers.map((x) => x.ready), silent: runs.silent.map((x) => x.ready) }, kinds: runs.silent[0].kinds, errors }, null, 1));
+console.log(JSON.stringify({ readyMs: { answers: runs.answers.map((x) => x.ready), silent: runs.silent.map((x) => x.ready) }, kinds: runs.silent[0].kinds, most: all.map((x) => x.most), tabs: all[0].tabs, errors }, null, 1));
 for (const [name, ok] of checks) console.log(`${ok ? "✓" : "✗"} ${name}`);
 const failed = checks.filter(([, ok]) => !ok).length;
 console.log(failed ? `${failed} failed` : `all ${checks.length} passed`);
