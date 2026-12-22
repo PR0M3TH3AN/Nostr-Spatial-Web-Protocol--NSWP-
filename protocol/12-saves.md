@@ -119,11 +119,23 @@ the save on the device, and says so.
   they write to (NIP-65), or the usual ones if they have published none.
 - **Loads the newer** of the device's copy and the account's. A world that
   needs more than "newest wins" keeps what it needs to decide in `data`.
+- **Never signs an old save as if it were new.** Opening a world makes no
+  new save: only what the visitor does there does. A save that was signed
+  and hasn't reached enough relays is sent again as it is, with its own
+  time. Signed again, a copy from last week would replace yesterday's from
+  another device, which the relays that answered may not have had.
+- **Asks before it sends.** A save goes out only once the visitor's relays
+  have been asked what they hold. With none in reach, the world plays from
+  the device's copy and says so, and the save waits on the device.
+- **Keeps both where both went on.** Each copy on the device remembers which
+  of the account's it goes on from. Where the account has one it doesn't, the
+  newer is used and the other is kept on the device, for the visitor to go
+  back to.
 - **Says where it was kept** when that matters to the visitor: with their
   account, or on this device only.
 - **Asks nothing of a guest.** A guest's save stays on the device. Once
-  they sign in, loading it takes it up into their account, as it does any
-  save the device has that is newer than the account's.
+  they sign in, loading it takes it up into their account, once their relays
+  have been asked what is there.
 
 ## What it gives away
 

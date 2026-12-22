@@ -35,4 +35,6 @@ Protocol 12 ("What a world does") says the first half too.
 **What it must not do:** sign more often (a relay gives each person only so many records a day), or say "failed" to a
 visitor whose save is with their account.
 
-- **State:** asked 2026-12-21; the shape is settled with Worlds' proposal. Two pull requests, the first half first.
+- **State:** asked 2026-12-21; the shape is settled with Worlds' proposal. The first half is in review, for a release of its
+  own, 0.173.1 (the orchestrator, the same evening). It also sends a save too few relays took again when the world is next
+  opened. The rest of the second half follows.
