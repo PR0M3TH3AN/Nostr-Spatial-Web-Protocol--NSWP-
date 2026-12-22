@@ -49,10 +49,8 @@ Every sealed sale needs BitLogin to keep the key with the receipt, so that comes
 
 New versions are included unless the seller chooses "This version only". Two servers must hold a thing before it can be listed.
 
-## Open, for the owner
-
-For a paid world: may the buyer keep a copy, and bring people in to edit it? The recommendation is that the seller chooses, and
-both are off at first.
+For a paid world, the seller chooses whether a buyer may keep a copy, and whether they may bring people in to edit it. Both are
+off at first (the owner, 2026-12-22). Nothing to build for it yet: worlds are step 4.
 
 ## Not tried
 
