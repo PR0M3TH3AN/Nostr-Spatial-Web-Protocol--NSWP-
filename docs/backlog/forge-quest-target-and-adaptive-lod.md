@@ -12,6 +12,11 @@
   The laptop's half isn't set beside them yet.
 - **The laptop stands in for the Quest (2026-12-22):** the owner: "Using a target framerate on this laptop as a stand in
   for the quest." The laptop is measured on the build the Quest ran, view by view, and the target follows from it.
+- **A second test map (2026-12-22):** the owner: "can you setup a new test world with a button and bitpulse integration
+  so i can load it in and do a quest test on the new trees, terrain and water then we can run that test on the laptop and
+  get a new baseline performance target on this laptop so we can move faster without needed to test everything on quest?
+  make sure we have the latest Forge and BitBrowser live so i can check both at the same time." It is Palm Bay 640 m:
+  **Quest tests → Trees, land and sea**. Built; the Quest run and the laptop's own come next.
 - **Related:** [forge-engine-areas](forge-engine-areas.md), [forge-roadmap-survey-and-far-lod](forge-roadmap-survey-and-far-lod.md),
   docs/owner-quest-checks.md (check 113).
 
@@ -29,6 +34,28 @@ repeatable from a recipe link and the wrist, so anyone can run it and compare. G
    means the Quest near 72 fps". It goes into AREAS.md's budgets and every Forge PR reports against it.
 4. **Kept honest:** the ratio is measured again whenever BitBrowser, the Quest's software or the renderer changes a
    lot. Draws and triangles are compared directly, since they don't depend on the machine.
+
+### The first figures side by side (2026-12-22, Bellwater 640 m, Forge 0801d858)
+
+The laptop draws the same nine views at the Quest's eye size, 1680 × 1760 for each eye, and times its graphics chip. Two
+passes on a quiet laptop. The Quest's figures are the owner's two runs in the Quest's own browser.
+
+| View | Laptop graphics, two passes (ms) | Quest 3S, frames a second |
+| --- | --- | --- |
+| fires | 21.5, 24.3 | 58.7 |
+| falls | 24.5, 26.3 | 61.7 |
+| forest | 16.2, 13.9 | 71.8 |
+| village | 20.2, 13.5 | 71.0 |
+| crossing | 15.9, 20.4 | 70.7 |
+| pass | 15.8, 19.9 | 68.5 |
+| east | 16.2, 16.1 | 67.7 |
+| tower | 17.0, 11.6 | 66.5 |
+| return | 22.5, 22.4 | 57.7 |
+
+**The working rule:** a view that takes the laptop about 16 ms or less is near 72 frames on the Quest. One that takes 21 ms or
+more is well short of it. Between the two the laptop can't say: its passes differ by up to 7 ms on the same view, so nothing
+there is a gain or a loss until it repeats. The rule holds for the Quest's own browser on this one build and map. Palm Bay
+tests it on plants and sea. BitBrowser runs slower and needs a rule of its own.
 
 ## Part 2: detail that adjusts itself (the real goal)
 
