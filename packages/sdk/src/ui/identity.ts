@@ -14,10 +14,11 @@
  */
 import { encodeNpub, getPublicKey, shortNpub, signerAt, verifyRoomPass, type NostrEvent } from "@nswp/core";
 import { askClientForSignIn, onClientScreen } from "../client-frame.js";
-import { arrival, namedHere, portal, signerRetry, type GoOptions } from "../index.js";
+import { arrival, namedHere, portal, signerRetry, type GoOptions, type StayedWhy } from "../index.js";
 import { createPaidGate, type PaidGate, type PaidGateOptions } from "../front-room.js";
 import { createPeople, type People } from "../people.js";
-import { createSaves, type Saves } from "../saves.js";
+import { leavingOnPurpose } from "../leaving.js";
+import { createSaves, OTHER_SAVES, type Saves } from "../saves.js";
 import { createWorldSigner, type WorldSigner } from "../signer.js";
 import type { Controls, UiAction, UiCard, UiSection } from "./model.js";
 import { offerSignIn } from "./sign-in-here.js";
@@ -213,12 +214,19 @@ const leave = async (controls: Controls, what: "identity" | "look", leaving: Lea
   going = true;
   const host = identityHost() ?? "your own client";
   controls.say(what === "look" ? `Taking you to ${host} to change how you look.` : `Taking you to ${host} to say who you are.`);
+  // Still here after all: the row works again, and the world lets them go on (its own `stayed`).
+  let to: GoOptions = {};
+  const stayed = (why: StayedWhy) => {
+    going = false;
+    to.stayed?.(why);
+  };
   try {
-    if (await portal.ask(what, await leaving({ title: what === "look" ? "Your look" : "Who you are", address: host }))) return;
+    to = await leaving({ title: what === "look" ? "Your look" : "Who you are", address: host });
+    if (await portal.ask(what, { ...to, stayed })) return;
   } catch {
     /* they stay */
   }
-  going = false;
+  stayed("failed");
 };
 
 /**
@@ -352,7 +360,69 @@ let kept: Saves | null = null;
  * visitor who is signed in here. One for the page, using the page's one signer.
  */
 export function worldSaves(): Saves {
-  return (kept ??= createSaves({ signer: () => (signerNamed() ? worldSigner() : null) }));
+  return (kept ??= createSaves({ signer: () => (signerNamed() ? worldSigner() : null), onNews: (words) => (savesSay ? savesSay(words) : void savesNews.push(words)) }));
+}
+/** What the visitor should hear about their saves, until the menu is there to say it. */
+const savesNews: string[] = [];
+let savesSay: ((words: string) => void) | null = null;
+
+/** How long a press on "Use your other save" waits for the second. */
+const USE_OTHER_MS = 20_000;
+/**
+ * The way back to a save that was set aside (saves.ts, `others`), under You, and the words said when one is: a row for
+ * each, there only while there is one. Two presses, as the world opens again with it. `addViewControls` adds these.
+ */
+export function addSavesControls(controls: Controls, opts: { presenting?: () => boolean; saves?: () => Saves; reload?: () => void } = {}): void {
+  const saves = opts.saves ?? worldSaves;
+  let sure: { slot: string; at: number; until: number } | null = null;
+  let busy = false;
+  const one = (i: number) => saves().others()[i];
+  const isSure = (o: { slot: string; at: number } | undefined) => !!o && !!sure && sure.slot === o.slot && sure.at === o.at && Date.now() < sure.until;
+  const when = (at: number) => new Date(at * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const reload =
+    opts.reload ??
+    (() => {
+      leavingOnPurpose();
+      location.reload();
+    });
+  controls.add(
+    ...Array.from({ length: OTHER_SAVES.most }, (_, i) => ({
+      id: `other-save-${i}`,
+      section: "you",
+      icon: "turn" as const,
+      label: () => {
+        const o = one(i);
+        return !o ? "" : isSure(o) ? "Yes, use that save" : `Use your other save, ${when(o.at)}`;
+      },
+      hidden: () => !one(i),
+      act: () => {
+        const o = one(i);
+        if (!o || busy) return;
+        if (!isSure(o)) {
+          sure = { slot: o.slot, at: o.at, until: Date.now() + USE_OTHER_MS };
+          controls.say(`Use the save from ${when(o.at)}?`, `Press again to use it. The world opens again with it${opts.presenting?.() ? ", which leaves VR" : ""}. The save you have now is kept, so you can come back to it.`);
+          controls.add();
+          return;
+        }
+        busy = true;
+        void saves()
+          .useOther(o.slot, o.at)
+          .catch(() => null)
+          .then((r) => {
+            busy = false;
+            sure = null;
+            if (r && r.kept !== "nowhere") return reload();
+            controls.say(r?.said ?? "That save couldn't be used just now.");
+            controls.add();
+          });
+      },
+    })),
+  );
+  saves().onOthers(() => controls.add());
+  if (!opts.saves) {
+    savesSay = (words) => controls.say(words);
+    for (const words of savesNews.splice(0)) controls.say(words);
+  }
 }
 
 /**

@@ -338,7 +338,7 @@ describe("crossing into a world made in another engine", () => {
   });
   it("brings the room up before a visitor leaves by any way out, and names a sign-in address's row over the old one", () => {
     const engine = src("engine.ts");
-    for (const way of ["portal.go(dest, st)", "portal.home(st)", "portal.doors(st)"]) expect(engine).toContain(`leaveThen(`), expect(engine).toContain(way);
+    for (const way of ["portal.go(dest, st)", "portal.home({ ...st, stayed })", "portal.main({ ...st, stayed })", "portal.doors({ ...st, stayed })"]) expect(engine).toContain(`leaveThen(`), expect(engine).toContain(way);
     const menu = src("engine-menu.ts");
     expect(menu).toContain("signerAction(c,");
     // The guest's row is no second sign-in where a signer is named, and leads only towards a client the page names.

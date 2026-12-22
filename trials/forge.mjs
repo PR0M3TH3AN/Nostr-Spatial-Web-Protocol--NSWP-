@@ -244,6 +244,18 @@ async function open(ctx, query = "") {
     }
   };
   const ev = (fn, arg) => page.evaluate(fn, arg);
+  // A new map stays hidden until it is framed as the overview. Shown at life size before that, it would be a real fault.
+  await page.addInitScript(() => {
+    if (top !== window) return;
+    const look = () => {
+      let scene = window.__nswpTest?.console?.group;
+      while (scene?.parent) scene = scene.parent;
+      const map = scene?.getObjectByName("forge-terrain");
+      if (map?.visible && window.__nswpTest.state["forge-open"]) window.__shownFirst = map.scale.x === 1 ? "life size" : "overview";
+      else requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
   await page.goto(`${WORLD}/${query}`, { timeout: 60000 });
   const ready = await until(() => errors.length || ev(() => window.__nswpTest?.state?.ready === true && window.__nswpTest?.state?.["forge-ready"] === true), 120000);
   if(!ready || errors.length) throw Error("Forge startup failed " + errors.slice(0,2).join(" "));
@@ -280,7 +292,13 @@ async function open(ctx, query = "") {
     await page.screenshot({ path });
     shots.push(path);
   };
-  return { page, errors, until, ev, forge, frames, settled, press, shot };
+  /** What a new map opened as. "Ready" comes one drawn frame before the overview, and on a busy machine that is a while. */
+  const opened = async () => {
+    await until(async () => (await forge()).overview, 2000);
+    const f = await forge(), shownFirst = await ev(() => window.__shownFirst ?? "nothing");
+    return { ok: f.overview && shownFirst === "overview", shownFirst, forge: f };
+  };
+  return { page, errors, until, ev, forge, frames, settled, press, shot, opened };
 }
 
 /** A drag across the view by real mouse presses, from (x0, y0) to (x1, y1) in steps. */
@@ -1156,6 +1174,43 @@ async function highlandTrial() {
       const west=await move("west",0);
       check("districts verify and restore exact root",first&&first===west&&east!==first,{first,east,west});
       check("private atlas stays local",!reports.length&&!editor.errors.length,editor.errors);
+      return;
+    }
+    if(LARGE && process.argv.includes("--load-steps")){
+      // The added-load test: offered in a made-up headset only, and never sent.
+      await enterStereo();
+      const items=()=>ev(()=>window.__nswpTest.controls.view().sections.flatMap(s=>s.items).filter(i=>/^forge-(route|steps)/.test(i.id)).map(i=>[i.id,i.label]));
+      const press=id=>ev(id=>window.__nswpTest.controls.run(id),id);
+      const has=async id=>(await items()).some(([i])=>i===id);
+      page.on("console",m=>{if(m.text().startsWith("FORGE-PERF tries"))console.log(m.text());});
+      await press("forge-steps");
+      check("load steps: nothing starts before Start",await h.until(()=>has("forge-route-start"),5000)&&!await has("forge-route-verdict"),await items());
+      await press("forge-route-start");
+      if(!await h.until(async()=>/forge-route-(verdict|status)/.test(JSON.stringify(await items())),280000))throw Error("Timeout "+JSON.stringify(await items()));
+      const lines=Object.fromEntries(await items());
+      console.log("Load steps",lines);
+      check("load steps: a result, no Send",/^Not a real headset, .+ (3 ms more page work made|No answer)/.test(lines["forge-route-verdict"])&&!Object.keys(lines).some(id=>id.includes("-share-")),lines);
+      await h.shot("load-steps");
+      const download=page.waitForEvent("download",{timeout:5000});
+      await press("forge-route-save");
+      const data=JSON.parse(readFileSync(await (await download).path(),"utf8")), r=data.readout.rows;
+      const each=k=>[0,4,8].map(i=>[r[i],r[i+1],r[i+2],r[i+3]].map(x=>x[k]));
+      console.log("Load steps: loops",data.loops,data.loopsFrom,"work",JSON.stringify(each("workMs")),"graphics",JSON.stringify(each("gpuMs")),"fps",JSON.stringify(each("fps")));
+      // The middle of the three places: a busy computer's own times drift by milliseconds between one step and the next.
+      const grew=(k,step)=>each(k).map(x=>x[step]-(x[0]+x[3])/2).sort((a,b)=>a-b)[1];
+      const work=[grew("workMs",1),grew("workMs",2)], drawing=[grew("gpuMs",1),grew("gpuMs",2)];
+      check("load steps: twelve, and page work grew by 3 ms where it was added",r.length===12&&Math.abs(work[0]-3)<1.5&&Math.abs(work[1])<1.5,[work,each("workMs")]);
+      check("load steps: graphics grew by about 3 ms where it was added",Math.abs(drawing[0])<1.5&&drawing[1]>1.5&&drawing[1]<6,[drawing,each("gpuMs")]);
+      // A second run to compare with: the same load, without looking for one.
+      await press("forge-route-discard");await press("forge-steps");
+      const offered=await items();
+      await press("forge-route-again");await h.shot("load-steps-again");await press("forge-route-start");
+      if(!await h.until(async()=>/forge-route-(verdict|status)/.test(JSON.stringify(await items())),200000))throw Error("Timeout "+JSON.stringify(await items()));
+      const once=page.waitForEvent("download",{timeout:5000}), told=Object.fromEntries(await items())["forge-route-same"];
+      await press("forge-route-save");
+      const again=JSON.parse(readFileSync(await (await once).path(),"utf8"));
+      check("load steps: a second run can use the first one's load",again.loopsFrom==="fixed"&&JSON.stringify(again.loops)===JSON.stringify(data.loops)&&/^Same load/.test(told),[data.loops,again.loops,again.loopsFrom,told,offered]);
+      check("load steps: nothing sent, no errors",!reports.length&&!h.errors.length&&data.vr===null&&data.frameParts===null,[reports.length,h.errors]);
       return;
     }
     if(LARGE && process.argv.includes("--route-test")){
@@ -3443,7 +3498,8 @@ async function worldTrials() {
       await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
       await m.frames(4);
     };
-    check("plants: starts in overview", (await m.forge()).overview, await m.forge());
+    const opening = await m.opened();
+    check("plants: starts in overview", opening.ok, opening);
     const rootY = () => m.ev(() => {
       let scene = window.__nswpTest.console.group;
       while (scene.parent) scene = scene.parent;
@@ -3570,7 +3626,8 @@ async function worldTrials() {
     const doors = await ev(() => window.__nswpTest.doors());
     const mainDoor = await ev(() => window.__nswpTest.state.mainDoor);
     check("arrive: no kit door in the workspace", mainDoor === null, mainDoor);
-    check("arrive: blank overview with no preset doors", doors.length === 0 && (await a.forge()).overview, doors);
+    const blank = await a.opened();
+    check("arrive: blank overview with no preset doors", doors.length === 0 && blank.ok, { doors, ...blank });
     // Enter VR is offered only where a headset is (a desk without one is shown none): the headset part below goes in
     // by a real press of it.
     const menu = await hud.getByRole("button", { name: /menu/i }).first().isVisible({ timeout: 5000 }).catch(() => false);
@@ -4066,7 +4123,8 @@ async function worldTrials() {
       await frames(5);
     };
     const scene = () => ev(() => window.__forge.recipe().studio);
-    check("build: blank studio in overview", (await forge()).overview, await forge());
+    const blank = await h.opened();
+    check("build: blank studio in overview", blank.ok, blank);
     const before = await forge();
     await click("Room");
     await drag(page,[453,243],[597,360],5);
@@ -4178,7 +4236,8 @@ async function worldTrials() {
       await page.mouse.up();
       await frames(6);
     };
-    check("freehand: blank studio in overview", (await forge()).overview, await forge());
+    const blank = await h.opened();
+    check("freehand: blank studio in overview", blank.ok, blank);
     const before=await forge();
     await click("Wall");
     await click("Trace");
@@ -4307,8 +4366,8 @@ async function worldTrials() {
       await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
       await frames(4);
     };
-    const before = await forge();
-    check("erode: blank studio in overview", before.overview, before);
+    const blank = await h.opened(), before = blank.forge;
+    check("erode: blank studio in overview", blank.ok, blank);
     await click("Erode");
     await click("Runoff");
     await click("Medium");

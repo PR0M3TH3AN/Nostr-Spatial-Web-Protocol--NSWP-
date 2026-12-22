@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HeadsetLoad, loadOf } from "../src/headset-load.js";
-import { chipLine, DrawnRun, drawnLine, knownRate, rateOf, speedAllowed, speedReport, SpeedShare, visitLine, watchVR, type Measured } from "../src/speed-report.js";
+import { chipLine, DrawnRun, drawnLine, knownRate, rateOf, speedAllowed, speedReport, stepsReport, SpeedShare, visitLine, watchVR, type Measured } from "../src/speed-report.js";
+import { loadSteps, loadTest, loadViews, type Steps } from "../src/added-load.js";
 import type { Ran } from "../src/ran.js";
 import route from "../src/benchmark-route.json";
 import type { Readout, ReadoutRow } from "../src/test-readout.js";
@@ -287,7 +288,7 @@ it("shows the headset's load before Send, and marks the report that has it as a 
   share.offer(views, { ...plain, load: loadOf(worked)! }, sample);
   expect(label("load")).toBe("Headset over the whole test: graphics chip 88%, 97% at most · processor 41%, 55% at most · graphics clock 545 MHz, 492 at the lowest · " +
     "graphics 13.1 ms a frame, 15.9 at most · 2210 MiB of memory free · heat light · battery 70% · 12 frames shown again");
-  expect([rows.new.hidden(), label("new")]).toEqual([false, "These headset figures are new, so it goes marked as a test."]);
+  expect([rows.new.hidden(), label("new")]).toEqual([false, "The headset's own figures are new here, so this goes marked as a test. It is a real run, but BitPulse keeps it out of the averages and comparisons."]);
   await press("send");
   const { seconds, ...rest } = worked;
   expect(JSON.parse(body(0))).toMatchObject({ v: 4, synthetic: true, load: { seconds, ...rest } });
@@ -393,4 +394,65 @@ it("leaves the load unknown when the browser can't, won't or never answers, and 
   expect(await ends({ can, load: async (w: string) => (w === "start" ? true : { load: null }) })).toBeNull();
   const odd = await ends({ can, load: async (w: string) => (w === "start" ? true : { load: { ...worked, gpuPct: [88, 140], heat: "melting", battery: "70", cpuPct: [1, null] } }) });
   expect(odd).toEqual({ ...worked, gpuPct: [88, 140], heat: null, battery: null, cpuPct: null });
+});
+
+const parts = [360, 1390, 1490, 600, 700, 300, 400, 20, 120, 10, 110, 200, 300];
+const steps: Steps = {
+  loops: [220, 180, 204], loopsFrom: "measured", frameParts: Array.from({ length: 12 }, (_, i) => (i === 4 ? null : parts)),
+  vr: { hz: 72, foveationLevel: 2, cpuLevel: 4, gpuLevel: 4, cpuMHz: [1382, 1382], busiestCorePct: [70, 95], overlapFrames: false, positionAgeMs: [5560, 6950, 6812] },
+};
+const twelve: Readout = {
+  ...views, test: "steps", warmupS: 1, seconds: 5,
+  rows: loadViews.flatMap((v) => loadSteps.map((s) => ({ ...row(v + ", " + s), gpuMs: 10.2, refreshes: [400, 28, 2, 0] as [number, number, number, number] }))),
+};
+const loaded: Measured = { ...plain, graphics: "bitbrowser", chips: twelve.rows.map(() => chip), load: worked as never, steps };
+
+it("builds the added-load report from the speed test's fields and its own, in their order", () => {
+  const body = stepsReport(twelve, loaded, { ran }, build)!;
+  expect(body).toMatchObject({ v: 5, test: "steps", map: "bellwater640", synthetic: true, seconds: 5, warmupS: 10, workAdded: 300, loops: [220, 180, 204], loopsFrom: "measured", ran, load: worked });
+  expect(Object.keys(body)).toEqual([
+    ...Object.keys(speedReport(views, plain, no, build)!).slice(0, -2), "workAdded", "loops", "loopsFrom", "vr", "rows", "frameParts"]);
+  expect(body.vr).toEqual(steps.vr);
+  expect(body.rows).toEqual(twelve.rows.map(() => [430, 1389, 1402, 2555, 610, 780, 1020, 87, 492, 3, 125, 230123, 2, [400, 28, 2, 0]]));
+  expect([body.frameParts?.length, body.frameParts?.[0], body.frameParts?.[4]]).toEqual([12, parts, null]);
+  // What only BitBrowser on a Quest can say is never sent for anything else, whatever the page held.
+  for (const other of [{ ...ran, browser: "meta_quest" as never }, { ...ran, device: "desktop" as never }])
+    expect(stepsReport(twelve, loaded, { ran: other }, build)).toMatchObject({ vr: null, frameParts: null, load: null });
+  // An amount nobody could have measured, a run cut short, another map, or a speed test make no report.
+  expect(stepsReport(twelve, { ...loaded, graphics: null }, { ran }, build)).toBeUndefined();
+  expect(stepsReport(twelve, { ...loaded, graphics: null, steps: { ...steps, loopsFrom: "fixed" } }, { ran }, build)).toMatchObject({ graphics: null, loopsFrom: "fixed" });
+  expect(stepsReport({ ...twelve, rows: twelve.rows.slice(1) }, loaded, { ran }, build)).toBeUndefined();
+  expect(stepsReport({ ...twelve, mapName: "ferry" }, loaded, { ran }, build)).toBeUndefined();
+  expect(stepsReport(views, plain, { ran }, build)).toBeUndefined();
+});
+
+it("keeps the added-load result here while its switch is off, and later from a browser that asks not to be tracked", async () => {
+  const { share, rows, post } = sharing(204);
+  vi.stubGlobal("navigator", { userAgent: bitAgent });
+  kept.set("forge:speed-quest", "quest_3s");
+  share.offer(twelve, loaded, sample);
+  const shown = () => Object.keys(rows).filter((id) => !rows[id].hidden());
+  expect(shown()).toEqual([]);
+  await share.send();
+  expect(post).not.toHaveBeenCalled();
+  const was = loadTest.send;
+  loadTest.send = true;
+  try {
+    for (const signal of [{ globalPrivacyControl: true }, { doNotTrack: "1" }]) {
+      vi.stubGlobal("navigator", { userAgent: bitAgent, ...signal });
+      await share.send();
+      expect([shown(), post.mock.calls.length]).toEqual([[], 0]);
+    }
+    vi.stubGlobal("navigator", { userAgent: bitAgent });
+    const again = sharing(204);
+    again.share.offer(twelve, loaded, sample);
+    expect(again.rows.keep.hidden()).toBe(true);
+    expect(again.label("when")).toMatch(/^Only when you press Send\. /);
+    expect(again.label("worked")).toMatch(/how old your hands and head were when shown/);
+    await again.press("send");
+    const sent = JSON.parse(again.body(0));
+    expect([sent.v, sent.ran.device, "keep" in sent]).toEqual([5, "quest_3s", false]);
+  } finally {
+    loadTest.send = was;
+  }
 });
