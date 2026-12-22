@@ -14,7 +14,7 @@
 // Presses and keys here are a mouse and a keyboard at places on the screen: where a thing is, is read from the page
 // (reading moves no keys), and then the mouse is sent there. Nothing is clicked by asking the page to click it.
 //
-// Six visits, each a fresh browser context that stands alone, so any of them can be run without the others:
+// Each visit is a fresh browser context that stands alone, so any can be run without the others:
 //
 //   npm run build && node trials/menu-client.mjs      every visit, in order: about two minutes
 //   node trials/menu-client.mjs music file            only those
@@ -54,6 +54,7 @@ const ABOUT = {
   launch: [11, "\"Enter VR\" above and \"Launch\" in the world, with a made-up headset; settings carried to the next world"],
   vrway: [45, "BitLogin inside VR, in a client: only BitLogin's question goes up, first, answered by a press in the menu above; in a made-up headset the world's own menu has Wallet, Files and the question, and each works"],
   bag: [5, "the kit's Bag in the client's page, over a stand-in relay and file host; a thing taken up and put away"],
+  log: [40, "one fault log in Help, the world's and the client's: read, copied, cleared and turned off together, at a desk and in a made-up headset"],
   question: [17, "the one-time question on moving at a desk, asked once by the client and never by the world"],
   music: [20, "the visitor's own music in the client's page: its controls, the world stepping back, through a door"],
   file: [24, "a file handed down, a picture handed up and saved, a slow device's picture waited for, and the word for it going before the drawing"],
@@ -154,11 +155,11 @@ const sockets = new Set();
  * any `routeWebSocket` makes the page that opened the socket count as pressed, with no input at all (trials/README),
  * and the room opens its relays as a world arrives (0c1e2d81). The seal keeps them off the network.
  */
-const serve = async (ctx, { answerSockets = true } = {}) => {
+const serve = async (ctx, { answerSockets = true, client = CLIENT } = {}) => {
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-    if (url.origin === CLIENT) return url.pathname === "/app.js" ? fulfill(route, { status: 200, contentType: TYPES[".js"], body: clientJs }) : url.pathname === "/home.html" ? fulfill(route, { status: 200, contentType: TYPES[".html"], body: said("home") }) : fulfill(route, { status: 200, contentType: TYPES[".html"], body: clientPage });
+    if (url.origin === client) return url.pathname === "/app.js" ? fulfill(route, { status: 200, contentType: TYPES[".js"], body: clientJs }) : url.pathname === "/home.html" ? fulfill(route, { status: 200, contentType: TYPES[".html"], body: said("home") }) : fulfill(route, { status: 200, contentType: TYPES[".html"], body: clientPage });
     if (url.origin === STUCK) return fulfill(route, { status: 200, contentType: TYPES[".html"], body: said("a world that is stuck") });
     if (url.origin === PLAIN) return fulfill(route, { status: 200, contentType: TYPES[".html"], body: said("a page that doesn't speak the words") });
     // "The next world", where a visit needs one: the same build under another site's name.
@@ -390,17 +391,20 @@ VISITS.main = async () => {
   check("Moving has the client's own switches first: how they move at a desk, and how fast they look", ownMoving.includes("fps") && ownMoving.includes("look-speed") && (worldMoving.length === 0 || moving.findIndex(([, from]) => from) === ownMoving.length), moving);
   check("and of the world's, only what the world does for them: never how they move", worldMoving.every((id) => id === "world:jump"), worldMoving);
   const worldsWay = () => world().evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "moving")?.items.find((i) => i.id === "fps")?.label);
-  check("the world moves them the casual way to begin with", (await worldsWay()) === "Desk controls: casual", await worldsWay());
+  check("the world moves them the intense way to begin with", (await worldsWay()) === "Desk controls: intense", await worldsWay());
   await client(() => window.__client.menu.setOpen(true, "moving"));
-  const desk = hud.getByRole("button", { name: "Desk controls: casual" });
-  await until(() => desk.isVisible());
-  await press(desk);
-  check("switched to intense in the client's menu, the world moves them the intense way at once", await until(async () => (await worldsWay()) === "Desk controls: intense"), await worldsWay());
-  // Back to casual, so the rest of this trial is as it was: the intense way takes the pointer at a press on the view.
-  const deskNow = hud.getByRole("button", { name: "Desk controls: intense" });
-  await until(() => deskNow.isVisible());
-  await press(deskNow);
-  check("and back to casual", await until(async () => (await worldsWay()) === "Desk controls: casual"), await worldsWay());
+  const switchFrom = async (way) => {
+    const desk = hud.getByRole("button", { name: `Desk controls: ${way}` });
+    await until(() => desk.isVisible());
+    await press(desk);
+  };
+  await switchFrom("intense");
+  check("switched to casual in the client's menu, the world moves them the casual way at once", await until(async () => (await worldsWay()) === "Desk controls: casual"), await worldsWay());
+  await switchFrom("casual");
+  check("and back to intense", await until(async () => (await worldsWay()) === "Desk controls: intense"), await worldsWay());
+  // The rest of this visit is in the casual way: the intense way takes the pointer at a press on the view.
+  await switchFrom("intense");
+  await until(async () => (await worldsWay()) === "Desk controls: casual");
 
   // ---- One sound for one press: the client's page makes the menu's own sounds, and the world doesn't make them too.
   await client(() => { window.__cues = []; const s = window.__client.sounds; const play = s.play.bind(s); s.play = (cue, from) => { window.__cues.push(cue); return play(cue, from); }; });
@@ -963,6 +967,94 @@ VISITS.bag = async () => {
 // unless the page's address says so (`?ask=moving`), so the client's address does; and the worlds' addresses say
 // so too, to show that a world whose client has the menu doesn't ask. "The next world" is the same build of the
 // Gallery under another name: another site, as the next world is.
+// One fault log (protocol/02-doors.md, "The fault log"). The client is at the address the Gallery itself names as its
+// client's, since a world lets only such a page clear its log or show it one.
+VISITS.log = async () => {
+  const PORTAL = "https://portal.bitblocks.network";
+  const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.js"), "utf8");
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 760 }, permissions: ["clipboard-read", "clipboard-write"] });
+  await ctx.addInitScript(() => {
+    window.__nswpTrial = { gate: true };
+    window.__down = [];
+    addEventListener("message", (e) => e.data?.nswp === "menu" && window.__down.push(JSON.stringify(e.data)));
+  });
+  await ctx.addInitScript(`if (location.origin === ${JSON.stringify(WORLD)}) { ${IWER}; new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }).installRuntime({ forceInstall: true }); }`);
+  await serve(ctx, { client: PORTAL });
+  const page = await ctx.newPage();
+  const until = async (ask, ms = 30000) => {
+    for (const end = Date.now() + ms; ; await page.waitForTimeout(100)) {
+      const got = await Promise.resolve().then(ask).catch(() => null);
+      if (got || Date.now() > end) return got;
+    }
+  };
+  await page.goto(`${PORTAL}/?log=1&home=${encodeURIComponent(`${PORTAL}/home.html`)}`, { timeout: 60000 });
+  const world = () => page.frames().find((f) => f.url().startsWith(WORLD));
+  let presses = 0;
+  const help = () => page.evaluate(() => window.__client.below.port.view().sections.find((s) => s.id === "help").items.map((i) => (i.from ? `${i.from}: ${i.label}` : i.label)));
+  const logRows = async () => (await help()).filter((l) => /fault log$/.test(l));
+  const worldRows = () => world().evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "help").items.map((i) => i.label));
+  // A switch's name ends with how it stands: "Keep a fault log On".
+  const row = (name) => page.locator("nswp-hud").getByRole("button", { name: new RegExp(`^${name}( On| Off)?$`) });
+  const press = async (name) => check(`log/pressed: ${name} (${++presses})`, !!((await until(() => row(name).isVisible(), 10000)) && (await pressWhenOnTop(page, row(name)))));
+  check("log/the world says it keeps one", await until(() => page.evaluate(() => window.__client.below.world?.log?.open === false), 90000), await page.evaluate(() => window.__client.below.world?.log ?? null));
+  await until(() => world().evaluate(() => window.__nswpTest?.state?.ready === true), 90000);
+  await world().evaluate(() => window.__nswpTest.breakWorldUpdate(true));
+  await page.waitForTimeout(1500);
+  await world().evaluate(() => window.__nswpTest.breakWorldUpdate(false));
+  await page.evaluate(() => window.__client.menu.setOpen(true, "help"));
+  check("log/Help has one row to read it and one switch, for both", JSON.stringify(await logRows()) === JSON.stringify(["Read the fault log", "Keep a fault log"]), await logRows());
+  await press("Read the fault log");
+  await until(async () => (await help()).some((l) => /stopped world-code/.test(l)));
+  const read = await help();
+  results["log/Help, read"] = read;
+  const theirs = read.findIndex((l) => /^Stand-in: .*door · step asked/.test(l));
+  check("log/one press opens both: the world's lines under its name, the client's last, under its own", theirs > read.findIndex((l) => /stopped world-code/.test(l)) && read.slice(theirs - 1).every((l) => l.startsWith("Stand-in: ")), read);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: join(SHOTS, "menu-client-log.png") });
+  await press("Copy the fault log");
+  await page.waitForTimeout(400);
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  check("log/Copy takes both", /^world · [\s\S]*stopped world-code[\s\S]*\n\nStand-in\nshell · [\s\S]*panel · state open/.test(copied), copied);
+  check("log/nothing of the client's went down to the world", !(await world().evaluate(() => window.__down.join("\n"))).includes("shell"));
+  await press("Clear the fault log");
+  await page.waitForTimeout(800);
+  await press("Read the fault log");
+  await page.waitForTimeout(800);
+  const cleared = await help();
+  check("log/Clear empties both", !cleared.some((l) => /world-code|door · step/.test(l)) && cleared.includes("Stand-in: Nothing has been noted yet."), cleared);
+  await press("Keep a fault log");
+  check("log/the one switch turns off both", await until(async () => !(await worldRows()).includes("Read the fault log")) && (await page.evaluate(() => window.__client.shellLog.on)) === false, { world: await worldRows(), client: await help() });
+  // ---- In a headset the world draws the menu, and asks. Its rows are pressed through its own controls: the made-up
+  // headset has no hands.
+  await press("Keep a fault log");
+  await until(() => page.evaluate(() => window.__client.shellLog.on));
+  // Left open at the desk: the headset begins with it closed, and reads both parts.
+  await press("Read the fault log");
+  await until(async () => (await worldRows()).includes("Close the fault log"));
+  await page.evaluate(() => {
+    window.__client.shellLog.add("door", { step: "open" });
+    window.__client.shellLog.add("panel", { state: "open" });
+    window.__client.menu.setOpen(false);
+  });
+  await pressWhenOnTop(page, page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first());
+  await page.waitForTimeout(1500);
+  if (await world().evaluate(() => !!document.getElementById("nswp-enter"))) await page.mouse.click(550, 320);
+  check("log/a session runs in the made-up headset", await until(() => page.evaluate(() => window.__client.below.world?.state.headset.presenting === true), 30000));
+  const took = await world().evaluate(async () => {
+    const help = () => window.__nswpTest.controls.view().sections.find((s) => s.id === "help").items;
+    const from = performance.now();
+    window.__nswpTest.controls.run("log-read");
+    while (performance.now() - from < 4000 && !help().some((i) => i.label.startsWith("From "))) await new Promise((ok) => setTimeout(ok, 5));
+    return { ms: Math.round(performance.now() - from), rows: help().map((i) => i.label), copy: help().find((i) => i.id === "log-copy")?.copy };
+  });
+  results["log/how long the client's lines took to come, in the headset (ms)"] = took.ms;
+  check("log/in the headset the world shows the client's lines, under its address", took.rows.includes("From portal.bitblocks.network:") && took.rows.some((l) => /door · step open/.test(l)), took.rows);
+  check("log/without what is only for the client's own page", !JSON.stringify(took).includes("panel"), took.copy);
+  await world().evaluate(() => window.__nswpTest.controls.run("log-on"));
+  check("log/and turned off there, the client's is off too", await until(() => page.evaluate(() => window.__client.shellLog.on === false), 5000));
+  await ctx.close();
+};
+
 VISITS.question = async () => {
   {
     const NEXT = "https://grove.test";

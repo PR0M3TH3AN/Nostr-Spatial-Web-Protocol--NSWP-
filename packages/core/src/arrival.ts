@@ -260,6 +260,8 @@ export function decodeArrival(value: string): Result<Arrival> {
     // "Arrive unseen" only ever on from an arrival: a link can make a visitor more private, never less. Off comes only
     // from their own client's word, or their own press here.
     if (settings.unseen === false) delete settings.unseen;
+    // Nor does a link start a fault log they turned off: it only stops one.
+    if (settings.faultLog === true) delete settings.faultLog;
     if (hasSettings(settings)) out.settings = settings;
     else c.warn("invalid_settings", "settings", "Ignoring settings with nothing readable in them.");
   }

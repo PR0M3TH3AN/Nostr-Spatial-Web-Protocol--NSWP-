@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanRelayUrl, finalizeEvent, getPublicKey, readRelayList, RELAY_PICK, writeRelaysFor } from "../src/index.js";
+import { BITRELAY, cleanRelayUrl, DEFAULT_RELAYS, finalizeEvent, getPublicKey, learnRelays, LIVE_RELAYS, liveRelays, pickRelays, readRelayList, RELAY_PICK, usualBeside, writeRelaysFor } from "../src/index.js";
 
 const KEY = new Uint8Array(32).fill(7);
 const ME = getPublicKey(KEY);
@@ -32,6 +32,49 @@ describe("someone's own relay list (NIP-65)", () => {
     const many = list(Array.from({ length: 30 }, (_, i) => ["r", `wss://r${i}.example`]));
     expect(readRelayList([many], ME)!.write).toHaveLength(RELAY_PICK.listed);
     expect(RELAY_PICK.listed).toBe(24);
+  });
+});
+
+describe("BitRelay among the usual relays", () => {
+  const t = 1_800_000_000_000;
+  const pick = (own: string[], o: { usual?: readonly string[]; notes?: Parameters<typeof pickRelays>[0]["notes"]; atLeast?: number } = {}) =>
+    pickRelays({ own, usual: [...(o.usual ?? DEFAULT_RELAYS)], notes: o.notes ?? {}, now: t, for: "write", ...(o.atLeast ? { usualAtLeast: o.atLeast } : {}) }).relays;
+  const mine = ["wss://m1.example", "wss://m2.example", "wss://m3.example"];
+
+  it("is one relay more, first, and takes no backup's place", () => {
+    expect(pick([])).toEqual([BITRELAY, ...pick([], { usual: LIVE_RELAYS })]);
+    expect(pick([], { usual: LIVE_RELAYS })).toHaveLength(RELAY_PICK.least);
+    // First still where the others are known to answer and nothing is known of it.
+    const known = learnRelays(learnRelays({}, Object.fromEntries(LIVE_RELAYS.map((u) => [u, "eose"])), t), Object.fromEntries(LIVE_RELAYS.map((u) => [u, "eose"])), t);
+    expect(pick([], { notes: known })[0]).toBe(BITRELAY);
+    expect(writeRelaysFor(null, DEFAULT_RELAYS).relays).toEqual([BITRELAY, ...LIVE_RELAYS]);
+  });
+
+  it("is passed over while it isn't answering, and the others asked just as before", () => {
+    const down = learnRelays({}, { [BITRELAY]: "timeout" }, t);
+    expect(pick([], { notes: down })).toEqual(pick([], { usual: LIVE_RELAYS }));
+    // Every other failing: the best few of them are still asked, not BitRelay by itself.
+    const others = learnRelays({}, Object.fromEntries(LIVE_RELAYS.map((u) => [u, "timeout"])), t);
+    expect(pick([], { notes: others }).length).toBeGreaterThan(2);
+  });
+
+  it("changes nothing for someone whose own list leaves it out, however thin the list", () => {
+    for (const own of [mine, mine.slice(0, 1)]) {
+      expect(pick(own, { atLeast: 1 })).toEqual(pick(own, { usual: LIVE_RELAYS, atLeast: 1 }));
+      expect(writeRelaysFor({ write: own, read: [] }, DEFAULT_RELAYS)).toEqual(writeRelaysFor({ write: own, read: [] }, [...LIVE_RELAYS]));
+      expect(usualBeside(own, DEFAULT_RELAYS)).toEqual(LIVE_RELAYS);
+    }
+  });
+
+  it("is theirs where their list names it, and is still used where a world names nothing else", () => {
+    expect(pick([...mine, `${BITRELAY}/`], { atLeast: 1 })).toEqual([...mine, BITRELAY, LIVE_RELAYS[0]]);
+    expect(pick([], { usual: [BITRELAY] })).toEqual([BITRELAY]);
+    expect(pick(mine, { usual: [BITRELAY], atLeast: 1 })).toEqual([...mine, BITRELAY]);
+  });
+
+  it("is never asked for a live kind, even by name", () => {
+    expect(liveRelays([`${BITRELAY}/`, "wss://a.example"], LIVE_RELAYS)).toEqual(["wss://a.example"]);
+    for (const named of [[BITRELAY], [], null, undefined]) expect(liveRelays(named, LIVE_RELAYS)).toEqual(LIVE_RELAYS);
   });
 });
 

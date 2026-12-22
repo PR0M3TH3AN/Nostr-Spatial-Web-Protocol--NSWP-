@@ -378,9 +378,12 @@ can always find a clear area to spawn if someone else is there"):
   nobody, and may stand where someone joined stands; they can't see each
   other, so nothing is wrong. If, once they join, they are within 1 m of
   someone, their client moves them to the first clear place, once, soon
-  after they join, and never later in their visit. Only the one arriving is
-  moved, never anyone already there; and never while they are stepping or
-  turning. In a headset it is the same instant cut a step is, never a
+  after they join. Someone who was there first may be seen only later,
+  their connection having taken longer: the client looks once then too, as
+  they are first drawn, but only for a visitor who has not moved, turned or
+  touched anything since they arrived. After anything they do, never. Only
+  the one arriving is moved, never anyone already there; and never while
+  they are stepping or turning. In a headset it is the same instant cut a step is, never a
   slide.
 - An entry point written as one spot still works: its places are a ring
   1.3 m round it, filled to the least number. A world's own check warns

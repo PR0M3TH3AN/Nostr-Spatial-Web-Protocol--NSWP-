@@ -185,6 +185,12 @@ export interface TravelSettings {
    * way at a desk). Only `true` travels, from anyone: it spares them the line in the next world, and nothing else.
    */
   mouseNoted?: true;
+  /**
+   * "Keep a fault log" (protocol/11-the-visitors-console.md): whether the pages they visit keep a short log of what goes
+   * wrong, on their own device. One switch for the world and for the client above it. Left out, each page's own. An
+   * arrival carries only `false`: a link can stop a log, never start one they turned off (core `arrival.ts`).
+   */
+  faultLog?: boolean;
 }
 
 /** The most tabs of the menu a visitor may keep on their bar. */
@@ -301,6 +307,7 @@ export function cleanSettings(input: unknown): TravelSettings {
   if (s.doors === "through" || s.doors === "ask") out.doors = s.doors;
   if (s.doorsNoted === true) out.doorsNoted = true;
   if (s.mouseNoted === true) out.mouseNoted = true;
+  if (typeof s.faultLog === "boolean") out.faultLog = s.faultLog;
   if (s.wearing === "") out.wearing = "";
   else {
     const worn = thingThrough(s.wearing);

@@ -1,8 +1,8 @@
-import { finalizeEvent, learnRelays, pickRelays, RELAY_DISCOVERY_KIND, RELAY_PICK, relayScore, type Filter, type NostrEvent, type QueryResult, type RelayNotes } from "@nswp/core";
+import { BITRELAY, finalizeEvent, learnRelays, pickRelays, RELAY_DISCOVERY_KIND, RELAY_PICK, relayScore, type Filter, type NostrEvent, type QueryResult, type RelayNotes } from "@nswp/core";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { beforeEach, describe, expect, it } from "vitest";
-import { askSoon, askWell, forgetRelays, learnFrom, publishBacked, queryBacked, relayBackup, relaysWell, sendWell } from "../src/relay-book.js";
+import { askOwn, askSoon, askWell, forgetRelays, learnFrom, publishBacked, queryBacked, relayBackup, relaysWell, sendWell, surelyNone } from "../src/relay-book.js";
 import { createProfiles } from "../src/profiles.js";
 
 const A = "wss://a.example";
@@ -109,6 +109,30 @@ describe("sending well", () => {
     expect(sent.relays).toContain(U3);
   });
 
+  it("goes on where BitRelay makes up the number that is enough: it is one more, never one instead of another", async () => {
+    const some = Array.from({ length: 8 }, (_, i) => `wss://some-${i}.example`);
+    const sendWhere = async (up: string[]) => {
+      forgetRelays();
+      const tried: string[][] = [];
+      const publish = async (relays: string[]) => {
+        tried.push(relays);
+        return { relays: Object.fromEntries(relays.map((r) => [r, up.includes(r) ? "ok" : "timeout"])) };
+      };
+      const sent = await sendWell(event, { own: [], usual: [BITRELAY, ...some], publish: publish as never, now: () => t });
+      return { tried, took: sent.took };
+    };
+    // Those of the first round but BitRelay, and enough of them to need nothing more.
+    const first = (await sendWhere([])).tried[0]!.filter((r) => r !== BITRELAY);
+    expect(first.length).toBeGreaterThanOrEqual(RELAY_PICK.took);
+    const short = await sendWhere([BITRELAY, ...first.slice(0, RELAY_PICK.took - 1), some[7]!]);
+    expect(short.tried).toHaveLength(2);
+    expect(short.tried[1]).toContain(some[7]);
+    // All that took it are counted, BitRelay too.
+    expect(short.took).toBe(RELAY_PICK.took + 1);
+    const enough = await sendWhere([BITRELAY, ...first.slice(0, RELAY_PICK.took), some[7]!]);
+    expect([enough.tried.length, enough.took]).toEqual([1, RELAY_PICK.took + 1]);
+  });
+
   it("says plainly when nothing took it anywhere", async () => {
     const publish = async (to: string[]) => ({ relays: Object.fromEntries(to.map((r) => [r, "timeout"])) });
     expect((await sendWell(event, { own: [], usual, publish: publish as never, now: () => t })).took).toBe(0);
@@ -148,6 +172,13 @@ describe("a backup from relay monitors (NIP-66)", () => {
     const sent = await sendWell(note, { own: OWN, usual: USUAL, publish: n.publish, query: n.query, now: () => NOW });
     expect(sent.took).toBeGreaterThan(0);
     expect(n.asked).toEqual([]);
+  });
+
+  it("is asked for where BitRelay alone took it, as it would be with nobody", async () => {
+    const n = net(USUAL);
+    const sent = await sendWell(note, { own: [], usual: [BITRELAY, ...USUAL], publish: n.publish, query: n.query, now: () => NOW });
+    expect(n.kept.map((k) => k.relay)).toEqual([BITRELAY, "wss://spare.example"]);
+    expect(sent.took).toBe(2);
   });
 
   it("takes what is sent when everything they chose is down: a relay two monitors found, never one found by one", async () => {
@@ -258,6 +289,32 @@ describe("a backup from relay monitors (NIP-66)", () => {
   });
 });
 
+describe("BitRelay, which has nothing older than itself", () => {
+  const me = sha256(utf8ToBytes("someone with a Bag"));
+  const note = finalizeEvent({ kind: 37308, created_at: 1_700_000_000, tags: [["d", "bag"]], content: "" }, me);
+  const all = [BITRELAY, ...usual];
+  beforeEach(() => forgetRelays());
+
+  it("saying it has nothing doesn't make a note 'none' while the others can't be reached", async () => {
+    const query: typeof import("@nswp/core").queryRelays = async (relays) => ({ events: [], relays: Object.fromEntries(relays.map((r) => [r, r === BITRELAY || r === U1 || r === U2 ? "eose" : "timeout"])) });
+    const got = await askOwn({ kinds: [37308], authors: [note.pubkey] }, note.pubkey, { usual: all, mine: { kept: null }, query, publish: async () => ({ relays: {} }), now: () => t });
+    expect(got.state).toBe("unreached");
+    const every = await askOwn({ kinds: [37308], authors: [note.pubkey] }, note.pubkey, { usual: all, mine: { kept: null }, query: async (relays) => ({ events: [], relays: Object.fromEntries(relays.map((r) => [r, "eose"])) }), publish: async () => ({ relays: {} }), now: () => t });
+    expect(every.state).toBe("none");
+  });
+
+  it("isn't tried, even at the last, for someone whose own list leaves it out", async () => {
+    const tried: string[] = [];
+    const publish = async (urls: string[]) => (tried.push(...urls), { relays: Object.fromEntries(urls.map((r) => [r, "timeout"])) });
+    await sendWell(note, { own: [A, B, C], usual: all, publish, now: () => t });
+    expect(tried).not.toContain(BITRELAY);
+    expect(tried).toEqual(expect.arrayContaining([A, B, C, ...usual]));
+    tried.length = 0;
+    await sendWell(note, { own: [], usual: all, publish, now: () => t + 8 * 24 * 3600 * 1000 });
+    expect(tried[0]).toBe(BITRELAY);
+  });
+});
+
 describe("what a screen waits on (askSoon)", () => {
   const key = sha256(utf8ToBytes("someone with a name"));
   const named = (name: string, at: number) => finalizeEvent({ kind: 0, created_at: at, tags: [], content: JSON.stringify({ name }) }, key);
@@ -361,5 +418,14 @@ describe("a relay that asks for a sign-in or a payment (NIP-01's reasons)", () =
     } finally {
       (globalThis as { WebSocket: unknown }).WebSocket = real;
     }
+  });
+
+  it("a relay that closed the question hasn't said there is nothing there", () => {
+    // BitRelay closes a question that is over its limits: never "none", however many others ended theirs.
+    for (const why of ["blocked: too many tag values", "rate-limited: slow down", "error: x"]) {
+      forgetRelays();
+      expect(surelyNone({ [A]: "eose", [B]: "eose", [C]: `closed: ${why}` }, t)).toBe(false);
+    }
+    expect(surelyNone({ [A]: "closed: error: x" }, t)).toBe(false);
   });
 });
