@@ -89,7 +89,7 @@ describe("template:parity", () => {
     const ours = new Set(["a", "b", "c", "d"]);
     const theirs = new Set(["a", "c", "z"]);
     const r = compare(ours, theirs, [{ name: "b", reason: "a reason", accepted: "2026-12-02" }, { name: "c", reason: "brought across", accepted: "2026-12-01" }]);
-    expect(r).toEqual({ missing: ["d"], owed: [], excepted: ["b"], waiting: [], stale: ["c"] });
+    expect(r).toEqual({ missing: ["d"], owed: [], due: [], excepted: ["b"], waiting: [], stale: ["c"] });
   });
 
   it("holds the template to what the last released kit's page had; a name new since is owed by its next vendoring, not failed", () => {
@@ -98,9 +98,12 @@ describe("template:parity", () => {
     // Our page at the last released kit had `old` and `written`; `new` came after it.
     const released = new Set(["a", "old", "written"]);
     const r = compare(ours, theirs, [{ name: "written", reason: "a reason", accepted: "2026-12-04" }], released);
-    expect(r).toEqual({ missing: ["old"], owed: ["new"], excepted: ["written"], waiting: [], stale: [] });
+    expect(r).toEqual({ missing: ["old"], owed: ["new"], due: [], excepted: ["written"], waiting: [], stale: [] });
+    // The newest release has `new` already: due now, though nothing fails on it until the release after.
+    expect(compare(ours, theirs, [], released, new Set(["a", "old", "written", "new"]))).toMatchObject({ missing: ["old", "written"], owed: ["new"], due: ["new"] });
+    expect(compare(ours, theirs, [], released, released)).toMatchObject({ owed: ["new"], due: [] });
     // Without the last release's page (mid-release, not yet committed), everything lacking is held to, as before.
-    expect(compare(ours, theirs, [], null)).toEqual({ missing: ["new", "old", "written"], owed: [], excepted: [], waiting: [], stale: [] });
+    expect(compare(ours, theirs, [], null)).toEqual({ missing: ["new", "old", "written"], owed: [], due: [], excepted: [], waiting: [], stale: [] });
   });
 
   // A release's cycle, in a repository of its own: the template is held to our page at the release before the one
@@ -119,6 +122,7 @@ describe("template:parity", () => {
       const h = heldPage(dir);
       return h && { version: h.version, since: h.since, names: [...namesOfOurs(h.text)].sort() };
     };
+    const latest = () => [...namesOfOurs(heldPage(dir)!.latest)].sort();
     try {
       git("init", "-q", "-b", "main");
       write("0.1.0", ["a"]);
@@ -130,6 +134,8 @@ describe("template:parity", () => {
       write("0.2.0", ["a", "b", "c"]);
       git("commit", "-q", "-am", "work after 0.2.0");
       expect(held()).toEqual({ version: "0.1.0", since: "0.2.0", names: ["kit.a"] });
+      // `b` came out in 0.2.0, so it is due; `c` is still to come out.
+      expect(latest()).toEqual(["kit.a", "kit.b"]);
       const theirs = new Set<string>();
       const ours = new Set(["kit.a", "kit.b", "kit.c", "kit.d"]);
       expect(compare(ours, theirs, [], new Set(held()!.names))).toMatchObject({ missing: ["kit.a"], owed: ["kit.b", "kit.c", "kit.d"] });
@@ -160,7 +166,7 @@ describe("template:parity", () => {
       { name: "ours", reason: "our worlds' own", accepted: "2026-12-02" },
       { name: "pad", reason: "Owed: the buttons", accepted: "2026-12-02", owed: true },
     ];
-    expect(compare(new Set(["ours", "pad"]), new Set(), written)).toEqual({ missing: [], owed: [], excepted: ["ours", "pad"], waiting: ["pad"], stale: [] });
+    expect(compare(new Set(["ours", "pad"]), new Set(), written)).toEqual({ missing: [], owed: [], due: [], excepted: ["ours", "pad"], waiting: ["pad"], stale: [] });
     expect(compare(new Set(["ours", "pad"]), new Set(["pad"]), written)).toMatchObject({ waiting: [], stale: ["pad"] });
     expect(checkExceptions(written)).toEqual([]);
     expect(checkExceptions([{ ...written[1], owed: "yes" }])).toHaveLength(1);
