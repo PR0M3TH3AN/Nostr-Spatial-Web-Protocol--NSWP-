@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.175.0
+
+- **The kit's plugin, cut for kit 0.175.0** (`plugins/bitportal-kit/`, version 0.175.0): changed since kit 0.174.0: a-game-with-items, controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **Forge and other worlds: a thing that goes away leaves the hand, and a world can let go of one.** `grabbable` returns a function that takes the thing back: held just then, the hand is free at once, and the kit moves the thing no more. `letGo` drops what somebody holds, for a wall in between, and never throws it, however their hand moves. Worlds on our page have both as `kit.grabbable` and `kit.letGo`, also before the headset's input is there (docs/controls-kit.md).
 - **A microphone travels to the next world only if the visitor let it at the door.** It opened there on their client's word that it was on where they came from. Now the arrival has to say it may come, too (protocol/02-doors.md, "Staying joined").
 - **In a headset, nothing the kit says covers what you are reading.** While you read a panel, a keyboard or a board, every line comes over its top edge instead of low in front of your eyes. The first-time line about the menu on your wrist also waits until you look up, or for half a minute at most. It counts as said only once it has been shown, and somebody who opens the menu first never sees it. For worlds: name your own boards in `createConsole`'s `reading`; the kit's own count by themselves (docs/controls-kit.md, "A board that people read"). (`trials/arm-hint.mjs`)
