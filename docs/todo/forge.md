@@ -17,7 +17,7 @@ BitPortal Agents reads open checkboxes from this file through the NSWP backlog i
 - [x] Deploy the Quest tests menu. Live on 2026-12-22 as build 997c48bb (main 741f856b). All 234 served files matched the build, three presses start the speed test, and the world list, Woodland and Bellwater 640 m open. The way back is build 0801d858. Not yet tried on a Quest.
 - [x] Deploy the faster ground under the brush ([Forge #2093](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2093)). Live on 2026-12-22 as build 94c78a67 (main 1c3f471d). All 234 served files matched the build, and the front page, world list, Woodland, Bellwater 640 m and Lantern Tarn open. The way back is build 997c48bb. Not yet tried on a Quest.
 - [ ] Stop planting the whole of Lantern Tarn again after each stroke, which holds the picture for about half a second on letting go. Built and measured on `claude/forge-plants-stay`: 661 ms became 158 ms on the laptop. To be merged and deployed on kit 0.173.1.
-- [ ] Give a published world that loads in pieces the same quick path after a stroke. From the code, each stroke there plants everything again. Not measured.
+- [ ] Give a published world that loads in pieces the same quick path after a stroke. Built and measured on `claude/forge-pieces-plant`: the longest frame on letting go went from 785 to 64 ms on Lantern Tarn in pieces, on the laptop. The first stroke after new land arrives still plants everything.
 - [ ] Check Forge editing on a physical Quest 3S over ocean, pond and waterfall surfaces. Aim at a menu edge, through the empty centre, at the keyboard and back at the ground. Verify hand visibility, brush clipping, both wrists, menu closure and Explore mode. Steps for the owner: [Quest check 111](../owner-quest-checks.md#111-the-forge-over-water-brush-hands-and-the-menus-guide-lines-five-minutes-live-since-2026-12-21-forge-build-f464c5e7).
 - [ ] Measure Lantern Tarn · Builders on Quest 3S and laptop using the same build and route. Record cold and warm results, frame gaps and scene counts. Keep this local measurement separate from Bellwater reporting.
 
@@ -76,8 +76,34 @@ For a physical Quest 3S comparison, start cold and repeat warm on the same build
 - [ ] [Keep local detail](../plans/forge-terrain-scales.md#reconstruction-and-editing) through a second broad edit. Prove camera motion writes no pages. Test wet banks, a cave, a foundation and a corner.
 - [ ] [Verify restart and compaction](../plans/forge-terrain-scales.md#persistence-and-cost) with sparse pages and a recoverable legacy base. Keep edit cost validation independent of camera position.
 
+## Water
+
+After the building designer, by the owner's order of 22 December 2026. The steps are in [the water](../backlog/forge-water.md).
+
+- [ ] Floating things follow the waves that are drawn, the same for everybody in a shared room.
+- [ ] A real shoreline: large waves weaken in the shallows, run up the beach and leave wet sand and foam. Measure on Quest 3S before going on.
+- [ ] Several wave sizes together, lasting foam, better rivers and waterfalls, and light in water.
+
+## Plants, scatter and models
+
+Beside the numbered order, by the owner's word of 22 December 2026. The steps are in [plants, scatter and models](../backlog/forge-vegetation-and-models.md).
+
+- [ ] One table of plants that everything reads. Saved worlds look exactly the same.
+- [ ] A plant generator: a species is a recipe that grows endless natural plants. First recipes: palm, jungle tree, tree fern, banana, bush, reeds and bamboo.
+- [ ] Ecosystems to set and paint, with starters to keep, edit and share.
+- [ ] Shape one plant by hand: pull, thicken, cut or grow its trunk, branches and roots.
+- [ ] Rocks, logs and debris from the same brush, then vines and moss on buildings.
+- [ ] Decor kits, then creatures and vehicles.
+
 ## Lighting
 
+The owner's order of 22 December 2026 is in the [delivery map](../plans/forge-status.md#current-priority--22-december-2026), and the whole ask in [the lights](../backlog/forge-lights.md).
+
+- [ ] Light kit: spotlights, projected and masked light, lights pinned to objects and characters, and light groups. Show the light budget while building, and preview the cheaper version a Quest takes.
+- [ ] During the light kit: measure one PBR wall under several lights on Quest 3S against today's material. Then add [PBR to the layer editor](../backlog/forge-pbr-materials.md), beside today's materials. No node is ever needed.
+- [ ] After the [water](../backlog/forge-water.md): shadow types (none, soft blob, still, moving) and window rays.
+- [ ] Global illumination in normal play, with moving shadows changing the bounced light.
+- [ ] Real fog volumes lit by global illumination. Try one small room on Quest 3S first.
 - [x] Add [probe inspection](../plans/forge-lighting-probes.md#preview--lighting), spacing and validity overlays, direct and bounce previews and a bounded worker solve for one diffuse bounce.
 - [ ] Check Forge probe costs and overlay exclusion in captures on desktop and wrist. Compare RGB and directional light within the same frame budget and test stale updates across floors and walls.
 - [ ] [Qualify on hardware](../plans/forge-lighting-probes.md#evidence-for-promotion). Compare matched warm and cold runs at 72 Hz on Quest 3S with debug drawing off. Keep the baseline available if the effect costs too much.

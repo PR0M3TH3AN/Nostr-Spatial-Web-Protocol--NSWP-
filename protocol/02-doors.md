@@ -326,17 +326,20 @@ act on it:
   open room with their microphone on where they came from (not a link's
   word), it says so in its first word to the world: `room: { joined: true,
   mic: true }` beside `has` ("The client has the menu", below). Only then, and
-  only beside an arrival that says `joined`, does the world open the
+  only beside an arrival that says `joined` and `mic`, does the world open the
   microphone without a press: it asks the browser at once, shows the
   microphone on before anything is said, and tells the visitor it is on. The
   world believes the word only from a client it names itself (its own
   default Airlock's site, its signer's, or a client it lists) or one on its
   own site: the page above's origin, as the browser gives it with the word,
   must be one of those. An origin that isn't a web address (`null`, as every
-  sandboxed page's is) is nobody's own site. Never by what an arrival says, since a link writes that. Anything
-  else that frames the world is not believed about it.
+  sandboxed page's is) is nobody's own site. Never by what an arrival says,
+  since a link writes that. Anything else that frames the world is not
+  believed about it.
   A client that says nothing, or a world that has waited 1.5 seconds without
-  its word, offers the microphone in one press, as above.
+  its word, offers the microphone in one press, as above. So does a world
+  whose client says the microphone was on where the arrival has no `mic`: it
+  tells the visitor the microphone is off, and which press turns it on.
 - **The first press in a frame that wasn't lent the microphone.** A client
   lends its own grant to a frame by naming `microphone` in the frame's
   `allow`, and the browser reads that only when the frame loads. So where

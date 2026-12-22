@@ -41,7 +41,17 @@ largest map, that step took 2 to 26 ms in a test on the laptop, against 334 to 5
 finished picture, twelve strokes in a made-up headset on the laptop took 661 ms in the middle before and 158 ms with it. Not
 tried on a Quest. Live since 2026-12-22 (NSWP 2097).
 
-**A published world that loads in pieces** doesn't use that quick path at all, from the code. It is its own item, not measured.
+**A published world that loads in pieces** didn't use that quick path at all. Built on `claude/forge-pieces-plant`. Timed in turns
+with main on a sealed desktop page on the laptop, Bellwater with 30 strokes each and Lantern Tarn with ten, not on a Quest:
+
+| In pieces, from letting go | Before, middle | Before, worst | After, middle | After, worst |
+|---|---:|---:|---:|---:|
+| Lantern Tarn: finished ground | 1,234 ms | 3,373 ms | 244 ms | 1,056 ms |
+| Lantern Tarn: longest frame | 785 ms | 1,309 ms | 64 ms | 293 ms |
+| Bellwater: finished ground | 238 ms | 416 ms | 166 ms | 276 ms |
+| Bellwater: longest frame | 108 ms | 188 ms | 41 ms | 90 ms |
+
+The first stroke after new land arrives still plants everything.
 
 ## Done looks like
 

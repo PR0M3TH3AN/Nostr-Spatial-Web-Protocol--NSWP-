@@ -10,7 +10,8 @@
 - **Who:** the NSWP builder, in the kit, so every world has it without doing anything. Then Forge and the other worlds.
 - **State (2026-12-22):** the pointer line is built in the kit and our own worlds' page, meant for kit 0.173.2, and not yet
   tried on a Quest ([check 120](../owner-quest-checks.md)). Still to do for it: the template's page, Godot, the Forge (which
-  has a line of its own), and the switches for a world and a visitor. The grab mark is designed, nothing built.
+  has a line of its own), and the switches for a world and a visitor. The grab mark is built
+  in the kit (22 December: the ring), tried in a made-up headset only. The Forge's boxes come next.
 - **Related:** [things-to-pick-up-and-an-inventory](things-to-pick-up-and-an-inventory.md),
   [how-things-are-held](how-things-are-held.md), and [Quest check 111](../owner-quest-checks.md).
 
@@ -33,7 +34,23 @@ should be context aware." When in doubt, show nothing.
 - A quiet mark at the place to hold, when a hand comes within about 35 cm. It closes, with one light buzz, when a squeeze would
   take the thing. It goes once the thing is held.
 - One thing for each hand, the nearest: a shelf of twenty things shows one mark. A thing that can't be taken shows none.
-- **How it looks is the owner's to choose,** from three pictures. The recommendation is the second (B).
+- **The look: a small, soft ring** (the owner, 2026-12-22: "I like the first one. Ring near hand", from three pictures: a ring,
+  a glow, two arcs). As in the picture, it lies round the place to hold. Faint as the hand comes near; smaller and bright when a
+  squeeze would take the thing.
+- **The ring belongs to taking things alone.** The owner didn't like the old pointer's "circles on the end". The pointer line
+  keeps its plain dot, and the two never show together on one hand.
+- The rule at the top of this page stands above any drawing: there when it's needed, gone when it might be in the way.
+- The same in every world, from the kit: guns, boxes, tools, holsters. Nothing on a thing that is locked or in someone else's
+  hand.
+- **Draws are counted.** Many things near one hand must not cost a draw each.
+
+What the Forge's boxes need of the kit's way of taking things, since they are held by the physics and not by the hand:
+
+1. A way of holding that never moves the thing itself.
+2. While it is held, where its middle would be if it were attached, each frame (and its turn, if that is cheap).
+3. "May it be taken?", asked before the ring closes and again at the squeeze, with a reason for a no.
+4. A way for the world to let go of it.
+5. A reach for each thing. The Forge's is about 3.2 m from the eyes.
 
 ## What changes with the moment
 
@@ -52,8 +69,10 @@ and a visitor has one switch of their own.
 ## Order
 
 1. The line, on menus, panels, signs, seats and doors.
-2. The grab mark, then the same in Godot.
-3. Forge's boxes. They don't use the kit's way of taking things yet. Then COMBATRIG, the Grove, the Workshop and the church.
+2. The grab mark in the kit, and with it one place: the physics boxes in the Forge's test world, as the owner named them.
+   Pictures from the made-up headset go to the orchestrator before any other world takes it up. This starts after kit 0.174.0
+   and the pull requests already in line behind it.
+3. The same in Godot. Then COMBATRIG, the Grove, the Workshop and the church.
 
 ## Done looks like
 

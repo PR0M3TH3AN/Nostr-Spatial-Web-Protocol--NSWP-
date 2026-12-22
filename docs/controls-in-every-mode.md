@@ -172,7 +172,10 @@ The hands are the controls, with no help.
   - `strikes` and `onStrike` tell you when it meets a shape of the world at
     1 m/s or more, and how hard;
   - `blocks` and `onBlock` tell you when it is held across the front of the
-    body.
+    body;
+  - a ring shows where a hand can take it, and closes where a squeeze does.
+    `may` says who may, `grips` where it is held
+    ([the options](controls-kit.md)).
 
 What the kit says (`controls.say`) is shown low in view for a few seconds, as
 the desk's said line is.

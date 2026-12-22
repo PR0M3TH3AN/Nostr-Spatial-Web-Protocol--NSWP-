@@ -10,6 +10,8 @@
 - **First answers from the Quest (2026-12-22, UTC):** Bellwater 640 m at 65.4 and 66.6 frames a second in the Quest's own
   browser, 43.7 in BitBrowser ([bitbrowser-as-smooth-as-the-quest-browser](bitbrowser-as-smooth-as-the-quest-browser.md)).
   The laptop's half isn't set beside them yet.
+- **The laptop stands in for the Quest (2026-12-22):** the owner: "Using a target framerate on this laptop as a stand in
+  for the quest." The laptop is measured on the build the Quest ran, view by view, and the target follows from it.
 - **Related:** [forge-engine-areas](forge-engine-areas.md), [forge-roadmap-survey-and-far-lod](forge-roadmap-survey-and-far-lod.md),
   docs/owner-quest-checks.md (check 113).
 
