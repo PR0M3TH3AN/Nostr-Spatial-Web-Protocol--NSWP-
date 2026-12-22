@@ -263,8 +263,8 @@ The hand takes nothing again until it is opened and squeezed once more.
 **Something that comes and goes**, such as a crate that breaks: `grabbable` returns a function that takes it back. Held just
 then, the hand is free at once, the ring goes, and `onRelease` is called with a throw of nought. The kit leaves the thing
 where it is and moves it no more, also one that was flying. Taking it back twice is no error. A world built on our page has both without the input: `kit.grabbable`
-returns the same function, also for a thing given before the headset's input is there, and `kit.letGo(mesh)` lets go. In a
-page of your own, `createEarlyGrabs()` does that: hand its `grabbable` and `letGo` to your world's code, and call
+returns the same function, also for a thing given before the headset's input is there, and `kit.letGo(mesh)` lets go; in a scene made from the template,
+`ctx.grabbable` and `ctx.letGo(mesh)`. In a page of your own, `createEarlyGrabs()` does that: hand its `grabbable` and `letGo` to your world's code, and call
 `begin(input)` once you have made the input.
 
 ```js

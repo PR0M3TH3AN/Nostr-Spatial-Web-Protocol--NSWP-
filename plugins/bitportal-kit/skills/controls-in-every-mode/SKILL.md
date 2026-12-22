@@ -23,11 +23,12 @@ Compare with the world's kit version before you write a line (see `bitportal-kit
 | `ctx.grabbable` with `release: "throw"` | Kit 0.108.0 and later |
 | `ctx.grabbable` with `strikes`, `onStrike`, `blocks`, `onBlock` | Kit 0.110.0 and later |
 | `ctx.grabbable` with `may`, `grips`, `farReach`, `mark`, `attach`, `onCarry`, and the ring that shows what can be taken | Kits after 0.174.0 |
-| Taking a thing back (`grabbable` returns a function for it) and `letGo(mesh)` | From `createXrInput`: kits after 0.174.0. On the template's `ctx`: not yet; look for `letGo` in its `types.ts` |
+| Taking a thing back (`grabbable` returns a function for it) and `letGo(mesh)` | Kit 0.175.0 and later, from `createXrInput`. In a template scene, `ctx.grabbable` returns it and `ctx.letGo(mesh)` lets go: look for `letGo` in `src/plumbing/types.ts`, and run `npm run update` where it isn't there |
+| In a headset, the line and the dot on what a press would act on, for the things you name with `controls.means` | By itself, in our worlds and in a template world whose `src/plumbing/boot.ts` has `createPressPointer`. Draw no pointer of your own |
 | A meaning's `things`, and the listener's second argument | Kit 0.111.0 and later. The template's page gives a click or a tap on a thing (`controls.meanOn`) |
 | `controls.offer` | Kit 0.111.0 and later |
 
-The template's kit today is 0.127.0, which has all of these but what says otherwise. A world made earlier may not. Check a world's own kit:
+The template's kit today is 0.175.0, which has all of these but what says otherwise. A world made earlier may not. Check a world's own kit:
 
 ```sh
 grep -n "things?:" vendor/nswp/sdk-types/means.d.ts
@@ -143,7 +144,7 @@ The hands are the controls, with no help.
 - The grip takes a thing you made grabbable: `ctx.grabbable(mesh, options)`. `release: "throw"` lets it go with the hand's own speed and way. `strikes` and `onStrike` tell you when it meets a shape of the world at 1 m/s or more, and how hard. `blocks` and `onBlock` tell you when it is held across the front of the body. In kits after 0.174.0 a ring shows where a hand can take it, with nothing for you to do: `may` answers `true` or why not, `grips` says where it is held, and `attach: false` with `onCarry` leaves the moving to your own physics.
 - Never make the grip the only way to do something a visitor needs.
 
-If your scene's `update` throws, do not count on anything catching it. The kit repository's worlds guard each step of a frame. The template's own frame does not yet.
+If your scene's `update` throws, the frame goes on without it: the kit's worlds and the template guard each step, and the visitor is told once that a part of the world has stopped. What threw is not finished that frame, so do not lean on it.
 
 ## Keeping clear of the controls
 
