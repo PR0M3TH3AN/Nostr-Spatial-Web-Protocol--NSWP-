@@ -6,7 +6,8 @@
 //     session: with a mouse and by touch, as BitBrowser and as the Quest's own browser say who they are;
 //  2. nothing asks for the mouse in a headset's browser, a press on the world included;
 //  3. at a computer with a headset plugged in, a press on the world still takes the mouse, as it did;
-//  4. the bar does go: by itself a moment later, and at once where the visitor's own press began the game.
+//  4. the bar does go: by itself a moment later, and at once where the visitor's own press began the game;
+//  5. where touch is the main pointer the arch left behind keeps its tile in a headset's browser, not on a phone.
 // What is real: the Gallery as built, its rules, the kit in it, a real Chrome's presses. Stand-ins: the headset (iwer)
 // and every relay. No name resolves but the Gallery's.
 //
@@ -23,6 +24,7 @@ const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".glb": "model/gltf-binary", ".ogg": "audio/ogg", ".webp": "image/webp", ".wav": "audio/wav", ".mp3": "audio/mpeg" };
 const BITBROWSER = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Mobile VR BitBrowser/1.5-2026-12-19u Wolvic/1.5-2026-12-19u";
 const QUEST = "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/41.2.0.12.53 Chrome/138.0.0.0 VR Safari/537.36";
+const PHONE = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Mobile Safari/537.36";
 const DESK = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36";
 const results = {};
 const fail = [];
@@ -37,8 +39,8 @@ setTimeout(() => {
 }, 6 * 60 * 1000).unref();
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const visit = async (agent, touch = false) => {
-  const ctx = await browser.newContext({ userAgent: agent, ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 }, hasTouch: touch });
+const visit = async (agent, touch = false, coarse = false) => {
+  const ctx = await browser.newContext({ userAgent: agent, ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 }, hasTouch: touch, isMobile: coarse });
   await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
   // The made-up headset has the page say it is a Quest 3's browser, whoever is asked: put back as this browser says it.
   await ctx.addInitScript((agent) => Object.defineProperty(navigator, "userAgent", { value: agent, configurable: true }), agent);
@@ -131,6 +133,18 @@ for (const [name, agent] of [["BitBrowser", BITBROWSER], ["the Quest's browser",
   await v.page.waitForTimeout(250);
   const after = await v.vr();
   check("and it goes at once where their own press began the game", after === null, after);
+  await v.ctx.close();
+}
+for (const [name, agent, tile] of [["a headset's flat page", BITBROWSER, true], ["a phone", PHONE, false]]) {
+  // Touch the main pointer, as BitBrowser says since its 176, and the world has the screen: the arch is all there is.
+  const v = await visit(agent, true, true);
+  await v.play(true);
+  await v.until(async () => (await v.vr()) === null, 12000);
+  await v.page.waitForTimeout(400);
+  const arch = await v.ev(() => { const q = document.querySelector("nswp-hud").shadowRoot.querySelector("button.quiet"); const b = q.getBoundingClientRect(); return { across: Math.round(b.width), behind: getComputedStyle(q).backgroundColor, coarse: matchMedia("(pointer: coarse)").matches }; });
+  const clear = /rgba\(0, 0, 0, 0\)|transparent/.test(arch.behind);
+  check(`${name}: the arch ${tile ? "stands on its tile, at its full size" : "floats small with no tile, as before"}`, arch.coarse && (tile ? !clear && arch.across >= 44 : clear && arch.across < 44), arch);
+  if (process.env.SHOTS) await v.page.screenshot({ path: join(process.env.SHOTS, `vr-press-arch-${tile ? "headset" : "phone"}.png`) });
   await v.ctx.close();
 }
 {

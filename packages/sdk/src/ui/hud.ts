@@ -26,6 +26,7 @@ import { plainPress } from "../means.js";
 import { placeAll, rowsKept } from "./rows-kept.js";
 import { keysKept } from "./bar-keys.js";
 import { createBarStays, createNearing } from "./bar-stays.js";
+import { headsetBrowser } from "../headset-browser.js";
 import { ICONS, type IconName } from "./icons.js";
 import { portHere, type WorldPort } from "./port.js";
 import { keepSheet } from "./sheet-box.js";
@@ -2077,7 +2078,9 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     host.classList.toggle("moving", t.motion);
     host.dataset.presence = view.presence;
     host.toggleAttribute("data-up", up);
-    host.toggleAttribute("data-touch", startingForm() === "touch");
+    // A phone's look, a small mark with no tile. Not on a headset's flat page, whatever it calls its pointer: seen from a
+    // step away it was too faint to find, and it is the way to VR once a world has the screen (BitBrowser, 2026-12-21).
+    host.toggleAttribute("data-touch", startingForm() === "touch" && !headsetBrowser());
     // BitPortal's menu, chosen, over everything; the world's own menu stays at the HUD's place among the world's things.
     host.toggleAttribute("data-over", open && controls.menuOf === "kit");
     drawWorldTile(whole);

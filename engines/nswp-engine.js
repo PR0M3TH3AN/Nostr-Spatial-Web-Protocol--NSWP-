@@ -70978,7 +70978,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       host.classList.toggle("moving", t.motion);
       host.dataset.presence = view2.presence;
       host.toggleAttribute("data-up", up);
-      host.toggleAttribute("data-touch", startingForm() === "touch");
+      host.toggleAttribute("data-touch", startingForm() === "touch" && !headsetBrowser());
       host.toggleAttribute("data-over", open3 && controls2.menuOf === "kit");
       drawWorldTile(whole2);
       sheet.classList.toggle("world", controls2.menuOf === "world");
