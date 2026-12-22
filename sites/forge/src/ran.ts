@@ -2,6 +2,7 @@
 // getting one reader of this for every app (0.173.1), which takes this one's place. Only what the browser says of
 // itself or the person answers: a value nobody gave is null, never a guess.
 import { KIT_VERSION } from "@nswp/core";
+import { loadFigures, type Load } from "./headset-load.js";
 
 export const quests = { quest_3s: "Quest 3S", quest_3: "Quest 3", quest_2: "Quest 2", quest_pro: "Quest Pro" };
 export type Quest = keyof typeof quests;
@@ -92,6 +93,6 @@ export function ranLine(r: Ran) {
     r.day,
   ].filter(Boolean).join(" · ");
 }
-/** Only BitBrowser can pass on how hard the headset worked, and it can't yet for a whole test. */
-export const loadLine = (r: Ran) => r.browser === "bitbrowser" ? "BitBrowser didn't give how hard the headset worked over the whole test."
+/** Only BitBrowser can pass on how hard the headset worked. */
+export const loadLine = (r: Ran, load?: Load | null) => r.browser === "bitbrowser" ? (load && loadFigures(load)) || "BitBrowser didn't give how hard the headset worked over the whole test."
   : r.browser === "quest-browser" ? "The Quest's own browser doesn't tell pages how hard the headset is working." : "";

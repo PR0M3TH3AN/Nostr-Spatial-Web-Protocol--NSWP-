@@ -98,6 +98,24 @@ it.each([
   expect(item("-save").hidden() && !showing()).toBe(true);
 });
 
+it("has the browser read the headset's load once over all nine views, saves the figures, and ends it when stopped", async () => {
+  const calls: string[] = [], load = { seconds: 88, gpuPct: [88, 97] };
+  vi.stubGlobal("nswp", { can: (n: string) => n === "load", load: async (what: string) => { calls.push(what); return what === "start" ? true : { load }; } });
+  const whole = setup(72);
+  expect(calls).toEqual([]);
+  whole.press("-start");
+  await vi.advanceTimersByTimeAsync(64000);
+  expect([whole.running(), calls]).toEqual([false, ["start", "end"]]);
+  whole.press("-save");
+  expect(whole.save.mock.calls[0][0]).toMatchObject({ readout: { kind: "forge-readout" }, load: { ...load, cpuPct: null, heat: null } });
+  const cut = setup(72);
+  cut.press("-start");
+  await vi.advanceTimersByTimeAsync(1500);
+  cut.press();
+  await vi.advanceTimersByTimeAsync(3000);
+  expect([cut.running(), calls]).toEqual([false, ["start", "end", "start", "end"]]);
+});
+
 it.each(["movement", "menu", "refresh", "session", "stop", "trees"])(
   "discards even transient %s during a view",
   async (reason) => {

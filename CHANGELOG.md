@@ -5,6 +5,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **In a headset, you can see what your hand can press.** Pointing at the menu, a panel, a sign or a seat in reach, someone's picture or a door in reach shows a short white line at the hand, fading out, and a small dot on the thing. It goes by the press's own rule (`pointsTo`, `pressOf`), so it is never on something a press wouldn't act on from where you stand, and it is gone over the floor, behind an open menu, while you move fast, and for a hand whose trigger belongs to what it holds.
+- **Forge: the speed test says how hard the headset worked.** In BitBrowser on a Quest, both speed tests now ask the browser for graphics and processor use, the graphics chip's clock and time, free memory, heat, battery and frames shown again, over the whole test. The figures stand with the result before Send, and go only with that press. No real headset has sent them before, so for now a report that has them goes marked as a test, and the panel says so. The Quest's own browser doesn't tell pages this, and nothing is estimated.
+- **Forge: letting go of the brush no longer plants a big wooded map again.** After each stroke, Forge checks which plants stand on ground that moved. It could only remember 63,488 heights for that, and Lantern Tarn needs 71,498, so there every stroke, however small, planted the whole map again and held up the picture for about half a second. In a made-up headset on a laptop, the finished ground now shows about 160 ms after letting go, where it took about 660. Now a stroke only looks at the plants near it, the first one after opening a saved map included. Not yet tried on a Quest.
 
 ## 0.173.1
 
