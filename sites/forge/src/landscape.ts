@@ -506,7 +506,7 @@ export class Landscape {
           const sized=(kind:Species,scale:number)=>real?Math.round(Math.min(maxScale,Math.max(20,scale*flora[kind].real/100))):scale;
           const apart=(scale:number)=>real?1700:1470+scale*3;
           // A forest made of old small trees varies from a third to almost twice the size. Real ones stay within what grows.
-          const varied=(v:number)=>real?Math.min(1.2,.5+.45*v):v;
+          const varied=(v:number)=>factor*Math.min(1.2,.5+.45*v);
           const rnd = hash(i, j, a + 5);
           const near = crowns.get(bin(x,z))?.reduce(
             (d, p) => Math.min(d, ((x - p.x) ** 2 + (z - p.z) ** 2) / ((p.scale ?? 100) / 100) ** 2),
@@ -529,7 +529,7 @@ export class Landscape {
               const kind=left?"fern":"grass";
               add({x,z,kind,scale:sized(kind,Math.round(Math.min(oldScale,factor*(.75+rnd*.5))))});
             } else {
-              const scale=Math.round(Math.min(oldScale,Math.max(20,factor*varied((.66+depth*.65)*(.85+rnd*.3)))));
+              const scale=Math.round(Math.min(oldScale,Math.max(20,real?varied((.66+depth*.65)*(.85+rnd*.3)):factor*(.66+depth*.65)*(.85+rnd*.3))));
               if (near < apart(scale)**2) continue;
               const kind=left?"oak":"pine";
               add({x,z,kind,scale:sized(kind,scale)});
@@ -543,7 +543,7 @@ export class Landscape {
             const kind = near < (1550+800*patch) ** 2 ? "fern" : "grass";
             add({ x, z, kind, scale: sized(kind, Math.round(Math.min(210, factor * (0.52 + rnd * 0.73)))) });
           } else {
-            const scale = Math.round(Math.min(oldScale, Math.max(20, factor * varied((0.34 + depth * 1.14) * (0.85 + 0.35 * rnd)))));
+            const scale = Math.round(Math.min(oldScale, Math.max(20, real ? varied((0.34 + depth * 1.14) * (0.85 + 0.35 * rnd)) : factor * (0.34 + depth * 1.14) * (0.85 + 0.35 * rnd))));
             if (near < apart(scale) ** 2 || (depth < 0.18 && rnd < 0.35)) continue;
             const kind = depth > 0.45 || rnd > 0.54 ? "pine" : "oak";
             add({ x, z, kind, scale: sized(kind, scale) });
