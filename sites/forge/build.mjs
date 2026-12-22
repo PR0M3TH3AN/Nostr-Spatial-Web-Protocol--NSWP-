@@ -87,7 +87,7 @@ const common = {
 // The mesher's worker, a file of its own beside the page.
 await build({
   ...common,
-  entryPoints: { "light-worker": join(dir,"src","light-worker.ts"), "world-preview-worker": join(dir, "src", "world-preview-worker.ts"), "material-worker": join(dir, "src", "material-worker.ts"), "release-worker": join(dir, "src", "release-worker.ts"), "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
+  entryPoints: { "light-worker": join(dir,"src","light-worker.ts"), "world-preview-worker": join(dir, "src", "world-preview-worker.ts"), "material-worker": join(dir, "src", "material-worker.ts"), "plant-card-worker": join(dir, "src", "plant-card-worker.ts"), "release-worker": join(dir, "src", "release-worker.ts"), "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
   outdir: out,
 });
 const lightVersion = createHash("sha256").update(readFileSync(join(out, "light-worker.js"))).digest("hex").slice(0,16);

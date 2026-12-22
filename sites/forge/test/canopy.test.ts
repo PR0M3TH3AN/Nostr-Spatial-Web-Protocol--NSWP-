@@ -24,6 +24,15 @@ it("keeps distant foliage in one indexed opaque wind mesh below 48 triangles",()
       }
 });
 
+it("gives a far low-poly oak lumps of leaves, within 96 triangles",()=>{
+  for(const forks of [4,7,10])for(const miniature of [false,true]){
+    const g=canopy("oak",{style:1,forks},miniature);
+    expect(g.index!.count/3).toBeLessThanOrEqual(miniature?56:96);
+    expect(g.index!.count/3).toBeGreaterThanOrEqual(40);
+    g.dispose();
+  }
+});
+
 it("fits the four batched oak variants and matches the trunk and crown sway of existing far trees",()=>{
   for(const seed of [359,582,805,28]){
     for(const style of [1,2,3]){
@@ -38,7 +47,8 @@ it("fits the four batched oak variants and matches the trunk and crown sway of e
       for(const span of [ratio.x,ratio.z])expect(Math.abs(span-1)).toBeLessThan(.12);
       const f=g.attributes.forgeFlex;
       expect(f.getX(f.count-1)).toBeCloseTo(Math.max(...reference.attributes.forgeFlex.array),4);
-      expect(g.index!.count).toBeLessThan(reference.index!.count/4);
+      // A low-poly oak keeps its lumps, so it saves a little less.
+      expect(g.index!.count).toBeLessThan(reference.index!.count/(style===1?2.6:4));
       g.dispose();reference.dispose();
     }
   }
