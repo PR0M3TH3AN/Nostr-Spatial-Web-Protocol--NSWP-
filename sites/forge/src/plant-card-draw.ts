@@ -43,7 +43,7 @@ vMapUv = (cardTile + uv) / vec2(${sides}., ${heights.length}.);`;
 /** Gives a plant material the card's picture and stance. `plants` is the plants' own shader change: wind, fading and light. */
 export function cardMaterial(card: Card, base: T.MeshLambertMaterial) {
   const m = base.clone();
-  m.flatShading = false; m.side = T.FrontSide; m.vertexColors = false; m.map = cardTexture(card);
+  m.flatShading = false; m.side = T.FrontSide; m.shadowSide = T.DoubleSide; m.vertexColors = false; m.map = cardTexture(card);
   const at = { value: new T.Vector4(...card.centre, card.radius) };
   m.onBeforeCompile = (shader, renderer) => {
     base.onBeforeCompile(shader, renderer);
