@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The menu above a world offers "Sign out" only where the world does something at it.** A page that knows the visitor's name and gave `portAbove` no `signOut` got a row there that did nothing. It now says so upward (`state.signOut`, protocol/02-doors.md), the row stays away, and the maker is told once in the console. A page from before says nothing of it and keeps the row.
 - **A Bag or a follow list that couldn't be reached is no longer taken for an empty one.** Where none of a person's relays answered, the word of the backup relays counted; and half of the relays was enough. Now backups have no say, and more than half must answer, as for saves already. `surelyNone(answer.relays, now, theirRelays)` (from `nswp-sdk/ui`) gives a page the same care before it writes a first note of someone's: every relay of theirs must have answered, but for one long silent.
 - **Forge: a Quest test for the drawing order.** "Drawing order · 2 minutes" is a row of its own under **Quest tests**, on the panel and on the wrist. It stands you at two places on the 640 m Bellwater, the fires and a ridge, and draws each in three orders, there and back: as today, the ground after the solid things that hide it, and then the plants farther off after the ground. The panel says which order is worth using, by limits set before any run, with every reading. BitBrowser only: another browser can't time graphics. Nothing is sent, and today's order stays in use everywhere else.
 

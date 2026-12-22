@@ -3344,6 +3344,9 @@ const files: Record<string, unknown> = {
     { name: "nothing_said", why: "An empty description is a world with no name and no tabs.", world: {}, expect: bare() },
     { name: "a_fault_log", why: "That a world keeps a fault log its client can work, and whether it is open for reading: nothing else of it.", world: { log: { open: true, lines: ["x"] } }, expect: bare({ log: { open: true } }) },
     { name: "a_fault_log_said_wrongly", why: "`log` is a pair of braces or it is nothing.", world: { log: "open" }, expect: bare() },
+    { name: "signs_out", why: "`signOut` is whether the world does anything when the client says `sign: \"out\"`.", world: { state: { signOut: true } }, expect: bare({ state: { ...STATE, signOut: true } }) },
+    { name: "cannot_sign_out", why: "An exact `false`: the client shows no Sign out there.", world: { state: { named: true, signOut: false } }, expect: bare({ state: { ...STATE, named: true, signOut: false } }) },
+    { name: "sign_out_not_said", why: "Anything but true or false is not said at all, as by an older page, and the client shows its Sign out as before.", world: { state: { named: true, signOut: "no" } }, expect: bare({ state: { ...STATE, named: true } }) },
     { name: "a_guest_nobody_named", why: "`guest` is said of who the world has: where it has nobody (`named` false), it is not taken.", world: { state: { named: false, guest: true } }, expect: bare() },
     { name: "not_a_description", why: "Text, a list or nothing is no description.", world: ["room"], expect: null },
     {

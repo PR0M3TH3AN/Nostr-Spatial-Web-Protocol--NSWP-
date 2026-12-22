@@ -10206,7 +10206,8 @@ ${roomName}`)));
       heldSide: s.heldSide === "left" && id(s.holding) ? "left" : "right",
       items: cleanItemsRule(s.items),
       hum: s.hum === true,
-      echo: s.echo === true
+      echo: s.echo === true,
+      ...typeof s.signOut === "boolean" ? { signOut: s.signOut } : {}
     };
   }
   var MENU_HAND_REFUSED = { icons: ["home", "menu"], words: ["home"] };
@@ -69506,6 +69507,15 @@ void main() {
       const boxes = viewCovers(["buttons"]).map((b) => ({ x: px(b.x), y: px(b.y), width: px(b.w), height: px(b.h) })).filter((b) => b.width > 0 && b.height > 0).slice(0, MENU_LIMITS.buttons);
       return boxes.length ? { buttons: boxes } : {};
     };
+    let toldNoSignOut = false;
+    const stateNow = () => {
+      const state = opts.state?.() ?? {};
+      if (state.named && !state.guest && !opts.signOut && !toldNoSignOut) {
+        toldNoSignOut = true;
+        globalThis.console?.warn?.('nswp: this page says who the visitor is (`named`) and gives portAbove no `signOut`, so the menu above offers no "Sign out" here. Give it one that forgets them on this page.');
+      }
+      return { ...state, signOut: !!opts.signOut };
+    };
     let last = "";
     let lastAt = -Infinity;
     let waiting3 = null;
@@ -69513,7 +69523,7 @@ void main() {
       waiting3 = null;
       if (!has) return;
       const view2 = controls2.view();
-      const world2 = { ...describeWorld(view2, opts.state?.(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView() };
+      const world2 = { ...describeWorld(view2, stateNow(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView() };
       const text2 = JSON.stringify(world2);
       if (text2 !== last) {
         last = text2;
