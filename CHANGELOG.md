@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Two people whose connection takes a while no longer end up inside each other.** The one who arrives is stepped aside also when the person on their spot is first drawn more than six seconds after they joined, once, and only if they haven't moved, turned or touched anything since arriving. Every world that says where people arrive has it with no change (`protocol/01-worlds.md`, "Places to arrive").
 - **When part of a world stops working, the visitor is told where to read why.** The line said at that moment now ends "Help has a fault log you can copy." A world that says `WORLD_PART_STOPPED`, as the template does, has it with no change.
 - **Our worlds stand the item a link names** (the one shop, 2026-12-21): on a plinth a step or two from where the visitor arrives, off the way straight ahead, with a card of its own note's words, for that visitor alone. A click, a tap or a trigger on it takes it, as any thing offered. Where the world refuses it, items are off, its maker is blocked or no note is found, one quiet line says it isn't shown here (`itemInReach` in `nswp-sdk/home`). Signing in from the world and coming back keeps it (`portal.ask`).
 - **What is said while the menu is open on your arm lies along it,** just below its bar. It stood upright there, so it was seen slanted across the menu's own buttons.

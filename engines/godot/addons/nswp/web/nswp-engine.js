@@ -65720,6 +65720,41 @@ void main() {
     return Math.atan2(-ahead.x, -ahead.z);
   }
 
+  // packages/sdk/src/arrival-still.ts
+  var ARRIVAL_STILL = { flat: { metres: 0.05, degrees: 3 }, headset: { metres: 0.25, degrees: 20 } };
+  var TOUCHES = ["pointerdown", "keydown", "wheel", "touchstart"];
+  var PRESSES = ["selectstart", "squeezestart"];
+  function watchArrival(o) {
+    const at = new Vector3();
+    const degrees = (a, b) => Math.abs(MathUtils.radToDeg(Math.atan2(Math.sin(a - b), Math.cos(a - b))));
+    const facing = new Quaternion();
+    const yaw = () => headYaw(o.camera.getWorldQuaternion(facing));
+    const from = { head: o.camera.getWorldPosition(new Vector3()), yaw: yaw(), x: o.rig.position.x, z: o.rig.position.z, turned: o.rig.rotation.y };
+    let done = false;
+    const touched = () => end();
+    const pads = o.controllers ?? [];
+    const end = () => {
+      if (done) return;
+      done = true;
+      for (const name of TOUCHES) globalThis.removeEventListener?.(name, touched, true);
+      for (const c of pads) for (const name of PRESSES) c.removeEventListener(name, touched);
+    };
+    for (const name of TOUCHES) globalThis.addEventListener?.(name, touched, { capture: true, passive: true });
+    for (const c of pads) for (const name of PRESSES) c.addEventListener(name, touched);
+    return {
+      still() {
+        if (done) return false;
+        const most = o.presenting?.() ? ARRIVAL_STILL.headset : ARRIVAL_STILL.flat;
+        const flat = ARRIVAL_STILL.flat;
+        o.camera.getWorldPosition(at);
+        const ok = hypot(o.rig.position.x - from.x, o.rig.position.z - from.z) <= flat.metres && degrees(o.rig.rotation.y, from.turned) <= flat.degrees && hypot(at.x - from.head.x, at.z - from.head.z) <= most.metres && degrees(yaw(), from.yaw) <= most.degrees;
+        if (!ok) end();
+        return ok;
+      },
+      end
+    };
+  }
+
   // packages/sdk/src/presence.ts
   var ARRIVING_SECONDS = 6;
   var SWAP_REACH = 0.06;
@@ -65903,20 +65938,28 @@ void main() {
     let offsetApplied = false;
     let arriving = null;
     let clock = 0;
+    const arrived3 = () => {
+      arriving?.still.end();
+      arriving = null;
+    };
     const tendArrival = () => {
       if (!arriving) return;
+      const late = clock > arriving.until;
+      if (late && !arriving.still.still()) return arrived3();
+      const here = [...avatars.values()].filter((a) => a.target && !a.member.joinedAfterYou);
+      const met2 = arriving.met;
+      const look = late ? here.filter((a) => !met2.has(a.member.pubkey)) : here;
+      if (late && !look.length) return;
       const head = d.camera.getWorldPosition(new Vector3());
-      if (clock > arriving.until || hypot(head.x - arriving.from.x, head.z - arriving.from.z) > ENTRY_CLEAR) return void (arriving = null);
-      const others = [...avatars.values()].filter((a) => a.target && !a.member.joinedAfterYou).map((a) => {
-        const h = a.head.getWorldPosition(new Vector3());
-        return [h.x, h.z];
-      });
-      if (!others.some(([x, z]) => hypot(x - head.x, z - head.z) < ENTRY_CLEAR)) return;
+      if (hypot(head.x - arriving.from.x, head.z - arriving.from.z) > ENTRY_CLEAR) return arrived3();
+      const others = here.map((a) => [a.target.head.position[0], a.target.head.position[2]]);
+      const inside = look.some((a) => hypot(a.target.head.position[0] - head.x, a.target.head.position[2] - head.z) < ENTRY_CLEAR);
+      if (!inside) return void look.forEach((a) => met2.add(a.member.pubkey));
       if (arriving.moving?.()) return;
       const i = pickEntryPlace(arriving.places, others, arriving.canStand);
       const to = arriving.places[i];
       const jump = arriving.jump ?? ((fn) => fn());
-      arriving = null;
+      arrived3();
       if (!to) return;
       const dx = to.position[0] - head.x;
       const dz = to.position[2] - head.z;
@@ -66841,6 +66884,7 @@ void main() {
     };
     const leave = () => {
       joinVersion++;
+      arrived3();
       disconnect();
     };
     const join = async (name, options = {}) => {
@@ -66888,7 +66932,7 @@ void main() {
         offsetApplied = true;
         const at = d.arrival?.() ?? null;
         if (at && at.places.length) {
-          arriving = { until: clock + ARRIVING_SECONDS, from: d.camera.getWorldPosition(new Vector3()), places: at.places, ...at.jump ? { jump: at.jump } : {}, ...at.canStand ? { canStand: at.canStand } : {}, ...at.moving ? { moving: at.moving } : {} };
+          arriving = { until: clock + ARRIVING_SECONDS, still: watchArrival({ rig: d.rig, camera: d.camera, controllers: d.controllers, presenting: () => d.renderer.xr.isPresenting }), met: /* @__PURE__ */ new Set(), from: d.camera.getWorldPosition(new Vector3()), places: at.places, ...at.jump ? { jump: at.jump } : {}, ...at.canStand ? { canStand: at.canStand } : {}, ...at.moving ? { moving: at.moving } : {} };
         } else {
           const off = spawnOffset(s.self.pubkey);
           (at?.jump ?? ((fn) => fn()))(() => {
