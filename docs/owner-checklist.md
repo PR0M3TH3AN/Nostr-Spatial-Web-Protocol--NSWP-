@@ -67,7 +67,7 @@ For each check, tell the orchestrator what you saw, in a sentence or two. The fu
 
 - [ ] **J. May BitPulse count the reports it turned away?** One new table in its live database, `turned_away_daily`: the day,
   the app, the kind of report, the answer code and a count. Nothing about who sent it. Kept 28 days. Today a refused report
-  looks the same as one that was never sent. Built, not live.
+  looks the same as one that was never sent. Built, not live. Please answer this one in BitPulse's own chat.
 - [ ] **K. May BitBrowser send why it last stopped, when somebody presses Send?** A new kind of report with a table of its
   own, kept 90 days, plus up to 30 more in backups. It holds the day (no time), the part that stopped, the reason and the
   place in the browser's own code, the build, the headset and the memory used. No page, name or account. The person reads

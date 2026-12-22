@@ -4,8 +4,8 @@
   forge BTW. can we do that again? Not using URLs i need to type inside of a browser?"
 - **Who:** the Forge session.
 - **State (2026-12-22):** built, and in kit 0.173.0 (NSWP 2084, merged through 2086). **Not live in Forge yet:** Forge is
-  deployed on its own, and its next deploy waits for the kit's 0.173.1 fix to the bar. Tried in a made-up headset only,
-  not on a Quest.
+  deployed on its own, and its next deploy waits for a full check with the kit's fix to the bar (NSWP 2090, merged). Tried in
+  a made-up headset only, not on a Quest.
 - **Related:** [forge-quest-target-and-adaptive-lod](forge-quest-target-and-adaptive-lod.md),
   [forge-ground-follows-the-hand](forge-ground-follows-the-hand.md),
   [tests-say-where-they-ran](tests-say-where-they-ran.md).

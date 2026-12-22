@@ -56,5 +56,6 @@ both are off at first.
 
 ## Not tried
 
-Nothing here has been run. Saving a large file has to be tried on a real Quest and in Safari before anything goes live. Opening a
+The seller's form for one file is built in BitUnlock and switched off (22 December). It ran in Chrome with pretend file servers
+and a 20 MB file. The check before paying and the download aren't built. Saving a large file has to be tried on a real Quest and in Safari before anything goes live. Opening a
 sealed world took about 3 ms on the laptop, in Forge's own measurement, and hasn't been measured on a Quest.
