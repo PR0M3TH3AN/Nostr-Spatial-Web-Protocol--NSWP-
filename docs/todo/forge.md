@@ -99,6 +99,18 @@ Beside the numbered order, by the owner's word of 22 December 2026. The steps ar
 - [ ] Rocks, logs and debris from the same brush, then vines and moss on buildings.
 - [ ] Decor kits, then creatures and vehicles.
 
+## Studio, meshes and agents
+
+Beside the numbered order, asked by the owner on 22 December 2026. The steps are in [agents build in the Forge](../backlog/forge-agents-build-too.md) and [mesh modelling](../backlog/forge-mesh-modelling.md).
+
+- [ ] One list of commands that buttons, shared editing and agents all use, with pictures and costs to look at, and a local MCP over it.
+- [ ] Bring in a mesh: GLB first, then 3MF and STL. Try one Blender script and one of Claude's 3D Builds. A newer version keeps materials and edits.
+- [ ] Studio views: a cut through the mesh, see-through and wireframe, at a desk and in VR.
+- [ ] Lighter versions of studio and imported meshes made by the engine, with no work for the maker.
+- [ ] An agent as a builder in a shared map, then in an open studio model.
+- [ ] A skill for Tessera that teaches the engine, as a draft for the owner to publish.
+- [ ] The shop's new kinds: worlds, characters, materials, NPC skills and director recipes. Free ones first.
+
 ## Lighting
 
 The owner's order of 22 December 2026 is in the [delivery map](../plans/forge-status.md#current-priority--22-december-2026), and the whole ask in [the lights](../backlog/forge-lights.md).

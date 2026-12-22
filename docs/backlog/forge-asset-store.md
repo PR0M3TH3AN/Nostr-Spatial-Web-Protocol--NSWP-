@@ -52,6 +52,27 @@
 - **Moderation and takedown:** the same block lists worlds already use.
 - **Prices in the Forge** follow what the shop's terms allow once selling opens. Free sharing can start first.
 
+## Widened on 22 December 2026: worlds, characters, materials, skills and directors too
+
+The owner: "We also need a way to create worlds, items, character skins or models, materials or even NPC skills or recipes
+of skills and director recipies as items for sale and list them in a community marketplace in forge as well as show up in
+bitroad." Part of [agents build in the Forge](forge-agents-build-too.md).
+
+| For sale | What there is to build on |
+|---|---|
+| Items | A signed note with its files by hash; a price and terms can already be in it |
+| Worlds | A Forge world is a signed recipe. A copy to build on is not the same as a ticket to visit ([sealed-things](sealed-things.md)) |
+| Character skins and models | Looks, made and saved from a page |
+| Materials | A layer recipe in the Forge. It has no note of its own yet |
+| NPC skills, and recipes of several | Tessera plugins ([one skill system](agent-skills-one-system.md)) |
+| Director recipes | Data-only Tessera plugins ([designed](directors-on-tessera.md)) |
+
+- One listing for each, shown in the Forge and on BitRoad, as approved in
+  [one shop](bitroad-and-bitportal-one-shop.md).
+- To settle: materials, skills and director recipes are easy to copy once somebody has them. So what is sold is the right
+  to use them, and the terms have to say it.
+- Selling itself stays closed until the owner opens it. Free sharing can come first.
+
 ## Suggested order
 
 1. Free kit pieces: make in the Forge, publish with one press, list with categories and tags, browse and place.
