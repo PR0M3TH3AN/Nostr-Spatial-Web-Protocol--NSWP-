@@ -144,6 +144,26 @@ describe("a payment being answered is kept open", () => {
     expect(await tip.answer).toMatchObject({ is: "paid" });
   });
 
+  it("once they said yes in VR there is nothing to finish: it says that a payment is on its way, until it is answered", async () => {
+    unlocked({ vr: ["wallet", "buy"] });
+    const ON_ITS_WAY = "A payment is still on its way. Try again in a moment.";
+    const paying = signer.walletSendAnswer(INVOICE);
+    const { id } = last("walletSend");
+    drawn(id, "pay");
+    expect(await signer.tipAnswer({ sats: 21 })).toEqual({ is: "refused", words: FIRST });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(signer.confirm(true)).toBe(true);
+    lines.length = 0;
+    expect(await signer.tipAnswer({ sats: 21 })).toEqual({ is: "refused", words: ON_ITS_WAY });
+    expect(await signer.buyAnswer(LISTING)).toEqual({ is: "refused", words: ON_ITS_WAY });
+    expect(refusedWords("Your sign-in said no.")).toBe(ON_ITS_WAY);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lines).toEqual([ON_ITS_WAY]);
+    say({ t: "paid", id });
+    expect((await paying).is).toBe("paid");
+    expect(signer.paymentFirst()).toBe(false);
+  });
+
   it("is free as soon as the window is closed, and still hears of the payment", async () => {
     const tip = tipping();
     win.closed = true;
@@ -202,6 +222,69 @@ describe("a payment being answered is kept open", () => {
     tipping();
     signer.lock();
     expect(sent("lock")).toHaveLength(1);
+  });
+});
+
+describe("the sign-in address's own word that something is open, or that it doesn't know", () => {
+  const WORDS = "Finish what's open in BitLogin first.";
+  it.each([WORDS, "A payment is still on its way. Try again in a moment.", "Words of another day."])("the new question is answered with its words, whatever they are, and the earlier one is still answered under its own id: %s", async (WORDS) => {
+    const first = tipping();
+    // The kit doesn't take the payment to be open any more; the sign-in address still does.
+    win.closed = true;
+    const second = signer.payAnswer(INVOICE);
+    say({ t: "refused", id: last("pay").id, why: "open", words: WORDS });
+    expect(await second).toEqual({ is: "refused", words: WORDS });
+    expect(opened).toHaveBeenCalledTimes(1);
+    say({ t: "paid", id: first.id });
+    expect((await first.answer).is).toBe("paid");
+  });
+  it("a question that isn't a payment is kept too, until the new one is taken up", async () => {
+    const saved = signer.saveFile({ name: "a.txt", type: "text/plain", bytes: new Uint8Array([1]) });
+    const { id } = last("file-save");
+    say({ t: "asking", id });
+    const tip = signer.tipAnswer({ sats: 21 });
+    say({ t: "refused", id: last("tip").id, why: "open", words: WORDS });
+    expect(await tip).toEqual({ is: "refused", words: WORDS });
+    expect(refusedWords("It wasn't saved.")).toBe(WORDS);
+    let over = false;
+    void saved.then(() => (over = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(over).toBe(false);
+    // The next one is taken up: only then is the file's question over.
+    void signer.tipAnswer({ sats: 21 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(over).toBe(false);
+    say({ t: "asking", id: last("tip").id });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(over).toBe(true);
+    expect(await saved).toBeNull();
+  });
+  it("one it doesn't know the end of is never a no, for any of the four, though No was pressed here", async () => {
+    unlocked({ vr: ["wallet", "buy"] });
+    const words = "This may have been paid. Check your wallet before you try again.";
+    const four: [string, () => Promise<{ is: string }>][] = [
+      ["pay", () => signer.payAnswer(INVOICE)],
+      ["tip", () => signer.tipAnswer({ sats: 21 })],
+      ["walletSend", () => signer.walletSendAnswer(INVOICE)],
+      ["buy", () => signer.buyAnswer(LISTING)],
+    ];
+    for (const [t, ask] of four) {
+      const answer = ask();
+      const { id } = last(t);
+      say({ t: "asking", id });
+      say({ t: "refused", id, why: "unclear", ...(t === "walletSend" ? {} : { words }) });
+      expect(await answer, t).toEqual({ is: "unanswered" });
+    }
+    const sent = signer.walletSendAnswer(INVOICE);
+    drawn(last("walletSend").id, "pay");
+    expect(signer.confirm(false)).toBe(true);
+    say({ t: "refused", id: last("confirmed").id, why: "unclear" });
+    expect(await sent).toEqual({ is: "unanswered" });
+    // An answer the kit can't place is still what it was: not certain.
+    const plain = signer.tipAnswer({ sats: 21 });
+    say({ t: "asking", id: last("tip").id });
+    say({ t: "refused", id: last("tip").id, why: "something new", words } as never);
+    expect(await plain).toEqual({ is: "refused", words });
   });
 });
 

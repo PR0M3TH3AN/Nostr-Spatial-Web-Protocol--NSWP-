@@ -1401,7 +1401,9 @@ after a null: it gives that sentence when that is why, and
 payment, a tip, a wallet send or a purchase is waiting for the visitor's
 answer, the kit puts nothing else to them and opens no other page of their
 sign-in address. The payment comes to the front, and the world says "Finish
-the payment that's open first." What was asked comes back at once, not asked:
+the payment that's open first." Once they have said yes to it in VR, nothing is
+left to finish, and it says "A payment is still on its way. Try again in a
+moment." What was asked comes back at once, not asked:
 null, or `{ is: "refused", words }` from `payAnswer`, `tipAnswer`,
 `walletSendAnswer` and `buyAnswer`, with that sentence to show
 (`refusedWords` gives it too). It is over as soon as the payment is answered,

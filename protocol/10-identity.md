@@ -838,7 +838,15 @@ always will. A world can put them to the visitor instead:
   that is certain: `why: "declined"`, a No to a question the world drew
   itself, or a question never put to the person. Any other plain `refused` is
   said as not finished; with `words`, the world shows the words and adds
-  nothing about money. (Kit: `payAnswer`, `tipAnswer`, `walletSendAnswer`.)
+  nothing about money. `why: "unclear"` is never read as a no: they said
+  yes, and the sign-in address doesn't know how it ended, so the world says
+  what it says when nothing was heard. (Kit: `payAnswer`, `tipAnswer`, `walletSendAnswer`.)
+- **A question that wasn't put.** `refused` with `why: "open"` says that this
+  question was never put to the person, since an earlier one of the same
+  page's is still open, and `words` what to do. The earlier one goes on, and
+  is answered under its own `id`, so a world ends an earlier question only
+  once the sign-in address has taken up the new one (`asking`, `confirm`, or
+  an answer that isn't `open`).
 - **To be paid, a world asks for one payment** (`pay`). It makes the
   invoice itself, with whoever it takes payments through, and the sign-in
   address shows the visitor the amount and pays at their press. The world
@@ -1020,6 +1028,8 @@ buying.**
   - `refused` with `why: "declined"`: the person said no, before any
     payment. Only then may a world say that nothing was charged. A No to a
     question the world drew itself ("The VR way") is as certain.
+  - `refused` with `why: "unclear"`: they said yes, and how it ended isn't
+    known. Read as no answer, below, whatever `words` it carries.
   - `refused` with `words`: the world shows the words, and adds nothing
     about money.
   - Any other `refused`, or no answer: nothing is certain. A question that

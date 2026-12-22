@@ -128,11 +128,11 @@ describe("asking the person: careful kinds, and a wallet", () => {
     expect(sentTo().filter((m) => m.t === "propose" || m.t === "wallet")).toEqual([]);
   });
 
-  it("keeps one question at a time: a new one ends the one before", async () => {
+  it("keeps one question at a time: a new one ends the one before, once it is taken up", async () => {
     const first = signer.propose({ kind: 5, content: "", tags: [["e", "ab".repeat(32)]] });
     const second = signer.wallet();
-    expect(await first).toBeNull();
     say({ t: "asking", id: last("wallet").id });
+    expect(await first).toBeNull();
     say({ t: "wallet", id: last("wallet").id, uri: WALLET });
     expect(await second).toBe(WALLET);
   });
