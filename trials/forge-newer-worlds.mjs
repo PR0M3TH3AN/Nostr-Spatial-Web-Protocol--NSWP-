@@ -114,12 +114,14 @@ try {
   else {
     // The old one's drawing took its place as the last draft, so the list lacks it: it stands under "Not saved yet".
     check("4. no list has the draft", !rows.some((r) => r.root === draft));
-    // A second one, lost the same way, for Delete.
+    // A second one for Delete, in the larger store a full browser moves to (device.ts).
     const other = checked({ ...worlds.Draft, seed: 7 }), otherRoot = await stateRoot(other);
-    await e.page.evaluate(([k, v]) => localStorage.setItem(k, v), [mine + otherRoot, recipeText(other)]); await e.go("new");
+    const big = (k, v) => e.page.evaluate(([k, v]) => new Promise((done, no) => { const o = indexedDB.open("forge-device", 1); o.onerror = () => no(o.error); o.onsuccess = () => {
+      const t = o.result.transaction("revisions", "readwrite"), s = t.objectStore("revisions"), r = v ? s.put(v, k) : s.get(k); t.oncomplete = () => { o.result.close(); done(r.result ?? null); }; t.onerror = () => no(t.error); }; }), [k, v]);
+    await big(mine + otherRoot, recipeText(other)); await e.go("new");
     const loose = e.button(/^Not saved yet · 2$/); await loose.waitFor({ timeout: 10000 }).catch(() => {}); check("4. My Worlds says two drawings aren't saved yet", !!(await loose.count()));
     await loose.click(); await e.shot("new-not-saved");
-    const ask = () => e.button("Delete this drawing…").last().click(), has = async (root) => !!(await store())[mine + root];
+    const ask = () => e.button("Delete this drawing…").last().click(), has = async (root) => !!(await big(mine + root));
     await ask(); check("4. Delete asks first", !!(await e.button("Delete drawing").count()) && await has(otherRoot)); await e.shot("new-delete-asks");
     await e.button("Keep it").click(); check("4. Keep it keeps it", await has(otherRoot));
     await ask(); await e.after(() => e.button("Delete drawing").click());
