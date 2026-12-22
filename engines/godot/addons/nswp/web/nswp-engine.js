@@ -5816,6 +5816,8 @@ var NSWP = (() => {
       out.doorsNoted = true;
     if (s.mouseNoted === true)
       out.mouseNoted = true;
+    if (typeof s.faultLog === "boolean")
+      out.faultLog = s.faultLog;
     if (s.wearing === "")
       out.wearing = "";
     else {
@@ -6161,6 +6163,8 @@ var NSWP = (() => {
       const settings = cleanSettings(json.settings);
       if (settings.unseen === false)
         delete settings.unseen;
+      if (settings.faultLog === true)
+        delete settings.faultLog;
       if (hasSettings(settings))
         out.settings = settings;
       else
@@ -6258,8 +6262,14 @@ var NSWP = (() => {
   }
 
   // packages/core/dist/relay.js
-  var DEFAULT_RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.snort.social", "wss://nostr.mom"];
-  var ROOM_RELAYS = [...DEFAULT_RELAYS, "wss://offchain.pub", "wss://relay.nostr.net", "wss://nostr.bitcoiner.social", "wss://nostr.oxtr.dev"];
+  var BITRELAY = "wss://relay.bitblocks.network";
+  var LIVE_RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.snort.social", "wss://nostr.mom"];
+  var DEFAULT_RELAYS = [BITRELAY, ...LIVE_RELAYS];
+  var ROOM_RELAYS = [...LIVE_RELAYS, "wss://offchain.pub", "wss://relay.nostr.net", "wss://nostr.bitcoiner.social", "wss://nostr.oxtr.dev"];
+  function liveRelays(named2, usual) {
+    const live = (named2 ?? []).filter((url) => cleanRelayUrl(url) !== BITRELAY);
+    return live.length ? live : [...usual];
+  }
   var RELAY_LIST_KIND = 10002;
   function cleanRelayUrl(url) {
     if (typeof url !== "string" || url.length > 200)
@@ -6340,7 +6350,28 @@ var NSWP = (() => {
      * The same, where what comes later still replaces what was shown first (`queryRelays`, `soonMs` with `onRest`): a
      * name, a score, what is for sale. Short, as nothing is lost by it.
      */
-    soonMs: 300
+    soonMs: 300,
+    /** BitRelay is one relay more: once every other has finished and one has answered, it is waited for this much longer. */
+    oneMoreMs: 500
+  };
+  function usualBeside(own2, usual) {
+    const mine = own2.map(cleanRelayUrl).filter(Boolean);
+    if (!mine.length || mine.includes(BITRELAY))
+      return [...usual];
+    const others = usual.filter((url) => cleanRelayUrl(url) !== BITRELAY);
+    return others.length ? others : [...usual];
+  }
+  var allButOneMore = async (urls, all, status, answer) => {
+    const others = all.filter((_, i) => cleanRelayUrl(urls[i]) !== BITRELAY);
+    const whole2 = Promise.all(all).then(() => ({ left: false }));
+    if (!others.length || others.length === all.length)
+      return whole2;
+    let timer;
+    const without = Promise.all(others).then(() => new Promise((resolve) => {
+      if (Object.entries(status).some(([url, said3]) => said3 === answer && cleanRelayUrl(url) !== BITRELAY))
+        timer = setTimeout(() => resolve({ left: true }), RELAY_PICK.oneMoreMs);
+    }));
+    return Promise.race([whole2, without]).finally(() => clearTimeout(timer));
   };
   function relayClosed(note, to, now) {
     const at = note?.closed?.[to];
@@ -6385,18 +6416,52 @@ var NSWP = (() => {
     const working = own2.filter((url) => score(url) >= RELAY_PICK.working).length;
     const added = [];
     const someWorking = () => working + added.filter((u) => score(u) >= RELAY_PICK.working).length > 0;
-    for (const url of best([...new Set(o.usual.map(cleanRelayUrl).filter(Boolean))].filter((u) => !own2.includes(u) && open3(u)))) {
+    const usual = [...new Set(usualBeside(o.own, o.usual).map(cleanRelayUrl).filter(Boolean))].filter((u) => !own2.includes(u) && open3(u));
+    const more = usual.length > 1 && usual.includes(BITRELAY) && score(BITRELAY) >= RELAY_PICK.working ? [BITRELAY] : [];
+    for (const url of best(usual.length > 1 ? usual.filter((u) => u !== BITRELAY) : usual)) {
       if (working + added.length >= RELAY_PICK.least && added.length >= (o.usualAtLeast ?? 0))
         break;
       if (score(url) < RELAY_PICK.working && added.length > 0 && someWorking())
         continue;
       added.push(url);
     }
-    return { relays: [...own2, ...added], own: own2.length, added };
+    return { relays: [...own2, ...more, ...added], own: own2.length, added: [...more, ...added] };
   }
   var RELAY_ANSWER_MS = 1500;
   var RELAY_KEEP_MS = 3e4;
   var RELAY_SUBS_PER_SOCKET = 8;
+  var RELAY_ASK_MOST = { tagValues: 100, authors: 500, filters: 8 };
+  function relayQuestions(filters) {
+    const mostOf = (key) => key.startsWith("#") ? RELAY_ASK_MOST.tagValues : key === "authors" ? RELAY_ASK_MOST.authors : Infinity;
+    const small = [];
+    const cut = (f) => {
+      for (const [key, list] of Object.entries(f)) {
+        const most = mostOf(key);
+        if (!Array.isArray(list) || list.length <= most)
+          continue;
+        for (let i = 0; i < list.length; i += most)
+          cut({ ...f, [key]: list.slice(i, i + most) });
+        return;
+      }
+      small.push(f);
+    };
+    filters.forEach(cut);
+    const questions = [];
+    let held2 = {};
+    for (const f of small) {
+      const sizes = Object.entries(f).flatMap(([key, list]) => Array.isArray(list) && mostOf(key) < Infinity ? [[key, list.length]] : []);
+      const last = questions.at(-1);
+      if (last && last.length < RELAY_ASK_MOST.filters && sizes.every(([key, n]) => (held2[key] ?? 0) + n <= mostOf(key)))
+        last.push(f);
+      else {
+        questions.push([f]);
+        held2 = {};
+      }
+      for (const [key, n] of sizes)
+        held2[key] = (held2[key] ?? 0) + n;
+    }
+    return questions;
+  }
   var AUTH_KIND = 22242;
   var RELAY_AUTH_MS = 4e3;
   function isRelayAuthFor(event, relay, challenge2) {
@@ -6549,6 +6614,7 @@ var NSWP = (() => {
     const filters = Array.isArray(filter) ? filter : [filter];
     if (!filters.length)
       return { events: [], relays: {} };
+    const parts4 = relayQuestions(filters);
     const byId = /* @__PURE__ */ new Map();
     const status = {};
     let soon2;
@@ -6559,8 +6625,12 @@ var NSWP = (() => {
       if (early2 && soon2 === void 0 && byId.size && Object.values(status).includes("eose"))
         soon2 = setTimeout(answerSoon, o.soonMs);
     };
-    const all = Promise.all([...new Set(relays)].map((url) => new Promise((resolve) => {
-      const subId = `nswp-${Math.random().toString(36).slice(2, 10)}`;
+    const urls = [...new Set(relays)];
+    let left = false;
+    const all = allButOneMore(urls, urls.map((url) => new Promise((resolve) => {
+      const name = `nswp-${Math.random().toString(36).slice(2, 10)}`;
+      let part = 0;
+      let subId = name;
       let conn = null;
       let asked2 = false;
       const joinedAt = Date.now();
@@ -6573,6 +6643,8 @@ var NSWP = (() => {
         if (status[url])
           return;
         status[url] = s;
+        if (left)
+          o.onLate?.({ [url]: s });
         clearTimeout(timer);
         const c = conn;
         if (c && !c.ended) {
@@ -6589,9 +6661,9 @@ var NSWP = (() => {
         resolve();
       };
       const due = () => {
-        const left = deadline - Date.now();
-        if (left > 1)
-          timer = setTimeout(due, left);
+        const left2 = deadline - Date.now();
+        if (left2 > 1)
+          timer = setTimeout(due, left2);
         else
           done("timeout");
       };
@@ -6601,7 +6673,7 @@ var NSWP = (() => {
           if (status[url] || asked2 || !conn)
             return;
           asked2 = true;
-          conn.ws.send(JSON.stringify(["REQ", subId, ...filters]));
+          conn.ws.send(JSON.stringify(["REQ", subId, ...parts4[part]]));
           const now = Date.now();
           hardest = now + timeoutMs + fair;
           if (now + fair > deadline) {
@@ -6626,9 +6698,14 @@ var NSWP = (() => {
               }
             }
             deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
-          } else if (data[0] === "EOSE")
-            done("eose");
-          else if (data[0] === "CLOSED") {
+          } else if (data[0] === "EOSE") {
+            if (part + 1 >= parts4.length || !conn)
+              return done("eose");
+            conn.ws.send(JSON.stringify(["CLOSE", subId]));
+            subId = `${name}-${++part}`;
+            deadline = Math.max(deadline, Math.min(Date.now() + fair, hardest));
+            conn.ws.send(JSON.stringify(["REQ", subId, ...parts4[part]]));
+          } else if (data[0] === "CLOSED") {
             const c = conn;
             if (!o.auth || signing || !c || !wantsAuth(data[2]))
               return done(`closed: ${String(data[2] ?? "")}`);
@@ -6641,7 +6718,7 @@ var NSWP = (() => {
               if (!ok || c.ended)
                 return done(refused);
               try {
-                c.ws.send(JSON.stringify(["REQ", subId, ...filters]));
+                c.ws.send(JSON.stringify(["REQ", subId, ...parts4[part]]));
               } catch {
                 return done(refused);
               }
@@ -6661,7 +6738,7 @@ var NSWP = (() => {
       heardBefore = joined.heard;
       if (joined.open)
         user.opened();
-    }))).then(() => (clearTimeout(soon2), "whole"));
+    })), status, "eose").then((got) => (left = got.left, clearTimeout(soon2), "whole"));
     const so = () => ({ events: [...byId.values()], relays: { ...status } });
     if (!early2 || await Promise.race([all, early2]) === "whole") {
       await all;
@@ -6677,7 +6754,9 @@ var NSWP = (() => {
   }
   async function publishEvent(relays, event, timeoutMs = 6e3, o = {}) {
     const status = {};
-    await Promise.all([...new Set(relays)].map((url) => new Promise((resolve) => {
+    const urls = [...new Set(relays)];
+    let left = false;
+    const got = await allButOneMore(urls, urls.map((url) => new Promise((resolve) => {
       let conn = null;
       let sent = false;
       let signing = false;
@@ -6685,6 +6764,8 @@ var NSWP = (() => {
         if (status[url])
           return;
         status[url] = s;
+        if (left)
+          o.onLate?.({ [url]: s });
         clearTimeout(timer);
         if (conn && !conn.ended)
           leaveRelay(conn, user);
@@ -6731,8 +6812,9 @@ var NSWP = (() => {
       conn = joined;
       if (joined.open)
         user.opened();
-    })));
-    return { relays: status };
+    })), status, "ok");
+    left = got.left;
+    return { relays: { ...status } };
   }
 
   // packages/core/dist/relay-discovery.js
@@ -9928,7 +10010,10 @@ ${roomName}`)));
     /** Characters in a message of a conversation a client lends a world (`clientTab.letters`): a session's 8,000. */
     letter: 8e3,
     /** Lines of that conversation, the newest: older ones stay with the client. */
-    letterLines: 60
+    letterLines: 60,
+    /** Reports in a client's answer with its fault log, and characters in all of it as JSON. */
+    logParts: 3,
+    log: 65536
   };
   var MENU_WAIT_MS = 100;
   var MENU_SHOW_KEEP_MS = 2e3;
@@ -9955,6 +10040,7 @@ ${roomName}`)));
     toldDropped.add(key);
     globalThis.console?.warn?.(`nswp: this place's menu has more than ${MENU_LIMITS.sections} tabs; these are left out: ${ids.join(", ")}`);
   }
+  var MENU_LOG_PARTS = ["now", "before", "door"];
   var MENU_TILE_REFUSED = { names: ["bitportal", "menu", "bitportal's menu", "bitportal menu"], icons: ["menu", "door"], nameMost: 24 };
   var TAB_NAME = /^[a-z][a-z0-9-]{0,11}$/;
   var ICON_NAME = /^[a-z][a-z0-9-]{0,23}$/;
@@ -10221,6 +10307,8 @@ ${roomName}`)));
       if (!refused && name && (t.press === true || tabs2.length))
         world2.tile = { name, ...icon2 ? { icon: icon2 } : {}, ...t.press === true ? { press: true, ...t.toggle === true ? { toggle: true } : {} } : { tabs: tabs2 } };
     }
+    if (isObject2(input.log))
+      world2.log = { open: input.log.open === true };
     return menuBytes(world2) > MENU_LIMITS.bytes ? null : world2;
   }
   function menuBytes(world2) {
@@ -10235,7 +10323,7 @@ ${roomName}`)));
   function cleanMenuSettings(input) {
     return cleanSettings(input);
   }
-  var MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size", "mouseNoted"];
+  var MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size", "mouseNoted", "faultLog"];
   function reportedSettings(input) {
     const clean3 = cleanSettings(input);
     const out = {};
@@ -10341,6 +10429,24 @@ ${roomName}`)));
     }
     return JSON.stringify(tab).length <= MENU_LIMITS.bytes ? tab : null;
   }
+  function cleanLogParts(input) {
+    if (!Array.isArray(input) || input.length > MENU_LIMITS.logParts)
+      return null;
+    const parts4 = [];
+    for (const p of input) {
+      if (!isObject2(p) || !isObject2(p.words) || !isObject2(p.report))
+        return null;
+      const which = MENU_LOG_PARTS.find((w) => w === p.which);
+      if (!which || parts4.some((q2) => q2.which === which))
+        return null;
+      parts4.push({ which, words: p.words, report: p.report });
+    }
+    try {
+      return JSON.stringify(parts4).length <= MENU_LIMITS.log ? parts4 : null;
+    } catch {
+      return null;
+    }
+  }
   var isMenu = (data) => isObject2(data) && data.nswp === "menu";
   var UP_ONLY = ["world", "key", "say", "more", "picture", "save", "id", "making", "show", "tabPress", "typed"];
   var hasAny = (data, names) => names.some((n) => data[n] !== void 0);
@@ -10404,6 +10510,10 @@ ${roomName}`)));
     }
     if (data.mic !== void 0)
       return MIC_ANSWERS.includes(data.mic) ? { what: "mic", mic: data.mic } : null;
+    if (data.log !== void 0) {
+      const log2 = data.log === "clear" ? "clear" : cleanLogParts(data.log);
+      return log2 ? { what: "log", log: log2 } : null;
+    }
     return null;
   }
 
@@ -12662,6 +12772,12 @@ postMessage({ t: "started" });
   function heardClientMic(answer) {
     micAnswer?.(answer);
   }
+  var logAnswer = null;
+  var logClears = /* @__PURE__ */ new Set();
+  function heardClientLog(log2) {
+    if (log2 === "clear") for (const fn of [...logClears]) fn(parentOrigin);
+    else logAnswer?.({ parts: log2, origin: parentOrigin });
+  }
   var framedBy = () => {
     try {
       const above2 = framed() ? location.ancestorOrigins?.[0] : void 0;
@@ -13099,27 +13215,37 @@ postMessage({ t: "started" });
     const now = o.now ?? (() => Date.now());
     const wrapped2 = event.kind === WRAP_KIND;
     const first = relaysWell({ own: o.own, usual: o.usual, for: "write", ...wrapped2 ? {} : { usualAtLeast: RELAY_PICK.usual } }, now());
-    const sent = await publish(first.relays, event).catch(() => ({ relays: Object.fromEntries(first.relays.map((r) => [r, "error: not sent"])) }));
+    const onLate = (late) => learnFrom(late, now());
+    const sent = await publish(first.relays, event, void 0, { onLate }).catch(() => ({ relays: Object.fromEntries(first.relays.map((r) => [r, "error: not sent"])) }));
     learnFrom(sent.relays, now());
-    let took = Object.values(sent.relays).filter((said3) => said3 === "ok").length;
+    let took = 0;
+    let others = 0;
+    const count3 = (relays) => {
+      for (const [url, said3] of Object.entries(relays)) {
+        if (said3 !== "ok") continue;
+        took++;
+        if (cleanRelayUrl(url) !== BITRELAY) others++;
+      }
+    };
+    count3(sent.relays);
     const tried = [...first.relays];
-    if (took < RELAY_PICK.took && !(wrapped2 && took > 0)) {
-      const rest = openOf(o.usual.filter((r) => !tried.includes(cleanRelayUrl(r))), "write", now());
+    if (others < RELAY_PICK.took && !(wrapped2 && took > 0)) {
+      const rest = openOf(usualBeside(o.own, o.usual).filter((r) => !tried.includes(cleanRelayUrl(r))), "write", now());
       if (rest.length) {
         const again = await publish(rest, event).catch(() => ({ relays: Object.fromEntries(rest.map((r) => [r, "error: not sent"])) }));
         learnFrom(again.relays, now());
-        took += Object.values(again.relays).filter((said3) => said3 === "ok").length;
+        count3(again.relays);
         tried.push(...rest);
       }
     }
-    if (took === 0 && maySendBackUp(tried, o) && event.kind !== WRAP_KIND) {
+    if (others === 0 && maySendBackUp(tried, o) && event.kind !== WRAP_KIND) {
       const more = (await foundRelays({ not: tried, now, ...o.query ? { query: o.query } : {} })).open;
-      for (let round3 = 0; round3 < BACKUP_ROUNDS && took === 0; round3++) {
+      for (let round3 = 0; round3 < BACKUP_ROUNDS && others === 0; round3++) {
         const batch = more.slice(round3 * BACKUP_AT_ONCE, (round3 + 1) * BACKUP_AT_ONCE);
         if (!batch.length) break;
         const last = await publish(batch, event).catch(() => ({ relays: Object.fromEntries(batch.map((r) => [r, "error: not sent"])) }));
         learnFrom(last.relays, now());
-        took = Object.values(last.relays).filter((said3) => said3 === "ok").length;
+        count3(last.relays);
         tried.push(...batch);
       }
     }
@@ -13204,11 +13330,13 @@ postMessage({ t: "started" });
   var askFirst = (urls, filter, most, grace, query, now, into, events2, pending) => new Promise((done) => {
     let left = urls.length;
     let graceTimer = null;
+    let oneMore = null;
     let finished = false;
     const finish = () => {
       if (finished) return;
       finished = true;
       if (graceTimer) clearTimeout(graceTimer);
+      if (oneMore) clearTimeout(oneMore);
       clearTimeout(cap);
       done();
     };
@@ -13219,6 +13347,7 @@ postMessage({ t: "started" });
         left--;
         if (events2.size && !graceTimer) graceTimer = setTimeout(finish, grace);
         if (left === 0) finish();
+        else if (left === 1 && !oneMore && urls.includes(BITRELAY) && !into.has(BITRELAY) && urls.some((u) => into.get(u)?.said === "eose")) oneMore = setTimeout(finish, RELAY_PICK.oneMoreMs);
       });
       pending?.push(asking);
     }
@@ -13251,9 +13380,15 @@ postMessage({ t: "started" });
     const asked2 = /* @__PURE__ */ new Map();
     const events2 = /* @__PURE__ */ new Map();
     const pending = [];
-    const ask = (urls, ms) => askFirst(urls.filter((u) => !asked2.has(u)), filter, ms, RELAY_PICK.graceMs, query, now, asked2, events2, pending);
-    const answered = () => [...asked2.values()].filter((a) => a.said === "eose").length;
-    const counted = () => [...asked2.values()].filter((a) => !refusedReading(a.said)).length;
+    let bitrelay = false;
+    const ask = (urls, ms) => {
+      const next = urls.filter((u) => !asked2.has(u) && !(bitrelay && u === BITRELAY));
+      bitrelay || (bitrelay = next.includes(BITRELAY));
+      return askFirst(next, filter, ms, RELAY_PICK.graceMs, query, now, asked2, events2, pending);
+    };
+    const telling = () => [...asked2.entries()].filter(([url]) => url !== BITRELAY || asked2.size === 1).map(([, a]) => a);
+    const answered = () => telling().filter((a) => a.said === "eose").length;
+    const counted = () => telling().filter((a) => !refusedReading(a.said)).length;
     const known = mine ? keptList(who2) : lists.get(who2) ?? null;
     const coming = listOf(who2, { usual: o.usual, mine, query, ...o.publish ? { publish: o.publish } : {}, now });
     const ownOf = (list2) => readRelayList(list2 ? [list2] : [], who2)?.write ?? [];
@@ -13270,10 +13405,10 @@ postMessage({ t: "started" });
         await ask(batch, RELAY_PICK.waveMs);
       }
       if (events2.size === 0 && answered() < Math.max(RELAY_PICK.least, Math.ceil(counted() / 2))) {
-        const wider = openOf(o.usual, "read", now()).filter((u) => !asked2.has(u)).slice(0, ASK_WIDER);
+        const wider = openOf(usualBeside(own2, o.usual), "read", now()).filter((u) => !asked2.has(u)).slice(0, ASK_WIDER);
         if (wider.length) await ask(wider, RELAY_PICK.waveMs);
       }
-      const late = [...asked2.entries()].filter(([, a]) => a.said === "timeout").map(([url]) => url);
+      const late = [...asked2.entries()].filter(([url, a]) => a.said === "timeout" && (url !== BITRELAY || asked2.size === 1)).map(([url]) => url);
       for (let i = 0, wave = 1; i < late.length && events2.size === 0; i += RELAY_PICK.wave, wave++) {
         o.onWave?.(wave, askedOfOwn(), own2.length);
         await askFirst(late.slice(i, i + RELAY_PICK.wave), filter, RELAY_PICK.lateMs, RELAY_PICK.graceMs, query, now, asked2, events2, pending);
@@ -13284,12 +13419,13 @@ postMessage({ t: "started" });
       if (more.length) await ask(more, first);
     }
     const all = [...events2.values()];
-    const relays = Object.fromEntries([...asked2.entries()].map(([url, a]) => [url, a.said]));
+    const saidBy = () => Object.fromEntries([...asked2.entries()].filter(([url, a]) => url !== BITRELAY || asked2.size === 1 || a.ids.size > 0).map(([url, a]) => [url, a.said]));
+    const relays = saidBy();
     let state = "found";
     if (!all.length) {
       const n = counted();
       const need = Math.min(n, Math.max(3, Math.ceil(n / 2)));
-      const everyOne = !mine || openOf(own2, "read", now()).every((u) => asked2.has(u));
+      const everyOne = !mine || openOf(own2, "read", now()).every((u) => asked2.has(u) || bitrelay && u === BITRELAY);
       state = n > 0 && answered() >= need && everyOne ? "none" : "unreached";
     }
     const ownDevice = o.mine;
@@ -13298,7 +13434,7 @@ postMessage({ t: "started" });
       const everything = [...events2.values()];
       const latest = newest(everything);
       if (latest && shown5 && latest.id !== shown5.id && latest.created_at > shown5.created_at && o.onNewer)
-        o.onNewer({ events: everything, state: "found", relays: Object.fromEntries([...asked2.entries()].map(([url, a]) => [url, a.said])), own: own2 });
+        o.onNewer({ events: everything, state: "found", relays: saidBy(), own: own2 });
       if (ownDevice) {
         const note = newest([...everything, ...ownDevice.kept ? [ownDevice.kept] : []]);
         if (note && note.pubkey === who2) putBack(note, asked2, { ...o.publish ? { publish: o.publish } : {}, now, first: own2 });
@@ -13355,19 +13491,25 @@ postMessage({ t: "started" });
   var BACKUP_ROUNDS = 3;
   var mayAskBackUp = (relays, o) => backup && relays.length > 0 && (!!o.query || typeof document !== "undefined");
   var maySendBackUp = (relays, o) => backup && relays.length > 0 && (o.publish ? !!o.query : !o.query && typeof document !== "undefined");
+  var answeredWell = (got) => {
+    const all = Object.entries(got.relays);
+    return all.some(([url, said3]) => said3 === "eose" && (url !== BITRELAY || got.events.length > 0 || all.length === 1));
+  };
+  var withoutBareWord = (got) => answeredWell(got) || !(BITRELAY in got.relays) ? got : { ...got, relays: Object.fromEntries(Object.entries(got.relays).filter(([url]) => url !== BITRELAY)) };
   async function queryBacked(relays, filter, timeoutMs = 4e3, o = {}) {
     const query = o.query ?? queryRelays;
     const now = o.now ?? (() => Date.now());
-    const each = o.onEvent ? { onEvent: o.onEvent } : {};
+    const each = { ...o.onEvent ? { onEvent: o.onEvent } : {}, onLate: (late) => learnFrom(late, now()) };
     let known = {};
     const onRest = (whole2) => {
       learnFrom(Object.fromEntries(Object.entries(whole2.relays).filter(([url]) => known[url] === void 0)), now());
-      o.onRest?.(whole2);
+      o.onRest?.(withoutBareWord(whole2));
     };
-    const got = await query(relays, filter, timeoutMs, o.soonMs === void 0 ? each : { ...each, soonMs: o.soonMs, onRest });
-    known = got.relays;
-    learnFrom(got.relays, now());
-    if (!mayAskBackUp(relays, o) || Object.values(got.relays).some((said3) => said3 === "eose")) return got;
+    const all = await query(relays, filter, timeoutMs, o.soonMs === void 0 ? each : { ...each, soonMs: o.soonMs, onRest });
+    known = all.relays;
+    learnFrom(all.relays, now());
+    const got = withoutBareWord(all);
+    if (!mayAskBackUp(relays, o) || answeredWell(got)) return got;
     const more = (await foundRelays({ not: relays, ...o })).open.slice(0, BACKUP_AT_ONCE);
     if (!more.length) return got;
     const again = await query(more, filter, timeoutMs, each).catch(() => null);
@@ -13375,6 +13517,47 @@ postMessage({ t: "started" });
     learnFrom(again.relays, now());
     const byId = new Map([...got.events, ...again.events].map((e) => [e.id, e]));
     return { events: [...byId.values()], relays: { ...got.relays, ...again.relays } };
+  }
+  var SILENT_KEY = "nswp:relays:silent";
+  var SILENT_GONE = { times: 3, overMs: 24 * 3600 * 1e3, apartMs: 3600 * 1e3 };
+  var silentHere = {};
+  var silences = () => {
+    let kept3 = null;
+    try {
+      kept3 = JSON.parse(globalThis.localStorage?.getItem(SILENT_KEY) ?? "null");
+    } catch {
+    }
+    if (!kept3 || typeof kept3 !== "object" || Array.isArray(kept3)) return { ...silentHere };
+    const when = (n) => typeof n === "number" && Number.isFinite(n) && n > 0;
+    const out = {};
+    for (const [url, v2] of Object.entries(kept3)) {
+      if (when(v2)) out[url] = { since: v2, last: v2, times: 1 };
+      else if (v2 && typeof v2 === "object") {
+        const { since, last, times } = v2;
+        if (when(since) && when(last) && since <= last && Number.isInteger(times) && times > 0) out[url] = { since, last, times };
+      }
+    }
+    return out;
+  };
+  function surelyNone(relays, now) {
+    const asked2 = Object.entries(relays).filter(([, said3]) => !refusedReading(said3));
+    const answered = asked2.filter(([, said3]) => said3 === "eose").length;
+    if (!answered) return false;
+    const silent = silences();
+    for (const [url, said3] of asked2) {
+      const had = silent[url];
+      if (said3 === "eose") delete silent[url];
+      else if (!had || had.last > now) silent[url] = { since: now, last: now, times: 1 };
+      else if (now - had.last >= SILENT_GONE.apartMs) silent[url] = { since: had.since, last: now, times: had.times + 1 };
+    }
+    silentHere = Object.fromEntries(Object.entries(silent).sort((a, b) => b[1].last - a[1].last).slice(0, RELAY_PICK.kept));
+    try {
+      globalThis.localStorage?.setItem(SILENT_KEY, JSON.stringify(silentHere));
+    } catch {
+    }
+    const gone = (s) => !!s && s.times >= SILENT_GONE.times && now - s.since >= SILENT_GONE.overMs;
+    const n = asked2.filter(([url, said3]) => said3 === "eose" || !gone(silent[url])).length;
+    return answered >= Math.min(n, Math.max(3, Math.floor(n / 2) + 1));
   }
 
   // packages/sdk/src/profiles.ts
@@ -13919,6 +14102,7 @@ ${e.o.says}`;
     let posts = [];
     let loading4 = false;
     let said3 = "";
+    let unsent = "";
     let version = 0;
     let count3 = 0;
     let asked2 = 0;
@@ -13935,6 +14119,7 @@ ${e.o.says}`;
       attach(next) {
         opts = next;
         posts = [];
+        unsent = "";
         loading4 = false;
         said3 = "";
         asked2 = 0;
@@ -13944,6 +14129,7 @@ ${e.o.says}`;
         if (!opts) return;
         opts = null;
         posts = [];
+        unsent = "";
         loading4 = false;
         said3 = "";
         bump2();
@@ -13977,14 +14163,17 @@ ${e.o.says}`;
         const words2 = cleanChat(text2);
         if (!words2) return null;
         const post = { key: `new-${++count3}`, text: words2, at: Math.floor(now() / 1e3), state: "sending" };
+        if (unsent === words2) posts = posts.filter((p) => p.state !== "failed" || p.text !== words2);
         posts.unshift(post);
         said3 = "";
+        unsent = "";
         bump2();
         void mine.send(words2).catch(() => ({ ok: false, said: "That wasn't sent." })).then((how) => {
           if (opts !== mine) return;
           post.state = how.ok ? "out" : "failed";
           if (how.ok && how.id) post.id = how.id;
           said3 = how.said;
+          if (!how.ok && how.again) unsent = words2;
           bump2();
         });
         return null;
@@ -14010,7 +14199,7 @@ ${e.o.says}`;
         const who2 = typeof opts?.who === "function" ? opts.who() : opts?.who ?? "";
         const back = opts?.remove ? "and deleting it later only asks relays to drop it: copies may remain" : "and it can't be taken back";
         const lead = `Public, like a tweet: anyone can read what you send out here, as ${who2}, ${back}.${opts?.marked ? ` Each post is marked as sent from ${opts.marked}.` : ""}`;
-        return { ready: !!opts, title: "My public feed", who: who2, posts, loading: loading4, said: said3, lead, limit: CHAT_LIMITS.chars, removable: !!opts?.remove, version };
+        return { ready: !!opts, title: "My public feed", who: who2, posts, loading: loading4, said: said3, lead, unsent, limit: CHAT_LIMITS.chars, removable: !!opts?.remove, version };
       }
     };
   }
@@ -15900,7 +16089,7 @@ ${e.o.says}`;
       this.world = world2;
       this.lobby = this.name === "lobby" || opts.open === true && lobbyName(1, this.name) !== null ? 1 : null;
       this.topic = roomTopic(world2, this.name);
-      this.relays = opts.relays ?? [...ROOM_RELAYS];
+      this.relays = liveRelays(opts.relays, ROOM_RELAYS);
       this.maxMembers = opts.maxMembers ?? ROOM_LIMITS.defaultMaxMembers;
       this.iceServers = opts.iceServers ?? DEFAULT_ICE;
       this.iceFrom = trialAsksNoIce() ? null : opts.iceFrom === void 0 ? ICE_FROM : opts.iceFrom;
@@ -17783,14 +17972,21 @@ ${e.o.says}`;
 
   // packages/sdk/src/refused.ts
   var FROM_YOUR_PHONE = "Do this from your phone.";
+  var ONE_MOMENT = "One moment, then try again.";
   var onDevice = false;
+  var askedToWait = false;
   var wordsFromSigner = "";
   function tellRefused(o) {
     onDevice = o.device;
     if (o.words !== void 0) wordsFromSigner = o.words;
     if (!onDevice) wordsFromSigner = "";
   }
+  function tellSlow(slow) {
+    askedToWait = slow;
+  }
+  var refusedForNow = () => askedToWait;
   function refusedWords(otherwise) {
+    if (askedToWait) return ONE_MOMENT;
     return onDevice ? wordsFromSigner || FROM_YOUR_PHONE : otherwise;
   }
 
@@ -17920,6 +18116,15 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/saves.ts
+  var SAVE_NEWS = {
+    away: "Your account couldn't be reached, so this is the save on this device. It may not be your newest.",
+    awayNone: "Your account couldn't be reached. If you have a save there, it isn't here yet.",
+    otherKept: "You have a save from another device too. It is kept: open the menu, then You, to use it.",
+    hereKept: "A newer save came from another device. The one from here is kept: open the menu, then You, to use it."
+  };
+  var OTHER_SAVES = { most: 3, forMs: 30 * 24 * 3600 * 1e3 };
+  var LOOK_FRESH_MS = 6e4;
+  var LOOK_MOST_MS = 6e3;
   function createSaves(opts = {}) {
     const now = opts.now ?? (() => Date.now());
     const query = opts.query ?? queryRelays;
@@ -17935,51 +18140,173 @@ ${e.o.says}`;
       }
     })();
     const keyFor = (who2, slot) => `nswp:save:${who2 ?? "guest"}:${slot}`;
+    const time = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? v2 : void 0;
     const readLocal = (who2, slot) => {
       try {
         const kept3 = JSON.parse(store2?.getItem(keyFor(who2, slot)) ?? "null");
-        return kept3 && typeof kept3.data === "string" && typeof kept3.at === "number" ? { data: kept3.data, at: kept3.at, ...typeof kept3.sent === "number" ? { sent: kept3.sent } : {} } : null;
+        if (!kept3 || typeof kept3.data !== "string" || typeof kept3.at !== "number") return null;
+        const local2 = { data: kept3.data, at: kept3.at };
+        for (const k of ["sent", "agreed", "tried", "guest"]) {
+          const v2 = time(kept3[k]);
+          if (v2 !== void 0) local2[k] = v2;
+        }
+        if (kept3.mine === true) local2.mine = true;
+        const e = kept3.event;
+        if (e && verifyEvent(e) && e.kind === SAVE_KIND && e.pubkey === who2 && e.created_at === kept3.at) local2.event = e;
+        return local2;
       } catch {
         return null;
       }
     };
     const writeLocal = (who2, slot, kept3) => {
+      if (!store2) return false;
+      const { event, ...plain } = kept3;
+      for (const one of event ? [kept3, plain] : [plain]) {
+        try {
+          store2.setItem(keyFor(who2, slot), JSON.stringify(one));
+          return true;
+        } catch {
+        }
+      }
+      return false;
+    };
+    const agreedOf = (l) => l ? l.agreed ?? (l.mine ? void 0 : l.at) : void 0;
+    const asideHere = /* @__PURE__ */ new Map();
+    const asideWatchers = /* @__PURE__ */ new Set();
+    const asideKey = (who2, slot) => `${keyFor(who2, slot)}:others`;
+    const aside = (who2, slot) => {
+      let list = asideHere.get(keyFor(who2, slot)) ?? [];
       try {
-        if (!store2) return false;
-        const sent = kept3.sent ?? readLocal(who2, slot)?.sent;
-        store2.setItem(keyFor(who2, slot), JSON.stringify({ data: kept3.data, at: kept3.at, ...sent !== void 0 ? { sent } : {} }));
-        return true;
+        const kept3 = JSON.parse(store2?.getItem(asideKey(who2, slot)) ?? "null");
+        if (Array.isArray(kept3)) list = kept3.filter((o) => o && typeof o.data === "string" && time(o.at) !== void 0 && time(o.kept) !== void 0);
       } catch {
-        return false;
+      }
+      return list.filter((o) => now() - o.kept < OTHER_SAVES.forMs);
+    };
+    const setAside = (who2, slot, list) => {
+      const next = list.sort((a, b) => b.at - a.at).slice(0, OTHER_SAVES.most);
+      asideHere.set(keyFor(who2, slot), next);
+      try {
+        if (next.length) store2?.setItem(asideKey(who2, slot), JSON.stringify(next));
+        else store2?.removeItem(asideKey(who2, slot));
+      } catch {
+      }
+      for (const fn of [...asideWatchers]) fn();
+    };
+    const putAside = (who2, slot, copy) => {
+      if (copy.data === "") return;
+      setAside(who2, slot, [...aside(who2, slot).filter((o) => o.data !== copy.data), { data: copy.data, at: copy.at, kept: now() }]);
+    };
+    const notAside = (who2, slot, data) => {
+      const list = aside(who2, slot);
+      if (list.some((o) => o.data === data)) setAside(who2, slot, list.filter((o) => o.data !== data));
+    };
+    const toldOf = /* @__PURE__ */ new Set();
+    const tell2 = (what, who2, slot) => {
+      const once = `${what} ${keyFor(who2, slot)}`;
+      if (toldOf.has(once)) return;
+      toldOf.add(once);
+      try {
+        opts.onNews?.(SAVE_NEWS[what]);
+      } catch {
       }
     };
     const ownRelays = (key) => relaysOf(key, { usual: usual(), mine: true, query, publish, now });
-    const fromAccount = async (slot) => {
+    const looks = /* @__PURE__ */ new Map();
+    const look = async (who2, slot) => {
+      const key = keyFor(who2, slot);
       const s = signer();
-      const who2 = s?.state === "unlocked" ? s.pubkey : null;
-      if (!s || !who2) return null;
-      const d = await s.find(slot);
-      if (!d) return null;
-      const got = await askOwn({ kinds: [SAVE_KIND], authors: [who2], "#d": [d], limit: 4 }, who2, { usual: usual(), mine: { kept: null }, query, publish, timeoutMs: 3500, now }).catch(() => null);
-      const newest2 = (got?.events ?? []).filter((e) => e.kind === SAVE_KIND && e.pubkey === who2 && e.tags.some((t) => t[0] === "d" && t[1] === d) && verifyEvent(e)).sort((a, b) => b.created_at - a.created_at)[0];
-      if (!newest2) return null;
-      const opened = await s.open(newest2);
-      return opened && opened.slot === slot ? { data: opened.data, at: opened.at } : null;
+      const nothing = (some = false) => ({ there: null, reached: false, some, when: now() });
+      const answer = await (async () => {
+        const d = s?.state === "unlocked" && s.pubkey === who2 ? await s.find(slot) : null;
+        if (!s || !d) return nothing();
+        const read6 = async (events2) => {
+          const newest2 = events2.filter((e) => e.kind === SAVE_KIND && e.pubkey === who2 && e.tags.some((t) => t[0] === "d" && t[1] === d) && verifyEvent(e)).sort((a, b) => b.created_at - a.created_at)[0];
+          if (!newest2) return void 0;
+          const opened = await s.open(newest2);
+          return opened && opened.slot === slot ? { data: opened.data, at: opened.at } : null;
+        };
+        const onNewer = (later) => void read6(later.events).catch(() => null).then((copy) => {
+          const known = looks.get(key);
+          if (copy && known && copy.at > (known.there?.at ?? -Infinity)) looks.set(key, { ...known, there: copy });
+        });
+        const got = await askOwn({ kinds: [SAVE_KIND], authors: [who2], "#d": [d], limit: 4 }, who2, { usual: usual(), mine: { kept: null }, query, publish, timeoutMs: 3500, now, onNewer });
+        const there = await read6(got.events);
+        const some = got.events.length > 0 || Object.values(got.relays).includes("eose");
+        const reached = got.events.length > 0 || surelyNone(got.relays, now());
+        return there === null ? nothing(some) : { there: there ?? null, reached, some, when: now() };
+      })().catch(() => nothing());
+      looks.set(key, answer);
+      return answer;
     };
+    const from = /* @__PURE__ */ new Map();
+    const guestTaken = /* @__PURE__ */ new Map();
+    const sentHere = /* @__PURE__ */ new Set();
+    const isNews = (key, there, base, tried) => !!there && there.at > (base ?? -Infinity) && there.at !== tried && !sentHere.has(`${key} ${there.at}`);
+    const enough = (seen, base) => !!seen && (base === void 0 ? seen.reached : seen.some);
+    const used2 = /* @__PURE__ */ new Set();
+    const chosen = /* @__PURE__ */ new Set();
     const load3 = async (slotIn) => {
       const slot = cleanSlot(slotIn ?? SAVE_SLOT);
       if (!slot) return null;
       const s = signer();
       const who2 = s?.state === "unlocked" ? s.pubkey : null;
-      const here = [readLocal(who2, slot), who2 ? readLocal(null, slot) : null].filter((x) => !!x).sort((a, b) => b.at - a.at)[0] ?? null;
-      const there = who2 ? await fromAccount(slot).catch(() => null) : null;
-      const newest2 = there && (!here || there.at >= here.at) ? { ...there, from: "account" } : here ? { ...here, from: "device" } : null;
-      if (newest2?.from === "account") writeLocal(who2, slot, { data: newest2.data, at: newest2.at });
-      if (who2 && newest2?.from === "device" && !taking.has(slot) && !waiting3.has(keyFor(who2, slot))) {
-        taking.add(slot);
-        void toAccount(newest2.data, slot, who2).catch(() => false).then(() => taking.delete(slot));
+      if (!who2) {
+        const here2 = readLocal(null, slot);
+        return here2 && here2.data !== "" ? { data: here2.data, at: here2.at, from: "device" } : null;
       }
-      return newest2 && newest2.data !== "" ? { data: newest2.data, at: newest2.at, from: newest2.from } : null;
+      const key = keyFor(who2, slot);
+      used2.add(slot);
+      const { there, reached } = await look(who2, slot);
+      chosen.delete(key);
+      const own2 = readLocal(who2, slot);
+      const g = readLocal(null, slot);
+      const guest = g && g.data !== "" && g.at > (own2?.at ?? -Infinity) && g.at > (own2?.guest ?? -Infinity) ? g : null;
+      const here = guest ? { data: guest.data, at: guest.at, mine: true } : own2;
+      const marks = { ...own2?.sent !== void 0 ? { sent: own2.sent } : {}, ...own2?.tried !== void 0 ? { tried: own2.tried } : {} };
+      const taken = guest?.at ?? own2?.guest;
+      if (guest && own2?.mine && own2.data !== guest.data) putAside(who2, slot, own2);
+      if (there && (!here || there.at >= here.at)) {
+        if (here?.mine && here.data !== there.data) {
+          putAside(who2, slot, here);
+          if (here.data !== "" && there.data !== "") tell2("hereKept", who2, slot);
+        }
+        const same = own2?.at === there.at ? own2.event : void 0;
+        writeLocal(who2, slot, { data: there.data, at: there.at, agreed: there.at, ...marks, ...taken !== void 0 ? { guest: taken } : {}, ...same ? { event: same } : {} });
+        notAside(who2, slot, there.data);
+        from.set(key, there.at);
+        guestTaken.delete(key);
+        const old = waiting3.get(key);
+        if (old && !same) drop(old);
+        if (same && !old) again(who2, slot, same);
+        return there.data !== "" ? { data: there.data, at: there.at, from: "account" } : null;
+      }
+      if (!here) {
+        from.set(key, void 0);
+        if (!reached) tell2("awayNone", who2, slot);
+        return null;
+      }
+      let agreed = guest ? void 0 : agreedOf(own2);
+      if (here.mine && isNews(key, there, agreed, own2?.tried)) {
+        if (there.data !== here.data) {
+          putAside(who2, slot, there);
+          if (here.data !== "" && there.data !== "") tell2("otherKept", who2, slot);
+        }
+        agreed = there.at;
+        if (!guest) writeLocal(who2, slot, { ...here, agreed });
+      }
+      from.set(key, agreed);
+      if (guest) guestTaken.set(key, guest.at);
+      if (!waiting3.has(key) && !taking.has(key)) {
+        if (here.event) again(who2, slot, here.event);
+        else if (here.mine && reached) {
+          taking.add(key);
+          writeLocal(who2, slot, { data: here.data, at: here.at, mine: true, ...agreed !== void 0 ? { agreed } : {}, ...marks, ...taken !== void 0 ? { guest: taken } : {} });
+          void toAccount(here.data, slot, who2).catch(() => false).then(() => taking.delete(key));
+        }
+      }
+      if (!reached && here.data !== "") tell2("away", who2, slot);
+      return here.data !== "" ? { data: here.data, at: here.at, from: "device", ...reached ? {} : { away: true } } : null;
     };
     const taking = /* @__PURE__ */ new Set();
     const waiting3 = /* @__PURE__ */ new Map();
@@ -17994,6 +18321,9 @@ ${e.o.says}`;
     const onHidden = () => {
       if (hidden2()) void flush();
     };
+    const onOnline = () => {
+      for (const w of [...waiting3.values()]) void sendNow(w);
+    };
     const flush = async () => {
       await Promise.all([...waiting3.values()].map((w) => sendNow(w, true)));
     };
@@ -18001,9 +18331,11 @@ ${e.o.says}`;
     const listen = () => {
       if (waiting3.size > 0 && !stopLeaving) {
         page?.addEventListener("visibilitychange", onHidden);
+        globalThis.addEventListener?.("online", onOnline);
         const stop = beforeLeaving(flush);
         stopLeaving = () => {
           page?.removeEventListener("visibilitychange", onHidden);
+          globalThis.removeEventListener?.("online", onOnline);
           stop();
         };
       } else if (waiting3.size === 0) {
@@ -18026,24 +18358,87 @@ ${e.o.says}`;
       w.timer.unref?.();
       listen();
     };
+    const again = (who2, slot, event) => {
+      const due = sentAt(who2, slot) + SAVE_LIMITS.sendMs - now();
+      wait({ who: who2, slot, signed: Promise.resolve(event) }, Math.max(0, Math.min(due, SAVE_LIMITS.sendMs)));
+    };
+    const mayGo = async (w, event, leaving3) => {
+      const key = keyFor(w.who, w.slot);
+      let seen = looks.get(key);
+      const here = readLocal(w.who, w.slot);
+      const base = from.get(key) ?? agreedOf(here);
+      if (leaving3 && !enough(seen, base)) return store2 || seen ? "no" : "yes";
+      if (!enough(seen, base) || !leaving3 && now() - seen.when > LOOK_FRESH_MS) {
+        const asking = look(w.who, w.slot);
+        let timer;
+        const late = new Promise((done) => timer = setTimeout(() => done(null), LOOK_MOST_MS));
+        const got = await Promise.race([asking, late]);
+        clearTimeout(timer);
+        if (!got) void asking.then((l) => enough(l, base) && waiting3.get(key) === w && void sendNow(w));
+        if (!got || !enough(got, base)) return "no";
+        seen = looks.get(key) ?? got;
+      }
+      const there = seen.there;
+      if (!isNews(key, there, base, here?.tried) || there.at === event.created_at) return "yes";
+      if (there.data !== here?.data) {
+        putAside(w.who, w.slot, there);
+        if (there.data !== "") tell2("otherKept", w.who, w.slot);
+      }
+      from.set(key, there.at);
+      if (there.at > event.created_at) return "behind";
+      if (here) writeLocal(w.who, w.slot, { ...here, agreed: there.at });
+      return "yes";
+    };
     const sendNow = async (w, leaving3 = false) => {
       const key = keyFor(w.who, w.slot);
-      drop(w);
-      const signed = await w.signed;
-      if (!signed) return false;
+      clearTimeout(w.timer);
       const before = sentAt(w.who, w.slot);
+      const failed2 = () => {
+        lastSent.set(key, before);
+        if (!waiting3.has(key) || waiting3.get(key) === w) wait(w, SAVE_LIMITS.sendMs);
+        return false;
+      };
+      const signed = await w.signed;
+      if (!signed) {
+        drop(w);
+        return false;
+      }
       lastSent.set(key, now());
+      const may = await mayGo(w, signed, leaving3);
+      const newer = waiting3.get(key);
+      if (newer && newer !== w) {
+        lastSent.set(key, before);
+        return sendNow(newer, leaving3);
+      }
+      if (!newer) return readLocal(w.who, w.slot)?.mine !== true;
+      if (may === "no") return failed2();
+      drop(w);
+      sentHere.add(`${key} ${signed.created_at}`);
+      if (may === "behind") {
+        lastSent.set(key, before);
+        return false;
+      }
+      const trying = readLocal(w.who, w.slot);
+      if (trying) writeLocal(w.who, w.slot, { ...trying, tried: signed.created_at });
       const own2 = leaving3 && ownKnown.get(w.who) || await ownRelays(w.who);
       ownKnown.set(w.who, own2);
       const sent = await sendWell(signed, { own: own2, usual: usual(), publish, query, now }).catch(() => null);
-      if (sent && sent.took > 0) {
-        const here = readLocal(w.who, w.slot);
-        if (here) writeLocal(w.who, w.slot, { ...here, sent: now() });
-        return true;
+      if (!sent || sent.took === 0) return failed2();
+      from.set(key, Math.max(from.get(key) ?? -Infinity, signed.created_at));
+      const here = readLocal(w.who, w.slot);
+      if (here) {
+        const { mine, event, ...rest } = here;
+        const isIt = here.at === signed.created_at;
+        writeLocal(w.who, w.slot, {
+          ...rest,
+          sent: now(),
+          agreed: Math.max(here.agreed ?? -Infinity, signed.created_at),
+          ...!isIt && mine ? { mine } : {},
+          // Kept signed until enough relays have it: sent again, as it is, when the world is next opened.
+          ...event && (!isIt || sent.took < RELAY_PICK.took) ? { event } : {}
+        });
       }
-      lastSent.set(key, before);
-      if (!waiting3.has(key)) wait(w, SAVE_LIMITS.sendMs);
-      return false;
+      return true;
     };
     const toAccount = async (data, slot, who2, atOnce = false) => {
       const s = signer();
@@ -18051,7 +18446,7 @@ ${e.o.says}`;
       const signed = s.save(slot, data).then(
         (event) => {
           const here = readLocal(who2, slot);
-          if (event && (!here || here.data === data)) writeLocal(who2, slot, { data, at: event.created_at });
+          if (event && here?.data === data) writeLocal(who2, slot, { ...here, at: event.created_at, event });
           return event;
         },
         () => null
@@ -18059,7 +18454,7 @@ ${e.o.says}`;
       const w = { who: who2, slot, signed };
       const due = sentAt(who2, slot) + SAVE_LIMITS.sendMs - now();
       wait(w, Math.max(0, Math.min(due, SAVE_LIMITS.sendMs)));
-      if (atOnce || hidden2() || due <= 0) return await sendNow(w) ? "sent" : false;
+      if (atOnce || hidden2() || due <= 0) return await sendNow(w, hidden2()) ? "sent" : false;
       if (await signed) return "waits";
       drop(w);
       return false;
@@ -18070,14 +18465,62 @@ ${e.o.says}`;
       const s = signer();
       const who2 = s?.state === "unlocked" ? s.pubkey : null;
       const at = Math.floor(now() / 1e3);
-      const here = writeLocal(who2, slot, { data, at });
+      if (who2) used2.add(slot);
+      const key = keyFor(who2, slot);
+      if (chosen.has(key)) return { kept: "device", said: "You chose another save. Open the world again to go on from it." };
+      const had = who2 ? readLocal(who2, slot) : null;
+      if (had && !had.mine && had.data === data && had.agreed === had.at && (!from.has(key) || from.get(key) === had.at)) return { kept: "account", said: "Saved to your account." };
+      const agreed = from.has(key) ? from.get(key) : agreedOf(had);
+      const guest = guestTaken.get(key) ?? had?.guest;
+      const here = writeLocal(who2, slot, {
+        data,
+        at,
+        ...who2 ? {
+          mine: true,
+          ...agreed !== void 0 ? { agreed } : {},
+          ...guest !== void 0 ? { guest } : {},
+          ...had?.sent !== void 0 ? { sent: had.sent } : {},
+          ...had?.tried !== void 0 ? { tried: had.tried } : {}
+        } : {}
+      });
       if (!s || !who2) return here ? { kept: "device", said: "Saved on this device. Sign in to keep it with your account." } : { kept: "nowhere", said: "This browser wouldn't keep it." };
       const went = await toAccount(data, slot, who2, how.now === true).catch(() => false);
       if (went === "sent") return { kept: "account", said: "Saved to your account." };
       if (went === "waits") return { kept: "device", later: true, said: "Saved. It reaches your account in a few minutes, or as you leave." };
       return here ? { kept: "device", said: "Saved on this device. It didn't reach your account this time." } : { kept: "nowhere", said: "That wasn't saved." };
     };
-    return { load: load3, save: save2, flush, clear: (slot) => save2("", slot, { now: true }) };
+    const others = () => {
+      if (!used2.size) return [];
+      const s = signer();
+      const who2 = s?.state === "unlocked" ? s.pubkey : null;
+      if (!who2) return [];
+      return [...used2].flatMap((slot) => aside(who2, slot).map(({ data, at }) => ({ slot, data, at }))).sort((a, b) => b.at - a.at);
+    };
+    const useOther = async (slot, at) => {
+      const s = signer();
+      const who2 = s?.state === "unlocked" ? s.pubkey : null;
+      const other = who2 ? aside(who2, slot).find((o) => o.at === at) : void 0;
+      if (!who2 || !other) return { kept: "nowhere", said: "That save isn't here any more." };
+      const now_ = readLocal(who2, slot);
+      if (now_ && now_.data !== other.data) putAside(who2, slot, now_);
+      const result = await save2(other.data, slot, { now: true });
+      if (result.kept !== "nowhere") {
+        notAside(who2, slot, other.data);
+        chosen.add(keyFor(who2, slot));
+      }
+      return result;
+    };
+    const onOthers = (fn) => {
+      asideWatchers.add(fn);
+      return () => void asideWatchers.delete(fn);
+    };
+    const looked = (slotIn) => {
+      const who2 = signer()?.pubkey;
+      const slot = cleanSlot(slotIn ?? SAVE_SLOT);
+      const seen = who2 && slot ? looks.get(keyFor(who2, slot)) : void 0;
+      return !seen ? null : !seen.reached ? "unreached" : seen.there ? "found" : "none";
+    };
+    return { load: load3, save: save2, flush, looked, clear: (slot) => save2("", slot, { now: true }), others, useOther, onOthers };
   }
 
   // packages/sdk/src/signing-in.ts
@@ -18214,6 +18657,7 @@ ${e.o.says}`;
     let family = null;
     let guest = null;
     let device = false;
+    let passSlow = false;
     let vr2 = [];
     let confirming = null;
     let allowInVr = false;
@@ -18305,7 +18749,10 @@ ${e.o.says}`;
     const changed = () => {
       for (const fn of watchers10) fn();
     };
-    const tell2 = (message) => frame2?.contentWindow?.postMessage(signerMessage(message), origin);
+    const tell2 = (message) => {
+      tellSlow(false);
+      frame2?.contentWindow?.postMessage(signerMessage(message), origin);
+    };
     const showPage = (signIn2 = false) => {
       if (!windowAt) return false;
       if (!test && clientSignsInAt() === real.origin && askClientForSignIn("ask")) {
@@ -18376,6 +18823,7 @@ ${e.o.says}`;
       const reply = readSignerReply(e.data);
       if (!reply) return;
       if (reply.t === "refused" && device) tellRefused({ device, words: reply.words ?? "" });
+      if (reply.t === "refused" && !pending.get(reply.id)?.session) tellSlow(reply.why === "slow");
       if (reply.t === "ready") {
         asking = false;
         if (state === "none") state = "locked";
@@ -18505,6 +18953,7 @@ ${e.o.says}`;
       if (!waiting4) return;
       pending.delete(reply.id);
       clearTimeout(waiting4.timer);
+      if (waiting4.session) passSlow = reply.t === "refused" && reply.why === "slow";
       if (reply.t !== "signed") return waiting4.done(null);
       const signed = reply.event;
       if (waiting4.session) {
@@ -18575,6 +19024,7 @@ ${e.o.says}`;
         const done = (pass, grant) => answer(pass ? { pass, ...grant ? { device: grant } : {} } : null);
         const timer = setTimeout(() => {
           pending.delete(id2);
+          passSlow = false;
           done(null);
         }, 8e3);
         pending.set(id2, { session: session2, done, timer });
@@ -18602,6 +19052,9 @@ ${e.o.says}`;
       },
       get device() {
         return device;
+      },
+      get passSlow() {
+        return passSlow;
       },
       get guest() {
         return guest;
@@ -19178,6 +19631,13 @@ ${e.o.says}`;
   }
   var seeking = null;
   var seekAfter = 0;
+  var PASS_WAITS_MIN = [1, 2, 5, 15, 40];
+  var slowSoFar = 0;
+  var seekAgain;
+  var noMoreWaiting = () => {
+    slowSoFar = 0;
+    clearTimeout(seekAgain);
+  };
   function seekPass() {
     if (seeking) return seeking;
     if (!signerNamed()) return Promise.resolve();
@@ -19189,8 +19649,19 @@ ${e.o.says}`;
     const sessionKey = [...secret].map((b) => b.toString(16).padStart(2, "0")).join("");
     seeking = signer.passWithGrant(getPublicKey(secret)).then((got) => {
       if (got && signer.state === "unlocked" && signer.pubkey === key && arrival.keepIdentity(got.pass, sessionKey, got.device)) {
+        noMoreWaiting();
         for (const fn of [...hereWatchers]) fn();
-      } else if (!got) seekAfter = Infinity;
+      } else if (!got) {
+        const minutes = signer.passSlow === true ? PASS_WAITS_MIN[slowSoFar] : void 0;
+        seekAfter = minutes === void 0 ? Infinity : Date.now() + minutes * 6e4;
+        clearTimeout(seekAgain);
+        if (minutes === void 0) return;
+        slowSoFar++;
+        seekAgain = setTimeout(() => {
+          seekAfter = 0;
+          void seekPass();
+        }, minutes * 6e4);
+      }
     }).catch(() => {
     }).finally(() => {
       seeking = null;
@@ -19273,7 +19744,10 @@ ${e.o.says}`;
   var attachSigner = (signer) => {
     signerUnhook?.();
     const offChange = signer.onChange(() => {
-      if (signer.state !== "unlocked") seekAfter = 0;
+      if (signer.state !== "unlocked") {
+        seekAfter = 0;
+        noMoreWaiting();
+      }
       void seekPass();
       for (const fn of [...signerChangeFns]) fn();
     });
@@ -19313,7 +19787,57 @@ ${e.o.says}`;
   }
   var kept = null;
   function worldSaves() {
-    return kept ?? (kept = createSaves({ signer: () => signerNamed() ? worldSigner() : null }));
+    return kept ?? (kept = createSaves({ signer: () => signerNamed() ? worldSigner() : null, onNews: (words2) => savesSay ? savesSay(words2) : void savesNews.push(words2) }));
+  }
+  var savesNews = [];
+  var savesSay = null;
+  var USE_OTHER_MS = 2e4;
+  function addSavesControls(controls2, opts = {}) {
+    const saves = opts.saves ?? worldSaves;
+    let sure = null;
+    let busy = false;
+    const one = (i) => saves().others()[i];
+    const isSure = (o) => !!o && !!sure && sure.slot === o.slot && sure.at === o.at && Date.now() < sure.until;
+    const when = (at) => new Date(at * 1e3).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const reload = opts.reload ?? (() => {
+      leavingOnPurpose();
+      location.reload();
+    });
+    controls2.add(
+      ...Array.from({ length: OTHER_SAVES.most }, (_, i) => ({
+        id: `other-save-${i}`,
+        section: "you",
+        icon: "turn",
+        label: () => {
+          const o = one(i);
+          return !o ? "" : isSure(o) ? "Yes, use that save" : `Use your other save, ${when(o.at)}`;
+        },
+        hidden: () => !one(i),
+        act: () => {
+          const o = one(i);
+          if (!o || busy) return;
+          if (!isSure(o)) {
+            sure = { slot: o.slot, at: o.at, until: Date.now() + USE_OTHER_MS };
+            controls2.say(`Use the save from ${when(o.at)}?`, `Press again to use it. The world opens again with it${opts.presenting?.() ? ", which leaves VR" : ""}. The save you have now is kept, so you can come back to it.`);
+            controls2.add();
+            return;
+          }
+          busy = true;
+          void saves().useOther(o.slot, o.at).catch(() => null).then((r) => {
+            busy = false;
+            sure = null;
+            if (r && r.kept !== "nowhere") return reload();
+            controls2.say(r?.said ?? "That save couldn't be used just now.");
+            controls2.add();
+          });
+        }
+      }))
+    );
+    saves().onOthers(() => controls2.add());
+    if (!opts.saves) {
+      savesSay = (words2) => controls2.say(words2);
+      for (const words2 of savesNews.splice(0)) controls2.say(words2);
+    }
   }
   function worldGate(opts = {}) {
     const gate2 = createPaidGate({ ...opts, signer: () => signerNamed() ? worldSigner() : null });
@@ -19362,7 +19886,8 @@ ${e.o.says}`;
           const who2 = hereAs();
           if (signer.guest === true) return controls2.say(GUEST_WORDS);
           controls2.say(
-            who2 ? `You are signed in here as ${who2.name || short()}${signer.remembered === false ? ", for this visit" : ""}. People in a room see your name and picture, and you can send out posts. Signing out is under You.` : `You are signed in here as ${signer.name ?? short()}, and can send out posts. In a room you are still a guest: ${signer.host ?? "your sign-in address"} gave no pass with your name on it.`
+            who2 ? `You are signed in here as ${who2.name || short()}${signer.remembered === false ? ", for this visit" : ""}. People in a room see your name and picture, and you can send out posts. Signing out is under You.` : `You are signed in here as ${signer.name ?? short()}, and can send out posts.${// One that only has to wait is on its way (`seekPass`): the room says so itself when it comes.
+            signer.passSlow === true ? "" : ` In a room you are still a guest: ${signer.host ?? "your sign-in address"} gave no pass with your name on it.`}`
           );
         });
       }
@@ -65829,6 +66354,41 @@ void main() {
     return Math.atan2(-ahead.x, -ahead.z);
   }
 
+  // packages/sdk/src/arrival-still.ts
+  var ARRIVAL_STILL = { flat: { metres: 0.05, degrees: 3 }, headset: { metres: 0.25, degrees: 20 } };
+  var TOUCHES = ["pointerdown", "keydown", "wheel", "touchstart"];
+  var PRESSES = ["selectstart", "squeezestart"];
+  function watchArrival(o) {
+    const at = new Vector3();
+    const degrees = (a, b) => Math.abs(MathUtils.radToDeg(Math.atan2(Math.sin(a - b), Math.cos(a - b))));
+    const facing = new Quaternion();
+    const yaw = () => headYaw(o.camera.getWorldQuaternion(facing));
+    const from = { head: o.camera.getWorldPosition(new Vector3()), yaw: yaw(), x: o.rig.position.x, z: o.rig.position.z, turned: o.rig.rotation.y };
+    let done = false;
+    const touched = () => end();
+    const pads = o.controllers ?? [];
+    const end = () => {
+      if (done) return;
+      done = true;
+      for (const name of TOUCHES) globalThis.removeEventListener?.(name, touched, true);
+      for (const c of pads) for (const name of PRESSES) c.removeEventListener(name, touched);
+    };
+    for (const name of TOUCHES) globalThis.addEventListener?.(name, touched, { capture: true, passive: true });
+    for (const c of pads) for (const name of PRESSES) c.addEventListener(name, touched);
+    return {
+      still() {
+        if (done) return false;
+        const most = o.presenting?.() ? ARRIVAL_STILL.headset : ARRIVAL_STILL.flat;
+        const flat = ARRIVAL_STILL.flat;
+        o.camera.getWorldPosition(at);
+        const ok = hypot(o.rig.position.x - from.x, o.rig.position.z - from.z) <= flat.metres && degrees(o.rig.rotation.y, from.turned) <= flat.degrees && hypot(at.x - from.head.x, at.z - from.head.z) <= most.metres && degrees(yaw(), from.yaw) <= most.degrees;
+        if (!ok) end();
+        return ok;
+      },
+      end
+    };
+  }
+
   // packages/sdk/src/press-pointer.ts
   var hits = /* @__PURE__ */ new WeakMap();
   var turn = new Matrix3();
@@ -66027,20 +66587,28 @@ void main() {
     let offsetApplied = false;
     let arriving = null;
     let clock = 0;
+    const arrived3 = () => {
+      arriving?.still.end();
+      arriving = null;
+    };
     const tendArrival = () => {
       if (!arriving) return;
+      const late = clock > arriving.until;
+      if (late && !arriving.still.still()) return arrived3();
+      const here = [...avatars.values()].filter((a) => a.target && !a.member.joinedAfterYou);
+      const met2 = arriving.met;
+      const look = late ? here.filter((a) => !met2.has(a.member.pubkey)) : here;
+      if (late && !look.length) return;
       const head = d.camera.getWorldPosition(new Vector3());
-      if (clock > arriving.until || hypot(head.x - arriving.from.x, head.z - arriving.from.z) > ENTRY_CLEAR) return void (arriving = null);
-      const others = [...avatars.values()].filter((a) => a.target && !a.member.joinedAfterYou).map((a) => {
-        const h = a.head.getWorldPosition(new Vector3());
-        return [h.x, h.z];
-      });
-      if (!others.some(([x, z]) => hypot(x - head.x, z - head.z) < ENTRY_CLEAR)) return;
+      if (hypot(head.x - arriving.from.x, head.z - arriving.from.z) > ENTRY_CLEAR) return arrived3();
+      const others = here.map((a) => [a.target.head.position[0], a.target.head.position[2]]);
+      const inside = look.some((a) => hypot(a.target.head.position[0] - head.x, a.target.head.position[2] - head.z) < ENTRY_CLEAR);
+      if (!inside) return void look.forEach((a) => met2.add(a.member.pubkey));
       if (arriving.moving?.()) return;
       const i = pickEntryPlace(arriving.places, others, arriving.canStand);
       const to = arriving.places[i];
       const jump = arriving.jump ?? ((fn) => fn());
-      arriving = null;
+      arrived3();
       if (!to) return;
       const dx = to.position[0] - head.x;
       const dz = to.position[2] - head.z;
@@ -66965,6 +67533,7 @@ void main() {
     };
     const leave = () => {
       joinVersion++;
+      arrived3();
       disconnect();
     };
     const join = async (name, options = {}) => {
@@ -67012,7 +67581,7 @@ void main() {
         offsetApplied = true;
         const at = d.arrival?.() ?? null;
         if (at && at.places.length) {
-          arriving = { until: clock + ARRIVING_SECONDS, from: d.camera.getWorldPosition(new Vector3()), places: at.places, ...at.jump ? { jump: at.jump } : {}, ...at.canStand ? { canStand: at.canStand } : {}, ...at.moving ? { moving: at.moving } : {} };
+          arriving = { until: clock + ARRIVING_SECONDS, still: watchArrival({ rig: d.rig, camera: d.camera, controllers: d.controllers, presenting: () => d.renderer.xr.isPresenting }), met: /* @__PURE__ */ new Set(), from: d.camera.getWorldPosition(new Vector3()), places: at.places, ...at.jump ? { jump: at.jump } : {}, ...at.canStand ? { canStand: at.canStand } : {}, ...at.moving ? { moving: at.moving } : {} };
         } else {
           const off = spawnOffset(s.self.pubkey);
           (at?.jump ?? ((fn) => fn()))(() => {
@@ -68712,6 +69281,11 @@ void main() {
         // Not the visitor's own rows, and not a bar that is moved along: no word of these carries one.
         rows: s.items.filter((i) => !(s.id === "travel" && !own2 && VISITORS_ROWS.includes(i.id)) && !kits(i.id) && i.kind !== "slider").map((i) => rowOf(i, onBar.has(i.id) && !i.id.startsWith(OFFER_ROW)))
       })).filter((s) => s.rows.length > 0 || s.card || s.id === "help" && about),
+      // That there is a fault log here the client can work, and whether it is open (world-log.ts, `addLogControls`).
+      ...(() => {
+        const help2 = view2.sections.find((s) => s.id === "help")?.items ?? [];
+        return help2.some((i) => i.id === "log-on") ? { log: { open: help2.some((i) => i.id === "log-copy") } } : {};
+      })(),
       // The world's own tile beside the client's arch (core `MenuTile`): its name and icon, and its tabs or its press.
       ...view2.world ? { tile: { name: view2.world.name, ...view2.world.icon ? { icon: view2.world.icon } : {}, ...view2.world.press ? { press: true, ...view2.world.toggle ? { toggle: true } : {} } : { tabs: view2.world.tabs } } } : {},
       // What is in the visitor's hand does on a press ("Fire", "Reload"): the keys that lead the world's own bar. They
@@ -68936,6 +69510,7 @@ void main() {
       if (word.what === "playing") return void hearPlaying(word.playing);
       if (word.what === "covers") return void (covers = word.covers);
       if (word.what === "mic") return void heardClientMic(word.mic);
+      if (word.what === "log") return void heardClientLog(word.log);
       if (word.what === "clientTab") return void lent.take(word.tab);
       if (word.what === "tile") return void (controls2.view().world?.press && controls2.worldTile?.press?.());
       if (word.what === "press") {
@@ -70612,6 +71187,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let chatState = "closed";
     let dockTab = "room";
     let chatDrawn = "";
+    let putBack2 = "";
     let chatNewest = "";
     let peekTimer;
     let goingTimer;
@@ -70678,6 +71254,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (showing2 === "feed") {
         feedLead.textContent = f.lead;
         feedSaid.textContent = f.said;
+        if (f.unsent && f.unsent !== putBack2 && !chatField.value) chatField.value = f.unsent;
+        putBack2 = f.unsent;
         const nowSec = Math.floor(Date.now() / 1e3);
         chatLines.replaceChildren(
           ...f.posts.map((p) => {
@@ -70788,6 +71366,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const trouble = dockTab === "feed" ? controls2.feed.send(text2) : dockTab === "letters" ? controls2.letters.send(text2) : controls2.chat.send(text2);
       chatHint.textContent = trouble ?? "";
       if (!trouble) chatField.value = "";
+      if (!trouble && dockTab === "feed") putBack2 = "";
       if (!trouble && dockTab === "feed") chatLines.scrollTop = 0;
       chatField.focus({ preventScroll: true });
     });
@@ -71076,8 +71655,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (e.pointerType !== "touch") pointerAt = { x: e.clientX, y: e.clientY };
     };
     addEventListener("pointermove", onPointerAt, { capture: true, passive: true });
-    const PRESSES = ["pointerdown", "keydown"];
-    for (const type of PRESSES) addEventListener(type, onAnyPress, { capture: true, passive: true });
+    const PRESSES2 = ["pointerdown", "keydown"];
+    for (const type of PRESSES2) addEventListener(type, onAnyPress, { capture: true, passive: true });
     const draw = () => {
       if (pressing()) return void (owed = true);
       owed = false;
@@ -71783,7 +72362,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         document.removeEventListener("fullscreenchange", draw);
         removeEventListener("keydown", onSummonKey, listening);
         removeEventListener("pointerdown", onGamePress, true);
-        for (const type of PRESSES) removeEventListener(type, onAnyPress, true);
+        for (const type of PRESSES2) removeEventListener(type, onAnyPress, true);
         removeEventListener("pointermove", onPointerAt, true);
         cancelAnimationFrame(stayFrame);
         rowsSized?.disconnect();
@@ -72061,6 +72640,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }, o2);
     };
     sayWhatStayed(c);
+    addSavesControls(c, { presenting: () => vr.presenting });
     hostVrAside(c, {
       presenting: () => vr.presenting,
       end: () => new Promise((done) => {
@@ -72238,7 +72818,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
   function load2(slot) {
     const name = slot || "main";
-    void worldSaves().load(name).catch(() => null).then((got) => tell(got ? { type: "loaded", slot: name, found: true, data: got.data, at: got.at, from: got.from } : { type: "loaded", slot: name, found: false, data: "", at: 0, from: "" }));
+    void worldSaves().load(name).catch(() => null).then((got) => tell(got ? { type: "loaded", slot: name, found: true, data: got.data, at: got.at, from: got.from, ...got.away ? { away: true } : {} } : { type: "loaded", slot: name, found: false, data: "", at: 0, from: "" }));
   }
   function events() {
     if (!queue.length) return "[]";
@@ -77066,7 +77646,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const postNote = async (words2) => {
       const signed = await notes2.sign({ kind: 1, content: words2, tags: [] }).catch(() => null);
       const note = signed && verifyEvent(signed) && signed.kind === 1 && signed.content === words2 ? signed : null;
-      if (!note) return { ok: false, said: refusedWords("That wasn't sent: your sign-in said no.") };
+      if (!note) return { ok: false, said: refusedWords("That wasn't sent: your sign-in said no."), ...refusedForNow() ? { again: true } : {} };
       const to = await sendWell(note, { own: await ownRelays(note.pubkey), usual: usualRelays() }).catch(() => null);
       const kept4 = to?.took ?? 0;
       const n = to?.relays.length ?? 0;

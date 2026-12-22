@@ -529,6 +529,38 @@
       }
     },
     {
+      "name": "fault_log_on_from_a_link_dropped",
+      "description": "\"Keep a fault log\" (protocol/11-the-visitors-console.md) from an arrival: only off. A link can stop a log, never start one the visitor turned off.",
+      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsInNldHRpbmdzIjp7ImZhdWx0TG9nIjp0cnVlLCJ0ZXh0IjoxLjF9fQ",
+      "expect": {
+        "valid": true,
+        "decoded": {
+          "v": "nswp/arrival/0.3",
+          "entry": "main-entrance",
+          "settings": {
+            "text": 1.1
+          }
+        },
+        "warnings": []
+      }
+    },
+    {
+      "name": "fault_log_off_from_a_link",
+      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsInNldHRpbmdzIjp7ImZhdWx0TG9nIjpmYWxzZSwidGV4dCI6MS4xfX0",
+      "expect": {
+        "valid": true,
+        "decoded": {
+          "v": "nswp/arrival/0.3",
+          "entry": "main-entrance",
+          "settings": {
+            "text": 1.1,
+            "faultLog": false
+          }
+        },
+        "warnings": []
+      }
+    },
+    {
       "name": "arrive_unseen_off_from_a_link_dropped",
       "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsInNldHRpbmdzIjp7InVuc2VlbiI6ZmFsc2UsInRleHQiOjEuMX19",
       "expect": {

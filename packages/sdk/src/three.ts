@@ -40,7 +40,7 @@ import { addDeskControls, watchFov } from "./desk.js";
 import { freshAction } from "./ui/fresh.js";
 import { noteWorld } from "./noted.js";
 import { startWorldLog } from "./world-log.js";
-import { accountAction, filesAction, libraryAction, figureAction, identityAction, identityHost, identitySection, keepGuestAction, otherSignInAction, signerAction, switchAccountAction, walletAction, type Leaving } from "./ui/identity.js";
+import { accountAction, addSavesControls, filesAction, libraryAction, figureAction, identityAction, identityHost, identitySection, keepGuestAction, otherSignInAction, signerAction, switchAccountAction, walletAction, type Leaving } from "./ui/identity.js";
 import { agentsAction, AGENTS_ROW } from "./ui/agents-row.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
 import { portal, type GoOptions } from "./index.js";
@@ -627,6 +627,8 @@ export async function addViewControls(
   // The latest, always: a visitor is told when the world has been updated since they opened it, and is given it
   // at once on coming back to the tab with nothing in hand (ui/fresh.ts). In every world, since every world has these.
   if (!controls.has("fresh")) controls.add(freshAction(controls, { busy: () => d.renderer.xr.isPresenting }));
+  // A save set aside because another device had gone on too: the way back to it (saves.ts).
+  addSavesControls(controls, { presenting: () => d.renderer.xr.isPresenting });
   // What goes wrong here, kept on the visitor's device for them to read or copy from Help (world-log.ts).
   if (startWorldLog(d.renderer, controls)) noteWorld("open", { step: "menu", result: "ok", ms: performance.now() });
   const xr = navigator.xr;
@@ -923,7 +925,7 @@ export { runningBuild, watchFresh, type Fresh, type FreshOptions } from "./fresh
 export { freshAction } from "./ui/fresh.js";
 export { worldLog, type WorldLog } from "./world-log.js";
 export { noteWorld } from "./noted.js";
-export { DebugLog, checkSchema, describe as describeLog, readKept, type Schema } from "./debug-log.js";
+export { DebugLog, checkReport, checkSchema, describe as describeLog, forgetKept, readKept, type Report as LogReport, type Schema } from "./debug-log.js";
 export { drawCauses, watchFrames } from "./debug-frames.js";
 export { createDragLook, createStepPace, createStroll, dotsBetween, DOUBLE_TAP, DRAG_LOOK, dragTurn, FACE_RATE, LEVEL_RATE, levelled, TILT_LIMIT, KEY_TURN, PATH_MOST, reachOf, RUN, TAP_REACH, TOP_SPEED, WALK_SPEED, type StepPace, type Stroll } from "./stroll.js";
 export { createFloorMarks, type FloorMarks } from "./floor-mark.js";
@@ -950,18 +952,18 @@ export { heldUntilWarm, holdUntilWarm, warmPrograms, WARM, type Warmed } from ".
 export { loadPicture, loadPictureDots, onPicturesChange, PICTURE_LIMITS, setShowsPictures, showsPictures } from "./picture.js";
 export { addDeskControls, FOV_STEPS, LOOK_STEPS, lookScale, onDeskChange, setLookScale, setVisitorFov, visitorFov, watchFov } from "./desk.js";
 export { agentsAction, AGENTS_ROW };
-export { byName, figureAction, hereAs, identityAction, identityHost, identitySection, identityWords, onHereAs, seekPass, signerAction, signerNamed, useWorldSigner, worldGate, worldPeople, worldSaves, worldSigner, youCard, type Leaving } from "./ui/identity.js";
+export { addSavesControls, byName, figureAction, hereAs, identityAction, identityHost, identitySection, identityWords, onHereAs, seekPass, signerAction, signerNamed, useWorldSigner, worldGate, worldPeople, worldSaves, worldSigner, youCard, type Leaving } from "./ui/identity.js";
 export { addVrWayControls, VR_WAY_TABS, type VrWayControlsOptions } from "./ui/vr-way-controls.js";
 export { OWN_PAGE_WORDS } from "./ui/vr-way.js";
 export { addGateControls, createPaidGate, GATE_TIMES, type GateOffer, type GateReason, type GateSigner, type GateState, type PaidGate, type PaidGateOptions } from "./front-room.js";
-export { createSaves, type Saved, type SaveResult, type Saves, type SavesOptions } from "./saves.js";
+export { createSaves, OTHER_SAVES, SAVE_NEWS, type OtherSave, type Saved, type SaveResult, type Saves, type SavesOptions } from "./saves.js";
 export { foundRelays, publishBacked, queryBacked, relayBackup } from "./relay-book.js";
 export { createScores, type ScoreHand, type Scores, type ScoresOptions } from "./scores.js";
 export { addScoreControls, type Scoring, type ScoringOptions } from "./scoring.js";
 export { createItems, fitToSize, ITEM_BUDGET, onItemsChange, overHatLimits, setShowsItems, showsItems, withinBudget, type Items, type ItemsOptions, type Worn } from "./items.js";
 export { ADD_REFUSED, createBag, type Bag, type BagHand, type BagOptions, type BagResult } from "./bag.js";
 export { offerItemFor, worldBagAdd, type WorldBagAdd } from "./bag-add.js";
-export { FROM_YOUR_PHONE, refusedWords } from "./refused.js";
+export { FROM_YOUR_PHONE, ONE_MOMENT, refusedForNow, refusedWords } from "./refused.js";
 export { itemIn, TRYING_WORDS, type Bagging, type BaggingOptions } from "./bagging.js";
 export { createSelling, salePrice, type SaleAnswer, type Selling, type SellingOptions, type SellingSigner } from "./selling.js";
 export { createCancelled, fetchCancelled, CANCELLED_FRESH_SECONDS, CANCELLED_RETRY_SEC, type CancelledKeeper, type CancelledOptions, type CancelledSource } from "./cancelled.js";

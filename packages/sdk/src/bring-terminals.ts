@@ -10,7 +10,7 @@
  * Only the owner sees these. Panels are drawn for the one who hung them, and
  * are never sent to anyone else in a room.
  */
-import { DEFAULT_RELAYS, type Brought } from "@nswp/core";
+import { LIVE_RELAYS, liveRelays, type Brought } from "@nswp/core";
 import type { Panels } from "./panels.js";
 import { wasRefreshed } from "./stay.js";
 import { openTerminalPanel, type TerminalPanel } from "./terminal.js";
@@ -79,7 +79,7 @@ export function addBroughtTerminals(o: BroughtTerminalsOptions): BroughtTerminal
         panels: o.panels,
         bridge: brought.bridge,
         held: { grant: brought.grant, sessionKey },
-        relays: brought.relays.length ? brought.relays : DEFAULT_RELAYS,
+        relays: liveRelays(brought.relays, LIVE_RELAYS),
         name: brought.name,
         cols: as?.cols ?? (headset ? 80 : 100),
         ...(as?.place && typeof as.place === "object" ? { place: as.place as object } : {}),

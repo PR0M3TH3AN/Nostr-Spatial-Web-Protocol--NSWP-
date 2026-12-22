@@ -4,7 +4,12 @@
   world's WebGL context lost under SwiftShader: "does the kit recover when a visitor's context is lost … or does the
   world stay black? … phones and Quests do lose contexts."
 - **Who:** NSWP builder (kit).
-- **State:** asked. The headset half is unseen on real hardware (Quest check wanted).
+- **State:** asked, and again on 2026-12-22 by the orchestrator, for every world, after kit 0.174.0. The headset half is
+  unseen on real hardware (Quest check wanted).
+- **One page has a mend to start from:** the Forge's Empty room (`sites/forge/src/empty-room.ts`,
+  `webglcontextrestored`). During a session it calls `makeXRCompatible`, then gives three.js the same session again
+  (`renderer.xr.setSession`), which makes what the headset draws from anew. If that fails it ends the session. To look
+  at before every world does this: what else of the kit's hears a session begin, since three.js may say so twice.
 
 ## What happens today (tried 2026-12-11, ThinkPad, the Gallery at main 251e76bf)
 

@@ -9,7 +9,7 @@
  * and is never sent anywhere.
  */
 import { createNoAnswer } from "./no-answer.js";
-import { cleanRelayUrl, DISCOVERY, DISCOVERY_RELAYS, learnRelays, pickDiscovered, pickRelays, publishEvent, queryRelays, readRelayList, RELAY_DISCOVERY_KIND, RELAY_LIST_KIND, RELAY_PICK, verifyEvent, WRAP_KIND, type DiscoveredRelays, type Filter, type NostrEvent, type QueryOptions, type QueryResult, type RelayNotes } from "@nswp/core";
+import { BITRELAY, cleanRelayUrl, DISCOVERY, DISCOVERY_RELAYS, learnRelays, pickDiscovered, pickRelays, publishEvent, queryRelays, readRelayList, RELAY_DISCOVERY_KIND, RELAY_LIST_KIND, RELAY_PICK, usualBeside, verifyEvent, WRAP_KIND, type DiscoveredRelays, type Filter, type NostrEvent, type QueryOptions, type QueryResult, type RelayNotes } from "@nswp/core";
 
 /**
  * `queryRelays`, or a stand-in for it, as an option. Written as a method, so a stand-in made for one filter is taken
@@ -92,29 +92,41 @@ export async function sendWell(event: NostrEvent, o: { own: string[]; usual: str
   const now = o.now ?? (() => Date.now());
   const wrapped = event.kind === WRAP_KIND;
   const first = relaysWell({ own: o.own, usual: o.usual, for: "write", ...(wrapped ? {} : { usualAtLeast: RELAY_PICK.usual }) }, now());
-  const sent = await publish(first.relays, event).catch(() => ({ relays: Object.fromEntries(first.relays.map((r) => [r, "error: not sent"])) }));
+  const onLate = (late: Record<string, string>) => learnFrom(late, now());
+  const sent = await publish(first.relays, event, undefined, { onLate }).catch(() => ({ relays: Object.fromEntries(first.relays.map((r) => [r, "error: not sent"])) }));
   learnFrom(sent.relays, now());
-  let took = Object.values(sent.relays).filter((said) => said === "ok").length;
+  // Two counts: every relay that took it, and those beside BitRelay. BitRelay is one more and never stands in for
+  // another, so whether to go on is by the others. A private message has arrived once any of their relays has it.
+  let took = 0;
+  let others = 0;
+  const count = (relays: Record<string, string>) => {
+    for (const [url, said] of Object.entries(relays)) {
+      if (said !== "ok") continue;
+      took++;
+      if (cleanRelayUrl(url) !== BITRELAY) others++;
+    }
+  };
+  count(sent.relays);
   const tried = [...first.relays];
-  if (took < RELAY_PICK.took && !(wrapped && took > 0)) {
+  if (others < RELAY_PICK.took && !(wrapped && took > 0)) {
     // The usual relays not yet tried, best first, leaving out any found closed to writing.
-    const rest = openOf(o.usual.filter((r) => !tried.includes(cleanRelayUrl(r))), "write", now());
+    const rest = openOf(usualBeside(o.own, o.usual).filter((r) => !tried.includes(cleanRelayUrl(r))), "write", now());
     if (rest.length) {
       const again = await publish(rest, event).catch(() => ({ relays: Object.fromEntries(rest.map((r) => [r, "error: not sent"])) }));
       learnFrom(again.relays, now());
-      took += Object.values(again.relays).filter((said) => said === "ok").length;
+      count(again.relays);
       tried.push(...rest);
     }
   }
   // Still nothing: a few relays that monitors have found working (NIP-66), once. Never a private message.
-  if (took === 0 && maySendBackUp(tried, o) && event.kind !== WRAP_KIND) {
+  if (others === 0 && maySendBackUp(tried, o) && event.kind !== WRAP_KIND) {
     const more = (await foundRelays({ not: tried, now, ...(o.query ? { query: o.query } : {}) })).open;
-    for (let round = 0; round < BACKUP_ROUNDS && took === 0; round++) {
+    for (let round = 0; round < BACKUP_ROUNDS && others === 0; round++) {
       const batch = more.slice(round * BACKUP_AT_ONCE, (round + 1) * BACKUP_AT_ONCE);
       if (!batch.length) break;
       const last = await publish(batch, event).catch(() => ({ relays: Object.fromEntries(batch.map((r) => [r, "error: not sent"])) }));
       learnFrom(last.relays, now());
-      took = Object.values(last.relays).filter((said) => said === "ok").length;
+      count(last.relays);
       tried.push(...batch);
     }
   }
@@ -154,7 +166,7 @@ export interface AskedOwn {
   events: NostrEvent[];
   /** "found": something came back. "none": enough relays answered to the end and none had it. "unreached": too few answered to say. */
   state: "found" | "none" | "unreached";
-  /** Per relay asked: "eose", "timeout", or what it said instead. */
+  /** Per relay asked: "eose", "timeout", or what it said instead. BitRelay only where it had the note, or was asked alone. */
   relays: Record<string, string>;
   /** Their own relays, as their relay list gives them; empty where none was found. */
   own: string[];
@@ -263,11 +275,13 @@ const askFirst = (urls: string[], filter: Filter, most: number, grace: number, q
   new Promise<void>((done) => {
     let left = urls.length;
     let graceTimer: ReturnType<typeof setTimeout> | null = null;
+    let oneMore: ReturnType<typeof setTimeout> | null = null;
     let finished = false;
     const finish = () => {
       if (finished) return;
       finished = true;
       if (graceTimer) clearTimeout(graceTimer);
+      if (oneMore) clearTimeout(oneMore);
       clearTimeout(cap);
       done();
     };
@@ -278,6 +292,8 @@ const askFirst = (urls: string[], filter: Filter, most: number, grace: number, q
         left--;
         if (events.size && !graceTimer) graceTimer = setTimeout(finish, grace);
         if (left === 0) finish();
+        // Only BitRelay to come, which is one relay more: it holds nothing up for long where another has answered.
+        else if (left === 1 && !oneMore && urls.includes(BITRELAY) && !into.has(BITRELAY) && urls.some((u) => into.get(u)?.said === "eose")) oneMore = setTimeout(finish, RELAY_PICK.oneMoreMs);
       });
       // Each asking, to the end of its own wait: what still comes after the step is done is not lost.
       pending?.push(asking);
@@ -355,10 +371,19 @@ export async function askOwn(
   // have answered: one relay that never answers holds nothing up once another has answered with it.
   // The askings still going when a step was done: a slower relay may hold a newer note than the first to answer.
   const pending: Promise<unknown>[] = [];
-  const ask = (urls: string[], ms: number) => askFirst(urls.filter((u) => !asked.has(u)), filter, ms, RELAY_PICK.graceMs, query, now, asked, events, pending);
+  // BitRelay is asked once: a step may end before it has answered, and the next doesn't ask it again.
+  let bitrelay = false;
+  const ask = (urls: string[], ms: number) => {
+    const next = urls.filter((u) => !asked.has(u) && !(bitrelay && u === BITRELAY));
+    bitrelay ||= next.includes(BITRELAY);
+    return askFirst(next, filter, ms, RELAY_PICK.graceMs, query, now, asked, events, pending);
+  };
   // How many answered to the end, and how many count: one that refused to be read (a sign-in, a payment) takes no place.
-  const answered = () => [...asked.values()].filter((a) => a.said === "eose").length;
-  const counted = () => [...asked.values()].filter((a) => !refusedReading(a.said)).length;
+  // Nor does BitRelay, beside others: it has nothing older than itself, so its "nothing here" says little, and a wrong
+  // "none" would start someone's Bag afresh over the one they have.
+  const telling = () => [...asked.entries()].filter(([url]) => url !== BITRELAY || asked.size === 1).map(([, a]) => a);
+  const answered = () => telling().filter((a) => a.said === "eose").length;
+  const counted = () => telling().filter((a) => !refusedReading(a.said)).length;
 
   // What is known of their list now, and what will be known when it comes.
   const known = mine ? keptList(who) : (lists.get(who) ?? null);
@@ -383,11 +408,11 @@ export async function askOwn(
     }
     // Too few answered to be sure there is none: a couple more of the usual relays, before the slow ones are asked again.
     if (events.size === 0 && answered() < Math.max(RELAY_PICK.least, Math.ceil(counted() / 2))) {
-      const wider = openOf(o.usual, "read", now()).filter((u) => !asked.has(u)).slice(0, ASK_WIDER);
+      const wider = openOf(usualBeside(own, o.usual), "read", now()).filter((u) => !asked.has(u)).slice(0, ASK_WIDER);
       if (wider.length) await ask(wider, RELAY_PICK.waveMs);
     }
     // Then once more, waited for longer, each that ran out of time.
-    const late = [...asked.entries()].filter(([, a]) => a.said === "timeout").map(([url]) => url);
+    const late = [...asked.entries()].filter(([url, a]) => a.said === "timeout" && (url !== BITRELAY || asked.size === 1)).map(([url]) => url);
     for (let i = 0, wave = 1; i < late.length && events.size === 0; i += RELAY_PICK.wave, wave++) {
       o.onWave?.(wave, askedOfOwn(), own.length);
       await askFirst(late.slice(i, i + RELAY_PICK.wave), filter, RELAY_PICK.lateMs, RELAY_PICK.graceMs, query, now, asked, events, pending);
@@ -401,13 +426,15 @@ export async function askOwn(
   }
 
   const all = [...events.values()];
-  const relays = Object.fromEntries([...asked.entries()].map(([url, a]) => [url, a.said]));
+  // Without BitRelay where it says it has nothing, beside others: whoever counts these answers isn't misled by it.
+  const saidBy = () => Object.fromEntries([...asked.entries()].filter(([url, a]) => url !== BITRELAY || asked.size === 1 || a.ids.size > 0).map(([url, a]) => [url, a.said]));
+  const relays = saidBy();
   let state: AskedOwn["state"] = "found";
   if (!all.length) {
     const n = counted();
     const need = Math.min(n, Math.max(3, Math.ceil(n / 2)));
     // Mine: every listed relay of theirs that could be asked, was.
-    const everyOne = !mine || openOf(own, "read", now()).every((u) => asked.has(u));
+    const everyOne = !mine || openOf(own, "read", now()).every((u) => asked.has(u) || (bitrelay && u === BITRELAY));
     state = n > 0 && answered() >= need && everyOne ? "none" : "unreached";
   }
   // Once every asking has come to its end: a newer note from a slower relay is taken when it comes, and the caller
@@ -420,7 +447,7 @@ export async function askOwn(
     const everything = [...events.values()];
     const latest = newest(everything);
     if (latest && shown && latest.id !== shown.id && latest.created_at > shown.created_at && o.onNewer)
-      o.onNewer({ events: everything, state: "found", relays: Object.fromEntries([...asked.entries()].map(([url, a]) => [url, a.said])), own });
+      o.onNewer({ events: everything, state: "found", relays: saidBy(), own });
     if (ownDevice) {
       const note = newest([...everything, ...(ownDevice.kept ? [ownDevice.kept] : [])]);
       if (note && note.pubkey === who) putBack(note, asked, { ...(o.publish ? { publish: o.publish } : {}), now, first: own });
@@ -523,6 +550,17 @@ const mayAskBackUp = (relays: readonly string[], o: { query?: unknown }): boolea
 const maySendBackUp = (relays: readonly string[], o: { publish?: unknown; query?: unknown }): boolean =>
   backup && relays.length > 0 && (o.publish ? !!o.query : !o.query && typeof document !== "undefined");
 
+/** Whether a relay answered: BitRelay saying it has nothing, where every other failed, is no answer to stop at. */
+const answeredWell = (got: QueryResult): boolean => {
+  const all = Object.entries(got.relays);
+  return all.some(([url, said]) => said === "eose" && (url !== BITRELAY || got.events.length > 0 || all.length === 1));
+};
+/**
+ * The answer without BitRelay's "nothing here", where no other relay answered: whoever reads it to say "there is none"
+ * (no name, no scores, nobody blocked) is told instead that nobody answered.
+ */
+const withoutBareWord = (got: QueryResult): QueryResult => (answeredWell(got) || !(BITRELAY in got.relays) ? got : { ...got, relays: Object.fromEntries(Object.entries(got.relays).filter(([url]) => url !== BITRELAY)) });
+
 /**
  * Ask relays, and where none of them answers, ask a few that monitors have found working. The same call as the
  * core's `queryRelays`: for anything that asks relays and would rather have an answer than none.
@@ -530,17 +568,18 @@ const maySendBackUp = (relays: readonly string[], o: { publish?: unknown; query?
 export async function queryBacked(relays: string[], filter: Filter | Filter[], timeoutMs = 4000, o: { now?: () => number; onEvent?: (event: NostrEvent) => void } & Soon & Querying = {}): Promise<QueryResult> {
   const query = o.query ?? queryRelays;
   const now = o.now ?? (() => Date.now());
-  const each = o.onEvent ? { onEvent: o.onEvent } : {};
+  const each = { ...(o.onEvent ? { onEvent: o.onEvent } : {}), onLate: (late: Record<string, string>) => learnFrom(late, now()) };
   // Relays that hadn't finished at an early answer are remembered once they have: slow to answer is not failing.
   let known: Record<string, string> = {};
   const onRest = (whole: QueryResult) => {
     learnFrom(Object.fromEntries(Object.entries(whole.relays).filter(([url]) => known[url] === undefined)), now());
-    o.onRest?.(whole);
+    o.onRest?.(withoutBareWord(whole));
   };
-  const got = await query(relays, filter, timeoutMs, o.soonMs === undefined ? each : { ...each, soonMs: o.soonMs, onRest });
-  known = got.relays;
-  learnFrom(got.relays, now());
-  if (!mayAskBackUp(relays, o) || Object.values(got.relays).some((said) => said === "eose")) return got;
+  const all = await query(relays, filter, timeoutMs, o.soonMs === undefined ? each : { ...each, soonMs: o.soonMs, onRest });
+  known = all.relays;
+  learnFrom(all.relays, now());
+  const got = withoutBareWord(all);
+  if (!mayAskBackUp(relays, o) || answeredWell(got)) return got;
   const more = (await foundRelays({ not: relays, ...o })).open.slice(0, BACKUP_AT_ONCE);
   if (!more.length) return got;
   const again = await query(more, filter, timeoutMs, each).catch(() => null);
@@ -560,7 +599,7 @@ export async function queryBacked(relays: string[], filter: Filter | Filter[], t
 export async function publishBacked(relays: string[], event: NostrEvent, o: { publish?: typeof publishEvent; query?: typeof queryRelays; now?: () => number } = {}): Promise<{ relays: Record<string, string> }> {
   const publish = o.publish ?? publishEvent;
   const now = o.now ?? (() => Date.now());
-  const sent = await publish(relays, event);
+  const sent = await publish(relays, event, undefined, { onLate: (late) => learnFrom(late, now()) });
   learnFrom(sent.relays, now());
   if (!maySendBackUp(relays, o) || event.kind === WRAP_KIND || Object.values(sent.relays).some((said) => said === "ok")) return sent;
   const more = (await foundRelays({ not: relays, ...(o.query ? { query: o.query } : {}), now })).open;
@@ -577,11 +616,80 @@ export async function publishBacked(relays: string[], event: NostrEvent, o: { pu
   return { relays: all };
 }
 
+// ---- Whether there is really none. A person's list may name many relays that are long gone: what they would say is not
+// waited for for ever, and what one that is only down for an hour would say is.
+
+const SILENT_KEY = "nswp:relays:silent";
+/**
+ * When a relay has no more say in whether a person has a note at all: silent at least `times` separate times over at
+ * least `overMs`, each time while others answered. Silences less than `apartMs` after the last one counted are the same
+ * one, so opening a world again and again adds nothing; and two slow answers, however far apart, are only two (the
+ * orchestrator, reading #2077, 2026-12-21).
+ */
+export const SILENT_GONE = { times: 3, overMs: 24 * 3600 * 1000, apartMs: 3600 * 1000 } as const;
+/** A relay's silences since it last answered: when the first and the last one counted were (ms), and how many. COMBATRIG keeps the same shape. */
+interface Silence {
+  since: number;
+  last: number;
+  times: number;
+}
+let silentHere: Record<string, Silence> = {};
+/** What is kept of the silences, each cleaned: a number, as first written, is one silence at that time. */
+const silences = (): Record<string, Silence> => {
+  let kept: unknown = null;
+  try {
+    kept = JSON.parse(globalThis.localStorage?.getItem(SILENT_KEY) ?? "null");
+  } catch {
+    /* this page's own */
+  }
+  if (!kept || typeof kept !== "object" || Array.isArray(kept)) return { ...silentHere };
+  const when = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n > 0;
+  const out: Record<string, Silence> = {};
+  for (const [url, v] of Object.entries(kept as Record<string, unknown>)) {
+    if (when(v)) out[url] = { since: v, last: v, times: 1 };
+    else if (v && typeof v === "object") {
+      const { since, last, times } = v as Partial<Silence>;
+      if (when(since) && when(last) && since <= last && Number.isInteger(times) && times! > 0) out[url] = { since, last, times: times! };
+    }
+  }
+  return out;
+};
+/**
+ * Whether what these relays said (`AskedOwn.relays`, where none had the note) is enough to believe there is none: more
+ * than half of those with a say answered, and never fewer than three, or all where there are fewer. A note goes to
+ * three relays, and with six asked, the three silent ones could be the three that have it. One that refuses to be read
+ * has no say, nor one long silent (`SILENT_GONE`); that is kept on the device, and forgotten the moment it answers.
+ */
+export function surelyNone(relays: Record<string, string>, now: number): boolean {
+  const asked = Object.entries(relays).filter(([, said]) => !refusedReading(said));
+  const answered = asked.filter(([, said]) => said === "eose").length;
+  // With nobody answering it is as likely the visitor's own network: nothing is learnt of any relay.
+  if (!answered) return false;
+  const silent = silences();
+  for (const [url, said] of asked) {
+    const had = silent[url];
+    if (said === "eose") delete silent[url];
+    // A clock set back since: counted afresh.
+    else if (!had || had.last > now) silent[url] = { since: now, last: now, times: 1 };
+    else if (now - had.last >= SILENT_GONE.apartMs) silent[url] = { since: had.since, last: now, times: had.times + 1 };
+  }
+  silentHere = Object.fromEntries(Object.entries(silent).sort((a, b) => b[1].last - a[1].last).slice(0, RELAY_PICK.kept));
+  try {
+    globalThis.localStorage?.setItem(SILENT_KEY, JSON.stringify(silentHere));
+  } catch {
+    /* for this page */
+  }
+  const gone = (s: Silence | undefined) => !!s && s.times >= SILENT_GONE.times && now - s.since >= SILENT_GONE.overMs;
+  const n = asked.filter(([url, said]) => said === "eose" || !gone(silent[url])).length;
+  return answered >= Math.min(n, Math.max(3, Math.floor(n / 2) + 1));
+}
+
 /** For tests: forget everything. */
 export function forgetRelays(): void {
   notes = {};
   lists.clear();
   mendedHere = {};
+  silentHere = {};
   found = null;
   discoveryMiss = createNoAnswer(() => discoveryNow());
   backup = true;
@@ -590,6 +698,7 @@ export function forgetRelays(): void {
     globalThis.localStorage?.removeItem(KEY);
     globalThis.localStorage?.removeItem(LIST_KEY);
     globalThis.localStorage?.removeItem(MENDED_KEY);
+    globalThis.localStorage?.removeItem(SILENT_KEY);
   } catch {
     /* nothing kept */
   }

@@ -1306,6 +1306,17 @@ with no pass for that key, the kit asks their signer for one
 where `arrival.identity()` finds it; `onHereAs(fn)` says when who they are
 here has changed.
 
+**BitLogin asks sites to slow down, and the kit waits** (after kit 0.173.2).
+A sign-in address may refuse with `why: "slow"` when a site has asked for
+more in a minute or an hour than it gets. For a pass there is nothing to do:
+the kit asks again by itself, after 1, 2, 5, 15 and 40 minutes, says nothing
+of it, and `onHereAs` tells you when they are known. A post keeps what the
+visitor wrote, back in the box, with "One moment, then try again." If your
+world asks for a signature of its own (`signer.sign`), use
+`refusedWords("Your own words for a no.")` from `nswp-sdk/three` straight
+after a null: it gives that sentence when that is why, and
+`refusedForNow()` says whether it was, so you can keep what they made.
+
 A tab of yours that says to sign in can have the same press right there:
 `controls.add(signInHere(controls, "my-tab"))` (from `nswp-sdk/ui`), before
 the tab's other rows, puts a **Sign in, at bitlogin.network** row at its top,
@@ -1442,7 +1453,7 @@ if (note) await publishEvent(relays, note);                               // sen
   posts are read from the same. `addRoomControls(..., { noteRelays })`
   names the usual relays: where that list is looked for, and where a post
   goes for someone who has published none. `controls.feed.view()` has `{ ready, title, who, posts, loading,
-  said }` if you draw it yourself.
+  said, unsent }` if you draw it yourself; `unsent` is a post to put back in an empty box, for them to try again.
 - A world has nothing more to do. `{ notes }` is for a visitor's own client,
   in a room of its own where they are already signed in: it gives a signer
   of its own in place of the world signer. A world never passes one: it has
@@ -1468,6 +1479,22 @@ await askSoon(filter, { own: [], usual: DEFAULT_RELAYS }, (got, whole) => show(g
 const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kept } }); // { events, state, relays, own }
 ```
 
+- **BitRelay is the first of the usual relays** (`BITRELAY`, at the head of
+  `DEFAULT_RELAYS`), and always one more than would be asked without it, so
+  no backup loses its place. It holds nobody up either: once the other
+  relays have finished and one has answered, it is waited for half a second
+  more (`RELAY_PICK.oneMoreMs`), by `queryRelays` and `publishEvent` too; what
+  it says after comes to `onLate`. Its having nothing isn't taken for an
+  answer, as it holds nothing older than itself.
+  It refuses a question with more than 100 values of one tag, 500 authors or
+  8 filters, and more than 20 open on a connection. `queryRelays` asks a
+  larger one in parts (`RELAY_ASK_MOST`) and puts at most 8 on a connection;
+  a relay that refuses any part has not answered. A world with a socket of
+  its own keeps to these itself: `relayQuestions(filters)` cuts them.
+  Someone whose own relay list leaves it out
+  isn't sent to it, or read from it as theirs. It refuses everything live
+  (kinds 20000 to 29999): for those take `LIVE_RELAYS`, `ROOM_RELAYS`, or
+  `liveRelays(named, usual)` for a list someone else wrote.
 - **It remembers how each relay answered,** on the device, and puts the ones
   that have been answering first. Lately counts for more, and a relay that
   hasn't been tried for a week is given another chance.
@@ -1964,6 +1991,17 @@ const r = await saves.save(JSON.stringify(state));  // { kept: "account" | "devi
   is still open (30 seconds after it was last used). Otherwise, or in a
   crash, another device may be up to five minutes behind; this device never
   is, and sends it the next time the world is opened.
+- **An older copy never replaces a newer one.** Opening a world signs nothing
+  that was signed before. With their relays out of reach, `load` gives this
+  device's copy with `away: true`, the menu says so, and nothing is sent until
+  they have been asked. Where `load` gives null, `saves.looked(slot)` says which
+  it was: "none", or "unreached" (there may be one that isn't here yet).
+- **Where two devices both went on,** the newer save is used and the other is
+  kept on this device for 30 days (three for each slot). The menu says so, and
+  offers it under You: "Use your other save, 14 Dec, 18:20". Pressed twice,
+  it becomes the save and the world opens again with it. `addViewControls`
+  adds the row; a world with its own menu has `saves.others()`,
+  `saves.useOther(slot, at)` and `addSavesControls(controls)`.
 - **A Save button is different:** pass `{ now: true }` where the visitor
   pressed for it (`saves.save(data, slot, { now: true })`), and it goes at
   once.
@@ -2706,7 +2744,8 @@ Deploying is the owner's to approve each time: `--go` is run on their word.
 Every Three.js world keeps a short log on the visitor's device: the last ten
 minutes at most, in a fixed amount of memory. `addViewControls` starts it, so
 a world does nothing for it. In the menu's **Help** a visitor can read it,
-copy it to whoever is helping them, or turn it off (then what it held is gone).
+copy it to whoever is helping them, clear it, or turn it off (then what it held
+is gone). The switch goes with them to the next world (`faultLog`).
 
 - **What it notes:** how long the menu, the shaders and the first picture
   took; one row for each second of frames, with how many were late and what
@@ -2729,6 +2768,38 @@ copy it to whoever is helping them, or turn it off (then what it held is gone).
 - **A world with a log of its own** (`new DebugLog(list, { ran: whereItRan(),
   build })`, `watchFrames`) counts the frames in one of them only:
   `worldLog()!.countFrames = false`.
+- **Under a client with a log of its own** the visitor sees one log, with both
+  parts in it (protocol/02-doors.md, "The fault log"). A world does nothing for
+  that.
+
+**A client with a log of its own** gives it to `portBelow`, and Help then has
+one set of rows for both:
+
+```ts
+import { portBelow, type ClientLog } from "nswp-sdk/menu";
+const log: ClientLog = {
+  name: "BitPortal",                    // the heading over its lines
+  on: () => shellLog.on,
+  setOn: (on) => { /* off: also forget the page before and the last door */ },
+  clear: () => { /* forget all three, and go on */ },
+  parts: (shared) => [{ which: "now", words, report: shellLog.packed() }],
+  ours: (origin) => OUR_SITES.includes(origin),
+};
+portBelow(frame, { controls, log });
+```
+
+- `parts` is asked for at each Read: `now`, then `before` (`log.previous()`)
+  and `door`, where there is one. `shared` is true where they go to a world's
+  page to be drawn in a headset: leave out, from both `words` and `report`,
+  what is only for the client's own page.
+- `ours` says which places may have them there, and may clear or switch the
+  client's log. Left out, none may.
+- `portBelow` says the switch to each world (`faultLog`) from `on()`. It never
+  reaches `onReported`. A client whose first file answers a world's `here`
+  before the menu has loaded says it there itself, in that word's `settings`.
+- The log is **`nswp-sdk/debug-log`** (`DebugLog`, `checkSchema`,
+  `checkReport`, `describe`, `readKept`, `forgetKept`): one file that loads
+  nothing else, for a client's first file.
 
 It doesn't replace `?meter` (docs/headset-checklist.md), which measures one
 run when it is asked to.
