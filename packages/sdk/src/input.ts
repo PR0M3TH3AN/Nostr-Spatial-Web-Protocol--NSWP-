@@ -35,6 +35,7 @@ import { keepComfort, MOVE_NOTE, MOVE_QUESTION } from "./comfort-controls.js";
 import { HAND_SAMPLES_KEPT, handThrow, THROW_WINDOW, type HandSample, type HandThrow } from "./throw.js";
 import { isBlocking, STRIKE_AGAIN, strikeOf, type Strike } from "./swing.js";
 import { createFrameGuard } from "./frame-guard.js";
+import { createGrabMark, GRAB_MARK, ownBox, placeToHold, type GrabMark } from "./grab-mark.js";
 
 export { MOVE_NOTE, MOVE_QUESTION };
 import type { Controls } from "./ui/model.js";
@@ -47,6 +48,29 @@ export interface GrabOptions {
   far?: boolean;
   /** Taken from a distance, does it come to the hand? False keeps it at arm's length and moves it from there: right for something large. Default true. */
   pull?: boolean;
+  /** How far from the visitor's eyes, in metres, it may still be taken by pointing. Left out: six metres from the hand. */
+  farReach?: number;
+  /**
+   * Where it is held, in the thing's own space: the ring that shows it can be taken sits on the nearest of them to the
+   * hand (grab-mark.ts). Left out, the nearest point of the thing itself.
+   */
+  grips?: readonly THREE.Vector3Like[];
+  /**
+   * May this hand take it now? `true`, or why not, in a few plain words ("Someone else has it."), or "" to say nothing.
+   * A no shows no ring, and a squeeze there takes nothing and says the reason. Asked each frame a hand is near: keep it
+   * cheap, and change nothing in it.
+   */
+  may?: (slot: number) => true | string;
+  /**
+   * False: the kit never moves it or puts it in the hand, for something the world moves itself (a physics body). Told
+   * instead, each frame it is held, where it would be (`onCarry`). `release` doesn't matter then: `onRelease` says how
+   * it was let go, and the rest is the world's. Default true.
+   */
+  attach?: boolean;
+  /** Each frame it is held. The same objects every frame: copy what you keep. */
+  onCarry?: (slot: number, to: Carried) => void;
+  /** False: no ring. For a game that hides what can be taken. Default true. */
+  mark?: boolean;
   /**
    * When let go: stay where it is put, go back to where it was, or fly as thrown: with the hand's own speed and way
    * over its last tenth of a second, turning as the wrist turned, and falling, until it comes to rest on the floor
@@ -65,6 +89,15 @@ export interface GrabOptions {
   /** While held, being held across the front of the body is a block (`isBlocking`): told as it begins and ends. */
   blocks?: boolean;
   onBlock?: (slot: number, on: boolean) => void;
+}
+
+/** Where a held thing would be if it were in the hand, in the scene. */
+export interface Carried {
+  /** Its middle: the middle of the box round it as it was taken. */
+  middle: THREE.Vector3;
+  /** Its own position, and how it is turned. */
+  at: THREE.Vector3;
+  turn: THREE.Quaternion;
 }
 
 export interface XrInputOptions {
@@ -141,6 +174,11 @@ export interface XrInputOptions {
    * doesn't also walk or turn the visitor (`XrConsole.scrolling`). Left out, never.
    */
   sticksTaken?: () => boolean;
+  /**
+   * Whether nothing should show for this hand now of what it could take: it holds something of the world's, a panel is
+   * up, a round is on. What a squeeze does is as ever.
+   */
+  quiet?: (slot: number) => boolean;
   /** A world can reserve horizontal movement on the left stick for tool size. */
   leftXForTool?: () => boolean;
 }
@@ -153,6 +191,8 @@ export interface XrInputInfo {
   aiming: number[];
   /** What each slot holds, by the name given to `grabbable`, or null. */
   holding: (string | null)[];
+  /** The thing whose ring each slot shows, by its name, and whether a squeeze takes it now, or null. */
+  marks: ({ thing: string; closed: boolean } | null)[];
   /** How much of the view's edge is darkened, 0 to 1. */
   narrow: number;
   /** How dark the whole view is just now, 0 to 1: above 0 only while the kit fades a jump. */
@@ -179,6 +219,10 @@ export interface XrInput {
   jump(fn: () => void): void;
   /** Make something a visitor can pick up. Returns a function that takes that back. */
   grabbable(object: THREE.Object3D, opts?: GrabOptions): () => void;
+  /** Let go of this thing, whichever hand has it: it ends as if the hand had (`onRelease`). True where one did. */
+  letGo(object: THREE.Object3D): boolean;
+  /** Whether this hand is by something it could take, and shows its ring: the pointer's line and dot are not that hand's then. */
+  marking(slot: number): boolean;
   /** True while a pinch in this slot is holding something: its `select` picked that up, and is not a press. */
   claimed(slot: number): boolean;
   /** A short buzz in the hand, where the controller can. Strength 0 to 1, length in milliseconds. */
@@ -456,9 +500,21 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     onStrike?: (slot: number, met: THREE.Object3D, strike: Strike) => void;
     blocks?: boolean;
     onBlock?: (slot: number, on: boolean) => void;
+    farReach?: number;
+    grips?: readonly THREE.Vector3Like[];
+    may?: (slot: number) => true | string;
+    attach: boolean;
+    onCarry?: (slot: number, to: Carried) => void;
+    mark: boolean;
+    /** The box round it in its own space, and how far from that box's middle its corners are; looked at again now and then. */
+    box: THREE.Box3;
+    round: number;
   }
   interface Held {
     thing: Grabbable;
+    /** What is in the hand: the thing, or an unseen stand-in for one the world moves itself, with its middle from there. */
+    body: THREE.Object3D;
+    middle?: THREE.Vector3;
     by: "squeeze" | "pinch";
     home: { parent: THREE.Object3D | null; position: THREE.Vector3; quaternion: THREE.Quaternion };
     /** Coming to the hand from a distance: where it started, in the hand's own space, and how far along it is. */
@@ -529,20 +585,47 @@ export function createXrInput(opts: XrInputOptions): XrInput {
   /** How far away something can be taken from, in metres. */
   const FAR_REACH = 6;
 
-  const isHeld = (object: THREE.Object3D) => [...held.values()].some((h) => h.thing.object === object);
+  const isHeld = (object: THREE.Object3D): boolean => {
+    for (const h of held.values()) if (h.thing.object === object) return true;
+    return false;
+  };
+  /** How far a hand at `from` is from a thing, as taking it counts: from the ball round it. Leaves that ball in `ball`. */
+  const farFrom = (thing: Grabbable, from: THREE.Vector3): number => {
+    box.setFromObject(thing.object).getBoundingSphere(ball);
+    return ball.center.distanceTo(from) - ball.radius;
+  };
+  const handPlace = (s: (typeof slots)[number], into: THREE.Vector3) => (s.grip.visible ? s.grip : s.ray).getWorldPosition(into);
+  /** What each hand is by: the thing its ring is on, where, and whether a squeeze takes it. */
+  const beside: ({ thing: Grabbable; at: THREE.Vector3; closed: boolean } | null)[] = [null, null];
 
   const grab = (slot: number, by: Held["by"]): boolean => {
     const s = slots[slot]!;
     if (held.has(slot) || !s.source) return false;
-    (s.grip.visible ? s.grip : s.ray).getWorldPosition(handAt);
+    handPlace(s, handAt);
     let best: Grabbable | null = null;
     let bestFar = Infinity;
-    for (const thing of things.values()) {
-      if (isHeld(thing.object) || !thing.object.visible) continue;
-      box.setFromObject(thing.object).getBoundingSphere(ball);
-      const far = ball.center.distanceTo(handAt) - ball.radius;
-      if (far <= thing.reach && far < bestFar) [best, bestFar] = [thing, far];
-    }
+    /** The nearest that may not be taken, and why. */
+    let no: string | null = null;
+    let noFar = Infinity;
+    // A ring closed on something: that is what is taken.
+    const shown = beside[slot];
+    if (shown?.closed && things.get(shown.thing.object) === shown.thing && !isHeld(shown.thing.object) && shown.thing.object.visible && farFrom(shown.thing, handAt) <= shown.thing.reach + GRAB_MARK.keep && (shown.thing.may?.(slot) ?? true) === true) best = shown.thing;
+    else
+      for (const thing of things.values()) {
+        if (isHeld(thing.object) || !thing.object.visible) continue;
+        const far = farFrom(thing, handAt);
+        if (far > thing.reach || (far >= bestFar && far >= noFar)) continue;
+        const may = thing.may?.(slot) ?? true;
+        if (may === true) {
+          if (far < bestFar) [best, bestFar] = [thing, far];
+        } else if (far < noFar) [no, noFar] = [may, far];
+      }
+    const refused = (why: string): false => {
+      // A pinch is also a press: it may have been meant for something else, and says nothing here.
+      if (why && by === "squeeze") opts.controls?.say(why);
+      return false;
+    };
+    if (!best && no !== null) return refused(no);
     let pulled = false;
     if (!best && by === "squeeze") {
       // Nothing in reach: whatever the hand points at, if it may be taken from afar.
@@ -556,12 +639,14 @@ export function createXrInput(opts: XrInputOptions): XrInput {
         if (!thing.far || !thing.object.visible || isHeld(thing.object)) continue;
         box.setFromObject(thing.object).getBoundingSphere(ball);
         const along = ball.center.clone().sub(raycaster.ray.origin).dot(raycaster.ray.direction);
-        if (along <= 0 || along > FAR_REACH) continue;
+        if (along <= 0 || (thing.farReach === undefined ? along > FAR_REACH : camera.getWorldPosition(eyesAt).distanceTo(ball.center) > thing.farReach)) continue;
         const off = raycaster.ray.distanceToPoint(ball.center);
         if (off > ball.radius + 0.04 + along * 0.02) continue;
         // Of the things near the ray, the one it points at most squarely.
         if (off / along < closest) [best, closest] = [thing, off / along];
       }
+      const may = best?.may?.(slot) ?? true;
+      if (may !== true) return refused(may);
       pulled = !!best && best.pull;
     }
     if (!best) return false;
@@ -574,8 +659,23 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     handSamples.set(slot, []);
     const home = { parent: object.parent, position: object.position.clone(), quaternion: object.quaternion.clone() };
     const hand = s.grip.visible ? s.grip : s.ray;
-    hand.attach(object); // keeps it where it is in the world, and from now on it moves with the hand
-    held.set(slot, { thing: best, by, home, side: handOf(s), ...(pulled ? { pull: { from: object.position.clone(), t: 0 } } : {}) });
+    let body = object;
+    let middle: THREE.Vector3 | undefined;
+    if (best.attach) hand.attach(object); // keeps it where it is in the world, and from now on it moves with the hand
+    else {
+      // The world moves it: something unseen goes in the hand in its place, as it lies now.
+      body = new THREE.Object3D();
+      hand.updateWorldMatrix(true, false);
+      hand.worldToLocal(object.getWorldPosition(body.position));
+      body.quaternion.copy(hand.getWorldQuaternion(new THREE.Quaternion()).invert()).multiply(object.getWorldQuaternion(new THREE.Quaternion()));
+      hand.add(body);
+      body.updateWorldMatrix(false, false);
+      box.setFromObject(object);
+      middle = body.worldToLocal(box.isEmpty() ? object.getWorldPosition(new THREE.Vector3()) : box.getCenter(new THREE.Vector3()));
+    }
+    held.set(slot, { thing: best, body, by, home, side: handOf(s), ...(middle ? { middle } : {}), ...(pulled ? { pull: { from: body.position.clone(), t: 0 } } : {}) });
+    beside[slot] = null;
+    marks[slot]?.hide();
     pulse(slot, 0.6, 35);
     best.onGrab?.(slot);
     return true;
@@ -591,6 +691,13 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     if (blockingNow.delete(slot)) h.thing.onBlock?.(slot, false);
     lastThrow = { slot, thrown };
     const object = h.thing.object;
+    if (h.body !== object) {
+      // The world's own to move: only the stand-in leaves the hand.
+      h.body.removeFromParent();
+      pulse(slot, 0.25, 20);
+      h.thing.onRelease?.(slot, thrown);
+      return;
+    }
     // Thrown, it flies in the world's own space; otherwise it goes back to what it was in.
     const parent = h.thing.release === "throw" ? opts.scene : (h.home.parent ?? opts.scene);
     parent.attach(object);
@@ -619,7 +726,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     // As it lay in the hand, in the slot the hand has now; what that slot's own hand held waits in the other.
     const to = (h2: Held, there: number, now: number) => {
       const [old, next] = [slots[there]!, slots[now]!];
-      (h2.thing.object.parent === old.ray ? next.ray : next.grip).add(h2.thing.object);
+      (h2.body.parent === old.ray ? next.ray : next.grip).add(h2.body);
       held.set(now, h2);
       handSamples.set(now, []);
       swingWas.delete(now);
@@ -655,6 +762,82 @@ export function createXrInput(opts: XrInputOptions): XrInput {
       if (held.get(i)?.by === "pinch" && !handsOff(renderer.xr.getSession?.())) release(i);
     }) as never);
   });
+
+  // ------------------------------------------------- the ring on what a hand could take (grab-mark.ts)
+  const marks: (GrabMark | null)[] = [null, null];
+  const buzzedAt = [-Infinity, -Infinity];
+  const eyesAt = new THREE.Vector3();
+  const carried: Carried = { middle: new THREE.Vector3(), at: new THREE.Vector3(), turn: new THREE.Quaternion() };
+  const lookAt = new THREE.Vector3();
+  const placeAt = new THREE.Vector3();
+  const rigWas = new THREE.Vector3(NaN, 0, 0);
+  let speed = 0;
+  let looked = 0;
+  const measure = (thing: Grabbable) => void (thing.round = ownBox(thing.object, thing.box).isEmpty() ? 0 : thing.box.getSize(lookAt).length() / 2);
+  /** The nearest few to a hand, each with how far off its ball is: found from what is kept of each thing, nothing walked through. */
+  const few: { thing: Grabbable; far: number }[] = [];
+  const nearestFew = (from: THREE.Vector3): void => {
+    few.length = 0;
+    for (const thing of things.values()) {
+      if (!thing.mark || !thing.object.visible || isHeld(thing.object)) continue;
+      const m = thing.object.matrixWorld;
+      const round = thing.round * m.getMaxScaleOnAxis();
+      if (thing.box.isEmpty()) lookAt.setFromMatrixPosition(m);
+      else thing.box.getCenter(lookAt).applyMatrix4(m);
+      const off = lookAt.distanceTo(from);
+      // Turned, the box round it in the scene is larger than its own: never more than this.
+      if (off - round * 1.74 > Math.max(GRAB_MARK.near, thing.reach) + GRAB_MARK.leave) continue;
+      const far = off - round;
+      if (few.length === GRAB_MARK.closely && far >= few[few.length - 1]!.far) continue;
+      if (few.length === GRAB_MARK.closely) few.pop();
+      let i = few.length;
+      while (i > 0 && few[i - 1]!.far > far) i--;
+      few.splice(i, 0, { thing, far });
+    }
+  };
+  const tendMarks = (dt: number, off: boolean): void => {
+    const moved = hypot(rig.position.x - rigWas.x, rig.position.z - rigWas.z);
+    rigWas.copy(rig.position);
+    // A jump isn't moving: over in one frame.
+    if (dt > 0 && moved < 0.5) speed += (moved / dt - speed) * Math.min(1, dt * 12);
+    // Their boxes are looked at again one thing a frame: a model that has come since, a lid that has opened.
+    if (things.size) {
+      looked = (looked + 1) % things.size;
+      let i = 0;
+      for (const thing of things.values()) if (i++ === looked) measure(thing);
+    }
+    const none = off || !renderer.xr.isPresenting || speed > GRAB_MARK.moving || !!opts.menuOpen?.();
+    slots.forEach((s, slot) => {
+      const was = beside[slot] ?? null;
+      let now = null as typeof was;
+      let best = Infinity;
+      if (things.size && !none && s.source && !held.has(slot) && !opts.quiet?.(slot)) {
+        handPlace(s, handAt);
+        nearestFew(handAt);
+        for (const { thing } of few) {
+          const same = was?.thing === thing;
+          const far = farFrom(thing, handAt);
+          const closed = far <= thing.reach + (same && was.closed ? GRAB_MARK.keep : 0);
+          placeToHold(thing.object, thing.box, thing.grips, handAt, placeAt);
+          if (!closed && placeAt.distanceTo(handAt) > GRAB_MARK.near + (same ? GRAB_MARK.leave : 0)) continue;
+          // What a squeeze takes before what it doesn't yet, then the nearest; and no going back and forth between two.
+          const rank = far - (same ? GRAB_MARK.keep : 0) - (closed ? 1000 : 0);
+          if (rank >= best || (thing.may?.(slot) ?? true) !== true) continue;
+          best = rank;
+          now = { thing, at: (now?.at ?? new THREE.Vector3()).copy(placeAt), closed };
+        }
+      }
+      beside[slot] = now;
+      if (now?.closed && !(was?.closed && was.thing === now.thing) && handClock - buzzedAt[slot]! > GRAB_MARK.buzzAgain) {
+        buzzedAt[slot] = handClock;
+        pulse(slot, ...GRAB_MARK.buzz);
+      }
+      if (!now && !marks[slot]) return;
+      const mark = (marks[slot] ??= createGrabMark(opts.scene, accent));
+      if (!renderer.xr.isPresenting || held.has(slot)) mark.hide();
+      else mark.update(dt, camera.getWorldPosition(eyesAt), now, opts.controls?.theme.motion ?? true);
+    });
+  };
 
   // -------------------------------------------------------------- each frame
   let aiming: number[] = [];
@@ -798,6 +981,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
         }
       }
     });
+    guardFrame("what a hand could take", () => tendMarks(dt, off));
     guardFrame("things thrown", () => {
       // Things thrown fall as they fly, and turn as they were spun, until they rest on the floor (or 10 s pass).
       for (let i = flying.length - 1; i >= 0; i--) {
@@ -826,8 +1010,16 @@ export function createXrInput(opts: XrInputOptions): XrInput {
       for (const h of held.values()) {
         if (!h.pull) continue;
         h.pull.t = Math.min(1, h.pull.t + dt / 0.18);
-        h.thing.object.position.lerpVectors(h.pull.from, HOLD_AT, 1 - (1 - h.pull.t) ** 3);
+        h.body.position.lerpVectors(h.pull.from, HOLD_AT, 1 - (1 - h.pull.t) ** 3);
         if (h.pull.t === 1) delete h.pull;
+      }
+      // What the world moves itself: where it would be in the hand. It may let go of it there and then (`letGo`).
+      for (const [slot, h] of [...held]) {
+        if (!h.middle || !h.thing.onCarry) continue;
+        h.body.getWorldPosition(carried.at);
+        h.body.getWorldQuaternion(carried.turn);
+        h.body.localToWorld(carried.middle.copy(h.middle));
+        h.thing.onCarry(slot, carried);
       }
       for (let i = returning.length - 1; i >= 0; i--) {
         const r = returning[i]!;
@@ -860,12 +1052,23 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     update,
     jump,
     grabbable(object, o = {}) {
-      things.set(object, { object, reach: o.reach ?? 0.1, far: o.far ?? true, pull: o.pull ?? true, release: o.release ?? "stay", ...(o.onGrab ? { onGrab: o.onGrab } : {}), ...(o.onRelease ? { onRelease: o.onRelease } : {}), ...(o.strikes ? { strikes: true } : {}), ...(o.onStrike ? { onStrike: o.onStrike } : {}), ...(o.blocks ? { blocks: true } : {}), ...(o.onBlock ? { onBlock: o.onBlock } : {}) });
+      const thing: Grabbable = { object, box: new THREE.Box3(), round: 0, attach: o.attach ?? true, mark: o.mark ?? true, ...(o.farReach !== undefined ? { farReach: o.farReach } : {}), ...(o.grips ? { grips: o.grips } : {}), ...(o.may ? { may: o.may } : {}), ...(o.onCarry ? { onCarry: o.onCarry } : {}), reach: o.reach ?? 0.1, far: o.far ?? true, pull: o.pull ?? true, release: o.release ?? "stay", ...(o.onGrab ? { onGrab: o.onGrab } : {}), ...(o.onRelease ? { onRelease: o.onRelease } : {}), ...(o.strikes ? { strikes: true } : {}), ...(o.onStrike ? { onStrike: o.onStrike } : {}), ...(o.blocks ? { blocks: true } : {}), ...(o.onBlock ? { onBlock: o.onBlock } : {}) };
+      measure(thing);
+      things.set(object, thing);
       return () => {
         for (const [slot, h] of held) if (h.thing.object === object) release(slot);
         things.delete(object);
       };
     },
+    letGo(object) {
+      for (const [slot, h] of held)
+        if (h.thing.object === object) {
+          release(slot);
+          return true;
+        }
+      return false;
+    },
+    marking: (slot) => !!beside[slot],
     // A pinch that picked something up, or one that took what the other hand held (pinch-taken.ts, presence.ts).
     claimed: (slot) => held.get(slot)?.by === "pinch" || pinchTaken(slots[slot]?.source),
     pulse,
@@ -876,6 +1079,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
         slots: slots.map((s, i) => ({ hand: handOf(s), kind: kindOf(s), pad: pads.find((p) => p.index === i)?.pad ?? NO_PAD })),
         aiming,
         holding: [0, 1].map((i) => held.get(i)?.thing.object.name || (held.has(i) ? "(unnamed)" : null)),
+        marks: beside.map((b) => b && { thing: b.thing.object.name || "(unnamed)", closed: b.closed }),
         narrow: Math.round(narrow * 100) / 100,
         dark: Math.round(dark * 100) / 100,
         jumped: [...jumped],
@@ -886,6 +1090,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
       for (const stop of stops.splice(0)) stop();
       for (const slot of [...held.keys()]) release(slot);
       for (const [target, type, fn] of listeners) target.removeEventListener(type as never, fn as never);
+      for (const m of marks) m?.dispose();
       camera.remove(vignette);
       vignette.geometry.dispose();
       (vignette.material as THREE.Material).dispose();
