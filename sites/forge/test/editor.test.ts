@@ -14,7 +14,7 @@ import {
   type NostrEvent,
 } from "@nswp/core";
 import { Cloud, eventRef, headRef, pointer, openPost, publicNote, storageSize, share } from "../src/cloud.js";
-import { checked, fileOf, fromFile, Library, id, thumbnail, type Document } from "../src/library.js";
+import { checked, deleted, fileOf, fromFile, indexSlot, Library, living, id, packIndex, thumbnail, writeList, type Document } from "../src/library.js";
 import { Overview } from "../src/overview.js";
 import { newRecipe, stateRoot } from "../src/voxel/recipe.js";
 import { footprint, layout, pieces, studio } from "../src/voxel/studio.js";
@@ -149,6 +149,93 @@ it("finds the list of worlds on a new browser though half of the owner's relays 
   const after = await clean.save(await doc(9), []);
   expect(after.map((r) => r.world)).toEqual(expect.arrayContaining(before.map((r) => r.world)));
   expect(after).toHaveLength(2);
+});
+it("deletes a world everywhere, keeps it deleted, and brings it back with its history", async () => {
+  const key = crypto.getRandomValues(new Uint8Array(32)), net = relays();
+  const a = new Cloud(device(key).signer, net.query, net.publish), b = new Cloud(device(key).signer, net.query, net.publish);
+  const first = await doc(), second = await doc(2, first), other = await doc(3);
+  await a.save(first, []);
+  await a.save(second, []);
+  const both = await a.save(other, []);
+  expect(both).toHaveLength(3);
+  const left = await a.remove(first.info.world, both);
+  expect(left.map((r) => r.world)).toEqual([other.info.world]);
+  expect(a.marks).toMatchObject([{ world: first.info.world, name: first.info.name }]);
+  // Another device that still has the old list saves something else: the deleted world stays away.
+  const later = await b.save(await doc(4), both);
+  expect(later.some((r) => r.world === first.info.world)).toBe(false);
+  expect(later).toHaveLength(2);
+  // The look does not take it for a lost one.
+  expect((await b.lookForMissing()).found).toEqual([]);
+  const back = await b.restore(first.info.world);
+  expect(back.filter((r) => r.world === first.info.world).map((r) => r.root)).toEqual([second.info.root, first.info.root]);
+  expect(back).toHaveLength(4);
+  expect(await a.index()).toEqual(back);
+  expect(await a.latest(back.find((r) => r.root === second.info.root)!.address!)).toMatchObject({ recipe: second.recipe });
+  // Deleted here while it is open there: saving it there keeps it.
+  await a.remove(first.info.world, back);
+  const kept = await b.save(await doc(5, second), back);
+  expect(kept.some((r) => r.world === first.info.world && r.seed === 5)).toBe(true);
+  await expect(a.remove(id(), kept)).rejects.toThrow(/isn't in your account/);
+});
+it("finds the worlds a short list has lost, and a newest version it never got", async () => {
+  const key = crypto.getRandomValues(new Uint8Array(32)), net = relays(), mine = device(key).signer;
+  // A relay hands over no more than it was asked for, the newest first.
+  const query = async (urls: string[], filter: Filter | Filter[]) => {
+    const f = Array.isArray(filter) ? filter[0] : filter, got = await net.query(urls, filter);
+    const events = got.events.filter((e) => f.until === undefined || e.created_at <= f.until).sort((x, y) => y.created_at - x.created_at);
+    return { ...got, events: events.slice(0, f.limit) };
+  };
+  const cloud = new Cloud(mine, query, net.publish), at = await cloud["address"](indexSlot);
+  const lost = await doc(1), lostToo = await doc(2), known = await doc(3), gone = await doc(4);
+  for (const d of [lost, lostToo, known, gone]) await cloud.save(d, []);
+  await cloud.remove(gone.info.world, []);
+  // Enough of other things that one page doesn't hold them all, and a save too big and one not Forge's.
+  for (let n = 0; n < 120; n++) await net.publish(["r"], await mine.save("other-" + n, n % 2 ? "x".repeat(3000) : "small"));
+  const newer = await doc(6, known), before = net.db.get(at)!;
+  await cloud.save(newer, []);
+  net.db.set(at, before);
+  const short = (await cloud.index()).filter((r) => r.world === known.info.world);
+  await cloud["put"](indexSlot, await packIndex(short));
+  expect(await cloud.index()).toHaveLength(1);
+  const told: number[] = [], got = await cloud.lookForMissing((n) => told.push(n));
+  expect(got).toMatchObject({ broken: 0, sure: true });
+  expect(got.found.map((r) => r.root).sort()).toEqual([lost.info.root, lostToo.info.root, newer.info.root].sort());
+  expect(told.at(-1)).toBeGreaterThan(120);
+  expect((await cloud.index()).find((r) => r.world === known.info.world)?.root).toBe(newer.info.root);
+  expect((await cloud.lookForMissing()).found).toEqual([]);
+  // A world with a part missing is counted and left out; relays that don't answer are not taken for a no.
+  await cloud["put"](indexSlot, await packIndex([]));
+  const e = got.found.find((r) => r.root === lost.info.root)!.event;
+  for (const [d, x] of net.db) if (x.id === e) net.db.delete(d);
+  expect(await cloud.lookForMissing()).toMatchObject({ broken: 1 });
+  const deaf = new Cloud(mine, async (urls, f) => {
+    const got = await query(urls, f);
+    return (Array.isArray(f) ? f[0] : f)["#d"] ? got : { events: [], relays: Object.fromEntries(urls.map((u) => [u, "timeout"])) };
+  }, net.publish);
+  expect(await deaf.lookForMissing()).toMatchObject({ found: [], sure: false });
+});
+it("keeps deletions beside the device's list, for older Forges too", async () => {
+  const mine = device(crypto.getRandomValues(new Uint8Array(32))).library, one = await doc(1), two = await doc(2);
+  await mine.put(one.info, one.recipe);
+  await mine.put(two.info, two.recipe);
+  await mine.mark({ world: one.info.world, at: one.info.date, name: one.info.name });
+  expect(living(mine.list(), mine.marks()).map((r) => r.world)).toEqual([two.info.world]);
+  expect(deleted(mine.list(), mine.marks()).map((m) => m.name)).toEqual([one.info.name]);
+  await mine.put({ ...two.info, name: "Again" });
+  expect(mine.marks()).toHaveLength(1);
+  // An older Forge reads the same rows from it.
+  expect(JSON.parse(writeList(mine.list(), mine.marks()))).toMatchObject({ format: "forge-library/1", rows: [{}, {}] });
+  await mine.mark({ world: one.info.world, at: one.info.date + 1, name: null });
+  expect(living(mine.list(), mine.marks())).toHaveLength(2);
+  expect(await mine.get(one.info)).toEqual(one);
+  // Full: the deleted world makes room, the others stay.
+  await mine.mark({ world: one.info.world, at: one.info.date + 2, name: "One" });
+  for (let n = 0; n < 510; n++) await mine.put({ ...two.info, root: n.toString(16).padStart(64, "0") });
+  await mine.put({ ...two.info, root: "f".repeat(64) });
+  expect(mine.list()).toHaveLength(512);
+  expect(mine.list().some((r) => r.world === one.info.world)).toBe(false);
+  expect(() => mine.put({ ...two.info, root: "e".repeat(64) })).toThrow(/full/);
 });
 it("refuses readback loss, locked devices, altered files and oversized layouts", async () => {
   const { signer } = device(crypto.getRandomValues(new Uint8Array(32)));

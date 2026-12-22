@@ -37,7 +37,10 @@ import {
   packIndex,
   slot,
   unpack,
-  unpackIndex,
+  unpackShelf,
+  mergeMarks,
+  living,
+  type Mark,
   validId,
   verify,
   metadata,
@@ -79,6 +82,12 @@ async function confirmRead<T>(read: () => Promise<T>, ok: (result: T) => boolean
   }
   throw Error("Relay confirmation pending. Refresh before retrying.");
 }
+/** What a world's own save says: its newest version; and once deleted, when, and the versions the list had. */
+type Tip = { event: string; root: string; world: string; gone?: number; rows?: string };
+// A world's own save is about 700 characters once encrypted; a piece of a world is thousands.
+const HEAD_CHARS = 2000,
+  PAGE = 50,
+  MOST_PAGES = 40;
 export class Cloud {
   private owner: string;
   private own: string[] = [];
@@ -167,13 +176,123 @@ export class Cloud {
     const e = await this.put(studioSlot, data);
     return { id: e.id, model: copy, hash };
   }
+  /** The worlds that were deleted or brought back, as the last look at the list had them. */
+  marks: Mark[] = [];
   async index() {
     const d = await this.address(indexSlot);
     const latest = (await this.read({ "#d": [d], limit: 4 }))[0];
+    this.marks = [];
     if (!latest) return [];
-    const rows = await unpackIndex((await this.opened(latest, indexSlot)).data);
+    const { rows, marks } = await unpackShelf((await this.opened(latest, indexSlot)).data);
     if (rows.some((r) => !r.event || !r.address)) throw Error("The account library is incomplete.");
-    return rows;
+    this.marks = marks;
+    return living(rows, marks);
+  }
+  private async tip(e: NostrEvent, world?: string): Promise<Tip> {
+    const { slot: name, data } = await this.opened(e, world && slot(world));
+    const tip = JSON.parse(data) as Tip;
+    if (!validId(tip?.world) || name !== slot(tip.world) || !isHex64(tip.event) || !isHex64(tip.root)) throw Error("Not a Forge world address.");
+    return tip;
+  }
+  /**
+   * Take a world out of the list. Its own save stays, says when it was deleted, and keeps the whole history, so that
+   * `restore` can bring everything back. Its own save is written first: if the list can't be, the world is still there.
+   */
+  async remove(world: string, known: Entry[]) {
+    const mineOf = (rows: Entry[]) => merge(known.filter((r) => r.event && r.address), rows).filter((r) => r.world === world);
+    const mine = mineOf(await this.index());
+    if (!mine.length) throw Error("This world isn't in your account.");
+    const address = await this.address(slot(world));
+    const head = (await this.read({ "#d": [address], limit: 4 }))[0];
+    const tip = head ? await this.tip(head, world) : { event: mine[0].event!, root: mine[0].root, world };
+    const at = Math.max(Date.now(), mine[0].date);
+    // Nearly always all of it. A history too long for one save loses its oldest versions, never the newest.
+    let kept = mine, data = "";
+    for (;;) {
+      const rows = await packIndex(kept).catch(() => "");
+      data = JSON.stringify({ event: tip.event, root: tip.root, world, gone: at, ...(rows ? { rows } : {}) });
+      if (rows && fitsInSave(data)) break;
+      kept = kept.slice(0, Math.floor(kept.length * 0.8));
+      if (!kept.length) break;
+    }
+    await this.put(slot(world), data);
+    const rest = (await this.index()).filter((r) => r.world !== world);
+    return this.list(rest, { world, at, name: mine[0].name });
+  }
+  /** Bring a deleted world back, with the history its own save kept. */
+  async restore(world: string) {
+    const address = await this.address(slot(world));
+    const head = (await this.read({ "#d": [address], limit: 4 }))[0];
+    if (!head) throw Error("This world's own save could not be found. Try again later.");
+    const tip = await this.tip(head, world);
+    const old = tip.rows ? (await unpackShelf(tip.rows)).rows.filter((r) => r.world === world && r.event && r.address) : [];
+    const rows = old.some((r) => r.event === tip.event) ? old : merge(old, [await this.row(tip, address, old)]);
+    const now = await this.index();
+    const mark = { world, at: Math.max(Date.now(), ...this.marks.filter((m) => m.world === world).map((m) => m.at + 1)), name: null };
+    const all = merge(rows, now);
+    // Would it fit? Asked before anything is written.
+    await packIndex(all, mergeMarks(this.marks, [mark]));
+    if (tip.gone) await this.put(slot(world), JSON.stringify({ event: tip.event, root: tip.root, world }));
+    return this.list(all, mark);
+  }
+  private async list(rows: Entry[], ...marks: Mark[]) {
+    await this.put(indexSlot, await packIndex(rows, mergeMarks(this.marks, marks)));
+    return this.index();
+  }
+  private async row(tip: Tip, address: string, others: Entry[]): Promise<Entry> {
+    const { info } = await this.exact(tip.event);
+    if (info.root !== tip.root || info.world !== tip.world) throw Error("Wrong revision.");
+    return { ...info, date: Math.max(info.date, ...others.map((r) => r.date + 1)), address, event: tip.event };
+  }
+  /**
+   * Look for worlds the list has lost. A relay can't say which save is whose world (the address is made from the owner's
+   * key), so all of the account's saves are read. A world's own save is small, so only the small ones are opened. One
+   * whose newest version the list lacks is put back; a deleted one is not.
+   */
+  async lookForMissing(told: (read: number) => void = () => {}) {
+    const rows = await this.index();
+    const relays = [...new Set([...this.own, ...DEFAULT_RELAYS])].slice(0, 8);
+    const heads = new Map<string, NostrEvent>(), seen = new Set<string>(), whole = new Map(relays.map((r) => [r, true]));
+    let until: number | undefined, more = true;
+    for (let n = 0; n < MOST_PAGES; n++) {
+      const got = await this.query(relays, { kinds: [SAVE_KIND], authors: [this.owner], limit: PAGE, ...(until === undefined ? {} : { until }) }, 8000);
+      this.check();
+      for (const r of relays) if (got.relays[r] !== "eose") whole.set(r, false);
+      // A relay that doesn't keep to `until` would send the same page for ever.
+      const page = got.events.filter((e) => e.kind === SAVE_KIND && e.pubkey === this.owner && (until === undefined || e.created_at <= until)).sort(newest);
+      const fresh = page.filter((e) => !seen.has(e.id));
+      for (const e of fresh) {
+        seen.add(e.id);
+        const d = getTagValue(e, "d") ?? "", old = heads.get(d);
+        if ((!old || newest(e, old) < 0) && verifyEvent(e)) heads.set(d, e);
+      }
+      told(seen.size);
+      if (!page.length) { more = false; break; }
+      // Each relay sent its newest `PAGE` at most, so down to the `PAGE`th newest of all nothing was left out by any.
+      const next = page[Math.min(page.length, PAGE) - 1].created_at;
+      until = fresh.length && next !== until ? next : next - 1;
+    }
+    const answered = [...whole.values()].filter(Boolean).length;
+    const deletedNow = new Set(this.marks.filter((m) => m.name !== null && !rows.some((r) => r.world === m.world)).map((m) => m.world));
+    const found: Entry[] = [];
+    let broken = 0;
+    for (const [d, e] of heads) {
+      // A piece of a world, or a deleted world with its history. Another site's save opens to nothing here.
+      if (e.content.length > HEAD_CHARS) continue;
+      const opened = await this.signer.open(e);
+      this.check();
+      if (!opened || !/^fg-h-[0-9a-f]{24}$/.test(opened.slot)) continue;
+      try {
+        const tip = await this.tip(e);
+        if (tip.gone || deletedNow.has(tip.world) || rows.some((r) => r.event === tip.event)) continue;
+        found.push(await this.row(tip, d, rows.filter((r) => r.world === tip.world)));
+      } catch {
+        this.check();
+        broken++;
+      }
+    }
+    const list = found.length ? await this.list(merge(found, await this.index())) : rows;
+    return { rows: list, found, broken, read: seen.size, sure: !more && answered * 2 > relays.length };
   }
   private async put(name: string, data: string) {
     if (!fitsInSave(data)) throw Error("Too large for account sync. Use Save to Files.");
@@ -200,7 +319,7 @@ export class Cloud {
     for (let i = 0; i < packed.length; i += PART_CHARS) parts.push(packed.slice(i, i + PART_CHARS));
     if (!parts.length || parts.length > MAX_PARTS) throw Error("Large world. Use Save to Files for this revision.");
     const remote = await this.index();
-    const cached = known.filter((row) => row.event && row.address);
+    const cached = living(known.filter((row) => row.event && row.address), this.marks);
     const all = merge(cached, remote);
     const conflict = remote.find((r) => r.world === world);
     if (
@@ -229,7 +348,9 @@ export class Cloud {
     const ids: string[] = [];
     for (let n = 1; n < parts.length; n++) ids.push((await this.put(base + "-" + n, parts[n])).id);
     const event = await this.put(base, JSON.stringify({ format: "forge-chunks/1", first: parts[0], ids }));
-    const row = { ...doc.info, date: Math.max(doc.info.date, (conflict?.date ?? 0) + 1), address, event: event.id };
+    // Later than the version before it, and than a deletion: a world saved after it was deleted is kept.
+    const after = Math.max(0, ...(conflict ? [conflict.date + 1] : []), ...this.marks.filter((m) => m.world === world).map((m) => m.at + 1));
+    const row = { ...doc.info, date: Math.max(doc.info.date, after), address, event: event.id };
     // Re-read the index after uploading chunks. Never silently replace another device's newer head.
     const fresh = await this.index();
     const tip = fresh.find((r) => r.world === world);
@@ -237,8 +358,7 @@ export class Cloud {
     const last = (await this.read({ "#d": [address], limit: 4 }))[0];
     if (last?.id !== current?.id) throw Error("Another device saved during upload. Refresh or Save As.");
     const rows = merge(all, fresh, [row]);
-    if (rows.length > 512) throw Error("Account history full. Use Save to Files.");
-    const data = await packIndex(rows);
+    const data = await packIndex(rows, this.marks);
     await this.put(slot(world), JSON.stringify({ event: event.id, root, world }));
     await this.put(indexSlot, data);
     const confirmed = await this.index();
@@ -274,9 +394,7 @@ export class Cloud {
     if (!isHex64(address)) throw Error("Invalid address.");
     const e = (await this.read({ "#d": [address], limit: 4 }))[0];
     if (!e) throw Error("World not found.");
-    const { slot: name, data } = await this.opened(e);
-    const tip = JSON.parse(data);
-    if (!validId(tip?.world) || name !== slot(tip.world)) throw Error("Not a Forge world address.");
+    const tip = await this.tip(e);
     const doc = await this.exact(tip.event);
     if (doc.info.root !== tip.root || doc.info.world !== tip.world) throw Error("Wrong revision.");
     return doc;

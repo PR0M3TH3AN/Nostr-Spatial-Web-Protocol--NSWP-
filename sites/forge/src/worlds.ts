@@ -36,8 +36,12 @@ import {
   localPrefix,
   merge,
   title,
+  deleted,
+  living,
+  mergeMarks,
   type Document,
   type Entry,
+  type Mark,
 } from "./library.js";
 import { asBackdrop } from "./scenery.js";
 import { regions } from "./voxel/regions.js";
@@ -52,7 +56,8 @@ import { browser } from "./browse.js";
 import { type Door } from "./doors.js";
 import { defaults, visitorPolicy, type Policy } from "./policy.js";
 const pageSize = 4;
-const dated = (r: Entry) => new Date(r.date).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
+const when = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
+const dated = (r: Entry) => when(r.date);
 const key = (r: Entry) => r.world + r.root;
 
 export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = false) {
@@ -72,7 +77,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let rows: Entry[] = [],
     selected: Entry | undefined,
     active: Entry | undefined,
-    history = "";
+    history = "",
+    // A world about to be deleted, asked once; the deleted worlds, and whether they are the ones on show.
+    removing = false,
+    bin = false,
+    marks: Mark[] = [];
+  const binned = () => deleted(rows, marks);
   f.reviewWorld = () => active?.world ?? level?.world ?? null;
   let publishSize = "";
   let parts: Pending[] = [], pins: Pin[] = [];
@@ -115,6 +125,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const signed = () => !!who && who === account(signer);
   const reset = () => {
     selected = undefined;
+    removing = bin = false;
     history = "";
     page = 0;
     clearParts();
@@ -124,15 +135,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const images = worldPictures(root=>device.body(localPrefix(who)+root),()=>c.add());
   const image = images.image;
   let shown: Entry[] = [];
+  const count = () => bin ? binned().length : shown.length;
   function display() {
     const seen = new Set<string>();
-    shown = rows.filter((r) => {
+    shown = living(rows, marks).filter((r) => {
       if (history) return r.world === history;
       if (seen.has(r.world)) return false;
       seen.add(r.world);
       return true;
     });
-    page = Math.max(0, Math.min(page, Math.ceil(shown.length / pageSize) - 1));
+    page = Math.max(0, Math.min(page, Math.ceil(count() / pageSize) - 1));
     c.add();
   }
   let pendingRefresh = false;
@@ -176,28 +188,93 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       check(owner);
     }
     rows = local();
+    marks = library().marks();
     if (offerDraft && f.startOffer && f.recipe() === initial) {
       const last = device.getItem(localPrefix(owner) + "last");
-      suggested = last && last !== f.root && rows.some(r => r.root === last) ? last : null;
+      suggested = last && last !== f.root && living(rows, marks).some(r => r.root === last) ? last : null;
     }
     reset();
     display();
     if (owner) {
-      const remote = await new Cloud(signer).index();
+      const cloud = new Cloud(signer), remote = await cloud.index();
       check(owner);
       rows = merge(rows, remote);
+      await heed(cloud.marks);
+      check(owner);
       if (level && owner === level.author && level.root === f.root && !active) {
         const world = level.world;
-        const latest = rows.find(r => r.world === world);
+        const latest = living(rows, marks).find(r => r.world === world);
         if (latest?.root === level.root) active = latest;
       }
       if (active) active = rows.find((r) => key(r) === key(active!)) ?? active;
-      status = remote.length + " account revisions · " + rows.filter((r) => !r.event).length + " local only";
+      status = remote.length + " account revisions · " + living(rows, marks).filter((r) => !r.event).length + " local only";
     } else
       status = signer.device
         ? "Device-only pairing. Sign in fully for saves."
         : "Local only · Sign in with BitLogin to sync.";
   }
+  // What another device deleted or brought back holds here too, and is kept for when the account can't be reached.
+  async function heed(news: Mark[]) {
+    marks = mergeMarks(marks, news);
+    await library().mark(...news).catch(() => {});
+  }
+  function remove() {
+    const row = selected!;
+    return run("Deleting " + row.name + "…", async () => {
+      const owner = who, at = Math.max(Date.now(), ...rows.filter((r) => r.world === row.world).map((r) => r.date));
+      if (rows.some((r) => r.world === row.world && r.event)) {
+        if (!signed()) throw Error("Sign in first. This world is in your account too.");
+        const cloud = new Cloud(signer), remote = await cloud.remove(row.world, rows);
+        check(owner);
+        rows = merge(rows, remote);
+        await heed(cloud.marks);
+      } else {
+        const mark = { world: row.world, at, name: row.name };
+        await library().mark(mark);
+        marks = mergeMarks(marks, [mark]);
+      }
+      check(owner);
+      // What is on screen stays, and is a new world from here on.
+      if (active?.world === row.world) active = undefined;
+      reset();
+      say("Deleted " + row.name + " · Deleted worlds can bring it back");
+    });
+  }
+  function bringBack(mark: Mark) {
+    return run("Bringing back " + mark.name + "…", async () => {
+      const owner = who;
+      const own = rows.filter((r) => r.world === mark.world);
+      let inAccount = own.some((r) => r.event);
+      if (signed()) {
+        const cloud = new Cloud(signer);
+        await cloud.index();
+        inAccount ||= cloud.marks.some((m) => m.world === mark.world);
+        if (inAccount) {
+          const remote = await cloud.restore(mark.world);
+          check(owner);
+          rows = merge(rows, remote);
+          await heed(cloud.marks);
+        }
+      } else if (inAccount) throw Error("Sign in first. This world is in your account.");
+      if (!inAccount) await heed([{ world: mark.world, at: Math.max(Date.now(), mark.at + 1), name: null }]);
+      check(owner);
+      reset();
+      say(mark.name + " is back in My Worlds");
+    });
+  }
+  const lookForMissing = () => run("Looking through your saves…", async () => {
+    const owner = who, cloud = new Cloud(signer);
+    const got = await cloud.lookForMissing((read) => { status = "Looking through your saves… " + read + " read"; c.add(); });
+    check(owner);
+    rows = merge(rows, got.rows);
+    await heed(cloud.marks);
+    check(owner);
+    const names = [...new Set(got.found.map((r) => r.name))], n = names.length;
+    say((n ? "Put back " + (n > 3 ? n + " worlds" : names.join(", ")) + "."
+        : got.sure ? "Nothing is missing. " + got.read + " saves read."
+        : "Nothing found, but not every relay answered. Try again later.") +
+      (got.broken ? " " + got.broken + (got.broken === 1 ? " world is" : " worlds are") + " missing a part and can't be opened now." : ""));
+  });
   const refreshNow = async () => {
     await run("Checking My Worlds…", refresh);
     if (!reviewAfterLogin || !signed() || busy) return;
@@ -255,9 +332,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       status = localSaved?"Saved locally · Confirming with BitLogin…":"Device full · Trying account save…";
       display();
       try {
-        const remote = await new Cloud(signer).save(doc, rows);
+        const cloud = new Cloud(signer), remote = await cloud.save(doc, living(rows, marks));
         check(owner);
         rows = merge(rows, remote);
+        await heed(cloud.marks);
+        check(owner);
         active = remote.find((r) => key(r) === key(doc.info))!;
         const name=active.name;
         if(localSaved){
@@ -557,7 +636,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     kit,
     () => busy,
     (row, play) => {
-      const latest = rows.find((r) => r.world === row.world);
+      const latest = living(rows, marks).find((r) => r.world === row.world);
       const mine = who === row.author && (!latest || latest.root === row.root);
       void load(
         async () => {
@@ -593,11 +672,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const hidden = a.hidden;
     actions.push({ ...a, section: "my-worlds", hidden: () => busy || browse.active() || !!hidden?.() });
   };
-  const none = () => !selected,
-    main = () => !!selected || !!history || !!confirm || !!reviewAfterLogin;
+  const none = () => !selected || removing,
+    main = () => !!selected || !!history || bin || !!confirm || !!reviewAfterLogin;
   const back = () => {
     reviewAfterLogin = undefined;
-    if (selected) selected = undefined;
+    if (removing) removing = false;
+    else if (selected) selected = undefined;
     else reset();
     display();
   };
@@ -936,8 +1016,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({
     id: "fg-back",
     icon: "previous",
-    label: () => (selected && history ? "Back to versions" : "Back to My Worlds"),
-    hidden: () => !selected && !history && !confirm && !reviewAfterLogin,
+    label: () => (removing ? "Keep it" : selected && history ? "Back to versions" : "Back to My Worlds"),
+    hidden: () => !selected && !history && !bin && !confirm && !reviewAfterLogin,
     act: back,
   });
   add({
@@ -945,7 +1025,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     kind: "line",
     icon: "list",
     label: () =>
-      shown.length
+      bin
+        ? "Deleted worlds · Choose one to bring it back"
+        : shown.length
         ? (history ? "Versions" : "Worlds") + " · " + (page + 1) + " / " + Math.ceil(shown.length / pageSize)
         : "Save a landscape to see it here.",
     hidden: () => !!selected || !!confirm,
@@ -959,10 +1041,18 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       picture: () => (row() ? image(row()) : null),
       mark: () => (row()?.event ? "check" : "save"),
       label: () => (row() ? row().name + " · " + dated(row()) : ""),
-      hidden: () => !!selected || !!confirm || !row(),
+      hidden: () => !!selected || bin || !!confirm || !row(),
       act() {
         selected = row();
       },
+    });
+    const gone = () => bin ? binned()[page * pageSize + i] : undefined;
+    add({
+      id: "fg-gone-" + i,
+      icon: "rewind",
+      label: () => (gone() ? gone()!.name + " · deleted " + when(gone()!.at) : ""),
+      hidden: () => !gone(),
+      act: () => bringBack(gone()!),
     });
   }
   add({
@@ -978,7 +1068,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     id: "fg-next",
     icon: "next",
     label: "Next",
-    hidden: () => !!selected || !!confirm || (page + 1) * pageSize >= shown.length,
+    hidden: () => !!selected || !!confirm || (page + 1) * pageSize >= count(),
     act() {
       page++;
     },
@@ -988,7 +1078,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     kind: "tile",
     picture: () => (selected ? image(selected) : null),
     label: () => selected?.name ?? "",
-    hidden: none,
+    hidden: () => !selected,
     act() {},
   });
   add({
@@ -1049,7 +1139,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     kind: "copy",
     icon: "link",
     label: "Copy private version · nevent",
-    hidden: () => !selected?.event || !who,
+    hidden: () => none() || !selected?.event || !who,
     copy: () => (selected?.event && who ? eventRef(selected.event, who) : ""),
     act() {},
   });
@@ -1058,10 +1148,20 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     kind: "copy",
     icon: "link",
     label: "Copy private latest · naddr",
-    hidden: () => !selected?.address || !who,
+    hidden: () => none() || !selected?.address || !who,
     copy: () => (selected?.address && who ? headRef(selected.address, who) : ""),
     act() {},
   });
+  add({ id: "fg-delete", icon: "close", label: "Delete world…", hidden: () => none() || !!history, act() { removing = true; } });
+  add({
+    id: "fg-delete-ask", kind: "line", hidden: () => !removing, act() {},
+    label() {
+      const n = rows.filter((r) => r.world === selected?.world).length;
+      return "Delete this world" + (n > 1 ? " and its " + n + " versions" : "") + "? It leaves My Worlds on all your devices. You can bring it back from Deleted worlds." +
+        " Anything you published stays public.";
+    },
+  });
+  add({ id: "fg-delete-yes", icon: "close", tone: "warn", label: "Delete world", hidden: () => !removing, act: remove });
   add({ id: "fg-as", icon: "note", kind: "field", label: "Save as", hidden: main, act: (name) => save(name ?? "") });
   const policy = () => visitorPolicy(f.blockout.state.visitors ?? (level ?? defaults));
   let settings = false;
@@ -1071,6 +1171,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     act() { settings = !settings; c.add(); },
   });
   add({ id: "fg-refresh", icon: "repeat", label: "Refresh My Worlds", hidden: main, act: refreshNow });
+  add({ id: "fg-missing", icon: "look", label: "Look for missing worlds", hidden: () => main() || !signed(), act: lookForMissing });
+  add({ id: "fg-bin", icon: "rewind", label: () => "Deleted worlds · " + binned().length, hidden: () => main() || !binned().length,
+    act() { bin = true; page = 0; } });
   add({
     id: "fg-draft",
     icon: "rewind",
@@ -1085,7 +1188,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (!root || (expected && expected !== root)) throw Error("Draft changed. Refresh My Worlds.");
       const recipe = checked(JSON.parse(await device.body(prefix + root) ?? "null"));
       if ((await stateRoot(recipe)) !== root) throw Error("Draft does not match its hash.");
-      return { recipe, info: rows.find((r) => r.root === root) };
+      return { recipe, info: living(rows, marks).find((r) => r.root === root) };
     });
   }
   function hasDraft() {
@@ -1545,7 +1648,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     act() {},
   });
   actions.push(...inputRows(f,false,()=>f.playing||!!confirm));
-  c.add(...actions);
+  // The builder's own worlds come first in My Worlds; everything else keeps the order it is written in.
+  const first = ["status", "back", "details", "meta", "login", "secure", "save", "as", "count", "tile", "gone", "prev", "next", "browse", "tests", "test", "refresh", "bin", "missing", "draft"];
+  const place = (a: UiAction) => {
+    const n = a.section === "my-worlds" ? first.indexOf(/^fg-((?:tile|gone|browse|test)(?=-)|[a-z]+$)/.exec(a.id)?.[1] ?? "") : -1;
+    return n < 0 ? first.length : n;
+  };
+  c.add(...actions.sort((a, b) => place(a) - place(b)));
   let messages = signer.more.includes("messages");
   f.pen.reviews.restore(signer);
   signer.onChange(() => {

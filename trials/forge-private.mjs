@@ -34,6 +34,15 @@ for (const key of [user, agent]) {
   const list = finalizeEvent(buildMessageRelays(REVIEW_RELAYS, at), key);
   db.set(list.id, list);
 }
+// The same disposable account, for a trial that needs to look at, or damage, what it keeps.
+export const kept = {
+  db,
+  read: (slot) => [...db.values()].filter((e) => e.kind === SAVE_KIND).map((e) => openSave(e, options)).filter((r) => r?.slot === slot).sort((a, b) => b.at - a.at)[0],
+  write: (slot, data) => {
+    const e = finalizeEvent(sealSave({ ...options, slot, data, now: ++at }), user);
+    db.set(e.id, e);
+  },
+};
 export const invitePath = "/?edit=woodland-dive#forge-inbox=" + createInvite(agent);
 export const firstHeadset = process.argv.includes("--runner");
 let unwrapped = 0;
