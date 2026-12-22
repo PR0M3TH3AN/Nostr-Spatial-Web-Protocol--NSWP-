@@ -88,7 +88,7 @@ export function installBenchmark(
       (!session.visibilityState || session.visibilityState === "visible") &&
       !kit.editingBlocked?.() &&
       !kit.crossingActive?.();
-    let view = "";
+    let view = "", drawn: DrawnRun | undefined;
     try {
       // The whole route at full detail, as "Test this map" does, with nothing else drawn: every run measures the same thing.
       hold = holdDetail(forge.frameBudget, stream?.pressure, () => forge.widenDetail());
@@ -108,8 +108,8 @@ export function installBenchmark(
       const guard = () => {
         if (!valid()) throw Error("Interrupted");
       };
-      const log = perfLog(sessionOf(true)),
-        drawn = new DrawnRun(xr, forge.tileSmoothing);
+      const log = perfLog(sessionOf(true));
+      drawn = new DrawnRun(xr, forge.tileSmoothing);
       const rows: Row[] = [],
         readings: ReadoutRow[] = [],
         gaps: number[][] = [];
@@ -163,6 +163,8 @@ export function installBenchmark(
         await drawn.read();
         guard();
       }
+      await drawn.end();
+      guard();
       const { rows: measured, more } = drawn.finish(readings);
       // A rate worked out from the frames is said to be that, and never stands in for one the headset reported.
       const { hz, hzSource } = knownRate(reported, gaps, sessionOf(true));
@@ -202,6 +204,8 @@ export function installBenchmark(
         rows,
         // The shape agreed with BitPulse (test-readout.ts), beside the older fields compare.mjs reads.
         readout,
+        // Every figure the browser gave for the headset, as it came: what to look at if BitPulse turns a report away.
+        ...(more.load && { load: more.load }),
       });
       share.offer(readout, more, sample);
       log.result(readout);
@@ -210,6 +214,7 @@ export function installBenchmark(
       result = lines = undefined;
       status = "Speed test stopped" + (view ? " at " + view : "") + " · discarded";
     } finally {
+      void drawn?.end();
       forge.benchmarkFrame = undefined;
       forge.testClock.gpu.stop();
       hold?.release();

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { HeadsetLoad, loadOf } from "../src/headset-load.js";
 import { chipLine, DrawnRun, drawnLine, knownRate, rateOf, speedAllowed, speedReport, SpeedShare, visitLine, watchVR, type Measured } from "../src/speed-report.js";
 import type { Ran } from "../src/ran.js";
 import route from "../src/benchmark-route.json";
@@ -33,12 +34,17 @@ const views: Readout = {
 };
 const plain: Measured = {
   drawn: { route: "base", width: 1680, height: 1760, samples: 4, backend: "opengles" }, graphics: null, chips: route.map(() => null),
-  visit: { foveationAsked: 100, vrMinutes: 12, runInVisit: 2, tileSmoothing: true },
+  visit: { foveationAsked: 100, vrMinutes: 12, runInVisit: 2, tileSmoothing: true }, load: null,
 };
 const chip = { gpuMs: 10.2, busy: 87, MHz: 492, stale: 3 };
 const bitAgent = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Mobile VR BitBrowser/1.5-2026-12-21-engine Wolvic/1.5";
 const ran: Ran = {
   browser: "bitbrowser", browserVersion: "1.5", engineVersion: 150, browserBuild: "2026-12-21-engine", device: "quest_3s", deviceFrom: "person", os: null, kit: "0.172.0", day: "2026-12-22",
+};
+/** As BitBrowser answers for a whole test, in BitPulse's order: its page says these two are never known. */
+const worked = {
+  seconds: 88, gpuPct: [88, 97], cpuPct: [41, 55], gpuMHz: [492, 545], gpuMs: [1310, 1590], ramUsedMiB: null, ramFreeMiB: 2210,
+  heat: "light", slowed: null, battery: 70, charging: false, stale: 12, dropped: null,
 };
 const no = { ran, keep: false };
 
@@ -274,6 +280,29 @@ it("sends once, on the press, and shows the receipt", async () => {
   expect(post).toHaveBeenCalledTimes(1);
 });
 
+it("shows the headset's load before Send, and marks the report that has it as a test", async () => {
+  vi.stubGlobal("navigator", { userAgent: bitAgent });
+  kept.set("forge:speed-quest", "quest_3s");
+  const { share, rows, press, label, body } = sharing(204, 204);
+  share.offer(views, { ...plain, load: loadOf(worked)! }, sample);
+  expect(label("load")).toBe("Headset over the whole test: graphics chip 88%, 97% at most · processor 41%, 55% at most · graphics clock 545 MHz, 492 at the lowest · " +
+    "graphics 13.1 ms a frame, 15.9 at most · 2210 MiB of memory free · heat light · battery 70% · 12 frames shown again");
+  expect([rows.new.hidden(), label("new")]).toEqual([false, "These headset figures are new, so it goes marked as a test."]);
+  await press("send");
+  const { seconds, ...rest } = worked;
+  expect(JSON.parse(body(0))).toMatchObject({ v: 4, synthetic: true, load: { seconds, ...rest } });
+  expect(Object.keys(JSON.parse(body(0)).load)).toEqual(Object.keys(worked));
+  // Without it nothing changes: an ordinary report.
+  share.offer(views, plain, sample);
+  expect([rows.new.hidden(), label("load")]).toEqual([true, "BitBrowser didn't give how hard the headset worked over the whole test."]);
+  await press("send");
+  expect(JSON.parse(body(1))).toMatchObject({ synthetic: false, load: null });
+  // Only BitBrowser on a Quest can know it.
+  const more = { ...plain, load: loadOf(worked) };
+  for (const other of [{ device: "desktop" as const, deviceFrom: "browser" as const }, { browser: "quest-browser" as const, browserBuild: null }])
+    expect(speedReport(views, more, { ran: { ...ran, ...other }, keep: false }, build)).toMatchObject({ load: null, synthetic: false });
+});
+
 it("asks for the headset once, and only where the browser doesn't settle it", () => {
   const at = (userAgent: string, session: Readout["session"] = "xr") => {
     vi.stubGlobal("navigator", { userAgent });
@@ -320,4 +349,48 @@ it("says when BitPulse won't take it, and forgets a result that changed or was c
   expect(Object.values(rows).every((r) => r.hidden())).toBe(true);
   share.offer(views, plain, undefined);
   expect(rows.send.hidden()).toBe(true);
+});
+
+it("asks for the headset's load once a test, from the first counted view to the last, and ends a stopped one", async () => {
+  vi.useFakeTimers();
+  const calls: string[] = [], can = vi.fn((n: string) => n === "load");
+  const load = vi.fn(async (what: string) => { calls.push(what); return what === "start" ? true : { browserBuild: "x", load: { ...worked, place: "home" }, vr: { hz: 72 }, frameParts: {} }; });
+  vi.stubGlobal("nswp", { can, load });
+  const run = new DrawnRun(xr({ z: 1680, w: 1760 }), true, false);
+  expect(calls).toEqual([]);
+  await view(run);
+  await view(run);
+  await run.end();
+  // The figures alone: nothing else the browser says goes any further.
+  expect([calls, run.finish([row("fires"), row("falls")]).more.load]).toEqual([["start", "end"], worked]);
+  await run.end();
+  expect(calls).toEqual(["start", "end"]);
+  // Never for our made-up headset, at a desk, or by a test that never counted a frame.
+  for (const other of [new DrawnRun(xr({ z: 1680, w: 1760 }), true, true), new DrawnRun(undefined, true, false)]) {
+    other.start(6);
+    await other.end();
+  }
+  await new DrawnRun(xr({ z: 1680, w: 1760 }), true, false).end();
+  expect(calls).toEqual(["start", "end"]);
+});
+
+it("leaves the load unknown when the browser can't, won't or never answers, and keeps an odd figure as it came", async () => {
+  vi.useFakeTimers();
+  const ends = async (nswp: object | undefined) => {
+    vi.stubGlobal("nswp", nswp);
+    const l = new HeadsetLoad();
+    l.start();
+    const end = l.end();
+    await vi.advanceTimersByTimeAsync(3000);
+    return end;
+  };
+  const can = () => true, never = () => new Promise(() => {});
+  expect(await ends(undefined)).toBeNull();
+  expect(await ends({ can: () => false, load: never })).toBeNull();
+  expect(await ends({ can, load: async () => null })).toBeNull();
+  expect(await ends({ can, load: async () => { throw Error("closed"); } })).toBeNull();
+  expect(await ends({ can, load: never })).toBeNull();
+  expect(await ends({ can, load: async (w: string) => (w === "start" ? true : { load: null }) })).toBeNull();
+  const odd = await ends({ can, load: async (w: string) => (w === "start" ? true : { load: { ...worked, gpuPct: [88, 140], heat: "melting", battery: "70", cpuPct: [1, null] } }) });
+  expect(odd).toEqual({ ...worked, gpuPct: [88, 140], heat: null, battery: null, cpuPct: null });
 });
