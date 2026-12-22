@@ -3462,6 +3462,13 @@ and it goes as that first row does (`portal.main`).
   the arrival (`mainDoorSetting` reads it; `exact` on `mainDoorSpot`). It
   stands there whatever the kit thinks of the place; the console says once
   what is wrong with it, if anything is.
+- **The one item a link names** (`Arrival.item`; protocol 02, "A door to one
+  thing") stands near the arrival too, off the way straight ahead:
+  `itemInReach` in `nswp-sdk/home` looks it up, checks it and gives its plinth,
+  the item and its card, or one quiet line. Drawing it takes nothing: a press
+  on it is the world's to answer, as for any thing it offers. Taking it signs
+  the visitor's bag, so on an intense desk it waits for a click that isn't the
+  one taking the mouse (`takingMouse()`).
 - **A world that is about one thing** names it: `centrepiece: { at: [x, z], half }`,
   `half` being half its width in metres as those arriving see it (1 where left
   out; `centrepieceSetting` reads it). The door never stands in front of any
