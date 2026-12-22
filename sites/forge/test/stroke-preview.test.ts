@@ -36,25 +36,29 @@ it("keeps Lantern Tarn's streams from one preview to the next", () => {
   expect(basin(structuredClone(streams))!.pages!.size).toBe(kept.pages!.size);
 });
 
-it("previews the ground the finished stroke will have, also where it moves a stream", () => {
-  const cache = new BasinCache(), tiles = tilePlan(tarn, [{ x: 0, z: 0 }]);
-  let crossed = 0;
-  for (const s of [drawn(2), drawn(12), drawn(32), drawn(20, 200000, 9000), drawn(20, -300000, 9000)]) {
-    const wanted = new Map<string, Parameters<typeof hillGrid>[1]>();
-    previewTiles(tarn, tiles, { ...s, pointsMm: s.pointsMm.slice(-2) }, wanted as never);
-    const patches = [...wanted.values()], preview = { ...tarn, edits: [...tarn.edits, s] }, finished = { ...preview, edits: [...preview.edits] };
-    previewBasin(tarn, preview, s, patches, cache);
-    const moved = JSON.stringify(adjustedStudio(finished)!.marks) !== JSON.stringify(adjustedStudio(tarn)!.marks);
-    let furthest = 0;
-    for (const patch of patches) {
-      const a = hillGrid(preview, patch).positions, b = hillGrid(finished, patch).positions;
-      for (let i = 0; i < b.length; i++) furthest = Math.max(furthest, Math.abs(a[i]! - b[i]!));
-    }
-    expect(patches.length).toBeGreaterThan(0);
-    if (moved) crossed++;
-    expect(furthest).toBe(0);
+// One bed cache for all, as in a worker. Each stroke is a test of its own, so none waits for the others' cutting.
+const cache = new BasinCache();
+it.each([
+  ["a dab", drawn(2), false],
+  ["a short stroke, which moves a stream", drawn(12), true],
+  ["a long stroke, which moves a stream", drawn(32), true],
+  ["a stroke in the east", drawn(20, 200000, 9000), false],
+  ["a stroke in the west", drawn(20, -300000, 9000), false],
+] as const)("previews the ground the finished stroke will have: %s", (_, s, moves) => {
+  const wanted = new Map<string, Parameters<typeof hillGrid>[1]>();
+  previewTiles(tarn, tilePlan(tarn, [{ x: 0, z: 0 }]), { ...s, pointsMm: s.pointsMm.slice(-2) }, wanted as never);
+  const patches = [...wanted.values()], preview = { ...tarn, edits: [...tarn.edits, s] }, finished = { ...preview, edits: [...preview.edits] };
+  previewBasin(tarn, preview, s, patches, cache);
+  let furthest = 0;
+  for (const patch of patches) {
+    const a = hillGrid(preview, patch).positions, b = hillGrid(finished, patch).positions;
+    for (let i = 0; i < b.length; i++) furthest = Math.max(furthest, Math.abs(a[i]! - b[i]!));
   }
-  expect(crossed).toBeGreaterThan(0);
-  // The finished stroke never reads a preview's bed.
+  expect(patches.length).toBeGreaterThan(0);
+  expect(furthest).toBe(0);
+  expect(JSON.stringify(adjustedStudio(finished)!.marks) !== JSON.stringify(adjustedStudio(tarn)!.marks)).toBe(moves);
+});
+
+it("never gives the finished stroke a preview's bed", () => {
   expect(sculptedBasin({ ...tarn, edits: [...tarn.edits, drawn(12)] }, cache)!.pages!.size).toBeGreaterThan(20);
 });
