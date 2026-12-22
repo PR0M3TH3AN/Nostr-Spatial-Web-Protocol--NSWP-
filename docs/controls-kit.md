@@ -1468,6 +1468,22 @@ await askSoon(filter, { own: [], usual: DEFAULT_RELAYS }, (got, whole) => show(g
 const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kept } }); // { events, state, relays, own }
 ```
 
+- **BitRelay is the first of the usual relays** (`BITRELAY`, at the head of
+  `DEFAULT_RELAYS`), and always one more than would be asked without it, so
+  no backup loses its place. It holds nobody up either: once the other
+  relays have finished and one has answered, it is waited for half a second
+  more (`RELAY_PICK.oneMoreMs`), by `queryRelays` and `publishEvent` too; what
+  it says after comes to `onLate`. Its having nothing isn't taken for an
+  answer, as it holds nothing older than itself.
+  It refuses a question with more than 100 values of one tag, 500 authors or
+  8 filters, and more than 20 open on a connection. `queryRelays` asks a
+  larger one in parts (`RELAY_ASK_MOST`) and puts at most 8 on a connection;
+  a relay that refuses any part has not answered. A world with a socket of
+  its own keeps to these itself: `relayQuestions(filters)` cuts them.
+  Someone whose own relay list leaves it out
+  isn't sent to it, or read from it as theirs. It refuses everything live
+  (kinds 20000 to 29999): for those take `LIVE_RELAYS`, `ROOM_RELAYS`, or
+  `liveRelays(named, usual)` for a list someone else wrote.
 - **It remembers how each relay answered,** on the device, and puts the ones
   that have been answering first. Lately counts for more, and a relay that
   hasn't been tried for a week is given another chance.

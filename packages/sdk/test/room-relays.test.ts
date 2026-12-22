@@ -1,4 +1,4 @@
-import { DEFAULT_RELAYS, ROOM_RELAYS } from "@nswp/core";
+import { BITRELAY, DEFAULT_RELAYS, LIVE_RELAYS, ROOM_RELAYS } from "@nswp/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -28,9 +28,11 @@ afterEach(() => {
 });
 
 describe("a room's relays", () => {
-  it("are eight, the usual four first, each once and each its own", () => {
+  it("are eight, the four live ones first, each once and each its own, and never BitRelay, which refuses a handshake", () => {
     expect(ROOM_RELAYS).toHaveLength(8);
-    expect(ROOM_RELAYS.slice(0, 4)).toEqual(DEFAULT_RELAYS);
+    expect(ROOM_RELAYS.slice(0, 4)).toEqual(LIVE_RELAYS);
+    expect(DEFAULT_RELAYS).toEqual([BITRELAY, ...LIVE_RELAYS]);
+    expect([...ROOM_RELAYS, ...LIVE_RELAYS]).not.toContain(BITRELAY);
     expect(new Set(ROOM_RELAYS).size).toBe(8);
     expect(new Set(ROOM_RELAYS.map((u) => new URL(u).hostname)).size).toBe(8);
     for (const u of ROOM_RELAYS) expect(u).toMatch(/^wss:\/\/[a-z0-9.-]+$/);
@@ -49,5 +51,11 @@ describe("a room's relays", () => {
     s.start();
     expect(asked).toEqual(["wss://relay.world.example"]);
     s.leave();
+  });
+
+  it("leave BitRelay out of a world's own, and are the kit's where that was all it named", () => {
+    const own = new RoomSession({ world: "https://world.example/", relays: [`${BITRELAY}/`, "wss://relay.world.example"] });
+    expect(own.relays).toEqual(["wss://relay.world.example"]);
+    expect(new RoomSession({ world: "https://world.example/", relays: [BITRELAY] }).relays).toEqual([...ROOM_RELAYS]);
   });
 });
