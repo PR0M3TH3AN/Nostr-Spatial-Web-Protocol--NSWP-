@@ -3,9 +3,9 @@
 - **Asked:** 2026-12-21, in the evening, by the owner, at the headset: "we had an easier shortcut to test setups inside of
   forge BTW. can we do that again? Not using URLs i need to type inside of a browser?"
 - **Who:** the Forge session.
-- **State (2026-12-22):** built, and in kit 0.173.0 (NSWP 2084, merged through 2086). **Not live in Forge yet:** Forge is
-  deployed on its own, and its next deploy waits for a full check with the kit's fix to the bar (NSWP 2090, merged). Tried in
-  a made-up headset only, not on a Quest.
+- **State (2026-12-22):** **live in Forge** since 01:03 EST, build 997c48bb from NSWP 741f856b (NSWP 2084 and the kit's fix to
+  the bar, 2090). On the live page it takes three presses from opening Forge to the speed test measuring. Tried in a made-up
+  headset only, not on a Quest. Still to do: on both sculpting pages the frame-rate box covers the panel's top left corner.
 - **Related:** [forge-quest-target-and-adaptive-lod](forge-quest-target-and-adaptive-lod.md),
   [forge-ground-follows-the-hand](forge-ground-follows-the-hand.md),
   [tests-say-where-they-ran](tests-say-where-they-ran.md).
@@ -22,10 +22,10 @@
 - **Both** say which browser and version they ran in, the headset where the browser names it, the day and Forge's build.
   **Back to Forge** returns.
 
-## Until it is live
+## The longer way
 
-The tests can already be reached without typing: on Forge's wrist menu or at a desk, **Worlds**, then **Performance tests**,
-then **Lantern Tarn · Builders** or **Bellwater 640 m · Streaming**.
+On Forge's wrist menu or at a desk, **Worlds**, then **Performance tests**,
+then **Lantern Tarn · Builders** or **Bellwater 640 m · Streaming** also reach the two maps.
 
 ## The rule for every test
 
