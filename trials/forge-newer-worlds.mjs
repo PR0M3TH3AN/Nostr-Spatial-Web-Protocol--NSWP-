@@ -1,5 +1,6 @@
 // An older Forge meets worlds a newer one saved: same account, same browser. It must leave alone what it can't read.
-//   OLD=<dist> NEW=<dist> node --import tsx trials/forge-newer-worlds.mjs     About a minute. No outside network.
+//   OLD=<dist> NEW=<dist> node --import tsx trials/forge-newer-worlds.mjs     Two to four minutes. No outside network.
+//   OLD_READS=12 for a Forge from before the new plants (a6ac5dbd): it reads world formats up to that one.
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, extname, normalize, resolve } from "node:path";
@@ -7,7 +8,7 @@ import { chromium } from "playwright-core";
 import { SEALED, siteRules, fulfill } from "./lib.mjs";
 import { simulateAccount, kept } from "./forge-private.mjs";
 import { packIndex, unpackShelf } from "../sites/forge/src/library.ts";
-import { newRecipe, normalize as checked } from "../sites/forge/src/voxel/recipe.ts";
+import { newRecipe, normalize as checked, recipeText, stateRoot } from "../sites/forge/src/voxel/recipe.ts";
 import { original } from "../sites/forge/src/catalog.ts";
 
 const dists = { old: resolve(process.env.OLD), new: resolve(process.env.NEW) }, origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
@@ -20,7 +21,7 @@ const worlds = {
 };
 assert.deepEqual(Object.values(worlds).map((r) => r.format ?? 0), [0, 13, 14, 13]);
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".wasm": "application/wasm", ".webp": "image/webp", ".svg": "image/svg+xml" };
-const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...(process.argv.includes("--vulkan") ? ["--enable-gpu", "--use-angle=vulkan", "--enable-features=Vulkan"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]), "--ignore-gpu-blocklist"] });
 const errors = [], bad = [];
 const check = (what, ok, more = "") => { console.log(ok ? "ok  " : "FAIL", what, ok ? "" : more); if (!ok) bad.push(what); };
 async function person() {
@@ -60,6 +61,8 @@ async function person() {
   };
   return me;
 }
+/** What the old Forge can read: a world it can't must be refused in words, one it can must open whole. */
+const oldReads = Number(process.env.OLD_READS ?? 14);
 const list = async () => (await unpackShelf(kept.read("forge-library-v1").data)), newer = /newer Forge: world format 1[34]/;
 const roots = {};
 try {
@@ -69,7 +72,7 @@ try {
   const b = await person();
   for (const [who, p] of [["another device", b], ["the same browser", a]]) {
     await p.go("old"); await p.button(/^Oaks ·/).waitFor(); check("1. old, " + who + ": all three are listed", await p.has("Oaks", "Palms", "Surf"));
-    for (const name of ["Palms", "Surf"]) { const n = await p.open(name); check("1. old, " + who + ": " + name + " is refused in words", newer.test(n), n); await p.go("old"); await p.button(/^Oaks ·/).waitFor(); }
+    for (const name of ["Palms", "Surf"]) { const n = await p.open(name); const reads = (worlds[name].format ?? 0) <= oldReads; check("1. old, " + who + ": " + name + (reads ? " opens whole" : " is refused in words"), reads ? new RegExp("^Opened " + name).test(n) && (await p.root()) === roots[name] : newer.test(n), n); await p.go("old"); await p.button(/^Oaks ·/).waitFor(); }
     const n = await p.open("Oaks"); check("1. old, " + who + ": Oaks opens", /^Opened Oaks/.test(n), n);
   }
   await b.shot("old-list");
@@ -107,19 +110,23 @@ try {
   check("4. the old Forge really drew", now[mine + "last"] !== draft, "it didn't, so the next lines say nothing"); check("4. the draft itself is still there, unchanged", now[mine + draft] === body);
   await e.go("new"); await e.page.waitForTimeout(1500); now = await store();
   const rows = JSON.parse(now[mine + "library"] ?? '{"rows":[]}').rows; console.log("     the list on this device:", rows.map((r) => r.name + " " + r.root.slice(0, 8)).join(", "), "| the draft:", draft.slice(0, 8));
-  // The old one's drawing took its place as the last draft, so the list lacks it: it stands under "Not saved yet".
-  check("4. no list has the draft", !rows.some((r) => r.root === draft));
-  const loose = e.button(/^Not saved yet · 1$/); await loose.waitFor({ timeout: 10000 }).catch(() => {}); check("4. My Worlds says one drawing isn't saved yet", !!(await loose.count()));
-  await loose.click(); await e.shot("new-not-saved");
-  await e.after(() => e.button(/^Go on · Not saved yet · 1 stroke/).click()); check("4. Go on opens it whole", (await e.root()) === draft, await e.note());
-  // It is on screen now, so it is no longer offered. On the next visit it is, and Delete asks first.
-  await e.go("new"); await e.page.waitForTimeout(1500);
-  if (await loose.count()) {
-    await loose.click(); await e.button("Delete this drawing…").first().click(); check("4. Delete asks first", !!(await e.button("Delete drawing").count()) && (await store())[mine + draft] === body); await e.shot("new-delete-asks");
-    await e.button("Keep it").click(); check("4. Keep it keeps it", (await store())[mine + draft] === body);
-    await e.button("Delete this drawing…").first().click(); await e.after(() => e.button("Delete drawing").click());
-    now = await store(); check("4. Delete takes that drawing and nothing else", !now[mine + draft] && Object.keys(now).filter((k) => k.startsWith(mine) && /[0-9a-f]{64}$/.test(k)).length > 0, await e.note());
-  } else console.log("     it is in the list now:", JSON.parse((await store())[mine + "library"] ?? '{"rows":[]}').rows.map((r) => r.name).join(", "));
+  if (oldReads >= 13) check("4. the old Forge put the draft in the list before drawing over it", rows.some((r) => r.root === draft));
+  else {
+    // The old one's drawing took its place as the last draft, so the list lacks it: it stands under "Not saved yet".
+    check("4. no list has the draft", !rows.some((r) => r.root === draft));
+    // A second one, lost the same way, for Delete.
+    const other = checked({ ...worlds.Draft, seed: 7 }), otherRoot = await stateRoot(other);
+    await e.page.evaluate(([k, v]) => localStorage.setItem(k, v), [mine + otherRoot, recipeText(other)]); await e.go("new");
+    const loose = e.button(/^Not saved yet · 2$/); await loose.waitFor({ timeout: 10000 }).catch(() => {}); check("4. My Worlds says two drawings aren't saved yet", !!(await loose.count()));
+    await loose.click(); await e.shot("new-not-saved");
+    const ask = () => e.button("Delete this drawing…").last().click(), has = async (root) => !!(await store())[mine + root];
+    await ask(); check("4. Delete asks first", !!(await e.button("Delete drawing").count()) && await has(otherRoot)); await e.shot("new-delete-asks");
+    await e.button("Keep it").click(); check("4. Keep it keeps it", await has(otherRoot));
+    await ask(); await e.after(() => e.button("Delete drawing").click());
+    check("4. Delete takes that drawing and leaves the other", !(await has(otherRoot)) && (await store())[mine + draft] === body, await e.note());
+    if (!(await e.button(/^Go on · /).count())) await e.button(/^Not saved yet · 1$/).click();
+    await e.after(() => e.button(/^Go on · 1 stroke/).click()); check("4. Go on opens it whole", (await e.root()) === draft, await e.note());
+  }
   check("no page errors", !errors.length, errors.join(" ; "));
 } catch (e) { console.log("STOPPED", String(e.stack).slice(0, 900)); bad.push("stopped"); } finally { await browser.close(); }
 console.log(bad.length ? "bad: " + bad.length : "all good"); process.exitCode = bad.length ? 1 : 0;

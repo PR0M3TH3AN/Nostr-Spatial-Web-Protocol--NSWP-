@@ -459,12 +459,13 @@ export class Displays {
    * thing in the world, so the switch under the dot is used here, as E uses it. With something in hand that a click
    * uses, the click stays that thing's.
    */
-  click(ray: T.Raycaster) {
-    if (!this.playing || !this.focus || this.held || this.kit.itemUsesPress?.()) return false;
+  clicked(ray: T.Raycaster) {
+    if (!this.playing || !this.focus || this.held || this.kit.itemUsesPress?.()) return;
     const carried = this.carrying?.held !== undefined && this.focus.userData.crate === this.carrying.held;
-    if (!carried && !ray.intersectObject(this.focus, false).length) return false;
-    this.use(this.focus);
-    return true;
+    if (carried || ray.intersectObject(this.focus, false).length) return this.focus;
+  }
+  click(target?: T.Object3D) {
+    if (target && this.playing && this.all.includes(target)) this.use(target);
   }
   private all: T.Object3D[] = [];
   private bind() {

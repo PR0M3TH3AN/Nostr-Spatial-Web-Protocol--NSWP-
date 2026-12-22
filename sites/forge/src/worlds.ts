@@ -105,7 +105,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       /* Storage is closed to this page: there is nothing to show. */
     }
   }
-  const draftWords = (d: Draft) => "Not saved yet · " + [d.strokes ? plural(d.strokes, "stroke") : "", d.placed ? plural(d.placed, "thing") + " placed" : "", d.side + " m"].filter(Boolean).join(" · ");
+  const draftWords = (d: Draft) => [d.strokes ? plural(d.strokes, "stroke") : "", d.placed ? plural(d.placed, "thing") + " placed" : "", d.side + " m"].filter(Boolean).join(" · ");
   const goOn = (d: Draft) => load(async () => {
     const kept = JSON.parse(await device.body(localPrefix(who) + d.root) ?? "null");
     if (needsNewer(kept)) throw Error(newerWords(1));
@@ -1244,7 +1244,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   actions.push({ id: "fg-stop", section: "my-worlds", icon: "close", label: "Stop looking", hidden: () => looking !== "going" || browse.active(),
     act() { looking = "stop"; c.add(); } });
   add({ id: "fg-drop-ask", kind: "line", hidden: () => !dropping, act() {},
-    label: () => dropping ? "Delete this drawing (" + draftWords(dropping).slice(16) + ")? It is only on this device and can't be brought back." : "" });
+    label: () => dropping ? "Delete this drawing (" + draftWords(dropping) + ")? It is only on this device and can't be brought back." : "" });
   add({ id: "fg-drop-yes", icon: "close", tone: "warn", label: "Delete drawing", hidden: () => !dropping, act: () => drop(dropping!) });
   add({ id: "fg-loose", icon: "save", label: () => "Not saved yet · " + drafts.length, hidden: () => main() || !drafts.length,
     act() { loose = true; page = 0; } });
