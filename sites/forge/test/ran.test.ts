@@ -22,6 +22,11 @@ it("reads the Quest's own browser and BitBrowser from what they really say, in B
   expect(ran(bit.replace("1.5-2026-12-21-engine Wolvic", "1.5 Wolvic"))).toMatchObject({ browserVersion: "1.5", browserBuild: null });
 });
 
+it("never calls BitBrowser another browser or a computer, whatever its text looks like", () => {
+  expect(ran(linux, null, { bitBrowser: true })).toMatchObject({ browser: "bitbrowser", browserVersion: null, browserBuild: null, device: "unspecified", deviceFrom: null });
+  expect(ran(linux + " BitBrowser/1.5-2026-12-21-vrstart")).toMatchObject({ browser: "bitbrowser", browserVersion: "1.5", browserBuild: "2026-12-21-vrstart", device: "unspecified" });
+});
+
 it("takes the person's word for the headset over a browser's, and says whose it was", () => {
   expect(ran(bit, "quest_3s")).toMatchObject({ device: "quest_3s", deviceFrom: "person" });
   expect(ran(quest, "quest_3s")).toMatchObject({ device: "quest_3s", deviceFrom: "person" });

@@ -88,6 +88,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **111. The Forge over water: brush, hands and the menu's guide lines** (five minutes; live since 2026-12-21, Forge build
   1597b58f): sculpt over Lantern Tarn's lake; the brush and your hands stay in front of the water, and a guide line shows
   only when you reach for a menu panel or the keyboard. See 111 below.
+- **116. Typing over a world with something in your hand** (two minutes; once kit 0.173.0 is live): hold the Grove's
+  ball, type on the headset's own keyboard, close it; the ball is still in your hand and nothing behind the keys was
+  pressed. See 116 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -2340,13 +2343,15 @@ shows where the present build stands. The same test on the laptop then gives the
 
 **A. Bellwater, once (about four minutes)**
 
-1. In BitBrowser, open https://forge.bitblocks.network/?example=stress640. The VR button at the bottom goes away a few
-   seconds after the world starts, on purpose. If it's gone, press the mark in the corner, then **View → Enter VR**.
-   Already in VR in the Forge? Open **Worlds → Bellwater 640 m · Streaming** instead.
-2. On the wrist: **View → Quest 3S · BitPulse comparison**, then **Quest 3S · Run & send**. If it says **I confirm 72 Hz ·
-   Run & send**, press that.
+1. In BitBrowser, open https://forge.bitblocks.network/?example=stress640 and wait until it has loaded. No VR button at the
+   bottom? Press the mark in the corner, then **View → Enter VR**.
+2. A **Quest 3S test** sign stands in front of you. Point at its orange button and pull the trigger, then press **I confirm
+   72 Hz · Run & send**, or **Quest 3S · Run & send** if that is what it says.
 3. Look straight ahead and touch nothing. It moves you between nine views, with fades. Opening the menu stops it.
 4. Open **View** again. It should say **BitPulse received**, with a short code. That's all: the orchestrator finds it.
+
+The sign is new since 21 December and hasn't been tried on a Quest or in BitBrowser. If it isn't there, use the wrist: **View
+→ Quest 3S · BitPulse comparison**, then the same button.
 
 What it sends: the build, "Quest 3S", 72 Hz, and for each view the frame times, draws and triangles. No name, key
 or position. BitPulse keeps it for 167 hours; as with any website, the server sees your internet address.
@@ -2401,3 +2406,33 @@ in BitBrowser.
    - Say: what does it say or write?
 
 You don't need to send the message. A missing key is an answer too.
+
+## 116. Typing over a world with something in your hand (two minutes; once kit 0.173.0 is live)
+
+While the headset's own keyboard is up, your hands are the keyboard's: the world keeps drawing and sounding, and takes
+nothing from them.
+
+1. **In the Grove, in VR, pick up the ball by the grip and keep holding it.**
+2. **With your other hand, open Chat from the menu, press the box and choose "Headset's keyboard".** If that key isn't
+   there, say so and stop: check 115 covers it.
+3. **Type a few letters with the trigger, push a stick, then close the keyboard.**
+   - Expect: the ball is still in your hand, you haven't moved or turned, and nothing in the world behind the keys was
+     pressed.
+
+**Say:** whether the ball stayed, and whether anything in the world answered while you typed.
+
+## 117. Signing in from BitPortal's front page, in BitBrowser (three minutes; live since 2026-12-21, BitPortal 8f940b73)
+
+If you are signed in already, step 2 will show your account instead of the sign-in button. That is fine: say so and stop there,
+or do the check in a private window.
+
+1. In BitBrowser on the Quest, open https://portal.bitblocks.network and, **before entering VR**, press **Sign in** at the
+   top.
+   - Expect: your room opens with one large **Sign in** button in the middle of the view.
+2. **Enter VR without pressing it.**
+   - Expect: the menu opens in front of you on **You**, with Sign in first, and stays open.
+   - Say: did it stay, or open and vanish?
+3. **Leave VR, then do it the other way round:** enter VR first in your room, open the menu, choose **You**, then **Sign in**.
+   - Expect: you can finish signing in without losing your place.
+
+**Say:** what each step did, and whether anything was too far away, too small or hard to press.

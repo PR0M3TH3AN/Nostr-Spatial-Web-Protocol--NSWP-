@@ -72,6 +72,10 @@ alone, as the front room doesn't.
 - The same `buy` as the front room, with the item's listing. The panel is the sign-in address's own (BitLogin's,
   beside the world inside BitPortal), with the price and "Who gets what". The world can't press it.
 - On the receipt, the kit checks it, and the item is in their hand, or on their head, at once.
+- What is said when no receipt came (`selling.ts`, 2026-12-21) follows what the sign-in address answered, and nothing
+  else. "Nothing was charged" is said only of a certain no. Paid with no receipt yet: "Paid, but the receipt isn't here
+  yet. Don't pay again", and it is looked for by itself for about three minutes. A refusal in BitLogin's own words: those
+  words. Anything else: it didn't finish, and Buy again looks for what was paid first.
 - Where the payment doesn't settle (stage 3 onwards), the thing is taken back and they are told. How the kit hears that
   is BitUnlock's and BitLogin's to say. Until then, the kit shows a thing as theirs only on a checked receipt.
 

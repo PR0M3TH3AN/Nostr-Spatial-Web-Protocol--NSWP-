@@ -83,16 +83,18 @@ describe("sign-as: which key file, checked", () => {
     expect(said(none)).toMatch(/There is no .*keys\.json\. The owner writes it himself/);
   });
 
-  it("takes only the three signing commands and their output flags: never publish, never another key file", () => {
+  it("takes only the four signing commands and their output flags: never publish, never another key file", () => {
     expect(signingArgs(["sign-world", "w.json", "--out", "e.json"])).toEqual({ command: "sign-world", input: "w.json", flags: ["--out", "e.json"] });
     expect(signingArgs(["sign-item", "i.json", "--out-dir", "items"]).refused).toBeUndefined();
     expect(signingArgs(["publish", "e.json"]).refused).toMatch(/never publishes/);
     expect(signingArgs(["publish", "e.json"]).refused).toMatch(/bitgate-list, tessera-release and tessera-stack-publish/);
     expect(signingArgs(["keygen", "k"]).refused).toMatch(/never publishes/);
-    expect(signingArgs(["sign-world-list", "block", "w"]).refused).toMatch(/Only sign-world, sign-list, sign-item/);
+    expect(signingArgs(["sign-world-list", "block", "w"]).refused).toMatch(/Only sign-world, sign-list, sign-item, sign-layout/);
     expect(signingArgs(["sign-world", "w.json", "--key-file", "other.key"]).refused).toMatch(/the key file is the one keys.json names/);
     expect(signingArgs(["sign-list", "l.json", "--out-dir", "d"]).refused).toMatch(/only --out/);
     expect(signingArgs(["sign-list"]).refused).toMatch(/needs its input file/);
+    expect(signingArgs(["sign-layout", "home.json", "--out", "e.json"]).refused).toBeUndefined();
+    expect(signingArgs(["sign-layout", "home.json", "--key-file", "other.key"]).refused).toMatch(/the key file is the one keys.json names/);
   });
 });
 
@@ -128,6 +130,32 @@ describe("sign-as, run", () => {
     expect(existsSync(join(home, "not.json"))).toBe(false);
     for (const said of [refused.stdout, refused.stderr]) expect(said.includes(hex)).toBe(false);
   }, 60000);
+});
+
+describe("sign-as sign-layout: a home's layout alone", () => {
+  it("signs the layout as it is written, and refuses one part of which a reader would drop", { timeout: 60_000 }, () => {
+    const mine = secret();
+    const npub = core.encodeNpub(core.getPublicKey(mine));
+    const home = homeWith([{ secret: mine }]);
+    const layout = { d: "home", title: "My place", room: { template: "hall", color: "#060b11", accent: "#3df2a0" }, items: [{ type: "bench", position: [-4.4, 0, -3.4], rotation: 90 }, { type: "lamp", position: [4.4, 0, -5] }] };
+    const sign = (input: object, name: string) => {
+      writeFileSync(join(home, "home.json"), JSON.stringify(input));
+      const out = join(home, name);
+      return { out, ran: spawnSync(process.execPath, [SCRIPT, npub, "sign-layout", join(home, "home.json"), "--out", out], { env: { ...process.env, HOME: home }, encoding: "utf8" }) };
+    };
+    const good = sign(layout, "layout.event.json");
+    expect(good.ran.status, good.ran.stderr).toBe(0);
+    const event = JSON.parse(readFileSync(good.out, "utf8"));
+    expect([event.kind, event.pubkey, core.verifyEvent(event)]).toEqual([core.HOME_LAYOUT_KIND, core.getPublicKey(mine), true]);
+    expect(event.tags).toEqual(core.buildLayoutEvent(layout).tags);
+    expect(good.ran.stdout).toMatch(/Nothing was published/);
+    expect(`${good.ran.stdout}${good.ran.stderr}`.includes(bytesToHex(mine))).toBe(false);
+
+    const far = sign({ ...layout, items: [...layout.items, { type: "lamp", position: [900, 0, 0] }] }, "not.json");
+    expect(far.ran.status).toBe(1);
+    expect(far.ran.stdout).toMatch(/would not be drawn\. Nothing was signed/);
+    expect(existsSync(far.out)).toBe(false);
+  });
 });
 
 describe("sign-as bitgate-list: BitGate's own list command, with the checked key", () => {
@@ -379,7 +407,7 @@ describe("sign-as tessera-stack-publish: Tessera's own stack publish, as the che
     expect(stackArgs(["first-skills", "--key-file", "k"]).refused).toMatch(/takes only the slug: the key is the one keys.json names/);
     expect(stackArgs(["first-skills", "--relays", "wss://x"]).refused).toMatch(/takes only the slug\.$/);
     expect(stackArgs(["first-skills", "other"]).refused).toMatch(/takes only the slug/);
-    expect(signingArgs(["tessera-stack-create", "x"]).refused).toMatch(/Only sign-world, sign-list, sign-item, bitgate-list, tessera-release and tessera-stack-publish/);
+    expect(signingArgs(["tessera-stack-create", "x"]).refused).toMatch(/Only sign-world, sign-list, sign-item, sign-layout, bitgate-list, tessera-release and tessera-stack-publish/);
   });
 
   it("runs the Tessera named's stack publish <slug> with the key in TESSERA_SEC alone, never said", () => {

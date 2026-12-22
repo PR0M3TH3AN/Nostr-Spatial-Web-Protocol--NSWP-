@@ -208,16 +208,19 @@ export function drawnLine({ drawn: d }: Measured) {
     d.backend && drivers[d.backend],
   ].filter(Boolean).join(" · ");
 }
-/** The graphics chip in the view that asked most of it. */
+/** Who measured the graphics time, so one clock is never read as the other, and the chip in the view that asked most of it. */
 export function chipLine(rows: readonly ReadoutRow[], more: Measured) {
-  if (more.graphics !== "bitbrowser") return "";
+  if (more.graphics !== "bitbrowser")
+    return [
+      inBitBrowser() ? "BitBrowser gave no graphics figures. Keep its menu closed, or update it." : "",
+      more.graphics === "page" ? "Graphics time from the page's own timer." : "",
+    ].filter(Boolean).join(" ");
   const i = rows.reduce((a, r, b) => ((r.gpuMs ?? -1) > (rows[a].gpuMs ?? -1) ? b : a), 0), chip = more.chips[i];
-  if (!chip) return "";
-  return (rows.length > 1 ? "in " + rows[i].name + ": " : "") + [
+  return "Graphics time from BitBrowser" + (!chip ? "" : (rows.length > 1 ? ". In " + rows[i].name + ": " : " · ") + [
     "graphics chip " + (chip.busy === null ? "load not known" : chip.busy + "% busy"),
     chip.MHz === null ? "clock not known" : chip.MHz + " MHz",
     chip.stale === null ? "" : chip.stale + " stale frames",
-  ].filter(Boolean).join(" · ");
+  ].filter(Boolean).join(" · "));
 }
 
 const hundredths = (ms: number) => Math.round(ms * 100);

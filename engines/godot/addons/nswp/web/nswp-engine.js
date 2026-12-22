@@ -4941,11 +4941,11 @@ var NSWP = (() => {
     const was = bagTints(newest2)[item] ?? {};
     if (JSON.stringify(Object.entries(was).map(([s, c]) => `${s}=${c}`)) === JSON.stringify(words2))
       return null;
-    const kept2 = newest2.tags.filter((t) => Array.isArray(t) && t.every((x) => typeof x === "string") && !SITE_MARKS.includes(t[0] ?? "") && t[0] !== "d" && t[0] !== "alt" && !(t[0] === "tint" && itemCoordinate(t[1]) === item)).map((t) => [...t]);
+    const kept3 = newest2.tags.filter((t) => Array.isArray(t) && t.every((x) => typeof x === "string") && !SITE_MARKS.includes(t[0] ?? "") && t[0] !== "d" && t[0] !== "alt" && !(t[0] === "tint" && itemCoordinate(t[1]) === item)).map((t) => [...t]);
     return {
       kind: BAG_KIND,
       created_at: Math.max(Math.floor(change2.now), newest2.created_at + 1),
-      tags: [["d", BAG_D], ...kept2, ...words2.length ? [["tint", item, ...words2]] : [], ["alt", "A bag: the items this person has"]],
+      tags: [["d", BAG_D], ...kept3, ...words2.length ? [["tint", item, ...words2]] : [], ["alt", "A bag: the items this person has"]],
       content: ""
     };
   }
@@ -4966,11 +4966,11 @@ var NSWP = (() => {
       return null;
     if (add && bagIn({ tags: had }).length >= BAG_LIMITS.items)
       return null;
-    const kept2 = add ? [...had.map((t) => [...t]), ["a", add, ...change2.relay ? [change2.relay] : []]] : had.filter((t) => !names(t) && !(t[0] === "tint" && itemCoordinate(t[1]) === which)).map((t) => [...t]);
+    const kept3 = add ? [...had.map((t) => [...t]), ["a", add, ...change2.relay ? [change2.relay] : []]] : had.filter((t) => !names(t) && !(t[0] === "tint" && itemCoordinate(t[1]) === which)).map((t) => [...t]);
     return {
       kind: BAG_KIND,
       created_at: Math.max(Math.floor(change2.now), newest2 ? newest2.created_at + 1 : 0),
-      tags: [["d", BAG_D], ...kept2, ["alt", "A bag: the items this person has"]],
+      tags: [["d", BAG_D], ...kept3, ["alt", "A bag: the items this person has"]],
       content: ""
     };
   }
@@ -5099,13 +5099,23 @@ var NSWP = (() => {
   function pictureSize(b) {
     if (b.length >= 24 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) {
       const be = (at) => (b[at] << 24 | b[at + 1] << 16 | b[at + 2] << 8 | b[at + 3]) >>> 0;
-      return [be(16), be(20)];
+      return be(12) === 1229472850 ? [be(16), be(20)] : null;
     }
     if (b.length >= 4 && b[0] === 255 && b[1] === 216) {
-      for (let at = 2; at + 9 < b.length; ) {
+      for (let at = 2; at + 9 <= b.length; ) {
         if (b[at] !== 255)
           return null;
         const marker = b[at + 1];
+        if (marker === 255) {
+          at++;
+          continue;
+        }
+        if (marker === 1 || marker >= 208 && marker <= 215) {
+          at += 2;
+          continue;
+        }
+        if (marker >= 216 && marker <= 218)
+          return null;
         const length = b[at + 2] << 8 | b[at + 3];
         if (marker >= 192 && marker <= 207 && marker !== 196 && marker !== 200 && marker !== 204)
           return [b[at + 7] << 8 | b[at + 8], b[at + 5] << 8 | b[at + 6]];
@@ -5804,6 +5814,8 @@ var NSWP = (() => {
       out.doors = s.doors;
     if (s.doorsNoted === true)
       out.doorsNoted = true;
+    if (s.mouseNoted === true)
+      out.mouseNoted = true;
     if (s.wearing === "")
       out.wearing = "";
     else {
@@ -5822,8 +5834,8 @@ var NSWP = (() => {
     return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   };
   function encodeSettings(settings) {
-    const { size: _body, ...kept2 } = cleanSettings(settings);
-    const clean3 = kept2;
+    const { size: _body, ...kept3 } = cleanSettings(settings);
+    const clean3 = kept3;
     if (!hasSettings(clean3))
       return "";
     const text2 = toBase64Url(JSON.stringify(clean3));
@@ -6047,6 +6059,13 @@ var NSWP = (() => {
       else
         c.warn("invalid_entry_point", "entry", "Ignoring an invalid entry point.");
     }
+    if (json.item !== void 0) {
+      const item = itemCoordinate(json.item);
+      if (item)
+        out.item = item;
+      else
+        c.warn("invalid_item", "item", "Ignoring an item that isn't an item's coordinate.");
+    }
     if (json.airlock !== void 0) {
       if (isHttpsUrl(json.airlock))
         out.airlock = json.airlock;
@@ -6225,6 +6244,9 @@ var NSWP = (() => {
       parts4.push(`url=${encodeURIComponent(dest.url)}`);
     if (dest.entryPoint)
       parts4.push(`entry=${encodeURIComponent(dest.entryPoint)}`);
+    const item = parseCoordinate(itemCoordinate(dest.item));
+    if (item)
+      parts4.push(`item=${encodeNaddr({ kind: item.kind, pubkey: item.pubkey, identifier: item.identifier })}`);
     parts4.push(...opts.ask ? ["ask=1"] : [], ...opts.who === "look" ? ["who=look"] : opts.who === "agents" ? ["who=agents"] : opts.who ? ["who=1"] : [], ...stateFlags(opts), ...isForm(opts.form) ? [`form=${opts.form}`] : [], ...settingsFlag(opts), ...blockedFlag(opts));
     u.hash = parts4.join("&");
     return u.href;
@@ -6352,8 +6374,8 @@ var NSWP = (() => {
         closed.write = now;
       next[clean3] = { ok, failed: failed2, at: now, ...closed.read !== void 0 || closed.write !== void 0 ? { closed } : {} };
     }
-    const kept2 = Object.entries(next).sort((a, b) => b[1].at - a[1].at).slice(0, RELAY_PICK.kept);
-    return Object.fromEntries(kept2);
+    const kept3 = Object.entries(next).sort((a, b) => b[1].at - a[1].at).slice(0, RELAY_PICK.kept);
+    return Object.fromEntries(kept3);
   }
   function pickRelays(o) {
     const open3 = (url) => !o.for || !relayClosed(o.notes[url], o.for, o.now);
@@ -7908,7 +7930,12 @@ ${roomName}`)));
     /** A world may write no more than this many saves in `perMs`, and in an hour: often enough to keep up with a game, not to flood. */
     burst: 6,
     perMs: 6e4,
-    hourly: 60
+    hourly: 60,
+    /**
+     * A slot is sent to relays no oftener than this, and when the visitor leaves: a relay gives each person only so many
+     * records a day (BitRelay, 200), and a game that saves each minute would use them up in an evening.
+     */
+    sendMs: 3e5
   };
   var SAVE_SLOT = "main";
   var SLOT = /^[a-z0-9][a-z0-9-]{0,31}$/;
@@ -8197,6 +8224,142 @@ ${roomName}`)));
   function lookFacing(json) {
     const ext = json.extensions;
     return ext && typeof ext === "object" && "VRM" in ext && !("VRMC_vrm" in ext) ? "-z" : "+z";
+  }
+
+  // packages/core/dist/file-hosts.js
+  var FILE_HOST_LIST_KIND = 10063;
+  var FILE_HOSTS = ["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/", "https://blossom.bitblocks.network/"];
+  var SAME_FILES = [["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"]];
+  function onceEachHost(urls, same = SAME_FILES) {
+    const seen = /* @__PURE__ */ new Set();
+    const out = [];
+    for (const url of urls) {
+      const group = same.find((g) => g.some((host) => url.startsWith(host)));
+      if (group) {
+        if (seen.has(group))
+          continue;
+        seen.add(group);
+      }
+      if (!out.includes(url))
+        out.push(url);
+    }
+    return out;
+  }
+  var FILE_HOST_LIMITS = { list: 6, url: 200 };
+  function cleanFileHost(input) {
+    if (typeof input !== "string" || input.length > FILE_HOST_LIMITS.url)
+      return null;
+    try {
+      const u = new URL(input.trim());
+      if (u.protocol !== "https:" || u.username || u.password)
+        return null;
+      u.search = "";
+      u.hash = "";
+      const href = u.href;
+      return href.endsWith("/") ? href : `${href}/`;
+    } catch {
+      return null;
+    }
+  }
+  function fileExtension(hint2) {
+    try {
+      const last = new URL(hint2).pathname.split("/").pop() ?? "";
+      const ext = /\.[a-z0-9]{1,8}$/i.exec(last)?.[0];
+      return ext ? ext.toLowerCase() : "";
+    } catch {
+      return "";
+    }
+  }
+  function fileAt(host, sha2562, hint2 = "") {
+    return `${host}${sha2562}${fileExtension(hint2)}`;
+  }
+  var NOT_PUBLIC = /(^|\.)(local|localhost|internal|test|home\.arpa)$/;
+  function publicAddressProblem(url) {
+    if (typeof url !== "string")
+      return "address";
+    let u;
+    try {
+      u = new URL(url);
+    } catch {
+      return "address";
+    }
+    if (u.protocol !== "https:" || u.username || u.password)
+      return "address";
+    const host = u.hostname.toLowerCase();
+    if (host.endsWith(".") || host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host) || !host.includes(".") || NOT_PUBLIC.test(host))
+      return "name";
+    if (u.port !== "")
+      return "port";
+    return null;
+  }
+  function hintProblem(hint2, sha2562) {
+    if (typeof hint2 !== "string" || /[?#]/.test(hint2))
+      return "address";
+    const problem = publicAddressProblem(hint2);
+    if (problem === "address")
+      return "address";
+    const last = new URL(hint2).pathname.split("/").pop() ?? "";
+    if (!/^[0-9a-f]{64}$/.test(sha2562) || !new RegExp(`^${sha2562}(\\.[a-z0-9]{1,8})?$`, "i").test(last))
+      return "not-hash";
+    return problem;
+  }
+  function onFileHost(url, hosts2) {
+    let href;
+    try {
+      const u = new URL(url);
+      if (u.protocol !== "https:" || u.username || u.password)
+        return false;
+      href = u.href;
+    } catch {
+      return false;
+    }
+    return hosts2.some((host) => href.startsWith(host));
+  }
+  function parseFileHostList(events2, pubkey) {
+    const newest2 = events2.filter((e) => e.kind === FILE_HOST_LIST_KIND && e.pubkey === pubkey && verifyEvent(e)).sort((a, b) => b.created_at - a.created_at)[0];
+    if (!newest2)
+      return [];
+    const hosts2 = [];
+    for (const tag2 of newest2.tags) {
+      if (tag2[0] !== "server")
+        continue;
+      const host = cleanFileHost(tag2[1]);
+      if (host && !hosts2.includes(host))
+        hosts2.push(host);
+      if (hosts2.length >= FILE_HOST_LIMITS.list)
+        break;
+    }
+    return hosts2;
+  }
+
+  // packages/core/dist/item-picture.js
+  var ITEM_THUMB_MOST = 2e5;
+  var ITEM_PICTURE_SIDE = 1024;
+  function pictureType(b) {
+    if (b.length > 8 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71)
+      return "image/png";
+    if (b.length > 3 && b[0] === 255 && b[1] === 216 && b[2] === 255)
+      return "image/jpeg";
+    if (b.length > 12 && String.fromCharCode(...b.subarray(0, 4)) === "RIFF" && String.fromCharCode(...b.subarray(8, 12)) === "WEBP")
+      return "image/webp";
+    return null;
+  }
+  function itemPictureSize(bytes) {
+    const type = pictureType(bytes);
+    const size = type && pictureSize(bytes);
+    return size && size[0] > 0 && size[1] > 0 ? { type, width: size[0], height: size[1] } : null;
+  }
+  function checkItemPicture(bytes, hash) {
+    if (bytes.length > ITEM_THUMB_MOST)
+      return { ok: false, why: "bytes" };
+    if (bytesToHex(sha256(bytes)) !== hash)
+      return { ok: false, why: "hash" };
+    const size = itemPictureSize(bytes);
+    if (!size)
+      return { ok: false, why: "type" };
+    if (size.width > ITEM_PICTURE_SIDE || size.height > ITEM_PICTURE_SIDE)
+      return { ok: false, why: "side" };
+    return { ok: true, ...size };
   }
 
   // packages/core/dist/selling-terms.js
@@ -9155,7 +9318,6 @@ ${roomName}`)));
   }
 
   // packages/core/dist/make-item.js
-  var ITEM_THUMB_MOST = 2e5;
   function overHatLimits(bytes, count3) {
     const over = [];
     if (bytes > HAT_BUDGET.bytes)
@@ -9606,7 +9768,7 @@ ${roomName}`)));
     return d.nswp === SIGNER_PROTOCOL && d.v === SIGNER_VERSION && typeof d.t === "string" ? d : null;
   };
   var signerMessage = (message) => ({ nswp: SIGNER_PROTOCOL, v: SIGNER_VERSION, ...message });
-  var REFUSED_WORDS = 160;
+  var REFUSED_WORDS = 360;
   function readSignerReply(data) {
     const d = wrapped(data);
     if (!d)
@@ -9661,7 +9823,7 @@ ${roomName}`)));
       return asked2 ? { t: "confirm", id: d.id, ...asked2 } : null;
     }
     if (d.t === "refused")
-      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" ? { why: "not-sessions" } : {} };
+      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" || d.why === "declined" ? { why: d.why } : {} };
     if (d.t === "bagAdded" && hasEventShape(d.event))
       return { t: "bagAdded", id: d.id, event: d.event, ...d.had === true ? { had: true } : {} };
     if (d.t === "asking")
@@ -9672,6 +9834,8 @@ ${roomName}`)));
       return { t: "paid", id: d.id, ...isHex64(d.preimage) ? { preimage: d.preimage } : {} };
     if (d.t === "none")
       return { t: "none", id: d.id };
+    if (d.t === "unconfirmed")
+      return { t: "unconfirmed", id: d.id, ...typeof d.order === "string" && /^[\w-]{1,100}$/.test(d.order) ? { order: d.order } : {} };
     if ((d.t === "bought" || d.t === "receipt") && d.receipt && typeof d.receipt === "object") {
       const delivery = d.t === "bought" && typeof d.delivery === "string" && d.delivery.length > 0 && d.delivery.length <= DELIVERY_LIMIT ? d.delivery : void 0;
       const proof = parseProofWord(d.proof) ? { proof: d.proof } : {};
@@ -9693,8 +9857,8 @@ ${roomName}`)));
       return { t: "files-saved", id: d.id, files: files2, ...d.partial === true ? { partial: true, ...reason } : {} };
     }
     if (d.t === "file-saved" && cleanFileName(d.name) && typeof d.size === "number" && Number.isSafeInteger(d.size) && d.size >= 0) {
-      const kept2 = d.private !== false;
-      return { t: "file-saved", id: d.id, name: cleanFileName(d.name), size: d.size, private: kept2, ...!kept2 && cleanFileUrl(d.url) ? { url: cleanFileUrl(d.url) } : {} };
+      const kept3 = d.private !== false;
+      return { t: "file-saved", id: d.id, name: cleanFileName(d.name), size: d.size, private: kept3, ...!kept3 && cleanFileUrl(d.url) ? { url: cleanFileUrl(d.url) } : {} };
     }
     if (d.t === "file" && cleanFileName(d.name) && cleanFileBytes(d.bytes))
       return { t: "file", id: d.id, name: cleanFileName(d.name), type: cleanFileType(d.type), bytes: cleanFileBytes(d.bytes), ...cleanFileUrl(d.url) ? { url: cleanFileUrl(d.url) } : {} };
@@ -10071,7 +10235,7 @@ ${roomName}`)));
   function cleanMenuSettings(input) {
     return cleanSettings(input);
   }
-  var MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size"];
+  var MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size", "mouseNoted"];
   function reportedSettings(input) {
     const clean3 = cleanSettings(input);
     const out = {};
@@ -10241,112 +10405,6 @@ ${roomName}`)));
     if (data.mic !== void 0)
       return MIC_ANSWERS.includes(data.mic) ? { what: "mic", mic: data.mic } : null;
     return null;
-  }
-
-  // packages/core/dist/file-hosts.js
-  var FILE_HOST_LIST_KIND = 10063;
-  var FILE_HOSTS = ["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/", "https://blossom.bitblocks.network/"];
-  var SAME_FILES = [["https://grove.bitblocks.network/items/", "https://grove.bitportal.network/items/"]];
-  function onceEachHost(urls, same = SAME_FILES) {
-    const seen = /* @__PURE__ */ new Set();
-    const out = [];
-    for (const url of urls) {
-      const group = same.find((g) => g.some((host) => url.startsWith(host)));
-      if (group) {
-        if (seen.has(group))
-          continue;
-        seen.add(group);
-      }
-      if (!out.includes(url))
-        out.push(url);
-    }
-    return out;
-  }
-  var FILE_HOST_LIMITS = { list: 6, url: 200 };
-  function cleanFileHost(input) {
-    if (typeof input !== "string" || input.length > FILE_HOST_LIMITS.url)
-      return null;
-    try {
-      const u = new URL(input.trim());
-      if (u.protocol !== "https:" || u.username || u.password)
-        return null;
-      u.search = "";
-      u.hash = "";
-      const href = u.href;
-      return href.endsWith("/") ? href : `${href}/`;
-    } catch {
-      return null;
-    }
-  }
-  function fileExtension(hint2) {
-    try {
-      const last = new URL(hint2).pathname.split("/").pop() ?? "";
-      const ext = /\.[a-z0-9]{1,8}$/i.exec(last)?.[0];
-      return ext ? ext.toLowerCase() : "";
-    } catch {
-      return "";
-    }
-  }
-  function fileAt(host, sha2562, hint2 = "") {
-    return `${host}${sha2562}${fileExtension(hint2)}`;
-  }
-  var NOT_PUBLIC = /(^|\.)(local|localhost|internal|test|home\.arpa)$/;
-  function publicAddressProblem(url) {
-    if (typeof url !== "string")
-      return "address";
-    let u;
-    try {
-      u = new URL(url);
-    } catch {
-      return "address";
-    }
-    if (u.protocol !== "https:" || u.username || u.password)
-      return "address";
-    const host = u.hostname.toLowerCase();
-    if (host.endsWith(".") || host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host) || !host.includes(".") || NOT_PUBLIC.test(host))
-      return "name";
-    if (u.port !== "")
-      return "port";
-    return null;
-  }
-  function hintProblem(hint2, sha2562) {
-    if (typeof hint2 !== "string" || /[?#]/.test(hint2))
-      return "address";
-    const problem = publicAddressProblem(hint2);
-    if (problem === "address")
-      return "address";
-    const last = new URL(hint2).pathname.split("/").pop() ?? "";
-    if (!/^[0-9a-f]{64}$/.test(sha2562) || !new RegExp(`^${sha2562}(\\.[a-z0-9]{1,8})?$`, "i").test(last))
-      return "not-hash";
-    return problem;
-  }
-  function onFileHost(url, hosts2) {
-    let href;
-    try {
-      const u = new URL(url);
-      if (u.protocol !== "https:" || u.username || u.password)
-        return false;
-      href = u.href;
-    } catch {
-      return false;
-    }
-    return hosts2.some((host) => href.startsWith(host));
-  }
-  function parseFileHostList(events2, pubkey) {
-    const newest2 = events2.filter((e) => e.kind === FILE_HOST_LIST_KIND && e.pubkey === pubkey && verifyEvent(e)).sort((a, b) => b.created_at - a.created_at)[0];
-    if (!newest2)
-      return [];
-    const hosts2 = [];
-    for (const tag2 of newest2.tags) {
-      if (tag2[0] !== "server")
-        continue;
-      const host = cleanFileHost(tag2[1]);
-      if (host && !hosts2.includes(host))
-        hosts2.push(host);
-      if (hosts2.length >= FILE_HOST_LIMITS.list)
-        break;
-    }
-    return hosts2;
   }
 
   // packages/core/dist/acoustics.js
@@ -11325,8 +11383,8 @@ postMessage({ t: "started" });
     return { seconds, to: meterAddress(q2.get("meterTo")), note: meterNote(q2.get("meterNote")) };
   }
   function meterNote(given) {
-    const kept2 = String(given ?? "").replace(/[^A-Za-z0-9 .,:_+-]/g, "").replace(/\s+/g, " ").trim().slice(0, METER.nameChars).trim();
-    return kept2 || null;
+    const kept3 = String(given ?? "").replace(/[^A-Za-z0-9 .,:_+-]/g, "").replace(/\s+/g, " ").trim().slice(0, METER.nameChars).trim();
+    return kept3 || null;
   }
   function meterAddress(given) {
     if (!given)
@@ -12803,12 +12861,12 @@ postMessage({ t: "started" });
   function showsPictures() {
     if (shown !== null) return shown;
     const came = arrivedSettings().pictures;
-    let kept2 = null;
+    let kept3 = null;
     try {
-      kept2 = localStorage.getItem(PICTURES_KEY);
+      kept3 = localStorage.getItem(PICTURES_KEY);
     } catch {
     }
-    shown = came ?? kept2 !== "0";
+    shown = came ?? kept3 !== "0";
     if (came !== void 0) keep(shown);
     reportSettings("pictures", () => ({ pictures: showsPictures() }), (now) => void (now.pictures !== void 0 && now.pictures !== shown && setShowsPictures(now.pictures)));
     return shown;
@@ -12920,28 +12978,28 @@ postMessage({ t: "started" });
   // packages/sdk/src/no-answer.ts
   var NO_ANSWER_HOLD = { first: 30, most: 600 };
   function createNoAnswer(now, hold = NO_ANSWER_HOLD) {
-    const kept2 = /* @__PURE__ */ new Map();
+    const kept3 = /* @__PURE__ */ new Map();
     return {
       held: (key) => {
-        const k = kept2.get(key);
+        const k = kept3.get(key);
         return !!k && now() < k.until;
       },
       due: (key) => {
-        const k = kept2.get(key);
+        const k = kept3.get(key);
         return !!k && now() >= k.until;
       },
-      has: (key) => kept2.has(key),
-      asking: (key) => kept2.get(key)?.until === Number.POSITIVE_INFINITY,
+      has: (key) => kept3.has(key),
+      asking: (key) => kept3.get(key)?.until === Number.POSITIVE_INFINITY,
       ask(key) {
-        const k = kept2.get(key);
-        kept2.set(key, { until: Number.POSITIVE_INFINITY, hold: k?.hold ?? 0 });
+        const k = kept3.get(key);
+        kept3.set(key, { until: Number.POSITIVE_INFINITY, hold: k?.hold ?? 0 });
       },
       noAnswer(key) {
-        const last = kept2.get(key)?.hold ?? 0;
+        const last = kept3.get(key)?.hold ?? 0;
         const next = last ? Math.min(hold.most, last * 2) : hold.first;
-        kept2.set(key, { until: now() + next * 1e3, hold: next });
+        kept3.set(key, { until: now() + next * 1e3, hold: next });
       },
-      forget: (key) => void kept2.delete(key)
+      forget: (key) => void kept3.delete(key)
     };
   }
 
@@ -12951,8 +13009,8 @@ postMessage({ t: "started" });
   var read = () => {
     if (notes) return notes;
     try {
-      const kept2 = JSON.parse(globalThis.localStorage?.getItem(KEY2) ?? "{}");
-      notes = kept2 && typeof kept2 === "object" && !Array.isArray(kept2) ? kept2 : {};
+      const kept3 = JSON.parse(globalThis.localStorage?.getItem(KEY2) ?? "{}");
+      notes = kept3 && typeof kept3 === "object" && !Array.isArray(kept3) ? kept3 : {};
     } catch {
       notes = {};
     }
@@ -12972,9 +13030,9 @@ postMessage({ t: "started" });
     const notes2 = withMonitors(read());
     return [...new Set(urls.map(cleanRelayUrl).filter(Boolean))].filter((u) => pickRelays({ own: [u], usual: [], notes: notes2, now: at, for: to }).relays.includes(u));
   };
-  var withMonitors = (kept2) => {
-    if (!found?.closed.length) return kept2;
-    const next = { ...kept2 };
+  var withMonitors = (kept3) => {
+    if (!found?.closed.length) return kept3;
+    const next = { ...kept3 };
     for (const url of found.closed) next[url] = { ...next[url] ?? { ok: 0, failed: 0, at: found.at }, closed: { ...next[url]?.closed ?? {}, write: found.at } };
     return next;
   };
@@ -13028,8 +13086,8 @@ postMessage({ t: "started" });
   var lists = /* @__PURE__ */ new Map();
   var keptList = (who2) => {
     try {
-      const kept2 = JSON.parse(globalThis.localStorage?.getItem(LIST_KEY) ?? "null");
-      return verifyEvent(kept2) && kept2.kind === RELAY_LIST_KIND && kept2.pubkey === who2 ? kept2 : null;
+      const kept3 = JSON.parse(globalThis.localStorage?.getItem(LIST_KEY) ?? "null");
+      return verifyEvent(kept3) && kept3.kind === RELAY_LIST_KIND && kept3.pubkey === who2 ? kept3 : null;
     } catch {
       return null;
     }
@@ -13043,8 +13101,8 @@ postMessage({ t: "started" });
   var mendedHere = {};
   var mended = () => {
     try {
-      const kept2 = JSON.parse(globalThis.localStorage?.getItem(MENDED_KEY) ?? "null");
-      return kept2 && typeof kept2 === "object" && !Array.isArray(kept2) ? kept2 : mendedHere;
+      const kept3 = JSON.parse(globalThis.localStorage?.getItem(MENDED_KEY) ?? "null");
+      return kept3 && typeof kept3 === "object" && !Array.isArray(kept3) ? kept3 : mendedHere;
     } catch {
       return mendedHere;
     }
@@ -13206,9 +13264,9 @@ postMessage({ t: "started" });
     const without = (all) => ({ open: all.open.filter((r) => !(o.not ?? []).includes(r)), closed: all.closed });
     if (!found) {
       try {
-        const kept2 = JSON.parse(globalThis.localStorage?.getItem(FOUND_KEY) ?? "null");
+        const kept3 = JSON.parse(globalThis.localStorage?.getItem(FOUND_KEY) ?? "null");
         const list = (v2) => Array.isArray(v2) ? v2.filter((r) => typeof r === "string" && /^wss:\/\//.test(r)).slice(0, 400) : [];
-        if (kept2 && typeof kept2.at === "number") found = { at: kept2.at, open: list(kept2.open), closed: list(kept2.closed) };
+        if (kept3 && typeof kept3.at === "number") found = { at: kept3.at, open: list(kept3.open), closed: list(kept3.closed) };
       } catch {
       }
     }
@@ -13292,27 +13350,27 @@ postMessage({ t: "started" });
     })();
     const watchers10 = /* @__PURE__ */ new Set();
     const noAnswer = createNoAnswer(now);
-    let kept2 = null;
+    let kept3 = null;
     const all = () => {
-      if (kept2) return kept2;
-      kept2 = {};
+      if (kept3) return kept3;
+      kept3 = {};
       try {
         const read6 = JSON.parse(store2?.getItem(KEY3) ?? "{}");
         if (read6 && typeof read6 === "object" && !Array.isArray(read6)) {
           for (const [k, v2] of Object.entries(read6)) {
             if (!isHex64(k) || !v2 || typeof v2 !== "object") continue;
-            kept2[k] = { name: cleanName(typeof v2.name === "string" ? v2.name : ""), picture: cleanPicture(v2.picture), about: cleanAbout(v2.about), at: typeof v2.at === "number" ? v2.at : 0, asked: typeof v2.asked === "number" ? v2.asked : 0 };
+            kept3[k] = { name: cleanName(typeof v2.name === "string" ? v2.name : ""), picture: cleanPicture(v2.picture), about: cleanAbout(v2.about), at: typeof v2.at === "number" ? v2.at : 0, asked: typeof v2.asked === "number" ? v2.asked : 0 };
           }
         }
       } catch {
       }
-      return kept2;
+      return kept3;
     };
     const save2 = () => {
       const entries = Object.entries(all());
-      if (entries.length > MOST) kept2 = Object.fromEntries(entries.sort((a, b) => b[1].asked - a[1].asked).slice(0, MOST));
+      if (entries.length > MOST) kept3 = Object.fromEntries(entries.sort((a, b) => b[1].asked - a[1].asked).slice(0, MOST));
       try {
-        store2?.setItem(KEY3, JSON.stringify(kept2));
+        store2?.setItem(KEY3, JSON.stringify(kept3));
       } catch {
       }
     };
@@ -13647,12 +13705,12 @@ ${e.o.says}`;
   function showsChat() {
     if (shown2 !== null) return shown2;
     const came = arrivedSettings().chat;
-    let kept2 = null;
+    let kept3 = null;
     try {
-      kept2 = localStorage.getItem(CHAT_KEY);
+      kept3 = localStorage.getItem(CHAT_KEY);
     } catch {
     }
-    shown2 = came ?? kept2 !== "0";
+    shown2 = came ?? kept3 !== "0";
     if (came !== void 0) keep2(shown2);
     reportSettings("chat", () => ({ chat: showsChat() }), (now) => void (now.chat !== void 0 && now.chat !== shown2 && setShowsChat(now.chat)));
     return shown2;
@@ -13789,11 +13847,11 @@ ${e.o.says}`;
     }
     if (row) out.push(row);
     if (out.length <= rows) return out;
-    const kept2 = out.slice(0, rows);
-    let last = [...kept2[rows - 1]];
+    const kept3 = out.slice(0, rows);
+    let last = [...kept3[rows - 1]];
     while (last.length > 1 && measure(`${last.join("")}\u2026`) > width) last.pop();
-    kept2[rows - 1] = `${last.join("").trimEnd()}\u2026`;
-    return kept2;
+    kept3[rows - 1] = `${last.join("").trimEnd()}\u2026`;
+    return kept3;
   }
 
   // packages/sdk/src/ui/feed.ts
@@ -13812,8 +13870,8 @@ ${e.o.says}`;
     };
     const sort = () => {
       posts.sort((a, b) => b.at - a.at);
-      const kept2 = posts.filter((p, i) => p.state !== "out" || i < FEED_LIMITS.kept);
-      posts = kept2;
+      const kept3 = posts.filter((p, i) => p.state !== "out" || i < FEED_LIMITS.kept);
+      posts = kept3;
     };
     return {
       attach(next) {
@@ -14087,12 +14145,12 @@ ${e.o.says}`;
   function ownLookOn() {
     if (on !== null) return on;
     const came = arrivedSettings().ownLook;
-    let kept2 = null;
+    let kept3 = null;
     try {
-      kept2 = globalThis.localStorage?.getItem(KEY4) ?? null;
+      kept3 = globalThis.localStorage?.getItem(KEY4) ?? null;
     } catch {
     }
-    on = came === true || kept2 === "on";
+    on = came === true || kept3 === "on";
     if (came === true) keep3(true);
     reportSettings(
       "own-look",
@@ -14177,8 +14235,8 @@ ${e.o.says}`;
   var PINS_KEY = "nswp:ui:pins";
   function loadPins() {
     try {
-      const kept2 = globalThis.localStorage?.getItem(PINS_KEY);
-      return kept2 === null || kept2 === void 0 ? null : cleanSettings({ pins: JSON.parse(kept2) }).pins ?? null;
+      const kept3 = globalThis.localStorage?.getItem(PINS_KEY);
+      return kept3 === null || kept3 === void 0 ? null : cleanSettings({ pins: JSON.parse(kept3) }).pins ?? null;
     } catch {
       return null;
     }
@@ -15006,12 +15064,12 @@ ${e.o.says}`;
       return;
     }
     const came = arrivedSettings().full;
-    let kept2 = false;
+    let kept3 = false;
     try {
-      kept2 = localStorage.getItem(FULL_KEY) === "1";
+      kept3 = localStorage.getItem(FULL_KEY) === "1";
     } catch {
     }
-    if (came === void 0) prefers = kept2;
+    if (came === void 0) prefers = kept3;
     else keepFull(came);
     reportSettings("screen", () => ({ full: prefers }));
     meetClient();
@@ -15162,6 +15220,10 @@ ${e.o.says}`;
       leaving = false;
     }
   }
+  function fullPlace(o) {
+    if (o.left >= o.from + o.gap && o.right <= o.to - o.gap) return "middle";
+    return o.to - o.from >= o.tile + 2 * o.gap ? "beside" : "under";
+  }
   var presentingNow = () => false;
   var fullscreenButton = {
     shown() {
@@ -15199,16 +15261,16 @@ ${e.o.says}`;
         return null;
       }
     };
-    let kept2 = null;
+    let kept3 = null;
     const read6 = () => {
-      if (kept2) return kept2;
+      if (kept3) return kept3;
       try {
         const got = JSON.parse(store2()?.getItem(KEY5) ?? "{}");
-        kept2 = got && typeof got === "object" && !Array.isArray(got) ? got : {};
+        kept3 = got && typeof got === "object" && !Array.isArray(got) ? got : {};
       } catch {
-        kept2 = {};
+        kept3 = {};
       }
-      return kept2;
+      return kept3;
     };
     const write = () => {
       const all = read6();
@@ -15269,9 +15331,34 @@ ${e.o.says}`;
 
   // packages/sdk/src/leaving.ts
   var onPurposeUntil = 0;
+  var LAST_WORDS_MS = 1e3;
+  var lastWords = /* @__PURE__ */ new Set();
+  function beforeLeaving(send) {
+    lastWords.add(send);
+    return () => void lastWords.delete(send);
+  }
+  function sendLastWords() {
+    if (!lastWords.size) return null;
+    return new Promise((done) => {
+      const timer = setTimeout(done, LAST_WORDS_MS);
+      void Promise.allSettled([...lastWords].map(async (send) => send())).then(() => {
+        clearTimeout(timer);
+        done();
+      });
+    });
+  }
   function leavingOnPurpose() {
     onPurposeUntil = Date.now() + 5e3;
   }
+
+  // packages/sdk/src/noted.ts
+  var noteTaker = null;
+  var noteWorld = (event, values) => {
+    try {
+      noteTaker?.(event, values);
+    } catch {
+    }
+  };
 
   // packages/sdk/src/signer-site.ts
   var BITLOGIN = "https://bitlogin.network";
@@ -15328,12 +15415,12 @@ ${e.o.says}`;
   function ownHostsOnly() {
     if (ownOnly !== null) return ownOnly;
     const came = arrivedSettings().filesOwnHosts;
-    let kept2 = null;
+    let kept3 = null;
     try {
-      kept2 = globalThis.localStorage?.getItem(OWN_HOSTS_KEY) ?? null;
+      kept3 = globalThis.localStorage?.getItem(OWN_HOSTS_KEY) ?? null;
     } catch {
     }
-    ownOnly = came === true || kept2 === "on";
+    ownOnly = came === true || kept3 === "on";
     if (came === true) keep4(true);
     reportSettings(
       "files-own-hosts",
@@ -15825,8 +15912,8 @@ ${e.o.says}`;
       const about = args[0];
       if (this.namedOnly && about && typeof about === "object" && about !== this.self && !this.announced.has(about.pubkey)) {
         if (event === "audio" || event === "music" || event === "video") {
-          const kept2 = this.waiting.get(about.pubkey) ?? [];
-          this.waiting.set(about.pubkey, [...kept2.filter((w) => w.kind !== event), { kind: event, stream: args[1] }]);
+          const kept3 = this.waiting.get(about.pubkey) ?? [];
+          this.waiting.set(about.pubkey, [...kept3.filter((w) => w.kind !== event), { kind: event, stream: args[1] }]);
         }
         return;
       }
@@ -15860,6 +15947,7 @@ ${e.o.says}`;
     setStatus(s) {
       if (this.status === s) return;
       this.status = s;
+      noteWorld("room", { state: s, people: this.peers.size, ms: Date.now() - this.joinedAt * 1e3 });
       this.emit("status", s);
     }
     connectRelay(url) {
@@ -15952,7 +16040,10 @@ ${e.o.says}`;
             return;
           case "full":
             if (!this.mayMoveOn()) return;
-            if (this.heardHello.has(from)) return this.moveOn(this.lobby + 1);
+            if (this.heardHello.has(from)) {
+              noteWorld("room", { state: "full", people: this.peers.size });
+              return this.moveOn(this.lobby + 1);
+            }
             if (this.fullBefore.size < 50) this.fullBefore.add(from);
             return;
         }
@@ -17210,16 +17301,16 @@ ${e.o.says}`;
      */
     identity() {
       try {
-        const kept2 = JSON.parse(session()?.getItem(PASS_KEY) ?? "null");
-        if (!kept2?.pass || typeof kept2.sessionKey !== "string") return void 0;
-        const out = kept2.device ? devicesOut().known(kept2.device.pubkey) : void 0;
-        const checked = verifyRoomPass(kept2.pass, { origin: location.origin, ...kept2.device ? { device: kept2.device } : {}, ...out ? { devicesOut: out } : {} });
+        const kept3 = JSON.parse(session()?.getItem(PASS_KEY) ?? "null");
+        if (!kept3?.pass || typeof kept3.sessionKey !== "string") return void 0;
+        const out = kept3.device ? devicesOut().known(kept3.device.pubkey) : void 0;
+        const checked = verifyRoomPass(kept3.pass, { origin: location.origin, ...kept3.device ? { device: kept3.device } : {}, ...out ? { devicesOut: out } : {} });
         if (!checked.ok) {
           session()?.removeItem(PASS_KEY);
           return void 0;
         }
         const { pubkey, name, picture: picture2, about } = checked.value;
-        return { pubkey, name, ...picture2 ? { picture: picture2 } : {}, ...about ? { about } : {}, pass: kept2.pass, sessionKey: kept2.sessionKey, ...kept2.device && checked.value.device ? { device: kept2.device } : {} };
+        return { pubkey, name, ...picture2 ? { picture: picture2 } : {}, ...about ? { about } : {}, pass: kept3.pass, sessionKey: kept3.sessionKey, ...kept3.device && checked.value.device ? { device: kept3.device } : {} };
       } catch {
         return void 0;
       }
@@ -17276,10 +17367,10 @@ ${e.o.says}`;
      */
     mainPlace() {
       try {
-        const kept2 = session()?.getItem(MAIN_KEY);
+        const kept3 = session()?.getItem(MAIN_KEY);
         const back = session()?.getItem(RETURN_KEY) ?? void 0;
-        if (kept2 && back && namedHere(back)) {
-          const main2 = readMainPlace(JSON.parse(kept2), back);
+        if (kept3 && back && namedHere(back)) {
+          const main2 = readMainPlace(JSON.parse(kept3), back);
           if (main2) return main2;
         }
         if (back) return void 0;
@@ -17306,13 +17397,23 @@ ${e.o.says}`;
     settings: currentSettings()
   });
   var GO_UNANSWERED_S = 10;
-  var listenForStaying = (answer, stayed, session2, saysWhy) => {
+  var noteDoor = (how) => {
+    const began = performance.now();
+    let told = false;
+    return (result) => {
+      if (told) return;
+      told = true;
+      const word = result === "dealt" ? "stayed" : result === "refused" ? "failed" : result;
+      noteWorld("door", { ...how ? { how } : {}, result: word, ms: performance.now() - began });
+    };
+  };
+  var listenForStaying = (answer, stayed, session2, saysWhy, went) => {
     let over = false;
     let timer;
     const stop = () => {
       over = true;
       if (timer !== void 0) clearInterval(timer);
-      removeEventListener("pagehide", stop);
+      removeEventListener("pagehide", gone);
     };
     const no6 = saysWhy ? "dealt" : "refused";
     const once = (why) => {
@@ -17320,7 +17421,11 @@ ${e.o.says}`;
       stop();
       stayed(why);
     };
-    addEventListener("pagehide", stop);
+    const gone = () => {
+      if (!over) went();
+      stop();
+    };
+    addEventListener("pagehide", gone);
     if (answer === false) {
       once(no6);
       return;
@@ -17353,7 +17458,13 @@ ${e.o.says}`;
         if (!chk.ok) throw new Error(`nswp-sdk: refusing portal destination (${chk.error.code})`);
       }
       const immersive = opts.immersive ?? !!opts.xrSession;
+      const lastWords2 = sendLastWords();
       const browser = window.nswp;
+      const note = noteDoor(opts.ask ? "link" : void 0);
+      const stay = (why) => {
+        note(why);
+        opts.stayed?.(why);
+      };
       if (typeof browser?.navigate === "function") {
         const handed = carried(opts, immersive);
         await new Promise((done) => setTimeout(done, 0));
@@ -17370,7 +17481,7 @@ ${e.o.says}`;
           saysWhy = browser.can?.("navigateReason") === true;
         } catch {
         }
-        if (opts.stayed) listenForStaying(answer, opts.stayed, opts.xrSession ?? null, saysWhy);
+        listenForStaying(answer, stay, opts.xrSession ?? null, saysWhy, () => note("went"));
         if (answer === void 0) opts.unanswered?.();
         return;
       }
@@ -17383,11 +17494,13 @@ ${e.o.says}`;
       const airlock = portal.airlockFor(opts);
       if (airlock) {
         const to = await toLocal(buildAirlockUrl(airlock, dest, carried(opts, immersive)));
+        if (lastWords2) await lastWords2;
+        note("went");
         leavingOnPurpose();
         location.assign(to);
         return;
       }
-      showFallback(dest, opts.stayed);
+      showFallback(dest, stay);
     },
     /**
      * Take the visitor back to their own client's start place (spec §6.3): the
@@ -17405,6 +17518,8 @@ ${e.o.says}`;
         }
       }
       const way = await toLocal(buildWayUrl(airlock, carried(opts, immersive)));
+      await sendLastWords();
+      noteDoor("home")("went");
       leavingOnPurpose();
       location.assign(way);
       return true;
@@ -17424,6 +17539,8 @@ ${e.o.says}`;
         }
       }
       const way = await toLocal(buildWayUrl(main2.url, carried(opts, immersive)));
+      await sendLastWords();
+      noteDoor("main")("went");
       leavingOnPurpose();
       location.assign(way);
       return true;
@@ -17477,7 +17594,8 @@ ${e.o.says}`;
       const airlock = portal.airlockFor(opts);
       if (!airlock || !opts.airlock && !namedHere(airlock)) return false;
       const immersive = opts.immersive ?? !!opts.xrSession;
-      const here = await portal.here();
+      const item = cached?.context?.item;
+      const here = { ...await portal.here(), ...item ? { item } : {} };
       if (opts.xrSession) {
         try {
           await opts.xrSession.end();
@@ -17485,6 +17603,7 @@ ${e.o.says}`;
         }
       }
       const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "identity" ? true : what }));
+      await sendLastWords();
       leavingOnPurpose();
       location.assign(to);
       return true;
@@ -17506,6 +17625,7 @@ ${e.o.says}`;
         }
       }
       const doors3 = await toLocal(buildWayUrl(airlock, { ...carried(opts, immersive), doors: true }));
+      await sendLastWords();
       leavingOnPurpose();
       location.assign(doors3);
       return true;
@@ -17551,7 +17671,7 @@ ${e.o.says}`;
     go2.onclick = () => {
       if (!chk?.ok || go2.disabled || cancelled) return;
       go2.disabled = true;
-      void toLocal(buildArrivalUrl(chk.value.url, dest.entryPoint ? { entry: dest.entryPoint } : {})).then((to) => {
+      void toLocal(buildArrivalUrl(chk.value.url, { ...dest.entryPoint ? { entry: dest.entryPoint } : {}, ...dest.item ? { item: dest.item } : {} })).then((to) => {
         if (cancelled) return;
         leavingOnPurpose();
         location.assign(to);
@@ -17603,8 +17723,8 @@ ${e.o.says}`;
     const keyFor = (who2) => `nswp:follows:${who2}`;
     const readKept = (who2) => {
       try {
-        const kept2 = JSON.parse(store2?.getItem(keyFor(who2)) ?? "null");
-        return verifyEvent(kept2) && kept2.kind === FOLLOWS_KIND && kept2.pubkey === who2 ? kept2 : null;
+        const kept3 = JSON.parse(store2?.getItem(keyFor(who2)) ?? "null");
+        return verifyEvent(kept3) && kept3.kind === FOLLOWS_KIND && kept3.pubkey === who2 ? kept3 : null;
       } catch {
         return null;
       }
@@ -17622,7 +17742,7 @@ ${e.o.says}`;
     let looking = null;
     let offered = null;
     const look = async (who2) => {
-      const kept2 = readKept(who2);
+      const kept3 = readKept(who2);
       const onNewer = (later) => {
         const newer = newestFollows(later.events.filter((e) => verifyEvent(e)), who2);
         if (!newer || !known || known.who !== who2 || known.list && newer.created_at <= known.list.created_at) return;
@@ -17630,13 +17750,13 @@ ${e.o.says}`;
         known = { ...known, list: newer, answered: true };
         changed();
       };
-      const got = await askOwn({ kinds: [FOLLOWS_KIND], authors: [who2], limit: 4 }, who2, { usual: usual(), mine: { kept: kept2 }, query, publish, timeoutMs: 4e3, now, onNewer }).catch(() => null);
+      const got = await askOwn({ kinds: [FOLLOWS_KIND], authors: [who2], limit: 4 }, who2, { usual: usual(), mine: { kept: kept3 }, query, publish, timeoutMs: 4e3, now, onNewer }).catch(() => null);
       const answered = !!got && got.state !== "unreached";
       const own2 = got?.own ?? [];
       const found2 = newestFollows((got?.events ?? []).filter((e) => verifyEvent(e)), who2);
-      const list = found2 && kept2 ? kept2.created_at > found2.created_at ? kept2 : found2 : found2 ?? kept2;
-      if (kept2 && list === kept2 && answered && (!found2 || found2.id !== kept2.id)) void sendWell(kept2, { own: own2, usual: usual(), publish, query, now }).catch(() => null);
-      if (list && list !== kept2) keep7(list);
+      const list = found2 && kept3 ? kept3.created_at > found2.created_at ? kept3 : found2 : found2 ?? kept3;
+      if (kept3 && list === kept3 && answered && (!found2 || found2.id !== kept3.id)) void sendWell(kept3, { own: own2, usual: usual(), publish, query, now }).catch(() => null);
+      if (list && list !== kept3) keep7(list);
       if (hand.pubkey() !== who2) return;
       known = { who: who2, list, answered, own: own2, at: now() };
       changed();
@@ -17722,16 +17842,17 @@ ${e.o.says}`;
     const keyFor = (who2, slot) => `nswp:save:${who2 ?? "guest"}:${slot}`;
     const readLocal = (who2, slot) => {
       try {
-        const kept2 = JSON.parse(store2?.getItem(keyFor(who2, slot)) ?? "null");
-        return kept2 && typeof kept2.data === "string" && typeof kept2.at === "number" ? { data: kept2.data, at: kept2.at } : null;
+        const kept3 = JSON.parse(store2?.getItem(keyFor(who2, slot)) ?? "null");
+        return kept3 && typeof kept3.data === "string" && typeof kept3.at === "number" ? { data: kept3.data, at: kept3.at, ...typeof kept3.sent === "number" ? { sent: kept3.sent } : {} } : null;
       } catch {
         return null;
       }
     };
-    const writeLocal = (who2, slot, kept2) => {
+    const writeLocal = (who2, slot, kept3) => {
       try {
         if (!store2) return false;
-        store2.setItem(keyFor(who2, slot), JSON.stringify(kept2));
+        const sent = kept3.sent ?? readLocal(who2, slot)?.sent;
+        store2.setItem(keyFor(who2, slot), JSON.stringify({ data: kept3.data, at: kept3.at, ...sent !== void 0 ? { sent } : {} }));
         return true;
       } catch {
         return false;
@@ -17759,23 +17880,96 @@ ${e.o.says}`;
       const there = who2 ? await fromAccount(slot).catch(() => null) : null;
       const newest2 = there && (!here || there.at >= here.at) ? { ...there, from: "account" } : here ? { ...here, from: "device" } : null;
       if (newest2?.from === "account") writeLocal(who2, slot, { data: newest2.data, at: newest2.at });
-      if (who2 && newest2?.from === "device" && !taking.has(slot)) {
+      if (who2 && newest2?.from === "device" && !taking.has(slot) && !waiting3.has(keyFor(who2, slot))) {
         taking.add(slot);
         void toAccount(newest2.data, slot, who2).catch(() => false).then(() => taking.delete(slot));
       }
-      return newest2 && newest2.data !== "" ? newest2 : null;
+      return newest2 && newest2.data !== "" ? { data: newest2.data, at: newest2.at, from: newest2.from } : null;
     };
     const taking = /* @__PURE__ */ new Set();
-    const toAccount = async (data, slot, who2) => {
+    const waiting3 = /* @__PURE__ */ new Map();
+    const ownKnown = /* @__PURE__ */ new Map();
+    const lastSent = /* @__PURE__ */ new Map();
+    const sentAt = (who2, slot) => {
+      const at = Math.max(lastSent.get(keyFor(who2, slot)) ?? -Infinity, readLocal(who2, slot)?.sent ?? -Infinity);
+      return at > now() ? -Infinity : at;
+    };
+    const page = opts.page !== void 0 ? opts.page : typeof document !== "undefined" ? document : null;
+    const hidden2 = () => page?.visibilityState === "hidden";
+    const onHidden = () => {
+      if (hidden2()) void flush();
+    };
+    const flush = async () => {
+      await Promise.all([...waiting3.values()].map((w) => sendNow(w, true)));
+    };
+    let stopLeaving = null;
+    const listen = () => {
+      if (waiting3.size > 0 && !stopLeaving) {
+        page?.addEventListener("visibilitychange", onHidden);
+        const stop = beforeLeaving(flush);
+        stopLeaving = () => {
+          page?.removeEventListener("visibilitychange", onHidden);
+          stop();
+        };
+      } else if (waiting3.size === 0) {
+        stopLeaving?.();
+        stopLeaving = null;
+      }
+    };
+    const drop = (w) => {
+      clearTimeout(w.timer);
+      const key = keyFor(w.who, w.slot);
+      if (waiting3.get(key) === w) waiting3.delete(key);
+      listen();
+    };
+    const wait = (w, ms) => {
+      const key = keyFor(w.who, w.slot);
+      const before = waiting3.get(key);
+      if (before) clearTimeout(before.timer);
+      waiting3.set(key, w);
+      w.timer = setTimeout(() => void sendNow(w), ms);
+      w.timer.unref?.();
+      listen();
+    };
+    const sendNow = async (w, leaving3 = false) => {
+      const key = keyFor(w.who, w.slot);
+      drop(w);
+      const signed = await w.signed;
+      if (!signed) return false;
+      const before = sentAt(w.who, w.slot);
+      lastSent.set(key, now());
+      const own2 = leaving3 && ownKnown.get(w.who) || await ownRelays(w.who);
+      ownKnown.set(w.who, own2);
+      const sent = await sendWell(signed, { own: own2, usual: usual(), publish, query, now }).catch(() => null);
+      if (sent && sent.took > 0) {
+        const here = readLocal(w.who, w.slot);
+        if (here) writeLocal(w.who, w.slot, { ...here, sent: now() });
+        return true;
+      }
+      lastSent.set(key, before);
+      if (!waiting3.has(key)) wait(w, SAVE_LIMITS.sendMs);
+      return false;
+    };
+    const toAccount = async (data, slot, who2, atOnce = false) => {
       const s = signer();
       if (!s || s.state !== "unlocked" || s.pubkey !== who2) return false;
-      const signed = await s.save(slot, data).catch(() => null);
-      if (!signed) return false;
-      writeLocal(who2, slot, { data, at: signed.created_at });
-      const sent = await sendWell(signed, { own: await ownRelays(who2), usual: usual(), publish, query, now }).catch(() => null);
-      return !!sent && sent.took > 0;
+      const signed = s.save(slot, data).then(
+        (event) => {
+          const here = readLocal(who2, slot);
+          if (event && (!here || here.data === data)) writeLocal(who2, slot, { data, at: event.created_at });
+          return event;
+        },
+        () => null
+      );
+      const w = { who: who2, slot, signed };
+      const due = sentAt(who2, slot) + SAVE_LIMITS.sendMs - now();
+      wait(w, Math.max(0, Math.min(due, SAVE_LIMITS.sendMs)));
+      if (atOnce || hidden2() || due <= 0) return await sendNow(w) ? "sent" : false;
+      if (await signed) return "waits";
+      drop(w);
+      return false;
     };
-    const save2 = async (data, slotIn) => {
+    const save2 = async (data, slotIn, how = {}) => {
       const slot = cleanSlot(slotIn ?? SAVE_SLOT);
       if (!slot || !fitsInSave(data)) return { kept: "nowhere", said: "That is too much to save, or not a slot's name." };
       const s = signer();
@@ -17783,10 +17977,12 @@ ${e.o.says}`;
       const at = Math.floor(now() / 1e3);
       const here = writeLocal(who2, slot, { data, at });
       if (!s || !who2) return here ? { kept: "device", said: "Saved on this device. Sign in to keep it with your account." } : { kept: "nowhere", said: "This browser wouldn't keep it." };
-      if (await toAccount(data, slot, who2).catch(() => false)) return { kept: "account", said: "Saved to your account." };
+      const went = await toAccount(data, slot, who2, how.now === true).catch(() => false);
+      if (went === "sent") return { kept: "account", said: "Saved to your account." };
+      if (went === "waits") return { kept: "device", later: true, said: "Saved. It reaches your account in a few minutes, or as you leave." };
       return here ? { kept: "device", said: "Saved on this device. It didn't reach your account this time." } : { kept: "nowhere", said: "That wasn't saved." };
     };
-    return { load: load3, save: save2, clear: (slot) => save2("", slot) };
+    return { load: load3, save: save2, flush, clear: (slot) => save2("", slot, { now: true }) };
   }
 
   // packages/sdk/src/signing-in.ts
@@ -17824,6 +18020,7 @@ ${e.o.says}`;
     walletReceive: async () => null,
     walletClaim: async () => null,
     walletSend: async () => null,
+    walletSendAnswer: async () => ({ is: "declined" }),
     walletTake: async () => null,
     filesList: async () => null,
     fileOpen: async () => null,
@@ -17843,12 +18040,15 @@ ${e.o.says}`;
     propose: () => Promise.resolve(null),
     wallet: () => Promise.resolve(null),
     pay: () => Promise.resolve(null),
+    payAnswer: () => Promise.resolve({ is: "declined" }),
     saveFile: () => Promise.resolve(null),
     filesAtOnce: false,
     saveFiles: () => Promise.resolve(null),
     pickFile: () => Promise.resolve(null),
     tip: () => Promise.resolve(false),
+    tipAnswer: () => Promise.resolve({ is: "declined" }),
     buy: () => Promise.resolve(null),
+    buyAnswer: () => Promise.resolve({ is: "unanswered" }),
     have: () => Promise.resolve(null),
     panel: false,
     lock() {
@@ -17891,6 +18091,7 @@ ${e.o.says}`;
     }
   }
   var ASK_PERSON_MS = 5 * 6e4;
+  var RAN_OUT_WITHIN_MS = 1e4;
   var SIGN_IN_GRACE_MS = 3e3;
   function createWorldSigner(opts) {
     const real = opts.at ? namedAddresses(opts.at) : signerAt(opts.under) ?? signerAddresses(opts.airlock);
@@ -17898,14 +18099,14 @@ ${e.o.says}`;
     const test = new URLSearchParams(opts.search ?? location.search).get("signer") === "test";
     const watchers10 = /* @__PURE__ */ new Set();
     const pending = /* @__PURE__ */ new Map();
-    const kept2 = /* @__PURE__ */ new Map();
+    const kept3 = /* @__PURE__ */ new Map();
     const shownFor = /* @__PURE__ */ new Set();
     const askAbout = (request, read6, ms = 8e3) => new Promise((done) => {
       const timer = setTimeout(() => {
-        kept2.delete(request.id);
+        kept3.delete(request.id);
         done(null);
       }, ms);
-      kept2.set(request.id, { answer: (reply) => done(reply ? read6(reply) : null), timer });
+      kept3.set(request.id, { answer: (reply) => done(reply ? read6(reply) : null), timer });
       tell2(request);
     });
     const put = /* @__PURE__ */ new Map();
@@ -18028,6 +18229,7 @@ ${e.o.says}`;
       for (const [id2, earlier] of put) {
         put.delete(id2);
         clearTimeout(earlier.timer);
+        if (confirming?.ask === id2) earlier.unpaid = true;
         earlier.finish(null);
         if (confirming?.ask === id2) {
           confirming = null;
@@ -18039,9 +18241,41 @@ ${e.o.says}`;
         o.unanswered?.();
         done(null);
       }, o.within ?? 8e3);
-      put.set(request.id, { shown: false, finish: (reply) => done(reply ? read6(reply) : null), timer, ...o.drawn ? { drawn: o.drawn } : {}, ...o.progress ? { progress: o.progress } : {} });
+      put.set(request.id, { shown: false, finish: (reply) => done(reply ? read6(reply) : null), timer, ...o.whole ? { whole: true } : {}, ...o.drawn ? { drawn: o.drawn } : {}, ...o.progress ? { progress: o.progress } : {} });
       tell2(request);
     });
+    const putPayment = async (request) => {
+      const answered2 = putToThem(
+        request,
+        (reply) => {
+          if (reply.t === "paid") {
+            const preimage = reply.preimage ?? null;
+            return { is: "paid", preimage, proven: !!preimage && request.t !== "tip" && provesPayment(request.invoice, preimage) };
+          }
+          if (reply.t !== "refused") return null;
+          if (reply.why === "declined") return { is: "declined" };
+          if (reply.words) return { is: "refused", words: reply.words };
+          if (!asked2 || asked2.unpaid || asked2.since === void 0) return { is: "declined" };
+          return Date.now() - asked2.since >= ASK_PERSON_MS - RAN_OUT_WITHIN_MS ? null : { is: "refused", words: null };
+        },
+        { whole: true }
+      );
+      const asked2 = put.get(request.id);
+      return await answered2 ?? (asked2?.unpaid || asked2?.no ? { is: "declined" } : { is: "unanswered" });
+    };
+    const payAnswer = async (given) => {
+      const invoice = cleanInvoice(given);
+      return state === "unlocked" && frame2 && invoice ? putPayment({ t: "pay", id: `y${++n}`, invoice }) : { is: "declined" };
+    };
+    const walletSendAnswer = async (given) => {
+      const invoice = cleanInvoice(given);
+      return vrAsk("wallet") && invoice ? putPayment({ t: "walletSend", id: `wp${++n}`, invoice }) : { is: "declined" };
+    };
+    const tipAnswer = async (o) => {
+      const sats = cleanTip(o.sats);
+      if (state !== "unlocked" || !frame2 || sats === null || o.to !== void 0 && !isHex64(o.to)) return { is: "declined" };
+      return putPayment({ t: "tip", id: `t${++n}`, sats, ...o.to ? { to: o.to } : {} });
+    };
     const onMessage = (e) => {
       if (!frame2 || e.source !== frame2.contentWindow || e.origin !== origin) return;
       const reply = readSignerReply(e.data);
@@ -18099,6 +18333,7 @@ ${e.o.says}`;
           put.delete(forAsk);
           clearTimeout(personal.timer);
           if (confirming?.ask === forAsk) {
+            personal.unpaid = true;
             confirming = null;
             changed();
           }
@@ -18116,30 +18351,37 @@ ${e.o.says}`;
         if (reply.t === "confirm" && askedFor === void 0) {
           const { t: _t, id: _id2, ...asked2 } = reply;
           clearTimeout(personal.timer);
-          personal.timer = setTimeout(() => end(null), VR_CONFIRM.withinMs);
+          personal.timer = setTimeout(() => {
+            personal.unpaid = true;
+            end(null);
+          }, VR_CONFIRM.withinMs);
           confirming = { ...asked2, ask: forAsk, shown: Date.now() };
           personal.drawn?.();
           changed();
           return;
         }
         if (reply.t === "refused") heard(reply.words);
-        if (reply.t !== "asking" || askedFor !== void 0) return end(reply.t === "refused" && !reply.why || reply.t === "confirm" ? null : reply);
+        if (reply.t !== "asking" || askedFor !== void 0) return end(reply.t === "refused" && !reply.why && !personal.whole || reply.t === "confirm" ? null : reply.t === "refused" && personal.no ? { ...reply, why: "declined" } : reply);
         if (personal.shown) return;
         personal.shown = true;
         clearTimeout(personal.timer);
+        personal.since = Date.now();
         personal.timer = setTimeout(() => end(null), ASK_PERSON_MS);
-        if (!showPage()) end(null);
+        if (!showPage()) {
+          personal.unpaid = true;
+          end(null);
+        }
         return;
       }
       if (reply.t === "asking") {
-        const asked2 = kept2.get(reply.id) ?? pending.get(reply.id);
+        const asked2 = kept3.get(reply.id) ?? pending.get(reply.id);
         if (!asked2 || shownFor.has(reply.id)) return;
         shownFor.add(reply.id);
         const giveUp = () => {
           shownFor.delete(reply.id);
-          const q2 = kept2.get(reply.id);
+          const q2 = kept3.get(reply.id);
           if (q2) {
-            kept2.delete(reply.id);
+            kept3.delete(reply.id);
             return q2.answer(null);
           }
           const p = pending.get(reply.id);
@@ -18157,9 +18399,9 @@ ${e.o.says}`;
         return;
       }
       shownFor.delete(reply.id);
-      const question = kept2.get(reply.id);
+      const question = kept3.get(reply.id);
       if (question) {
-        kept2.delete(reply.id);
+        kept3.delete(reply.id);
         clearTimeout(question.timer);
         if (reply.t === "refused") heard(reply.words);
         return question.answer(reply.t === "refused" && !reply.why ? null : reply);
@@ -18356,6 +18598,8 @@ ${e.o.says}`;
         answering.set(id2, c.ask);
         const personal = put.get(c.ask);
         if (personal) {
+          personal.no = !yes;
+          personal.since = Date.now();
           clearTimeout(personal.timer);
           personal.timer = setTimeout(() => {
             put.delete(c.ask);
@@ -18398,11 +18642,11 @@ ${e.o.says}`;
         if (!vrAsk("wallet") || !quote || quote.length > 200) return Promise.resolve(null);
         return askAbout({ t: "walletClaim", id: `wc${++n}`, quote }, (reply) => reply.t === "wallet-state" ? walletOf(reply) : null);
       },
-      walletSend(invoice) {
-        const asked2 = cleanInvoice(invoice);
-        if (!vrAsk("wallet") || !asked2) return Promise.resolve(null);
-        return putToThem({ t: "walletSend", id: `wp${++n}`, invoice: asked2 }, (reply) => reply.t === "paid" ? { preimage: reply.preimage ?? null } : null);
+      async walletSend(invoice) {
+        const answer = await walletSendAnswer(invoice);
+        return answer.is === "paid" ? { preimage: answer.preimage } : null;
       },
+      walletSendAnswer,
       walletTake(token) {
         const asked2 = token.trim();
         if (!vrAsk("wallet") || !VR_TOKEN.test(asked2)) return Promise.resolve(null);
@@ -18478,19 +18722,31 @@ ${e.o.says}`;
         if (state !== "unlocked" || !frame2) return Promise.resolve(null);
         return putToThem({ t: "file-pick", id: `fp${++n}` }, (reply) => reply.t === "file" ? { name: reply.name, type: reply.type, bytes: reply.bytes, url: reply.url && fileUrlNames(reply.url, reply.bytes) ? reply.url : null } : null);
       },
-      tip(o) {
-        const sats = cleanTip(o.sats);
-        if (state !== "unlocked" || !frame2 || sats === null || o.to !== void 0 && !isHex64(o.to)) return Promise.resolve(false);
-        return putToThem({ t: "tip", id: `t${++n}`, sats, ...o.to ? { to: o.to } : {} }, (reply) => reply.t === "paid" ? true : null).then((paid) => paid === true);
+      async tip(o) {
+        return (await tipAnswer(o)).is === "paid";
       },
-      buy(listing) {
+      tipAnswer,
+      async buy(listing) {
+        const answer = await this.buyAnswer(listing);
+        if (answer.is !== "bought") return null;
+        const { is: _is, ...got } = answer;
+        return got;
+      },
+      async buyAnswer(listing) {
         const asked2 = cleanListing(listing) || cleanThingSold(listing);
-        if (state !== "unlocked" || !frame2 || !asked2) return Promise.resolve(null);
-        return putToThem({ t: "buy", id: `b${++n}`, listing: asked2 }, (reply) => {
-          if (reply.t !== "bought") return null;
-          const checked = readReceipt(reply.receipt, { listing: asked2, buyer: pubkey ?? "" });
-          return checked.ok ? { ...checked.receipt, event: reply.receipt, delivery: reply.delivery ?? null, proof: reply.proof ?? null } : null;
-        });
+        if (state !== "unlocked" || !frame2 || !asked2) return { is: "unanswered" };
+        const answer = await putToThem(
+          { t: "buy", id: `b${++n}`, listing: asked2 },
+          (reply) => {
+            if (reply.t === "unconfirmed") return { is: "unconfirmed", order: reply.order ?? null };
+            if (reply.t === "refused") return reply.why === "declined" ? { is: "declined" } : reply.words ? { is: "refused", words: reply.words } : null;
+            if (reply.t !== "bought") return null;
+            const checked = readReceipt(reply.receipt, { listing: asked2, buyer: pubkey ?? "" });
+            return checked.ok ? { is: "bought", ...checked.receipt, event: reply.receipt, delivery: reply.delivery ?? null, proof: reply.proof ?? null } : { is: "unconfirmed", order: null };
+          },
+          { whole: true }
+        );
+        return answer ?? { is: "unanswered" };
       },
       have(listing) {
         const asked2 = cleanListing(listing) || cleanThingSold(listing);
@@ -18501,11 +18757,11 @@ ${e.o.says}`;
           return checked.ok ? { ...checked.receipt, event: reply.receipt, proof: reply.proof ?? null } : null;
         });
       },
-      pay(invoice) {
-        const asked2 = cleanInvoice(invoice);
-        if (state !== "unlocked" || !frame2 || !asked2) return Promise.resolve(null);
-        return putToThem({ t: "pay", id: `y${++n}`, invoice: asked2 }, (reply) => reply.t === "paid" ? { preimage: reply.preimage ?? null, proven: !!reply.preimage && provesPayment(asked2, reply.preimage) } : null);
+      async pay(invoice) {
+        const answer = await payAnswer(invoice);
+        return answer.is === "paid" ? { preimage: answer.preimage, proven: answer.proven } : null;
       },
+      payAnswer,
       lock() {
         if (state === "unlocked") tell2({ t: "lock", id: `l${++n}` });
       },
@@ -18670,11 +18926,11 @@ ${e.o.says}`;
           w.done(null);
         }
         pending.clear();
-        for (const k of kept2.values()) {
+        for (const k of kept3.values()) {
           clearTimeout(k.timer);
           k.answer(null);
         }
-        kept2.clear();
+        kept3.clear();
         state = "none";
       }
     };
@@ -19542,8 +19798,8 @@ ${e.o.says}`;
   var LISTS_KEY = "nswp:owner-lists";
   function rememberedLists() {
     try {
-      const kept2 = JSON.parse(globalThis.localStorage?.getItem(LISTS_KEY) ?? "{}");
-      return kept2 && typeof kept2 === "object" && !Array.isArray(kept2) ? kept2 : {};
+      const kept3 = JSON.parse(globalThis.localStorage?.getItem(LISTS_KEY) ?? "{}");
+      return kept3 && typeof kept3 === "object" && !Array.isArray(kept3) ? kept3 : {};
     } catch {
       return {};
     }
@@ -19551,16 +19807,16 @@ ${e.o.says}`;
   function rememberList(d, event) {
     try {
       const all = { ...rememberedLists(), [d]: event };
-      const kept2 = Object.entries(all).sort((a, b) => (b[1]?.created_at ?? 0) - (a[1]?.created_at ?? 0)).slice(0, 24);
-      globalThis.localStorage?.setItem(LISTS_KEY, JSON.stringify(Object.fromEntries(kept2)));
+      const kept3 = Object.entries(all).sort((a, b) => (b[1]?.created_at ?? 0) - (a[1]?.created_at ?? 0)).slice(0, 24);
+      globalThis.localStorage?.setItem(LISTS_KEY, JSON.stringify(Object.fromEntries(kept3)));
     } catch {
     }
   }
   var GOOD_KEY = "nswp:receipts:good";
   function goodAt() {
     try {
-      const kept2 = JSON.parse(globalThis.localStorage?.getItem(GOOD_KEY) ?? "{}");
-      return kept2 && typeof kept2 === "object" && !Array.isArray(kept2) ? kept2 : {};
+      const kept3 = JSON.parse(globalThis.localStorage?.getItem(GOOD_KEY) ?? "{}");
+      return kept3 && typeof kept3 === "object" && !Array.isArray(kept3) ? kept3 : {};
     } catch {
       return {};
     }
@@ -19796,17 +20052,17 @@ ${e.o.says}`;
     const isBlocked = (key) => !!lists2 && !!key && ownerBlocked.includes(key) && !isKeeper(key);
     const isInvited = (key) => isKeeper(key) || inviteState === "read" && invited.includes(key) || inviteState === "unanswered" && invited.includes(key);
     const chooseList = (scope, events2, answered) => {
-      const kept2 = rememberedLists();
+      const kept3 = rememberedLists();
       const people2 = /* @__PURE__ */ new Set();
       let state2 = "not-found";
       let found2 = false;
       for (const subject of lists2.subjects) {
         const d = listD(scope, subject);
         const root = rootOf(subject);
-        const all = [...events2, ...kept2[d] ? [kept2[d]] : []];
+        const all = [...events2, ...kept3[d] ? [kept3[d]] : []];
         const r = resolveOwnerList(all, { scope, subject, root, now: sec() });
         const newest2 = all.filter((e) => e && e.kind === LIST_KIND && root.includes(e.pubkey) && e.created_at <= sec() + OWNER_LIST_LIMITS.ahead && Array.isArray(e.tags) && e.tags.some((t) => t[0] === "d" && t[1] === d)).sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))[0];
-        if (newest2 && (!kept2[d] || newest2.created_at > kept2[d].created_at || newest2.created_at === kept2[d].created_at && newest2.id < kept2[d].id)) rememberList(d, newest2);
+        if (newest2 && (!kept3[d] || newest2.created_at > kept3[d].created_at || newest2.created_at === kept3[d].created_at && newest2.id < kept3[d].id)) rememberList(d, newest2);
         if (r.ok) {
           for (const key of r.entries) people2.add(key);
           state2 = "read";
@@ -20098,7 +20354,7 @@ ${e.o.says}`;
         () => {
           const buying = gate2.buy(offer.listing).then((bought) => {
             if (bought) controls2.say(`Bought: ${offer.name}. The way is open ${untilWords(gate2.until)}.`);
-            else controls2.say("That didn't finish, and the way is still shut. If you did pay, press Buy again: it finds what you paid for and charges nothing more.");
+            else controls2.say("That didn't finish, and the way is still shut. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.");
           });
           return { shown: true, gone: buying };
         },
@@ -20297,13 +20553,13 @@ ${e.o.says}`;
   };
   function load() {
     if (prefs) return prefs;
-    let kept2 = {};
+    let kept3 = {};
     try {
-      kept2 = JSON.parse(localStorage.getItem(DESK_PREFS_KEY) ?? "{}") ?? {};
+      kept3 = JSON.parse(localStorage.getItem(DESK_PREFS_KEY) ?? "{}") ?? {};
     } catch {
     }
     const came = arrivedSettings();
-    prefs = { look: clampLook(came.look ?? kept2.look), fov: came.fov !== void 0 ? clampFov(came.fov) : clampFov(kept2.fov) };
+    prefs = { look: clampLook(came.look ?? kept3.look), fov: came.fov !== void 0 ? clampFov(came.fov) : clampFov(kept3.fov) };
     if (came.look !== void 0 || came.fov !== void 0) keep5(prefs);
     reportSettings(
       "desk",
@@ -21554,8 +21810,8 @@ ${e.o.says}`;
         const refusal = songRefusal({ type: file.type, size: file.size, ...file.name ? { name: file.name } : {} }, songs.length);
         if (refusal) return refusal;
         const id2 = `song-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-        const kept2 = await fileStore("readwrite", (s) => s.put(file, `song:${id2}`));
-        if (kept2 === void 0) return "This browser couldn't keep that file.";
+        const kept3 = await fileStore("readwrite", (s) => s.put(file, `song:${id2}`));
+        if (kept3 === void 0) return "This browser couldn't keep that file.";
         songs = cleanSongs([...songs, { id: id2, title: songTitle(file.name ?? ""), size: file.size, at: Math.floor(Date.now() / 1e3) }]);
         keepSongs();
         changed();
@@ -22399,10 +22655,10 @@ ${e.o.says}`;
   var CARRIED_SAY_MS = 1500;
   function whatStayed(storage = globalThis.localStorage) {
     try {
-      const kept2 = JSON.parse(storage?.getItem(CARRIED_KEY) ?? "null");
-      if (!kept2 || typeof kept2 !== "object" || kept2.told || !Array.isArray(kept2.left)) return null;
-      const words2 = stayedWords(kept2.left.filter((x) => typeof x === "string"));
-      storage?.setItem(CARRIED_KEY, JSON.stringify({ ...kept2, told: true }));
+      const kept3 = JSON.parse(storage?.getItem(CARRIED_KEY) ?? "null");
+      if (!kept3 || typeof kept3 !== "object" || kept3.told || !Array.isArray(kept3.left)) return null;
+      const words2 = stayedWords(kept3.left.filter((x) => typeof x === "string"));
+      storage?.setItem(CARRIED_KEY, JSON.stringify({ ...kept3, told: true }));
       return words2;
     } catch {
       return null;
@@ -23056,7 +23312,7 @@ ${e.o.says}`;
     const issuers = o.issuers ?? RECEIPT_ISSUERS;
     const source = o.source ?? fetchCancelled;
     const now = o.now ?? (() => Math.floor(Date.now() / 1e3));
-    const kept2 = /* @__PURE__ */ new Map();
+    const kept3 = /* @__PURE__ */ new Map();
     const nextTry = /* @__PURE__ */ new Map();
     const fetching = /* @__PURE__ */ new Map();
     const split = /* @__PURE__ */ new Set();
@@ -23070,7 +23326,7 @@ ${e.o.says}`;
       }
     };
     const said3 = (mark, issuer, at) => {
-      const copies = [kept2.get(`${issuer} *`), kept2.get(`${issuer} ${mark[0]}`)].filter((c) => !!c);
+      const copies = [kept3.get(`${issuer} *`), kept3.get(`${issuer} ${mark[0]}`)].filter((c) => !!c);
       const answers = copies.map((c) => cancelledAnswer(c, mark, at));
       const issued = copies.length ? Math.max(...copies.map((c) => c.issuedAt)) : null;
       return { said: answers.includes("cancelled") ? "cancelled" : answers.includes("clear") ? "clear" : "unknown", issued };
@@ -23079,9 +23335,9 @@ ${e.o.says}`;
       const read6 = readCancelled(event, { issuers });
       if (!read6.ok) return false;
       const k = `${read6.list.issuer.pubkey} ${read6.list.part ?? "*"}`;
-      const had = kept2.get(k);
+      const had = kept3.get(k);
       if (had && had.signedAt >= read6.list.signedAt) return false;
-      kept2.set(k, read6.list);
+      kept3.set(k, read6.list);
       return true;
     };
     const fetchOne = (issuer, part) => {
@@ -23213,12 +23469,12 @@ ${word}`;
   var shown3 = null;
   function showsBought() {
     if (shown3 !== null) return shown3;
-    let kept2 = null;
+    let kept3 = null;
     try {
-      kept2 = globalThis.localStorage?.getItem(KEY7) ?? null;
+      kept3 = globalThis.localStorage?.getItem(KEY7) ?? null;
     } catch {
     }
-    shown3 = kept2 !== "off";
+    shown3 = kept3 !== "off";
     return shown3;
   }
   function setShowsBought(on4) {
@@ -59248,8 +59504,8 @@ void main() {
     const stillKey = (model2, tints) => `${model2}|${Object.entries(tints ?? {}).sort(([a], [b]) => a < b ? -1 : 1).map(([slot, color]) => `${slot}=${color}`).join(",")}`;
     return {
       async note(coordinate2) {
-        const kept2 = await read6("notes", coordinate2);
-        return noteFor(coordinate2, kept2) ? kept2 : null;
+        const kept3 = await read6("notes", coordinate2);
+        return noteFor(coordinate2, kept3) ? kept3 : null;
       },
       async keepNote(coordinate2, note) {
         if (note === null) return void await use((b) => b.remove("notes", [coordinate2]), void 0);
@@ -59257,16 +59513,16 @@ void main() {
         await write("notes", coordinate2, note, 1);
       },
       async still(model2, tints) {
-        const kept2 = await read6("stills", stillKey(model2, tints));
-        return typeof Blob !== "undefined" && kept2 instanceof Blob ? kept2 : null;
+        const kept3 = await read6("stills", stillKey(model2, tints));
+        return typeof Blob !== "undefined" && kept3 instanceof Blob ? kept3 : null;
       },
       async keepStill(model2, tints, picture2) {
         if (await write("stills", stillKey(model2, tints), picture2, 1)) keptFlag("stills", true);
       },
       mayHaveStills: () => allowed() && keptFlag("stills"),
       async file(sha2562) {
-        const kept2 = await read6("files", sha2562);
-        return kept2 instanceof Uint8Array ? kept2 : kept2 instanceof ArrayBuffer ? new Uint8Array(kept2) : null;
+        const kept3 = await read6("files", sha2562);
+        return kept3 instanceof Uint8Array ? kept3 : kept3 instanceof ArrayBuffer ? new Uint8Array(kept3) : null;
       },
       async keepFile(sha2562, bytes) {
         if (bytes.length > ITEM_KEEP_LIMITS.files) return;
@@ -59304,12 +59560,12 @@ void main() {
   function showsItems() {
     if (shown4 !== null) return shown4;
     const came = arrivedSettings().items;
-    let kept2 = null;
+    let kept3 = null;
     try {
-      kept2 = globalThis.localStorage?.getItem(ITEMS_KEY) ?? null;
+      kept3 = globalThis.localStorage?.getItem(ITEMS_KEY) ?? null;
     } catch {
     }
-    shown4 = came ?? kept2 !== "off";
+    shown4 = came ?? kept3 !== "off";
     if (came !== void 0) keep6(shown4);
     reportSettings("items", () => ({ items: showsItems() }), (now) => void (now.items !== void 0 && now.items !== shown4 && setShowsItems(now.items)));
     return shown4;
@@ -59437,9 +59693,9 @@ void main() {
     };
     const files2 = /* @__PURE__ */ new Map();
     const models2 = /* @__PURE__ */ new Map();
-    const forgetSoon = (kept2, key, asked2) => {
+    const forgetSoon = (kept3, key, asked2) => {
       setTimeout(() => {
-        if (kept2.get(key) === asked2) kept2.delete(key);
+        if (kept3.get(key) === asked2) kept3.delete(key);
       }, AGAIN_MS);
     };
     const keptFile = async (sha, most) => {
@@ -59521,12 +59777,12 @@ void main() {
               answered = true;
               first(settled.get(coordinate2) ?? null);
             };
-            const kept2 = keep7 && showsItems() ? keep7.note(coordinate2).then((note) => !!note && (heard(note, true), true), () => false) : Promise.resolve(false);
+            const kept3 = keep7 && showsItems() ? keep7.note(coordinate2).then((note) => !!note && (heard(note, true), true), () => false) : Promise.resolve(false);
             const asking = Promise.all([
               // The first valid note is taken the moment it comes; the rest are heard out for a newer one.
               askItem(maker, rest.join(":"), (e) => heard(e)),
               // A kept note its maker has since deleted (kind 5 naming it) is dropped: asked only where one was kept.
-              kept2.then((was) => was ? askWell({ kinds: [5], authors: [maker], "#a": [coordinate2], limit: 4 }, { own: [], usual, query, timeoutMs: 4e3, now }).catch(() => null) : null)
+              kept3.then((was) => was ? askWell({ kinds: [5], authors: [maker], "#a": [coordinate2], limit: 4 }, { own: [], usual, query, timeoutMs: 4e3, now }).catch(() => null) : null)
             ]).then(([got, deletions]) => {
               for (const e of got.events) heard(e);
               const note = newest2.get(coordinate2);
@@ -59587,12 +59843,12 @@ void main() {
         if (!got) {
           const sha = named2.model.sha256;
           const coordinate2 = named2.id;
-          const asking = keptFile(sha, ITEM_BUDGET.bytes).then(async (kept2) => {
-            const bytes = kept2 ?? await file(named2.model, ITEM_BUDGET.bytes, coordinate2);
+          const asking = keptFile(sha, ITEM_BUDGET.bytes).then(async (kept3) => {
+            const bytes = kept3 ?? await file(named2.model, ITEM_BUDGET.bytes, coordinate2);
             const read6 = bytes ? readGlb(bytes) : null;
             if (!bytes && !refused.has(sha)) forgetSoon(models2, sha, asking);
             if (!bytes || !read6?.ok) return null;
-            if (!kept2) void keep7?.keepFile(sha, bytes).catch(() => {
+            if (!kept3) void keep7?.keepFile(sha, bytes).catch(() => {
             });
             return { bytes, count: read6.count };
           });
@@ -59606,7 +59862,9 @@ void main() {
         return named2 && showsItems() ? file(named2, ITEM_BUDGET.sound, item.id) : null;
       },
       async thumb(item) {
-        return item.thumb && showsItems() ? file(item.thumb, ITEM_BUDGET.thumb, item.id) : null;
+        if (!item.thumb || !showsItems()) return null;
+        const bytes = await file(item.thumb, ITEM_BUDGET.thumb, item.id);
+        return bytes && checkItemPicture(bytes, item.thumb.sha256).ok ? bytes : null;
       },
       elsewhere: (item) => [item.model, item.script].some((f) => !!f && refused.has(f.sha256)),
       fault: (item) => [item.model, item.script].map((f) => f ? faults.get(f.sha256) : void 0).find((f) => !!f) ?? null,
@@ -59777,6 +60035,37 @@ void main() {
         const got = await load3(send);
         return got ? tinted(got.clone(true), item, tints) : marker(send);
       }
+    };
+  }
+
+  // packages/sdk/src/hands-off.ts
+  var PUSHED = 0.2;
+  var kept2 = /* @__PURE__ */ new WeakMap();
+  function handsOff(session2) {
+    const off = !!session2?.visibilityState && session2.visibilityState !== "visible";
+    if (off) kept2.set(session2, { unread: /* @__PURE__ */ new Set(["left", "right", "none"]), down: /* @__PURE__ */ new Map() });
+    return off;
+  }
+  function heardPad(session2, source) {
+    const pad = source.gamepad;
+    if (!pad || handsOff(session2)) return null;
+    const k = session2 ? kept2.get(session2) : void 0;
+    if (!k) return pad;
+    const side = source.handedness;
+    if (k.unread.delete(side))
+      k.down.set(side, { buttons: new Set(pad.buttons.flatMap((b, i) => b?.pressed ? [i] : [])), stick: pad.axes.some((a) => Math.abs(a) > PUSHED) });
+    const down = k.down.get(side);
+    if (!down) return pad;
+    for (const i of down.buttons) if (!pad.buttons[i]?.pressed) down.buttons.delete(i);
+    if (down.stick && !pad.axes.some((a) => Math.abs(a) > PUSHED)) down.stick = false;
+    if (!down.buttons.size && !down.stick) {
+      k.down.delete(side);
+      return pad;
+    }
+    return {
+      ...pad.mapping !== void 0 ? { mapping: pad.mapping } : {},
+      axes: down.stick ? pad.axes.map(() => 0) : pad.axes,
+      buttons: pad.buttons.map((b, i) => down.buttons.has(i) ? { pressed: false, touched: false, value: 0 } : b)
     };
   }
 
@@ -60518,14 +60807,14 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
     return true;
   }
   function shareSkeletons(root) {
-    const kept2 = [];
+    const kept3 = [];
     let shared2 = 0;
     root.traverse((o) => {
       const mesh = o;
       if (!mesh.isSkinnedMesh || !mesh.skeleton) return;
-      const same = kept2.find((s) => sameSkeleton(s, mesh.skeleton));
+      const same = kept3.find((s) => sameSkeleton(s, mesh.skeleton));
       if (!same) {
-        kept2.push(mesh.skeleton);
+        kept3.push(mesh.skeleton);
         return;
       }
       if (same === mesh.skeleton) return;
@@ -63647,8 +63936,8 @@ void main() {
   }
   function allowScript(sha2562) {
     try {
-      const kept2 = JSON.parse(globalThis.localStorage?.getItem(SCRIPT_KEPT) ?? "[]").filter((x) => typeof x === "string" && x !== sha2562);
-      globalThis.localStorage?.setItem(SCRIPT_KEPT, JSON.stringify([...kept2, sha2562].slice(-64)));
+      const kept3 = JSON.parse(globalThis.localStorage?.getItem(SCRIPT_KEPT) ?? "[]").filter((x) => typeof x === "string" && x !== sha2562);
+      globalThis.localStorage?.setItem(SCRIPT_KEPT, JSON.stringify([...kept3, sha2562].slice(-64)));
     } catch {
     }
   }
@@ -64892,11 +65181,11 @@ void main() {
         return () => void landedFns.delete(fn);
       },
       supply(name, given, body) {
-        const kept2 = body === void 0 ? supplies : bodySupplies.get(body) ?? bodySupplies.set(body, /* @__PURE__ */ new Map()).get(body);
-        if (!given) kept2.delete(name);
+        const kept3 = body === void 0 ? supplies : bodySupplies.get(body) ?? bodySupplies.set(body, /* @__PURE__ */ new Map()).get(body);
+        if (!given) kept3.delete(name);
         else {
           const most = Math.max(0, Math.floor(given.most));
-          kept2.set(name, { most, carried: Math.max(0, Math.min(most, Math.floor(given.carried))) });
+          kept3.set(name, { most, carried: Math.max(0, Math.min(most, Math.floor(given.carried))) });
         }
         paintWords();
       },
@@ -65023,8 +65312,8 @@ void main() {
     const came = arrivedSettings().size;
     if (came && typeof came === "object") return ownSizeKept = came;
     try {
-      const kept2 = JSON.parse(ownSizeStored(SIZE_KEY) ?? "null");
-      ownSizeKept = kept2 && typeof kept2.eye === "number" && typeof kept2.reach === "number" ? { eye: kept2.eye, reach: kept2.reach, sitting: kept2.sitting === true } : null;
+      const kept3 = JSON.parse(ownSizeStored(SIZE_KEY) ?? "null");
+      ownSizeKept = kept3 && typeof kept3.eye === "number" && typeof kept3.reach === "number" ? { eye: kept3.eye, reach: kept3.reach, sitting: kept3.sitting === true } : null;
     } catch {
       ownSizeKept = null;
     }
@@ -65136,7 +65425,7 @@ void main() {
   function createSizeReader(from = null) {
     const R = SIZE_READING;
     const eyes = sizeSteps();
-    const kept2 = [];
+    const kept3 = [];
     const reaches = sizeSteps();
     let clock = 0;
     let since = 0;
@@ -65202,10 +65491,10 @@ void main() {
       lastEye = eye;
       if (Number.isFinite(eye) && eye > 0 && pitch <= R.pitch && roll <= R.roll && rising < R.steady) {
         eyes.add(eye);
-        kept2.push({ at: clock, eye });
+        kept3.push({ at: clock, eye });
         counted += step;
       }
-      while (kept2.length && kept2[0].at < clock - R.windowSeconds) eyes.remove(kept2.shift().eye);
+      while (kept3.length && kept3[0].at < clock - R.windowSeconds) eyes.remove(kept3.shift().eye);
       const standing = eyes.at(R.eyeAt) ?? eye;
       const [lx, lz] = leftOf(turn);
       const k = sizeBody(standing);
@@ -65242,12 +65531,12 @@ void main() {
   function showsModels() {
     if (showing !== null) return showing;
     const came = arrivedSettings().models;
-    let kept2 = null;
+    let kept3 = null;
     try {
-      kept2 = globalThis.localStorage?.getItem(MODELS_KEY) ?? null;
+      kept3 = globalThis.localStorage?.getItem(MODELS_KEY) ?? null;
     } catch {
     }
-    showing = came ?? kept2 !== "off";
+    showing = came ?? kept3 !== "off";
     if (came !== void 0) keepModels(showing);
     reportSettings("models", () => ({ models: showsModels() }), (now) => void (now.models !== void 0 && now.models !== showing && setShowsModels(now.models)));
     return showing;
@@ -65291,8 +65580,8 @@ void main() {
         }
     });
     const keyOf = (model2, budget) => `${model2.sha256}:${budget.bytes}:${budget.triangles}`;
-    const forgetSoon = (kept2, key, asked2) => setTimeout(() => {
-      if (kept2.get(key) === asked2) kept2.delete(key);
+    const forgetSoon = (kept3, key, asked2) => setTimeout(() => {
+      if (kept3.get(key) === asked2) kept3.delete(key);
     }, AGAIN_MS2);
     const bytes = (model2, budget = LOOK_BUDGET) => {
       const key = keyOf(model2, budget);
@@ -65792,9 +66081,11 @@ void main() {
       return ball.center.distanceTo(at) - ball.radius <= SWAP_REACH;
     };
     const tendSwap = () => {
-      const sources2 = [...d.renderer.xr.getSession()?.inputSources ?? []];
+      const inHeadset2 = d.renderer.xr.getSession();
+      const sources2 = [...inHeadset2?.inputSources ?? []];
       for (const side of ["left", "right"]) {
-        const pad = sources2.find((x) => x.handedness === side)?.gamepad;
+        const source = sources2.find((x) => x.handedness === side);
+        const pad = source ? heardPad(inHeadset2, source) : null;
         const now = !!pad?.buttons[1]?.pressed;
         const began = now && !squeezedWas[side];
         squeezedWas[side] = now;
@@ -67533,6 +67824,16 @@ void main() {
     keptAt = to;
   }
 
+  // packages/sdk/src/pay-answer.ts
+  var PAY_UNHEARD = "We didn't hear whether this was paid. Check your wallet before you send it again.";
+  function tipEnded(answer, sats, name) {
+    const is = answer === true ? "paid" : answer === false ? "refused" : answer.is;
+    if (is === "paid") return `${sats} sats went to ${name}.`;
+    if (is === "declined") return `The tip to ${name} didn't go.`;
+    if (is === "unanswered") return `We didn't hear whether your tip to ${name} was paid. Check your wallet before you send it again.`;
+    return typeof answer === "object" && answer.is === "refused" && answer.words || `The tip to ${name} wasn't finished.`;
+  }
+
   // packages/sdk/src/ui/vr-wallet.ts
   var VR_WALLET_TAB = "bl-wallet";
   var VR_FILES_TAB = "bl-files";
@@ -67661,11 +67962,11 @@ void main() {
         hidden: home2,
         act: async (typed) => {
           if (!String(typed ?? "").trim()) return controls2.say("Paste or type the invoice to pay, then press Pay.");
-          const paid = await signer.walletSend(String(typed)).catch(() => null);
-          if (paid) {
+          const answer = await signer.walletSendAnswer(String(typed)).catch(() => ({ is: "unanswered" }));
+          if (answer.is === "paid") {
             controls2.say("Paid.");
             void load3();
-          }
+          } else if (answer.is === "unanswered" || answer.is === "refused" && !answer.words) controls2.say(PAY_UNHEARD);
         }
       },
       {
@@ -67957,12 +68258,12 @@ void main() {
   function arrivesUnseen() {
     if (unseen2 !== null) return unseen2;
     const came = arrivedSettings().unseen;
-    let kept2 = null;
+    let kept3 = null;
     try {
-      kept2 = localStorage.getItem(UNSEEN_KEY);
+      kept3 = localStorage.getItem(UNSEEN_KEY);
     } catch {
     }
-    unseen2 = came ?? kept2 === "1";
+    unseen2 = came ?? kept3 === "1";
     if (came !== void 0) keepUnseen(unseen2);
     reportSettings("unseen", () => ({ unseen: arrivesUnseen() }), (now) => void (now.unseen !== void 0 && now.unseen !== unseen2 && setArrivesUnseen(now.unseen)));
     return unseen2;
@@ -69012,6 +69313,8 @@ svg { width: ${SHEET_LOOK.text.icon}em; height: ${SHEET_LOOK.text.icon}em; fill:
 .mark { width: ${A.w}px; height: ${A.h}px; border-radius: ${A.top}px ${A.top}px ${A.bottom}px ${A.bottom}px; flex: none; position: relative;
   background: linear-gradient(rgba(var(--accent), ${MARK3.fill.top}), rgba(var(--accent), ${MARK3.fill.foot})); box-shadow: 0 0 ${MARK3.glow}px rgba(var(--accent), ${MARK3.glowAlpha}); }
 .mark::after { content: ""; position: absolute; left: -${L.over}px; right: -${L.over}px; bottom: -${L.below}px; height: ${L.h}px; background: rgb(var(--ink)); border-radius: ${L.h / 2}px; }
+/* Without this a long name was as wide as its words, out of its box and under the menu's tile, never cut short. */
+.id > div { min-width: 0; }
 .id b { display: block; font-weight: 650; font-size: 1.12em; letter-spacing: .005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .id .mono { display: block; font-size: .86em; color: rgba(var(--ink), .68); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -69039,6 +69342,15 @@ svg { width: ${SHEET_LOOK.text.icon}em; height: ${SHEET_LOOK.text.icon}em; fill:
 .full svg { width: 16px; height: 16px; }
 .full:hover, .full:focus-visible { border-color: rgb(var(--accent)); color: rgb(var(--accent)); }
 .full[hidden] { display: none; }
+/* Where the middle would be over the place's name (\`placeFull\`): the icon alone, a tile like the menu's, beside the menu's;
+   and where the name takes that room too, under it. The words are still its name, for a screen reader and on hover. */
+.full:is([data-at="beside"], [data-at="under"]) { left: auto; right: var(--full-right, 12px); translate: none; justify-content: center; gap: 0;
+  width: ${T.w}px; height: ${T.h}px; padding: 0; border-radius: ${T.top}px ${T.top}px ${T.bottom}px ${T.bottom}px; }
+.full:is([data-at="beside"], [data-at="under"]) span { display: none; }
+.full:is([data-at="beside"], [data-at="under"]) svg { width: 18px; height: 18px; }
+.full[data-at="under"] { top: calc(max(12px, env(safe-area-inset-top)) + ${T.h + 8}px); }
+/* The hints of the tiles above it are read over it. */
+:is(.menu, .world-tile):hover { z-index: 1; }
 kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-align: center; border-radius: 5px;
   border: 1px solid rgba(var(--ink), .3); color: rgba(var(--ink), .75); }
 
@@ -69421,7 +69733,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* A world's skin with the bar on top: the bar, what is pointed at and what is loading, along the top edge, under the
    world's name and the menu's mark where the screen is narrow. */
 :host([data-bar-top]) .low { bottom: auto; top: max(10px, env(safe-area-inset-top)); flex-direction: column-reverse; }
-@media (max-width: 760px) { :host([data-bar-top]) .low { top: calc(max(12px, env(safe-area-inset-top)) + 60px * var(--s)); } }
+@media (max-width: 760px) { :host([data-bar-top]) .low { top: calc(max(12px, env(safe-area-inset-top)) + 60px * var(--s)); }
+  :host([data-bar-top]) .full[data-at="under"]:not([hidden]) ~ .low { top: calc(max(12px, env(safe-area-inset-top)) + ${2 * (T.h + 8) + 4}px); } }
 /* A touch screen's stick and buttons up (touch-pad.ts): what is said stands over the stick, left of the buttons. */
 :host([data-pad]) .says { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 160px); max-width: min(calc(100vw - 150px), 360px); }
 /* Keys the world has switched off aren't advertised. */
@@ -69483,6 +69796,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* ---- a phone: the same things, closer together */
 @media (max-width: 640px) {
   .id { max-width: calc(100vw - 86px); padding: 6px 10px 6px 8px; }
+  /* The world's own tile beside the menu's: the name ends before it. */
+  .id:has(~ .world-tile:not([hidden])) { max-width: calc(100vw - ${86 + T.w + 8}px); }
   .key .num { display: none; }
   .hotbar { gap: 4px; padding: 10px 8px 6px; }
   .bar .more { width: 26px; }
@@ -69570,7 +69885,26 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const asLead = el("small");
     const asName = el("b");
     const asWho = el("div", { class: "as glass", role: "status" }, asFace, el("span", { class: "who" }, asLead, asName));
-    const full = el("button", { class: "full glass", type: "button", hidden: "" }, icon("full"), el("span", {}, fullscreenButton.label));
+    const full = el("button", { class: "full glass", type: "button", "aria-label": fullscreenButton.label, hidden: "" }, icon("full"), el("span", {}, fullscreenButton.label));
+    const FULL_GAP = 8;
+    let fullAt = "middle";
+    const placeFull = () => {
+      if (full.hidden || !full.isConnected) return;
+      const all = host.getBoundingClientRect();
+      full.removeAttribute("data-at");
+      const own2 = full.getBoundingClientRect();
+      const tiles = [menu2, worldTile, quiet].map((t) => t.getBoundingClientRect()).filter((t) => t.width > 0 && t.top < own2.bottom && t.left > all.left + all.width / 2);
+      const name = [id2, quiet].map((t) => t.getBoundingClientRect()).filter((t) => t.width > 0 && t.top < own2.bottom && t.left <= all.left + all.width / 2);
+      const from = Math.max(all.left, ...name.map((t) => t.right));
+      const to = Math.min(all.right, ...tiles.map((t) => t.left));
+      fullAt = fullPlace({ from, to, left: own2.left, right: own2.right, tile: T.w, gap: FULL_GAP });
+      if (fullAt === "middle") return void full.removeAttribute("title");
+      full.dataset.at = fullAt;
+      full.title = fullscreenButton.label;
+      const edge = fullAt === "beside" ? to - FULL_GAP : Math.max(all.left, ...tiles.map((t) => t.right));
+      full.style.setProperty("--full-right", `${Math.round(all.right - edge)}px`);
+      if (open3 && fullAt === "under") full.hidden = true;
+    };
     const tabs = el("div", { class: "tabs", role: "tablist" });
     tabs.addEventListener("click", (e) => {
       const b = e.target?.closest?.("button[data-tab]");
@@ -69937,8 +70271,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return [...fields.values()].find((f) => f.input === at);
     };
     let measuringOnly = false;
-    const kept2 = rowsKept();
-    const keepRow = (item, make, also = "") => measuringOnly ? make() : kept2.keep(JSON.stringify([item.kind, item.id, item.label, item.icon, item.on, item.tone, item.key, item.copy ?? "", item.accept ?? [], item.world ?? "", item.from ?? "", also]), make);
+    const kept3 = rowsKept();
+    const keepRow = (item, make, also = "") => measuringOnly ? make() : kept3.keep(JSON.stringify([item.kind, item.id, item.label, item.icon, item.on, item.tone, item.key, item.copy ?? "", item.accept ?? [], item.world ?? "", item.from ?? "", also]), make);
     const drawField = (item, whose) => {
       if (measuringOnly) return el("form", { class: "field" }, el("input", { type: "text" }), el("button", { type: "submit" }, item.label), el("p", { class: "to" }, whose ? `What you type here goes to ${whose}.` : ""));
       let f = fields.get(item.id);
@@ -70503,6 +70837,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }, 120);
     };
     addEventListener("resize", onWindowSize);
+    const topWatch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(placeFull);
+    for (const thing of [host, id2, menu2, worldTile, quiet]) topWatch?.observe(thing);
     const fitSays = () => {
       if (!sheet.hidden && heldTall > 0) return;
       sheet.style.height = "";
@@ -70583,7 +70919,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       address.textContent = view2.address;
       const you = whole2.sections.find((section2) => section2.id === "you")?.card ?? null;
       sayWho(you && you.copy && you.tag !== "Guest" ? you : null);
-      full.hidden = view2.presence === "quiet" && !whole2.world?.press && archSwaps(whole2) || !fullscreenButton.shown() || view2.presence === "hidden" || asWho.classList.contains("shown");
+      const noFull = view2.presence === "quiet" && !whole2.world?.press && archSwaps(whole2) || !fullscreenButton.shown() || view2.presence === "hidden" || asWho.classList.contains("shown");
+      if (full.hidden && !noFull) {
+        full.hidden = false;
+        placeFull();
+      }
+      full.hidden = noFull || open3 && fullAt === "under";
       const loads = view2.loading;
       loadingLine2.hidden = !loads || open3;
       if (loads) {
@@ -70763,10 +71104,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         return laid2;
       };
       const inCard = new Set(current?.card?.acts ?? []);
-      kept2.begin();
+      kept3.begin();
       const laid = lay((current?.items ?? []).filter((item) => !inCard.has(item.id)));
       const beside = lay((current?.items ?? []).filter((item) => inCard.has(item.id)));
-      kept2.end();
+      kept3.end();
       const about = current?.card ? `${section}:${current.card.title}` : "";
       const fresh = about !== cardShown;
       cardShown = about;
@@ -71216,6 +71557,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         stopAsking();
         removeEventListener("focus", onPageFocus);
         removeEventListener("resize", onWindowSize);
+        topWatch?.disconnect();
         for (const type of INPUTS2) removeEventListener(type, onInput, { capture: true });
         removeEventListener("blur", onBlurKeys);
         if (resized) clearTimeout(resized);
@@ -73289,8 +73631,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const keyFor = (who2) => `nswp:bag:${who2}`;
     const readKept = (who2) => {
       try {
-        const kept2 = JSON.parse(store2?.getItem(keyFor(who2)) ?? "null");
-        return verifyEvent(kept2) && kept2.kind === BAG_KIND && kept2.pubkey === who2 ? kept2 : null;
+        const kept3 = JSON.parse(store2?.getItem(keyFor(who2)) ?? "null");
+        return verifyEvent(kept3) && kept3.kind === BAG_KIND && kept3.pubkey === who2 ? kept3 : null;
       } catch {
         return null;
       }
@@ -73320,7 +73662,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let looking = null;
     let progress = null;
     const look = async (who2) => {
-      const kept2 = readKept(who2);
+      const kept3 = readKept(who2);
       const onNewer = (later) => {
         const newer = newestBag(later.events.filter((e) => verifyEvent(e)), who2);
         if (!newer || !known || known.who !== who2 || known.bag && newer.created_at <= known.bag.created_at) return;
@@ -73333,14 +73675,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         progress = { asked: asked2, of };
         changed();
       };
-      const got = await askOwn({ kinds: [BAG_KIND], authors: [who2], limit: 4 }, who2, { usual: usual(), mine: { kept: kept2 }, query, publish, timeoutMs: 4e3, now, onNewer, onWave }).catch(() => null).finally(() => progress = null);
+      const got = await askOwn({ kinds: [BAG_KIND], authors: [who2], limit: 4 }, who2, { usual: usual(), mine: { kept: kept3 }, query, publish, timeoutMs: 4e3, now, onNewer, onWave }).catch(() => null).finally(() => progress = null);
       const answered = !!got && got.state !== "unreached";
       const own2 = got?.own ?? [];
       const found2 = newestBag((got?.events ?? []).filter((e) => verifyEvent(e)), who2);
-      const bag = found2 && kept2 ? kept2.created_at > found2.created_at ? kept2 : found2 : found2 ?? kept2;
-      if (kept2 && bag === kept2 && (unsent(who2) === kept2.id || answered && (!found2 || found2.id !== kept2.id)))
-        void sendWell(kept2, { own: own2, usual: usual(), publish, query, now }).then((sent) => markSent(kept2, sent.took)).catch(() => null);
-      if (bag && bag !== kept2) keep7(bag);
+      const bag = found2 && kept3 ? kept3.created_at > found2.created_at ? kept3 : found2 : found2 ?? kept3;
+      if (kept3 && bag === kept3 && (unsent(who2) === kept3.id || answered && (!found2 || found2.id !== kept3.id)))
+        void sendWell(kept3, { own: own2, usual: usual(), publish, query, now }).then((sent) => markSent(kept3, sent.took)).catch(() => null);
+      if (bag && bag !== kept3) keep7(bag);
       if (opts.me() !== who2) return;
       known = { who: who2, bag, answered, own: own2, at: now(), none: !bag && got?.state === "none" };
       changed();
@@ -73445,8 +73787,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const TINTS_KEY = "nswp:tints";
     const keptTints = () => {
       try {
-        const kept2 = JSON.parse(store2?.getItem(TINTS_KEY) ?? "{}");
-        return kept2 && typeof kept2 === "object" && !Array.isArray(kept2) ? kept2 : {};
+        const kept3 = JSON.parse(store2?.getItem(TINTS_KEY) ?? "{}");
+        return kept3 && typeof kept3 === "object" && !Array.isArray(kept3) ? kept3 : {};
       } catch {
         return {};
       }
@@ -73556,7 +73898,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const tell2 = () => {
       for (const fn of [...watchers10]) fn();
     };
-    const kept2 = /* @__PURE__ */ new Map();
+    const kept3 = /* @__PURE__ */ new Map();
     const looking = /* @__PURE__ */ new Map();
     const keeping = /* @__PURE__ */ new Set();
     const thumbs = /* @__PURE__ */ new Map();
@@ -73586,7 +73928,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const keepDrawn = (key, item, tints, picture2) => {
       if (!keep7 || keeping.has(key)) return;
       keeping.add(key);
-      kept2.set(key, picture2);
+      kept3.set(key, picture2);
       idle(
         () => void encode(picture2).then((blob) => blob ? keep7.keepStill(item.model.sha256, tints ?? {}, blob) : void 0).catch(() => {
         })
@@ -73595,7 +73937,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const still = (item, tints) => {
       if (!showsItems()) return null;
       const key = keyOf(item, tints);
-      const had = kept2.get(key);
+      const had = kept3.get(key);
       if (had) return had;
       if (keep7 && had === void 0 && keep7.mayHaveStills() && !(looking.has(key) && now() - looking.get(key) > grace)) {
         if (!looking.has(key)) {
@@ -73603,8 +73945,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           if (grace > 0) setTimeout(() => looking.has(key) && tell2(), grace + 1);
           void keep7.still(item.model.sha256, tints ?? {}).then((blob) => blob ? decode(blob) : null).catch(() => null).then((canvas) => {
             looking.delete(key);
-            if (kept2.get(key)) return;
-            kept2.set(key, canvas);
+            if (kept3.get(key)) return;
+            kept3.set(key, canvas);
             if (canvas || !keeping.has(key)) tell2();
           });
         }
@@ -73629,17 +73971,25 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
 
   // packages/sdk/src/selling.ts
+  var LOOK_AGAIN_MS = [4e3, 1e4, 2e4, 4e4, 9e4];
+  var UNSURE = "That didn't finish. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.";
   function salePrice(thing) {
     const sats = `${thing.sats.toLocaleString("en-US")} sat${thing.sats === 1 ? "" : "s"}`;
     if (thing.term === null) return sats;
     const days = thing.term / 86400;
     return Number.isInteger(days) ? `${sats} for ${days} day${days === 1 ? "" : "s"}` : `${sats} for ${Math.round(thing.term / 3600)} hours`;
   }
+  var buyFrom = async (signer, thing) => {
+    if (signer.buyAnswer) return signer.buyAnswer(thing);
+    const got = await signer.buy(thing);
+    return got ? { is: "bought", delivery: null, ...got, proof: got.proof ?? null } : { is: "unanswered" };
+  };
   function createSelling(o) {
     const open3 = o.open ?? SELLING_OPEN;
     const now = o.now ?? (() => Math.floor(Date.now() / 1e3));
     const answered = /* @__PURE__ */ new Map();
     const asking = /* @__PURE__ */ new Set();
+    const unfinished = /* @__PURE__ */ new Map();
     const listeners = /* @__PURE__ */ new Set();
     const changed = () => {
       for (const fn of [...listeners]) {
@@ -73673,6 +74023,26 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         changed();
       });
     };
+    const lookAgain = async (thing, k, name) => {
+      const mine = {};
+      unfinished.set(k, mine);
+      changed();
+      for (const ms of LOOK_AGAIN_MS) {
+        await new Promise((ok) => setTimeout(ok, ms));
+        if (unfinished.get(k) !== mine || key(thing) !== k) return null;
+        const got = await o.signer()?.have(thing).catch(() => null) ?? null;
+        if (unfinished.get(k) !== mine || key(thing) !== k) return null;
+        if (!got || !check2(thing, got.event)) continue;
+        keep7(k, got);
+        return `The receipt came: ${name} is yours, in every world.`;
+      }
+      return `No receipt for ${name} yet. Press Buy again to look for it: what you paid is looked for first, and you see what is left to pay before anything goes.`;
+    };
+    const keep7 = (k, got) => {
+      answered.set(k, { event: got.event, proof: got.proof ?? null });
+      unfinished.delete(k);
+      changed();
+    };
     return {
       answer(thing) {
         const sale = forSale(thing);
@@ -73684,7 +74054,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         }
         const got = answered.get(k) ?? null;
         const held2 = check2(thing, got?.event ?? null);
-        return held2 && got ? { is: "yours", thing: sale, until: held2.until, receipt: got.event, proof: got.proof } : { is: "for-sale", thing: sale };
+        return held2 && got ? { is: "yours", thing: sale, until: held2.until, receipt: got.event, proof: got.proof } : { is: "for-sale", thing: sale, ...unfinished.has(k) ? { unfinished: true } : {} };
       },
       own(thing) {
         const a = this.answer(thing);
@@ -73696,12 +74066,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (!sale) return { ok: false, said: "That isn't for sale." };
         const signer = o.signer();
         if (!signer || !o.me()) return { ok: false, said: "Sign in to buy it: what you buy goes with you to every world." };
-        const got = await signer.buy(thing).catch(() => null);
-        const held2 = check2(thing, got?.event ?? null);
-        if (!got || !held2) return { ok: false, said: `Not bought: nothing was charged for ${sale.name}.` };
-        answered.set(key(thing), { event: got.event, proof: got.proof ?? null });
-        changed();
-        return { ok: true, said: `${sale.name} is yours, in every world.` };
+        const k = key(thing);
+        const answer = await buyFrom(signer, thing).catch(() => ({ is: "unanswered" }));
+        if (answer.is === "bought" && check2(thing, answer.event)) {
+          keep7(k, answer);
+          return { ok: true, said: `${sale.name} is yours, in every world.` };
+        }
+        if (answer.is === "bought" || answer.is === "unconfirmed") return { ok: false, said: "Paid, but the receipt isn't here yet. Don't pay again: it is being looked for.", later: lookAgain(thing, k, sale.name) };
+        if (answer.is === "declined") return { ok: false, said: unfinished.has(k) ? `Nothing more was charged for ${sale.name}. Press Buy again when you want to finish it.` : `Not bought: nothing was charged for ${sale.name}.` };
+        return { ok: false, said: answer.is === "refused" ? answer.words : UNSURE };
       },
       onChange(fn) {
         listeners.add(fn);
@@ -73714,8 +74087,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   var HELD_KEY = "nswp:holding";
   function keptHolding() {
     try {
-      const kept2 = globalThis.localStorage?.getItem(HELD_KEY);
-      return kept2 ? cleanSettings({ holding: JSON.parse(kept2) }).holding : void 0;
+      const kept3 = globalThis.localStorage?.getItem(HELD_KEY);
+      return kept3 ? cleanSettings({ holding: JSON.parse(kept3) }).holding : void 0;
     } catch {
       return void 0;
     }
@@ -73723,8 +74096,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   var WORN_KEY = "nswp:wearing";
   function keptWearing() {
     try {
-      const kept2 = globalThis.localStorage?.getItem(WORN_KEY);
-      return kept2 ? cleanSettings({ wearing: JSON.parse(kept2) }).wearing : void 0;
+      const kept3 = globalThis.localStorage?.getItem(WORN_KEY);
+      return kept3 ? cleanSettings({ wearing: JSON.parse(kept3) }).wearing : void 0;
     } catch {
       return void 0;
     }
@@ -73738,8 +74111,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   var PINNED_KEY = "nswp:bag:pinned";
   function keptPinned() {
     try {
-      const kept2 = globalThis.localStorage?.getItem(PINNED_KEY);
-      return kept2 ? cleanSettings({ pinnedItems: JSON.parse(kept2) }).pinnedItems ?? null : null;
+      const kept3 = globalThis.localStorage?.getItem(PINNED_KEY);
+      return kept3 ? cleanSettings({ pinnedItems: JSON.parse(kept3) }).pinnedItems ?? null : null;
     } catch {
       return null;
     }
@@ -73820,6 +74193,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (!(adding ? bag.canAdd() : bag.canChange())) return say3("Your bag is changed at your home, not from here.");
       if (opts.allowed && !opts.allowed() && opts.ask) return say3(opts.ask(() => void now()));
       void now();
+    };
+    const buyIt = async (item) => {
+      const done = await opts.selling.buy(item);
+      refresh();
+      void done.later?.then((words2) => {
+        if (words2) say3(words2);
+        refresh();
+      });
+      return done;
     };
     const saleOf = (item) => opts.selling?.answer(item) ?? { is: "free" };
     const priced = (item) => {
@@ -74205,18 +74587,17 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           } });
         if (sale.is === "for-sale" || sale.is === "not-known") {
           const buying = sale.is === "not-known";
+          const unfinished = sale.is === "for-sale" && !!sale.unfinished;
           add({
             id: "bag-buy",
             icon: "save",
             tone: "primary",
-            label: buying ? `${sale.thing.name}: for sale, ${salePrice(sale.thing)}. Checking whether you have it\u2026` : `Buy ${sale.thing.name} \xB7 ${salePrice(sale.thing)}`,
-            short: "Buy",
+            label: buying ? `${sale.thing.name}: for sale, ${salePrice(sale.thing)}. Checking whether you have it\u2026` : unfinished ? `Buy ${sale.thing.name} again: what you paid is looked for first` : `Buy ${sale.thing.name} \xB7 ${salePrice(sale.thing)}`,
+            short: unfinished ? "Buy again" : "Buy",
             act: async () => {
               if (buying) return say3("Checking whether you have it already: a moment.");
               say3(`Buying ${sale.thing.name}: your sign-in address shows the price and who gets what.`);
-              const done = await opts.selling.buy(item);
-              say3(done.said);
-              refresh();
+              say3((await buyIt(item)).said);
             }
           });
         } else if (puttingOn === item) add({ id: "bag-taking", icon: "check", label: `Putting ${titleOf(item)} on\u2026`, act: () => say3("It is on its way: its files are being fetched and checked.") });
@@ -74480,9 +74861,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       },
       async buy(item) {
         if (!opts.selling) return { ok: false, said: "Nothing is sold here." };
-        const done = await opts.selling.buy(item);
-        refresh();
-        return done;
+        return buyIt(item);
       },
       async wear(item) {
         if (!opts.wear) return { ok: false, said: "Nothing is worn on the head in this place." };
@@ -75191,9 +75570,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (marks) return marks;
       marks = {};
       try {
-        const kept2 = JSON.parse(who2 && store2?.getItem(seenKey(who2)) || "{}");
-        if (kept2 && typeof kept2 === "object" && !Array.isArray(kept2)) {
-          for (const [k, v2] of Object.entries(kept2)) if (isHex64(k) && typeof v2 === "number") marks[k] = v2;
+        const kept3 = JSON.parse(who2 && store2?.getItem(seenKey(who2)) || "{}");
+        if (kept3 && typeof kept3 === "object" && !Array.isArray(kept3)) {
+          for (const [k, v2] of Object.entries(kept3)) if (isHex64(k) && typeof v2 === "number") marks[k] = v2;
         }
       } catch {
       }
@@ -75334,7 +75713,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (sent) learnFrom(sent.relays, now());
         if (!sent || !Object.values(sent.relays).some((said3) => said3 === "ok")) return { ok: false, said: `None of the relays ${them === "them" ? "they use" : `${them} uses`} for messages took it. It wasn't sent.` };
         tried.add(forMe.id);
-        void publish(inbox, forMe).then((kept2) => learnFrom(kept2.relays, now())).catch(() => void 0);
+        void publish(inbox, forMe).then((kept3) => learnFrom(kept3.relays, now())).catch(() => void 0);
         const m = sealed.message;
         read6.set(m.id, { id: m.id, from: me, to: [to], text: m.content, at: m.created_at });
         changed();
@@ -75960,7 +76339,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let followsKept = null;
     const follows = () => followsKept ?? (followsKept = opts.follows ?? worldFollows());
     const TIP_AMOUNTS = [21, 100, 500];
-    const tipper = opts.tip === null ? null : opts.tip ?? ((o) => worldSigner().tip(o));
+    const tipper = opts.tip === null ? null : opts.tip ?? ((o) => worldSigner().tipAnswer(o));
     let tipping = null;
     const sendTip = (to, name, sats) => {
       const host = notes2.host?.() ?? worldSigner().host ?? "your sign-in address";
@@ -75970,7 +76349,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       outOfVr(
         controls2,
         () => {
-          const going = tipper({ sats, ...to ? { to } : {} }).catch(() => false).then((went) => tell2(went ? `${sats} sats went to ${name}.` : `The tip to ${name} didn't go.`));
+          const going = tipper({ sats, ...to ? { to } : {} }).catch(() => ({ is: "unanswered" })).then((answer) => tell2(tipEnded(answer, sats, name)));
           return { shown: true, gone: going };
         },
         "buy"
@@ -76478,11 +76857,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const note = signed && verifyEvent(signed) && signed.kind === 1 && signed.content === words2 ? signed : null;
       if (!note) return { ok: false, said: refusedWords("That wasn't sent: your sign-in said no.") };
       const to = await sendWell(note, { own: await ownRelays(note.pubkey), usual: usualRelays() }).catch(() => null);
-      const kept3 = to?.took ?? 0;
+      const kept4 = to?.took ?? 0;
       const n = to?.relays.length ?? 0;
       const own2 = to?.own ?? 0;
-      const where = own2 === n ? `${kept3} of your ${n} relays` : own2 ? `${kept3} of ${n} relays: yours, and the usual ones because too few of your own were answering` : `${kept3} of the ${n} usual relays: you have published no relay list of your own`;
-      return kept3 ? { ok: true, said: `Sent out, to ${where}. Anyone can read it now.`, id: note.id } : { ok: false, said: "Signed, but no relay took it. It wasn't sent." };
+      const where = own2 === n ? `${kept4} of your ${n} relays` : own2 ? `${kept4} of ${n} relays: yours, and the usual ones because too few of your own were answering` : `${kept4} of the ${n} usual relays: you have published no relay list of your own`;
+      return kept4 ? { ok: true, said: `Sent out, to ${where}. Anyone can read it now.`, id: note.id } : { ok: false, said: "Signed, but no relay took it. It wasn't sent." };
     };
     const removeNote = async (id2) => {
       const host = notes2.host?.() ?? "your sign-in address";
@@ -76503,8 +76882,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const note = signed && verifyEvent(signed) && signed.kind === DELETION_KIND && (!key || signed.pubkey === key) && names.length === 1 && names[0][1] === id2 ? signed : null;
       if (!note) return { ok: false, said: refusedWords(`Not deleted: ${host} didn't sign it. Either you said no there, or it can't do this yet.`) };
       const to = await sendWell(note, { own: await ownRelays(note.pubkey), usual: usualRelays() }).catch(() => null);
-      const kept3 = to?.took ?? 0;
-      return kept3 ? { ok: true, said: `Deleted: ${kept3} ${kept3 === 1 ? "relay was" : "relays were"} asked to drop it. A copy kept somewhere else may remain.` } : { ok: false, said: "Signed, but no relay took it. It wasn't deleted." };
+      const kept4 = to?.took ?? 0;
+      return kept4 ? { ok: true, said: `Deleted: ${kept4} ${kept4 === 1 ? "relay was" : "relays were"} asked to drop it. A copy kept somewhere else may remain.` } : { ok: false, said: "Signed, but no relay took it. It wasn't deleted." };
     };
     const loadPosts = async () => {
       const key = notes2.pubkey?.();
@@ -76775,13 +77154,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       presence3.setVolume(l.off ? 0 : l.voices);
       presence3.setHearShared(!!sounds2 && !l.off && l.hearShared, l.shared);
     });
-    let kept2 = null;
+    let kept3 = null;
     try {
-      kept2 = wasRefreshed() ? sessionStorage.getItem(JOINED_KEY()) : null;
+      kept3 = wasRefreshed() ? sessionStorage.getItem(JOINED_KEY()) : null;
     } catch {
     }
     refresh();
-    const carried2 = carriedOver(opts.arrived, kept2) ?? (!invited && !leftHere && opts.arrive !== "asked" ? { from: "arrived", mic: false } : null);
+    const carried2 = carriedOver(opts.arrived, kept3) ?? (!invited && !leftHere && opts.arrive !== "asked" ? { from: "arrived", mic: false } : null);
     if (!offline && carried2 && (carried2.from === "refresh" || !invited)) {
       busy = true;
       void (async () => {
@@ -76845,9 +77224,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     steps.tell(heard ? seen : `${seen} Your microphone is off now: the browser didn't allow it. Mic, beside Leave, turns it on.`);
     return true;
   }
-  function carriedOver(arrived3, kept2) {
+  function carriedOver(arrived3, kept3) {
     if (arrived3?.joined) return { from: "there", mic: false, ...arrived3.mic === true ? { offerMic: true } : {} };
-    return kept2 && kept2 !== "left" ? { from: "refresh", mic: kept2 === "mic" } : null;
+    return kept3 && kept3 !== "left" ? { from: "refresh", mic: kept3 === "mic" } : null;
   }
   function carriedWords(carried2, heard) {
     if (carried2.from === "arrived") return "You are in the room: others here can see you. Your microphone is off: Mic, beside Leave, turns it on. Leave is where Join was. Arrive unseen, in Room, keeps you out until you join.";
@@ -77447,26 +77826,46 @@ ${who2}`;
     [22, 7.5],
     [-14, 8.5],
     [14, 8.5],
+    [-54, 8],
+    [54, 8],
+    [-57, 6.5],
+    [57, 6.5],
+    [-60, 5.5],
+    [60, 5.5],
     [0, 7]
   ];
   var MAIN_DOOR_ROOM = { halfWide: 1.4, before: 1.6, fromDoors: DOOR_SPACING + 1, mainHalf: 1.28, doorHalf: 1.01, openingHalf: PORTAL_WIDTH / 2, hiddenMost: 0.25 };
+  function centrepieceSetting(said3) {
+    const o = said3;
+    if (!o || typeof o !== "object" || !Array.isArray(o.at) || o.at.length !== 2 || !o.at.every((n) => typeof n === "number" && Number.isFinite(n))) return null;
+    const half = o.half === void 0 ? 1 : o.half;
+    if (typeof half !== "number" || !Number.isFinite(half) || half <= 0) return null;
+    return { at: [o.at[0], o.at[1]], half };
+  }
   var RAD = Math.PI / 180;
-  function spotsFor(o) {
+  function spotsFor(o, spots = MAIN_DOOR_SPOTS) {
     const [ax, az] = o.at;
-    return MAIN_DOOR_SPOTS.map((spot) => {
+    return spots.map((spot) => {
       const [deg, far] = spot;
       const a = (o.yaw + deg) * RAD;
       const x = ax - Math.sin(a) * far;
       const z = az - Math.cos(a) * far;
       const doors3 = o.doors ?? [];
-      const why = doors3.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors) ? "near a door" : doors3.some((d) => hides([ax, az], d, [x, z])) ? "hides a door" : (o.keepSeen ?? []).some((k) => hides([ax, az], k.at, [x, z], k.half)) ? "hides the welcome" : null;
+      const c = o.centrepiece;
+      const why = c && (Math.hypot(c.at[0] - x, c.at[1] - z) < c.half + MAIN_DOOR_ROOM.mainHalf || hides([ax, az], c.at, [x, z], c.half, 0)) ? "hides the centrepiece" : doors3.some(([dx, dz]) => Math.hypot(dx - x, dz - z) < MAIN_DOOR_ROOM.fromDoors) ? "near a door" : doors3.some((d) => hides([ax, az], d, [x, z])) ? "hides a door" : (o.keepSeen ?? []).some((k) => hides([ax, az], k.at, [x, z], k.half)) ? "hides the welcome" : (
+        // The line straight ahead, as they arrive, is the world's own: what it is about stands there, solid or not (the
+        // Observatory's orrery, 2026-12-21). The door's frame never crosses it.
+        Math.cos(deg * RAD) > 0 && Math.abs(Math.sin(deg * RAD)) * far < MAIN_DOOR_ROOM.mainHalf ? "covers the middle" : null
+      );
       const facing = Math.atan2(ax - x, az - z) / RAD;
       const { floor, between } = floorFor(ax, az, x, z);
       return { x: round2(x), z: round2(z), facing: round2(facing), points: [...floor, ...between], floor, between, spot, why };
     });
   }
   function mainDoorCandidates(o, which = "clear of the doors") {
-    return spotsFor(o).filter((c) => c.why === null === (which === "clear of the doors")).map(({ x, z, facing, points, floor, between }) => ({ x, z, facing, points, floor, between }));
+    const all = spotsFor(o).filter((c) => (c.why === null || c.why === "covers the middle") === (which === "clear of the doors"));
+    const besides = all.filter((c) => c.why !== "hides the centrepiece");
+    return (besides.length ? besides : all).map(({ x, z, facing, points, floor, between, why }) => ({ x, z, facing, points, floor, between, ...why === "covers the middle" ? { middle: true } : {} }));
   }
   function floorFor(ax, az, x, z) {
     const { halfWide, before } = MAIN_DOOR_ROOM;
@@ -77498,7 +77897,7 @@ ${who2}`;
     const r = (ps) => ps.map(([px, pz]) => [round2(px), round2(pz)]);
     return { floor: r(points), between: r(between) };
   }
-  function hides(at, door2, spot, doorHalf = MAIN_DOOR_ROOM.doorHalf) {
+  function hides(at, door2, spot, doorHalf = MAIN_DOOR_ROOM.doorHalf, hiddenMost = MAIN_DOOR_ROOM.hiddenMost) {
     const lx = door2[0] - at[0];
     const lz = door2[1] - at[1];
     const len = Math.hypot(lx, lz);
@@ -77506,7 +77905,7 @@ ${who2}`;
     const along = ((spot[0] - at[0]) * lx + (spot[1] - at[1]) * lz) / len;
     if (along <= 0 || along >= len) return false;
     const off = Math.abs((spot[0] - at[0]) * lz - (spot[1] - at[1]) * lx) / len;
-    const { mainHalf, hiddenMost } = MAIN_DOOR_ROOM;
+    const { mainHalf } = MAIN_DOOR_ROOM;
     const seen = doorHalf * along / len;
     return off < mainHalf + seen * (1 - 2 * hiddenMost);
   }
@@ -77713,8 +78112,9 @@ ${who2}`;
     const num5 = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? v2 : 0;
     const pair = (v2) => Array.isArray(v2) ? [num5(v2[0]), num5(v2[1])] : [0, 0];
     const doors3 = Array.isArray(o.doors) ? o.doors.slice(0, 200).map(pair) : [];
-    const spots = mainDoorCandidates({ at: pair(o.at), yaw: num5(o.yaw), doors: doors3 });
-    const rest = mainDoorCandidates({ at: pair(o.at), yaw: num5(o.yaw), doors: doors3 }, "the rest");
+    const asked2 = { at: pair(o.at), yaw: num5(o.yaw), doors: doors3, centrepiece: centrepieceSetting(o.centrepiece) };
+    const spots = mainDoorCandidates(asked2);
+    const rest = mainDoorCandidates(asked2, "the rest");
     return JSON.stringify({ place: { title: place.title, url: place.url }, spots, rest });
   }
   function wantsStill() {

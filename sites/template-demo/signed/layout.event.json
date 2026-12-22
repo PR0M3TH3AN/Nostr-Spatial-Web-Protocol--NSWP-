@@ -1,6 +1,6 @@
 {
   "kind": 37302,
-  "created_at": 1794974481,
+  "created_at": 1797905825,
   "tags": [
     [
       "d",
@@ -18,65 +18,77 @@
     ],
     [
       "item",
+      "plinth",
+      "0 0 -4.2",
+      "0"
+    ],
+    [
+      "item",
+      "plant",
+      "0 1 -4.2",
+      "0"
+    ],
+    [
+      "item",
       "note",
-      "0 2.6 -6",
+      "0 3.75 -8.4",
       "0",
-      "Welcome. This room is drawn from home.json."
+      "Welcome. Pick a door."
     ],
     [
       "item",
       "portal",
-      "-3.4 0 -5",
-      "20",
+      "-1.85 0 -6.6",
+      "10",
       "37300:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:nswp-reference-world-a"
     ],
     [
       "item",
       "portal",
-      "3.4 0 -5",
-      "-20",
+      "1.85 0 -6.6",
+      "-10",
       "37300:546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c:nswp-reference-world-b"
     ],
     [
       "item",
-      "plinth",
-      "0 0 -5.5",
-      "0"
-    ],
-    [
-      "item",
-      "plant",
-      "-6.2 0 -7.2",
-      "0"
-    ],
-    [
-      "item",
-      "plant",
-      "6.2 0 -7.2",
-      "0"
-    ],
-    [
-      "item",
-      "lamp",
-      "-6.6 0 -2.5",
-      "0"
-    ],
-    [
-      "item",
-      "lamp",
-      "6.6 0 -2.5",
-      "0"
+      "bench",
+      "-4.4 0 -3.4",
+      "90"
     ],
     [
       "item",
       "bench",
-      "0 0 -1.5",
-      "180"
+      "4.4 0 -3.4",
+      "-90"
+    ],
+    [
+      "item",
+      "lamp",
+      "-4.4 0 -5",
+      "0"
+    ],
+    [
+      "item",
+      "lamp",
+      "4.4 0 -5",
+      "0"
+    ],
+    [
+      "item",
+      "plant",
+      "-5 0 -7.6",
+      "0"
+    ],
+    [
+      "item",
+      "plant",
+      "5 0 -7.6",
+      "0"
     ],
     [
       "item",
       "table",
-      "5.6 0 1.2",
+      "6.4 0 0.6",
       "90"
     ],
     [
@@ -90,6 +102,6 @@
   ],
   "content": "",
   "pubkey": "546f9f791aba0984777051d93605b66e87ce0dc88fb0053fbe8475eec19aa00c",
-  "id": "b9dea0a63fa83338ec8e08120925b8253baa88e92458fb72dcd534cc732e66bc",
-  "sig": "786e570d75c32cb802017ba924c57a32cbcdfb859a6d2c0d0174823c7f935bc2495e1459e81a66514deed5182d5e26533ab725b6d86d89110fadd042b3b6a194"
+  "id": "b3603cc6c85048ccd526984d04ef5f95986269c9491c24bdd3795a5078e604d4",
+  "sig": "c53f5b45737bde61bf41e9e22964b0e5a9938a543e3b6edec4c2d89e578f2d1a95d5dcc9ac64236e5d8c7d82212f531a336e8b4699951ed60465f1637ba12d17"
 }

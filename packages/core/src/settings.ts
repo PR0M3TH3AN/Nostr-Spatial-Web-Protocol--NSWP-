@@ -180,6 +180,11 @@ export interface TravelSettings {
    * travels, from anyone: a link can spare a visitor the note, and the note is all it spares.
    */
   doorsNoted?: true;
+  /**
+   * That they have been told, once, that the mouse looks round now and which keys bring the menu (moving the intense
+   * way at a desk). Only `true` travels, from anyone: it spares them the line in the next world, and nothing else.
+   */
+  mouseNoted?: true;
 }
 
 /** The most tabs of the menu a visitor may keep on their bar. */
@@ -295,6 +300,7 @@ export function cleanSettings(input: unknown): TravelSettings {
   if (typeof s.unseen === "boolean") out.unseen = s.unseen;
   if (s.doors === "through" || s.doors === "ask") out.doors = s.doors;
   if (s.doorsNoted === true) out.doorsNoted = true;
+  if (s.mouseNoted === true) out.mouseNoted = true;
   if (s.wearing === "") out.wearing = "";
   else {
     const worn = thingThrough(s.wearing);

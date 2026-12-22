@@ -38,7 +38,8 @@ import { arriveAs, currentForm, type Form } from "./form.js";
 import { arriveWith, currentSettings } from "./settings.js";
 import { resumeFullscreen } from "./ui/fullscreen.js";
 import { devicesOut } from "./devices-out.js";
-import { leavingOnPurpose } from "./leaving.js";
+import { leavingOnPurpose, sendLastWords } from "./leaving.js";
+import { noteWorld } from "./noted.js";
 import { CLIENT_WORD_MS, framed, onClientHas } from "./client-frame.js";
 import { signerForPage } from "./signer-site.js";
 import type { DoorCard } from "./door-card.js";
@@ -527,14 +528,26 @@ const carried = (opts: GoOptions, immersive: boolean) => ({
  */
 export const GO_UNANSWERED_S = 10;
 
+/** A door taken, for the debug log (noted.ts): what came of it and how long it took, once. */
+const noteDoor = (how?: "main" | "home" | "link") => {
+  const began = performance.now();
+  let told = false;
+  return (result: "went" | StayedWhy) => {
+    if (told) return;
+    told = true;
+    const word = result === "dealt" ? "stayed" : result === "refused" ? "failed" : result;
+    noteWorld("door", { ...(how ? { how } : {}), result: word, ms: performance.now() - began });
+  };
+};
+
 /** Hear whether the door opened: the browser's own no, or, where it gives no answer, the page still here in view. */
-const listenForStaying = (answer: unknown, stayed: (why: StayedWhy) => void, session: XRSession | null, saysWhy: boolean) => {
+const listenForStaying = (answer: unknown, stayed: (why: StayedWhy) => void, session: XRSession | null, saysWhy: boolean, went: () => void) => {
   let over = false;
   let timer: ReturnType<typeof setInterval> | undefined;
   const stop = () => {
     over = true;
     if (timer !== undefined) clearInterval(timer);
-    removeEventListener("pagehide", stop);
+    removeEventListener("pagehide", gone);
   };
   const no: StayedWhy = saysWhy ? "dealt" : "refused";
   const once = (why: StayedWhy) => {
@@ -542,7 +555,11 @@ const listenForStaying = (answer: unknown, stayed: (why: StayedWhy) => void, ses
     stop();
     stayed(why);
   };
-  addEventListener("pagehide", stop);
+  const gone = () => {
+    if (!over) went();
+    stop();
+  };
+  addEventListener("pagehide", gone);
   // A plain no is heard at once.
   if (answer === false) {
     once(no);
@@ -579,6 +596,8 @@ export const portal = {
       if (!chk.ok) throw new Error(`nswp-sdk: refusing portal destination (${chk.error.code})`);
     }
     const immersive = opts.immersive ?? !!opts.xrSession;
+    // What is still to be sent (a save) goes as the way is taken. A browser that keeps the screen isn't held up for it.
+    const lastWords = sendLastWords();
     // A browser made for this takes the door itself, and is asked first: with the headset session still running,
     // since how and when that ends is then the browser's to manage (it may want the last frame, or to put its own
     // room up before the page's goes). Ending it here first took that from it.
@@ -588,6 +607,11 @@ export const portal = {
     // It is asked just after this frame, never inside it: whatever it does then can't hold up a frame in a headset
     // (a held frame is the Quest's loading ring).
     const browser = window.nswp;
+    const note = noteDoor(opts.ask ? "link" : undefined);
+    const stay = (why: StayedWhy) => {
+      note(why);
+      opts.stayed?.(why);
+    };
     if (typeof browser?.navigate === "function") {
       const handed = carried(opts, immersive);
       await new Promise<void>((done) => setTimeout(done, 0));
@@ -605,7 +629,7 @@ export const portal = {
       } catch {
         /* one that can't say, doesn't */
       }
-      if (opts.stayed) listenForStaying(answer, opts.stayed, opts.xrSession ?? null, saysWhy);
+      listenForStaying(answer, stay, opts.xrSession ?? null, saysWhy, () => note("went"));
       if (answer === undefined) opts.unanswered?.();
       return;
     }
@@ -620,11 +644,13 @@ export const portal = {
     if (airlock) {
       // The Airlock's own address is followed to its local copy on a development server, and nowhere else.
       const to = await toLocal(buildAirlockUrl(airlock, dest, carried(opts, immersive)));
+      if (lastWords) await lastWords;
+      note("went");
       leavingOnPurpose();
       location.assign(to);
       return;
     }
-    showFallback(dest, opts.stayed);
+    showFallback(dest, stay);
   },
 
   /**
@@ -645,6 +671,8 @@ export const portal = {
     }
     // An Airlock opened with no destination is the way home. Saying "from a headset" doesn't make it a destination.
     const way = await toLocal(buildWayUrl(airlock, carried(opts, immersive)));
+    await sendLastWords();
+    noteDoor("home")("went");
     leavingOnPurpose();
     location.assign(way);
     return true;
@@ -666,6 +694,8 @@ export const portal = {
       }
     }
     const way = await toLocal(buildWayUrl(main.url, carried(opts, immersive)));
+    await sendLastWords();
+    noteDoor("main")("went");
     leavingOnPurpose();
     location.assign(way);
     return true;
@@ -725,7 +755,9 @@ export const portal = {
     const airlock = portal.airlockFor(opts);
     if (!airlock || (!opts.airlock && !namedHere(airlock))) return false;
     const immersive = opts.immersive ?? !!opts.xrSession;
-    const here = await portal.here();
+    // The item they followed a link to see is still in reach when they come back (protocol/02-doors.md, "A door to one thing").
+    const item = cached?.context?.item;
+    const here = { ...(await portal.here()), ...(item ? { item } : {}) };
     if (opts.xrSession) {
       try {
         await opts.xrSession.end();
@@ -734,6 +766,7 @@ export const portal = {
       }
     }
     const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "identity" ? true : what }));
+    await sendLastWords();
     leavingOnPurpose();
     location.assign(to);
     return true;
@@ -757,6 +790,7 @@ export const portal = {
       }
     }
     const doors = await toLocal(buildWayUrl(airlock, { ...carried(opts, immersive), doors: true }));
+    await sendLastWords();
     leavingOnPurpose();
     location.assign(doors);
     return true;
@@ -823,7 +857,7 @@ function showFallback(dest: PortalDestination, stayed?: GoOptions["stayed"]): vo
   go.onclick = () => {
     if (!chk?.ok || go.disabled || cancelled) return;
     go.disabled = true;
-    void toLocal(buildArrivalUrl(chk.value.url, dest.entryPoint ? { entry: dest.entryPoint } : {})).then((to) => {
+    void toLocal(buildArrivalUrl(chk.value.url, { ...(dest.entryPoint ? { entry: dest.entryPoint } : {}), ...(dest.item ? { item: dest.item } : {}) })).then((to) => {
       if (cancelled) return;
       leavingOnPurpose();
       location.assign(to);

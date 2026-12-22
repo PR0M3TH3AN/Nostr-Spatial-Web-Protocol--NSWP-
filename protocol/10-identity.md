@@ -648,7 +648,7 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 | `file-save-batch`, with `title` (one plain line, 120 characters at most), `files`: each `name`, `type` and `bytes`, all public; and `post: true` where a note follows | `asking` at once; then, under the same `id`, `files-saving` with `done` and `total` after each file, and `files-saved` with `files`, each `sha256`, `url` and `size` and `already: true` where the person's files held it before, in the order asked; with `partial: true` and `reason` where only some were saved; or `refused` ("Many files at one press", below) |
 | `file-pick` | `asking` at once; then, under the same `id`, `file` with `name`, `type`, `bytes`, and `url` for a public file; or `refused` ("Asking the person", below) |
 | `tip`, with `sats`, and `to` (a person's key) or nobody (this world itself) | `asking` at once; then, under the same `id`, `paid`, or `refused` ("Tips, buying, and receipts", below) |
-| `buy`, with `listing`: a listing's coordinate | `asking` at once; then, under the same `id`, `bought` with `receipt`, `delivery` where something is released, and `proof` where the service signed one ("A proof's form", below); or `refused` ("Tips, buying, and receipts", below) |
+| `buy`, with `listing`: a listing's coordinate | `asking` at once; then, under the same `id`, `bought` with `receipt`, `delivery` where something is released, and `proof` where the service signed one ("A proof's form", below); `unconfirmed`, with `order` where it is known; or `refused` ("Tips, buying, and receipts", below) |
 | `have`, with `listing` | At once, and with no question put to anyone: `receipt` with the visitor's receipt and its `proof` where there is one, or `none` ("Tips, buying, and receipts", below) |
 | `follow`, with `list` and `add` or `remove` | `signed`, with the visitor's new follow list; or `refused` ([NSWP-14](14-people-and-messages.md)). Or, where the sign-in address puts it to the person first, `asking` at once, then under the same `id` `signed` or `refused` ("Asking the person", below) |
 | `seal`, with `to` and `text` | `sealed`, with the message as written and its two seals; or `refused` ([NSWP-14](14-people-and-messages.md)) |
@@ -666,7 +666,7 @@ a page whose address it doesn't know. Where the browser tells it which page
 embeds it, it may say `ready` to that page, unasked. A refusal never says
 why, with one exception: a signer holding only a device key ("A device's own
 key") says `device: true` in its `state` once unlocked, and may give a refusal
-`words`, one line of at most 160 characters, saying what to do instead. A
+`words`, one line of at most 360 characters, saying what to do instead. A
 world shows those words, or "Do this from your phone.", where it would
 otherwise say that something wasn't signed.
 
@@ -822,6 +822,16 @@ always will. A world can put them to the visitor instead:
   publish), `parts` (a value off a list), `model` (a model that breaks a rule)
   or `slow` (asked too often). Not drawn in a headset until the VR way below
   draws it: there, the visitor changes it on their sign-in address's own page.
+- **What a world may say of a payment** (`pay`, `tip`, `walletSend`). Running
+  out of time is not a no: a payment may have been under way. A sign-in
+  address ends a question that ran out with a plain `refused`, so one that
+  comes at the end of the five minutes is read the same way as nothing
+  heard. The world then says it didn't hear whether it was paid, and to look
+  in the wallet before sending it again. It says that nothing went only where
+  that is certain: `why: "declined"`, a No to a question the world drew
+  itself, or a question never put to the person. Any other plain `refused` is
+  said as not finished; with `words`, the world shows the words and adds
+  nothing about money. (Kit: `payAnswer`, `tipAnswer`, `walletSendAnswer`.)
 - **To be paid, a world asks for one payment** (`pay`). It makes the
   invoice itself, with whoever it takes payments through, and the sign-in
   address shows the visitor the amount and pays at their press. The world
@@ -984,7 +994,7 @@ buying.**
   world's own `/.well-known/nswp.json`, read from the world's own
   address), shows the visitor who it is for with the address beside the
   name, and pays at their press. The world hears `paid` or `refused`,
-  and nothing else. Nothing is owned afterwards and no one takes a share.
+  and nothing else, and reads them by "What a world may say of a payment". Nothing is owned afterwards and no one takes a share.
   A world can't call a payment to itself a tip to somebody.
 - **A purchase** (`buy`): a listing's coordinate,
   `30078:<the seller's key>:<its name>`, or, for a thing sold through a
@@ -994,6 +1004,21 @@ buying.**
   listing, shows what it is, whose and what it costs, pays, and keeps the
   receipt. The world never signs as the buyer: that kind of note stays
   off a world's signer for good.
+- **What a world may say of a purchase.** Only the sign-in address knows
+  whether money went, so a world says no more than it was told:
+  - `unconfirmed`: money went, a part of the price or all of it, and there
+    is no receipt to give yet. The world says so, tells the person not to
+    pay as if anew, and may ask `have` again by itself. A `bought` whose
+    receipt doesn't check out is read the same way.
+  - `refused` with `why: "declined"`: the person said no, before any
+    payment. Only then may a world say that nothing was charged. A No to a
+    question the world drew itself ("The VR way") is as certain.
+  - `refused` with `words`: the world shows the words, and adds nothing
+    about money.
+  - Any other `refused`, or no answer: nothing is certain. A question that
+    ran out gets the same plain no, perhaps with a payment under way. The
+    world says it didn't finish, and that asking to buy again looks for
+    what was paid first.
 - **What is held** (`have`): answered at once, from what the signer has
   been handed, with no question and no network. A world is told only of
   its own listings (sold by a key its own manifest names) and of things

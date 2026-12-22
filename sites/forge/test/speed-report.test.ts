@@ -120,7 +120,7 @@ it("asks the browser as each view starts and waits for its answer, in hundredths
   expect(asked.mock.calls).toEqual([[6], [6]]);
   expect(rows.map((r) => r.gpuMs)).toEqual([23.8, 10.2]);
   expect([more.graphics, more.drawn.width, more.chips[0]]).toEqual(["bitbrowser", 1680, { gpuMs: 23.8, busy: 87, MHz: 492, stale: 3 }]);
-  expect(chipLine(rows, more)).toBe("in fires: graphics chip 87% busy · 492 MHz · 3 stale frames");
+  expect(chipLine(rows, more)).toBe("Graphics time from BitBrowser. In fires: graphics chip 87% busy · 492 MHz · 3 stale frames");
   expect(drawnLine(more)).toBe("base layer · 1680 × 1760 an eye · 4x smoothing · OpenGL ES");
   const sent = speedReport({ ...views, rows: route.map((r) => ({ ...rows[0], name: r[0] as string })) }, { ...more, chips: route.map(() => more.chips[0]) }, no, build)!;
   expect(sent.rows[0].slice(6, 10)).toEqual([2380, 87, 492, 3]);
@@ -138,7 +138,7 @@ it("keeps the views a browser answered for when it missed one, and the page's ow
     const { rows, more } = run.finish(two), at = answers.indexOf(answer);
     expect(rows.map((r) => r.gpuMs)).toEqual(answers.map((a) => (a ? 23.8 : null)));
     expect([more.graphics, more.drawn.width, more.chips[1 - at]]).toEqual(["bitbrowser", 1680, null]);
-    expect(chipLine(rows, more)).toBe("in " + two[at].name + ": graphics chip 87% busy · 492 MHz · 3 stale frames");
+    expect(chipLine(rows, more)).toBe("Graphics time from BitBrowser. In " + two[at].name + ": graphics chip 87% busy · 492 MHz · 3 stale frames");
   }
   // An answer with no figure in it measured nothing.
   const blank = { ...answer, gpuMs: null, gpuMHz: null, gpuPct: null, stale: null };
@@ -148,7 +148,12 @@ it("keeps the views a browser answered for when it missed one, and the page's ow
     await view(run);
     await view(run);
     const { rows, more } = run.finish(two);
-    expect([rows, more.graphics, more.chips, chipLine(rows, more)]).toEqual([two, "page", [null, null], ""]);
+    // A figure from the page's clock must never pass for the browser's.
+    expect([rows, more.graphics, more.chips, chipLine(rows, more)]).toEqual([two, "page", [null, null],
+      "BitBrowser gave no graphics figures. Keep its menu closed, or update it. Graphics time from the page's own timer."]);
+    vi.unstubAllGlobals();
+    expect(chipLine(rows, more)).toBe("Graphics time from the page's own timer.");
+    expect(chipLine(rows, { ...more, graphics: null })).toBe("");
   }
 });
 

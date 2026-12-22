@@ -4,7 +4,7 @@ Everything that waits on the owner, in one place. The orchestrator keeps it curr
 them, and adds new ones the day they come up. Nothing secret is written here. Quest checks have their full steps in
 [owner-quest-checks.md](owner-quest-checks.md); this list names them and says which come first.
 
-Last updated: 2026-12-21, evening (kit 0.171.0 is live; the BitBrowser update feed offers the Dev
+Last updated: 2026-12-21, evening (kit 0.172.0 is live; the BitBrowser update feed offers the Dev
 2026-12-21-engine build). Since 2026-12-21 you work through the orchestrator: answer it there, and it passes your
 words to the session that owns each item.
 
@@ -25,24 +25,26 @@ your BitRelay allowance; the kit plugin 0.166.1; and the BitUnlock steps up to l
   35 that day), so don't make it permanent; it ends at the next restart. Every download is checked before it is used.
 - [ ] **5. Restart the router,** when the orchestrator says so, probably 2026-12-22. Not before: it would interrupt the
   overnight BitBrowser build and every session.
-- [ ] **7. The real payment tests,** paid from your own wallet, at most 1000 sats in all. Not ready yet: they wait on the
-  updates to BitLogin and BitUnlock. The orchestrator will give you one short list with the exact amounts.
+- [x] **7. The real payment tests: done** (2026-12-21, evening). You bought both test products with real sats, one with an
+  ordinary Lightning wallet and one with BitLogin's own. Each was charged once, pressing Buy again charged nothing, and
+  neither can be bought any more.
 
 ## In the headset (about 30 minutes, in this order)
 
 Update BitBrowser first: **Menu → Updates → Check for updates**. The feed offers the Dev 2026-12-21-engine build.
 
-- [ ] **2. New Quest 3S checks,** each once it is out (111, 112, 114 and 115 are ready now):
+- [ ] **2. New Quest 3S checks,** each once it is out (111, 112, 114, 115 and 117 are ready now):
   - **Quest check 111. The Forge over water:** the brush, your hands and the menu's guide lines, at Lantern Tarn.
-    Live since 2026-12-21 (build 1597b58f, kit 0.171.0, is the one live now).
+    Live since 2026-12-21; the newest Forge (build 0801d858) has it too.
   - **Quest check 112. The BitBrowser Dev picker build:** the file picker, staying signed in, the microphone and
     dictation, the keyboard, BitLogin's popup, and saving files. Ready now.
-  - **Quest check 113. The Forge's Quest target:** about 8 minutes. One press runs nine views and sends the result to
-    BitPulse, then a short sculpting pass. No log and no screenshots.
+  - **Quest check 113. The Forge's Quest target:** about 8 minutes, on the newest Forge. A sign in front of you starts it: one
+    press runs nine views and sends the result to BitPulse, then a short sculpting pass. No log and no screenshots.
   - **Quest check 114. The Agents menu in VR:** your threads and chat in one headset panel, drafts, long replies
     paged on the wrist, and sending me "VR test". Live now (BitPortal 3042d5e).
   - **Quest check 115. Which keys the headset's keyboard has:** two minutes, once in Meta's browser and once in
     BitBrowser. Ready now.
+  - **Quest check 117. Signing in from BitPortal's front page:** three minutes, in BitBrowser. Live now (BitPortal 8f940b73).
 - [ ] **3. Older Quest checks, still unanswered:** posting or following in a world signed in by phone, and checks
   105 to 110 (a far door by the trigger, a COMBATRIG contract without the freeze, a blocked world's warning, the arm
   menu staying on its arm, the doors clear again, the Agents tab in BitBrowser).
@@ -69,11 +71,9 @@ Answered 2026-12-21, "Yes to all":
 - [x] **BitBrowser's new home page:** approved. It comes in the next BitBrowser update.
 
 - [x] **G. The starter room's warm lamps:** A, two beside the benches (2026-12-21). It comes in the kit release after 0.172.0.
-- [ ] **H. May BitUnlock give sellers credit?** (no hurry; needed before selling opens to everyone). It would let a buyer scan one
-  code instead of two: the seller gets the full price, and BitUnlock bills the seller for its fee later. The risk is a
-  seller who never pays that fee and starts again under a new name. BitUnlock would lose those fees; a buyer never would.
-  The other way is a small balance a seller pays in first, which is safer but adds a step before their first sale.
-  Recommended: try it first with a few sellers you know, then decide.
+- [x] **H. One invoice instead of two:** yes, for your own products first (2026-12-21). BitUnlock then found that your
+  real products already sell that way: your BitRelay plans and Satisfied. Only the test products use two. Before anyone
+  else gets it, BitUnlock builds a limit on unpaid fees and one switch per store. Other sellers are a new question.
 - [ ] **I. Which Lightning address should receive BitRoad's 8%?** The old one no longer works. Send the orchestrator any
   Lightning address of yours; it will be public. Until then sellers get the whole price and BitRoad earns nothing.
 

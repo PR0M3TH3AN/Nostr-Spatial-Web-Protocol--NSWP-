@@ -376,7 +376,7 @@ try {
     // the kit can say at all, found from its code as this runs.
     const LONG = [
       ["the recording notice", "Recording, picture only, for up to 30 seconds. Others in the room can see that you are."],
-      ["the notice that the way is still shut", "That didn't finish, and the way is still shut. If you did pay, press Buy again: it finds what you paid for and charges nothing more."],
+      ["the notice that the way is still shut", "That didn't finish, and the way is still shut. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes."],
       ["the notice that a screen is shared", "Your screen is offered to this room. It is sent only to people who choose to watch. Share one window if anything else on your screen is private."],
       [`the longest line the kit can say (${LONGEST.from})`, LONGEST.words],
     ];

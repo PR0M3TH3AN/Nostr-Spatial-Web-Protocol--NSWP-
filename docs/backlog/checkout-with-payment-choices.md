@@ -29,3 +29,22 @@ The owner said yes to both ("yes please", "yes for both"); he wants it "kinda li
 - **Build:** BitLogin fixes "Open my wallet" (it ended the purchase) and adds a panel buy mode; BitUnlock builds an
   in-page checkout widget (item, total, "Pay with BitLogin wallet", "Pay with any Lightning wallet" with QR); BitRelay
   swaps its Buy buttons for it. No guest checkout for now.
+
+## Asked again, for every sale and every site (2026-12-21)
+
+After buying with real sats in both ways, the owner: "So bitlogin wallet lets up do both pay both invoices? Is there a way
+to make it one invoice. Oh and rather than doing a pop-up window, can we do a modal with a frame to bitlogin on all our
+sites? That would be a better user experience i think"
+
+- **One invoice.** BitLogin's wallet already pays both parts at one press. Any other wallet scans two codes. BitUnlock has
+  had the one-code way since 2026-07-30 (its `docs/FEE_ACCRUAL_PLAN.md`): the seller gets the whole price, and BitUnlock
+  bills its fee afterwards. **The owner's answer, the same evening: "Yes, start with mine".** It covers
+  the owner's own seller accounts, no other seller. BitUnlock looked the same evening: the owner's
+  real products already sell with one invoice, so nothing had to be switched. A limit on unpaid fees and a switch per store
+  come before any other seller.
+- **BitLogin as a panel on all our own sites.** BitPortal has it, and BitRelay for buying and Drive. BitLogin was asked for
+  a plan. The condition that matters most: someone already signed in at bitlogin.network must not have to sign in again
+  because it is a panel (Brave and Safari keep a framed page's storage apart). Where a browser can't do that, it keeps the
+  window. Strangers' sites keep the window too.
+- **Found on the way:** a buyer who paid only the first part and comes back on another device could be asked for it again on
+  bitroad.network. BitRoad is fixing that first.
