@@ -326,7 +326,7 @@ act on it:
   open room with their microphone on where they came from (not a link's
   word), it says so in its first word to the world: `room: { joined: true,
   mic: true }` beside `has` ("The client has the menu", below). Only then, and
-  only beside an arrival that says `joined`, does the world open the
+  only beside an arrival that says `joined` and `mic`, does the world open the
   microphone without a press: it asks the browser at once, shows the
   microphone on before anything is said, and tells the visitor it is on. The
   world believes the word only from a client it names itself (its own

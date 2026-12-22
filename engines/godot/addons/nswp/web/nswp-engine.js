@@ -77959,13 +77959,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           const word = carried2.from !== "refresh" ? await clientRoomWord(namedHere) : null;
           if (carried2.from === "arrived" && arrivesUnseen()) return;
           await presence3.join(carried2.from === "refresh" ? invited : null);
-          const open3 = carried2.mic || carried2.from === "there" && word?.mic === true;
+          const open3 = opensMic(carried2, word);
           const lent = micLentHere() !== false;
           const heard = open3 && lent ? await microphone() : false;
           if (heard) refresh();
           const early2 = 2500 - performance.now();
           if (early2 > 0) await new Promise((done) => setTimeout(done, early2));
-          const said3 = carriedLine(open3 && !lent ? { from: carried2.from, mic: false, offerMic: true } : word?.mic && carried2.from === "there" ? { from: carried2.from, mic: true } : carried2, heard);
+          const said3 = carriedLine(open3 && !lent ? { from: carried2.from, mic: false, offerMic: true } : open3 ? { from: carried2.from, mic: true } : carried2, heard);
           tell2(said3.line, said3.more);
         } catch (err) {
           const why = `${carried2.from === "arrived" ? "Couldn't join" : "Couldn't stay joined"}: ${err instanceof Error ? err.message : String(err)}`;
@@ -78018,6 +78018,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   function carriedOver(arrived3, kept3) {
     if (arrived3?.joined) return { from: "there", mic: false, ...arrived3.mic === true ? { offerMic: true } : {} };
     return kept3 && kept3 !== "left" ? { from: "refresh", mic: kept3 === "mic" } : null;
+  }
+  function opensMic(carried2, word) {
+    return carried2.mic || carried2.from === "there" && carried2.offerMic === true && word?.mic === true;
   }
   function carriedWords(carried2, heard) {
     if (carried2.from === "arrived") return "You are in the room: others here can see you. Your microphone is off: Mic, beside Leave, turns it on. Leave is where Join was. Arrive unseen, in Room, keeps you out until you join.";

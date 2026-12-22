@@ -1272,7 +1272,7 @@ export function addRoomControls(
         if (carried.from === "arrived" && arrivesUnseen()) return;
         await presence.join(carried.from === "refresh" ? invited : null);
         // The client's word opens the microphone only beside an arrival that said joined (staying joined, as before).
-        const open = carried.mic || (carried.from === "there" && word?.mic === true);
+        const open = opensMic(carried, word);
         // A frame the browser says has no microphone isn't asked for one unpressed: it is offered, one press away,
         // and that press asks the client.
         const lent = micLentHere() !== false;
@@ -1282,7 +1282,7 @@ export function addRoomControls(
         // these wait until the visitor has had a moment to see where they are.
         const early = 2500 - performance.now();
         if (early > 0) await new Promise((done) => setTimeout(done, early));
-        const said = carriedLine(open && !lent ? { from: carried.from, mic: false, offerMic: true } : word?.mic && carried.from === "there" ? { from: carried.from, mic: true } : carried, heard);
+        const said = carriedLine(open && !lent ? { from: carried.from, mic: false, offerMic: true } : open ? { from: carried.from, mic: true } : carried, heard);
         tell(said.line, said.more);
       } catch (err) {
         const why = `${carried.from === "arrived" ? "Couldn't join" : "Couldn't stay joined"}: ${err instanceof Error ? err.message : String(err)}`;
@@ -1367,6 +1367,16 @@ export function carriedOver(arrived: { joined?: boolean; mic?: boolean } | null 
   if (arrived?.joined) return { from: "there", mic: false, ...(arrived.mic === true ? { offerMic: true } : {}) };
   // "left": they pressed Leave in this tab; a refresh doesn't put them back.
   return kept && kept !== "left" ? { from: "refresh", mic: kept === "mic" } : null;
+}
+
+/**
+ * Whether their microphone is opened here with no press: on a refresh, as this page kept it; or arriving from another
+ * world, where two say so. Their client's own word that it was on there (`clientRoomWord`), since a link can be
+ * anyone's; and the arrival's `mic`, which is what they let travel at the door, since they may have said no there after
+ * the client made its record.
+ */
+export function opensMic(carried: Carried, word: { mic?: boolean } | null): boolean {
+  return carried.mic || (carried.from === "there" && carried.offerMic === true && word?.mic === true);
 }
 
 /** What a visitor is told once they are among people again: where their microphone stands, and the one press. */
