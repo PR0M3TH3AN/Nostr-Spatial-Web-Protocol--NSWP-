@@ -1,8 +1,9 @@
+import {readFileSync} from "node:fs";
 import {expect,it,vi} from "vitest";
 import {Group,Scene} from "three";
 import {Blockout,groundMaterial} from "../src/blockout.js";
 import {studio,type Studio} from "../src/voxel/studio.js";
-import {fieldReader} from "../src/voxel/field.js";
+import {adjustedStudio,chunksTouched,fieldReader,keyOf} from "../src/voxel/field.js";
 import {normalize,type Stroke} from "../src/voxel/recipe.js";
 
 const build=(state:Studio,terrain:(x:number,z:number)=>number)=>{
@@ -53,6 +54,31 @@ it("replays scatter on lost or restored root support and matches a fresh forest 
     expect(b.planting.clear(0,4,0,1.65)).toBe(gap);
   }
 });
+
+it("does not plant the whole of Lantern Tarn again for a small stroke, and leaves it as planting it all would",()=>{
+  const saved=JSON.parse(readFileSync(new URL("../lantern-tarn.json",import.meta.url),"utf8")), tarn=normalize(saved.recipe??saved);
+  const grown=(r:typeof tarn)=>{
+    const b=new Blockout(new Scene(),new Group(),groundMaterial());
+    b.halfExtent=320000;
+    b.terrain=fieldReader(r).top;
+    b.apply(adjustedStudio(r)!);
+    b.refreshPlants(true);
+    return b;
+  };
+  const b=grown(tarn), compile=vi.spyOn(b.plan!,"compile"), last=tarn.edits.at(-1)!.id;
+  expect(snapshot(b).length).toBeGreaterThan(0);
+  let r=tarn;
+  for(const [i,[x,z]] of [[-60000,-60000],[90000,-30000]].entries()){
+    const s:Stroke={id:last+1+i,op:"add",radiusMm:1500,pointsMm:[[x,4000,z],[x+1200,4000,z]],
+      profile:{curve:"round",core:10,height:400,noise:0,scale:2000,pitchMm:500}};
+    r={...r,edits:[...r.edits,s]};
+    b.terrain=fieldReader(r).top;
+    b.refreshStroke(chunksTouched(r,s).map(keyOf),8000);
+  }
+  expect(snapshot(b)).toEqual(snapshot(grown(r)));
+  expect(compile).not.toHaveBeenCalled();
+  // Plants the whole map twice to compare: seconds of plain work, more on a busy machine.
+},30000);
 
 it("matches point sampling when searching a column through overlapping surface and volume edits",()=>{
   const edits:Stroke[]=[
