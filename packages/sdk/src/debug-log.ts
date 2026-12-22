@@ -769,7 +769,8 @@ export function describe(r: Report, schema: Schema, since = "ago") {
             `${r.ran.day} UTC`,
           ]
         : []),
-      `${smooth} of ${r.seconds.length} seconds smooth`,
+      // A page that draws no world has no seconds to count.
+      r.seconds.length ? `${smooth} of ${r.seconds.length} seconds smooth` : "",
     ]
       .filter(Boolean)
       .join(" · "),
