@@ -1,3 +1,4 @@
+import { comingNext, tooNew } from "./new-kinds.js";
 import { ourMaps } from "./map-label.js";
 import {DistrictStage} from "./district-stage.js";
 import {DoorDraft,doorRows} from "./door-draft.js";
@@ -470,6 +471,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   async function fullCopy(name?:string){
     const stream=f.stream;
     if(!stream||busy||f.hydrating||!f.ready)return;
+    if(tooNew(f.recipe().studio))return f.refuse(comingNext);
     f.hydrating=true;
     const owner=who, prefix=f.prefix;
     try{
@@ -826,6 +828,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   for (const [example, label] of [
     ["stress", "Bellwater 320 m · BitPulse"],
     ["stress640", "Bellwater 640 m · Streaming"],
+    ["palmbay640", "Palm Bay 640 m · Trees, land and sea"],
   ] as const) {
     add({
       id: "fg-test-" + example,

@@ -87,7 +87,7 @@ it("lists the headset's figures one under the other, each whole, on one page", (
   for (const plain of ["", "BitBrowser didn't give how hard the headset worked over the whole test."]) expect(listed(plain)).toEqual([plain]);
 });
 
-function world(o: { bellwater?: boolean; start?: boolean } = {}) {
+function world(o: { bellwater?: boolean; here?: "palmbay640"; start?: boolean } = {}) {
   const rows = new Map<string, { id: string; section?: string; label: unknown; act(): void; hidden?: () => boolean }>();
   const boards: { onPress(x: number, y: number): void; open: boolean; place: { position: number[] }; words(): string[] }[] = [];
   const said: string[] = [], signals: string[] = [], ran: string[] = [];
@@ -114,7 +114,7 @@ function world(o: { bellwater?: boolean; start?: boolean } = {}) {
     benchmarkFrame: undefined as unknown, resultPanel: undefined as undefined | (() => boolean), panel: "", lowering: true, useShape: vi.fn(), toggleView: vi.fn(), openLantern: vi.fn(async () => true), leaveTest: vi.fn(),
     strokeClock: { clear: vi.fn(), reading: () => ({ behind: [80, 420], after: [900, 900] }) },
   };
-  const update = questTests(kit as never, forge as never, { bellwater: !!o.bellwater, start: !!o.start, where: () => ({ name: "Quest Browser 41", ran: "Quest Browser 41 · build 01234567", load: "No load here." }) });
+  const update = questTests(kit as never, forge as never, { ...(o.bellwater ? { here: "bellwater640" as const } : o.here && { here: o.here }), start: !!o.start, where: () => ({ name: "Quest Browser 41", ran: "Quest Browser 41 · build 01234567", load: "No load here." }) });
   const up = () => boards.filter((b) => b.open);
   const press = (i: number, of: number, stacked = false) => { const b = places(of, stacked)[i]; up()[0].onPress((b.x + b.w / 2) / 1024, (b.y + b.h / 2) / 720); };
   const words = () => (document as unknown as { words: string[] }).words.splice(0).join(" | ");
@@ -131,7 +131,7 @@ it("stands both tests straight ahead as VR begins, comes round with the first lo
   expect(w.up()).toHaveLength(1);
   const [x, y, z] = w.up()[0].place.position;
   expect([x, y, z].map((v) => Math.round(v * 100) / 100 + 0)).toEqual([0, 1.5, -1.2]);
-  expect(w.words()).toMatch(/Speed test · 4 minutes.*Drawing order · 2 minutes.*Sculpting · 4 minutes.*Empty room · 2 minutes/);
+  expect(w.words()).toMatch(/Trees, land and sea · 4 minutes.*Speed test · 4 minutes.*Drawing order · 2 minutes.*Sculpting · 4 minutes.*Empty room · 2 minutes/);
   // A glance away leaves it; looking away brings it.
   w.look(90);
   w.update(2000);
@@ -183,30 +183,54 @@ it("comes up by itself only on a device where these tests have been used, which 
   expect(usedBefore()).toBe(false);
 });
 
-it("starts any of the four tests from the panel in one press", async () => {
+it("starts any of the five tests from the panel in one press", async () => {
+  const nature = world({ start: true });
+  nature.update(1);
+  nature.press(0, 5, true);
+  expect(nature.ran).toEqual(["fg-test-palmbay640"]);
+  expect(arrive()).toBe("nature");
   const speed = world({ start: true });
   speed.update(1);
-  speed.press(0, 4, true);
+  speed.press(1, 5, true);
   expect(speed.ran).toEqual(["fg-test-stress640"]);
   expect(arrive()).toBe("speed");
   const order = world({ start: true });
   order.update(1);
-  order.press(1, 4, true);
+  order.press(2, 5, true);
   expect(order.ran).toEqual(["fg-test-stress640"]);
   expect(arrive()).toBe("order");
   const sculpt = world({ start: true });
   sculpt.update(1);
-  sculpt.press(2, 4, true);
+  sculpt.press(3, 5, true);
   expect(sculpt.forge.openLantern).toHaveBeenCalledTimes(1);
   // The empty room is a page of its own. My Worlds keeps the edit before it opens.
   const room = world({ start: true });
   room.update(1);
-  room.press(3, 4, true);
+  room.press(4, 5, true);
   expect(room.ran).toEqual(["fg-test-room"]);
   expect(openForgePage).not.toHaveBeenCalled();
   const there = world({ bellwater: true });
   there.rows.get("fg-quest-room")!.act();
   expect(openForgePage).toHaveBeenCalledWith("/empty-room/", true);
+});
+
+it("walks Palm Bay's own nine views, and goes straight from one test map to the other", () => {
+  carry("nature");
+  const there = world({ here: "palmbay640" });
+  there.update(1);
+  expect(there.up()).toHaveLength(1);
+  expect(there.words()).toMatch(/Trees, land and sea · 4 minutes.*nine views.*Start/);
+  there.press(0, 2);
+  expect(there.forge.displays.comparison).toHaveBeenCalledWith(false);
+  // Arriving on the wrong map starts nothing.
+  carry("speed");
+  const wrong = world({ here: "palmbay640" });
+  wrong.update(1);
+  expect(wrong.up()).toHaveLength(0);
+  // There is no edit to keep on a test map, so no menu of worlds is asked.
+  wrong.rows.get("fg-quest-speed")!.act();
+  expect(openForgePage).toHaveBeenLastCalledWith("/?example=stress640", true);
+  expect([wrong.ran, arrive()]).toEqual([[], "speed"]);
 });
 
 it("runs the speed test, shows what Send gives and sends, all from the panel, and sends nothing by itself", () => {
@@ -349,7 +373,7 @@ it("sets the sculpting test up in one press: the map, the table, Raise and the m
 it("keeps the question after Done when the test was chosen on the opening panel", async () => {
   const w = world({ start: true });
   w.update(1);
-  w.press(2, 4, true);
+  w.press(3, 5, true);
   // Lantern Tarn is another map than the one the opening panel stood beside.
   w.forge.root = "b";
   await vi.waitFor(() => { w.update(100); expect(w.forge.toggleView).toHaveBeenCalledWith(true); });

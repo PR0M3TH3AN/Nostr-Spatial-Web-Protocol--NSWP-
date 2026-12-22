@@ -1,3 +1,4 @@
+import { isTestMap, type TestMap } from "./test-maps.js";
 import {packChanged, type PageReuse} from "./page-reuse.js";
 import { PREVIEW_LIMITS, WORLD_FILE_LIMITS, fileAt, hintProblem } from "@nswp/core";
 import { addressesFor, learnFileHosts, ownHostsOnly } from "../../../packages/sdk/src/file-hosts.js";
@@ -77,7 +78,7 @@ export function releaseOf(doc: Document, parts: Pin[]) {
 
 // Bound actual streamed bytes even if the server omits Content-Length or uses content encoding.
 async function exact(url: string, part: Pick<Pin, "hash" | "bytes">, signal?:AbortSignal, example=false, bounded=false): Promise<Uint8Array | null> {
-  if (example ? url!=="/bellwater640/"+part.hash||!/^[a-f0-9]{64}$/.test(part.hash) : hintProblem(url, part.hash)) return null;
+  if (example ? !isTestMap(url.split("/")[1])||url!=="/"+url.split("/")[1]+"/"+part.hash||!/^[a-f0-9]{64}$/.test(part.hash) : hintProblem(url, part.hash)) return null;
   try {
     const res = await fetch(url, {
       credentials: "omit",
@@ -164,13 +165,14 @@ export async function readPins(parts:Pin[],signal?:AbortSignal,reader=readPin){
 
 // The bundled benchmark uses the same checks and scheduling without consulting
 // the visitor's Blossom mirrors. A public release never enters this path.
-export async function readExample(p:Pin,signal?:AbortSignal){
-  const path="/bellwater640/"+p.hash;
+const readTestMap=(map:TestMap)=>async(p:Pin,signal?:AbortSignal)=>{
+  const path="/"+map+"/"+p.hash;
   // Local previews may run on loopback. Use same-origin paths exclusively.
   const body=await exact(path,p,signal,true);
   if(!body)throw Error("Benchmark file unavailable.");
   return body;
-}
+};
+export const readExample:Readonly<Record<TestMap,(p:Pin,signal?:AbortSignal)=>Promise<Uint8Array>>>={bellwater640:readTestMap("bellwater640"),palmbay640:readTestMap("palmbay640")};
 
 export function decodeSpatial(parts:Pin[],bodies:Uint8Array[]){
   return job({spatial:true,parts,bodies},()=>unpackSpatial(parts,bodies),bodies.map(b=>b.buffer));
