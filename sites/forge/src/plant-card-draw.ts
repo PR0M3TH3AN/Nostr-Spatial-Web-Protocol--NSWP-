@@ -37,7 +37,7 @@ void standCard(vec3 eye) {
 }
 `;
 /** The light falls on it as on a round crown. */
-export const cardNormal = `standCard(forgeEye); vec3 objectNormal = normalize(cardRight * position.x * .6 + cardUp * (.3 + position.y * .45) + cardOut * .6);`;
+export const cardNormal = `standCard(forgeEye); vec3 objectNormal = normalize(cardRight * position.x * .6 + cardUp * (.12 + position.y * .5) + cardOut * .65);`;
 export const cardVertex = `vec3 transformed = forgeCard.xyz + (cardRight * position.x + cardUp * position.y) * forgeCard.w;
 vMapUv = (cardTile + uv) / vec2(${sides}., ${heights.length}.);`;
 /** Gives a plant material the card's picture and stance. `plants` is the plants' own shader change: wind, fading and light. */
