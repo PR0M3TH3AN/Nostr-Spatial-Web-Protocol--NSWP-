@@ -323,6 +323,36 @@ describe("a payment drawn in VR", () => {
     expect(await pressed).toEqual({ is: "unanswered" });
   });
 
+  // The sign-in address answers a yes pressed in the headset with words and no `why`, whatever became of the money.
+  it("once yes was pressed, a refusal that doesn't say why is never a certain no: its words are given, or nothing was heard", async () => {
+    const words = "Your mint didn't say whether this was paid. Check your wallet in a few minutes before you pay it again.";
+    const three: [string, string, () => Promise<{ is: string }>][] = [
+      ["pay", "pay", () => signer.payAnswer(INVOICE)],
+      ["walletSend", "pay", () => signer.walletSendAnswer(INVOICE)],
+      ["buy", "buy", () => signer.buyAnswer(LISTING)],
+    ];
+    for (const [t, what, ask] of three) {
+      for (const said of [words, undefined]) {
+        lines = [];
+        const answer = ask();
+        drawn(last(t).id, what);
+        await vi.advanceTimersByTimeAsync(VR_CONFIRM.guardMs);
+        expect(signer.confirm(true)).toBe(true);
+        say({ t: "refused", id: last("confirmed").id, ...(said ? { words: said } : {}) });
+        const got = await answer;
+        expect(got.is, t).not.toBe("declined");
+        if (said) {
+          expect(got, t).toEqual({ is: "refused", words: said });
+          expect(lines, t).toEqual([said]);
+        } else expect((got as { words?: string | null }).words ?? null, t).toBeNull();
+      }
+    }
+    // Before yes, one with words keeps them too: it may be about something paid earlier.
+    const earlier = signer.buyAnswer(LISTING);
+    say({ t: "refused", id: last("buy").id, words: "A lantern was withdrawn by its seller." });
+    expect(await earlier).toEqual({ is: "refused", words: "A lantern was withdrawn by its seller." });
+  });
+
   it("once yes was pressed, an end with no answer is never called a no", async () => {
     const answer = signer.walletSendAnswer(INVOICE);
     const { id } = last("walletSend");
