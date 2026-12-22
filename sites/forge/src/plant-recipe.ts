@@ -1,0 +1,151 @@
+// A species is a small list of numbers. One recipe and a seed give one plant, and every seed gives another. A world
+// saves the numbers, never the shape, with the version of the grower that reads them: a later grower gets a new
+// version, so a saved forest never moves. Lengths are in metres, angles in degrees, and plants have their real size.
+import * as T from "three";
+import type { Detail } from "./detail.js";
+
+export const GROWER = 1;
+/** A middle value and how far a plant may stray from it, either way. */
+export type Vary = readonly [middle: number, stray: number];
+export type Trunk = {
+  height: Vary;
+  /** Across at chest height, the top as a share of that, and the foot as a share of it. */
+  width: Vary; top: number; foot: number;
+  /** How far the top stands beside the foot, as a share of the height. It leans at the foot and rises again. */
+  lean: Vary;
+  bark: number;
+};
+/** Long leaves from the top of the trunk: a palm's, a tree fern's. */
+export type Fronds = {
+  count: Vary; length: Vary; width: number;
+  /** Degrees above level of the youngest and the oldest, and how much the tip hangs. */
+  young: number; old: number; hang: number;
+  /** Degrees that both halves fold down from the rib. */
+  fold: number;
+  /** Bare stalk, as a share of the length. */
+  stalk: number;
+  fresh: number; aged: number;
+  /** Dry leaves that still hang below the crown. */
+  dead: Vary; dry: number;
+};
+export type Fruit = { count: Vary; size: number; tone: number };
+export type PlantRecipe = { version: typeof GROWER; trunk: Trunk; fronds: Fronds; fruit?: Fruit };
+
+export const recipes = {
+  // Kew and FAO: 20 to 30 m when old, leaves 4 to 6 m, 25 to 35 of them, a trunk about 30 cm across on a swollen foot.
+  coconut: {
+    version: GROWER,
+    trunk: { height: [14, 4], width: [0.3, 0.04], top: 0.62, foot: 1.75, lean: [0.2, 0.18], bark: 0xc4b39c },
+    fronds: { count: [31, 4], length: [5.2, 0.7], width: 0.78, young: 80, old: -34, hang: 88, fold: 30, stalk: 0.17, fresh: 0xa3c94e, aged: 0xc0bb58, dead: [2, 2], dry: 0xb58d5c },
+    fruit: { count: [8, 5], size: 0.16, tone: 0xb3bd4e },
+  },
+} as const satisfies Record<string, PlantRecipe>;
+export type RecipeName = keyof typeof recipes;
+
+const V = T.Vector3, up = new V(0, 1, 0), rad = Math.PI / 180;
+function stream(seed: number) {
+  let state = Math.imul(seed + 1, 2654435761) >>> 0;
+  return () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296;
+}
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Bark in the left half, one long leaf in the right half with its rib in the middle. */
+export function frondAtlas() {
+  const w = 512, h = 512, data = new Uint8Array(w * h * 4), roll = stream(71);
+  const dot = (x: number, y: number, n: number) => {
+    x = Math.round(x); y = Math.round(y);
+    if (x < 0 || x >= w || y < 0 || y >= h) return;
+    const i = (x + y * w) * 4; data[i] = data[i + 1] = data[i + 2] = Math.max(0, Math.min(255, Math.round(n))); data[i + 3] = 255;
+  };
+  // Rings where old leaves fell off, each a little uneven. The top meets the bottom.
+  for (let y = 0; y < h; y++) for (let x = 0; x < w / 2; x++) {
+    const a = (x * 2 * Math.PI) / (w / 2), ring = (((y + 3 * Math.sin(a * 2) + 2 * Math.sin(a * 5 + 1)) / 64) % 1 + 1) % 1;
+    dot(x, y, 196 - 74 * Math.exp(-((ring - 0.08) ** 2) / 0.003) + 20 * ring + 13 * Math.sin(x * 0.55 + 2 * Math.sin(y * 0.0368)) + 20 * (roll() - 0.5));
+  }
+  const rib = w * 0.75, reach = w / 4 - 4, count = 42;
+  for (const side of [-1, 1]) for (let j = 0; j < count; j++) {
+    // Short at both ends, longest a third of the way out, and leaning towards the tip.
+    const t = (j + 0.5) / count, long = reach * Math.min(1, 0.45 + 2.1 * t) * Math.min(1, 0.14 + 1.9 * (1 - t)) * (0.92 + 0.08 * roll());
+    const rise = mix(16, 46, t) + 7 * roll(), light = 200 + 40 * roll(), wide = 4.9 - 1.4 * t;
+    for (let i = 0; i <= long * 0.96; i += 0.5) {
+      const s = i / long, half = Math.max(1.6, wide * Math.min(1, 0.55 + 3 * s) * (1 - s ** 3)), y = t * (h - 40) + rise * s + 7 * s * s;
+      for (let k = -half; k <= half; k += 0.5) dot(rib + side * i, y + k, light + (k > 0 ? 14 : -20) - 14 * s);
+    }
+  }
+  for (let y = 0; y < h - 8; y++) for (let x = -3; x <= 3; x++) if (Math.abs(x) <= 3.4 * (1 - y / h) + 0.6) dot(rib + x, y, 238 - 9 * Math.abs(x));
+  const t = new T.DataTexture(data, w, h);
+  t.wrapT = T.RepeatWrapping; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.needsUpdate = true;
+  return t;
+}
+
+/** One plant. The seed alone decides where everything is, so nearer and farther shapes of it agree. */
+export function grow(recipe: PlantRecipe, seed: number, detail: Detail) {
+  const { trunk, fronds, fruit } = recipe, roll = stream(seed), some = ([m, s]: Vary) => m + s * (roll() * 2 - 1);
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], flex: number[] = [], index: number[] = [];
+  const height = some(trunk.height), width = some(trunk.width) / 2, lean = Math.max(0, some(trunk.lean)) * height, way = roll() * 2 * Math.PI, wave = (roll() - 0.5) * 0.05 * height;
+  const put = (p: T.Vector3, n: T.Vector3, c: T.Color, light: number, u: number, v: number, flutter = 0) => {
+    pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z); col.push(c.r * light, c.g * light, c.b * light); uv.push(u, v);
+    flex.push(Math.max(0, p.y / height) ** 2 * 0.38, flutter);
+    return pos.length / 3 - 1;
+  };
+  // The stem leans away at the foot and straightens, with a slow bend to one side.
+  const stem = (t: number) => {
+    const out = lean * (1 - (1 - t) ** 1.9), side = wave * Math.sin(t * Math.PI);
+    return new V(Math.cos(way) * out - Math.sin(way) * side, t * height, Math.sin(way) * out + Math.cos(way) * side);
+  };
+  const bark = new T.Color(trunk.bark), sides = [4, 6, 9][detail], rings = [3, 6, 12][detail];
+  for (let i = 0; i <= rings; i++) {
+    // More rings at the foot, where it swells.
+    const t = (i / rings) ** 1.35, at = stem(t), along = stem(Math.min(1, t + 0.01)).sub(stem(Math.max(0, t - 0.01))).normalize();
+    const r = width * mix(1, trunk.top, t) * (1 + (trunk.foot - 1) * Math.exp(-t * height * 1.7));
+    const across = new V().crossVectors(along, new V(0, 0, 1)).normalize(), other = new V().crossVectors(across, along);
+    if (!i) at.y -= 0.35;
+    for (let j = 0; j <= sides; j++) {
+      const a = (j / sides) * 2 * Math.PI, n = across.clone().multiplyScalar(Math.cos(a)).addScaledVector(other, Math.sin(a));
+      const id = put(at.clone().addScaledVector(n, r), n, bark, 0.72 + 0.28 * Math.min(1, t * 6), 0.004 + (0.49 * j) / sides, (t * height) / 1.5);
+      if (i && j) index.push(id - sides - 2, id - sides - 1, id, id - sides - 2, id, id - 1);
+    }
+  }
+  const top = stem(1), crown = stem(1).sub(stem(0.97)).normalize(), count = Math.round(some(fronds.count)), dead = Math.max(0, Math.round(some(fronds.dead)));
+  const fresh = new T.Color(fronds.fresh), aged = new T.Color(fronds.aged), dry = new T.Color(fronds.dry), turn = roll() * 6.28;
+  const steps = [2, 3, 7][detail], skip = detail === 2 ? 1 : 2;
+  for (let i = 0; i < count + dead; i++) {
+    // The youngest stand up in the middle, the oldest hang. Every plant draws the same numbers at every distance.
+    const gone = i >= count, age = gone ? 1 : i / (count - 1), a = turn + i * 2.39996 + (roll() - 0.5) * 0.3, long = some(fronds.length) * (gone ? 0.8 : mix(0.72, 1, Math.min(1, age * 3))), lift = gone ? -74 : mix(fronds.young, fronds.old, age ** 0.85) + (roll() - 0.5) * 14, hang = fronds.hang * (0.75 + 0.5 * roll()) * (gone ? 0.2 : mix(0.45, 1, Math.min(1, age * 2.6)) * mix(1, 0.6, Math.max(0, age - 0.6) * 2.5)), tone = 0.86 + 0.28 * roll(), twist = (roll() - 0.5) * 0.7;
+    if (i % skip) continue;
+    const wide = fronds.width * (gone ? 0.5 : 1) * (skip > 1 ? 1.45 : 1), colour = gone ? dry : fresh.clone().lerp(aged, age ** 2);
+    const out = new V(Math.cos(a), 0, Math.sin(a)), right = new V(-Math.sin(a), 0, Math.cos(a)), p = top.clone().addScaledVector(crown, -0.25 * age).addScaledVector(out, width * trunk.top * 0.7);
+    let before = -1;
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps, e = Math.max(-84, lift - hang * t ** 1.7) * rad, along = out.clone().multiplyScalar(Math.cos(e)).addScaledVector(up, Math.sin(e));
+      if (k) {
+        const m = Math.max(-84, lift - hang * ((k - 0.5) / steps) ** 1.7) * rad;
+        p.addScaledVector(out, (Math.cos(m) * long) / steps).addScaledVector(up, (Math.sin(m) * long) / steps);
+      }
+      // A frond turns a little on its rib, more towards the tip.
+      const flat = right.clone().applyAxisAngle(along, twist * t), face = new V().crossVectors(flat, along).normalize();
+      if (face.y < 0 && !gone && e > -1.2) face.negate();
+      const fold = (gone ? 62 : fronds.fold * (0.5 + 0.8 * t)) * rad, light = tone * mix(0.66, 1.1, Math.min(1, t * 2.4)), v = mix(-fronds.stalk, 0.985, t);
+      const edge = (side: number) => p.clone().addScaledVector(flat, side * wide * Math.cos(fold)).addScaledVector(face, -wide * Math.sin(fold));
+      // Lit as part of a round crown: mostly by its own face, partly by the way out and up.
+      const n = (side: number) => face.clone().addScaledVector(flat, side * 0.45).addScaledVector(out, 0.2).normalize();
+      const low = Math.max(0.002, v), pinch = v < 0 ? 0.03 : 1;
+      const l = put(pinch < 1 ? p.clone().addScaledVector(flat, -0.05) : edge(-1), n(-1), colour, light, 0.75 - 0.246 * pinch, low, 0.3 * t), c = put(p, face, colour, light, 0.75, low, 0.3 * t), r = put(pinch < 1 ? p.clone().addScaledVector(flat, 0.05) : edge(1), n(1), colour, light, 0.75 + 0.246 * pinch, low, 0.3 * t);
+      if (k) index.push(before, before + 1, c, before, c, l, before + 1, before + 2, r, before + 1, r, c);
+      before = l;
+    }
+  }
+  if (fruit && detail) {
+    const tone = new T.Color(fruit.tone), n = Math.max(0, Math.round(some(fruit.count))), ball = [[0, 1, 0], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1], [0, -1, 0]].map((v) => new V(...(v as [number, number, number])));
+    for (let i = 0; i < n; i++) {
+      const a = turn + i * 2.1 + roll(), at = top.clone().add(new V(Math.cos(a) * 0.36, -0.5 - 0.34 * roll(), Math.sin(a) * 0.36)), light = 0.7 + 0.4 * roll();
+      const base = pos.length / 3;
+      for (const d of ball) put(at.clone().add(d.clone().multiplyScalar(fruit.size).multiply(new V(1, 1.25, 1))), d, tone, light * (d.y < 0 ? 0.6 : 1), 0.2, 0.06);
+      for (let j = 1; j <= 4; j++) { const k = (j % 4) + 1; index.push(base, base + k, base + j, base + 5, base + j, base + k); }
+    }
+  }
+  const g = new T.BufferGeometry();
+  for (const [name, values, size] of [["position", pos, 3], ["normal", nor, 3], ["color", col, 3], ["uv", uv, 2], ["forgeFlex", flex, 2]] as const) g.setAttribute(name, new T.Float32BufferAttribute(values, size));
+  g.setIndex(index);
+  return g;
+}
