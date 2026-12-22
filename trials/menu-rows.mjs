@@ -72,6 +72,10 @@ try {
     if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
     return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
   });
+  // Moving the casual way, as someone who has chosen it: the mouse is free with the menu down. The kit's own start at a
+  // desk is the intense way since 2026-12-18 (`VISITOR_DEFAULTS.deskIntense`), where the world takes the mouse as the
+  // menu goes: nothing is hovered then, and the kit measures no tab ahead while it is held (red so on 2026-12-21).
+  await ctx.addInitScript(() => { try { if (localStorage.getItem("nswp:fps") === null) localStorage.setItem("nswp:fps", "0"); } catch { /* a page with no storage */ } });
   const page = await ctx.newPage();
   // What in fact drew the page, asked of the browser: a machine with no card to use draws without one whatever is asked.
   {

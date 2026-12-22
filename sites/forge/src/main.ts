@@ -122,6 +122,7 @@ void startWorld({
     }
     let guests: ((dt: number) => void) | undefined;
     let updateHud: ((dt:number)=>void) | undefined;
+    let tests: ((now:number)=>void) | undefined;
     let refreshTools: (() => void) | undefined;
     const environment = kit.scene.getObjectByName("environment");
     if (environment) environment.visible = false;
@@ -279,10 +280,10 @@ void startWorld({
             const monitor=kit.monitor;
             if(monitor){
               pulse=new (await import("./stress-pulse.js")).StressPulse(performance.now(),stress640?640:320);
-              kit.controls.add({id:"forge-pulse",section:"view",icon:"vr",label:()=>pulse!.label(),
+              kit.controls.add({id:"forge-pulse",section:"view",icon:"vr",label:()=>pulse!.label(),hidden:()=>!!sharing?.aside(),
                 act:()=>{kit.controls.say(pulse!.label()+" · Local monitor");}});
               kit.controls.add({id:"forge-pulse-reset",section:"view",icon:"rewind",label:"Restart BitPulse sample",
-                hidden:()=>!!sharing?.busy,
+                hidden:()=>!!sharing?.aside(),
                 act:()=>{pulse!.reset();if(!monitor.active)monitor.toggle();kit.controls.add();}});
             }
           }else if (highlands) forge.populateGroves((await import("./highlands.js")).highlandGroves());
@@ -375,6 +376,12 @@ void startWorld({
             offered=false;kit.controls.add();kit.closeEditor?.();
           }});
         }
+        if (!visiting || stress640) {
+          try {
+            const {questTests,whereItRan}=await import("./quest-tests.js");
+            tests=questTests(kit,forge,{bellwater:stress640,start:!source && o.from==="new",where:()=>whereItRan(navigator.userAgent,runningBuild()??"?")});
+          } catch { /* The tests are extra. The map and its tools work without them. */ }
+        }
         updateHud = gameInterface(kit, forge, level);
         kit.note("forge-ready", true);
         kit.note("picture-ready", true);
@@ -410,6 +417,7 @@ void startWorld({
         visibility: () => forge?.visibility.stats,
         stress:()=>pulse?{...pulse.report(),pages:forge?.blockout.plan?.pages,rooms:forge?.blockout.distantRooms}:null,
         adaptive: () => forge?.adaptiveReading(),
+        strokes: (clear?: boolean) => { if (clear) forge?.strokeClock.clear(); return forge ? structuredClone({ batches: forge.strokeClock.batches, ends: forge.strokeClock.ends }) : null; },
         // Only the simulated headset installs this marker before boot.
         ...("__xr" in window ? {freezeBudget:(on:boolean)=>forge?.frameBudget.freeze(on)} : {}),
         sky: () => forge?.blockout.atmosphere.reading(),
@@ -460,8 +468,9 @@ void startWorld({
           if(sharing.state==="recording" && !kit.monitor?.active)sharing.cancel();
           else sharing.check();
         }
-        // The start of the world's frame: the local performance tests time the app's work from here.
-        forge.testClock.frameStart(performance.now());
+        // The performance tests time every frame, and the page's work in it, from the frame's own start: the kit's hands,
+        // panels, doors and people come before this line, and take longer in some frames than in others.
+        forge.testClock.frameStart(kit.frameAt || performance.now());
         if(forge.frameProbe)forge.frameProbe.update(performance.now());
         if(pulse && forge.inXR!==monitoring){
           monitoring=forge.inXR;
@@ -495,6 +504,7 @@ void startWorld({
           b.weather.fog,b.weather.tint,!!active,b.wind.vector.value);
         // The room can be ready while the arrival doors still cover the view.
         // Start the expedition, its wrist HUD and Mira together once inside.
+        tests?.(performance.now());
         if (!level || !kit.crossingActive?.()) updateHud?.(dt);
         guests?.(dt);
       },

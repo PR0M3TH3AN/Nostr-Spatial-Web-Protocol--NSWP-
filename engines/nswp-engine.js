@@ -113,7 +113,7 @@ var NSWP = (() => {
     notificationSounds: false
   });
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.172.0";
+  var KIT_VERSION = "0.173.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -20628,6 +20628,12 @@ ${e.o.says}`;
     onDeskChange(() => controls2.setTarget(""));
   }
 
+  // packages/sdk/src/headset-browser.ts
+  var HEADSET_BROWSERS = /\b(?:BitBrowser|OculusBrowser|Wolvic|PicoBrowser|Quest|Mobile VR)\b/i;
+  function headsetBrowser(agent = typeof navigator === "undefined" ? "" : navigator.userAgent ?? "") {
+    return HEADSET_BROWSERS.test(agent);
+  }
+
   // packages/sdk/src/ask-once.ts
   function mayAskHowTheyMove() {
     try {
@@ -20681,7 +20687,7 @@ ${e.o.says}`;
     nowIntense: "Intense: the mouse looks round. W, A, S, D walk, Shift runs, Space jumps, F uses what is in front of you, and Escape brings up this menu.",
     nowCasual: "Casual: click where you want to stand, twice to run there, and drag to look round. W, A, S, D walk, Shift runs and Space jumps."
   };
-  var hasMouse = () => startingForm() === "desk";
+  var hasMouse = () => startingForm() === "desk" && !headsetBrowser();
   function startsIntense(arrived3, key = DESK_KEY) {
     if (!hasMouse()) return false;
     const prefers2 = arrivedSettings().intense;
@@ -69035,6 +69041,53 @@ void main() {
     };
   }
 
+  // packages/sdk/src/ui/bar-stays.ts
+  var BAR_STAYS = { ms: 1500, most: 8e3, frame: 250, pressed: 1e3 };
+  function createNearing() {
+    let last = null;
+    return (at, box) => {
+      if (!at) return false;
+      const far = hypot(Math.max(box.left - at.x, 0, at.x - box.right), Math.max(box.top - at.y, 0, at.y - box.bottom));
+      const nearer = last !== null && far < last;
+      last = far;
+      return nearer;
+    };
+  }
+  function createBarStays() {
+    let was = false;
+    let staying = false;
+    let gone = 0;
+    let all = 0;
+    return {
+      drawn(shown5, sincePress) {
+        if (shown5) staying = false;
+        else if (was && sincePress > BAR_STAYS.pressed) {
+          staying = true;
+          gone = all = 0;
+        }
+        was = shown5;
+        return shown5 || staying;
+      },
+      frame(ms, pointed) {
+        if (!staying) return false;
+        const counted = Math.min(ms, BAR_STAYS.frame);
+        all += counted;
+        gone = pointed ? 0 : gone + counted;
+        if (gone < BAR_STAYS.ms && all < BAR_STAYS.most) return false;
+        staying = false;
+        return true;
+      },
+      pressedWorld() {
+        const it = staying;
+        staying = false;
+        return it;
+      },
+      get staying() {
+        return staying;
+      }
+    };
+  }
+
   // packages/sdk/src/ui/port.ts
   function portHere(controls2) {
     return {
@@ -70874,6 +70927,31 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const PRESS_ENDS = ["pointerup", "pointercancel", "blur"];
     for (const type of PRESS_ENDS) addEventListener(type, pressOver, true);
     document.addEventListener("visibilitychange", pressOver);
+    const barStays = createBarStays();
+    let lastPress = -Infinity;
+    let stayFrame = 0;
+    let stayAt = 0;
+    const stayOn = (now) => {
+      stayFrame = 0;
+      const ms = stayAt ? now - stayAt : 0;
+      stayAt = now;
+      const coming = nearing(pointerAt, bar.getBoundingClientRect());
+      if (barStays.frame(ms, coming || bar.matches(":hover"))) draw();
+      if (barStays.staying) stayFrame = requestAnimationFrame(stayOn);
+      else stayAt = 0;
+    };
+    const onAnyPress = (e) => {
+      lastPress = performance.now();
+      if (e.type === "pointerdown" && !e.composedPath().includes(host) && barStays.pressedWorld()) draw();
+    };
+    const nearing = createNearing();
+    let pointerAt = null;
+    const onPointerAt = (e) => {
+      if (e.pointerType !== "touch") pointerAt = { x: e.clientX, y: e.clientY };
+    };
+    addEventListener("pointermove", onPointerAt, { capture: true, passive: true });
+    const PRESSES = ["pointerdown", "keydown"];
+    for (const type of PRESSES) addEventListener(type, onAnyPress, { capture: true, passive: true });
     const draw = () => {
       if (pressing()) return void (owed = true);
       owed = false;
@@ -70883,6 +70961,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const view2 = ofSheet(whole2);
       if (up && view2.presence !== "quiet") up = false;
       if (up) view2.presence = "full";
+      else if (barStays.drawn(view2.presence === "full", view2.presence === "quiet" && view2.hud !== "own" ? performance.now() - lastPress : 0) && view2.presence === "quiet") {
+        view2.presence = "full";
+        if (!stayFrame) stayFrame = requestAnimationFrame(stayOn);
+      }
       const t = view2.theme;
       host.style.setProperty("--accent", rgb(t.accent));
       host.style.setProperty("--ink", rgb(t.ink));
@@ -71575,6 +71657,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         document.removeEventListener("fullscreenchange", draw);
         removeEventListener("keydown", onSummonKey, listening);
         removeEventListener("pointerdown", onGamePress, true);
+        for (const type of PRESSES) removeEventListener(type, onAnyPress, true);
+        removeEventListener("pointermove", onPointerAt, true);
+        cancelAnimationFrame(stayFrame);
         rowsSized?.disconnect();
         removeEventListener("keydown", onTabKey, true);
         removeEventListener("keyup", swallow, listening);
