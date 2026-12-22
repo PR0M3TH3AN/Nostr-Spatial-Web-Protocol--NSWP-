@@ -37,11 +37,13 @@ setTimeout(() => {
 }, 6 * 60 * 1000).unref();
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const visit = async (agent, touch = false) => {
+/** `answer`: what the browser says of a headset. "yes": the made-up one is there. "no": there is none. */
+const visit = async (agent, touch = false, answer = "yes") => {
   const ctx = await browser.newContext({ userAgent: agent, ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 }, hasTouch: touch });
   await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
   // The made-up headset has the page say it is a Quest 3's browser, whoever is asked: put back as this browser says it.
   await ctx.addInitScript((agent) => Object.defineProperty(navigator, "userAgent", { value: agent, configurable: true }), agent);
+  if (answer === "no") await ctx.addInitScript(() => (navigator.xr.isSessionSupported = async () => false));
   await ctx.addInitScript(NO_ICE);
   await ctx.addInitScript(() => {
     window.__heard = [];
@@ -141,6 +143,16 @@ for (const [name, agent] of [["BitBrowser", BITBROWSER], ["the Quest's browser",
   await v.ctx.close();
 }
 
+{
+  // No headset: the world has the screen at once, its own buttons with it.
+  const v = await visit(DESK, false, "no");
+  const at = () => v.ev(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => { const h = document.querySelector("nswp-hud"); r([h.dataset.presence, h.shadowRoot.querySelector(".hotbar").getBoundingClientRect().width > 0]); }))));
+  const before = await at();
+  await v.play(true);
+  const after = await at();
+  check("at a computer with no headset the bar goes at once", before.join() === "full,true" && after.join() === "quiet,false", { before, after });
+  await v.ctx.close();
+}
 check("no page errors", errors.length === 0, errors);
 await browser.close();
 console.log(JSON.stringify(results, null, 1));
