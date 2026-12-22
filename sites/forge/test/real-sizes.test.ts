@@ -4,6 +4,7 @@ import { plantHeight } from "../src/growth.js";
 import { Landscape } from "../src/landscape.js";
 import { prepareRoots } from "../src/prepared-roots.js";
 import { original } from "../src/catalog.js";
+import { FORMAT, normalize } from "../src/voxel/recipe.js";
 import { layout, studio, type Mark, type Plant } from "../src/voxel/studio.js";
 
 const stroke = (more: Partial<Mark> = {}): Mark => ({ kind: "forest", radius: 14000, points: [[-8000, 0, 0], [8000, 0, 0]], scale: 100, mix: [50, 50, 30, 30], ...more });
@@ -39,4 +40,13 @@ it("keeps real sizes through a save, and refuses them anywhere else", () => {
   expect("real" in layout({ ...studio(), marks: [stroke()] }).marks![0]).toBe(false);
   expect(() => layout({ ...studio(), marks: [{ kind: "grass", radius: 1000, points: [[0, 0, 0]], real: true }] })).toThrow("Invalid plant size.");
   expect(() => layout({ ...studio(), plants: [{ kind: "pine", x: 0, z: 0, scale: 1001 }] })).toThrow();
+});
+
+it("states its world format, so an older Forge says it needs a newer one", () => {
+  const world = (more: object) => normalize({ seed: 1, studio: { ...studio(), ...more } });
+  expect(world({ marks: [stroke({ real: true })] }).format).toBe(12);
+  expect(world({ plants: [{ kind: "oak", x: 0, z: 0, scale: 340 }] }).format).toBe(12);
+  // Worlds saved before keep their bytes.
+  expect(world({ marks: [stroke()], plants: [{ kind: "oak", x: 0, z: 0, scale: 250 }] })).not.toHaveProperty("format");
+  expect(() => normalize({ seed: 1, format: FORMAT + 1 })).toThrow(/needs a newer Forge.*Reload/);
 });

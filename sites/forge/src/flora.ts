@@ -1,4 +1,8 @@
-/** Every plant the Forge can grow. Saved worlds hold these names, so none is ever renamed or taken out. */
+/**
+ * Every plant the Forge can grow. Saved worlds hold these names, so none is ever renamed or taken out, and packed
+ * rows count by place, so a new one goes in at the end. It also needs a world format of its own (voxel/recipe.ts):
+ * that is how an older Forge says it can't open the world.
+ */
 export type Flora = {
   /** Low plants cover the ground: no trunk, no far crown, and a count of their own. */
   low: boolean;
