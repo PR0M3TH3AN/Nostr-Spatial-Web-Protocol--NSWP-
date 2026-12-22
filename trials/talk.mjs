@@ -73,10 +73,16 @@ async function open(phone, headset = false) {
       if (msg[0] === "REQ") ws.send(JSON.stringify(["EOSE", msg[1]]));
     }),
   );
-  await ctx.route("**/*", (route) => {
+  // A page left for elsewhere stays, and can be asked, until this lets it go (`stay`).
+  let mayLeave = Promise.resolve();
+  const stay = () => { let go; mayLeave = new Promise((done) => { go = done; }); return go; };
+  await ctx.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
-    if (url.origin !== WORLD) return route.abort();
+    if (url.origin !== WORLD) {
+      if (route.request().isNavigationRequest()) await mayLeave;
+      return route.abort().catch(() => {});
+    }
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? `${url.pathname}index.html` : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
     return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
@@ -120,13 +126,13 @@ async function open(phone, headset = false) {
   const figure = () => ev(() => { const p = window.__who.getWorldPosition(window.__who.position.clone()); return [p.x, p.y + 1.1, p.z]; });
   const talk = () => ev(() => window.__talk?.describe() ?? { open: false, gone: true, at: location.href, test: !!window.__nswpTest });
   const line = (i) => ev((i) => window.__talk.whereIs(i), i);
-  return { ctx, page, errors, until, ev, onScreen, figure, talk, line };
+  return { ctx, page, errors, until, ev, onScreen, figure, talk, line, stay };
 }
 
 try {
   // ---- A casual desk, then an intense one.
   {
-    const { ctx, page, errors, until, ev, onScreen, figure, talk, line } = await open(false);
+    const { ctx, page, errors, until, ev, onScreen, figure, talk, line, stay } = await open(false);
     check("desk: they move the casual way, as they chose", await ev(() => window.__nswpTest.moving()) === "casual", await ev(() => window.__nswpTest.moving()));
     const f = await onScreen(await figure());
     check("desk: the figure is in view", f.ahead && f.x > 0 && f.x < 1100 && f.y > 0 && f.y < 700, f);
@@ -184,8 +190,12 @@ try {
     await page.waitForTimeout(500);
     const before1 = await talk();
     const left = new Promise((done) => page.on("framenavigated", (fr) => fr === page.mainFrame() && done(fr.url())));
+    // The trip may begin before the panel is read again: the page it goes to is held back until it has been.
+    const go = stay();
     await page.keyboard.press("Digit1");
+    await page.waitForTimeout(200);
     const after1 = await ev(() => window.__talk.describe()).catch(() => null);
+    go();
     const went = await Promise.race([left, page.waitForTimeout(15000).then(() => null)]);
     const crossing = went ? "navigated" : await ev(() => window.__nswpTest.crossing?.()).catch(() => null);
     check("desk: a number key chooses nothing in the conversation; the bar has it (its 1 starts the trip)", before1.open && !!after1 && after1.open && after1.says === before1.says && after1.marked === before1.marked && (!!went || (crossing && crossing !== "none")), { before1, after1, went, crossing });
