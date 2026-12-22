@@ -11,7 +11,8 @@
 - **State (2026-12-21):** planned.
 - **Related:** [all-my-agents-in-bitportal](all-my-agents-in-bitportal.md),
   [agents-in-world-workspace](agents-in-world-workspace.md),
-  [forge-character-studio](forge-character-studio.md) (the Forge's spatial comments today).
+  [forge-character-studio](forge-character-studio.md) (the Forge's spatial comments today),
+  [forge-agents-build-too](forge-agents-build-too.md) (2026-12-22: the agent answers at the same spot and shows its change).
 
 ## Wanted
 
