@@ -31,6 +31,10 @@ function rings(base: number, n: number, sides: number) {
 export class Coast {
   readonly data = new Uint8Array(side * side * 2);
   readonly texture = new T.DataTexture(this.data, side, side, T.RGFormat);
+  /** For a sea that rolls: the still water's depth from -2 to 8 m, and the distance to land up to 32 m. */
+  readonly side = side;
+  readonly far = new Uint8Array(side * side * 2);
+  readonly farTexture = new T.DataTexture(this.far, side, side, T.RGFormat);
   private pieces?: T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>;
   private sample = new ViewSample();
   private scatter: { center: T.Vector3; levels: Uint16Array[]; detail: Detail; size: number }[] = [];
@@ -60,6 +64,51 @@ export class Coast {
   }
   constructor(private group: T.Group) {
     this.texture.magFilter = this.texture.minFilter = T.LinearFilter;
+    this.farTexture.magFilter = this.farTexture.minFilter = T.LinearFilter;
+  }
+  private measure(plan: Landscape, sample: Bed) {
+    const step = (plan.half * 2) / side, origin = plan.half - step / 2, depth = new Float32Array(side * side), away = new Float32Array(side * side);
+    for (let j = 0, k = 0; j < side; j++)
+      for (let i = 0; i < side; i++, k++) {
+        const x = i * step - origin, z = j * step - origin, y = plan.level(x, z);
+        const h = y === DRY ? NaN : sample(x, z, Infinity);
+        depth[k] = y === DRY ? -2 : Number.isFinite(h) ? (y - h) / 1000 : 8;
+      }
+    // Where a wet point has land beside it, the water's edge lies between the two, as far along as the depths say.
+    const metres = step / 1000, near = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1]];
+    for (let k = 0; k < away.length; k++) {
+      if (depth[k] <= 0) continue;
+      away[k] = 1000;
+      for (const [a, b] of near) {
+        const i = (k % side) + a, j = Math.floor(k / side) + b, o = i + j * side;
+        if (i < 0 || j < 0 || i >= side || j >= side || depth[o] > 0) continue;
+        away[k] = Math.min(away[k], (metres * depth[k]) / (depth[k] - depth[o]));
+      }
+    }
+    for (const forward of [true, false])
+      for (let n = 0; n < away.length; n++) {
+        const k = forward ? n : away.length - 1 - n, i = k % side, d = forward ? -1 : 1, row = k + d * side;
+        if (!away[k]) continue;
+        const inRow = row >= 0 && row < away.length, before = forward ? i > 0 : i < side - 1, after = forward ? i < side - 1 : i > 0;
+        if (before) away[k] = Math.min(away[k], away[k + d] + metres);
+        if (inRow) away[k] = Math.min(away[k], away[row] + metres);
+        if (inRow && before) away[k] = Math.min(away[k], away[row + d] + metres * 1.414);
+        if (inRow && after) away[k] = Math.min(away[k], away[row - d] + metres * 1.414);
+      }
+    // Counting in steps leaves creases, and a wave would show each of them. The first step from land keeps its exact figure.
+    for (let round = 0; round < 3; round++) {
+      const was = away.slice();
+      for (let k = side + 1; k < away.length - side - 1; k++) {
+        const i = k % side;
+        if (!i || i === side - 1 || was[k] < metres) continue;
+        away[k] = (4 * was[k] + 2 * (was[k - 1] + was[k + 1] + was[k - side] + was[k + side]) + was[k - side - 1] + was[k - side + 1] + was[k + side - 1] + was[k + side + 1]) / 16;
+      }
+    }
+    for (let k = 0; k < away.length; k++) {
+      this.far[2 * k] = T.MathUtils.clamp(Math.round((depth[k] + 2) * 25.5), 0, 255);
+      this.far[2 * k + 1] = Math.min(255, Math.round(away[k] * (255 / 32)));
+    }
+    this.farTexture.needsUpdate = true;
   }
   update(plan: Landscape | undefined, sample: Bed, fx?: WaterFX, keys?: string[]) {
     this.sample.invalidate();
@@ -111,6 +160,7 @@ export class Coast {
         }
       }
       this.texture.needsUpdate = true;
+      if (fx?.surf !== undefined) this.measure(plan, sample);
     }
     if (this.pieces) this.pieces.visible = false;
     if (!fx?.scatter) return;

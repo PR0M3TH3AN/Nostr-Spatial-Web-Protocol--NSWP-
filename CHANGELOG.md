@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: what floats rides the waves.** Crates, broken pieces, floating Studio things and swimmers now rise, sink and tilt with the water as it is drawn. They used to sit at the level of still water while the waves went through them. In a shared room everyone sees the same wave at the same moment. With motion switched off, the water and what is on it stay still. Water without waves is as before.
 - **Forge: a Quest test for the drawing order.** "Drawing order · 2 minutes" is a row of its own under **Quest tests**, on the panel and on the wrist. It stands you at two places on the 640 m Bellwater, the fires and a ridge, and draws each in three orders, there and back: as today, the ground after the solid things that hide it, and then the plants farther off after the ground. The panel says which order is worth using, by limits set before any run, with every reading. BitBrowser only: another browser can't time graphics. Nothing is sent, and today's order stays in use everywhere else.
 
 ## 0.175.0

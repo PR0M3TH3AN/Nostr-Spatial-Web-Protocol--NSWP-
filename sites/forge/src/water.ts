@@ -7,7 +7,11 @@ import type { WorldKit } from "../../shared/world.js";
 import { waves, type Waves } from "./environment.js";
 import { waters, type Paint, type WaterStyle } from "./catalog.js";
 import { waterHeight, type Landscape } from "./landscape.js";
-import { oceanRing, waterGeometry } from "./water-geometry.js";
+import { drawnWater, oceanRing, openSea, waterGeometry } from "./water-geometry.js";
+import { beatAt, liftAt, swellGLSL } from "./swell.js";
+import { newSea, seaAt, seaHeight, shoreAt } from "./sea.js";
+import { SeaGrid } from "./sea-grid.js";
+import { seaFragment, seaVertex } from "./sea-shader.js";
 export { waterGeometry };
 import type { Wind } from "./wind.js";
 import { weatherTile } from "./weathering.js";
@@ -40,8 +44,26 @@ export class Water {
 
   private release?: () => void;
   private plan?: Landscape;
-  get visible(){return this.mesh.visible;}
+  get visible(){return this.mesh.visible||this.rolling;}
+  /** The level water, in millimetres. */
   waterLevel(x:number,z:number){return waterHeight(this.plan,x,z);}
+  private sea?:number;
+  private calmBeat=new T.Vector4();
+  private streamBeat=new T.Vector4();
+  /** The water as it is drawn now, waves and all, in millimetres. What floats stands on this. */
+  surfaceLevel(x:number,z:number){
+    const level=this.waterLevel(x,z), plan=this.plan;
+    if(level!==-Infinity && plan && this.rolling){
+      const {depth,away}=shoreAt(this.coast,x/1000,z/1000,plan.half/500,this.mesh.material.uniforms.ocean.value);
+      return level+1000*seaHeight(x/1000,z/1000,depth,away,this.rolls);
+    }
+    if(level===-Infinity || !plan || !(this.still.x>0 || this.current.x>0))return level;
+    const half=plan.half/1000, ocean=this.mesh.material.uniforms.ocean.value;
+    const height=drawnWater(plan,this.sea,x/1000,z/1000,(a,b,river)=>
+      liftAt(a,b,river,half>160,river?this.current:this.still,this.heading,river?this.streamBeat:this.calmBeat)
+        * (ocean ? T.MathUtils.smoothstep(half-Math.max(Math.abs(a),Math.abs(b)),0,6) : 1));
+    return height===undefined ? level : height*1000;
+  }
   private style?: WaterStyle;
   private mesh = new T.Mesh(
     new T.BufferGeometry(),
@@ -63,6 +85,8 @@ export class Water {
         sunlight: { value: this.sunlight },
         submerged: { value: false },
         clockS: this.time,
+        calmBeat: { value: this.calmBeat },
+        streamBeat: { value: this.streamBeat },
         pressure: this.load,
         waterColor: { value: this.tint },
         depthColor: { value: this.deep },
@@ -75,32 +99,29 @@ export class Water {
       varying float bank,across,landing;
       varying vec2 pattern;
       uniform vec4 basin,stream;
-      uniform float clockS,waterSpan;
+      uniform float waterSpan;
       uniform bool ocean;
       uniform vec2 heading;
       uniform sampler2D grain;
-      float swell(vec2 pos,vec4 wave){
-        vec2 q=pos/wave.y;
-        float t=clockS*wave.z;
-        float ripple=texture2D(grain,q*.24-heading*t*.042).r;
-        return wave.x*mix(.69*sin(dot(q,heading)*6.283-t)+.31*sin(dot(q,heading.yx*vec2(-1.,1.))*9.-t*1.32),ripple*2.-1.,wave.w*.78);
-      }
+      uniform vec4 calmBeat,streamBeat;
+      ${swellGLSL}
       varying vec3 p,eye; varying vec4 flow;
       varying float lift;
       void main(){
         pattern=design;
         p=position;flow=current;bank=shore;across=lateral;landing=impact;
         vec4 wave=channel>.5?stream:basin;
+        vec4 beat=channel>.5?streamBeat:calmBeat;
         // Fractional shore vertices sit on the very same edge as long lake strips.
         if(wave.x>0. && channel>=0.){
           if(waterSpan>320. && channel<.5 && mod(p.x,32.)==0. && mod(p.z,4.)!=0.){
             // Match the open page’s piecewise linear edge even where the
             // adjoining channel mesh has extra vertices along that edge.
             vec2 start=vec2(p.x,floor(p.z*.25)*4.);
-            p.y+=mix(swell(start,wave),swell(start+vec2(0.,4.),wave),fract(p.z*.25));
+            p.y+=mix(swell(start,wave,beat),swell(start+vec2(0.,4.),wave,beat),fract(p.z*.25));
           }else{
             vec2 start=vec2(floor(p.x),p.z);
-            p.y+=channel>.5||fract(p.x)==0.?swell(p.xz,wave):mix(swell(start,wave),swell(start+vec2(1.,0.),wave),fract(p.x));
+            p.y+=channel>.5||fract(p.x)==0.?swell(p.xz,wave,beat):mix(swell(start,wave,beat),swell(start+vec2(1.,0.),wave,beat),fract(p.x));
           }
         }
         p.y=mix(p.y,position.y,max(smoothstep(.52,.85,shore),current.w));
@@ -266,12 +287,41 @@ export class Water {
       }`,
     }),
   );
+  private readonly rolls = newSea();
+  private grid = new SeaGrid(.5, 1);
+  private rollingMesh?: T.Mesh<T.BufferGeometry, T.ShaderMaterial>;
+  /** The whole map is one sea, and its builder asked for waves that come in. */
+  private get rolling() { return !!this.rollingMesh?.visible; }
+  private setRolling(half: number, endless: boolean) {
+    const on = this.surf !== undefined && this.sea !== undefined;
+    if (!on) { if (this.rollingMesh) this.rollingMesh.visible = false; return; }
+    const reach = half + (endless ? 6000 : 0);
+    if (!this.rollingMesh || this.rollingMesh.userData.reach !== reach) {
+      this.grid.dispose();
+      this.rollingMesh?.material.dispose();
+      this.grid = new SeaGrid(.5, reach);
+      const u = this.mesh.material.uniforms;
+      const material = new T.ShaderMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true,
+        uniforms: { ...u, swells: { value: this.rolls.swells }, surf: { value: this.rolls.surf }, shoreFar: { value: this.coast.farTexture },
+          levels: { value: this.grid.levels }, viewer: { value: this.viewer }, still: { value: 0 }, edge: { value: half } },
+        vertexShader: seaVertex(this.grid.levels.length), fragmentShader: seaFragment });
+      const mesh = this.rollingMesh ??= new T.Mesh(this.grid.geometry, material);
+      mesh.geometry = this.grid.geometry; mesh.material = material; mesh.name = "forge-sea"; mesh.frustumCulled = false; mesh.userData.reach = reach;
+      if (!mesh.parent) this.group.add(mesh);
+    }
+    this.rollingMesh.material.uniforms.still.value = this.sea! / 1000;
+    this.rollingMesh.material.uniforms.edge.value = half;
+    this.rollingMesh.visible = true;
+  }
+  private viewer = new T.Vector2();
+  private surf?: number;
+  private stillWaves: Waves = waves.Lake;
   private horizon = new T.Mesh(new T.BufferGeometry(),this.mesh.material);
   get submerged() {
     return this.underwater;
   }
-  reflectSky(uniforms:Record<string,T.IUniform>){Object.assign(this.mesh.material.uniforms,uniforms);}
-  constructor(group: T.Group, wind: Wind) {
+  reflectSky(uniforms:Record<string,T.IUniform>){Object.assign(this.mesh.material.uniforms,uniforms);if(this.rollingMesh)Object.assign(this.rollingMesh.material.uniforms,uniforms);}
+  constructor(private group: T.Group, wind: Wind) {
     this.coast=new Coast(group);
     this.crags=new Crags(group);
     this.ribbons=new Ribbons(group,this.time,this.sunlight,this.current,this.tint,this.ambient);
@@ -293,6 +343,8 @@ export class Water {
       b = p.waterFX?.current ?? { ...waves.River, height: 0, size: 5, speed: 100, foam: 0 };
     const set = (v: T.Vector4, w: Waves) => v.set(w.height / 1000, w.size, w.speed / 100, w.noise / 100);
     set(this.still, a);
+    this.stillWaves = a;
+    this.surf = p.waterFX?.surf;
     set(this.current, b);
     this.foam.set(a.foam / 100, b.foam / 100);
     this.heading.set(Math.sin((heading * Math.PI) / 180), -Math.cos((heading * Math.PI) / 180));
@@ -322,8 +374,11 @@ export class Water {
     this.plan = plan;
     this.mesh.material.uniforms.waterSpan.value=(plan?.half??32000)/500;
     this.mesh.visible = !!plan?.wet;
+    this.sea = plan && (this.still.x > 0 || this.surf !== undefined) ? openSea(plan, true) : undefined;
+    this.setRolling((plan?.half ?? 32000) / 1000, ocean);
     this.mesh.geometry.dispose();
     this.mesh.geometry = this.mesh.visible ? prepared ?? waterGeometry(plan!, this.still.x > 0) : new T.BufferGeometry();
+    if (this.rolling) this.mesh.visible = this.horizon.visible = false;
     this.style = style;
     this.tintWater(style);
   }
@@ -372,11 +427,18 @@ export class Water {
       osc.stop(a + 0.11);
     }
   }
+  /** Moves the waves to where they are at this time, in seconds. */
+  roll(seconds: number) {
+    beatAt(seconds, this.still, this.heading, this.calmBeat);
+    beatAt(seconds, this.current, this.heading, this.streamBeat);
+    if (this.rolling) seaAt(seconds, this.stillWaves, this.surf ?? 0, this.heading, this.rolls);
+  }
   update(kit: WorldKit, dt: number, offset: number, overview: boolean, sky: number) {
-    if (!this.mesh.visible && !this.underwater) return;
-    if (kit.controls.theme.motion) this.time.value += dt;
+    if (!this.visible && !this.underwater) return;
+    if (kit.controls.theme.motion) { this.time.value += dt; this.roll(Date.now() / 1000); }
     const head = kit.head;
-    const depth = overview || !this.mesh.visible ? -100 : this.waterLevel(head.x * 1000, head.z * 1000) / 1000 - head.y - offset;
+    if (this.rolling) this.grid.center(...this.viewer.set(head.x, head.z).toArray());
+    const depth = overview || !this.visible ? -100 : this.surfaceLevel(head.x * 1000, head.z * 1000) / 1000 - head.y - offset;
     const wet = depth > (this.underwater ? -0.035 : 0.015);
     if (wet !== this.underwater) {
       this.underwater = wet;

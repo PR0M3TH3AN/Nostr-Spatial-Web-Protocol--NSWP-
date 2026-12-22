@@ -1,0 +1,83 @@
+import { expect, it } from "vitest";
+import { Group, Vector2 } from "three";
+import { SeaGrid } from "../src/sea-grid.js";
+import { newSea, seaAt, seaHeight, shoreRise } from "../src/sea.js";
+import { Water } from "../src/water.js";
+import { Wind } from "../src/wind.js";
+import { Landscape } from "../src/landscape.js";
+import { studio } from "../src/voxel/studio.js";
+import { coatings, waves } from "../src/environment.js";
+import { original } from "../src/catalog.js";
+import { normalize } from "../src/voxel/recipe.js";
+
+it.each([[0, 0], [3.26, -7.74], [-101.4, 55.9], [12.01, 11.99], [0.5, 0.49]])("covers the sea once, without a gap, seen from %f, %f", (x, z) => {
+  const grid = new SeaGrid(0.5, 90), at = grid.geometry.getAttribute("position"), index = grid.geometry.index!;
+  grid.center(-40, 13);
+  grid.center(x, z);
+  // Twice the area of every triangle where it stands before it folds, and how often each edge is used.
+  let area = 0;
+  const seen = new Map<string, number>();
+  const stand = (i: number) => { const l = grid.levels[at.getY(i)]; return [l.x + at.getX(i) * l.z, l.y + at.getZ(i) * l.z]; };
+  for (let i = 0; i < index.count; i += 3) {
+    const [a, b, c] = [0, 1, 2].map(k => stand(index.getX(i + k)));
+    const twice = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);
+    expect(twice).toBeGreaterThan(0);
+    area += twice / 2;
+    const key = [Math.min(a[0], b[0], c[0]), Math.min(a[1], b[1], c[1])].join();
+    seen.set(key, (seen.get(key) ?? 0) + 1);
+  }
+  const last = grid.levels.at(-1)!, wide = 48 * last.z;
+  expect(area).toBeCloseTo(wide * wide, 3);
+  expect([...seen.values()].every(n => n === 2)).toBe(true);
+  expect(wide / 2).toBeGreaterThanOrEqual(90);
+  expect(Math.abs(last.x - x)).toBeLessThanOrEqual(last.z);
+  expect(grid.center(x, z)).toBe(false);
+});
+
+const heading = new Vector2(0.6, 0.8), sea = (t: number, surf = 70) => seaAt(t, { ...waves.Ocean, height: 350, size: 12 }, surf, heading, newSea());
+it("shows large waves offshore, none on dry land, and none taller than the shallows allow", () => {
+  let high = -9, low = 9;
+  for (let t = 0; t < 60; t += 0.37) {
+    const now = sea(1_790_000_000 + t);
+    for (let x = 0; x < 200; x += 13) { const y = seaHeight(x, 5, 8, 32, now); high = Math.max(high, y); low = Math.min(low, y); }
+    expect(seaHeight(3, 5, -2, 0, now)).toBeLessThanOrEqual(0.31 * now.surf.x);
+    expect(seaHeight(3, 5, -2, 0, now)).toBeGreaterThanOrEqual(0);
+  }
+  expect(high).toBeGreaterThan(0.25);
+  expect(high).toBeLessThan(0.7);
+  expect(low).toBeLessThan(-0.1);
+  expect(shoreRise(0.3, 5, 2)).toBeCloseTo(0.62 * 0.3 + 0.6);
+});
+it("brings the waves in towards the land", () => {
+  // The steep front, followed for a second, comes closer to the beach.
+  const front = (t: number) => { const now = sea(t); let at = 0, steep = 0; for (let away = 4; away < 16; away += 0.05) { const rise = seaHeight(0, 0, 6, away + 0.05, now) - seaHeight(0, 0, 6, away, now); if (rise > steep) { steep = rise; at = away; } } return at; };
+  let nearer = 0, tried = 0;
+  for (let i = 0; i < 40; i++) { const a = front(500 + i * 0.7), b = front(500.1 + i * 0.7); if (Math.abs(a - b) > 0.8) continue; tried++; if (b < a) nearer++; }
+  expect(tried).toBeGreaterThan(20);
+  expect(nearer / tried).toBeGreaterThan(0.9);
+});
+it("rolls only where the builder asked for it", () => {
+  const plan = new Landscape(), group = new Group(), water = new Water(group, new Wind());
+  plan.compile({ ...studio(), sea: 2000 }, [], () => true);
+  water.configure({ waterFX: { still: waves.Ocean } });
+  water.rebuild(plan, "Lagoon", undefined, 2000);
+  expect(group.getObjectByName("forge-sea")).toBeUndefined();
+  expect(group.getObjectByName("forge-water")!.visible).toBe(true);
+  water.configure({ waterFX: { still: waves.Ocean, surf: 70 } });
+  water.rebuild(plan, "Lagoon", undefined, 2000);
+  expect(group.getObjectByName("forge-sea")!.visible).toBe(true);
+  expect(group.getObjectByName("forge-water")!.visible).toBe(false);
+  water.roll(12);
+  const was = water.surfaceLevel(1000, 1000);
+  water.roll(13);
+  expect(water.surfaceLevel(1000, 1000)).not.toBe(was);
+  expect(coatings({ waterFX: { surf: 70 } })).toEqual({ waterFX: { surf: 70 } });
+  expect(() => coatings({ waterFX: { surf: 101 } })).toThrow();
+});
+it("names the world format only for a rolling sea, so an older Forge says it needs a newer one", () => {
+  const world = (waterFX?: object) => normalize({ seed: 1, studio: { ...studio(), paint: { ...original, ...(waterFX ? { waterFX } : {}) } } });
+  expect(world({ surf: 60 }).format).toBe(14);
+  expect(world({ surf: 0 }).studio!.paint!.waterFX).toEqual({ surf: 0 });
+  expect(world({ still: waves.Ocean })).not.toHaveProperty("format");
+  expect(world()).not.toHaveProperty("format");
+});

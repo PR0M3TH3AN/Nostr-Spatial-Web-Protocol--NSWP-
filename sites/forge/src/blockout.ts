@@ -4,6 +4,7 @@ import {parseKey} from "./voxel/field.js";
 import { closePond } from "./voxel/pond.js";
 import type { RegionMaps } from "./region-stage.js";
 import {plantFilter,rootReach,type RegionCover} from "./region-cover.js";
+import {openSea} from "./water-geometry.js";
 import { registerWireTiers } from "./editor-preview.js";
 import {largeLimits,regionIndex} from "./regional-budget.js";
 import { LightGuides } from "./light-guides.js";
@@ -406,10 +407,12 @@ export class Blockout {
       this.plan=undefined;
       this.bindLandscape();
     }
-    const waterKey=JSON.stringify([s.ocean,s.sea,marks?.filter(m=>["pond","river","drain"].includes(m.kind)),s.paint?.water,!!s.paint?.waterFX?.still?.height]);
+    const waterKey=JSON.stringify([s.ocean,s.sea,marks?.filter(m=>["pond","river","drain"].includes(m.kind)),s.paint?.water,!!s.paint?.waterFX?.still?.height,s.paint?.waterFX?.surf!==undefined]);
     this.waterDirty ||= this.waterKey!==waterKey;
     this.waterKey=waterKey;
   }
+  /** Whether the whole map is one sea, with no river or pond in it. */
+  isSea(){ return !!this.plan?.wet && openSea(this.plan,true)!==undefined; }
   private bindLandscape(maps?:RegionMaps){
     const data=this.plan?.atlas,N=this.plan?.atlasWidth??256;
     if(this.mask?.image.data!==data){
