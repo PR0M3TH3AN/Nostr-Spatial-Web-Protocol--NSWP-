@@ -1271,7 +1271,7 @@ export function addRoomControls(
         // Arriving unseen: nothing joined, Join where it always is.
         if (carried.from === "arrived" && arrivesUnseen()) return;
         await presence.join(carried.from === "refresh" ? invited : null);
-        // The client's word opens the microphone only beside an arrival that said joined (staying joined, as before).
+        // Opened by the client's word and the arrival's together (`opensMic`).
         const open = opensMic(carried, word);
         // A frame the browser says has no microphone isn't asked for one unpressed: it is offered, one press away,
         // and that press asks the client.
@@ -1282,7 +1282,7 @@ export function addRoomControls(
         // these wait until the visitor has had a moment to see where they are.
         const early = 2500 - performance.now();
         if (early > 0) await new Promise((done) => setTimeout(done, early));
-        const said = carriedLine(open && !lent ? { from: carried.from, mic: false, offerMic: true } : open ? { from: carried.from, mic: true } : carried, heard);
+        const said = carriedLine(carriedSaid(carried, word, lent), heard);
         tell(said.line, said.more);
       } catch (err) {
         const why = `${carried.from === "arrived" ? "Couldn't join" : "Couldn't stay joined"}: ${err instanceof Error ? err.message : String(err)}`;
@@ -1377,6 +1377,18 @@ export function carriedOver(arrived: { joined?: boolean; mic?: boolean } | null 
  */
 export function opensMic(carried: Carried, word: { mic?: boolean } | null): boolean {
   return carried.mic || (carried.from === "there" && carried.offerMic === true && word?.mic === true);
+}
+
+/**
+ * What they are told of (`carriedWords`): their microphone on; or off here and one press away, where the frame wasn't
+ * lent it, and where their client said it was on but the arrival doesn't say it may come. It is never left behind
+ * without a word: they said so at the door, or came by a client that writes only half of it.
+ */
+export function carriedSaid(carried: Carried, word: { mic?: boolean } | null, lent: boolean): Carried {
+  const open = opensMic(carried, word);
+  if (open && lent) return { from: carried.from, mic: true };
+  if (open || (carried.from === "there" && word?.mic === true)) return { from: carried.from, mic: false, offerMic: true };
+  return carried;
 }
 
 /** What a visitor is told once they are among people again: where their microphone stands, and the one press. */

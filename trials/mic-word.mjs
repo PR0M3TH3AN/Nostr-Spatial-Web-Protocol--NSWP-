@@ -134,7 +134,7 @@ check("B: in the room, the microphone offered, not opened", B.joined && B.mic ==
 check("C: in the room, the word from a client the world doesn't name not believed", C.joined && C.mic === false, C);
 check("D: a stranger's world, in the room, the microphone opened without a press, and said so", D.joined && D.mic === true && /Your microphone is on\./.test(D.said ?? ""), D);
 check("E: a stranger's world, in the room, the microphone offered, not opened", E.joined && E.mic === false, E);
-check("F: in the room, the microphone not opened, as they left it behind at the door", F.joined && F.mic === false, F);
+check("F: in the room, the microphone not opened, as they left it behind at the door, and said so with the one press", F.joined && F.mic === false && /Your microphone is off here: Mic, beside Leave, turns it on\./.test(F.said ?? ""), F);
 check("no page errors", [A, B, C, D, E, F].every((v) => (v.errors ?? []).length === 0), [A, B, C, D, E, F].map((v) => v.errors));
 await browser.close();
 console.log(JSON.stringify(results, null, 1));

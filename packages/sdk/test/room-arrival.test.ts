@@ -3,8 +3,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { MENU_LIMITS } from "@nswp/core";
-import { carriedLine, carriedOver, carriedWords, opensMic } from "../src/room-controls.js";
+import { buildAirlockUrl, buildWayUrl, decodeArrival, encodeArrival, MENU_LIMITS, parseAirlockFragment, wayWithoutDestination } from "@nswp/core";
+import { carriedLine, carriedOver, carriedSaid, carriedWords, opensMic } from "../src/room-controls.js";
 import { clientRoomWord, forgetClientWord, heardClientHas } from "../src/client-frame.js";
 
 describe("arriving still among people", () => {
@@ -82,6 +82,29 @@ describe("a microphone opened with no press", () => {
     // A link's word alone, or a visitor who wasn't in a room there.
     expect(opensMic(carriedOver({ joined: true, mic: true }, null)!, null)).toBe(false);
     expect(opensMic({ from: "arrived", mic: false }, yes)).toBe(false);
+  });
+  it("goes along as they left it ticked: out of a world, through their client's door or home, and in at the next place", () => {
+    // What a world says as they leave by a door or for home, and what their client writes on the arrival from it.
+    const left = { joined: true, mic: true };
+    for (const link of [buildAirlockUrl("https://portal.example/go/", { url: "https://garden.example/" }, left), buildWayUrl("https://portal.example/go/", left)]) {
+      const at = (parseAirlockFragment(new URL(link).hash) ?? wayWithoutDestination(new URL(link).hash))!;
+      expect([at.joined, at.mic], link).toEqual([true, true]);
+      const arrived = decodeArrival(encodeArrival({ joined: at.joined, mic: at.mic } as never));
+      if (!arrived.ok) throw new Error("not an arrival");
+      const carried = carriedOver(arrived.value, null)!;
+      expect(opensMic(carried, yes)).toBe(true);
+      expect(carriedWords(carriedSaid(carried, yes, true), true)).toMatch(/others here can see and hear you\. Your microphone is on\./);
+    }
+  });
+  it("says it is off, and the one press, where only the client says it was on: never silence", () => {
+    // Unticked at the door, or a client that doesn't write it on the arrival: the page can't tell which.
+    const only = carriedOver({ joined: true }, null)!;
+    expect(carriedWords(carriedSaid(only, yes, true), false)).toMatch(/others here can see you\. Your microphone is off here: Mic, beside Leave, turns it on\./);
+    // The browser says this frame has none: the same words, as before.
+    expect(carriedSaid(carriedOver({ joined: true, mic: true }, null)!, yes, false)).toEqual({ from: "there", mic: false, offerMic: true });
+    // It wasn't on there: nothing is said of it, as before.
+    expect(carriedSaid(only, null, true)).toEqual(only);
+    expect(carriedSaid(carriedOver(null, "mic")!, null, true)).toEqual({ from: "refresh", mic: true });
   });
   it("is as this page kept it on a refresh, which no client is asked about", () => {
     expect([opensMic(carriedOver(null, "mic")!, null), opensMic(carriedOver(null, "joined")!, null)]).toEqual([true, false]);
