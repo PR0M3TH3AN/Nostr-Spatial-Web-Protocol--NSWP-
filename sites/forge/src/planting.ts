@@ -114,7 +114,7 @@ export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
           r = 1.32 - 0.21 * step;
         // Keep the opaque core away from eye level. Individual sprigs
         // carry the outer silhouette at walking distances.
-        const core=detail===2?.48:detail?.74:1;
+        const core=detail===2?.48:detail?.56:1;
         const lift=(1-core)*.68*r;
         ring(
           [
@@ -131,7 +131,7 @@ export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
         // Staggered, creased branch fans grow from the same tier at both
         // distances. Keep the original far silhouette and RNG sequence.
         if (detail) {
-          const count = detail === 2 ? 6 : 4;
+          const count = detail === 2 ? 6 : 5;
           for (let i = 0; i < count; i++) {
             const a = i * Math.PI * 2 / count + j * 1.83 + twist;
             const length = r * (1.06 + .25 * Math.sin(a * 5 + j));

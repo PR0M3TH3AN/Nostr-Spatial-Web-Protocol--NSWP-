@@ -85,6 +85,20 @@ export function canopy(kind:"oak"|"pine",form:Growth={},miniature=false):T.Buffe
       const clusters=tree?tree.tips.map(group=>group.reduce((sum,p)=>sum.add(p),new V()).multiplyScalar(1/group.length)):
         Array.from({length:density},(_,i)=>ring(new V(0,2.86+.24*Math.sin(i+seed),0),.89,tau*i/density+.2+twist*i*.23));
       const leaf=new T.Color([0x8da849,0x8bb946,0x74bb64,0x80aa49][style]).offsetHSL(hue,0,0);
+      if(style<2){
+        // A faceted tree stays one: every branch keeps its own lump of leaves, down to the far distance.
+        const sides=miniature?4:5, r=(style?1.02*(form.crown??100)/100*(.64+.09*density):1.02);
+        for(const [i,c] of [...clusters,...(style?[]:[new V(0,3.74,0)])].entries()){
+          const shade=.9+.13*Math.sin(i*2.4+seed), under=point(new V(c.x,c.y-.74*r,c.z),leaf,.42*shade);
+          for(let j=0;j<sides;j++){
+            const a=(j+.37*i)*tau/sides;
+            point(ring(new V(c.x,c.y+.12*r*Math.sin(2*a+i),c.z),1.08*r,a),leaf,shade*(.84+.12*Math.sin(3*a+i)));
+          }
+          const top=point(new V(c.x+.08,c.y+.86*r,c.z),leaf,1.24*shade);
+          cap(under+1,sides,under,false);
+          cap(under+1,sides,top,true);
+        }
+      }else{
       const radius=style?1.25*(form.crown??100)/100*(.64+.09*density):1.08;
       const peak=clusters.reduce((a,b)=>a.y>b.y?a:b);
       const high=style?peak.y+.8*radius:4.74;
@@ -108,6 +122,7 @@ export function canopy(kind:"oak"|"pine",form:Growth={},miniature=false):T.Buffe
       cap(bottom+1,8,bottom,false);
       if(!miniature)join(bottom+1,bottom+9,8);
       cap(bottom+(miniature?1:9),8,top,true);
+      }
     }
   }
   const g=new T.BufferGeometry();
