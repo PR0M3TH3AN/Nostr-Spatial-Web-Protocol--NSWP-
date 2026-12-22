@@ -232,6 +232,11 @@ export interface WorldKit {
    */
   letGo(object: THREE.Object3D): boolean;
   /**
+   * Name a board of your own that people read close by: a display, a lectern, a wall of text. In a headset nothing the kit
+   * says comes up over it then. A `sign` and a `panel` count by themselves. Returns how to stop, for one you take away.
+   */
+  readable(object: THREE.Object3D): () => void;
+  /**
    * Hang a panel: a note, a picture or a video in a frame a visitor can
    * move, resize and put away. Without a place it hangs in front of where
    * they arrive. A world's own panels are there for every visitor, and are
@@ -1005,6 +1010,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const solids = createSolids();
   // The world's signs (`kit.sign`): not solids, but drawn where they hang, so the main door is never put behind one.
   const signs: THREE.Sprite[] = [];
+  /** Boards a world named itself (`kit.readable`). With the signs, what nothing said in a headset comes up over. */
+  const readables = new Set<THREE.Object3D>();
   const seats = createSeats();
   hooks.solids = () => solids.list;
   hooks.seats = () => seats.list;
@@ -1233,6 +1240,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     itemUsesPress: () => !!playNow?.does?.use,
     grabbable: toHold.grabbable,
     letGo: toHold.letGo,
+    readable(object) {
+      readables.add(object);
+      return () => void readables.delete(object);
+    },
     panel(content, place) {
       let hung: { close(): void } | undefined, gone = false;
       const hang = () => {
@@ -1679,7 +1690,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     const mode = handle.xrEditor?.();
     return mode === "tool" || mode === "overview";
   };
-  const xrConsole: XrConsole = createConsole(controls, { renderer, rig, keepWrist: palette, ask: (o) => panels?.keyboard.ask(o) ?? Promise.resolve(null) });
+  const xrConsole: XrConsole = createConsole(controls, { renderer, rig, keepWrist: palette, reading: () => [...signs, ...readables], ask: (o) => panels?.keyboard.ask(o) ?? Promise.resolve(null) });
   scene.add(xrConsole.group);
   /** "Your look"'s body beside the headset's menu, where this page offers the editor (a trial's, for now). */
   let lookBeside: LookBeside | null = null;
