@@ -88,6 +88,27 @@ it("asks BitBrowser for its graphics time as the thirty seconds start, not after
   expect(label("-result")).toMatch(/ · gpu 23\.8 ms$/);
 });
 
+it("asks BitBrowser for the headset's load over the counted 30 seconds, saves it, and ends a stopped run",async()=>{
+  const {f,entries}=setup(true);
+  const calls:[string,number][]=[], load={seconds:30,gpuPct:[88,97]};
+  let frame=0;
+  vi.stubGlobal("nswp",{can:(n:string)=>n==="load",load:async(what:string)=>{calls.push([what,frame]);return what==="start"?true:{load};}});
+  const press=(id="")=>entries["fg-access-test-map"+id].act();
+  press();
+  await answered();
+  for (;frame<=3400;frame++) f.sceneFrame?.(frame*10,812,451230,6);
+  await answered();
+  expect(calls).toEqual([["start",300],["end",frame]]);
+  press("-save");
+  expect(vi.mocked(saveJSON).mock.lastCall![0]).toMatchObject({kind:"forge-readout",load:{...load,heat:null}});
+  press();
+  await answered();
+  for (frame=0;frame<=500;frame++) f.sceneFrame?.(frame*10,812,451230,6);
+  press();
+  await answered();
+  expect(calls.map((c)=>c[0])).toEqual(["start","end","start","end"]);
+});
+
 it("waits for the pages a wider reach covers before it measures, and gives up on ones that never come",async()=>{
   const {f,entries,label}=setup(true), pressure=f.stream.pressure;
   pressure.sample({bytes:terrainBudgetBytes*1.3});

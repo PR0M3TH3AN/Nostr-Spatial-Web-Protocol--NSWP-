@@ -7,7 +7,10 @@
   name, and the fault log); BitBrowser (how hard the headset works); Forge (its tests).
 - **State (2026-12-22):** Forge's new speed report is accepted by BitPulse with these fields, and the dashboard compares by
   browser. One marked test report was read back with every value the same. Forge sends it from its next deploy, so no real
-  run from a Quest has arrived with them yet. The kit's reader is built and not merged (NSWP 2089).
+  run from a Quest has arrived with them yet. The kit's reader is merged (NSWP 2089).
+  Forge's speed tests ask BitBrowser for the headset's load from the branch `claude/forge-headset-load`, not live and not
+  tried on a Quest. Until BitPulse has read one such report back, they go marked as tests (`loadIsNew` in
+  `sites/forge/src/speed-report.ts`); remove that mark then.
 - **Related:** [bitpulse-for-everything](bitpulse-for-everything.md), [debug-log-in-kit-worlds](debug-log-in-kit-worlds.md),
   [forge-quest-tests-row](forge-quest-tests-row.md).
 

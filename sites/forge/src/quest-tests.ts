@@ -2,6 +2,7 @@ import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { openForgePage } from "./opening.js";
+import { tellsLoad } from "./headset-load.js";
 import { whichQuest } from "./ran.js";
 
 // "Quest tests": one short list, opened from the menu or from a button beside the opening map. A press sets the whole
@@ -42,7 +43,7 @@ export function whereItRan(agent: string, build: string, now = new Date(), bitBr
     name,
     ran: [name, (ours || quest) && chromium && "Chromium " + chromium, model && "Quest " + model, now.toISOString().slice(0, 10), "Forge " + build.slice(0, 8)].filter(Boolean).join(" · "),
     // Only the headset knows its load, and only BitBrowser can pass it on. Never a guess.
-    load: ours ? "BitBrowser doesn't give this page the headset's load yet." : quest ? "The Quest's own browser doesn't tell pages how hard the headset is working." : "",
+    load: ours ? tellsLoad() ? "" : "This BitBrowser doesn't give this page the headset's load yet." : quest ? "The Quest's own browser doesn't tell pages how hard the headset is working." : "",
   };
 }
 
@@ -211,7 +212,7 @@ export function followed(r: { behind?: [number, number]; after?: [number, number
 
 const speedLabel = "Speed test · 4 minutes", sculptLabel = "Sculpting · 4 minutes";
 /** What the speed test's own rows say, by the end of their names: one report, one set of words, here and on the wrist. */
-const resultRows = ["verdict", "status", "share-status"], sentRows = ["share-ran", "share-load", "share-what", "share-names", "share-worked", "share-when", "worst", "chip"];
+const resultRows = ["verdict", "status", "share-status"], sentRows = ["share-ran", "share-load", "share-new", "share-what", "share-names", "share-worked", "share-when", "worst", "chip"];
 const sendShort = "Send gives BitPulse's operator these numbers, your browser, your headset and the day. No name, no account.";
 /** Straight ahead, a little under the eyes, between the hands and above where they rest. */
 const ahead = [0, .1, 1.2, .95] as const;
@@ -265,7 +266,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
     });
     board.say({
       title: "Speed test · your result",
-      lines: [...resultRows.map(says).filter(Boolean), ...(goes ? [sendShort] : [])],
+      lines: [...resultRows.map(says).filter(Boolean), ...(goes ? [sendShort, says("share-new")].filter(Boolean) : [])],
       small: [o.where().name],
       buttons: [
         // Until they say which Quest it is, that is the first press, and Send comes after it.
