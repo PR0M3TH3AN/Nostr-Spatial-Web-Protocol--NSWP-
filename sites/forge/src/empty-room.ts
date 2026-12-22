@@ -212,7 +212,10 @@ function begin() {
   place = 5;
   // Its shader is made now, not in a step.
   layersOn(1);
-  if (noLayers) fail(noLayers);
+  if (renderer.getContext().isContextLost()) {
+    lostRun = true;
+    fail(stopped);
+  } else if (noLayers) fail(noLayers);
 }
 /** Frames until the panel is put in front of them: a new session's first ones don't know yet where the head is. */
 let place = 0;
@@ -289,15 +292,46 @@ let begun = 0, inView = 0, drew = 0;
 /** It has said that something stands in front of the room; a frame of this run has thrown. */
 let waiting = false, broken = false;
 const running = () => phase === "ready" || phase === "warm" || phase === "steps";
-/** On the panel if anything can still be drawn, on the flat page in any case. If nothing can, VR ends, so they see it. */
+/** On the panel if anything can still be drawn, on the flat page in any case. */
 function fail(why: string) {
   if (!running()) return;
   stop(why);
-  const from = performance.now(), session = renderer.xr.getSession();
-  setTimeout(() => { if (drew < from && renderer.xr.getSession() === session) void session?.end().catch(() => {}); }, 3000);
+  leaveTheDark();
 }
+/** If nothing is drawn within five seconds from now, VR ends, so they see the flat page and not a black room. */
+function leaveTheDark() {
+  const from = performance.now(), session = renderer.xr.getSession();
+  if (session) setTimeout(() => { if (drew <= from && renderer.xr.getSession() === session) leave(session); }, 5000);
+}
+const leave = (session: XRSession) => void session.end().catch(() => {});
 const stopped = "This browser stopped drawing. Leave VR and try again.";
-renderer.domElement.addEventListener("webglcontextlost", () => fail(stopped));
+/** A run was stopped because the graphics were lost: once they are back, it says so. */
+let lostRun = false;
+renderer.domElement.addEventListener("webglcontextlost", () => {
+  lostRun ||= running();
+  fail(stopped);
+  leaveTheDark();
+});
+/**
+ * The graphics are back, all of three.js's own with them, but what the headset draws from was made with the lost ones:
+ * given the session again, three.js makes that anew. If that fails, nothing would ever show, so VR ends.
+ */
+renderer.domElement.addEventListener("webglcontextrestored", async () => {
+  const session = renderer.xr.getSession(), say = lostRun;
+  lostRun = false;
+  // It may have come in the middle of beginning.
+  if (say || running()) end(["Stopped: no result."], ["This browser stopped drawing for a moment."]);
+  if (!session) return;
+  leaveTheDark();
+  try {
+    await (renderer.getContext() as WebGL2RenderingContext).makeXRCompatible();
+    if (renderer.xr.getSession() === session) await renderer.xr.setSession(session);
+    place = 5;
+  } catch (error) {
+    console.error("Empty room: the headset's picture could not be made again", error);
+    leave(session);
+  }
+});
 /**
  * Why no run on this page can count. A layer that isn't drawn costs nothing, and the numbers would look like an answer.
  * three.js looks at a shader once, so a second run would not hear of it.
@@ -329,7 +363,11 @@ function watch() {
   }
   if (now - Math.max(drew, inView) > 5000) fail(stopped);
   // It takes about nine seconds.
-  else if (phase !== "steps" && now - inView > 15_000) fail("It couldn't begin. Leave VR and try again.");
+  else if (phase !== "steps" && now - inView > 15_000) {
+    fail("It couldn't begin. Leave VR and try again.");
+    // Whatever kept it, it may show nothing either.
+    leave(session);
+  }
 }
 setInterval(watch, 1000);
 
@@ -406,6 +444,8 @@ function ask() {
     });
     // The one thing Forge doesn't ask for: both browsers at 72, where a page may choose.
     if (session.supportedFrameRates?.includes(72)) await session.updateTargetFrameRate(72).catch(() => {});
+    // Graphics lost in the last visit leave the page's own picture without a size.
+    renderer.setSize(innerWidth, innerHeight);
     await renderer.xr.setSession(session);
     enter.hidden = true;
     begin();

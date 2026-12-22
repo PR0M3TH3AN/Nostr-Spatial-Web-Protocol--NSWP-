@@ -2,7 +2,7 @@
 // costs are known: does the test find them, twice alike, and does it tell taking turns from overlapping? Sealed: every
 // host but Forge is refused. No real browser's speed is judged here.
 // node --import tsx trials/forge-empty-room.mjs      (after building Forge; DIST=<folder> for another build)
-// The same with --guards: what it says when it can't draw or can't begin. About a minute.
+// The same with --guards: what it says when it can't draw or can't begin. About three minutes.
 // It ends at the first fault: a page that has stopped answers nothing that comes after.
 import { readFileSync, existsSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
@@ -32,7 +32,9 @@ const PACE = `{
     if (performance.now() < due) return void port2.postMessage(0);
     const began = performance.now(), now = waiting; waiting = [];
     // As in a browser: one that throws is said, and the next picture comes all the same.
+    window.__inFrame = true;
     for (const [, f] of now) try { f(began); } catch (e) { reportError(e); }
+    window.__inFrame = false;
     const { own, layer, turns } = window.__pace, page = performance.now() - began + own, chip = (window.__room?.now.layers ?? 0) * layer;
     due = Math.max(due + tick, began + (turns ? page + chip : Math.max(page, chip)));
     if (due < performance.now()) due = performance.now();
@@ -46,7 +48,15 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
   await ctx.addInitScript(`${PACE}; ${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });
     { const xr = navigator.xr, ask = xr.requestSession.bind(xr); xr.requestSession = async (...a) => { window.__asked = a; const s = (window.__session = await ask(...a));
+      if (window.__loseAtOnce) window.__lose(1000);
+      // Plain to the page's clock, never to its frames: a run that can't begin, whatever the reason.
+      if (window.__stuck) Object.defineProperty(s, "visibilityState", { configurable: true, get: () => (window.__inFrame ? "hidden" : "visible") });
       if (window.__front) Object.defineProperty(s, "visibilityState", { configurable: true, get: () => (window.__front ? "visible-blurred" : "visible") }); return s; }; }`);
+  // Its extension can only be asked for while there is a context, and brings it back.
+  await ctx.addInitScript(() => { window.__lose = (forMs) => {
+    const ext = window.__room.renderer.getContext().getExtension("WEBGL_lose_context");
+    ext.loseContext(); if (forMs) setTimeout(() => ext.restoreContext(), forMs);
+  }; });
   // What BitBrowser adds: it takes one call at a time, and says its switch for overlapped frames once its readings end.
   await ctx.addInitScript(() => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms)), told = (window.__told = { calls: [], wrong: [] });
@@ -108,6 +118,15 @@ try {
     await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0)); await page.waitForTimeout(300);
   };
 
+  /** In the picture the headset shows: with nothing taken off, eight layers are noise all over, a far larger picture. */
+  const layersShow = async () => {
+    const look = async (over) => {
+      await ev((v) => { const r = window.__room; r.layersOn(8); r.over.value = v; }, over); await page.waitForTimeout(400);
+      return (await page.screenshot()).length;
+    };
+    const as = await look(2), bare = await look(0); await look(2);
+    return { ok: bare > 5 * as, as, bare };
+  };
   const guards = async () => {
     meant = true;
     const enter = async (first) => {
@@ -119,11 +138,41 @@ try {
       const got = await until(async () => { const w = await words(); return /no result/.test(w[0]) && w; }, 9000);
       check(what + ": it says so", got?.[1] === why, got ?? await state());
     };
-    const outOfVR = (what) => until(() => now().then((r) => r?.phase === "flat"), 6000).then(async (out) => check(what + ": nothing can be drawn, so VR ends and the page says it", out && await page.locator("#enter").isVisible(), await words()));
+    const outOfVR = (what) => until(() => now().then((r) => r?.phase === "flat"), 9000).then(async (out) => check(what + ": nothing can be drawn, so VR ends and the page says it", out && await page.locator("#enter").isVisible(), await words()));
     const why = "This browser stopped drawing. Leave VR and try again.";
 
+    // Lost and back after a second, as an RTX 5070 Ti did it: in the empty room, and just as VR begins.
+    const back = async (what) => {
+      const moment = "This browser stopped drawing for a moment.";
+      check(what + ": it says so", await until(async () => (await words())[1] === moment, 5000), await words());
+      await page.waitForTimeout(6500);
+      const at = await state();
+      check(what + ": still in VR, and drawing", at.phase === "over" && !at.lost && !at.error, at);
+      check(what + ": the headset's picture is made anew", await ev(() => { const l = window.__room.renderer.xr.getBaseLayer(), was = window.__layer; return !!l && l !== was; }));
+      await pic("8-back-" + what.replace(/\W+/g, "-"));
+      const was = (await now()).run;
+      await press(.25, .9);
+      must(what + ": Again starts a new run, and its steps begin", await until(() => now().then((r) => r?.phase === "steps" && r.run > was), 20000), await state());
+      const seen = await layersShow(); check(what + ": and its layers are drawn where the headset shows them", seen.ok, seen);
+      await ev(() => window.__session.end()); await page.waitForTimeout(500);
+      await page.locator("#enter").click();
+      must(what + ": and so does a new visit", await until(() => now().then((r) => r?.phase === "steps"), 20000), await state());
+      const after = await layersShow(); check(what + ": with its layers drawn", after.ok, after);
+      await ev(() => window.__session.end()); await page.waitForTimeout(500);
+    };
     await enter();
-    await ev(() => window.__room.renderer.getContext().getExtension("WEBGL_lose_context").loseContext());
+    must("it comes as far as the empty room", await until(() => now().then((r) => r?.phase === "warm"), 15000));
+    await ev(() => { window.__layer = window.__room.renderer.xr.getBaseLayer(); window.__lose(1000); });
+    await until(() => ev(() => window.__room.renderer.getContext().isContextLost()), 2000);
+    await says("lost for a second", why);
+    await back("lost for a second");
+
+    await page.goto(WORLD + "/empty-room/"); await ev(() => { window.__loseAtOnce = true; });
+    await page.locator("#enter").click(); await until(() => now().then((r) => r?.phase === "over"), 10000); await ev(() => { window.__loseAtOnce = false; });
+    await back("lost as VR begins");
+
+    await enter();
+    await ev(() => window.__lose());
     await says("graphics lost", why); await outOfVR("graphics lost"); await pic("5-stopped");
 
     await enter();
@@ -151,6 +200,9 @@ try {
     check("layers that can't be drawn: Again gives no result either", next.run > was && next.phase === "over" && (await words())[1] === none, [was, next.run, next.phase]);
     await pic("6-no-layers");
     await ev(() => { delete sessionStorage.spoil; });
+
+    await enter(() => { window.__stuck = true; });
+    check("it can't begin: it says so, VR ends", await until(() => now().then((r) => r?.phase === "flat"), 20000) && (await words())[1] === "It couldn't begin. Leave VR and try again.", await words());
 
     await enter(() => { window.__front = true; });
     check("something in front: it waits, and says for what", await until(() => ev(() => /in front of the room/.test(document.querySelector("#status").textContent)), 17000), await state());
