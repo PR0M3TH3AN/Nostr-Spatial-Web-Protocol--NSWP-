@@ -55,7 +55,8 @@ export function bake(r:Recipe,base:Recipe):Horizon|undefined {
     if(used.has(key))continue;
     const y=top(p.x,p.z), form=design(p,s.paint?.garden);
     if(!Number.isFinite(y) || y<(s.sea??r.boundsMm[1]) || form?.crown===0)continue;
-    const scale=Math.round((p.scale??100)*(form?.height??100)/100*(.78+.37*((hash(p.x,p.z)>>>8)%101)/100));
+    // Skylines read by older clients end at 520.
+    const scale=Math.min(520,Math.round((p.scale??100)*(form?.height??100)/100*(.78+.37*((hash(p.x,p.z)>>>8)%101)/100)));
     if(scale<28 || y+52*scale>r.boundsMm[4])continue;
     const tree:Tree=[p.kind==="pine"?0:1,source,dm(p.x),dm(y),dm(p.z),scale];
     bytes+=JSON.stringify(tree).length+1;

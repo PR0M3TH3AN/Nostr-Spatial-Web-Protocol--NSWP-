@@ -1,6 +1,6 @@
-import { BufferGeometry, Group, Mesh } from "three";
+import { BufferGeometry, Group, Mesh, MeshBasicMaterial } from "three";
 import { expect, it } from "vitest";
-import { groundIs, groundLast, orderLines, ordersSent, orderSteps, orderVerdict, orderViews, type OrderStep } from "../src/ground-order.js";
+import { groundIs, groundLast, orderLines, ordersSent, orderSteps, orderVerdict, orderViews, threeWays, waysLines, waysS, waysVerdict, type OrderStep } from "../src/ground-order.js";
 import { TerrainMesh } from "../src/visibility.js";
 
 /** Eight steps, from graphics times a place. */
@@ -65,4 +65,57 @@ it("moves the ground alone, and notices a piece built since", () => {
   expect(groundIs(scene, true)).toBe(false);
   groundLast(scene, false);
   expect(groundIs(scene, false)).toBe(true);
+});
+
+/** Twelve steps: graphics times a place, as today, ground last, far plants last, and back. */
+const six = (fires: number[], ridge: number[], change: (s: OrderStep, i: number) => Partial<OrderStep> = () => ({})) =>
+  orderViews.flatMap(([place], p) => threeWays.map((way, i): OrderStep => ({
+    place, ...way, frames: 570, calls: 120, triangles: 400_000, gpuMs: [fires, ridge][p][i], MHz: 545, busy: 87, seconds: 7,
+  }))).map((s, i) => ({ ...s, ...change(s, i) }));
+const good = [13, 11.6, 12, 12, 11.8, 13.2], flat = [9, 9.1, 9, 9, 9.1, 9];
+
+it("takes the ground last if it pays, then the far plants after it only where the ground alone costs too much at the ridge", () => {
+  expect(waysVerdict(six(good, flat))).toBe("Draw the ground last: 1.4 ms less graphics at the fires, 0.1 ms more at the ridge.");
+  expect(waysVerdict(six(good, [9, 10, 9.1, 9.1, 10, 9]))).toBe("Draw the ground last, then the far plants: 1.1 ms less graphics at the fires, 0.1 ms more at the ridge.");
+  // Exactly half a millisecond lost is too much. Neither pays: today's order, with what the ground last did.
+  expect(waysVerdict(six(good, [9, 9.5, 9.5, 9.5, 9.5, 9]))).toBe("Keep today's order. The ground last: 1.4 ms less graphics at the fires, 0.5 ms more at the ridge.");
+  // The ground last saves too little at the fires: the third order isn't a second chance at that.
+  expect(waysVerdict(six([13, 12.2, 11, 11, 12.2, 13], flat))).toMatch(/^Keep today's order/);
+});
+
+it("gives no answer from three orders where a step is missing, unsteady or drew something else", () => {
+  const clear = (change: (s: OrderStep, i: number) => Partial<OrderStep>) => waysVerdict(six(good, flat, change));
+  expect(waysVerdict(six([13, 12, 12, 12, 12, 13.51], flat))).toBe("Not clear. At the fires, today's order differs from itself by 0.51 ms.");
+  expect(clear((_, i) => (i === 3 ? { MHz: 492 } : {}))).toMatch(/At the fires, the graphics clock changed\.$/);
+  expect(clear((_, i) => (i === 7 ? { MHz: null } : {}))).toMatch(/At the ridge, the graphics clock isn't known\.$/);
+  expect([clear((_, i) => (i === 7 ? { seconds: 6 } : {})), clear((_, i) => (i === 7 ? { seconds: 5 } : {}))]).toEqual([expect.stringMatching(/^Draw/), expect.stringMatching(/At the ridge, too few readings/)]);
+  expect(clear((s) => (s.far ? { gpuMs: null } : {}))).toMatch(/At the fires, a step has no graphics time\. At the ridge, a step/);
+  expect(clear((s) => (s.far ? { triangles: 420_000 } : {}))).toMatch(/^No answer/);
+  expect(waysVerdict(six(good, flat).slice(1))).toMatch(/^No answer/);
+});
+
+it("shows both readings of each order, and takes about two minutes", () => {
+  expect(waysLines(six(good, flat, (_, i) => (i === 8 ? { gpuMs: null, MHz: 492 } : {})))).toEqual([
+    "Fires: today 13.0 and 13.2 ms · ground last 11.6 and 11.8 · then far plants 12.0 and 12.0",
+    "Ridge: today 9.0 and 9.0 ms · ground last 9.1 and 9.1 · then far plants not known and 9.0",
+    "Graphics clock 492 to 545 MHz",
+  ]);
+  expect(waysLines(six(good, flat, () => ({ MHz: null }))).at(-1)).toBe("The browser didn't give the graphics clock.");
+  // A second to settle each time. Two landings come on top.
+  expect(orderViews.length * threeWays.length * (waysS + 1)).toBeLessThanOrEqual(110);
+});
+
+it("puts only the solid far plants after the ground, and all of it back", () => {
+  const plant = (detail?: number, transparent = false) => { const m = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ transparent })); if (detail !== undefined) m.userData.detail = detail; return m; };
+  const ground = new TerrainMesh(new BufferGeometry()), house = plant(), near = plant(2), middle = plant(1), distant = plant(0), glass = plant(0, true), scene = new Group();
+  scene.add(ground, house, near, middle, distant, glass);
+  const orders = () => [house, near, ground, middle, distant, glass].map((o) => o.renderOrder);
+  groundLast(scene, true, true);
+  expect([orders(), groundIs(scene, true, true), groundIs(scene, true)]).toEqual([[0, 0, 1, 2, 2, 0], true, false]);
+  scene.add(plant(1));
+  expect(groundIs(scene, true, true)).toBe(false);
+  groundLast(scene, true);
+  expect([orders(), groundIs(scene, true)]).toEqual([[0, 0, 1, 0, 0, 0], true]);
+  groundLast(scene, false);
+  expect([orders(), groundIs(scene, false)]).toEqual([[0, 0, 0, 0, 0, 0], true]);
 });
