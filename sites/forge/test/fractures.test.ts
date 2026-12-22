@@ -544,3 +544,34 @@ it("floats a burning Studio prop, quenches it and lets dry heat consume only tha
   expect(part.visible).toBe(false);
   sim.dispose();
 });
+
+it("lifts and tilts a floating crate with the waves, and holds it level on flat water", async () => {
+  await ready;
+  const { sim, fx, b } = world({ motion: { gravity: 100, buoyancy: 100, swim: false, ground: false } });
+  const crateAt = fx.fixtures.get(0)!, tilt = () => crateAt.quaternion.angleTo(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), crateAt.rotation.y));
+  b.water.surfaceLevel = () => 5000;
+  step(sim, 600);
+  const rest = crateAt.position.y;
+  step(sim, 60);
+  expect(crateAt.position.y).toBeCloseTo(rest, 2);
+  expect(tilt()).toBeLessThan(0.02);
+  // One long wave, 6 m from crest to crest, 40 cm up and down, passing in 4 seconds.
+  let time = 0, low = Infinity, high = -Infinity, most = 0, worst = 0;
+  const wave = (x: number) => 5000 + 400 * Math.sin((x / 6000 - time / 4) * 2 * Math.PI);
+  b.water.surfaceLevel = (x) => wave(x);
+  for (let i = 0; i < 1200; i++) {
+    time += 1 / 60;
+    step(sim, 1);
+    if (i < 240) continue;
+    low = Math.min(low, crateAt.position.y);
+    high = Math.max(high, crateAt.position.y);
+    most = Math.max(most, tilt());
+    worst = Math.max(worst, Math.abs(crateAt.position.y - rest + 5 - wave(crateAt.position.x * 1000) / 1000));
+  }
+  expect(high - low).toBeGreaterThan(0.6);
+  expect(high - low).toBeLessThan(1);
+  expect(worst).toBeLessThan(0.2);
+  expect(most).toBeGreaterThan(0.12);
+  expect(most).toBeLessThan(0.6);
+  sim.dispose();
+});

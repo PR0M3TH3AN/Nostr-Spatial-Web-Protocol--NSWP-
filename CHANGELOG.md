@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: what floats rides the waves.** Crates, broken pieces, floating Studio things and swimmers now rise, sink and tilt with the water as it is drawn. They used to sit at the level of still water while the waves went through them. In a shared room everyone sees the same wave at the same moment. With motion switched off, the water and what is on it stay still. Water without waves is as before.
+
 ## 0.175.0
 
 - **The kit's plugin, cut for kit 0.175.0** (`plugins/bitportal-kit/`, version 0.175.0): changed since kit 0.174.0: a-game-with-items, controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

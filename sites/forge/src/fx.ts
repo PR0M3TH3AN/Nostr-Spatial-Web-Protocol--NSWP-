@@ -287,7 +287,7 @@ export class Workshop {
       y = Math.round(at.y * 1000),
       z = Math.round(at.z * 1000);
     if (this.testing) {
-      const wet = this.b.water.waterLevel(x, z);
+      const wet = this.b.water.surfaceLevel(x, z);
       const water = slot === "ground" && wet > y;
       const surface =
         this.override ??

@@ -2420,7 +2420,7 @@ export class Forge {
     } else if (this.playing && this.customMotion) {
       const m = r.studio!.motion!;
       const floor = this.groundBelow(r,head.x,head.z,this.groundOffset + STEP_UP,this.groundOffset + SLAB_STEP);
-      const water = m.swim && m.ground ? this.blockout.water.waterLevel(head.x*1000, head.z*1000)/1000 : -Infinity;
+      const water = m.swim && m.ground ? this.blockout.water.surfaceLevel(head.x*1000, head.z*1000)/1000 : -Infinity;
       const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
       const left = this.inXR ? this.pressing(this.hands.find(h => h?.handedness === "left")) : undefined;
       const primary = !this.usingPrimary && this.pressing(this.hands[this.rightHand])?.[4]?.pressed;

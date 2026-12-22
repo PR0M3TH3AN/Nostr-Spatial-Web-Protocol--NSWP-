@@ -117,7 +117,7 @@ export class Fractures {
         this.remove(i);
         continue;
       }
-      const level = (this.b.water?.waterLevel(v.x * 1000, v.z * 1000) ?? -Infinity) * 0.001;
+      const level = (this.b.water?.surfaceLevel(v.x * 1000, v.z * 1000) ?? -Infinity) * 0.001;
       if (level > v.y - 0.3) {
         const s = this.fx.list[this.boxes[p.key >> 2].id];
         const wet = T.MathUtils.clamp((level - v.y) / Math.min(p.size.x, p.size.z) + 0.5, 0, 1);
