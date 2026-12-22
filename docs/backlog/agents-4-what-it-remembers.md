@@ -12,6 +12,10 @@
 - **In the pack:** M4, document 04.
 - **Whose:** `nswp-agents`, and BitLogin's signer.
 - **Needs first:** agents-3-who-an-agent-is.
+- **Decided (2026-12-22, UTC):** in the companion, memories the person has
+  approved go to the chat model by default, on its own pages only. The
+  owner, to the orchestrator's recommendation: "yes go with your
+  recommendations on those".
 
 ## What it is
 

@@ -7,6 +7,9 @@
 - **Who:** the plan (`docs/plans/twelve-games.md`, its ninth layer); the
   agents session first, in bowling; then the kit (`actions.ts`, the
   controls) by names given. Not briefed to build in the kit.
+- **Related (2026-12-21):**
+  [forge-place-on-the-player](forge-place-on-the-player.md): where a
+  holster sits on the body, which `swap` in a headset needs.
 - **State:** building, by the plan's steps (`docs/plans/intent-in-every-mode.md`): steps 1 to 5 merged
   (kit 0.108.0 to NSWP 842); step 6, the phone's stick and buttons with the bar stepped aside (the owner's
   choice, 2026-12-02), in the pull request after the 0.111.0 release; 7 and 8 later. Planned 2026-12-01 with no

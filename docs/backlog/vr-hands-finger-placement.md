@@ -14,6 +14,8 @@
   chosen for the thumb's reach), with pictures to him, old beside new, before anything is asked of the kit. Nothing
   is built in the kit.
 - **Builds on:** `hands-in-a-headset`.
+- **Since 2026-12-22** the owner's rig (below) is the start of one lasting tool, [placement-tool](placement-tool.md). The
+  hand on the controller moves into it as its second job.
 
 ## Why they are off (the artist, from its own build)
 

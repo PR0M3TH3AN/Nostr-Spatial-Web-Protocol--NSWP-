@@ -7,7 +7,12 @@
   kit (the NSWP builder) and BitPortal's Bag; the playground's agents
   take the same declaration.
 - **State:** asked. The design conversation is the orchestrator's to
-  start with him.
+  start with the owner.
+- **Asked since, each its own page (2026-12-21):**
+  [what-you-can-touch](what-you-can-touch.md), how a visitor sees that a
+  thing can be pressed or taken, and
+  [forge-place-on-the-player](forge-place-on-the-player.md), where on the
+  body a holster, a knife or a backpack sits.
 
 ## What exists today
 
