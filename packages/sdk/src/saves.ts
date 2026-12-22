@@ -444,8 +444,8 @@ export function createSaves(opts: SavesOptions = {}): Saves {
     const key = keyFor(w.who, w.slot);
     let seen = looks.get(key);
     // Kept on this device, it can wait for the next visit. With nothing kept here it goes: this is its only chance.
-    if (leaving) return seen?.some || !store ? "yes" : "no";
-    if (!seen?.some || now() - seen.when > LOOK_FRESH_MS) {
+    if (leaving && !seen?.some) return store ? "no" : "yes";
+    if (!seen?.some || (!leaving && now() - seen.when > LOOK_FRESH_MS)) {
       const asking = look(w.who, w.slot);
       let timer: ReturnType<typeof setTimeout> | undefined;
       const late = new Promise<null>((done) => (timer = setTimeout(() => done(null), LOOK_MOST_MS)));
