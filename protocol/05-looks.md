@@ -176,8 +176,8 @@ plain, and that is the visitor's switch.
   time, it takes the Airlock arrival's look. A word that comes later still wins,
   and a room they are in is told the new look.
 - **Believed only from a client the world names itself** (its own default
-  Airlock's site, its signer's, or a client it lists), by the origin the browser
-  gives the word. Never by what an arrival says: a link writes that.
+  Airlock's site, its signer's, or a client it lists) or one on its own site, by
+  the origin the browser gives the word. Never by what an arrival says: a link writes that.
 - **What a world learns** is the same look it would have had through the
   Airlock, now on every visit under a client instead of only after a crossing.
   Not the visitor's name: that is their pass's ([NSWP-10](10-identity.md)). The

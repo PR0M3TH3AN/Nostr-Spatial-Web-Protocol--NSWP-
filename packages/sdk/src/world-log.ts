@@ -15,7 +15,7 @@ import { DebugLog } from "./debug-log.js";
 import { watchFrames } from "./debug-frames.js";
 import { askClientForLog, onClientLogClear, sayToClient } from "./client-frame.js";
 import { runningBuild } from "./fresh.js";
-import { namedHere } from "./index.js";
+import { clientBelieved } from "./index.js";
 import { checkedParts, CLIENT_LOG_LINES, clientLogShown, newestLines } from "./log-lines.js";
 import { takeNotes } from "./noted.js";
 import { arrivedSettings, reportSettings } from "./settings.js";
@@ -344,9 +344,3 @@ export function addLogControls(controls: Controls, me: WorldLog): void {
   );
 }
 const NOTHING = "Nothing has been noted yet.";
-/**
- * Whether the client above may add to this log and clear it: one this page names, or one on this page's own site, as
- * BitPortal's own room is under its shell. For the log only: `namedHere` also decides where signing in is offered. A
- * sandboxed page's site is "null", which is nobody's.
- */
-const clientBelieved = (origin: string): boolean => namedHere(origin) || (typeof location !== "undefined" && origin !== "null" && origin === location.origin);

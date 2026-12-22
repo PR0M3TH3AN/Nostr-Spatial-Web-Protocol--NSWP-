@@ -17390,7 +17390,7 @@ ${e.o.says}`;
       seenAs(held2.look, held2.avatar);
     }, CLIENT_WORD_MS) : void 0;
     onClientHas((word, origin) => {
-      if (word.said && namedHere(origin)) {
+      if (word.said && clientBelieved(origin)) {
         decided = true;
         clearTimeout(late);
         return seenAs(word.look, word.avatar);
@@ -17457,6 +17457,10 @@ ${e.o.says}`;
       }
     });
     return [...own2, ...trustedClients].includes(site);
+  }
+  function clientBelieved(origin) {
+    if (!origin) return false;
+    return namedHere(origin) || /^https?:\/\//.test(origin) && typeof location !== "undefined" && origin === location.origin;
   }
   function session() {
     try {
@@ -78120,7 +78124,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       busy = true;
       void (async () => {
         try {
-          const word = carried2.from !== "refresh" ? await clientRoomWord(namedHere) : null;
+          const word = carried2.from !== "refresh" ? await clientRoomWord(clientBelieved) : null;
           if (carried2.from === "arrived" && arrivesUnseen()) return;
           await presence3.join(carried2.from === "refresh" ? invited : null);
           const open3 = opensMic(carried2, word);

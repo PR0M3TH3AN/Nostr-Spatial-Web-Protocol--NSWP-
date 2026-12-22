@@ -369,10 +369,19 @@ describe("one fault log, in a client's own room: the page names nobody, and is o
     await t.press("Clear the fault log");
     expect([t.me.text(), log.text()].join()).not.toMatch(/door/);
   });
-  it.each(["https://elsewhere.example", "null"])("still believes no page from elsewhere: %s", async (at) => {
+  it.each([false, true])("the one switch turns off both, and on again (in a headset: %s)", async (headset) => {
+    const { t, log } = own();
+    t.headset(headset);
+    const flip = () => (headset ? t.worldPress("log-on") : t.press("Keep a fault log"));
+    await flip();
+    expect([t.me.on, log.on]).toEqual([false, false]);
+    await flip();
+    expect([t.me.on, log.on]).toEqual([true, true]);
+  });
+  it.each(["https://elsewhere.example", "null", "file://"])("still believes no page from elsewhere: %s", async (at) => {
     clientAt = at;
-    // A sandboxed page calls its own site "null", and so does every other one.
-    if (at === "null") here.location = { origin: "null" };
+    // A sandboxed page calls its own site "null", and so does every other one; a file's or a data page's is no site either.
+    if (!at.startsWith("https:")) here.location = { origin: at };
     const { t } = own();
     await t.press("Read the fault log");
     await t.press("Clear the fault log");

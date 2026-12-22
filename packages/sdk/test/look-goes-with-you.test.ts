@@ -131,4 +131,18 @@ describe("your look, under a client", () => {
     k.heardClientHas(null, CLIENT, { look: L2 });
     expect(k.arrival.look()).toBe(L2);
   });
+
+  it("takes the word of a client on the page's own site, where the page doesn't name it; not one sandboxed page's of another", async () => {
+    const at = async (origin: string) => {
+      page({ framed: true, hash: fromAirlock({ look: L1 }) });
+      g.location = { ...(g.location as object), origin };
+      const k = await fresh();
+      k.arrival.read();
+      k.heardClientHas(null, origin, { look: L2 });
+      return k.arrival.look();
+    };
+    expect(await at(WORLD)).toBe(L2);
+    kept.clear();
+    expect(await at("null")).toBe(L1);
+  });
 });
