@@ -24,6 +24,7 @@ export { faceAsMeant, headYaw, turnAbout, turnVisitor } from "./turn.js";
 export {createChimera,speechVoice,voiceRanges,type SpeechVoice,type SpeechLine} from "./chimera.js";
 export { createGameHud, type GameButton } from "./game-hud.js";
 export { createConsole, type XrConsole } from "./console.js";
+export { readingPlace } from "./board-read.js";
 // Which hand leads when both point (also from `nswp-sdk`): plain numbers, for a page that takes this entry only.
 export { createLeadHand, LEAD_HAND, type HandPose, type LeadHand } from "./lead-hand.js";
 export { createGrabMark, GRAB_MARK, type GrabMark } from "./grab-mark.js";

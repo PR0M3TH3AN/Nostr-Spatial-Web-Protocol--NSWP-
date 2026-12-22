@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **In a headset, nothing the kit says covers the panel of a talk, or one board of many drawn together.** The talk's panel now counts by itself as a board you read. A world that draws all its boards as one mesh names a `readingPlace(width, height)` for each: it is never drawn.
 - **The same line said again while it is still up stands once.** `controls.say` with words that are still on the view starts their time again, instead of putting a second copy over the first. In a headset it was so already.
 - **A world made in Godot offers signing in under BitPortal's menu too.** The engine script said nothing upward of who signs for the visitor, so the menu above had no "Sign in" there, and no "Sign out". It now says both, and does what is pressed. A world has it with the new engine script; its own code changes nothing.
 - **In a headset, nothing the kit says covers a sign in our own worlds either.** Their signs now count as boards you read, so a line comes over a sign's top edge and not on its words. A world names any other board of its own with `kit.readable(board)`.
