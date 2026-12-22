@@ -256,8 +256,9 @@ export function createSaidLine(controls: Controls): SaidLine {
       if (beside) {
         // By the open menu: where it says, as big in view as low in front of the eyes. Put away, the menu leaves it
         // low in front of the eyes again.
+        // On an arm it is nearer than that, and held to the same size in view there.
         size = Math.max(
-          0.5,
+          beside.lies ? 0.3 : 0.5,
           beside.lies
             ? beside.at.distanceTo(head) / hypot(SAID_LINE.ahead, SAID_LINE.below)
             : hypot(beside.at.x - head.x, beside.at.z - head.z) /

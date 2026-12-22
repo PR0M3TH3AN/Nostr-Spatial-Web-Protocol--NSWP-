@@ -11340,6 +11340,66 @@ postMessage({ t: "started" });
   // packages/core/dist/performance.js
   var PERFORMANCE_SECONDS_MOST = 4 * 3600;
 
+  // packages/core/dist/where-it-ran.js
+  var HEADSET_BROWSERS = /\b(?:BitBrowser|OculusBrowser|Wolvic|PicoBrowser|Quest|Mobile VR)\b/i;
+  function numbers2(said3) {
+    const parts4 = [];
+    for (const p of (said3 ?? "").split(".").slice(0, 4)) {
+      if (!/^\d{1,5}$/.test(p))
+        break;
+      parts4.push(p);
+    }
+    return parts4.join(".") || null;
+  }
+  var NAMED = [
+    ["bitbrowser", /\bBitBrowser\b/i, /\bBitBrowser\/([\d.]+)/i],
+    ["quest-browser", /\bOculusBrowser\b/i, /\bOculusBrowser\/([\d.]+)/i],
+    ["other", /\b(?:Wolvic|PicoBrowser|OPR|OPiOS|Opera|SamsungBrowser|Vivaldi|YaBrowser|DuckDuckGo|Ddg)\b/i, null],
+    ["edge", /\bEdg(?:A|iOS)?\//, /\bEdg(?:A|iOS)?\/([\d.]+)/],
+    ["firefox", /\b(?:Firefox|FxiOS)\//, /\b(?:Firefox|FxiOS)\/([\d.]+)/],
+    // A test's browser with no window says HeadlessChrome.
+    ["chrome", /(?:Chrome|\bCriOS)\//, /(?:Chrome|\bCriOS)\/([\d.]+)/],
+    ["safari", /\bSafari\//, /\bVersion\/([\d.]+)/]
+  ];
+  function deviceOf(agent, touches) {
+    if (/\bQuest 3S\b/i.test(agent))
+      return "quest_3s";
+    if (/\bQuest 3\b/i.test(agent))
+      return "quest_3";
+    if (/\bQuest Pro\b/i.test(agent))
+      return "quest_pro";
+    if (/\bQuest 2\b/i.test(agent))
+      return "quest_2";
+    if (HEADSET_BROWSERS.test(agent) || /\b(?:Pico|Vision)/i.test(agent))
+      return "unspecified";
+    if (/\biP(?:hone|od)\b/.test(agent) || /\bAndroid\b/.test(agent) && /\bMobile\b/.test(agent))
+      return "phone";
+    if (/\b(?:iPad|Android)\b/.test(agent) || /\bMacintosh\b/.test(agent) && touches > 1)
+      return "unspecified";
+    return /\b(?:Windows NT|Macintosh|X11|CrOS|Linux)\b/.test(agent) ? "desktop" : "unspecified";
+  }
+  function whereItRan(o = {}) {
+    const nav = globalThis.navigator;
+    const agent = o.agent ?? nav?.userAgent ?? "";
+    const [said3, , version] = NAMED.find(([, name]) => name.test(agent)) ?? ["other", null, null];
+    const brave = said3 === "chrome" && (o.brave ?? (o.agent === void 0 && !!nav?.brave));
+    const engine = /(?:Chrome|\bFirefox)\/(\d{1,3})\b/.exec(agent) ?? /\bAppleWebKit\/(\d{1,3})\b/.exec(agent);
+    const device = deviceOf(agent, o.touches ?? (o.agent === void 0 ? nav?.maxTouchPoints ?? 0 : 0));
+    return {
+      browser: brave ? "brave" : said3,
+      // Brave gives Chrome's number and not its own.
+      browserVersion: brave || !version ? null : numbers2(version.exec(agent)?.[1]),
+      engineVersion: Number(engine?.[1]) || null,
+      // "BitBrowser/1.5-2026-12-19u": 1.5 is its version and the rest is its build.
+      browserBuild: /\bBitBrowser\/[\d.]+-(20\d\d-\d\d-\d\d(?:[a-z]{1,2}|-[a-z]{1,12})?)(?![\w-])/i.exec(agent)?.[1] ?? null,
+      device,
+      deviceFrom: device === "unspecified" ? null : "browser",
+      os: null,
+      kit: numbers2(o.kit),
+      day: new Date(o.now ?? Date.now()).toISOString().slice(0, 10)
+    };
+  }
+
   // packages/core/dist/meter.js
   var METER = {
     /** Frames from VR's first this long are not counted: the session settling, the first uploads. */
@@ -11638,20 +11698,18 @@ postMessage({ t: "started" });
       return { parts: reached.map((p, i) => ({ part: i + 1, ...summarise(p) })), whole: summarise(all) };
     }
   };
+  var BROWSER_NAMES = {
+    "quest-browser": "Quest Browser",
+    bitbrowser: "BitBrowser",
+    chrome: "Chrome",
+    brave: "Brave",
+    edge: "Edge",
+    firefox: "Firefox",
+    safari: "Safari",
+    other: "other"
+  };
   function browserName(ua) {
-    if (/BitBrowser|Wolvic/i.test(ua))
-      return "BitBrowser";
-    if (/OculusBrowser/i.test(ua))
-      return "Quest Browser";
-    if (/Firefox\//.test(ua))
-      return "Firefox";
-    if (/Edg\//.test(ua))
-      return "Edge";
-    if (/Chrome\//.test(ua))
-      return "Chrome";
-    if (/Safari\//.test(ua))
-      return "Safari";
-    return "other";
+    return /Wolvic/i.test(ua) ? "BitBrowser" : BROWSER_NAMES[whereItRan({ agent: ua }).browser];
   }
   function buzz(session2, times = 1) {
     const once = () => {
@@ -20629,7 +20687,6 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/headset-browser.ts
-  var HEADSET_BROWSERS = /\b(?:BitBrowser|OculusBrowser|Wolvic|PicoBrowser|Quest|Mobile VR)\b/i;
   function headsetBrowser(agent = typeof navigator === "undefined" ? "" : navigator.userAgent ?? "") {
     return HEADSET_BROWSERS.test(agent);
   }
@@ -23039,25 +23096,28 @@ ${e.o.says}`;
     /** How far from a hand's grip a ray may start and still be that hand's, in metres. */
     rayFrom: 0.2
   };
-  var ARM_TILE = { width: 0.045, gap: 0.01 };
-  var ARM_MENU = { scale: 0.3, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 };
+  var ARM_TILE = { width: 0.031, gap: 0.01, press: 0.045 };
+  var ARM_MENU = { scale: 0.26, above: 0.12, towardEyes: 0.2, ahead: 0.45, below: 0.14, waitS: 4 };
   var FOREARM = {
     /** The wrist from the grip, in the grip's own space: toward the back of the hand (against `palm`), along y, along z. */
-    wrist: { back: 0.038, y: 0.056, z: 8e-3 },
+    wrist: { back: 0.021, y: 0.0335, z: 0.0335 },
     /** The way up the forearm from the wrist, in the grip's own space: against `palm`, along y, along z. */
     elbow: { back: 0.122, y: 0.702, z: 0.702 },
     /**
      * The arch, a watch face just behind the wrist: this far up the forearm from the wrist, and this far off its
      * middle, on the face seen.
      */
-    tiles: { up: 0.05, off: 0.035 },
+    tiles: { up: 0.0805, off: 0.035 },
     /**
      * The menu, beside the forearm on its edge that is up as the eyes see it (the owner's drawing: up and away from the
      * arm), its bar along that edge and the sheet beyond it, so its words are upright: the middle of its lower edge this
      * far up the forearm from the wrist (`along`), this far from the forearm's middle toward that edge (`edge`, past
-     * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface).
+     * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface). Then
+     * two turns, in degrees, the same on both arms: `around`, the whole menu round the forearm as one piece, about the
+     * line up it through the wrist, from the face seen (0) toward the edge the menu is on (90); and `tip`, about its own
+     * right through the middle of its lower edge, its top edge toward the eyes.
      */
-    menu: { along: 0.14, edge: 0.045, lift: 0.02 },
+    menu: { along: 0.103, edge: 0.0265, lift: 45e-4, around: -13, tip: -11.5 },
     /**
      * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
      * other edge must be seen above the one the menu is on before it moves there.
@@ -23073,6 +23133,10 @@ ${e.o.says}`;
   };
   var armOff = (from, by, k) => [from[0] + by[0] * k, from[1] + by[1] * k, from[2] + by[2] * k];
   var armAcross = (v2, along, or) => armNorm(armOff(v2, along, -armDot(v2, along)), or);
+  var armTurned = (a, b, degrees) => {
+    const [c, s] = [Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180)];
+    return { a: [a[0] * c + b[0] * s, a[1] * c + b[1] * s, a[2] * c + b[2] * s], b: [b[0] * c - a[0] * s, b[1] * c - a[1] * s, b[2] * c - a[2] * s] };
+  };
   function armPlace(grip, side, head, was) {
     const x = side === "left" ? grip.palm : [-grip.palm[0], -grip.palm[1], -grip.palm[2]];
     const z = grip.z;
@@ -23098,8 +23162,10 @@ ${e.o.says}`;
     const tiles = armOff(armOff(wrist, elbow, FOREARM.tiles.up), top, FOREARM.tiles.off);
     const world2 = armOff(tiles, elbow, ARM_TILE.width + ARM_TILE.gap);
     const m = FOREARM.menu;
-    const foot = armOff(armOff(armOff(wrist, elbow, m.along), out, m.edge), top, m.lift);
-    return { wrist, elbow, top, seen, out, edge, tiles, world: world2, arch: flat, menu: { foot, ...flat } };
+    const round3 = armTurned(top, out, m.around);
+    const foot = armOff(armOff(armOff(wrist, elbow, m.along), round3.b, m.edge), round3.a, m.lift);
+    const tipped = armTurned(round3.b, round3.a, m.tip);
+    return { wrist, elbow, top, seen, out, edge, tiles, world: world2, arch: flat, menu: { foot, right, up: tipped.a, face: tipped.b } };
   }
   var FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
   var FOUND_ARM = "nswp.console.found-arm";
