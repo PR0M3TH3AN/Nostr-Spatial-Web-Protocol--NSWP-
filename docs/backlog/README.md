@@ -405,3 +405,4 @@ urgent (a live fault), it goes first.
 | [forge-roadmap-survey-and-far-lod](forge-roadmap-survey-and-far-lod.md) | Survey Codex's Forge roadmap; a 4x coarser far terrain LOD on the largest map (asked 2026-12-21) | the Forge session | building |
 | [bitpulse-for-everything](bitpulse-for-everything.md) | All analytics, feedback, performance figures and logs go through BitPulse; nothing from a device straight to the laptop (asked 2026-12-21) | BitPulse, with every session | started |
 | [bitrelay-default-relay](bitrelay-default-relay.md) | BitRelay first in every app's default relays; people can add others or remove it (asked 2026-12-21) | BitRelay; NSWP builder; BitLogin; every app | asked |
+| [phone-arrival-and-cyberspace-horizon](phone-arrival-and-cyberspace-horizon.md) | On a phone, arrive in the room turned a little; a city on the horizon behind the arrival in Cyberspace (picked by the owner 2026-12-21) | BitPortal | briefed |
