@@ -223,6 +223,24 @@ it("assembles multi-slot saves and fails safely with a missing chunk", async () 
   await expect(cloud.exact(row.event!)).rejects.toThrow(/missing/);
 });
 
+it("draws every kind of ground a hair further off, so a floor laid level with it is whole, and nothing else", async () => {
+  const { Mesh, MeshBasicMaterial, Scene } = await import("three");
+  const { Blockout } = await import("../src/blockout.js");
+  const scene = new Scene(), model = new Group(), b = new Blockout(scene, model, new MeshBasicMaterial());
+  const s = (await doc()).recipe.studio!, grounds = new Set<unknown>();
+  s.blocks.push(footprint("floor", [4, 4, 4], [8, 4, 8], 500, 3000, 200, "gray"));
+  for (const surface of ["natural", "gray"] as const) {
+    b.apply({ ...s, surface });
+    for (const worn of [false, true]) grounds.add(b.terrainMaterial(worn));
+  }
+  expect(grounds.size).toBe(3);
+  const back = (m: unknown) => { const { polygonOffset: on, polygonOffsetFactor: f, polygonOffsetUnits: u } = m as InstanceType<typeof MeshBasicMaterial>; return on && f > 0 && u > 0; };
+  expect([...grounds].every(back)).toBe(true);
+  let others = 0;
+  for (const top of [scene, model]) top.traverse((o) => { if (o instanceof Mesh) for (const m of [o.material].flat()) { others++; expect(back(m)).toBe(false); } });
+  expect(others).toBeGreaterThan(5);
+});
+
 it("uses the room doorway for walking, blocks walls and supports raised floors", async () => {
   const { Scene } = await import("three");
   const { Blockout } = await import("../src/blockout.js");

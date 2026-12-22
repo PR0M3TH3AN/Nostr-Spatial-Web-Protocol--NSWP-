@@ -2,6 +2,7 @@
 
 ## Next
 
+- **Forge: a floor laid level with the ground is whole.** The ground showed through it in stripes that moved as you moved your head. The ground is now drawn a hair further off than what lies on it. Edges where water, plants or walls meet the ground move by about a pixel.
 - **Forge: typing on the headset's keyboard no longer sculpts.** While the headset's own keyboard or menu is in front of Forge, no trigger, grip or button reaches the map, and the key still held as it closes does nothing until it is let go. A stroke under way ends where it was. Forge now follows the kit's own rule in every place it reads a controller.
 - **Forge: the Quest tests panel comes up by itself only where it's wanted.** It stands in front of you in VR on a device where these tests have been used, or that had a saved Forge world before this change. Everyone else finds **Quest tests** under Travel and Worlds.
 - **Forge: letting go of the brush no longer plants a big wooded map again.** After each stroke, Forge checks which plants stand on ground that moved. It could only remember 63,488 heights for that, and Lantern Tarn needs 71,498, so there every stroke, however small, planted the whole map again and held up the picture for about half a second. In a made-up headset on a laptop, the finished ground now shows about 160 ms after letting go, where it took about 660. Now a stroke only looks at the plants near it, the first one after opening a saved map included. Not yet tried on a Quest.
