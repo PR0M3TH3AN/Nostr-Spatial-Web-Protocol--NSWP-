@@ -69062,14 +69062,20 @@ void main() {
       return nearer;
     };
   }
+  function createVrMay(headset2, xr) {
+    let may = headset2 && typeof xr?.isSessionSupported === "function";
+    if (may)
+      void Promise.resolve().then(() => xr.isSessionSupported("immersive-vr")).then((yes) => void (may = yes), () => void (may = false));
+    return (keyOnBar) => keyOnBar || may;
+  }
   function createBarStays() {
     let was = false;
     let staying = false;
     let gone = 0;
     let all = 0;
     return {
-      drawn(shown5, sincePress) {
-        if (shown5) staying = false;
+      drawn(shown5, sincePress, vrMay) {
+        if (shown5 || !vrMay) staying = false;
         else if (was && sincePress > BAR_STAYS.pressed) {
           staying = true;
           gone = all = 0;
@@ -70937,6 +70943,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     for (const type of PRESS_ENDS) addEventListener(type, pressOver, true);
     document.addEventListener("visibilitychange", pressOver);
     const barStays = createBarStays();
+    const vrMay = createVrMay(headsetBrowser(), navigator.xr);
     let lastPress = -Infinity;
     let stayFrame = 0;
     let stayAt = 0;
@@ -70970,7 +70977,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const view2 = ofSheet(whole2);
       if (up && view2.presence !== "quiet") up = false;
       if (up) view2.presence = "full";
-      else if (barStays.drawn(view2.presence === "full", view2.presence === "quiet" && view2.hud !== "own" ? performance.now() - lastPress : 0) && view2.presence === "quiet") {
+      else if (barStays.drawn(view2.presence === "full", view2.presence === "quiet" && view2.hud !== "own" ? performance.now() - lastPress : 0, vrMay(view2.hotbar.some((i) => i.id === "vr"))) && view2.presence === "quiet") {
         view2.presence = "full";
         if (!stayFrame) stayFrame = requestAnimationFrame(stayOn);
       }
