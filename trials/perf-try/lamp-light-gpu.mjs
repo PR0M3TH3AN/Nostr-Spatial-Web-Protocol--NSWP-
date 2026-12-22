@@ -81,7 +81,8 @@ try {
     await ev(() => { window.__gpu.rows = []; window.__gpu.on = true; });
     for (let r = 0; r < rounds; r++) for (const m of r % 2 ? [...modes].reverse() : modes) { await ev(([m, r]) => window.__gpu.set(m, r), [m, r]); await frames(12); }
     await frames(5);
-    const rows = await ev(() => { window.__gpu.on = false; return window.__gpu.rows; });
+    // A callback that draws nothing reads 0 and is no frame (found by Forge, 22 December).
+    const rows = (await ev(() => { window.__gpu.on = false; return window.__gpu.rows; })).filter((x) => x[2] > 0);
     const mid = (a) => { a = [...a].sort((p, q) => p - q); return a[a.length >> 1]; };
     const v = (out.views[name] = {});
     for (const m of modes) { const each = Array.from({ length: rounds }, (_, r) => mid(rows.filter((x) => x[0] === m && x[1] === r).map((x) => x[2]))).filter((x) => x !== undefined); v[m] = { ms: +mid(each).toFixed(3), low: +Math.min(...each).toFixed(3), high: +Math.max(...each).toFixed(3), rounds: each.length }; }

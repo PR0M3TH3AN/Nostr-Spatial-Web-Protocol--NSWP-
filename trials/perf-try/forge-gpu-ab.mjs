@@ -52,11 +52,12 @@ try {
         if (!x) { g.none = true; return cb(t, f); }
         if (gl.getParameter(x.GPU_DISJOINT_EXT)) { g.disjoint++; for (const p of g.pending) gl.deleteQuery(p.q); g.pending.length = 0; }
         while (g.pending.length && gl.getQueryParameter(g.pending[0].q, gl.QUERY_RESULT_AVAILABLE)) {
-          const p = g.pending.shift(); g.rows.push([p.mode, gl.getQueryParameter(p.q, gl.QUERY_RESULT) / 1e6]); gl.deleteQuery(p.q);
+          const p = g.pending.shift(); g.rows.push([p.mode, gl.getQueryParameter(p.q, gl.QUERY_RESULT) / 1e6, p.round, p.drew]); gl.deleteQuery(p.q);
         }
-        const q = gl.createQuery(), mode = g.mode;
+        // About half the callbacks draw nothing. Their readings are dropped below (found by Forge, 22 December).
+        const q = gl.createQuery(), mode = g.mode, round = g.round, before = g.drawn ?? 0;
         gl.beginQuery(x.TIME_ELAPSED_EXT, q);
-        try { cb(t, f); } finally { gl.endQuery(x.TIME_ELAPSED_EXT); g.pending.push({ q, mode }); }
+        try { cb(t, f); } finally { gl.endQuery(x.TIME_ELAPSED_EXT); g.pending.push({ q, mode, round, drew: (g.drawn ?? 0) - before }); }
       });
     };
   });
@@ -161,7 +162,7 @@ try {
     scene.onBeforeRender = function (...a) {
       before.apply(this, a);
       const [r, , cam] = a;
-      dress();
+      dress(); g.drawn = (g.drawn ?? 0) + 1;
       if (!r.xr.isPresenting || cam !== r.xr.getCamera()) return;
       g.eyes = cam.cameras.map((c) => [c.viewport.z, c.viewport.w]); g.left = cam.cameras[0];
       if (!r0) {
@@ -188,13 +189,13 @@ try {
     // Each step once first, unmeasured, so no step pays for making its own shaders.
     for (const m of modes) { await ev((m) => window.__gpu.step(m), m); await frames(6); }
     await ev(() => { const g = window.__gpu; g.rows = []; g.on = true; });
-    for (let i = 0; i < rounds; i++) for (const m of i % 2 ? [...modes].reverse() : modes) { await ev((m) => window.__gpu.step(m), m); await frames(per); }
+    for (let i = 0; i < rounds; i++) for (const m of i % 2 ? [...modes].reverse() : modes) { await ev(([m, i]) => { window.__gpu.round = i; window.__gpu.step(m); }, [m, i]); await frames(per); }
     await ev(() => window.__gpu.step("after")); await frames(8);
     return ev(() => {
       const g = window.__gpu; g.on = false; const by = {};
-      for (const [m, ms] of g.rows) (by[m] ??= []).push(ms);
+      for (const [m, ms, , drew] of g.rows) if (drew) (by[m] ??= []).push(ms);
       const med = (x) => { x.sort((a, b) => a - b); return +x[x.length >> 1].toFixed(3); };
-      return { none: !!g.none, disjoint: g.disjoint, eyes: g.eyes, ms: Object.fromEntries(Object.entries(by).filter(([m]) => m !== "after").map(([m, x]) => [m, { n: x.length, med: med(x), p10: +x[Math.floor(x.length / 10)].toFixed(3), p90: +x[Math.floor(x.length * 0.9)].toFixed(3) }])) };
+      return { raw: g.rows, none: !!g.none, disjoint: g.disjoint, eyes: g.eyes, ms: Object.fromEntries(Object.entries(by).filter(([m]) => m !== "after").map(([m, x]) => [m, { n: x.length, med: med(x), p10: +x[Math.floor(x.length / 10)].toFixed(3), p90: +x[Math.floor(x.length * 0.9)].toFixed(3) }])) };
     });
   };
   for (const name of views) {
