@@ -10,6 +10,8 @@ import {windGLSL,type Wind} from "./wind.js";
 import * as T from "three";
 import {needles} from "./needles.js";
 import {canopy} from "./canopy.js";
+import {cardGeometry} from "./plant-card-draw.js";
+import {PlantCards} from "./plant-cards.js";
 import type { Plant } from "./voxel/studio.js";
 import type { Ground } from "./voxel/sketch.js";
 import type { Paint } from "./catalog.js";
@@ -250,6 +252,7 @@ export class Planting {
   private dense=false;
   private miniature=false;
   private coverFade={value:0};
+  readonly cards=new PlantCards(this.material);
   private coverCells=new Map<number,{x:number;z:number;active:boolean;plants:Instance[]}>();
   private activeCover:Instance[]=[];
   // Dense grass already fades out completely at 22 m. Keep the 23/24 m
@@ -367,6 +370,7 @@ export class Planting {
     if (local) this.head.copy(local);
     else this.group.worldToLocal(this.head.set(x, y, z));
     if (this.lifted.size) return;
+    const arrived=this.cards.arrived.size>0;
     // Reassign the expensive tiers after turning in place. Use a shared
     // head direction for stereo, with ample peripheral overlap.
     if(camera && this.trunks.length>24){
@@ -375,9 +379,12 @@ export class Planting {
     }else this.forward.set(0,0,0);
     const turned=this.forward.distanceToSquared(this.facing)>.025;
     const movement=this.head.distanceToSquared(this.last);
-    if(!turned && this.viewed && movement<.04 && !this.fading.size)return;
+    if(!turned && this.viewed && movement<.04 && !this.fading.size && !arrived)return;
     const moved=turned || !this.viewed || movement>=.04;
-    if(this.selectDetail(!overview && dt>0 && movement<25 && this.viewed, moved))this.draw(true);
+    const changed=this.selectDetail(!overview && dt>0 && movement<25 && this.viewed, moved);
+    for(const key of this.cards.arrived)this.changedKeys.add(key);
+    this.cards.arrived.clear();
+    if(changed || arrived)this.draw(true);
     this.viewed=true;
   }
   private selectDetail(blend=false,moved=true) {
@@ -616,6 +623,7 @@ export class Planting {
         this.activeKeys.add(key);
         this.population.set(key,count);
       }
+      this.cards.keep(this.activeKeys);
       this.selectDetail();
       this.draw();
     };
@@ -663,12 +671,15 @@ export class Planting {
   private submit(p:Instance,detail:Detail,fade:number){
     const style = p.form?.style;
     const distant=this.dense && detail===0 && p.trunk>0 && !p.form?.fixed;
-    const key = distant ? p.key+"@canopy@0" : style || detail !== 2 ? p.key + "@" + detail : p.key;
+    // A natural tree never turns into a low-poly one. Far away it is a picture of itself.
+    const natural=detail===0 && p.trunk>0 && (p.kind==="pine" || p.kind==="oak" && !!style && style>1);
+    const far=natural ? this.cards.get({key:p.key,kind:p.kind,form:p.form}) : undefined;
+    const key = far ? p.key+"@card" : distant ? p.key+"@canopy@0" : style || detail !== 2 ? p.key + "@" + detail : p.key;
     let mesh = this.batches.get(key);
     const needed=this.population.get(p.key)!;
     // Allocate for the population of this design, not the world ceiling.
     // Grow geometrically so a painted stroke rarely reallocates a batch.
-    if(mesh && (mesh.instanceMatrix.count<needed || (distant && mesh.userData.miniature!==this.miniature))){
+    if(mesh && (mesh.instanceMatrix.count<needed || (distant && !far && mesh.userData.miniature!==this.miniature) || (far && mesh.material!==far.material))){
       this.group.remove(mesh);
       mesh.dispose();
       mesh.geometry.dispose();
@@ -676,12 +687,19 @@ export class Planting {
     }
     if (!mesh) {
       const grass = isLow(p.kind);
-      const material = p.kind==="pine" && detail>0 ? this.pineMaterial() : style && style > 1 ? this.oakMaterial(style === 3 && detail > 0) : this.material;
-      const geometry=distant ? canopy(p.kind==="oak"?"oak":"pine",p.form,this.miniature) : template(p.kind,p.form,detail);
+      const material = far ? far.material : p.kind==="pine" && detail>0 ? this.pineMaterial() : style && style > 1 ? this.oakMaterial(style === 3 && detail > 0) : this.material;
+      const solid=distant || far ? canopy(p.kind==="oak"?"oak":"pine",p.form,this.miniature) : template(p.kind,p.form,detail);
+      const geometry=far ? cardGeometry(far.card,solid) : solid;
       const capacity=Math.max(8,2**Math.ceil(Math.log2(needed)));
-      mesh = new ViewInstances(geometry, material, capacity, distant);
+      mesh = new ViewInstances(geometry, material, capacity, distant || !!far);
       mesh.geometry.setAttribute("forgeFade",new T.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count),1));
       mesh.castShadow = !grass;
+      if(far){
+        // The sun still sees the solid shape. A card turned to the visitor would throw a shadow that turns with them.
+        const solidCount=geometry.index!.count-6;
+        mesh.onBeforeShadow=()=>geometry.setDrawRange(6,solidCount);
+        mesh.onAfterShadow=()=>geometry.setDrawRange(0,6);
+      }
       mesh.receiveShadow = true;
       mesh.name = "forge-" + p.kind;
       mesh.userData.formKey = p.key;

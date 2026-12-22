@@ -1,0 +1,65 @@
+import { expect, it } from "vitest";
+import * as T from "three";
+import { original } from "../src/catalog.js";
+import { heights, sides, takePictures } from "../src/plant-card.js";
+import { pictures } from "../src/plant-card-worker.js";
+import { Planting } from "../src/planting.js";
+import { Wind } from "../src/wind.js";
+import type { Plant } from "../src/voxel/studio.js";
+
+const at = (c: ReturnType<typeof takePictures>, side: number, row: number, u: number, v: number) => {
+  const q = (side * c.tile + Math.floor(u * c.tile) + (row * c.tile + Math.floor(v * c.tile)) * c.width) * 4;
+  return Array.from(c.data.subarray(q, q + 4));
+};
+
+it("takes the picture from the side it is for, nearest thing first", () => {
+  // A red sheet to the east and a blue one to the west, both facing east and west.
+  const sheet = (x: number) => [x, -1, -1, x, -1, 1, x, 1, 1, x, 1, -1];
+  const card = takePictures({ position: [...sheet(1), ...sheet(-1)], color: [...Array(4).fill([1, 0, 0]).flat(), ...Array(4).fill([0, 0, 1]).flat()], index: [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7] }, undefined, 32);
+  const east = at(card, 0, 0, 0.5, 0.5), west = at(card, sides / 2, 0, 0.5, 0.5);
+  expect([east[0] > 100, east[2], east[3]]).toEqual([true, 0, 255]);
+  expect([west[0], west[2] > 100, west[3]]).toEqual([0, true, 255]);
+  // Seen from the north, both sheets are edge on: nothing in the middle.
+  expect(at(card, sides / 4, 0, 0.5, 0.5)[3]).toBe(0);
+  expect([card.width, card.height]).toEqual([32 * sides, 32 * heights.length]);
+});
+
+it("fills every picture of a natural tree, and leaves its corners empty", () => {
+  for (const ask of [{ kind: "oak", form: { style: 3 } }, { kind: "oak", form: { style: 2 } }, { kind: "pine" }] as const) {
+    const c = pictures(ask, 32);
+    for (let row = 0; row < heights.length; row++) for (let side = 0; side < sides; side++) {
+      let solid = 0;
+      for (let v = 0; v < 32; v++) for (let u = 0; u < 32; u++) if (at(c, side, row, u / 32, v / 32)[3] > 100) solid++;
+      expect(solid / 1024).toBeGreaterThan(ask.kind === "pine" ? 0.06 : 0.2);
+      expect([at(c, side, row, 0, 0)[3], at(c, side, row, 0.99, 0.99)[3]]).toEqual([0, 0]);
+    }
+  }
+  expect(pictures({ kind: "pine" }, 32).data).toEqual(pictures({ kind: "pine" }, 32).data);
+});
+
+it("draws far natural trees as their picture once it is there, and low-poly ones never", () => {
+  const plants: Plant[] = [{ kind: "pine", x: 0, z: 90000 }, { kind: "oak", x: 9000, z: 90000, form: { style: 1 } }, { kind: "oak", x: 18000, z: 90000, form: { style: 3, fixed: 1 } }];
+  const group = new T.Group(), b = new Planting(group, new Wind(), new T.Vector3(0, 1.6, 0));
+  b.apply(plants, () => 0, original, () => true);
+  const shown = () => [...b.batches].filter(([, m]) => m.visible).map(([key]) => key.replace(/\{.*\}/, "")).sort();
+  const look = () => b.viewer(0, 0, false, 1.6, new T.Vector3(0, 1.6, 0), 0.01);
+  look();
+  expect(shown()).toEqual(["oak@0", "oak@0", "pine@0"]);
+  const styled = [...b.batches.values()].find((m) => String(m.userData.formKey).includes('"fixed"'))!.userData.formKey as string;
+  b.cards.add("pine", pictures({ kind: "pine" }, 16)); b.cards.add(styled, pictures({ kind: "oak", form: { style: 3 } }, 16));
+  look();
+  expect(shown()).toEqual(["oak@0", "oak@card", "pine@card"]);
+  const mesh = b.batches.get("pine@card")!, g = mesh.geometry;
+  // The eye gets the card, the sun gets the solid tree.
+  expect(g.drawRange).toEqual({ start: 0, count: 6 });
+  (mesh.onBeforeShadow as () => void)(); expect(g.drawRange).toEqual({ start: 6, count: g.index!.count - 6 });
+  (mesh.onAfterShadow as () => void)(); expect(g.drawRange).toEqual({ start: 0, count: 6 });
+  // Close by, it is the real plant again.
+  b.viewer(0, 88, false, 1.6, new T.Vector3(0, 1.6, 88), 0.01);
+  expect(shown()).toContain("pine");
+  // All pines gone and planted again: a new picture, never the thrown away one.
+  const old = mesh.material;
+  b.apply([], () => 0, original, () => true); b.apply(plants, () => 0, original, () => true);
+  b.cards.add("pine", pictures({ kind: "pine" }, 16)); b.viewer(0, 0, false, 1.6, new T.Vector3(0, 1.6, 0), 0.01);
+  expect(b.batches.get("pine@card")!.material).not.toBe(old);
+});
