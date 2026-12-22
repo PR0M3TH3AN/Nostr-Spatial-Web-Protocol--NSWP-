@@ -548,6 +548,38 @@
       }
     },
     {
+      "name": "mouse_note_travels",
+      "description": "That a visitor was told once that the mouse looks round and which keys bring the menu (protocol/11-the-visitors-console.md): `mouseNoted`, only true.",
+      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsInNldHRpbmdzIjp7Im1vdXNlTm90ZWQiOnRydWUsInRleHQiOjEuMX19",
+      "expect": {
+        "valid": true,
+        "decoded": {
+          "v": "nswp/arrival/0.3",
+          "entry": "main-entrance",
+          "settings": {
+            "text": 1.1,
+            "mouseNoted": true
+          }
+        },
+        "warnings": []
+      }
+    },
+    {
+      "name": "mouse_note_only_as_true",
+      "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsInNldHRpbmdzIjp7Im1vdXNlTm90ZWQiOiJ5ZXMiLCJ0ZXh0IjoxLjF9fQ",
+      "expect": {
+        "valid": true,
+        "decoded": {
+          "v": "nswp/arrival/0.3",
+          "entry": "main-entrance",
+          "settings": {
+            "text": 1.1
+          }
+        },
+        "warnings": []
+      }
+    },
+    {
       "name": "settings_keep_what_is_known_and_in_range",
       "value": "eyJ2IjoibnN3cC9hcnJpdmFsLzAuMyIsImVudHJ5IjoibWFpbi1lbnRyYW5jZSIsInNldHRpbmdzIjp7InNvdW5kIjp7Im11c2ljIjo3LCJlZmZlY3RzIjotMiwidm9pY2VzIjoibG91ZCIsImJhc3MiOjF9LCJ0ZXh0Ijo5LCJ3cmlzdCI6ImFua2xlIiwidHVybiI6NjAsImZ1bGwiOiJ5ZXMiLCJ0aGVtZSI6ImRhcmsifX0",
       "expect": {

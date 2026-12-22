@@ -809,6 +809,17 @@ const arrivalVectors = [
     expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", settings: { text: 1.1 } }, warnings: [] },
   },
   {
+    name: "mouse_note_travels",
+    description: "That a visitor was told once that the mouse looks round and which keys bring the menu (protocol/11-the-visitors-console.md): `mouseNoted`, only true.",
+    value: Buffer.from(JSON.stringify({ v: "nswp/arrival/0.3", entry: "main-entrance", settings: { mouseNoted: true, text: 1.1 } })).toString("base64url"),
+    expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", settings: { text: 1.1, mouseNoted: true } }, warnings: [] },
+  },
+  {
+    name: "mouse_note_only_as_true",
+    value: Buffer.from(JSON.stringify({ v: "nswp/arrival/0.3", entry: "main-entrance", settings: { mouseNoted: "yes", text: 1.1 } })).toString("base64url"),
+    expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", settings: { text: 1.1 } }, warnings: [] },
+  },
+  {
     name: "settings_keep_what_is_known_and_in_range",
     value: Buffer.from(JSON.stringify({ v: "nswp/arrival/0.3", entry: "main-entrance", settings: { sound: { music: 7, effects: -2, voices: "loud", bass: 1 }, text: 9, wrist: "ankle", turn: 60, full: "yes", theme: "dark" } })).toString("base64url"),
     expect: { valid: true, decoded: { v: "nswp/arrival/0.3", entry: "main-entrance", settings: { sound: { effects: 0, music: 1 }, text: 1.5 } }, warnings: [] },

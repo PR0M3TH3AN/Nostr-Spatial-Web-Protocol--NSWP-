@@ -3168,6 +3168,11 @@ const fps = createFps({
 - The menu, under Moving, has "Desk controls: casual / intense" (this) and
   "Headset controls: casual / intense" (`createXrInput`, which takes
   `arrivedIntense` the same way). Each is kept for the site, by itself.
+- The first time a world really has the mouse, it says once: "The mouse looks
+  round now. Press M or Esc for the menu." Once for each person: it goes on
+  with their settings (`mouseNoted`). A world with no menu key names Esc
+  alone, and one with a pause screen of its own (`worldTile`, `toggle`) says
+  nothing.
 - The mouse looks, at once: a visitor who arrives moving the intense way is
   moving that way before they have pressed anything. A browser hands a page
   the pointer only after a press, so until then the kit turns the view from
