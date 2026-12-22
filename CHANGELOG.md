@@ -4,7 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **Forge: the new plants and the rolling sea are for everybody.** Palms, tree ferns, bananas, bamboo and the ground plants stand under **Plants**, and a world with a sea has **Rolling sea** under **Water**. The Forge before this one reads such worlds too.
+- **Forge: the new plants and the rolling sea are for everybody.** Palms, tree ferns, bananas, bamboo and the ground plants stand under **Plants**, and a world with a sea has **Rolling sea** under **Water**. Turned on over a sea at rest, it brings the ocean's waves with it. The Forge before this one reads such worlds too.
 - **Forge: a drawing you never saved can be found again.** My Worlds looks through what this device has kept. A drawing that is in no list stands under **Not saved yet**, with **Go on** and **Delete**. Nothing is deleted by itself, and Delete asks first.
 - **Forge: a world from a newer Forge says so.** Look for missing worlds used to say that it was missing a part, and resuming such a draft that it couldn't be verified. Both now say: "1 world was made with a newer Forge. Reload this page to open it."
 - **Forge: at a desk, a click uses the switch you look at.** While the view held the mouse, only E and F did, though the line on screen said that a click would too.

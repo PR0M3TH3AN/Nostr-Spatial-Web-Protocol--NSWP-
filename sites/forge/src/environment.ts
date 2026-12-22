@@ -78,6 +78,12 @@ export const waves = {
   River: { height: 75, size: 3, speed: 105, noise: 80, foam: 35 },
   Stream: { height: 32, size: 2, speed: 85, noise: 60, foam: 15 },
 };
+/** The rolling sea on, or off again. A sea at rest gets the ocean's waves with it: with none, only its edge would move. */
+export function rollingSea(fx: WaterFX = {}): WaterFX {
+  const { surf, ...rest } = fx;
+  if (surf !== undefined) return rest;
+  return { ...rest, surf: 60, ...(rest.still?.height ? {} : { still: { ...waves.Ocean } }) };
+}
 export type WaterFX = {
   clarity?: number;
   edge?: number;
