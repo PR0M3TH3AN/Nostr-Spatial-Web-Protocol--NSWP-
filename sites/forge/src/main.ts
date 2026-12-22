@@ -378,8 +378,8 @@ void startWorld({
         }
         if (!visiting || stress640) {
           try {
-            const {questTests,browserName}=await import("./quest-tests.js");
-            tests=questTests(kit,forge,{bellwater:stress640,start:!source && o.from==="new",build:runningBuild()??"?",browser:()=>browserName(navigator.userAgent)});
+            const {questTests,whereItRan}=await import("./quest-tests.js");
+            tests=questTests(kit,forge,{bellwater:stress640,start:!source && o.from==="new",where:()=>whereItRan(navigator.userAgent,runningBuild()??"?")});
           } catch { /* The tests are extra. The map and its tools work without them. */ }
         }
         updateHud = gameInterface(kit, forge, level);

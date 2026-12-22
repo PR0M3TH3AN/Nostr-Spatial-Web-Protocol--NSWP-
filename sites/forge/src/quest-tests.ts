@@ -28,13 +28,21 @@ export function arrive(store = tab(), now = Date.now()): Test | undefined {
   return (test === "speed" || test === "sculpting") && age >= 0 && age <= carriedForMs ? test : undefined;
 }
 
-/** Which browser ran it, as far as a page can tell: two runs are only compared with this beside them. */
-export function browserName(agent: string, bitBrowser = typeof (globalThis as { nswp?: { can?: unknown } }).nswp?.can === "function") {
-  if (bitBrowser) return "BitBrowser";
-  const quest = /OculusBrowser\/(\d+)/.exec(agent);
-  if (quest) return "Quest Browser " + quest[1];
-  const chrome = /Chrom(?:e|ium)\/(\d+)/.exec(agent);
-  return chrome ? "Chrome " + chrome[1] : "Browser not named";
+/**
+ * Where a test ran, as the browser itself says it: two runs are only compared with this beside them. Shown, not sent.
+ * The kit is getting one reader of this for every app, which takes this one's place.
+ */
+export function whereItRan(agent: string, build: string, now = new Date(), bitBrowser = typeof (globalThis as { nswp?: { can?: unknown } }).nswp?.can === "function") {
+  const said = (pattern: RegExp) => pattern.exec(agent)?.[1];
+  const bit = said(/BitBrowser\/(?:[\d.]+-)?(\d{4}-\d\d-\d\d(?:[a-z]{1,2}|-[a-z]{1,12})?)(?![\w-])/), quest = said(/OculusBrowser\/(\d+(?:\.\d+){0,3})/);
+  const chromium = said(/Chrom(?:e|ium)\/(\d+)/), model = said(/\bQuest (3S|3|Pro|2)\b/), ours = bitBrowser || /BitBrowser\//.test(agent);
+  const name = ours ? "BitBrowser" + (bit ? " " + bit : "") : quest ? "Quest Browser " + quest : chromium ? "Chromium " + chromium : "Browser not named";
+  return {
+    name,
+    ran: [name, (ours || quest) && chromium && "Chromium " + chromium, model && "Quest " + model, now.toISOString().slice(0, 10), "Forge " + build.slice(0, 8)].filter(Boolean).join(" · "),
+    // Only the headset knows its load, and only BitBrowser can pass it on. Never a guess.
+    load: ours ? "BitBrowser doesn't give this page the headset's load yet." : quest ? "The Quest's own browser doesn't tell pages how hard the headset is working." : "",
+  };
 }
 
 /** The sculpting test's own figures, read from the monitor the visitor sees: only while a stroke is being made. */
@@ -59,8 +67,8 @@ export class Strokes {
 }
 
 export type Press = { label: string; act(): void };
-export type Words = { title: string; lines: string[]; buttons: Press[] };
-const wide = 1024, high = 640, pad = 48, row = 92;
+export type Words = { title: string; lines: string[]; small?: string[]; buttons: Press[] };
+const wide = 1024, high = 720, pad = 48, row = 92;
 /** Where each button is on the panel, as shares of its picture. */
 export function places(count: number) {
   const gap = 24, w = (wide - 2 * pad - gap * (count - 1)) / Math.max(1, count);
@@ -96,7 +104,7 @@ class Board {
   get up() { return !!this.away; }
   say(words: Words) {
     this.words = words;
-    const next = JSON.stringify([words.title, words.lines, words.buttons.map((b) => b.label)]);
+    const next = JSON.stringify([words.title, words.lines, words.small, words.buttons.map((b) => b.label)]);
     if (next === this.drawn) return;
     this.drawn = next;
     const g = this.canvas.getContext("2d")!;
@@ -113,6 +121,9 @@ class Board {
       for (const part of wrap(g, line, wide - 2 * pad)) { g.fillText(part, pad, y); y += 46; }
       y += 12;
     }
+    g.fillStyle = "#b9c9c6";
+    g.font = "28px system-ui, sans-serif";
+    for (const line of words.small ?? []) for (const part of wrap(g, line, wide - 2 * pad)) { g.fillText(part, pad, y); y += 36; }
     g.textBaseline = "middle";
     g.textAlign = "center";
     g.font = "600 34px system-ui, sans-serif";
@@ -161,9 +172,10 @@ const speedLabel = "Speed test · 4 minutes", sculptLabel = "Sculpting · 4 minu
 /** The speed test's own result rows, in the order they are read out. */
 const results = ["forge-route-verdict", "forge-route-worst", "forge-route-status"];
 
-export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; start: boolean; build: string; browser: () => string }) {
+export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; start: boolean; where: () => ReturnType<typeof whereItRan> }) {
   const c = kit.controls, board = new Board(kit);
-  const ran = () => o.browser() + " · build " + o.build.slice(0, 8);
+  /** Beside every step and result, before anything is sent. */
+  const small = () => { const { ran, load } = o.where(); return load ? [ran, load] : [ran]; };
   let phase: "" | "speed-wait" | "speed-open" | "speed-run" | "speed-done" | "opening" | "sculpt-wait" | "sculpt-fit" | "sculpt-on" = "";
   let strokes = new Strokes(), offered = false, nextRead = 0, root = f.root;
   const back: Press = {
@@ -205,13 +217,14 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
     phase = "";
     const say = (felt?: string) => board.say({
       title: felt ? "Done · " + felt : "How did the ground follow your hand?",
-      lines: [strokes.line(), ...followed(f.strokeClock.reading()), ran(), ...(felt ? ["Nothing was sent. A picture of this panel is all we need."] : [])],
+      lines: [strokes.line(), ...followed(f.strokeClock.reading()), ...(felt ? ["Nothing was sent. A picture of this panel is all we need."] : [])],
+      small: small(),
       buttons: felt ? [back] : ["Instant", "A beat behind", "Laggy"].map((label) => ({ label, act: () => say(label.toLowerCase()) })),
     });
     say();
   }
 
-  c.addSection({ id: section, label: "Quest tests", icon: "vr", note: () => ran() });
+  c.addSection({ id: section, label: "Quest tests", icon: "vr", note: () => o.where().name });
   c.add(
     { id: "fg-quest-speed", section, icon: "vr", tone: "primary", label: speedLabel, act: speed },
     { id: "fg-quest-speed-about", section, kind: "line", label: "Bellwater 640 m, nine views. You see what it sends before you press.", act() {} },
@@ -243,7 +256,8 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
       phase = "speed-open";
       board.say({
         title: speedLabel,
-        lines: ["1. Press Run & send on your wrist.", "2. Look straight ahead and touch nothing. It moves you between nine views.", "Opening the menu stops it. Your result comes up here.", ran()],
+        lines: ["1. Press Run & send on your wrist.", "2. Look straight ahead and touch nothing. It moves you between nine views.", "Opening the menu stops it. Your result comes up here."],
+        small: small(),
         buttons: [back],
       });
       board.show(-.75, .1, 1.25, .8);
@@ -260,7 +274,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
       nextRead = now + 500;
       const rows = c.view().sections.flatMap((s) => s.items);
       const lines = results.flatMap((id) => rows.find((r) => r.id === id)?.label ?? []);
-      board.say({ title: "Speed test · your result", lines: [...lines, ran()], buttons: [back] });
+      board.say({ title: "Speed test · your result", lines, small: small(), buttons: [back] });
       if (!board.up) phase = "";
     } else if (phase === "sculpt-wait" && settled) {
       phase = "sculpt-fit";
@@ -278,7 +292,8 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
       f.strokeClock.clear();
       board.say({
         title: sculptLabel,
-        lines: ["1. Hold the trigger and draw three strokes, each about a hand long.", "2. Hold A until the brush is about 8 cm wide. Draw three more.", "3. Press Done.", ran()],
+        lines: ["1. Hold the trigger and draw three strokes, each about a hand long.", "2. Hold A until the brush is about 8 cm wide. Draw three more.", "3. Press Done."],
+        small: small(),
         buttons: [{ label: "Done", act: finish }, back],
       });
       board.show(-.82, .15, .7, .55);

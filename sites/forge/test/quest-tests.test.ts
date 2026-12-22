@@ -3,7 +3,7 @@ import * as T from "three";
 
 const { openForgePage } = vi.hoisted(() => ({ openForgePage: vi.fn() }));
 vi.mock("../src/opening.js", () => ({ openForgePage }));
-import { arrive, browserName, carry, followed, places, pressed, questTests, section, Strokes } from "../src/quest-tests.js";
+import { arrive, carry, followed, places, pressed, questTests, section, Strokes, whereItRan } from "../src/quest-tests.js";
 
 function store() {
   const kept = new Map<string, string>();
@@ -31,10 +31,17 @@ it("carries a press to the test's page once, and forgets an old or unknown one",
 
 it("names the browser two runs are compared by", () => {
   const quest = "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 Chrome/140.0.0.0 OculusBrowser/41.2.0.1 Safari/537.36";
-  expect(browserName(quest, false)).toBe("Quest Browser 41");
-  expect(browserName(quest, true)).toBe("BitBrowser");
-  expect(browserName("Mozilla/5.0 Chrome/140.0.0.0", false)).toBe("Chrome 140");
-  expect(browserName("", false)).toBe("Browser not named");
+  const day = new Date("2026-12-22T03:00:00Z"), at = (agent: string, ours = false) => whereItRan(agent, "0123456789abcdef", day, ours);
+  expect(at("Mozilla/5.0 (Linux; Android 14; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/41.2.0.18 Chrome/146.0.0.0 VR Safari/537.36")).toEqual({
+    name: "Quest Browser 41.2.0.18", ran: "Quest Browser 41.2.0.18 · Chromium 146 · Quest 3S · 2026-12-22 · Forge 01234567",
+    load: "The Quest's own browser doesn't tell pages how hard the headset is working.",
+  });
+  // BitBrowser says its own name, build and all, whether or not its page tools are there.
+  for (const build of ["2026-12-19u", "2026-12-21-engine"])
+    expect(at("Mozilla/5.0 (Linux; Android 14; Quest 3S) Chrome/146.0.0.0 VR Safari/537.36 BitBrowser/1.5-" + build).name).toBe("BitBrowser " + build);
+  expect(at(quest, true).name).toBe("BitBrowser");
+  expect(at("Mozilla/5.0 Chrome/140.0.0.0")).toMatchObject({ name: "Chromium 140", load: "" });
+  expect(at("").name).toBe("Browser not named");
 });
 
 it("reads frames only while a stroke is being made", () => {
@@ -50,7 +57,7 @@ it("reads frames only while a stroke is being made", () => {
 });
 
 it("finds the button a press landed on", () => {
-  for (const n of [1, 2, 3]) places(n).forEach((b, i) => expect(pressed((b.x + b.w / 2) / 1024, (b.y + b.h / 2) / 640, n)).toBe(i));
+  for (const n of [1, 2, 3]) places(n).forEach((b, i) => expect(pressed((b.x + b.w / 2) / 1024, (b.y + b.h / 2) / 720, n)).toBe(i));
   expect(pressed(.5, .1, 2)).toBe(-1);
 });
 
@@ -79,9 +86,9 @@ function world(o: { bellwater?: boolean; start?: boolean } = {}) {
     benchmarkFrame: undefined as unknown, panel: "", lowering: true, useShape: vi.fn(), toggleView: vi.fn(), openLantern: vi.fn(async () => true), leaveTest: vi.fn(),
     strokeClock: { clear: vi.fn(), reading: () => ({ behind: [80, 420], after: [900, 900] }) },
   };
-  const update = questTests(kit as never, forge as never, { bellwater: !!o.bellwater, start: !!o.start, build: "0123456789abcdef", browser: () => "Quest Browser 41" });
+  const update = questTests(kit as never, forge as never, { bellwater: !!o.bellwater, start: !!o.start, where: () => ({ name: "Quest Browser 41", ran: "Quest Browser 41 · build 01234567", load: "No load here." }) });
   const up = () => boards.filter((b) => b.open);
-  const press = (i: number, of: number) => { const b = places(of)[i]; up()[0].onPress((b.x + b.w / 2) / 1024, (b.y + b.h / 2) / 640); };
+  const press = (i: number, of: number) => { const b = places(of)[i]; up()[0].onPress((b.x + b.w / 2) / 1024, (b.y + b.h / 2) / 720); };
   const words = () => (document as unknown as { words: string[] }).words.splice(0).join(" | ");
   return { rows, boards, up, press, words, said, signals, ran, results, monitor, forge, update };
 }
