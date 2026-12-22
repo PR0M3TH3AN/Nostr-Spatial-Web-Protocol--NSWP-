@@ -67,18 +67,22 @@ async function open(silent) {
   if (ready !== null) await page.evaluate(() => window.__nswpTest.controls.run("desk-casual"));
   await page.waitForTimeout(3000);
   // The menu opened on each of its tabs in turn, then the chat, which puts the menu away: what a visitor can have asked.
-  const tabs = ready === null ? { ids: [], chat: false } : await page.evaluate(async () => {
+  const ids = ready === null ? [] : await page.evaluate(async () => {
     const t = window.__nswpTest;
     const wait = (ms) => new Promise((done) => setTimeout(done, ms));
     t.hud.setOpen(true);
     await wait(300);
     const ids = [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll('[role="tab"][data-tab]')].map((b) => b.dataset.tab);
     for (const id of ids) { t.hud.setOpen(true, id); await wait(400); }
+    t.hud.setOpen(false);
     for (let i = 0; i < 40 && !t.controls.view().chat.ready; i++) await wait(250);
-    t.hud.setChatOpen(true, "room");
-    await wait(300);
-    return { ids, chat: t.hud.chatOpen };
+    document.activeElement?.blur();
+    return ids;
   });
+  if (ready !== null) await page.keyboard.press("Enter");
+  await page.waitForTimeout(400);
+  const chat = await page.evaluate(() => document.querySelector("nswp-hud")?.shadowRoot?.querySelector(".chat")?.getAttribute("data-state") === "open");
+  const tabs = { ids, chat };
   await page.waitForTimeout(3000);
   await ctx.close();
   return { ready, most, tabs, kinds: Object.fromEntries(Object.entries(kinds).map(([k, v]) => [k, [...v]])) };
