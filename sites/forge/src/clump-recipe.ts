@@ -15,9 +15,9 @@ export type ClumpRecipe = {
 export const clumps = {
   // PROSEA on Bambusa vulgaris: 30 to 90 stems in a clump, leaves 6 to 30 cm long. Lakpura: 15 to 20 m high, joints 20 to 45 cm apart. This is a smaller one with fewer stems.
   bamboo: {
-    version: GROWER, far: 0.57,
+    version: GROWER, far: 0.76,
     stems: { count: [20, 2], height: [9.2, 1.6], width: 0.036, root: 0.42, lean: 13, arch: 74, young: 0x8fb552, old: 0xb9b45c },
-    plume: { leaf: "plume", from: 0.28, width: 0.85, fresh: 0xa6cc58, aged: 0x86a648 },
+    plume: { leaf: "plume", from: 0.28, width: 0.85, fresh: 0xc2de7c, aged: 0xa6c260 },
   },
 } as const satisfies Record<string, ClumpRecipe>;
 export type ClumpName = keyof typeof clumps;

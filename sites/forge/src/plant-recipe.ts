@@ -70,17 +70,16 @@ export const COLUMNS = leaves.length + 1;
 /** Where a leaf's rib is across the picture, and how far its edges are from there. */
 export const column = (leaf: (typeof leaves)[number]) => (leaves.indexOf(leaf) + 1.5) / COLUMNS;
 column.half = 0.492 / COLUMNS;
-/** The picture at half the size, a quarter and so on. Thin blades of grass would fade away in these, so theirs stay fuller. */
+/** The picture at half the size, a quarter and so on. Thin blades of grass and bamboo leaves would fade away in these, so theirs stay fuller. */
 function smaller(data: Uint8Array, width: number, height: number) {
-  const all = [{ data, width, height }], blades = leaves.indexOf("blades") + 1;
+  const all = [{ data, width, height }], fuller = [1, ...leaves.map((leaf) => (leaf === "blades" ? 1.35 : leaf === "plume" ? 1.15 : 1))];
   for (let last = all[0]; last.width > 1 || last.height > 1; all.push(last)) {
     const w = Math.max(1, last.width >> 1), h = Math.max(1, last.height >> 1), next = new Uint8Array(w * h * 4), from = last.data, right = last.width > 1 ? 4 : 0, down = last.height > 1 ? last.width * 4 : 0;
-    const first = (blades * w) / COLUMNS, end = ((blades + 1) * w) / COLUMNS;
     for (let y = 0, o = 0; y < h; y++) for (let x = 0, i = y * 2 * down; x < w; x++, o += 4, i += 2 * right) {
       // The picture is grey, so one colour does for all three.
       next[o] = next[o + 1] = next[o + 2] = (from[i] + from[i + right] + from[i + down] + from[i + right + down] + 2) >> 2;
-      const solid = from[i + 3] + from[i + right + 3] + from[i + down + 3] + from[i + right + down + 3];
-      next[o + 3] = Math.min(255, x >= first && x < end ? solid * 0.3375 : (solid + 2) >> 2);
+      const more = fuller[Math.floor((x * COLUMNS) / w)], solid = from[i + 3] + from[i + right + 3] + from[i + down + 3] + from[i + right + down + 3];
+      next[o + 3] = Math.min(255, more > 1 ? (solid * more) / 4 : (solid + 2) >> 2);
     }
     last = { data: next, width: w, height: h };
   }
@@ -165,18 +164,23 @@ export function frondAtlas() {
     }
   }
   rib(middle(5));
-  // Bamboo has too many leaves to draw each: side twigs with fans of small pointed ones, and air in between. The top meets the bottom.
-  for (let j = 0; j < 12; j++) {
-    const side = j % 2 ? 1 : -1, y = ((j + 0.7 * roll()) * h) / 12, reaches = 34 + 34 * roll(), rise = 0.5 + 0.5 * roll(), wrap = (n: number) => ((Math.round(n) % h) + h) % h;
-    for (let x = 0; x < reaches; x += 0.5) dot(middle(6) + side * x, wrap(y + rise * x), 170);
-    for (let l = 0; l < 13; l++) {
-      const at = reaches * (0.25 + 0.75 * roll()), open = 0.35 + 1.9 * roll(), long = 42 + 30 * roll(), light = 160 + 80 * roll(), cx = Math.sin(open) * side, cy = Math.cos(open);
+  // Bamboo has too many leaves to draw each: thin side twigs, no two alike, with a few narrow blades hanging loose from each
+  // and air in between. The top meets the bottom.
+  const wrap = (n: number) => ((Math.round(n) % h) + h) % h;
+  for (let j = 0; j < 13; j++) {
+    const side = j % 2 ? 1 : -1, y = ((j + 0.9 * roll()) * h) / 13, reaches = 46 + 58 * roll(), rise = 0.15 + 0.95 * roll(), on = (x: number) => y + rise * x - (0.7 * rise * x * x) / reaches, way = 2.5 + 0.5 * (roll() - 0.5);
+    for (let x = 0; x < reaches; x += 0.5) dot(middle(6) + side * x, wrap(on(x)), 186);
+    for (let at = 5 + 8 * roll(); at < reaches; at += 9 + 9 * roll()) {
+      // The outer leaves point out along the twig, the inner ones hang.
+      const open = way - (0.75 * at) / reaches + 0.5 * (roll() - 0.5), long = 54 + 26 * roll(), light = 190 + 58 * roll(), cx = Math.sin(open) * side, cy = Math.cos(open);
       for (let i = 0; i < long; i += 0.5) {
-        const s = i / long, half = 5.4 * Math.min(1, 0.3 + 4 * s) * (1 - s ** 1.6) + 0.5;
-        for (let k = -half; k <= half; k += 0.5) { const x = side * at + cx * i + cy * k; if (Math.abs(x) < reach) dot(middle(6) + x, wrap(y + rise * at + cy * i - cx * k), light + (Math.abs(k) < 1 ? 14 : k > 0 ? 5 : -9)); }
+        const s = i / long, half = 3 * Math.min(1, 0.15 + 3.4 * s) * (1 - s ** 2.2) + 0.4;
+        for (let k = -half; k <= half; k += 0.5) { const x = side * at + cx * i + cy * k; if (Math.abs(x) < reach) dot(middle(6) + x, wrap(on(at) + cy * i - cx * k - 6 * s * s), light + (k > 0 ? 5 : -7)); }
       }
     }
   }
+  // The clear parts are black, which darkens the edge of a leaf when the picture gets small. Blades this narrow are all edge.
+  for (let y = 0; y < h; y++) for (let i = (y * w + COLUMN * 7) * 4, end = i + COLUMN * 4; i < end; i += 4) if (!data[i + 3]) data[i] = data[i + 1] = data[i + 2] = 216;
   const t = new T.DataTexture(data, w, h);
   t.mipmaps = smaller(data, w, h); t.generateMipmaps = false;
   t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.needsUpdate = true;

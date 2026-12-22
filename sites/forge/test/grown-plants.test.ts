@@ -125,7 +125,7 @@ it("has every leaf in one picture of 2048 by 512, down to its smallest size", ()
     let solid = 0;
     const from = Math.round((column(leaf) - column.half) * width), to = Math.round((column(leaf) + column.half) * width);
     for (let y = 0; y < height; y++) for (let x = from; x < to; x++) if (data[(x + y * width) * 4 + 3]) solid++;
-    expect(solid / ((to - from) * height)).toBeGreaterThan(0.25); expect(solid / ((to - from) * height)).toBeLessThan(0.9);
+    expect(solid / ((to - from) * height)).toBeGreaterThan(0.15); expect(solid / ((to - from) * height)).toBeLessThan(0.9);
   }
   const sizes = t.mipmaps as unknown as { data: Uint8Array; width: number; height: number }[];
   expect(sizes[0].data).toBe(data); expect([sizes.at(-1)!.width, sizes.at(-1)!.height]).toEqual([1, 1]);
