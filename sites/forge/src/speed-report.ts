@@ -156,10 +156,10 @@ export class DrawnRun {
       gpuMs: typeof said.gpuMs === "number" ? within(said.gpuMs / 100, 600) : null, busy: whole(said.gpuPct, 100), MHz: whole(said.gpuMHz, 2000), stale: whole(said.stale, 4000),
     });
   }
-  /** One clock for the whole run: the browser's if it answered at all, with nothing where it didn't, else the page's own. */
+  /** One clock for the whole run: the browser's if it measured anything, with nothing where it didn't, else the page's own. */
   finish(rows: ReadoutRow[]): { rows: ReadoutRow[]; more: Measured } {
     const drawn = { ...(this.page ?? nothing), ...known(this.told ?? nothing) }, visit = this.visit;
-    if (this.chips.some(Boolean))
+    if (this.chips.some((c) => c && Object.values(c).some((v) => v !== null)))
       return {
         rows: rows.map((r, i) => ({ ...r, gpuMs: this.chips[i]?.gpuMs ?? null })),
         more: { drawn, graphics: "bitbrowser", chips: this.chips, visit },
@@ -245,13 +245,13 @@ export function speedReport(r: Readout, more: Measured, choice: { quest3s: boole
     hz: r.hz === null ? null : Math.round(r.hz),
     refreshSource: r.hz === null ? null : r.hzSource,
     ...more.drawn,
-    warmupS: Math.round(r.warmupS * 10),
-    seconds: r.seconds,
-    graphics: more.graphics,
     foveationAsked: more.visit.foveationAsked,
+    tileSmoothing: more.visit.tileSmoothing,
+    warmupS: Math.round(r.warmupS * 10),
     vrMinutes: more.visit.vrMinutes,
     runInVisit: more.visit.runInVisit,
-    tileSmoothing: more.visit.tileSmoothing,
+    seconds: r.seconds,
+    graphics: more.graphics,
     keep: choice.keep,
     rows: r.rows.map((x, i) => {
       const chip = more.chips[i];

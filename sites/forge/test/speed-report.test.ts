@@ -47,6 +47,7 @@ it("builds the report from fixed fields and whole numbers", () => {
     foveationAsked: 100, vrMinutes: 12, runInVisit: 2, tileSmoothing: true,
     rows: route.map(() => [430, 1389, 1402, 2555, 610, 780, 1020, 87, 492, 3, 125, 230123, 2, 3300, [400, 28, 2, 0]]),
   });
+  expect(Object.keys(body).slice(-10)).toEqual(["backend", "foveationAsked", "tileSmoothing", "warmupS", "vrMinutes", "runInVisit", "seconds", "graphics", "keep", "rows"]);
   const { transitionPeakMs: _, ...one } = row("map");
   const map = speedReport({ ...views, test: "map", mapName: "ferry", warmupS: 3, seconds: 30, hz: null, hzSource: null, rows: [{ ...one, workMs: null, workP95Ms: null }] }, { ...plain, chips: [null] }, no, build)!;
   expect(map).toMatchObject({ test: "map", map: "ferry", device: "unspecified", hz: null, refreshSource: null, warmupS: 30, seconds: 30, graphics: null });
@@ -135,12 +136,16 @@ it("keeps the views a browser answered for when it missed one, and the page's ow
     expect([more.graphics, more.drawn.width, more.chips[1 - at]]).toEqual(["bitbrowser", 1680, null]);
     expect(chipLine(rows, more)).toBe("in " + two[at].name + ": graphics chip 87% busy · 492 MHz · 3 stale frames");
   }
-  says(null, null);
-  const run = new DrawnRun(xr({ z: 1680, w: 1760 }), true, false);
-  await view(run);
-  await view(run);
-  const { rows, more } = run.finish(two);
-  expect([rows, more.graphics, more.chips, chipLine(rows, more)]).toEqual([two, "page", [null, null], ""]);
+  // An answer with no figure in it measured nothing.
+  const blank = { ...answer, gpuMs: null, gpuMHz: null, gpuPct: null, stale: null };
+  for (const answers of [[null, null], [blank, null]]) {
+    says(...answers);
+    const run = new DrawnRun(xr({ z: 1680, w: 1760 }), true, false);
+    await view(run);
+    await view(run);
+    const { rows, more } = run.finish(two);
+    expect([rows, more.graphics, more.chips, chipLine(rows, more)]).toEqual([two, "page", [null, null], ""]);
+  }
 });
 
 it("says how long VR had been on, which run it was, and what was asked of the browser, in plain words", () => {
