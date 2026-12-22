@@ -6,7 +6,7 @@
 // Bundled and served by the trial that uses it (trials/menu-client.mjs). `?home=` is where its Home goes.
 // Only the kit's entries, as a client with a copy of the kit would load them: never a path into the kit's own files.
 // (It used to reach four things by path, and a real client then found they could not be had from an entry at all.)
-import { addDeskControls, addSoundControls, askDeskMoving, chatSwitch, createSounds, currentSettings, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, setArrivesUnseen, signInRows, sizeSwitch, unseenSwitch } from "nswp-sdk/menu";
+import { addDeskControls, addSoundControls, askDeskMoving, chatSwitch, createSounds, currentSettings, DebugLog, deskMovingSwitch, helpWords, modelsSwitch, mountMenu, picturesSwitch, portBelow, setArrivesUnseen, signInRows, sizeSwitch, unseenSwitch } from "nswp-sdk/menu";
 import { addBagControls, createItemStore, mayHold, scriptAllowed } from "nswp-sdk/bag";
 import { createControls } from "nswp-sdk/ui";
 
@@ -30,8 +30,31 @@ const lookSaid = new URL(location.href).searchParams.get("look");
 // loads again to take it up.
 const lends = new URL(location.href).searchParams.get("lend") === "1";
 const lent = () => /(^|;)\s*microphone\b/.test(frame.getAttribute("allow") ?? "");
+// A trial's fault log of this page's own (`?log=1`), as BitPortal keeps one: the page before it stands in for the last
+// door, and what is only this page's (`panel`) is left out of what a world's page is given.
+const logs = new URL(location.href).searchParams.get("log") === "1";
+const logWords = { app: "shell", causes: [], events: { door: { step: ["asked", "open"] }, panel: { state: ["open"] } } } as const;
+const sharedWords = { ...logWords, events: { door: logWords.events.door } };
+const shellLog = new DebugLog(logWords, { ran: null });
+shellLog.add("door", { step: "asked" });
+shellLog.add("panel", { state: "open" });
 const below = portBelow(frame, {
   controls,
+  ...(logs
+    ? {
+        log: {
+          name: "Stand-in",
+          on: () => shellLog.on,
+          setOn: (on: boolean) => void ((shellLog.on = on), on || shellLog.clear()),
+          clear: () => shellLog.clear(),
+          parts: (shared: boolean) => {
+            const report = shellLog.packed();
+            return [{ which: "now" as const, words: shared ? sharedWords : logWords, report: shared ? { ...report, events: report.events.filter((e) => e[2] !== "panel") } : report }];
+          },
+          ours: (origin: string) => origin === "https://gallery.test",
+        },
+      }
+    : {}),
   ...(lends ? { mic: { lent, lend: () => void (lent() || frame.setAttribute("allow", `${frame.getAttribute("allow") ?? ""}; microphone *`)) } } : {}),
   ...(lookSaid ? { look: () => (lookSaid === "plain" ? { look: null } : { look: lookSaid }) } : {}),
   room: () => (roomRecord ? ((roomRecord = false), { joined: true, mic: true }) : null),
@@ -138,4 +161,4 @@ show();
 // Whenever a page comes into the frame it is given the keys, as a client does.
 frame.addEventListener("load", () => frame.focus());
 
-(window as unknown as { __client: unknown }).__client = { below, menu, controls, sounds, asked, settings: () => currentSettings() };
+(window as unknown as { __client: unknown }).__client = { below, menu, controls, sounds, asked, shellLog, settings: () => currentSettings() };

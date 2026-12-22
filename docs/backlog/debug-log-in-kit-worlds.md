@@ -27,7 +27,8 @@ code, so it can't send anything. One row a second for frames.
 
 - **Asked:** 2026-12-22, by the orchestrator: BitPortal's Help shows its own "Debug log, kept on this device" and the kit's
   "Read the fault log", and a visitor can't tell which one to send. The kit's row stays; BitPortal's goes.
-- **State:** the shape is worked out with BitPortal. Nothing is built.
+- **State:** the kit's half is built (`packages/sdk/src/ui/client-log.ts`, `log-lines.ts`, `world-log.ts`). The client's rows are all its own, Read and
+  Copy too, so there is one set of them in every world. BitPortal still has to give `portBelow` its log and take its own row away.
 
 What it should do:
 

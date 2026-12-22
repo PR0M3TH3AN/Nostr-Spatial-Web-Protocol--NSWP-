@@ -13,8 +13,12 @@ import type * as THREE from "three";
 import { KIT_VERSION, MENU_LIMITS, whereItRan } from "@nswp/core";
 import { DebugLog } from "./debug-log.js";
 import { watchFrames } from "./debug-frames.js";
+import { askClientForLog, onClientLogClear, sayToClient } from "./client-frame.js";
 import { runningBuild } from "./fresh.js";
+import { namedHere } from "./index.js";
+import { checkedParts, CLIENT_LOG_LINES, clientLogShown, newestLines } from "./log-lines.js";
 import { takeNotes } from "./noted.js";
+import { arrivedSettings, reportSettings } from "./settings.js";
 import type { Controls } from "./ui/model.js";
 import { worldEvents } from "./world-events.js";
 
@@ -30,6 +34,10 @@ export interface WorldLog {
   /** Whether it records: the visitor's own switch, kept on their device. */
   readonly on: boolean;
   setOn(on: boolean): void;
+  /** The switch as it came with the visitor, or from their client: for this visit, and not kept here. */
+  take(on: boolean): void;
+  /** Whether the visitor is in a headset, where this page draws the menu itself. */
+  readonly inHeadset: boolean;
   /** False where the world's own log counts the frames. */
   countFrames: boolean;
   /** All of it in plain lines, the page before this one after it. */
@@ -71,15 +79,22 @@ export function createWorldLog(renderer: LogRenderer, opts: WorldLogOptions = {}
     /* on, as for anyone who has said nothing */
   }
   const watch = watchFrames(log, renderer.info);
+  const take = (on: boolean) => {
+    log.on = on;
+    // Off means gone, not only stopped: nothing recorded stays behind it.
+    if (!on) log.clear();
+  };
   const me: WorldLog = {
     log,
+    take,
+    get inHeadset() {
+      return session !== null;
+    },
     get on() {
       return log.on;
     },
     setOn(on) {
-      log.on = on;
-      // Off means gone, not only stopped: nothing recorded stays behind it.
-      if (!on) log.clear();
+      take(on);
       try {
         if (on) device?.removeItem(WORLD_LOG_KEY);
         else device?.setItem(WORLD_LOG_KEY, "0");
@@ -204,10 +219,7 @@ export function startWorldLog(renderer: LogRenderer, controls: Controls): WorldL
 /** What the menu shows of the log, newest first, and what its Copy takes: this page, then the one before it. */
 export function logShown(text: string, copyMost = Infinity): { lines: string[]; copy: string } {
   const [now = "", before] = text.split("\n\n");
-  // A line on the menu leaves out what was drawn, and what no browser could tell: that is for whoever is sent the copy.
-  const newest = (part: string, most: number) =>
-    part.split("\n").slice(1).filter((l) => /^\d/.test(l)).reverse().slice(0, most).map((l) => l.replace(/ · \d+ draws( · \d+ triangles)?$/, ""));
-  const lines = before ? [...newest(now, 4), "The page before this one:", ...newest(before.split("\n").slice(1).join("\n"), 3)] : newest(now, LOG_LINES);
+  const lines = before ? [...newestLines(now, 4), "The page before this one:", ...newestLines(before.split("\n").slice(1).join("\n"), 3)] : newestLines(now, LOG_LINES);
   // The newest of each that fits, whole lines only, under the line that says the build and the device.
   const fit = (part: string, most: number) => {
     const [head = "", ...rest] = part.split("\n");
@@ -220,11 +232,61 @@ export function logShown(text: string, copyMost = Infinity): { lines: string[]; 
   return { lines, copy: before ? `${fit(now, copyMost / 2 - 1)}\n\n${fit(before, copyMost / 2 - 1)}` : fit(now, copyMost) };
 }
 
-/** Help's rows: read the log, copy it, and turn it off. Its words are made only when it is asked for. */
+/**
+ * Help's rows: read the log, copy it, clear it and turn it off. Its words are made only when it is asked for.
+ *
+ * It is one log with the client's own, where a client is above (protocol/02-doors.md, "The fault log"). At a desk and
+ * on a phone the client draws these rows itself. In a headset this page does, so it asks the client for its part, and
+ * shows it only from a client this page names, and only the reports that are in the log's own fixed words.
+ */
 export function addLogControls(controls: Controls, me: WorldLog): void {
-  let read: { lines: string[]; copy: string } | null = null;
+  let read: { text: string; lines: string[] } | null = null;
+  /** The client's part, while it is read in a headset: never described to the page above, and gone with the session. */
+  let above: { lines: string[]; copy: string } | null = null;
   // A client's page that draws this world's menu is sent no more than its own limit; this page's own menu takes it all.
   const framed = typeof window !== "undefined" && window.parent !== window;
+  const theirs = () => (me.inHeadset ? above : null);
+  const lines = () => (read ? [...(read.lines.length ? read.lines : [NOTHING]), ...(theirs()?.lines ?? [])] : []);
+  const readNow = () => {
+    const text = me.text();
+    return { text, lines: logShown(text).lines };
+  };
+  const close = () => {
+    read = above = null;
+    controls.add();
+  };
+  const askAbove = async () => {
+    const asked = read;
+    const said = await askClientForLog();
+    if (!said || read !== asked || !me.inHeadset || !namedHere(said.origin)) return;
+    const parts = checkedParts(said.parts);
+    if (!parts.length) return;
+    // Whose it is by the browser's word, never by a name the page gives itself.
+    const host = new URL(said.origin).host;
+    const shown = clientLogShown(host, parts);
+    above = { lines: [`From ${host}:`, ...shown.lines], copy: shown.copy };
+    controls.add();
+  };
+  // Said on only by someone who chose it: a world that was never asked says nothing of it to the next.
+  let chose = false;
+  reportSettings(
+    "fault-log",
+    () => (!me.on ? { faultLog: false } : chose ? { faultLog: true } : {}),
+    ({ faultLog }) => {
+      if (faultLog === undefined || faultLog === me.on) return;
+      me.take(faultLog);
+      close();
+    },
+  );
+  const came = arrivedSettings().faultLog;
+  if (came !== undefined && came !== me.on) me.take(came);
+  onClientLogClear((origin) => {
+    if (!namedHere(origin)) return;
+    me.log.clear();
+    // Left open if it was: the client closes it with a press of its own, which would open one closed here.
+    if (read) read = readNow();
+    controls.add();
+  });
   controls.add(
     {
       id: "log-read",
@@ -232,30 +294,46 @@ export function addLogControls(controls: Controls, me: WorldLog): void {
       label: () => (read ? "Close the fault log" : "Read the fault log"),
       hidden: () => !me.on,
       act: () => {
-        read = read ? null : logShown(me.text(), framed ? LOG_COPY : Infinity);
+        if (read) return close();
+        read = readNow();
+        if (me.inHeadset) void askAbove();
         controls.add();
       },
     },
-    { id: "log-copy", section: "help", kind: "copy", label: "Copy the fault log", copy: () => read?.copy ?? "", hidden: () => !read, act: () => {} },
-    ...Array.from({ length: LOG_LINES }, (_, i) => ({
+    { id: "log-copy", section: "help", kind: "copy", label: "Copy the fault log", copy: () => [read && logShown(read.text, framed && !me.inHeadset ? LOG_COPY : Infinity).copy, theirs()?.copy].filter(Boolean).join("\n\n"), hidden: () => !read, act: () => {} },
+    ...Array.from({ length: LOG_LINES + 1 + CLIENT_LOG_LINES }, (_, i) => ({
       id: `log-line-${i}`,
       section: "help",
       kind: "line" as const,
-      label: () => read?.lines[i]?.slice(0, 120) || "Nothing has been noted yet.",
-      hidden: () => !read || (i > 0 && !read.lines[i]),
+      label: () => lines()[i]?.slice(0, 120) ?? "",
+      hidden: () => !lines()[i],
       act: () => {},
     })),
+    {
+      id: "log-clear",
+      section: "help",
+      label: "Clear the fault log",
+      hidden: () => !read,
+      act: () => {
+        me.log.clear();
+        // The client's own goes too: it takes this from a headset, and from a world on a site of its own.
+        if (me.inHeadset) sayToClient({ log: "clear" });
+        close();
+        controls.say("The fault log is empty now.");
+      },
+    },
     {
       id: "log-on",
       section: "help",
       label: "Keep a fault log",
       on: () => me.on,
       act: () => {
+        chose = true;
         me.setOn(!me.on);
-        read = null;
-        controls.add();
+        close();
         controls.say(me.on ? "What loads, what is late and what fails is noted on this device. Nothing is sent." : "The fault log is off, and what it held is gone.");
       },
     },
   );
 }
+const NOTHING = "Nothing has been noted yet.";

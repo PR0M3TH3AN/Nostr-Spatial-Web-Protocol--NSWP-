@@ -925,7 +925,7 @@ export { runningBuild, watchFresh, type Fresh, type FreshOptions } from "./fresh
 export { freshAction } from "./ui/fresh.js";
 export { worldLog, type WorldLog } from "./world-log.js";
 export { noteWorld } from "./noted.js";
-export { DebugLog, checkSchema, describe as describeLog, readKept, type Schema } from "./debug-log.js";
+export { DebugLog, checkReport, checkSchema, describe as describeLog, forgetKept, readKept, type Report as LogReport, type Schema } from "./debug-log.js";
 export { drawCauses, watchFrames } from "./debug-frames.js";
 export { createDragLook, createStepPace, createStroll, dotsBetween, DOUBLE_TAP, DRAG_LOOK, dragTurn, FACE_RATE, LEVEL_RATE, levelled, TILT_LIMIT, KEY_TURN, PATH_MOST, reachOf, RUN, TAP_REACH, TOP_SPEED, WALK_SPEED, type StepPace, type Stroll } from "./stroll.js";
 export { createFloorMarks, type FloorMarks } from "./floor-mark.js";

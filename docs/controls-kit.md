@@ -2717,7 +2717,8 @@ Deploying is the owner's to approve each time: `--go` is run on their word.
 Every Three.js world keeps a short log on the visitor's device: the last ten
 minutes at most, in a fixed amount of memory. `addViewControls` starts it, so
 a world does nothing for it. In the menu's **Help** a visitor can read it,
-copy it to whoever is helping them, or turn it off (then what it held is gone).
+copy it to whoever is helping them, clear it, or turn it off (then what it held
+is gone). The switch goes with them to the next world (`faultLog`).
 
 - **What it notes:** how long the menu, the shaders and the first picture
   took; one row for each second of frames, with how many were late and what
@@ -2740,6 +2741,37 @@ copy it to whoever is helping them, or turn it off (then what it held is gone).
 - **A world with a log of its own** (`new DebugLog(list, { ran: whereItRan(),
   build })`, `watchFrames`) counts the frames in one of them only:
   `worldLog()!.countFrames = false`.
+- **Under a client with a log of its own** the visitor sees one log, with both
+  parts in it (protocol/02-doors.md, "The fault log"). A world does nothing for
+  that.
+
+**A client with a log of its own** gives it to `portBelow`, and Help then has
+one set of rows for both:
+
+```ts
+import { portBelow, type ClientLog } from "nswp-sdk/menu";
+const log: ClientLog = {
+  name: "BitPortal",                    // the heading over its lines
+  on: () => shellLog.on,
+  setOn: (on) => { /* off: also forget the page before and the last door */ },
+  clear: () => { /* forget all three, and go on */ },
+  parts: (shared) => [{ which: "now", words, report: shellLog.packed() }],
+  ours: (origin) => OUR_SITES.includes(origin),
+};
+portBelow(frame, { controls, log });
+```
+
+- `parts` is asked for at each Read: `now`, then `before` (`log.previous()`)
+  and `door`, where there is one. `shared` is true where they go to a world's
+  page to be drawn in a headset: leave out, from both `words` and `report`,
+  what is only for the client's own page.
+- `ours` says which places may have them there, and may clear or switch the
+  client's log. Left out, none may.
+- Leave `faultLog` out of `settings`: `portBelow` says it from `on()`. It never
+  reaches `onReported`.
+- `DebugLog`, `checkSchema`, `checkReport`, `describeLog`, `readKept` and
+  `forgetKept` are in `nswp-sdk/menu` too, so a client keeps the same log as
+  the kit's.
 
 It doesn't replace `?meter` (docs/headset-checklist.md), which measures one
 run when it is asked to.

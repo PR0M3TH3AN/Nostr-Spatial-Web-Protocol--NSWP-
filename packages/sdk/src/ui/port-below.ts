@@ -22,6 +22,7 @@ import { ICONS, type IconName } from "./icons.js";
 import { BAR_FIRST, STANDARD_TABS, standardTab, type Controls, type UiAction, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./model.js";
 import type { WorldPort } from "./port.js";
 import { sheetOf } from "./sheet-box.js";
+import { clientLogRows, type ClientLog } from "./client-log.js";
 import { createLending, type LendOptions } from "./lend-tab.js";
 import { addViewCover } from "../view-covers.js";
 import { soundNoteAbove } from "../sound-note.js";
@@ -296,6 +297,12 @@ export interface MenuBelowOptions {
    */
   mic?: { lent(): boolean; lend(): void | Promise<void> };
   /**
+   * This client's own fault log (`DebugLog`), made one with the world's in Help: `ClientLog`. Its switch is said to
+   * every world as a setting (`faultLog`), so leave that out of `settings`. A world's report of it is never handed to
+   * `onReported`: it is taken here, and only from a place `ours` names. Left out, Help has the world's log alone.
+   */
+  log?: ClientLog;
+  /**
    * Draw this client's bar, menu and panels in the colours of the world in the frame, as the kit would have drawn
    * them without a frame (protocol/02-doors.md, "A client that keeps the screen"): the world's `{ nswp: "look" }`,
    * kept readable (`coloursFromLook`), handed to `controls` as the world's ask. The visitor's own choice of colours
@@ -464,7 +471,7 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
   // in this menu (`hold`, below), and once to the next page, in its first word (`heldAsTheyLeft`).
   const settingsNow = (): MenuSettings => {
     const { filesAnywhere: _notSaid, holding: _saidAtAPress, ...rest } = cleanMenuSettings(opts.settings ? opts.settings() : currentSettings());
-    return rest;
+    return opts.log ? { ...rest, faultLog: opts.log.on() } : rest;
   };
   /**
    * What was in their hand in the world they were last in, as this page's own settings say it (a Bag here says only
@@ -691,8 +698,12 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
   };
   // A tab of the client's own, lent to the page in the frame (lend-tab.ts): nothing lent to a page until it is lent to it.
   const lending = createLending(say, controls);
+  const logRows = opts.log ? clientLogRows(controls, opts.log, { world: () => (speaks ? world : null), worldsId: WORLDS, say }) : null;
+  /** Whether the world in the frame is on a site of this client's own, for its fault log. */
+  const logOurs = () => opts.log?.ours?.(origin) === true;
   const drop = () => {
     lending.drop();
+    logRows?.close();
     coloursMayGo();
     const had = !!world || speaks || !!origin;
     origin = "";
@@ -757,6 +768,7 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       pictures.clear();
       // What was lent was lent to the page before: this one has none until the client lends it again.
       lending.drop();
+      logRows?.close();
       origin = typeof e.origin === "string" ? e.origin : "";
       speaks = menuVersionOf(data) > 0 && !!origin && origin !== "null";
       if (speaks) {
@@ -836,7 +848,19 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     // Only while its headset session runs, where only the world can draw the console.
     // Taken as the visitor's own, in this page, unless the client says what to do with them: each part here that
     // holds one takes it, and it is said to the next world with the rest.
-    if (word.what === "settings") return void (world?.state.headset.presenting && (opts.onReported ?? changeSettings)(word.settings));
+    if (word.what === "settings") {
+      if (!world?.state.headset.presenting) return;
+      // The fault log's switch covers this client's own log: taken only from a place of its own, and by the log itself.
+      const { faultLog, ...rest } = word.settings;
+      if (faultLog !== undefined && opts.log && logOurs() && faultLog !== opts.log.on()) logRows!.setOn(faultLog);
+      return void (opts.onReported ?? changeSettings)(rest);
+    }
+    // In a headset the world draws the one fault log, and asks for this client's part of it, or clears it.
+    if (word.what === "log") {
+      if (!world?.state.headset.presenting || !logOurs()) return;
+      if (word.log === "clear") return void opts.log!.clear();
+      return say({ log: opts.log!.on() ? opts.log!.parts(true) : [] });
+    }
     // Something to save. Only as the answer to a press this page sent on a row that saves, for that row, in time,
     // and only so many: a world can't put a file on the visitor's device unasked. The name is this page's own.
     // The world is making what the press asked for, and it may take a while (a slow device). Only for the press
@@ -929,7 +953,10 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
   const port: WorldPort = {
     // Whether the frame has the microphone, as this client lent it: only a client that lends it can say it hasn't. One
     // that has no way to lend it never lends on a press, so it takes the world's word for its row.
-    view: () => mergeView(controls.view(), speaks ? world : null, { address: host(), pins: controls.pins, pictures, micLent: micLentNow(), ...(worldAccent ? { accent: worldAccent } : {}) }),
+    view: () => {
+      const view = mergeView(controls.view(), speaks ? world : null, { address: host(), pins: controls.pins, pictures, micLent: micLentNow(), ...(worldAccent ? { accent: worldAccent } : {}) });
+      return logRows ? logRows.lay(view, speaks ? world : null) : view;
+    },
     get menuOf() {
       return menuOf === "world" && speaks && world?.tile ? "world" : "kit";
     },

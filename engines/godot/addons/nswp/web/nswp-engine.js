@@ -5816,6 +5816,8 @@ var NSWP = (() => {
       out.doorsNoted = true;
     if (s.mouseNoted === true)
       out.mouseNoted = true;
+    if (typeof s.faultLog === "boolean")
+      out.faultLog = s.faultLog;
     if (s.wearing === "")
       out.wearing = "";
     else {
@@ -6161,6 +6163,8 @@ var NSWP = (() => {
       const settings = cleanSettings(json.settings);
       if (settings.unseen === false)
         delete settings.unseen;
+      if (settings.faultLog === true)
+        delete settings.faultLog;
       if (hasSettings(settings))
         out.settings = settings;
       else
@@ -9928,7 +9932,10 @@ ${roomName}`)));
     /** Characters in a message of a conversation a client lends a world (`clientTab.letters`): a session's 8,000. */
     letter: 8e3,
     /** Lines of that conversation, the newest: older ones stay with the client. */
-    letterLines: 60
+    letterLines: 60,
+    /** Reports in a client's answer with its fault log, and characters in all of it as JSON. */
+    logParts: 3,
+    log: 65536
   };
   var MENU_WAIT_MS = 100;
   var MENU_SHOW_KEEP_MS = 2e3;
@@ -9955,6 +9962,7 @@ ${roomName}`)));
     toldDropped.add(key);
     globalThis.console?.warn?.(`nswp: this place's menu has more than ${MENU_LIMITS.sections} tabs; these are left out: ${ids.join(", ")}`);
   }
+  var MENU_LOG_PARTS = ["now", "before", "door"];
   var MENU_TILE_REFUSED = { names: ["bitportal", "menu", "bitportal's menu", "bitportal menu"], icons: ["menu", "door"], nameMost: 24 };
   var TAB_NAME = /^[a-z][a-z0-9-]{0,11}$/;
   var ICON_NAME = /^[a-z][a-z0-9-]{0,23}$/;
@@ -10221,6 +10229,8 @@ ${roomName}`)));
       if (!refused && name && (t.press === true || tabs2.length))
         world2.tile = { name, ...icon2 ? { icon: icon2 } : {}, ...t.press === true ? { press: true, ...t.toggle === true ? { toggle: true } : {} } : { tabs: tabs2 } };
     }
+    if (isObject2(input.log))
+      world2.log = { open: input.log.open === true };
     return menuBytes(world2) > MENU_LIMITS.bytes ? null : world2;
   }
   function menuBytes(world2) {
@@ -10235,7 +10245,7 @@ ${roomName}`)));
   function cleanMenuSettings(input) {
     return cleanSettings(input);
   }
-  var MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size", "mouseNoted"];
+  var MENU_REPORTED = ["headset", "intense", "turn", "hand", "narrow", "fade", "look", "fov", "wrist", "sound", "motion", "text", "tabs", "pins", "size", "mouseNoted", "faultLog"];
   function reportedSettings(input) {
     const clean3 = cleanSettings(input);
     const out = {};
@@ -10341,6 +10351,24 @@ ${roomName}`)));
     }
     return JSON.stringify(tab).length <= MENU_LIMITS.bytes ? tab : null;
   }
+  function cleanLogParts(input) {
+    if (!Array.isArray(input) || input.length > MENU_LIMITS.logParts)
+      return null;
+    const parts4 = [];
+    for (const p of input) {
+      if (!isObject2(p) || !isObject2(p.words) || !isObject2(p.report))
+        return null;
+      const which = MENU_LOG_PARTS.find((w) => w === p.which);
+      if (!which || parts4.some((q2) => q2.which === which))
+        return null;
+      parts4.push({ which, words: p.words, report: p.report });
+    }
+    try {
+      return JSON.stringify(parts4).length <= MENU_LIMITS.log ? parts4 : null;
+    } catch {
+      return null;
+    }
+  }
   var isMenu = (data) => isObject2(data) && data.nswp === "menu";
   var UP_ONLY = ["world", "key", "say", "more", "picture", "save", "id", "making", "show", "tabPress", "typed"];
   var hasAny = (data, names) => names.some((n) => data[n] !== void 0);
@@ -10404,6 +10432,10 @@ ${roomName}`)));
     }
     if (data.mic !== void 0)
       return MIC_ANSWERS.includes(data.mic) ? { what: "mic", mic: data.mic } : null;
+    if (data.log !== void 0) {
+      const log2 = data.log === "clear" ? "clear" : cleanLogParts(data.log);
+      return log2 ? { what: "log", log: log2 } : null;
+    }
     return null;
   }
 
@@ -12661,6 +12693,12 @@ postMessage({ t: "started" });
   }
   function heardClientMic(answer) {
     micAnswer?.(answer);
+  }
+  var logAnswer = null;
+  var logClears = /* @__PURE__ */ new Set();
+  function heardClientLog(log2) {
+    if (log2 === "clear") for (const fn of [...logClears]) fn(parentOrigin);
+    else logAnswer?.({ parts: log2, origin: parentOrigin });
   }
   var framedBy = () => {
     try {
@@ -69050,6 +69088,11 @@ void main() {
         // Not the visitor's own rows, and not a bar that is moved along: no word of these carries one.
         rows: s.items.filter((i) => !(s.id === "travel" && !own2 && VISITORS_ROWS.includes(i.id)) && !kits(i.id) && i.kind !== "slider").map((i) => rowOf(i, onBar.has(i.id) && !i.id.startsWith(OFFER_ROW)))
       })).filter((s) => s.rows.length > 0 || s.card || s.id === "help" && about),
+      // That there is a fault log here the client can work, and whether it is open (world-log.ts, `addLogControls`).
+      ...(() => {
+        const help2 = view2.sections.find((s) => s.id === "help")?.items ?? [];
+        return help2.some((i) => i.id === "log-on") ? { log: { open: help2.some((i) => i.id === "log-copy") } } : {};
+      })(),
       // The world's own tile beside the client's arch (core `MenuTile`): its name and icon, and its tabs or its press.
       ...view2.world ? { tile: { name: view2.world.name, ...view2.world.icon ? { icon: view2.world.icon } : {}, ...view2.world.press ? { press: true, ...view2.world.toggle ? { toggle: true } : {} } : { tabs: view2.world.tabs } } } : {},
       // What is in the visitor's hand does on a press ("Fire", "Reload"): the keys that lead the world's own bar. They
@@ -69274,6 +69317,7 @@ void main() {
       if (word.what === "playing") return void hearPlaying(word.playing);
       if (word.what === "covers") return void (covers = word.covers);
       if (word.what === "mic") return void heardClientMic(word.mic);
+      if (word.what === "log") return void heardClientLog(word.log);
       if (word.what === "clientTab") return void lent.take(word.tab);
       if (word.what === "tile") return void (controls2.view().world?.press && controls2.worldTile?.press?.());
       if (word.what === "press") {
