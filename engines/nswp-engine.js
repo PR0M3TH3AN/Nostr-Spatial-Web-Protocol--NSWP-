@@ -68428,8 +68428,7 @@ void main() {
     let gone = false;
     const chatIfNeeded = () => {
       if (gone || !above2.has || own2 || chatPane || chatComing) return;
-      const now = controls2.view();
-      if (!now.chat.ready && !now.feed.ready && !now.letters.ready) return;
+      if (!controls2.chat.view().ready && !controls2.feed.view().ready && !controls2.letters.view().ready) return;
       chatComing = true;
       void Promise.resolve(mount("chat")).then(
         (pane) => {

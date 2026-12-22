@@ -356,7 +356,15 @@ const words: Record<State, string> = {
   refused: "BitPulse didn't take this result. Nothing was kept.",
 };
 const answers: Record<number, State> = { 204: "sent", 400: "refused", 403: "refused", 429: "limit", 503: "closed", 507: "full" };
-const KEEP = "forge:speed-keep", QUEST = "forge:speed-quest";
+const KEEP = "forge:speed-keep", QUEST = "forge:speed-quest", SENT = "forge:speed-sent";
+/** BitPulse has taken a speed test from this browser before. Kept on this device alone: only that it happened, not when or what. */
+export function sentBefore() {
+  try {
+    return localStorage.getItem(SENT) === "1";
+  } catch {
+    return false;
+  }
+}
 
 /** A finished test's Send: what goes, the two choices, one button, and what came of it. */
 export class SpeedShare {
@@ -385,8 +393,8 @@ export class SpeedShare {
     const ran = this.ran(run);
     return run.more.steps ? stepsReport(run.readout, run.more, { ran }) : speedReport(run.readout, run.more, { ran, keep });
   }
-  /** The added-load test goes nowhere until its switch is on. */
-  private closed = () => !!this.run?.more.steps && (!loadTest.send || untracked());
+  /** The added-load test goes nowhere until its switch is on, and then only from a browser that has sent a speed test before. */
+  private closed = () => !!this.run?.more.steps && (!loadTest.send || !sentBefore() || untracked());
   clear() {
     this.request?.abort();
     this.request = this.run = this.body = undefined;
@@ -427,6 +435,13 @@ export class SpeedShare {
     if (request.signal.aborted) return;
     this.request = undefined;
     this.state = state;
+    if (state === "sent" && body.v === 4) {
+      try {
+        localStorage.setItem(SENT, "1");
+      } catch {
+        /* Then this browser counts as one that never sent any. */
+      }
+    }
     c.add();
     c.say(this.status());
   }

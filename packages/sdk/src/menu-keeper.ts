@@ -62,9 +62,10 @@ export function keepMenu(controls: Controls, above: MenuAbove, mount: (only?: "c
 
   const chatIfNeeded = () => {
     if (gone || !above.has || own || chatPane || chatComing) return;
-    const now = controls.view();
-    // Fetched and mounted only once there is something to write to: a room joined, or a visitor signed in.
-    if (!now.chat.ready && !now.feed.ready && !now.letters.ready) return;
+    // Fetched and mounted only once there is something to write to: a room joined, or a visitor signed in. The three
+    // are asked themselves, never by `controls.view()`: this runs at every change, dozens of them while a world is
+    // set up, and building every tab and row for it held the page up on each visit (BitPortal's profile, 2026-12-22).
+    if (!controls.chat.view().ready && !controls.feed.view().ready && !controls.letters.view().ready) return;
     chatComing = true;
     void Promise.resolve(mount("chat")).then(
       (pane) => {

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { Scene, type Mesh, type RawShaderMaterial } from "three";
-import { loadTest } from "../src/added-load.js";
+import { lastLoad, loadTest } from "../src/added-load.js";
 import { installBenchmark } from "../src/benchmark.js";
 import route from "../src/benchmark-route.json";
 import { FrameBudget } from "../src/frame-budget.js";
@@ -334,6 +334,39 @@ it("measures three places four times each, with only the load that step adds, an
   expect(file.readout.rows.map((r: { workMs: number }) => r.workMs).slice(0, 4)).toEqual([5.5, 8.5, 5.5, 5.5]);
   expect(file.frameParts).toHaveLength(12);
   expect(file.frameParts[0]).toEqual([360, 1390, 1490, 600, 700, 300, 400, 20, 120, 10, 110, 200, 300]);
+});
+
+it("draws the last run's load again when asked, and says why when it can't", async () => {
+  const kept = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+  let cost = 1, told: unknown = "";
+  const w = stepped({ cost: () => cost }), run = async () => { w.press("-start"); await vi.advanceTimersByTimeAsync(150000); w.press("-save"); told = w.item("-same").hidden() ? "" : said(w.item("-same") as never); w.press("-discard"); return w.save.mock.calls.at(-1)![0] as { loops: number[]; loopsFrom: string }; };
+  const open = () => { w.entries["forge-steps"].act(); return [w.item("-again").hidden(), w.item("-differs").hidden()]; };
+  expect(open()).toEqual([true, true]);
+  const first = await run();
+  expect(first.loopsFrom).toBe("measured");
+  // The graphics chip is slower now: a new search would end at a third.
+  cost = 3;
+  expect(open()).toEqual([false, true]);
+  expect(w.item("-again").on!()).toBe(false);
+  w.press("-again");
+  expect(await run()).toMatchObject({ loops: first.loops, loopsFrom: "fixed" });
+  expect(told).toBe("Same load as the run before, so the two can be compared.");
+  // The choice is for one run.
+  open();
+  expect(w.item("-again").on!()).toBe(false);
+  const own = await run();
+  expect(told).toBe("");
+  expect([own.loopsFrom, own.loops[0] < first.loops[0] / 2]).toEqual(["measured", true]);
+  const [key, text] = [...kept].find(([, v]) => v.includes("loops"))!;
+  kept.set(key, JSON.stringify({ ...JSON.parse(text), build: "another", map: "another" }));
+  expect(open()).toEqual([true, false]);
+  expect(said(w.item("-differs") as never)).toBe("The last run's load can't be used again: Forge has changed, the map has changed. This run finds its own.");
+  // The headset was not named in this test: naming it since is no change, two different names are.
+  const at = (device: string, now: string) => { kept.set(key, JSON.stringify({ ...JSON.parse(text), device })); return lastLoad({ ...JSON.parse(text), device: now })!.why; };
+  expect([at("unspecified", "quest_3s"), at("quest_3s", "quest_3s"), at("quest_3", "quest_3s")]).toEqual(["", "", "it was on another headset"]);
+  kept.set(key, JSON.stringify({ ...JSON.parse(text), loops: [1, 2] }));
+  expect([w.item("-again").hidden(), w.item("-differs").hidden()]).toEqual([true, true]);
 });
 
 it("shows the hands' age first, and has no Send while its switch is off", async () => {

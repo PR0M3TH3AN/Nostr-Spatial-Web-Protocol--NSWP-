@@ -139,6 +139,31 @@ export async function findLoops(measure: (loops: number) => Promise<number | nul
   return best;
 }
 
+/** What a run's load belongs to: anywhere else the same drawing is another load. */
+export type Where = { build: string; map: string | null; device: string };
+const LAST = "forge:last-load", kept = ["build", "map", "device"] as const;
+/** Kept on this device only, for a second run to compare with. */
+export function keepLoad(loops: readonly number[], where: Where) {
+  try {
+    localStorage.setItem(LAST, JSON.stringify({ ...where, loops }));
+  } catch {
+    /* Then the next run finds its own. */
+  }
+}
+/** The last finished run's load, and what has changed since if it can't be used again. Null: there was none. */
+export function lastLoad(now: Where): { loops: number[]; why: string } | null {
+  try {
+    const last = JSON.parse(localStorage.getItem(LAST) ?? "null") as (Where & { loops: number[] }) | null;
+    if (!last || !numbers(last.loops, loadViews.length)?.every((n) => Number.isInteger(n) && n >= 1 && n <= most)) return null;
+    const words = { build: "Forge has changed", map: "the map has changed", device: "it was on another headset" };
+    // A headset nobody has named yet is no other headset.
+    const why = kept.filter((k) => last[k] !== now[k] && (k !== "device" || ![last.device, now.device].includes("unspecified"))).map((k) => words[k]).join(", ");
+    return { loops: last.loops, why };
+  } catch {
+    return null;
+  }
+}
+
 /** A frame's time over a whole step, which shows less than a refresh; the middle frame only moves by whole ones. */
 const average = (r: ReadoutRow) => 1000 / r.fps;
 const f1 = (n: number) => n.toFixed(1);

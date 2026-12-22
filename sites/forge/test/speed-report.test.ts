@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HeadsetLoad, loadOf } from "../src/headset-load.js";
-import { chipLine, DrawnRun, drawnLine, knownRate, rateOf, speedAllowed, speedReport, stepsReport, SpeedShare, visitLine, watchVR, type Measured } from "../src/speed-report.js";
+import { chipLine, DrawnRun, drawnLine, knownRate, rateOf, speedAllowed, sentBefore, speedReport, stepsReport, SpeedShare, visitLine, watchVR, type Measured } from "../src/speed-report.js";
 import { loadSteps, loadTest, loadViews, type Steps } from "../src/added-load.js";
 import type { Ran } from "../src/ran.js";
 import route from "../src/benchmark-route.json";
@@ -259,6 +259,7 @@ it("sends once, on the press, and shows the receipt", async () => {
   vi.stubGlobal("navigator", { userAgent: bitAgent });
   const { share, rows, press, label, post, body, controls } = sharing(204);
   expect(rows.send.hidden()).toBe(true);
+  expect(sentBefore()).toBe(false);
   share.offer(views, plain, sample);
   expect(label("ran")).toMatch(/^BitBrowser 1\.5 \(2026-12-21-engine\) · engine 150 · headset not named · /);
   // BitBrowser never names the Quest, and BitPulse can't use its graphics figures without it.
@@ -276,6 +277,8 @@ it("sends once, on the press, and shows the receipt", async () => {
   const sent = JSON.parse(body(0));
   expect(sent).toMatchObject({ v: 4, ran: { browser: "bitbrowser", device: "quest_3s", deviceFrom: "person" }, load: null, keep: false });
   expect(label("status")).toBe("BitPulse received · " + sent.nonce.slice(0, 10));
+  // On this device alone: that it happened, not when or what.
+  expect([sentBefore(), kept.get("forge:speed-sent")]).toEqual([true, "1"]);
   expect(Object.entries(rows).filter(([, r]) => !r.hidden()).map(([id]) => id)).toEqual(["status"]);
   await share.send();
   expect(post).toHaveBeenCalledTimes(1);
@@ -346,6 +349,7 @@ it("says when BitPulse won't take it, and forgets a result that changed or was c
   expect(label("status")).toMatch(/Try later/);
   await press("send");
   expect([label("status"), rows.send.hidden()]).toEqual(["BitPulse didn't take this result. Nothing was kept.", true]);
+  expect(sentBefore()).toBe(false);
   share.clear();
   expect(Object.values(rows).every((r) => r.hidden())).toBe(true);
   share.offer(views, plain, undefined);
@@ -438,6 +442,11 @@ it("keeps the added-load result here while its switch is off, and later from a b
   const was = loadTest.send;
   loadTest.send = true;
   try {
+    // Not from a browser that never sent a speed test, switch or no switch.
+    await share.send();
+    expect([shown(), post.mock.calls.length]).toEqual([[], 0]);
+    kept.set("forge:speed-sent", "1");
+    expect(shown()).toContain("send");
     for (const signal of [{ globalPrivacyControl: true }, { doNotTrack: "1" }]) {
       vi.stubGlobal("navigator", { userAgent: bitAgent, ...signal });
       await share.send();
