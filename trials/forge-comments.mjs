@@ -20,12 +20,8 @@ export async function reviewTrial(page, mode, load, run, tools, inspector, hud, 
   const close = async () => inspector.getByRole("button", { name: "Close", exact: true }).click();
   if (mode === "xr") {
     await hud.getByRole("button", { name: "Menu", exact: true }).click();
-    // On a busy machine the page can still be setting itself up here and shut the menu again: open it until the button stands.
-    await page.waitForFunction(() => {
-      const button = [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll("button")].some((b) => /Enter VR/.test(b.textContent) && b.offsetParent);
-      if (!button) window.__nswpTest.hud.setOpen(true, "look");
-      return button;
-    }, undefined, { timeout: 60000, polling: 500 });
+    // Enter VR stands under View. On the bar it is only in sight when the bar is at its first keys.
+    await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "view"));
     await hud
       .getByRole("button", { name: /Enter VR/ })
       .first()
