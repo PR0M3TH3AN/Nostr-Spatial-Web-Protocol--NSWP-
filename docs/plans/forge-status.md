@@ -89,9 +89,14 @@ Set by the owner on 22 December 2026. It replaces the order of 21 December, whic
 
 **Beside the numbered steps:** [plants, scatter, decor and models](../backlog/forge-vegetation-and-models.md), asked by the owner on 22 December 2026. It mostly touches other files, so it can move at the same time. The tree and plant designer is part of it.
 
+**Also beside them, asked by the owner on 22 December 2026:**
+
+- [Agents build in the Forge as easily as people](../backlog/forge-agents-build-too.md): one list of commands with a local MCP, meshes brought in as GLB, from Blender and from Claude's 3D Builds, live work together, a skill, and [a marketplace](../backlog/forge-asset-store.md).
+- [Seeing inside a studio mesh, and detail by itself](../backlog/forge-mesh-modelling.md#asked-on-22-december-2026-see-inside-a-mesh-and-detail-that-looks-after-itself): a cut view, see-through and wireframe, and lighter versions for a distance made by the engine.
+
 **Smoothness is judged on the laptop,** as a stand-in for the Quest, by the owner's word of 22 December 2026. See [the laptop target](../backlog/forge-quest-target-and-adaptive-lod.md).
 
-The owner has not placed these in the order yet: one-press publishing and Blossom space, agents that help build, worlds larger than 640 m, and the path from an empty map to a published game.
+The owner has not placed these in the order yet: one-press publishing and Blossom space, worlds larger than 640 m, and the path from an empty map to a published game.
 
 ### Continuous districts · as planned on 21 December
 
