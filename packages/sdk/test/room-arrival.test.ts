@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { MENU_LIMITS } from "@nswp/core";
 import { carriedLine, carriedOver, carriedWords } from "../src/room-controls.js";
 import { clientRoomWord, forgetClientWord, heardClientHas } from "../src/client-frame.js";
+import { clientBelieved, namedHere } from "../src/index.js";
 
 describe("arriving still among people", () => {
   it("joins as before, and offers the microphone without opening it", () => {
@@ -54,7 +55,7 @@ describe("arriving still among people", () => {
     const src = readFileSync(join(import.meta.dirname, "../src/room-controls.ts"), "utf8");
     expect(src).toMatch(/const carried = carriedOver\(opts\.arrived, kept\) \?\? \(!invited && !leftHere && opts\.arrive !== "asked" \? \{ from: "arrived" as const, mic: false \} : null\);/);
     // Arriving unseen is read after the client's first word, which says it for them under a client.
-    expect(src).toMatch(/const word = carried\.from !== "refresh" \? await clientRoomWord\(namedHere\) : null;\n(\s*\/\/[^\n]*\n)*\s*if \(carried\.from === "arrived" && arrivesUnseen\(\)\) return;/);
+    expect(src).toMatch(/const word = carried\.from !== "refresh" \? await clientRoomWord\(clientBelieved\) : null;\n(\s*\/\/[^\n]*\n)*\s*if \(carried\.from === "arrived" && arrivesUnseen\(\)\) return;/);
     expect(src).toMatch(/kept = wasRefreshed\(\) \? sessionStorage\.getItem\(JOINED_KEY\(\)\) : null;/);
     const at = src.indexOf("const heard = open && lent ? await microphone() : false;");
     // A frame the browser says has no microphone is never asked for it unpressed: offered, one press away.
@@ -62,7 +63,7 @@ describe("arriving still among people", () => {
     expect(at).toBeGreaterThan(0);
     // Opened only on this page's own record (a refresh), or the client's word from its own record: never the arrival's `mic`.
     // The client's word is waited for before the join, so they join as they will be seen (the look it says).
-    expect(src).toMatch(/const word = carried\.from !== "refresh" \? await clientRoomWord\(namedHere\) : null;\n(\s*\/\/[^\n]*\n|\s*if \(carried[^\n]*\n)*\s*await presence\.join\(carried\.from === "refresh" \? invited : null\);\n(\s*\/\/[^\n]*\n)*\s*const open = carried\.mic \|\| \(carried\.from === "there" && word\?\.mic === true\);/);
+    expect(src).toMatch(/const word = carried\.from !== "refresh" \? await clientRoomWord\(clientBelieved\) : null;\n(\s*\/\/[^\n]*\n|\s*if \(carried[^\n]*\n)*\s*await presence\.join\(carried\.from === "refresh" \? invited : null\);\n(\s*\/\/[^\n]*\n)*\s*const open = carried\.mic \|\| \(carried\.from === "there" && word\?\.mic === true\);/);
     expect(src.indexOf("if (heard) refresh();", at)).toBeGreaterThan(at);
     expect(src.indexOf("if (heard) refresh();", at)).toBeLessThan(src.indexOf("tell(said.line, said.more);", at));
   });
@@ -109,9 +110,39 @@ describe("the client's word about the room they came from", () => {
     }
   });
 
+  it("is believed on the page's own site, though it names nobody, and never between two sandboxed pages", async () => {
+    const g = globalThis as unknown as { location?: unknown };
+    const was = g.location;
+    try {
+      for (const [here, above, believed] of [
+        ["https://portal.example", "https://portal.example", true],
+        ["https://portal.example", "https://elsewhere.example", false],
+        ["https://portal.example", "https://portal.example.evil.example", false],
+        ["https://portal.example", "http://portal.example", false],
+        ["https://portal.example", "null", false],
+        ["https://portal.example", "", false],
+        ["null", "null", false],
+        ["file://", "file://", false],
+        ["data:", "data:", false],
+      ] as const) {
+        g.location = { origin: here };
+        expect(clientBelieved(above), `${above} above ${here}`).toBe(believed);
+        forgetClientWord();
+        heardClientHas({ joined: true, mic: true }, above);
+        expect(await clientRoomWord(clientBelieved), `${above} above ${here}`).toEqual(believed ? { joined: true, mic: true } : null);
+      }
+      // Of an address a link gives, nothing changes: the page's own site isn't one it names.
+      g.location = { origin: "https://portal.example" };
+      expect(namedHere("https://portal.example/go/")).toBe(false);
+    } finally {
+      g.location = was;
+      forgetClientWord();
+    }
+  });
+
   it("is judged by the kit's own list of the clients a page names, not by anything an arrival says", () => {
     const src = readFileSync(join(import.meta.dirname, "../src/room-controls.ts"), "utf8");
-    expect(src).toMatch(/import \{ namedHere \} from "\.\/index\.js";/);
+    expect(src).toMatch(/import \{ clientBelieved \} from "\.\/index\.js";/);
     const frame = readFileSync(join(import.meta.dirname, "../src/client-frame.ts"), "utf8");
     expect(frame).not.toMatch(/airlock/i);
   });
