@@ -9,7 +9,7 @@ import { whichQuest } from "./ran.js";
 // test up, so nothing is left to find in Settings. What to do, and the result, stand on a panel in the world. Nothing
 // is sent by a test: the result says what would go, and Send is a press of its own, here or on the wrist.
 export const section = "forge-quest-tests";
-export type Test = "speed" | "sculpting";
+export type Test = "speed" | "sculpting" | "order";
 
 const carried = "forge:quest-test", carriedForMs = 180_000;
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -50,7 +50,7 @@ export function arrive(store = tab(), now = Date.now()): Test | undefined {
     store?.removeItem(carried);
   } catch { return; }
   const [test, at] = (kept ?? "").split(" "), age = now - Number(at);
-  return (test === "speed" || test === "sculpting") && age >= 0 && age <= carriedForMs ? test : undefined;
+  return (test === "speed" || test === "sculpting" || test === "order") && age >= 0 && age <= carriedForMs ? test : undefined;
 }
 
 /**
@@ -253,9 +253,9 @@ export function followed(r: { behind?: [number, number]; after?: [number, number
   ];
 }
 
-const speedLabel = "Speed test · 4 minutes", sculptLabel = "Sculpting · 4 minutes", roomLabel = "Empty room · 2 minutes";
+const speedLabel = "Speed test · 4 minutes", sculptLabel = "Sculpting · 4 minutes", orderLabel = "Drawing order · 2 minutes", roomLabel = "Empty room · 2 minutes";
 /** What the speed test's own rows say, by the end of their names: one report, one set of words, here and on the wrist. */
-const resultRows = ["verdict", "status", "share-status"], sentRows = ["share-ran", "share-load", "share-new", "share-what", "share-names", "share-worked", "share-when", "worst", "chip"];
+const resultRows = ["verdict", "order-0", "order-1", "order-2", "status", "share-status"], sentRows = ["share-ran", "share-load", "share-new", "share-what", "share-names", "share-worked", "share-when", "worst", "chip"];
 const sendShort = "Send gives BitPulse's operator these numbers, your browser, your headset and the day. No name, no account.";
 /** The result's own words for the "share-new" row, which stands in full under "What is sent". */
 const newShort = "Marked as a test: a real run, kept out of the averages.";
@@ -267,6 +267,8 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
   /** Beside every step and result, before anything is sent. */
   const small = () => { const { ran, load } = o.where(); return load ? [ran, load] : [ran]; };
   let phase: "" | "speed-wait" | "speed-open" | "speed-run" | "speed-done" | "opening" | "sculpt-wait" | "sculpt-fit" | "sculpt-on" = "";
+  /** Which of Bellwater's two tests the panel is on: the nine views, or the three drawing orders. */
+  let order = false;
   let strokes = new Strokes(), offered = 0, nextRead = 0, root = f.root, page = 0, tidied = false;
   const rowsNow = () => {
     const all = c.view().sections.flatMap((s) => s.items);
@@ -285,8 +287,9 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
   const list = () => { c.add(); c.signal("show:" + section); };
   function ready(status = "") {
     board.say({
-      title: speedLabel,
-      lines: [...(status ? [status] : []), "Press Start, look straight ahead and touch nothing.", "It moves you between nine views for about 90 seconds. Opening the menu stops it.", "Nothing is sent. You see the result first, and choose."],
+      title: order ? orderLabel : speedLabel,
+      lines: order ? [...(status ? [status] : []), "Press Start, look straight ahead and touch nothing.", "It stands you at two places and draws each in three orders. Opening the menu stops it.", "In BitBrowser only. Nothing is sent."]
+        : [...(status ? [status] : []), "Press Start, look straight ahead and touch nothing.", "It moves you between nine views for about 90 seconds. Opening the menu stops it.", "Nothing is sent. You see the result first, and choose."],
       small: small(),
       buttons: [{ label: "Start", act: begin }, back],
     });
@@ -294,7 +297,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
   /** The same Start as on the wrist: this opens its question and answers it, and the test shuts the menu itself. */
   function begin() {
     phase = "speed-open";
-    f.displays.comparison?.();
+    f.displays.comparison?.(order);
     c.run("forge-route-start");
     nextRead = 0;
   }
@@ -310,8 +313,8 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
       buttons: [...(page < more.length ? [{ label: "More", act: turn(page + 1) }] : []), { label: "Back to the result", act: turn(0) }],
     });
     board.say({
-      title: "Speed test · your result",
-      lines: [...resultRows.map(says).filter(Boolean), ...(goes ? [sendShort, ...(says("share-new") ? [newShort] : [])] : [])],
+      title: (order ? "Drawing order" : "Speed test") + " · your result",
+      lines: [...resultRows.map(says).filter(Boolean), ...(order && says("verdict") ? ["Nothing was sent. A picture of this panel is all we need."] : []), ...(goes ? [sendShort, ...(says("share-new") ? [newShort] : [])] : [])],
       small: [o.where().name],
       buttons: [
         // Until they say which Quest it is, that is the first press, and Send comes after it.
@@ -325,18 +328,23 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
     });
   }
 
-  function speed() {
+  /** Both of Bellwater's tests: the nine views, and the three drawing orders. */
+  function speed(orders = false) {
+    const name = orders ? "Drawing order" : "Speed test";
     o.start = false;
     nowUsed();
     if (!o.bellwater) {
-      carry("speed");
+      carry(orders ? "order" : "speed");
       board.hide();
       // My Worlds keeps the current edit, or says why it can't, before the page changes.
-      if (!c.run("fg-test-stress640")) c.say("Finish what is open in My Worlds, then press Speed test again.");
+      if (!c.run("fg-test-stress640")) c.say("Finish what is open in My Worlds, then press " + name + " again.");
       return;
     }
+    // One result at a time: the other test's stays until they have done with it.
+    if (orders !== order && rowsNow()("verdict")) return void c.say("Clear the last test's result first, then press " + name + " again.");
+    order = orders;
     phase = "speed-wait";
-    if (!f.inXR) c.say("Press VR. The speed test opens when you're in.");
+    if (!f.inXR) c.say("Press VR. The " + name.toLowerCase() + (orders ? " test" : "") + " opens when you're in.");
   }
   async function sculpting() {
     o.start = false;
@@ -375,8 +383,10 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
 
   c.addSection({ id: section, label: "Quest tests", icon: "vr", note: () => o.where().name });
   c.add(
-    { id: "fg-quest-speed", section, icon: "vr", tone: "primary", label: speedLabel, act: speed },
+    { id: "fg-quest-speed", section, icon: "vr", tone: "primary", label: speedLabel, act: () => speed() },
     { id: "fg-quest-speed-about", section, kind: "line", label: "Bellwater 640 m, nine views. You see what it sends before you press.", act() {} },
+    { id: "fg-quest-order", section, icon: "vr", tone: "primary", label: orderLabel, act: () => speed(true) },
+    { id: "fg-quest-order-about", section, kind: "line", label: "Is it quicker to draw the ground last? Two places on Bellwater, in BitBrowser. Sends nothing.", act() {} },
     { id: "fg-quest-sculpt", section, icon: "raise", tone: "primary", label: sculptLabel, act: () => void sculpting() },
     { id: "fg-quest-sculpt-about", section, kind: "line", label: "Lantern Tarn on the table, with Raise and the performance monitor on. Sends nothing.", act() {} },
     { id: "fg-quest-room", section, icon: "vr", tone: "primary", label: roomLabel, act: room },
@@ -391,7 +401,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
   if (box) box.blocked = () => (blocked?.() ?? false) || (phase === "sculpt-on" ? board.faced : board.up);
 
   const next = arrive();
-  if (next === "speed" && o.bellwater) speed();
+  if ((next === "speed" || next === "order") && o.bellwater) speed(next === "order");
   if (next === "sculpting" && !o.bellwater) void sculpting();
 
   /** Each frame. Everything waits for VR and a settled map, so a press is never lost to loading. */
@@ -402,8 +412,9 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
       offered = now || 1;
       root = f.root;
       board.say({
-        title: "Quest tests", stacked: true, lines: ["One press sets it all up."],
-        buttons: [{ label: speedLabel, act: speed }, { label: sculptLabel, act: () => void sculpting() }, { label: roomLabel, act: room }],
+        // Four buttons leave no room for a line of words.
+        title: "Quest tests · one press each", stacked: true, lines: [],
+        buttons: [{ label: speedLabel, act: () => speed() }, { label: orderLabel, act: () => speed(true) }, { label: sculptLabel, act: () => void sculpting() }, { label: roomLabel, act: room }],
       });
       board.show(...ahead);
     } else if (offered && !phase && o.start && board.up) {
