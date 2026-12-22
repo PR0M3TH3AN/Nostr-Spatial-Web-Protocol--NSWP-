@@ -1,3 +1,4 @@
+import { isLow } from "./flora.js";
 import type { Row } from "./spatial-pages.js";
 
 // Millimetres trimmed from the adaptive terrain ring. All critical ground
@@ -27,7 +28,7 @@ export function rowLayer([key,,v]:Row):StreamLayer {
     case "models": return "studio";
     case "effects": return "particles";
     case "decals": return "decals";
-    case "plants": return v.kind==="grass"||v.kind==="fern" ? "groundcover":"vegetation";
+    case "plants": return isLow(v.kind) ? "groundcover":"vegetation";
     case "marks":
       switch(v.kind){
         case "river": case "pond": case "drain": return "water";

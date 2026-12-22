@@ -1,3 +1,4 @@
+import { flora, isLow, species } from "./flora.js";
 import { receivers } from "./play-rules.js";
 import {plantTools,roadTools} from "./garden-tools.js";
 import {Workbench} from "./studio-bench.js";
@@ -699,7 +700,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   environment.slopes();
   const forestActive=()=>b.tool==="land"&&["forest","grow","shrink","clear"].includes(b.layer);
   let erasingCover=false;
-  const group=()=>forestActive()?"forest":b.seed==="grass"||b.seed==="fern"||(b.seed==="erase"&&erasingCover)?"cover":"trees";
+  const group=()=>forestActive()?"forest":(b.seed==="erase"?erasingCover:isLow(b.seed))?"cover":"trees";
   const plant=(kind:typeof b.seed)=>{
     b.specimen=undefined;b.pickPlant=false;
     f.setMode("off","plant");
@@ -713,10 +714,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       else plant(key==="trees"?"oak":"grass");
     }});
   }
-  for(const kind of ["oak","pine","grass","fern","erase"] as const) add({
+  for(const kind of [...species,"erase"] as const) add({
     id:"fg-plant-"+kind,icon:kind==="erase"?"close":"raise",
-    label:kind==="erase"?"Erase plants":kind==="fern"?"Plant fern":kind==="grass"?"Paint grass":kind==="oak"?"Plant oak":"Plant pine",
-    hidden:()=>group()==="forest"||kind!=="erase"&&(group()==="cover")!==(kind==="grass"||kind==="fern"),
+    label:kind==="erase"?"Erase plants":flora[kind].action,
+    hidden:()=>group()==="forest"||kind!=="erase"&&(group()==="cover")!==isLow(kind),
     on:()=>b.tool==="plant"&&b.seed===kind,
     act(){
       const off=b.tool==="plant"&&b.seed===kind&&!b.selectedPlant&&!b.pickPlant;

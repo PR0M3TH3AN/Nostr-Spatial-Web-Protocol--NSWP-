@@ -1,3 +1,4 @@
+import { isLow } from "./flora.js";
 import { forgeLighting } from "./light-lod.js";
 import { viewCentre } from "./editor-eye.js";
 import { ViewInstances } from "./visibility.js";
@@ -14,7 +15,6 @@ import type { Ground } from "./voxel/sketch.js";
 import type { Paint } from "./catalog.js";
 
 export type Seed = Plant["kind"] | "erase";
-export const spacing = { oak: 2.5, pine: 1.8, fern: .62, grass: 0.64, erase: 0.85 };
 type V = [number, number, number];
 
 // Original templates remain unchanged for worlds saved before styled oaks.
@@ -180,7 +180,7 @@ export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
   }
   // A low, tapered fan of buttress roots. Only one root needs individual
   // art direction, the others keep the seeded shape.
-  if(form?.roots && kind!=="grass"&&kind!=="fern"){
+  if(form?.roots && !isLow(kind)){
     for(let j=1;j<=5;j++){
       const custom=j===(form.root??1);
       const a=j*1.257+random()*.32,b=a+(custom?(form.bend??0)*Math.PI/180:0);
@@ -213,7 +213,7 @@ export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
   g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   // Flex per template vertex. Roots stay fixed and the upper crown bends
   // more than the trunk. A short frond responds faster than a trunk.
-  const low=kind==="fern"||kind==="grass";
+  const low=isLow(kind);
   const flex=new Float32Array(points.length/3*2);
   for(let i=0;i<flex.length/2;i++){
     const t=Math.max(0,Math.min(1,points[i*3+1]/(low?.38:4.8)));
@@ -426,7 +426,7 @@ export class Planting {
     this.closeOaks.sort((a, b) => a.distance - b.distance);
     for (const p of this.localCover()) {
       if (p.form?.style || (this.dense && p.trunk)) continue;
-      const low = p.kind === "fern" || p.kind === "grass";
+      const low = isLow(p.kind);
       const m = p.matrix.elements;
       const dx = m[12] - this.head.x, dz = m[14] - this.head.z;
       const dy = m[13] + (low ? .18 : 2.4) * p.size - this.head.y;
@@ -452,8 +452,8 @@ export class Planting {
   // Measured only at sound update frequency, from visible instances.
   proximity(x:number,z:number){
     this.trees=this.brush=0;
-    for(const [kind,mesh] of this.batches){
-      const tree=kind.startsWith("pine")||kind.startsWith("oak");
+    for(const mesh of this.batches.values()){
+      const tree=!mesh.userData.low;
       const a=mesh.instanceMatrix.array;
       for(let i=0;i<mesh.count;i++){
         if(a[i*16+13]<-999)continue;
@@ -675,7 +675,7 @@ export class Planting {
       mesh=undefined;
     }
     if (!mesh) {
-      const grass = p.kind === "grass" || p.kind === "fern";
+      const grass = isLow(p.kind);
       const material = p.kind==="pine" && detail>0 ? this.pineMaterial() : style && style > 1 ? this.oakMaterial(style === 3 && detail > 0) : this.material;
       const geometry=distant ? canopy(p.kind==="oak"?"oak":"pine",p.form,this.miniature) : template(p.kind,p.form,detail);
       const capacity=Math.max(8,2**Math.ceil(Math.log2(needed)));
@@ -685,6 +685,7 @@ export class Planting {
       mesh.receiveShadow = true;
       mesh.name = "forge-" + p.kind;
       mesh.userData.formKey = p.key;
+      mesh.userData.low = grass;
       mesh.userData.miniature = distant && this.miniature;
       mesh.userData.detail = detail;
       mesh.count = 0;
