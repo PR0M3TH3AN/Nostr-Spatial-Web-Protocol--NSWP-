@@ -13218,25 +13218,34 @@ postMessage({ t: "started" });
     const onLate = (late) => learnFrom(late, now());
     const sent = await publish(first.relays, event, void 0, { onLate }).catch(() => ({ relays: Object.fromEntries(first.relays.map((r) => [r, "error: not sent"])) }));
     learnFrom(sent.relays, now());
-    let took = Object.values(sent.relays).filter((said3) => said3 === "ok").length;
+    let took = 0;
+    let others = 0;
+    const count3 = (relays) => {
+      for (const [url, said3] of Object.entries(relays)) {
+        if (said3 !== "ok") continue;
+        took++;
+        if (cleanRelayUrl(url) !== BITRELAY) others++;
+      }
+    };
+    count3(sent.relays);
     const tried = [...first.relays];
-    if (took < RELAY_PICK.took && !(wrapped2 && took > 0)) {
+    if (others < RELAY_PICK.took && !(wrapped2 && took > 0)) {
       const rest = openOf(usualBeside(o.own, o.usual).filter((r) => !tried.includes(cleanRelayUrl(r))), "write", now());
       if (rest.length) {
         const again = await publish(rest, event).catch(() => ({ relays: Object.fromEntries(rest.map((r) => [r, "error: not sent"])) }));
         learnFrom(again.relays, now());
-        took += Object.values(again.relays).filter((said3) => said3 === "ok").length;
+        count3(again.relays);
         tried.push(...rest);
       }
     }
-    if (took === 0 && maySendBackUp(tried, o) && event.kind !== WRAP_KIND) {
+    if (others === 0 && maySendBackUp(tried, o) && event.kind !== WRAP_KIND) {
       const more = (await foundRelays({ not: tried, now, ...o.query ? { query: o.query } : {} })).open;
-      for (let round3 = 0; round3 < BACKUP_ROUNDS && took === 0; round3++) {
+      for (let round3 = 0; round3 < BACKUP_ROUNDS && others === 0; round3++) {
         const batch = more.slice(round3 * BACKUP_AT_ONCE, (round3 + 1) * BACKUP_AT_ONCE);
         if (!batch.length) break;
         const last = await publish(batch, event).catch(() => ({ relays: Object.fromEntries(batch.map((r) => [r, "error: not sent"])) }));
         learnFrom(last.relays, now());
-        took = Object.values(last.relays).filter((said3) => said3 === "ok").length;
+        count3(last.relays);
         tried.push(...batch);
       }
     }
@@ -19648,7 +19657,10 @@ ${e.o.says}`;
         clearTimeout(seekAgain);
         if (minutes === void 0) return;
         slowSoFar++;
-        seekAgain = setTimeout(() => void seekPass(), minutes * 6e4);
+        seekAgain = setTimeout(() => {
+          seekAfter = 0;
+          void seekPass();
+        }, minutes * 6e4);
       }
     }).catch(() => {
     }).finally(() => {
