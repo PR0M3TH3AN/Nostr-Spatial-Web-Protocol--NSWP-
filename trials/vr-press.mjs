@@ -144,7 +144,14 @@ for (const [name, agent, tile] of [["a headset's flat page", BITBROWSER, true], 
   const arch = await v.ev(() => { const q = document.querySelector("nswp-hud").shadowRoot.querySelector("button.quiet"); const b = q.getBoundingClientRect(); return { across: Math.round(b.width), behind: getComputedStyle(q).backgroundColor, coarse: matchMedia("(pointer: coarse)").matches }; });
   const clear = /rgba\(0, 0, 0, 0\)|transparent/.test(arch.behind);
   check(`${name}: the arch ${tile ? "stands on its tile, at its full size" : "floats small with no tile, as before"}`, arch.coarse && (tile ? !clear && arch.across >= 44 : clear && arch.across < 44), arch);
+  const corner = () => v.ev(() => { const b = document.querySelector("nswp-hud").shadowRoot.querySelector("button.quiet-vr"); if (!b || b.hidden) return null; const at = b.getBoundingClientRect(); return [at.x + at.width / 2, at.y + at.height / 2]; });
+  const key = await corner();
+  check(`${name}: ${tile ? "the way to VR stands beside it" : "no key beside it"}`, tile === !!key, key);
   if (process.env.SHOTS) await v.page.screenshot({ path: join(process.env.SHOTS, `vr-press-arch-${tile ? "headset" : "phone"}.png`) });
+  if (key) {
+    await v.page.touchscreen.tap(key[0], key[1]);
+    check(`${name}: a tap on it asks for the session, and they are in VR`, !!(await v.until(() => v.ev(() => window.__nswpTest.state.xr === "presenting"), 8000)), await v.heard());
+  }
   await v.ctx.close();
 }
 {

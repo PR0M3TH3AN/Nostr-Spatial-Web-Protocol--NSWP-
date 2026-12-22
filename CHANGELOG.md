@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **On a headset's flat page the way to VR stays in the corner.** While a world has the screen its bar is away, and VR was in the menu only. In a headset's browser a VR key now stands beside the menu's mark. Computers and phones are as they were.
 - **On a headset's flat page the menu's arch keeps its tile.** Where a headset's browser says touch is its main pointer, as BitBrowser does now, the arch was drawn as on a phone: small, with nothing behind it, and hard to find while a world has the screen. A phone's is as it was.
 - **Pressing VR in a headset's own browser starts VR, at the first press.** Two faults met: a headset's browser that calls its pointer a mouse (BitBrowser does) was taken for a desk, so a press on the world took the mouse and the view followed the hand; and the bar went the instant a world said a game is played, so a press on its way to VR fell on the world behind it. A headset's browser is now known by its name (`packages/sdk/src/headset-browser.ts`) and never starts the intense way. Where a world takes the screen by itself, the bar stays a second and a half more, or while the pointer is on it or on its way to it; where the visitor's own press began the game it goes at once, as before.
 - **When part of a world stops working, the visitor is told where to read why.** The line said at that moment now ends "Help has a fault log you can copy." A world that says `WORLD_PART_STOPPED`, as the template does, has it with no change.

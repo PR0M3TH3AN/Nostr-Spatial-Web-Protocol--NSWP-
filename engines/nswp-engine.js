@@ -69655,7 +69655,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .line.on { color: rgb(var(--ink)); }
 .line.on svg { opacity: 1; color: rgb(var(--accent)); }
 /* The chat's pane and nothing else, for a world whose client has the menu. */
-:host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .low) { display: none !important; }
+:host(.chat-only) :is(.corner, .id, .menu, .quiet, .quiet-vr, .as, .full, .says, .sheet, .low) { display: none !important; }
 .row .grow { flex: 1; min-width: 0; }
 .row .detail { display: block; margin-top: 2px; font-size: ${alpha(SHEET_LOOK.row.detail)}em; line-height: ${SHEET_LOOK.text.line}; color: rgba(var(--ink), ${alpha(SHEET_LOOK.row.detailInk)}); }
 /* A row typed into: a box and its button, and under them where what is typed goes. */
@@ -69768,6 +69768,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .quiet .mark { margin-bottom: ${T.h - A.h - 2 * A.y}px; }
 .quiet:hover, .quiet[aria-expanded="true"] { border-color: rgb(var(--accent)); }
 :host([data-presence="quiet"]) .quiet { display: grid; }
+/* The way to VR beside it, on a headset's flat page: the same tile, in the bar's own colour for it. */
+.quiet-vr { position: absolute; pointer-events: auto; display: grid; width: ${T.w}px; height: ${T.h}px; place-content: center; justify-items: center; gap: 1px; border-radius: ${T.top}px ${T.top}px ${T.bottom}px ${T.bottom}px; background: rgb(var(--accent)); color: rgb(var(--glass)); border: 1px solid rgb(var(--accent)); box-shadow: 0 0 18px rgba(var(--accent), .45); font-weight: 700; font-size: .72em; line-height: 1; }
+.quiet-vr[hidden] { display: none; }
+.quiet-vr:hover, .quiet-vr:focus-visible { box-shadow: 0 0 26px rgba(var(--accent), .8); }
+:host([data-corner^="top"]) .quiet-vr { top: max(12px, env(safe-area-inset-top)); }
+:host([data-corner^="bottom"]) .quiet-vr { bottom: max(12px, env(safe-area-inset-bottom)); }
+:host([data-corner$="left"]) .quiet-vr { left: calc(max(12px, env(safe-area-inset-left)) + ${T.w + 8}px); }
+:host([data-corner$="right"]) .quiet-vr { right: calc(max(12px, env(safe-area-inset-right)) + ${T.w + 8}px); }
 /* On a phone the mark floats by itself, smaller, with no tile behind it: a tap brings the HUD up. */
 :host([data-touch]) .quiet { background: none; border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; scale: .72; }
 :host([data-touch]) .quiet .mark { box-shadow: 0 0 ${MARK3.glow * 1.6}px rgba(var(--accent), ${MARK3.glowAlpha}), 0 0 1px rgba(0, 0, 0, .6); }
@@ -69917,6 +69925,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const hint2 = () => el("span", { class: "hint", "aria-hidden": "true" }, "Menu, M");
     const backFace = () => el("span", { class: "back-face", "aria-hidden": "true" });
     const menu2 = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint2());
+    const quietVr = el("button", { class: "quiet-vr", type: "button", "aria-label": "Enter VR", hidden: "" }, icon("vr"), "VR");
+    quietVr.addEventListener("click", () => {
+      const vr2 = controls2.view().hotbar.find((i) => i.id === "vr");
+      if (vr2) press2(vr2);
+    });
     const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint2());
     const worldFace = el("span", { class: "face", "aria-hidden": "true" });
     const worldHint = el("span", { class: "hint", "aria-hidden": "true" });
@@ -70144,7 +70157,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let rowsFor = "";
     let rowsOpen = false;
     let arrivingTimer = null;
-    root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id2, worldTile, menu2, quiet, asWho, full, says, chat, sheet, measure, el("div", { class: "low" }, loadingLine2, target2, bar));
+    root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id2, worldTile, menu2, quiet, quietVr, asWho, full, says, chat, sheet, measure, el("div", { class: "low" }, loadingLine2, target2, bar));
     (opts.parent ?? document.body).append(host);
     let open3 = false;
     let section = "";
@@ -70985,6 +70998,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       host.toggleAttribute("data-bar", view2.hud !== "own" && barShown(view2.presence, view2.pad));
       host.toggleAttribute("data-pad", view2.pad);
       host.dataset.corner = view2.corner;
+      const vrKey = view2.presence === "quiet" && !open3 && headsetBrowser() ? view2.hotbar.find((i) => i.id === "vr" && !i.faint) : void 0;
+      quietVr.hidden = !vrKey;
       if (heldLeft !== (view2.heldSide === "left")) {
         heldLeft = view2.heldSide === "left";
         keepSaysClear();

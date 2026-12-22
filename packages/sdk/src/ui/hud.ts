@@ -412,7 +412,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .line.on { color: rgb(var(--ink)); }
 .line.on svg { opacity: 1; color: rgb(var(--accent)); }
 /* The chat's pane and nothing else, for a world whose client has the menu. */
-:host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .low) { display: none !important; }
+:host(.chat-only) :is(.corner, .id, .menu, .quiet, .quiet-vr, .as, .full, .says, .sheet, .low) { display: none !important; }
 .row .grow { flex: 1; min-width: 0; }
 .row .detail { display: block; margin-top: 2px; font-size: ${a(LOOK.row.detail)}em; line-height: ${LOOK.text.line}; color: rgba(var(--ink), ${a(LOOK.row.detailInk)}); }
 /* A row typed into: a box and its button, and under them where what is typed goes. */
@@ -525,6 +525,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .quiet .mark { margin-bottom: ${T.h - A.h - 2 * A.y}px; }
 .quiet:hover, .quiet[aria-expanded="true"] { border-color: rgb(var(--accent)); }
 :host([data-presence="quiet"]) .quiet { display: grid; }
+/* The way to VR beside it, on a headset's flat page: the same tile, in the bar's own colour for it. */
+.quiet-vr { position: absolute; pointer-events: auto; display: grid; width: ${T.w}px; height: ${T.h}px; place-content: center; justify-items: center; gap: 1px; border-radius: ${T.top}px ${T.top}px ${T.bottom}px ${T.bottom}px; background: rgb(var(--accent)); color: rgb(var(--glass)); border: 1px solid rgb(var(--accent)); box-shadow: 0 0 18px rgba(var(--accent), .45); font-weight: 700; font-size: .72em; line-height: 1; }
+.quiet-vr[hidden] { display: none; }
+.quiet-vr:hover, .quiet-vr:focus-visible { box-shadow: 0 0 26px rgba(var(--accent), .8); }
+:host([data-corner^="top"]) .quiet-vr { top: max(12px, env(safe-area-inset-top)); }
+:host([data-corner^="bottom"]) .quiet-vr { bottom: max(12px, env(safe-area-inset-bottom)); }
+:host([data-corner$="left"]) .quiet-vr { left: calc(max(12px, env(safe-area-inset-left)) + ${T.w + 8}px); }
+:host([data-corner$="right"]) .quiet-vr { right: calc(max(12px, env(safe-area-inset-right)) + ${T.w + 8}px); }
 /* On a phone the mark floats by itself, smaller, with no tile behind it: a tap brings the HUD up. */
 :host([data-touch]) .quiet { background: none; border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; scale: .72; }
 :host([data-touch]) .quiet .mark { box-shadow: 0 0 ${MARK.glow * 1.6}px rgba(var(--accent), ${MARK.glowAlpha}), 0 0 1px rgba(0, 0, 0, .6); }
@@ -710,6 +718,13 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   // arch's spot while BitPortal's menu is open.
   const backFace = () => el("span", { class: "back-face", "aria-hidden": "true" });
   const menu = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint());
+  // Where a world has the screen on a headset's flat page, the key to VR stands beside the mark: it is what most of them
+  // came for, and with the bar away it was in the menu only (the Forge, once it has loaded, 2026-12-21).
+  const quietVr = el("button", { class: "quiet-vr", type: "button", "aria-label": "Enter VR", hidden: "" }, icon("vr"), "VR");
+  quietVr.addEventListener("click", () => {
+    const vr = controls.view().hotbar.find((i) => i.id === "vr");
+    if (vr) press(vr);
+  });
   const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint());
   // The world's own tile, just left of the menu's (`controls.worldMenu`): its face is the world's icon or picture.
   const worldFace = el("span", { class: "face", "aria-hidden": "true" });
@@ -990,7 +1005,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   let rowsFor = "";
   let rowsOpen = false;
   let arrivingTimer: ReturnType<typeof setTimeout> | null = null;
-  root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id, worldTile, menu, quiet, asWho, full, says, chat, sheet, measure, el("div", { class: "low" }, loadingLine, target, bar));
+  root.append(style, skinStyle ?? "", outside, trace, el("i", { class: "corner a", "aria-hidden": "true" }), el("i", { class: "corner b", "aria-hidden": "true" }), id, worldTile, menu, quiet, quietVr, asWho, full, says, chat, sheet, measure, el("div", { class: "low" }, loadingLine, target, bar));
   (opts.parent ?? document.body).append(host);
 
   let open = false;
@@ -2094,6 +2109,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // A touch screen's stick and buttons up: the bar steps aside, whatever the presence.
     host.toggleAttribute("data-pad", view.pad);
     host.dataset.corner = view.corner;
+    const vrKey = view.presence === "quiet" && !open && headsetBrowser() ? view.hotbar.find((i) => i.id === "vr" && !i.faint) : undefined;
+    quietVr.hidden = !vrKey;
     // Something held in the left: the lines said over the view stand on the right (`keepSaysClear`).
     if (heldLeft !== (view.heldSide === "left")) {
       heldLeft = view.heldSide === "left";
