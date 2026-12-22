@@ -8,7 +8,7 @@
 //   - a browser that has said it all on its own screen (it settles false, and can say why): nothing is said here;
 //   - an ordinary browser (docs/backlog/stopped-on-the-way-out.md), sent to the visitor's Airlock, whose page never
 //     comes: an empty answer (a 204), no answer at all, and Stop pressed while it loads. By a door; and the
-//     empty answer by two rows of the menu, Home and one of those that go to the visitor's own client;
+//     empty answer by three rows of the menu: Home, the main place, and one that goes to the visitor's own client;
 //   - the same browser with an Airlock that answers late, after they were let go of: the page still comes.
 //
 // What is real: the world as built, its own content rules, the kit in it, the keys and the finger. Stand-ins: the
@@ -58,7 +58,11 @@ const visit = async (answer, { phone = false } = {}) => {
       } catch {
         /* a frame with no storage */
       }
-      if (ordinary) return;
+      if (ordinary) {
+        // They came by a client that said where home is: the menu has "Go home" only then.
+        sessionStorage.setItem("nswp:return-airlock", "https://client.example/go/");
+        return;
+      }
       window.__asked = 0;
       window.nswp = {
         can: (what) => answer === "dealt" && what === "navigateReason",
@@ -216,7 +220,7 @@ try {
     await v.ctx.close();
   }
   // By a row of the menu: the same, in a row's words, where they stood; and the row works again.
-  for (const [row, label] of [["Home", /^(go )?home\b/i], ["their own client", /^(your agents|agents|change (your )?look|your look|sign in|switch profile)\b/i]]) {
+  for (const [row, label] of [["Home", /^go home$/i], ["the main place", /^go to /i], ["their own client", /^(your agents|agents|change (your )?look|your look|sign in|switch profile)\b/i]]) {
     const v = await visit("empty");
     const n = (what) => `desk, ordinary browser, ${row}, empty: ${what}`;
     const press = () =>
@@ -227,6 +231,12 @@ try {
         return it ? `${it.id}: ${it.label}` : null;
       }, [label.source]);
     const ran = await press();
+    // A template world names no main place of its own until its maker does.
+    if (!ran && row === "the main place" && process.env.TPL_DIST) {
+      seen[n("the row")] = "none in this world";
+      await v.ctx.close();
+      continue;
+    }
     seen[n("the row")] = ran ?? (await v.ev(() => window.__nswpTest.controls.view().sections.flatMap((s) => s.items.map((i) => `${i.id}: ${i.label}`))));
     check(n("the row sends them"), !!ran && !!(await v.until(() => v.went.length === 1, 12000)), { ran, went: v.went });
     const free = await v.until(async () => !(await v.leaving()), 20000);
