@@ -222,12 +222,13 @@ export interface WorldKit {
    * grip, or a pinch of tracked fingers. Give the object a `name` to tell it
    * apart. Nobody needs to pick anything up to get around.
    *
-   * Returns a function that takes it back, for something that comes and goes: held just then, it is let go first.
+   * Returns a function that takes it back, for something that comes and goes: held just then, the hand is free at once.
+   * Taken back twice is no error.
    */
   grabbable(object: THREE.Object3D, options?: GrabOptions): () => void;
   /**
-   * Let go of something a visitor holds, because your world says so: a wall in between, or somebody else has it. It ends
-   * as if their hand had opened (`onRelease`). True where a hand did hold it.
+   * Let go of something a visitor holds, because your world says so: a wall in between, or somebody else has it. It just
+   * drops, and is never thrown, however their hand moves (`onRelease` gets a throw of nought). True where a hand held it.
    */
   letGo(object: THREE.Object3D): boolean;
   /**

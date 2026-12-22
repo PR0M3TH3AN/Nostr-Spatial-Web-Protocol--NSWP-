@@ -136,6 +136,7 @@ urgent (a live fault), it goes first.
 | [doors-03-details-and-travel](doors-03-details-and-travel.md) | A door's details in the menus, like an item's, with "Travel here" | BitPortal (kit half and client half) | building (kit, BitPortal's room and the template merged; the engine script's Travel tab left) |
 | [door-and-airlock-skins](door-and-airlock-skins.md) | Doors and Airlock chambers that wear a world's own look, published like an item, with the same information | not briefed (kit first) | asked |
 | [when-asked-to-slow-down](when-asked-to-slow-down.md) | BitLogin asks a site to slow down: the kit asks for the room pass again by itself, and a post keeps its words (asked 2026-12-22) | NSWP builder (kit); BitLogin its half | building |
+| [a-world-says-you-are-a-guest-for-now](a-world-says-you-are-a-guest-for-now.md) | Signed in, but the name pass is refused as "slow" or BitLogin doesn't answer: a world says so in one line and asks again (asked 2026-12-22) | NSWP builder (kit) | asked |
 | [paid-but-told-nothing-was-charged](paid-but-told-nothing-was-charged.md) | A buyer who paid is told so, never "nothing was charged"; before sales open | NSWP builder (kit); BitLogin its half | building, for 0.173.0 |
 | [paid-front-room](paid-front-room.md) | The first thing in a world that asks to buy | NSWP builder | live (kit 0.73.0; no world paid) |
 | [scores-across-worlds](scores-across-worlds.md) | A leaderboard shared by several worlds | not briefed | asked |

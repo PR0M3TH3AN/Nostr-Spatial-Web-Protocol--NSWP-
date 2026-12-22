@@ -460,6 +460,102 @@ describe("a thing that comes and goes", () => {
   });
 });
 
+describe("let go by the world", () => {
+  /** A hand that swings to the right at 2 m/s for a few frames. */
+  const swing = (w: ReturnType<typeof world>, n = 10) => {
+    const x = w.groups[1]!.grip.position.x;
+    for (let k = 1; k <= n; k++) {
+      w.put(1, x + (k * 2) / 72, 1, -0.9);
+      w.frames(1);
+    }
+  };
+  const taken = (o: GrabOptions) => {
+    const w = world();
+    const thrown = vi.fn();
+    const box = w.box("ball", [0, 1, -1], { ...o, onRelease: (_, t) => thrown(t.speed) });
+    w.put(1, 0, 1, -0.9);
+    w.frames();
+    w.say(1, "squeezestart");
+    swing(w);
+    return { w, box, thrown };
+  };
+  const at = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
+
+  it("only drops, from a hand in mid-swing that would have thrown it", () => {
+    for (const [end, throws] of [["hand", true], ["world", false]] as const) {
+      const { w, box, thrown } = taken({ release: "throw" });
+      const from = at(box);
+      if (end === "hand") w.say(1, "squeezeend");
+      else expect(w.input.letGo(box)).toBe(true);
+      expect(thrown).toHaveBeenCalledOnce();
+      expect(thrown.mock.calls[0]![0] > 1).toBe(throws);
+      w.put(1, 5, 1, 0);
+      w.frames(20);
+      expect(at(box).y).toBeLessThan(from.y - 0.1); // it falls either way
+      expect(Math.abs(at(box).x - from.x) > 0.2).toBe(throws);
+      expect(w.input.info().holding[1]).toBeNull();
+    }
+  });
+
+  it("is a throw of nought for a world's own physics too", () => {
+    const { w, box, thrown } = taken({ attach: false });
+    w.input.letGo(box);
+    expect(thrown.mock.calls).toEqual([[0]]);
+  });
+
+  it("taken back in mid-swing, or in the air, is left where it is", () => {
+    for (const when of ["held", "flying"]) {
+      const w = world();
+      const ball = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial());
+      ball.position.set(0, 1, -1);
+      w.scene.add(ball);
+      const speeds: number[] = [];
+      const back = w.input.grabbable(ball, { far: false, release: "throw", onRelease: (_, t) => void speeds.push(t.speed) });
+      w.put(1, 0, 1, -0.9);
+      w.frames();
+      w.say(1, "squeezestart");
+      swing(w);
+      if (when === "flying") {
+        w.say(1, "squeezeend");
+        w.frames(3);
+      }
+      back();
+      expect(speeds).toHaveLength(1);
+      expect(speeds[0]! > 1).toBe(when === "flying");
+      expect(ball.parent).toBe(w.scene);
+      const from = at(ball);
+      w.put(1, 5, 1, 0);
+      w.frames(20);
+      expect(at(ball).distanceTo(from)).toBeLessThan(1e-6);
+      back();
+      expect(speeds).toHaveLength(1);
+    }
+  });
+
+  it("given again while it is held, leaves the hand when that is taken back", () => {
+    const { w, box, thrown } = taken({});
+    const again = w.input.grabbable(box, { far: false });
+    again();
+    expect(w.input.info().holding[1]).toBeNull();
+    expect(thrown).toHaveBeenCalledOnce();
+  });
+
+  it("isn't put back in the scene when the world took it out first", () => {
+    const w = world();
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial());
+    crate.position.set(0, 1, -1);
+    w.scene.add(crate);
+    const back = w.input.grabbable(crate, { far: false });
+    w.put(1, 0, 1, -0.9);
+    w.frames();
+    w.say(1, "squeezestart");
+    crate.removeFromParent();
+    back();
+    expect(crate.parent).toBeNull();
+    expect(w.input.info().holding[1]).toBeNull();
+  });
+});
+
 describe("given before the headset's input is there", () => {
   it("is handed on in order when it is, and straight on after; and taken back before then, never", () => {
     const early = createEarlyGrabs();
