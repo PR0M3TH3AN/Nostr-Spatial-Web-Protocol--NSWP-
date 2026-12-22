@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: the ground is drawn after the trees, rocks and buildings that stand in front of it.** Its finish costs the most of anything in a view, and until now most of it was drawn first and then covered. The picture stays the same. On a laptop, Bellwater's three heavy views each take 2 to 4 ms less graphics time. Not yet timed on a Quest.
 - **At a desk with no headset, a world that takes the screen has it at once again.** In 0.173.0 the whole bar stayed up to 8 seconds, over the world's own buttons (the Forge's "Worlds" and undo). It now stays only where VR can be entered from it: a headset's browser, or a computer with a headset plugged in.
 
 ## 0.173.0

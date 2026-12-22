@@ -7,6 +7,12 @@ import { parseKey } from "./voxel/field.js";
 import type { Recipe } from "./voxel/recipe.js";
 import type { MeshAnswer } from "./voxel/worker.js";
 
+/**
+ * The ground covers most of a view and its finish costs the most per pixel, so it is drawn after the other solid
+ * things, which hide much of it. By itself three.js sorts by material age before distance, and the ground came first.
+ */
+export const GROUND_ORDER=1;
+
 export function terrainMesh(key:string, data:NonNullable<MeshAnswer["mesh"]>, grid:Recipe["grid"], material:T.Material) {
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.BufferAttribute(data.positions, 3));
@@ -32,6 +38,7 @@ export function terrainMesh(key:string, data:NonNullable<MeshAnswer["mesh"]>, gr
   ).expandByScalar(.001);
   if(tile && g.boundingBox)g.boundingBox.getBoundingSphere(g.boundingSphere);
   const m = new TerrainMesh(g, material);
+  m.renderOrder=GROUND_ORDER;
   m.castShadow=m.receiveShadow=true;
   m.userData.worn = data.worn;
   m.userData.patchTier = tile ? Math.log2(span / 8) : 0;
@@ -111,6 +118,7 @@ function pack(members:Member[], remap:Uint16Array) {
   for(const {mesh} of members)g.boundingBox.union(mesh.geometry.boundingBox!);
   g.boundingSphere=g.boundingBox.getBoundingSphere(new T.Sphere());
   const mesh=new TerrainMesh(g,members[0].mesh.material);
+  mesh.renderOrder=GROUND_ORDER;
   mesh.userData.patchTier=wireBand(members[0].mesh);
   mesh.name="forge-terrain-batch";
   mesh.visible=false;

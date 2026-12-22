@@ -1,6 +1,6 @@
 import { it, expect } from "vitest";
 import * as T from "three";
-import { terrainMesh, TerrainBatches } from "../src/terrain-batches.js";
+import { GROUND_ORDER, terrainMesh, TerrainBatches } from "../src/terrain-batches.js";
 import { TerrainMesh, Visibility } from "../src/visibility.js";
 import { terrainLevels } from "../src/voxel/distant.js";
 import { terrainDetail } from "../src/detail.js";
@@ -135,6 +135,21 @@ it("packs only patches in either eye, preserving packed material data and exact 
   batch.end();
   batch.begin(group,vis.begin(group,camera));
   expect(positions()).toEqual([1,0,1,17,16,17]);
+  batch.end();vis.end(group);
+});
+
+it("draws the ground after the other solid things, alone or packed, and before the sky",()=>{
+  const {group,meshes,stereo,batch,vis}=fixture();
+  const r=normalize({seed:7,terrain:{heightMm:0}}), source=hillGrid(r,{x:-16,z:-16,span:16,edges:[.5,1,.5,.5]});
+  const alone=terrainMesh("-1,0,-1/16",{...source,paint:new Uint8Array(source.wear.length*8),fullCount:source.indices.length} as never,r.grid,new T.MeshBasicMaterial());
+  batch.rebuild(meshes,true);
+  batch.begin(group,vis.begin(group,stereo(0,16)));
+  const packed=group.getObjectByName("forge-terrain-batch") as T.Mesh;
+  for(const mesh of [alone,packed]){
+    expect(mesh.renderOrder).toBe(GROUND_ORDER);
+    expect(mesh.renderOrder).toBeGreaterThan(new T.Mesh().renderOrder);
+    expect(mesh.renderOrder).toBeLessThan(999);
+  }
   batch.end();vis.end(group);
 });
 
