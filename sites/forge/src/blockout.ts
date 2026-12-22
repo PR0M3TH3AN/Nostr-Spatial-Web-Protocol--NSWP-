@@ -484,6 +484,8 @@ export class Blockout {
     }
     return true;
   }
+  /** The next stroke plants everything afresh. */
+  forgetPlants(){this.completeProbes=false;this.plantingDirty=true;}
   refreshStroke(keys:string[],span:number){
     if(!this.completeProbes || !this.terrain || this.plantingDirty || this.detailsDirty ||
        this.halfExtent<=32000)return this.refreshPlants(true,false,keys);
