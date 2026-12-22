@@ -17504,6 +17504,52 @@ ${e.o.says}`;
       if (seen >= GO_UNANSWERED_S * 1e3) once("unanswered");
     }, STEP);
   };
+  var lastWayOut = null;
+  var leaveFor = (to, stayed, went = () => {
+  }) => {
+    lastWayOut?.();
+    if (typeof addEventListener !== "function" || typeof document === "undefined") return leavingOnPurpose(), location.assign(to);
+    let over = false;
+    let seen = 0;
+    const STEP = 250;
+    const navigation = globalThis.navigation;
+    const stop = () => {
+      over = true;
+      if (lastWayOut === stop) lastWayOut = null;
+      clearInterval(timer);
+      removeEventListener("pagehide", gone);
+      navigation?.removeEventListener?.("navigate", hear);
+    };
+    const still = () => {
+      if (over) return;
+      stop();
+      stayed("unanswered");
+    };
+    const gone = () => {
+      if (over) return;
+      stop();
+      went();
+    };
+    const hear = (e) => {
+      const { destination, signal } = e;
+      if (destination?.url !== new URL(to, location.href).href) return;
+      navigation?.removeEventListener("navigate", hear);
+      signal?.addEventListener("abort", () => setTimeout(still, STEP), { once: true });
+    };
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") seen += STEP;
+      if (seen >= GO_UNANSWERED_S * 1e3) still();
+    }, STEP);
+    lastWayOut = stop;
+    addEventListener("pagehide", gone);
+    navigation?.addEventListener?.("navigate", hear);
+    leavingOnPurpose();
+    location.assign(to);
+  };
+  var leaveNoted = (how, way, opts) => {
+    const note = noteDoor(how);
+    leaveFor(way, (why) => (note(why), opts.stayed?.(why)), () => note("went"));
+  };
   var portal = {
     /** Which Airlock `go()` would use right now, or null for the built-in screen. */
     airlockFor(opts = {}) {
@@ -17553,9 +17599,7 @@ ${e.o.says}`;
       if (airlock) {
         const to = await toLocal(buildAirlockUrl(airlock, dest, carried(opts, immersive)));
         if (lastWords2) await lastWords2;
-        note("went");
-        leavingOnPurpose();
-        location.assign(to);
+        leaveFor(to, stay, () => note("went"));
         return;
       }
       showFallback(dest, stay);
@@ -17577,9 +17621,7 @@ ${e.o.says}`;
       }
       const way = await toLocal(buildWayUrl(airlock, carried(opts, immersive)));
       await sendLastWords();
-      noteDoor("home")("went");
-      leavingOnPurpose();
-      location.assign(way);
+      leaveNoted("home", way, opts);
       return true;
     },
     /**
@@ -17598,9 +17640,7 @@ ${e.o.says}`;
       }
       const way = await toLocal(buildWayUrl(main2.url, carried(opts, immersive)));
       await sendLastWords();
-      noteDoor("main")("went");
-      leavingOnPurpose();
-      location.assign(way);
+      leaveNoted("main", way, opts);
       return true;
     },
     /**
@@ -17662,8 +17702,7 @@ ${e.o.says}`;
       }
       const to = await toLocal(buildAirlockUrl(airlock, here, { ...carried(opts, immersive), who: what === "identity" ? true : what }));
       await sendLastWords();
-      leavingOnPurpose();
-      location.assign(to);
+      leaveFor(to, (why) => opts.stayed?.(why));
       return true;
     },
     /**
@@ -17684,8 +17723,7 @@ ${e.o.says}`;
       }
       const doors3 = await toLocal(buildWayUrl(airlock, { ...carried(opts, immersive), doors: true }));
       await sendLastWords();
-      leavingOnPurpose();
-      location.assign(doors3);
+      leaveFor(doors3, (why) => opts.stayed?.(why));
       return true;
     }
   };
@@ -17731,8 +17769,7 @@ ${e.o.says}`;
       go2.disabled = true;
       void toLocal(buildArrivalUrl(chk.value.url, { ...dest.entryPoint ? { entry: dest.entryPoint } : {}, ...dest.item ? { item: dest.item } : {} })).then((to) => {
         if (cancelled) return;
-        leavingOnPurpose();
-        location.assign(to);
+        leaveFor(to, () => go2.disabled = false);
       }).catch(() => {
         go2.disabled = false;
       });
@@ -78257,7 +78294,7 @@ ${who2}`;
     const place = arrival.mainPlace();
     if (!place) return false;
     const st = stateOf(state);
-    leaveThen({ title: place.title, address: hostOf2(place.url) }, () => portal.main(st));
+    leaveThen({ title: place.title, address: hostOf2(place.url) }, (stayed) => portal.main({ ...st, stayed }));
     return true;
   }
   function mainDoor(url) {
@@ -78282,7 +78319,7 @@ ${who2}`;
     const airlock = portal.airlockFor();
     if (airlock === null) return false;
     const st = stateOf(state);
-    leaveThen({ title: "your home", address: hostOf2(airlock) }, () => portal.home(st));
+    leaveThen({ title: "your home", address: hostOf2(airlock) }, (stayed) => portal.home({ ...st, stayed }));
     return true;
   }
   function signIn(state) {
@@ -78299,14 +78336,14 @@ ${who2}`;
     const host = identityHost();
     if (host === null) return false;
     const st = stateOf(state);
-    leaveThen({ title: "Your agents", address: host }, () => portal.ask("agents", st));
+    leaveThen({ title: "Your agents", address: host }, (stayed) => portal.ask("agents", { ...st, stayed }));
     return true;
   }
   function doors2(state) {
     const airlock = portal.airlockFor();
     if (airlock === null) return false;
     const st = stateOf(state);
-    leaveThen({ title: "your doors", address: hostOf2(airlock) }, () => portal.doors(st));
+    leaveThen({ title: "your doors", address: hostOf2(airlock) }, (stayed) => portal.doors({ ...st, stayed }));
     return true;
   }
   return __toCommonJS(engine_exports);
