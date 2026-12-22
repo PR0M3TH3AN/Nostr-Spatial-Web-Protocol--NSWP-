@@ -230,6 +230,8 @@ export function perfLog(session: Readout["session"]) {
   return {
     start: (view: string) => say("start", view),
     end: (view: string) => say("end", view),
+    /** The added-load test: how many loops added how many milliseconds of graphics, try by try. */
+    tries: (t: readonly (readonly [number, number])[]) => say("tries", JSON.stringify(t)),
     result: (r: Readout) => say("result", JSON.stringify(r)),
   };
 }

@@ -159,6 +159,7 @@ export function installBenchmark(
           }
         };
         if (extra && !amount) {
+          const tries: [number, number][] = [];
           amount = await findLoops(async (loops) => {
             extra!.graphics(loops);
             await pass(settleS);
@@ -166,7 +167,8 @@ export function installBenchmark(
             const [told] = await Promise.all([graphicsTime(2), pass(2)]), own = forge.testClock.gpu.take();
             guard();
             return told ?? own;
-          });
+          }, undefined, tries);
+          log.tries(tries);
           drawn = new DrawnRun(xr, forge.tileSmoothing, undefined, amount);
         }
         for (let step = 0; step < (steps ? loadSteps.length : 1); step++) {
@@ -225,7 +227,7 @@ export function installBenchmark(
       lines = {
         ...(more.steps
           ? {
-            verdict: stepsVerdict(measured), worst: "", views: stepsLines(measured), vr: vrLine(more.steps.vr),
+            verdict: (emulatedXR() ? "Not a real headset, so this says nothing about one. " : "") + stepsVerdict(measured), worst: "", views: stepsLines(measured), vr: vrLine(more.steps.vr),
             parts: partsLine(measured, more.steps.frameParts), disturbed: disturbedLine(measured, !emulatedXR() && inBitBrowser()),
           }
           : { verdict: verdictLine(readout), worst: worstLine(measured), views: measured.map(viewLine) }),

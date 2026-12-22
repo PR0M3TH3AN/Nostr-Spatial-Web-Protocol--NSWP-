@@ -1164,13 +1164,14 @@ async function highlandTrial() {
       const items=()=>ev(()=>window.__nswpTest.controls.view().sections.flatMap(s=>s.items).filter(i=>/^forge-(route|steps)/.test(i.id)).map(i=>[i.id,i.label]));
       const press=id=>ev(id=>window.__nswpTest.controls.run(id),id);
       const has=async id=>(await items()).some(([i])=>i===id);
+      page.on("console",m=>{if(m.text().startsWith("FORGE-PERF tries"))console.log(m.text());});
       await press("forge-steps");
       check("load steps: nothing starts before Start",await h.until(()=>has("forge-route-start"),5000)&&!await has("forge-route-verdict"),await items());
       await press("forge-route-start");
       if(!await h.until(async()=>/forge-route-(verdict|status)/.test(JSON.stringify(await items())),280000))throw Error("Timeout "+JSON.stringify(await items()));
       const lines=Object.fromEntries(await items());
       console.log("Load steps",lines);
-      check("load steps: a result, no Send",/^(3 ms more page work made|No answer)/.test(lines["forge-route-verdict"])&&!Object.keys(lines).some(id=>id.includes("-share-")),lines);
+      check("load steps: a result, no Send",/^Not a real headset, .+ (3 ms more page work made|No answer)/.test(lines["forge-route-verdict"])&&!Object.keys(lines).some(id=>id.includes("-share-")),lines);
       await h.shot("load-steps");
       const download=page.waitForEvent("download",{timeout:5000});
       await press("forge-route-save");

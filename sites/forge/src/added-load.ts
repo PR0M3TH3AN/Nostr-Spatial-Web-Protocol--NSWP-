@@ -114,17 +114,20 @@ const aim = 3, most = 4096;
  * How many loops add about 3 ms of graphics here. `measure` draws with that many for a while and gives the graphics
  * time, or null where the browser can't time it.
  */
-export async function findLoops(measure: (loops: number) => Promise<number | null>, fixed = fixedLoops): Promise<Pick<Steps, "loops" | "loopsFrom">> {
-  const plain = await measure(0);
-  if (plain === null) {
+export async function findLoops(measure: (loops: number) => Promise<number | null>, fixed = fixedLoops, tries: [number, number][] = []): Promise<Pick<Steps, "loops" | "loopsFrom">> {
+  let before = await measure(0);
+  if (before === null) {
     if (fixed === null) throw Error("This browser can't time graphics. Use BitBrowser");
     return { loops: fixed, loopsFrom: "fixed" };
   }
   let loops = 16;
   for (let i = 0; i < 7; i++) {
-    const now = await measure(loops);
-    if (now === null) throw Error("Graphics time didn't come");
-    const grew = now - plain;
+    // With a plain one on each side: a graphics chip that speeds up or slows down meanwhile would pass for the load.
+    const now = await measure(loops), after = await measure(0);
+    if (now === null || after === null) throw Error("Graphics time didn't come");
+    const grew = now - (before + after) / 2;
+    before = after;
+    tries.push([loops, +grew.toFixed(2)]);
     if (Math.abs(grew - aim) <= 0.5) return { loops, loopsFrom: "measured" };
     // Too little to tell from chance: a big step. Otherwise in proportion.
     const next = Math.min(most, Math.max(1, Math.round(loops * (grew < 0.4 ? 6 : Math.min(6, aim / grew)))));
