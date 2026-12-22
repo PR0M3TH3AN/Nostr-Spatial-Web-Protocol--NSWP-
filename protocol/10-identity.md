@@ -1695,15 +1695,20 @@ vouched for them first. So the signer can make the pass.
   and the visitor is a guest.
 - **A reader asks when it has no pass for the signed-in key:** on signing
   in, and again once a pass has run out. A pass the visitor's client sent
-  for the same key is used as it is. A reader that was refused, or got no
-  answer, doesn't ask again until the visitor signs in afresh or the page is
-  loaded again: a refusal means "a guest", not "try later". The exception
-  is a refusal with `why: "slow"`, which does mean later: the reader asks
-  again by itself, after a minute at the soonest and a few times at most,
-  and says nothing of it to the visitor. When the pass comes, they are known
-  from then on. (The kit asks after 1, 2, 5, 15 and 40 minutes.)
+  for the same key is used as it is. A reader that was refused doesn't
+  ask again until the visitor signs in afresh or the page is loaded again: a
+  refusal means "a guest", not "try later". Two things do mean later: a
+  refusal with `why: "slow"`, and a signer that isn't answering. Then the
+  reader asks again by itself, after a minute at the soonest and a few times
+  at most, and tells the visitor once that the room sees a guest for now, and
+  why. When the pass comes, they are known from then on. (The kit asks after
+  1, 2, 5, 15 and 40 minutes.)
 - **A signer that makes none says nothing,** and nothing breaks: the reader
-  stops waiting, and the visitor is a guest in a room who can still sign.
+  stops waiting, and the visitor is a guest in a room who can still sign. To
+  tell it from one that isn't answering, a reader asks for `state`, which
+  every signer answers. (The kit asks after five seconds without a pass, and
+  waits three more. A signer that has answered an asking for a pass before
+  makes them, so its silence is no answer.)
 - **The `state` reply's `name`, `picture` and `about`** are for the
   visitor's own card. What a room sees comes off the pass.
 

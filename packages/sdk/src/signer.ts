@@ -330,6 +330,11 @@ export interface WorldSigner {
    */
   readonly passSlow?: boolean;
   /**
+   * The last pass asked for got no answer from a signer that isn't answering just now: a pass may come later, as for
+   * `passSlow`. False, or missing, for a signer that is there and makes no passes, which says nothing to the asking.
+   */
+  readonly passSilent?: boolean;
+  /**
    * Ask for something to be kept for this world, in a slot (protocol/12-saves.md). What comes back is a signed
    * save that only the visitor can read: this page sends it to their relays. Null if it is locked, or it
    * refused, or it is a signer that keeps nothing, or what came back isn't a save by the key it holds.
@@ -627,6 +632,11 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   let guest: boolean | null = null;
   let device = false;
   let passSlow = false;
+  let passSilent = false;
+  /** This signer has answered an asking for a pass, with one or with a no: it makes them. */
+  let makesPasses = false;
+  /** Whether anything was heard since a pass went unanswered for a while. */
+  let heardSince = true;
   let vr: VrPart[] = [];
   let confirming: (VrConfirm & { shown: number; ask: string }) | null = null;
   let allowInVr = false;
@@ -841,6 +851,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     if (!frame || e.source !== frame.contentWindow || e.origin !== origin) return;
     const reply = readSignerReply(e.data);
     if (!reply) return;
+    heardSince = true;
     // A signer holding only a device key says no to what only the identity's key may sign, and may say what to do.
     if (reply.t === "refused" && device) tellRefused({ device, words: reply.words ?? "" });
     // "Not so fast" is said of what the visitor did. A pass is the page's own asking, and is asked for again without a word.
@@ -995,7 +1006,11 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     if (!waiting) return;
     pending.delete(reply.id);
     clearTimeout(waiting.timer);
-    if (waiting.session) passSlow = reply.t === "refused" && reply.why === "slow";
+    if (waiting.session) {
+      makesPasses = true;
+      passSlow = reply.t === "refused" && reply.why === "slow";
+      passSilent = false;
+    }
     // Only a signed note answers these: an answer about a save that nothing here asked for is dropped.
     if (reply.t !== "signed") return waiting.done(null);
     // What comes back is checked like anything else that arrives: a real signature, by the key it said it holds,
@@ -1083,12 +1098,20 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     const id = `p${++n}`;
     return new Promise((answer) => {
       const done = (pass: NostrEvent | null, grant?: NostrEvent) => answer(pass ? { pass, ...(grant ? { device: grant } : {}) } : null);
-      // A signer that makes no passes says nothing at all to this: then there is none.
-      const timer = setTimeout(() => {
-        pending.delete(id);
-        passSlow = false;
-        done(null);
-      }, 8000);
+      // A signer that makes no passes says nothing at all to this: then there is none. One that isn't answering says
+      // nothing either, so after a while it is asked for its state, which every signer answers.
+      let timer = setTimeout(() => {
+        const waiting = pending.get(id);
+        if (!waiting) return;
+        heardSince = false;
+        tell({ t: "state", id: `s${++n}` });
+        waiting.timer = timer = setTimeout(() => {
+          pending.delete(id);
+          passSlow = false;
+          passSilent = makesPasses || !heardSince;
+          done(null);
+        }, 3000);
+      }, 5000);
       pending.set(id, { session, done, timer });
       tell({ t: "pass", id, session });
     });
@@ -1118,6 +1141,9 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     },
     get passSlow() {
       return passSlow;
+    },
+    get passSilent() {
+      return passSilent;
     },
     get guest() {
       return guest;
