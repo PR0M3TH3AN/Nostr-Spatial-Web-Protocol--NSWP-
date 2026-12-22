@@ -2117,11 +2117,15 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
 
   // In a headset: a `select` from any input source.
   const rotation = new THREE.Matrix4();
-  /** Point the ray where this hand points, and say which door it meets first, whatever its distance (`pressOf` decides). */
-  const aimDoorFrom = (source: THREE.Object3D): number => {
+  /** Point the ray where this hand points. */
+  const rayFrom = (source: THREE.Object3D) => {
     rotation.identity().extractRotation(source.matrixWorld);
     raycaster.ray.origin.setFromMatrixPosition(source.matrixWorld);
     raycaster.ray.direction.set(0, 0, -1).applyMatrix4(rotation);
+  };
+  /** Point the ray where this hand points, and say which door it meets first, whatever its distance (`pressOf` decides). */
+  const aimDoorFrom = (source: THREE.Object3D): number => {
+    rayFrom(source);
     const hit = raycaster.intersectObjects(targets, false)[0];
     if (hit) noteHit(raycaster, hit);
     return anyDoorAt(hit?.object);
@@ -2137,19 +2141,35 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const triggerDown = [false, false];
   const rigWas = rig.position.clone();
   let rigSpeed = 0;
-  // A thing with a meaning is looked for every third frame, as a flat pointer's is: a big world may name hundreds. In
-  // between, the dot moves over the plane it was last met on.
-  const thingPlane = new THREE.Plane();
-  let thingSeen = null as { hand: number; meant: NonNullable<ReturnType<typeof meantAt>>; hit: RayHit } | null;
-  let thingLook = 0;
-  const thingFor = (hand: number) => {
-    if (thingLook++ % 3 === 0 || (thingSeen && thingSeen.hand !== hand)) {
-      const meant = meantAt();
-      const met = meant && lastHit(raycaster);
-      thingSeen = met ? { hand, meant, hit: { point: met.point.clone(), facing: met.facing.clone() } } : null;
-    } else if (thingSeen) raycaster.ray.intersectPlane(thingPlane.setFromNormalAndCoplanarPoint(thingSeen.hit.facing, thingSeen.hit.point), thingSeen.hit.point);
-    return thingSeen;
+  // Things with a meaning and people are looked for every third frame, in turns, as a flat pointer looks for things: a
+  // big place has hundreds. In between, the dot moves over the plane each was last met on. Kept for each hand by itself,
+  // and nothing here is made anew each frame.
+  const keptHit = (): RayHit => ({ point: new THREE.Vector3(), facing: new THREE.Vector3() });
+  const keepHit = (into: RayHit) => {
+    const met = lastHit(raycaster);
+    if (met) into.point.copy(met.point), into.facing.copy(met.facing);
+    return into;
   };
+  const metPanel = keptHit();
+  const metDoor = keptHit();
+  const metGate = keptHit();
+  const pointedFrom = new THREE.Vector3();
+  const metPlane = new THREE.Plane();
+  let lookTick = 0;
+  const lookedFor = <T,>(look: () => T | null, turn: number) => {
+    const kept = [0, 1].map(() => ({ on: null as T | null, hit: keptHit(), was: -9 }));
+    return (hand: number) => {
+      const k = kept[hand]!;
+      if ((lookTick + hand) % 3 === turn || lookTick - k.was > 3) {
+        k.was = lookTick;
+        k.on = look();
+        if (k.on) keepHit(k.hit);
+      } else if (k.on) raycaster.ray.intersectPlane(metPlane.setFromNormalAndCoplanarPoint(k.hit.facing, k.hit.point), k.hit.point);
+      return k.on ? k : null;
+    };
+  };
+  const thingFor = lookedFor(meantAt, 0);
+  const personFor = lookedFor(() => presence.personAt(raycaster), 1);
   const controllerLines: THREE.Line[] = [];
   const typingOnWrist = () => renderer.xr.isPresenting && paletteOpen() && !!panels?.keyboard.open &&
     !panels.keyboard.isLive && !panels.library.showing && crossing.state === "none";
@@ -3382,6 +3402,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       // A jump isn't moving: over in one frame.
       if (dt > 0 && moved < 0.5) rigSpeed += (moved / dt - rigSpeed) * Math.min(1, dt * 12);
       const menuUp = xrConsole.open || !!panels?.keyboard.open || !!panels?.library.showing;
+      lookTick++;
       const at = new THREE.Vector3();
       const toward = new THREE.Vector3();
       const poses = controllers.map((c) =>
@@ -3389,7 +3410,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       );
       for (const hand of leadHand.order(poses, t)) {
         const c = controllers[hand]!;
-        aimFrom(c);
+        rayFrom(c);
         if (guiding) pointAtPalette(hand);
         crossing.dragMove(hand, raycaster);
         if (lit !== null) continue;
@@ -3397,35 +3418,27 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         if (onCard) {
           cardAimed = onCard;
           lit = hand;
-          points = { hand, from: raycaster.ray.origin.clone(), hit: lastHit(raycaster)!, thing: null };
+          points = { hand, from: pointedFrom.copy(raycaster.ray.origin), hit: keepHit(metPanel), thing: null };
           continue;
         }
         // The menu and the keyboard first, in a step of their own: pointing at them works whatever the rest does.
         let onMenu = null as string | null;
         let onPanel = null as string | null;
         guard("pointing at the menu", () => {
-          aimFrom(c);
+          rayFrom(c);
           const key = panels!.keyboard.pick(raycaster);
           if (!key && typingOnWrist()) return;
           onMenu = key ? null : xrConsole.pick(raycaster);
           onPanel = onMenu ? null : (key ?? panels!.pick(raycaster));
-          if (!editing && crossing.state === "none") {
-            const panel = !!(onMenu || onPanel);
-            // Read straight after each pick: the next one's hit takes its place.
-            const met = (): RayHit => ({ point: lastHit(raycaster)!.point.clone(), facing: lastHit(raycaster)!.facing.clone() });
-            const onIt = panel ? met() : null;
-            const seen = panel || menuUp ? null : thingFor(hand);
-            const person = !panel && !menuUp && presence.personAt(raycaster) ? met() : null;
-            const door = panel ? -1 : aimDoorFrom(c);
-            const atDoor = door >= 0 ? met() : null;
-            const press = pressOf("trigger", triggerHit(hand, panel, seen?.meant ?? null, !!person, door));
-            const does = press.does;
-            const hit = does === "mean" ? seen!.hit : does === "door" ? atDoor : does === "gate" ? met() : does === "person" ? person : onIt;
-            if (hit && pointsTo({ press, menuOpen: menuUp, speed: rigSpeed })) points = { hand, from: raycaster.ray.origin.clone(), hit, thing: does };
-          }
+          // Read straight after the pick: the next one's hit takes its place.
+          if (onMenu || onPanel) keepHit(metPanel);
         });
+        let doorHit = -1;
         guard("pointing at doors and the floor", () => {
-          const door = aimFrom(c);
+          // The doors are cast at once for each hand: near enough to choose, and for the pointer whatever the distance.
+          doorHit = aimDoorFrom(c);
+          if (doorHit >= 0) keepHit(metDoor);
+          const door = doorHit >= 0 && doorLit(doorFar(doorHit)) ? doorHit : -1;
           const offer = offerAt();
           if (offer) tile = offer;
           if (onMenu || onPanel) return;
@@ -3438,6 +3451,21 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
             (reticle.material as THREE.MeshBasicMaterial).opacity = pace.ready ? 0.8 : 0.22;
           }
           if (offer || door >= 0 || spot) lit = hand;
+        });
+        guard("what a press would act on", () => {
+          if (editing || crossing.state !== "none") return;
+          rayFrom(c);
+          const panel = !!(onMenu || onPanel);
+          const inWorld = !panel && !menuUp;
+          const seen = inWorld ? thingFor(hand) : null;
+          const person = inWorld ? personFor(hand) : null;
+          const gate = inWorld && gateAimedFar() !== null;
+          if (gate) keepHit(metGate);
+          if (!panel && !seen && !person && !gate && doorHit < 0) return;
+          const press = pressOf("trigger", triggerHit(hand, panel, seen?.on ?? null, !!person, doorHit));
+          const does = press.does;
+          const hit = does === "mean" ? seen?.hit : does === "door" ? metDoor : does === "gate" ? metGate : does === "person" ? person?.hit : panel ? metPanel : null;
+          if (hit && pointsTo({ press, menuOpen: menuUp, speed: rigSpeed })) points = { hand, from: pointedFrom.copy(raycaster.ray.origin), hit, thing: does };
         });
         if (onMenu) button = onMenu;
         else if (onPanel) panelAimed = onPanel;
