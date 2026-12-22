@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.173.2
+
+- **The kit's plugin, cut for kit 0.173.2** (`plugins/bitportal-kit/`, version 0.173.2): nothing in it changed since kit 0.173.1, so there is nothing new to publish.
 - **A door whose page never comes no longer keeps you behind the closed cover.** In an ordinary browser, pressing Stop on the way out, or an empty or missing answer from your Airlock, left the world covered until you loaded the page again. Now the cover opens, you stand a step back from the door, the words say it didn't open, and the door works again: at once after Stop, else after ten seconds. A slow page that comes late still comes. The same for Home, the main place, your doors, signing in, your look and your agents. A new trial, `door-stays-shut`, tries each.
 - **The phone buttons, crouch and keep-open trials can open a template world too** (`TPL_DIST`), and the list of what the template still lacks no longer names those three: it has them. The comparison also reads the kit's parts a template page names by their file.
 - **A press on the floor near the middle of a template world walks there again.** The kit's sky is drawn on a ball a metre round the middle of the world, and the test for "is anything in front of this spot on the floor" took it for a thing in the way. In worlds made from the template, a click, a tap or a trigger on the floor past the middle did nothing. Our own worlds passed the sky over already. The sky now says it is far off, as the skyline does.
