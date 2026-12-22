@@ -644,7 +644,7 @@ export class Planting {
         this.activeKeys.add(key);
         this.population.set(key,count);
       }
-      this.cards.keep(this.activeKeys);
+      this.cards.plan(designs);
       this.selectDetail();
       this.draw();
     };

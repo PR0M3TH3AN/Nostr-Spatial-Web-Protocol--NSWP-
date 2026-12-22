@@ -28,6 +28,13 @@ it("leaves a saved forest as it was, and stands real trees farther apart", () =>
   expect(nearest(real)).toBeGreaterThan(nearest(old) * 1.8);
 });
 
+it.each([[[50, 50, 30, 30]], [undefined]] as const)("keeps every tree of a real forest between a young one and the tallest that grow (mix %s)", (mix) => {
+  const all = trees(grown(stroke({ real: true, radius: 14000, points: [[-16000, 0, 0], [16000, 0, 0]], mix: mix && [...mix] })));
+  const of = (kind: string) => all.filter((p) => p.kind === kind).map((p) => p.scale! / flora[p.kind].real);
+  expect(all.length).toBeGreaterThan(12);
+  for (const share of [...of("oak"), ...of("pine")]) { expect(share).toBeGreaterThan(0.55); expect(share).toBeLessThan(1.21); }
+});
+
 it("lets real trees rise above a small world's ceiling, and nothing else", () => {
   const at = (scale: number | undefined, y: number) => prepareRoots([{ kind: "pine", x: 0, z: 0, ...(scale ? { scale } : {}) }], () => y * 1000, () => true, original, 24).rows.length;
   expect([at(540, 0), at(540, 20), at(undefined, 0), at(undefined, 20)].map(Boolean)).toEqual([true, true, true, false]);

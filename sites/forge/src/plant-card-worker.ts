@@ -6,7 +6,7 @@ import type { Growth } from "./growth.js";
 import { isGrown, type Species } from "./flora.js";
 import { frondAtlas, recipes, type RecipeName } from "./plant-recipe.js";
 
-export type CardAsk = { key: string; kind: Species; form?: Growth };
+export type CardAsk = { key: string; kind: Species; form?: Growth; tile: number };
 const leaves = new Map<string, Leaf>();
 /** The cut-out leaves the near plant is drawn with. A plant painted in plain colours has none. */
 function leaf(kind: Species, form?: Growth): Leaf | undefined {
@@ -18,11 +18,11 @@ function leaf(kind: Species, form?: Growth): Leaf | undefined {
 // Set side by side with the near plants under the same light: broad leaves hide more light than needles do.
 const broad: Shade = { under: 0.1, fall: 1.7 }, needled: Shade = { under: 0.42, fall: 1 }, frond: Shade = { under: 0.45, fall: 1 };
 /** Grows the near plant and takes its pictures. */
-export function pictures({ kind, form }: Omit<CardAsk, "key">, tile?: number) {
+export function pictures({ kind, form }: Omit<CardAsk, "key" | "tile">, tile?: number) {
   const g = template(kind, form, 2);
   return takePictures({ position: g.getAttribute("position").array, color: g.getAttribute("color").array, uv: g.getAttribute("uv")?.array, index: g.index!.array }, leaf(kind, form), tile, isGrown(kind) ? { ...frond, light: recipes[kind as RecipeName].far } : kind === "pine" ? needled : form?.style === 3 ? broad : undefined);
 }
 if (typeof document === "undefined" && typeof self !== "undefined") self.onmessage = ({ data }: MessageEvent<CardAsk>) => {
-  const card = pictures(data);
+  const card = pictures(data, data.tile);
   (self as unknown as Worker).postMessage({ key: data.key, card }, [card.data.buffer]);
 };
