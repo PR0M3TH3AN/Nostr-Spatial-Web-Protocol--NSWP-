@@ -1,3 +1,4 @@
+import { newKinds } from "./new-kinds.js";
 import { sliderText } from "./slider-steps.js";
 import { packGlobe } from "./celestial.js";
 import { brightness, daySliders, setBrightness } from "./sky-controls.js";
@@ -888,7 +889,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         act: () => set(waves[name]),
       });
     // Only where the whole map is one sea: with rivers or ponds the water stays as it was.
-    const wide = () => kind === "still" && f.blockout.isSea();
+    const wide = () => newKinds.open && kind === "still" && f.blockout.isSea();
     add({
       id: "fg-wave-sea",
       hidden: () => !wide(),

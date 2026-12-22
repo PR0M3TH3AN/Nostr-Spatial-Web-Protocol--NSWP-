@@ -4,16 +4,17 @@
   document whats left in the bioms and save it for later or make subagents take on the tasks and move over to the water
   system we talked about."
 - **Who:** the Forge session, with a helper for one group of plants at a time.
-- **State (2026-12-22):** the tools for new plants and the first three jungle plants are built, not merged. Ground plants
-  are being made by a helper. The rest is written down here for later, while the Forge session works on
-  [the water](forge-water.md).
+- **State (2026-12-22):** seven jungle plants are built and stand in the test map Palm Bay. **Next:** one line opens them, and
+  the rolling sea, for everybody's own worlds: `newKinds.open` in `sites/forge/src/new-kinds.ts`. It waits one release, so that
+  the Forge we could go back to can open such worlds. The rest is written down here for later, while the Forge session works
+  on [the water](forge-water.md).
 - **Related:** [the whole plan for plants, biomes and sizes](forge-vegetation-and-models.md). This page only says how far it
   is and what comes next.
 
-## Built, waiting to be merged
+## Built
 
 - **The plant generator**, as a recipe of numbers: trunk, crown of leaves, how much each varies. No two alike.
-- **Coconut palm, tree fern and banana**, near, middle and far.
+- **Coconut palm, tree fern, banana, bamboo, sword fern, long grass and elephant ear**, near, middle and far.
 - **Far plants as pictures of themselves**, with a limit on how much memory all those pictures may take (about 22 MB).
 - **Real sizes** for oak, pine, fern, grass and the new plants. Saved worlds keep their trees as they are.
 

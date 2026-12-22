@@ -159,6 +159,9 @@ try {
     check("it measures, with the panel out of the picture", await until(async () => !await up(), 30000));
     check("the result comes up", await until(up, 200000));
     await page.waitForTimeout(2000); await pic("nature-2-result");
+    // For one release the new plants and the sea stay here (sites/forge/src/new-kinds.ts): no tool on this page keeps a copy.
+    const kept = await ev(() => ({ tools: ["fg-save", "fg-as", "fg-download", "fg-explore", "fg-plant"].filter((id) => window.__nswpTest.controls.run(id)), stored: Object.keys(localStorage).filter((k) => /^forge:([0-9a-f]{64}|last|list)$/.test(k)) }));
+    check("Palm Bay can't be kept as an own world", !kept.tools.length && !kept.stored.length, JSON.stringify(kept));
     const says = await ev(() => Object.fromEntries(window.__nswpTest.controls.view().sections.flatMap((s) => s.items).filter((i) => /^forge-route-/.test(i.id) && i.label).map((i) => [i.id.slice(12), i.label])));
     const views = Array.from({ length: 9 }, (_, i) => says["view-" + i] ?? ""); console.log("     " + [says.verdict, ...views].join("\n     "));
     check("a line for each of the nine views", ["beach", "surf", "reef", "palms", "jungle", "clearing", "ridge", "summit", "return"].every((name, i) => views[i].toLowerCase().includes(name)));

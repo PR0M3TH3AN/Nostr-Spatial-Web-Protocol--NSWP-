@@ -20,7 +20,12 @@ export async function reviewTrial(page, mode, load, run, tools, inspector, hud, 
   const close = async () => inspector.getByRole("button", { name: "Close", exact: true }).click();
   if (mode === "xr") {
     await hud.getByRole("button", { name: "Menu", exact: true }).click();
-    await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "look"));
+    // On a busy machine the page can still be setting itself up here and shut the menu again: open it until the button stands.
+    await page.waitForFunction(() => {
+      const button = [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll("button")].some((b) => /Enter VR/.test(b.textContent) && b.offsetParent);
+      if (!button) window.__nswpTest.hud.setOpen(true, "look");
+      return button;
+    }, undefined, { timeout: 60000, polling: 500 });
     await hud
       .getByRole("button", { name: /Enter VR/ })
       .first()

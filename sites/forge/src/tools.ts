@@ -1,4 +1,5 @@
-import { flora, isLow, realScale, species } from "./flora.js";
+import { flora, isGrown, isLow, realScale, species } from "./flora.js";
+import { newKinds } from "./new-kinds.js";
 import { receivers } from "./play-rules.js";
 import {plantTools,roadTools} from "./garden-tools.js";
 import {Workbench} from "./studio-bench.js";
@@ -717,7 +718,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   for(const kind of [...species,"erase"] as const) add({
     id:"fg-plant-"+kind,icon:kind==="erase"?"close":"raise",
     label:kind==="erase"?"Erase plants":flora[kind].action,
-    hidden:()=>group()==="forest"||kind!=="erase"&&(group()==="cover")!==isLow(kind),
+    hidden:()=>group()==="forest"||kind!=="erase"&&((group()==="cover")!==isLow(kind)||!newKinds.open&&isGrown(kind)),
     on:()=>b.tool==="plant"&&b.seed===kind,
     act(){
       const off=b.tool==="plant"&&b.seed===kind&&!b.selectedPlant&&!b.pickPlant;
