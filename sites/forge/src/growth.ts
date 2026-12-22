@@ -1,6 +1,6 @@
+import { flora, isSpecies } from "./flora.js";
 import type { Plant } from "./voxel/studio.js";
 
-export const species = ["pine", "oak", "fern", "grass"] as const;
 // Omitted style selects realistic at draw time, without rewriting saved kits.
 export const oakStyle = (form?: Growth) => form?.style || (form && Object.keys(form).length ? 0 : 3);
 export const oakStyles = ["Classic", "Low-poly", "Painterly", "Realistic"] as const;
@@ -45,7 +45,7 @@ export function garden(g: Garden) {
   if (!g || typeof g !== "object" || Array.isArray(g)) throw Error("Expected plant designs.");
   const out: Garden = {};
   for (const k of Object.keys(g) as Plant["kind"][]) {
-    if (!species.includes(k)) throw Error("Unknown species.");
+    if (!isSpecies(k)) throw Error("Unknown species.");
     out[k] = growth(g[k]!, k);
   }
   return out;
@@ -54,4 +54,4 @@ export function design(p: Plant, g?: Garden) {
   return p.form ?? g?.[p.kind];
 }
 export const plantHeight = (p: Plant, g?: Garden) =>
-  ((p.kind === "grass" || p.kind === "fern" ? 0.5 : 6) * (p.scale ?? 100) * (design(p, g)?.height ?? 100)) / 10000;
+  (flora[p.kind].height * (p.scale ?? 100) * (design(p, g)?.height ?? 100)) / 10000;

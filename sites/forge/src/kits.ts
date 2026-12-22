@@ -1,6 +1,7 @@
 import {pumpCollection} from "./catalog.js";
 import {streets} from "./road-data.js";
-import {species,oakStyle,oakStyles} from "./growth.js";
+import {oakStyle,oakStyles} from "./growth.js";
+import {species} from "./flora.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
