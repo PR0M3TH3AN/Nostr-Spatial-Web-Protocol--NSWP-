@@ -1349,8 +1349,13 @@ here has changed.
 **BitLogin asks sites to slow down, and the kit waits** (after kit 0.173.2).
 A sign-in address may refuse with `why: "slow"` when a site has asked for
 more in a minute or an hour than it gets. For a pass there is nothing to do:
-the kit asks again by itself, after 1, 2, 5, 15 and 40 minutes, says nothing
-of it, and `onHereAs` tells you when they are known. A post keeps what the
+the kit asks again by itself, after 1, 2, 5, 15 and 40 minutes, and
+`onHereAs` tells you when they are known. After kit 0.174.0 it does the same
+when the sign-in address doesn't answer at all, and tells the visitor once,
+and in You for as long as it lasts: "The room sees you as a guest for a
+moment. bitlogin.network is busy, trying again." (or "isn't answering"). For a world
+with a menu of its own, `passWait()` says why, or null, and
+`passWaitWords(wait, host)` gives the line. A post keeps what the
 visitor wrote, back in the box, with "One moment, then try again." If your
 world asks for a signature of its own (`signer.sign`), use
 `refusedWords("Your own words for a no.")` from `nswp-sdk/three` straight
