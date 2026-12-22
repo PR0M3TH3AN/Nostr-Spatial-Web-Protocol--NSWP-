@@ -5,6 +5,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **Opening a world on an older device can no longer replace your newer save.** With the network away, or the one relay with the newer save, the kit signed the device's old copy again as if it were new, and it went over what you had done elsewhere. Now a load signs nothing that was signed before, and nothing is sent until your relays have been asked. Where two devices both went on, the newer is used and the other is kept: the menu's You tab offers "Use your other save". For worlds: `load` says `away: true` where the account couldn't be asked, and `saves.others()` and `saves.useOther()` are new.
+
 ## 0.173.2
 
 - **The kit's plugin, cut for kit 0.173.2** (`plugins/bitportal-kit/`, version 0.173.2): nothing in it changed since kit 0.173.1, so there is nothing new to publish.
