@@ -30,7 +30,7 @@ const HELLO = "Hello! I'm the guide. This path is your first minute on the spati
 const BACK = "Welcome back. The rings are where you left them.";
 const RINGS = "Walk along the path. Each ring teaches one thing: stand in it, and it lights up.";
 const AFTER = "Then the doors ahead lead on. And the menu always has a way back home.";
-const MOVE = "Drag to look. Walk with W A S D, or point at the floor and press. In a headset, use the stick.";
+const MOVE = "Move the mouse to look, or drag on a touch screen. Walk with W A S D, or tap the floor. In a headset, use the stick.";
 
 const results = {};
 const fail = [];

@@ -29,7 +29,7 @@ export const GUIDE: Conversation = {
       options: [{ say: "And after all five?", to: "after" }, BACK],
     },
     move: {
-      says: "Drag to look. Walk with W A S D, or point at the floor and press. In a headset, use the stick.",
+      says: "Move the mouse to look, or drag on a touch screen. Walk with W A S D, or tap the floor. In a headset, use the stick.",
       do: [{ set: "met-guide" }],
       options: [BACK],
     },

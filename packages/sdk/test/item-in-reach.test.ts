@@ -67,6 +67,11 @@ describe("the item a link names", () => {
     expect(shown.item.id).toBe(MUG);
     expect(shown.group.position.y).toBe(0.5);
     expect(card.mock.calls[0]).toEqual(["Tin mug", `A mug of tea.\nMade by ${"a".repeat(8)}…\nPress it to take it.`]);
+    // Told how they play, it says how to take it: a click, a tap or the trigger; and again as that changes.
+    await itemInReach(asked({ card, way: "touch" }));
+    expect((card.mock.calls[1] as unknown as string[])[1]).toMatch(/\nTap it to take it\.$/);
+    expect(shown.words("casual")).toMatch(/\nClick it to take it\.$/);
+    expect(shown.words("headset")).toMatch(/\nPoint at it and pull the trigger to take it\.$/);
     shown.group.updateMatrixWorld(true);
     const top = new THREE.Box3().setFromObject(shown.thing).max.y - 0.5;
     expect(top).toBeGreaterThan(1);

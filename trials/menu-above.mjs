@@ -144,7 +144,7 @@ try {
     const soundRows = last.sections.find((s) => s.id === "sound")?.rows.map((r) => r.id) ?? [];
     check("has/in Sound the world says only what is its own", soundRows.every((id) => ["sound-piece", "sound-hear"].includes(id)), soundRows);
     const helpNote = last.sections.find((s) => s.id === "help")?.note ?? "";
-    check("has/in Help the world says its own sentence, not how to move", helpNote.length > 0 && helpNote.length <= 400 && !/Drag to look around/.test(helpNote), helpNote);
+    check("has/in Help the world says its own sentence, not how to move", helpNote.length > 0 && helpNote.length <= 400 && !/walk into a doorway to go through it/.test(helpNote), helpNote);
     const travel = last.sections.find((s) => s.id === "travel");
     check("has/the way home is not the world's to describe", !travel || !travel.rows.some((r) => ["home", "go-home", "back", "doors", "list"].includes(r.id)), travel?.rows.map((r) => r.id));
     check("has/the visitor's settings came down with the answer", v.inWorld.scale === 1.3, v.inWorld.scale);

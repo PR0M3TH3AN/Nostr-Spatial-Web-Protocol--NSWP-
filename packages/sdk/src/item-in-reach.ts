@@ -11,13 +11,21 @@
  * Where the place doesn't take it, the visitor has items off, they blocked its maker, no note of it is found, its model
  * can't be drawn or there is no clear floor for it, there is one quiet line and the visit is as any other.
  */
-import { itemCoordinate, type Item } from "@nswp/core";
+import { itemCoordinate, type Item, type PlayingWay } from "@nswp/core";
 import * as THREE from "three";
 import { showsItems } from "./item-store.js";
 import type { Items } from "./items.js";
 import { MeshBuilder } from "./mesh.js";
 import { addPlinth } from "./models.js";
 import type { Footprint } from "./solids.js";
+
+/** How it is taken, as each way of playing presses it. */
+export const TAKE_IT: Readonly<Record<PlayingWay, string>> = {
+  headset: "Point at it and pull the trigger to take it.",
+  intense: "Click it to take it.",
+  casual: "Click it to take it.",
+  touch: "Tap it to take it.",
+};
 
 /** The one line for an item that isn't shown, whatever the reason: it says nothing of whose choice that was. */
 export const NOT_SHOWN = "The item you came to see isn't shown here.";
@@ -115,6 +123,8 @@ export interface ItemInReachOptions extends ReachSpotOptions {
   floor?: number;
   /** What its plinth is made of: the place's own metal. */
   material: THREE.Material;
+  /** How the visitor plays now (`controls.moving()`), for the card's last line. Left out, "Press it to take it." */
+  way?: PlayingWay;
   /** Its card: a sprite with these words, made as the place makes its signs (its `scale.x` is its width). Left out, no card. */
   card?(heading: string, words: string): THREE.Object3D;
 }
@@ -129,6 +139,8 @@ export type ItemInReach =
       thing: THREE.Object3D;
       /** What nobody walks through. */
       footprint: Footprint;
+      /** The card's words for another way of playing: for a page that draws it again as they put a headset on. */
+      words(way?: PlayingWay): string;
     }
   | { ok: false; said: string; why: "no item" | "items off" | "not taken here" | "blocked" | "no note" | "no model" | "no floor" };
 
@@ -182,8 +194,8 @@ export async function itemInReach(o: ItemInReachOptions): Promise<ItemInReach> {
     model.rotation.y += note.fits.includes("head") ? Math.PI - 0.5 : -0.5;
     thing.add(model);
     group.add(thing);
-    const words = `${note.summary ? `${note.summary}\n` : ""}Made by ${maker.slice(0, 8)}…\nPress it to take it.`;
-    const card = o.card?.(note.title, words);
+    const words = (way?: PlayingWay) => `${note.summary ? `${note.summary}\n` : ""}Made by ${maker.slice(0, 8)}…\n${way ? TAKE_IT[way] : "Press it to take it."}`;
+    const card = o.card?.(note.title, words(o.way));
     if (card) {
       // To the right of the way they face, or the left: the card moves back towards the middle of a narrow view.
       const [dx, dz, yaw] = [spot.x - o.at[0], spot.z - o.at[1], o.yaw * RAD];
@@ -192,7 +204,7 @@ export async function itemInReach(o: ItemInReachOptions): Promise<ItemInReach> {
       card.position.set(-Math.sign(aside) * inward, (small ? PLINTH_TOP : 0) + h + 0.42, 0);
       group.add(card);
     }
-    return { ok: true, item: note, group, thing, footprint };
+    return { ok: true, item: note, group, thing, footprint, words };
   } catch {
     return no("no model");
   }

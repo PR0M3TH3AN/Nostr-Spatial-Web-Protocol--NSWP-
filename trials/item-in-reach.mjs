@@ -110,6 +110,8 @@ try {
     await v.page.waitForTimeout(1200);
     const seen = await v.ev(() => window.__nswpTest.itemInReach());
     check(`${on}: in reach, off the way straight ahead, and all of it in view`, !!seen && seen.far <= 3.9 && Math.abs(seen.aside) > 0.5 && seen.inView, seen);
+    const says = await v.ev(() => window.__nswpTest.state.itemInReach?.says);
+    check(`${on}: its card says how to take it here`, says === (phone ? "Tap it to take it." : "Click it to take it."), says);
     const hand = await v.ev(() => window.__nswpTest.state.holding ?? null);
     check(`${on}: nothing in hand by the link alone, and it is offered in the Bag`, !hand && (await v.offeredInBag()), hand);
     await v.page.screenshot({ path: join(SHOTS, `item-in-reach-${phone ? "phone" : "desk"}.png`) });

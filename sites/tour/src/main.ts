@@ -11,8 +11,8 @@ import { startWorld } from "../../shared/world.js";
 import { hypot } from "@nswp/core";
 
 const stops: [string, string][] = [
-  ["1 of 5: Looking", "Drag to look around. In a headset, just look."],
-  ["2 of 5: Moving", "Walk with W, A, S, D. Or point at the floor and select, and you step there. Step to the next ring."],
+  ["1 of 5: Looking", "Move the mouse to look around, or drag on a touch screen. In a headset, just look."],
+  ["2 of 5: Moving", "Walk with W, A, S, D, or tap the floor on a touch screen. In a headset, use the stick. Go to the next ring."],
   ["3 of 5: Doors", "Every way out of a place is an arch like the one on your left. The sign above it says where it leads."],
   ["4 of 5: Before you go", "Going through a door first shows a plain page with the real address. Nothing loads from the other place until you agree."],
   ["5 of 5: Home", "The menu always has a way back to the room you came from. Your headset's own button always gets you out, too."],

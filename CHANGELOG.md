@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The words tell you what your hands should do.** The card over an item a link brought you to says "Click it", "Tap it" or, in a headset, "Point at it and pull the trigger". Help and the Tour said "Drag to look around", which does nothing with a mouse until you choose casual: they now say to move the mouse, and to drag on a touch screen. For worlds: `itemInReach` takes `way` and gives back `words(way)`.
 - **When part of a world stops working, the visitor is told where to read why.** The line said at that moment now ends "Help has a fault log you can copy." A world that says `WORLD_PART_STOPPED`, as the template does, has it with no change.
 - **Our worlds stand the item a link names** (the one shop, 2026-12-21): on a plinth a step or two from where the visitor arrives, off the way straight ahead, with a card of its own note's words, for that visitor alone. A click, a tap or a trigger on it takes it, as any thing offered. Where the world refuses it, items are off, its maker is blocked or no note is found, one quiet line says it isn't shown here (`itemInReach` in `nswp-sdk/home`). Signing in from the world and coming back keeps it (`portal.ask`).
 - **What is said while the menu is open on your arm lies along it,** just below its bar. It stood upright there, so it was seen slanted across the menu's own buttons.

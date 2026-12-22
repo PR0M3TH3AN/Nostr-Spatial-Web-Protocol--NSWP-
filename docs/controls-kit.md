@@ -3463,7 +3463,8 @@ and it goes as that first row does (`portal.main`).
   stands there whatever the kit thinks of the place; the console says once
   what is wrong with it, if anything is.
 - **The one item a link names** (`Arrival.item`; protocol 02, "A door to one
-  thing") stands near the arrival too, off the way straight ahead:
+  thing") stands near the arrival too, off the way straight ahead, its card
+  saying how to take it ("Click it", "Tap it", or the trigger; `way`):
   `itemInReach` in `nswp-sdk/home` looks it up, checks it and gives its plinth,
   the item and its card, or one quiet line. Drawing it takes nothing: a press
   on it is the world's to answer, as for any thing it offers. Taking it signs
