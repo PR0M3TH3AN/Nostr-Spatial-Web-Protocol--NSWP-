@@ -2263,7 +2263,7 @@ after a restart.
 5. Leave VR: the world is where you left it.
 Send what you saw at 2 and 3, and the log lines.
 
-## Checks 111 to 118: getting there without typing (2026-12-22)
+## Checks 111 to 121: getting there without typing (2026-12-22)
 
 You never type an address on the Quest. Each check below starts from a door, a menu or a button.
 
@@ -2366,7 +2366,7 @@ What follows from it: [BitBrowser as smooth as the Quest's browser](backlog/bitb
 [the ground follows the hand](backlog/forge-ground-follows-the-hand.md).
 
 **Still wanted, when the orchestrator says a new build is ready:** part A in BitBrowser and in the Quest's own browser, on the
-same evening. **Part B is ready now:** the Forge's faster ground is live since 2026-12-22 (now Forge 971616bc). Part A goes to
+same evening. **Part B is ready now:** the Forge's faster ground is live since 2026-12-22 (now Forge ec0fc1ac). Part A goes to
 BitPulse when you press Send, and the orchestrator reads it there. Part B sends nothing.
 
 **A. Bellwater, once in each browser (about four minutes)**
@@ -2503,3 +2503,19 @@ button is hard to hit.
 
 **Say:** whether the dot is easy to find on the menu and on the door, whether the line seems to come from the controller,
 and whether either was ever in your way.
+
+## 121. The empty room, in both browsers (two minutes in each; live since 2026-12-22, Forge ec0fc1ac)
+
+One small cube, and a load that grows in steps. It shows how much each browser can carry before pictures come late, with none of
+the Forge's own work in the way. It sends nothing. Do it on the same evening in BitBrowser and in the Quest's own browser.
+
+1. Go to the Forge by its door in Cyberspace or from your list of places, and press **VR**. On the wrist, choose
+   **Travel → Quest tests**, if that panel isn't in front of you already.
+2. **Before you press, point at the panel.**
+   - Expect: a short white line at your hand and a small dot on the panel. Over the map: neither.
+3. **Press Empty room.** Look straight ahead and touch nothing until it says it's done.
+   - Expect: it starts by itself after a few seconds and counts its steps. Opening a menu stops it.
+4. **When the result stands there, take a picture of the whole panel.** Then do the same in the other browser.
+
+**Say:** which picture is from which browser, whether anything flickered or went black, and whether you could read the panel. If
+it says "This browser stopped drawing for a moment", press **Again** and say that it happened.
