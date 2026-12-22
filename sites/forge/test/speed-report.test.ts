@@ -398,7 +398,7 @@ it("leaves the load unknown when the browser can't, won't or never answers, and 
 
 const parts = [360, 1390, 1490, 600, 700, 300, 400, 20, 120, 10, 110, 200, 300];
 const steps: Steps = {
-  loops: 220, loopsFrom: "measured", frameParts: Array.from({ length: 12 }, (_, i) => (i === 4 ? null : parts)),
+  loops: [220, 180, 204], loopsFrom: "measured", frameParts: Array.from({ length: 12 }, (_, i) => (i === 4 ? null : parts)),
   vr: { hz: 72, foveationLevel: 2, cpuLevel: 4, gpuLevel: 4, cpuMHz: [1382, 1382], busiestCorePct: [70, 95], overlapFrames: false, positionAgeMs: [5560, 6950, 6812] },
 };
 const twelve: Readout = {
@@ -409,7 +409,7 @@ const loaded: Measured = { ...plain, graphics: "bitbrowser", chips: twelve.rows.
 
 it("builds the added-load report from the speed test's fields and its own, in their order", () => {
   const body = stepsReport(twelve, loaded, { ran }, build)!;
-  expect(body).toMatchObject({ v: 5, test: "steps", map: "bellwater640", synthetic: true, seconds: 5, warmupS: 10, workAdded: 300, loops: 220, loopsFrom: "measured", ran, load: worked });
+  expect(body).toMatchObject({ v: 5, test: "steps", map: "bellwater640", synthetic: true, seconds: 5, warmupS: 10, workAdded: 300, loops: [220, 180, 204], loopsFrom: "measured", ran, load: worked });
   expect(Object.keys(body)).toEqual([
     ...Object.keys(speedReport(views, plain, no, build)!).slice(0, -2), "workAdded", "loops", "loopsFrom", "vr", "rows", "frameParts"]);
   expect(body.vr).toEqual(steps.vr);

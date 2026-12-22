@@ -273,8 +273,8 @@ it("releases the hold when a local run is stopped", async () => {
   expect(running() || forge.frameBudget.holding).toBe(false);
 });
 
-/** A BitBrowser whose graphics take 10 ms, and a hundredth of a millisecond more for each loop of the added load. */
-function stepped(o: { gpu?: boolean; vr?: object | null } = {}) {
+/** A BitBrowser whose graphics take 10 ms, and `cost` hundredths of a millisecond more for each loop of the added load. */
+function stepped(o: { gpu?: boolean; vr?: object | null; cost?: () => number } = {}) {
   vi.spyOn(loadTest, "offered").mockReturnValue(true);
   const run = setup(72), calls: string[] = [];
   const mesh = () => run.kit.scene.getObjectByName("forge-added-load") as Mesh<never, RawShaderMaterial> | undefined;
@@ -295,7 +295,7 @@ function stepped(o: { gpu?: boolean; vr?: object | null } = {}) {
   const gpuTime = (s: number) => {
     if (open) return Promise.resolve(null);
     open = true;
-    const gpuMs = 1000 + loops();
+    const gpuMs = 1000 + Math.round(loops() * (o.cost?.() ?? 1));
     return new Promise((done) => setTimeout(() => { open = false; done({ gpuMs, gpuMHz: 492, gpuPct: 87, stale: 3, route: "base", width: 1680, height: 1760, samples: 4 }); }, s * 1000 + 400));
   };
   vi.stubGlobal("nswp", { can: (n: string) => n === "load" || (n === "gpuTime" && o.gpu !== false), load, gpuTime });
@@ -306,7 +306,8 @@ const vr = { hz: 72, foveationLevel: 2, cpuLevel: 4, gpuLevel: 4, cpuMHz: [1382,
 const said = (e: { label?: unknown }) => { const l = e.label as string | (() => string); return typeof l === "function" ? l() : l; };
 
 it("measures three places four times each, with only the load that step adds, and leaves nothing behind", async () => {
-  const w = stepped(), added: [number, number][] = [];
+  // The second place's graphics clock runs at half the speed: half as much there costs the same.
+  const w: ReturnType<typeof stepped> = stepped({ cost: () => (w.forge.benchmarkLanding.mock.calls.length === 2 ? 2 : 1) }), added: [number, number][] = [];
   w.entries["forge-steps"].act();
   expect(said(w.item("-about-0") as never)).toMatch(/^Three places, each measured four times/);
   const start = w.forge.testClock.gpu.take.bind(w.forge.testClock.gpu);
@@ -315,18 +316,18 @@ it("measures three places four times each, with only the load that step adds, an
   await vi.advanceTimersByTimeAsync(150000);
   expect(w.running()).toBe(false);
   expect(w.forge.benchmarkLanding.mock.calls.map((a) => a.slice(0, 3))).toEqual([[0, 0, -24], [-122, -40, 0], [296, 12, 90]]);
-  // Each step takes the clock as it begins and as it ends: the last 24 are the twelve steps.
-  const steps = added.slice(-24);
-  const loops = steps[4][1];
-  expect(loops).toBeGreaterThanOrEqual(250);
-  expect(loops).toBeLessThanOrEqual(350);
-  expect(steps).toEqual([0, 1, 2].flatMap(() => [[0, 0], [0, 0], [3, 0], [3, 0], [0, loops], [0, loops], [0, 0], [0, 0]]));
   expect([w.forge.testClock.added, w.mesh()]).toEqual([0, undefined]);
   // One reading for the whole test. Between steps one answer is thrown away; the one kept is asked as the step stops counting.
   expect(w.calls).toEqual(["start", ...Array.from({ length: 11 }, () => ["step after", "step"]).flat(), "step after", "end after"]);
   w.press("-save");
   const file = w.save.mock.calls[0][0];
   expect(w.save.mock.calls[0][1]).toBe("forge-added-load-640.json");
+  const { loops } = file as { loops: number[] };
+  expect(loops.map((n, i) => Math.abs(n * [1, 2, 1][i] - 300) <= 50)).toEqual([true, true, true]);
+  // Each step takes the clock as it begins and as it ends. Finding the amount takes it too, with no page work, just before its step.
+  for (const n of loops) expect(added.filter(([work, l]) => !work && l === n).length).toBeGreaterThanOrEqual(2);
+  expect(added.filter(([work]) => work)).toEqual(Array(6).fill([3, 0]));
+  expect(added.slice(-4)).toEqual([[0, loops[2]], [0, loops[2]], [0, 0], [0, 0]]);
   expect(file).toMatchObject({ kind: "forge-added-load", loops, loopsFrom: "measured", vr, load: { seconds: 90 }, readout: { test: "steps", seconds: 5, warmupS: 1 } });
   expect(file.readout.rows.map((r: { name: string }) => r.name).slice(0, 5)).toEqual(
     ["fires, as it is", "fires, more page work", "fires, more graphics", "fires, as it is again", "forest, as it is"]);

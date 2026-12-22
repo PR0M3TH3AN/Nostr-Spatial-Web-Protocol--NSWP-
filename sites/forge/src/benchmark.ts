@@ -1,6 +1,6 @@
 import { sampleView } from "./scene-benchmark.js";
 export { sampleView };
-import { AddedLoad, disturbedLine, findLoops, loadSteps, loadTest, loadViews, partsLine, stepsLines, stepsVerdict, vrLine } from "./added-load.js";
+import { AddedLoad, disturbedLine, findLoops, fixedLoops, loadSteps, loadTest, loadViews, partsLine, stepsLines, stepsVerdict, vrLine, type Steps } from "./added-load.js";
 import { inBitBrowser } from "./ran.js";
 import { chipLine, DrawnRun, drawnLine, graphicsTime, knownRate, SpeedShare, visitLine, watchVR } from "./speed-report.js";
 import { runningBuild } from "nswp-sdk/three";
@@ -78,7 +78,7 @@ export function installBenchmark(
     aborted = false;
     lines = undefined;
     const steps = loaded, seconds = steps ? stepS : viewS, stops = steps ? loadViews.map((v) => route.find(([name]) => name === v)!) : route;
-    let extra: AddedLoad | undefined, amount: Awaited<ReturnType<typeof findLoops>> | undefined;
+    let extra: AddedLoad | undefined, amount: Pick<Steps, "loops" | "loopsFrom"> | undefined;
     let hold: ReturnType<typeof holdDetail> | undefined;
     forge.testClock.gpu.stop();
     const simple = lowPoly(),
@@ -158,17 +158,18 @@ export function installBenchmark(
             guard();
           }
         };
+        const measure = async (loops: number) => {
+          extra!.graphics(loops);
+          await pass(settleS);
+          forge.testClock.gpu.take();
+          const [told] = await Promise.all([graphicsTime(2), pass(2)]), own = forge.testClock.gpu.take();
+          guard();
+          return told ?? own;
+        };
         if (extra && !amount) {
-          const tries: [number, number][] = [];
-          amount = await findLoops(async (loops) => {
-            extra!.graphics(loops);
-            await pass(settleS);
-            forge.testClock.gpu.take();
-            const [told] = await Promise.all([graphicsTime(2), pass(2)]), own = forge.testClock.gpu.take();
-            guard();
-            return told ?? own;
-          }, undefined, tries);
-          log.tries(tries);
+          const timed = await measure(0) !== null;
+          if (!timed && fixedLoops === null) throw Error("This browser can't time graphics. Use BitBrowser");
+          amount = { loops: [], loopsFrom: timed ? "measured" : "fixed" };
           drawn = new DrawnRun(xr, forge.tileSmoothing, undefined, amount);
         }
         for (let step = 0; step < (steps ? loadSteps.length : 1); step++) {
@@ -178,7 +179,15 @@ export function installBenchmark(
             frames.length = 0;
             prev = performance.now();
             count();
-            extra!.set(step, amount!.loops);
+            extra!.set(step, 0);
+            if (step === 2) {
+              const tries: [number, number][] = [], { loops, loopsFrom } = amount!;
+              loops.push(loopsFrom === "fixed" ? fixedLoops! : await findLoops(measure, loops.at(-1), tries));
+              if (tries.length) log.tries(tries);
+              extra!.set(step, loops.at(-1)!);
+              frames.length = 0;
+              prev = performance.now();
+            }
             await pass(settleS);
             await settle(true);
           } else await wait(250);

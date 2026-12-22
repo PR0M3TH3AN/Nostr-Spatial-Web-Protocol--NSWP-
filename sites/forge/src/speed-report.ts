@@ -307,7 +307,7 @@ export function stepsReport(r: Readout, more: Measured, choice: { ran: Ran }, bu
   if (!whole || !more.steps || r.mapName !== "bellwater640" || r.rows.length !== 12) return;
   const { keep: _, rows, ...top } = whole, { loops, loopsFrom, vr, frameParts } = more.steps;
   // An amount can only have been measured by a browser that times graphics.
-  if (loopsFrom === "measured" && !more.graphics) return;
+  if (loopsFrom === "measured" && !more.graphics || loops.length !== 3) return;
   const headset = choice.ran.browser === "bitbrowser" && choice.ran.device in quests;
   return {
     ...top, v: 5 as const, test: "steps" as const,

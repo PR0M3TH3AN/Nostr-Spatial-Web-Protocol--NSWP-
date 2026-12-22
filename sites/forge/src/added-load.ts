@@ -39,7 +39,8 @@ export type Parts = number[];
 const partNames = ["frameMs", "pageMs", "commandsMs", "copyMs", "askMs", "waitMs"] as const;
 const vrNames = ["hz", "foveationLevel", "cpuLevel", "gpuLevel", "cpuMHz", "busiestCorePct", "overlapFrames", "positionAgeMs"] as const;
 
-export type Steps = { loops: number; loopsFrom: "measured" | "fixed"; vr: Vr | null; frameParts: (Parts | null)[] | null };
+/** `loops`: how much graphics was added at each of the three places. */
+export type Steps = { loops: number[]; loopsFrom: "measured" | "fixed"; vr: Vr | null; frameParts: (Parts | null)[] | null };
 
 const number = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
 const numbers = (x: unknown, n: number) => (Array.isArray(x) && x.length === n && x.every((v) => number(v) !== null) ? (x as number[]) : null);
@@ -111,30 +112,31 @@ void main() {
 
 const aim = 3, most = 4096;
 /**
- * How many loops add about 3 ms of graphics here. `measure` draws with that many for a while and gives the graphics
- * time, or null where the browser can't time it.
+ * How many loops add about 3 ms of graphics at this place, now. `measure` draws with that many for a while and gives
+ * the graphics time. Found with the load running, as its step begins: a graphics chip changes its clock with what it is
+ * given, so an amount found once, or between plain pictures, can cost several times more or less when it is used.
+ * Without a perfect fit it is the nearest one tried; the result gives what the step really cost.
  */
-export async function findLoops(measure: (loops: number) => Promise<number | null>, fixed = fixedLoops, tries: [number, number][] = []): Promise<Pick<Steps, "loops" | "loopsFrom">> {
-  let before = await measure(0);
-  if (before === null) {
-    if (fixed === null) throw Error("This browser can't time graphics. Use BitBrowser");
-    return { loops: fixed, loopsFrom: "fixed" };
-  }
-  let loops = 16;
-  for (let i = 0; i < 7; i++) {
-    // With a plain one on each side: a graphics chip that speeds up or slows down meanwhile would pass for the load.
-    const now = await measure(loops), after = await measure(0);
-    if (now === null || after === null) throw Error("Graphics time didn't come");
-    const grew = now - (before + after) / 2;
-    before = after;
+export async function findLoops(measure: (loops: number) => Promise<number | null>, from = 16, tries: [number, number][] = []): Promise<number> {
+  const timed = async (loops: number) => {
+    const ms = await measure(loops);
+    if (ms === null) throw Error("Graphics time didn't come");
+    return ms;
+  };
+  const plain = await timed(0);
+  let loops = from, best = from, off = Infinity;
+  for (let i = 0; i < 6; i++) {
+    const grew = await timed(loops) - plain, wrong = Math.abs(grew - aim);
     tries.push([loops, +grew.toFixed(2)]);
-    if (Math.abs(grew - aim) <= 0.5) return { loops, loopsFrom: "measured" };
+    if (wrong < off) [best, off] = [loops, wrong];
+    if (wrong <= 0.5) break;
     // Too little to tell from chance: a big step. Otherwise in proportion.
     const next = Math.min(most, Math.max(1, Math.round(loops * (grew < 0.4 ? 6 : Math.min(6, aim / grew)))));
     if (next === loops) break;
     loops = next;
   }
-  throw Error("Graphics time didn't settle");
+  if (off >= aim) throw Error("Graphics time didn't settle");
+  return best;
 }
 
 /** A frame's time over a whole step, which shows less than a refresh; the middle frame only moves by whole ones. */

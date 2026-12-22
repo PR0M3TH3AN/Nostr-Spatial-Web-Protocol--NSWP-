@@ -38,15 +38,19 @@ it("takes a step's frame parts in one order, or none of them", () => {
 
 it("finds the amount that adds about 3 ms, whatever the headset's speed, and gives up rather than guess", async () => {
   for (const each of [0.001, 0.01, 0.2, 1.5]) {
-    const asked: number[] = [], { loops, loopsFrom } = await findLoops(async (n) => { asked.push(n); return 10 + n * each; });
-    expect([loops * each > 2.4 && loops * each < 3.6, loopsFrom, asked[0]]).toEqual([true, "measured", 0]);
+    const asked: number[] = [], loops = await findLoops(async (n) => { asked.push(n); return 10 + n * each; });
+    expect([loops * each > 2.4 && loops * each < 3.6, asked[0], asked.lastIndexOf(0)]).toEqual([true, 0, 0]);
   }
   // Nothing it draws costs anything, or one loop is already too much.
   await expect(findLoops(async () => 10)).rejects.toThrow("didn't settle");
   await expect(findLoops(async (n) => 10 + n * 9)).rejects.toThrow("didn't settle");
   await expect(findLoops(async (n) => (n ? null : 10))).rejects.toThrow("didn't come");
-  await expect(findLoops(async () => null, null)).rejects.toThrow("can't time graphics");
-  expect(await findLoops(async () => null, 220)).toEqual({ loops: 220, loopsFrom: "fixed" });
+  // A chip that runs faster the more it is given: each try is judged with that much running.
+  const clocked = await findLoops(async (n) => 10 + n * (n > 100 ? 0.01 : 0.03));
+  expect(clocked * (clocked > 100 ? 0.01 : 0.03)).toBeCloseTo(3, 0);
+  // Begins where the last place ended, and keeps the nearest when nothing fits well.
+  const seen: number[] = [], nearest = await findLoops(async (n) => { seen.push(n); return n ? (n > 200 ? 14.2 : 11.6) : 10; }, 180);
+  expect([seen[1], nearest]).toEqual([180, seen.find((n) => n > 200)]);
 });
 
 const rows = (ms: number[][]) => ["fires", "forest", "tower"].slice(0, ms.length).flatMap((name, v) => ms[v].map((n, i) => ({ name: name + " " + (i + 1), fps: 1000 / n, gpuMs: i === 2 ? 13.1 + v : 10 }) as ReadoutRow));
