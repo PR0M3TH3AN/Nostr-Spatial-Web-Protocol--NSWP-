@@ -1348,6 +1348,18 @@ world asks for a signature of its own (`signer.sign`), use
 after a null: it gives that sentence when that is why, and
 `refusedForNow()` says whether it was, so you can keep what they made.
 
+**A payment being answered is kept open** (after kit 0.174.0). While a
+payment, a tip, a wallet send or a purchase is waiting for the visitor's
+answer, the kit puts nothing else to them and opens no other page of their
+sign-in address. The payment comes to the front, and the world says "Finish
+the payment that's open first." What was asked comes back at once, not asked:
+null, or `{ is: "refused", words }` from `payAnswer`, `tipAnswer`,
+`walletSendAnswer` and `buyAnswer`, with that sentence to show
+(`refusedWords` gives it too). It is over as soon as the payment is answered,
+its window is closed or its time has run out. If your world opens the sign-in
+address some way of its own, ask `signer.paymentFirst()` at the press, and do
+nothing where it is true: the line is already being said.
+
 A tab of yours that says to sign in can have the same press right there:
 `controls.add(signInHere(controls, "my-tab"))` (from `nswp-sdk/ui`), before
 the tab's other rows, puts a **Sign in, at bitlogin.network** row at its top,

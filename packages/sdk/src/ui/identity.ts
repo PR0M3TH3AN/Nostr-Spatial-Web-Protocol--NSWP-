@@ -507,6 +507,13 @@ export function worldPeople(): People {
 }
 
 /**
+ * Whether a payment is open, so that a press that would open another of the sign-in address's pages does nothing: the
+ * payment comes to the front, and the kit says to finish it first (`WorldSigner.paymentFirst`). False for a signer of
+ * an older shape, handed over.
+ */
+export const paymentIsOpen = (signer: WorldSigner): boolean => signer.paymentFirst?.() === true;
+
+/**
  * Whether a "Sign in" press is wanted where a tab says to sign in (signInHere): a sign-in address was named and the
  * visitor isn't signed in with it. Decided here and nowhere else, so that a guest's account can change it (one is
  * being designed: a guest's row would become "Secure your account", or go where a guest can use the tab).
@@ -570,6 +577,7 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
       if (signer.retry()) return controls.say(`Asking ${host} again. It has ten seconds to answer.`);
       return controls.say(unansweredWords(signer));
     }
+    if (paymentIsOpen(signer)) return;
     // In a headset: their phone (BitLogin's "Way 1"), its page outside VR for a moment, and back in one press. Where
     // the browser shows windows in VR (BitBrowser), BitLogin's own sign-in window instead, as a desk gets it (passkey
     // or password, or making an account), over the world with VR going on; it closes itself once they are signed in
@@ -596,6 +604,7 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
   };
   /** "Secure this account": the sign-in address's own page, in the panel the visitor's client draws, where there is one. */
   const secure = () => {
+    if (paymentIsOpen(signer)) return;
     if (opts.presenting?.()) {
       outOfVr(controls, () => ({ shown: askClientForSignIn("secure"), gone: whenScreenGone(true) }), "secure");
       return;
@@ -645,6 +654,7 @@ function signedOutStuck(signer: WorldSigner): string {
  * the phone scans. In a headset, out of VR for a moment and back in one press.
  */
 function signInByPhone(controls: Controls, signer: WorldSigner, opts: { presenting?: () => boolean }): void {
+  if (paymentIsOpen(signer)) return;
   outOfVr(
     controls,
     () => {
@@ -673,6 +683,7 @@ export function otherSignInAction(controls: Controls, opts: { presenting?: () =>
     short: "Sign in",
     hidden: () => signer.state === "none" || (signer.state === "unlocked" && signer.guest !== true) || signer.asking || signer.unanswered,
     act: () => {
+      if (paymentIsOpen(signer)) return;
       const host = signer.host ?? "your own client";
       if (opts.presenting?.()) {
         outOfVr(controls, () => ({ shown: signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in");
@@ -701,6 +712,7 @@ export function keepGuestAction(controls: Controls, opts: { presenting?: () => b
     short: "Keep",
     hidden: () => !(signer.state === "unlocked" && signer.guest === true),
     act: () => {
+      if (paymentIsOpen(signer)) return;
       const host = signer.host ?? "Your sign-in address";
       if (opts.presenting?.()) {
         if (windowsShownInVr()) {
@@ -738,6 +750,7 @@ export function switchAccountAction(controls: Controls, opts: { presenting?: () 
     short: "Switch",
     hidden: () => !(signer.state === "unlocked" && signer.guest !== true),
     act: () => {
+      if (paymentIsOpen(signer)) return;
       const host = signer.host ?? "your sign-in address";
       const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("switch") || signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in").shown;
       if (!shown && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);
@@ -775,6 +788,7 @@ export function accountAction(controls: Controls, opts: { presenting?: () => boo
     // Their things are a signed-in visitor's or a guest's: signed out, "Other ways to sign in" is the way there.
     hidden: () => !signer.panel || signer.state !== "unlocked",
     act: () => {
+      if (paymentIsOpen(signer)) return;
       const host = signer.host ?? "your sign-in address";
       const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("account"), gone: whenScreenGone(true) }), "wallet").shown;
       if (!shown && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);
@@ -801,6 +815,7 @@ export function filesAction(controls: Controls, opts: { presenting?: () => boole
     hidden: () => signer.state !== "unlocked" || (!signer.panel && !signer.vr.includes("files")),
     act: () => {
       if (signer.vr.includes("files")) return controls.signal("show:bl-files");
+      if (paymentIsOpen(signer)) return;
       const host = signer.host ?? "your sign-in address";
       const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("files"), gone: whenScreenGone(true) }), "files").shown;
       if (!shown && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);
@@ -824,6 +839,7 @@ export function libraryAction(controls: Controls, opts: { presenting?: () => boo
     short: "Purchases",
     hidden: () => !signer.panel || signer.state !== "unlocked",
     act: () => {
+      if (paymentIsOpen(signer)) return;
       const host = signer.host ?? "your sign-in address";
       const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("library"), gone: whenScreenGone(true) }), "wallet").shown;
       if (!shown && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);
@@ -848,6 +864,7 @@ export function walletAction(controls: Controls, opts: { presenting?: () => bool
     hidden: () => signer.state !== "unlocked" || (!signer.panel && !signer.vr.includes("wallet")),
     act: () => {
       if (signer.vr.includes("wallet")) return controls.signal("show:bl-wallet");
+      if (paymentIsOpen(signer)) return;
       const host = signer.host ?? "your sign-in address";
       const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("wallet"), gone: whenScreenGone(true) }), "wallet").shown;
       if (!shown && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);

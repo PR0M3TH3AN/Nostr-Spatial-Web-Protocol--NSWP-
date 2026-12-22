@@ -9,7 +9,7 @@
  * - `paid`: by their sign-in address's own word; `proven` is whether `preimage` really is the invoice's proof;
  * - `declined`: certain that nothing was paid: they said no, or were never asked, or let a question drawn here go by;
  * - `refused`: it ended with no payment told of. Not certain. `words` are the sign-in address's own, to show, where it
- *   gave any;
+ *   gave any. Or it was never asked, since another payment is open, and the words say to finish that one first;
  * - `unanswered`: nothing was heard in time. It may have been paid: never offer to pay again without saying so.
  */
 export type PayAnswer =
