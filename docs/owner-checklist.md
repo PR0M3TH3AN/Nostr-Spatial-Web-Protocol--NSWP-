@@ -25,11 +25,9 @@ your BitRelay allowance; the kit plugin 0.166.1; and the BitUnlock steps up to l
   35 that day), so don't make it permanent; it ends at the next restart. Every download is checked before it is used.
 - [ ] **5. Restart the router,** when the orchestrator says so, probably 2026-12-22. Not before: it would interrupt the
   overnight BitBrowser build and every session.
-- [ ] **7. The real payment tests: ready for you (2026-12-21, evening).** Two purchases of 100 sats, in Brave on the laptop,
-  paid by you: one with any Lightning wallet, one with BitLogin's own. You need 150 sats at one mint for the second, and
-  about 180 of the 200 comes back to your store's wallet. Never pay more than 300 in all. The orchestrator has sent you the
-  steps. The test page is running: do them on the evening of
-  2026-12-21 whenever it suits you, and tell the orchestrator when you're done. It stops the page afterwards.
+- [x] **7. The real payment tests: done** (2026-12-21, evening). You bought both test products with real sats, one with an
+  ordinary Lightning wallet and one with BitLogin's own. Each was charged once, pressing Buy again charged nothing, and
+  neither can be bought any more.
 
 ## In the headset (about 30 minutes, in this order)
 
