@@ -6,7 +6,9 @@
 - **Who:** the Forge session.
 - **Asked for by Adam too,** 2026-12-22: "fix each of those issues so we can delete and find missing worlds and other
   usability things."
-- **State (2026-12-22):** built with deleting and bringing back, in a pull request of its own; not live yet.
+- **State (2026-12-22):** **live** since 16:25, with deleting and bringing back (pull request 2174, Forge build a6ac5dbd). Tried
+  with a made-up account only. After 2,000 saves "Keep looking" goes on. Reading less is still open: a full look reads
+  about 78 MB per relay for 2,000 saves.
 - **BitLogin asks nothing.** It opens and writes a world's own saves without a question, for the site they belong to (read in
   its code at `179f64b`: `packages/widget/src/embedded/signer.ts`). It writes at most 6 a minute; a deletion is 2.
 
