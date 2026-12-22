@@ -37,6 +37,7 @@ import {
   merge,
   title,
   deleted,
+  deleteQuestion,
   living,
   mergeMarks,
   type Document,
@@ -53,7 +54,7 @@ import { initialSea, landscapeWorld, terrainChoices, type TerrainChoice } from "
 import { stateRoot, type Recipe } from "./voxel/recipe.js";
 
 import { browser } from "./browse.js";
-import { type Door } from "./doors.js";
+import { catalog, currentDoors, type Door } from "./doors.js";
 import { defaults, visitorPolicy, type Policy } from "./policy.js";
 const pageSize = 4;
 const when = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
@@ -81,7 +82,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     // A world about to be deleted, asked once; the deleted worlds, and whether they are the ones on show.
     removing = false,
     bin = false,
-    marks: Mark[] = [];
+    marks: Mark[] = [],
+    // The doors that are open now, once asked for. Until then, those this Forge was built with.
+    openDoors: Door[] | undefined;
   const binned = () => deleted(rows, marks);
   f.reviewWorld = () => active?.world ?? level?.world ?? null;
   let publishSize = "";
@@ -262,18 +265,33 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       say(mark.name + " is back in My Worlds");
     });
   }
+  // "going" while the look for missing worlds runs, "stop" once it was asked to end.
+  let looking: "" | "going" | "stop" = "";
   const lookForMissing = () => run("Looking through your saves…", async () => {
-    const owner = who, cloud = new Cloud(signer);
-    const got = await cloud.lookForMissing((read) => { status = "Looking through your saves… " + read + " read"; c.add(); });
-    check(owner);
-    rows = merge(rows, got.rows);
-    await heed(cloud.marks);
-    check(owner);
-    const names = [...new Set(got.found.map((r) => r.name))], n = names.length;
-    say((n ? "Put back " + (n > 3 ? n + " worlds" : names.join(", ")) + "."
-        : got.sure ? "Nothing is missing. " + got.read + " saves read."
-        : "Nothing found, but not every relay answered. Try again later.") +
-      (got.broken ? " " + got.broken + (got.broken === 1 ? " world is" : " worlds are") + " missing a part and can't be opened now." : ""));
+    const owner = who, cloud = new Cloud(signer), worlds = (n: number) => n + (n === 1 ? " world" : " worlds"), saves = (n: number) => n + (n === 1 ? " save" : " saves");
+    looking = "going";
+    let last = 0;
+    try {
+      const got = await cloud.lookForMissing((looked, found) => {
+        if (Date.now() - last < 250) return;
+        last = Date.now();
+        status = "Looked at " + saves(looked) + (found ? " · " + worlds(found) + " found" : "") + "…";
+        c.add();
+      }, () => looking === "stop");
+      check(owner);
+      rows = merge(rows, got.rows);
+      await heed(cloud.marks);
+      check(owner);
+      const names = [...new Set(got.found.map((r) => r.name))], n = names.length;
+      say((got.stopped ? "Stopped after " + saves(got.read) + ". " : "") +
+        (n ? "Put back " + (n > 3 ? worlds(n) : names.join(", ")) + "." : "") +
+        (got.sure ? (n ? "" : "Nothing is missing. " + saves(got.read) + " read.")
+          : got.stopped ? (n ? "" : "Nothing missing so far.")
+          : (n ? " " : "") + "Some of your relays didn't answer. Try again.") +
+        (got.broken ? " " + worlds(got.broken) + (got.broken === 1 ? " is" : " are") + " missing a part and can't be opened now." : ""));
+    } finally {
+      looking = "";
+    }
   });
   const refreshNow = async () => {
     await run("Checking My Worlds…", refresh);
@@ -1152,13 +1170,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     copy: () => (selected?.address && who ? headRef(selected.address, who) : ""),
     act() {},
   });
-  add({ id: "fg-delete", icon: "close", label: "Delete world…", hidden: () => none() || !!history, act() { removing = true; } });
+  add({ id: "fg-delete", icon: "close", label: "Delete world…", hidden: () => none() || !!history, act() {
+    removing = true;
+    currentDoors().then((now) => { openDoors = now; c.add(); }, () => {});
+  } });
   add({
     id: "fg-delete-ask", kind: "line", hidden: () => !removing, act() {},
     label() {
-      const n = rows.filter((r) => r.world === selected?.world).length;
-      return "Delete this world" + (n > 1 ? " and its " + n + " versions" : "") + "? It leaves My Worlds on all your devices. You can bring it back from Deleted worlds." +
-        " Anything you published stays public.";
+      const own = rows.filter((r) => r.world === selected?.world);
+      const door = (openDoors ?? catalog).find((d) => d.world === selected?.world && d.author === who);
+      return deleteQuestion(selected?.name ?? "", own.length, own.some((r) => r.event), door?.name ?? (openDoors ? null : undefined));
     },
   });
   add({ id: "fg-delete-yes", icon: "close", tone: "warn", label: "Delete world", hidden: () => !removing, act: remove });
@@ -1172,6 +1193,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   });
   add({ id: "fg-refresh", icon: "repeat", label: "Refresh My Worlds", hidden: main, act: refreshNow });
   add({ id: "fg-missing", icon: "look", label: "Look for missing worlds", hidden: () => main() || !signed(), act: lookForMissing });
+  // Shown while everything else here waits.
+  actions.push({ id: "fg-stop", section: "my-worlds", icon: "close", label: "Stop looking", hidden: () => looking !== "going" || browse.active(),
+    act() { looking = "stop"; c.add(); } });
   add({ id: "fg-bin", icon: "rewind", label: () => "Deleted worlds · " + binned().length, hidden: () => main() || !binned().length,
     act() { bin = true; page = 0; } });
   add({
@@ -1649,7 +1673,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   });
   actions.push(...inputRows(f,false,()=>f.playing||!!confirm));
   // The builder's own worlds come first in My Worlds; everything else keeps the order it is written in.
-  const first = ["status", "back", "details", "meta", "login", "secure", "save", "as", "count", "tile", "gone", "prev", "next", "browse", "tests", "test", "refresh", "bin", "missing", "draft"];
+  const first = ["status", "back", "details", "meta", "login", "secure", "save", "as", "count", "tile", "gone", "prev", "next", "browse", "tests", "test", "refresh", "bin", "missing", "stop", "draft"];
   const place = (a: UiAction) => {
     const n = a.section === "my-worlds" ? first.indexOf(/^fg-((?:tile|gone|browse|test)(?=-)|[a-z]+$)/.exec(a.id)?.[1] ?? "") : -1;
     return n < 0 ? first.length : n;

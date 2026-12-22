@@ -249,12 +249,14 @@ export class Cloud {
    * key), so all of the account's saves are read. A world's own save is small, so only the small ones are opened. One
    * whose newest version the list lacks is put back; a deleted one is not.
    */
-  async lookForMissing(told: (read: number) => void = () => {}) {
+  async lookForMissing(told: (looked: number, found: number) => void = () => {}, stopped: () => boolean = () => false) {
     const rows = await this.index();
-    const relays = [...new Set([...this.own, ...DEFAULT_RELAYS])].slice(0, 8);
-    const heads = new Map<string, NostrEvent>(), seen = new Set<string>(), whole = new Map(relays.map((r) => [r, true]));
-    let until: number | undefined, more = true;
-    for (let n = 0; n < MOST_PAGES; n++) {
+    const own = this.own.slice(0, 8), relays = [...new Set([...own, ...DEFAULT_RELAYS])].slice(0, 8);
+    const heads = new Set<string>(), seen = new Set<string>(), whole = new Map(relays.map((r) => [r, true]));
+    const deletedNow = new Set(this.marks.filter((m) => m.name !== null && !rows.some((r) => r.world === m.world)).map((m) => m.world));
+    const found: Entry[] = [];
+    let until: number | undefined, more = true, broken = 0;
+    for (let n = 0; n < MOST_PAGES && more && !stopped(); n++) {
       const got = await this.query(relays, { kinds: [SAVE_KIND], authors: [this.owner], limit: PAGE, ...(until === undefined ? {} : { until }) }, 8000);
       this.check();
       for (const r of relays) if (got.relays[r] !== "eose") whole.set(r, false);
@@ -262,37 +264,42 @@ export class Cloud {
       const page = got.events.filter((e) => e.kind === SAVE_KIND && e.pubkey === this.owner && (until === undefined || e.created_at <= until)).sort(newest);
       const fresh = page.filter((e) => !seen.has(e.id));
       for (const e of fresh) {
+        if (stopped()) break;
         seen.add(e.id);
-        const d = getTagValue(e, "d") ?? "", old = heads.get(d);
-        if ((!old || newest(e, old) < 0) && verifyEvent(e)) heads.set(d, e);
+        // The newest first, so the first one seen at an address is the one that counts.
+        const d = getTagValue(e, "d") ?? "";
+        if (!heads.has(d) && verifyEvent(e)) {
+          heads.add(d);
+          // Longer: a piece of a world, or a deleted world with its history. Another site's save opens to nothing here.
+          const opened = e.content.length > HEAD_CHARS ? null : await this.signer.open(e);
+          this.check();
+          if (opened && /^fg-h-[0-9a-f]{24}$/.test(opened.slot))
+            try {
+              const tip = await this.tip(e), here = rows.filter((r) => r.world === tip.world);
+              if (!tip.gone && !deletedNow.has(tip.world) && !here.some((r) => r.event === tip.event || r.root === tip.root)) found.push(await this.lost(tip, d, here));
+            } catch {
+              this.check();
+              broken++;
+            }
+        }
+        told(seen.size, found.length);
       }
-      told(seen.size);
-      if (!page.length) { more = false; break; }
-      // Each relay sent its newest `PAGE` at most, so down to the `PAGE`th newest of all nothing was left out by any.
-      const next = page[Math.min(page.length, PAGE) - 1].created_at;
-      until = fresh.length && next !== until ? next : next - 1;
-    }
-    const answered = [...whole.values()].filter(Boolean).length;
-    const deletedNow = new Set(this.marks.filter((m) => m.name !== null && !rows.some((r) => r.world === m.world)).map((m) => m.world));
-    const found: Entry[] = [];
-    let broken = 0;
-    for (const [d, e] of heads) {
-      // A piece of a world, or a deleted world with its history. Another site's save opens to nothing here.
-      if (e.content.length > HEAD_CHARS) continue;
-      const opened = await this.signer.open(e);
-      this.check();
-      if (!opened || !/^fg-h-[0-9a-f]{24}$/.test(opened.slot)) continue;
-      try {
-        const tip = await this.tip(e);
-        if (tip.gone || deletedNow.has(tip.world) || rows.some((r) => r.event === tip.event)) continue;
-        found.push(await this.row(tip, d, rows.filter((r) => r.world === tip.world)));
-      } catch {
-        this.check();
-        broken++;
+      if (!page.length) more = false;
+      else {
+        // Each relay sent its newest `PAGE` at most, so down to the `PAGE`th newest of all nothing was left out by any.
+        const next = page[Math.min(page.length, PAGE) - 1].created_at;
+        until = fresh.length && next !== until ? next : next - 1;
       }
     }
     const list = found.length ? await this.list(merge(found, await this.index())) : rows;
-    return { rows: list, found, broken, read: seen.size, sure: !more && answered * 2 > relays.length };
+    // "Nothing is missing" needs most of the owner's own relays to have answered every time, and most of all asked.
+    const most = (urls: string[]) => urls.filter((r) => whole.get(r)).length * 2 > urls.length;
+    return { rows: list, found, broken, read: seen.size, stopped: more && stopped(), sure: !more && most(relays) && (!own.length || most(own)) };
+  }
+  /** A found version keeps its own date, so an older one never takes a newer one's place. Unless it says it came next. */
+  private async lost(tip: Tip, address: string, here: Entry[]): Promise<Entry> {
+    const row = await this.row(tip, address, []);
+    return here[0] && row.parent === here[0].root ? { ...row, date: Math.max(row.date, here[0].date + 1) } : row;
   }
   private async put(name: string, data: string) {
     if (!fitsInSave(data)) throw Error("Too large for account sync. Use Save to Files.");

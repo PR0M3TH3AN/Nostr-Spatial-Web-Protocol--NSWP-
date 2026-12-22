@@ -52,7 +52,7 @@ try {
   await a.button(/^Old mill ·/).click();
   await a.shot("world");
   await a.button("Delete world…").click();
-  await a.says(/Delete this world\? It leaves My Worlds/);
+  await a.says(/Delete Old mill\? It leaves My Worlds on all your devices/);
   await a.shot("ask");
   await a.button("Keep it").click();
   await a.button("Delete world…").click();
@@ -90,6 +90,15 @@ try {
   await c.shot("found");
   await c.button("Look for missing worlds").click();
   await c.says(/Nothing is missing/);
+  // Opening is slow here, so there is time to read how far it is, and to stop.
+  kept.slow = 400;
+  await c.button("Look for missing worlds").click();
+  await c.says(/^Looked at \d+ saves?…$/);
+  await c.shot("looking");
+  await c.button("Stop looking").click();
+  await c.says(/^Stopped after \d+ saves?\. Nothing missing so far\.$/);
+  kept.slow = 0;
+  console.log("a look says how far it is, and can be stopped");
   await c.button(/^Harbour ·/).click();
   await c.button("Open world").click();
   await c.page.waitForFunction(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").note.startsWith("Opened Harbour"));

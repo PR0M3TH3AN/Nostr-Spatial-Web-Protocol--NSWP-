@@ -81,6 +81,12 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
     const openingGraph=panel.includes("fg-new-elevation-graph")&&!previous.includes("fg-new-elevation-graph");
     const samePanel = previous === panel;
     previous = panel;
+    // Only the count changes while Forge looks for missing worlds. New buttons each time would swallow a press on Stop.
+    if (samePanel && panel.includes("fg-stop") && main.firstChild) {
+      main.firstChild.textContent = section.note;
+      dirty = false;
+      return;
+    }
     const key = (root.activeElement as HTMLElement | null)?.dataset.id;
     const old = new Map([...main.querySelectorAll("input")].filter(i=>i.value!==i.defaultValue).map((i) => [i.dataset.id!, i.value]));
     const doorPanel=panel.includes("fg-door-title");

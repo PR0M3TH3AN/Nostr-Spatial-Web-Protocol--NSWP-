@@ -4,7 +4,11 @@
   [Forge #2164](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2164). The fault behind it was found by
   the NSWP builder.
 - **Who:** the Forge session.
-- **State (2026-12-22):** asked, not started. It waits for the release after kit 0.175.0.
+- **Asked for by Adam too,** 2026-12-22: "fix each of those issues so we can delete and find missing worlds and other
+  usability things."
+- **State (2026-12-22):** built with deleting and bringing back, in a pull request of its own; not live yet.
+- **BitLogin asks nothing.** It opens and writes a world's own saves without a question, for the site they belong to (read in
+  its code at `179f64b`: `packages/widget/src/embedded/signer.ts`). It writes at most 6 a minute; a deletion is 2.
 
 ## Why
 
@@ -34,3 +38,11 @@ BitPortal joins its lists of saved doors by the same rule (its pull request 693)
 
 - In a test, two browsers save different worlds at the same time and both worlds are in the list afterwards.
 - A list with a world taken out gets it back by one press, and a deleted world doesn't come back.
+
+## Left for later
+
+- Erasing a deleted world's saves from the relays for good.
+- "Keep only the newest versions", to make room in a full list.
+- Finding older versions of a world, not only its newest.
+- An older Forge drops the deleted marks when it saves. The world stays deleted, but no longer shows under Deleted worlds
+  on a device that never saw the mark.
