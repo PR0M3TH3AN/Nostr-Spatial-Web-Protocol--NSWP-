@@ -6,6 +6,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **Forge: the Quest tests panel is easier to read.** Under **What is sent**, the headset's figures stand one under the other. A result with those figures says what "marked as a test" means: a real run, kept out of BitPulse's averages. While you sculpt, the panel hangs on the right, and the frame-rate box steps aside while you read it or the result. No line begins with a dot, and a version nobody gave is left out.
 - **Forge: a floor laid level with the ground is whole.** The ground showed through it in stripes that moved as you moved your head. The ground is now drawn a hair further off than what lies on it: little enough that a floor 10 mm under the ground stays hidden from 56 m.
+- **Forge has a new test for finding out what slows a frame, not yet offered on a headset.** It measures three places on the 640 m Bellwater four times each: as it is, with 3 ms more page work, with about 3 ms more graphics, and as it is again. Whatever makes a frame longer is where its time goes. For now it shows only in a made-up headset, and its result can be saved but not sent.
 
 ## 0.173.2
 

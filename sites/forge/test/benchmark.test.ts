@@ -1,4 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { Scene, type Mesh, type RawShaderMaterial } from "three";
+import { loadTest } from "../src/added-load.js";
 import { installBenchmark } from "../src/benchmark.js";
 import route from "../src/benchmark-route.json";
 import { FrameBudget } from "../src/frame-budget.js";
@@ -9,6 +11,7 @@ vi.mock("nswp-sdk/three", () => ({ runningBuild: () => "a".repeat(32) }));
 vi.mock("nswp-sdk/menu", () => ({ arrivesUnseen: () => false }));
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -40,7 +43,7 @@ function setup(frameRate?: number, every = 14, href = "https://forge.bitblocks.n
       this.active = !this.active;
     },
   };
-  const kit = { head, controls, monitor, editorXR: () => xr, editingBlocked: vi.fn(() => false) };
+  const kit = { scene: new Scene(), head, controls, monitor, editorXR: () => xr, editingBlocked: vi.fn(() => false) };
   const forge = {
     displays: { comparison: undefined as undefined | (() => void) },
     blockout: { planting: { lowPoly: false } },
@@ -67,9 +70,13 @@ function setup(frameRate?: number, every = 14, href = "https://forge.bitblocks.n
     expect(item(suffix).hidden()).toBe(false);
     item(suffix).act();
   };
-  setInterval(() => forge.benchmarkFrame?.(performance.now(), 123, 2000, 5.5), every);
+  setInterval(() => {
+    // The page's part is spent as the frame starts, as in the main loop.
+    const began = performance.now();
+    forge.benchmarkFrame?.(began, 123, 2000, 5.5 + forge.testClock.added);
+  }, every);
   press();
-  return { item, press, save, running, showing, kit, forge, session };
+  return { item, press, save, running, showing, kit, forge, session, entries };
 }
 
 it.each([
@@ -264,4 +271,107 @@ it("releases the hold when a local run is stopped", async () => {
   press();
   await vi.advanceTimersByTimeAsync(150);
   expect(running() || forge.frameBudget.holding).toBe(false);
+});
+
+/** A BitBrowser whose graphics take 10 ms, and `cost` hundredths of a millisecond more for each loop of the added load. */
+function stepped(o: { gpu?: boolean; vr?: object | null; cost?: () => number } = {}) {
+  vi.spyOn(loadTest, "offered").mockReturnValue(true);
+  const run = setup(72), calls: string[] = [];
+  const mesh = () => run.kit.scene.getObjectByName("forge-added-load") as Mesh<never, RawShaderMaterial> | undefined;
+  const loops = () => {
+    const m = mesh();
+    if (!m?.visible) return 0;
+    m.onBeforeRender({ xr: { isPresenting: true, enabled: true } } as never, ...([] as unknown as [never, never, never, never, never]));
+    return m.material.uniforms.loops.value as number;
+  };
+  let open = false;
+  const pair = (n: number) => [n, n + 100];
+  const load = async (what: string) => {
+    calls.push(what + (run.forge.benchmarkFrame ? "" : " after"));
+    if (what === "start") return true;
+    if (what === "step") return { frameParts: { frames: 360, frameMs: pair(1390), pageMs: pair(600), commandsMs: pair(300), copyMs: pair(20), askMs: pair(10), waitMs: pair(200), more: 1 } };
+    return { load: { seconds: 90 }, vr: o.vr === undefined ? vr : o.vr };
+  };
+  const gpuTime = (s: number) => {
+    if (open) return Promise.resolve(null);
+    open = true;
+    const gpuMs = 1000 + Math.round(loops() * (o.cost?.() ?? 1));
+    return new Promise((done) => setTimeout(() => { open = false; done({ gpuMs, gpuMHz: 492, gpuPct: 87, stale: 3, route: "base", width: 1680, height: 1760, samples: 4 }); }, s * 1000 + 400));
+  };
+  vi.stubGlobal("nswp", { can: (n: string) => n === "load" || (n === "gpuTime" && o.gpu !== false), load, gpuTime });
+  run.press("-cancel");
+  return { ...run, calls, mesh, loops };
+}
+const vr = { hz: 72, foveationLevel: 2, cpuLevel: 4, gpuLevel: 4, cpuMHz: [1382, 1382], busiestCorePct: [70, 95], overlapFrames: false, positionAgeMs: [5560, 6950, 6812] };
+const said = (e: { label?: unknown }) => { const l = e.label as string | (() => string); return typeof l === "function" ? l() : l; };
+
+it("measures three places four times each, with only the load that step adds, and leaves nothing behind", async () => {
+  // The second place's graphics clock runs at half the speed: half as much there costs the same.
+  const w: ReturnType<typeof stepped> = stepped({ cost: () => (w.forge.benchmarkLanding.mock.calls.length === 2 ? 2 : 1) }), added: [number, number][] = [];
+  w.entries["forge-steps"].act();
+  expect(said(w.item("-about-0") as never)).toMatch(/^Three places, each measured four times/);
+  const start = w.forge.testClock.gpu.take.bind(w.forge.testClock.gpu);
+  vi.spyOn(w.forge.testClock.gpu, "take").mockImplementation(() => { added.push([w.forge.testClock.added, w.loops()]); return start(); });
+  w.press("-start");
+  await vi.advanceTimersByTimeAsync(150000);
+  expect(w.running()).toBe(false);
+  expect(w.forge.benchmarkLanding.mock.calls.map((a) => a.slice(0, 3))).toEqual([[0, 0, -24], [-122, -40, 0], [296, 12, 90]]);
+  expect([w.forge.testClock.added, w.mesh()]).toEqual([0, undefined]);
+  // One reading for the whole test. Between steps one answer is thrown away; the one kept is asked as the step stops counting.
+  expect(w.calls).toEqual(["start", ...Array.from({ length: 11 }, () => ["step after", "step"]).flat(), "step after", "end after"]);
+  w.press("-save");
+  const file = w.save.mock.calls[0][0];
+  expect(w.save.mock.calls[0][1]).toBe("forge-added-load-640.json");
+  const { loops } = file as { loops: number[] };
+  expect(loops.map((n, i) => Math.abs(n * [1, 2, 1][i] - 300) <= 50)).toEqual([true, true, true]);
+  // Each step takes the clock as it begins and as it ends. Finding the amount takes it too, with no page work, just before its step.
+  for (const n of loops) expect(added.filter(([work, l]) => !work && l === n).length).toBeGreaterThanOrEqual(2);
+  expect(added.filter(([work]) => work)).toEqual(Array(6).fill([3, 0]));
+  expect(added.slice(-4)).toEqual([[0, loops[2]], [0, loops[2]], [0, 0], [0, 0]]);
+  expect(file).toMatchObject({ kind: "forge-added-load", loops, loopsFrom: "measured", vr, load: { seconds: 90 }, readout: { test: "steps", seconds: 5, warmupS: 1 } });
+  expect(file.readout.rows.map((r: { name: string }) => r.name).slice(0, 5)).toEqual(
+    ["fires, as it is", "fires, more page work", "fires, more graphics", "fires, as it is again", "forest, as it is"]);
+  expect(file.readout.rows.map((r: { workMs: number }) => r.workMs).slice(0, 4)).toEqual([5.5, 8.5, 5.5, 5.5]);
+  expect(file.frameParts).toHaveLength(12);
+  expect(file.frameParts[0]).toEqual([360, 1390, 1490, 600, 700, 300, 400, 20, 120, 10, 110, 200, 300]);
+});
+
+it("shows the hands' age first, and has no Send while its switch is off", async () => {
+  const w = stepped(), post = vi.fn();
+  vi.stubGlobal("fetch", post);
+  w.entries["forge-steps"].act();
+  w.press("-start");
+  await vi.advanceTimersByTimeAsync(150000);
+  expect(said(w.item("-verdict") as never)).toMatch(/^3 ms more page work made a frame [\d.]+ ms (longer|shorter)\. 3\.\d ms more graphics made it /);
+  expect(said(w.item("-view-0") as never)).toMatch(/^fires: [\d.]+ ms a frame · more page work [\d.]+ · more graphics [\d.]+ · as it is again [\d.]+ · graphics added 3\.\d ms$/);
+  expect(w.item("-view-3").hidden()).toBe(true);
+  expect(said(w.item("-vr") as never)).toMatch(/^Hands and head were 68 ms old when shown, on average\. Middle 55\.6, 95th percentile 69\.5 · overlapped frames off · 72 Hz/);
+  expect(["-share-send", "-share-what", "-share-keep"].every((id) => w.item(id).hidden())).toBe(true);
+  w.item("-share-send").act();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("says why it can't start where graphics can't be timed, and takes its load away when stopped", async () => {
+  const blind = stepped({ gpu: false });
+  blind.entries["forge-steps"].act();
+  blind.press("-start");
+  await vi.advanceTimersByTimeAsync(15000);
+  expect([blind.running(), blind.forge.testClock.added, blind.mesh()]).toEqual([false, 0, undefined]);
+  expect(blind.kit.controls.say).toHaveBeenLastCalledWith(expect.stringMatching(/^Added-load test stopped at fires · discarded · This browser can't time graphics/));
+  const cut = stepped();
+  cut.entries["forge-steps"].act();
+  cut.press("-start");
+  for (let i = 0; i < 400 && !cut.forge.testClock.added; i++) await vi.advanceTimersByTimeAsync(100);
+  expect(cut.forge.testClock.added).toBe(3);
+  cut.press();
+  await vi.advanceTimersByTimeAsync(4000);
+  expect([cut.running(), cut.forge.testClock.added, cut.mesh(), cut.calls.at(-1)]).toEqual([false, 0, undefined, "end after"]);
+});
+
+it("is offered to nobody in a real headset", () => {
+  vi.restoreAllMocks();
+  const { entries, press } = setup(72);
+  press("-cancel");
+  expect([entries["forge-steps"].hidden(), loadTest.offered(false), loadTest.send]).toEqual([true, false, false]);
 });
