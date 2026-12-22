@@ -1,6 +1,7 @@
 /** The ring on what a hand could take (grab-mark.ts), and the squeeze that goes with it (input.ts). */
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createEarlyGrabs } from "../src/grab-early.js";
 import { GRAB_MARK } from "../src/grab-mark.js";
 import { createXrInput, type Carried, type GrabOptions, type XrInputOptions } from "../src/input.js";
 import { createControls } from "../src/ui/model.js";
@@ -400,5 +401,97 @@ describe("a thing the world moves itself", () => {
       w.say(1, "squeezestart");
       expect(!!w.input.info().holding[1]).toBe(taken);
     }
+  });
+});
+
+describe("a thing that comes and goes", () => {
+  it("is let go when it is taken back while held, shows no ring after, and can't be squeezed", () => {
+    const w = world();
+    const gone = vi.fn();
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial());
+    crate.position.set(0, 1, -1);
+    w.scene.add(crate);
+    const back = w.input.grabbable(crate, { attach: false, far: false, onRelease: gone });
+    w.put(1, 0, 1, -0.9);
+    w.frames();
+    w.say(1, "squeezestart");
+    expect(w.input.info().holding[1]).toBe("(unnamed)");
+    back();
+    expect(gone).toHaveBeenCalledTimes(1);
+    expect(w.input.info().holding[1]).toBeNull();
+    w.say(1, "squeezeend");
+    w.frames();
+    expect([w.marks()[1], w.rings().length]).toEqual([null, 0]);
+    w.say(1, "squeezestart");
+    expect(w.input.info().holding[1]).toBeNull();
+    back(); // twice is once
+    expect(gone).toHaveBeenCalledTimes(1);
+  });
+
+  it("taken back in the moment before the squeeze, with its ring closed, isn't taken", () => {
+    const w = world();
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial());
+    crate.position.set(0, 1, -1);
+    w.scene.add(crate);
+    const back = w.input.grabbable(crate, { far: false });
+    w.put(1, 0, 1, -0.9);
+    w.frames();
+    expect(w.marks()[1]!.closed).toBe(true);
+    back();
+    w.say(1, "squeezestart");
+    expect(w.input.info().holding[1]).toBeNull();
+  });
+
+  it("given again with other options, stays when the first giving is taken back", () => {
+    const w = world();
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial());
+    crate.name = "crate";
+    crate.position.set(0, 1, -1);
+    w.scene.add(crate);
+    const first = w.input.grabbable(crate, { far: false });
+    const second = w.input.grabbable(crate, { far: false });
+    w.put(1, 0, 1, -0.9);
+    w.frames();
+    w.say(1, "squeezestart");
+    first();
+    expect(w.input.info().holding[1]).toBe("crate");
+    second();
+    expect(w.input.info().holding[1]).toBeNull();
+  });
+});
+
+describe("given before the headset's input is there", () => {
+  it("is handed on in order when it is, and straight on after; and taken back before then, never", () => {
+    const early = createEarlyGrabs();
+    const at = (x: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial());
+      m.name = `box ${x}`;
+      m.position.set(x, 1, -1);
+      return m;
+    };
+    const [a, b, c] = [at(0), at(1), at(2)];
+    const gone = vi.fn();
+    const backA = early.grabbable(a, { far: false, onRelease: gone });
+    const backB = early.grabbable(b, { far: false });
+    backB();
+    expect(early.letGo(a)).toBe(false);
+    const w = world();
+    w.scene.add(a, b, c);
+    const given = vi.spyOn(w.input, "grabbable");
+    early.begin(w.input);
+    early.grabbable(c, { far: false });
+    expect(given.mock.calls.map(([o]) => o.name)).toEqual(["box 0", "box 2"]);
+    // The one given early is taken, let go of by the world, and taken back, as any other.
+    w.put(1, 0, 1, -0.9);
+    w.frames();
+    w.say(1, "squeezestart");
+    expect(w.input.info().holding[1]).toBe("box 0");
+    expect(early.letGo(a)).toBe(true);
+    expect(gone).toHaveBeenCalledTimes(1);
+    expect(early.letGo(a)).toBe(false);
+    w.say(1, "squeezeend");
+    backA();
+    w.say(1, "squeezestart");
+    expect(w.input.info().holding[1]).toBeNull();
   });
 });

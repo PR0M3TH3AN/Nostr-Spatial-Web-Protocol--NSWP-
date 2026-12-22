@@ -240,6 +240,12 @@ it there: the middle of the box round it, its own position, and its turn, all in
 thing sits in a group that is moved or turned, convert them. `onRelease(slot, thrown)` says how it was let go, and the flight is yours. To let go of it yourself, because
 something got in the way, call `input.letGo(mesh)`.
 
+**Something that comes and goes**, such as a crate that breaks: `grabbable` returns a function that takes it back. Held just
+then, it is let go first, and `onRelease` is called. A world built on our page has both without the input: `kit.grabbable`
+returns the same function, also for a thing given before the headset's input is there, and `kit.letGo(mesh)` lets go. In a
+page of your own, `createEarlyGrabs()` does that: hand its `grabbable` and `letGo` to your world's code, and call
+`begin(input)` once you have made the input.
+
 ```js
 input.grabbable(crate, {
   attach: false,

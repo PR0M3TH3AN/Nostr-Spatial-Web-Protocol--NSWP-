@@ -217,7 +217,7 @@ export interface XrInput {
    * back: nothing is seen to move. Otherwise `fn` runs now, an instant cut, as intense keeps.
    */
   jump(fn: () => void): void;
-  /** Make something a visitor can pick up. Returns a function that takes that back. */
+  /** Make something a visitor can pick up. Returns a function that takes that back: held just then, it is let go first (`onRelease`). */
   grabbable(object: THREE.Object3D, opts?: GrabOptions): () => void;
   /** Let go of this thing, whichever hand has it: it ends as if the hand had (`onRelease`). True where one did. */
   letGo(object: THREE.Object3D): boolean;
@@ -1066,8 +1066,9 @@ export function createXrInput(opts: XrInputOptions): XrInput {
       measure(thing);
       things.set(object, thing);
       return () => {
-        for (const [slot, h] of held) if (h.thing.object === object) release(slot);
-        things.delete(object);
+        for (const [slot, h] of held) if (h.thing === thing) release(slot);
+        // Given again since, with other options: that is another giving, and stays.
+        if (things.get(object) === thing) things.delete(object);
       };
     },
     letGo(object) {

@@ -4,7 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **In a headset, a ring shows where a hand can take a thing.** Faint as the hand comes near, bright where a squeeze takes it, gone once it is held; one for each hand. A thing can say who may take it, and why not (`may`), and a world's own physics can move what is held (`attach: false`, `onCarry`, `letGo`; docs/controls-kit.md).
+- **In a headset, a ring shows where a hand can take a thing.** Faint as the hand comes near, bright where a squeeze takes it, gone once it is held; one for each hand. A thing can say who may take it, and why not (`may`), and a world's own physics can move what is held (`attach: false`, `onCarry`, `letGo`; docs/controls-kit.md). For worlds on our page, `kit.grabbable` now returns a function that takes the thing back, and `kit.letGo` lets go of one that is held.
 
 ## 0.174.0
 
