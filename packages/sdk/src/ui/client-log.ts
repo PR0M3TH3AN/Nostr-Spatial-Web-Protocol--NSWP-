@@ -113,7 +113,8 @@ export function clientLogRows(controls: Controls, log: ClientLog, now: { world()
         ...view,
         sections: view.sections.map((s) => {
           if (s.id !== "help") return s;
-          const rows = s.items.filter((i) => !instead.has(i.id));
+          // Nor its lines while this log is closed: one read in a headset is still open there after the session.
+          const rows = s.items.filter((i) => !instead.has(i.id) && (read || !i.id.startsWith(`${now.worldsId}log-line-`)));
           const mine = (id: string) => id.startsWith("log-line-");
           return { ...s, items: [...rows.filter((i) => !mine(i.id)), ...rows.filter((i) => mine(i.id)).map((i) => ({ ...i, from: log.name }))] };
         }),

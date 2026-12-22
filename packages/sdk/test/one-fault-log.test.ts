@@ -262,6 +262,11 @@ describe("one fault log, in a headset, where the world draws the menu", () => {
     session!.dispatchEvent(new Event("end"));
     expect(t.worldCopy()).not.toContain("shell");
     expect(t.worldHelp().join()).not.toContain("portal.example");
+    // Back at a desk the client draws Help: closed, until it is read there.
+    t.headset(false);
+    expect(t.help()).toEqual(["Show the tour again", "Read the fault log", "Keep a fault log", "The Grove: The pond is deep."]);
+    await t.press("Read the fault log");
+    expect(t.help()).toContain("The Grove: 0.0 s ago · part · stopped doors");
   });
 
   it("gets nothing from a client whose site it isn't on, and can't clear or switch that client's log", async () => {

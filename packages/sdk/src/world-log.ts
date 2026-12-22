@@ -241,7 +241,7 @@ export function logShown(text: string, copyMost = Infinity): { lines: string[]; 
  */
 export function addLogControls(controls: Controls, me: WorldLog): void {
   let read: { text: string; lines: string[] } | null = null;
-  /** The client's part, while it is read in a headset: never described to the page above, and gone with the session. */
+  /** The client's part, while it is read in a headset: gone with the session. */
   let above: { lines: string[]; copy: string } | null = null;
   // A client's page that draws this world's menu is sent no more than its own limit; this page's own menu takes it all.
   const framed = typeof window !== "undefined" && window.parent !== window;
