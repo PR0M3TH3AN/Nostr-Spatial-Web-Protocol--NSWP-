@@ -2,6 +2,8 @@
 // costs are known: does the test find them, twice alike, and does it tell taking turns from overlapping? Sealed: every
 // host but Forge is refused. No real browser's speed is judged here.
 // node --import tsx trials/forge-empty-room.mjs      (after building Forge; DIST=<folder> for another build)
+// The same with --guards: what it says when it can't draw or can't begin. About a minute.
+// It ends at the first fault: a page that has stopped answers nothing that comes after.
 import { readFileSync, existsSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
 const root = process.cwd(), pw = await import(join(root, "node_modules/playwright-core/index.mjs"));
@@ -11,9 +13,12 @@ const IWER = readFileSync(join(root, "node_modules/iwer/build/iwer.min.js"), "ut
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml" };
 setTimeout(() => { console.error("forge-empty-room: over 9 minutes"); process.exit(2); }, 540000).unref();
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--enable-gpu", "--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist"] });
-let bad = 0;
+const GUARDS = process.argv.includes("--guards");
+let bad = 0, state = null;
 const refused = new Set();
-const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, got === undefined ? "" : typeof got === "string" ? got : JSON.stringify(got)); if (!ok) bad++; };
+const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, got === undefined ? "" : typeof got === "string" ? got : JSON.stringify(got)); if (!ok) bad++; return ok; };
+/** What the rest stands on. */
+const must = (n, ok, got) => { if (!check(n, ok, got)) throw new Error("stopped at: " + n); };
 /**
  * Pictures come at 72 a second, as a headset asks for them, and later when the pretend browser needs longer: `own` ms
  * for itself in every frame, `layer` ms of graphics for each layer, beside the page's work or after it (`turns`).
@@ -26,7 +31,8 @@ const PACE = `{
   port1.onmessage = () => {
     if (performance.now() < due) return void port2.postMessage(0);
     const began = performance.now(), now = waiting; waiting = [];
-    for (const [, f] of now) f(began);
+    // As in a browser: one that throws is said, and the next picture comes all the same.
+    for (const [, f] of now) try { f(began); } catch (e) { reportError(e); }
     const { own, layer, turns } = window.__pace, page = performance.now() - began + own, chip = (window.__room?.now.layers ?? 0) * layer;
     due = Math.max(due + tick, began + (turns ? page + chip : Math.max(page, chip)));
     if (due < performance.now()) due = performance.now();
@@ -39,7 +45,8 @@ const PACE = `{
 try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
   await ctx.addInitScript(`${PACE}; ${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });
-    { const xr = navigator.xr, ask = xr.requestSession.bind(xr); xr.requestSession = async (...a) => { window.__asked = a; return (window.__session = await ask(...a)); }; }`);
+    { const xr = navigator.xr, ask = xr.requestSession.bind(xr); xr.requestSession = async (...a) => { window.__asked = a; const s = (window.__session = await ask(...a));
+      if (window.__front) Object.defineProperty(s, "visibilityState", { configurable: true, get: () => (window.__front ? "visible-blurred" : "visible") }); return s; }; }`);
   // What BitBrowser adds: it takes one call at a time, and says its switch for overlapped frames once its readings end.
   await ctx.addInitScript(() => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms)), told = (window.__told = { calls: [], wrong: [] });
@@ -64,42 +71,26 @@ try {
     return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
   });
   const page = await ctx.newPage(), errors = [];
-  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 200)); });
+  let meant = false;
+  const heard = (what) => { const again = errors.at(-1) === what.slice(0, 200); errors.push(what.slice(0, 200)); if (!again) console.log(meant ? "       (meant) " : "ERR ", what.slice(0, 600)); };
+  page.on("pageerror", (e) => heard(String(e.stack ?? e)));
+  page.on("console", (m) => { if (m.type() === "error") heard(m.text()); });
   const ev = (f, a) => page.evaluate(f, a);
-  const until = async (f, ms) => { for (const end = Date.now() + ms; ; await page.waitForTimeout(200)) { const g = await f().catch(() => null); if (g || Date.now() > end) return g; } };
+  const until = async (f, ms) => { for (const end = Date.now() + ms; ; await page.waitForTimeout(200)) {
+    if (errors.length && !meant) throw new Error("the page had an error: " + errors[0]);
+    const g = await f().catch(() => null); if (g || Date.now() > end) return g;
+  } };
   const now = () => ev(() => window.__room?.now);
+  /** Where it stands, for whoever reads a failed run. */
+  state = () => ev(() => {
+    const r = window.__room, gl = r?.renderer.getContext(), about = gl?.getExtension("WEBGL_debug_renderer_info");
+    return { ...r?.now, done: r?.now.done.length, seen: window.__session?.visibilityState, frame: r?.renderer.info.render.frame, lost: gl?.isContextLost(), error: gl?.getError(),
+      card: about && gl.getParameter(about.UNMASKED_RENDERER_WEBGL), status: document.querySelector("#status")?.textContent };
+  });
   const words = () => ev(() => [...document.querySelectorAll("#result h2, #result p")].map((e) => e.textContent));
   const pic = (n) => page.screenshot({ path: join(SHOTS, "empty-room-" + n + ".png") });
   const rules = siteRules(DIST)("/empty-room/"), csp = Object.entries(rules).find(([k]) => k.toLowerCase() === "content-security-policy")?.[1] ?? "";
   check("its rules let it ask no address for anything", /connect-src 'none'/.test(csp) && /frame-src 'none'/.test(csp) && !/wss:/.test(csp));
-
-  // As Quest tests opens it from VR: the arrival says so, and it asks by itself.
-  const came = Buffer.from(JSON.stringify({ v: "nswp/arrival/0.2", immersive: true })).toString("base64url");
-  await page.goto(WORLD + "/empty-room/#nswp=" + came);
-  check("reached from VR, it is in VR with no press", await until(() => now().then((r) => r?.phase === "ready"), 20000));
-  check("it asks for what Forge asks for", (await ev(() => JSON.stringify(window.__asked))) === '["immersive-vr",{"optionalFeatures":["local-floor","hand-tracking"]}]', await ev(() => JSON.stringify(window.__asked)));
-  await page.waitForTimeout(1500); await pic("1-ready");
-
-  // What the layers draw: something, and nothing that shows.
-  await until(() => now().then((r) => r?.phase === "warm"), 10000);
-  const drawn = await ev(() => {
-    const { renderer: r, scene, camera, layersOn } = window.__room, gl = r.getContext(), on = r.xr.enabled, target = r.getRenderTarget(), look = (n) => {
-      layersOn(n); r.xr.enabled = false; r.setRenderTarget(null); r.render(scene, camera);
-      const px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4); gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
-      return { px, triangles: r.info.render.triangles };
-    };
-    const none = look(0), eight = look(8); layersOn(0); r.xr.enabled = on; r.setRenderTarget(target);
-    return { differ: none.px.reduce((n, v, i) => n + (v !== eight.px[i]), 0), more: eight.triangles - none.triangles, seen: new Set(none.px).size };
-  });
-  check("eight layers are eight more triangles and change no pixel", drawn.differ === 0 && drawn.more === 8, drawn);
-
-  // Stopped by something in front.
-  check("the steps begin", await until(() => now().then((r) => r?.phase === "steps"), 15000));
-  await page.waitForTimeout(4000); await pic("2-steps");
-  await ev(() => { Object.defineProperty(window.__session, "visibilityState", { configurable: true, get: () => "visible-blurred" }); window.__session.dispatchEvent(new Event("visibilitychange")); });
-  check("a menu in front stops it, with no result", (await now()).phase === "over" && /no result/.test((await words())[0]), await words());
-  await ev(() => { delete window.__session.visibilityState; });
 
   // The panel, pressed with a hand's ray. "Again" is its left button.
   const press = async (x, y) => {
@@ -116,15 +107,102 @@ try {
     await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1)); await page.waitForTimeout(150);
     await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0)); await page.waitForTimeout(300);
   };
+
+  const guards = async () => {
+    meant = true;
+    const enter = async (first) => {
+      await page.goto(WORLD + "/empty-room/"); await page.evaluate(first ?? (() => {}));
+      await page.locator("#enter").click(); must("in VR", await until(() => now().then((r) => r?.phase === "ready"), 10000));
+      errors.length = 0; await page.waitForTimeout(1500);
+    };
+    const says = async (what, why) => {
+      const got = await until(async () => { const w = await words(); return /no result/.test(w[0]) && w; }, 9000);
+      check(what + ": it says so", got?.[1] === why, got ?? await state());
+    };
+    const outOfVR = (what) => until(() => now().then((r) => r?.phase === "flat"), 6000).then(async (out) => check(what + ": nothing can be drawn, so VR ends and the page says it", out && await page.locator("#enter").isVisible(), await words()));
+    const why = "This browser stopped drawing. Leave VR and try again.";
+
+    await enter();
+    await ev(() => window.__room.renderer.getContext().getExtension("WEBGL_lose_context").loseContext());
+    await says("graphics lost", why); await outOfVR("graphics lost"); await pic("5-stopped");
+
+    await enter();
+    await ev(() => { window.__room.scene.onBeforeRender = () => { throw new Error("meant by the trial"); }; });
+    await says("a frame that throws", why); await outOfVR("a frame that throws");
+    check("a frame that throws: said once, not at every picture", errors.length === 1, errors.length);
+
+    await enter();
+    await ev(() => { window.requestAnimationFrame = () => 0; });
+    await says("no pictures come", why); await outOfVR("no pictures come");
+
+    // The layers' own shader is spoiled before it is made.
+    await page.addInitScript(() => {
+      if (!sessionStorage.spoil) return;
+      const p = WebGL2RenderingContext.prototype, give = p.shaderSource;
+      p.shaderSource = function (s, text) { return give.call(this, s, text.includes("uniform int loops") ? text.replace("fract(", "nothing(") : text); };
+    });
+    const none = "This browser couldn't draw what the test needs. Leave VR and open this page again.";
+    await ev(() => { sessionStorage.spoil = "1"; });
+    await enter();
+    await says("layers that can't be drawn", none);
+    const was = (await now()).run;
+    await press(.25, .9);
+    const next = await now();
+    check("layers that can't be drawn: Again gives no result either", next.run > was && next.phase === "over" && (await words())[1] === none, [was, next.run, next.phase]);
+    await pic("6-no-layers");
+    await ev(() => { delete sessionStorage.spoil; });
+
+    await enter(() => { window.__front = true; });
+    check("something in front: it waits, and says for what", await until(() => ev(() => /in front of the room/.test(document.querySelector("#status").textContent)), 17000), await state());
+    check("something in front: it is still ready, not stopped", (await now()).phase === "ready");
+    await pic("7-waiting");
+    await ev(() => { window.__front = false; });
+    check("something in front: once that is gone it starts by itself", await until(() => now().then((r) => r?.phase === "steps"), 20000), await state());
+    check("no address but Forge's was asked for", !refused.size, [...refused].join(" "));
+  };
+  const whole = async () => {
+  // As Quest tests opens it from VR: the arrival says so, and it asks by itself.
+  const came = Buffer.from(JSON.stringify({ v: "nswp/arrival/0.2", immersive: true })).toString("base64url");
+  await page.goto(WORLD + "/empty-room/#nswp=" + came);
+  must("reached from VR, it is in VR with no press", await until(() => now().then((r) => r?.phase === "ready"), 20000));
+  check("it asks for what Forge asks for", (await ev(() => JSON.stringify(window.__asked))) === '["immersive-vr",{"optionalFeatures":["local-floor","hand-tracking"]}]', await ev(() => JSON.stringify(window.__asked)));
+  await page.waitForTimeout(1500); await pic("1-ready");
+
+  // What the layers draw: something, and nothing that shows.
+  must("it comes as far as the empty room", await until(() => now().then((r) => r?.phase === "warm"), 15000), await state());
+  const drawn = await ev(() => {
+    const { renderer: r, scene, camera, layersOn, over } = window.__room, gl = r.getContext(), on = r.xr.enabled, target = r.getRenderTarget(), look = (n) => {
+      layersOn(n); r.xr.enabled = false; r.setRenderTarget(null); r.render(scene, camera);
+      const px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4); gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      return { px, triangles: r.info.render.triangles };
+    };
+    const none = look(0), eight = look(8), was = over.value;
+    // The same layers with nothing taken off: these have to show, or a shader that never drew would pass.
+    over.value = 0; const bare = look(8); over.value = was; layersOn(0); r.xr.enabled = on; r.setRenderTarget(target);
+    return { differ: none.px.reduce((n, v, i) => n + (v !== eight.px[i]), 0), shows: none.px.reduce((n, v, i) => n + (v !== bare.px[i]), 0), more: eight.triangles - none.triangles, seen: new Set(none.px).size };
+  });
+  check("eight layers are eight more triangles and change no pixel", drawn.differ === 0 && drawn.more === 8, drawn);
+  must("and they are really drawn: with nothing taken off they show", drawn.shows > 1000, drawn.shows);
+
+  // Stopped by something in front.
+  must("the steps begin", await until(() => now().then((r) => r?.phase === "steps"), 15000), await state());
+  await page.waitForTimeout(4000); await pic("2-steps");
+  await ev(() => { Object.defineProperty(window.__session, "visibilityState", { configurable: true, get: () => "visible-blurred" }); window.__session.dispatchEvent(new Event("visibilitychange")); });
+  check("a menu in front stops it, with no result", (await now()).phase === "over" && /no result/.test((await words())[0]), await words());
+  await ev(() => { delete window.__session.visibilityState; });
+
   const runs = [];
   const go = async (name, pace) => {
     await ev((p) => { Object.assign(window.__pace, p); window.__overlap = p.turns ? false : p.said; }, pace);
+    const was = (await now()).run;
     await press(.25, .9);
-    check(name + ": one press starts it", (await now()).phase === "ready");
+    const begun = await now();
+    must(name + ": one press starts a new run", begun.phase === "ready" && begun.run > was && !begun.done.length, [was, begun.run, begun.phase]);
+    must(name + ": its steps begin", await until(() => now().then((r) => r?.phase === "steps"), 20000), await state());
     const from = Date.now(), over = await until(() => now().then((r) => r?.phase === "over"), 170000);
     await page.waitForTimeout(1200);
     const got = { seconds: Math.round((Date.now() - from) / 1000), words: await words(), done: (await now()).done };
-    check(name + ": it comes to an end", over, got.seconds + " s, " + got.done.length + " steps");
+    must(name + ": it comes to an end, with a result", over && got.done.length > 8 && !/no result/.test(got.words[0]), got.seconds + " s, " + got.done.length + " steps");
     for (const line of got.words) console.log("      ", line);
     console.log("       missed or close:", got.done.filter((d) => d.fps > 60 && d.fps < 71.5).map((d) => d.part + " " + d.way + " " + d.work + " ms " + d.layers + " layers " + d.fps.toFixed(1)).join(" · ") || "none");
     runs.push(got); await page.waitForTimeout(300); await pic("3-" + name.replace(/ /g, "-"));
@@ -150,12 +228,12 @@ try {
   check("and is there when the page is opened again", (await words())[0] === turns.words[0] && (await words())[2] === "The last run in this browser.");
   check("without having come from VR it waits for a press", (await now()).phase === "flat" && await page.locator("#enter").isVisible());
   await page.locator("#enter").click();
-  check("one press on Enter VR starts it", await until(() => now().then((r) => r?.phase === "ready"), 10000));
-  await until(() => now().then((r) => r?.phase === "steps"), 20000);
+  must("one press on Enter VR starts it", await until(() => now().then((r) => r?.phase === "ready"), 10000));
+  must("and its steps begin", await until(() => now().then((r) => r?.phase === "steps"), 20000), await state());
   await ev(() => window.__session.end()); await page.waitForTimeout(600);
   check("leaving VR stops it, with no result", /no result/.test((await words())[0]), await words());
   await page.locator("#enter").click();
-  await until(() => now().then((r) => r?.phase === "warm"), 20000);
+  must("and once more", await until(() => now().then((r) => r?.phase === "warm"), 20000), await state());
   await ev(() => { Object.defineProperty(window.__session, "visibilityState", { configurable: true, get: () => "hidden" }); window.__session.dispatchEvent(new Event("visibilitychange")); delete window.__session.visibilityState; });
   check("no address but Forge's was asked for", !refused.size, [...refused].join(" "));
   await page.waitForTimeout(1200);
@@ -164,5 +242,11 @@ try {
   check("no errors", !errors.length, errors.join(" ; "));
   await press(.75, .9);
   check("Back to Forge goes back", await until(async () => new URL(page.url()).pathname === "/", 10000), new URL(page.url()).pathname);
+  };
+  await (GUARDS ? guards() : whole());
+} catch (e) {
+  if (!bad) bad++;
+  console.log("FAIL", String(e.message ?? e).slice(0, 700));
+  if (state) console.log("     it stood at", JSON.stringify(await Promise.race([state().catch(() => null), new Promise((r) => setTimeout(r, 3000, "no answer"))])));
 } finally { await browser.close(); }
 console.log(bad ? "bad " + bad : "all good"); process.exitCode = bad ? 1 : 0;
