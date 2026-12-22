@@ -53,8 +53,7 @@ try {
   const ready = () => until(() => ev(() => window.__nswpTest?.state?.["forge-ready"] === true), 90000);
   const inVr = () => until(() => ev(() => window.__nswpTest?.state?.xr === "presenting"), 30000);
   // Point the right hand at a spot on the panel (shares of its picture) and pull the trigger.
-  const board = async (x, y, what) => {
-    const ok = await ev(([x, y]) => {
+  const aim = (x, y) => ev(([x, y]) => {
       const T = window.__nswpTest, info = T.panels.info().find((p) => p.title === "Quest tests"); if (!info) return false;
       // The kit's pointOf knows keys and files, not a panel's picture: its middle is where the panel hangs.
       const [gx, gy, gz] = info.place.position, g = { x: gx, y: gy, z: gz };
@@ -69,11 +68,19 @@ try {
       const pitch = Math.asin(dy), turn = Math.atan2(-dx, -dz), cy = Math.cos(turn / 2), sy = Math.sin(turn / 2), cp = Math.cos(pitch / 2), sp = Math.sin(pitch / 2);
       r.position.set(...from); r.quaternion.set(cy * sp, sy * cp, -sy * sp, cy * cp); return true;
     }, [x, y]);
+  const board = async (x, y, what) => {
+    const ok = await aim(x, y);
     await page.waitForTimeout(500);
+    const on = await pointer(); check("the line and the dot show on the panel: " + what, on.shows && on.panel, JSON.stringify(on));
     await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1)); await page.waitForTimeout(150);
     await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0)); await page.waitForTimeout(900);
     check("pressed on the panel: " + what, ok);
   };
+  // Whether the kit's short line and dot (`createPressPointer`) are there, and whether the hand's ray is on a panel.
+  const pointer = () => ev(() => {
+    let top = window.__nswpTest.console.group; while (top.parent) top = top.parent;
+    return { shows: !!top.getObjectByName("nswp-press-pointer")?.visible, panel: window.__nswpTest.state.aimLit?.panel ?? null };
+  });
   const wrist = () => ev(() => { const l = window.__xr.controllers.left; l.position.set(.17, 1.24, -.43); l.quaternion.set(-.270598, -.653281, .270598, .653281); });
   await page.goto(WORLD + "/");
   check("Forge is ready", await ready());
@@ -114,10 +121,17 @@ try {
   check("Lantern Tarn, Raise and the table", await until(() => ev(() => window.__nswpTest.panels.info().some((p) => p.title === "Quest tests") && window.__forge.recipe().boundsMm[3] === 320000 && !!window.__forge.performance()), 60000));
   await page.waitForTimeout(2500); at = await state(); console.log("     sculpting:", JSON.stringify(at.panels), "menu open:", at.con.open); await pic("3-sculpting");
   const root = await ev(() => window.__nswpTest.state["forge-root"] ?? JSON.stringify(window.__forge.recipe()).length);
+  // Over the map there is no line: before a stroke, during it, and when it crosses the panel with the trigger down.
+  const aimed = [];
+  await ev(() => { const r = window.__xr.controllers.right; r.position.set(.05, 1.35, -.35); r.quaternion.set(-.42, 0, 0, .907); });
+  await page.waitForTimeout(500); aimed.push((await pointer()).shows);
   // One stroke across the table.
   await ev(() => { const r = window.__xr.controllers.right; r.position.set(.05, 1.35, -.35); r.quaternion.set(-.42, 0, 0, .907); r.updateButtonValue("trigger", 1); });
-  for (let i = 0; i < 12; i++) { await ev((i) => window.__xr.controllers.right.position.set(.05 + i * .012, 1.35, -.35), i); await page.waitForTimeout(80); }
+  for (let i = 0; i < 12; i++) { await ev((i) => window.__xr.controllers.right.position.set(.05 + i * .012, 1.35, -.35), i); await page.waitForTimeout(80); aimed.push((await pointer()).shows); }
+  await aim(.5, .3); await page.waitForTimeout(400); const crossing = await pointer(); aimed.push(crossing.shows);
   await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0)); await page.waitForTimeout(3000);
+  await ev(() => window.__xr.controllers.right.quaternion.set(-.42, 0, 0, .907));
+  check("no line over the map, nor on the panel while a stroke crosses it", aimed.every((shows) => !shows) && crossing.panel, JSON.stringify({ aimed, crossing }));
   check("the stroke changed the ground", root !== await ev(() => window.__nswpTest.state["forge-root"] ?? JSON.stringify(window.__forge.recipe()).length));
   // The headset's own keyboard in front, in a browser that goes on saying what the controllers do.
   const map = () => ev(() => window.__nswpTest.state["forge-root"] ?? JSON.stringify(window.__forge.recipe()).length), before = await map();

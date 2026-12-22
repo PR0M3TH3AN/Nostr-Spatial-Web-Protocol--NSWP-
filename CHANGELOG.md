@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: while you edit in a headset, a panel shows what your hand can press.** The short line and the dot from kit 0.173.2 now show on a panel there too, such as Quest tests. Over the map there is still nothing, before a stroke or during it, nor on a panel that a stroke crosses, and the editor's open menu keeps its own guide line.
 - **Forge: the Quest tests panel is easier to read.** Under **What is sent**, the headset's figures stand one under the other. A result with those figures says what "marked as a test" means: a real run, kept out of BitPulse's averages. While you sculpt, the panel hangs on the right, and the frame-rate box steps aside while you read it or the result. No line begins with a dot, and a version nobody gave is left out.
 - **Forge: a floor laid level with the ground is whole.** The ground showed through it in stripes that moved as you moved your head. The ground is now drawn a hair further off than what lies on it: little enough that a floor 10 mm under the ground stays hidden from 56 m.
 
