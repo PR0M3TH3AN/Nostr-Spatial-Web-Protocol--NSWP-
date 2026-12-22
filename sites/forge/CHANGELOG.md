@@ -2,6 +2,7 @@
 
 ## Next
 
+- **Forests of real-sized trees hold no giants.** Trees in one forest vary less than in the old small ones: oaks up to about 28 m and pines up to about 45 m, instead of 40 and 64. Nothing plants such forests yet, and old forests stay exactly as they are.
 - **Forge can open worlds with real-sized trees.** Nothing plants them yet; that comes in the next update. A Forge page opened before this one says it needs a newer Forge instead of showing such a world wrong, and the message now says to reload.
 - **Forge: a world that loads in pieces no longer plants everything again after each stroke.** Letting go of the brush there held the picture, on a wooded map for most of a second. Only plants on ground that moved are checked now, as in a world opened whole. The first stroke after new land arrives still plants everything. Every plant ends up exactly where it did before.
 - **Forge's test of what slows a frame now also tries drawing the ground last.** After its three places it stands at two more, the fires and a ridge, and draws each four times: as today, twice with the ground after the solid things that hide it, and as today again. The panel says how much graphics time that saves or costs, and every step by itself. Nothing changes in how Forge draws. The test takes about four minutes and is still not offered on a headset.
