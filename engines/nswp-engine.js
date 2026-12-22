@@ -17980,6 +17980,7 @@ ${e.o.says}`;
     walletReceive: async () => null,
     walletClaim: async () => null,
     walletSend: async () => null,
+    walletSendAnswer: async () => ({ is: "declined" }),
     walletTake: async () => null,
     filesList: async () => null,
     fileOpen: async () => null,
@@ -17999,11 +18000,13 @@ ${e.o.says}`;
     propose: () => Promise.resolve(null),
     wallet: () => Promise.resolve(null),
     pay: () => Promise.resolve(null),
+    payAnswer: () => Promise.resolve({ is: "declined" }),
     saveFile: () => Promise.resolve(null),
     filesAtOnce: false,
     saveFiles: () => Promise.resolve(null),
     pickFile: () => Promise.resolve(null),
     tip: () => Promise.resolve(false),
+    tipAnswer: () => Promise.resolve({ is: "declined" }),
     buy: () => Promise.resolve(null),
     buyAnswer: () => Promise.resolve({ is: "unanswered" }),
     have: () => Promise.resolve(null),
@@ -18048,6 +18051,7 @@ ${e.o.says}`;
     }
   }
   var ASK_PERSON_MS = 5 * 6e4;
+  var RAN_OUT_WITHIN_MS = 1e4;
   var SIGN_IN_GRACE_MS = 3e3;
   function createWorldSigner(opts) {
     const real = opts.at ? namedAddresses(opts.at) : signerAt(opts.under) ?? signerAddresses(opts.airlock);
@@ -18185,6 +18189,7 @@ ${e.o.says}`;
       for (const [id2, earlier] of put) {
         put.delete(id2);
         clearTimeout(earlier.timer);
+        if (confirming?.ask === id2) earlier.unpaid = true;
         earlier.finish(null);
         if (confirming?.ask === id2) {
           confirming = null;
@@ -18199,6 +18204,38 @@ ${e.o.says}`;
       put.set(request.id, { shown: false, finish: (reply) => done(reply ? read6(reply) : null), timer, ...o.whole ? { whole: true } : {}, ...o.drawn ? { drawn: o.drawn } : {}, ...o.progress ? { progress: o.progress } : {} });
       tell2(request);
     });
+    const putPayment = async (request) => {
+      const answered2 = putToThem(
+        request,
+        (reply) => {
+          if (reply.t === "paid") {
+            const preimage = reply.preimage ?? null;
+            return { is: "paid", preimage, proven: !!preimage && request.t !== "tip" && provesPayment(request.invoice, preimage) };
+          }
+          if (reply.t !== "refused") return null;
+          if (reply.why === "declined") return { is: "declined" };
+          if (reply.words) return { is: "refused", words: reply.words };
+          if (!asked2 || asked2.unpaid || asked2.since === void 0) return { is: "declined" };
+          return Date.now() - asked2.since >= ASK_PERSON_MS - RAN_OUT_WITHIN_MS ? null : { is: "refused", words: null };
+        },
+        { whole: true }
+      );
+      const asked2 = put.get(request.id);
+      return await answered2 ?? (asked2?.unpaid || asked2?.no ? { is: "declined" } : { is: "unanswered" });
+    };
+    const payAnswer = async (given) => {
+      const invoice = cleanInvoice(given);
+      return state === "unlocked" && frame2 && invoice ? putPayment({ t: "pay", id: `y${++n}`, invoice }) : { is: "declined" };
+    };
+    const walletSendAnswer = async (given) => {
+      const invoice = cleanInvoice(given);
+      return vrAsk("wallet") && invoice ? putPayment({ t: "walletSend", id: `wp${++n}`, invoice }) : { is: "declined" };
+    };
+    const tipAnswer = async (o) => {
+      const sats = cleanTip(o.sats);
+      if (state !== "unlocked" || !frame2 || sats === null || o.to !== void 0 && !isHex64(o.to)) return { is: "declined" };
+      return putPayment({ t: "tip", id: `t${++n}`, sats, ...o.to ? { to: o.to } : {} });
+    };
     const onMessage = (e) => {
       if (!frame2 || e.source !== frame2.contentWindow || e.origin !== origin) return;
       const reply = readSignerReply(e.data);
@@ -18256,6 +18293,7 @@ ${e.o.says}`;
           put.delete(forAsk);
           clearTimeout(personal.timer);
           if (confirming?.ask === forAsk) {
+            personal.unpaid = true;
             confirming = null;
             changed();
           }
@@ -18273,7 +18311,10 @@ ${e.o.says}`;
         if (reply.t === "confirm" && askedFor === void 0) {
           const { t: _t, id: _id2, ...asked2 } = reply;
           clearTimeout(personal.timer);
-          personal.timer = setTimeout(() => end(null), VR_CONFIRM.withinMs);
+          personal.timer = setTimeout(() => {
+            personal.unpaid = true;
+            end(null);
+          }, VR_CONFIRM.withinMs);
           confirming = { ...asked2, ask: forAsk, shown: Date.now() };
           personal.drawn?.();
           changed();
@@ -18284,8 +18325,12 @@ ${e.o.says}`;
         if (personal.shown) return;
         personal.shown = true;
         clearTimeout(personal.timer);
+        personal.since = Date.now();
         personal.timer = setTimeout(() => end(null), ASK_PERSON_MS);
-        if (!showPage()) end(null);
+        if (!showPage()) {
+          personal.unpaid = true;
+          end(null);
+        }
         return;
       }
       if (reply.t === "asking") {
@@ -18514,6 +18559,7 @@ ${e.o.says}`;
         const personal = put.get(c.ask);
         if (personal) {
           personal.no = !yes;
+          personal.since = Date.now();
           clearTimeout(personal.timer);
           personal.timer = setTimeout(() => {
             put.delete(c.ask);
@@ -18556,11 +18602,11 @@ ${e.o.says}`;
         if (!vrAsk("wallet") || !quote || quote.length > 200) return Promise.resolve(null);
         return askAbout({ t: "walletClaim", id: `wc${++n}`, quote }, (reply) => reply.t === "wallet-state" ? walletOf(reply) : null);
       },
-      walletSend(invoice) {
-        const asked2 = cleanInvoice(invoice);
-        if (!vrAsk("wallet") || !asked2) return Promise.resolve(null);
-        return putToThem({ t: "walletSend", id: `wp${++n}`, invoice: asked2 }, (reply) => reply.t === "paid" ? { preimage: reply.preimage ?? null } : null);
+      async walletSend(invoice) {
+        const answer = await walletSendAnswer(invoice);
+        return answer.is === "paid" ? { preimage: answer.preimage } : null;
       },
+      walletSendAnswer,
       walletTake(token) {
         const asked2 = token.trim();
         if (!vrAsk("wallet") || !VR_TOKEN.test(asked2)) return Promise.resolve(null);
@@ -18636,11 +18682,10 @@ ${e.o.says}`;
         if (state !== "unlocked" || !frame2) return Promise.resolve(null);
         return putToThem({ t: "file-pick", id: `fp${++n}` }, (reply) => reply.t === "file" ? { name: reply.name, type: reply.type, bytes: reply.bytes, url: reply.url && fileUrlNames(reply.url, reply.bytes) ? reply.url : null } : null);
       },
-      tip(o) {
-        const sats = cleanTip(o.sats);
-        if (state !== "unlocked" || !frame2 || sats === null || o.to !== void 0 && !isHex64(o.to)) return Promise.resolve(false);
-        return putToThem({ t: "tip", id: `t${++n}`, sats, ...o.to ? { to: o.to } : {} }, (reply) => reply.t === "paid" ? true : null).then((paid) => paid === true);
+      async tip(o) {
+        return (await tipAnswer(o)).is === "paid";
       },
+      tipAnswer,
       async buy(listing) {
         const answer = await this.buyAnswer(listing);
         if (answer.is !== "bought") return null;
@@ -18672,11 +18717,11 @@ ${e.o.says}`;
           return checked.ok ? { ...checked.receipt, event: reply.receipt, proof: reply.proof ?? null } : null;
         });
       },
-      pay(invoice) {
-        const asked2 = cleanInvoice(invoice);
-        if (state !== "unlocked" || !frame2 || !asked2) return Promise.resolve(null);
-        return putToThem({ t: "pay", id: `y${++n}`, invoice: asked2 }, (reply) => reply.t === "paid" ? { preimage: reply.preimage ?? null, proven: !!reply.preimage && provesPayment(asked2, reply.preimage) } : null);
+      async pay(invoice) {
+        const answer = await payAnswer(invoice);
+        return answer.is === "paid" ? { preimage: answer.preimage, proven: answer.proven } : null;
       },
+      payAnswer,
       lock() {
         if (state === "unlocked") tell2({ t: "lock", id: `l${++n}` });
       },
@@ -67706,6 +67751,16 @@ void main() {
     keptAt = to;
   }
 
+  // packages/sdk/src/pay-answer.ts
+  var PAY_UNHEARD = "We didn't hear whether this was paid. Check your wallet before you send it again.";
+  function tipEnded(answer, sats, name) {
+    const is = answer === true ? "paid" : answer === false ? "refused" : answer.is;
+    if (is === "paid") return `${sats} sats went to ${name}.`;
+    if (is === "declined") return `The tip to ${name} didn't go.`;
+    if (is === "unanswered") return `We didn't hear whether your tip to ${name} was paid. Check your wallet before you send it again.`;
+    return typeof answer === "object" && answer.is === "refused" && answer.words || `The tip to ${name} wasn't finished.`;
+  }
+
   // packages/sdk/src/ui/vr-wallet.ts
   var VR_WALLET_TAB = "bl-wallet";
   var VR_FILES_TAB = "bl-files";
@@ -67834,11 +67889,11 @@ void main() {
         hidden: home2,
         act: async (typed) => {
           if (!String(typed ?? "").trim()) return controls2.say("Paste or type the invoice to pay, then press Pay.");
-          const paid = await signer.walletSend(String(typed)).catch(() => null);
-          if (paid) {
+          const answer = await signer.walletSendAnswer(String(typed)).catch(() => ({ is: "unanswered" }));
+          if (answer.is === "paid") {
             controls2.say("Paid.");
             void load3();
-          }
+          } else if (answer.is === "unanswered" || answer.is === "refused" && !answer.words) controls2.say(PAY_UNHEARD);
         }
       },
       {
@@ -76170,7 +76225,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let followsKept = null;
     const follows = () => followsKept ?? (followsKept = opts.follows ?? worldFollows());
     const TIP_AMOUNTS = [21, 100, 500];
-    const tipper = opts.tip === null ? null : opts.tip ?? ((o) => worldSigner().tip(o));
+    const tipper = opts.tip === null ? null : opts.tip ?? ((o) => worldSigner().tipAnswer(o));
     let tipping = null;
     const sendTip = (to, name, sats) => {
       const host = notes2.host?.() ?? worldSigner().host ?? "your sign-in address";
@@ -76180,7 +76235,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       outOfVr(
         controls2,
         () => {
-          const going = tipper({ sats, ...to ? { to } : {} }).catch(() => false).then((went) => tell2(went ? `${sats} sats went to ${name}.` : `The tip to ${name} didn't go.`));
+          const going = tipper({ sats, ...to ? { to } : {} }).catch(() => ({ is: "unanswered" })).then((answer) => tell2(tipEnded(answer, sats, name)));
           return { shown: true, gone: going };
         },
         "buy"
