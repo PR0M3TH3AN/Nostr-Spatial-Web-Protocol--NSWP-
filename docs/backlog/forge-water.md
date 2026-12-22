@@ -94,3 +94,5 @@ a world takes the cheaper version by itself, and the builder can preview that ve
 - Each step has a before and after measured the same way on a Quest 3S at 72 Hz.
 - Every water setting works on a flat screen and in VR.
 - A world saved before a step opens unchanged. A new look for its water is the builder's choice.
+
+**Seen on Palm Bay (2026-12-22):** the lower edge of the breaking foam is stepped, in short level lines, when a wave breaks close to you. To mend with the lasting foam.
