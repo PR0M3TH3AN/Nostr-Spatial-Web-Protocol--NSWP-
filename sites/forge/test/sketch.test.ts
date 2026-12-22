@@ -359,6 +359,8 @@ it("plants, cancels and erases on the terrain in batches without adding physics 
   const plant = (seed: typeof b.seed, z: number) => {
     b.tool = "plant";
     b.seed = seed;
+    // Small ones, so a short stroke holds several.
+    b.plantScale = { oak: 30, pine: 20, grass: 77, fern: 60, erase: 100 }[seed];
     b.begin(new Vector3(0, 4, z));
     for (let i = 0; i <= 12; i++) b.move(new Vector3(i / 2, 4, z));
   };

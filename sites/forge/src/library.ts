@@ -20,6 +20,12 @@ export type Revision = {
 };
 export type Entry = Revision & { event?: string; address?: string };
 export type Document = { info: Revision; recipe: Recipe };
+/**
+ * What was last decided about a whole world, and when: deleted (the name it had), or brought back (no name). The latest
+ * decision wins on every device. A deleted world leaves My Worlds, but not its own save, so it can be brought back.
+ */
+export type Mark = { world: string; at: number; name: string | null };
+const MOST_MARKS = 256;
 export const slot = (world: string) => "fg-h-" + world;
 export const validId = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f]{24}$/.test(s);
 export const localPrefix = (who: string | null) => (who ? "forge:user:" + who + ":" : "forge:");
@@ -139,14 +145,64 @@ export function picture(info: Revision) {
   return c;
 }
 
-export function readList(text: string | null): Entry[] {
-  if (text === null) return [];
+type Shelf = { rows: Entry[]; marks: Mark[] };
+export function readShelf(text: string | null): Shelf {
+  if (text === null) return { rows: [], marks: [] };
   const o = JSON.parse(text);
   if (o?.format !== "forge-library/1" || !Array.isArray(o.rows) || o.rows.length > 512) throw Error("Unreadable library. Kept unchanged.");
-  return o.rows.map(metadata);
+  const marks = (Array.isArray(o.marks) ? o.marks : [])
+    .filter((m: unknown[]) => Array.isArray(m) && validId(m[0]) && Number.isSafeInteger(m[1]) && (m[1] as number) >= 0 && (m[1] as number) <= 8640000000000000)
+    .slice(0, MOST_MARKS)
+    .map(([world, at, name]: [string, number, unknown]) => ({ world, at, name: name === null ? null : title(name) || "World" }));
+  return { rows: o.rows.map(metadata), marks };
 }
-export function writeList(rows: Entry[]) {
-  return JSON.stringify({ format: "forge-library/1", rows });
+export const readList = (text: string | null): Entry[] => readShelf(text).rows;
+/** An older Forge reads the rows and leaves the marks out when it saves. */
+export function writeList(rows: Entry[], marks: Mark[] = []) {
+  const kept = mergeMarks(marks).slice(0, MOST_MARKS).map((m) => [m.world, m.at, m.name]);
+  return JSON.stringify({ format: "forge-library/1", rows, ...(kept.length ? { marks: kept } : {}) });
+}
+
+/** The latest decision for each world, newest first. */
+export function mergeMarks(...sets: Mark[][]): Mark[] {
+  const seen = new Map<string, Mark>();
+  for (const m of sets.flat()) {
+    const old = seen.get(m.world);
+    if (!old || m.at > old.at) seen.set(m.world, m);
+  }
+  return [...seen.values()].sort((a, b) => b.at - a.at || a.world.localeCompare(b.world));
+}
+/** The deleted worlds among these. A version saved after its world was deleted keeps the world. */
+export function deleted(rows: Entry[], marks: Mark[]): Mark[] {
+  const last = new Map<string, number>();
+  for (const r of rows) last.set(r.world, Math.max(last.get(r.world) ?? 0, r.date));
+  return mergeMarks(marks).filter((m) => m.name !== null && m.at >= (last.get(m.world) ?? 0));
+}
+export const plural = (n: number, word: string) => n.toLocaleString("en-US") + " " + word + (n === 1 ? "" : "s");
+/** What a look for missing worlds came to. */
+export function lookedWords(got: { found: Entry[]; broken: number; read: number; stopped: boolean; sure: boolean; own: boolean; next?: unknown }) {
+  const names = [...new Set(got.found.map((r) => r.name))], n = names.length, cut = !!got.next && !got.stopped && !got.own;
+  return [
+    got.stopped ? "Stopped after " + plural(got.read, "save") + "." : cut ? "Looked at your newest " + plural(got.read, "save") + "." : "",
+    n ? "Put back " + (n > 3 ? plural(n, "world") : names.join(", ")) + "." : "",
+    got.stopped || cut ? (n ? "" : "Nothing missing so far.")
+      : !got.sure ? "Some of your relays didn't answer. Try again."
+      : n ? "" : "Nothing is missing" + (got.own ? " on your own relays" : "") + ". " + plural(got.read, "save") + " read.",
+    got.broken ? plural(got.broken, "world") + (got.broken === 1 ? " is" : " are") + " missing a part and can't be opened now." : "",
+    got.next ? got.own ? "Keep looking asks Forge's usual relays too." : "Keep looking goes on from here." : "",
+  ].filter(Boolean).join(" ");
+}
+/** What the owner is asked. `door`: the name of its public door, null for none, undefined when that isn't known. */
+export function deleteQuestion(name: string, versions: number, inAccount: boolean, door?: string | null) {
+  const what = "Delete " + name + (versions > 1 ? " and its " + versions + " versions" : "") + "? It leaves My Worlds";
+  if (!inAccount) return what + " on this device. You can bring it back from Deleted worlds.";
+  return what + " on all your devices. You can bring it back from Deleted worlds." +
+    (door ? " Its public door “" + door + "” stays open to visitors." : door === null ? "" : " If it has a public door, that stays open.") +
+    " Copies stay on your relays, and anything you published stays public.";
+}
+export function living(rows: Entry[], marks: Mark[]): Entry[] {
+  const gone = new Set(deleted(rows, marks).map((m) => m.world));
+  return gone.size ? rows.filter((r) => !gone.has(r.world)) : rows;
 }
 
 export function merge(...sets: Entry[][]): Entry[] {
@@ -167,15 +223,33 @@ export class Library {
   get prefix() {
     return localPrefix(this.who);
   }
+  private shelf() {
+    return readShelf(this.store.getItem(this.prefix + "library"));
+  }
+  /** Every version on this device, those of deleted worlds too. `living` leaves these out. */
   list() {
-    return readList(this.store.getItem(this.prefix + "library"));
+    return this.shelf().rows;
+  }
+  marks() {
+    return this.shelf().marks;
+  }
+  async mark(...marks: Mark[]) {
+    const shelf = this.shelf(), text = writeList(shelf.rows, mergeMarks(shelf.marks, marks)), key = this.prefix + "library";
+    if (text === writeList(shelf.rows, shelf.marks)) return;
+    if ("write" in this.store) await this.store.write(this.prefix, [[key, text]]);
+    else this.store.setItem(key, text);
   }
   put(info: Entry, recipe?: Recipe, last=false) {
-    const rows = merge(this.list(), [metadata(info)]);
+    let rows = merge(this.list(), [metadata(info)]);
+    // Full: the oldest versions of deleted worlds make room.
+    if (rows.length > 512) {
+      const kept = living(rows, this.marks()), gone = rows.filter((r) => !kept.includes(r));
+      rows = merge(kept, gone.slice(0, Math.max(0, 512 - kept.length)));
+    }
     if (rows.length > 512) throw Error("Library full. Existing saves preserved.");
     const entries:[string,string][]=[];
     if(recipe)entries.push([this.prefix+info.root,recipeText(recipe)]);
-    entries.push([this.prefix+"library",writeList(rows)]);
+    entries.push([this.prefix+"library",writeList(rows,this.marks())]);
     if(last)entries.push([this.prefix+"last",info.root]);
     if("write" in this.store)return this.store.write(this.prefix,entries);
     for(const [key,value] of entries)this.store.setItem(key,value);
@@ -249,12 +323,15 @@ export async function unpack(text: string) {
   );
 }
 
-export async function packIndex(rows: Entry[]) {
-  const data = "fg1:" + (await pack(new TextEncoder().encode(writeList(rows))));
-  if (!fitsInSave(data)) throw Error("Account library full. Your local save is safe.");
+const FULL = "Your account's list of worlds is full. Delete a world you no longer need, then save again. Your local save is safe.";
+export async function packIndex(rows: Entry[], marks: Mark[] = []) {
+  if (rows.length > 512) throw Error(FULL);
+  const data = "fg1:" + (await pack(new TextEncoder().encode(writeList(rows, marks))));
+  if (!fitsInSave(data)) throw Error(FULL);
   return data;
 }
-export async function unpackIndex(data: string) {
-  if (!data.startsWith("fg1:")) throw Error("Unknown library format.");
-  return readList(new TextDecoder().decode(await unpack(data.slice(4))));
+export async function unpackShelf(data: string) {
+  if (typeof data !== "string" || !data.startsWith("fg1:")) throw Error("Unknown library format.");
+  return readShelf(new TextDecoder().decode(await unpack(data.slice(4))));
 }
+export const unpackIndex = async (data: string) => (await unpackShelf(data)).rows;

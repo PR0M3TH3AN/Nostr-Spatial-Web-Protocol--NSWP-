@@ -7,6 +7,7 @@
  *   (`groundOffset`), eased only while they walk, never while they stand and sculpt;
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
+import { isTestMap } from "./test-maps.js";
 import { landscapeTexture } from "./voxel/forms.js";
 import { ElevationEditor } from "./elevation-tools.js";
 import { prepareElevation } from "./elevation-preview.js";
@@ -47,6 +48,7 @@ import {physical,flowPoints} from "./voxel/flow.js";
 import { RidgeDrag } from "./voxel/sculpt-drag.js";
 import type { StrokeFrame, PreparedStroke } from "./voxel/stroke-job.js";
 import { updateProbes } from "./lighting-probes.js";
+import { comingNext, tooNew } from "./new-kinds.js";
 import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
 import { toPlan } from "./voxel/frame.js";
@@ -574,7 +576,7 @@ export class Forge {
   // The next normal focus update releases the origin, including after cancellation.
   async benchmarkLanding(x:number,z:number,yaw:number,current:()=>boolean) {
     const stream=this.stream;
-    if(!this.published || this.performanceSample?.test!=="bellwater640" || !stream?.bundled ||
+    if(!this.published || !isTestMap(this.performanceSample?.test) || !stream?.bundled ||
       !this.ready || this.refining || !current() || !this.kit.editView)return false;
     const focus=nextFocus(x,z);
     this.refining=true;
@@ -1808,6 +1810,7 @@ export class Forge {
   async change(value: Studio) {
     if(this.stream)return this.refuse("Open Worlds and save a full copy to edit objects.");
     if (!this.ready) return this.refuse("Finish the current edit first.");
+    if (tooNew(value) && !tooNew(this.blockout.state)) return this.refuse(comingNext);
     validateClearance(value, this.blockout.state);
     if (this.team?.active) return this.team.propose(difference(this.blockout.state,layout(value,this.blockout.halfExtent,this.blockout.maxHeightM>24)));
     const before = this.recipe().studio;
@@ -2420,7 +2423,7 @@ export class Forge {
     } else if (this.playing && this.customMotion) {
       const m = r.studio!.motion!;
       const floor = this.groundBelow(r,head.x,head.z,this.groundOffset + STEP_UP,this.groundOffset + SLAB_STEP);
-      const water = m.swim && m.ground ? this.blockout.water.waterLevel(head.x*1000, head.z*1000)/1000 : -Infinity;
+      const water = m.swim && m.ground ? this.blockout.water.surfaceLevel(head.x*1000, head.z*1000)/1000 : -Infinity;
       const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
       const left = this.inXR ? this.pressing(this.hands.find(h => h?.handedness === "left")) : undefined;
       const primary = !this.usingPrimary && this.pressing(this.hands[this.rightHand])?.[4]?.pressed;

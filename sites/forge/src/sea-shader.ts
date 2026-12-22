@@ -1,0 +1,108 @@
+import { gridGLSL } from "./sea-grid.js";
+import { seaGLSL } from "./sea.js";
+
+export const seaVertex = (levels: number) => `
+      varying vec3 p,eye;
+      varying vec2 slope;
+      varying float lift;
+      ${gridGLSL(levels)}
+      ${seaGLSL}
+      uniform float still,edge;
+      void main(){
+        vec3 point=gridPoint(position);
+        vec2 at=point.xy;
+        // A sea that ends with the map ends at its border, an endless one goes on.
+        if(!ocean)at=clamp(at,-edge,edge);
+        vec2 shore=shoreAt(at);
+        lift=seaHeight(at,shore,point.z);
+        float e=max(.3,point.z*.5);
+        vec2 x=vec2(e,0.),z=vec2(0.,e);
+        slope=vec2(seaHeight(at+x,shoreAt(at+x),point.z)-seaHeight(at-x,shoreAt(at-x),point.z),
+          seaHeight(at+z,shoreAt(at+z),point.z)-seaHeight(at-z,shoreAt(at-z),point.z))/(2.*e);
+        p=vec3(at.x,still+lift,at.y);
+        vec4 world=modelMatrix*vec4(p,1.);
+        eye=(cameraPosition-world.xyz)*mat3(modelMatrix);
+        gl_Position=projectionMatrix*viewMatrix*world;
+      }`;
+export const seaFragment = `
+      varying vec3 p,eye;
+      varying vec2 slope;
+      varying float lift;
+      uniform sampler2D grain;
+      uniform bool submerged;
+      uniform float clockS;
+      uniform vec2 drift,formation;
+      uniform vec3 optics,zenith,skyLight;
+      uniform float coverage;
+      uniform vec3 waterColor,depthColor,skyTint,cloudTint,ambientTint;
+      uniform vec4 surface,sunlight;
+      uniform vec2 froth;
+      ${seaGLSL}
+      void main(){
+        vec2 at=p.xz;
+        vec2 shore=shoreAt(at);
+        float depth=max(0.,shore.x+lift);
+        // Fine ripples, two sizes against each other. Far away they are averaged by the graphics card itself.
+        vec4 a=texture2D(grain,at*.083+vec2(.021,.012)*clockS),b=texture2D(grain,at.yx*.217-vec2(.017,.033)*clockS);
+        vec4 c0=texture2D(grain,at*.61+vec2(-.043,.031)*clockS);
+        vec2 ripple=vec2(a.r-b.g,b.r-a.g)*.55+vec2(c0.r-c0.g,c0.g-c0.b)*.34;
+        vec3 v=normalize(eye);
+        // Far off, a ripple is smaller than a dot of the picture.
+        float near=1.-smoothstep(25.,160.,length(eye));
+        ripple*=.25+.75*near;
+        vec3 n=normalize(vec3(-slope.x+ripple.x*surface.x*1.5,1.,-slope.y+ripple.y*surface.x*1.5));
+        if(submerged)n.y=-n.y;
+        float face=clamp(abs(dot(v,n)),0.,1.);
+        float path=depth/max(.24,abs(v.y));
+        float absorb=1.-exp(-path*mix(3.8,.105,sqrt(optics.x)));
+        vec3 r=reflect(-v,n);
+        vec3 sky=skyTint;
+        float glint=0.,glow=0.;
+        if(sunlight.w>=0.){
+          float h=max(0.,r.y);
+          sky=mix(skyTint,zenith,sqrt(h));
+          if(coverage>0.&&!submerged){
+            vec2 q=r.xz/(h+.12)*skyLight.z;
+            q.x=q.x*formation.y+formation.x;
+            float weight=smoothstep(.02,.24,h);
+            float cloud=textureGrad(grain,q-drift,dFdx(q),dFdy(q)).r,edge=.79-.6*coverage;
+            sky=mix(sky,cloudTint,smoothstep(edge-.16,edge+.26,cloud)*weight*.45);
+          }
+          // The sun breaks into glints on the ripples, and shines through a wave that stands between it and you.
+          vec3 g=normalize(vec3(n.x+(c0.b-.5)*.22,n.y,n.z+(a.b-.5)*.22));
+          glint=pow(max(0.,dot(reflect(-v,g),sunlight.xyz)),mix(420.,40.,surface.y))*surface.z*sunlight.w*2.4;
+          glow=pow(max(0.,dot(-v,normalize(sunlight.xyz*vec3(1.,.25,1.)))),3.)*smoothstep(.02,.7,lift)*sunlight.w;
+        }
+        float mirror=submerged?0.:min(.85,surface.w*(.05+1.7*pow(1.-face,3.)));
+        vec3 light=ambientTint;
+        vec3 color=mix(waterColor,depthColor,absorb)*light*(.9+.35*clamp(lift,-.4,.6));
+        color+=waterColor*light*glow*.9;
+        color=mix(color,sky,mirror)+skyTint*glint;
+        // Foam is a web of bubbles: thick where the wave falls over, torn into threads as it gets old.
+        vec4 d0=texture2D(grain,at*.29+slope*.05+vec2(.011,-.017)*clockS);
+        float web=1.-abs(d0.r*2.-1.)*1.6,fine=1.-abs(c0.r*2.-1.)*1.5;
+        web=clamp(.58*web+.42*fine,0.,1.);
+        float thick=froth.x*smoothstep(.3,.75,length(slope))*smoothstep(-.05,.3,lift)*.8;
+        if(surf.x>0.&&shore.y<30.){
+          vec2 wave=shoreWave(at,shore.y);
+          float high=surf.x*wave.x*(1.-smoothstep(9.,30.,shore.y)),u=wave.y;
+          // It breaks where the water is no longer deep enough for it.
+          float breaking=smoothstep(.55,1.2,high/(.62*max(.02,shore.x)+.12))*smoothstep(0.,.2,high);
+          float roll=smoothstep(.02,.09,u)*(1.-smoothstep(.12,.3,u)),trail=smoothstep(.04,.1,u)*(1.-u)*(1.-u);
+          thick=max(thick,breaking*max(roll*.95,trail*.9));
+        }
+        // The last hand's breadth before the sand.
+        thick=max(thick,optics.y*(1.-smoothstep(.01,.03+.13*optics.y,depth))*.8);
+        float open=1.-clamp(thick,0.,1.);
+        float foam=smoothstep(open,open+.34,web*.86+.1*b.r)*smoothstep(0.,.12,thick);
+        // Lit from above like snow: its hollows are blue-grey, never one flat white.
+        vec3 bubbles=mix(vec3(.62,.74,.8),vec3(.95,.98,1.),clamp(fine*.7+d0.g*.5-.1,0.,1.))*light*(.78+.22*clamp(dot(n,normalize(sunlight.xyz+vec3(0.,.5,0.)))*1.3,0.,1.));
+        color=mix(color,bubbles,foam*.92);
+        if(submerged)color=mix(color,depthColor*light,1.-exp(-.11*length(eye)));
+        float alpha=1.-(1.-absorb)*(1.-mirror)*(1.-foam)*(1.-min(.9,glint))*(.65+.3*optics.x);
+        // Nothing of a sheet that has run dry.
+        alpha*=smoothstep(0.,.03,shore.x+lift);
+        gl_FragColor=vec4(color,clamp(alpha,0.,.99));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`;

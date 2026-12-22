@@ -4,12 +4,16 @@ import type { Forge } from "./forge.js";
 import { openForgePage } from "./opening.js";
 import { tellsLoad } from "./headset-load.js";
 import { whichQuest } from "./ran.js";
+import { testMaps, type TestMap } from "./test-maps.js";
 
 // "Quest tests": one short list, opened from the menu or from a button beside the opening map. A press sets the whole
 // test up, so nothing is left to find in Settings. What to do, and the result, stand on a panel in the world. Nothing
 // is sent by a test: the result says what would go, and Send is a press of its own, here or on the wrist.
 export const section = "forge-quest-tests";
-export type Test = "speed" | "sculpting" | "order";
+export type Test = "speed" | "sculpting" | "order" | "nature";
+/** The map a test stands on, where it needs a page of its own. */
+const on = { speed: "bellwater640", order: "bellwater640", nature: "palmbay640" } as const satisfies Partial<Record<Test, TestMap>>;
+type Walk = keyof typeof on;
 
 const carried = "forge:quest-test", carriedForMs = 180_000;
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -39,7 +43,7 @@ export function usedBefore(store = lasting()) {
 const nowUsed = (store = lasting()) => {
   try { store?.setItem(used, "1"); } catch { /* the rows in the menu are still there */ }
 };
-/** The speed test needs Bellwater's own page. This tab remembers the press, once, for a few minutes. */
+/** A speed test needs its map's own page. This tab remembers the press, once, for a few minutes. */
 export function carry(test: Test, store = tab(), now = Date.now()) {
   try { store?.setItem(carried, test + " " + now); } catch { /* the list is on the next page too */ }
 }
@@ -50,7 +54,7 @@ export function arrive(store = tab(), now = Date.now()): Test | undefined {
     store?.removeItem(carried);
   } catch { return; }
   const [test, at] = (kept ?? "").split(" "), age = now - Number(at);
-  return (test === "speed" || test === "sculpting" || test === "order") && age >= 0 && age <= carriedForMs ? test : undefined;
+  return (test === "speed" || test === "sculpting" || test === "order" || test === "nature") && age >= 0 && age <= carriedForMs ? test : undefined;
 }
 
 /**
@@ -94,10 +98,10 @@ export class Strokes {
 export type Press = { label: string; act(): void };
 /** `stacked`: each button the whole width, one above the other. */
 export type Words = { title: string; lines: string[]; small?: string[]; buttons: Press[]; stacked?: boolean };
-const wide = 1024, high = 720, pad = 48, gap = 24, row = 112;
+const wide = 1024, high = 720, pad = 48;
 /** Where each button is on the panel, in its picture's pixels: side by side, two by two when there are four, or stacked. */
 export function places(count: number, stacked = false) {
-  const across = stacked ? 1 : count === 4 ? 2 : Math.max(1, count), rows = Math.ceil(count / across), w = (wide - 2 * pad - gap * (across - 1)) / across;
+  const across = stacked ? 1 : count === 4 ? 2 : Math.max(1, count), rows = Math.ceil(count / across), gap = rows > 4 ? 16 : 24, row = rows > 4 ? 92 : 112, w = (wide - 2 * pad - gap * (across - 1)) / across;
   return Array.from({ length: count }, (_, i) => ({
     x: pad + (i % across) * (w + gap), y: high - pad - row - (rows - 1 - Math.floor(i / across)) * (row + gap), w, h: row,
   }));
@@ -253,7 +257,7 @@ export function followed(r: { behind?: [number, number]; after?: [number, number
   ];
 }
 
-const speedLabel = "Speed test · 4 minutes", sculptLabel = "Sculpting · 4 minutes", orderLabel = "Drawing order · 2 minutes", roomLabel = "Empty room · 2 minutes";
+const natureLabel = "Trees, land and sea · 4 minutes", speedLabel = "Speed test · 4 minutes", sculptLabel = "Sculpting · 4 minutes", orderLabel = "Drawing order · 2 minutes", roomLabel = "Empty room · 2 minutes";
 /** What the speed test's own rows say, by the end of their names: one report, one set of words, here and on the wrist. */
 const resultRows = ["verdict", "order-0", "order-1", "order-2", "status", "share-status"], sentRows = ["share-ran", "share-load", "share-new", "share-what", "share-names", "share-worked", "share-when", "worst", "chip"];
 const sendShort = "Send gives BitPulse's operator these numbers, your browser, your headset and the day. No name, no account.";
@@ -262,13 +266,14 @@ const newShort = "Marked as a test: a real run, kept out of the averages.";
 /** Straight ahead, a little under the eyes, between the hands and above where they rest. */
 const ahead = [0, .1, 1.2, .95] as const;
 
-export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; start: boolean; where: () => ReturnType<typeof whereItRan> }) {
+export function questTests(kit: WorldKit, f: Forge, o: { here?: TestMap; start: boolean; where: () => ReturnType<typeof whereItRan> }) {
   const c = kit.controls, board = new Board(kit), before = usedBefore();
   /** Beside every step and result, before anything is sent. */
   const small = () => { const { ran, load } = o.where(); return load ? [ran, load] : [ran]; };
   let phase: "" | "speed-wait" | "speed-open" | "speed-run" | "speed-done" | "opening" | "sculpt-wait" | "sculpt-fit" | "sculpt-on" = "";
-  /** Which of Bellwater's two tests the panel is on: the nine views, or the three drawing orders. */
-  let order = false;
+  /** Which walk the panel is on: nine views of one of the two maps, or Bellwater's three drawing orders. */
+  let walk: Walk = "speed";
+  const names = { speed: ["Speed test", speedLabel], order: ["Drawing order", orderLabel], nature: ["Trees, land and sea", natureLabel] } as const;
   let strokes = new Strokes(), offered = 0, nextRead = 0, root = f.root, page = 0, tidied = false;
   const rowsNow = () => {
     const all = c.view().sections.flatMap((s) => s.items);
@@ -280,15 +285,15 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
     act() {
       board.hide();
       phase = "";
-      if (o.bellwater) openForgePage("/", f.inXR);
+      if (o.here) openForgePage("/", f.inXR);
       else f.leaveTest?.();
     },
   };
   const list = () => { c.add(); c.signal("show:" + section); };
   function ready(status = "") {
     board.say({
-      title: order ? orderLabel : speedLabel,
-      lines: order ? [...(status ? [status] : []), "Press Start, look straight ahead and touch nothing.", "It stands you at two places and draws each in three orders. Opening the menu stops it.", "In BitBrowser only. Nothing is sent."]
+      title: names[walk][1],
+      lines: walk === "order" ? [...(status ? [status] : []), "Press Start, look straight ahead and touch nothing.", "It stands you at two places and draws each in three orders. Opening the menu stops it.", "In BitBrowser only. Nothing is sent."]
         : [...(status ? [status] : []), "Press Start, look straight ahead and touch nothing.", "It moves you between nine views for about 90 seconds. Opening the menu stops it.", "Nothing is sent. You see the result first, and choose."],
       small: small(),
       buttons: [{ label: "Start", act: begin }, back],
@@ -297,7 +302,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
   /** The same Start as on the wrist: this opens its question and answers it, and the test shuts the menu itself. */
   function begin() {
     phase = "speed-open";
-    f.displays.comparison?.(order);
+    f.displays.comparison?.(walk === "order");
     c.run("forge-route-start");
     nextRead = 0;
   }
@@ -313,8 +318,8 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
       buttons: [...(page < more.length ? [{ label: "More", act: turn(page + 1) }] : []), { label: "Back to the result", act: turn(0) }],
     });
     board.say({
-      title: (order ? "Drawing order" : "Speed test") + " · your result",
-      lines: [...resultRows.map(says).filter(Boolean), ...(order && says("verdict") ? ["Nothing was sent. A picture of this panel is all we need."] : []), ...(goes ? [sendShort, ...(says("share-new") ? [newShort] : [])] : [])],
+      title: names[walk][0] + " · your result",
+      lines: [...resultRows.map(says).filter(Boolean), ...(walk === "order" && says("verdict") ? ["Nothing was sent. A picture of this panel is all we need."] : []), ...(goes ? [sendShort, ...(says("share-new") ? [newShort] : [])] : [])],
       small: [o.where().name],
       buttons: [
         // Until they say which Quest it is, that is the first press, and Send comes after it.
@@ -328,28 +333,30 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
     });
   }
 
-  /** Both of Bellwater's tests: the nine views, and the three drawing orders. */
-  function speed(orders = false) {
-    const name = orders ? "Drawing order" : "Speed test";
+  /** The nine views of either map, and Bellwater's three drawing orders. */
+  function speed(test: Walk = "speed") {
+    const [name] = names[test];
     o.start = false;
     nowUsed();
-    if (!o.bellwater) {
-      carry(orders ? "order" : "speed");
+    if (o.here !== on[test]) {
+      carry(test);
       board.hide();
-      // My Worlds keeps the current edit, or says why it can't, before the page changes.
-      if (!c.run("fg-test-stress640")) c.say("Finish what is open in My Worlds, then press " + name + " again.");
+      const { example } = testMaps[on[test]];
+      // My Worlds keeps the current edit, or says why it can't, before the page changes. A test map has none to keep.
+      if (o.here) openForgePage(`/?example=${example}`, f.inXR);
+      else if (!c.run("fg-test-" + example)) c.say("Finish what is open in My Worlds, then press " + name + " again.");
       return;
     }
     // One result at a time: the other test's stays until they have done with it.
-    if (orders !== order && rowsNow()("verdict")) return void c.say("Clear the last test's result first, then press " + name + " again.");
-    order = orders;
+    if (test !== walk && rowsNow()("verdict")) return void c.say("Clear the last test's result first, then press " + name + " again.");
+    walk = test;
     phase = "speed-wait";
-    if (!f.inXR) c.say("Press VR. The " + name.toLowerCase() + (orders ? " test" : "") + " opens when you're in.");
+    if (!f.inXR) c.say("Press VR. The " + name.toLowerCase() + (test === "speed" ? "" : " test") + " opens when you're in.");
   }
   async function sculpting() {
     o.start = false;
     nowUsed();
-    if (o.bellwater) {
+    if (o.here) {
       carry("sculpting");
       return openForgePage("/", f.inXR);
     }
@@ -366,7 +373,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
     o.start = false;
     nowUsed();
     board.hide();
-    if (o.bellwater) openForgePage("/empty-room/", f.inXR);
+    if (o.here) openForgePage("/empty-room/", f.inXR);
     else if (!c.run("fg-test-room")) c.say("Finish what is open in My Worlds, then press Empty room again.");
   }
   function finish() {
@@ -383,9 +390,11 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
 
   c.addSection({ id: section, label: "Quest tests", icon: "vr", note: () => o.where().name });
   c.add(
+    { id: "fg-quest-nature", section, icon: "vr", tone: "primary", label: natureLabel, act: () => speed("nature") },
+    { id: "fg-quest-nature-about", section, kind: "line", label: "Palm Bay 640 m, nine views: surf, palms, jungle and mountain. You see what it sends before you press.", act() {} },
     { id: "fg-quest-speed", section, icon: "vr", tone: "primary", label: speedLabel, act: () => speed() },
     { id: "fg-quest-speed-about", section, kind: "line", label: "Bellwater 640 m, nine views. You see what it sends before you press.", act() {} },
-    { id: "fg-quest-order", section, icon: "vr", tone: "primary", label: orderLabel, act: () => speed(true) },
+    { id: "fg-quest-order", section, icon: "vr", tone: "primary", label: orderLabel, act: () => speed("order") },
     { id: "fg-quest-order-about", section, kind: "line", label: "Is it quicker to draw the ground last? Two places on Bellwater, in BitBrowser. Sends nothing.", act() {} },
     { id: "fg-quest-sculpt", section, icon: "raise", tone: "primary", label: sculptLabel, act: () => void sculpting() },
     { id: "fg-quest-sculpt-about", section, kind: "line", label: "Lantern Tarn on the table, with Raise and the performance monitor on. Sends nothing.", act() {} },
@@ -393,7 +402,7 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
     { id: "fg-quest-room-about", section, kind: "line", label: "One cube and a growing load, to compare two browsers. Sends nothing.", act() {} },
     { id: "fg-quest-open", section: "travel", icon: "vr", label: "Quest tests", act: list },
   );
-  if (!o.bellwater) c.add({ id: "fg-quest-open-forge", section: "my-worlds", icon: "vr", label: "Quest tests", hidden: () => !f.inXR, act: list });
+  if (!o.here) c.add({ id: "fg-quest-open-forge", section: "my-worlds", icon: "vr", label: "Quest tests", hidden: () => !f.inXR, act: list });
 
   f.resultPanel = () => f.inXR && (phase === "speed-run" || phase === "speed-done");
   // The frame-rate box hangs across the top left of the view, over a panel that stands ahead. Only sculpting needs it, and not while they read the panel.
@@ -401,8 +410,8 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
   if (box) box.blocked = () => (blocked?.() ?? false) || (phase === "sculpt-on" ? board.faced : board.up);
 
   const next = arrive();
-  if ((next === "speed" || next === "order") && o.bellwater) speed(next === "order");
-  if (next === "sculpting" && !o.bellwater) void sculpting();
+  if (next && next !== "sculpting" && o.here === on[next]) speed(next);
+  if (next === "sculpting" && !o.here) void sculpting();
 
   /** Each frame. Everything waits for VR and a settled map, so a press is never lost to loading. */
   return function update(now: number) {
@@ -412,9 +421,9 @@ export function questTests(kit: WorldKit, f: Forge, o: { bellwater: boolean; sta
       offered = now || 1;
       root = f.root;
       board.say({
-        // Four buttons leave no room for a line of words.
+        // Five buttons leave no room for a line of words.
         title: "Quest tests · one press each", stacked: true, lines: [],
-        buttons: [{ label: speedLabel, act: () => speed() }, { label: orderLabel, act: () => speed(true) }, { label: sculptLabel, act: () => void sculpting() }, { label: roomLabel, act: room }],
+        buttons: [{ label: natureLabel, act: () => speed("nature") }, { label: speedLabel, act: () => speed() }, { label: orderLabel, act: () => speed("order") }, { label: sculptLabel, act: () => void sculpting() }, { label: roomLabel, act: room }],
       });
       board.show(...ahead);
     } else if (offered && !phase && o.start && board.up) {

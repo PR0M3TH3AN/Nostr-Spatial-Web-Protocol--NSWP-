@@ -4,16 +4,17 @@
   document whats left in the bioms and save it for later or make subagents take on the tasks and move over to the water
   system we talked about."
 - **Who:** the Forge session, with a helper for one group of plants at a time.
-- **State (2026-12-22):** the tools for new plants and the first three jungle plants are built, not merged. Ground plants
-  are being made by a helper. The rest is written down here for later, while the Forge session works on
-  [the water](forge-water.md).
+- **State (2026-12-22):** seven jungle plants are built and stand in the test map Palm Bay. **Next:** one line opens them, and
+  the rolling sea, for everybody's own worlds: `newKinds.open` in `sites/forge/src/new-kinds.ts`. It waits one release, so that
+  the Forge we could go back to can open such worlds. The rest is written down here for later, while the Forge session works
+  on [the water](forge-water.md).
 - **Related:** [the whole plan for plants, biomes and sizes](forge-vegetation-and-models.md). This page only says how far it
   is and what comes next.
 
-## Built, waiting to be merged
+## Built
 
 - **The plant generator**, as a recipe of numbers: trunk, crown of leaves, how much each varies. No two alike.
-- **Coconut palm, tree fern and banana**, near, middle and far.
+- **Coconut palm, tree fern, banana, bamboo, sword fern, long grass and elephant ear**, near, middle and far.
 - **Far plants as pictures of themselves**, with a limit on how much memory all those pictures may take (about 22 MB).
 - **Real sizes** for oak, pine, fern, grass and the new plants. Saved worlds keep their trees as they are.
 
@@ -60,6 +61,12 @@ A biome is ready when it can be painted as one ecosystem, looks right from close
 - Plants of one kind share a picture sheet. The page keeps its own copy, because a lost graphics card needs it again.
 
 ## Known gaps
+
+- **Oak trunks grow too thick with height.** A full-size oak on Palm Bay's ridge has a trunk of about two metres (the
+  orchestrator, 2026-12-22). The trunk need not grow as fast as the height.
+- **An unsaved drawing can drop out of every list.** When an older Forge meets a drawing it can't read and somebody then draws in
+  the same browser, the drawing stays on the device but no list shows it. The release that opens the new plants for everybody
+  brings the mend: My Worlds looks through the drawings kept on the device and shows them as "Not saved yet".
 
 - **On the skyline** the new plants still show as oak-shaped lumps (`sites/forge/src/horizon.ts`).
 - **A dense wood has not been measured on a Quest.** Do that with pictures against solid shapes before a real map gets one.
