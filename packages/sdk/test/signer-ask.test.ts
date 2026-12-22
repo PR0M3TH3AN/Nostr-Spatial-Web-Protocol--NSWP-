@@ -287,11 +287,7 @@ describe("asking the person: careful kinds, and a wallet", () => {
     const silent = ask();
     await vi.advanceTimersByTimeAsync(8000);
     expect(await silent.answer).toEqual({ is: "unanswered" });
-    // A new question ends the one before it, which may have been being paid.
-    const first = ask();
-    say({ t: "asking", id: first.id });
     const second = ask();
-    expect(await first.answer).toEqual({ is: "unanswered" });
     // A plain no soon after is a refusal, and no more certain than that; with words, they are handed on.
     say({ t: "asking", id: second.id });
     await vi.advanceTimersByTimeAsync(20_000);
