@@ -216,7 +216,7 @@ The worlds' publisher key lives outside the repo, at
 in `sites/sites.json` on the owner's word.)
 
 To sign for the owner with one of his keys, at his word, name it by its npub:
-`node scripts/sign-as.mjs <npub> sign-world|sign-list|sign-item <input.json> --out <file>`.
+`node scripts/sign-as.mjs <npub> sign-world|sign-list|sign-item|sign-layout <input.json> --out <file>`.
 It finds the key file in his own `~/.config/bitblocks/keys.json` (`{ "npub1…": "/path/to/its.key" }`, which he
 writes himself), refuses a file others can read or a key that isn't that npub's, hands the file only to the kit's
 own signing command, and publishes nothing.

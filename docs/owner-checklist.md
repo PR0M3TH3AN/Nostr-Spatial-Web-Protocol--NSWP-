@@ -36,11 +36,11 @@ Update BitBrowser first: **Menu → Updates → Check for updates**. The feed of
 
 - [ ] **2. New Quest 3S checks,** each once it is out (111, 112, 114 and 115 are ready now):
   - **Quest check 111. The Forge over water:** the brush, your hands and the menu's guide lines, at Lantern Tarn.
-    Live since 2026-12-21 (build 1597b58f, kit 0.171.0, is the one live now).
+    Live since 2026-12-21; the newest Forge (build 0801d858) has it too.
   - **Quest check 112. The BitBrowser Dev picker build:** the file picker, staying signed in, the microphone and
     dictation, the keyboard, BitLogin's popup, and saving files. Ready now.
-  - **Quest check 113. The Forge's Quest target:** about 8 minutes. One press runs nine views and sends the result to
-    BitPulse, then a short sculpting pass. No log and no screenshots.
+  - **Quest check 113. The Forge's Quest target:** about 8 minutes, on the newest Forge. A sign in front of you starts it: one
+    press runs nine views and sends the result to BitPulse, then a short sculpting pass. No log and no screenshots.
   - **Quest check 114. The Agents menu in VR:** your threads and chat in one headset panel, drafts, long replies
     paged on the wrist, and sending me "VR test". Live now (BitPortal 3042d5e).
   - **Quest check 115. Which keys the headset's keyboard has:** two minutes, once in Meta's browser and once in

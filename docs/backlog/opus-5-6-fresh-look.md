@@ -10,22 +10,22 @@ Ranked by how badly it hurts the person who meets it. "Merged" isn't live.
 
 | # | What a person meets | Found by | State |
 |---|---|---|---|
-| 1 | Someone who already paid for a thing can be charged for it again, after a reload or a second Buy | BitUnlock | Being built. Selling isn't open yet |
+| 1 | Someone who already paid for a thing can be charged for it again, after a reload or a second Buy | BitUnlock | Live (BitUnlock 141 and 142, BitLogin 267, 2026-12-21). The owner is testing it with two real payments |
 | 2 | Your reply in BitPortal Agents reached 1 of 15 Claude sessions | BitAgents | Most have opened an inbox. The lasting fix is approved; it goes in after nswp-agents 240 |
-| 3 | After you press Allow in BitLogin's panel, the next thing you ask of it can fail until the page is reloaded. A new account couldn't buy | BitUnlock, cause by BitLogin | Cause found in the code, on the live version too. A fix is written, not yet tested |
+| 3 | After you press Allow in BitLogin's panel, the next thing you ask of it can fail until the page is reloaded. A new account couldn't buy | BitUnlock, cause by BitLogin | Live (BitLogin 266, 2026-12-21) |
 | 4 | Arriving at BitRoad by a product link, the shop holds only that product | BitRoad | Live (BitRoad 16, 2026-12-21) |
 | 5 | A battle saved in COMBATRIG is lost at each update, and the game doesn't say why | Worlds | The message is built, then saves that last |
 | 6 | Worlds in BitBrowser smooth their edges by an expensive route | BitBrowser | Written (BitBrowser 167 and 169), not built. The saving isn't measured on a Quest |
-| 7 | A payment code that runs out ends the sale, even half paid | BitUnlock | Merged (BitUnlock 135), not deployed |
+| 7 | A payment code that runs out ends the sale, even half paid | BitUnlock | Live (BitUnlock 135, 2026-12-21) |
 | 8 | BitBrowser's Clear buttons for site data and cache do nothing | BitBrowser | Written (BitBrowser 169), not built |
-| 9 | The Library's wall says nobody sees you until you press Join | Worlds | Merged (NSWP 2020), live with the next kit release |
+| 9 | The Library's wall says nobody sees you until you press Join | Worlds | Live (NSWP 2020, kit 0.172.0) |
 | 10 | The world template's first instructions didn't work | Builder | Merged (template 317) |
-| 11 | In Intense, the first click only takes the mouse | Orchestrator | Merged (NSWP 2025), live with the next kit release ([its own page](first-click-takes-and-presses.md)) |
-| 12 | A buyer pays and isn't shown what they bought | BitUnlock | Being built |
+| 11 | In Intense, the first click only takes the mouse | Orchestrator | Live (NSWP 2025, kit 0.172.0) ([its own page](first-click-takes-and-presses.md)) |
+| 12 | A buyer pays and isn't shown what they bought | BitUnlock | Live (BitUnlock 138, 2026-12-21) |
 | 13 | A maker lists a product and gets nothing to share | BitUnlock | Its BitRoad page is the answer (decision C, yes); being built |
 | 14 | On 320 and 640 m Forge maps, only the middle 94 m has sun shadows | Forge | From the code; to be photographed, then costed |
 | 15 | The starter room opens on the back of a bench, all in one colour | Builder | Layout ready (template 319); the owner chose warm lamps beside the benches, being built |
-| 16 | In the Observatory, the Cyberspace door hides the centrepiece | Builder | Approved, after 15 |
+| 16 | In the Observatory, the Cyberspace door hides the centrepiece | Builder | Merged (NSWP 2041), live with the next kit release |
 | 17 | Publishing a world takes about eight commands and an upload | Builder | A plan first |
 | 18 | The playground's agents can't answer plain questions: 1 of 14 remarks got a fitting reply, and "What is this place?" was taken as an insult | NSWP-Agents | Written, being tested |
 | 19 | The talk panel covers the agent you are talking to, and the same line shows in three places | NSWP-Agents | Approved, after 18 |
