@@ -31,6 +31,9 @@ try {
   await ctx.addInitScript(() => {
     const media = window.matchMedia.bind(window);
     window.matchMedia = (q) => (/pointer:\s*fine/.test(q) ? media("all") : media(q));
+    // What the browser last told the page of the mouse: it has it some 10 to 50 ms before the page hears of it.
+    window.__told = false;
+    document.addEventListener("pointerlockchange", () => (window.__told = !!document.pointerLockElement), true);
   });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   await ctx.route("**/*", (route) => {
@@ -47,6 +50,9 @@ try {
   const ev = (fn, a) => page.evaluate(fn, a);
   const until = async (ask, ms = 5000) => { const end = Date.now() + ms; for (;;) { const got = await Promise.resolve().then(ask).catch(() => null); if (got || Date.now() > end) return got; await page.waitForTimeout(100); } };
   const locked = () => ev(() => !!document.pointerLockElement);
+  // Taken, and the page told so. Let go before that, the page hears of both at once and rightly does nothing: no
+  // visitor's Escape comes so soon after (failed on the desktop and the laptop, 2026-12-21, letting go 7 to 18 ms on).
+  const held = () => ev(() => !!document.pointerLockElement && window.__told);
   const LINE = "The mouse looks round now. Press M or Esc for the menu.";
   // Every line said, wherever the kit's own panels draw it, with whether it is read out (a live region).
   const watch = () => ev((line) => {
@@ -80,7 +86,7 @@ try {
   const click = async () => {
     await page.mouse.down();
     await page.mouse.up();
-    return until(locked);
+    return until(held);
   };
   await arrive();
   const intense = await until(() => ev(() => window.__nswpTest.moving() === "intense"));
@@ -100,7 +106,7 @@ try {
   const back = async () => {
     await page.keyboard.press("m");
     await until(async () => !(await open()));
-    if (await until(locked, 2500)) return true;
+    if (await until(held, 2500)) return true;
     return !!(await click());
   };
   const again = await back();
