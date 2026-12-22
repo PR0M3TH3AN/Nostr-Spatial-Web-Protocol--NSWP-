@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { BlossomTiles } from "../src/blossom-tiles.js";
+import { checkArrival } from "../src/entities.js";
 import { isLow } from "../src/flora.js";
 import { Landscape } from "../src/landscape.js";
 import { checked, thumbnail } from "../src/library.js";
@@ -17,7 +18,7 @@ const r = palmBay(), s = r.studio!, stops = testMaps.palmbay640.stops;
 
 it("is the same map in every build, so two results can be compared", async () => {
   // A change here needs a new route name, or both devices measured again.
-  expect(await stateRoot(checked(r))).toMatchInlineSnapshot(`"83577c908bc3a06466fc2cfeec8a4016938d1847cd0946aafa4049aa8ae68843"`);
+  expect(await stateRoot(checked(r))).toMatchInlineSnapshot(`"9e6e69c091dbf729410253674125511249cb6e7ed07db134b8c1e76296cf9db1"`);
   expect(formatNeeded(s, r.edits, r.terrain, 320000)).toBe(FORMAT);
 });
 
@@ -42,6 +43,9 @@ it("starts on dry sand and walks nine views from the water's edge to the top", (
   expect(stops.map(([name]) => name)).toEqual(["beach", "surf", "reef", "palms", "jungle", "clearing", "ridge", "summit", "return"]);
   expect(stops[8].slice(1)).toEqual(stops[0].slice(1));
   expect(s.entities).toEqual([testMaps.palmbay640.entrance]);
+  // All eight places of an arrival are level enough, dry and clear: with one that isn't, Forge puts everyone in the crater.
+  const trunks = s.plants!.filter((p) => !isLow(p.kind));
+  expect(checkArrival(s.entities![0], { height: top, water: () => 4000, clear: (x, _y, z) => !trunks.some((p) => Math.hypot(p.x - x, p.z - z) < 900) }, 320000, -128000, 384000)).toMatchObject({ ok: true, count: 8 });
   expect(at.beach).toBeGreaterThan(4200);
   expect(at.surf).toBeGreaterThan(3700);
   expect(at.surf).toBeLessThan(4000);

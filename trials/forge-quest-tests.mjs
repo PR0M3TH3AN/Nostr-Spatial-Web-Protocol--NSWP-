@@ -153,7 +153,7 @@ try {
     if (!await inVr()) { await ev(() => window.__nswpTest.controls.run("vr")); await inVr(); console.log("     VR had to be pressed again"); }
     const still = () => ev(() => { const { left: l, right: r } = window.__xr.controllers; l.position.set(-.25, 1.15, -.3); l.quaternion.set(0, 0, 0, 1); r.position.set(.25, 1.15, -.3); r.quaternion.set(0, 0, 0, 1); });
     await still(); await page.waitForTimeout(4000); await pic("nature-1-start");
-    const place = await ev(() => { const h = window.__forge.kit?.head; return h && [h.x, h.z]; }); console.log("     stands at", JSON.stringify(place));
+    const refusedSpot = await ev(() => window.__nswpTest.state["forge-arrival-fallback"] ?? null); check("they arrive on the beach, not at a spare place", !refusedSpot, JSON.stringify(refusedSpot));
     await board(.27, .85, "Start"); await still();
     const up = () => ev(() => window.__nswpTest.panels.info().some((p) => p.title === "Quest tests"));
     check("it measures, with the panel out of the picture", await until(async () => !await up(), 30000));

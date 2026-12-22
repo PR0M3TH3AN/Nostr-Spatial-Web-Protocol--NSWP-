@@ -10,7 +10,7 @@ export type Stop = [name: string, x: number, z: number, yaw: number];
  */
 export const testMaps = {
   bellwater640: { example: "stress640", name: "Bellwater 640 m", route: "bellwater640-1", stops: bellwater as Stop[], entrance: defaultEntrance },
-  palmbay640: { example: "palmbay640", name: "Palm Bay 640 m", route: "palmbay640-1", stops: palmBay as Stop[], entrance: { ...defaultEntrance, x: 131000, z: -78000, yaw: 340 } satisfies Spawn },
+  palmbay640: { example: "palmbay640", name: "Palm Bay 640 m", route: "palmbay640-1", stops: palmBay as Stop[], entrance: { ...defaultEntrance, x: 131000, z: -78000, yaw: 290 } satisfies Spawn },
 } as const;
 export type TestMap = keyof typeof testMaps;
 export const isTestMap = (test: unknown): test is TestMap => typeof test === "string" && Object.hasOwn(testMaps, test);
