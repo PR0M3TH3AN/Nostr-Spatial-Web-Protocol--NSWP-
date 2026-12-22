@@ -185,6 +185,8 @@ export const RELAY_PICK = {
    * name, a score, what is for sale. Short, as nothing is lost by it.
    */
   soonMs: 300,
+  /** BitRelay is one relay more: once every other has finished and one has answered, it is waited for this much longer. */
+  oneMoreMs: 500,
 } as const;
 
 /**
@@ -198,6 +200,21 @@ export function usualBeside(own: readonly string[], usual: readonly string[]): s
   const others = usual.filter((url) => cleanRelayUrl(url) !== BITRELAY);
   return others.length ? others : [...usual];
 }
+
+/**
+ * Done once all of `all` are, or `RELAY_PICK.oneMoreMs` after every relay but BitRelay is, where one of those gave an
+ * `answer`: a BitRelay that never answers holds nothing up. `left` says whether it was left behind.
+ */
+const allButOneMore = async (urls: string[], all: Promise<void>[], status: Record<string, string>, answer: string): Promise<{ left: boolean }> => {
+  const others = all.filter((_, i) => cleanRelayUrl(urls[i]!) !== BITRELAY);
+  const whole = Promise.all(all).then(() => ({ left: false }));
+  if (!others.length || others.length === all.length) return whole;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const without = Promise.all(others).then(() => new Promise<{ left: boolean }>((resolve) => {
+    if (Object.entries(status).some(([url, said]) => said === answer && cleanRelayUrl(url) !== BITRELAY)) timer = setTimeout(() => resolve({ left: true }), RELAY_PICK.oneMoreMs);
+  }));
+  return Promise.race([whole, without]).finally(() => clearTimeout(timer));
+};
 
 /** Whether a relay is closed to reading or to writing, by what is remembered of it. */
 function relayClosed(note: RelayNote | undefined, to: "read" | "write", now: number): boolean {
@@ -297,6 +314,11 @@ export interface QueryOptions {
   soonMs?: number;
   /** Called once after an early answer, when every relay has finished: with everything found and how each answered. */
   onRest?: (whole: QueryResult) => void;
+  /**
+   * Called where the answer was given without BitRelay (`RELAY_PICK.oneMoreMs`), with how it ended after all. It is not
+   * in the answer's `relays`: slow to answer is not failing.
+   */
+  onLate?: (relays: Record<string, string>) => void;
 }
 
 /**
@@ -546,8 +568,12 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
   const maybeSoon = () => {
     if (early && soon === undefined && byId.size && Object.values(status).includes("eose")) soon = setTimeout(answerSoon, o.soonMs);
   };
-  const all = Promise.all(
-    [...new Set(relays)].map(
+  const urls = [...new Set(relays)];
+  /** Answered without BitRelay: what it says after is told on its own (`onLate`). */
+  let left = false;
+  const all = allButOneMore(
+    urls,
+    urls.map(
       (url) =>
         new Promise<void>((resolve) => {
           const subId = `nswp-${Math.random().toString(36).slice(2, 10)}`;
@@ -565,6 +591,7 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
           const done = (s: string) => {
             if (status[url]) return;
             status[url] = s;
+            if (left) o.onLate?.({ [url]: s });
             clearTimeout(timer);
             const c = conn;
             if (c && !c.ended) {
@@ -653,7 +680,9 @@ export async function queryRelays(relays: string[], filter: Filter | Filter[], t
           if (joined.open) user.opened();
         }),
     ),
-  ).then((): "whole" => (clearTimeout(soon), "whole"));
+    status,
+    "eose",
+  ).then((got): "whole" => ((left = got.left), clearTimeout(soon), "whole"));
   const so = (): QueryResult => ({ events: [...byId.values()], relays: { ...status } });
   if (!early || (await Promise.race([all, early])) === "whole") {
     await all;
@@ -691,10 +720,13 @@ export interface PublishResult {
  * signs in to a relay that refuses it until the visitor does (NIP-42: "auth-required:"), and the event is sent again
  * once the relay takes the sign-in, with the bound given again.
  */
-export async function publishEvent(relays: string[], event: NostrEvent, timeoutMs = 6000, o: { auth?: RelayAuth } = {}): Promise<PublishResult> {
+export async function publishEvent(relays: string[], event: NostrEvent, timeoutMs = 6000, o: { auth?: RelayAuth; onLate?: (relays: Record<string, string>) => void } = {}): Promise<PublishResult> {
   const status: Record<string, string> = {};
-  await Promise.all(
-    [...new Set(relays)].map(
+  const urls = [...new Set(relays)];
+  let left = false;
+  const got = await allButOneMore(
+    urls,
+    urls.map(
       (url) =>
         new Promise<void>((resolve) => {
           let conn: RelayConn | null = null;
@@ -703,6 +735,7 @@ export async function publishEvent(relays: string[], event: NostrEvent, timeoutM
           const done = (s: string) => {
             if (status[url]) return;
             status[url] = s;
+            if (left) o.onLate?.({ [url]: s });
             clearTimeout(timer);
             if (conn && !conn.ended) leaveRelay(conn, user);
             resolve();
@@ -743,6 +776,9 @@ export async function publishEvent(relays: string[], event: NostrEvent, timeoutM
           if (joined.open) user.opened();
         }),
     ),
+    status,
+    "ok",
   );
-  return { relays: status };
+  left = got.left;
+  return { relays: { ...status } };
 }

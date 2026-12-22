@@ -6346,7 +6346,9 @@ var NSWP = (() => {
      * The same, where what comes later still replaces what was shown first (`queryRelays`, `soonMs` with `onRest`): a
      * name, a score, what is for sale. Short, as nothing is lost by it.
      */
-    soonMs: 300
+    soonMs: 300,
+    /** BitRelay is one relay more: once every other has finished and one has answered, it is waited for this much longer. */
+    oneMoreMs: 500
   };
   function usualBeside(own2, usual) {
     const mine = own2.map(cleanRelayUrl).filter(Boolean);
@@ -6355,6 +6357,18 @@ var NSWP = (() => {
     const others = usual.filter((url) => cleanRelayUrl(url) !== BITRELAY);
     return others.length ? others : [...usual];
   }
+  var allButOneMore = async (urls, all, status, answer) => {
+    const others = all.filter((_, i) => cleanRelayUrl(urls[i]) !== BITRELAY);
+    const whole2 = Promise.all(all).then(() => ({ left: false }));
+    if (!others.length || others.length === all.length)
+      return whole2;
+    let timer;
+    const without = Promise.all(others).then(() => new Promise((resolve) => {
+      if (Object.entries(status).some(([url, said3]) => said3 === answer && cleanRelayUrl(url) !== BITRELAY))
+        timer = setTimeout(() => resolve({ left: true }), RELAY_PICK.oneMoreMs);
+    }));
+    return Promise.race([whole2, without]).finally(() => clearTimeout(timer));
+  };
   function relayClosed(note, to, now) {
     const at = note?.closed?.[to];
     return at !== void 0 && now - at <= RELAY_PICK.staleMs;
@@ -6574,7 +6588,9 @@ var NSWP = (() => {
       if (early2 && soon2 === void 0 && byId.size && Object.values(status).includes("eose"))
         soon2 = setTimeout(answerSoon, o.soonMs);
     };
-    const all = Promise.all([...new Set(relays)].map((url) => new Promise((resolve) => {
+    const urls = [...new Set(relays)];
+    let left = false;
+    const all = allButOneMore(urls, urls.map((url) => new Promise((resolve) => {
       const subId = `nswp-${Math.random().toString(36).slice(2, 10)}`;
       let conn = null;
       let asked2 = false;
@@ -6588,6 +6604,8 @@ var NSWP = (() => {
         if (status[url])
           return;
         status[url] = s;
+        if (left)
+          o.onLate?.({ [url]: s });
         clearTimeout(timer);
         const c = conn;
         if (c && !c.ended) {
@@ -6604,9 +6622,9 @@ var NSWP = (() => {
         resolve();
       };
       const due = () => {
-        const left = deadline - Date.now();
-        if (left > 1)
-          timer = setTimeout(due, left);
+        const left2 = deadline - Date.now();
+        if (left2 > 1)
+          timer = setTimeout(due, left2);
         else
           done("timeout");
       };
@@ -6676,7 +6694,7 @@ var NSWP = (() => {
       heardBefore = joined.heard;
       if (joined.open)
         user.opened();
-    }))).then(() => (clearTimeout(soon2), "whole"));
+    })), status, "eose").then((got) => (left = got.left, clearTimeout(soon2), "whole"));
     const so = () => ({ events: [...byId.values()], relays: { ...status } });
     if (!early2 || await Promise.race([all, early2]) === "whole") {
       await all;
@@ -6692,7 +6710,9 @@ var NSWP = (() => {
   }
   async function publishEvent(relays, event, timeoutMs = 6e3, o = {}) {
     const status = {};
-    await Promise.all([...new Set(relays)].map((url) => new Promise((resolve) => {
+    const urls = [...new Set(relays)];
+    let left = false;
+    const got = await allButOneMore(urls, urls.map((url) => new Promise((resolve) => {
       let conn = null;
       let sent = false;
       let signing = false;
@@ -6700,6 +6720,8 @@ var NSWP = (() => {
         if (status[url])
           return;
         status[url] = s;
+        if (left)
+          o.onLate?.({ [url]: s });
         clearTimeout(timer);
         if (conn && !conn.ended)
           leaveRelay(conn, user);
@@ -6746,8 +6768,9 @@ var NSWP = (() => {
       conn = joined;
       if (joined.open)
         user.opened();
-    })));
-    return { relays: status };
+    })), status, "ok");
+    left = got.left;
+    return { relays: { ...status } };
   }
 
   // packages/core/dist/relay-discovery.js
@@ -13056,7 +13079,8 @@ postMessage({ t: "started" });
     const now = o.now ?? (() => Date.now());
     const wrapped2 = event.kind === WRAP_KIND;
     const first = relaysWell({ own: o.own, usual: o.usual, for: "write", ...wrapped2 ? {} : { usualAtLeast: RELAY_PICK.usual } }, now());
-    const sent = await publish(first.relays, event).catch(() => ({ relays: Object.fromEntries(first.relays.map((r) => [r, "error: not sent"])) }));
+    const onLate = (late) => learnFrom(late, now());
+    const sent = await publish(first.relays, event, void 0, { onLate }).catch(() => ({ relays: Object.fromEntries(first.relays.map((r) => [r, "error: not sent"])) }));
     learnFrom(sent.relays, now());
     let took = Object.values(sent.relays).filter((said3) => said3 === "ok").length;
     const tried = [...first.relays];
@@ -13161,11 +13185,13 @@ postMessage({ t: "started" });
   var askFirst = (urls, filter, most, grace, query, now, into, events2, pending) => new Promise((done) => {
     let left = urls.length;
     let graceTimer = null;
+    let oneMore = null;
     let finished = false;
     const finish = () => {
       if (finished) return;
       finished = true;
       if (graceTimer) clearTimeout(graceTimer);
+      if (oneMore) clearTimeout(oneMore);
       clearTimeout(cap);
       done();
     };
@@ -13176,6 +13202,7 @@ postMessage({ t: "started" });
         left--;
         if (events2.size && !graceTimer) graceTimer = setTimeout(finish, grace);
         if (left === 0) finish();
+        else if (left === 1 && !oneMore && urls.includes(BITRELAY) && !into.has(BITRELAY) && urls.some((u) => into.get(u)?.said === "eose")) oneMore = setTimeout(finish, RELAY_PICK.oneMoreMs);
       });
       pending?.push(asking);
     }
@@ -13208,7 +13235,12 @@ postMessage({ t: "started" });
     const asked2 = /* @__PURE__ */ new Map();
     const events2 = /* @__PURE__ */ new Map();
     const pending = [];
-    const ask = (urls, ms) => askFirst(urls.filter((u) => !asked2.has(u)), filter, ms, RELAY_PICK.graceMs, query, now, asked2, events2, pending);
+    let bitrelay = false;
+    const ask = (urls, ms) => {
+      const next = urls.filter((u) => !asked2.has(u) && !(bitrelay && u === BITRELAY));
+      bitrelay || (bitrelay = next.includes(BITRELAY));
+      return askFirst(next, filter, ms, RELAY_PICK.graceMs, query, now, asked2, events2, pending);
+    };
     const telling = () => [...asked2.entries()].filter(([url]) => url !== BITRELAY || asked2.size === 1).map(([, a]) => a);
     const answered = () => telling().filter((a) => a.said === "eose").length;
     const counted = () => telling().filter((a) => !refusedReading(a.said)).length;
@@ -13231,7 +13263,7 @@ postMessage({ t: "started" });
         const wider = openOf(usualBeside(own2, o.usual), "read", now()).filter((u) => !asked2.has(u)).slice(0, ASK_WIDER);
         if (wider.length) await ask(wider, RELAY_PICK.waveMs);
       }
-      const late = [...asked2.entries()].filter(([, a]) => a.said === "timeout").map(([url]) => url);
+      const late = [...asked2.entries()].filter(([url, a]) => a.said === "timeout" && (url !== BITRELAY || asked2.size === 1)).map(([url]) => url);
       for (let i = 0, wave = 1; i < late.length && events2.size === 0; i += RELAY_PICK.wave, wave++) {
         o.onWave?.(wave, askedOfOwn(), own2.length);
         await askFirst(late.slice(i, i + RELAY_PICK.wave), filter, RELAY_PICK.lateMs, RELAY_PICK.graceMs, query, now, asked2, events2, pending);
@@ -13242,12 +13274,13 @@ postMessage({ t: "started" });
       if (more.length) await ask(more, first);
     }
     const all = [...events2.values()];
-    const relays = Object.fromEntries([...asked2.entries()].map(([url, a]) => [url, a.said]));
+    const saidBy = () => Object.fromEntries([...asked2.entries()].filter(([url, a]) => url !== BITRELAY || asked2.size === 1 || a.ids.size > 0).map(([url, a]) => [url, a.said]));
+    const relays = saidBy();
     let state = "found";
     if (!all.length) {
       const n = counted();
       const need = Math.min(n, Math.max(3, Math.ceil(n / 2)));
-      const everyOne = !mine || openOf(own2, "read", now()).every((u) => asked2.has(u));
+      const everyOne = !mine || openOf(own2, "read", now()).every((u) => asked2.has(u) || bitrelay && u === BITRELAY);
       state = n > 0 && answered() >= need && everyOne ? "none" : "unreached";
     }
     const ownDevice = o.mine;
@@ -13256,7 +13289,7 @@ postMessage({ t: "started" });
       const everything = [...events2.values()];
       const latest = newest(everything);
       if (latest && shown5 && latest.id !== shown5.id && latest.created_at > shown5.created_at && o.onNewer)
-        o.onNewer({ events: everything, state: "found", relays: Object.fromEntries([...asked2.entries()].map(([url, a]) => [url, a.said])), own: own2 });
+        o.onNewer({ events: everything, state: "found", relays: saidBy(), own: own2 });
       if (ownDevice) {
         const note = newest([...everything, ...ownDevice.kept ? [ownDevice.kept] : []]);
         if (note && note.pubkey === who2) putBack(note, asked2, { ...o.publish ? { publish: o.publish } : {}, now, first: own2 });
@@ -13320,7 +13353,7 @@ postMessage({ t: "started" });
   async function queryBacked(relays, filter, timeoutMs = 4e3, o = {}) {
     const query = o.query ?? queryRelays;
     const now = o.now ?? (() => Date.now());
-    const each = o.onEvent ? { onEvent: o.onEvent } : {};
+    const each = { ...o.onEvent ? { onEvent: o.onEvent } : {}, onLate: (late) => learnFrom(late, now()) };
     let known = {};
     const onRest = (whole2) => {
       learnFrom(Object.fromEntries(Object.entries(whole2.relays).filter(([url]) => known[url] === void 0)), now());

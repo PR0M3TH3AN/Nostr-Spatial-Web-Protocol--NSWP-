@@ -92,7 +92,8 @@ export async function sendWell(event: NostrEvent, o: { own: string[]; usual: str
   const now = o.now ?? (() => Date.now());
   const wrapped = event.kind === WRAP_KIND;
   const first = relaysWell({ own: o.own, usual: o.usual, for: "write", ...(wrapped ? {} : { usualAtLeast: RELAY_PICK.usual }) }, now());
-  const sent = await publish(first.relays, event).catch(() => ({ relays: Object.fromEntries(first.relays.map((r) => [r, "error: not sent"])) }));
+  const onLate = (late: Record<string, string>) => learnFrom(late, now());
+  const sent = await publish(first.relays, event, undefined, { onLate }).catch(() => ({ relays: Object.fromEntries(first.relays.map((r) => [r, "error: not sent"])) }));
   learnFrom(sent.relays, now());
   let took = Object.values(sent.relays).filter((said) => said === "ok").length;
   const tried = [...first.relays];
@@ -154,7 +155,7 @@ export interface AskedOwn {
   events: NostrEvent[];
   /** "found": something came back. "none": enough relays answered to the end and none had it. "unreached": too few answered to say. */
   state: "found" | "none" | "unreached";
-  /** Per relay asked: "eose", "timeout", or what it said instead. */
+  /** Per relay asked: "eose", "timeout", or what it said instead. BitRelay only where it had the note, or was asked alone. */
   relays: Record<string, string>;
   /** Their own relays, as their relay list gives them; empty where none was found. */
   own: string[];
@@ -263,11 +264,13 @@ const askFirst = (urls: string[], filter: Filter, most: number, grace: number, q
   new Promise<void>((done) => {
     let left = urls.length;
     let graceTimer: ReturnType<typeof setTimeout> | null = null;
+    let oneMore: ReturnType<typeof setTimeout> | null = null;
     let finished = false;
     const finish = () => {
       if (finished) return;
       finished = true;
       if (graceTimer) clearTimeout(graceTimer);
+      if (oneMore) clearTimeout(oneMore);
       clearTimeout(cap);
       done();
     };
@@ -278,6 +281,8 @@ const askFirst = (urls: string[], filter: Filter, most: number, grace: number, q
         left--;
         if (events.size && !graceTimer) graceTimer = setTimeout(finish, grace);
         if (left === 0) finish();
+        // Only BitRelay to come, which is one relay more: it holds nothing up for long where another has answered.
+        else if (left === 1 && !oneMore && urls.includes(BITRELAY) && !into.has(BITRELAY) && urls.some((u) => into.get(u)?.said === "eose")) oneMore = setTimeout(finish, RELAY_PICK.oneMoreMs);
       });
       // Each asking, to the end of its own wait: what still comes after the step is done is not lost.
       pending?.push(asking);
@@ -355,7 +360,13 @@ export async function askOwn(
   // have answered: one relay that never answers holds nothing up once another has answered with it.
   // The askings still going when a step was done: a slower relay may hold a newer note than the first to answer.
   const pending: Promise<unknown>[] = [];
-  const ask = (urls: string[], ms: number) => askFirst(urls.filter((u) => !asked.has(u)), filter, ms, RELAY_PICK.graceMs, query, now, asked, events, pending);
+  // BitRelay is asked once: a step may end before it has answered, and the next doesn't ask it again.
+  let bitrelay = false;
+  const ask = (urls: string[], ms: number) => {
+    const next = urls.filter((u) => !asked.has(u) && !(bitrelay && u === BITRELAY));
+    bitrelay ||= next.includes(BITRELAY);
+    return askFirst(next, filter, ms, RELAY_PICK.graceMs, query, now, asked, events, pending);
+  };
   // How many answered to the end, and how many count: one that refused to be read (a sign-in, a payment) takes no place.
   // Nor does BitRelay, beside others: it has nothing older than itself, so its "nothing here" says little, and a wrong
   // "none" would start someone's Bag afresh over the one they have.
@@ -390,7 +401,7 @@ export async function askOwn(
       if (wider.length) await ask(wider, RELAY_PICK.waveMs);
     }
     // Then once more, waited for longer, each that ran out of time.
-    const late = [...asked.entries()].filter(([, a]) => a.said === "timeout").map(([url]) => url);
+    const late = [...asked.entries()].filter(([url, a]) => a.said === "timeout" && (url !== BITRELAY || asked.size === 1)).map(([url]) => url);
     for (let i = 0, wave = 1; i < late.length && events.size === 0; i += RELAY_PICK.wave, wave++) {
       o.onWave?.(wave, askedOfOwn(), own.length);
       await askFirst(late.slice(i, i + RELAY_PICK.wave), filter, RELAY_PICK.lateMs, RELAY_PICK.graceMs, query, now, asked, events, pending);
@@ -404,13 +415,15 @@ export async function askOwn(
   }
 
   const all = [...events.values()];
-  const relays = Object.fromEntries([...asked.entries()].map(([url, a]) => [url, a.said]));
+  // Without BitRelay where it says it has nothing, beside others: whoever counts these answers isn't misled by it.
+  const saidBy = () => Object.fromEntries([...asked.entries()].filter(([url, a]) => url !== BITRELAY || asked.size === 1 || a.ids.size > 0).map(([url, a]) => [url, a.said]));
+  const relays = saidBy();
   let state: AskedOwn["state"] = "found";
   if (!all.length) {
     const n = counted();
     const need = Math.min(n, Math.max(3, Math.ceil(n / 2)));
     // Mine: every listed relay of theirs that could be asked, was.
-    const everyOne = !mine || openOf(own, "read", now()).every((u) => asked.has(u));
+    const everyOne = !mine || openOf(own, "read", now()).every((u) => asked.has(u) || (bitrelay && u === BITRELAY));
     state = n > 0 && answered() >= need && everyOne ? "none" : "unreached";
   }
   // Once every asking has come to its end: a newer note from a slower relay is taken when it comes, and the caller
@@ -423,7 +436,7 @@ export async function askOwn(
     const everything = [...events.values()];
     const latest = newest(everything);
     if (latest && shown && latest.id !== shown.id && latest.created_at > shown.created_at && o.onNewer)
-      o.onNewer({ events: everything, state: "found", relays: Object.fromEntries([...asked.entries()].map(([url, a]) => [url, a.said])), own });
+      o.onNewer({ events: everything, state: "found", relays: saidBy(), own });
     if (ownDevice) {
       const note = newest([...everything, ...(ownDevice.kept ? [ownDevice.kept] : [])]);
       if (note && note.pubkey === who) putBack(note, asked, { ...(o.publish ? { publish: o.publish } : {}), now, first: own });
@@ -539,7 +552,7 @@ const answeredWell = (got: QueryResult): boolean => {
 export async function queryBacked(relays: string[], filter: Filter | Filter[], timeoutMs = 4000, o: { now?: () => number; onEvent?: (event: NostrEvent) => void } & Soon & Querying = {}): Promise<QueryResult> {
   const query = o.query ?? queryRelays;
   const now = o.now ?? (() => Date.now());
-  const each = o.onEvent ? { onEvent: o.onEvent } : {};
+  const each = { ...(o.onEvent ? { onEvent: o.onEvent } : {}), onLate: (late: Record<string, string>) => learnFrom(late, now()) };
   // Relays that hadn't finished at an early answer are remembered once they have: slow to answer is not failing.
   let known: Record<string, string> = {};
   const onRest = (whole: QueryResult) => {
@@ -569,7 +582,7 @@ export async function queryBacked(relays: string[], filter: Filter | Filter[], t
 export async function publishBacked(relays: string[], event: NostrEvent, o: { publish?: typeof publishEvent; query?: typeof queryRelays; now?: () => number } = {}): Promise<{ relays: Record<string, string> }> {
   const publish = o.publish ?? publishEvent;
   const now = o.now ?? (() => Date.now());
-  const sent = await publish(relays, event);
+  const sent = await publish(relays, event, undefined, { onLate: (late) => learnFrom(late, now()) });
   learnFrom(sent.relays, now());
   if (!maySendBackUp(relays, o) || event.kind === WRAP_KIND || Object.values(sent.relays).some((said) => said === "ok")) return sent;
   const more = (await foundRelays({ not: relays, ...(o.query ? { query: o.query } : {}), now })).open;
