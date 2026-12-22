@@ -20,6 +20,8 @@ it("draws the first four plants exactly as before", () => {
     if (kind === "oak") forms.push({ style: 1 }, { style: 2, crown: 60 }, { style: 3 }, { style: 3, crown: 0 });
     const parts: string[] = [];
     for (const form of forms) for (const detail of [0, 1, 2] as const) {
+      // The realistic oak got its own leaves in the middle distance on 22 December 2026. Close by it never changes.
+      if (form?.style === 3 && detail === 1) continue;
       const g = template(kind, form, detail);
       for (const name of Object.keys(g.attributes).sort()) parts.push(name + round(g.getAttribute(name).array));
       parts.push(round(g.index!.array));
@@ -34,7 +36,7 @@ it("draws the first four plants exactly as before", () => {
     {
       "fern": "6413d11e01dcf042",
       "grass": "f6900b438e5b653e",
-      "oak": "388455a883efdfab",
+      "oak": "aa3bfd795fa97c37",
       "pine": "6debdfcea9aeba81",
     }
   `);
