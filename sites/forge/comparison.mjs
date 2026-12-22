@@ -25,7 +25,7 @@ function check(run,device){
       "Missing or invalid desktop backend or browser");
   }else{
     assert(device==="quest_3s" && (source(run)==="unknown"?run.hz===null:
-      ["declared","session"].includes(source(run))&&decimal(run.hz,500)), "Invalid headset refresh rate");
+      ["declared","measured","session"].includes(source(run))&&decimal(run.hz,500)), "Invalid headset refresh rate");
   }
   const views=desktop?[...names,"overview"]:names;
   assert(Array.isArray(run.rows)&&run.rows.length===views.length,"Incomplete benchmark");
@@ -118,7 +118,8 @@ export function predict(pairs,candidate){
     assert(!unique.has(desk.build)&&candidate.build!==desk.build,"Require distinct calibration and evaluation builds");
     unique.add(desk.build);
   }
-  const note=pairs.length && source(pairs[0][1])==="declared"?{caveat:"72 Hz declared, unverified"}:{};
+  const note=pairs.length && source(pairs[0][1])==="declared"?{caveat:"72 Hz declared, unverified"}:
+    pairs.length && source(pairs[0][1])==="measured"?{caveat:"refresh rate worked out from the frame times"}:{};
   return candidate.rows.map((r,i)=>{
     const unknown=reason=>({name:r.name,reason,...note});
     if(i>=names.length)return unknown("No paired editor view");

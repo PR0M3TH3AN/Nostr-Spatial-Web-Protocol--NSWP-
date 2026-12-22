@@ -29,6 +29,8 @@ export class StressShare {
   get busy() {
     return !!this.session;
   }
+  /** Whether the running 30-second sample is out of sight: for this recording, and for a speed test and its answer. */
+  aside = () => this.busy;
   review() {
     if (this.busy) return;
     this.session = this.current();
@@ -146,8 +148,8 @@ const examples: Partial<Record<MapKey, string>> = {
   highlands: "highlands",
   "pump-dusk": "pump-dusk",
 };
-export function publicSampleUrl(href: string, test: string, published: boolean) {
-  if (!Object.hasOwn(maps, test)) return false;
+export function publicSampleUrl(href: string, test: string, published: boolean, list: object = maps) {
+  if (!Object.hasOwn(list, test)) return false;
   const example = examples[test as MapKey];
   const base = "https://forge.bitblocks.network/";
   const path = published ? base + (example ? "?example=" + example : test) : base;
@@ -221,7 +223,15 @@ export function reportBody(run: RunResult, quest3s: boolean, test: MapKey, probe
   };
 }
 
-export async function submit(body: Report | import("./benchmark.js").ComparisonReport, signal: AbortSignal) {
+export async function submit(body: Report, signal: AbortSignal) {
+  const status = await post(body, signal);
+  if (status === 429) throw new QuotaError();
+  if (status !== 204) throw new Error("Delivery unconfirmed");
+  return body.nonce.slice(0, 10);
+}
+
+/** One report to BitPulse's inbox, once. Resolves to its answer's status; no answer in 10 s throws. */
+export async function post(body: object, signal: AbortSignal) {
   const request = new AbortController();
   const abort = () => request.abort();
   signal.throwIfAborted();
@@ -239,9 +249,7 @@ export async function submit(body: Report | import("./benchmark.js").ComparisonR
       body: JSON.stringify(body),
       signal: request.signal,
     });
-    if (response.status === 429) throw new QuotaError();
-    if (response.status !== 204) throw new Error("Delivery unconfirmed");
-    return body.nonce.slice(0, 10);
+    return response.status;
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", abort);
