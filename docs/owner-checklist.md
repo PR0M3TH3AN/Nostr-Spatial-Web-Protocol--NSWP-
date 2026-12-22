@@ -4,16 +4,18 @@ Everything that waits on the owner, in one place. The orchestrator keeps it curr
 them, and adds new ones the day they come up. Nothing secret is written here. Quest checks have their full steps in
 [owner-quest-checks.md](owner-quest-checks.md); this list names them and says which come first.
 
-Last updated: 2026-12-22, 10:50. Tell the orchestrator what you did or saw, in a sentence or two. Only the items marked
+Last updated: 2026-12-22, 11:00. Tell the orchestrator what you did or saw, in a sentence or two. Only the items marked
 **in its own chat** need your answer somewhere else: those sessions may only act on a yes you give them yourself.
 
-**Short of time? Do 1, 2, 5 and 6.** They hold up the most.
+**Short of time? Do 1, 2, 2a, 5 and 6.** They hold up the most.
 
 ## At the computer (about 10 minutes)
 
 - [ ] **1. BitPulse's update: say yes in its own chat.** It puts the dashboard and the collector live, with the new counts
   still off. BitPortal's counting notice waits for it.
 - [ ] **2. The AI companions' playground: say yes in its own chat.** It puts the version with quicker voices live.
+- [ ] **2a. BitPortal's public counting script: say yes in its own chat too.** What is published can't be taken back, so it asks you
+  itself. It goes out without the names of the AI models the companions use.
 - [ ] **3. Press "Test this mint" once in BitLogin.** It should say: "Passed: nothing spent. Sats you add at this mint from now
   on can be restored from your key." If it says anything else, send the orchestrator the whole sentence.
 - [ ] **4. Look at "Your relays" in BitLogin.** My account at login.bitblocks.network (reload the page once), then "Your relays".
@@ -49,14 +51,6 @@ You never type an address on the Quest: each step names the menu or button.
 
 ## Decisions
 
-- [ ] **K. May BitBrowser send why it last stopped, when somebody presses Send?** The recommendation is yes. It would be a new
-  kind of report with a table of its own in BitPulse's live database, kept 90 days, plus up to 30 more in backups. It
-  holds the day (no time), the part that stopped, the reason and the place in the browser's own code, the build, the
-  headset and the memory used. No page, name or account, and the person reads all of it first. With only a few
-  testers, the day, headset and build together could still point at one person. Not built.
-- [ ] **L. The Forge's next speed test: may it be sent where the browser says not to track,** once somebody has read it and pressed
-  Send? The recommendation is yes, as you allowed for the present one. The new test adds a little work on purpose, to
-  see where the time goes.
 - [ ] **J. May BitPulse count the reports it turned away? Say it in its own chat.** The recommendation is yes. One new table in
   its live database: the day, the app, the kind of report, the answer code and a count, kept 28 days. Nothing about who
   sent it. Not urgent.
@@ -86,6 +80,9 @@ You never type an address on the Quest: each step names the menu or button.
 - [x] Worlds you have allowed may ask who you are up to 10 times a minute and 120 times an hour.
 - [x] BitLogin's panel on our own sites, with login.bitunlock.network and login.bitroad.network; buying in the panel only where the
   browser confirms that nothing covers it.
+- [x] **K.** BitBrowser may send why it last stopped, when somebody has read it and presses Send ("Yes for both"): the day, never
+  the time, kept 90 days plus up to 30 in backups.
+- [x] **L.** The Forge's next speed test may be sent the same way where the browser says not to track ("Yes for both").
 - [x] **M.** The grab mark: A, the ring near the hand ("I like the first one. Ring near hand";
   [the design](backlog/what-you-can-touch.md)). It comes after the next kit release, with pictures first.
 - [x] **N.** A paid world: the seller chooses whether a buyer may keep a copy and bring people in to edit it, both off at first
