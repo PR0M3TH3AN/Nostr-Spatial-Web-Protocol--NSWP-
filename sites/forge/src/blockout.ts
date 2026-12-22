@@ -1992,7 +1992,9 @@ export class Blockout {
   }
 }
 
-const probeLimit=2*(5*MAX_TREES+MAX_GRASS);
+// Two passes of every height the plants of a full 640 m map look at. Past this a stroke has to plant the whole map again:
+// Lantern Tarn alone looks at 71,498.
+export const probeLimit=2*(5*largeLimits.trees+largeLimits.grass);
 
 // Dirty voxel keys use signed chunk coordinates. Check neighbouring
 // columns too for boundary interpolation and probes at the outer edge.

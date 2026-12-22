@@ -36,8 +36,9 @@
 
 **The stop on letting go.** Most of what is left after a stroke is Forge planting the whole map again. It must remember the
 ground heights the plants looked at, and that memory stopped at 63,488. Lantern Tarn needs 71,498. With a limit that fits the
-largest map, that step took 2 to 26 ms in a test on the laptop, against 334 to 550 ms before. The whole wait isn't measured with it yet.
-It is on `claude/forge-plants-stay`.
+largest map, that step took 2 to 26 ms in a test on the laptop, against 334 to 550 ms before. From letting go to the
+finished picture, twelve strokes in a made-up headset on the laptop took 661 ms in the middle before and 158 ms with it. Not
+tried on a Quest. The PR is from `claude/forge-plants-stay`.
 
 **A published world that loads in pieces** doesn't use that quick path at all, from the code. It is its own item, not measured.
 

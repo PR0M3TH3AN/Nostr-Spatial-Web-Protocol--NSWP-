@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: letting go of the brush no longer plants a big wooded map again.** After each stroke, Forge checks which plants stand on ground that moved. It could only remember 63,488 heights for that, and Lantern Tarn needs 71,498, so there every stroke, however small, planted the whole map again and held up the picture for about half a second. In a made-up headset on a laptop, the finished ground now shows about 160 ms after letting go, where it took about 660. Now a stroke only looks at the plants near it, the first one after opening a saved map included. Not yet tried on a Quest.
+
 ## 0.173.1
 
 - **The kit's plugin, cut for kit 0.173.1** (`plugins/bitportal-kit/`, version 0.173.1): nothing in it changed since kit 0.173.0, so there is nothing new to publish.
