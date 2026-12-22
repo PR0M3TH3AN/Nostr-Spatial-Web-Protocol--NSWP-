@@ -64,9 +64,14 @@ it("goes by the steps where frames jump to two refreshes, and a single step down
   expect([one.a.held, one.c!.held, rest(one)[0]]).toEqual([9, 6, "Not clear whether page work and graphics overlap. Run it again."]);
 });
 
-it("reads nothing from layers that are too light to fill a frame", () => {
+it("reads nothing from layers that are too light, or from a browser with no time left, and says which", () => {
   const light = go({ own: 3, layer: 0.05, turns: true }).r;
-  expect([light.allLayers, light.kind]).toEqual([true, { kind: "unclear", share: null }]);
+  expect([light.allLayers, light.kind]).toEqual([true, { kind: "light", share: null }]);
+  expect(rest(light)[0]).toBe("The layers were too light to tell whether page work and graphics overlap.");
+  // And nothing from a browser that needs nearly the whole frame itself. How much stands in the first large line.
+  const full = go({ own: 12.8, layer: 0.5, turns: true }).r;
+  expect([full.kind, rest(full)[0]]).toEqual([{ kind: "full", share: null }, "This browser had too little time left to tell whether page work and graphics overlap."]);
+  expect(large(full)[0]).toMatch(/^Own part: 12\.8 ms/);
 });
 
 it("says when up and down disagree by more than a step, and not for one", () => {
