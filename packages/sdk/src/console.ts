@@ -238,13 +238,16 @@ export function createConsole(
   };
   let worldPainted = "";
   const paintWorld = (hot: boolean) => {
-    const v = controls.view();
-    const w = v.world;
+    // Read from the tile and the colours themselves, not from `controls.view()`: this is asked at every change, dozens
+    // of them while a world is set up, headset or none, and the whole view builds every tab and row.
+    const tile = controls.worldTile;
+    const theme = controls.theme;
+    const w = tile && { icon: tile.icon ?? null, ...(tile.picture ? { picture: tile.picture } : {}), accent: controls.worldColours.accent };
     const picture = w?.picture?.() ?? null;
-    const sig = JSON.stringify([w?.name, w?.icon, w?.accent, hot, v.theme.glass, picture ? 1 : 0]);
+    const sig = JSON.stringify([tile?.name, w?.icon, w?.accent, hot, theme.glass, picture ? 1 : 0]);
     if (sig === worldPainted && !picture) return;
     worldPainted = sig;
-    paintWorldTile(worldCanvas.getContext("2d")!, worldCanvas.width, worldCanvas.height, v, hot);
+    paintWorldTile(worldCanvas.getContext("2d")!, worldCanvas.width, worldCanvas.height, { theme, world: w }, hot);
     worldTile.texture.needsUpdate = true;
   };
 

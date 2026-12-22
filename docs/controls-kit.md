@@ -1975,6 +1975,17 @@ const r = await saves.save(JSON.stringify(state));  // { kept: "account" | "devi
   is still open (30 seconds after it was last used). Otherwise, or in a
   crash, another device may be up to five minutes behind; this device never
   is, and sends it the next time the world is opened.
+- **An older copy never replaces a newer one.** Opening a world signs nothing
+  that was signed before. With their relays out of reach, `load` gives this
+  device's copy with `away: true`, the menu says so, and nothing is sent until
+  they have been asked. Where `load` gives null, `saves.looked(slot)` says which
+  it was: "none", or "unreached" (there may be one that isn't here yet).
+- **Where two devices both went on,** the newer save is used and the other is
+  kept on this device for 30 days (three for each slot). The menu says so, and
+  offers it under You: "Use your other save, 14 Dec, 18:20". Pressed twice,
+  it becomes the save and the world opens again with it. `addViewControls`
+  adds the row; a world with its own menu has `saves.others()`,
+  `saves.useOther(slot, at)` and `addSavesControls(controls)`.
 - **A Save button is different:** pass `{ now: true }` where the visitor
   pressed for it (`saves.save(data, slot, { now: true })`), and it goes at
   once.

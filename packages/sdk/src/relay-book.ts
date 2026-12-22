@@ -577,11 +577,80 @@ export async function publishBacked(relays: string[], event: NostrEvent, o: { pu
   return { relays: all };
 }
 
+// ---- Whether there is really none. A person's list may name many relays that are long gone: what they would say is not
+// waited for for ever, and what one that is only down for an hour would say is.
+
+const SILENT_KEY = "nswp:relays:silent";
+/**
+ * When a relay has no more say in whether a person has a note at all: silent at least `times` separate times over at
+ * least `overMs`, each time while others answered. Silences less than `apartMs` after the last one counted are the same
+ * one, so opening a world again and again adds nothing; and two slow answers, however far apart, are only two (the
+ * orchestrator, reading #2077, 2026-12-21).
+ */
+export const SILENT_GONE = { times: 3, overMs: 24 * 3600 * 1000, apartMs: 3600 * 1000 } as const;
+/** A relay's silences since it last answered: when the first and the last one counted were (ms), and how many. COMBATRIG keeps the same shape. */
+interface Silence {
+  since: number;
+  last: number;
+  times: number;
+}
+let silentHere: Record<string, Silence> = {};
+/** What is kept of the silences, each cleaned: a number, as first written, is one silence at that time. */
+const silences = (): Record<string, Silence> => {
+  let kept: unknown = null;
+  try {
+    kept = JSON.parse(globalThis.localStorage?.getItem(SILENT_KEY) ?? "null");
+  } catch {
+    /* this page's own */
+  }
+  if (!kept || typeof kept !== "object" || Array.isArray(kept)) return { ...silentHere };
+  const when = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n > 0;
+  const out: Record<string, Silence> = {};
+  for (const [url, v] of Object.entries(kept as Record<string, unknown>)) {
+    if (when(v)) out[url] = { since: v, last: v, times: 1 };
+    else if (v && typeof v === "object") {
+      const { since, last, times } = v as Partial<Silence>;
+      if (when(since) && when(last) && since <= last && Number.isInteger(times) && times! > 0) out[url] = { since, last, times: times! };
+    }
+  }
+  return out;
+};
+/**
+ * Whether what these relays said (`AskedOwn.relays`, where none had the note) is enough to believe there is none: more
+ * than half of those with a say answered, and never fewer than three, or all where there are fewer. A note goes to
+ * three relays, and with six asked, the three silent ones could be the three that have it. One that refuses to be read
+ * has no say, nor one long silent (`SILENT_GONE`); that is kept on the device, and forgotten the moment it answers.
+ */
+export function surelyNone(relays: Record<string, string>, now: number): boolean {
+  const asked = Object.entries(relays).filter(([, said]) => !refusedReading(said));
+  const answered = asked.filter(([, said]) => said === "eose").length;
+  // With nobody answering it is as likely the visitor's own network: nothing is learnt of any relay.
+  if (!answered) return false;
+  const silent = silences();
+  for (const [url, said] of asked) {
+    const had = silent[url];
+    if (said === "eose") delete silent[url];
+    // A clock set back since: counted afresh.
+    else if (!had || had.last > now) silent[url] = { since: now, last: now, times: 1 };
+    else if (now - had.last >= SILENT_GONE.apartMs) silent[url] = { since: had.since, last: now, times: had.times + 1 };
+  }
+  silentHere = Object.fromEntries(Object.entries(silent).sort((a, b) => b[1].last - a[1].last).slice(0, RELAY_PICK.kept));
+  try {
+    globalThis.localStorage?.setItem(SILENT_KEY, JSON.stringify(silentHere));
+  } catch {
+    /* for this page */
+  }
+  const gone = (s: Silence | undefined) => !!s && s.times >= SILENT_GONE.times && now - s.since >= SILENT_GONE.overMs;
+  const n = asked.filter(([url, said]) => said === "eose" || !gone(silent[url])).length;
+  return answered >= Math.min(n, Math.max(3, Math.floor(n / 2) + 1));
+}
+
 /** For tests: forget everything. */
 export function forgetRelays(): void {
   notes = {};
   lists.clear();
   mendedHere = {};
+  silentHere = {};
   found = null;
   discoveryMiss = createNoAnswer(() => discoveryNow());
   backup = true;
@@ -590,6 +659,7 @@ export function forgetRelays(): void {
     globalThis.localStorage?.removeItem(KEY);
     globalThis.localStorage?.removeItem(LIST_KEY);
     globalThis.localStorage?.removeItem(MENDED_KEY);
+    globalThis.localStorage?.removeItem(SILENT_KEY);
   } catch {
     /* nothing kept */
   }

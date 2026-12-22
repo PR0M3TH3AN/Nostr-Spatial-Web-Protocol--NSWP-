@@ -1,6 +1,6 @@
 import { sampleView } from "./scene-benchmark.js";
 export { sampleView };
-import { AddedLoad, disturbedLine, findLoops, fixedLoops, loadSteps, loadTest, loadViews, partsLine, stepsLines, stepsVerdict, vrLine, type Steps } from "./added-load.js";
+import { AddedLoad, disturbedLine, findLoops, fixedLoops, keepLoad, lastLoad, loadSteps, loadTest, loadViews, partsLine, stepsLines, stepsVerdict, vrLine, type Steps } from "./added-load.js";
 import { inBitBrowser } from "./ran.js";
 import { chipLine, DrawnRun, drawnLine, graphicsTime, knownRate, SpeedShare, visitLine, watchVR } from "./speed-report.js";
 import { runningBuild } from "nswp-sdk/three";
@@ -42,11 +42,15 @@ export function installBenchmark(
   const share = new SpeedShare(kit, forge);
   // Which test waits for Start, and whether the one under way or just finished is the added-load test.
   let confirm = false, loaded = false;
+  // The added-load test's choice to draw what the last run drew, and that load where it still fits.
+  let same = false;
+  const where = () => ({ build: runningBuild() ?? "", map: short(forge.root), device: share.ran({ readout: { session: sessionOf(true) }, when: new Date() }).device });
+  const last = () => (loaded ? lastLoad(where()) : null);
   let running = false,
     status = "",
     result: ((device: string) => object) | undefined,
     // The wrist readout of the finished run: the answer, the worst view, one row per view, and where it ran.
-    lines: { verdict: string; worst: string; views: string[]; identity: string; drawn: string; chip: string; paced: string; visit: string; vr?: string; parts?: string; disturbed?: string } | undefined,
+    lines: { verdict: string; worst: string; views: string[]; identity: string; drawn: string; chip: string; paced: string; visit: string; vr?: string; parts?: string; disturbed?: string; same?: string } | undefined,
     aborted = false;
   const available = () =>
     !!xr?.isPresenting &&
@@ -77,6 +81,7 @@ export function installBenchmark(
     running = true;
     aborted = false;
     lines = undefined;
+    const before = same ? last() : null, again = before && !before.why ? before.loops : null;
     const steps = loaded, seconds = steps ? stepS : viewS, stops = steps ? loadViews.map((v) => route.find(([name]) => name === v)!) : route;
     let extra: AddedLoad | undefined, amount: Pick<Steps, "loops" | "loopsFrom"> | undefined;
     let hold: ReturnType<typeof holdDetail> | undefined;
@@ -167,8 +172,8 @@ export function installBenchmark(
           return told ?? own;
         };
         if (extra && !amount) {
-          const timed = await measure(0) !== null;
-          if (!timed && fixedLoops === null) throw Error("This browser can't time graphics. Use BitBrowser");
+          const timed = !again && await measure(0) !== null;
+          if (!again && !timed && fixedLoops === null) throw Error("This browser can't time graphics. Use BitBrowser");
           amount = { loops: [], loopsFrom: timed ? "measured" : "fixed" };
           drawn = new DrawnRun(xr, forge.tileSmoothing, undefined, amount);
         }
@@ -182,7 +187,7 @@ export function installBenchmark(
             extra!.set(step, 0);
             if (step === 2) {
               const tries: [number, number][] = [], { loops, loopsFrom } = amount!;
-              loops.push(loopsFrom === "fixed" ? fixedLoops! : await findLoops(measure, loops.at(-1), tries));
+              loops.push(loopsFrom === "fixed" ? again?.[loops.length] ?? fixedLoops! : await findLoops(measure, loops.at(-1), tries));
               if (tries.length) log.tries(tries);
               extra!.set(step, loops.at(-1)!);
               frames.length = 0;
@@ -238,6 +243,7 @@ export function installBenchmark(
           ? {
             verdict: (emulatedXR() ? "Not a real headset, so this says nothing about one. " : "") + stepsVerdict(measured), worst: "", views: stepsLines(measured), vr: vrLine(more.steps.vr),
             parts: partsLine(measured, more.steps.frameParts), disturbed: disturbedLine(measured, !emulatedXR() && inBitBrowser()),
+            same: again ? "Same load as the run before, so the two can be compared." : "",
           }
           : { verdict: verdictLine(readout), worst: worstLine(measured), views: measured.map(viewLine) }),
         identity: identityLine(readout),
@@ -259,6 +265,7 @@ export function installBenchmark(
         // Every figure the browser gave for the headset, as it came: what to look at if BitPulse turns a report away.
         ...(more.load && { load: more.load }),
       });
+      if (more.steps) keepLoad(more.steps.loops, where());
       share.offer(readout, more, sample);
       log.result(readout);
       status = lines.verdict;
@@ -300,6 +307,7 @@ export function installBenchmark(
     if (!result) {
       confirm = true;
       loaded = steps;
+      same = false;
       status = "";
       controls.add();
     }
@@ -349,6 +357,25 @@ export function installBenchmark(
       act() {},
     })),
     {
+      id: "forge-route-differs",
+      section: compare,
+      kind: "line",
+      hidden: () => prompt() || !last()?.why,
+      label: () => "The last run's load can't be used again: " + last()?.why + ". This run finds its own.",
+      act() {},
+    },
+    {
+      id: "forge-route-again",
+      section: compare,
+      label: "Same load as the last run, to compare two runs",
+      hidden: () => prompt() || last()?.why !== "",
+      on: () => same,
+      act() {
+        same = !same;
+        controls.add();
+      },
+    },
+    {
       id: "forge-route-start",
       section: compare,
       hidden: prompt,
@@ -380,6 +407,7 @@ export function installBenchmark(
     row("worst", () => lines?.worst ?? ""),
     ...share.rows(compare, "forge-route", unread),
     ...route.map(([name], i) => row("view-" + i, () => (lines ? lines.views[i] ?? "" : name))),
+    row("same", () => lines?.same ?? ""),
     row("disturbed", () => lines?.disturbed ?? ""),
     row("vr", () => lines?.vr ?? ""),
     row("parts", () => lines?.parts ?? ""),

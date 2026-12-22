@@ -19,8 +19,14 @@ export function paintArchTile(c: CanvasRenderingContext2D, w: number, h: number,
   paintMark(c, { x: (w - MARK.tile.w * scale) / 2, y: (h - MARK.tile.h * scale) / 2, scale, accent: theme.accent, ink: theme.ink, glass: theme.glass, lit: hot, glassAlpha: 0.86 });
 }
 
+/** What the world's tile is drawn from: a `UiView` has it, and so does whoever reads the controls for these alone. */
+export interface WorldTileView {
+  readonly theme: Pick<UiView["theme"], "ink" | "glass">;
+  readonly world: Pick<NonNullable<UiView["world"]>, "icon" | "picture" | "accent"> | null;
+}
+
 /** The world's tile: the same tile in the world's colour, with its icon or picture in place of the arch. Blank for none. */
-export function paintWorldTile(c: CanvasRenderingContext2D, w: number, h: number, v: UiView, hot: boolean): void {
+export function paintWorldTile(c: CanvasRenderingContext2D, w: number, h: number, v: WorldTileView, hot: boolean): void {
   const world = v.world;
   c.clearRect(0, 0, w, h);
   if (!world) return;

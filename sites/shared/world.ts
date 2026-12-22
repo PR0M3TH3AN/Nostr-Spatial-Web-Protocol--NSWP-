@@ -2139,6 +2139,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // The short line and the dot on what a press would act on now (`createPressPointer`): the lead hand's, and only then.
   const pressPointer = createPressPointer(scene);
   const triggerDown = [false, false];
+  /** Hands whose trigger, still down, was pressed for an editor's tool: a stroke, or a thing being moved. */
+  const toolHeld = [false, false];
   const rigWas = rig.position.clone();
   let rigSpeed = 0;
   // Things with a meaning and people are looked for every third frame, in turns, as a flat pointer looks for things: a
@@ -2272,9 +2274,11 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         } else if (hit || panels?.pick(raycaster)) capture = "ui";
         else if (toolActive() || paletteOpen()) capture = "tool";
       }
+      toolHeld[i] = capture === "tool";
     });
     c.addEventListener("selectend", () => {
       triggerDown[i] = false;
+      toolHeld[i] = false;
       crossing.dragEnd(i);
       if (sliderDrag?.slot === i) slide(true);
     });
@@ -3454,9 +3458,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
           if (offer || door >= 0 || spot) lit = hand;
         });
         guard("what is pointed at by a hand", () => {
-          if (editing || crossing.state !== "none") return;
+          if (crossing.state !== "none") return;
           rayFrom(c);
           const panel = !!(onMenu || onPanel);
+          // In an editor the trigger is the tool's everywhere but on a panel. A stroke that began on the ground stays the
+          // tool's when it crosses one, and the editor's open menu has a guide of its own.
+          if (editing && (!panel || guides[hand]?.visible || toolHeld.some(Boolean))) return;
           const inWorld = !panel && !menuUp;
           const seen = inWorld ? thingFor(hand) : null;
           const person = inWorld ? personFor(hand) : null;
