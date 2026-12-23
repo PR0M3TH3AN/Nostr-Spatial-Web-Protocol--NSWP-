@@ -16,9 +16,9 @@
 - **Asked again:** 2026-12-23, by the owner: "Could we do that same lighting effect as crysis where light bleeds through the back of
   the leaves? I think it's like subscattering or some. Also, when can we pickup our lighting engine work so we can get global
   illumination and dynamic shadows in? Everything related to lighting is way too low contrast and kinda monotoned."
-- **Decided:** 2026-12-23, by the BitPortal Orchestrator on the owner's behalf, who can turn it round with a word: every world with
-  a time of day gets the stronger sun, saved ones too, with **Deep light** or **Soft light, as before** as a choice in each. Shadows
-  that go along are not on everywhere until their cost is known; saved worlds that had them off keep them off until a Quest says yes.
+- **Decided:** 2026-12-23, by the owner, asked whether the stronger sun should go to all worlds or only new ones: "All worlds. Nothing
+  in world design matters yet". So every world with a time of day gets it, saved ones too. Each also has **Deep light** or **Soft
+  light, as before** as a choice (the BitPortal Orchestrator's addition). Shadows that go along come on once their cost is known.
 - **State (2026-12-23):** light through leaves is merged. The deep light is built, with its choice (world format 19). The shadow that
   goes along is built on a branch; its cost is not measured. The light kit is not started.
 - **Related:** [the lighting plan](../plans/forge-lighting-probes.md),
