@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 import * as T from "three";
+import { Landscape } from "../src/landscape.js";
+import { studio } from "../src/voxel/studio.js";
 import { Crags } from "../src/crags.js";
 import type { Mark } from "../src/voxel/studio.js";
 
@@ -224,4 +226,42 @@ it("passes over shingle, and moves or removes what is solid with the stone",()=>
   expect(crags.clear(12,3,2,1.6)).toBe(true);
   crags.rebuild([],undefined,bed);
   expect(crags.clear(7,3,2,1.6)).toBe(true);
+});
+
+// A calm river on flat ground at 4 m, among the ground as it would be drawn.
+const calm:Mark={kind:"river",radius:2500,depth:600,natural:true,after:0,points:Array.from({length:25},(_,i)=>[0,-24000+i*2000,3900]),falls:{rocks:100}};
+const laid=(marks:Mark[],ground:(x:number,z:number)=>number,sea?:number)=>{
+  const plan=new Landscape(); plan.compile({...studio(),marks,...(sea===undefined?{}:{sea})},[],()=>true);
+  return new Crags(new T.Group()).prepare(marks,plan,ground).pieces;
+};
+
+it("finds the ground anew where it was dug away beside a rock, and leaves every other rock where it was",()=>{
+  const flat=()=>3900,before=laid([calm],flat),large=before.filter(p=>p.box.max.x-p.box.min.x>1.8&&Math.abs(p.stone.x)>1500);
+  expect(large.length).toBeGreaterThan(8);
+  let slid=0,gone=0;
+  for(const was of large){
+    // A pit three metres deep, just beside it.
+    const {x,z}=was.stone,pit=(a:number,b:number)=>Math.hypot(a-x-900,b-z)<900?900:3900;
+    const after=laid([calm],pit),now=after.find(p=>p.stone.id===was.stone.id);
+    if(!now)gone++;
+    else if(now.stone.x!==x||now.stone.z!==z)slid++;
+    for(const p of after){
+      const old=before.find(q=>q.stone.id===p.stone.id);
+      if(old&&Math.hypot(p.stone.x-x-900,p.stone.z-z)>4500)expect([p.stone,p.box]).toEqual([old.stone,old.box]);
+      // Nothing with its middle over the pit still stands at the height of the old bank.
+      if(pit(p.stone.x,p.stone.z)===900)expect(p.box.min.y).toBeLessThan(.95);
+    }
+  }
+  expect(slid+gone).toBeGreaterThan(large.length/3);
+});
+
+it("keeps the rocks at a mouth small and out of the opening, and moves none of a river that has no mouth",()=>{
+  const lake:Mark={kind:"pond",natural:true,after:0,points:[[0,30000,3900]],radius:9000,depth:1400};
+  const wide=(p:{box:T.Box3})=>Math.max(p.box.max.x-p.box.min.x,p.box.max.z-p.box.min.z);
+  const plain=laid([lake,calm],()=>3300),open=laid([lake,{...calm,joins:true}],()=>3300);
+  const at=(list:typeof open,from:number,to:number)=>list.filter(p=>p.stone.z>=from&&p.stone.z<to);
+  expect(Math.max(...at(plain,17000,24000).map(wide))).toBeGreaterThan(2.5);
+  expect(Math.max(...at(open,19000,24000).map(wide))).toBeLessThan(1.7);
+  expect(at(open,17000,24000).length).toBeGreaterThan(3);
+  expect(at(open,-24000,-6000).map(p=>[p.stone,p.box])).toEqual(at(plain,-24000,-6000).map(p=>[p.stone,p.box]));
 });

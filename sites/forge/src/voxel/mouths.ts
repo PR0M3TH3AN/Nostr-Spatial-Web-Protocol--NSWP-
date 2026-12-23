@@ -94,6 +94,10 @@ export function widening(m: Mark) {
       const u = Math.min(1, Math.max(0, (along[k - 1] + (along[k] - along[k - 1]) * t - coast) / (2 * base) + .5));
       return u * u * (3 - 2 * u);
     },
+    /** How wide it is this far along, as a multiple of its own width. */
+    wide: at,
+    /** How near a mouth this place along the river is: from 0, away from any, to 1 where it is widest. */
+    mouth: (s: number) => flare.reduce((n, f) => Math.max(n, 1 - Math.abs(s - f.at) / (1.2 * f.reach)), 0),
     /** The widest this stretch gets, as a multiple of the river's own width. */
     most: (k: number) => most[k],
     /** A distance from the line, as it would be if the river had its own width here. */

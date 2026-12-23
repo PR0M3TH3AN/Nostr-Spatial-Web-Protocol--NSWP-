@@ -4,6 +4,8 @@ import { registerWireTiers } from "./editor-preview.js";
 import * as T from "three";
 import { DRY, type Landscape } from "./landscape.js";
 import { weatherTile } from "./weathering.js";
+import { resolveMouths } from "./voxel/hydrology.js";
+import { widening } from "./voxel/mouths.js";
 import type { Mark } from "./voxel/studio.js";
 
 type Bed = (x:number,z:number,ceiling:number)=>number;
@@ -151,6 +153,15 @@ class Batch {
   }
 }
 
+// How far a stone's foot reaches along its length, and how deep under its seat, as `add` will build it from this draw.
+const hangs=250;
+function foot(radius:number,state:number){
+  const draw=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
+  draw();
+  const style=draw(),slab=style>.72;
+  return {half:.65*radius*(slab?1.28+draw()*.48:.75+draw()*.51),deep:1.1*(slab?.78:style<.32?.91:1.08)};
+}
+
 // Distances along the path, independent of how often the pointer sampled it.
 // Two banks, a ledge and two loose stones. Horizontal length keeps slot IDs
 // stable when sculpting changes the vertical profile. Up to 51 × 5 slots.
@@ -167,6 +178,8 @@ function* grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,p
   }
   const span=distances.at(-1)!;
   if(span<100)return;
+  // At a mouth the banks stand further apart, and its rocks are small ones in the shallows: the opening stays in sight.
+  const open=widening(m);
   const radius=Math.min(3000,m.radius);
   const stops=Math.min(51,Math.max(1,Math.ceil(span/Math.max(510,radius*.67))));
   // Start with prominent drops so a long, calm upstream reach cannot
@@ -180,7 +193,7 @@ function* grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,p
     const run=Math.hypot(x-a,z-b);
     if(!run)continue;
     const t=(d-distances[segment-1])/(distances[segment]-distances[segment-1]);
-    stations.push({i,x:a+t*(x-a),z:b+t*(z-b),dx:(x-a)/run,dz:(z-b)/run,
+    stations.push({i,x:a+t*(x-a),z:b+t*(z-b),dx:(x-a)/run,dz:(z-b)/run,half:m.radius*(open?.wide(d)??1),mouth:open?.mouth(d)??0,
       slope:Math.min(1,(h-y)/run),level:h+t*(y-h)});
   }
   stations.sort((a,b)=>b.slope-a.slope);
@@ -197,25 +210,27 @@ function* grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,p
     const random=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
     const chance=random();
     const density=toe?.62+.38*p.slope:.53+.47*p.slope;
-    if(!edit&&chance>f.rocks*.01*density*(lane===2?.77:1))continue;
+    // Away from a mouth nothing of this counts, so every other river keeps the rocks it has.
+    const often=p.mouth && lane>2 ? 1+.5*p.mouth : 1-.6*p.mouth;
+    if(!edit&&chance>f.rocks*.01*density*(lane===2?.77:1)*often)continue;
     const splitter=lane===2&&random()<.54;
     const side=lane===2?(random()<.5?-1:1):lane===0||lane===3?-1:1;
-    const offset=toe ? (lane%2?-1:1)*m.radius*(.83+random()*.57) :
-      splitter?radius*(random()*.61-.31):side*m.radius*(lane>=2?.55+random()*.46:.88+random()*.27);
+    const offset=toe ? (lane%2?-1:1)*p.half*(.83+random()*.57) :
+      splitter?radius*(random()*.61-.31):side*p.half*(lane>=2?.55+random()*.46:.88+random()*.27);
     const shift=(random()-.5)*Math.min(1.16*radius,span/stops);
-    const x=edit?.x??Math.round(p.x+p.dz*offset+p.dx*shift);
-    const z=edit?.z??Math.round(p.z-p.dx*offset+p.dz*shift);
+    let x=edit?.x??Math.round(p.x+p.dz*offset+p.dx*shift);
+    let z=edit?.z??Math.round(p.z-p.dx*offset+p.dz*shift);
     if(Math.max(Math.abs(x),Math.abs(z))>(plan?.half??32000))continue;
     const scale=edit?.scale??100;
     // Bound work even if every candidate is rejected. Yield between
     // stones so each contact and its rim probes use the same pending bed.
     if(batch.probes && batch.probes%6===0)yield;
     batch.probes++;
-    const h=bed(x,z,Infinity);
+    let h=bed(x,z,Infinity);
     if(!Number.isFinite(h))continue;
     const water=plan?.level(x,z)??DRY;
     const level=water===DRY ? (edit?.x!==undefined ? h-900 : p.level) : water;
-    const size=(toe?.07+random()**2*.19:lane>2?.14+random()*.2:lane===2?.22+random()*.22:.29+random()*.38)*radius;
+    const size=(toe?.07+random()**2*.19:lane>2?.14+random()*.2:lane===2?.22+random()*.22:.29+random()*.38)*radius*(1-(lane<3?.68:.3)*p.mouth);
     // Keep shingle at the waterline, away from submerged sinks and high
     // cliff tops. A moved or resized stone always wins over this heuristic.
     if(!edit && plan && (h-level>Math.max(650,1.14*radius) || (toe && level-h>size*1.34)))continue;
@@ -228,14 +243,30 @@ function* grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,p
     const wide=size*scale/100, tall=ledge*scale/100;
     let seated=h;
     if(plan){
-      const radius=wide*.62;
-      const rim=(angle:number)=>{
-        const sample=bed(x+Math.cos(angle)*radius,z+Math.sin(angle)*radius,h+wide);
+      const radius=wide*.62, shape=foot(wide,state);
+      const rim=(angle:number,out:number)=>{
+        const sample=bed(x+Math.cos(angle)*out,z+Math.sin(angle)*out,h+wide);
         return Number.isFinite(sample) ? Math.min(h,sample) : h;
       };
-      const a=rim(yaw), b=rim(yaw+2*Math.PI/3), c=rim(yaw-2*Math.PI/3);
-      const median=a+b+c-Math.min(a,b,c)-Math.max(a,b,c);
-      seated=Math.max(median,h-tall*.48);
+      for(let tries=0;;tries++){
+        const around=[yaw,yaw+2*Math.PI/3,yaw-2*Math.PI/3], feet=around.map(a=>rim(a,radius));
+        const median=[...feet].sort((a,b)=>a-b)[1];
+        seated=Math.max(median,h-tall*.48);
+        // At a waterfall the ledges are meant to stand out over the drop, and a small stone sits well enough on three points.
+        if(edit || p.slope>.6 || wide<450)break;
+        around.push(yaw+Math.PI/2,yaw-Math.PI/2,yaw+Math.PI);
+        feet.push(rim(around[3],shape.half),rim(around[4],shape.half),rim(around[5],radius));
+        // Where the ground beside it was dug lower than its foot reaches, it would hang in the air: it slides down to that
+        // side, and where it finds no hold it is gone. A stone that was set by hand stays where it is.
+        const low=Math.min(...feet);
+        if(low>=seated-tall*shape.deep-hangs)break;
+        if(tries===3){seated=NaN;break;}
+        const down=around[feet.indexOf(low)];
+        x=Math.round(x+Math.cos(down)*radius);z=Math.round(z+Math.sin(down)*radius);
+        h=bed(x,z,h+wide);
+        if(!Number.isFinite(h)){seated=NaN;break;}
+      }
+      if(!Number.isFinite(seated) || Math.max(Math.abs(x),Math.abs(z))>plan.half)continue;
     }
     batch.add({mark,id,x,z,scale},h,seated,level,wide,tall,yaw,random);
   }
@@ -273,8 +304,11 @@ export class Crags {
       contacts.push(x,z,ceiling,y);
       return y;
     };
+    // Only where a river opens: its own points and heights stay as the rest of the rocks know them.
+    const open=marks.some(m=>m.kind==="river"&&m.joins&&m.falls?.rocks)?resolveMouths(marks,plan?.sea):marks;
+    const rivers=marks.map((m,i)=>open[i].flare?{...m,flare:open[i].flare}:m);
     for(const pass of ["edits","banks","toe"] as const)
-      for(let i=0;i<marks.length && !batch.full;i++)yield* grow(batch,marks[i],i,plan,probe,pass);
+      for(let i=0;i<rivers.length && !batch.full;i++)yield* grow(batch,rivers[i],i,plan,probe,pass);
     const pieces=batch.pieces,clusters=[...batch.clusters.values()],full=new Uint16Array(batch.indices);
     if(!pieces.length)return {contacts,pieces,clusters,full,geometry:undefined};
     // Only the compact buffers survive preparation. No live mesh, picking

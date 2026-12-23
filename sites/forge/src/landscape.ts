@@ -155,6 +155,8 @@ export class Landscape {
   private waterKey="";
   private openSea?:ChannelPage;
   private seaMask?:Uint8Array;
+  /** The sea's level in mm, or none. */
+  sea?:number;
   private waterPages=new Map<number,string>();
   private key(x:number,z:number){return Math.floor(x/this.width)+this.row*Math.floor(z/this.width);}
   private page(key:number,rgba?:Uint8Array){
@@ -212,6 +214,7 @@ export class Landscape {
   }
   private waterField(s:Studio){
     const marks=(s.marks??[]).filter(m=>m.points.length&&!m.falls?.layer&&waterTools.some(k=>k===m.kind));
+    this.sea=s.sea;
     const signature=JSON.stringify([marks,s.sea]);
     if(signature===this.waterKey)return;
 
