@@ -438,7 +438,7 @@ export class Water {
     this.sea = plan && (this.still.x > 0 || this.surf !== undefined) ? openSea(plan, true) : undefined;
     this.setRolling((plan?.half ?? 32000) / 1000, ocean);
     this.mesh.geometry.dispose();
-    this.mesh.geometry = this.mesh.visible ? prepared ?? waterGeometry(plan!, this.still.x > 0, this.surf !== undefined) : new T.BufferGeometry();
+    this.mesh.geometry = this.mesh.visible ? prepared ?? waterGeometry(plan!, this.still.x > 0, this.surf !== undefined, this.mesh.geometry) : new T.BufferGeometry();
     this.beside = undefined;
     if (this.rolling) {
       this.horizon.visible = false;
