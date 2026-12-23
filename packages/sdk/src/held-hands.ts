@@ -11,13 +11,16 @@
  *
  * The hand's clips are moved as the artist named them: `hold`, `index-rest`/`index-pulled` by the trigger,
  * `fingers-open`/`fingers-squeezed` by the grip, and one of `thumb-lower`, `-upper`, `-stick`, `-rest` or `-up` by
- * which control the thumb is on. The controller's trigger, grip, buttons and stick move by its own parts, as the
+ * which control the thumb is on. A file that has them also gives the thumb pressing (`thumb-lower-pressed` and so on) and
+ * riding the stick as it tilts (`thumb-stick-left` and so on), eased from one to another (held-thumb.ts); one without
+ * them is moved as it always was. The controller's trigger, grip, buttons and stick move by its own parts, as the
  * WebXR Input Profiles code moves them. Not part of the package's entries.
  */
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { PadLike } from "./actions.js";
 import { heldSideDrawn, type HeldSideDrawn } from "./held-pair.js";
+import { createHeldThumb, THUMB_CLIPS, thumbHas } from "./held-thumb.js";
 import { holdUntilWarm, WARM } from "./warm.js";
 
 export type HeldSide = "left" | "right";
@@ -30,8 +33,13 @@ export function wantsHeldHands(profiles: readonly string[] | undefined): boolean
 export interface HeldModel {
   /** The hand and its controller, in grip space. */
   readonly group: THREE.Group;
-  /** Move them as the controller is held now (nothing is done when it is held just as it was last time). */
-  pose(pad: PadLike | null | undefined, solid?: boolean): void;
+  /**
+   * Move them as the controller is held now, at `now` in ms (nothing is done when it is held just as it was last time and
+   * the thumb is where it was going).
+   */
+  pose(pad: PadLike | null | undefined, solid?: boolean, now?: number): void;
+  /** How much of each of its clips it is drawn with, for tests and trials. */
+  weights(): Record<string, number>;
   /**
    * The hand's palm node (the artist's `palm`: -Y out of the palm, -Z the way the fingers run), where a held thing
    * goes by its grip; null where the hand's file has none.
@@ -87,6 +95,8 @@ const press = (part: Part | undefined, t: number) => {
   part.value.position.lerpVectors(part.min.position, part.max.position, t);
   part.value.quaternion.slerpQuaternions(part.min.quaternion, part.max.quaternion, t);
 };
+
+const HELD_NOTHING: readonly never[] = [];
 
 type Loaded = { scene: THREE.Group; animations: THREE.AnimationClip[] };
 // The kit's own loader, already in every world's script for items and own models: the hands add none of their own.
@@ -149,8 +159,11 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
   });
   const mixer = new THREE.AnimationMixer(hand.scene);
   const actions: Record<string, THREE.AnimationAction> = {};
+  const upright = hand.animations.find((c) => c.name === "thumb-stick");
   for (const clip of hand.animations) {
-    const a = mixer.clipAction(clip);
+    // The stick pressed in is laid on top of whichever way it is tilted: what it adds to the thumb on the stick upright.
+    const onTop = clip.name === "thumb-stick-pressed" && upright;
+    const a = mixer.clipAction(onTop ? THREE.AnimationUtils.makeClipAdditive(clip.clone(), 0, upright) : clip);
     a.play();
     a.setEffectiveWeight(0);
     actions[clip.name] = a;
@@ -170,13 +183,22 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
   const names = Object.keys(actions);
   const gripClips = names.filter((n) => n.startsWith("hand-"));
   const fingerClips = names.filter((n) => n.startsWith("index-") || n.startsWith("fingers-") || n.startsWith("thumb-"));
-  const thumbClips = names.filter((n) => n.startsWith("thumb-"));
   const THUMBS = ["lower", "upper", "stick", "rest", "up"] as const;
+  const thumbs = THUMBS.map((n) => actions[`thumb-${n}`] ?? null);
   const GRIPS = ["wrap", "pinch", "flat", "trigger"];
   // What the hand was last posed from: posed again from the same, it would come out the same, so it isn't (a still
   // controller is most frames). NaN at first, so the first pose is always made.
   const posedFrom = new Float64Array(9).fill(NaN);
   const from = new Float64Array(9);
+  // The thumb of a hand whose file has it pressing or riding the stick, and its clips in the order they are weighed.
+  const has = thumbHas(names);
+  const thumb = has ? createHeldThumb(has) : null;
+  const thumbActions = THUMB_CLIPS.map((n) => actions[n] ?? null);
+  // The weights they were last given: most stay 0 from frame to frame, and are left alone.
+  const thumbWas = new Float64Array(THUMB_CLIPS.length).fill(NaN);
+  const lowerButton = parts.a_button ?? parts.x_button;
+  const upperButton = parts.b_button ?? parts.y_button;
+  let posedAt = 0;
   let holding: { pose: string; amount: number; clip: boolean } | null = null;
   const model: HeldModel = {
     group,
@@ -191,26 +213,56 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
       ctl.scene.visible = !grip;
       holding = grip ? { pose: grip.pose, amount: Math.min(1, Math.max(0, grip.amount)), clip: !!actions[`hand-${grip.pose}-${side}`] } : null;
     },
-    pose(pad, solid = false) {
+    weights() {
+      return Object.fromEntries(names.map((n) => [n, actions[n]!.getEffectiveWeight()]));
+    },
+    pose(pad, solid = false, now = performance.now()) {
       // Editing can start or end with a still controller. Keep the baked wrist fade.
       skin.opacity = solid ? 1 : 0.55;
-      const b = pad?.buttons ?? [];
-      const a = pad?.axes ?? [];
+      const b = pad?.buttons ?? HELD_NOTHING;
+      const a = pad?.axes ?? HELD_NOTHING;
       const trigger = b[0]?.value ?? 0;
       const grip = b[1]?.value ?? 0;
-      const thumb = thumbOn(b);
+      const x = a[2] ?? 0;
+      const y = a[3] ?? 0;
+      const since = Math.max(0, now - posedAt);
+      posedAt = now;
       // Everything the pose below is made from: what it holds by while it holds a thing, else the controls.
-      if (holding) from.set([1, GRIPS.indexOf(holding.pose), holding.amount, 0, 0, 0, 0, 0, 0]);
-      else from.set([0, trigger, grip, THUMBS.indexOf(thumb), b[3]?.pressed ? 1 : 0, a[2] ?? 0, a[3] ?? 0, b[4]?.pressed ? 1 : 0, b[5]?.pressed ? 1 : 0]);
-      let same = true;
+      from.fill(0);
+      if (holding) {
+        from[0] = 1;
+        from[1] = GRIPS.indexOf(holding.pose);
+        from[2] = holding.amount;
+      } else {
+        from[1] = trigger;
+        from[2] = grip;
+        from[5] = x;
+        from[6] = y;
+        if (thumb) {
+          thumb.read(b, x, y);
+          from[3] = thumb.at;
+          from[4] = thumb.want[0]!;
+          from[7] = thumb.want[1]!;
+          from[8] = thumb.want[2]!;
+        } else {
+          from[3] = THUMBS.indexOf(thumbOn(b));
+          from[4] = b[3]?.pressed ? 1 : 0;
+          from[7] = b[4]?.pressed ? 1 : 0;
+          from[8] = b[5]?.pressed ? 1 : 0;
+        }
+      }
+      let same = !(thumb && !holding && thumb.moving);
       for (let i = 0; i < 9; i++) if (from[i] !== posedFrom[i]) same = false;
       if (same) return;
+      // Its first pose, and the first after holding a thing, it has at once: there is nowhere to come from.
+      const settle = posedFrom[0] !== 0;
       posedFrom.set(from);
       w("hold", 1);
       for (const n of gripClips) w(n, 0);
       if (holding) {
         // Closed round what it holds, by its grip: the trigger, grip and thumb clips stand aside.
         for (const n of fingerClips) w(n, 0);
+        thumbWas.fill(NaN);
         const clip = actions[`hand-${holding.pose}-${side}`];
         if (clip) {
           clip.time = holding.amount * clip.getClip().duration;
@@ -228,16 +280,21 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
       w("index-pulled", trigger);
       w("fingers-open", 1 - grip);
       w("fingers-squeezed", grip);
-      for (const n of thumbClips) w(n, n === `thumb-${thumb}` ? 1 : 0);
+      if (thumb) {
+        thumb.step(since, settle);
+        for (let i = 0; i < thumbWas.length; i++) {
+          if (thumb.weights[i] === thumbWas[i]) continue;
+          thumbWas[i] = thumb.weights[i]!;
+          thumbActions[i]?.setEffectiveWeight(thumbWas[i]!);
+        }
+      } else for (let i = 0; i < THUMBS.length; i++) thumbs[i]?.setEffectiveWeight(i === from[3] ? 1 : 0);
       press(parts.xr_standard_trigger, trigger);
       press(parts.xr_standard_squeeze, grip);
-      press(parts.xr_standard_thumbstick, b[3]?.pressed ? 1 : 0);
-      press(parts.xr_standard_thumbstick_xaxis, ((a[2] ?? 0) + 1) / 2);
-      press(parts.xr_standard_thumbstick_yaxis, ((a[3] ?? 0) + 1) / 2);
-      const lower = parts.a_button ? "a_button" : "x_button";
-      const upper = parts.b_button ? "b_button" : "y_button";
-      press(parts[lower], b[4]?.pressed ? 1 : 0);
-      press(parts[upper], b[5]?.pressed ? 1 : 0);
+      press(parts.xr_standard_thumbstick, thumb ? thumb.depth[0]! : from[4]!);
+      press(parts.xr_standard_thumbstick_xaxis, (x + 1) / 2);
+      press(parts.xr_standard_thumbstick_yaxis, (y + 1) / 2);
+      press(lowerButton, thumb ? thumb.depth[1]! : from[7]!);
+      press(upperButton, thumb ? thumb.depth[2]! : from[8]!);
       mixer.update(0);
     },
   };

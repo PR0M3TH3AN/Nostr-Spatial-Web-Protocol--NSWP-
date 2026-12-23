@@ -398,6 +398,17 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   controller only, from your own site. Left out, or for any other
   controller, the kit's own drawing is kept. The files' licence and where they
   come from go with them (`LICENSE-webxr-input-profiles.md`, `PROVENANCE.md`).
+  A hand file with more clips of the thumb gets more of it (`held-thumb.ts`).
+  With `thumb-lower-pressed`, `thumb-upper-pressed` and `thumb-stick-pressed`
+  it presses what it touches, in 40 ms and out in 60, and the button is drawn
+  in just as far; a button that gives a number of its own is taken at its
+  word. With all eight of `thumb-stick-left`, `-right`, `-forward`, `-back`,
+  `-forward-left`, `-forward-right`, `-back-left` and `-back-right`, each at
+  the end the stick itself tilts to, it rides the stick in the same frame, and
+  a tilted stick counts as touched. With any of them it goes from one control
+  to another in 90 ms, and one pressed comes before one only touched. Each
+  clip moves the same bones as `thumb-stick`, both where they are and how they
+  are turned. A file with none of these is moved as before.
   Each side is three draws for each eye: the hand, the controller's six parts
   as one mesh, and their edges as one set of lines, the parts still moving with
   their buttons: the graphics card puts each part where it is, so the script

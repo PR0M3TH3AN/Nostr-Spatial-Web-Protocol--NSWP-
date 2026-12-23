@@ -74,7 +74,22 @@ photo of his hand on the controller.
   10.7 mm beside the thumb rest. So it floats in every pose.
 - **Next:** the owner saves `hand-pose-right.json`. The orchestrator bakes it into both hands and puts them in the kit,
   with pictures, old beside new.
-- **Not asked for yet:** the thumb stays still while the stick tilts under it. The kit has one pose for the stick.
+- **Asked the same night,** by the owner: "we should have a touching position and a pressing position. And if the joystick
+  is moving around it should snap the thumb to the moving position + the angle of the joystick info from the controller.
+  Does this make sense? I want this to be really posslished"
+
+## The thumb pressing, and riding the stick (2026-12-22)
+
+- **The kit's half is built** (`packages/sdk/src/held-thumb.ts`): eleven more clips, by name, in the hand files
+  (`docs/controls-kit.md`, "The kit's held hands"). Files without them are moved as before, so nothing changes for anyone
+  until the owner's poses are in.
+- **What it does with made-up clips:** the thumb's pad stays within 1.3 mm of its place on the stick at every tilt, and just
+  on it at the nine poses. Today's thumb, which stays put, ends up 8.4 mm from it.
+- **For the poses:** on the stick the thumb is nearly straight. With the stick forward its joints alone fall 2.2 to
+  2.4 mm short of the same place on it, so there the thumb slides on the stick, or its first bone comes along.
+- **Seen by the wearer alone.** Other people in a room, the Docents and the Godot add-on draw simpler hands with no thumb
+  clips.
+- **Next:** the owner's poses, baked into both files; then his Quest.
 
 ## It must not
 
