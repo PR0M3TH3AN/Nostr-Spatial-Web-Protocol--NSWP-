@@ -43,7 +43,7 @@ function shaped(g:T.BufferGeometry,form?:Growth) {
 
 // Original templates remain unchanged for worlds saved before styled oaks.
 /** How far a tree keeps its full shape, in metres for a tree of the first oak's size, and how many full trees there are at most: in number, and in triangles together. */
-export const treeNear = 18, treeCount = 40, treeBudget = 40000;
+export const treeNear = 18, treeCount = 40, treeBudget = 50000;
 export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
   if(kind==="oak"&&form?.style)return oak(form,detail);
   if(isGrown(kind)){

@@ -6,7 +6,7 @@ export const heights = [6, 36, 68] as const;
 /** A grown plant as plain lists, so a worker can take its pictures. */
 export type Shape = { position: ArrayLike<number>; color: ArrayLike<number>; uv?: ArrayLike<number>; index: ArrayLike<number> };
 export type Leaf = { data: ArrayLike<number>; width: number; height: number; cut: number };
-export type Card = { data: Uint8Array; tile: number; width: number; height: number; centre: [number, number, number]; radius: number;
+export type Card = { data: Uint8Array; tile: number; above: number; width: number; height: number; centre: [number, number, number]; radius: number;
   /** For each height, the part of the plant's ball any of its sides fills: left, bottom, right and top, from -1 to 1. */
   boxes: [number, number, number, number][];
   /** The same for each picture by itself, side by side and row after row: the card is no bigger than what is on it. */
@@ -19,15 +19,15 @@ export type Shade = { under: number; fall: number; light?: number };
 const srgb = (v: number) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.min(1, v) ** (1 / 2.4) - 0.055);
 // Bark repeats up a trunk.
 const along = (v: number) => (v > 1 ? v % 1 : v);
-/** Someone on foot sees the lowest row, and from close by. So a sharp picture is sharp there, and the two rows from above stay as they are. */
-export const tileAt = (tile: number, row: number) => (row ? Math.min(tile, 128) : tile);
+/** Someone on foot sees the lowest row, and from close by. So a sharp picture is sharp there, and the two rows from above are plainer. */
+export const tileAt = (tile: number, row: number, above = 128) => (row ? Math.min(tile, above) : tile);
 /** The way from the plant to the eye, and the card's right and up, for one picture. */
 export function facing(side: number, height: number) {
   const a = (side * 2 * Math.PI) / sides, e = (heights[height] * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
   return { out: [Math.cos(e) * c, Math.sin(e), Math.cos(e) * s], right: [s, 0, -c], up: [-Math.sin(e) * c, Math.cos(e), -Math.sin(e) * s] };
 }
 
-export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Leaf, full = 128, { under, fall, light: gain = 1 }: Shade = { under: 0.3, fall: 1 }): Card {
+export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Leaf, full = 128, { under, fall, light: gain = 1 }: Shade = { under: 0.3, fall: 1 }, above = 128): Card {
   const count = p.length / 3, low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < p.length; i++) { low[i % 3] = Math.min(low[i % 3], p[i]); high[i % 3] = Math.max(high[i % 3], p[i]); }
   const centre = low.map((v, i) => (v + high[i]) / 2) as Card["centre"];
@@ -37,7 +37,7 @@ export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Le
   const cut = leaf ? leaf.cut * 255 : 0;
   const x = new Float32Array(count), y = new Float32Array(count), z = new Float32Array(count);
   const strips = heights.map((_, row) => {
-    const tile = tileAt(full, row), fine = tile * 2, width = tile * sides, data = new Uint8Array(width * tile * 4);
+    const tile = tileAt(full, row, above), fine = tile * 2, width = tile * sides, data = new Uint8Array(width * tile * 4);
     const depth = new Float32Array(fine * fine), rgb = new Float32Array(fine * fine * 3);
     for (let side = 0; side < sides; side++) {
       const { out, right, up } = facing(side, row), to = fine / (2 * radius);
@@ -140,5 +140,5 @@ export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Le
     return [from / wide, at / tall, w / wide, h / tall];
   });
   const boxes = strips.map((c) => [c.left, c.bottom, c.right, c.top].map((n) => (n / c.tile) * 2 - 1) as Card["boxes"][number]);
-  return { data: kept, tile: full, width: wide, height: tall, centre, radius, boxes, rows, fits: strips.flatMap((c) => c.fits) };
+  return { data: kept, tile: full, above, width: wide, height: tall, centre, radius, boxes, rows, fits: strips.flatMap((c) => c.fits) };
 }

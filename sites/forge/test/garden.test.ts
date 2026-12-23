@@ -77,7 +77,8 @@ it("detaches a forest tree at the same transform and keeps it through a clearing
   b.apply(b.finishDrag());
   b.refreshPlants();
   expect(b.selectedPlant).toMatchObject({ ...p, form, detached: true });
-  expect(b.planting.batches.size).toBeLessThanOrEqual(4);
+  // Two trees near and far, and two low plants: never a batch for one tree.
+  expect(b.planting.batches.size).toBeLessThanOrEqual(6);
   b.tool = "land";
   b.layer = "clear";
   b.landRadius = 15000;

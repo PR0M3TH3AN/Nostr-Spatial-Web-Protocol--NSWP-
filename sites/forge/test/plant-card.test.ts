@@ -10,7 +10,7 @@ import type { Plant } from "../src/voxel/studio.js";
 
 const at = (c: ReturnType<typeof takePictures>, side: number, row: number, u: number, v: number) => {
   // Where the shader looks: the picture's own part of the plant's ball, in its row.
-  const [l, b, r, t] = c.boxes[row], [x0, y0, w, h] = c.rows[row], tile = tileAt(c.tile, row), x = ((Math.floor(u * tile) + 0.5) / tile) * 2 - 1, y = ((Math.floor(v * tile) + 0.5) / tile) * 2 - 1;
+  const [l, b, r, t] = c.boxes[row], [x0, y0, w, h] = c.rows[row], tile = tileAt(c.tile, row, c.above), x = ((Math.floor(u * tile) + 0.5) / tile) * 2 - 1, y = ((Math.floor(v * tile) + 0.5) / tile) * 2 - 1;
   if (x < l || x > r || y < b || y > t) return [0, 0, 0, 0];
   const q = (Math.floor((x0 + (side + (x - l) / (r - l)) * w) * c.width) + Math.floor((y0 + ((y - b) / (t - b)) * h) * c.height) * c.width) * 4;
   return Array.from(c.data.subarray(q, q + 4));
@@ -52,13 +52,14 @@ it("fills every picture of a natural tree, and leaves its corners empty", () => 
   expect(pictures({ kind: "pine" }, 32).data).toEqual(pictures({ kind: "pine" }, 32).data);
 });
 
-it("is sharp for someone on foot, plainer from above, and stays under four MiB with its smaller copies", () => {
+it("is sharp for someone on foot and plainer from above, within its share of memory", () => {
   for (const ask of [{ kind: "oak", form: { style: 3 } }, { kind: "treefern" }, { kind: "pine" }] as const) {
-    const sharp = pictures(ask, pictureSize.full), plain = pictures(ask, pictureSize.plain);
-    expect((sharp.data.length * 4) / 3 / 2 ** 20).toBeLessThan(4); expect((plain.data.length * 4) / 3 / 2 ** 20).toBeLessThan(2);
-    const filled = (c: typeof sharp, row: number) => { let n = 0; const tile = tileAt(c.tile, row); for (let v = 0; v < tile; v++) for (let u = 0; u < tile; u++) if (at(c, 1, row, (u + 0.5) / tile, (v + 0.5) / tile)[3] > 100) n++; return n; };
-    expect(filled(sharp, 0) / filled(plain, 0)).toBeGreaterThan(3); expect(filled(sharp, 0) / filled(plain, 0)).toBeLessThan(5);
-    for (const row of [1, 2]) expect(filled(sharp, row)).toBe(filled(plain, row));
+    const sharp = pictures(ask, pictureSize.full, pictureSize.above), plain = pictures(ask, pictureSize.full, pictureSize.plain), first = pictures(ask, pictureSize.first);
+    const size = (c: typeof sharp) => (c.data.length * 4) / 3 / 2 ** 20;
+    expect(size(sharp)).toBeLessThan(3.6); expect(size(plain)).toBeLessThan(3); expect(size(first)).toBeLessThan(0.5);
+    const filled = (c: typeof sharp, row: number) => { let n = 0; const tile = tileAt(c.tile, row, c.above); for (let v = 0; v < tile; v++) for (let u = 0; u < tile; u++) if (at(c, 1, row, (u + 0.5) / tile, (v + 0.5) / tile)[3] > 100) n++; return n; };
+    expect(filled(sharp, 0)).toBe(filled(plain, 0)); expect(filled(sharp, 0) / filled(first, 0)).toBeGreaterThan(10);
+    for (const row of [1, 2]) { expect(filled(plain, row)).toBe(filled(first, row)); expect(filled(sharp, row)).toBeGreaterThan(filled(plain, row) * 3); }
   }
 });
 
@@ -111,9 +112,9 @@ it("says while a picture is on its way", async () => {
   } finally { vi.unstubAllGlobals(); }
 });
 it("takes at most eight full pictures and twenty in all, and the rest borrow one of their kind", async () => {
-  const sent: { key: string; tile: number }[] = []; let done = (_: unknown) => {};
+  const sent: { key: string; tile: number; above?: number }[] = []; let done = (_: unknown) => {};
   vi.stubGlobal("document", { baseURI: "https://forge.test/" });
-  vi.stubGlobal("Worker", class { set onmessage(f: typeof done) { done = f; } postMessage(m: { key: string; tile: number }) { sent.push(m); } });
+  vi.stubGlobal("Worker", class { set onmessage(f: typeof done) { done = f; } postMessage(m: { key: string; tile: number; above?: number }) { sent.push(m); } });
   try {
     const { PlantCards, pictureLimit } = await import("../src/plant-cards.js"), c = new PlantCards(new T.MeshLambertMaterial());
     const oaks = Array.from({ length: 30 }, (_, i) => ({ key: "oak" + i, kind: "oak" as const, form: { style: 3 as const, seed: i }, count: 100 - i }));
@@ -127,7 +128,7 @@ it("takes at most eight full pictures and twenty in all, and the rest borrow one
     expect(sent.length).toBe(own * 2);
     expect(sent.slice(0, own).every((m) => m.tile === pictureSize.first)).toBe(true);
     expect(sent.slice(own).every((m) => m.tile > pictureSize.first)).toBe(true);
-    expect(sent.filter((m) => m.tile === pictureSize.full).map((m) => m.key).sort()).toEqual(oaks.slice(0, pictureLimit.full).map((o) => o.key).sort());
+    expect(sent.filter((m) => m.above === pictureSize.above).map((m) => m.key).sort()).toEqual(oaks.slice(0, pictureLimit.full).map((o) => o.key).sort());
     expect(c.get(oaks[29])).toBe(c.get(oaks[0]));
     expect([c.arrived.has("oak29"), c.arrived.has("grass")]).toEqual([true, false]);
     // Painting more of one changes no picture that is there.
@@ -137,6 +138,6 @@ it("takes at most eight full pictures and twenty in all, and the rest borrow one
     // With fewer designs the borrowers get their own.
     const few = [...oaks.slice(0, 3), oaks[29]];
     c.plan(few); finish(few);
-    expect(sent.at(-1)).toMatchObject({ key: "oak29", tile: pictureSize.full }); expect(c.get(oaks[29])).not.toBe(c.get(oaks[0]));
+    expect(sent.at(-1)).toMatchObject({ key: "oak29", tile: pictureSize.full, above: pictureSize.above }); expect(c.get(oaks[29])).not.toBe(c.get(oaks[0]));
   } finally { vi.unstubAllGlobals(); }
 });

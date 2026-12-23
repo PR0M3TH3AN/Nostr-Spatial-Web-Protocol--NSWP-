@@ -7,14 +7,14 @@ import { isLow } from "./flora.js";
 export type Far = { card: Card; material: ReturnType<typeof cardMaterial> };
 /**
  * A tree is its full shape close by and a picture of itself beyond that. A sharp picture takes about 3 MiB of graphics
- * memory (3.5 at most) and one of half that sharpness 1.5. A world can hold any number of designs, so the most planted
- * ones have a sharp picture, others the plainer one, and any beyond that borrow a picture of their own kind: 48 MiB at
- * most, but for a kind that has none to borrow. A world with four kinds of tree takes about 13.
+ * memory (3.5 at most), and 2.4 (3 at most) where the views from above are plainer. A world can hold any number of designs, so the
+ * most planted ones have a good view from above too, the others the plainer one, and any beyond that borrow a picture
+ * of their own kind: about 50 MiB, 64 at most, but for a kind that has none to borrow. A world with four designs takes about 13.
  */
 export const pictureLimit = { full: 8, all: 20 };
-/** The sharp picture, the plainer one, and the quick one that is shown until either is there. */
-export const pictureSize = { full: 256, plain: 128, first: 64 };
-type Plan = { tile: number; from: string };
+/** The sharp picture, its views from above where there is room and where there isn't, and the quick one that is shown until it is there. */
+export const pictureSize = { full: 256, above: 128, plain: 64, first: 64 };
+type Plan = { above: number; from: string };
 /** The far pictures, taken one plant at a time in a worker. Until one is there, the plant keeps its solid far shape. */
 export class PlantCards {
   private readonly ready = new Map<string, Far>();
@@ -54,7 +54,7 @@ export class PlantCards {
     for (const d of [...alive.values()].sort((a, b) => b.count - a.count || (a.key < b.key ? -1 : 1))) {
       if (this.plans.has(d.key)) continue;
       const mine = own(), lender = mine.length < pictureLimit.all ? undefined : mine.map(([key]) => alive.get(key)!).filter((o) => o.kind === d.kind).sort((a, b) => b.count - a.count)[0];
-      this.plans.set(d.key, lender ? { tile: 0, from: lender.key } : { from: d.key, tile: mine.filter(([, p]) => p.tile === pictureSize.full).length < pictureLimit.full ? pictureSize.full : pictureSize.plain });
+      this.plans.set(d.key, lender ? { above: 0, from: lender.key } : { from: d.key, above: mine.filter(([, p]) => p.above === pictureSize.above).length < pictureLimit.full ? pictureSize.above : pictureSize.plain });
     }
     this.keep(alive);
   }
@@ -63,10 +63,10 @@ export class PlantCards {
     for (const [key, { material }] of this.ready) if (!alive.has(key)) { material.map?.dispose(); material.dispose(); this.ready.delete(key); }
   }
   add(key: string, card: Card) {
-    const far = this.ready.get(key), ask = this.designs.get(key), tile = this.plans.get(key)?.tile ?? pictureSize.plain;
+    const far = this.ready.get(key), ask = this.designs.get(key), above = this.plans.get(key)?.above ?? pictureSize.plain;
     if (far) { far.card = card; far.material.show(card); return; }
     // The first picture is a quick one. The better one waits until every plant that is asked for has its first.
-    if (ask && card.tile < tile) this.asked.set(key, { ...ask, tile });
+    if (ask && card.tile < pictureSize.full) this.asked.set(key, { ...ask, tile: pictureSize.full, above });
     this.ready.set(key, { card, material: cardMaterial(card, this.base) });
     this.arrived.add(key);
     for (const [other, { from }] of this.plans) if (from === key) this.arrived.add(other);
