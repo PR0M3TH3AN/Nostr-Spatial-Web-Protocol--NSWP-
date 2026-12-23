@@ -245,9 +245,11 @@ and prefers the owner's own computer whenever one is connected.
   hung up and the new one takes its place. So terminals left open by a
   closed page or a headset in a drawer can never keep their owner out. The
   question says when a yes will do this.
-- **Gives each terminal a place**, 1 to 4, the lowest that is free. With
-  `--tmux` each place is a lasting terminal of its own (`nswp-bridge-1`, and
-  so on), found again when that place is next opened.
+- **Gives each terminal a place**, 1 to 4, the lowest that is free of those
+  its opener has: the home, or one world. With `--tmux` each place is a
+  lasting terminal of its own, and belongs to whoever opened it. The home's
+  are `nswp-bridge-1`, and so on; a world's have its name in theirs. Each is
+  found again when the same opener next opens that place.
 - **Hangs up on a home that has gone quiet.** A session that hasn't heard
   from its page for a minute is ended, whatever the connection claims.
 - **Says so on its own screen** when a session opens and when it ends, with
