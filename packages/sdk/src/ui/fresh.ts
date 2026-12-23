@@ -8,6 +8,10 @@ import { programsRunning } from "../programs-running.js";
 import { signingIn } from "../signing-in.js";
 import type { Controls, UiAction } from "./model.js";
 
+/** How a menu's page tells whether a headset is showing it, for the question before a refresh: said once by what knows. */
+const freshInVr = new WeakMap<object, () => boolean>();
+export const sayInVr = (controls: Controls, presenting: () => boolean): void => void freshInVr.set(controls, presenting);
+
 /** Whether they are writing something a reload would lose. */
 const writing = (): boolean => {
   let at = typeof document !== "undefined" ? document.activeElement : null;
@@ -85,7 +89,10 @@ export function freshAction(controls: Controls, opts: {
       else void refresh(true);
     } else {
       confirmUntil = Date.now() + 20000;
-      controls.say(`Refresh now? This leaves VR and reconnects the world.${programsRunning() ? " Your terminal closes, and its program may stop." : ""} Choose Later to stay here.`);
+      // Said wherever it was pressed, on the bar too, where Help's "Later" isn't in sight: so it names no button. Doing
+      // nothing is staying: the question ends by itself (`confirmUntil`). In a headset it has three rows (said-line.ts),
+      // so with a terminal open it says less: cut short, it lost the words on how to stay.
+      controls.say(`Refresh now? ${(freshInVr.get(controls)?.() ?? controls.moving() === "headset") ? programsRunning() ? "This leaves VR." : "This leaves VR and loads the world again." : "The world loads again."}${programsRunning() ? " Your terminal closes, and its program may stop." : ""} Press again to go on, or do nothing to stay.`);
       controls.add();
     }
   };
