@@ -34,7 +34,7 @@ export function resolveSky(s: Studio, weather?: Climate) {
       zenith: zenith.setHex(0x010208).multiplyScalar(exposure),
       light: new T.Color(.21,.24,.31).multiplyScalar(exposure),
       cloudTint: new T.Color(0), fill: new T.Color(0xcad5ff),
-      sunPower: s.sun / 100, fillPower: .05 * s.fill / 100, glare: exposure, deep: 0,
+      sunPower: s.sun / 100, fillPower: .05 * s.fill / 100, glare: exposure, deep: 0, shade: .74,
     };
   }
   const [tint, cover, extinction] = fronts[weather?.kind ?? "Fog"];
@@ -66,6 +66,8 @@ export function resolveSky(s: Studio, weather?: Climate) {
     sun, lit, glow, exposure, skyPower, coverage, fill, light, cloudTint,
     horizon: horizon.multiplyScalar(skyPower), zenith: zenith.multiplyScalar(skyPower),
     deep: s.light === "soft" ? 0 : 1,
+    // How dark the sun's shadow is. An overcast sky all but dissolves it, and a low sun leaves more light in the shade.
+    shade: s.light === "soft" ? .74 : .84 * (1 - .8 * scatter) * (1 - .2 * glow),
     sunPower: (1 + .6 * deep) * direct * s.sun / 100, fillPower: (1 - .2 * deep * clamp(sun.y * 2 - .5)) * (.38 + .72 * lit) * transmission * s.fill / 100,
     glare: skyPower * (1 - .88 * scatter),
   };
