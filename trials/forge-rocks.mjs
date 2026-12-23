@@ -79,8 +79,9 @@ try {
     return null;
   }, s);
   const some = async (list, n) => { const out = []; for (const s of list) { if (out.length === n) break; const from = await start(s); if (from) out.push({ ...s, from }); } return out; };
-  const tall = await some(stones.filter((s) => s.up > .7).sort((a, b) => b.up - a.up), 3);
-  check("three tall stones with open ground in front", tall.length === 3, tall.map((s) => +s.up.toFixed(2)));
+  // Bellwater has two with a dry, level way up to them; the other tall ones stand in the falls or behind others.
+  const tall = await some(stones.filter((s) => s.up > .9).sort((a, b) => b.up - a.up), 2);
+  check("two tall stones with open ground in front", tall.length === 2, tall.map((s) => +s.up.toFixed(2)));
   for (const s of tall) {
     if (!await land(s.from.x, s.from.z)) { check("stands in front of it", false); continue; }
     const path = await walk(s, 2600), end = path.at(-1), moved = Math.hypot(end.x - s.from.x, end.z - s.from.z);
