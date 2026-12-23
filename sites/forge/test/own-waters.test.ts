@@ -18,7 +18,7 @@ const world = (waters?: unknown, side: 64 | 320 | 640 = 64) =>
 it("reads a world whose waters have settings of their own, and saves every one of them again", () => {
   const r = world([lake, sea]);
   expect(r.format).toBe(18);
-  expect(FORMAT).toBe(18);
+  expect(FORMAT).toBeGreaterThanOrEqual(18);
   expect(r.studio!.waters).toEqual([lake, sea]);
   expect(recipeText(JSON.parse(recipeText(r)))).toBe(recipeText(r));
   expect(checked(r).studio!.waters).toEqual([lake, sea]);
@@ -51,5 +51,5 @@ it("refuses what it can't keep, instead of dropping it", () => {
     { fx: { clarity: 101 } }, { fx: { heading: 360 } }, { fx: { still: { ...waves.Lake, height: 601 } } }]) expect(own(o), JSON.stringify(o)).toThrow(/Invalid (water|environment) settings/);
   for (const list of [{}, "all", [null], Array(maxOwnWaters + 1).fill(lake)]) expect(() => world(list)).toThrow("Invalid water settings.");
   expect(world(Array(maxOwnWaters).fill(lake)).studio!.waters).toHaveLength(maxOwnWaters);
-  expect(() => normalize({ seed: 4, format: 19 })).toThrow(/needs a newer Forge/);
+  expect(() => normalize({ seed: 4, format: FORMAT + 1 })).toThrow(/needs a newer Forge/);
 });
