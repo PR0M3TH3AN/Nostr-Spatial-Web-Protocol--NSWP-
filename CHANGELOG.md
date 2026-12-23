@@ -13,6 +13,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: "Steep crests" now does what it says.** Above 50 the water gathers under the crests of a rolling sea, so the waves get narrow, steeper crests that lean forward a little. From 0 to 50 nothing changes. A world already saved with more than 50 will look steeper. What floats stands on the water as it is drawn.
 - **Forge: no line where a river's current ends, and no torn grey patches on the water.** Within two metres a river's waves now turn into those of the lake or sea it meets, where they used to stop at one edge. Clouds mirrored in the water are soft, and ride the waves instead of every ripple.
 - **Forge: a stroke beside water rebuilds only the parts of the map it changed.** The rest of the rivers and lakes is copied from before. In Lantern Tarn, a map with many rivers, that takes about half as long on a laptop.
+- **Forge reads worlds in which a lake, a river or the sea has settings of its own** (world format 18), and keeps those settings when you save. They are not drawn yet, and nothing sets them yet: that comes with a later version.
 
 ## 0.177.0
 
