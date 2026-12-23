@@ -45,12 +45,15 @@ try {
   });
   console.log("     stones:", stones.length, " higher than half a metre:", stones.filter((s) => s.up > .5).length);
   // As the speed test's own jumps land: on whatever stands there, if one may stand there at all.
+  // It refuses while the map around still loads after a walk, as the speed test itself waits: so ask once that is done.
   const land = async (x, z) => {
     await ev(() => window.__xr.quaternion.set(0, 0, 0, 1));
+    const busy = await ev(() => window.__forge.it().refining), quiet = await until(() => ev(() => { const f = window.__forge.it(); return f.ready && !f.refining; }), 8000);
     const down = await ev(([x, z]) => window.__forge.it().benchmarkLanding(x, z, 0, () => true), [x, z]);
     await page.waitForTimeout(900);
-    const at = await here();
-    return down && Math.hypot(at.x - x, at.z - z) < .1;
+    const at = await here(), there = down && Math.hypot(at.x - x, at.z - z) < .1;
+    if (busy || !there) console.log("     landing:", JSON.stringify({ wasLoading: busy, quiet, down, asked: [x, z], at }));
+    return there;
   };
   const here = () => ev(() => { const [x, z] = window.__nswpTest.where(), f = window.__forge.it(); return { x, z, feet: f.groundOffset }; });
   // The head turned to the stone, then the left stick held forward.
@@ -106,6 +109,12 @@ try {
     } return null; });
   check("a stone with room to stand on", !!flat, flat);
   if (flat) { check("landing on it is allowed", !!await land(flat.x, flat.z)); const at = await here(); await page.screenshot({ path: join(SHOTS, "forge-rocks-on-top.png") }); check("and one stands on its top, half a metre or more over the ground", Math.abs(at.feet - flat.y) < .06 && at.feet > flat.g + .45, at); }
+  // The very same rock again and again, each time from somewhere else, also straight after a walk: it is never refused.
+  if (flat && tall[0]) {
+    let refused = 0;
+    for (let i = 0; i < 6; i++) { const s = tall[i % 2]; await land(s.from.x, s.from.z); await walk(s, 300 + 250 * i); if (!await land(flat.x, flat.z)) refused++; }
+    check("landing on it six times, each straight after a walk: never refused", !refused, refused);
+  }
   // What the question costs, at the stones and away from them.
   if (tall[0]) { await land(tall[0].from.x, tall[0].from.z);
     const cost = await ev((s) => { const f = window.__forge.it(), c = f.blockout.water.crags, time = (g) => { for (let i = 0; i < 400; i++) g(i); const t = performance.now(); for (let i = 0; i < 400; i++) g(i); return +((performance.now() - t) / 400).toFixed(4); };
