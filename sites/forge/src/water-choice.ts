@@ -74,6 +74,39 @@ function seaside(plan: Landscape, x: number, z: number) {
   return out;
 }
 
+/** The point of the shore's map, nearest to one in mm and at most two away, that has water at the sea's level over its ground. */
+function wetNear(now: Depths, half: number, sea: number, x: number, z: number) {
+  const { side, step } = now, spot = (mm: number) => Math.min(side - 1, Math.max(0, Math.floor((mm + half) / step))), u = spot(x), v = spot(z);
+  let start = -1, near = Infinity;
+  for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+    if (u + i < 0 || v + j < 0 || u + i >= side || v + j >= side) continue;
+    const o = u + i + (v + j) * side, far = i * i + j * j;
+    if (far < near && now.levels[o] === sea && now.depth(o) > 0) { near = far; start = o; }
+  }
+  return start;
+}
+/** What water is at a point: moving, at the sea's level, or a lake above it. Undefined on dry ground. */
+function waterAt(plan: Landscape, x: number, z: number, now: Depths): "river" | "level" | "lake" | undefined {
+  const cell = (mm: number) => Math.min(plan.side - 1, Math.max(0, Math.floor((mm + plan.half) / CELL))), a = cell(x), b = cell(z);
+  const page = plan.channel(a + b * plan.side), k = page?.at(a, b) ?? 0, level = page?.levels[k] ?? DRY;
+  if (!page || level === DRY) return undefined;
+  if (page.flow[2 * k] || page.flow[2 * k + 1]) return "river";
+  if (level !== plan.sea) return "lake";
+  // The sea's level lies under the land too. Only the ground says whether there is water.
+  return wetNear(now, plan.half, level, x, z) < 0 ? undefined : "level";
+}
+/**
+ * Whether there is still such water where one was chosen. A stroke can drain it, Undo can take back the stroke that made it,
+ * and closed-in water that was opened to the sea is a part of the sea.
+ */
+export function stillThere(plan: Landscape, w: ChosenWater, now: Depths): boolean {
+  if (w.kind === "sea") return plan.sea !== undefined;
+  const found = waterAt(plan, w.x, w.z, now);
+  return w.kind === "pool" ? found === "level" && !flood(now, plan.sea!, wetNear(now, plan.half, plan.sea!, w.x, w.z)).open : found === w.kind;
+}
+/** Whether an entry stands on dry ground: it sets nothing until there is water again. */
+export const isDry = (plan: Landscape, w: OwnWater, now: Depths) => !waterAt(plan, w.x, w.z, now);
+
 /** Which water is at a point, in mm. If it has settings already, the point is where those are kept. */
 export function whichWater(plan: Landscape, x: number, z: number, now: Depths, waters: readonly OwnWater[] = [], own?: OwnBodies): ChosenWater | undefined {
   x = Math.round(x); z = Math.round(z);
@@ -92,13 +125,7 @@ export function whichWater(plan: Landscape, x: number, z: number, now: Depths, w
     return { kind: river ? "river" : "lake", x: kept?.x ?? x, z: kept?.z ?? z };
   }
   // The sea's level lies under the land too. Only the ground says where such water ends.
-  const { side, step } = now, spot = (mm: number) => Math.min(side - 1, Math.max(0, Math.floor((mm + half) / step))), u = spot(x), v = spot(z);
-  let start = -1, near = Infinity;
-  for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
-    if (u + i < 0 || v + j < 0 || u + i >= side || v + j >= side) continue;
-    const o = u + i + (v + j) * side, far = i * i + j * j;
-    if (far < near && now.levels[o] === sea && now.depth(o) > 0) { near = far; start = o; }
-  }
+  const { side, step } = now, spot = (mm: number) => Math.min(side - 1, Math.max(0, Math.floor((mm + half) / step))), start = wetNear(now, half, sea!, x, z);
   // Too narrow for that map to have seen it: a creek. It goes with the sea.
   if (start < 0) return open();
   const { mine, open: isOpen } = flood(now, sea!, start);
@@ -128,11 +155,14 @@ export function waterPaint(p: Paint, w?: Partial<OwnWater>): Paint {
 /**
  * What a change made to a water's settings, written down for that water alone. What it takes away is the world's again.
  * `sea` is the open sea's entry: its settings reach into closed-in water at its level, which so starts from how it looks now.
+ * `dry` says which entries stand on dry ground. One of them makes room when the list is full; Undo brings it back.
  */
-export function changeWater(s: Studio, at: ChosenWater, change: (p: Paint) => void, sea?: OwnWater) {
+export function changeWater(s: Studio, at: ChosenWater, change: (p: Paint) => void, sea?: OwnWater, dry?: (w: OwnWater) => boolean) {
   const base = s.paint ?? original, waters = (s.waters ??= []);
   let i = ownIndex(waters, at);
   if (i < 0) {
+    const spare = waters.length < maxOwnWaters || !dry ? -1 : waters.findIndex(dry);
+    if (spare >= 0) waters.splice(spare, 1);
     if (waters.length >= maxOwnWaters) throw Error(maxOwnWaters + " waters have settings of their own. Give one back to the world's settings first.");
     const { x: _x, z: _z, kind: _kind, ...rest } = at.kind === "pool" && sea ? structuredClone(sea) : ({} as OwnWater);
     if (rest.fx) delete rest.fx.surf;
