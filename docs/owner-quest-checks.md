@@ -101,11 +101,11 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
   the stick, and look at the thumb. It should lie on what you touch and go with what you press or push. See 126 below.
-- **132. "More" at the end of a long message** (one minute; once kit 0.178.0 is live): with the menu open, press **Only load
-  files from hosts I use** in **People**. Point at **More** and press: the whole text shows, and goes away by itself. See 132 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
+- **132. "More" at the end of a long message** (one minute; once kit 0.178.0 is live): with the menu open, press **Only load
+  files from hosts I use** in **People**. Point at **More** and press: the whole text shows, and goes away by itself. See 132 below.
 - **74. BitBrowser with no questions** (five minutes; build bitbrowser-noask3, not yet tried in a headset): see 74 below.
 - **75. Singers in step with your Bluetooth headphones** (five minutes; live since kit 0.150.0): see 75 below.
 - **77. The menu on your arm, and the same HUD everywhere** (five minutes; live since kit 0.149.0): what you asked for on
