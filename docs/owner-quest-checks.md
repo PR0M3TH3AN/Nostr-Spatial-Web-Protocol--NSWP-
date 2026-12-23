@@ -99,8 +99,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   Workshop, read the board to your left and press Leave room on your wrist. The line should come up above the board.
 - **124. A ring shows what your hand can take** (two minutes; live since kit 0.175.0, 2026-12-22): on the Workshop's table,
   bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it.
-- **137. Files and Wallet over any world** (three minutes, in BitBrowser; once kit 0.178.0 is live): in the Grove, menu,
-  You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 137 below.
+- **140. Files and Wallet over any world** (three minutes, in BitBrowser; once kit 0.178.0 is live): in the Grove, menu,
+  You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 140 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
   the stick, and look at the thumb. It should lie on what you touch and go with what you press or push. See 126 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
@@ -2633,7 +2633,7 @@ moment. It looks through your unsaved drawings now, and that hasn't been tried o
 **Say:** which browser you used first, and anything that looked wrong: waves that jump or cut through the sand, trees that change
 as you come near, ground that flickers, or a place where turning your head felt rough.
 
-## 137. Files and Wallet over any world (three minutes, in BitBrowser; once kit 0.178.0 is live)
+## 140. Files and Wallet over any world (three minutes, in BitBrowser; once kit 0.178.0 is live)
 
 Your files, money and agents are to be there wherever you are. Until now these rows asked for a panel that a headset
 doesn't show. You need to be signed in.
