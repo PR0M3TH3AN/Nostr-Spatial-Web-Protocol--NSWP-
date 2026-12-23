@@ -56,16 +56,15 @@ settings as editable for this new water system."
 - **Depth fade** is the right name: how quickly the water turns from the shallow colour to the deep one, and hides the ground.
 - What can be changed, and what is missing today (read in the code, 2026-12-22):
 
-| Setting | Today | To do |
-|---|---|---|
-| Wave height, wavelength, speed | There, and the sea follows them | Show them in one place, with **More** for the rest |
-| Chop | There as "Noise" | Call it **Chop** |
-| Foam, shore foam, surf width, shore waves | There | Check that the sea follows each |
-| Water colour, deep colour | There, but only under Materials | Put both beside the waves |
-| Depth fade | Only "Water clarity", for all water | Its own slider, and check it on the sea |
-| Wind direction | The sea takes the world's | Its own direction for the waves, with "Follow the wind" as the start |
-| How steep the crests are | Fixed | A slider, within what stays smooth on a Quest |
+| Setting | State |
+|---|---|
+| Rolling sea or lake water, wave height, wavelength, speed, chop, foam, shore foam, shore waves | Built. The sea follows each |
+| Shallow colour, deep colour, depth fade | Built, beside the waves |
+| Rolling sea for a new endless ocean | Built. Lakes, rivers and saved worlds keep their water |
+| The waves' own direction, or the wind's | Built, but closed for one release, so that the Forge before it can read such worlds |
+| How steep the crests are | The same |
 
+- **To open the last two:** set `waveSettings.open` in `sites/forge/src/new-kinds.ts`, in the release after the one that first reads them.
 - **Done** when each setting changes the picture at once, flat and in VR, survives saving, and one press restores the defaults.
 
 ## Rules
@@ -124,6 +123,9 @@ a world takes the cheaper version by itself, and the builder can preview that ve
 
 ## Known gaps
 
+- **Very clear water shows where the map ends.** With a depth fade of ten metres or more, a straight line lies in the sea where
+  the map's own ground stops.
+- **From above, a broad and very faint square is still there** on a small map of islands.
 - **Small teeth far out.** Where the points of the sheet stand two metres apart, a breaking crest still shows small peaks.
 - **Waves lose their height far off,** beyond about 25 to 50 metres, because the points there stand too far apart. The lines
   of foam stay.

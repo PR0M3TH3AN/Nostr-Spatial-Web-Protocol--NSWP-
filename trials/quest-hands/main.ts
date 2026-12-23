@@ -2,19 +2,20 @@
 // page, answered only by the local service at /trial-pages/quest-hands/ on the https network address; never part of
 // any site's build, and nothing of it goes into the kit until the owner says yes to the look.
 //
-// It draws bitportal-art's controller-{left,right}.glb and hand-{left,right}.glb (authored in WebXR grip space) on
-// each controller's grip, in the reference look (bitportal-art assets/hands/preview/preview.js), with the hand's clips
-// driven by the controller as the kit would drive them: trigger and grip from 0 to 1, and which control the thumb is
-// on. And it writes down, a line each, what the headset reports: each input's profile ids (meta-quest-touch-plus or
-// a v2?) and whether hands and controllers are tracked at once.
+// It draws the kit's own held hands (packages/sdk/src/held-hands.ts, from bitportal-art's four models) on each
+// controller's grip, posed by the kit's own code each frame, as a world does. And it writes down, a line each, what the
+// headset reports: each input's profile ids (meta-quest-touch-plus or a v2?) and whether hands and controllers are
+// tracked at once.
 //
 // Fetches nothing but its own files and the kit's four models, which every world serves at /hands/kit/. Sends
 // nothing and keeps nothing. With ?emulate, a made-up Quest (iwer) stands in for a real one, for trials/quest-hands.mjs.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { buildHeldHand, thumbOn, type HeldModel } from "../../packages/sdk/src/held-hands.js";
+import { rideThumb, THUMB_POSE, THUMB_RIDE_SIDE } from "../../packages/sdk/src/held-thumb.js";
+import { padOff, padOn, type Pad } from "./pads.js";
 
 type Side = "left" | "right";
-type Thumb = "lower" | "upper" | "stick" | "rest" | "up";
 
 const said: string[] = [];
 const logList = document.getElementById("log")!;
@@ -54,118 +55,58 @@ addEventListener("resize", () => {
   camera.updateProjectionMatrix();
 });
 
-// ---------- the look, as the reference applies it ----------
-function rimMaterial(o: { color: number; rim: number; opacity: number; rimPower: number; vertexAlpha?: boolean }) {
-  const m = new THREE.MeshPhongMaterial({ color: o.color, transparent: true, opacity: o.opacity, depthWrite: false, shininess: 60, specular: 0x334455, vertexColors: !!o.vertexAlpha, side: THREE.FrontSide });
-  m.onBeforeCompile = (s) => {
-    s.uniforms.rimColor = { value: new THREE.Color(o.rim) };
-    s.uniforms.rimPower = { value: o.rimPower };
-    s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform vec3 rimColor;\nuniform float rimPower;")
-      .replace(
-        "#include <opaque_fragment>",
-        `
-        float fr = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), rimPower);
-        float seen = clamp(diffuseColor.a * 3.0, 0.0, 1.0);
-        outgoingLight = mix(outgoingLight, rimColor, fr * seen);
-        diffuseColor.a = clamp(diffuseColor.a * (1.0 + 1.5 * fr), 0.0, 1.0);
-        #include <opaque_fragment>`,
-      );
-  };
-  return m;
-}
-const handMat = () => rimMaterial({ color: 0x3f86ff, rim: 0x9fe8ff, opacity: 0.55, rimPower: 2.2, vertexAlpha: true });
-const shellMat = () => rimMaterial({ color: 0xc8dcf2, rim: 0xe8fbff, opacity: 0.16, rimPower: 3.0 });
-const edgeMat = new THREE.LineBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.55 });
-
-// ---------- the models ----------
-type Part = { value: THREE.Object3D; min: THREE.Object3D; max: THREE.Object3D };
-type Model = { group: THREE.Group; mixer: THREE.AnimationMixer; actions: Record<string, THREE.AnimationAction>; parts: Record<string, Part>; clips: string[] };
+// ---------- the models, as the kit makes them ----------
+type Model = { held: HeldModel; clips: string[]; pad: Pad | null; ride: Float64Array | null; bones: THREE.Object3D[] };
 const loader = new GLTFLoader();
 const load = (u: string) => new Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>((ok, no) => loader.load(u, ok as never, undefined, no));
 const models: Partial<Record<Side, Model>> = {};
 
 async function makeSide(side: Side): Promise<void> {
   const [ctl, hand] = await Promise.all([load(`/hands/kit/controller-${side}.glb`), load(`/hands/kit/hand-${side}.glb`)]);
-  const group = new THREE.Group();
-  group.name = `held-${side}`;
-  group.add(ctl.scene, hand.scene);
-  ctl.scene.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh) {
-      const mesh = o as THREE.Mesh;
-      mesh.material = shellMat();
-      mesh.renderOrder = 1;
-      mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 35), edgeMat));
+  const held = buildHeldHand(ctl, hand, side, () => {});
+  held.group.visible = false;
+  // The ride as the file has it, read here again, to hold each frame's thumb to.
+  const tracks = hand.animations.find((c) => c.name === "thumb-stick-ride")?.tracks ?? [];
+  const bones = tracks.filter((t) => t.name.endsWith(".position")).map((t) => held.group.getObjectByName(t.name.slice(0, -".position".length))!);
+  const ride = bones.length ? new Float64Array(THUMB_RIDE_SIDE ** 2 * THUMB_POSE) : null;
+  bones.forEach((b, i) => {
+    const [at, turned] = ["position", "quaternion"].map((p) => tracks.find((t) => t.name === `${b.name}.${p}`)!.values);
+    for (let k = 0; k < THUMB_RIDE_SIDE ** 2; k++) {
+      ride!.set(at!.slice(k * 3, k * 3 + 3), k * THUMB_POSE + i * 7);
+      ride!.set(turned!.slice(k * 4, k * 4 + 4), k * THUMB_POSE + i * 7 + 3);
     }
   });
-  hand.scene.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh) {
-      const mesh = o as THREE.Mesh;
-      mesh.material = handMat();
-      mesh.renderOrder = 2;
-      mesh.frustumCulled = false;
-    }
-  });
-  const mixer = new THREE.AnimationMixer(hand.scene);
-  const actions: Record<string, THREE.AnimationAction> = {};
-  for (const clip of hand.animations) {
-    const a = mixer.clipAction(clip);
-    a.play();
-    a.setEffectiveWeight(0);
-    actions[clip.name] = a;
-  }
-  // The controller's own moving parts, as the Input Profiles motion-controller code moves them.
-  const node = (n: string) => ctl.scene.getObjectByName(n);
-  const parts: Record<string, Part> = {};
-  for (const v of ["xr_standard_trigger", "xr_standard_squeeze", "xr_standard_thumbstick", "xr_standard_thumbstick_xaxis", "xr_standard_thumbstick_yaxis", "a_button", "b_button", "x_button", "y_button"]) {
-    const value = node(`${v}_pressed_value`);
-    const min = node(`${v}_pressed_min`);
-    const max = node(`${v}_pressed_max`);
-    if (value && min && max) parts[v] = { value, min, max };
-  }
-  group.visible = false;
-  models[side] = { group, mixer, actions, parts, clips: hand.animations.map((c) => c.name).sort() };
+  models[side] = { held, clips: hand.animations.map((c) => c.name).sort(), pad: null, ride, bones };
 }
 
-const press = (part: Part | undefined, t: number) => {
-  if (!part) return;
-  part.value.position.lerpVectors(part.min.position, part.max.position, t);
-  part.value.quaternion.slerpQuaternions(part.min.quaternion, part.max.quaternion, t);
+// ---------- for the trial: every frame of one hand, as it was posed ----------
+type Frame = { at: number; axes: [number, number]; weights: Record<string, number>; lag: number; depth: { stick: number; lower: number; upper: number }; off: number | null };
+let watched: { side: Side; frames: Frame[] } | null = null;
+let mixed = 0;
+const update = THREE.AnimationMixer.prototype.update;
+THREE.AnimationMixer.prototype.update = function (this: THREE.AnimationMixer, dt: number) {
+  mixed++;
+  return update.call(this, dt);
 };
-
-/** The pose, as the kit would set it each frame: weights in each group sum to one. */
-type Pose = { trigger: number; grip: number; thumb: Thumb; stick: [number, number]; stickPressed: number; lowerPressed: number; upperPressed: number };
-const poses: Partial<Record<Side, Pose>> = {};
-function setPose(side: Side, p: Pose) {
-  const m = models[side];
-  if (!m) return;
-  poses[side] = p;
-  const w = (n: string, v: number) => m.actions[n]?.setEffectiveWeight(v);
-  w("hold", 1);
-  w("index-rest", 1 - p.trigger);
-  w("index-pulled", p.trigger);
-  w("fingers-open", 1 - p.grip);
-  w("fingers-squeezed", p.grip);
-  for (const n of Object.keys(m.actions)) if (n.startsWith("thumb-")) w(n, n === `thumb-${p.thumb}` ? 1 : 0);
-  press(m.parts.xr_standard_trigger, p.trigger);
-  press(m.parts.xr_standard_squeeze, p.grip);
-  press(m.parts.xr_standard_thumbstick, p.stickPressed);
-  press(m.parts.xr_standard_thumbstick_xaxis, (p.stick[0] + 1) / 2);
-  press(m.parts.xr_standard_thumbstick_yaxis, (p.stick[1] + 1) / 2);
-  const [lower, upper] = side === "right" ? ["a_button", "b_button"] : ["x_button", "y_button"];
-  press(m.parts[lower], p.lowerPressed);
-  press(m.parts[upper], p.upperPressed);
-  m.mixer.update(0);
-}
-
-/** Which control the thumb is on, from the xr-standard buttons: A/X lower, B/Y upper, the stick, the thumb rest, or none. */
-function thumbOf(b: readonly GamepadButton[]): Thumb {
-  const on = (i: number) => !!b[i] && (b[i]!.touched || b[i]!.pressed);
-  if (on(4)) return "lower";
-  if (on(5)) return "upper";
-  if (on(3)) return "stick";
-  if (on(6)) return "rest";
-  return "up";
+const depthOf = (m: Model, names: string[]) => {
+  for (const n of names) {
+    const [value, min, max] = ["value", "min", "max"].map((e) => m.held.group.getObjectByName(`${n}_pressed_${e}`));
+    if (value && min && max) return value.position.distanceTo(min.position) / max.position.distanceTo(min.position);
+  }
+  return NaN;
+};
+const straight = new Float64Array(THUMB_POSE);
+function note(side: Side, m: Model, at: number, x: number, y: number) {
+  if (watched?.side !== side) return;
+  const weights = m.held.weights();
+  // How far the thumb's bones are from where this very frame's tilt has them, in mm.
+  let lag = NaN;
+  if (m.ride) {
+    rideThumb(m.ride, x, y, straight);
+    lag = Math.max(...m.bones.map((b, i) => Math.hypot(b.position.x - straight[i * 7]!, b.position.y - straight[i * 7 + 1]!, b.position.z - straight[i * 7 + 2]!))) * 1000;
+  }
+  m.held.group.updateMatrixWorld(true);
+  watched.frames.push({ at, axes: [x, y], weights, lag, depth: { stick: depthOf(m, ["xr_standard_thumbstick"]), lower: depthOf(m, ["a_button", "x_button"]), upper: depthOf(m, ["b_button", "y_button"]) }, off: m.pad ? padOff(m.pad) : null });
 }
 
 // ---------- the panel in the headset: what has been written down, and what each hand is doing now ----------
@@ -221,12 +162,12 @@ const grips = [0, 1].map((i) => {
     const side = source.handedness as Side;
     const held = !!source.gamepad && !source.hand && (side === "left" || side === "right") ? models[side] : undefined;
     if (held) {
-      grip.add(held.group);
-      held.group.visible = true;
+      grip.add(held.held.group);
+      held.held.group.visible = true;
     }
   });
   grip.addEventListener("disconnected", () => {
-    for (const side of ["left", "right"] as const) if (models[side]?.group.parent === grip) grip.remove(models[side]!.group);
+    for (const side of ["left", "right"] as const) if (models[side]?.held.group.parent === grip) grip.remove(models[side]!.held.group);
     source = null;
   });
   return { grip, source: () => source };
@@ -260,7 +201,7 @@ renderer.xr.addEventListener("sessionend", () => {
   statusLine.textContent = "Out of the headset. What it said is below.";
 });
 
-renderer.setAnimationLoop(() => {
+renderer.setAnimationLoop((time) => {
   const session = renderer.xr.getSession();
   if (session) {
     const sources = [...session.inputSources];
@@ -278,9 +219,11 @@ renderer.setAnimationLoop(() => {
       if (!s.gamepad || s.hand || (side !== "left" && side !== "right")) continue;
       const b = s.gamepad.buttons;
       const a = s.gamepad.axes;
-      const p: Pose = { trigger: b[0]?.value ?? 0, grip: b[1]?.value ?? 0, thumb: thumbOf(b), stick: [a[2] ?? 0, a[3] ?? 0], stickPressed: b[3]?.pressed ? 1 : 0, lowerPressed: b[4]?.pressed ? 1 : 0, upperPressed: b[5]?.pressed ? 1 : 0 };
-      setPose(side, p);
-      now.push(`${side[0]!.toUpperCase()}: trigger ${p.trigger.toFixed(2)} grip ${p.grip.toFixed(2)} thumb ${p.thumb}`);
+      const m = models[side];
+      if (!m) continue;
+      m.held.pose(s.gamepad, false, time);
+      note(side, m, time, a[2] ?? 0, a[3] ?? 0);
+      now.push(`${side[0]!.toUpperCase()}: trigger ${(b[0]?.value ?? 0).toFixed(2)} grip ${(b[1]?.value ?? 0).toFixed(2)} thumb ${thumbOn(b)}`);
     }
     const next = now.join("   ") || "no controller held";
     if (next !== live) {
@@ -333,8 +276,16 @@ enter.addEventListener("click", async () => {
 /** For trials/quest-hands.mjs only: what is drawn and written down. */
 (window as unknown as { __questHands: unknown }).__questHands = {
   said: () => [...said],
-  held: () => Object.fromEntries((["left", "right"] as const).map((s) => [s, { attached: !!models[s]?.group.parent && models[s]!.group.parent !== scene, visible: !!models[s]?.group.visible }])),
-  weights: (side: Side) => Object.fromEntries(Object.entries(models[side]?.actions ?? {}).map(([n, a]) => [n, Math.round(a.getEffectiveWeight() * 100) / 100])),
-  pose: (side: Side) => poses[side] ?? null,
+  held: () => Object.fromEntries((["left", "right"] as const).map((s) => [s, { attached: !!models[s]?.held.group.parent && models[s]!.held.group.parent !== scene, visible: !!models[s]?.held.group.visible }])),
+  weights: (side: Side) => Object.fromEntries(Object.entries(models[side]?.held.weights() ?? {}).map(([n, w]) => [n, Math.round(w * 100) / 100])),
+  /** Where the thumb's pad meets a control now: how far off that it is, is in every frame watched after. */
+  meet: (side: Side, on: "stick" | "lower" | "upper") => {
+    const m = models[side]!;
+    m.pad = padOn(m.held.group.children[0]!, m.held.group.children[1]!, on);
+  },
+  watch: (side: Side) => void (watched = { side, frames: [] }),
+  frames: () => watched?.frames ?? [],
+  /** How many times any hand has been posed anew. */
+  mixed: () => mixed,
 };
 void start();

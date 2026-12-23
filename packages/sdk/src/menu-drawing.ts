@@ -180,7 +180,7 @@ function rowParts(measure: Measure, scale: number, item: UiItemView, w: number) 
   const room = w - 2 - 2 * P.pad[1] - (icon ? icon + P.gap : 0) - (state ? state + P.gap : 0) - (key ? key + P.gap : 0);
   const lines = wrapWords(measure, item.label, item.tone === "primary" ? font(scale, 1, P.primaryWeight) : font(scale), room);
   const detail = item.detail ? wrapWords(measure, item.detail, font(scale, P.detail), room) : [];
-  const h = Math.max(P.height, 2 + 2 * P.pad[0] + Math.max(icon, lines.length * S * scale * LH + detail.length * P.detail * S * scale * LH));
+  const h = Math.max(P.height, 2 + 2 * P.pad[0] + Math.max(icon, lines.length * S * scale * LH + (detail.length ? P.detailAt : 0) + detail.length * P.detail * S * scale * LH));
   return { lines, detail, h, icon, state, key };
 }
 
@@ -280,8 +280,10 @@ function layRows(o: LayOptions, s: UiSectionView, scale: number, inner: number):
     }
     flushRun();
     if (item.kind === "line") {
-      const lines = wrapWords(m, item.label, font(scale), inner - 2 * LOOK.line.pad[1] - LOOK.text.icon * S * scale - LOOK.line.gap);
-      full({ id: `line:${item.id}`, kind: "line", item, lines, h: 2 * LOOK.line.pad[0] + Math.max(lines.length * S * scale * LH, LOOK.line.iconAt + LOOK.text.icon * S * scale) });
+      // One with no icon starts at the edge, and is as tall as its words.
+      const icon = item.icon ? LOOK.text.icon * S * scale : 0;
+      const lines = wrapWords(m, item.label, font(scale), inner - 2 * LOOK.line.pad[1] - (icon ? icon + LOOK.line.gap : 0));
+      full({ id: `line:${item.id}`, kind: "line", item, lines, h: 2 * LOOK.line.pad[0] + Math.max(lines.length * S * scale * LH, icon ? LOOK.line.iconAt + icon : 0) });
     } else if (item.kind === "field") {
       const F = LOOK.field;
       const to = o.title ? [`What you type here goes to ${o.title}.`] : [];
@@ -397,7 +399,7 @@ export function laySheet(view: UiView, sectionId: string, o: LayOptions): SheetL
   const moreLine = !!o.saysMore && saysLines.length > 0 && saysLines.length < SAYS_MOST_LINES && m(saysLines[saysLines.length - 1]!, font(scale)) + moreW > sayRoom;
   const saysNow = Math.max(saysH, 2 * SAY_PAD[0] + (saysLines.length + (moreLine ? 1 : 0)) * S * scale * LH);
   const footH = Math.max(LOOK.foot.close.height, 2 + 2 * LOOK.foot.pin.pad[0] + Math.max(LOOK.foot.pin.icon, LOOK.foot.pin.text * S * scale * LH)) + LOOK.foot.pad[2];
-  const around = stripBottom + saysH + LOOK.says.after + footH + 1;
+  const around = stripBottom + LOOK.says.before + saysH + LOOK.says.after + footH + 1;
   const tallest = Math.max(0, ...view.sections.map((s) => needs(s).h));
   const height = Math.min(o.most ?? LOOK.sheet.tall.desk, Math.ceil(around + tallest));
   // This tab, in that height.
@@ -406,7 +408,7 @@ export function laySheet(view: UiView, sectionId: string, o: LayOptions): SheetL
   const sLines = section ? saidLines(section) : [];
   const footTop = height - 1 - footH;
   const saysTop = footTop - LOOK.says.after - saysNow;
-  const room = saysTop - stripBottom - noteH(nLines) - noteH(sLines);
+  const room = saysTop - LOOK.says.before - stripBottom - noteH(nLines) - noteH(sLines);
   const rowsH = Math.max(0, Math.min(1 + 2 * LOOK.rows.pad + here.r.height, room));
   const rowsAt = { y: stripBottom, h: rowsH };
   const rows = here.r.boxes.map((b) => ({ ...b, x: b.x + 1 + LOOK.rows.pad, y: b.y + stripBottom + 1 + LOOK.rows.pad }));
@@ -774,7 +776,8 @@ function drawBox(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): void
     const color = item.tone === "warn" ? p.warn(1) : ink(1);
     const parts = { lines: b.lines ?? [item.label], detail: b.detail ?? [] };
     const detailLH = R.detail * S * scale * LH;
-    const textH = parts.lines.length * S * scale * LH + parts.detail.length * detailLH;
+    const detailAt = parts.detail.length ? R.detailAt : 0;
+    const textH = parts.lines.length * S * scale * LH + detailAt + parts.detail.length * detailLH;
     const mid = b.y + h / 2;
     let left = b.x + 1 + R.pad[1];
     if (item.icon) {
@@ -803,7 +806,7 @@ function drawBox(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): void
       textAt(word, right - ww, mid + 0.5, f, item.on ? acc(1) : ink(R.stateInk));
     }
     parts.lines.forEach((line, i) => textAt(line, left, mid - textH / 2 + (i + 0.5) * S * scale * LH, primary ? font(scale, 1, R.primaryWeight) : font(scale), color));
-    const under = mid - textH / 2 + parts.lines.length * S * scale * LH;
+    const under = mid - textH / 2 + parts.lines.length * S * scale * LH + detailAt;
     parts.detail.forEach((line, i) => textAt(line, left, under + (i + 0.5) * detailLH, font(scale, R.detail), ink(R.detailInk)));
   };
   switch (b.kind) {
@@ -821,8 +824,9 @@ function drawBox(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): void
       const item = b.item!;
       const on = item.on === true;
       const L = LOOK.line;
-      iconAt(g, item.icon, b.x + L.pad[1], b.y + L.pad[0] + L.iconAt, icon, on ? acc(1) : ink(L.iconDim * L.dim));
-      (b.lines ?? []).forEach((line, i) => textAt(line, b.x + L.pad[1] + icon + L.gap, b.y + L.pad[0] + i * S * scale * LH, font(scale), on ? ink(1) : ink(L.dim), false));
+      const left = b.x + L.pad[1] + (item.icon ? icon + L.gap : 0);
+      if (item.icon) iconAt(g, item.icon, b.x + L.pad[1], b.y + L.pad[0] + L.iconAt, icon, on ? acc(1) : ink(L.iconDim * L.dim));
+      (b.lines ?? []).forEach((line, i) => textAt(line, left, b.y + L.pad[0] + i * S * scale * LH, font(scale), on ? ink(1) : ink(L.dim), false));
       return;
     }
     case "field": {

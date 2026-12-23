@@ -112,11 +112,13 @@ const both = (o: { client?: ClientLog | null; world?: boolean; device?: ReturnTy
   const renderer = { domElement: new EventTarget(), xr, info: { programs: [], memory: { textures: 0, geometries: 0 }, render: { calls: 0, triangles: 0 } } };
   const me = createWorldLog(renderer as never, { page: loop as never, agent: "Quest 3S", device: o.device ?? store(), tab: store(), build: "abcdef01", clock: () => 0 });
   const w = createControls({ title: "The Grove" });
+  w.addSection({ id: "help", label: "Help", note: "Somewhere to sit. Drag to look around." });
   w.add({ id: "help-pond", section: "help", kind: "line", label: "The pond is deep.", act: () => {} });
   if (o.world !== false) addLogControls(w, me);
   me.log.add("part", { stopped: "doors" });
 
   const c = createControls({ title: "BitPortal" });
+  c.addSection({ id: "help", label: "Help", note: "Drag to look around." });
   c.add({ id: "help-own", section: "help", label: "Show the tour again", act: () => {} });
   const reported: unknown[] = [];
   const frame = { contentWindow: frameWindow, addEventListener: () => {}, removeEventListener: () => {}, focus: () => {} } as unknown as HTMLIFrameElement;
@@ -126,7 +128,7 @@ const both = (o: { client?: ClientLog | null; world?: boolean; device?: ReturnTy
     ...(o.client ? { log: o.client } : {}),
   });
   let presenting = false;
-  const above = portAbove(w, { keys: null as never, state: () => ({ headset: { supported: true, presenting } }) });
+  const above = portAbove(w, { keys: null as never, help: () => "Somewhere to sit.", state: () => ({ headset: { supported: true, presenting } }) });
   ends.push(me, below, above);
   toClient({ data: { nswp: "here", at: "/", menu: 1 }, origin: worldAt, source: frameWindow });
   vi.advanceTimersByTime(1000);
@@ -135,6 +137,9 @@ const both = (o: { client?: ClientLog | null; world?: boolean; device?: ReturnTy
     me, w, c, below, reported,
     /** Help as the client draws it: each row's words, under whose name. */
     help: () => helpOf(below.port.view()).map((i) => (i.from ? `${i.from}: ${i.label}` : i.label)),
+    /** The words under its rows: the client's own, and the world's of itself. */
+    words: () => (({ note, said }) => [note, said?.note ?? ""])(below.port.view().sections.find((s) => s.id === "help")!),
+    worldWords: () => w.view().sections.find((s) => s.id === "help")!.note,
     row: (label: string) => helpOf(below.port.view()).find((i) => i.label === label)!,
     async press(label: string) {
       below.port.run(this.row(label).id);
@@ -175,6 +180,24 @@ describe("one fault log, where the client draws the menu", () => {
     await t.press("Close the fault log");
     expect(t.help()).toHaveLength(4);
     expect(t.w.view().sections.find((s) => s.id === "help")!.items.some((i) => i.id === "log-copy")).toBe(false);
+  });
+
+  it("has Help to itself while it is open: the client's words and the world's stand aside, and come back", async () => {
+    const mine = both({ client: clientLog().mine });
+    expect(mine.words()).toEqual(["Drag to look around.", "Somewhere to sit."]);
+    await mine.press("Read the fault log");
+    expect(mine.words()).toEqual(["", ""]);
+    await mine.press("Close the fault log");
+    expect(mine.words()).toEqual(["Drag to look around.", "Somewhere to sit."]);
+  });
+
+  it("does so for a world's log under a client that has none, and in the world's own menu", async () => {
+    const t = both({ client: null });
+    expect([t.words(), t.worldWords()]).toEqual([["Drag to look around.", "Somewhere to sit."], "Somewhere to sit. Drag to look around."]);
+    await t.press("Read the fault log");
+    expect([t.words(), t.worldWords()]).toEqual([["", ""], ""]);
+    await t.press("Close the fault log");
+    expect([t.words(), t.worldWords()]).toEqual([["Drag to look around.", "Somewhere to sit."], "Somewhere to sit. Drag to look around."]);
   });
 
   it("says nothing of the client's own down to the world, whoever's world it is", async () => {

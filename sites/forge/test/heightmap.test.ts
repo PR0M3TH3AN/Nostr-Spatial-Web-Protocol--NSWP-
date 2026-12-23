@@ -12,7 +12,7 @@ for(const kind of Object.keys(landscapes) as (keyof typeof landscapes)[]) {
   it(kind+" generates bounded, reproducible relief without spending stroke budget",()=>{
     for(const size of [64,320,640] as const) {
       const r=checked(landscapeWorld(73,size,kind,150,100));
-      expect(r.format).toBe(["canyon","moor","rockies","fold"].includes(kind)?8:7);
+      expect(r.format).toBe(["volcano","islands"].includes(kind)?14:["canyon","moor","rockies","fold"].includes(kind)?8:7);
       expect(checkBudget(r)).toBe(0);
       expect(recipeText(r).length).toBeLessThan(2048);
       const restored=normalize(JSON.parse(recipeText(r)));

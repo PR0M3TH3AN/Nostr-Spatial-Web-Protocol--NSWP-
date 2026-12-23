@@ -1,3 +1,4 @@
+import { oceanEnds } from "./ocean-start.js";
 import {elevationMask,identityCurve,isIdentity,type ElevationCurve,type ElevationRegion} from "./voxel/elevation-curve.js";
 import {hillsHeight} from "./voxel/field.js";
 import type {Recipe} from "./voxel/recipe.js";
@@ -58,7 +59,7 @@ export class ElevationDraft {
     const next={...r,terrain:{...r.terrain,map}};
     if(this.sea!==r.studio?.sea){
       next.studio={...(r.studio??studio())};
-      if(this.sea===undefined){delete next.studio.sea;delete next.studio.ocean;}
+      if(this.sea===undefined){delete next.studio.sea;oceanEnds(next.studio);}
       else next.studio.sea=this.sea;
     }
     return next;

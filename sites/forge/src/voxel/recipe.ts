@@ -38,10 +38,13 @@ export { SCHEMA } from "./strokes.js";
  *  12: plants and forests in real sizes.
  *  13: grown plants: coconut palm, tree fern, banana and the natural ground plants.
  *  14: a sea with waves that turn to the beach and break (`paint.waterFX.surf`).
+ *  15: waves with their own direction (`heading`) and crests as steep as the builder wants (`steep`).
  */
-export const FORMAT = 14;
+export const FORMAT = 15;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
-  if (studio?.paint?.waterFX?.surf !== undefined) return 14;
+  const waterFX = studio?.paint?.waterFX;
+  if (waterFX?.heading !== undefined || waterFX?.steep !== undefined) return 15;
+  if (waterFX?.surf !== undefined) return 14;
   if (studio?.plants?.some(p=>isGrown(p.kind)) || Object.keys(studio?.paint?.garden ?? {}).some(k=>isGrown(k as Species))) return 13;
   if (studio?.plants?.some(p=>(p.scale ?? 100) > oldScale) || studio?.marks?.some(m=>m.real)) return 12;
   if (studio?.blocks.some(b=>b.openings)) return 11;

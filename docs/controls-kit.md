@@ -394,10 +394,24 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   see-through hand round a see-through controller's handle, as the owner posed
   it, whose fingers follow the trigger, grip and thumb; a thing
   held is put on the hand's palm by its own grip, so its grip is where the
-  real handle is. About 490 KB, fetched on the first Quest
+  real handle is. About 620 KB, fetched on the first Quest
   controller only, from your own site. Left out, or for any other
   controller, the kit's own drawing is kept. The files' licence and where they
   come from go with them (`LICENSE-webxr-input-profiles.md`, `PROVENANCE.md`).
+  The thumb touches and presses each control, and rides the stick
+  (`held-thumb.ts`). With `thumb-lower-pressed`, `thumb-upper-pressed` and
+  `thumb-stick-pressed` in the hand file it presses what it touches, in 40 ms and out in 60, and the button is drawn
+  in just as far; a button that gives a number of its own is taken at its
+  word. With `thumb-stick-ride` it rides the stick in the same frame, and
+  presses it on top of that. That clip isn't played: its 25 keys, at 0 to 24
+  seconds, are the thumb at 25 tilts, key `row * 5 + column`, from left to
+  right (x from -1 to 1 by halves) and from forward to back (y the same), as
+  that hand's own controller gives them; key 12 is `thumb-stick`. With any of
+  the four a tilted stick counts as touched, a control pressed comes before
+  one only touched, and going from one to another takes 90 ms. Each of them
+  places and turns the same four bones as `thumb-stick`. The kit's files have
+  all four; one of your own with none of them is still drawn, its thumb only
+  touching.
   Each side is three draws for each eye: the hand, the controller's six parts
   as one mesh, and their edges as one set of lines, the parts still moving with
   their buttons: the graphics card puts each part where it is, so the script
@@ -2851,7 +2865,8 @@ Every Three.js world keeps a short log on the visitor's device: the last ten
 minutes at most, in a fixed amount of memory. `addViewControls` starts it, so
 a world does nothing for it. In the menu's **Help** a visitor can read it,
 copy it to whoever is helping them, clear it, or turn it off (then what it held
-is gone). The switch goes with them to the next world (`faultLog`).
+is gone). The switch goes with them to the next world (`faultLog`). While it is
+open, the words on how to move stand aside, so the log has the tab to itself.
 
 - **What it notes:** how long the menu, the shaders and the first picture
   took; one row for each second of frames, with how many were late and what
