@@ -882,31 +882,35 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     openForgePage(path, f.inXR);
   });
   f.leaveTest = () => void leaveFor("/", "Opening Forge…", "going back");
-  // One press runs a test and sends its result (quest-tests.ts, share-tests.ts). The last two are maps to look at.
+  // One press runs a test and sends its result (quest-tests.ts, share-tests.ts). Only the tests a builder is asked for now
+  // stand here: `?tests=all` in the address brings the others back, for whoever works on what they measure.
+  const others = () => main() || params.get("tests") !== "all";
   add({ id: "fg-tests", kind: "line", label: "Performance tests", hidden: main, act() {} });
   add({ id: "fg-test-goes", kind: "line", label: "One press starts a test. " + goesWhere, hidden: main, act() {} });
   add({ ...shareSwitch(kit, "fg-test-share", "my-worlds"), hidden: main });
   for (const row of outboxRows(kit, "fg-test-out", "my-worlds", main)) add(row);
-  for (const [id, example, test, label] of [
-    ["palmbay640", "palmbay640", "nature", "Trees, land and sea · Palm Bay 640 m"],
-    ["stress640", "stress640", "speed", "Speed test · Bellwater 640 m"],
-    ["order", "stress640", "order", "Drawing order · BitBrowser only, sends nothing"],
-  ] as const)
-    add({
-      id: "fg-test-" + id, icon: "play", label, hidden: main,
+  const pages = (hidden: () => boolean, rows: readonly (readonly [id: string, example: "stress640" | "palmbay640", test: Test, label: string])[]) => {
+    for (const [id, example, test, label] of rows) add({
+      id: "fg-test-" + id, icon: "play", label, hidden,
       act: () => void leaveFor(`/?example=${example}`, "Opening performance test…", "starting a performance test", test),
     });
+  };
+  pages(main, [
+    ["stress640", "stress640", "speed", "Speed test · Bellwater 640 m"],
+    ["palmbay640", "palmbay640", "nature", "Trees, land and sea · Palm Bay 640 m"],
+  ]);
   add({ id: "fg-test-sculpt", icon: "raise", label: "Sculpting · Lantern Tarn", hidden: () => main() || !f.sculptTest, act: () => f.sculptTest?.() });
+  pages(others, [["order", "stress640", "order", "Drawing order · BitBrowser only, sends nothing"]]);
   add({
-    id: "fg-test-room", icon: "vr", label: "Empty room · two browsers compared, sends nothing", hidden: main,
+    id: "fg-test-room", icon: "vr", label: "Empty room · two browsers compared, sends nothing", hidden: others,
     act: () => void leaveFor("/empty-room/", "Opening the empty room…", "starting a performance test"),
   });
   add({
-    id: "fg-test-stress", icon: "look", label: "Bellwater 320 m · BitPulse", hidden: main,
+    id: "fg-test-stress", icon: "look", label: "Bellwater 320 m · BitPulse", hidden: others,
     act: () => void leaveFor("/?example=stress", "Opening Bellwater 320 m…", "opening it"),
   });
   add({
-    id:"fg-test-lantern",icon:"look",label:"Lantern Tarn · Builders · 640 m",hidden:main,
+    id:"fg-test-lantern",icon:"look",label:"Lantern Tarn · Builders · 640 m",hidden:others,
     act:()=>void openLantern(),
   });
   add({

@@ -39,9 +39,9 @@ function world(here?: "bellwater640" | "palmbay640") {
   };
   const forge = {
     testWaits: undefined as undefined | string,
-    ready: true, inXR: true, transitioning: false, busyDrawing: false, view: { active: true }, startTest: vi.fn((_order: boolean) => true),
+    ready: true, inXR: true, transitioning: false, busyDrawing: false, view: { active: true, zoom: vi.fn() }, startTest: vi.fn((_order: boolean) => true),
     panel: "", lowering: true, useShape: vi.fn(), toggleView: vi.fn(), openLantern: vi.fn(async () => true), leaveTest: vi.fn(),
-    sculptTest: undefined as undefined | (() => void), strokeClock: new StrokeClock(), radiusM: 14, resize: vi.fn((by: number) => { forge.radiusM += by; }),
+    sculptTest: undefined as undefined | (() => void), strokeClock: new StrokeClock(), radiusM: 14, profile: { height: 400 }, resize: vi.fn((by: number) => { forge.radiusM += by; }),
   };
   const update = questTests(kit as never, forge as never, here);
   const shown = () => [...rows.values()].filter((r) => !r.hidden?.()).map((r) => typeof r.label === "string" ? r.label : r.label());
@@ -142,15 +142,20 @@ it("starts nothing on the wrong map, without a press, or for someone who enters 
 it("sets the sculpting test up in one press, with its steps and its result in the menu", async () => {
   const w = world();
   expect([w.shown(), w.kit.controls.worldMenu.mock.calls.length]).toEqual([[], 0]);
+  // The Forge switches its frame-rate board on for everybody in VR.
+  w.monitor.active = true;
   w.forge.sculptTest!();
   await vi.waitFor(() => { w.update(0); expect(w.forge.toggleView).toHaveBeenCalledWith(true); });
-  expect([w.forge.useShape.mock.calls.length, w.forge.lowering, w.monitor.active]).toEqual([1, false, true]);
+  expect([w.forge.useShape.mock.calls.length, w.forge.lowering]).toEqual([1, false]);
   w.update(1);
-  expect([w.signals, w.said.at(-1), w.kit.closeEditor.mock.calls.length]).toEqual([[], expect.stringMatching(/^Hold the trigger and slowly draw a line/), 1]);
-  // A brush left wide is put back, so that everyone starts alike.
-  expect(w.forge.radiusM).toBe(2.5);
-  expect(w.shown()).toEqual(["Step 1 of 3 · Draw three lines · 0 of 3", "Start over", goesWhere, "Share test results", "Back to your world"]);
-  let now = 2;
+  // The table is brought close, and stands still for a second before the first words.
+  expect([w.forge.view.zoom.mock.calls, w.said.length]).toEqual([[[0, 8, 150, 0.012]], 1]);
+  w.update(1100);
+  expect([w.signals, w.said.at(-1), w.kit.closeEditor.mock.calls.length]).toEqual([[], expect.stringMatching(/^The green dome is your brush\. Hold the trigger/), 1]);
+  // Everyone draws with the same brush, which shows on the table, and nothing hangs in front of it.
+  expect([w.forge.radiusM, w.forge.profile.height, w.monitor.active]).toEqual([4.5, 2000, false]);
+  expect(w.shown()).toEqual(["Step 1 of 2 · Close up · Draw three lines · 0 of 3", "Start over", goesWhere, "Share test results", "Back to your world"]);
+  let now = 1101;
   const clock = w.forge.strokeClock, frame = () => { now += 20; clock.frame(now); w.update(now); };
   const line = (id: number) => {
     clock.begin(now);
@@ -165,13 +170,19 @@ it("sets the sculpting test up in one press, with its steps and its result in th
     w.forge.ready = true;
   };
   for (const id of [1, 2, 3]) line(id);
-  expect(w.shown()[0]).toBe("Step 2 of 3 · Hold A to make the brush wider.");
-  w.forge.radiusM = 10;
   frame();
+  expect([w.shown()[0], w.forge.toggleView.mock.calls.length]).toEqual(["Opening the whole map…", 2]);
+  for (let i = 0; i < 60; i++) frame();
+  expect([w.shown()[0], w.forge.radiusM, w.forge.profile.height]).toEqual(["Step 2 of 2 · The whole map · Draw three lines · 0 of 3", 25, 22000]);
+  // A brush made wider or narrower by hand is this step's again before the next line.
+  w.forge.radiusM = 40; frame();
+  expect(w.forge.radiusM).toBe(25);
   for (const id of [4, 5, 6]) line(id);
   // There is no Done to find: the question comes up on their wrist by itself.
   expect([w.signals, w.said.at(-1)]).toEqual([["show:forge-sculpt-test"], expect.stringMatching(/^All done\. One question on your wrist/)]);
-  const figures = [expect.stringMatching(/^Narrow brush: 3 lines · finished after letting go 20 ms · lowest 50 /), expect.stringMatching(/^Wide brush: 3 lines · /)];
+  // And their own brush and board are back.
+  expect([w.forge.radiusM, w.forge.profile.height, w.monitor.active]).toEqual([14, 400, true]);
+  const figures = [expect.stringMatching(/^Close up: 3 lines · finished after letting go 20 ms · lowest 50 /), expect.stringMatching(/^Whole map: 3 lines · /)];
   expect(w.shown()).toEqual(["How did the ground follow your hand?", "Instant", "A beat behind", "Laggy", ...figures, "Back to your world"]);
   w.rows.get("fg-sculpt-a-beat-behind")!.act();
   expect(w.shown()).toEqual(["Start over", expect.stringMatching(/^Done · a beat behind\. The result holds the figures/), ...figures, "Back to your world"]);

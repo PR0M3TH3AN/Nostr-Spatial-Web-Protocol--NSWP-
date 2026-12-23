@@ -34,18 +34,20 @@ function table(radiusM = 2.5) {
 
 it("says one step at a time, and the next as soon as it is done", () => {
   const w = table();
-  expect([w.said.length, w.guide.line]).toEqual([1, "Step 1 of 3 · Draw three lines · 0 of 3"]);
-  expect(w.said[0]).toMatch(/^Hold the trigger and slowly draw a line on the ground/);
+  expect([w.said.length, w.guide.line]).toEqual([1, "Step 1 of 2 · Close up · Draw three lines · 0 of 3"]);
+  expect(w.said[0]).toMatch(/^The green dome is your brush\. Hold the trigger and slowly draw a line/);
   w.line(); w.line();
-  expect([w.said.slice(1), w.guide.line]).toEqual([["1 of 3.", "2 of 3."], "Step 1 of 3 · Draw three lines · 2 of 3"]);
+  expect([w.said.slice(1), w.guide.line]).toEqual([["1 of 3.", "2 of 3."], "Step 1 of 2 · Close up · Draw three lines · 2 of 3"]);
   w.line();
-  expect(w.said.at(-1)).toBe("Good. Now hold A until I say stop. It makes the brush wider.");
-  w.radiusM = 9; w.frame();
-  expect(w.guide.step).toBe("widen");
-  w.radiusM = 10; w.frame();
-  expect(w.said.at(-1)).toBe("Stop, that's wide enough. Slowly draw three more lines.");
+  expect([w.said.at(-1), w.guide.line, w.guide.landed(w.now)]).toEqual(["Good. Now the whole map.", "Opening the whole map…", true]);
+  // Until the whole map stands there, a line belongs to neither step.
+  w.line();
+  expect([w.guide.step, w.guide.made]).toEqual(["between", 0]);
+  w.radiusM = 25; w.guide.opened(w.now);
+  expect([w.said.at(-1), w.guide.line]).toEqual(["The whole map, and a wider brush. Slowly draw three more lines, about a hand long.", "Step 2 of 2 · The whole map · Draw three lines · 0 of 3"]);
+  w.guide.opened(w.now);
   w.line(); w.line();
-  expect(w.over).toBe(false);
+  expect([w.over, w.guide.made]).toEqual([false, 2]);
   w.line();
   expect([w.said.at(-1), w.over, w.said.length]).toEqual(["Good. One moment.", true, 8]);
 });
@@ -64,22 +66,20 @@ it("helps in other words when nothing happens, and names the button", () => {
   expect(w.said.length).toBe(n);
 });
 
-it("counts only a line the ground took, long enough and with the right brush", () => {
+it("counts only a line the ground took, and long enough", () => {
   const w = table();
   w.line(1500, { takes: false });
   expect([w.guide.made, w.figures.strokes.length]).toEqual([0, 0]);
   w.line(900);
   expect([w.guide.made, w.said.at(-1)]).toEqual([0, "That was quick. Take about two seconds for a line."]);
-  w.radiusM = 12; w.line();
-  expect([w.guide.made, w.said.at(-1)]).toEqual([0, "The brush is too wide. Hold X, on your left controller, to make it narrower."]);
-  w.radiusM = 2.5; w.line();
+  w.line();
   expect(w.guide.made).toBe(1);
 });
 
 it("doesn't wait for ever for the last line's ground", () => {
   const w = table();
   for (let i = 0; i < 3; i++) w.line();
-  w.radiusM = 11; w.frame();
+  w.radiusM = 25; w.guide.opened(w.now);
   w.line(); w.line(); w.line(1500, { lands: false });
   w.wait(5000);
   expect([w.guide.step, w.over]).toEqual(["finish", false]);
