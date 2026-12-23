@@ -2591,7 +2591,7 @@ You asked why BitAgents only works in your room. In BitBrowser it now opens in e
 3. Close the window.
 
 - **Right:** you never leave VR or the Grove, you are signed in there, and afterwards you stand where you stood.
-- **If nothing opens:** the row has said "BitAgents is opening over this world.", but it can't know whether it did. Tell me.
+- **If nothing opens:** the row has said "BitAgents is opening.", but it can't know whether it did. Tell me.
 
 **Say:** whether it opened, whether you were signed in, and whether it hangs in a good place to read and type.
 

@@ -69202,7 +69202,7 @@ void main() {
   }
 
   // packages/sdk/src/ui/agents-row.ts
-  var AGENTS_ROW = { label: "BitAgents \xB7 opens in your room", short: "BitAgents", opening: "BitAgents is opening over this world." };
+  var AGENTS_ROW = { label: "BitAgents \xB7 opens in your room", short: "BitAgents", opening: "BitAgents is opening." };
   var agentsPage = () => identityHost() === null ? null : new URL("/agents/", portal.airlockFor()).href;
   function agentsRowOf(controls2, leave) {
     return {
