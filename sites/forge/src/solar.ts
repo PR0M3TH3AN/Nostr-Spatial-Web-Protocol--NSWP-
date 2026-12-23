@@ -34,7 +34,7 @@ export function resolveSky(s: Studio, weather?: Climate) {
       zenith: zenith.setHex(0x010208).multiplyScalar(exposure),
       light: new T.Color(.21,.24,.31).multiplyScalar(exposure),
       cloudTint: new T.Color(0), fill: new T.Color(0xcad5ff),
-      sunPower: s.sun / 100, fillPower: .05 * s.fill / 100, glare: exposure,
+      sunPower: s.sun / 100, fillPower: .05 * s.fill / 100, glare: exposure, deep: 0,
     };
   }
   const [tint, cover, extinction] = fronts[weather?.kind ?? "Fog"];
@@ -49,6 +49,9 @@ export function resolveSky(s: Studio, weather?: Climate) {
   horizon.lerp(air, scatter * .78);
   zenith.lerp(air, scatter * .93);
   const glow = warm * (1 - scatter * .87);
+  // Deep light: the more direct sun there is, the more of the light comes from it and the less from everywhere at once, so
+  // that a sunlit side and a shaded one differ. Under cloud, in rain and at night both lights are the same.
+  const deep = s.light === "soft" ? 0 : clamp(direct);
   const skyPower = exposure * transmission;
   // A cool, diffuse night floor keeps terrain readable after sunset. It
   // follows the same gain and weather attenuation as daytime skylight.
@@ -61,7 +64,8 @@ export function resolveSky(s: Studio, weather?: Climate) {
   return {
     sun, lit, glow, exposure, skyPower, coverage, fill, light, cloudTint,
     horizon: horizon.multiplyScalar(skyPower), zenith: zenith.multiplyScalar(skyPower),
-    sunPower: direct * s.sun / 100, fillPower: (.38 + .72 * lit) * transmission * s.fill / 100,
+    deep: s.light === "soft" ? 0 : 1,
+    sunPower: (1 + .45 * deep) * direct * s.sun / 100, fillPower: (1 - .24 * deep) * (.38 + .72 * lit) * transmission * s.fill / 100,
     glare: skyPower * (1 - .88 * scatter),
   };
 }
