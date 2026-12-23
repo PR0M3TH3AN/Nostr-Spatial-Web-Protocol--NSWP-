@@ -104,7 +104,11 @@ export async function simulateAccount(ctx) {
       const send = (...data) => ws.send(JSON.stringify(data));
       if (t === "EVENT" && [SAVE_KIND, WRAP_KIND].includes(id.kind)) {
         assert.ok(verifyEvent(id));
-        assert.doesNotMatch(raw, /pond|grove|forge-review|fg-r-|forge-inbox|recipe-mm/);
+        // The content is sealed text and nothing else (NIP-44 v2, base64). Its letters spell "pond" by chance now and then,
+        // so the words are looked for in all the rest.
+        assert.match(id.content, /^A[A-Za-z0-9+/]+={0,2}$/, "something went out unsealed");
+        assert.equal(Buffer.from(id.content, "base64")[0], 2, "not NIP-44 v2");
+        assert.doesNotMatch(JSON.stringify({ ...id, content: "", pubkey: "", sig: "" }), /pond|grove|forge-review|fg-r-|forge-inbox|recipe-mm/);
         (id.kind === SAVE_KIND ? db : wraps).set(id.id, id);
         return send("OK", id.id, true, "");
       }
