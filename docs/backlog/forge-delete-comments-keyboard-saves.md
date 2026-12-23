@@ -8,7 +8,7 @@
     even version or checkpoint sub sub folders."
 - **Who:** the Forge session for 1, 2, 3 and 5. BitAgents for the receiving end of 2. The NSWP builder for 4 (the keyboard is the
   kit's, so BitPortal and every world get it). BitLogin for the folders in 5, if its Files is where they are kept.
-- **State (2026-12-23):** asked. Not started.
+- **State (2026-12-23):** 1 is being built. For 5, the causes in the code are known (see there). The rest isn't started.
 - **Related:** [agents-spatial-comments](agents-spatial-comments.md), [forge-agents-build-too](forge-agents-build-too.md),
   [vr-chat-paste-and-links](vr-chat-paste-and-links.md), [forge-find-missing-worlds](forge-find-missing-worlds.md),
   [forge-what-my-level-is-made-of](forge-what-my-level-is-made-of.md).
@@ -23,6 +23,11 @@ chosen room or wall no such button was found.
 - One Undo brings all of it back.
 - To settle: a room is one piece with four walls. Deleting one wall leaves the room open on that side. What hangs on the wall (doors,
   windows, signs) goes with it, is counted before, and comes back with Undo.
+- **What was there already (found 2026-12-23):** a chosen piece could be deleted all along, by a row called "Remove selected brush",
+  low in the list, without a key. Volumes, signs, effects, lights and rocks each had a row of their own under other names. So the first
+  step is one Delete beside Undo, with the thing's plain name, that uses these.
+- **The second step** is one wall out of a room. A room is saved as one piece, so this needs a new field in the world format, and a
+  Forge that reads it has to be live for a round before any world holds it.
 
 ## 2. Comments go to an agent's session
 
@@ -65,6 +70,16 @@ speed). Until then: list every place in both where one types in VR, and what eac
   Unchanged pieces are kept once and shown in each version, so ten versions don't cost ten times the room.
 - **A checkpoint** is a version with a name, made by one press, and never cleared away by itself.
 - Worlds saved before open unchanged. Moving old saves into folders is offered, not done unasked.
+- **What the code says (read 2026-12-23, Forge bc9d3595; `sites/forge/src/cloud.ts`):**
+  - **A fixed size limit.** An account save is cut into parts of 30,500 characters, four at most: about 91 KB of packed world. Anything
+    larger is refused every time, with "Large world. Use Save to Files for this revision."
+  - **All or nothing.** The parts go one after another, and each must be signed, taken by a relay and read back within about 1.3
+    seconds and three tries. If one is late, the whole save fails, and the next try sends every part again from the start.
+  - **We can't see it.** The Forge has never reported how a save ended, so BitPulse holds no failed save. How often it happens, and how
+    large the owner's own worlds are, isn't known.
+- **So, in this order:** say plainly in the save panel how large the world is and where it goes; a retry that keeps the parts already
+  confirmed; a way for worlds above the limit that needs no second step from the person; and a count of how saves end, by size class and
+  step, without names or addresses.
 
 ## Order
 
