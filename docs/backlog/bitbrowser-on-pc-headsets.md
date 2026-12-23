@@ -5,7 +5,8 @@
   placement and the wrist menu.
 - **When:** "after the speed tests, lets get quest right first". Nothing starts before the Quest speed tests are done.
 - **Who:** BitBrowser; the NSWP builder for the controllers' models, finger poses and wrist menu in the kit.
-- **State:** the target since 2026-12-23 (below). BitBrowser writes the plan; the porting waits for the Quest speed tests.
+- **State:** the target since 2026-12-23 (below). The plan is written:
+  [every-platform.md](https://github.com/PR0M3TH3AN/BitBrowser/blob/main/docs/plans/every-platform.md). The porting waits for the Quest speed tests.
 
 ## The target (2026-12-23)
 
@@ -52,15 +53,13 @@ Sources: [the Linux work in Chromium and its state](https://github.com/utzcoz/ch
 [SteamOS 0.5](https://vr.org/articles/steamos-0-5-steam-frame-all-users-47-changes-webxr-chromium-157-2026),
 [Mozilla's closed entry](https://bugzilla.mozilla.org/show_bug.cgi?id=1310655), [WiVRn](https://github.com/WiVRn/WiVRn).
 
-## The order BitBrowser suggested
+## The first order, before the plan
 
-The owner has heard it, and hasn't confirmed it step by step.
+The plan changed it: the new engine on the Quest first, then Linux, then Windows, then the Index controllers.
 
 1. A trial on Windows: a plain desktop window, worlds in a PC headset, without the floating VR menus.
 2. The Index controllers.
 3. Linux, then the full VR menus on both.
-
-With Chromium 157 or newer, Windows and Linux come from the same code, so 1 and 3 can move together. To be settled when it begins.
 
 Before step 1, one look that needs no build: open one of our worlds in Chrome on Windows with a PC headset. It shows what the kit
 still lacks there, for everybody who comes with such a browser.
@@ -68,6 +67,7 @@ still lacks there, for everybody who comes with such a browser.
 ## Open
 
 - Does the owner have an Index, or a Windows PC that runs a headset, to try it on? Asked when its turn comes.
+- What only the owner can do is one list, section 6 of the plan. None of it is needed before the Quest speed tests are done.
 
 ## Done looks like
 
