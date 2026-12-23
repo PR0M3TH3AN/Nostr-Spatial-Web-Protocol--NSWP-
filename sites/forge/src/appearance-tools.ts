@@ -1136,6 +1136,10 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         s.atmosphere ??= { ...noon };
         setBrightness(s, n);
       }), 300);
+    // Soft is how every world was lit before the deep light (world format 19). Deep is what a world without a word on it has.
+    for (const [id, label, soft] of [["deep", "Deep light", false], ["soft", "Soft light, as before", true]] as const)
+      add({ id: "fg-day-light-" + id, label, hidden: () => !d() || !!d()?.space, on: () => (state().light === "soft") === soft,
+        act: () => change(s => { if (soft) s.light = "soft"; else delete s.light; }) });
     slider("fg-day-bearing", "Sun path", () => !d(), () => state().azimuth,
       (n) => change(s => { s.azimuth = n; }), 359, 0, n => n + "°");
     add({
