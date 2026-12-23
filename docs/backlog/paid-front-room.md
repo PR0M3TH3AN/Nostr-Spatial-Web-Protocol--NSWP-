@@ -34,4 +34,4 @@ with BitLogin's own screen in place of the trial's stand-in.
 **A refusal says why (2026-12-23, for kit 0.178.0).** BitLogin now holds a purchase in VR to the person's own payment limit (1,000 sats
 unless they changed it) and says so in words. The gate dropped such words and said to press Buy again, which could never help. It shows
 them now (`gate.refusal`), and in a headset a line of more than three rows ends in a **More** that shows it whole. A world that asks for more
-than 1,000 sats at its gate should expect that refusal from most people in VR.
+than 1,000 sats at its gate should expect that refusal from most people in VR. Quest check 132 looks at **More**.
