@@ -563,7 +563,7 @@ export class CommentPen {
     );
     row(
       "ink",
-      () => "Pen colour · " + this.ink,
+      () => "Pen color · " + this.ink,
       () => {
         const all = Object.keys(inks) as Ink[];
         const color = all[(all.indexOf(this.ink) + 1) % all.length];

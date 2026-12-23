@@ -225,13 +225,16 @@ export class Wrist {
     this.chosen = undefined;
   }
 
-  open() {
+  /** Opens the panel's first page, or one of its others by its name. */
+  open(page?: string) {
     if(this.f.elevation?.open)this.f.elevation.close();
     this.previewOpen = false;
     this.direct = undefined;
     this.root = false;
-    this.chosen = undefined;
+    this.chosen = page ? pages.find(p => p.panel === this.f.panel && p.key === page) : undefined;
   }
+  /** The name of the page that is open, to come back to. */
+  get at() { return this.page?.key; }
 
   private get page() {
     return this.chosen?.panel === this.f.panel ? this.chosen : undefined;
@@ -356,6 +359,8 @@ export class Wrist {
     if (this.page?.key==="materials" && page?.key==="ground") return true;
     if (id==="fg-size-nature") return this.page?.key==="forest" || this.direct==="Nature";
     if (id.startsWith("fg-tune-")) return f.panel==="lighting" ? this.page?.key==="sky" : !this.page || this.page.key==="brush" || this.page.key==="sculpt";
+    // One water's own page has its settings and nothing else.
+    if (this.page?.key==="water" && f.blockout.ownWater && !id.startsWith("fg-wave-")) return false;
     if (this.page?.key==="water" && id.startsWith("fg-wave-")) return true;
     if (this.page?.key==="surface" && id==="fg-build-select") return true;
     if (/^fg-(sculpt-(core|height|noise|scale)|height|width)$/.test(id)) return false;

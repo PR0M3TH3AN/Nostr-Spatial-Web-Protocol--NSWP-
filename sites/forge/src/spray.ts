@@ -1,13 +1,13 @@
 import * as T from "three";
 import { spriteFootprint } from "./sprite-footprint.js";
 import { CELL, DRY, type ChannelPage, type Landscape } from "./landscape.js";
-import { ribbonStations } from "./ribbons.js";
+import { ribbonStations, type FallsFrom } from "./ribbons.js";
 import type { Mark } from "./voxel/studio.js";
 import { weatherTile } from "./weathering.js";
 
 type Surface = (x: number, z: number, ceiling: number) => number;
 const cap = 320;
-type Cascade = { start: T.Vector3; end: T.Vector3; force: number; splash: boolean; rate:number };
+type Cascade = { start: T.Vector3; end: T.Vector3; force: number; splash: boolean; rate:number; path:readonly T.Vector3[] };
 
 // Inspect the *resolved* channel (after pool and sea clipping). A painted
 // direction or grade alone doesn't imply a fall, e.g. inside a level pond.
@@ -80,7 +80,7 @@ function sources(plan: Landscape, surface: Surface, budget:number) {
     const end = new T.Vector3(x+dx,base,z+dz).multiplyScalar(.001);
     const force = Math.min(1,drop/2800 + (rock ? .18 : 0));
     const owner = page.rivers[(page.reach?.[i] ?? 0)-1];
-    falls.push({start,end,force,splash,rate:(owner?.falls?.rate??100)/100});
+    falls.push({start,end,force,splash,rate:(owner?.falls?.rate??100)/100,path:[new T.Vector3(x,levels[i],z).multiplyScalar(.001)]});
   }
   return falls.sort((a,b) => Number(b.splash)-Number(a.splash) || b.force-a.force);
 }
@@ -124,7 +124,7 @@ function strandSources(plan:Landscape|undefined, surface:Surface, marks:Mark[], 
       const splash=(rock && hit>p.y+.02) || (landing && (rock || level>=p.y-.15 || hit>=p.y-.2));
       if(!splash && !landing && i%6!==0)continue;
       const end=new T.Vector3(p.x,base,p.z);
-      lanes.push({start:top,end,splash,force:Math.min(1,drop/2.8),rate:(m.falls!.rate??100)/100});
+      lanes.push({start:top,end,splash,force:Math.min(1,drop/2.8),rate:(m.falls!.rate??100)/100,path:rows});
     }
   }
   return {lanes,probes};
@@ -177,22 +177,31 @@ export class Spray {
   private readonly origin = new T.InstancedBufferAttribute(new Float32Array(3*cap),3);
   private readonly travel = new T.InstancedBufferAttribute(new Float32Array(3*cap),3);
   private readonly settings = new T.InstancedBufferAttribute(new Float32Array(4*cap),4);
+  /** How fast each drop's own river runs. */
+  private readonly pace = new T.InstancedBufferAttribute(new Float32Array(cap),1);
+  /** The paths the drops belong to, and how many drops each has. */
+  private lanes:{path:readonly T.Vector3[]; count:number}[] = [];
+  private readonly from:FallsFrom;
   private readonly mesh: T.Mesh;
   private readonly load = {value:0};
   set pressure(p:number){this.load.value=T.MathUtils.clamp(p,0,1);}
-  constructor(group: T.Group, clock: {value:number}, _sunlight?: T.Vector4, stream = new T.Vector4(0,0,1,0), ambient = new T.Color(1,1,1)) {
+  constructor(group: T.Group, clock: {value:number}, _sunlight?: T.Vector4, stream = new T.Vector4(0,0,1,0), ambient = new T.Color(1,1,1), from?:FallsFrom) {
+    const plain = new T.Color();
+    this.from = from ?? (()=>({tint:plain,current:stream}));
     const g = this.geometry;
     spriteFootprint(g);
     g.setAttribute("origin",this.origin);
     g.setAttribute("travel",this.travel);
     g.setAttribute("settings",this.settings);
+    g.setAttribute("pace",this.pace);
     g.instanceCount = 0;
     this.mesh = new T.Mesh(g,new T.ShaderMaterial({
       transparent:true, depthWrite:false,
-      uniforms:{ pressure:this.load, clockS:clock, stamps:{value:sprayStamps()}, stream:{value:stream}, ambientTint:{value:ambient}, grain:{value:weatherTile()} },
+      uniforms:{ pressure:this.load, clockS:clock, stamps:{value:sprayStamps()}, ambientTint:{value:ambient}, grain:{value:weatherTile()} },
       vertexShader:`
         uniform float clockS, pressure;
-        uniform vec4 stream; uniform vec3 ambientTint;
+        uniform vec3 ambientTint;
+        attribute float pace;
         attribute vec3 origin, travel;
         attribute vec4 settings;
         varying vec2 local, billow;
@@ -200,7 +209,7 @@ export class Spray {
         varying float alpha, mist;
         varying vec4 stamp;
         void main() {
-          float t = fract(clockS*stream.z*settings.x + settings.y);
+          float t = fract(clockS*pace*settings.x + settings.y);
           float impact = step(-.1,travel.y);
           vec2 pick = settings.y < .5 ? vec2(1.,0.) : vec2(0.,1.);
           stamp = vec4(pick*(1.-impact),pick*impact);
@@ -265,6 +274,7 @@ export class Spray {
     const g = this.geometry;
     this.mesh.visible = false;
     g.instanceCount = 0;
+    this.lanes = [];
     const {lanes,probes}=strandSources(plan,surface,marks,paths);
     const falls = plan?.wet ? lanes.concat(sources(plan,surface,512-probes)) : lanes;
     if (!falls.length) return;
@@ -272,13 +282,14 @@ export class Spray {
     let seed = 3524;
     const random = () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
     const perLane = Math.max(1,Math.floor(cap/Math.min(falls.length,cap)));
-    for (const {start,end,force,splash,rate} of falls) {
+    for (const {start,end,force,splash,rate,path} of falls) {
       if (g.instanceCount >= cap) break;
       const phase = perLane < 4 ? Math.floor(random()*15) : 0;
       bounds.expandByPoint(start).expandByPoint(end);
       const drop = start.y-end.y, dx = end.x-start.x, dz = end.z-start.z;
       const drift = Math.min(.24,.6/Math.max(.01,Math.hypot(dx,dz)));
       const count = Math.min(perLane,Math.ceil((splash ? 32 : 8)*(.35+force)));
+      this.lanes.push({path,count});
       for (let n=0; n<count; n++) {
         const id = g.instanceCount++, jitter = () => random()-.5;
         const x = jitter()*.28, z = jitter()*.28;
@@ -304,5 +315,17 @@ export class Spray {
     g.boundingSphere = bounds.getBoundingSphere(new T.Sphere());
     g.boundingSphere.radius += 3; // lateral scatter, mist travel and billboard extent
     this.mesh.visible = true;
+    this.dress();
+  }
+  /** Gives each drop the speed of its own river. Nothing is built again. */
+  dress() {
+    let i = 0, changed = false;
+    for (const {path,count} of this.lanes) {
+      const speed = Math.fround(this.from(path).current.z);
+      if (this.pace.array[i] !== speed) changed = true;
+      this.pace.array.fill(speed,i,i+count);
+      i += count;
+    }
+    if (changed) this.pace.needsUpdate = true;
   }
 }
