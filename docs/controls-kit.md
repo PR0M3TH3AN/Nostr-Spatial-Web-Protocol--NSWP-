@@ -402,13 +402,15 @@ says, onSit, onStand })` is one press to take, in every way of playing:
   With `thumb-lower-pressed`, `thumb-upper-pressed` and `thumb-stick-pressed`
   it presses what it touches, in 40 ms and out in 60, and the button is drawn
   in just as far; a button that gives a number of its own is taken at its
-  word. With all eight of `thumb-stick-left`, `-right`, `-forward`, `-back`,
-  `-forward-left`, `-forward-right`, `-back-left` and `-back-right`, each at
-  the end the stick itself tilts to, it rides the stick in the same frame, and
-  a tilted stick counts as touched. With any of them it goes from one control
-  to another in 90 ms, and one pressed comes before one only touched. Each
-  clip moves the same bones as `thumb-stick`, both where they are and how they
-  are turned. A file with none of these is moved as before.
+  word. With `thumb-stick-ride` it rides the stick in the same frame, and
+  presses it on top of that. That clip isn't played: its 25 keys, at 0 to 24
+  seconds, are the thumb at 25 tilts, key `row * 5 + column`, from left to
+  right (x from -1 to 1 by halves) and from forward to back (y the same), as
+  that hand's own controller gives them; key 12 is `thumb-stick`. With any of
+  the four a tilted stick counts as touched, a control pressed comes before
+  one only touched, and going from one to another takes 90 ms. Each of them
+  places and turns the same four bones as `thumb-stick`. A file with none of
+  them is moved as before.
   Each side is three draws for each eye: the hand, the controller's six parts
   as one mesh, and their edges as one set of lines, the parts still moving with
   their buttons: the graphics card puts each part where it is, so the script

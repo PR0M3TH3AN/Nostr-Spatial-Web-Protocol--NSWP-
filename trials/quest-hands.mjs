@@ -163,8 +163,8 @@ try {
   });
   const ridden = await frames();
   const tilts = new Set(ridden.map((f) => f.axes.map(round2).join())).size;
-  check("the thumb goes with the stick in the very frame the stick goes", tilts > 20 && ridden.every((f) => f.lag < 1e-6), { frames: ridden.length, tilts, lag: Math.max(...ridden.map((f) => f.lag)) });
-  check("and its pad stays on the stick at every tilt", ridden.every((f) => f.off !== null && f.off < 1.5), { off: Math.max(...ridden.map((f) => f.off ?? Infinity)) });
+  check("the thumb goes with the stick in the very frame the stick goes", tilts > 20 && ridden.every((f) => f.lag < 0.001), { frames: ridden.length, tilts, lagMm: Math.max(...ridden.map((f) => f.lag)) });
+  check("and its pad stays on the stick at every tilt", ridden.every((f) => f.off !== null && f.off < 0.5), { off: Math.max(...ridden.map((f) => f.off ?? Infinity)) });
   results.stick = { frames: ridden.length, tilts, padOffMm: round2(Math.max(...ridden.map((f) => f.off ?? Infinity))) };
   for (const [name, x, y] of [["forward", 0, -1], ["back", 0, 1], ["left", -1, 0], ["right", 1, 0], ["forward-right", 0.7, -0.7]]) {
     await set([["thumbstick", true, 0]], [x, y]);
@@ -179,11 +179,12 @@ try {
   await picture("right-pressed");
   const stickIn = await frames();
   const last = stickIn.at(-1);
-  check("pressed while tilted, it does both", last.weights["thumb-stick-right"] === 1 && last.weights["thumb-stick-pressed"] === 1 && last.depth.stick > 0.999 && stickIn.every((f) => f.off < 1.5), { weights: last.weights, depth: last.depth, off: Math.max(...stickIn.map((f) => f.off)) });
+  check("pressed while tilted, it does both", last.weights["thumb-stick"] === 1 && last.weights["thumb-stick-pressed"] === 1 && last.depth.stick > 0.999 && stickIn.every((f) => f.off < 0.5), { weights: last.weights, depth: last.depth, off: Math.max(...stickIn.map((f) => f.off)) });
 
   // To A, pressed and let go: the button and the thumb together in every frame, and no step longer than its time allows.
   await set([["thumbstick", false, 0], ["a-button", true, 0]], [0, 0]);
   await two.page.waitForTimeout(400);
+  await hands(() => window.__questHands.meet("right", "lower"));
   await picture("a");
   await watch();
   await set([["a-button", true, 1]]);
@@ -194,7 +195,7 @@ try {
   const pressed = await frames();
   const pressing = (f) => f.weights["thumb-lower-pressed"];
   const steps = pressed.slice(1).map((f, i) => ({ ms: f.at - pressed[i].at, by: pressing(f) - pressing(pressed[i]) }));
-  check("a button goes in with the thumb and comes out with it", pressed.some((f) => pressing(f) === 1) && pressing(pressed.at(-1)) === 0 && pressed.every((f) => Math.abs(f.depth.lower - pressing(f)) < 0.001), pressed.map((f) => [round2(pressing(f)), round2(f.depth.lower)]));
+  check("a button goes in with the thumb and comes out with it", pressed.some((f) => pressing(f) === 1) && pressing(pressed.at(-1)) === 0 && pressed.every((f) => Math.abs(f.depth.lower - pressing(f)) < 0.001 && f.off < 0.1), pressed.map((f) => [round2(pressing(f)), round2(f.depth.lower), round2(f.off)]));
   check("in no less than 40 ms, and out in no less than 60", steps.every((d) => d.by <= d.ms / 40 + 0.01 && -d.by <= d.ms / 60 + 0.01), steps.filter((d) => d.by));
   results.press = { framesOnTheWay: pressed.filter((f) => pressing(f) > 0 && pressing(f) < 1).length };
 

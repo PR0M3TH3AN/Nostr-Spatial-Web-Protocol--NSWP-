@@ -80,11 +80,13 @@ photo of his hand on the controller.
 
 ## The thumb pressing, and riding the stick (2026-12-22)
 
-- **The kit's half is built** (`packages/sdk/src/held-thumb.ts`): eleven more clips, by name, in the hand files
-  (`docs/controls-kit.md`, "The kit's held hands"). Files without them are moved as before, so nothing changes for anyone
-  until the owner's poses are in.
-- **What it does with made-up clips:** the thumb's pad stays within 1.3 mm of its place on the stick at every tilt, and just
-  on it at the nine poses. Today's thumb, which stays put, ends up 8.4 mm from it.
+- **The kit's half is built** (`packages/sdk/src/held-thumb.ts`): four more clips, by name, in the hand files, three of
+  the thumb pressing and `thumb-stick-ride`, its poses at 25 tilts of the stick (`docs/controls-kit.md`, "The kit's held
+  hands"). Files without them are moved as before, so nothing changes for anyone until the owner's poses are in.
+- **Why 25 and not only the ends:** the thumb curls more the further the stick leans. With the ends alone it sank 1.5 to
+  2.4 mm into the stick or off it halfway (measured in the poser).
+- **What it does with made-up clips:** the thumb's pad stays within 0.4 mm of its place on the stick at every tilt, pressed
+  or not. Today's thumb, which stays put, ends up 8.4 mm from it.
 - **For the poses:** on the stick the thumb is nearly straight. With the stick forward its joints alone fall 2.2 to
   2.4 mm short of the same place on it, so there the thumb slides on the stick, or its first bone comes along.
 - **Seen by the wearer alone.** Other people in a room, the Docents and the Godot add-on draw simpler hands with no thumb

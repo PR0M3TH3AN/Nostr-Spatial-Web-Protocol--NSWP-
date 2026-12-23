@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { madeUpThumbs, padOff, padOn, TILTS, type Pad } from "../../../trials/quest-hands/made-up-thumbs.js";
+import { madeUpThumbs, padOff, padOn, RIDE, type Pad } from "../../../trials/quest-hands/made-up-thumbs.js";
 import { buildHeldHand, type HeldModel, type HeldSide } from "../src/held-hands.js";
-import { createHeldThumb, THUMB_AT, THUMB_CLIPS, THUMB_MS, thumbHas, weighTilt } from "../src/held-thumb.js";
+import { createHeldThumb, rideThumb, THUMB_BONES, THUMB_MS, THUMB_ON, THUMB_POSE, type ThumbPoses } from "../src/held-thumb.js";
 
 const glb = async (name: string) => {
   const bytes = readFileSync(join(__dirname, "..", "assets", "hands", `${name}.glb`));
@@ -32,38 +32,54 @@ const pad = (on: On = {}, x = 0, y = 0) => {
   for (const [k, v] of Object.entries(on)) buttons[INDEX[k as keyof typeof INDEX]] = { touched: true, pressed: v === "pressed" || (typeof v === "number" && v > 0.5), value: v === "pressed" ? 1 : typeof v === "number" ? v : 0 };
   return { buttons, axes: [0, 0, x, y] };
 };
-const ALL = { tilts: true, stick: true, lower: true, upper: true };
-const named = (weights: ArrayLike<number>) => Object.fromEntries(THUMB_CLIPS.map((n, i) => [n, weights[i]!] as const).filter(([, v]) => v !== 0));
-const mixOf = (weights: ArrayLike<number>) => Array.from(weights).slice(0, -1).reduce((a, b) => a + b, 0);
+/** A pose that is easy to know: every bone at `at`, turned by `turn` about the hand's X. */
+const plain = (at: number, turn = 0) => Float32Array.from({ length: THUMB_POSE }, (_, i) => (i % 7 < 3 ? at : i % 7 === 3 ? Math.sin(turn / 2) : i % 7 === 6 ? Math.cos(turn / 2) : 0));
+/** Where it stands and how it is turned, of a pose whose bones are all alike. */
+const said = (p: ArrayLike<number>) => ({ at: p[0]!, turn: 2 * Math.atan2(p[3]!, p[6]!) });
+/** The controls 1 apart, a press a tenth more, and the stick's poses going with its two ways. */
+const POSES: ThumbPoses = {
+  touching: [plain(0), plain(1), plain(2), plain(3), plain(4)],
+  ride: Float32Array.from(RIDE.flatMap(([x, y]) => [...plain(4 + x / 4 + y / 40, x / 2)])),
+  pressed: [plain(4.1, 0.2), plain(2.1), plain(3.1)],
+};
 
-describe("the nine clips of the stick, weighed for a tilt", () => {
-  it("are never below nothing and always one in all, at every tilt and past the ends", () => {
-    const w = new Float64Array(9);
-    for (let x = -1.2; x <= 1.2; x += 0.1)
-      for (let y = -1.2; y <= 1.2; y += 0.1) {
-        weighTilt(x, y, w);
-        expect(Math.min(...w), `${x}, ${y}`).toBeGreaterThanOrEqual(0);
-        expect(w.reduce((a, b) => a + b, 0), `${x}, ${y}`).toBeCloseTo(1, 12);
-      }
-    weighTilt(NaN, NaN, w);
-    expect(w[4]).toBe(1);
+describe("the stick's 25 poses, read at a tilt", () => {
+  const out = new Float64Array(THUMB_POSE);
+  it("are each pose alone at its own tilt, in the order the keys are in", () => {
+    // 25 poses with nothing in common but their length.
+    const ride = Float64Array.from(RIDE.flatMap((_, k) => [...plain(k * k, k / 10)]));
+    RIDE.forEach(([x, y], k) => {
+      rideThumb(ride, x, y, out);
+      expect(said(out).at, `key ${k}`).toBeCloseTo(k * k, 5);
+      expect(said(out).turn, `key ${k}`).toBeCloseTo(k / 10, 5);
+    });
   });
-  it("are each clip alone at its own end, and shared between the ends beside a tilt", () => {
-    const w = new Float64Array(THUMB_CLIPS.length);
-    for (const [name, [x, y]] of Object.entries({ ...TILTS, "thumb-stick": [0, 0] as const })) {
-      weighTilt(x, y, w, THUMB_CLIPS.indexOf("thumb-stick-forward-left"));
-      expect(named(w)).toEqual({ [name]: 1 });
+  it("are the four round a tilt between them, and the end past the end", () => {
+    const ride = Float64Array.from(RIDE.flatMap((_, k) => [...plain(k)]));
+    // Between columns 2 and 3 and rows 1 and 2: a quarter across, half down.
+    rideThumb(ride, 0.125, -0.25, out);
+    expect(said(out).at).toBeCloseTo((7 * 0.75 + 8 * 0.25 + 12 * 0.75 + 13 * 0.25) / 2, 5);
+    rideThumb(ride, 7, -7, out);
+    expect(said(out).at).toBeCloseTo(4, 6);
+    rideThumb(ride, NaN, NaN, out);
+    expect(said(out).at).toBeCloseTo(12, 6);
+  });
+  it("turn the short way, whichever sign a key is kept by, and stay a turn of length one", () => {
+    const ride = Float64Array.from(RIDE.flatMap(([x], k) => [...plain(0, x)].map((v, i) => (k % 2 && i % 7 > 2 ? -v : v))));
+    for (let x = -1; x <= 1; x += 0.05) {
+      rideThumb(ride, x, 0.3, out);
+      expect(Math.hypot(out[3]!, out[4]!, out[5]!, out[6]!)).toBeCloseTo(1, 12);
+      const { turn } = said(out);
+      expect(Math.atan2(Math.sin(turn), Math.cos(turn)), `${x}`).toBeCloseTo(x, 2);
     }
-    weighTilt(0.25, -0.5, w, THUMB_CLIPS.indexOf("thumb-stick-forward-left"));
-    expect(named(w)).toEqual({ "thumb-stick": 0.375, "thumb-stick-right": 0.125, "thumb-stick-forward": 0.375, "thumb-stick-forward-right": 0.125 });
   });
 });
 
 describe("which control the thumb is on", () => {
   const on = (...reads: ReturnType<typeof pad>[]) => {
-    const t = createHeldThumb(ALL);
+    const t = createHeldThumb(POSES);
     for (const p of reads) t.read(p.buttons, p.axes[2]!, p.axes[3]!);
-    return Object.entries(THUMB_AT).find(([, n]) => n === t.at)![0];
+    return THUMB_ON[t.at];
   };
   it("is one pressed before one only touched, and else as it always was", () => {
     expect(on(pad({ lower: "touched", upper: "pressed" }))).toBe("upper");
@@ -94,71 +110,70 @@ describe("the thumb on its way", () => {
       t.step(ms, false);
       return ask();
     });
-  const rested = (p: ReturnType<typeof pad>, has = ALL) => {
-    const t = createHeldThumb(has);
+  const rested = (p: ReturnType<typeof pad>, poses = POSES) => {
+    const t = createHeldThumb(poses);
     t.read(p.buttons, p.axes[2]!, p.axes[3]!);
     t.step(0, true);
     return t;
   };
+  const near = (got: number[], want: number[]) => {
+    expect(got.length).toBe(want.length);
+    got.forEach((v, i) => expect(v, `${got}`).toBeCloseTo(want[i]!, 5));
+  };
 
   it("presses in 40 ms and lets go in 60, the button drawn in just as far", () => {
     const t = rested(pad({ lower: "touched" }));
-    const seen = () => [t.weights[THUMB_CLIPS.indexOf("thumb-lower-pressed")]!, t.depth[1]!, t.moving];
-    expect(run(t, pad({ lower: "pressed" }), 5, 10, seen)).toEqual([[0.25, 0.25, true], [0.5, 0.5, true], [0.75, 0.75, true], [1, 1, false], [1, 1, false]]);
-    const back = run(t, pad({ lower: "touched" }), 7, 10, seen);
-    back.slice(0, 5).forEach(([w, d], i) => {
-      expect(w).toBeCloseTo(1 - (i + 1) / 6, 10);
-      expect(d).toBe(w);
-    });
-    expect(back[6]).toEqual([0, 0, false]);
+    const press = () => (said(t.pose).at - 2) * 10;
+    const both = () => (expect(press()).toBeCloseTo(t.depth[1]!, 5), t.moving ? t.depth[1]! : -1 - t.depth[1]!);
+    near(run(t, pad({ lower: "pressed" }), 5, 10, both), [0.25, 0.5, 0.75, -2, -2]);
+    near(run(t, pad({ lower: "touched" }), 7, 10, both), [5 / 6, 4 / 6, 3 / 6, 2 / 6, 1 / 6, -1, -1]);
   });
 
   it("goes from one control to another in 90 ms, without a jump, and turned back on the way goes from where it is", () => {
     const t = rested(pad({ lower: "touched" }));
-    let last = Array.from(t.weights);
-    const most: number[] = [];
+    let last = said(t.pose).at;
+    const steps: number[] = [];
     const ask = () => {
-      most.push(Math.max(...last.map((v, i) => Math.abs(v - t.weights[i]!))));
-      last = Array.from(t.weights);
-      expect(mixOf(t.weights)).toBeCloseTo(1, 12);
-      expect(Math.min(...last)).toBeGreaterThanOrEqual(0);
+      const now = said(t.pose).at;
+      steps.push(Math.abs(now - last));
+      last = now;
       return t.moving;
     };
-    const there = run(t, pad({ upper: "touched" }), 9, 10, ask);
-    expect(there).toEqual([true, true, true, true, true, true, true, true, false]);
-    expect(named(t.weights)).toEqual({ "thumb-upper": 1 });
+    expect(run(t, pad({ upper: "touched" }), 9, 10, ask)).toEqual([true, true, true, true, true, true, true, true, false]);
+    expect(said(t.pose).at).toBe(3);
     run(t, pad({ stick: "touched" }, 0.5, 0), 4, 10, ask);
     run(t, pad({ upper: "touched" }), 9, 10, ask);
-    expect(named(t.weights)).toEqual({ "thumb-upper": 1 });
-    expect(Math.max(...most)).toBeLessThan(0.18);
+    expect(said(t.pose).at).toBe(3);
+    // Never more of the way in 10 ms than an ease of 90 goes at its middle (1.1 is the longest way here).
+    expect(Math.max(...steps)).toBeLessThan(0.17 * 1.13);
   });
 
   it("follows the stick with no lag, and presses on top of the tilt", () => {
     const t = rested(pad({ stick: "touched" }));
-    const straight = new Float64Array(THUMB_CLIPS.length);
+    const straight = new Float64Array(THUMB_POSE);
     for (const [x, y] of [[1, 0], [-1, 0.3], [0.2, -0.9], [0, 0]] as const) {
       run(t, pad({ stick: "touched" }, x, y), 1, 1, () => 0);
-      straight.fill(0);
-      weighTilt(x, y, straight, THUMB_CLIPS.indexOf("thumb-stick-forward-left"));
-      expect(Array.from(t.weights)).toEqual(Array.from(straight));
+      rideThumb(Float64Array.from(POSES.ride!), x, y, straight);
+      expect(Array.from(t.pose)).toEqual(Array.from(Float32Array.from(straight)));
       expect(t.moving).toBe(false);
     }
     run(t, pad({ stick: "pressed" }, 1, 0), 4, 10, () => 0);
-    expect(named(t.weights)).toEqual({ "thumb-stick-right": 1, "thumb-stick-pressed": 1 });
+    // The tilt's own place and turn, and all that pressing adds to the stick upright.
+    expect(said(t.pose).at).toBeCloseTo(4.25 + 0.1, 5);
+    expect(said(t.pose).turn).toBeCloseTo(0.5 + 0.2, 5);
     expect(t.depth[0]).toBe(1);
   });
 
   it("takes a button's own word for how far in it is, once it gives one", () => {
     const t = rested(pad({ upper: "touched" }));
-    const in_ = () => [t.weights[THUMB_CLIPS.indexOf("thumb-upper-pressed")]!, t.depth[2]!];
-    for (const v of [0.3, 0.8, 1, 0.4, 0]) expect(run(t, pad({ upper: v }), 1, 1, in_)).toEqual([[v, v]]);
+    for (const v of [0.3, 0.8, 1, 0.4, 0]) near(run(t, pad({ upper: v }), 1, 1, () => t.depth[2]!), [v]), near([(said(t.pose).at - 3) * 10], [v]);
   });
 
   it("never lets a button in ahead of a thumb still on its way, nor jump when the thumb goes to another", () => {
     const t = rested(pad());
-    const late = run(t, pad({ lower: "pressed" }), 9, 10, () => [t.depth[1]!, t.weights[THUMB_CLIPS.indexOf("thumb-lower-pressed")]!]);
-    for (const [d, w] of late) expect(d).toBeCloseTo(w!, 12);
-    expect(late.at(-1)).toEqual([1, 1]);
+    const late = run(t, pad({ lower: "pressed" }), 9, 10, () => [t.depth[1]!, said(t.pose).at / 2.1]);
+    for (const [d, way] of late) expect(d).toBeLessThanOrEqual(way! + 1e-6);
+    near(late.at(-1)!, [1, 1]);
     // Both held, the thumb on the lower; that let go, the thumb goes to the upper, which was in all along.
     run(t, pad({ lower: "pressed", upper: "pressed" }), 5, 10, () => 0);
     expect([...t.depth]).toEqual([0, 1, 1]);
@@ -168,13 +183,9 @@ describe("the thumb on its way", () => {
     expect(swap.at(-1)).toEqual([0, 1]);
   });
 
-  it("plays what a file lacks by the plain touching clip", () => {
-    expect(thumbHas(["thumb-stick", "thumb-lower", "thumb-upper", "thumb-rest", "thumb-up", "hand-wrap-left"])).toBeNull();
-    // Some of the tilts are none of them.
-    const has = thumbHas(["thumb-stick", "thumb-lower", "thumb-lower-pressed", "thumb-stick-left"]);
-    expect(has).toEqual({ tilts: false, stick: false, lower: true, upper: false });
-    const t = rested(pad({ stick: "pressed" }, 1, 0), has!);
-    expect(named(t.weights)).toEqual({ "thumb-stick": 1 });
+  it("only touches where a file has no pressed pose, and stays put on the stick where it has no ride", () => {
+    const t = rested(pad({ stick: "pressed" }, 1, 0), { ...POSES, ride: null, pressed: [null, plain(2.1), null] });
+    expect(said(t.pose)).toEqual({ at: 4, turn: 0 });
     expect(t.depth[0]).toBe(1);
   });
 });
@@ -192,14 +203,14 @@ describe.each(["left", "right"] as const)("the %s hand, with made-up clips", (si
     let now = 1000;
     m.pose(pad({ stick: "touched" }), false, now);
     const touch = touchOf(m, "stick");
-    const worst = { ends: 0, between: 0, pressed: 0, still: 0 };
+    const worst = { keys: 0, between: 0, pressed: 0, still: 0 };
     for (const kind of ["touched", "pressed"] as const) {
       for (let i = 0; i < 6; i++) m.pose(pad({ stick: kind }), false, (now += 20));
-      for (let x = -1; x <= 1; x += 0.25)
-        for (let y = -1; y <= 1; y += 0.25) {
+      for (let x = -1; x <= 1; x += 0.125)
+        for (let y = -1; y <= 1; y += 0.125) {
           m.pose(pad({ stick: kind }, x, y), false, (now += 14));
           const far = off(m, touch);
-          const at = kind === "pressed" ? "pressed" : Number.isInteger(x) && Number.isInteger(y) ? "ends" : "between";
+          const at = kind === "pressed" ? "pressed" : Number.isInteger(x * 2) && Number.isInteger(y * 2) ? "keys" : "between";
           worst[at] = Math.max(worst[at], far);
         }
     }
@@ -209,10 +220,10 @@ describe.each(["left", "right"] as const)("the %s hand, with made-up clips", (si
     const met = touchOf(plain, "stick");
     plain.pose(pad({ stick: "touched" }, 1, 1), false, 1);
     worst.still = off(plain, met);
-    expect(worst.ends, JSON.stringify(worst)).toBeLessThan(0.05);
-    // Between the poses the thumb is a mix of them: 1.2 mm at the most with these, pressed 1.3. One that stays put, 8.
-    expect(worst.between, JSON.stringify(worst)).toBeLessThan(1.5);
-    expect(worst.pressed, JSON.stringify(worst)).toBeLessThan(1.5);
+    expect(worst.keys, JSON.stringify(worst)).toBeLessThan(0.05);
+    // Between the keys 0.35 mm at the most with these, pressed 0.4. A thumb that stays put ends up 8 from it.
+    expect(worst.between, JSON.stringify(worst)).toBeLessThan(0.5);
+    expect(worst.pressed, JSON.stringify(worst)).toBeLessThan(0.5);
     expect(worst.still, JSON.stringify(worst)).toBeGreaterThan(7);
   });
 
@@ -254,18 +265,57 @@ describe("a held hand with the thumb's new clips", () => {
     expect(poses(pad({ lower: "touched" }), 3)).toEqual([1, 0, 0]);
     m.hold(null);
     expect(poses(pad({ stick: "touched" }), 3)).toEqual([1, 0, 0]);
-    expect(m.weights()["thumb-stick"]).toBe(1);
+    expect(m.weights()).toMatchObject({ "thumb-stick": 1, "thumb-rest": 0, "thumb-own": 1 });
     mixed.mockRestore();
   });
 
-  it("makes nothing on the way that a still hand keeps: both sides moved together don't share a thumb", async () => {
+  it("stands exactly as its file has it: touching, pressed, and at each key of the ride", async () => {
+    const [ctl, hand] = [await glb("controller-right"), await glb("hand-right")];
+    const made = madeUpThumbs(ctl, hand);
+    hand.animations = [...hand.animations.filter((c) => !made.some((m) => m.name === c.name)), ...made];
+    const m = buildHeldHand(ctl, hand, "right", () => {});
+    let now = 0;
+    const same = (name: string, key: number, p: ReturnType<typeof pad>) => {
+      for (let i = 0; i < 2; i++) m.pose(p, false, (now += 100));
+      const tracks = hand.animations.find((c) => c.name === name)!.tracks;
+      expect(tracks.length).toBe(THUMB_BONES * 2);
+      for (const t of tracks) {
+        const [bone, part] = t.name.split(".") as [string, "position" | "quaternion"];
+        const size = t.getValueSize();
+        const want = Array.from(t.values.slice(key * size, (key + 1) * size));
+        const got = m.group.getObjectByName(bone)![part].toArray() as number[];
+        const way = part === "quaternion" && want.reduce((a, v, i) => a + v * got[i]!, 0) < 0 ? -1 : 1;
+        want.forEach((v, i) => expect(got[i]! * way, `${name} ${key} ${t.name}`).toBeCloseTo(v, 5));
+      }
+    };
+    for (const n of THUMB_ON) same(`thumb-${n}`, 0, pad(n === "up" ? {} : { [n]: "touched" }));
+    for (const n of ["stick", "lower", "upper"] as const) same(`thumb-${n}-pressed`, 0, pad({ [n]: "pressed" }));
+    RIDE.forEach(([x, y], k) => same("thumb-stick-ride", k, pad({ stick: "touched" }, x, y)));
+  });
+
+  it("has its fingers and a held thing's grip as ever, and both hands a thumb of their own", async () => {
     const [l, r] = [await build("left", true), await build("right", true)];
     for (let i = 0; i < 12; i++) {
-      l.pose(pad({ stick: "pressed" }, 1, 0), false, i * 10);
+      l.pose(pad({ stick: "pressed", trigger: 0.5 }, 1, 0), false, i * 10);
       r.pose(pad({ upper: "touched" }), false, i * 10);
     }
-    expect(l.weights()).toMatchObject({ "thumb-stick-right": 1, "thumb-stick-pressed": 1, "thumb-upper": 0 });
-    expect(r.weights()).toMatchObject({ "thumb-stick-right": 0, "thumb-stick-pressed": 0, "thumb-upper": 1 });
+    expect(l.weights()).toMatchObject({ hold: 1, "index-pulled": 0.5, "thumb-stick": 1, "thumb-stick-pressed": 1, "thumb-upper": 0 });
+    expect(r.weights()).toMatchObject({ "index-pulled": 0, "thumb-stick": 0, "thumb-stick-pressed": 0, "thumb-upper": 1 });
+    l.hold({ pose: "wrap", amount: 0.5 });
+    l.pose(pad({ stick: "pressed" }, 1, 0), false, 200);
+    expect(l.weights()).toMatchObject({ "hand-wrap-left": 1, "thumb-own": 0, "index-pulled": 0 });
+  });
+
+  it("with a ride cut short, or a clip that lacks a bone, goes without that one", async () => {
+    const m = await build("right", ["thumb-lower-pressed"]);
+    m.pose(pad({ stick: "pressed" }, 1, 0), false, 0);
+    expect(Object.keys(m.weights()).filter((n) => n.endsWith("-pressed"))).toEqual(["thumb-lower-pressed"]);
+    const [ctl, hand] = [await glb("controller-right"), await glb("hand-right")];
+    const cut = madeUpThumbs(ctl, hand)[0]!.clone();
+    cut.trim();
+    cut.duration = 3;
+    hand.animations = [...hand.animations.filter((c) => !/^thumb-.*-/.test(c.name)), cut];
+    expect(Object.keys(buildHeldHand(ctl, hand, "right", () => {}).weights())).not.toContain("thumb-own");
   });
 });
 

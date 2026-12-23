@@ -13,7 +13,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { buildHeldHand, thumbOn, type HeldModel } from "../../packages/sdk/src/held-hands.js";
-import { THUMB_CLIPS, weighTilt } from "../../packages/sdk/src/held-thumb.js";
+import { rideThumb, THUMB_POSE, THUMB_RIDE_SIDE } from "../../packages/sdk/src/held-thumb.js";
 import { madeUpThumbs, padOff, padOn, type Pad } from "./made-up-thumbs.js";
 
 type Side = "left" | "right";
@@ -57,7 +57,7 @@ addEventListener("resize", () => {
 });
 
 // ---------- the models, as the kit makes them ----------
-type Model = { held: HeldModel; clips: string[]; pad: Pad | null };
+type Model = { held: HeldModel; clips: string[]; pad: Pad | null; ride: Float64Array | null; bones: THREE.Object3D[] };
 const loader = new GLTFLoader();
 const load = (u: string) => new Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>((ok, no) => loader.load(u, ok as never, undefined, no));
 const models: Partial<Record<Side, Model>> = {};
@@ -72,7 +72,18 @@ async function makeSide(side: Side): Promise<void> {
   }
   const held = buildHeldHand(ctl, hand, side, () => {});
   held.group.visible = false;
-  models[side] = { held, clips: hand.animations.map((c) => c.name).sort(), pad: null };
+  // The ride as the file has it, read here again, to hold each frame's thumb to.
+  const tracks = hand.animations.find((c) => c.name === "thumb-stick-ride")?.tracks ?? [];
+  const bones = tracks.filter((t) => t.name.endsWith(".position")).map((t) => held.group.getObjectByName(t.name.slice(0, -".position".length))!);
+  const ride = bones.length ? new Float64Array(THUMB_RIDE_SIDE ** 2 * THUMB_POSE) : null;
+  bones.forEach((b, i) => {
+    const [at, turned] = ["position", "quaternion"].map((p) => tracks.find((t) => t.name === `${b.name}.${p}`)!.values);
+    for (let k = 0; k < THUMB_RIDE_SIDE ** 2; k++) {
+      ride!.set(at!.slice(k * 3, k * 3 + 3), k * THUMB_POSE + i * 7);
+      ride!.set(turned!.slice(k * 4, k * 4 + 4), k * THUMB_POSE + i * 7 + 3);
+    }
+  });
+  models[side] = { held, clips: hand.animations.map((c) => c.name).sort(), pad: null, ride, bones };
 }
 
 // ---------- for the trial: every frame of one hand, as it was posed ----------
@@ -91,15 +102,18 @@ const depthOf = (m: Model, names: string[]) => {
   }
   return NaN;
 };
-const straight = new Float64Array(9);
+const straight = new Float64Array(THUMB_POSE);
 function note(side: Side, m: Model, at: number, x: number, y: number) {
   if (watched?.side !== side) return;
   const weights = m.held.weights();
-  weighTilt(x, y, straight);
-  // How far the stick's nine clips are from what this very frame's tilt asks for.
-  const nine = THUMB_CLIPS.slice(6, 15).map((n) => weights[n] ?? 0);
+  // How far the thumb's bones are from where this very frame's tilt has them, in mm.
+  let lag = NaN;
+  if (m.ride) {
+    rideThumb(m.ride, x, y, straight);
+    lag = Math.max(...m.bones.map((b, i) => Math.hypot(b.position.x - straight[i * 7]!, b.position.y - straight[i * 7 + 1]!, b.position.z - straight[i * 7 + 2]!))) * 1000;
+  }
   m.held.group.updateMatrixWorld(true);
-  watched.frames.push({ at, axes: [x, y], weights, lag: Math.max(...nine.map((w, i) => Math.abs(w - straight[i]!))), depth: { stick: depthOf(m, ["xr_standard_thumbstick"]), lower: depthOf(m, ["a_button", "x_button"]), upper: depthOf(m, ["b_button", "y_button"]) }, off: m.pad ? padOff(m.pad) : null });
+  watched.frames.push({ at, axes: [x, y], weights, lag, depth: { stick: depthOf(m, ["xr_standard_thumbstick"]), lower: depthOf(m, ["a_button", "x_button"]), upper: depthOf(m, ["b_button", "y_button"]) }, off: m.pad ? padOff(m.pad) : null });
 }
 
 // ---------- the panel in the headset: what has been written down, and what each hand is doing now ----------
