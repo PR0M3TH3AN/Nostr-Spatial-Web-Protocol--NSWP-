@@ -179,9 +179,9 @@
     (about its surface), turning with it. The world's tile beside it, toward the elbow.
   - **The menu:** flat on the same face, in the forearm's plane, turning with its roll and never toward the eyes. Its
     bar runs along the forearm's edge and its sheet lies beyond, the middle of its lower edge 10 cm up the forearm
-    from the wrist, 2.5 cm off its middle across it and 1 cm off its middle toward the eyes (the owner's 13° round the
-    forearm and 11.5° tip together; they leave it 1.5° from the forearm's plane). 0.26 of its floating size: 0.26 m
-    wide; at the 40 to 50 cm a forearm is from the eyes, 29° to 36° across, its words about six tenths the size of the
+    from the wrist, 2.4 cm off its middle across it and 3.3 cm off its middle toward the eyes, about as high as the arch
+    (the owner's second layout, 2026-12-22; 1 cm before). Their 13° round the forearm and 11.5° tip together leave it
+    1.5° from the forearm's plane. 0.26 of its floating size: 0.26 m wide; at the 40 to 50 cm a forearm is from the eyes, 29° to 36° across, its words about six tenths the size of the
     floating menu's: a row's 0.55° high at 45 cm, the smallest (a card's tag) 0.42°.
   - **The said line,** while the menu is open there, lies below the arch and the world's tile, not over them.
   - **Which edge:** the one that is up as the eyes see it, so its words are upright. That is the edge in his drawing
@@ -205,7 +205,7 @@
   - B: palm up: the arch 7 to 9 cm up the forearm from the wrist, its normal within 3° of the forearm's own.
   - B2: thumb up, the back of the hand seen: the arch flat on the back of the wrist.
   - C: the menu opened, palm up: its normal within 3° of the forearm's, its lower edge along the forearm within 3°,
-    9 to 11.5 cm up from the wrist, 2 to 3 cm off the forearm's middle and within 2 cm of its surface, at 0.26 size.
+    9 to 11.5 cm up from the wrist, 2 to 3 cm off the forearm's middle and 2.5 to 4 cm out on the face seen, at 0.26 size.
   - D: turned across the body to read, the inside of the wrist to the eyes: the same, its words upright and toward
     the hand.
   - E: a watch checked: the same on the back of the wrist.
