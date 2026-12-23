@@ -7,11 +7,13 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { buildHeldHand, type HeldModel } from "../src/held-hands.js";
 import { heldPairOf } from "../src/held-pair.js";
+import { drawnLast } from "../src/input.js";
+import { createWearerHand } from "../src/said-over-wrist.js";
 
 const load = async (side: "left" | "right") => {
   const bytes = readFileSync(join(__dirname, "..", "assets", "hands", `controller-${side}.glb`));
   const gltf = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) as ArrayBuffer, "");
-  return buildHeldHand({ scene: gltf.scene, animations: gltf.animations }, { scene: new THREE.Group(), animations: [] }, side, () => {});
+  return buildHeldHand({ scene: gltf.scene, animations: gltf.animations }, { scene: new THREE.Group(), animations: [] }, side, drawnLast);
 };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -108,5 +110,31 @@ describe("the two held controllers", () => {
     expect(frame().names).toEqual(["nswp-held-controller", "LineSegments"]);
     grips.left.visible = true;
     expect(frame().names).toEqual(["nswp-held-controllers", "LineSegments"]);
+  });
+
+  it("cost two draws more while a said line is over one wrist, and not one more once it is gone", async () => {
+    const { grips, models, one, frame } = await hall();
+    await wait(200);
+    frame();
+    frame();
+    await wait(200);
+    const together = ["nswp-held-controllers", "LineSegments"];
+    expect(frame().names).toEqual(together);
+    const wearer = createWearerHand();
+    wearer.frame(null);
+    expect(frame().names).toEqual(together);
+    const left = [grips.left, undefined];
+    wearer.frame(left);
+    // Not once more each frame, however long the line is up.
+    wearer.frame(left);
+    expect(frame().names).toEqual(["nswp-held-controller", "LineSegments", "nswp-held-controller", "LineSegments"]);
+    const places = () => [models.left, models.right].map((m) => [one(m).renderOrder, one(m).children[0]!.renderOrder]);
+    expect(places()).toEqual([[33, 33], [40, 40]]);
+    // From one arm to the other, and gone.
+    wearer.frame([grips.right, undefined]);
+    expect(places()).toEqual([[40, 40], [33, 33]]);
+    wearer.frame(null);
+    expect(places()).toEqual([[40, 40], [40, 40]]);
+    expect(frame().names).toEqual(together);
   });
 });

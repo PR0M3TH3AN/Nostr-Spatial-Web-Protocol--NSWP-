@@ -4,8 +4,8 @@
 - **Who:** the NSWP builder (`packages/sdk/src/arm-up.ts`; `console.ts`; the Godot add-on places by the same sums).
 - **State:** live since kit 0.177.0 (2026-12-23, NSWP 2237). The orchestrator chose the way from the pictures and has seen the new
   ones. All six arm trials and Godot's are green; not yet tried on a Quest.
-- **Next, for the following kit:** a long line on the wrist runs behind the hand, and the right arm's "More" is dim there. Measured
-  pictures of both arms come first. Short lines stay where the owner placed them.
+- **Next:** a long line on the wrist ran behind the hand, and the right arm's "More" was dim there. Mended for kit 0.178.0:
+  [said-line-over-the-wrist](said-line-over-the-wrist.md).
 - **Related:** [headset-menu-on-the-arm](headset-menu-on-the-arm.md); the owner's Quest check 119.
 
 ## What happens

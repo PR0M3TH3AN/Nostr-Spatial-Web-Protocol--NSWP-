@@ -7,7 +7,7 @@
  *
  * A side is listed with its scene the first time it draws itself. While either side is hidden (held undrawn until its
  * programs are made, holding something, not tracked, or put away), or the pair's own program is being made, each side
- * draws itself, as before.
+ * draws itself, as before. So too while the two have different places in the order of drawing (said-over-wrist.ts).
  */
 import * as THREE from "three";
 import { onSceneFrame, onSceneFrameEnd } from "./scene-frame.js";
@@ -106,7 +106,7 @@ function pairFrame(_renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
   const own = pairScenes.get(scene);
   if (!own) return;
   const { left, right } = own;
-  const both = !!left && !!right && pairShownIn(left.one, scene) && pairShownIn(right.one, scene) && (left.one.material as THREE.Material).visible && (right.one.material as THREE.Material).visible;
+  const both = !!left && !!right && left.one.renderOrder === right.one.renderOrder && pairShownIn(left.one, scene) && pairShownIn(right.one, scene) && (left.one.material as THREE.Material).visible && (right.one.material as THREE.Material).visible;
   if (own.pair && (!both || own.pair.left !== left || own.pair.right !== right)) {
     own.pair.mesh.visible = false;
     if (both) {

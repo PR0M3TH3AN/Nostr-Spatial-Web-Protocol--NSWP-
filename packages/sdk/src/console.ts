@@ -19,7 +19,8 @@
  *    hand or controller is tracked at all (gaze and pinch), a small arch floats
  *    low in front instead, as it did before: nothing else opens it there.
  *
- * Hands are never covered: the menu is drawn before them (`MENU_ORDER`). A
+ * Hands are never covered by the menu: it is drawn before them (`MENU_ORDER`).
+ * Only a said line lies over the wrist that wears it (said-over-wrist.ts). A
  * world can't cover or take the arch. The first time in a headset, a line says
  * where the menu is.
  *
@@ -38,7 +39,8 @@
 import * as THREE from "three";
 import { createSheetMenu, type SheetMenu, type SliderGrab } from "./console-sheet.js";
 import { archSwaps, type Controls, type UiView } from "./ui/model.js";
-import { createSaidLine } from "./said-line.js";
+import { createSaidLine, SAID_LINE } from "./said-line.js";
+import { createWearerHand } from "./said-over-wrist.js";
 import { hypot } from "@nswp/core";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
 import { tileNamed, whereTile, type ConsoleTiles } from "./console-tiles.js";
@@ -168,6 +170,7 @@ export function createConsole(
   // controls' strip isn't drawn (said-line.ts).
   const said = createSaidLine(controls);
   group.add(said.object);
+  const wearer = createWearerHand();
   const menuBox = new THREE.Box3();
   const beside: { at: THREE.Vector3; up: boolean; lies: THREE.Quaternion | null } = { at: new THREE.Vector3(), up: false, lies: null };
   const menuLies = new THREE.Quaternion();
@@ -268,7 +271,8 @@ export function createConsole(
   // The grip spaces move with a tracked controller or hand. Which hand each is arrives when it connects.
   const grips = [0, 1].map((i) => {
     const grip = opts.renderer.xr.getControllerGrip(i);
-    const info = { grip, hand: "" as "left" | "right" | "" };
+    // What is drawn of the hand hangs from its grip, or from its joints where the hand itself is tracked.
+    const info = { grip, hand: "" as "left" | "right" | "", drawn: [grip, opts.renderer.xr.getHand?.(i)] as const };
     grip.addEventListener("connected", ((e: { data?: { handedness?: string } }) => {
       const h = e.data?.handedness;
       info.hand = h === "left" || h === "right" ? h : "";
@@ -579,6 +583,7 @@ export function createConsole(
       inUse.frame(dt);
       if (!presenting) {
         said.update(dt, head, facing, group, false);
+        wearer.frame(null);
         armHint.away();
         readBoard = lineBy = null;
         if (group.visible) {
@@ -733,7 +738,10 @@ export function createConsole(
       // Floating, the arch steps aside while the menu is open.
       if (open && !armGrip) arch.mesh.visible = false;
       group.visible = true;
-      said.update(dt, head, facing, group, true, besideMenu(onForearm) ?? besideBoard());
+      const where = besideMenu(onForearm);
+      said.update(dt, head, facing, group, true, where ?? besideBoard());
+      // On the arm, the words are over the wrist that wears them, for as long as they are up.
+      wearer.frame((SAID_LINE.overWrist && where?.lies && said.object.visible && tracked.find((g) => g.hand === arm)?.drawn) || null);
 
       if (open) {
         // It unfolds upward as it opens, then scrolls and brings things forward.
