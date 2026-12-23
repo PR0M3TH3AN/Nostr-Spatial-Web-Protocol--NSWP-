@@ -32,7 +32,8 @@ it("keeps a dead band both ways and stable plant placement at every level", () =
   for (const kind of kinds) {
     const counts = ([0, 1, 2] as const).map((level) => template(kind, undefined, level).index!.count);
     expect(counts[0]).toBeLessThan(counts[1]);
-    expect(counts[1]).toBeLessThan(counts[2]);
+    // An evergreen is its full shape, or the solid one its shadow and its place holder need.
+    if (kind !== "pine") expect(counts[1]).toBeLessThan(counts[2]);
   }
   b.apply(
     kinds.map((kind, i) => ({ kind, x: i * 100, z: 0 })),

@@ -34,7 +34,7 @@ export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Le
   let radius = 0;
   for (let i = 0; i < p.length; i += 3) radius = Math.max(radius, Math.hypot(p[i] - centre[0], p[i + 1] - centre[1], p[i + 2] - centre[2]));
   radius *= 1.03;
-  const cut = leaf ? leaf.cut * 255 : 0;
+  const cut = leaf ? leaf.cut * 255 : 0, tint = [1, 1, 1];
   const x = new Float32Array(count), y = new Float32Array(count), z = new Float32Array(count);
   const strips = heights.map((_, row) => {
     const tile = tileAt(full, row, above), fine = tile * 2, width = tile * sides, data = new Uint8Array(width * tile * 4);
@@ -75,10 +75,10 @@ export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Le
               const r = Math.min(leaf.height - 1, Math.max(0, Math.floor(along(a * uv[i * 2 + 1] + b * uv[j * 2 + 1] + c * uv[k * 2 + 1]) * leaf.height)));
               const q = (s + r * leaf.width) * 4;
               if (leaf.data[q + 3] < cut) continue;
-              light *= leaf.data[q] / 255;
+              for (let n = 0; n < 3; n++) tint[n] = leaf.data[q + n] / 255;
             }
             depth[at] = d;
-            for (let n = 0; n < 3; n++) rgb[at * 3 + n] = light * (a * color[i * 3 + n] + b * color[j * 3 + n] + c * color[k * 3 + n]);
+            for (let n = 0; n < 3; n++) rgb[at * 3 + n] = light * tint[n] * (a * color[i * 3 + n] + b * color[j * 3 + n] + c * color[k * 3 + n]);
           }
         }
       }
