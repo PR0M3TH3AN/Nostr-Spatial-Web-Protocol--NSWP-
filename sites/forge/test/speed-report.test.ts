@@ -475,7 +475,7 @@ it("builds the drawing-order report from the speed test's fields and its twelve 
   // Nothing goes where nothing can be told: no graphics time, something else changed, a run cut short, another map or browser.
   expect(waysSent(twelveSteps({ gpuMs: null }))).toBeNull();
   expect(waysSent(twelveSteps({ seconds: null }))).toBeNull();
-  expect(waysSent(steps.map((s, i) => (i ? s : { ...s, triangles: 240000 })))).toBeNull();
+  expect(waysSent(steps.map((s, i) => (i ? s : { ...s, triangles: 260000 })))).toBeNull();
   expect(waysSent(steps.slice(1))).toBeNull();
   expect(orderReport(run, timed, null, { ran }, build)).toBeUndefined();
   expect(orderReport(run, { ...timed, graphics: "page" }, waysSent(steps), { ran }, build)).toBeUndefined();
