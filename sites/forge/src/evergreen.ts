@@ -164,7 +164,7 @@ export function evergreen(form?: Growth) {
   const stem = (y: number) => { const s = wave * Math.sin((y / HEIGHT) * 4.2 + phase) - wave * Math.sin(phase); return new V(Math.cos(way) * s, y, Math.sin(way) * s); };
   const thick = (y: number) => 0.086 * (1 - Math.max(0, y) / (HEIGHT + 0.12)) ** 0.82 + 0.006;
   const sway = (y: number) => Math.max(0, y / HEIGHT) ** 2 * 0.5;
-  const tone = new T.Color(0x94806c), roots = Math.min(1.8, (form?.roots ?? 0) / 100), [bu, , bw] = parts.bark;
+  const tone = new T.Color(0xb39c85), roots = Math.min(1.8, (form?.roots ?? 0) / 100), [bu, , bw] = parts.bark;
   /** A stretch of trunk with its rings closest at its foot. The first ring is deep in the ground, for a tree on a slope. */
   const tube = (from: number, to: number, sides: number, rings: number, close: number) => {
     for (let i = 0; i <= rings; i++) {
@@ -180,9 +180,11 @@ export function evergreen(form?: Growth) {
   };
   // Most of the trunk's shape is where one stands beside it.
   tube(0, 1.1, 20, 12, 1.6); tube(1.1, HEIGHT - 0.12, 8, 7, 1);
+  /** How much of its rectangle a spray fills, from the trunk to its tip. The sheet is cut to it, since empty points cost as much to draw as needles. */
+  const outline = (t: number) => Math.min(1, mix(0.4, 2.2, t), mix(2.2, 0.36, t));
   /** A sheet that hangs from the trunk along a bent line, folded down on both sides of it. */
-  const sheet = (part: readonly [number, number, number, number], y: number, a: number, long: number, wide: number, lift: number, hang: number, fold: number, steps: number, colour: T.Color, dim: number, bright: number) => {
-    const out = new V(Math.cos(a), 0, Math.sin(a)), right = new V(-Math.sin(a), 0, Math.cos(a)), p = stem(y).addScaledVector(out, thick(y) * 0.5), [u, v, w, h] = part, roof = Math.cos(fold), drop = Math.sin(fold);
+  const sheet = (place: readonly [number, number, number, number], y: number, a: number, long: number, wide: number, lift: number, hang: number, fold: number, steps: number, colour: T.Color, dim: number, bright: number) => {
+    const out = new V(Math.cos(a), 0, Math.sin(a)), right = new V(-Math.sin(a), 0, Math.cos(a)), p = stem(y).addScaledVector(out, thick(y) * 0.5), [u, v, w, h] = place, whole = place === parts.dead || steps < 2, roof = Math.cos(fold), drop = Math.sin(fold);
     let before = -1;
     for (let k = 0; k <= steps; k++) {
       const t = k / steps, e = lift - hang * t;
@@ -190,19 +192,20 @@ export function evergreen(form?: Growth) {
       const up = new V().copy(out).multiplyScalar(-Math.sin(e)).setY(Math.cos(e)), light = mix(dim, bright, Math.min(1, t * 1.25)), bend = sway(p.y);
       // Lit as a part of a round crown: by its own face, and by the way out and up.
       const n = (side: number) => up.clone().multiplyScalar(0.75).addScaledVector(right, side * 0.4).addScaledVector(out, 0.5).normalize();
-      const corner = (side: number) => put(p.clone().addScaledVector(right, side * wide * 0.5 * roof).addScaledVector(up, -wide * 0.5 * drop), n(side), colour, light, u + w * (0.5 + side * 0.496), v + h * mix(0.004, 0.992, t), bend, 0.4 * t);
+      const part = whole ? 1 : outline(t), half = wide * 0.5 * part;
+      const corner = (side: number) => put(p.clone().addScaledVector(right, side * half * roof).addScaledVector(up, -half * drop), n(side), colour, light, u + w * (0.5 + side * 0.496 * part), v + h * mix(0.004, 0.992, t), bend, 0.4 * t);
       const l = corner(-1), c = put(p, n(0), colour, light, u + w * 0.5, v + h * mix(0.004, 0.992, t), bend, 0.4 * t), r = corner(1);
       if (k) index.push(before, before + 1, c, before, c, l, before + 1, before + 2, r, before + 1, r, c);
       before = l;
     }
   };
   // Layers from the lowest living branch to the tip, closer together higher up. No two are alike in length, and some are thin.
-  const layers = Math.round(21 * (0.5 + 0.5 * density)), low = 1.3 + 0.4 * roll(), reach = 1.16 + 0.14 * roll(), lower = new T.Color(0x566a41), upper = new T.Color(0x7d8a50), dry = new T.Color(0x77624e), colour = new T.Color();
+  const layers = Math.round(21 * (0.5 + 0.5 * density)), low = 1.3 + 0.4 * roll(), reach = 1.16 + 0.14 * roll(), lower = new T.Color(0x6a9058), upper = new T.Color(0x97b368), dry = new T.Color(0x77624e), colour = new T.Color();
   for (let i = 0; i < layers; i++) {
     const t = i / (layers - 1), y = mix(low, HEIGHT - 0.3, t ** 0.93), count = Math.round(mix(5.4, 3, t)), ring = i * 2.39996 + spin * t + roll() * 0.6, size = reach * (1 - t) ** 0.78 * (0.84 + 0.3 * roll()) + 0.16;
     for (let j = 0; j < count; j++) {
       const long = size * (0.6 + 0.6 * roll()), thin = roll() < mix(0.42, 0.16, t), a = ring + ((j + 0.5 * (roll() - 0.5)) * 6.283) / count, at = y + 0.12 * (roll() - 0.5);
-      sheet(thin ? parts.thin : parts.full, at, a, long, long * (thin ? 0.52 : 0.78) + 0.06, mix(-0.12, 0.62, t ** 1.5) + 0.22 * (roll() - 0.5), mix(0.62, 0.85, t), mix(0.62, 0.85, roll()), long > 0.55 ? 3 : 2, colour.copy(lower).lerp(upper, Math.min(1, t * 0.8 + 0.25 * roll())), 0.5, mix(0.98, 1.12, t));
+      sheet(thin ? parts.thin : parts.full, at, a, long, long * (thin ? 0.52 : 0.78) + 0.06, mix(-0.12, 0.62, t ** 1.5) + 0.22 * (roll() - 0.5), mix(0.62, 0.85, t), mix(0.62, 0.85, roll()), long > 0.55 ? 3 : 2, colour.copy(lower).lerp(upper, Math.min(1, t * 0.8 + 0.25 * roll())), 0.56, mix(0.98, 1.12, t));
     }
   }
   // The tip: two upright sprays across each other.

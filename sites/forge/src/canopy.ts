@@ -11,7 +11,7 @@ export function canopy(kind:"oak"|"pine",form:Growth={},miniature=false):T.Buffe
   const height=(form.height??100)/100, spread=(form.spread??100)/100, lean=(form.lean??0)/100;
   const hue=(form.hue??0)/360, twist=(form.twist??0)*Math.PI/180;
   const density=form.density??4, seed=form.seed??359;
-  const bark=new T.Color([oak?0x996347:0x55483c,0x935d42,0x784238,0x977863][style]);
+  const bark=new T.Color([oak?0x996347:0x66584a,0x935d42,0x784238,0x977863][style]);
   function point(p:T.Vector3,color:T.Color,shade:number) {
     const y=p.y*height;
     positions.push(p.x*spread+Math.max(0,y)*lean,y,p.z*spread);
@@ -48,7 +48,7 @@ export function canopy(kind:"oak"|"pine",form:Growth={},miniature=false):T.Buffe
       const t=i/(tiers-1), y=1.2+2.85*t*(miniature?.62:1), up=miniature?2.35:1.3;
       // As wide as the layers of the full tree are there, on average.
       const wide=1.2*(1-Math.max(0,y-1.25)/4.1)**.78+.1;
-      const color=new T.Color(0x3a4a2d).lerp(new T.Color(0x5b6a3c),t).offsetHSL(hue,0,0);
+      const color=new T.Color(0x486039).lerp(new T.Color(0x6c8149),t).offsetHSL(hue,0,0);
       const bottom=point(new V(0,y+.2,0),color,.45);
       for(let j=0;j<sides;j++) {
         const angle=j*tau/sides+1.83*i+twist+seed*.017;
