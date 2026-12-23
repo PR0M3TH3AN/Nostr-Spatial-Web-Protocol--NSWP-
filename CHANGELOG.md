@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.176.0
+
+- **The kit's plugin, cut for kit 0.176.0** (`plugins/bitportal-kit/`, version 0.176.0): changed since kit 0.175.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **The open menu on the wrist stands a little higher off the arm.** About as high as the arch and the world's button beside it, and half a centimetre farther out, as the owner set it by hand (`FOREARM.menu`). In the kit's worlds and in Godot, on both arms. And an arm whose tracking jumps from the back of the wrist to palm up no longer keeps the menu between the other hand and the arch.
 - **Forge: an ocean rolls from the start, and the water's settings stand together.** New worlds with an endless ocean have the rolling sea, and one press gives them the simpler lake water instead. Lakes, ponds, rivers and saved worlds stay as they are. Both colours and the depth fade, in metres, are beside the wave height. "Noise" is now called **Chop**, "Water clarity" **Depth fade**, and **Foam** changes the rolling sea too. This Forge also reads two settings that the next one will offer: the waves' own direction, and how steep their crests are.
 - **Forge: the sea no longer ends in a pale square.** Seen from above, the water of a map with an endless ocean now runs on into it. And the foam of a breaking wave has a clean lower edge close to you.
