@@ -144,6 +144,14 @@ You never type an address on the Quest: each step names the menu or button.
   - **B:** it stays as it is, and you walk to the computer each time.
 
   It can wait; nothing stops without your answer.
+- [ ] **15. May somebody whose browser says "don't count me" switch counting on by their own press?** Your Brave says that to every
+  site, so nothing you do in our apps from Brave shows up in BitPulse, and the switch can't be turned on. You decided on 22
+  December that such a signal stops everything, so only your word changes it.
+  - **A, which the orchestrator is for:** a person can press the switch themself, for that site in that browser, until they turn it off.
+    Daily totals only. Speed and fault reports stay stopped. Whoever doesn't press stays uncounted, and nothing asks them to press.
+  - **B:** it stays as it is, and BitPulse's page for BitAgents says that visits with such a browser are missing.
+
+  It can wait; nothing stops without your answer.
 
 ## Not ready yet, nothing to do
 
