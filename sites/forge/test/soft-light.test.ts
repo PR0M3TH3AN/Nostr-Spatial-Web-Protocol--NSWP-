@@ -7,11 +7,11 @@ import { studio } from "../src/voxel/studio.js";
 
 const world = (light?: unknown) => normalize({ ...newRecipe(4), studio: { ...studio(), ...(light === undefined ? {} : { light }) } } as never);
 
-it("reads a world that keeps the soft light, and saves it again", () => {
-  const r = world("soft");
-  expect([r.format, r.studio!.light]).toEqual([19, "soft"]); expect(FORMAT).toBeGreaterThanOrEqual(19);
+it.each(["soft", "bare"])("reads a world that chose the %s light, and saves it again", (light) => {
+  const r = world(light);
+  expect([r.format, r.studio!.light]).toEqual([19, light]); expect(FORMAT).toBeGreaterThanOrEqual(19);
   expect(recipeText(JSON.parse(recipeText(r)))).toBe(recipeText(r));
-  expect(checked(r).studio!.light).toBe("soft"); expect(resizedMap(r, 320).studio!.light).toBe("soft");
+  expect(checked(r).studio!.light).toBe(light); expect(resizedMap(r, 320).studio!.light).toBe(light);
 });
 it("leaves every other world as it was, and refuses a light it doesn't know", () => {
   expect(world().format).toBeUndefined(); expect(recipeText(world())).not.toContain("light\":");
