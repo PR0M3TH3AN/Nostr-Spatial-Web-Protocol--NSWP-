@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Landscape } from "../src/landscape.js";
 import { OwnBodies } from "../src/own-bodies.js";
 import { ownWaters, type OwnWater } from "../src/own-waters.js";
-import { changeWater, ownIndex, waterHit, waterPaint, whichWater, type ChosenWater } from "../src/water-choice.js";
+import { changeWater, isDry, ownIndex, stillThere, waterHit, waterPaint, whichWater, type ChosenWater } from "../src/water-choice.js";
 import { studio } from "../src/voxel/studio.js";
 import { rollingSea } from "../src/environment.js";
 import { waters } from "../src/catalog.js";
@@ -41,6 +41,36 @@ describe("which water is at a point", () => {
     const list: OwnWater[] = [{ x: -16000, z: -14000, look: "Marsh" }, { x: 2000, z: 1000, look: "Glacier" }, { x: -31900, z: 0, kind: "sea", look: "Plasma" }];
     const own = new OwnBodies(plan, list), at = (x: number, z: number) => ownIndex(list, whichWater(plan, x, z, now, list, own)!);
     expect([at(-13000, -16000), at(-3000, 0), at(0, 31000), at(15000, 15000)]).toEqual([0, 1, 2, -1]);
+  });
+});
+
+describe("a chosen water that is gone", () => {
+  const lake: ChosenWater = { kind: "lake", x: -15000, z: -15000 }, stream: ChosenWater = { kind: "river", x: 0, z: 12000 };
+  it("is no longer there once it is drained, and is again after Undo", () => {
+    const full = map([pond(-15000, -15000, 5000, 5000), river]), empty = map([]);
+    for (const w of [lake, stream]) expect([full, empty, full].map(({ plan, now }) => stillThere(plan, w, now))).toEqual([true, false, true]);
+  });
+  it("is gone where a river runs in its place", () => {
+    const { plan, now } = map([river]);
+    expect(stillThere(plan, { ...stream, kind: "lake" }, now)).toBe(false);
+  });
+  it("counts closed-in water at the sea's level only while it is closed in", () => {
+    const pool: ChosenWater = { kind: "pool", x: 0, z: 0 }, shut = map([], 2000, [[0, 0, 6000]]);
+    const opened = map([], 2000, Array.from({ length: 10 }, (_, i): [number, number, number] => [i * 3500, 0, 6000])), filled = map([], 2000);
+    expect([shut, opened, filled].map(({ plan, now }) => stillThere(plan, pool, now))).toEqual([true, false, false]);
+    expect([shut, opened, filled].map(({ plan, now }) => isDry(plan, { x: 0, z: 0 }, now))).toEqual([false, false, true]);
+  });
+  it("makes room for another when the list is full, and only then", () => {
+    const s = { ...studio(), waters: Array.from({ length: 31 }, (_, x): OwnWater => ({ x, z: 0, look: "Marsh" })) }, dry = (w: OwnWater) => w.x === 7 || w.x === 9;
+    const add = (x: number) => changeWater(s as never, { kind: "lake", x, z: 0 }, (p) => { p.water = "Marsh"; }, undefined, dry);
+    add(50);
+    expect(s.waters.map((w) => w.x)).toContain(7);
+    add(51);
+    expect(s.waters).toHaveLength(32);
+    expect(s.waters.map((w) => w.x)).not.toContain(7);
+    expect(s.waters.map((w) => w.x)).toEqual(expect.arrayContaining([9, 50, 51]));
+    add(52);
+    expect(() => add(53)).toThrow("32 waters");
   });
 });
 

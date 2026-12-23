@@ -126,9 +126,12 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
   const surfaceEdit = (fn: (p: Paint) => void): Promise<void> | void => {
     const at = f.blockout.ownWater;
     if (!at) return edit(fn);
-    if (!entry() && (state().waters?.length ?? 0) >= maxOwnWaters)
+    const { water } = f.blockout;
+    // The color editor may still be open for it.
+    if (!water.there(at)) return f.refuse("This water is no longer there.");
+    if (!entry() && (state().waters?.length ?? 0) >= maxOwnWaters && !state().waters!.some(water.dry))
       return f.refuse(maxOwnWaters + " waters have settings of their own. Give one back to the world's settings first.");
-    return change((s) => { changeWater(s, at, fn, f.blockout.water.seaEntry); });
+    return change((s) => { changeWater(s, at, fn, water.seaEntry, water.dry); });
   };
   function slider(
     id: string,
@@ -953,7 +956,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       act: () => {
         const at = one()!, on = goes();
         return change((s) => {
-          const w = changeWater(s, at, () => {}, b.water.seaEntry);
+          const w = changeWater(s, at, () => {}, b.water.seaEntry, b.water.dry);
           if (on) delete w.kind;
           else w.kind = "sea";
         });
