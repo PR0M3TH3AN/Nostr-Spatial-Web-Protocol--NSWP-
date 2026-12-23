@@ -34,7 +34,7 @@ standing words: the experience of people using it comes first, and the Forge and
 
 1. `forge-river-lake-sea`: the Forge release with rivers that join the sea, solid rocks, better sand and the wave settings. The Forge
    session; its full test run comes next.
-2. `bitbrowser-windows-fit-the-room`: the room layout goes out as a switch, off at first. The BitBrowser session.
+2. `bitbrowser-windows-fit-the-room`: the room layout is out as a switch, off at first; the owner tries it on the Quest. The BitBrowser session.
 3. `bitbrowser-as-smooth-as-the-quest-browser`: the test with a smaller picture, live with the Forge release. Its answer decides
    whether sharper-in-the-middle drawing is built. The Forge, BitBrowser and Performance sessions.
 4. `agents-pictures-scrollbars-menus` and `refresh-brings-you-back`: pictures, kept threads and Refresh in BitPortal, one deploy. The
@@ -431,7 +431,7 @@ urgent (a live fault), it goes first.
 | [forge-hands-on-tests](forge-hands-on-tests.md) | Tests that need your hands lead one step at a time and send their result by themselves (asked 2026-12-22) | Forge, BitPulse | live in Forge since 2026-12-23 (eb8cd487) for sculpting; to be tried on a Quest |
 | [forge-ground-follows-the-hand](forge-ground-follows-the-hand.md) | Sculpting in Forge: the ground follows about half a second behind the hand, longer on long strokes (reported 2026-12-22) | Forge | live in Forge since 2026-12-22; the test that shows it is clearer since 2026-12-23; to be tried on a Quest |
 | [bitbrowser-as-smooth-as-the-quest-browser](bitbrowser-as-smooth-as-the-quest-browser.md) | The same world as smooth in BitBrowser as in the Quest's own browser; first comparison 43.7 against 65 to 67 frames a second (asked 2026-12-22) | BitBrowser; Performance | building; a test with a smaller picture decides the next step |
-| [bitbrowser-windows-fit-the-room](bitbrowser-windows-fit-the-room.md) | Windows placed to fit the room, with a switch back to the old way; and no black flicker while attaching a picture or speaking a text (asked 2026-12-22) | BitBrowser | flicker fix published; room layout built and tested, off at first, about to go out; neither tried on a Quest |
+| [bitbrowser-windows-fit-the-room](bitbrowser-windows-fit-the-room.md) | Windows placed to fit the room, with a switch back to the old way; and no black flicker while attaching a picture or speaking a text (asked 2026-12-22) | BitBrowser | flicker fix and room layout published (2026-12-23-room), the layout off at first; neither tried on a Quest |
 | [tests-say-where-they-ran](tests-say-where-they-ran.md) | Every test and debug log says its browser, version, build and day, and how hard the headset worked (asked 2026-12-22) | BitPulse; NSWP builder; BitBrowser; Forge | building |
 | [placement-tool](placement-tool.md) | One lasting desktop page to set the wrist menu, and later the hand, a world's wrist panels and held things, by hand (asked 2026-12-22) | the orchestrator; NSWP builder | the wrist menu's page is built and has XYZ arrows; the first layout is live since kit 0.173.1, the second (2026-12-22) is for the next release |
 | [forge-place-on-the-player](forge-place-on-the-player.md) | Holsters, a backpack and wrist menus placed on the body and tried in VR, in Forge (asked 2026-12-21) | NSWP builder, then Forge | planned |
