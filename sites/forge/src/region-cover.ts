@@ -120,7 +120,7 @@ export function prepareCover(recipe:Recipe):RegionCover{
   // Planting.apply also checks a minimum clearance for the walking capsule,
   // which can be taller than a scaled-down specimen.
   const clear=Uint8Array.from(plants,(p,i)=>Number(allowed(p.x/1000,roots[i]/1000,p.z/1000,small(p)?.25:2)));
-  const water=plan.wet ? waterBuffers(plan,(s.paint?.waterFX?.still?.height??0)>0) : undefined;
+  const water=plan.wet ? waterBuffers(plan,(s.paint?.waterFX?.still?.height??0)>0,s.paint?.waterFX?.surf!==undefined) : undefined;
   const width=recipe.boundsMm[3]/500,side=width>320?512:256;
   let canopy:Uint8Array|undefined;
   for(const p of plants)if(!small(p)){

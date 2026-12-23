@@ -4,6 +4,7 @@ import * as T from "three";
 import { CELL, DRY, type Landscape } from "./landscape.js";
 import type { WaterFX } from "./environment.js";
 import { COLUMN, SAMPLES, chunkColumns, type ShoreGround } from "./voxel/shore-ground.js";
+import { SeaReach } from "./sea-reach.js";
 
 // Half metre samples on the smallest map, one for each metre on the larger ones.
 // R = signed water column, G = distance to dry land. For a sea that rolls, B = the
@@ -46,11 +47,13 @@ function rings(base: number, n: number, sides: number) {
 
 export class Coast {
   side = 0;
+  /** Which of the water a rolling sea may move. */
+  readonly reach = new SeaReach();
   data = new Uint8Array(0);
   readonly texture = new T.DataTexture(this.data, 1, 1, T.RGBAFormat);
   private half = 0;
-  private step = 0;
-  private levels = new Int16Array(0);
+  step = 0;
+  levels = new Int16Array(0);
   /** The ground each depth was taken from, so that a stroke elsewhere asks for nothing here. */
   private ground = new Float32Array(0);
   private known = new Uint8Array(0);
@@ -206,7 +209,7 @@ export class Coast {
     if (land && ask.length) this.install(land(ask), sample, changed);
   }
   /** The still water's depth in millimetres, or less than nothing on land. */
-  private depth(k: number) {
+  depth(k: number) {
     const y = this.levels[k];
     if (y === DRY) return -2000;
     const h = this.ground[k];
@@ -342,6 +345,7 @@ export class Coast {
    * With `land`, a large map's ground is read exactly, and `water` says that the levels may have changed as well.
    */
   update(plan: Landscape | undefined, sample: Bed, fx?: WaterFX, keys?: string[], land?: Land, water = !keys) {
+    const again = water || this.plan !== plan;
     this.sample.invalidate();
     this.scatter.length = 0;
     if (!plan?.wet) {
@@ -356,7 +360,7 @@ export class Coast {
     const { side } = this, rolls = fx?.surf !== undefined, changed = none();
     if (keys) this.stale(chunkColumns(keys, plan.half));
     else this.known.fill(0);
-    if (water || this.plan !== plan) this.take(plan, changed);
+    if (again) this.take(plan, changed);
     this.plan = plan;
     if (this.staged) this.install(this.staged, sample, changed);
     this.staged = undefined;
@@ -369,6 +373,10 @@ export class Coast {
       }
       this.upload(part);
     }
+    if (rolls && plan.sea !== undefined) {
+      if (again || !this.rolls) this.reach.settle(plan, plan.sea, this);
+      else this.reach.touch(changed, this);
+    } else this.reach.parted.value = false;
     this.rolls = rolls;
     if (this.pieces) this.pieces.visible = false;
     if (!fx?.scatter) return;

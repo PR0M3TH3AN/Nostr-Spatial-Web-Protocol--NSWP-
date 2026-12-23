@@ -1,5 +1,6 @@
 import { gridGLSL } from "./sea-grid.js";
 import { seaGLSL } from "./sea.js";
+import { fadeGLSL, reachGLSL } from "./sea-reach.js";
 
 /** From this clarity on (of 1) one sees through the water to where the map's own ground ends. The usual one is .65. */
 const clear = ".725";
@@ -41,6 +42,7 @@ export const seaVertex = (levels: number) => `
       varying float lift,front;
       ${gridGLSL(levels)}
       ${seaGLSL}
+      ${reachGLSL}
       uniform float still,edge;
       void main(){
         vec3 point=gridPoint(position);
@@ -48,12 +50,15 @@ export const seaVertex = (levels: number) => `
         // A sea that ends with the map ends at its border, an endless one goes on.
         if(!ocean)at=clamp(at,-edge,edge);
         vec2 shore=shoreAt(at);
-        lift=seaHeight(at,shore,point.z);
+        // Up a river's mouth the waves die down, and in closed-in water there are none.
+        vec2 mine=reachAt(at);
+        float swing=mine.x*mine.y;
+        lift=swing*seaHeight(at,shore,point.z);
         front=shoreFront(shore.y,point.z).x;
         float e=max(.3,point.z*.5);
         vec2 x=vec2(e,0.),z=vec2(0.,e);
         slope=vec2(seaHeight(at+x,shoreAt(at+x),point.z)-seaHeight(at-x,shoreAt(at-x),point.z),
-          seaHeight(at+z,shoreAt(at+z),point.z)-seaHeight(at-z,shoreAt(at-z),point.z))/(2.*e);
+          seaHeight(at+z,shoreAt(at+z),point.z)-seaHeight(at-z,shoreAt(at-z),point.z))*swing/(2.*e);
         p=vec3(at.x,still+lift,at.y);
         vec4 world=modelMatrix*vec4(p,1.);
         eye=(cameraPosition-world.xyz)*mat3(modelMatrix);
@@ -73,8 +78,11 @@ export const seaFragment = `
       uniform vec4 surface,sunlight;
       uniform vec2 froth;
       ${seaGLSL}
+      ${reachGLSL}
       void main(){
-        vec2 at=p.xz;
+        vec2 at=p.xz,mine=reachAt(at);
+        if(mine.y<.004)discard;
+        float swing=mine.x*mine.y;
         vec2 shore=shoreAt(at);
         float depth=max(0.,shore.x+lift);
         // Fine ripples, two sizes against each other. Far away they are averaged by the graphics card itself.
@@ -122,6 +130,7 @@ export const seaFragment = `
         float thick=froth.x*smoothstep(.3-.4*torn,.75-.45*torn,length(slope))*smoothstep(-.05,.3-.4*max(0.,torn),lift)*.8;
         if(surf.x>0.&&shore.y<30.){
           vec2 wave=shoreWave(at,shore.y);
+          wave.x*=swing;
           float high=surf.x*wave.x*(1.-smoothstep(9.,30.,shore.y)),u=wave.y-front+.14;
           // It breaks where the water is no longer deep enough for it.
           float breaking=smoothstep(.55,1.2,high/(.62*max(.02,shore.x)+.12))*smoothstep(0.,.2,high);
@@ -147,4 +156,5 @@ export const seaFragment = `
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         ${bedGLSL("at",(p)=>`shoreAt(${p}).x`)}
+        if(parted)${fadeGLSL("mine.y")}
       }`;
