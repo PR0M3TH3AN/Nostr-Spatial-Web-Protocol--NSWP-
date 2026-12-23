@@ -11,7 +11,7 @@
 //   C. B held on the other hand: nothing opens.
 //   D. The right hand pointed at the arch lights it; its trigger opens BitPortal's menu lying flat beside the forearm
 //      in its plane (its normal within 3° of the forearm's, its lower edge along it, 9 to 11.5 cm up it from the
-//      wrist, 2 to 3 cm off its middle), at 0.26 of its size, and the arch pressed again puts it away.
+//      wrist, 2 to 3 cm off its middle across it and 2.5 to 4 cm out on the face seen), at 0.26 of its size, and the arch pressed again puts it away.
 //   E. The world's tile pressed: the world's own tab, in the same menu on the arm.
 //   F. The palm turned back in: after a moment the tiles go, and the menu with them.
 //   G. Hands with no grip (an engine that gives none): the arm isn't used, and B still opens the menu, as before.
@@ -197,7 +197,7 @@ try {
   const offFace = dot(across, want.top);
   const beside = Math.hypot(...add(across, by(want.top, -offFace)));
   const facts = { normalFromForearm: deg(normal, want.top), alongForearm: Math.min(deg(menuRight, want.elbow), deg(menuRight, by(want.elbow, -1))), upIt, beside, offFace, scale: dArm.scale };
-  check("D. its trigger opens the menu on the arm, lying flat beside the forearm in its plane: its normal within 3° of the forearm's, its lower edge along it 9 to 11.5 cm up from the wrist, 2 to 3 cm off its middle, at 0.26 of its size", !!d && dArm.mount === "wrist" && facts.normalFromForearm < 3 && facts.alongForearm < 3 && upIt > 0.09 && upIt < 0.115 && beside > 0.02 && beside < 0.03 && Math.abs(offFace) < 0.02 && Math.abs(dArm.scale - 0.26) < 0.01, { console: d, arm: dArm, facts });
+  check("D. its trigger opens the menu on the arm, lying flat beside the forearm in its plane: its normal within 3° of the forearm's, its lower edge along it 9 to 11.5 cm up from the wrist, 2 to 3 cm off its middle across it and 2.5 to 4 cm out on the face seen, at 0.26 of its size", !!d && dArm.mount === "wrist" && facts.normalFromForearm < 3 && facts.alongForearm < 3 && upIt > 0.09 && upIt < 0.115 && beside > 0.02 && beside < 0.03 && offFace > 0.025 && offFace < 0.04 && Math.abs(dArm.scale - 0.26) < 0.01, { console: d, arm: dArm, facts });
   await page.waitForTimeout(400);
   rightExtra = { trigger: 1 };
   await send();

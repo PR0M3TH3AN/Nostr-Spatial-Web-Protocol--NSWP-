@@ -7,7 +7,8 @@
 - **Who:** the page is in the art repository (`bitportal-art`, `assets/hands/wrist-poser`); the NSWP builder puts what is
   saved into the kit.
 - **State (2026-12-22):** the first job, the wrist menu, is built, and the owner has used it: "ok i have saved a layout id
-  like to try in-game". The saved numbers go into **kit 0.173.1**. Not seen in a headset yet.
+  like to try in-game". The first layout is live since **kit 0.173.1**; the second goes into the next
+  release. Neither has been judged in a headset yet.
 - **Related:** [vr-hands-finger-placement](vr-hands-finger-placement.md) (the first tool),
   [headset-menu-on-the-arm](headset-menu-on-the-arm.md), [forge-place-on-the-player](forge-place-on-the-player.md).
 
@@ -18,6 +19,9 @@ can be moved, turned and resized, then saved as a file that the builder bakes in
 
 - "for the placement tool can we make the buttons and menus have a rotate around the wrist option?" One setting for each
   thing, and one for all of them.
+- "i need a moving widget with the XYZ arrows on each item in world space and object space so i can get them exactly where i
+  want them" (2026-12-22). Built the same evening: drag an arrow and the thing goes straight along it, in steps of half a
+  millimetre; **World**, **Object** or **Off**, and the key G changes between the two.
 - "can we give the wrist-poser.html the same movement and camera controls as forge desktop? Also we need a way to snap it
   back to the VR head location". The key C, or Home, or the button "Back to the headset".
 
@@ -37,7 +41,9 @@ One layout for both arms, the right the mirror of the left. Lengths are in centi
 | The menu, around the wrist | none | -13° |
 | The menu, tipped | none | -11.5° |
 
-- The last two are new to the kit: it has no setting for them yet.
+- The last two were new to the kit then. Since 0.173.1 they are `around` and `tip` in `FOREARM.menu`.
+- **The second layout (2026-12-22, evening), made with the arrows:** "ok i saved a new wrist layout, put it in the menu". Only the
+  menu moved: 3.1 cm toward its edge, and 2.65 cm off the arm. So it stands about as high as the buttons. For the next kit release.
 - The first line mends a fault the tool found. The kit's wrist point sat about 3.8 cm to the thumb's side of the hand it
   draws, so the Arch hung off the wrist's edge.
 - The kit's own arm trial has the same wrist numbers written into it, so it couldn't catch that. It has to change with them.
@@ -49,6 +55,8 @@ One layout for both arms, the right the mirror of the left. Lengths are in centi
 3. How held things sit in the hand.
 
 Each job saves its own kind of file. The page is built again after each kit release that touches the wrist menu.
+**Due now:** the page still starts from the kit before 0.173.1, so **Start over** goes back to the places before the owner's
+first layout. Built from today's kit it has to take the kit's own `around` and `tip`, or a saved file would turn the menu twice.
 
 ## Done looks like
 

@@ -23,6 +23,7 @@ import { BAR_FIRST, STANDARD_TABS, standardTab, type Controls, type UiAction, ty
 import type { WorldPort } from "./port.js";
 import { sheetOf } from "./sheet-box.js";
 import { clientLogRows, type ClientLog } from "./client-log.js";
+import { helpReadsLog } from "./help.js";
 import { createLending, type LendOptions } from "./lend-tab.js";
 import { addViewCover } from "../view-covers.js";
 import { soundNoteAbove } from "../sound-note.js";
@@ -144,7 +145,10 @@ export function mergeView(base: UiView, world: MenuWorld | null, from: { address
       there.items.push(...items);
       there.card ??= card;
       // A world's words are never the menu's own: kept apart, to be shown after them under the world's name.
-      if (said.note && there.id === "sound") {
+      if (there.id === "help" && (helpReadsLog(there.items) || helpReadsLog(said.rows))) {
+        // The log is open, this client's or the world's: neither's words on the place stand under it.
+        there.note = "";
+      } else if (said.note && there.id === "sound") {
         // Sound's note is in two parts, each said by the page it is true of (sound-note.ts): what the place plays is
         // the world's, and where the visitor's own music is kept is the client's. Both said it all, and the client's
         // "no music of its own" stood over the world's "plays its own music" (found 2026-12-11, Worlds' triage).
