@@ -95,6 +95,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **119. The wrist menus as you set them** (four minutes; live since kit 0.173.1, the open menu's place since kit 0.176.0, the free
   arch since kit 0.177.0, 2026-12-23): on each arm, palm up and turned over, see that the arch, the world's button and the open menu sit where you
   want them. Then open it with your hand before your chest and press the arch. See 119 below.
+- **135. BitAgents over any world** (two minutes, in BitBrowser; once kit 0.178.0 is live): in the Grove, menu, Travel,
+  **BitAgents**. Your agents open over the world and you stay there. See 135 below.
 - **123. A message must not cover what you are reading** (three minutes; live since kit 0.175.0, 2026-12-22): in the
   Workshop, read the board to your left and press Leave room on your wrist. The line should come up above the board.
 - **124. A ring shows what your hand can take** (two minutes; live since kit 0.175.0, 2026-12-22): on the Workshop's table,
@@ -2723,3 +2725,16 @@ brush moves further from the user".
 - **Right:** near you the brush feels as before. On a far hill one stroke changes little, and **Undo** takes it back.
 
 **Say:** whether full strength up to 12 metres is right, too far or too short.
+
+## 135. BitAgents over any world (two minutes, in BitBrowser; once kit 0.178.0 is live)
+
+You asked why BitAgents only works in your room. In BitBrowser it now opens in every world on the new kit.
+
+1. Go to the Grove in VR. Open the menu, then **Travel**, then **BitAgents**. The row no longer says "opens in your room".
+2. Your agents open over the Grove. Write one line to an agent and send it.
+3. Close the window.
+
+- **Right:** you never leave VR or the Grove, you are signed in there, and afterwards you stand where you stood.
+- **If nothing opens:** the row has said "BitAgents is opening over this world.", but it can't know whether it did. Tell me.
+
+**Say:** whether it opened, whether you were signed in, and whether it hangs in a good place to read and type.

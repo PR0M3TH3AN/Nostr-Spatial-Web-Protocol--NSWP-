@@ -864,7 +864,7 @@ export async function addViewControls(
   // Who they are and how they look are offered only towards a client on a site this page names (`identityHost`): the
   // figure and identity rows hide themselves for any other. The page's own sign-in is offered whatever brought them.
   const leaving: Leaving = async (to) => ({ ...(await d.leaving?.(to)), xrSession: d.renderer.xr.getSession() });
-  // Their agents: their own client's to show, in its room, and back here where they stood (ui/agents-row.ts).
+  // Their agents: their own client's to show, over this world where the browser can, else in its room and back (ui/agents-row.ts).
   if (!controls.has("agents") && portal.airlockFor() !== null) controls.add(agentsAction(controls, leaving));
   if (!controls.has("identity") && portal.airlockFor() !== null) {
     controls.addSection(identitySection());

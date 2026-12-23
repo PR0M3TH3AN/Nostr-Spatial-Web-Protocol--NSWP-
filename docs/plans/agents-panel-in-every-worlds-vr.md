@@ -125,6 +125,18 @@ The visitor sees one Agents row in every world. What changes is how it opens, an
 
 The order to build: 1 and 3, then 4, then 2.
 
+## Which way the row takes (2026-12-23)
+
+The owner, from the Quest: "why the heck is bitagents required to only work in my home room?! this the exact oposite of
+how i want to work." And minutes later: "it should work anywhere". The row now takes the first way that works
+(packages/sdk/src/ui/agents-row.ts), in every world with the kit release after 0.177.0 and in an engine's menu alike:
+
+1. **BitBrowser** (`nswp.can("windows")`): the client's own `/agents/` page as a window over the world, opened from the
+   press with `noopener`. The visitor stays in VR. The world gets no handle and can't tell whether it opened. The row
+   says "BitAgents".
+2. **A lent tab** (way 4): the row steps aside for it.
+3. **Anywhere else:** the room and back (way 3), and the row says so.
+
 ## Way 3, as built
 
 **In every world** (the kit's menu, under Travel, a Three.js world's and an engine's alike): a row **"Agents · opens in your room"** (`agentsAction`, packages/sdk/src/ui/agents-row.ts; `agentsRow` in an engine's menu). It's shown only towards a client on a site the page names (`namedHere`), like the sign-in row. Under a client that draws the menu (BitPortal's frame at a desk) the world doesn't describe it upward: the client's own Agents stands in its place.
