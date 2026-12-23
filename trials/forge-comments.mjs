@@ -20,7 +20,8 @@ export async function reviewTrial(page, mode, load, run, tools, inspector, hud, 
   const close = async () => inspector.getByRole("button", { name: "Close", exact: true }).click();
   if (mode === "xr") {
     await hud.getByRole("button", { name: "Menu", exact: true }).click();
-    await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "look"));
+    // Enter VR stands under View. On the bar it is only in sight when the bar is at its first keys.
+    await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "view"));
     await hud
       .getByRole("button", { name: /Enter VR/ })
       .first()

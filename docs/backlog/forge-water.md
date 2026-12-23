@@ -6,7 +6,11 @@
 - **Decided:** 2026-12-22, by the owner ("yes, write the water steps into the roadmap there"): the steps below, right
   after the building designer and before shadow types and window rays.
 - **Who:** the Forge session.
-- **State (2026-12-22):** asked. Nothing is built.
+- **The look:** 2026-12-22, by the owner: "These are your visual targets for the water system. Think Crysis/Farcry 3."
+  With it came notes that put WebGL2 first, and four pictures, described [below](#how-it-should-look).
+- **State (2026-12-22):** steps 1 and 2 are built and live in the test map Palm Bay; the next release opens the rolling sea
+  for everybody's own worlds. The shore has not been measured on a Quest yet: the owner's Palm Bay runs do that, and the
+  later steps wait for them. Of step 2, wet sand is still to come.
 - **Related:** [forge-lights](forge-lights.md), [forge-pbr-materials](forge-pbr-materials.md),
   [forge-engine-areas](forge-engine-areas.md).
 
@@ -14,7 +18,45 @@
 
 - Ripples, two simple rolling waves, shoreline foam, sky reflections, rivers, waterfalls with spray, and an underwater
   view.
-- Floating things follow the flat water level. They ignore the waves (`sites/forge/src/dynamics.ts`).
+- Floating things rise and tilt with the waves (step 1).
+- A rolling sea: six waves from large to small that feel the bottom, close up, break and run up the beach (step 2).
+
+## How it should look
+
+The mood is Crysis and Far Cry 3. The owner's four pictures, in words:
+
+| Picture | What to reach |
+|---|---|
+| A heavy, dark sea | Large and small waves on top of each other. Steep crests that break into white, with foam running down their backs. Almost black in the troughs. |
+| A ship on a blue sea | Long rows of swell with fine ripples on them. The sun breaks into many small glints. The ship darkens the water beside it. |
+| A mountain lake | Nearly still. The mountains and clouds stand upside down in it, a little darker than they are. You see into the water near your feet. |
+| A bright, warm sea | Smooth turquoise swell, lighter where a wave is thin. A torn edge of foam along each front, and sun glitter on the near side. |
+
+## Three levels of water
+
+The builder sets one water. The device picks the level, and the builder can preview each. All three share the same
+settings, shore, floating and saved world.
+
+1. **Light:** moving ripples, simple waves, sky reflection, shore foam. For ponds, rivers and weak devices. Forge has
+   this today.
+2. **Rolling waves:** several waves of different sizes whose crests are pulled together (Gerstner waves), with foam on
+   the crests. The usual one on a Quest 3S.
+3. **A whole ocean:** many hundreds of waves at once (a spectrum, FFT), for strong computers. A Quest can play a short
+   loop of it that was worked out beforehand.
+
+## Rules
+
+- **WebGL2 is the way it is drawn,** never a fallback. Nothing needs WebGPU or compute shaders. Forge draws only with
+  WebGL2 already.
+- It is right in both eyes in VR.
+- No full-screen pass is required. The water doesn't read the picture behind it, and the page never waits for the graphics
+  card. The colour of deep and shallow water comes from the depth Forge already knows.
+- What floats asks the page, not the graphics card, and gets the same wave for everyone in a room. A wave worked out on the
+  graphics card only is never one that things float on.
+- **Aim: 1 to 2 ms of graphics time for water on a Quest 3S,** out of 13.9 ms for a whole frame at 72 Hz, or 11.1 ms at
+  90 Hz. This is a wish until it is measured on the headset.
+- The mirror in a calm lake is a stored picture of the surroundings. Drawing the whole scene a second time is for strong
+  computers only.
 
 ## Wanted, in this order
 
@@ -41,12 +83,27 @@ a world takes the cheaper version by itself, and the builder can preview that ve
 - Three.js Water Pro is commercial. Nothing of it is copied.
 - [Tidewater](https://github.com/dgreenheck/tidewater) (MIT) runs on WebGPU, and the Forge on WebGL. It is worth reading
   for how waves weaken near the shore and how a boat follows them.
-- [Clean-room FFT Ocean](https://github.com/booherbg/clean-room-fft-ocean) (MIT) runs on WebGL2 and recommends a desktop
-  graphics card. It is worth reading for lasting foam and for reading the water's height cheaply.
-- Code taken from either keeps its licence notice.
+- [Clean-room FFT Ocean](https://github.com/booherbg/clean-room-fft-ocean) (MIT) runs on WebGL2 and is the best one to
+  start from for the whole ocean. It names no Quest figure; its own are from an Apple M5. For floating it reads the
+  graphics card one frame late, which Forge will not do.
+- [SeedOcean](https://github.com/reed-soul/SeedOcean) (MIT) makes its ocean with WebGPU, and rolling waves with WebGL2.
+  Worth reading for those and for waves that break by depth.
+- [fft-ocean](https://github.com/jbouny/fft-ocean) (MIT, 2014) is an older WebGL ocean for Three.js.
+- None of the four says anything about VR (read 2026-12-22).
+- Code taken from any of them keeps its licence notice.
 
 ## Done looks like
 
 - Each step has a before and after measured the same way on a Quest 3S at 72 Hz.
 - Every water setting works on a flat screen and in VR.
 - A world saved before a step opens unchanged. A new look for its water is the builder's choice.
+
+## Known gaps
+
+- **Small teeth far out.** Where the points of the sheet stand two metres apart, a breaking crest still shows small peaks.
+- **Waves lose their height far off,** beyond about 25 to 50 metres, because the points there stand too far apart. The lines
+  of foam stay.
+- **On the largest maps the shore is known every five metres only,** so a small cove gets no waves of its own shape.
+
+Mended 2026-12-22: the stepped lower edge of breaking foam close to you, and the pale square of the map's own sea seen from
+above.
