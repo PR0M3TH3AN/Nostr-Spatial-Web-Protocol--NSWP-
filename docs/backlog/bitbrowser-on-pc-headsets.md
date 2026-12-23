@@ -5,7 +5,19 @@
   placement and the wrist menu.
 - **When:** "after the speed tests, lets get quest right first". Nothing starts before the Quest speed tests are done.
 - **Who:** BitBrowser; the NSWP builder for the controllers' models, finger poses and wrist menu in the kit.
-- **State:** asked, waits.
+- **State:** the target since 2026-12-23 (below). BitBrowser writes the plan; the porting waits for the Quest speed tests.
+
+## The target (2026-12-23)
+
+The owner, after hearing what is below about Linux: "Let Bitbrowser know the best new approach and have it make that our target so we
+can build each release on each platform. Build releases on our desktop and push them to GitHub. Don't build on GitHub each time."
+
+- **One engine version for the Quest, Windows and Linux,** on a newer Chromium. Recommended: 162, or 161 if it is ready sooner.
+- **Every release is built on the owner's desktop computer** from one commit, and goes to GitHub as one release with a file per
+  platform. GitHub builds nothing; it only runs a small rules check.
+- **The Quest must not get slower:** the new engine replaces the old one there only after a comparison on the headset.
+- **Signing keys stay where they are.** Windows needs Microsoft's build tools, their licence, and perhaps a signing certificate:
+  the owner's to decide, asked once, together with whatever else the plan needs from them.
 
 ## What is known (read from the code by BitBrowser, nothing built or tried)
 
