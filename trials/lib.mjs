@@ -81,7 +81,8 @@ export const JOIN_ROOM = async () => {
 /**
  * Chrome's switches for drawing with this computer's own graphics card, and for drawing without one. Not Chrome's own
  * `Vulkan` feature: without a window it fails to start, and the page loses its drawing context as it opens
- * (docs/backlog/headset-lost-context.md). WebGL goes through Vulkan all the same.
+ * (docs/backlog/headset-lost-context.md). WebGL goes through Vulkan all the same. But on the laptop each picture then takes longer, so a
+ * trial that judges times against fixed ones adds the feature back, and opens a plain page first: trials/forge-empty-room.mjs.
  */
 export const GRAPHICS = ["--enable-gpu", "--use-angle=vulkan", "--ignore-gpu-blocklist"];
 export const SOFTWARE = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
