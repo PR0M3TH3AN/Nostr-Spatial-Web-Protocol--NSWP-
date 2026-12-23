@@ -124,6 +124,7 @@ a world takes the cheaper version by itself, and the builder can preview that ve
 
 ## Known gaps
 
+- **From above, a broad and very faint square is still there** on a small map of islands.
 - **Small teeth far out.** Where the points of the sheet stand two metres apart, a breaking crest still shows small peaks.
 - **Waves lose their height far off,** beyond about 25 to 50 metres, because the points there stand too far apart. The lines
   of foam stay.

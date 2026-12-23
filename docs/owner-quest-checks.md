@@ -2271,9 +2271,8 @@ Send what you saw at 2 and 3, and the log lines.
 
 You never type an address on the Quest. Each check below starts from a door, a menu or a button.
 
-- **The Forge:** go in by its door in Cyberspace or from your list of places, then press **VR**. For a test,
-  choose **Travel → Quest tests** on the wrist. The panel stands in front of you by itself as VR begins only in a browser where
-  you've used these tests, or had saved a Forge world before 2026-12-22. **Quest tests** is also a row in Worlds.
+- **The Forge:** go in by its door in Cyberspace or from your list of places, then press **VR**. For a test, open the Forge's menu
+  on your wrist and choose **My Worlds → Performance tests**. One press on a row starts it. No panel hangs in front of you any more.
 - **BitBrowser:** update it first, **Menu → Updates → Check for updates**. The feed offers the Dev 2026-12-22-hands build.
 - **VR starts in BitBrowser now.** You, on 2026-12-22, with the build before that one: "yes it did start in vr now". If VR
   doesn't start at the first press, open the menu with the arch at the top right, press VR there, and say so.
@@ -2371,15 +2370,14 @@ What follows from it: [BitBrowser as smooth as the Quest's browser](backlog/bitb
 
 **Still wanted, when the orchestrator says a new build is ready:** part A in BitBrowser and in the Quest's own browser, on the
 same evening. **Part B is ready now:** the Forge's faster ground is live since 2026-12-22 (now Forge ec0fc1ac). Part A goes to
-BitPulse when you press Send, and the orchestrator reads it there. Part B sends nothing.
+BitPulse by itself, and the orchestrator reads it there. Part B sends nothing.
 
 **A. Bellwater, once in each browser (about four minutes)**
 
-1. In the Forge, press **VR**. On the **Quest tests** panel press **Speed test · 4 minutes**. No panel there? On the wrist choose
-   **Travel → Quest tests**; from then on the panel comes up by itself.
-2. Press **Start**, or the button that names the Quest 3S on the older sign. Look straight ahead and touch nothing. It moves
-   you between nine views, with fades. Opening the menu stops it.
-3. Read the result and press **Send**. The older sign sends by itself at the end. It should say that BitPulse received it.
+1. In the Forge, press **VR**. On your wrist choose **My Worlds → Performance tests → Speed test**.
+2. Look straight ahead and touch nothing. It begins by itself and moves you between nine views, with fades. Opening the menu stops
+   it.
+3. It says when it's done and that the result was sent. You press nothing.
 
 What it sends: the build, the headset, the refresh rate, and for each view the frame times, draws and triangles; in the new
 form also the browser with its version, and the day. No name, key or position. BitPulse keeps it for 167 hours; as with
@@ -2387,9 +2385,8 @@ any website, the server sees your internet address.
 
 **B. Sculpting fully zoomed out (about four minutes)**
 
-1. On the **Quest tests** panel press **Sculpting · 4 minutes**: it opens the map on the table, with Raise chosen and the frame
-   rate showing. No panel there yet? On the wrist: **Worlds → Performance tests → Lantern Tarn · Builders**, then **Forge →
-   Settings → Performance monitor**, **View → Fit**, and **Raise**.
+1. On your wrist choose **My Worlds → Performance tests → Sculpting**: it opens the map on the table, with Raise chosen and the
+   frame rate showing.
 2. Make three strokes with the default brush, each about a hand's length across the table.
 3. Hold **A** until the brush sphere is about 8 cm across on the table, and make three more.
 4. Say how the ground followed your hand: **instant**, **a beat behind** or **laggy**.
@@ -2513,11 +2510,9 @@ and whether either was ever in your way.
 One small cube, and a load that grows in steps. It shows how much each browser can carry before pictures come late, with none of
 the Forge's own work in the way. It sends nothing. Do it on the same evening in BitBrowser and in the Quest's own browser.
 
-1. Go to the Forge by its door in Cyberspace or from your list of places, and press **VR**. On the wrist, choose
-   **Travel → Quest tests**, if that panel isn't in front of you already.
-2. **Before you press, point at the panel.**
-   - Expect: a short white line at your hand and a small dot on the panel. Over the map: neither.
-3. **Press Empty room.** Look straight ahead and touch nothing until it says it's done.
+1. Go to the Forge by its door in Cyberspace or from your list of places, and press **VR**.
+2. On your wrist open **My Worlds → Performance tests**.
+3. **Press Empty room** in that list. Look straight ahead and touch nothing until it says it's done.
    - Expect: it starts by itself after a few seconds and counts its steps. Opening a menu stops it.
 4. **When the result stands there, take a picture of the whole panel.** Then do the same in the other browser.
 
@@ -2585,7 +2580,7 @@ can be picked up, and nothing showed which ones. Now a thin ring of light should
 
 **Say:** whether the ring came early enough to help, and whether it was ever in your way.
 
-## 125. Palm Bay: the new trees, land and sea, in both browsers (about twelve minutes in each; live since 2026-12-22, Forge c59d5a9d)
+## 125. Palm Bay: the new trees, land and sea, in both browsers (about ten minutes in each; live since 2026-12-22, new way to start it in Forge 050fc0f4)
 
 **What this is about.** You asked on 22 December for a test world for the new trees, terrain and water, so that your laptop can
 stand in for the Quest. This is it: an island with surf on a beach, coconut palms, a jungle, and a hill with full-size oaks
@@ -2596,22 +2591,22 @@ most changes can be tried on the laptop alone. None of it has been in a real hea
 evening. In BitBrowser, first install the newest version: **Menu → Updates**. Leave "Overlap frames in VR worlds" as it is:
 off. **If BitBrowser doesn't open, don't uninstall it.** Use only the Quest's own browser, and say so.
 
-1. Go to the Forge by its door in Cyberspace or from your list of places, and press **VR**. If the panel **Quest tests** isn't in
-   front of you, look at the menu on your wrist and choose **Travel → Quest tests**.
-2. **First the old map, once:** point at **Speed test · 4 minutes** and pull the trigger. On the page that opens, press **Start**, look
-   straight ahead and touch nothing. When the result stands there, press **Send to BitPulse**, then **Back to Forge**. We know
-   this map already, so it shows whether today's run can be compared with the earlier ones.
-3. **Now the new one:** point at **Trees, land and sea · 4 minutes**, the first button, and pull the trigger. Another page opens.
-   - **Right:** you stand on a beach and look out at the breakers, with the panel in front of you. If you are back on a flat page,
-     press **VR** again.
-4. Press **Start**, look straight ahead and touch nothing. It moves you through nine places in about 90 seconds.
-   - Opening a menu stops it. Then press **Start again**.
-5. When the result stands there, press **Send to BitPulse**. If it asks which Quest you have, choose it first.
-   - **Right:** it says that BitPulse received it. **Wrong:** it says it was refused. Take a picture of the panel instead.
-6. **Once more from the start:** go back to the Forge, open **Trees, land and sea** again, and repeat 4 and 5. Two runs show how much
-   the numbers move by themselves.
-7. Do all of it in the other browser, the old map too.
-8. If you like, walk about afterwards: along the beach, into the palms, up the hill.
+1. Go to the Forge by its door in Cyberspace or from your list of places, and press **VR**.
+2. **First the old map, once:** on your wrist open **My Worlds → Performance tests** and press **Speed test**. Look straight ahead and
+   touch nothing. It begins by itself. We know this map already, so it shows whether today's run can be compared with earlier ones.
+   - It speaks up when it's done. To read the whole result, look at your wrist and open **Forge**.
+   - The first time, it may ask there which Quest you have. Choose it, and the result goes. You are asked once.
+   - **Right:** it says that it's done and that the result was sent. **Wrong:** it says that it wasn't. It is kept then, and stands
+     beside the tests with **Send again**.
+3. **Now the new one:** on your wrist, **Back to Forge**, then **My Worlds → Performance tests → Trees, land and sea**. You stand on a
+   beach and look out at the breakers. It begins by itself and moves you through nine places in about 90 seconds.
+   - If you are back on a flat page, press **VR** again. Opening a menu stops the test; then choose **Run it again**.
+4. **Once more:** choose **Run it again**. Two runs show how much the numbers move by themselves.
+5. Do all of it in the other browser, the old map too.
+6. If you like, walk about afterwards: along the beach, into the palms, up the hill.
+
+**While you are there:** open **My Worlds** once where you have a large world of your own, and notice whether the picture stops for a
+moment. It looks through your unsaved drawings now, and that hasn't been tried on a Quest.
 
 **Say:** which browser you used first, and anything that looked wrong: waves that jump or cut through the sand, trees that change
 as you come near, ground that flickers, or a place where turning your head felt rough.
