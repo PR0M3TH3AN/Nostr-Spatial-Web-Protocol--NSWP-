@@ -9,7 +9,7 @@
   agreed by the Forge and BitLogin (`file-save-batch`). The kit's `signer.saveFiles` is built, on NSWP branch
   `forge-one-press-batch`; BitLogin's signer side is on its `feat/one-press-batch`; the Forge's one-press publish loop
   is on `claude/forge-publish-loop`.
-- **Related:** [forge-engine-areas](forge-engine-areas.md), [forge-worlds-are-bitportal-worlds](forge-worlds-are-bitportal-worlds.md),
+- **Related:** [forge-what-my-level-is-made-of](forge-what-my-level-is-made-of.md) (part 2 below, asked again and wider on 2026-12-23), [forge-engine-areas](forge-engine-areas.md), [forge-worlds-are-bitportal-worlds](forge-worlds-are-bitportal-worlds.md),
   [stay-in-the-3d-world](../../docs/backlog/README.md).
 
 ## Wanted
