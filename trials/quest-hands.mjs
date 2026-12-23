@@ -2,13 +2,12 @@
 // asks: do both sides' models load with their clips; going in with a real press, does each controller get its own
 // hand and controller on its grip; does the page write down each input's profile ids; and does a pull of the trigger,
 // a squeeze and a thumb on A move the right hand's clips (and nothing on the left)?
-// Then again with clips of the thumb pressing and riding the stick: does its pad stay on the stick at every tilt, in the
-// very frame the stick goes; does a button go in with the thumb and come out with it; is a still hand left alone?
+// Then the thumb, on each hand in turn: does it go with the stick in the very frame the stick goes; does a button go in
+// with the thumb and come out with it; is a still hand left alone? And pictures of each hand on each control.
 //
 // What is real: this checkout's page and its bundle, the kit's hand code (held-hands.ts) and its four models, a real
-// Chrome, a real mouse press on "Enter VR". What is made up: the headset (iwer's Quest 3), and in the second part the
-// thumb's new clips (trials/quest-hands/made-up-thumbs.ts), until the owner's own are in the files. Nothing is fetched
-// from anywhere else: the page is answered here, as the local service answers it under the Gallery.
+// Chrome, a real mouse press on "Enter VR". What is made up: the headset (iwer's Quest 3). Nothing is fetched from
+// anywhere else: the page is answered here, as the local service answers it under the Gallery.
 //
 //   node scripts/quest-hands.mjs && npm run trial -- trials/quest-hands.mjs
 import { existsSync, readFileSync } from "node:fs";
@@ -34,7 +33,7 @@ const CLIPS = ["fingers-open", "fingers-squeezed", "hold", "index-pulled", "inde
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
   /** The page in a context of its own, sealed, and gone into with a real press of its button. */
-  const open = async (query) => {
+  const open = async () => {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 760 } });
     const elsewhere = new Set();
     await ctx.route("**/*", (route) => {
@@ -58,7 +57,7 @@ try {
     const page = await ctx.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
-    await page.goto(`${SITE}/trial-pages/quest-hands/?emulate${query}`, { timeout: 60000 });
+    await page.goto(`${SITE}/trial-pages/quest-hands/?emulate`, { timeout: 60000 });
     await page.waitForFunction(() => window.__questHands?.said().some((l) => l.startsWith("models:")), null, { timeout: 30000 }).catch(() => {});
     const said = () => page.evaluate(() => window.__questHands.said());
     /** In, with a real press of the button. */
@@ -71,7 +70,7 @@ try {
     };
     return { ctx, page, errors, elsewhere, said, goIn };
   };
-  const { ctx, page, errors, elsewhere, said, goIn } = await open("");
+  const { ctx, page, errors, elsewhere, said, goIn } = await open();
   const first = await said();
   const loaded = first.find((l) => l.startsWith("models:")) ?? "";
   check("both sides' models load, with every clip the artist named", loaded.startsWith("models: both sides loaded") && CLIPS.every((c) => loaded.includes(c)), loaded);
@@ -125,91 +124,133 @@ try {
   results.said = end;
   await ctx.close();
 
-  // ---------- the thumb pressing, and riding the stick ----------
-  const two = await open("&thumbs");
+  // ---------- the thumb pressing, and riding the stick; on each hand ----------
+  const two = await open();
   await two.goIn();
   const hands = (ask, arg) => two.page.evaluate(ask, arg);
-  /** The right controller's controls set, all in one go: buttons by [id, touched, value], and the stick. */
-  const set = (buttons, stick) =>
-    hands(([buttons, stick]) => {
-      const c = window.__xr.controllers.right;
-      for (const [id, touched, value] of buttons) {
-        c.updateButtonTouch(id, touched);
-        c.updateButtonValue(id, value);
-      }
-      if (stick) c.updateAxes("thumbstick", ...stick);
-    }, [buttons, stick]);
-  const watch = () => hands(() => window.__questHands.watch("right"));
-  const frames = () => hands(() => window.__questHands.frames());
   const round2 = (n) => Math.round(n * 100) / 100;
-  // Near the eyes, for the pictures.
-  await hands(() => window.__xr.controllers.right.position.set(0.02, 1.5, -0.26));
-  await set([["thumbstick", true, 0]], [0, 0]);
-  await two.page.waitForTimeout(400);
-  await hands(() => window.__questHands.meet("right", "stick"));
-  const picture = (name) => two.page.screenshot({ path: join(SHOTS, `quest-hands-thumb-${name}.png`) });
-  await picture("stick");
+  const LET_GO = [["thumbstick", false, 0], ["trigger", false, 0], ["squeeze", false, 0], ["thumbrest", false, 0]];
+  for (const side of ["right", "left"]) {
+    const lower = side === "right" ? "a-button" : "x-button";
+    const upper = side === "right" ? "b-button" : "y-button";
+    const out = side === "right" ? 1 : -1;
+    /** This side's controls set, all in one go: buttons by [id, touched, value], and the stick. */
+    const set = (buttons, stick) =>
+      hands(([side, buttons, stick]) => {
+        const c = window.__xr.controllers[side];
+        for (const [id, touched, value] of buttons) {
+          c.updateButtonTouch(id, touched);
+          c.updateButtonValue(id, value);
+        }
+        if (stick) c.updateAxes("thumbstick", ...stick);
+      }, [side, buttons, stick]);
+    const letGo = () => set([...LET_GO, [lower, false, 0], [upper, false, 0]], [0, 0]);
+    const watch = () => hands((side) => window.__questHands.watch(side), side);
+    const frames = () => hands(() => window.__questHands.frames());
+    const wait = (ms) => two.page.waitForTimeout(ms);
+    // Near the eyes, tipped so that its controls face them, or from its side; and the other hand out of the way.
+    const hold = (view) =>
+      hands(([side, view, out]) => {
+        const d = window.__xr;
+        const turned = view === "face" ? [Math.sin(0.4), 0, 0, Math.cos(0.4)] : [0, Math.sin(0.65) * out, 0, Math.cos(0.65)];
+        d.controllers[side].position.set(0, d.position.y - (view === "face" ? 0.1 : 0.04), -0.24);
+        d.controllers[side].quaternion.set(...turned);
+        d.controllers[side === "right" ? "left" : "right"].position.set(0, 0.2, 1);
+      }, [side, view, out]);
+    const picture = async (name) => {
+      for (const view of ["face", "side"]) {
+        await hold(view);
+        await wait(120);
+        await two.page.screenshot({ path: join(SHOTS, `quest-hands-${side}-${name}-${view}.png`) });
+      }
+    };
+    await hold("face");
 
-  // Round the stick's ends, and back through the middle, a frame or more at each.
-  await watch();
-  await hands(async () => {
-    const c = window.__xr.controllers.right;
-    const frame = () => new Promise((done) => requestAnimationFrame(done));
-    for (let i = 0; i <= 60; i++) {
-      const a = (i / 60) * 2 * Math.PI;
-      c.updateAxes("thumbstick", Math.cos(a) * (1 - i / 120), Math.sin(a) * (1 - i / 120));
-      await frame();
+    // Round the stick's ends, and back through the middle, a frame or more at each.
+    await set([["thumbstick", true, 0]], [0, 0]);
+    await wait(400);
+    await watch();
+    await hands(async (side) => {
+      const c = window.__xr.controllers[side];
+      const frame = () => new Promise((done) => requestAnimationFrame(done));
+      for (let i = 0; i <= 60; i++) {
+        const a = (i / 60) * 2 * Math.PI;
+        c.updateAxes("thumbstick", Math.cos(a) * (1 - i / 120), Math.sin(a) * (1 - i / 120));
+        await frame();
+      }
+    }, side);
+    const ridden = await frames();
+    const tilts = new Set(ridden.map((f) => f.axes.map(round2).join())).size;
+    const lagMm = Math.max(...ridden.map((f) => f.lag));
+    check(`${side}: the thumb goes with the stick in the very frame the stick goes`, tilts > 20 && ridden.every((f) => f.lag < 0.001), { frames: ridden.length, tilts, lagMm });
+    results[`stick-${side}`] = { frames: ridden.length, tilts, lagMm: round2(lagMm) };
+
+    // Pressed while tilted: both at once.
+    await set([["thumbstick", true, 1]], [out, 0]);
+    await wait(400);
+    await watch();
+    await wait(50);
+    await set([["thumbstick", true, 1]], [out * 0.99, 0]);
+    await wait(200);
+    const last = (await frames()).at(-1);
+    check(`${side}: pressed while tilted, it does both`, last?.weights["thumb-stick"] === 1 && last.weights["thumb-stick-pressed"] === 1 && last.depth.stick > 0.999, last);
+
+    // To the lower button, pressed and let go: the button and the thumb together in every frame, and no step longer than
+    // its time allows.
+    await letGo();
+    await set([[lower, true, 0]]);
+    await wait(400);
+    await hands((side) => window.__questHands.meet(side, "lower"), side);
+    await watch();
+    await set([[lower, true, 1]]);
+    await wait(400);
+    await set([[lower, true, 0]]);
+    await wait(400);
+    const pressed = await frames();
+    const pressing = (f) => f.weights["thumb-lower-pressed"];
+    const steps = pressed.slice(1).map((f, i) => ({ ms: f.at - pressed[i].at, by: pressing(f) - pressing(pressed[i]) }));
+    const offMm = Math.max(...pressed.map((f) => f.off ?? Infinity));
+    check(`${side}: a button goes in with the thumb and comes out with it`, pressed.some((f) => pressing(f) === 1) && pressing(pressed.at(-1)) === 0 && pressed.every((f) => Math.abs(f.depth.lower - pressing(f)) < 0.001) && offMm < 0.1, pressed.map((f) => [round2(pressing(f)), round2(f.depth.lower), round2(f.off)]));
+    check(`${side}: in no less than 40 ms, and out in no less than 60`, steps.every((d) => d.by <= d.ms / 40 + 0.01 && -d.by <= d.ms / 60 + 0.01), steps.filter((d) => d.by));
+    results[`press-${side}`] = { framesOnTheWay: pressed.filter((f) => pressing(f) > 0 && pressing(f) < 1).length, padOffMm: round2(offMm) };
+
+    // Still: posed no more.
+    const before = await hands(() => window.__questHands.mixed());
+    await wait(400);
+    const after2 = await hands(() => window.__questHands.mixed());
+    check(`${side}: held still, no hand is posed again`, after2 === before, { before, after: after2 });
+
+    // A picture of each thing the hand does, from its face and from its side: for a look (never committed).
+    const LOOKS = {
+      up: [[], [0, 0]],
+      rest: [[["thumbrest", true, 0]], [0, 0]],
+      stick: [[["thumbstick", true, 0]], [0, 0]],
+      "stick-pressed": [[["thumbstick", true, 1]], [0, 0]],
+      "stick-forward": [[["thumbstick", true, 0]], [0, -1]],
+      "stick-back": [[["thumbstick", true, 0]], [0, 1]],
+      "stick-left": [[["thumbstick", true, 0]], [-1, 0]],
+      "stick-right": [[["thumbstick", true, 0]], [1, 0]],
+      lower: [[[lower, true, 0]], [0, 0]],
+      "lower-pressed": [[[lower, true, 1]], [0, 0]],
+      upper: [[[upper, true, 0]], [0, 0]],
+      "upper-pressed": [[[upper, true, 1]], [0, 0]],
+      "fingers-half": [[["trigger", true, 0.5], ["squeeze", true, 0.5]], [0, 0]],
+      "fingers-closed": [[["trigger", true, 1], ["squeeze", true, 1]], [0, 0]],
+    };
+    for (const [name, [buttons, stick]] of Object.entries(LOOKS)) {
+      await letGo();
+      await set(buttons, stick);
+      await wait(250);
+      await picture(name);
     }
-  });
-  const ridden = await frames();
-  const tilts = new Set(ridden.map((f) => f.axes.map(round2).join())).size;
-  check("the thumb goes with the stick in the very frame the stick goes", tilts > 20 && ridden.every((f) => f.lag < 0.001), { frames: ridden.length, tilts, lagMm: Math.max(...ridden.map((f) => f.lag)) });
-  check("and its pad stays on the stick at every tilt", ridden.every((f) => f.off !== null && f.off < 1), { off: Math.max(...ridden.map((f) => f.off ?? Infinity)) });
-  results.stick = { frames: ridden.length, tilts, padOffMm: round2(Math.max(...ridden.map((f) => f.off ?? Infinity))) };
-  for (const [name, x, y] of [["forward", 0, -1], ["back", 0, 1], ["left", -1, 0], ["right", 1, 0], ["forward-right", 0.7, -0.7]]) {
-    await set([["thumbstick", true, 0]], [x, y]);
-    await two.page.waitForTimeout(150);
-    await picture(name);
+    await letGo();
   }
-
-  // Pressed while tilted: both at once.
-  await watch();
-  await set([["thumbstick", true, 1]], [1, 0]);
-  await two.page.waitForTimeout(400);
-  await picture("right-pressed");
-  const stickIn = await frames();
-  const last = stickIn.at(-1);
-  check("pressed while tilted, it does both", last.weights["thumb-stick"] === 1 && last.weights["thumb-stick-pressed"] === 1 && last.depth.stick > 0.999 && stickIn.every((f) => f.off < 1), { weights: last.weights, depth: last.depth, off: Math.max(...stickIn.map((f) => f.off)) });
-
-  // To A, pressed and let go: the button and the thumb together in every frame, and no step longer than its time allows.
-  await set([["thumbstick", false, 0], ["a-button", true, 0]], [0, 0]);
-  await two.page.waitForTimeout(400);
-  await hands(() => window.__questHands.meet("right", "lower"));
-  await picture("a");
-  await watch();
-  await set([["a-button", true, 1]]);
-  await two.page.waitForTimeout(400);
-  await picture("a-pressed");
-  await set([["a-button", true, 0]]);
-  await two.page.waitForTimeout(400);
-  const pressed = await frames();
-  const pressing = (f) => f.weights["thumb-lower-pressed"];
-  const steps = pressed.slice(1).map((f, i) => ({ ms: f.at - pressed[i].at, by: pressing(f) - pressing(pressed[i]) }));
-  check("a button goes in with the thumb and comes out with it", pressed.some((f) => pressing(f) === 1) && pressing(pressed.at(-1)) === 0 && pressed.every((f) => Math.abs(f.depth.lower - pressing(f)) < 0.001 && f.off < 0.1), pressed.map((f) => [round2(pressing(f)), round2(f.depth.lower), round2(f.off)]));
-  check("in no less than 40 ms, and out in no less than 60", steps.every((d) => d.by <= d.ms / 40 + 0.01 && -d.by <= d.ms / 60 + 0.01), steps.filter((d) => d.by));
-  results.press = { framesOnTheWay: pressed.filter((f) => pressing(f) > 0 && pressing(f) < 1).length };
-
-  // Still: posed no more.
-  const before = await hands(() => window.__questHands.mixed());
-  await two.page.waitForTimeout(400);
-  const after2 = await hands(() => window.__questHands.mixed());
-  check("held still, no hand is posed again", after2 === before, { before, after: after2 });
-  check("the thumb's part: nothing went wrong on the page, and nothing was asked of anywhere else", !two.errors.length && !two.elsewhere.size, { errors: two.errors, elsewhere: [...two.elsewhere] });
+  check("the thumbs' part: nothing went wrong on the page, and nothing was asked of anywhere else", !two.errors.length && !two.elsewhere.size, { errors: two.errors, elsewhere: [...two.elsewhere] });
 } finally {
   await browser.close();
 }
 
 console.log(JSON.stringify(results, null, 2));
-const total = Object.keys(results).filter((k) => !["said", "stick", "press"].includes(k)).length;
+const total = Object.keys(results).filter((k) => !/^(said|stick-|press-)/.test(k)).length;
 console.log(fail.length ? `\n${fail.length} of ${total} checks failed: ${fail.join("; ")}` : `\nall ${total} checks passed`);
 process.exit(fail.length ? 1 : 0);

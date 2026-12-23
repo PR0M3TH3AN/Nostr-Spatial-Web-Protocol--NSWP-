@@ -9,12 +9,11 @@
 //
 // Fetches nothing but its own files and the kit's four models, which every world serves at /hands/kit/. Sends
 // nothing and keeps nothing. With ?emulate, a made-up Quest (iwer) stands in for a real one, for trials/quest-hands.mjs.
-// With ?thumbs, the hands are given made-up clips of the thumb pressing and riding the stick (made-up-thumbs.ts).
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { buildHeldHand, thumbOn, type HeldModel } from "../../packages/sdk/src/held-hands.js";
 import { rideThumb, THUMB_POSE, THUMB_RIDE_SIDE } from "../../packages/sdk/src/held-thumb.js";
-import { madeUpThumbs, padOff, padOn, type Pad } from "./made-up-thumbs.js";
+import { padOff, padOn, type Pad } from "./pads.js";
 
 type Side = "left" | "right";
 
@@ -61,15 +60,9 @@ type Model = { held: HeldModel; clips: string[]; pad: Pad | null; ride: Float64A
 const loader = new GLTFLoader();
 const load = (u: string) => new Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>((ok, no) => loader.load(u, ok as never, undefined, no));
 const models: Partial<Record<Side, Model>> = {};
-const withThumbs = new URLSearchParams(location.search).has("thumbs");
 
 async function makeSide(side: Side): Promise<void> {
   const [ctl, hand] = await Promise.all([load(`/hands/kit/controller-${side}.glb`), load(`/hands/kit/hand-${side}.glb`)]);
-  // Made up from the file as it is, in place of any of its own by the same names.
-  if (withThumbs) {
-    const made = madeUpThumbs(ctl, hand);
-    hand.animations = [...hand.animations.filter((c) => !made.some((m) => m.name === c.name)), ...made];
-  }
   const held = buildHeldHand(ctl, hand, side, () => {});
   held.group.visible = false;
   // The ride as the file has it, read here again, to hold each frame's thumb to.

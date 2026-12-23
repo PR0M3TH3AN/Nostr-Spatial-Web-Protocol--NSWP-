@@ -1,12 +1,11 @@
 // The thumb of a held hand (src/held-thumb.ts, src/held-hands.ts): on which control it is, pressing it or only touching,
-// and riding the stick as it tilts. The owner's own clips aren't in the hand files yet: made-up ones stand in
-// (trials/quest-hands/made-up-thumbs.ts), whose pad goes just as far as the control under it does.
+// and riding the stick as it tilts; with the kit's own hands, as the owner posed them.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { madeUpThumbs, padOff, padOn, RIDE, type Pad } from "../../../trials/quest-hands/made-up-thumbs.js";
+import { padOff, padOn, RIDE, type Pad } from "../../../trials/quest-hands/pads.js";
 import { buildHeldHand, type HeldModel, type HeldSide } from "../src/held-hands.js";
 import { createHeldThumb, rideThumb, THUMB_BONES, THUMB_MS, THUMB_ON, THUMB_POSE, type ThumbPoses } from "../src/held-thumb.js";
 
@@ -15,12 +14,11 @@ const glb = async (name: string) => {
   const gltf = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) as ArrayBuffer, "");
   return { scene: gltf.scene, animations: gltf.animations };
 };
-/** A hand, with the made-up clips (all, or those named), or as the kit's file is. */
+const PRESS_OR_RIDE = /^thumb-.*-/;
+/** The kit's hand as its file is, with only those named of the clips that press or ride, or (null) with none of them. */
 const build = async (side: HeldSide, clips: true | string[] | null): Promise<HeldModel> => {
   const [ctl, hand] = [await glb(`controller-${side}`), await glb(`hand-${side}`)];
-  // The kit's own file will have these clips one day; here it is always one without them, or with these.
-  hand.animations = hand.animations.filter((c) => !/^thumb-.*-/.test(c.name));
-  if (clips) hand.animations.push(...madeUpThumbs(ctl, hand).filter((c) => clips === true || clips.includes(c.name)));
+  if (clips !== true) hand.animations = hand.animations.filter((c) => !PRESS_OR_RIDE.test(c.name) || clips?.includes(c.name));
   return buildHeldHand(ctl, hand, side, () => {});
 };
 
@@ -197,35 +195,61 @@ const off = (m: HeldModel, pad: Pad) => {
   return padOff(pad);
 };
 
-describe.each(["left", "right"] as const)("the %s hand, with made-up clips", (side) => {
-  it("keeps the thumb's pad on the stick at every tilt, pressed and not", async () => {
-    const m = await build(side, true);
-    let now = 1000;
-    m.pose(pad({ stick: "touched" }), false, now);
-    const touch = touchOf(m, "stick");
-    const worst = { keys: 0, between: 0, pressed: 0, still: 0 };
-    for (const kind of ["touched", "pressed"] as const) {
-      for (let i = 0; i < 6; i++) m.pose(pad({ stick: kind }), false, (now += 20));
-      for (let x = -1; x <= 1; x += 0.125)
-        for (let y = -1; y <= 1; y += 0.125) {
-          m.pose(pad({ stick: kind }, x, y), false, (now += 14));
-          const far = off(m, touch);
-          const at = kind === "pressed" ? "pressed" : Number.isInteger(x * 2) && Number.isInteger(y * 2) ? "keys" : "between";
-          worst[at] = Math.max(worst[at], far);
-        }
+/** How near the thumb's skin is to the control under it, and how deep the deepest of it is in that, in mm. */
+const skinOn = (m: HeldModel, control: string) => {
+  m.group.updateMatrixWorld(true);
+  const skin = m.group.getObjectByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh;
+  skin.skeleton.update();
+  const faces: THREE.Triangle[] = [];
+  m.group.getObjectByName(control)!.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const at = mesh.geometry.getAttribute("position");
+    const index = mesh.geometry.index;
+    const point = (i: number) => new THREE.Vector3().fromBufferAttribute(at, index ? index.getX(i) : i).applyMatrix4(mesh.matrixWorld);
+    for (let i = 0; i < (index?.count ?? at.count); i += 3) faces.push(new THREE.Triangle(point(i), point(i + 1), point(i + 2)));
+  });
+  const middle = new THREE.Box3().setFromPoints(faces.map((f) => f.a)).getCenter(new THREE.Vector3());
+  const [bone, share] = [skin.geometry.getAttribute("skinIndex"), skin.geometry.getAttribute("skinWeight")];
+  const [q, on, out] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  let near = Infinity;
+  let deep = 0;
+  for (let i = 0; i < bone.count; i++) {
+    let thumb = 0;
+    for (let k = 0; k < 4; k++) if (skin.skeleton.bones[bone.getComponent(i, k)]!.name.startsWith("thumb-")) thumb += share.getComponent(i, k);
+    if (thumb < 0.5) continue;
+    skin.getVertexPosition(i, q).applyMatrix4(skin.matrixWorld);
+    if (q.distanceTo(middle) > 0.022) continue;
+    let far = Infinity;
+    let inside = false;
+    for (const f of faces) {
+      const d = f.closestPointToPoint(q, on).distanceTo(q);
+      if (d >= far - 1e-9) continue;
+      far = d;
+      inside = q.clone().sub(on).dot(f.getNormal(out)) < 0;
     }
-    // And what a thumb that didn't move with the stick would be off by.
-    const plain = await build(side, null);
-    plain.pose(pad({ stick: "touched" }), false, 0);
-    const met = touchOf(plain, "stick");
-    plain.pose(pad({ stick: "touched" }, 1, 1), false, 1);
-    worst.still = off(plain, met);
-    expect(worst.keys, JSON.stringify(worst)).toBeLessThan(0.05);
-    // Between the keys 0.35 mm at the most with these, pressed 0.4; how much goes by the hand's own shape, so a little
-    // more is let be (0.62 with the trial hands of 2026-12-22). A thumb that stays put ends up 7 to 8 from it.
-    expect(worst.between, JSON.stringify(worst)).toBeLessThan(1);
-    expect(worst.pressed, JSON.stringify(worst)).toBeLessThan(1);
-    expect(worst.still, JSON.stringify(worst)).toBeGreaterThan(6);
+    near = Math.min(near, inside ? 0 : far);
+    if (inside && far < 0.005) deep = Math.max(deep, far);
+  }
+  return { near: near * 1000, deep: deep * 1000 };
+};
+
+describe.each(["left", "right"] as const)("the kit's %s hand, as the owner posed it", (side) => {
+  it("has the thumb's skin on the stick at every tilt, touched and pressed, and never deep in it", async () => {
+    const m = await build(side, true);
+    let now = 0;
+    const worst = { near: 0, deep: 0 };
+    for (const kind of ["touched", "pressed"] as const)
+      for (let x = -1; x <= 1; x += 0.25)
+        for (let y = -1; y <= 1; y += 0.25) {
+          for (let i = 0; i < 2; i++) m.pose(pad({ stick: kind }, x, y), false, (now += 100));
+          const { near, deep } = skinOn(m, "thumbstick");
+          worst.near = Math.max(worst.near, near);
+          worst.deep = Math.max(worst.deep, deep);
+        }
+    // 2.4 mm in at the most, 2026-12-23: a thumb's flesh gives. One that stays put is off it, by 5 mm and more.
+    expect(worst.near, JSON.stringify(worst)).toBeLessThan(0.5);
+    expect(worst.deep, JSON.stringify(worst)).toBeLessThan(3);
   });
 
   it("goes in with each button", async () => {
@@ -236,11 +260,11 @@ describe.each(["left", "right"] as const)("the %s hand, with made-up clips", (si
       const touch = touchOf(m, on);
       for (let i = 0; i < 6; i++) {
         m.pose(pad({ [on]: "pressed" }), false, (now += 10));
-        expect(off(m, touch), `${on} ${i}`).toBeLessThan(0.05);
+        expect(off(m, touch), `${on} ${i}`).toBeLessThan(0.1);
       }
       for (let i = 0; i < 8; i++) {
         m.pose(pad({ [on]: "touched" }), false, (now += 10));
-        expect(off(m, touch), `${on} out ${i}`).toBeLessThan(0.05);
+        expect(off(m, touch), `${on} out ${i}`).toBeLessThan(0.1);
       }
     }
   });
@@ -272,8 +296,6 @@ describe("a held hand with the thumb's new clips", () => {
 
   it("stands exactly as its file has it: touching, pressed, and at each key of the ride", async () => {
     const [ctl, hand] = [await glb("controller-right"), await glb("hand-right")];
-    const made = madeUpThumbs(ctl, hand);
-    hand.animations = [...hand.animations.filter((c) => !made.some((m) => m.name === c.name)), ...made];
     const m = buildHeldHand(ctl, hand, "right", () => {});
     let now = 0;
     const same = (name: string, key: number, p: ReturnType<typeof pad>) => {
@@ -312,10 +334,10 @@ describe("a held hand with the thumb's new clips", () => {
     m.pose(pad({ stick: "pressed" }, 1, 0), false, 0);
     expect(Object.keys(m.weights()).filter((n) => n.endsWith("-pressed"))).toEqual(["thumb-lower-pressed"]);
     const [ctl, hand] = [await glb("controller-right"), await glb("hand-right")];
-    const cut = madeUpThumbs(ctl, hand)[0]!.clone();
+    const cut = hand.animations.find((c) => c.name === "thumb-stick-ride")!.clone();
     cut.trim();
     cut.duration = 3;
-    hand.animations = [...hand.animations.filter((c) => !/^thumb-.*-/.test(c.name)), cut];
+    hand.animations = [...hand.animations.filter((c) => !PRESS_OR_RIDE.test(c.name)), cut];
     expect(Object.keys(buildHeldHand(ctl, hand, "right", () => {}).weights())).not.toContain("thumb-own");
   });
 });

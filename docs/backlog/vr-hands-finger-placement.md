@@ -82,16 +82,19 @@ photo of his hand on the controller.
 
 - **The kit's half is built** (`packages/sdk/src/held-thumb.ts`): four more clips, by name, in the hand files, three of
   the thumb pressing and `thumb-stick-ride`, its poses at 25 tilts of the stick (`docs/controls-kit.md`, "The kit's held
-  hands"). Files without them are moved as before, so nothing changes for anyone until the owner's poses are in.
+  hands"). A file without them is moved as before.
+- **The owner's own poses are in both hand files** (2026-12-23: "ok i saved the finger poses, build them in";
+  bitportal-art d5972fd5). New are the thumb on the stick, A, B and the rest, and pressing the stick. The open fingers and
+  the resting index finger are saved as they were on 2026-12-04.
 - **Why 25 and not only the ends:** the thumb curls more the further the stick leans. With the ends alone it sank 1.5 to
   2.4 mm into the stick or off it halfway (measured in the poser).
-- **What it does with made-up clips:** the thumb's pad stays within 0.4 mm of its place on the stick at every tilt, pressed
-  or not. Today's thumb, which stays put, ends up 8.4 mm from it.
-- **For the poses:** on the stick the thumb is nearly straight. With the stick forward its joints alone fall 2.2 to
-  2.4 mm short of the same place on it, so there the thumb slides on the stick, or its first bone comes along.
+- **Measured with his poses,** skin against the controller's surface: on the stick the thumb is on it at every tilt, and
+  2.4 mm in at the deepest; on B and Y 1.7 mm in; on A and X 1.4 mm short of the button, the thumb lying toward B.
+  Before, it floated 4.5 to 7 mm off all of them. Pressing a button moves the thumb 1.1 to 1.2 mm, with the button.
+- **With the stick forward** the thumb slides on it, up to 5 mm from where it touched: its joints don't reach further.
 - **Seen by the wearer alone.** Other people in a room, the Docents and the Godot add-on draw simpler hands with no thumb
   clips.
-- **Next:** the owner's poses, baked into both files; then his Quest.
+- **Next:** his Quest, once it is in a release.
 
 ## It must not
 
