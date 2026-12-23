@@ -900,7 +900,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     ["palmbay640", "palmbay640", "nature", "Trees, land and sea · Palm Bay 640 m"],
   ]);
   add({ id: "fg-test-sculpt", icon: "raise", label: "Sculpting · Lantern Tarn", hidden: () => main() || !f.sculptTest, act: () => f.sculptTest?.() });
-  pages(others, [["order", "stress640", "order", "Drawing order · BitBrowser only"]]);
+  pages(others, [
+    ["order", "stress640", "order", "Drawing order · BitBrowser only"],
+    ["size", "stress640", "size", "Smaller picture · BitBrowser only"],
+  ]);
   add({
     id: "fg-test-room", icon: "vr", label: "Empty room · two browsers compared, sends nothing", hidden: others,
     act: () => void leaveFor("/empty-room/", "Opening the empty room…", "starting a performance test"),

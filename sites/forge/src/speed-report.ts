@@ -2,6 +2,7 @@ import { isTestMap } from "./test-maps.js";
 import { runningBuild } from "nswp-sdk/three";
 import { loadTest, partsOf, vrOf, workAdded, type Parts, type Steps } from "./added-load.js";
 import type { Order } from "./ground-order.js";
+import { sizeSent, sizeTest, type SizePart } from "./size-test.js";
 import { HeadsetLoad, soon, type Load } from "./headset-load.js";
 import { here, inBitBrowser, loadLine, namedQuest, quests, ranLine, type Quest, type Ran } from "./ran.js";
 import type { UiAction } from "nswp-sdk/ui";
@@ -179,6 +180,10 @@ export class DrawnRun {
   get chip() {
     return this.chips.at(-1) ?? null;
   }
+  /** Whether the browser overlapped its frames, once `end` was called. Null is "not known". */
+  get overlap() {
+    return vrOf(this.working.vr)?.overlapFrames ?? null;
+  }
   /** One clock for the whole run: the browser's if it measured anything, with nothing where it didn't, else the page's own. */
   finish(rows: ReadoutRow[]): { rows: ReadoutRow[]; more: Measured } {
     const drawn = { ...(this.page ?? nothing), ...known(this.told ?? nothing) }, { visit, load } = this;
@@ -325,6 +330,15 @@ export function orderReport(r: Readout, more: Measured, drawOrders: Order[] | nu
   const { keep: _, rows: __, ...top } = whole;
   return { ...top, v: 8 as const, test: "order" as const, map: "bellwater640" as const, graphics: "bitbrowser" as const, drawOrders };
 }
+/** The smaller-picture test's: what is said of its first part, then each part's picture and its three views. */
+export function sizeReport(r: Readout, more: Measured, parts: readonly SizePart[], choice: { ran: Ran }, build = runningBuild()) {
+  const sent = sizeSent(parts), [first] = parts;
+  const whole = sent && r.mapName === "bellwater640" && speedReport(r, { ...more, drawn: first.drawn, visit: first.visit, graphics: "bitbrowser" }, { ...choice, keep: false }, build);
+  if (!whole) return;
+  const { keep: _, rows: __, ...top } = whole;
+  return { ...top, load: null as Load | null, v: 9 as const, test: "size" as const, map: "bellwater640" as const, graphics: "bitbrowser" as const, ...sent };
+}
+export type SizeReport = NonNullable<ReturnType<typeof sizeReport>>;
 export type OrderReport = NonNullable<ReturnType<typeof orderReport>>;
 export type SpeedReport = NonNullable<ReturnType<typeof speedReport>>;
 export type StepsReport = NonNullable<ReturnType<typeof stepsReport>>;
@@ -343,16 +357,16 @@ export class SpeedShare {
   private result?: Result;
   constructor(private readonly kit: WorldKit, private readonly forge: Forge) {}
   /** A test ran to its end. Its result goes at once, or as soon as they have said which Quest it is. `orders`: the drawing-order test's steps, null where they say nothing. `answer` is the test's own, said again with what came of sending: one line shows at a time. */
-  offer(readout: Readout, more: Measured, sample?: Sample, answer = "", orders?: Order[] | null) {
+  offer(readout: Readout, more: Measured, sample?: Sample, answer = "", orders?: Order[] | null, sizes?: SizePart[]) {
     this.clear();
     if (!speedAllowed(this.forge, sample)) return;
     const run = { readout, when: new Date() }, ran = this.ran(run);
     // The added-load test goes nowhere until its switch is on, and then only from a browser that has sent a speed test before.
-    const closed = !!more.steps && (!loadTest.send || !sentBefore() || !sharing.on);
-    const body = closed ? undefined : orders !== undefined ? orderReport(readout, more, orders, { ran }) : more.steps ? stepsReport(readout, more, { ran }) : speedReport(readout, more, { ran, keep: false });
+    const closed = sizes ? !sizeTest.send : !!more.steps && (!loadTest.send || !sentBefore() || !sharing.on);
+    const body = closed ? undefined : sizes ? sizeReport(readout, more, sizes, { ran }) : orders !== undefined ? orderReport(readout, more, orders, { ran }) : more.steps ? stepsReport(readout, more, { ran }) : speedReport(readout, more, { ran, keep: false });
     this.run = run;
     if (!body) return;
-    const result: Result = (this.result = { own: true, body, load: more.load, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" });
+    const result: Result = (this.result = { own: true, body, load: sizes ? null : more.load, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" });
     keep(result);
     if (result.state === "unconfirmed") this.send(answer && answer + " ");
   }
@@ -402,11 +416,11 @@ export class SpeedShare {
     const load = () => loadLine(this.result!.body.ran, this.result!.load);
     return [
       line("-share-ran", () => ranLine(this.result!.body.ran)),
-      line("-share-load", load, () => !load()),
+      line("-share-load", load, () => this.result!.body.v === 9 || !load()),
       line("-share-what", () => "The result holds these numbers, the map, how it was drawn and Forge's build. BitPulse's operator and the operator's own AI assistants can read it."),
       line("-share-names", () => "The result names your browser and its version, your headset and its software version, the day, how long you had been in VR and how many tests you had run."),
       line("-share-worked", () => "In BitBrowser it also holds how hard the headset worked: graphics and processor use, memory, heat and battery." +
-        (this.result?.body.v === 5 ? " And how the headset was set, how old your hands and head were when shown, and where each step's frames went." : "")),
+        (this.result?.body.v === 5 ? " And how the headset was set, how old your hands and head were when shown, and where each step's frames went." : ""), () => this.result!.body.v === 9),
       line("-share-when", () => "It goes by itself when a test ends, unless you switch sharing off or your browser asks not to be tracked. Cloudflare sees your IP. BitPulse deletes it after 90 days, and its backups after up to 30 more."),
       {
         id: id + "-share-quest", section, hidden: () => hidden() || !this.run || !asksQuest(this.run.readout.session) || !personsQuest() && !namedQuest(),

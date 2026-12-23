@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: a test of a smaller picture**, with `?tests=all` and in BitBrowser only. One press measures three heavy views of Bellwater at full size, at three quarters of the width and height, and at full size again, on three pages that follow by themselves. It says how much of the graphics work is spent on pixels. The middle part looks blurrier on purpose. Nothing is sent yet.
 - **Forge: the drawing-order test sends its result.** It goes to BitPulse by itself when the test ends, like the speed tests, under the same **Share test results** switch: the graphics time and clock of its twelve steps, your browser, your headset and the day. A run that can't answer the question sends nothing and says so. BitBrowser only, and its row shows with `?tests=all`.
 - **Forge: the rocks along rivers and falls are solid.** Nobody walks, jumps, swims or teleports through one any more. You can stand on them, step onto low ones, and still walk straight over pebbles. A rock that you move or remove takes its solid shape with it.
 - **Forge: in the sculpting test, freshly raised ground lights up.** It shines in the brush's green while you draw, and goes out three seconds after the ground is finished. So each line is easy to see, and so is how far the ground trails behind your hand.

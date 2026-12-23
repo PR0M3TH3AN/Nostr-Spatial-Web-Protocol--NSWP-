@@ -18,7 +18,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 it("carries a press to the test's page once, and forgets an old or unknown one", () => {
   const s = store();
   carry("speed", s, 1000);
-  expect(arrive(s, 2000)).toBe("speed");
+  expect(arrive(s, 2000)).toEqual({ test: "speed" });
   expect(arrive(s, 2000)).toBeUndefined();
   carry("sculpting", s, 1000);
   expect(arrive(s, 1000 + 180_001)).toBeUndefined();
@@ -39,7 +39,7 @@ function world(here?: "bellwater640" | "palmbay640") {
   };
   const forge = {
     testWaits: undefined as undefined | string,
-    ready: true, inXR: true, transitioning: false, busyDrawing: false, view: { active: true, zoom: vi.fn() }, startTest: vi.fn((_order: boolean) => true),
+    ready: true, inXR: true, transitioning: false, busyDrawing: false, view: { active: true, zoom: vi.fn() }, startTest: vi.fn((_order: boolean, _size?: unknown) => true),
     panel: "", lowering: true, useShape: vi.fn(), toggleView: vi.fn(), openLantern: vi.fn(async () => true), leaveTest: vi.fn(),
     sculptTest: undefined as undefined | (() => void), strokeClock: new StrokeClock(), radiusM: 14, profile: { height: 400 }, resize: vi.fn((by: number) => { forge.radiusM += by; }),
   };
@@ -216,4 +216,24 @@ it("shares results until switched off, and remembers it", () => {
   expect(sharing.on).toBe(true);
   expect(goesWhere).toContain("No name, no account.");
   expect(goesWhere).toContain("BitPulse's operator and the operator's own AI assistants can read it.");
+});
+
+it("says before each part of the smaller-picture test what to do, and that the middle one is blurrier on purpose", () => {
+  const view = { place: "fires" }, one = { drawn: {}, visit: {}, steps: [view, view, view] };
+  for (const [parts, words, wait] of [
+    [[], /^Three parts, about 40 seconds each\. The middle one looks blurrier on purpose\. .*hold your head still in each view\. The smaller-picture test starts now\./, undefined],
+    [[one], /^Look straight ahead and hold your head still again\. This part looks blurrier on purpose\. The smaller-picture test, part 2 of 3, starts now\./, "Press VR. The smaller-picture test, part 2 of 3, starts by itself when you're in."],
+    [[one, one], /The picture is sharp again\. The smaller-picture test, part 3 of 3, starts now\./, "Press VR. The smaller-picture test, part 3 of 3, starts by itself when you're in."],
+  ] as const) {
+    carry("size", undefined, undefined, parts);
+    const w = world("bellwater640");
+    // VR doesn't always come along to the next page: then it says which part waits for the press.
+    if (wait) expect(w.forge.testWaits).toBe(wait);
+    pass(w, 1000, 8000);
+    expect(w.said).toEqual([expect.stringMatching(words)]);
+    // Time to read it.
+    expect(w.forge.startTest).not.toHaveBeenCalled();
+    pass(w, 9000, 10_000);
+    expect(w.forge.startTest.mock.calls).toEqual([[false, parts]]);
+  }
 });

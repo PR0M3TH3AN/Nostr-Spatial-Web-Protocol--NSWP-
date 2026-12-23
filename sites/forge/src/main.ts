@@ -35,6 +35,8 @@ import { short } from "./test-readout.js";
 
 import { doorAt, readLevel, visit } from "./doors.js";
 import { testMapAt, testMaps } from "./test-maps.js";
+import { arrive } from "./carried-test.js";
+import { drawSmall, partsBefore } from "./size-test.js";
 import { entryPoint, defaultEntrance } from "./entities.js";
 declare const __forgeErrorSharing: boolean;
 import { countPublicVisit } from "./usage.js";
@@ -58,6 +60,8 @@ resumeFullscreen(undefined, "manual");
 const phoneNotice = visiting ? undefined : mobileWelcome();
 let firstVisit = phoneNotice;
 let forge: Forge | null = null;
+/** The test this page was opened for. Read once, so a page opened again starts nothing. */
+const came = arrive();
 // Keep the signer frame stable while editing, walking or in XR.
 configure({ signerRetry: "in-place" });
 const label = mapLabel(() => short(runningBuild()));
@@ -102,6 +106,8 @@ void startWorld({
     // Register synchronously. An immediate headset arrival can connect both
     // controllers before the recipe loads or a window animation frame runs.
     const xr = kit.editorXR?.();
+    // Before VR begins: a running headset can't change its picture's size.
+    if (xr && stress640 && came?.test === "size" && partsBefore(came.parts).length === 1) drawSmall(xr);
     const hands: (XRInputSource | null)[] = [null, null];
     if (xr) for (const i of [0, 1]) {
       const ray = xr.getController(i);
@@ -382,7 +388,7 @@ void startWorld({
         if (!visiting || testMap) {
           try {
             const {questTests}=await import("./quest-tests.js");
-            tests=questTests(kit,forge,testMap);
+            tests=questTests(kit,forge,testMap,came);
           } catch { /* The tests are extra. The map and its tools work without them. */ }
         }
         updateHud = gameInterface(kit, forge, level);
