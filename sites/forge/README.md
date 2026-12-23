@@ -100,6 +100,7 @@ Choose a terrain tool and adjust its properties on the right. In VR adjust the s
 - **Level** blends toward the height where the stroke started. **Volume** restores the original spherical brush for overhangs and tunnels. Both are available with Raise and Dig.
 - Height or depth sets the central change on a clean pass, limited to 45% of radius to keep it within the active layer. Noise varies relief. Feature size controls its wavelength.
 - **Erode** cycles Runoff, Strata, Gullies and Scree in the options row. These are seeded patterns, not a water simulation. **Smooth** blends toward sampled neighboring heights. Both have three strengths.
+- Standing in the world, a brush is weaker the further it is from you: full strength up to 12 m, half at 24 m, a fifth at 60 m. Volume and Level get narrower instead. The brush is paler there. A stroke waits when it runs on to more than twice as far as where it began (at least 24 m), and goes on once you point nearer. From above it is as strong everywhere.
 - The world stores the settings and path with each new gesture. Earlier strokes keep their original shape. Everyone editing a new profile together needs an updated Forge client.
 
 ## Move between map and street
