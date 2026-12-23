@@ -143,7 +143,7 @@ try {
   await shown("my-worlds"); await scroll("Sculpting · Lantern Tarn, sends nothing", "Save as"); await rest(); await wrist(); await page.waitForTimeout(700); await pic("2-my-worlds");
   // Sculpting: the map, Raise and the frame rates are set up, the steps stand in the menu, and the ground is free.
   await choose("Sculpting · Lantern Tarn, sends nothing");
-  check("Lantern Tarn, Raise and the table, with the steps in the menu", await until(async () => await row("fg-sculpt-done") && await ev(() => window.__forge.recipe().boundsMm[3] === 320000 && !!window.__forge.performance()), 60000));
+  check("Lantern Tarn, Raise and the table, with the steps in the menu", await until(async () => await row("fg-sculpt-step") && await ev(() => window.__forge.recipe().boundsMm[3] === 320000 && !!window.__forge.performance()), 60000));
   await page.waitForTimeout(2000); await pic("3-sculpting");
   check("still no panel", !(await panels()).length, (await panels()).join());
   // A closed menu, then one stroke across the table.
@@ -159,9 +159,21 @@ try {
   check("typing on the headset's keyboard doesn't sculpt, nor does its last key as it closes", before === await map());
   await trigger(1); await sweep(); await trigger(0); await page.waitForTimeout(3000);
   check("a stroke changes the ground", before !== await map());
-  await shown("forge-sculpt-test"); await ray("Done"); await pic("4-how");
+  // It counts the lines by itself, asks for the wider brush, sees when it is wide enough, and comes to its question alone.
+  const step = async (...want) => { await until(async () => { const now = await row("fg-sculpt-step"); return want.every((w) => now?.includes(w)); }, 8000); return await row("fg-sculpt-step") ?? "none"; };
+  check("the first line is counted", (await step("· 1 of 3")).endsWith("1 of 3"), await row("fg-sculpt-step"));
+  const draw = async () => { await trigger(1); await sweep(); await trigger(0); await page.waitForTimeout(2500); };
+  await draw(); await draw();
+  check("after three, the wider brush", (await step("Step 2")).startsWith("Step 2 of 3 · Hold A"), await row("fg-sculpt-step"));
+  await ev(() => window.__xr.controllers.right.updateButtonValue("a-button", 1));
+  const wide = await step("Step 3"); await pic("4-wide");
+  await ev(() => window.__xr.controllers.right.updateButtonValue("a-button", 0));
+  check("it sees when the brush is wide enough", wide.startsWith("Step 3 of 3"), wide); await page.waitForTimeout(700);
+  await draw(); await draw(); await draw();
+  check("the question comes by itself", !!await until(() => row("fg-sculpt-asks"), 15000), await row("fg-sculpt-step"));
+  await wrist(); await page.waitForTimeout(1200); await pic("4-how");
   await ray("A beat behind"); const felt = await row("fg-sculpt-felt"), stroke = await row("fg-sculpt-result-0"); await pic("5-done");
-  check("what it measured and what they said stand together", /^Done · a beat behind\./.test(felt ?? "") && /^[1-9]\d* strokes? · lowest \d+ frames/.test(stroke ?? ""), JSON.stringify([felt, stroke]));
+  check("what it measured and what they said stand together", /^Done · a beat behind\./.test(felt ?? "") && /^Narrow brush: [3-9] lines · .*finished after letting go \d+ ms/.test(stroke ?? ""), JSON.stringify([felt, stroke]));
   // The speed test with sharing switched off: one press, and the result stays here.
   await ev(() => window.__nswpTest.controls.run("fg-test-share"));
   await choose("Speed test · Bellwater 640 m");

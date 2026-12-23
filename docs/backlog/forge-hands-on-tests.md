@@ -3,7 +3,8 @@
 - **Asked:** 2026-12-22, late, by the owner, in the Forge session: "Make sending editing and other tests that you need me to
   interact with the world easier for me to understand what you need and send that data seemlessly to bitpulse as well."
 - **Who:** the Forge session (the tests), BitPulse (taking the figures).
-- **State:** not built. The speed tests already run and send by themselves in a version that is not live yet (NSWP 2194).
+- **State:** the speed tests run and send by themselves (NSWP 2194). The sculpting test says its steps and sees when each is done.
+  It doesn't send yet: that waits for BitPulse, below.
 - **Related:** [forge-quest-tests-row](forge-quest-tests-row.md),
   [speed-reports-by-themselves](speed-reports-by-themselves.md).
 

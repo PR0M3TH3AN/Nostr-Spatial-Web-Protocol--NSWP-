@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: the sculpting test guides you.** It says one short step at a time and sees by itself when you've done it: three lines, a wider brush, three more lines. When nothing happens it says the step in other words and names the button. There is no Done to look for any more: its question comes up on your wrist.
 - **Forge: the sea no longer ends in a pale square.** Seen from above, the water of a map with an endless ocean now runs on into it. And the foam of a breaking wave has a clean lower edge close to you.
 - **Forge: the new plants and the rolling sea are for everybody.** Palms, tree ferns, bananas, bamboo and the ground plants stand under **Plant**, and a world with a sea has **Rolling sea** under **Water**. Turned on over a sea at rest, it brings the ocean's waves with it. The Forge before this one reads such worlds too.
 - **The same line said again while it is still up stands once.** `controls.say` with words that are still on the view starts their time again, instead of putting a second copy over the first. In a headset it was so already.

@@ -1,0 +1,109 @@
+import { expect, it } from "vitest";
+import { SculptGuide, StrokeFigures, told } from "../src/sculpt-guide.js";
+import { StrokeClock } from "../src/stroke-clock.js";
+
+/** A hand at the table, 20 ms a frame. */
+function table(radiusM = 2.5) {
+  const clock = new StrokeClock(), figures = new StrokeFigures(clock), said: string[] = [], guide = new SculptGuide(figures, (t) => said.push(t));
+  const w = { clock, figures, guide, said, now: 1000, radiusM, id: 0, over: false, frame, wait, line };
+  function frame(drawing = false, ms = 20) {
+    w.now += ms;
+    clock.frame(w.now);
+    w.over = guide.update({ now: w.now, drawing, radiusM: w.radiusM });
+  }
+  function wait(ms: number) { for (let t = 0; t < ms; t += 20) frame(); }
+  /** The ground answers each point 100 ms later, and is finished 300 ms after the hand lets go. */
+  function line(ms = 1500, { lands = true, takes = true, slow = 20 } = {}) {
+    clock.begin(w.now);
+    for (let t = 0; t < ms; t += 20) {
+      if (t % 200 === 0) { clock.point(w.now); const b = clock.send(w.now, 1); for (let i = 0; i < 4; i++) frame(true); clock.drew(b, w.now, w.now, []); frame(true, slow); t += 80; }
+      else frame(true);
+    }
+    if (takes) clock.release(++w.id, w.now);
+    const let_go = w.now;
+    frame();
+    while (w.now < let_go + 280) frame();
+    if (takes && lands) clock.land(w.id, { started: let_go, prepared: let_go, meshed: let_go }, w.now, []);
+    frame();
+    frame();
+  }
+  guide.begin(w.now);
+  return w;
+}
+
+it("says one step at a time, and the next as soon as it is done", () => {
+  const w = table();
+  expect([w.said.length, w.guide.line]).toEqual([1, "Step 1 of 3 · Draw three lines · 0 of 3"]);
+  expect(w.said[0]).toMatch(/^Hold the trigger and draw a line on the ground/);
+  w.line(); w.line();
+  expect([w.said.slice(1), w.guide.line]).toEqual([["1 of 3.", "2 of 3."], "Step 1 of 3 · Draw three lines · 2 of 3"]);
+  w.line();
+  expect(w.said.at(-1)).toBe("Good. Now hold A until I say stop. It makes the brush wider.");
+  w.radiusM = 9; w.frame();
+  expect(w.guide.step).toBe("widen");
+  w.radiusM = 10; w.frame();
+  expect(w.said.at(-1)).toBe("Stop, that's wide enough. Draw three more lines.");
+  w.line(); w.line();
+  expect(w.over).toBe(false);
+  w.line();
+  expect([w.said.at(-1), w.over, w.said.length]).toEqual(["Good. One moment.", true, 8]);
+});
+
+it("helps in other words when nothing happens, and names the button", () => {
+  const w = table();
+  w.wait(12_100);
+  expect(w.said.at(-1)).toMatch(/the button under your index finger/);
+  w.wait(20_100);
+  expect(w.said.at(-1)).toBe(w.said[0]);
+  // An open menu is no wait.
+  const n = w.said.length;
+  for (let i = 0; i < 2000; i++) { w.now += 20; w.guide.rest(w.now); }
+  w.frame();
+  expect(w.said.length).toBe(n);
+});
+
+it("counts only a line the ground took, long enough and with the right brush", () => {
+  const w = table();
+  w.line(1500, { takes: false });
+  expect([w.guide.made, w.figures.strokes.length]).toEqual([0, 0]);
+  w.line(100);
+  expect([w.guide.made, w.said.at(-1)]).toEqual([0, "That was very short. Keep the trigger pulled while you move your hand."]);
+  w.radiusM = 12; w.line();
+  expect([w.guide.made, w.said.at(-1)]).toEqual([0, "The brush is too wide. Hold X, on your left controller, to make it narrower."]);
+  w.radiusM = 2.5; w.line();
+  expect(w.guide.made).toBe(1);
+});
+
+it("doesn't wait for ever for the last line's ground", () => {
+  const w = table();
+  for (let i = 0; i < 3; i++) w.line();
+  w.radiusM = 11; w.frame();
+  w.line(); w.line(); w.line(1500, { lands: false });
+  w.wait(5000);
+  expect([w.guide.step, w.over]).toEqual(["finish", false]);
+  w.wait(5100);
+  expect(w.over).toBe(true);
+});
+
+it("reads the figures of each brush by itself", () => {
+  const w = table();
+  w.line(1500, { slow: 60 }); w.line(); w.line();
+  w.radiusM = 12; w.frame(); w.line(400);
+  expect(w.figures.group(false)).toEqual({ strokes: 3, radius: 25, lowestRate: expect.any(Number), longestHeld: 6000, longestAfter: 2000, behindMs: [100, 140], finishMs: [300, 300] });
+  // A slow frame in every fifth: fewer than fifty pictures in its worst second.
+  expect(w.figures.group(false).lowestRate).toBeGreaterThan(300);
+  expect(w.figures.group(false).lowestRate).toBeLessThan(450);
+  // No line of a whole second: no rate is made up.
+  expect(w.figures.group(true)).toMatchObject({ strokes: 1, radius: 120, lowestRate: null, longestHeld: 2000 });
+  expect(told("Narrow brush", w.figures.group(false))).toMatch(/^Narrow brush: 3 lines · ground behind your hand 100 ms, at most 140 · finished after letting go 300 ms · lowest \d\d frames a second · longest frame 60 ms$/);
+});
+
+it("puts a brush of just over eight metres where its rounded size belongs, and says nothing of a group without lines", () => {
+  const w = table(8.04);
+  w.line();
+  expect([w.figures.group(false).radius, w.figures.group(true)]).toEqual([80, { strokes: 0, radius: null, lowestRate: null, longestHeld: null, longestAfter: null, behindMs: null, finishMs: null }]);
+  expect(told("Wide brush", w.figures.group(true))).toBe("Wide brush: no lines");
+  const over = table(8.06);
+  over.line();
+  expect(over.figures.group(true).radius).toBe(81);
+});

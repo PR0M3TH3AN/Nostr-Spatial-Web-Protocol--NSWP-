@@ -1,6 +1,7 @@
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { arrive, carriedForMs, type Test, type Walk } from "./carried-test.js";
+import { SculptGuide, StrokeFigures, told as toldOf } from "./sculpt-guide.js";
 import { testMaps, type TestMap } from "./test-maps.js";
 
 // What a press on a test under My Worlds → Performance tests leads to. The page of its map opens, and the test begins by
@@ -13,46 +14,13 @@ export const result = "forge-compare", sculpt = "forge-sculpt-test";
 /** To look ahead and put the hands down; how long a wait stays unsaid, and how often it is said again; and when it is given up. */
 const breathMs = 3000, quietMs = 5000, againMs = 15_000, patienceMs = 90_000;
 
-/** The sculpting test's own figures, read from the monitor the visitor sees: only while a stroke is being made. */
-export class Strokes {
-  count = 0;
-  private low = Infinity;
-  private peak = 0;
-  private drawing = false;
-  read(drawing: boolean, reading?: { fps: number; peakMs: number }) {
-    if (this.drawing && !drawing) this.count++;
-    this.drawing = drawing;
-    if (!drawing || !reading) return;
-    if (reading.fps > 0) this.low = Math.min(this.low, reading.fps);
-    if (reading.peakMs > 0) this.peak = Math.max(this.peak, reading.peakMs);
-  }
-  line() {
-    const made = this.count + (this.count === 1 ? " stroke" : " strokes");
-    return Number.isFinite(this.low)
-      ? made + " · lowest " + Math.round(this.low) + " frames a second · longest frame " + Math.round(this.peak) + " ms"
-      : made + " · no frames read";
-  }
-}
-
-/** How long the ground took to follow: while drawing, and once they let go. */
-export function followed(r: { behind?: [number, number]; after?: [number, number] }) {
-  const range = ([low, high]: [number, number]) => low === high ? low + " ms" : low + " to " + high + " ms";
-  return [
-    ...(r.behind ? ["Ground behind your hand: " + range(r.behind)] : []),
-    ...(r.after ? ["Finished after letting go: " + range(r.after)] : []),
-  ];
-}
-
-const steps = [
-  "1. With this menu closed, hold the trigger and draw three strokes, each about a hand long.",
-  "2. Hold A until the brush is about 8 cm wide. Draw three more.",
-  "3. Open this menu again and press Done.",
-];
+/** Where the first three lines begin, in metres, if the brush was left wider than they need. */
+const firstBrushM = 2.5, widestFirstM = 8;
 
 export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
   const c = kit.controls;
   let waiting: Walk | undefined, since = 0, still = 0, held = 0, told = 0, last = 0;
-  let phase: "" | "opening" | "wait" | "fit" | "on" | "asked" | "done" = "", strokes = new Strokes(), felt = "", lines: string[] = [];
+  let phase: "" | "opening" | "wait" | "fit" | "on" | "asked" | "done" = "", figures = new StrokeFigures(f.strokeClock), guide = new SculptGuide(figures, (text) => c.say(text)), felt = "", lines: string[] = [], menuLine = "";
   const settled = () => f.inXR && f.ready && !f.transitioning && !kit.crossingActive?.();
 
   async function sculpting() {
@@ -65,8 +33,10 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
   }
   function done() {
     phase = "asked";
-    lines = [strokes.line(), ...followed(f.strokeClock.reading())];
+    lines = [toldOf("Narrow brush", figures.group(false)), toldOf("Wide brush", figures.group(true))];
     c.add();
+    c.say("All done. One question on your wrist: how did the ground follow your hand?");
+    c.signal("show:" + sculpt);
   }
   const line = (id: string, label: () => string, hidden: () => boolean) => ({ id: "fg-sculpt-" + id, section: sculpt, kind: "line" as const, label, hidden, act() {} });
 
@@ -77,15 +47,15 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
     f.sculptTest = () => void sculpting();
     c.addSection({ id: sculpt, label: "Sculpting test", icon: "raise" });
     c.add(
-      ...steps.map((step, i) => line("step-" + i, () => step, () => phase !== "on")),
-      { id: "fg-sculpt-done", section: sculpt, tone: "primary", label: "Done", hidden: () => phase !== "on", act: done },
+      line("step", () => guide.line, () => phase !== "on"),
+      { id: "fg-sculpt-again", section: sculpt, label: "Start over", hidden: () => phase !== "on" && phase !== "done", act() { phase = "fit"; kit.closeEditor?.(); c.add(); } },
       line("asks", () => "How did the ground follow your hand?", () => phase !== "asked"),
       ...["Instant", "A beat behind", "Laggy"].map((label) => ({
         id: "fg-sculpt-" + label.toLowerCase().replaceAll(" ", "-"), section: sculpt, label, hidden: () => phase !== "asked",
         act() { felt = label.toLowerCase(); phase = "done"; c.add(); },
       })),
       line("felt", () => "Done · " + felt + ". This test sends nothing yet: a picture of this tab is all we need.", () => phase !== "done"),
-      ...[0, 1, 2].map((i) => line("result-" + i, () => lines[i] ?? "", () => (phase !== "asked" && phase !== "done") || !lines[i])),
+      ...[0, 1].map((i) => line("result-" + i, () => lines[i] ?? "", () => (phase !== "asked" && phase !== "done") || !lines[i])),
       { id: "fg-sculpt-back", section: sculpt, label: "Back to your world", hidden: () => !["on", "asked", "done"].includes(phase), act() { phase = ""; c.add(); f.leaveTest?.(); } },
     );
   }
@@ -153,10 +123,17 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
       c.add();
     } else if (phase === "fit" && settled() && f.view.active) {
       phase = "on";
-      strokes = new Strokes();
+      if (f.radiusM > widestFirstM) f.resize(firstBrushM - f.radiusM);
       f.strokeClock.clear();
+      figures = new StrokeFigures(f.strokeClock);
+      guide = new SculptGuide(figures, (text) => c.say(text));
+      guide.begin(now);
       c.add();
-      c.say("Draw three strokes, hold A for a wider brush, draw three more. Then open the menu: Sculpting test, Done.");
-    } else if (phase === "on") strokes.read(f.busyDrawing, kit.monitor?.reading);
+    } else if (phase === "on" && settled()) {
+      // An open menu stops the clock of the hints, not the test.
+      if (kit.editingBlocked?.()) return guide.rest(now);
+      if (guide.update({ now, drawing: f.busyDrawing, radiusM: f.radiusM })) return done();
+      if (menuLine !== guide.line) { menuLine = guide.line; c.add(); }
+    }
   };
 }

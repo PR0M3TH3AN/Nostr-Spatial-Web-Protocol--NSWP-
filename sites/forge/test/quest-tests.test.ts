@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { arrive, carry } from "../src/carried-test.js";
-import { questTests, Strokes } from "../src/quest-tests.js";
+import { questTests } from "../src/quest-tests.js";
+import { StrokeClock } from "../src/stroke-clock.js";
 import { goesWhere, shareSwitch, sharing } from "../src/share-tests.js";
 
 function store() {
@@ -25,18 +26,6 @@ it("carries a press to the test's page once, and forgets an old or unknown one",
   expect(arrive(s, 1001)).toBeUndefined();
 });
 
-it("reads frames only while a stroke is being made", () => {
-  const s = new Strokes();
-  s.read(false, { fps: 5, peakMs: 900 });
-  expect(s.line()).toBe("0 strokes · no frames read");
-  s.read(true, { fps: 61, peakMs: 20 });
-  s.read(true, { fps: 48.6, peakMs: 31.4 });
-  s.read(false, { fps: 72, peakMs: 14 });
-  s.read(true);
-  s.read(false);
-  expect(s.line()).toBe("2 strokes · lowest 49 frames a second · longest frame 31 ms");
-});
-
 type Row = { id: string; section?: string; label: string | (() => string); hidden?: () => boolean; act(): void };
 function world(here?: "bellwater640" | "palmbay640") {
   const rows = new Map<string, Row>(), said: string[] = [], signals: string[] = [];
@@ -52,7 +41,7 @@ function world(here?: "bellwater640" | "palmbay640") {
     testWaits: undefined as undefined | string,
     ready: true, inXR: true, transitioning: false, busyDrawing: false, view: { active: true }, startTest: vi.fn((_order: boolean) => true),
     panel: "", lowering: true, useShape: vi.fn(), toggleView: vi.fn(), openLantern: vi.fn(async () => true), leaveTest: vi.fn(),
-    sculptTest: undefined as undefined | (() => void), strokeClock: { clear: vi.fn(), reading: () => ({ behind: [80, 420], after: [900, 900] }) },
+    sculptTest: undefined as undefined | (() => void), strokeClock: new StrokeClock(), radiusM: 14, resize: vi.fn((by: number) => { forge.radiusM += by; }),
   };
   const update = questTests(kit as never, forge as never, here);
   const shown = () => [...rows.values()].filter((r) => !r.hidden?.()).map((r) => typeof r.label === "string" ? r.label : r.label());
@@ -157,17 +146,32 @@ it("sets the sculpting test up in one press, with its steps and its result in th
   await vi.waitFor(() => { w.update(0); expect(w.forge.toggleView).toHaveBeenCalledWith(true); });
   expect([w.forge.useShape.mock.calls.length, w.forge.lowering, w.monitor.active]).toEqual([1, false, true]);
   w.update(1);
-  expect([w.signals, w.said.at(-1), w.kit.closeEditor.mock.calls.length]).toEqual([[], expect.stringMatching(/Then open the menu: Sculpting test, Done\.$/), 1]);
-  expect(w.shown()).toEqual([expect.stringMatching(/^1\. With this menu closed/), expect.stringMatching(/^2\./), expect.stringMatching(/press Done\.$/), "Done", "Back to your world"]);
-  w.forge.busyDrawing = true;
-  w.update(2);
-  w.forge.busyDrawing = false;
-  w.update(3);
-  w.rows.get("fg-sculpt-done")!.act();
-  const figures = ["1 stroke · lowest 55 frames a second · longest frame 25 ms", "Ground behind your hand: 80 to 420 ms", "Finished after letting go: 900 ms"];
+  expect([w.signals, w.said.at(-1), w.kit.closeEditor.mock.calls.length]).toEqual([[], expect.stringMatching(/^Hold the trigger and draw a line/), 1]);
+  // A brush left wide is put back, so that everyone starts alike.
+  expect(w.forge.radiusM).toBe(2.5);
+  expect(w.shown()).toEqual(["Step 1 of 3 · Draw three lines · 0 of 3", "Start over", "Back to your world"]);
+  let now = 2;
+  const clock = w.forge.strokeClock, frame = () => { now += 20; clock.frame(now); w.update(now); };
+  const line = (id: number) => {
+    clock.begin(now);
+    w.forge.busyDrawing = true;
+    for (let i = 0; i < 60; i++) frame();
+    clock.release(id, now);
+    w.forge.busyDrawing = false;
+    clock.land(id, { started: now, prepared: now, meshed: now }, now, []);
+    for (let i = 0; i < 3; i++) frame();
+  };
+  for (const id of [1, 2, 3]) line(id);
+  expect(w.shown()[0]).toBe("Step 2 of 3 · Hold A to make the brush wider.");
+  w.forge.radiusM = 10;
+  frame();
+  for (const id of [4, 5, 6]) line(id);
+  // There is no Done to find: the question comes up on their wrist by itself.
+  expect([w.signals, w.said.at(-1)]).toEqual([["show:forge-sculpt-test"], expect.stringMatching(/^All done\. One question on your wrist/)]);
+  const figures = [expect.stringMatching(/^Narrow brush: 3 lines · finished after letting go 20 ms · lowest 50 /), expect.stringMatching(/^Wide brush: 3 lines · /)];
   expect(w.shown()).toEqual(["How did the ground follow your hand?", "Instant", "A beat behind", "Laggy", ...figures, "Back to your world"]);
   w.rows.get("fg-sculpt-a-beat-behind")!.act();
-  expect(w.shown()).toEqual([expect.stringMatching(/^Done · a beat behind\. This test sends nothing yet/), ...figures, "Back to your world"]);
+  expect(w.shown()).toEqual(["Start over", expect.stringMatching(/^Done · a beat behind\. This test sends nothing yet/), ...figures, "Back to your world"]);
   w.rows.get("fg-sculpt-back")!.act();
   expect([w.shown(), w.forge.leaveTest.mock.calls.length, w.kit.panel.mock.calls.length]).toEqual([[], 1, 0]);
 });
