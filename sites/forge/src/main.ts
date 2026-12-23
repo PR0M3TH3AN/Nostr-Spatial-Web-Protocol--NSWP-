@@ -378,7 +378,8 @@ void startWorld({
               if(!offered)return;
               offered=false;
               if(visiting) openForgePage("/?example=stress640",current.inXR);
-              else if(!kit.controls.run("fg-test-stress640")) kit.controls.say("Open Bellwater 640 m from My Worlds.");
+              else if(current.speedTest) current.speedTest();
+              else kit.controls.say("Open Bellwater 640 m from My Worlds.");
               kit.controls.add();
             }
           },{id:"fg-stay",section,hidden:()=>!offered,label:"Stay here",act(){

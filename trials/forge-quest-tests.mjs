@@ -2,7 +2,7 @@
 // result sent by itself. Sealed: every host but Forge is refused, and what would have gone is read here instead.
 // node --import tsx trials/forge-quest-tests.mjs      (after building Forge; DIST=<folder> for another build)
 // With --order: only the drawing order test, from its row to its result. About three minutes.
-// With --size: only the smaller-picture test: one press, three pages, and the picture's size on each. About four minutes.
+// With --size: only the smaller-picture test, as in BitBrowser: one press, three pages, and the picture's size on each. About four minutes.
 // With --nature: only "Trees, land and sea", from its row to what it would send. About two and a half minutes. REPORT=<file> keeps the body.
 // With --sculpt: only the sculpting test. About a minute.
 // With none: sculpting, the speed test and its switch, and the empty room.
@@ -17,8 +17,12 @@ setTimeout(() => { console.error("forge-quest-tests: over 8 minutes"); process.e
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--enable-gpu", "--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--mute-audio"] });
 let bad = 0; const refused = new Set(); let sends = 0, body = null, to = "", takes = false;
 const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, ok && typeof got !== "string" ? "" : got ?? ""); if (!ok) bad++; };
+// The engine itself, for the station a visitor walks up to.
+const opened = (js) => { const out = js.replace(/groundHere:\(\)=>([\w$]+)\?\./, "it:()=>$1,$&"); if (out === js) throw Error("the engine was not found in app.js"); return out; };
 try {
   const ctx = await browser.newContext({ viewport: { width: 1920, height: 1200 }, serviceWorkers: "block" });
+  // The smaller-picture test stands in BitBrowser's menu only. This one says it is BitBrowser, and that it can do nothing more.
+  const size = process.argv.includes("--size"); if (size) await ctx.addInitScript(() => { window.nswp = { can: () => false }; });
   await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });
     { const xr = navigator.xr, ask = xr.requestSession.bind(xr); xr.requestSession = async (...a) => (window.__session = await ask(...a)); }`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
@@ -28,7 +32,7 @@ try {
     if (url.origin !== WORLD) { refused.add(url.origin); if (url.hostname === "collect.relay.bitblocks.network") { sends++; to = url.pathname; body = route.request().postData(); return route.fulfill({ status: takes ? 204 : 400, headers: { "access-control-allow-origin": WORLD } }); } return route.abort(); }
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, body: "not here" });
-    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
+    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: size && url.pathname === "/app.js" ? opened(readFileSync(on, "utf8")) : readFileSync(on) });
   });
   const page = await ctx.newPage(), errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -99,7 +103,7 @@ try {
     return says;
   };
   const close = async () => { console.log("     refused hosts:", [...refused].join(" ") || "none"); check("no page errors", !errors.length, errors.join(" ; ")); console.log(bad ? "bad " + bad : "all good"); process.exitCode = bad ? 1 : 0; };
-  await forge(process.argv.includes("--order") || process.argv.includes("--size") ? "?tests=all" : "");
+  await forge(process.argv.includes("--order") ? "?tests=all" : "");
   check("nothing hangs in front of them as VR begins", !(await panels()).length, (await panels()).join()); await pic("1-opening");
   if (process.argv.includes("--order")) {
     await choose("Drawing order · BitBrowser only");
@@ -133,6 +137,12 @@ try {
     });
     const first = (await items()).map(([id, label]) => [id, label]), line = first.findIndex(([id]) => id === "fg-test-size-first");
     check("what to do first stands right above the test", first[line]?.[1].endsWith("Close BitBrowser completely and open it again first. Don't open Agents before the test.") && first[line + 1]?.[0] === "fg-test-size", JSON.stringify(first.slice(line, line + 2)));
+    const three = first.filter(([id]) => /^fg-test-(?!goes|share|out|size-first)/.test(id)).map(([, label]) => label);
+    check("in BitBrowser it is the first of three, in the speed test's place", three.join() === "Smaller picture · BitBrowser only,Trees, land and sea · Palm Bay 640 m,Sculpting · Lantern Tarn", three.join());
+    // The station by the entrance still starts the speed test, though its row is gone.
+    await ev(() => { window.__forge.it().displays.comparison(); return window.__nswpTest.controls.run("fg-open-comparison"); });
+    check("the station still opens the speed test", await until(() => ev(() => location.search === "?example=stress640"), 30000) && await ready() && /^(Press VR\. )?The speed test /.test(await until(() => row("forge-route-waits"), 5000) ?? await row("forge-route") ?? ""), JSON.stringify([await row("forge-route-waits"), await row("forge-route")]));
+    await forge();
     await shown("my-worlds"); await scroll("Smaller picture · BitBrowser only", "Save as"); await page.waitForTimeout(500); await pic("size-row"); await rest();
     await choose("Smaller picture · BitBrowser only");
     const seen = new Set(), asked = [];

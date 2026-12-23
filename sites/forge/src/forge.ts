@@ -497,6 +497,8 @@ export class Forge {
   /** It opens Lantern Tarn in place of this map, and the way back. Both keep the current edit first. */
   openLantern?:()=>Promise<boolean>;
   leaveTest?:()=>void;
+  /** Bellwater's speed test, from this map. */
+  speedTest?:()=>void;
   private retryAt=0;
   private target?:Focus;
   private tiles?: Map<string,Tile>;
