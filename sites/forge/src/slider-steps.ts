@@ -69,7 +69,7 @@ export function stepped(range: HTMLInputElement, name: string, by?: number): HTM
     el.setAttribute("aria-label", (dir < 0 ? "Decrease " : "Increase ") + name);
     el.title = el.getAttribute("aria-label")!;
     el.style.cssText =
-      "flex:none;width:32px;height:32px;margin:0;padding:0;border-radius:6px;border:1px solid #555;" +
+      "flex:none;width:32px;height:32px;margin:0;padding:0;text-align:center;border-radius:6px;border:1px solid #555;" +
       "background:#2b2b2b;color:#eee;font:600 18px/1 system-ui,sans-serif;cursor:pointer";
     el.onclick = (e) => {
       e.preventDefault();

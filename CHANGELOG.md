@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: the crests of the rolling sea have clean edges.** High waves no longer show a row of teeth along their tops.
+- **Forge: very clear water no longer shows where the map ends.** With a long depth fade, a straight line lay in the sea where the map's own ground stops.
+- **Forge: plainer words for the water's settings.** The wave height is in centimetres, the first button says which waters the settings are for and what it switches to, and the arrows beside every slider stand in the middle of their boxes.
 - **Forge: the sculpting test guides you.** It says one short step at a time and sees by itself when you've done it: three lines close up, then three on the whole map. The test shows the map and sets the brush for each, so that every line leaves a ridge you can see; before, a line on the whole map was less than a millimetre high there. Your own brush comes back afterwards. When nothing happens it says the step in other words and names the button. There is no Done to look for any more: its question comes up on your wrist. The result goes to BitPulse by itself, like the speed test's, under the same switch.
 - **Forge: only the tests we ask for stand under Performance tests.** The speed test, "Trees, land and sea" and sculpting. The drawing order, the empty room and the two maps to look at open with `?tests=all` in the address.
 - **Forge says who can read a test result:** BitPulse's operator and the operator's own AI assistants. It stands beside every test, before it starts.

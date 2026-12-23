@@ -123,13 +123,13 @@ a world takes the cheaper version by itself, and the builder can preview that ve
 
 ## Known gaps
 
-- **Very clear water shows where the map ends.** With a depth fade of ten metres or more, a straight line lies in the sea where
-  the map's own ground stops.
 - **From above, a broad and very faint square is still there** on a small map of islands.
-- **Small teeth far out.** Where the points of the sheet stand two metres apart, a breaking crest still shows small peaks.
 - **Waves lose their height far off,** beyond about 25 to 50 metres, because the points there stand too far apart. The lines
   of foam stay.
 - **On the largest maps the shore is known every five metres only,** so a small cove gets no waves of its own shape.
 
 Mended 2026-12-22: the stepped lower edge of breaking foam close to you, and the pale square of the map's own sea seen from
 above.
+
+Mended 2026-12-23: the teeth on the crests of the rolling sea, and the straight line in very clear water where the map's own
+ground stops.
