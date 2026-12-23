@@ -2537,6 +2537,8 @@ wrist as at a watch, or turn that hand palm up, and press the arch: the menu ope
    - Expect: that button is pressed.
 4. **Put the menu away and point around the room.**
    - Expect: no line, but on a door or a sign close by.
+5. **In the Tour, talk to the guide, and point at the answers.**
+   - Expect: the answer you point at lights up, and no other. Pull the trigger, and that one is said.
 
 **Say:** whether you still had to look for a button, whether the ticks are pleasant or too many, and whether the faint line was
 ever in your way.

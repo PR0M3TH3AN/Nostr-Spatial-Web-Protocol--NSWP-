@@ -111,6 +111,8 @@ const up: Record<string, (r: Room) => void> = {
   "the library": (r) => (r.panels.library.showing = true),
   "a note that hangs": (r) => void r.panels.open({ kind: "note", title: "Read me", text: "Hello" }),
   "a world's own panel": (r) => void r.panels.open({ kind: "custom", title: "A board", texture: new THREE.Texture(), aspect: 1.5, onPress: act }),
+  "a world's own panel that names its buttons": (r) =>
+    void r.panels.open({ kind: "custom", title: "Counts", texture: new THREE.Texture(), aspect: 1.5, onPress: act, buttons: () => [{ id: "week", x: 0.05, y: 0.8, w: 0.2, h: 0.12 }, { id: "a:b#c", x: 0.3, y: 0.8, w: 0.2, h: 0.12 }, { id: "off", x: 0.55, y: 0.8, w: 0.2, h: 0.12, off: true }] }),
   "the crossing's card": (r) =>
     void r.crossing.ask({ title: "The Gallery", address: "gallery.test", lines: Array.from({ length: 30 }, (_, i) => ({ text: `Line ${i}` })), switches: [{ id: "mic", label: "Microphone", on: false }], buttons: [{ id: "go", label: "Go" }, { id: "off", label: "Not now", enabled: false }] } as never),
 };
@@ -344,5 +346,64 @@ describe("the line and dot say what they are on", () => {
     up["the crossing's card"]!(r);
     r.frames();
     expect(r.aim.boards().map((b) => b.surface.name)).toEqual(["nswp-crossing-card"]);
+  });
+});
+
+describe("a page's own panel that names its buttons", () => {
+  const hung = (r: Room) => {
+    const at: [number, number][] = [];
+    let list = [{ id: "day", x: 0.1, y: 0.7, w: 0.2, h: 0.2 }, { id: "week", x: 0.6, y: 0.7, w: 0.2, h: 0.2 }];
+    const panel = r.panels.open({ kind: "custom", title: "Counts", texture: new THREE.Texture(), aspect: 2, onPress: (x, y) => void at.push([x, y]), buttons: () => list });
+    r.frames();
+    const b = r.panels.boards().find((k) => k.boxes.some((x) => x.id.endsWith("#week")))!;
+    return { panel, at, b, id: (name: string) => `${panel.id}:body#${name}`, name: (next: typeof list) => void (list = next) };
+  };
+  const light = (r: Room) => r.scene.getObjectByName("nswp-panel-lit");
+
+  it("lights the one pointed at, just over it, and none beside them", () => {
+    const r = room();
+    const { panel, b, id } = hung(r);
+    r.panels.aim(r.panels.pick(straightAt(b, 0.7, 0.8)));
+    r.scene.updateMatrixWorld(true);
+    const lit = light(r)!;
+    expect(lit.parent).toBe(panel.group);
+    expect(lit.getWorldPosition(new THREE.Vector3()).distanceTo(boardPoint(b, 0.7, 0.8, new THREE.Vector3()))).toBeLessThan(0.006);
+    expect([lit.scale.x, lit.scale.y]).toEqual([0.2, 0.1]);
+    expect(r.panels.pick(straightAt(b, 0.45, 0.3))).toBe(`${panel.id}:body`);
+    r.panels.aim(`${panel.id}:body`);
+    expect(light(r)).toBeUndefined();
+    r.panels.aim(id("day"));
+    expect(light(r)!.position.x).toBeCloseTo(-0.3);
+    panel.close();
+    expect(light(r)).toBeUndefined();
+  });
+
+  it("hears the press where it was, and just beside one as on it", () => {
+    const r = room();
+    const { at, b, id } = hung(r);
+    r.aim.press(r.aim.pick(straightAt(b, 0.65, 0.75))!);
+    expect(at[0]![0]).toBeCloseTo(0.65);
+    expect(at[0]![1]).toBeCloseTo(0.75);
+    r.panels.press(id("day"));
+    expect(at[1]![0]).toBeCloseTo(0.2);
+    expect(at[1]![1]).toBeCloseTo(0.8);
+    const edge = boardPoint(b, 0.805, 0.8, new THREE.Vector3());
+    const on = r.aim.pick(rayTo(edge))!;
+    expect(on).toMatchObject({ id: id("week"), button: true });
+    r.aim.press(on);
+    expect(at[2]![0]).toBeGreaterThan(0.6);
+    expect(at[2]![0]).toBeLessThanOrEqual(0.8);
+  });
+
+  it("follows a picture drawn anew: the light goes with the button, and out with it", () => {
+    const r = room();
+    const { id, name } = hung(r);
+    r.panels.aim(id("week"));
+    name([{ id: "week", x: 0, y: 0, w: 0.1, h: 0.1 }]);
+    r.panels.aim(id("week"));
+    expect(light(r)!.position.x).toBeCloseTo(-0.45);
+    name([]);
+    r.panels.aim(id("week"));
+    expect(light(r)).toBeUndefined();
   });
 });

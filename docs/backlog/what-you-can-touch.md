@@ -16,6 +16,7 @@
   aware pointer. Some menus I still need to hunt around for buttons." See "On the menus" below: built in the kit and in our own
   worlds' page for kit 0.178.0, not yet tried on a Quest ([check 139](../owner-quest-checks.md)). Still to take it up, each
   with the same helper (`createMenuAim`): the template, BitPortal's room, the Forge's panels, COMBATRIG, and the Godot addon.
+  A conversation's answers and the named buttons of a panel a world draws itself (`buttons`) are found the same way since the same kit.
 - **Related:** [things-to-pick-up-and-an-inventory](things-to-pick-up-and-an-inventory.md),
   [how-things-are-held](how-things-are-held.md), and [Quest check 111](../owner-quest-checks.md).
 

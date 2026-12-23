@@ -278,8 +278,7 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
     g.fillStyle = focused || (said && Date.now() < said.until) ? accent : QUIET;
     g.fillText(hint, PAD, H - STRIP / 2 + 1, hintWidth);
     for (const b of placed) {
-      // Looking back and copying need a screen to look at; the size of the letters can be chosen any time.
-      const usable = b.id === "larger" ? cell.cols > TERMINAL_COLUMNS[0] : b.id === "smaller" ? cell.cols < TERMINAL_COLUMNS.at(-1)! : b.id === "speak" ? status.at === "open" && !!voice.source : live();
+      const usable = usableNow(b.id);
       const lit = b.id === "speak" && voice.state !== "idle";
       g.globalAlpha = usable ? 1 : 0.35;
       g.fillStyle = lit ? accent : "#1c2836";
@@ -415,6 +414,9 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
       return false;
     }
   };
+  /** Looking back and copying need a screen to look at; the size of the letters can be chosen any time. */
+  const usableNow = (id: TerminalButton): boolean =>
+    id === "larger" ? cell.cols > TERMINAL_COLUMNS[0] : id === "smaller" ? cell.cols < TERMINAL_COLUMNS.at(-1)! : id === "speak" ? status.at === "open" && !!voice.source : live();
   const pressButton = (id: TerminalButton) => {
     if (id === "larger") return step(-1);
     if (id === "smaller") return step(1);
@@ -474,6 +476,7 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
         if (status.at === "closed" || status.at === "ended") return connect();
         focus();
       },
+      buttons: () => placed.map((b) => ({ id: b.id, x: b.x / W, y: b.y / H, w: b.w / W, h: b.h / H, ...(usableNow(b.id) ? {} : { off: true }) })),
       onClose() {
         if (closed) return;
         blur();

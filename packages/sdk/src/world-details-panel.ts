@@ -540,6 +540,11 @@ export function createDetailsPanel(o: DetailsPanelOptions): DetailsPanel {
           // Leaving for the world, or buying it, is meant: never the click that only brought the mouse back (fps.ts).
           if (t && !((t === "enter" || t === "buy") && takingMouse())) handle.press(t);
         },
+        // Leaving for the world and buying it are pressed on themselves, never by a near miss.
+        buttons: () =>
+          layout.boxes
+            .filter((b) => DETAILS_PRESSED.has(b.id))
+            .map((b) => ({ id: b.id, x: b.x / DETAILS.width, y: b.y / DETAILS.height, w: b.w / DETAILS.width, h: b.h / DETAILS.height, ...(b.id === "enter" || b.id === "buy" ? { careful: true } : {}) })),
         onClose() {
           if (closed) return;
           closed = true;
