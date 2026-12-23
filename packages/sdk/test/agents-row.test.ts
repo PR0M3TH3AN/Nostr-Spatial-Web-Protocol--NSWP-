@@ -64,7 +64,7 @@ describe("the BitAgents row: opens in your room", () => {
     void row.act();
     // Before anything is waited for: a browser lets a window open only from the press.
     expect(vi.mocked(window.open).mock.calls).toEqual([["https://portal.example/agents/", "_blank", "noopener"]]);
-    expect(say.mock.calls).toEqual([["BitAgents is opening over this world."]]);
+    expect(say.mock.calls).toEqual([["BitAgents is opening."]]);
     expect(leaving).not.toHaveBeenCalled();
     expect(location.assign).not.toHaveBeenCalled();
     expect(kept.size).toBe(0);

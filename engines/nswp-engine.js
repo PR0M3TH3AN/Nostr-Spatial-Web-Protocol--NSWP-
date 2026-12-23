@@ -19234,6 +19234,9 @@ ${e.o.says}`;
       get panel() {
         return !test && clientSignsInAt() === real.origin;
       },
+      get page() {
+        return test || !windowAt ? null : windowAt;
+      },
       unlock() {
         return state !== "none" && !paymentFirst() && !!showPage(true);
       },
@@ -20237,6 +20240,20 @@ ${e.o.says}`;
     return windowsShownInVr() ? "Sign In" : "Sign In using Phone";
   }
   var GUEST_WORDS = "You're a guest, the same in every world, saved on this device only. To keep it, make it your account under You.";
+  var OWN_PAGE_WINDOWS = {
+    account: { at: "", says: "Your account is opening over this world." },
+    files: { at: "?in=menu#files", says: "Your files are opening over this world." },
+    library: { at: "#purchases", says: "Your purchases are opening over this world." },
+    wallet: { at: "?in=menu#wallet", says: "Your wallet is opening over this world." }
+  };
+  var ownPageWindow = (signer, which, presenting) => signer.page && signer.guest !== true && presenting?.() && windowsShownInVr() ? signer.page + OWN_PAGE_WINDOWS[which].at : null;
+  function openOwnPage(controls2, signer, which, presenting) {
+    const page = ownPageWindow(signer, which, presenting);
+    if (!page) return false;
+    window.open(page, "_blank", "noopener");
+    controls2.say(OWN_PAGE_WINDOWS[which].says);
+    return true;
+  }
   function accountAction(controls2, opts = {}) {
     const signer = worldSigner();
     onClientScreen(() => controls2.signal("signer"));
@@ -20248,9 +20265,10 @@ ${e.o.says}`;
       label: "Account",
       short: "Account",
       // Their things are a signed-in visitor's or a guest's: signed out, "Other ways to sign in" is the way there.
-      hidden: () => !signer.panel || signer.state !== "unlocked",
+      hidden: () => signer.state !== "unlocked" || !signer.panel && !ownPageWindow(signer, "account", opts.presenting),
       act: () => {
         if (paymentIsOpen(signer)) return;
+        if (openOwnPage(controls2, signer, "account", opts.presenting)) return;
         const host = signer.host ?? "your sign-in address";
         const shown5 = outOfVr(controls2, () => ({ shown: askClientForSignIn("account"), gone: whenScreenGone(true) }), "wallet").shown;
         if (!shown5 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
@@ -20267,10 +20285,12 @@ ${e.o.says}`;
       label: "Files",
       short: "Files",
       // Where they chose BitLogin inside VR for files, their files are a tab here (ui/vr-wallet.ts), panel or not.
-      hidden: () => signer.state !== "unlocked" || !signer.panel && !signer.vr.includes("files"),
+      hidden: () => signer.state !== "unlocked" || !signer.panel && !signer.vr.includes("files") && !ownPageWindow(signer, "files", opts.presenting),
       act: () => {
-        if (signer.vr.includes("files")) return controls2.signal("show:bl-files");
+        const overWorld2 = ownPageWindow(signer, "files", opts.presenting);
+        if (!overWorld2 && signer.vr.includes("files")) return controls2.signal("show:bl-files");
         if (paymentIsOpen(signer)) return;
+        if (openOwnPage(controls2, signer, "files", opts.presenting)) return;
         const host = signer.host ?? "your sign-in address";
         const shown5 = outOfVr(controls2, () => ({ shown: askClientForSignIn("files"), gone: whenScreenGone(true) }), "files").shown;
         if (!shown5 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
@@ -20286,9 +20306,10 @@ ${e.o.says}`;
       icon: "receipt",
       label: "Purchases",
       short: "Purchases",
-      hidden: () => !signer.panel || signer.state !== "unlocked",
+      hidden: () => signer.state !== "unlocked" || !signer.panel && !ownPageWindow(signer, "library", opts.presenting),
       act: () => {
         if (paymentIsOpen(signer)) return;
+        if (openOwnPage(controls2, signer, "library", opts.presenting)) return;
         const host = signer.host ?? "your sign-in address";
         const shown5 = outOfVr(controls2, () => ({ shown: askClientForSignIn("library"), gone: whenScreenGone(true) }), "wallet").shown;
         if (!shown5 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
@@ -20304,10 +20325,12 @@ ${e.o.says}`;
       icon: "coin",
       label: "Wallet",
       short: "Wallet",
-      hidden: () => signer.state !== "unlocked" || !signer.panel && !signer.vr.includes("wallet"),
+      hidden: () => signer.state !== "unlocked" || !signer.panel && !signer.vr.includes("wallet") && !ownPageWindow(signer, "wallet", opts.presenting),
       act: () => {
-        if (signer.vr.includes("wallet")) return controls2.signal("show:bl-wallet");
+        const overWorld2 = ownPageWindow(signer, "wallet", opts.presenting);
+        if (!overWorld2 && signer.vr.includes("wallet")) return controls2.signal("show:bl-wallet");
         if (paymentIsOpen(signer)) return;
+        if (openOwnPage(controls2, signer, "wallet", opts.presenting)) return;
         const host = signer.host ?? "your sign-in address";
         const shown5 = outOfVr(controls2, () => ({ shown: askClientForSignIn("wallet"), gone: whenScreenGone(true) }), "wallet").shown;
         if (!shown5 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
@@ -69179,7 +69202,7 @@ void main() {
   }
 
   // packages/sdk/src/ui/agents-row.ts
-  var AGENTS_ROW = { label: "BitAgents \xB7 opens in your room", short: "BitAgents", opening: "BitAgents is opening over this world." };
+  var AGENTS_ROW = { label: "BitAgents \xB7 opens in your room", short: "BitAgents", opening: "BitAgents is opening." };
   var agentsPage = () => identityHost() === null ? null : new URL("/agents/", portal.airlockFor()).href;
   function agentsRowOf(controls2, leave) {
     return {
