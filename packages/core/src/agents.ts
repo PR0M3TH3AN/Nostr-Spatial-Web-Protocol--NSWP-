@@ -1,5 +1,5 @@
 /**
- * BitPortal Agents' messages (docs/plans/bitportal-agents.md, "The messages"; nswp-agents docs/plans/agents-hosts.md,
+ * BitAgents' messages (docs/plans/bitportal-agents.md, "The messages"; nswp-agents docs/plans/agents-hosts.md,
  * section 2): what an owner's panel and the hosts on their computers say to each other, in one copy for both. Moved
  * here from nswp-agents' `sessions-channel/agents-format.mjs`, word for word in what it makes and what it accepts.
  *

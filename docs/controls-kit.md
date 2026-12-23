@@ -1189,9 +1189,9 @@ leaving: async (to) => { await crossing.leave(to); return { ...travelling(), mov
 ```
 
 **Their agents** are their own client's to show, in its room, never a world's. Under Travel, `addViewControls` adds
-**"Agents · opens in your room"** (`agentsAction`, packages/sdk/src/ui/agents-row.ts) wherever it adds the sign-in row
+**"BitAgents · opens in your room"** (`agentsAction`, packages/sdk/src/ui/agents-row.ts) wherever it adds the sign-in row
 (an Airlock on a site the page names). Pressed, it leaves by the same `leaving`, with `who=agents` on the door back
-(`portal.ask("agents")`), and their client opens their Agents panel and offers the way back. They come back where
+(`portal.ask("agents")`), and their client opens their BitAgents panel and offers the way back. They come back where
 they stood: the row marks the tab first (`markComingBack`), and a page that keeps where they stand with `createStay`
 puts them back on arrival when `stay.cameBack` says so:
 
@@ -1200,7 +1200,7 @@ const stay = createStay();
 const stood = arrival.read().context && !stay.cameBack ? null : stay.before;
 ```
 
-Under a client that draws the menu, the world doesn't describe the row upward: the client's own Agents stands in its
+Under a client that draws the menu, the world doesn't describe the row upward: the client's own BitAgents stands in its
 place. In an engine's menu it is `agentsRow`, and the engine is told `{ type: "agents" }` and calls `NSWP.agents(state)`.
 
 ### What a visitor prefers, in every world
@@ -1754,7 +1754,7 @@ counted), whether its owner's last message is still not answered, and
 You add nothing here either. A deployed world never has it.
 
 **For a client that fills these itself** (BitPortal's own Messages and
-Agents panels, at `nswp-sdk/ui`):
+BitAgents panels, at `nswp-sdk/ui`):
 
 - **Relays that ask the visitor to sign in.** Many inbox relays keep
   private messages for the person they're for, and give or take them only

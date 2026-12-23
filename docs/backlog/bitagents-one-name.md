@@ -5,6 +5,8 @@
 - **Who:** BitAgents leads and writes the one list of words; BitPortal, BitBrowser, the NSWP builder (the menu row in every world),
   BitRelay and BitPulse follow it.
 - **State:** asked; with all six since the same day.
+  - The kit: the row in every world's menu, and what quotes it, are renamed for the next kit. Published worlds show the old name
+    until they take it up.
 
 ## The way
 

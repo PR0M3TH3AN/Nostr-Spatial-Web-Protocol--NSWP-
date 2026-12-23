@@ -8,6 +8,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: on large maps the shore is known every metre, not every five.** On maps of 320 and 640 m, foam, shore waves and the water's colour now follow small coves and rocks. After a stroke only the changed ground is read again, off the page, so sculpting at the sea takes less of the page's time.
 - **Forge: your answer after the sculpting test goes with its result.** The question "How did the ground follow your hand?" used to stay on the page. The result now waits for the answer, for up to a minute, and then goes without one. **Back to your world** sends it at once.
 - **Forge: a speed test's result also holds how wide the headset draws the picture:** four whole numbers, in degrees. It shows which headsets draw more or less of the same view. The words beside the tests and the result itself say so.
+- **The menu's row for a visitor's agents says "BitAgents · opens in your room"** (short: "BitAgents"), the product's one name. Only the words changed: `who=agents`, `ask("agents")`, `NSWP.agents()`, the `agents` event and the row's id stay, so a world has nothing to do. A world shows the new name once it has this kit.
 
 ## 0.177.0
 

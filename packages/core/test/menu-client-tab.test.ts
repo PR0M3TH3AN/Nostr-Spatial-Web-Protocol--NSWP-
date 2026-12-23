@@ -5,7 +5,7 @@ import { cleanMenuClientTab, MENU_LIMITS, readMenuWordDown, readMenuWordUp } fro
 describe("a tab the client lends", () => {
   const tab = {
     id: "agents",
-    label: "Agents · 1 needs you",
+    label: "BitAgents · 1 needs you",
     icon: "chat",
     note: "Your computers and their sessions.",
     rows: [
@@ -46,7 +46,7 @@ describe("a tab the client lends", () => {
     ]);
     expect(kept.rows[4]).not.toHaveProperty("picture");
     expect(kept.rows[4]).not.toHaveProperty("bar");
-    expect(kept).toMatchObject({ id: "agents", label: "Agents · 1 needs you", icon: "chat", note: "Your computers and their sessions." });
+    expect(kept).toMatchObject({ id: "agents", label: "BitAgents · 1 needs you", icon: "chat", note: "Your computers and their sessions." });
   });
 
   it("keeps the conversation's lines as text, with what can't be seen taken out, and its limit held to a session's", () => {
