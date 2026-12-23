@@ -4,12 +4,13 @@ import { waters as looks, type WaterStyle } from "./catalog.js";
 /**
  * One water of the map with settings of its own (world format 18): the lake, river or sea at a point. What an entry leaves
  * out is the world's own. Dug apart, the part with the point keeps them; where two waters join, the first in the list
- * counts; a point on dry ground waits for water. This version reads and keeps them and draws every water the world's way.
+ * counts; a point on dry ground waits for water. The open sea follows only an entry that says it is a sea: a lake that was
+ * opened to it becomes a part of it, and its own settings wait until it is closed again.
  */
 export type OwnWater = {
   x: number;
   z: number;
-  /** Whether it rolls as a sea or lies as a lake. Without it the map decides. */
+  /** "sea" with a point at the map's edge is the open sea; elsewhere it is closed-in water at the sea's level that rolls with it. */
   kind?: "sea" | "lake";
   look?: WaterStyle;
   /** sRGB, in shallow and in deep water. They stand over the look's. */

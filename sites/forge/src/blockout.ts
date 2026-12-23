@@ -16,6 +16,7 @@ import { surfaces3D,highland } from "./geology.js";
 import { Landscape, N, small, waterHeight } from "./landscape.js";
 import { paintedLevel } from "./water-level.js";
 import { waterJoins } from "./new-kinds.js";
+import { waysKey } from "./own-bodies.js";
 import {Wind} from "./wind.js";
 import {Atmosphere} from "./atmosphere.js";
 import {Weather} from "./weather.js";
@@ -396,7 +397,7 @@ export class Blockout {
     this.detailsKey=detailsKey;
     const marks=s.marks?.filter(m=>!m.facing && !m.falls?.layer && m.kind!=="region").map(m=>m.falls?
       {...m,falls:{rate:m.falls.rate,style:m.falls.style}}:m);
-    const key=JSON.stringify([this.halfExtent,s.ocean,s.sea,marks?.length?marks:null,s.plants,s.paint?.waterFX?.scatter,s.paint?.waterFX?.debris,s.paint?.water,!!s.paint?.waterFX?.still?.height,s.paint?.waterFX?.surf!==undefined]);
+    const key=JSON.stringify([this.halfExtent,s.ocean,s.sea,marks?.length?marks:null,s.plants,s.paint?.waterFX?.scatter,s.paint?.waterFX?.debris,s.paint?.water,...waysKey(s)]);
     if(this.marksKey===key)return;
     this.marksKey=key;
     this.atmosphere.invalidate();
@@ -413,7 +414,7 @@ export class Blockout {
       this.plan=undefined;
       this.bindLandscape();
     }
-    const waterKey=JSON.stringify([s.ocean,s.sea,marks?.filter(m=>["pond","river","drain"].includes(m.kind)),s.paint?.water,!!s.paint?.waterFX?.still?.height,s.paint?.waterFX?.surf!==undefined]);
+    const waterKey=JSON.stringify([s.ocean,s.sea,marks?.filter(m=>["pond","river","drain"].includes(m.kind)),s.paint?.water,...waysKey(s)]);
     this.waterDirty ||= this.waterKey!==waterKey;
     this.waterKey=waterKey;
   }
@@ -579,9 +580,10 @@ export class Blockout {
       if(this.waterDirty || terrainChanged || this.detailsDirty)refreshDetails();
       if(!resettle && this.bed){
         const changed=terrainChanged?keys:[], solid=this.state.motion?.ground!==false;
-        if(this.halfExtent>32000)this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,solid===this.shoreSolid?changed:undefined,this.shore,this.waterDirty);
-        else this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,this.waterDirty?undefined:changed);
+        if(this.halfExtent>32000)this.water.coast.update(this.plan,this.bed,this.water.shoreFX,solid===this.shoreSolid?changed:undefined,this.shore,this.waterDirty);
+        else this.water.coast.update(this.plan,this.bed,this.water.shoreFX,this.waterDirty?undefined:changed);
         this.shoreSolid=solid;
+        this.water.settle();
       }
       this.waterDirty=false;
     };
@@ -901,7 +903,7 @@ export class Blockout {
     this.state = s;
     if(!region){
       this.wind.setBase(s.atmosphere?.space ? undefined : s.wind);
-      this.water.configure(s.paint??original,s.wind?.heading);
+      this.water.configure(s.paint??original,s.wind?.heading,s.waters);
     }
     this.applyLand(s.motion?.ground===false?{...s,plants:undefined,marks:undefined,sea:undefined}:s);
     if (!this.selectedBlock && !this.selectedLight) this.pick = null;

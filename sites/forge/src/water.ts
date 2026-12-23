@@ -4,11 +4,14 @@ import { Spray } from "./spray.js";
 import {Coast} from "./coast.js";
 import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
-import { waves, type Waves } from "./environment.js";
-import { waters, type Paint, type WaterStyle } from "./catalog.js";
+import type { WaterFX } from "./environment.js";
+import type { Paint, WaterStyle } from "./catalog.js";
 import { waterHeight, type Landscape } from "./landscape.js";
-import { drawnWater, oceanRing, openSea, waterGeometry } from "./water-geometry.js";
-import { beatAt, liftAt, swellGLSL } from "./swell.js";
+import { currentOf, drawnWater, isMixed, isRiver, oceanRing, openSea, partAt, partsOf, stillOf, waterGeometry } from "./water-geometry.js";
+import { waterWays, type OwnBodies, type SeaLakes } from "./own-bodies.js";
+import type { OwnWater } from "./own-waters.js";
+import { Look } from "./water-look.js";
+import { liftAt, swellGLSL } from "./swell.js";
 import { FINEST, newSea, restAt, seaAt, seaGLSL, shoreAt, surfHeight, swellHeight } from "./sea.js";
 import { besideSea, fadeGLSL, reachGLSL } from "./sea-reach.js";
 import { SeaGrid } from "./sea-grid.js";
@@ -22,13 +25,20 @@ export class Water {
   readonly spray:Spray;
   readonly crags:Crags;
   readonly ribbons:Ribbons;
-  private optics=new T.Vector3();
-  private still = new T.Vector4();
-  private current = new T.Vector4();
-  /** Where the waves go: with the wind, or where the builder sent them. */
-  private heading = new T.Vector2();
-  private steep?: number;
-  private foam = new T.Vector2();
+  /** The world's own settings. */
+  private world = new Look();
+  /** All of them by their number: the world's, then those of each water with settings of its own. */
+  private looks = [this.world];
+  private own?: OwnBodies;
+  private paint: Pick<Paint, "finishes" | "waterFX" | "water"> = {};
+  private waters?: OwnWater[];
+  /** The open sea's settings. */
+  private get seaLook() { return this.looks[this.own?.sea ?? 0] ?? this.world; }
+  /** What the shore is worked out from. */
+  get shoreFX(): WaterFX | undefined {
+    const fx = this.paint.waterFX;
+    return this.waters ? { ...fx, surf: this.comes ? this.seaLook.surf : undefined } : fx;
+  }
   private surface = new T.Vector4();
   readonly sky = new T.Color();
   readonly ambient = new T.Color(1,1,1);
@@ -39,8 +49,6 @@ export class Water {
   set pressure(value:number){
     this.spray.pressure = this.load.value = T.MathUtils.clamp(value,0,1);
   }
-  private tint = new T.Color();
-  private deep = new T.Color();
   private haze = new T.FogExp2(0, 0);
   private prior?: T.Scene["fog"];
   private underwater = false;
@@ -53,13 +61,11 @@ export class Water {
   private sea?:number;
   /** Beside a rolling sea: where rivers and higher lakes keep their own surface. */
   private beside?:Uint8Array;
-  private calmBeat=new T.Vector4();
-  private streamBeat=new T.Vector4();
   /** The water as it is drawn now, waves and all, in millimetres. What floats stands on this. */
   surfaceLevel(x:number,z:number){
     const level=this.waterLevel(x,z), plan=this.plan;
     if(level!==-Infinity && plan && this.rolling){
-      const span=plan.half/500, ocean=this.mesh.material.uniforms.ocean.value, u=x/1000, v=z/1000, reach=this.coast.reach;
+      const span=plan.half/500, ocean=this.base.uniforms.ocean.value, u=x/1000, v=z/1000, reach=this.coast.reach;
       const {depth,away}=shoreAt(this.coast,u,v,span,ocean), {waves:open,share}=reach.at(u,v,span);
       // The same water the sheet has gathered under its crests here (sea-shader.ts).
       const from=restAt(u,v,this.rolls,(a,b)=>{
@@ -77,40 +83,38 @@ export class Water {
   }
   /** A river's or a lake's own surface, with its own waves. */
   private ownSurface(plan:Landscape,x:number,z:number,level:number){
-    if(!(this.still.x>0 || this.current.x>0))return level;
-    const half=plan.half/1000, ocean=this.mesh.material.uniforms.ocean.value;
+    const part=this.own ? partAt(plan,this.own,x/1000,z/1000) : 0, calm=this.looks[stillOf(part)]??this.world, flow=this.looks[currentOf(part)]??this.world;
+    if(!(calm.still.x>0 || flow.current.x>0))return level;
+    const half=plan.half/1000, ocean=this.base.uniforms.ocean.value;
     const height=drawnWater(plan,this.sea,x/1000,z/1000,(a,b,river)=>
-      ((river<1?(1-river)*liftAt(a,b,river>0,half>160,this.still,this.heading,this.calmBeat):0)
-        + (river>0?river*liftAt(a,b,true,half>160,this.current,this.heading,this.streamBeat):0))
-        * (ocean ? T.MathUtils.smoothstep(half-Math.max(Math.abs(a),Math.abs(b)),0,6) : 1),this.beside);
+      ((river<1?(1-river)*liftAt(a,b,river>0,half>160,calm.still,calm.heading,calm.calmBeat):0)
+        + (river>0?river*liftAt(a,b,true,half>160,flow.current,flow.heading,flow.streamBeat):0))
+        * (ocean ? T.MathUtils.smoothstep(half-Math.max(Math.abs(a),Math.abs(b)),0,6) : 1),this.beside,this.own);
     return height===undefined ? level : height*1000;
   }
-  private style?: WaterStyle;
-  private mesh = new T.Mesh(
-    new T.BufferGeometry(),
-    new T.ShaderMaterial({
+  private base = new T.ShaderMaterial({
       side: T.DoubleSide,
       transparent: true,
       depthWrite: false,
       forceSinglePass: true,
       uniforms: {
-        basin: { value: this.still },
-        stream: { value: this.current },
-        heading: { value: this.heading },
-        froth: { value: this.foam },
+        basin: { value: this.world.still },
+        stream: { value: this.world.current },
+        heading: { value: this.world.heading },
+        froth: { value: this.world.foam },
         surface: { value: this.surface },
-        optics:{value:this.optics},shoreMap:{value:null},waterSpan:{value:64},ocean:{value:false},
+        optics:{value:this.world.optics},shoreMap:{value:null},waterSpan:{value:64},ocean:{value:false},
         zenith:{value:new T.Color()},skyLight:{value:new T.Vector3()},coverage:{value:0},formation:{value:new T.Vector2(0,1)},drift:{value:new T.Vector2()},
         skyTint: { value: this.sky }, cloudTint: { value: new T.Color() },
         ambientTint: { value: this.ambient },
         sunlight: { value: this.sunlight },
         submerged: { value: false },
         clockS: this.time,
-        calmBeat: { value: this.calmBeat },
-        streamBeat: { value: this.streamBeat },
+        calmBeat: { value: this.world.calmBeat },
+        streamBeat: { value: this.world.streamBeat },
         pressure: this.load,
-        waterColor: { value: this.tint },
-        depthColor: { value: this.deep },
+        waterColor: { value: this.world.tint },
+        depthColor: { value: this.world.deep },
         grain: { value: weatherTile() },
       },
       vertexShader: `
@@ -138,10 +142,23 @@ export class Water {
       uniform sampler2D grain;
       uniform vec4 calmBeat,streamBeat;
       ${swellGLSL}
+      #ifdef OWN
+      // The river's waves can go another way than the lake's.
+      uniform vec2 streamHeading;
+      varying float eased;
+      #define heading streamHeading
+      ${swellGLSL.replace("swell(","flowSwell(")}
+      #undef heading
+      #else
+      #define flowSwell swell
+      #endif
       varying vec3 p,eye; varying vec4 flow;
       varying float lift;
       void main(){
         pattern=design;
+        #ifdef OWN
+        eased=max(0.,channel);
+        #endif
         p=position;flow=current;bank=shore;across=lateral;landing=impact;
         // Within two metres of a current the river's waves turn into the still water's (see currents in water-geometry.ts).
         if(basin.x>0. && channel>=0. && channel<1.){
@@ -158,7 +175,7 @@ export class Water {
           }
           p.y+=(1.-channel)*calm;
         }
-        if(stream.x>0. && channel>0.)p.y+=channel*swell(p.xz,stream,streamBeat);
+        if(stream.x>0. && channel>0.)p.y+=channel*flowSwell(p.xz,stream,streamBeat);
         p.y=mix(p.y,position.y,max(smoothstep(.52,.85,shore),current.w));
         // Match the flat ring at the shared edge, including detailed pages.
         if(ocean) p.y=mix(position.y,p.y,smoothstep(0.,6.,waterSpan*.5-max(abs(p.x),abs(p.z))));
@@ -185,9 +202,19 @@ export class Water {
       uniform sampler2D shoreMap;
       uniform float waterSpan;
       uniform bool ocean;
-      uniform vec3 optics,zenith,skyLight;
+      uniform vec3 zenith,skyLight;
       uniform float coverage;
-      uniform vec3 waterColor, depthColor,skyTint,cloudTint,ambientTint;
+      uniform vec3 skyTint,cloudTint,ambientTint;
+      #ifdef OWN
+      // Still water turns into the river's over the same two metres as its waves.
+      uniform vec3 calmColor,calmDepth,calmOptics,streamColor,streamDepth,streamOptics;
+      varying float eased;
+      #define waterColor mix(calmColor,streamColor,eased)
+      #define depthColor mix(calmDepth,streamDepth,eased)
+      #define optics mix(calmOptics,streamOptics,eased)
+      #else
+      uniform vec3 waterColor,depthColor,optics;
+      #endif
       uniform vec4 basin,stream,surface,sunlight;
       uniform vec2 froth;
       #ifdef SEA
@@ -342,23 +369,57 @@ export class Water {
         ${fadeGLSL("1.-seas")}
         #endif
       }`,
-    }),
-  );
+    });
+  private mesh: T.Mesh<T.BufferGeometry, T.ShaderMaterial | T.ShaderMaterial[]> = new T.Mesh(new T.BufferGeometry(), this.base);
   private readonly rolls = newSea();
   private grid = new SeaGrid(FINEST, 1);
   private rollingMesh?: T.Mesh<T.BufferGeometry, T.ShaderMaterial>;
+  /** The surfaces with settings of their own, by their part (water-geometry.ts). */
+  private parts = new Map<number, T.ShaderMaterial>();
+  /** The world's surface, or one that shares all with it but these settings. */
+  private surfaceOf(part: number) {
+    if (!part) return this.base;
+    const calm = this.looks[stillOf(part)]!, flow = this.looks[currentOf(part)]!, { base } = this;
+    let m = this.parts.get(part);
+    if (!m) {
+      const mixed = isMixed(part), look = isRiver(part) ? flow : calm;
+      m = new T.ShaderMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true, vertexShader: base.vertexShader, fragmentShader: base.fragmentShader,
+        defines: { ...base.defines, ...(mixed ? { OWN: 1 } : {}) } });
+      m.uniforms = { ...base.uniforms, basin: { value: calm.still }, stream: { value: flow.current }, heading: { value: look.heading }, froth: { value: new T.Vector2() },
+        calmBeat: { value: calm.calmBeat }, streamBeat: { value: flow.streamBeat },
+        ...(mixed ? { streamHeading: { value: flow.heading }, calmColor: { value: calm.tint }, calmDepth: { value: calm.deep }, calmOptics: { value: calm.optics },
+          streamColor: { value: flow.tint }, streamDepth: { value: flow.deep }, streamOptics: { value: flow.optics } }
+          : { waterColor: { value: look.tint }, depthColor: { value: look.deep }, optics: { value: look.optics } }) };
+      this.parts.set(part, m);
+    }
+    m.uniforms.froth.value.set(calm.foam.x, flow.foam.y);
+    return m;
+  }
+  /** Gives each part of the surface that was built its settings. */
+  private dress() {
+    const parts = partsOf(this.mesh.geometry), sea = this.own?.sea ?? 0, used = new Set([...parts ?? [], sea]);
+    this.mesh.material = parts ? parts.map((part) => this.surfaceOf(part)) : this.base;
+    this.horizon.material = this.surfaceOf(sea);
+    for (const [part, m] of this.parts) if (!used.has(part)) { m.dispose(); this.parts.delete(part); }
+    if (this.rollingMesh) {
+      const { seaLook } = this, u = this.rollingMesh.material.uniforms;
+      for (const [name, value] of Object.entries({ optics: seaLook.optics, waterColor: seaLook.tint, depthColor: seaLook.deep, froth: seaLook.foam })) if (u[name]!.value !== value) u[name] = { value };
+    }
+  }
+  /** Whether waves come in from the open sea. */
+  private comes = false;
   /** There is a sea, and its builder asked for waves that come in. */
   private get rolling() { return !!this.rollingMesh?.visible; }
   private setRolling(half: number, endless: boolean) {
-    const sea = this.surf === undefined ? undefined : this.plan?.sea ?? this.sea, own = this.mesh.material;
-    if (!!own.defines.SEA !== (sea !== undefined)) { if (sea === undefined) delete own.defines.SEA; else own.defines.SEA = 1; own.needsUpdate = true; }
+    const sea = !this.comes ? undefined : this.plan?.sea ?? this.sea, own = this.base;
+    if (!!own.defines.SEA !== (sea !== undefined)) { if (sea === undefined) delete own.defines.SEA; else own.defines.SEA = 1; own.needsUpdate = true; for (const m of this.parts.values()) m.dispose(); this.parts.clear(); }
     if (sea === undefined) { if (this.rollingMesh) this.rollingMesh.visible = false; return; }
     const reach = half + (endless ? 6000 : 0);
     if (!this.rollingMesh || this.rollingMesh.userData.reach !== reach) {
       this.grid.dispose();
       this.rollingMesh?.material.dispose();
       this.grid = new SeaGrid(FINEST, reach);
-      const u = this.mesh.material.uniforms;
+      const u = this.base.uniforms;
       const material = new T.ShaderMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true,
         uniforms: { ...u, levels: { value: this.grid.levels }, still: u.still, edge: { value: half } },
         vertexShader: seaVertex(this.grid.levels.length), fragmentShader: seaFragment });
@@ -371,61 +432,47 @@ export class Water {
     this.rollingMesh.visible = true;
   }
   private viewer = new T.Vector2();
-  private surf?: number;
-  private stillWaves: Waves = waves.Lake;
-  private horizon = new T.Mesh(new T.BufferGeometry(),this.mesh.material);
+  private horizon = new T.Mesh(new T.BufferGeometry(),this.base);
   get submerged() {
     return this.underwater;
   }
-  reflectSky(uniforms:Record<string,T.IUniform>){Object.assign(this.mesh.material.uniforms,uniforms);if(this.rollingMesh)Object.assign(this.rollingMesh.material.uniforms,uniforms);}
+  reflectSky(uniforms:Record<string,T.IUniform>){for(const m of [this.base,...this.parts.values()])Object.assign(m.uniforms,uniforms);if(this.rollingMesh)Object.assign(this.rollingMesh.material.uniforms,uniforms);}
   constructor(private group: T.Group, wind: Wind) {
     this.coast=new Coast(group);
     this.crags=new Crags(group);
-    this.ribbons=new Ribbons(group,this.time,this.sunlight,this.current,this.tint,this.ambient);
-    this.spray=new Spray(group,this.time,this.sunlight,this.current,this.ambient);
+    this.ribbons=new Ribbons(group,this.time,this.sunlight,this.world.current,this.world.tint,this.ambient);
+    this.spray=new Spray(group,this.time,this.sunlight,this.world.current,this.ambient);
     const { texture, turn, parted } = this.coast.reach;
-    Object.assign(this.mesh.material.uniforms, { shoreMap: { value: this.coast.texture }, shoreFar: { value: this.coast.texture }, seaReach: { value: texture }, reachTurn: turn, parted,
+    Object.assign(this.base.uniforms, { shoreMap: { value: this.coast.texture }, shoreFar: { value: this.coast.texture }, seaReach: { value: texture }, reachTurn: turn, parted,
       swells: { value: this.rolls.swells }, surf: { value: this.rolls.surf }, crest: { value: this.rolls.crest }, pull: this.rolls.pull, viewer: { value: this.viewer }, still: { value: 0 } });
     this.configure({});
-    this.mesh.material.uniforms.forgeDrift = wind.drift;
+    this.base.uniforms.forgeDrift = wind.drift;
     this.mesh.name = "forge-water";
     this.mesh.visible = false;
     this.horizon.name = "forge-ocean";
     this.horizon.visible = false;
     group.add(this.mesh,this.horizon);
   }
-  private colors?: Paint["finishes"];
-  configure(p: Pick<Paint, "finishes" | "waterFX" | "water">, heading = 90) {
-    this.colors = p.finishes;
-    this.optics.set((p.waterFX?.clarity??65)/100,(p.waterFX?.edge??55)/100,.26+(p.waterFX?.reach??40)*.038);
-    const a = p.waterFX?.still ?? waves.Lake,
-      b = p.waterFX?.current ?? { ...waves.River, height: 0, size: 5, speed: 100, foam: 0 };
-    const set = (v: T.Vector4, w: Waves) => v.set(w.height / 1000, w.size, w.speed / 100, w.noise / 100);
-    set(this.still, a);
-    this.stillWaves = a;
-    this.surf = p.waterFX?.surf;
-    this.steep = p.waterFX?.steep;
-    set(this.current, b);
-    this.foam.set(a.foam / 100, b.foam / 100);
-    const toward = ((p.waterFX?.heading ?? heading) * Math.PI) / 180;
-    this.heading.set(Math.sin(toward), -Math.cos(toward));
+  configure(p: Pick<Paint, "finishes" | "waterFX" | "water">, heading = 90, own?: OwnWater[]) {
+    this.paint = p;
+    this.waters = own;
+    this.looks.length = 1 + (own?.length ?? 0);
+    for (let i = 0; i < this.looks.length; i++) (this.looks[i] ??= new Look()).set(p, heading, own?.[i - 1]);
+    for (const [part, m] of this.parts) {
+      if (stillOf(part) < this.looks.length && currentOf(part) < this.looks.length) this.surfaceOf(part);
+      else { m.dispose(); this.parts.delete(part); }
+    }
     const f = p.finishes?.water;
     this.surface.set((f?.bump ?? 25) / 100, (f?.rough ?? 46) / 100, (f?.shine ?? 50) / 50, (f?.reflect ?? 36) / 100);
     this.sky.setRGB(0.51, 0.83, 0.91);
     this.sunlight.w = -1;
-    this.tintWater(p.water ?? "Lagoon");
-  }
-  private tintWater(style: WaterStyle) {
-    const [shallow, deep] = waters[style];
-    this.tint.setHex(this.colors?.water?.color ?? shallow);
-    this.deep.setHex(this.colors?.deep?.color ?? deep);
-    this.haze.color.copy(this.deep);
+    this.haze.color.copy(this.world.deep);
   }
   // Reuse unchanged water geometry while switching the sampled level field.
   usePlan(plan:Landscape){ this.plan=plan; }
   rebuild(plan: Landscape | undefined, style: WaterStyle, prepared?:T.BufferGeometry, oceanMm?:number) {
     const ocean = !!plan?.wet && oceanMm !== undefined;
-    this.mesh.material.uniforms.ocean.value = this.horizon.visible = ocean;
+    this.base.uniforms.ocean.value = this.horizon.visible = ocean;
     if (ocean && this.horizon.userData.half !== plan!.half) {
       this.horizon.geometry.dispose();
       this.horizon.geometry = oceanRing(plan!.half / 1000);
@@ -433,21 +480,49 @@ export class Water {
     }
     this.horizon.position.y = (oceanMm ?? 0) / 1000;
     this.plan = plan;
-    this.mesh.material.uniforms.waterSpan.value=(plan?.half??32000)/500;
+    this.base.uniforms.waterSpan.value=(plan?.half??32000)/500;
     this.mesh.visible = !!plan?.wet;
-    this.sea = plan && (this.still.x > 0 || this.surf !== undefined) ? openSea(plan, true) : undefined;
+    // The lakes at the sea's level are where they were until the ground was looked at again (settle).
+    const ways = plan?.wet ? waterWays({ paint: this.paint, waters: this.waters }, plan, this.coast.reach.lakes) : undefined;
+    this.lakes = this.waters && this.coast.reach.lakes;
+    this.leaving = undefined;
+    this.own = this.coast.own = ways?.own;
+    this.swell = !!ways?.swell;
+    this.comes = !!ways?.rolls;
+    this.sea = plan && (this.swell || this.comes) ? openSea(plan, true) : undefined;
     this.setRolling((plan?.half ?? 32000) / 1000, ocean);
+    this.lay(prepared);
+    for (const look of this.looks) look.dye(style);
+    this.haze.color.copy(this.world.deep);
+    this.dress();
+  }
+  private lay(prepared?: T.BufferGeometry) {
+    const { plan, own } = this, wet = !!plan?.wet;
     this.mesh.geometry.dispose();
-    this.mesh.geometry = this.mesh.visible ? prepared ?? waterGeometry(plan!, this.still.x > 0, this.surf !== undefined, this.mesh.geometry) : new T.BufferGeometry();
+    this.mesh.geometry = wet ? prepared ?? waterGeometry(plan!, this.swell, this.comes, this.mesh.geometry, own) : new T.BufferGeometry();
+    this.sea = plan && (this.swell || this.comes) && !own?.lakes ? openSea(plan, true) : undefined;
+    this.mesh.visible = wet;
     this.beside = undefined;
     if (this.rolling) {
       this.horizon.visible = false;
       // Rivers and higher lakes keep their own surface. Where a map is one sea there is none of it.
-      if (plan!.sea !== undefined) this.beside = besideSea(plan!, plan!.sea);
+      if (plan!.sea !== undefined) this.beside = besideSea(plan!, plan!.sea, own?.lakes);
       this.mesh.visible = !!this.beside;
     }
-    this.style = style;
-    this.tintWater(style);
+  }
+  private swell = false;
+  /** The lakes at the sea's level the surface was built with. One that is no longer there stays until the sea has faded in over it. */
+  private lakes?: SeaLakes;
+  private leaving?: SeaLakes;
+  /** The ground was looked at again: draws the lakes that were found there now. */
+  settle() { if (this.coast.reach.lakes !== this.lakes) this.reshape(this.coast.reach.lakes); }
+  private reshape(lakes?: SeaLakes, also?: SeaLakes) {
+    this.lakes = this.coast.reach.lakes;
+    this.leaving = also;
+    const both = lakes && also?.side === lakes.side ? { side: lakes.side, ids: lakes.ids.map((id, k) => id || also.ids[k]!) } : lakes ?? also;
+    this.own = this.coast.own = waterWays({ paint: this.paint, waters: this.waters }, this.plan!, both).own;
+    this.lay();
+    this.dress();
   }
   private sound(kit: WorldKit, on: boolean) {
     const { context: ctx, effects } = kit.audio,
@@ -496,13 +571,18 @@ export class Water {
   }
   /** Moves the waves to where they are at this time, in seconds. */
   roll(seconds: number) {
-    beatAt(seconds, this.still, this.heading, this.calmBeat);
-    beatAt(seconds, this.current, this.heading, this.streamBeat);
-    if (this.rolling) seaAt(seconds, this.stillWaves, this.surf ?? 0, this.heading, this.rolls, this.steep);
+    for (const look of this.looks) look.roll(seconds);
+    const { seaLook } = this;
+    if (this.rolling) seaAt(seconds, seaLook.waves, seaLook.surf ?? 0, seaLook.heading, this.rolls, seaLook.steep);
   }
   update(kit: WorldKit, dt: number, offset: number, overview: boolean, sky: number, busy = false) {
     if (!this.visible && !this.underwater) return;
-    if (this.rolling && this.plan?.sea !== undefined) this.coast.reach.step(dt, this.plan.sea, this.coast, busy);
+    if ((this.rolling || this.own?.spots.length) && this.plan?.sea !== undefined) {
+      const { reach } = this.coast;
+      reach.step(dt, this.plan.sea, this.coast, busy);
+      if (reach.lakes !== this.lakes) this.reshape(reach.lakes, this.rolling && reach.turn.value < 1 ? this.lakes : undefined);
+      else if (this.leaving && reach.turn.value === 1) this.reshape(reach.lakes);
+    }
     if (kit.controls.theme.motion) { this.time.value += dt; this.roll(Date.now() / 1000); }
     const head = kit.head;
     if (this.rolling) this.grid.center(...this.viewer.set(head.x, head.z).toArray());
@@ -510,7 +590,7 @@ export class Water {
     const wet = depth > (this.underwater ? -0.035 : 0.015);
     if (wet !== this.underwater) {
       this.underwater = wet;
-      this.mesh.material.uniforms.submerged.value = wet;
+      this.base.uniforms.submerged.value = wet;
       if (wet) {
         this.prior = kit.scene.fog;
         kit.scene.fog = this.haze;
@@ -522,9 +602,10 @@ export class Water {
       kit.note("forge-submerged", wet);
     }
     if (wet) {
-      this.haze.color.copy(this.deep).multiply(this.ambient);
+      const look = this.looks[this.own?.at(head.x * 1000, head.z * 1000) ?? 0] ?? this.world;
+      this.haze.color.copy(look.deep).multiply(this.ambient);
       kit.scene.background = this.haze.color;
-      this.haze.density = (this.style === "Marsh" ? 0.19 : 0.105) + Math.min(0.15, Math.max(0, depth) * 0.023);
+      this.haze.density = (look.style === "Marsh" ? 0.19 : 0.105) + Math.min(0.15, Math.max(0, depth) * 0.023);
     }
   }
 }

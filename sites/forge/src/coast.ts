@@ -5,6 +5,7 @@ import { CELL, DRY, type Landscape } from "./landscape.js";
 import type { WaterFX } from "./environment.js";
 import { COLUMN, SAMPLES, chunkColumns, type ShoreGround } from "./voxel/shore-ground.js";
 import { SeaReach } from "./sea-reach.js";
+import type { OwnBodies } from "./own-bodies.js";
 
 // Half metre samples on the smallest map, one for each metre on the larger ones.
 // R = signed water column, G = distance to dry land. For a sea that rolls, B = the
@@ -49,6 +50,8 @@ export class Coast {
   side = 0;
   /** Which of the water a rolling sea may move. */
   readonly reach = new SeaReach();
+  /** The waters with settings of their own, as the surface was built. */
+  own?: OwnBodies;
   data = new Uint8Array(0);
   readonly texture = new T.DataTexture(this.data, 1, 1, T.RGBAFormat);
   private half = 0;
@@ -63,6 +66,7 @@ export class Coast {
   private plan?: Landscape;
   private staged?: ShoreGround;
   private rolls = false;
+  private asked = false;
   /** The card has not taken the last whole picture yet, so a part of it would be all it gets. */
   private whole = true;
   private pieces?: T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>;
@@ -373,10 +377,13 @@ export class Coast {
       }
       this.upload(part);
     }
-    if (rolls && plan.sea !== undefined) {
-      if (again || !this.rolls) this.reach.settle(plan, plan.sea, this);
+    // Lakes at the sea's level are found the same way, also where the sea lies still.
+    const asked = rolls || !!this.own?.spots.length;
+    if (asked && plan.sea !== undefined) {
+      if (again || !this.asked) this.reach.settle(plan, plan.sea, this, this.own);
       else this.reach.touch(changed, this);
-    } else this.reach.parted.value = false;
+    } else { this.reach.parted.value = false; this.reach.lakes = undefined; }
+    this.asked = asked;
     this.rolls = rolls;
     if (this.pieces) this.pieces.visible = false;
     if (!fx?.scatter) return;
