@@ -160,9 +160,9 @@ export class Atmosphere {
     this.sun.color.lerp(new T.Color(0xff9152), sky.glow);
     this.fill.color.copy(sky.fill);
     // What comes up from the ground: sunlit earth, warm, in the deep light; a cool gray in the soft one.
-    if (sky.deep) { this.fill.groundColor.setHex(0x9a9074).multiply(sky.fill); this.sun.color.setHex(0xffe8c2).lerp(new T.Color(0xff9152), sky.glow); }
+    if (sky.deep) { this.fill.groundColor.setHex(0xbcb193).multiply(sky.fill); this.sun.color.setHex(0xffe8c2).lerp(new T.Color(0xff9152), sky.glow); }
     else this.fill.groundColor.lerp(sky.fill, .45);
-    this.sun.shadow.intensity = sky.deep ? .84 : .74;
+    this.sun.shadow.intensity = sky.shade;
     this.fill.intensity = sky.fillPower;
     this.reflectionColor.copy(horizon);
     this.sunlight.set(sun.x, sun.y, sun.z, Math.min(1, sky.sunPower * .65));

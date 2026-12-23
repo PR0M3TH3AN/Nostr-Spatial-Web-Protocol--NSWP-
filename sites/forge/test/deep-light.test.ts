@@ -12,12 +12,14 @@ const at = (minutes: number, light?: "soft", more = {}) => ({ ...studio(), atmos
 const parts = (minutes: number, light?: "soft", weather?: Climate, more = {}) => { const s = resolveSky(at(minutes, light, more), weather); return [s.sunPower, s.fillPower]; };
 
 it("gives more of the light to the sun by day, and leaves night, cloud and airless worlds as they were", () => {
-  const [deep, shade] = parts(720), [soft, fill] = parts(720, "soft");
-  expect(deep / soft).toBeGreaterThan(1.3); expect(shade / fill).toBeLessThan(.85); expect(shade / fill).toBeGreaterThan(.7);
-  expect(deep / shade).toBeGreaterThan(1.6 * soft / fill);
+  const [deep, sky] = parts(720), [soft, fill] = parts(720, "soft");
+  expect(deep / soft).toBeGreaterThan(1.3); expect(sky / fill).toBeLessThan(.85); expect(sky / fill).toBeGreaterThan(.7);
+  expect(deep / sky).toBeGreaterThan(1.6 * soft / fill);
   expect(parts(0)).toEqual(parts(0, "soft"));
   const rain: Climate = { kind: "Rain", amount: 100, fog: 65, channel: 0, sound: 0 };
   const [a, b] = [parts(720, undefined, rain), parts(720, "soft", rain)]; for (const i of [0, 1]) expect(a[i] / b[i]).toBeCloseTo(1, 1);
+  const shade = (light?: "soft", weather?: Climate) => resolveSky(at(720, light), weather).shade;
+  expect(shade()).toBeGreaterThan(.75); expect(shade(undefined, rain)).toBeLessThan(.3); expect([shade("soft"), shade("soft", rain)]).toEqual([.74, .74]);
   expect(parts(720, undefined, undefined, { space: true })).toEqual(parts(720, "soft", undefined, { space: true }));
 });
 
