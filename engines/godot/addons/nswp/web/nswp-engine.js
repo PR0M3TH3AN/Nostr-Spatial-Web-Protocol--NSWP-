@@ -19733,6 +19733,12 @@ ${e.o.says}`;
     const signer = worldSigner();
     return signer.state === "unlocked" && signer.pubkey === who2.pubkey ? who2 : void 0;
   }
+  function signInFacts() {
+    if (!signerNamed()) return { named: false, guest: false, signIn: "none" };
+    const signer = worldSigner();
+    const named2 = signer.state === "unlocked";
+    return { named: named2, guest: named2 && signer.guest === true, signIn: signer.asking ? "asking" : signer.unanswered ? "unanswered" : signer.state === "none" ? "none" : "ready" };
+  }
   var hereWatchers = /* @__PURE__ */ new Set();
   function onHereAs(fn) {
     hereWatchers.add(fn);
@@ -72380,7 +72386,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     addEventListener("keydown", onSummonKey, listening);
     addEventListener("keyup", swallow, listening);
     for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) addEventListener(type, onTouch, watching3);
+    const saysUp = /* @__PURE__ */ new Map();
     const stopSay = controls2.onSay((text2, more) => {
+      const key = JSON.stringify([text2, more ?? ""]);
+      const up2 = saysUp.get(key);
+      if (up2) return up2.again();
       const line3 = el("div", { class: "say glass coming" }, text2);
       line3.addEventListener("animationend", () => line3.classList.remove("coming"), { once: true });
       const whole2 = sayWhole(text2, more);
@@ -72391,6 +72401,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         clearTimeout(going);
         clearTimeout(gone);
         line3.remove();
+        saysUp.delete(key);
         fitSays();
         keepSaysClear();
       };
@@ -72402,6 +72413,17 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         going = setTimeout(() => line3.classList.add("going"), stays - 600);
         gone = setTimeout(away, stays);
       };
+      const again = () => {
+        if (says.lastElementChild !== line3) {
+          saysUp.delete(key);
+          saysUp.set(key, { again, away });
+          says.append(line3);
+          fitSays();
+          keepSaysClear();
+        }
+        stay(whole2);
+      };
+      saysUp.set(key, { again, away });
       line3.addEventListener("click", (e) => {
         e.stopPropagation();
         away();
@@ -72421,7 +72443,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         line3.replaceChildren(words2, " ", open4);
       }
       says.append(line3);
-      while (says.childElementCount > 3) says.firstElementChild?.remove();
+      for (const old of [...saysUp.values()].slice(0, -3)) old.away();
       fitSays();
       keepSaysClear();
       stay(whole2);
@@ -72605,7 +72627,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         musicAbove = on4;
         sounds?.stepBack(on4);
       },
-      state: () => ({ headset: { supported: vr.supported, presenting: vr.presenting }, hum: sounds?.hasHum === true, echo: !!sounds?.room?.reverb }),
+      // Who they are here only once the engine has asked for its menu: what signs for them is known from then on.
+      state: () => ({ headset: { supported: vr.supported, presenting: vr.presenting }, hum: sounds?.hasHum === true, echo: !!sounds?.room?.reverb, ...filled2 ? signInFacts() : {} }),
+      // The client's own "Sign out" was pressed: what signs for them here is locked, and they are a guest again.
+      signOut: () => {
+        if (signerNamed()) worldSigner().lock();
+      },
       help: () => helpSaid,
       // The engine does the going: it may have a headset session to end first.
       home: () => tell({ type: arrival.atHome() ? "doors" : "home" })

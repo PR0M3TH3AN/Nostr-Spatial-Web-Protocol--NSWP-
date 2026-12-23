@@ -87,3 +87,29 @@ it("says while a picture is on its way", async () => {
     done({ data: { key: "oak", card } }); expect(c.taking).toBe(false);
   } finally { vi.unstubAllGlobals(); }
 });
+it("takes at most eight full pictures and twenty in all, and the rest borrow one of their kind", async () => {
+  const sent: { key: string; tile: number }[] = []; let done = (_: unknown) => {};
+  vi.stubGlobal("document", { baseURI: "https://forge.test/" });
+  vi.stubGlobal("Worker", class { set onmessage(f: typeof done) { done = f; } postMessage(m: { key: string; tile: number }) { sent.push(m); } });
+  try {
+    const { PlantCards, pictureLimit } = await import("../src/plant-cards.js"), c = new PlantCards(new T.MeshLambertMaterial());
+    const oaks = Array.from({ length: 30 }, (_, i) => ({ key: "oak" + i, kind: "oak" as const, form: { style: 3 as const, seed: i }, count: 100 - i }));
+    const all = [{ key: "pine", kind: "pine" as const, count: 1 }, { key: "grass", kind: "grass" as const, count: 900 }, ...oaks];
+    const card = pictures({ kind: "pine" }, 16);
+    const finish = (list: typeof all) => { for (const { count, ...ask } of list) if (ask.kind !== "grass") c.get(ask); while (c.taking) done({ data: { key: sent.at(-1)!.key, card } }); };
+    c.plan(all); finish(all);
+    // Twenty oaks, the most planted first, and one more for a pine that has nobody to borrow from.
+    expect(sent.length).toBe(pictureLimit.all + 1);
+    expect(sent.filter((m) => m.tile === 128).map((m) => m.key).sort()).toEqual(oaks.slice(0, pictureLimit.full).map((o) => o.key).sort());
+    expect(c.get(oaks[29])).toBe(c.get(oaks[0]));
+    expect([c.arrived.has("oak29"), c.arrived.has("grass")]).toEqual([true, false]);
+    // Painting more of one changes no picture that is there.
+    const before = c.get(oaks[12]);
+    c.plan(all.map((d) => d.key === "oak12" ? { ...d, count: 500 } : d)); finish(all);
+    expect(c.get(oaks[12])).toBe(before); expect(sent.length).toBe(pictureLimit.all + 1);
+    // With fewer designs the borrowers get their own.
+    const few = [...oaks.slice(0, 3), oaks[29]];
+    c.plan(few); finish(few);
+    expect(sent.at(-1)).toMatchObject({ key: "oak29", tile: 128 }); expect(c.get(oaks[29])).not.toBe(c.get(oaks[0]));
+  } finally { vi.unstubAllGlobals(); }
+});

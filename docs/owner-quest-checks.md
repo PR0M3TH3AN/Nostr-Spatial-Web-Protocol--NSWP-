@@ -2584,3 +2584,34 @@ can be picked up, and nothing showed which ones. Now a thin ring of light should
    - **Right:** no ring anywhere.
 
 **Say:** whether the ring came early enough to help, and whether it was ever in your way.
+
+## 125. Palm Bay: the new trees, land and sea, in both browsers (about twelve minutes in each; live since 2026-12-22, Forge c59d5a9d)
+
+**What this is about.** You asked on 22 December for a test world for the new trees, terrain and water, so that your laptop can
+stand in for the Quest. This is it: an island with surf on a beach, coconut palms, a jungle, and a hill with full-size oaks
+and pines. The laptop has measured the same nine places. Your run tells us where the Quest stops keeping up, and from then on
+most changes can be tried on the laptop alone. None of it has been in a real headset yet.
+
+**Before you start.** Charge the headset or plug it in, and let it cool if you have just played. Use both browsers on the same
+evening. In BitBrowser, first install the newest version: **Menu → Updates**. Leave "Overlap frames in VR worlds" as it is:
+off. **If BitBrowser doesn't open, don't uninstall it.** Use only the Quest's own browser, and say so.
+
+1. Go to the Forge by its door in Cyberspace or from your list of places, and press **VR**. If the panel **Quest tests** isn't in
+   front of you, look at the menu on your wrist and choose **Travel → Quest tests**.
+2. **First the old map, once:** point at **Speed test · 4 minutes** and pull the trigger. On the page that opens, press **Start**, look
+   straight ahead and touch nothing. When the result stands there, press **Send to BitPulse**, then **Back to Forge**. We know
+   this map already, so it shows whether today's run can be compared with the earlier ones.
+3. **Now the new one:** point at **Trees, land and sea · 4 minutes**, the first button, and pull the trigger. Another page opens.
+   - **Right:** you stand on a beach and look out at the breakers, with the panel in front of you. If you are back on a flat page,
+     press **VR** again.
+4. Press **Start**, look straight ahead and touch nothing. It moves you through nine places in about 90 seconds.
+   - Opening a menu stops it. Then press **Start again**.
+5. When the result stands there, press **Send to BitPulse**. If it asks which Quest you have, choose it first.
+   - **Right:** it says that BitPulse received it. **Wrong:** it says it was refused. Take a picture of the panel instead.
+6. **Once more from the start:** go back to the Forge, open **Trees, land and sea** again, and repeat 4 and 5. Two runs show how much
+   the numbers move by themselves.
+7. Do all of it in the other browser, the old map too.
+8. If you like, walk about afterwards: along the beach, into the palms, up the hill.
+
+**Say:** which browser you used first, and anything that looked wrong: waves that jump or cut through the sand, trees that change
+as you come near, ground that flickers, or a place where turning your head felt rough.

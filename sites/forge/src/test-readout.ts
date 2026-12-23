@@ -1,3 +1,4 @@
+import type { TestMap } from "./test-maps.js";
 // One readout for Forge's two speed tests (the nine views of Bellwater
 // 640 m and "this map"), so a headset screenshot or
 // file and a laptop run can be set side by side for a frame-time ratio.
@@ -36,7 +37,7 @@ export type ReadoutRow = {
 export type Readout = {
   kind: "forge-readout";
   version: 1;
-  test: "map" | "bellwater640" | "steps";
+  test: "map" | TestMap | "steps";
   /** The public sample's slug (stress-share.ts `maps`), or null for any other map. */
   mapName: string | null;
   /** The first 8 hex of the running build, or null when the page is unstamped. */

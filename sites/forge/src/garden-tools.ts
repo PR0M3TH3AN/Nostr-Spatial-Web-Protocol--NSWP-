@@ -1,4 +1,4 @@
-import { isLow } from "./flora.js";
+import { isGrown, isLow } from "./flora.js";
 import { oakStyle, oakStyles, growthRanges, type Growth } from "./growth.js";
 import { pavements, streets, lines } from "./road-data.js";
 import { original } from "./catalog.js";
@@ -97,8 +97,8 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
     const hidden = () =>
       closed() ||
       (["forks", "droop", "crown"].includes(k) && !customOak()) ||
-      (k === "twist" && b.seed === "grass") ||
-      (["roots", "root", "reach", "bend"].includes(k) && b.seed !== "erase" && isLow(b.seed)) ||
+      (k === "twist" && (b.seed === "grass" || isGrown(species()))) ||
+      (["roots", "root", "reach", "bend"].includes(k) && b.seed !== "erase" && (isLow(b.seed) || isGrown(b.seed))) ||
       (["root", "reach", "bend"].includes(k) && !current().roots);
     slider(
       "fg-plant-shape-" + k,

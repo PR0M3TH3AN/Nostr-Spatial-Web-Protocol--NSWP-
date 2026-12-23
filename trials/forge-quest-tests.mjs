@@ -1,6 +1,7 @@
 // Quest tests in a made-up headset: the panel, the list, both tests. Sealed: every host but Forge is refused.
 // node --import tsx trials/forge-quest-tests.mjs      (after building Forge; DIST=<folder> for another build)
 // With --order: only the drawing order test, from its button to its result. About three minutes.
+// With --nature: only "Trees, land and sea", from its button to what it would send. About two and a half minutes. REPORT=<file> keeps the body.
 import { readFileSync, existsSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
 const root = process.cwd(), pw = await import(join(root, "node_modules/playwright-core/index.mjs"));
@@ -10,7 +11,7 @@ const IWER = readFileSync(join(root, "node_modules/iwer/build/iwer.min.js"), "ut
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png" };
 setTimeout(() => { console.error("forge-quest-tests: over 8 minutes"); process.exit(2); }, 480000).unref();
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--enable-gpu", "--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--mute-audio"] });
-let bad = 0; const refused = new Set(); let sends = 0;
+let bad = 0; const refused = new Set(); let sends = 0, body = null;
 const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, ok && typeof got !== "string" ? "" : got ?? ""); if (!ok) bad++; };
 try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
@@ -20,7 +21,7 @@ try {
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (["data:", "blob:"].includes(url.protocol)) return route.continue();
-    if (url.origin !== WORLD) { refused.add(url.origin); if (url.hostname === "collect.relay.bitblocks.network") sends++; return route.abort(); }
+    if (url.origin !== WORLD) { refused.add(url.origin); if (url.hostname === "collect.relay.bitblocks.network") { sends++; body = route.request().postData(); } return route.abort(); }
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, body: "not here" });
     return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
@@ -113,7 +114,7 @@ try {
     return { metres: Math.hypot(d[0], d[2]), below: -d[1], degrees: off };
   });
   if (process.argv.includes("--order")) {
-    await board(.5, .478, "Drawing order · 2 minutes");
+    await board(.5, .569, "Drawing order · 2 minutes");
     check("Bellwater's own page", await until(() => ev(() => location.search === "?example=stress640"), 30000));
     check("it is ready", await ready());
     if (!await inVr()) { await ev(() => window.__nswpTest.controls.run("vr")); await inVr(); console.log("     VR had to be pressed again"); }
@@ -144,13 +145,42 @@ try {
     console.log(bad ? "bad " + bad : "all good"); process.exitCode = bad ? 1 : 0;
     await browser.close(); process.exit();
   }
+  if (process.argv.includes("--nature")) {
+    const { writeFileSync } = await import("node:fs");
+    await board(.5, .269, "Trees, land and sea · 4 minutes");
+    check("Palm Bay's own page", await until(() => ev(() => location.search === "?example=palmbay640"), 30000));
+    check("it is ready", await ready());
+    if (!await inVr()) { await ev(() => window.__nswpTest.controls.run("vr")); await inVr(); console.log("     VR had to be pressed again"); }
+    const still = () => ev(() => { const { left: l, right: r } = window.__xr.controllers; l.position.set(-.25, 1.15, -.3); l.quaternion.set(0, 0, 0, 1); r.position.set(.25, 1.15, -.3); r.quaternion.set(0, 0, 0, 1); });
+    await still(); await page.waitForTimeout(4000); await pic("nature-1-start");
+    const refusedSpot = await ev(() => window.__nswpTest.state["forge-arrival-fallback"] ?? null); check("they arrive on the beach, not at a spare place", !refusedSpot, JSON.stringify(refusedSpot));
+    await board(.27, .85, "Start"); await still();
+    const up = () => ev(() => window.__nswpTest.panels.info().some((p) => p.title === "Quest tests"));
+    check("it measures, with the panel out of the picture", await until(async () => !await up(), 30000));
+    check("the result comes up", await until(up, 200000));
+    await page.waitForTimeout(2000); await pic("nature-2-result");
+    // For one release the new plants and the sea stay here (sites/forge/src/new-kinds.ts): no tool on this page keeps a copy.
+    const kept = await ev(() => ({ tools: ["fg-save", "fg-as", "fg-download", "fg-explore", "fg-plant"].filter((id) => window.__nswpTest.controls.run(id)), stored: Object.keys(localStorage).filter((k) => /^forge:([0-9a-f]{64}|last|list)$/.test(k)) }));
+    check("Palm Bay can't be kept as an own world", !kept.tools.length && !kept.stored.length, JSON.stringify(kept));
+    const says = await ev(() => Object.fromEntries(window.__nswpTest.controls.view().sections.flatMap((s) => s.items).filter((i) => /^forge-route-/.test(i.id) && i.label).map((i) => [i.id.slice(12), i.label])));
+    const views = Array.from({ length: 9 }, (_, i) => says["view-" + i] ?? ""); console.log("     " + [says.verdict, ...views].join("\n     "));
+    check("a line for each of the nine views", ["beach", "surf", "reef", "palms", "jungle", "clearing", "ridge", "summit", "return"].every((name, i) => views[i].toLowerCase().includes(name)));
+    check("nothing has gone yet", sends === 0, String(sends));
+    await ev(() => window.__nswpTest.controls.run("forge-route-share-send")); await until(() => sends > 0, 8000);
+    const sent = JSON.parse(body ?? "null");
+    check("one press, one report: this map, nine views, marked as ours", sends === 1 && sent?.v === 4 && sent.test === "views" && sent.map === "palmbay640" && sent.synthetic === true && sent.rows.length === 9, JSON.stringify(sent)?.slice(0, 300));
+    if (process.env.REPORT) writeFileSync(process.env.REPORT, body ?? "");
+    check("no page errors", !errors.length, errors.join(" ; "));
+    console.log(bad ? "bad " + bad : "all good"); process.exitCode = bad ? 1 : 0;
+    await browser.close(); process.exit();
+  }
   let spot = await where(); console.log("     the panel, from the eyes:", JSON.stringify(spot));
   check("it is straight ahead, a little under the eyes, an arm and a half away", spot && Math.abs(spot.degrees) < 5 && spot.below > 0 && spot.below < .2 && spot.metres > 1 && spot.metres < 1.4, JSON.stringify(spot));
   // They turn a quarter round as VR begins: it comes too.
   await ev(() => window.__xr.quaternion.set(0, -Math.SQRT1_2, 0, Math.SQRT1_2)); await page.waitForTimeout(1600); spot = await where();
   check("it comes round to where they look", spot && Math.abs(spot.degrees) < 5, JSON.stringify(spot)); await pic("2-turned");
   await ev(() => window.__xr.quaternion.set(0, 0, 0, 1)); await page.waitForTimeout(1600);
-  await board(.5, .67, "Sculpting · 4 minutes");
+  await board(.5, .719, "Sculpting · 4 minutes");
   check("Lantern Tarn, Raise and the table", await until(() => ev(() => window.__nswpTest.panels.info().some((p) => p.title === "Quest tests") && window.__forge.recipe().boundsMm[3] === 320000 && !!window.__forge.performance()), 60000));
   await page.waitForTimeout(2500); at = await state(); console.log("     sculpting:", JSON.stringify(at.panels), "menu open:", at.con.open); await pic("3-sculpting");
   const root = await ev(() => window.__nswpTest.state["forge-root"] ?? JSON.stringify(window.__forge.recipe()).length);
@@ -200,7 +230,7 @@ try {
   await ready(); await page.waitForTimeout(2500);
   await ev(() => window.__xr.position.set(0, 1.6, 0));
   await ev(() => window.__nswpTest.controls.run("vr")); await inVr(); await page.waitForTimeout(3500);
-  await board(.5, .86, "Empty room · 2 minutes");
+  await board(.5, .869, "Empty room · 2 minutes");
   check("the empty room, in VR with no other press", await until(() => ev(() => location.pathname === "/empty-room/" && ["ready", "warm"].includes(window.__room?.now.phase)), 30000)); await pic("9-empty-room");
   check("nothing was sent", sends === 0, String(sends)); check("no page errors", !errors.length, errors.join(" ; "));
   console.log("     refused hosts:", [...refused].join(" ") || "none"); console.log(bad ? "bad " + bad : "all good"); process.exitCode = bad ? 1 : 0;

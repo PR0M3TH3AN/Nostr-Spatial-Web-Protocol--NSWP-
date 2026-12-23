@@ -7,14 +7,13 @@ import { chipLine, DrawnRun, drawnLine, drawnNow, graphicsFigures, graphicsTime,
 import { runningBuild } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import stops from "./benchmark-route.json";
+import { isTestMap, testMaps } from "./test-maps.js";
 import {
   ask72, emulatedXR, holdDetail, identityLine, pacedLine, perfLog, refreshCounts, readoutRow, sessionOf, short, verdictLine, viewLine, worstLine, type Readout, type ReadoutRow,
 } from "./test-readout.js";
 
 // Six seconds a view: a browser that can read the graphics chip does so once a second.
 const viewS = 6;
-const route = stops as [string, number, number, number][];
 /** The added-load test: a step's seconds, and how long a change of load is left to settle before it counts. */
 const stepS = 5, settleS = 1;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -55,13 +54,15 @@ export function installBenchmark(
     // The wrist readout of the finished run: the answer, the worst view, one row per view, and where it ran.
     lines: { verdict: string; worst: string; views: string[]; identity: string; drawn: string; chip: string; paced: string; visit: string; vr?: string; parts?: string; disturbed?: string; same?: string; orders?: string[] } | undefined,
     aborted = false;
+  /** The map this page tests: its views, and the names its result goes by. */
+  const map = () => { const test = forge.performanceSample?.test; return isTestMap(test) ? test : undefined; };
   const available = () =>
     !!xr?.isPresenting &&
     !!forge.stream?.bundled &&
     !forge.sceneFrame &&
     forge.published &&
     !forge.team?.active &&
-    forge.performanceSample?.test === "bellwater640" &&
+    !!map() &&
     !sharing();
   const lowPoly = () => forge.blockout.planting.lowPoly;
   const stop = () => {
@@ -79,7 +80,9 @@ export function installBenchmark(
       stream = forge.stream,
       build = runningBuild();
     const sample = forge.performanceSample;
-    if (!available() || !session || running || !confirm || !build || result) return;
+    const tested = map();
+    if (!available() || !tested || !session || running || !confirm || !build || result) return;
+    const { stops: route, route: routeName } = testMaps[tested];
     confirm = false;
     running = true;
     aborted = false;
@@ -276,8 +279,8 @@ export function installBenchmark(
       const readout: Readout = {
         kind: "forge-readout",
         version: 1,
-        test: steps ? "steps" : "bellwater640",
-        mapName: "bellwater640",
+        test: steps ? "steps" : tested,
+        mapName: tested,
         build: short(build),
         map: short(forge.root),
         session: sessionOf(true),
@@ -315,7 +318,7 @@ export function installBenchmark(
       };
       result = (device) => (more.steps ? { kind: "forge-added-load", version: 1, device, build, readout, load: more.load, ...more.steps, groundOrder: orders } : {
         version: 1,
-        route: "bellwater640-1",
+        route: routeName,
         // compare.mjs pairs Quest 3S files only, so a file says so only where the person did.
         device: device === "desktop" || device === "quest_3s" ? device : "unspecified",
         profile: "quest3s-default",
@@ -368,6 +371,8 @@ export function installBenchmark(
       controls.say("Enter VR and finish any other test first.");
       return;
     }
+    // The other two stand at places of Bellwater's own.
+    if ((steps || order) && map() !== "bellwater640") return;
     if (!result) {
       confirm = true;
       loaded = steps;
@@ -411,7 +416,7 @@ export function installBenchmark(
       id: "forge-steps",
       section: "view",
       icon: "vr",
-      hidden: () => !loadTest.offered(emulatedXR()) || !available() || running || !!result,
+      hidden: () => !loadTest.offered(emulatedXR()) || map() !== "bellwater640" || !available() || running || !!result,
       label: "What slows a frame here · 4 min",
       act: () => open(true),
     },
@@ -473,7 +478,7 @@ export function installBenchmark(
     row("verdict", () => lines?.verdict ?? ""),
     row("worst", () => lines?.worst ?? ""),
     ...share.rows(compare, "forge-route", unread),
-    ...route.map(([name], i) => row("view-" + i, () => (lines ? lines.views[i] ?? "" : name))),
+    ...testMaps.bellwater640.stops.map((_, i) => row("view-" + i, () => lines?.views[i] ?? "")),
     ...[0, 1, 2].map((i) => row("order-" + i, () => lines?.orders?.[i] ?? "")),
     row("same", () => lines?.same ?? ""),
     row("disturbed", () => lines?.disturbed ?? ""),

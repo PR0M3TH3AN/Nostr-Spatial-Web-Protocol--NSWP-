@@ -1,3 +1,4 @@
+import { comingNext, tooNew } from "./new-kinds.js";
 import { ourMaps } from "./map-label.js";
 import {DistrictStage} from "./district-stage.js";
 import {DoorDraft,doorRows} from "./door-draft.js";
@@ -17,6 +18,7 @@ import { BlossomTiles } from "./blossom-tiles.js";
 import {inputRows} from "./input-tools.js";
 import { worldPictures } from "./world-pictures.js";
 import { device } from "./device.js";
+import { isTestMap } from "./test-maps.js";
 import {previewFor} from "./hud-tools.js";
 import { prepareParts, savePart } from "./release.js";
 import { PageReuse } from "./page-reuse.js";
@@ -53,7 +55,9 @@ import { elevationControls } from "./elevation-controls.js";
 import { identityCurve } from "./voxel/elevation-curve.js";
 import { seaControls } from "./elevation-tools.js";
 import { initialSea, landscapeWorld, terrainChoices, type TerrainChoice } from "./landscape-world.js";
-import { stateRoot, type Recipe } from "./voxel/recipe.js";
+import { needsNewer, newerWords, stateRoot, type Recipe } from "./voxel/recipe.js";
+import type { Draft } from "./drafts.js";
+import { draftSearch } from "./draft-search.js";
 
 import { browser } from "./browse.js";
 import { catalog, currentDoors, type Door } from "./doors.js";
@@ -84,10 +88,55 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     // A world about to be deleted, asked once; the deleted worlds, and whether they are the ones on show.
     removing = false,
     bin = false,
+    loose = false,
     marks: Mark[] = [],
     // The doors that are open now, once asked for. Until then, those this Forge was built with.
     openDoors: Door[] | undefined;
   const binned = () => deleted(rows, marks);
+  // Drawings on this device that no list shows, and the one somebody is asked about before it is deleted.
+  let drafts: Draft[] = [], dropping: Draft | undefined, searched = 0;
+  const search = draftSearch();
+  // `sure`: the account's own list was there, so that nothing in it is called unsaved.
+  let sure = true, asked = false;
+  async function findDrafts(owner: string | null, listed = true) {
+    // A test world's page measures: there it looks only once somebody asks for the list.
+    if (!asked && isTestMap(f.performanceSample?.test)) return;
+    const mine = ++searched, prefix = localPrefix(owner), current = () => mine === searched && owner === who;
+    try {
+      const found = await search(prefix, () => new Set([f.root ?? "", ...[...rows, ...library().list()].map((r) => r.root)]));
+      if (!current()) return;
+      drafts = found;
+      sure = listed;
+      if (!drafts.length) loose = false;
+      c.add();
+    } catch {
+      /* Storage is closed to this page: there is nothing to show. */
+    }
+  }
+  const whole = () => drafts.filter((d) => !d.small).length;
+  const draftWords = (d: Draft) => [d.strokes ? plural(d.strokes, "stroke") : "", d.placed ? plural(d.placed, "thing") + " placed" : "", d.side + " m"].filter(Boolean).join(" · ");
+  const goOn = (d: Draft) => load(async () => {
+    const kept = JSON.parse(await device.body(localPrefix(who) + d.root) ?? "null");
+    if (needsNewer(kept)) throw Error(newerWords(1));
+    const recipe = checked(kept);
+    if ((await stateRoot(recipe)) !== d.root) throw Error("Draft does not match its hash.");
+    return { recipe };
+  });
+  const drop = (d: Draft) => run("Deleting the drawing…", async () => {
+    const owner = who, prefix = localPrefix(owner), keep = new Set([f.root, ...[...rows, ...library().list()].map((r) => r.root)]);
+    const last = device.getItem(prefix + "last"), roots = d.roots.filter((r) => !keep.has(r));
+    if (last && roots.includes(last)) await device.write(prefix, [[prefix + "last", ""]]);
+    await device.forget(prefix, roots);
+    check(owner);
+    dropping = undefined;
+    drafts = drafts.filter((x) => x !== d);
+    // What led up to it and to another drawing too is now the other's alone.
+    await findDrafts(owner, sure);
+    check(owner);
+    if (!drafts.length) loose = false;
+    page = 0;
+    say("Deleted the drawing from this device");
+  });
   f.reviewWorld = () => active?.world ?? level?.world ?? null;
   let publishSize = "";
   let parts: Pending[] = [], pins: Pin[] = [];
@@ -130,7 +179,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const signed = () => !!who && who === account(signer);
   const reset = () => {
     selected = undefined;
-    removing = bin = false;
+    removing = bin = loose = false;
+    dropping = undefined;
     history = "";
     page = 0;
     clearParts();
@@ -140,7 +190,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const images = worldPictures(root=>device.body(localPrefix(who)+root),()=>c.add());
   const image = images.image;
   let shown: Entry[] = [];
-  const count = () => bin ? binned().length : shown.length;
+  const count = () => bin ? binned().length : loose ? drafts.length : shown.length;
   function display() {
     const seen = new Set<string>();
     shown = living(rows, marks).filter((r) => {
@@ -188,7 +238,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       try {
         await library().recoverDraft(f.root);
       } catch {
-        c.say("Could not index the previous draft. Try Resume.");
+        /* From a newer Forge, or damaged: it stands under "Not saved yet". */
       }
       check(owner);
     }
@@ -200,12 +250,19 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
     reset();
     display();
+    // Another account's drawings, or none, until this one's are read.
+    drafts = [];
+    if (!owner) void findDrafts(owner);
     if (owner) {
-      const cloud = new Cloud(signer), remote = await cloud.index();
+      const cloud = new Cloud(signer), remote = await cloud.index().catch((e) => {
+        if (owner === who) void findDrafts(owner, false);
+        throw e;
+      });
       check(owner);
       rows = merge(rows, remote);
       await heed(cloud.marks);
       check(owner);
+      void findDrafts(owner);
       if (level && owner === level.author && level.root === f.root && !active) {
         const world = level.world;
         const latest = living(rows, marks).find(r => r.world === world);
@@ -287,6 +344,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       rows = merge(rows, got.rows);
       await heed(cloud.marks);
       check(owner);
+      void findDrafts(owner);
       say(lookedWords(got));
     } finally {
       looking = "";
@@ -470,6 +528,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   async function fullCopy(name?:string){
     const stream=f.stream;
     if(!stream||busy||f.hydrating||!f.ready)return;
+    if(tooNew(f.recipe().studio))return f.refuse(comingNext);
     f.hydrating=true;
     const owner=who, prefix=f.prefix;
     try{
@@ -690,10 +749,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     actions.push({ ...a, section: "my-worlds", hidden: () => busy || browse.active() || !!hidden?.() });
   };
   const none = () => !selected || removing,
-    main = () => !!selected || !!history || bin || !!confirm || !!reviewAfterLogin;
+    main = () => !!selected || !!history || bin || loose || !!confirm || !!reviewAfterLogin;
   const back = () => {
     reviewAfterLogin = undefined;
     if (removing) removing = false;
+    else if (dropping) dropping = undefined;
     else if (selected) selected = undefined;
     else reset();
     display();
@@ -826,6 +886,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   for (const [example, label] of [
     ["stress", "Bellwater 320 m · BitPulse"],
     ["stress640", "Bellwater 640 m · Streaming"],
+    ["palmbay640", "Palm Bay 640 m · Trees, land and sea"],
   ] as const) {
     add({
       id: "fg-test-" + example,
@@ -1033,8 +1094,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({
     id: "fg-back",
     icon: "previous",
-    label: () => (removing ? "Keep it" : selected && history ? "Back to versions" : "Back to My Worlds"),
-    hidden: () => !selected && !history && !bin && !confirm && !reviewAfterLogin,
+    label: () => (removing || dropping ? "Keep it" : selected && history ? "Back to versions" : "Back to My Worlds"),
+    hidden: () => !selected && !history && !bin && !loose && !confirm && !reviewAfterLogin,
     act: back,
   });
   add({
@@ -1044,6 +1105,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     label: () =>
       bin
         ? "Deleted worlds · Choose one to bring it back"
+        : loose
+        ? "Not saved yet · Drawings kept on this device"
         : shown.length
         ? (history ? "Versions" : "Worlds") + " · " + (page + 1) + " / " + Math.ceil(shown.length / pageSize)
         : "Save a landscape to see it here.",
@@ -1058,7 +1121,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       picture: () => (row() ? image(row()) : null),
       mark: () => (row()?.event ? "check" : "save"),
       label: () => (row() ? row().name + " · " + dated(row()) : ""),
-      hidden: () => !!selected || bin || !!confirm || !row(),
+      hidden: () => !!selected || bin || loose || !!confirm || !row(),
       act() {
         selected = row();
       },
@@ -1071,6 +1134,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       hidden: () => !gone(),
       act: () => bringBack(gone()!),
     });
+    const draft = () => loose && !dropping ? drafts[page * pageSize + i] : undefined;
+    add({ id: "fg-loose-" + i, icon: "play", label: () => draft() ? (draft()!.small ? "Go on · one step apart · " : "Go on · ") + draftWords(draft()!) : "", hidden: () => !draft(), act: () => goOn(draft()!) });
+    add({ id: "fg-loose-delete-" + i, icon: "close", label: "Delete this drawing…", hidden: () => !draft(), act() { dropping = draft(); c.add(); } });
   }
   add({
     id: "fg-prev",
@@ -1190,12 +1256,17 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     label: () => settings ? "Hide visitor settings" : "Visitor settings",
     act() { settings = !settings; c.add(); },
   });
-  add({ id: "fg-refresh", icon: "repeat", label: "Refresh My Worlds", hidden: main, act: refreshNow });
+  add({ id: "fg-refresh", icon: "repeat", label: "Refresh My Worlds", hidden: main, act() { asked = true; return refreshNow(); } });
   add({ id: "fg-missing", icon: "look", label: "Look for missing worlds", hidden: () => main() || !signed(), act: () => lookForMissing(false) });
   add({ id: "fg-further", icon: "look", label: "Keep looking", hidden: () => main() || !signed() || further?.who !== who, act: () => lookForMissing(true) });
   // Shown while everything else here waits.
   actions.push({ id: "fg-stop", section: "my-worlds", icon: "close", label: "Stop looking", hidden: () => looking !== "going" || browse.active(),
     act() { looking = "stop"; c.add(); } });
+  add({ id: "fg-drop-ask", kind: "line", hidden: () => !dropping, act() {},
+    label: () => dropping ? "Delete this drawing (" + draftWords(dropping) + ")? " + (sure ? "It is only on this device and can't be brought back." : "Your account's list couldn't be read, so it may be saved there. On this device it can't be brought back.") + (dropping.kin ? " Others begun the same way stay." : "") : "" });
+  add({ id: "fg-drop-yes", icon: "close", tone: "warn", label: "Delete drawing", hidden: () => !dropping, act: () => drop(dropping!) });
+  add({ id: "fg-loose", icon: "save", label: () => whole() ? "Not saved yet · " + whole() : "Not saved yet · small steps", hidden: () => main() || !drafts.length,
+    act() { loose = true; page = 0; } });
   add({ id: "fg-bin", icon: "rewind", label: () => "Deleted worlds · " + binned().length, hidden: () => main() || !binned().length,
     act() { bin = true; page = 0; } });
   add({
@@ -1210,7 +1281,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const prefix = localPrefix(who);
       const root = device.getItem(prefix + "last");
       if (!root || (expected && expected !== root)) throw Error("Draft changed. Refresh My Worlds.");
-      const recipe = checked(JSON.parse(await device.body(prefix + root) ?? "null"));
+      const kept = JSON.parse(await device.body(prefix + root) ?? "null");
+      if (needsNewer(kept)) throw Error(newerWords(1));
+      const recipe = checked(kept);
       if ((await stateRoot(recipe)) !== root) throw Error("Draft does not match its hash.");
       return { recipe, info: living(rows, marks).find((r) => r.root === root) };
     });

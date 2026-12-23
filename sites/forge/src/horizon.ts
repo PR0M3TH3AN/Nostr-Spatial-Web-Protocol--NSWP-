@@ -1,3 +1,4 @@
+import { tallness } from "./flora.js";
 // Optional render-only skyline. Never enters the editable recipe,
 // authoritative collision, navigation or simulation. Coordinates are dm.
 // Each silhouette names the original row, so splitting a file or moving
@@ -56,7 +57,7 @@ export function bake(r:Recipe,base:Recipe):Horizon|undefined {
     const y=top(p.x,p.z), form=design(p,s.paint?.garden);
     if(!Number.isFinite(y) || y<(s.sea??r.boundsMm[1]) || form?.crown===0)continue;
     // Skylines read by older clients end at 520.
-    const scale=Math.min(520,Math.round((p.scale??100)*(form?.height??100)/100*(.78+.37*((hash(p.x,p.z)>>>8)%101)/100)));
+    const scale=Math.min(520,Math.round((p.scale??100)*tallness(p.kind)*(form?.height??100)/100*(.78+.37*((hash(p.x,p.z)>>>8)%101)/100)));
     if(scale<28 || y+52*scale>r.boundsMm[4])continue;
     const tree:Tree=[p.kind==="pine"?0:1,source,dm(p.x),dm(y),dm(p.z),scale];
     bytes+=JSON.stringify(tree).length+1;

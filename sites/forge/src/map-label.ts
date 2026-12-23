@@ -5,6 +5,7 @@ export const ourMaps: Readonly<Record<string, string>> = {
   highlands: "Bellwater Pass 320 m",
   bellwater: "Bellwater 320 m test",
   bellwater640: "Bellwater 640 m",
+  palmbay640: "Palm Bay 640 m",
   "pump-dusk": "Pump House at dusk",
   "pump-house": "Pump House",
   ferry: "Ferry Inn 640 m",

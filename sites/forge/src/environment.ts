@@ -78,12 +78,20 @@ export const waves = {
   River: { height: 75, size: 3, speed: 105, noise: 80, foam: 35 },
   Stream: { height: 32, size: 2, speed: 85, noise: 60, foam: 15 },
 };
+/** The rolling sea on, or off again. A sea at rest gets the ocean's waves with it: with none, only its edge would move. */
+export function rollingSea(fx: WaterFX = {}): WaterFX {
+  const { surf, ...rest } = fx;
+  if (surf !== undefined) return rest;
+  return { ...rest, surf: 60, ...(rest.still?.height ? {} : { still: { ...waves.Ocean } }) };
+}
 export type WaterFX = {
   clarity?: number;
   edge?: number;
   reach?: number;
   scatter?: number;
   debris?: "Pebbles" | "Shells" | "Driftwood" | "Mixed";
+  /** Waves that come in and break on the beach, in percent. Set at all, the sea rolls the new way. */
+  surf?: number;
   still?: Waves;
   current?: Waves;
   bed?: Mineral;
@@ -189,9 +197,9 @@ export function coatings(p: Finishes) {
   }
   if (p.waterFX !== undefined) {
     const w = p.waterFX;
-    keys(w, ["shore", "bed", "still", "current", "clarity", "edge", "reach", "scatter", "debris"]);
+    keys(w, ["shore", "bed", "still", "current", "clarity", "edge", "reach", "scatter", "surf", "debris"]);
     out.waterFX = {};
-    for (const k of ["clarity", "edge", "reach", "scatter"] as const)
+    for (const k of ["clarity", "edge", "reach", "scatter", "surf"] as const)
       if (w[k] !== undefined) {
         bounds(w[k]);
         out.waterFX[k] = w[k];

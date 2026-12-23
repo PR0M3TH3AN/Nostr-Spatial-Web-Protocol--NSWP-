@@ -29,6 +29,103 @@ function landings(plan: ChannelPage) {
   return foam;
 }
 
+/** The level where the whole map is one still sea, drawn as one even grid. */
+export function openSea(plan: Landscape, swell: boolean) {
+  const sea = plan.channels.get(0)?.levels[0]??DRY;
+  if ((swell || plan.side===2560) && sea !== DRY && plan.channels.size===(plan.side/(plan.channels.get(0)?.width??1))**2 &&
+      [...plan.channels.values()].every(p=>p.sea===sea || (p.levels.every(y=>y===sea)&&!p.flow.some(Boolean)))) return sea;
+  return undefined;
+}
+export const seaSquares = (plan: Landscape) => plan.side===2560?160:64;
+/** Cells of 25 cm between the points of a long strip of water that has waves. */
+const stripCells = (world: number) => world===256?4:world===2560?16:20;
+const moving = (plan: ChannelPage, i: number) => plan.flow[2*i] !== 0 || plan.flow[2*i+1] !== 0;
+// Keep both ends of an optimized strip away from non-uniform corners.
+// Even a single shore or current value at the tip of a long triangle
+// would otherwise smear diagonally over tens of metres of still sea.
+function transition(plan: ChannelPage, i: number, foam?: Uint8Array) {
+  if (i<0 || i>=plan.side**2) return false;
+  return moving(plan,i) || plan.bank[i]>120 || !!foam?.[i];
+}
+function varied(plan: ChannelPage, i: number, foam?: Uint8Array) {
+  const N=plan.side, h=plan.levels;
+  // A change of level along the parallel row also changes shared
+  // vertices. Keep the strip short here to avoid a gap along the bank.
+  return transition(plan,i,foam) || transition(plan,i-N,foam) || transition(plan,i+N,foam)
+    || (i>=N && h[i-N]!==h[i]) || (i+N<N*N && h[i+N]!==h[i]);
+}
+/** Where the strip of water that begins at this cell ends. The drawing and whatever floats both ask here. */
+function stripEnd(plan: ChannelPage, world: number, swell: boolean, i: number, j: number, foam?: Uint8Array) {
+  const N=plan.side, h=plan.levels, a=i+j*N, begin=plan.halo, limit=plan.width+begin;
+  let end = i + 1;
+  // A pond's two outer vertices both carry the bank fade. Do not
+  // interpolate that fade over its entire interior on a long strip.
+  if (!varied(plan,a,foam) && (!i || (h[a-1]===h[a] && !varied(plan,a-1,foam)))) {
+    while (end < limit && (!swell || (end-begin+plan.x) % stripCells(world) !== 0) && h[j * N + end] === h[a] && !moving(plan, j * N + end)) {
+      const next = j * N + end;
+      if (varied(plan,next,foam) || (end+1<N && (h[next+1]!==h[a] || varied(plan,next+1,foam)))) break;
+      end++;
+    }
+  }
+  return end;
+}
+/** What one corner of a cell says about the water's waves: a river's, a lake's, or none where it meets a bank. */
+function cornerWaves(plan: ChannelPage, x: number, z: number) {
+  const N=plan.side, h=plan.levels;
+  let river=true, low=Infinity, high=-Infinity, steep=0, samples=0;
+  for (let j=Math.max(z-1,0); j<=Math.min(N-1,z); j++)
+    for (let l=Math.max(x-1,0); l<=Math.min(N-1,x); l++) {
+      const a=l+j*N;
+      if (h[a]===DRY) return { river, calm: 1 };
+      if (!moving(plan,a)) river=false;
+      low=Math.min(low,h[a]); high=Math.max(high,h[a]);
+      samples++;
+      if (plan.grade[a]===255) steep++;
+    }
+  const held = high!==low && shoreLift(h,plan.flow,x,z)>0;
+  return { river, calm: held ? 1 : Math.max(0,2*steep/samples-1) };
+}
+/**
+ * The drawn water at a point, in metres, on the same triangles as `waterGeometry` below. `lift` is how far the waves raise
+ * one corner. Undefined where there is no water. White water at the foot of a fall cuts strips shorter; that is left out.
+ */
+export function drawnWater(plan: Landscape, sea: number | undefined, x: number, z: number, lift: (x: number, z: number, river: boolean) => number) {
+  const half=plan.half/1000, u=x+half, v=z+half;
+  if (u<0 || v<0 || u>2*half || v>2*half) return undefined;
+  if (sea!==undefined) {
+    const step=2*half/seaSquares(plan), i=Math.min(seaSquares(plan)-1,Math.floor(u/step)), j=Math.min(seaSquares(plan)-1,Math.floor(v/step));
+    const at=(a:number,b:number)=>lift(a*step-half,b*step-half,false);
+    return sea/1000+onSquare(at(i,j),at(i+1,j),at(i,j+1),at(i+1,j+1),u/step-i,v/step-j,false);
+  }
+  const column=Math.min(plan.side-1,Math.floor(u*4)), row=Math.min(plan.side-1,Math.floor(v*4));
+  const page=plan.channel(column+row*plan.side);
+  if (!page) return undefined;
+  if (page.sea!==undefined) {
+    const step=page.width*.25/8, left=page.x*.25, top=page.z*.25, i=Math.floor((u-left)/step), j=Math.floor((v-top)/step);
+    const at=(a:number,b:number)=>lift(left+a*step-half,top+b*step-half,false);
+    return page.sea/1000+onSquare(at(i,j),at(i+1,j),at(i,j+1),at(i+1,j+1),(u-left)/step-i,(v-top)/step-j,true);
+  }
+  const N=page.side, i=column-page.x+page.halo, j=row-page.z+page.halo;
+  if (page.levels[i+j*N]===DRY) return undefined;
+  // The strip this cell belongs to: walk from where one has to begin.
+  let start=i;
+  const first=Math.max(page.halo,i-(column%stripCells(plan.side)));
+  while (start>first && page.levels[start-1+j*N]!==DRY) start--;
+  let end=stripEnd(page,plan.side,true,start,j);
+  while (end<=i) { start=end; end=stripEnd(page,plan.side,true,start,j); }
+  const at=(a:number,b:number)=>{
+    const {river,calm}=cornerWaves(page,a,b);
+    return waterCorner(page.levels,page.flow,a,b,(a===end?a-1:a)+(b>j?b-1:b)*N)/1000
+      + (calm<1 ? (1-calm)*lift((a-page.halo+page.x)*.25-half,(b-page.halo+page.z)*.25-half,river) : 0);
+  };
+  return onSquare(at(start,j),at(end,j),at(start,j+1),at(end,j+1),(u*4-(start-page.halo+page.x))/(end-start),v*4-row,true);
+}
+/** Height inside a square of two flat triangles, from its corners. `falling` says which way it is cut. */
+function onSquare(a: number, b: number, c: number, d: number, u: number, v: number, falling: boolean) {
+  if (falling) return u>v ? a+u*(b-a)+v*(d-b) : a+v*(c-a)+u*(d-c);
+  return u+v<1 ? a+u*(b-a)+v*(c-a) : d+(1-u)*(c-d)+(1-v)*(b-d);
+}
+
 // One mesh, no scene refraction, depth copy, screen-space pass or simulation.
 // Coalesce horizontal runs. Tall steps along a channel make a foamy spill.
 export function waterGeometry(plan: Landscape, swell = false) {
@@ -39,10 +136,9 @@ export function waterGeometry(plan: Landscape, swell = false) {
     designs: number[] = [], channels: number[] = [], edges:number[]=[], sides:number[]=[], impacts:number[]=[];
   // A continuous ocean can share lattice nodes in both directions. Avoid
   // building 65,536 independent vertices just to animate a level sea.
-  const sea = plan.channels.get(0)?.levels[0]??DRY;
-  if ((swell || plan.side===2560) && sea !== DRY && plan.channels.size===(plan.side/(plan.channels.get(0)?.width??1))**2 &&
-      [...plan.channels.values()].every(p=>p.sea===sea || (p.levels.every(y=>y===sea)&&!p.flow.some(Boolean)))) {
-    const subdivisions=swell?(plan.side===2560?160:64):1;
+  const sea = openSea(plan, swell);
+  if (sea !== undefined) {
+    const subdivisions=swell?seaSquares(plan):1;
     const grid = new T.PlaneGeometry(half*2, half*2, subdivisions, subdivisions).rotateX(-Math.PI / 2).translate(0, sea / 1000, 0);
     const vertices = grid.attributes.position!.count;
     grid.deleteAttribute("normal");
@@ -67,7 +163,6 @@ export function waterGeometry(plan: Landscape, swell = false) {
     grade = plan.grade;
   // Still water has a single height right out to the edge. Nearby channel
   // samples share corners along gradients and between overlapping strokes.
-  const moving = (i: number) => v[2 * i] !== 0 || v[2 * i + 1] !== 0;
   // The terrain support pass uses these same water heights, including
   // wet/wet cliffs, crossing streams, and adjoining pools at different levels.
   // Every property comes from the same neighbourhood of up to four cells.
@@ -84,12 +179,12 @@ export function waterGeometry(plan: Landscape, swell = false) {
       for (let j = Math.max(z - 1, 0); j <= Math.min(N - 1, z); j++)
         for (let l = Math.max(x - 1, 0); l <= Math.min(N - 1, x); l++) {
           const a = l + j * N;
-          if (h[a] !== DRY && !moving(a)) channel = 0;
+          if (h[a] !== DRY && !moving(plan,a)) channel = 0;
           if(h[a]===DRY){dry=true;continue;}
           low=Math.min(low,h[a]); high=Math.max(high,h[a]);
           rim=Math.max(rim,plan.bank[a]);
           if(foam)impact+=foam[a];
-          if (moving(a)) {
+          if (moving(plan,a)) {
             const f=plan.rivers[(plan.reach?.[a]??0)-1]?.falls;
             pace+=(f?.rate??100)/100;
             style+=!f?0:f.style==="torrent"?1:f.style==="silk"?-1:.5;
@@ -118,19 +213,6 @@ export function waterGeometry(plan: Landscape, swell = false) {
       designs.push(count?pace/count:1,style/Math.max(1,count));
       return vertex;
   }
-  // Keep both ends of an optimized strip away from non-uniform corners.
-  // Even a single shore or current value at the tip of a long triangle
-  // would otherwise smear diagonally over tens of metres of still sea.
-  function transition(i:number){
-    if(i<0||i>=N*N)return false;
-    return moving(i) || plan.bank[i]>120 || !!foam?.[i];
-  }
-  function varied(i:number){
-    // A change of level along the parallel row also changes shared
-    // vertices. Keep the strip short here to avoid a gap along the bank.
-    return transition(i) || transition(i-N) || transition(i+N)
-      || (i>=N && h[i-N]!==h[i]) || (i+N<N*N && h[i+N]!==h[i]);
-  }
   if(plan.sea!==undefined){
     // Preserve the four-metre ocean lattice around detailed shore pages.
     // A single drained cell must not promote the whole ocean to 25 cm.
@@ -153,16 +235,7 @@ export function waterGeometry(plan: Landscape, swell = false) {
         i++;
         continue;
       }
-      let end = i + 1;
-      // A pond's two outer vertices both carry the bank fade. Do not
-      // interpolate that fade over its entire interior on a long strip.
-      if (!varied(a) && (!i || (h[a-1]===h[a] && !varied(a-1)))) {
-        while (end < limit && (!swell || (end-begin+plan.x) % (world===256?4:world===2560?16:20) !== 0) && h[j * N + end] === h[a] && !moving(j * N + end)) {
-          const next = j * N + end;
-          if (varied(next) || (end+1<N && (h[next+1]!==h[a] || varied(next+1)))) break;
-          end++;
-        }
-      }
+      const end = stripEnd(plan, world, swell, i, j, foam);
       const nw=corner(i,j,a),sw=corner(i,j+1,a),
         se=corner(end,j+1,a),ne=corner(end,j,a);
       indices.push(nw,sw,se,nw,se,ne);
