@@ -29,6 +29,18 @@ chosen room or wall no such button was found.
 - **Send to** in a comment offers the person's BitAgents sessions beside today's ways, and remembers the last one chosen.
 - The comment carries its line, the place, the picture and the version of the world, as [planned](agents-spatial-comments.md). The
   answer appears at the same spot.
+- **Settled with BitAgents, 2026-12-23** (their half: `docs/plans/bitagents-in-other-apps.md`):
+  - A new common form, `spatial-comment` 1, for every world: also a sound note, a picture, and an address other apps can open. The
+    Forge writes it and still reads `forge-review` 1.
+  - Which thread and message a comment went to is kept in a private list of the Forge's, by comment id, never in the comment, because
+    a comment can be exported and sent to a reviewer.
+  - Comments stay with the world, not with one version. Today the notebook is kept by world and version, so a comment is out of sight
+    after the next save. One from an older version says so.
+  - An agent's job names the comment it works on, and the Forge notes the version before and after. This needs the Forge's tools for
+    agents. Until then an answer shows only the version it was asked on.
+  - Sending again is safe only once BitAgents' helper remembers comment ids. Until then the Forge says "not confirmed" and the person
+    decides.
+  - It waits for a small permission in BitLogin ("Your agents") and in the kit's signer.
 
 ## 3. A note in one press
 
