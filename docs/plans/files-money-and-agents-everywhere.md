@@ -27,8 +27,8 @@ This page is the rule the other pages follow. Where one of them says less, this 
 
 | | Web client | Inside our apps | BitPortal's menu, desk | BitPortal's menu, headset | BitBrowser |
 |---|---|---|---|---|---|
-| **Files** | live, bitlogin.network | in part: a frame, and saving from the Forge; the shared way for apps is written, not live | a row under You, not a tab | a tab in the kit's worlds for whoever chose "Use BitLogin inside VR"; otherwise one step out of VR. Not confirmed on a Quest | opens a tab; the built-in panel is approved |
-| **Wallet** | live, bitlogin.network | the checkout | a row under You, not a tab | as Files | opens a tab; the built-in panel is approved |
+| **Files** | live, bitlogin.network | in part: a frame, and saving from the Forge; the shared way for apps is written, not live | a row under You ("Your files, at bitlogin.network"), not a tab; it opens BitLogin's panel over the world, with the menu put away meanwhile. In the room only once signed in | a tab in the kit's worlds for whoever chose "Use BitLogin inside VR"; otherwise one step out of VR. Not confirmed on a Quest | opens a tab; the built-in panel is approved |
+| **Wallet** | live, bitlogin.network | the checkout | no row of its own: reached through "Your account" under You. BitPortal's panel can open the wallet page itself, but nothing in the menu asks for it | as Files | opens a tab; the built-in panel is approved |
 | **BitAgents** | live, portal.bitblocks.network/agents | nothing yet; comments from the Forge are asked for | a tab in every world | only the room and Cyberspace; our own worlds come next | a built-in panel, two presses away |
 
 ## In a headset, in somebody else's world
