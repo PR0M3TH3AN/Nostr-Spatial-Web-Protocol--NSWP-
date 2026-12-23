@@ -90,9 +90,10 @@ You never type an address on the Quest: each step names the menu or button.
 
   Say what still looks wrong, best with a picture.
 - [ ] **5f. The Forge: the speed test with a river mouth and a lake** (Quest check 130, about three minutes, in BitBrowser; live since
-  2026-12-23, Forge 02f9c112). It shows what the new water costs on your Quest. If it costs too much, that is what we make cheaper next.
-  1. Please do it only once BitBrowser has the build **2026-12-23-reports** (point 2), and do all of the Forge's tests with that
-     same build. Results from two builds can't be compared.
+  2026-12-23, Forge 02f9c112). **Please wait with this one, and with the Forge's other speed tests:** the BitBrowser build with speed
+  reports is withdrawn, because it crashed at the start on your Quest. The orchestrator tells you when a mended one is out. The test
+  shows what the new water costs on your Quest. If it costs too much, that is what we make cheaper next.
+  1. Do all of the Forge's speed tests with that one mended build. Results from two builds can't be compared.
   2. Close BitBrowser completely and open it again. Leave Agents closed until the test is over.
   3. Open the Forge and go into VR. Raise your left hand, press the Forge's button on your wrist, then the tab **My Worlds**.
   4. Scroll down to **Performance tests** and press **Trees, land and sea · Palm Bay 640 m**. That is the only press it needs.
