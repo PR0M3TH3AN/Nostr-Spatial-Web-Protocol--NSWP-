@@ -185,7 +185,7 @@ it("sets the sculpting test up in one press, with its steps and its result in th
   const figures = [expect.stringMatching(/^Close up: 3 lines · finished after letting go 20 ms · lowest 50 /), expect.stringMatching(/^Whole map: 3 lines · /)];
   expect(w.shown()).toEqual(["How did the ground follow your hand?", "Instant", "A beat behind", "Laggy", ...figures, "Back to your world"]);
   w.rows.get("fg-sculpt-a-beat-behind")!.act();
-  expect(w.shown()).toEqual(["Start over", expect.stringMatching(/^Done · a beat behind\. The result holds the figures/), ...figures, "Back to your world"]);
+  expect(w.shown()).toEqual(["Start over", "Your answer: a beat behind.", ...figures, "Back to your world"]);
   w.rows.get("fg-sculpt-back")!.act();
   expect([w.shown(), w.forge.leaveTest.mock.calls.length, w.kit.panel.mock.calls.length]).toEqual([[], 1, 0]);
 });

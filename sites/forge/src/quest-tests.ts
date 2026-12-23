@@ -4,7 +4,7 @@ import { arrive, carriedForMs, type Walk } from "./carried-test.js";
 import { HeadsetLoad } from "./headset-load.js";
 import { canSend, keep, named, questButtons, questUnknown, ranAs, send, status, type Result } from "./outbox.js";
 import { brushes, SculptGuide, StrokeFigures, told as toldOf } from "./sculpt-guide.js";
-import { sculptReport } from "./sculpt-report.js";
+import { feels, sculptReport, type Felt, type SculptReport } from "./sculpt-report.js";
 import { drawFull, partsBefore, sizes } from "./size-test.js";
 import { asksNotToBeTracked, goesWhere, shareSwitch, sharing } from "./share-tests.js";
 import { sessionOf } from "./test-readout.js";
@@ -21,11 +21,15 @@ export const result = "forge-compare", sculpt = "forge-sculpt-test";
 const meadow = [0, 8, 150] as const;
 /** To look ahead and put the hands down; how long a wait stays unsaid, and how often it is said again; and when it is given up. */
 const breathMs = 3000, longBreathMs = 8000, quietMs = 5000, againMs = 15_000, patienceMs = 90_000;
+/** How long a finished sculpting result waits for their answer. Then it goes without one. */
+export const answerMs = 60_000;
 
 export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arrive()) {
   const c = kit.controls;
   let waiting: Walk | undefined, whole: number | undefined, since = 0, still = 0, held = 0, told = 0, last = 0;
-  let phase: "" | "opening" | "wait" | "fit" | "near" | "on" | "asked" | "done" = "", figures = new StrokeFigures(f.strokeClock), guide = new SculptGuide(figures, (text) => c.say(text)), felt = "", lines: string[] = [], menuLine = "", load: HeadsetLoad | undefined, finished: Result | undefined;
+  let phase: "" | "opening" | "wait" | "fit" | "near" | "on" | "asked" | "done" = "", figures = new StrokeFigures(f.strokeClock), guide = new SculptGuide(figures, (text) => c.say(text)), answer: { felt: Felt | null } = { felt: null }, lines: string[] = [], menuLine = "", load: HeadsetLoad | undefined, finished: Result | undefined;
+  /** The finished result while their question is open: BitPulse keeps the first copy it gets, so the answer has to be in it. */
+  let unsaid: Result | undefined, timer: ReturnType<typeof setTimeout> | undefined;
   /** Their own brush, and whether the frame-rate board was on: as it was, once the test is over. */
   let own: { radiusM: number; height: number; board: boolean } | undefined;
   const board = (on: boolean) => { if (kit.monitor && kit.monitor.active !== on) kit.monitor.toggle(); };
@@ -59,22 +63,44 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
     phase = "asked";
     giveBack();
     const small = figures.group(false), large = figures.group(true), session = sessionOf(true) as "xr" | "xr-emulated", when = new Date();
-    const hz = kit.editorXR?.()?.getSession()?.frameRate ?? null, mine = figures;
+    const hz = kit.editorXR?.()?.getSession()?.frameRate ?? null, mine = figures, said = answer = { felt: null };
     lines = [toldOf("Close up", small), toldOf("Whole map", large)];
     c.add();
     void rest().then((load) => {
-      const body = sculptReport({ ran: ranAs(session, when), load, session, hz, small, large });
+      const body = sculptReport({ ran: ranAs(session, when), load, session, hz, small, large, felt: said.felt });
       // Begun again in the meantime: this one is over all the same, and goes.
       if (!body) return;
       const r: Result = { own: true, body, load, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" };
       if (mine === figures) finished = r;
       keep(r);
       c.add();
-      if (r.state === "unconfirmed") void deliver(r);
+      if (mine === figures && phase === "asked") { unsaid = r; hurry(); }
+      else if (r.state === "unconfirmed") void deliver(r);
     });
     c.say("All done. One question on your wrist: how did the ground follow your hand?");
     c.signal("show:" + sculpt);
   }
+  /** Only a result that could go now is in a hurry: one that waits for a press, or for which Quest this is, waits for the answer too. */
+  function hurry() {
+    clearTimeout(timer);
+    if (unsaid?.state === "unconfirmed") timer = setTimeout(letGo, answerMs);
+  }
+  /** Their question is over, with an answer or without: the result goes. */
+  function letGo() {
+    const r = unsaid;
+    unsaid = undefined;
+    clearTimeout(timer);
+    if (phase === "asked") phase = "done";
+    if (r) {
+      r.body = { ...r.body as SculptReport, felt: answer.felt };
+      if (r.state === "unconfirmed" && !sharing.on) r.state = "off";
+      keep(r);
+      if (r.state === "unconfirmed") void deliver(r);
+    }
+    c.add();
+  }
+  /** The result could go this moment, and only waits for their answer. */
+  const waitsForAnswer = () => !!unsaid && unsaid === finished && unsaid.state === "unconfirmed" && canSend(unsaid);
   /** Said only when it didn't go: that it went stands in the menu, and their question is still open. */
   async function deliver(r: Result) {
     if (await send(r, () => c.add()) !== "sent" && !asksNotToBeTracked()) c.say(status(r));
@@ -94,24 +120,26 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
       line("goes", () => goesWhere, () => phase !== "on"),
       shareSwitch(kit, "fg-sculpt-share", sculpt, () => phase !== "on"),
       line("asks", () => "How did the ground follow your hand?", () => phase !== "asked"),
-      ...["Instant", "A beat behind", "Laggy"].map((label) => ({
-        id: "fg-sculpt-" + label.toLowerCase().replaceAll(" ", "-"), section: sculpt, label, hidden: () => phase !== "asked",
-        act() { felt = label.toLowerCase(); phase = "done"; c.add(); },
+      ...(Object.keys(feels) as Felt[]).map((felt) => ({
+        id: "fg-sculpt-" + feels[felt].toLowerCase().replaceAll(" ", "-"), section: sculpt, label: feels[felt], hidden: () => phase !== "asked",
+        act() { answer.felt = felt; letGo(); },
       })),
-      line("felt", () => "Done · " + felt + ". The result holds the figures, not this answer yet.", () => phase !== "done"),
-      line("status", () => (finished ? status(finished) : ""), () => !ended() || !finished),
+      line("felt", () => "Your answer: " + (answer.felt ? feels[answer.felt].toLowerCase() : "none") + ".", () => phase !== "done"),
+      line("status", () => (waitsForAnswer() ? "The result goes to BitPulse with your answer, or without one after a minute." : finished ? status(finished) : ""), () => !ended() || !finished),
       ...questButtons("fg-sculpt-quest", sculpt, () => !ended() || finished?.state !== "asks", (quest) => {
         named(finished!, quest);
         c.add();
-        if (sharing.on) void deliver(finished!);
+        if (unsaid === finished) hurry();
+        else if (sharing.on) void deliver(finished!);
       }),
       {
         id: "fg-sculpt-send", section: sculpt, label: () => (finished?.state === "off" ? "Send this one" : "Send again"),
-        hidden: () => !ended() || !finished || !canSend(finished), act: () => void deliver(finished!),
+        hidden: () => !ended() || !finished || !canSend(finished) || waitsForAnswer(), act() { letGo(); void deliver(finished!); },
       },
       ...[0, 1].map((i) => line("result-" + i, () => lines[i] ?? "", () => !ended() || !lines[i])),
-      { id: "fg-sculpt-back", section: sculpt, label: "Back to your world", hidden: () => !["on", "asked", "done"].includes(phase), act() { void rest(); giveBack(); phase = ""; c.add(); f.leaveTest?.(); } },
+      { id: "fg-sculpt-back", section: sculpt, label: "Back to your world", hidden: () => !["on", "asked", "done"].includes(phase), act() { letGo(); void rest(); giveBack(); phase = ""; c.add(); f.leaveTest?.(); } },
     );
+    globalThis.addEventListener?.("pagehide", () => { if (unsaid) letGo(); });
   }
 
   const next = came?.test, before = partsBefore(came?.parts), part = before.length + 1;
