@@ -108,9 +108,9 @@ describe("what the refresh row asks before it loads the page again (`prepare`)",
     const said: string[] = [];
     const items = new Map<string, UiAction>();
     const controls = { moving: () => "casual", view: () => ({ chat: { company: false } }), say: (line: string) => said.push(line), signal() {}, add: (...a: UiAction[]) => a.forEach((x) => items.set(x.id, x)) } as unknown as Controls;
-    freshAction(controls, { prepare });
+    const bar = freshAction(controls, { prepare });
     const item = items.get("refresh-world")!;
-    return { said, press: () => item.act(), label: () => (item.label as () => string)() };
+    return { said, bar: () => bar.act(), press: () => item.act(), label: () => (item.label as () => string)() };
   };
 
   it("is told that a person pressed, and may wait as long as it needs: nothing is loaded again meanwhile", async () => {
@@ -129,6 +129,33 @@ describe("what the refresh row asks before it loads the page again (`prepare`)",
     expect([prepare.mock.calls.length, reload.mock.calls.length]).toEqual([1, 0]);
     answer(true);
     await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  });
+
+  it("the bar's key and Help's row are one question: either asks, either goes on, and left alone it ends", async () => {
+    for (const [first, second] of [["bar", "press"], ["press", "bar"], ["bar", "bar"]] as const) {
+      const prepare = vi.fn(async () => false);
+      const r = row(prepare);
+      r[first]();
+      expect(r.label()).toBe("Refresh now");
+      r[second]();
+      await vi.waitFor(() => expect(prepare).toHaveBeenCalledTimes(1));
+    }
+    const prepare = vi.fn(async () => false);
+    const r = row(prepare);
+    const clock = vi.spyOn(Date, "now");
+    try {
+      const t = Date.now();
+      clock.mockReturnValue(t);
+      r.bar();
+      clock.mockReturnValue(t + 20_000);
+      expect(r.label()).toBe("Refresh World");
+      r.bar();
+      await new Promise((done) => setTimeout(done, 20));
+      expect(prepare).not.toHaveBeenCalled();
+      expect(r.said.filter((line) => line.startsWith("Refresh now?"))).toHaveLength(2);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("answering no keeps the page open, and says so", async () => {

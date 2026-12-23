@@ -85,9 +85,9 @@ export function freshAction(controls: Controls, opts: {
       else void refresh(true);
     } else {
       confirmUntil = Date.now() + 20000;
-      // Said wherever it was pressed, on the bar too, where Help's "Later" isn't in sight: so it names no button. Left
-      // alone, the question lapses.
-      controls.say(`Refresh now? ${controls.moving() === "headset" ? "You leave VR, and the world" : "The world"} loads again.${programsRunning() ? " Your terminal closes, and its program may stop." : ""} Press it again to go on, or leave it and stay here.`);
+      // Said wherever it was pressed, on the bar too, where Help's "Later" isn't in sight: so it names no button. Doing
+      // nothing is staying: the question ends by itself (`confirmUntil`).
+      controls.say(`Refresh now? ${controls.moving() === "headset" ? "This leaves VR and loads the world again." : "The world loads again."}${programsRunning() ? " Your terminal closes, and its program may stop." : ""} Press again to go on, or do nothing to stay.`);
       controls.add();
     }
   };

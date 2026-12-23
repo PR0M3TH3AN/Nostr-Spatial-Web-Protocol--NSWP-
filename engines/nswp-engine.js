@@ -23357,7 +23357,7 @@ ${e.o.says}`;
         else void refresh(true);
       } else {
         confirmUntil = Date.now() + 2e4;
-        controls2.say(`Refresh now? ${controls2.moving() === "headset" ? "You leave VR, and the world" : "The world"} loads again.${programsRunning() ? " Your terminal closes, and its program may stop." : ""} Press it again to go on, or leave it and stay here.`);
+        controls2.say(`Refresh now? ${controls2.moving() === "headset" ? "This leaves VR and loads the world again." : "The world loads again."}${programsRunning() ? " Your terminal closes, and its program may stop." : ""} Press again to go on, or do nothing to stay.`);
         controls2.add();
       }
     };
