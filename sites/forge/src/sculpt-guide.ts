@@ -113,9 +113,9 @@ export function told(name: string, g: Group) {
 type Step = "near" | "between" | "whole" | "finish";
 /** Three lines on the board of a said line hold about 130 letters: each of these is shorter. */
 const asks: Record<Step, string> = {
-  near: "The green dome is your brush. Hold the trigger and slowly draw a line on the ground. Three times.",
+  near: "The green dome, about a hand wide, is your brush. Hold the trigger and slowly draw a line. Three times.",
   between: "Good. Now the whole map.",
-  whole: "The whole map, and a wider brush. Slowly draw three more lines, about a hand long.",
+  whole: "The whole map. The brush is still about a hand wide. Slowly draw three more lines, two hands long.",
   finish: "Good. One moment.",
 };
 const helps: Record<Step, string> = {

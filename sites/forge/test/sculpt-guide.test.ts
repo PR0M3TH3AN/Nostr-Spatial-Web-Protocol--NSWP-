@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { SculptGuide, StrokeFigures, told } from "../src/sculpt-guide.js";
+import { brushes, SculptGuide, StrokeFigures, told } from "../src/sculpt-guide.js";
 import { sculptReport } from "../src/sculpt-report.js";
 import { StrokeClock } from "../src/stroke-clock.js";
 
@@ -35,7 +35,7 @@ function table(radiusM = 2.5) {
 it("says one step at a time, and the next as soon as it is done", () => {
   const w = table();
   expect([w.said.length, w.guide.line]).toEqual([1, "Step 1 of 2 · Close up · Draw three lines · 0 of 3"]);
-  expect(w.said[0]).toMatch(/^The green dome is your brush\. Hold the trigger and slowly draw a line/);
+  expect(w.said[0]).toMatch(/^The green dome, about a hand wide, is your brush\. Hold the trigger and slowly draw a line/);
   w.line(); w.line();
   expect([w.said.slice(1), w.guide.line]).toEqual([["1 of 3.", "2 of 3."], "Step 1 of 2 · Close up · Draw three lines · 2 of 3"]);
   w.line();
@@ -44,7 +44,7 @@ it("says one step at a time, and the next as soon as it is done", () => {
   w.line();
   expect([w.guide.step, w.guide.made]).toEqual(["between", 0]);
   w.radiusM = 25; w.guide.opened(w.now);
-  expect([w.said.at(-1), w.guide.line]).toEqual(["The whole map, and a wider brush. Slowly draw three more lines, about a hand long.", "Step 2 of 2 · The whole map · Draw three lines · 0 of 3"]);
+  expect([w.said.at(-1), w.guide.line]).toEqual(["The whole map. The brush is still about a hand wide. Slowly draw three more lines, two hands long.", "Step 2 of 2 · The whole map · Draw three lines · 0 of 3"]);
   w.guide.opened(w.now);
   w.line(); w.line();
   expect([w.over, w.guide.made]).toEqual([false, 2]);
@@ -64,6 +64,15 @@ it("helps in other words when nothing happens, and names the button", () => {
   for (let i = 0; i < 2000; i++) { w.now += 20; w.guide.rest(w.now); }
   w.frame();
   expect(w.said.length).toBe(n);
+});
+
+it("draws with a brush that is about a hand wide on the table, and lines at least 2 cm high", () => {
+  // Lantern Tarn, 640 m, stands 588 times smaller as a whole (overview.ts).
+  for (const [scale, { radiusM, heightM }] of [[brushes.near.scale, brushes.near], [0.017 * 64 / 640, brushes.whole]] as const) {
+    expect(radiusM * 2 * scale).toBeGreaterThan(0.08);
+    expect(radiusM * 2 * scale).toBeLessThan(0.12);
+    expect(heightM * scale).toBeGreaterThan(0.02);
+  }
 });
 
 it("counts only a line the ground took, and long enough", () => {

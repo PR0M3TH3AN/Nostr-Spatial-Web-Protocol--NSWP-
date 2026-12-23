@@ -153,7 +153,7 @@ try {
   check("the menu is closed, so the ground is free", !(await menu()).open); await rest(); await page.waitForTimeout(700);
   const map = () => ev(() => window.__nswpTest.state["forge-root"] ?? JSON.stringify(window.__forge.recipe()).length), before = await map();
   const trigger = (v) => ev((v) => window.__xr.controllers.right.updateButtonValue("trigger", v), v);
-  const sweep = async (n = 18) => { for (let i = 0; i < n; i++) { await ev((i) => { const r = window.__xr.controllers.right; r.position.set(.05 + i * .012, 1.35, -.35); r.quaternion.set(-.42, 0, 0, .907); }, i); await page.waitForTimeout(80); } };
+  const sweep = async (n = 18, tip = -.42) => { for (let i = 0; i < n; i++) { await ev(([i, tip]) => { const r = window.__xr.controllers.right; r.position.set(.05 + i * .012, 1.35, -.35); r.quaternion.set(tip, 0, 0, Math.sqrt(1 - tip * tip)); }, [i, tip]); await page.waitForTimeout(80); } };
   // The headset's own keyboard in front, in a browser that goes on saying what the controllers do.
   const front = (on) => ev((on) => { if (on) Object.defineProperty(window.__session, "visibilityState", { configurable: true, get: () => "visible-blurred" }); else delete window.__session.visibilityState; window.__session.dispatchEvent(new Event("visibilitychange")); }, on);
   await front(true); await page.waitForTimeout(200);
@@ -161,7 +161,7 @@ try {
   await trigger(1); await page.waitForTimeout(200); await front(false); await sweep(); await trigger(0); await page.waitForTimeout(3000);
   check("typing on the headset's keyboard doesn't sculpt, nor does its last key as it closes", before === await map());
   // What they see: the same table before and after, with the hand out of the way.
-  const table = async () => { await rest(); await page.waitForTimeout(900); return (await page.screenshot({ clip: { x: 0, y: 700, width: 960, height: 500 } })).toString("base64"); };
+  const table = async (y = 700) => { await rest(); await page.waitForTimeout(900); return (await page.screenshot({ clip: { x: 0, y, width: 960, height: 1200 - y } })).toString("base64"); };
   const differs = (a, b) => ev(async ([a, b]) => { const px = async (s) => { const i = new Image(); i.src = "data:image/png;base64," + s; await i.decode(); const c = new OffscreenCanvas(i.width, i.height).getContext("2d"); c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height).data; }; const [p, q] = [await px(a), await px(b)]; let n = 0; for (let i = 0; i < p.length; i += 4) if (Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])) > 24) n++; return n; }, [a, b]);
   await page.waitForTimeout(5000); const flat = await table(), noise = await differs(flat, await table());
   await trigger(1); await sweep(); await pic("3-drawing"); await trigger(0); await page.waitForTimeout(3000);
@@ -172,15 +172,21 @@ try {
   const step = async (...want) => { await until(async () => { const now = await row("fg-sculpt-step"); return want.every((w) => now?.includes(w)); }, 8000); return await row("fg-sculpt-step") ?? "none"; };
   takes = true;
   check("the first line is counted", (await step("· 1 of 3")).endsWith("1 of 3"), await row("fg-sculpt-step"));
-  const draw = async () => { await trigger(1); await sweep(); await trigger(0); await page.waitForTimeout(2500); };
-  await draw(); await draw();
+  // Each line beside the last, so that each has to show by itself.
+  const draw = async (tip) => { await trigger(1); await sweep(18, tip); await trigger(0); await page.waitForTimeout(2500); };
+  const second = await table(); await draw(-.36); const beside = await differs(second, await table()); await pic("3-two-lines");
+  check("and so can the second, beside it", beside > noise + 1500, `${beside} dots`);
+  await draw(-.3);
   check("after three, the whole map and a wider brush", (await until(async () => (await row("fg-sculpt-step"))?.startsWith("Step 2 of 2"), 15000), await row("fg-sculpt-step"))?.startsWith("Step 2 of 2"), await row("fg-sculpt-step"));
-  await page.waitForTimeout(5000); const far = await table(), farNoise = await differs(far, await table());
+  await page.waitForTimeout(5000); const farLow = await table(950), far = await table(), farNoise = await differs(far, await table());
   await trigger(1); await sweep(); await pic("4-wide"); await trigger(0); await page.waitForTimeout(7000);
   const farDrawn = await differs(far, await table()); await pic("4-line");
   check("a line can be seen on the whole map too", farDrawn > farNoise + 1500, `${farDrawn} dots of the picture changed; with nothing drawn, ${farNoise}`);
-  await draw(); await draw();
+  const next = await table(); await draw(-.37); const nextDrawn = await differs(next, await table());
+  await draw(-.32);
   check("the question comes by itself", !!await until(() => row("fg-sculpt-asks"), 15000), await row("fg-sculpt-step"));
+  await page.waitForTimeout(4000); const all = await differs(farLow, await table(950)); await pic("4-three-lines"); // The menu is up by now, so only the ground below it.
+  check("the second and all three can be seen on the whole map", nextDrawn > farNoise + 1500 && all > nextDrawn, `${nextDrawn} and ${all} dots`);
   await wrist(); await page.waitForTimeout(1200); await pic("4-how");
   await ray("A beat behind"); const felt = await row("fg-sculpt-felt"), stroke = await row("fg-sculpt-result-0"); await pic("5-done");
   check("what it measured and what they said stand together", /^Done · a beat behind\./.test(felt ?? "") && /^Close up: [3-9] lines · .*finished after letting go \d+ ms/.test(stroke ?? ""), JSON.stringify([felt, stroke]));

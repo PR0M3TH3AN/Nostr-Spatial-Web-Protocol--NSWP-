@@ -151,7 +151,7 @@ it("sets the sculpting test up in one press, with its steps and its result in th
   // The table is brought close, and stands still for a second before the first words.
   expect([w.forge.view.zoom.mock.calls, w.said.length]).toEqual([[[0, 8, 150, 0.012]], 1]);
   w.update(1100);
-  expect([w.signals, w.said.at(-1), w.kit.closeEditor.mock.calls.length]).toEqual([[], expect.stringMatching(/^The green dome is your brush\. Hold the trigger/), 1]);
+  expect([w.signals, w.said.at(-1), w.kit.closeEditor.mock.calls.length]).toEqual([[], expect.stringMatching(/^The green dome, about a hand wide, is your brush\. Hold the trigger/), 1]);
   // Everyone draws with the same brush, which shows on the table, and nothing hangs in front of it.
   expect([w.forge.radiusM, w.forge.profile.height, w.monitor.active]).toEqual([4.5, 2000, false]);
   expect(w.shown()).toEqual(["Step 1 of 2 · Close up · Draw three lines · 0 of 3", "Start over", goesWhere, "Share test results", "Back to your world"]);
@@ -215,4 +215,5 @@ it("shares results until switched off, and remembers it", () => {
   row.act();
   expect(sharing.on).toBe(true);
   expect(goesWhere).toContain("No name, no account.");
+  expect(goesWhere).toContain("BitPulse's operator and the operator's own assistants can read it.");
 });
