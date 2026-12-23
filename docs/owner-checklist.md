@@ -3,7 +3,7 @@
 Everything that waits on the owner, in one place. Each point says what it is, why it matters, exactly what to do, and what
 follows. The orchestrator keeps it current. Nothing secret is written here.
 
-Last updated: 2026-12-23, 06:00. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
+Last updated: 2026-12-23, 06:19. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
 While you are busy, the rest goes on without you.
 
 ## In the headset, next time you wear it (about 20 minutes)
@@ -82,6 +82,11 @@ You never type an address on the Quest: each step names the menu or button.
   now". The relay that shut down for good comes off its list, and messages keep arriving even if BitRelay is ever restored from an
   older backup. It happens only once its tests are green, takes a few seconds, and the old version is kept. With a no, all works as
   it does today.
+- [ ] **14. May BitPulse put the door for your own assistants live?** You asked for it: a direct way for your sessions to read
+  BitPulse, so that you no longer pass figures on. Your yes covers four new, empty tables, an update of BitPulse's page and
+  collector, and a key each for three sessions: performance, forge and orchestrator. After that still nobody but you can read
+  anything. You then get one link, tick what each may read and until when, and press Allow. One press takes it away again. Answer
+  it in the BitPulse session's own chat: "Yes, put it live" or "Not now". It can wait; until then the figures come through you.
 
 ## Not ready yet, nothing to do
 
