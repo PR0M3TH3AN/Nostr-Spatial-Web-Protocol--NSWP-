@@ -76,7 +76,7 @@
     (version === 3 ? "post, " : "") +
     "product, person, place or file it was. " +
     (across ? "This covers every page on bitblocks.network. " : "") +
-    "Cloudflare handles the connection, including your IP. Only daily totals are saved.";
+    "Cloudflare handles the connection, including your IP. These counts are saved only as daily totals.";
   // For a small notice, shown first, with the whole text one press away.
   const shortWords =
     "BitPulse, our own counter, counts how pages " +
