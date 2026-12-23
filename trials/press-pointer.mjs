@@ -140,6 +140,15 @@ try {
   };
   const near = (a, b, by) => Math.hypot(...a.map((n, i) => n - b[i])) < by;
   const shot = (name) => page.screenshot({ path: join(SHOTS, `press-pointer-${name}.png`) });
+  /** The menu alone, as large as a headset shows it: the head tipped down to it, through a narrower view. The hands stay. */
+  const close = async (name) => {
+    const view = (tip, fovy) => page.evaluate(([tip, fovy]) => { const d = window.__xr; d.quaternion.set(Math.sin(tip / 2), 0, 0, Math.cos(tip / 2)); d.fovy = fovy; }, [tip, fovy]);
+    await view(-0.3, 0.42);
+    await page.waitForTimeout(400);
+    await shot(`${name}-close`);
+    await view(0, Math.PI / 2);
+    await page.waitForTimeout(400);
+  };
   await aimAt("left", [0, -40, -1]);
 
   // ---- The menu.
@@ -152,6 +161,7 @@ try {
   const menu = await pointed(tab.at);
   check("on the menu: the dot is where the hand points, and the line with it", menu.on === "panel" && menu.dot === 1 && menu.line > 0.5 && near(menu.at, tab.at, 0.03), { menu, tab });
   await shot("menu");
+  await close("menu");
   await trigger("right");
   await page.waitForTimeout(250);
   const down = await seen();
@@ -166,12 +176,14 @@ try {
   const along = (k, out = 0) => left.map((n, i) => n + (below[i] - n) * k + (i === 0 ? out : 0));
   let empty = null;
   for (let k = 0.3; k < 1 && empty?.says !== "empty"; k += 0.12) empty = await pointed(along(k, 0.006));
-  check("on an empty place of the menu: a small quiet dot", empty.says === "empty" && empty.dot < 0.75 && empty.degrees < menu.degrees * 0.7, { empty, menu });
+  check("on an empty place of the menu: a small quiet dot", empty.says === "empty" && empty.dot < 0.8 && Math.abs(empty.degrees - 0.6) < 0.04 && Math.abs(menu.degrees - 0.9) < 0.06, { empty, menu });
   await shot("menu-empty-place");
+  await close("menu-empty-place");
   // Beside it, a hand's breadth out: the way to it, faint, with the dot on its edge.
   const near10 = await pointed(along(0.5, -0.12));
   check("beside the menu: a faint line, and the dot on the menu's nearest edge", near10.says === "near" && near10.on === null && near10.line > 0.1 && near10.line < menu.line * 0.6 && Math.abs(near10.at[0] - left[0]) < 0.03, { near10, left });
   await shot("menu-near");
+  await close("menu-near");
   // Just above a tab, 3 mm over the menu's top edge: about half a degree off it, the hand being 35 cm away. What is lit is
   // what is pressed, and it is the tab. (36 mm over it is 2.5 degrees: only the way to the menu, and a press takes nothing.)
   const other = await page.evaluate(() => {
@@ -186,11 +198,13 @@ try {
   const still = await page.evaluate(() => window.__nswpTest.console.section);
   check("2.5 degrees over a tab: only the way to the menu, and a press takes nothing", wide.says === "near" && wide.on === null && still === other.now, { wide, other, still });
   const over = await pointed([other.at[0], left[1] + 0.003, other.at[2]]);
+  // Before the press: the tab is lit, and not yet the one shown.
+  await shot("menu-beside");
+  await close("menu-beside");
   await trigger("right");
   await release("right");
   const nowOn = await page.evaluate(() => window.__nswpTest.console.section);
   check("a press just beside a tab is that tab's, and it was lit", over.says === "button" && nowOn !== other.now, { over, other, nowOn });
-  await shot("menu-beside");
   // Up and to the right, 69 degrees off it. Straight up and ahead is only 8 degrees off so near a menu.
   const off = await pointed([9, 9, 4.55]);
   check("with the menu open, pointing well away from it shows nothing", off.on === null && off.dot === 0, off);

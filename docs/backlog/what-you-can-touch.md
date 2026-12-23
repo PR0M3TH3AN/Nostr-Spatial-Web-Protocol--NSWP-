@@ -20,6 +20,20 @@
 - **Related:** [things-to-pick-up-and-an-inventory](things-to-pick-up-and-an-inventory.md),
   [how-things-are-held](how-things-are-held.md), and [Quest check 111](../owner-quest-checks.md).
 
+## Still missing, says the owner (2026-12-23)
+
+- **Said:** "Also, still in many bitportal menus, I still can't see a consistent context aware pointer. Some menus I still need to
+  hunt around for buttons."
+- **Why, from the code:** BitPortal's own room and Cyberspace never took up the kit's pointer, and their old rays are switched off,
+  so a hand shows nothing there. In the kit's worlds it shows only once the hand is already on a panel, so one has to find it first.
+- **Decided (the orchestrator, for the owner):**
+  1. BitPortal takes up the pointer in its room, Cyberspace and the Airlock, first after its running round, with a test that
+     goes through every surface that can be pressed.
+  2. Kit 0.178.0: with a menu open, the line shows as soon as a hand points near it, and the dot stands at the nearest edge. The
+     dot is larger on a button, the button lights up, the hand feels a light tick, and a near miss goes to the nearest button,
+     never to Leave, Delete or Pay.
+  3. One helper for every page, so that the Forge, COMBATRIG, the template and Godot behave the same.
+
 ## The rule everything follows
 
 The owner: "they should be there when the user needs them and gone when they are not needed or might get in the way", and "they
@@ -29,7 +43,7 @@ should be context aware." When in doubt, show nothing.
 
 - **The look.** The owner: "the old pointer had really long lines and circles on the end that i did not like. It should look
   more like the quests native UI pointers". So: a thin, soft, white line that starts at the controller's tip and fades
-  out after 20 to 30 cm, and a small filled dot with a thin dark edge, flat on the thing itself. Never a ring, and never on the floor.
+  out after 20 to 30 cm, and a small filled dot, flat on the thing itself. Never a ring, and never on the floor.
 - **When.** Only while a hand points at something a press would act on now: the menu, a keyboard, a panel, a sign, a seat, a
   door in reach. It reaches as far as the press does (2 m, doors about 3 m), so it never promises a press that won't work.
   One line at most, from the hand that leads.
@@ -39,11 +53,15 @@ should be context aware." When in doubt, show nothing.
 The line used to show only once a hand's ray had met a menu. A hand's breadth beside it there was nothing, so people looked for
 the menu first and then for the button. While a menu, a keyboard or a card is open:
 
-- **Near it** (up to 15° outside its edge, a first guess): the line, faint, and a small dot on the edge nearest to where the hand
+- **Near it** (up to 15° outside its edge, a first guess): the line, faint, and a plain dot, 0.6° across, on the edge nearest to where the hand
   points. One sees which way to go.
-- **On an empty place:** the full line, and a small, quiet dot.
-- **On a button:** the larger dot, the button lit, and one light tick in the hand as it arrives.
+- **On an empty place:** the full line, and the same plain dot.
+- **On a button:** a larger dot, 0.9° across, the button lit, and one light tick in the hand as it arrives.
 - **A press up to 1.5° beside a button** is that button's. Never where two are as near, and never one that leaves, deletes or pays.
+
+The dots are measured by the angle they fill, so they look the same at every distance a menu can stand. The one on a button is a
+see-through white disc with a small bright middle, so that the word under it can be read. It only fades outward: with an edge it
+would be a ring, and that is the grab mark's.
 
 With nothing open, nothing of this shows. One helper does it for every page, and a test goes over every point of every menu of
 the kit: a new thing to press that the helper doesn't know fails it.

@@ -382,8 +382,8 @@ says, onSit, onStand })` is one press to take, in every way of playing:
 | Swings a thing into a shape of the world (`strikes: true`) | A strike: `onStrike(slot, met, { at, speed, velocity })`, at least 1 m/s where it met, one on one thing per 0.3 s, no help. A slower push is a touch, and nothing |
 | Holds a thing across the front of their body (`blocks: true`) | A block: `onBlock(slot, true)` as it begins, `false` as it ends (its length within 30° of straight across, its middle a forearm in front, below the eyes) |
 | Swings a thing and opens the hand (`release: "throw"`) | It leaves with the hand's own speed and way over its last tenth of a second, spinning as the wrist turned, falls, and rests on the floor. No help: it goes where the hand sent it. `onRelease(slot, thrown)` is told the throw either way, for a game's own physics |
-| Points a hand at something its trigger would act on now, in a headset: the menu, a keyboard, a panel, a card, a sign or seat in reach, a person, a door in reach | A short white line from the controller's tip, fading out after 28 cm, and a small dot on the thing, 0.8° across to the eye however far it is, with a thin dark edge. Only from the hand that leads. Nothing over the floor, on what is out of reach, on the world behind an open menu, while they move faster than 0.6 m a second, or from a hand whose trigger is the held thing's (`createPressPointer`, `pointsTo`, `PRESS_POINTER`, from `nswp-sdk/three`) |
-| Points a hand at an open menu, a keyboard or a card, or near it, in a headset | On a button: it is lit, the dot is large, and the hand feels one light tick as it arrives. On an empty place: a small, quiet dot. Up to 15° outside the menu's edge: the line, faint, along the hand, and a small dot on the edge nearest to where it points, so it shows which way to go; not from the hand that wears the menu. A press up to 1.5° beside a button is that button's, where no other is as near, and what is lit is what is pressed. Never one that leaves, deletes, pays or the like (`careful`, below): only a press on the row itself is one. With nothing open, none of this (`createMenuAim`, `MENU_AIM`, from `nswp-sdk/three`) |
+| Points a hand at something its trigger would act on now, in a headset: the menu, a keyboard, a panel, a card, a sign or seat in reach, a person, a door in reach | A short white line from the controller's tip, fading out after 28 cm, and a dot on the thing, 0.9° across to the eye however far it is: a small bright middle in a see-through disc, so that a word under it can be read. Only from the hand that leads. Nothing over the floor, on what is out of reach, on the world behind an open menu, while they move faster than 0.6 m a second, or from a hand whose trigger is the held thing's (`createPressPointer`, `pointsTo`, `PRESS_POINTER`, from `nswp-sdk/three`) |
+| Points a hand at an open menu, a keyboard or a card, or near it, in a headset | On a button: it is lit, the dot is large and see-through, and the hand feels one light tick as it arrives. On an empty place: a smaller, plain dot, 0.6° across. Up to 15° outside the menu's edge: the line, faint, along the hand, and the same plain dot on the edge nearest to where it points, so it shows which way to go; not from the hand that wears the menu. A press up to 1.5° beside a button is that button's, where no other is as near, and what is lit is what is pressed. Never one that leaves, deletes, pays or the like (`careful`, below): only a press on the row itself is one. With nothing open, none of this (`createMenuAim`, `MENU_AIM`, from `nswp-sdk/three`) |
 | Brings a hand within 35 cm of a thing that can be taken | A soft ring round the place to hold, in the world's accent. Where a squeeze takes the thing, it is smaller, bright and filled, with one light buzz. One for each hand, on what that hand would take; no line and dot from that hand meanwhile. None on what may not be taken, what the other hand holds, while a menu is open, or while they move faster than 0.6 m a second (`GRAB_MARK`, from `nswp-sdk/three`) |
 | Points at a thing across the room and squeezes | It comes to their hand |
 | Squeezes the free hand's grip on the item the other hand holds, or pinches it with a free bare hand | Takes it into that hand, by that hand's grip (mirrored), in the same frame: nothing is dropped between, and the first hand opens with its controller drawn again. The tag, the trigger and B or Y follow it (Y on the left). Within `SWAP_REACH` (6 cm) of the thing, from the grip, or for a bare hand from where it pinches (between the thumb's and index's tips, `ownGrips.pinchAt`); farther off it takes nothing of it. A bare hand's pinch is its select too: the pinch that took it is no press of what that hand points at (`input.claimed(slot)`, which a page already asks before a select presses anything), and the next pinch is. Everywhere else it is the Bag tab's "Swap hands" press (`presence.swapHands`). The room is told (`hand:left`, NSWP-06), and others see it move to that hand of the holder's Docent |
@@ -1216,12 +1216,20 @@ leave by it, as through any door:
 leaving: async (to) => { await crossing.leave(to); return { ...travelling(), moving }; }
 ```
 
-**Their agents** are their own client's to show, in its room, never a world's. Under Travel, `addViewControls` adds
-**"BitAgents · opens in your room"** (`agentsAction`, packages/sdk/src/ui/agents-row.ts) wherever it adds the sign-in row
-(an Airlock on a site the page names). Pressed, it leaves by the same `leaving`, with `who=agents` on the door back
-(`portal.ask("agents")`), and their client opens their BitAgents panel and offers the way back. They come back where
-they stood: the row marks the tab first (`markComingBack`), and a page that keeps where they stand with `createStay`
-puts them back on arrival when `stay.cameBack` says so:
+**Their agents** are their own client's to show, never a world's. Under Travel, `addViewControls` adds a **BitAgents** row
+(`agentsAction`, packages/sdk/src/ui/agents-row.ts) wherever it adds the sign-in row (an Airlock on a site the page
+names). It takes the first way that works where the visitor is, and a world has nothing to add for any of them:
+
+1. **"BitAgents"**, in a browser that shows a page's window in the headset (`nswp.can("windows")`, BitBrowser): their
+   client's own `/agents/` page opens over the world, from the press. They stay in VR and in the world. It is opened
+   with `noopener`: the world has no handle on it and can't tell whether it opened.
+2. **No row**, while their client lends this world its BitAgents tab ("A tab the client lends", above): it is in the
+   menu already.
+3. **"BitAgents · opens in your room"**, anywhere else. Pressed, it leaves by the same `leaving`, with `who=agents` on the
+   door back (`portal.ask("agents")`), and their client opens their BitAgents panel and offers the way back.
+
+After 3 they come back where they stood: the row marks the tab first (`markComingBack`), and a page that keeps where they
+stand with `createStay` puts them back on arrival when `stay.cameBack` says so:
 
 ```js
 const stay = createStay();
@@ -1229,7 +1237,8 @@ const stood = arrival.read().context && !stay.cameBack ? null : stay.before;
 ```
 
 Under a client that draws the menu, the world doesn't describe the row upward: the client's own BitAgents stands in its
-place. In an engine's menu it is `agentsRow`, and the engine is told `{ type: "agents" }` and calls `NSWP.agents(state)`.
+place. An engine's menu has the same row (`agentsRow`): it opens the window by itself, and only for the room is the engine
+told `{ type: "agents" }`, to call `NSWP.agents(state)`.
 
 ### What a visitor prefers, in every world
 

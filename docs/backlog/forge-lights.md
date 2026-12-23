@@ -45,13 +45,23 @@ The deep light: with a high sun and a clear sky the sun is up to 60 % stronger a
 light from below is the warm light of sunlit ground. A shadow takes away 84 % of the sun, less with a low sun, and hardly anything
 under an overcast sky. Dusk and dawn keep their light from the sky. Night, airless worlds and flat skies stay as they are.
 
-Still to do for the shadow that goes along with the visitor (drawn again after 12 metres of walking, thinner over its last 9 metres):
-what it costs on this laptop, also in the frame where it is drawn again, and a Quest 3S.
+The shadow that goes along with the visitor (built 23 December): drawn again after 12 metres of walking, thinner over its last 9
+metres, read once for each point of the picture instead of five times. On a computer it is on in every world with a time of day; on a
+headset or a phone it is off until the visitor switches **Sun shadows · This device** on, and becomes the default on a headset once the
+place stays smooth with it. Which device it is, is decided once when the page opens, so that nothing is built anew on the way into VR.
+**Darker shade** (the owner, 23 December: "Can we increase contrast on the shadows", "Look up some crysis or farcry 3 screenshots"): the
+darkest twentieth of the games' day pictures lies at 18 to 32 of 255, Forge's jungle at 40. The shade now also loses up to half of the
+sky's light by day and a sixth at dusk, and the jungle lies at 27 by day. What is left to reach them: dark under the plants (next step) and light that is thrown back
+between things (global illumination). A builder can switch it off and keep the stronger sun. Ferns, grass and other low plants cast none, for the cost.
 
 ## Wanted, in this order
 
 0. **Depth in the sunlight** (from the owner's words of 23 December): light through leaves, then the shadow that goes along and the
    stronger sun. Both before the light kit.
+
+   **A darker foot under small plants**, before god rays (the BitPortal Orchestrator, 23 December): ferns and grass cast no shadow and look
+   set on top of the ground. Darken the ground a little where a plant stands, baked into the plant or the ground, not another shadow.
+   It helps in the headset too, where the sun's shadows are off.
 
    **God rays** (the owner, 23 December: "can we also add god rays?"), right after the shadows: beams of sunlight between trees and
    through gaps in the leaves.

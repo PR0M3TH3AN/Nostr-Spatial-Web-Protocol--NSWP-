@@ -106,6 +106,7 @@ it("follows a solar arc with warm dawn and dusk, and caches one shadow until a c
     model = new T.Group(),
     sun = new T.DirectionalLight();
   const air = new Atmosphere(scene, model, sun, new T.HemisphereLight());
+  air.computer = true;
   const renderer = { shadowMap: { enabled: false } } as T.WebGLRenderer;
   const apply = (minutes = 800) => air.apply({ ...studio(), atmosphere: { ...sky, minutes } }, new T.Color(), new T.Vector4());
   apply();
