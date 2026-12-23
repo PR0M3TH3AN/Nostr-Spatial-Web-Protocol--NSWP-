@@ -866,7 +866,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         kind = kind === "still" ? "current" : "still";
       },
     });
-    // The rolling sea needs a map that is one sea: with rivers or ponds the water stays as it was.
+    // Only a world with a water level has a sea. Its rivers and lakes keep their own water.
     const wide = () => newKinds.open && kind === "still" && f.blockout.isSea();
     const rolls = () => palette().waterFX?.surf !== undefined;
     for (const [id, label, on] of [["fg-wave-sea", "Rolling sea", true], ["fg-wave-calm", "Lake water", false]] as const)
@@ -883,7 +883,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       id: "fg-wave-why",
       kind: "line",
       hidden: () => !newKinds.open || kind !== "still" || wide() || !rolls(),
-      label: "The rolling sea needs a map that is all one sea. With rivers or ponds in it, this map shows lake water.",
+      label: "The rolling sea needs a water level. Without one, this map shows lake water.",
       act() {},
     });
     slider(

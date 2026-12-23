@@ -396,7 +396,7 @@ export class Blockout {
     this.detailsKey=detailsKey;
     const marks=s.marks?.filter(m=>!m.facing && !m.falls?.layer && m.kind!=="region").map(m=>m.falls?
       {...m,falls:{rate:m.falls.rate,style:m.falls.style}}:m);
-    const key=JSON.stringify([this.halfExtent,s.ocean,s.sea,marks?.length?marks:null,s.plants,s.paint?.waterFX?.scatter,s.paint?.waterFX?.debris,s.paint?.water,!!s.paint?.waterFX?.still?.height]);
+    const key=JSON.stringify([this.halfExtent,s.ocean,s.sea,marks?.length?marks:null,s.plants,s.paint?.waterFX?.scatter,s.paint?.waterFX?.debris,s.paint?.water,!!s.paint?.waterFX?.still?.height,s.paint?.waterFX?.surf!==undefined]);
     if(this.marksKey===key)return;
     this.marksKey=key;
     this.atmosphere.invalidate();
@@ -417,8 +417,8 @@ export class Blockout {
     this.waterDirty ||= this.waterKey!==waterKey;
     this.waterKey=waterKey;
   }
-  /** Whether the whole map is one sea, with no river or pond in it. */
-  isSea(){ return !!this.plan?.wet && openSea(this.plan,true)!==undefined; }
+  /** Whether there is a sea here, with or without rivers and lakes beside it. */
+  isSea(){ return !!this.plan?.wet && (this.plan.sea!==undefined || openSea(this.plan,true)!==undefined); }
   private bindLandscape(maps?:RegionMaps){
     const data=this.plan?.atlas,N=this.plan?.atlasWidth??256;
     if(this.mask?.image.data!==data){

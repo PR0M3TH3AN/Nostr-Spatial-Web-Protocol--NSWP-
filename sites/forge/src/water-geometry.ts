@@ -1,6 +1,7 @@
 import * as T from "three";
 import { Landscape, type ChannelPage, DRY } from "./landscape.js";
 import { shoreLift, waterCorner } from "./voxel/basins.js";
+import { besideSea } from "./sea-reach.js";
 
 // Spread white water down the pool from the foot of a drop. This mask
 // lives only during mesh construction. No per-frame water simulation.
@@ -55,7 +56,7 @@ function varied(plan: ChannelPage, i: number, foam?: Uint8Array) {
     || (i>=N && h[i-N]!==h[i]) || (i+N<N*N && h[i+N]!==h[i]);
 }
 /** Where the strip of water that begins at this cell ends. The drawing and whatever floats both ask here. */
-function stripEnd(plan: ChannelPage, world: number, swell: boolean, i: number, j: number, foam?: Uint8Array) {
+function stripEnd(plan: ChannelPage, world: number, swell: boolean, i: number, j: number, foam?: Uint8Array, beside?: Uint8Array) {
   const N=plan.side, h=plan.levels, a=i+j*N, begin=plan.halo, limit=plan.width+begin;
   let end = i + 1;
   // A pond's two outer vertices both carry the bank fade. Do not
@@ -63,6 +64,8 @@ function stripEnd(plan: ChannelPage, world: number, swell: boolean, i: number, j
   if (!varied(plan,a,foam) && (!i || (h[a-1]===h[a] && !varied(plan,a-1,foam)))) {
     while (end < limit && (!swell || (end-begin+plan.x) % stripCells(world) !== 0) && h[j * N + end] === h[a] && !moving(plan, j * N + end)) {
       const next = j * N + end;
+      // Beside a rolling sea a point every metre: the surface follows its waves there.
+      if (beside && !((end-begin+plan.x)%4)) break;
       if (varied(plan,next,foam) || (end+1<N && (h[next+1]!==h[a] || varied(plan,next+1,foam)))) break;
       end++;
     }
@@ -85,11 +88,14 @@ function cornerWaves(plan: ChannelPage, x: number, z: number) {
   const held = high!==low && shoreLift(h,plan.flow,x,z)>0;
   return { river, calm: held ? 1 : Math.max(0,2*steep/samples-1) };
 }
+/** Whether a rolling sea leaves this cell to the river's or the lake's own surface. */
+const drawnBeside = (page: ChannelPage, world: number, beside: Uint8Array, i: number, j: number) =>
+  !!beside[((page.x+i-page.halo)>>2) + (world>>2)*((page.z+j-page.halo)>>2)];
 /**
  * The drawn water at a point, in metres, on the same triangles as `waterGeometry` below. `lift` is how far the waves raise
  * one corner. Undefined where there is no water. White water at the foot of a fall cuts strips shorter; that is left out.
  */
-export function drawnWater(plan: Landscape, sea: number | undefined, x: number, z: number, lift: (x: number, z: number, river: boolean) => number) {
+export function drawnWater(plan: Landscape, sea: number | undefined, x: number, z: number, lift: (x: number, z: number, river: boolean) => number, beside?: Uint8Array) {
   const half=plan.half/1000, u=x+half, v=z+half;
   if (u<0 || v<0 || u>2*half || v>2*half) return undefined;
   if (sea!==undefined) {
@@ -100,7 +106,7 @@ export function drawnWater(plan: Landscape, sea: number | undefined, x: number, 
   const column=Math.min(plan.side-1,Math.floor(u*4)), row=Math.min(plan.side-1,Math.floor(v*4));
   const page=plan.channel(column+row*plan.side);
   if (!page) return undefined;
-  if (page.sea!==undefined) {
+  if (page.sea!==undefined && !beside) {
     const step=page.width*.25/8, left=page.x*.25, top=page.z*.25, i=Math.floor((u-left)/step), j=Math.floor((v-top)/step);
     const at=(a:number,b:number)=>lift(left+a*step-half,top+b*step-half,false);
     return page.sea/1000+onSquare(at(i,j),at(i+1,j),at(i,j+1),at(i+1,j+1),(u-left)/step-i,(v-top)/step-j,true);
@@ -109,10 +115,11 @@ export function drawnWater(plan: Landscape, sea: number | undefined, x: number, 
   if (page.levels[i+j*N]===DRY) return undefined;
   // The strip this cell belongs to: walk from where one has to begin.
   let start=i;
-  const first=Math.max(page.halo,i-(column%stripCells(plan.side)));
+  if (beside && !drawnBeside(page,plan.side,beside,i,j)) return undefined;
+  const first=Math.max(page.halo,i-(column%(beside?4:stripCells(plan.side))));
   while (start>first && page.levels[start-1+j*N]!==DRY) start--;
-  let end=stripEnd(page,plan.side,true,start,j);
-  while (end<=i) { start=end; end=stripEnd(page,plan.side,true,start,j); }
+  let end=stripEnd(page,plan.side,true,start,j,undefined,beside);
+  while (end<=i) { start=end; end=stripEnd(page,plan.side,true,start,j,undefined,beside); }
   const at=(a:number,b:number)=>{
     const {river,calm}=cornerWaves(page,a,b);
     return waterCorner(page.levels,page.flow,a,b,(a===end?a-1:a)+(b>j?b-1:b)*N)/1000
@@ -128,7 +135,8 @@ function onSquare(a: number, b: number, c: number, d: number, u: number, v: numb
 
 // One mesh, no scene refraction, depth copy, screen-space pass or simulation.
 // Coalesce horizontal runs. Tall steps along a channel make a foamy spill.
-export function waterGeometry(plan: Landscape, swell = false) {
+/** With `rolls` the sea has a sheet of its own, and only rivers, higher lakes and a strip of sea around them are built here. */
+export function waterGeometry(plan: Landscape, swell = false, rolls = false) {
   const half=plan.half/1000;
   const positions: number[] = [],
     currents: number[] = [],
@@ -136,7 +144,8 @@ export function waterGeometry(plan: Landscape, swell = false) {
     designs: number[] = [], channels: number[] = [], edges:number[]=[], sides:number[]=[], impacts:number[]=[];
   // A continuous ocean can share lattice nodes in both directions. Avoid
   // building 65,536 independent vertices just to animate a level sea.
-  const sea = openSea(plan, swell);
+  const beside = rolls && plan.sea !== undefined ? besideSea(plan, plan.sea) ?? new Uint8Array((plan.side/4)**2) : undefined;
+  const sea = beside ? undefined : openSea(plan, swell);
   if (sea !== undefined) {
     const subdivisions=swell?seaSquares(plan):1;
     const grid = new T.PlaneGeometry(half*2, half*2, subdivisions, subdivisions).rotateX(-Math.PI / 2).translate(0, sea / 1000, 0);
@@ -155,6 +164,11 @@ export function waterGeometry(plan: Landscape, swell = false) {
   }
   for(const page of plan.channels.values())append(page,plan.side);
   function append(plan:ChannelPage,world:number){
+  if (beside) {
+    let any=false;
+    for (let z=plan.z>>2;z<(plan.z+plan.width)>>2&&!any;z++) for (let x=plan.x>>2;x<(plan.x+plan.width)>>2;x++) any ||= !!beside[x+z*(world>>2)];
+    if (!any) return;
+  }
   const N=plan.side, leftEdge=plan.minX/1000,topEdge=plan.minZ/1000;
   const begin=plan.halo,limit=plan.width+begin;
   const foam = landings(plan);
@@ -213,7 +227,7 @@ export function waterGeometry(plan: Landscape, swell = false) {
       designs.push(count?pace/count:1,style/Math.max(1,count));
       return vertex;
   }
-  if(plan.sea!==undefined){
+  if(plan.sea!==undefined && !beside){
     // Preserve the four-metre ocean lattice around detailed shore pages.
     // A single drained cell must not promote the whole ocean to 25 cm.
     const count=swell?8:1,step=plan.width*.25/count;
@@ -231,11 +245,11 @@ export function waterGeometry(plan: Landscape, swell = false) {
   for (let j = begin; j < limit; j++)
     for (let i = begin; i < limit;) {
       const a = i + j * N;
-      if (h[a] === DRY) {
+      if (h[a] === DRY || beside && !drawnBeside(plan,world,beside,i,j)) {
         i++;
         continue;
       }
-      const end = stripEnd(plan, world, swell, i, j, foam);
+      const end = stripEnd(plan, world, swell, i, j, foam, beside);
       const nw=corner(i,j,a),sw=corner(i,j+1,a),
         se=corner(end,j+1,a),ne=corner(end,j,a);
       indices.push(nw,sw,se,nw,se,ne);
@@ -260,8 +274,8 @@ export function waterGeometry(plan: Landscape, swell = false) {
 
 // Send only typed arrays and bounds across the worker boundary. The Three
 // object and its GPU resources are owned exclusively by the rendering thread.
-export function waterBuffers(plan:Landscape,swell:boolean){
-  const g=waterGeometry(plan,swell);
+export function waterBuffers(plan:Landscape,swell:boolean,rolls=false){
+  const g=waterGeometry(plan,swell,rolls);
   const sphere=g.boundingSphere;
   return {
     attributes:Object.entries(g.attributes).map(([name,attr])=>({name,size:attr.itemSize,data:attr.array})),

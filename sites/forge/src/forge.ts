@@ -667,7 +667,7 @@ export class Forge {
         await new Promise(resolve=>setTimeout(resolve,0));
       }
       const wet=r.boundsMm[3]>=160000 ? shoreColumns(adjustedStudio(r),r.boundsMm[3]) : [];
-      if(wet.length)staged.shore=await this.jobs.shore(r,wet);
+      if(wet.length)staged.shore=await this.jobs.shore(r,wet).catch(()=>undefined);
       signal.throwIfAborted();
       this.group.add(edge);
       return staged;
@@ -801,7 +801,7 @@ export class Forge {
       const half=recipe.boundsMm[3],moved=stage && stream?.spatial && !floating ? boxColumns(ground,half) : undefined;
       const [answers,shore,cover]=await Promise.all([
         refine(),
-        moved && half>=160000 ? this.jobs.shore(recipe,this.shoreWanted(adjustedStudio(recipe),half,moved)) : undefined,
+        moved && half>=160000 ? this.jobs.shore(recipe,this.shoreWanted(adjustedStudio(recipe),half,moved)).catch(()=>undefined) : undefined,
         stage && stream?.spatial && (ground.length || stage.changed.some(p=>!["lights","studio","particles","decals"].includes(p.region?.layer??""))) ? regionCover(recipe,this.inXR) : undefined,
       ]);
       if(!valid())return;

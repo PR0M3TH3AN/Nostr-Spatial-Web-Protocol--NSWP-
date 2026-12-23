@@ -52,7 +52,8 @@ need to make sure there are color, depth fade (dont know what that is called) an
 settings as editable for this new water system."
 
 - **Both stay.** The builder chooses **Rolling sea** or **Still water** by name. New worlds whose whole map is one sea start with
-  the rolling one. Lakes, ponds and rivers keep the water of before. A saved world keeps the water it has.
+  the rolling one. Lakes, ponds and rivers keep the water of before, and since round 1 below both stand in one map. A saved world
+  keeps the water it has.
 - **Depth fade** is the right name: how quickly the water turns from the shallow colour to the deep one, and hides the ground.
 - What can be changed, and what is missing today (read in the code, 2026-12-22):
 
@@ -120,13 +121,15 @@ a world takes the cheaper version by itself, and the builder can preview that ve
 - Every water setting works on a flat screen and in VR.
 - A world saved before a step opens unchanged. A new look for its water is the builder's choice.
   One exception, decided by the orchestrator on 2026-12-23: where **Rolling sea** is chosen and there is a pond or river, the sea
-  shows lake water today and starts to roll with round 1 below. It is what the menu says. **Lake water** stays lake water.
+  showed lake water and starts to roll with round 1 below. It is what the menu says. **Lake water** stays lake water.
 
 ## Known gaps
 
 - **From above, a broad and very faint square is still there** on a small map of islands.
 - **Waves lose their height far off,** beyond about 25 to 50 metres, because the points there stand too far apart. The lines
   of foam stay.
+- **With lake water at its very highest waves** (60 cm), light blue slivers show along a crest seen from low down: the eye looks
+  through the same surface three times there. Seen on 2026-12-23 in the live build too. Belongs to step 3 below.
 
 Mended 2026-12-22: the stepped lower edge of breaking foam close to you, and the pale square of the map's own sea seen from
 above.
@@ -147,7 +150,7 @@ How rivers, lakes and the sea meet has its own file: [forge-river-lake-sea](forg
 
 ## Each water its own (planned 2026-12-23)
 
-Today one pond or river turns the whole sea into lake water, and all lakes and the sea share one set of settings. The owner asked for
+Until round 1 one pond or river turned the whole sea into lake water, and all lakes and the sea share one set of settings. The owner asked for
 both kinds at once: an island in a rolling sea, with still lakes, ponds and rivers on it. The Forge's plan was read and accepted.
 
 1. **First, measure** how long finding each water takes after a stroke on the largest map, and what a shore known every metre
@@ -157,6 +160,10 @@ both kinds at once: an island in a rolling sea, with still lakes, ponds and rive
 2. **Round 1, the release after the one with the wave settings:** the sea rolls beside rivers and lakes. Water at the map's sea level
    that touches its edge is sea; closed in, it is a lake. At a mouth the river takes its height from the sea's waves, and one fades
    into the other. No new world format. At most 0.3 ms more graphics time in views without a mouth.
+   **Built 2026-12-23, not live yet and not tried on a Quest.** On a laptop, within one page: nothing measurable in views without a
+   mouth, about 0.5 ms looking at a mouth and 1 ms looking up the river. A stroke that moves the water takes about 10 ms more of the
+   page at its worst (120 ms against 109), any other stroke the same as before. Closed-in water at the sea's height is drawn by the
+   sea's own sheet with its waves at rest, so its settings are still the sea's until round 2.
 3. **Steep crests** that are really sharp: the water is pulled sideways toward the crest, with a limit so that waves can't fold over.
    Today 0 and 100 look nearly the same.
 4. **Dark specks** in shallow water near the beach.
