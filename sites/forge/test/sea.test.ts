@@ -69,8 +69,11 @@ it.each([[0.1, 0.1, 0, 0], [3.26, -7.74, 0, 0], [12.01, 11.99, 0, 0], [-101.4, 5
     met += hits.length;
     // Beside the viewer's own row a line may slide back across the view: there up to three squares drawn one right after the
     // other may change places. And nobody sees a wave behind a wave in the first half metre under their feet.
+    // An eye beside the head shares the head's order: where it looks along a column from its other side, two neighbours in one
+    // row may change places, half a row apart.
+    const swap = besideX || besideZ ? 48 : 6;
     let last = -1;
-    for (const h of hits) { if (h.far > 0.6 && last - h.order > 6) wrong.push([a, h.near, h.far]); last = Math.max(last, h.order); }
+    for (const h of hits) { if (h.far > 0.6 && last - h.order > swap) wrong.push([a, h.near, h.far]); last = Math.max(last, h.order); }
   }
   expect(met).toBeGreaterThan(400);
   expect(wrong).toEqual([]);
