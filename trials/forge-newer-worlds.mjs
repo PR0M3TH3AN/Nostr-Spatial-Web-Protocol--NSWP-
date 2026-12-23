@@ -14,12 +14,16 @@ import { original } from "../sites/forge/src/catalog.ts";
 const dists = { old: resolve(process.env.OLD), new: resolve(process.env.NEW) }, origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 const plants = (kind) => [0, 1, 2].map((i) => ({ kind, x: i * 4000, z: 6000, scale: 100, seed: i + 1, trunk: 0 }));
-const world = (studio) => checked({ ...newRecipe(1), studio: { blocks: [], lights: [], sky: 0x88aacc, fill: 100, sun: 300, azimuth: 40, elevation: 50, surface: "gray", ...studio } });
+const world = (studio, edits = []) => checked({ ...newRecipe(1), edits, studio: { blocks: [], lights: [], sky: 0x88aacc, fill: 100, sun: 300, azimuth: 40, elevation: 50, surface: "gray", ...studio } });
 const worlds = {
   Oaks: world({ plants: plants("oak") }), Palms: world({ plants: plants("coconut") }),
-  Surf: world({ paint: { ...original, waterFX: { surf: 60 } } }), Draft: world({ plants: plants("bamboo") }),
+  // A lake with a river out of it that opens at its mouth, a stroke beside it that keeps them joined, and rolling waves chosen.
+  Surf: world({ surface: "natural", paint: { ...original, waterFX: { surf: 60 } }, marks: [{ kind: "pond", natural: true, after: 0, points: [[0, -8000, 3935]], radius: 6000, depth: 1200 },
+    { kind: "river", natural: true, after: 0, radius: 1800, depth: 500, joins: true, points: [[0, -2000, 3900], [0, 8000, 3900], [0, 16000, 3600]] }] },
+    [{ id: 1, op: "dig", radiusMm: 3000, pointsMm: [[-500, 3935, -1000], [500, 3935, -1000]], joins: true, profile: { curve: "round", core: 20, height: 700, noise: 0, scale: 8000 } }]),
+  Draft: world({ plants: plants("bamboo") }),
 };
-assert.deepEqual(Object.values(worlds).map((r) => r.format ?? 0), [0, 13, 14, 13]);
+assert.deepEqual(Object.values(worlds).map((r) => r.format ?? 0), [0, 13, 17, 13]);
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".wasm": "application/wasm", ".webp": "image/webp", ".svg": "image/svg+xml" };
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...(process.argv.includes("--vulkan") ? ["--enable-gpu", "--use-angle=vulkan", "--enable-features=Vulkan"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]), "--ignore-gpu-blocklist"] });
 const errors = [], bad = [];
@@ -62,8 +66,8 @@ async function person() {
   return me;
 }
 /** What the old Forge can read: a world it can't must be refused in words, one it can must open whole. */
-const oldReads = Number(process.env.OLD_READS ?? 14);
-const list = async () => (await unpackShelf(kept.read("forge-library-v1").data)), newer = /newer Forge: world format 1[34]/;
+const oldReads = Number(process.env.OLD_READS ?? 17);
+const list = async () => (await unpackShelf(kept.read("forge-library-v1").data)), newer = /newer Forge: world format 1[347]/;
 const roots = {};
 try {
   const a = await person();
