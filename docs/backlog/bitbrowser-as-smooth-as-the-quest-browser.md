@@ -42,3 +42,14 @@ The owner's Quest 3S, the same evening, the same map (Bellwater 640 m) and the s
 
 Bellwater 640 m in BitBrowser within 5% of the Quest's own browser: the same Forge build, the same evening, on the owner's
 Quest 3S. Then the same for COMBATRIG and our other heavy worlds.
+
+## The smaller-picture test (decided 2026-12-23)
+
+The best explanation so far, not proven: BitBrowser draws the whole picture at full sharpness, and the graphics chip has too
+many pixels to fill. At Bellwater's fires it needed 25.9 ms where the Quest's own browser needed at most 17.0 ms.
+
+Forge builds a test that shows one scene three times: full, with 44% fewer pixels, and full again. If the smaller picture saves a
+quarter of the graphics work or more, a BitBrowser is built that stays sharp in the middle and draws the edges coarser. Below a
+tenth, the explanation is wrong. The owner on where to test: "Only BitBrowser".
+
+**State:** Forge builds it for its next release; BitPulse takes its results.

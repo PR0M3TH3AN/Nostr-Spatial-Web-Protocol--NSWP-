@@ -57,3 +57,9 @@ To check beside it: which other things that Forge scatters have no collision.
 in a made-up headset on Bellwater: walked into tall ones, stepped onto a low one, landed on a big one. One step's question costs
 0.05 ms beside a rock on the laptop, 0.01 of it the rocks'. The other scattered things: tree trunks already stop a player, and what
 lies on beaches (shells, pebbles, driftwood) is at most 14 cm high, so one steps over it. Left: a try on a Quest.
+
+**2026-12-23, later:** the rocks are merged (2217) and come with Forge's next release. The joints are built (2219): a river
+painted out of a lake runs at the lake's height, and a dug shore becomes a slope. A saved world opens as it was left; "Mend rivers
+and lakes" in the editor joins an older one in one press, with one Undo. The next release only reads the new mark, and the one
+after it writes it and shows that row. Then: mouths that widen into a lake and the sea (a draft is approved), paler and uneven
+sand, and fewer large rocks at a mouth.

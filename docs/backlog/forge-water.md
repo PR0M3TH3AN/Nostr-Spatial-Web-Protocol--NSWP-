@@ -133,3 +133,13 @@ above.
 
 Mended 2026-12-23: the teeth on the crests of the rolling sea, and the straight line in very clear water where the map's own
 ground stops.
+
+## The owner's words of 22 and 23 December 2026
+
+> Also we should keep the old water as options like lakes or smaller bodies of water. So lets keep both but set the animated
+> waves as default. And we need to make sure there are color, depth fade (dont know what that is called) and wave height wind
+> direction or chop and other settings as editable for this new water system.
+
+> And the water looks fantastic. Good work
+
+How rivers, lakes and the sea meet has its own file: [forge-river-lake-sea](forge-river-lake-sea.md).
