@@ -261,14 +261,14 @@ void startWorld({
             try { localStorage.setItem(preference, trees.lowPoly ? "1" : "0"); } catch { /* session only */ }
           },
         });
-        const air = forge.blockout.atmosphere, shade = "forge.noSunShadows";
-        try { air.shadowsHere = localStorage.getItem(shade) !== "1"; } catch { /* session only */ }
+        const air = forge.blockout.atmosphere, shade = "forge.sunShadows", scene = forge;
+        try { const kept = localStorage.getItem(shade); if (kept !== null) air.shadowsHere = kept === "1"; } catch { /* session only */ }
         kit.controls.add({
           id: "fg-access-sun-shadows", section: visiting ? "travel" : "world-settings",
-          label: "Sun shadows · This device", on: () => air.shadowsHere,
+          label: "Sun shadows · This device", on: () => air.shadowsShown(scene.inXR),
           act() {
-            air.shadowsHere = !air.shadowsHere;
-            try { localStorage.setItem(shade, air.shadowsHere ? "0" : "1"); } catch { /* session only */ }
+            air.shadowsHere = !air.shadowsShown(scene.inXR);
+            try { localStorage.setItem(shade, air.shadowsHere ? "1" : "0"); } catch { /* session only */ }
           },
         });
         tabletop = !visiting && (o.from === "new" || !!editing);

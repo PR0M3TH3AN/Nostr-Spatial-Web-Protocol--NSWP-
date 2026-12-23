@@ -80,4 +80,9 @@ it("lets a builder switch them off and keep the sun, and a visitor on a slow dev
   a.apply(at(720), new T.Color(), new T.Vector4());
   a.before(renderer, false); expect(sun.castShadow).toBe(true);
   a.shadowsHere = false; a.before(renderer, false); expect([sun.castShadow, renderer.shadowMap.enabled]).toEqual([false, false]);
+  // In a headset they wait for the visitor's word, except where an old world already had them.
+  const headset = { ...renderer, xr: { isPresenting: true } } as T.WebGLRenderer, inside = () => { a.before(headset, false); return sun.castShadow; };
+  a.shadowsHere = undefined; expect(inside()).toBe(false); a.before(renderer, false); expect(sun.castShadow).toBe(true);
+  a.shadowsHere = true; expect(inside()).toBe(true); a.shadowsHere = undefined;
+  a.apply({ ...at(720), light: "soft" }, new T.Color(), new T.Vector4()); expect(inside()).toBe(true);
 });
