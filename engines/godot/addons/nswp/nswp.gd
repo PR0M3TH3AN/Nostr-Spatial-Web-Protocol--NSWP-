@@ -1285,7 +1285,8 @@ func change_look() -> bool:
 
 ## The visitor asked to see their agents. They are their own client's to show, in its room,
 ## and a world never sees them, so this leaves for it with the door back here. The menu offers
-## it for you, under Travel ("BitAgents · opens in your room"); call this from a button of your
+## it for you, under Travel ("BitAgents · opens in your room"), and opens it over this world by
+## itself where the browser can, with no word to this one; call this from a button of your
 ## own if you draw one. They come back through the door, at the place they arrive by. Returns
 ## false if they came through no client.
 func agents() -> bool:
