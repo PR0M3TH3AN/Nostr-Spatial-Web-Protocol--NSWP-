@@ -4,6 +4,7 @@
  * the latest"). It is in every world's console, and also on the bar when an update is available.
  */
 import { runningBuild, reloadAfresh, watchFresh, type Fresh } from "../fresh.js";
+import { programsRunning } from "../programs-running.js";
 import { signingIn } from "../signing-in.js";
 import type { Controls, UiAction } from "./model.js";
 
@@ -16,12 +17,13 @@ const writing = (): boolean => {
 
 /**
  * Whether a reload now would break what they are doing: in a room with someone else, or with their microphone open;
- * writing; signing in (BitLogin's grant would go to a page that is gone); or what `busy` adds (in a headset, say).
+ * writing; signing in (BitLogin's grant would go to a page that is gone); a program running in a terminal here, which
+ * ends with the page; or what `busy` adds (in a headset, say).
  * In a room alone, it is not: everyone joins the open room as they arrive (protocol/06), and a reload puts them back
  * in it, so counting that as busy left every world with rooms never loading a new build by itself.
  */
 export function reloadWouldBreak(controls: Pick<Controls, "view">, busy?: () => boolean): boolean {
-  return controls.view().chat.company || writing() || signingIn() || busy?.() === true;
+  return controls.view().chat.company || writing() || signingIn() || programsRunning() || busy?.() === true;
 }
 
 /**
@@ -76,7 +78,7 @@ export function freshAction(controls: Controls, opts: {
       else void refresh(true);
     } else {
       confirmUntil = Date.now() + 20000;
-      controls.say("Refresh now? This leaves VR and reconnects the world. Choose Later to stay here.");
+      controls.say(`Refresh now? This leaves VR and reconnects the world.${programsRunning() ? " A program running in a terminal here may end." : ""} Choose Later to stay here.`);
       controls.add();
     }
   };

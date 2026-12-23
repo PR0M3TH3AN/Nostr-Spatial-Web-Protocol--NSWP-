@@ -1,0 +1,53 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BridgeStatus } from "../src/bridge-link.js";
+
+/** The line to the computer, as the test says it is. */
+let say: (status: BridgeStatus) => void = () => {};
+vi.mock("../src/bridge-link.js", () => ({
+  openBridgeLink: (o: { onStatus(s: BridgeStatus): void }) => ((say = o.onStatus), { close() {}, send() {}, resize() {} }),
+}));
+import { openTerminalPanel, type TerminalPanelOptions } from "../src/terminal.js";
+import { reloadWouldBreak } from "../src/ui/fresh.js";
+
+describe("a program running in a terminal on the page", () => {
+  beforeEach(() => {
+    const context = new Proxy({ measureText: () => ({ width: 60 }) } as Record<string | symbol, unknown>, { get: (t, k) => (k in t ? t[k] : () => {}), set: () => true });
+    vi.stubGlobal("document", { createElement: () => ({ getContext: () => context }), activeElement: null, addEventListener() {}, removeEventListener() {} });
+    vi.stubGlobal("addEventListener", () => {});
+    vi.stubGlobal("removeEventListener", () => {});
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const quiet = { view: () => ({ chat: { company: false } }) } as unknown as Parameters<typeof reloadWouldBreak>[0];
+  const busy = () => reloadWouldBreak(quiet);
+  const open = () => {
+    let pane!: { onPress(x: number, y: number): void; onClose(): void };
+    const panels = { keyboard: { voice: { state: "idle", subscribe: () => () => {}, add: () => () => {}, cancel() {} } }, open: (o: typeof pane) => ((pane = o), { close: () => pane.onClose() }) };
+    const terminal = openTerminalPanel({ panels, bridge: "", relays: [], presenting: () => false } as unknown as TerminalPanelOptions);
+    return { terminal, press: () => pane.onPress(0.5, 0.5) };
+  };
+
+  it("keeps the page from loading itself again, from the first asking until it ends", () => {
+    expect(busy()).toBe(false);
+    const { terminal, press } = open();
+    expect(busy()).toBe(true);
+    say({ at: "open", name: "desk", speech: false });
+    expect(busy()).toBe(true);
+    say({ at: "ended", code: 0 });
+    expect(busy()).toBe(false);
+    // Another program, opened in the same panel.
+    press();
+    expect(busy()).toBe(true);
+    say({ at: "closed", why: "The connection to your computer closed." });
+    expect(busy()).toBe(false);
+    terminal.close();
+  });
+
+  it("holds nothing once its panel is closed, and one of two still does", () => {
+    const [one, two] = [open(), open()];
+    one.terminal.close();
+    expect(busy()).toBe(true);
+    two.terminal.close();
+    expect(busy()).toBe(false);
+  });
+});

@@ -27,6 +27,7 @@ import { openBridgeLink, type BridgeLink, type BridgeStatus } from "./bridge-lin
 import type { Panel, PanelLook, PanelPlace, Panels } from "./panels.js";
 import type { V3 } from "./panel-store.js";
 import { computerVoice } from "./speech.js";
+import { addProgram } from "./programs-running.js";
 import { forApplication, keyBytes, pasteBytes } from "./term-keys.js";
 import type { EventTemplate, NostrEvent } from "@nswp/core";
 
@@ -476,6 +477,7 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
         unheard();
         link?.close();
         removeEventListener("pagehide", onLeave);
+        noProgram();
         term.dispose();
         texture.dispose();
         o.onClosed?.();
@@ -483,6 +485,8 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
     },
     { place: { width: 1.3, ...o.place }, keep: false, ...(o.look ? { look: o.look } : {}), ...(o.pin ? { pin: o.pin } : {}) },
   );
+  // The page isn't loaded again by itself under a program: from the first asking until it ends or the line closes.
+  const noProgram = addProgram(() => status.at !== "ended" && status.at !== "closed");
   draw();
   connect();
   // Leaving the page hangs up, so the computer knows at once.

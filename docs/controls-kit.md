@@ -1091,6 +1091,9 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   nothing in hand; signing in counts as something in hand, from the press that
   opened BitLogin's window or phone page until they are signed in, the window
   is shut, or five minutes pass (`signer.signingIn`, `reloadWouldBreak`).
+  So does a terminal on the page, until its program ends or its line closes:
+  the program would end with the page. They are told, and refresh when it
+  suits them.
 - **Asked for from a menu above the world,** the same screen comes up, saying
   **Launch**. Where a visitor's client draws the menu above a world in its frame,
   their press on **Enter VR** is a press in the client's page, and a browser
