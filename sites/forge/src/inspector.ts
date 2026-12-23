@@ -286,7 +286,9 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       // The brush profile editor under the curve row already has these four.
       if (compact && f.panel === "terrain" && /^fg-tune-(core|height|noise|scale)$/.test(id)) continue;
       if (isStepRow(id)) continue;
-      if (wide.matches && /^(fg-explore|forge-(view|walk|reference|fit|undo|redo|delete)|fg-continue|fg-blank)$/.test(id)) continue;
+      // Its own button stands beside Undo on every screen.
+      if (id === "forge-delete") continue;
+      if (wide.matches && /^(fg-explore|forge-(view|walk|reference|fit|undo|redo)|fg-continue|fg-blank)$/.test(id)) continue;
       if (compact && /^(fg-(tab-.+|build-(wall|room|floor|path|select)|lighting-(light|select)|release|smooth|erode|trace|align|free|turn|cutaway|strength|pattern)|forge-(add|dig))$/.test(id)) continue;
       if (compact && f.panel === "terrain" && id.startsWith("fg-plant-") && current !== "plant" && current!=="land") continue;
       if (compact && f.panel === "build" && (current === "path" || current === "floor") && id === "fg-height") continue;

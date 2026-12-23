@@ -1492,13 +1492,18 @@ export class Blockout {
       // A first tap selects. Drag the selected surface itself to reposition.
       if (selected && (this.handles.begin(this.ray, at, this.screenUp) ||
           (this.hover && !this.hover.light && this.pick?.index === this.hover.index && this.handles.slide(this.ray, at)))) {
-        if (this.handles.active === "move") this.moving = [...connected(this.state,this.pick!.index)];
+        if (this.handles.active === "move") {
+          this.moving = [...connected(this.state,this.pick!.index)];
+          this.wallTarget = undefined;
+        }
         this.start = at.toArray();
         this.lastDelta = 0;
         this.pending = this.selectedBlock;
         return true;
       }
       this.pick = this.hover;
+      // Pointed at, the whole piece is chosen: no longer the one wall or opening from the list.
+      this.wallTarget = undefined;
       this.highlight();
       return false;
     }

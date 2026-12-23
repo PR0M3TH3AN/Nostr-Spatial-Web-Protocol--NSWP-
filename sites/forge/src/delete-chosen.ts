@@ -35,13 +35,13 @@ export function deletePiece(s: Studio, index: number) {
   if (s.decals) s.decals = s.decals.filter(stays);
 }
 
-/** What is chosen now: its plain name, and the row that takes it out. */
-export function chosen(f: Forge): { name: string; row?: string } | undefined {
+/** What is chosen now: its plain name, and the row that takes it out. `no`: it can't be, and why. */
+export function chosen(f: Forge): { name: string; row?: string; no?: string } | undefined {
   const b = f.blockout;
   if (f.playing || f.exploring || f.panel === "studio" || f.panel === "comments" || f.panel === "hud") return;
   if (b.tool === "zone") return b.state.zones?.some((z) => z.id === b.zoneSelection) ? { name: "volume", row: "fg-zone-delete" } : undefined;
   if (b.tool === "sign") return f.displays.selected ? { name: "sign", row: "fg-sign-delete" } : undefined;
-  if (b.tool === "effect") return f.fx.selected >= 0 ? { name: f.fx.current.kind.toLowerCase(), row: "fg-fx-remove" } : undefined;
+  if (b.tool === "effect") return f.fx.selected >= 0 ? { name: f.fx.current.studioBody ? "physics" : f.fx.current.kind.toLowerCase(), row: "fg-fx-remove" } : undefined;
   if (b.tool === "land") return b.pickedRock ? { name: "rock", row: "fg-water-remove" } : undefined;
   if (b.tool === "plant") return b.selectedPlant ? { name: b.selectedPlant.kind } : undefined;
   if (b.selectedLight) return { name: "light", row: "fg-lighting-delete" };
@@ -50,6 +50,8 @@ export function chosen(f: Forge): { name: string; row?: string } | undefined {
   // An opening chosen in the list has its own frame around it, so that is what goes.
   const at = b.tool === "select" && b.wallTarget?.index === b.pick?.index ? b.wallTarget : undefined;
   const cuts = at && piece.openings?.filter((o) => o.wall === at.wall), cut = cuts?.[at!.cut] ?? cuts?.[0];
+  // Never the whole room for one wall of it.
+  if (at && !cut) return { name: "wall", no: "One wall can't be taken out of a room yet. To delete the whole room, point at it and choose it again." };
   return cut ? { name: cut.sill ? "window" : "passage", row: "fg-room-wall-remove" } : { name: brushName(piece), row: "fg-build-delete" };
 }
 
@@ -61,6 +63,7 @@ export function deleteRow(f: Forge, rows: UiAction[], change: (edit: (s: Studio)
     async act() {
       const it = chosen(f), b = f.blockout, before = b.state;
       if (!it || f.transitioning || f.busyDrawing) return;
+      if (it.no) return void say(it.no);
       if (it.row) await rows.find((r) => r.id === it.row)?.act();
       else {
         const spot = b.specimen;

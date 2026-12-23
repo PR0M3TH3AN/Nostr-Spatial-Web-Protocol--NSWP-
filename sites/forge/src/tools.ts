@@ -195,6 +195,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           if (isLight) s.lights.splice(b.pick!.index, 1);
           else deletePiece(s, b.pick!.index);
           b.pick = null;
+          b.wallTarget = undefined;
         }),
     });
   }

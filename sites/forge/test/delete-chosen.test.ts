@@ -52,6 +52,8 @@ it("names what is chosen, and nothing where nothing is", () => {
   const cut = { wall: "+Z", offset: 0, width: 1000, sill: 900, height: 1200 }, room = { ...s.blocks[2], openings: [cut] };
   expect(name({ selectedBlock: room, pick: { index: 2 } })).toBe("room");
   expect(name({ selectedBlock: room, pick: { index: 2 }, wallTarget: { index: 2, wall: "+Z", cut: 0 } })).toBe("window");
+  const one = chosen(forge(s, { selectedBlock: s.blocks[2], pick: { index: 2 }, wallTarget: { index: 2, wall: "+X", cut: 0 } }));
+  expect([one?.name, one?.row, !!one?.no]).toEqual(["wall", undefined, true]);
   expect(chosen({ ...forge(s, { selectedBlock: s.blocks[0] }), playing: true } as unknown as Forge)).toBeUndefined();
 });
 
@@ -63,6 +65,11 @@ it("runs that thing's own removal once and says how to get it back", async () =>
   await row.act();
   expect(own).toHaveBeenCalledTimes(1);
   expect(say).toHaveBeenCalledWith("Wall deleted · Undo brings it back");
+  // One wall of a room: said in words, and nothing goes, least of all the room.
+  say.mockClear(); own.mockClear();
+  const room = forge(world(), { selectedBlock: s.blocks[2], pick: { index: 2 }, wallTarget: { index: 2, wall: "+X", cut: 0 } }), change = vi.fn();
+  await deleteRow(room, [{ id: "fg-build-delete", act: own } as unknown as UiAction], change, say).act();
+  expect([own.mock.calls.length, change.mock.calls.length, say.mock.calls.length]).toEqual([0, 0, 1]);
   // One the world refused says nothing of its own: the refusal has its words.
   say.mockClear(); const kept = deleteRow(f, [{ id: "fg-build-delete", act: async () => {} } as unknown as UiAction], vi.fn(), say);
   await kept.act();
