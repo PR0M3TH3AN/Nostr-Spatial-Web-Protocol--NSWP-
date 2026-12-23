@@ -23,11 +23,12 @@ function drawn(plan: Landscape, water: Water) {
   const { basin, stream, heading, calmBeat, streamBeat } =
     ((water as unknown as { mesh: T.Mesh<T.BufferGeometry, T.ShaderMaterial> }).mesh.material.uniforms);
   for (let i = 0; i < at.count; i++) {
-    const river = channel.getX(i) > 0.5;
-    if (channel.getX(i) < 0) continue;
+    const river = channel.getX(i), wide = plan.half > 160000, x = at.getX(i), z = at.getZ(i);
+    if (river < 0) continue;
     const calm = Math.max(T.MathUtils.smoothstep(shore.getX(i), 0.52, 0.85), current.getW(i));
-    at.setY(i, at.getY(i) + (1 - calm) * liftAt(at.getX(i), at.getZ(i), river, plan.half > 160000,
-      river ? stream.value : basin.value, heading.value, river ? streamBeat.value : calmBeat.value));
+    const lake = river < 1 ? (1 - river) * liftAt(x, z, river > 0, wide, basin.value, heading.value, calmBeat.value) : 0;
+    const flowing = river > 0 ? river * liftAt(x, z, true, wide, stream.value, heading.value, streamBeat.value) : 0;
+    at.setY(i, at.getY(i) + (1 - calm) * (lake + flowing));
   }
   // Only the triangles near the middle: a whole large map takes seconds to look through.
   const near: number[] = [], index = g.index!;
@@ -76,4 +77,34 @@ it("shows everyone the same wave at the same moment, and moves on", () => {
 it("leaves still water flat", () => {
   const { water } = pool({ sea: 2000 }, 256, { still: waves.Lake, current: { ...waves.River, height: 0 } });
   expect(water.surfaceLevel(1234, -4321)).toBe(2000);
+});
+
+it.each([[256, 0], [2560, 0], [2560, 900]])("has no step where a current ends in a sea with waves (map of %i cells, %i mm further)", (side, on) => {
+  // The mouth lies where four pages of a large map meet. The river is flat, the sea is not.
+  const { plan, water } = pool({ sea: 0, marks: [mark("river", [[on - 19000, 4000, 2600], [on - 9000, 1000, 300], [on + 500, 200, 0]], 3000)] }, side,
+    { still: sea.still, current: { ...waves.River, height: 0 } });
+  const g = waterGeometry(plan, true), p = g.getAttribute("position"), channel = g.getAttribute("channel"), at = new Map<string, number>();
+  let between = 0;
+  for (let i = 0; i < p.count; i++) {
+    const key = `${p.getX(i)},${p.getZ(i)}`, much = channel.getX(i);
+    if (much > 0 && much < 1) between++;
+    if (Math.max(Math.abs(p.getX(i)), Math.abs(p.getZ(i))) < 12) {
+      expect(at.get(key) ?? much, key).toBe(much);
+      at.set(key, much);
+    }
+  }
+  let steepest = 0, high = 0;
+  for (const time of [0, 0.9, 1.7, 2.6]) {
+    water.roll(1_790_000_000 + time);
+    for (let z = -4000; z <= 4000; z += 500) for (let x = on - 1000; x < on + 9000; x += 250) {
+      const here = water.surfaceLevel(x + 10, z + 10), next = water.surfaceLevel(x + 260, z + 10);
+      if (Math.min(here, next) === -Infinity) continue;
+      // What the waves do to the slope, without the river's own fall.
+      const fall = water.waterLevel(x + 260, z + 10) - water.waterLevel(x + 10, z + 10);
+      steepest = Math.max(steepest, Math.abs(next - here - fall)); high = Math.max(high, Math.abs(here));
+    }
+  }
+  expect(high).toBeGreaterThan(200);
+  expect(steepest).toBeLessThan(110);
+  expect(between).toBeGreaterThan(50);
 });

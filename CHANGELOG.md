@@ -11,6 +11,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a speed test's result also holds how wide the headset draws the picture:** four whole numbers, in degrees. It shows which headsets draw more or less of the same view. The words beside the tests and the result itself say so.
 - **The menu's row for a visitor's agents says "BitAgents · opens in your room"** (short: "BitAgents"), the product's one name. Only the words changed: `who=agents`, `ask("agents")`, `NSWP.agents()`, the `agents` event and the row's id stay, so a world has nothing to do. A world shows the new name once it has this kit.
 - **Forge: "Steep crests" now does what it says.** Above 50 the water gathers under the crests of a rolling sea, so the waves get narrow, steeper crests that lean forward a little. From 0 to 50 nothing changes. A world already saved with more than 50 will look steeper. What floats stands on the water as it is drawn.
+- **Forge: no line where a river's current ends, and no torn grey patches on the water.** Within two metres a river's waves now turn into those of the lake or sea it meets, where they used to stop at one edge. Clouds mirrored in the water are soft, and ride the waves instead of every ripple.
 
 ## 0.177.0
 

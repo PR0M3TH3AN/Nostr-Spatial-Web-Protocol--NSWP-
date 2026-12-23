@@ -120,10 +120,13 @@ export const seaFragment = `
           float h=max(0.,r.y);
           sky=mix(skyTint,zenith,sqrt(h));
           if(coverage>0.&&!submerged){
-            vec2 q=r.xz/(h+.12)*skyLight.z;
+            // The clouds ride the waves and hardly the ripples, and are soft: else they lie on the slopes as torn grey patches.
+            vec3 up=reflect(-v,normalize(vec3(-slope.x+ripple.x*surface.x*.25,1.,-slope.y+ripple.y*surface.x*.25)));
+            h=max(0.,up.y);
+            vec2 q=up.xz/(h+.12)*skyLight.z;
             q.x=q.x*formation.y+formation.x;
             float weight=smoothstep(.02,.24,h);
-            float cloud=textureGrad(grain,q-drift,dFdx(q),dFdy(q)).r,edge=.79-.6*coverage;
+            float cloud=textureGrad(grain,q-drift,dFdx(q)*2.+vec2(.1,0.),dFdy(q)*2.+vec2(0.,.1)).r,edge=.79-.6*coverage;
             sky=mix(sky,cloudTint,smoothstep(edge-.16,edge+.26,cloud)*weight*.45);
           }
           // The sun breaks into glints on the ripples, and shines through a wave that stands between it and you.
