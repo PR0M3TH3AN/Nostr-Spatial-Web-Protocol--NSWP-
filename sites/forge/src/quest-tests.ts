@@ -36,6 +36,7 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
   }
   function giveBack() {
     if (!own) return;
+    f.lightLines = false;
     f.profile.height = own.height;
     f.resize(own.radiusM - f.radiusM);
     board(own.board);
@@ -177,6 +178,8 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
       brush("near");
       // The test reads its own figures: nothing hangs between them and the table.
       board(false);
+      // A line must jump out, and show how far the ground trails behind the hand.
+      f.lightLines = true;
       f.view.zoom(...meadow, brushes.near.scale);
       since = now;
     } else if (phase === "near" && settled() && now - since > 1000) {

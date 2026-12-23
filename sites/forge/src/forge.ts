@@ -51,6 +51,7 @@ import { updateProbes } from "./lighting-probes.js";
 import { comingNext, tooNew } from "./new-kinds.js";
 import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
+import { FreshGround } from "./fresh-ground.js";
 import { toPlan } from "./voxel/frame.js";
 import { knots, lerp } from "./voxel/sketch.js";
 import { outside, validateClearance } from "./voxel/architecture.js";
@@ -1497,6 +1498,14 @@ export class Forge {
     if (st.s.pointsMm.length+skipped >= (physical(st.s.pattern)?flowPoints:this.team?.active ? 96 : LIMITS.points)) void this.end();
   }
 
+  /** Lights the ground a line has just raised, while the sculpting test asks for it. */
+  lightLines=false;
+  private fresh?:FreshGround;
+  private lightLine(line:Stroke){
+    if(!this.lightLines)return;
+    if(!this.fresh)this.group.add((this.fresh=new FreshGround()).root);
+    this.fresh.landed(line);
+  }
   /** Hand to ground, for the Quest test and trials. */
   readonly strokeClock = new StrokeClock();
 
@@ -1546,6 +1555,7 @@ export class Forge {
           return;
         }
         this.draw(answers, true);
+        this.lightLine(extra);
         const columns=new Set<number>();
         if(patches){
           // The soil index is keyed by immutable plan. Only copy it when
@@ -1594,6 +1604,7 @@ export class Forge {
     this.stroke = null;
     this.previewWanted = [];
     this.strokeClock.drop();
+    this.fresh?.clear();
     this.clearPreviews();
     this.note();
   }
@@ -1629,6 +1640,7 @@ export class Forge {
     this.stroke = null;
     this.previewWanted = [];
     this.strokeClock.release(st.s.id, performance.now());
+    this.fresh?.release(performance.now());
     const stream=this.stream;
     // Loading neighbours and moving sediment both change the ground under a
     // running commit, so they wait for it. New presses are held meanwhile.
@@ -2155,6 +2167,9 @@ export class Forge {
     } else if (kind === "commit") {
       this.stats.strokeMs.push(ms);
       this.strokeClock.land(r.edits.at(-1)?.id ?? 0, { started: start, prepared: preparedAt, meshed: meshedAt }, performance.now(), made);
+      // The finished ground of a line: lit once more, unless they are drawing the next one already.
+      const last=r.edits.at(-1);
+      if(last && !this.stroke){this.lightLine(last);this.fresh?.release(performance.now());}
       prepared?.stamps?.push(performance.timeOrigin + performance.now());
     }
     let saved = false;
@@ -2399,6 +2414,7 @@ export class Forge {
    */
   follow(head: THREE.Vector3, dt: number): void {
     this.blockout.rescale();
+    this.fresh?.update(performance.now(),this.previews,this.meshes);
     if (this.view.active) {
       if (this.guide?.visible && this.camera) this.guide.orient(!this.inXR && this.view.inclination < .5, this.camera.quaternion);
       return;
