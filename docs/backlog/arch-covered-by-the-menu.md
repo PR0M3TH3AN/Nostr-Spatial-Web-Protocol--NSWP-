@@ -55,6 +55,8 @@ view beside the hand; that one was chosen, with a distance outward so that the f
 - **Settled as the menu opens** or changes sides, and kept. A key more on the bar, or the hand turned a little, doesn't slide it.
 - **Not where the menu stands up over the arm** (the owner's drawing, thumb up with the back of the hand seen). Slid there, it
   would be behind the hand. With the thumb almost straight up its bar still lies before the arch there, as in 0.176.0.
+- **A line said while it is open** ("You are in the room", with its More) stays beside the arch, where it stood before. It went
+  along with the menu at first, and its end was behind the fingers.
 - **Godot** places by the same sums. It draws the sheet and the bar as one picture, with bare room beside the bar, so a ray that
   meets a button through that bare room is the button's.
 

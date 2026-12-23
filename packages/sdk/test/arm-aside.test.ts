@@ -121,7 +121,17 @@ async function worn(side: "left" | "right", keys: number, arm: Arm) {
       seen: k.flat().filter((p) => !hidden(p)).length === keys * 3,
     };
   };
-  return { con, pose, measure, middle };
+  /** A line said with the menu open: where its middle is along the arm from the arch (toward the elbow), and the share of it the hand hides. */
+  const line = (words: string, more?: string) => {
+    controls.say(words, more);
+    pose(arm);
+    const mesh = con.group.getObjectByName("nswp-said") as THREE.Mesh;
+    const up = middle("nswp-world-tile").sub(middle("nswp-arch")).normalize();
+    const w = mesh.geometry.boundingBox ?? (mesh.geometry.computeBoundingBox(), mesh.geometry.boundingBox!);
+    const along = [0.27, 0.38, 0.5, 0.62, 0.73].map((u) => mesh.localToWorld(new THREE.Vector3(w.min.x + (w.max.x - w.min.x) * u, w.max.y - 0.012, 0)));
+    return { at: along[2]!.clone().sub(middle("nswp-arch")).dot(up), hidden: along.filter(hidden).length };
+  };
+  return { con, pose, measure, middle, line };
 }
 const ALL = { mount: "wrist", arch: 100, world: 100, eyes: "open,world", keys: 100, seen: true };
 
@@ -159,6 +169,17 @@ describe("the open menu on the side of the hand that presses", () => {
     expect([con.open, con.describe().buttons.includes("Rifle")]).toEqual([true, false]);
     con.press("open");
     expect(con.open).toBe(false);
+  });
+
+  it("a line said while it is open is beside the arch, as on the other side, not along with the menu behind the fingers", async () => {
+    for (const side of ["left", "right"] as const)
+      for (const arm of [PALM_UP(0.1), PALM_DOWN]) {
+        const got = (await worn(side, 6, arm)).line("You are in the room", "Everybody here hears you.");
+        expect(got.hidden, `${side} ${arm}`).toBe(0);
+        // Where it was before the menu slid: the menu's own middle there is 10.3 cm up the arm, the arch 8 cm.
+        expect(got.at, `${side} ${arm}`).toBeGreaterThan(0);
+        expect(got.at, `${side} ${arm}`).toBeLessThan(0.04);
+      }
   });
 
   it("doesn't slide while it is open: not as the bar grows, nor as the arm turns and comes back", async () => {

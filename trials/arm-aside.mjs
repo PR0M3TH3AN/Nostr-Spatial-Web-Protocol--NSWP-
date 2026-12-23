@@ -273,6 +273,13 @@ try {
             const url = await fromTheHand(from, at);
             if (url) writeFileSync(join(SHOTS, `${file}-from-the-hand.png`), Buffer.from(url.split(",")[1], "base64"));
             else console.log(`no picture from the hand: ${file}`);
+            // A line said while the menu is open, with More at its end: beside the arch, not along with the menu behind the
+            // fingers. It is still up as the presses begin.
+            if (count === 6) {
+              await page.evaluate(() => window.__nswpTest.controls.say("You are in the room", "Everybody here hears you."));
+              await page.waitForTimeout(500);
+              await page.screenshot({ path: join(SHOTS, `${file}-a-line-said.png`) });
+            }
           }
           if (picturesOnly) break;
           const before = await described();
