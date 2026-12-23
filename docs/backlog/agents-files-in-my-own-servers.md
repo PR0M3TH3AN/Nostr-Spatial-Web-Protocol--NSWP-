@@ -56,13 +56,17 @@ Pictures the person sends already go this way, straight from the page.
   Until BitLogin's `askMore` is there, that button opens BitLogin's full window.
 - **How wide that yes is:** today it also covers listing and deleting the person's files. BitLogin would rather build a
   narrow one: upload only, one file, one server on the person's list, five minutes. Better, but not needed to start.
-- **What stays, and how long:** a day, as now. Opening the thread later sends the pictures again, if the computer still has
-  them. "Keep" (stage 3) puts one in the person's own Files until they delete it.
+- **What stays, and how long:** pictures up to seven days, Claude's and the ones the person sends (the owner, 22 December
+  2026: "If not then they should. Like 7 days maybe"). Then they delete themselves. Codex's downloads stay a day: they are
+  fetched at once, and one or two of 32 MB would push a week of pictures out. Until BitRelay's server takes seven days, it
+  is one day for all. Where people see a picture it says: "Pictures stay for up to 7 days, then they delete themselves."
+  Opening the thread later sends the pictures again, if the computer still has them. "Keep" (stage 3) puts one in the person's own Files until they delete it.
 - **Room:** it's the person's own now, 25 MB and 100 uploads a day on the free BitLogin plan, shared with all their files.
   Before, each computer had 5 MB and 20 uploads. The page never lists or deletes files under this yes (BitLogin's
-  condition, as the yes is wider than it should be). When the room is full, the chat says so, and room comes back as the
-  day files end. Asked of BitRelay on 22 December, open: that its server lets the same person's oldest day files go by
-  itself, and that day files get a share of their own, so that a day of pictures never stops somebody saving a file.
+  condition, as the yes is wider than it should be). BitRelay answered on 22 December, with the owner's yes to going live:
+  chat files get a room of their own, 50 MB and 100 uploads a day for a BitLogin key, apart from the person's own files.
+  When it's full, its server lets the oldest chat files go by itself, never one younger than ten minutes. So a file can go
+  before its time: a 404 means "ask the computer again". First step: the room, still with one day. Second: seven days.
 - **What a server sees:** the person's public key, the size, the time, the end time, which marks it as an agent's file, and
   the site that asked (BitLogin names it in every proof). Also the internet address of the computer that uploads and of the
   browser that looks; BitRelay writes neither down.
@@ -93,7 +97,8 @@ Pictures the person sends already go this way, straight from the page.
 - A file is at most 2,000,000 bytes after sealing. Each PUT of a new file is one of the day's uploads.
 - 25 MB and 100 a day hold only for a key that has claimed the BitLogin allowance; otherwise 5 MB and 20. Show the reason
   the server gives (`X-Reason`), never an assumed one.
-- Check `X-Agent-Retention: 86400` on the HEAD's answer before any byte goes, and `expires` after the PUT, as today.
+- Check that `X-Agent-Retention` on the HEAD's answer is what the proof says (86400, or 604800 once BitRelay takes it)
+  before any byte goes, and `expires` after the PUT. Any other number is refused by the server.
 - First try a proof signed in the page and sent by another machine against a local copy of BitRelay's server, on the
   desktop. BitRelay's `packages/protocol-tests/interop/agent-files.mjs` is the nearest start.
 
