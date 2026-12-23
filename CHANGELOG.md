@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The arch and the world's button stay free while the wrist menu is open.** With the palm up before the chest, the menu opens on the side of the hand that presses, and its keys lay before both buttons. There it now opens slid toward your hand and a little farther out, by how wide its bar is. On the other side it stays exactly where it was. It is settled as the menu opens, so nothing slides under a press. In the kit's worlds and in Godot, on both arms (engine script 33: `armPlace.aside`).
 - **Forge: the crests of the rolling sea have clean edges.** High waves no longer show a row of teeth along their tops.
 - **Forge: very clear water no longer shows where the map ends.** With a long depth fade, a straight line lay in the sea where the map's own ground stops.
 - **Forge: plainer words for the water's settings.** The wave height is in centimetres, the first button says which waters the settings are for and what it switches to, and the arrows beside every slider stand in the middle of their boxes.
