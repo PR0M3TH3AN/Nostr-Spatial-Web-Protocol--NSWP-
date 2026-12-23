@@ -44,6 +44,30 @@ settings, shore, floating and saved world.
 3. **A whole ocean:** many hundreds of waves at once (a spectrum, FFT), for strong computers. A Quest can play a short
    loop of it that was worked out beforehand.
 
+## Both kinds of water, and everything editable
+
+**Asked** 2026-12-22, late, by the owner, after seeing Palm Bay on the Quest ("the water looks fantastic"): "Also we should keep
+the old water as options like lakes or smaller bodies of water. So lets keep both but set the animated waves as default. And we
+need to make sure there are color, depth fade (dont know what that is called) and wave height wind direction or chop and other
+settings as editable for this new water system."
+
+- **Both stay.** The builder chooses **Rolling sea** or **Still water** by name. New worlds whose whole map is one sea start with
+  the rolling one. Lakes, ponds and rivers keep the water of before. A saved world keeps the water it has.
+- **Depth fade** is the right name: how quickly the water turns from the shallow colour to the deep one, and hides the ground.
+- What can be changed, and what is missing today (read in the code, 2026-12-22):
+
+| Setting | Today | To do |
+|---|---|---|
+| Wave height, wavelength, speed | There, and the sea follows them | Show them in one place, with **More** for the rest |
+| Chop | There as "Noise" | Call it **Chop** |
+| Foam, shore foam, surf width, shore waves | There | Check that the sea follows each |
+| Water colour, deep colour | There, but only under Materials | Put both beside the waves |
+| Depth fade | Only "Water clarity", for all water | Its own slider, and check it on the sea |
+| Wind direction | The sea takes the world's | Its own direction for the waves, with "Follow the wind" as the start |
+| How steep the crests are | Fixed | A slider, within what stays smooth on a Quest |
+
+- **Done** when each setting changes the picture at once, flat and in VR, survives saving, and one press restores the defaults.
+
 ## Rules
 
 - **WebGL2 is the way it is drawn,** never a fallback. Nothing needs WebGPU or compute shaders. Forge draws only with
