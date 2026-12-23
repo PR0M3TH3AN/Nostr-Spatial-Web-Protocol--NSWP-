@@ -114,6 +114,11 @@ You never type an address on the Quest: each step names the menu or button.
   delivered. If they were yours, we close the matter. If they were real people, sending the sats back is yours to do, and the
   orchestrator gives you the days and what is known of each. No session sends money.
 
+- [ ] **11. May BitUnlock add one small table to its live database?** It gets one row a night about a check that runs by itself: when it
+  began, when it finished, and four counts. No names, orders or amounts, and nothing that's there changes. The orchestrator is for it;
+  BitUnlock's own rule asks for your word before its live database changes. With a no, the check runs on as now, only without a record.
+  It isn't needed before 24 December.
+
 ## Not ready yet, nothing to do
 
 - **The Forge: a speed test with a river mouth and a lake.** It comes with one of the next updates.
@@ -132,7 +137,6 @@ the overall vision in mind." These are the orchestrator's decisions, not your wo
   key opens nothing until it is allowed on BitPulse's page, for 90 days, and can be taken back there.
 - [x] **Signing in from VR with your phone: one Allow, on the phone.** No trip out of VR. "Inside VR" stays a choice of its own on that
   screen and is never ticked beforehand. Not built to the end yet; you try it once on the Quest when it is live.
-- [x] **BitUnlock gets one small table** that notes each run of its nightly check: two times and four counts, no names or amounts.
 - [x] **Other people will be able to install the `tessera` command.** It is being prepared. You see what becomes public before it goes out.
 - [x] **BitBrowser for Linux and Windows:** the Index is the first headset, after the Quest's speed tests. Archives go on the desktop's
   spare drive.
