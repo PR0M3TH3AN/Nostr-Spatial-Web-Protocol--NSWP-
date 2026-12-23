@@ -1,5 +1,6 @@
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
 import { newKinds } from "./new-kinds.js";
+import { oceanEnds, oceanStarts } from "./ocean-start.js";
 import { receivers } from "./play-rules.js";
 import {plantTools,roadTools} from "./garden-tools.js";
 import {Workbench} from "./studio-bench.js";
@@ -809,10 +810,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       f.resize(0);
     }});
   add({id:"fg-sea",label:()=>b.state.sea===undefined?"Add water level · 4.10 m":"Remove level · "+metres(b.state.sea),
-    on:()=>b.state.sea!==undefined,act:()=>change(s=>{if(s.sea===undefined)s.sea=4100;else {delete s.sea;delete s.ocean;}})});
+    on:()=>b.state.sea!==undefined,act:()=>change(s=>{if(s.sea===undefined)s.sea=4100;else {delete s.sea;oceanEnds(s);}})});
   add({id:"fg-water-ocean",label:()=>"Infinite ocean · "+(b.state.ocean?"On":"Off"),
     on:()=>!!b.state.ocean,
-    act:()=>change(s=>{if(s.ocean)delete s.ocean;else {s.sea??=4100;s.ocean=true;}})});
+    act:()=>change(s=>{if(s.ocean)oceanEnds(s);else {s.sea??=4100;s.ocean=true;oceanStarts(s);}})});
   // Centimetre slider resolution preserves the initial 4.10 m level.
   sliderStep.set("fg-water-level",25);
   environment.slider("fg-water-level","Water level",()=>b.state.sea===undefined,()=>Math.round((b.state.sea??4100)/10),
