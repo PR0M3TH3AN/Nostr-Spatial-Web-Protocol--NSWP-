@@ -112,7 +112,7 @@ it("never makes a wave's front narrower than the points that draw it", () => {
   expect(shoreFront(20, 9, 8).left).toBe(0);
 });
 it("lets the bottom fall away outside the map, from where the map left it, with no land out there", () => {
-  const side = 128, coast = (depth: number, away: number) => ({ side, far: Uint8Array.from({ length: side * side * 2 }, (_, i) => (i % 2 ? away : depth)) }) as unknown as Coast;
+  const side = 128, coast = (depth: number, away: number) => ({ side, data: Uint8Array.from({ length: side * side * 4 }, (_, i) => (i % 2 ? away : depth)) }) as unknown as Coast;
   const at = (c: Coast, out: number) => shoreAt(c, 32 + out, 0, 64, true), three = coast(128, 100);
   expect(at(three, 0.01).depth).toBeCloseTo(at(three, -0.01).depth, 1);
   expect(at(three, 5).depth).toBeLessThan(3.6);

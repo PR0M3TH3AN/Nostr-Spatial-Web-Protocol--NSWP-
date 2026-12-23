@@ -9,7 +9,8 @@ import { waters, type Paint, type WaterStyle } from "./catalog.js";
 import { waterHeight, type Landscape } from "./landscape.js";
 import { drawnWater, oceanRing, openSea, waterGeometry } from "./water-geometry.js";
 import { beatAt, liftAt, swellGLSL } from "./swell.js";
-import { FINEST, newSea, seaAt, seaHeight, shoreAt } from "./sea.js";
+import { FINEST, newSea, seaAt, seaGLSL, seaHeight, shoreAt } from "./sea.js";
+import { besideSea, fadeGLSL, reachGLSL } from "./sea-reach.js";
 import { SeaGrid } from "./sea-grid.js";
 import { bedGLSL, seaFragment, seaVertex } from "./sea-shader.js";
 export { waterGeometry };
@@ -50,6 +51,8 @@ export class Water {
   /** The level water, in millimetres. */
   waterLevel(x:number,z:number){return waterHeight(this.plan,x,z);}
   private sea?:number;
+  /** Beside a rolling sea: where rivers and higher lakes keep their own surface. */
+  private beside?:Uint8Array;
   private calmBeat=new T.Vector4();
   private streamBeat=new T.Vector4();
   /** The water as it is drawn now, waves and all, in millimetres. What floats stands on this. */
@@ -57,13 +60,19 @@ export class Water {
     const level=this.waterLevel(x,z), plan=this.plan;
     if(level!==-Infinity && plan && this.rolling){
       const {depth,away}=shoreAt(this.coast,x/1000,z/1000,plan.half/500,this.mesh.material.uniforms.ocean.value);
-      return level+1000*seaHeight(x/1000,z/1000,depth,away,this.rolls);
+      const {waves:open,share}=this.coast.reach.at(x/1000,z/1000,plan.half/500), rise=1000*open*share*seaHeight(x/1000,z/1000,depth,away,this.rolls);
+      const own=share<1&&this.beside ? this.ownSurface(plan,x,z,level) : level;
+      return own+((plan.sea??level)-own)*share+rise;
     }
-    if(level===-Infinity || !plan || !(this.still.x>0 || this.current.x>0))return level;
+    return level===-Infinity || !plan ? level : this.ownSurface(plan,x,z,level);
+  }
+  /** A river's or a lake's own surface, with its own waves. */
+  private ownSurface(plan:Landscape,x:number,z:number,level:number){
+    if(!(this.still.x>0 || this.current.x>0))return level;
     const half=plan.half/1000, ocean=this.mesh.material.uniforms.ocean.value;
     const height=drawnWater(plan,this.sea,x/1000,z/1000,(a,b,river)=>
       liftAt(a,b,river,half>160,river?this.current:this.still,this.heading,river?this.streamBeat:this.calmBeat)
-        * (ocean ? T.MathUtils.smoothstep(half-Math.max(Math.abs(a),Math.abs(b)),0,6) : 1));
+        * (ocean ? T.MathUtils.smoothstep(half-Math.max(Math.abs(a),Math.abs(b)),0,6) : 1),this.beside);
     return height===undefined ? level : height*1000;
   }
   private style?: WaterStyle;
@@ -101,8 +110,20 @@ export class Water {
       varying float bank,across,landing;
       varying vec2 pattern;
       uniform vec4 basin,stream;
+      #ifdef SEA
+      ${seaGLSL}
+      ${reachGLSL}
+      uniform vec2 viewer;
+      uniform float still;
+      // Where the sea's sheet stands here: how high its waves lift it, and how much of the water is the sea's.
+      vec2 seaRise(vec2 at){
+        vec2 r=reachAt(at),off=abs(at-viewer);
+        return vec2(r.y>0.?r.x*r.y*seaHeight(at,shoreAt(at),max(${FINEST},max(off.x,off.y)/18.)):0.,r.y);
+      }
+      #else
       uniform float waterSpan;
       uniform bool ocean;
+      #endif
       uniform vec2 heading;
       uniform sampler2D grain;
       uniform vec4 calmBeat,streamBeat;
@@ -129,6 +150,12 @@ export class Water {
         p.y=mix(p.y,position.y,max(smoothstep(.52,.85,shore),current.w));
         // Match the flat ring at the shared edge, including detailed pages.
         if(ocean) p.y=mix(position.y,p.y,smoothstep(0.,6.,waterSpan*.5-max(abs(p.x),abs(p.z))));
+        #ifdef SEA
+        // Between two points a metre apart, still water runs straight: a finer neighbour keeps to the same line.
+        vec2 from=vec2(floor(p.x),p.z);
+        vec2 rise=channel>.5||fract(p.x)==0.?seaRise(p.xz):mix(seaRise(from),seaRise(from+vec2(1.,0.)),fract(p.x));
+        p.y=mix(p.y,still,rise.y)+rise.x;
+        #endif
         vec4 world=modelMatrix*vec4(p,1.);
         lift=p.y-position.y;
         eye=(cameraPosition-world.xyz)*mat3(modelMatrix);
@@ -151,7 +178,14 @@ export class Water {
       uniform vec3 waterColor, depthColor,skyTint,cloudTint,ambientTint;
       uniform vec4 basin,stream,surface,sunlight;
       uniform vec2 froth;
+      #ifdef SEA
+      ${reachGLSL}
+      #endif
       void main(){
+        #ifdef SEA
+        float seas=reachAt(p.xz).y;
+        if(seas>.996)discard;
+        #endif
         float cascade=smoothstep(.0,.98,flow.w);
         float rush=smoothstep(.01,.86,flow.z);
         float channelMix=smoothstep(.0,.99,length(flow.xy));
@@ -289,17 +323,21 @@ export class Water {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         ${bedGLSL("p.xz",(at)=>`(texture2D(shoreMap,${at}/waterSpan+.5).r*8.-.25)`)}
+        #ifdef SEA
+        ${fadeGLSL("1.-seas")}
+        #endif
       }`,
     }),
   );
   private readonly rolls = newSea();
   private grid = new SeaGrid(FINEST, 1);
   private rollingMesh?: T.Mesh<T.BufferGeometry, T.ShaderMaterial>;
-  /** The whole map is one sea, and its builder asked for waves that come in. */
+  /** There is a sea, and its builder asked for waves that come in. */
   private get rolling() { return !!this.rollingMesh?.visible; }
   private setRolling(half: number, endless: boolean) {
-    const on = this.surf !== undefined && this.sea !== undefined;
-    if (!on) { if (this.rollingMesh) this.rollingMesh.visible = false; return; }
+    const sea = this.surf === undefined ? undefined : this.plan?.sea ?? this.sea, own = this.mesh.material;
+    if (!!own.defines.SEA !== (sea !== undefined)) { if (sea === undefined) delete own.defines.SEA; else own.defines.SEA = 1; own.needsUpdate = true; }
+    if (sea === undefined) { if (this.rollingMesh) this.rollingMesh.visible = false; return; }
     const reach = half + (endless ? 6000 : 0);
     if (!this.rollingMesh || this.rollingMesh.userData.reach !== reach) {
       this.grid.dispose();
@@ -307,14 +345,13 @@ export class Water {
       this.grid = new SeaGrid(FINEST, reach);
       const u = this.mesh.material.uniforms;
       const material = new T.ShaderMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true,
-        uniforms: { ...u, swells: { value: this.rolls.swells }, surf: { value: this.rolls.surf }, crest: { value: this.rolls.crest }, shoreFar: { value: this.coast.farTexture },
-          levels: { value: this.grid.levels }, viewer: { value: this.viewer }, still: { value: 0 }, edge: { value: half } },
+        uniforms: { ...u, levels: { value: this.grid.levels }, still: u.still, edge: { value: half } },
         vertexShader: seaVertex(this.grid.levels.length), fragmentShader: seaFragment });
       const mesh = this.rollingMesh ??= new T.Mesh(this.grid.geometry, material);
       mesh.geometry = this.grid.geometry; mesh.material = material; mesh.name = "forge-sea"; mesh.frustumCulled = false; mesh.userData.reach = reach;
       if (!mesh.parent) this.group.add(mesh);
     }
-    this.rollingMesh.material.uniforms.still.value = this.sea! / 1000;
+    own.uniforms.still.value = sea / 1000;
     this.rollingMesh.material.uniforms.edge.value = half;
     this.rollingMesh.visible = true;
   }
@@ -331,7 +368,9 @@ export class Water {
     this.crags=new Crags(group);
     this.ribbons=new Ribbons(group,this.time,this.sunlight,this.current,this.tint,this.ambient);
     this.spray=new Spray(group,this.time,this.sunlight,this.current,this.ambient);
-    this.mesh.material.uniforms.shoreMap.value=this.coast.texture;
+    const { texture, turn, parted } = this.coast.reach;
+    Object.assign(this.mesh.material.uniforms, { shoreMap: { value: this.coast.texture }, shoreFar: { value: this.coast.texture }, seaReach: { value: texture }, reachTurn: turn, parted,
+      swells: { value: this.rolls.swells }, surf: { value: this.rolls.surf }, crest: { value: this.rolls.crest }, viewer: { value: this.viewer }, still: { value: 0 } });
     this.configure({});
     this.mesh.material.uniforms.forgeDrift = wind.drift;
     this.mesh.name = "forge-water";
@@ -384,8 +423,14 @@ export class Water {
     this.sea = plan && (this.still.x > 0 || this.surf !== undefined) ? openSea(plan, true) : undefined;
     this.setRolling((plan?.half ?? 32000) / 1000, ocean);
     this.mesh.geometry.dispose();
-    this.mesh.geometry = this.mesh.visible ? prepared ?? waterGeometry(plan!, this.still.x > 0) : new T.BufferGeometry();
-    if (this.rolling) this.mesh.visible = this.horizon.visible = false;
+    this.mesh.geometry = this.mesh.visible ? prepared ?? waterGeometry(plan!, this.still.x > 0, this.surf !== undefined) : new T.BufferGeometry();
+    this.beside = undefined;
+    if (this.rolling) {
+      this.horizon.visible = false;
+      // Rivers and higher lakes keep their own surface. Where a map is one sea there is none of it.
+      if (plan!.sea !== undefined) this.beside = besideSea(plan!, plan!.sea);
+      this.mesh.visible = !!this.beside;
+    }
     this.style = style;
     this.tintWater(style);
   }
@@ -440,8 +485,9 @@ export class Water {
     beatAt(seconds, this.current, this.heading, this.streamBeat);
     if (this.rolling) seaAt(seconds, this.stillWaves, this.surf ?? 0, this.heading, this.rolls, this.steep);
   }
-  update(kit: WorldKit, dt: number, offset: number, overview: boolean, sky: number) {
+  update(kit: WorldKit, dt: number, offset: number, overview: boolean, sky: number, busy = false) {
     if (!this.visible && !this.underwater) return;
+    if (this.rolling && this.plan?.sea !== undefined) this.coast.reach.step(dt, this.plan.sea, this.coast, busy);
     if (kit.controls.theme.motion) { this.time.value += dt; this.roll(Date.now() / 1000); }
     const head = kit.head;
     if (this.rolling) this.grid.center(...this.viewer.set(head.x, head.z).toArray());

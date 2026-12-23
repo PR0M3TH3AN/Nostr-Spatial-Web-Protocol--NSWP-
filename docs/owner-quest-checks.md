@@ -2658,3 +2658,21 @@ Hold the right controller up close, about a hand's length from your eyes, so tha
    - **Right:** the thumb looks the same as before, and nothing of the hand stands in the menu.
 
 **Say:** which button or which way of the stick looked wrong, on which hand, and whether pressing should go deeper.
+
+## 127. The Forge: how much does sharpness cost? (four minutes, in BitBrowser; live since 2026-12-23, Forge 8a6d9c05)
+
+The steps are in point 5c of [the short list](owner-checklist.md). The same empty room is drawn three times for about 40 seconds
+each, the middle time with fewer pixels. If that saves a quarter or more of the drawing time, a picture that is sharp only where
+one looks is worth building into BitBrowser; under a tenth, we have to draw less instead.
+
+**Say:** the sentence at the end, and whether "Smoother edges in VR worlds" says 2x or 4x.
+
+## 128. The Forge: rivers, rocks and the water settings (as long as you like; live since 2026-12-23, Forge 8a6d9c05)
+
+The steps are in point 5d of [the short list](owner-checklist.md). It has been tried in a made-up headset only.
+
+- **Right:** a new river runs into a lake or the sea without an edge, and a rock beside it stops you and carries you.
+- **Known, comes later:** the join can open again when you sculpt right beside it, older worlds keep their old joins, and the sea
+  rolls only where the whole map is one sea.
+
+**Say:** what still looks wrong, best with a picture.

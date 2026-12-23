@@ -9,7 +9,7 @@
 - **The look:** 2026-12-22, by the owner: "These are your visual targets for the water system. Think Crysis/Farcry 3."
   With it came notes that put WebGL2 first, and four pictures, described [below](#how-it-should-look).
 - **State (2026-12-22):** steps 1 and 2 are built and live in the test map Palm Bay; the rolling sea is
-  open for everybody's own worlds. The next release adds where the waves go and how steep their crests are. The shore has not been measured on a Quest yet: the owner's Palm Bay runs do that, and the
+  open for everybody's own worlds. Since Forge 8a6d9c05 (2026-12-23) one can also set where the waves go and how steep their crests are. The shore has not been measured on a Quest yet: the owner's Palm Bay runs do that, and the
   later steps wait for them. Of step 2, wet sand is still to come.
 - **Related:** [forge-lights](forge-lights.md), [forge-pbr-materials](forge-pbr-materials.md),
   [forge-engine-areas](forge-engine-areas.md).
@@ -52,7 +52,8 @@ need to make sure there are color, depth fade (dont know what that is called) an
 settings as editable for this new water system."
 
 - **Both stay.** The builder chooses **Rolling sea** or **Still water** by name. New worlds whose whole map is one sea start with
-  the rolling one. Lakes, ponds and rivers keep the water of before. A saved world keeps the water it has.
+  the rolling one. Lakes, ponds and rivers keep the water of before, and since round 1 below both stand in one map. A saved world
+  keeps the water it has.
 - **Depth fade** is the right name: how quickly the water turns from the shallow colour to the deep one, and hides the ground.
 - What can be changed, and what is missing today (read in the code, 2026-12-22):
 
@@ -61,7 +62,7 @@ settings as editable for this new water system."
 | Rolling sea or lake water, wave height, wavelength, speed, chop, foam, shore foam, shore waves | Built. The sea follows each |
 | Shallow colour, deep colour, depth fade | Built, beside the waves |
 | Rolling sea for a new endless ocean | Built. Lakes, rivers and saved worlds keep their water |
-| The waves' own direction, or the wind's | Built. Opened with the release after eb8cd487, which reads such worlds |
+| The waves' own direction, or the wind's | Live since 2026-12-23, Forge 8a6d9c05 |
 | How steep the crests are | The same |
 
 - **Done** when each setting changes the picture at once, flat and in VR, survives saving, and one press restores the defaults.
@@ -120,20 +121,22 @@ a world takes the cheaper version by itself, and the builder can preview that ve
 - Every water setting works on a flat screen and in VR.
 - A world saved before a step opens unchanged. A new look for its water is the builder's choice.
   One exception, decided by the orchestrator on 2026-12-23: where **Rolling sea** is chosen and there is a pond or river, the sea
-  shows lake water today and starts to roll with round 1 below. It is what the menu says. **Lake water** stays lake water.
+  showed lake water and starts to roll with round 1 below. It is what the menu says. **Lake water** stays lake water.
 
 ## Known gaps
 
 - **From above, a broad and very faint square is still there** on a small map of islands.
 - **Waves lose their height far off,** beyond about 25 to 50 metres, because the points there stand too far apart. The lines
   of foam stay.
-- **On the largest maps the shore is known every five metres only,** so a small cove gets no waves of its own shape.
+- **With lake water at its very highest waves** (60 cm), light blue slivers show along a crest seen from low down: the eye looks
+  through the same surface three times there. Seen on 2026-12-23 in the live build too. Belongs to step 3 below.
 
 Mended 2026-12-22: the stepped lower edge of breaking foam close to you, and the pale square of the map's own sea seen from
 above.
 
 Mended 2026-12-23: the teeth on the crests of the rolling sea, and the straight line in very clear water where the map's own
-ground stops.
+ground stops. On 320 and 640 m maps the shore is known every metre; it was 2.5 and five, so a small cove got no waves of its own
+shape. It is read from the exact ground, off the page, and after a stroke only where something changed.
 
 ## The owner's words of 22 and 23 December 2026
 
@@ -147,14 +150,20 @@ How rivers, lakes and the sea meet has its own file: [forge-river-lake-sea](forg
 
 ## Each water its own (planned 2026-12-23)
 
-Today one pond or river turns the whole sea into lake water, and all lakes and the sea share one set of settings. The owner asked for
+Until round 1 one pond or river turned the whole sea into lake water, and all lakes and the sea share one set of settings. The owner asked for
 both kinds at once: an island in a rolling sea, with still lakes, ponds and rivers on it. The Forge's plan was read and accepted.
 
 1. **First, measure** how long finding each water takes after a stroke on the largest map, and what a shore known every metre
    costs there. Sculpting must not get slower.
+   Measured on a laptop on 2026-12-23. The shore every metre is built: after a 16 m stroke on Palm Bay its own page time went from
+   10.9 to 2.1 ms. Finding all waters takes 4 to 9 ms, so it is done after the stroke.
 2. **Round 1, the release after the one with the wave settings:** the sea rolls beside rivers and lakes. Water at the map's sea level
    that touches its edge is sea; closed in, it is a lake. At a mouth the river takes its height from the sea's waves, and one fades
    into the other. No new world format. At most 0.3 ms more graphics time in views without a mouth.
+   **Built 2026-12-23, not live yet and not tried on a Quest.** On a laptop, within one page: nothing measurable in views without a
+   mouth, about 0.5 ms looking at a mouth and 1 ms looking up the river. A stroke that moves the water takes about 10 ms more of the
+   page at its worst (120 ms against 109), any other stroke the same as before. Closed-in water at the sea's height is drawn by the
+   sea's own sheet with its waves at rest, so its settings are still the sea's until round 2.
 3. **Steep crests** that are really sharp: the water is pulled sideways toward the crest, with a limit so that waves can't fold over.
    Today 0 and 100 look nearly the same.
 4. **Dark specks** in shallow water near the beach.

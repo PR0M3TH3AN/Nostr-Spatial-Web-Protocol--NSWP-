@@ -494,7 +494,7 @@ void startWorld({
         forge.follow(kit.head, dt);
         forge.updateDetail(kit.head,dt);
         forge.updateEffects(dt);
-        forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky);
+        forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky,forge.busyDrawing);
         const b=forge.blockout;
         if (!level && forge.view.active && !b.state.atmosphere && b.state.surface === "gray" && b.state.sky === 0x637184) {
           const sky = kit.scene.background;

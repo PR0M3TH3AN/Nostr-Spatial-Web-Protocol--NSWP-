@@ -79,9 +79,9 @@ it("leaves water alone that meets no other water, inland above the sea too", () 
   }
 });
 
-it("a Forge from before the mark refuses such a world by name, and this one can't write it yet", () => {
+it("a Forge from before the mark refuses such a world by name, and this one writes it", () => {
   expect(FORMAT).toBe(17);
-  expect(waterJoins.open).toBe(false);
+  expect(waterJoins.open).toBe(true);
   expect(() => normalize({ seed: 4, edits: [{ ...dig(0), joins: false }] })).toThrow("Invalid water setting.");
 });
 

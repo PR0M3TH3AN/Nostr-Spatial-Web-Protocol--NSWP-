@@ -20,6 +20,7 @@ import {Wind} from "./wind.js";
 import {Atmosphere} from "./atmosphere.js";
 import {Weather} from "./weather.js";
 import {Water} from "./water.js";
+import type { Land } from "./coast.js";
 import {CoatingShader,layerGLSL,normalGLSL} from "./coating-shader.js";
 import { weathered,weatherTile } from "./weathering.js";
 export { groundMaterial } from "./weathering.js";
@@ -395,7 +396,7 @@ export class Blockout {
     this.detailsKey=detailsKey;
     const marks=s.marks?.filter(m=>!m.facing && !m.falls?.layer && m.kind!=="region").map(m=>m.falls?
       {...m,falls:{rate:m.falls.rate,style:m.falls.style}}:m);
-    const key=JSON.stringify([this.halfExtent,s.ocean,s.sea,marks?.length?marks:null,s.plants,s.paint?.waterFX?.scatter,s.paint?.waterFX?.debris,s.paint?.water,!!s.paint?.waterFX?.still?.height]);
+    const key=JSON.stringify([this.halfExtent,s.ocean,s.sea,marks?.length?marks:null,s.plants,s.paint?.waterFX?.scatter,s.paint?.waterFX?.debris,s.paint?.water,!!s.paint?.waterFX?.still?.height,s.paint?.waterFX?.surf!==undefined]);
     if(this.marksKey===key)return;
     this.marksKey=key;
     this.atmosphere.invalidate();
@@ -416,8 +417,8 @@ export class Blockout {
     this.waterDirty ||= this.waterKey!==waterKey;
     this.waterKey=waterKey;
   }
-  /** Whether the whole map is one sea, with no river or pond in it. */
-  isSea(){ return !!this.plan?.wet && openSea(this.plan,true)!==undefined; }
+  /** Whether there is a sea here, with or without rivers and lakes beside it. */
+  isSea(){ return !!this.plan?.wet && (this.plan.sea!==undefined || openSea(this.plan,true)!==undefined); }
   private bindLandscape(maps?:RegionMaps){
     const data=this.plan?.atlas,N=this.plan?.atlasWidth??256;
     if(this.mask?.image.data!==data){
@@ -431,6 +432,9 @@ export class Blockout {
     }else if(this.mask)this.mask.needsUpdate=true;
   }
   private waterDirty=false;
+  /** Reads a large map's exact ground for the shore, where the worker has not. */
+  shore?:Land;
+  private shoreSolid=true;
   private land?: Studio;
   get waterMarks(){return this.state.motion?.ground===false?[]:(this.land??this.state).marks??[];}
   resolvedLand(land:Studio|undefined, recut:boolean) {
@@ -573,7 +577,12 @@ export class Blockout {
         if(maps)maps.water=undefined;
       }
       if(this.waterDirty || terrainChanged || this.detailsDirty)refreshDetails();
-      if(!resettle && this.bed)this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,this.waterDirty?undefined:terrainChanged?keys:[]);
+      if(!resettle && this.bed){
+        const changed=terrainChanged?keys:[], solid=this.state.motion?.ground!==false;
+        if(this.halfExtent>32000)this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,solid===this.shoreSolid?changed:undefined,this.shore,this.waterDirty);
+        else this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,this.waterDirty?undefined:changed);
+        this.shoreSolid=solid;
+      }
       this.waterDirty=false;
     };
     if(stroke==="retain")return finishLandscape();

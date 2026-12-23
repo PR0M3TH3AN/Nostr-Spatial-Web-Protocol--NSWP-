@@ -4,6 +4,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: the sea now rolls beside rivers and ponds.** One pond or river used to turn the whole sea into lake water. Now waves break on the beach while the lakes and rivers of the same map keep their own calm water. At a river's mouth the waves die down over about six metres, and one water passes into the other. Water at the sea's height that is closed in by land lies still. Cut it open to the sea and, once you stop drawing, the waves come in; close a bay off and it goes calm. **If you chose Rolling sea for a world that has rivers or ponds, it starts rolling by itself. To go back: Water, then Lake water.** A world with lake water stays exactly as it was.
+- **Forge: rivers, lakes and the sea stay joined while you sculpt, and one press mends older worlds.** Ground raised or dug where two waters meet keeps their surfaces together, and a new river opens into the lake or sea it runs into. In a world from before, **Water**, **Mend rivers and lakes** joins them the same way and says how many. One Undo takes it back, and nothing is saved until you save. The Forge before this one reads such worlds too.
+- **Forge: on large maps the shore is known every metre, not every five.** On maps of 320 and 640 m, foam, shore waves and the water's colour now follow small coves and rocks. After a stroke only the changed ground is read again, off the page, so sculpting at the sea takes less of the page's time.
+- **Forge: your answer after the sculpting test goes with its result.** The question "How did the ground follow your hand?" used to stay on the page. The result now waits for the answer, for up to a minute, and then goes without one. **Back to your world** sends it at once.
+- **Forge: a speed test's result also holds how wide the headset draws the picture:** four whole numbers, in degrees. It shows which headsets draw more or less of the same view. The words beside the tests and the result itself say so.
+- **The menu's row for a visitor's agents says "BitAgents · opens in your room"** (short: "BitAgents"), the product's one name. Only the words changed: `who=agents`, `ask("agents")`, `NSWP.agents()`, the `agents` event and the row's id stay, so a world has nothing to do. A world shows the new name once it has this kit.
+
 ## 0.177.0
 
 - **The kit's plugin, cut for kit 0.177.0** (`plugins/bitportal-kit/`, version 0.177.0): nothing in it changed since kit 0.176.0, so there is nothing new to publish.

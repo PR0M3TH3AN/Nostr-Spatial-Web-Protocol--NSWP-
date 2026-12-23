@@ -61,3 +61,19 @@ it("prepares terrain in bounded batches, rejects blocked landings and frees aban
   expect(group.children).toHaveLength(0);
   expect(dispose).toHaveBeenCalledTimes(staging!.plan.keys.length);
 });
+
+it("goes on without the shore of the next piece where a worker can't read it",async()=>{
+  const r=newRecipe(24,640),abort=new AbortController(),shore=vi.fn(async()=>{throw Error("the worker went away");});
+  r.terrain.heightMm=0;
+  r.district=[1,0];
+  r.studio={...studio(),ocean:true,sea:3000};
+  const f:Forge=Object.assign(Object.create(Forge.prototype),{
+    group:new Group(),jobs:{run:async(_:unknown,keys:string[])=>keys.map(key=>({key})),shore},groundOffset:4,readers:new WeakMap(),readerBeds:new BasinCache(),
+    makeMesh:()=>new Mesh(new BufferGeometry(),new MeshBasicMaterial()),
+  });
+  const staging=await f.prepareDistrict(r,[1,0],{x:-316,z:0},abort.signal);
+  expect(shore).toHaveBeenCalledTimes(1);
+  expect(staging?.shore).toBeUndefined();
+  expect(staging!.edge.children.length).toBeGreaterThan(0);
+  abort.abort();
+});
