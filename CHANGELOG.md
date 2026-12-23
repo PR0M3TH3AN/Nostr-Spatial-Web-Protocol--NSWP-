@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: the sea no longer ends in a pale square.** Seen from above, the water of a map with an endless ocean now runs on into it. And the foam of a breaking wave has a clean lower edge close to you.
 - **Forge: the new plants and the rolling sea are for everybody.** Palms, tree ferns, bananas, bamboo and the ground plants stand under **Plant**, and a world with a sea has **Rolling sea** under **Water**. Turned on over a sea at rest, it brings the ocean's waves with it. The Forge before this one reads such worlds too.
 - **Forge: a drawing you never saved can be found again.** My Worlds looks through what this device has kept. A drawing that is in no list stands under **Not saved yet**, with **Go on** and **Delete**. Two drawings begun from the same world are two rows, and Delete takes only the one it names. Nothing is deleted by itself, and Delete asks first.
 - **Forge: a world from a newer Forge says so.** Look for missing worlds used to say that it was missing a part, and resuming such a draft that it couldn't be verified. Both now say: "1 world was made with a newer Forge. Reload this page to open it."

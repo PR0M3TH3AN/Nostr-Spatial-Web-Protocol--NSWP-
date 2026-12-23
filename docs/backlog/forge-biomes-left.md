@@ -5,8 +5,8 @@
   system we talked about."
 - **Who:** the Forge session, with a helper for one group of plants at a time.
 - **State (2026-12-22):** seven jungle plants are built and stand in the test map Palm Bay, live since the evening (Forge
-  c59d5a9d). The release after it opens them, and the rolling sea, for everybody's own worlds. The rest is written down here for later, while the Forge session works
-  on [the water](forge-water.md).
+  c59d5a9d). The next release opens them, and the rolling sea, for everybody's own worlds (merged, not live yet). The rest
+  is written down here for later, while the Forge session works on [the water](forge-water.md).
 - **Related:** [the whole plan for plants, biomes and sizes](forge-vegetation-and-models.md). This page only says how far it
   is and what comes next.
 
@@ -21,8 +21,8 @@
 
 | # | Biome | Plants there | Plants missing | Also missing |
 |---|---|---|---|---|
-| 1 | Tropical coast | coconut palm | sea grape, beach grass, low bushes | reef rocks, a wet beach (with the water) |
-| 2 | Deep jungle | tree fern, banana; being made: ground fern, long grass, broad leaves, maybe bamboo | kapok with its wide roots, two or three canopy trees, hanging vines | mud, roots over the ground, fallen logs, leaf litter |
+| 1 | Tropical coast | coconut palm, long grass | sea grape, beach grass, low bushes | reef rocks, a wet beach (with the water) |
+| 2 | Deep jungle | tree fern, banana, bamboo, sword fern, long grass, elephant ear | kapok with its wide roots, two or three canopy trees, hanging vines | mud, roots over the ground, fallen logs, leaf litter |
 | 3 | Overgrown facility | from the jungle | ivy, moss, weeds in cracks, young trees | growing on walls, fences and roofs; broken concrete, pipes, cables, puddles |
 | 4 | Old forest | oak, pine, fern, grass | birch, bramble, mushrooms, flowers | mossy boulders, stumps |
 | 5 | The zone | none | bare birch and poplar, dead pine, tall dry grass, reeds | marsh water, rust |
@@ -35,7 +35,8 @@ A biome is ready when it can be painted as one ecosystem, looks right from close
 
 ## The order
 
-1. **Merge what is built**, in rounds. A Forge that can open the new plants must be live before anyone can plant them.
+1. **Release what is built.** Done but for going live: the Forge that is live can open the new plants, and the next one lets
+   everybody plant them.
 2. **Canopy trees:** kapok and two more. A jungle needs a roof. The generator learns branches and wide roots here, and
    birch, poplar, aspen and spruce follow from the same work.
 3. **Bushes and beach plants:** sea grape, beach grass, low bushes. This finishes the coast's plants.
@@ -63,10 +64,6 @@ A biome is ready when it can be painted as one ecosystem, looks right from close
 
 - **Oak trunks grow too thick with height.** A full-size oak on Palm Bay's ridge has a trunk of about two metres (the
   orchestrator, 2026-12-22). The trunk need not grow as fast as the height.
-- **An unsaved drawing can drop out of every list.** When an older Forge meets a drawing it can't read and somebody then draws in
-  the same browser, the drawing stays on the device but no list shows it. The release that opens the new plants for everybody
-  brings the mend: My Worlds looks through the drawings kept on the device and shows them as "Not saved yet".
-
 - **On the skyline** the new plants still show as oak-shaped lumps (`sites/forge/src/horizon.ts`).
 - **A dense wood has not been measured on a Quest.** Do that with pictures against solid shapes before a real map gets one.
 - **Far trees have not been seen in a headset.** Look for edges that shimmer when the head moves, a visible change on the
