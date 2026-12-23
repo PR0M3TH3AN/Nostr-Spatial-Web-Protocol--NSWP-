@@ -14,7 +14,7 @@
   in the kit (22 December: the ring), tried in a made-up headset only. The Forge's boxes come next.
 - **Asked again:** 2026-12-23, by the owner: "Also, still in many bitportal menus, I still can't see a consistent context
   aware pointer. Some menus I still need to hunt around for buttons." See "On the menus" below: built in the kit and in our own
-  worlds' page for kit 0.178.0, not yet tried on a Quest ([check 136](../owner-quest-checks.md)). Still to take it up, each
+  worlds' page for kit 0.178.0, not yet tried on a Quest ([check 139](../owner-quest-checks.md)). Still to take it up, each
   with the same helper (`createMenuAim`): the template, BitPortal's room, the Forge's panels, COMBATRIG, and the Godot addon.
 - **Related:** [things-to-pick-up-and-an-inventory](things-to-pick-up-and-an-inventory.md),
   [how-things-are-held](how-things-are-held.md), and [Quest check 111](../owner-quest-checks.md).

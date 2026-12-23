@@ -2521,7 +2521,7 @@ to hit, and in steps 4 and 5 whether the arch or a key lit up, and about where y
 **Say:** whether the dot is easy to find on the menu and on the door, whether the line seems to come from the controller,
 and whether either was ever in your way.
 
-## 136. Finding the buttons on a menu (three minutes; not live yet, meant for kit 0.178.0)
+## 139. Finding the buttons on a menu (three minutes; not live yet, meant for kit 0.178.0)
 
 You said: "Some menus I still need to hunt around for buttons." This is for that. Tried in a made-up headset at most, so the
 distances are first guesses.
