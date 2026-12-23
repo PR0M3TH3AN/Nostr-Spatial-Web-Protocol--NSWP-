@@ -91,10 +91,15 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **116. Typing over a world with something in your hand** (two minutes; live since kit 0.173.0, 2026-12-22): hold the
   Grove's ball, type on the headset's own keyboard, close it; the ball is still in your hand and nothing behind the keys was
   pressed. See 116 below.
+- **119. The wrist menus as you set them** (four minutes; live since kit 0.173.1, the open menu's new place since kit 0.176.0,
+  2026-12-23): on each arm, palm up and turned over, see that the arch, the world's button and the open menu sit where you
+  want them. Then open it with your hand before your chest and press the arch. See 119 below.
 - **123. A message must not cover what you are reading** (three minutes; live since kit 0.175.0, 2026-12-22): in the
   Workshop, read the board to your left and press Leave room on your wrist. The line should come up above the board.
 - **124. A ring shows what your hand can take** (two minutes; live since kit 0.175.0, 2026-12-22): on the Workshop's table,
   bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it.
+- **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
+  the stick, and look at the thumb. It should lie on what you touch and go with what you press or push. See 126 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -2481,17 +2486,26 @@ in the Forge's own toolbar at the top, and say that it went too soon.
 
 **Say:** whether the first press started VR, and whether the view ever followed your hand.
 
-## 119. The wrist menus as you set them (three minutes; live since kit 0.173.1, 2026-12-22)
+## 119. The wrist menus as you set them (four minutes; live since kit 0.173.1, the open menu's new place since kit 0.176.0, 2026-12-23)
 
-1. Enter VR in the Gallery and turn your left palm up.
-   - Expect: the arch and the world's button where you put them in the placement tool, smaller and closer to your hand.
+**Getting there, with nothing to type.** Open BitPortal in the headset, go to the Gallery, and press **VR**.
+
+1. Hold your left arm a little to the left, and turn that palm up.
+   - **Right:** the arch and the world's button where you put them in the placement tool, smaller and closer to your hand.
 2. **Press the arch with your other hand, then read a few rows of the menu.**
-   - Expect: the menu where you put it, nothing of it inside your hand or arm.
+   - **Right:** the menu beside the two buttons and about as high off your arm, where you set it on 22 December. Nothing of it
+     is inside your hand or arm.
 3. **Turn that wrist over, as if to look at a watch.** Then do all of it with the right hand.
-   - Expect: the same places, mirrored. You set them with the left palm up only, so these three are the ones to judge.
+   - **Right:** the same places, mirrored. You set them with the left palm up only, so these three are the ones to judge.
+4. **Now with your hand before your chest.** Put the menu away. Hold your left hand in front of your chest, palm up, and open the
+   menu with the arch. Then point at the arch with your right hand and see what lights up, before you press.
+   - **Right:** the arch lights, and a press puts the menu away.
+   - **Wrong, and we expect it here:** a key of the menu lights instead, often the one for the room. Don't press that one: it takes
+     you into the room, or out of it. A mend is being drawn, so we want to know how often you meet this.
+5. The same once more: look at the back of your left wrist, let the arm hang for a moment, and then do step 4 again.
 
-**Say:** whether anything sits wrong in any of the four, whether the smallest words can be read, and whether either
-button is hard to hit.
+**Say:** whether anything sits wrong in any of the four, whether the smallest words can be read, whether either button is hard
+to hit, and in steps 4 and 5 whether the arch or a key lit up, and about where you held your arm.
 
 ## 120. The short line on what you can press (three minutes; live since kit 0.173.2, 2026-12-22)
 
@@ -2610,3 +2624,31 @@ moment. It looks through your unsaved drawings now, and that hasn't been tried o
 
 **Say:** which browser you used first, and anything that looked wrong: waves that jump or cut through the sand, trees that change
 as you come near, ground that flickers, or a place where turning your head felt rough.
+
+## 126. Your thumbs on the buttons (three minutes; live since kit 0.176.0, 2026-12-23)
+
+**Getting there, with nothing to type.** Open BitPortal in the headset and go to the Gallery, one of our own worlds. Hold both
+controllers, and stand with some free floor round you in the Gallery.
+
+**What this is about.** You posed the hands on the controllers yourself, touching and pressing. Until now the thumb floated
+above the buttons and stayed still when you pressed. This has been tried only on a computer, never in a real headset.
+
+Hold the right controller up close, about a hand's length from your eyes, so that you see its buttons.
+
+1. Rest your thumb on **A** without pressing, then on **B**.
+   - **Right:** the thumb in the picture goes over to that button and lies on it.
+   - On A it lies toward B and ends just short of the button. That is how it was saved: say whether it bothers you.
+2. Press each of them a few times, slowly and quickly. A also makes you jump: that is meant.
+   - **Right:** the button and the thumb go in and out together. It is a small movement, about a millimetre.
+   - **Wrong:** the button goes in under a thumb that stays, or the thumb twitches or jumps.
+3. Rest your thumb on the **stick** and push it slowly all the way round. You turn or move a little meanwhile: that is meant.
+   - **Right:** the thumb stays on the stick everywhere and moves exactly with it. Pushed forward, it slides a little.
+   - **Wrong:** it trails behind, comes off the stick, or sinks deep into it.
+4. Press the stick in, straight and while it is pushed to a side.
+5. Move your thumb from one button to another and to the stick, as you would in a game.
+   - **Right:** it glides across quickly, without a jump.
+6. Do the same with the left hand, on **X**, **Y** and its stick. It is a mirror of the right.
+7. Turn your left palm up so that the menu opens on your arm. Touch and press the right hand's buttons once more, then swap hands.
+   - **Right:** the thumb looks the same as before, and nothing of the hand stands in the menu.
+
+**Say:** which button or which way of the stick looked wrong, on which hand, and whether pressing should go deeper.
