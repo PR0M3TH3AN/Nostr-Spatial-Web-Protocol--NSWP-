@@ -4,7 +4,7 @@
  * A saved world opens as it was left, so this only ever happens on the builder's press.
  */
 import { DRY, Landscape } from "./landscape.js";
-import { channel } from "./voxel/basins.js";
+import { channel, drop } from "./voxel/basins.js";
 import { adjustedStudio, fieldReader, follows, strokeBox } from "./voxel/field.js";
 import { flares, overPool } from "./voxel/mouths.js";
 import type { Recipe, Stroke } from "./voxel/recipe.js";
@@ -32,9 +32,9 @@ const besideAny = (marks: Mark[]) => {
 /** Strokes made before water stayed joined, over or beside the water they follow. */
 export const unjoined = (r: Recipe) => r.edits.filter(besideAny((r.studio?.marks ?? []).filter(channel)));
 
-/** A river that would open at a mouth, and was painted before rivers did. */
+/** A river that would open at a mouth, and was painted before rivers did. A waterfall there keeps its width, so nothing would change. */
 const narrow = (r: Recipe, m: Mark) => !m.joins && m.kind === "river" && channel(m) && !m.facing &&
-  !!flares({ ...m, joins: true }, (r.studio?.marks ?? []).filter((w) => w.kind === "pond" && w.points.length), r.studio?.sea, () => false);
+  !!flares({ ...m, joins: true }, (r.studio?.marks ?? []).filter((w) => w.kind === "pond" && w.points.length), r.studio?.sea, (fall, run) => !!drop(fall, run));
 
 /**
  * A river laid at the height of the water it starts in, crosses or ends in, or the same one when it already is. It used

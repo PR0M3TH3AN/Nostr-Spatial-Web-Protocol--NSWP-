@@ -95,3 +95,12 @@ it("says how many rivers and lakes it joined, and when nothing needed it", () =>
   expect(canMend(now)).toBe(false);
   expect(mendWords(now, undefined)).toBe("Nothing here needed it.");
 });
+
+it("leaves out a river that falls into the lake: nothing about it would change", () => {
+  const falling: Mark = { ...trench, points: [[0, -26000, 9000], [0, -12000, 9000], [0, -9500, 3935], [0, -3000, 3935]] };
+  const calm: Mark = { ...trench, points: [[0, 2000, 3900], [0, 20000, 3900]] };
+  expect([canMend(world([lake, falling])), mended(world([lake, falling]))]).toEqual([false, undefined]);
+  const old = world([lake, falling, calm]), now = mended(old)!;
+  expect(now.studio!.marks!.map((m) => m.joins)).toEqual([undefined, undefined, true]);
+  expect(mendWords(old, now)).toMatch(/^1 river /);
+});

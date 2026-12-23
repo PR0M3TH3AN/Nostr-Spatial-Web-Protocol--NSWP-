@@ -91,7 +91,7 @@ class Batch {
   indices:number[]=[];
   pieces:Piece[]=[];
   clusters=new Map<number,Cluster>();
-  add(stone:Stone,bed:number,height:number,level:number,radius:number,rise:number,yaw:number,random:()=>number){
+  add(stone:Stone,bed:number,height:number,level:number,radius:number,rise:number,yaw:number,random:()=>number,ground?:(x:number,z:number)=>number){
     const base=this.xyz.length/3,start=this.indices.length;
     const box=new T.Box3(),point=new T.Vector3();
     // Reserve enough for every remaining small stone. Vary tessellation
@@ -126,11 +126,20 @@ class Batch {
         // Fractures terminate within a face instead of cutting a
         // uniform groove all the way around every boulder.
         const groove=detail===2 && k===4 ? cleft*Math.max(0,.25+.75*Math.cos(angle-phase)) : 0;
-        const w=(k===0?.65:1-(1-taper)*Math.max(0,t)**(rounded?2:4)-groove)*
+        const w=(k===0?(ground?.92:.65):1-(1-taper)*Math.max(0,t)**(rounded?2:4)-groove)*
           bevel*edge*(1-.27*fracture*(.65+.35*t))*(.965+.07*random());
         const a=radius*(u*w+t*skew), b=v*w*length;
-        const x=stone.x+a*cs-b*sn, z=stone.z+a*sn+b*cs;
-        const h=height+elevation*(t*chip+.02*random())+pitch*b+tilt*a;
+        let x=stone.x+a*cs-b*sn, z=stone.z+a*sn+b*cs;
+        let h=height+elevation*(t*chip+.02*random())+pitch*b+tilt*a;
+        // Its foot goes down until it stands in the ground. Over a drop deeper than the stone is wide, that corner steps
+        // back towards the middle instead, and the edge above it juts out. Where the ground is not loaded there is no
+        // answer, and the corner stays as it is until there is one.
+        if(k===0&&ground)for(const inward of [1,.55,.2]){
+          const px=Math.round(stone.x+(x-stone.x)*inward),pz=Math.round(stone.z+(z-stone.z)*inward),y=ground(px,pz)-80;
+          if(Number.isNaN(y)||y<h-radius&&inward>.2)continue;
+          x=px;z=pz;h=Math.min(h,Math.max(y,h-radius));
+          break;
+        }
         point.set(x*.001,h*.001,z*.001);
         box.expandByPoint(point);
         this.xyz.push(point.x,point.y,point.z);
@@ -210,7 +219,7 @@ function* grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,p
     const random=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
     const chance=random();
     const density=toe?.62+.38*p.slope:.53+.47*p.slope;
-    // Away from a mouth nothing of this counts, so every other river keeps the rocks it has.
+    // Away from a mouth nothing of this counts.
     const often=p.mouth && lane>2 ? 1+.5*p.mouth : 1-.6*p.mouth;
     if(!edit&&chance>f.rocks*.01*density*(lane===2?.77:1)*often)continue;
     const splitter=lane===2&&random()<.54;
@@ -268,7 +277,11 @@ function* grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,p
       }
       if(!Number.isFinite(seated) || Math.max(Math.abs(x),Math.abs(z))>plan.half)continue;
     }
-    batch.add({mark,id,x,z,scale},h,seated,level,wide,tall,yaw,random);
+    // Along a joined river no rock stands half inside a larger one, where it looked like a plate stuck to its side.
+    if(!edit && m.joins && p.slope<=.6 && batch.pieces.some(({box:{min,max}})=>max.x-min.x>.002*wide &&
+      ((x*.001-(min.x+max.x)/2)/(max.x-min.x))**2+((z*.001-(min.z+max.z)/2)/(max.z-min.z))**2<.125))continue;
+    // Along a calm river nothing stands on less than its own width. At a waterfall the ledges are to jut out, as ever.
+    batch.add({mark,id,x,z,scale},h,seated,level,wide,tall,yaw,random,plan&&p.slope<=.6?(a,b)=>bed(a,b,h+wide):undefined);
   }
 }
 
