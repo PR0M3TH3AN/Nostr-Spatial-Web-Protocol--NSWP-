@@ -20,6 +20,9 @@ This page is the rule the other pages follow. Where one of them says less, this 
 4. **The same state everywhere:** one sign-in, the same thread, folder, draft and balance, wherever it was left.
 5. **Looks fit the place, words stay the same.** "Add sats" is "Add sats" everywhere.
 
+6. **A list, not three fixed places.** These are the special apps of our stack, and [BitSocial](../backlog/bitsocial.md), a social
+   network with private messages, joins them later. Menus, docks and panels are built so that one more fits in.
+
 ## Where it stands (read from the code and the docs, 2026-12-23)
 
 | | Web client | Inside our apps | BitPortal's menu, desk | BitPortal's menu, headset | BitBrowser |
