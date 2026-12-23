@@ -100,6 +100,12 @@ try {
   check("the way back leads to the water's page", await run("fg-mat-back") ?? !!(await has("fg-wave-back")), await has("fg-wave-back"));
   await run("fg-wave-back"); const back = await entries(); check("one press gives it back to the world", !back.waters.length && back.format < 18, back.waters);
   await ev(() => window.__forge.it().undo()); await settled(); const undone = await entries(); check("and Undo takes that back", JSON.stringify(undone.waters) === JSON.stringify(dyed.waters), undone.waters);
+  // The lake is drained while it is chosen, then brought back.
+  await ev(() => { const b = window.__forge.it().blockout; return window.__forge.it().change({ ...b.state, marks: b.state.marks.filter((m) => m.kind !== "pond") }); }); await settled(); const drained = await entries();
+  check("once the lake is drained the page shows the whole world, and says so", !(await has("fg-wave-one")) && !(await has("fg-wave-back")) && (await has("fg-wave-pick"))?.label === "Choose one water by pointing", [await named(), await has("fg-wave-pick")]);
+  await wrist(); await page.waitForTimeout(700); await pic("8-drained"); check("a change is the world's then, not the dry place's", await press("Increase Wave height") && await until(async () => (await entries()).world !== drained.world, 5000) && JSON.stringify((await entries()).waters) === JSON.stringify(dyed.waters), (await entries()).waters); await settled();
+  for (let i = 0; i < 2; i++) { await ev(() => window.__forge.it().undo()); await settled(); } const filled = await entries();
+  check("and Undo brings the lake back, chosen, with its settings", await named() === "This lake" && !!(await has("fg-wave-back")) && JSON.stringify(filled.waters) === JSON.stringify(dyed.waters) && filled.world === start.world, [await named(), filled.waters]);
   await down(); await page.waitForTimeout(500); await pic("8-lake");
 
   await go(12, 1, 12, -5); await run("fg-wave-pick"); await point(12, await ev(() => window.__forge.it().blockout.water.waterLevel(12000, -4000) / 1000), -4); check("then the river", await named() === "This river", await named());

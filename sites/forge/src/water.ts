@@ -10,7 +10,7 @@ import { waterHeight, type Landscape } from "./landscape.js";
 import { currentOf, drawnWater, isMixed, isRiver, oceanRing, openSea, partAt, partsOf, stillOf, waterGeometry } from "./water-geometry.js";
 import { waterWays, type OwnBodies, type SeaLakes } from "./own-bodies.js";
 import type { OwnWater } from "./own-waters.js";
-import { waterHit, whichWater } from "./water-choice.js";
+import { isDry, stillThere, waterHit, whichWater, type ChosenWater } from "./water-choice.js";
 import { Look } from "./water-look.js";
 import { liftAt, swellGLSL } from "./swell.js";
 import { FINEST, newSea, restAt, seaAt, seaGLSL, shoreAt, surfHeight, swellHeight } from "./sea.js";
@@ -62,6 +62,18 @@ export class Water {
     const plan=this.plan, level=plan?.wet ? Math.abs(x)>plan.half||Math.abs(z)>plan.half ? plan.sea??-Infinity : this.waterLevel(x,z) : -Infinity;
     return plan && y<=level+20 ? whichWater(plan,x,z,this.coast,this.waters,this.own) : undefined;
   }
+  /** Whether a water that was chosen is still there. */
+  there(w:ChosenWater){
+    if(!this.plan?.wet)return false;
+    if(w.kind!=="pool")return stillThere(this.plan,w,this.coast);
+    // It is asked at every look at the page, and following all of a pool's water takes a while.
+    const {pool}=this, at=this.coast.texture.version;
+    if(pool?.w!==w||pool.plan!==this.plan||pool.at!==at)this.pool={w,plan:this.plan,at,there:stillThere(this.plan,w,this.coast)};
+    return this.pool!.there;
+  }
+  private pool?:{w:ChosenWater;plan:Landscape;at:number;there:boolean};
+  /** Whether an entry stands on dry ground, and so sets nothing. */
+  readonly dry=(w:OwnWater)=>!this.plan?.wet || isDry(this.plan,w,this.coast);
   /** Where the open sea's own settings are kept. */
   get seaEntry(){return this.own?.sea ? this.waters?.[this.own.sea-1] : undefined;}
   /** Where a ray meets water, in metres, before it has gone so far. */

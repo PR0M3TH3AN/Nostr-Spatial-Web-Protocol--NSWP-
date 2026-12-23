@@ -21,12 +21,12 @@ const worlds = {
   Surf: world({ surface: "natural", paint: { ...original, waterFX: { surf: 60 } }, marks: [{ kind: "pond", natural: true, after: 0, points: [[0, -8000, 3935]], radius: 6000, depth: 1200 },
     { kind: "river", natural: true, after: 0, radius: 1800, depth: 500, joins: true, points: [[0, -2000, 3900], [0, 8000, 3900], [0, 16000, 3600]] }] },
     [{ id: 1, op: "dig", radiusMm: 3000, pointsMm: [[-500, 3935, -1000], [500, 3935, -1000]], joins: true, profile: { curve: "round", core: 20, height: 700, noise: 0, scale: 8000 } }]),
-  // A lake with a look and waves of its own.
-  Tarn: world({ surface: "natural", marks: [{ kind: "pond", natural: true, after: 0, points: [[0, -8000, 3935]], radius: 6000, depth: 1200 }],
+  // A lake with a look and waves of its own, in a world that keeps the soft light of before.
+  Tarn: world({ light: "soft", surface: "natural", marks: [{ kind: "pond", natural: true, after: 0, points: [[0, -8000, 3935]], radius: 6000, depth: 1200 }],
     waters: [{ x: 0, z: -8000, kind: "lake", look: "Marsh", fx: { clarity: 20, still: { height: 30, size: 5, speed: 30, noise: 30, foam: 0 } } }] }),
   Draft: world({ plants: plants("bamboo") }),
 };
-assert.deepEqual(Object.values(worlds).map((r) => r.format ?? 0), [0, 13, 17, 18, 13]);
+assert.deepEqual(Object.values(worlds).map((r) => r.format ?? 0), [0, 13, 17, 19, 13]);
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".wasm": "application/wasm", ".webp": "image/webp", ".svg": "image/svg+xml" };
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...(process.argv.includes("--vulkan") ? GRAPHICS : SOFTWARE)] });
 const errors = [], bad = [];
@@ -70,7 +70,7 @@ async function person() {
 }
 /** What the old Forge can read: a world it can't must be refused in words, one it can must open whole. */
 const oldReads = Number(process.env.OLD_READS ?? 17);
-const list = async () => (await unpackShelf(kept.read("forge-library-v1").data)), newer = /newer Forge: world format 1[3478]/;
+const list = async () => (await unpackShelf(kept.read("forge-library-v1").data)), newer = /newer Forge: world format 1[34789]/;
 const roots = {};
 try {
   const a = await person();

@@ -2,7 +2,7 @@ import { flora, isGrown, isLow, tallness } from "./flora.js";
 import { frondAtlas, glow, grow, recipes, type RecipeName } from "./plant-recipe.js";
 import { clumps, growClump, type ClumpName } from "./clump-recipe.js";
 import { growLow, lowRecipes, type LowName } from "./low-recipe.js";
-import { forgeLighting } from "./light-lod.js";
+import { leafLighting } from "./leaf-light.js";
 import { viewCentre } from "./editor-eye.js";
 import { ViewInstances } from "./visibility.js";
 import { detailAt, type Detail } from "./detail.js";
@@ -11,7 +11,7 @@ import type {Growth} from "./growth.js";
 import {prepareRoots,rootStride,type PreparedRoots} from "./prepared-roots.js";
 import {windGLSL,type Wind} from "./wind.js";
 import * as T from "three";
-import {needles} from "./needles.js";
+import {evergreen,evergreenAtlas,roughBark} from "./evergreen.js";
 import {canopy} from "./canopy.js";
 import {cardGeometry} from "./plant-card-draw.js";
 import {PlantCards} from "./plant-cards.js";
@@ -42,8 +42,11 @@ function shaped(g:T.BufferGeometry,form?:Growth) {
 }
 
 // Original templates remain unchanged for worlds saved before styled oaks.
+/** How far a tree keeps its full shape, in metres for a tree of the first oak's size, and how many full trees there are at most: in number, and in triangles together. */
+export const treeNear = 18, treeCount = 40, treeBudget = 50000;
 export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
   if(kind==="oak"&&form?.style)return oak(form,detail);
+  if(kind==="pine")return detail ? shaped(evergreen(form),form) : canopy("pine",form);
   if(isGrown(kind)){
     const seed=form?.seed??359,leafy=(form?.density??4)/4;
     return shaped(isLow(kind) ? growLow(lowRecipes[kind as LowName],seed,detail,leafy) :
@@ -52,7 +55,6 @@ export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
   const points: number[] = [],
     colors: number[] = [],
     indices: number[] = [];
-  const fans:number[]=[];
   const vert = ([x, y, z]: V, c: T.Color) => {
     points.push(x, y, z);
     colors.push(c.r, c.g, c.b);
@@ -91,7 +93,6 @@ export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
       }
     }
   };
-  const pine = kind === "pine";
   if(kind==="fern"){
     for(let i=0;i<branches*2+1;i++){
       const a=i*(2.4+twist*.3),l=.29+random()*.30,h=.21+random()*.22;
@@ -127,56 +128,14 @@ export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
         [0, -0.3, 0],
         [0, 0.48, 0],
         [0.07, 1.7, 0.02],
-        [0, pine ? 4 : 2.9, 0],
+        [0, 2.9, 0],
       ],
       [0.26, 0.15, 0.12, 0.05],
       6,
       0x996347,
       0.15,
     );
-    if (pine) {
-      for (let j = 0; j < branches; j++) {
-        const step=j*3/(branches-1);
-        const y = 2.08 + step * 0.47,
-          r = 1.32 - 0.21 * step;
-        // Keep the opaque core away from eye level. Individual sprigs
-        // carry the outer silhouette at walking distances.
-        const core=detail===2?.48:detail?.56:1;
-        const lift=(1-core)*.68*r;
-        ring(
-          [
-            [0, y - .15 + lift, 0],
-            [0, y+lift, 0],
-            [0, y + .39 + lift, 0],
-            [0.06+twist*.16, y + 1.75, 0],
-          ],
-          [0, r*core, r*core*.66, 0],
-          9,
-          [0x286353, 0x38775b, 0x598958, 0x84ab6e][Math.round(step)],
-          0.36,
-        );
-        // Staggered, creased branch fans grow from the same tier at both
-        // distances. Keep the original far silhouette and RNG sequence.
-        if (detail) {
-          const count = detail === 2 ? 6 : 5;
-          for (let i = 0; i < count; i++) {
-            const a = i * Math.PI * 2 / count + j * 1.83 + twist;
-            const length = r * (1.06 + .25 * Math.sin(a * 5 + j));
-            const dx = Math.cos(a), dz = Math.sin(a);
-            const c = new T.Color([0x24574a,0x336954,0x4f825d,0x719867][Math.round(step)])
-              .multiplyScalar(.91 + .23 * Math.cos(a * 3));
-            const fan = (d: number, h: number, w: number) =>
-              vert([length * (dx*d - dz*w), y + h*r, length * (dz*d + dx*w)], c);
-            const drop=.08*Math.cos(a*4+j);
-            const root = fan(.08,.8,0), left = fan(.83,drop-.04,-.32),
-              ridge = fan(.75,.23+drop,0), right = fan(.83,drop-.04,.32), tip = fan(1.12,drop-.07,0);
-            fans.push(root);
-            indices.push(root,ridge,left,root,right,ridge,left,ridge,tip,ridge,right,tip);
-          }
-        }
-      }
-    } else
-      for (let j = 0; j <= branches; j++) {
+    for (let j = 0; j <= branches; j++) {
         const a = j * 6.28/branches + 0.2 + twist*j*.23,
           x = j === branches ? 0 : Math.cos(a) * 0.89,
           z = j === branches ? 0 : Math.sin(a) * 0.89,
@@ -233,11 +192,6 @@ export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
     }
   }
   const g = new T.BufferGeometry();
-  if(fans.length){
-    const uv=new Float32Array(points.length/3*2).fill(.5);
-    for(const root of fans)uv.set([.5,0,0,.64,.5,.6,1,.64,.5,1],root*2);
-    g.setAttribute("uv",new T.BufferAttribute(uv,2));
-  }
   g.setAttribute("position", new T.Float32BufferAttribute(points, 3));
   g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   // Flex per template vertex. Roots stay fixed and the upper crown bends
@@ -273,7 +227,6 @@ export class Planting {
   readonly batches = new Map<string, T.InstancedMesh>();
   private material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, flatShading: true });
   private instances: Instance[] = [];
-  private readonly closeOaks: Instance[] = [];
   private readonly closeTrees: Instance[] = [];
   private population = new Map<string,number>();
   private dense=false;
@@ -427,14 +380,13 @@ export class Planting {
     this.facing.copy(this.forward);
     // A distant tree cannot win a detail slot. Keep it in the canopy
     // and collision grid, without sorting the full forest after a turn.
-    this.closeOaks.length=this.closeTrees.length=0;
+    this.closeTrees.length=0;
     // Switch the canopy as a whole when even the nearest tree is tiny.
     // Hysteresis prevents rebuilding while hovering over the boundary.
     let miniature=this.dense;
     const radius=this.miniature?140:180;
     for (const p of this.trunks) {
-      const oak=p.kind==="oak" && !!p.form?.style, tall=tallness(p.kind);
-      if(!oak&&!this.dense&&!isGrown(p.kind))continue;
+      const tall=tallness(p.kind);
       const m=p.matrix.elements;
       const dx=m[12]-this.head.x,dy=m[13]+2.5*tall*p.size-this.head.y,dz=m[14]-this.head.z;
       const range=Math.sqrt(dx*dx+dy*dy+dz*dz);
@@ -442,9 +394,9 @@ export class Planting {
       const along=dx*this.forward.x+dy*this.forward.y+dz*this.forward.z;
       // Let a crown straddling the camera plane keep its detail.
       const away=along < -2.5*tall*p.size;
-      p.distance=(away?1000:0)+range/(tall*p.size)*(p.detail===2?.86:p.detail===1?.94:1);
-      if(this.simple || p.distance>=(oak?25:32))this.change(p,0,blend);
-      else (oak?this.closeOaks:this.closeTrees).push(p);
+      p.distance=(away?1000:0)+range/(tall*p.size)*(p.detail===2?.86:1);
+      if(this.simple || p.distance>=treeNear)this.change(p,0,blend);
+      else this.closeTrees.push(p);
     }
     if(miniature!==this.miniature){
       this.miniature=miniature;
@@ -452,34 +404,30 @@ export class Planting {
     }
     if(this.closeTrees.length){
       this.closeTrees.sort((a,b)=>a.distance-b.distance);
-      for(let i=0;i<this.closeTrees.length;i++){
-        const p=this.closeTrees[i];
-        this.change(p,i<32 && p.distance<14?2:i<96?1:0,blend);
+      // The nearest trees are whole, the others pictures of themselves. There is no simplified shape between the two.
+      let spent=0,full=0;
+      for(const p of this.closeTrees){
+        const n=this.weight(p),whole=full<treeCount && spent+n<=treeBudget;
+        if(whole){full++;spent+=n;}
+        this.change(p,whole?2:0,blend);
       }
     }
-    this.closeOaks.sort((a, b) => a.distance - b.distance);
     for (const p of this.localCover()) {
-      if (p.form?.style || p.trunk && (this.dense || isGrown(p.kind))) continue;
-      const low = isLow(p.kind);
+      if (p.trunk) continue;
       const m = p.matrix.elements;
       const dx = m[12] - this.head.x, dz = m[14] - this.head.z;
-      const dy = m[13] + (low ? .18 : 2.4) * p.size - this.head.y;
+      const dy = m[13] + .18 * p.size - this.head.y;
       // The first low plants are half a metre tall at scale 100. A taller kind keeps its detail for longer.
-      const reach = low && isGrown(p.kind) ? flora[p.kind].height * 1.8 : 1;
+      const reach = isGrown(p.kind) ? flora[p.kind].height * 1.8 : 1;
       const squared=dx*dx+dy*dy+dz*dz;
-      if(low && this.coverFade.value){
+      if(this.coverFade.value){
         const hidden=squared>(p.hidden?23:24)**2;
         if(!!p.hidden!==hidden){p.hidden=hidden;this.changedKeys.add(p.key);}
         if(hidden)continue;
       }
-      const next = this.simple && !low ? 0 : this.viewed || this.coverFade.value ? detailAt(squared, p.detail,
-        (low ? 5 : 14) * reach * p.size, (low ? 13 : 32) * reach * p.size) : 2;
+      const next = this.viewed || this.coverFade.value ? detailAt(squared, p.detail,
+        5 * reach * p.size, 13 * reach * p.size) : 2;
       this.change(p,next,blend);
-    }
-    for (let rank = 0; rank < this.closeOaks.length; rank++) {
-      const p = this.closeOaks[rank];
-      const d = rank < 5 && p.distance < 13 ? 2 : rank < 24 ? 1 : 0;
-      this.change(p,d,blend);
     }
     return this.changedKeys.size > 0;
   }
@@ -576,7 +524,7 @@ export class Planting {
         }
         `);
       // Complementary coverage, opaque depth writes and no sorted alpha pass.
-      shader.fragmentShader="varying float vForgeFade;\n"+shader.fragmentShader.replace("#include <lights_fragment_begin>",forgeLighting).replace(
+      shader.fragmentShader="varying float vForgeFade;\n"+shader.fragmentShader.replace("#include <lights_fragment_begin>",leafLighting).replace(
         "#include <clipping_planes_fragment>",`#include <clipping_planes_fragment>
         if(vForgeFade!=0.){
           float threshold=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
@@ -653,6 +601,7 @@ export class Planting {
         this.population.set(key,count);
       }
       this.cards.plan(designs);
+      for(const key of this.weights.keys())if(!this.activeKeys.has(key))this.weights.delete(key);
       this.selectDetail();
       this.draw();
     };
@@ -660,9 +609,11 @@ export class Planting {
   private pineMaterial(){
     if(!this.spruce){
       this.spruce=this.material.clone();
-      this.spruce.onBeforeCompile=this.material.onBeforeCompile;
-      this.spruce.alphaTest=.43;
-      this.spruce.map=needles();
+      this.spruce.onBeforeCompile=(shader,renderer)=>{this.material.onBeforeCompile(shader,renderer);glow(shader);roughBark(shader);};
+      this.spruce.customProgramCacheKey=()=>"forge-evergreen";
+      this.spruce.flatShading=false;
+      this.spruce.alphaTest=.4;
+      this.spruce.map=evergreenAtlas();
     }
     return this.spruce;
   }
@@ -690,6 +641,18 @@ export class Planting {
     } else this.wood = material;
     return material;
   }
+  private readonly weights=new Map<string,number>();
+  /** The triangles of a tree's full shape. */
+  private weight(p:Instance){
+    let n=this.weights.get(p.key);
+    if(n===undefined){
+      const g=template(p.kind,p.form,2);
+      n=g.index!.count/3;
+      g.dispose();
+      this.weights.set(p.key,n);
+    }
+    return n;
+  }
   private draw(partial = false) {
     // Crossing a grass threshold must not re-upload the entire forest.
     for (const mesh of this.batches.values()) {
@@ -711,9 +674,8 @@ export class Planting {
   private submit(p:Instance,detail:Detail,fade:number){
     const style = p.form?.style;
     const distant=this.dense && detail===0 && p.trunk>0 && !p.form?.fixed;
-    // A natural tree never turns into a low-poly one. Far away it is a picture of itself.
-    const natural=detail===0 && p.trunk>0 && (p.kind==="pine" || isGrown(p.kind) || p.kind==="oak" && !!style && style>1);
-    const far=natural ? this.cards.get({key:p.key,kind:p.kind,form:p.form}) : undefined;
+    // Beyond its full shape a tree is a picture of itself, in its own style.
+    const far=detail===0 && p.trunk>0 ? this.cards.get({key:p.key,kind:p.kind,form:p.form}) : undefined;
     const key = far ? p.key+"@card" : distant ? p.key+"@canopy@0" : style || detail !== 2 ? p.key + "@" + detail : p.key;
     let mesh = this.batches.get(key);
     const needed=this.population.get(p.key)!;

@@ -13,7 +13,14 @@
   that a world over its light budget on a Quest switches to the cheaper version of a light by itself, as long as the
   builder can preview that version while building.
 - **Who:** the Forge session. What any world would need goes into the kit first (see "The kit's half").
-- **State (2026-12-22):** asked. Nothing is built. It comes after the performance work.
+- **Asked again:** 2026-12-23, by the owner: "Could we do that same lighting effect as crysis where light bleeds through the back of
+  the leaves? I think it's like subscattering or some. Also, when can we pickup our lighting engine work so we can get global
+  illumination and dynamic shadows in? Everything related to lighting is way too low contrast and kinda monotoned."
+- **Decided:** 2026-12-23, by the owner, asked whether the stronger sun should go to all worlds or only new ones: "All worlds. Nothing
+  in world design matters yet". So every world with a time of day gets it, saved ones too. Each also has **Deep light** or **Soft
+  light, as before** as a choice (the BitPortal Orchestrator's addition). Shadows that go along come on once their cost is known.
+- **State (2026-12-23):** light through leaves is merged. The deep light is built, with its choice (world format 19). The shadow that
+  goes along is built on a branch; its cost is not measured. The light kit is not started.
 - **Related:** [the lighting plan](../plans/forge-lighting-probes.md),
   [the building plan](../plans/forge-districts-and-buildings.md),
   [forge-quest-target-and-adaptive-lod](forge-quest-target-and-adaptive-lod.md), [forge-engine-areas](forge-engine-areas.md).
@@ -25,7 +32,26 @@
 - One spotlight with a shadow, made for the Pump House only. A builder can't place one.
 - Global illumination as a preview: one bounce of light, worked out in a worker. Normal play doesn't use it.
 
+## Why the light looks flat (found 23 December 2026)
+
+- **The sun's shadow covers only the middle 94 metres of a map.** On a 640 m map that is 2 % of the land. Everywhere else nothing
+  has a shadow, also with shadows switched on.
+- Shadows are off until a builder switches them on. Palm Bay has none at all.
+- The light that fills the shade is strong: 1.27 against a sun of 1.95 at noon, and a shadow takes away only 74 % of the sun. A
+  shaded meadow keeps more than half the light of a sunny one. On a clear day outside it is nearer a fifth.
+- Light from below is nearly the same grey as light from above, so undersides look like tops.
+
+The deep light: with a high sun and a clear sky the sun is up to 60 % stronger and a little warmer, the fill up to a fifth weaker, and
+light from below is the warm light of sunlit ground. A shadow takes away 84 % of the sun, less with a low sun, and hardly anything
+under an overcast sky. Dusk and dawn keep their light from the sky. Night, airless worlds and flat skies stay as they are.
+
+Still to do for the shadow that goes along with the visitor (drawn again after 12 metres of walking, thinner over its last 9 metres):
+what it costs on this laptop, also in the frame where it is drawn again, and a Quest 3S.
+
 ## Wanted, in this order
+
+0. **Depth in the sunlight** (from the owner's words of 23 December): light through leaves, then the shadow that goes along and the
+   stronger sun. Both before the light kit.
 
 1. **The light kit.**
    - Spotlights a builder can place, with angle, soft edge, reach and colour.
