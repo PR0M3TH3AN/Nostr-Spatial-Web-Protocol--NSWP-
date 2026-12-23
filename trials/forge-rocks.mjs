@@ -71,12 +71,14 @@ try {
   const top = (x, z, i) => ev(([x, z, i]) => { const c = window.__forge.it().blockout.water.crags, p = c.pieces[i], keep = c.pieces; c.pieces = [p]; const y = c.support(x * 1000, z * 1000, Infinity) / 1000; c.pieces = keep; return Number.isFinite(y) ? y : null; }, [x, z, i]);
   // A dry, level start two metres from the stone's edge, with nothing but the stone between.
   const start = (s) => ev((s) => {
-    const f = window.__forge.it(), r = f.recipe(), c = f.blockout.water.crags;
+    const f = window.__forge.it(), r = f.recipe(), c = f.blockout.water.crags, all = c.pieces, others = all.filter((p, i) => i !== s.i);
+    // How high any other stone really stands within a body's width of a point. Its box also holds the foot in the ground.
+    const beside = (x, z) => { c.pieces = others; try { return Math.max(...[[0, 0], [.4, 0], [-.4, 0], [0, .4], [0, -.4]].map(([a, b]) => c.support((x + a) * 1000, (z + b) * 1000, Infinity) / 1000)); } finally { c.pieces = all; } };
     for (let k = 0; k < 24; k++) {
       const a = k * Math.PI / 12, d = s.half + 1.6, x = s.x + d * Math.cos(a), z = s.z + d * Math.sin(a), y = f.groundBelow(r, x, z, r.boundsMm[4] / 1000);
       if (y === null || Math.abs(y - s.ground) > .5) continue;
       let open = true;
-      for (let t = 0; t <= 1; t += .1) { const px = x + (s.x - x) * t, pz = z + (s.z - z) * t, g = f.groundBelow(r, px, pz, r.boundsMm[4] / 1000); if (g === null || Math.abs(g - y) > .6 || !f.blockout.clear(px, g, pz, 1.6) || !f.blockout.planting.clear(px, g, pz, 1.6) || c.pieces.some((p, i) => i !== s.i && p.box.max.y > g + .3 && px > p.box.min.x - .4 && px < p.box.max.x + .4 && pz > p.box.min.z - .4 && pz < p.box.max.z + .4)) { open = false; break; } }
+      for (let t = 0; t <= 1; t += .1) { const px = x + (s.x - x) * t, pz = z + (s.z - z) * t, g = f.groundBelow(r, px, pz, r.boundsMm[4] / 1000); if (g === null || Math.abs(g - y) > .6 || !f.blockout.clear(px, g, pz, 1.6) || !f.blockout.planting.clear(px, g, pz, 1.6) || beside(px, pz) > g + .3) { open = false; break; } }
       if (open) return { x, z };
     }
     return null;
@@ -112,7 +114,7 @@ try {
   // The very same rock again and again, each time from somewhere else, also straight after a walk: it is never refused.
   if (flat && tall[0]) {
     let refused = 0;
-    for (let i = 0; i < 6; i++) { const s = tall[i % 2]; await land(s.from.x, s.from.z); await walk(s, 300 + 250 * i); if (!await land(flat.x, flat.z)) refused++; }
+    for (let i = 0; i < 6; i++) { const s = tall[i % tall.length]; await land(s.from.x, s.from.z); await walk(s, 300 + 250 * i); if (!await land(flat.x, flat.z)) refused++; }
     check("landing on it six times, each straight after a walk: never refused", !refused, refused);
   }
   // What the question costs, at the stones and away from them.
