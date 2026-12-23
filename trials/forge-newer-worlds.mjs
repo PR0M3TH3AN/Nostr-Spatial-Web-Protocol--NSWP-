@@ -21,9 +21,12 @@ const worlds = {
   Surf: world({ surface: "natural", paint: { ...original, waterFX: { surf: 60 } }, marks: [{ kind: "pond", natural: true, after: 0, points: [[0, -8000, 3935]], radius: 6000, depth: 1200 },
     { kind: "river", natural: true, after: 0, radius: 1800, depth: 500, joins: true, points: [[0, -2000, 3900], [0, 8000, 3900], [0, 16000, 3600]] }] },
     [{ id: 1, op: "dig", radiusMm: 3000, pointsMm: [[-500, 3935, -1000], [500, 3935, -1000]], joins: true, profile: { curve: "round", core: 20, height: 700, noise: 0, scale: 8000 } }]),
+  // A lake with a look and waves of its own.
+  Tarn: world({ surface: "natural", marks: [{ kind: "pond", natural: true, after: 0, points: [[0, -8000, 3935]], radius: 6000, depth: 1200 }],
+    waters: [{ x: 0, z: -8000, kind: "lake", look: "Marsh", fx: { clarity: 20, still: { height: 30, size: 5, speed: 30, noise: 30, foam: 0 } } }] }),
   Draft: world({ plants: plants("bamboo") }),
 };
-assert.deepEqual(Object.values(worlds).map((r) => r.format ?? 0), [0, 13, 17, 13]);
+assert.deepEqual(Object.values(worlds).map((r) => r.format ?? 0), [0, 13, 17, 18, 13]);
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".wasm": "application/wasm", ".webp": "image/webp", ".svg": "image/svg+xml" };
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...(process.argv.includes("--vulkan") ? ["--enable-gpu", "--use-angle=vulkan", "--enable-features=Vulkan"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]), "--ignore-gpu-blocklist"] });
 const errors = [], bad = [];
@@ -67,16 +70,16 @@ async function person() {
 }
 /** What the old Forge can read: a world it can't must be refused in words, one it can must open whole. */
 const oldReads = Number(process.env.OLD_READS ?? 17);
-const list = async () => (await unpackShelf(kept.read("forge-library-v1").data)), newer = /newer Forge: world format 1[347]/;
+const list = async () => (await unpackShelf(kept.read("forge-library-v1").data)), newer = /newer Forge: world format 1[3478]/;
 const roots = {};
 try {
   const a = await person();
-  for (const name of ["Oaks", "Palms", "Surf"]) { await a.go("new", "/?recipe=/made-" + name + ".json"); check("the new Forge saves " + name, /confirmed/.test(await a.saveAs(name)), await a.note()); roots[name] = await a.root(); }
+  for (const name of ["Oaks", "Palms", "Surf", "Tarn"]) { await a.go("new", "/?recipe=/made-" + name + ".json"); check("the new Forge saves " + name, /confirmed/.test(await a.saveAs(name)), await a.note()); roots[name] = await a.root(); }
   // 1. The old Forge on another device, then on the same one.
   const b = await person();
   for (const [who, p] of [["another device", b], ["the same browser", a]]) {
-    await p.go("old"); await p.button(/^Oaks ·/).waitFor(); check("1. old, " + who + ": all three are listed", await p.has("Oaks", "Palms", "Surf"));
-    for (const name of ["Palms", "Surf"]) { const n = await p.open(name); const reads = (worlds[name].format ?? 0) <= oldReads; check("1. old, " + who + ": " + name + (reads ? " opens whole" : " is refused in words"), reads ? new RegExp("^Opened " + name).test(n) && (await p.root()) === roots[name] : newer.test(n), n); await p.go("old"); await p.button(/^Oaks ·/).waitFor(); }
+    await p.go("old"); await p.button(/^Oaks ·/).waitFor(); check("1. old, " + who + ": all four are listed", await p.has("Oaks", "Palms", "Surf", "Tarn"));
+    for (const name of ["Palms", "Surf", "Tarn"]) { const n = await p.open(name); const reads = (worlds[name].format ?? 0) <= oldReads; check("1. old, " + who + ": " + name + (reads ? " opens whole" : " is refused in words"), reads ? new RegExp("^Opened " + name).test(n) && (await p.root()) === roots[name] : newer.test(n), n); await p.go("old"); await p.button(/^Oaks ·/).waitFor(); }
     const n = await p.open("Oaks"); check("1. old, " + who + ": Oaks opens", /^Opened Oaks/.test(n), n);
   }
   await b.shot("old-list");
@@ -85,10 +88,12 @@ try {
   await b.after(async () => { await b.button(/^Mill ·/).click(); await b.button("Delete world…").click(); await b.button("Delete world").click(); });
   check("2. old deletes it", !(await b.has("Mill")), await b.note());
   await b.after(async () => { await b.button(/^Deleted worlds · /).click(); await b.button(/^Mill · deleted/).click(); }); check("2. and brings it back", await b.has("Mill"), await b.note());
+  // My Worlds shows four rows a page: the fifth goes again.
+  await b.after(async () => { await b.button(/^Mill ·/).click(); await b.button("Delete world…").click(); await b.button("Delete world").click(); });
   // Deleting a world it can't read, and bringing that back.
   await b.after(async () => { await b.button(/^Surf ·/).click(); await b.button("Delete world…").click(); await b.button("Delete world").click(); }); check("2. old deletes Surf unread", !(await b.has("Surf")), await b.note());
   await b.after(async () => { if (!(await b.button(/^Surf · deleted/).count())) await b.button(/^Deleted worlds · /).click(); await b.button(/^Surf · deleted/).click(); }); check("2. and brings Surf back", await b.has("Surf"), await b.note());
-  const again = async (when, people) => { for (const p of people ?? [a, await person()]) for (const name of ["Palms", "Surf"]) { await p.go("new"); await p.button(/^Palms ·/).waitFor(); const n = await p.open(name); check(when + " new: " + name + " opens whole", new RegExp("^Opened " + name).test(n) && (await p.root()) === roots[name], n); if (p !== a && name === "Surf") await p.close(); } };
+  const again = async (when, people) => { for (const p of people ?? [a, await person()]) for (const name of ["Palms", "Surf", "Tarn"]) { await p.go("new"); await p.button(/^Palms ·/).waitFor(); const n = await p.open(name); check(when + " new: " + name + " opens whole", new RegExp("^Opened " + name).test(n) && (await p.root()) === roots[name], n); if (p !== a && name === "Tarn") await p.close(); } };
   await again("2.");
   await a.close(); await b.close();
   // 3. The account's list loses one it can't read. The old Forge looks for missing worlds.
