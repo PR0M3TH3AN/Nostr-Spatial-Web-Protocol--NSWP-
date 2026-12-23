@@ -144,11 +144,6 @@ You never type an address on the Quest: each step names the menu or button.
   - **B:** it stays as it is, and you walk to the computer each time.
 
   It can wait; nothing stops without your answer.
-- [ ] **13. May the desktop also download the two Google programs that run the Android 11 test image, and accept their licence for you?** You
-  said yes to the image. It turned out that the desktop also lacks Google's Android command-line tools, which download it, and
-  Google's Android emulator, which runs it: together a few hundred MB, from Google only, in BitBrowser's build folder. They would open
-  each new BitBrowser build once before you get it. They can't imitate a Quest, so they catch only some crashes. With a no, the builds
-  go on without that test. Nothing is downloaded before your answer.
 - [ ] **14. May BitRelay's front page with its counting notice go live?** You allowed the counts, and all checks have passed. BitRelay's
   session was stopped by a safeguard of the app and needs your word in its own chat: "Yes, go live" or "Not now". The orchestrator is
   for it. Going back takes one step.
