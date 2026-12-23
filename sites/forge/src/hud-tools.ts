@@ -265,7 +265,7 @@ export function hudTools(
   );
   control(
     "style",
-    () => "Colour · " + piece()?.style,
+    () => "Color · " + piece()?.style,
     () =>
       modify((p) => {
         p.style = next(Object.keys(pigments) as GamePiece["style"][], p.style);

@@ -10,6 +10,7 @@ import { waterHeight, type Landscape } from "./landscape.js";
 import { currentOf, drawnWater, isMixed, isRiver, oceanRing, openSea, partAt, partsOf, stillOf, waterGeometry } from "./water-geometry.js";
 import { waterWays, type OwnBodies, type SeaLakes } from "./own-bodies.js";
 import type { OwnWater } from "./own-waters.js";
+import { waterHit, whichWater } from "./water-choice.js";
 import { Look } from "./water-look.js";
 import { liftAt, swellGLSL } from "./swell.js";
 import { FINEST, newSea, restAt, seaAt, seaGLSL, shoreAt, surfHeight, swellHeight } from "./sea.js";
@@ -56,6 +57,15 @@ export class Water {
   private release?: () => void;
   private plan?: Landscape;
   get visible(){return this.mesh.visible||this.rolling;}
+  /** The water at a point, in millimetres, for settings of its own. None on dry ground: the sea's level lies under the land too. */
+  which(x:number,y:number,z:number){
+    const plan=this.plan, level=plan?.wet ? Math.abs(x)>plan.half||Math.abs(z)>plan.half ? plan.sea??-Infinity : this.waterLevel(x,z) : -Infinity;
+    return plan && y<=level+20 ? whichWater(plan,x,z,this.coast,this.waters,this.own) : undefined;
+  }
+  /** Where the open sea's own settings are kept. */
+  get seaEntry(){return this.own?.sea ? this.waters?.[this.own.sea-1] : undefined;}
+  /** Where a ray meets water, in metres, before it has gone so far. */
+  hit(o:T.Vector3,d:T.Vector3,far:number){return this.plan?.wet ? waterHit(o,d,far,(x,z)=>this.waterLevel(x,z),this.plan.half,this.plan.sea) : undefined;}
   /** The level water, in millimetres. */
   waterLevel(x:number,z:number){return waterHeight(this.plan,x,z);}
   private sea?:number;
@@ -395,8 +405,18 @@ export class Water {
     m.uniforms.froth.value.set(calm.foam.x, flow.foam.y);
     return m;
   }
-  /** Gives each part of the surface that was built its settings. */
+  /** Whose settings a fall has: those of the first water on its way down, the world's where it meets none. */
+  private readonly falls = (path: readonly T.Vector3[]) => {
+    const { own, plan } = this;
+    if (own && plan) for (const p of path) {
+      // The sea's level lies under the land too, so the water has to be near.
+      if (Math.abs(this.waterLevel(p.x * 1000, p.z * 1000) / 1000 - p.y) < 1) return this.looks[own.at(p.x * 1000, p.z * 1000)] ?? this.world;
+    }
+    return this.world;
+  };
+  /** Gives each part of the surface that was built its settings, and the falls those of their rivers. */
   private dress() {
+    this.ribbons.dress(); this.spray.dress();
     const parts = partsOf(this.mesh.geometry), sea = this.own?.sea ?? 0, used = new Set([...parts ?? [], sea]);
     this.mesh.material = parts ? parts.map((part) => this.surfaceOf(part)) : this.base;
     this.horizon.material = this.surfaceOf(sea);
@@ -440,8 +460,8 @@ export class Water {
   constructor(private group: T.Group, wind: Wind) {
     this.coast=new Coast(group);
     this.crags=new Crags(group);
-    this.ribbons=new Ribbons(group,this.time,this.sunlight,this.world.current,this.world.tint,this.ambient);
-    this.spray=new Spray(group,this.time,this.sunlight,this.world.current,this.ambient);
+    this.ribbons=new Ribbons(group,this.time,this.sunlight,this.world.current,this.world.tint,this.ambient,this.falls);
+    this.spray=new Spray(group,this.time,this.sunlight,this.world.current,this.ambient,this.falls);
     const { texture, turn, parted } = this.coast.reach;
     Object.assign(this.base.uniforms, { shoreMap: { value: this.coast.texture }, shoreFar: { value: this.coast.texture }, seaReach: { value: texture }, reachTurn: turn, parted,
       swells: { value: this.rolls.swells }, surf: { value: this.rolls.surf }, crest: { value: this.rolls.crest }, pull: this.rolls.pull, viewer: { value: this.viewer }, still: { value: 0 } });
@@ -462,6 +482,7 @@ export class Water {
       if (stillOf(part) < this.looks.length && currentOf(part) < this.looks.length) this.surfaceOf(part);
       else { m.dispose(); this.parts.delete(part); }
     }
+    this.ribbons.dress(); this.spray.dress();
     const f = p.finishes?.water;
     this.surface.set((f?.bump ?? 25) / 100, (f?.rough ?? 46) / 100, (f?.shine ?? 50) / 50, (f?.reflect ?? 36) / 100);
     this.sky.setRGB(0.51, 0.83, 0.91);
