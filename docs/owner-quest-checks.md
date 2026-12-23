@@ -95,6 +95,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **119. The wrist menus as you set them** (four minutes; live since kit 0.173.1, the open menu's place since kit 0.176.0, the free
   arch since kit 0.177.0, 2026-12-23): on each arm, palm up and turned over, see that the arch, the world's button and the open menu sit where you
   want them. Then open it with your hand before your chest and press the arch. See 119 below.
+- **138. BitAgents over any world** (two minutes, in BitBrowser; once kit 0.178.0 is live): in the Grove, menu, Travel,
+  **BitAgents**. Your agents open over the world and you stay there. See 138 below.
 - **123. A message must not cover what you are reading** (three minutes; live since kit 0.175.0, 2026-12-22): in the
   Workshop, read the board to your left and press Leave room on your wrist. The line should come up above the board.
 - **124. A ring shows what your hand can take** (two minutes; live since kit 0.175.0, 2026-12-22): on the Workshop's table,
@@ -2598,6 +2600,19 @@ Press **Join room** once more if you want to be with others again.
 
 **Say:** right or wrong at 3 and at 4, and what you saw if it was wrong.
 
+## 138. BitAgents over any world (two minutes, in BitBrowser; once kit 0.178.0 is live)
+
+You asked why BitAgents only works in your room. In BitBrowser it now opens in every world on the new kit.
+
+1. Go to the Grove in VR. Open the menu, then **Travel**, then **BitAgents**. The row no longer says "opens in your room".
+2. Your agents open over the Grove. Write one line to an agent and send it.
+3. Close the window.
+
+- **Right:** you never leave VR or the Grove, you are signed in there, and afterwards you stand where you stood.
+- **If nothing opens:** the row has said "BitAgents is opening over this world.", but it can't know whether it did. Tell me.
+
+**Say:** whether it opened, whether you were signed in, and whether it hangs in a good place to read and type.
+
 ## 124. A ring shows what your hand can take (two minutes; live since kit 0.175.0, 2026-12-22)
 
 In the Workshop too: 123 says how to get there.
@@ -2715,7 +2730,7 @@ The six steps are in point 5e of [the short list](owner-checklist.md). They have
 
 ## 130. The Forge: the speed test with a river mouth and a lake (three minutes, in BitBrowser; live since 2026-12-23, Forge 02f9c112)
 
-**It waits for BitBrowser's mended build with speed reports.** The steps are in point 5f of [the short list](owner-checklist.md). "Trees, land and sea" has a new map with twelve places instead of
+It works in 2026-12-23-safeback and -safeplain, and needs two runs with the same build. The steps are in point 5f of [the short list](owner-checklist.md). "Trees, land and sea" has a new map with twelve places instead of
 nine: a river's mouth, a river and a lake are new. Its results can't be compared with those of the old map. It has been tried in a
 made-up headset only.
 
@@ -2743,3 +2758,24 @@ brush moves further from the user".
 - **Right:** near you the brush feels as before. On a far hill one stroke changes little, and **Undo** takes it back.
 
 **Say:** whether full strength up to 12 metres is right, too far or too short.
+
+## 135. The Forge: trees, evergreens and light (five minutes; live since 2026-12-23, Forge bc9d3595)
+
+The steps are in point 5h of [the short list](owner-checklist.md). You asked for each of these: the evergreens no longer low-poly, the
+far trees as flat pictures instead of simpler shapes, light through the leaves, and more contrast. It has been tried in a made-up
+headset only.
+
+- **Right:** a tree changes between its whole shape and its picture without a jump. Trees beside the path don't turn in steps as you
+  pass. Needles don't shimmer. Leaves against the sun glow and don't look painted.
+- **Look at the speed too:** the clearing, the fires and Palm Bay's palms are the places that may stutter.
+
+**Say:** what jumps, shimmers or looks flat, best with a picture, and whether the light is right, too hard or still too soft.
+
+## 136. BitBrowser: two starts in a row (two minutes; on the update feed since 2026-12-23, 2026-12-23-safeplain)
+
+The steps are in point 2 of [the short list](owner-checklist.md). The build is safeback, which opened for you, with a safer start: after
+two early stops, the next start opens without your last tabs and offers them back.
+
+- **Right:** it opens both times, with your tabs and your sign-in as they were.
+
+**Say:** whether both starts worked. The next build waits for it.

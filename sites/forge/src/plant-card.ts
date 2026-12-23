@@ -1,8 +1,10 @@
 // A far plant is a picture of the near one, so it can never look like a different plant. The pictures are taken from
 // eight sides at three heights and drawn on one upright card. No graphics card is needed to take them.
 export const sides = 8;
-/** Degrees above level: standing on the ground, on a hill, and over the editor's table. */
-export const heights = [6, 36, 68] as const;
+/** Degrees above level: standing on the ground, on a hill, over the editor's table, and straight down on it. */
+export const heights = [6, 36, 68, 90] as const;
+/** From straight above, every side is the same picture turned. So there is one, and a tree's shows its crown alone. */
+export const turnsAt = (row: number) => (heights[row] === 90 ? 1 : sides);
 /** A grown plant as plain lists, so a worker can take its pictures. */
 export type Shape = { position: ArrayLike<number>; color: ArrayLike<number>; uv?: ArrayLike<number>; index: ArrayLike<number> };
 export type Leaf = { data: ArrayLike<number>; width: number; height: number; cut: number };
@@ -27,7 +29,7 @@ export function facing(side: number, height: number) {
   return { out: [Math.cos(e) * c, Math.sin(e), Math.cos(e) * s], right: [s, 0, -c], up: [-Math.sin(e) * c, Math.cos(e), -Math.sin(e) * s] };
 }
 
-export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Leaf, full = 128, { under, fall, light: gain = 1 }: Shade = { under: 0.3, fall: 1 }, above = 128, away = Infinity): Card {
+export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Leaf, full = 128, { under, fall, light: gain = 1 }: Shade = { under: 0.3, fall: 1 }, above = 128, away = Infinity, tree = false): Card {
   const count = p.length / 3, low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < p.length; i++) { low[i % 3] = Math.min(low[i % 3], p[i]); high[i % 3] = Math.max(high[i % 3], p[i]); }
   const centre = low.map((v, i) => (v + high[i]) / 2) as Card["centre"];
@@ -39,9 +41,9 @@ export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Le
   const cut = leaf ? leaf.cut * 255 : 0, tint = [1, 1, 1];
   const x = new Float32Array(count), y = new Float32Array(count), z = new Float32Array(count);
   const strips = heights.map((_, row) => {
-    const tile = tileAt(full, row, above), fine = tile * 2, width = tile * sides, data = new Uint8Array(width * tile * 4);
+    const tile = tileAt(full, row, above), fine = tile * 2, turns = turnsAt(row), crown = tree && turns === 1, width = tile * turns, data = new Uint8Array(width * tile * 4);
     const depth = new Float32Array(fine * fine), rgb = new Float32Array(fine * fine * 3);
-    for (let side = 0; side < sides; side++) {
+    for (let side = 0; side < turns; side++) {
       const { out, right, up } = facing(side, row), to = fine / (2 * radius);
       for (let i = 0; i < count; i++) {
         const a = p[i * 3] - centre[0], b = p[i * 3 + 1] - centre[1], c = p[i * 3 + 2] - centre[2];
@@ -52,7 +54,8 @@ export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Le
       }
       depth.fill(-Infinity);
       for (let t = 0; t < index.length; t += 3) {
-        const i = index[t], j = index[t + 1], k = index[t + 2];
+        const i = index[t], j = index[t + 1], k = index[t + 2], wood = color[i * 3] > color[i * 3 + 1];
+        if (crown && wood) continue;
         const area = (x[j] - x[i]) * (y[k] - y[i]) - (x[k] - x[i]) * (y[j] - y[i]);
         if (Math.abs(area) < 1e-6) continue;
         const u0 = Math.max(0, Math.ceil(Math.min(x[i], x[j], x[k]) - 0.5)), u1 = Math.min(fine - 1, Math.floor(Math.max(x[i], x[j], x[k]) - 0.5));
@@ -61,7 +64,7 @@ export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Le
         // Wood is redder than it is green, and it stands: its sides are as light as the near trunk's.
         const ax = p[j * 3] - p[i * 3], ay = p[j * 3 + 1] - p[i * 3 + 1], az = p[j * 3 + 2] - p[i * 3 + 2], bx = p[k * 3] - p[i * 3], by = p[k * 3 + 1] - p[i * 3 + 1], bz = p[k * 3 + 2] - p[i * 3 + 2];
         const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, long = Math.hypot(nx, ny, nz) || 1;
-        const lift = ((nx * out[0] + ny * out[1] + nz * out[2] < 0 ? -ny : ny) / long) * 0.5 + 0.5, wood = color[i * 3] > color[i * 3 + 1], shade = wood ? 0.8 + 0.2 * lift : under + (1 - under) * lift ** fall;
+        const lift = ((nx * out[0] + ny * out[1] + nz * out[2] < 0 ? -ny : ny) / long) * 0.5 + 0.5, shade = wood ? 0.8 + 0.2 * lift : under + (1 - under) * lift ** fall;
         // Steps along a row and between rows, so each point costs three additions.
         const bu = (y[k] - y[i]) / area, bv = -(x[k] - x[i]) / area, cu = -(y[j] - y[i]) / area, cv = (x[j] - x[i]) / area;
         for (let v = v0; v <= v1; v++) {
@@ -116,27 +119,34 @@ export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Le
     const step = Math.max(1, tile / 16), rim = (from: number, to: number) => [Math.max(0, Math.floor((from - 3) / step) * step), Math.min(tile, Math.ceil((to + 3) / step) * step)];
       let l = tile, b = tile, r = 0, t = 0;
       for (let v = 0; v < tile; v++) for (let u = 0; u < width; u++) if (data[(v * width + u) * 4 + 3]) { const x = u % tile; l = Math.min(l, x); r = Math.max(r, x + 1); b = Math.min(b, v); t = Math.max(t, v + 1); }
+      // A leaf that stands on its edge can't be seen from straight above: nothing is drawn, and its picture is as small as can be.
+      if (!r) { l = b = 0; r = t = 1; }
       const [left, right] = rim(l, r), [bottom, top] = rim(b, t);
       const fits = Array.from({ length: sides }, (_, side): Card["fits"][number] => {
         let l = tile, b = tile, r = 0, t = 0;
-        for (let v = 0; v < tile; v++) for (let u = 0; u < tile; u++) if (data[(v * width + side * tile + u) * 4 + 3]) { l = Math.min(l, u); r = Math.max(r, u + 1); b = Math.min(b, v); t = Math.max(t, v + 1); }
+        for (let v = 0; v < tile; v++) for (let u = 0; u < tile; u++) if (data[(v * width + (side % turns) * tile + u) * 4 + 3]) { l = Math.min(l, u); r = Math.max(r, u + 1); b = Math.min(b, v); t = Math.max(t, v + 1); }
+        if (!r) return [left, bottom, right, top].map((n) => (n / tile) * 2 - 1) as Card["fits"][number];
         return [Math.max(left, l - 3), Math.max(bottom, b - 3), Math.min(right, r + 3), Math.min(top, t + 3)].map((n) => (n / tile) * 2 - 1) as Card["fits"][number];
       });
-      return { data, tile, left, bottom, right, top, fits };
+      return { data, tile, turns, left, bottom, right, top, fits };
   });
-  const wide = Math.max(...strips.map((c) => c.right - c.left)) * sides;
-  // The rows lie above each other, or side by side where two fit.
-  let end = 0, foot = 0, tall = 0;
-  const places = strips.map(({ left, bottom, right, top }) => {
-    const long = (right - left) * sides;
-    if (end + long > wide) { end = 0; foot = tall; }
-    const place = [end, foot]; end += long; tall = Math.max(tall, foot + top - bottom);
-    return place;
-  });
+  // The rows lie above each other, or side by side where two fit. The one picture from straight above needs a line of its own, or a
+  // slightly wider sheet: whichever is smaller.
+  const longs = strips.map((c) => (c.right - c.left) * c.turns), widest = Math.max(...longs);
+  const lay = (wide: number) => {
+    let end = 0, foot = 0, tall = 0;
+    const places = strips.map(({ bottom, top }, i) => {
+      if (end + longs[i] > wide) { end = 0; foot = tall; }
+      const place = [end, foot]; end += longs[i]; tall = Math.max(tall, foot + top - bottom);
+      return place;
+    });
+    return { wide, tall, places };
+  };
+  const { wide, tall, places } = [widest, widest + longs[longs.length - 1]].map(lay).reduce((a, b) => (b.wide * b.tall < a.wide * a.tall ? b : a));
   const kept = new Uint8Array(wide * tall * 4);
-  const rows = strips.map(({ data, tile, left, bottom, right, top }, row): Card["rows"][number] => {
-    const w = right - left, h = top - bottom, [from, at] = places[row], width = tile * sides;
-    for (let v = 0; v < h; v++) for (let side = 0; side < sides; side++) {
+  const rows = strips.map(({ data, tile, turns, left, bottom, right, top }, row): Card["rows"][number] => {
+    const w = right - left, h = top - bottom, [from, at] = places[row], width = tile * turns;
+    for (let v = 0; v < h; v++) for (let side = 0; side < turns; side++) {
       const q = ((bottom + v) * width + side * tile + left) * 4;
       kept.set(data.subarray(q, q + w * 4), ((at + v) * wide + from + side * w) * 4);
     }

@@ -1209,12 +1209,20 @@ leave by it, as through any door:
 leaving: async (to) => { await crossing.leave(to); return { ...travelling(), moving }; }
 ```
 
-**Their agents** are their own client's to show, in its room, never a world's. Under Travel, `addViewControls` adds
-**"BitAgents · opens in your room"** (`agentsAction`, packages/sdk/src/ui/agents-row.ts) wherever it adds the sign-in row
-(an Airlock on a site the page names). Pressed, it leaves by the same `leaving`, with `who=agents` on the door back
-(`portal.ask("agents")`), and their client opens their BitAgents panel and offers the way back. They come back where
-they stood: the row marks the tab first (`markComingBack`), and a page that keeps where they stand with `createStay`
-puts them back on arrival when `stay.cameBack` says so:
+**Their agents** are their own client's to show, never a world's. Under Travel, `addViewControls` adds a **BitAgents** row
+(`agentsAction`, packages/sdk/src/ui/agents-row.ts) wherever it adds the sign-in row (an Airlock on a site the page
+names). It takes the first way that works where the visitor is, and a world has nothing to add for any of them:
+
+1. **"BitAgents"**, in a browser that shows a page's window in the headset (`nswp.can("windows")`, BitBrowser): their
+   client's own `/agents/` page opens over the world, from the press. They stay in VR and in the world. It is opened
+   with `noopener`: the world has no handle on it and can't tell whether it opened.
+2. **No row**, while their client lends this world its BitAgents tab ("A tab the client lends", above): it is in the
+   menu already.
+3. **"BitAgents · opens in your room"**, anywhere else. Pressed, it leaves by the same `leaving`, with `who=agents` on the
+   door back (`portal.ask("agents")`), and their client opens their BitAgents panel and offers the way back.
+
+After 3 they come back where they stood: the row marks the tab first (`markComingBack`), and a page that keeps where they
+stand with `createStay` puts them back on arrival when `stay.cameBack` says so:
 
 ```js
 const stay = createStay();
@@ -1222,7 +1230,8 @@ const stood = arrival.read().context && !stay.cameBack ? null : stay.before;
 ```
 
 Under a client that draws the menu, the world doesn't describe the row upward: the client's own BitAgents stands in its
-place. In an engine's menu it is `agentsRow`, and the engine is told `{ type: "agents" }` and calls `NSWP.agents(state)`.
+place. An engine's menu has the same row (`agentsRow`): it opens the window by itself, and only for the room is the engine
+told `{ type: "agents" }`, to call `NSWP.agents(state)`.
 
 ### What a visitor prefers, in every world
 

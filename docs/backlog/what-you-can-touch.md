@@ -19,6 +19,20 @@
 - **Related:** [things-to-pick-up-and-an-inventory](things-to-pick-up-and-an-inventory.md),
   [how-things-are-held](how-things-are-held.md), and [Quest check 111](../owner-quest-checks.md).
 
+## Still missing, says the owner (2026-12-23)
+
+- **Said:** "Also, still in many bitportal menus, I still can't see a consistent context aware pointer. Some menus I still need to
+  hunt around for buttons."
+- **Why, from the code:** BitPortal's own room and Cyberspace never took up the kit's pointer, and their old rays are switched off,
+  so a hand shows nothing there. In the kit's worlds it shows only once the hand is already on a panel, so one has to find it first.
+- **Decided (the orchestrator, for the owner):**
+  1. BitPortal takes up the pointer in its room, Cyberspace and the Airlock, first after its running round, with a test that
+     goes through every surface that can be pressed.
+  2. Kit 0.178.0: with a menu open, the line shows as soon as a hand points near it, and the dot stands at the nearest edge. The
+     dot is larger on a button, the button lights up, the hand feels a light tick, and a near miss goes to the nearest button,
+     never to Leave, Delete or Pay.
+  3. One helper for every page, so that the Forge, COMBATRIG, the template and Godot behave the same.
+
 ## The rule everything follows
 
 The owner: "they should be there when the user needs them and gone when they are not needed or might get in the way", and "they
