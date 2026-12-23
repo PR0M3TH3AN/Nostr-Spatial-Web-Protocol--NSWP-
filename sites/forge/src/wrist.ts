@@ -2,6 +2,7 @@ import { armWorkspace, type ArmTool } from "./arm-workspace.js";
 import { previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { railGroups, topGroups } from "./workspace.js";
 import type { UiAction } from "nswp-sdk/ui";
+import { chosen } from "./delete-chosen.js";
 import { illustrated, priority } from "./wrist-art.js";
 import type { Forge } from "./forge.js";
 
@@ -102,7 +103,7 @@ export class Wrist {
         return;
       }
       this.previewOpen = false;
-      if (name === "Undo" || name === "Redo") return invoke("forge-" + name.toLowerCase());
+      if (name === "Undo" || name === "Redo" || name === "Delete") return invoke("forge-" + name.toLowerCase());
       if (name === "Tilt") { f.view.tiltTable(); f.note(); return; }
       if (name === "XYZ") return invoke("forge-reference");
       if (name === "Fit" || name === "View" || name === "Walk") {
@@ -167,7 +168,7 @@ export class Wrist {
       label:name,
       hidden:()=>!f.inXR || f.playing || this.focused || large() ||
         (["Fit","XYZ","Walk","Tilt"].includes(name) && !f.view.active) ||
-        (name==="Undo" && !f.canUndo) || (name==="Redo" && !f.canRedo),
+        (name==="Delete" && !chosen(f)) || (name==="Undo" && !f.canUndo) || (name==="Redo" && !f.canRedo),
       act:()=>select(name),
     }));
     const unavailable = () => !f.inXR || f.playing || this.focused || large();
@@ -337,6 +338,7 @@ export class Wrist {
       return this.root || (f.panel === "comments" && !f.pen.finishing && f.pen.reviews.page !== "send");
     if (id === "forge-undo" || id === "forge-redo")
       return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo : f.canRedo);
+    if (id === "forge-delete") return !this.focused;
     if (id === "fg-release") return !this.focused && (this.root || (!this.page && !f.pen.enabled));
     if (
       id.startsWith("fg-tab-") ||
