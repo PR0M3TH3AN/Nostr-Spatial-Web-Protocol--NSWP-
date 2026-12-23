@@ -105,7 +105,8 @@ it("moves a tree and free light with the ground, leaves architecture fixed and h
   b.begin(new Vector3(1, 4, 1));
   b.apply(b.finishDrag());
   b.refreshPlants(true);
-  const tree = b.planting.batches.get("pine")!;
+  const pine = () => [...b.planting.batches].find(([key]) => key.startsWith("pine"))![1];
+  const tree = pine();
   const light = model.children.find((o) => o.type === "PointLight")!;
   expect(light.position.y).toBe(6);
   expect(tree.count).toBe(1);
@@ -126,7 +127,7 @@ it("moves a tree and free light with the ground, leaves architecture fixed and h
   expect(light.visible).toBe(false);
   y = 4000;
   b.refreshPlants(true);
-  expect(tree.count).toBe(1);
+  expect(pine().count).toBe(1);
 });
 
 it("validates the complete station landing group near the corners of expanded maps", () => {

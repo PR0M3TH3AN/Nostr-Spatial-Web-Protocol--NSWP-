@@ -1,7 +1,6 @@
 import * as T from "three";
 import { mix, shape, stream } from "./plant-recipe.js";
 import type { Growth } from "./growth.js";
-import type { Detail } from "./detail.js";
 
 // A mountain spruce: a slim cone of thin, ragged layers that hang, with sky between them, thin dead twigs lower down, and
 // a bare foot of rough bark. Every branch is a folded sheet with a needle spray on it, never a solid cone.
@@ -159,7 +158,7 @@ function smaller(data: Uint8Array) {
 
 const HEIGHT = 5.35;
 /** One evergreen in the first trees' own units: 5.35 high, which is 29 metres for a real one. */
-export function evergreen(form: Growth | undefined, detail: Detail) {
+export function evergreen(form?: Growth) {
   const seed = form?.seed ?? 359, density = (form?.density ?? 4) / 4, roll = stream(seed), { put, index, done } = shape();
   const spin = ((form?.twist ?? 0) * Math.PI) / 180, way = roll() * 6.283, wave = 0.05 + 0.07 * roll(), phase = roll() * 6.283;
   const stem = (y: number) => { const s = wave * Math.sin((y / HEIGHT) * 4.2 + phase) - wave * Math.sin(phase); return new V(Math.cos(way) * s, y, Math.sin(way) * s); };
@@ -173,15 +172,14 @@ export function evergreen(form: Growth | undefined, detail: Detail) {
       for (let j = 0; j <= sides; j++) {
         // It swells into roots at the foot, and is a little uneven all the way.
         const a = (j / sides) * 2 * Math.PI, lobe = 0.5 + 0.5 * Math.cos(a * 5 + phase + 0.5 * Math.sin(a * 2)), swell = Math.exp(-Math.max(0, y) * 6) * (0.2 + (0.75 + 2.6 * roots) * lobe ** 2), lump = 0.05 * Math.sin(a * 3 + y * 7 + phase) + 0.035 * Math.sin(a * 4 - y * 13);
-        const n = new V(Math.cos(a), 0.05 + swell * 0.5, Math.sin(a)).normalize(), r = thick(y) * (1 + swell + (detail === 2 ? lump : 0));
+        const n = new V(Math.cos(a), 0.05 + swell * 0.5, Math.sin(a)).normalize(), r = thick(y) * (1 + swell + lump);
         const id = put(new V(at.x + Math.cos(a) * r, at.y, at.z + Math.sin(a) * r), n, tone, mix(0.62, 1, Math.min(1, 0.3 + y * 1.4)) * mix(1, 0.72, t), bu + bw * (0.002 + (0.996 * j) / sides), y / 1.5, sway(y));
         if (i && j) index.push(id - sides - 2, id - 1, id - sides - 1, id - sides - 1, id - 1, id);
       }
     }
   };
   // Most of the trunk's shape is where one stands beside it.
-  if (detail === 2) { tube(0, 1.1, 20, 12, 1.6); tube(1.1, HEIGHT - 0.12, 8, 7, 1); }
-  else tube(0, HEIGHT - 0.12, [4, 6][detail], [3, 6][detail], 1.6);
+  tube(0, 1.1, 20, 12, 1.6); tube(1.1, HEIGHT - 0.12, 8, 7, 1);
   /** A sheet that hangs from the trunk along a bent line, folded down on both sides of it. */
   const sheet = (part: readonly [number, number, number, number], y: number, a: number, long: number, wide: number, lift: number, hang: number, fold: number, steps: number, colour: T.Color, dim: number, bright: number) => {
     const out = new V(Math.cos(a), 0, Math.sin(a)), right = new V(-Math.sin(a), 0, Math.cos(a)), p = stem(y).addScaledVector(out, thick(y) * 0.5), [u, v, w, h] = part, roof = Math.cos(fold), drop = Math.sin(fold);
@@ -199,17 +197,17 @@ export function evergreen(form: Growth | undefined, detail: Detail) {
     }
   };
   // Layers from the lowest living branch to the tip, closer together higher up. No two are alike in length, and some are thin.
-  const layers = Math.round([7, 14, 21][detail] * (0.5 + 0.5 * density)), low = 1.3 + 0.4 * roll(), reach = 1.16 + 0.14 * roll(), lower = new T.Color(0x566a41), upper = new T.Color(0x7d8a50), dry = new T.Color(0x77624e), colour = new T.Color();
+  const layers = Math.round(21 * (0.5 + 0.5 * density)), low = 1.3 + 0.4 * roll(), reach = 1.16 + 0.14 * roll(), lower = new T.Color(0x566a41), upper = new T.Color(0x7d8a50), dry = new T.Color(0x77624e), colour = new T.Color();
   for (let i = 0; i < layers; i++) {
-    const t = i / (layers - 1), y = mix(low, HEIGHT - 0.3, t ** 0.93), count = detail ? Math.round(mix(5.4, 3, t)) : 3, ring = i * 2.39996 + spin * t + roll() * 0.6, size = reach * (1 - t) ** 0.78 * (0.84 + 0.3 * roll()) + 0.16;
+    const t = i / (layers - 1), y = mix(low, HEIGHT - 0.3, t ** 0.93), count = Math.round(mix(5.4, 3, t)), ring = i * 2.39996 + spin * t + roll() * 0.6, size = reach * (1 - t) ** 0.78 * (0.84 + 0.3 * roll()) + 0.16;
     for (let j = 0; j < count; j++) {
       const long = size * (0.6 + 0.6 * roll()), thin = roll() < mix(0.42, 0.16, t), a = ring + ((j + 0.5 * (roll() - 0.5)) * 6.283) / count, at = y + 0.12 * (roll() - 0.5);
-      sheet(thin ? parts.thin : parts.full, at, a, long, long * (thin ? 0.52 : 0.78) * (detail ? 1 : 1.3) + 0.06, mix(-0.12, 0.62, t ** 1.5) + 0.22 * (roll() - 0.5), mix(0.62, 0.85, t), mix(0.62, 0.85, roll()), detail === 2 && long > 0.55 ? 3 : detail ? 2 : 1, colour.copy(lower).lerp(upper, Math.min(1, t * 0.8 + 0.25 * roll())), 0.5, mix(0.98, 1.12, t));
+      sheet(thin ? parts.thin : parts.full, at, a, long, long * (thin ? 0.52 : 0.78) + 0.06, mix(-0.12, 0.62, t ** 1.5) + 0.22 * (roll() - 0.5), mix(0.62, 0.85, t), mix(0.62, 0.85, roll()), long > 0.55 ? 3 : 2, colour.copy(lower).lerp(upper, Math.min(1, t * 0.8 + 0.25 * roll())), 0.5, mix(0.98, 1.12, t));
     }
   }
   // The tip: two upright sprays across each other.
   for (const a of [0, Math.PI / 2]) sheet(parts.thin, HEIGHT - 0.5, a + spin, 0.52, 0.2, 1.5, 0.02, 0, 1, upper, 0.8, 1.12);
   // Dead twigs under and between the lowest layers, and on the bare trunk down to about a man's height.
-  for (let i = 0; i < [0, 8, 18][detail]; i++) sheet(parts.dead, mix(0.42, low + 0.9, (i + roll()) / [0, 8, 18][detail]), i * 2.39996 + roll(), mix(0.36, 0.95, roll()) * mix(0.6, 1.1, i / 18), mix(0.3, 0.5, roll()), 0.1 - 0.35 * roll(), 0.5 * roll(), 0.35, 1, dry, 0.7, 1);
+  for (let i = 0; i < 18; i++) sheet(parts.dead, mix(0.42, low + 0.9, (i + roll()) / 18), i * 2.39996 + roll(), mix(0.36, 0.95, roll()) * mix(0.6, 1.1, i / 18), mix(0.3, 0.5, roll()), 0.1 - 0.35 * roll(), 0.5 * roll(), 0.35, 1, dry, 0.7, 1);
   return done();
 }

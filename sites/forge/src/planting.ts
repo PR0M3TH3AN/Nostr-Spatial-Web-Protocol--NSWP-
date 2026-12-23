@@ -46,7 +46,7 @@ function shaped(g:T.BufferGeometry,form?:Growth) {
 export const treeNear = 18, treeCount = 40, treeBudget = 50000;
 export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2) {
   if(kind==="oak"&&form?.style)return oak(form,detail);
-  if(kind==="pine")return shaped(evergreen(form,detail),form);
+  if(kind==="pine")return detail ? shaped(evergreen(form),form) : canopy("pine",form);
   if(isGrown(kind)){
     const seed=form?.seed??359,leafy=(form?.density??4)/4;
     return shaped(isLow(kind) ? growLow(lowRecipes[kind as LowName],seed,detail,leafy) :
@@ -690,8 +690,8 @@ export class Planting {
     if (!mesh) {
       const grass = isLow(p.kind);
       const grown=isGrown(p.kind);
-      const material = far ? far.material : grown ? this.frondMaterial() : p.kind==="pine" ? this.pineMaterial() : style && style > 1 ? this.oakMaterial(style === 3 && detail > 0) : this.material;
-      const solid=p.kind==="oak" && (distant || far) ? canopy("oak",p.form,this.miniature) : template(p.kind,p.form,detail);
+      const material = far ? far.material : grown ? this.frondMaterial() : p.kind==="pine" && detail>0 ? this.pineMaterial() : style && style > 1 ? this.oakMaterial(style === 3 && detail > 0) : this.material;
+      const solid=!grown && (distant || far) ? canopy(p.kind==="oak"?"oak":"pine",p.form,this.miniature) : template(p.kind,p.form,detail);
       const geometry=far ? cardGeometry(far.card,solid) : solid;
       const capacity=Math.max(8,2**Math.ceil(Math.log2(needed)));
       mesh = new ViewInstances(geometry, material, capacity, distant || !!far);
