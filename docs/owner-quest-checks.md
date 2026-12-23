@@ -2695,7 +2695,7 @@ The six steps are in point 5e of [the short list](owner-checklist.md). They have
 
 ## 130. The Forge: the speed test with a river mouth and a lake (three minutes, in BitBrowser; live since 2026-12-23, Forge 02f9c112)
 
-**It waits for BitBrowser's mended build with speed reports.** The steps are in point 5f of [the short list](owner-checklist.md). "Trees, land and sea" has a new map with twelve places instead of
+It works in 2026-12-23-safeback and -safeplain, and needs two runs with the same build. The steps are in point 5f of [the short list](owner-checklist.md). "Trees, land and sea" has a new map with twelve places instead of
 nine: a river's mouth, a river and a lake are new. Its results can't be compared with those of the old map. It has been tried in a
 made-up headset only.
 
