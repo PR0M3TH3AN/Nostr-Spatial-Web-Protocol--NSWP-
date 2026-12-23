@@ -23884,7 +23884,10 @@ ${e.o.says}`;
     menu: { along: 0.103, edge: 0.031, lift: 0.0265, around: -13, tip: -11.5 },
     /**
      * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
-     * other edge must be seen above the one the menu is on before it moves there.
+     * other edge must be seen above the one the menu is on before it moves there. On the inside of the wrist the thumb's
+     * edge is home: it is the one away from the hand that presses, and on the other the menu's keys stand before the arch.
+     * There the little finger's edge must be that much higher from the first, and the menu goes home once it is less than
+     * half that.
      */
     turnOver: 0.2
   };
@@ -23919,7 +23922,8 @@ ${e.o.says}`;
     const thumb = armDot(across, z) <= 0 ? across : [-across[0], -across[1], -across[2]];
     const seenUp = armAcross([0, 1, 0], toEyes, [0, 1, 0]);
     const thumbUp = armDot(thumb, seenUp);
-    const edge = was?.edge === "little" ? thumbUp > t ? "thumb" : "little" : was?.edge === "thumb" ? thumbUp < -t ? "little" : "thumb" : thumbUp >= 0 ? "thumb" : "little";
+    const inside = seen === "inside";
+    const edge = thumbUp > (was?.edge === "little" ? inside ? -t / 2 : t : was?.edge === "thumb" || inside ? -t : 0) ? "thumb" : "little";
     const out = edge === "thumb" ? thumb : [-thumb[0], -thumb[1], -thumb[2]];
     const right = armCross(out, top);
     const flat = { right, up: out, face: top };

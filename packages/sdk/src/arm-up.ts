@@ -109,7 +109,10 @@ export const FOREARM = {
   menu: { along: 0.103, edge: 0.031, lift: 0.0265, around: -13, tip: -11.5 },
   /**
    * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
-   * other edge must be seen above the one the menu is on before it moves there.
+   * other edge must be seen above the one the menu is on before it moves there. On the inside of the wrist the thumb's
+   * edge is home: it is the one away from the hand that presses, and on the other the menu's keys stand before the arch.
+   * There the little finger's edge must be that much higher from the first, and the menu goes home once it is less than
+   * half that.
    */
   turnOver: 0.2,
 } as const;
@@ -180,7 +183,7 @@ const armTurned = (a: Vec3, b: Vec3, degrees: number): { a: Vec3; b: Vec3 } => {
  * Where the arch and the menu go on the forearm of the hand whose grip this is, seen from `head`. The same in every
  * world: console.ts places by it, and `hands()` answers it to an engine. `was` is what it chose last frame (`seen`
  * and `edge`): the other face is taken only once it is turned `turnOver` past edge-on to the eyes, and the other edge
- * once it is seen that much higher, so nothing flickers between them. Which face and which edge are the only things
+ * once it is seen that much higher (sooner, back to the thumb's edge of the inside), so nothing flickers between them. Which face and which edge are the only things
  * the eyes choose: the plane and its turn are the forearm's.
  */
 export function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?: ArmKept): ArmPlace {
@@ -205,7 +208,8 @@ export function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?
   const thumb: Vec3 = armDot(across, z) <= 0 ? across : [-across[0], -across[1], -across[2]];
   const seenUp = armAcross([0, 1, 0], toEyes, [0, 1, 0]);
   const thumbUp = armDot(thumb, seenUp);
-  const edge: ArmEdge = was?.edge === "little" ? (thumbUp > t ? "thumb" : "little") : was?.edge === "thumb" ? (thumbUp < -t ? "little" : "thumb") : thumbUp >= 0 ? "thumb" : "little";
+  const inside = seen === "inside";
+  const edge: ArmEdge = thumbUp > (was?.edge === "little" ? (inside ? -t / 2 : t) : was?.edge === "thumb" || inside ? -t : 0) ? "thumb" : "little";
   const out: Vec3 = edge === "thumb" ? thumb : [-thumb[0], -thumb[1], -thumb[2]];
   // Flat on that face, up toward that edge: right is up × face.
   const right = armCross(out, top);

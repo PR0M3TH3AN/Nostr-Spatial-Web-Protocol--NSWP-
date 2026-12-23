@@ -64,6 +64,34 @@ describe("the arch and the world's tile beside the open menu on the arm", () => 
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it("after a look at the back of the wrist, palm up again: the menu is on the far side, and a press on the arch puts it away", () => {
+    const w = worn();
+    w.pose(-0.06, -0.3, 0.32, PALM_UP);
+    w.con.press("open");
+    w.pose(-0.05, -0.3, 0.35, turn(-70, 0, 30));
+    w.pose(0.05, -0.3, 0.35, turn(-90, 30, -120));
+    w.pose(-0.06, -0.3, 0.32, PALM_UP);
+    expect(w.con.open).toBe(true);
+    expect(w.con.group.position.x, "away from the right hand").toBeLessThan(w.middle("nswp-arch").x);
+    expect(w.on(RIGHT, "nswp-world-tile")).toBe("world");
+    const hit = w.on(RIGHT, "nswp-arch");
+    expect(hit).toBe("open");
+    w.con.press(hit!);
+    expect(w.con.open).toBe(false);
+  });
+
+  it("opened with the arm held at its own side or before the body, the arch is free to the other hand", () => {
+    // Farther across than that, palm up and pointing ahead, the thumb's edge is seen well below the other: the menu is on
+    // the other for its words to stand upright.
+    for (const x of [-0.2, -0.1, 0]) {
+      const w = worn();
+      w.pose(x, -0.3, 0.32, PALM_UP);
+      w.con.press("open");
+      w.pose(x, -0.3, 0.32, PALM_UP);
+      expect([w.con.open, w.on(new THREE.Vector3(x + 0.26, 1.4, -0.1), "nswp-arch")], `the arm at ${x}`).toEqual([true, "open"]);
+    }
+  });
+
   it("through the menu's bare edge the arch is pressed; through one of its keys, the key", () => {
     const w = worn();
     w.pose(-0.06, -0.3, 0.32, PALM_UP);
