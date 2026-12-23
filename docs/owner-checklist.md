@@ -117,21 +117,6 @@ You never type an address on the Quest: each step names the menu or button.
   page is public; the small program that installs a skill with one command isn't. With a yes, the Tessera session prepares it and
   shows you what becomes public before anything goes out. With a no, people go on using the web page, and nothing breaks.
 
-- [ ] **12. May BitRelay take more messages from one home?** Answer it in the BitRelay session's own chat: "Yes, go live" or "Not now".
-  Your laptop, desktop and headset share one home connection, and Agents sends everything as private messages. Today a home may
-  send 30 a minute; it would be 120, with at most 20,000 a day. Tested, nothing is deleted, and one step takes it back. With a no,
-  Agents stays slower when a lot is going on.
-- [ ] **14. Answer BitPulse in its own chat: "Yes, all of it", "The first two", "Only the first" or "Not now".** One answer for three
-  updates, each going live once it is ready:
-  1. The direct way for your sessions to read their own app's figures, which you asked for. It adds four empty tables; the orchestrator
-     then approves the sessions' keys in your browser, as you said. It also takes in BitAgents' daily counts and the results of the
-     Forge's next speed test.
-  2. The new, easier pages for BitAgents and COMBATRIG. You have had the pictures.
-  3. The same kind of page for BitPortal, the Forge and BitBrowser, still being checked.
-
-  One thing can't be undone: once a result of the Forge's new test map is stored, BitPulse's page can't go back to today's version.
-  "Not now" is fine too: nothing breaks.
-
 ## Not ready yet, nothing to do
 
 - **The Forge: a speed test with a river mouth and a lake.** It comes with one of the next updates.
@@ -145,7 +130,9 @@ The older Quest checks are all in [owner-quest-checks.md](owner-quest-checks.md)
 
 2026-12-23, around midday:
 
-- [x] The desktop's Agents helper is updated to the version your laptop runs, and stops making up suggestions ("Yes update the desktop
+- [x] BitRelay takes 120 private messages a minute from one home, 20,000 a day; live since 16:44 UTC ("Yes, go live").
+- [x] BitPulse's three updates may go live, each once it is ready ("Yes, all of it"). The first is on its way.
+- [x] The desktop's Agents helper may be updated to the version your laptop runs, and stop making up suggestions ("Yes update the desktop
   helper").
 - [x] The desktop builds BitBrowser's updated engine in the night to 24 December, alone from about 22:00 ("Yes update engine").
 
