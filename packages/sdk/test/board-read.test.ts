@@ -1,7 +1,7 @@
 /** Whether somebody in a headset is reading a board, and where a said line goes by it (board-read.ts). */
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { BOARD_READ, boardRead, byBoard, clearBoard } from "../src/board-read.js";
+import { BOARD_READ, boardRead, byBoard, clearBoard, readingPlace } from "../src/board-read.js";
 import { kitBoard } from "../src/kit-boards.js";
 
 /** A lectern as Cyberspace's search panel: its top edge 1.15 m up, leaning back, `ahead` metres before the visitor. */
@@ -56,6 +56,33 @@ describe("what is being read", () => {
     }
     sign.removeFromParent();
     expect(boardRead([sign], new THREE.Vector3(0, 1.65, 1.6), looking(0, -0.3, -1))).toBeNull();
+  });
+
+  // Many boards drawn as one mesh (the Forge's displays): a place for each, which no renderer draws.
+  it("is one place of many, where the boards are one mesh as wide as the world", () => {
+    const scene = new THREE.Scene();
+    const places = [-20, -3, 0, 3, 20].map((x) => {
+      const place = readingPlace(1.2, 0.8);
+      place.position.set(x, 1.3, -1.2);
+      scene.add(place);
+      return place;
+    });
+    expect(places.some((p) => (p as unknown as THREE.Mesh).isMesh)).toBe(false);
+    expect(boardRead(places, STANDING, looking(0, -0.3, -1.2))).toBe(places[2]);
+    expect(boardRead(places, STANDING, looking(0, 0, 1))).toBeNull();
+    const at = new THREE.Vector3();
+    expect(byBoard(places[2]!, STANDING, at)).toBe(true);
+    expect(at.y).toBeCloseTo(1.7 + BOARD_READ.off);
+    // Turned with its board, and moved with what the board stands in.
+    const ground = new THREE.Group();
+    ground.position.set(3, 0, 0);
+    scene.add(ground);
+    ground.add(places[2]!);
+    places[2]!.rotation.y = 0.6;
+    expect(boardRead([places[2]], new THREE.Vector3(3, 1.65, 0), looking(0, -0.3, -1.2))).toBe(places[2]);
+    // Taken away as the builder edits.
+    places[2]!.removeFromParent();
+    expect(boardRead([places[2]], new THREE.Vector3(3, 1.65, 0), looking(0, -0.3, -1.2))).toBeNull();
   });
 
   it("is none that isn't drawn, and of two the one looked at", () => {

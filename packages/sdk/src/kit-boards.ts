@@ -1,5 +1,5 @@
 /**
- * The kit's own boards that a visitor reads: its panels, keyboard, library and crossing card. They name themselves here,
+ * The kit's own boards that a visitor reads: its panels, keyboard, library, crossing card and a talk's. They name themselves here,
  * hung or put away, so that nothing said comes up over one (board-read.ts).
  * Nothing but this list, so that a part with a board brings nothing else into a page.
  */

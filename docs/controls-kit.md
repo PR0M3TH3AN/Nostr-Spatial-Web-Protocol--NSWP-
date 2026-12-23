@@ -71,7 +71,20 @@ ever, but over the board's top edge; under a board too tall to look up over. A
 wall of text that fills the view has it on the board, as high as is
 comfortable. The line about the menu waits as well: until no board has been in
 the way for half a second, or for half a minute at most. The kit's panels,
-keyboard, library and crossing card count by themselves.
+keyboard, library, crossing card and the panel of a talk count by themselves.
+
+A hidden object doesn't count. Where many boards are drawn as one mesh, don't
+name the mesh: its box is the whole place. Name a `readingPlace(width, height)`
+(`nswp-sdk/three`) for each instead, in metres. Put it where the board is and
+turned as it is, in the scene. It is never drawn, and dozens are fine:
+
+```ts
+const place = readingPlace(1.2, 0.8);
+place.position.copy(board.at);
+place.quaternion.copy(board.turn);
+scene.add(place);
+const stop = kit.readable(place); // or return it from `reading`
+```
 
 A world on our own page has its signs (`kit.sign`) counted, and names any other
 board with `kit.readable(board)`; a scene made from the template, with
