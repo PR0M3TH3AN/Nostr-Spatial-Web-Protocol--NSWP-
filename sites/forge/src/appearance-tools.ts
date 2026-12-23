@@ -1143,12 +1143,14 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     slider("fg-day-bearing", "Sun path", () => !d(), () => state().azimuth,
       (n) => change(s => { s.azimuth = n; }), 359, 0, n => n + "°");
     add({
-      id: "fg-day-shadow", label: "Cached sun shadows",
+      id: "fg-day-shadow", label: "Sun shadows",
+      // The deep light casts them by itself.
+      hidden: () => !!d() && !d()!.space && state().light !== "soft",
       on: () => !!d()?.shadows,
       act: () => set({ shadows: !d()?.shadows }),
     });
     add({ id: "fg-day-info", kind: "line", act() {},
-      label: () => d() ? "Time sets the light and sky. Walk to see shadows." : "Flat sky active. Set a time or adjust clouds to switch to daylight." });
+      label: () => d() ? "Time sets the light and sky. Shadows show when you walk." : "Flat sky active. Set a time or adjust clouds to switch to daylight." });
     const weather = () => state().climate;
     const space = () => !!d()?.space;
     const body = () => d()?.body ?? "Moon";

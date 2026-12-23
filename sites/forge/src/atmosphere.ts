@@ -176,7 +176,9 @@ export class Atmosphere {
     u.skyLight.value.set(sky.lit, sky.glow, 13 / (d.scale + 12));
     u.cloudTint.value.copy(sky.cloudTint);
     u.glare.value = sky.glare;
-    this.requested = d.shadows && this.sun.intensity > 0;
+    // The deep light always casts them; the soft one and an airless world have their own switch. Under a sky so overcast
+    // that hardly any would show, none are drawn.
+    this.requested = (sky.deep ? sky.shade > .2 : d.shadows) && this.sun.intensity > 0;
     const key = [s.azimuth, d.minutes].join("/");
     if (key !== this.shadowKey) this.invalidate();
     this.shadowKey = key;

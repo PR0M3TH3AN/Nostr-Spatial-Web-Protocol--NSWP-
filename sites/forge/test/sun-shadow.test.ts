@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import * as T from "three";
 import { Atmosphere } from "../src/atmosphere.js";
-import { noon } from "../src/environment.js";
+import { noon, type Climate } from "../src/environment.js";
 import { fadedShadow, onShadowPoints } from "../src/shadow-edge.js";
 import { studio } from "../src/voxel/studio.js";
 
@@ -43,4 +43,16 @@ it("thins the sun's shadow out before its edge, and leaves a lamp's alone", () =
   const chunk = T.ShaderChunk.shadowmap_pars_fragment, point = chunk.slice(chunk.indexOf("float getPointShadow"));
   expect(chunk.split("shadowIntensity * thin").length - 1).toBe(3); expect(point).not.toContain("thin");
   expect(() => fadedShadow("void main() {}")).toThrow();
+});
+
+it("casts shadows in every world in the deep light, and leaves the others their switch", () => {
+  const casts = (more: object, light?: "soft", climate?: Climate, minutes = 720) => {
+    const sun = new T.DirectionalLight(), a = new Atmosphere(new T.Scene(), new T.Group(), sun, new T.HemisphereLight());
+    a.apply({ ...studio(), atmosphere: { ...noon, minutes, ...more }, ...(light ? { light } : {}), ...(climate ? { climate } : {}) }, new T.Color(), new T.Vector4());
+    const seen = (overview: boolean) => { a.before({ shadowMap: { enabled: false } } as T.WebGLRenderer, overview); return sun.castShadow; };
+    expect(seen(true)).toBe(false); return seen(false);
+  };
+  expect([casts({}), casts({}, "soft"), casts({ shadows: true }, "soft"), casts({ space: true }), casts({ space: true, shadows: true })]).toEqual([true, false, true, false, true]);
+  expect(casts({}, undefined, undefined, 0)).toBe(false);
+  expect(casts({}, undefined, { kind: "Rain", amount: 100, fog: 65, channel: 0, sound: 0 })).toBe(false);
 });
