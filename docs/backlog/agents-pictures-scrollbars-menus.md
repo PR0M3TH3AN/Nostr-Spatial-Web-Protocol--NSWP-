@@ -68,10 +68,18 @@
   Blossom holds only sealed bytes.
 - **State:** live since 22 December 19:10 for the laptop's sessions (nswp-agents 284 and 287, D393; BitPortal 701 and 702; the
   laptop's helper restarted at 18:40). The desktop's helper still has to be updated: until then its pictures show buttons.
-  **Not yet seen working** in the owner's own page, nor on a Quest. A page opened before that has to be loaded again.
+  Looked at in the owner's Brave at 22:52: smaller pictures show by themselves; the one over 60 KB was broken (below). Not
+  tried on a Quest. A page opened before that has to be loaded again.
 - **Sending a picture** asked for BitLogin's permission again and again: mended, live since 21:19 (BitPortal 708).
-- **A picture a reply only names by its path** (asked the same evening): nswp-agents 288, D397, tested, not merged on
-  22 December 21:40. It needs the helper's next restart.
+- **A picture a reply only names by its path** (asked the same evening): nswp-agents 288, D397, live for the laptop's
+  sessions since 21:41, and seen in the owner's Brave. The desktop's helper takes it with its one restart, together with
+  the move to BitRelay, on the owner's yes.
+- **Pictures over 60 KB were broken** where a computer has ffmpeg: the smaller copy it made said a size of 0, and Brave draws
+  no such picture. nswp-agents 289, not merged on 22 December 23:20. It needs the helper's restart.
+- **The owner's own pictures** showed only in the tab that sent them; after a reload, or on another device, there was a card
+  without the picture. Built, not merged: branch `bitagents/your-pictures` in nswp-agents (D398) and in BitPortal. One
+  sent from the panel shows for the day it is kept on the computer. One put in with the Claude app shows as well. BitPortal's
+  half also says so when a picture can't be drawn, instead of the browser's broken sign.
 - **Not as asked yet** (agents-files-in-my-own-servers.md): they are held on Blossom for a day under the computer's own key, not in the owner's own Files. Only
   BitLogin can write there, with a press each time. After a day the computer sends them again, if it still has them.
-- **Left:** Codex's pictures, clips, and the pictures the owner put in (shown as "[picture]").
+- **Left:** Codex's pictures, and clips.
