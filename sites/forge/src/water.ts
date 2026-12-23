@@ -7,7 +7,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { WaterFX } from "./environment.js";
 import type { Paint, WaterStyle } from "./catalog.js";
 import { waterHeight, type Landscape } from "./landscape.js";
-import { currentOf, drawnWater, isRiver, oceanRing, openSea, partAt, partsOf, stillOf, waterGeometry } from "./water-geometry.js";
+import { currentOf, drawnWater, isMixed, isRiver, oceanRing, openSea, partAt, partsOf, stillOf, waterGeometry } from "./water-geometry.js";
 import { waterWays, type OwnBodies, type SeaLakes } from "./own-bodies.js";
 import type { OwnWater } from "./own-waters.js";
 import { Look } from "./water-look.js";
@@ -382,7 +382,7 @@ export class Water {
     const calm = this.looks[stillOf(part)]!, flow = this.looks[currentOf(part)]!, { base } = this;
     let m = this.parts.get(part);
     if (!m) {
-      const mixed = !isRiver(part) && calm !== flow, look = isRiver(part) ? flow : calm;
+      const mixed = isMixed(part), look = isRiver(part) ? flow : calm;
       m = new T.ShaderMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true, vertexShader: base.vertexShader, fragmentShader: base.fragmentShader,
         defines: { ...base.defines, ...(mixed ? { OWN: 1 } : {}) } });
       m.uniforms = { ...base.uniforms, basin: { value: calm.still }, stream: { value: flow.current }, heading: { value: look.heading }, froth: { value: new T.Vector2() },

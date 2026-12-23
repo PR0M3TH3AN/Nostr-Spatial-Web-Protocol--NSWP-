@@ -34,8 +34,9 @@ function pieces(page: ChannelPage): Pieces {
       for (let x = 0, a = page.at(page.x, page.z + z); x < W; x++, a++, k++) {
         const h = levels[a]!;
         if (h === DRY) continue;
-        const river = moving(page, a), joins = (o: number, b: number) => found[o]! && moving(page, b) === river && (river || Math.abs(levels[b]! - h) <= STEP) ? found[o]! : 0;
-        const left = x ? joins(k - 1, a - 1) : 0, up = z ? joins(k - W, a - page.side) : 0;
+        const river = flow[2 * a] !== 0 || flow[2 * a + 1] !== 0, b = a - page.side;
+        const left = x && found[k - 1] && (flow[2 * a - 2] !== 0 || flow[2 * a - 1] !== 0) === river && (river || Math.abs(levels[a - 1]! - h) <= STEP) ? found[k - 1]! : 0;
+        const up = z && found[k - W] && (flow[2 * b] !== 0 || flow[2 * b + 1] !== 0) === river && (river || Math.abs(levels[b]! - h) <= STEP) ? found[k - W]! : 0;
         if (left && up && left !== up) { const p = root(same, left), q = root(same, up); same[Math.max(p, q)] = Math.min(p, q); }
         found[k] = left || up || (same.push(same.length), same.length - 1);
       }

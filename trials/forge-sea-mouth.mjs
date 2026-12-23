@@ -62,7 +62,7 @@ try {
   await go(-7, 2, -11, -6); await pic("1-mouth");
   if (OWN) {
     const all = () => ev(() => { const w = window.__forge.it().blockout.water, m = w.mesh.material, hex = (u) => (u.waterColor ?? u.calmColor).value.getHexString(); return { parts: w.mesh.geometry.userData.parts, sea: hex(w.rollingMesh.material.uniforms), found: w.own.found }; });
-    const now = await all(); check("each water is found, and drawn in parts", now.parts?.includes(1) && now.parts.length > 4 && now.found[1], now);
+    const now = await all(); check("each water is found, and drawn in parts", now.parts?.includes(1) && now.parts.length > 3 && now.found[1], now);
     await go(20, 1, 12, -5); await pic("own-river"); await go(8, 13, 1, 20); await pic("own-pool"); await go(-4, 12, -20, 0); await pic("own-sea");
     const wave = await ev(() => { const w = window.__forge.it().blockout.water, out = []; for (let i = 0; i < 40; i++) out.push(w.surfaceLevel(2000 + i * 60, 20000) - 2000); return Math.max(...out) - Math.min(...out); });
     check("what floats on the pool rides its own waves", wave > 40 && wave < 260, wave);

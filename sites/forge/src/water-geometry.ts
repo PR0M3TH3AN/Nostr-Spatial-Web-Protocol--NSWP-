@@ -200,10 +200,11 @@ const built = new WeakMap<T.BufferGeometry, { swell: boolean; side: number; besi
  * A part of the surface with settings of its own: which entry its still water follows, and which its current. Both, because
  * a river's waves turn into the lake's over two metres. 0 for the world's.
  */
-export const partOf = (still: number, current: number, river = false) => still + 64*current + (river && (still || current) ? 4096 : 0);
+const RIVER = 4096, MIXED = 8192;
+export const partOf = (still: number, current: number, where: 0 | typeof RIVER | typeof MIXED = 0) => still + 64*current + (still || current ? where : 0);
 export const stillOf = (part: number) => part%64, currentOf = (part: number) => Math.floor(part/64)%64;
-/** A river's own cells have its colours. Still water near it turns from its own into them. */
-export const isRiver = (part: number) => part>=4096;
+/** A river's own cells have its colours. Only still water within two metres of it turns from its own into them. */
+export const isRiver = (part: number) => !!(part & RIVER), isMixed = (part: number) => !!(part & MIXED);
 /** The parts of a surface, one for each of its groups. Undefined where all of it has the world's settings. */
 export const partsOf = (g: T.BufferGeometry) => g.userData.parts as number[] | undefined;
 function setParts(g: T.BufferGeometry, runs: Iterable<[number, { at: number; count: number }]>) {
@@ -216,7 +217,7 @@ function setParts(g: T.BufferGeometry, runs: Iterable<[number, { at: number; cou
 function cellPart(page: ChannelPage, own: OwnBodies, i: number, j: number, near: Uint8Array | null) {
   const N=page.side, x=page.x+i-page.halo, z=page.z+j-page.halo, a=i+j*N, river=moving(page,a), id=own.of(x,z);
   // Only where still water and a current meet does the other one's waves matter.
-  if (!near || !(river || own.rivers && easing(page,a,near))) return river ? partOf(0,id,true) : id;
+  if (!near || !river && !(id || own.rivers) || !river && !easing(page,a,near)) return river ? partOf(0,id,RIVER) : id;
   const far=river?1:EASE;
   let best=Infinity, other=0;
   for (let v=Math.max(0,j-far);v<=Math.min(N-1,j+far);v++) for (let u=Math.max(0,i-far);u<=Math.min(N-1,i+far);u++) {
@@ -224,7 +225,7 @@ function cellPart(page: ChannelPage, own: OwnBodies, i: number, j: number, near:
     if (d>=best || page.levels[b]===DRY || moving(page,b)===river) continue;
     best=d; other=own.of(x+u-i,z+v-j);
   }
-  return river ? partOf(other,id,true) : partOf(id,other);
+  return river ? partOf(other,id,RIVER) : partOf(id,other,MIXED);
 }
 /** Which settings the water is drawn with at a point, in metres. */
 export function partAt(plan: Landscape, own: OwnBodies, x: number, z: number) {

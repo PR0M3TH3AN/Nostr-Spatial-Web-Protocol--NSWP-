@@ -5,7 +5,7 @@ import { OwnBodies } from "../src/own-bodies.js";
 import type { OwnWater } from "../src/own-waters.js";
 import { waters as looks, type Paint } from "../src/catalog.js";
 import { waves } from "../src/environment.js";
-import { currentOf, isRiver, partsOf, stillOf, waterBuffers, waterFromBuffers, waterGeometry } from "../src/water-geometry.js";
+import { currentOf, isMixed, isRiver, partsOf, stillOf, waterBuffers, waterFromBuffers, waterGeometry } from "../src/water-geometry.js";
 import { swellAt } from "../src/swell.js";
 import { Water } from "../src/water.js";
 import type { WorldKit } from "../../shared/world.js";
@@ -45,8 +45,8 @@ it("draws the same triangles, only sorted by whose settings they have", () => {
     // The lake by itself, the river by itself, and each where it turns into the other or into the world's lake.
     expect(parts.some((p) => stillOf(p) === 1 && !currentOf(p))).toBe(true);
     expect(parts.some((p) => isRiver(p) && currentOf(p) === 2)).toBe(true);
-    expect(parts).toContain(1 + 64 * 2);
-    expect(parts).toContain(64 * 2);
+    expect(parts.some((p) => isMixed(p) && stillOf(p) === 1 && currentOf(p) === 2)).toBe(true);
+    expect(parts.some((p) => isMixed(p) && stillOf(p) === 0 && currentOf(p) === 2)).toBe(true);
     expect(parts.length).toBeLessThan(9);
     for (const [key, part] of all) {
       const [x, , z] = key.split(" ").map((c) => c.split(",").map(Number)).reduce((s, c) => s.map((v, i) => v + c[i]! / 3), [0, 0, 0]);
@@ -77,11 +77,12 @@ it("gives a lake its own look and waves, and what floats there rides them", () =
   const plan = land(twoLakes), still = { ...waves.Ocean, height: 300, noise: 0 };
   const own: OwnWater[] = [{ x: -15000, z: 0, look: "Marsh", deep: 0x102030, fx: { still, heading: 180, clarity: 20 } }];
   const water = drawn(plan, own), { mesh } = inside(water), parts = partsOf(mesh.geometry)!, all = mesh.material as T.ShaderMaterial[];
-  const lake = all[parts.indexOf(1)]!.uniforms, world = all[parts.indexOf(0)]!.uniforms;
-  expect(lake.calmColor.value.getHex()).toBe(looks.Marsh[0]);
-  expect(lake.calmDepth.value.getHex()).toBe(0x102030);
-  expect(lake.streamColor.value.getHex()).toBe(looks.Lagoon[0]);
-  expect(lake.calmOptics.value.x).toBeCloseTo(0.2);
+  const lake = all[parts.indexOf(1)]!.uniforms, world = all[parts.indexOf(0)]!.uniforms, join = all[parts.findIndex(isMixed)]!.uniforms;
+  expect(lake.waterColor.value.getHex()).toBe(looks.Marsh[0]);
+  expect(lake.depthColor.value.getHex()).toBe(0x102030);
+  expect(lake.optics.value.x).toBeCloseTo(0.2);
+  // Within two metres of the world's river it turns into the river's.
+  expect([join.calmColor.value.getHex(), join.streamColor.value.getHex()]).toEqual([looks.Marsh[0], looks.Lagoon[0]]);
   expect(world.waterColor.value.getHex()).toBe(looks.Lagoon[0]);
   // Everything else is one and the same for both, and stays so.
   for (const name of ["submerged", "sunlight", "shoreMap", "clockS", "surface"]) expect(lake[name], name).toBe(world[name]);
@@ -92,7 +93,7 @@ it("gives a lake its own look and waves, and what floats there rides them", () =
   // A change of colour only paints it.
   const before = mesh.geometry;
   water.configure({}, 90, [{ ...own[0]!, shallow: 0xff8800 }]);
-  expect(lake.calmColor.value.getHex()).toBe(0xff8800);
+  expect(lake.waterColor.value.getHex()).toBe(0xff8800);
   expect(inside(water).mesh.geometry).toBe(before);
   // Given back, the world draws as if it had never been.
   water.configure({}, 90);
@@ -125,7 +126,7 @@ it("finds where the ground closes a lake in at the sea's level, and draws it by 
     const parts = partsOf(seen.mesh.geometry)!;
     expect(parts).toContain(1);
     const [, m] = parts.map((p, i) => [p, (seen.mesh.material as T.ShaderMaterial[])[i]!] as const).find(([p]) => p === 1)!;
-    expect(m.uniforms.calmColor.value.getHex()).toBe(looks.Marsh[0]);
+    expect(m.uniforms.waterColor.value.getHex()).toBe(looks.Marsh[0]);
     // Beside a rolling sea it lies on a surface of its own.
     if ("surf" in fx) expect([water.coast.reach.at(17, 0, 64), water.coast.reach.at(-9, 0, 64)]).toEqual([{ waves: 0, share: 0 }, { waves: 1, share: 1 }]);
     // What floats stands on the triangles that are drawn.
