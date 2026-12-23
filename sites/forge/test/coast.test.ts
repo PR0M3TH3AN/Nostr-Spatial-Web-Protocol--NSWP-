@@ -213,3 +213,22 @@ it("grades a steep reach into the shared bed and shares corners down the sloping
   expect(samples.size).toBe(7);
   g.dispose();
 });
+
+it("gives a puddle no surf: small or shallow water counts as far from land, and every larger water keeps its shore",()=>{
+  const plan=(marks:Mark[])=>{const l=new Landscape();l.compile({...studio(),marks},[],()=>true);return l;};
+  const pond=(x:number,radius:number):Mark=>({kind:"pond",natural:true,after:0,points:[[x,0,4000]],radius,depth:900});
+  const read=(marks:Mark[],deep:number)=>{
+    const c=new Coast(new T.Group());
+    c.update(plan(marks),()=>4000-deep);
+    return (x:number,z:number)=>c.data[2*(Math.floor((x+32000)/500)+128*Math.floor((z+32000)/500))+1];
+  };
+  // A lake eight metres wide beside a puddle of two and a half.
+  const both=read([pond(-12000,4000),pond(12000,1250)],900);
+  expect(both(12000,0)).toBe(255);
+  expect(both(-12000,0)).toBeLessThan(200);
+  expect(both(-15500,0)).toBeGreaterThan(0);
+  expect(both(-15500,0)).toBeLessThan(60);
+  // The same lake with ten centimetres of water in it.
+  expect(read([pond(-12000,4000)],100)(-12000,0)).toBe(255);
+  expect(read([pond(-12000,4000)],400)(-15500,0)).toBeLessThan(60);
+});

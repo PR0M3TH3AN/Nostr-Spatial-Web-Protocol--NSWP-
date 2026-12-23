@@ -59,7 +59,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   const roads={value:null as T.DataTexture|null},roadOn={value:false},streetColors=streets.map(k=>new T.Color(pavements[k]));
   const map = { value: null as T.DataTexture|null }, enabled={value:false};
   const kind=new T.Vector4(-1,0,0,0),climate=new T.Vector4(), geological=new T.Color(), sediment=new T.Color(), carpet=new T.Color(), accent=new T.Color();
-  const shoreColor=new T.Color(),bedColor=new T.Color(),surfaceStyle=new T.Vector2();
+  const paleSand=new T.Color(0xcdbd9c),shoreColor=new T.Color(),bedColor=new T.Color(),surfaceStyle=new T.Vector2();
   const beach=new T.Color(), lake=new T.Color();
   const grass = new T.Color(),
     rock = new T.Color(),
@@ -315,29 +315,53 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
         float extent=1.-smoothstep(worldWidth*.5,worldWidth*.5+.25,max(abs(p.x),abs(p.z)));
         // Filter leaf litter but never interpolate a dry cell's height
         // into water. Only wet areas need the exact elevation lookup.
-        if(mask.a>0.)mask.a=texelFetch(forgeLayers,ivec2(cell),0).a;
+        float laid=1.;
+        if(mask.a>0.){
+          float soft=mask.a;
+          mask.a=texelFetch(forgeLayers,ivec2(cell),0).a;
+          // Beside the last of a lake's or river's cells, the level comes from them, and how many of them are near tells how
+          // far the shore still goes: it ends in a line, not in the cells' own corners. Beyond them there is no level, or
+          // the sea's, deep under the ground.
+          if(abs(soft-mask.a)>.004){
+            ivec2 at=ivec2(floor(cell-.5));
+            vec4 around=vec4(texelFetch(forgeLayers,at,0).a,texelFetch(forgeLayers,at+ivec2(1,0),0).a,
+              texelFetch(forgeLayers,at+ivec2(0,1),0).a,texelFetch(forgeLayers,at+ivec2(1,1),0).a);
+            float top=max(max(around.x,around.y),max(around.z,around.w)),low=min(min(around.x,around.y),min(around.z,around.w));
+            float ends=1.-smoothstep(-.9,-.65,low*31.875-8.-p.y);
+            if(ends>0.&&top>.006){
+              laid=1.-ends*(1.-smoothstep(.12,.8,(soft-low)/(top-low)+.5*fleck));
+              mask.a=top;
+            }
+          }
+          if(mask.a<.006)laid=0.;
+        }
         float needles=smoothstep(.0,1.,mask.b*(1.55+fleck*.72))*smoothstep(.18,.65,vUp)*extent;
         vec3 litter=mix(earth,vec3(.49,.245,.062),.34+.24*turf.g)*(.45+.7*turf.g);
         stackWeight*=1.-needles*.85;
         diffuseColor.rgb=mix(diffuseColor.rgb,litter,needles*.85);
 
         if(mask.a>0.){
-          float depth=mask.a<.006?-.31:mask.a*31.875-8.-p.y;
+          float depth=mask.a*31.875-8.-p.y;
           vec2 grit=mix(vec2(.68+.56*turf.r+.15*bed.g),vec2(.44+.8*bed.g+.25*seam.r),forgeStyle);
           vec3 silt=mix(forgeBottom*grit.y,forgeDeep,.21+.28*smoothstep(.6,3.,depth));
           vec3 bank=mix(forgeShore*grit.x,strata,.48*slope);
-          stackWeight*=1.-smoothstep(-.64,-.4,depth+fleck);
-          if(depth+fleck>-.4){
-            stackWeight=smoothstep(-.4,-.12,depth+fleck)*smoothstep(.0,.25,abs(depth+fleck-.15));
+          // The shore reaches further up the bank here than there, a few metres apart, and hardly at all where it is steep.
+          float lap=sin(p.x*.47+1.7*sin(p.z*.29))*sin(p.z*.41+1.3*sin(p.x*.23));
+          float reach=(.23+.36*lap)*smoothstep(.5,.93,vUp);
+          laid*=max(smoothstep(-reach-.1,-reach+.08,depth+.6*fleck),smoothstep(-.05,.08,depth));
+          stackWeight*=1.-smoothstep(-.64,-.4,depth+fleck)*laid;
+          if(depth+fleck>-.4&&laid>.5){
+            stackWeight=smoothstep(-.4,-.12,depth+fleck)*smoothstep(.0,.25,abs(depth+fleck-.15))*smoothstep(.5,.9,laid);
             terrainCoverage=1.;
             coatSlot=depth+fleck>.15?6:5;
           }
           float glint=smoothstep(.78,.97,1.-abs(turf.g+seam.r-1.)*2.);
           float fringe=depth+fleck+.12*(seam.r-.5);
-          bank*=1.-.31*smoothstep(-.31,.01,fringe);
+          // Dry and pale at the top, dark where the water has just been.
+          bank*=mix(1.08,.56,smoothstep(-.26,-.01,fringe));
           bank=mix(bank,strata*.82,.28*smoothstep(.62,.83,turf.g+.17*bed.r));
           vec3 shore=mix(bank,silt*(.85+.32*glint),smoothstep(-.18,.48,fringe));
-          diffuseColor.rgb=mix(diffuseColor.rgb,shore,smoothstep(-.64,-.17,depth+fleck));
+          diffuseColor.rgb=mix(diffuseColor.rgb,shore,smoothstep(-.64,-.17,depth+fleck)*laid);
         }
         if(hasPaint){
           // Hardware-filter the four weights together. The second page
@@ -466,6 +490,8 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       streets.forEach((k,i)=>streetColors[i].setHex(f?.[k]?.color??pavements[k]));
       const shore=w?.shore??auto.shore,bottom=w?.bed??auto.bed;
       shoreColor.setHex(f?.shore?.color??mineralColors[shore]);
+      // Sand nobody gave a colour of their own is pale. As ripples elsewhere it keeps its own.
+      if(f?.shore?.color===undefined && shore==="ripples")shoreColor.lerp(paleSand,.62);
       bedColor.setHex(f?.bed?.color??mineralColors[bottom]);
       surfaceStyle.set(+stones.some(v=>v===shore),+stones.some(v=>v===bottom));
       const g=p.geology??highland,angle=heading*Math.PI/180;

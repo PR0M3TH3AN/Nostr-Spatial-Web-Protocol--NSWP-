@@ -239,7 +239,8 @@ export class Water {
         float foam=rush*(.16+.61*streak+.2*crest);
         foam*=1.+.4*pattern.y;
         foam=max(foam,mix(froth.x,froth.y,channelMix)*smoothstep(.56,.85,lace)*(.45+.55*crest));
-        float dist=min(coast.y*7.97,depth*5.);
+        // Eight metres from land, or in a puddle, water that is merely shallow is no shore.
+        float dist=mix(min(coast.y*7.97,depth*5.),coast.y*7.97,smoothstep(.93,1.,coast.y));
         float front=dist/optics.z+.37*(lace-.5);
         float surf=0.;
         if(front<1. && optics.y>0.){
