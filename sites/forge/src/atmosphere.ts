@@ -15,6 +15,9 @@ export class Atmosphere {
   private shift = new T.Matrix4();
   private shadowKey = "";
   private requested = false;
+  /** From the middle of the sun's shadow to the sun, in metres, and where that middle is. */
+  private readonly aim = new T.Vector3();
+  private readonly centre = new T.Vector3();
   private state?: Studio;
   private reflectionColor = new T.Color();
   private sunlight = new T.Vector4();
@@ -136,8 +139,9 @@ export class Atmosphere {
       this.fill.color.setHex(0xf3f7ff);
       this.sun.intensity = s.sun / 100;
       this.fill.intensity = s.fill / 100;
-      this.sun.position.setFromSphericalCoords(90, ((90 - s.elevation) * Math.PI) / 180, (s.azimuth * Math.PI) / 180);
-      u.sunDir.value.copy(this.sun.position).normalize();
+      this.aim.setFromSphericalCoords(90, ((90 - s.elevation) * Math.PI) / 180, (s.azimuth * Math.PI) / 180);
+      this.place();
+      u.sunDir.value.copy(this.aim).normalize();
       u.horizon.value.copy(this.airColor);
       u.zenith.value.copy(this.airColor);
       u.coverage.value = 0;
@@ -148,7 +152,8 @@ export class Atmosphere {
     this.celestial.apply(d, sky.glare, sky.lit);
     this.exposure = sky.exposure;
     this.light.copy(sky.light);
-    this.sun.position.copy(sun).multiplyScalar(90);
+    this.aim.copy(sun).multiplyScalar(90);
+    this.place();
     this.sun.intensity = sky.sunPower;
     this.sun.color.lerp(new T.Color(0xff9152), sky.glow);
     this.fill.color.copy(sky.fill);
@@ -170,6 +175,21 @@ export class Atmosphere {
     const key = [s.azimuth, d.minutes].join("/");
     if (key !== this.shadowKey) this.invalidate();
     this.shadowKey = key;
+  }
+  private place() {
+    this.sun.target.position.copy(this.centre);
+    this.sun.position.copy(this.centre).add(this.aim);
+  }
+  /**
+   * The sun's shadow covers 94 metres. In a wider world it goes along with the visitor, in steps, so that it is drawn again
+   * only after a walk of 12 metres and not in every frame. `eye` is in the world's own metres.
+   */
+  follow(eye: T.Vector3, half: number) {
+    if (half <= 47) { if (this.centre.lengthSq()) { this.centre.set(0, 0, 0); this.place(); this.invalidate(); } return; }
+    if (this.centre.distanceToSquared(eye) < 144) return;
+    this.centre.copy(eye).round();
+    this.place();
+    this.invalidate();
   }
   invalidate() {
     this.sun.shadow.needsUpdate = true;
@@ -207,7 +227,7 @@ export class Atmosphere {
       visible: this.dome.visible, exposure:this.exposure,
       phase: this.celestial.phase, space: u.airless.value, rings: u.ringed.value, stars: u.starPower.value,
       sun: u.sunDir.value.clone().applyQuaternion(this.dome.quaternion).toArray(),
-      light: this.sun.position.clone().normalize().applyQuaternion(this.model.quaternion).toArray(),
+      light: this.aim.clone().normalize().applyQuaternion(this.model.quaternion).toArray(),
       sunPower: this.sun.intensity, fillPower: this.fill.intensity, clouds: u.coverage.value,
       horizon: u.horizon.value.toArray(), zenith: u.zenith.value.toArray(),
       reflection: this.reflectionColor.toArray(), fog: this.haze.color.toArray(),
