@@ -123,7 +123,7 @@ describe("notes between a home and a Bridge", () => {
     expect(openBridgeSignal(note, SESSION, bridge, T - 61)).toBeNull();
     expect(openBridgeSignal(note, SESSION, owner, T + 1)).toBeNull();
     expect(openBridgeSignal({ ...note, content: "x" }, SESSION, bridge, T + 1)).toBeNull();
-    for (const bad of [{ t: "open", sdp: "v=0" }, { t: "open", grant, sdp: "" }, { t: "answer", sdp: "x".repeat(20001) }, { t: "refused" }, { t: "run", command: "rm" }, "open", null]) {
+    for (const bad of [{ t: "open", sdp: "v=0" }, { t: "open", grant, sdp: "v=0", back: "short" }, { t: "open", grant, sdp: "" }, { t: "answer", sdp: "x".repeat(20001) }, { t: "refused" }, { t: "run", command: "rm" }, "open", null]) {
       const event = buildBridgeSignal(bridge, SESSION, bridge, bad as never, { createdAt: T });
       expect(openBridgeSignal(event, BRIDGE, bridge, T + 1), JSON.stringify(bad).slice(0, 40)).toBeNull();
     }
@@ -153,6 +153,14 @@ describe("the channel", () => {
     expect(parseBridgeControl('{"t":"ready","name":"desk","speech":true}')).toEqual({ t: "ready", name: "desk", speech: true });
     expect(parseBridgeControl('{"t":"ready","name":"desk","speech":"yes"}')).toEqual({ t: "ready", name: "desk", speech: false });
     expect(parseBridgeControl('{"t":"exit","code":0}')).toEqual({ t: "exit", code: 0 });
+    expect(parseBridgeControl('{"t":"size","cols":120,"rows":40,"keep":true}')).toEqual({ t: "size", cols: 120, rows: 40, keep: true });
+    expect(parseBridgeControl('{"t":"end"}')).toEqual({ t: "end" });
+    expect(parseBridgeControl('{"t":"take","place":0}')).toEqual({ t: "take", place: 0 });
+    const back = "ab".repeat(32);
+    expect(parseBridgeControl(`{"t":"ready","name":"desk","back":"${back}","keptSec":1800,"past":12}`)).toEqual({ t: "ready", name: "desk", speech: false, back, keptSec: 1800, past: 12 });
+    expect(parseBridgeControl('{"t":"ready","name":"desk","back":"short","keptSec":1800}')).toEqual({ t: "ready", name: "desk", speech: false });
+    expect(parseBridgeControl('{"t":"kept","list":[{"place":2,"gone":60.4,"left":1740},{"place":9,"gone":1,"left":1},{"place":1},null]}')).toEqual({ t: "kept", list: [{ place: 2, gone: 60, left: 1740 }] });
+    for (const bad of ['{"t":"take"}', '{"t":"take","place":1.5}', '{"t":"take","place":-1}', '{"t":"kept"}']) expect(parseBridgeControl(bad), bad).toBeNull();
     expect(parseBridgeControl('{"t":"here","extra":1}')).toEqual({ t: "here" });
     for (const bad of ['{"t":"run","command":"rm -rf ~"}', '{"t":"size","cols":"80","rows":24}', '{"t":"exit"}', "[]", "null", "not json", `{"t":"ready","name":"${"x".repeat(2000)}"}`]) expect(parseBridgeControl(bad), bad.slice(0, 30)).toBeNull();
   });

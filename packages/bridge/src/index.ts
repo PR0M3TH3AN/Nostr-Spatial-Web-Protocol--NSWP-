@@ -26,6 +26,8 @@ const HELP = `nswp-bridge: a terminal on this computer, opened from your home.
   --transcribe "<cmd>"    or with any command: it is given a .wav file, and prints the words
   --world <address>       a world you are building: its page may open a terminal here too,
                           when you bring your terminals to it from your home. Say it once per world
+  --keep <minutes>        when a page goes without a word, what its terminal runs goes on for
+                          this long, to be taken up again (default 30; 0 ends it at once)
   --allow-for <minutes>   after you say yes once, don't ask again for this long
   --relays <a,b,c>        where to be found (default: the four NSWP uses)
   --home <address>        your home, for the pairing link
@@ -42,7 +44,7 @@ function fail(message: string): never {
 const worldsAsked: string[] = [];
 function parse(argv: string[]) {
   const o: Record<string, string | boolean> = {};
-  const takes = new Set(["owner", "command", "cwd", "allow-for", "relays", "home", "dir", "voice-model", "transcribe"]);
+  const takes = new Set(["owner", "command", "cwd", "keep", "allow-for", "relays", "home", "dir", "voice-model", "transcribe"]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (!a.startsWith("--")) fail(`Unexpected "${a}".\n\n${HELP}`);
@@ -108,6 +110,8 @@ function main() {
 
   const allowFor = typeof args["allow-for"] === "string" ? Number(args["allow-for"]) : 0;
   if (!Number.isFinite(allowFor) || allowFor < 0 || allowFor > 24 * 60) fail("--allow-for is a number of minutes, at most 1440.");
+  const keep = typeof args.keep === "string" ? Number(args.keep) : 30;
+  if (!Number.isFinite(keep) || keep < 0 || keep > 12 * 60) fail("--keep is a number of minutes, at most 720.");
   const plain = typeof args.command === "string" ? ["/bin/sh", "-c", args.command] : [process.env.SHELL || "/bin/sh", "-l"];
   // With tmux each of the few terminals is a lasting one of its own, found again by who opened it and its number.
   const command = args.tmux ? (slot: number, world?: string) => ["tmux", "new-session", "-A", "-s", lastingTerminal(slot, world)] : plain;
@@ -141,6 +145,17 @@ function main() {
   let waiting: ((yes: boolean) => void) | null = null;
   let nobody = false;
   lines.on("line", (line) => {
+    // What runs on without a page can be seen and ended here, also while a question waits for its answer.
+    const said = /^\s*(kept|end\s+(\d+))\s*$/i.exec(line);
+    if (said) {
+      if (said[2]) {
+        if (!bridge.end(Number(said[2]))) console.log(`[${stamp()}] Nothing is kept as number ${said[2]}. Type kept to see what is.`);
+        return;
+      }
+      const list = bridge.kept();
+      console.log(list.length ? list.map((x) => `  ${x.number}  ${x.label}, for ${Math.max(1, Math.round(x.leftMs / 60_000))} min more. Type end ${x.number} to end it now.`).join("\n") : "  Nothing is kept: every terminal has its page.");
+      return;
+    }
     const answer = waiting;
     waiting = null;
     answer?.(/^y(es)?$/i.test(line.trim()));
@@ -175,16 +190,18 @@ function main() {
     command,
     cwd,
     allowForSec: allowFor * 60,
+    keepMs: keep * 60_000,
+    lasting: !!args.tmux,
     ...(transcribe ? { transcribe } : {}),
     worlds,
     log: (line) => console.log(`[${stamp()}] ${line}`),
-    ask({ code, open, replaces, world }) {
+    ask({ code, open, kept, replaces, world }) {
       if (nobody) {
         console.log(`[${stamp()}] A terminal was asked for, and there is nobody here to ask. Run this in a terminal of its own.`);
         return Promise.resolve(false);
       }
       waiting?.(false);
-      process.stdout.write(`\u0007\n[${stamp()}] ${world ? `The world ${world} is asking to open a terminal on this computer.\n        Its page will be able to read and type into it. Say yes only if you just asked for this.` : "Your home is asking to open a terminal on this computer."}\n        The code is ${code}. It should be the one showing ${world ? "on the panel there" : "in your home"}.\n${replaces ? `        ${open} terminals are open, which is as many as there may be. Saying yes closes the one that has been quiet longest.\n` : open ? `        ${open === 1 ? "One terminal is" : `${open} terminals are`} open already. This would be another.\n` : ""}        Open it? Type y and press Enter. Anything else says no: `);
+      process.stdout.write(`\u0007\n[${stamp()}] ${world ? `The world ${world} is asking to open a terminal on this computer.\n        Its page will be able to read and type into it. Say yes only if you just asked for this.` : "Your home is asking to open a terminal on this computer."}\n        The code is ${code}. It should be the one showing ${world ? "on the panel there" : "in your home"}.\n${open ? `        ${open === 1 ? "One terminal is" : `${open} terminals are`} open already${replaces ? ", which is as many as there may be. Another ends the one nobody came back to, or the quietest" : ""}.\n` : ""}${kept ? `        ${kept === 1 ? "One waits" : `${kept} wait`} for a page, and it can take ${kept === 1 ? "that" : "one"} up.\n` : ""}        Open it? Type y and press Enter. Anything else says no: `);
       return new Promise((resolve) => {
         waiting = resolve;
       });
@@ -200,6 +217,7 @@ function main() {
   Starting in     ${cwd}
   Worlds          ${worlds.length ? worlds.join(", ") : "none (--world names one you are building)"}
   Voice           ${typeof args.transcribe === "string" ? "heard by your own command, on this computer" : args.voice ? `Whisper (${model}), on this computer. It is loading` : "off (--voice turns it on)"}
+  Kept            ${keep ? `${keep} min, when a page goes without a word (type kept to see what is)` : "no (--keep 30 lets a terminal outlive its page)"}
   ${allowFor ? `After you say yes once, it opens without asking for ${allowFor} minutes.` : "It asks here before every session."}
 
 To add this computer to your home, open this while signed in as that key:

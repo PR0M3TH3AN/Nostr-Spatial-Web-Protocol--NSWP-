@@ -120,15 +120,44 @@ One data channel, named `term`, ordered and reliable.
 |---|---|---|
 | Binary | Page | Keys typed, as bytes |
 | Binary | Bridge | What the terminal wrote, as bytes |
-| Text `{"t":"size","cols":100,"rows":30}` | Page | The panel's size, 20 to 300 columns and 5 to 120 rows. The first frame sent |
+| Text `{"t":"size","cols":100,"rows":30,"keep":true}` | Page | The panel's size, 20 to 300 columns and 5 to 120 rows. The first frame sent. `keep`, on that first one: this page says `end`, and can take a program up again |
 | Text `{"t":"here"}` | Page | "Still here", every ten seconds |
-| Text `{"t":"ready","name":"…","speech":true}` | Bridge | The terminal has started. `speech` says whether this computer will turn what is said into text |
+| Text `{"t":"end"}` | Page | The person put the terminal away themselves. Its program is ended now |
+| Text `{"t":"ready","name":"…","speech":true,"back":"…","keptSec":1800,"past":0}` | Bridge | The terminal has started. `speech` says whether this computer will turn what is said into text. For the rest, see "Coming back to a program" |
+| Text `{"t":"kept","list":[{"place":1,"gone":40,"left":1760}]}` | Bridge | Instead of `ready`: these run on without a page. `gone` and `left` are seconds |
+| Text `{"t":"take","place":1}` | Page | The answer to `kept`: take that one up. `0` opens another |
 | Text `{"t":"exit","code":0}` | Bridge | The program ended. The Bridge then closes the channel |
 
 A frame over 65,536 bytes is dropped. A text frame the other side doesn't
 know is ignored.
 
-## A world of your own
+## Coming back to a program
+
+A page that is refreshed, a connection that drops and a headset that falls
+asleep all end a page without a word. What its terminal was running goes on
+for 30 minutes (`--keep <minutes>`, 0 for not at all), and can be taken up
+again with its last lines. A close by the person's own press ends it at once.
+
+1. **`ready` gives the page a secret**, `back`: 64 hex characters, new each
+   time. The page keeps it for its own tab and account, and puts it in no
+   log, link or report. It forgets it when the person closes the terminal,
+   when the program ends and when they sign out.
+2. **The same page comes back** with a new grant and with `back` in its
+   request, beside `grant` and `sdp`. The Bridge doesn't ask at the computer
+   again: this page had its yes, and gets that program or nothing. If the
+   program ended while the two connected, the channel closes without
+   `ready`, and the page asks again without `back`.
+3. **Any other page of the same opener**, the headset for what the desk
+   opened, is asked about at the computer as always. After a yes it gets
+   `kept`, and the person chooses. The home is only told of the home's, and a
+   world only of its own, whatever secret it sends.
+4. **`ready` then says `past`**: how many of the bytes that follow were
+   written before. The page clears its terminal and shows them, and sends
+   nothing its terminal would answer to them. The Bridge keeps the last
+   256 KB in memory and never writes them to disk.
+
+A page that doesn't say `keep` is treated as ever: its program ends with it.
+A Bridge that doesn't know `back` or `keep` ignores them, and gives none.
 
 Someone building a world wants their terminals in it, to work on it from
 inside. The rule above is that no world can reach any of this, and for every
@@ -242,20 +271,24 @@ and prefers the owner's own computer whenever one is connected.
 - **A few terminals at a time:** four. Each is asked about at the computer,
   and the question says how many are open already. When four are open and
   the owner is let in again, the one whose home has been quiet longest is
-  hung up and the new one takes its place. So terminals left open by a
-  closed page or a headset in a drawer can never keep their owner out. The
-  question says when a yes will do this.
+  hung up and the new one takes its place. One that runs on without a page
+  goes first, the longest gone before the others. So terminals left open by
+  a closed page or a headset in a drawer can never keep their owner out. The
+  question says when this may happen, and how many wait for a page.
 - **Gives each terminal a place**, 1 to 4, the lowest that is free of those
   its opener has: the home, or one world. With `--tmux` each place is a
   lasting terminal of its own, and belongs to whoever opened it. The home's
   are `nswp-bridge-1`, and so on; a world's have its name in theirs. Each is
   found again when the same opener next opens that place.
 - **Hangs up on a home that has gone quiet.** A session that hasn't heard
-  from its page for a minute is ended, whatever the connection claims.
+  from its page for a minute is over, whatever the connection claims.
+- **Keeps the program of a page that went without a word**, for 30 minutes
+  (see "Coming back to a program"). Its screen says so. Type `kept` there to
+  see what it keeps, and `end 3` to end number 3. Stopping the Bridge ends all.
 - **Says so on its own screen** when a session opens and when it ends, with
   the time.
-- **Ends a session** that has been silent for 30 minutes, or has run for 12
-  hours.
+- **Ends a terminal** that has run for 12 hours. One whose page is there is
+  never ended for being silent: a long build may say nothing.
 - **Keeps its own key** in a file only its user can read, and never sends it.
 - **Uses relays only to be found.** It never publishes anything readable.
 
@@ -321,8 +354,9 @@ Not tried: a real headset; a browser on one network and the computer on
 another; macOS.
 
 A terminal started by a plain `nswp-bridge` ends when its panel is closed,
-and whatever was running in it ends too. Start the Bridge with `--tmux` to
-keep terminals going between visits.
+and whatever was running in it ends too. When its page goes without a word it
+runs on for 30 minutes. Start the Bridge with `--tmux` to keep terminals
+going between visits: the next one opened takes the lowest place nobody is at.
 
 ## In the home
 

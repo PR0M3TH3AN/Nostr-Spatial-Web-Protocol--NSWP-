@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A program in a terminal outlives its page.** When a page is refreshed, the connection drops or a headset falls asleep, the Bridge keeps what was running for 30 minutes (`--keep <minutes>`), and the same page can take it up again with its last lines, without a new question at the computer. Another device of yours is offered it after a yes. Closing the terminal yourself ends it at once. A page has to know how; the kit's terminal panel follows. For whoever writes a page: `end`, `kept` and `take`, and `back` and `past` in `ready` (`browser/bridge.md`).
+- **A terminal is no longer ended for being silent while its page is open.** A build that said nothing for half an hour used to end that way. The 12 hours stay.
 - **A lasting terminal belongs to whoever opened it.** With `--tmux`, your home and each world you are building find their own terminals again, each counted by itself. The ones you have running stay your home's, under the names they had.
 - **Forge: a river painted out of a lake, into one or into the sea joins its water.** It used to run on as a deep trench at the height of the lake's bed. Worlds you have saved open as you left them.
 - **Forge can read worlds whose rivers, lakes and sea stay joined while you sculpt beside them** (world format 16): the lake keeps its level, a river runs down from the lake's edge without a drop, and a shore that is dug away becomes a slope. Making them, and one row that mends an older world, **Mend rivers and lakes**, are opened with the release after this one.
