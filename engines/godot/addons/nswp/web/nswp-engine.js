@@ -113,7 +113,7 @@ var NSWP = (() => {
     notificationSounds: false
   });
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.177.0";
+  var KIT_VERSION = "0.178.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -14872,7 +14872,7 @@ ${e.o.says}`;
         const bar = [...barInOrder(own2.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
         const item = (a) => {
           const slot = bar.indexOf(a);
-          return { id: a.id, label: read2(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read2(a.short) || read2(a.label), ...a.detail && read2(a.detail) ? { detail: read2(a.detail) } : {}, kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read2(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read2(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
+          return { id: a.id, label: read2(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read2(a.short) || read2(a.label), ...a.detail && read2(a.detail) ? { detail: read2(a.detail) } : {}, kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read2(a.copy) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read2(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.careful !== void 0 ? { careful: a.careful } : {}, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
         };
         const known = new Set(sections.map((s) => s.id));
         const extra = [...new Set(showing2.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id2) => !known.has(id2)))].map((id2) => ({ id: id2, label: id2 }));
@@ -19234,6 +19234,9 @@ ${e.o.says}`;
       get panel() {
         return !test && clientSignsInAt() === real.origin;
       },
+      get page() {
+        return test || !windowAt ? null : windowAt;
+      },
       unlock() {
         return state !== "none" && !paymentFirst() && !!showPage(true);
       },
@@ -20237,6 +20240,20 @@ ${e.o.says}`;
     return windowsShownInVr() ? "Sign In" : "Sign In using Phone";
   }
   var GUEST_WORDS = "You're a guest, the same in every world, saved on this device only. To keep it, make it your account under You.";
+  var OWN_PAGE_WINDOWS = {
+    account: { at: "", says: "Your account is opening over this world." },
+    files: { at: "?in=menu#files", says: "Your files are opening over this world." },
+    library: { at: "#purchases", says: "Your purchases are opening over this world." },
+    wallet: { at: "?in=menu#wallet", says: "Your wallet is opening over this world." }
+  };
+  var ownPageWindow = (signer, which, presenting) => signer.page && signer.guest !== true && presenting?.() && windowsShownInVr() ? signer.page + OWN_PAGE_WINDOWS[which].at : null;
+  function openOwnPage(controls2, signer, which, presenting) {
+    const page = ownPageWindow(signer, which, presenting);
+    if (!page) return false;
+    window.open(page, "_blank", "noopener");
+    controls2.say(OWN_PAGE_WINDOWS[which].says);
+    return true;
+  }
   function accountAction(controls2, opts = {}) {
     const signer = worldSigner();
     onClientScreen(() => controls2.signal("signer"));
@@ -20248,9 +20265,10 @@ ${e.o.says}`;
       label: "Account",
       short: "Account",
       // Their things are a signed-in visitor's or a guest's: signed out, "Other ways to sign in" is the way there.
-      hidden: () => !signer.panel || signer.state !== "unlocked",
+      hidden: () => signer.state !== "unlocked" || !signer.panel && !ownPageWindow(signer, "account", opts.presenting),
       act: () => {
         if (paymentIsOpen(signer)) return;
+        if (openOwnPage(controls2, signer, "account", opts.presenting)) return;
         const host = signer.host ?? "your sign-in address";
         const shown5 = outOfVr(controls2, () => ({ shown: askClientForSignIn("account"), gone: whenScreenGone(true) }), "wallet").shown;
         if (!shown5 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
@@ -20267,10 +20285,12 @@ ${e.o.says}`;
       label: "Files",
       short: "Files",
       // Where they chose BitLogin inside VR for files, their files are a tab here (ui/vr-wallet.ts), panel or not.
-      hidden: () => signer.state !== "unlocked" || !signer.panel && !signer.vr.includes("files"),
+      hidden: () => signer.state !== "unlocked" || !signer.panel && !signer.vr.includes("files") && !ownPageWindow(signer, "files", opts.presenting),
       act: () => {
-        if (signer.vr.includes("files")) return controls2.signal("show:bl-files");
+        const overWorld2 = ownPageWindow(signer, "files", opts.presenting);
+        if (!overWorld2 && signer.vr.includes("files")) return controls2.signal("show:bl-files");
         if (paymentIsOpen(signer)) return;
+        if (openOwnPage(controls2, signer, "files", opts.presenting)) return;
         const host = signer.host ?? "your sign-in address";
         const shown5 = outOfVr(controls2, () => ({ shown: askClientForSignIn("files"), gone: whenScreenGone(true) }), "files").shown;
         if (!shown5 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
@@ -20286,9 +20306,10 @@ ${e.o.says}`;
       icon: "receipt",
       label: "Purchases",
       short: "Purchases",
-      hidden: () => !signer.panel || signer.state !== "unlocked",
+      hidden: () => signer.state !== "unlocked" || !signer.panel && !ownPageWindow(signer, "library", opts.presenting),
       act: () => {
         if (paymentIsOpen(signer)) return;
+        if (openOwnPage(controls2, signer, "library", opts.presenting)) return;
         const host = signer.host ?? "your sign-in address";
         const shown5 = outOfVr(controls2, () => ({ shown: askClientForSignIn("library"), gone: whenScreenGone(true) }), "wallet").shown;
         if (!shown5 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
@@ -20304,10 +20325,12 @@ ${e.o.says}`;
       icon: "coin",
       label: "Wallet",
       short: "Wallet",
-      hidden: () => signer.state !== "unlocked" || !signer.panel && !signer.vr.includes("wallet"),
+      hidden: () => signer.state !== "unlocked" || !signer.panel && !signer.vr.includes("wallet") && !ownPageWindow(signer, "wallet", opts.presenting),
       act: () => {
-        if (signer.vr.includes("wallet")) return controls2.signal("show:bl-wallet");
+        const overWorld2 = ownPageWindow(signer, "wallet", opts.presenting);
+        if (!overWorld2 && signer.vr.includes("wallet")) return controls2.signal("show:bl-wallet");
         if (paymentIsOpen(signer)) return;
+        if (openOwnPage(controls2, signer, "wallet", opts.presenting)) return;
         const host = signer.host ?? "your sign-in address";
         const shown5 = outOfVr(controls2, () => ({ shown: askClientForSignIn("wallet"), gone: whenScreenGone(true) }), "wallet").shown;
         if (!shown5 && !opts.presenting?.()) controls2.say(`${host} couldn't be shown here just now.`);
@@ -69094,8 +69117,109 @@ void main() {
     }
   }
 
+  // packages/sdk/src/ui/lent-tab.ts
+  var LENT = "lent:";
+  var lentNow = /* @__PURE__ */ new WeakMap();
+  var tabLent = (controls2, id2) => lentNow.get(controlsOf(controls2)) === id2;
+  function createLentTab(controls2, say3) {
+    let tab = null;
+    let section = "";
+    let rows = [];
+    let letters = null;
+    const up = (id2, typed) => say3({ tabPress: id2, ...typed === void 0 ? {} : { typed } });
+    const putAway = () => {
+      for (const id2 of rows) controls2.remove(id2);
+      rows = [];
+      if (letters !== null) {
+        letters = null;
+        controls2.letters.detach();
+      }
+    };
+    return {
+      take(next) {
+        if (!next) {
+          tab = null;
+          lentNow.delete(controlsOf(controls2));
+          putAway();
+          return;
+        }
+        const sectionNow = `${LENT}${next.id}`;
+        if (sectionNow !== section) putAway();
+        section = sectionNow;
+        tab = next;
+        lentNow.set(controlsOf(controls2), next.id);
+        for (const id2 of rows) controls2.remove(id2);
+        controls2.addSection({ id: section, label: next.label, ...next.icon ? { icon: next.icon } : {}, note: () => tab && `${LENT}${tab.id}` === section ? tab.note ?? "" : "" });
+        rows = next.rows.map((r) => `${LENT}${r.id}`);
+        controls2.add(
+          ...next.rows.map(
+            (r) => ({
+              id: `${LENT}${r.id}`,
+              section,
+              label: r.label,
+              ...r.short ? { short: r.short } : {},
+              ...r.icon ? { icon: r.icon } : {},
+              kind: r.kind,
+              ...r.on === void 0 ? {} : { on: () => r.on === true },
+              ...r.tone ? { tone: r.tone } : {},
+              ...r.kind === "copy" ? { copy: r.copy ?? "" } : {},
+              // A line is read, and a copy row is copied here: neither goes up. A field goes up with what was typed.
+              act: (typed) => {
+                if (r.kind === "button") up(r.id);
+                else if (r.kind === "field" && typed !== void 0) up(r.id, typed);
+              }
+            })
+          )
+        );
+        const l = next.letters;
+        if (!l) {
+          if (letters !== null) letters = null, controls2.letters.detach();
+          return;
+        }
+        if (letters === l.id) return void controls2.letters.touch();
+        letters = l.id;
+        const now = () => tab?.letters;
+        controls2.letters.attach({
+          with: () => now()?.with ?? "",
+          lines: () => (now()?.lines ?? []).map((x) => ({ key: x.key, mine: x.mine, who: x.who, text: x.text, at: x.at, ...x.state ? { state: x.state } : {} })),
+          ordered: true,
+          limit: l.limit,
+          title: (name) => now()?.title || name,
+          lead: () => now()?.lead ?? "",
+          said: () => now()?.said ?? "",
+          suggestion: () => now()?.suggestion ?? "",
+          // Sent up as words; the client sends it, and its next words show it on its way, or gone.
+          send: async (text2) => {
+            const id2 = now()?.id;
+            if (!id2) return { ok: false, said: "That conversation has gone." };
+            up(id2, text2);
+            return { ok: true, said: "" };
+          }
+        });
+        controls2.signal("open:letters");
+      }
+    };
+  }
+
   // packages/sdk/src/ui/agents-row.ts
-  var AGENTS_ROW = { label: "BitAgents \xB7 opens in your room", short: "BitAgents" };
+  var AGENTS_ROW = { label: "BitAgents \xB7 opens in your room", short: "BitAgents", opening: "BitAgents is opening." };
+  var agentsPage = () => identityHost() === null ? null : new URL("/agents/", portal.airlockFor()).href;
+  function agentsRowOf(controls2, leave) {
+    return {
+      id: "agents",
+      section: "travel",
+      icon: "chat",
+      label: () => windowsShownInVr() ? AGENTS_ROW.short : AGENTS_ROW.label,
+      short: AGENTS_ROW.short,
+      hidden: () => identityHost() === null || !windowsShownInVr() && tabLent(controls2, "agents"),
+      act: () => {
+        const page = windowsShownInVr() ? agentsPage() : null;
+        if (!page) return leave();
+        window.open(page, "_blank", "noopener");
+        controls2.say(AGENTS_ROW.opening);
+      }
+    };
+  }
 
   // packages/sdk/src/ui/bar-wheel.ts
   function barWheel() {
@@ -69354,86 +69478,6 @@ void main() {
         chatPane?.remove();
         own2 = null;
         chatPane = null;
-      }
-    };
-  }
-
-  // packages/sdk/src/ui/lent-tab.ts
-  var LENT = "lent:";
-  function createLentTab(controls2, say3) {
-    let tab = null;
-    let section = "";
-    let rows = [];
-    let letters = null;
-    const up = (id2, typed) => say3({ tabPress: id2, ...typed === void 0 ? {} : { typed } });
-    const putAway = () => {
-      for (const id2 of rows) controls2.remove(id2);
-      rows = [];
-      if (letters !== null) {
-        letters = null;
-        controls2.letters.detach();
-      }
-    };
-    return {
-      take(next) {
-        if (!next) {
-          tab = null;
-          putAway();
-          return;
-        }
-        const sectionNow = `${LENT}${next.id}`;
-        if (sectionNow !== section) putAway();
-        section = sectionNow;
-        tab = next;
-        for (const id2 of rows) controls2.remove(id2);
-        controls2.addSection({ id: section, label: next.label, ...next.icon ? { icon: next.icon } : {}, note: () => tab && `${LENT}${tab.id}` === section ? tab.note ?? "" : "" });
-        rows = next.rows.map((r) => `${LENT}${r.id}`);
-        controls2.add(
-          ...next.rows.map(
-            (r) => ({
-              id: `${LENT}${r.id}`,
-              section,
-              label: r.label,
-              ...r.short ? { short: r.short } : {},
-              ...r.icon ? { icon: r.icon } : {},
-              kind: r.kind,
-              ...r.on === void 0 ? {} : { on: () => r.on === true },
-              ...r.tone ? { tone: r.tone } : {},
-              ...r.kind === "copy" ? { copy: r.copy ?? "" } : {},
-              // A line is read, and a copy row is copied here: neither goes up. A field goes up with what was typed.
-              act: (typed) => {
-                if (r.kind === "button") up(r.id);
-                else if (r.kind === "field" && typed !== void 0) up(r.id, typed);
-              }
-            })
-          )
-        );
-        const l = next.letters;
-        if (!l) {
-          if (letters !== null) letters = null, controls2.letters.detach();
-          return;
-        }
-        if (letters === l.id) return void controls2.letters.touch();
-        letters = l.id;
-        const now = () => tab?.letters;
-        controls2.letters.attach({
-          with: () => now()?.with ?? "",
-          lines: () => (now()?.lines ?? []).map((x) => ({ key: x.key, mine: x.mine, who: x.who, text: x.text, at: x.at, ...x.state ? { state: x.state } : {} })),
-          ordered: true,
-          limit: l.limit,
-          title: (name) => now()?.title || name,
-          lead: () => now()?.lead ?? "",
-          said: () => now()?.said ?? "",
-          suggestion: () => now()?.suggestion ?? "",
-          // Sent up as words; the client sends it, and its next words show it on its way, or gone.
-          send: async (text2) => {
-            const id2 = now()?.id;
-            if (!id2) return { ok: false, said: "That conversation has gone." };
-            up(id2, text2);
-            return { ok: true, said: "" };
-          }
-        });
-        controls2.signal("open:letters");
       }
     };
   }
@@ -72856,9 +72900,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     controls = null;
     early = null;
   }
-  function agentsRow(tell2) {
-    return { id: "agents", section: "travel", icon: "chat", label: AGENTS_ROW.label, short: AGENTS_ROW.short, hidden: () => identityHost() === null, act: tell2 };
-  }
+  var agentsRow = (controls2, tell2) => agentsRowOf(controls2, tell2);
   function whoRows(tell2) {
     return [
       { id: "figure", section: "you", icon: "look", label: "Change how you look", short: "Look", hidden: () => identityHost() === null, act: () => tell2("figure") },
@@ -72955,8 +72997,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         libraryAction(c, xr),
         walletAction(c, xr),
         ...whoRows((type) => tell({ type })),
-        // Their agents, in their own room, and back here (ui/agents-row.ts): the engine leaves with `agents()`.
-        agentsRow(() => tell({ type: "agents" }))
+        // Their agents (ui/agents-row.ts): over this world where the browser can, else the engine leaves with `agents()`.
+        agentsRow(c, () => tell({ type: "agents" }))
       );
       addVrWayControls(c, { presenting: () => vr.presenting });
       onHereAs(() => tell({ type: "who", ...whoNow() }));

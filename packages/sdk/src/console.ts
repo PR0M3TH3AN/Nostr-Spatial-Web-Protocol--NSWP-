@@ -42,8 +42,9 @@ import { createSaidLine } from "./said-line.js";
 import { hypot } from "@nswp/core";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
 import { tileNamed, whereTile, type ConsoleTiles } from "./console-tiles.js";
-import { ARM_MENU, ARM_TILE, armPlace, createArmKeeper, createHandsInUse, FIND_ARM_LINE, FOREARM, FOUND_ARM, palmUpNow, rayHand, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
+import { ARM_MENU, ARM_TILE, ARM_UP, armPlace, createArmKeeper, createHandsInUse, FIND_ARM_LINE, FOREARM, FOUND_ARM, palmUpNow, rayHand, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
 import { noteHit } from "./press-pointer.js";
+import type { PressBoard } from "./press-boxes.js";
 import { createArmHint } from "./arm-hint.js";
 import { BOARD_READ, boardRead, byBoard, clearBoard } from "./board-read.js";
 
@@ -62,8 +63,15 @@ export interface XrConsole {
   setOpen(open: boolean): void;
   /** What this ray points at on the console: a name to hand to aim() and press(), or null. */
   pick(raycaster: THREE.Raycaster): string | null;
+  /**
+   * A ray points just beside the open menu, and the way to it is shown (menu-aim.ts): the hand it comes from is still
+   * using the menu, if it was on it a moment ago, and doesn't take it to its own arm.
+   */
+  pointedBeside(raycaster: THREE.Raycaster): void;
   aim(hit: string | null): void;
   press(hit: string): void;
+  /** What of it can be pressed now, and where: the said line's More, the tiles, the open menu (menu-aim.ts). */
+  boards(): PressBoard[];
   /** Call every frame. `presenting` is whether a headset session is running. */
   update(dt: number, camera: THREE.Camera, presenting: boolean): void;
   /** What the kit is saying in the headset just now, low in view (said-line.ts), or "". For tests. */
@@ -557,6 +565,13 @@ export function createConsole(
       }
       return hit;
     },
+    pointedBeside(raycaster) {
+      const side = open ? pointedBy(raycaster) : "";
+      // A hand that comes from elsewhere may be the wrist being looked at, and a palm turned up asks for the menu: those get it.
+      if (!side || !inUse.busy(side)) return;
+      const grip = grips.find((g) => g.hand === side)?.grip;
+      if (grip && palmOf(grip, side, palm).y <= ARM_UP.up) inUse.use(side);
+    },
     aim(hit) {
       if (open && hit !== "open" && hit !== "world" && hit !== "said-more") sm.aim(hit);
       else if (open) sm.aim(null);
@@ -565,6 +580,16 @@ export function createConsole(
       aimedTile = next;
       paintArch(aimedTile === "open");
       paintWorld(aimedTile === "world");
+    },
+    boards() {
+      if (!group.visible) return [];
+      const line = said.board();
+      const tiles = ([["world", worldTile], ["open", arch]] as const).filter(([, tile]) => tile.mesh.visible);
+      return [
+        ...(line ? [line] : []),
+        ...tiles.map(([id, tile]) => ({ surface: tile.pad, width: 1, height: 1, boxes: [{ id, x: 0, y: 0, w: 1, h: 1 }], menu: false })),
+        ...(open ? sm.boards(mount === "wrist" && arm ? arm : undefined) : []),
+      ];
     },
     press(hit) {
       // The rest in place: on the said line and in the menu's own strip alike (`said:more`).

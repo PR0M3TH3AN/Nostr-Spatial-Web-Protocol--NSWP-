@@ -95,10 +95,14 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **119. The wrist menus as you set them** (four minutes; live since kit 0.173.1, the open menu's place since kit 0.176.0, the free
   arch since kit 0.177.0, 2026-12-23): on each arm, palm up and turned over, see that the arch, the world's button and the open menu sit where you
   want them. Then open it with your hand before your chest and press the arch. See 119 below.
+- **138. BitAgents over any world** (two minutes, in BitBrowser; once kit 0.178.0 is live): in the Grove, menu, Travel,
+  **BitAgents**. Your agents open over the world and you stay there. See 138 below.
 - **123. A message must not cover what you are reading** (three minutes; live since kit 0.175.0, 2026-12-22): in the
   Workshop, read the board to your left and press Leave room on your wrist. The line should come up above the board.
 - **124. A ring shows what your hand can take** (two minutes; live since kit 0.175.0, 2026-12-22): on the Workshop's table,
   bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it.
+- **140. Files and Wallet over any world** (three minutes, in BitBrowser; once kit 0.178.0 is live): in the Grove, menu,
+  You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 140 below.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
   the stick, and look at the thumb. It should lie on what you touch and go with what you press or push. See 126 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
@@ -2521,6 +2525,26 @@ to hit, and in steps 4 and 5 whether the arch or a key lit up, and about where y
 **Say:** whether the dot is easy to find on the menu and on the door, whether the line seems to come from the controller,
 and whether either was ever in your way.
 
+## 139. Finding the buttons on a menu (three minutes; not live yet, meant for kit 0.178.0)
+
+You said: "Some menus I still need to hunt around for buttons." This is for that. Tried in a made-up headset at most, so the
+distances are first guesses.
+
+**Getting there, with nothing to type.** Open BitPortal in the headset and go to the Gallery. In the Gallery, look at your left
+wrist as at a watch, or turn that hand palm up, and press the arch: the menu opens beside your arm.
+
+1. Point your right hand beside the open menu, about a hand's breadth off its edge.
+   - Expect: a faint line from the controller, and a white dot on the nearest edge of the menu. Farther away: nothing.
+2. **Move slowly on to the menu, and across its buttons.**
+   - Expect: the dot is plain on an empty place. On a button it is larger and see-through, and you can read the word under it. The button lights up, and you feel one light tick on each.
+3. **Aim just beside a button, so that it still lights up, and press.**
+   - Expect: that button is pressed.
+4. **Put the menu away and point around the room.**
+   - Expect: no line, but on a door or a sign close by.
+
+**Say:** whether you still had to look for a button, or for the dot, whether the ticks are pleasant or too many, and whether the faint line was
+ever in your way.
+
 ## 121. The empty room, in both browsers (dropped, 2026-12-23: nothing to do)
 
 You want tests in BitBrowser only, and this one compares two browsers. Its row is out of the menu. What follows is kept for the record.
@@ -2578,6 +2602,19 @@ Press **Join room** once more if you want to be with others again.
 
 **Say:** right or wrong at 3 and at 4, and what you saw if it was wrong.
 
+## 138. BitAgents over any world (two minutes, in BitBrowser; once kit 0.178.0 is live)
+
+You asked why BitAgents only works in your room. In BitBrowser it now opens in every world on the new kit.
+
+1. Go to the Grove in VR. Open the menu, then **Travel**, then **BitAgents**. The row no longer says "opens in your room".
+2. Your agents open over the Grove. Write one line to an agent and send it.
+3. Close the window.
+
+- **Right:** you never leave VR or the Grove, you are signed in there, and afterwards you stand where you stood.
+- **If nothing opens:** the row has said "BitAgents is opening.", but it can't know whether it did. Tell me.
+
+**Say:** whether it opened, whether you were signed in, and whether it hangs in a good place to read and type.
+
 ## 124. A ring shows what your hand can take (two minutes; live since kit 0.175.0, 2026-12-22)
 
 In the Workshop too: 123 says how to get there.
@@ -2630,6 +2667,21 @@ moment. It looks through your unsaved drawings now, and that hasn't been tried o
 
 **Say:** which browser you used first, and anything that looked wrong: waves that jump or cut through the sand, trees that change
 as you come near, ground that flickers, or a place where turning your head felt rough.
+
+## 140. Files and Wallet over any world (three minutes, in BitBrowser; once kit 0.178.0 is live)
+
+Your files, money and agents are to be there wherever you are. Until now these rows asked for a panel that a headset
+doesn't show. You need to be signed in.
+
+1. Open BitBrowser, go into the Grove, and enter VR.
+2. Open the menu on your wrist, **You**, then **Files**. Your files open in a window over the Grove, and the Grove is
+   still there behind it.
+3. Close the window. You stand where you stood, with your hands back.
+4. The same with **Wallet**, then **Purchases** and **Account**.
+
+**Tell me:** did each one open, and is anything in it hard to read or to press? The page still looks like BitLogin's
+site, with its header: the version made for BitBrowser comes later. A small window to your real room may show for a
+moment; that is being mended too.
 
 ## 126. Your thumbs on the buttons (three minutes; live since kit 0.176.0, 2026-12-23)
 
@@ -2695,7 +2747,7 @@ The six steps are in point 5e of [the short list](owner-checklist.md). They have
 
 ## 130. The Forge: the speed test with a river mouth and a lake (three minutes, in BitBrowser; live since 2026-12-23, Forge 02f9c112)
 
-**It waits for BitBrowser's mended build with speed reports.** The steps are in point 5f of [the short list](owner-checklist.md). "Trees, land and sea" has a new map with twelve places instead of
+It works in 2026-12-23-safeback and -safeplain, and needs two runs with the same build. The steps are in point 5f of [the short list](owner-checklist.md). "Trees, land and sea" has a new map with twelve places instead of
 nine: a river's mouth, a river and a lake are new. Its results can't be compared with those of the old map. It has been tried in a
 made-up headset only.
 

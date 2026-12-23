@@ -28,7 +28,9 @@ export { readingPlace } from "./board-read.js";
 // Which hand leads when both point (also from `nswp-sdk`): plain numbers, for a page that takes this entry only.
 export { createLeadHand, LEAD_HAND, type HandPose, type LeadHand } from "./lead-hand.js";
 export { createGrabMark, GRAB_MARK, type GrabMark } from "./grab-mark.js";
-export { createPressPointer, lastHit, noteHit, pointsTo, PRESS_POINTER, type PointingFacts, type PressPointer, type RayHit } from "./press-pointer.js";
+export { createPressPointer, lastHit, noteHit, pointsTo, PRESS_POINTER, type PointedAt, type PointingFacts, type PressPointer, type RayHit } from "./press-pointer.js";
+export { besideButton, boardPoint, createMenuAim, MENU_AIM, offEdge, type Aimable, type AimedMenus, type AimingHand, type MenuAim, type MenuAimFrame, type MenuOn, type MenuSeen } from "./menu-aim.js";
+export { carefulRow, type PressBoard, type PressBox } from "./press-boxes.js";
 import type { Controls } from "./ui/model.js";
 import { fullscreenAction } from "./ui/fullscreen.js";
 import { PANORAMA_VIEWS, paintPanorama, panoramaWidth, type PanoramaPainter } from "./panorama.js";
@@ -864,7 +866,7 @@ export async function addViewControls(
   // Who they are and how they look are offered only towards a client on a site this page names (`identityHost`): the
   // figure and identity rows hide themselves for any other. The page's own sign-in is offered whatever brought them.
   const leaving: Leaving = async (to) => ({ ...(await d.leaving?.(to)), xrSession: d.renderer.xr.getSession() });
-  // Their agents: their own client's to show, in its room, and back here where they stood (ui/agents-row.ts).
+  // Their agents: their own client's to show, over this world where the browser can, else in its room and back (ui/agents-row.ts).
   if (!controls.has("agents") && portal.airlockFor() !== null) controls.add(agentsAction(controls, leaving));
   if (!controls.has("identity") && portal.airlockFor() !== null) {
     controls.addSection(identitySection());
