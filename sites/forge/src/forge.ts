@@ -3081,6 +3081,15 @@ export class Forge {
     const editorPointers = new Set<number>();
     const mine = (e: Event) =>
       !this.switching && !this.kit.editorCovered?.() && (this.editing || this.view.active) && !this.renderer?.xr.isPresenting && e.target === this.renderer?.domElement;
+    // The click that gives the view the mouse uses what was under the dot as it was pressed, as every click after it does.
+    const middle = new THREE.Vector2();
+    let first: { target?: THREE.Object3D; at: number } | undefined;
+    document.addEventListener("pointerlockchange", () => {
+      const took = first;
+      first = undefined;
+      if (took && document.pointerLockElement === this.renderer?.domElement && performance.now() - took.at < 1000 && !this.inXR && !this.switching)
+        this.displays.click(took.target);
+    });
     addEventListener(
       "pointerdown",
       (e) => {
@@ -3097,6 +3106,12 @@ export class Forge {
             e.preventDefault(); e.stopPropagation();
             return;
           }
+        }
+        if (this.playing && this.camera && !this.inXR && !this.switching && e.button === 0 && e.pointerType === "mouse" && e.target === this.renderer?.domElement) {
+          this.ray.setFromCamera(middle, this.camera);
+          const target = this.kit.editorCovered?.() ? undefined : this.displays.clicked(this.ray);
+          if (document.pointerLockElement === this.renderer!.domElement) this.displays.click(target);
+          else first = { target, at: performance.now() };
         }
         if (!mine(e))return;
         const orbit=this.view.active&&(e.button===2||e.button===0&&e.shiftKey);

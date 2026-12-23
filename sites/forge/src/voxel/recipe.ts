@@ -90,6 +90,12 @@ export interface Stroke {
   pointsMm: [number, number, number][];
 }
 
+/** A world of a later format, which only a newer Forge reads. */
+export const needsNewer = (r: unknown) => ((r as Recipe | null)?.format ?? 0) > FORMAT;
+export const newerWords = (n: number) => n === 1
+  ? "1 world was made with a newer Forge. Reload this page to open it."
+  : n.toLocaleString("en-US") + " worlds were made with a newer Forge. Reload this page to open them.";
+
 export interface Recipe {
   schema: typeof SCHEMA;
   /** The feature level this world needs, when above 0 (see FORMAT). Written by `normalize`. */

@@ -454,6 +454,19 @@ export class Displays {
     this.use(this.focus, "pointer:" + id);
     return !!this.held;
   }
+  /**
+   * A click while the view holds the mouse. The kit gives such a click to panels and to what is in hand, never to a
+   * thing in the world, so the switch under the dot is used here, as E uses it. With something in hand that a click
+   * uses, the click stays that thing's.
+   */
+  clicked(ray: T.Raycaster) {
+    if (!this.playing || !this.focus || this.held || this.kit.itemUsesPress?.()) return;
+    const carried = this.carrying?.held !== undefined && this.focus.userData.crate === this.carrying.held;
+    if (carried || ray.intersectObject(this.focus, false).length) return this.focus;
+  }
+  click(target?: T.Object3D) {
+    if (target && this.playing && this.all.includes(target)) this.use(target);
+  }
   private all: T.Object3D[] = [];
   private bind() {
     this.release();
