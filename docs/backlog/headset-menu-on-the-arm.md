@@ -187,7 +187,8 @@
   - **Which edge:** the one that is up as the eyes see it, so its words are upright. That is the edge in his drawing
     and needs no other choice. The inside of the wrist to the eyes (the forearm across the body, thumb up) makes it
     the thumb's edge. A watch checked (the back of the wrist up) makes it the far edge, the little finger's, since
-    the thumb then points at the body. Kept until the other edge is seen well above it. Its words run toward the hand
+    the thumb then points at the body. Kept until the other edge is seen well above it, and
+    chosen afresh when the other face is taken (2026-12-23). Its words run toward the hand
     on the left arm and toward the elbow on the right.
   - **What brings the arch:** the palm up (within 53° of straight up), or the back of the wrist half turned to the
     eyes (0.5: held thumb up with the back of the hand seen, as in his drawing, or a watch checked), or the inside

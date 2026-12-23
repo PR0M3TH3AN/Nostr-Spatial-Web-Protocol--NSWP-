@@ -180,8 +180,8 @@ const armTurned = (a: Vec3, b: Vec3, degrees: number): { a: Vec3; b: Vec3 } => {
  * Where the arch and the menu go on the forearm of the hand whose grip this is, seen from `head`. The same in every
  * world: console.ts places by it, and `hands()` answers it to an engine. `was` is what it chose last frame (`seen`
  * and `edge`): the other face is taken only once it is turned `turnOver` past edge-on to the eyes, and the other edge
- * once it is seen that much higher, so nothing flickers between them. Which face and which edge are the only things
- * the eyes choose: the plane and its turn are the forearm's.
+ * once it is seen that much higher, so nothing flickers between them; on the other face the edge is chosen
+ * afresh. Which face and which edge are the only things the eyes choose: the plane and its turn are the forearm's.
  */
 export function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?: ArmKept): ArmPlace {
   // The grip's x, out of the left palm and into the right; its y from z and x (x × y = z).
@@ -205,7 +205,10 @@ export function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?
   const thumb: Vec3 = armDot(across, z) <= 0 ? across : [-across[0], -across[1], -across[2]];
   const seenUp = armAcross([0, 1, 0], toEyes, [0, 1, 0]);
   const thumbUp = armDot(thumb, seenUp);
-  const edge: ArmEdge = was?.edge === "little" ? (thumbUp > t ? "thumb" : "little") : was?.edge === "thumb" ? (thumbUp < -t ? "little" : "thumb") : thumbUp >= 0 ? "thumb" : "little";
+  // Kept only while the same face is seen: as everything moves to the other face, the edge is chosen afresh there. An arm
+  // whose tracking jumped from a watch checked to palm up kept the far edge, and the menu's keys stood before the arch.
+  const kept = was?.seen === seen ? was.edge : undefined;
+  const edge: ArmEdge = kept === "little" ? (thumbUp > t ? "thumb" : "little") : kept === "thumb" ? (thumbUp < -t ? "little" : "thumb") : thumbUp >= 0 ? "thumb" : "little";
   const out: Vec3 = edge === "thumb" ? thumb : [-thumb[0], -thumb[1], -thumb[2]];
   // Flat on that face, up toward that edge: right is up × face.
   const right = armCross(out, top);
