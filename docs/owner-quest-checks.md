@@ -83,8 +83,9 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   doors in Cyberspace; each 360 picture is sharp and still, no water, and the Cyberspace door is as it was. See 109 below.
 - **110. The Agents tab in BitBrowser** (five minutes; BitBrowser 19s is in the update feed): turn on Settings ›
   BitLogin › "Agents tab", see BitPortal's Agents page open beside you, quit and reopen and it is back once. See 110 below.
-- **113. Setting the Forge's Quest target**: **done in the Quest's own browser, 2026-12-22** (speed test and sculpting).
-  Once more in BitBrowser when its next speed build is out; the orchestrator says when. See 113 below.
+- **113. The Forge's sculpting test, now with a guide** (four minutes, in BitBrowser; live since 2026-12-23, Forge eb8cd487): My
+  Worlds → Performance tests → "Sculpting · Lantern Tarn". It says each step, shows the brush's size, and lights up what you
+  raised. The speed test is done in both browsers. See 113 below.
 - **111. The Forge over water: brush, hands and the menu's guide lines** (five minutes; live since 2026-12-21): sculpt over
   Lantern Tarn's lake; the brush and your hands stay in front of the water, and a guide line shows only when you reach for a
   menu panel or the keyboard. Nothing to type. See 111 below.
@@ -2355,7 +2356,7 @@ part stands alone; do the ones you have time for and say which you skipped.
 **Say:** for each part, whether it worked, and the exact words of any message you didn't expect. Photos of the picker
 in Grid and Large help.
 
-## 113. Setting the Forge's Quest target (done in the Quest's own browser, 2026-12-22; in BitBrowser again later)
+## 113. Setting the Forge's Quest target (the speed test is done; the sculpting test in BitBrowser, live since 2026-12-23)
 
 **Why:** you asked for a laptop target that puts the Quest near 72 frames a second. These runs are the Quest's half.
 
@@ -2373,11 +2374,12 @@ edit test."
 What follows from it: [BitBrowser as smooth as the Quest's browser](backlog/bitbrowser-as-smooth-as-the-quest-browser.md) and
 [the ground follows the hand](backlog/forge-ground-follows-the-hand.md).
 
-**Still wanted, when the orchestrator says a new build is ready:** part A in BitBrowser and in the Quest's own browser, on the
-same evening. **Part B is ready now:** the Forge's faster ground is live since 2026-12-22 (now Forge ec0fc1ac). Part A goes to
-BitPulse by itself, and the orchestrator reads it there. Part B sends nothing.
+**Part A is done in BitBrowser too, on 2026-12-23.** You want tests in BitBrowser only ("Only BitBrowser"), so nothing more is asked in
+the Quest's own browser. **Still wanted: part B, in BitBrowser.** You wrote on 2026-12-23: "I could not complete the lantern terrain
+sculpt test because i could not tell in the test how large the brush size is and i did not see any changes happening to the
+landacapes terrain at any size." The test is new since then, live in Forge eb8cd487. Both parts send their result by themselves.
 
-**A. Bellwater, once in each browser (about four minutes)**
+**A. Bellwater (about four minutes; done)**
 
 1. In the Forge, press **VR**. On your wrist choose **My Worlds → Performance tests → Speed test**.
 2. Look straight ahead and touch nothing. It begins by itself and moves you between nine views, with fades. Opening the menu stops
@@ -2388,19 +2390,18 @@ What it sends: the build, the headset, the refresh rate, and for each view the f
 form also the browser with its version, and the day. No name, key or position. BitPulse keeps it for 167 hours; as with
 any website, the server sees your internet address.
 
-**B. Sculpting fully zoomed out (about four minutes)**
+**B. Sculpting (about four minutes, in BitBrowser)**
 
-1. On your wrist choose **My Worlds → Performance tests → Sculpting**: it opens the map on the table, with Raise chosen and the
-   frame rate showing.
-2. Make three strokes with the default brush, each about a hand's length across the table.
-3. Hold **A** until the brush sphere is about 8 cm across on the table, and make three more.
-4. Say how the ground followed your hand: **instant**, **a beat behind** or **laggy**.
-5. Make one short stroke and one long one, and let go after each.
-   - Expect: the ground stays with your hand to the end, on the long stroke as on the short one.
-   - Expect: hardly any stop when you let go. It was about half a second before Forge 27dad218. Say if you still see it.
+1. On your wrist choose **My Worlds → Performance tests → Sculpting · Lantern Tarn**. The map opens, and a line says what to do.
+2. **Close up:** hold the trigger and draw three lines on the ground, each about a hand long.
+   - **Right:** it says how large the brush is, a green light follows the ground you raised, and it counts your lines.
+   - **Wrong:** nothing rises, no light, or the count stays where it is.
+3. **The whole map:** it goes there by itself, with a wider brush. Draw three lines again.
+4. It asks how the ground followed your hand: **instant**, **a beat behind** or **laggy**. Press one.
+   - **Right:** it says that it's done and that the result was sent.
 
-**Tell the orchestrator:** which browser, your one word from B, whether the long stroke lagged more than the short one, how
-letting go felt, and whether anything stuttered, went grey or reloaded.
+**Say:** your one word, because the result doesn't hold it yet; whether each step was clear; whether the green light was easy to
+see and stayed with your hand; and whether anything stuttered, went grey or reloaded.
 
 ## 114. The Agents menu in VR (ten minutes; live since 2026-12-21, BitPortal 3042d5e on kit 0.171.0)
 
@@ -2519,7 +2520,9 @@ to hit, and in steps 4 and 5 whether the arch or a key lit up, and about where y
 **Say:** whether the dot is easy to find on the menu and on the door, whether the line seems to come from the controller,
 and whether either was ever in your way.
 
-## 121. The empty room, in both browsers (two minutes in each; live since 2026-12-22, Forge ec0fc1ac)
+## 121. The empty room, in both browsers (dropped, 2026-12-23: nothing to do)
+
+You want tests in BitBrowser only, and this one compares two browsers. Its row is out of the menu. What follows is kept for the record.
 
 One small cube, and a load that grows in steps. It shows how much each browser can carry before pictures come late, with none of
 the Forge's own work in the way. It sends nothing. Do it on the same evening in BitBrowser and in the Quest's own browser.
@@ -2594,7 +2597,9 @@ can be picked up, and nothing showed which ones. Now a thin ring of light should
 
 **Say:** whether the ring came early enough to help, and whether it was ever in your way.
 
-## 125. Palm Bay: the new trees, land and sea, in both browsers (about ten minutes in each; live since 2026-12-22, new way to start it in Forge 050fc0f4)
+## 125. Palm Bay: the new trees, land and sea (done in BitBrowser, 2026-12-23)
+
+You ran it, and the results reached BitPulse. Nothing more is asked in the Quest's own browser. What follows is kept for the record.
 
 **What this is about.** You asked on 22 December for a test world for the new trees, terrain and water, so that your laptop can
 stand in for the Quest. This is it: an island with surf on a beach, coconut palms, a jungle, and a hill with full-size oaks
