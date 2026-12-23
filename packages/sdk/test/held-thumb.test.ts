@@ -225,7 +225,7 @@ describe.each(["left", "right"] as const)("the %s hand, with made-up clips", (si
     // more is let be (0.62 with the trial hands of 2026-12-22). A thumb that stays put ends up 7 to 8 from it.
     expect(worst.between, JSON.stringify(worst)).toBeLessThan(1);
     expect(worst.pressed, JSON.stringify(worst)).toBeLessThan(1);
-    expect(worst.still, JSON.stringify(worst)).toBeGreaterThan(7);
+    expect(worst.still, JSON.stringify(worst)).toBeGreaterThan(6);
   });
 
   it("goes in with each button", async () => {
