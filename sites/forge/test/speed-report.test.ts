@@ -231,7 +231,10 @@ it("says how BitBrowser smooths edges, only in its own words and only where ther
 
 it("sends the smoothing with every report and overlapped frames with a speed test, and leaves out what isn't known", () => {
   const more: Measured = { ...plain, drawn: { ...plain.drawn, resolve: "copy" }, overlap: false };
-  expect(speedReport(views, more, no, build)).toMatchObject({ resolve: "copy", overlapFrames: false });
+  // As a real run at a known rate has them: BitPulse takes no such report without its frames' refreshes.
+  const paced = { ...views, rows: views.rows.map((r) => ({ ...r, refreshes: [428, 2, 0, 0] as [number, number, number, number] })) }, sent = speedReport(paced, more, no, build)!;
+  expect(sent).toMatchObject({ resolve: "copy", overlapFrames: false });
+  expect(sent.rows.map((r) => r.at(-1))).toEqual(route.map(() => [428, 2, 0, 0]));
   for (const [m, r] of [[plain, ran], [{ ...plain, overlap: null }, ran], [more, { ...ran, browser: "meta_quest" as never }], [more, { ...ran, device: "desktop" as never }]] as const) {
     const body = speedReport(views, m, { ran: r, keep: false }, build)!;
     expect(["resolve" in body, "overlapFrames" in body]).toEqual([false, false]);
