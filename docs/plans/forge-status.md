@@ -85,6 +85,13 @@ Set by the owner on 22 December 2026. It replaces the order of 21 December, whic
 5. **Global illumination in normal play**, with moving shadows. See [the lighting plan](forge-lighting-probes.md).
 6. **Real fog volumes** lit by it.
 
+**Where we are in it (the owner, 23 December 2026: "Your order there should be good").** Water was moved forward and is being finished first:
+
+1. The next release: the sea rolls beside rivers and ponds, and the row that mends rivers and lakes in older worlds opens.
+2. The rest of the water: sharper wave crests, no dark specks in the shallows, then settings of its own for each lake, river or sea.
+3. A new speed test with a river mouth and a lake in it, for a run on a Quest.
+4. Then the list above again: the light kit (1), then the building designer (2). The other plant biomes wait behind those.
+
 **The goal all of this aims at** is [the island game](../backlog/forge-island-game.md): a full single-player VR game made in the Forge. The owner wants the systems in place before it is started.
 
 **Beside the numbered steps:** [plants, scatter, decor and models](../backlog/forge-vegetation-and-models.md), asked by the owner on 22 December 2026. It mostly touches other files, so it can move at the same time. The tree and plant designer is part of it.
