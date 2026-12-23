@@ -197,10 +197,11 @@ try {
   await page.waitForTimeout(4000); const all = await differs(farLow, await table(950)); await pic("4-three-lines"); // The menu is up by now, so only the ground below it.
   check("the second and all three can be seen on the whole map", nextDrawn > farNoise + 1500 && all > nextDrawn, `${nextDrawn} and ${all} dots`);
   await wrist(); await page.waitForTimeout(1200); await pic("4-how");
+  check("until they answer, the result waits, and the tab says so", sends === 0 && /^The result goes to BitPulse with your answer/.test(await row("fg-sculpt-status") ?? ""), await row("fg-sculpt-status"));
   await ray("A beat behind"); const felt = await row("fg-sculpt-felt"), stroke = await row("fg-sculpt-result-0"); await pic("5-done");
-  check("what it measured and what they said stand together", /^Done · a beat behind\./.test(felt ?? "") && /^Close up: [3-9] lines · .*finished after letting go \d+ ms/.test(stroke ?? ""), JSON.stringify([felt, stroke]));
+  check("what it measured and what they said stand together", /^Your answer: a beat behind\.$/.test(felt ?? "") && /^Close up: [3-9] lines · .*finished after letting go \d+ ms/.test(stroke ?? ""), JSON.stringify([felt, stroke]));
   await until(() => sends, 8000); const drawn = JSON.parse(body ?? "null");
-  check("its result went by itself: both brushes, nothing of the map, marked as ours", sends === 1 && to === "/v1/automatic" && drawn?.v === 7 && drawn.synthetic === true && drawn.small.strokes >= 3 && drawn.large.strokes === 3 && drawn.large.radius >= 250 && drawn.small.lowestRate > 0 && drawn.large.lowestRate > 0 && !("map" in drawn) && !("keep" in drawn), to + " " + body);
+  check("its result went with the answer: both brushes, nothing of the map, marked as ours", sends === 1 && to === "/v1/automatic" && drawn?.v === 7 && drawn.synthetic === true && drawn.felt === "behind" && drawn.small.strokes >= 3 && drawn.large.strokes === 3 && drawn.large.radius >= 250 && drawn.small.lowestRate > 0 && drawn.large.lowestRate > 0 && !("map" in drawn) && !("keep" in drawn), to + " " + body);
   check("and the tab says so", (await row("fg-sculpt-status"))?.startsWith("Done and sent. BitPulse has it · "), await row("fg-sculpt-status"));
   if (process.env.REPORT && body) (await import("node:fs")).writeFileSync(process.env.REPORT, body);
   sends = 0; takes = false;
