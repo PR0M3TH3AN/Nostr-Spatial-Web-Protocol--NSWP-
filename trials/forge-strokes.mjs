@@ -4,11 +4,11 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
 const root = process.cwd(), pw = await import(join(root, "node_modules/playwright-core/index.mjs"));
 const DIST = process.env.DIST ?? join(root, "sites/forge/dist"), WORLD = "https://forge.bitblocks.network";
-const { siteRules, SEALED, SHOTS } = await import(join(root, "trials/lib.mjs"));
+const { siteRules, GRAPHICS, SEALED, SHOTS } = await import(join(root, "trials/lib.mjs"));
 const IWER = readFileSync(join(root, "node_modules/iwer/build/iwer.min.js"), "utf8");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png" };
 setTimeout(() => { console.error("latency: over 4 minutes"); process.exit(2); }, 240000).unref();
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--enable-gpu", "--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--mute-audio"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 let bad = 0; const refused = new Set(); let sends = 0;
 const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, ok && typeof got !== "string" ? "" : got ?? ""); if (!ok) bad++; };
 try {

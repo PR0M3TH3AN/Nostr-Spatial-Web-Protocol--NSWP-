@@ -37,7 +37,7 @@ import {
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { GRAPHICS, SEALED, SOFTWARE, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const LARGE=process.argv.includes("--stress640");
@@ -84,9 +84,7 @@ setTimeout(
 ).unref();
 
 // Optional local GPU run. Keep the same origin seal and assertions on either backend.
-const graphics = process.argv.includes("--vulkan")
-  ? ["--use-angle=vulkan", "--enable-features=Vulkan", "--enable-gpu"]
-  : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
+const graphics = [...(process.argv.includes("--vulkan") ? GRAPHICS : SOFTWARE)];
 // Uncapped throughput is a separate diagnostic. Never mix it into the
 // calibrated Bellwater route or change the settings in a user's browser.
 if (process.argv.includes("--uncapped-spawn")) {
@@ -96,7 +94,7 @@ if (process.argv.includes("--uncapped-spawn")) {
   graphics.push("--disable-frame-rate-limit");
   console.log("Uncapped desktop throughput only");
 }
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...graphics, "--ignore-gpu-blocklist"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...graphics] });
 
 // Two independent browser profiles. Only the test signer and the encrypted events are shared.
 const secret = crypto.getRandomValues(new Uint8Array(32));
