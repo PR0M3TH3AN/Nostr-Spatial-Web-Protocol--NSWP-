@@ -2679,6 +2679,7 @@ The steps are in point 5d of [the short list](owner-checklist.md). It has been t
   than 50 looks steeper than before.
 - **Mended in the same version:** at a river's mouth no thin light blue line should come and go any more, and there should be no
   hard-edged grey patches on the water.
+- **New since 2026-12-23, Forge 6f2683a5:** digging beside a river or a lake on a large map should stop less after each stroke.
 
 **Say:** what still looks wrong, best with a picture.
 
