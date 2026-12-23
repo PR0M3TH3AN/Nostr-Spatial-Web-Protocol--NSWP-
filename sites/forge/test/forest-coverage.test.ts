@@ -2,7 +2,7 @@ import {it,expect} from "vitest";
 import * as T from "three";
 import {studio,layout,type Plant} from "../src/voxel/studio.js";
 import {Landscape,small} from "../src/landscape.js";
-import {Planting} from "../src/planting.js";
+import {Planting,treeCount} from "../src/planting.js";
 import {Visibility} from "../src/visibility.js";
 import {Wind} from "../src/wind.js";
 import {original} from "../src/catalog.js";
@@ -62,7 +62,7 @@ it("prioritizes the facing grove on turns, keeps all trunks solid, and cuts deta
     visibility.end(g);
     expect(trees).toBe(forest.length);
     expect(near).toBeGreaterThan(15);
-    expect(near).toBeLessThanOrEqual(37);
+    expect(near).toBeLessThanOrEqual(treeCount);
     expect(front).toBeGreaterThan(near*.7);
     expect(triangles).toBeLessThan(85000);
     expect(b.clear(1,0,-sign*29,1.6)).toBe(false);

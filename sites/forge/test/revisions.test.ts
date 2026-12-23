@@ -230,6 +230,39 @@ it.each(["volume","surface"])("keeps a %s preview from moving or burying the vis
   f.cancel();
 });
 
+it("weakens a stroke begun far away on foot, and holds one that runs off into the distance", async () => {
+  const { f } = await fixture();
+  const inside = f as unknown as { stroke: { s: { radiusMm: number; profile?: { height: number }; strength?: number; pointsMm: number[][] } } | null; localEye: THREE.Vector3 };
+  inside.localEye.set(-30, 5.6, 0);
+  const at = (x: number) => new THREE.Vector3(x, 4, 0);
+  const begun = (x: number, set: () => void) => {
+    set();
+    expect(f.begin(at(x), "mouse")).toBe(true);
+    const { radiusMm, profile, strength } = inside.stroke!.s;
+    f.cancel();
+    return { radiusMm, height: profile?.height, strength };
+  };
+  const raise = () => { f.mode = "add"; f.volume = false; f.radiusM = 4; f.profile.height = 1000; };
+  const [near, far] = [begun(-26, raise), begun(18, raise)];
+  expect(near).toMatchObject({ radiusMm: 4000, height: 1000 });
+  expect(far.radiusMm).toBe(4000);
+  expect(far.height).toBeCloseTo(250, -1);
+  const ball = () => { f.mode = "dig"; f.volume = true; f.radiusM = 4; };
+  expect([begun(-26, ball).radiusMm, Math.round(begun(18, ball).radiusMm / 100)]).toEqual([4000, 10]);
+  const smooth = () => { f.mode = "smooth"; f.volume = false; f.strength = 3; };
+  expect([begun(-26, smooth).strength, begun(18, smooth).strength]).toEqual([3, 1]);
+  // A drag from one's feet to the far side of the map.
+  raise();
+  f.begin(at(-26), "mouse");
+  for (let x = -25; x <= 28; x++) f.extend(at(x));
+  const last = () => inside.stroke!.s.pointsMm.at(-1)![0]!;
+  expect(last()).toBeGreaterThan(-9000);
+  expect(last()).toBeLessThan(-5000);
+  f.extend(at(-20));
+  expect(last()).toBe(-20000);
+  f.cancel();
+});
+
 it("keeps entrance tests strict and recovers visitors without editing the saved world", async () => {
   const { f, move, notes, storage } = await fixture();
   const root = f.root;
