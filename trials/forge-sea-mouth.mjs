@@ -1,5 +1,6 @@
 // A river that runs into a rolling sea, seen from the bank in a made-up headset: the waves reach its mouth and die down before
 // the river's own water. A closed-in pool at the sea's height lies still; cut open to the sea, the waves come in.
+// With --own: the same land, where the river, the pool and the sea each have settings of their own.
 // node --import tsx trials/forge-sea-mouth.mjs      (after building Forge; DIST=<folder> for another build, SHOTS=<folder> for pictures)
 // Under a minute. Sealed: every host but Forge is refused.
 import { readFileSync, existsSync } from "node:fs";
@@ -17,7 +18,9 @@ const SEA = 2000, dig = (id, x, z, radiusMm, times) => Array.from({ length: time
 const { original } = await import(join(root, "sites/forge/src/catalog.ts")), { rollingSea } = await import(join(root, "sites/forge/src/environment.ts"));
 const bay = [-28000, -14000, 0, 14000, 28000].flatMap((z, i) => dig(1 + i * 5, -26000, z, 16000, 5)), pool = dig(26, 2000, 20000, 5000, 4);
 const river = { kind: "river", natural: true, joins: true, after: 29, radius: 1800, depth: 500, points: Array.from({ length: 21 }, (_, i) => [22000 - i * 2000, -4000, Math.max(SEA - 300, 3700 - i * 130)]) };
-const world = recipes.normalize({ seed: 4, terrain: { heightMm: 0 }, edits: [...bay, ...pool], studio: { ...studio(), surface: "natural", ocean: true, sea: SEA, marks: [river], paint: { ...original, waterFX: rollingSea({}) } } });
+const OWN = process.argv.includes("--own"), { waves } = await import(join(root, "sites/forge/src/environment.ts"));
+const waters = OWN ? [{ x: 2000, z: 20000, look: "Marsh", fx: { still: { ...waves.Lake, height: 120 }, clarity: 20 } }, { x: 12000, z: -4000, look: "Glacier" }, ...(process.argv.includes("--sea") ? [{ x: -32000, z: 0, kind: "sea", look: "Plasma" }] : [])] : undefined;
+const world = recipes.normalize({ seed: 4, terrain: { heightMm: 0 }, edits: [...bay, ...pool], studio: { ...studio(), surface: "natural", ocean: true, sea: SEA, marks: [river], paint: { ...original, waterFX: rollingSea({}) }, ...(waters ? { waters } : {}) } });
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--enable-gpu", "--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--mute-audio"] });
 // The page's own engine, for this trial only.
@@ -57,7 +60,14 @@ try {
   const line = []; for (let x = -26; x <= 14; x += 2) line.push((await sea(x, -4))[1]);
   check("out in the bay it is all sea, up the river none, and it only ever grows less", line[0] === 1 && line.at(-1) === 0 && line.every((v, i) => !i || v <= line[i - 1] + .02) && line.some((v) => v > .05 && v < .95), line);
   await go(-7, 2, -11, -6); await pic("1-mouth");
-  check("the closed-in pool lies still", (await sea(2, 20)).join() === "0,1", await sea(2, 20));
+  if (OWN) {
+    const all = () => ev(() => { const w = window.__forge.it().blockout.water, m = w.mesh.material, hex = (u) => (u.waterColor ?? u.calmColor).value.getHexString(); return { parts: w.mesh.geometry.userData.parts, sea: hex(w.rollingMesh.material.uniforms), found: w.own.found }; });
+    const now = await all(); check("each water is found, and drawn in parts", now.parts?.includes(1) && now.parts.length > 4 && now.found[1], now);
+    await go(20, 1, 12, -5); await pic("own-river"); await go(8, 13, 1, 20); await pic("own-pool"); await go(-4, 12, -20, 0); await pic("own-sea");
+    const wave = await ev(() => { const w = window.__forge.it().blockout.water, out = []; for (let i = 0; i < 40; i++) out.push(w.surfaceLevel(2000 + i * 60, 20000) - 2000); return Math.max(...out) - Math.min(...out); });
+    check("what floats on the pool rides its own waves", wave > 40 && wave < 260, wave);
+  }
+  check("the closed-in pool lies still", (await sea(2, 20)).join() === (OWN ? "0,0" : "0,1"), await sea(2, 20));
 
   // From the bay to the pool, one stroke after another with the brush.
   const cut = (x) => ev(async (x) => {
@@ -71,6 +81,7 @@ try {
   const seen = []; await until(async () => { const [w] = await sea(2, 20); seen.push(w); return w === 1; }, 15000);
   check("the waves come into the pool, and fade in", seen.at(-1) === 1 && seen.some((v) => v > 0 && v < 1), seen.slice(-14)); await go(4, 13, 0, 20); await pic("2-opened");
 
+  if (OWN) check("opened to the sea, the pool is a part of it, and the sea keeps its look", await ev(() => { const { own, rollingMesh } = window.__forge.it().blockout.water; return own.at(2000, 20000) === own.sea && own.at(12000, -4000) === 2 && rollingMesh.material.uniforms.waterColor.value.getHexString(); }) === (process.argv.includes("--sea") ? "9956e8" : "238f96"));
   check("no shader failed", !shaders.length, shaders);
   check("no page errors", !errors.length, errors);
 } finally { await browser.close(); }

@@ -52,7 +52,7 @@ it("reads a sea with its own direction and crests, and says which Forge such a w
   expect([saved.format, saved.studio!.paint!.waterFX]).toEqual([15, { surf: 60, heading: 225, steep: 80 }]);
 });
 it("sends the waves with the wind, or where the builder wants them", () => {
-  const water = new Water(new Group(), new Wind()), way = () => (water as unknown as { heading: Vector2 }).heading.toArray().map((v) => Math.round(v) + 0);
+  const water = new Water(new Group(), new Wind()), way = () => (water as unknown as { world: { heading: Vector2 } }).world.heading.toArray().map((v) => Math.round(v) + 0);
   water.configure({}, 90); expect(way()).toEqual([1, 0]);
   water.configure({ waterFX: { heading: 180 } }, 90); expect(way()).toEqual([0, 1]);
   water.configure({ waterFX: {} }, 270); expect(way()).toEqual([-1, 0]);
