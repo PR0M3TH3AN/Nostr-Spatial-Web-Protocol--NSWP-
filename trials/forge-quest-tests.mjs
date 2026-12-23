@@ -3,7 +3,7 @@
 // node --import tsx trials/forge-quest-tests.mjs      (after building Forge; DIST=<folder> for another build)
 // With --order: only the drawing order test, from its row to its result. About three minutes.
 // With --size: only the smaller-picture test, as in BitBrowser: one press, three pages, and the picture's size on each. About four minutes.
-// With --nature: only "Trees, land and sea", from its row to what it would send. About two and a half minutes. REPORT=<file> keeps the body.
+// With --nature: only "Trees, land and sea", from its row to what it would send. About three minutes. REPORT=<file> keeps the body.
 // With --sculpt: only the sculpting test. About a minute.
 // With none: sculpting, the speed test and its switch, and the empty room.
 import { readFileSync, existsSync } from "node:fs";
@@ -170,20 +170,24 @@ try {
   }
   if (process.argv.includes("--nature")) {
     const { writeFileSync } = await import("node:fs");
-    takes = true;
     await choose("Trees, land and sea · Palm Bay 640 m");
     const seen = await runs("palmbay640");
     const spare = await ev(() => window.__nswpTest.state["forge-arrival-fallback"] ?? null); check("they arrive on the beach, not at a spare place", !spare, JSON.stringify(spare));
-    const says = await ends(seen, 200000); await pic("nature-result");
+    const says = await ends(seen, 240000); await pic("nature-result");
     // No tool on this page keeps a copy of the map.
     const kept = await ev(() => ({ tools: ["fg-save", "fg-as", "fg-download", "fg-explore", "fg-plant"].filter((id) => window.__nswpTest.controls.run(id)), stored: Object.keys(localStorage).filter((k) => /^forge:([0-9a-f]{64}|last|list)$/.test(k)) }));
     check("Palm Bay can't be kept as an own world", !kept.tools.length && !kept.stored.length, JSON.stringify(kept));
-    const views = Array.from({ length: 9 }, (_, i) => says["view-" + i] ?? ""); console.log("     " + [says.verdict, ...views].join("\n     "));
-    check("a line for each of the nine views", ["beach", "surf", "reef", "palms", "jungle", "clearing", "ridge", "summit", "return"].every((name, i) => views[i].toLowerCase().includes(name)));
+    const views = Array.from({ length: 12 }, (_, i) => says["view-" + i] ?? ""); console.log("     " + [says.verdict, ...views].join("\n     "));
+    check("the button says how long this walk takes", says["rerun"] === "Run it again · 2 min", says["rerun"]);
+    check("a line for each of the twelve views", ["beach", "surf", "reef", "palms", "jungle", "clearing", "ridge", "summit", "mouth", "river", "lake", "return"].every((name, i) => views[i].toLowerCase().includes(name)));
     const sent = JSON.parse(body ?? "null");
-    check("one report, by itself: this map, nine views, marked as ours", sends === 1 && to === "/v1/automatic" && sent?.v === 4 && sent.test === "views" && sent.map === "palmbay640" && sent.synthetic === true && sent.keep === false && sent.rows.length === 9, to + " " + JSON.stringify(sent)?.slice(0, 300));
-    check("and it says so, with nothing to press for it", says["share-status"] === "Done and sent. BitPulse has it · " + sent?.nonce.slice(0, 10) && !says["share-send"], says["share-status"]);
+    check("one report, by itself: this map, twelve views, marked as ours", sends === 1 && to === "/v1/automatic" && sent?.v === 4 && sent.test === "views" && sent.map === "palmbay640-2" && sent.synthetic === true && sent.keep === false && sent.rows.length === 12, to + " " + JSON.stringify(sent)?.slice(0, 300));
     if (process.env.REPORT) writeFileSync(process.env.REPORT, body ?? "");
+    // Not taken the first time: it stays here, and a press sends the very same.
+    check("not taken: kept here, with Send again", says["share-status"] === "Done. Not sent yet. Kept here. BitPulse doesn't take this result yet." && says["share-send"] === "Send again", says["share-status"]);
+    const first = body; body = null; takes = true; await ray("Send again"); await until(async () => /BitPulse has it/.test(await row("forge-route-share-status") ?? ""), 15000);
+    check("pressed: the very same goes to the same address, and it says so", sends === 2 && to === "/v1/automatic" && body === first && await row("forge-route-share-status") === "Done and sent. BitPulse has it · " + sent?.nonce.slice(0, 10) && !await row("forge-route-share-send"), to + " " + await row("forge-route-share-status"));
+    if (process.env.REPORT) writeFileSync(process.env.REPORT + ".pressed", body ?? "");
     await close(); await browser.close(); process.exit();
   }
   const rows = await items(), words = (id) => rows.find(([i]) => i === id)?.[1] ?? "";
