@@ -1510,7 +1510,12 @@ at a desk, on a phone and in a headset:
   with no main button.
 - **Your things,** each with its own icon: **Account**, **Files**,
   **Purchases** and **Wallet** (`walletAction`). The sign-in address is named
-  once, in the tab's note, never in every row.
+  once, in the tab's note, never in every row. In a headset whose browser shows a page's window there
+  (`windowsShownInVr()`, BitBrowser), each opens the sign-in address's own page over the world, from the press, with
+  `noopener`: the visitor stays in VR, with everything that page has, and the world has no handle on it and can't tell
+  whether it opened. A world adds nothing for it. This comes before the menu's own Wallet and Files tabs, which are for
+  whoever chose BitLogin inside VR in any other browser. A guest's rows stay as they were, since such a window can't
+  see this world's guest.
 **Where the browser shows windows in VR** (`windowsShownInVr()`, BitBrowser:
 browser/spec.md section 4), signing in in a headset is a desk's: You's row
 reads **Sign In**, and opens BitLogin's own sign-in window over the world
