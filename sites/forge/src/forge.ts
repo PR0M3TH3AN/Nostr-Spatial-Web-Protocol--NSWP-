@@ -592,7 +592,7 @@ export class Forge {
       await this.swapRegion(focus,stage,valid);
       if(!valid() || !stream.covered(x,z))return false;
       const r=this.recipe();
-      const ground=this.groundBelow(r,x,z,r.boundsMm[4]/1000);
+      const ground=this.footing(r,x,z,r.boundsMm[4]/1000);
       if(ground===null)return false;
       return await new Promise<boolean>(resolve=>{
         let expired=false;
@@ -2159,7 +2159,7 @@ export class Forge {
       const x=h?.x??this.kit.head?.x??0,z=h?.z??this.kit.head?.z??0;
       const from=arrival.floor!==undefined && Math.hypot(x-arrival.x/1000,z-arrival.z/1000)<3
         ? arrival.floor/1000+.4 : r.boundsMm[4]/1000;
-      this.groundOffset = this.groundBelow(r,x,z,from) ??
+      this.groundOffset = this.footing(r,x,z,from) ??
         (!ground && r.studio?.motion?.gravity === 0 ? (arrival.floor ?? 0)/1000 : 0);
       if (!this.view.active) this.group.position.y = -this.groundOffset;
       this.built = true;
@@ -2334,6 +2334,12 @@ export class Forge {
 
   // ---- The ground under the visitor.
 
+  /** Where feet come to rest: the ground, or a river's stone lying on it that isn't too high to step onto. */
+  footing(r: Recipe, x: number, z: number, fromY: number, slabLimit = fromY): number | null {
+    const y = this.groundBelow(r, x, z, fromY, slabLimit);
+    return y === null ? null : Math.max(y, this.blockout.water.crags.floor(x, z, slabLimit));
+  }
+
   /** The top of the ground below `fromY` (m, the recipe's frame) at (x, z), or null if (x, fromY, z) is in rock. */
   groundBelow(r: Recipe, x: number, z: number, fromY: number, slabLimit = fromY): number | null {
     const floor=(base:number)=>this.fx.platform(x,z,slabLimit,this.blockout.floor(x,z,slabLimit,base));
@@ -2379,7 +2385,7 @@ export class Forge {
       for (let h = 0; h <= 2000 && clear; h += 250) if (this.sample(r, xm, y + h, zm) < 0) clear = false;
       if (!clear) continue;
       // Their feet on the ground there, and air round the eye above them.
-      const feet = this.groundBelow(r, x, z, y / 1000 + 0.5) ?? y / 1000;
+      const feet = this.footing(r, x, z, y / 1000 + 0.5) ?? y / 1000;
       if (this.eyeClear(r, x, feet + eyeH, z)) return feet;
     }
     return r.boundsMm[4] / 1000;
@@ -2395,7 +2401,7 @@ export class Forge {
     if (!h) return;
     this.settle = null;
     this.walkingTarget = null;
-    const to = this.groundBelow(r, h.x, h.z, this.groundOffset + h.y, this.groundOffset + SLAB_STEP);
+    const to = this.footing(r, h.x, h.z, this.groundOffset + h.y, this.groundOffset + SLAB_STEP);
     if (to === null || Math.abs(to - this.groundOffset) < 0.005) return;
     this.settle = { from: this.groundOffset, to, t: 0, ms: 0, frames: 0 };
     this.settles++;
@@ -2404,7 +2410,7 @@ export class Forge {
   /** The top of the ground under the visitor's feet now (m, the recipe's frame), or null in rock: for a trial. */
   groundHere(): number | null {
     const h = this.lastHead;
-    return h ? this.groundBelow(this.recipe(), h.x, h.z, this.groundOffset + h.y, this.groundOffset + SLAB_STEP) : null;
+    return h ? this.footing(this.recipe(), h.x, h.z, this.groundOffset + h.y, this.groundOffset + SLAB_STEP) : null;
   }
 
   /**
@@ -2442,7 +2448,7 @@ export class Forge {
       this.note();
     } else if (this.playing && this.customMotion) {
       const m = r.studio!.motion!;
-      const floor = this.groundBelow(r,head.x,head.z,this.groundOffset + STEP_UP,this.groundOffset + SLAB_STEP);
+      const floor = this.footing(r,head.x,head.z,this.groundOffset + STEP_UP,this.groundOffset + SLAB_STEP);
       const water = m.swim && m.ground ? this.blockout.water.surfaceLevel(head.x*1000, head.z*1000)/1000 : -Infinity;
       const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
       const left = this.inXR ? this.pressing(this.hands.find(h => h?.handedness === "left")) : undefined;
@@ -2455,7 +2461,7 @@ export class Forge {
       const lower = floor ?? (m.gravity ? this.groundOffset : r.boundsMm[1]/1000);
       const y = this.vertical.step(m,dt,this.groundOffset,lower,water,up,down);
       if (y <= r.boundsMm[4]/1000 - 2 && this.eyeClear(r,head.x,y+head.y,head.z) &&
-          this.blockout.clear(head.x,y,head.z,head.y) && this.fx.clear(head.x,y,head.z,head.y) &&
+          this.blockout.bodyClear(head.x,y,head.z,head.y,head) && this.fx.clear(head.x,y,head.z,head.y) &&
           this.volumes.clear(head.x,y,head.z,head.y) && this.displays.clear(head.x,y,head.z,head.y)) {
         this.groundOffset = y;
       } else this.vertical.stop();
@@ -2465,11 +2471,11 @@ export class Forge {
       const speed = dt > 0 ? hypot3(head.x - foot.x, head.z - foot.y, 0) / dt : 0;
       foot.set(head.x, head.z);
       const deck=this.playing?this.fx.platform(head.x,head.z,this.groundOffset+.24,null):null;
-      if(deck!==null&&Math.abs(deck-this.groundOffset)<.24&&this.eyeClear(r,head.x,deck+head.y,head.z)&&this.blockout.clear(head.x,deck,head.z,head.y)){
+      if(deck!==null&&Math.abs(deck-this.groundOffset)<.24&&this.eyeClear(r,head.x,deck+head.y,head.z)&&this.blockout.bodyClear(head.x,deck,head.z,head.y,head)){
         this.groundOffset=deck;this.walkingTarget=null;this.settle=null;
       }else if (speed > WALKING && !this.stroke) {
         this.settle = null;
-        this.walkingTarget = this.groundBelow(r, head.x, head.z, headY, this.groundOffset + SLAB_STEP);
+        this.walkingTarget = this.footing(r, head.x, head.z, headY, this.groundOffset + SLAB_STEP);
       }
       // Keep easing to the last step after releasing movement. Never sample a new
       // destination while stationary or leave the visitor floating at an edge.
@@ -2510,12 +2516,12 @@ export class Forge {
       if(!e||!this.playing||x*e[0]+z*e[1]<319.5||x*e[0]+z*e[1]>320.5||Math.abs(e[0]?z:x)>319.5)return false;
     }
     const r = this.recipe();
-    const floor = this.groundBelow(r, x, z, this.groundOffset + STEP_UP, this.groundOffset + SLAB_STEP);
+    const floor = this.footing(r, x, z, this.groundOffset + STEP_UP, this.groundOffset + SLAB_STEP);
     const floating = r.studio?.motion?.ground === false && !r.studio.motion.gravity;
     const ground = floor === null ? (floating ? this.groundOffset : null) :
       this.playing && this.customMotion ? Math.max(this.groundOffset, floor) : floor;
     return (
-      ground !== null && (!this.woods || this.woods.every(g=>g.clear(x,ground,z,this.lastHead?.y??1.6,this.lastHead))) && this.blockout.planting.clear(x,ground,z,this.lastHead?.y??1.6,this.lastHead) && this.fx.clear(x,ground,z,this.lastHead?.y??1.6) && this.volumes.clear(x,ground,z,this.lastHead?.y??1.6) && this.displays.clear(x,ground,z,this.lastHead?.y??1.6) && this.blockout.clear(x, ground, z, this.lastHead?.y ?? 1.6) && this.eyeClear(r, x, ground + (this.lastHead?.y ?? 1.6), z)
+      ground !== null && (!this.woods || this.woods.every(g=>g.clear(x,ground,z,this.lastHead?.y??1.6,this.lastHead))) && this.blockout.planting.clear(x,ground,z,this.lastHead?.y??1.6,this.lastHead) && this.fx.clear(x,ground,z,this.lastHead?.y??1.6) && this.volumes.clear(x,ground,z,this.lastHead?.y??1.6) && this.displays.clear(x,ground,z,this.lastHead?.y??1.6) && this.blockout.bodyClear(x, ground, z, this.lastHead?.y ?? 1.6, this.lastHead) && this.eyeClear(r, x, ground + (this.lastHead?.y ?? 1.6), z)
     );
   }
 
@@ -2685,7 +2691,7 @@ export class Forge {
       const r = this.recipe(),
         from = point ? point.y + 0.4 : r.boundsMm[4] / 1000;
       const floating = r.studio?.motion?.ground === false && !r.studio.motion.gravity;
-      const y = this.groundBelow(r, h.x, h.z, from) ?? (floating ? point?.y ?? 0 : null);
+      const y = this.footing(r, h.x, h.z, from) ?? (floating ? point?.y ?? 0 : null);
       if (
         y === null ||
         y <= r.boundsMm[1] / 1000 ||
@@ -2693,7 +2699,7 @@ export class Forge {
         !this.fx.clear(h.x,y,h.z,this.lastHead?.y??1.6) ||
         !this.volumes.clear(h.x,y,h.z,this.lastHead?.y??1.6) ||
         !this.displays.clear(h.x,y,h.z,this.lastHead?.y??1.6) ||
-        !this.blockout.clear(h.x, y, h.z, this.lastHead?.y ?? 1.6) ||
+        !this.blockout.bodyClear(h.x, y, h.z, this.lastHead?.y ?? 1.6) ||
         !this.eyeClear(r, h.x, y + (this.lastHead?.y ?? 1.6), h.z) ||
         (point && !floating &&
           [
@@ -2702,7 +2708,7 @@ export class Forge {
             [0, 0.3],
             [0, -0.3],
           ].some(([x, z]) => {
-            const nearby = this.groundBelow(r, h.x + x, h.z + z, y + 0.5);
+            const nearby = this.footing(r, h.x + x, h.z + z, y + 0.5);
             return nearby === null || Math.abs(nearby - y) > 0.45;
           }))
       )
@@ -2755,7 +2761,7 @@ export class Forge {
       },
       water:(x,z)=>waterHeight(b.plan,x,z),
       clear:(x,y,z)=>{
-        if(!this.fx.clear(x/1000,y/1000,z/1000,h)||!this.volumes.clear(x/1000,y/1000,z/1000,h)||!this.displays.clear(x/1000,y/1000,z/1000,h)||!b.clear(x/1000,y/1000,z/1000,h)||!this.eyeClear(r,x/1000,y/1000+h,z/1000))return false;
+        if(!this.fx.clear(x/1000,y/1000,z/1000,h)||!this.volumes.clear(x/1000,y/1000,z/1000,h)||!this.displays.clear(x/1000,y/1000,z/1000,h)||!b.bodyClear(x/1000,y/1000,z/1000,h)||!this.eyeClear(r,x/1000,y/1000+h,z/1000))return false;
         const feet=this.groundBelow(r,x/1000,z/1000,y/1000+STEP_UP,y/1000+SLAB_STEP);
         if(feet===null ? r.studio?.motion?.ground !== false || r.studio.motion.gravity !== 0 : Math.abs(feet-y/1000)>.15)return false;
         for(let dy=200;dy<2000;dy+=200)if(this.sample(r,x,y+dy,z)<0)return false;

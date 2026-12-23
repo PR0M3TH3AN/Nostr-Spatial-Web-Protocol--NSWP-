@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: the rocks along rivers and falls are solid.** Nobody walks, jumps, swims or teleports through one any more. You can stand on them, step onto low ones, and still walk straight over pebbles. A rock that you move or remove takes its solid shape with it.
 - **Forge: in the sculpting test, freshly raised ground lights up.** It shines in the brush's green while you draw, and goes out three seconds after the ground is finished. So each line is easy to see, and so is how far the ground trails behind your hand.
 - **Forge: the crests of the rolling sea have clean edges.** High waves no longer show a row of teeth along their tops.
 - **Forge: very clear water no longer shows where the map ends.** With a long depth fade, a straight line lay in the sea where the map's own ground stops.
