@@ -55,6 +55,10 @@ smooth with it. A builder can switch it off and keep the stronger sun. Ferns, gr
 0. **Depth in the sunlight** (from the owner's words of 23 December): light through leaves, then the shadow that goes along and the
    stronger sun. Both before the light kit.
 
+   **A darker foot under small plants**, before god rays (the BitPortal Orchestrator, 23 December): ferns and grass cast no shadow and look
+   set on top of the ground. Darken the ground a little where a plant stands, baked into the plant or the ground, not another shadow.
+   It helps in the headset too, where the sun's shadows are off.
+
    **God rays** (the owner, 23 December: "can we also add god rays?"), right after the shadows: beams of sunlight between trees and
    through gaps in the leaves.
    - They need the shadow that goes along: each beam looks up in the sun's shadow where the light gets through, so it ends where a
