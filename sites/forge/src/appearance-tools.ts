@@ -1,3 +1,4 @@
+import { newKinds } from "./new-kinds.js";
 import { sliderText } from "./slider-steps.js";
 import { packGlobe } from "./celestial.js";
 import { brightness, daySliders, setBrightness } from "./sky-controls.js";
@@ -18,6 +19,7 @@ import {
   banks,
   slots,
   textures,
+  rollingSea,
   waves,
   noon,
   type Slot,
@@ -887,6 +889,24 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         label: "Use " + name,
         act: () => set(waves[name]),
       });
+    // Only where the whole map is one sea: with rivers or ponds the water stays as it was.
+    const wide = () => newKinds.open && kind === "still" && f.blockout.isSea();
+    add({
+      id: "fg-wave-sea",
+      hidden: () => !wide(),
+      label: () => "Rolling sea · " + (palette().waterFX?.surf === undefined ? "Off" : "On"),
+      act: () =>
+        edit((p) => {
+          p.waterFX = rollingSea(p.waterFX);
+        }),
+    });
+    slider(
+      "fg-wave-surf",
+      "Shore waves",
+      () => !wide() || palette().waterFX?.surf === undefined,
+      () => palette().waterFX?.surf ?? 0,
+      (n) => edit((p) => { p.waterFX = { ...p.waterFX, surf: n }; }),
+    );
     add({
       id: "fg-wave-open",
       hidden: () => f.inXR,

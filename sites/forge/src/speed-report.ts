@@ -1,3 +1,4 @@
+import { isTestMap } from "./test-maps.js";
 import { runningBuild } from "nswp-sdk/three";
 import { arrivesUnseen } from "nswp-sdk/menu";
 import { loadTest, partsOf, vrOf, workAdded, type Parts, type Steps } from "./added-load.js";
@@ -261,7 +262,7 @@ export function speedReport(r: Readout, more: Measured, choice: { ran: Ran; keep
   if (!build || !/^[0-9a-f]{32}$/.test(build) || !map || !Object.hasOwn(speedMaps, map) || r.session === "desktop-flat") return;
   // Never a time in VR nobody measured.
   if (more.visit.vrMinutes === null) return;
-  const views = r.test === "bellwater640", emulated = r.session === "xr-emulated";
+  const views = isTestMap(r.test), emulated = r.session === "xr-emulated";
   const load = choice.ran.browser === "bitbrowser" && choice.ran.device in quests ? more.load : null;
   return {
     v: 4 as const,

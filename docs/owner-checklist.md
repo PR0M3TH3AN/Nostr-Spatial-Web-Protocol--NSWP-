@@ -1,77 +1,87 @@
 # Waiting on you: a checklist
 
-Everything that waits on the owner, in one place. The orchestrator keeps it current: it ticks items off as you report
-them, and adds new ones the day they come up. Nothing secret is written here. Quest checks have their full steps in
-[owner-quest-checks.md](owner-quest-checks.md); this list names them and says which come first.
+Everything that waits on the owner, in one place. Each point says what it is, why it matters, exactly what to do, and what
+follows. The orchestrator keeps it current. Nothing secret is written here.
 
-Last updated: 2026-12-22, 11:10. Tell the orchestrator what you did or saw, in a sentence or two. Only the items marked
-**in its own chat** need your answer somewhere else: those sessions may only act on a yes you give them yourself.
+Last updated: 2026-12-22, 16:30. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
+While you are busy, the rest goes on without you.
 
-**Short of time? Do 1, 2, 2a, 5 and 6.** They hold up the most.
-
-## At the computer (about 10 minutes)
-
-- [ ] **1. BitPulse's update: say yes in its own chat.** It puts the dashboard and the collector live, with the new counts
-  still off. BitPortal's counting notice waits for it.
-- [ ] **2. The AI companions' playground: say yes in its own chat.** It puts the version with quicker voices live.
-- [ ] **2a. BitPortal's public counting script: say yes in its own chat too.** What is published can't be taken back, so it asks you
-  itself. It goes out without the names of the AI models the companions use.
-- [ ] **3. Press "Test this mint" once in BitLogin.** It should say: "Passed: nothing spent. Sats you add at this mint from now
-  on can be restored from your key." If it says anything else, send the orchestrator the whole sentence.
-- [ ] **4. Look at "Your relays" in BitLogin.** My account at login.bitblocks.network (reload the page once), then "Your relays".
-  Press "Tidy up" or "Send your account to these" only on a device where you made your newest password or signed in with
-  it. Don't sign in with an old password on any device until the orchestrator says so.
-
-## In the headset (about 30 minutes, in this order)
+## In the headset, next time you wear it (about 15 minutes)
 
 You never type an address on the Quest: each step names the menu or button.
 
-- [ ] **5. Update BitBrowser, and say whether all your windows appear.** First read Menu → Settings → About & help → Last crash,
-  and note what it says. Then Menu → Updates → Check for updates: it offers the Dev 2026-12-22-hands build. If a window
-  doesn't appear, don't uninstall anything; tell the orchestrator. No newer build goes out until you have answered.
-  In the same build, speak a message in Agents and pause for a moment: it should wait about three seconds after your last
-  word. The first time, it downloads a speech model of 41 MB.
-- [ ] **6. The empty room, in both browsers** (Quest check 121, two minutes in each). In the Forge's Quest tests menu, "Empty
-  room · 2 minutes", in BitBrowser and straight afterwards in the Quest's own browser. Nothing is sent: tell the
-  orchestrator both results, or send a screenshot. This is the quickest way to find out why BitBrowser is slower.
-- [ ] **7. Sculpting and the speed test** (Quest check 113, about ten minutes). In the same menu, "Sculpting · 4 minutes" with one
-  short stroke and one long one; then the speed test, in BitBrowser and in the Quest's own browser on the same evening,
-  off the charger. For now the speed report still
-  needs your press on Send; that goes away once reports send themselves.
-- [ ] **8. COMBATRIG** (Quest check 122, ten minutes). Fly one contract alone from the hangar.
-  - Does the result screen appear, and does the pay arrive? Contracts won since 13 December aren't paid afterwards.
-  - Is the pointer line in the hangar and on the dash easy to see, and does it ever get in the way?
-  - Killed on foot: does A bring you back?
-  - With the Quest's own menu open: does the mech ignore your hands and head?
-- [ ] **9. The pointer line in the Forge's editor** (two minutes). A short white line at your hand and a dot on a panel, and none
-  over the map. Does it ever get in the way?
-- [ ] **10. Your wrist menus and the pointer line in our worlds** (Quest checks 119 and 120): your own saved layout, as you set it.
-- [ ] **11. The other Quest checks,** when you have time, newest first: 118 (pressing VR before the menu is open), 117 (signing in
-  from BitPortal's front page), 116 (typing with something in your hand), 115 (which keys the headset's keyboard has),
-  114 (the Agents menu in VR), 112 (the file picker, staying signed in and saving files), 111 (the Forge over water), and 105 to 110.
+- [ ] **1. BitBrowser: what it wrote down about the crash** (one minute). This morning's build wouldn't open on your Quest. We took
+  it back and know the likely cause, but not for certain. BitBrowser keeps a short note of its last crash. Open Menu → Settings →
+  About & help → Last crash. Send a picture of that page, or say "empty". A clear note lets us bring the faster way of building back.
+- [ ] **2. BitBrowser: the new build** (two minutes). It draws windows that lie over each other with less work for the headset. Menu →
+  Updates → Check for updates, and take "2026-12-22-overlap2". Say whether it opens and whether all your windows appear. If it
+  doesn't open, **don't uninstall it**, that would delete what it keeps, such as your sign-in. Use the Quest's own browser and tell the orchestrator:
+  a build that goes back is ready.
+- [ ] **3. A message must not cover what you read** (Quest check 123, three minutes). In the Workshop, read the board to your left and
+  press Leave room on your wrist. The line should come up above the board, not on its words.
+- [ ] **4. A ring shows what your hand can take** (Quest check 124, two minutes). It is the look you chose, "Ring near hand". On the
+  Workshop's table, bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it. Does it
+  help, or does it get in the way?
+- [ ] **5. The empty room, in both browsers** (Quest check 121, two minutes in each). It draws almost nothing, so it shows how much time the
+  browser itself takes, and why BitBrowser is slower than the Quest's own. In the Forge: Quest tests → "Empty room · 2 minutes", in
+  one browser and straight afterwards in the other. Send both results or a screenshot. Skip it if you have done it.
 
-## Decisions
+**First of all, if you have time for one thing only: Palm Bay,** the Forge's new test map with the new trees, terrain and water that
+you asked for (Quest check 125, about twelve minutes in each browser; live since 2026-12-22). In each browser: Quest tests →
+"Speed test · 4 minutes" once, then "Trees, land and sea · 4 minutes" twice. Press "Send to BitPulse" after each.
 
-- [ ] **J. May BitPulse count the reports it turned away? Say it in its own chat.** The recommendation is yes. One new table in
-  its live database: the day, the app, the kind of report, the answer code and a count, kept 28 days. Nothing about who
-  sent it. Not urgent.
-- [ ] **I. Which Lightning address should receive BitRoad's 8%?** The old one no longer works. Any Lightning address of yours will
-  do; it will be public. Until then sellers get the whole price and BitRoad earns nothing.
+## At the computer, when it suits you
 
-## When it suits you
+- [ ] **6. Two browsers, one account: your saved doors** (three minutes; live since 2026-12-22). Until now the list saved last replaced
+  the other one. Now they are joined door by door.
+  1. Sign in to BitPortal with the same account in two browsers.
+  2. Save a door in the first, and a different one in the second.
+  3. Open BitPortal's front page again in the first, then the second, then the first. Both doors should be in both.
+  4. Take one off in the first. Open the front page there, then in the second. It should be gone in both, the other still there.
+- [ ] **7. The Forge: is a world of yours missing?** (two minutes; live since 2026-12-22). My Worlds → "Look for missing worlds". What it
+  finds goes back into the list. If one you remember doesn't turn up, tell the orchestrator its name and about when you saved it.
+- [ ] **8. BitLogin: press "Test this mint" once** (one minute). A mint is the service that holds your small ecash balance. The test shows
+  whether your sats there could be restored from your key if this browser's data were lost. It should say "Passed: nothing
+  spent. …". If it says anything else, send the whole sentence.
 
-- [ ] **12. Start the Tessera session.** The orchestrator has the one line to paste into a new session in the tessera folder.
-- [ ] **13. Let the desktop run its download test: say yes in its own chat** ("BitLogin gate and BitPortal 519"). It fetches one
-  public file of 227 MB five times, to find out why some big downloads break there.
-- [ ] **14. One real purchase of your own product,** as the last check that a buyer pays a single invoice.
+## Questions only you can answer
+
+- [ ] **9. Which Lightning address should receive BitRoad's 8%?** A Lightning address looks like an e-mail address and receives sats. The
+  old one no longer works, so sellers now get the whole price and BitRoad earns nothing. Any address of yours will do; it will
+  be public. Nothing else waits for it.
+- [ ] **10. Seven early orders of 100 sats in one of your stores: your own tests, or real buyers?** They are paid but were never marked as
+  delivered. If they were yours, we close the matter. If they were real people, sending the sats back is yours to do, and the
+  orchestrator gives you the days and what is known of each. No session sends money.
+- [ ] **11. May the desktop look at two relays?** Relays are the servers that carry our messages. The desktop has never managed to
+  connect to one of them, nos.lol, and the laptop has. Messages still arrive by other relays, so nothing is broken. With a yes,
+  the desktop connects once to nos.lol and to our own relay.bitblocks.network, reads, and writes nothing: that shows whether its
+  network is the reason. With a no, we leave it as it is. The desktop only does this on your own yes.
 
 ## Not ready yet, nothing to do
 
-- Signing the BitAgents backlog roster in BitPortal, and approving the first import. The orchestrator says when.
-- Pictures of COMBATRIG's next update, with calling a new rig when you are stuck on foot. They come to you before it goes live.
-- Restarting the router: not needed now.
+- **BitPulse's daily counts** (how many pages load or fail, as totals only). They are built and switched off. They need your yes and two
+  settings at Cloudflare; the steps are being written for somebody who has never opened Cloudflare.
+- **The skills for BitLogin and BitUnlock,** which teach other people's agents to use them. You see both as pages to read, with what
+  publishing means, before anything is published.
+- Pictures of a larger panel in COMBATRIG's hangar, BitBrowser's policy text, and the first import of the BitAgents roster.
+
+The older Quest checks are all in [owner-quest-checks.md](owner-quest-checks.md). They wait as long as you like.
 
 ## Answered
+
+2026-12-22, during the day:
+
+- [x] BitPulse's update, its counting script in BitPortal's public code, and the desktop's download test: yes, and done.
+- [x] BitBrowser's build that wouldn't open: "yes it works" for the one that replaced it.
+- [x] BitUnlock may stop selling an item by itself when the store's AI key is refused, and start again: "Yes, once tested".
+- [x] BitRelay's files in BitLogin: the first time, BitLogin asks "Let BitRelay open your files?", and each person presses Allow once:
+  "Yes, ask once". Not built yet.
+- [x] The Tessera session is running.
+- [x] All other sessions' tests go to the desktop, and the laptop is the Forge's.
+- [x] The orchestrator does what serves the goals without asking first, tells you afterwards, and asks with the full story when it must.
+  Still yours: keys, passwords, accounts and web addresses; money and prices; deleting for good; loosening security; terms and
+  permission prompts; public posts in your name; and what only you can see or try.
+- [x] The playground no longer waits for you; it goes live once its next change has passed its checks.
 
 2026-12-22, "Go with your recommendations for all open questions" and "Go with all your recommendations for the tow questions":
 
@@ -82,9 +92,9 @@ You never type an address on the Quest: each step names the menu or button.
 - [x] BitLogin's panel on our own sites, with login.bitunlock.network and login.bitroad.network; buying in the panel only where the
   browser confirms that nothing covers it.
 - [x] **K and L.** Speed and crash reports are on and send themselves, with one switch, and Do Not Track is respected ("Respect do
-  not track but make reports on and sending by default"; [the rule](backlog/speed-reports-by-themselves.md)). Not built yet.
+  not track but make reports on and sending by default"; [the rule](backlog/speed-reports-by-themselves.md)). It is being built and tested.
 - [x] **M.** The grab mark: A, the ring near the hand ("I like the first one. Ring near hand";
-  [the design](backlog/what-you-can-touch.md)). It comes after the next kit release, with pictures first.
+  [the design](backlog/what-you-can-touch.md)). Live since kit 0.175.0.
 - [x] **N.** A paid world: the seller chooses whether a buyer may keep a copy and bring people in to edit it, both off at first
   ([sealed things](backlog/sealed-things.md)).
 - [x] **O.** A renewal reminder links only to the product ([standing payments](backlog/standing-payments.md)).

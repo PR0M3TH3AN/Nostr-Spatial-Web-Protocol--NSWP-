@@ -131,6 +131,7 @@ interface Context {
 export const maps = {
   bellwater: "Bellwater 320 m",
   bellwater640: "Bellwater 640 m",
+  palmbay640: "Palm Bay 640 m",
   highlands: "Bellwater Pass",
   "pump-dusk": "Pump House at dusk",
   woodland: "Woodland",
@@ -145,6 +146,7 @@ export type MapKey = keyof typeof maps;
 const examples: Partial<Record<MapKey, string>> = {
   bellwater: "stress",
   bellwater640: "stress640",
+  palmbay640: "palmbay640",
   highlands: "highlands",
   "pump-dusk": "pump-dusk",
 };

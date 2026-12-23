@@ -1,3 +1,4 @@
+import { tallness } from "./flora.js";
 import { Color, ShapeUtils, Vector2 } from "three";
 import { adjustedStudio, candidateChunks, chunkField, fieldReader, hillsHeight } from "./voxel/field.js";
 import { meshChunk } from "./voxel/mc.js";
@@ -118,7 +119,7 @@ export function sceneryMesh(source: Recipe) {
   }
   for (const p of plants) {
     if (small(p)) continue;
-    const size=(p.scale??100)/100;
+    const size=tallness(p.kind)*(p.scale??100)/100;
     const y = sample.top(p.x, p.z);
     if (!Number.isFinite(y)) continue;
     const pine = p.kind === "pine";

@@ -213,7 +213,7 @@ it("floats, extinguishes and burns portable wood, with optional fireproof weight
       fixedShapes() {},
       soil: () => 4000,
       obstructed: () => blocked,
-      water: { waterLevel: () => level },
+      water: { surfaceLevel: () => level },
     } as unknown as Blockout,
   );
   const run = (n: number) => {

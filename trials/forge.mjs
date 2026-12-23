@@ -61,13 +61,15 @@ if (!existsSync(join(DIST, "app.js"))) throw new Error("Build the Forge first: n
 mkdirSync(SHOTS, { recursive: true });
 
 /** STEREO=1: the made-up headset draws both eyes, as a Quest does (twice the drawing; the default draws one). */
-const STEREO = STRESS || process.env.STEREO === "1" || process.argv.includes("--sky") || process.argv.includes("--highlands") || process.argv.includes("--split") || process.argv.includes("--budget");
+const STEREO = STRESS || process.env.STEREO === "1" || process.argv.includes("--sky") || process.argv.includes("--highlands") || process.argv.includes("--split") || process.argv.includes("--budget") || process.argv.includes("--pump");
 const results = {};
 const fail = [];
 const shots = [];
 const check = (name, ok, got) => {
   results[name] = ok ? "ok" : { failed: got ?? null };
   if (!ok) fail.push(name);
+  // As it goes, so that a run cut short still says how far it came. The full answer is printed at the end.
+  console.error((ok ? "ok   " : "FAIL ") + name);
 };
 const asked = new Set();
 /** Recipes served as files, by path: what a clean context is given. */
@@ -954,7 +956,9 @@ async function testLinksTrial() {
       for (const example of ["stress", "stress640"]) {
         if(vr) {
           const label=example==="stress"?"Bellwater 320 m · BitPulse":"Bellwater 640 m · Streaming";
-          const target=await ev(label=>!!window.__nswpTest.console.sheet.whereIs(label),label);
+          // The builder's own worlds come first: the first test is on the panel as it opens, the next may need a scroll.
+          const target=await ev(([label,first])=>first?!!window.__nswpTest.console.sheet.whereIs(label):
+            window.__nswpTest.console.describe().buttons.includes(label),[label,example==="stress"]);
           check("wrist target "+example,target,await ev(()=>window.__nswpTest.console.describe()));
           if(!await ev(label=>window.__nswpTest.console.pressLabelled(label),label))throw Error("Missing wrist button "+label);
         } else {

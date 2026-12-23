@@ -5,7 +5,7 @@ import { layout, studio, type Plant, type Mark } from "../src/voxel/studio.js";
 import { applyEdit, difference } from "../src/collaboration.js";
 import { normalize, stateRoot } from "../src/voxel/recipe.js";
 import { growth, design } from "../src/growth.js";
-import { species } from "../src/flora.js";
+import { isGrown, species, realScale } from "../src/flora.js";
 import { template } from "../src/planting.js";
 import { Blockout, groundMaterial } from "../src/blockout.js";
 import { Landscape, small } from "../src/landscape.js";
@@ -105,7 +105,7 @@ it("keeps generated meshes deterministic, wind ready and bounded", () => {
       b = template(kind, form);
     expect(a.attributes.position.array).toEqual(b.attributes.position.array);
     expect(a.attributes.position.array.every(Number.isFinite)).toBe(true);
-    expect(a.index!.count / 3).toBeLessThan(480);
+    expect(a.index!.count / 3).toBeLessThan(isGrown(kind) ? 1600 : 480);
     expect(a.attributes.forgeFlex.count).toBe(a.attributes.position.count);
     expect(a.attributes.position.array).not.toEqual(template(kind, { ...form, seed: 12 }).attributes.position.array);
   }
@@ -170,7 +170,7 @@ it("plants a disk without scaling each tuft and erases only inside the new radiu
   b.apply(b.finishDrag());
   const all = b.state.plants!;
   expect(all.length).toBeGreaterThan(5);
-  expect(all.every(p => p.scale === 75 && Math.hypot(p.x, p.z) <= 4001)).toBe(true);
+  expect(all.every(p => p.scale === realScale("grass", 75) && Math.hypot(p.x, p.z) <= 4001)).toBe(true);
   b.seed = "erase";
   b.plantRadius = 1500;
   b.begin(new Vector3());

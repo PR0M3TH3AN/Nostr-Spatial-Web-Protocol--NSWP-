@@ -35,6 +35,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
  [aria-pressed=true],[aria-pressed=true]:hover{background:#eee;color:#161616}
  [data-tone=primary],[data-tone=primary]:hover{background:#eee;color:#181818}
  [data-tone=warn]{color:#fff;border:1px dashed #aaa}
+ [data-id=fg-delete-yes]{color:#ff7566;border:1px solid #ff7566}
  main>button.world{display:flex;align-items:center;gap:12px;padding:7px}
  .world canvas{height:auto;width:clamp(72px,28%,98px);flex:none;border-radius:7px}
  .world[data-id=fg-terrain-preview] canvas{width:42%}
@@ -81,6 +82,12 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
     const openingGraph=panel.includes("fg-new-elevation-graph")&&!previous.includes("fg-new-elevation-graph");
     const samePanel = previous === panel;
     previous = panel;
+    // Only the count changes while Forge looks for missing worlds. New buttons each time would swallow a press on Stop.
+    if (samePanel && panel.includes("fg-stop") && main.firstChild) {
+      main.firstChild.textContent = section.note;
+      dirty = false;
+      return;
+    }
     const key = (root.activeElement as HTMLElement | null)?.dataset.id;
     const old = new Map([...main.querySelectorAll("input")].filter(i=>i.value!==i.defaultValue).map((i) => [i.dataset.id!, i.value]));
     const doorPanel=panel.includes("fg-door-title");

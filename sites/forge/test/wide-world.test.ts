@@ -52,7 +52,7 @@ it("keeps an outer pond, road, forest and manual tree in world coordinates throu
   const saved = await pack(fileOf({info, recipe: edited}));
   const { recipe } = await fromFile(await unpack(saved));
   expect(recipe).toEqual(edited);
-  expect(recipe.studio!.plants).toEqual([{kind: "oak", x: -155000, z: -153000}]);
+  expect(recipe.studio!.plants).toEqual([{kind: "oak", scale: 340, x: -155000, z: -153000}]);
   const plan = b.plan!;
   const plants = plan.compile(recipe.studio!, recipe.studio!.plants!, () => true);
   expect(plan.half).toBe(160000);
