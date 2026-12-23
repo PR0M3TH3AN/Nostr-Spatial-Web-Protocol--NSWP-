@@ -2723,3 +2723,24 @@ brush moves further from the user".
 - **Right:** near you the brush feels as before. On a far hill one stroke changes little, and **Undo** takes it back.
 
 **Say:** whether full strength up to 12 metres is right, too far or too short.
+
+## 135. The Forge: trees, evergreens and light (five minutes; live since 2026-12-23, Forge bc9d3595)
+
+The steps are in point 5h of [the short list](owner-checklist.md). You asked for each of these: the evergreens no longer low-poly, the
+far trees as flat pictures instead of simpler shapes, light through the leaves, and more contrast. It has been tried in a made-up
+headset only.
+
+- **Right:** a tree changes between its whole shape and its picture without a jump. Trees beside the path don't turn in steps as you
+  pass. Needles don't shimmer. Leaves against the sun glow and don't look painted.
+- **Look at the speed too:** the clearing, the fires and Palm Bay's palms are the places that may stutter.
+
+**Say:** what jumps, shimmers or looks flat, best with a picture, and whether the light is right, too hard or still too soft.
+
+## 136. BitBrowser: two starts in a row (two minutes; on the update feed since 2026-12-23, 2026-12-23-safeplain)
+
+The steps are in point 2 of [the short list](owner-checklist.md). The build is safeback, which opened for you, with a safer start: after
+two early stops, the next start opens without your last tabs and offers them back.
+
+- **Right:** it opens both times, with your tabs and your sign-in as they were.
+
+**Say:** whether both starts worked. The next build waits for it.
