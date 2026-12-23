@@ -16,7 +16,8 @@
 //   npm run build && npm run trial -- trials/headset-menu-same.mjs [--pictures]
 //
 // With --pictures, each desk tab of each world is also saved twice in SHOTS, as the browser draws it and as the
-// headset draws it (`drawSheet`), with a line being said in both, to look at side by side. Never committed.
+// headset draws it (`drawSheet`), to look at side by side, while a line is being said: the flat strip shows it, and a
+// headset's sheet keeps its room empty, the words being on a line of their own by the menu (said-line.ts). Never committed.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
@@ -238,7 +239,7 @@ try {
       let slid = 0;
       for (const tab of tabs) {
         await page.evaluate((id) => window.__nswpTest.hud.setOpen(true, id), tab);
-        // In the pictures a line is being said, so that the strip at the foot is seen with words in it.
+        // In the pictures a line is being said, so that the flat strip at the foot is seen with words in it.
         if (PICTURES) await page.evaluate(() => window.__nswpTest.controls.say("Your picture is saved on this device."));
         // Up, laid out, and its motion done: the rows arrive over a few hundred milliseconds.
         await page.waitForTimeout(700);
