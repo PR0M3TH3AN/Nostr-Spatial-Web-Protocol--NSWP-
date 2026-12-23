@@ -13,3 +13,9 @@ export function helpWords(whose: "world" | "client"): string {
     ? `${how} These controls are this world's own: your headset's or browser's own controls always get you out.`
     : `${how} This menu is the same in every world. Home always takes you home, whatever a world does.`;
 }
+
+/**
+ * Whether Help has the fault log open: its Copy row is there only then (world-log.ts, client-log.ts). How to move
+ * stands aside meanwhile, so that the log has the tab's height to be read in. It left the log three lines of its own.
+ */
+export const helpReadsLog = (rows: readonly { id: string }[]): boolean => rows.some((r) => r.id === "log-copy");
