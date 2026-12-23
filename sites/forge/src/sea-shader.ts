@@ -1,14 +1,38 @@
 import { gridGLSL } from "./sea-grid.js";
 import { seaGLSL } from "./sea.js";
 
+/** From this clarity on (of 1) one sees through the water to where the map's own ground ends. The usual one is .65. */
+const clear = ".725";
+
 /**
- * Outside the map nothing lies under the water, and the pale sky behind it would shine through. It has a bed of its own,
- * from a little inside the border on, as the ground stops short of it here and there.
+ * Outside the map nothing lies under the water, and the pale sky behind it would shine through. So the sea has a bed of its
+ * own there, and also inside the map wherever one looks out over the edge of the ground: the line of sight goes down from
+ * the surface to the border and is still above the ground when it gets there. Half way it must be above the ground too, or
+ * the bed would lie over a reef. `depth` gives the still water's depth at a place.
+ * Looking for that edge reads the shore's depth twice more for each dot of the sea, so only clear water does it, from a depth
+ * fade of about 4.5 m on. In anything murkier the edge can't be seen, and the bed only begins a little inside the border,
+ * as the ground stops short of it here and there.
+ * The bed comes after everything else and mixes the finished colours, as the screen does with the real ground: mixed as
+ * light, the same bed comes out paler.
  */
-export const bedGLSL = (at: string, color: string) => `if(ocean&&!submerged){
-          float own=smoothstep(-2.5,-1.,max(abs(${at}.x),abs(${at}.y))-waterSpan*.5)*smoothstep(0.,.3,alpha);
-          float over=mix(alpha,1.,own);
-          ${color}=mix(vec3(.11,.12,.1)*light,${color},over>0.?alpha/over:1.);alpha=over;
+export const bedGLSL = (at: string, depth: (at: string) => string) => `if(ocean&&!submerged){
+          vec2 room=(waterSpan*.5-${at}*-sign(v.xz))/max(abs(v.xz),vec2(.0001));
+          float way=min(room.x,room.y),down=way*abs(v.y)-lift,own=1.;
+          if(way>0.&&optics.x<${clear})own=smoothstep(-2.5,-1.,max(abs(${at}.x),abs(${at}.y))-waterSpan*.5);
+          else if(way>0.&&down>8.5)own=0.;
+          else if(way>0.){
+            vec2 rim=${at}-v.xz*way,mid=${at}-v.xz*way*.5;
+            float low=${depth("rim")},half_=${depth("mid")};
+            own=(1.-smoothstep(low,low+.25,down))*(1.-smoothstep(half_,half_+.25,down*.5));
+          }
+          own*=smoothstep(0.,.3,gl_FragColor.a);
+          float over=mix(gl_FragColor.a,1.,own);
+          vec3 bed=vec3(.11,.12,.1)*light;
+          #ifdef TONE_MAPPING
+            bed=toneMapping(bed);
+          #endif
+          bed=linearToOutputTexel(vec4(bed,1.)).rgb;
+          gl_FragColor=vec4(mix(bed,gl_FragColor.rgb,over>0.?gl_FragColor.a/over:1.),over);
         }`;
 
 export const seaVertex = (levels: number) => `
@@ -119,8 +143,8 @@ export const seaFragment = `
         float alpha=1.-(1.-absorb)*(1.-mirror)*(1.-foam)*(1.-min(.9,glint))*(.65+.3*optics.x);
         // Nothing of a sheet that has run dry.
         alpha*=smoothstep(0.,.03,shore.x+lift);
-        ${bedGLSL('at','color')}
         gl_FragColor=vec4(color,clamp(alpha,0.,1.));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        ${bedGLSL("at",(p)=>`shoreAt(${p}).x`)}
       }`;
