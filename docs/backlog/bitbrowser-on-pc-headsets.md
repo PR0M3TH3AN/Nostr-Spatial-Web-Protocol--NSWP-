@@ -10,10 +10,35 @@
 ## What is known (read from the code by BitBrowser, nothing built or tried)
 
 - **Windows is closest.** The engine supports PC headsets there and knows the Index and Vive controllers.
-- **Linux needs new engine code.** This Chromium has headset support for Windows and Android only.
+- **Linux needs a newer engine, not new engine code** (corrected the same day, see below). Our Chromium 150 has headset support for
+  Windows and Android only. Chromium 157, out since 3 November 2026, has it for Linux as well.
 - **BitBrowser's own VR menus, windows, keyboard and settings are Android code,** about 100,000 lines. A desktop version needs its own.
 - **Hands and finger poses belong to the kit,** so they work in any browser. Today the kit draws a hand on the controller for Quest
   controllers only (`packages/sdk/src/held-hands.ts`). Each new controller needs its own model, poses and wrist menu place.
+
+## Easier ways to Linux (looked up 2026-12-23)
+
+The owner asked: "see if Valve or anyone else has any easier ways to get Linux working", "Like proton for instance? Or a better open
+Linux engine or something".
+
+- **Chromium itself: the way to take.** An outside developer brought headset support for Linux into Chromium, with Valve following the
+  work. Read in Chromium's source: 157 and 159 build it for Linux, switched off unless started with `--enable-features=OpenXR`. It
+  goes through OpenXR, so SteamVR and the open Monado both serve. Valve turned it on for the Steam Frame with SteamOS 0.5.
+  Known limits by the developer's list: with NVIDIA's own driver only under Wayland, and from Chromium 161 (planned 19 January 2027);
+  a SteamVR fix comes with 162 (planned 2 February 2027). An Index with SteamVR is reported to work by one user, not confirmed.
+- **Proton: no.** It carries Windows games' OpenXR to Linux. The one report found of Windows Chromium in it says it froze before VR.
+- **Other engines: no.** Mozilla closed headset support on Linux as "won't fix". For Servo nothing found says that it works there.
+- **The Steam Frame runs Android apps.** Somebody already runs Wolvic, which BitBrowser is made from, on it; it crashes in some worlds
+  and some don't see the controllers. So today's Android BitBrowser may get there with the least work.
+- **A Quest as the PC's headset.** WiVRn, open source, streams from a Linux PC to a Quest over Wi-Fi, and Chromium 159 lets it through.
+  So a first trial on Linux may need no new headset. Not tried.
+
+What this doesn't change: BitBrowser's own VR menus, windows and keyboard have to be made for the desktop.
+
+Sources: [the Linux work in Chromium and its state](https://github.com/utzcoz/chromium-webxr-linux),
+[Valve's developer and users in the Steam Frame forum](https://steamcommunity.com/app/4165890/discussions/1/590690402783379841/),
+[SteamOS 0.5](https://vr.org/articles/steamos-0-5-steam-frame-all-users-47-changes-webxr-chromium-157-2026),
+[Mozilla's closed entry](https://bugzilla.mozilla.org/show_bug.cgi?id=1310655), [WiVRn](https://github.com/WiVRn/WiVRn).
 
 ## The order BitBrowser suggested
 
@@ -22,6 +47,8 @@ The owner has heard it, and hasn't confirmed it step by step.
 1. A trial on Windows: a plain desktop window, worlds in a PC headset, without the floating VR menus.
 2. The Index controllers.
 3. Linux, then the full VR menus on both.
+
+With Chromium 157 or newer, Windows and Linux come from the same code, so 1 and 3 can move together. To be settled when it begins.
 
 Before step 1, one look that needs no build: open one of our worlds in Chrome on Windows with a PC headset. It shows what the kit
 still lacks there, for everybody who comes with such a browser.
