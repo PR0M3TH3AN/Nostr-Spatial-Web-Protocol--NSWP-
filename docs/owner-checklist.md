@@ -3,7 +3,7 @@
 Everything that waits on the owner, in one place. Each point says what it is, why it matters, exactly what to do, and what
 follows. The orchestrator keeps it current. Nothing secret is written here.
 
-Last updated: 2026-12-23, 12:20. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
+Last updated: 2026-12-23, 12:30. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
 While you are busy, the rest goes on without you.
 
 ## In the headset, next time you wear it (about 30 minutes)
@@ -13,9 +13,17 @@ You never type an address on the Quest: each step names the menu or button.
 - [ ] **1. BitBrowser: what it wrote down about the crash** (one minute). The first build of 22 December wouldn't open on your Quest. We took
   it back and know the likely cause, but not for certain. BitBrowser keeps a short note of its last crash. Open Menu → Settings →
   About & help → Last crash. Send a picture of that page, or say "empty". A clear note lets us bring the faster way of building back.
-- [ ] **2. BitBrowser: the new build, 2026-12-23-room** (ten minutes). It has the windows that fit your room, off until you switch it
-  on, and also what the build before it brought: Agents that stays where you left it, and the mend for the black flicker. Nobody has
-  tried it on a Quest yet. Menu → Updates → Check for updates, and take "2026-12-23-room".
+- [ ] **2. BitBrowser: the new build, 2026-12-23-reports** (fifteen minutes). It sends its speed and crash reports by itself, so you no
+  longer have to. It also has everything from the two builds before it: windows that fit your room, off until you switch them on; Agents
+  that stays where you left it; and the mend for the black flicker. Nobody has tried it on a Quest yet. Menu → Updates → Check for
+  updates, and take "2026-12-23-reports".
+
+  **Reports that send themselves:**
+  1. Open BitBrowser, read the note, then close BitBrowser and open it again: it only starts measuring the second time.
+  2. Spend a few minutes in a world, leave VR and wait half a minute. Menu → Settings → About & help → Last speed reports: is there a
+     report, and does it say it was sent?
+  3. Menu → Settings → Privacy → See what sites are told: the page should say Do Not Track is off. Go back to Privacy, turn Do Not
+     Track on, and press See what sites are told again: it should say on. Then turn it off again, or no reports go.
 
   **Windows that fit your room:**
   1. Menu → Settings → Quick settings → switch **Room layout** on, and passthrough too. Open three windows. Do you see all three at
@@ -149,13 +157,12 @@ only you can see or try.
 
 2026-12-23, around midday:
 
-- [x] The desktop has cleared 65 old test copies, 55 GB, before the engine build; both computers' Agents helpers may be updated, and the
-  desktop gets a third relay as a reserve ("Yes to both").
+- [x] The desktop has cleared 65 old test copies, 55 GB, before the engine build. Both computers' Agents helpers are updated, and the
+  desktop has a third relay as a reserve ("Yes to both").
 
 - [x] BitRelay takes 120 private messages a minute from one home, 20,000 a day; live since 16:44 UTC ("Yes, go live").
 - [x] BitPulse's three updates may go live, each once it is ready ("Yes, all of it"). The first is on its way.
-- [x] The desktop's Agents helper may be updated to the version your laptop runs, and stop making up suggestions ("Yes update the desktop
-  helper").
+- [x] The desktop's Agents helper is updated and no longer makes up suggestions ("Yes update the desktop helper").
 - [x] The desktop builds BitBrowser's updated engine in the night to 24 December, alone from about 22:00 ("Yes update engine").
 
 2026-12-23, in the night:
