@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.177.0
+
+- **The kit's plugin, cut for kit 0.177.0** (`plugins/bitportal-kit/`, version 0.177.0): nothing in it changed since kit 0.176.0, so there is nothing new to publish.
 - **The arch and the world's button stay free while the wrist menu is open.** With the palm up before the chest, the menu opens on the side of the hand that presses, and its keys lay before both buttons. There it now opens slid toward your hand and a little farther out, by how wide its bar is. On the other side it stays exactly where it was. It is settled as the menu opens, so nothing slides under a press. In the kit's worlds and in Godot, on both arms (engine script 33: `armPlace.aside`).
 - **Forge: test results say two more things about BitBrowser.** How it smoothed the edges, inside the graphics chip or with an extra copy of the picture, and whether **Overlap frames in VR worlds** was on. The result on the page says both in words. Where BitBrowser doesn't say, they are left out. The page no longer says that BitBrowser offers no quick edge smoothing, because a page can't know that there.
 - **The question before a refresh fits where you are.** It speaks of leaving VR only in a headset, and says that a second press goes on and doing nothing keeps you here. It named a "Later" that isn't in sight when you press Refresh on the bar.
