@@ -15,12 +15,13 @@ let asked = 0;
 let uses = 0;
 let hud: { open: boolean; setOpen(open: boolean): void };
 let signals: ((name: string) => void)[];
-let camera: { position: { clone(): object }; rotation: { x: number }; getWorldPosition(v: object): void };
+let camera: { position: { clone(): object }; rotation: { x: number; y: number; z: number }; getWorldPosition(v: object): void };
 let rig: { position: { x: number; z: number }; rotation: { y: number } };
 let kept: Map<string, string>;
 let fps: import("../src/fps.js").Fps;
 let frame: typeof import("../src/client-frame.js");
 let settings: typeof import("../src/settings.js");
+let look: ReturnType<typeof import("../src/stroll.js").createDragLook>;
 
 const from = (origin: string, data: object, source: unknown = above) => heard.forEach((fn) => fn({ source, origin, data }));
 /** The client's word about the screen, whole each time. */
@@ -65,7 +66,7 @@ beforeEach(async () => {
   frame = await import("../src/client-frame.js");
   settings = await import("../src/settings.js");
   hud = { open: false, setOpen: (open) => void (hud.open = open) };
-  camera = { position: { clone: () => ({ x: 0, y: 0, z: 0 }) }, rotation: { x: 0 }, getWorldPosition() {} };
+  camera = { position: { clone: () => ({ x: 0, y: 0, z: 0 }) }, rotation: { x: 0, y: 0, z: 0 }, getWorldPosition() {} };
   rig = { position: { x: 0, z: 0 }, rotation: { y: 0 } };
   const { createFps } = await import("../src/fps.js");
   fps = createFps({
@@ -78,8 +79,11 @@ beforeEach(async () => {
     presenting: () => false,
     onUse: () => void uses++,
   });
+  look = (await import("../src/stroll.js")).createDragLook({ rig, camera });
   screen();
 });
+/** A frame of the world's, as our page has it: the mouse look first, and the casual look where that one stands aside. */
+const frameOn = (walking = false) => void look.update(0.1, { walking, active: !fps.update(0.1) });
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -100,16 +104,52 @@ describe("a window the client lays over a world leaves the mouse free", () => {
     expect(asked).toBe(1);
   });
 
-  it("said while the mouse is held: let go at once, with no menu for it, and the view handed over level", () => {
+  it("said while the mouse is held: let go at once, with no menu for it, and the mouse over the view turns nothing", () => {
     click();
     lockChange(dom);
-    move(0, 60);
-    expect(camera.rotation.x).not.toBe(0);
     screen({ mouse: "free" });
-    expect([doc.pointerLockElement, hud.open, camera.rotation.x]).toEqual([null, false, 0]);
-    // The mouse over the view turns nothing.
-    move(80, 0);
-    expect(rig.rotation.y).toBe(0);
+    expect([doc.pointerLockElement, hud.open]).toEqual([null, false]);
+    move(80, 60);
+    expect([rig.rotation.y, camera.rotation.x]).toEqual([0, 0]);
+  });
+
+  it("a tilted view stays where it is as the window comes and as it goes, and each look goes on from there", () => {
+    click();
+    lockChange(dom);
+    frameOn();
+    // Further down than a drag alone may tilt.
+    for (let i = 0; i < 60; i++) move(0, 40);
+    const down = camera.rotation.x;
+    expect(down).toBeLessThan(-1.2);
+    screen({ mouse: "free" });
+    frameOn();
+    expect(camera.rotation.x).toBe(down);
+    look.drag(0, 10);
+    const dragged = camera.rotation.x;
+    expect(dragged - down).toBeCloseTo(10 * 0.005, 6);
+    screen();
+    frameOn();
+    expect(camera.rotation.x).toBe(dragged);
+    move(0, 1);
+    expect(Math.abs(camera.rotation.x - dragged)).toBeLessThan(0.02);
+    // Every other hand-over is level, as before: they choose casual, and then intense again.
+    fps.setEnabled(false);
+    frameOn();
+    look.drag(0, 60);
+    fps.setEnabled(true);
+    frameOn();
+    expect(camera.rotation.x).toBe(0);
+  });
+
+  it("walking while the window is up brings a tilted view back level, as it does moving the casual way", () => {
+    click();
+    lockChange(dom);
+    frameOn();
+    for (let i = 0; i < 10; i++) move(0, 40);
+    screen({ mouse: "free" });
+    frameOn();
+    for (let i = 0; i < 30; i++) frameOn(true);
+    expect(camera.rotation.x).toBe(0);
   });
 
   it("given by a slow browser after the word: let go again", () => {

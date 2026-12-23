@@ -30,6 +30,7 @@ import { startingForm } from "./form.js";
 import { headsetBrowser } from "./headset-browser.js";
 import { clientPanelOpen, onClientSignIn } from "./client-frame.js";
 import { clientFreesMouse, onClientFreesMouse } from "./mouse-free.js";
+import { flatTilt, tiltKept } from "./stroll.js";
 import { arrivedSettings, reportSettings } from "./settings.js";
 import { mayAskDeskMoving } from "./ask-once.js";
 import { RUN } from "./stroll.js";
@@ -444,14 +445,18 @@ export function createFps(o: FpsOptions): Fps {
     for (const k of Object.keys(held) as (keyof Held)[]) held[k] = false;
     letGo();
   });
-  // The client's window comes up over the world: the mouse is let go at once, and the view handed over level, as at a
-  // change to casual. As it goes there is nothing to do: their next press or key in the world takes the mouse again.
+  // The client's window comes up over the world: the mouse is let go at once, and the view stays as it is. As it goes,
+  // the view goes on from where they have it, and their next press or key in the world takes the mouse again.
   const stopFreed = onClientFreesMouse((free) => {
-    if (!free || !enabled || o.presenting()) return;
+    if (!enabled || o.presenting()) return;
+    if (!free) {
+      pitch = Math.min(PITCH_LIMIT, Math.max(-PITCH_LIMIT, flatTilt(o.camera.rotation)));
+      tiltKept.add(o.camera);
+      return;
+    }
+    tiltKept.delete(o.camera);
     letGo();
     clicked = false;
-    pitch = 0;
-    o.camera.rotation.x = 0;
     onBlur();
   });
   const stopSignals = o.controls.onSignal((name) => {

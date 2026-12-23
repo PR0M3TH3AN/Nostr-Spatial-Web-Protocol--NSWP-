@@ -31,4 +31,7 @@ They don't know the word and stay as they are. The menu's own rows for the compu
 
 ## Not covered
 
+A Godot world's view goes level as the window comes up, as at any change to casual: its add-on does that, and a world
+already exported keeps its add-on.
+
 A press that a browser gives to the page while the window is opening. And no trial here can fill the screen.
