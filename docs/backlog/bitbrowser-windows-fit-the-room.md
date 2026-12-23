@@ -2,7 +2,9 @@
 
 - **Asked:** 2026-12-22, by the owner, to BitBrowser.
 - **Who:** BitBrowser; the desktop runner tests each build.
-- **State:** the flicker fix is published (2026-12-22-noblack), not yet tried on his Quest. The room layout is being built.
+- **State:** both are published: the flicker fix since 2026-12-22-noblack, the room layout in 2026-12-23-room (on the update feed since
+  2026-12-23, 06:00). It is off at first: Menu → Settings → Quick settings → Room layout. Neither is tried on his Quest yet. Two builds
+  that go back are ready.
 
 ## Windows that fit the room
 
