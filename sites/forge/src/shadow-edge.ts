@@ -1,0 +1,31 @@
+import * as T from "three";
+
+/** Half the width the sun's shadow covers, and how many metres before its edge it begins to thin out. */
+export const shadowReach = 47, shadowFade = 9;
+
+/**
+ * The sun's shadow ends 47 metres away. Without this it stops there at a line; now it thins out before it. Only a light
+ * whose rays run side by side has w = 1 here, so lamps and spotlights keep their shadows whole.
+ */
+export function fadedShadow(chunk: string) {
+  const at = chunk.indexOf("float getPointShadow"), end = "return mix( 1.0, shadow, shadowIntensity );";
+  const own = at < 0 ? chunk : chunk.slice(0, at);
+  if (!own.includes(end)) throw Error("Three's shadow shader has changed.");
+  return own.replaceAll(end, `vec2 inside = min( shadowCoord.xy, 1.0 - shadowCoord.xy );
+			float thin = abs( shadowCoord.w - 1.0 ) < 1e-4 ? smoothstep( 0.0, ${(shadowFade / (2 * shadowReach)).toFixed(4)}, min( inside.x, inside.y ) ) : 1.0;
+			return mix( 1.0, shadow, shadowIntensity * thin );`) + (at < 0 ? "" : chunk.slice(at));
+}
+T.ShaderChunk.shadowmap_pars_fragment = fadedShadow(T.ShaderChunk.shadowmap_pars_fragment);
+
+const across = new T.Vector3(), along = new T.Vector3(), up = new T.Vector3(0, 1, 0);
+/**
+ * Moves a place by less than a shadow point, so that the points of the next shadow lie exactly on those of the last one.
+ * Otherwise every edge in view shifts a little with each step. `aim` runs from the place to the sun.
+ */
+export function onShadowPoints(place: T.Vector3, aim: T.Vector3, points: number) {
+  const step = 2 * shadowReach / points;
+  across.crossVectors(up, aim); if (across.lengthSq() < 1e-6) across.set(1, 0, 0); across.normalize();
+  along.crossVectors(aim, across).normalize();
+  for (const axis of [across, along]) { const d = place.dot(axis); place.addScaledVector(axis, Math.round(d / step) * step - d); }
+  return place;
+}

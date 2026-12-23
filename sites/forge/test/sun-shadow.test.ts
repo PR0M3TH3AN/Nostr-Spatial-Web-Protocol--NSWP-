@@ -1,0 +1,46 @@
+import { expect, it } from "vitest";
+import * as T from "three";
+import { Atmosphere } from "../src/atmosphere.js";
+import { noon } from "../src/environment.js";
+import { fadedShadow, onShadowPoints } from "../src/shadow-edge.js";
+import { studio } from "../src/voxel/studio.js";
+
+const at = (minutes: number) => ({ ...studio(), atmosphere: { ...noon, minutes, shadows: true } });
+
+it("takes the sun's shadow along with the visitor in steps, and never turns the sun", () => {
+  const sun = new T.DirectionalLight(), a = new Atmosphere(new T.Scene(), new T.Group(), sun, new T.HemisphereLight());
+  a.apply(at(900), new T.Color(), new T.Vector4());
+  const way = () => sun.position.clone().sub(sun.target.position), first = way(), near = (x: number, y: number, z: number) => expect(sun.target.position.distanceTo(new T.Vector3(x, y, z))).toBeLessThan(.07);
+  const drawn = () => { const now = sun.shadow.needsUpdate; sun.shadow.needsUpdate = false; return now; };
+  drawn();
+  // A small world is covered whole from its middle.
+  a.follow(new T.Vector3(30, 5, -30), 32); expect(sun.target.position.toArray()).toEqual([0, 0, 0]); expect(drawn()).toBe(false);
+  // A wide one is not: the shadow stands around the visitor, and is drawn again only after a walk.
+  a.follow(new T.Vector3(127.3, 6.2, -100.4), 320); near(127.3, 6.2, -100.4); expect(drawn()).toBe(true);
+  a.follow(new T.Vector3(135, 6, -100), 320); near(127.3, 6.2, -100.4); expect(drawn()).toBe(false);
+  a.follow(new T.Vector3(140, 6, -100), 320); near(140, 6, -100); expect(drawn()).toBe(true);
+  expect(way().distanceTo(first)).toBeLessThan(1e-9);
+  // Another hour turns the sun around the same place.
+  a.apply(at(700), new T.Color(), new T.Vector4());
+  near(140, 6, -100); expect(way().length()).toBeCloseTo(90); expect(way().distanceTo(first)).toBeGreaterThan(5); expect(drawn()).toBe(true);
+  // Back in a small world.
+  a.follow(new T.Vector3(3, 2, 3), 32); expect(sun.target.position.length()).toBe(0); expect(drawn()).toBe(true);
+});
+
+it("lays each new shadow on the points of the last, so that no edge shifts when it goes along", () => {
+  const camera = new T.OrthographicCamera(-47, 47, 47, -47, .2, 195), aim = new T.Vector3(.4, .7, -.3).normalize().multiplyScalar(90);
+  // Where a fixed corner of a wall falls between the shadow's points, for a visitor who walks.
+  const falls = (x: number, z: number) => {
+    const c = onShadowPoints(new T.Vector3(x, 3, z), aim, 1024);
+    camera.position.copy(c).add(aim); camera.lookAt(c); camera.updateMatrixWorld(); camera.updateProjectionMatrix();
+    const p = new T.Vector3(121, 4, -88).project(camera); return [p.x, p.y].map(v => { const t = (v + 1) * 512; return t - Math.floor(t); });
+  };
+  const first = falls(120, -90);
+  for (const [x, z] of [[131.7, -84.2], [140.3, -99.9], [109, -70.55]]) falls(x, z).forEach((v, i) => { const d = Math.abs(v - first[i]); expect(Math.min(d, 1 - d)).toBeLessThan(.001); });
+});
+
+it("thins the sun's shadow out before its edge, and leaves a lamp's alone", () => {
+  const chunk = T.ShaderChunk.shadowmap_pars_fragment, point = chunk.slice(chunk.indexOf("float getPointShadow"));
+  expect(chunk.split("shadowIntensity * thin").length - 1).toBe(3); expect(point).not.toContain("thin");
+  expect(() => fadedShadow("void main() {}")).toThrow();
+});
