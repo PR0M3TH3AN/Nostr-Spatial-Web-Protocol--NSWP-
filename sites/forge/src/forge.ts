@@ -49,7 +49,7 @@ import { RidgeDrag } from "./voxel/sculpt-drag.js";
 import type { StrokeFrame, PreparedStroke } from "./voxel/stroke-job.js";
 import { updateProbes } from "./lighting-probes.js";
 import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
-import { canMend, mended } from "./water-mend.js";
+import { canMend, mended, mendWords } from "./water-mend.js";
 import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
 import { FreshGround } from "./fresh-ground.js";
@@ -1802,7 +1802,7 @@ export class Forge {
       return false;
     }
     const next=to ?? mended(source);
-    if(!next){this.refuse("Rivers and lakes are already joined.");return true;}
+    if(!next){this.kit.controls.say(mendWords(source,undefined));return true;}
     this.switching=true;
     try{
       // A replay puts back the exact stroke objects: the history drain detects branches by reference.
@@ -1815,6 +1815,7 @@ export class Forge {
         this.changes.push({at:this.strokes,mend:true,before:source,after:r});
         if(this.changes.length>128)this.changes.shift();
         this.cursor=this.changes.length;
+        this.kit.controls.say(mendWords(source,next));
       }
       return true;
     }catch(e){

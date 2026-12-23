@@ -4,7 +4,7 @@ import { waterJoins } from "../src/new-kinds.js";
 import { adjustedStudio, fieldReader } from "../src/voxel/field.js";
 import { FORMAT, normalize, type Recipe, type Stroke } from "../src/voxel/recipe.js";
 import { studio, type Mark } from "../src/voxel/studio.js";
-import { canMend, mended, unjoined } from "../src/water-mend.js";
+import { canMend, mended, mendWords, unjoined } from "../src/water-mend.js";
 
 // A lake at 3.9 m on flat ground at 4 m, and a river painted out of it the old way: at the height of the lake's bed.
 const lake: Mark = { kind: "pond", natural: true, after: 0, points: [[0, 0, 3900]], radius: 6000, depth: 1200 };
@@ -82,4 +82,15 @@ it("a Forge from before the mark refuses such a world by name, and this one can'
   expect(FORMAT).toBe(16);
   expect(waterJoins.open).toBe(false);
   expect(() => normalize({ seed: 4, edits: [{ ...dig(0), joins: false }] })).toThrow("Invalid water setting.");
+});
+
+it("says how many rivers and lakes it joined, and when nothing needed it", () => {
+  const far: Mark = { ...lake, points: [[20000, -20000, 3900]] };
+  const old = world([lake, trench, far], [dig(7000)]), now = mended(old)!;
+  expect(mendWords(old, now)).toBe("1 river and 1 lake joined.");
+  const both = world([lake, { ...trench, joins: true, points: [[0, 2000, 3900], [0, 20000, 3900]] }, far], [dig(-6000), { ...dig(-20000, 2), pointsMm: [[20000, 3700, -20000]] }]);
+  expect(mendWords(both, mended(both))).toMatch(/2 lakes joined\.$/);
+  expect(mended(now)).toBeUndefined();
+  expect(canMend(now)).toBe(false);
+  expect(mendWords(now, undefined)).toBe("Nothing here needed it.");
 });

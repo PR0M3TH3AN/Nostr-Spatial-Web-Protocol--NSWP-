@@ -7,19 +7,19 @@ import { DRY, Landscape } from "./landscape.js";
 import { channel } from "./voxel/basins.js";
 import { adjustedStudio, fieldReader, follows, strokeBox } from "./voxel/field.js";
 import { flares, overPool } from "./voxel/mouths.js";
-import type { Recipe } from "./voxel/recipe.js";
+import type { Recipe, Stroke } from "./voxel/recipe.js";
 import type { Mark } from "./voxel/studio.js";
 
 /** How far a channel's own shaping reaches beyond its water, in mm: more than any bank or rim. */
 const beside = 6000;
-/** Strokes made before water stayed joined, over or beside the water they follow. */
-export const unjoined = (r: Recipe) => {
-  const waters = (r.studio?.marks ?? []).filter(channel).map((m) => {
+/** Tells whether a stroke made before water stayed joined lies over or beside one of these waters that follow it. */
+const besideAny = (marks: Mark[]) => {
+  const waters = marks.map((m) => {
     const xs = m.points.map((p) => p[0]), zs = m.points.map((p) => p[1]), far = m.radius + beside;
     return { m, box: [Math.min(...xs) - far, Math.min(...zs) - far, Math.max(...xs) + far, Math.max(...zs) + far], far };
   });
-  return !waters.length ? [] : r.edits.filter((s) => {
-    if (s.joins) return false;
+  return (s: Stroke) => {
+    if (s.joins || !waters.length) return false;
     const b = strokeBox(s);
     return waters.some(({ m, box, far }) => follows(m, s) && b[0] <= box[2] && b[3] >= box[0] && b[2] <= box[3] && b[5] >= box[1] &&
       m.points.some((p, i) => {
@@ -27,8 +27,10 @@ export const unjoined = (r: Recipe) => {
         return b[0] <= Math.max(p[0], q[0]) + far && b[3] >= Math.min(p[0], q[0]) - far &&
           b[2] <= Math.max(p[1], q[1]) + far && b[5] >= Math.min(p[1], q[1]) - far;
       }));
-  });
+  };
 };
+/** Strokes made before water stayed joined, over or beside the water they follow. */
+export const unjoined = (r: Recipe) => r.edits.filter(besideAny((r.studio?.marks ?? []).filter(channel)));
 
 /** A river that would open at a mouth, and was painted before rivers did. */
 const narrow = (r: Recipe, m: Mark) => !m.joins && m.kind === "river" && channel(m) && !m.facing &&
@@ -84,6 +86,20 @@ export function mended(r: Recipe): Recipe | undefined {
     const now = { ...r, studio: { ...r.studio!, marks } }, laid = relaid(now, i), m = narrow(now, laid) ? { ...laid, joins: true as const } : laid;
     if (m !== marks![i]) marks = marks!.map((o, k) => k === i ? m : o);
   }
-  if (!old.size && marks === r.studio?.marks) return undefined;
+  if (!old.size && marks === r.studio?.marks) { known.set(r, false); return undefined; }
   return { ...r, edits: r.edits.map((s) => old.has(s) ? { ...s, joins: true as const } : s), ...(r.studio ? { studio: { ...r.studio, marks } } : {}) };
+}
+
+/** What a mend did, in the builder's words: how many rivers and lakes it joined. */
+export function mendWords(before: Recipe, after: Recipe | undefined): string {
+  const marks = before.studio?.marks ?? [], now = after?.studio?.marks ?? marks;
+  const relaidRivers = marks.filter((m, i) => m !== now[i]);
+  const touched = !after ? [] : marks.filter((m, i) => channel(m) && (m !== now[i] || before.edits.some(besideAny([m])) ||
+    m.kind === "pond" && relaidRivers.some((w) => w.points.some((p) => overPool(m, p)))));
+  const count = (kind: Mark["kind"], word: string) => {
+    const n = touched.filter((m) => m.kind === kind).length;
+    return n ? [n + " " + word + (n === 1 ? "" : "s")] : [];
+  };
+  const said = [...count("river", "river"), ...count("pond", "lake")];
+  return said.length ? said.join(" and ") + " joined." : "Nothing here needed it.";
 }
