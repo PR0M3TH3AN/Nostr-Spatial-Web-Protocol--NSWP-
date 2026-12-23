@@ -1,11 +1,13 @@
 import { onComputer } from "../src/computer.js";
+import { forgeLighting } from "../src/light-lod.js";
+import { leafLighting } from "../src/leaf-light.js";
 import { expect, it } from "vitest";
 import * as T from "three";
 import type { UiAction } from "nswp-sdk/ui";
 import { appearance } from "../src/appearance-tools.js";
 import { Atmosphere } from "../src/atmosphere.js";
 import { noon, type Climate } from "../src/environment.js";
-import { fadedShadow, onShadowPoints } from "../src/shadow-edge.js";
+import { fadedShadow, onShadowPoints, shadedSky } from "../src/shadow-edge.js";
 import type { Forge } from "../src/forge.js";
 import { resolveSky } from "../src/solar.js";
 import { layout, studio } from "../src/voxel/studio.js";
@@ -105,4 +107,15 @@ it("takes only a real computer for one, and a headset's flat page for a headset"
     [`Mozilla/5.0 (X11; Linux x86_64) ${chrome} Safari/537.36`, false, 5, "touch"], [""],
   ];
   for (const [agent, bit, touches = 0, main = "desk"] of none) expect(onComputer(page(agent, bit), touches, main), agent).toBe(false);
+});
+
+it("leaves less of the sky's light in the shade, and none less in the soft light or in rain", () => {
+  const sky = (light?: "soft", minutes = 720, climate?: Climate) => resolveSky({ ...at(minutes), ...(light ? { light } : {}) }, climate);
+  expect(sky().shadeSky).toBeCloseTo(.5, 1); expect(sky(undefined, 1030).shadeSky).toBeGreaterThan(sky().shadeSky);
+  expect(sky("soft").shadeSky).toBe(1); expect(sky(undefined, 720, { kind: "Rain", amount: 100, fog: 65, channel: 0, sound: 0 }).shadeSky).toBeGreaterThan(.9);
+  // Every copy of the light shader has the change: three's own, the Forge's and the plants'.
+  for (const chunk of [T.ShaderChunk.lights_fragment_begin, forgeLighting, leafLighting]) {
+    expect(chunk.split("irradiance *= skyHere;")).toHaveLength(2); expect(chunk).toContain("directLight.color *= sunHere; skyHere *=");
+  }
+  expect(() => shadedSky("void main(){}")).toThrow();
 });

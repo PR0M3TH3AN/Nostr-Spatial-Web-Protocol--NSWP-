@@ -22,6 +22,20 @@ export function fadedShadow(chunk: string) {
 }
 T.ShaderChunk.shadowmap_pars_fragment = fadedShadow(T.ShaderChunk.shadowmap_pars_fragment);
 
+/**
+ * What keeps the sun from a place hides much of the sky as well: under trees the shade is dark, not only without sun. How
+ * much of the sky's light is left there travels in the sun's `shadow.radius`, which one read of the map has no use for. It
+ * is 1 by itself, and then nothing changes.
+ */
+export function shadedSky(chunk: string) {
+  const from = chunk.indexOf("directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap"), to = chunk.indexOf(";", from) + 1;
+  const loop = "#if NUM_LIGHT_PROBE_GRIDS > 0", sky = chunk.indexOf(loop, to);
+  if (from < 0 || sky < 0) throw Error("Three's light shader has changed.");
+  return "float sunHere = 1.0, skyHere = 1.0;\n" + chunk.slice(0, from) + chunk.slice(from, to).replace("directLight.color *=", "sunHere =") + `
+		directLight.color *= sunHere; skyHere *= mix( directionalLightShadow.shadowRadius, 1.0, sunHere );` + chunk.slice(to, sky) + "irradiance *= skyHere;\n\t" + chunk.slice(sky);
+}
+T.ShaderChunk.lights_fragment_begin = shadedSky(T.ShaderChunk.lights_fragment_begin);
+
 const across = new T.Vector3(), along = new T.Vector3(), up = new T.Vector3(0, 1, 0);
 /**
  * Moves a place by less than a shadow point, so that the points of the next shadow lie exactly on those of the last one.
