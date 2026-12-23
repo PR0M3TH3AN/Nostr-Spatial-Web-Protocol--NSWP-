@@ -61,10 +61,9 @@ settings as editable for this new water system."
 | Rolling sea or lake water, wave height, wavelength, speed, chop, foam, shore foam, shore waves | Built. The sea follows each |
 | Shallow colour, deep colour, depth fade | Built, beside the waves |
 | Rolling sea for a new endless ocean | Built. Lakes, rivers and saved worlds keep their water |
-| The waves' own direction, or the wind's | Built, but closed for one release, so that the Forge before it can read such worlds |
+| The waves' own direction, or the wind's | Built. Opened with the release after eb8cd487, which reads such worlds |
 | How steep the crests are | The same |
 
-- **To open the last two:** set `waveSettings.open` in `sites/forge/src/new-kinds.ts`, in the release after the one that first reads them.
 - **Done** when each setting changes the picture at once, flat and in VR, survives saving, and one press restores the defaults.
 
 ## Rules

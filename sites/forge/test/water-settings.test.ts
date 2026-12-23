@@ -46,8 +46,10 @@ it("reads a sea with its own direction and crests, and says which Forge such a w
   expect(formatNeeded(world({ surf: 60 }))).toBe(14);
   expect(formatNeeded(world({ surf: 60, steep: 50 }))).toBe(15);
   expect(formatNeeded(world({ heading: 0 }))).toBe(15);
-  // Until the Forge we would go back to reads them too.
-  expect(waveSettings.open).toBe(false);
+  // The Forge we would go back to reads them too, so they are open, and a saved world keeps them.
+  expect(waveSettings.open).toBe(true);
+  const saved = normalize(JSON.parse(JSON.stringify(normalize({ ...landscapeWorld(1, 64, "volcano"), studio: world({ surf: 60, heading: 225, steep: 80 }) }))));
+  expect([saved.format, saved.studio!.paint!.waterFX]).toEqual([15, { surf: 60, heading: 225, steep: 80 }]);
 });
 it("sends the waves with the wind, or where the builder wants them", () => {
   const water = new Water(new Group(), new Wind()), way = () => (water as unknown as { heading: Vector2 }).heading.toArray().map((v) => Math.round(v) + 0);
