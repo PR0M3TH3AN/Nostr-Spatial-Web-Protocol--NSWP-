@@ -91,8 +91,9 @@ Set by the owner on 22 December 2026. It replaces the order of 21 December, whic
    worlds is open. Since Forge 789b0223, the same day, steep wave crests work, and the line at a river's end and the grey specks on the
    water are gone. None of it has been tried on a Quest yet.
 2. The rest of the water: settings of its own for each lake, river or sea. Forge 6f2683a5, live since 2026-12-23, already reads and
-   keeps worlds that have them, and a stroke there rebuilds only the water it changed. Drawing them and the page to set them come next.
-3. A new speed test with a river mouth and a lake in it, for a run on a Quest.
+   keeps worlds that have them, and a stroke there rebuilds only the water it changed. Drawing them and the page to set them
+   are built and come with the next release.
+3. **Live since 2026-12-23 (Forge 02f9c112):** a new speed test with a river mouth and a lake in it. It waits for its first run on a Quest (check 130).
 4. Then the list above again: the light kit (1), then the building designer (2). The other plant biomes wait behind those.
 
 **The goal all of this aims at** is [the island game](../backlog/forge-island-game.md): a full single-player VR game made in the Forge. The owner wants the systems in place before it is started.

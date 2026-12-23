@@ -2692,3 +2692,15 @@ The six steps are in point 5e of [the short list](owner-checklist.md). They have
 - **Known:** in the hangar, lines such as "Could not regroup" show only while the menu on your wrist is open. A mend is being tested.
 
 **Say:** which of the six wasn't right.
+
+## 130. The Forge: the speed test with a river mouth and a lake (three minutes, in BitBrowser; live since 2026-12-23, Forge 02f9c112)
+
+The steps are in point 5f of [the short list](owner-checklist.md). "Trees, land and sea" has a new map with twelve places instead of
+nine: a river's mouth, a river and a lake are new. Its results can't be compared with those of the old map. It has been tried in a
+made-up headset only.
+
+- **Right:** one press, twelve places, and it says that the result was sent.
+- **What it is for:** if the river's mouth takes more than 2 ms longer than the views without one, the strip where both waters are drawn
+  over each other is the first thing to make cheaper.
+
+**Say:** whether it was sent, and at which place it felt worst.

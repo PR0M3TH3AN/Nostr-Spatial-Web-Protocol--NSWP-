@@ -89,6 +89,17 @@ You never type an address on the Quest: each step names the menu or button.
      - Lakes and the sea share one set of settings, rivers have another. The line at the top switches between them.
 
   Say what still looks wrong, best with a picture.
+- [ ] **5f. The Forge: the speed test with a river mouth and a lake** (Quest check 130, about three minutes, in BitBrowser; live since
+  2026-12-23, Forge 02f9c112). It shows what the new water costs on your Quest. If it costs too much, that is what we make cheaper next.
+  1. Please do it only once BitBrowser has the build **2026-12-23-reports** (point 2), and do all of the Forge's tests with that
+     same build. Results from two builds can't be compared.
+  2. Close BitBrowser completely and open it again. Leave Agents closed until the test is over.
+  3. Open the Forge and go into VR. Raise your left hand, press the Forge's button on your wrist, then the tab **My Worlds**.
+  4. Scroll down to **Performance tests** and press **Trees, land and sea · Palm Bay 640 m**. That is the only press it needs.
+  5. It takes you to twelve places by itself, a few seconds at each. Look straight ahead and leave the menu closed. The result sends
+     itself.
+
+  Say whether it said that it was sent, and at which place it felt worst.
 - [ ] **5e. COMBATRIG: six short things** (Quest check 129, about five minutes; live since 2026-12-23).
   1. In the hangar, put your thumb on each button and on the stick. Press them, then tilt the stick. Does the thumb in the game
      touch, press and follow like yours?
@@ -137,7 +148,6 @@ You never type an address on the Quest: each step names the menu or button.
 
 ## Not ready yet, nothing to do
 
-- **The Forge: a speed test with a river mouth and a lake.** It is built, and goes live once the whole release check has passed.
 - **The texts that speak for you:** privacy pages for BitBrowser, BitUnlock and BitLogin. You get them together, once, with the few
   questions they need.
 - Pictures of a larger panel in COMBATRIG's hangar, and the first import of the BitAgents roster.
