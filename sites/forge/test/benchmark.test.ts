@@ -191,6 +191,8 @@ it("starts without a press for a test chosen under My Worlds, and runs again fro
   expect(kit.controls.signal).toHaveBeenCalledTimes(1);
   expect(forge.startTest!(false)).toBe(false);
   expect(said(item("-rerun") as never)).toBe("Run it again · 90 s");
+  // The word about Agents belongs to the smaller-picture test alone.
+  expect(item("-agents").hidden()).toBe(true);
   press("-rerun");
   expect([running(), item("-verdict").hidden()]).toEqual([true, true]);
   // Stopped: nothing goes, and it says so where Run it again is.
@@ -548,6 +550,7 @@ it("measures three pictures on three pages, hands each on, and answers on the la
   expect([last.save.mock.calls[0][1], last.save.mock.calls[0][0].parts.length]).toEqual(["forge-smaller-picture-640.json", 3]);
   // Again from the first page, never on this one.
   expect(said(last.item("-rerun") as never)).toBe("Run it again · 3 min");
+  expect(said(last.item("-agents") as never)).toBe("Opened Agents since? Close BitBrowser completely and open it again first.");
   last.press("-rerun");
   expect([last.running(), last.reload.mock.calls.length]).toEqual([false, 1]);
 });

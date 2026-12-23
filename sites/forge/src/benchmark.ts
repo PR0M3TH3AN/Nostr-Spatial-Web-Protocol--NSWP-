@@ -574,6 +574,10 @@ export function installBenchmark(
       act() {},
     },
     {
+      id: "forge-route-agents", section: compare, kind: "line", hidden: () => running || confirm || !sizing || !available(),
+      label: "Opened Agents since? Close BitBrowser completely and open it again first.", act() {},
+    },
+    {
       id: "forge-route-rerun", section: compare, icon: "repeat", tone: "primary",
       hidden: () => running || confirm || loaded || !available(),
       label: () => (result || status ? "Run it again" : "Run the speed test") + (sizing ? " · 3 min" : ordering ? " · 2 min" : " · 90 s"),

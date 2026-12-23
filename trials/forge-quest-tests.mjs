@@ -150,6 +150,8 @@ try {
     }
     const told = await ends(seen, 90000); await pic("size-result");
     console.log("     it says:", JSON.stringify(told, null, 1)); console.log("     sizes asked of the headset:", asked.join(" "));
+    const ids = (await items()).map(([id]) => id);
+    check("a word about Agents stands right above Run it again", /^Opened Agents since\?/.test(told.agents ?? "") && ids.indexOf("forge-route-agents") + 1 === ids.indexOf("forge-route-rerun"), told.agents);
     check("full, three quarters, full", asked.join(" ") === "1 0.75 1", asked.join(" "));
     check("a verdict, a line for each view and one for the pictures", !!told.verdict && ["Fires", "Falls", "Return"].every((name, i) => told["order-" + i]?.startsWith(name + ": ")) && told["order-3"]?.startsWith("Pictures: "), JSON.stringify(told));
     check("a made-up headset has no graphics times, so nothing is sent, and it says so", sends === 0 && !told["share-send"] && !told["share-status"] && /^Nothing is sent: /.test(told.disturbed ?? ""), String(sends));
