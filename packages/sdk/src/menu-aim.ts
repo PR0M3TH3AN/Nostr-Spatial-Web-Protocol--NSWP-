@@ -145,6 +145,8 @@ export interface Aimable {
   aim(hit: string | null): void;
   press(hit: string): unknown;
   boards(): PressBoard[];
+  /** Told each frame a hand points beside a menu that is up, and is shown the way to it. */
+  pointedBeside?(raycaster: THREE.Raycaster): void;
 }
 
 /** What a page hands over: whichever of these it has. The front one is asked first: the card, the keyboard, the menu, the panels. */
@@ -312,7 +314,8 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
         const up = boards().filter((b) => b.menu);
         for (const h of up.length ? hands : []) {
           if (frame.shows?.(h.hand, null) === false) continue;
-          const { ray } = frame.ray(h.hand);
+          const raycaster = frame.ray(h.hand);
+          const { ray } = raycaster;
           let least: number = MENU_AIM.near;
           for (const b of up) {
             if (b.worn && b.worn === h.side) continue;
@@ -327,6 +330,7 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
             }
           }
           if (least >= MENU_AIM.near) continue;
+          o.console?.pointedBeside?.(raycaster);
           says = "near";
           clear = Math.min(1, (MENU_AIM.near - least) / MENU_AIM.fadesOver);
           from.copy(ray.origin);

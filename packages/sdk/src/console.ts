@@ -42,7 +42,7 @@ import { createSaidLine } from "./said-line.js";
 import { hypot } from "@nswp/core";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
 import { tileNamed, whereTile, type ConsoleTiles } from "./console-tiles.js";
-import { ARM_MENU, ARM_TILE, armPlace, createArmKeeper, createHandsInUse, FIND_ARM_LINE, FOREARM, FOUND_ARM, palmUpNow, rayHand, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
+import { ARM_MENU, ARM_TILE, ARM_UP, armPlace, createArmKeeper, createHandsInUse, FIND_ARM_LINE, FOREARM, FOUND_ARM, palmUpNow, rayHand, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
 import { noteHit } from "./press-pointer.js";
 import type { PressBoard } from "./press-boxes.js";
 import { createArmHint } from "./arm-hint.js";
@@ -63,6 +63,11 @@ export interface XrConsole {
   setOpen(open: boolean): void;
   /** What this ray points at on the console: a name to hand to aim() and press(), or null. */
   pick(raycaster: THREE.Raycaster): string | null;
+  /**
+   * A ray points just beside the open menu, and the way to it is shown (menu-aim.ts): the hand it comes from is still
+   * using the menu, if it was on it a moment ago, and doesn't take it to its own arm.
+   */
+  pointedBeside(raycaster: THREE.Raycaster): void;
   aim(hit: string | null): void;
   press(hit: string): void;
   /** What of it can be pressed now, and where: the said line's More, the tiles, the open menu (menu-aim.ts). */
@@ -559,6 +564,13 @@ export function createConsole(
         if (side) inUse.use(side);
       }
       return hit;
+    },
+    pointedBeside(raycaster) {
+      const side = open ? pointedBy(raycaster) : "";
+      // A hand that comes from elsewhere may be the wrist being looked at, and a palm turned up asks for the menu: those get it.
+      if (!side || !inUse.busy(side)) return;
+      const grip = grips.find((g) => g.hand === side)?.grip;
+      if (grip && palmOf(grip, side, palm).y <= ARM_UP.up) inUse.use(side);
     },
     aim(hit) {
       if (open && hit !== "open" && hit !== "world" && hit !== "said-more") sm.aim(hit);

@@ -71,7 +71,7 @@ function room() {
   const ticks: number[] = [];
   const aim = createMenuAim(scene, { console: con, panels, crossing, tick: (hand) => void ticks.push(hand) });
   frames(4);
-  return { scene, camera, controls, con, panels, crossing, frames, aim, ticks, pressed };
+  return { scene, camera, grips, controls, con, panels, crossing, frames, aim, ticks, pressed };
 }
 type Room = ReturnType<typeof room>;
 const HAND = new THREE.Vector3(0.18, 1.4, -0.3);
@@ -233,6 +233,37 @@ describe("the line and dot say what they are on", () => {
     const d = drive(r);
     for (const at of [[0, 1.3, -1], [0.5, 0, -2], [0, 3, -1]] as const) expect(d.go([rayTo(new THREE.Vector3(...at))]).says).toBeNull();
     expect(d.drawn()).toMatchObject({ line: 0, dot: 0 });
+  });
+
+  it("a hand beside the menu it was just using doesn't take it to its own arm, however long it points there", () => {
+    const r = room();
+    r.controls.signal("show:play");
+    const right = r.grips[1]!;
+    right.dispatchEvent({ type: "connected", data: { handedness: "right" } } as never);
+    r.frames();
+    expect(r.con.describe().mount).toBe("floating");
+    const { b } = middleOf(r, "sheet:act:row0");
+    // As in the trial: 16 cm to the right of the eyes, 20 below and 32 ahead, pointing left across the body at the sheet's
+    // left edge. Held so, the inside of the wrist faces the eyes, as on reading a watch.
+    const from = new THREE.Vector3(0.16, 1.4, -0.32);
+    const point = (x: number, seconds: number, roll = 0) => {
+      const at = boardPoint(b, x * b.width, b.height * 0.5, new THREE.Vector3());
+      const way = at.clone().sub(from).normalize();
+      right.position.copy(from);
+      right.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), way).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), roll));
+      let says = null as string | null;
+      for (let t = 0; t < seconds; t += 0.05) {
+        r.scene.updateMatrixWorld(true);
+        const ray = new THREE.Raycaster(from.clone(), way.clone());
+        says = r.aim.update(0.05, r.camera, [{ hand: 1, side: "right", down: false }], { ray: () => ray }).says;
+        r.con.update(0.05, r.camera, true);
+      }
+      return { says, mount: r.con.describe().mount, open: r.con.open };
+    };
+    expect(point(0.02, 0.5).says).not.toBeNull();
+    expect(point(-0.12, 4)).toEqual({ says: "near", mount: "floating", open: true });
+    // Turned palm up there, it asks for the menu, and has it.
+    expect(point(-0.12, 2, -Math.PI / 2)).toMatchObject({ mount: "wrist", open: true });
   });
 
   it("large on a button, small and quiet on an empty place, faint with the dot on the edge near by, and gone far off", () => {
