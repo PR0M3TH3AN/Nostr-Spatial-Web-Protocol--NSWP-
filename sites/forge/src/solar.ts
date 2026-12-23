@@ -20,6 +20,18 @@ export function daylight(minutes: number, azimuth: number) {
   return { sun, horizon, zenith, lit, warm };
 }
 
+/**
+ * Whether the sun casts shadows in this world. In the deep light it does, unless the builder chose it bare: `shadows` says
+ * no in every world from before, so there it is no choice. The soft light and airless worlds go by `shadows`.
+ */
+export const castsShadows = (s: Studio) => !!s.atmosphere && (s.light === "soft" || s.atmosphere.space ? s.atmosphere.shadows : s.light !== "bare");
+/** The same world with them switched on or off. */
+export function castShadows(s: Studio, on: boolean) {
+  if (s.atmosphere && (s.light === "soft" || s.atmosphere.space)) s.atmosphere = { ...s.atmosphere, shadows: on };
+  else if (on) delete s.light;
+  else s.light = "bare";
+}
+
 // Resolve once per edit or Director change. Reuse the existing two gains so
 // legacy kits keep their own sun-to-fill ratio with the new exposure control.
 export function resolveSky(s: Studio, weather?: Climate) {

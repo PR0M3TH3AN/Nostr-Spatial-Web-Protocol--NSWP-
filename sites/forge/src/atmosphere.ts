@@ -3,7 +3,7 @@ import type { Studio } from "./voxel/studio.js";
 import { weatherTile } from "./weathering.js";
 
 import { Celestial, celestialShader } from "./celestial.js";
-import { resolveSky } from "./solar.js";
+import { castsShadows, resolveSky } from "./solar.js";
 import { onShadowPoints, shadowReach } from "./shadow-edge.js";
 export { daylight } from "./solar.js";
 
@@ -176,9 +176,8 @@ export class Atmosphere {
     u.skyLight.value.set(sky.lit, sky.glow, 13 / (d.scale + 12));
     u.cloudTint.value.copy(sky.cloudTint);
     u.glare.value = sky.glare;
-    // The deep light always casts them; the soft one and an airless world have their own switch. Under a sky so overcast
-    // that hardly any would show, none are drawn.
-    this.requested = (sky.deep ? sky.shade > .2 : d.shadows) && this.sun.intensity > 0;
+    // Under a sky so overcast that hardly any would show, none are drawn.
+    this.requested = castsShadows(s) && (!sky.deep || sky.shade > .2) && this.sun.intensity > 0;
     const key = [s.azimuth, d.minutes].join("/");
     if (key !== this.shadowKey) this.invalidate();
     this.shadowKey = key;
@@ -250,8 +249,10 @@ export class Atmosphere {
       ? 2.64/this.haze.density : Infinity;
   }
   localShadow=false;
+  /** This visitor's own choice, for a slow device. Lamps keep theirs. */
+  shadowsHere=true;
   before(renderer: T.WebGLRenderer, overview: boolean) {
-    const enabled = this.requested && !overview && this.model.visible;
+    const enabled = this.requested && this.shadowsHere && !overview && this.model.visible;
     if (enabled && !this.sun.castShadow) this.invalidate();
     this.sun.castShadow = enabled;
     if (!enabled && !this.localShadow) {

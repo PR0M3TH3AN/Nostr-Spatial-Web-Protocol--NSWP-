@@ -1,9 +1,13 @@
 import { expect, it } from "vitest";
 import * as T from "three";
+import type { UiAction } from "nswp-sdk/ui";
+import { appearance } from "../src/appearance-tools.js";
 import { Atmosphere } from "../src/atmosphere.js";
 import { noon, type Climate } from "../src/environment.js";
 import { fadedShadow, onShadowPoints } from "../src/shadow-edge.js";
-import { studio } from "../src/voxel/studio.js";
+import type { Forge } from "../src/forge.js";
+import { resolveSky } from "../src/solar.js";
+import { layout, studio } from "../src/voxel/studio.js";
 
 const at = (minutes: number) => ({ ...studio(), atmosphere: { ...noon, minutes, shadows: true } });
 
@@ -46,13 +50,34 @@ it("thins the sun's shadow out before its edge, and leaves a lamp's alone", () =
 });
 
 it("casts shadows in every world in the deep light, and leaves the others their switch", () => {
-  const casts = (more: object, light?: "soft", climate?: Climate, minutes = 720) => {
+  const casts = (more: object, light?: "soft" | "bare", climate?: Climate, minutes = 720) => {
     const sun = new T.DirectionalLight(), a = new Atmosphere(new T.Scene(), new T.Group(), sun, new T.HemisphereLight());
     a.apply({ ...studio(), atmosphere: { ...noon, minutes, ...more }, ...(light ? { light } : {}), ...(climate ? { climate } : {}) }, new T.Color(), new T.Vector4());
     const seen = (overview: boolean) => { a.before({ shadowMap: { enabled: false } } as T.WebGLRenderer, overview); return sun.castShadow; };
     expect(seen(true)).toBe(false); return seen(false);
   };
   expect([casts({}), casts({}, "soft"), casts({ shadows: true }, "soft"), casts({ space: true }), casts({ space: true, shadows: true })]).toEqual([true, false, true, false, true]);
+  expect([casts({}, "bare"), casts({ shadows: true }, "bare")]).toEqual([false, false]);
   expect(casts({}, undefined, undefined, 0)).toBe(false);
   expect(casts({}, undefined, { kind: "Rain", amount: 100, fog: 65, channel: 0, sound: 0 })).toBe(false);
+});
+
+it("lets a builder switch them off and keep the sun, and a visitor on a slow device leave them out", async () => {
+  const rows = new Map<string, UiAction>(), blockout = { state: layout(at(720)) };
+  appearance({ blockout } as Forge, a => rows.set(a.id, a), async change => { const c = structuredClone(blockout.state); change(c); blockout.state = layout(c); }, () => {}).sky();
+  const row = rows.get("fg-day-shadow")!, press = async (id = "fg-day-shadow") => { await rows.get(id)!.act(); return [row.on!(), blockout.state.light]; };
+  blockout.state.atmosphere!.shadows = false; // as every world from before says
+  expect(row.on!()).toBe(true);
+  const power = resolveSky(blockout.state).sunPower;
+  expect(await press()).toEqual([false, "bare"]); expect(resolveSky(blockout.state).sunPower).toBe(power);
+  expect(await press("fg-day-light-deep")).toEqual([false, "bare"]);
+  expect(await press()).toEqual([true, undefined]);
+  // The soft light has the switch it always had.
+  expect(await press("fg-day-light-soft")).toEqual([false, "soft"]); expect(await press()).toEqual([true, "soft"]);
+  delete blockout.state.atmosphere; expect(row.hidden!()).toBe(true);
+
+  const sun = new T.DirectionalLight(), a = new Atmosphere(new T.Scene(), new T.Group(), sun, new T.HemisphereLight()), renderer = { shadowMap: { enabled: false } } as T.WebGLRenderer;
+  a.apply(at(720), new T.Color(), new T.Vector4());
+  a.before(renderer, false); expect(sun.castShadow).toBe(true);
+  a.shadowsHere = false; a.before(renderer, false); expect([sun.castShadow, renderer.shadowMap.enabled]).toEqual([false, false]);
 });
