@@ -30,6 +30,10 @@ npm run bench:forge -- compare "$runs/before.json" "$runs/after.json" --gate
 - `compare` also works directly on two single desktop runs. Check results with multiple repeats before acting on a noisy sample. Older unverified records can be compared with each other, but calibration requires verified hardware.
 - `--gate` returns a nonzero exit code on any warning. Without it, review warnings in the table. Invalid input or a mismatched environment fails either way. There is no automatic release or headset certification.
 
+**Records from before and after 23 December 2026.** The trials no longer use Chrome's own `Vulkan` feature (they take their switches from `GRAPHICS` in `trials/lib.mjs`). With it, a page without a window lost its drawing context as it opened. WebGL still runs through Vulkan on the same card; `node trials/graphics-card.mjs` names it. On one build, three records each way on a desktop with an RTX 5070 Ti, the page's own time per frame (p95) is 0.5 to 0.9 ms shorter in all nine player views, in every one of the new records. So don't compare a record from before with one from after: record a new baseline.
+
+The editor overview has two states on that map, about 436,000 and 557,000 triangles, and both come up with either switches. Read its triangles from several records, not from one pair.
+
 ### Find the expensive draws
 
 Set `FORGE_DRAW_LOG` to a new private file for one diagnostic repeat. The sealed trial appends one JSON line per stop with the actual draw calls and triangles for each group across both eyes. The extra frame is captured after timing and the thumbnail. It records the stereo colour pass only. The time spent shading transparent pixels, shadow maps, and GPU stalls cannot be inferred from the triangle count.
