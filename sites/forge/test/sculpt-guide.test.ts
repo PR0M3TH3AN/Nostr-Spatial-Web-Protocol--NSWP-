@@ -35,7 +35,7 @@ function table(radiusM = 2.5) {
 it("says one step at a time, and the next as soon as it is done", () => {
   const w = table();
   expect([w.said.length, w.guide.line]).toEqual([1, "Step 1 of 3 · Draw three lines · 0 of 3"]);
-  expect(w.said[0]).toMatch(/^Hold the trigger and draw a line on the ground/);
+  expect(w.said[0]).toMatch(/^Hold the trigger and slowly draw a line on the ground/);
   w.line(); w.line();
   expect([w.said.slice(1), w.guide.line]).toEqual([["1 of 3.", "2 of 3."], "Step 1 of 3 · Draw three lines · 2 of 3"]);
   w.line();
@@ -43,7 +43,7 @@ it("says one step at a time, and the next as soon as it is done", () => {
   w.radiusM = 9; w.frame();
   expect(w.guide.step).toBe("widen");
   w.radiusM = 10; w.frame();
-  expect(w.said.at(-1)).toBe("Stop, that's wide enough. Draw three more lines.");
+  expect(w.said.at(-1)).toBe("Stop, that's wide enough. Slowly draw three more lines.");
   w.line(); w.line();
   expect(w.over).toBe(false);
   w.line();
@@ -53,11 +53,12 @@ it("says one step at a time, and the next as soon as it is done", () => {
 it("helps in other words when nothing happens, and names the button", () => {
   const w = table();
   w.wait(12_100);
-  expect(w.said.at(-1)).toMatch(/the button under your index finger/);
+  expect(w.said.at(-1)).toMatch(/with your index finger/);
   w.wait(20_100);
   expect(w.said.at(-1)).toBe(w.said[0]);
   // An open menu is no wait.
   const n = w.said.length;
+  expect(Math.max(...w.said.map((t) => t.length))).toBeLessThan(110);
   for (let i = 0; i < 2000; i++) { w.now += 20; w.guide.rest(w.now); }
   w.frame();
   expect(w.said.length).toBe(n);
@@ -67,8 +68,8 @@ it("counts only a line the ground took, long enough and with the right brush", (
   const w = table();
   w.line(1500, { takes: false });
   expect([w.guide.made, w.figures.strokes.length]).toEqual([0, 0]);
-  w.line(100);
-  expect([w.guide.made, w.said.at(-1)]).toEqual([0, "That was very short. Keep the trigger pulled while you move your hand."]);
+  w.line(900);
+  expect([w.guide.made, w.said.at(-1)]).toEqual([0, "That was quick. Take about two seconds for a line."]);
   w.radiusM = 12; w.line();
   expect([w.guide.made, w.said.at(-1)]).toEqual([0, "The brush is too wide. Hold X, on your left controller, to make it narrower."]);
   w.radiusM = 2.5; w.line();

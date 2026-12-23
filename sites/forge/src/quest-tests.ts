@@ -167,7 +167,8 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
       finished = undefined;
       (load = new HeadsetLoad()).start();
       c.add();
-    } else if (phase === "on" && settled()) {
+    } else if (phase === "on" && f.inXR && !f.transitioning && !kit.crossingActive?.()) {
+      // Not `settled()`: the editor is not ready while a line is drawn, nor while its ground is finished.
       // An open menu stops the clock of the hints, not the test.
       if (kit.editingBlocked?.()) return guide.rest(now);
       if (guide.update({ now, drawing: f.busyDrawing, radiusM: f.radiusM })) return done();

@@ -146,7 +146,7 @@ it("sets the sculpting test up in one press, with its steps and its result in th
   await vi.waitFor(() => { w.update(0); expect(w.forge.toggleView).toHaveBeenCalledWith(true); });
   expect([w.forge.useShape.mock.calls.length, w.forge.lowering, w.monitor.active]).toEqual([1, false, true]);
   w.update(1);
-  expect([w.signals, w.said.at(-1), w.kit.closeEditor.mock.calls.length]).toEqual([[], expect.stringMatching(/^Hold the trigger and draw a line/), 1]);
+  expect([w.signals, w.said.at(-1), w.kit.closeEditor.mock.calls.length]).toEqual([[], expect.stringMatching(/^Hold the trigger and slowly draw a line/), 1]);
   // A brush left wide is put back, so that everyone starts alike.
   expect(w.forge.radiusM).toBe(2.5);
   expect(w.shown()).toEqual(["Step 1 of 3 · Draw three lines · 0 of 3", "Start over", goesWhere, "Share test results", "Back to your world"]);
@@ -155,11 +155,14 @@ it("sets the sculpting test up in one press, with its steps and its result in th
   const line = (id: number) => {
     clock.begin(now);
     w.forge.busyDrawing = true;
+    // As in the editor: not ready while a line is drawn, nor while its ground is finished.
+    w.forge.ready = false;
     for (let i = 0; i < 60; i++) frame();
     clock.release(id, now);
     w.forge.busyDrawing = false;
     clock.land(id, { started: now, prepared: now, meshed: now }, now, []);
     for (let i = 0; i < 3; i++) frame();
+    w.forge.ready = true;
   };
   for (const id of [1, 2, 3]) line(id);
   expect(w.shown()[0]).toBe("Step 2 of 3 · Hold A to make the brush wider.");

@@ -7,7 +7,8 @@ import type { StrokeClock } from "./stroke-clock.js";
 const small = 80;
 /** On the table a brush this wide is about 8 cm across. In metres. */
 export const wideM = 10;
-const lines = 3, tooShortMs = 400;
+/** A shorter line holds no whole second to read a frame rate from. */
+const lines = 3, tooShortMs = 1100;
 /** How long nothing happens before the step is said again in other words, how often then, and how long the last line may take to finish. */
 const quietMs = 12_000, againMs = 20_000, finishMs = 10_000;
 const tenths = (metres: number) => Math.round(metres * 10);
@@ -106,16 +107,17 @@ export function told(name: string, g: Group) {
 }
 
 type Step = "narrow" | "widen" | "wide" | "finish";
+/** Three lines on the board of a said line hold about 130 letters: each of these is shorter. */
 const asks: Record<Step, string> = {
-  narrow: "Hold the trigger and draw a line on the ground, about a hand long. Three times.",
+  narrow: "Hold the trigger and slowly draw a line on the ground, about a hand long. Three times.",
   widen: "Good. Now hold A until I say stop. It makes the brush wider.",
-  wide: "Stop, that's wide enough. Draw three more lines.",
+  wide: "Stop, that's wide enough. Slowly draw three more lines.",
   finish: "Good. One moment.",
 };
 const helps: Record<Step, string> = {
-  narrow: "Point your right hand at the map on the table. Pull the trigger, the button under your index finger, and keep it pulled while you move your hand.",
-  widen: "A is the lower of the two round buttons on your right controller. Point at the map and keep A held down.",
-  wide: "The same as before, with the wider brush: point at the map, keep the trigger pulled and move your hand.",
+  narrow: "Point at the map. Pull the trigger with your index finger, and hold it while you move your hand.",
+  widen: "A is the lower round button on your right controller. Point at the map and hold it down.",
+  wide: "Point at the map, and hold the trigger while you move your hand, as before.",
   finish: "The ground is still being finished.",
 };
 
@@ -150,7 +152,7 @@ export class SculptGuide {
     } else if (ended) {
       this.since = now;
       this.helped = false;
-      if (ended.released - ended.began < tooShortMs) this.say("That was very short. Keep the trigger pulled while you move your hand.");
+      if (ended.released - ended.began < tooShortMs) this.say("That was quick. Take about two seconds for a line.");
       // A brush of the other size is still a true line: it counts there, not here.
       else if (ended.radius > small !== (this.step === "wide")) this.say(this.step === "wide" ? "The brush is too narrow. Hold A to make it wider." : "The brush is too wide. Hold X, on your left controller, to make it narrower.");
       else if (++this.made === lines) this.go(this.step === "wide" ? "finish" : wide ? "wide" : "widen", now);

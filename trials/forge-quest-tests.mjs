@@ -3,7 +3,8 @@
 // node --import tsx trials/forge-quest-tests.mjs      (after building Forge; DIST=<folder> for another build)
 // With --order: only the drawing order test, from its row to its result. About three minutes.
 // With --nature: only "Trees, land and sea", from its row to what it would send. About two and a half minutes. REPORT=<file> keeps the body.
-// With neither: sculpting, the speed test and its switch, and the empty room.
+// With --sculpt: only the sculpting test. About a minute.
+// With none: sculpting, the speed test and its switch, and the empty room.
 import { readFileSync, existsSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
 const root = process.cwd(), pw = await import(join(root, "node_modules/playwright-core/index.mjs"));
@@ -150,7 +151,7 @@ try {
   check("the menu is closed, so the ground is free", !(await menu()).open); await rest(); await page.waitForTimeout(700);
   const map = () => ev(() => window.__nswpTest.state["forge-root"] ?? JSON.stringify(window.__forge.recipe()).length), before = await map();
   const trigger = (v) => ev((v) => window.__xr.controllers.right.updateButtonValue("trigger", v), v);
-  const sweep = async () => { for (let i = 0; i < 12; i++) { await ev((i) => { const r = window.__xr.controllers.right; r.position.set(.05 + i * .012, 1.35, -.35); r.quaternion.set(-.42, 0, 0, .907); }, i); await page.waitForTimeout(80); } };
+  const sweep = async (n = 18) => { for (let i = 0; i < n; i++) { await ev((i) => { const r = window.__xr.controllers.right; r.position.set(.05 + i * .012, 1.35, -.35); r.quaternion.set(-.42, 0, 0, .907); }, i); await page.waitForTimeout(80); } };
   // The headset's own keyboard in front, in a browser that goes on saying what the controllers do.
   const front = (on) => ev((on) => { if (on) Object.defineProperty(window.__session, "visibilityState", { configurable: true, get: () => "visible-blurred" }); else delete window.__session.visibilityState; window.__session.dispatchEvent(new Event("visibilitychange")); }, on);
   await front(true); await page.waitForTimeout(200);
@@ -176,10 +177,11 @@ try {
   await ray("A beat behind"); const felt = await row("fg-sculpt-felt"), stroke = await row("fg-sculpt-result-0"); await pic("5-done");
   check("what it measured and what they said stand together", /^Done · a beat behind\./.test(felt ?? "") && /^Narrow brush: [3-9] lines · .*finished after letting go \d+ ms/.test(stroke ?? ""), JSON.stringify([felt, stroke]));
   await until(() => sends, 8000); const drawn = JSON.parse(body ?? "null");
-  check("its result went by itself: both brushes, nothing of the map, marked as ours", sends === 1 && to === "/v1/automatic" && drawn?.v === 7 && drawn.synthetic === true && drawn.small.strokes >= 3 && drawn.large.strokes === 3 && drawn.large.radius > 80 && !("map" in drawn) && !("keep" in drawn), to + " " + body);
+  check("its result went by itself: both brushes, nothing of the map, marked as ours", sends === 1 && to === "/v1/automatic" && drawn?.v === 7 && drawn.synthetic === true && drawn.small.strokes >= 3 && drawn.large.strokes === 3 && drawn.large.radius > 80 && drawn.small.lowestRate > 0 && drawn.large.lowestRate > 0 && !("map" in drawn) && !("keep" in drawn), to + " " + body);
   check("and the tab says so", (await row("fg-sculpt-status"))?.startsWith("Done and sent. BitPulse has it · "), await row("fg-sculpt-status"));
-  if (process.env.REPORT) (await import("node:fs")).writeFileSync(process.env.REPORT, body);
+  if (process.env.REPORT && body) (await import("node:fs")).writeFileSync(process.env.REPORT, body);
   sends = 0; takes = false;
+  if (process.argv.includes("--sculpt")) { await close(); await browser.close(); process.exit(); }
   // The speed test with sharing switched off: one press, and the result stays here.
   await ev(() => window.__nswpTest.controls.run("fg-test-share"));
   await choose("Speed test · Bellwater 640 m");
