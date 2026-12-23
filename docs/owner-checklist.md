@@ -3,7 +3,7 @@
 Everything that waits on the owner, in one place. Each point says what it is, why it matters, exactly what to do, and what
 follows. The orchestrator keeps it current. Nothing secret is written here.
 
-Last updated: 2026-12-22, 16:30. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
+Last updated: 2026-12-23, 02:55. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
 While you are busy, the rest goes on without you.
 
 ## In the headset, next time you wear it (about 15 minutes)
@@ -22,13 +22,10 @@ You never type an address on the Quest: each step names the menu or button.
 - [ ] **4. A ring shows what your hand can take** (Quest check 124, two minutes). It is the look you chose, "Ring near hand". On the
   Workshop's table, bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it. Does it
   help, or does it get in the way?
-- [ ] **5. The empty room, in both browsers** (Quest check 121, two minutes in each). It draws almost nothing, so it shows how much time the
-  browser itself takes, and why BitBrowser is slower than the Quest's own. In the Forge: My Worlds → Performance tests → "Empty room", in
-  one browser and straight afterwards in the other. Send both results or a screenshot. Skip it if you have done it.
-
-**First of all, if you have time for one thing only: Palm Bay,** the Forge's new test map with the new trees, terrain and water that
-you asked for (Quest check 125, about ten minutes in each browser; live since 2026-12-22). In each browser, on your wrist: My Worlds →
-Performance tests → "Speed test" once, then "Trees, land and sea" twice. One press starts it, and the result sends itself.
+- [ ] **5. The Forge's sculpting test, now with a guide** (Quest check 113, four minutes, in BitBrowser; live since 2026-12-23, Forge
+  eb8cd487). You couldn't finish it before, because it didn't show how large the brush is or what had changed. Now it says each step,
+  shows the brush's size, and the ground you just raised lights up in green. In the Forge: My Worlds → Performance tests →
+  "Sculpting · Lantern Tarn". It asks at the end how it felt, and the result sends itself.
 
 ## At the computer, when it suits you
 
