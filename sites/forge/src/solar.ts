@@ -80,8 +80,9 @@ export function resolveSky(s: Studio, weather?: Climate) {
     deep: s.light === "soft" ? 0 : 1,
     // How dark the sun's shadow is. An overcast sky all but dissolves it, and a low sun leaves more light in the shade.
     shade: s.light === "soft" ? .74 : .97 * (1 - .8 * scatter) * (1 - .12 * glow),
-    // And how much of the sky's light is left in it: half under a clear sky, as in the shade of a wood, two thirds at dusk.
-    shadeSky: s.light === "soft" ? 1 : 1 - .5 * (1 - scatter) * (1 - .35 * glow),
+    // And how much of the sky's light is left in it: half under a high sun, as in the shade of a wood. A low sun lights
+    // little, most of the light comes from the sky, and one must still see where one walks: there five sixths are left.
+    shadeSky: s.light === "soft" ? 1 : 1 - (1 - scatter) * (.17 + .33 * clamp(sun.y * 2 - .5)),
     sunPower: (1 + .6 * deep) * direct * s.sun / 100, fillPower: (1 - .2 * deep * clamp(sun.y * 2 - .5)) * (.38 + .72 * lit) * transmission * s.fill / 100,
     glare: skyPower * (1 - .88 * scatter),
   };

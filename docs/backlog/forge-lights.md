@@ -51,7 +51,7 @@ headset or a phone it is off until the visitor switches **Sun shadows · This de
 place stays smooth with it. Which device it is, is decided once when the page opens, so that nothing is built anew on the way into VR.
 **Darker shade** (the owner, 23 December: "Can we increase contrast on the shadows", "Look up some crysis or farcry 3 screenshots"): the
 darkest twentieth of the games' day pictures lies at 18 to 32 of 255, Forge's jungle at 40. The shade now also loses up to half of the
-sky's light, and the jungle lies at 27. What is left to reach them: dark under the plants (next step) and light that is thrown back
+sky's light by day and a sixth at dusk, and the jungle lies at 27 by day. What is left to reach them: dark under the plants (next step) and light that is thrown back
 between things (global illumination). A builder can switch it off and keep the stronger sun. Ferns, grass and other low plants cast none, for the cost.
 
 ## Wanted, in this order

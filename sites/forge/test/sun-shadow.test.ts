@@ -111,7 +111,7 @@ it("takes only a real computer for one, and a headset's flat page for a headset"
 
 it("leaves less of the sky's light in the shade, and none less in the soft light or in rain", () => {
   const sky = (light?: "soft", minutes = 720, climate?: Climate) => resolveSky({ ...at(minutes), ...(light ? { light } : {}) }, climate);
-  expect(sky().shadeSky).toBeCloseTo(.5, 1); expect(sky(undefined, 1030).shadeSky).toBeGreaterThan(sky().shadeSky);
+  expect(sky().shadeSky).toBeCloseTo(.5, 1); expect(sky(undefined, 1030).shadeSky).toBeGreaterThan(.8); expect(sky(undefined, 1030).shadeSky).toBeLessThan(.87);
   expect(sky("soft").shadeSky).toBe(1); expect(sky(undefined, 720, { kind: "Rain", amount: 100, fog: 65, channel: 0, sound: 0 }).shadeSky).toBeGreaterThan(.9);
   // Every copy of the light shader has the change: three's own, the Forge's and the plants'.
   for (const chunk of [T.ShaderChunk.lights_fragment_begin, forgeLighting, leafLighting]) {
