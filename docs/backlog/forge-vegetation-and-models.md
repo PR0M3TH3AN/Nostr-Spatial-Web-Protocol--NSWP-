@@ -73,8 +73,9 @@ An agent can do everything here that a person can, by the same named actions.
 ## One look at every distance
 
 Natural or low-poly is a choice for each plant, and it holds from close by to the skyline. A natural tree far away is a
-picture of itself from the right side, never a low-poly lump. A low-poly tree far away keeps its facets and its
-separate branches. The aim is quiet realism: natural colors, no plant that shouts.
+picture of itself from the right side, never a low-poly lump. A low-poly tree far away is a picture of itself too, facets and all
+(since the owner's ask of 23 December). There is no simpler shape between the full tree and its picture. The aim is quiet
+realism: natural colors, no plant that shouts.
 
 ## Real sizes
 

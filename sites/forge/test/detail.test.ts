@@ -238,11 +238,11 @@ it("pairs both tree tiers for a short dissolve and releases the old tier even at
   b.apply([{kind:"oak",x:0,z:0,form:{style:3,fixed:1}}],()=>0,original,()=>true);
   const view=(z:number,dt:number)=>b.viewer(0,z,false,1.6,undefined,dt);
   const fades=()=>[...b.batches.values()].filter(m=>m.visible).map(m=>m.geometry.getAttribute("forgeFade").getX(0));
-  view(11,.01);
-  view(14,.01);
-  view(16,.01);
+  view(17,.01);
+  view(20,.01);
+  view(22,.01);
   expect(fades()).toHaveLength(2);
   expect(fades()[0]).toBe(-fades()[1]);
-  view(16,.35);
+  view(22,.35);
   expect(fades()).toEqual([0]);
 });
