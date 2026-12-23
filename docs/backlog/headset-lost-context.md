@@ -52,3 +52,9 @@ context is restored.
 - **A trial for each:** lose and restore the context at a desk and in iwer, and judge the screen. iwer won't model the
   XR-compatible loss, so the headset path is judged by the calls made (`makeXRCompatible`, a new layer), and a Quest
   check confirms it on the headset.
+
+**2026-12-23, seen at the start of a page:** on the owner's desktop (NVIDIA) Chrome lost a page's drawing context about 25 ms after
+it was made and gave it back a second later. **It comes from the trials' own switch, not from our pages.** With
+`--enable-features=Vulkan` a bare page with one canvas lost it in 20 of 20 starts, without it in 0 of 5, still on the same card through
+`--use-angle=vulkan`. Chrome's log says "Failed to initialize vulkan surface": without a window it falls back. People don't start
+Chrome that way, so most likely nobody sees it; an ordinary window was not tried. The switch could go from the trials.

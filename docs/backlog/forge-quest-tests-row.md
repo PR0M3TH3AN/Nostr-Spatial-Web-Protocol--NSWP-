@@ -18,7 +18,8 @@ have a section for links to performance tests so i'm not sure why you didn't use
 just start performing the tests … it could be triggered by me but it needs to automatically send the bit pulse without me having
 to send it".
 
-Written the same evening, **not live yet**, tried in a made-up headset only:
+Live since 2026-12-23 (050fc0f4). Since eb8cd487, the same day, only the three newest tests stand there, and the sculpting test says each
+step, shows the brush's size and lights up fresh ground. What is said below about both was written before that:
 
 - Every test is a row under **My Worlds → Performance tests**. The floating panel is gone, and so are the **Quest tests** rows in
   Travel and Worlds.

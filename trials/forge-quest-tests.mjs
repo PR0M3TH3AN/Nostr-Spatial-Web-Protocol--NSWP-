@@ -163,8 +163,16 @@ try {
   // What they see: the same table before and after, with the hand out of the way.
   const table = async (y = 700) => { await rest(); await page.waitForTimeout(900); return (await page.screenshot({ clip: { x: 0, y, width: 960, height: 1200 - y } })).toString("base64"); };
   const differs = (a, b) => ev(async ([a, b]) => { const px = async (s) => { const i = new Image(); i.src = "data:image/png;base64," + s; await i.decode(); const c = new OffscreenCanvas(i.width, i.height).getContext("2d"); c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height).data; }; const [p, q] = [await px(a), await px(b)]; let n = 0; for (let i = 0; i < p.length; i += 4) if (Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])) > 24) n++; return n; }, [a, b]);
+  // How a line stands out while it is lit: the brightness of its own dots against the same dots before, the middle one of them.
+  const standsOut = (a, b) => ev(async ([a, b]) => {
+    const px = async (s) => { const i = new Image(); i.src = "data:image/png;base64," + s; await i.decode(); const c = new OffscreenCanvas(i.width, i.height).getContext("2d"); c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height).data; };
+    const [p, q] = [await px(a), await px(b)], lin = (v) => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, light = (d, i) => .2126 * lin(d[i]) + .7152 * lin(d[i + 1]) + .0722 * lin(d[i + 2]) + .05, all = [];
+    for (let i = 0; i < p.length; i += 4) if (Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]) > 60) all.push(light(q, i) / light(p, i));
+    all.sort((x, y) => x - y); return { dots: all.length, ratio: +(all[all.length >> 1] ?? 1).toFixed(2) };
+  }, [a, b]);
   await page.waitForTimeout(5000); const flat = await table(), noise = await differs(flat, await table());
-  await trigger(1); await sweep(); await pic("3-drawing"); await trigger(0); await page.waitForTimeout(3000);
+  await trigger(1); await sweep(); await pic("3-drawing"); await trigger(0); await page.waitForTimeout(300); const nearLit = await standsOut(flat, await table()); await pic("3-lit"); await page.waitForTimeout(3000);
+  check("a fresh line stands out close up", nearLit.dots > 1500 && nearLit.ratio >= 1.5, JSON.stringify(nearLit));
   check("a stroke changes the ground", before !== await map());
   await page.waitForTimeout(5000); const drawnOn = await differs(flat, await table());
   check("and one line can be seen on the table", drawnOn > noise + 1500, `${drawnOn} dots of the picture changed; with nothing drawn, ${noise}`); await pic("3-line");
@@ -173,13 +181,14 @@ try {
   takes = true;
   check("the first line is counted", (await step("· 1 of 3")).endsWith("1 of 3"), await row("fg-sculpt-step"));
   // Each line beside the last, so that each has to show by itself.
-  const draw = async (tip) => { await trigger(1); await sweep(18, tip); await trigger(0); await page.waitForTimeout(2500); };
+  const draw = async (tip) => { await trigger(1); await sweep(18, tip); await trigger(0); await page.waitForTimeout(4500); }; // Until the light on it is out.
   const second = await table(); await draw(-.36); const beside = await differs(second, await table()); await pic("3-two-lines");
   check("and so can the second, beside it", beside > noise + 1500, `${beside} dots`);
   await draw(-.3);
   check("after three, the whole map and a wider brush", (await until(async () => (await row("fg-sculpt-step"))?.startsWith("Step 2 of 2"), 15000), await row("fg-sculpt-step"))?.startsWith("Step 2 of 2"), await row("fg-sculpt-step"));
   await page.waitForTimeout(5000); const farLow = await table(950), far = await table(), farNoise = await differs(far, await table());
-  await trigger(1); await sweep(); await pic("4-wide"); await trigger(0); await page.waitForTimeout(7000);
+  await trigger(1); await sweep(); await pic("4-wide"); await trigger(0); await page.waitForTimeout(300); const farLit = await standsOut(far, await table()); await pic("4-lit"); await page.waitForTimeout(7000);
+  check("and on the whole map", farLit.dots > 1500 && farLit.ratio >= 1.5, JSON.stringify(farLit));
   const farDrawn = await differs(far, await table()); await pic("4-line");
   check("a line can be seen on the whole map too", farDrawn > farNoise + 1500, `${farDrawn} dots of the picture changed; with nothing drawn, ${farNoise}`);
   const next = await table(); await draw(-.37); const nextDrawn = await differs(next, await table());

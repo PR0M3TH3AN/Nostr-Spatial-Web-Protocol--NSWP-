@@ -67,7 +67,7 @@ export function company(kit: WorldKit, f: Forge, door: Pick<Door,"npc"|"companio
             h <= 4.49 &&
             dry(x, z, h) && f.blockout.planting.clear(x,h,z,1.6) &&
             f.volumes.clear(x, h, z, 1.6) &&
-            f.blockout.clear(x, h, z, 1.6),
+            f.blockout.bodyClear(x, h, z, 1.6),
         );
         i++;
       } while (i < cells.length && performance.now() < end);
@@ -121,7 +121,7 @@ export function company(kit: WorldKit, f: Forge, door: Pick<Door,"npc"|"companio
     let z = role === "guide" ? 0 : 3;
     if (!dry(x, z, floor(x, z) ?? -Infinity)) z = 3.65;
     const base = floor(x, z);
-    if (base === null || !dry(x, z, base) || !f.blockout.planting.clear(x,base,z,1.6) || !f.volumes.clear(x, base, z, 1.6) || !f.blockout.clear(x, base, z, 1.6)) {
+    if (base === null || !dry(x, z, base) || !f.blockout.planting.clear(x,base,z,1.6) || !f.volumes.clear(x, base, z, 1.6) || !f.blockout.bodyClear(x, base, z, 1.6)) {
       c.say("No space for a guide here.");
       return;
     }

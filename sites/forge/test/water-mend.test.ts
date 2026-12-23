@@ -1,0 +1,85 @@
+import { expect, it } from "vitest";
+import { DRY, Landscape } from "../src/landscape.js";
+import { waterJoins } from "../src/new-kinds.js";
+import { adjustedStudio, fieldReader } from "../src/voxel/field.js";
+import { FORMAT, normalize, type Recipe, type Stroke } from "../src/voxel/recipe.js";
+import { studio, type Mark } from "../src/voxel/studio.js";
+import { canMend, mended, unjoined } from "../src/water-mend.js";
+
+// A lake at 3.9 m on flat ground at 4 m, and a river painted out of it the old way: at the height of the lake's bed.
+const lake: Mark = { kind: "pond", natural: true, after: 0, points: [[0, 0, 3900]], radius: 6000, depth: 1200 };
+const trench: Mark = { kind: "river", natural: true, after: 0, radius: 1800, depth: 500,
+  points: Array.from({ length: 19 }, (_, i) => [0, 2000 + i * 1000, 2700]) };
+const dig = (z: number, id = 1): Stroke => ({ id, op: "dig", radiusMm: 4000, pointsMm: [[0, 3700, z]],
+  profile: { curve: "round", height: 900, core: 20, noise: 0, scale: 8000 } });
+const world = (marks: Mark[], edits: Stroke[] = [], sea?: number) =>
+  normalize({ seed: 4, terrain: { heightMm: 0 }, edits, studio: { ...studio(), marks, ...(sea === undefined ? {} : { sea }) } });
+const water = (r: Recipe) => { const l = new Landscape(); l.compile(adjustedStudio(r)!, [], () => true); return l; };
+const fall = (r: Recipe, from: number, to: number) => {
+  const l = water(r); let most = 0;
+  for (let z = from; z < to; z += 250) {
+    const a = l.level(125, z), b = l.level(125, z + 250);
+    if (a !== DRY && b !== DRY) most = Math.max(most, Math.abs(a - b));
+  }
+  return most;
+};
+
+it("opens an older world exactly as it was left: a stroke without the mark moves the water as it did", () => {
+  // Heights of the Forge that was live before the mark (build eb8cd487), for the same strokes.
+  const r = world([lake, { ...trench, points: [[0, 2000, 3900], [0, 12000, 3900], [0, 20000, 3300]] }], [dig(7000), dig(7000, 2), dig(-6000, 3)]);
+  expect(r.format ?? 0).toBeLessThan(16);
+  const l = water(r), { top } = fieldReader(r);
+  expect([5125, 6125, 7125, 8125, 10125, 14125].map((z) => l.level(125, z))).toMatchInlineSnapshot(`
+    [
+      3900,
+      3544,
+      3540,
+      3540,
+      3540,
+      3476,
+    ]
+  `);
+  expect([-9000, -7000, -6000, -5000, 5000, 7000, 9000, 11000].map((z) => top(0, z))).toMatchInlineSnapshot(`
+    [
+      3791,
+      3167,
+      3975,
+      3121,
+      2908,
+      2680,
+      2794,
+      3040,
+    ]
+  `);
+});
+
+it("lays a river that ran out of a lake as a trench at the lake's height, and marks every stroke beside the water", () => {
+  const old = world([lake, trench], [dig(7000), dig(-28000, 2)]);
+  expect(canMend(old)).toBe(true);
+  expect(unjoined(old).map((s) => s.id)).toEqual([1]);
+  expect(fall(old, 4000, 9000)).toBeGreaterThan(900);
+  const now = normalize(mended(old)!);
+  expect(now.format).toBe(16);
+  expect(now.edits.map((s) => s.joins)).toEqual([true, undefined]);
+  expect(now.studio!.marks![1].points.every((p) => p[2] === 3900 || p[2] === 3935)).toBe(true);
+  expect(fall(now, 4000, 9000)).toBeLessThan(120);
+  // The old world itself is untouched, and nothing is left to mend.
+  expect(old.studio!.marks![1]).toEqual(trench);
+  expect(canMend(now)).toBe(false);
+  expect(mended(now)).toBeUndefined();
+});
+
+it("leaves water alone that meets no other water, inland above the sea too", () => {
+  const brook: Mark = { ...trench, points: [[0, 9000, 3600], [0, 15000, 3500], [0, 21000, 3400]] };
+  for (const sea of [undefined, 1500]) {
+    const r = world([lake, brook], [], sea);
+    expect(canMend(r)).toBe(false);
+    expect(mended(r)).toBeUndefined();
+  }
+});
+
+it("a Forge from before the mark refuses such a world by name, and this one can't write it yet", () => {
+  expect(FORMAT).toBe(16);
+  expect(waterJoins.open).toBe(false);
+  expect(() => normalize({ seed: 4, edits: [{ ...dig(0), joins: false }] })).toThrow("Invalid water setting.");
+});

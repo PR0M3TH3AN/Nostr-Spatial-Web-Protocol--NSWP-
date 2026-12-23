@@ -4,6 +4,7 @@
  * the latest"). It is in every world's console, and also on the bar when an update is available.
  */
 import { runningBuild, reloadAfresh, watchFresh, type Fresh } from "../fresh.js";
+import { programsRunning } from "../programs-running.js";
 import { signingIn } from "../signing-in.js";
 import type { Controls, UiAction } from "./model.js";
 
@@ -16,19 +17,30 @@ const writing = (): boolean => {
 
 /**
  * Whether a reload now would break what they are doing: in a room with someone else, or with their microphone open;
- * writing; signing in (BitLogin's grant would go to a page that is gone); or what `busy` adds (in a headset, say).
+ * writing; signing in (BitLogin's grant would go to a page that is gone); a program running in a terminal here, which
+ * ends with the page; or what `busy` adds (in a headset, say).
  * In a room alone, it is not: everyone joins the open room as they arrive (protocol/06), and a reload puts them back
  * in it, so counting that as busy left every world with rooms never loading a new build by itself.
  */
 export function reloadWouldBreak(controls: Pick<Controls, "view">, busy?: () => boolean): boolean {
-  return controls.view().chat.company || writing() || signingIn() || busy?.() === true;
+  return controls.view().chat.company || writing() || signingIn() || programsRunning() || busy?.() === true;
 }
 
-/** Automatic updates only on safe returns. Manual updates always require
- * confirmation. A world can refuse either and verify its own checkpoint. */
+/**
+ * Automatic updates only on safe returns. Manual updates always require confirmation. A world can refuse either and
+ * verify its own checkpoint.
+ *
+ * `prepare` is asked last, once the site has answered and just before the page is loaded again, and is told whether a
+ * person pressed (`manual`) or it happens by itself. True: the page is loaded again. False: it is kept open, and they
+ * are told. Words: kept open, and told in those words, or not at all where they are empty (they chose to stay, and know
+ * it). It may take as long as it needs, and nothing else reloads meanwhile. So a page whose own client is about to
+ * reload the whole tab can leave it unanswered while that goes on: there is then one reload, the client's. It should
+ * still answer in the end if the tab stays, or the row says "Checking world…" for good. Not asked where `fresh` is
+ * given: then the reload is that watcher's own.
+ */
 export function freshAction(controls: Controls, opts: {
   busy?: () => boolean;
-  prepare?: () => Promise<boolean>;
+  prepare?: (how: { manual: boolean }) => Promise<boolean | string>;
   safe?: () => boolean;
   fresh?: Fresh;
 } = {}): UiAction {
@@ -41,8 +53,14 @@ export function freshAction(controls: Controls, opts: {
     const ready = () => !document.hidden && !writing() && !signingIn() && (manual || !busy()) && (opts.safe?.() ?? true);
     loading = true;
     try {
-      if (ready() && await reloadAfresh(ready, opts.prepare)) return;
-      controls.say("World kept open. Finish edits and sign-in, check your connection and try again.");
+      let words = "World kept open. Finish edits and sign-in, check your connection and try again.";
+      const prepared = async () => {
+        const go = await opts.prepare!({ manual });
+        if (typeof go === "string") words = go;
+        return go === true;
+      };
+      if (ready() && await reloadAfresh(ready, opts.prepare && prepared)) return;
+      if (words) controls.say(words);
     } finally {
       loading = false;
       controls.add();
@@ -67,7 +85,7 @@ export function freshAction(controls: Controls, opts: {
       else void refresh(true);
     } else {
       confirmUntil = Date.now() + 20000;
-      controls.say("Refresh now? This leaves VR and reconnects the world. Choose Later to stay here.");
+      controls.say(`Refresh now? This leaves VR and reconnects the world.${programsRunning() ? " Your terminal closes, and its program may stop." : ""} Choose Later to stay here.`);
       controls.add();
     }
   };

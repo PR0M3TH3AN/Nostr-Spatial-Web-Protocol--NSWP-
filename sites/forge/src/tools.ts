@@ -890,6 +890,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     id: "fg-water-delete-layer", label: "Remove last layer", tone: "warn",
     hidden: () => !river() || b.riverMode !== "layer" || b.lastRiver < 0, act: () => applyRiver("delete-layer"),
   });
+  add({
+    id: "fg-water-mend", label: "Mend rivers and lakes", hidden: () => !f.canMendWater,
+    act: async () => { await f.mendWater(); },
+  });
   environment.slider("fg-water-scale","Rock size",()=>!selectedRock(),
     ()=>b.pickedRock?.scale??100,applyRiver,300,25);
   add({id:"fg-water-reset",label:"Reset rock",hidden:()=>!selectedRock(),act:()=>applyRiver("reset")});

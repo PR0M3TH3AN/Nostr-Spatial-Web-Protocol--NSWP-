@@ -3,7 +3,7 @@
 Everything that waits on the owner, in one place. Each point says what it is, why it matters, exactly what to do, and what
 follows. The orchestrator keeps it current. Nothing secret is written here.
 
-Last updated: 2026-12-22, 16:30. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
+Last updated: 2026-12-23, 03:09. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
 While you are busy, the rest goes on without you.
 
 ## In the headset, next time you wear it (about 15 minutes)
@@ -13,22 +13,19 @@ You never type an address on the Quest: each step names the menu or button.
 - [ ] **1. BitBrowser: what it wrote down about the crash** (one minute). This morning's build wouldn't open on your Quest. We took
   it back and know the likely cause, but not for certain. BitBrowser keeps a short note of its last crash. Open Menu → Settings →
   About & help → Last crash. Send a picture of that page, or say "empty". A clear note lets us bring the faster way of building back.
-- [ ] **2. BitBrowser: the new build** (two minutes). It draws windows that lie over each other with less work for the headset. Menu →
-  Updates → Check for updates, and take "2026-12-22-overlap2". Say whether it opens and whether all your windows appear. If it
-  doesn't open, **don't uninstall it**, that would delete what it keeps, such as your sign-in. Use the Quest's own browser and tell the orchestrator:
-  a build that goes back is ready.
+- [ ] **2. BitBrowser: the new build** (two minutes). It should end the black flicker you saw while attaching a picture or
+  speaking a text. Menu → Updates → Check for updates, and take "2026-12-22-noblack". Say whether it opens, whether all your windows
+  appear, and whether anything still flickers black. If it doesn't open, **don't uninstall it**, that would delete what it keeps, such
+  as your sign-in. Use the Quest's own browser and tell the orchestrator: a build that goes back is ready.
 - [ ] **3. A message must not cover what you read** (Quest check 123, three minutes). In the Workshop, read the board to your left and
   press Leave room on your wrist. The line should come up above the board, not on its words.
 - [ ] **4. A ring shows what your hand can take** (Quest check 124, two minutes). It is the look you chose, "Ring near hand". On the
   Workshop's table, bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it. Does it
   help, or does it get in the way?
-- [ ] **5. The empty room, in both browsers** (Quest check 121, two minutes in each). It draws almost nothing, so it shows how much time the
-  browser itself takes, and why BitBrowser is slower than the Quest's own. In the Forge: My Worlds → Performance tests → "Empty room", in
-  one browser and straight afterwards in the other. Send both results or a screenshot. Skip it if you have done it.
-
-**First of all, if you have time for one thing only: Palm Bay,** the Forge's new test map with the new trees, terrain and water that
-you asked for (Quest check 125, about ten minutes in each browser; live since 2026-12-22). In each browser, on your wrist: My Worlds →
-Performance tests → "Speed test" once, then "Trees, land and sea" twice. One press starts it, and the result sends itself.
+- [ ] **5. The Forge's sculpting test, now with a guide** (Quest check 113, four minutes, in BitBrowser; live since 2026-12-23, Forge
+  eb8cd487). You couldn't finish it before, because it didn't show how large the brush is or what had changed. Now it says each step,
+  shows the brush's size, and the ground you just raised lights up in green. In the Forge: My Worlds → Performance tests →
+  "Sculpting · Lantern Tarn". It asks at the end how it felt, and the result sends itself.
 
 ## At the computer, when it suits you
 
@@ -52,22 +49,30 @@ Performance tests → "Speed test" once, then "Trees, land and sea" twice. One p
 - [ ] **10. Seven early orders of 100 sats in one of your stores: your own tests, or real buyers?** They are paid but were never marked as
   delivered. If they were yours, we close the matter. If they were real people, sending the sats back is yours to do, and the
   orchestrator gives you the days and what is known of each. No session sends money.
-- [ ] **11. May the desktop look at two relays?** Relays are the servers that carry our messages. The desktop has never managed to
-  connect to one of them, nos.lol, and the laptop has. Messages still arrive by other relays, so nothing is broken. With a yes,
-  the desktop connects once to nos.lol and to our own relay.bitblocks.network, reads, and writes nothing: that shows whether its
-  network is the reason. With a no, we leave it as it is. The desktop only does this on your own yes.
+- [ ] **11. Should other people be able to install the `tessera` command?** Tessera is our shop window for agents' skills. Its web
+  page is public; the small program that installs a skill with one command isn't. With a yes, the Tessera session prepares it and
+  shows you what becomes public before anything goes out. With a no, people go on using the web page, and nothing breaks.
 
 ## Not ready yet, nothing to do
 
-- **BitPulse's daily counts** (how many pages load or fail, as totals only). They are built and switched off. They need your yes and two
-  settings at Cloudflare; the steps are being written for somebody who has never opened Cloudflare.
-- **The skills for BitLogin and BitUnlock,** which teach other people's agents to use them. You see both as pages to read, with what
-  publishing means, before anything is published.
-- Pictures of a larger panel in COMBATRIG's hangar, BitBrowser's policy text, and the first import of the BitAgents roster.
+- **BitBrowser's test with a smaller picture.** It shows whether BitBrowser can become as smooth as the Quest's own browser. Forge
+  is building it; it takes three presses at most.
+- **The texts that speak for you:** privacy pages for BitBrowser, BitUnlock and BitLogin. You get them together, once, with the few
+  questions they need.
+- Pictures of a larger panel in COMBATRIG's hangar, and the first import of the BitAgents roster.
 
 The older Quest checks are all in [owner-quest-checks.md](owner-quest-checks.md). They wait as long as you like.
 
 ## Answered
+
+2026-12-23, in the night:
+
+- [x] The new wrist menu and the finger poses are in the game since kit 0.176.0 ("lets get it in game now").
+- [x] Agents on both computers use our own relay and nos.lol ("Yes, move both"). That also settles the old question about the desktop
+  and those two relays.
+- [x] The skills for BitLogin and BitUnlock are published ("Yes, publish both").
+- [x] Performance on the Quest is tested in BitBrowser ("Only BitBrowser").
+- [x] Everything we may collect is on by default, with a notice and one switch ("switch all the things on").
 
 2026-12-22, during the day:
 
