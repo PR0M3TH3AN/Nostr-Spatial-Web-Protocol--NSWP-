@@ -1,6 +1,12 @@
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { arrive, carriedForMs, type Test, type Walk } from "./carried-test.js";
+import { HeadsetLoad } from "./headset-load.js";
+import { canSend, keep, named, questButtons, questUnknown, ranAs, send, status, type Result } from "./outbox.js";
+import { brushes, SculptGuide, StrokeFigures, told as toldOf } from "./sculpt-guide.js";
+import { sculptReport } from "./sculpt-report.js";
+import { asksNotToBeTracked, goesWhere, shareSwitch, sharing } from "./share-tests.js";
+import { sessionOf } from "./test-readout.js";
 import { testMaps, type TestMap } from "./test-maps.js";
 
 // What a press on a test under My Worlds → Performance tests leads to. The page of its map opens, and the test begins by
@@ -10,49 +16,31 @@ const on = { speed: "bellwater640", order: "bellwater640", nature: "palmbay640" 
 const names = { speed: "speed test", order: "drawing order test", nature: "trees, land and sea test" } as const;
 /** The menu's tab for the nine views' result (benchmark.ts), and the one for sculpting. */
 export const result = "forge-compare", sculpt = "forge-sculpt-test";
+/** The open meadow south of the tarn: where the map is shown from close up. In metres. */
+const meadow = [0, 8, 150] as const;
 /** To look ahead and put the hands down; how long a wait stays unsaid, and how often it is said again; and when it is given up. */
 const breathMs = 3000, quietMs = 5000, againMs = 15_000, patienceMs = 90_000;
 
-/** The sculpting test's own figures, read from the monitor the visitor sees: only while a stroke is being made. */
-export class Strokes {
-  count = 0;
-  private low = Infinity;
-  private peak = 0;
-  private drawing = false;
-  read(drawing: boolean, reading?: { fps: number; peakMs: number }) {
-    if (this.drawing && !drawing) this.count++;
-    this.drawing = drawing;
-    if (!drawing || !reading) return;
-    if (reading.fps > 0) this.low = Math.min(this.low, reading.fps);
-    if (reading.peakMs > 0) this.peak = Math.max(this.peak, reading.peakMs);
-  }
-  line() {
-    const made = this.count + (this.count === 1 ? " stroke" : " strokes");
-    return Number.isFinite(this.low)
-      ? made + " · lowest " + Math.round(this.low) + " frames a second · longest frame " + Math.round(this.peak) + " ms"
-      : made + " · no frames read";
-  }
-}
-
-/** How long the ground took to follow: while drawing, and once they let go. */
-export function followed(r: { behind?: [number, number]; after?: [number, number] }) {
-  const range = ([low, high]: [number, number]) => low === high ? low + " ms" : low + " to " + high + " ms";
-  return [
-    ...(r.behind ? ["Ground behind your hand: " + range(r.behind)] : []),
-    ...(r.after ? ["Finished after letting go: " + range(r.after)] : []),
-  ];
-}
-
-const steps = [
-  "1. With this menu closed, hold the trigger and draw three strokes, each about a hand long.",
-  "2. Hold A until the brush is about 8 cm wide. Draw three more.",
-  "3. Open this menu again and press Done.",
-];
-
 export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
   const c = kit.controls;
-  let waiting: Walk | undefined, since = 0, still = 0, held = 0, told = 0, last = 0;
-  let phase: "" | "opening" | "wait" | "fit" | "on" | "asked" | "done" = "", strokes = new Strokes(), felt = "", lines: string[] = [];
+  let waiting: Walk | undefined, whole: number | undefined, since = 0, still = 0, held = 0, told = 0, last = 0;
+  let phase: "" | "opening" | "wait" | "fit" | "near" | "on" | "asked" | "done" = "", figures = new StrokeFigures(f.strokeClock), guide = new SculptGuide(figures, (text) => c.say(text)), felt = "", lines: string[] = [], menuLine = "", load: HeadsetLoad | undefined, finished: Result | undefined;
+  /** Their own brush, and whether the frame-rate board was on: as it was, once the test is over. */
+  let own: { radiusM: number; height: number; board: boolean } | undefined;
+  const board = (on: boolean) => { if (kit.monitor && kit.monitor.active !== on) kit.monitor.toggle(); };
+  /** The brush of this step. The test holds it there: everyone's figures are of the same two brushes. */
+  function brush(size: keyof typeof brushes) {
+    own ??= { radiusM: f.radiusM, height: f.profile.height, board: !!kit.monitor?.active };
+    f.profile.height = brushes[size].heightM * 1000;
+    if (f.radiusM !== brushes[size].radiusM) f.resize(brushes[size].radiusM - f.radiusM);
+  }
+  function giveBack() {
+    if (!own) return;
+    f.profile.height = own.height;
+    f.resize(own.radiusM - f.radiusM);
+    board(own.board);
+    own = undefined;
+  }
   const settled = () => f.inXR && f.ready && !f.transitioning && !kit.crossingActive?.();
 
   async function sculpting() {
@@ -63,11 +51,33 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
     phase = open ? "wait" : "";
     if (open && !f.inXR) c.say("Press VR. The sculpting test starts when you're in.");
   }
+  /** BitBrowser goes on reading the headset until it is told to stop. */
+  const rest = async () => { const was = load; load = undefined; return await was?.end() ?? null; };
   function done() {
     phase = "asked";
-    lines = [strokes.line(), ...followed(f.strokeClock.reading())];
+    giveBack();
+    const small = figures.group(false), large = figures.group(true), session = sessionOf(true) as "xr" | "xr-emulated", when = new Date();
+    const hz = kit.editorXR?.()?.getSession()?.frameRate ?? null, mine = figures;
+    lines = [toldOf("Close up", small), toldOf("Whole map", large)];
     c.add();
+    void rest().then((load) => {
+      const body = sculptReport({ ran: ranAs(session, when), load, session, hz, small, large });
+      // Begun again in the meantime: this one is over all the same, and goes.
+      if (!body) return;
+      const r: Result = { own: true, body, load, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" };
+      if (mine === figures) finished = r;
+      keep(r);
+      c.add();
+      if (r.state === "unconfirmed") void deliver(r);
+    });
+    c.say("All done. One question on your wrist: how did the ground follow your hand?");
+    c.signal("show:" + sculpt);
   }
+  /** Said only when it didn't go: that it went stands in the menu, and their question is still open. */
+  async function deliver(r: Result) {
+    if (await send(r, () => c.add()) !== "sent" && !asksNotToBeTracked()) c.say(status(r));
+  }
+  const ended = () => phase === "asked" || phase === "done";
   const line = (id: string, label: () => string, hidden: () => boolean) => ({ id: "fg-sculpt-" + id, section: sculpt, kind: "line" as const, label, hidden, act() {} });
 
   if (here) {
@@ -77,16 +87,28 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
     f.sculptTest = () => void sculpting();
     c.addSection({ id: sculpt, label: "Sculpting test", icon: "raise" });
     c.add(
-      ...steps.map((step, i) => line("step-" + i, () => step, () => phase !== "on")),
-      { id: "fg-sculpt-done", section: sculpt, tone: "primary", label: "Done", hidden: () => phase !== "on", act: done },
+      line("step", () => guide.line, () => phase !== "on"),
+      { id: "fg-sculpt-again", section: sculpt, label: "Start over", hidden: () => phase !== "on" && phase !== "done", act() { void rest(); phase = "wait"; kit.closeEditor?.(); c.add(); } },
+      line("goes", () => goesWhere, () => phase !== "on"),
+      shareSwitch(kit, "fg-sculpt-share", sculpt, () => phase !== "on"),
       line("asks", () => "How did the ground follow your hand?", () => phase !== "asked"),
       ...["Instant", "A beat behind", "Laggy"].map((label) => ({
         id: "fg-sculpt-" + label.toLowerCase().replaceAll(" ", "-"), section: sculpt, label, hidden: () => phase !== "asked",
         act() { felt = label.toLowerCase(); phase = "done"; c.add(); },
       })),
-      line("felt", () => "Done · " + felt + ". This test sends nothing yet: a picture of this tab is all we need.", () => phase !== "done"),
-      ...[0, 1, 2].map((i) => line("result-" + i, () => lines[i] ?? "", () => (phase !== "asked" && phase !== "done") || !lines[i])),
-      { id: "fg-sculpt-back", section: sculpt, label: "Back to your world", hidden: () => !["on", "asked", "done"].includes(phase), act() { phase = ""; c.add(); f.leaveTest?.(); } },
+      line("felt", () => "Done · " + felt + ". The result holds the figures, not this answer yet.", () => phase !== "done"),
+      line("status", () => (finished ? status(finished) : ""), () => !ended() || !finished),
+      ...questButtons("fg-sculpt-quest", sculpt, () => !ended() || finished?.state !== "asks", (quest) => {
+        named(finished!, quest);
+        c.add();
+        if (sharing.on) void deliver(finished!);
+      }),
+      {
+        id: "fg-sculpt-send", section: sculpt, label: () => (finished?.state === "off" ? "Send this one" : "Send again"),
+        hidden: () => !ended() || !finished || !canSend(finished), act: () => void deliver(finished!),
+      },
+      ...[0, 1].map((i) => line("result-" + i, () => lines[i] ?? "", () => !ended() || !lines[i])),
+      { id: "fg-sculpt-back", section: sculpt, label: "Back to your world", hidden: () => !["on", "asked", "done"].includes(phase), act() { void rest(); giveBack(); phase = ""; c.add(); f.leaveTest?.(); } },
     );
   }
 
@@ -148,15 +170,36 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
       f.useShape();
       // Fitting keeps the brush that is already chosen.
       f.toggleView(true);
-      if (kit.monitor && !kit.monitor.active) kit.monitor.toggle();
       kit.closeEditor?.();
       c.add();
     } else if (phase === "fit" && settled() && f.view.active) {
+      phase = "near";
+      brush("near");
+      // The test reads its own figures: nothing hangs between them and the table.
+      board(false);
+      f.view.zoom(...meadow, brushes.near.scale);
+      since = now;
+    } else if (phase === "near" && settled() && now - since > 1000) {
       phase = "on";
-      strokes = new Strokes();
+      whole = undefined;
       f.strokeClock.clear();
+      figures = new StrokeFigures(f.strokeClock);
+      guide = new SculptGuide(figures, (text) => c.say(text));
+      guide.begin(now);
+      finished = undefined;
+      (load = new HeadsetLoad()).start();
       c.add();
-      c.say("Draw three strokes, hold A for a wider brush, draw three more. Then open the menu: Sculpting test, Done.");
-    } else if (phase === "on") strokes.read(f.busyDrawing, kit.monitor?.reading);
+    } else if (phase === "on" && f.inXR && !f.transitioning && !kit.crossingActive?.()) {
+      // Not `settled()`: the editor is not ready while a line is drawn, nor while its ground is finished.
+      // An open menu stops the clock of the hints, not the test.
+      if (kit.editingBlocked?.()) return guide.rest(now);
+      if (guide.update({ now, drawing: f.busyDrawing, radiusM: f.radiusM })) return done();
+      if (guide.step === "between") {
+        // First the finished ground of the last line, then the whole map, and a second for it to stand still.
+        if (whole === undefined) { if (f.ready && guide.landed(now)) { whole = now; f.toggleView(true); } }
+        else if (f.ready && now - whole > 1000) { brush("whole"); guide.opened(now); }
+      } else if (!f.busyDrawing) brush(guide.step === "near" ? "near" : "whole");
+      if (menuLine !== guide.line) { menuLine = guide.line; c.add(); }
+    }
   };
 }
