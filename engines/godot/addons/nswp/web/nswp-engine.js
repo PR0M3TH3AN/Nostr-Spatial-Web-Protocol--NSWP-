@@ -12813,6 +12813,8 @@ postMessage({ t: "started" });
   var menuUnheard = [];
   var met = false;
   var watchers = /* @__PURE__ */ new Set();
+  var mouseWord = false;
+  var mouseWatchers = /* @__PURE__ */ new Set();
   var signInAt = null;
   var panelOpen = false;
   var panelFailed = false;
@@ -12829,6 +12831,11 @@ postMessage({ t: "started" });
   function onClientScreen(fn) {
     watchers.add(fn);
     return () => void watchers.delete(fn);
+  }
+  var clientMouse = () => ({ free: mouseWord, origin: parentOrigin });
+  function onClientMouseWord(fn) {
+    mouseWatchers.add(fn);
+    return () => void mouseWatchers.delete(fn);
   }
   var say = (words2) => {
     try {
@@ -12911,6 +12918,10 @@ postMessage({ t: "started" });
       filled = said3.filled === true;
       if (said3.signIn !== void 0 && !panelFailed) signInAt = secureOrigin(said3.signIn);
       if (was !== `${holds}${filled}${signInAt}`) for (const fn of watchers) fn();
+      const free = said3.mouse === "free";
+      if (free === mouseWord) return;
+      mouseWord = free;
+      for (const fn of mouseWatchers) fn();
     });
     let at = "/";
     try {
@@ -21426,14 +21437,19 @@ ${e.o.says}`;
     return HEADSET_BROWSERS.test(agent);
   }
 
-  // packages/sdk/src/ask-once.ts
-  function mayAskHowTheyMove() {
-    try {
-      if (new URLSearchParams(globalThis.location?.search ?? "").get("ask") === "moving") return true;
-      return !globalThis.navigator?.webdriver;
-    } catch {
-      return false;
-    }
+  // packages/sdk/src/mouse-free.ts
+  var clientFreesMouse = () => {
+    const word = clientMouse();
+    return word.free && clientBelieved(word.origin);
+  };
+  function onClientFreesMouse(fn) {
+    let was = clientFreesMouse();
+    return onClientMouseWord(() => {
+      const now = clientFreesMouse();
+      if (now === was) return;
+      was = now;
+      fn(now);
+    });
   }
 
   // packages/sdk/src/stroll.ts
@@ -21466,6 +21482,16 @@ ${e.o.says}`;
         return Math.max(0, (readyAt - now()) / 1e3);
       }
     };
+  }
+
+  // packages/sdk/src/ask-once.ts
+  function mayAskHowTheyMove() {
+    try {
+      if (new URLSearchParams(globalThis.location?.search ?? "").get("ask") === "moving") return true;
+      return !globalThis.navigator?.webdriver;
+    } catch {
+      return false;
+    }
   }
 
   // packages/sdk/src/fps.ts
@@ -72653,6 +72679,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   var sounds = null;
   var musicAbove = false;
   var moving = "casual";
+  var movesNow = () => clientFreesMouse() ? "casual" : moving;
   var vr = { supported: false, presenting: false };
   var named = "";
   var headsetOffer = null;
@@ -72791,7 +72818,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     ];
   }
   function menu(options) {
-    if (filled2) return JSON.stringify({ moving, mouse: hasMouse(), handPointers: VISITOR_DEFAULTS.handPointers });
+    if (filled2) return JSON.stringify({ moving: movesNow(), mouse: hasMouse(), handPointers: VISITOR_DEFAULTS.handPointers });
     filled2 = true;
     const o = read4(options);
     const title = words(o.title, 80) || "A world";
@@ -72895,7 +72922,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           if (typeof now.intense !== "boolean" || (now.intense ? "intense" : "casual") === moving) return;
           moving = now.intense ? "intense" : "casual";
           keepIntense(moving === "intense");
-          tell({ type: "moving", moving });
+          tell({ type: "moving", moving: movesNow() });
         }
       );
     c.add({
@@ -72908,7 +72935,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       act: () => {
         moving = moving === "intense" ? "casual" : "intense";
         keepIntense(moving === "intense");
-        tell({ type: "moving", moving });
+        tell({ type: "moving", moving: movesNow() });
         c.say(moving === "intense" ? DESK_WORDS.nowIntense : DESK_WORDS.nowCasual);
       }
     });
@@ -72969,15 +72996,21 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (name === "menuOpen" || name === "menuClose") tellMenu();
     });
     onClientSignIn(() => tellMenu());
+    onClientFreesMouse((free) => {
+      if (moving !== "intense") return;
+      tell({ type: "moving", moving: movesNow() });
+      if (free && document.pointerLockElement) document.exitPointerLock();
+    });
     document.addEventListener("pointerlockchange", () => {
-      if (document.pointerLockElement || moving !== "intense" || vr.presenting || h.open || clientPanelOpen()) return;
+      if (document.pointerLockElement && clientFreesMouse()) return document.exitPointerLock();
+      if (document.pointerLockElement || movesNow() !== "intense" || vr.presenting || h.open || clientPanelOpen()) return;
       if (performance.now() - closedAt > 80) h.setOpen(true);
     });
     addEventListener("keydown", (e) => {
-      if (e.code !== "Escape" || moving !== "intense" || vr.presenting || h.open || document.pointerLockElement || clientPanelOpen()) return;
+      if (e.code !== "Escape" || movesNow() !== "intense" || vr.presenting || h.open || document.pointerLockElement || clientPanelOpen()) return;
       if (performance.now() - closedAt > 80) h.setOpen(true);
     });
-    return JSON.stringify({ moving, mouse: hasMouse(), handPointers: VISITOR_DEFAULTS.handPointers });
+    return JSON.stringify({ moving: movesNow(), mouse: hasMouse(), handPointers: VISITOR_DEFAULTS.handPointers });
   }
   var whoNow = () => {
     const me = hereAs();

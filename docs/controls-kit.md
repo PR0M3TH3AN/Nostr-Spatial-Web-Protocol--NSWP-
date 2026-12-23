@@ -3419,6 +3419,11 @@ const fps = createFps({
   Enter and Buy. In Godot it is `visitor.taking_mouse`, read in your `used`
   handler. A game with its own pause screen (`worldTile.toggle`) keeps its
   first click for that, as before.
+- **A window of the client's beside the world.** `createFps` leaves the
+  mouse free while the client asks for it, and `enabled` is false for as
+  long, so your own clicks and drags work. A mouse look of your own asks
+  `clientFreesMouse()` before it takes the mouse, and lets go at
+  `onClientFreesMouse` (`nswp-sdk/three`).
 - While they are on, aim from the middle of the view: set your pointer to
   (0, 0) when `fps.update` returns true.
 - `addViewControls` adds Fullscreen to the menu.

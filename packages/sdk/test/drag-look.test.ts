@@ -62,6 +62,14 @@ describe("the drag's hold on the view", () => {
     expect(look.pitch).toBe(0);
   });
 
+  it("takes a view over from a headset level: a head's pose is no tilt", () => {
+    const v = { rig: { rotation: { y: 0 } }, camera: { rotation: { x: 0.4, y: 0.1, z: -0.2 } } };
+    const look = createDragLook(v);
+    look.update(0.016, { walking: false, active: false });
+    look.update(0.016, { walking: false, active: true });
+    expect(look.pitch).toBe(0);
+  });
+
   it("follows the visitor's own look speed", () => {
     const v = view();
     createDragLook({ ...v, scale: () => 2 }).drag(10, 10);
