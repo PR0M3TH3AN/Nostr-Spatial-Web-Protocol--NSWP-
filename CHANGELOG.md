@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: the crests of the rolling sea have clean edges.** High waves no longer show a row of teeth along their tops.
+- **Forge: very clear water no longer shows where the map ends.** With a long depth fade, a straight line lay in the sea where the map's own ground stops.
+- **Forge: plainer words for the water's settings.** The wave height is in centimetres, the first button says which waters the settings are for and what it switches to, and the arrows beside every slider stand in the middle of their boxes.
+
 ## 0.176.0
 
 - **The kit's plugin, cut for kit 0.176.0** (`plugins/bitportal-kit/`, version 0.176.0): changed since kit 0.175.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

@@ -861,7 +861,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       });
     add({
       id: "fg-wave-kind",
-      label: () => (kind === "still" ? "Lake & ocean" : "River & stream"),
+      label: () => (kind === "still" ? "Settings of lakes & sea · switch to rivers" : "Settings of rivers & streams · switch to lakes"),
       act() {
         kind = kind === "still" ? "current" : "still";
       },
@@ -894,7 +894,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       (n) => set({ height: n }),
       () => (kind === "still" ? 600 : 200),
       0,
-      (n) => n + " mm",
+      (n) => n / 10 + " cm",
     );
     slider(
       "fg-wave-size",
