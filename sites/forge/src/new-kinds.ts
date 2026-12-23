@@ -7,13 +7,13 @@ import type { Studio } from "./voxel/studio.js";
  */
 export const newKinds: { open: boolean } = { open: true };
 /**
- * The waves' own direction and the steepness of their crests (format 15). This Forge reads them. Nobody can save them yet:
- * the Forge we would go back to has to read them first. Open it in the release after this one.
+ * The waves' own direction and the steepness of their crests (format 15). They stayed closed for one release, so that the
+ * Forge we would go back to reads them: that is build eb8cd487 of 2026-12-23, which reads worlds up to format 15.
  */
-export const waveSettings: { open: boolean } = { open: false };
+export const waveSettings: { open: boolean } = { open: true };
 /**
- * Strokes that keep rivers, lakes and the sea joined (format 16), and the row that mends an older world with them. This
- * Forge reads them. Open it in the release after the one that first does.
+ * Strokes that keep rivers, lakes and the sea joined (format 16), rivers that open at their mouths (format 17), and the row
+ * that mends an older world with both. This Forge reads them. Open it in the release after the one that first reads both.
  */
 export const waterJoins: { open: boolean } = { open: false };
 export const tooNew = (studio?: Studio) => !newKinds.open && formatNeeded(studio) > 12;

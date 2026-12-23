@@ -38,7 +38,7 @@ export type BridgeStatus =
   /** The computer said yes, and programs of theirs run on there without a page. `take` one up, or open another. */
   | { at: "kept"; list: KeptTerminal[] }
   /** `speech` says whether that computer will turn what is said into text. `again`: it is a program taken up again. */
-  | { at: "open"; name: string; speech: boolean; again?: true }
+  | { at: "open"; name: string; speech: boolean; again?: true; keptSec?: number }
   /** The program ended. */
   | { at: "ended"; code: number }
   /** It never opened, or stopped. `why` can be shown as it is. `keptSec`: what was running goes on for that long. */
@@ -179,7 +179,7 @@ export function openBridgeLink(o: BridgeLinkOptions): BridgeLink {
           keptSec = said.back ? said.keptSec : undefined;
           past = said.past ?? 0;
           o.onBack?.(said.back ?? null);
-          set({ at: "open", name: said.name, speech: said.speech, ...(said.past === undefined ? {} : { again: true as const }) });
+          set({ at: "open", name: said.name, speech: said.speech, ...(said.past === undefined ? {} : { again: true as const }), ...(keptSec ? { keptSec } : {}) });
         }
         if (said?.t === "exit") {
           o.onBack?.(null);

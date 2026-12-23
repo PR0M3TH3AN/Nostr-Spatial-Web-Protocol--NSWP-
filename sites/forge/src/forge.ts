@@ -18,6 +18,7 @@ import {VerticalMotion} from "./motion.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
 import { regionCover, regionTiles } from "./release.js";
 import { unpackPlants, type RegionCover } from "./region-cover.js";
+import type { SizePart } from "./size-test.js";
 import type { BlossomTiles, Stage } from "./blossom-tiles.js";
 import { EditorPreview } from "./editor-preview.js";
 import { TerrainBatches, terrainMesh } from "./terrain-batches.js";
@@ -49,7 +50,7 @@ import { RidgeDrag } from "./voxel/sculpt-drag.js";
 import type { StrokeFrame, PreparedStroke } from "./voxel/stroke-job.js";
 import { updateProbes } from "./lighting-probes.js";
 import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
-import { canMend, mended } from "./water-mend.js";
+import { canMend, mended, mendWords } from "./water-mend.js";
 import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
 import { FreshGround } from "./fresh-ground.js";
@@ -496,6 +497,8 @@ export class Forge {
   /** It opens Lantern Tarn in place of this map, and the way back. Both keep the current edit first. */
   openLantern?:()=>Promise<boolean>;
   leaveTest?:()=>void;
+  /** Bellwater's speed test, from this map. */
+  speedTest?:()=>void;
   private retryAt=0;
   private target?:Focus;
   private tiles?: Map<string,Tile>;
@@ -573,7 +576,8 @@ export class Forge {
   /** Each frame of a running speed test, with the moment that frame began. */
   sceneFrame?: (began:number, calls:number, triangles:number, work:number)=>void;
   /** Begins this test map's nine views, or its drawing orders, with no other press. False while it can't yet. */
-  startTest?: (order: boolean) => boolean;
+  /** `size`: the smaller-picture test, with the parts measured before this page. */
+  startTest?: (order: boolean, size?: SizePart[]) => boolean;
   /** What a test chosen under My Worlds still waits for, in words. Undefined once it has begun, by itself or by a press. */
   testWaits?: string;
   benchmarkFrame?: (began:number, calls:number, triangles:number, work:number)=>void;
@@ -1802,7 +1806,7 @@ export class Forge {
       return false;
     }
     const next=to ?? mended(source);
-    if(!next){this.refuse("Rivers and lakes are already joined.");return true;}
+    if(!next){this.kit.controls.say(mendWords(source,undefined));return true;}
     this.switching=true;
     try{
       // A replay puts back the exact stroke objects: the history drain detects branches by reference.
@@ -1815,6 +1819,7 @@ export class Forge {
         this.changes.push({at:this.strokes,mend:true,before:source,after:r});
         if(this.changes.length>128)this.changes.shift();
         this.cursor=this.changes.length;
+        this.kit.controls.say(mendWords(source,next));
       }
       return true;
     }catch(e){

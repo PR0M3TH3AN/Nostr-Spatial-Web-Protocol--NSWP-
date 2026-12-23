@@ -1,3 +1,4 @@
+import type { Flare } from "./mouths.js";
 import { isLow, isSpecies, type Species, maxScale } from "../flora.js";
 import {readOpenings,type Opening} from "./openings.js";
 import {architecture} from "./architecture.js";
@@ -144,6 +145,10 @@ function readFalls(m:Mark,half:number):Falls|undefined {
 export type Mark = {
   /** Generated channel freeboard in mm when the route differs from its seed. */
   followBank?:number;
+  /** A river that opens where it meets a lake or the sea (format 17). One without it keeps the width it was painted with. */
+  joins?:true;
+  /** Where it opens, worked out from the other water each time. Never saved. */
+  flare?:Flare[];
   enclosed?:true;/** Region strokes: the ground layer set painted, 1–3, or 0 for the world's own (world format 1). */set?:number;falls?:Falls;after?:number;mix?:ForestMix;/** Forests: scale is in percent of a real plant. Older ones count from the small sizes. */real?:true;fringe?:number;road?:Road;kind:Layer; radius:number; points:[number,number,number][]; facing?:number[]; softness?:number; scale?:number;natural?:true;depth?:number};
 function marks(input:Mark[]|undefined,half:number){
   if(input===undefined)return;
@@ -159,6 +164,7 @@ function marks(input:Mark[]|undefined,half:number){
       mix=[n(m.mix[0],0,100),n(m.mix[1],0,100),n(m.mix[2],0,100),n(m.mix[3],0,100)];
       if(!mix.some(Boolean))throw Error("A forest needs at least one species.");
     }
+    if(m.joins!==undefined && (m.joins!==true || m.kind!=="river"))throw Error("Unexpected river setting.");
     const falls=readFalls(m,half);
     const radius=n(m.radius,250,1_000_000);
     const points=m.points.map((p):[number,number,number]=>{
@@ -203,7 +209,7 @@ function marks(input:Mark[]|undefined,half:number){
       return {kind:m.kind,radius,points,softness:n(m.softness!,0,100),facing:m.facing.map(f=>n(f,0,5))};
     }
     if(m.kind==="mineral"||m.softness!==undefined)throw Error("Missing paint surface.");
-    return {kind:m.kind,radius,points,...(m.enclosed?{enclosed:true as const}:{}),...history,...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{...(m.fringe===undefined?{}:{fringe:n(m.fringe,0,100)}),scale:n(m.scale??100,20,250),...(m.real?{real:true as const}:{}),...(mix?{mix}:{})}:{})};
+    return {kind:m.kind,radius,points,...(m.enclosed?{enclosed:true as const}:{}),...history,...(m.joins&&m.kind==="river"?{joins:true as const}:{}),...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{...(m.fringe===undefined?{}:{fringe:n(m.fringe,0,100)}),scale:n(m.scale??100,20,250),...(m.real?{real:true as const}:{}),...(mix?{mix}:{})}:{})};
   });
   return list.length?list:undefined;
 }

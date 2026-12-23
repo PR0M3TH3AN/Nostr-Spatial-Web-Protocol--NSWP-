@@ -27,7 +27,7 @@ import { openBridgeLink, type BridgeLink, type BridgeStatus } from "./bridge-lin
 import type { Panel, PanelLook, PanelPlace, Panels } from "./panels.js";
 import type { V3 } from "./panel-store.js";
 import { computerVoice } from "./speech.js";
-import { addProgram } from "./programs-running.js";
+import { addProgram, keptFor } from "./programs-running.js";
 import { forApplication, keyBytes, pasteBytes } from "./term-keys.js";
 import { answersPresentOnly } from "./term-past.js";
 import type { EventTemplate, NostrEvent } from "@nswp/core";
@@ -312,7 +312,7 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
       case "closed":
         message([
           { text: status.why },
-          ...(status.keptSec && back ? [{ text: `What was running there may go on for ${Math.round(status.keptSec / 60)} minutes.`, size: 46, color: QUIET }] : []),
+          ...(status.keptSec && back ? [{ text: `What was running there may go on for ${keptFor(status.keptSec)}.`, size: 46, color: QUIET }] : []),
           { text: status.keptSec && back ? "Press here to take it up again." : "Press here to try again.", size: 46, color: QUIET },
         ]);
         break;
@@ -549,7 +549,8 @@ export function openTerminalPanel(o: TerminalPanelOptions): TerminalPanel {
   );
   // The page isn't loaded again by itself under a program: from the first asking until it ends or the line closes. A
   // terminal that never finishes opening (a signature nobody answers) holds it only so long.
-  const noProgram = addProgram(() => status.at === "open" || (status.at !== "ended" && status.at !== "closed" && Date.now() - askedAt < TERMINAL_REACH_MS));
+  const noProgram = addProgram(() => status.at === "open" || (status.at !== "ended" && status.at !== "closed" && Date.now() - askedAt < TERMINAL_REACH_MS),
+    () => (status.at === "open" ? status.keptSec : undefined));
   draw();
   connect();
   // Leaving the page hangs up, so the computer knows at once. It isn't a press on ✕: what runs there is kept a while.

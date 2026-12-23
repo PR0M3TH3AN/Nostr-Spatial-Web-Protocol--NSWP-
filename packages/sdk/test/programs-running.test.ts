@@ -7,7 +7,7 @@ vi.mock("../src/bridge-link.js", () => ({
   openBridgeLink: (o: { onStatus(s: BridgeStatus): void }) => ((say = o.onStatus), { close() {}, send() {}, resize() {} }),
 }));
 import { openTerminalPanel, type TerminalPanelOptions } from "../src/terminal.js";
-import { freshAction, reloadWouldBreak } from "../src/ui/fresh.js";
+import { freshAction, reloadWouldBreak, sayInVr } from "../src/ui/fresh.js";
 import type { Controls, UiAction } from "../src/ui/model.js";
 
 describe("a program running in a terminal on the page", () => {
@@ -47,13 +47,57 @@ describe("a program running in a terminal on the page", () => {
   it("is said in the question before a refresh, and only then", () => {
     const said: string[] = [];
     const items = new Map<string, UiAction>();
-    const controls = { ...quiet, say: (line: string) => said.push(line), signal() {}, add: (...a: UiAction[]) => a.forEach((x) => items.set(x.id, x)) } as unknown as Controls;
+    let moving = "casual";
+    const controls = { ...quiet, moving: () => moving, say: (line: string) => said.push(line), signal() {}, add: (...a: UiAction[]) => a.forEach((x) => items.set(x.id, x)) } as unknown as Controls;
     freshAction(controls, { fresh: { stale: false, check: async () => false, reload() {}, stop() {} } });
     const ask = () => (items.get("refresh-world")!.act(), items.get("refresh-later")!.act(), said.at(-1));
-    expect(ask()).toBe("Refresh now? This leaves VR and reconnects the world. Choose Later to stay here.");
+    expect(ask()).toBe("Refresh now? The world loads again. Press again to go on, or do nothing to stay.");
     const { terminal } = open();
-    expect(ask()).toBe("Refresh now? This leaves VR and reconnects the world. Your terminal closes, and its program may stop. Choose Later to stay here.");
+    expect(ask()).toBe("Refresh now? The world loads again. Your terminal closes, and its program may stop. Press again to go on, or do nothing to stay.");
     terminal.close();
+    moving = "headset";
+    expect(ask()).toBe("Refresh now? This leaves VR and loads the world again. Press again to go on, or do nothing to stay.");
+    const second = open().terminal;
+    const longest = ask();
+    second.close();
+    expect(longest).toBe("Refresh now? This leaves VR. Your terminal closes, and its program may stop. Press again to go on, or do nothing to stay.");
+    // The headset's line has three rows of about 41 letters (said-line.ts): more is cut, and the end says how to stay.
+    expect(longest!.length).toBeLessThanOrEqual(123);
+    // A page that never says how they play (a Godot world, a page of somebody's own): what draws the headset says it.
+    moving = "casual";
+    let presenting = true;
+    sayInVr(controls, () => presenting);
+    expect(ask()).toMatch(/^Refresh now\? This leaves VR and loads the world again\./);
+    presenting = false;
+    expect(ask()).toMatch(/^Refresh now\? The world loads again\./);
+  });
+
+  it("tells them that the terminal runs on where its Bridge says so, and only where all of them do", () => {
+    const said: string[] = [];
+    const items = new Map<string, UiAction>();
+    const controls = { ...quiet, moving: () => "headset", say: (line: string) => said.push(line), signal() {}, add: (...a: UiAction[]) => a.forEach((x) => items.set(x.id, x)) } as unknown as Controls;
+    freshAction(controls, { fresh: { stale: false, check: async () => false, reload() {}, stop() {} } });
+    const ask = () => (items.get("refresh-world")!.act(), items.get("refresh-later")!.act(), said.at(-1)!);
+    const asks = (words: string) => `Refresh now? This leaves VR. ${words} Press again to go on, or do nothing to stay.`;
+    const STOPS = "Your terminal closes, and its program may stop.";
+    const one = open().terminal, first = say;
+    expect(ask()).toBe(asks(STOPS)); // still being reached: nobody has said yet
+    first({ at: "open", name: "desk", speech: false, keptSec: 1800 });
+    expect(ask()).toBe(asks("Your terminal runs on for up to 30 minutes."));
+    expect(busy()).toBe(true); // it still doesn't refresh by itself: coming back needs a yes at the computer
+    const two = open().terminal, second = say;
+    second({ at: "open", name: "laptop", speech: false }); // an older Bridge, or one that keeps nothing
+    expect(ask()).toBe(asks(STOPS));
+    second({ at: "open", name: "laptop", speech: false, keptSec: 60 });
+    expect(ask()).toBe(asks("Your terminal runs on for up to 1 minute."));
+    two.close();
+    // Never longer than the longest that is known to fit a headset's three rows (trials/refresh-question.mjs).
+    for (const keptSec of [60, 1800, 119 * 60, 12 * 3600]) {
+      first({ at: "open", name: "desk", speech: false, keptSec });
+      expect(ask().length).toBeLessThanOrEqual(asks(STOPS).length);
+    }
+    expect(ask()).toBe(asks("Your terminal runs on for up to 12 hours."));
+    one.close();
   });
 
   it("still being reached after three minutes, holds nothing; a program that runs does, however long", () => {

@@ -90,6 +90,7 @@ it("comes back after the page went, is shown what was written, and answers nothi
   const a = page();
   await until(() => a.link.status.at === "open");
   expect(a.statuses.at(-1)).not.toHaveProperty("again");
+  expect(a.link.status).toMatchObject({ keptSec: 1800 }); // so the page can tell them before a refresh
   // A program asks its terminal where the cursor is, and is answered: once, by the page that was there.
   a.link.send("printf '\\033[6n'; echo asked-$((40 + 2))\r");
   await until(() => /asked-42/.test(a.now) && a.answered.length === 1);

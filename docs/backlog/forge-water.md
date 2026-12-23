@@ -8,8 +8,8 @@
 - **Who:** the Forge session.
 - **The look:** 2026-12-22, by the owner: "These are your visual targets for the water system. Think Crysis/Farcry 3."
   With it came notes that put WebGL2 first, and four pictures, described [below](#how-it-should-look).
-- **State (2026-12-22):** steps 1 and 2 are built and live in the test map Palm Bay; the next release opens the rolling sea
-  for everybody's own worlds. The shore has not been measured on a Quest yet: the owner's Palm Bay runs do that, and the
+- **State (2026-12-22):** steps 1 and 2 are built and live in the test map Palm Bay; the rolling sea is
+  open for everybody's own worlds. The next release adds where the waves go and how steep their crests are. The shore has not been measured on a Quest yet: the owner's Palm Bay runs do that, and the
   later steps wait for them. Of step 2, wet sand is still to come.
 - **Related:** [forge-lights](forge-lights.md), [forge-pbr-materials](forge-pbr-materials.md),
   [forge-engine-areas](forge-engine-areas.md).
@@ -61,10 +61,9 @@ settings as editable for this new water system."
 | Rolling sea or lake water, wave height, wavelength, speed, chop, foam, shore foam, shore waves | Built. The sea follows each |
 | Shallow colour, deep colour, depth fade | Built, beside the waves |
 | Rolling sea for a new endless ocean | Built. Lakes, rivers and saved worlds keep their water |
-| The waves' own direction, or the wind's | Built, but closed for one release, so that the Forge before it can read such worlds |
+| The waves' own direction, or the wind's | Built. Opened with the release after eb8cd487, which reads such worlds |
 | How steep the crests are | The same |
 
-- **To open the last two:** set `waveSettings.open` in `sites/forge/src/new-kinds.ts`, in the release after the one that first reads them.
 - **Done** when each setting changes the picture at once, flat and in VR, survives saving, and one press restores the defaults.
 
 ## Rules
@@ -120,6 +119,8 @@ a world takes the cheaper version by itself, and the builder can preview that ve
 - Each step has a before and after measured the same way on a Quest 3S at 72 Hz.
 - Every water setting works on a flat screen and in VR.
 - A world saved before a step opens unchanged. A new look for its water is the builder's choice.
+  One exception, decided by the orchestrator on 2026-12-23: where **Rolling sea** is chosen and there is a pond or river, the sea
+  shows lake water today and starts to roll with round 1 below. It is what the menu says. **Lake water** stays lake water.
 
 ## Known gaps
 
@@ -143,3 +144,20 @@ ground stops.
 > And the water looks fantastic. Good work
 
 How rivers, lakes and the sea meet has its own file: [forge-river-lake-sea](forge-river-lake-sea.md).
+
+## Each water its own (planned 2026-12-23)
+
+Today one pond or river turns the whole sea into lake water, and all lakes and the sea share one set of settings. The owner asked for
+both kinds at once: an island in a rolling sea, with still lakes, ponds and rivers on it. The Forge's plan was read and accepted.
+
+1. **First, measure** how long finding each water takes after a stroke on the largest map, and what a shore known every metre
+   costs there. Sculpting must not get slower.
+2. **Round 1, the release after the one with the wave settings:** the sea rolls beside rivers and lakes. Water at the map's sea level
+   that touches its edge is sea; closed in, it is a lake. At a mouth the river takes its height from the sea's waves, and one fades
+   into the other. No new world format. At most 0.3 ms more graphics time in views without a mouth.
+3. **Steep crests** that are really sharp: the water is pulled sideways toward the crest, with a limit so that waves can't fold over.
+   Today 0 and 100 look nearly the same.
+4. **Dark specks** in shallow water near the beach.
+5. **Round 2:** point at a water, make it sea or lake, and give it settings of its own (world format 18, which round 1 already reads).
+
+A mouth and a lake go into the next speed test, so that a Quest gives the real cost.
