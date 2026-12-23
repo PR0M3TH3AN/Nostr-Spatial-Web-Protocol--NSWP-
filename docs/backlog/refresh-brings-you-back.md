@@ -20,15 +20,15 @@ open in the window of one's computers, and with one reload, not two. Whoever had
 **Later:** the same inside somebody else's world, which is another site; and a Bridge that keeps a program for some minutes when
 its page goes, so that it can be taken up again.
 
-**State, 23 December 2026, 03:45:**
+**State, 23 December 2026, 06:15:**
 
 - **Live since 03:20:** with a terminal open, the page no longer renews itself. It says that a newer version is ready and stays (BitPortal 730).
 - **Live since 03:43:** in somebody else's world the page around says once "A newer version of BitPortal is ready", never in a headset
   and never over an open menu. It loads nothing by itself (BitPortal 726).
-- **Being tested:** the page around renewed at a press, and the same spot afterwards (BitPortal 731). It needs the kit's half, in the next
-  kit. Agents keeps its open thread and unsent words over it (BitPortal 729).
-- **The kit's half is built** (`packages/sdk/src/reloaded.ts`, `programs-running.ts`; docs/controls-kit.md, "Staying put through a
-  refresh"), for the kit after 0.176.0. BitPortal's trials on the desktop show the place, the room, the microphone and one reload.
+- **Being tested:** the page around renewed at a press, and the same spot afterwards (BitPortal 731, on kit 0.177.0). Agents keeps its open thread and unsent words over it (BitPortal 729).
+- **The kit's half is live since kit 0.177.0** (`packages/sdk/src/reloaded.ts`, `programs-running.ts`; docs/controls-kit.md, "Staying put through a
+  refresh"). So are a question that speaks of leaving VR only in a headset, and terminals
+  that each belong to the world or home that opened them. BitPortal's trials on the desktop show the place, the room, the microphone and one reload.
   Not tried: somebody signed in, a Quest, and choosing "stay" when the browser asks.
 - **After that:** the same spot in somebody else's world. The page around has to tell the world that its load follows a reload, which is a
   small addition to the kit's protocol, so each world has it once it takes up that kit.

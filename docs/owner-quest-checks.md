@@ -92,8 +92,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **116. Typing over a world with something in your hand** (two minutes; live since kit 0.173.0, 2026-12-22): hold the
   Grove's ball, type on the headset's own keyboard, close it; the ball is still in your hand and nothing behind the keys was
   pressed. See 116 below.
-- **119. The wrist menus as you set them** (four minutes; live since kit 0.173.1, the open menu's new place since kit 0.176.0,
-  2026-12-23): on each arm, palm up and turned over, see that the arch, the world's button and the open menu sit where you
+- **119. The wrist menus as you set them** (four minutes; live since kit 0.173.1, the open menu's place since kit 0.176.0, the free
+  arch since kit 0.177.0, 2026-12-23): on each arm, palm up and turned over, see that the arch, the world's button and the open menu sit where you
   want them. Then open it with your hand before your chest and press the arch. See 119 below.
 - **123. A message must not cover what you are reading** (three minutes; live since kit 0.175.0, 2026-12-22): in the
   Workshop, read the board to your left and press Leave room on your wrist. The line should come up above the board.
@@ -2487,7 +2487,7 @@ in the Forge's own toolbar at the top, and say that it went too soon.
 
 **Say:** whether the first press started VR, and whether the view ever followed your hand.
 
-## 119. The wrist menus as you set them (four minutes; live since kit 0.173.1, the open menu's new place since kit 0.176.0, 2026-12-23)
+## 119. The wrist menus as you set them (four minutes; live since kit 0.173.1, the free arch since kit 0.177.0, 2026-12-23)
 
 **Getting there, with nothing to type.** Open BitPortal in the headset, go to the Gallery, and press **VR**.
 
@@ -2500,11 +2500,10 @@ in the Forge's own toolbar at the top, and say that it went too soon.
    - **Right:** the same places, mirrored. You set them with the left palm up only, so these three are the ones to judge.
 4. **Now with your hand before your chest.** Put the menu away. Hold your left hand in front of your chest, palm up, and open the
    menu with the arch. Then point at the arch with your right hand and see what lights up, before you press.
-   - **Right:** the arch lights, and a press puts the menu away.
-   - **Wrong, and we expect it until the kit after 0.176.0:** a key of the menu lights instead, often the one for the room. Don't
-     press that one: it takes you into the room, or out of it.
-   - **From that kit on:** the menu opens nearer your left hand here, past the wrist, and a little farther from the arm. Say whether
-     that looks right, and whether your fingers hide any of its keys.
+   - **Right, since kit 0.177.0:** the arch lights, and a press puts the menu away. The menu opens nearer your left hand here, past
+     the wrist, and a little farther from the arm. Say whether that looks right, and whether your fingers hide any of its keys.
+   - **Wrong:** a key of the menu lights instead, often the one for the room. Don't press that one: it takes you into the room, or
+     out of it.
 5. The same once more: look at the back of your left wrist, let the arm hang for a moment, and then do step 4 again.
 
 **Say:** whether anything sits wrong in any of the four, whether the smallest words can be read, whether either button is hard
