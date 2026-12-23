@@ -15,6 +15,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a stroke beside water rebuilds only the parts of the map it changed.** The rest of the rivers and lakes is copied from before. In Lantern Tarn, a map with many rivers, that takes about half as long on a laptop.
 - **Forge reads worlds in which a lake, a river or the sea has settings of its own** (world format 18), and keeps those settings when you save. They are not drawn yet, and nothing sets them yet: that comes with a later version.
 - **Forge draws each water with its own settings.** A lake, a river or the sea can have its own look, colours, clarity, foam and waves, and what floats rides them. Where a river meets a lake, one turns into the other over two metres. A lake at the sea's level lies still beside a rolling sea; dig it open and the sea fades in. No tool sets them yet: the page for it comes next.
+- **Forge: the test "Trees, land and sea" now walks past a river and a lake as well.** Palm Bay has a lake with a river out of it into the sea, and three more views, so a run on a headset says what that water costs. It takes about two minutes for twelve views. Results from the map before it are kept apart.
 
 ## 0.177.0
 

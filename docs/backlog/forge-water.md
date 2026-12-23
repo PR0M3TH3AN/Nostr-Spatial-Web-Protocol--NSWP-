@@ -174,7 +174,7 @@ both kinds at once: an island in a rolling sea, with still lakes, ponds and rive
    **Mended, live since 2026-12-23, Forge 789b0223, not tried on a Quest.** They were clouds, mirrored by every small ripple. Now they follow the waves and are soft.
    The light blue line at a river's end is mended with them: the lake's or sea's waves stopped at the edge of the current, a step of up to a third of a metre.
 5. **Round 2:** point at a water, make it sea or lake, and give it settings of its own (world format 18, which a release before it has to read first).
-   **Built 2026-12-23, not live yet:** reading and keeping such worlds (`own-waters.ts`). An entry is a point on the water, sea or lake,
+   **Live since 2026-12-23, Forge 6f2683a5:** reading and keeping such worlds (`own-waters.ts`). An entry is a point on the water, sea or lake,
    its look and colours, and only the wave and water settings that differ. Up to 32. Nothing sets or draws them yet.
    **Drawing them: built 2026-12-23, not live, not tried on a Quest.** A lake at the sea's level ends where the ground closes it in; opened by a stroke
    it becomes a part of the sea, which fades in. The open sea follows only an entry that says it is a sea and stands at the map's edge.

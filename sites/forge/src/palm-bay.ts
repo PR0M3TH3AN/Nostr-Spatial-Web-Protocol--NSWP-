@@ -9,10 +9,10 @@ import type { Mark, Plant } from "./voxel/studio.js";
 
 /**
  * Palm Bay, the test map for grown plants, real-size trees and the rolling sea: one island, a bay with surf, a jungle
- * behind the beach and a wooded mountain. Built from ordinary recipe parts with whole numbers, so every build is the
+ * behind the beach and a wooded mountain, and on its north shore a lake with a river out of it into the sea. Built from ordinary recipe parts with whole numbers, so every build is the
  * same map. Any change here makes older results a different map: give it a new name, or run both devices again.
  */
-const beach = 4600, stops = testMaps.palmbay640.stops;
+const beach = 4600, { stops, entrance } = testMaps["palmbay640-2"], wet = ["mouth", "river", "lake"];
 
 export function palmBay() {
   const world = landscapeWorld(7, 640, "volcano", 45, 55), s = world.studio!, m = (v: number) => Math.round(v * 1000);
@@ -60,7 +60,7 @@ export function palmBay() {
   const scatter = (tries: number, box: [number, number, number, number], want: (y: number, x: number, z: number) => Species | undefined, close = 1) => {
     for (let i = 0; i < tries; i++) {
       const x = m(box[0]) + roll(m(box[2] - box[0])), z = m(box[1]) + roll(m(box[3] - box[1])), y = read.top(x, z), kind = want(y, x, z);
-      if (!kind || stops.some(([, u, v]) => (u * 1000 - x) ** 2 + (v * 1000 - z) ** 2 < 3400 ** 2)) continue;
+      if (!kind || stops.some(([name, u, v]) => !wet.includes(name) && (u * 1000 - x) ** 2 + (v * 1000 - z) ** 2 < 3400 ** 2)) continue;
       const low = flora[kind].low, apart = Math.round(flora[kind].spacing * 1000 * close);
       if (!free(x, z, low ? Math.min(apart, 900) : apart)) continue;
       const at = cell(x, z);
@@ -83,8 +83,17 @@ export function palmBay() {
   scatter(5000, [-10, -110, 72, -40], (y) => (y < 19000 ? undefined : roll(3) ? "swordfern" : "longgrass"), 1.6);
   // A few palms on the other beaches, to be seen from the summit.
   scatter(5000, [-250, -230, 250, 270], (y) => (y > beach + 150 && y < 6400 ? "coconut" : undefined), 1.8);
-  s.plants = plants;
-  s.entities = [{ ...testMaps.palmbay640.entrance }];
+  // The lake and the river come last, so every plant away from them stands where it stood on the map without them.
+  const bed = [7897, 7864, 7864, 7864, 7864, 7864, 7864, 7804, 7662, 7461, 7263, 7075, 6910, 6769, 6635, 6480, 6311, 6138, 5942, 5738, 5516, 5277, 5038, 4800, 4584, 4378, 4194, 4034, 3870, 3700, 3600, 3600, 3600, 3600];
+  const river = bed.map((y, i) => [90053 - Math.round(i * 1638.3), -148453 - Math.round(i * 1147.15), y] as [number, number, number]), after = world.edits.length;
+  marks.push(
+    { kind: "clear", radius: 9000, points: river.map(([x, z]) => [x, z, 0]) },
+    { kind: "pond", natural: true, after, radius: 7000, depth: 1200, points: [river[0]] },
+    { kind: "river", natural: true, after, radius: 2600, depth: 600, joins: true, points: river },
+  );
+  const near = (p: Plant, x: number, z: number, r: number) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r;
+  s.plants = plants.filter((p) => !river.some(([x, z]) => near(p, x, z, 8000)) && !stops.some(([name, x, z]) => wet.includes(name) && near(p, x * 1000, z * 1000, 3400)));
+  s.entities = [{ ...entrance }];
   s.signs = [{ ...defaults, ...comparisonButton, id: "be1100000641", soil: true, x: 129400, y: 1360, z: -81200, yaw: 337 }];
   return normalize(world);
 }

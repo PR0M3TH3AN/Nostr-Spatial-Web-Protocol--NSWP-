@@ -27,7 +27,7 @@ it("carries a press to the test's page once, and forgets an old or unknown one",
 });
 
 type Row = { id: string; section?: string; label: string | (() => string); hidden?: () => boolean; act(): void };
-function world(here?: "bellwater640" | "palmbay640") {
+function world(here?: "bellwater640" | "palmbay640-2") {
   const rows = new Map<string, Row>(), said: string[] = [], signals: string[] = [];
   const monitor = { active: false, reading: { fps: 55, peakMs: 25 }, toggle() { this.active = !this.active; } };
   const kit = {
@@ -53,7 +53,7 @@ const pass = (w: ReturnType<typeof world>, from: number, to: number) => { for (l
 
 it("begins a test by itself: in VR, on its own map, once the map is still, and with no panel in the world", () => {
   carry("nature");
-  const w = world("palmbay640");
+  const w = world("palmbay640-2");
   w.forge.inXR = false;
   w.update(1);
   expect(w.forge.testWaits).toBe("Press VR. The trees, land and sea test starts by itself when you're in.");
@@ -126,9 +126,9 @@ it("leaves a test alone that they began themselves on its page", () => {
 
 it("starts nothing on the wrong map, without a press, or for someone who enters VR much later", () => {
   carry("speed");
-  const wrong = world("palmbay640"), none = world("palmbay640");
+  const wrong = world("palmbay640-2"), none = world("palmbay640-2");
   carry("nature");
-  const late = world("palmbay640");
+  const late = world("palmbay640-2");
   late.forge.inXR = false;
   late.update(180_001);
   expect(late.said.at(-1)).toMatch(/^The test didn't start: nobody was in VR for three minutes\./);

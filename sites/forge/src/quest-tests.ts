@@ -13,9 +13,9 @@ import { testMaps, type TestMap } from "./test-maps.js";
 // What a press on a test under My Worlds → Performance tests leads to. The page of its map opens, and the test begins by
 // itself once they are in VR and the map is still. Nothing hangs in the world: what there is to read stands in the menu.
 /** The map each walk stands on. */
-const on = { speed: "bellwater640", order: "bellwater640", size: "bellwater640", nature: "palmbay640" } as const satisfies Record<Walk, TestMap>;
+const on = { speed: "bellwater640", order: "bellwater640", size: "bellwater640", nature: "palmbay640-2" } as const satisfies Record<Walk, TestMap>;
 const names = { speed: "speed test", order: "drawing order test", size: "smaller-picture test", nature: "trees, land and sea test" };
-/** The menu's tab for the nine views' result (benchmark.ts), and the one for sculpting. */
+/** The menu's tab for the speed test's result (benchmark.ts), and the one for sculpting. */
 export const result = "forge-compare", sculpt = "forge-sculpt-test";
 /** The open meadow south of the tarn: where the map is shown from close up. In metres. */
 const meadow = [0, 8, 150] as const;

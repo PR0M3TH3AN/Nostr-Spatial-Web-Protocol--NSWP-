@@ -3,7 +3,7 @@
 Everything that waits on the owner, in one place. Each point says what it is, why it matters, exactly what to do, and what
 follows. The orchestrator keeps it current. Nothing secret is written here.
 
-Last updated: 2026-12-23, 10:50. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
+Last updated: 2026-12-23, 12:30. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
 While you are busy, the rest goes on without you.
 
 ## In the headset, next time you wear it (about 30 minutes)
@@ -13,9 +13,17 @@ You never type an address on the Quest: each step names the menu or button.
 - [ ] **1. BitBrowser: what it wrote down about the crash** (one minute). The first build of 22 December wouldn't open on your Quest. We took
   it back and know the likely cause, but not for certain. BitBrowser keeps a short note of its last crash. Open Menu → Settings →
   About & help → Last crash. Send a picture of that page, or say "empty". A clear note lets us bring the faster way of building back.
-- [ ] **2. BitBrowser: the new build, 2026-12-23-room** (ten minutes). It has the windows that fit your room, off until you switch it
-  on, and also what the build before it brought: Agents that stays where you left it, and the mend for the black flicker. Nobody has
-  tried it on a Quest yet. Menu → Updates → Check for updates, and take "2026-12-23-room".
+- [ ] **2. BitBrowser: the new build, 2026-12-23-reports** (fifteen minutes). It sends its speed and crash reports by itself, so you no
+  longer have to. It also has everything from the two builds before it: windows that fit your room, off until you switch them on; Agents
+  that stays where you left it; and the mend for the black flicker. Nobody has tried it on a Quest yet. Menu → Updates → Check for
+  updates, and take "2026-12-23-reports".
+
+  **Reports that send themselves:**
+  1. Open BitBrowser, read the note, then close BitBrowser and open it again: it only starts measuring the second time.
+  2. Spend a few minutes in a world, leave VR and wait half a minute. Menu → Settings → About & help → Last speed reports: is there a
+     report, and does it say it was sent?
+  3. Menu → Settings → Privacy → See what sites are told: the page should say Do Not Track is off. Go back to Privacy, turn Do Not
+     Track on, and press See what sites are told again: it should say on. Then turn it off again, or no reports go.
 
   **Windows that fit your room:**
   1. Menu → Settings → Quick settings → switch **Room layout** on, and passthrough too. Open three windows. Do you see all three at
@@ -113,28 +121,11 @@ You never type an address on the Quest: each step names the menu or button.
 - [ ] **10. Seven early orders of 100 sats in one of your stores: your own tests, or real buyers?** They are paid but were never marked as
   delivered. If they were yours, we close the matter. If they were real people, sending the sats back is yours to do, and the
   orchestrator gives you the days and what is known of each. No session sends money.
-- [ ] **11. Should other people be able to install the `tessera` command?** Tessera is our shop window for agents' skills. Its web
-  page is public; the small program that installs a skill with one command isn't. With a yes, the Tessera session prepares it and
-  shows you what becomes public before anything goes out. With a no, people go on using the web page, and nothing breaks.
 
-- [ ] **12. May BitRelay take more messages from one home?** Answer it in the BitRelay session's own chat: "Yes, go live" or "Not now".
-  Your laptop, desktop and headset share one home connection, and Agents sends everything as private messages. Today a home may
-  send 30 a minute; it would be 120, with at most 20,000 a day. Tested, nothing is deleted, and one step takes it back. With a no,
-  Agents stays slower when a lot is going on.
-- [ ] **13. May the desktop's Agents helper be updated and restarted once more?** Answer the orchestrator: "Yes, update it" or "Not
-  now". The relay that shut down for good comes off its list, and messages keep arriving even if BitRelay is ever restored from an
-  older backup. Your laptop's helper has run it since this morning. The desktop's changes only once all of its tests are green
-  there too. It takes a few seconds, and the old version is kept. With a no, all works as it does today.
-- [ ] **14. Answer BitPulse in its own chat: "Yes, all of it", "The first two", "Only the first" or "Not now".** One answer for three
-  updates, each going live once it is ready:
-  1. The direct way for your sessions to read their own app's figures, which you asked for. It adds four empty tables; the orchestrator
-     then approves the sessions' keys in your browser, as you said. It also takes in BitAgents' daily counts and the results of the
-     Forge's next speed test.
-  2. The new, easier pages for BitAgents and COMBATRIG. You have had the pictures.
-  3. The same kind of page for BitPortal, the Forge and BitBrowser, still being checked.
-
-  One thing can't be undone: once a result of the Forge's new test map is stored, BitPulse's page can't go back to today's version.
-  "Not now" is fine too: nothing breaks.
+- [ ] **11. May BitUnlock add one small table to its live database?** It gets one row a night about a check that runs by itself: when it
+  began, when it finished, and four counts. No names, orders or amounts, and nothing that's there changes. The orchestrator is for it;
+  BitUnlock's own rule asks for your word before its live database changes. With a no, the check runs on as now, only without a record.
+  It isn't needed before 24 December.
 
 ## Not ready yet, nothing to do
 
@@ -145,7 +136,34 @@ You never type an address on the Quest: each step names the menu or button.
 
 The older Quest checks are all in [owner-quest-checks.md](owner-quest-checks.md). They wait as long as you like.
 
+## Decided for you, 2026-12-23
+
+You wrote: "Try to make as many decisions for me to keep things moving. Try to answer in the way I would. Keep user experience and
+the overall vision in mind." These are the orchestrator's decisions, not your words. Say so if you'd like one of them otherwise.
+
+- [x] **Each session may read its own app's figures in BitPulse.** For that, 15 reading keys are made on your laptop, one per session. A
+  key opens nothing until it is allowed on BitPulse's page, for 90 days, and can be taken back there.
+- [x] **Signing in from VR with your phone: one Allow, on the phone.** No trip out of VR. "Inside VR" stays a choice of its own on that
+  screen and is never ticked beforehand. Not built to the end yet; you try it once on the Quest when it is live.
+- [x] **Other people will be able to install the `tessera` command.** It is being prepared. You see what becomes public before it goes out.
+- [x] **BitBrowser for Linux and Windows:** the Index is the first headset, after the Quest's speed tests. Archives go on the desktop's
+  spare drive.
+- [x] **BitRelay's counts on its front page** go live, with a notice first, once they have passed their checks.
+
+Still yours: money and prices; your main keys and passwords; terms, licences and promises in your name; deleting for good; and what
+only you can see or try.
+
 ## Answered
+
+2026-12-23, around midday:
+
+- [x] The desktop has cleared 65 old test copies, 55 GB, before the engine build. Both computers' Agents helpers are updated, and the
+  desktop has a third relay as a reserve ("Yes to both").
+
+- [x] BitRelay takes 120 private messages a minute from one home, 20,000 a day; live since 16:44 UTC ("Yes, go live").
+- [x] BitPulse's three updates may go live, each once it is ready ("Yes, all of it"). The first is on its way.
+- [x] The desktop's Agents helper is updated and no longer makes up suggestions ("Yes update the desktop helper").
+- [x] The desktop builds BitBrowser's updated engine in the night to 24 December, alone from about 22:00 ("Yes update engine").
 
 2026-12-23, in the night:
 
