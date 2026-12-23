@@ -78,7 +78,7 @@ For a physical Quest 3S comparison, start cold and repeat warm on the same build
 
 ## Water
 
-After the building designer, by the owner's order of 22 December 2026. The steps are in [the water](../backlog/forge-water.md).
+Moved forward by the owner and being finished first, before the light kit and the building designer ([the order](../plans/forge-status.md), 23 December 2026). The steps are in [the water](../backlog/forge-water.md).
 
 - [ ] Floating things follow the waves that are drawn, the same for everybody in a shared room.
 - [ ] A real shoreline: large waves weaken in the shallows, run up the beach and leave wet sand and foam. Measure on Quest 3S before going on.
