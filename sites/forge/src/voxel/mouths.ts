@@ -85,6 +85,7 @@ export function widening(m: Mark) {
     const u = Math.abs(s - f.at) / f.reach;
     return u < 1 ? Math.max(w, 1 + f.more * (1 - u) ** 2.8) : w;
   }, 1);
+  const most = along.map((s, k) => !k ? at(0) : flare.reduce((w, f) => along[k - 1] <= f.at && s >= f.at ? Math.max(w, 1 + f.more) : w, Math.max(at(along[k - 1]), at(s))));
   const coast = flare.find((f) => f.coast !== undefined)?.coast;
   return {
     /** How far out into the sea a place on the river's line lies: from 0 on land to 1. Out there it has no banks. */
@@ -94,9 +95,10 @@ export function widening(m: Mark) {
       return u * u * (3 - 2 * u);
     },
     /** The widest this stretch gets, as a multiple of the river's own width. */
-    most: (k: number) => flare.reduce((w, f) => along[k - 1] <= f.at && along[k] >= f.at ? 1 + f.more : w, Math.max(at(along[k - 1]), at(along[k]))),
+    most: (k: number) => most[k],
     /** A distance from the line, as it would be if the river had its own width here. */
     near(k: number, t: number, distance: number) {
+      if (most[k] === 1) return distance;
       const w = at(along[k - 1] + (along[k] - along[k - 1]) * t);
       return w === 1 ? distance : distance <= base * w ? distance / w : base + distance - base * w;
     },
