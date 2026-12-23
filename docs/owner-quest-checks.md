@@ -2530,15 +2530,15 @@ distances are first guesses.
 wrist as at a watch, or turn that hand palm up, and press the arch: the menu opens beside your arm.
 
 1. Point your right hand beside the open menu, about a hand's breadth off its edge.
-   - Expect: a faint line from the controller, and a small dot on the nearest edge of the menu. Farther away: nothing.
+   - Expect: a faint line from the controller, and a white dot on the nearest edge of the menu. Farther away: nothing.
 2. **Move slowly on to the menu, and across its buttons.**
-   - Expect: the dot is small on an empty place and larger on a button. The button lights up, and you feel one light tick on each.
+   - Expect: the dot is plain on an empty place. On a button it is larger and see-through, and you can read the word under it. The button lights up, and you feel one light tick on each.
 3. **Aim just beside a button, so that it still lights up, and press.**
    - Expect: that button is pressed.
 4. **Put the menu away and point around the room.**
    - Expect: no line, but on a door or a sign close by.
 
-**Say:** whether you still had to look for a button, whether the ticks are pleasant or too many, and whether the faint line was
+**Say:** whether you still had to look for a button, or for the dot, whether the ticks are pleasant or too many, and whether the faint line was
 ever in your way.
 
 ## 121. The empty room, in both browsers (dropped, 2026-12-23: nothing to do)

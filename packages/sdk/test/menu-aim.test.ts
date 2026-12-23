@@ -224,7 +224,7 @@ describe("the line and dot say what they are on", () => {
       for (let t = 0; t < s; t += 1 / 72) seen = r.aim.update(1 / 72, r.camera, rays.map((_, hand) => ({ hand, side: hand ? "right" : "left", down: false })), { ray: (hand) => rays[hand]!, ...more });
       return seen!;
     };
-    const drawn = () => ({ line: r.aim.pointer.group.visible && line.visible ? line.material.opacity : 0, dot: r.aim.pointer.group.visible ? dot.material.opacity : 0, across: dot.scale.x / dot.position.distanceTo(r.camera.position) / (0.8 * DEG), at: dot.position.clone() });
+    const drawn = () => ({ line: r.aim.pointer.group.visible && line.visible ? line.material.opacity : 0, dot: r.aim.pointer.group.visible ? dot.material.opacity : 0, across: dot.scale.x / dot.position.distanceTo(r.camera.position) / (PRESS_POINTER.dot * DEG), at: dot.position.clone() });
     return { go, drawn, line };
   };
 
@@ -257,7 +257,7 @@ describe("the line and dot say what they are on", () => {
     expect(bare).not.toBeNull();
     expect(d.go([bare!]).says).toBe("empty");
     expect(d.drawn().across).toBeLessThan(button.across * 0.7);
-    expect(d.drawn().dot).toBeLessThan(0.7);
+    expect(d.drawn().dot).toBeCloseTo(PRESS_POINTER.quiet.clear);
 
     // Above its top edge, by a few degrees.
     const whole = { x: 0, y: 0, w: b.width, h: b.height };
