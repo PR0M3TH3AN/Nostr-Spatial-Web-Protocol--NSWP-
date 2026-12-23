@@ -184,7 +184,7 @@ both kinds at once: an island in a rolling sea, with still lakes, ponds and rive
    A chosen water that is drained, or whose stroke is undone, lets the page go back to **The whole world**; Undo brings both back. Settings that stand on dry ground
    stay in the world and in its saves, and make room when 32 are full. **Still to do:** on a large map the first surface after loading is built twice where such a lake lies at the sea's level.
 
-A mouth and a lake go into the next speed test, so that a Quest gives the real cost.
+A mouth and a lake are in the speed test "Trees, land and sea" since 2026-12-23, Forge 02f9c112, so that a Quest gives the real cost. Its first run is Quest check 130.
 
 ## The wrist panel with large text (asked 2026-12-23 by the orchestrator, not built)
 With large text the lower third of the wrist panel stays empty while the list above it has to be scrolled. If that place is kept for the
