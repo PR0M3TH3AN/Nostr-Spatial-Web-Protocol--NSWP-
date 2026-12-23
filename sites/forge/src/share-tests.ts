@@ -5,7 +5,7 @@ import type { WorldKit } from "../../shared/world.js";
 // browser that asks not to be tracked is always obeyed, whatever the switch says.
 const KEY = "forge:share-tests";
 /** Beside every test, before it starts. */
-export const goesWhere = "When a test ends, its result goes to BitPulse by itself: the speed figures, your browser, your headset and the day. No name, no account. BitPulse's operator and the operator's own assistants can read it. Deleted after 90 days, and from backups after up to 30 more. The switch turns it off.";
+export const goesWhere = "When a test ends, its result goes to BitPulse by itself: the speed figures, your browser, your headset and the day. No name, no account. BitPulse's operator and the operator's own AI assistants can read it. Deleted after 90 days, and from backups after up to 30 more. The switch turns it off.";
 /** What they chose on this page, for a browser that keeps nothing. */
 let chosen: boolean | undefined;
 export const sharing = {
