@@ -4,6 +4,7 @@ import { runningBuild } from "nswp-sdk/three";
 import {
   ask72, holdDetail, pacedLine, perfLog, readoutRow, refreshCounts, saveJSON, sceneLine, sessionOf, short, timingLine, validHz, verdictLine, type Readout, type ReadoutRow,
 } from "./test-readout.js";
+import { goesWhere } from "./share-tests.js";
 import { chipLine, DrawnRun, drawnLine, knownRate, SpeedShare, visitLine, watchVR, type Measured } from "./speed-report.js";
 
 function q(xs: number[], p: number) {
@@ -80,7 +81,7 @@ export class SceneRun {
 
 export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
   const c=kit.controls;
-  const share=new SpeedShare(kit,f);
+  const share=new SpeedShare(kit,f), off=()=>!!f.sceneFrame;
   watchVR(kit.editorXR?.());
   let status="", verdict="", identity="", drawing="", chip="", paced="", visit="", local="", result:Readout|undefined, load:Measured["load"]=null;
   let lastRecipe:WeakRef<ReturnType<Forge['recipe']>>|undefined;
@@ -143,7 +144,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       paced=done?pacedLine(done.rows):"";
       visit=done&&more&&xr?visitLine(more):"";
       share.clear();
-      if(done&&more&&plain) share.offer(done,more,source);
+      if(done&&more&&plain) share.offer(done,more,source,verdict);
       local=!done?"":!xr?"Only a test in VR can be sent. This one stays on this device."
         :!plain&&source?"To share a result, test in Play with the game's light, detailed trees and baked ground."
         :source?"":"Only Forge's own public maps can be sent. This one stays on this device.";
@@ -189,7 +190,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     };
     c.add();
     kit.closeEditor?.();
-    c.say("BitPulse · Walk or look around: 3 s to settle, then 30 s measured. Nothing is sent unless you choose to.");
+    c.say("BitPulse · Walk or look around: 3 s to settle, then 30 s measured.");
   };
   const rows=(section:string,id:string,hidden:()=>boolean)=>{
     const shown=()=>!hidden() && lastRecipe?.deref()===f.recipe();
@@ -197,6 +198,8 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       id,section,hidden,
       label:()=>f.sceneFrame?"Stop speed test":"Speed test · this map · 30 s",
       act:toggle,
+    },{
+      id:id+"-goes",section,kind:"line",hidden:()=>hidden() || off() || !f.performanceSample || !f.inXR,label:()=>goesWhere,act(){},
     },{
       id:id+"-verdict",section,kind:"line",hidden:()=>!shown() || !verdict,label:()=>verdict,act(){},
     },{
@@ -213,7 +216,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       id:id+"-drawn",section,kind:"line",hidden:()=>!shown() || !drawing,label:()=>drawing,act(){},
     },{
       id:id+"-local",section,kind:"line",hidden:()=>!shown() || !local,label:()=>local,act(){},
-    },...share.rows(section,id,()=>!shown() || !result || !!f.sceneFrame),{
+    },...share.rows(section,id,()=>!shown() || !result || off()),...share.details(section,id,()=>!shown() || !result || off()),{
       id:id+"-save",section,hidden:()=>!shown() || !result || !!f.sceneFrame,label:"Save as a file",
       act(){ if (result) saveJSON(load?{...result,load}:result,"forge-map-test.json"); },
     });

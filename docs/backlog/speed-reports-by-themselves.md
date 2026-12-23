@@ -4,7 +4,7 @@
   so I don't have to fuss around with it. When we release a non dev browser we can change that if we want. It should be
   collecting data on everything and everyone we can learn from to improve its performance"
 - **Who:** BitPulse (what is taken, kept and shown), BitBrowser (its Dev builds), the Forge (its Quest tests).
-- **State:** the list of fields is being designed. Nothing sends by itself yet.
+- **State (2026-12-22):** the Forge's speed tests send by themselves in a version that is written and not live yet. Still to come: the empty room, sculpting, and BitBrowser's reports.
 
 ## The rule
 
