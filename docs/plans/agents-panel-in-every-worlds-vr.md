@@ -4,6 +4,10 @@
 
 **Status:** a design, written first, NSWP builder, 2026-12-15. Way 3 is built: see "Way 3, as built". Way 4's kit half is built: see "Way 4, as built".
 
+**Changed on 2026-12-23 by the owner's rule:** in somebody else's world the person chooses once, on their phone, for all
+worlds. See [bitagents-in-strangers-worlds](bitagents-in-strangers-worlds.md). Where this page says such a world never draws
+the panel, that page counts.
+
 ## In one paragraph
 
 Inside an ordinary browser, everything a world's page draws in VR is the world's to read, and every press there is the world's to fake. That includes anything the kit draws, since the kit is code in the world's page. So the panel can only be kept from a world when something other than the world's page puts it in the headset. There are three such things:
