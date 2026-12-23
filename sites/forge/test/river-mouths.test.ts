@@ -82,7 +82,8 @@ it("keeps a waterfall's width, stays inside a small lake, and leaves a river wit
   const plain = [lake, into(false), out(false)];
   expect(resolveMouths(plain)).toEqual(plain);
   expect(world(plain).format ?? 0).toBeLessThan(16);
-  expect(world([lake, into()]).format).toBe(16);
+  // Its own number: the Forge that reads only the strokes' mark (16) would drop this one without a word.
+  expect(world([lake, into()]).format).toBe(17);
 });
 
 it("is never saved, and an older world gets its mouths with the one press", () => {

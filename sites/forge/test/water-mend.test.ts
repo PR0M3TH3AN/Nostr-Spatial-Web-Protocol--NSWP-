@@ -59,7 +59,8 @@ it("lays a river that ran out of a lake as a trench at the lake's height, and ma
   expect(unjoined(old).map((s) => s.id)).toEqual([1]);
   expect(fall(old, 4000, 9000)).toBeGreaterThan(900);
   const now = normalize(mended(old)!);
-  expect(now.format).toBe(16);
+  expect(now.format).toBe(17);
+  expect(world([lake], [{ ...dig(7000), joins: true }]).format).toBe(16);
   expect(now.edits.map((s) => s.joins)).toEqual([true, undefined]);
   expect(now.studio!.marks![1].points.every((p) => p[2] === 3900 || p[2] === 3935)).toBe(true);
   expect(fall(now, 4000, 9000)).toBeLessThan(120);
@@ -79,7 +80,7 @@ it("leaves water alone that meets no other water, inland above the sea too", () 
 });
 
 it("a Forge from before the mark refuses such a world by name, and this one can't write it yet", () => {
-  expect(FORMAT).toBe(16);
+  expect(FORMAT).toBe(17);
   expect(waterJoins.open).toBe(false);
   expect(() => normalize({ seed: 4, edits: [{ ...dig(0), joins: false }] })).toThrow("Invalid water setting.");
 });

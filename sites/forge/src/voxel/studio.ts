@@ -145,7 +145,7 @@ function readFalls(m:Mark,half:number):Falls|undefined {
 export type Mark = {
   /** Generated channel freeboard in mm when the route differs from its seed. */
   followBank?:number;
-  /** A river that opens where it meets a lake or the sea (format 16). One without it keeps the width it was painted with. */
+  /** A river that opens where it meets a lake or the sea (format 17). One without it keeps the width it was painted with. */
   joins?:true;
   /** Where it opens, worked out from the other water each time. Never saved. */
   flare?:Flare[];

@@ -12,8 +12,8 @@ export const newKinds: { open: boolean } = { open: true };
  */
 export const waveSettings: { open: boolean } = { open: false };
 /**
- * Strokes that keep rivers, lakes and the sea joined (format 16), and the row that mends an older world with them. This
- * Forge reads them. Open it in the release after the one that first does.
+ * Strokes that keep rivers, lakes and the sea joined (format 16), rivers that open at their mouths (format 17), and the row
+ * that mends an older world with both. This Forge reads them. Open it in the release after the one that first reads both.
  */
 export const waterJoins: { open: boolean } = { open: false };
 export const tooNew = (studio?: Studio) => !newKinds.open && formatNeeded(studio) > 12;
