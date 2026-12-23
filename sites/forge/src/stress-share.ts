@@ -150,6 +150,16 @@ const examples: Partial<Record<MapKey, string>> = {
   highlands: "highlands",
   "pump-dusk": "pump-dusk",
 };
+/** Every map a speed test may name. */
+export const speedMaps: Record<string, string> = {
+  ...maps,
+  "lantern-tarn": "Lantern Tarn",
+  "pump-house": "Pump House",
+  ferry: "Ferry",
+  "split-falls": "Split Falls",
+  "oak-grove": "Oak Grove",
+};
+
 export function publicSampleUrl(href: string, test: string, published: boolean, list: object = maps) {
   if (!Object.hasOwn(list, test)) return false;
   const example = examples[test as MapKey];
@@ -232,17 +242,17 @@ export async function submit(body: Report, signal: AbortSignal) {
   return body.nonce.slice(0, 10);
 }
 
-/** BitPulse's two inboxes: for what a person presses Send on, and for what goes by itself. */
-export const inbox = { pressed: "https://collect.relay.bitblocks.network/v1/diagnostics", automatic: "https://collect.relay.bitblocks.network/v1/automatic" };
-/** One report to an inbox of BitPulse's, once. Resolves to its answer's status; no answer in 10 s throws. */
-export async function post(body: object, signal: AbortSignal, to = inbox.pressed) {
+/** BitPulse's inbox for what a person presses Send on, and the one for what goes by itself. One and the same, until the second opens. */
+const inbox = "https://collect.relay.bitblocks.network/v1/diagnostics", ownInbox = inbox;
+/** One report to BitPulse, once: by a press, or by itself. Resolves to its answer's status; no answer in 10 s throws. */
+export async function post(body: object, signal: AbortSignal, itself = false) {
   const request = new AbortController();
   const abort = () => request.abort();
   signal.throwIfAborted();
   signal.addEventListener("abort", abort, { once: true });
   const timer = setTimeout(abort, 10000);
   try {
-    const response = await fetch(to, {
+    const response = await fetch(itself ? ownInbox : inbox, {
       method: "POST",
       mode: "cors",
       credentials: "omit",
@@ -253,7 +263,7 @@ export async function post(body: object, signal: AbortSignal, to = inbox.pressed
       body: JSON.stringify(body),
       signal: request.signal,
       // Sent by itself, it still arrives when they press Back to Forge at once.
-      keepalive: to === inbox.automatic,
+      keepalive: itself,
     });
     return response.status;
   } finally {

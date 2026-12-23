@@ -102,7 +102,7 @@ it.each([
   expect([running(), showing()]).toEqual([false, true]);
   expect(forge.benchmarkLanding.mock.calls.map((args) => args.slice(0, 3))).toEqual(route.map((r) => r.slice(1)));
   // The answer is what the wearer is told, with what came of sending it. Nothing opens in front of them.
-  expect(kit.controls.say).toHaveBeenLastCalledWith(expect.stringMatching(/^(Smooth: |The headset ran at 90 Hz).*Sent\. BitPulse has it · [0-9a-f]{10}$/));
+  expect(kit.controls.say).toHaveBeenLastCalledWith(expect.stringMatching(/^(Smooth: |The headset ran at 90 Hz).*Done and sent\. BitPulse has it · [0-9a-f]{10}$/));
   expect(kit.controls.signal.mock.calls).toEqual([["show:forge-compare"]]);
   expect(save).not.toHaveBeenCalled();
   press("-save");
@@ -176,7 +176,7 @@ it("opens the station without starting, uses detailed trees and no monitor, then
   expect(kit.monitor.active && forge.blockout.planting.lowPoly).toBe(true);
   // Finishing sends the result, once, and leaves nothing to press.
   expect(post).toHaveBeenCalledTimes(1);
-  expect(said(item("-share-status") as never)).toMatch(/^Sent\. BitPulse has it · [0-9a-f]{10}$/);
+  expect(said(item("-share-status") as never)).toMatch(/^Done and sent\. BitPulse has it · [0-9a-f]{10}$/);
   expect(item("-share-send").hidden()).toBe(true);
 });
 it("starts without a press for a test chosen under My Worlds, and runs again from the result", async () => {

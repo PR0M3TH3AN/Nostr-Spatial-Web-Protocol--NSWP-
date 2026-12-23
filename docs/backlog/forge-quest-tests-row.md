@@ -25,7 +25,7 @@ Written the same evening, **not live yet**, tried in a made-up headset only:
 - One press opens the map, and the test starts by itself in VR. The result stands in the Forge's own menu on the wrist.
 - The speed tests send their result by themselves ([the rule](speed-reports-by-themselves.md)). Sculpting, the drawing order and the
   empty room send nothing until BitPulse takes their figures.
-- **Next:** a result that couldn't be sent is lost when the page closes. Keep it on the device and send it at the next visit.
+- A result that wasn't taken stays in the browser with **Send again**, and a test never waits without saying what for.
 
 What follows describes the version before this.
 

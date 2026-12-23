@@ -572,6 +572,8 @@ export class Forge {
   sceneFrame?: (began:number, calls:number, triangles:number, work:number)=>void;
   /** Begins this test map's nine views, or its drawing orders, with no other press. False while it can't yet. */
   startTest?: (order: boolean) => boolean;
+  /** What a test chosen under My Worlds still waits for, in words. Undefined once it has begun, by itself or by a press. */
+  testWaits?: string;
   benchmarkFrame?: (began:number, calls:number, triangles:number, work:number)=>void;
   readonly testClock=new TestClock();
   // Keep both landing sites resident until the comfort transition completes.

@@ -10,8 +10,8 @@ const on = { speed: "bellwater640", order: "bellwater640", nature: "palmbay640" 
 const names = { speed: "speed test", order: "drawing order test", nature: "trees, land and sea test" } as const;
 /** The menu's tab for the nine views' result (benchmark.ts), and the one for sculpting. */
 export const result = "forge-compare", sculpt = "forge-sculpt-test";
-/** To look ahead and put the hands down, and how long a map may take to be ready after that. */
-const breathMs = 3000, patienceMs = 30_000;
+/** To look ahead and put the hands down; how long a wait stays unsaid, and how often it is said again; and when it is given up. */
+const breathMs = 3000, quietMs = 5000, againMs = 15_000, patienceMs = 90_000;
 
 /** The sculpting test's own figures, read from the monitor the visitor sees: only while a stroke is being made. */
 export class Strokes {
@@ -51,7 +51,7 @@ const steps = [
 
 export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
   const c = kit.controls;
-  let waiting: Walk | undefined, since = 0, still = 0;
+  let waiting: Walk | undefined, since = 0, still = 0, held = 0, told = 0, last = 0;
   let phase: "" | "opening" | "wait" | "fit" | "on" | "asked" | "done" = "", strokes = new Strokes(), felt = "", lines: string[] = [];
   const settled = () => f.inXR && f.ready && !f.transitioning && !kit.crossingActive?.();
 
@@ -94,26 +94,53 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
   if (next && next !== "sculpting" && here === on[next]) {
     waiting = next;
     since = performance.now();
-    if (!f.inXR) c.say("Press VR. The " + names[next] + " starts by itself when you're in.");
+    f.testWaits = "Press VR. The " + names[next] + " starts by itself when you're in.";
+    if (!f.inXR) c.say(f.testWaits);
+  }
+  /** What is still in the way of a test, in words, or nothing. */
+  const inTheWay = () => !f.ready ? "the map to load" : f.transitioning || kit.crossingActive?.() ? "you to arrive" : "";
+  const waits = (text: string) => { if (f.testWaits !== text) { f.testWaits = text; c.add(); } };
+  function giveUp(why: string) {
+    waiting = f.testWaits = undefined;
+    c.add();
+    c.say("The test didn't start: " + why + " In VR, open the Forge menu and press Run the speed test.");
+  }
+  /** Begins the test once all is still. Never a silent wait: it says what it waits for, and gives up in the end. */
+  function begin(test: Walk, now: number) {
+    // A headset taken off for a while is no wait.
+    const passed = last ? Math.min(now - last, 1000) : 0;
+    last = now;
+    if (!f.inXR) return now - since > carriedForMs ? giveUp("nobody was in VR for three minutes.") : undefined;
+    // Their own menu is no fault of the map's: the test waits for it as long as they like, and the menu says so.
+    if (kit.editingBlocked?.()) {
+      still = 0;
+      return waits("The " + names[test] + " starts three seconds after you close this menu.");
+    }
+    let what = inTheWay();
+    if (!what) {
+      if (!still) {
+        still = now;
+        waits("The " + names[test] + " starts now.");
+        c.say("Look straight ahead and touch nothing. The " + names[test] + " starts now. Opening the menu stops it.");
+      }
+      if (now - still < breathMs) return;
+      if (f.startTest?.(test === "order")) return void (waiting = f.testWaits = undefined);
+      what = "the map to come to rest";
+    } else still = 0;
+    held += passed;
+    if (held > patienceMs) return giveUp("it waited " + Math.round(patienceMs / 1000) + " seconds for " + what + ".");
+    waits("The " + names[test] + " waits for " + what + ".");
+    if (held >= quietMs && (!told || now - told >= againMs)) {
+      told = now;
+      c.say(f.testWaits!);
+    }
   }
 
   /** Each frame. Everything waits for VR and a settled map, so a press is never lost to loading. */
   return function update(now: number) {
-    if (waiting) {
-      if (!f.inXR && now - since > carriedForMs) return void (waiting = undefined);
-      if (!settled() || kit.editingBlocked?.()) return void (still = 0);
-      if (!still) {
-        still = now || 1;
-        return void c.say("Look straight ahead and touch nothing. The " + names[waiting] + " starts now. Opening the menu stops it.");
-      }
-      if (now - still < breathMs) return;
-      if (f.startTest?.(waiting === "order")) waiting = undefined;
-      else if (now - still > patienceMs) {
-        waiting = undefined;
-        c.say("The test couldn't start here. Open the Forge menu and press Run the speed test.");
-      }
-      return;
-    }
+    // Begun by a press on the page itself in the meantime.
+    if (waiting && !f.testWaits) waiting = undefined;
+    if (waiting) return begin(waiting, now);
     if (phase === "wait" && settled()) {
       phase = "fit";
       f.panel = "terrain";

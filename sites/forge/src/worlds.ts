@@ -26,6 +26,7 @@ import { type Pending, type Pin } from "./release-codec.js";
 import { openForgePage, opening } from "./opening.js";
 import { carry, type Test } from "./carried-test.js";
 import { goesWhere, shareSwitch } from "./share-tests.js";
+import { outboxRows } from "./outbox.js";
 import { worldSigner } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
@@ -885,6 +886,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({ id: "fg-tests", kind: "line", label: "Performance tests", hidden: main, act() {} });
   add({ id: "fg-test-goes", kind: "line", label: "One press starts a test. " + goesWhere, hidden: main, act() {} });
   add({ ...shareSwitch(kit, "fg-test-share", "my-worlds"), hidden: main });
+  for (const row of outboxRows(kit, "fg-test-out", "my-worlds", main)) add(row);
   for (const [id, example, test, label] of [
     ["palmbay640", "palmbay640", "nature", "Trees, land and sea · Palm Bay 640 m"],
     ["stress640", "stress640", "speed", "Speed test · Bellwater 640 m"],

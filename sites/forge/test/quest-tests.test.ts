@@ -49,6 +49,7 @@ function world(here?: "bellwater640" | "palmbay640") {
     },
   };
   const forge = {
+    testWaits: undefined as undefined | string,
     ready: true, inXR: true, transitioning: false, busyDrawing: false, view: { active: true }, startTest: vi.fn((_order: boolean) => true),
     panel: "", lowering: true, useShape: vi.fn(), toggleView: vi.fn(), openLantern: vi.fn(async () => true), leaveTest: vi.fn(),
     sculptTest: undefined as undefined | (() => void), strokeClock: { clear: vi.fn(), reading: () => ({ behind: [80, 420], after: [900, 900] }) },
@@ -58,48 +59,80 @@ function world(here?: "bellwater640" | "palmbay640") {
   return { rows, said, signals, monitor, forge, kit, update, shown };
 }
 
+/** Frames a second apart, from one moment to another. */
+const pass = (w: ReturnType<typeof world>, from: number, to: number) => { for (let now = from; now <= to; now += 1000) w.update(now); };
+
 it("begins a test by itself: in VR, on its own map, once the map is still, and with no panel in the world", () => {
   carry("nature");
   const w = world("palmbay640");
   w.forge.inXR = false;
   w.update(1);
+  expect(w.forge.testWaits).toBe("Press VR. The trees, land and sea test starts by itself when you're in.");
   w.forge.inXR = true;
   w.forge.ready = false;
   w.update(1000);
-  expect(w.said).toEqual([]);
+  expect([w.said, w.forge.testWaits]).toEqual([[], "The trees, land and sea test waits for the map to load."]);
   w.forge.ready = true;
   w.update(2000);
   expect(w.said).toEqual([expect.stringMatching(/^Look straight ahead and touch nothing\. The trees, land and sea test starts now\./)]);
-  // Three quiet seconds. An open menu or a loading map begins them again.
+  // Three quiet seconds. An open menu or a loading map begins them again, and the menu says so itself.
   w.update(4000);
   w.kit.editingBlocked.mockReturnValue(true);
   w.update(4500);
+  expect(w.forge.testWaits).toBe("The trees, land and sea test starts three seconds after you close this menu.");
   w.kit.editingBlocked.mockReturnValue(false);
   w.update(5000);
   w.update(7900);
   expect(w.forge.startTest).not.toHaveBeenCalled();
   w.update(8000);
-  expect(w.forge.startTest.mock.calls).toEqual([[false]]);
-  for (const now of [9000, 20_000]) w.update(now);
+  expect([w.forge.startTest.mock.calls, w.forge.testWaits]).toEqual([[[false]], undefined]);
+  pass(w, 9000, 20_000);
   expect(w.forge.startTest).toHaveBeenCalledTimes(1);
   expect(w.kit.panel).not.toHaveBeenCalled();
   // This page has no editor: the Forge's own tile opens the test's tab.
   expect(w.kit.controls.worldMenu).toHaveBeenCalledWith(expect.objectContaining({ name: "Forge", tabs: ["forge-compare"] }));
 });
 
-it("starts the drawing orders the same way, tries again while it can't yet, and says so in the end", () => {
+it("starts the drawing orders the same way, and tries again while it can't yet", () => {
   carry("order");
   const w = world("bellwater640");
   w.forge.startTest.mockReturnValueOnce(false);
   for (const now of [1, 3001, 3100, 3200]) w.update(now);
   expect(w.forge.startTest.mock.calls).toEqual([[true], [true]]);
+});
+
+it("never waits in silence: it says what for, again and again, and gives up with the reason", () => {
   carry("speed");
-  const never = world("bellwater640");
-  never.forge.startTest.mockReturnValue(false);
-  for (const now of [1, 3001, 30_100, 31_000]) never.update(now);
-  expect(never.said.at(-1)).toBe("The test couldn't start here. Open the Forge menu and press Run the speed test.");
-  // Nothing opens in front of them.
-  expect([never.signals, never.forge.startTest.mock.calls.length]).toEqual([[], 2]);
+  const w = world("bellwater640");
+  w.forge.ready = false;
+  pass(w, 1, 4001);
+  expect(w.said).toEqual([]);
+  pass(w, 5001, 40_001);
+  expect(w.said).toEqual(Array(3).fill("The speed test waits for the map to load."));
+  // An open menu can stay open as long as they like.
+  w.kit.editingBlocked.mockReturnValue(true);
+  pass(w, 41_001, 400_001);
+  w.kit.editingBlocked.mockReturnValue(false);
+  expect(w.said.length).toBe(3);
+  w.forge.ready = true;
+  w.forge.transitioning = true;
+  pass(w, 401_001, 440_001);
+  expect(w.said.at(-1)).toBe("The speed test waits for you to arrive.");
+  pass(w, 441_001, 470_001);
+  expect(w.said.at(-1)).toBe("The test didn't start: it waited 90 seconds for you to arrive. In VR, open the Forge menu and press Run the speed test.");
+  // Then it is over, and nothing opened in front of them.
+  w.forge.transitioning = false;
+  pass(w, 471_001, 480_001);
+  expect([w.forge.startTest.mock.calls.length, w.signals, w.forge.testWaits]).toEqual([0, [], undefined]);
+});
+
+it("leaves a test alone that they began themselves on its page", () => {
+  carry("speed");
+  const w = world("bellwater640");
+  w.update(1);
+  w.forge.testWaits = undefined;
+  pass(w, 1001, 9001);
+  expect(w.forge.startTest).not.toHaveBeenCalled();
 });
 
 it("starts nothing on the wrong map, without a press, or for someone who enters VR much later", () => {
@@ -108,11 +141,11 @@ it("starts nothing on the wrong map, without a press, or for someone who enters 
   carry("nature");
   const late = world("palmbay640");
   late.forge.inXR = false;
-  expect(late.said).toEqual([]);
   late.update(180_001);
+  expect(late.said.at(-1)).toMatch(/^The test didn't start: nobody was in VR for three minutes\./);
   late.forge.inXR = true;
   for (const w of [wrong, none, late]) {
-    for (const now of [181_000, 185_000, 190_000]) w.update(now);
+    pass(w, 181_000, 190_000);
     expect(w.forge.startTest).not.toHaveBeenCalled();
   }
 });

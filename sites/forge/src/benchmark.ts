@@ -9,6 +9,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { openForgePage } from "./opening.js";
 import { goesWhere, shareSwitch } from "./share-tests.js";
+import { outboxRows } from "./outbox.js";
 import { isTestMap, testMaps } from "./test-maps.js";
 import {
   ask72, emulatedXR, holdDetail, identityLine, pacedLine, perfLog, refreshCounts, readoutRow, sessionOf, short, verdictLine, viewLine, worstLine, type Readout, type ReadoutRow,
@@ -87,6 +88,7 @@ export function installBenchmark(
     const { stops: route, route: routeName } = testMaps[tested];
     confirm = false;
     running = true;
+    forge.testWaits = undefined;
     aborted = false;
     lines = undefined;
     const before = same ? last() : null, again = before && !before.why ? before.loops : null;
@@ -363,7 +365,7 @@ export function installBenchmark(
       running = false;
       controls.add();
       // Said, not opened: with the hand down the menu would hang in front of their face. It opens on the result when they do.
-      controls.say(status + (result ? " Every view is in the Forge menu." : ""));
+      controls.say(status + (!result ? "" : share.asking ? " Open the Forge menu and say which Quest this is, so it can be sent." : " Every view is in the Forge menu."));
     }
   }
   const compare = "forge-compare";
@@ -492,6 +494,7 @@ export function installBenchmark(
       label: () => status,
       act() {},
     },
+    { id: "forge-route-waits", section: compare, kind: "line", hidden: () => running || !forge.testWaits, label: () => forge.testWaits ?? "", act() {} },
     row("verdict", () => lines?.verdict ?? ""),
     row("worst", () => lines?.worst ?? ""),
     ...share.rows(compare, "forge-route", unread),
@@ -528,6 +531,7 @@ export function installBenchmark(
     row("identity", () => lines?.identity ?? ""),
     ...share.details(compare, "forge-route", unread),
     shareSwitch(kit, "forge-route-sharing", compare, () => running || ordering || loaded),
+    ...outboxRows(kit, "forge-route-out", compare, () => running || confirm || !!result),
     {
       id: "forge-route-save",
       section: compare,
@@ -542,7 +546,10 @@ export function installBenchmark(
       section: compare,
       hidden: unread,
       label: "Clear this result",
-      act: discard,
+      act() {
+        share.forget();
+        discard();
+      },
     },
   );
   /** Running keeps the other tests off. Its result also hides the 30-second sample, which is easily read as its answer. */

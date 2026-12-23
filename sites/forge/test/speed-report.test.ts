@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HeadsetLoad, loadOf } from "../src/headset-load.js";
-import { chipLine, DrawnRun, drawnLine, knownRate, rateOf, speedAllowed, sentBefore, speedReport, stepsReport, SpeedShare, visitLine, watchVR, type Measured } from "../src/speed-report.js";
+import { chipLine, DrawnRun, drawnLine, knownRate, rateOf, speedAllowed, speedReport, stepsReport, SpeedShare, visitLine, watchVR, type Measured } from "../src/speed-report.js";
 import { loadSteps, loadTest, loadViews, type Steps } from "../src/added-load.js";
 import type { Ran } from "../src/ran.js";
+import { sentBefore } from "../src/outbox.js";
 import route from "../src/benchmark-route.json";
 import type { Readout, ReadoutRow } from "../src/test-readout.js";
 
@@ -257,48 +258,55 @@ function sharing(...statuses: number[]) {
   return { share, offer, shown, rows, press, label, post, controls, body: (i: number) => String(post.mock.calls[i][1].body) };
 }
 
+/** What this browser still keeps of results that weren't sent. */
+const unsent = () => JSON.parse(kept.get("forge:unsent-tests") ?? "[]") as { body: { nonce: string; map: string }; state: string }[];
+const inbox = "https://collect.relay.bitblocks.network/v1/diagnostics";
+
 it("sends once, by itself, as soon as it is known which Quest it ran on, and shows the receipt", async () => {
   vi.stubGlobal("navigator", { userAgent: bitAgent });
-  const { share, offer, shown, press, label, post, body } = sharing(204, 204);
+  const { offer, shown, press, label, post, body } = sharing(204, 204);
   expect([shown(), sentBefore()]).toEqual([[], false]);
-  await offer(views, plain, sample);
-  // BitBrowser never names the Quest, and BitPulse can't use its graphics figures without it.
+  await offer(views, { ...plain, load: loadOf(worked)! }, sample);
+  // BitBrowser never names the Quest, and BitPulse refuses its graphics figures without it.
   expect(post).not.toHaveBeenCalled();
   expect(label("ran")).toMatch(/^BitBrowser 1\.5 \(2026-12-21-engine\) · engine 150 · headset not named · /);
-  expect(shown().slice(0, 5)).toEqual(["which", "is-quest_3s", "is-quest_3", "is-quest_2", "is-quest_pro"]);
+  expect(shown().slice(0, 5)).toEqual(["status", "is-quest_3s", "is-quest_3", "is-quest_2", "is-quest_pro"]);
+  expect(label("status")).toBe("Done. Not sent yet. Kept here. Which Quest is this? Your browser doesn't say. The result goes as soon as you choose.");
   await press("is-quest_3s");
   expect(kept.get("forge:speed-quest")).toBe("quest_3s");
-  const sent = JSON.parse(body(0));
-  expect(post.mock.calls[0]).toEqual(["https://collect.relay.bitblocks.network/v1/automatic", expect.objectContaining({ keepalive: true, credentials: "omit", referrerPolicy: "no-referrer" })]);
-  expect(sent).toMatchObject({ v: 4, ran: { browser: "bitbrowser", device: "quest_3s", deviceFrom: "person" }, load: null, keep: false });
-  expect(label("status")).toBe("Sent. BitPulse has it · " + sent.nonce.slice(0, 10));
+  const sent = JSON.parse(body(0)), { seconds, ...rest } = worked;
+  expect(post.mock.calls[0]).toEqual([inbox, expect.objectContaining({ keepalive: true, credentials: "omit", referrerPolicy: "no-referrer" })]);
+  // A person's run is never marked as ours, and what the headset said of itself is in it once the headset is known.
+  expect(sent).toMatchObject({ v: 4, synthetic: false, keep: false, ran: { browser: "bitbrowser", device: "quest_3s", deviceFrom: "person" }, load: { seconds, ...rest } });
+  expect(label("status")).toBe("Done and sent. BitPulse has it · " + sent.nonce.slice(0, 10));
   // On this device alone: that it happened, not when or what.
-  expect([sentBefore(), kept.get("forge:speed-sent")]).toEqual([true, "1"]);
+  expect([sentBefore(), kept.get("forge:speed-sent"), unsent()]).toEqual([true, "1", []]);
   // What it held stays there to read, with nothing left to press but the headset's name.
   expect(shown()).toEqual(["status", "ran", "load", "what", "names", "worked", "when", "quest"]);
-  await share.send();
-  expect(post).toHaveBeenCalledTimes(1);
   // The next one asks nothing.
   await offer(views, plain, sample);
-  expect(JSON.parse(body(1))).toMatchObject({ ran: { device: "quest_3s" } });
-  expect(JSON.parse(body(1)).nonce).not.toBe(sent.nonce);
+  expect(JSON.parse(body(1))).toMatchObject({ ran: { device: "quest_3s" }, load: null });
+  expect([post.mock.calls.length, JSON.parse(body(1)).nonce === sent.nonce]).toEqual([2, false]);
 });
 
-it("keeps a result here when sharing is off or the browser asks not to be tracked, and says why", async () => {
-  const one = sharing();
+it("keeps a result here when sharing is off, with a Send for this one, and sends nothing for who asks not to be tracked", async () => {
+  const one = sharing(204);
   kept.set("forge:share-tests", "0");
   await one.offer(views, plain, sample);
-  expect([one.shown(), one.label("stays")]).toEqual([["stays"], "Sharing test results is off, so this result stays here."]);
-  // Switched on later, it is for the next result: this one was finished under "off".
+  expect(one.label("status")).toBe("Done. Sharing test results is off, so nothing was sent. Kept here.");
+  // Switched on later, it is for the next result: this one still waits for a press.
   kept.set("forge:share-tests", "1");
-  await one.share.send();
-  expect([one.shown(), one.post.mock.calls.length]).toEqual([["stays"], 0]);
+  expect([one.shown().slice(0, 2), one.label("send"), one.post.mock.calls.length, unsent().length]).toEqual([["status", "send"], "Send this one", 0, 1]);
+  await one.press("send");
+  expect([one.label("status").startsWith("Done and sent."), unsent()]).toEqual([true, []]);
   for (const signal of [{ globalPrivacyControl: true }, { doNotTrack: "1" }, { doNotTrack: "yes" }]) {
     vi.stubGlobal("navigator", signal);
-    const two = sharing();
+    const two = sharing(204);
     await two.offer(views, plain, sample);
-    await two.share.send();
-    expect([two.shown(), two.label("stays"), two.post.mock.calls.length]).toEqual([["stays"], "Your browser asks not to be tracked, so this result stays here.", 0]);
+    // Not by itself, and not by a press either.
+    two.rows.send.act();
+    await two.offer(views, plain, sample);
+    expect([two.shown().includes("send"), two.label("status"), two.post.mock.calls.length]).toEqual([false, "Your browser asks not to be tracked, so nothing is sent.", 0]);
   }
   // Asked for after a failure: the second try doesn't go either.
   vi.stubGlobal("navigator", {});
@@ -306,29 +314,25 @@ it("keeps a result here when sharing is off or the browser asks not to be tracke
   await late.offer(views, plain, sample);
   expect(late.shown()).toContain("send");
   vi.stubGlobal("navigator", { doNotTrack: "1" });
-  await late.share.send();
+  late.rows.send.act();
   expect([late.shown().includes("send"), late.post.mock.calls.length]).toEqual([false, 1]);
 });
 
-it("shows the headset's load, and marks the report that has it as a test", async () => {
-  vi.stubGlobal("navigator", { userAgent: bitAgent });
-  kept.set("forge:speed-quest", "quest_3s");
-  const { offer, shown, label, body } = sharing(204, 204);
-  await offer(views, { ...plain, load: loadOf(worked)! }, sample);
-  expect(label("load")).toBe("Headset over the whole test: graphics chip 88%, 97% at most · processor 41%, 55% at most · graphics clock 545 MHz, 492 at the lowest · " +
-    "graphics 13.1 ms a frame, 15.9 at most · 2210 MiB of memory free · heat light · battery 70% · 12 frames shown again");
-  expect([shown().includes("new"), label("new")]).toEqual([true, "The headset's own figures are new here, so this goes marked as a test. It is a real run, but BitPulse keeps it out of the averages and comparisons."]);
-  const { seconds, ...rest } = worked;
-  expect(JSON.parse(body(0))).toMatchObject({ v: 4, synthetic: true, load: { seconds, ...rest } });
-  expect(Object.keys(JSON.parse(body(0)).load)).toEqual(Object.keys(worked));
-  // Without it nothing changes: an ordinary report.
-  await offer(views, plain, sample);
-  expect([shown().includes("new"), label("load")]).toEqual([false, "BitBrowser didn't give how hard the headset worked over the whole test."]);
-  expect(JSON.parse(body(1))).toMatchObject({ synthetic: false, load: null });
-  // Only BitBrowser on a Quest can know it.
-  const more = { ...plain, load: loadOf(worked) };
-  for (const other of [{ device: "desktop" as const, deviceFrom: "browser" as const }, { browser: "quest-browser" as const, browserBuild: null }])
-    expect(speedReport(views, more, { ran: { ...ran, ...other }, keep: false }, build)).toMatchObject({ load: null, synthetic: false });
+it("sends nothing from a frame, another address or an unseen visit", async () => {
+  for (const other of [
+    () => vi.stubGlobal("window", { top: {} }),
+    () => vi.stubGlobal("location", new URL("https://example.com/?example=stress640")),
+    () => { unseen.on = true; },
+  ]) {
+    other();
+    const { offer, shown, post } = sharing(204);
+    await offer(views, plain, sample);
+    expect([shown(), post.mock.calls.length, unsent()]).toEqual([[], 0, []]);
+    const page = {};
+    vi.stubGlobal("window", Object.assign(page, { top: page }));
+    vi.stubGlobal("location", new URL("https://forge.bitblocks.network/?example=stress640"));
+    unseen.on = false;
+  }
 });
 
 it("asks for the headset only where a result can't go without it, and lets them correct it for the next one", async () => {
@@ -336,7 +340,7 @@ it("asks for the headset only where a result can't go without it, and lets them 
     vi.stubGlobal("navigator", { userAgent });
     const { offer, shown, label } = sharing(204);
     await offer({ ...views, session }, plain, sample);
-    return [shown().includes("which"), shown().includes("quest"), label("ran").match(/Quest [^,·]+, as [^·]+|a computer|headset not named/)?.[0].trim()];
+    return [shown().includes("is-quest_3s"), shown().includes("quest"), label("ran").match(/Quest [^,·]+, as [^·]+|a computer|headset not named/)?.[0].trim()];
   };
   const meta = (model: string) => "Mozilla/5.0 (X11; Linux x86_64; " + model + ") OculusBrowser/158.0.0.43 Chrome/158.0.0.0 VR";
   expect(await at(meta("Quest 3S"))).toEqual([false, false, "Quest 3S, as the browser says"]);
@@ -347,7 +351,6 @@ it("asks for the headset only where a result can't go without it, and lets them 
   expect(await at(meta("Quest 3"))).toEqual([false, true, "Quest 3S, as you said"]);
   expect(await at(meta("Quest 2"))).toEqual([false, false, "Quest 2, as the browser says"]);
   expect(await at("Mozilla/5.0 (X11; Linux x86_64) Chrome/146.0.0.0 Safari/537.36")).toEqual([false, false, "a computer"]);
-  expect(await at(bitAgent, "xr-emulated")).toEqual([false, false, "a computer"]);
   vi.stubGlobal("navigator", { userAgent: bitAgent });
   const { offer, press, label, body } = sharing(204, 204);
   await offer(views, plain, sample);
@@ -363,19 +366,25 @@ it("offers Send again after a failure only, with the same report, and says what 
   const said = [];
   for (let i = 0; i < 6; i++) {
     said.push(label("status"));
-    expect(shown().slice(0, 2)).toEqual(["status", "send"]);
+    expect([shown().slice(0, 2), label("send"), unsent().length]).toEqual([["status", "send"], "Send again", 1]);
     await press("send");
     expect(body(i + 1)).toBe(body(0));
   }
+  const not = "Done. Not sent yet. Kept here. ", later = not + "BitPulse can't take it right now. Try again later.";
   expect(said).toEqual([
-    "Not confirmed. Send it again, or save it.", "BitPulse has no room just now. Try later, or save it.", "BitPulse isn't taking these yet. Save it, or try later.",
-    "BitPulse isn't taking these yet. Save it, or try later.", "BitPulse has had enough for now. Try later, or save it.", "BitPulse doesn't take this test yet. Save it, or try later."]);
-  expect([label("status").startsWith("Sent. BitPulse has it · "), shown().includes("send"), post.mock.calls.length]).toEqual([true, false, 7]);
-  share.clear();
-  expect(shown()).toEqual([]);
+    not + "Couldn't reach BitPulse.", later, later, not + "Couldn't reach BitPulse.",
+    not + "BitPulse is full right now. Try again in a few minutes or tomorrow.", not + "BitPulse doesn't take this result yet."]);
+  expect([label("status").startsWith("Done and sent. BitPulse has it · "), shown().includes("send"), post.mock.calls.length, unsent()]).toEqual([true, false, 7, []]);
   // A map that can't be shared: nothing to say and nothing sent.
   await offer(views, plain, undefined);
   expect([shown(), post.mock.calls.length]).toEqual([[], 7]);
+  // Run again keeps what wasn't sent. "Clear this result" doesn't.
+  await offer(views, plain, sample);
+  share.clear();
+  expect([shown(), unsent().length]).toEqual([[], 1]);
+  await offer(views, plain, sample);
+  share.forget();
+  expect([shown(), unsent().length]).toEqual([[], 1]);
 });
 
 it("asks for the headset's load once a test, from the first counted view to the last, and ends a stopped one", async () => {
@@ -469,12 +478,12 @@ it("keeps the added-load result here while its switch is off, and later unless t
     kept.set("forge:speed-sent", "1");
     vi.stubGlobal("navigator", { userAgent: bitAgent, doNotTrack: "1" });
     await offer(twelve, loaded, sample);
-    expect([shown(), post.mock.calls.length]).toEqual([["stays", "quest"], 0]);
+    expect([shown().slice(0, 1), label("status"), post.mock.calls.length]).toEqual([["status"], "Your browser asks not to be tracked, so nothing is sent.", 0]);
     vi.stubGlobal("navigator", { userAgent: bitAgent });
     await offer(twelve, loaded, sample);
     expect(label("worked")).toMatch(/how old your hands and head were when shown/);
     const sent = JSON.parse(body(0));
-    expect([sent.v, sent.ran.device, "keep" in sent]).toEqual([5, "quest_3s", false]);
+    expect([sent.v, sent.ran.device, "keep" in sent, unsent()]).toEqual([5, "quest_3s", false, []]);
   } finally {
     loadTest.send = was;
   }

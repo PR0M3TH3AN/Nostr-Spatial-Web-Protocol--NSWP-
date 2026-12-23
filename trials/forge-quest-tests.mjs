@@ -13,17 +13,17 @@ const IWER = readFileSync(join(root, "node_modules/iwer/build/iwer.min.js"), "ut
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png" };
 setTimeout(() => { console.error("forge-quest-tests: over 8 minutes"); process.exit(2); }, 480000).unref();
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--enable-gpu", "--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--mute-audio"] });
-let bad = 0; const refused = new Set(); let sends = 0, body = null, to = "";
+let bad = 0; const refused = new Set(); let sends = 0, body = null, to = "", takes = false;
 const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, ok && typeof got !== "string" ? "" : got ?? ""); if (!ok) bad++; };
 try {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
+  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1200 }, serviceWorkers: "block" });
   await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });
     { const xr = navigator.xr, ask = xr.requestSession.bind(xr); xr.requestSession = async (...a) => (window.__session = await ask(...a)); }`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (["data:", "blob:"].includes(url.protocol)) return route.continue();
-    if (url.origin !== WORLD) { refused.add(url.origin); if (url.hostname === "collect.relay.bitblocks.network") { sends++; to = url.pathname; body = route.request().postData(); if (process.env.TAKES) return route.fulfill({ status: 204, headers: { "access-control-allow-origin": WORLD } }); } return route.abort(); }
+    if (url.origin !== WORLD) { refused.add(url.origin); if (url.hostname === "collect.relay.bitblocks.network") { sends++; to = url.pathname; body = route.request().postData(); return route.fulfill({ status: takes ? 204 : 400, headers: { "access-control-allow-origin": WORLD } }); } return route.abort(); }
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, body: "not here" });
     return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: readFileSync(on) });
@@ -32,8 +32,7 @@ try {
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const ev = (f, a) => page.evaluate(f, a);
   const until = async (f, ms) => { for (const end = Date.now() + ms; ; await page.waitForTimeout(150)) { const g = await Promise.resolve().then(f).catch(() => null); if (g || Date.now() > end) return g; } };
-  const ray = async (label) => {
-    const at = await until(() => ev((label) => {
+  const aim = (label) => until(() => ev((label) => {
       const con = window.__nswpTest.console, spot = con.sheet.whereIs(label);
       if (!spot) return false;
       let top = con.group; while (top.parent) top = top.parent;
@@ -44,6 +43,8 @@ try {
       r.position.set(p.x, p.y, p.z); r.quaternion.set(d.y / n, -d.x / n, 0, w / n);
       return true;
     }, label), 6000);
+  const ray = async (label) => {
+    const at = await aim(label);
     if (at) {
       await page.waitForTimeout(500);
       await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1)); await page.waitForTimeout(300);
@@ -64,6 +65,12 @@ try {
   const menu = () => ev(() => window.__nswpTest.console.describe());
   const forge = async () => { await page.goto(WORLD + "/"); check("Forge is ready", await ready()); await page.waitForTimeout(2000); check("in VR", await enter()); await page.waitForTimeout(2500); };
   const shown = async (section) => { await ev((s) => window.__nswpTest.controls.signal("show:" + s), section); await wrist(); await page.waitForTimeout(1200); };
+  // As a hand does it: the ray on the menu and the stick down, until this row stands there.
+  const scroll = async (label, from) => {
+    await aim(from); const stick = (y) => ev((y) => window.__xr.controllers.right.updateAxes("thumbstick", 0, y), y);
+    await stick(.6); const there = await until(() => ev((l) => !!window.__nswpTest.console.sheet.whereIs(l), label), 8000); await page.waitForTimeout(250); await stick(0);
+    check("scrolled to: " + label, !!there);
+  };
   // A row in My Worlds, by its words, as a hand presses it: scrolled to where it is.
   const choose = async (label) => { await shown("my-worlds"); const { buttons } = await menu(); check("on the wrist, under My Worlds: " + label, await ev((l) => window.__nswpTest.console.pressLabelled(l), label), JSON.stringify(buttons).slice(0, 600)); };
   // From the row to a running test, with no other press.
@@ -75,6 +82,7 @@ try {
     const seen = new Set(); let began = null;
     await until(async () => { for (const p of await panels()) seen.add(p); began = await row("forge-route"); return /^Stop /.test(began ?? ""); }, 45000);
     check("it begins by itself, with nothing to press", /^Stop /.test(began ?? ""), String(began));
+    await page.waitForTimeout(6000); await pic("running-" + example);
     return seen;
   };
   const ends = async (seen, ms) => {
@@ -114,7 +122,7 @@ try {
   }
   if (process.argv.includes("--nature")) {
     const { writeFileSync } = await import("node:fs");
-    process.env.TAKES = "1";
+    takes = true;
     await choose("Trees, land and sea · Palm Bay 640 m");
     const seen = await runs("palmbay640");
     const spare = await ev(() => window.__nswpTest.state["forge-arrival-fallback"] ?? null); check("they arrive on the beach, not at a spare place", !spare, JSON.stringify(spare));
@@ -125,14 +133,14 @@ try {
     const views = Array.from({ length: 9 }, (_, i) => says["view-" + i] ?? ""); console.log("     " + [says.verdict, ...views].join("\n     "));
     check("a line for each of the nine views", ["beach", "surf", "reef", "palms", "jungle", "clearing", "ridge", "summit", "return"].every((name, i) => views[i].toLowerCase().includes(name)));
     const sent = JSON.parse(body ?? "null");
-    check("one report, by itself: this map, nine views, marked as ours", sends === 1 && to === "/v1/automatic" && sent?.v === 4 && sent.test === "views" && sent.map === "palmbay640" && sent.synthetic === true && sent.keep === false && sent.rows.length === 9, to + " " + JSON.stringify(sent)?.slice(0, 300));
-    check("and it says so, with nothing to press for it", says["share-status"] === "Sent. BitPulse has it · " + sent?.nonce.slice(0, 10) && !says["share-send"], says["share-status"]);
+    check("one report, by itself: this map, nine views, marked as ours", sends === 1 && to === "/v1/diagnostics" && sent?.v === 4 && sent.test === "views" && sent.map === "palmbay640" && sent.synthetic === true && sent.keep === false && sent.rows.length === 9, to + " " + JSON.stringify(sent)?.slice(0, 300));
+    check("and it says so, with nothing to press for it", says["share-status"] === "Done and sent. BitPulse has it · " + sent?.nonce.slice(0, 10) && !says["share-send"], says["share-status"]);
     if (process.env.REPORT) writeFileSync(process.env.REPORT, body ?? "");
     await close(); await browser.close(); process.exit();
   }
   const rows = await items(), words = (id) => rows.find(([i]) => i === id)?.[1] ?? "";
-  check("what goes, and where, stands beside the tests", /^One press starts a test\. When a test ends, its result goes to BitBlocks/.test(words("fg-test-goes")) && words("fg-test-share") === "Share test results", words("fg-test-goes"));
-  await shown("my-worlds"); await pic("2-my-worlds");
+  check("what goes, and where, stands beside the tests", /^One press starts a test\. When a test ends, its result goes to BitPulse by itself: .+ The switch turns it off\.$/.test(words("fg-test-goes")) && words("fg-test-share") === "Share test results", words("fg-test-goes"));
+  await shown("my-worlds"); await scroll("Sculpting · Lantern Tarn, sends nothing", "Save as"); await rest(); await wrist(); await page.waitForTimeout(700); await pic("2-my-worlds");
   // Sculpting: the map, Raise and the frame rates are set up, the steps stand in the menu, and the ground is free.
   await choose("Sculpting · Lantern Tarn, sends nothing");
   check("Lantern Tarn, Raise and the table, with the steps in the menu", await until(async () => await row("fg-sculpt-done") && await ev(() => window.__forge.recipe().boundsMm[3] === 320000 && !!window.__forge.performance()), 60000));
@@ -158,13 +166,23 @@ try {
   await ev(() => window.__nswpTest.controls.run("fg-test-share"));
   await choose("Speed test · Bellwater 640 m");
   const says = await ends(await runs("stress640"), 170000); await pic("6-result");
-  check("switched off, the result stays here and says so", sends === 0 && says["share-stays"] === "Sharing test results is off, so this result stays here." && !says["share-send"], JSON.stringify([sends, says["share-stays"]]));
+  check("switched off, the result stays here and says so", sends === 0 && says["share-status"] === "Done. Sharing test results is off, so nothing was sent. Kept here." && says["share-send"] === "Send this one", JSON.stringify([sends, says["share-status"], says["share-send"]]));
+  // Sent by a press for this once, to a collector that doesn't take it. It stays here, and says so truthfully.
+  await ray("Send this one"); await until(async () => /BitPulse doesn't take/.test(await row("forge-route-share-status") ?? ""), 15000);
+  const first = body; await pic("6-not-sent");
+  check("not taken: kept here, with Send again", sends === 1 && await row("forge-route-share-status") === "Done. Not sent yet. Kept here. BitPulse doesn't take this result yet." && await row("forge-route-share-send") === "Send again", await row("forge-route-share-status"));
   await ray("Back to Forge");
   check("Back to Forge goes back, in VR", await until(() => ev(() => location.pathname === "/" && !location.search), 20000) && await ready() && await inVr());
   await page.waitForTimeout(2500); await rest();
   check("the switch is as they left it, and nothing starts again", await ev(() => localStorage.getItem("forge:share-tests")) === "0" && !(await panels()).length);
+  // Another page now, and the result is still there, with the build it was run on.
+  const build = JSON.parse(first).build.slice(0, 8);
+  await shown("my-worlds"); const still = await row("fg-test-out-kept-0"); await scroll("Send again", "Save as"); await pic("7-kept");
+  check("after another page it stands beside the tests", still?.includes("Bellwater 640 m") && still.includes("build " + build) && still.endsWith("Not sent yet. Kept here. BitPulse doesn't take this result yet."), still);
+  takes = true; await ray("Send again"); await until(async () => !await row("fg-test-out-kept-0"), 15000); takes = false;
+  check("sent again, the very same, and gone from here", sends === 2 && body === first && !await row("fg-test-out-kept-0") && await row("fg-test-out-send") === undefined, String(sends));
   await choose("Empty room · two browsers compared, sends nothing");
-  check("the empty room, in VR with no other press", await until(() => ev(() => location.pathname === "/empty-room/" && ["ready", "warm"].includes(window.__room?.now.phase)), 30000)); await pic("7-empty-room");
-  check("nothing was sent", sends === 0, String(sends));
+  check("the empty room, in VR with no other press", await until(() => ev(() => location.pathname === "/empty-room/" && ["ready", "warm"].includes(window.__room?.now.phase)), 30000)); await pic("8-empty-room");
+  check("nothing else was sent", sends === 2, String(sends));
   await close();
 } finally { await browser.close(); }
