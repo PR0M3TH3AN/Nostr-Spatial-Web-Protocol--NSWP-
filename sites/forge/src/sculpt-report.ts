@@ -3,9 +3,13 @@ import type { Load } from "./headset-load.js";
 import { quests, type Ran } from "./ran.js";
 import type { Group } from "./sculpt-guide.js";
 
+/** How the ground followed their hand, as they say it: one of three buttons. */
+export const feels = { instant: "Instant", behind: "A beat behind", laggy: "Laggy" } as const;
+export type Felt = keyof typeof feels;
+
 /** What the sculpting test sends: how the ground followed the hand with each brush. Never the map, a place or a height. */
 export function sculptReport(
-  o: { ran: Ran; load: Load | null; session: "xr" | "xr-emulated"; hz: number | null; small: Group; large: Group },
+  o: { ran: Ran; load: Load | null; session: "xr" | "xr-emulated"; hz: number | null; small: Group; large: Group; felt?: Felt | null },
   build = runningBuild(),
 ) {
   if (!build || !/^[0-9a-f]{32}$/.test(build) || !o.small.strokes && !o.large.strokes) return;
@@ -24,6 +28,8 @@ export function sculptReport(
     refreshSource: hz === null ? null : ("session" as const),
     small: o.small,
     large: o.large,
+    // Null is no answer.
+    felt: o.felt ?? null,
   };
 }
 export type SculptReport = NonNullable<ReturnType<typeof sculptReport>>;
