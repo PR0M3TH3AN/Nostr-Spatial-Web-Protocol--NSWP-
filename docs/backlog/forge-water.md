@@ -165,7 +165,11 @@ both kinds at once: an island in a rolling sea, with still lakes, ponds and rive
    page at its worst (120 ms against 109), any other stroke the same as before. Closed-in water at the sea's height is drawn by the
    sea's own sheet with its waves at rest, so its settings are still the sea's until round 2.
 3. **Steep crests** that are really sharp: the water is pulled sideways toward the crest, with a limit so that waves can't fold over.
-   Today 0 and 100 look nearly the same.
+   Until then 0 and 100 looked nearly the same.
+   **Built 2026-12-23, not live yet and not tried on a Quest.** From 51 on; 0 to 50 stay as they are. With 60 cm waves the steepest water
+   is at least half as steep again at 100 as at 50. All waves together gather the water by at most 0.84 of where it would fold, and not
+   beside a river's own water, near land, or where a sea ends. `trials/forge-sea-floats.mjs` compares what is drawn with where things float.
+   On a laptop the graphics time doesn't change measurably.
 4. **Dark specks** in shallow water near the beach.
 5. **Round 2:** point at a water, make it sea or lake, and give it settings of its own (world format 18, which a release before it has to read first).
 

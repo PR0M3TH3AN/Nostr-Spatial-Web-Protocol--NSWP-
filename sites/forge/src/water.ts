@@ -9,7 +9,7 @@ import { waters, type Paint, type WaterStyle } from "./catalog.js";
 import { waterHeight, type Landscape } from "./landscape.js";
 import { drawnWater, oceanRing, openSea, waterGeometry } from "./water-geometry.js";
 import { beatAt, liftAt, swellGLSL } from "./swell.js";
-import { FINEST, newSea, seaAt, seaGLSL, seaHeight, shoreAt } from "./sea.js";
+import { FINEST, newSea, restAt, seaAt, seaGLSL, shoreAt, surfHeight, swellHeight } from "./sea.js";
 import { besideSea, fadeGLSL, reachGLSL } from "./sea-reach.js";
 import { SeaGrid } from "./sea-grid.js";
 import { bedGLSL, seaFragment, seaVertex } from "./sea-shader.js";
@@ -59,8 +59,17 @@ export class Water {
   surfaceLevel(x:number,z:number){
     const level=this.waterLevel(x,z), plan=this.plan;
     if(level!==-Infinity && plan && this.rolling){
-      const {depth,away}=shoreAt(this.coast,x/1000,z/1000,plan.half/500,this.mesh.material.uniforms.ocean.value);
-      const {waves:open,share}=this.coast.reach.at(x/1000,z/1000,plan.half/500), rise=1000*open*share*seaHeight(x/1000,z/1000,depth,away,this.rolls);
+      const span=plan.half/500, ocean=this.mesh.material.uniforms.ocean.value, u=x/1000, v=z/1000, reach=this.coast.reach;
+      const {depth,away}=shoreAt(this.coast,u,v,span,ocean), {waves:open,share}=reach.at(u,v,span);
+      // The same water the sheet has gathered under its crests here (sea-shader.ts).
+      const from=restAt(u,v,this.rolls,(a,b)=>{
+        const r=reach.at(a,b,span), rim=ocean?1:T.MathUtils.smoothstep(span/2-Math.max(Math.abs(a),Math.abs(b)),0,3);
+        const land=shoreAt(this.coast,a,b,span,ocean);
+        return {depth:land.depth,pull:r.waves*r.share**3*rim*T.MathUtils.smoothstep(land.away,0,12)};
+      });
+      const swell=swellHeight(from.x,from.z,from.x===u&&from.z===v?depth:shoreAt(this.coast,from.x,from.z,span,ocean).depth,this.rolls);
+      const there=from.x===u&&from.z===v?{waves:open,share}:reach.at(from.x,from.z,span);
+      const rise=1000*there.waves*there.share*(swell+surfHeight(u,v,depth,away,this.rolls));
       const own=share<1&&this.beside ? this.ownSurface(plan,x,z,level) : level;
       return own+((plan.sea??level)-own)*share+rise;
     }
@@ -370,7 +379,7 @@ export class Water {
     this.spray=new Spray(group,this.time,this.sunlight,this.current,this.ambient);
     const { texture, turn, parted } = this.coast.reach;
     Object.assign(this.mesh.material.uniforms, { shoreMap: { value: this.coast.texture }, shoreFar: { value: this.coast.texture }, seaReach: { value: texture }, reachTurn: turn, parted,
-      swells: { value: this.rolls.swells }, surf: { value: this.rolls.surf }, crest: { value: this.rolls.crest }, viewer: { value: this.viewer }, still: { value: 0 } });
+      swells: { value: this.rolls.swells }, surf: { value: this.rolls.surf }, crest: { value: this.rolls.crest }, pull: this.rolls.pull, viewer: { value: this.viewer }, still: { value: 0 } });
     this.configure({});
     this.mesh.material.uniforms.forgeDrift = wind.drift;
     this.mesh.name = "forge-water";
