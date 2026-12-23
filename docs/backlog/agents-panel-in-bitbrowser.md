@@ -37,3 +37,10 @@ choosing and saving files, and returning to the panel in a world.
   the visitor's threads show without signing in again.
 - **Voice:** hold to speak and replies read aloud, as the Agents plan says,
   where BitBrowser has them.
+
+## The owner's report, 2026-12-22
+
+- **Said** to BitBrowser: "It doesent seem to work very well. Threads dont sync. There are missing UI features and stuff like
+  that."
+- **Being built:** the Agents page stays alive for up to 30 minutes when its window closes, so a thread is where it was;
+  and Copy, Cut, Paste and Select all by a long press. Pictures come to the orchestrator before it is published.
