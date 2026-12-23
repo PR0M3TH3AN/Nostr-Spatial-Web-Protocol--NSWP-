@@ -2,8 +2,9 @@ import type { UiAction } from "nswp-sdk/ui";
 import { arrivesUnseen } from "nswp-sdk/menu";
 import type { WorldKit } from "../../shared/world.js";
 import type { Load } from "./headset-load.js";
-import { inBitBrowser, namedQuest, quests, type Quest } from "./ran.js";
+import { inBitBrowser, namedQuest, quests, whatRan, type Quest } from "./ran.js";
 import { asksNotToBeTracked, sharing } from "./share-tests.js";
+import type { SculptReport } from "./sculpt-report.js";
 import type { SpeedReport, StepsReport } from "./speed-report.js";
 import { post, speedMaps } from "./stress-share.js";
 
@@ -13,7 +14,9 @@ import { post, speedMaps } from "./stress-share.js";
 export type State = "asks" | "off" | "sending" | "sent" | "unconfirmed" | "limit" | "closed" | "refused";
 export type Result = {
   /** The added-load test's (v 5) is never kept here. */
-  body: SpeedReport | StepsReport;
+  body: SpeedReport | StepsReport | SculptReport;
+  /** It goes to the address for the tests' own results. Missing on one that an older Forge kept: that may have reached the other address already. */
+  own?: true;
   /** How hard the headset worked: it belongs in the body only once it is known which Quest that was. */
   load: Load | null;
   state: State;
@@ -37,8 +40,8 @@ const going = new Set<string>();
 let raw: string | null = null, list: Result[] = [];
 const fits = (r: Result) => {
   const b = r?.body;
-  return b?.v === 4 && b.project === "forge" && Object.hasOwn(speedMaps, b.map) && /^[0-9a-f]{32}$/.test(b.nonce) && /^[0-9a-f]{32}$/.test(b.build) &&
-    b.keep === false && Object.hasOwn(why, r.state) && JSON.stringify(b).length <= largest;
+  return (b?.v === 4 && Object.hasOwn(speedMaps, b.map) && b.keep === false || b?.v === 7 && r.own === true && !!b.small && !!b.large) &&
+    b.project === "forge" && /^[0-9a-f]{32}$/.test(b.nonce) && /^[0-9a-f]{32}$/.test(b.build) && !!b.ran && Object.hasOwn(why, r.state) && JSON.stringify(b).length <= largest;
 };
 /** What this browser keeps, the newest first. */
 export function kept() {
@@ -73,8 +76,14 @@ export function personsQuest(): Quest | null {
 }
 export const setQuest = (quest: Quest) => { said = write(QUEST, quest) ? null : quest; };
 /** BitBrowser never names the Quest, and its graphics figures mean nothing without it. */
-export const questUnknown = () => inBitBrowser() && !namedQuest() && !personsQuest();
+export const questUnknown = () => !("__xr" in globalThis) && inBitBrowser() && !namedQuest() && !personsQuest();
 
+/** Asked in a real headset whose browser names no Quest, or only "Quest 3", which a 3S may be called too. */
+export const asksQuest = (session?: string) =>
+  session === "xr" && [null, "quest_3"].includes(namedQuest()) && whatRan({ emulated: false, person: null }).device !== "desktop";
+/** What a test ran in, as it would be sent. */
+export const ranAs = (session?: string, now?: Date) =>
+  whatRan({ emulated: session === "xr-emulated", person: asksQuest(session) ? personsQuest() : null, now });
 /** BitPulse has taken a speed test from this browser before. Kept on this device alone: only that it happened, not when or what. */
 export const sentBefore = () => read(SENT) === "1";
 export function unseen() {
@@ -93,7 +102,7 @@ export async function send(r: Result, changed: () => void) {
   changed();
   let state: State = "unconfirmed";
   try {
-    state = answers[await post(r.body, new AbortController().signal, true)] ?? "unconfirmed";
+    state = answers[await post(r.body, new AbortController().signal, r.own)] ?? "unconfirmed";
   } catch {
     /* No answer: it may or may not have arrived. Sent again, it is still one result there. */
   }
@@ -162,7 +171,7 @@ export function outboxRows(kit: WorldKit, id: string, section: string, hidden: (
     }),
     ...Array.from({ length: most }, (_, i) => line("-kept-" + i, () => {
       const r = kept()[i];
-      return speedMaps[r.body.map] + " · " + r.body.ran.day + " · build " + r.body.build.slice(0, 8) + ". " + status(r).replace(/^Done\. /, "");
+      return (r.body.v === 7 ? "Sculpting" : speedMaps[r.body.map]) + " · " + r.body.ran.day + " · build " + r.body.build.slice(0, 8) + ". " + status(r).replace(/^Done\. /, "");
     }, () => !kept()[i])),
     {
       id: id + "-send", section, tone: "primary", hidden: () => none() || !sendable().length,

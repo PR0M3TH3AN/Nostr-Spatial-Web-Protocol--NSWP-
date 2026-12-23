@@ -46,6 +46,20 @@ it("shows after a reload what wasn't sent, with the build it was run on, and sen
   expect(w.controls.say).toHaveBeenLastCalledWith("Done and sent. BitPulse has it · 0000000000");
 });
 
+it("sends a test's own result to the address for those, and one an older Forge kept to the one it may have reached", async () => {
+  keep(result(1));
+  keep({ ...result(2), own: true });
+  const w = menu(204, 204);
+  await w.press("Send again · 2 results");
+  expect(w.post.mock.calls.map(([url]) => String(url).split("/").at(-1))).toEqual(["diagnostics", "automatic"]);
+});
+
+it("keeps a sculpting result too, under its own name", () => {
+  const { map: _, keep: __, ...body } = result(3).body as unknown as Record<string, unknown>, group = { strokes: 3 };
+  expect(keep({ own: true, body: { ...body, v: 7, small: group, large: group }, load: null, state: "refused" } as never)).toBe(true);
+  expect(menu().shown()[0]).toBe("Sculpting · 2026-12-22 · build c59d5a9d. Not sent yet. Kept here. BitPulse doesn't take this result yet.");
+});
+
 it("keeps the five newest, sends the oldest first, and stops when BitPulse doesn't answer", async () => {
   for (let n = 1; n <= 6; n++) keep(result(n));
   keep(result(6, "limit"));

@@ -905,7 +905,7 @@ async function testLinksTrial() {
   for (const vr of [false, true]) {
     const ctx = await context(vr);
     try {
-      const h = await open(ctx, "?seed=83#discard-me");
+      const h = await open(ctx, "?seed=83&tests=all#discard-me");
       const {page, ev} = h;
       if (!vr) {
         await ev(()=>window.__nswpTest.face(0,-25));

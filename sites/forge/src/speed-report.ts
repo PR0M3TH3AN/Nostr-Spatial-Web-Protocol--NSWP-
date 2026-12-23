@@ -2,11 +2,11 @@ import { isTestMap } from "./test-maps.js";
 import { runningBuild } from "nswp-sdk/three";
 import { loadTest, partsOf, vrOf, workAdded, type Parts, type Steps } from "./added-load.js";
 import { HeadsetLoad, soon, type Load } from "./headset-load.js";
-import { here, inBitBrowser, loadLine, namedQuest, quests, ranLine, whatRan, type Quest, type Ran } from "./ran.js";
+import { here, inBitBrowser, loadLine, namedQuest, quests, ranLine, type Quest, type Ran } from "./ran.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { canSend, forget, keep, named, personsQuest, questButtons, questUnknown, send, sentBefore, setQuest, status, unseen, type Result } from "./outbox.js";
+import { asksQuest, canSend, forget, keep, named, personsQuest, questButtons, questUnknown, ranAs, send, sentBefore, setQuest, status, unseen, type Result } from "./outbox.js";
 import { sharing } from "./share-tests.js";
 import { publicSampleUrl, speedMaps, type Sample } from "./stress-share.js";
 import { emulatedXR, type Readout, type ReadoutRow } from "./test-readout.js";
@@ -338,7 +338,7 @@ export class SpeedShare {
     const body = closed ? undefined : more.steps ? stepsReport(readout, more, { ran }) : speedReport(readout, more, { ran, keep: false });
     this.run = run;
     if (!body) return;
-    const result: Result = (this.result = { body, load: more.load, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" });
+    const result: Result = (this.result = { own: true, body, load: more.load, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" });
     keep(result);
     if (result.state === "unconfirmed") this.send(answer && answer + " ");
   }
@@ -360,13 +360,9 @@ export class SpeedShare {
   get asking() {
     return this.result?.state === "asks";
   }
-  /** Asked in a real headset whose browser names no Quest, or only "Quest 3", which a 3S may be called too. */
-  private asks = (session?: Readout["session"]) =>
-    session === "xr" && [null, "quest_3"].includes(namedQuest()) && whatRan({ emulated: false, person: null }).device !== "desktop";
   /** What a run ran in, as it would be sent. */
   ran(run: { readout: Pick<Readout, "session">; when: Date } | undefined = this.run) {
-    const session = run?.readout.session;
-    return whatRan({ emulated: session === "xr-emulated", person: this.asks(session) ? personsQuest() : null, now: run?.when });
+    return ranAs(run?.readout.session, run?.when);
   }
   /** What came of it, the question and Send again: the first things to read under the answer. */
   rows(section: string, id: string, hidden: () => boolean): UiAction[] {
@@ -393,13 +389,13 @@ export class SpeedShare {
     return [
       line("-share-ran", () => ranLine(this.result!.body.ran)),
       line("-share-load", load, () => !load()),
-      line("-share-what", () => "BitPulse's private operator gets these numbers, the map, how it was drawn and Forge's build."),
+      line("-share-what", () => "The result holds these numbers, the map, how it was drawn and Forge's build. BitPulse's operator and the operator's own assistants can read it."),
       line("-share-names", () => "The result names your browser and its version, your headset and its software version, the day, how long you had been in VR and how many tests you had run."),
       line("-share-worked", () => "In BitBrowser it also holds how hard the headset worked: graphics and processor use, memory, heat and battery." +
         (this.result?.body.v === 5 ? " And how the headset was set, how old your hands and head were when shown, and where each step's frames went." : "")),
-      line("-share-when", () => "It goes by itself when a test ends, unless you switch sharing off or your browser asks not to be tracked. Cloudflare sees your IP. BitPulse deletes it after 7 days, and its backups after up to 30 more."),
+      line("-share-when", () => "It goes by itself when a test ends, unless you switch sharing off or your browser asks not to be tracked. Cloudflare sees your IP. BitPulse deletes it after 90 days, and its backups after up to 30 more."),
       {
-        id: id + "-share-quest", section, hidden: () => hidden() || !this.run || !this.asks(this.run.readout.session) || !personsQuest() && !namedQuest(),
+        id: id + "-share-quest", section, hidden: () => hidden() || !this.run || !asksQuest(this.run.readout.session) || !personsQuest() && !namedQuest(),
         label: () => "Headset: " + quests[this.ran().device as Quest] + " · change it for the next test",
         act: () => {
           const all = Object.keys(quests) as Quest[];

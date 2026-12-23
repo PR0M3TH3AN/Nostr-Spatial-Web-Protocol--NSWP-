@@ -162,7 +162,7 @@ export function installSharing(
           ? "Sending…"
           : "Share performance";
   const disclosure = [
-    () => "Forge · " + map() + " · Private report to the BitPulse operator",
+    () => "Forge · " + map() + " · Private report to BitPulse. BitPulse's operator and the operator's own assistants can read it.",
     () => "30 active VR seconds. FPS, slowest frame, Hz, triangles, draws, LOD and area totals where available.",
     () =>
       "One virtual position, mode, preview and scale at the slowest frame. Peak app CPU time, sampled GPU time and JS heap when available.",

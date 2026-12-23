@@ -3,7 +3,9 @@
 - **Asked:** 2026-12-22, late, by the owner, in the Forge session: "Make sending editing and other tests that you need me to
   interact with the world easier for me to understand what you need and send that data seemlessly to bitpulse as well."
 - **Who:** the Forge session (the tests), BitPulse (taking the figures).
-- **State:** not built. The speed tests already run and send by themselves in a version that is not live yet (NSWP 2194).
+- **State:** the speed tests run and send by themselves (NSWP 2194). The sculpting test says its steps and sees when each is done.
+  Its result goes to BitPulse by itself. Left: the answer to its question isn't in the result, and the drawing order and the
+  empty room don't send yet.
 - **Related:** [forge-quest-tests-row](forge-quest-tests-row.md),
   [speed-reports-by-themselves](speed-reports-by-themselves.md).
 
@@ -19,9 +21,22 @@
 - First the sculpting test, then every other test that needs a person: the drawing order and the empty room only need a start,
   and send by themselves too.
 
+- **What they draw can be seen.** The owner, 2026-12-23, after the first version: "i could not tell in the test how large the
+  brush size is and i did not see any changes happening to the landacapes terrain at any size." The whole map of Lantern Tarn is
+  shown 588 times smaller: a line 40 cm high was under a millimetre there. Now the first three lines are drawn close up, the
+  last three on the whole map, and the test sets the view and the brush for both.
+- **Only the tests that are needed now stand in the menu.** The owner, the same day: "Please remove the old ones and lets make
+  sure we only keep the latests needed tests in there so i dont get confused." Three stand there; `?tests=all` in the address
+  brings back the others.
+
+## Beyond the test
+
+On the whole view of a large map, any brush under 16 m wide in radius raises the ground by 2 m at most, which is about 3 mm on
+the table. The table could say so, or offer a closer view or a wider brush, when a line would be too small to see.
+
 ## What it waits for
 
-BitPulse has to take the figures of these tests first. That is a change to its live database, which the owner is asked about once.
+Nothing any more: BitPulse takes the figures of all of them since 2026-12-23. The answer to the question needs a field there.
 
 ## Done looks like
 

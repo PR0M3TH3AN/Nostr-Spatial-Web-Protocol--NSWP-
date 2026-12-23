@@ -242,8 +242,8 @@ export async function submit(body: Report, signal: AbortSignal) {
   return body.nonce.slice(0, 10);
 }
 
-/** BitPulse's inbox for what a person presses Send on, and the one for what goes by itself. One and the same, until the second opens. */
-const inbox = "https://collect.relay.bitblocks.network/v1/diagnostics", ownInbox = inbox;
+/** BitPulse's inbox for what a person presses Send on (kept 7 days), and the one for the tests' own results (90 days). A result goes to one of them, never to both. */
+const inbox = "https://collect.relay.bitblocks.network/v1/diagnostics", ownInbox = "https://collect.relay.bitblocks.network/v1/automatic";
 /** One report to BitPulse, once: by a press, or by itself. Resolves to its answer's status; no answer in 10 s throws. */
 export async function post(body: object, signal: AbortSignal, itself = false) {
   const request = new AbortController();
