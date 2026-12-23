@@ -12,6 +12,7 @@
  * Lengths are the flat menu's CSS pixels. A caller draws them at any scale (`scale`): a headset's sheet is 1.0 m
  * for the flat menu's 780.
  */
+import { carefulRow, type PressBox } from "./press-boxes.js";
 import { ICONS, type IconName } from "./ui/icons.js";
 import { chatParts } from "./ui/chat.js";
 import { sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
@@ -1716,6 +1717,41 @@ export function sliderTrack(b: Pick<MenuBox, "x" | "w">, words: string, measure:
   const tw = measure(words, font(scale, D.time, 400, true));
   return { left: b.x + 1 + D.pad[1], wide: b.w - 2 - 2 * D.pad[1] - tw - D.gap[1] };
 }
+
+/**
+ * Everything on the sheet that can be pressed as it is slid now, where `sheetAt` finds it: for a hand pointing beside
+ * one, and the way to it (menu-aim.ts). Something new to press belongs here as well as in `sheetAt`; menu-aim.test.ts
+ * goes over the whole sheet and fails where the two differ.
+ */
+export function sheetPresses(L: SheetLayout, rowsScroll: number): PressBox[] {
+  const out: PressBox[] = [];
+  const add = (b: MenuBox | null) => {
+    if (b) out.push({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...(carefulRow(b.item) ? { careful: true } : {}) });
+  };
+  for (const t of L.tabs) add(L.local ? { ...t, x: t.x - L.tabsScroll } : boxAt(L, t.id, rowsScroll));
+  for (const id of ["tabs-left", "tabs-right"]) add(boxAt(L, id, rowsScroll));
+  if (L.rowsAt) {
+    const [top, foot] = [L.rowsAt.y + 1, L.rowsAt.y + L.rowsAt.h];
+    const scroll = Math.max(0, Math.min(rowsScroll, L.rowsContent - L.rowsAt.h));
+    for (const b of L.rows) {
+      if (!b.item || b.kind === "line") continue;
+      // Only what of it is in the list's window.
+      const y = Math.max(top, b.y - scroll);
+      const h = Math.min(foot, b.y - scroll + b.h) - y;
+      if (h > 0) add({ ...b, y, h });
+    }
+  }
+  add(L.pin);
+  add(L.close);
+  if (L.says.id === "says-more") add(L.says);
+  return out;
+}
+
+/** The same for the bar: a key takes a press a little above it too, as `barAt` does. */
+export const barPresses = (B: { keys: MenuBox[] }): PressBox[] => B.keys.map((k) => ({ id: k.id, x: k.x, y: k.y - 6, w: k.w, h: k.h + 6, ...(carefulRow(k.item) ? { careful: true } : {}) }));
+
+/** And for the panel of chat, posts and letters. Its suggestion is sent with one press, so only a press on it is one. */
+export const chatPresses = (L: ChatLayout): PressBox[] => [...L.tabs, L.close, L.write, L.send, ...L.links.map((k) => k.box)].map((b) => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, ...(b.id === "chat-suggestion" ? { careful: true } : {}) }));
 
 /** What is at a point of the panel: a tab, the press that puts it away, where to write, or a link in a line. */
 export function chatAt(L: ChatLayout, x: number, y: number): string | null {

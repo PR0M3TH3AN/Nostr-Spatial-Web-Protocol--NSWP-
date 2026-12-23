@@ -15,6 +15,7 @@
  *    never kept for the next.
  *  - At the countdown's end it resolves `{ button: "timeout" }` and does nothing else: the move is the caller's.
  */
+import { carefulRow, type PressBox } from "./press-boxes.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { rgb } from "./ui/theme.js";
 import type { Measure } from "./menu-drawing.js";
@@ -553,6 +554,21 @@ export function layCard(m: Pick<CardModel, "card" | "page" | "stopLabel">, count
   for (const b of foot) b.y += viewH;
   boxes.push(...foot);
   return { width: W, height: viewH + footH, view: { y: 0, h: viewH }, content, boxes };
+}
+
+/** Everything on the card that can be pressed as it is scrolled now, where `cardAt` finds it (menu-aim.ts). */
+export function cardPresses(L: CardLayout, scroll: number): PressBox[] {
+  const out: PressBox[] = [];
+  for (const b of L.boxes) {
+    if (!["switch", "option", "page", "back", "cancel", "button", "stop"].includes(b.kind)) continue;
+    const by = b.scrolls ? b.y - scroll : b.y;
+    const y = b.scrolls ? Math.max(by, L.view.y) : by;
+    const h = (b.scrolls ? Math.min(by + b.h, L.view.y + L.view.h) : by + b.h) - y;
+    if (h <= 0) continue;
+    const careful = b.kind === "stop" || (b.kind === "button" && carefulRow({ label: b.lines.join(" "), ...(b.warn ? { tone: "warn" } : {}) }));
+    out.push({ id: b.id, x: b.x, y, w: b.w, h, ...(careful ? { careful } : {}), ...(b.enabled === false ? { off: true } : {}) });
+  }
+  return out;
 }
 
 /** What is at (x, y) on the card, in its CSS pixels, with what scrolls scrolled by `scroll`: a target, "pane", or null. */

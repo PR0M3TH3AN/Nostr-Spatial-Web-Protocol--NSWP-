@@ -23,6 +23,7 @@ import { wrapText } from "./panel-store.js";
 import { createVoice, type Voice } from "./speech.js";
 import { LiveKeys, placeLiveKeys } from "./term-keys.js";
 import { noteHit } from "./press-pointer.js";
+import type { PressBoard } from "./press-boxes.js";
 import { kitBoard } from "./kit-boards.js";
 
 export interface KeyboardOptions {
@@ -83,6 +84,8 @@ export interface Keyboard {
   pick(raycaster: THREE.Raycaster): string | null;
   aim(hit: string | null): void;
   press(hit: string): void;
+  /** Its keys, and where they are, while it is up (menu-aim.ts). */
+  boards(): PressBoard[];
   /** Where a key is in the world, for a test to point at. */
   pointOf(hit: string): THREE.Vector3 | null;
   /** What is written so far, and which keys are showing. */
@@ -132,6 +135,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
   let entry = new TextEntry();
   let title = "";
   let keys: PlacedKey[] = [];
+  let keptKeys: { keys: PlacedKey[]; live: boolean; boards: PressBoard[] } | null = null;
   let aimed: string | null = null;
   let done: ((value: string | null) => void) | null = null;
   let stale = true;
@@ -378,6 +382,26 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       noteHit(raycaster, hit);
       const k = y >= SHOW ? keyAt(keys, hit.uv.x, (y - SHOW) / KEYS) : null;
       return `kb:${k?.id ?? ""}`;
+    },
+    boards() {
+      if (!done && !live) return [];
+      if (keptKeys?.keys !== keys || keptKeys.live !== !!live)
+        keptKeys = {
+          keys,
+          live: !!live,
+          boards: [
+            {
+              surface: board,
+              width: 1,
+              height: canvas.height,
+              // What ends the writing is pressed on itself: Cancel loses the words, Done may send them.
+              boxes: keys.map((k) => ({ id: `kb:${k.id}`, x: k.x, y: SHOW + k.y * KEYS, w: k.width, h: k.height * KEYS, ...(["cancel", "close", "done"].includes(k.kind) || (k.kind === "enter" && k.label === "done") ? { careful: true } : {}) })),
+              ...(live ? { areas: [{ x: 0, y: SHOW - LIVE_STRIP, w: 1, h: canvas.height - SHOW + LIVE_STRIP }] } : {}),
+              menu: true,
+            },
+          ],
+        };
+      return keptKeys.boards;
     },
     aim(hit) {
       const id = hit?.startsWith("kb:") ? hit.slice(3) || null : null;

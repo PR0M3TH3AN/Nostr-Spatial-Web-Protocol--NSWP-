@@ -9,11 +9,12 @@
  */
 import { heardPad } from "./hands-off.js";
 import * as THREE from "three";
-import { boxAt, chatAt, chatSides, createMenuDrawing, drawBar, drawChat, drawSheet, headsetBar, layChat, sliderTrack, type ChatLayout, type ChatSide, type MenuBox, type MenuDrawing, type SheetLayout } from "./menu-drawing.js";
+import { barPresses, boxAt, chatAt, chatPresses, chatSides, createMenuDrawing, drawBar, drawChat, drawSheet, headsetBar, layChat, sheetPresses, sliderTrack, type ChatLayout, type ChatSide, type MenuBox, type MenuDrawing, type SheetLayout } from "./menu-drawing.js";
 import { pressMenu } from "./menu-press.js";
 import type { Controls } from "./ui/model.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { noteHit } from "./press-pointer.js";
+import type { PressBoard, PressBox } from "./press-boxes.js";
 
 /** The sheet's width, in metres, floating (the owner's B) and on the wrist. */
 export const SHEET_M = { floating: 1.0, wrist: 0.36 } as const;
@@ -52,6 +53,8 @@ export interface SheetMenu {
   paint(mount: "wrist" | "floating"): void;
   /** What this ray points at: "sheet:<id>", "bar:<id>", "pane" (the glass, nothing on it), or null. */
   pick(raycaster: THREE.Raycaster): string | null;
+  /** What of it can be pressed now, and where, the front one first (menu-aim.ts). */
+  boards(worn?: "left" | "right"): PressBoard[];
   /** How far along its ray the last `pick` met the menu, in metres. */
   readonly far: number;
   /** How wide the bar is, in metres at the menu's own size: 0 where none is shown. */
@@ -274,6 +277,9 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     });
   };
   let far = Infinity;
+  let kept: { L: SheetLayout; rows: number; tabs: number; boxes: PressBox[] } | null = null;
+  let keptChat: { L: ChatLayout; boxes: PressBox[] } | null = null;
+  let keptBar: { B: NonNullable<MenuDrawing["barLayout"]>; boxes: PressBox[] } | null = null;
   const s: SheetMenu = {
     surface: sheet,
     get far() { return far; },
@@ -381,6 +387,23 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
         }
       }
       return null;
+    },
+    boards(worn) {
+      const d = drawing();
+      const L = d.sheetLayout;
+      if (!L) return [];
+      const named = (of: string, boxes: PressBox[]) => boxes.map((b) => ({ ...b, id: `${of}:${b.id}` }));
+      const board = (surface: THREE.Mesh, size: { width: number; height: number }, boxes: PressBox[]): PressBoard => ({ surface, width: size.width, height: size.height, boxes, menu: true, ...(worn ? { worn } : {}) });
+      // Kept until something is laid out anew or slid: this is asked for every frame the menu is up.
+      if (kept?.L !== L || kept.rows !== d.rowsScroll || kept.tabs !== L.tabsScroll) kept = { L, rows: d.rowsScroll, tabs: L.tabsScroll, boxes: named("sheet", sheetPresses(L, d.rowsScroll)) };
+      if (chatLayout && keptChat?.L !== chatLayout) keptChat = { L: chatLayout, boxes: named("chat", chatPresses(chatLayout)) };
+      const B = d.barLayout;
+      if (B && keptBar?.B !== B) keptBar = { B, boxes: named("bar", barPresses(B)) };
+      return [
+        ...(chat.visible && chatLayout ? [board(chat, chatLayout, keptChat!.boxes)] : []),
+        { ...board(sheet, L, kept.boxes), ...(L.workspacePanels ? { areas: L.workspacePanels } : {}) },
+        ...(barShown && bar.visible && B ? [board(bar, B, keptBar!.boxes)] : []),
+      ];
     },
     aim(hit) {
       if (hit === aimed) return;

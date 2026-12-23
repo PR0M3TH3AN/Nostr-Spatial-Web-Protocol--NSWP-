@@ -2525,6 +2525,26 @@ to hit, and in steps 4 and 5 whether the arch or a key lit up, and about where y
 **Say:** whether the dot is easy to find on the menu and on the door, whether the line seems to come from the controller,
 and whether either was ever in your way.
 
+## 139. Finding the buttons on a menu (three minutes; not live yet, meant for kit 0.178.0)
+
+You said: "Some menus I still need to hunt around for buttons." This is for that. Tried in a made-up headset at most, so the
+distances are first guesses.
+
+**Getting there, with nothing to type.** Open BitPortal in the headset and go to the Gallery. In the Gallery, look at your left
+wrist as at a watch, or turn that hand palm up, and press the arch: the menu opens beside your arm.
+
+1. Point your right hand beside the open menu, about a hand's breadth off its edge.
+   - Expect: a faint line from the controller, and a white dot on the nearest edge of the menu. Farther away: nothing.
+2. **Move slowly on to the menu, and across its buttons.**
+   - Expect: the dot is plain on an empty place. On a button it is larger and see-through, and you can read the word under it. The button lights up, and you feel one light tick on each.
+3. **Aim just beside a button, so that it still lights up, and press.**
+   - Expect: that button is pressed.
+4. **Put the menu away and point around the room.**
+   - Expect: no line, but on a door or a sign close by.
+
+**Say:** whether you still had to look for a button, or for the dot, whether the ticks are pleasant or too many, and whether the faint line was
+ever in your way.
+
 ## 121. The empty room, in both browsers (dropped, 2026-12-23: nothing to do)
 
 You want tests in BitBrowser only, and this one compares two browsers. Its row is out of the menu. What follows is kept for the record.

@@ -12,6 +12,10 @@
   tried on a Quest ([check 120](../owner-quest-checks.md)). Still to do for it: the template's page, Godot, the Forge (which
   has a line of its own), and the switches for a world and a visitor. The grab mark is built
   in the kit (22 December: the ring), tried in a made-up headset only. The Forge's boxes come next.
+- **Asked again:** 2026-12-23, by the owner: "Also, still in many bitportal menus, I still can't see a consistent context
+  aware pointer. Some menus I still need to hunt around for buttons." See "On the menus" below: built in the kit and in our own
+  worlds' page for kit 0.178.0, not yet tried on a Quest ([check 139](../owner-quest-checks.md)). Still to take it up, each
+  with the same helper (`createMenuAim`): the template, BitPortal's room, the Forge's panels, COMBATRIG, and the Godot addon.
 - **Related:** [things-to-pick-up-and-an-inventory](things-to-pick-up-and-an-inventory.md),
   [how-things-are-held](how-things-are-held.md), and [Quest check 111](../owner-quest-checks.md).
 
@@ -38,10 +42,28 @@ should be context aware." When in doubt, show nothing.
 
 - **The look.** The owner: "the old pointer had really long lines and circles on the end that i did not like. It should look
   more like the quests native UI pointers". So: a thin, soft, white line that starts at the controller's tip and fades
-  out after 20 to 30 cm, and a small filled dot with a thin dark edge, flat on the thing itself. Never a ring, and never on the floor.
+  out after 20 to 30 cm, and a small filled dot, flat on the thing itself. Never a ring, and never on the floor.
 - **When.** Only while a hand points at something a press would act on now: the menu, a keyboard, a panel, a sign, a seat, a
   door in reach. It reaches as far as the press does (2 m, doors about 3 m), so it never promises a press that won't work.
   One line at most, from the hand that leads.
+
+## On the menus
+
+The line used to show only once a hand's ray had met a menu. A hand's breadth beside it there was nothing, so people looked for
+the menu first and then for the button. While a menu, a keyboard or a card is open:
+
+- **Near it** (up to 15° outside its edge, a first guess): the line, faint, and a plain dot, 0.6° across, on the edge nearest to where the hand
+  points. One sees which way to go.
+- **On an empty place:** the full line, and the same plain dot.
+- **On a button:** a larger dot, 0.9° across, the button lit, and one light tick in the hand as it arrives.
+- **A press up to 1.5° beside a button** is that button's. Never where two are as near, and never one that leaves, deletes or pays.
+
+The dots are measured by the angle they fill, so they look the same at every distance a menu can stand. The one on a button is a
+see-through white disc with a small bright middle, so that the word under it can be read. It only fades outward: with an edge it
+would be a ring, and that is the grab mark's.
+
+With nothing open, nothing of this shows. One helper does it for every page, and a test goes over every point of every menu of
+the kit: a new thing to press that the helper doesn't know fails it.
 
 ## The grab mark
 
