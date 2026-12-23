@@ -60,7 +60,7 @@ settings as editable for this new water system."
 | Setting | State |
 |---|---|
 | Rolling sea or lake water, wave height, wavelength, speed, chop, foam, shore foam, shore waves | Built. The sea follows each |
-| Shallow colour, deep colour, depth fade | Built, beside the waves |
+| Shallow color, deep color, depth fade | Built, beside the waves |
 | Rolling sea for a new endless ocean | Built. Lakes, rivers and saved worlds keep their water |
 | The waves' own direction, or the wind's | Live since 2026-12-23, Forge 8a6d9c05 |
 | How steep the crests are | The same |
@@ -183,3 +183,7 @@ both kinds at once: an island in a rolling sea, with still lakes, ponds and rive
    the way back must be Forge 6f2683a5 or later. Painted strands and flying drops take colour and speed from the first water on their way down. **Still to do:** on a large map the first surface after loading is built twice where such a lake lies at the sea's level.
 
 A mouth and a lake go into the next speed test, so that a Quest gives the real cost.
+
+## The wrist panel with large text (asked 2026-12-23 by the orchestrator, not built)
+With large text the lower third of the wrist panel stays empty while the list above it has to be scrolled. If that place is kept for the
+help line, give the list what the line doesn't use. It helps every tool, not only water. Its own piece, after the page for one water.

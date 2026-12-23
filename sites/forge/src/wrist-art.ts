@@ -26,7 +26,7 @@ const icons: Record<string, string> = {
   "fg-build-path": tools.Path, "fg-build-select": tools.Select,
   "fg-lighting-select": tools.Select, "fg-lighting-light": tools.Light,
   "fg-spawn": tools.Entities, "fg-sign": tools.Signs, "fg-zones": tools.Volumes,
-  "fg-wrist-plants": tools.Plant, "fg-wrist-ground": rock, "fg-wrist-water": tools.Nature,
+  "fg-wrist-plants": tools.Plant, "fg-wrist-ground": rock, "fg-wrist-water": tools.Water,
   "fg-wrist-forest": forest, "fg-wrist-paint": "M4 14l11-11a4 4 0 0 1 6 5L11 18C10 22 6 22 2 21Q5 19 4 14zM5 14l6 4",
   "fg-wind": "M2 8h10a3 3 0 1 0-3-3M2 12h17a3 3 0 1 0-3-3M4 16h10a3 3 0 1 1-3 3",
   "fg-wrist-waves":"M2 7q3-4 7 0t7 0t6 0M2 13q3-4 7 0t7 0t6 0M2 19q3-4 7 0t7 0t6 0",
@@ -44,7 +44,7 @@ const icons: Record<string, string> = {
   "fg-form-dune":"M2 17Q8 18 14 6L22 17M3 21h18",
   "fg-land-road":tools.Path,"fg-land-unroad":erase,
   "fg-land-mineral":"M3 9l4-5h10l4 5-9 11zM3 9h18M8 9l4 11 4-11-4-5z",
-  "fg-land-pond": tools.Nature, "fg-land-river": tools.Runoff, "fg-land-drain": erase,
+  "fg-land-pond": tools.Water, "fg-land-river": tools.Runoff, "fg-land-drain": erase,
   "fg-land-forest": forest, "fg-land-grow": tools.Jump, "fg-land-shrink": "M12 3v17m-7-7 7 7 7-7",
   "fg-land-clear": erase, "fg-land-grass": grass, "fg-land-rock": rock, "fg-land-restore": erase,
   "fg-land-sand": "M2 17q5-8 10-3t10-2M2 21h20M5 8h2m4-4h2m4 5h2",
@@ -82,6 +82,8 @@ export function priority(id: string) {
   if (id==="fg-water-depth" || id==="fg-size-terrain" || id==="fg-size-nature" || id.startsWith("fg-range-")||id.startsWith("fg-tune-")||id.startsWith("fg-day-")||id.endsWith("-range")) return 2;
   if (id === "fg-wrist-back" || id === "fg-wrist-home") return 0;
   if (id === "forge-reference" || id === "forge-fit") return 0;
+  // The way back out of the material editor, like the other ways back.
+  if (id === "fg-mat-back") return 0.5;
   if (id.startsWith("fg-tab-") || id.startsWith("fg-quick-")) return 1;
   // Which water a page of settings is for stands above all of them.
   if (/^fg-wave-(pick|one|all|which|back)$/.test(id)) return 1.5;

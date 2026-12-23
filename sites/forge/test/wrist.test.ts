@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { toolPaths, toolStroke, toolbarInk } from "../src/tool-icons.js";
-import { illustrated } from "../src/wrist-art.js";
+import { illustrated, priority } from "../src/wrist-art.js";
 import type { Forge } from "../src/forge.js";
 import { Wrist } from "../src/wrist.js";
 
@@ -171,4 +171,9 @@ it("draws the desktop outlines on the wrist and reuses the raster between frames
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("the way back out of the color editor stands above its rows, below the wrist's own way back", () => {
+  const rows = ["fg-mat-opacity", "fg-mat-users", "fg-mat-back", "fg-wrist-back"].sort((a, b) => priority(a) - priority(b));
+  expect(rows.slice(0, 2)).toEqual(["fg-wrist-back", "fg-mat-back"]);
 });

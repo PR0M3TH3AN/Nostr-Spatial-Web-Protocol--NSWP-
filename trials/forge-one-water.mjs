@@ -79,11 +79,11 @@ try {
   await go(9, 14, 18, 14); await wrist(); await page.waitForTimeout(900);
   check("pressed on the wrist: Water", await press("Water")); await pic("1-page");
   check("pressed on the wrist: Choose one water by pointing", await press("Choose one water by pointing"));
-  check("the row offers a way out", (await has("fg-wave-pick"))?.on, await has("fg-wave-pick")); await down(); await page.waitForTimeout(300);
+  check("the row says what to do now, and is no switch", (await has("fg-wave-pick"))?.label === "Point at a water" && (await has("fg-wave-pick")).on == null, await has("fg-wave-pick")); await down(); await page.waitForTimeout(300);
   const lake = await point(18, 3.8, 14);
   check("pointed at the lake, on its surface", lake && Math.abs(lake[1] - 3.8) < .2, lake); await pic("2-pointing");
   check("it says: This lake", await named() === "This lake", await named());
-  check("and pointing is over", !(await has("fg-wave-pick"))?.on, await has("fg-wave-pick")); await wrist(); await page.waitForTimeout(700); await pic("3-lake");
+  check("and pointing is over", (await has("fg-wave-pick"))?.label === "Choose another water", await has("fg-wave-pick")); await wrist(); await page.waitForTimeout(700); await pic("3-lake");
   console.log("     on the wrist:", JSON.stringify((await ev(() => window.__nswpTest.console.describe())).buttons).slice(0, 900));
   const start = await entries(); check("nothing is written down by looking", !start.waters.length, start.waters);
   await run("fg-wave-look"); const first = (await entries()).waters; const height = async () => (await entries()).waters[0]?.fx?.still?.height ?? null, heights = [await height()]; for (let i = 0; i < 4; i++) { await press("Increase Wave height"); heights.push(await height()); } const own = await entries();
@@ -95,7 +95,8 @@ try {
   await ev(() => window.__nswpTest.controls.setTheme({ scale: 1 })); await run("fg-wave-one");
   // Its own colour, through the editor.
   await run("fg-wave-shallow"); check("its colour opens the editor", !!(await has("fg-mat-color")), await has("fg-mat-users")); await press("Increase Red"); await press("Increase Red"); const dyed = await entries();
-  check("its colour is its own too", dyed.waters[0].shallow !== undefined && dyed.waters[0].deep === undefined && dyed.world === start.world, dyed.waters[0]); await page.waitForTimeout(500); await pic("7-colour");
+  check("its colour is its own too", dyed.waters[0].shallow !== undefined && dyed.waters[0].deep === undefined && dyed.world === start.world, dyed.waters[0]); await page.waitForTimeout(500); await pic("7-color");
+  const rows = (await ev(() => window.__nswpTest.console.describe())).buttons; check("the way back stands first in the color editor", rows.findIndex((l) => /Back to Waves/.test(l)) >= 0 && ["Glass", "Texture maps", "Color"].every((l) => rows.indexOf(l) > rows.findIndex((r) => /Back to Waves/.test(r))), rows.slice(0, 40));
   check("the way back leads to the water's page", await run("fg-mat-back") ?? !!(await has("fg-wave-back")), await has("fg-wave-back"));
   await run("fg-wave-back"); const back = await entries(); check("one press gives it back to the world", !back.waters.length && back.format < 18, back.waters);
   await ev(() => window.__forge.it().undo()); await settled(); const undone = await entries(); check("and Undo takes that back", JSON.stringify(undone.waters) === JSON.stringify(dyed.waters), undone.waters);
@@ -103,10 +104,13 @@ try {
 
   await go(12, 1, 12, -5); await run("fg-wave-pick"); await point(12, await ev(() => window.__forge.it().blockout.water.waterLevel(12000, -4000) / 1000), -4); check("then the river", await named() === "This river", await named());
   await go(-4, 2, -16, 0); await run("fg-wave-pick"); await point(-22, 2, 0); check("then the sea", await named() === "The sea", await named());
+  await wrist(); await page.waitForTimeout(700); const order = (await ev(() => window.__nswpTest.console.describe())).buttons, place = (l) => order.findIndex((b) => b.startsWith(l));
+  check("on the sea's page: which kind of water, then its look, then the sliders", place("Rolling sea") > 0 && place("Rolling sea") < place("Look") && place("Lake water") < place("Look") && place("Look") < place("Wave height") && place("Wavelength") < place("Set to still"), order.slice(0, 24));
+  await pic("8-sea"); await down();
   const sea = await ev(() => window.__forge.it().blockout.chosenWater); check("kept at the map's edge", Math.max(Math.abs(sea.x), Math.abs(sea.z)) > 31000, sea);
   await go(8, 15, 2, 20); await run("fg-wave-pick"); await point(2, 2, 20); check("then the lake at the sea's level", await named() === "This lake" && !!(await has("fg-wave-goes")), await named());
   await run("fg-wave-goes"); check("it can roll with the sea", (await entries()).waters.some((w) => w.kind === "sea"), (await entries()).waters);
-  const chosen = () => ev(() => window.__forge.it().blockout.chosenWater), before = await chosen(); await go(9, 14, 9, 8); await run("fg-wave-pick"); await point(9, 4, 9.5); check("dry ground chooses nothing, and pointing goes on", JSON.stringify(await chosen()) === JSON.stringify(before) && (await has("fg-wave-pick"))?.on, await chosen());
+  const chosen = () => ev(() => window.__forge.it().blockout.chosenWater), before = await chosen(); await go(9, 14, 9, 8); await run("fg-wave-pick"); await point(9, 4, 9.5); check("dry ground chooses nothing, and pointing goes on", JSON.stringify(await chosen()) === JSON.stringify(before) && (await has("fg-wave-pick"))?.label === "Point at a water", await chosen());
   await page.goto(WORLD + "/?recipe=/falls.json");
   check("the falls are ready", await until(() => ev(() => window.__nswpTest?.state?.["forge-ready"] === true), 60000)); await settled(); await page.waitForTimeout(1500);
   await ev(() => { window.__xr.position.set(0, 1.6, 0); window.__xr.quaternion.set(0, 0, 0, 1); window.__nswpTest.controls.run("vr"); });

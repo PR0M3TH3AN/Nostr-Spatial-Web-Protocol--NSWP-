@@ -214,7 +214,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       id: "fg-mat-users",
       kind: "line",
       hidden: () => closed() || choosing,
-      label: () => (ofOne() ? "The colour of one water · " + waterName(ofOne()!) : materialUsers(state(), slot)),
+      label: () => (ofOne() ? "The color of one water · " + waterName(ofOne()!) : materialUsers(state(), slot)),
       act() {},
     });
     const finish = () => palette().finishes?.[slot] ?? {};
@@ -768,7 +768,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     add({
       id: "fg-mat-ground-stone",
       hidden: () => noGround() || !groundSet,
-      label: () => "Stone · " + (rules().geology?.stone ?? "from the world's colours"),
+      label: () => "Stone · " + (rules().geology?.stone ?? "from the world's colors"),
       act: () => {
         const g = rules().geology ?? highland;
         return setRule({ geology: { ...g, stone: rules().geology ? cycle(stones, g.stone) : g.stone } });
@@ -780,7 +780,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       label: () => "Ground · " + rules().geology!.cover,
       act: () => setRule({ geology: { ...rules().geology!, cover: cycle(covers, rules().geology!.cover) } }),
     });
-    for (const [key, label, from] of [["cover", "Cover colour", "grass"], ["earth", "Earth colour", "soil"], ["rock", "Rock colour", "rock"]] as const) {
+    for (const [key, label, from] of [["cover", "Cover color", "grass"], ["earth", "Earth color", "soil"], ["rock", "Rock color", "rock"]] as const) {
       add({
         id: "fg-mat-ground-" + key,
         kind: "field",
@@ -849,7 +849,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       kind: "line",
       hidden: noGround,
       label: () => groundSet
-        ? "Painted rock, soil and turf take this set's colours where it holds."
+        ? "Painted rock, soil and turf take this set's colors where it holds."
         : "Erosion, moisture and painted strokes can still change the ground in places.",
       act() {},
     });
@@ -887,7 +887,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       id: "fg-wave-which",
       kind: "line",
       hidden: () => !chosen(),
-      label: () => (!one() ? "These settings are for all water without its own." : goes() ? "It goes with the sea and looks like it. Its own settings wait." : entry() ? "It has settings of its own." : "It looks like the world's water until you change something here."),
+      label: () => (!one() ? "For every water without settings of its own." : goes() ? "It goes with the sea and looks like it. Its own settings wait." : entry() ? "It has settings of its own." : "It looks like the world's water until you change something here."),
       act() {},
     });
     add({
@@ -903,15 +903,8 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     add({
       id: "fg-wave-pick",
       hidden: () => !b.isWet,
-      label: () => (b.tool === "water" ? "Point at a water and press · Cancel" : b.chosenWater ? "Choose another water" : "Choose one water by pointing"),
-      on: () => b.tool === "water",
+      label: () => (b.tool === "water" ? "Point at a water" : b.chosenWater ? "Choose another water" : "Choose one water by pointing"),
       act: () => f.setMode("off", b.tool === "water" ? null : "water"),
-    });
-    add({
-      id: "fg-wave-look",
-      hidden: () => !one(),
-      label: () => "Look · " + (palette().water ?? "Lagoon"),
-      act: () => edit((p) => { p.water = cycle(Object.keys(waters) as WaterStyle[], p.water ?? "Lagoon"); }),
     });
     const wave = () =>
       palette().waterFX?.[side()] ?? (side() === "still" ? waves.Lake : { ...waves.River, height: 0, size: 5, speed: 100, foam: 0 });
@@ -946,6 +939,12 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
           return edit((p) => { p.waterFX = rollingSea(p.waterFX); });
         },
       });
+    add({
+      id: "fg-wave-look",
+      hidden: () => !one(),
+      label: () => "Look · " + (palette().water ?? "Lagoon"),
+      act: () => edit((p) => { p.water = cycle(Object.keys(waters) as WaterStyle[], p.water ?? "Lagoon"); }),
+    });
     add({
       id: "fg-wave-goes",
       hidden: () => one()?.kind !== "pool" || (worldPaint().waterFX?.surf ?? b.water.seaEntry?.fx?.surf) === undefined,
@@ -1001,7 +1000,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       () => palette().waterFX?.surf ?? 0,
       (n) => edit((p) => { p.waterFX = { ...p.waterFX, surf: n }; }),
     );
-    for (const [id, slot, label] of [["fg-wave-shallow", "water", "Shallow colour"], ["fg-wave-deep", "deep", "Deep colour"]] as const)
+    for (const [id, slot, label] of [["fg-wave-shallow", "water", "Shallow color"], ["fg-wave-deep", "deep", "Deep color"]] as const)
       add({ id, kind: "swatch", label, color: () => hex(baseColor(palette(), slot)), act: () => openMaterial(slot, "Waves", undefined, 0, one()) });
     slider(
       "fg-wave-clarity",
