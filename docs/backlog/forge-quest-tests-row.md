@@ -10,6 +10,25 @@
   [forge-ground-follows-the-hand](forge-ground-follows-the-hand.md),
   [tests-say-where-they-ran](tests-say-where-they-ran.md).
 
+## Changed on 2026-12-22: no panel, and nothing to press after the first press
+
+The owner, on the Quest in the evening, after running Palm Bay: "these panels should not be floating in front of my face they
+should be located inside of the world's view as a tab inside of the editor", and: "in the forge editor under my world we already
+have a section for links to performance tests so i'm not sure why you didn't use that for these and they should automatically
+just start performing the tests … it could be triggered by me but it needs to automatically send the bit pulse without me having
+to send it".
+
+Written the same evening, **not live yet**, tried in a made-up headset only:
+
+- Every test is a row under **My Worlds → Performance tests**. The floating panel is gone, and so are the **Quest tests** rows in
+  Travel and Worlds.
+- One press opens the map, and the test starts by itself in VR. The result stands in the Forge's own menu on the wrist.
+- The speed tests send their result by themselves ([the rule](speed-reports-by-themselves.md)). Sculpting, the drawing order and the
+  empty room send nothing until BitPulse takes their figures.
+- A result that wasn't taken stays in the browser with **Send again**, and a test never waits without saying what for.
+
+What follows describes the version before this.
+
 ## What it does
 
 - **On entering VR** in Forge, a **Quest tests** panel stands straight ahead with the tests as large buttons. **Quest
@@ -43,5 +62,5 @@ The owner never types an address on the Quest. A test starts from a menu row, a 
 
 ## Done looks like
 
-The owner starts either test on the Quest with one press after entering VR, finishes it without help, and reads the result
-without leaving VR.
+The owner starts any test on the Quest from My Worlds with one press, finishes it without help or a panel in the way, reads the
+result without leaving VR, and finds it in BitPulse without having sent it.

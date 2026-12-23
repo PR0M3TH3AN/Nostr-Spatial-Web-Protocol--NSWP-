@@ -23,12 +23,12 @@ You never type an address on the Quest: each step names the menu or button.
   Workshop's table, bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it. Does it
   help, or does it get in the way?
 - [ ] **5. The empty room, in both browsers** (Quest check 121, two minutes in each). It draws almost nothing, so it shows how much time the
-  browser itself takes, and why BitBrowser is slower than the Quest's own. In the Forge: Quest tests → "Empty room · 2 minutes", in
+  browser itself takes, and why BitBrowser is slower than the Quest's own. In the Forge: My Worlds → Performance tests → "Empty room", in
   one browser and straight afterwards in the other. Send both results or a screenshot. Skip it if you have done it.
 
 **First of all, if you have time for one thing only: Palm Bay,** the Forge's new test map with the new trees, terrain and water that
-you asked for (Quest check 125, about twelve minutes in each browser; live since 2026-12-22). In each browser: Quest tests →
-"Speed test · 4 minutes" once, then "Trees, land and sea · 4 minutes" twice. Press "Send to BitPulse" after each.
+you asked for (Quest check 125, about ten minutes in each browser; live since 2026-12-22). In each browser, on your wrist: My Worlds →
+Performance tests → "Speed test" once, then "Trees, land and sea" twice. One press starts it, and the result sends itself.
 
 ## At the computer, when it suits you
 

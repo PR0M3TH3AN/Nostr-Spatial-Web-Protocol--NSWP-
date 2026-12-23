@@ -543,7 +543,7 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
         ? on
           ? { name: "Game", icon: "play", deskArch: true, tabs: ["game"] }
           : null
-        : { name: "Forge", icon: "raise", deskArch: true, tabs: on ? ["game", "forge", "my-worlds"] : ["forge", "world-settings", "my-worlds"] },
+        : { name: "Forge", icon: "raise", deskArch: true, tabs: on ? ["game", "forge", "my-worlds"] : ["forge", "world-settings", "my-worlds", "forge-sculpt-test"] },
     );
     if (f.published) c.setPlaying(on);
     current = "";

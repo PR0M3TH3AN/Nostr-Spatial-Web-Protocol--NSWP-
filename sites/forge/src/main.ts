@@ -381,8 +381,8 @@ void startWorld({
         }
         if (!visiting || testMap) {
           try {
-            const {questTests,whereItRan}=await import("./quest-tests.js");
-            tests=questTests(kit,forge,{here:testMap,start:!source && o.from==="new",where:()=>whereItRan(navigator.userAgent,runningBuild()??"?")});
+            const {questTests}=await import("./quest-tests.js");
+            tests=questTests(kit,forge,testMap);
           } catch { /* The tests are extra. The map and its tools work without them. */ }
         }
         updateHud = gameInterface(kit, forge, level);

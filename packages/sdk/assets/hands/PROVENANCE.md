@@ -8,7 +8,7 @@ Four files, each in WebXR's grip space, drawn by `packages/sdk/src/held-hands.ts
 | `controller-left.glb`, `controller-right.glb` | The Meta Quest Touch Plus controller, as a see-through shell with every moving part kept | The `meta-quest-touch-plus` model of the WebXR Input Profiles assets (github.com/immersive-web/webxr-input-profiles, `packages/assets/profiles/meta-quest-touch-plus/`), changed by the 3D artist: its texture dropped (with it the maker's mark), its body reduced, one material. MIT licensed: `LICENSE-webxr-input-profiles.md`, beside this file. |
 
 **The hands, from d5972fd5c0dcfd464c62443f4daea1a9125a6f01** (2026-12-23, bitportal-art PR 13), copied byte for byte with
-`git show`, on the owner's word that day: "ok i saved the finger poses, build them in". He posed the thumb anew in the
+`git show`, on the owner's word that day: "ok i saved the finger poses, build them in". The thumb was posed anew in the
 hand poser, touching the stick, the lower button, the upper and the rest, and pressing the stick; the tool worked out the
 two pressed buttons and the ride from those. On the right hand every other clip is as it was. The left hand is now the
 right's exact mirror: all of it sits about 2 mm from where it did, and its thumb and fingers are the right's.

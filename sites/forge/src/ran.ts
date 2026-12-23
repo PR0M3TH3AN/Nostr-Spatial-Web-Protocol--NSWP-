@@ -6,8 +6,6 @@ import { loadFigures, type Load } from "./headset-load.js";
 
 export const quests = { quest_3s: "Quest 3S", quest_3: "Quest 3", quest_2: "Quest 2", quest_pro: "Quest Pro" };
 export type Quest = keyof typeof quests;
-/** What the headset's row says until the person has answered. */
-export const whichQuest = "Which Quest is this? Press to choose";
 const browsers = {
   "quest-browser": "Quest Browser", bitbrowser: "BitBrowser", chrome: "Chrome", brave: "Brave", edge: "Edge", firefox: "Firefox", safari: "Safari", other: "Another browser",
 };
