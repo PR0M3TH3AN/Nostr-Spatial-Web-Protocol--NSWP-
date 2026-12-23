@@ -23,10 +23,12 @@ export type Drawn = {
   height: number | null;
   samples: 1 | 2 | 4 | null;
   backend: "opengles" | "vulkan" | "other" | null;
+  /** Where the smoothing is worked out: inside the graphics chip, or with a copy of the picture. Missing where nobody said. */
+  resolve?: "inPlace" | "copy";
 };
 /** One view's graphics chip, from a browser that can read it (BitBrowser). */
 type Chip = { gpuMs: number | null; busy: number | null; MHz: number | null; stale: number | null; /** One-second readings it comes from. */ seconds: number | null };
-export type Measured = { drawn: Drawn; graphics: "page" | "bitbrowser" | null; chips: (Chip | null)[]; visit: Visit; load: Load | null; /** The added-load test only. */ steps?: Steps };
+export type Measured = { drawn: Drawn; graphics: "page" | "bitbrowser" | null; chips: (Chip | null)[]; visit: Visit; load: Load | null; /** BitBrowser's switch for overlapped frames. Null is "not known", never "off". */ overlap?: boolean | null; /** The added-load test only. */ steps?: Steps };
 /** What the page knows of the visit a test ran in, as it began. */
 export type Visit = {
   /** How much softer the page asked for the edges of the view, 0 to 100; null where the browser has no such setting. */
@@ -70,13 +72,17 @@ function visitNow(xr: XR | undefined, tileSmoothing: boolean): Visit {
     tileSmoothing,
   };
 }
+const smoothed = { inPlace: "edges smoothed inside the graphics chip", copy: "edges smoothed with an extra copy of the picture" };
 /** "12 minutes in VR before it · speed test 2 of this visit · …": the visit in plain words. */
-export function visitLine({ visit: v }: Measured) {
+export function visitLine({ visit: v, drawn, overlap, steps }: Measured) {
   return [
     v.vrMinutes === null ? "" : v.vrMinutes + (v.vrMinutes === 1 ? " minute" : " minutes") + " in VR before it",
     "speed test " + v.runInVisit + " of this visit",
     v.foveationAsked === null ? "this browser has no setting for softer edges of view" : "softer edges of view asked for: " + v.foveationAsked + "%",
-    "quick edge smoothing " + (v.tileSmoothing ? "offered" : "not offered") + " by the browser",
+    // BitBrowser never offers a page the quick way, and may well use it itself: there only its own word counts.
+    drawn.resolve ? smoothed[drawn.resolve] : inBitBrowser() ? "" : "quick edge smoothing " + (v.tileSmoothing ? "offered" : "not offered") + " by the browser",
+    // The added-load test says it in a line of its own.
+    typeof overlap === "boolean" && !steps ? "overlapped frames " + (overlap ? "on" : "off") : "",
   ].filter(Boolean).join(" · ");
 }
 
@@ -163,14 +169,18 @@ export class DrawnRun {
     if (parts) this.parts.push(partsOf(await parts));
     this.asked = undefined;
     this.page = same(this.page, page);
-    if (said)
+    if (said) {
+      const samples = oneOf([1, 2, 4] as const, said.samples), resolve = oneOf(["inPlace", "copy"] as const, said.resolve);
       this.told = same(this.told, {
         route: oneOf(["base", "projection"] as const, said.route),
         width: whole(said.width, 8192, 1),
         height: whole(said.height, 8192, 1),
-        samples: oneOf([1, 2, 4] as const, said.samples),
+        samples,
         backend: oneOf(["opengles", "vulkan", "other"] as const, said.backend),
+        // One sample leaves nothing to smooth.
+        ...(resolve && samples !== 1 && { resolve }),
       });
+    }
     this.chips.push(said && {
       // Hundredths of a millisecond, as it says them.
       gpuMs: typeof said.gpuMs === "number" ? within(said.gpuMs / 100, 600) : null, busy: whole(said.gpuPct, 100), MHz: whole(said.gpuMHz, 2000), stale: whole(said.stale, 4000), seconds: whole(said.seconds, 60),
@@ -186,15 +196,15 @@ export class DrawnRun {
   }
   /** One clock for the whole run: the browser's if it measured anything, with nothing where it didn't, else the page's own. */
   finish(rows: ReadoutRow[]): { rows: ReadoutRow[]; more: Measured } {
-    const drawn = { ...(this.page ?? nothing), ...known(this.told ?? nothing) }, { visit, load } = this;
+    const drawn = { ...(this.page ?? nothing), ...known(this.told ?? nothing) }, { visit, load, overlap } = this;
     const steps = this.loops && { steps: { ...this.loops, vr: vrOf(this.working.vr), frameParts: this.parts.some((p) => p) ? this.parts : null, drawOrders: null } };
     // How long it listened is no figure of the chip's.
     if (this.chips.some((c) => c && [c.gpuMs, c.busy, c.MHz, c.stale].some((v) => v !== null)))
       return {
         rows: rows.map((r, i) => ({ ...r, gpuMs: this.chips[i]?.gpuMs ?? null })),
-        more: { drawn, graphics: "bitbrowser", chips: this.chips, visit, load, ...steps },
+        more: { drawn, graphics: "bitbrowser", chips: this.chips, visit, load, overlap, ...steps },
       };
-    return { rows, more: { drawn, graphics: rows.some((r) => r.gpuMs !== null) ? "page" : null, chips: rows.map(() => null), visit, load, ...steps } };
+    return { rows, more: { drawn, graphics: rows.some((r) => r.gpuMs !== null) ? "page" : null, chips: rows.map(() => null), visit, load, overlap, ...steps } };
   }
 }
 
@@ -261,7 +271,8 @@ export function speedReport(r: Readout, more: Measured, choice: { ran: Ran; keep
   // Never a time in VR nobody measured.
   if (more.visit.vrMinutes === null) return;
   const views = isTestMap(r.test), emulated = r.session === "xr-emulated";
-  const load = choice.ran.browser === "bitbrowser" && choice.ran.device in quests ? more.load : null;
+  const headset = choice.ran.browser === "bitbrowser" && choice.ran.device in quests, load = headset ? more.load : null;
+  const { resolve, ...drawn } = more.drawn;
   return {
     v: 4 as const,
     project: "forge" as const,
@@ -281,7 +292,10 @@ export function speedReport(r: Readout, more: Measured, choice: { ran: Ran; keep
     reach: r.reach,
     hz: r.hz === null ? null : Math.round(r.hz),
     refreshSource: r.hz === null ? null : r.hzSource,
-    ...more.drawn,
+    ...drawn,
+    // Both only as BitBrowser said them. Left out, they read as "not known".
+    ...(headset && resolve && { resolve }),
+    ...(headset && typeof more.overlap === "boolean" && { overlapFrames: more.overlap }),
     foveationAsked: more.visit.foveationAsked,
     tileSmoothing: more.visit.tileSmoothing,
     warmupS: Math.round(r.warmupS * 10),
@@ -308,7 +322,7 @@ export function speedReport(r: Readout, more: Measured, choice: { ran: Ran; keep
 export function stepsReport(r: Readout, more: Measured, choice: { ran: Ran }, build = runningBuild()) {
   const whole = more.steps && speedReport(r, more, { ...choice, keep: false }, build);
   if (!whole || !more.steps || r.mapName !== "bellwater640" || r.rows.length !== 12) return;
-  const { keep: _, rows, ...top } = whole, { loops, loopsFrom, vr, frameParts, drawOrders } = more.steps;
+  const { keep: _, overlapFrames: __, rows, ...top } = whole, { loops, loopsFrom, vr, frameParts, drawOrders } = more.steps;
   // An amount can only have been measured by a browser that times graphics.
   if (loopsFrom === "measured" && !more.graphics || loops.length !== 3) return;
   const headset = choice.ran.browser === "bitbrowser" && choice.ran.device in quests;
@@ -327,7 +341,7 @@ export function stepsReport(r: Readout, more: Measured, choice: { ran: Ran }, bu
 export function orderReport(r: Readout, more: Measured, drawOrders: Order[] | null, choice: { ran: Ran }, build = runningBuild()) {
   const whole = drawOrders && more.graphics === "bitbrowser" && r.mapName === "bellwater640" && speedReport(r, more, { ...choice, keep: false }, build);
   if (!whole) return;
-  const { keep: _, rows: __, ...top } = whole;
+  const { keep: _, rows: __, overlapFrames: ___, ...top } = whole;
   return { ...top, v: 8 as const, test: "order" as const, map: "bellwater640" as const, graphics: "bitbrowser" as const, drawOrders };
 }
 /** The smaller-picture test's: what is said of its first part, then each part's picture and its three views. */
@@ -335,7 +349,7 @@ export function sizeReport(r: Readout, more: Measured, parts: readonly SizePart[
   const sent = sizeSent(parts), [first] = parts;
   const whole = sent && r.mapName === "bellwater640" && speedReport(r, { ...more, drawn: first.drawn, visit: first.visit, graphics: "bitbrowser" }, { ...choice, keep: false }, build);
   if (!whole) return;
-  const { keep: _, rows: __, ...top } = whole;
+  const { keep: _, rows: __, overlapFrames: ___, ...top } = whole;
   return { ...top, load: null as Load | null, v: 9 as const, test: "size" as const, map: "bellwater640" as const, graphics: "bitbrowser" as const, ...sent };
 }
 export type SizeReport = NonNullable<ReturnType<typeof sizeReport>>;

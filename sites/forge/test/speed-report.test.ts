@@ -185,6 +185,11 @@ it("says how long VR had been on, which run it was, and what was asked of the br
   expect(second.visit.runInVisit).toBe(first.visit.runInVisit + 1);
   expect(visitLine({ ...first, visit: { ...first.visit, runInVisit: 2 } })).toBe(
     "12 minutes in VR before it · speed test 2 of this visit · softer edges of view asked for: 50% · quick edge smoothing offered by the browser");
+  const said = (more: object, drawn: object = {}) => visitLine({ ...first, ...more, drawn: { ...first.drawn, ...drawn } }).split(" · ").slice(3);
+  expect(said({ overlap: true }, { resolve: "inPlace" })).toEqual(["edges smoothed inside the graphics chip", "overlapped frames on"]);
+  expect(said({ overlap: false }, { resolve: "copy" })).toEqual(["edges smoothed with an extra copy of the picture", "overlapped frames off"]);
+  vi.stubGlobal("navigator", { userAgent: bitAgent });
+  expect([said({ overlap: null }), said({ overlap: true, steps: {} })]).toEqual([[], []]);
   // A browser without the setting gives null there, whatever three was told.
   session.renderState = { baseLayer: { fixedFoveation: null } };
   vi.advanceTimersByTime(400 * 60000);
@@ -208,6 +213,35 @@ it("asks a browser nothing in a made-up headset, and doesn't wait for ever for o
   const real = new DrawnRun(xr({ z: 1680, w: 1760 }), true, false);
   await view(real);
   expect(real.finish([row("map")]).more.drawn).toMatchObject({ route: "base", samples: null, backend: null });
+});
+
+it("says how BitBrowser smooths edges, only in its own words and only where there is something to smooth", async () => {
+  vi.useFakeTimers();
+  const measured = async (...more: object[]) => {
+    says(...more.map((m) => ({ ...answer, ...m })));
+    const run = new DrawnRun(xr({ z: 1680, w: 1760 }), false, false);
+    for (const _ of more) await view(run);
+    return run.finish(more.map(() => row("fires"))).more;
+  };
+  expect((await measured({ resolve: "inPlace" })).drawn).toMatchObject({ samples: 4, resolve: "inPlace" });
+  // One missed word is no change.
+  expect((await measured({ samples: 2 }, { samples: 2, resolve: "copy" })).drawn).toMatchObject({ samples: 2, resolve: "copy" });
+  for (const none of [{}, { resolve: null }, { resolve: "tile" }, { resolve: "inPlace", samples: 1 }]) expect((await measured(none)).drawn).not.toHaveProperty("resolve");
+});
+
+it("sends the smoothing with every report and overlapped frames with a speed test, and leaves out what isn't known", () => {
+  const more: Measured = { ...plain, drawn: { ...plain.drawn, resolve: "copy" }, overlap: false };
+  // As a real run at a known rate has them: BitPulse takes no such report without its frames' refreshes.
+  const paced = { ...views, rows: views.rows.map((r) => ({ ...r, refreshes: [428, 2, 0, 0] as [number, number, number, number] })) }, sent = speedReport(paced, more, no, build)!;
+  expect(sent).toMatchObject({ resolve: "copy", overlapFrames: false });
+  expect(sent.rows.map((r) => r.at(-1))).toEqual(route.map(() => [428, 2, 0, 0]));
+  for (const [m, r] of [[plain, ran], [{ ...plain, overlap: null }, ran], [more, { ...ran, browser: "meta_quest" as never }], [more, { ...ran, device: "desktop" as never }]] as const) {
+    const body = speedReport(views, m, { ran: r, keep: false }, build)!;
+    expect(["resolve" in body, "overlapFrames" in body]).toEqual([false, false]);
+  }
+  const steps = orderViews.flatMap(([place]) => threeWays.map((way) => ({ place, ...way, frames: 576, calls: 120, triangles: 230000, gpuMs: 10.2, MHz: 492, busy: 87, seconds: 7 })));
+  const order = orderReport({ ...views, rows: [] }, { ...more, graphics: "bitbrowser" }, waysSent(steps), no, build)!;
+  expect([order.resolve, "overlapFrames" in order]).toEqual(["copy", false]);
 });
 
 it("stops where the picture changes size between views", async () => {
