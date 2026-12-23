@@ -2672,7 +2672,8 @@ one looks is worth building into BitBrowser; under a tenth, we have to draw less
 The steps are in point 5d of [the short list](owner-checklist.md). It has been tried in a made-up headset only.
 
 - **Right:** a new river runs into a lake or the sea without an edge, and a rock beside it stops you and carries you.
-- **Known, comes later:** the join can open again when you sculpt right beside it, older worlds keep their old joins, and the sea
-  rolls only where the whole map is one sea.
+- **New since 2026-12-23, Forge 3322ed6f:** the join stays closed when you sculpt right beside it, **Mend rivers and lakes** under
+  **Water** joins an older world in one press, and the sea rolls beside rivers and ponds.
+- **Known:** a thin light blue line sometimes crosses the water where a river's current ends, and **Steep crests** changes little.
 
 **Say:** what still looks wrong, best with a picture.
