@@ -53,7 +53,8 @@ context is restored.
   XR-compatible loss, so the headset path is judged by the calls made (`makeXRCompatible`, a new layer), and a Quest
   check confirms it on the headset.
 
-**2026-12-23, seen at the start of a page:** on the owner's desktop (NVIDIA) Chrome loses a page's drawing context about 25 ms after
-it is made and gives it back a second later. No page code asks for it. Its driver and library match, so the cause that
-`trials/hands-over-menu.mjs` names no longer holds. Forge draws whole after it, on a flat screen. Open: what somebody sees who enters
-VR within that second, and whether other computers do the same. The desktop's session is trying a bare page.
+**2026-12-23, seen at the start of a page:** on the owner's desktop (NVIDIA) Chrome lost a page's drawing context about 25 ms after
+it was made and gave it back a second later. **It comes from the trials' own switch, not from our pages.** With
+`--enable-features=Vulkan` a bare page with one canvas lost it in 20 of 20 starts, without it in 0 of 5, still on the same card through
+`--use-angle=vulkan`. Chrome's log says "Failed to initialize vulkan surface": without a window it falls back. People don't start
+Chrome that way, so most likely nobody sees it; an ordinary window was not tried. The switch could go from the trials.
