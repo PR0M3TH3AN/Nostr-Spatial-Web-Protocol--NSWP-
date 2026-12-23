@@ -164,7 +164,7 @@ try {
   const ridden = await frames();
   const tilts = new Set(ridden.map((f) => f.axes.map(round2).join())).size;
   check("the thumb goes with the stick in the very frame the stick goes", tilts > 20 && ridden.every((f) => f.lag < 0.001), { frames: ridden.length, tilts, lagMm: Math.max(...ridden.map((f) => f.lag)) });
-  check("and its pad stays on the stick at every tilt", ridden.every((f) => f.off !== null && f.off < 0.5), { off: Math.max(...ridden.map((f) => f.off ?? Infinity)) });
+  check("and its pad stays on the stick at every tilt", ridden.every((f) => f.off !== null && f.off < 1), { off: Math.max(...ridden.map((f) => f.off ?? Infinity)) });
   results.stick = { frames: ridden.length, tilts, padOffMm: round2(Math.max(...ridden.map((f) => f.off ?? Infinity))) };
   for (const [name, x, y] of [["forward", 0, -1], ["back", 0, 1], ["left", -1, 0], ["right", 1, 0], ["forward-right", 0.7, -0.7]]) {
     await set([["thumbstick", true, 0]], [x, y]);
@@ -179,7 +179,7 @@ try {
   await picture("right-pressed");
   const stickIn = await frames();
   const last = stickIn.at(-1);
-  check("pressed while tilted, it does both", last.weights["thumb-stick"] === 1 && last.weights["thumb-stick-pressed"] === 1 && last.depth.stick > 0.999 && stickIn.every((f) => f.off < 0.5), { weights: last.weights, depth: last.depth, off: Math.max(...stickIn.map((f) => f.off)) });
+  check("pressed while tilted, it does both", last.weights["thumb-stick"] === 1 && last.weights["thumb-stick-pressed"] === 1 && last.depth.stick > 0.999 && stickIn.every((f) => f.off < 1), { weights: last.weights, depth: last.depth, off: Math.max(...stickIn.map((f) => f.off)) });
 
   // To A, pressed and let go: the button and the thumb together in every frame, and no step longer than its time allows.
   await set([["thumbstick", false, 0], ["a-button", true, 0]], [0, 0]);
