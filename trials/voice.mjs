@@ -84,6 +84,8 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 try {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
   await ctx.addInitScript(`window.__nswpTrial = { gate: true }; ${NO_ICE}`);
+  // Somebody who chose casual here: a click on the figure talks to it. A new visitor starts the intense way (2026-12-18).
+  await ctx.addInitScript(() => { try { localStorage.setItem("nswp:fps", "0"); } catch { /* a page that keeps nothing */ } });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));

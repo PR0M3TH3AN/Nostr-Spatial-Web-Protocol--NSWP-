@@ -62,6 +62,9 @@ const browser = await pw.chromium.launch({ channel: "chrome", headless: true, ar
 async function open(phone, headset = false) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1100, height: 700 } }) });
   await ctx.addInitScript(`window.__nswpTrial = { gate: true };`);
+  // Somebody who chose casual here: the kit starts a new visitor at a desk the intense way since 2026-12-18, where a
+  // figure is faced and F talks to it, and pointing at it says nothing. This desk is tried casual first, then intense.
+  if (!phone && !headset) await ctx.addInitScript(() => { try { localStorage.setItem("nswp:fps", "0"); } catch { /* a page that keeps nothing */ } });
   if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) =>
     ws.onMessage((m) => {
@@ -124,6 +127,7 @@ try {
   // ---- A casual desk, then an intense one.
   {
     const { ctx, page, errors, until, ev, onScreen, figure, talk, line } = await open(false);
+    check("desk: they move the casual way, as they chose", await ev(() => window.__nswpTest.moving()) === "casual", await ev(() => window.__nswpTest.moving()));
     const f = await onScreen(await figure());
     check("desk: the figure is in view", f.ahead && f.x > 0 && f.x < 1100 && f.y > 0 && f.y < 700, f);
     await page.mouse.move(f.x, f.y);
@@ -180,11 +184,22 @@ try {
     await page.waitForTimeout(500);
     const before1 = await talk();
     const left = new Promise((done) => page.on("framenavigated", (fr) => fr === page.mainFrame() && done(fr.url())));
+    // The trip may take the page away before a timer or a frame of it runs (seen 2026-12-22), so nothing here waits: the
+    // page says how the panel stands in the same turn as the key, after the kit has heard it, and again as it is asked to
+    // leave. To the console, which needs no answer.
+    const after = [];
+    page.on("console", (m) => m.text().startsWith("panel-now ") && after.push(JSON.parse(m.text().slice(10))));
+    await ev(() => {
+      const tell = (at) => console.info(`panel-now ${JSON.stringify({ at, ...window.__talk.describe() })}`);
+      addEventListener("keydown", (e) => { if (e.code === "Digit1") tell("key"); });
+      addEventListener("beforeunload", () => tell("leaving"));
+    });
     await page.keyboard.press("Digit1");
-    const after1 = await ev(() => window.__talk.describe()).catch(() => null);
     const went = await Promise.race([left, page.waitForTimeout(15000).then(() => null)]);
     const crossing = went ? "navigated" : await ev(() => window.__nswpTest.crossing?.()).catch(() => null);
-    check("desk: a number key chooses nothing in the conversation; the bar has it (its 1 starts the trip)", before1.open && !!after1 && after1.open && after1.says === before1.says && after1.marked === before1.marked && (!!went || (crossing && crossing !== "none")), { before1, after1, went, crossing });
+    // The trip may end the talk by taking them away from it. What the key must not do is say a line or move the mark.
+    const asBefore = (a) => a.says === before1.says && a.marked === before1.marked;
+    check("desk: a number key chooses nothing in the conversation; the bar has it (its 1 starts the trip)", before1.open && after[0]?.open === true && after.every((a) => !a.open || asBefore(a)) && (!!went || (crossing && crossing !== "none")), { before1, told: after.map((a) => a.at), first: after[0] ?? null, changed: after.find((a) => a.open && !asBefore(a)) ?? null, went, crossing });
     check("desk: no page errors", errors.filter((e) => !e.startsWith("navigated to")).length === 0, errors);
     await ctx.close();
   }

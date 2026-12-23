@@ -4,16 +4,16 @@
   document whats left in the bioms and save it for later or make subagents take on the tasks and move over to the water
   system we talked about."
 - **Who:** the Forge session, with a helper for one group of plants at a time.
-- **State (2026-12-22):** the tools for new plants and the first three jungle plants are built, not merged. Ground plants
-  are being made by a helper. The rest is written down here for later, while the Forge session works on
-  [the water](forge-water.md).
+- **State (2026-12-22):** seven jungle plants are built and stand in the test map Palm Bay, live since the evening (Forge
+  c59d5a9d). The next release opens them, and the rolling sea, for everybody's own worlds (merged, not live yet). The rest
+  is written down here for later, while the Forge session works on [the water](forge-water.md).
 - **Related:** [the whole plan for plants, biomes and sizes](forge-vegetation-and-models.md). This page only says how far it
   is and what comes next.
 
-## Built, waiting to be merged
+## Built
 
 - **The plant generator**, as a recipe of numbers: trunk, crown of leaves, how much each varies. No two alike.
-- **Coconut palm, tree fern and banana**, near, middle and far.
+- **Coconut palm, tree fern, banana, bamboo, sword fern, long grass and elephant ear**, near, middle and far.
 - **Far plants as pictures of themselves**, with a limit on how much memory all those pictures may take (about 22 MB).
 - **Real sizes** for oak, pine, fern, grass and the new plants. Saved worlds keep their trees as they are.
 
@@ -21,8 +21,8 @@
 
 | # | Biome | Plants there | Plants missing | Also missing |
 |---|---|---|---|---|
-| 1 | Tropical coast | coconut palm | sea grape, beach grass, low bushes | reef rocks, a wet beach (with the water) |
-| 2 | Deep jungle | tree fern, banana; being made: ground fern, long grass, broad leaves, maybe bamboo | kapok with its wide roots, two or three canopy trees, hanging vines | mud, roots over the ground, fallen logs, leaf litter |
+| 1 | Tropical coast | coconut palm, long grass | sea grape, beach grass, low bushes | reef rocks, a wet beach (with the water) |
+| 2 | Deep jungle | tree fern, banana, bamboo, sword fern, long grass, elephant ear | kapok with its wide roots, two or three canopy trees, hanging vines | mud, roots over the ground, fallen logs, leaf litter |
 | 3 | Overgrown facility | from the jungle | ivy, moss, weeds in cracks, young trees | growing on walls, fences and roofs; broken concrete, pipes, cables, puddles |
 | 4 | Old forest | oak, pine, fern, grass | birch, bramble, mushrooms, flowers | mossy boulders, stumps |
 | 5 | The zone | none | bare birch and poplar, dead pine, tall dry grass, reeds | marsh water, rust |
@@ -35,7 +35,8 @@ A biome is ready when it can be painted as one ecosystem, looks right from close
 
 ## The order
 
-1. **Merge what is built**, in rounds. A Forge that can open the new plants must be live before anyone can plant them.
+1. **Release what is built.** Done but for going live: the Forge that is live can open the new plants, and the next one lets
+   everybody plant them.
 2. **Canopy trees:** kapok and two more. A jungle needs a roof. The generator learns branches and wide roots here, and
    birch, poplar, aspen and spruce follow from the same work.
 3. **Bushes and beach plants:** sea grape, beach grass, low bushes. This finishes the coast's plants.
@@ -61,6 +62,8 @@ A biome is ready when it can be painted as one ecosystem, looks right from close
 
 ## Known gaps
 
+- **Oak trunks grow too thick with height.** A full-size oak on Palm Bay's ridge has a trunk of about two metres (the
+  orchestrator, 2026-12-22). The trunk need not grow as fast as the height.
 - **On the skyline** the new plants still show as oak-shaped lumps (`sites/forge/src/horizon.ts`).
 - **A dense wood has not been measured on a Quest.** Do that with pictures against solid shapes before a real map gets one.
 - **Far trees have not been seen in a headset.** Look for edges that shimmer when the head moves, a visible change on the

@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { READ_BY, readersOf, readTests } from "../../../scripts/check-changed.mjs";
+import { PARITY_READS, READ_BY, readersOf, readTests } from "../../../scripts/check-changed.mjs";
 
 const root = join(__dirname, "..", "..", "..");
 
@@ -30,6 +30,15 @@ describe("check:changed", () => {
 
   it("would have run bridge.test.ts for #1799's change to the kit's index.ts, from the repository's own tests", () => {
     expect(readTests(["packages/sdk/src/index.ts"])).toContain("packages/sdk/test/bridge.test.ts");
+  });
+
+  it("holds a pull request to the template's page for the files that check reads, each there and named in it", () => {
+    const parity = readFileSync(join(root, "scripts/template-parity.mjs"), "utf8");
+    expect(PARITY_READS).toContain("sites/shared/world.ts");
+    for (const file of PARITY_READS) {
+      expect(existsSync(join(root, file)), file).toBe(true);
+      if (!file.endsWith("template-parity.mjs")) expect(parity, file).toContain(`"${basename(file)}"`);
+    }
   });
 
   it("names only tests that are there and do read the file", () => {
