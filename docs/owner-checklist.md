@@ -3,7 +3,7 @@
 Everything that waits on the owner, in one place. Each point says what it is, why it matters, exactly what to do, and what
 follows. The orchestrator keeps it current. Nothing secret is written here.
 
-Last updated: 2026-12-23, 10:50. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
+Last updated: 2026-12-23, 12:00. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
 While you are busy, the rest goes on without you.
 
 ## In the headset, next time you wear it (about 30 minutes)
@@ -121,10 +121,6 @@ You never type an address on the Quest: each step names the menu or button.
   Your laptop, desktop and headset share one home connection, and Agents sends everything as private messages. Today a home may
   send 30 a minute; it would be 120, with at most 20,000 a day. Tested, nothing is deleted, and one step takes it back. With a no,
   Agents stays slower when a lot is going on.
-- [ ] **13. May the desktop's Agents helper be updated and restarted once more?** Answer the orchestrator: "Yes, update it" or "Not
-  now". The relay that shut down for good comes off its list, and messages keep arriving even if BitRelay is ever restored from an
-  older backup. Your laptop's helper has run it since this morning. The desktop's changes only once all of its tests are green
-  there too. It takes a few seconds, and the old version is kept. With a no, all works as it does today.
 - [ ] **14. Answer BitPulse in its own chat: "Yes, all of it", "The first two", "Only the first" or "Not now".** One answer for three
   updates, each going live once it is ready:
   1. The direct way for your sessions to read their own app's figures, which you asked for. It adds four empty tables; the orchestrator
@@ -146,6 +142,12 @@ You never type an address on the Quest: each step names the menu or button.
 The older Quest checks are all in [owner-quest-checks.md](owner-quest-checks.md). They wait as long as you like.
 
 ## Answered
+
+2026-12-23, around midday:
+
+- [x] The desktop's Agents helper is updated to the version your laptop runs, and stops making up suggestions ("Yes update the desktop
+  helper").
+- [x] The desktop builds BitBrowser's updated engine in the night to 24 December, alone from about 22:00 ("Yes update engine").
 
 2026-12-23, in the night:
 
