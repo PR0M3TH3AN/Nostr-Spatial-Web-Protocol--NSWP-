@@ -3,7 +3,7 @@
 Everything that waits on the owner, in one place. Each point says what it is, why it matters, exactly what to do, and what
 follows. The orchestrator keeps it current. Nothing secret is written here.
 
-Last updated: 2026-12-23, 18:00. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
+Last updated: 2026-12-23, 18:15. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
 While you are busy, the rest goes on without you.
 
 ## In the headset, next time you wear it (about 30 minutes)
@@ -37,9 +37,8 @@ You never type an address on the Quest: each step names the menu or button.
   should light up, and a press should put the menu away. The menu opens a little nearer your hand there. Does that look right? Close
   and reopen any BitPortal page that was still open first.
 - [ ] **5c. The Forge: how much does sharpness cost?** (Quest check 127, about four minutes, in BitBrowser; live since 2026-12-23, Forge
-  8a6d9c05). **Please wait with this one** until BitBrowser has a mended build with
-  speed reports. This is the test that helps most then. It shows whether a slightly less sharp picture would make BitBrowser
-  smooth, or whether we have to draw less.
+  8a6d9c05). **You can do this one now,** right after the two starts of point 2, with that same build. It shows whether a slightly less
+  sharp picture would make BitBrowser smooth, or whether we have to draw less.
   1. First, in BitBrowser: Settings → Display → "Smoother edges in VR worlds". Only read whether it says 2x or 4x, and tell the
      orchestrator. Don't change it.
   2. Close BitBrowser completely and open it again. Leave Agents closed until the test is over.
@@ -72,15 +71,16 @@ You never type an address on the Quest: each step names the menu or button.
 
   Say what still looks wrong, best with a picture.
 - [ ] **5f. The Forge: the speed test with a river mouth and a lake** (Quest check 130, about three minutes, in BitBrowser; live since
-  2026-12-23, Forge 02f9c112). **Please wait with this one, and with the Forge's other speed tests:** the BitBrowser build with speed
-  reports is withdrawn, because it crashed at the start on your Quest. The orchestrator tells you when a mended one is out. The test
-  shows what the new water costs on your Quest. If it costs too much, that is what we make cheaper next.
-  1. Do all of the Forge's speed tests with that one mended build. Results from two builds can't be compared.
+  2026-12-23, Forge 02f9c112). **You can do this one now too, after 5c,** if you feel like it. It shows what the new water costs on your
+  Quest. If it costs too much, that is what we make cheaper next. It needs two runs, about six minutes together, because one run can
+  be off by more than what we look for.
+  1. Don't update BitBrowser between 5c and this one, nor between its two runs. Results from two builds can't be compared.
   2. Close BitBrowser completely and open it again. Leave Agents closed until the test is over.
   3. Open the Forge and go into VR. Raise your left hand, press the Forge's button on your wrist, then the tab **My Worlds**.
   4. Scroll down to **Performance tests** and press **Trees, land and sea · Palm Bay 640 m**. That is the only press it needs.
   5. It takes you to twelve places by itself, a few seconds at each. Look straight ahead and leave the menu closed. The result sends
      itself.
+  6. When it is done, press **Run it again** once.
 
   Say whether it said that it was sent, and at which place it felt worst.
 - [ ] **5g. The Forge: settings for one water, and a brush that spares what is far away** (Quest checks 133 and 134, five minutes; live
@@ -144,9 +144,6 @@ You never type an address on the Quest: each step names the menu or button.
   - **B:** it stays as it is, and you walk to the computer each time.
 
   It can wait; nothing stops without your answer.
-- [ ] **14. May BitRelay's front page with its counting notice go live?** You allowed the counts, and all checks have passed. BitRelay's
-  session was stopped by a safeguard of the app and needs your word in its own chat: "Yes, go live" or "Not now". The orchestrator is
-  for it. Going back takes one step.
 
 ## Not ready yet, nothing to do
 
@@ -188,6 +185,7 @@ only you can see or try.
 
 2026-12-23, in the afternoon:
 
+- [x] BitRelay's front page with its counting notice: yes, in BitRelay's own chat. Live since 22:32 UTC, and its first counts have arrived.
 - [x] BitBrowser's safeback build opens on your Quest ("The main APK download worked on the Quest. I didn't try the backup option").
 - [x] Google's Android 11 test image and its licence, for the desktop: yes ("Yes accept the Google license").
 - [x] BitAgents, Files and Wallet are to be everywhere, with all functions: [the rule](plans/files-money-and-agents-everywhere.md).
