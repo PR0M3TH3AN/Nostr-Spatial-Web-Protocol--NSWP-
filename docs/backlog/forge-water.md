@@ -171,6 +171,8 @@ both kinds at once: an island in a rolling sea, with still lakes, ponds and rive
    beside a river's own water, near land, or where a sea ends. `trials/forge-sea-floats.mjs` compares what is drawn with where things float.
    On a laptop the graphics time doesn't change measurably.
 4. **Dark specks** in shallow water near the beach.
+   **Mended 2026-12-23, not live yet and not tried on a Quest.** They were clouds, mirrored by every small ripple. Now they follow the waves and are soft.
+   The light blue line at a river's end is mended with them: the lake's or sea's waves stopped at the edge of the current, a step of up to a third of a metre.
 5. **Round 2:** point at a water, make it sea or lake, and give it settings of its own (world format 18, which a release before it has to read first).
 
 A mouth and a lake go into the next speed test, so that a Quest gives the real cost.
