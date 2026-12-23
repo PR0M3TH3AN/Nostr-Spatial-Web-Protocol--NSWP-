@@ -108,6 +108,15 @@ export const FOREARM = {
    */
   menu: { along: 0.103, edge: 0.031, lift: 0.0265, around: -13, tip: -11.5 },
   /**
+   * The open menu on the edge toward the hand that presses (the little finger's with the palm up, the thumb's with the
+   * back up; docs/backlog/arch-covered-by-the-menu.md): its bar's keys stood before the arch and the world's tile, which
+   * only the eyes saw free. There it is slid along the forearm toward the hand, until its bar ends this far up it from
+   * the wrist (`end`), and stands this much farther out (`out`), so that the fingers don't cover the bar. Measured with
+   * one to six keys: the least with both buttons free and every key seen. Not where the menu stands up over the arm
+   * rather than beside it (its up more than `over` upward): slid there, it would be behind the hand.
+   */
+  aside: { end: 0.008, out: 0.045, over: 0.55 },
+  /**
    * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
    * other edge must be seen above the one the menu is on before it moves there.
    */
@@ -129,6 +138,8 @@ export type ArmEdge = "thumb" | "little";
 export interface ArmKept {
   seen: ArmFace;
   edge: ArmEdge;
+  /** While the menu is open: how wide the bar is that it was slid aside for (`FOREARM.aside`), or 0 where it wasn't. */
+  aside?: number | null;
 }
 
 /** Where the arch and the menu go on a forearm, in the room. Every way is a unit vector. */
@@ -142,6 +153,8 @@ export interface ArmPlace {
   /** Across the forearm, in its plane, toward the edge the menu is beside (`edge`): up, as the eyes see it. */
   out: Vec3;
   edge: ArmEdge;
+  /** As in `ArmKept`: null while no menu is open. */
+  aside: number | null;
   /** Where the arch goes, and where the world's tile goes beside it, toward the elbow. */
   tiles: Vec3;
   world: Vec3;
@@ -182,8 +195,11 @@ const armTurned = (a: Vec3, b: Vec3, degrees: number): { a: Vec3; b: Vec3 } => {
  * and `edge`): the other face is taken only once it is turned `turnOver` past edge-on to the eyes, and the other edge
  * once it is seen that much higher, so nothing flickers between them; on the other face the edge is chosen
  * afresh. Which face and which edge are the only things the eyes choose: the plane and its turn are the forearm's.
+ *
+ * `bar`, while the menu is open, is how wide its bar is on the arm, in metres (0 without one). Whether the menu is slid
+ * aside, and for how wide a bar, is settled as it opens or changes sides, and kept: it never slides under a press.
  */
-export function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?: ArmKept): ArmPlace {
+export function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?: ArmKept, bar?: number): ArmPlace {
   // The grip's x, out of the left palm and into the right; its y from z and x (x × y = z).
   const x: Vec3 = side === "left" ? grip.palm : [-grip.palm[0], -grip.palm[1], -grip.palm[2]];
   const z = grip.z;
@@ -218,9 +234,12 @@ export function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?
   const m = FOREARM.menu;
   // Round the forearm, both ways turned together; then tipped about its own right, its foot where it was.
   const round = armTurned(top, out, m.around);
-  const foot = armOff(armOff(armOff(wrist, elbow, m.along), round.b, m.edge), round.a, m.lift);
   const tipped = armTurned(round.b, round.a, m.tip);
-  return { wrist, elbow, top, seen, out, edge, tiles, world, arch: flat, menu: { foot, right, up: tipped.a, face: tipped.b } };
+  const a = FOREARM.aside;
+  const stays = was?.seen === seen && was.edge === edge ? was.aside : null;
+  const aside = bar === undefined ? null : (stays ?? ((seen === "inside") === (edge === "little") && tipped.a[1] <= a.over ? bar : 0));
+  const foot = armOff(armOff(armOff(wrist, elbow, aside ? a.end - aside / 2 : m.along), round.b, aside ? m.edge + a.out : m.edge), round.a, m.lift);
+  return { wrist, elbow, top, seen, out, edge, aside, tiles, world, arch: flat, menu: { foot, right, up: tipped.a, face: tipped.b } };
 }
 
 /** The line said once, the first time a visitor is in a headset: how to find the menu. */

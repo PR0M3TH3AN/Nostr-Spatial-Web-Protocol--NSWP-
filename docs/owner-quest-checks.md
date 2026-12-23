@@ -2501,8 +2501,10 @@ in the Forge's own toolbar at the top, and say that it went too soon.
 4. **Now with your hand before your chest.** Put the menu away. Hold your left hand in front of your chest, palm up, and open the
    menu with the arch. Then point at the arch with your right hand and see what lights up, before you press.
    - **Right:** the arch lights, and a press puts the menu away.
-   - **Wrong, and we expect it here:** a key of the menu lights instead, often the one for the room. Don't press that one: it takes
-     you into the room, or out of it. A mend is being drawn, so we want to know how often you meet this.
+   - **Wrong, and we expect it until the kit after 0.176.0:** a key of the menu lights instead, often the one for the room. Don't
+     press that one: it takes you into the room, or out of it.
+   - **From that kit on:** the menu opens nearer your left hand here, past the wrist, and a little farther from the arm. Say whether
+     that looks right, and whether your fingers hide any of its keys.
 5. The same once more: look at the back of your left wrist, let the arm hang for a moment, and then do step 4 again.
 
 **Say:** whether anything sits wrong in any of the four, whether the smallest words can be read, whether either button is hard

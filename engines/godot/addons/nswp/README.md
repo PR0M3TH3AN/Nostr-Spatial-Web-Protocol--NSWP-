@@ -204,7 +204,9 @@ func _ready() -> void:
   hand's trigger on the arch opens the kit's own console lying flat beside
   the forearm in its plane, at 0.3 of its size, turning with the arm and
   never toward the eyes, where the kit says (`armPlace`, engine script 30,
-  from each grip's `along`); on the
+  from each grip's `along`). On the side toward the hand that presses it
+  opens slid toward the arm's own hand, so that it isn't before the arch
+  (engine script 33). On the
   world's tile, the world's own tabs, or the world's press
   (`world_menu_pressed`). The arch again, or Close, puts it away, and so does
   turning the palm back down. No controller button opens it: B, Y and every

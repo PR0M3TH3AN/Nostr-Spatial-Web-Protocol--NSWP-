@@ -42,6 +42,10 @@ let armKeeper = createArmKeeper();
 let handsInUse = createHandsInUse();
 /** The face of the arm's forearm seen in the last answer and the edge its menu was beside, and on which arm (`armPlace`'s `was`). */
 let armSeen: { on: string; kept: ArmKept } | undefined;
+/** How wide the open menu's bar is on the arm, in metres, or undefined while no menu is open (`armPlace`'s `bar`). */
+let armBar: number | undefined;
+/** Said by the engine's console (engine-console.ts) each time it answers. */
+export const sayArmBar = (wide: number | undefined): void => void (armBar = wide);
 let saidArm = false;
 let handsControls: Controls | undefined;
 
@@ -152,7 +156,8 @@ export interface HandsAnswer extends Intent {
    * its way out `top`) and turns with it, never toward the eyes: the arch at `tiles` and the world's tile at `world`,
    * each turned by `arch` (`right`, `up` toward the thumb's side, `face`); the menu beside the forearm, its lower
    * edge's middle at `menu.foot`, turned by `menu.right`, `up` and `face`, at `kit().armMenu.scale`. Draw them there,
-   * as every world of the kit's own does.
+   * as every world of the kit's own does. `aside` (engine script 33) is null until the menu is known to
+   * be open: only then is `menu.foot` where it opens, so draw a menu just opened from the first answer with a number.
    */
   armPlace?: ArmPlace;
 }
@@ -193,8 +198,8 @@ export function hands(input: string): string {
     answer.armDropped = step.dropped;
     const g = step.arm ? grips.find((x) => x.side === step.arm) : undefined;
     if (g?.z) {
-      const place = armPlace({ at: g.at, palm: g.palm, z: g.z }, g.side, head, armSeen?.on === g.side ? armSeen.kept : undefined);
-      armSeen = { on: g.side, kept: { seen: place.seen, edge: place.edge } };
+      const place = armPlace({ at: g.at, palm: g.palm, z: g.z }, g.side, head, armSeen?.on === g.side ? armSeen.kept : undefined, armBar);
+      armSeen = { on: g.side, kept: { seen: place.seen, edge: place.edge, aside: place.aside } };
       answer.armPlace = place;
     } else armSeen = undefined;
     tellOfArm();

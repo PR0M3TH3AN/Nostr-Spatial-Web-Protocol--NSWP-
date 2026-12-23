@@ -2,8 +2,8 @@
 
 - **Found:** 2026-12-23, by the NSWP builder, while mending the trial `arm-place` for kit 0.176.0. Not yet reported by a person.
 - **Who:** the NSWP builder (`packages/sdk/src/arm-up.ts`; `console.ts`; the Godot add-on places by the same sums).
-- **State (2026-12-23):** in kit 0.176.0. Pictures of today and of two ways to mend it are with the orchestrator. It is the
-  owner's look, so nothing is built before a word on the pictures.
+- **State (2026-12-23):** built on `menu-slides-off-the-arch`, for the kit after 0.176.0. The orchestrator chose the way from the
+  pictures. It is the owner's look: the new pictures go to the orchestrator before the merge.
 - **Related:** [headset-menu-on-the-arm](headset-menu-on-the-arm.md); the owner's Quest check 119.
 
 ## What happens
@@ -42,20 +42,44 @@ the places round the usual one for the pressing hand:
 | Menu 2 cm farther from the arm | 43% | 43% | 40% | 40% |
 | Menu at its height before 0.176.0 | 68% | 68% | 68% | 68% |
 
-## What to do
+## What was built
 
-Slide the menu along the forearm, on this side of the arm only, far enough for the bar to clear both buttons: 11 to 14 cm, by how
-many keys the bar has. Its words stay upright, and on the other side it stays exactly where the owner set it.
+Two ways were drawn. Toward the elbow, most of the menu is out of view, beside the body. Toward the hand, the whole sheet is in
+view beside the hand; that one was chosen, with a distance outward so that the fingers don't hide the bar. `FOREARM.aside` in
+`packages/sdk/src/arm-up.ts`:
 
-Which way, from the pictures (the Gallery's five keys, 12 cm):
+- **Only on the side toward the hand that presses:** the little finger's edge with the palm up, the thumb's with the back up. On the
+  other side the menu is where the owner set it, to the last digit.
+- **Slid by the bar's own width,** until the bar ends 8 mm up the arm from the wrist, and 4.5 cm farther out. With one to six keys
+  that is about 10 to 17 cm.
+- **Settled as the menu opens** or changes sides, and kept. A key more on the bar, or the hand turned a little, doesn't slide it.
+- **Not where the menu stands up over the arm** (the owner's drawing, thumb up with the back of the hand seen). Slid there, it
+  would be behind the hand. With the thumb almost straight up its bar still lies before the arch there, as in 0.176.0.
+- **A line said while it is open** ("You are in the room", with its More) stays beside the arch, where it stood before. It went
+  along with the menu at first, and its end was behind the fingers.
+- **Godot** places by the same sums. It draws the sheet and the bar as one picture, with bare room beside the bar, so a ray that
+  meets a button through that bare room is the button's.
 
-- **Toward the elbow,** most of the menu is out of view below, beside the body.
-- **Toward the hand,** the whole sheet is in view beside the hand, and both buttons are free. The fingers cover part of the bar,
-  so it may have to stand a little farther out there. This is the better one of the two.
+Measured with the kit's own hands, from 180 places of the pressing hand, as the share that reaches each thing of the places its
+face is turned to (about 115 for the arch). A hand level with the arm, or lower, is behind the arch's face and can't press it, as
+before:
+
+| Arm (left and right alike) | Keys | Arch and world's button, before | Now | Every key reached and seen, now |
+|---|---|---|---|---|
+| Palm up, 6, 10 and 16 cm across | 4 | 18% | 100% | yes |
+| Palm up, 6, 10 and 16 cm across | 6 | 17% | 100% | yes |
+| The back up, 10 cm across | 4 | 12% | 100% | yes |
+| The back up, 10 cm across | 6 | 11 to 12% | 100% | yes |
+
+In 304 arm poses on both arms, the 244 where 0.176.0's menu covered neither button have it in the same place, to the last digit; in
+the other 60 both buttons are free now.
+
+Not at 100%: the arm turned 15° across with the palm up (98%), and the back of the hand rolled between those and the owner's
+drawing (78 to 90% for the arch).
 
 ## Done looks like
 
 - In a unit test, with the arm at each of the places above, the arch and the world's button are free from the pressing hand, on
   both arms, with one to six keys on the bar.
-- `trials/arm-place.mjs` has one part with the arm before the chest, and stays green in the rest.
+- `trials/arm-aside.mjs` presses the arch, the world's button and a key there, on both arms, from places the arch faces; `trials/arm-place.mjs` stays green.
 - Pictures from the eyes and from the pressing hand, looked at by the owner. The same in a Godot world.
