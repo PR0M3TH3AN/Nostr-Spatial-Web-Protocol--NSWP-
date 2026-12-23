@@ -1315,8 +1315,9 @@ async function highlandTrial() {
       check("a streamed map's test starts, and stays at full detail through slow frames",during.level===0&&during.reach===80&&/Stop/.test(await map("")),{lowered,during});
       await slow(false);
       if(!await h.until(()=>map("-result"),80000))throw Error("Map test timeout");
-      check("the lowered level comes back",(await detail()).level>0,await detail());
-      const said={verdict:await map("-verdict"),result:await map("-result"),identity:await map("-identity")};
+      // The next frame puts it to work.
+      check("the lowered level comes back",await h.until(async()=>(await detail()).level>0,2000),{lowered,back:await detail()});
+      const said={verdict:await map("-verdict"),result:await map("-result"),identity:await map("-identity"),local:await map("-local")};
       console.log("Test this map",said);
       check("the map's answer, timings and place are on the wrist",/^Not a real headset, so no answer about 72\. The most a frame costs is /.test(said.verdict)&&/ FPS · p95 .+ · gpu /.test(said.result)&&
         /draws · .+ triangles · 2 eyes · .+ · level 0 held · build [0-9a-f]{8} · map [0-9a-f]{8} · xr-emulated$/.test(said.identity),said);
@@ -1326,7 +1327,9 @@ async function highlandTrial() {
       if(process.env.FORGE_SCENE_READOUT_OUT)writeFileSync(process.env.FORGE_SCENE_READOUT_OUT,JSON.stringify(scene)+"\n");
       check("Test this map saves the same shape",scene.kind==="forge-readout"&&scene.version===1&&scene.test==="map"&&scene.level===0&&scene.reach===80&&scene.eyes===2&&
         logged.map(l=>l.split(" ")[1]).join()==="start,end,result"&&JSON.stringify(JSON.parse(logged[2].split(" ").slice(3).join(" ")))===JSON.stringify(scene)&&
-        scene.rows.length===1&&scene.rows[0].workMs>0&&scene.rows[0].calls>0&&reports.length===2&&reports[1].body.synthetic&&reports[1].body.test==="map"&&!h.errors.length,[scene,h.errors.slice(0,3)]);
+        scene.rows.length===1&&scene.rows[0].workMs>0&&scene.rows[0].calls>0&&!h.errors.length,[scene,h.errors.slice(0,3),logged.map(l=>l.slice(0,60))]);
+      // This one ran on live ground, which no visitor of the finished map sees: it stays here, and its lines say why.
+      check("a test on live ground sends nothing and says so",reports.length===1&&/^To share a result, test in Play with .+ baked ground\.$/.test(said.local??""),[reports.length,said.local]);
       // A browser that keeps a test log (BitBrowser) is told which map each stretch was on. On a page of its own: the
       // meter times whole frames, which would keep Forge's graphics timer from running during the tests above.
       await page.close();
