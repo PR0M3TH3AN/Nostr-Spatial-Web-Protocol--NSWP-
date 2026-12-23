@@ -1,4 +1,5 @@
-import { newKinds } from "./new-kinds.js";
+import { newKinds, waveSettings } from "./new-kinds.js";
+import { sliderStep } from "./slider-steps.js";
 import { sliderText } from "./slider-steps.js";
 import { packGlobe } from "./celestial.js";
 import { brightness, daySliders, setBrightness } from "./sky-controls.js";
@@ -20,6 +21,9 @@ import {
   slots,
   textures,
   rollingSea,
+  clarityFor,
+  fadeDepth,
+  fades,
   waves,
   noon,
   type Slot,
@@ -857,10 +861,30 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       });
     add({
       id: "fg-wave-kind",
-      label: () => (kind === "still" ? "Lake & ocean" : "River & stream"),
+      label: () => (kind === "still" ? "Settings of lakes & sea · switch to rivers" : "Settings of rivers & streams · switch to lakes"),
       act() {
         kind = kind === "still" ? "current" : "still";
       },
+    });
+    // The rolling sea needs a map that is one sea: with rivers or ponds the water stays as it was.
+    const wide = () => newKinds.open && kind === "still" && f.blockout.isSea();
+    const rolls = () => palette().waterFX?.surf !== undefined;
+    for (const [id, label, on] of [["fg-wave-sea", "Rolling sea", true], ["fg-wave-calm", "Lake water", false]] as const)
+      add({
+        id,
+        hidden: () => !wide(),
+        label,
+        on: () => rolls() === on,
+        act() {
+          if (rolls() !== on) return edit((p) => { p.waterFX = rollingSea(p.waterFX); });
+        },
+      });
+    add({
+      id: "fg-wave-why",
+      kind: "line",
+      hidden: () => !newKinds.open || kind !== "still" || wide() || !rolls(),
+      label: "The rolling sea needs a map that is all one sea. With rivers or ponds in it, this map shows lake water.",
+      act() {},
     });
     slider(
       "fg-wave-height",
@@ -870,7 +894,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       (n) => set({ height: n }),
       () => (kind === "still" ? 600 : 200),
       0,
-      (n) => n + " mm",
+      (n) => n / 10 + " cm",
     );
     slider(
       "fg-wave-size",
@@ -886,27 +910,52 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       add({
         id: "fg-wave-" + name.toLowerCase(),
         hidden: () => (kind === "still") !== (name === "Lake" || name === "Ocean"),
-        label: "Use " + name,
+        label: { Lake: "Set to still", Ocean: "Set to ocean waves", River: "Set to river waves", Stream: "Set to stream waves" }[name],
         act: () => set(waves[name]),
       });
-    // Only where the whole map is one sea: with rivers or ponds the water stays as it was.
-    const wide = () => newKinds.open && kind === "still" && f.blockout.isSea();
-    add({
-      id: "fg-wave-sea",
-      hidden: () => !wide(),
-      label: () => "Rolling sea · " + (palette().waterFX?.surf === undefined ? "Off" : "On"),
-      act: () =>
-        edit((p) => {
-          p.waterFX = rollingSea(p.waterFX);
-        }),
-    });
     slider(
       "fg-wave-surf",
       "Shore waves",
-      () => !wide() || palette().waterFX?.surf === undefined,
+      () => !wide() || !rolls(),
       () => palette().waterFX?.surf ?? 0,
       (n) => edit((p) => { p.waterFX = { ...p.waterFX, surf: n }; }),
     );
+    for (const [id, slot, label] of [["fg-wave-shallow", "water", "Shallow colour"], ["fg-wave-deep", "deep", "Deep colour"]] as const)
+      add({ id, kind: "swatch", label, color: () => hex(baseColor(palette(), slot)), act: () => openMaterial(slot, "Waves") });
+    slider(
+      "fg-wave-clarity",
+      "Depth fade",
+      () => false,
+      () => fadeDepth(palette().waterFX?.clarity ?? 65),
+      (n) => edit((p) => { p.waterFX = { ...p.waterFX, clarity: clarityFor(n) }; }),
+      fades.most,
+      fades.least,
+      (n) => "deep at " + (n / 10).toFixed(1) + " m",
+    );
+    // The waves' own way, or the wind's.
+    const own = () => palette().waterFX?.heading;
+    add({
+      id: "fg-wave-wind",
+      hidden: () => !waveSettings.open,
+      label: () => "Follow the wind · " + (own() === undefined ? "On" : "Off"),
+      on: () => own() === undefined,
+      act: () => edit((p) => {
+        const { heading, ...rest } = p.waterFX ?? {};
+        p.waterFX = heading === undefined ? { ...rest, heading: state().wind?.heading ?? 90 } : rest;
+      }),
+    });
+    const compass = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    slider(
+      "fg-wave-heading",
+      "Waves go toward",
+      () => !waveSettings.open || own() === undefined,
+      () => Math.round((own() ?? 0) / 45) % 8,
+      (n) => edit((p) => { p.waterFX = { ...p.waterFX, heading: n * 45 }; }),
+      7,
+      0,
+      (n) => compass[n] + " · " + n * 45 + "°",
+    );
+    sliderStep.set("fg-wave-heading", 1);
     add({
       id: "fg-wave-open",
       hidden: () => f.inXR,
@@ -916,7 +965,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       },
     });
     for (const [k, name] of [
-      ["noise", "Noise"],
+      ["noise", "Chop"],
       ["speed", "Speed"],
       ["foam", "Foam"],
     ] as const)
@@ -928,8 +977,14 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         (n) => set({ [k]: n }),
         k === "speed" ? 200 : 100,
       );
+    slider(
+      "fg-wave-steep",
+      "Steep crests",
+      () => hide() || !waveSettings.open || !wide() || !rolls(),
+      () => palette().waterFX?.steep ?? 50,
+      (n) => edit((p) => { p.waterFX = { ...p.waterFX, steep: n }; }),
+    );
     for (const [key, label, start] of [
-      ["clarity", "Water clarity", 65],
       ["edge", "Shore foam", 55],
       ["reach", "Surf width", 40],
       ["scatter", "Shore scatter", 0],
@@ -937,7 +992,8 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       slider(
         "fg-wave-" + key,
         label,
-        hide,
+        // The rolling sea has its own surf, as wide as its waves are far apart.
+        () => hide() || (key === "reach" && wide() && rolls()),
         () => palette().waterFX?.[key] ?? start,
         (n) =>
           edit((p) => {

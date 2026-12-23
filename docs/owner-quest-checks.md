@@ -91,10 +91,15 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
 - **116. Typing over a world with something in your hand** (two minutes; live since kit 0.173.0, 2026-12-22): hold the
   Grove's ball, type on the headset's own keyboard, close it; the ball is still in your hand and nothing behind the keys was
   pressed. See 116 below.
+- **119. The wrist menus as you set them** (four minutes; live since kit 0.173.1, the open menu's new place since kit 0.176.0,
+  2026-12-23): on each arm, palm up and turned over, see that the arch, the world's button and the open menu sit where you
+  want them. Then open it with your hand before your chest and press the arch. See 119 below.
 - **123. A message must not cover what you are reading** (three minutes; live since kit 0.175.0, 2026-12-22): in the
   Workshop, read the board to your left and press Leave room on your wrist. The line should come up above the board.
 - **124. A ring shows what your hand can take** (two minutes; live since kit 0.175.0, 2026-12-22): on the Workshop's table,
   bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it.
+- **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
+  the stick, and look at the thumb. It should lie on what you touch and go with what you press or push. See 126 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -2271,9 +2276,8 @@ Send what you saw at 2 and 3, and the log lines.
 
 You never type an address on the Quest. Each check below starts from a door, a menu or a button.
 
-- **The Forge:** go in by its door in Cyberspace or from your list of places, then press **VR**. For a test,
-  choose **Travel → Quest tests** on the wrist. The panel stands in front of you by itself as VR begins only in a browser where
-  you've used these tests, or had saved a Forge world before 2026-12-22. **Quest tests** is also a row in Worlds.
+- **The Forge:** go in by its door in Cyberspace or from your list of places, then press **VR**. For a test, open the Forge's menu
+  on your wrist and choose **My Worlds → Performance tests**. One press on a row starts it. No panel hangs in front of you any more.
 - **BitBrowser:** update it first, **Menu → Updates → Check for updates**. The feed offers the Dev 2026-12-22-hands build.
 - **VR starts in BitBrowser now.** You, on 2026-12-22, with the build before that one: "yes it did start in vr now". If VR
   doesn't start at the first press, open the menu with the arch at the top right, press VR there, and say so.
@@ -2371,15 +2375,14 @@ What follows from it: [BitBrowser as smooth as the Quest's browser](backlog/bitb
 
 **Still wanted, when the orchestrator says a new build is ready:** part A in BitBrowser and in the Quest's own browser, on the
 same evening. **Part B is ready now:** the Forge's faster ground is live since 2026-12-22 (now Forge ec0fc1ac). Part A goes to
-BitPulse when you press Send, and the orchestrator reads it there. Part B sends nothing.
+BitPulse by itself, and the orchestrator reads it there. Part B sends nothing.
 
 **A. Bellwater, once in each browser (about four minutes)**
 
-1. In the Forge, press **VR**. On the **Quest tests** panel press **Speed test · 4 minutes**. No panel there? On the wrist choose
-   **Travel → Quest tests**; from then on the panel comes up by itself.
-2. Press **Start**, or the button that names the Quest 3S on the older sign. Look straight ahead and touch nothing. It moves
-   you between nine views, with fades. Opening the menu stops it.
-3. Read the result and press **Send**. The older sign sends by itself at the end. It should say that BitPulse received it.
+1. In the Forge, press **VR**. On your wrist choose **My Worlds → Performance tests → Speed test**.
+2. Look straight ahead and touch nothing. It begins by itself and moves you between nine views, with fades. Opening the menu stops
+   it.
+3. It says when it's done and that the result was sent. You press nothing.
 
 What it sends: the build, the headset, the refresh rate, and for each view the frame times, draws and triangles; in the new
 form also the browser with its version, and the day. No name, key or position. BitPulse keeps it for 167 hours; as with
@@ -2387,9 +2390,8 @@ any website, the server sees your internet address.
 
 **B. Sculpting fully zoomed out (about four minutes)**
 
-1. On the **Quest tests** panel press **Sculpting · 4 minutes**: it opens the map on the table, with Raise chosen and the frame
-   rate showing. No panel there yet? On the wrist: **Worlds → Performance tests → Lantern Tarn · Builders**, then **Forge →
-   Settings → Performance monitor**, **View → Fit**, and **Raise**.
+1. On your wrist choose **My Worlds → Performance tests → Sculpting**: it opens the map on the table, with Raise chosen and the
+   frame rate showing.
 2. Make three strokes with the default brush, each about a hand's length across the table.
 3. Hold **A** until the brush sphere is about 8 cm across on the table, and make three more.
 4. Say how the ground followed your hand: **instant**, **a beat behind** or **laggy**.
@@ -2484,17 +2486,26 @@ in the Forge's own toolbar at the top, and say that it went too soon.
 
 **Say:** whether the first press started VR, and whether the view ever followed your hand.
 
-## 119. The wrist menus as you set them (three minutes; live since kit 0.173.1, 2026-12-22)
+## 119. The wrist menus as you set them (four minutes; live since kit 0.173.1, the open menu's new place since kit 0.176.0, 2026-12-23)
 
-1. Enter VR in the Gallery and turn your left palm up.
-   - Expect: the arch and the world's button where you put them in the placement tool, smaller and closer to your hand.
+**Getting there, with nothing to type.** Open BitPortal in the headset, go to the Gallery, and press **VR**.
+
+1. Hold your left arm a little to the left, and turn that palm up.
+   - **Right:** the arch and the world's button where you put them in the placement tool, smaller and closer to your hand.
 2. **Press the arch with your other hand, then read a few rows of the menu.**
-   - Expect: the menu where you put it, nothing of it inside your hand or arm.
+   - **Right:** the menu beside the two buttons and about as high off your arm, where you set it on 22 December. Nothing of it
+     is inside your hand or arm.
 3. **Turn that wrist over, as if to look at a watch.** Then do all of it with the right hand.
-   - Expect: the same places, mirrored. You set them with the left palm up only, so these three are the ones to judge.
+   - **Right:** the same places, mirrored. You set them with the left palm up only, so these three are the ones to judge.
+4. **Now with your hand before your chest.** Put the menu away. Hold your left hand in front of your chest, palm up, and open the
+   menu with the arch. Then point at the arch with your right hand and see what lights up, before you press.
+   - **Right:** the arch lights, and a press puts the menu away.
+   - **Wrong, and we expect it here:** a key of the menu lights instead, often the one for the room. Don't press that one: it takes
+     you into the room, or out of it. A mend is being drawn, so we want to know how often you meet this.
+5. The same once more: look at the back of your left wrist, let the arm hang for a moment, and then do step 4 again.
 
-**Say:** whether anything sits wrong in any of the four, whether the smallest words can be read, and whether either
-button is hard to hit.
+**Say:** whether anything sits wrong in any of the four, whether the smallest words can be read, whether either button is hard
+to hit, and in steps 4 and 5 whether the arch or a key lit up, and about where you held your arm.
 
 ## 120. The short line on what you can press (three minutes; live since kit 0.173.2, 2026-12-22)
 
@@ -2513,11 +2524,9 @@ and whether either was ever in your way.
 One small cube, and a load that grows in steps. It shows how much each browser can carry before pictures come late, with none of
 the Forge's own work in the way. It sends nothing. Do it on the same evening in BitBrowser and in the Quest's own browser.
 
-1. Go to the Forge by its door in Cyberspace or from your list of places, and press **VR**. On the wrist, choose
-   **Travel → Quest tests**, if that panel isn't in front of you already.
-2. **Before you press, point at the panel.**
-   - Expect: a short white line at your hand and a small dot on the panel. Over the map: neither.
-3. **Press Empty room.** Look straight ahead and touch nothing until it says it's done.
+1. Go to the Forge by its door in Cyberspace or from your list of places, and press **VR**.
+2. On your wrist open **My Worlds → Performance tests**.
+3. **Press Empty room** in that list. Look straight ahead and touch nothing until it says it's done.
    - Expect: it starts by itself after a few seconds and counts its steps. Opening a menu stops it.
 4. **When the result stands there, take a picture of the whole panel.** Then do the same in the other browser.
 
@@ -2585,7 +2594,7 @@ can be picked up, and nothing showed which ones. Now a thin ring of light should
 
 **Say:** whether the ring came early enough to help, and whether it was ever in your way.
 
-## 125. Palm Bay: the new trees, land and sea, in both browsers (about twelve minutes in each; live since 2026-12-22, Forge c59d5a9d)
+## 125. Palm Bay: the new trees, land and sea, in both browsers (about ten minutes in each; live since 2026-12-22, new way to start it in Forge 050fc0f4)
 
 **What this is about.** You asked on 22 December for a test world for the new trees, terrain and water, so that your laptop can
 stand in for the Quest. This is it: an island with surf on a beach, coconut palms, a jungle, and a hill with full-size oaks
@@ -2596,22 +2605,50 @@ most changes can be tried on the laptop alone. None of it has been in a real hea
 evening. In BitBrowser, first install the newest version: **Menu → Updates**. Leave "Overlap frames in VR worlds" as it is:
 off. **If BitBrowser doesn't open, don't uninstall it.** Use only the Quest's own browser, and say so.
 
-1. Go to the Forge by its door in Cyberspace or from your list of places, and press **VR**. If the panel **Quest tests** isn't in
-   front of you, look at the menu on your wrist and choose **Travel → Quest tests**.
-2. **First the old map, once:** point at **Speed test · 4 minutes** and pull the trigger. On the page that opens, press **Start**, look
-   straight ahead and touch nothing. When the result stands there, press **Send to BitPulse**, then **Back to Forge**. We know
-   this map already, so it shows whether today's run can be compared with the earlier ones.
-3. **Now the new one:** point at **Trees, land and sea · 4 minutes**, the first button, and pull the trigger. Another page opens.
-   - **Right:** you stand on a beach and look out at the breakers, with the panel in front of you. If you are back on a flat page,
-     press **VR** again.
-4. Press **Start**, look straight ahead and touch nothing. It moves you through nine places in about 90 seconds.
-   - Opening a menu stops it. Then press **Start again**.
-5. When the result stands there, press **Send to BitPulse**. If it asks which Quest you have, choose it first.
-   - **Right:** it says that BitPulse received it. **Wrong:** it says it was refused. Take a picture of the panel instead.
-6. **Once more from the start:** go back to the Forge, open **Trees, land and sea** again, and repeat 4 and 5. Two runs show how much
-   the numbers move by themselves.
-7. Do all of it in the other browser, the old map too.
-8. If you like, walk about afterwards: along the beach, into the palms, up the hill.
+1. Go to the Forge by its door in Cyberspace or from your list of places, and press **VR**.
+2. **First the old map, once:** on your wrist open **My Worlds → Performance tests** and press **Speed test**. Look straight ahead and
+   touch nothing. It begins by itself. We know this map already, so it shows whether today's run can be compared with earlier ones.
+   - It speaks up when it's done. To read the whole result, look at your wrist and open **Forge**.
+   - The first time, it may ask there which Quest you have. Choose it, and the result goes. You are asked once.
+   - **Right:** it says that it's done and that the result was sent. **Wrong:** it says that it wasn't. It is kept then, and stands
+     beside the tests with **Send again**.
+3. **Now the new one:** on your wrist, **Back to Forge**, then **My Worlds → Performance tests → Trees, land and sea**. You stand on a
+   beach and look out at the breakers. It begins by itself and moves you through nine places in about 90 seconds.
+   - If you are back on a flat page, press **VR** again. Opening a menu stops the test; then choose **Run it again**.
+4. **Once more:** choose **Run it again**. Two runs show how much the numbers move by themselves.
+5. Do all of it in the other browser, the old map too.
+6. If you like, walk about afterwards: along the beach, into the palms, up the hill.
+
+**While you are there:** open **My Worlds** once where you have a large world of your own, and notice whether the picture stops for a
+moment. It looks through your unsaved drawings now, and that hasn't been tried on a Quest.
 
 **Say:** which browser you used first, and anything that looked wrong: waves that jump or cut through the sand, trees that change
 as you come near, ground that flickers, or a place where turning your head felt rough.
+
+## 126. Your thumbs on the buttons (three minutes; live since kit 0.176.0, 2026-12-23)
+
+**Getting there, with nothing to type.** Open BitPortal in the headset and go to the Gallery, one of our own worlds. Hold both
+controllers, and stand with some free floor round you in the Gallery.
+
+**What this is about.** You posed the hands on the controllers yourself, touching and pressing. Until now the thumb floated
+above the buttons and stayed still when you pressed. This has been tried only on a computer, never in a real headset.
+
+Hold the right controller up close, about a hand's length from your eyes, so that you see its buttons.
+
+1. Rest your thumb on **A** without pressing, then on **B**.
+   - **Right:** the thumb in the picture goes over to that button and lies on it.
+   - On A it lies toward B and ends just short of the button. That is how it was saved: say whether it bothers you.
+2. Press each of them a few times, slowly and quickly. A also makes you jump: that is meant.
+   - **Right:** the button and the thumb go in and out together. It is a small movement, about a millimetre.
+   - **Wrong:** the button goes in under a thumb that stays, or the thumb twitches or jumps.
+3. Rest your thumb on the **stick** and push it slowly all the way round. You turn or move a little meanwhile: that is meant.
+   - **Right:** the thumb stays on the stick everywhere and moves exactly with it. Pushed forward, it slides a little.
+   - **Wrong:** it trails behind, comes off the stick, or sinks deep into it.
+4. Press the stick in, straight and while it is pushed to a side.
+5. Move your thumb from one button to another and to the stick, as you would in a game.
+   - **Right:** it glides across quickly, without a jump.
+6. Do the same with the left hand, on **X**, **Y** and its stick. It is a mirror of the right.
+7. Turn your left palm up so that the menu opens on your arm. Touch and press the right hand's buttons once more, then swap hands.
+   - **Right:** the thumb looks the same as before, and nothing of the hand stands in the menu.
+
+**Say:** which button or which way of the stick looked wrong, on which hand, and whether pressing should go deeper.

@@ -70,6 +70,25 @@ describe("the headset's menu, laid out as the flat one", () => {
     expect(L.close.h).toBe(SHEET_LOOK.foot.close.height);
   });
 
+  it("gives a line with no icon no room for one, and a row's small words their gap, as the flat sheet does", () => {
+    const words = "a word ".repeat(15).trim();
+    const v = view((c) => c.add(
+      { id: "plain", section: "sound", label: words, kind: "line", act },
+      { id: "marked", section: "sound", label: words, kind: "line", icon: "sound", act },
+      { id: "small", section: "sound", label: "One", detail: "What it does", act },
+    ));
+    const rows = Object.fromEntries(laySheet(v, "sound", { measure, width: 780 }).rows.map((b) => [b.id, b]));
+    // 104 letters are 743.6 wide: more than the 730 between a line's margins, so both wrap, the one with an icon sooner.
+    expect(rows["line:plain"]!.lines!.length).toBe(2);
+    expect(rows["line:plain"]!.lines![0]!.length).toBeGreaterThan(rows["line:marked"]!.lines![0]!.length);
+    const one = (icon?: "sound") => laySheet(view((c) => c.add({ id: "l", section: "sound", label: "Build", kind: "line", ...(icon ? { icon } : {}), act })), "sound", { measure, width: 780 }).rows.find((b) => b.id === "line:l")!.h;
+    // Its words, 17.55, and 4 above and below; with an icon, the icon's 20.15 and the 1 it stands lower.
+    expect(one()).toBeCloseTo(25.55, 2);
+    expect(one("sound")).toBeCloseTo(29.15, 2);
+    // The edge and room, 18, the label's 17.55, 2 between, and the small words' 14.39.
+    expect(rows["act:small"]!.h).toBeCloseTo(51.94, 2);
+  });
+
   it("on a phone's width, and on the wrist: one column", () => {
     const v = view((c) => c.add({ id: "a", section: "sound", label: "One", act }, { id: "b", section: "sound", label: "Two", act }));
     const L = laySheet(v, "sound", { measure, width: 480 });
@@ -130,6 +149,16 @@ describe("the headset's menu, laid out as the flat one", () => {
     expect(more.height).toBe(one.height);
     // A short line has room for More after it: no line more.
     expect(at("You are in the room", true).says.h).toBe(at("You are in the room", false).says.h);
+  });
+
+  it("keeps a gap between a tab's note and the line said under it, in a sheet as tall as it may be", () => {
+    const v = view((c) => {
+      c.addSection({ id: "bag", label: "Bag", note: "word ".repeat(80).trim() });
+      for (let i = 0; i < 30; i++) c.add({ id: `r${i}`, section: "bag", label: `Row ${i}`, act });
+    });
+    const L = laySheet(v, "bag", { measure, width: 780, most: 420, says: "Saved" });
+    expect(L.height).toBe(420);
+    expect(L.says.y - (L.note!.y + L.note!.h)).toBeCloseTo(SHEET_LOOK.says.before, 5);
   });
 
   it("scrolls a tab that is taller than its room, and says so", () => {

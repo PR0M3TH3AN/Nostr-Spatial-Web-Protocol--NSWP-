@@ -24,7 +24,7 @@ export const SHEET_LOOK = {
   /** The list of rows; where more of it is above or below what shows, that edge fades into the glass over `fade`. */
   rows: { gap: 6, pad: 12, line: 0.22, fade: 28 },
   /** A row to press. */
-  row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.26, primaryEdge: 0.85, primaryWeight: 650, state: 0.86, stateInk: 0.6, detail: 0.82, detailInk: 0.68 },
+  row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.26, primaryEdge: 0.85, primaryWeight: 650, state: 0.86, stateInk: 0.6, detail: 0.82, detailAt: 2, detailInk: 0.68 },
   /** A line to read. */
   line: { pad: [4, 12], gap: 12, dim: 0.55, iconDim: 0.55, iconAt: 1 },
   /** A row typed into: a box and its button, and a line under them. */
@@ -45,8 +45,8 @@ export const SHEET_LOOK = {
   from: { top: 6, padX: 12, text: 0.82, ink: 0.55 },
   /** A tab's note. */
   note: { pad: [4, 12, 0, 12], inset: 12, text: 0.95, edge: 0.6, ink: 0.78 },
-  /** The strip a said line has in the sheet, above its foot: one line high and `pad` more, then `after`. */
-  says: { pad: 18, after: 8 },
+  /** The strip a said line has in the sheet, above its foot: `before`, one line high and `pad` more, then `after`. */
+  says: { before: 6, pad: 18, after: 8 },
   /** The foot: keep this tab on the bar, and Close. */
   foot: { pad: [0, 12, 12], gap: 10, pin: { pad: [7, 12], corners: 10, text: 0.93, icon: 16, gap: 7, edge: 0.22, ink: 0.82 }, close: { height: 38, padX: 14, corners: 10, edge: 0.22 } },
   /** The bar of things at hand: its keys, each a small doorway on a sill. */

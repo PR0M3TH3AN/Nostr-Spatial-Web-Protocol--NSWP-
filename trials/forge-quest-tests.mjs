@@ -64,7 +64,7 @@ try {
   const row = async (id) => (await items()).find(([i]) => i === id)?.[1];
   const panels = () => ev(() => window.__nswpTest.panels?.info().map((p) => p.title) ?? []);
   const menu = () => ev(() => window.__nswpTest.console.describe());
-  const forge = async () => { await page.goto(WORLD + "/"); check("Forge is ready", await ready()); await page.waitForTimeout(2000); check("in VR", await enter()); await page.waitForTimeout(2500); };
+  const forge = async (which = "") => { await page.goto(WORLD + "/" + which); check("Forge is ready", await ready()); await page.waitForTimeout(2000); check("in VR", await enter()); await page.waitForTimeout(2500); };
   const shown = async (section) => { await ev((s) => window.__nswpTest.controls.signal("show:" + s), section); await wrist(); await page.waitForTimeout(1200); };
   // As a hand does it: the ray on the menu and the stick down, until this row stands there.
   const scroll = async (label, from) => {
@@ -98,7 +98,7 @@ try {
     return says;
   };
   const close = async () => { console.log("     refused hosts:", [...refused].join(" ") || "none"); check("no page errors", !errors.length, errors.join(" ; ")); console.log(bad ? "bad " + bad : "all good"); process.exitCode = bad ? 1 : 0; };
-  await forge();
+  await forge(process.argv.includes("--order") ? "?tests=all" : "");
   check("nothing hangs in front of them as VR begins", !(await panels()).length, (await panels()).join()); await pic("1-opening");
   if (process.argv.includes("--order")) {
     await choose("Drawing order · BitBrowser only");
@@ -141,43 +141,66 @@ try {
   }
   const rows = await items(), words = (id) => rows.find(([i]) => i === id)?.[1] ?? "";
   check("what goes, and where, stands beside the tests", /^One press starts a test\. When a test ends, its result goes to BitPulse by itself: .+ The switch turns it off\.$/.test(words("fg-test-goes")) && words("fg-test-share") === "Share test results", words("fg-test-goes"));
+  const tests = rows.filter(([id]) => /^fg-test-(?!goes|share|out)/.test(id)).map(([, label]) => label);
+  check("only the three tests that are asked for now", tests.join() === "Speed test · Bellwater 640 m,Trees, land and sea · Palm Bay 640 m,Sculpting · Lantern Tarn", tests.join());
   await shown("my-worlds"); await scroll("Sculpting · Lantern Tarn", "Save as"); await rest(); await wrist(); await page.waitForTimeout(700); await pic("2-my-worlds");
   // Sculpting: the map, Raise and the frame rates are set up, the steps stand in the menu, and the ground is free.
   await choose("Sculpting · Lantern Tarn");
-  check("Lantern Tarn, Raise and the table, with the steps in the menu", await until(async () => await row("fg-sculpt-step") && await ev(() => window.__forge.recipe().boundsMm[3] === 320000 && !!window.__forge.performance()), 60000));
+  check("Lantern Tarn and the table, with the steps in the menu and no frame-rate board", await until(async () => await row("fg-sculpt-step") && await ev(() => window.__forge.recipe().boundsMm[3] === 320000 && !window.__forge.performance()), 60000));
   await page.waitForTimeout(2000); await pic("3-sculpting");
   check("still no panel", !(await panels()).length, (await panels()).join());
   // A closed menu, then one stroke across the table.
   check("the menu is closed, so the ground is free", !(await menu()).open); await rest(); await page.waitForTimeout(700);
   const map = () => ev(() => window.__nswpTest.state["forge-root"] ?? JSON.stringify(window.__forge.recipe()).length), before = await map();
   const trigger = (v) => ev((v) => window.__xr.controllers.right.updateButtonValue("trigger", v), v);
-  const sweep = async (n = 18) => { for (let i = 0; i < n; i++) { await ev((i) => { const r = window.__xr.controllers.right; r.position.set(.05 + i * .012, 1.35, -.35); r.quaternion.set(-.42, 0, 0, .907); }, i); await page.waitForTimeout(80); } };
+  const sweep = async (n = 18, tip = -.42) => { for (let i = 0; i < n; i++) { await ev(([i, tip]) => { const r = window.__xr.controllers.right; r.position.set(.05 + i * .012, 1.35, -.35); r.quaternion.set(tip, 0, 0, Math.sqrt(1 - tip * tip)); }, [i, tip]); await page.waitForTimeout(80); } };
   // The headset's own keyboard in front, in a browser that goes on saying what the controllers do.
   const front = (on) => ev((on) => { if (on) Object.defineProperty(window.__session, "visibilityState", { configurable: true, get: () => "visible-blurred" }); else delete window.__session.visibilityState; window.__session.dispatchEvent(new Event("visibilitychange")); }, on);
   await front(true); await page.waitForTimeout(200);
   await trigger(1); await sweep(); await trigger(0); await page.waitForTimeout(200);
   await trigger(1); await page.waitForTimeout(200); await front(false); await sweep(); await trigger(0); await page.waitForTimeout(3000);
   check("typing on the headset's keyboard doesn't sculpt, nor does its last key as it closes", before === await map());
-  await trigger(1); await sweep(); await trigger(0); await page.waitForTimeout(3000);
+  // What they see: the same table before and after, with the hand out of the way.
+  const table = async (y = 700) => { await rest(); await page.waitForTimeout(900); return (await page.screenshot({ clip: { x: 0, y, width: 960, height: 1200 - y } })).toString("base64"); };
+  const differs = (a, b) => ev(async ([a, b]) => { const px = async (s) => { const i = new Image(); i.src = "data:image/png;base64," + s; await i.decode(); const c = new OffscreenCanvas(i.width, i.height).getContext("2d"); c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height).data; }; const [p, q] = [await px(a), await px(b)]; let n = 0; for (let i = 0; i < p.length; i += 4) if (Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])) > 24) n++; return n; }, [a, b]);
+  // How a line stands out while it is lit: the brightness of its own dots against the same dots before, the middle one of them.
+  const standsOut = (a, b) => ev(async ([a, b]) => {
+    const px = async (s) => { const i = new Image(); i.src = "data:image/png;base64," + s; await i.decode(); const c = new OffscreenCanvas(i.width, i.height).getContext("2d"); c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height).data; };
+    const [p, q] = [await px(a), await px(b)], lin = (v) => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4, light = (d, i) => .2126 * lin(d[i]) + .7152 * lin(d[i + 1]) + .0722 * lin(d[i + 2]) + .05, all = [];
+    for (let i = 0; i < p.length; i += 4) if (Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]) > 60) all.push(light(q, i) / light(p, i));
+    all.sort((x, y) => x - y); return { dots: all.length, ratio: +(all[all.length >> 1] ?? 1).toFixed(2) };
+  }, [a, b]);
+  await page.waitForTimeout(5000); const flat = await table(), noise = await differs(flat, await table());
+  await trigger(1); await sweep(); await pic("3-drawing"); await trigger(0); await page.waitForTimeout(300); const nearLit = await standsOut(flat, await table()); await pic("3-lit"); await page.waitForTimeout(3000);
+  check("a fresh line stands out close up", nearLit.dots > 1500 && nearLit.ratio >= 1.5, JSON.stringify(nearLit));
   check("a stroke changes the ground", before !== await map());
+  await page.waitForTimeout(5000); const drawnOn = await differs(flat, await table());
+  check("and one line can be seen on the table", drawnOn > noise + 1500, `${drawnOn} dots of the picture changed; with nothing drawn, ${noise}`); await pic("3-line");
   // It counts the lines by itself, asks for the wider brush, sees when it is wide enough, and comes to its question alone.
   const step = async (...want) => { await until(async () => { const now = await row("fg-sculpt-step"); return want.every((w) => now?.includes(w)); }, 8000); return await row("fg-sculpt-step") ?? "none"; };
   takes = true;
   check("the first line is counted", (await step("· 1 of 3")).endsWith("1 of 3"), await row("fg-sculpt-step"));
-  const draw = async () => { await trigger(1); await sweep(); await trigger(0); await page.waitForTimeout(2500); };
-  await draw(); await draw();
-  check("after three, the wider brush", (await step("Step 2")).startsWith("Step 2 of 3 · Hold A"), await row("fg-sculpt-step"));
-  await ev(() => window.__xr.controllers.right.updateButtonValue("a-button", 1));
-  const wide = await step("Step 3"); await pic("4-wide");
-  await ev(() => window.__xr.controllers.right.updateButtonValue("a-button", 0));
-  check("it sees when the brush is wide enough", wide.startsWith("Step 3 of 3"), wide); await page.waitForTimeout(700);
-  await draw(); await draw(); await draw();
+  // Each line beside the last, so that each has to show by itself.
+  const draw = async (tip) => { await trigger(1); await sweep(18, tip); await trigger(0); await page.waitForTimeout(4500); }; // Until the light on it is out.
+  const second = await table(); await draw(-.36); const beside = await differs(second, await table()); await pic("3-two-lines");
+  check("and so can the second, beside it", beside > noise + 1500, `${beside} dots`);
+  await draw(-.3);
+  check("after three, the whole map and a wider brush", (await until(async () => (await row("fg-sculpt-step"))?.startsWith("Step 2 of 2"), 15000), await row("fg-sculpt-step"))?.startsWith("Step 2 of 2"), await row("fg-sculpt-step"));
+  await page.waitForTimeout(5000); const farLow = await table(950), far = await table(), farNoise = await differs(far, await table());
+  await trigger(1); await sweep(); await pic("4-wide"); await trigger(0); await page.waitForTimeout(300); const farLit = await standsOut(far, await table()); await pic("4-lit"); await page.waitForTimeout(7000);
+  check("and on the whole map", farLit.dots > 1500 && farLit.ratio >= 1.5, JSON.stringify(farLit));
+  const farDrawn = await differs(far, await table()); await pic("4-line");
+  check("a line can be seen on the whole map too", farDrawn > farNoise + 1500, `${farDrawn} dots of the picture changed; with nothing drawn, ${farNoise}`);
+  const next = await table(); await draw(-.37); const nextDrawn = await differs(next, await table());
+  await draw(-.32);
   check("the question comes by itself", !!await until(() => row("fg-sculpt-asks"), 15000), await row("fg-sculpt-step"));
+  await page.waitForTimeout(4000); const all = await differs(farLow, await table(950)); await pic("4-three-lines"); // The menu is up by now, so only the ground below it.
+  check("the second and all three can be seen on the whole map", nextDrawn > farNoise + 1500 && all > nextDrawn, `${nextDrawn} and ${all} dots`);
   await wrist(); await page.waitForTimeout(1200); await pic("4-how");
   await ray("A beat behind"); const felt = await row("fg-sculpt-felt"), stroke = await row("fg-sculpt-result-0"); await pic("5-done");
-  check("what it measured and what they said stand together", /^Done · a beat behind\./.test(felt ?? "") && /^Narrow brush: [3-9] lines · .*finished after letting go \d+ ms/.test(stroke ?? ""), JSON.stringify([felt, stroke]));
+  check("what it measured and what they said stand together", /^Done · a beat behind\./.test(felt ?? "") && /^Close up: [3-9] lines · .*finished after letting go \d+ ms/.test(stroke ?? ""), JSON.stringify([felt, stroke]));
   await until(() => sends, 8000); const drawn = JSON.parse(body ?? "null");
-  check("its result went by itself: both brushes, nothing of the map, marked as ours", sends === 1 && to === "/v1/automatic" && drawn?.v === 7 && drawn.synthetic === true && drawn.small.strokes >= 3 && drawn.large.strokes === 3 && drawn.large.radius > 80 && drawn.small.lowestRate > 0 && drawn.large.lowestRate > 0 && !("map" in drawn) && !("keep" in drawn), to + " " + body);
+  check("its result went by itself: both brushes, nothing of the map, marked as ours", sends === 1 && to === "/v1/automatic" && drawn?.v === 7 && drawn.synthetic === true && drawn.small.strokes >= 3 && drawn.large.strokes === 3 && drawn.large.radius >= 250 && drawn.small.lowestRate > 0 && drawn.large.lowestRate > 0 && !("map" in drawn) && !("keep" in drawn), to + " " + body);
   check("and the tab says so", (await row("fg-sculpt-status"))?.startsWith("Done and sent. BitPulse has it · "), await row("fg-sculpt-status"));
   if (process.env.REPORT && body) (await import("node:fs")).writeFileSync(process.env.REPORT, body);
   sends = 0; takes = false;
@@ -201,6 +224,7 @@ try {
   check("after another page it stands beside the tests", still?.includes("Bellwater 640 m") && still.includes("build " + build) && still.endsWith("Not sent yet. Kept here. BitPulse doesn't take this result yet."), still);
   takes = true; await ray("Send again"); await until(async () => !await row("fg-test-out-kept-0"), 15000); takes = false;
   check("sent again, the very same, and gone from here", sends === 2 && body === first && !await row("fg-test-out-kept-0") && await row("fg-test-out-send") === undefined, String(sends));
+  await forge("?tests=all");
   await choose("Empty room · two browsers compared, sends nothing");
   check("the empty room, in VR with no other press", await until(() => ev(() => location.pathname === "/empty-room/" && ["ready", "warm"].includes(window.__room?.now.phase)), 30000)); await pic("8-empty-room");
   check("nothing else was sent", sends === 2, String(sends));

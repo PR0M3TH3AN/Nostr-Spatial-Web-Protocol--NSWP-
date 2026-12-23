@@ -62,6 +62,13 @@ export class Overview {
     this.place(this.local,anchor,m.scale.x);
     m.updateMatrixWorld();
   }
+  /** Shows the map this large, with one point of it staying where it is before them. */
+  zoom(x: number, y: number, z: number, scale: number) {
+    if (!this.active) return;
+    this.reset();
+    this.place(this.local.set(x, y, z), this.model.localToWorld(this.middle.set(x, y, z)), scale);
+    this.model.updateMatrixWorld();
+  }
   private readonly middle = new THREE.Vector3();
   private readonly local = new THREE.Vector3();
   private readonly rotation = new THREE.Quaternion();

@@ -24,7 +24,9 @@ export class Water {
   private optics=new T.Vector3();
   private still = new T.Vector4();
   private current = new T.Vector4();
+  /** Where the waves go: with the wind, or where the builder sent them. */
   private heading = new T.Vector2();
+  private steep?: number;
   private foam = new T.Vector2();
   private surface = new T.Vector4();
   readonly sky = new T.Color();
@@ -282,10 +284,10 @@ export class Water {
         float alpha=1.-(1.-absorb)*(1.-mirror)*(1.-foam)*(1.-min(.9,spec))*(.65+.3*optics.x);
         float fringe=bank+(a.r-.5)*.11*(1.-bank);
         float cover=1.-smoothstep(.78-.2*cascade,1.-.06*cascade,fringe);
-        ${bedGLSL("p.xz","c")}
         gl_FragColor=vec4(c,clamp(alpha,.06,1.)*cover);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        ${bedGLSL("p.xz",(at)=>`(texture2D(shoreMap,${at}/waterSpan+.5).r*8.-.25)`)}
       }`,
     }),
   );
@@ -304,7 +306,7 @@ export class Water {
       this.grid = new SeaGrid(FINEST, reach);
       const u = this.mesh.material.uniforms;
       const material = new T.ShaderMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true,
-        uniforms: { ...u, swells: { value: this.rolls.swells }, surf: { value: this.rolls.surf }, shoreFar: { value: this.coast.farTexture },
+        uniforms: { ...u, swells: { value: this.rolls.swells }, surf: { value: this.rolls.surf }, crest: { value: this.rolls.crest }, shoreFar: { value: this.coast.farTexture },
           levels: { value: this.grid.levels }, viewer: { value: this.viewer }, still: { value: 0 }, edge: { value: half } },
         vertexShader: seaVertex(this.grid.levels.length), fragmentShader: seaFragment });
       const mesh = this.rollingMesh ??= new T.Mesh(this.grid.geometry, material);
@@ -347,9 +349,11 @@ export class Water {
     set(this.still, a);
     this.stillWaves = a;
     this.surf = p.waterFX?.surf;
+    this.steep = p.waterFX?.steep;
     set(this.current, b);
     this.foam.set(a.foam / 100, b.foam / 100);
-    this.heading.set(Math.sin((heading * Math.PI) / 180), -Math.cos((heading * Math.PI) / 180));
+    const toward = ((p.waterFX?.heading ?? heading) * Math.PI) / 180;
+    this.heading.set(Math.sin(toward), -Math.cos(toward));
     const f = p.finishes?.water;
     this.surface.set((f?.bump ?? 25) / 100, (f?.rough ?? 46) / 100, (f?.shine ?? 50) / 50, (f?.reflect ?? 36) / 100);
     this.sky.setRGB(0.51, 0.83, 0.91);
@@ -433,7 +437,7 @@ export class Water {
   roll(seconds: number) {
     beatAt(seconds, this.still, this.heading, this.calmBeat);
     beatAt(seconds, this.current, this.heading, this.streamBeat);
-    if (this.rolling) seaAt(seconds, this.stillWaves, this.surf ?? 0, this.heading, this.rolls);
+    if (this.rolling) seaAt(seconds, this.stillWaves, this.surf ?? 0, this.heading, this.rolls, this.steep);
   }
   update(kit: WorldKit, dt: number, offset: number, overview: boolean, sky: number) {
     if (!this.visible && !this.underwater) return;

@@ -5,6 +5,7 @@ import { biomePlants } from "./landscape-biomes.js";
 import { riverNetwork } from "./landscape-rivers.js";
 import { hillsHeight } from "./voxel/field.js";
 import { erosionSize, packErosion } from "./voxel/erosion-layer.js";
+import { oceanEnds } from "./ocean-start.js";
 import { hydraulic } from "./voxel/hydraulic.js";
 import { normalize } from "./voxel/recipe.js";
 
@@ -28,7 +29,7 @@ export function generateLandscape(seed:number,side:MapSide,kind:TerrainChoice,re
     const curve=readCurve(options.curve);
     if(!isIdentity(curve))map.curve=curve;
   }
-  if(options.sea===null){delete r.studio.sea;delete r.studio.ocean;}
+  if(options.sea===null){delete r.studio.sea;oceanEnds(r.studio);}
   else if(options.sea!==undefined)r.studio.sea=options.sea;
   if(options.rivers) {
     const marks=riverNetwork(r);

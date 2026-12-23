@@ -402,7 +402,7 @@ export class SpeedShare {
     return [
       line("-share-ran", () => ranLine(this.result!.body.ran)),
       line("-share-load", load, () => !load()),
-      line("-share-what", () => "BitPulse's private operator gets these numbers, the map, how it was drawn and Forge's build."),
+      line("-share-what", () => "The result holds these numbers, the map, how it was drawn and Forge's build. BitPulse's operator and the operator's own AI assistants can read it."),
       line("-share-names", () => "The result names your browser and its version, your headset and its software version, the day, how long you had been in VR and how many tests you had run."),
       line("-share-worked", () => "In BitBrowser it also holds how hard the headset worked: graphics and processor use, memory, heat and battery." +
         (this.result?.body.v === 5 ? " And how the headset was set, how old your hands and head were when shown, and where each step's frames went." : "")),

@@ -3,10 +3,14 @@ import type { StrokeClock } from "./stroke-clock.js";
 // The sculpting test, one short step at a time. It sees by itself when a step is done, and it reads the figures while
 // they draw. Nothing here draws, opens or sends anything.
 
-/** Brushes up to this radius belong to the first three lines; wider ones to the last three. In tenths of a metre. */
+/** Brushes up to this radius are the ones for close up; wider ones for the whole map. In tenths of a metre. */
 const small = 80;
-/** On the table a brush this wide is about 8 cm across. In metres. */
-export const wideM = 10;
+/**
+ * How the map is shown and what they draw with, in metres. Close up, a 640 m map is shown 83 times smaller, and the ridge
+ * of a line is 24 mm high; the whole map is 588 times smaller, and there it is 37 mm. Without this nobody sees what they
+ * drew: a brush under 16 m raises the ground by 2 m at most, and on the whole map that is 3 mm.
+ */
+export const brushes = { near: { scale: 0.012, radiusM: 4.5, heightM: 2 }, whole: { radiusM: 25, heightM: 22 } } as const;
 /** A shorter line holds no whole second to read a frame rate from. */
 const lines = 3, tooShortMs = 1100;
 /** How long nothing happens before the step is said again in other words, how often then, and how long the last line may take to finish. */
@@ -106,33 +110,33 @@ export function told(name: string, g: Group) {
   ].join(" · ");
 }
 
-type Step = "narrow" | "widen" | "wide" | "finish";
+type Step = "near" | "between" | "whole" | "finish";
 /** Three lines on the board of a said line hold about 130 letters: each of these is shorter. */
 const asks: Record<Step, string> = {
-  narrow: "Hold the trigger and slowly draw a line on the ground, about a hand long. Three times.",
-  widen: "Good. Now hold A until I say stop. It makes the brush wider.",
-  wide: "Stop, that's wide enough. Slowly draw three more lines.",
+  near: "The green dome, about a hand wide, is your brush. Hold the trigger and slowly draw a line. Three times.",
+  between: "Good. Now the whole map.",
+  whole: "The whole map. The brush is still about a hand wide. Slowly draw three more lines, two hands long.",
   finish: "Good. One moment.",
 };
 const helps: Record<Step, string> = {
-  narrow: "Point at the map. Pull the trigger with your index finger, and hold it while you move your hand.",
-  widen: "A is the lower round button on your right controller. Point at the map and hold it down.",
-  wide: "Point at the map, and hold the trigger while you move your hand, as before.",
+  near: "Point at the map. Pull the trigger with your index finger, and hold it while you move your hand.",
+  between: "The whole map is still opening.",
+  whole: "Point at the map, and hold the trigger while you move your hand, as before.",
   finish: "The ground is still being finished.",
 };
 
-/** Says one step at a time, and the next as soon as it's done. */
+/** Says one step at a time, and the next as soon as it's done. The test itself sets the view and the brush of each. */
 export class SculptGuide {
-  step: Step = "narrow";
+  step: Step = "near";
   made = 0;
   private since = 0;
   private helped = false;
   constructor(private readonly figures: StrokeFigures, private readonly say: (text: string) => void) {}
   /** For the menu: the step they are on. */
   get line() {
-    const n = this.step === "narrow" ? 1 : this.step === "widen" ? 2 : 3;
+    if (this.step === "between") return "Opening the whole map…";
     return this.step === "finish" ? "Reading the last line…" :
-      "Step " + n + " of 3 · " + (n === 2 ? "Hold A to make the brush wider." : "Draw three lines" + (n === 3 ? " with the wider brush" : "") + " · " + this.made + " of " + lines);
+      (this.step === "near" ? "Step 1 of 2 · Close up" : "Step 2 of 2 · The whole map") + " · Draw three lines · " + this.made + " of " + lines;
   }
   begin(now: number) { this.since = now; this.say(asks[this.step]); }
   private go(step: Step, now: number) {
@@ -141,21 +145,21 @@ export class SculptGuide {
     this.helped = false;
     this.begin(now);
   }
+  /** The finished ground of the last line is in the picture, or has had long enough. */
+  landed(now: number) { return this.figures.finished || now - this.since > finishMs; }
+  /** The whole map stands there, with its brush. */
+  opened(now: number) { if (this.step === "between") this.go("whole", now); }
   /** While their menu is open nobody waits for a line, and its frames are nobody's. */
   rest(now: number) { this.since = now; this.figures.rest(); }
   /** Each frame. True once the last line's ground is finished, or has had long enough. */
   update(at: Now) {
-    const { now, drawing, radiusM } = at, ended = this.figures.read(at), wide = tenths(radiusM) > small;
-    if (this.step === "finish") return this.figures.finished || now - this.since > finishMs;
-    if (this.step === "widen") {
-      if (radiusM >= wideM && !drawing) this.go("wide", now);
-    } else if (ended) {
+    const { now, drawing } = at, ended = this.figures.read(at);
+    if (this.step === "finish") return this.landed(now);
+    if (ended && this.step !== "between") {
       this.since = now;
       this.helped = false;
       if (ended.released - ended.began < tooShortMs) this.say("That was quick. Take about two seconds for a line.");
-      // A brush of the other size is still a true line: it counts there, not here.
-      else if (ended.radius > small !== (this.step === "wide")) this.say(this.step === "wide" ? "The brush is too narrow. Hold A to make it wider." : "The brush is too wide. Hold X, on your left controller, to make it narrower.");
-      else if (++this.made === lines) this.go(this.step === "wide" ? "finish" : wide ? "wide" : "widen", now);
+      else if (++this.made === lines) this.go(this.step === "whole" ? "finish" : "between", now);
       else this.say(this.made + " of " + lines + ".");
     }
     if (drawing) this.since = now;
