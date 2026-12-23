@@ -45,7 +45,7 @@ export function groundIs(scene: Object3D, last: boolean, far = false) {
 
 export type OrderStep = {
   place: string; last: boolean; far?: boolean; frames: number;
-  /** What the middle frame drew: the same in all four steps of a place, or something else changed. */
+  /** What the middle frame drew. It moves a little with the wearer's head. */
   calls: number; triangles: number;
   gpuMs: number | null; MHz: number | null; busy: number | null;
   /** One-second readings the browser's figures come from. */
@@ -57,10 +57,15 @@ export type Order = [number, number | null, number | null];
 const four = (steps: readonly OrderStep[], place: string) => steps.filter((s) => s.place === place);
 /** Lowest and highest are at most this many hundredths of the highest apart. */
 const within = (n: number[], percent: number) => (Math.max(...n) - Math.min(...n)) * 100 <= percent * Math.max(...n);
-/** Nothing but the order may differ: what is drawn stays within a hundredth. */
+/**
+ * Only the order may differ, as far as the counts can tell. The place is fixed, but the wearer's head turns freely: the
+ * same views in two runs of one build on a Quest (23 December) differed by up to 16% in triangles and 38% in draws. So
+ * draws say nothing here, and the triangles may be a tenth apart. `unlike` catches the rest.
+ */
+const sameScene = (s: readonly OrderStep[]) => within(s.map((x) => x.triangles), 10);
 export const alike = (steps: readonly OrderStep[]) => orderViews.every(([place]) => {
   const s = four(steps, place);
-  return s.length === orderSteps.length && within(s.map((x) => x.calls), 1) && within(s.map((x) => x.triangles), 1);
+  return s.length === orderSteps.length && sameScene(s);
 });
 const known = (s: OrderStep) => (s.gpuMs !== null && s.seconds !== null && s.seconds >= readings ? s.gpuMs : null);
 /** For the report: every step or nothing. */
@@ -69,6 +74,9 @@ export function ordersSent(steps: readonly OrderStep[] | null): Order[] | null {
   return steps.map((s) => { const ms = known(s); return [s.frames, ms === null ? null : Math.round(ms * 100), s.MHz]; });
 }
 
+/** An order's two steps, in hundredths, must agree: a head that turned in one of them could pass for a saving or hide one. */
+const unlike = (order: string, a: number, b: number) =>
+  (Math.abs(a - b) > apartMs * 100 ? order + " differs from itself by " + (Math.abs(a - b) / 100).toFixed(2) + " ms" : "");
 /**
  * Graphics time ground last saves at a place, or why it can't be told. Counted in whole hundredths of a millisecond, as
  * they are sent, so the panel and whoever reads the report meet every limit alike.
@@ -76,8 +84,8 @@ export function ordersSent(steps: readonly OrderStep[] | null): Order[] | null {
 function saved(steps: readonly OrderStep[], place: string): number | string {
   const s = four(steps, place), ms = s.map((x) => (x.gpuMs === null ? null : Math.round(x.gpuMs * 100))), clock = s.map((x) => x.MHz);
   if (ms.includes(null)) return "a step has no graphics time";
-  const apart = Math.abs(ms[0]! - ms[3]!) / 100;
-  if (apart > apartMs) return "today's order differs from itself by " + apart.toFixed(2) + " ms";
+  const apart = unlike("today's order", ms[0]!, ms[3]!) || unlike("the ground last", ms[1]!, ms[2]!);
+  if (apart) return apart;
   if (clock.includes(null)) return "the graphics clock isn't known";
   if (!within(clock as number[], apartClock)) return "the graphics clock changed";
   return s.some((x) => known(x) === null) ? "too few readings" : (ms[0]! + ms[3]! - ms[1]! - ms[2]!) / 200;
@@ -105,20 +113,27 @@ const hundredths = (s: OrderStep) => Math.round(s.gpuMs! * 100);
 function savedBoth(steps: readonly OrderStep[], place: string): Saved | string {
   const s = four(steps, place), today = s.filter((x) => !x.last), clock = s.map((x) => x.MHz);
   if (s.some((x) => x.gpuMs === null)) return "a step has no graphics time";
-  const apart = Math.abs(hundredths(today[0]!) - hundredths(today[1]!)) / 100;
-  if (apart > apartMs) return "today's order differs from itself by " + apart.toFixed(2) + " ms";
+  const pair = (order: string, of: OrderStep[]) => unlike(order, hundredths(of[0]!), hundredths(of[1]!)), last = (far: boolean) => s.filter((x) => x.last && !!x.far === far);
+  const apart = pair("today's order", today) || pair("the ground last", last(false)) || pair("the far plants last", last(true));
+  if (apart) return apart;
   if (clock.includes(null)) return "the graphics clock isn't known";
   if (!within(clock as number[], apartClock)) return "the graphics clock changed";
   if (s.some((x) => x.seconds === null || x.seconds < waysReadings)) return "too few readings";
   const sum = (of: OrderStep[]) => of.reduce((n, x) => n + hundredths(x), 0);
-  const by = (far: boolean) => (sum(today) - sum(s.filter((x) => x.last && !!x.far === far))) / 200;
+  const by = (far: boolean) => (sum(today) - sum(last(far))) / 200;
   return { ground: by(false), far: by(true) };
 }
 /** Nothing but the order may differ between the six steps of a place. */
 const alikeWays = (steps: readonly OrderStep[]) => orderViews.every(([place]) => {
   const s = four(steps, place);
-  return s.length === threeWays.length && within(s.map((x) => x.calls), 1) && within(s.map((x) => x.triangles), 1);
+  return s.length === threeWays.length && sameScene(s);
 });
+/** For the report: all twelve steps, or nothing where more than the order changed or no step's graphics were timed. */
+export function waysSent(steps: readonly OrderStep[]): Order[] | null {
+  if (!alikeWays(steps) || steps.some((s) => s.frames < 20 || s.frames > 500 * waysS)) return null;
+  const sent = steps.map((s): Order => [s.frames, s.gpuMs === null || (s.seconds ?? 0) < waysReadings ? null : hundredths(s), s.MHz]);
+  return sent.some(([, ms]) => ms !== null) ? sent : null;
+}
 /** The answer in one line. The far plants after the ground only count where the ground last by itself costs too much at the ridge. */
 export function waysVerdict(steps: readonly OrderStep[]) {
   if (!alikeWays(steps)) return "No answer: more than the order changed between the steps.";

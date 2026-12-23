@@ -838,6 +838,7 @@ func _arm_place_said() -> Dictionary:
 		return Vector3(float(a[0]), float(a[1]), float(a[2])) if typeof(a) == TYPE_ARRAY and (a as Array).size() == 3 else Vector3.ZERO
 	var m: Dictionary = said.menu
 	var place := {"tiles": v.call(said.get("tiles")), "elbow": v.call(said.get("elbow")), "foot": v.call(m.get("foot")), "right": v.call(m.get("right")), "up": v.call(m.get("up")), "face": v.call(m.get("face"))}
+	place.waits = said.has("aside") and said.aside == null
 	if typeof(said.get("arch")) == TYPE_DICTIONARY:
 		var a: Dictionary = said.arch
 		place.world = v.call(said.get("world"))
@@ -860,6 +861,12 @@ func _arm_place_console(delta: float, pads: Array) -> void:
 	var menu: Dictionary = Nswp.kit.get("armMenu", {"scale": 0.5, "above": 0.12, "towardEyes": 0.2})
 	var place := _arm_place_said()
 	if not place.is_empty():
+		# Just opened, and the kit's answer is from before that (`aside` still null): not drawn until it says where, the
+		# next frame, or it would slide there along the arm.
+		if not _console_placed and place.get("waits", false):
+			_console.visible = false
+			return
+		_console.visible = _console_picture != null
 		var scale := float(menu.get("scale", 0.5))
 		var tall := (_console.mesh as QuadMesh).size.y * scale
 		var said_at: Vector3 = (place.foot as Vector3) + (place.up as Vector3) * (tall / 2.0)
@@ -954,11 +961,16 @@ func _console_at(slot: int, pads: Array) -> Variant:
 	var size := (_console.mesh as QuadMesh).size
 	if absf(on.x) > size.x * 0.5 or absf(on.y) > size.y * 0.5:
 		return null
-	# The arch and the world's tile stand a little nearer the eyes than the menu beside them.
+	var at := Vector2((on.x / size.x + 0.5) * _console_units.x, (0.5 - on.y / size.y) * _console_units.y)
+	# The arch and the world's tile stand a little nearer the eyes than the menu beside them. And the picture is as wide
+	# beside the bar as the sheet is, with nothing drawn there: a ray that meets a tile through where nothing is pressed
+	# is on the tile.
 	for tile: MeshInstance3D in [_arm_arch, _arm_world]:
-		if tile.visible and _arm_hit(tile, slot, pads, 1.0).y < far:
-			return null
-	return Vector2((on.x / size.x + 0.5) * _console_units.x, (0.5 - on.y / size.y) * _console_units.y)
+		if tile.visible:
+			var met := _arm_hit(tile, slot, pads, 1.0).y
+			if met < far or (met < INF and _console_row(at).is_empty()):
+				return null
+	return at
 
 
 ## The row at a place on the console, or an empty one: a place in no row is the pane.

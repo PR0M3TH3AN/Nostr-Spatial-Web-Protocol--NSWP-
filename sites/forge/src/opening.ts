@@ -8,7 +8,11 @@ import { needsNewer, newerWords, stateRoot, newRecipe, type Recipe } from "./vox
 // The kit consumes the arrival fragment before the 320 m reporting eligibility check.
 export function openForgePage(path: "/" | "/?example=stress" | "/?example=stress640" | "/?example=palmbay640" | "/empty-room/", immersive: boolean) {
   const target = new URL(path, location.origin).href;
-  location.assign(immersive ? buildArrivalUrl(target, { immersive: true }) : target);
+  const to = immersive ? buildArrivalUrl(target, { immersive: true }) : target;
+  // Where this page's own address is asked for, only the fragment would change, and the browser would load nothing.
+  if (location.pathname + location.search !== path) return location.assign(to);
+  history.replaceState(history.state, "", to);
+  location.reload();
 }
 
 export interface Opening {

@@ -29,19 +29,20 @@ request that does the work. The page of what is in motion (the board,
 What is being worked on now and what comes next, in order, kept by the orchestrator and changed the day it moves.
 The owner's backlog page reads this list. Each line: the item, who has it, and where it stands.
 
-Today's order (2026-12-21), after Codex's weekend work. The owner's word of 2026-12-11 still holds: the HUD and
-sign-in (phone login above all) solid before much effort goes into new worlds. Heavy checks run on the owner's desktop.
+Today's order (2026-12-23). The laptop is the Forge's; all other sessions' heavy checks run on the owner's desktop. The owner's
+standing words: the experience of people using it comes first, and the Forge and BitBrowser must be smooth on a Quest 3S.
 
-1. `fleet-on-bitagents`: BitAgents across the fleet. Chat and backlog for every Claude and Codex agent, the VR Agents
-   menu release (`agents-in-world-workspace`), and the signed roster (bitlogin #256, bitportal #612). The BitAgents
-   session.
-2. Picking up Codex's unfinished work: the kit 0.171.0 release; the Forge deploy; the BitBrowser picker source to
-   main; BitLogin #262 (the owner's yes); BitRelay's release branch `codex/agents-release-1218` into main.
-3. The Forge, now with its own Claude session (`forge-own-claude-session`).
-4. `bitrelay-files-tab`: BitRelay's own Files and Drive, with no BitLogin frame. The BitRelay session.
-5. `landing-sound-matches-jump`: the landing sound the same as the jump. The NSWP builder, branch
-   `landing-sounds-like-jumping`.
-6. `bitbrowser-ad-blocking`: ad blocking in BitBrowser. The BitBrowser session.
+1. `forge-river-lake-sea`: the Forge release with rivers that join the sea, solid rocks, better sand and the wave settings. The Forge
+   session; its full test run comes next.
+2. `bitbrowser-windows-fit-the-room`: the room layout is out as a switch, off at first; the owner tries it on the Quest. The BitBrowser session.
+3. `bitbrowser-as-smooth-as-the-quest-browser`: the test with a smaller picture, live with the Forge release. Its answer decides
+   whether sharper-in-the-middle drawing is built. The Forge, BitBrowser and Performance sessions.
+4. `agents-pictures-scrollbars-menus` and `refresh-brings-you-back`: pictures, kept threads and Refresh in BitPortal, one deploy. The
+   BitAgents and BitPortal sessions.
+5. A sign-in that stays: measured on the desktop first, then mended. The BitLogin session.
+6. `forge-water`: a rolling sea beside still lakes and rivers. The Forge session, after its release.
+7. `uploads-without-a-question-each-time`: one yes, then no more questions. The BitLogin session, after the sign-in.
+8. `agents-read-our-apps`: agents read BitPulse with an account the owner grants. The BitPulse session.
 
 ## The order unbriefed items are taken in
 
@@ -167,7 +168,7 @@ urgent (a live fault), it goes first.
 | [music-in-sync](music-in-sync.md) | The Cathedral's players, and music in general, in sync: the parts, the figures and two devices together | Performance (measure); Worlds; the NSWP builder | fixes in review; a sound-delay nudge for Bluetooth next |
 | [choir-faces-while-singing](choir-faces-while-singing.md) | The Cathedral's choir: each singer's face follows its own singing (a new fault) | Worlds | briefed |
 | [music-check-refuses-silent-singers](music-check-refuses-silent-singers.md) | `nswp music check` fails a served singer with no notes or syllables, so the carols' faceless choir can't come back unseen | the NSWP builder | asked |
-| [arch-covered-by-the-menu](arch-covered-by-the-menu.md) | With the palm up before the chest, the open wrist menu stands between the arch and the pressing hand, so a press on the arch is a menu key's (found 2026-12-23) | the NSWP builder | measured; pictures with the orchestrator; Quest check 119 |
+| [arch-covered-by-the-menu](arch-covered-by-the-menu.md) | With the palm up before the chest, the open wrist menu stands between the arch and the pressing hand, so a press on the arch is a menu key's (found 2026-12-23) | the NSWP builder | live since kit 0.177.0; Quest check 119 |
 | [arm-menu-holds-still](arm-menu-holds-still.md) | In a headset, the menu on the arm holds still from the frame it opens, so a quick press on a tab lands (it slid up to 10 cm as it unfolded) | the NSWP builder | merged; Quest check 83 |
 | [arm-menu-pressing-hand](arm-menu-pressing-hand.md) | In a headset, the menu on the arm stays with its arm: a hand pressing or pointing at it never takes it to its own wrist (BitPortal saw it jump there and stay open) | the NSWP builder | live since kit 0.167.0; Quest check 108 |
 | [room-key-says-room](room-key-says-room.md) | The room's key on the bar says "Join room" / "Leave room": inside a world, "Leave" alone read as leaving the world | the NSWP builder | built, in its PR |
@@ -412,7 +413,7 @@ urgent (a live fault), it goes first.
 | [forge-engine-areas](forge-engine-areas.md) | Forge as a serious engine: one specialist subagent per area under the Forge session; a CryEngine-like plant painter; forest recipes as presets (asked 2026-12-21) | Forge | planned |
 | [forge-island-game](forge-island-game.md) | A single-player VR game made in the Forge: an island of dinosaurs and a military cover-up, with vehicles, weather and many levels joined by plain loading doors (asked 2026-12-22) | Forge; NSWP builder | asked |
 | [forge-vegetation-and-models](forge-vegetation-and-models.md) | Many more plants, a real painter, scatter, decor and models, all smooth on a Quest (asked 2026-12-22) | Forge | first steps |
-| [forge-water](forge-water.md) | Floating that follows the waves, a real shoreline, better waves, lasting foam, rivers and light in water, with every setting editable, as far as a Quest allows (asked 2026-12-22) | Forge | steps 1 and 2 live in Palm Bay; both kinds of water and all settings asked 2026-12-22 |
+| [forge-water](forge-water.md) | Floating that follows the waves, a real shoreline, better waves, lasting foam, rivers and light in water, with every setting editable, as far as a Quest allows (asked 2026-12-22) | Forge | both kinds of water live; wave direction and steep crests live since 2026-12-23 (Forge 8a6d9c05); a rolling sea beside lakes and rivers planned |
 | [forge-agents-build-too](forge-agents-build-too.md) | Agents build in the Forge as easily as people: a local MCP, Blender scripts and Claude's 3D Builds as meshes, live work together, a skill, and a marketplace for everything made (asked 2026-12-22) | Forge; BitAgents; Tessera; BitRoad; NSWP builder | asked |
 | [forge-biomes-left](forge-biomes-left.md) | What is built of the eight biomes, what each still needs, and in which order (asked 2026-12-22) | Forge | written down; ground plants being made |
 | [forge-pbr-materials](forge-pbr-materials.md) | PBR materials beside today's, both fully supported and both made in the layer editor; a node view only as an extra (asked 2026-12-22) | Forge | asked |
@@ -426,11 +427,11 @@ urgent (a live fault), it goes first.
 | [none-only-from-their-own-relays](none-only-from-their-own-relays.md) | "There is none" only from the relays a person's notes go to; `surelyNone` for a page of your own (asked 2026-12-22) | NSWP builder | live since kit 0.176.0 |
 | [skills-for-every-app](skills-for-every-app.md) | A skill on Tessera for each of our apps, `/llms.txt` and a line on each site that point to it, and a Tessera session (asked 2026-12-21) | Tessera; every app's session | briefed |
 | [a-vr-button-in-bitbrowsers-bar](a-vr-button-in-bitbrowsers-bar.md) | A VR button in BitBrowser's own bar; and VR that didn't start from a world's bar, fixed on both sides (asked 2026-12-21) | BitBrowser; NSWP builder | asked; the fault is fixed in BitBrowser's build and kit 0.173.0 |
-| [forge-quest-tests-row](forge-quest-tests-row.md) | Quest tests in Forge: one press, no address to type (asked 2026-12-21) | Forge | live in Forge since 2026-12-22 (now ec0fc1ac, with a third test, Empty room); to be tried on a Quest |
+| [forge-quest-tests-row](forge-quest-tests-row.md) | Quest tests in Forge: one press, no address to type (asked 2026-12-21) | Forge | live in Forge since 2026-12-22 (now 8a6d9c05: smaller picture, Palm Bay, sculpting); the smaller picture is to be tried on a Quest |
 | [forge-hands-on-tests](forge-hands-on-tests.md) | Tests that need your hands lead one step at a time and send their result by themselves (asked 2026-12-22) | Forge, BitPulse | live in Forge since 2026-12-23 (eb8cd487) for sculpting; to be tried on a Quest |
 | [forge-ground-follows-the-hand](forge-ground-follows-the-hand.md) | Sculpting in Forge: the ground follows about half a second behind the hand, longer on long strokes (reported 2026-12-22) | Forge | live in Forge since 2026-12-22; the test that shows it is clearer since 2026-12-23; to be tried on a Quest |
 | [bitbrowser-as-smooth-as-the-quest-browser](bitbrowser-as-smooth-as-the-quest-browser.md) | The same world as smooth in BitBrowser as in the Quest's own browser; first comparison 43.7 against 65 to 67 frames a second (asked 2026-12-22) | BitBrowser; Performance | building; a test with a smaller picture decides the next step |
-| [bitbrowser-windows-fit-the-room](bitbrowser-windows-fit-the-room.md) | Windows placed to fit the room, with a switch back to the old way; and no black flicker while attaching a picture or speaking a text (asked 2026-12-22) | BitBrowser | flicker fix published, to be tried on a Quest; room layout being built |
+| [bitbrowser-windows-fit-the-room](bitbrowser-windows-fit-the-room.md) | Windows placed to fit the room, with a switch back to the old way; and no black flicker while attaching a picture or speaking a text (asked 2026-12-22) | BitBrowser | flicker fix and room layout published (2026-12-23-room), the layout off at first; neither tried on a Quest |
 | [tests-say-where-they-ran](tests-say-where-they-ran.md) | Every test and debug log says its browser, version, build and day, and how hard the headset worked (asked 2026-12-22) | BitPulse; NSWP builder; BitBrowser; Forge | building |
 | [placement-tool](placement-tool.md) | One lasting desktop page to set the wrist menu, and later the hand, a world's wrist panels and held things, by hand (asked 2026-12-22) | the orchestrator; NSWP builder | the wrist menu's page is built and has XYZ arrows; the first layout is live since kit 0.173.1, the second (2026-12-22) is for the next release |
 | [forge-place-on-the-player](forge-place-on-the-player.md) | Holsters, a backpack and wrist menus placed on the body and tried in VR, in Forge (asked 2026-12-21) | NSWP builder, then Forge | planned |
@@ -439,7 +440,7 @@ urgent (a live fault), it goes first.
 | [standing-payments](standing-payments.md) | Subscriptions that renew from the BitLogin wallet: a switch at checkout, the seller's grace period, reminders; a BitUnlock fee paid twice sent back (asked 2026-12-21) | BitUnlock; BitLogin | designed; a trial with pretend sats approved |
 | [sealed-things](sealed-things.md) | Files, articles, worlds and doors that only buyers can open (asked 2026-12-21) | BitUnlock; BitLogin; BitRoad; Forge | step 1 approved: one file, pretend sats, not live |
 | [speed-reports-by-themselves](speed-reports-by-themselves.md) | Speed and crash reports are on and send themselves in BitBrowser's Dev builds and the Forge's Quest tests, with one switch; Do Not Track is respected (asked 2026-12-22) | BitPulse; BitBrowser; Forge | designing |
-| [forge-river-lake-sea](forge-river-lake-sea.md) | River, lake and sea meet as one water, also after sculpting; rocks one can't walk through (asked 2026-12-23) | Forge | heights and solid rocks merged, live with the next Forge release; mouths, sand and rocks at them in 2222 |
-| [refresh-brings-you-back](refresh-brings-you-back.md) | Refresh brings the newest version of the whole page and puts one back in the same spot; a terminal's program isn't lost by itself (found 2026-12-23) | NSWP builder; BitPortal | the terminal part is live; the rest is being tested |
+| [forge-river-lake-sea](forge-river-lake-sea.md) | River, lake and sea meet as one water, also after sculpting; rocks one can't walk through (asked 2026-12-23) | Forge | mouths, sand and solid rocks live since 2026-12-23 (Forge 8a6d9c05), not yet tried on a Quest; keeping them joined while sculpting, and mending older worlds, open one release later |
+| [refresh-brings-you-back](refresh-brings-you-back.md) | Refresh brings the newest version of the whole page and puts one back in the same spot; a terminal's program isn't lost by itself (found 2026-12-23) | NSWP builder; BitPortal | the terminal part and the kit's half are live (kit 0.177.0); BitPortal's half is being tested |
 | [uploads-without-a-question-each-time](uploads-without-a-question-each-time.md) | One yes, then uploads with one's own sign-in from every app; pictures in Agents go after seven days (asked 2026-12-22) | BitLogin; BitRelay; every app | the seven days are live; the permission is written |
 | [agents-read-our-apps](agents-read-our-apps.md) | Our own agents read BitPulse, and later BitRelay and BitUnlock, with a Nostr account the owner grants (asked 2026-12-23) | BitPulse; then BitRelay, BitUnlock | briefed |

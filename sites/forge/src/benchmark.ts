@@ -2,7 +2,9 @@ import { sampleView } from "./scene-benchmark.js";
 export { sampleView };
 import { AddedLoad, disturbedLine, findLoops, fixedLoops, keepLoad, lastLoad, loadSteps, loadTest, loadViews, partsLine, stepsLines, stepsVerdict, vrLine, type Steps } from "./added-load.js";
 import { inBitBrowser } from "./ran.js";
-import { groundIs, groundLast, orderLines, orderS, ordersSent, orderSteps, orderVerdict, orderViews, threeWays, waysLines, waysS, waysVerdict, type OrderStep, type Way } from "./ground-order.js";
+import { groundIs, groundLast, orderLines, orderS, ordersSent, orderSteps, orderVerdict, orderViews, threeWays, waysLines, waysS, waysSent, waysVerdict, type OrderStep, type Way } from "./ground-order.js";
+import { changedSince, drawFull, drawsSmall, sizeLines, sizes, sizeS, sizeSent, sizeVerdict, sizeViews, type SizePart } from "./size-test.js";
+import { carry } from "./carried-test.js";
 import { chipLine, DrawnRun, drawnLine, drawnNow, graphicsFigures, graphicsTime, knownRate, SpeedShare, visitLine, watchVR } from "./speed-report.js";
 import { runningBuild } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
@@ -45,8 +47,11 @@ export function installBenchmark(
   const share = new SpeedShare(kit, forge);
   // Which test waits for Start, and whether the one under way or just finished is the added-load test.
   let confirm = false, loaded = false;
-  // Or the test of three drawing orders, which has no speed of its own: it never goes to `share`.
+  // Or the test of three drawing orders, which has a report of its own.
   let ordering = false;
+  // Or one part of the smaller-picture test: what the pages before this one measured.
+  let sizing: SizePart[] | undefined;
+  const name = () => (sizing ? "Smaller-picture test" : ordering ? "Drawing order" : loaded ? "Added-load test" : "Speed test");
   // The added-load test's choice to draw what the last run drew, and that load where it still fits.
   let same = false;
   const where = () => ({ build: runningBuild() ?? "", map: short(forge.root), device: share.ran({ readout: { session: sessionOf(true) }, when: new Date() }).device });
@@ -66,6 +71,8 @@ export function installBenchmark(
     forge.published &&
     !forge.team?.active &&
     !!map() &&
+    // Part two's page draws a smaller picture: nothing else is measured there.
+    (!drawsSmall() || !!sizing) &&
     !sharing();
   const lowPoly = () => forge.blockout.planting.lowPoly;
   const stop = () => {
@@ -92,7 +99,7 @@ export function installBenchmark(
     aborted = false;
     lines = undefined;
     const before = same ? last() : null, again = before && !before.why ? before.loops : null;
-    const steps = loaded, ordered = ordering, seconds = steps ? stepS : viewS, stops = steps ? loadViews.map((v) => route.find(([name]) => name === v)!) : route;
+    const steps = loaded, ordered = ordering, earlier = sizing, seconds = steps ? stepS : viewS, stops = steps ? loadViews.map((v) => route.find(([name]) => name === v)!) : route;
     let extra: AddedLoad | undefined, amount: Pick<Steps, "loops" | "loopsFrom"> | undefined;
     let hold: ReturnType<typeof holdDetail> | undefined;
     forge.testClock.gpu.stop();
@@ -110,7 +117,7 @@ export function installBenchmark(
       (!session.visibilityState || session.visibilityState === "visible") &&
       !kit.editingBlocked?.() &&
       !kit.crossingActive?.();
-    let view = "", drawn: DrawnRun | undefined;
+    let view = "", drawn: DrawnRun | undefined, onward: SizePart[] | undefined;
     try {
       // The whole route at full detail, as "Test this map" does, with nothing else drawn: every run measures the same thing.
       hold = holdDetail(forge.frameBudget, stream?.pressure, () => forge.widenDetail());
@@ -132,7 +139,7 @@ export function installBenchmark(
       };
       const log = perfLog(sessionOf(true));
       if (steps) extra = new AddedLoad(kit.scene, forge.testClock);
-      else if (!ordered) drawn = new DrawnRun(xr, forge.tileSmoothing);
+      else drawn = new DrawnRun(xr, forge.tileSmoothing);
       const rows: Row[] = [],
         readings: ReadoutRow[] = [],
         gaps: number[][] = [];
@@ -183,28 +190,35 @@ export function installBenchmark(
         };
         return { frames, restart, settle, pass, still };
       };
+      /** One counted step where they stand. `run` reads the headset, where it isn't done yet. */
+      const count = async (place: string, { frames, restart, settle, pass, still }: Awaited<ReturnType<typeof stand>>, s: number, run?: DrawnRun, unchanged = () => true) => {
+        restart();
+        await pass(settleS);
+        await settle(true);
+        const split = frames.length;
+        forge.testClock.gpu.take();
+        // The browser has one reading open at a time, so the run's own is the step's as well.
+        const asked = run ? run.start(s) : graphicsFigures(s);
+        await pass(s);
+        forge.benchmarkFrame = undefined;
+        still();
+        if (!unchanged()) throw Error("Drawing changed");
+        const own = forge.testClock.gpu.take(), told = run ? (await run.read(), run.chip) : await asked, seen = viewRow(place, frames, split, null);
+        guard();
+        gaps.push(frames.slice(split).map((f) => f[0]));
+        return { frames: seen.frames, calls: seen.calls, triangles: seen.triangles, gpuMs: told ? told.gpuMs : emulatedXR() ? own : null, MHz: told?.MHz ?? null, busy: told?.busy ?? null, seconds: told?.seconds ?? null };
+      };
       /** Both places in each of these orders, and today's order again after, whatever happened. */
-      const compareOrders = async (ways: readonly Way[], s: number) => {
+      const compareOrders = async (ways: readonly Way[], s: number, run?: DrawnRun) => {
         const list: OrderStep[] = [], picture = JSON.stringify(drawnNow(xr));
         try {
           for (const [place, x, z, yaw] of orderViews) {
             view = place;
-            const { frames, restart, settle, pass, still } = await stand(x, z, yaw, 120000);
+            const at = await stand(x, z, yaw, 120000);
             for (const { last, far } of ways) {
               groundLast(kit.scene, last, far);
-              restart();
-              await pass(settleS);
-              await settle(true);
-              const split = frames.length;
-              forge.testClock.gpu.take();
-              const asked = graphicsFigures(s);
-              await pass(s);
-              forge.benchmarkFrame = undefined;
-              still();
-              if (!groundIs(kit.scene, last, far) || JSON.stringify(drawnNow(xr)) !== picture) throw Error("Drawing changed");
-              const own = forge.testClock.gpu.take(), told = await asked, seen = viewRow(place, frames, split, null);
-              guard();
-              list.push({ place, last, ...(far && { far }), frames: seen.frames, calls: seen.calls, triangles: seen.triangles, ...(told ?? { gpuMs: emulatedXR() ? own : null, MHz: null, busy: null, seconds: null }) });
+              const step = await count(place, at, s, run, () => groundIs(kit.scene, last, far) && JSON.stringify(drawnNow(xr)) === picture);
+              list.push({ place, last, ...(far && { far }), ...step });
             }
           }
           return list;
@@ -212,15 +226,56 @@ export function installBenchmark(
           groundLast(kit.scene, false);
         }
       };
+      if (earlier) {
+        if (!emulatedXR() && await graphicsTime(2) === null) throw Error("This browser can't time graphics. Use BitBrowser");
+        const steps: SizePart["steps"] = [], session = sessionOf(true);
+        for (const place of sizeViews) {
+          const [, x, z, yaw] = route.find(([n]) => n === place)!;
+          view = place;
+          const { busy: _, ...step } = await count(place, await stand(x, z, yaw, 120000), sizeS, drawn);
+          steps.push({ place, ...step });
+        }
+        await drawn!.end();
+        guard();
+        const { more } = drawn!.finish([]), overlap = drawn!.overlap;
+        const part: SizePart = { build, map: forge.root ?? "", session, level, reach: hold.reach, timed: more.graphics === "bitbrowser", drawn: more.drawn, visit: more.visit, overlap, steps };
+        const changed = changedSince(earlier, part), parts = [...earlier, part];
+        view = "";
+        if (changed) throw Error("Between the parts " + changed);
+        if (parts.length < sizes.length) {
+          onward = parts;
+          status = "Part " + parts.length + " of " + sizes.length + " is done. The next one opens by itself" + (parts.length === 1 ? " and looks blurrier on purpose." : ", sharp again.");
+          return;
+        }
+        const ran = { build: short(build), map: short(forge.root), session, eyes: xr?.getCamera?.()?.cameras?.length || 2, ...knownRate(reported, gaps, session), level };
+        lines = {
+          verdict: (emulatedXR() ? "Not a real headset, so this says nothing about one. " : "") + sizeVerdict(parts), worst: "", views: [], orders: sizeLines(parts),
+          identity: identityLine(ran), drawn: "", chip: "", paced: "", visit: visitLine({ ...more, visit: parts[0].visit }),
+        };
+        result = (device) => ({ kind: "forge-smaller-picture", version: 1, device, ...ran, build, seconds: sizeS, warmupS: settleS, sizes, parts });
+        if (!sizeSent(parts)) lines.disturbed = "Nothing is sent: BitBrowser's graphics times are missing. You can save it as a file.";
+        const readout: Readout = { kind: "forge-readout", version: 1, test: tested, mapName: tested, ...ran, reach: hold.reach, warmupS: settleS, seconds: sizeS, rows: [] };
+        share.offer(readout, more, sample, lines.verdict, undefined, parts);
+        log.result(readout);
+        status = lines.verdict;
+        return;
+      }
       if (ordered) {
         if (!emulatedXR() && await graphicsTime(2) === null) throw Error("This browser can't time graphics. Use BitBrowser");
-        const list = await compareOrders(threeWays, waysS), session = sessionOf(true);
-        const ran = { build: short(build), map: short(forge.root), session, eyes: xr?.getCamera?.()?.cameras?.length || 2, hz: reported, hzSource: reported ? "session" as const : null, level };
+        const list = await compareOrders(threeWays, waysS, drawn), session = sessionOf(true);
+        await drawn!.end();
+        guard();
+        const { more } = drawn!.finish([]);
+        const ran = { build: short(build), map: short(forge.root), session, eyes: xr?.getCamera?.()?.cameras?.length || 2, ...knownRate(reported, gaps, session), level };
         lines = {
           verdict: (emulatedXR() ? "Not a real headset, so this says nothing about one. " : "") + waysVerdict(list), worst: "", views: [], orders: waysLines(list),
-          identity: identityLine(ran), drawn: "", chip: "", paced: "", visit: "",
+          identity: identityLine(ran), drawn: drawnLine(more), chip: "", paced: "", visit: visitLine(more),
         };
-        result = (device) => ({ kind: "forge-drawing-order", version: 1, device, ...ran, build, seconds: waysS, warmupS: settleS, steps: list });
+        result = (device) => ({ kind: "forge-drawing-order", version: 1, device, ...ran, build, seconds: waysS, warmupS: settleS, ...more.drawn, load: more.load, steps: list });
+        const sent = more.graphics === "bitbrowser" ? waysSent(list) : null;
+        if (!sent) lines.disturbed = "Nothing is sent: this run doesn't answer the question.";
+        const readout: Readout = { kind: "forge-readout", version: 1, test: tested, mapName: tested, ...ran, reach: hold.reach, warmupS: settleS, seconds: waysS, rows: [] };
+        share.offer(readout, more, sample, lines.verdict, sent);
         status = lines.verdict;
         return;
       }
@@ -342,8 +397,8 @@ export function installBenchmark(
       status = lines.verdict;
     } catch (error) {
       result = lines = undefined;
-      const why = error instanceof Error && /graphics/i.test(error.message) ? " · " + error.message : "";
-      status = (ordered ? "Drawing order" : steps ? "Added-load test" : "Speed test") + " stopped" + (view ? " at " + view : "") + " · discarded" + why;
+      const why = error instanceof Error && /graphics|between/i.test(error.message) ? " · " + error.message : "";
+      status = name() + " stopped" + (view ? " at " + view : "") + " · discarded" + why + (drawsSmall() && xr?.isPresenting ? ". The picture stays blurrier until you go back to Forge or leave VR" : "");
     } finally {
       extra?.dispose();
       void drawn?.end();
@@ -365,12 +420,20 @@ export function installBenchmark(
       running = false;
       controls.add();
       // Said, not opened: with the hand down the menu would hang in front of their face. It opens on the result when they do.
+      if (onward) {
+        controls.say(status);
+        carry("size", undefined, undefined, onward);
+        openForgePage("/?example=stress640", true);
+        return;
+      }
+      if (earlier) drawFull();
       controls.say(status + (!result ? "" : share.asking ? " Open the Forge menu and say which Quest this is, so it can be sent." : " Every view is in the Forge menu."));
     }
   }
   const compare = "forge-compare";
   function discard() {
     share.clear();
+    sizing = undefined;
     result = lines = undefined;
     status = "";
     controls.add();
@@ -387,6 +450,7 @@ export function installBenchmark(
       confirm = true;
       loaded = steps;
       ordering = order;
+      sizing = undefined;
       same = false;
       status = "";
       controls.add();
@@ -395,8 +459,13 @@ export function installBenchmark(
   }
   if (forge.displays) forge.displays.comparison = (order) => (running ? undefined : open(false, order));
   // A press on a test under My Worlds was the start. Here it begins with the first quiet moment on the map.
-  forge.startTest = (order) => {
-    if (running || result || !available() || order && map() !== "bellwater640") return false;
+  forge.startTest = (order, size) => {
+    const was = sizing;
+    sizing = size;
+    if (running || result || !available() || (order || size) && map() !== "bellwater640") {
+      sizing = was;
+      return false;
+    }
     confirm = true;
     loaded = same = false;
     ordering = order;
@@ -415,7 +484,7 @@ export function installBenchmark(
       ? "Three places, each measured four times: as it is, with more page work, with more graphics, and as it is again. Then two places with the ground drawn in another order. About 4 minutes. Stay still and look ahead. Open the menu to stop."
       : "Nine automatic jumps and turns, about 90 seconds. Stay still and look ahead. Open the menu to stop.",
     "Uses detailed trees and asks for 72 Hz. Your settings come back afterwards.",
-    () => ordering || loaded && !loadTest.send ? "Nothing is sent. You see the result, and can save it as a file." : goesWhere,
+    () => loaded && !loadTest.send ? "Nothing is sent. You see the result, and can save it as a file." : goesWhere,
   ];
 
   controls.add(
@@ -424,7 +493,7 @@ export function installBenchmark(
       section: "view",
       icon: "vr",
       hidden: () => !available() && !result,
-      label: () => (running ? ordering ? "Stop drawing order" : "Stop speed test" : result ? (ordering ? "Drawing order" : "Speed test") + " · your result" : "Speed test · nine views"),
+      label: () => (running ? "Stop " + (sizing || ordering ? name().toLowerCase() : "speed test") : result ? (sizing || ordering ? name() : "Speed test") + " · your result" : "Speed test · nine views"),
       act() {
         if (running) stop();
         else if (result) controls.signal("show:" + compare);
@@ -505,10 +574,19 @@ export function installBenchmark(
       act() {},
     },
     {
+      id: "forge-route-agents", section: compare, kind: "line", hidden: () => running || confirm || !sizing || !available(),
+      label: "Opened Agents since? Close BitBrowser completely and open it again first.", act() {},
+    },
+    {
       id: "forge-route-rerun", section: compare, icon: "repeat", tone: "primary",
       hidden: () => running || confirm || loaded || !available(),
-      label: () => (result || status ? "Run it again" : "Run the speed test") + (ordering ? " · 2 min" : " · 90 s"),
+      label: () => (result || status ? "Run it again" : "Run the speed test") + (sizing ? " · 3 min" : ordering ? " · 2 min" : " · 90 s"),
       act() {
+        // From a fresh page: this one may draw the smaller picture.
+        if (sizing) {
+          carry("size");
+          return openForgePage("/?example=stress640", forge.inXR);
+        }
         const order = ordering;
         discard();
         forge.startTest?.(order);
@@ -519,7 +597,7 @@ export function installBenchmark(
       act: () => openForgePage("/", forge.inXR),
     },
     ...testMaps.bellwater640.stops.map((_, i) => row("view-" + i, () => lines?.views[i] ?? "")),
-    ...[0, 1, 2].map((i) => row("order-" + i, () => lines?.orders?.[i] ?? "")),
+    ...[0, 1, 2, 3].map((i) => row("order-" + i, () => lines?.orders?.[i] ?? "")),
     row("same", () => lines?.same ?? ""),
     row("disturbed", () => lines?.disturbed ?? ""),
     row("vr", () => lines?.vr ?? ""),
@@ -530,7 +608,7 @@ export function installBenchmark(
     row("visit", () => lines?.visit ?? ""),
     row("identity", () => lines?.identity ?? ""),
     ...share.details(compare, "forge-route", unread),
-    shareSwitch(kit, "forge-route-sharing", compare, () => running || ordering || loaded),
+    shareSwitch(kit, "forge-route-sharing", compare, () => running || loaded),
     ...outboxRows(kit, "forge-route-out", compare, () => running || confirm || !!result),
     {
       id: "forge-route-save",
@@ -538,7 +616,7 @@ export function installBenchmark(
       hidden: unread,
       label: "Save as a file",
       act() {
-        if (result) save(result(share.ran({ readout: { session: sessionOf(true) }, when: new Date() }).device), ordering ? "forge-drawing-order-640.json" : loaded ? "forge-added-load-640.json" : "forge-quest3s-640.json");
+        if (result) save(result(share.ran({ readout: { session: sessionOf(true) }, when: new Date() }).device), sizing ? "forge-smaller-picture-640.json" : ordering ? "forge-drawing-order-640.json" : loaded ? "forge-added-load-640.json" : "forge-quest3s-640.json");
       },
     },
     {
@@ -553,5 +631,5 @@ export function installBenchmark(
     },
   );
   /** Running keeps the other tests off. Its result also hides the 30-second sample, which is easily read as its answer. */
-  return { running: () => running, showing: () => running || !!result };
+  return { running: () => running, showing: () => running || !!result || drawsSmall() };
 }

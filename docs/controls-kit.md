@@ -367,7 +367,7 @@ says, onSit, onStand })` is one press to take, in every way of playing:
 | Points at a thing across the room and squeezes | It comes to their hand |
 | Squeezes the free hand's grip on the item the other hand holds, or pinches it with a free bare hand | Takes it into that hand, by that hand's grip (mirrored), in the same frame: nothing is dropped between, and the first hand opens with its controller drawn again. The tag, the trigger and B or Y follow it (Y on the left). Within `SWAP_REACH` (6 cm) of the thing, from the grip, or for a bare hand from where it pinches (between the thumb's and index's tips, `ownGrips.pinchAt`); farther off it takes nothing of it. A bare hand's pinch is its select too: the pinch that took it is no press of what that hand points at (`input.claimed(slot)`, which a page already asks before a select presses anything), and the next pinch is. Everywhere else it is the Bag tab's "Swap hands" press (`presence.swapHands`). The room is told (`hand:left`, NSWP-06), and others see it move to that hand of the holder's Docent |
 | Presses B or Y | The world's: no controller button opens the console. On a free hand it is `onUpper(slot)` (`createXrInput`), for the world to use. While a hand holds something with a second press, that hand's B or Y is the press (Reload). A tag over the holding hand says so ("Trigger Fire", "B Reload"; Y on the left) for a few seconds when the thing is taken up, and again while the thumb rests on B or Y (`held-tag.ts`), and the console's bar leads with Fire and Reload while it is held |
-| Turns a hand palm up, or a wrist toward the eyes as to read a watch, and holds it a moment (a controller, or a bare hand) | The arch, a watch face, and the world's own tile if it has one, lie flat on the face of that forearm the eyes see. The other hand's trigger or pinch on the arch opens BitPortal's menu lying flat beside the forearm in its plane, 0.26 of its size, its bar along the forearm's upper edge as seen and its words upright, turning with the arm and never toward the eyes (`armPlace`, arm-up.ts); on the world's tile, the world's menu. Each tile is drawn 3.1 cm wide and can be pressed 4.5 cm wide (`ARM_TILE`). What the kit says while that menu is open lies below the tiles. The wrist turned away puts both away. A hand that holds or presses anything never brings it up, so aiming a held thing doesn't. The first time in a headset, one line says "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu." It waits while they read a board and comes when they look away, or over the board after half a minute; somebody who opens the menu first never hears it (`reading`, below). Nothing else of the menu floats in front of the visitor, but where no hand is tracked at all: then the arch floats low in front. Pressed in a session's first seconds (`ARM_MENU.waitS`), or once a hand or controller has been seen, the menu opens at the arm's size, `ARM_MENU.ahead` in front, and goes on to the forearm when one turns up: the hands' poses come a moment after a crossing, and it was full size a metre ahead until 2026-12-16. With no hand or controller past that, it is the floating menu, full size |
+| Turns a hand palm up, or a wrist toward the eyes as to read a watch, and holds it a moment (a controller, or a bare hand) | The arch, a watch face, and the world's own tile if it has one, lie flat on the face of that forearm the eyes see. The other hand's trigger or pinch on the arch opens BitPortal's menu lying flat beside the forearm in its plane, 0.26 of its size, its bar along the forearm's upper edge as seen and its words upright, turning with the arm and never toward the eyes (`armPlace`, arm-up.ts), and on the side toward the hand that presses slid toward the arm's own hand, so that its bar is not before the arch (`FOREARM.aside`, settled as it opens); on the world's tile, the world's menu. Each tile is drawn 3.1 cm wide and can be pressed 4.5 cm wide (`ARM_TILE`). What the kit says while that menu is open lies below the tiles. The wrist turned away puts both away. A hand that holds or presses anything never brings it up, so aiming a held thing doesn't. The first time in a headset, one line says "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu." It waits while they read a board and comes when they look away, or over the board after half a minute; somebody who opens the menu first never hears it (`reading`, below). Nothing else of the menu floats in front of the visitor, but where no hand is tracked at all: then the arch floats low in front. Pressed in a session's first seconds (`ARM_MENU.waitS`), or once a hand or controller has been seen, the menu opens at the arm's size, `ARM_MENU.ahead` in front, and goes on to the forearm when one turns up: the hands' poses come a moment after a crossing, and it was full size a metre ahead until 2026-12-16. With no hand or controller past that, it is the floating menu, full size |
 
 - **Any controller.** WebXR gives every tracked controller the same layout, so
   nothing here knows a make or a model. A wand with a touchpad and no stick
@@ -570,6 +570,24 @@ for the tab, and given back only when the page was refreshed. A refresh
 always ends a headset session, which is the browser's rule: `headset` says
 they were in one, so the way back in can be offered first and alone
 (`addViewControls`' `arrived`).
+
+A client that keeps a world in a frame can be refreshed too, and the browser
+then calls the frame's page an ordinary arrival. Where the world is on the
+client's own origin, the client says it, having asked the browser about
+itself, just before it gives the frame its address:
+
+```js
+import { markReloaded } from "nswp-sdk/keep-open";   // light; also in nswp-sdk/three
+
+if (thisPageWasReloaded) markReloaded("/");           // the path of the world about to be loaded in the frame
+frame.src = "/";
+```
+
+The world's `wasRefreshed()` is then true, and everything that goes by it
+follows: where they stood, the room they had joined, their terminals. The mark
+counts for that path only, for a minute, and the first page of the kit's that
+starts in a frame takes it away whether it was meant for it or not. So load no
+other page of the kit's in a frame between the two lines.
 
 ### Speaking instead of typing
 
@@ -1073,6 +1091,10 @@ await addViewControls(controls, { renderer, rig, camera, hud,
   nothing in hand; signing in counts as something in hand, from the press that
   opened BitLogin's window or phone page until they are signed in, the window
   is shut, or five minutes pass (`signer.signingIn`, `reloadWouldBreak`).
+  So does a terminal on the page, until its program ends or its line closes
+  (three minutes at most while it is still being reached): the program would
+  end with the page. They are told, and refresh when it
+  suits them.
 - **Asked for from a menu above the world,** the same screen comes up, saying
   **Launch**. Where a visitor's client draws the menu above a world in its frame,
   their press on **Enter VR** is a press in the client's page, and a browser
@@ -2946,6 +2968,14 @@ import { freshAction, watchFresh } from "nswp-sdk/three";
 controls.add(freshAction(controls, { busy: () => inTheMiddleOfMyGame() }));   // addViewControls does this already
 const fresh = watchFresh({ onStale: () => showMyOwnNotice() });                // or watch it yourself
 ```
+
+`freshAction` also takes `prepare({ manual })`, asked last, just before the
+page is loaded again: `manual` is true where somebody pressed, false where it
+happens by itself. Answer true to go on, false to keep the page open. There is
+no limit on how long it takes, so a page whose client reloads the whole tab
+instead can leave it unanswered while that goes on. If the tab stays after all,
+answer, or the row says "Checking world…" for good: false for the kit's own
+line, words of your own to say those instead, or `""` to say nothing.
 
 It needs your host to put an `ETag` or `Last-Modified` on what it serves,
 which nearly all do. And it is the second half of a rule whose first half is

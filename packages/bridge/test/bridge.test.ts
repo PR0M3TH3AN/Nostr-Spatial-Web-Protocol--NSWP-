@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RTCPeerConnection, type RTCDataChannel } from "werift";
 import { bridgeTopic, buildWorldGrant, decodeNpub, encodeNpub, buildBridgeGrant, buildBridgeSignal, buildRoomPass, finalizeEvent, getPublicKey, grantCode, openBridgeSignal, type NostrEvent } from "@nswp/core";
-import { createBridge, type AskAbout, type Bridge } from "../src/bridge.js";
+import { createBridge, lastingTerminal, type AskAbout, type Bridge } from "../src/bridge.js";
 import { commandEars, wav, whisperEars } from "../src/ears.js";
 import { startRelay, type TestRelay } from "./relay.js";
 
@@ -638,6 +638,48 @@ describe("a world the owner is building", () => {
     await b.stop();
     await other.close();
   }, 60000);
+
+  it("has lasting terminals of its own: never the home's, never another world's, and its own again", async () => {
+    const other = await startRelay();
+    const NEXT = "http://127.0.0.1:5174";
+    const b = createBridge({ key: key(), owner, relays: [other.url], iceServers: [], worlds: [WORLD, NEXT], command: (slot, world) => ["/bin/sh", "-c", `echo "<${lastingTerminal(slot, world)}>"; exec /bin/sh`], ask: () => Promise.resolve(true) });
+    b.start();
+    while (!b.state().relays) await new Promise((r) => setTimeout(r, 20));
+    const open = async (world?: string) => {
+      const a = await attempt({ to: b.pubkey, on: other.url, make: (session) => finalizeEvent(world ? buildWorldGrant({ session, bridge: b.pubkey, world }) : buildBridgeGrant({ session, bridge: b.pubkey }), OWNER) });
+      expect(a.refused).toBeUndefined();
+      await a.until(/<[^<>]+>/);
+      return { a, name: /<([^<>]+)>/.exec(a.text())![1]! };
+    };
+    const shut = async (a: Attempt, left: number) => {
+      await a.close();
+      while (b.state().sessions !== left) await new Promise((r) => setTimeout(r, 20));
+    };
+    const home = await open();
+    expect(home.name).toBe("nswp-bridge-1"); // as it always was: one that was running before is still the home's
+    const one = await open(WORLD);
+    const two = await open(NEXT);
+    const second = await open(WORLD);
+    expect(new Set([home.name, one.name, two.name, second.name]).size).toBe(4);
+    // The home's is put away. The world opens again, and has its own, not the one that came free.
+    await shut(home.a, 3);
+    await shut(one.a, 2);
+    const back = await open(WORLD);
+    expect(back.name).toBe(one.name);
+    // The home finds its own, though others are open.
+    const homeAgain = await open();
+    expect(homeAgain.name).toBe(home.name);
+    for (const x of [two, second, back, homeAgain]) await x.a.close();
+    await b.stop();
+    await other.close();
+  }, 60000);
+
+  it("has a lasting terminal's name no other world and no home can have", () => {
+    const worlds = [WORLD, "https://127.0.0.1:5173", "https://a-b.example", "https://a.b.example", `https://${"long".repeat(12)}1.example`, `https://${"long".repeat(12)}2.example`, "https://1"];
+    const names = worlds.map((w) => lastingTerminal(1, w));
+    expect(new Set([...names, lastingTerminal(1), lastingTerminal(11)]).size).toBe(worlds.length + 2);
+    for (const n of names) expect(n).toMatch(/^nswp-bridge-world-[a-z0-9-]+-[0-9a-f]{16}-1$/); // nothing tmux would change
+  });
 
   it("opens nothing on a computer that wasn't told about it, whoever signed", async () => {
     // The main Bridge of these tests was started with no worlds at all.

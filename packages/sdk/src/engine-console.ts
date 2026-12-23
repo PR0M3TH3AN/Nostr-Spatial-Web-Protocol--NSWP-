@@ -19,7 +19,8 @@
  * **One list says where the rows are.** `rows` is what a ray points at and what a press lands on: an engine keeps
  * no list of its own.
  */
-import { askHowTheyMove } from "./engine-hands.js";
+import { askHowTheyMove, sayArmBar } from "./engine-hands.js";
+import { ARM_MENU } from "./arm-up.js";
 import { engineParts, onSession, tellEngine } from "./engine-menu.js";
 import type { Controls } from "./ui/model.js";
 import { boxAt, createMenuDrawing, type MenuBox, type MenuDrawing } from "./menu-drawing.js";
@@ -53,6 +54,7 @@ let asked = false;
 const setOpen = (next: boolean): void => {
   if (next === open) return;
   open = next;
+  if (!open) sayArmBar(undefined);
   const parts = engineParts();
   if (!parts) return;
   parts.controls.signal(open ? "menuOpen" : "menuClose");
@@ -236,6 +238,8 @@ function sheetConsole(controls: Controls, presenting: boolean, input?: string): 
     askHowTheyMove();
   }
   if (open && composeSheet(m)) stamp++;
+  const bar = m.controls.view().presence === "full" && d.barLayout?.keys.length ? d.barLayout.width : 0;
+  sayArmBar(open ? ((bar * SHEET_IN_ENGINES.wide) / LOOK.sheet.wide) * ARM_MENU.scale : undefined);
   const fresh = open && ask.have !== stamp;
   const tall = m.canvas.height / k;
   // Where it floats: 1.0 m wide, its top a little above the eyes, as the kit's own (console-sheet.ts) is.

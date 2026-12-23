@@ -39,7 +39,7 @@ import { skipWhileHidden } from "./hidden-skip.js";
 import { hostVrAside } from "./ui/vr-aside.js";
 import { sayWhatStayed } from "./carried.js";
 import { addDeskControls, watchFov } from "./desk.js";
-import { freshAction } from "./ui/fresh.js";
+import { freshAction, sayInVr } from "./ui/fresh.js";
 import { noteWorld } from "./noted.js";
 import { startWorldLog } from "./world-log.js";
 import { accountAction, addSavesControls, filesAction, libraryAction, figureAction, identityAction, identityHost, identitySection, keepGuestAction, otherSignInAction, signerAction, switchAccountAction, walletAction, type Leaving } from "./ui/identity.js";
@@ -628,6 +628,7 @@ export async function addViewControls(
 ): Promise<boolean> {
   // The latest, always: a visitor is told when the world has been updated since they opened it, and is given it
   // at once on coming back to the tab with nothing in hand (ui/fresh.ts). In every world, since every world has these.
+  sayInVr(controls, () => d.renderer.xr.isPresenting);
   if (!controls.has("fresh")) controls.add(freshAction(controls, { busy: () => d.renderer.xr.isPresenting }));
   // A save set aside because another device had gone on too: the way back to it (saves.ts).
   addSavesControls(controls, { presenting: () => d.renderer.xr.isPresenting });
@@ -923,6 +924,7 @@ export { handsOff, heardPad, keepHandsOff } from "./hands-off.js";
 export { CASUAL_COMFORT, DEFAULT_COMFORT, INTENSE_COMFORT, isIntense, readPad, type Comfort, type PadState } from "./actions.js";
 export { addPanelControls, createPanels, type Panel, type PanelContent, type PanelInfo, type Panels, type PanelsOptions } from "./panels.js";
 export { LIBRARY_LIMITS, PANEL_LIMITS, PANEL_LOOKS, type LibraryItem, type PanelLook, type PanelPlace, type PanelRecord, type PanelSource } from "./panel-store.js";
+export { markReloaded } from "./reloaded.js";
 export { createStay, markComingBack, STAY_BACK_SEC, wasRefreshed, type Stay, type Stood } from "./stay.js";
 export { runningBuild, watchFresh, type Fresh, type FreshOptions } from "./fresh.js";
 export { freshAction } from "./ui/fresh.js";

@@ -42,7 +42,7 @@ import { createSaidLine } from "./said-line.js";
 import { hypot } from "@nswp/core";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
 import { tileNamed, whereTile, type ConsoleTiles } from "./console-tiles.js";
-import { ARM_MENU, ARM_TILE, armPlace, createArmKeeper, createHandsInUse, FIND_ARM_LINE, FOUND_ARM, palmUpNow, rayHand, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
+import { ARM_MENU, ARM_TILE, armPlace, createArmKeeper, createHandsInUse, FIND_ARM_LINE, FOREARM, FOUND_ARM, palmUpNow, rayHand, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
 import { noteHit } from "./press-pointer.js";
 import { createArmHint } from "./arm-hint.js";
 import { BOARD_READ, boardRead, byBoard, clearBoard } from "./board-read.js";
@@ -176,7 +176,7 @@ export function createConsole(
   const toGroup = new THREE.Matrix4();
   const fromRoom = new THREE.Matrix4();
   const lower = new THREE.Vector3();
-  const besideMenu = () => {
+  const besideMenu = (onForearm: ArmPlace | null) => {
     if (!open || !said.showing) return null;
     // The menu's box in its own frame (the group's): its lower edge is its own, whichever way the menu lies.
     group.updateMatrixWorld(true);
@@ -204,6 +204,10 @@ export function createConsole(
       let low = menuBox.min.y;
       for (const tile of [arch.mesh, worldTile.mesh]) if (tile.visible) low = Math.min(low, boxOf(tile).min.y);
       beside.at.add(lower.set(0, (low - menuBox.min.y) * group.scale.y - 0.01, 0).applyQuaternion(menuLies));
+      // Beside the arch also where the menu is slid toward the hand (`FOREARM.aside`): along with it, the line's end and
+      // its More were behind the fingers.
+      const slid = onForearm?.aside ?? 0;
+      if (onForearm && slid) beside.at.addScaledVector(lower.set(...onForearm.elbow), FOREARM.menu.along - FOREARM.aside.end + slid / 2);
       return beside;
     }
     const y = beside.at.y - 0.02;
@@ -309,6 +313,8 @@ export function createConsole(
     }
     return low;
   };
+  /** How wide the open menu's bar is on the arm. A workspace (the Forge's palette) keeps its own place: none, for it. */
+  const armBar = () => (sm.layout?.workspace ? 0 : sm.barWide(controls.presence) * ARM_MENU.scale);
   /** Where the arch and the menu go on the arm's forearm this frame (arm-up.ts `armPlace`). */
   const placeOnArm = (grip: THREE.Object3D, side: "left" | "right"): ArmPlace => {
     grip.getWorldPosition(hand);
@@ -316,8 +322,8 @@ export function createConsole(
     palmOf(grip, side, palm);
     gripZ.set(0, 0, 1).applyQuaternion(turned);
     if (armSeenOn !== side) armSeen = undefined;
-    const place = armPlace({ at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], z: [gripZ.x, gripZ.y, gripZ.z] }, side, [head.x, head.y, head.z], armSeen);
-    armSeen = { seen: place.seen, edge: place.edge };
+    const place = armPlace({ at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], z: [gripZ.x, gripZ.y, gripZ.z] }, side, [head.x, head.y, head.z], armSeen, open ? armBar() : undefined);
+    armSeen = { seen: place.seen, edge: place.edge, aside: place.aside };
     armSeenOn = side;
     return place;
   };
@@ -727,7 +733,7 @@ export function createConsole(
       // Floating, the arch steps aside while the menu is open.
       if (open && !armGrip) arch.mesh.visible = false;
       group.visible = true;
-      said.update(dt, head, facing, group, true, besideMenu() ?? besideBoard());
+      said.update(dt, head, facing, group, true, besideMenu(onForearm) ?? besideBoard());
 
       if (open) {
         // It unfolds upward as it opens, then scrolls and brings things forward.
