@@ -125,6 +125,7 @@ a world takes the cheaper version by itself, and the builder can preview that ve
 
 - **Very clear water shows where the map ends.** With a depth fade of ten metres or more, a straight line lies in the sea where
   the map's own ground stops.
+- **From above, a broad and very faint square is still there** on a small map of islands.
 - **Small teeth far out.** Where the points of the sheet stand two metres apart, a breaking crest still shows small peaks.
 - **Waves lose their height far off,** beyond about 25 to 50 metres, because the points there stand too far apart. The lines
   of foam stay.
