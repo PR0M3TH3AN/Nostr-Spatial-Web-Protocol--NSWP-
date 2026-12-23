@@ -11,7 +11,10 @@ const { siteRules, GRAPHICS, SEALED, SHOTS } = await import(join(root, "trials/l
 const IWER = readFileSync(join(root, "node_modules/iwer/build/iwer.min.js"), "utf8");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml" };
 setTimeout(() => { console.error("forge-empty-room: over 9 minutes"); process.exit(2); }, 540000).unref();
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS] });
+// This trial judges times, so it keeps Chrome's own `Vulkan` feature. Without it a browser without a window needs 1 to 3 ms more for each
+// picture on the laptop the releases are checked on, and the page rightly can't tell overlapping from taking turns. The context this feature loses once as a
+// browser opens is taken by the plain page below.
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--enable-features=Vulkan"] });
 let bad = 0, state = null;
 const refused = new Set();
 const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, got === undefined ? "" : typeof got === "string" ? got : JSON.stringify(got)); if (!ok) bad++; return ok; };

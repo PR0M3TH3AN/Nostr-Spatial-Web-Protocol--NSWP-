@@ -244,7 +244,7 @@ export interface Studio {
   atmosphere?: Day;
   /**
    * What a builder chose instead of the deep light with its shadows (world format 19): `soft`, the light of before the
-   * stronger sun, or `bare`, the deep light without shadows. Shadows don't go along yet, so `bare` looks like no choice.
+   * stronger sun, or `bare`, the deep light without shadows.
    */
   light?: "soft" | "bare";
   climate?:Climate;

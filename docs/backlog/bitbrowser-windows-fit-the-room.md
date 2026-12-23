@@ -2,9 +2,13 @@
 
 - **Asked:** 2026-12-22, by the owner, to BitBrowser.
 - **Who:** BitBrowser; the desktop runner tests each build.
-- **State:** both are published: the flicker fix since 2026-12-22-noblack, the room layout in 2026-12-23-room (on the update feed since
-  2026-12-23, 06:00). It is off at first: Menu → Settings → Quick settings → Room layout. Neither is tried on his Quest yet. Two builds
-  that go back are ready.
+- **Asked again:** 2026-12-23: "And I don't see the adjustment to make Bitbrowser in my spacial environment and not provected over top at
+  a larger scale."
+- **State (2026-12-23):** the flicker fix is in the build on the owner's Quest. The room layout is in none that is offered: it came with
+  2026-12-23-room, and the builds after the crash of that day go back to before it. It returns in a build of its own, right after the
+  one with BitAgents over any world. While the real room is showing, the dock then has two buttons: **Fit room** (on and off) and **Put
+  back**. It is off at first, and off again after a stop. Once it has opened twice for the owner, it is on by itself whenever the room
+  is showing, unless they turned it off.
 
 ## Windows that fit the room
 
