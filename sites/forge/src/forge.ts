@@ -49,7 +49,8 @@ import {physical,flowPoints} from "./voxel/flow.js";
 import { RidgeDrag } from "./voxel/sculpt-drag.js";
 import type { StrokeFrame, PreparedStroke } from "./voxel/stroke-job.js";
 import { updateProbes } from "./lighting-probes.js";
-import { comingNext, tooNew } from "./new-kinds.js";
+import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
+import { canMend, mended } from "./water-mend.js";
 import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
 import { FreshGround } from "./fresh-ground.js";
@@ -321,7 +322,7 @@ export class Forge {
   get editing() {
     return this.elevation.paintingRegion || !!this.placing || this.pen.enabled || !!this.blockout.tool || this.mode !== "off";
   }
-  private readonly changes: ({at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
+  private readonly changes: ({at:number;mend:true;before:Recipe;after:Recipe} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
   private cursor = 0;
   readonly view = new Overview(this.group);
   private switching = false;
@@ -1445,7 +1446,7 @@ export class Forge {
     const legacy = this.stream?.editing || this.recipe().studio?.marks?.some(m => channel(m) && m.after === undefined);
     const r=base;
     const remaining=SCULPT_BUDGET-(this.stream?.sculptWork(r) ?? (r===this.recipe() ? this.displayed.work : undefined) ?? sculptBudget(r));
-    this.stroke = { remaining, s: { id, op: this.mode, ...(legacy ? {bank:true as const} : {}), ...shape, ...erosion, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.sculptPoint(at)] }, hand,
+    this.stroke = { remaining, s: { id, op: this.mode, ...(legacy ? {bank:true as const} : waterJoins.open && base.studio?.marks?.some(channel) ? {joins:true as const} : {}), ...shape, ...erosion, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.sculptPoint(at)] }, hand,
       sourceY:this.stream && this.mode==="smooth" ? [this.toMm(at)[1]] : undefined };
     if(sculptWork(r,this.stroke.s)>this.stroke.remaining){
       this.stroke=null;
@@ -1790,6 +1791,44 @@ export class Forge {
     }
   }
 
+  /** Whether this world's water was joined the old way. A world opened from elsewhere stays as its maker left it. */
+  get canMendWater(){return waterJoins.open && this.ready && !this.stream && !this.hydrating && !this.team?.active && !this.recipe().district && canMend(this.recipe());}
+  /**
+   * Join an older world's rivers and lakes the way new ones are, in one change with one Undo. Nothing is saved over the
+   * builder's own copy until they save.
+   */
+  async mendWater(to?:Recipe):Promise<boolean>{
+    const source=this.recipe();
+    if(!this.ready || this.busyDrawing || this.playing || this.placing || this.stream || this.hydrating || this.team?.active || this.team?.blocked || source.district){
+      this.refuse("Finish the current edit first.");
+      return false;
+    }
+    const next=to ?? mended(source);
+    if(!next){this.refuse("Rivers and lakes are already joined.");return true;}
+    this.switching=true;
+    try{
+      // A replay puts back the exact stroke objects: the history drain detects branches by reference.
+      const edits=to?.edits, valid=checked(next), r=edits ? {...valid,edits} : valid;
+      const keys=this.mapSide===64?candidateChunks(r).map(keyOf):[];
+      const history=edits ? edits.concat(this.displayed.history.slice(source.edits.length)) : r.edits;
+      if(!await this.replace(r,history,keys,"load",true,()=>this.recipe()===source,true))return false;
+      if(!to){
+        this.changes.splice(this.cursor);
+        this.changes.push({at:this.strokes,mend:true,before:source,after:r});
+        if(this.changes.length>128)this.changes.shift();
+        this.cursor=this.changes.length;
+      }
+      return true;
+    }catch(e){
+      this.refuse((e as Error).message);
+      return false;
+    }finally{
+      this.switching=false;
+      this.note();
+      this.kit.controls.add();
+    }
+  }
+
   async resizeMap(side: MapSide, replay = false) {
     const reject = (why:string) => this.refuse(why,{tool:"world"});
     if (side === this.mapSide) return true;
@@ -1873,7 +1912,7 @@ export class Forge {
     }
     const edit = this.changes[this.cursor - 1];
     if (edit && this.requested === edit.at) {
-      if (this.ready && (await ("elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.setLayout(edit.before, false)))) this.cursor--;
+      if (this.ready && (await ("mend" in edit ? this.mendWater(edit.before) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.setLayout(edit.before, false)))) this.cursor--;
       return;
     }
     if (this.building !== null) return;
@@ -1889,7 +1928,7 @@ export class Forge {
     if (this.team?.active) return this.refuse("Redo is unavailable during co-op.",{tool:"history",operation:"redo",reason:"unsupported"});
     const edit = this.changes[this.cursor];
     if (edit && this.requested === edit.at) {
-      if (this.ready && (await ("elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.setLayout(edit.after, false)))) this.cursor++;
+      if (this.ready && (await ("mend" in edit ? this.mendWater(edit.after) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.setLayout(edit.after, false)))) this.cursor++;
       return;
     }
     if (this.building !== null) return;
@@ -1983,11 +2022,11 @@ export class Forge {
         // Only local history traversal has the identical, already checked
         // studio and bounds. Layout, co-op and region changes rebuild the frame.
         const boundsMm=landscapeBounds(r.boundsMm,r.edits,!!r.terrain.map);
-        if(boundsMm[1]!==previous.boundsMm[1]){
-          // The first landscape stroke (and its Undo) changes the canonical
-          // prefix and possibly the feature level after the edit array.
+        const format=formatNeeded(r.studio,r.edits,r.terrain,boundsMm[3]);
+        if(boundsMm[1]!==previous.boundsMm[1] || format!==(previous.format??0)){
+          // The first landscape stroke (and its Undo) changes the canonical prefix, and the first one of a newer
+          // kind the feature level after the edit array.
           r={...r,boundsMm};
-          const format=formatNeeded(r.studio,r.edits,r.terrain,r.boundsMm[3]);
           if(format)r.format=format;
           else delete r.format;
           frame=strokeFrame(r).frame;
