@@ -12813,6 +12813,8 @@ postMessage({ t: "started" });
   var menuUnheard = [];
   var met = false;
   var watchers = /* @__PURE__ */ new Set();
+  var mouseWord = false;
+  var mouseWatchers = /* @__PURE__ */ new Set();
   var signInAt = null;
   var panelOpen = false;
   var panelFailed = false;
@@ -12829,6 +12831,11 @@ postMessage({ t: "started" });
   function onClientScreen(fn) {
     watchers.add(fn);
     return () => void watchers.delete(fn);
+  }
+  var clientMouse = () => ({ free: mouseWord, origin: parentOrigin });
+  function onClientMouseWord(fn) {
+    mouseWatchers.add(fn);
+    return () => void mouseWatchers.delete(fn);
   }
   var say = (words2) => {
     try {
@@ -12911,6 +12918,10 @@ postMessage({ t: "started" });
       filled = said3.filled === true;
       if (said3.signIn !== void 0 && !panelFailed) signInAt = secureOrigin(said3.signIn);
       if (was !== `${holds}${filled}${signInAt}`) for (const fn of watchers) fn();
+      const free = said3.mouse === "free";
+      if (free === mouseWord) return;
+      mouseWord = free;
+      for (const fn of mouseWatchers) fn();
     });
     let at = "/";
     try {
@@ -21429,14 +21440,19 @@ ${e.o.says}`;
     return HEADSET_BROWSERS.test(agent);
   }
 
-  // packages/sdk/src/ask-once.ts
-  function mayAskHowTheyMove() {
-    try {
-      if (new URLSearchParams(globalThis.location?.search ?? "").get("ask") === "moving") return true;
-      return !globalThis.navigator?.webdriver;
-    } catch {
-      return false;
-    }
+  // packages/sdk/src/mouse-free.ts
+  var clientFreesMouse = () => {
+    const word = clientMouse();
+    return word.free && clientBelieved(word.origin);
+  };
+  function onClientFreesMouse(fn) {
+    let was = clientFreesMouse();
+    return onClientMouseWord(() => {
+      const now = clientFreesMouse();
+      if (now === was) return;
+      was = now;
+      fn(now);
+    });
   }
 
   // packages/sdk/src/stroll.ts
@@ -21469,6 +21485,16 @@ ${e.o.says}`;
         return Math.max(0, (readyAt - now()) / 1e3);
       }
     };
+  }
+
+  // packages/sdk/src/ask-once.ts
+  function mayAskHowTheyMove() {
+    try {
+      if (new URLSearchParams(globalThis.location?.search ?? "").get("ask") === "moving") return true;
+      return !globalThis.navigator?.webdriver;
+    } catch {
+      return false;
+    }
   }
 
   // packages/sdk/src/fps.ts
@@ -70096,7 +70122,7 @@ void main() {
     /** The list of rows; where more of it is above or below what shows, that edge fades into the glass over `fade`. */
     rows: { gap: 6, pad: 12, line: 0.22, fade: 28 },
     /** A row to press. */
-    row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.26, primaryEdge: 0.85, primaryWeight: 650, state: 0.86, stateInk: 0.6, detail: 0.82, detailInk: 0.68 },
+    row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.26, primaryEdge: 0.85, primaryWeight: 650, state: 0.86, stateInk: 0.6, detail: 0.82, detailAt: 2, detailInk: 0.68 },
     /** A line to read. */
     line: { pad: [4, 12], gap: 12, dim: 0.55, iconDim: 0.55, iconAt: 1 },
     /** A row typed into: a box and its button, and a line under them. */
@@ -70542,7 +70568,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* The chat's pane and nothing else, for a world whose client has the menu. */
 :host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .low) { display: none !important; }
 .row .grow { flex: 1; min-width: 0; }
-.row .detail { display: block; margin-top: 2px; font-size: ${alpha(SHEET_LOOK.row.detail)}em; line-height: ${SHEET_LOOK.text.line}; color: rgba(var(--ink), ${alpha(SHEET_LOOK.row.detailInk)}); }
+.row .detail { display: block; margin-top: ${SHEET_LOOK.row.detailAt}px; font-size: ${alpha(SHEET_LOOK.row.detail)}em; line-height: ${SHEET_LOOK.text.line}; color: rgba(var(--ink), ${alpha(SHEET_LOOK.row.detailInk)}); }
 /* A row typed into: a box and its button, and under them where what is typed goes. */
 .field { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; gap: ${SHEET_LOOK.field.gap[0]}px ${SHEET_LOOK.field.gap[1]}px; margin: 0; padding: ${SHEET_LOOK.field.pad[0]}px ${SHEET_LOOK.field.pad[1]}px; border-radius: ${SHEET_LOOK.row.corners}px;
   border: 1px solid rgba(var(--ink), ${alpha(SHEET_LOOK.row.edge)}); background: rgba(var(--ink), ${alpha(SHEET_LOOK.row.fill)}); }
@@ -72656,6 +72682,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   var sounds = null;
   var musicAbove = false;
   var moving = "casual";
+  var movesNow = () => clientFreesMouse() ? "casual" : moving;
   var vr = { supported: false, presenting: false };
   var named = "";
   var headsetOffer = null;
@@ -72794,7 +72821,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     ];
   }
   function menu(options) {
-    if (filled2) return JSON.stringify({ moving, mouse: hasMouse(), handPointers: VISITOR_DEFAULTS.handPointers });
+    if (filled2) return JSON.stringify({ moving: movesNow(), mouse: hasMouse(), handPointers: VISITOR_DEFAULTS.handPointers });
     filled2 = true;
     const o = read4(options);
     const title = words(o.title, 80) || "A world";
@@ -72898,7 +72925,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           if (typeof now.intense !== "boolean" || (now.intense ? "intense" : "casual") === moving) return;
           moving = now.intense ? "intense" : "casual";
           keepIntense(moving === "intense");
-          tell({ type: "moving", moving });
+          tell({ type: "moving", moving: movesNow() });
         }
       );
     c.add({
@@ -72911,7 +72938,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       act: () => {
         moving = moving === "intense" ? "casual" : "intense";
         keepIntense(moving === "intense");
-        tell({ type: "moving", moving });
+        tell({ type: "moving", moving: movesNow() });
         c.say(moving === "intense" ? DESK_WORDS.nowIntense : DESK_WORDS.nowCasual);
       }
     });
@@ -72972,15 +72999,21 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (name === "menuOpen" || name === "menuClose") tellMenu();
     });
     onClientSignIn(() => tellMenu());
+    onClientFreesMouse((free) => {
+      if (moving !== "intense") return;
+      tell({ type: "moving", moving: movesNow() });
+      if (free && document.pointerLockElement) document.exitPointerLock();
+    });
     document.addEventListener("pointerlockchange", () => {
-      if (document.pointerLockElement || moving !== "intense" || vr.presenting || h.open || clientPanelOpen()) return;
+      if (document.pointerLockElement && clientFreesMouse()) return document.exitPointerLock();
+      if (document.pointerLockElement || movesNow() !== "intense" || vr.presenting || h.open || clientPanelOpen()) return;
       if (performance.now() - closedAt > 80) h.setOpen(true);
     });
     addEventListener("keydown", (e) => {
-      if (e.code !== "Escape" || moving !== "intense" || vr.presenting || h.open || document.pointerLockElement || clientPanelOpen()) return;
+      if (e.code !== "Escape" || movesNow() !== "intense" || vr.presenting || h.open || document.pointerLockElement || clientPanelOpen()) return;
       if (performance.now() - closedAt > 80) h.setOpen(true);
     });
-    return JSON.stringify({ moving, mouse: hasMouse(), handPointers: VISITOR_DEFAULTS.handPointers });
+    return JSON.stringify({ moving: movesNow(), mouse: hasMouse(), handPointers: VISITOR_DEFAULTS.handPointers });
   }
   var whoNow = () => {
     const me = hereAs();
@@ -73235,7 +73268,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const room3 = w - 2 - 2 * P.pad[1] - (icon2 ? icon2 + P.gap : 0) - (state ? state + P.gap : 0) - (key ? key + P.gap : 0);
     const lines = wrapWords2(measure, item.label, item.tone === "primary" ? font(scale, 1, P.primaryWeight) : font(scale), room3);
     const detail = item.detail ? wrapWords2(measure, item.detail, font(scale, P.detail), room3) : [];
-    const h = Math.max(P.height, 2 + 2 * P.pad[0] + Math.max(icon2, lines.length * S * scale * LH + detail.length * P.detail * S * scale * LH));
+    const h = Math.max(P.height, 2 + 2 * P.pad[0] + Math.max(icon2, lines.length * S * scale * LH + (detail.length ? P.detailAt : 0) + detail.length * P.detail * S * scale * LH));
     return { lines, detail, h, icon: icon2, state, key };
   }
   function layRows(o, s, scale, inner) {
@@ -73329,8 +73362,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       }
       flushRun();
       if (item.kind === "line") {
-        const lines = wrapWords2(m, item.label, font(scale), inner - 2 * SHEET_LOOK.line.pad[1] - SHEET_LOOK.text.icon * S * scale - SHEET_LOOK.line.gap);
-        full({ id: `line:${item.id}`, kind: "line", item, lines, h: 2 * SHEET_LOOK.line.pad[0] + Math.max(lines.length * S * scale * LH, SHEET_LOOK.line.iconAt + SHEET_LOOK.text.icon * S * scale) });
+        const icon2 = item.icon ? SHEET_LOOK.text.icon * S * scale : 0;
+        const lines = wrapWords2(m, item.label, font(scale), inner - 2 * SHEET_LOOK.line.pad[1] - (icon2 ? icon2 + SHEET_LOOK.line.gap : 0));
+        full({ id: `line:${item.id}`, kind: "line", item, lines, h: 2 * SHEET_LOOK.line.pad[0] + Math.max(lines.length * S * scale * LH, icon2 ? SHEET_LOOK.line.iconAt + icon2 : 0) });
       } else if (item.kind === "field") {
         const F = SHEET_LOOK.field;
         const to = o.title ? [`What you type here goes to ${o.title}.`] : [];
@@ -73728,7 +73762,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const color = item.tone === "warn" ? p.warn(1) : ink(1);
       const parts4 = { lines: b.lines ?? [item.label], detail: b.detail ?? [] };
       const detailLH = R.detail * S * scale * LH;
-      const textH = parts4.lines.length * S * scale * LH + parts4.detail.length * detailLH;
+      const detailAt = parts4.detail.length ? R.detailAt : 0;
+      const textH = parts4.lines.length * S * scale * LH + detailAt + parts4.detail.length * detailLH;
       const mid = b.y + h / 2;
       let left = b.x + 1 + R.pad[1];
       if (item.icon) {
@@ -73757,7 +73792,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         textAt(word, right - ww, mid + 0.5, f, item.on ? acc(1) : ink(R.stateInk));
       }
       parts4.lines.forEach((line3, i) => textAt(line3, left, mid - textH / 2 + (i + 0.5) * S * scale * LH, primary ? font(scale, 1, R.primaryWeight) : font(scale), color));
-      const under = mid - textH / 2 + parts4.lines.length * S * scale * LH;
+      const under = mid - textH / 2 + parts4.lines.length * S * scale * LH + detailAt;
       parts4.detail.forEach((line3, i) => textAt(line3, left, under + (i + 0.5) * detailLH, font(scale, R.detail), ink(R.detailInk)));
     };
     switch (b.kind) {
@@ -73775,8 +73810,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const item = b.item;
         const on4 = item.on === true;
         const L2 = SHEET_LOOK.line;
-        iconAt(g, item.icon, b.x + L2.pad[1], b.y + L2.pad[0] + L2.iconAt, icon2, on4 ? acc(1) : ink(L2.iconDim * L2.dim));
-        (b.lines ?? []).forEach((line3, i) => textAt(line3, b.x + L2.pad[1] + icon2 + L2.gap, b.y + L2.pad[0] + i * S * scale * LH, font(scale), on4 ? ink(1) : ink(L2.dim), false));
+        const left = b.x + L2.pad[1] + (item.icon ? icon2 + L2.gap : 0);
+        if (item.icon) iconAt(g, item.icon, b.x + L2.pad[1], b.y + L2.pad[0] + L2.iconAt, icon2, on4 ? acc(1) : ink(L2.iconDim * L2.dim));
+        (b.lines ?? []).forEach((line3, i) => textAt(line3, left, b.y + L2.pad[0] + i * S * scale * LH, font(scale), on4 ? ink(1) : ink(L2.dim), false));
         return;
       }
       case "field": {

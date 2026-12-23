@@ -83,7 +83,9 @@ export const LEVEL_RATE = 1.6;
  */
 export function dragTurn(yaw: number, pitch: number, dx: number, dy: number, speed = DRAG_LOOK): { yaw: number; pitch: number } {
   const clean = (v: number) => (Number.isFinite(v) ? v : 0);
-  return { yaw: yaw + clean(dx) * speed, pitch: Math.min(TILT_LIMIT, Math.max(-TILT_LIMIT, clean(pitch) + clean(dy) * speed)) };
+  // A view taken over from the mouse look may be tilted further: it goes no further, and doesn't jump back.
+  const most = Math.max(TILT_LIMIT, Math.abs(clean(pitch)));
+  return { yaw: yaw + clean(dx) * speed, pitch: Math.min(most, Math.max(-most, clean(pitch) + clean(dy) * speed)) };
 }
 
 /** The tilt a moment later while they walk: eased back towards level, never past it. */
@@ -92,12 +94,23 @@ export function levelled(pitch: number, dt: number, rate = LEVEL_RATE): number {
   return Math.abs(pitch) <= step ? 0 : pitch - Math.sign(pitch) * step;
 }
 
+/** What a camera's tilt is read from: how it is turned about its own three axes. */
+type Turned = { x: number; y?: number; z?: number };
+/** How far a flat view is tilted, or 0 for one a headset turned: that is a head's pose, and never only a tilt. */
+export const flatTilt = (r: Turned): number => (Number.isFinite(r.x) && !r.y && !r.z ? r.x : 0);
+/**
+ * Cameras whose tilt goes from the casual look to the mouse's as it stands, since the client's window has gone (fps.ts
+ * says so, `createDragLook` asks once). Any other hand-over is level.
+ */
+export const tiltKept = new WeakSet<object>();
+
 /**
  * Looking round by dragging, on a flat screen moving the casual way: the rig turns, the camera tilts. While it isn't
  * theirs to move (the intense way of moving holds the view to the mouse, a headset holds it to the head), it leaves
- * the view alone, and hands it over level.
+ * the view alone, and hands it over level. Only a window of the client's that comes and goes (mouse-free.ts) leaves the
+ * tilt as it stands, both ways: the view is the visitor's then too.
  */
-export function createDragLook(o: { rig: { rotation: { y: number } }; camera: { rotation: { x: number } }; scale?: () => number }): {
+export function createDragLook(o: { rig: { rotation: { y: number } }; camera: { rotation: { x: number; y?: number; z?: number } }; scale?: () => number }): {
   /** A drag of (dx, dy) pixels. */
   drag(dx: number, dy: number): void;
   /** Call every frame: `walking` while a walk is under way (a tap's, or the keys'); `active` while the view is the drag's to move. */
@@ -119,11 +132,13 @@ export function createDragLook(o: { rig: { rotation: { y: number } }; camera: { 
     update(dt, s) {
       if (!s.active) {
         // Handed over: level, so whatever holds the view now starts from where it expects.
-        if (active && pitch !== 0) o.camera.rotation.x = 0;
+        if (active && !tiltKept.delete(o.camera) && pitch !== 0) o.camera.rotation.x = 0;
         active = false;
         pitch = 0;
         return;
       }
+      // Taken over tilted, from the mouse look: it goes on from there, and comes back level as they walk.
+      if (!active) pitch = flatTilt(o.camera.rotation);
       active = true;
       if (s.walking && pitch !== 0) {
         pitch = levelled(pitch, dt);

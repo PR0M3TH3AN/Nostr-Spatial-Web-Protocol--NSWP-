@@ -588,6 +588,25 @@ world still reads how they arrived: all of it happens in the frame.
   has gone; then the next press on its view takes it, as after its menu.
   A visitor never has to press Escape to reach the panel, which in full
   screen would end full screen too.
+- **The mouse left free.** A client may lay a window of its own over a
+  world and leave it up beside it. For as long as it is up, the client
+  adds `mouse: "free"` to its word about the screen:
+  `{ nswp: "screen", holds, filled, mouse: "free" }`. It says so in every
+  such word meanwhile, the first one to each new place included; one
+  without it ends it.
+  - While it lasts the world neither takes the pointer nor keeps it, and
+    lets go of one the browser gives a moment later. It isn't stopped, as
+    it is under the sign-in address's panel: a click, a drag and the keys
+    go on in it, as for a visitor moving the casual way.
+  - As it ends, the world doesn't take the pointer by itself. The
+    visitor's next press or key in it does, if they move that way.
+  - How they chose to move is not changed by it, nor what goes with them
+    through a door.
+  - It can only free the pointer. Any other value is no word at all, and
+    a world believes it only from a client it names or on its own site.
+  - A page from before doesn't know it, so the client keeps another way
+    to put its window away. (Kit: `clientFreesMouse`, `createFps`, the
+    engine script.)
 - **A place that doesn't say it came up is gone to the ordinary way.**
   The client leaves its own page for it, so a world that has changed who
   may frame it, or can't be reached, is never a blank frame.

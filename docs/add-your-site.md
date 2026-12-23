@@ -219,6 +219,11 @@ if (arrival.returnAirlock()) showBackToLobbyButton(() => portal.home());
 exitButton.onclick = () => portal.go({ url: "https://gallery.bitblocks.network/" });
 ```
 
+Name an Airlock here, or your visitors' clients in `trustedClients`. A client
+you name neither way isn't believed when it asks for the mouse to be left
+free, so a window it lays over your site can lose the mouse to a mouse look of
+the kit's ([NSWP-02](../protocol/02-doors.md), "The mouse left free").
+
 That adds about 170 KB to your bundle before compression, most of it the
 signature checking.
 
