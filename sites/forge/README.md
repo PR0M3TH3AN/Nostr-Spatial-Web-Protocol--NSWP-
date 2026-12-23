@@ -69,7 +69,7 @@ In **Sky → Stars & planets**, choose **Moon**, **Planet** or **None**. Choose 
 
 Under **World Settings**, switch **Ground terrain** off to keep the landscape saved but build with just structures and meshes. Add a floor or set **Gravity** to zero. Turn on **Swimming** for painted water. Below 50% buoyancy a resting swimmer sinks. Use Space or X to rise and Q or left grip to dive or descend in zero gravity.
 
-Use **Surfaces** to select a structure and change its finish. **Paint** applies a texture to land. **Materials** adjusts shared recipes. Anything that carries a material shows it with **Edit in material editor**. Materials are shared, so the editor lists what else uses one, and **‹ Back** returns to the tool. Road materials open on **Road pattern**; grass, soil and rock open **Ground layers**, a chart of the material at each slope and height. **Water** collects shore, wave, river and sea controls. **Studio** builds [reusable models](kits.md#studio-workbench).
+Use **Surfaces** to select a structure and change its finish. **Paint** applies a texture to land. **Materials** adjusts shared recipes. Anything that carries a material shows it with **Edit in material editor**. Materials are shared, so the editor lists what else uses one, and **‹ Back** returns to the tool. Road materials open on **Road pattern**; grass, soil and rock open **Ground layers**, a chart of the material at each slope and height. **Water** collects shore, wave, river and sea controls. To set one lake, one river or the sea by itself, press **Choose one water by pointing** there, then press on that water; **The whole world** goes back to what all the others share. **Studio** builds [reusable models](kits.md#studio-workbench).
 
 Forge starts without background music. Sound effects, environmental sounds, voices and personal music keep their own settings. A **Next track** cue or its preview starts the playlist. Changing between Edit and Explore stops it.
 
@@ -100,6 +100,7 @@ Choose a terrain tool and adjust its properties on the right. In VR adjust the s
 - **Level** blends toward the height where the stroke started. **Volume** restores the original spherical brush for overhangs and tunnels. Both are available with Raise and Dig.
 - Height or depth sets the central change on a clean pass, limited to 45% of radius to keep it within the active layer. Noise varies relief. Feature size controls its wavelength.
 - **Erode** cycles Runoff, Strata, Gullies and Scree in the options row. These are seeded patterns, not a water simulation. **Smooth** blends toward sampled neighboring heights. Both have three strengths.
+- Standing in the world, a brush is weaker the further it is from you: full strength up to 12 m, half at 24 m, a fifth at 60 m. Volume and Level get narrower instead. The brush is paler there. A stroke waits when it runs on to more than twice as far as where it began (at least 24 m), and goes on once you point nearer. From above it is as strong everywhere.
 - The world stores the settings and path with each new gesture. Earlier strokes keep their original shape. Everyone editing a new profile together needs an updated Forge client.
 
 ## Move between map and street

@@ -355,6 +355,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         "All editor settings",
       ];
       const rank = [
+        "fg-mat-back",
         "fg-preset",
         "fg-snap",
         "fg-range-sculpt",

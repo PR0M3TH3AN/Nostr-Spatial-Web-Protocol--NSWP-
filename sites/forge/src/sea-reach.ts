@@ -3,6 +3,7 @@
 // the river's own surface fade into each other there. Both shaders and whatever floats read this one map.
 import * as T from "three";
 import { CELL, DRY, type Landscape } from "./landscape.js";
+import type { OwnBodies, SeaLakes } from "./own-bodies.js";
 
 /** Over so many metres the sea gives way to a river, counted along the water. */
 export const RAMP = 6;
@@ -41,8 +42,14 @@ function above(plan: Landscape, sea: number, side: number, cells: number) {
 }
 
 /** The squares of a metre where a river's or a lake's own surface is drawn beside a rolling sea. Undefined for none. */
-export function besideSea(plan: Landscape, sea: number) {
-  const cells = 4, side = plan.side / cells, high = above(plan, sea, side, cells);
+export function besideSea(plan: Landscape, sea: number, lakes?: SeaLakes) {
+  const cells = 4, side = plan.side / cells;
+  let high = above(plan, sea, side, cells);
+  if (lakes) {
+    high ??= new Uint8Array(side * side);
+    const part = lakes.side / side;
+    for (let z = 0, k = 0; z < side; z++) for (let x = 0; x < side; x++, k++) if (lakes.ids[Math.floor(x * part) + lakes.side * Math.floor(z * part)]) high[k] = 2;
+  }
   if (!high) return undefined;
   // Once along the rows and once along the columns: a square around each point, which is a little more than is needed.
   let from = high;
@@ -73,6 +80,9 @@ export class SeaReach {
   private working?: Generator<void, void>;
   private stale = false;
   private parts = false;
+  /** Where waters at the sea's level have settings of their own, and the closed-in lakes that were found there. */
+  private spots: OwnBodies["spots"] = [];
+  lakes?: SeaLakes;
   constructor() { this.texture.magFilter = this.texture.minFilter = T.LinearFilter; }
 
   private resize(side: number) {
@@ -85,10 +95,11 @@ export class SeaReach {
     this.texture.needsUpdate = true;
   }
   /** The water has changed: work it all out now. The surfaces were built again and need it at once. */
-  settle(plan: Landscape, sea: number, now: Depths) {
+  settle(plan: Landscape, sea: number, now: Depths, own?: OwnBodies) {
     this.resize(now.side);
     this.plan = plan;
     this.high = above(plan, sea, now.side, now.step / CELL);
+    this.spots = own?.spots ?? [];
     this.working = this.find(sea, now, true);
     this.stale = false;
     while (!this.working.next().done);
@@ -151,6 +162,20 @@ export class SeaReach {
     }
     // Where no water touches the map's edge, the largest is the sea: a rolling sea was asked for.
     const largest = sizes.reduce((best, size, id) => size > sizes[best]! ? id : best, 0), open = edges.some(Boolean) ? edges : sizes.map((_, id) => id === largest);
+    // A closed-in lake with settings of its own lies there like a higher one. One that is open to the sea is a part of it.
+    const mine = same.map(() => 0);
+    let ids: Uint8Array | undefined;
+    for (const s of this.spots) {
+      const b = body[Math.floor((s.x * CELL) / step) + side * Math.floor((s.z * CELL) / step)]!;
+      if (!b || mine[b] || open[b]) continue;
+      if (s.rolls) open[b] = true;
+      else { mine[b] = s.id; ids ??= new Uint8Array(n); }
+    }
+    if (ids) for (let k = 0; k < n; k++) {
+      if (!mine[body[k]!]) continue;
+      ids[k] = mine[body[k]!]!; kind[k] = 3; rivers.push(k);
+      if (++work > SLICE) { work = 0; yield; }
+    }
     const waves = new Uint8Array(n), share = new Uint8Array(n).fill(255);
     let parted = false, rim: number[] = [];
     // And the edge of all water, from where its figures go on under the land.
@@ -164,7 +189,7 @@ export class SeaReach {
       }
       if ((work += side) > SLICE) { work = 0; yield; }
     }
-    if (high) {
+    if (high || ids) {
       parted = true;
       yield* this.mouths(kind, rivers, (k) => wet[k] === 1 || levels[k]! <= sea, waves, share, metres, beside);
     }
@@ -176,13 +201,14 @@ export class SeaReach {
         for (const o of beside(k)) {
           if (o < 0) continue;
           if (known[o] === 1 || known[o] && known[o] !== round + 2) continue;
-          if (!known[o]) { known[o] = round + 2; next.push(o); waves[o] = waves[k]!; share[o] = share[k]!; }
+          if (!known[o]) { known[o] = round + 2; next.push(o); waves[o] = waves[k]!; share[o] = share[k]!; if (ids) ids[o] = ids[k]!; }
           else { waves[o] = Math.max(waves[o]!, waves[k]!); share[o] = Math.min(share[o]!, share[k]!); }
         }
       }
       rim = next;
     }
     this.show(waves, share, atOnce);
+    if (!ids !== !this.lakes || ids && (this.lakes!.side !== side || ids.some((id, k) => id !== this.lakes!.ids[k]))) this.lakes = ids && { side, ids };
     this.wet = wet;
     // Once nothing is left to tell, it is still told until the last of it has faded.
     this.parts = parted;

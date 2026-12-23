@@ -1,6 +1,7 @@
 import { ceiling, species } from "./flora.js";
 import {addCanopy} from "./canopy-shade.js";
 import { waterBuffers, type WaterBuffers } from "./water-geometry.js";
+import { waterWays } from "./own-bodies.js";
 import { Landscape, small, waterHeight } from "./landscape.js";
 import { plantHeight } from "./growth.js";
 import { architecture, type Part } from "./voxel/architecture.js";
@@ -120,7 +121,7 @@ export function prepareCover(recipe:Recipe):RegionCover{
   // Planting.apply also checks a minimum clearance for the walking capsule,
   // which can be taller than a scaled-down specimen.
   const clear=Uint8Array.from(plants,(p,i)=>Number(allowed(p.x/1000,roots[i]/1000,p.z/1000,small(p)?.25:2)));
-  const water=plan.wet ? waterBuffers(plan,(s.paint?.waterFX?.still?.height??0)>0,s.paint?.waterFX?.surf!==undefined) : undefined;
+  const ways=plan.wet ? waterWays(s,plan) : undefined, water=ways && waterBuffers(plan,ways.swell,ways.rolls,ways.own);
   const width=recipe.boundsMm[3]/500,side=width>320?512:256;
   let canopy:Uint8Array|undefined;
   for(const p of plants)if(!small(p)){

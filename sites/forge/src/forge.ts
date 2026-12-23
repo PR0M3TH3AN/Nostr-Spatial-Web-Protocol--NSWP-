@@ -47,6 +47,7 @@ import {foundationChunks} from "./voxel/field.js";
 import {BasinCache,channel,changedChannels,basin,nextStrokeId} from "./voxel/basins.js";
 import { sculptedBasin,adjustedStudio,bedChunks,candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
 import {physical,flowPoints} from "./voxel/flow.js";
+import { pullAt, pulledProfile, pulledRadius, pulledStrength, reaches } from "./brush-reach.js";
 import { RidgeDrag } from "./voxel/sculpt-drag.js";
 import type { StrokeFrame, PreparedStroke } from "./voxel/stroke-job.js";
 import { updateProbes } from "./lighting-probes.js";
@@ -54,6 +55,7 @@ import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
 import { canMend, mended, mendWords } from "./water-mend.js";
 import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
+import { waterName } from "./water-choice.js";
 import { FreshGround } from "./fresh-ground.js";
 import { toPlan } from "./voxel/frame.js";
 import { knots, lerp } from "./voxel/sketch.js";
@@ -122,7 +124,8 @@ export const WELCOME_AT: [number, number] = [-1.6, -3];
 const HASH_AT: [number, number] = [1.5, -3];
 /** How a ray is stepped through the field to find the ground (m), and how far it looks. */
 const AIM_STEP_M = 0.125,
-  AIM_FAR_M = 60;
+  AIM_FAR_M = 60,
+  BRUSH_OPACITY = 0.25;
 /** Bounded rolling timings. Reuse the summary across input and status notifications. */
 class Timings {
   private readonly values: number[] = [];
@@ -935,7 +938,7 @@ export class Forge {
   private requested = 0;
   private historyLength = 0;
   private readonly previews = new Map<string, THREE.Mesh | null>();
-  private stroke: { s: Stroke; remaining:number; ridge?:RidgeDrag; hand: number | "mouse"; sourceY?:number[]; slow?:boolean } | null = null;
+  private stroke: { s: Stroke; remaining:number; ridge?:RidgeDrag; hand: number | "mouse"; sourceY?:number[]; slow?:boolean; pull:number; held?:boolean } | null = null;
   private readonly readerBeds = new BasinCache();
   private readonly readers = new WeakMap<Recipe, ReturnType<typeof fieldReader>>();
   private previewField: Recipe | null = null;
@@ -1015,6 +1018,9 @@ export class Forge {
     if(!pitch || this.sculptScale==="Detail")return;
     if(this.sculptScale==="Landscape" || this.radiusM>=64 || (this.view.active && this.group.scale.x<.01))return pitch;
   }
+  /** How much of its strength the brush has at a place: all of it from above, less the further one stands from it on foot. */
+  private brushPull(at:THREE.Vector3){ return this.view.active ? 1 : pullAt(at.distanceTo(this.localEye)); }
+  private get narrows(){ return this.spherical || this.curve==="level"; }
   softenPeaks=true;
   brushTexture(scale=this.profile.scale) {
     return landscapeTexture(this.brushHeight,scale,this.profile.noise,this.softenPeaks?this.brushPitch:undefined);
@@ -1225,7 +1231,7 @@ export class Forge {
     kit.scene.add(this.group);
     this.brush = new THREE.Mesh(
       new THREE.SphereGeometry(1, 24, 16),
-      new THREE.MeshBasicMaterial({ color: 0x8cff6a, transparent: true, opacity: 0.25, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0x8cff6a, transparent: true, opacity: BRUSH_OPACITY, depthWrite: false }),
     );
     // Shade the existing sphere at its vertices. No extra geometry or render pass.
     (this.brush.material as THREE.MeshBasicMaterial).onBeforeCompile = shader => {
@@ -1430,6 +1436,13 @@ export class Forge {
         if(signs)void this.change({...this.blockout.state,signs}).catch(err=>this.refuse(err.message));
         return false;
       }
+      if (this.blockout.tool==="water") {
+        const found = this.blockout.chooseWater(at);
+        this.kit.controls.say(found ? waterName(found) : "No water here.");
+        if (found) this.setMode("off", null);
+        this.kit.controls.add();
+        return false;
+      }
       if (this.blockout.tool==="land" && this.blockout.layer==="road" && this.blockout.pickingRoad) {
         const hit = this.blockout.pickRoad(at);
         this.kit.controls.say(hit ? "Road selected. Adjust the brush and apply." : "No road here.");
@@ -1456,14 +1469,15 @@ export class Forge {
     const id = Math.max(this.stream?.nextId??0,nextStrokeId(base), (this.displayed.history.at(-1)?.id ?? 0) + 1, this.pending ? this.lastStrokeId + 1 : 0);
     if (!Number.isSafeInteger(id)) return (this.refuse("No more stroke IDs are available."), false);
     this.lastStrokeId = id;
-    const erosion = this.mode === "smooth" ? {strength:this.strength} : this.mode === "erode" ? { pattern: this.pattern, strength: this.strength, ...(!this.paintErosion?{shapeOnly:true as const}:{}) } : {};
+    const pull = this.brushPull(at), strength = pulledStrength(this.strength,pull);
+    const erosion = this.mode === "smooth" ? {strength} : this.mode === "erode" ? { pattern: this.pattern, strength, ...(!this.paintErosion?{shapeOnly:true as const}:{}) } : {};
     // Freeze the settings on press. Peers and undo replay the gesture alone.
     const pitchMm=this.brushPitch;
-    const shape = this.spherical ? {} : { profile:{...this.profile,...this.brushTexture(),...(pitchMm?{pitchMm}:{}), height:this.brushHeight, curve:this.curve,...(this.shaping&&this.form&&this.curve!=="level"?{form:this.form}:{})} };
+    const shape = this.spherical ? {} : { profile:pulledProfile({...this.profile,...this.brushTexture(),...(pitchMm?{pitchMm}:{}), height:this.brushHeight, curve:this.curve,...(this.shaping&&this.form&&this.curve!=="level"?{form:this.form}:{})},pull) };
     const legacy = this.stream?.editing || this.recipe().studio?.marks?.some(m => channel(m) && m.after === undefined);
     const r=base;
     const remaining=SCULPT_BUDGET-(this.stream?.sculptWork(r) ?? (r===this.recipe() ? this.displayed.work : undefined) ?? sculptBudget(r));
-    this.stroke = { remaining, s: { id, op: this.mode, ...(legacy ? {bank:true as const} : waterJoins.open && base.studio?.marks?.some(channel) ? {joins:true as const} : {}), ...shape, ...erosion, radiusMm: Math.round(this.radiusM * 1000), pointsMm: [this.sculptPoint(at)] }, hand,
+    this.stroke = { remaining, s: { id, op: this.mode, ...(legacy ? {bank:true as const} : waterJoins.open && base.studio?.marks?.some(channel) ? {joins:true as const} : {}), ...shape, ...erosion, radiusMm: Math.round(pulledRadius(this.radiusM,pull,this.narrows) * 1000), pointsMm: [this.sculptPoint(at)] }, hand, pull,
       sourceY:this.stream && this.mode==="smooth" ? [this.toMm(at)[1]] : undefined };
     if(sculptWork(r,this.stroke.s)>this.stroke.remaining){
       this.stroke=null;
@@ -1492,6 +1506,12 @@ export class Forge {
     if (this.building !== null) return this.blockout.move(at);
     const st = this.stroke;
     if (!st) return;
+    // It waits at the edge of its reach, and goes on once one points nearer again.
+    if(!reaches(st.pull,this.brushPull(at))){
+      if(!st.held)this.kit.controls.say("That is too far away for this stroke. Point nearer, or walk closer.");
+      st.held=true;
+      return;
+    }
     const last = st.s.pointsMm[st.s.pointsMm.length - 1]!;
     if(st.s.op==="smooth" && Math.hypot(at.x*1000-last[0],at.z*1000-last[2]) < Math.max(100, st.s.radiusMm * POINT_SPACING))return;
     const p = this.sculptPoint(at);
@@ -2195,6 +2215,8 @@ export class Forge {
         if (!resizing) { this.changes.length = 0; this.cursor = 0; }
         this.blockout.pick = null;
         this.blockout.pickedRock=undefined;
+        this.blockout.chosenWater=undefined;
+        this.blockout.oneWater=false;
       }
       this.blockout.apply(r.studio ?? studio());
       if (kind === "load") this.blockout.wind.reset(r.seed);
@@ -3393,6 +3415,8 @@ export class Forge {
     if (at) {
       this.brush.position.copy(at);
       this.brush.quaternion.identity();
+      const look=this.brush.material as THREE.MeshBasicMaterial;
+      look.opacity=BRUSH_OPACITY;
       if(this.elevation.paintingRegion){this.brush.scale.setScalar(this.elevation.radius);return;}
       if(this.blockout.tool==="effect"&&this.fx.current.kind==="Paint"){this.brush.scale.setScalar(this.fx.current.w/2000);return;}
       if(this.placing){this.brush.scale.setScalar(Math.max(.12,.008/this.group.scale.x));return}
@@ -3412,7 +3436,15 @@ export class Forge {
         (this.brush.material as THREE.MeshBasicMaterial).color.set(["pond","river","drain"].includes(b.layer)?0x53cfff:0x92ef7b);
         return;
       }
-      this.brush.scale.setScalar(this.mode !== "off" ? this.radiusM : (this.view.landing ? 0.3 : Math.min(0.3, 0.048 / this.group.scale.x)));
+      if(b.tool==="water")(this.brush.material as THREE.MeshBasicMaterial).color.set(0x53cfff);
+      if(this.mode!=="off"){
+        const here=this.brushPull(at), st=this.stroke, pull=st?.pull??here;
+        // Paler where it is weaker, and nearly gone where the stroke waits.
+        look.opacity=BRUSH_OPACITY*(st&&!reaches(st.pull,here) ? .2 : .4+.6*pull);
+        this.brush.scale.setScalar(pulledRadius(this.radiusM,pull,this.narrows));
+        return;
+      }
+      this.brush.scale.setScalar(this.view.landing ? 0.3 : Math.min(0.3, 0.048 / this.group.scale.x));
     }
   }
 

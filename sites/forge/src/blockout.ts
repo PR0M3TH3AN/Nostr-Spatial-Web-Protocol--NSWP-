@@ -1,3 +1,4 @@
+import type { ChosenWater } from "./water-choice.js";
 import { ceiling, flora, isLow, realScale } from "./flora.js";
 import {padsFor,padWeight} from "./voxel/foundations.js";
 import {parseKey} from "./voxel/field.js";
@@ -16,6 +17,7 @@ import { surfaces3D,highland } from "./geology.js";
 import { Landscape, N, small, waterHeight } from "./landscape.js";
 import { paintedLevel } from "./water-level.js";
 import { waterJoins } from "./new-kinds.js";
+import { waysKey } from "./own-bodies.js";
 import {Wind} from "./wind.js";
 import {Atmosphere} from "./atmosphere.js";
 import {Weather} from "./weather.js";
@@ -47,7 +49,7 @@ import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MAX_LIGHTS,
 
 import { gridColors as colors, construction, original, type Paint, type Profile } from "./catalog.js";
 
-export type Tool = Brush | "zone" | "effect" | "decal" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select";
+export type Tool = Brush | "zone" | "effect" | "decal" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select" | "water";
 // Use the same circular footprint to find support and clearance. Otherwise the leading
 // edge hits a threshold before the centre reaches it, and the trailing edge catches on exit.
 const FOOT = 0.23;
@@ -280,6 +282,20 @@ export class Blockout {
     piece.box.getSize(this.outline.scale);
     piece.box.getCenter(this.outline.position);
   }
+  /** The water whose own settings the Water page shows, and whether it shows them or the whole world's. */
+  private pickedWater?:ChosenWater;
+  /** None while that water is gone, so the page shows the whole world's settings. Undo brings both back. */
+  get chosenWater(){return this.pickedWater && this.water.there(this.pickedWater) ? this.pickedWater : undefined;}
+  set chosenWater(w:ChosenWater|undefined){this.pickedWater=w;}
+  oneWater=false;
+  /** The chosen water while its own settings are shown. */
+  get ownWater(){return this.oneWater ? this.chosenWater : undefined;}
+  get isWet(){return !!this.plan?.wet;}
+  chooseWater(at:THREE.Vector3){
+    const found=this.water.which(at.x*1000,at.y*1000,at.z*1000);
+    if(found){this.chosenWater=found;this.oneWater=true;}
+    return found;
+  }
   private get rockMode(){return this.tool==="land"&&this.layer==="river"&&this.riverMode==="rock";}
   road:Road={surface:"asphalt",line:"Dashed",walk:0};
   /** The ground layer set the region brush paints, 1–3, or 0 to restore the world's own rules. */
@@ -396,7 +412,7 @@ export class Blockout {
     this.detailsKey=detailsKey;
     const marks=s.marks?.filter(m=>!m.facing && !m.falls?.layer && m.kind!=="region").map(m=>m.falls?
       {...m,falls:{rate:m.falls.rate,style:m.falls.style}}:m);
-    const key=JSON.stringify([this.halfExtent,s.ocean,s.sea,marks?.length?marks:null,s.plants,s.paint?.waterFX?.scatter,s.paint?.waterFX?.debris,s.paint?.water,!!s.paint?.waterFX?.still?.height,s.paint?.waterFX?.surf!==undefined]);
+    const key=JSON.stringify([this.halfExtent,s.ocean,s.sea,marks?.length?marks:null,s.plants,s.paint?.waterFX?.scatter,s.paint?.waterFX?.debris,s.paint?.water,...waysKey(s)]);
     if(this.marksKey===key)return;
     this.marksKey=key;
     this.atmosphere.invalidate();
@@ -413,7 +429,7 @@ export class Blockout {
       this.plan=undefined;
       this.bindLandscape();
     }
-    const waterKey=JSON.stringify([s.ocean,s.sea,marks?.filter(m=>["pond","river","drain"].includes(m.kind)),s.paint?.water,!!s.paint?.waterFX?.still?.height,s.paint?.waterFX?.surf!==undefined]);
+    const waterKey=JSON.stringify([s.ocean,s.sea,marks?.filter(m=>["pond","river","drain"].includes(m.kind)),s.paint?.water,...waysKey(s)]);
     this.waterDirty ||= this.waterKey!==waterKey;
     this.waterKey=waterKey;
   }
@@ -579,9 +595,10 @@ export class Blockout {
       if(this.waterDirty || terrainChanged || this.detailsDirty)refreshDetails();
       if(!resettle && this.bed){
         const changed=terrainChanged?keys:[], solid=this.state.motion?.ground!==false;
-        if(this.halfExtent>32000)this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,solid===this.shoreSolid?changed:undefined,this.shore,this.waterDirty);
-        else this.water.coast.update(this.plan,this.bed,this.state.paint?.waterFX,this.waterDirty?undefined:changed);
+        if(this.halfExtent>32000)this.water.coast.update(this.plan,this.bed,this.water.shoreFX,solid===this.shoreSolid?changed:undefined,this.shore,this.waterDirty);
+        else this.water.coast.update(this.plan,this.bed,this.water.shoreFX,this.waterDirty?undefined:changed);
         this.shoreSolid=solid;
+        this.water.settle();
       }
       this.waterDirty=false;
     };
@@ -901,7 +918,7 @@ export class Blockout {
     this.state = s;
     if(!region){
       this.wind.setBase(s.atmosphere?.space ? undefined : s.wind);
-      this.water.configure(s.paint??original,s.wind?.heading);
+      this.water.configure(s.paint??original,s.wind?.heading,s.waters);
     }
     this.applyLand(s.motion?.ground===false?{...s,plants:undefined,marks:undefined,sea:undefined}:s);
     if (!this.selectedBlock && !this.selectedLight) this.pick = null;
@@ -1387,6 +1404,10 @@ export class Blockout {
       const hit=this.water.crags.hit(this.ray.set(o,d));
       if(hit && (!terrain||hit.distanceToSquared(o)<terrain.distanceToSquared(o)))return hit;
     }
+    if(this.tool==="water" && !landing){
+      const hit=this.water.hit(o,d,terrain ? terrain.distanceTo(o) : 1000);
+      return hit ? this.at.set(hit.x,hit.y,hit.z) : terrain;
+    }
     if((this.tool==="plant"||this.tool==="land") && !landing)return terrain;
     this.ray.set(o, d);
     this.aimDir.copy(d);
@@ -1436,7 +1457,7 @@ export class Blockout {
       this.hover={index:sketch.index,light:false};
       hit=landing && !sketch.support ? null : this.at;
     }
-    if (!this.start && !landing && this.tool && this.tool!=="sign" && this.tool!=="effect" && this.tool!=="decal" && this.tool!=="select" && this.tool!=="light") {
+    if (!this.start && !landing && this.tool && this.tool!=="sign" && this.tool!=="effect" && this.tool!=="decal" && this.tool!=="select" && this.tool!=="light" && this.tool!=="water") {
       const guide=hit && this.alignment.find(hit.x*1000,hit.z*1000,hit.y*1000,this.model.scale.x);
       this.alignment.show(guide ?? undefined,(hit?.y ?? 0)+0.03,this.model.scale.x);
     }
@@ -1596,7 +1617,7 @@ export class Blockout {
   }
   private sample(at: THREE.Vector3) {
     const points=this.samples, first=points[0], tool=this.tool!;
-    if (tool==="zone" || tool==="effect" || tool==="decal" || tool==="sign" || tool==="spawn" || tool==="select" || tool==="light" || tool==="plant" || tool==="land") return;
+    if (tool==="zone" || tool==="effect" || tool==="decal" || tool==="sign" || tool==="spawn" || tool==="select" || tool==="light" || tool==="plant" || tool==="land" || tool==="water") return;
     const closed=tool==="room" || tool==="floor";
     const y=this.start![1], scale=this.model.scale.x;
     const tol=Math.min(240,Math.max(45,3/scale));
@@ -1682,6 +1703,7 @@ export class Blockout {
       return;
     }
     if(this.tool==="land")return this.traceLand(at);
+    if(this.tool==="water")return;
     if(this.tool==="plant")return this.plant(at);
     if (this.tool==="path" || this.sketching) { this.sample(at); return; }
     if (this.tool === "light") {

@@ -3,7 +3,7 @@
 Everything that waits on the owner, in one place. Each point says what it is, why it matters, exactly what to do, and what
 follows. The orchestrator keeps it current. Nothing secret is written here.
 
-Last updated: 2026-12-23, 12:30. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
+Last updated: 2026-12-23, 14:00. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
 While you are busy, the rest goes on without you.
 
 ## In the headset, next time you wear it (about 30 minutes)
@@ -13,34 +13,16 @@ You never type an address on the Quest: each step names the menu or button.
 - [ ] **1. BitBrowser: what it wrote down about the crash** (one minute). The first build of 22 December wouldn't open on your Quest. We took
   it back and know the likely cause, but not for certain. BitBrowser keeps a short note of its last crash. Open Menu → Settings →
   About & help → Last crash. Send a picture of that page, or say "empty". A clear note lets us bring the faster way of building back.
-- [ ] **2. BitBrowser: the new build, 2026-12-23-reports** (fifteen minutes). It sends its speed and crash reports by itself, so you no
-  longer have to. It also has everything from the two builds before it: windows that fit your room, off until you switch them on; Agents
-  that stays where you left it; and the mend for the black flicker. Nobody has tried it on a Quest yet. Menu → Updates → Check for
-  updates, and take "2026-12-23-reports".
+- [ ] **2. BitBrowser: put a working build back** (five minutes). The build of 23 December with the reports, 2026-12-23-reports, crashes at
+  the start on your Quest and is withdrawn. **2026-12-23-safeback** takes its place: the code of 22 December with a newer number.
+  Nobody has seen it start on a Quest yet either. If it doesn't open, a second one is being built from the last build you said works.
+  1. In the Quest's own browser, open browser.bitblocks.network and press **Download Dev APK**.
+  2. In Files, open Downloads, press the three dots beside the file, then **Open with → Package Installer → Update**.
+  3. If it asks you to uninstall, press Cancel. Uninstalling deletes what BitBrowser keeps, such as your sign-in.
 
-  **Reports that send themselves:**
-  1. Open BitBrowser, read the note, then close BitBrowser and open it again: it only starts measuring the second time.
-  2. Spend a few minutes in a world, leave VR and wait half a minute. Menu → Settings → About & help → Last speed reports: is there a
-     report, and does it say it was sent?
-  3. Menu → Settings → Privacy → See what sites are told: the page should say Do Not Track is off. Go back to Privacy, turn Do Not
-     Track on, and press See what sites are told again: it should say on. Then turn it off again, or no reports go.
-
-  **Windows that fit your room:**
-  1. Menu → Settings → Quick settings → switch **Room layout** on, and passthrough too. Open three windows. Do you see all three at
-     once, and can you read them? Text is about three fifths of today's size. If it's too small, pull a lower corner outwards.
-  2. Hold the green bar of a window and move it; the thumbstick brings it closer or farther. Then walk around. Do they stand still?
-  3. Close BitBrowser and open it again. Are they still where you left them?
-  4. Switch Room layout off. Is everything as it was before? "Put windows back" starts over if you lose one.
-
-  **Agents and the flicker:**
-  1. Write half a message, close the menu and open Agents again. The same thread and your words should be there.
-  2. Select some text in a message, press Copy, and paste it into the message box.
-  3. In a VR world, attach a picture or speak a text, and turn your head. Nothing should flicker black.
-  4. If you have the time: leave Agents open, take the headset off for ten minutes and put it on again. New messages should come by
-     themselves within about ten seconds.
-
-  Say which of them worked. If the build doesn't open, **don't uninstall it**, that would delete what it keeps, such as your
-  sign-in. Use the Quest's own browser and tell the orchestrator: two builds that go back are ready.
+  Then tell the orchestrator: does it open? What do the first lines say under Menu → Settings → About & help → Last crash? Had you
+  switched **Room layout** on in the build that crashed? Room layout, Agents kept open and the reports come back in later builds, a few
+  at a time, and their steps come back here with them.
 - [ ] **3. A message must not cover what you read** (Quest check 123, three minutes). In the Workshop, read the board to your left and
   press Leave room on your wrist. The line should come up above the board, not on its words.
 - [ ] **4. A ring shows what your hand can take** (Quest check 124, two minutes). It is the look you chose, "Ring near hand". On the
@@ -56,8 +38,9 @@ You never type an address on the Quest: each step names the menu or button.
   should light up, and a press should put the menu away. The menu opens a little nearer your hand there. Does that look right? Close
   and reopen any BitPortal page that was still open first.
 - [ ] **5c. The Forge: how much does sharpness cost?** (Quest check 127, about four minutes, in BitBrowser; live since 2026-12-23, Forge
-  8a6d9c05). This is the test that helps most just now. It shows whether a slightly less sharp picture would make BitBrowser smooth,
-  or whether we have to draw less.
+  8a6d9c05). **Please wait with this one** until BitBrowser has a mended build with
+  speed reports. This is the test that helps most then. It shows whether a slightly less sharp picture would make BitBrowser
+  smooth, or whether we have to draw less.
   1. First, in BitBrowser: Settings → Display → "Smoother edges in VR worlds". Only read whether it says 2x or 4x, and tell the
      orchestrator. Don't change it.
   2. Close BitBrowser completely and open it again. Leave Agents closed until the test is over.
@@ -89,6 +72,18 @@ You never type an address on the Quest: each step names the menu or button.
      - Lakes and the sea share one set of settings, rivers have another. The line at the top switches between them.
 
   Say what still looks wrong, best with a picture.
+- [ ] **5f. The Forge: the speed test with a river mouth and a lake** (Quest check 130, about three minutes, in BitBrowser; live since
+  2026-12-23, Forge 02f9c112). **Please wait with this one, and with the Forge's other speed tests:** the BitBrowser build with speed
+  reports is withdrawn, because it crashed at the start on your Quest. The orchestrator tells you when a mended one is out. The test
+  shows what the new water costs on your Quest. If it costs too much, that is what we make cheaper next.
+  1. Do all of the Forge's speed tests with that one mended build. Results from two builds can't be compared.
+  2. Close BitBrowser completely and open it again. Leave Agents closed until the test is over.
+  3. Open the Forge and go into VR. Raise your left hand, press the Forge's button on your wrist, then the tab **My Worlds**.
+  4. Scroll down to **Performance tests** and press **Trees, land and sea · Palm Bay 640 m**. That is the only press it needs.
+  5. It takes you to twelve places by itself, a few seconds at each. Look straight ahead and leave the menu closed. The result sends
+     itself.
+
+  Say whether it said that it was sent, and at which place it felt worst.
 - [ ] **5e. COMBATRIG: six short things** (Quest check 129, about five minutes; live since 2026-12-23).
   1. In the hangar, put your thumb on each button and on the stick. Press them, then tilt the stick. Does the thumb in the game
      touch, press and follow like yours?
@@ -126,10 +121,17 @@ You never type an address on the Quest: each step names the menu or button.
   began, when it finished, and four counts. No names, orders or amounts, and nothing that's there changes. The orchestrator is for it;
   BitUnlock's own rule asks for your word before its live database changes. With a no, the check runs on as now, only without a record.
   It isn't needed before 24 December.
+- [ ] **12. Coming back to a terminal from the headset: without a press at the computer?** When you use a terminal from the headset and
+  the page goes away, for example because the headset slept, your computer keeps the program running for 30 minutes. To come back,
+  somebody has to press yes at the computer again.
+  - **A, which the orchestrator is for:** you come straight back, in the same browser and signed in as you, for those 30 minutes only.
+    Closing the terminal or signing out ends it at once. The risk: somebody holding your unlocked headset in that time gets back in too.
+  - **B:** it stays as it is, and you walk to the computer each time.
+
+  It can wait; nothing stops without your answer.
 
 ## Not ready yet, nothing to do
 
-- **The Forge: a speed test with a river mouth and a lake.** It comes with one of the next updates.
 - **The texts that speak for you:** privacy pages for BitBrowser, BitUnlock and BitLogin. You get them together, once, with the few
   questions they need.
 - Pictures of a larger panel in COMBATRIG's hangar, and the first import of the BitAgents roster.
@@ -148,7 +150,13 @@ the overall vision in mind." These are the orchestrator's decisions, not your wo
 - [x] **Other people will be able to install the `tessera` command.** It is being prepared. You see what becomes public before it goes out.
 - [x] **BitBrowser for Linux and Windows:** the Index is the first headset, after the Quest's speed tests. Archives go on the desktop's
   spare drive.
-- [x] **BitRelay's counts on its front page** go live, with a notice first, once they have passed their checks.
+- [x] **BitRelay's counts on its front page** go live, with a notice first, once they have passed their checks. They begin when the
+  notice has been in view for five seconds, or at "OK".
+- [x] **Lines of text at the wrist in VR are drawn over the arm that wears the menu,** and still under your other hand. Today your own
+  hand dims up to a third of the letters. In November you said "lets draw the hands last": this is an exception for those lines only,
+  and easy to take back. Not built yet; you judge it on the Quest.
+- [x] **BitLogin's checkout says what you are buying** beside the price, the seller and your account, and Pay works only while all of it
+  is in view. Being tested.
 
 Still yours: money and prices; your main keys and passwords; terms, licences and promises in your name; deleting for good; and what
 only you can see or try.
@@ -157,6 +165,9 @@ only you can see or try.
 
 2026-12-23, around midday:
 
+- [x] BitPulse may make the 15 reading keys and let the sessions of BitPortal, BitLogin and BitBrowser read their own app's results
+  ("Yes to all"). The keys are made. They open nothing until they are allowed on BitPulse's page.
+- [x] New BitLogin accounts can save their recovery phrase as a text file; live since 17:44 UTC. You had asked for it this morning.
 - [x] The desktop has cleared 65 old test copies, 55 GB, before the engine build. Both computers' Agents helpers are updated, and the
   desktop has a third relay as a reserve ("Yes to both").
 

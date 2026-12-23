@@ -4,7 +4,7 @@
   the wrist that wears the menu, and under the other hand." Decided for the owner, who wrote the same day: "Try to make as many
   decisions for me to keep things moving. Try to answer in the way I would. Keep user experience and the overall vision in mind."
 - **It is one exception** to the owner's rule of 2026-11-24 ("make sure that the menu is not drawn above the hands in VR", then "ok lets
-  draw the hands last", [hands-in-a-headset](hands-in-a-headset.md)). They judge it on their Quest, check 130, and can take it back.
+  draw the hands last", [hands-in-a-headset](hands-in-a-headset.md)). They judge it on their Quest, check 131, and can take it back.
 - **Who:** the NSWP builder (`packages/sdk/src/said-over-wrist.ts`; `said-line.ts`, `console.ts`, `held-pair.ts`).
 - **State:** built 2026-12-23 for kit 0.178.0. Not seen in a real headset.
 - **Related:** [arch-covered-by-the-menu](arch-covered-by-the-menu.md).

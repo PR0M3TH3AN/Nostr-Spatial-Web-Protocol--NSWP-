@@ -101,8 +101,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it.
 - **126. Your thumbs on the buttons** (three minutes; live since kit 0.176.0, 2026-12-23): touch and press each button and
   the stick, and look at the thumb. It should lie on what you touch and go with what you press or push. See 126 below.
-- **130. The words over your wrist** (two minutes; once kit 0.178.0 is live): in the Gallery, open the menu on your arm and
-  press **Refresh World**. The question lies over the wrist that wears the menu. Easy to read, and on the arm? See 130 below.
+- **131. The words over your wrist** (two minutes; once kit 0.178.0 is live): in the Gallery, open the menu on your arm and
+  press **Refresh World**. The question lies over the wrist that wears the menu. Easy to read, and on the arm? See 131 below.
 - **95. Names over each other in a room** (three minutes, with a second visitor; once the next kit release is live): the
   label atlas draws a page of labels together; see that the Docent's name card and a visitor's name stay readable. See
   95 below.
@@ -2695,7 +2695,19 @@ The six steps are in point 5e of [the short list](owner-checklist.md). They have
 
 **Say:** which of the six wasn't right.
 
-## 130. The words over your wrist (two minutes; once kit 0.178.0 is live)
+## 130. The Forge: the speed test with a river mouth and a lake (three minutes, in BitBrowser; live since 2026-12-23, Forge 02f9c112)
+
+**It waits for BitBrowser's mended build with speed reports.** The steps are in point 5f of [the short list](owner-checklist.md). "Trees, land and sea" has a new map with twelve places instead of
+nine: a river's mouth, a river and a lake are new. Its results can't be compared with those of the old map. It has been tried in a
+made-up headset only.
+
+- **Right:** one press, twelve places, and it says that the result was sent.
+- **What it is for:** if the river's mouth takes more than 2 ms longer than the views without one, the strip where both waters are drawn
+  over each other is the first thing to make cheaper.
+
+**Say:** whether it was sent, and at which place it felt worst.
+
+## 131. The words over your wrist (two minutes; once kit 0.178.0 is live)
 
 **What this is about.** With the menu open on your arm, short messages lie along that arm. Your hand was drawn over them, so the words
 nearest to the wrist were dim. Now they lie over the wrist that wears the menu. Your other hand, the menu and its buttons are as you
