@@ -90,8 +90,9 @@ export function freshAction(controls: Controls, opts: {
     } else {
       confirmUntil = Date.now() + 20000;
       // Said wherever it was pressed, on the bar too, where Help's "Later" isn't in sight: so it names no button. Doing
-      // nothing is staying: the question ends by itself (`confirmUntil`).
-      controls.say(`Refresh now? ${(freshInVr.get(controls)?.() ?? controls.moving() === "headset") ? "This leaves VR and loads the world again." : "The world loads again."}${programsRunning() ? " Your terminal closes, and its program may stop." : ""} Press again to go on, or do nothing to stay.`);
+      // nothing is staying: the question ends by itself (`confirmUntil`). In a headset it has three rows (said-line.ts),
+      // so with a terminal open it says less: cut short, it lost the words on how to stay.
+      controls.say(`Refresh now? ${(freshInVr.get(controls)?.() ?? controls.moving() === "headset") ? programsRunning() ? "This leaves VR." : "This leaves VR and loads the world again." : "The world loads again."}${programsRunning() ? " Your terminal closes, and its program may stop." : ""} Press again to go on, or do nothing to stay.`);
       controls.add();
     }
   };

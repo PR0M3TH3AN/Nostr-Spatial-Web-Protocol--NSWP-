@@ -57,6 +57,12 @@ describe("a program running in a terminal on the page", () => {
     terminal.close();
     moving = "headset";
     expect(ask()).toBe("Refresh now? This leaves VR and loads the world again. Press again to go on, or do nothing to stay.");
+    const second = open().terminal;
+    const longest = ask();
+    second.close();
+    expect(longest).toBe("Refresh now? This leaves VR. Your terminal closes, and its program may stop. Press again to go on, or do nothing to stay.");
+    // The headset's line has three rows of about 41 letters (said-line.ts): more is cut, and the end says how to stay.
+    expect(longest!.length).toBeLessThanOrEqual(123);
     // A page that never says how they play (a Godot world, a page of somebody's own): what draws the headset says it.
     moving = "casual";
     let presenting = true;
