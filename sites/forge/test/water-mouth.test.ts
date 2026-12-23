@@ -93,7 +93,9 @@ it("fills a reach dug deeper than its lake from the lake",()=>{
   const {l,read}=sculpted("dig",-8000), before=sculpted("dig",-8000,0);
   expect(read.top(0,-8000)).toBeLessThan(before.read.top(0,-8000)-300);
   expect(l.level(125,-7125)).toBeGreaterThanOrEqual(3900);
-  // Below the lake a dug reach does run lower.
+  // Below the lake a dug reach does run lower, and the water runs down to it: no drop at the lake's edge.
+  const steps=along(sculpted("dig",7000).l);
+  for(let i=1;i<steps.length;i++)expect(steps[i-1]!-steps[i]!).toBeLessThan(120);
   const out=sculpted("dig",10000);
   expect(out.l.level(125,14125)).toBeLessThan(3900);
 });
@@ -109,4 +111,25 @@ it("paints a river out of a lake at the lake's own height, and ends it where the
   b.begin(new T.Vector3(0,path[0][1],path[0][0]));
   for(const [z,y] of path.slice(1))b.move(new T.Vector3(0,y,z));
   expect(b.finishDrag(0).marks!.at(-1)!.points.map(p=>p[2])).toEqual([3900,3900,3900,3900,2935,2200,135]);
+});
+
+it("slopes a lake's shore that is dug away, with no thin wall at the water and no ridge outside it",()=>{
+  for(const half of [160000,320000]){
+    const pool:Mark={...lake,radius:9000,depth:1400};
+    const dig=(times:number)=>normalize({seed:4,boundsMm:[-half,-8000,-half,half,24000,half],terrain:{heightMm:0},studio:{...studio(),marks:[pool]},
+      edits:Array.from({length:times},(_,i)=>({id:i+1,op:"dig" as const,radiusMm:5000,pointsMm:[[9000,4000,-1000],[9000,4000,1000]] as [number,number,number][],
+        profile:{curve:"round" as const,height:800,core:20,noise:0,scale:8000}}))});
+    const r=dig(3), before=fieldReader(dig(0)).top, top=fieldReader(r).top, l=new Landscape(half/250);
+    l.compile(adjustedStudio(r)!,[],()=>true);
+    let steepest=0;
+    for(let x=5000;x<14000;x+=250)for(let z=-7000;z<=7000;z+=250){
+      steepest=Math.max(steepest,Math.abs(top(x+250,z)-top(x,z)),Math.abs(top(x,z+250)-top(x,z)));
+      // What is put back is less than was dug: the bank never stands higher than the ground did.
+      expect(top(x,z)).toBeLessThanOrEqual(before(x,z)+1);
+    }
+    expect(steepest).toBeLessThan(700);
+    // It is dug on both sides, and the edge still holds the water.
+    expect([top(6500,0),top(11500,0)].every(y=>y<2700)).toBe(true);
+    expect(top(9000,0)).toBeGreaterThan(l.level(8375,125));
+  }
 });

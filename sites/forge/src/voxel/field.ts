@@ -558,7 +558,7 @@ export function adjustedStudio(r:Recipe): Studio | undefined {
     // A few intermediate samples let a short brush change the middle of a
     // long reach. Preserve the authored lip and landing of steep drops.
     const points: Mark["points"] = [];
-    let moved = false, spare = 96 - m.points.length;
+    let moved = false, spare = 96 - m.points.length, shore: Mark["points"][number]|undefined;
     for (let i=0;i<m.points.length;i++) {
       const [a,b,h] = m.points[Math.max(0,i-1)], [u,v,w] = m.points[i];
       const run = Math.hypot(u-a,v-b);
@@ -568,7 +568,7 @@ export function adjustedStudio(r:Recipe): Studio | undefined {
         const level=Math.round(h+(w-h)*j/steps);
         let y=level;
         // Over the lake it comes from or runs into, the lake is the surface: sculpting its bed moves no water.
-        if(ends.some(p=>overPool(p,[x,z]))){if(j===steps)points.push([x,z,level]);continue;}
+        if(ends.some(p=>overPool(p,[x,z]))){if(j===steps)points.push([x,z,level]);shore=[x,z,level];continue;}
         const local=cells[waterCell(x)+stride*waterCell(z)]??[];
         let left=0,right=0;
         while(left<local.length || right<broad.length){
@@ -578,6 +578,8 @@ export function adjustedStudio(r:Recipe): Studio | undefined {
           // Only a direct hit on the centre moves the surface. Ponds remain level.
           y += Math.round(Math.min(180,Math.max(-180,.2*shift(r,s,x,z,y-depth))));
         }
+        // Dug just outside the lake, the water runs down from the lake's edge instead of dropping off it.
+        if(shore && y<level)y=Math.max(y,Math.min(level,Math.round(shore[2]-.12*Math.hypot(x-shore[0],z-shore[1]))));
         if (j<steps && y===level) continue;
         if (j<steps) spare--;
         moved ||= y!==level;
@@ -661,11 +663,36 @@ export function previewBasin(base:Recipe, r:Recipe, tip:Stroke, patches:{x:numbe
   bedCache.set(r,pageIndex(pages));
 }
 
+// A shore that was dug away becomes a sloping bank, on both sides of the water's edge. The edge alone is one sample
+// wide: left standing by itself it is a thin, jagged wall. How far below the edge the ground may lie, by how far it is
+// off, in mm. The reach stays inside a page's halo, so neighbouring pages agree about it.
+const bankReach=1750, bankDrop=(d:number)=>.35*d+.00065*d*d;
+function slopeBanks(bed:Plan,cut:Int16Array,fill:Int16Array,dug:Float32Array,edge:Uint8Array) {
+  const {size,rim}=bed, far=1e6, off=new Float32Array(cut.length).fill(far), top=new Float32Array(cut.length);
+  for(let i=0;i<cut.length;i++)if(edge[i]){off[i]=0;top[i]=rim![i];}
+  const near=(i:number,q:number,step:number)=>{if(off[q]+step<off[i]){off[i]=off[q]+step;top[i]=top[q];}};
+  for(let z=0;z<size;z++)for(let x=0;x<size;x++){
+    const i=x+z*size;
+    if(x)near(i,i-1,250);
+    if(z){near(i,i-size,250);if(x)near(i,i-size-1,354);if(x<size-1)near(i,i-size+1,354);}
+  }
+  for(let z=size-1;z>=0;z--)for(let x=size-1;x>=0;x--){
+    const i=x+z*size;
+    if(x<size-1)near(i,i+1,250);
+    if(z<size-1){near(i,i+size,250);if(x)near(i,i+size-1,354);if(x<size-1)near(i,i+size+1,354);}
+    if(!off[i] || off[i]>bankReach || !dug[i] || fill[i]===32767)continue;
+    // Only what was dug away is put back, fading out where the digging does: never a bank on untouched ground.
+    const y=Math.round(Math.min(bed.cut[i],top[i]-bankDrop(off[i])-1500*(1-saturate(dug[i]/400))));
+    if(y<=fill[i])continue;
+    fill[i]=y;
+    cut[i]=Math.max(cut[i],y);
+  }
+}
 function sculptPage(r:Recipe,bed:Plan,marks:Mark[],edits:{s:Stroke;b:ReturnType<typeof strokeBox>}[]):Plan{
   if(!bed.banks)return bed;
   // The raw bed already contains its rim. Copy only when an edit
   // reaches an owned sample. Most 32 m pages are untouched by a drag.
-  let cut=bed.cut,fill=bed.fill;
+  let cut=bed.cut,fill=bed.fill,dug:Float32Array|undefined;
   const lo = (v:number)=>Math.max(0,Math.ceil(v/250));
   const hi = (v:number)=>Math.min(bed.size-1,Math.floor(v/250));
   for (const {s,b} of edits) {
@@ -673,27 +700,38 @@ function sculptPage(r:Recipe,bed:Plan,marks:Mark[],edits:{s:Stroke;b:ReturnType<
     for (let j=lo(b[2]-bed.minZ); j<=z1; j++) for (let i=lo(b[0]-bed.minX); i<=x1; i++) {
       const id=i+j*bed.size, owner=bed.banks[id];
       if (!owner || !follows(marks[(owner>>6)-1],s)) continue;
-      const y=cut[id];
-      if (y<b[1] || y>b[4]) continue;
-      const delta=shift(r,s,i*250+bed.minX,j*250+bed.minZ,y);
       // The channel already follows a fifth of a direct stroke. Keep its
       // centre supported, gradually returning full control toward dry land.
       const width=(owner&63)/63;
       const weight=.2+.8*ease(saturate((width-.25)/.7));
-      const displacement=Math.round(weight*delta);
+      const moved=(y:number)=>y<b[1] || y>b[4] ? 0 : shift(r,s,i*250+bed.minX,j*250+bed.minZ,y);
+      // Out on the shoulder the support lies near the ground and the ceiling far above it. Each follows the brush at its
+      // own height: judged by the ceiling, a brush would dig the land around and leave the shoulder standing as a ridge.
+      const y=cut[id], low=fill && fill[id]!==32767 ? fill[id] : y;
+      const delta=moved(y), under=low===y ? delta : moved(low);
+      if(!delta && !under)continue;
       if(cut===bed.cut){cut=cut.slice();fill=fill?.slice();}
-      cut[id]=Math.max(-7750,Math.min(24000, y+displacement));
-      if (fill && fill[id]!==32767) fill[id]=Math.max(-8000,Math.min(24000,fill[id]+displacement));
+      if(bed.rim && (dug || under<0)){dug??=new Float32Array(cut.length);dug[id]=Math.max(0,dug[id]-under);}
+      cut[id]=Math.max(-7750,Math.min(24000, y+Math.round(weight*delta)));
+      if(fill && fill[id]!==32767){
+        fill[id]=Math.max(-8000,Math.min(24000,low+Math.round(weight*under)));
+        cut[id]=Math.max(cut[id],fill[id]);
+      }
     }
   }
   if(cut===bed.cut)return bed;
   // Lowered banks can widen a channel up to its last drawn corner.
   // Reapply the minimum after sculpting so the sheet cannot float.
-  if (bed.rim && fill) for(let i=0;i<cut.length;i++) {
-    const y=bed.rim[i];
-    if(y===32767)continue;
-    cut[i]=Math.max(cut[i],y);
-    fill[i]=Math.max(fill[i],y);
+  if (bed.rim && fill) {
+    let edge:Uint8Array|undefined;
+    for(let i=0;i<cut.length;i++) {
+      const y=bed.rim[i];
+      if(y===32767)continue;
+      if(dug?.[i] && cut[i]<y)(edge??=new Uint8Array(cut.length))[i]=1;
+      cut[i]=Math.max(cut[i],y);
+      fill[i]=Math.max(fill[i],y);
+    }
+    if(edge)slopeBanks(bed,cut,fill,dug!,edge);
   }
   const plan={cut,fill,minX:bed.minX,minZ:bed.minZ,size:bed.size};
   locateBed(plan);
