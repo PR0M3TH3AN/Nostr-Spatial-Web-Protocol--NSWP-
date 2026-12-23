@@ -71,18 +71,19 @@ it("draws every far tree as its picture once it is there, the low-poly ones too"
   const look = () => b.viewer(0, 0, false, 1.6, new T.Vector3(0, 1.6, 0), 0.01);
   look();
   expect(shown()).toEqual(["oak@0", "oak@0", "pine@0"]);
+  const pine = [...b.batches.values()].find((m) => m.name === "forge-pine")!.userData.formKey as string;
   const styled = [...b.batches.values()].find((m) => String(m.userData.formKey).includes('"fixed"'))!.userData.formKey as string;
-  b.cards.add("pine", pictures({ kind: "pine" }, 16)); b.cards.add(styled, pictures({ kind: "oak", form: { style: 3 } }, 16));
+  b.cards.add(pine, pictures({ kind: "pine" }, 16)); b.cards.add(styled, pictures({ kind: "oak", form: { style: 3 } }, 16));
   look();
   expect(shown()).toEqual(["oak@0", "oak@card", "pine@card"]);
   // The better picture takes the place of the first in the same batch.
-  const first = b.batches.get("pine@card")!, map = (first.material as T.MeshLambertMaterial).map;
-  b.cards.add("pine", pictures({ kind: "pine" }, 32)); look();
-  expect(b.batches.get("pine@card")).toBe(first); expect((first.material as T.MeshLambertMaterial).map).not.toBe(map);
+  const first = b.batches.get(pine + "@card")!, map = (first.material as T.MeshLambertMaterial).map;
+  b.cards.add(pine, pictures({ kind: "pine" }, 32)); look();
+  expect(b.batches.get(pine + "@card")).toBe(first); expect((first.material as T.MeshLambertMaterial).map).not.toBe(map);
   const low = [...b.batches.values()].find((m) => String(m.userData.formKey).includes('"style":1'))!.userData.formKey as string;
   b.cards.add(low, pictures({ kind: "oak", form: { style: 1 } }, 16)); look();
   expect(shown()).toEqual(["oak@card", "oak@card", "pine@card"]);
-  const mesh = b.batches.get("pine@card")!, g = mesh.geometry;
+  const mesh = b.batches.get(pine + "@card")!, g = mesh.geometry;
   // The eye gets the card, the sun gets the solid tree.
   expect(g.drawRange).toEqual({ start: 0, count: 6 });
   (mesh.onBeforeShadow as () => void)(); expect(g.drawRange).toEqual({ start: 6, count: g.index!.count - 6 });
@@ -93,8 +94,8 @@ it("draws every far tree as its picture once it is there, the low-poly ones too"
   // All pines gone and planted again: a new picture, never the thrown away one.
   const old = mesh.material;
   b.apply([], () => 0, original, () => true); b.apply(plants, () => 0, original, () => true);
-  b.cards.add("pine", pictures({ kind: "pine" }, 16)); b.viewer(0, 0, false, 1.6, new T.Vector3(0, 1.6, 0), 0.01);
-  expect(b.batches.get("pine@card")!.material).not.toBe(old);
+  b.cards.add(pine, pictures({ kind: "pine" }, 16)); b.viewer(0, 0, false, 1.6, new T.Vector3(0, 1.6, 0), 0.01);
+  expect(b.batches.get(pine + "@card")!.material).not.toBe(old);
 });
 
 it("says while a picture is on its way", async () => {

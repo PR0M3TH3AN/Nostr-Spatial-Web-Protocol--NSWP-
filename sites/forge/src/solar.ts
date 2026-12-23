@@ -50,7 +50,8 @@ export function resolveSky(s: Studio, weather?: Climate) {
   zenith.lerp(air, scatter * .93);
   const glow = warm * (1 - scatter * .87);
   // Deep light: the more direct sun there is, the more of the light comes from it and the less from everywhere at once, so
-  // that a sunlit side and a shaded one differ. Under cloud, in rain and at night both lights are the same.
+  // that a sunlit side and a shaded one differ. Under cloud, in rain and at night both lights are the same. A low sun lights
+  // little ground, so dusk and dawn keep their light from the sky.
   const deep = s.light === "soft" ? 0 : clamp(direct);
   const skyPower = exposure * transmission;
   // A cool, diffuse night floor keeps terrain readable after sunset. It
@@ -65,7 +66,7 @@ export function resolveSky(s: Studio, weather?: Climate) {
     sun, lit, glow, exposure, skyPower, coverage, fill, light, cloudTint,
     horizon: horizon.multiplyScalar(skyPower), zenith: zenith.multiplyScalar(skyPower),
     deep: s.light === "soft" ? 0 : 1,
-    sunPower: (1 + .45 * deep) * direct * s.sun / 100, fillPower: (1 - .24 * deep) * (.38 + .72 * lit) * transmission * s.fill / 100,
+    sunPower: (1 + .6 * deep) * direct * s.sun / 100, fillPower: (1 - .2 * deep * clamp(sun.y * 2 - .5)) * (.38 + .72 * lit) * transmission * s.fill / 100,
     glare: skyPower * (1 - .88 * scatter),
   };
 }

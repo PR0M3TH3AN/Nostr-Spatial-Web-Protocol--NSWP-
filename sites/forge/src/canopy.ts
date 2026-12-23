@@ -11,7 +11,7 @@ export function canopy(kind:"oak"|"pine",form:Growth={},miniature=false):T.Buffe
   const height=(form.height??100)/100, spread=(form.spread??100)/100, lean=(form.lean??0)/100;
   const hue=(form.hue??0)/360, twist=(form.twist??0)*Math.PI/180;
   const density=form.density??4, seed=form.seed??359;
-  const bark=new T.Color([0x996347,0x935d42,0x784238,0x977863][style]);
+  const bark=new T.Color([oak?0x996347:0x66584a,0x935d42,0x784238,0x977863][style]);
   function point(p:T.Vector3,color:T.Color,shade:number) {
     const y=p.y*height;
     positions.push(p.x*spread+Math.max(0,y)*lean,y,p.z*spread);
@@ -37,23 +37,25 @@ export function canopy(kind:"oak"|"pine",form:Growth={},miniature=false):T.Buffe
   const tree=style?skeleton(form):undefined;
   const trunk=tree?.limbs[0].path;
   const bare=oak&&form.crown===0;
-  const foot=new V(0,style?-.26:-.3,0), head=trunk?.[5]??new V(.04,oak?2.85:2,.02);
-  for(let i=0;i<3;i++)point(ring(foot,style?.4:.26,i*tau/3),bark,.6);
-  for(let i=0;i<3;i++)point(ring(head,style?.22:.13,i*tau/3),bark,.96);
+  const foot=new V(0,style?-.26:-.3,0), head=trunk?.[5]??new V(oak?.04:0,oak?2.85:2.4,oak?.02:0);
+  for(let i=0;i<3;i++)point(ring(foot,style?.4:oak?.26:.17,i*tau/3),bark,.6);
+  for(let i=0;i<3;i++)point(ring(head,style?.22:oak?.13:.07,i*tau/3),bark,.96);
   join(0,3,3);
   if(!oak){
     // Separate tier undersides preserve the characteristic sawtooth outline.
     const tiers=Math.min(miniature?2:4,density), sides=miniature?4:5;
     for(let i=0;i<tiers;i++) {
-      const t=3*i/(tiers-1), y=2.08+.47*t;
-      const color=new T.Color([0x286353,0x38775b,0x598958,0x84ab6e][Math.round(t)]).offsetHSL(hue,0,0);
-      const bottom=point(new V(0,y-.15,0),color,.51);
+      const t=i/(tiers-1), y=1.2+2.85*t*(miniature?.62:1), up=miniature?2.35:1.3;
+      // As wide as the layers of the full tree are there, on average.
+      const wide=1.2*(1-Math.max(0,y-1.25)/4.1)**.78+.1;
+      const color=new T.Color(0x486039).lerp(new T.Color(0x6c8149),t).offsetHSL(hue,0,0);
+      const bottom=point(new V(0,y+.2,0),color,.45);
       for(let j=0;j<sides;j++) {
         const angle=j*tau/sides+1.83*i+twist+seed*.017;
-        const length=(1.32-.21*t)*(1.08+.105*Math.sin(angle*3+seed));
-        point(ring(new V(0,y+.08*Math.sin(3*angle),0),length,angle),color,.7+.1*Math.cos(angle));
+        const length=wide*(1+.12*Math.sin(angle*3+seed));
+        point(ring(new V(0,y+.1*Math.sin(3*angle),0),length,angle),color,.7+.1*Math.cos(angle));
       }
-      const top=point(new V(.06+twist*.16,y+1.75,0),color,1.1);
+      const top=point(new V(0,y+up,0),color,1.1);
       cap(bottom+1,sides,bottom,false);
       cap(bottom+1,sides,top,true);
     }
