@@ -1,6 +1,6 @@
 /**
  * A tab of the client's own, lent to the world in its frame (protocol/02-doors.md, "A tab the client lends"): the
- * client's end. BitPortal's Agents tab drawn in the visitor's own world's headset menu, where the client's own menu
+ * client's end. The BitAgents tab drawn in the visitor's own world's headset menu, where the client's own menu
  * can't be seen (docs/plans/agents-panel-in-every-worlds-vr.md, way 4). One copy of the tab, the client's: the world
  * is told its rows and conversation as words, and sends presses back by id.
  *

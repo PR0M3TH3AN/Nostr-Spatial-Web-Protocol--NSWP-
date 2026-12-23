@@ -21,7 +21,7 @@
  * ours. `headset` says they were in one, so the way back in can be offered
  * first and alone.
  *
- * Coming back from their own room is the other time they are put back where they stood: the menu's Agents row
+ * Coming back from their own room is the other time they are put back where they stood: the menu's BitAgents row
  * (ui/agents-row.ts) marks this tab before it leaves (`markComingBack`), and the arrival that brings them back finds
  * the mark (`cameBack`). The page puts them back even though they arrived: `context && !stay.cameBack ? null :
  * stay.before`. The mark is the world's own, in this tab, and lasts `STAY_BACK_SEC`: a link can't write it.

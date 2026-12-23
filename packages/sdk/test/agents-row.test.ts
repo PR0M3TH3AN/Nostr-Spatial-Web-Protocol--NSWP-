@@ -3,9 +3,9 @@ import { configure } from "../src/index.js";
 import { agentsAction, AGENTS_ROW } from "../src/ui/agents-row.js";
 import { createControls } from "../src/ui/model.js";
 
-// The menu's Agents row in every world (docs/plans/agents-panel-in-every-worlds-vr.md, way 3): it leaves for the
+// The menu's BitAgents row in every world (docs/plans/agents-panel-in-every-worlds-vr.md, way 3): it leaves for the
 // visitor's own client with `who=agents`, and marks this tab so they come back where they stood (stay.ts).
-describe("the Agents row: opens in your room", () => {
+describe("the BitAgents row: opens in your room", () => {
   let kept: Map<string, string>;
   const AIRLOCK = "https://portal.example/go/";
   const store = () => ({ getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
@@ -24,8 +24,8 @@ describe("the Agents row: opens in your room", () => {
 
   it("says where it leads, in the owner's words, under Travel", () => {
     const row = agentsAction(createControls({ title: "A world" }));
-    expect([row.id, row.section, row.label, row.short]).toEqual(["agents", "travel", "Agents · opens in your room", "Agents"]);
-    expect(AGENTS_ROW.label).toBe("Agents · opens in your room");
+    expect([row.id, row.section, row.label, row.short]).toEqual(["agents", "travel", "BitAgents · opens in your room", "BitAgents"]);
+    expect(AGENTS_ROW.label).toBe("BitAgents · opens in your room");
     expect(shown(row)).toBe(true);
   });
 
@@ -48,7 +48,7 @@ describe("the Agents row: opens in your room", () => {
   });
 });
 
-describe("the Agents row in an engine's world", () => {
+describe("the BitAgents row in an engine's world", () => {
   beforeEach(() => {
     const kept = new Map<string, string>();
     const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };

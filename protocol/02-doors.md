@@ -48,7 +48,7 @@ place offer the way back into one at once.
 visitor has asked to say who they are: to sign in, to switch to another
 profile, or to go on as a guest. `who=look` is the same, when they have asked
 to change how they look, and `who=agents` when they have asked to see their
-agents (BitPortal Agents: the people's and computers' agents that are theirs,
+agents (BitAgents: the people's and computers' agents that are theirs,
 never a world's to see). Their client shows them its own place for that, and
 then takes them back through the door as it would through any other. It is a
 request and nothing more: it signs nobody in, sends nobody by name,
@@ -1166,7 +1166,7 @@ above it; and that the way home is the client's, whatever the world does.
 In a headset session only the world can draw, so a tab of the client's
 own can't be seen there. A client may **lend** one of its tabs to the
 world in its frame, for the world to draw in its own menu. BitPortal lends
-its Agents tab this way to the visitor's own worlds, so that their agents
+its BitAgents tab this way to the visitor's own worlds, so that their agents
 are in their headset in those worlds, with one copy of everything, the
 client's (docs/plans/agents-panel-in-every-worlds-vr.md, way 4).
 
@@ -1204,10 +1204,10 @@ world when the client says `has: false`.
 
 **Whatever is lent, the world can read and press.** It is in the world's
 page. So a client lends a tab only to a world it trusts as the visitor's
-own. BitPortal lends Agents only to a world announced by a key the visitor
+own. BitPortal lends BitAgents only to a world announced by a key the visitor
 has listed as theirs, while they are in a headset in it. A world opened
 any other way, straight in BitBrowser with no BitPortal around it, or by
-a key that isn't theirs, is lent nothing: its menu's Agents row takes the
+a key that isn't theirs, is lent nothing: its menu's BitAgents row takes the
 visitor to their own room instead (`who=agents`, above).
 
 ### The fault log

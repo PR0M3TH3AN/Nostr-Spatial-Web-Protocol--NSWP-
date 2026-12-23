@@ -187,7 +187,7 @@ have signed: none of this goes through `sign`.
 
 ## A person's agents on their own computers
 
-BitPortal Agents (docs/plans/bitportal-agents.md, "The messages") lets a
+BitAgents (docs/plans/bitportal-agents.md, "The messages") lets a
 person's panel ask a host on each of their computers for its agent sessions,
 and send them words. Each message is sealed and wrapped as a private message
 is, with a rumor of kind 24140 inside instead of 14. The rumor's tags are `p`

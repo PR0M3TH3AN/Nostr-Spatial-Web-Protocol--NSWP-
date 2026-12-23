@@ -69095,7 +69095,7 @@ void main() {
   }
 
   // packages/sdk/src/ui/agents-row.ts
-  var AGENTS_ROW = { label: "Agents \xB7 opens in your room", short: "Agents" };
+  var AGENTS_ROW = { label: "BitAgents \xB7 opens in your room", short: "BitAgents" };
 
   // packages/sdk/src/ui/bar-wheel.ts
   function barWheel() {
