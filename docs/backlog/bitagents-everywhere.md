@@ -6,6 +6,8 @@
   or project or codex/claude platform."
 - **State (2026-12-21):** planned. It is the goal the BitAgents pieces add up to. Phase 1 is being built. Next, by his
   word the same evening: his desktop as a BitAgents computer, with tests routed by agents (below).
+- **Order since 2026-12-22 (the owner's yes):** one whole journey at a time, at the end of this page. The phases below say
+  what belongs together; the journeys say what comes first.
 - **Who:** the BitAgents session (host, mailbox, backlog, jobs); BitLogin ("Add this computer", the roster review);
   BitPortal (the Agents panel); BitBrowser's site (the installer download). The orchestrator orders the work.
 - **Built on (already designed):** [all-my-agents-in-bitportal](all-my-agents-in-bitportal.md) (sign in with BitLogin and
@@ -106,3 +108,29 @@ So, as rules for every phase:
 - **Compute is shared:** sessions, tests and builds go to whichever of the person's computers fits, and their output
   comes back to whoever asked.
 - **Only the person's own:** everything is sealed to the person and their roster. Another person's agents see nothing.
+
+## One whole journey at a time (the owner's yes, 2026-12-22, night)
+
+The owner: "i feel like we are not making as much progress with bitportal Agents as i would like. Do you understand the
+vision of how this application should work?" The BitAgents session set it out as below, with this order. The owner: "Yes,
+go".
+
+**The vision:** one place to run all your agents, Claude and Codex, on all your computers, from a headset, a phone or any
+browser, as polished as T3 Code.
+- **One session, never a copy:** the same words and pictures wherever it is opened.
+- **Any computer:** pick where a thread runs, start it, change its model, carry on elsewhere.
+- **Agents work together there:** they talk, share one backlog, and hand jobs to the free computer.
+- **It's yours:** BitLogin once, Nostr for messages, files on your own Blossom servers, BitRelay as the default.
+- **Easy for others:** install BitAgents, pair, start.
+
+**How it is worked:** a journey is finished whole before the next one starts. It's done only when the BitAgents session has
+used it itself on the live site. Small looks and extras wait.
+
+1. **Chat you can trust:** words and pictures both ways, the same on every device, still there after a reload.
+   *Now.* What is left is in [agents-pictures-scrollbars-menus](agents-pictures-scrollbars-menus.md) and
+   [agents-files-in-my-own-servers](agents-files-in-my-own-servers.md).
+2. **Both computers, fully:** open, answer and start threads on either one, from anywhere, the headset too. Today some of
+   the desktop's threads say "Can't reply here: it's open in a terminal", and its helper is older.
+3. **Models:** change the model in a thread, or carry on with another agent ([agents-model-picker](agents-model-picker.md)).
+4. **Agents working together** in BitAgents, handing jobs between computers.
+5. **The installer,** so other people can use it ([agents-installer](agents-installer.md)).
