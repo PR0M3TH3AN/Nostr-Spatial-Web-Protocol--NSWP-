@@ -27,12 +27,14 @@ export function facing(side: number, height: number) {
   return { out: [Math.cos(e) * c, Math.sin(e), Math.cos(e) * s], right: [s, 0, -c], up: [-Math.sin(e) * c, Math.cos(e), -Math.sin(e) * s] };
 }
 
-export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Leaf, full = 128, { under, fall, light: gain = 1 }: Shade = { under: 0.3, fall: 1 }, above = 128): Card {
+export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Leaf, full = 128, { under, fall, light: gain = 1 }: Shade = { under: 0.3, fall: 1 }, above = 128, away = Infinity): Card {
   const count = p.length / 3, low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < p.length; i++) { low[i % 3] = Math.min(low[i % 3], p[i]); high[i % 3] = Math.max(high[i % 3], p[i]); }
   const centre = low.map((v, i) => (v + high[i]) / 2) as Card["centre"];
   let radius = 0;
   for (let i = 0; i < p.length; i += 3) radius = Math.max(radius, Math.hypot(p[i] - centre[0], p[i + 1] - centre[1], p[i + 2] - centre[2]));
+  // Near branches look bigger than far ones. So the picture is taken from as far away as the plant is when it changes into it.
+  if (away < Infinity) radius *= away / Math.sqrt(away * away - radius * radius);
   radius *= 1.03;
   const cut = leaf ? leaf.cut * 255 : 0, tint = [1, 1, 1];
   const x = new Float32Array(count), y = new Float32Array(count), z = new Float32Array(count);
@@ -43,9 +45,10 @@ export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Le
       const { out, right, up } = facing(side, row), to = fine / (2 * radius);
       for (let i = 0; i < count; i++) {
         const a = p[i * 3] - centre[0], b = p[i * 3 + 1] - centre[1], c = p[i * 3 + 2] - centre[2];
-        x[i] = (a * right[0] + c * right[2]) * to + fine / 2;
-        y[i] = (a * up[0] + b * up[1] + c * up[2]) * to + fine / 2;
         z[i] = a * out[0] + b * out[1] + c * out[2];
+        const near = to / (1 - z[i] / away);
+        x[i] = (a * right[0] + c * right[2]) * near + fine / 2;
+        y[i] = (a * up[0] + b * up[1] + c * up[2]) * near + fine / 2;
       }
       depth.fill(-Infinity);
       for (let t = 0; t < index.length; t += 3) {

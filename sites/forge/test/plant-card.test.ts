@@ -142,3 +142,17 @@ it("takes at most eight full pictures and twenty in all, and the rest borrow one
     expect(sent.at(-1)).toMatchObject({ key: "oak29", tile: pictureSize.full, above: pictureSize.above }); expect(c.get(oaks[29])).not.toBe(c.get(oaks[0]));
   } finally { vi.unstubAllGlobals(); }
 });
+it("takes the picture from as far away as the plant is when it changes, so near branches look as big as they do there", () => {
+  // Two upright posts of the same height, one nearer to the eye of the first picture and one further away.
+  const post = (x: number, z: number) => [x, 0, z - .1, x, 0, z + .1, x, 2, z + .1, x, 2, z - .1];
+  const shape = { position: [...post(1.5, -1), ...post(-1.5, 1)], color: Array(24).fill(1), index: [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7] };
+  const tops = (away?: number) => {
+    const c = takePictures(shape, undefined, 128, undefined, undefined, away), w = Math.round(c.rows[0][2] * c.width), h = Math.round(c.rows[0][3] * c.height), top = [0, 0];
+    for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) if (c.data[((Math.round(c.rows[0][1] * c.height) + v) * c.width + Math.round(c.rows[0][0] * c.width) + u) * 4 + 3] > 127) top[u < w / 2 ? 0 : 1] = v;
+    // The near one stands on the right.
+    return top[1] - top[0];
+  };
+  // Seen from a little above, the far one reaches higher. From close by, the near one does.
+  expect(tops()).toBeLessThan(0);
+  expect(tops(6)).toBeGreaterThan(0);
+});
