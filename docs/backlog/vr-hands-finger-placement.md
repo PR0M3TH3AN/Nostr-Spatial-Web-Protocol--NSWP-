@@ -62,6 +62,20 @@ photo of his hand on the controller.
   that are live: the index fingertip 62 mm from the trigger, the middle finger 46 mm from the squeeze, the knuckles
   72 mm out from the handle.
 
+## The thumb on each button, moved by its tip (2026-12-22)
+
+- **Asked,** by the owner: "can we update the finger placement too so when the user selects different buttons i can move the
+  thumb to them or the joystick?" And: "that would be the controler finger tool".
+- **Built the same evening** in the same page (`hand-poser.html`). A click on the stick, A, B, the thumb rest, the trigger or
+  the grip picks it. The finger that works it is moved by its tip, on X, Y and Z arrows (the controller's ways or the
+  finger's own) or by its dot, and its joints follow. One button lays the thumb on the control. Under each name stands
+  how far the thumb is from it. Files saved before still load.
+- **What it measured on the live hands:** the thumb's skin is 4.4 mm above the stick, 4.9 mm above A, 5.5 mm above B, and
+  10.7 mm beside the thumb rest. So it floats in every pose.
+- **Next:** the owner saves `hand-pose-right.json`. The orchestrator bakes it into both hands and puts them in the kit,
+  with pictures, old beside new.
+- **Not asked for yet:** the thumb stays still while the stick tilts under it. The kit has one pose for the stick.
+
 ## It must not
 
 Copy Meta's sample poses or hand models. Send a recording of his hands anywhere but this machine.
