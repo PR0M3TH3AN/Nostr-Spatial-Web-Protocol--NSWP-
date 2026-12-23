@@ -23320,8 +23320,14 @@ ${e.o.says}`;
       const ready2 = () => !document.hidden && !writing() && !signingIn() && (manual || !busy()) && (opts.safe?.() ?? true);
       loading4 = true;
       try {
-        if (ready2() && await reloadAfresh(ready2, opts.prepare && (() => opts.prepare({ manual })))) return;
-        controls2.say("World kept open. Finish edits and sign-in, check your connection and try again.");
+        let words2 = "World kept open. Finish edits and sign-in, check your connection and try again.";
+        const prepared = async () => {
+          const go2 = await opts.prepare({ manual });
+          if (typeof go2 === "string") words2 = go2;
+          return go2 === true;
+        };
+        if (ready2() && await reloadAfresh(ready2, opts.prepare && prepared)) return;
+        if (words2) controls2.say(words2);
       } finally {
         loading4 = false;
         controls2.add();
@@ -23351,7 +23357,7 @@ ${e.o.says}`;
         else void refresh(true);
       } else {
         confirmUntil = Date.now() + 2e4;
-        controls2.say(`Refresh now? This leaves VR and reconnects the world.${programsRunning() ? " A program running in a terminal here may end." : ""} Choose Later to stay here.`);
+        controls2.say(`Refresh now? This leaves VR and reconnects the world.${programsRunning() ? " Your terminal closes, and its program may stop." : ""} Choose Later to stay here.`);
         controls2.add();
       }
     };

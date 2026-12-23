@@ -7,7 +7,8 @@ vi.mock("../src/bridge-link.js", () => ({
   openBridgeLink: (o: { onStatus(s: BridgeStatus): void }) => ((say = o.onStatus), { close() {}, send() {}, resize() {} }),
 }));
 import { openTerminalPanel, type TerminalPanelOptions } from "../src/terminal.js";
-import { reloadWouldBreak } from "../src/ui/fresh.js";
+import { freshAction, reloadWouldBreak } from "../src/ui/fresh.js";
+import type { Controls, UiAction } from "../src/ui/model.js";
 
 describe("a program running in a terminal on the page", () => {
   beforeEach(() => {
@@ -40,6 +41,18 @@ describe("a program running in a terminal on the page", () => {
     expect(busy()).toBe(true);
     say({ at: "closed", why: "The connection to your computer closed." });
     expect(busy()).toBe(false);
+    terminal.close();
+  });
+
+  it("is said in the question before a refresh, and only then", () => {
+    const said: string[] = [];
+    const items = new Map<string, UiAction>();
+    const controls = { ...quiet, say: (line: string) => said.push(line), signal() {}, add: (...a: UiAction[]) => a.forEach((x) => items.set(x.id, x)) } as unknown as Controls;
+    freshAction(controls, { fresh: { stale: false, check: async () => false, reload() {}, stop() {} } });
+    const ask = () => (items.get("refresh-world")!.act(), items.get("refresh-later")!.act(), said.at(-1));
+    expect(ask()).toBe("Refresh now? This leaves VR and reconnects the world. Choose Later to stay here.");
+    const { terminal } = open();
+    expect(ask()).toBe("Refresh now? This leaves VR and reconnects the world. Your terminal closes, and its program may stop. Choose Later to stay here.");
     terminal.close();
   });
 

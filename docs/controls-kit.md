@@ -2974,7 +2974,8 @@ page is loaded again: `manual` is true where somebody pressed, false where it
 happens by itself. Answer true to go on, false to keep the page open. There is
 no limit on how long it takes, so a page whose client reloads the whole tab
 instead can leave it unanswered while that goes on. If the tab stays after all,
-answer false, or the row says "Checking world…" for good.
+answer, or the row says "Checking world…" for good: false for the kit's own
+line, words of your own to say those instead, or `""` to say nothing.
 
 It needs your host to put an `ETag` or `Last-Modified` on what it serves,
 which nearly all do. And it is the second half of a rule whose first half is

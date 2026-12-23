@@ -104,7 +104,7 @@ describe("what the refresh row asks before it loads the page again (`prepare`)",
     vi.stubGlobal("fetch", async (url: string) => (url === "/nswp-build.json" ? Response.json({ build: "b".repeat(32) }) : new Response("<!doctype html>", { headers: { "content-type": "text/html" } })));
   });
   afterEach(() => vi.unstubAllGlobals());
-  const row = (prepare: (how: { manual: boolean }) => Promise<boolean>) => {
+  const row = (prepare: (how: { manual: boolean }) => Promise<boolean | string>) => {
     const said: string[] = [];
     const items = new Map<string, UiAction>();
     const controls = { view: () => ({ chat: { company: false } }), say: (line: string) => said.push(line), signal() {}, add: (...a: UiAction[]) => a.forEach((x) => items.set(x.id, x)) } as unknown as Controls;
@@ -137,6 +137,20 @@ describe("what the refresh row asks before it loads the page again (`prepare`)",
     r.press();
     await vi.waitFor(() => expect(r.said.at(-1)).toMatch(/^World kept open/));
     expect([reload.mock.calls.length, r.label()]).toEqual([0, "Refresh World"]);
+  });
+
+  it("answering in words keeps it open and says those, or nothing where they are empty", async () => {
+    const own = row(async () => "Still here.");
+    own.press();
+    own.press();
+    await vi.waitFor(() => expect(own.said.at(-1)).toBe("Still here."));
+    const none = row(async () => "");
+    none.press();
+    none.press();
+    await vi.waitFor(() => expect(none.label()).toBe("Checking world…"));
+    await vi.waitFor(() => expect(none.label()).toBe("Refresh World"));
+    expect(none.said.filter((line) => !/^(Refresh now|World update)/.test(line))).toEqual([]);
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it("is told that it happens by itself, where nobody pressed", async () => {
