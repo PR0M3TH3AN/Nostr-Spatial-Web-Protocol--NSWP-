@@ -2704,3 +2704,22 @@ made-up headset only.
   over each other is the first thing to make cheaper.
 
 **Say:** whether it was sent, and at which place it felt worst.
+
+## 133. The Forge: settings for one water (three minutes; live since 2026-12-23, Forge 74b72c60)
+
+Steps 1 to 3 are in point 5g of [the short list](owner-checklist.md). Each lake, river or the sea can have its own colour, waves and
+wind; what you don't change follows the world's settings. It has been tried in a made-up headset only.
+
+- **Right:** the row at the top names the water you pointed at, only that water changes, and a waterfall has the colour of its river.
+- **Look at:** the first rows of the page, also with large text. Can you read them without leaning in?
+
+**Say:** whether a water far away is easy to hit, and what you couldn't read.
+
+## 134. The Forge: the brush gets weaker far from you (two minutes; live since 2026-12-23, Forge 74b72c60)
+
+Step 4 of point 5g. You asked for it, so that one stray stroke can't destroy a level: in walk mode, "limit the brush stregth as the
+brush moves further from the user".
+
+- **Right:** near you the brush feels as before. On a far hill one stroke changes little, and **Undo** takes it back.
+
+**Say:** whether full strength up to 12 metres is right, too far or too short.
