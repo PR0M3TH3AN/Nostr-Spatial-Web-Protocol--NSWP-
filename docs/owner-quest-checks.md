@@ -2674,7 +2674,11 @@ The steps are in point 5d of [the short list](owner-checklist.md). It has been t
 - **Right:** a new river runs into a lake or the sea without an edge, and a rock beside it stops you and carries you.
 - **New since 2026-12-23, Forge 3322ed6f:** the join stays closed when you sculpt right beside it, **Mend rivers and lakes** under
   **Water** joins an older world in one press, and the sea rolls beside rivers and ponds.
-- **Known:** a thin light blue line sometimes crosses the water where a river's current ends, and **Steep crests** changes little.
+- **New since 2026-12-23, Forge 789b0223:** **Steep crests**. Under **Water**, choose **Rolling sea**, turn **Wave height** up, then
+  **Steep crests** from 50 to 100. The crests should get thin and steep, with no holes or teeth along them. A world saved with more
+  than 50 looks steeper than before.
+- **Mended in the same version:** at a river's mouth no thin light blue line should come and go any more, and there should be no
+  hard-edged grey patches on the water.
 
 **Say:** what still looks wrong, best with a picture.
 

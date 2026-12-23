@@ -75,8 +75,9 @@ You never type an address on the Quest: each step names the menu or button.
      - **Wave height**, **Wavelength** and **Chop** (how rough the surface is). **Set to still** and **Set to ocean waves** do it in one
        press.
      - **Follow the wind**, or **Waves go toward** to choose the way yourself. The wind sets the direction, not the height.
-     - Speed, foam and the shore, and **Restore water defaults** to start over. **Steep crests** shows with the rolling sea and
-       changes little yet.
+     - Speed, foam and the shore, and **Restore water defaults** to start over.
+     - **Steep crests** shows with the rolling sea and now works (new since 2026-12-23, Forge 789b0223): from 50 to 100 the waves get
+       thin, steep crests. Try it with **Wave height** up. A world you saved with more than 50 looks steeper than before.
      - Lakes and the sea share one set of settings, rivers have another. The line at the top switches between them.
 
   Say what still looks wrong, best with a picture.
@@ -137,7 +138,7 @@ You never type an address on the Quest: each step names the menu or button.
 
 ## Not ready yet, nothing to do
 
-- **The Forge: a speed test with a river mouth and a lake**, and wave crests that are really steep. They come with the next updates.
+- **The Forge: a speed test with a river mouth and a lake.** It comes with one of the next updates.
 - **The texts that speak for you:** privacy pages for BitBrowser, BitUnlock and BitLogin. You get them together, once, with the few
   questions they need.
 - Pictures of a larger panel in COMBATRIG's hangar, and the first import of the BitAgents roster.
