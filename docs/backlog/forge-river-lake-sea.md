@@ -29,7 +29,7 @@ What to look for at each joint:
 **Done looks like:** at each joint the water is one surface and the ground one shape, before and after sculpting. A trial
 builds that world, sculpts at each joint, and measures height and gaps there. A saved world keeps its shape.
 
-**Built on 23 December, not live yet:**
+**Built and merged on 23 December (2219), live with the next Forge release:**
 
 - Painting: a river out of a lake, into one or into the sea is laid at the water's own height. Before, it met the bed and ran on as a
   trench, 1.4 m deep in the test world, with a wall of water at the lake's edge.

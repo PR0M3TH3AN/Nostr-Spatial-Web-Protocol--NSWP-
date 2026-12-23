@@ -36,3 +36,9 @@
 So collecting is on by default, with a notice before the first sending and one switch that turns it off; Do Not Track is
 respected. Never sent: keys, names, messages, amounts, typed text, or a lasting number for a device. Nothing is measured on
 BitLogin's sign-in and approval screens or at checkout.
+
+## Live since then
+
+- **23 December, 03:43: which shelves on the doors page are used** (BitPortal 732). Two daily totals: how many worlds a kind of shelf
+  held, and how far down it a door was picked. It says whether we put the right worlds first. Only a fixed word for the kind of shelf and a
+  step (1-3, 4-10, 11-30, over 30) are sent: never a world, a hashtag or a search.

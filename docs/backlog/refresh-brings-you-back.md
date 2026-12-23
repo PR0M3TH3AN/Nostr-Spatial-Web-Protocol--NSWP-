@@ -20,4 +20,12 @@ open in the window of one's computers, and with one reload, not two. Whoever had
 **Later:** the same inside somebody else's world, which is another site; and a Bridge that keeps a program for some minutes when
 its page goes, so that it can be taken up again.
 
-**State:** the mend for terminals is being checked; the rest is built as a draft and waits for the next kit.
+**State, 23 December 2026, 03:45:**
+
+- **Live since 03:20:** with a terminal open, the page no longer renews itself. It says that a newer version is ready and stays (BitPortal 730).
+- **Live since 03:43:** in somebody else's world the page around says once "A newer version of BitPortal is ready", never in a headset
+  and never over an open menu. It loads nothing by itself (BitPortal 726).
+- **Being tested:** the page around renewed at a press, and the same spot afterwards (BitPortal 731). It needs the kit's half, in the next
+  kit. Agents keeps its open thread and unsent words over it (BitPortal 729).
+- **After that:** the same spot in somebody else's world. The page around has to tell the world that its load follows a reload, which is a
+  small addition to the kit's protocol, so each world has it once it takes up that kit.
