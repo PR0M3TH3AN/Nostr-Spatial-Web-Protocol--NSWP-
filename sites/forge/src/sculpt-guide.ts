@@ -14,7 +14,7 @@ const tenths = (metres: number) => Math.round(metres * 10);
 
 type Stroke = { id: number; radius: number; began: number; released: number; lowest?: number; held: number; after: number };
 type Now = { now: number; drawing: boolean; radiusM: number };
-const middle = (values: number[]) => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]!;
+const middle = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
 const both = (values: number[]) => values.length ? [Math.round(middle(values)), Math.round(Math.max(...values))] as [number, number] : null;
 
 /** The figures of one group of lines, by the brush each was really made with. Without lines, everything else is null. */

@@ -25,7 +25,7 @@ const firstBrushM = 2.5, widestFirstM = 8;
 export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
   const c = kit.controls;
   let waiting: Walk | undefined, since = 0, still = 0, held = 0, told = 0, last = 0;
-  let phase: "" | "opening" | "wait" | "fit" | "on" | "asked" | "done" = "", figures = new StrokeFigures(f.strokeClock), guide = new SculptGuide(figures, (text) => c.say(text)), felt = "", lines: string[] = [], menuLine = "", load: HeadsetLoad | undefined, result: Result | undefined;
+  let phase: "" | "opening" | "wait" | "fit" | "on" | "asked" | "done" = "", figures = new StrokeFigures(f.strokeClock), guide = new SculptGuide(figures, (text) => c.say(text)), felt = "", lines: string[] = [], menuLine = "", load: HeadsetLoad | undefined, finished: Result | undefined;
   const settled = () => f.inXR && f.ready && !f.transitioning && !kit.crossingActive?.();
 
   async function sculpting() {
@@ -49,7 +49,7 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
       // Begun again in the meantime: this one is over all the same, and goes.
       if (!body) return;
       const r: Result = { own: true, body, load, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" };
-      if (mine === figures) result = r;
+      if (mine === figures) finished = r;
       keep(r);
       c.add();
       if (r.state === "unconfirmed") void deliver(r);
@@ -81,15 +81,15 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
         act() { felt = label.toLowerCase(); phase = "done"; c.add(); },
       })),
       line("felt", () => "Done · " + felt + ". The result holds the figures, not this answer yet.", () => phase !== "done"),
-      line("status", () => (result ? status(result) : ""), () => !ended() || !result),
-      ...questButtons("fg-sculpt-quest", sculpt, () => !ended() || result?.state !== "asks", (quest) => {
-        named(result!, quest);
+      line("status", () => (finished ? status(finished) : ""), () => !ended() || !finished),
+      ...questButtons("fg-sculpt-quest", sculpt, () => !ended() || finished?.state !== "asks", (quest) => {
+        named(finished!, quest);
         c.add();
-        if (sharing.on) void deliver(result!);
+        if (sharing.on) void deliver(finished!);
       }),
       {
-        id: "fg-sculpt-send", section: sculpt, label: () => (result?.state === "off" ? "Send this one" : "Send again"),
-        hidden: () => !ended() || !result || !canSend(result), act: () => void deliver(result!),
+        id: "fg-sculpt-send", section: sculpt, label: () => (finished?.state === "off" ? "Send this one" : "Send again"),
+        hidden: () => !ended() || !finished || !canSend(finished), act: () => void deliver(finished!),
       },
       ...[0, 1].map((i) => line("result-" + i, () => lines[i] ?? "", () => !ended() || !lines[i])),
       { id: "fg-sculpt-back", section: sculpt, label: "Back to your world", hidden: () => !["on", "asked", "done"].includes(phase), act() { void rest(); phase = ""; c.add(); f.leaveTest?.(); } },
@@ -164,7 +164,7 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap) {
       figures = new StrokeFigures(f.strokeClock);
       guide = new SculptGuide(figures, (text) => c.say(text));
       guide.begin(now);
-      result = undefined;
+      finished = undefined;
       (load = new HeadsetLoad()).start();
       c.add();
     } else if (phase === "on" && settled()) {

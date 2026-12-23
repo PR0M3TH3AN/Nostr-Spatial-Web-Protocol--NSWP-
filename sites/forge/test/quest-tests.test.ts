@@ -149,7 +149,7 @@ it("sets the sculpting test up in one press, with its steps and its result in th
   expect([w.signals, w.said.at(-1), w.kit.closeEditor.mock.calls.length]).toEqual([[], expect.stringMatching(/^Hold the trigger and draw a line/), 1]);
   // A brush left wide is put back, so that everyone starts alike.
   expect(w.forge.radiusM).toBe(2.5);
-  expect(w.shown()).toEqual(["Step 1 of 3 · Draw three lines · 0 of 3", "Start over", "Back to your world"]);
+  expect(w.shown()).toEqual(["Step 1 of 3 · Draw three lines · 0 of 3", "Start over", goesWhere, "Share test results", "Back to your world"]);
   let now = 2;
   const clock = w.forge.strokeClock, frame = () => { now += 20; clock.frame(now); w.update(now); };
   const line = (id: number) => {
