@@ -126,10 +126,18 @@ You never type an address on the Quest: each step names the menu or button.
   began, when it finished, and four counts. No names, orders or amounts, and nothing that's there changes. The orchestrator is for it;
   BitUnlock's own rule asks for your word before its live database changes. With a no, the check runs on as now, only without a record.
   It isn't needed before 24 December.
+- [ ] **12. Coming back to a terminal from the headset: without a press at the computer?** When you use a terminal from the headset and
+  the page goes away, for example because the headset slept, your computer keeps the program running for 30 minutes. To come back,
+  somebody has to press yes at the computer again.
+  - **A, which the orchestrator is for:** you come straight back, in the same browser and signed in as you, for those 30 minutes only.
+    Closing the terminal or signing out ends it at once. The risk: somebody holding your unlocked headset in that time gets back in too.
+  - **B:** it stays as it is, and you walk to the computer each time.
+
+  It can wait; nothing stops without your answer.
 
 ## Not ready yet, nothing to do
 
-- **The Forge: a speed test with a river mouth and a lake.** It comes with one of the next updates.
+- **The Forge: a speed test with a river mouth and a lake.** It is built, and goes live once the whole release check has passed.
 - **The texts that speak for you:** privacy pages for BitBrowser, BitUnlock and BitLogin. You get them together, once, with the few
   questions they need.
 - Pictures of a larger panel in COMBATRIG's hangar, and the first import of the BitAgents roster.
@@ -148,7 +156,13 @@ the overall vision in mind." These are the orchestrator's decisions, not your wo
 - [x] **Other people will be able to install the `tessera` command.** It is being prepared. You see what becomes public before it goes out.
 - [x] **BitBrowser for Linux and Windows:** the Index is the first headset, after the Quest's speed tests. Archives go on the desktop's
   spare drive.
-- [x] **BitRelay's counts on its front page** go live, with a notice first, once they have passed their checks.
+- [x] **BitRelay's counts on its front page** go live, with a notice first, once they have passed their checks. They begin when the
+  notice has been in view for five seconds, or at "OK".
+- [x] **Lines of text at the wrist in VR are drawn over the arm that wears the menu,** and still under your other hand. Today your own
+  hand dims up to a third of the letters. In November you said "lets draw the hands last": this is an exception for those lines only,
+  and easy to take back. Not built yet; you judge it on the Quest.
+- [x] **BitLogin's checkout says what you are buying** beside the price, the seller and your account, and Pay works only while all of it
+  is in view. Being tested.
 
 Still yours: money and prices; your main keys and passwords; terms, licences and promises in your name; deleting for good; and what
 only you can see or try.
@@ -157,6 +171,9 @@ only you can see or try.
 
 2026-12-23, around midday:
 
+- [x] BitPulse may make the 15 reading keys and let the sessions of BitPortal, BitLogin and BitBrowser read their own app's results
+  ("Yes to all"). The keys are made. They open nothing until they are allowed on BitPulse's page.
+- [x] New BitLogin accounts can save their recovery phrase as a text file; live since 17:44 UTC. You had asked for it this morning.
 - [x] The desktop has cleared 65 old test copies, 55 GB, before the engine build. Both computers' Agents helpers are updated, and the
   desktop has a third relay as a reserve ("Yes to both").
 
