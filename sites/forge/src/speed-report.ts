@@ -1,6 +1,7 @@
 import { isTestMap } from "./test-maps.js";
 import { runningBuild } from "nswp-sdk/three";
 import { loadTest, partsOf, vrOf, workAdded, type Parts, type Steps } from "./added-load.js";
+import type { Order } from "./ground-order.js";
 import { HeadsetLoad, soon, type Load } from "./headset-load.js";
 import { here, inBitBrowser, loadLine, namedQuest, quests, ranLine, type Quest, type Ran } from "./ran.js";
 import type { UiAction } from "nswp-sdk/ui";
@@ -23,7 +24,7 @@ export type Drawn = {
   backend: "opengles" | "vulkan" | "other" | null;
 };
 /** One view's graphics chip, from a browser that can read it (BitBrowser). */
-type Chip = { gpuMs: number | null; busy: number | null; MHz: number | null; stale: number | null };
+type Chip = { gpuMs: number | null; busy: number | null; MHz: number | null; stale: number | null; /** One-second readings it comes from. */ seconds: number | null };
 export type Measured = { drawn: Drawn; graphics: "page" | "bitbrowser" | null; chips: (Chip | null)[]; visit: Visit; load: Load | null; /** The added-load test only. */ steps?: Steps };
 /** What the page knows of the visit a test ran in, as it began. */
 export type Visit = {
@@ -171,14 +172,19 @@ export class DrawnRun {
       });
     this.chips.push(said && {
       // Hundredths of a millisecond, as it says them.
-      gpuMs: typeof said.gpuMs === "number" ? within(said.gpuMs / 100, 600) : null, busy: whole(said.gpuPct, 100), MHz: whole(said.gpuMHz, 2000), stale: whole(said.stale, 4000),
+      gpuMs: typeof said.gpuMs === "number" ? within(said.gpuMs / 100, 600) : null, busy: whole(said.gpuPct, 100), MHz: whole(said.gpuMHz, 2000), stale: whole(said.stale, 4000), seconds: whole(said.seconds, 60),
     });
+  }
+  /** The chip in the part just read, or null where the browser said nothing. */
+  get chip() {
+    return this.chips.at(-1) ?? null;
   }
   /** One clock for the whole run: the browser's if it measured anything, with nothing where it didn't, else the page's own. */
   finish(rows: ReadoutRow[]): { rows: ReadoutRow[]; more: Measured } {
     const drawn = { ...(this.page ?? nothing), ...known(this.told ?? nothing) }, { visit, load } = this;
     const steps = this.loops && { steps: { ...this.loops, vr: vrOf(this.working.vr), frameParts: this.parts.some((p) => p) ? this.parts : null, drawOrders: null } };
-    if (this.chips.some((c) => c && Object.values(c).some((v) => v !== null)))
+    // How long it listened is no figure of the chip's.
+    if (this.chips.some((c) => c && [c.gpuMs, c.busy, c.MHz, c.stale].some((v) => v !== null)))
       return {
         rows: rows.map((r, i) => ({ ...r, gpuMs: this.chips[i]?.gpuMs ?? null })),
         more: { drawn, graphics: "bitbrowser", chips: this.chips, visit, load, ...steps },
@@ -312,6 +318,14 @@ export function stepsReport(r: Readout, more: Measured, choice: { ran: Ran }, bu
     drawOrders: headset ? drawOrders : null,
   };
 }
+/** The drawing-order test's: what a speed test says of the run, and its twelve steps. Only BitBrowser times graphics well enough. */
+export function orderReport(r: Readout, more: Measured, drawOrders: Order[] | null, choice: { ran: Ran }, build = runningBuild()) {
+  const whole = drawOrders && more.graphics === "bitbrowser" && r.mapName === "bellwater640" && speedReport(r, more, { ...choice, keep: false }, build);
+  if (!whole) return;
+  const { keep: _, rows: __, ...top } = whole;
+  return { ...top, v: 8 as const, test: "order" as const, map: "bellwater640" as const, graphics: "bitbrowser" as const, drawOrders };
+}
+export type OrderReport = NonNullable<ReturnType<typeof orderReport>>;
 export type SpeedReport = NonNullable<ReturnType<typeof speedReport>>;
 export type StepsReport = NonNullable<ReturnType<typeof stepsReport>>;
 /**
@@ -328,14 +342,14 @@ export class SpeedShare {
   private run?: { readout: Pick<Readout, "session">; when: Date };
   private result?: Result;
   constructor(private readonly kit: WorldKit, private readonly forge: Forge) {}
-  /** A test ran to its end. Its result goes at once, or as soon as they have said which Quest it is. `answer` is the test's own, said again with what came of sending: one line shows at a time. */
-  offer(readout: Readout, more: Measured, sample?: Sample, answer = "") {
+  /** A test ran to its end. Its result goes at once, or as soon as they have said which Quest it is. `orders`: the drawing-order test's steps, null where they say nothing. `answer` is the test's own, said again with what came of sending: one line shows at a time. */
+  offer(readout: Readout, more: Measured, sample?: Sample, answer = "", orders?: Order[] | null) {
     this.clear();
     if (!speedAllowed(this.forge, sample)) return;
     const run = { readout, when: new Date() }, ran = this.ran(run);
     // The added-load test goes nowhere until its switch is on, and then only from a browser that has sent a speed test before.
     const closed = !!more.steps && (!loadTest.send || !sentBefore() || !sharing.on);
-    const body = closed ? undefined : more.steps ? stepsReport(readout, more, { ran }) : speedReport(readout, more, { ran, keep: false });
+    const body = closed ? undefined : orders !== undefined ? orderReport(readout, more, orders, { ran }) : more.steps ? stepsReport(readout, more, { ran }) : speedReport(readout, more, { ran, keep: false });
     this.run = run;
     if (!body) return;
     const result: Result = (this.result = { own: true, body, load: more.load, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" });

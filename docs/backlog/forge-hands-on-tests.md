@@ -4,8 +4,8 @@
   interact with the world easier for me to understand what you need and send that data seemlessly to bitpulse as well."
 - **Who:** the Forge session (the tests), BitPulse (taking the figures).
 - **State:** the speed tests run and send by themselves (NSWP 2194). The sculpting test says its steps and sees when each is done.
-  Its result goes to BitPulse by itself. Left: the answer to its question isn't in the result, and the drawing order and the
-  empty room don't send yet.
+  Its result goes to BitPulse by itself. Left: the answer to its question isn't in the result, and the
+  empty room doesn't send yet. The drawing order does since the change after NSWP 2209.
 - **Related:** [forge-quest-tests-row](forge-quest-tests-row.md),
   [speed-reports-by-themselves](speed-reports-by-themselves.md).
 

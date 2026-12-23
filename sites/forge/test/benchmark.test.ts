@@ -390,7 +390,7 @@ it("keeps part one when part two is stopped, puts the ground's order back, and s
   expect(w.save.mock.calls[0][0].readout.rows).toHaveLength(12);
 });
 
-it("compares three drawing orders by itself, sends nothing, and puts today's order back", async () => {
+it("compares three drawing orders by itself, with one reading of the headset, and puts today's order back", async () => {
   const w = stepped(), far = new Mesh(new BufferGeometry(), new MeshBasicMaterial());
   far.userData.detail = 1;
   w.kit.scene.add(far);
@@ -398,20 +398,21 @@ it("compares three drawing orders by itself, sends nothing, and puts today's ord
   vi.spyOn(w.forge.testClock.gpu, "take").mockImplementation(() => { seen.push(w.ground.renderOrder + "" + far.renderOrder); return take(); });
   w.forge.displays.comparison!(true);
   expect(said(w.item("-about-0") as never)).toMatch(/^Two places, each drawn in three orders, twice\. About 2 minutes/);
-  expect(said(w.item("-about-2") as never)).toMatch(/^Nothing is sent\. You see the result/);
+  expect(said(w.item("-about-2") as never)).toMatch(/^When a test ends, its result goes to BitPulse by itself/);
   w.press("-start");
   await vi.advanceTimersByTimeAsync(125000);
   expect([w.running(), w.showing()]).toEqual([false, true]);
   expect(w.forge.benchmarkLanding.mock.calls.map((a) => a.slice(0, 3))).toEqual([[0, 0, -24], [-15, -75, 180]]);
   // The clock is taken as a step begins to count and as it ends.
   expect(seen).toEqual([...Array(2)].flatMap(() => ["00", "10", "12", "12", "10", "00"].flatMap((o) => [o, o])));
-  expect([w.ground.renderOrder, far.renderOrder, w.forge.benchmarkFrame, w.calls]).toEqual([0, 0, undefined, []]);
+  // The headset is read once, from the first counted step to the last, and the graphics never by two at once.
+  expect([w.ground.renderOrder, far.renderOrder, w.forge.benchmarkFrame, w.calls]).toEqual([0, 0, undefined, ["start", "end after"]]);
   expect(said(w.item("-verdict") as never)).toBe("Draw the ground last: 2.0 ms less graphics at the fires, 2.0 ms less at the ridge.");
   expect(said(w.item("-order-0") as never)).toBe("Fires: today 10.0 and 10.0 ms · ground last 8.0 and 8.0 · then far plants 8.0 and 8.0");
   expect(w.item("-share-send").hidden()).toBe(true);
   w.press("-save");
   expect(w.save.mock.calls[0][1]).toBe("forge-drawing-order-640.json");
-  expect(w.save.mock.calls[0][0]).toMatchObject({ kind: "forge-drawing-order", seconds: 8, steps: Array(12).fill({ seconds: 7, MHz: 492 }) });
+  expect(w.save.mock.calls[0][0]).toMatchObject({ kind: "forge-drawing-order", seconds: 8, load: { seconds: 90 }, width: 1680, steps: Array(12).fill({ seconds: 7, MHz: 492 }) });
 });
 
 it("says why there is no answer about the drawing order: no graphics time, or stopped", async () => {
