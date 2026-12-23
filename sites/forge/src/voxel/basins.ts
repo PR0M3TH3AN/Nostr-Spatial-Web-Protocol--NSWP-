@@ -1,6 +1,7 @@
 import { footprint, pondCells } from "./pond.js";
 import type { Recipe } from "./recipe.js";
 import type { Mark } from "./studio.js";
+import { widening, widest } from "./mouths.js";
 export const channel = (m: Mark) => m.points.length>0 && (m.kind === "pond" || (m.kind === "river" && !m.falls?.layer));
 export const channels = (r: Recipe) => r.studio?.marks?.filter(channel) ?? [];
 // A peer can undo the last sculpt after another peer painted water.
@@ -12,8 +13,8 @@ export function nextStrokeId(r:Recipe) {
 }
 // Crossings follow the paint order, including repeated identical strokes.
 export function changedChannels(before: Recipe, after: Recipe) {
-  const a = resolveMouths(channels(before)),
-    b = resolveMouths(channels(after));
+  const a = resolveMouths(channels(before),before.studio?.sea),
+    b = resolveMouths(channels(after),after.studio?.sea);
   // The sea and explicit drains can expose or submerge channel banks.
   if (a.some(supported) || b.some(supported)) {
     const drains=(r:Recipe)=>{
@@ -85,7 +86,7 @@ export class BasinCache {
 export function basin(r: Recipe) {
   const prior = cache.get(r);
   if (prior !== undefined) return prior;
-  const marks = resolveMouths(channels(r));
+  const marks = resolveMouths(channels(r),r.studio?.sea);
   if (!marks.length) {
     cache.set(r, null);
     return null;
@@ -105,7 +106,7 @@ export function basin(r: Recipe) {
     let maxX=-160000,maxZ=-160000;
     minX=minZ=160000;
     for(const m of marks){
-      const d=m.radius+blendReach(m,r.terrain.baseMm)+8*cell;
+      const d=m.radius*widest(m)+blendReach(m,r.terrain.baseMm)+8*cell;
       for(const [x,z] of m.points){
         minX=Math.min(minX,x-d); minZ=Math.min(minZ,z-d);
         maxX=Math.max(maxX,x+d); maxZ=Math.max(maxZ,z+d);
@@ -128,7 +129,7 @@ export function bedPages(r:Recipe,marks:Mark[]) {
   const keys=new Set<number>();
   const page=(v:number)=>Math.max(0,Math.min(19,Math.floor((v+320000)/32000)));
   for(const m of marks){
-    const d=m.radius+blendReach(m,r.terrain.baseMm)+cell;
+    const d=m.radius*widest(m)+blendReach(m,r.terrain.baseMm)+cell;
     const footprintPoints=footprint(m);
     for(let i=0;i<footprintPoints.length;i++){
       const [x,z]=footprintPoints[i],[u,v]=footprintPoints[i-1]??footprintPoints[i];
@@ -182,21 +183,22 @@ function raster(r:Recipe,marks:Mark[],minX:number,minZ:number,size:number):Plan{
     const width=rasterRadius(m), radius=m.radius+blendReach(m,r.terrain.baseMm), shoulder=radius-width,
       depth = m.depth ?? 350;
     let count = 0;
+    const wide = widening(m);
     for (let i = m.points.length > 1 ? 1 : 0; i < m.points.length; i++) {
       const [x, z, h] = m.points[Math.max(0, i - 1)],
         [u, v, w] = m.points[i];
       const dx = u - x,
         dz = v - z,
-        len2 = dx * dx + dz * dz || 1;
-      const x0 = at(Math.min(x, u) - radius,minX),
-        x1 = at(Math.max(x, u) + radius,minX),
-        z1 = at(Math.max(z, v) + radius,minZ);
-      for (let j = at(Math.min(z, v) - radius,minZ); j <= z1; j++)
+        len2 = dx * dx + dz * dz || 1, far = radius + m.radius * ((wide?.most(i) ?? 1) - 1);
+      const x0 = at(Math.min(x, u) - far,minX),
+        x1 = at(Math.max(x, u) + far,minX),
+        z1 = at(Math.max(z, v) + far,minZ);
+      for (let j = at(Math.min(z, v) - far,minZ); j <= z1; j++)
         for (let k = x0; k <= x1; k++) {
           const px = k * cell + minX - x,
             pz = j * cell + minZ - z;
           const t = Math.min(1, Math.max(0, (px * dx + pz * dz) / len2));
-          const distance = Math.sqrt((px - t * dx) ** 2 + (pz - t * dz) ** 2);
+          const t0 = t, off = Math.sqrt((px - t * dx) ** 2 + (pz - t * dz) ** 2), distance = wide ? wide.near(i, t, off) : off;
           if (distance >= radius) continue;
           const col=k+(minX+32000)/cell, row=j+(minZ+32000)/cell;
           const d = distance / width,
@@ -232,7 +234,8 @@ function raster(r:Recipe,marks:Mark[],minX:number,minZ:number,size:number):Plan{
             if (closest[id] === Infinity) touched[count++] = id;
             closest[id] = distance;
             localCut[id] = Math.max(-7750, Math.min(24000, ceiling));
-            localFill[id] = Math.max(-8000, Math.min(24000, floor));
+            // In the sea a river may cut a bed, and builds no banks: they would stand there as jetties.
+            localFill[id] = Math.max(-8000, Math.min(24000, floor - (wide ? Math.round(5000 * wide.out(i, t0)) : 0)));
           } else {
             if (pools && y <= bed[id]) pools[id] = Number(m.kind==="pond");
             if (banks && y <= bed[id]) banks[id] = markId * 64 + Math.round(63 * d);
