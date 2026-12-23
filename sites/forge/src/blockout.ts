@@ -283,7 +283,10 @@ export class Blockout {
     piece.box.getCenter(this.outline.position);
   }
   /** The water whose own settings the Water page shows, and whether it shows them or the whole world's. */
-  chosenWater?:ChosenWater;
+  private pickedWater?:ChosenWater;
+  /** None while that water is gone, so the page shows the whole world's settings. Undo brings both back. */
+  get chosenWater(){return this.pickedWater && this.water.there(this.pickedWater) ? this.pickedWater : undefined;}
+  set chosenWater(w:ChosenWater|undefined){this.pickedWater=w;}
   oneWater=false;
   /** The chosen water while its own settings are shown. */
   get ownWater(){return this.oneWater ? this.chosenWater : undefined;}
