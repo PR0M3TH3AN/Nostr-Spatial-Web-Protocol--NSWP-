@@ -5,11 +5,11 @@ import { readFileSync, existsSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
 const root = process.cwd(), pw = await import(join(root, "node_modules/playwright-core/index.mjs"));
 const DIST = process.env.DIST ?? join(root, "sites/forge/dist"), WORLD = "https://forge.bitblocks.network";
-const { siteRules, SEALED, SHOTS } = await import(join(root, "trials/lib.mjs"));
+const { siteRules, GRAPHICS, SEALED, SHOTS } = await import(join(root, "trials/lib.mjs"));
 const IWER = readFileSync(join(root, "node_modules/iwer/build/iwer.min.js"), "utf8");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png" };
 setTimeout(() => { console.error("forge-rocks: over 4 minutes"); process.exit(2); }, 240000).unref();
-const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--enable-gpu", "--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--mute-audio"] });
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 // The page's own engine, handed to this trial only: the site as built keeps it to itself.
 const opened = (js) => { const out = js.replace(/groundHere:\(\)=>([\w$]+)\?\./, "it:()=>$1,$&"); if (out === js) throw Error("the engine wasn't found in app.js"); return out; };
 let bad = 0;

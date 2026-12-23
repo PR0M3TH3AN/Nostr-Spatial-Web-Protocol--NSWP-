@@ -55,6 +55,18 @@ smooth with it. A builder can switch it off and keep the stronger sun. Ferns, gr
 0. **Depth in the sunlight** (from the owner's words of 23 December): light through leaves, then the shadow that goes along and the
    stronger sun. Both before the light kit.
 
+   **God rays** (the owner, 23 December: "can we also add god rays?"), right after the shadows: beams of sunlight between trees and
+   through gaps in the leaves.
+   - They need the shadow that goes along: each beam looks up in the sun's shadow where the light gets through, so it ends where a
+     trunk stands and moves when a tree does.
+   - A small, fixed number of soft see-through sheets near the visitor, along the direction of the sun. They show most when looking
+     toward the sun, and more in haze, at dusk and dawn. None at night, under heavy cloud or in an airless world.
+   - Not the usual blur over the finished picture: on a Quest that means reading the picture back, for each eye.
+   - See-through sheets drawn over each other are what costs on a Quest. So it is measured on the laptop first, in a wood and in
+     Palm Bay, with a limit on how much of the view they may cover, then looked at on the Quest.
+   - A builder gets one slider for their strength, a visitor the same switch as for the sun's shadows.
+   - Window rays (step 3) can use the same beams later, in the shape of the window.
+
 1. **The light kit.**
    - Spotlights a builder can place, with angle, soft edge, reach and colour.
    - A picture projected by a light, and a PNG as a mask: leaves, branches, a window's bars. A mask can move slowly.
