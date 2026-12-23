@@ -112,7 +112,7 @@ export class Atmosphere {
     s.mapSize.set(1024, 1024);
     s.bias = -0.00032;
     s.normalBias = 0.065;
-    s.intensity = 0.74;
+    s.intensity = 0.94;
     s.autoUpdate = false;
   }
   apply(s: Studio, reflection: T.Color, sunlight: T.Vector4) {
@@ -157,7 +157,7 @@ export class Atmosphere {
     this.sun.intensity = sky.sunPower;
     this.sun.color.lerp(new T.Color(0xff9152), sky.glow);
     this.fill.color.copy(sky.fill);
-    this.fill.groundColor.lerp(sky.fill, .45);
+    this.fill.groundColor.setHex(0x66614f).multiply(sky.fill);
     this.fill.intensity = sky.fillPower;
     this.reflectionColor.copy(horizon);
     this.sunlight.set(sun.x, sun.y, sun.z, Math.min(1, sky.sunPower * .65));
@@ -171,7 +171,7 @@ export class Atmosphere {
     u.skyLight.value.set(sky.lit, sky.glow, 13 / (d.scale + 12));
     u.cloudTint.value.copy(sky.cloudTint);
     u.glare.value = sky.glare;
-    this.requested = d.shadows && this.sun.intensity > 0;
+    this.requested = this.sun.intensity > 0;
     const key = [s.azimuth, d.minutes].join("/");
     if (key !== this.shadowKey) this.invalidate();
     this.shadowKey = key;

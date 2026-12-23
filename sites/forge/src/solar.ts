@@ -61,7 +61,7 @@ export function resolveSky(s: Studio, weather?: Climate) {
   return {
     sun, lit, glow, exposure, skyPower, coverage, fill, light, cloudTint,
     horizon: horizon.multiplyScalar(skyPower), zenith: zenith.multiplyScalar(skyPower),
-    sunPower: direct * s.sun / 100, fillPower: (.38 + .72 * lit) * transmission * s.fill / 100,
+    sunPower: (1 + .45 * clamp(direct)) * direct * s.sun / 100, fillPower: (1 - .34 * clamp(direct)) * (.38 + .72 * lit) * transmission * s.fill / 100,
     glare: skyPower * (1 - .88 * scatter),
   };
 }
