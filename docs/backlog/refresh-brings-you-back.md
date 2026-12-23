@@ -27,5 +27,8 @@ its page goes, so that it can be taken up again.
   and never over an open menu. It loads nothing by itself (BitPortal 726).
 - **Being tested:** the page around renewed at a press, and the same spot afterwards (BitPortal 731). It needs the kit's half, in the next
   kit. Agents keeps its open thread and unsent words over it (BitPortal 729).
+- **The kit's half is built** (`packages/sdk/src/reloaded.ts`, `programs-running.ts`; docs/controls-kit.md, "Staying put through a
+  refresh"), for the kit after 0.176.0. BitPortal's trials on the desktop show the place, the room, the microphone and one reload.
+  Not tried: somebody signed in, a Quest, and choosing "stay" when the browser asks.
 - **After that:** the same spot in somebody else's world. The page around has to tell the world that its load follows a reload, which is a
   small addition to the kit's protocol, so each world has it once it takes up that kit.
