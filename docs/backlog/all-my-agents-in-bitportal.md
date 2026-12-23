@@ -172,5 +172,9 @@ gift-wrapped and encrypted; only his key answers prompts. NSWP-Agents builds it.
      that a world is theirs. Next after its running round.
   3. BitBrowser makes its own panel one plain press from inside any world.
   4. BitAgents keeps the whole together: the same thread, draft and place everywhere.
-- **What stays:** in somebody else's world, in a browser that can't show the panel by itself, it opens in the room. That
-  world's code could otherwise send words to agents on the visitor's computers.
+- **The goal is anywhere.** The owner, minutes later: "it should work anywhere".
+- **The gap left after 1 to 3:** somebody else's world, in a browser that can't show the panel by itself. It opens in the
+  room there for now, since that world's code could otherwise send words to agents on the visitor's computers.
+- **To close it:** a small try on the Quest of way 2 of the plan, a frame of the client's own over the world (WebXR's DOM
+  Overlay), which the world can neither read nor press (NSWP builder, after the row). If the Quest's browser doesn't
+  offer it, the choice goes to the owner with what it would mean.
