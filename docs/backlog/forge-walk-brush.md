@@ -3,7 +3,7 @@
 - **Asked:** 2026-12-23, by the owner: "When in walk mode and editing the world lets limit the brush stregth as the brush moves further
   from the user so they can't destroy an entire level with a stray stroke"
 - **Who:** the Forge session.
-- **State:** not built yet. It is next in line, before the page about what a level is made of.
+- **State (2026-12-23):** the first step is built (pull request 2283), not live, not tried on a Quest.
 
 ## Today
 
