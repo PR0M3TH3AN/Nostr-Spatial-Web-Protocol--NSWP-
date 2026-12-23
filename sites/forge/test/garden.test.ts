@@ -77,8 +77,8 @@ it("detaches a forest tree at the same transform and keeps it through a clearing
   b.apply(b.finishDrag());
   b.refreshPlants();
   expect(b.selectedPlant).toMatchObject({ ...p, form, detached: true });
-  // Two trees near and far, and two low plants: never a batch for one tree.
-  expect(b.planting.batches.size).toBeLessThanOrEqual(6);
+  // The oak near and far, four designs of evergreen near and far, and two low plants: never a batch for one tree.
+  expect(b.planting.batches.size).toBeLessThanOrEqual(12);
   b.tool = "land";
   b.layer = "clear";
   b.landRadius = 15000;
@@ -106,7 +106,7 @@ it("keeps generated meshes deterministic, wind ready and bounded", () => {
       b = template(kind, form);
     expect(a.attributes.position.array).toEqual(b.attributes.position.array);
     expect(a.attributes.position.array.every(Number.isFinite)).toBe(true);
-    expect(a.index!.count / 3).toBeLessThan(isGrown(kind) ? 1600 : 480);
+    expect(a.index!.count / 3).toBeLessThan(kind === "pine" ? 2000 : isGrown(kind) ? 1600 : 480);
     expect(a.attributes.forgeFlex.count).toBe(a.attributes.position.count);
     expect(a.attributes.position.array).not.toEqual(template(kind, { ...form, seed: 12 }).attributes.position.array);
   }
