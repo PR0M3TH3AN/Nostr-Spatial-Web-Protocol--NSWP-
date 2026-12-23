@@ -23873,12 +23873,12 @@ ${e.o.says}`;
      * The menu, beside the forearm on its edge that is up as the eyes see it (the owner's drawing: up and away from the
      * arm), its bar along that edge and the sheet beyond it, so its words are upright: the middle of its lower edge this
      * far up the forearm from the wrist (`along`), this far from the forearm's middle toward that edge (`edge`, past
-     * half a forearm's width), and this far off its middle on the face seen (`lift`, about the forearm's surface). Then
-     * two turns, in degrees, the same on both arms: `around`, the whole menu round the forearm as one piece, about the
+     * half a forearm's width), and this far off its middle on the face seen (`lift`: with the turns, about as high as the
+     * arch, as the owner set it on 2026-12-22). Then two turns, in degrees, the same on both arms: `around`, the whole menu round the forearm as one piece, about the
      * line up it through the wrist, from the face seen (0) toward the edge the menu is on (90); and `tip`, about its own
      * right through the middle of its lower edge, its top edge toward the eyes.
      */
-    menu: { along: 0.103, edge: 0.0265, lift: 45e-4, around: -13, tip: -11.5 },
+    menu: { along: 0.103, edge: 0.031, lift: 0.0265, around: -13, tip: -11.5 },
     /**
      * How far past edge-on the other face must be turned to the eyes before everything moves to it; and how far the
      * other edge must be seen above the one the menu is on before it moves there.

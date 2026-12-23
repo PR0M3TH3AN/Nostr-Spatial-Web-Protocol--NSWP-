@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The open menu on the wrist stands a little higher off the arm.** About as high as the arch and the world's button beside it, and half a centimetre farther out, as the owner set it by hand (`FOREARM.menu`). In the kit's worlds and in Godot, on both arms.
 - **Forge: the sea no longer ends in a pale square.** Seen from above, the water of a map with an endless ocean now runs on into it. And the foam of a breaking wave has a clean lower edge close to you.
 - **Forge: the new plants and the rolling sea are for everybody.** Palms, tree ferns, bananas, bamboo and the ground plants stand under **Plant**, and a world with a sea has **Rolling sea** under **Water**. Turned on over a sea at rest, it brings the ocean's waves with it. The Forge before this one reads such worlds too.
 - **The same line said again while it is still up stands once.** `controls.say` with words that are still on the view starts their time again, instead of putting a second copy over the first. In a headset it was so already.
