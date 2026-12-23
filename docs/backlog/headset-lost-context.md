@@ -52,3 +52,8 @@ context is restored.
 - **A trial for each:** lose and restore the context at a desk and in iwer, and judge the screen. iwer won't model the
   XR-compatible loss, so the headset path is judged by the calls made (`makeXRCompatible`, a new layer), and a Quest
   check confirms it on the headset.
+
+**2026-12-23, seen at the start of a page:** on the owner's desktop (NVIDIA) Chrome loses a page's drawing context about 25 ms after
+it is made and gives it back a second later. No page code asks for it. Its driver and library match, so the cause that
+`trials/hands-over-menu.mjs` names no longer holds. Forge draws whole after it, on a flat screen. Open: what somebody sees who enters
+VR within that second, and whether other computers do the same. The desktop's session is trying a bare page.
