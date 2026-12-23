@@ -45,8 +45,8 @@ export const SHEET_LOOK = {
   from: { top: 6, padX: 12, text: 0.82, ink: 0.55 },
   /** A tab's note. */
   note: { pad: [4, 12, 0, 12], inset: 12, text: 0.95, edge: 0.6, ink: 0.78 },
-  /** The strip a said line has in the sheet, above its foot: one line high and `pad` more, then `after`. */
-  says: { pad: 18, after: 8 },
+  /** The strip a said line has in the sheet, above its foot: `before`, one line high and `pad` more, then `after`. */
+  says: { before: 6, pad: 18, after: 8 },
   /** The foot: keep this tab on the bar, and Close. */
   foot: { pad: [0, 12, 12], gap: 10, pin: { pad: [7, 12], corners: 10, text: 0.93, icon: 16, gap: 7, edge: 0.22, ink: 0.82 }, close: { height: 38, padX: 14, corners: 10, edge: 0.22 } },
   /** The bar of things at hand: its keys, each a small doorway on a sill. */

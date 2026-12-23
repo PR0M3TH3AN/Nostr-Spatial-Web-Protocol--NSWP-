@@ -13959,6 +13959,9 @@ ${e.o.says}`;
     };
   }
 
+  // packages/sdk/src/ui/help.ts
+  var helpReadsLog = (rows) => rows.some((r) => r.id === "log-copy");
+
   // packages/sdk/src/ui/chat.ts
   var CHAT_KEY = "nswp:chat";
   var shown2 = null;
@@ -14862,7 +14865,7 @@ ${e.o.says}`;
         };
         const known = new Set(sections.map((s) => s.id));
         const extra = [...new Set(showing2.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id2) => !known.has(id2)))].map((id2) => ({ id: id2, label: id2 }));
-        const shown5 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read2(s.note), ...s.toolRail ? { toolRail: true } : {}, ...s.workspace && worldTabs().includes(s.id) ? { workspace: s.workspace } : {}, card: s.card?.() ?? null, items: showing2.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id), ...worldTabs().includes(s.id) ? { world: true } : {} })).filter((s) => s.items.length > 0 || s.note || s.card);
+        const shown5 = [...sections, ...extra].map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read2(s.note), ...s.toolRail ? { toolRail: true } : {}, ...s.workspace && worldTabs().includes(s.id) ? { workspace: s.workspace } : {}, card: s.card?.() ?? null, items: showing2.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id), ...worldTabs().includes(s.id) ? { world: true } : {} })).filter((s) => s.items.length > 0 || s.note || s.card).map((s) => s.id === "help" && helpReadsLog(s.items) ? { ...s, note: "" } : s);
         return {
           title: opts.title,
           address: opts.address ?? "",
@@ -70103,8 +70106,8 @@ void main() {
     from: { top: 6, padX: 12, text: 0.82, ink: 0.55 },
     /** A tab's note. */
     note: { pad: [4, 12, 0, 12], inset: 12, text: 0.95, edge: 0.6, ink: 0.78 },
-    /** The strip a said line has in the sheet, above its foot: one line high and `pad` more, then `after`. */
-    says: { pad: 18, after: 8 },
+    /** The strip a said line has in the sheet, above its foot: `before`, one line high and `pad` more, then `after`. */
+    says: { before: 6, pad: 18, after: 8 },
     /** The foot: keep this tab on the bar, and Close. */
     foot: { pad: [0, 12, 12], gap: 10, pin: { pad: [7, 12], corners: 10, text: 0.93, icon: 16, gap: 7, edge: 0.22, ink: 0.82 }, close: { height: 38, padX: 14, corners: 10, edge: 0.22 } },
     /** The bar of things at hand: its keys, each a small doorway on a sill. */
@@ -70365,7 +70368,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
    others can see they are recording, that pressing Buy again charges nothing). The strip grows for them and the
    sheet is kept the size it was (fitSays, below), so the room comes from the bottom of the rows' own scrolling
    area: no row moves, and the last of them are out of sight while the words show. A press on a line puts it away. */
-.sheet > .says { position: static; display: block; flex: none; max-width: none; min-height: calc(${SHEET_LOOK.text.line}em + ${SHEET_LOOK.says.pad}px); margin: 0 ${SHEET_LOOK.rows.pad}px ${SHEET_LOOK.says.after}px; }
+.sheet > .says { position: static; display: block; flex: none; max-width: none; min-height: calc(${SHEET_LOOK.text.line}em + ${SHEET_LOOK.says.pad}px); margin: ${SHEET_LOOK.says.before}px ${SHEET_LOOK.rows.pad}px ${SHEET_LOOK.says.after}px; }
 .sheet > .says.one { height: calc(${SHEET_LOOK.text.line}em + ${SHEET_LOOK.says.pad}px); overflow: hidden; }
 .sheet > .says .say { line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; pointer-events: auto; cursor: pointer; }
 .sheet > .says .say:not(:last-child) { display: none; }
@@ -73395,7 +73398,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const moreLine = !!o.saysMore && saysLines.length > 0 && saysLines.length < SAYS_MOST_LINES && m(saysLines[saysLines.length - 1], font(scale)) + moreW > sayRoom;
     const saysNow = Math.max(saysH, 2 * SAY_PAD[0] + (saysLines.length + (moreLine ? 1 : 0)) * S * scale * LH);
     const footH = Math.max(SHEET_LOOK.foot.close.height, 2 + 2 * SHEET_LOOK.foot.pin.pad[0] + Math.max(SHEET_LOOK.foot.pin.icon, SHEET_LOOK.foot.pin.text * S * scale * LH)) + SHEET_LOOK.foot.pad[2];
-    const around = stripBottom + saysH + SHEET_LOOK.says.after + footH + 1;
+    const around = stripBottom + SHEET_LOOK.says.before + saysH + SHEET_LOOK.says.after + footH + 1;
     const tallest = Math.max(0, ...view2.sections.map((s) => needs(s).h));
     const height = Math.min(o.most ?? SHEET_LOOK.sheet.tall.desk, Math.ceil(around + tallest));
     const here = section ? needs(section) : { r: { boxes: [], height: 0 }, h: 0 };
@@ -73403,7 +73406,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const sLines = section ? saidLines(section) : [];
     const footTop = height - 1 - footH;
     const saysTop = footTop - SHEET_LOOK.says.after - saysNow;
-    const room3 = saysTop - stripBottom - noteH(nLines) - noteH(sLines);
+    const room3 = saysTop - SHEET_LOOK.says.before - stripBottom - noteH(nLines) - noteH(sLines);
     const rowsH = Math.max(0, Math.min(1 + 2 * SHEET_LOOK.rows.pad + here.r.height, room3));
     const rowsAt = { y: stripBottom, h: rowsH };
     const rows = here.r.boxes.map((b) => ({ ...b, x: b.x + 1 + SHEET_LOOK.rows.pad, y: b.y + stripBottom + 1 + SHEET_LOOK.rows.pad }));

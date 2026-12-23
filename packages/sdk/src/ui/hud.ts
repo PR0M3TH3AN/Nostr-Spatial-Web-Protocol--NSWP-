@@ -251,7 +251,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
    others can see they are recording, that pressing Buy again charges nothing). The strip grows for them and the
    sheet is kept the size it was (fitSays, below), so the room comes from the bottom of the rows' own scrolling
    area: no row moves, and the last of them are out of sight while the words show. A press on a line puts it away. */
-.sheet > .says { position: static; display: block; flex: none; max-width: none; min-height: calc(${LOOK.text.line}em + ${LOOK.says.pad}px); margin: 0 ${LOOK.rows.pad}px ${LOOK.says.after}px; }
+.sheet > .says { position: static; display: block; flex: none; max-width: none; min-height: calc(${LOOK.text.line}em + ${LOOK.says.pad}px); margin: ${LOOK.says.before}px ${LOOK.rows.pad}px ${LOOK.says.after}px; }
 .sheet > .says.one { height: calc(${LOOK.text.line}em + ${LOOK.says.pad}px); overflow: hidden; }
 .sheet > .says .say { line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; pointer-events: auto; cursor: pointer; }
 .sheet > .says .say:not(:last-child) { display: none; }

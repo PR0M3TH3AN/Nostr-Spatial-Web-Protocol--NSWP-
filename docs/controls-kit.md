@@ -2836,7 +2836,8 @@ Every Three.js world keeps a short log on the visitor's device: the last ten
 minutes at most, in a fixed amount of memory. `addViewControls` starts it, so
 a world does nothing for it. In the menu's **Help** a visitor can read it,
 copy it to whoever is helping them, clear it, or turn it off (then what it held
-is gone). The switch goes with them to the next world (`faultLog`).
+is gone). The switch goes with them to the next world (`faultLog`). While it is
+open, the words on how to move stand aside, so the log has the tab to itself.
 
 - **What it notes:** how long the menu, the shaders and the first picture
   took; one row for each second of frames, with how many were late and what

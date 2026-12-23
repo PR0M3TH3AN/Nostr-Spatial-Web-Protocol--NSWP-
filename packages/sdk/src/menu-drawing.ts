@@ -397,7 +397,7 @@ export function laySheet(view: UiView, sectionId: string, o: LayOptions): SheetL
   const moreLine = !!o.saysMore && saysLines.length > 0 && saysLines.length < SAYS_MOST_LINES && m(saysLines[saysLines.length - 1]!, font(scale)) + moreW > sayRoom;
   const saysNow = Math.max(saysH, 2 * SAY_PAD[0] + (saysLines.length + (moreLine ? 1 : 0)) * S * scale * LH);
   const footH = Math.max(LOOK.foot.close.height, 2 + 2 * LOOK.foot.pin.pad[0] + Math.max(LOOK.foot.pin.icon, LOOK.foot.pin.text * S * scale * LH)) + LOOK.foot.pad[2];
-  const around = stripBottom + saysH + LOOK.says.after + footH + 1;
+  const around = stripBottom + LOOK.says.before + saysH + LOOK.says.after + footH + 1;
   const tallest = Math.max(0, ...view.sections.map((s) => needs(s).h));
   const height = Math.min(o.most ?? LOOK.sheet.tall.desk, Math.ceil(around + tallest));
   // This tab, in that height.
@@ -406,7 +406,7 @@ export function laySheet(view: UiView, sectionId: string, o: LayOptions): SheetL
   const sLines = section ? saidLines(section) : [];
   const footTop = height - 1 - footH;
   const saysTop = footTop - LOOK.says.after - saysNow;
-  const room = saysTop - stripBottom - noteH(nLines) - noteH(sLines);
+  const room = saysTop - LOOK.says.before - stripBottom - noteH(nLines) - noteH(sLines);
   const rowsH = Math.max(0, Math.min(1 + 2 * LOOK.rows.pad + here.r.height, room));
   const rowsAt = { y: stripBottom, h: rowsH };
   const rows = here.r.boxes.map((b) => ({ ...b, x: b.x + 1 + LOOK.rows.pad, y: b.y + stripBottom + 1 + LOOK.rows.pad }));

@@ -16,6 +16,7 @@ import { cleanMenuWorld, cleanSettings, cleanUi, PINS_MOST, UI_SKIN, uiHudNow, t
 import { arrivedSettings, reportSettings } from "../settings.js";
 import { createMeansHub, type Means, type MeaningSaid, type MeantThing } from "../means.js";
 import { createOffers, type PlaceOffer, type PlaceOffered } from "../offer.js";
+import { helpReadsLog } from "./help.js";
 import { createUiChat, type ChatView, type UiChat } from "./chat.js";
 import { createUiFeed, type FeedView, type UiFeed } from "./feed.js";
 import { createUiLetters, type LettersView, type UiLetters } from "./letters.js";
@@ -1176,7 +1177,8 @@ export function createControls(opts: ControlsOptions): Controls {
       const extra = [...new Set(showing.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id) => !known.has(id)))].map((id) => ({ id, label: id }) as UiSection);
       const shown = [...sections, ...extra]
         .map((s) => ({ id: s.id, label: s.label, icon: s.icon ?? null, note: read(s.note), ...(s.toolRail ? { toolRail: true } : {}), ...(s.workspace && worldTabs().includes(s.id) ? { workspace: s.workspace } : {}), card: s.card?.() ?? null, items: showing.filter((a) => !a.kept && (a.section ?? "travel") === s.id).map(item), pinned: (pins ?? []).includes(s.id), ...(worldTabs().includes(s.id) ? { world: true as const } : {}) }))
-        .filter((s) => s.items.length > 0 || s.note || s.card);
+        .filter((s) => s.items.length > 0 || s.note || s.card)
+        .map((s) => (s.id === "help" && helpReadsLog(s.items) ? { ...s, note: "" } : s));
       return {
         title: opts.title,
         address: opts.address ?? "",

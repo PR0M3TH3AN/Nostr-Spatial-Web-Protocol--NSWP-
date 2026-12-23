@@ -132,6 +132,16 @@ describe("the headset's menu, laid out as the flat one", () => {
     expect(at("You are in the room", true).says.h).toBe(at("You are in the room", false).says.h);
   });
 
+  it("keeps a gap between a tab's note and the line said under it, in a sheet as tall as it may be", () => {
+    const v = view((c) => {
+      c.addSection({ id: "bag", label: "Bag", note: "word ".repeat(80).trim() });
+      for (let i = 0; i < 30; i++) c.add({ id: `r${i}`, section: "bag", label: `Row ${i}`, act });
+    });
+    const L = laySheet(v, "bag", { measure, width: 780, most: 420, says: "Saved" });
+    expect(L.height).toBe(420);
+    expect(L.says.y - (L.note!.y + L.note!.h)).toBeCloseTo(SHEET_LOOK.says.before, 5);
+  });
+
   it("scrolls a tab that is taller than its room, and says so", () => {
     const v = view((c) => {
       for (let i = 0; i < 40; i++) c.add({ id: `r${i}`, section: "sound", label: `Row ${i}`, act });
