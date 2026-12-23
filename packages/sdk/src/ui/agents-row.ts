@@ -22,9 +22,10 @@ import { windowsShownInVr } from "./vr-aside.js";
 
 /**
  * What the row says: where pressing it leads, in the words the owner chose (2026-12-15; the product's one name,
- * 2026-12-23). `short` alone where it opens over the world, and `opening` is said at that press.
+ * 2026-12-23). `short` alone where it opens over the world, and `opening` is said at that press: true of
+ * a window over the world in a headset, and of a tab outside VR.
  */
-export const AGENTS_ROW = { label: "BitAgents · opens in your room", short: "BitAgents", opening: "BitAgents is opening over this world." } as const;
+export const AGENTS_ROW = { label: "BitAgents · opens in your room", short: "BitAgents", opening: "BitAgents is opening." } as const;
 
 /** Their client's BitAgents page, or null towards a client this page doesn't name. Never an address a world gives. */
 const agentsPage = (): string | null => (identityHost() === null ? null : new URL("/agents/", portal.airlockFor()!).href);
