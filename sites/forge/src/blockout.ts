@@ -289,7 +289,7 @@ export class Blockout {
   get ownWater(){return this.oneWater ? this.chosenWater : undefined;}
   get isWet(){return !!this.plan?.wet;}
   chooseWater(at:THREE.Vector3){
-    const found=this.water.which(at.x*1000,at.z*1000);
+    const found=this.water.which(at.x*1000,at.y*1000,at.z*1000);
     if(found){this.chosenWater=found;this.oneWater=true;}
     return found;
   }

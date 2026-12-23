@@ -19,6 +19,10 @@ const bay = [-28000, -14000, 0, 14000, 28000].flatMap((z, i) => dig(1 + i * 5, -
 const river = { kind: "river", natural: true, joins: true, after: 29, radius: 1800, depth: 500, points: Array.from({ length: 21 }, (_, i) => [22000 - i * 2000, -4000, Math.max(SEA - 300, 3700 - i * 130)]) };
 const world = recipes.normalize({ seed: 4, terrain: { heightMm: 0 }, edits: [...bay, ...pool], studio: { ...studio(), surface: "natural", ocean: true, sea: SEA, marks: [river, { kind: "pond", natural: true, after: 29, radius: 5000, depth: 1200, points: [[18000, 14000, 3800]] }], paint: { ...original, waterFX: rollingSea({}) } } });
 
+// Forge's own Split Falls, its river green and slow by itself. The strands and the drops that fly off them go with it.
+const falls = JSON.parse(readFileSync(join(DIST, "split-falls.json"), "utf8"));
+falls.studio.waters = [{ x: -120, z: -8630, shallow: 0x1fa04a, deep: 0x0b5a2c, fx: { current: { height: 0, size: 5, speed: 40, foam: 10, noise: 0 } } }];
+
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--enable-gpu", "--use-angle=vulkan", "--ignore-gpu-blocklist", "--mute-audio"] });
 // The page's own engine, for this trial only.
 const swap = (js, from, to) => { const out = js.replace(from, to); if (out === js) throw Error("not found in app.js: " + from); return out; };
@@ -34,6 +38,7 @@ try {
     if (["data:", "blob:"].includes(url.protocol)) return route.continue();
     if (url.origin !== WORLD) return route.abort();
     if (url.pathname === "/mouth.json") return route.fulfill({ status: 200, contentType: "application/json", body: recipes.recipeText(world) });
+    if (url.pathname === "/falls.json") return route.fulfill({ status: 200, contentType: "application/json", body: recipes.recipeText(recipes.normalize(falls)) });
     const on = normalize(join(DIST, url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname));
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, body: "not here" });
     return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: url.pathname === "/app.js" ? opened(readFileSync(on, "utf8")) : readFileSync(on) });
@@ -80,26 +85,34 @@ try {
   check("and pointing is over", !(await has("fg-wave-pick"))?.on, await has("fg-wave-pick")); await wrist(); await page.waitForTimeout(700); await pic("3-lake");
   console.log("     on the wrist:", JSON.stringify((await ev(() => window.__nswpTest.console.describe())).buttons).slice(0, 900));
   const start = await entries(); check("nothing is written down by looking", !start.waters.length, start.waters);
-  await run("fg-wave-look"); const first = (await entries()).waters; for (let i = 0; i < 4; i++) await press("Increase Wave height"); const own = await entries();
-  check("its look and its waves are its own, and the world's stay", own.waters.length === 1 && !!own.waters[0].look && own.waters[0].fx?.still?.height > 350 && first.length === 1 && own.world === start.world && own.format === 18, own.waters);
+  await run("fg-wave-look"); const first = (await entries()).waters; const height = async () => (await entries()).waters[0]?.fx?.still?.height ?? null, heights = [await height()]; for (let i = 0; i < 4; i++) { await press("Increase Wave height"); heights.push(await height()); } const own = await entries();
+  check("each press on the slider makes its waves higher", heights.every((h, i) => !i || h > (heights[i - 1] ?? 0)), heights);
+  check("its look and its waves are its own, and the world's stay", own.waters.length === 1 && !!own.waters[0].look && first.length === 1 && own.world === start.world && own.format === 18, own.waters);
   await wrist(); await page.waitForTimeout(700); await pic("4-own");
   await ev(() => window.__nswpTest.controls.setTheme({ scale: 1.25 })); await page.waitForTimeout(700); await pic("5-own-large");
   await run("fg-wave-all"); await pic("6-world-large"); check("The whole world shows the world's own again", (await has("fg-wave-all"))?.on && !(await has("fg-wave-back")), await has("fg-wave-all"));
   await ev(() => window.__nswpTest.controls.setTheme({ scale: 1 })); await run("fg-wave-one");
   // Its own colour, through the editor.
-  await run("fg-wave-shallow"); await press("Increase Red"); await press("Increase Red"); const dyed = await entries();
+  await run("fg-wave-shallow"); check("its colour opens the editor", !!(await has("fg-mat-color")), await has("fg-mat-users")); await press("Increase Red"); await press("Increase Red"); const dyed = await entries();
   check("its colour is its own too", dyed.waters[0].shallow !== undefined && dyed.waters[0].deep === undefined && dyed.world === start.world, dyed.waters[0]); await page.waitForTimeout(500); await pic("7-colour");
-  await run("fg-mat-back");
+  check("the way back leads to the water's page", await run("fg-mat-back") ?? !!(await has("fg-wave-back")), await has("fg-wave-back"));
   await run("fg-wave-back"); const back = await entries(); check("one press gives it back to the world", !back.waters.length && back.format < 18, back.waters);
   await ev(() => window.__forge.it().undo()); await settled(); const undone = await entries(); check("and Undo takes that back", JSON.stringify(undone.waters) === JSON.stringify(dyed.waters), undone.waters);
   await down(); await page.waitForTimeout(500); await pic("8-lake");
 
-  await go(12, 1, 12, -5); await run("fg-wave-pick"); await point(12, 2.9, -4); check("then the river", await named() === "This river", await named());
+  await go(12, 1, 12, -5); await run("fg-wave-pick"); await point(12, await ev(() => window.__forge.it().blockout.water.waterLevel(12000, -4000) / 1000), -4); check("then the river", await named() === "This river", await named());
   await go(-4, 2, -16, 0); await run("fg-wave-pick"); await point(-22, 2, 0); check("then the sea", await named() === "The sea", await named());
   const sea = await ev(() => window.__forge.it().blockout.chosenWater); check("kept at the map's edge", Math.max(Math.abs(sea.x), Math.abs(sea.z)) > 31000, sea);
   await go(8, 15, 2, 20); await run("fg-wave-pick"); await point(2, 2, 20); check("then the lake at the sea's level", await named() === "This lake" && !!(await has("fg-wave-goes")), await named());
   await run("fg-wave-goes"); check("it can roll with the sea", (await entries()).waters.some((w) => w.kind === "sea"), (await entries()).waters);
-  const before = await named(); await go(9, 14, 9, 8); await run("fg-wave-pick"); await point(9, 4, 9.5); check("dry ground chooses nothing", await named() === before, await named());
+  const chosen = () => ev(() => window.__forge.it().blockout.chosenWater), before = await chosen(); await go(9, 14, 9, 8); await run("fg-wave-pick"); await point(9, 4, 9.5); check("dry ground chooses nothing, and pointing goes on", JSON.stringify(await chosen()) === JSON.stringify(before) && (await has("fg-wave-pick"))?.on, await chosen());
+  await page.goto(WORLD + "/?recipe=/falls.json");
+  check("the falls are ready", await until(() => ev(() => window.__nswpTest?.state?.["forge-ready"] === true), 60000)); await settled(); await page.waitForTimeout(1500);
+  await ev(() => { window.__xr.position.set(0, 1.6, 0); window.__xr.quaternion.set(0, 0, 0, 1); window.__nswpTest.controls.run("vr"); });
+  await until(() => ev(() => window.__nswpTest?.state?.xr === "presenting"), 30000); await page.waitForTimeout(1500); await down(); await go(.5, 2, 0, -8); await page.waitForTimeout(2500); await pic("9-green-falls");
+  const strands = await ev(() => { const own = (name, attribute) => { let g; window.__forge.it().group.traverse((o) => { if (o.name === name) g = o; }); const a = g.geometry.getAttribute(attribute), n = name === "forge-spray" ? g.geometry.instanceCount : a.count; return [...new Set(Array.from({ length: n }, (_, i) => Array.from({ length: a.itemSize }, (_, k) => +a.array[i * a.itemSize + k].toFixed(3)).join()))]; };
+    return { strands: own("forge-ribbons", "dye"), drops: own("forge-spray", "pace") }; });
+  check("all strands of the green river are green and as slow as it, and so are its drops", strands.strands.length === 1 && strands.strands[0].endsWith(",0.4") && strands.drops.join() === "0.4", strands);
   check("no shader failed", !shaders.length, shaders); check("no page errors", !errors.length, errors);
 } catch (e) { bad++; console.log("STOPPED", String(e).slice(0, 600)); } finally { await browser.close(); }
 console.log(bad ? "bad " + bad : "all good"); process.exit(bad ? 1 : 0);

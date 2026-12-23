@@ -161,14 +161,14 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
   // Open the shared editor on one slot from a tool or a selection, with a
   // way back to it. The editor rows live in the terrain panel.
   function openMaterial(slot: Slot, owner: string, view?: "ground", set = 0, own?: ChosenWater) {
-    const panel = f.panel,
+    const panel = f.panel, page = f.inXR ? f.wrist.at : undefined,
       tool = !!f.blockout.tool;
     editor?.focus(slot, {
       label: owner,
       go() {
         f.materialsOpen = false;
         f.panel = panel;
-        if (f.inXR) f.wrist.open();
+        if (f.inXR) f.wrist.open(page);
         else f.openInspector?.(undefined, tool);
         refresh();
       },
@@ -176,7 +176,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     dyed = own;
     f.panel = "terrain";
     f.materialsOpen = true;
-    if (f.inXR) f.wrist.open();
+    if (f.inXR) f.wrist.open("materials");
     else f.openInspector?.("Materials");
     refresh();
   }

@@ -80,6 +80,27 @@ it("an empty transform page stays hidden and an unrelated brush width stays out 
   expect(ids()).not.toContain("fg-width-up");
 });
 
+it("opens a page by its name, and one water's page holds nothing but its settings", () => {
+  const { editor, wrist, press, ids } = menu();
+  wrist.open();
+  editor.panel = "nature";
+  press("fg-wrist-water");
+  expect(wrist.at).toBe("water");
+  expect(ids()).toContain("fg-land-river");
+  Object.assign(editor.blockout, { ownWater: { kind: "lake", x: 0, z: 0 } });
+  expect(ids()).not.toContain("fg-land-river");
+  // To the colour editor and back to the same page.
+  editor.panel = "terrain";
+  wrist.open("materials");
+  expect(wrist.at).toBe("materials");
+  editor.panel = "nature";
+  wrist.open("water");
+  expect(wrist.at).toBe("water");
+  // A page of another panel is not opened here.
+  wrist.open("materials");
+  expect(wrist.at).toBeUndefined();
+});
+
 it("a drawing in review uses only the comment flow's own back controls", () => {
   const { editor, wrist, ids } = menu();
   editor.panel = "comments";

@@ -225,13 +225,16 @@ export class Wrist {
     this.chosen = undefined;
   }
 
-  open() {
+  /** Opens the panel's first page, or one of its others by its name. */
+  open(page?: string) {
     if(this.f.elevation?.open)this.f.elevation.close();
     this.previewOpen = false;
     this.direct = undefined;
     this.root = false;
-    this.chosen = undefined;
+    this.chosen = page ? pages.find(p => p.panel === this.f.panel && p.key === page) : undefined;
   }
+  /** The name of the page that is open, to come back to. */
+  get at() { return this.page?.key; }
 
   private get page() {
     return this.chosen?.panel === this.f.panel ? this.chosen : undefined;

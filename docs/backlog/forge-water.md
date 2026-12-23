@@ -180,6 +180,6 @@ both kinds at once: an island in a rolling sea, with still lakes, ponds and rive
    it becomes a part of the sea, which fades in. The open sea follows only an entry that says it is a sea and stands at the map's edge.
    On this laptop the graphics cost is too small to measure; each such water in the world is one more draw. **The page that sets them: built 2026-12-23, not live.** In VR
    and at a desk under Water, **Choose one water by pointing** (`water-choice.ts`; trial `trials/forge-one-water.mjs`). From its release on,
-   the way back must be Forge 6f2683a5 or later. **Still to do:** on a large map the first surface after loading is built twice where such a lake lies at the sea's level.
+   the way back must be Forge 6f2683a5 or later. Painted strands and flying drops take colour and speed from the first water on their way down. **Still to do:** on a large map the first surface after loading is built twice where such a lake lies at the sea's level.
 
 A mouth and a lake go into the next speed test, so that a Quest gives the real cost.
