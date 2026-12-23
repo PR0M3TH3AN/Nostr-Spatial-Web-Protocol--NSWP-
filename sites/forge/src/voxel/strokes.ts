@@ -54,7 +54,7 @@ export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], dis
   e.forEach((s, i) => {
     const o = s as Record<string, unknown>;
     if (typeof o !== "object" || o === null) throw new Error(`edits[${i}] is an object`);
-    for (const k of Object.keys(o)) if (!["id", "op", "radiusMm", "pointsMm", "profile", "bank"].includes(k) && !(o.op === "smooth" && k==="strength") && !(o.op === "erode" && (k === "shapeOnly" || k === "flow" || k === "pattern" || k === "strength"))) throw new Error(`edits[${i}]: unknown key "${k}"`);
+    for (const k of Object.keys(o)) if (!["id", "op", "radiusMm", "pointsMm", "profile", "bank", "joins"].includes(k) && !(o.op === "smooth" && k==="strength") && !(o.op === "erode" && (k === "shapeOnly" || k === "flow" || k === "pattern" || k === "strength"))) throw new Error(`edits[${i}]: unknown key "${k}"`);
     const id = int(o.id, `edits[${i}].id`, 1);
     if (id <= lastId) throw new Error(`edits[${i}].id: ids rise in order`);
     lastId = id;
@@ -114,7 +114,8 @@ export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], dis
     // A stroke that changes nothing is not part of the world.
     if (radiusMm === 0 || pointsMm.length === 0) return;
     if (o.bank !== undefined && o.bank !== true) throw Error("Invalid bank setting.");
-    const stroke:Stroke={ id, op: o.op, ...weather, ...(o.bank ? {bank:true as const} : {}), radiusMm, pointsMm };
+    if (o.joins !== undefined && o.joins !== true) throw Error("Invalid water setting.");
+    const stroke:Stroke={ id, op: o.op, ...weather, ...(o.bank ? {bank:true as const} : {}), ...(o.joins ? {joins:true as const} : {}), radiusMm, pointsMm };
     if(margin && !touchesDistrict(pointsMm,strokeReach(stroke)))throw Error("Stroke misses this district.");
     edits.push(stroke);
   });

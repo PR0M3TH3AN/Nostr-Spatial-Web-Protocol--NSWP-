@@ -11,5 +11,10 @@ export const newKinds: { open: boolean } = { open: true };
  * the Forge we would go back to has to read them first. Open it in the release after this one.
  */
 export const waveSettings: { open: boolean } = { open: false };
+/**
+ * Strokes that keep rivers, lakes and the sea joined (format 16), and the row that mends an older world with them. This
+ * Forge reads them. Open it in the release after the one that first does.
+ */
+export const waterJoins: { open: boolean } = { open: false };
 export const tooNew = (studio?: Studio) => !newKinds.open && formatNeeded(studio) > 12;
 export const comingNext = "The new plants and the rolling sea are only in Palm Bay for now. They come to your own worlds with the next update.";
