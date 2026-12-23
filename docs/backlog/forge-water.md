@@ -9,7 +9,7 @@
 - **The look:** 2026-12-22, by the owner: "These are your visual targets for the water system. Think Crysis/Farcry 3."
   With it came notes that put WebGL2 first, and four pictures, described [below](#how-it-should-look).
 - **State (2026-12-22):** steps 1 and 2 are built and live in the test map Palm Bay; the rolling sea is
-  open for everybody's own worlds. The next release adds where the waves go and how steep their crests are. The shore has not been measured on a Quest yet: the owner's Palm Bay runs do that, and the
+  open for everybody's own worlds. Since Forge 8a6d9c05 (2026-12-23) one can also set where the waves go and how steep their crests are. The shore has not been measured on a Quest yet: the owner's Palm Bay runs do that, and the
   later steps wait for them. Of step 2, wet sand is still to come.
 - **Related:** [forge-lights](forge-lights.md), [forge-pbr-materials](forge-pbr-materials.md),
   [forge-engine-areas](forge-engine-areas.md).
@@ -61,7 +61,7 @@ settings as editable for this new water system."
 | Rolling sea or lake water, wave height, wavelength, speed, chop, foam, shore foam, shore waves | Built. The sea follows each |
 | Shallow colour, deep colour, depth fade | Built, beside the waves |
 | Rolling sea for a new endless ocean | Built. Lakes, rivers and saved worlds keep their water |
-| The waves' own direction, or the wind's | Built. Opened with the release after eb8cd487, which reads such worlds |
+| The waves' own direction, or the wind's | Live since 2026-12-23, Forge 8a6d9c05 |
 | How steep the crests are | The same |
 
 - **Done** when each setting changes the picture at once, flat and in VR, survives saving, and one press restores the defaults.

@@ -3,10 +3,10 @@
 Everything that waits on the owner, in one place. Each point says what it is, why it matters, exactly what to do, and what
 follows. The orchestrator keeps it current. Nothing secret is written here.
 
-Last updated: 2026-12-23, 06:19. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
+Last updated: 2026-12-23, 06:42. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
 While you are busy, the rest goes on without you.
 
-## In the headset, next time you wear it (about 20 minutes)
+## In the headset, next time you wear it (about 30 minutes)
 
 You never type an address on the Quest: each step names the menu or button.
 
@@ -47,6 +47,37 @@ You never type an address on the Quest: each step names the menu or button.
   hand in front of your chest, palm up, and press the arch to open the menu. Point at the arch again with your right hand: it
   should light up, and a press should put the menu away. The menu opens a little nearer your hand there. Does that look right? Close
   and reopen any BitPortal page that was still open first.
+- [ ] **5c. The Forge: how much does sharpness cost?** (Quest check 127, about four minutes, in BitBrowser; live since 2026-12-23, Forge
+  8a6d9c05). This is the test that helps most just now. It shows whether a slightly less sharp picture would make BitBrowser smooth,
+  or whether we have to draw less.
+  1. First, in BitBrowser: Settings → Display → "Smoother edges in VR worlds". Only read whether it says 2x or 4x, and tell the
+     orchestrator. Don't change it.
+  2. Close BitBrowser completely and open it again. Leave Agents closed until the test is over.
+  3. Open the Forge and go into VR. Raise your left hand, press the Forge's button on your wrist, then the tab **My Worlds**.
+  4. Scroll down to **Performance tests** and press **Smaller picture · BitBrowser only**. That is the only press it needs.
+  5. Look straight ahead and hold your head still. There are three parts of about 40 seconds. The middle one looks blurrier on
+     purpose. Don't open the menu: that stops the test. If you find yourself out of VR between two parts, press **VR**.
+  6. At the end, press the Forge's button on your wrist to read the answer: "Mostly pixels", "Partly pixels", "Not the pixels" or
+     "No answer". It sends itself. If it asks which Quest you have, press yours. "No answer" is no mistake of yours: press
+     **Run it again**.
+- [ ] **5d. The Forge: rivers, rocks and your water settings** (Quest check 128, as long as you like; live since 2026-12-23).
+  1. Paint a new river into a lake or into the sea. Does it run into it without an edge? Is the sand along the water better?
+     If you sculpt right beside the join afterwards it may open again. That, and a button that mends your older worlds, come with
+     the next update.
+  2. Walk against a rock beside a river. You should be stopped, and you should be able to stand on it.
+  3. Press the Forge's button on your wrist, then **Water**, and scroll down. There you can set:
+     - **Rolling sea** or **Lake water**: the new moving waves or the calm old water. New worlds that are all sea start with the
+       rolling one. For now these two show only on a map that is all one sea; rivers and lakes beside a rolling sea are being built.
+     - **Shallow colour**, **Deep colour** and **Depth fade**. Depth fade is the one you didn't know the name of: how deep the water is
+       where the deep colour takes over.
+     - **Wave height**, **Wavelength** and **Chop** (how rough the surface is). **Set to still** and **Set to ocean waves** do it in one
+       press.
+     - **Follow the wind**, or **Waves go toward** to choose the way yourself. The wind sets the direction, not the height.
+     - Speed, foam and the shore, and **Restore water defaults** to start over. **Steep crests** shows with the rolling sea and
+       changes little yet.
+     - Lakes and the sea share one set of settings, rivers have another. The line at the top switches between them.
+
+  Say what still looks wrong, best with a picture.
 
 ## At the computer, when it suits you
 
@@ -80,8 +111,8 @@ You never type an address on the Quest: each step names the menu or button.
   Agents stays slower when a lot is going on.
 - [ ] **13. May the desktop's Agents helper be updated and restarted once more?** Answer the orchestrator: "Yes, update it" or "Not
   now". The relay that shut down for good comes off its list, and messages keep arriving even if BitRelay is ever restored from an
-  older backup. It happens only once its tests are green, takes a few seconds, and the old version is kept. With a no, all works as
-  it does today.
+  older backup. Your laptop's helper has run it since this morning. The desktop's changes only once all of its tests are green
+  there too. It takes a few seconds, and the old version is kept. With a no, all works as it does today.
 - [ ] **14. May BitPulse put the door for your own assistants live?** You asked for it: a direct way for your sessions to read
   BitPulse, so that you no longer pass figures on. Your yes covers four new, empty tables, an update of BitPulse's page and
   collector, and a key each for three sessions: performance, forge and orchestrator. After that still nobody but you can read
@@ -90,9 +121,8 @@ You never type an address on the Quest: each step names the menu or button.
 
 ## Not ready yet, nothing to do
 
-- **BitBrowser's test with a smaller picture.** It shows whether BitBrowser can become as smooth as the Quest's own browser. It is
-  built and comes with the Forge's next release, with the exact steps here.
-- **The Forge's water settings, rivers that join the sea, and solid rocks.** The same release; a list of every setting comes with it.
+- **The Forge: a sea that rolls beside rivers and lakes**, joins that stay closed while you sculpt, and a button that mends older
+  worlds. They come one after the other with the next updates.
 - **The texts that speak for you:** privacy pages for BitBrowser, BitUnlock and BitLogin. You get them together, once, with the few
   questions they need.
 - Pictures of a larger panel in COMBATRIG's hangar, and the first import of the BitAgents roster.
