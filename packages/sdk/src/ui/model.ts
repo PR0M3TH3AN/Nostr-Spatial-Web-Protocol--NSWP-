@@ -63,6 +63,12 @@ export interface UiAction {
   on?: () => boolean;
   /** A function is read again as things change, like the label: a row that is the main button only some of the time. */
   tone?: "normal" | "primary" | "warn" | (() => "normal" | "primary" | "warn");
+  /**
+   * True for a row that leaves, deletes, pays or the like: in a headset only a press on the row itself is one, where a
+   * press just beside any other counts as that row's (menu-aim.ts). Left out, the kit goes by a "warn" tone and by how
+   * the label begins ("Leave", "Delete", "Pay", "Buy", "Send"): say it where yours begins some other way. False: never.
+   */
+  careful?: boolean;
   /** A tile's small icon in its corner, saying something about the thing at a glance (the bag's: it is in your bag). */
   mark?: IconName | (() => IconName | null);
   /** A tile drawn greyed: not the visitor's yet (offered here). Still pressable: grey is never "unavailable". */
@@ -274,6 +280,8 @@ export interface UiItemView {
   icon: IconName | null;
   on: boolean | null;
   tone: "normal" | "primary" | "warn";
+  /** What the row says of itself (`UiAction.careful`), where it does. */
+  careful?: boolean;
   /** The number key that presses it from the hotbar, or "". */
   key: string;
   short: string;
@@ -1171,7 +1179,7 @@ export function createControls(opts: ControlsOptions): Controls {
       const bar = [...barInOrder(own.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
       const item = (a: UiAction): UiItemView => {
         const slot = bar.indexOf(a);
-        return { id: a.id, label: read(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read(a.short) || read(a.label), ...(a.detail && read(a.detail) ? { detail: read(a.detail) } : {}), kind: a.kind ?? "button", ...(a.kind === "copy" ? { copy: read(a.copy) } : {}), ...(a.kind === "file" ? { accept: a.accept ?? [] } : {}), ...(a.kind === "slider" && a.slider ? { slider: a.slider } : {}), color: read(a.color), ...(a.picture ? { picture: a.picture } : {}), mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...(a.kept ? { kept: true as const } : {}), ...(a.lead && a.hotbar && !a.kept ? { lead: true as const } : {}) };
+        return { id: a.id, label: read(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read(a.short) || read(a.label), ...(a.detail && read(a.detail) ? { detail: read(a.detail) } : {}), kind: a.kind ?? "button", ...(a.kind === "copy" ? { copy: read(a.copy) } : {}), ...(a.kind === "file" ? { accept: a.accept ?? [] } : {}), ...(a.kind === "slider" && a.slider ? { slider: a.slider } : {}), color: read(a.color), ...(a.picture ? { picture: a.picture } : {}), mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...(a.careful !== undefined ? { careful: a.careful } : {}), ...(a.kept ? { kept: true as const } : {}), ...(a.lead && a.hotbar && !a.kept ? { lead: true as const } : {}) };
       };
       const known = new Set(sections.map((s) => s.id));
       const extra = [...new Set(showing.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id) => !known.has(id)))].map((id) => ({ id, label: id }) as UiSection);

@@ -1,7 +1,7 @@
 // The short line and the dot that show what a press would act on (sdk/press-pointer.ts), in the Gallery, in a made-up
 // Quest 3 (iwer): the dot is there on the menu, on a sign with a meaning and on a door in reach, and pressing there does
 // something; it is not there on the floor, on a door or a sign out of reach, on the world behind an open menu, or once
-// the hand points away; and beside the arch on a forearm it stays on the arch. Never more than the two small shapes.
+// the hand points away; on an empty place of the menu it is small, and beside an open menu it shows the way to it; and beside the arch on a forearm it stays on the arch. Never more than the two small shapes.
 //
 // What is real: this checkout's build of the Gallery, its kit, a real Chrome, the world's own rays and frame loop.
 // Made up: the headset (iwer), and the sign, put up by this trial. Nothing is fetched from anywhere else.
@@ -131,7 +131,7 @@ try {
       const eyes = cam.getWorldPosition(cam.position.clone());
       const g = top.getObjectByName("nswp-press-pointer");
       const [line, dot] = [g.getObjectByName("nswp-press-line"), g.getObjectByName("nswp-press-dot")];
-      return { on: window.__nswpTest.state.aimLit?.points ?? null, dot: g.visible ? Math.round(dot.material.opacity * 100) / 100 : 0, line: g.visible && line.visible ? Math.round(line.material.opacity * 100) / 100 : 0, at: dot.position.toArray().map((n) => Math.round(n * 100) / 100), across: Math.round(dot.scale.x * 10000) / 10000, degrees: Math.round((dot.scale.x / dot.position.distanceTo(eyes)) * 57.3 * 100) / 100 };
+      return { on: window.__nswpTest.state.aimLit?.points ?? null, says: window.__nswpTest.state.aimLit?.says ?? null, dot: g.visible ? Math.round(dot.material.opacity * 100) / 100 : 0, line: g.visible && line.visible ? Math.round(line.material.opacity * 100) / 100 : 0, at: dot.position.toArray().map((n) => Math.round(n * 100) / 100), across: Math.round(dot.scale.x * 10000) / 10000, degrees: Math.round((dot.scale.x / dot.position.distanceTo(eyes)) * 57.3 * 100) / 100 };
     });
   const pointed = async (at, side = "right") => {
     await aimAt(side, at);
@@ -157,8 +157,36 @@ try {
   const down = await seen();
   check("the dot is smaller while the trigger is down", down.across < menu.across * 0.8, { up: menu.across, down: down.across });
   await release("right");
-  const off = await pointed([0, 0, -2.2]);
-  check("with the menu open, the world behind it shows nothing", off.on === null && off.dot === 0, off);
+  // An empty place of the menu, looked for along the sheet's left side, down from its tabs: the dot is small and quiet.
+  const [left, below] = await page.evaluate(() => {
+    const sheet = window.__nswpTest.console.group.getObjectByName("sheet");
+    const at = (x, y) => sheet.localToWorld(sheet.position.clone().set(x, y, 0)).toArray();
+    return [at(-0.5, 0.5), at(-0.5, -0.5)];
+  });
+  const along = (k, out = 0) => left.map((n, i) => n + (below[i] - n) * k + (i === 0 ? out : 0));
+  let empty = null;
+  for (let k = 0.3; k < 1 && empty?.says !== "empty"; k += 0.12) empty = await pointed(along(k, 0.006));
+  check("on an empty place of the menu: a small quiet dot", empty.says === "empty" && empty.dot < 0.75 && empty.degrees < menu.degrees * 0.7, { empty, menu });
+  await shot("menu-empty-place");
+  // Beside it, a hand's breadth out: the way to it, faint, with the dot on its edge.
+  const near10 = await pointed(along(0.5, -0.12));
+  check("beside the menu: a faint line, and the dot on the menu's nearest edge", near10.says === "near" && near10.on === null && near10.line > 0.1 && near10.line < menu.line * 0.6 && Math.abs(near10.at[0] - left[0]) < 0.03, { near10, left });
+  await shot("menu-near");
+  // Just above a tab, off it: what is lit is what is pressed, and it is the tab.
+  const other = await page.evaluate(() => {
+    const c = window.__nswpTest.console;
+    const now = c.section;
+    const label = c.describe().sections.find((l) => c.sheet.whereIs(l) && l !== c.describe().sections[2]);
+    return { label, now, at: c.sheet.whereIs(label) };
+  });
+  const over = await pointed([other.at[0], other.at[1] + 0.036, other.at[2]]);
+  await trigger("right");
+  await release("right");
+  const nowOn = await page.evaluate(() => window.__nswpTest.console.section);
+  check("a press just beside a tab is that tab's, and it was lit", over.says === "button" && nowOn !== other.now, { over, other, nowOn });
+  await shot("menu-beside");
+  const off = await pointed([0, 9, -2.2]);
+  check("with the menu open, pointing well away from it shows nothing", off.on === null && off.dot === 0, off);
   await page.evaluate(() => window.__nswpTest.console.setOpen(false));
   await page.waitForTimeout(500);
 

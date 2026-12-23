@@ -12,6 +12,10 @@
   tried on a Quest ([check 120](../owner-quest-checks.md)). Still to do for it: the template's page, Godot, the Forge (which
   has a line of its own), and the switches for a world and a visitor. The grab mark is built
   in the kit (22 December: the ring), tried in a made-up headset only. The Forge's boxes come next.
+- **Asked again:** 2026-12-23, by the owner: "Also, still in many bitportal menus, I still can't see a consistent context
+  aware pointer. Some menus I still need to hunt around for buttons." See "On the menus" below: built in the kit and in our own
+  worlds' page for kit 0.178.0, not yet tried on a Quest ([check 136](../owner-quest-checks.md)). Still to take it up, each
+  with the same helper (`createMenuAim`): the template, BitPortal's room, the Forge's panels, COMBATRIG, and the Godot addon.
 - **Related:** [things-to-pick-up-and-an-inventory](things-to-pick-up-and-an-inventory.md),
   [how-things-are-held](how-things-are-held.md), and [Quest check 111](../owner-quest-checks.md).
 
@@ -28,6 +32,20 @@ should be context aware." When in doubt, show nothing.
 - **When.** Only while a hand points at something a press would act on now: the menu, a keyboard, a panel, a sign, a seat, a
   door in reach. It reaches as far as the press does (2 m, doors about 3 m), so it never promises a press that won't work.
   One line at most, from the hand that leads.
+
+## On the menus
+
+The line used to show only once a hand's ray had met a menu. A hand's breadth beside it there was nothing, so people looked for
+the menu first and then for the button. While a menu, a keyboard or a card is open:
+
+- **Near it** (up to 15° outside its edge, a first guess): the line, faint, and a small dot on the edge nearest to where the hand
+  points. One sees which way to go.
+- **On an empty place:** the full line, and a small, quiet dot.
+- **On a button:** the larger dot, the button lit, and one light tick in the hand as it arrives.
+- **A press up to 1.5° beside a button** is that button's. Never where two are as near, and never one that leaves, deletes or pays.
+
+With nothing open, nothing of this shows. One helper does it for every page, and a test goes over every point of every menu of
+the kit: a new thing to press that the helper doesn't know fails it.
 
 ## The grab mark
 

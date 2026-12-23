@@ -44,6 +44,7 @@ import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
 import { tileNamed, whereTile, type ConsoleTiles } from "./console-tiles.js";
 import { ARM_MENU, ARM_TILE, armPlace, createArmKeeper, createHandsInUse, FIND_ARM_LINE, FOREARM, FOUND_ARM, palmUpNow, rayHand, type ArmHand, type ArmKept, type ArmPlace } from "./arm-up.js";
 import { noteHit } from "./press-pointer.js";
+import type { PressBoard } from "./press-boxes.js";
 import { createArmHint } from "./arm-hint.js";
 import { BOARD_READ, boardRead, byBoard, clearBoard } from "./board-read.js";
 
@@ -64,6 +65,8 @@ export interface XrConsole {
   pick(raycaster: THREE.Raycaster): string | null;
   aim(hit: string | null): void;
   press(hit: string): void;
+  /** What of it can be pressed now, and where: the said line's More, the tiles, the open menu (menu-aim.ts). */
+  boards(): PressBoard[];
   /** Call every frame. `presenting` is whether a headset session is running. */
   update(dt: number, camera: THREE.Camera, presenting: boolean): void;
   /** What the kit is saying in the headset just now, low in view (said-line.ts), or "". For tests. */
@@ -565,6 +568,16 @@ export function createConsole(
       aimedTile = next;
       paintArch(aimedTile === "open");
       paintWorld(aimedTile === "world");
+    },
+    boards() {
+      if (!group.visible) return [];
+      const line = said.board();
+      const tiles = ([["world", worldTile], ["open", arch]] as const).filter(([, tile]) => tile.mesh.visible);
+      return [
+        ...(line ? [line] : []),
+        ...tiles.map(([id, tile]) => ({ surface: tile.pad, width: 1, height: 1, boxes: [{ id, x: 0, y: 0, w: 1, h: 1 }], menu: false })),
+        ...(open ? sm.boards(mount === "wrist" && arm ? arm : undefined) : []),
+      ];
     },
     press(hit) {
       // The rest in place: on the said line and in the menu's own strip alike (`said:more`).

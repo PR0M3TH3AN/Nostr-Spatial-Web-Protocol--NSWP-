@@ -32,6 +32,7 @@ import { MeshBuilder } from "./mesh.js";
 import type { Controls } from "./ui/model.js";
 import { cleanLook, cleanPin, cleanPlace, cleanRecords, cleanSource, facing, inFront, newId, nextLook, PANEL_LIMITS, tagAlong, wrapText, type Follow, type PanelLook, type PanelPlace, type PanelRecord, type PanelSource, type V3 } from "./panel-store.js";
 import { noteHit } from "./press-pointer.js";
+import type { PressBoard } from "./press-boxes.js";
 import { kitBoard } from "./kit-boards.js";
 
 export type { PanelLook, PanelPlace, PanelRecord, PanelSource } from "./panel-store.js";
@@ -113,6 +114,8 @@ export interface Panels {
   pick(raycaster: THREE.Raycaster): string | null;
   aim(hit: string | null): void;
   press(hit: string): void;
+  /** What can be pressed now, and where: the keyboard's and the library's, and what hangs (menu-aim.ts). */
+  boards(): PressBoard[];
   /** On a flat screen: tell it about the pointer, as a ray. "down" returns true if a panel's bar took the drag. */
   pointer(phase: "down" | "move" | "up", raycaster: THREE.Raycaster): boolean;
   update(t: number, dt: number): void;
@@ -682,6 +685,17 @@ export function createPanels(o: PanelsOptions): Panels {
       tint(aimed, false);
       aimed = hit;
       tint(aimed, true);
+    },
+    boards() {
+      const all = [...keyboard.boards(), ...library.boards()];
+      if (!root.visible) return all;
+      const whole = (mesh: THREE.Mesh, careful = false): PressBoard => ({ surface: mesh, width: 1, height: 1, boxes: [{ id: mesh.name, x: 0, y: 0, w: 1, h: 1, ...(careful ? { careful } : {}) }], menu: false });
+      for (const p of live.values()) {
+        for (const [part, mesh] of p.buttons) all.push(whole(mesh, part === "close"));
+        // A video's picture plays and pauses it, and a world's own may take a press; a note or a picture is only looked at.
+        if (p.video || (p.source.kind === "custom" && p.source.onPress)) all.push(whole(p.body));
+      }
+      return all;
     },
     press(hit) {
       if (hit.startsWith("kb:")) return keyboard.press(hit);

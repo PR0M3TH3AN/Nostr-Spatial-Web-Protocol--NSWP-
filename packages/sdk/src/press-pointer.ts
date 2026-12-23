@@ -1,6 +1,7 @@
 /**
  * What shows that a hand in a headset points at something it can press: a short line from the hand, fading to nothing,
- * and a small dot on the thing itself. There while a press would do something now, gone otherwise (the owner,
+ * and a small dot on the thing itself. There while a press would do something now, or while an open menu is near and
+ * they show the way to it (menu-aim.ts), gone otherwise (the owner,
  * 2026-12-21: "they should be there when the user needs them and gone when they are not needed or might get in the
  * way"). Never a line that runs to the thing, a ring, or anything on the floor.
  *
@@ -25,6 +26,10 @@ export const PRESS_POINTER = {
   /** The dot, in degrees across as the eye sees it, and its size while the trigger is down. */
   dot: 0.8,
   pressed: 0.65,
+  /** On an empty place of a menu, and on the edge of one near by: how large the dot is and how clear, of what it is on a button. */
+  quiet: { size: 0.55, clear: 0.6 },
+  /** The way to a menu near by: how clear the line is, of what it is on one. */
+  near: 0.4,
   /** Nearer than this, in metres, a finger is at the thing: the dot alone. */
   touching: 0.12,
   /** Seconds to come and go, and to wait after leaving, so an edge doesn't flicker. */
@@ -76,10 +81,23 @@ export function pointsTo(f: PointingFacts): boolean {
   return f.press.does === "person" || f.press.does === "door" || f.press.does === "gate";
 }
 
+/** What the line and dot are to show (menu-aim.ts gives it whole; a page with no menus of the kit's, just the first three). */
+export interface PointedAt {
+  from: THREE.Vector3;
+  hit: RayHit;
+  down: boolean;
+  /** On a button (the usual), on an empty place, or on the edge of a menu the hand points beside: small and quiet, the last with a faint line. */
+  says?: "button" | "empty" | "near";
+  /** How much of it there is, 0 to 1: it fades in as a hand comes near. */
+  clear?: number;
+  /** The way the line lies, where that isn't to the dot. */
+  along?: THREE.Vector3;
+}
+
 export interface PressPointer {
   readonly group: THREE.Group;
   /** Each frame: where the hand is and what its ray met, or null for nothing to press. */
-  update(dt: number, camera: THREE.Camera, on: { from: THREE.Vector3; hit: RayHit; down: boolean } | null): void;
+  update(dt: number, camera: THREE.Camera, on: PointedAt | null): void;
   /** At once, with no fade: the headset is off, or a crossing has begun. */
   hide(): void;
   dispose(): void;
@@ -155,10 +173,13 @@ export function createPressPointer(parent: THREE.Object3D): PressPointer {
   let left = Infinity;
   let size = 1;
   let withLine = 1;
+  let lineClear = 1;
+  let dotClear = 1;
   const eye = new THREE.Vector3();
   const from = new THREE.Vector3();
   const point = new THREE.Vector3();
   const facing = new THREE.Vector3();
+  const way = new THREE.Vector3();
   const [x, y, z] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   const basis = new THREE.Matrix4();
   const front = new THREE.Vector3(0, 0, 1);
@@ -171,7 +192,12 @@ export function createPressPointer(parent: THREE.Object3D): PressPointer {
         from.copy(on.from);
         point.copy(on.hit.point);
         facing.copy(on.hit.facing);
-        size += ((on.down ? PRESS_POINTER.pressed : 1) - size) * Math.min(1, step);
+        const quiet = on.says === "empty" || on.says === "near";
+        // Out of sight, it comes up as it is to be: only a change while it is seen is eased.
+        const ease = shown > 0 ? Math.min(1, step) : 1;
+        size += ((on.down ? PRESS_POINTER.pressed : 1) * (quiet ? PRESS_POINTER.quiet.size : 1) - size) * ease;
+        dotClear += ((quiet ? PRESS_POINTER.quiet.clear : 1) * (on.clear ?? 1) - dotClear) * ease;
+        lineClear += ((on.says === "near" ? PRESS_POINTER.near : 1) * (on.clear ?? 1) - lineClear) * ease;
       } else left += dt;
       shown = Math.min(1, Math.max(0, shown + (left <= PRESS_POINTER.hold ? step : -step)));
       group.visible = shown > 0;
@@ -183,6 +209,9 @@ export function createPressPointer(parent: THREE.Object3D): PressPointer {
       if (far > 1e-4) {
         // Along the ray, and turned about it to face the eye: a ribbon seen flat on from anywhere.
         z.divideScalar(far);
+        if (on?.along) way.copy(on.along).normalize();
+        else if (on) way.set(0, 0, 0);
+        if (way.lengthSq() > 0.5) z.copy(way);
         x.crossVectors(z, y.copy(eye).sub(from)).normalize();
         if (x.lengthSq() < 0.5) x.set(1, 0, 0);
         y.crossVectors(z, x);
@@ -191,9 +220,9 @@ export function createPressPointer(parent: THREE.Object3D): PressPointer {
         // Never past the thing: near one, the whole line is shorter.
         line.scale.set(1, 1, Math.min(1, (far * 0.8) / PRESS_POINTER.ends));
       }
-      line.material.opacity = PRESS_POINTER.lineAlpha * shown * withLine;
+      line.material.opacity = PRESS_POINTER.lineAlpha * shown * withLine * lineClear;
       line.visible = line.material.opacity > 0.01;
-      dot.material.opacity = shown;
+      dot.material.opacity = shown * dotClear;
       dot.quaternion.setFromUnitVectors(front, facing);
       dot.position.copy(point).addScaledVector(facing, 0.002);
       dot.scale.setScalar(2 * eye.distanceTo(point) * Math.tan(THREE.MathUtils.degToRad(PRESS_POINTER.dot / 2)) * size);
