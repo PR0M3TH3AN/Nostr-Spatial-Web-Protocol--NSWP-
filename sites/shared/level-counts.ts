@@ -159,7 +159,7 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts
     if (!client?.words || navigator.webdriver || localStorage.getItem("nswp:unseen") === "1") return NOTHING;
     const xr = kit.editorXR?.();
     const inPlace = () => document.visibilityState === "visible" && !kit.crossingActive?.();
-    const usage = client.install({ app: "worlds", surface: level, eligible: () => !client.needsNotice() && !kit.crossingActive?.() });
+    const usage = client.install({ app: "worlds", surface: level, eligible: () => !kit.crossingActive?.() });
     kit.controls.add({
       id: "daily-counts",
       section: "view",
@@ -199,6 +199,8 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade"): LevelCounts
           }
           close();
         },
+        // Closed by OK, by Turn off, or by the panel's own X: the kit closes no panel of a world's by itself, and leaving
+        // the page closes nothing.
         onClose() {
           if (gone) return;
           gone = true;
