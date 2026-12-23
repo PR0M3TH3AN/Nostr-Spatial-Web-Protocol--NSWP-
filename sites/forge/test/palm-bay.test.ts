@@ -10,7 +10,7 @@ import { releaseOf } from "../src/release.js";
 import { publicSampleUrl } from "../src/stress-share.js";
 import { testMapAt, testMaps } from "../src/test-maps.js";
 import { fieldReader } from "../src/voxel/field.js";
-import { FORMAT, formatNeeded, stateRoot } from "../src/voxel/recipe.js";
+import { formatNeeded, stateRoot } from "../src/voxel/recipe.js";
 import { openSea } from "../src/water-geometry.js";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -19,7 +19,7 @@ const r = palmBay(), s = r.studio!, stops = testMaps.palmbay640.stops;
 it("is the same map in every build, so two results can be compared", async () => {
   // A change here needs a new route name, or both devices measured again.
   expect(await stateRoot(checked(r))).toMatchInlineSnapshot(`"9e6e69c091dbf729410253674125511249cb6e7ed07db134b8c1e76296cf9db1"`);
-  expect(formatNeeded(s, r.edits, r.terrain, 320000)).toBe(FORMAT);
+  expect(formatNeeded(s, r.edits, r.terrain, 320000)).toBe(14); // what the Forge we would go back to reads
 });
 
 it("has the new sea all round, every new plant, and woods of real-size trees", () => {

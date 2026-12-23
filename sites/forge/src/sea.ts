@@ -13,10 +13,18 @@ export type Sea = {
   swells: Vector4[];
   /** Waves near the shore: height, distance from one to the next, where they are now, and where the slow changes are. */
   surf: Vector4;
+  /** The shape of a crest: how much of s, s² and s⁴, and what to take off so that the water keeps its level. */
+  crest: Vector4;
 };
-export const newSea = (): Sea => ({ swells: Array.from({ length: SWELLS }, () => new Vector4()), surf: new Vector4() });
+export const newSea = (): Sea => ({ swells: Array.from({ length: SWELLS }, () => new Vector4()), surf: new Vector4(), crest: crestShape(50, new Vector4()) });
+/** From round (0) over the sea's own shape (50) to sharp (100). Each is 1 at the top and 0 on the whole. */
+export function crestShape(steep: number, out: Vector4) {
+  const q = steep / 50, a = Math.max(0, 1 - q), c = Math.max(0, q - 1), b = 1 - a - c;
+  const mean = a * 0.5 + b * 0.375 + c * (35 / 128), whole = 1 / (1 - mean);
+  return out.set(a * whole, b * whole, c * whole, mean * whole);
+}
 /** Where every wave is at this time, in seconds. Real time, so everyone in a room sees the same sea. */
-export function seaAt(seconds: number, w: Waves, surf: number, heading: Vector2, out: Sea) {
+export function seaAt(seconds: number, w: Waves, surf: number, heading: Vector2, out: Sea, steep = 50) {
   const height = w.height / 1000, pace = w.speed / 85, side = Math.atan2(heading.y, heading.x), part = (v: number) => turn * (v - Math.floor(v));
   family.forEach(([length, tall, off], i) => {
     const k = turn / (w.size * length), a = side + (off * Math.PI) / 180;
@@ -24,13 +32,14 @@ export function seaAt(seconds: number, w: Waves, surf: number, heading: Vector2,
     const share = i ? tall * (0.6 + w.noise / 125) : tall;
     out.swells[i].set(Math.cos(a) * k, Math.sin(a) * k, height * share, part((Math.sqrt(9.81 * k) * pace * seconds) / turn));
   });
+  crestShape(steep, out.crest);
   const apart = Math.max(5, w.size * 0.75);
   out.surf.set((surf / 100) * Math.min(1.2, 0.25 + height * 1.5), apart, part((seconds * pace * 1.1) / Math.sqrt(apart)), part(seconds * pace * 0.011));
   return out;
 }
 const smooth = (a: number, b: number, v: number) => MathUtils.smoothstep(v, a, b);
 /** Pulls the crests together and leaves the troughs wide: 0 in the middle, up to 1 at a crest. */
-const crest = (phase: number) => { const s = 0.5 + 0.5 * Math.sin(phase); return s * s * 1.6 - 0.6; };
+const crest = (phase: number, c: Vector4) => { const s = 0.5 + 0.5 * Math.sin(phase); return s * (c.x + s * (c.y + s * s * c.z)) - c.w; };
 /** A wave that comes in: steep in front, long behind. `u` runs from 0 at the front to 1 at the next front. */
 const breaker = (u: number, front: number) => (u < front ? smooth(0, front, u) : ((1 - u) / (1 - front)) ** 2);
 /** How far apart the points of the sheet stand near the viewer, in metres. What floats is worked out as if it were there. */
@@ -48,7 +57,7 @@ export function seaHeight(x: number, z: number, depth: number, away: number, sea
   let open = 0;
   for (const s of sea.swells) {
     const k = Math.hypot(s.x, s.y);
-    open += s.z * crest(x * s.x + z * s.y - s.w) * smooth(0, 1, (depth * k) / 1.3) * (1 - smooth(0.9, 1.8, k * FINEST));
+    open += s.z * crest(x * s.x + z * s.y - s.w, sea.crest) * smooth(0, 1, (depth * k) / 1.3) * (1 - smooth(0.9, 1.8, k * FINEST));
   }
   const h = sea.surf.x;
   if (h <= 0 || away > 30) return open;
@@ -80,7 +89,7 @@ export function shoreAt(coast: Coast, x: number, z: number, span: number, endles
 }
 export const seaGLSL = `
       uniform vec4 swells[${SWELLS}];
-      uniform vec4 surf;
+      uniform vec4 surf,crest;
       uniform sampler2D shoreFar;
       uniform float waterSpan;
       uniform bool ocean;
@@ -109,7 +118,7 @@ export const seaGLSL = `
           vec4 w=swells[i];
           float s=.5+.5*sin(dot(at,w.xy)-w.w);
           float k=length(w.xy);
-          open+=w.z*(s*s*1.6-.6)*smoothstep(0.,1.,shore.x*k/1.3)*(1.-smoothstep(.9,1.8,k*cell));
+          open+=w.z*(s*(crest.x+s*(crest.y+s*s*crest.z))-crest.w)*smoothstep(0.,1.,shore.x*k/1.3)*(1.-smoothstep(.9,1.8,k*cell));
         }
         if(surf.x<=0.||shore.y>30.)return open;
         vec2 wave=shoreWave(at,shore.y),front=shoreFront(shore.y,cell);

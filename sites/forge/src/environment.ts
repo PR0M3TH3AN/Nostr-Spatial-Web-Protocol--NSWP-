@@ -84,6 +84,12 @@ export function rollingSea(fx: WaterFX = {}): WaterFX {
   if (surf !== undefined) return rest;
   return { ...rest, surf: 60, ...(rest.still?.height ? {} : { still: { ...waves.Ocean } }) };
 }
+/** How much of the light each metre of water takes, for a clarity in percent. The shaders have the same line. */
+const taken = (clarity: number) => 3.8 + (0.105 - 3.8) * Math.sqrt(clarity / 100);
+/** The depth fade in tenths of a metre: how deep the water is where 95 of 100 parts are the deep colour. */
+export const fadeDepth = (clarity: number) => Math.round(30 / taken(clarity));
+export const fades = { least: fadeDepth(0), most: fadeDepth(100) };
+export const clarityFor = (tenths: number) => Math.round(100 * Math.min(1, Math.max(0, (3.8 - 30 / tenths) / 3.695)) ** 2);
 export type WaterFX = {
   clarity?: number;
   edge?: number;
@@ -92,6 +98,10 @@ export type WaterFX = {
   debris?: "Pebbles" | "Shells" | "Driftwood" | "Mixed";
   /** Waves that come in and break on the beach, in percent. Set at all, the sea rolls the new way. */
   surf?: number;
+  /** Where the waves go, in degrees. Without it they follow the wind. */
+  heading?: number;
+  /** How steep the crests of the rolling sea are, in percent. Without it, 50. */
+  steep?: number;
   still?: Waves;
   current?: Waves;
   bed?: Mineral;
@@ -197,13 +207,17 @@ export function coatings(p: Finishes) {
   }
   if (p.waterFX !== undefined) {
     const w = p.waterFX;
-    keys(w, ["shore", "bed", "still", "current", "clarity", "edge", "reach", "scatter", "surf", "debris"]);
+    keys(w, ["shore", "bed", "still", "current", "clarity", "edge", "reach", "scatter", "surf", "heading", "steep", "debris"]);
     out.waterFX = {};
-    for (const k of ["clarity", "edge", "reach", "scatter", "surf"] as const)
+    for (const k of ["clarity", "edge", "reach", "scatter", "surf", "steep"] as const)
       if (w[k] !== undefined) {
         bounds(w[k]);
         out.waterFX[k] = w[k];
       }
+    if (w.heading !== undefined) {
+      bounds(w.heading, 0, 359);
+      out.waterFX.heading = w.heading;
+    }
     if (w.debris !== undefined) {
       check(["Pebbles", "Shells", "Driftwood", "Mixed"].includes(w.debris));
       out.waterFX.debris = w.debris;
