@@ -28,6 +28,21 @@ const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, got === und
 try {
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 }, serviceWorkers: "block" });
   await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
+  // Every drawing context the page makes, and each one lost or back: a frame of the made-up headset throws on a lost one.
+  await ctx.addInitScript(() => {
+    const kept = window.__contexts = { made: 0, log: [] }, say = (n, what, more = "") => kept.log.push([Math.round(performance.now()), n, what, more]);
+    const get = HTMLCanvasElement.prototype.getContext, known = new WeakMap();
+    const watch = (canvas, gl) => {
+      if (!gl || known.has(gl)) return gl;
+      const n = ++kept.made; known.set(gl, n); say(n, "made", canvas.width + "x" + canvas.height + (canvas.isConnected ? " on the page" : " off the page"));
+      canvas.addEventListener("webglcontextlost", (e) => say(n, "LOST", (canvas === document.querySelector("canvas") ? "the world's own; " : "") + (e.statusMessage ?? "")));
+      canvas.addEventListener("webglcontextrestored", () => say(n, "back"));
+      const ext = gl.getExtension.bind(gl);
+      gl.getExtension = (name) => { const got = ext(name); if (got && /lose_context/i.test(name) && !got.told) { got.told = true; const lose = got.loseContext.bind(got); got.loseContext = () => { say(n, "let go", Error().stack.split("\n").slice(2, 4).join(" ").slice(0, 200)); lose(); }; } return got; };
+      return gl;
+    };
+    HTMLCanvasElement.prototype.getContext = function (kind, ...a) { const gl = get.call(this, kind, ...a); return /webgl/.test(kind) ? watch(this, gl) : gl; };
+  });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
@@ -38,7 +53,8 @@ try {
     if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, body: "not here" });
     return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: url.pathname === "/app.js" ? opened(readFileSync(on, "utf8")) : readFileSync(on) });
   });
-  const page = await ctx.newPage(), errors = [];
+  const page = await ctx.newPage(), errors = [], browserSaid = [];
+  page.on("console", (m) => { if (/webgl|context|gpu/i.test(m.text())) browserSaid.push(m.text().slice(0, 220)); });
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const ev = (f, a) => page.evaluate(f, a);
   const until = async (f, ms) => { for (const end = Date.now() + ms; ; await page.waitForTimeout(100)) { const g = await Promise.resolve().then(f).catch(() => null); if (g || Date.now() > end) return g; } };
@@ -94,6 +110,8 @@ try {
   const start = await water();
   check("undone stroke by stroke and then the mend: the world that was opened", start.hash === left.hash, start);
   check("no page errors", !errors.length, errors);
+  const contexts = await ev(() => window.__contexts.log); console.log("     drawing contexts (ms, which, what):", JSON.stringify(contexts)); if (browserSaid.length) console.log("     the browser said:", JSON.stringify(browserSaid.slice(0, 12)));
+  check("the world's own drawing context was never lost", !contexts.some(([, , what, more]) => what === "LOST" && more.startsWith("the world's own")));
 } finally { await browser.close(); }
 console.log(bad ? "bad " + bad : "all good");
 process.exit(bad ? 1 : 0);

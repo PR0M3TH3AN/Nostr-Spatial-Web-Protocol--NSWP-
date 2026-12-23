@@ -52,3 +52,8 @@ teleporting, and one can stand on it. Pebbles stay as they are. Moving or removi
 on a map with many rocks is measured.
 
 To check beside it: which other things that Forge scatters have no collision.
+
+**Built 2026-12-23, not live yet** (branch `claude/forge-solid-rocks`). Rocks taller than 30 cm use their own drawn shape. Tried
+in a made-up headset on Bellwater: walked into tall ones, stepped onto a low one, landed on a big one. One step's question costs
+0.05 ms beside a rock on the laptop, 0.01 of it the rocks'. The other scattered things: tree trunks already stop a player, and what
+lies on beaches (shells, pebbles, driftwood) is at most 14 cm high, so one steps over it. Left: a try on a Quest.

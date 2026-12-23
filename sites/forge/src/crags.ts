@@ -9,7 +9,7 @@ import type { Mark } from "./voxel/studio.js";
 type Bed = (x:number,z:number,ceiling:number)=>number;
 type Stone = {mark:number;id:number;x:number;z:number;scale:number};
 type Cluster = {box:T.Box3; far:boolean};
-type Piece = {stone:Stone;box:T.Box3;visible:boolean;start:number;end:number;cluster:Cluster;coarse:Uint16Array};
+type Piece = {stone:Stone;box:T.Box3;solid:boolean;visible:boolean;start:number;end:number;cluster:Cluster;coarse:Uint16Array};
 
 // Use the same positions, wetness and normals at both distances. Sample the
 // shoulder as well as the crown so the facets don't turn into pointed cones.
@@ -31,6 +31,11 @@ function distantIndices(base:number,count:number,rings:number){
   }
   return new Uint16Array(ids);
 }
+// A stone showing less than this above its bed (m) is shingle: feet pass over it.
+const SHINGLE=.3;
+// The body's radius and the step a person takes without climbing (m), as at walls and floors.
+const BODY=.23, STEP=.501;
+const rim=[[0,0],...Array.from({length:8},(_,i)=>[BODY*Math.cos(i*Math.PI/4),BODY*Math.sin(i*Math.PI/4)])];
 // Keep the original batch budget. Spend it mostly on large silhouettes.
 const triangleLimit=9792;
 const palette=[0x787269,0x6d7176,0x666256,0x706c6a,0x50565b,0x666c69];
@@ -84,7 +89,7 @@ class Batch {
   indices:number[]=[];
   pieces:Piece[]=[];
   clusters=new Map<number,Cluster>();
-  add(stone:Stone,height:number,level:number,radius:number,rise:number,yaw:number,random:()=>number){
+  add(stone:Stone,bed:number,height:number,level:number,radius:number,rise:number,yaw:number,random:()=>number){
     const base=this.xyz.length/3,start=this.indices.length;
     const box=new T.Box3(),point=new T.Vector3();
     // Reserve enough for every remaining small stone. Vary tessellation
@@ -142,7 +147,7 @@ class Batch {
     let cluster=this.clusters.get(key);
     if(!cluster)this.clusters.set(key,cluster={box:new T.Box3(),far:false});
     cluster.box.union(box);
-    this.pieces.push({stone,box,visible:true,start,end:this.indices.length,cluster,coarse:distantIndices(base,count,rings)});
+    this.pieces.push({stone,box,solid:box.max.y-bed*.001>=SHINGLE,visible:true,start,end:this.indices.length,cluster,coarse:distantIndices(base,count,rings)});
   }
 }
 
@@ -232,7 +237,7 @@ function* grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,p
       const median=a+b+c-Math.min(a,b,c)-Math.max(a,b,c);
       seated=Math.max(median,h-tall*.48);
     }
-    batch.add({mark,id,x,z,scale},seated,level,wide,tall,yaw,random);
+    batch.add({mark,id,x,z,scale},h,seated,level,wide,tall,yaw,random);
   }
 }
 
@@ -391,6 +396,53 @@ export class Crags {
     this.vertical.origin.set(x*.001,top*.001,z*.001);
     const d=this.trace(this.vertical,false);
     return d===undefined?-Infinity:top-d*1000;
+  }
+  // The drawn stone's own top over one point (m), or -Infinity beside it. The full
+  // shape at every distance, so what stops a body never changes with the view.
+  private top(p:Piece,x:number,z:number){
+    const {min,max}=p.box;
+    if(x<min.x||x>max.x||z<min.z||z>max.z)return -Infinity;
+    const at=this.mesh!.geometry.attributes.position.array,ix=this.full;
+    let top=-Infinity;
+    for(let i=p.start;i<p.end;i+=3){
+      const a=3*ix[i],b=3*ix[i+1],c=3*ix[i+2];
+      const ax=at[a]-x,az=at[a+2]-z,bx=at[b]-x,bz=at[b+2]-z,cx=at[c]-x,cz=at[c+2]-z;
+      const u=bx*cz-bz*cx,v=cx*az-cz*ax,w=ax*bz-az*bx,area=u+v+w;
+      if(!area||(area>0?u<0||v<0||w<0:u>0||v>0||w>0))continue;
+      top=Math.max(top,(u*at[a+1]+v*at[b+1]+w*at[c+1])/area);
+    }
+    return top;
+  }
+  private highest(p:Piece,x:number,z:number){
+    let top=-Infinity;
+    for(const [dx,dz] of rim)top=Math.max(top,this.top(p,x+dx,z+dz));
+    return top;
+  }
+  /** The highest stone one can stand on over (x, z), no higher than `limit` (m), or -Infinity. */
+  floor(x:number,z:number,limit:number){
+    let floor=-Infinity;
+    if(this.mesh?.visible)for(const p of this.pieces){
+      if(!p.solid)continue;
+      const top=this.top(p,x,z);
+      if(top<=limit&&top>floor)floor=top;
+    }
+    return floor;
+  }
+  /** Whether a body with its feet at (x, feet, z) is clear of every stone too high to step onto (m). */
+  clear(x:number,feet:number,z:number,height:number,from?:{x:number;z:number}|null){
+    if(!this.mesh?.visible)return true;
+    for(const p of this.pieces){
+      const {min,max}=p.box;
+      if(!p.solid||max.y<=feet+STEP||min.y>=feet+height||
+        x<min.x-BODY||x>max.x+BODY||z<min.z-BODY||z>max.z+BODY||this.highest(p,x,z)<=feet+STEP)continue;
+      // A stone set down on somebody, or sculpted up round them, lets them step out.
+      if(from){
+        const mx=(min.x+max.x)/2,mz=(min.z+max.z)/2;
+        if((from.x-mx)**2+(from.z-mz)**2<(x-mx)**2+(z-mz)**2&&this.highest(p,from.x,from.z)>feet+STEP)continue;
+      }
+      return false;
+    }
+    return true;
   }
   find(mark:number,id:number){
     return this.pieces.find(p=>p.stone.mark===mark&&p.stone.id===id);

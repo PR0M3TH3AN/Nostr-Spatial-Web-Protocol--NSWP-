@@ -1334,6 +1334,11 @@ export class Blockout {
     }
     return this.sketches.clear(x,y+0.025,z,y+head+0.12,FOOT);
   }
+  // For somebody walking: the walls, and the stones along rivers and falls. Plants ask only for
+  // the walls, so nothing that grows today moves.
+  bodyClear(x:number,y:number,z:number,head:number,from?:{x:number;z:number}|null) {
+    return this.clear(x,y,z,head)&&this.water.crags.clear(x,y,z,head,from);
+  }
   get hasRoof() { return !!this.roofs.cap.count || this.sketches.hasRoof; }
   // Inspection only. Keep the colliders, support and authored room intact.
   groundCutaway=false;
