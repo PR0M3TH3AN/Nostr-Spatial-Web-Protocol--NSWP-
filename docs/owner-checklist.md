@@ -3,7 +3,7 @@
 Everything that waits on the owner, in one place. Each point says what it is, why it matters, exactly what to do, and what
 follows. The orchestrator keeps it current. Nothing secret is written here.
 
-Last updated: 2026-12-23, 12:00. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
+Last updated: 2026-12-23, 12:20. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
 While you are busy, the rest goes on without you.
 
 ## In the headset, next time you wear it (about 30 minutes)
@@ -113,9 +113,6 @@ You never type an address on the Quest: each step names the menu or button.
 - [ ] **10. Seven early orders of 100 sats in one of your stores: your own tests, or real buyers?** They are paid but were never marked as
   delivered. If they were yours, we close the matter. If they were real people, sending the sats back is yours to do, and the
   orchestrator gives you the days and what is known of each. No session sends money.
-- [ ] **11. Should other people be able to install the `tessera` command?** Tessera is our shop window for agents' skills. Its web
-  page is public; the small program that installs a skill with one command isn't. With a yes, the Tessera session prepares it and
-  shows you what becomes public before anything goes out. With a no, people go on using the web page, and nothing breaks.
 
 ## Not ready yet, nothing to do
 
@@ -126,9 +123,30 @@ You never type an address on the Quest: each step names the menu or button.
 
 The older Quest checks are all in [owner-quest-checks.md](owner-quest-checks.md). They wait as long as you like.
 
+## Decided for you, 2026-12-23
+
+You wrote: "Try to make as many decisions for me to keep things moving. Try to answer in the way I would. Keep user experience and
+the overall vision in mind." These are the orchestrator's decisions, not your words. Say so if you'd like one of them otherwise.
+
+- [x] **Each session may read its own app's figures in BitPulse.** For that, 15 reading keys are made on your laptop, one per session. A
+  key opens nothing until it is allowed on BitPulse's page, for 90 days, and can be taken back there.
+- [x] **Signing in from VR with your phone: one Allow, on the phone.** No trip out of VR. "Inside VR" stays a choice of its own on that
+  screen and is never ticked beforehand. Not built to the end yet; you try it once on the Quest when it is live.
+- [x] **BitUnlock gets one small table** that notes each run of its nightly check: two times and four counts, no names or amounts.
+- [x] **Other people will be able to install the `tessera` command.** It is being prepared. You see what becomes public before it goes out.
+- [x] **BitBrowser for Linux and Windows:** the Index is the first headset, after the Quest's speed tests. Archives go on the desktop's
+  spare drive.
+- [x] **BitRelay's counts on its front page** go live, with a notice first, once they have passed their checks.
+
+Still yours: money and prices; your main keys and passwords; terms, licences and promises in your name; deleting for good; and what
+only you can see or try.
+
 ## Answered
 
 2026-12-23, around midday:
+
+- [x] The desktop has cleared 65 old test copies, 55 GB, before the engine build; both computers' Agents helpers may be updated, and the
+  desktop gets a third relay as a reserve ("Yes to both").
 
 - [x] BitRelay takes 120 private messages a minute from one home, 20,000 a day; live since 16:44 UTC ("Yes, go live").
 - [x] BitPulse's three updates may go live, each once it is ready ("Yes, all of it"). The first is on its way.
