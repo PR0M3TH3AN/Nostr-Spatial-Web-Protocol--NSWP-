@@ -69,6 +69,9 @@ before:
 | The back up, 10 cm across | 4 | 12% | 100% | yes |
 | The back up, 10 cm across | 6 | 11 to 12% | 100% | yes |
 
+In 304 arm poses on both arms, the 244 where 0.176.0's menu covered neither button have it in the same place, to the last digit; in
+the other 60 both buttons are free now.
+
 Not at 100%: the arm turned 15° across with the palm up (98%), and the back of the hand rolled between those and the owner's
 drawing (78 to 90% for the arch).
 

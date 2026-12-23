@@ -143,6 +143,24 @@ describe("the open menu on the side of the hand that presses", () => {
         for (let keys = 1; keys <= 6; keys++) expect((await worn(side, keys, arm)).measure(), `${keys} keys`).toEqual(ALL);
       });
 
+  it("the arch puts BitPortal's menu away in one press, from any of its tabs; the world's it first gives way to BitPortal's", async () => {
+    const { con } = await worn("left", 4, PALM_UP(0.1));
+    const tabs = con.describe().sections;
+    expect(tabs.length).toBeGreaterThan(1);
+    for (const tab of tabs) {
+      if (!con.open) con.press("open");
+      con.pressLabelled(tab);
+      con.press("open");
+      expect(con.open, tab).toBe(false);
+    }
+    con.press("world");
+    expect([con.open, con.describe().buttons.includes("Rifle")]).toEqual([true, true]);
+    con.press("open");
+    expect([con.open, con.describe().buttons.includes("Rifle")]).toEqual([true, false]);
+    con.press("open");
+    expect(con.open).toBe(false);
+  });
+
   it("doesn't slide while it is open: not as the bar grows, nor as the arm turns and comes back", async () => {
     const w = await worn("left", 4, PALM_UP(0.1));
     const off = () => w.con.group.worldToLocal(w.middle("nswp-arch")).x;
