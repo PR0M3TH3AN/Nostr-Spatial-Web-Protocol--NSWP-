@@ -53,7 +53,7 @@ function setup(frameRate?: number, every = 14, href = "https://forge.bitblocks.n
   const kit = { scene: new Scene(), head, controls, monitor, editorXR: () => xr, editingBlocked: vi.fn(() => false) };
   const forge = {
     displays: { comparison: undefined as undefined | (() => void) },
-    startTest: undefined as undefined | ((order: boolean) => boolean),
+    startTest: undefined as undefined | ((order: boolean, size?: never) => boolean),
     blockout: { planting: { lowPoly: false } },
     published: true,
     ready: true,
@@ -191,6 +191,8 @@ it("starts without a press for a test chosen under My Worlds, and runs again fro
   expect(kit.controls.signal).toHaveBeenCalledTimes(1);
   expect(forge.startTest!(false)).toBe(false);
   expect(said(item("-rerun") as never)).toBe("Run it again · 90 s");
+  // The word about Agents belongs to the smaller-picture test alone.
+  expect(item("-agents").hidden()).toBe(true);
   press("-rerun");
   expect([running(), item("-verdict").hidden()]).toEqual([true, true]);
   // Stopped: nothing goes, and it says so where Run it again is.
@@ -502,4 +504,70 @@ it("is offered to nobody in a real headset", () => {
   const { entries, press } = setup(72);
   press("-cancel");
   expect([entries["forge-steps"].hidden(), loadTest.offered(false), loadTest.send]).toEqual([true, false, false]);
+});
+
+/** The headset's picture as this page draws it. */
+function sized(parts: unknown[] | undefined, o: { gpu?: boolean; width?: number } = {}) {
+  const w = stepped({ gpu: o.gpu }), kept = new Map<string, string>(), assign = vi.fn(), reload = vi.fn();
+  vi.stubGlobal("sessionStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+  vi.stubGlobal("location", Object.assign(new URL("https://forge.bitblocks.network/?example=stress640"), { assign, reload }));
+  vi.stubGlobal("history", { state: null, replaceState: vi.fn() });
+  const nswp = (globalThis as unknown as { nswp: { gpuTime: (s: number) => Promise<object | null> } }).nswp, ask = nswp.gpuTime;
+  nswp.gpuTime = async (s) => { const said = await ask(s); return said && { ...said, ...(o.width && { width: o.width, height: o.width * 1760 / 1680 }) }; };
+  return { ...w, assign, reload, begin: () => w.forge.startTest!(false, parts as never), next: () => JSON.parse(kept.get("forge:quest-test")?.replace(/^size \d+ /, "") ?? "null") };
+}
+
+it("measures three pictures on three pages, hands each on, and answers on the last, which sends one result", async () => {
+  let parts: unknown[] = [];
+  for (const width of [1680, 1260]) {
+    const w = sized(parts, { width });
+    expect([w.begin(), said(w.item() as never)]).toEqual([true, "Stop smaller-picture test"]);
+    await vi.advanceTimersByTimeAsync(45000);
+    expect([w.running(), w.forge.benchmarkLanding.mock.calls.map((a) => a[2]).length, w.forge.frameBudget.holding, w.calls]).toEqual([false, 3, false, ["start", "end after"]]);
+    // The next part has this page's own address: only loading it anew opens it.
+    expect([w.reload.mock.calls.length, w.assign.mock.calls.length]).toEqual([1, 0]);
+    expect(w.kit.controls.say).toHaveBeenLastCalledWith(width === 1680 ? "Part 1 of 3 is done. The next one opens by itself and looks blurrier on purpose." : "Part 2 of 3 is done. The next one opens by itself, sharp again.");
+    parts = w.next();
+    expect(parts).toHaveLength(width === 1680 ? 1 : 2);
+    vi.useRealTimers();
+  }
+  const last = sized(parts, { width: 1680 });
+  expect(last.begin()).toBe(true);
+  await vi.advanceTimersByTimeAsync(45000);
+  expect([last.running(), last.showing(), last.reload.mock.calls.length, post.mock.calls.length, last.next()]).toEqual([false, true, 0, 0, null]);
+  // Nobody has said which Quest this is: the result waits for that one press.
+  Object.values(last.entries).find((e) => e.id.includes("-share-") && (e as unknown as { label: string }).label === "Quest 3S")!.act();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(post).toHaveBeenCalledTimes(1);
+  const [to, how] = post.mock.calls[0], body = JSON.parse(how.body as string);
+  expect(to).toMatch(/\/v1\/automatic$/);
+  expect(body).toMatchObject({ v: 9, test: "size", width: 1680, load: null });
+  expect([body.parts.length, body.sizeSteps.length]).toEqual([3, 9]);
+  expect(said(last.item("-verdict") as never)).toBe("Not the pixels: 44% fewer of them take 0% less graphics work at the fires.");
+  expect(said(last.item("-order-3") as never)).toBe("Pictures: 1680 × 1760, 1260 × 1320 and 1680 × 1760");
+  expect(last.item("-disturbed").hidden()).toBe(true);
+  last.press("-save");
+  expect([last.save.mock.calls[0][1], last.save.mock.calls[0][0].parts.length]).toEqual(["forge-smaller-picture-640.json", 3]);
+  // Again from the first page, never on this one.
+  expect(said(last.item("-rerun") as never)).toBe("Run it again · 3 min");
+  expect(said(last.item("-agents") as never)).toBe("Opened Agents since? Close BitBrowser completely and open it again first.");
+  last.press("-rerun");
+  expect([last.running(), last.reload.mock.calls.length]).toEqual([false, 1]);
+});
+
+it("hands nothing on when a part is stopped, can't be timed or no longer fits the first", async () => {
+  const cut = sized([]);
+  cut.begin();
+  await vi.advanceTimersByTimeAsync(5000);
+  cut.press();
+  await vi.advanceTimersByTimeAsync(12000);
+  expect([cut.running(), cut.reload.mock.calls.length, cut.next(), said(cut.item("-status") as never)]).toEqual([false, 0, null, "Smaller-picture test stopped at fires · discarded"]);
+  const none = sized([], { gpu: false });
+  none.begin();
+  await vi.advanceTimersByTimeAsync(10000);
+  expect([none.next(), said(none.item("-status") as never)]).toEqual([null, "Smaller-picture test stopped · discarded · This browser can't time graphics. Use BitBrowser"]);
+  const other = sized([{ build: "c".repeat(32) }]);
+  other.begin();
+  await vi.advanceTimersByTimeAsync(45000);
+  expect([other.next(), said(other.item("-status") as never)]).toEqual([null, "Smaller-picture test stopped · discarded · Between the parts Forge was updated"]);
 });

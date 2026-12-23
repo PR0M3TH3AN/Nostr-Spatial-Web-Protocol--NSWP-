@@ -2,6 +2,7 @@
 // result sent by itself. Sealed: every host but Forge is refused, and what would have gone is read here instead.
 // node --import tsx trials/forge-quest-tests.mjs      (after building Forge; DIST=<folder> for another build)
 // With --order: only the drawing order test, from its row to its result. About three minutes.
+// With --size: only the smaller-picture test: one press, three pages, and the picture's size on each. About four minutes.
 // With --nature: only "Trees, land and sea", from its row to what it would send. About two and a half minutes. REPORT=<file> keeps the body.
 // With --sculpt: only the sculpting test. About a minute.
 // With none: sculpting, the speed test and its switch, and the empty room.
@@ -98,7 +99,7 @@ try {
     return says;
   };
   const close = async () => { console.log("     refused hosts:", [...refused].join(" ") || "none"); check("no page errors", !errors.length, errors.join(" ; ")); console.log(bad ? "bad " + bad : "all good"); process.exitCode = bad ? 1 : 0; };
-  await forge(process.argv.includes("--order") ? "?tests=all" : "");
+  await forge(process.argv.includes("--order") || process.argv.includes("--size") ? "?tests=all" : "");
   check("nothing hangs in front of them as VR begins", !(await panels()).length, (await panels()).join()); await pic("1-opening");
   if (process.argv.includes("--order")) {
     await choose("Drawing order · BitBrowser only");
@@ -119,6 +120,42 @@ try {
     check("both places in all three orders, there and back", orders.join(" ") === "00 10 12 10 00 10 12 10 00", orders.join(" "));
     check("a verdict, a line for each place and one for the clock", !!told.verdict && /^Fires: today \d/.test(told["order-0"]) && /^Ridge: today \d/.test(told["order-1"]) && !!told["order-2"], JSON.stringify(told));
     check("a made-up headset has no graphics figures, so nothing is sent, and it says so", !told["share-send"] && !told["share-status"] && /^Nothing is sent/.test(told.disturbed ?? "") && sends === 0, String(sends));
+    await close(); await browser.close(); process.exit();
+  }
+  if (process.argv.includes("--size")) {
+    // What each page asks of the headset: the picture's share of the full size, from the layer it makes.
+    await ctx.addInitScript(() => {
+      window.__sizes = [];
+      const Layer = window.XRWebGLLayer;
+      if (Layer) window.XRWebGLLayer = new Proxy(Layer, { construct(of, [session, gl, how]) { window.__sizes.push(how?.framebufferScaleFactor ?? 1); return new of(session, gl, how); } });
+      const make = window.XRWebGLBinding?.prototype.createProjectionLayer;
+      if (make) window.XRWebGLBinding.prototype.createProjectionLayer = function (how) { window.__sizes.push(how?.scaleFactor ?? 1); return make.call(this, how); };
+    });
+    const first = (await items()).map(([id, label]) => [id, label]), line = first.findIndex(([id]) => id === "fg-test-size-first");
+    check("what to do first stands right above the test", first[line]?.[1].endsWith("Close BitBrowser completely and open it again first. Don't open Agents before the test.") && first[line + 1]?.[0] === "fg-test-size", JSON.stringify(first.slice(line, line + 2)));
+    await shown("my-worlds"); await scroll("Smaller picture · BitBrowser only", "Save as"); await page.waitForTimeout(500); await pic("size-row"); await rest();
+    await choose("Smaller picture · BitBrowser only");
+    const seen = new Set(), asked = [];
+    for (let part = 1; part <= 3; part++) {
+      check("part " + part + ": its own page", await until(() => ev(() => location.search === "?example=stress640" && !window.__part), 90000)); await ev(() => { window.__part = true; });
+      check("part " + part + ": it is ready", await ready());
+      if (!await until(() => ev(() => window.__nswpTest?.state?.xr === "presenting"), 8000)) { await enter(); console.log("     VR had to be pressed again"); }
+      await rest(); asked.push(await ev(() => window.__sizes.at(-1)));
+      const waits = await until(async () => { for (const p of await panels()) seen.add(p); return (await row("forge-route")) === "Stop smaller-picture test"; }, 60000);
+      check("part " + part + ": it begins by itself", !!waits, String(await row("forge-route"))); await page.waitForTimeout(6000); await pic("size-" + part);
+      if (part === 3) break;
+      const on = await until(() => ev(() => !window.__part || window.__nswpTest.controls.view().sections.flatMap((s) => s.items).some((i) => i.id === "forge-route-stopped" && / stopped/.test(i.label)) && "stopped"), 90000);
+      check("part " + part + ": it ends and opens the next page", on === true, on === true ? "" : String(await row("forge-route-stopped")));
+      if (on !== true) { await close(); await browser.close(); process.exit(1); }
+    }
+    const told = await ends(seen, 90000); await pic("size-result");
+    console.log("     it says:", JSON.stringify(told, null, 1)); console.log("     sizes asked of the headset:", asked.join(" "));
+    const ids = (await items()).map(([id]) => id);
+    check("a word about Agents stands right above Run it again", /^Opened Agents since\?/.test(told.agents ?? "") && ids.indexOf("forge-route-agents") + 1 === ids.indexOf("forge-route-rerun"), told.agents);
+    check("full, three quarters, full", asked.join(" ") === "1 0.75 1", asked.join(" "));
+    check("a verdict, a line for each view and one for the pictures", !!told.verdict && ["Fires", "Falls", "Return"].every((name, i) => told["order-" + i]?.startsWith(name + ": ")) && told["order-3"]?.startsWith("Pictures: "), JSON.stringify(told));
+    check("a made-up headset has no graphics times, so nothing is sent, and it says so", sends === 0 && !told["share-send"] && !told["share-status"] && /^Nothing is sent: /.test(told.disturbed ?? ""), String(sends));
+    check("nothing is left for another page", await ev(() => sessionStorage.getItem("forge:quest-test")) === null);
     await close(); await browser.close(); process.exit();
   }
   if (process.argv.includes("--nature")) {
