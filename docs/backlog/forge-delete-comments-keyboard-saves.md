@@ -1,0 +1,60 @@
+# The Forge: delete what is chosen, comments to agents, notes by voice, the keyboard, and saves in order
+
+- **Asked:** 2026-12-23, by the owner, from the Agents panel:
+  - "we need to have a way to delete items selected like walls."
+  - "also we need to intigrate bitagents sessions as a destination for the forge spacial comments.. and adding a voice to text or
+    text or audio note needs to be much esier. also the keyboard in th forge and bitportal menues needs lots of work."
+  - "and saving larg worlds needs to be much more reliable and better organized. each word needs its own subfoled in worlds and maybe
+    even version or checkpoint sub sub folders."
+- **Who:** the Forge session for 1, 2, 3 and 5. BitAgents for the receiving end of 2. The NSWP builder for 4 (the keyboard is the
+  kit's, so BitPortal and every world get it). BitLogin for the folders in 5, if its Files is where they are kept.
+- **State (2026-12-23):** asked. Not started.
+- **Related:** [agents-spatial-comments](agents-spatial-comments.md), [forge-agents-build-too](forge-agents-build-too.md),
+  [vr-chat-paste-and-links](vr-chat-paste-and-links.md), [forge-find-missing-worlds](forge-find-missing-worlds.md),
+  [forge-what-my-level-is-made-of](forge-what-my-level-is-made-of.md).
+
+## 1. Delete what is chosen
+
+Today (read in the code): an opening in a wall, a sign, a volume, a river rock and a region each have a button to remove them. For a
+chosen room or wall no such button was found.
+
+- One **Delete** for whatever is chosen, always in the same place, on a flat screen and in VR. On a keyboard also the Delete key, and
+  never while somebody types.
+- One Undo brings all of it back.
+- To settle: a room is one piece with four walls. Deleting one wall leaves the room open on that side. What hangs on the wall (doors,
+  windows, signs) goes with it, is counted before, and comes back with Undo.
+
+## 2. Comments go to an agent's session
+
+- **Send to** in a comment offers the person's BitAgents sessions beside today's ways, and remembers the last one chosen.
+- The comment carries its line, the place, the picture and the version of the world, as [planned](agents-spatial-comments.md). The
+  answer appears at the same spot.
+
+## 3. A note in one press
+
+Today a voice note depends on the browser's own speech recognition. Where it has none, the Forge tells the person to leave VR and use
+the system's microphone. There is no sound recording as a note.
+
+- Point, press, speak, let go: done. Typing is the second choice, never the first step.
+- Three kinds from the same button: speech as text, a sound recording, typed text. With no speech recognition the recording is
+  kept, so nothing said is lost.
+- The microphone is asked for once and carries on, as elsewhere.
+
+## 4. The keyboard
+
+"Needs lots of work", in the Forge's and BitPortal's menus. The owner is asked what goes wrong first (missed keys, size, place,
+speed). Until then: list every place in both where one types in VR, and what each one shows.
+
+## 5. Large worlds save reliably, in order
+
+- **Reliable first:** find where a large save fails (which part, which server, how big) from real saves before changing anything. A
+  save goes on where it stopped, says plainly what is safe and what is not, and never replaces the good one before the new one is whole.
+- **A folder for each world** under Worlds, with the world's name. In it a folder for each version or checkpoint, with its date.
+  Unchanged pieces are kept once and shown in each version, so ten versions don't cost ten times the room.
+- **A checkpoint** is a version with a name, made by one press, and never cleared away by itself.
+- Worlds saved before open unchanged. Moving old saves into folders is offered, not done unasked.
+
+## Order
+
+1 is small and comes first of these. 5 starts with finding the fault, because losing work is the worst of them. 3 and 2 go together:
+one comment window, made anew once. 4 runs beside them in the kit.
