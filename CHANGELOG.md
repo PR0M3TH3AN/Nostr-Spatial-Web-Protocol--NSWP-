@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A lasting terminal belongs to whoever opened it.** With `--tmux`, your home and each world you are building find their own terminals again, each counted by itself. The ones you have running stay your home's, under the names they had.
 - **Forge: a river painted out of a lake, into one or into the sea joins its water.** It used to run on as a deep trench at the height of the lake's bed. Worlds you have saved open as you left them.
 - **Forge can read worlds whose rivers, lakes and sea stay joined while you sculpt beside them** (world format 16): the lake keeps its level, a river runs down from the lake's edge without a drop, and a shore that is dug away becomes a slope. Making them, and one row that mends an older world, **Mend rivers and lakes**, are opened with the release after this one.
 - **Forge: the rocks along rivers and falls are solid.** Nobody walks, jumps, swims or teleports through one any more. You can stand on them, step onto low ones, and still walk straight over pebbles. A rock that you move or remove takes its solid shape with it.

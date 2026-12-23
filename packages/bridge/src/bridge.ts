@@ -6,6 +6,7 @@
  * Everything that decides whether a terminal opens is in `consider()`, in the
  * order the document gives it. Nothing is started before it has run.
  */
+import { createHash } from "node:crypto";
 import { hostname, userInfo } from "node:os";
 import { RTCPeerConnection, type RTCDataChannel } from "werift";
 import {
@@ -49,10 +50,11 @@ export interface BridgeOptions {
   relays: string[];
   /**
    * What a terminal runs: a shell, or one program. As a function, it is told
-   * which of the few places the terminal has (1, 2, …), so that each can be a
-   * lasting terminal of its own and be found again.
+   * which of the places of whoever opens it the terminal has (1, 2, …), and
+   * the world it is opened from, or nothing for the home: so that each can be
+   * a lasting terminal of its own and be found again (`lastingTerminal`).
    */
-  command: string[] | ((slot: number) => string[]);
+  command: string[] | ((slot: number, world?: string) => string[]);
   /** How many terminals may be open at once. Four unless told. */
   maxSessions?: number;
   /**
@@ -98,6 +100,16 @@ export interface Bridge {
   state(): { busy: "no" | "asking" | "connecting" | "open"; relays: number; opened: number; refused: number; sessions: number };
 }
 
+/**
+ * The name of a lasting terminal: whoever opened it, and its place. A home's are what they always were, so one that
+ * was running before is still found by its home. A world's carry its whole address, shortened: two never share one.
+ */
+export function lastingTerminal(slot: number, world?: string): string {
+  if (world === undefined) return `nswp-bridge-${slot}`;
+  const words = world.replace(/^https?:\/\//, "").replace(/[^a-z0-9]+/gi, "-").slice(0, 40);
+  return `nswp-bridge-world-${words}-${createHash("sha256").update(world).digest("hex").slice(0, 16)}-${slot}`;
+}
+
 const DEFAULT_ICE = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
 const CHUNK = 16 * 1024;
 const HIGH_WATER = 1024 * 1024;
@@ -119,8 +131,10 @@ export function createBridge(o: BridgeOptions): Bridge {
   let asking = false;
   interface Session {
     at: "connecting" | "open";
-    /** Which of the few places it has: 1, 2, … */
+    /** Which of its opener's places it has: 1, 2, … */
     slot: number;
+    /** The world that opened it; nothing for the home. */
+    world?: string;
     /** When its home was last heard from. */
     heard: number;
     end(why: string): void;
@@ -201,13 +215,14 @@ export function createBridge(o: BridgeOptions): Bridge {
     let over = false;
     let idle: NodeJS.Timeout | undefined;
     const started = Date.now();
-    // The lowest place that is free, so a terminal put away and opened again is the same one.
+    // The lowest place that is free among those of the same opener, so a terminal put away and opened again is the same one.
     let slot = 1;
-    while ([...sessions].some((x) => x.slot === slot)) slot++;
-    const mine: Session = { at: "connecting", slot, heard: Date.now(), end: (why) => end(why) };
+    while ([...sessions].some((x) => x.slot === slot && x.world === world)) slot++;
+    const mine: Session = { at: "connecting", slot, ...(world ? { world } : {}), heard: Date.now(), end: (why) => end(why) };
     sessions.add(mine);
-    const command = typeof o.command === "function" ? o.command(slot) : o.command;
+    const command = typeof o.command === "function" ? o.command(slot, world) : o.command;
     const label = most > 1 ? `Terminal ${slot}` : "Terminal";
+    const from = world ? `, from the world ${world}` : "";
 
     const end = (why: string) => {
       if (over) return;
@@ -219,7 +234,7 @@ export function createBridge(o: BridgeOptions): Bridge {
       terminal?.close();
       sessions.delete(mine);
       const minutes = Math.round((Date.now() - started) / 60000);
-      if (mine.at === "open") log(`${label} closed after ${minutes ? `${minutes} min` : "under a minute"}: ${why}.`);
+      if (mine.at === "open") log(`${label}${from && `${from},`} closed after ${minutes ? `${minutes} min` : "under a minute"}: ${why}.`);
       else log(`No terminal opened: ${why}.`);
       // Let the last frames leave before the connection goes.
       setTimeout(() => void pc.close().catch(() => undefined), 300).unref();
@@ -261,7 +276,7 @@ export function createBridge(o: BridgeOptions): Bridge {
       opened++;
       clearTimeout(waiting);
       touch();
-      log(`${label} open${world ? `, from the world ${world}` : ""}. Running ${command.join(" ")}.`);
+      log(`${label} open${from}. Running ${command.join(" ")}.`);
       ch.send(JSON.stringify({ t: "ready", name: o.name ?? `${userInfo().username}@${hostname()}`, speech: !!o.transcribe }));
     };
 
