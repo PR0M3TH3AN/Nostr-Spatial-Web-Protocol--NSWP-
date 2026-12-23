@@ -28,7 +28,7 @@ export type Drawn = {
 };
 /** One view's graphics chip, from a browser that can read it (BitBrowser). */
 type Chip = { gpuMs: number | null; busy: number | null; MHz: number | null; stale: number | null; /** One-second readings it comes from. */ seconds: number | null };
-export type Measured = { drawn: Drawn; graphics: "page" | "bitbrowser" | null; chips: (Chip | null)[]; visit: Visit; load: Load | null; /** BitBrowser's switch for overlapped frames. Null is "not known", never "off". */ overlap?: boolean | null; /** The added-load test only. */ steps?: Steps };
+export type Measured = { drawn: Drawn; graphics: "page" | "bitbrowser" | null; chips: (Chip | null)[]; visit: Visit; load: Load | null; /** BitBrowser's switch for overlapped frames. Null is "not known", never "off". */ overlap?: boolean | null; /** How wide the headset draws the picture, in degrees from the middle of the left eye: left, right, up, down. */ angles?: Angles | null; /** The added-load test only. */ steps?: Steps };
 /** What the page knows of the visit a test ran in, as it began. */
 export type Visit = {
   /** How much softer the page asked for the edges of the view, 0 to 100; null where the browser has no such setting. */
@@ -74,7 +74,7 @@ function visitNow(xr: XR | undefined, tileSmoothing: boolean): Visit {
 }
 const smoothed = { inPlace: "edges smoothed inside the graphics chip", copy: "edges smoothed with an extra copy of the picture" };
 /** "12 minutes in VR before it · speed test 2 of this visit · …": the visit in plain words. */
-export function visitLine({ visit: v, drawn, overlap, steps }: Measured) {
+export function visitLine({ visit: v, drawn, overlap, angles, steps }: Measured) {
   return [
     v.vrMinutes === null ? "" : v.vrMinutes + (v.vrMinutes === 1 ? " minute" : " minutes") + " in VR before it",
     "speed test " + v.runInVisit + " of this visit",
@@ -83,6 +83,7 @@ export function visitLine({ visit: v, drawn, overlap, steps }: Measured) {
     drawn.resolve ? smoothed[drawn.resolve] : inBitBrowser() ? "" : "quick edge smoothing " + (v.tileSmoothing ? "offered" : "not offered") + " by the browser",
     // The added-load test says it in a line of its own.
     typeof overlap === "boolean" && !steps ? "overlapped frames " + (overlap ? "on" : "off") : "",
+    angles ? "picture " + (angles[0] + angles[1]) + "° wide and " + (angles[2] + angles[3]) + "° high an eye" : "",
   ].filter(Boolean).join(" · ");
 }
 
@@ -97,6 +98,15 @@ export function drawnNow(xr?: XR): Drawn {
   const sized = width !== null && height !== null;
   // The kit draws with antialias on, which three gives four samples on this route. The base layer's count is the browser's.
   return { route, width: sized ? width : null, height: sized ? height : null, samples: route === "projection" ? 4 : null, backend: null };
+}
+
+type Angles = [left: number, right: number, up: number, down: number];
+/** How far the left eye's picture reaches to each side, in whole degrees, as the headset set it for this visit. */
+export function viewAngles(xr?: XR): Angles | null {
+  const m = xr?.getSession() ? xr.getCamera?.()?.cameras?.[0]?.projectionMatrix?.elements : undefined;
+  if (!m) return null;
+  const angles = [(1 - m[8]) / m[0], (1 + m[8]) / m[0], (1 + m[9]) / m[5], (1 - m[9]) / m[5]].map((t) => whole((Math.atan(t) * 180) / Math.PI, 89, 1));
+  return angles.every((a) => a !== null) ? (angles as Angles) : null;
 }
 
 type Said = Record<string, unknown> | null;
@@ -142,12 +152,15 @@ export class DrawnRun {
   private readonly visit: Visit;
   private readonly parts: (Parts | null)[] = [];
   private under = false;
+  private angles?: Angles | null;
   /** Make it as the test begins. With `loops`, each view is a step of the added-load test, and its frames' parts are asked for too. */
   constructor(private readonly xr: XR | undefined, tileSmoothing = false, private readonly emulated = emulatedXR(), private readonly loops?: Pick<Steps, "loops" | "loopsFrom">) {
     this.visit = visitNow(xr, tileSmoothing);
   }
   /** Call as a view's frames start to be counted, with the whole seconds they are counted for. */
   start(seconds: number) {
+    // Once, with the first view: a headset keeps it for the whole visit.
+    this.angles ??= viewAngles(this.xr);
     const headset = !!this.xr?.getSession() && !this.emulated;
     this.asked = headset ? ask(seconds) : undefined;
     if (!headset) return;
@@ -196,15 +209,15 @@ export class DrawnRun {
   }
   /** One clock for the whole run: the browser's if it measured anything, with nothing where it didn't, else the page's own. */
   finish(rows: ReadoutRow[]): { rows: ReadoutRow[]; more: Measured } {
-    const drawn = { ...(this.page ?? nothing), ...known(this.told ?? nothing) }, { visit, load, overlap } = this;
+    const drawn = { ...(this.page ?? nothing), ...known(this.told ?? nothing) }, { visit, load, overlap, angles = null } = this;
     const steps = this.loops && { steps: { ...this.loops, vr: vrOf(this.working.vr), frameParts: this.parts.some((p) => p) ? this.parts : null, drawOrders: null } };
     // How long it listened is no figure of the chip's.
     if (this.chips.some((c) => c && [c.gpuMs, c.busy, c.MHz, c.stale].some((v) => v !== null)))
       return {
         rows: rows.map((r, i) => ({ ...r, gpuMs: this.chips[i]?.gpuMs ?? null })),
-        more: { drawn, graphics: "bitbrowser", chips: this.chips, visit, load, overlap, ...steps },
+        more: { drawn, graphics: "bitbrowser", chips: this.chips, visit, load, overlap, angles, ...steps },
       };
-    return { rows, more: { drawn, graphics: rows.some((r) => r.gpuMs !== null) ? "page" : null, chips: rows.map(() => null), visit, load, overlap, ...steps } };
+    return { rows, more: { drawn, graphics: rows.some((r) => r.gpuMs !== null) ? "page" : null, chips: rows.map(() => null), visit, load, overlap, angles, ...steps } };
   }
 }
 
@@ -296,6 +309,7 @@ export function speedReport(r: Readout, more: Measured, choice: { ran: Ran; keep
     // Both only as BitBrowser said them. Left out, they read as "not known".
     ...(headset && resolve && { resolve }),
     ...(headset && typeof more.overlap === "boolean" && { overlapFrames: more.overlap }),
+    viewAngles: more.angles ?? null,
     foveationAsked: more.visit.foveationAsked,
     tileSmoothing: more.visit.tileSmoothing,
     warmupS: Math.round(r.warmupS * 10),
@@ -341,7 +355,7 @@ export function stepsReport(r: Readout, more: Measured, choice: { ran: Ran }, bu
 export function orderReport(r: Readout, more: Measured, drawOrders: Order[] | null, choice: { ran: Ran }, build = runningBuild()) {
   const whole = drawOrders && more.graphics === "bitbrowser" && r.mapName === "bellwater640" && speedReport(r, more, { ...choice, keep: false }, build);
   if (!whole) return;
-  const { keep: _, rows: __, overlapFrames: ___, ...top } = whole;
+  const { keep: _, rows: __, overlapFrames: ___, viewAngles: ____, ...top } = whole;
   return { ...top, v: 8 as const, test: "order" as const, map: "bellwater640" as const, graphics: "bitbrowser" as const, drawOrders };
 }
 /** The smaller-picture test's: what is said of its first part, then each part's picture and its three views. */
@@ -349,7 +363,7 @@ export function sizeReport(r: Readout, more: Measured, parts: readonly SizePart[
   const sent = sizeSent(parts), [first] = parts;
   const whole = sent && r.mapName === "bellwater640" && speedReport(r, { ...more, drawn: first.drawn, visit: first.visit, graphics: "bitbrowser" }, { ...choice, keep: false }, build);
   if (!whole) return;
-  const { keep: _, rows: __, overlapFrames: ___, ...top } = whole;
+  const { keep: _, rows: __, overlapFrames: ___, viewAngles: ____, ...top } = whole;
   return { ...top, load: null as Load | null, v: 9 as const, test: "size" as const, map: "bellwater640" as const, graphics: "bitbrowser" as const, ...sent };
 }
 export type SizeReport = NonNullable<ReturnType<typeof sizeReport>>;
