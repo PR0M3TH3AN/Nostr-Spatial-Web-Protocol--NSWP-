@@ -72,6 +72,11 @@ try {
 
   await page.goto(WORLD + "/?recipe=/older.json");
   check("the older world is ready", await until(() => ev(() => window.__nswpTest?.state?.["forge-ready"] === true), 60000));
+  // On the desktop the graphics process drops the page's context some 25 ms after it is made and gives it back a second
+  // later (see hands-over-menu.mjs). Nobody is in VR yet, so that is said below and not judged; the trial goes on when it is back.
+  const live = () => ev(() => { const l = window.__contexts.log, last = (w) => l.map((e) => e[2]).lastIndexOf(w); return last("LOST") <= last("back"); });
+  check("the drawing context is there before VR", await until(live, 10000)); await page.waitForTimeout(300); await until(live, 10000);
+  const began = await ev(() => performance.now());
   await ev(() => { window.__xr.position.set(0, 1.6, 0); window.__xr.quaternion.set(-.05, -.8, -.08, .59); window.__nswpTest.controls.run("vr"); });
   check("in VR", await until(() => ev(() => window.__nswpTest?.state?.xr === "presenting"), 30000)); await page.waitForTimeout(1500); await settled();
   const left = await water();
@@ -111,7 +116,9 @@ try {
   check("undone stroke by stroke and then the mend: the world that was opened", start.hash === left.hash, start);
   check("no page errors", !errors.length, errors);
   const contexts = await ev(() => window.__contexts.log); console.log("     drawing contexts (ms, which, what):", JSON.stringify(contexts)); if (browserSaid.length) console.log("     the browser said:", JSON.stringify(browserSaid.slice(0, 12)));
-  check("the world's own drawing context was never lost", !contexts.some(([, , what, more]) => what === "LOST" && more.startsWith("the world's own")));
+  const lost = contexts.filter(([, , what, more]) => what === "LOST" && more.startsWith("the world's own"));
+  if (lost.some(([at]) => at < began)) console.log("     lost before VR began, by the machine: not judged");
+  check("the world's own drawing context was never lost once VR had begun", !lost.some(([at]) => at >= began), Math.round(began));
 } finally { await browser.close(); }
 console.log(bad ? "bad " + bad : "all good");
 process.exit(bad ? 1 : 0);
