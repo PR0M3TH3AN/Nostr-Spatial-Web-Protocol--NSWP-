@@ -46,6 +46,8 @@ export function addBroughtTerminals(o: BroughtTerminalsOptions): BroughtTerminal
   const { brought, controls } = o;
   const open: TerminalPanel[] = [];
   const backs = new Map<TerminalPanel, string>();
+  /** After a refresh, those whose turn hasn't come: another refresh meanwhile must not forget them. */
+  let waiting: Hung[] = [];
   const sessionKey = Uint8Array.from(brought.sessionKey.match(/../g)!.map((h) => parseInt(h, 16)));
   const expires = Number(brought.grant.tags.find((t) => t[0] === "expiration")?.[1] ?? 0);
   const ranOut = () => Date.now() / 1000 >= expires;
@@ -60,6 +62,7 @@ export function addBroughtTerminals(o: BroughtTerminalsOptions): BroughtTerminal
   const note = () => {
     try {
       const hung: Hung[] = open.map((term) => ({ place: term.panel.place(), look: term.panel.look, pin: term.panel.pin, cols: term.size.cols, ...(backs.has(term) ? { back: backs.get(term)! } : {}) }));
+      hung.push(...waiting.slice(0, EACH - hung.length));
       sessionStorage.setItem(OPEN, JSON.stringify(hung));
     } catch {
       /* after a refresh they are opened by hand */
@@ -76,6 +79,7 @@ export function addBroughtTerminals(o: BroughtTerminalsOptions): BroughtTerminal
       controls.say(`${EACH} terminals are open. Put one away first.`);
       return null;
     }
+    const had = typeof as?.back === "string" && /^[0-9a-f]{64}$/.test(as.back) ? as.back : undefined;
     try {
       const headset = o.presenting();
       const term = openTerminalPanel({
@@ -90,7 +94,7 @@ export function addBroughtTerminals(o: BroughtTerminalsOptions): BroughtTerminal
         ...(Array.isArray(as?.pin) ? { pin: as.pin as [number, number, number] } : {}),
         ...(o.accent !== undefined ? { accent: o.accent } : {}),
         presenting: o.presenting,
-        ...(typeof as?.back === "string" && /^[0-9a-f]{64}$/.test(as.back) ? { back: as.back } : {}),
+        ...(had ? { back: had } : {}),
         onBack(back) {
           if (back) backs.set(term, back);
           else backs.delete(term);
@@ -107,6 +111,8 @@ export function addBroughtTerminals(o: BroughtTerminalsOptions): BroughtTerminal
         },
       });
       open.push(term);
+      // Until the computer answers it is still what takes the program up again, after another refresh too.
+      if (had) backs.set(term, had);
       note();
       return term;
     } catch {
@@ -126,9 +132,14 @@ export function addBroughtTerminals(o: BroughtTerminalsOptions): BroughtTerminal
       return;
     }
     if (!hung.length || open.length) return;
+    waiting = [...hung];
     for (const h of hung) {
+      waiting.shift();
       const term = openOne(h);
-      if (!term) break;
+      if (!term) {
+        waiting = [];
+        break;
+      }
       // One question at the computer at a time.
       await new Promise<void>((done) => {
         const started = Date.now();

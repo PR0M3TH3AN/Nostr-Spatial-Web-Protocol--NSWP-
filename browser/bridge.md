@@ -137,6 +137,8 @@ A page that is refreshed, a connection that drops and a headset that falls
 asleep all end a page without a word. What its terminal was running goes on
 for 30 minutes (`--keep <minutes>`, 0 for not at all), and can be taken up
 again with its last lines. A close by the person's own press ends it at once.
+The Bridge on the computer has to know this too; with an older one a program
+ends with its page, as before.
 
 1. **`ready` gives the page a secret**, `back`: 64 hex characters, new each
    time. The page keeps it for its own tab and account, and puts it in no
