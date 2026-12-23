@@ -35,7 +35,7 @@ import { barWheel, overWorld } from "./bar-wheel.js";
 import { startingForm } from "../form.js";
 import { MARK } from "./mark.js";
 import { alpha as a, FAINT_KEY, lengths, scrollMore, SHEET_LOOK as LOOK } from "./sheet-look.js";
-import { wholeTabsBand } from "./tabs-whole.js";
+import { tabInSight, wholeTabsBand } from "./tabs-whole.js";
 
 /** The mark's own numbers, as the menu's styles take them (ui/mark.ts): the one shape, drawn from one place. */
 const T = MARK.tile;
@@ -782,7 +782,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   const tabsBack = el("button", { class: "more left", type: "button", "aria-label": "Earlier sections", hidden: "" }, "‹");
   const tabsOn = el("button", { class: "more right", type: "button", "aria-label": "More sections", hidden: "" }, "›");
   const tabbar = el("div", { class: "tabbar" }, tabsBack, tabs, tabsOn);
-  let tabsShowing = "";
+  const tabSight = tabInSight();
   /** What the card at the head of the list was last about, so a new one takes the list back to its top. */
   let cardShown = "";
   const tendTabs = () => {
@@ -804,9 +804,11 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     tabs.style.setProperty("-webkit-mask-image", mask);
   };
   const slideTabs = (by: number) => tabs.scrollBy({ left: by * Math.max(120, tabs.clientWidth * 0.6), behavior: controls.theme.motion ? "smooth" : "auto" });
-  tabsBack.addEventListener("click", () => slideTabs(-1));
-  tabsOn.addEventListener("click", () => slideTabs(1));
+  tabsBack.addEventListener("click", () => (tabSight.slid(), slideTabs(-1)));
+  tabsOn.addEventListener("click", () => (tabSight.slid(), slideTabs(1)));
   tabs.addEventListener("scroll", tendTabs, { passive: true });
+  // Slid by a finger. (Not asked of the scrolling itself: the menu's own sliding makes that too.)
+  tabs.addEventListener("touchmove", () => tabSight.slid(), { passive: true });
   // The window was made narrower or wider, or the text larger: what fits has changed.
   const tabsWatch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => tendTabs());
   tabsWatch?.observe(tabs);
@@ -814,7 +816,9 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   tabbar.addEventListener(
     "wheel",
     (e) => {
-      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || tabs.scrollWidth <= tabs.clientWidth) return;
+      if (tabs.scrollWidth <= tabs.clientWidth) return;
+      tabSight.slid();
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
       e.preventDefault();
       tabs.scrollLeft += e.deltaY;
     },
@@ -2232,11 +2236,9 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
         return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
       }),
     );
-    // The section that is up is brought into sight when it is chosen or the menu comes up, and not otherwise: a
-    // strip the visitor has slid along stays where they left it. The arrows say which way there is more.
-    const showing = open ? section : "";
-    const bring = showing !== tabsShowing;
-    tabsShowing = showing;
+    // The section that is up is brought into sight when it is chosen, the menu comes up, or tabs come or go around it;
+    // a strip the visitor has slid along stays where they left it. The arrows say which way there is more.
+    const bring = tabSight.drawn(open ? section : "", view.sections.map((s) => s.id));
     // Measured once the menu has been laid out: asked for now, while it may still be put away, every width is nought.
     requestAnimationFrame(() => {
       const chosen = tabs.querySelector('[aria-selected="true"]') as HTMLElement | null;

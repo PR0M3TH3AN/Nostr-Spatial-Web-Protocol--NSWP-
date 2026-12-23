@@ -70222,6 +70222,25 @@ void main() {
     const x = t.x - scroll;
     return x >= band.from - 0.5 && x + t.w <= band.to + 0.5;
   }
+  function tabInSight() {
+    let shown5 = "";
+    let order = "";
+    let theirs = false;
+    return {
+      drawn(showing2, tabs) {
+        const now = JSON.stringify(tabs);
+        const chosen = showing2 !== shown5;
+        const moved2 = now !== order;
+        shown5 = showing2;
+        order = now;
+        if (chosen) theirs = false;
+        return showing2 !== "" && (chosen || moved2 && !theirs);
+      },
+      slid() {
+        theirs = true;
+      }
+    };
+  }
 
   // packages/sdk/src/ui/skin.ts
   var skinnable = (css) => css.replace(
@@ -70929,7 +70948,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const tabsBack = el("button", { class: "more left", type: "button", "aria-label": "Earlier sections", hidden: "" }, "\u2039");
     const tabsOn = el("button", { class: "more right", type: "button", "aria-label": "More sections", hidden: "" }, "\u203A");
     const tabbar = el("div", { class: "tabbar" }, tabsBack, tabs, tabsOn);
-    let tabsShowing = "";
+    const tabSight = tabInSight();
     let cardShown = "";
     const tendTabs = () => {
       const most = tabs.scrollWidth - tabs.clientWidth;
@@ -70948,15 +70967,18 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       tabs.style.setProperty("-webkit-mask-image", mask);
     };
     const slideTabs = (by) => tabs.scrollBy({ left: by * Math.max(120, tabs.clientWidth * 0.6), behavior: controls2.theme.motion ? "smooth" : "auto" });
-    tabsBack.addEventListener("click", () => slideTabs(-1));
-    tabsOn.addEventListener("click", () => slideTabs(1));
+    tabsBack.addEventListener("click", () => (tabSight.slid(), slideTabs(-1)));
+    tabsOn.addEventListener("click", () => (tabSight.slid(), slideTabs(1)));
     tabs.addEventListener("scroll", tendTabs, { passive: true });
+    tabs.addEventListener("touchmove", () => tabSight.slid(), { passive: true });
     const tabsWatch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => tendTabs());
     tabsWatch?.observe(tabs);
     tabbar.addEventListener(
       "wheel",
       (e) => {
-        if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || tabs.scrollWidth <= tabs.clientWidth) return;
+        if (tabs.scrollWidth <= tabs.clientWidth) return;
+        tabSight.slid();
+        if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
         e.preventDefault();
         tabs.scrollLeft += e.deltaY;
       },
@@ -72046,9 +72068,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
         })
       );
-      const showing2 = open3 ? section : "";
-      const bring = showing2 !== tabsShowing;
-      tabsShowing = showing2;
+      const bring = tabSight.drawn(open3 ? section : "", view2.sections.map((s) => s.id));
       requestAnimationFrame(() => {
         const chosen = tabs.querySelector('[aria-selected="true"]');
         if (bring && open3 && chosen) {

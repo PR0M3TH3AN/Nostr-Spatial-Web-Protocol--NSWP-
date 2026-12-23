@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The menu's tab you are on stays in sight while a place is still loading.** Tabs that arrived after the menu came up were put in before it and pushed it out of the row. It is brought back now, unless you have slid the row yourself.
+
 ## 0.177.0
 
 - **The kit's plugin, cut for kit 0.177.0** (`plugins/bitportal-kit/`, version 0.177.0): nothing in it changed since kit 0.176.0, so there is nothing new to publish.
