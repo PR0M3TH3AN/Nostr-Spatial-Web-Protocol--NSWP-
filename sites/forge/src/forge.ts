@@ -489,7 +489,9 @@ export class Forge {
 
   stream?:BlossomTiles;
   editStream?:()=>void;
-  /** Quest tests: Lantern Tarn in place of this map, and the way back. Both keep the current edit first. */
+  /** The sculpting test, from its row under My Worlds. */
+  sculptTest?:()=>void;
+  /** It opens Lantern Tarn in place of this map, and the way back. Both keep the current edit first. */
   openLantern?:()=>Promise<boolean>;
   leaveTest?:()=>void;
   private retryAt=0;
@@ -568,8 +570,8 @@ export class Forge {
   // time this frame (ms, NaN when unseen); the clock also samples GPU time.
   /** Each frame of a running speed test, with the moment that frame began. */
   sceneFrame?: (began:number, calls:number, triangles:number, work:number)=>void;
-  /** A panel in front of them shows the speed test's result, so no message repeats it. */
-  resultPanel?: () => boolean;
+  /** Begins this test map's nine views, or its drawing orders, with no other press. False while it can't yet. */
+  startTest?: (order: boolean) => boolean;
   benchmarkFrame?: (began:number, calls:number, triangles:number, work:number)=>void;
   readonly testClock=new TestClock();
   // Keep both landing sites resident until the comfort transition completes.

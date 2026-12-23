@@ -219,8 +219,7 @@ it("stops where the picture changes size between views", async () => {
 const sample = { test: "bellwater640" };
 const forge = () => ({ ready: true, published: true, performanceSample: sample as { test: string } | undefined, stream: {}, busyDrawing: false });
 
-it("allows only an unchanged public map on Forge's own page, and a privacy signal doesn't stop a person's own press", () => {
-  vi.stubGlobal("navigator", { globalPrivacyControl: true, doNotTrack: "1" });
+it("allows only an unchanged public map on Forge's own page", () => {
   const f = forge();
   expect(speedAllowed(f as never, sample)).toBe(true);
   expect(speedAllowed(f as never, { ...sample })).toBe(false);
@@ -249,57 +248,82 @@ function sharing(...statuses: number[]) {
   });
   vi.stubGlobal("fetch", post);
   const controls = { add: vi.fn(), say: vi.fn() }, share = new SpeedShare({ controls } as never, forge() as never);
-  const rows = Object.fromEntries(share.rows("s", "t", () => false).map((r) => [r.id.slice(8), r]));
-  const press = async (id: string) => { expect(rows[id].hidden()).toBe(false); rows[id].act(); await new Promise((done) => setTimeout(done)); };
+  const rows = Object.fromEntries([...share.rows("s", "t", () => false), ...share.details("s", "t", () => false)].map((r) => [r.id.slice(8), r]));
+  const answered = () => new Promise((done) => setTimeout(done));
+  const press = async (id: string) => { expect(rows[id].hidden!()).toBe(false); rows[id].act(); await answered(); };
+  const offer = async (...run: Parameters<typeof share.offer>) => { share.offer(...run); await answered(); };
   const label = (id: string) => { const l = rows[id].label; return typeof l === "string" ? l : l(); };
-  return { share, rows, press, label, post, controls, body: (i: number) => String(post.mock.calls[i][1].body) };
+  const shown = () => Object.keys(rows).filter((id) => !rows[id].hidden!());
+  return { share, offer, shown, rows, press, label, post, controls, body: (i: number) => String(post.mock.calls[i][1].body) };
 }
 
-it("sends once, on the press, and shows the receipt", async () => {
+it("sends once, by itself, as soon as it is known which Quest it ran on, and shows the receipt", async () => {
   vi.stubGlobal("navigator", { userAgent: bitAgent });
-  const { share, rows, press, label, post, body, controls } = sharing(204);
-  expect(rows.send.hidden()).toBe(true);
-  expect(sentBefore()).toBe(false);
-  share.offer(views, plain, sample);
-  expect(label("ran")).toMatch(/^BitBrowser 1\.5 \(2026-12-21-engine\) · engine 150 · headset not named · /);
+  const { share, offer, shown, press, label, post, body } = sharing(204, 204);
+  expect([shown(), sentBefore()]).toEqual([[], false]);
+  await offer(views, plain, sample);
   // BitBrowser never names the Quest, and BitPulse can't use its graphics figures without it.
-  await press("send");
-  expect(controls.say).toHaveBeenCalledWith("First say which Quest this is, then press Send.");
   expect(post).not.toHaveBeenCalled();
-  expect(label("quest")).toBe("Which Quest is this? Press to choose");
-  await press("quest");
-  expect(label("quest")).toBe("Headset: Quest 3S · press to change");
-  await press("quest");
-  expect(label("ran")).toContain("Quest 3, as you said");
-  for (let i = 0; i < 3; i++) await press("quest");
-  expect([label("ran").includes("Quest 3S, as you said"), kept.get("forge:speed-quest")]).toEqual([true, "quest_3s"]);
-  await press("send");
+  expect(label("ran")).toMatch(/^BitBrowser 1\.5 \(2026-12-21-engine\) · engine 150 · headset not named · /);
+  expect(shown().slice(0, 5)).toEqual(["which", "is-quest_3s", "is-quest_3", "is-quest_2", "is-quest_pro"]);
+  await press("is-quest_3s");
+  expect(kept.get("forge:speed-quest")).toBe("quest_3s");
   const sent = JSON.parse(body(0));
+  expect(post.mock.calls[0]).toEqual(["https://collect.relay.bitblocks.network/v1/automatic", expect.objectContaining({ keepalive: true, credentials: "omit", referrerPolicy: "no-referrer" })]);
   expect(sent).toMatchObject({ v: 4, ran: { browser: "bitbrowser", device: "quest_3s", deviceFrom: "person" }, load: null, keep: false });
-  expect(label("status")).toBe("BitPulse received · " + sent.nonce.slice(0, 10));
+  expect(label("status")).toBe("Sent. BitPulse has it · " + sent.nonce.slice(0, 10));
   // On this device alone: that it happened, not when or what.
   expect([sentBefore(), kept.get("forge:speed-sent")]).toEqual([true, "1"]);
-  expect(Object.entries(rows).filter(([, r]) => !r.hidden()).map(([id]) => id)).toEqual(["status"]);
+  // What it held stays there to read, with nothing left to press but the headset's name.
+  expect(shown()).toEqual(["status", "ran", "load", "what", "names", "worked", "when", "quest"]);
   await share.send();
   expect(post).toHaveBeenCalledTimes(1);
+  // The next one asks nothing.
+  await offer(views, plain, sample);
+  expect(JSON.parse(body(1))).toMatchObject({ ran: { device: "quest_3s" } });
+  expect(JSON.parse(body(1)).nonce).not.toBe(sent.nonce);
 });
 
-it("shows the headset's load before Send, and marks the report that has it as a test", async () => {
+it("keeps a result here when sharing is off or the browser asks not to be tracked, and says why", async () => {
+  const one = sharing();
+  kept.set("forge:share-tests", "0");
+  await one.offer(views, plain, sample);
+  expect([one.shown(), one.label("stays")]).toEqual([["stays"], "Sharing test results is off, so this result stays here."]);
+  // Switched on later, it is for the next result: this one was finished under "off".
+  kept.set("forge:share-tests", "1");
+  await one.share.send();
+  expect([one.shown(), one.post.mock.calls.length]).toEqual([["stays"], 0]);
+  for (const signal of [{ globalPrivacyControl: true }, { doNotTrack: "1" }, { doNotTrack: "yes" }]) {
+    vi.stubGlobal("navigator", signal);
+    const two = sharing();
+    await two.offer(views, plain, sample);
+    await two.share.send();
+    expect([two.shown(), two.label("stays"), two.post.mock.calls.length]).toEqual([["stays"], "Your browser asks not to be tracked, so this result stays here.", 0]);
+  }
+  // Asked for after a failure: the second try doesn't go either.
+  vi.stubGlobal("navigator", {});
+  const late = sharing(503);
+  await late.offer(views, plain, sample);
+  expect(late.shown()).toContain("send");
+  vi.stubGlobal("navigator", { doNotTrack: "1" });
+  await late.share.send();
+  expect([late.shown().includes("send"), late.post.mock.calls.length]).toEqual([false, 1]);
+});
+
+it("shows the headset's load, and marks the report that has it as a test", async () => {
   vi.stubGlobal("navigator", { userAgent: bitAgent });
   kept.set("forge:speed-quest", "quest_3s");
-  const { share, rows, press, label, body } = sharing(204, 204);
-  share.offer(views, { ...plain, load: loadOf(worked)! }, sample);
+  const { offer, shown, label, body } = sharing(204, 204);
+  await offer(views, { ...plain, load: loadOf(worked)! }, sample);
   expect(label("load")).toBe("Headset over the whole test: graphics chip 88%, 97% at most · processor 41%, 55% at most · graphics clock 545 MHz, 492 at the lowest · " +
     "graphics 13.1 ms a frame, 15.9 at most · 2210 MiB of memory free · heat light · battery 70% · 12 frames shown again");
-  expect([rows.new.hidden(), label("new")]).toEqual([false, "The headset's own figures are new here, so this goes marked as a test. It is a real run, but BitPulse keeps it out of the averages and comparisons."]);
-  await press("send");
+  expect([shown().includes("new"), label("new")]).toEqual([true, "The headset's own figures are new here, so this goes marked as a test. It is a real run, but BitPulse keeps it out of the averages and comparisons."]);
   const { seconds, ...rest } = worked;
   expect(JSON.parse(body(0))).toMatchObject({ v: 4, synthetic: true, load: { seconds, ...rest } });
   expect(Object.keys(JSON.parse(body(0)).load)).toEqual(Object.keys(worked));
   // Without it nothing changes: an ordinary report.
-  share.offer(views, plain, sample);
-  expect([rows.new.hidden(), label("load")]).toEqual([true, "BitBrowser didn't give how hard the headset worked over the whole test."]);
-  await press("send");
+  await offer(views, plain, sample);
+  expect([shown().includes("new"), label("load")]).toEqual([false, "BitBrowser didn't give how hard the headset worked over the whole test."]);
   expect(JSON.parse(body(1))).toMatchObject({ synthetic: false, load: null });
   // Only BitBrowser on a Quest can know it.
   const more = { ...plain, load: loadOf(worked) };
@@ -307,53 +331,51 @@ it("shows the headset's load before Send, and marks the report that has it as a 
     expect(speedReport(views, more, { ran: { ...ran, ...other }, keep: false }, build)).toMatchObject({ load: null, synthetic: false });
 });
 
-it("asks for the headset once, and only where the browser doesn't settle it", () => {
-  const at = (userAgent: string, session: Readout["session"] = "xr") => {
+it("asks for the headset only where a result can't go without it, and lets them correct it for the next one", async () => {
+  const at = async (userAgent: string, session: Readout["session"] = "xr") => {
     vi.stubGlobal("navigator", { userAgent });
-    const { share, rows, label } = sharing();
-    share.offer({ ...views, session }, plain, sample);
-    return [rows.quest.hidden(), label("ran").match(/Quest [^,·]+, as [^·]+|a computer|headset not named/)?.[0].trim()];
+    const { offer, shown, label } = sharing(204);
+    await offer({ ...views, session }, plain, sample);
+    return [shown().includes("which"), shown().includes("quest"), label("ran").match(/Quest [^,·]+, as [^·]+|a computer|headset not named/)?.[0].trim()];
   };
   const meta = (model: string) => "Mozilla/5.0 (X11; Linux x86_64; " + model + ") OculusBrowser/158.0.0.43 Chrome/158.0.0.0 VR";
-  expect(at(meta("Quest 3S"))).toEqual([true, "Quest 3S, as the browser says"]);
-  expect(at(meta("Quest 3"))).toEqual([false, "Quest 3, as the browser says"]);
+  expect(await at(meta("Quest 3S"))).toEqual([false, false, "Quest 3S, as the browser says"]);
+  expect(await at(meta("Quest 3"))).toEqual([false, true, "Quest 3, as the browser says"]);
+  expect(await at(bitAgent)).toEqual([true, false, "headset not named"]);
   kept.set("forge:speed-quest", "quest_3s");
-  expect(at(bitAgent)).toEqual([false, "Quest 3S, as you said"]);
-  expect(at(meta("Quest 3"))).toEqual([false, "Quest 3S, as you said"]);
-  expect(at(meta("Quest 2"))).toEqual([true, "Quest 2, as the browser says"]);
-  expect(at("Mozilla/5.0 (X11; Linux x86_64) Chrome/146.0.0.0 Safari/537.36")).toEqual([true, "a computer"]);
-  expect(at(bitAgent, "xr-emulated")).toEqual([true, "a computer"]);
+  expect(await at(bitAgent)).toEqual([false, true, "Quest 3S, as you said"]);
+  expect(await at(meta("Quest 3"))).toEqual([false, true, "Quest 3S, as you said"]);
+  expect(await at(meta("Quest 2"))).toEqual([false, false, "Quest 2, as the browser says"]);
+  expect(await at("Mozilla/5.0 (X11; Linux x86_64) Chrome/146.0.0.0 Safari/537.36")).toEqual([false, false, "a computer"]);
+  expect(await at(bitAgent, "xr-emulated")).toEqual([false, false, "a computer"]);
+  vi.stubGlobal("navigator", { userAgent: bitAgent });
+  const { offer, press, label, body } = sharing(204, 204);
+  await offer(views, plain, sample);
+  expect(label("quest")).toBe("Headset: Quest 3S · change it for the next test");
+  await press("quest");
+  await offer(views, plain, sample);
+  expect([JSON.parse(body(0)).ran.device, JSON.parse(body(1)).ran.device]).toEqual(["quest_3s", "quest_3"]);
 });
 
-it("sends the same report again only when pressed, and offers one without the year where there is no room", async () => {
-  const { share, rows, press, label, body } = sharing(0, 507, 204);
-  share.offer(views, plain, sample);
-  await press("keep");
-  expect(kept.get("forge:speed-keep")).toBe("1");
-  await press("send");
-  expect([label("send"), rows.keep.hidden(), rows.quest.hidden()]).toEqual(["Send again", true, true]);
-  await press("send");
-  expect(body(1)).toBe(body(0));
-  expect(label("send")).toBe("Send without keeping it a year");
-  await press("send");
-  expect(JSON.parse(body(2))).toEqual({ ...JSON.parse(body(0)), keep: false });
-  expect(label("status")).toMatch(/^BitPulse received · /);
-});
-
-it("says when BitPulse won't take it, and forgets a result that changed or was cleared", async () => {
-  const { share, rows, press, label } = sharing(503, 429, 400);
-  share.offer(views, plain, sample);
-  await press("send");
-  expect(label("status")).toMatch(/^BitPulse isn't taking these yet/);
-  await press("send");
-  expect(label("status")).toMatch(/Try later/);
-  await press("send");
-  expect([label("status"), rows.send.hidden()]).toEqual(["BitPulse didn't take this result. Nothing was kept.", true]);
-  expect(sentBefore()).toBe(false);
+it("offers Send again after a failure only, with the same report, and says what came of each", async () => {
+  const { share, offer, shown, press, label, body, post } = sharing(0, 507, 503, 404, 429, 400, 204);
+  await offer(views, plain, sample);
+  const said = [];
+  for (let i = 0; i < 6; i++) {
+    said.push(label("status"));
+    expect(shown().slice(0, 2)).toEqual(["status", "send"]);
+    await press("send");
+    expect(body(i + 1)).toBe(body(0));
+  }
+  expect(said).toEqual([
+    "Not confirmed. Send it again, or save it.", "BitPulse has no room just now. Try later, or save it.", "BitPulse isn't taking these yet. Save it, or try later.",
+    "BitPulse isn't taking these yet. Save it, or try later.", "BitPulse has had enough for now. Try later, or save it.", "BitPulse doesn't take this test yet. Save it, or try later."]);
+  expect([label("status").startsWith("Sent. BitPulse has it · "), shown().includes("send"), post.mock.calls.length]).toEqual([true, false, 7]);
   share.clear();
-  expect(Object.values(rows).every((r) => r.hidden())).toBe(true);
-  share.offer(views, plain, undefined);
-  expect(rows.send.hidden()).toBe(true);
+  expect(shown()).toEqual([]);
+  // A map that can't be shared: nothing to say and nothing sent.
+  await offer(views, plain, undefined);
+  expect([shown(), post.mock.calls.length]).toEqual([[], 7]);
 });
 
 it("asks for the headset's load once a test, from the first counted view to the last, and ends a stopped one", async () => {
@@ -431,36 +453,27 @@ it("builds the added-load report from the speed test's fields and its own, in th
   expect(stepsReport(views, plain, { ran }, build)).toBeUndefined();
 });
 
-it("keeps the added-load result here while its switch is off, and later from a browser that asks not to be tracked", async () => {
-  const { share, rows, post } = sharing(204);
+it("keeps the added-load result here while its switch is off, and later unless this browser has sent a speed test", async () => {
   vi.stubGlobal("navigator", { userAgent: bitAgent });
   kept.set("forge:speed-quest", "quest_3s");
-  share.offer(twelve, loaded, sample);
-  const shown = () => Object.keys(rows).filter((id) => !rows[id].hidden());
-  expect(shown()).toEqual([]);
-  await share.send();
-  expect(post).not.toHaveBeenCalled();
+  const { offer, shown, post, body, label } = sharing(204);
+  await offer(twelve, loaded, sample);
+  const quiet = () => expect([shown().filter((id) => id !== "quest"), post.mock.calls.length]).toEqual([[], 0]);
+  quiet();
   const was = loadTest.send;
   loadTest.send = true;
   try {
     // Not from a browser that never sent a speed test, switch or no switch.
-    await share.send();
-    expect([shown(), post.mock.calls.length]).toEqual([[], 0]);
+    await offer(twelve, loaded, sample);
+    quiet();
     kept.set("forge:speed-sent", "1");
-    expect(shown()).toContain("send");
-    for (const signal of [{ globalPrivacyControl: true }, { doNotTrack: "1" }]) {
-      vi.stubGlobal("navigator", { userAgent: bitAgent, ...signal });
-      await share.send();
-      expect([shown(), post.mock.calls.length]).toEqual([[], 0]);
-    }
+    vi.stubGlobal("navigator", { userAgent: bitAgent, doNotTrack: "1" });
+    await offer(twelve, loaded, sample);
+    expect([shown(), post.mock.calls.length]).toEqual([["stays", "quest"], 0]);
     vi.stubGlobal("navigator", { userAgent: bitAgent });
-    const again = sharing(204);
-    again.share.offer(twelve, loaded, sample);
-    expect(again.rows.keep.hidden()).toBe(true);
-    expect(again.label("when")).toMatch(/^Only when you press Send\. /);
-    expect(again.label("worked")).toMatch(/how old your hands and head were when shown/);
-    await again.press("send");
-    const sent = JSON.parse(again.body(0));
+    await offer(twelve, loaded, sample);
+    expect(label("worked")).toMatch(/how old your hands and head were when shown/);
+    const sent = JSON.parse(body(0));
     expect([sent.v, sent.ran.device, "keep" in sent]).toEqual([5, "quest_3s", false]);
   } finally {
     loadTest.send = was;

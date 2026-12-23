@@ -34,8 +34,8 @@ try {
   await ev(() => window.__nswpTest.controls.run("vr"));
   check("in VR", await until(() => ev(() => window.__nswpTest?.state?.xr === "presenting"), 30000));
   await page.waitForTimeout(1500);
-  await ev(() => window.__nswpTest.controls.run("fg-quest-sculpt"));
-  check("Lantern Tarn on the table", await until(() => ev(() => !!window.__forge.performance() && window.__forge.recipe().boundsMm[3] === 320000 && window.__nswpTest.panels.info().some((p) => p.title === "Quest tests")), 60000));
+  await ev(() => window.__nswpTest.controls.run("fg-test-sculpt"));
+  check("Lantern Tarn on the table", await until(() => ev(() => !!window.__forge.performance() && window.__forge.recipe().boundsMm[3] === 320000 && window.__nswpTest.controls.view().sections.some((s) => s.items.some((i) => i.id === "fg-sculpt-done"))), 60000));
   const settle = () => until(() => ev(() => window.__nswpTest.state.forge.ready && !window.__forge.adaptive().busy), 30000);
   await settle(); await page.waitForTimeout(2500);
   const setup = await ev(() => ({ radiusM: window.__nswpTest.state.forge.radiusM, mode: window.__nswpTest.state.forge.mode, edits: window.__forge.recipe().edits.length, cores: navigator.hardwareConcurrency, detail: window.__forge.terrainDetail(), load: null }));

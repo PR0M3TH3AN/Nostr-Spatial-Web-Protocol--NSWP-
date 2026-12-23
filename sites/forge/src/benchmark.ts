@@ -7,6 +7,8 @@ import { chipLine, DrawnRun, drawnLine, drawnNow, graphicsFigures, graphicsTime,
 import { runningBuild } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
+import { openForgePage } from "./opening.js";
+import { goesWhere, shareSwitch } from "./share-tests.js";
 import { isTestMap, testMaps } from "./test-maps.js";
 import {
   ask72, emulatedXR, holdDetail, identityLine, pacedLine, perfLog, refreshCounts, readoutRow, sessionOf, short, verdictLine, viewLine, worstLine, type Readout, type ReadoutRow,
@@ -333,7 +335,7 @@ export function installBenchmark(
         ...(more.load && { load: more.load }),
       });
       if (more.steps) keepLoad(more.steps.loops, where());
-      share.offer(readout, more, sample);
+      share.offer(readout, more, sample, lines.verdict);
       log.result(readout);
       status = lines.verdict;
     } catch (error) {
@@ -360,11 +362,17 @@ export function installBenchmark(
       session.removeEventListener("end", stop);
       running = false;
       controls.add();
-      if (!forge.resultPanel?.()) controls.say(status);
-      if (result) controls.signal("show:" + compare);
+      // Said, not opened: with the hand down the menu would hang in front of their face. It opens on the result when they do.
+      controls.say(status + (result ? " Every view is in the Forge menu." : ""));
     }
   }
   const compare = "forge-compare";
+  function discard() {
+    share.clear();
+    result = lines = undefined;
+    status = "";
+    controls.add();
+  }
   controls.addSection?.({ id: compare, label: "Speed test", icon: "vr" });
   function open(steps = false, order = false) {
     if (!available()) {
@@ -384,6 +392,15 @@ export function installBenchmark(
     controls.signal("show:" + compare);
   }
   if (forge.displays) forge.displays.comparison = (order) => (running ? undefined : open(false, order));
+  // A press on a test under My Worlds was the start. Here it begins with the first quiet moment on the map.
+  forge.startTest = (order) => {
+    if (running || result || !available() || order && map() !== "bellwater640") return false;
+    confirm = true;
+    loaded = same = false;
+    ordering = order;
+    void start();
+    return running;
+  };
   const prompt = () => !confirm || !available() || running || !!result;
   const unread = () => !lines || !result || running;
   const row = (id: string, label: () => string) => ({
@@ -396,7 +413,7 @@ export function installBenchmark(
       ? "Three places, each measured four times: as it is, with more page work, with more graphics, and as it is again. Then two places with the ground drawn in another order. About 4 minutes. Stay still and look ahead. Open the menu to stop."
       : "Nine automatic jumps and turns, about 90 seconds. Stay still and look ahead. Open the menu to stop.",
     "Uses detailed trees and asks for 72 Hz. Your settings come back afterwards.",
-    () => ordering || loaded && !loadTest.send ? "Nothing is sent. You see the result, and can save it as a file." : "Nothing is sent. You see the result first, and choose.",
+    () => ordering || loaded && !loadTest.send ? "Nothing is sent. You see the result, and can save it as a file." : goesWhere,
   ];
 
   controls.add(
@@ -478,6 +495,26 @@ export function installBenchmark(
     row("verdict", () => lines?.verdict ?? ""),
     row("worst", () => lines?.worst ?? ""),
     ...share.rows(compare, "forge-route", unread),
+    {
+      id: "forge-route-stopped", section: compare, kind: "line",
+      hidden: () => !status || running || confirm || !!result,
+      label: () => status,
+      act() {},
+    },
+    {
+      id: "forge-route-rerun", section: compare, icon: "repeat", tone: "primary",
+      hidden: () => running || confirm || loaded || !available(),
+      label: () => (result || status ? "Run it again" : "Run the speed test") + (ordering ? " · 2 min" : " · 90 s"),
+      act() {
+        const order = ordering;
+        discard();
+        forge.startTest?.(order);
+      },
+    },
+    {
+      id: "forge-route-back", section: compare, icon: "raise", label: "Back to Forge", hidden: () => running || !map(),
+      act: () => openForgePage("/", forge.inXR),
+    },
     ...testMaps.bellwater640.stops.map((_, i) => row("view-" + i, () => lines?.views[i] ?? "")),
     ...[0, 1, 2].map((i) => row("order-" + i, () => lines?.orders?.[i] ?? "")),
     row("same", () => lines?.same ?? ""),
@@ -489,6 +526,8 @@ export function installBenchmark(
     row("drawn", () => lines?.drawn ?? ""),
     row("visit", () => lines?.visit ?? ""),
     row("identity", () => lines?.identity ?? ""),
+    ...share.details(compare, "forge-route", unread),
+    shareSwitch(kit, "forge-route-sharing", compare, () => running || ordering || loaded),
     {
       id: "forge-route-save",
       section: compare,
@@ -503,12 +542,7 @@ export function installBenchmark(
       section: compare,
       hidden: unread,
       label: "Clear this result",
-      act() {
-        share.clear();
-        result = lines = undefined;
-        status = "";
-        controls.add();
-      },
+      act: discard,
     },
   );
   /** Running keeps the other tests off. Its result also hides the 30-second sample, which is easily read as its answer. */

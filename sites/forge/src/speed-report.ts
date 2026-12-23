@@ -3,14 +3,16 @@ import { runningBuild } from "nswp-sdk/three";
 import { arrivesUnseen } from "nswp-sdk/menu";
 import { loadTest, partsOf, vrOf, workAdded, type Parts, type Steps } from "./added-load.js";
 import { HeadsetLoad, soon, type Load } from "./headset-load.js";
-import { here, inBitBrowser, loadLine, namedQuest, quests, ranLine, whatRan, whichQuest, type Quest, type Ran } from "./ran.js";
+import { here, inBitBrowser, loadLine, namedQuest, quests, ranLine, whatRan, type Quest, type Ran } from "./ran.js";
+import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { maps, post, publicSampleUrl, type Sample } from "./stress-share.js";
+import { asksNotToBeTracked, sharing } from "./share-tests.js";
+import { inbox, maps, post, publicSampleUrl, type Sample } from "./stress-share.js";
 import { emulatedXR, type Readout, type ReadoutRow } from "./test-readout.js";
 
-// One report for both speed tests (the nine views and "this map"). It is built from the numbers on screen, and leaves
-// the device only when the person who ran the test reads them and presses Send.
+// One report for both speed tests (the nine views and "this map"), built from the numbers on screen. It goes by itself
+// when a test has run to its end, unless sharing is switched off or the browser asks not to be tracked (share-tests.ts).
 
 export const speedMaps: Record<string, string> = {
   ...maps,
@@ -327,15 +329,8 @@ export function stepsReport(r: Readout, more: Measured, choice: { ran: Ran }, bu
 }
 export type SpeedReport = NonNullable<ReturnType<typeof speedReport>>;
 export type StepsReport = NonNullable<ReturnType<typeof stepsReport>>;
-/** The owner's yes to sending with "do not track" on was for the speed tests, not for this one. */
-const untracked = () => {
-  const n = navigator as Navigator & { globalPrivacyControl?: boolean };
-  return !!n.globalPrivacyControl || n.doNotTrack === "1" || n.doNotTrack === "yes";
-};
-
 /**
- * May a finished test of this map be sent? Only an unchanged public map, on Forge's own page. A browser's "do not track"
- * stops the counts Forge makes by itself, not this: nothing goes unless the person presses Send (README, Usage).
+ * May a finished test of this map be sent? Only an unchanged public map, on Forge's own page.
  */
 export function speedAllowed(forge: Forge, sample?: Sample) {
   if (!sample || sample !== forge.performanceSample || !forge.ready || forge.busyDrawing || forge.hydrating ||
@@ -354,15 +349,15 @@ function unseen() {
 
 type State = "ready" | "sending" | "sent" | "unconfirmed" | "full" | "limit" | "closed" | "refused";
 const words: Record<State, string> = {
-  ready: "", sending: "Sending to BitPulse…", sent: "BitPulse received",
-  unconfirmed: "Not confirmed. Send again, or save it.",
-  full: "No room to keep it for a year. You can still send it for a week.",
-  limit: "BitPulse has had enough for now. Try later.",
+  ready: "", sending: "Sending the result to BitPulse…", sent: "Sent. BitPulse has it",
+  unconfirmed: "Not confirmed. Send it again, or save it.",
+  full: "BitPulse has no room just now. Try later, or save it.",
+  limit: "BitPulse has had enough for now. Try later, or save it.",
   closed: "BitPulse isn't taking these yet. Save it, or try later.",
-  refused: "BitPulse didn't take this result. Nothing was kept.",
+  refused: "BitPulse doesn't take this test yet. Save it, or try later.",
 };
-const answers: Record<number, State> = { 204: "sent", 400: "refused", 403: "refused", 429: "limit", 503: "closed", 507: "full" };
-const KEEP = "forge:speed-keep", QUEST = "forge:speed-quest", SENT = "forge:speed-sent";
+const answers: Record<number, State> = { 204: "sent", 400: "refused", 403: "refused", 404: "closed", 413: "refused", 429: "limit", 503: "closed", 507: "full" };
+const QUEST = "forge:speed-quest", SENT = "forge:speed-sent";
 /** BitPulse has taken a speed test from this browser before. Kept on this device alone: only that it happened, not when or what. */
 export function sentBefore() {
   try {
@@ -372,39 +367,47 @@ export function sentBefore() {
   }
 }
 
-/** A finished test's Send: what goes, the two choices, one button, and what came of it. */
+/** A finished test's result on its way: what goes, what came of it, and the one question only the person can answer. */
 export class SpeedShare {
   private run?: { readout: Readout; more: Measured; sample: Sample; when: Date };
   private body?: SpeedReport | StepsReport;
   private state: State = "ready";
   private request?: AbortController;
+  /** Why this result stayed here as its test ended. Switching sharing on later is for the next one. */
+  private why = "";
+  /** The test's own answer, said again with what came of sending it: one line shows at a time. */
+  private lead = "";
   /** Which Quest the person says this is, where the browser doesn't name it or may be a step behind. */
   private quest: Quest | null = null;
-  private kept = false;
   constructor(private readonly kit: WorldKit, private readonly forge: Forge) {
     try {
-      this.kept = localStorage.getItem(KEEP) === "1";
       const said = localStorage.getItem(QUEST);
       if (said && Object.hasOwn(quests, said)) this.quest = said as Quest;
     } catch {
-      /* Off, then. */
+      /* Asked again, then. */
     }
   }
-  offer(readout: Readout, more: Measured, sample?: Sample) {
+  /** A test ran to its end. Its result goes at once, or as soon as they have said which Quest it is. */
+  offer(readout: Readout, more: Measured, sample?: Sample, answer = "") {
     this.clear();
+    this.lead = answer && answer + " ";
     const run = { readout, more, when: new Date() };
-    if (sample && this.report({ ...run, sample }, false)) this.run = { ...run, sample };
+    if (!sample || !this.report({ ...run, sample })) return;
+    this.run = { ...run, sample };
+    this.why = this.stays();
+    if (!this.unanswered()) void this.send();
   }
-  private report(run: NonNullable<typeof this.run>, keep: boolean) {
+  private report(run: NonNullable<typeof this.run>) {
     const ran = this.ran(run);
-    return run.more.steps ? stepsReport(run.readout, run.more, { ran }) : speedReport(run.readout, run.more, { ran, keep });
+    return run.more.steps ? stepsReport(run.readout, run.more, { ran }) : speedReport(run.readout, run.more, { ran, keep: false });
   }
   /** The added-load test goes nowhere until its switch is on, and then only from a browser that has sent a speed test before. */
-  private closed = () => !!this.run?.more.steps && (!loadTest.send || !sentBefore() || untracked());
+  private closed = () => !!this.run?.more.steps && (!loadTest.send || !sentBefore());
   clear() {
     this.request?.abort();
     this.request = this.run = this.body = undefined;
     this.state = "ready";
+    this.why = "";
   }
   /** Asked in a real headset whose browser names no Quest, or only "Quest 3", which a 3S may be called too. */
   private asks = (session?: Readout["session"]) =>
@@ -416,25 +419,24 @@ export class SpeedShare {
   }
   /** BitBrowser never names the Quest, and its graphics figures mean nothing without it. */
   private unanswered = () => inBitBrowser() && this.ran().device === "unspecified";
-  private open = () => !!this.run && !this.closed() && this.state !== "sent" && this.state !== "refused" && speedAllowed(this.forge, this.run.sample);
-  /** The choices belong to a result nobody has tried to send: after that a retry is the same report, byte for byte. */
-  private choosing = () => this.open() && !this.body;
+  /** It could go: a public map, and the test's own switch. */
+  private open = () => !!this.run && !this.closed() && speedAllowed(this.forge, this.run.sample);
+  /** Why a result that could go stays here, or nothing. */
+  private stays = () => this.why ? this.why : asksNotToBeTracked() ? "Your browser asks not to be tracked, so this result stays here."
+    : sharing.on ? "" : "Sharing test results is off, so this result stays here.";
+  private waits = () => this.open() && !this.stays() && !this.body && this.unanswered();
+  /** Once by itself. After a failure a press sends the same report again, byte for byte. */
   async send() {
     const run = this.run;
-    if (!run || this.request || !this.open()) return;
-    if (!this.body && this.unanswered()) {
-      this.kit.controls.say("First say which Quest this is, then press Send.");
-      return;
-    }
-    if (this.state === "full" && this.body && "keep" in this.body) this.body = { ...this.body, keep: false };
-    const body = (this.body ??= this.report(run, this.kept));
+    if (!run || this.request || this.state === "sent" || !this.open() || this.stays() || !this.body && this.unanswered()) return;
+    const body = (this.body ??= this.report(run));
     if (!body) return;
     const request = (this.request = new AbortController()), c = this.kit.controls;
     this.state = "sending";
     c.add();
     let state: State = "unconfirmed";
     try {
-      state = answers[await post(body, request.signal)] ?? "unconfirmed";
+      state = answers[await post(body, request.signal, inbox.automatic)] ?? "unconfirmed";
     } catch {
       /* No answer: it may or may not have arrived. */
     }
@@ -449,58 +451,60 @@ export class SpeedShare {
       }
     }
     c.add();
-    c.say(this.status());
+    c.say(this.lead + this.status());
+    this.lead = "";
   }
   private status = () => words[this.state] + (this.state === "sent" && this.body ? " · " + this.body.nonce.slice(0, 10) : "");
-  rows(section: string, id: string, hidden: () => boolean) {
+  private answer(quest: Quest) {
+    this.quest = quest;
+    try {
+      localStorage.setItem(QUEST, quest);
+    } catch {
+      /* For this visit only, then. */
+    }
+    this.kit.controls.add();
+  }
+  /** What came of it, the question and Send again: the first things to read under the answer. */
+  rows(section: string, id: string, hidden: () => boolean): UiAction[] {
     const c = this.kit.controls;
     const line = (n: string, label: () => string, off: () => boolean) =>
       ({ id: id + n, section, kind: "line" as const, label, hidden: () => hidden() || off(), act() {} });
     return [
-      line("-share-ran", () => ranLine(this.ran()), () => !this.open()),
-      line("-share-load", () => loadLine(this.ran(), this.run?.more.load), () => !this.open() || !loadLine(this.ran(), this.run?.more.load)),
-      line("-share-new", () => "The headset's own figures are new here, so this goes marked as a test. It is a real run, but BitPulse keeps it out of the averages and comparisons.", () => !this.choosing() || !loadIsNew(this.run?.more.load ?? null)),
-      line("-share-what", () => "Send gives BitPulse's private operator these numbers, the map, how it was drawn and Forge's build.", () => !this.choosing()),
-      line("-share-names", () => "It names your browser and its version, your headset and its software version, the day, how long you had been in VR and how many tests you had run.", () => !this.choosing()),
-      line("-share-worked", () => "In BitBrowser it also holds how hard the headset worked: graphics and processor use, memory, heat and battery." +
-        (this.run?.more.steps ? " And how the headset was set, how old your hands and head were when shown, and where each step's frames went." : ""), () => !this.choosing()),
-      line("-share-when", () => "Only when you press Send" + (this.run?.more.steps ? "" : ", even if your browser asks not to be tracked") + ". Cloudflare sees your IP. Kept a week, then up to 30 days in backups.", () => !this.choosing()),
-      {
-        id: id + "-share-quest", section, hidden: () => hidden() || !this.choosing() || !this.asks(this.run?.readout.session),
-        label: () => {
-          const { device } = this.ran();
-          return device in quests ? "Headset: " + quests[device as Quest] + " · press to change" : whichQuest;
-        },
-        act: () => {
-          const all = Object.keys(quests) as Quest[], { device } = this.ran();
-          this.quest = all[(all.indexOf(device as Quest) + 1) % all.length];
-          try {
-            localStorage.setItem(QUEST, this.quest);
-          } catch {
-            /* For this visit only, then. */
-          }
-          c.add();
-        },
-      },
-      {
-        id: id + "-share-keep", section, label: "Keep this result for a year", hidden: () => hidden() || !this.choosing() || !!this.run?.more.steps,
-        on: () => this.kept,
-        act: () => {
-          this.kept = !this.kept;
-          try {
-            localStorage.setItem(KEEP, this.kept ? "1" : "0");
-          } catch {
-            /* For this visit only, then. */
-          }
-          c.add();
-        },
-      },
-      {
-        id: id + "-share-send", section, hidden: () => hidden() || !this.open() || this.state === "sending",
-        label: () => (this.state === "ready" ? "Send to BitPulse" : this.state === "full" ? "Send without keeping it a year" : "Send again"),
-        act: () => { void this.send(); },
-      },
       line("-share-status", this.status, () => !words[this.state]),
+      line("-share-stays", this.stays, () => !this.open() || !!this.body || !this.stays()),
+      line("-share-which", () => "Which Quest is this? Your browser doesn't say. The result goes as soon as you choose.", () => !this.waits()),
+      ...(Object.keys(quests) as Quest[]).map((quest) => ({
+        id: id + "-share-is-" + quest, section, label: quests[quest], hidden: () => hidden() || !this.waits(),
+        act: () => { this.answer(quest); void this.send(); },
+      })),
+      {
+        id: id + "-share-send", section, label: "Send again", act: () => { void this.send(); },
+        hidden: () => hidden() || !this.open() || !!this.stays() || !this.body || this.state === "sending" || this.state === "sent",
+      },
+    ];
+  }
+  /** All of what a result holds when it goes, in words, and which Quest the next one says. */
+  details(section: string, id: string, hidden: () => boolean): UiAction[] {
+    const off = () => !this.open() || !!this.stays();
+    const line = (n: string, label: () => string, no: () => boolean = () => false) =>
+      ({ id: id + n, section, kind: "line" as const, label, hidden: () => hidden() || off() || no(), act() {} });
+    return [
+      line("-share-ran", () => ranLine(this.ran())),
+      line("-share-load", () => loadLine(this.ran(), this.run?.more.load), () => !loadLine(this.ran(), this.run?.more.load)),
+      line("-share-new", () => "The headset's own figures are new here, so this goes marked as a test. It is a real run, but BitPulse keeps it out of the averages and comparisons.", () => !loadIsNew(this.run?.more.load ?? null)),
+      line("-share-what", () => "BitPulse's private operator gets these numbers, the map, how it was drawn and Forge's build."),
+      line("-share-names", () => "The result names your browser and its version, your headset and its software version, the day, how long you had been in VR and how many tests you had run."),
+      line("-share-worked", () => "In BitBrowser it also holds how hard the headset worked: graphics and processor use, memory, heat and battery." +
+        (this.run?.more.steps ? " And how the headset was set, how old your hands and head were when shown, and where each step's frames went." : "")),
+      line("-share-when", () => "It goes when a test ends, unless you switch sharing off or your browser asks not to be tracked. Cloudflare sees your IP. Kept up to 90 days, then up to 30 days in backups."),
+      {
+        id: id + "-share-quest", section, hidden: () => hidden() || !this.run || !this.asks(this.run.readout.session) || !(this.ran().device in quests),
+        label: () => "Headset: " + quests[this.ran().device as Quest] + (this.body ? " · change it for the next test" : " · press to change"),
+        act: () => {
+          const all = Object.keys(quests) as Quest[];
+          this.answer(all[(all.indexOf(this.ran().device as Quest) + 1) % all.length]);
+        },
+      },
     ];
   }
 }

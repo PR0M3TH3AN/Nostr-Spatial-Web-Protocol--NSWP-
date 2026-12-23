@@ -24,6 +24,8 @@ import { prepareParts, savePart } from "./release.js";
 import { PageReuse } from "./page-reuse.js";
 import { type Pending, type Pin } from "./release-codec.js";
 import { openForgePage, opening } from "./opening.js";
+import { carry, type Test } from "./carried-test.js";
+import { goesWhere, shareSwitch } from "./share-tests.js";
 import { worldSigner } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
@@ -843,7 +845,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       motion().swim && "Below 50% buoyancy you sink.",
     ].filter(Boolean).join(" "), act() {},
   });
-  c.worldMenu({ name: "Forge", icon: "raise", deskArch: true, tabs: ["forge", "world-settings", "my-worlds"] });
+  c.worldMenu({ name: "Forge", icon: "raise", deskArch: true, tabs: ["forge", "world-settings", "my-worlds", "forge-sculpt-test"] });
   actions.push({ id: "fg-status", section: "my-worlds", kind: "line", label: () => status, hidden: () => !busy, act() {} });
   for (const [id, name] of [
     ["official", "Official"],
@@ -868,37 +870,42 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     return f.recipe()!==was;
   };
   // A test's page, or back from one. Whatever is being drawn is kept on this device before the page changes.
-  const leaveFor = (path: Parameters<typeof openForgePage>[0], text: string, doing: string) => run(text, async () => {
+  const leaveFor = (path: Parameters<typeof openForgePage>[0], text: string, doing: string, test?: Test) => run(text, async () => {
     if (f.team?.active) throw Error("Leave co-op before " + doing + ".");
     if (f.busyDrawing || f.hydrating || !f.ready) throw Error("Finish editing before " + doing + ".");
     const stream = f.stream;
     if (stream?.editing && (device.getItem(stream.draftKey(f.prefix) + "last") ?? "[]") !== JSON.stringify(stream.overlay))
       throw Error("Save a full copy of the regional draft before leaving.");
     await preserveDraft(who, f.root);
+    if (test) carry(test);
     openForgePage(path, f.inXR);
   });
   f.leaveTest = () => void leaveFor("/", "Opening Forge…", "going back");
+  // One press runs a test and sends its result (quest-tests.ts, share-tests.ts). The last two are maps to look at.
   add({ id: "fg-tests", kind: "line", label: "Performance tests", hidden: main, act() {} });
+  add({ id: "fg-test-goes", kind: "line", label: "One press starts a test. " + goesWhere, hidden: main, act() {} });
+  add({ ...shareSwitch(kit, "fg-test-share", "my-worlds"), hidden: main });
+  for (const [id, example, test, label] of [
+    ["palmbay640", "palmbay640", "nature", "Trees, land and sea · Palm Bay 640 m"],
+    ["stress640", "stress640", "speed", "Speed test · Bellwater 640 m"],
+    ["order", "stress640", "order", "Drawing order · BitBrowser only, sends nothing"],
+  ] as const)
+    add({
+      id: "fg-test-" + id, icon: "play", label, hidden: main,
+      act: () => void leaveFor(`/?example=${example}`, "Opening performance test…", "starting a performance test", test),
+    });
+  add({ id: "fg-test-sculpt", icon: "raise", label: "Sculpting · Lantern Tarn, sends nothing", hidden: () => main() || !f.sculptTest, act: () => f.sculptTest?.() });
+  add({
+    id: "fg-test-room", icon: "vr", label: "Empty room · two browsers compared, sends nothing", hidden: main,
+    act: () => void leaveFor("/empty-room/", "Opening the empty room…", "starting a performance test"),
+  });
+  add({
+    id: "fg-test-stress", icon: "look", label: "Bellwater 320 m · BitPulse", hidden: main,
+    act: () => void leaveFor("/?example=stress", "Opening Bellwater 320 m…", "opening it"),
+  });
   add({
     id:"fg-test-lantern",icon:"look",label:"Lantern Tarn · Builders · 640 m",hidden:main,
     act:()=>void openLantern(),
-  });
-  for (const [example, label] of [
-    ["stress", "Bellwater 320 m · BitPulse"],
-    ["stress640", "Bellwater 640 m · Streaming"],
-    ["palmbay640", "Palm Bay 640 m · Trees, land and sea"],
-  ] as const) {
-    add({
-      id: "fg-test-" + example,
-      icon: "play",
-      label,
-      hidden: main,
-      act: () => void leaveFor(`/?example=${example}`, "Opening performance test…", "starting a performance test"),
-    });
-  }
-  add({
-    id: "fg-test-room", icon: "vr", label: "Empty room · two browsers compared", hidden: main,
-    act: () => void leaveFor("/empty-room/", "Opening the empty room…", "starting a performance test"),
   });
   add({
     id: "fg-login",

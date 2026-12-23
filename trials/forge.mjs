@@ -926,7 +926,7 @@ async function testLinksTrial() {
         check("verified draft survives refresh from an example",(await h.forge()).root===draft && await ev(root=>localStorage.getItem("forge:last")===root && !!localStorage.getItem("forge:"+root),draft),draft);
       }
       let reports=0;
-      await ctx.route("https://collect.relay.bitblocks.network/v1/diagnostics",route=>{reports++;return route.abort();});
+      await ctx.route(/^https:\/\/collect\.relay\.bitblocks\.network\/v1\/(diagnostics|automatic)$/,route=>{reports++;return route.abort();});
       async function wristWorlds() {
         await ev(()=>{
           const l=window.__xr.controllers.left;
@@ -955,10 +955,9 @@ async function testLinksTrial() {
       check("both tests and edit copies "+vr,["fg-test-stress","fg-test-stress640","fg-bellwater","fg-bellwater640","fg-region640"].every(id=>choices.includes(id)),choices);
       for (const example of ["stress", "stress640"]) {
         if(vr) {
-          const label=example==="stress"?"Bellwater 320 m · BitPulse":"Bellwater 640 m · Streaming";
-          // The builder's own worlds come first: the first test is on the panel as it opens, the next may need a scroll.
-          const target=await ev(([label,first])=>first?!!window.__nswpTest.console.sheet.whereIs(label):
-            window.__nswpTest.console.describe().buttons.includes(label),[label,example==="stress"]);
+          const label=example==="stress"?"Bellwater 320 m · BitPulse":"Speed test · Bellwater 640 m";
+          // The builder's own worlds come first, then the tests: both may need a scroll.
+          const target=await ev(label=>window.__nswpTest.console.describe().buttons.includes(label),label);
           check("wrist target "+example,target,await ev(()=>window.__nswpTest.console.describe()));
           if(!await ev(label=>window.__nswpTest.console.pressLabelled(label),label))throw Error("Missing wrist button "+label);
         } else {
@@ -1033,7 +1032,7 @@ async function testLinksTrial() {
 async function highlandTrial() {
   const ctx=await context(true);
   const reports=[];
-  if(STRESS) await ctx.route("https://collect.relay.bitblocks.network/v1/diagnostics",route=>{
+  if(STRESS) await ctx.route(/^https:\/\/collect\.relay\.bitblocks\.network\/v1\/(diagnostics|automatic)$/,route=>{
     const r=route.request();
     if(r.method()==="POST") reports.push({body:r.postDataJSON(),headers:r.headers()});
     return route.fulfill({status:204,headers:{"access-control-allow-origin":WORLD,
@@ -1247,13 +1246,12 @@ async function highlandTrial() {
         check("station opens a reachable Start without starting",visible && !reports.length,await ev(()=>window.__nswpTest.console.describe()));
         await press("-start");
         if(!await h.until(async()=>JSON.stringify(await status()).includes("forge-route-verdict"),220000))throw Error("Timeout "+JSON.stringify(await status()));
-        check("the result waits for a press",!reports.length&&(await status()).some(([id])=>id==="forge-route-share-send"));
-        await press("-share-send");
-        await h.until(async()=>JSON.stringify(await status()).includes("BitPulse received"),15000);
+        await h.until(async()=>JSON.stringify(await status()).includes("BitPulse has it"),15000);
         const result=await status();
         console.log("Route result",result);
         const body=reports[0]?.body;
-        check("one report, marked as ours, on one press",reports.length===1&&body?.v===4&&body.test==="views"&&body.map==="bellwater640"&&body.synthetic&&body.ran?.device==="desktop"&&body.ran.browser==="chrome"&&body.ran.kit&&body.load===null&&
+        check("one report, marked as ours, by itself, and no Send left to press",!result.some(([id])=>id==="forge-route-share-send"));
+        check("the report",reports.length===1&&body?.v===4&&body.test==="views"&&body.map==="bellwater640"&&body.synthetic&&body.ran?.device==="desktop"&&body.ran.browser==="chrome"&&body.ran.kit&&body.load===null&&
           (body.foveationAsked===null||Number.isInteger(body.foveationAsked)&&body.foveationAsked>=0&&body.foveationAsked<=100)&&typeof body.tileSmoothing==="boolean"&&body.vrMinutes===0&&body.runInVisit===1&&
           body.session==="xr-emulated"&&body.rows?.length===9&&body.rows.every(r=>r.length===15&&(body.hz===null?r[14]===null:r[14].reduce((a,b)=>a+b)===r[0]))&&body.width>0&&body.build===await ev(()=>document.querySelector('meta[name="nswp-build"]').content)&&
           JSON.stringify(result).includes(body.nonce.slice(0,10))&&!h.errors.length,[body,h.errors]);
@@ -1288,7 +1286,7 @@ async function highlandTrial() {
       const download=page.waitForEvent("download",{timeout:5000});
       await press("-save");
       const data=JSON.parse(readFileSync(await (await download).path(),"utf8"));
-      check("local calibration",data.device==="desktop"&&data.rows.length===9&&!reports.length&&!h.errors.length,data.rows.map(r=>[r.name,r.calls,r.triangles]));
+      check("local calibration",data.device==="desktop"&&data.rows.length===9&&reports.length===1&&reports[0].body.synthetic&&!h.errors.length,data.rows.map(r=>[r.name,r.calls,r.triangles]));
       if(process.env.FORGE_READOUT_OUT)writeFileSync(process.env.FORGE_READOUT_OUT,JSON.stringify(data.readout)+"\n");
       const readout=data.readout;
       check("saved readout has BitPulse's shape",readout?.kind==="forge-readout"&&readout.version===1&&readout.test==="bellwater640"&&readout.session==="xr-emulated"&&
@@ -1328,7 +1326,7 @@ async function highlandTrial() {
       if(process.env.FORGE_SCENE_READOUT_OUT)writeFileSync(process.env.FORGE_SCENE_READOUT_OUT,JSON.stringify(scene)+"\n");
       check("Test this map saves the same shape",scene.kind==="forge-readout"&&scene.version===1&&scene.test==="map"&&scene.level===0&&scene.reach===80&&scene.eyes===2&&
         logged.map(l=>l.split(" ")[1]).join()==="start,end,result"&&JSON.stringify(JSON.parse(logged[2].split(" ").slice(3).join(" ")))===JSON.stringify(scene)&&
-        scene.rows.length===1&&scene.rows[0].workMs>0&&scene.rows[0].calls>0&&!reports.length&&!h.errors.length,[scene,h.errors.slice(0,3)]);
+        scene.rows.length===1&&scene.rows[0].workMs>0&&scene.rows[0].calls>0&&reports.length===2&&reports[1].body.synthetic&&reports[1].body.test==="map"&&!h.errors.length,[scene,h.errors.slice(0,3)]);
       // A browser that keeps a test log (BitBrowser) is told which map each stretch was on. On a page of its own: the
       // meter times whole frames, which would keep Forge's graphics timer from running during the tests above.
       await page.close();

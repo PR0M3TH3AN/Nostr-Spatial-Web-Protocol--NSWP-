@@ -232,15 +232,17 @@ export async function submit(body: Report, signal: AbortSignal) {
   return body.nonce.slice(0, 10);
 }
 
-/** One report to BitPulse's inbox, once. Resolves to its answer's status; no answer in 10 s throws. */
-export async function post(body: object, signal: AbortSignal) {
+/** BitPulse's two inboxes: for what a person presses Send on, and for what goes by itself. */
+export const inbox = { pressed: "https://collect.relay.bitblocks.network/v1/diagnostics", automatic: "https://collect.relay.bitblocks.network/v1/automatic" };
+/** One report to an inbox of BitPulse's, once. Resolves to its answer's status; no answer in 10 s throws. */
+export async function post(body: object, signal: AbortSignal, to = inbox.pressed) {
   const request = new AbortController();
   const abort = () => request.abort();
   signal.throwIfAborted();
   signal.addEventListener("abort", abort, { once: true });
   const timer = setTimeout(abort, 10000);
   try {
-    const response = await fetch("https://collect.relay.bitblocks.network/v1/diagnostics", {
+    const response = await fetch(to, {
       method: "POST",
       mode: "cors",
       credentials: "omit",
@@ -250,6 +252,8 @@ export async function post(body: object, signal: AbortSignal) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
       signal: request.signal,
+      // Sent by itself, it still arrives when they press Back to Forge at once.
+      keepalive: to === inbox.automatic,
     });
     return response.status;
   } finally {

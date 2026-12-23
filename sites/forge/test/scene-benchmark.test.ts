@@ -1,4 +1,4 @@
-import { expect, it, vi, afterEach } from "vitest";
+import { beforeEach, expect, it, vi, afterEach } from "vitest";
 import { sceneBenchmark, SceneRun } from "../src/scene-benchmark.js";
 import { FrameBudget } from "../src/frame-budget.js";
 import { StreamPressure, terrainBudgetBytes } from "../src/stream-pressure.js";
@@ -12,6 +12,9 @@ vi.mock("../src/test-readout.js", async (original) => ({
 vi.mock("nswp-sdk/menu", () => ({ arrivesUnseen: () => false }));
 import { featureSize, landscapeTexture } from "../src/voxel/forms.js";
 
+// A finished test sends its result by itself: here to nobody.
+const post=vi.fn(async()=>({status:204}));
+beforeEach(()=>{post.mockClear();vi.stubGlobal("fetch",post);});
 afterEach(()=>vi.unstubAllGlobals());
 // Lets an answer arrive: the headset's about 72 Hz, or the browser's about its graphics chip.
 const answered=()=>new Promise(done=>setTimeout(done));
@@ -177,7 +180,7 @@ it("measures a flat desktop as one view with unknown Hz and releases the hold wh
   expect(label("-identity")).toBe("5 draws · 500 triangles · 1 view · refresh rate isn't known · level 0 held · build 01234567 · map fedcba98 · desktop-flat");
   expect(label("-local")).toBe("Only a test in VR can be sent. This one stays on this device.");
 });
-it("offers Send for a public map as visitors see it, and says why not for anything else",async()=>{
+it("sends the result of a public map as visitors see it, and says why not for anything else",async()=>{
   const {f,entries,label,session}=setup(true);
   Object.assign(session,{frameRate:undefined});
   const test=async()=>{
@@ -185,17 +188,19 @@ it("offers Send for a public map as visitors see it, and says why not for anythi
     await answered();
     for (let i=0;i<=2600;i++) f.sceneFrame?.(i*13.9,812,451230,6);
     await answered();
-    return {send:!entries["fg-access-test-map-share-send"].hidden(),why:label("-local")};
+    const sent=post.mock.calls.length;
+    post.mockClear();
+    return {sent,why:label("-local")};
   };
   Object.assign(f,{published:true});
   vi.stubGlobal("location",new URL("https://forge.bitblocks.network/lantern-tarn"));
-  expect(await test()).toEqual({send:true,why:""});
+  expect(await test()).toEqual({sent:1,why:""});
   expect(label("-identity")).toContain(" · about 72 Hz, from the frame times · ");
   f.blockout.planting.lowPoly=true;
-  expect(await test()).toMatchObject({send:false,why:expect.stringMatching(/^To share a result, test in Play/)});
+  expect(await test()).toMatchObject({sent:0,why:expect.stringMatching(/^To share a result, test in Play/)});
   f.blockout.planting.lowPoly=false;
   Object.assign(f,{performanceSample:undefined});
-  expect(await test()).toMatchObject({send:false,why:expect.stringMatching(/^Only Forge's own public maps/)});
+  expect(await test()).toMatchObject({sent:0,why:expect.stringMatching(/^Only Forge's own public maps/)});
 });
 it("stops on a map change or an interruption without a network submission",()=>{
   vi.stubGlobal("document",new EventTarget());
