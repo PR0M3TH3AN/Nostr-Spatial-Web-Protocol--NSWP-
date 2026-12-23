@@ -355,9 +355,10 @@ export function createConsole(
     if (open) {
       const onSheet = sm.pick(raycaster);
       // On the arm the arch and the world's tile stand off the skin, a little nearer the eyes than the menu beside them:
-      // a ray that meets one as it is drawn, before the menu, is on it. The unseen room round it is never the menu's.
+      // a ray that meets one as it is drawn, before the menu, is on it. So is one that meets it through the menu's bare
+      // glass or edge, where there is nothing to press. The unseen room round a tile never takes a ray from the menu.
       const drawn = onSheet && tile ? raycaster.intersectObject((tile === "world" ? worldTile : arch).mesh, false)[0] : undefined;
-      if (onSheet && !(drawn && drawn.distance < sm.far)) return onSheet;
+      if (onSheet && !(drawn && (onSheet === "pane" || drawn.distance < sm.far))) return onSheet;
     }
     // Met in the unseen room round a tile, the pointer's dot stays on the tile's edge: never in the air beside it.
     if (tile && tileHit) {

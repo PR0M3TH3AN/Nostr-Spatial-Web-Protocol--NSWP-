@@ -954,11 +954,15 @@ func _console_at(slot: int, pads: Array) -> Variant:
 	var size := (_console.mesh as QuadMesh).size
 	if absf(on.x) > size.x * 0.5 or absf(on.y) > size.y * 0.5:
 		return null
-	# The arch and the world's tile stand a little nearer the eyes than the menu beside them.
+	var at := Vector2((on.x / size.x + 0.5) * _console_units.x, (0.5 - on.y / size.y) * _console_units.y)
+	# The arch and the world's tile stand a little nearer the eyes than the menu beside them. Met as drawn, they have the
+	# ray before the menu, and through its bare glass or edge too, where there is nothing to press: as console.ts does.
 	for tile: MeshInstance3D in [_arm_arch, _arm_world]:
-		if tile.visible and _arm_hit(tile, slot, pads, 1.0).y < far:
-			return null
-	return Vector2((on.x / size.x + 0.5) * _console_units.x, (0.5 - on.y / size.y) * _console_units.y)
+		if tile.visible:
+			var met := _arm_hit(tile, slot, pads, 1.0).y
+			if met < far or (met < INF and _console_row(at).is_empty()):
+				return null
+	return at
 
 
 ## The row at a place on the console, or an empty one: a place in no row is the pane.
