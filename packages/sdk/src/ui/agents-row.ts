@@ -1,7 +1,7 @@
 /**
- * The menu's Agents row, in every world: "Agents · opens in your room" (docs/plans/agents-panel-in-every-worlds-vr.md,
+ * The menu's BitAgents row, in every world: "BitAgents · opens in your room" (docs/plans/agents-panel-in-every-worlds-vr.md,
  * way 3). The visitor's agents are their own client's to show, and never a world's to see, so the row leaves: to
- * their client's room with its Agents panel open (`who=agents` on the door back here), as the sign-in row leaves to
+ * their client's room with its BitAgents panel open (`who=agents` on the door back here), as the sign-in row leaves to
  * say who they are. Their client offers the way back, through its Airlock, and they arrive where they stood: the row
  * marks this tab before it goes (`markComingBack`), and the page puts them back (stay.ts, `cameBack`).
  *
@@ -13,8 +13,8 @@ import { markComingBack } from "../stay.js";
 import { identityHost, type Leaving } from "./identity.js";
 import type { Controls, UiAction } from "./model.js";
 
-/** What the row says: where pressing it leads, in the words the owner chose (2026-12-15). */
-export const AGENTS_ROW = { label: "Agents · opens in your room", short: "Agents" } as const;
+/** What the row says: where pressing it leads, in the words the owner chose (2026-12-15; the product's one name, 2026-12-23). */
+export const AGENTS_ROW = { label: "BitAgents · opens in your room", short: "BitAgents" } as const;
 
 let going = false;
 

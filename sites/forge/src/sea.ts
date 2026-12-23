@@ -15,8 +15,18 @@ export type Sea = {
   surf: Vector4;
   /** The shape of a crest: how much of s, s² and s⁴, and what to take off so that the water keeps its level. */
   crest: Vector4;
+  /** For each wave, how far it moves the water sideways toward its crests, against its height. All 0 up to 50 percent steep. */
+  pull: { value: number[] };
 };
-export const newSea = (): Sea => ({ swells: Array.from({ length: SWELLS }, () => new Vector4()), surf: new Vector4(), crest: crestShape(50, new Vector4()) });
+/** The water gathers a little in front of the crest, by so much of a turn (in radians): the wave leans the way it goes. */
+export const LEAN = 0.4;
+/**
+ * What makes a crest sharp is water gathered under it. If all waves together gather it by 1, the sheet folds over itself.
+ * So each has its share of less than that, the long ones most of it, since theirs are the crests one sees. And no wave
+ * moves the water further than so many times its height.
+ */
+export const GATHER = [0.5, 0.22, 0.08, 0.03, 0.01, 0] as const, FURTHEST = 6;
+export const newSea = (): Sea => ({ swells: Array.from({ length: SWELLS }, () => new Vector4()), surf: new Vector4(), crest: crestShape(50, new Vector4()), pull: { value: Array(SWELLS).fill(0) } });
 /** From round (0) over the sea's own shape (50) to sharp (100). Each is 1 at the top and 0 on the whole. */
 export function crestShape(steep: number, out: Vector4) {
   const q = steep / 50, a = Math.max(0, 1 - q), c = Math.max(0, q - 1), b = 1 - a - c;
@@ -26,11 +36,13 @@ export function crestShape(steep: number, out: Vector4) {
 /** Where every wave is at this time, in seconds. Real time, so everyone in a room sees the same sea. */
 export function seaAt(seconds: number, w: Waves, surf: number, heading: Vector2, out: Sea, steep = 50) {
   const height = w.height / 1000, pace = w.speed / 85, side = Math.atan2(heading.y, heading.x), part = (v: number) => turn * (v - Math.floor(v));
+  const sharp = Math.max(0, steep / 50 - 1);
   family.forEach(([length, tall, off], i) => {
     const k = turn / (w.size * length), a = side + (off * Math.PI) / 180;
     // Long waves outrun short ones, as in deep water. More noise gives the small ones more of the height.
     const share = i ? tall * (0.6 + w.noise / 125) : tall;
     out.swells[i].set(Math.cos(a) * k, Math.sin(a) * k, height * share, part((Math.sqrt(9.81 * k) * pace * seconds) / turn));
+    out.pull.value[i] = height && sharp * Math.min(FURTHEST, GATHER[i] / (height * share * k));
   });
   crestShape(steep, out.crest);
   const apart = Math.max(5, w.size * 0.75);
@@ -52,18 +64,44 @@ export function shoreFront(away: number, apart: number, cell: number) {
   const part = cell / (1.05 * Math.sqrt((away + 4) * (apart / 8)));
   return { front: MathUtils.clamp(1.5 * part, 0.14, 0.5), left: 1 - smooth(0.24, 0.5, part) };
 }
+/** How much of a wave is left over this depth, and between points that stand this far apart. */
+const stands = (s: Vector4, k: number, depth: number) => s.z * smooth(0, 1, (depth * k) / 1.3) * (1 - smooth(0.9, 1.8, k * FINEST));
 /** `depth` is the still water's, negative on land. `away` is the distance to land. All in metres. */
 export function seaHeight(x: number, z: number, depth: number, away: number, sea: Sea) {
+  return swellHeight(x, z, depth, sea) + surfHeight(x, z, depth, away, sea);
+}
+/** The long waves alone, at the place where the water would rest. */
+export function swellHeight(x: number, z: number, depth: number, sea: Sea) {
   let open = 0;
-  for (const s of sea.swells) {
-    const k = Math.hypot(s.x, s.y);
-    open += s.z * crest(x * s.x + z * s.y - s.w, sea.crest) * smooth(0, 1, (depth * k) / 1.3) * (1 - smooth(0.9, 1.8, k * FINEST));
+  for (const s of sea.swells) open += crest(x * s.x + z * s.y - s.w, sea.crest) * stands(s, Math.hypot(s.x, s.y), depth);
+  return open;
+}
+/**
+ * Where the water that stands at this place now would rest. The sheet knows where it moves each of its points; what floats
+ * asks the other way round. `look` tells the depth at a place, and how much of the pull is left there.
+ */
+export function restAt(x: number, z: number, sea: Sea, look: (x: number, z: number) => { depth: number; pull: number }) {
+  let a = x, b = z;
+  for (let round = 0; sea.pull.value[0] && round < 6; round++) {
+    const { depth, pull } = look(a, b);
+    let dx = 0, dz = 0, xx = 1, zz = 1, xz = 0;
+    for (const [i, s] of sea.swells.entries()) {
+      const k = Math.hypot(s.x, s.y), q = (sea.pull.value[i] * pull * stands(s, k, depth)) / k, phase = a * s.x + b * s.y - s.w - LEAN, c = q * Math.cos(phase), v = q * Math.sin(phase);
+      dx += c * s.x; dz += c * s.y; xx -= v * s.x * s.x; zz -= v * s.y * s.y; xz -= v * s.x * s.y;
+    }
+    const offX = x - a - dx, offZ = z - b - dz, whole = xx * zz - xz * xz;
+    if (Math.abs(offX) + Math.abs(offZ) < 0.002) break;
+    a += (offX * zz - offZ * xz) / whole; b += (offZ * xx - offX * xz) / whole;
   }
+  return { x: a, z: b };
+}
+/** The waves that come in, at the place where they are seen: they are not pulled. */
+export function surfHeight(x: number, z: number, depth: number, away: number, sea: Sea) {
   const h = sea.surf.x;
-  if (h <= 0 || away > 30) return open;
+  if (h <= 0 || away > 30) return 0;
   const { set, u } = shoreWave(x, z, away, sea.surf);
   const { front, left } = shoreFront(away, sea.surf.y, FINEST);
-  return open + shoreRise(depth, away, h * set) * left * breaker(u, front);
+  return shoreRise(depth, away, h * set) * left * breaker(u, front);
 }
 /** Which wave of the surf this is: how strong, and how long ago its front passed. */
 export function shoreWave(x: number, z: number, away: number, surf: Vector4) {
@@ -90,6 +128,7 @@ export function shoreAt(coast: Coast, x: number, z: number, span: number, endles
 export const seaGLSL = `
       uniform vec4 swells[${SWELLS}];
       uniform vec4 surf,crest;
+      uniform float pull[${SWELLS}];
       uniform sampler2D shoreFar;
       uniform float waterSpan;
       uniform bool ocean;
@@ -112,6 +151,12 @@ export const seaGLSL = `
         return min(h*(1.-smoothstep(9.,30.,away)),.62*max(0.,depth)+.3*h);
       }
       // The cell is how far apart the points stand here. A wave too short for them is left out before it turns into noise.
+      float seaSurf(vec2 at,vec2 shore,float cell){
+        if(surf.x<=0.||shore.y>30.)return 0.;
+        vec2 wave=shoreWave(at,shore.y),front=shoreFront(shore.y,cell);
+        float back=(1.-wave.y)/(1.-front.x);
+        return shoreRise(shore.x,shore.y,surf.x*wave.x)*front.y*(wave.y<front.x?smoothstep(0.,front.x,wave.y):back*back);
+      }
       float seaHeight(vec2 at,vec2 shore,float cell){
         float open=0.;
         for(int i=0;i<${SWELLS};i++){
@@ -120,8 +165,20 @@ export const seaGLSL = `
           float k=length(w.xy);
           open+=w.z*(s*(crest.x+s*(crest.y+s*s*crest.z))-crest.w)*smoothstep(0.,1.,shore.x*k/1.3)*(1.-smoothstep(.9,1.8,k*cell));
         }
-        if(surf.x<=0.||shore.y>30.)return open;
-        vec2 wave=shoreWave(at,shore.y),front=shoreFront(shore.y,cell);
-        float back=(1.-wave.y)/(1.-front.x);
-        return open+shoreRise(shore.x,shore.y,surf.x*wave.x)*front.y*(wave.y<front.x?smoothstep(0.,front.x,wave.y):back*back);
+        return open+seaSurf(at,shore,cell);
+      }
+      // The same with the water gathered under its crests: how far this point moves, and in the middle how high it stands.
+      vec3 seaPoint(vec2 at,float cell,float much){
+        float depth=shoreAt(at).x;
+        vec3 to=vec3(0.);
+        for(int i=0;i<${SWELLS};i++){
+          vec4 w=swells[i];
+          float turned=dot(at,w.xy)-w.w,s=.5+.5*sin(turned),k=length(w.xy);
+          float high=w.z*smoothstep(0.,1.,depth*k/1.3)*(1.-smoothstep(.9,1.8,k*cell));
+          to.y+=high*(s*(crest.x+s*(crest.y+s*s*crest.z))-crest.w);
+          to.xz+=w.xy*(high*pull[i]*much*cos(turned-${LEAN})/k);
+        }
+        // The waves that come in stay where the foam looks for them.
+        to.y+=seaSurf(at+to.xz,shoreAt(at+to.xz),cell);
+        return to;
       }`;

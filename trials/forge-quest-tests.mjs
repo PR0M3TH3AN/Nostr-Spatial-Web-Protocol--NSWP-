@@ -170,7 +170,6 @@ try {
   }
   if (process.argv.includes("--nature")) {
     const { writeFileSync } = await import("node:fs");
-    takes = true;
     await choose("Trees, land and sea · Palm Bay 640 m");
     const seen = await runs("palmbay640");
     const spare = await ev(() => window.__nswpTest.state["forge-arrival-fallback"] ?? null); check("they arrive on the beach, not at a spare place", !spare, JSON.stringify(spare));
@@ -182,8 +181,12 @@ try {
     check("a line for each of the twelve views", ["beach", "surf", "reef", "palms", "jungle", "clearing", "ridge", "summit", "mouth", "river", "lake", "return"].every((name, i) => views[i].toLowerCase().includes(name)));
     const sent = JSON.parse(body ?? "null");
     check("one report, by itself: this map, twelve views, marked as ours", sends === 1 && to === "/v1/automatic" && sent?.v === 4 && sent.test === "views" && sent.map === "palmbay640-2" && sent.synthetic === true && sent.keep === false && sent.rows.length === 12, to + " " + JSON.stringify(sent)?.slice(0, 300));
-    check("and it says so, with nothing to press for it", says["share-status"] === "Done and sent. BitPulse has it · " + sent?.nonce.slice(0, 10) && !says["share-send"], says["share-status"]);
     if (process.env.REPORT) writeFileSync(process.env.REPORT, body ?? "");
+    // Not taken the first time: it stays here, and a press sends the very same.
+    check("not taken: kept here, with Send again", says["share-status"] === "Done. Not sent yet. Kept here. BitPulse doesn't take this result yet." && says["share-send"] === "Send again", says["share-status"]);
+    const first = body; body = null; takes = true; await ray("Send again"); await until(async () => /BitPulse has it/.test(await row("forge-route-share-status") ?? ""), 15000);
+    check("pressed: the very same goes to the same address, and it says so", sends === 2 && to === "/v1/automatic" && body === first && await row("forge-route-share-status") === "Done and sent. BitPulse has it · " + sent?.nonce.slice(0, 10) && !await row("forge-route-share-send"), to + " " + await row("forge-route-share-status"));
+    if (process.env.REPORT) writeFileSync(process.env.REPORT + ".pressed", body ?? "");
     await close(); await browser.close(); process.exit();
   }
   const rows = await items(), words = (id) => rows.find(([i]) => i === id)?.[1] ?? "";

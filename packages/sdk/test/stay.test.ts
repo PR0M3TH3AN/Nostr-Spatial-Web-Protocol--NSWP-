@@ -51,7 +51,7 @@ describe("where a visitor stood", () => {
   });
 });
 
-describe("coming back from their own room, where the Agents row took them", () => {
+describe("coming back from their own room, where the BitAgents row took them", () => {
   it("puts them back where they stood, though they arrived, once, and only from this tab's own mark", async () => {
     const { markComingBack, STAY_BACK_SEC } = await import("../src/stay.js");
     const s = store();

@@ -9,7 +9,7 @@ import { waters, type Paint, type WaterStyle } from "./catalog.js";
 import { waterHeight, type Landscape } from "./landscape.js";
 import { drawnWater, oceanRing, openSea, waterGeometry } from "./water-geometry.js";
 import { beatAt, liftAt, swellGLSL } from "./swell.js";
-import { FINEST, newSea, seaAt, seaGLSL, seaHeight, shoreAt } from "./sea.js";
+import { FINEST, newSea, restAt, seaAt, seaGLSL, shoreAt, surfHeight, swellHeight } from "./sea.js";
 import { besideSea, fadeGLSL, reachGLSL } from "./sea-reach.js";
 import { SeaGrid } from "./sea-grid.js";
 import { bedGLSL, seaFragment, seaVertex } from "./sea-shader.js";
@@ -59,8 +59,17 @@ export class Water {
   surfaceLevel(x:number,z:number){
     const level=this.waterLevel(x,z), plan=this.plan;
     if(level!==-Infinity && plan && this.rolling){
-      const {depth,away}=shoreAt(this.coast,x/1000,z/1000,plan.half/500,this.mesh.material.uniforms.ocean.value);
-      const {waves:open,share}=this.coast.reach.at(x/1000,z/1000,plan.half/500), rise=1000*open*share*seaHeight(x/1000,z/1000,depth,away,this.rolls);
+      const span=plan.half/500, ocean=this.mesh.material.uniforms.ocean.value, u=x/1000, v=z/1000, reach=this.coast.reach;
+      const {depth,away}=shoreAt(this.coast,u,v,span,ocean), {waves:open,share}=reach.at(u,v,span);
+      // The same water the sheet has gathered under its crests here (sea-shader.ts).
+      const from=restAt(u,v,this.rolls,(a,b)=>{
+        const r=reach.at(a,b,span), rim=ocean?1:T.MathUtils.smoothstep(span/2-Math.max(Math.abs(a),Math.abs(b)),0,3);
+        const land=shoreAt(this.coast,a,b,span,ocean);
+        return {depth:land.depth,pull:r.waves*r.share**3*rim*T.MathUtils.smoothstep(land.away,0,12)};
+      });
+      const swell=swellHeight(from.x,from.z,from.x===u&&from.z===v?depth:shoreAt(this.coast,from.x,from.z,span,ocean).depth,this.rolls);
+      const there=from.x===u&&from.z===v?{waves:open,share}:reach.at(from.x,from.z,span);
+      const rise=1000*there.waves*there.share*(swell+surfHeight(u,v,depth,away,this.rolls));
       const own=share<1&&this.beside ? this.ownSurface(plan,x,z,level) : level;
       return own+((plan.sea??level)-own)*share+rise;
     }
@@ -71,7 +80,8 @@ export class Water {
     if(!(this.still.x>0 || this.current.x>0))return level;
     const half=plan.half/1000, ocean=this.mesh.material.uniforms.ocean.value;
     const height=drawnWater(plan,this.sea,x/1000,z/1000,(a,b,river)=>
-      liftAt(a,b,river,half>160,river?this.current:this.still,this.heading,river?this.streamBeat:this.calmBeat)
+      ((river<1?(1-river)*liftAt(a,b,river>0,half>160,this.still,this.heading,this.calmBeat):0)
+        + (river>0?river*liftAt(a,b,true,half>160,this.current,this.heading,this.streamBeat):0))
         * (ocean ? T.MathUtils.smoothstep(half-Math.max(Math.abs(a),Math.abs(b)),0,6) : 1),this.beside);
     return height===undefined ? level : height*1000;
   }
@@ -133,27 +143,29 @@ export class Water {
       void main(){
         pattern=design;
         p=position;flow=current;bank=shore;across=lateral;landing=impact;
-        vec4 wave=channel>.5?stream:basin;
-        vec4 beat=channel>.5?streamBeat:calmBeat;
-        // Fractional shore vertices sit on the very same edge as long lake strips.
-        if(wave.x>0. && channel>=0.){
-          if(waterSpan>320. && channel<.5 && mod(p.x,32.)==0. && mod(p.z,4.)!=0.){
+        // Within two metres of a current the river's waves turn into the still water's (see currents in water-geometry.ts).
+        if(basin.x>0. && channel>=0. && channel<1.){
+          float calm=0.;
+          // Fractional shore vertices sit on the very same edge as long lake strips.
+          if(waterSpan>320. && channel==0. && mod(p.x,32.)==0. && mod(p.z,4.)!=0.){
             // Match the open page’s piecewise linear edge even where the
             // adjoining channel mesh has extra vertices along that edge.
             vec2 start=vec2(p.x,floor(p.z*.25)*4.);
-            p.y+=mix(swell(start,wave,beat),swell(start+vec2(0.,4.),wave,beat),fract(p.z*.25));
+            calm=mix(swell(start,basin,calmBeat),swell(start+vec2(0.,4.),basin,calmBeat),fract(p.z*.25));
           }else{
             vec2 start=vec2(floor(p.x),p.z);
-            p.y+=channel>.5||fract(p.x)==0.?swell(p.xz,wave,beat):mix(swell(start,wave,beat),swell(start+vec2(1.,0.),wave,beat),fract(p.x));
+            calm=channel>0.||fract(p.x)==0.?swell(p.xz,basin,calmBeat):mix(swell(start,basin,calmBeat),swell(start+vec2(1.,0.),basin,calmBeat),fract(p.x));
           }
+          p.y+=(1.-channel)*calm;
         }
+        if(stream.x>0. && channel>0.)p.y+=channel*swell(p.xz,stream,streamBeat);
         p.y=mix(p.y,position.y,max(smoothstep(.52,.85,shore),current.w));
         // Match the flat ring at the shared edge, including detailed pages.
         if(ocean) p.y=mix(position.y,p.y,smoothstep(0.,6.,waterSpan*.5-max(abs(p.x),abs(p.z))));
         #ifdef SEA
         // Between two points a metre apart, still water runs straight: a finer neighbour keeps to the same line.
         vec2 from=vec2(floor(p.x),p.z);
-        vec2 rise=channel>.5||fract(p.x)==0.?seaRise(p.xz):mix(seaRise(from),seaRise(from+vec2(1.,0.)),fract(p.x));
+        vec2 rise=channel>0.||fract(p.x)==0.?seaRise(p.xz):mix(seaRise(from),seaRise(from+vec2(1.,0.)),fract(p.x));
         p.y=mix(p.y,still,rise.y)+rise.x;
         #endif
         vec4 world=modelMatrix*vec4(p,1.);
@@ -250,9 +262,12 @@ export class Water {
           float h=max(0.,r.y);
           sky=mix(skyTint,zenith,sqrt(h));
           if(coverage>0.){
-            vec2 q=r.xz/(h+.12)*skyLight.z;
+            // Clouds hardly follow the ripples, and are soft: else they lie on the water as torn grey patches.
+            vec3 up=reflect(-v,normalize(vec3((a.r-b.g)*surface.x*.25,1.,(b.r-a.g)*surface.x*.25)));
+            h=max(0.,up.y);
+            vec2 q=up.xz/(h+.12)*skyLight.z;
             q.x=q.x*formation.y+formation.x;
-            vec2 dx=dFdx(q),dy=dFdy(q);
+            vec2 dx=dFdx(q)*2.+vec2(.04,0.),dy=dFdy(q)*2.+vec2(0.,.04);
             float weight=smoothstep(.01,.2,h)*detailWeight;
             if(weight>0. && !submerged && cascade<1. && surface.w>0.){
               float cloud=textureGrad(grain,q-drift,dx,dy).r;
@@ -370,7 +385,7 @@ export class Water {
     this.spray=new Spray(group,this.time,this.sunlight,this.current,this.ambient);
     const { texture, turn, parted } = this.coast.reach;
     Object.assign(this.mesh.material.uniforms, { shoreMap: { value: this.coast.texture }, shoreFar: { value: this.coast.texture }, seaReach: { value: texture }, reachTurn: turn, parted,
-      swells: { value: this.rolls.swells }, surf: { value: this.rolls.surf }, crest: { value: this.rolls.crest }, viewer: { value: this.viewer }, still: { value: 0 } });
+      swells: { value: this.rolls.swells }, surf: { value: this.rolls.surf }, crest: { value: this.rolls.crest }, pull: this.rolls.pull, viewer: { value: this.viewer }, still: { value: 0 } });
     this.configure({});
     this.mesh.material.uniforms.forgeDrift = wind.drift;
     this.mesh.name = "forge-water";
@@ -423,7 +438,7 @@ export class Water {
     this.sea = plan && (this.still.x > 0 || this.surf !== undefined) ? openSea(plan, true) : undefined;
     this.setRolling((plan?.half ?? 32000) / 1000, ocean);
     this.mesh.geometry.dispose();
-    this.mesh.geometry = this.mesh.visible ? prepared ?? waterGeometry(plan!, this.still.x > 0, this.surf !== undefined) : new T.BufferGeometry();
+    this.mesh.geometry = this.mesh.visible ? prepared ?? waterGeometry(plan!, this.still.x > 0, this.surf !== undefined, this.mesh.geometry) : new T.BufferGeometry();
     this.beside = undefined;
     if (this.rolling) {
       this.horizon.visible = false;

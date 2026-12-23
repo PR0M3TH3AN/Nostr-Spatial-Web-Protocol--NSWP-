@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { MathUtils, Group, Vector2 } from "three";
 import { SeaGrid } from "../src/sea-grid.js";
-import { FINEST, newSea, seaAt, seaHeight, shoreAt, shoreFront, shoreRise } from "../src/sea.js";
+import { FINEST, GATHER, LEAN, newSea, restAt, seaAt, seaHeight, shoreAt, shoreFront, shoreRise, swellHeight } from "../src/sea.js";
 import type { Coast } from "../src/coast.js";
 import { Water } from "../src/water.js";
 import { Wind } from "../src/wind.js";
@@ -92,6 +92,49 @@ it("shows large waves offshore, none on dry land, and none taller than the shall
   expect(high).toBeLessThan(0.7);
   expect(low).toBeLessThan(-0.1);
   expect(shoreRise(0.3, 5, 2)).toBeCloseTo(0.62 * 0.3 + 0.6);
+});
+// Where the sheet moves a point of open, deep water (seaPoint in seaGLSL).
+const moved = (x: number, z: number, now: ReturnType<typeof newSea>) => {
+  let dx = 0, dz = 0;
+  now.swells.forEach((s, i) => {
+    const k = Math.hypot(s.x, s.y), far = (now.pull.value[i] * s.z * (1 - MathUtils.smoothstep(k * FINEST, 0.9, 1.8)) * Math.cos(x * s.x + z * s.y - s.w - LEAN)) / k;
+    dx += far * s.x; dz += far * s.y;
+  });
+  return [x + dx, z + dz];
+};
+const deep = () => ({ depth: 12, pull: 1 });
+const steepSea = (t: number, steep: number, w = {}) => seaAt(1_790_000_000 + t, { ...waves.Ocean, height: 600, size: 12, ...w }, 0, heading, newSea(), steep);
+it("moves no water sideways up to 50, and more and more after it", () => {
+  for (const steep of [0, 25, 50]) expect(steepSea(3, steep).pull.value).toEqual([0, 0, 0, 0, 0, 0]);
+  expect(steepSea(3, 80).pull.value[0]).toBeGreaterThan(0);
+  expect(steepSea(3, 100).pull.value[0]).toBeGreaterThan(steepSea(3, 80).pull.value[0]);
+  expect(seaAt(0, waves.Lake, 0, heading, newSea(), 100).pull.value).toEqual([0, 0, 0, 0, 0, 0]);
+  expect(GATHER.reduce((a, b) => a + b)).toBeLessThan(0.9);
+});
+it("makes the water much steeper at 100 than at 50", () => {
+  const steepest = (steep: number) => {
+    let most = 0;
+    for (let t = 0; t < 8; t++) {
+      const now = steepSea(t * 1.7, steep), high = (x: number, z: number) => { const from = restAt(x, z, now, deep); return swellHeight(from.x, from.z, 12, now); };
+      for (let i = 0; i < 400; i++) { const x = i * 0.37, z = (i * 7.31) % 60; most = Math.max(most, Math.hypot(high(x + 0.05, z) - high(x - 0.05, z), high(x, z + 0.05) - high(x, z - 0.05)) / 0.1); }
+    }
+    return most;
+  };
+  expect(steepest(100)).toBeGreaterThan(1.5 * steepest(50));
+});
+it.each([[600, 4, 100], [600, 20, 0], [30, 4, 100], [250, 9, 60]])("never folds the sea over itself, and finds every point again: waves of %i mm, %i m long, chop %i", (height, size, noise) => {
+  let least = 1, off = 0;
+  for (let t = 0; t < 10; t++) {
+    const now = steepSea(t * 2.3, 100, { height, size, noise });
+    for (let i = 0; i < 500; i++) {
+      const x = i * 0.31, z = (i * 5.17) % 70, [a, b] = moved(x, z, now), [c, d] = moved(x + 0.01, z, now), [e, f] = moved(x, z + 0.01, now);
+      least = Math.min(least, ((c - a) * (f - b) - (d - b) * (e - a)) / 1e-4);
+      const from = restAt(a, b, now, deep);
+      off = Math.max(off, Math.abs(swellHeight(from.x, from.z, 12, now) - swellHeight(x, z, 12, now)));
+    }
+  }
+  expect(least).toBeGreaterThan(0.1);
+  expect(off).toBeLessThan(0.01);
 });
 it("brings the waves in towards the land", () => {
   // The steep front, followed for a second, comes closer to the beach.

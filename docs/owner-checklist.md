@@ -3,7 +3,7 @@
 Everything that waits on the owner, in one place. Each point says what it is, why it matters, exactly what to do, and what
 follows. The orchestrator keeps it current. Nothing secret is written here.
 
-Last updated: 2026-12-23, 06:42. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
+Last updated: 2026-12-23, 12:00. Tell the orchestrator what you did or saw, in a sentence or two. **Nothing here is urgent.**
 While you are busy, the rest goes on without you.
 
 ## In the headset, next time you wear it (about 30 minutes)
@@ -62,22 +62,34 @@ You never type an address on the Quest: each step names the menu or button.
      **Run it again**.
 - [ ] **5d. The Forge: rivers, rocks and your water settings** (Quest check 128, as long as you like; live since 2026-12-23).
   1. Paint a new river into a lake or into the sea. Does it run into it without an edge? Is the sand along the water better?
-     If you sculpt right beside the join afterwards it may open again. That, and a button that mends your older worlds, come with
-     the next update.
+     Then sculpt right beside the join. It should stay closed (new since 2026-12-23, Forge 3322ed6f).
+     For a world you made before: press the Forge's button on your wrist, then **Water**, scroll down and press **Mend rivers and
+     lakes**. **Undo** takes it back, and nothing is saved until you save.
   2. Walk against a rock beside a river. You should be stopped, and you should be able to stand on it.
   3. Press the Forge's button on your wrist, then **Water**, and scroll down. There you can set:
      - **Rolling sea** or **Lake water**: the new moving waves or the calm old water. New worlds that are all sea start with the
-       rolling one. For now these two show only on a map that is all one sea; rivers and lakes beside a rolling sea are being built.
+       rolling one. The sea now rolls beside rivers and ponds too. If you chose **Rolling sea** for a world that has them, it starts
+       rolling by itself; to go back, press **Lake water**.
      - **Shallow colour**, **Deep colour** and **Depth fade**. Depth fade is the one you didn't know the name of: how deep the water is
        where the deep colour takes over.
      - **Wave height**, **Wavelength** and **Chop** (how rough the surface is). **Set to still** and **Set to ocean waves** do it in one
        press.
      - **Follow the wind**, or **Waves go toward** to choose the way yourself. The wind sets the direction, not the height.
-     - Speed, foam and the shore, and **Restore water defaults** to start over. **Steep crests** shows with the rolling sea and
-       changes little yet.
+     - Speed, foam and the shore, and **Restore water defaults** to start over.
+     - **Steep crests** shows with the rolling sea and now works (new since 2026-12-23, Forge 789b0223): from 50 to 100 the waves get
+       thin, steep crests. Try it with **Wave height** up. A world you saved with more than 50 looks steeper than before.
      - Lakes and the sea share one set of settings, rivers have another. The line at the top switches between them.
 
   Say what still looks wrong, best with a picture.
+- [ ] **5e. COMBATRIG: six short things** (Quest check 129, about five minutes; live since 2026-12-23).
+  1. In the hangar, put your thumb on each button and on the stick. Press them, then tilt the stick. Does the thumb in the game
+     touch, press and follow like yours?
+  2. Look at the controllers in your hands. They are a simpler model now. Do they still look right to you?
+  3. Open the **Controllers** page in the menu. Can you read the button names without leaning in?
+  4. In a battle, let your rig be destroyed and press **EXIT** while it counts down. Is the count easy to read? Once you are on
+     foot, can you read the orange plate at a glance?
+  5. On foot near an enemy, open the mission menu. **Call a rig** should say GET AWAY FIRST.
+  6. In any menu, look at the line that shows where you are pointing. Is it easy to see and to aim with?
 
 ## At the computer, when it suits you
 
@@ -105,24 +117,9 @@ You never type an address on the Quest: each step names the menu or button.
   page is public; the small program that installs a skill with one command isn't. With a yes, the Tessera session prepares it and
   shows you what becomes public before anything goes out. With a no, people go on using the web page, and nothing breaks.
 
-- [ ] **12. May BitRelay take more messages from one home?** Answer it in the BitRelay session's own chat: "Yes, go live" or "Not now".
-  Your laptop, desktop and headset share one home connection, and Agents sends everything as private messages. Today a home may
-  send 30 a minute; it would be 120, with at most 20,000 a day. Tested, nothing is deleted, and one step takes it back. With a no,
-  Agents stays slower when a lot is going on.
-- [ ] **13. May the desktop's Agents helper be updated and restarted once more?** Answer the orchestrator: "Yes, update it" or "Not
-  now". The relay that shut down for good comes off its list, and messages keep arriving even if BitRelay is ever restored from an
-  older backup. Your laptop's helper has run it since this morning. The desktop's changes only once all of its tests are green
-  there too. It takes a few seconds, and the old version is kept. With a no, all works as it does today.
-- [ ] **14. May BitPulse put the door for your own assistants live?** You asked for it: a direct way for your sessions to read
-  BitPulse, so that you no longer pass figures on. Your yes covers four new, empty tables, an update of BitPulse's page and
-  collector, and a key each for three sessions: performance, forge and orchestrator. After that still nobody but you can read
-  anything. You then get one link, tick what each may read and until when, and press Allow. One press takes it away again. Answer
-  it in the BitPulse session's own chat: "Yes, put it live" or "Not now". It can wait; until then the figures come through you.
-
 ## Not ready yet, nothing to do
 
-- **The Forge: a sea that rolls beside rivers and lakes**, joins that stay closed while you sculpt, and a button that mends older
-  worlds. They come one after the other with the next updates.
+- **The Forge: a speed test with a river mouth and a lake.** It comes with one of the next updates.
 - **The texts that speak for you:** privacy pages for BitBrowser, BitUnlock and BitLogin. You get them together, once, with the few
   questions they need.
 - Pictures of a larger panel in COMBATRIG's hangar, and the first import of the BitAgents roster.
@@ -130,6 +127,14 @@ You never type an address on the Quest: each step names the menu or button.
 The older Quest checks are all in [owner-quest-checks.md](owner-quest-checks.md). They wait as long as you like.
 
 ## Answered
+
+2026-12-23, around midday:
+
+- [x] BitRelay takes 120 private messages a minute from one home, 20,000 a day; live since 16:44 UTC ("Yes, go live").
+- [x] BitPulse's three updates may go live, each once it is ready ("Yes, all of it"). The first is on its way.
+- [x] The desktop's Agents helper may be updated to the version your laptop runs, and stop making up suggestions ("Yes update the desktop
+  helper").
+- [x] The desktop builds BitBrowser's updated engine in the night to 24 December, alone from about 22:00 ("Yes update engine").
 
 2026-12-23, in the night:
 

@@ -20,9 +20,9 @@ const older = recipes.normalize({ seed: 4, terrain: { heightMm: 0 },
   studio: { ...studio(), surface: "natural", marks: [{ kind: "pond", natural: true, after: 0, points: [[11000, 0, 3935]], radius: 6000, depth: 1200 }, river(-24000, -3000, (t) => Math.round(3935 + 400 * (1 - t))), river(2000, 24000, () => 2735)] } });
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--enable-gpu", "--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--mute-audio"] });
-// The page's own engine, and the row that isn't open to everybody yet, for this trial only.
+// The page's own engine, for this trial only.
 const swap = (js, from, to) => { const out = js.replace(from, to); if (out === js) throw Error("not found in app.js: " + from); return out; };
-const opened = (js) => swap(swap(js, /groundHere:\(\)=>([\w$]+)\?\./, "it:()=>$1,$&"), /get canMendWater\(\)\{return ([\w$]+)\.open/, "get canMendWater(){return ($1.open=true)");
+const opened = (js) => swap(js, /groundHere:\(\)=>([\w$]+)\?\./, "it:()=>$1,$&");
 let bad = 0;
 const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, got === undefined ? "" : JSON.stringify(got).slice(0, 500)); if (!ok) bad++; };
 try {

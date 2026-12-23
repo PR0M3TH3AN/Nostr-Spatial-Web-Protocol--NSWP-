@@ -133,7 +133,7 @@ export interface AirlockUrlOptions {
    * home.
    *
    * Or to see their agents (`who=agents`): their client shows them its own place
-   * for them (BitPortal Agents, docs/plans/bitportal-agents.md) and offers the
+   * for them (BitAgents, docs/plans/bitportal-agents.md) and offers the
    * way back. Their agents are their client's to show; a world never sees them.
    */
   who?: boolean | "look" | "agents";

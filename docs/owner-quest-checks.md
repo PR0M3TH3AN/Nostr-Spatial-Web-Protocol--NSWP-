@@ -2672,7 +2672,22 @@ one looks is worth building into BitBrowser; under a tenth, we have to draw less
 The steps are in point 5d of [the short list](owner-checklist.md). It has been tried in a made-up headset only.
 
 - **Right:** a new river runs into a lake or the sea without an edge, and a rock beside it stops you and carries you.
-- **Known, comes later:** the join can open again when you sculpt right beside it, older worlds keep their old joins, and the sea
-  rolls only where the whole map is one sea.
+- **New since 2026-12-23, Forge 3322ed6f:** the join stays closed when you sculpt right beside it, **Mend rivers and lakes** under
+  **Water** joins an older world in one press, and the sea rolls beside rivers and ponds.
+- **New since 2026-12-23, Forge 789b0223:** **Steep crests**. Under **Water**, choose **Rolling sea**, turn **Wave height** up, then
+  **Steep crests** from 50 to 100. The crests should get thin and steep, with no holes or teeth along them. A world saved with more
+  than 50 looks steeper than before.
+- **Mended in the same version:** at a river's mouth no thin light blue line should come and go any more, and there should be no
+  hard-edged grey patches on the water.
 
 **Say:** what still looks wrong, best with a picture.
+
+## 129. COMBATRIG: thumbs, plainer controllers and larger words (five minutes; live since 2026-12-23, COMBATRIG 9002b67f)
+
+The six steps are in point 5e of [the short list](owner-checklist.md). They have been tried in a made-up headset only.
+
+- **Right:** the thumb lies on what you touch, goes in with a press and rides the stick. The count and the orange plate can be read
+  at a glance, and **Call a rig** says GET AWAY FIRST while an enemy is close.
+- **Known:** in the hangar, lines such as "Could not regroup" show only while the menu on your wrist is open. A mend is being tested.
+
+**Say:** which of the six wasn't right.

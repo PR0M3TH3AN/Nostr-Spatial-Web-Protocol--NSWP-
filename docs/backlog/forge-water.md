@@ -9,7 +9,7 @@
 - **The look:** 2026-12-22, by the owner: "These are your visual targets for the water system. Think Crysis/Farcry 3."
   With it came notes that put WebGL2 first, and four pictures, described [below](#how-it-should-look).
 - **State (2026-12-22):** steps 1 and 2 are built and live in the test map Palm Bay; the rolling sea is
-  open for everybody's own worlds. Since Forge 8a6d9c05 (2026-12-23) one can also set where the waves go and how steep their crests are. The shore has not been measured on a Quest yet: the owner's Palm Bay runs do that, and the
+  open for everybody's own worlds. Since Forge 8a6d9c05 (2026-12-23) one can also set where the waves go and how steep their crests are, since Forge 3322ed6f the sea rolls beside rivers and ponds, and since Forge 789b0223 steep crests are really steep. The shore has not been measured on a Quest yet: the owner's Palm Bay runs do that, and the
   later steps wait for them. Of step 2, wet sand is still to come.
 - **Related:** [forge-lights](forge-lights.md), [forge-pbr-materials](forge-pbr-materials.md),
   [forge-engine-areas](forge-engine-areas.md).
@@ -163,13 +163,21 @@ both kinds at once: an island in a rolling sea, with still lakes, ponds and rive
 2. **Round 1, the release after the one with the wave settings:** the sea rolls beside rivers and lakes. Water at the map's sea level
    that touches its edge is sea; closed in, it is a lake. At a mouth the river takes its height from the sea's waves, and one fades
    into the other. No new world format. At most 0.3 ms more graphics time in views without a mouth.
-   **Built 2026-12-23, not live yet and not tried on a Quest.** On a laptop, within one page: nothing measurable in views without a
+   **Live since 2026-12-23, Forge 3322ed6f, not tried on a Quest.** On a laptop, within one page: nothing measurable in views without a
    mouth, about 0.5 ms looking at a mouth and 1 ms looking up the river. A stroke that moves the water takes about 10 ms more of the
    page at its worst (120 ms against 109), any other stroke the same as before. Closed-in water at the sea's height is drawn by the
    sea's own sheet with its waves at rest, so its settings are still the sea's until round 2.
 3. **Steep crests** that are really sharp: the water is pulled sideways toward the crest, with a limit so that waves can't fold over.
-   Today 0 and 100 look nearly the same.
+   Until then 0 and 100 looked nearly the same.
+   **Live since 2026-12-23, Forge 789b0223, not tried on a Quest.** From 51 on; 0 to 50 stay as they are. With 60 cm waves the steepest water
+   is at least half as steep again at 100 as at 50. All waves together gather the water by at most 0.84 of where it would fold, and not
+   beside a river's own water, near land, or where a sea ends. `trials/forge-sea-floats.mjs` compares what is drawn with where things float.
+   On a laptop the graphics time doesn't change measurably.
 4. **Dark specks** in shallow water near the beach.
-5. **Round 2:** point at a water, make it sea or lake, and give it settings of its own (world format 18, which round 1 already reads).
+   **Mended, live since 2026-12-23, Forge 789b0223, not tried on a Quest.** They were clouds, mirrored by every small ripple. Now they follow the waves and are soft.
+   The light blue line at a river's end is mended with them: the lake's or sea's waves stopped at the edge of the current, a step of up to a third of a metre.
+5. **Round 2:** point at a water, make it sea or lake, and give it settings of its own (world format 18, which a release before it has to read first).
+   **Built 2026-12-23, not live yet:** reading and keeping such worlds (`own-waters.ts`). An entry is a point on the water, sea or lake,
+   its look and colours, and only the wave and water settings that differ. Up to 32. Nothing sets or draws them yet.
 
 A mouth and a lake go into the next speed test, so that a Quest gives the real cost.

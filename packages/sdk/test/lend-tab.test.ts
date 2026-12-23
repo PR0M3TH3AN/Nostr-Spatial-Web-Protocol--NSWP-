@@ -7,7 +7,7 @@ import { createControls } from "../src/ui/model.js";
 import { portBelow } from "../src/ui/port-below.js";
 
 /**
- * A tab the client lends the world in its frame (protocol/02-doors.md, "A tab the client lends"): BitPortal's Agents,
+ * A tab the client lends the world in its frame (protocol/02-doors.md, "A tab the client lends"): BitAgents,
  * drawn in the visitor's own world's headset menu. Both ends, with the words between them carried by hand.
  */
 const WORLD = "https://own.example";
@@ -30,12 +30,12 @@ const flush = async () => {
   for (let i = 0; i < 4; i++) await Promise.resolve();
 };
 
-/** The client, with an Agents tab of its own, and the frame its world is in. */
+/** The client, with a BitAgents tab of its own, and the frame its world is in. */
 const client = () => {
   const controls = createControls({ title: "BitPortal" });
   const pressed: [string, string | undefined][] = [];
   const sentTo: string[] = [];
-  controls.addSection({ id: "agents", label: "Agents", icon: "chat", note: "Your computers and their sessions." });
+  controls.addSection({ id: "agents", label: "BitAgents", icon: "chat", note: "Your computers and their sessions." });
   controls.add({ id: "agents-s-1", section: "agents", icon: "chat", label: "Fix the build, waiting on you", act: () => void pressed.push(["agents-s-1", undefined]) });
   controls.add({ id: "agents-line", section: "agents", kind: "line", label: "ThinkPad: online", act: () => void pressed.push(["agents-line", undefined]) });
   controls.add({ id: "agents-add", section: "agents", kind: "field", label: "Add a computer", act: (t) => void pressed.push(["agents-add", t]) });
@@ -69,7 +69,7 @@ describe("a tab the client lends", () => {
     expect(c.lent()).toEqual([]);
     c.below.lendTab("agents");
     const tab = c.lent()[0]!;
-    expect(tab).toMatchObject({ id: "agents", label: "Agents", icon: "chat" });
+    expect(tab).toMatchObject({ id: "agents", label: "BitAgents", icon: "chat" });
     expect((tab.rows as { id: string }[]).map((r) => r.id)).toEqual(["agents-s-1", "agents-line", "agents-add"]);
     expect(c.sentTo.at(-1)).toBe(WORLD);
     c.below.lendTab(null);
