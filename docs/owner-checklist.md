@@ -113,6 +113,10 @@ You never type an address on the Quest: each step names the menu or button.
   now". The relay that shut down for good comes off its list, and messages keep arriving even if BitRelay is ever restored from an
   older backup. Your laptop's helper has run it since this morning. The desktop's changes only once all of its tests are green
   there too. It takes a few seconds, and the old version is kept. With a no, all works as it does today.
+- [ ] **14. Type "Yes, put it live" in the BitPulse session's own chat.** You asked for a direct way for your sessions to read their
+  own app's figures. It is built and tested; BitPulse puts it live only on your words in its own chat. They cover an update of
+  BitPulse's page and collector and four new, empty tables. The orchestrator then approves the sessions' keys in your browser, as you
+  said. "Not now" is fine too: nothing breaks, and the figures keep coming through you.
 
 ## Not ready yet, nothing to do
 
@@ -128,7 +132,6 @@ The older Quest checks are all in [owner-quest-checks.md](owner-quest-checks.md)
 
 2026-12-23, in the night:
 
-- [x] BitPulse's door for your own assistants: wanted now, for every session, and the orchestrator approves their keys in your browser.
 - [x] The new wrist menu and the finger poses are in the game since kit 0.176.0 ("lets get it in game now").
 - [x] Agents on both computers use our own relay and nos.lol ("Yes, move both"). That also settles the old question about the desktop
   and those two relays.
