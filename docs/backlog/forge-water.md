@@ -127,13 +127,13 @@ a world takes the cheaper version by itself, and the builder can preview that ve
 - **From above, a broad and very faint square is still there** on a small map of islands.
 - **Waves lose their height far off,** beyond about 25 to 50 metres, because the points there stand too far apart. The lines
   of foam stay.
-- **On the largest maps the shore is known every five metres only,** so a small cove gets no waves of its own shape.
 
 Mended 2026-12-22: the stepped lower edge of breaking foam close to you, and the pale square of the map's own sea seen from
 above.
 
 Mended 2026-12-23: the teeth on the crests of the rolling sea, and the straight line in very clear water where the map's own
-ground stops.
+ground stops. On 320 and 640 m maps the shore is known every metre; it was 2.5 and five, so a small cove got no waves of its own
+shape. It is read from the exact ground, off the page, and after a stroke only where something changed.
 
 ## The owner's words of 22 and 23 December 2026
 
@@ -152,6 +152,8 @@ both kinds at once: an island in a rolling sea, with still lakes, ponds and rive
 
 1. **First, measure** how long finding each water takes after a stroke on the largest map, and what a shore known every metre
    costs there. Sculpting must not get slower.
+   Measured on a laptop on 2026-12-23. The shore every metre is built: after a 16 m stroke on Palm Bay its own page time went from
+   10.9 to 2.1 ms. Finding all waters takes 4 to 9 ms, so it is done after the stroke.
 2. **Round 1, the release after the one with the wave settings:** the sea rolls beside rivers and lakes. Water at the map's sea level
    that touches its edge is sea; closed in, it is a lake. At a mouth the river takes its height from the sea's waves, and one fades
    into the other. No new world format. At most 0.3 ms more graphics time in views without a mouth.

@@ -80,9 +80,9 @@ export function shoreRise(depth: number, away: number, h: number) {
 export function shoreAt(coast: Coast, x: number, z: number, span: number, endless: boolean) {
   const n = coast.side, u = (x / span + 0.5) * n - 0.5, v = (z / span + 0.5) * n - 0.5;
   const i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, clamp = (k: number) => Math.min(n - 1, Math.max(0, k));
-  const l = clamp(i), r = clamp(i + 1), top = clamp(j) * n, low = clamp(j + 1) * n, d = coast.far;
-  const read = (c: number) => ((d[2 * (l + top) + c] * (1 - s) + d[2 * (r + top) + c] * s) * (1 - t) + (d[2 * (l + low) + c] * (1 - s) + d[2 * (r + low) + c] * s) * t) / 255;
-  const out = endless ? Math.max(Math.abs(x), Math.abs(z)) - span / 2 : 0, depth = read(0), away = read(1);
+  const l = clamp(i), r = clamp(i + 1), top = clamp(j) * n, low = clamp(j + 1) * n, d = coast.data;
+  const read = (c: number) => ((d[4 * (l + top) + c] * (1 - s) + d[4 * (r + top) + c] * s) * (1 - t) + (d[4 * (l + low) + c] * (1 - s) + d[4 * (r + low) + c] * s) * t) / 255;
+  const out = endless ? Math.max(Math.abs(x), Math.abs(z)) - span / 2 : 0, depth = read(2), away = read(3);
   if (out <= 0) return { depth: depth * 10 - 2, away: away * 32 };
   // Outside the map there is no land. The bottom falls away from where the map left it, over 30 metres.
   return { depth: MathUtils.lerp(Math.max(depth, 0.25), 1, smooth(0, 30, out)) * 10 - 2, away: Math.min(1, away + out / 32) * 32 };
@@ -94,7 +94,7 @@ export const seaGLSL = `
       uniform float waterSpan;
       uniform bool ocean;
       vec2 shoreAt(vec2 at){
-        vec2 s=texture2D(shoreFar,at/waterSpan+.5).rg;
+        vec2 s=texture2D(shoreFar,at/waterSpan+.5).ba;
         float outside=max(abs(at.x),abs(at.y))-waterSpan*.5;
         if(ocean&&outside>0.)s=vec2(mix(max(s.x,.25),1.,smoothstep(0.,30.,outside)),min(1.,s.y+outside/32.));
         return vec2(s.x*10.-2.,s.y*32.);

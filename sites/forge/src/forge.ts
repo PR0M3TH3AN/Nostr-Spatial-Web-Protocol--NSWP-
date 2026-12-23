@@ -42,6 +42,7 @@ import {Stickers} from "./decals.js";
 import {changedSurfaces} from "./voxel/surface.js";
 import {smoothTarget} from "./voxel/smooth.js";
 import {foundations} from "./voxel/foundations.js";
+import { boxColumns, chunkColumns, shoreColumns, shoreGround, type ShoreGround } from "./voxel/shore-ground.js";
 import {foundationChunks} from "./voxel/field.js";
 import {BasinCache,channel,changedChannels,basin,nextStrokeId} from "./voxel/basins.js";
 import { sculptedBasin,adjustedStudio,bedChunks,candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
@@ -144,7 +145,7 @@ type Crossing = {
   r:Recipe; focus:Focus; plan:ReturnType<typeof streamedPlan>;
   encoded:ReturnType<typeof strokeFrame>; hash:string;
   answers:MeshAnswer[]; meshes:(THREE.Mesh|null)[]; edge:THREE.Group;
-  dx:number; dz:number; stream?:BlossomTiles; consumed:boolean;
+  dx:number; dz:number; stream?:BlossomTiles; consumed:boolean; shore?:ShoreGround;
 };
 export class Forge {
   bench?: import("./studio-bench.js").Workbench;
@@ -665,6 +666,8 @@ export class Forge {
         }
         await new Promise(resolve=>setTimeout(resolve,0));
       }
+      const wet=r.boundsMm[3]>=160000 ? shoreColumns(adjustedStudio(r),r.boundsMm[3]) : [];
+      if(wet.length)staged.shore=await this.jobs.shore(r,wet);
       signal.throwIfAborted();
       this.group.add(edge);
       return staged;
@@ -795,8 +798,10 @@ export class Forge {
         }
         return results;
       };
-      const [answers,cover]=await Promise.all([
+      const half=recipe.boundsMm[3],moved=stage && stream?.spatial && !floating ? boxColumns(ground,half) : undefined;
+      const [answers,shore,cover]=await Promise.all([
         refine(),
+        moved && half>=160000 ? this.jobs.shore(recipe,this.shoreWanted(adjustedStudio(recipe),half,moved)) : undefined,
         stage && stream?.spatial && (ground.length || stage.changed.some(p=>!["lights","studio","particles","decals"].includes(p.region?.layer??""))) ? regionCover(recipe,this.inXR) : undefined,
       ]);
       if(!valid())return;
@@ -861,6 +866,8 @@ export class Forge {
       if(stage){
         stream!.commit(stage);
         this.tiles=floating?undefined:tiles;
+        if(moved)this.blockout.water.coast.stale(moved);
+        this.blockout.water.coast.stage(shore);
         try{this.installRegion(recipe,ground,cover,maps);}finally{maps?.dispose();}
         this.blockout.terrainRevision++;
         if(!stream!.spatial)this.blockout.resettlePlants(stage.changed.map(p=>p.region!.bounds));
@@ -873,6 +880,13 @@ export class Forge {
       this.generationMs=Math.round(performance.now()-started);
       this.swaps++;
       this.retryAt=0;
+  }
+  /** The columns of the shore to read for this world: those that changed, and those that nobody has read. */
+  private shoreWanted(land:Studio|undefined,half:number,moved?:Set<number>){
+    const all=shoreColumns(land,half);
+    if(!moved)return all;
+    const unread=new Set(this.blockout.water.coast.unread(all,half));
+    return all.filter(c=>moved.has(c)||unread.has(c));
   }
   private installRegion(recipe:Recipe,ground:number[][],cover?:RegionCover,maps?:RegionMaps){
     try{this.installPieces(recipe,ground,cover,maps);}
@@ -1195,6 +1209,7 @@ export class Forge {
       const r=this.recipe();
       return r.studio?.motion?.ground === false ? NaN : this.reader(r).top(x, z);
     };
+    this.blockout.shore=columns=>{const r=this.recipe();return shoreGround(r,this.reader(r).top,columns);};
     this.inputBox.min.fromArray(recipe.boundsMm).multiplyScalar(0.001);
     this.inputBox.max.fromArray(recipe.boundsMm, 3).multiplyScalar(0.001);
     this.group.name = "forge-terrain";
@@ -2078,7 +2093,7 @@ export class Forge {
       const g=this.meshes.get(key)!.geometry;
       return {positions:g.getAttribute("position").array as Float32Array,normals:g.getAttribute("normal").array as Float32Array};
     }:undefined;
-    let root: string, text: string;
+    let root: string, text: string, shore: ShoreGround | undefined;
     try {
       if (prepared) text = prepared.text;
       else ({ text, frame } = crossing?.encoded??strokeFrame(r));
@@ -2091,7 +2106,11 @@ export class Forge {
           return mesh();
         });
       }
-      const [answers, hash] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text)]);
+      // The shore reads the same exact ground, off the page. It waits for the ground's own answers, never the other way round.
+      const moved=!interfaceOnly && ground && wide && !crossing ? kind==="load"||groundChanged ? undefined : chunkColumns(kind!=="layout"||recut?keys:[],r.boundsMm[3]) : null;
+      const reading=moved===null ? crossing?.shore : this.jobs.shore(r,this.shoreWanted(land,r.boundsMm[3],moved)).catch(()=>undefined);
+      const [answers, hash, read] = await Promise.all([batch, crossing?.hash ?? prepared?.hash ?? sha256Hex(text), reading]);
+      shore = read;
       meshedAt = performance.now();
       made = answers;
       if (!valid()) return false;
@@ -2263,6 +2282,7 @@ export class Forge {
     this.displays.play(this.playing);
     this.volumes.play(this.playing);
     this.blockout.resolvedLand(land,recut);
+    this.blockout.water.coast.stage(shore);
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
     // Also where the world loads in pieces: an arriving piece makes Blockout forget what it knew of the plants, so the
     // stroke after it plants everything and the ones after that only what stands on moved ground.

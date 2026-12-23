@@ -11,9 +11,10 @@ import {terrainLevels,type Levels} from "./distant.js";
 import {surfaceWeights} from "./surface.js";
 import { sha256Hex } from "./canonical.js";
 import { BasinCache } from "./basins.js";
-import { BrushCache, parseKey, previewBasin, sculptedBasin } from "./field.js";
+import { BrushCache, fieldReader, parseKey, previewBasin, sculptedBasin } from "./field.js";
 import { meshChunk } from "./mc.js";
 import {transport} from "./transport.js";
+import { shoreGround, type ShoreGround } from "./shore-ground.js";
 import { prepareStroke, type PreparedStroke, type StrokeRequest } from "./stroke-job.js";
 import type { Recipe,Stroke } from "./recipe.js";
 
@@ -22,6 +23,8 @@ export interface MeshJob {
   prepare?: StrokeRequest;
   tip?: Stroke;
   repaint?:Record<string,PaintInput>;
+  /** The columns of the shore to read the exact ground of, for each key. */
+  shores?: Record<string,number[]>;
   job: number;
   recipe?: Recipe;
   revision?: number;
@@ -39,6 +42,7 @@ export interface MeshAnswer {
   /** Null where the chunk holds no surface. */
   mesh: Levels & { bounds: number[]; positions: Float32Array; normals: Float32Array; wear: Uint8Array; paint:Uint8Array; worn: boolean; fullCount: number; } | null;
   prepared?: PreparedStroke;
+  shore?: ShoreGround;
   flow?:number[];
   weights?:Uint8Array;
   hillHit?: boolean;
@@ -62,7 +66,7 @@ function deferredField(recipe:Recipe):Field {
   let read:Field|undefined;
   return c=>(read??=fields.prepare(recipe))(c);
 }
-type Resident = { revision:number; recipe:Recipe; field:Field };
+type Resident = { revision:number; recipe:Recipe; field:Field; top?:(x:number,z:number)=>number };
 let resident:Resident|undefined;
 const scope = self as unknown as { onmessage: ((e: MessageEvent<MeshJob>) => void) | null; postMessage(m: unknown, transfer: Transferable[]): void };
 
@@ -101,6 +105,17 @@ scope.onmessage = async (e) => {
   }
   for (const key of keys) {
     try {
+      const shore=e.data.shores?.[key];
+      if(shore){
+        const start=performance.now();
+        sculptedBasin(recipe,beds);
+        const top=resident?.top ?? fieldReader(recipe).top;
+        if(resident)resident.top=top;
+        const read=shoreGround(recipe,top,shore);
+        scope.postMessage({job,key,shore:read,mesh:null,fieldMs:performance.now()-start,meshMs:0,digest:null} satisfies MeshAnswer,
+          [read.columns.buffer as ArrayBuffer,read.tops.buffer as ArrayBuffer,read.hollow.buffer as ArrayBuffer]);
+        continue;
+      }
       const input=e.data.repaint?.[key];
       if(input){
         const weights=surfaceWeights(recipe.studio?.marks,parseKey(key),input.positions,input.normals);

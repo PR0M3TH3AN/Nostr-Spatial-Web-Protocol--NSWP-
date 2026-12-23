@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: on large maps the shore is known every metre, not every five.** On maps of 320 and 640 m, foam, shore waves and the water's colour now follow small coves and rocks. After a stroke only the changed ground is read again, off the page, so sculpting at the sea takes less of the page's time.
+
 ## 0.177.0
 
 - **The kit's plugin, cut for kit 0.177.0** (`plugins/bitportal-kit/`, version 0.177.0): nothing in it changed since kit 0.176.0, so there is nothing new to publish.

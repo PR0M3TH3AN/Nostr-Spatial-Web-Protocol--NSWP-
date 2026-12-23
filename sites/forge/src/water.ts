@@ -307,7 +307,7 @@ export class Water {
       this.grid = new SeaGrid(FINEST, reach);
       const u = this.mesh.material.uniforms;
       const material = new T.ShaderMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true,
-        uniforms: { ...u, swells: { value: this.rolls.swells }, surf: { value: this.rolls.surf }, crest: { value: this.rolls.crest }, shoreFar: { value: this.coast.farTexture },
+        uniforms: { ...u, swells: { value: this.rolls.swells }, surf: { value: this.rolls.surf }, crest: { value: this.rolls.crest }, shoreFar: { value: this.coast.texture },
           levels: { value: this.grid.levels }, viewer: { value: this.viewer }, still: { value: 0 }, edge: { value: half } },
         vertexShader: seaVertex(this.grid.levels.length), fragmentShader: seaFragment });
       const mesh = this.rollingMesh ??= new T.Mesh(this.grid.geometry, material);

@@ -104,10 +104,10 @@ it("samples the sea once per horizontal cell and only resamples touched columns"
   };
   coast.update(l, bed);
   expect(reads).toBe(128 * 128);
-  expect(coast.data.byteLength).toBe(32768);
-  expect(coast.data[127]).toBe(0);
-  expect(coast.data[129]).toBe(16);
-  expect(coast.data[131]).toBe(32);
+  expect(coast.data.byteLength).toBe(65536);
+  expect(coast.data[4 * 63 + 1]).toBe(0);
+  expect(coast.data[4 * 64 + 1]).toBe(16);
+  expect(coast.data[4 * 65 + 1]).toBe(32);
   coast.update(l, bed, {}, ["0,0,0", "0,1,0"]);
   expect(reads).toBe(128 * 128 + 256);
   coast.update(l, bed, { scatter: 100 }, []);
@@ -220,7 +220,7 @@ it("gives a puddle no surf: small or shallow water counts as far from land, and 
   const read=(marks:Mark[],deep:number)=>{
     const c=new Coast(new T.Group());
     c.update(plan(marks),()=>4000-deep);
-    return (x:number,z:number)=>c.data[2*(Math.floor((x+32000)/500)+128*Math.floor((z+32000)/500))+1];
+    return (x:number,z:number)=>c.data[4*(Math.floor((x+32000)/500)+128*Math.floor((z+32000)/500))+1];
   };
   // A lake eight metres wide beside a puddle of two and a half.
   const both=read([pond(-12000,4000),pond(12000,1250)],900);
