@@ -12,7 +12,7 @@ Earlier the same day: "The runner should post them to blossom and link them as p
 - Pictures Claude sends go encrypted to blossom.bitblocks.network (BitRelay's) and show by themselves (nswp-agents 287,
   BitPortal 702). A page opened before that keeps the old buttons until it is loaded again.
 - Pictures the owner sends go there as well, encrypted, for a day.
-- The permission that was asked again and again: BitPortal 708.
+- The permission that was asked again and again: mended, live since 21:19 (BitPortal 708).
 
 ## To build
 
@@ -27,4 +27,12 @@ Earlier the same day: "The runner should post them to blossom and link them as p
    This needs BitLogin's Drive (names and keys), so its session's part comes first.
 4. **A picture named by its path alone** in a reply shows as a picture too, not as a path.
 
-Open, to settle before 2 and 3: how long pictures are kept there, and what takes them away when the space is full.
+## Before 2 and 3 are built: a plan of one page
+
+BitLogin and BitRelay are asked first. The measure is that it's seamless for the person. The plan has to settle:
+
+- **Which key signs an upload to the person's own server.** The helper can't hold theirs, and a press each time isn't
+  seamless.
+- **What is kept, and what goes after a day**, and what takes pictures away when the space is full.
+- **What a server sees** of the person, the computer and the picture.
+- **What happens when their server refuses**, or can't be reached.

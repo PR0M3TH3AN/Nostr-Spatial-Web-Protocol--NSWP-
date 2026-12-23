@@ -66,8 +66,12 @@
   three days those on the laptop had sent about 1,350 pictures and looked at about 4,700, and none could show.
 - **Done looks like:** a picture Claude sent stands in its reply and opens by itself. One it looked at is under its steps.
   Blossom holds only sealed bytes.
-- **State:** built the same day, not merged (nswp-agents 284, D393, and BitPortal 701). The desktop's tests come first, then one
-  restart of the helper. Not tried with the live Blossom or on a Quest.
-- **Not as asked yet:** they are held on Blossom for a day under the computer's own key, not in the owner's own Files. Only
+- **State:** live since 22 December 19:10 for the laptop's sessions (nswp-agents 284 and 287, D393; BitPortal 701 and 702; the
+  laptop's helper restarted at 18:40). The desktop's helper still has to be updated: until then its pictures show buttons.
+  **Not yet seen working** in the owner's own page, nor on a Quest. A page opened before that has to be loaded again.
+- **Sending a picture** asked for BitLogin's permission again and again: mended, live since 21:19 (BitPortal 708).
+- **A picture a reply only names by its path** (asked the same evening): nswp-agents 288, D397, tested, not merged on
+  22 December 21:40. It needs the helper's next restart.
+- **Not as asked yet** (agents-files-in-my-own-servers.md): they are held on Blossom for a day under the computer's own key, not in the owner's own Files. Only
   BitLogin can write there, with a press each time. After a day the computer sends them again, if it still has them.
 - **Left:** Codex's pictures, clips, and the pictures the owner put in (shown as "[picture]").
