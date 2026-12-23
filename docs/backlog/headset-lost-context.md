@@ -57,4 +57,4 @@ context is restored.
 it was made and gave it back a second later. **It comes from the trials' own switch, not from our pages.** With
 `--enable-features=Vulkan` a bare page with one canvas lost it in 20 of 20 starts, without it in 0 of 5, still on the same card through
 `--use-angle=vulkan`. Chrome's log says "Failed to initialize vulkan surface": without a window it falls back. People don't start
-Chrome that way, so most likely nobody sees it; an ordinary window was not tried. The switch could go from the trials.
+Chrome that way, so most likely nobody sees it; an ordinary window was not tried. The switch is gone from the trials since: they take their graphics switches from `GRAPHICS` in `trials/lib.mjs`.
