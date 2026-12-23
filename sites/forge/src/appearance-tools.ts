@@ -19,6 +19,7 @@ import {
   banks,
   slots,
   textures,
+  rollingSea,
   waves,
   noon,
   type Slot,
@@ -896,8 +897,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       label: () => "Rolling sea · " + (palette().waterFX?.surf === undefined ? "Off" : "On"),
       act: () =>
         edit((p) => {
-          const { surf, ...rest } = p.waterFX ?? {};
-          p.waterFX = surf === undefined ? { ...rest, surf: 60 } : rest;
+          p.waterFX = rollingSea(p.waterFX);
         }),
     });
     slider(

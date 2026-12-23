@@ -57,6 +57,46 @@ export const device = {
     }
     prepared.add(prefix);
   },
+  /** From the older, small store alone, which a worker can't read. */
+  near(key: string) {
+    return legacy(key);
+  },
+  /** The states of drawings kept under this prefix, by their hash. */
+  async roots(prefix: string) {
+    const found = new Set<string>(), hash = /^[0-9a-f]{64}$/;
+    const take = (key: unknown) => {
+      const root = typeof key === "string" && key.startsWith(prefix) ? key.slice(prefix.length) : "";
+      if (hash.test(root)) found.add(root);
+    };
+    try {
+      for (let i = 0; i < localStorage.length; i++) take(localStorage.key(i));
+    } catch {
+      /* Web Storage is off. */
+    }
+    if (typeof indexedDB !== "undefined") {
+      const base = await db().catch(() => null);
+      if (base) await new Promise<void>((resolve, reject) => {
+        const req = base.transaction("revisions").objectStore("revisions").getAllKeys(IDBKeyRange.bound(prefix + "0", prefix + "g"));
+        req.onsuccess = () => { req.result.forEach(take); resolve(); };
+        req.onerror = () => reject(req.error);
+      });
+    }
+    return [...found];
+  },
+  /** Takes these states off the device for good. */
+  async forget(prefix: string, roots: string[]) {
+    const keys = roots.filter((r) => /^[0-9a-f]{64}$/.test(r)).map((r) => prefix + r);
+    if (typeof indexedDB !== "undefined") {
+      const base = await db();
+      await new Promise<void>((resolve, reject) => {
+        const tx = base.transaction("revisions", "readwrite");
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error ?? Error("Device storage unavailable"));
+        for (const k of keys) tx.objectStore("revisions").delete(k);
+      });
+    }
+    for (const k of keys) localStorage.removeItem(k);
+  },
   async write(prefix: string, entries: Pair[]) {
     if (!prepared.has(prefix)) await device.prepare(prefix);
     const last = prefix + "last",

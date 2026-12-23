@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { Group, Vector2 } from "three";
 import { SeaGrid } from "../src/sea-grid.js";
-import { newSea, seaAt, seaHeight, shoreRise } from "../src/sea.js";
+import { FINEST, newSea, seaAt, seaHeight, shoreAt, shoreFront, shoreRise } from "../src/sea.js";
+import type { Coast } from "../src/coast.js";
 import { Water } from "../src/water.js";
 import { Wind } from "../src/wind.js";
 import { Landscape } from "../src/landscape.js";
@@ -55,6 +56,27 @@ it("brings the waves in towards the land", () => {
   for (let i = 0; i < 40; i++) { const a = front(500 + i * 0.7), b = front(500.1 + i * 0.7); if (Math.abs(a - b) > 0.8) continue; tried++; if (b < a) nearer++; }
   expect(tried).toBeGreaterThan(20);
   expect(nearer / tried).toBeGreaterThan(0.9);
+});
+it("never makes a wave's front narrower than the points that draw it", () => {
+  for (const apart of [5, 9, 15]) for (let away = 0; away < 30; away += 0.5) for (const cell of [0.5, 1, 2, 4]) {
+    const { front, left } = shoreFront(away, apart, cell), long = 1.05 * Math.sqrt((away + 4) * (apart / 8));
+    // A wave that still stands has more than two points along it, and at least one step for its front.
+    if (left > 0) expect(long / cell).toBeGreaterThan(2);
+    if (left > 0.5) expect(front * long).toBeGreaterThan(cell);
+  }
+  expect(shoreFront(20, 9, FINEST)).toEqual({ front: 0.14, left: 1 });
+  expect(shoreFront(20, 9, 8).left).toBe(0);
+});
+it("lets the bottom fall away outside the map, from where the map left it, with no land out there", () => {
+  const side = 128, coast = (depth: number, away: number) => ({ side, far: Uint8Array.from({ length: side * side * 2 }, (_, i) => (i % 2 ? away : depth)) }) as unknown as Coast;
+  const at = (c: Coast, out: number) => shoreAt(c, 32 + out, 0, 64, true), three = coast(128, 100);
+  expect(at(three, 0.01).depth).toBeCloseTo(at(three, -0.01).depth, 1);
+  expect(at(three, 5).depth).toBeLessThan(3.6);
+  expect(at(three, 30).depth).toBeCloseTo(8);
+  expect(at(three, 4).away - at(three, 0).away).toBeCloseTo(4);
+  // Land right up to the border: the water begins there.
+  expect(at(coast(0, 0), 0.01).depth).toBeGreaterThanOrEqual(0.5);
+  expect(shoreAt(three, 40, 0, 64, false).depth).toBeCloseTo(at(three, 0).depth);
 });
 it("rolls only where the builder asked for it", () => {
   const plan = new Landscape(), group = new Group(), water = new Water(group, new Wind());

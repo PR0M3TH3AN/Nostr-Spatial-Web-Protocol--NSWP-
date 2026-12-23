@@ -1,5 +1,5 @@
 import { cleanFileName, fitsInSave, isHex64 } from "@nswp/core";
-import { DEFAULTS, normalize, recipeText, stateRoot, type Recipe } from "./voxel/recipe.js";
+import { DEFAULTS, newerWords, normalize, recipeText, stateRoot, type Recipe } from "./voxel/recipe.js";
 import { contains, isStrip, knots, rail, worldPoint } from "./voxel/sketch.js";
 import { toPlan } from "./voxel/frame.js";
 import { sculptBudget, MAX_BYTES } from "./voxel/sculpt-budget.js";
@@ -180,7 +180,7 @@ export function deleted(rows: Entry[], marks: Mark[]): Mark[] {
 }
 export const plural = (n: number, word: string) => n.toLocaleString("en-US") + " " + word + (n === 1 ? "" : "s");
 /** What a look for missing worlds came to. */
-export function lookedWords(got: { found: Entry[]; broken: number; read: number; stopped: boolean; sure: boolean; own: boolean; next?: unknown }) {
+export function lookedWords(got: { found: Entry[]; broken: number; newer?: number; read: number; stopped: boolean; sure: boolean; own: boolean; next?: unknown }) {
   const names = [...new Set(got.found.map((r) => r.name))], n = names.length, cut = !!got.next && !got.stopped && !got.own;
   return [
     got.stopped ? "Stopped after " + plural(got.read, "save") + "." : cut ? "Looked at your newest " + plural(got.read, "save") + "." : "",
@@ -189,6 +189,7 @@ export function lookedWords(got: { found: Entry[]; broken: number; read: number;
       : !got.sure ? "Some of your relays didn't answer. Try again."
       : n ? "" : "Nothing is missing" + (got.own ? " on your own relays" : "") + ". " + plural(got.read, "save") + " read.",
     got.broken ? plural(got.broken, "world") + (got.broken === 1 ? " is" : " are") + " missing a part and can't be opened now." : "",
+    got.newer ? newerWords(got.newer) : "",
     got.next ? got.own ? "Keep looking asks Forge's usual relays too." : "Keep looking goes on from here." : "",
   ].filter(Boolean).join(" ");
 }
@@ -261,7 +262,9 @@ export class Library {
   async recoverDraft(current?:string|null) {
     const root=this.store.getItem(this.prefix+"last");
     if(!root || root===current || !isHex64(root) || this.list().some(r=>r.root===root))return;
-    const recipe=checked(JSON.parse(await this.body(this.prefix+root)??"null"));
+    const text=await this.body(this.prefix+root);
+    if(!text)return;
+    const recipe=checked(JSON.parse(text));
     if(await stateRoot(recipe)!==root) throw Error("Draft does not match its hash.");
     if(!recipe.studio && !recipe.edits.length && recipe.terrain.heightMm===0 && recipe.seed===1)return;
     if(!this.list().some(r=>r.root===root))await this.put({world:id(),root,name:"Recovered draft",date:Date.now(),thumb:thumbnail([],recipe),seed:recipe.seed,count:recipe.edits.length,parent:null});

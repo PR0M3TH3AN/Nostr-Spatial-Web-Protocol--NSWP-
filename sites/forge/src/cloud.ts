@@ -89,7 +89,7 @@ type Tip = { event: string; root: string; world: string; gone?: number; rows?: s
 /** How far a look for missing worlds has come: the relays left to ask, and what was seen. */
 export type Look = { walks: string[][]; asked: string[][]; until?: number; heads: Map<string, Dated>; seen: Set<string>; silent: Set<string> };
 /** `sure`: enough relays answered to say that nothing else is missing. `own`: on the owner's own relays, the usual ones weren't asked. */
-export type Looked = { rows: Entry[]; found: Entry[]; broken: number; read: number; stopped: boolean; sure: boolean; own: boolean; next?: Look };
+export type Looked = { rows: Entry[]; found: Entry[]; broken: number; newer: number; read: number; stopped: boolean; sure: boolean; own: boolean; next?: Look };
 const HEAD_CHARS = 2000,
   PAGE = 50,
   MOST_PAGES = 40;
@@ -265,7 +265,7 @@ export class Cloud {
     const at: Look = from ?? { walks: (own.length ? [own, usual] : [usual]).filter((w) => w.length), heads: new Map(), seen: new Set(), silent: new Set(), asked: [] };
     const deletedNow = new Set(this.marks.filter((m) => m.name !== null && !rows.some((r) => r.world === m.world)).map((m) => m.world));
     const found: Entry[] = [];
-    let broken = 0;
+    let broken = 0, newer = 0;
     const most = () => at.asked.every((w) => w.filter((r) => !at.silent.has(r)).length * 2 > w.length);
     const all = () => at.asked.flat().every((r) => !at.silent.has(r));
     for (let n = 0; n < this.stretch && at.walks.length && !stopped(); n++) {
@@ -294,9 +294,10 @@ export class Cloud {
             try {
               const tip = await this.tip(e), here = rows.filter((r) => r.world === tip.world);
               if (!tip.gone && !deletedNow.has(tip.world) && !here.some((r) => r.event === tip.event || r.root === tip.root)) found.push(await this.lost(tip, d, here));
-            } catch {
+            } catch (e) {
               this.check();
-              broken++;
+              if (/newer Forge/.test(String(e))) newer++;
+              else broken++;
             }
         }
         told(at.seen.size, found.length);
@@ -316,7 +317,7 @@ export class Cloud {
     }
     const list = found.length ? await this.list(merge(found, await this.index())) : rows;
     const between = at.walks.length > 0 && at.until === undefined && !stopped();
-    return { rows: list, found, broken, read: at.seen.size, stopped: at.walks.length > 0 && stopped(), sure: (between || !at.walks.length) && most(),
+    return { rows: list, found, broken, newer, read: at.seen.size, stopped: at.walks.length > 0 && stopped(), sure: (between || !at.walks.length) && most(),
       own: between, next: at.walks.length ? at : undefined };
   }
   /** A found version keeps its own date, so an older one never takes a newer one's place. Unless it says it came next. */
